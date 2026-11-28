@@ -2,6 +2,64 @@
 
 Daily stable snapshots of this repository. Newest first.
 
+## stable/2026-11-28
+
+**Overview.** Markout references grew most: rule-table reference regimes,
+declared transform columns and stored conditions, consolidated-book,
+venue-weighted and anti-spoof mids, plus a reference-price job, public crypto
+trades with markouts, and flow segmentation by markout curve. Several markout
+correctness and memory fixes landed with them, along with a framework-wide query
+log, string unique ids, and lock and deploy safety fixes in `uqs`. Ten q
+notebooks now walk through the framework by running it.
+
+**Changes by area**
+
+- **Markout references (`src/etl/core`, `src/etl/transforms`).** A rule table
+  chooses the reference sources and mid method per instant, and a rule's max_age
+  is checked against what the spec's read can honour (#2996). Transforms declare
+  the columns they read, conditions are answered by a stored pointer, and search
+  keys come from the declared sort (#3000). New combines: consolidated micro and
+  VWAP (#3002/#3019) and parameterised `venue_wmean` and `anti_spoof` mids,
+  whose trade windows never cross midnight or use the wrong clock (#3017).
+- **Markout fixes.** The median combine skips null venues, a variant's mid is
+  its combine's, and a stale longer than max_age is refused (#3003-#3005). The
+  search no longer decodes every equality-key column in full on each call
+  (#3027). Live horizon jobs score a fill made before the first book once past
+  the grace, as the backfill does (#3015), and key events by an md5 guid instead
+  of an interned symbol (#3016).
+- **New jobs and analysis.** A reference-price job writes reference mids from
+  market data by time regime, with trailing windows and an output interval
+  (#3009). Public crypto trades enter the plant with markouts at every horizon
+  (#3013). Flow segmentation fits declared entity, feature, window, model and
+  label parts on the past and assigns forward, using `lib/ml` k-means (#3014).
+- **Plant schema.** Unique ids (`fill_id`, `exchange_fill_id`, `request_id`) are
+  strings, stored partitions are migrated, and symbol id columns are refused
+  (#3010). `crypto_book` declares its on-disk order as sym, venue, time (#3006).
+- **Query log.** Every query the framework runs can be logged as readable qSQL
+  behind one switch, via vendored unparse (#3001); the captured log now rethrows
+  errors, and text that is not runnable qSQL is no longer labelled as qSQL
+  (#3028, #3029).
+- **`python/uqs`.** Stale-lock breaking goes through a tombstone and judges a
+  holder by host and pid space (#2986); deploy, remote upload, clean, receiver
+  stop and data sample lock hazards fixed (#2978-#2985). New `uqs cron`
+  schedules uqs commands with explicit time zones (#2987), and `uqs-mcp` derives
+  its tools from the CLI command tree (#2988). `connector start` for crypto
+  writes the book-depth key current connectors accept (#3007).
+- **Testing and CI.** Pre-push hooks are lighter and test records are kept per
+  worktree; master's red CI opens an issue and closes it when green; the PeachQ
+  lanes are green again, and pull requests run the scoped test suites again
+  (#3018). The test runner fails a suite that leaves a log switch changed
+  (#3031). A pre-merge check installs and loads every sidecar bundle against the
+  tree (#3025), and a sidecar example's stale column was fixed (#3024).
+- **Notebooks (`scripts/examples/notebooks`).** Notebooks 01-03 cover the quant
+  library, books and execution, and the pipeline in one process; 04-10 cover
+  markouts, reference search, the consolidated book, reference prices, the query
+  log, flow segmentation, and venue-weighted and anti-spoof mids.
+- **Docs and skills.** Documented an end of day interrupted in `.Q.gc[]`; the
+  developer skills put `uqs job new` scaffolding first.
+
+**Files changed:** 345 files changed, 22352 insertions(+), 1945 deletions(-)
+
 ## stable/2026-11-26
 
 **Overview.** One attached-backfill defect fixed and the q linter pin moved from
