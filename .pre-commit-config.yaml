@@ -538,6 +538,19 @@ repos:
         pass_filenames: false
         files: '^python/uqs/src/uqs/stack/housekeeping\.py$|^scripts/torqconfig/housekeeping(_schedule)?\.csv$|^scripts/generate/(derive|housekeeping_config)\.py$'
 
+      - id: sort-config
+        name: Check TorQ's sort.csv matches the plant's declared sorting
+        # scripts/torqconfig/sort.csv is generated (#3035): TorQ's `default`
+        # rows, then each plant table's `.qetl.plant.sorting` as the plant
+        # schema carries it. uqf's own runtimes only: an attached stack's file
+        # is its own and attach appends to it. Needs no q. To accept an intended
+        # change:
+        #   uv run python scripts/generate/derive.py sort-config
+        entry: uv run python scripts/generate/derive.py sort-config --check
+        language: system
+        pass_filenames: false
+        files: '^src/etl/(plant_(tables|registry)\.q|generated/plant_schema\.json)$|^scripts/torqconfig/sort\.csv$|^lib/torq/config/sort\.csv$|^python/uqs/src/uqs/attach/sort_file\.py$|^scripts/generate/(derive|sort_config)\.py$'
+
       - id: environment-tables
         name: Check the environment reference's tables match their declarations
         # The two variable tables in docs/reference/environment.md are

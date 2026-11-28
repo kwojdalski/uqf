@@ -270,6 +270,16 @@ def _compression_config(args: argparse.Namespace) -> int:
     )
 
 
+def _sort_config(args: argparse.Namespace) -> int:
+    """scripts/torqconfig/sort.csv (#3035): TorQ's `default` rows and each plant
+    table's declared `.qetl.plant.sorting`, from the plant schema (an installed
+    bundle's tables included). uqf's own runtimes only - an attached stack's
+    sort.csv is its own and attach appends to it. Needs no q."""
+    _uqs()
+    config = load("sort_config")
+    return settle([text(config.OUT, config.render())], check=args.check, hint=_hint("sort-config"))
+
+
 def _environment_tables(args: argparse.Namespace) -> int:
     """The two variable tables in docs/reference/environment.md (#2169), between
     their markers, from docs/reference/environment/read.csv and produced.csv -
@@ -469,6 +479,12 @@ TARGETS: dict[str, Target] = {
             "scripts/torqconfig/compressionconfig.csv, TorQ's compression policy, from the "
             "declared policy (needs KDB-X)",
             _compression_config,
+        ),
+        Target(
+            "sort-config",
+            "scripts/torqconfig/sort.csv, TorQ's end-of-day sort rules, from the plant's "
+            "declared sorting",
+            _sort_config,
         ),
         Target(
             "environment-tables",
