@@ -344,7 +344,7 @@ FAKE_SCHEMA: list[dict[str, str]] = [
     {"table": "trades", "column": "trade_price", "kind": "f"},
     {"table": "trades", "column": "size", "kind": "f"},
     {"table": "trades", "column": "pip_factor", "kind": "j"},
-    {"table": "trades", "column": "fill_id", "kind": "s"},
+    {"table": "trades", "column": "fill_id", "kind": "C"},
     {"table": "fx_orderbook", "column": "time", "kind": "p"},
     {"table": "fx_orderbook", "column": "sym", "kind": "s"},
     {"table": "fx_orderbook", "column": "bid_prices", "kind": "F"},

@@ -94,7 +94,7 @@ def test_trades_is_complete_so_it_carries_fill_id(q_tables):
     """The discrepancy #1784 found: q's `trades` has `fill_id`, the fixture did not."""
     assert FAKE_SCHEMA_SHAPES["trades"] == "complete"
     assert "fill_id" in q_tables["trades"]["columns"]
-    assert {"table": "trades", "column": "fill_id", "kind": "s"} in FAKE_SCHEMA
+    assert {"table": "trades", "column": "fill_id", "kind": "C"} in FAKE_SCHEMA
 
 
 # --- the check fails on the changes it exists for ------------------------------
