@@ -88,7 +88,7 @@
         ix:where (b`date)=d;
         / date-only: every column stays mapped, and indexing it by rid reads those rows' pages
         wanted:distinct `bid`ask,cs;
-        m:?[`market_data;enlist (=;`date;d);0b;wanted!wanted];
+        m:.qetl.query.local[`storage;{[wanted;d] ?[`market_data;enlist (=;`date;d);0b;wanted!wanted]};(wanted;d)];
         rid:(b`rid) ix;
         .qetl.mapped.depth_reads+:count rid;
         lie:"depth_at: a rid does not point at the row its flat top describes in the partition of ",string[d]," - its rid column was not assigned by the sort";
@@ -117,6 +117,7 @@
 / not part of the group) - takes the DISTINCT books across all of them, and reads the columns the variants declared in ONE depth_at
 / call. Those columns are indexed by the books' rids and nothing else: the rows read are the distinct books, however many variants
 / asked and however many columns, which is what the check at the end holds it to. Run where market_data is mapped.
+/ LOGGED: the gather is the sum of queries that are each logged - one as-of search per SELECT group (tob_at, which describes itself) and the date-only reads of the depth columns - and sent through .qetl.source.ipc_call it is one more line of the caller's.
 / @param arg a dictionary: order (market_data's declared sort), probes (table sym, time), read_from, skew, groups (a list of SELECT groups, each (venues; offset; match; limit): `all or a symbol list, a timespan, a match dictionary or an empty one, a timespan) and cols (the columns to read beyond the flat top: ladders, market, time ...)
 / @return a dictionary: slice (the distinct books: sym, source, source_time, bid, ask, clock, rid, date, and the columns asked), reads (rows read of the extra columns)
 / @throws error when the rows read differ from the distinct books asked for

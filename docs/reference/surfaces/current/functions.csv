@@ -720,6 +720,7 @@ qetl.log.ch,warn,function,3,channel text fields
 qetl.mapped,arrange,function,2,order tob
 qetl.mapped,arranged,function,2,order tob
 qetl.mapped,asof,function,3,order tob probes
+qetl.mapped,asof_describe,function,1,arg
 qetl.mapped,asof_where,function,5,order tob probes extra match
 qetl.mapped,columns,value,,
 qetl.mapped,computable,function,1,tob

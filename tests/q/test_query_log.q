@@ -65,3 +65,19 @@
 
 .qt.qetl.query.test_the_target_is_a_name_never_a_handle:{[t]
     .qunit.assertEquals[.qetl.query.target_of 7i;`remote;"a handle the server table does not know is `remote, not its number"]};
+
+/ The as-of search and its date-only reads are on the road (#3000, #3001): each partition read is a logged query, and the search is one more
+/ that DESCRIBES itself - the table, the keys, the as-of column, the match, the probes - with the books it matched as the line's rows.
+.qt.qetl.query.test_the_as_of_search_logs_its_description_and_the_partition_reads_beneath_it:{[t]
+    rows:([] sym:3#`BTC; source:`x`x`y; source_time:2026.09.17D10:00:00 2026.09.17D10:00:05 2026.09.17D10:00:01; bid:100 101 99f; ask:102 103 101f; clock:3#`venue);
+    had:$[`market_data in key `.; (1b;get `market_data); (0b;::)];
+    `market_data set .qt.support.stand_in_market_data rows;
+    `.qt.qetl.query.arg set `order`probes`read_from`skew`venues!(`sym`source`source_time;([] sym:2#`BTC; time:2026.09.17D10:00:03 2026.09.17D10:00:06);2026.09.17D00:00:00;1;`all);
+    lines:.qt.qetl.query.logged {`.qt.qetl.query.books set .qetl.mapped.tob_at .qt.qetl.query.arg};
+    $[first had; `market_data set last had; ![`.;();0b;enlist `market_data]];
+    mine:lines where {x[3][`qsql_form]=`asof} each lines;
+    .qunit.assertEquals[count mine;1;"one description line for the search"];
+    f:(first mine)[3];
+    .qunit.assertEquals[f`qsql;"as-of search of market_data: keys sym, source; as-of column source_time; match none; probes 2";"it says what was asked"];
+    .qunit.assertEquals[f`rows;count .qt.qetl.query.books;"and the books it matched are its rows"];
+    .qunit.assertTrue[(count lines)>1;"the date-only partition read beneath it is a logged query of its own"]}

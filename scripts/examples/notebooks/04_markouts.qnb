@@ -53,10 +53,10 @@
     "        mid-half+0 1 2f;bsz*1 2 3f;mid+half+0 1 2f;asz*1 2 3f)};",
     "drift:{[tm] 62000f+2f*(tm-t0)%0D00:00:01};",
     "venue_books:{[src;times;shift;half;bsz;asz] book[src;;;half;bsz;asz] .' flip (times;shift+drift times)};",
-    "market:.qetl.mapped.arrange raze (",
+    "market:.qetl.mapped.arrange[.qetl.mapped.market_order[];raze (",
     "    venue_books[`ex_a;t0+0D00:00:02*-2+til 12;0f;5f;1f;1f];",
     "    venue_books[`ex_b;t0+0D00:00:01+0D00:00:02*-2+til 12;3f;3f;2f;0.5];",
-    "    venue_books[`ex_c;t0+0D00:00:02*-2+til 4;-6f;8f;1f;1f]);",
+    "    venue_books[`ex_c;t0+0D00:00:02*-2+til 4;-6f;8f;1f;1f])];",
     "/ the markout core reads only the flat top of book: no ladders",
     "tob:.qetl.mapped.columns#market;",
     "select books:count i, first_book:min source_time, last_book:max source_time by source from tob"
@@ -86,7 +86,7 @@
     "/ @grid",
     "tape:([] source_time:t0+0D00:00:01 0D00:00:03 -0D00:00:10 0D00:00:02 0D00:00:01; venue:`ex_a`ex_b`ex_a`ex_b`ex_a;",
     "    sym:pair,pair,pair,pair,`BTCUSDT; side:1 -1 1 1 1; size:0.5 0.3 0.2 0.1 0.1; price:62006 61998 61975 62004 62006f;",
-    "    fee:3.1 1.9 1.2 0.6 0.6; fee_ccy:5#`USDT; fill_id:`f1`f2`f3`f4`f5; clock:`venue`venue`venue`receipt`venue);",
+    "    fee:3.1 1.9 1.2 0.6 0.6; fee_ccy:5#`USDT; fill_id:(\"f1\";\"f2\";\"f3\";\"f4\";\"f5\"); clock:`venue`venue`venue`receipt`venue);",
     "tape"
    ]
   },
@@ -164,7 +164,7 @@
    "kind": "code",
    "source": [
     "/ @grid",
-    "two:select from tape where fill_id in `f1`f2;",
+    "two:select from tape where fill_id in (\"f1\";\"f2\");",
     "probes:.qetl.mapped.probes[(.qpipe.transform.markout_core.legs_of[dom;spec;two]);two`source_time;spec`horizons];",
     "probes"
    ]
@@ -179,7 +179,7 @@
    "kind": "code",
    "source": [
     "/ @grid",
-    "venues:exec source from .qetl.mapped.sources_for[tob;enlist pair];",
+    "venues:exec source from .qetl.mapped.keys_for[.qetl.mapped.market_order[];tob;enlist pair];",
     "probes_by_venue:ungroup update source:(count probes)#enlist venues from select sym, source_time:time from probes;",
     "probes_by_venue"
    ]
@@ -199,7 +199,7 @@
    "source": [
     "/ @grid",
     "f1_horizon:t0+0D00:00:11;",
-    "matched:update age:source_time-quoted from .qetl.mapped.asof[tob;probes_by_venue];",
+    "matched:update age:source_time-quoted from .qetl.mapped.asof[.qetl.mapped.market_order[];tob;probes_by_venue];",
     "matched"
    ]
   },
@@ -226,7 +226,7 @@
    "kind": "code",
    "source": [
     "/ @grid",
-    ".qetl.mapped.asof[tob;([] sym:3#pair; source:venues; source_time:3#t0-0D00:00:10)]"
+    ".qetl.mapped.asof[.qetl.mapped.market_order[];tob;([] sym:3#pair; source:venues; source_time:3#t0-0D00:00:10)]"
    ]
   },
   {
@@ -239,7 +239,7 @@
    "kind": "code",
    "source": [
     "unsorted:`source_time xasc tob;",
-    "refused_order:.[.qetl.mapped.require_arranged;(`notebook;unsorted);{x}];",
+    "refused_order:.[.qetl.mapped.require_arranged;(`notebook;.qetl.mapped.market_order[];unsorted);{x}];",
     "refused_order"
    ]
   },
@@ -313,7 +313,7 @@
    "source": [
     "**{{q: first median_ref`mid}}**: the median of each side - with two books, the average of the two - so no single venue's quote sets either side.",
     "",
-    "Change the TRANSFORM too - `micro_median` reads each venue's micro-price, the mid leaned toward the thinner side, so it needs the **sizes**, which the flat top of book does not have. Asked of `tob` it refuses by name:"
+    "Change the TRANSFORM too - `micro_median` reads each venue's micro-price, the mid leaned toward the thinner side, so it needs the **sizes** - its declared `needs` are a list of columns, {{q: (.qetl.reference.transform `micro)`needs}} - which the flat top of book does not have. Asked of `tob` it refuses, naming the columns it lacks:"
    ]
   },
   {
@@ -417,7 +417,7 @@
    "source": [
     "/ @grid",
     "under_policy:.qpipe.transform.markout_core.score[dom;spec,enlist[`reference]!enlist `sessions;tape;tob];",
-    "select fill_id, horizon, ref_t0, ref_t1, move, status from under_policy where kind=`total, fill_id in `f1`f2"
+    "select fill_id, horizon, ref_t0, ref_t1, move, status from under_policy where kind=`total, fill_id in (\"f1\";\"f2\")"
    ]
   },
   {
@@ -447,7 +447,7 @@
    "source": [
     "/ @grid",
     "scored:.qpipe.transform.markout_core.score[dom;spec;tape;tob];",
-    "f1_total:first select from scored where fill_id=`f1, horizon=0D00:00:10, kind=`total;",
+    "f1_total:first select from scored where fill_id like \"f1\", horizon=0D00:00:10, kind=`total;",
     "select fill_id, horizon, kind, side, price, ref_t0, ref_t1, move, quote_amount, rate, report_amount, status from scored"
    ]
   },
@@ -457,7 +457,7 @@
     "{{q: count scored}} rows: four fills x two horizons x two components. `f5` has none - it was excluded, with its reason, in section 2. Reading the rest:",
     "",
     "- **`f1`**, the buy, made **{{q: f1_total`move}}** USDT a coin at ten seconds; on 0.5 BTC that is `quote_amount` {{q: f1_total`quote_amount}} USDT, and at the declared rate of 1 the `report_amount` is the same in USD. At one second it was still -2: it paid above the reference.",
-    "- **`f2`**, the sell, is **{{q: exec first move from scored where fill_id=`f2, horizon=0D00:00:10, kind=`total}}** at ten seconds: the market rose after it sold.",
+    "- **`f2`**, the sell, is **{{q: exec first move from scored where fill_id like \"f2\", horizon=0D00:00:10, kind=`total}}** at ten seconds: the market rose after it sold.",
     "- **`f3`** came before any book. Its execution reference is null, so every `execution` row and the one-second `total` are **`unavailable`**, with no move. At ten seconds there are books, and the `total` row is `ok`. A status belongs to a row, not to a fill.",
     "- **`f4`** is on the `receipt` clock, and every book here is on the `venue` clock. The core never scores across clocks, and the row names the cause: **`clock_mismatch`** - books exist, just not on its clock. That is what the `same`/`any` pair of section 4 is for.",
     "",
@@ -484,7 +484,7 @@
     "/ @grid",
     "spec_no_rate:(enlist `rates) _ spec;",
     "no_rate:.qpipe.transform.markout_core.score[dom;spec_no_rate;tape;tob];",
-    "select fill_id, horizon, kind, move, quote_amount, report_amount, status from no_rate where fill_id=`f1"
+    "select fill_id, horizon, kind, move, quote_amount, report_amount, status from no_rate where fill_id like \"f1\""
    ]
   },
   {
@@ -619,7 +619,9 @@
     "early_tick:2026.09.15D12:00:30.000000000;",
     "d_live:.qetl.job.stream.horizons.def `crypto_markout;",
     ".qpipe.job.crypto_markout.score_ready early_tick;",
-    "published_early:count received;",
+    "early_rows:$[count received; raze received[;1]; ()];",
+    "published_early:count early_rows;",
+    "early_fills:$[count early_rows; distinct early_rows`fill_id; ()];",
     "waiting:([] fill_id:.qpipe.job.crypto_markout.pending`fill_id; why_not:.qetl.job.stream.horizons.why_not_ready[d_live;.qpipe.job.crypto_markout.history;.qpipe.job.crypto_markout.pending;early_tick]);",
     "waiting"
    ]
@@ -627,7 +629,7 @@
   {
    "kind": "markdown",
    "source": [
-    "Nothing was published. `f1`, `f2` and `f4` wait for **every** venue to reach the horizon, and `ex_c` stopped quoting: its books may only be late, still in flight. It waits for that until the horizon plus the job's `lateness` ({{q: d_live`lateness}}) has passed on the plant clock, and then scores without it. (`f3` waits for something else: a book at or before the fill itself.) A minute later:"
+    "Only `f3` was published ({{q: published_early}} rows). It was made before any venue quoted, and once the job's grace has passed nothing stamped earlier can still arrive, so the job does not wait for a book at or before it: it scores it as the batch road does, its horizons with a book `ok` and the rest `unavailable` (#3015). `f1`, `f2` and `f4` wait for **every** venue to reach the horizon, and `ex_c` stopped quoting: its books may only be late, still in flight. They wait for that until the horizon plus the job's `lateness` ({{q: d_live`lateness}}) has passed on the plant clock, and then score without it. A minute later:"
    ]
   },
   {
@@ -642,7 +644,7 @@
   {
    "kind": "markdown",
    "source": [
-    "`f1`, `f2` and `f4` were scored. `f3` was not: the live job needs a book **at or before** a fill before it scores it, and there was none. It holds `f3` until it gives up on it, and records why:"
+    "`f1`, `f2` and `f4` were scored too, so all four fills are published. A fill the job gives up on is recorded with its reason; none was given up on here, `f3` included:"
    ]
   },
   {
@@ -656,15 +658,16 @@
   {
    "kind": "markdown",
    "source": [
-    "The batch road, on the same fills and books, is one call. It scores `f3` (the rows of section 6); for every fill both roads scored, the rows are identical, column for column - including the crypto measures `markout_bps` and `markout_net_bps`, and the `config_id`:"
+    "The batch road, on the same fills and books, is one call. For every fill, the live job's rows are identical to it, column for column - including the crypto measures `markout_bps` and `markout_net_bps`, and the `config_id`:"
    ]
   },
   {
    "kind": "code",
    "source": [
     "batch_rows:.qpipe.transform.crypto_markout_outputs.live[tape;tob];",
-    "same_rows:live_rows~select from batch_rows where fill_id<>`f3;",
-    "`batch_rows`live_rows`identical_where_both_scored!(count batch_rows;count live_rows;same_rows)"
+    "order:`fill_id`horizon`kind;",
+    "same_rows:(order xasc live_rows)~order xasc batch_rows;",
+    "`batch_rows`live_rows`identical!(count batch_rows;count live_rows;same_rows)"
    ]
   },
   {
@@ -698,42 +701,42 @@
   {
    "kind": "code",
    "source": [
-    "row:{[t;f;h;k] first select from t where fill_id=f, horizon=h, kind=k};",
+    "row:{[t;f;h;k] first select from t where fill_id like f, horizon=h, kind=k};",
     "at_10:0D00:00:10;",
     "at_1:0D00:00:01;",
-    "f3_rows:select from scored where fill_id=`f3;",
+    "f3_rows:select from scored where fill_id like \"f3\";",
     "claims:(",
     "    (\"the market holds 28 books from three venues, and ex_c's last is 11:59:57\";(28=count tob) and (venues~`ex_a`ex_b`ex_c) and (t0+0D00:00:02)=last exec source_time from tob where source=`ex_c);",
     "    (\"by hand, the buy made +10 and the sell -10\";(10f=hand[1;62000f;62010f]) and -10f=hand[-1;62000f;62010f]);",
-    "    (\"f5 has no legs and is unscoreable as no_route\";(0=count (.qpipe.transform.markout_core.legs_of[dom;spec;tape]) 4) and (enlist[`f5]~exec fill_id from .qpipe.transform.markout_core.unscoreable[dom;spec;tape]) and `no_route~first .qpipe.transform.markout_core.unscoreable[dom;spec;tape]`reason);",
+    "    (\"f5 has no legs and is unscoreable as no_route\";(0=count (.qpipe.transform.markout_core.legs_of[dom;spec;tape]) 4) and ((enlist \"f5\")~exec fill_id from .qpipe.transform.markout_core.unscoreable[dom;spec;tape]) and `no_route~first .qpipe.transform.markout_core.unscoreable[dom;spec;tape]`reason);",
     "    (\"two fills give 6 probes and 18 questions over three venues\";(6=count probes) and 18=count probes_by_venue);",
     "    (\"at f1's horizon ex_c's book is 9s old and the others within max_age\";(0D00:00:09=exec first age from matched where source=`ex_c, source_time=f1_horizon) and (0D00:00:01 0D~exec age from matched where source in `ex_a`ex_b, source_time=f1_horizon));",
-    "    (\"no venue has a book at or before f3\";all null exec quoted from .qetl.mapped.asof[tob;([] sym:3#pair; source:venues; source_time:3#t0-0D00:00:10)]);",
+    "    (\"no venue has a book at or before f3\";all null exec quoted from .qetl.mapped.asof[.qetl.mapped.market_order[];tob;([] sym:3#pair; source:venues; source_time:3#t0-0D00:00:10)]);",
     "    (\"an unsorted table is refused, not sorted\";refused_order like \"*not arranged for an as-of join*\");",
     "    (\"best_top selects ex_a and ex_b only, and prices 62022 / 62025, mid 62023.5\";(`ex_a`ex_b~exec source from chosen) and (62022 62025 62023.5~value first best));",
     "    (\"median_top prices 62022.5 and micro_median 62023.4\";(62022.5=first median_ref`mid) and 1e-6>abs 62023.4-first micro_ref`mid);",
-    "    (\"micro_median refuses the flat top of book, naming depth\";refused_depth like \"*micro_median reads depth*\");",
+    "    (\"micro_median refuses the flat top of book, naming the columns it lacks\";(refused_depth like \"reference: micro_median reads*\") and refused_depth like \"*bid_sizes*\");",
     "    (\"four variants at two instants give eight prices\";(8=count many) and four~distinct many`variant);",
     "    (\"a policy without the weekend rule is refused as a gap on Saturday\";(refused_gap like \"*no rule covers*\") and refused_gap like \"*on sat*\");",
     "    (\"the policy picks morning, afternoon, weekend\";`morning`afternoon`weekend~.qetl.reference.policy.select[`sessions;3#pair;asked]);",
-    "    (\"under the policy f1's ten-second reference is the median 62022.5 and its execution reference best_top's 62002\";(62022.5=row[under_policy;`f1;at_10;`total]`ref_t1) and 62002f=row[under_policy;`f1;at_10;`total]`ref_t0);",
-    "    (\"the lineage names morning at t0 and afternoon at f1's ten-second t1\";`morning`afternoon~value first select ref_rule_t0, ref_rule_t1 from ((select fill_id, horizon from under_policy),'lineage) where fill_id=`f1, horizon=at_10);",
-    "    (\"16 rows are scored, none for f5\";(16=count scored) and not `f5 in scored`fill_id);",
+    "    (\"under the policy f1's ten-second reference is the median 62022.5 and its execution reference best_top's 62002\";(62022.5=row[under_policy;\"f1\";at_10;`total]`ref_t1) and 62002f=row[under_policy;\"f1\";at_10;`total]`ref_t0);",
+    "    (\"the lineage names morning at t0 and afternoon at f1's ten-second t1\";`morning`afternoon~value first select ref_rule_t0, ref_rule_t1 from ((select fill_id, horizon from under_policy),'lineage) where fill_id like \"f1\", horizon=at_10);",
+    "    (\"16 rows are scored, none for f5\";(16=count scored) and not any (scored`fill_id) like \"f5\");",
     "    (\"f1's ten-second total moved +17.5, worth 8.75 USDT and 8.75 USD\";(17.5=f1_total`move) and (8.75=f1_total`quote_amount) and 8.75=f1_total`report_amount);",
-    "    (\"f1 was -2 at one second, and f2 -29.5 at ten\";(-2f=row[scored;`f1;at_1;`total]`move) and -29.5=row[scored;`f2;at_10;`total]`move);",
-    "    (\"f3 is unavailable except its ten-second total, which is ok at +25\";((`unavailable`unavailable`ok`unavailable)~f3_rows`status) and (25f=row[scored;`f3;at_10;`total]`move) and all null exec move from f3_rows where status=`unavailable);",
-    "    (\"every f4 row is clock_mismatch\";all `clock_mismatch=exec status from scored where fill_id=`f4);",
-    "    (\"without a rate, f1 keeps move and quote_amount and loses report_amount, as no_rate\";(all `no_rate=exec status from no_rate where fill_id=`f1) and (all null exec report_amount from no_rate where fill_id=`f1) and (exec quote_amount from scored where fill_id=`f1)~exec quote_amount from no_rate where fill_id=`f1);",
+    "    (\"f1 was -2 at one second, and f2 -29.5 at ten\";(-2f=row[scored;\"f1\";at_1;`total]`move) and -29.5=row[scored;\"f2\";at_10;`total]`move);",
+    "    (\"f3 is unavailable except its ten-second total, which is ok at +25\";((`unavailable`unavailable`ok`unavailable)~f3_rows`status) and (25f=row[scored;\"f3\";at_10;`total]`move) and all null exec move from f3_rows where status=`unavailable);",
+    "    (\"every f4 row is clock_mismatch\";all `clock_mismatch=exec status from scored where fill_id like \"f4\");",
+    "    (\"without a rate, f1 keeps move and quote_amount and loses report_amount, as no_rate\";(all `no_rate=exec status from no_rate where fill_id like \"f1\") and (all null exec report_amount from no_rate where fill_id like \"f1\") and (exec quote_amount from scored where fill_id like \"f1\")~exec quote_amount from no_rate where fill_id like \"f1\");",
     "    (\"each run carries one config_id\";all 1=count each distinct each ids);",
     "    (\"naming best_top keeps the default id, which is the live job's\";(ids[0;0]=ids[1;0]) and ids[0;0]=.qpipe.transform.crypto_markout_outputs.config_id);",
     "    (\"a different reference or rate gives a different id\";(5=count distinct first each ids) and not any ids[0;0]=first each 2_ids);",
     "    (\"the snapshot content names a reference only when it is not the default\";(not `reference in key .qpipe.transform.config_markout.content[dom;spec]) and `reference in key .qpipe.transform.config_markout.content[dom;spec,enlist[`reference]!enlist `median_top]);",
     "    (\"16 long rows are 8 wide and 4 nested, and both go back exactly\";(8=count wide_rows) and (4=count nested_rows) and (`execution_move in cols wide_rows) and (scored~.qpipe.transform.markout_layouts.long[layout;wide_rows]) and scored~.qpipe.transform.markout_layouts.long[layout;.qpipe.transform.markout_layouts.unnest nested_rows]);",
-    "    (\"the live job kept four fills and published nothing at 12:00:30\";(4=kept) and 0=published_early);",
-    "    (\"at 12:00:30 f1, f2 and f4 wait for a venue to reach the horizon, f3 for a book at or before it\";(`f1`f2`f3`f4~waiting`fill_id) and (all {x like \"a source has not reached*\"} each exec why_not from waiting where fill_id<>`f3) and first[exec why_not from waiting where fill_id=`f3] like \"no source_time at or before*\");",
-    "    (\"at 12:01 it published 12 rows, for f1, f2 and f4\";(0=published_early) and (12=count live_rows) and `f1`f2`f4~distinct live_rows`fill_id);",
-    "    (\"f3 expired for want of a book at or before it\";(enlist[`f3]~exec fill_id from .qpipe.job.crypto_markout.expired) and (first exec string reason from .qpipe.job.crypto_markout.expired) like \"no source_time at or before*\");",
-    "    (\"the batch scored 16 rows, and the 12 both roads scored are identical\";(16=count batch_rows) and same_rows);",
+    "    (\"the live job kept four fills and, at 12:00:30, published only f3's four rows\";(4=kept) and (4=published_early) and (enlist \"f3\")~early_fills);",
+    "    (\"at 12:00:30 f1, f2 and f4 wait for a venue to reach the horizon\";((\"f1\";\"f2\";\"f4\")~waiting`fill_id) and all {x like \"a source has not reached*\"} each waiting`why_not);",
+    "    (\"at 12:01 all 16 rows are published, for f1, f2, f3 and f4, and nothing expired\";(16=count live_rows) and ((asc (\"f1\";\"f2\";\"f3\";\"f4\"))~asc distinct live_rows`fill_id) and 0=count .qpipe.job.crypto_markout.expired);",
+    "    (\"f3's live statuses are the batch road's: three unavailable and the ten-second total ok\";(asc exec status from live_rows where fill_id like \"f3\")~asc f3_rows`status);",
+    "    (\"the batch scored 16 rows, and the live job's 16 are identical\";(16=count batch_rows) and same_rows);",
     "    (\"the live rows' config_id resolves to the pinned snapshot\";(pinned~distinct live_rows`config_id) and pinned~exec config_id from .qpipe.transform.config_markout.params live_rows));",
     "broken:claims[;0] where not claims[;1];",
     "if[count broken; '\"notebook 4 no longer holds: \",\"; \" sv broken];",

@@ -13,16 +13,24 @@ A definition is an instrument, a time zone (`UTC` unless said) and a rule table.
 Each instant falls under exactly one rule.
 
 ```q
+/ the weekday price is the micro-price of the consolidated book (every venue's ladders merged)
+.qetl.reference.register[`consolidated_micro;`venues`stale`offset`transform`combine!(`all;`spec;0D;`ladders;`consolidated_micro)];
 .qetl.refprice.define[`btc_ref;`sym`tz`rules!(`BTC;`UTC;([]
     rule_id: `weekend`weekday;
     days:    (`sat`sun;`weekdays);
     from:    (00:00;00:00);
     to:      (24:00;24:00);
     venues:  (`binance_spot;`all);
-    method:  `twap_mid`median_top;
+    method:  `twap_mid`consolidated_micro;
     window:  (0D00:00:02;0D);
     every:   (0D00:00:01;0D)))]
 ```
+
+A variant that reads depth, like `consolidated_micro`, needs the books' ladders
+and `market`: the live job's buffer holds the columns the rules' variants
+declare, so the ladders are kept for exactly the definitions that need them, and
+a touch that is crossed (two venues' stale quotes) is priced null, never
+guessed.
 
   | Column      | Meaning                                                                                                                             |
   | ---         | ---                                                                                                                                 |

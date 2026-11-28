@@ -13,10 +13,13 @@
 /   config_id                 content-addressed: a changed rule is a new id
 /   live and backfill         the live job's steps, the memory reader and the HDB's reader give the same rows from the same books
 / .
-/ #3002's consolidated combines are not on this branch: the weekday rule's "consolidated" price is variant median_top (the median of
-/ each venue's top of book), registered by the starter pack.
+/ The weekday rule prices off the CONSOLIDATED book (#3002, #3019): variant `consolidated_micro`, transform `ladders` and the combine of
+/ the same name, registered below (registering is the user's: none ships). The books therefore carry their ladders, and the live buffer
+/ does too - .qetl.refprice.columns takes the columns a variant declares as its needs, so the buffer holds exactly them.
 
-.qt.qetl.refprice.setUp_fresh:{[] .qt.qetl.refprice.forget[]}
+.qt.qetl.refprice.setUp_fresh:{[]
+    .qt.qetl.refprice.forget[];
+    .qetl.reference.register[`consolidated_micro;`venues`stale`offset`transform`combine!(`all;`spec;0D;`ladders;`consolidated_micro)]}
 
 .qt.qetl.refprice.tearDown_fresh:{[] .qt.qetl.refprice.forget[]}
 
@@ -27,7 +30,7 @@
     ps:`$"refprice.",/:string names;
     `.qetl.reference.policies set (key[.qetl.reference.policies] except ps)#.qetl.reference.policies;
     gone:key[.qetl.reference.variants] where string[key .qetl.reference.variants] like "refprice.*";
-    `.qetl.reference.variants set (key[.qetl.reference.variants] except gone)#.qetl.reference.variants;}
+    `.qetl.reference.variants set (key[.qetl.reference.variants] except gone,`consolidated_micro)#.qetl.reference.variants;}
 
 .qt.qetl.refprice.order:`sym`source`source_time
 
@@ -49,9 +52,14 @@
 .qt.qetl.refprice.rules:{[overs]
     raze {[overs;i] .qt.qetl.refprice.rule_at[i;overs i]}[overs] each til count overs}
 
-/ Books of the arranged table a reader reads, as (venue; time; bid; ask) rows for BTC.
+/ Books of the arranged table a reader reads, as (venue; time; bid; ask) rows for BTC, or with the size of the bid and of the ask after
+/ them (one each by default). Each book is a one-level ladder, which is what the consolidated variant reads.
 .qt.qetl.refprice.books:{[rows]
-    .qetl.mapped.arrange[.qt.qetl.refprice.order;([] sym:(count rows)#`BTC; source:rows[;0]; source_time:rows[;1]; bid:rows[;2]; ask:rows[;3]; clock:(count rows)#`venue)]}
+    n:count rows;
+    bs:$[6=count first rows; rows[;4]; n#1f];
+    as_:$[6=count first rows; rows[;5]; n#1f];
+    .qetl.mapped.arrange[.qt.qetl.refprice.order;([] sym:n#`BTC; source:rows[;0]; source_time:rows[;1]; market:.qetl.venue.market_of rows[;0]; bid:rows[;2]; ask:rows[;3]; clock:n#`venue;
+        bid_prices:enlist each rows[;2]; bid_sizes:enlist each bs; ask_prices:enlist each rows[;3]; ask_sizes:enlist each as_)]}
 
 .qt.qetl.refprice.at:{[d;sec] d+"n"$1000000000*sec}
 
@@ -93,15 +101,15 @@
 .qt.qetl.refprice.switch_books:{[]
     f:2026.09.18D23:59:58;
     .qt.qetl.refprice.books (
-        (`binance_spot;f;100f;102f);(`venue_b;.qt.qetl.refprice.at[f;0.5];200f;202f);
-        (`binance_spot;.qt.qetl.refprice.at[f;1];102f;104f);(`venue_b;.qt.qetl.refprice.at[f;1.5];202f;204f);
-        (`binance_spot;.qt.qetl.refprice.at[f;2];104f;106f);(`binance_spot;.qt.qetl.refprice.at[f;3];106f;108f);
-        (`venue_b;.qt.qetl.refprice.at[f;3];300f;302f);(`binance_spot;.qt.qetl.refprice.at[f;4];108f;110f))}
+        (`binance_spot;f;100f;102f;1f;3f);(`venue_b;.qt.qetl.refprice.at[f;0.5];101f;103f;2f;1f);
+        (`binance_spot;.qt.qetl.refprice.at[f;1];102f;104f;1f;3f);(`venue_b;.qt.qetl.refprice.at[f;1.5];103f;105f;2f;1f);
+        (`binance_spot;.qt.qetl.refprice.at[f;2];104f;106f;1f;3f);(`binance_spot;.qt.qetl.refprice.at[f;3];106f;108f;1f;3f);
+        (`venue_b;.qt.qetl.refprice.at[f;3];107f;109f;2f;1f);(`binance_spot;.qt.qetl.refprice.at[f;4];108f;110f;1f;3f))}
 
 .qt.qetl.refprice.switch_rules:{[]
     .qt.qetl.refprice.rules (
         `rule_id`days`venues`method`window`every!(`weekend;`sat`sun;`binance_spot;`twap_mid;0D00:00:02;0D00:00:01);
-        `rule_id`days`method!(`weekday;`weekdays;`median_top))}
+        `rule_id`days`method!(`weekday;`weekdays;`consolidated_micro))}
 
 .qt.qetl.refprice.test_the_weekend_is_one_venues_twap_and_the_weekday_every_venues_median_and_a_window_across_the_switch_is_priced_by_its_end:{[t]
     .qetl.refprice.define[`btc_ref;`sym`rules!(`BTC;.qt.qetl.refprice.switch_rules[])];
@@ -119,10 +127,15 @@
 .qt.qetl.refprice.test_the_weekday_rule_prices_each_instant_by_every_venue_in_force:{[t]
     .qetl.refprice.define[`btc_ref;`sym`rules!(`BTC;.qt.qetl.refprice.switch_rules[])];
     r:.qt.qetl.refprice.over[`btc_ref;.qt.qetl.refprice.switch_books[];2026.09.18D23:59:58;2026.09.19D00:00:00];
-    / 23:59:58.0 binance alone 100/102; .5 venue_b joins 200/202: medians 150/152; 59.0 binance 102/104: 151/153; 59.5 venue_b 202/204: 152/154
-    .qunit.assertEquals[r`bid;100 150 151 152f;"the median of each venue's latest bid"];
-    .qunit.assertEquals[r`ask;102 152 153 154f;"and ask"];
-    .qunit.assertEquals[r`mid;101 151 152 153f;"and of their mids"]};
+    / the micro-price of the cross-venue touch: (best bid x ask size + best ask x bid size) / (both sizes), sizes summed at the best price.
+    / 23:59:58.0 binance alone 100/102 (sizes 1/3): (100*3+102*1)/4 = 100.5
+    / .5 venue_b 101/103 (2/1): best bid 101 (size 2), best ask 102 (size 3): (101*3+102*2)/5 = 101.4
+    / 59.0 binance 102/104: best bid 102 (1), best ask 103 (venue_b, 1): 102.5
+    / 59.5 venue_b 103/105 (2/1): best bid 103 (2), best ask 104 (3): (103*3+104*2)/5 = 103.4
+    want:100.5 101.4 102.5 103.4;
+    .qt.support.assertApprox[r`bid;want;1e-9;"the micro-price is the bid"];
+    .qt.support.assertApprox[r`ask;want;1e-9;"and the ask"];
+    .qt.support.assertApprox[r`mid;want;1e-9;"and the mid: one number, inside the touch"]};
 
 .qt.qetl.refprice.test_the_rule_and_the_config_id_are_on_every_row:{[t]
     id:.qetl.refprice.define[`btc_ref;`sym`rules!(`BTC;.qt.qetl.refprice.switch_rules[])];
@@ -292,7 +305,7 @@
     .qunit.assertTrue[((.qetl.refprice.def `cfg)`config_id)<>id;"a changed window is another id"];
     venues:.qt.qetl.refprice.rules (
         `rule_id`days`venues`method`window`every!(`weekend;`sat`sun;`binance_spot`venue_b;`twap_mid;0D00:00:02;0D00:00:01);
-        `rule_id`days`method!(`weekday;`weekdays;`median_top));
+        `rule_id`days`method!(`weekday;`weekdays;`consolidated_micro));
     .qetl.refprice.define[`cfg;`sym`rules!(`BTC;venues)];
     .qunit.assertTrue[((.qetl.refprice.def `cfg)`config_id)<>id;"and a changed venue"];
     .qetl.refprice.define[`cfg2;`sym`rules!(`BTC;base)];
@@ -314,15 +327,17 @@
     system "S 3";
     n:400;
     t:2026.09.19D10:00:00+"n"$1000000*asc n?180000;
-    px:100+"f"$n?5;
-    ([] sym:n#`BTC; source:n?`x`y; source_time:t; bid:px; ask:px+1; clock:n#`venue)}
+    / the touch is never crossed (every bid below every ask), so the consolidated price is a number at each instant
+    px:100+0.1*"f"$n?3;
+    ([] sym:n#`BTC; source:n?`x`y; source_time:t; market:n#`crypto; bid:px; ask:px+1; clock:n#`venue;
+        bid_prices:enlist each px; bid_sizes:enlist each 1+"f"$n?3; ask_prices:enlist each px+1; ask_sizes:enlist each 1+"f"$n?3)}
 
 .qt.qetl.refprice.sat_rules:{[]
     .qt.qetl.refprice.rules (
         `rule_id`to`stale!(`events;10:01;0D00:00:20);
         `rule_id`from`to`method`window`every`stale!(`grid;10:01;10:02;`twap_mid;0D00:00:05;0D00:00:05;0D00:00:20);
         `rule_id`from`to`method`window`every`stale`params!(`ewma;10:02;10:02:30;`ewma_mid;0D00:00:10;0D00:00:05;0D00:00:20;enlist[`halflife]!enlist 0D00:00:03);
-        `rule_id`from`method`throttle`stale!(`throttled;10:02:30;`median_top;0D00:00:10;0D00:00:20))}
+        `rule_id`from`method`throttle`stale!(`throttled;10:02:30;`consolidated_micro;0D00:00:10;0D00:00:20))}
 
 .qt.qetl.refprice.test_the_memory_reader_the_hdb_reader_and_the_live_steps_give_the_same_rows:{[t]
     rows:.qt.qetl.refprice.sat_books[];
@@ -333,6 +348,7 @@
     mem:.qetl.refprice.rows[`eq_ref;.qetl.refprice.memory buffer;f;to];
     hdb:.qt.qetl.refprice.with_market[.qt.support.stand_in_market_data rows;{[f;to] .qetl.refprice.rows[`eq_ref;.qetl.refprice.hdb {value x};f;to]};(f;to)];
     .qunit.assertEquals[distinct mem`rule;`events`grid`ewma`throttled;"every rule produced rows"];
+    .qunit.assertTrue[all not null (select from mem where rule=`throttled)`mid;"the consolidated rule priced every instant it produced: the books never cross"];
     .qunit.assertTrue[100<count mem;"enough of them to mean something: ",string count mem];
     .qunit.assertEquals[hdb;mem;"the HDB's reader, over mapped partitions, gives the memory reader's rows"];
     / live: the same books in three batches, final through 10:01:00, 10:02:00 and 10:03:00

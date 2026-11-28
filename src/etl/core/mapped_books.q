@@ -386,6 +386,22 @@
 / @throws error when the partitions lack the flat columns (run `uqs data check --apply`), or the order is not three columns
 / @eg count .qetl.mapped.tob_at[`order`probes`read_from`skew`venues!(`sym`source`source_time;0#([] sym:`symbol$(); time:`timestamp$());2026.09.17D00:00:00;1;`all)]  ->  0
 .qetl.mapped.tob_at:{[arg]
+    / logged as ONE query when .qetl.log.queries is on: what was asked, and (the line's rows) how many books it matched
+    .qetl.query.run[`channel`transport`target`describe!(`storage;`local;`local;.qetl.mapped.asof_describe arg);{[arg;u] .qetl.mapped.tob_search arg}[arg]]}
+
+/ The description of one as-of search, for the query log: the table, the keys it is searched by, the as-of column, the match, and how many probes.
+/ Matched is the log line's own rows. Built only when a line will be written.
+/ @param arg tob_at's argument
+/ @return the form and the text, as a query's describe
+/ @eg first .qetl.mapped.asof_describe `order`probes!(`sym`source`source_time;([] sym:enlist `a; time:enlist 2026.09.17D10:00:00))  ->  `asof
+.qetl.mapped.asof_describe:{[arg]
+    o:.qetl.mapped.order_of arg`order;
+    m:$[`match in key arg; key arg`match; `symbol$()];
+    (`asof;"as-of search of market_data: keys ",(", " sv string -1_o),"; as-of column ",string[last o],"; match ",$[count m; ", " sv string m; "none"],"; probes ",string count arg`probes)}
+
+/ Private: the as-of search itself (tob_at logs it).
+/ @private
+.qetl.mapped.tob_search:{[arg]
     o:.qetl.mapped.order_of arg`order;
     if[3<>count o; '"mapped: tob_at reads books by an instrument, a venue and an as-of column, so the order must be three columns, not ",string count o];
     co:.qetl.mapped.roles;
@@ -406,7 +422,7 @@
     have:asc exec distinct date from select date from `market_data where date within (lo;hi);
     if[0=count have; :.qetl.mapped.declared[o;.qetl.mapped.arrange[co;empty]]];
     / a partition older than a column the search reads fails here, naming the fix, and not as a bare `bid in a select
-    part:{[sel;x] .[{[sel;x] ?[`market_data;enlist (=;`date;x);0b;sel]};(sel;x);{[x;e] '"mapped: the partition of ",string[x]," lacks the column ",e,", which the search reads - run `uqs data check --apply`"}[x]]}[sel];
+    part:{[sel;x] .[{[sel;x] .qetl.query.local[`storage;{[sel;x] ?[`market_data;enlist (=;`date;x);0b;sel]};(sel;x)]};(sel;x);{[x;e] '"mapped: the partition of ",string[x]," lacks the column ",e,", which the search reads - run `uqs data check --apply`"}[x]]}[sel];
     pairs:distinct raze {[part;co;syms;d] .qetl.mapped.keys_for[co;part d;syms]}[part;co;distinct p`sym] each have;
     if[not `all~arg`venues; pairs:select from pairs where source in arg`venues];
     sp:exec source by sym from pairs;
@@ -458,7 +474,7 @@
     while[count have;
         d:first have;
         have:1_have;
-        part:?[`market_data;enlist (=;`date;d);0b;sel];
+        part:.qetl.query.local[`storage;{[sel;d] ?[`market_data;enlist (=;`date;d);0b;sel]};(sel;d)];
         r:.qetl.mapped.runs[co;part;`];
         if[count r;
             r:update market:`symbol$.qetl.mapped.plain (part`market) lo from r;
@@ -494,7 +510,7 @@
 .qetl.mapped.newest_on:{[o;mkt;d]
     co:.qetl.mapped.roles;
     sel:$[null mkt; co!o; (co,`market)!o,`market];
-    t:?[`market_data;enlist (=;`date;d);0b;sel];
+    t:.qetl.query.local[`storage;{[sel;d] ?[`market_data;enlist (=;`date;d);0b;sel]};(sel;d)];
     r:.qetl.mapped.runs[co;t;`];
     if[0=count r; :-0Wp];
     if[not null mkt; r:r where (.qetl.mapped.plain (t`market) r`lo)=mkt];

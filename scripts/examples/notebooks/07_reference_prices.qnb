@@ -41,7 +41,7 @@
    "source": [
     "## The definition",
     "",
-    "The example is a weekend/weekday regime. At the weekend only one venue, `binance_spot`, is trusted, and its price is the **time-weighted mid of the last two seconds**, produced once a second. On weekdays the price is the **median of every venue's top of book**, produced on every book change. Time is UTC unless the definition says otherwise (`tz`).",
+    "The example is a weekend/weekday regime. At the weekend only one venue, `binance_spot`, is trusted, and its price is the **time-weighted mid of the last two seconds**, produced once a second. On weekdays the price is the **micro-price of the consolidated book** (every venue's ladders merged, `consolidated_micro`), produced on every book change. Time is UTC unless the definition says otherwise (`tz`).",
     "",
     "A rule has `days`, a half-open time of day `[from, to)`, `venues`, a `method` (a registered reference variant for the price *at* the instant, or `twap_mid`, `median_mid`, `ewma_mid` over a trailing `window`) and `every`."
    ]
@@ -49,8 +49,9 @@
   {
    "kind": "code",
    "source": [
+    ".qetl.reference.register[`consolidated_micro;`venues`stale`offset`transform`combine!(`all;`spec;0D;`ladders;`consolidated_micro)];",
     "rp_rules:([] rule_id:`weekend`weekday; days:(`sat`sun;`weekdays); from:(00:00;00:00); to:(24:00;24:00);",
-    "    venues:(`binance_spot;`all); method:`twap_mid`median_top; window:(0D00:00:02;0D); every:(0D00:00:01;0D));",
+    "    venues:(`binance_spot;`all); method:`twap_mid`consolidated_micro; window:(0D00:00:02;0D); every:(0D00:00:01;0D));",
     "rp_rules"
    ]
   },
@@ -103,9 +104,12 @@
    "kind": "code",
    "source": [
     "rp_t:{[s] 2026.09.18D23:59:58+\"n\"$1000000000*s};",
-    "rp_books:.qetl.mapped.arrange[`sym`source`source_time;([] sym:8#`BTC;",
-    "    source:`binance_spot`venue_b`binance_spot`venue_b`binance_spot`binance_spot`venue_b`binance_spot;",
-    "    source_time:rp_t 0 0.5 1 1.5 2 3 3 4; bid:100 200 102 202 104 106 300 108f; ask:102 202 104 204 106 108 302 110f; clock:8#`venue)];",
+    "rp_src:`binance_spot`venue_b`binance_spot`venue_b`binance_spot`binance_spot`venue_b`binance_spot;",
+    "rp_bid:100 101 102 103 104 106 107 108f; rp_ask:102 103 104 105 106 108 109 110f;",
+    "rp_bsz:1 2 1 2 1 1 2 1f; rp_asz:3 1 3 1 3 3 1 3f;",
+    "rp_books:.qetl.mapped.arrange[`sym`source`source_time;([] sym:8#`BTC; source:rp_src; market:.qetl.venue.market_of rp_src;",
+    "    source_time:rp_t 0 0.5 1 1.5 2 3 3 4; bid:rp_bid; ask:rp_ask; clock:8#`venue;",
+    "    bid_prices:enlist each rp_bid; bid_sizes:enlist each rp_bsz; ask_prices:enlist each rp_ask; ask_sizes:enlist each rp_asz)];",
     "rp_rows:.qetl.refprice.rows[`btc_ref;.qetl.refprice.memory rp_books;rp_t 0;rp_t 7];",
     "rp_rows"
    ]
@@ -113,7 +117,7 @@
   {
    "kind": "markdown",
    "source": [
-    "Friday's four rows are the **weekday** rule's: every venue's book changes, priced by the median across the venues in force - {{q: (select from rp_rows where rule=`weekday)`mid}}. From 00:00:00 the **weekend** rule takes over: one row a second, the twap of `binance_spot` alone - {{q: (select from rp_rows where rule=`weekend)`mid}}. `venue_b`'s books on Saturday never enter.",
+    "Friday's four rows are the **weekday** rule's: every venue's book changes, priced by the micro-price of the consolidated book - the best bid and best ask across the venues in force, each weighted by the size quoted at the other - {{q: (select from rp_rows where rule=`weekday)`mid}}. Venue_b's 101/103 at 00:00:00.5 moves the best bid to 101 (size 2) and leaves the best ask at binance's 102 (size 3): (101 x 3 + 102 x 2) / 5 = 101.4. From 00:00:00 the **weekend** rule takes over: one row a second, the twap of `binance_spot` alone - {{q: (select from rp_rows where rule=`weekend)`mid}}. `venue_b`'s books on Saturday never enter.",
     "",
     "The row at **00:00:00** is the interesting one: its window is `[23:59:58, 00:00:00]`, which starts on Friday. It is priced wholly by the rule of its *end* instant - `binance_spot`'s books only, weighted by how long each stood - **{{q: first (select from rp_rows where rule=`weekend)`mid}}**, with `venue_b`'s Friday books left out. A window is never split between two methods."
    ]
@@ -219,7 +223,7 @@
     "    (\"a gap is refused by name\";rp_gap like \"*no rule covers BTC on sat 00:00-24:00\");",
     "    (\"an overlap is refused by name\";rp_overlap like \"*tie at priority 0 for BTC*\");",
     "    (\"neither was registered\";not any `gapped`clashing in key .qetl.refprice.defs);",
-    "    (\"Friday is the median of the venues in force\";(rp_fri`mid)~101 151 152 153f);",
+    "    (\"Friday is the micro-price of the consolidated book: 100.5, 101.4, 102.5, 103.4\";all 1e-9>abs (rp_fri`mid)-100.5 101.4 102.5 103.4);",
     "    (\"the weekend is a one-venue twap, one row a second\";((rp_sat`mid)~102 104 106 108 109f) and (rp_sat`source_time)~rp_t 2 3 4 5 6);",
     "    (\"the straddling window is the end instant's rule\";(first rp_sat`rule)=`weekend);",
     "    (\"events are the distinct book times\";(rp_events`source_time)~asc distinct rp_at 0.5 1 3 9 9 14 21 22 24 31 38 75);",
