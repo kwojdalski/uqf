@@ -100,13 +100,9 @@ VENDORED_STARTWITHALL_OVERLAY = {"monitor1": "1", "feed1": "0"}
 #: reporter1, housekeeping1 - uqs_reporter_config.q / housekeeping.LOAD_BEFORE (#2150) BEFORE
 #: reporter.q / housekeeping.q, each reading `.rp.inputcsv` / `.hk.inputcsv` once as it loads,
 #: after every settings layer (stack/reporter.py #1209, stack/housekeeping.py #2155).
-ROW_IDS_LOAD = (
-    "${UQF_ROOT}/src/etl/plant_registry.q",
-    "${UQF_ROOT}/src/etl/plant_tables.q",
-    "${UQF_ROOT}/src/etl/core/mapped_books.q",
-    "${UQF_ROOT}/src/etl/core/mapped_pointers.q",
-    "${UQF_SCRIPTS}/processes/uqs_row_ids.q",
-)
+_ROW_IDS_ETL = "plant_registry.q plant_tables.q core/mapped_books.q core/mapped_pointers.q"
+ROW_IDS_LOAD = (*(f"${{UQF_ROOT}}/src/etl/{f}" for f in _ROW_IDS_ETL.split()),)
+ROW_IDS_LOAD += ("${UQF_SCRIPTS}/processes/uqs_row_ids.q",)
 VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "gateway1": (
         (),
