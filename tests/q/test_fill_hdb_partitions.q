@@ -309,7 +309,7 @@
         price_t0:3.99 3.99 1.25 5 0n 1.1001 1.1001; price_t1:5.5 4 1 5.5 0n 1.1005 1.1;
         pips:-15100 -100 -10000 -5000 0 4 -1f; status:`ok`ok`ok`ok`reconciled`ok`ok; pip_factor:(5#10000),2#10000; version:7#`proposed_v1)}
 
-.qt.qproc.fillhdb.fx_schema:"fx_markout:([] time:`timestamp$(); source_time:`timestamp$(); clock:`symbol$(); venue:`symbol$(); fill_id:`symbol$(); sym:`symbol$(); side:`long$(); size:`float$(); horizon:`timespan$(); kind:`symbol$(); step:`long$(); leg:`symbol$(); invert:`boolean$(); price:`float$(); price_t0:`float$(); price_t1:`float$(); quote_ccy:`symbol$(); ref_t0:`float$(); ref_t1:`float$(); move:`float$(); pips:`float$(); pip_factor:`long$(); pip_value:`float$(); quote_amount:`float$(); rate:`float$(); rate_source:`symbol$(); rate_sym:`symbol$(); rate_time:`timestamp$(); report_amount:`float$(); status:`symbol$(); config_id:`symbol$(); version:`symbol$())\n"
+.qt.qproc.fillhdb.fx_schema:"fx_markout:([] time:`timestamp$(); source_time:`timestamp$(); clock:`symbol$(); venue:`symbol$(); fill_id:(); sym:`symbol$(); side:`long$(); size:`float$(); horizon:`timespan$(); kind:`symbol$(); step:`long$(); leg:`symbol$(); invert:`boolean$(); price:`float$(); price_t0:`float$(); price_t1:`float$(); quote_ccy:`symbol$(); ref_t0:`float$(); ref_t1:`float$(); move:`float$(); pips:`float$(); pip_factor:`long$(); pip_value:`float$(); quote_amount:`float$(); rate:`float$(); rate_source:`symbol$(); rate_sym:`symbol$(); rate_time:`timestamp$(); report_amount:`float$(); status:`symbol$(); config_id:`symbol$(); version:`symbol$())\n"
 
 .qt.qproc.fillhdb.test_fx_markouts_gain_the_contracts_columns_derived_from_the_stored_rows:{[t]
     root:.qt.qproc.fillhdb.scratch[];
@@ -336,6 +336,51 @@
     .qunit.assertTrue[any (r2 0) like "*already rectangular - nothing to do*";"nothing to do the second time"];
     .qunit.assertEquals[.qt.qproc.fillhdb.snapshot[root];after;"the derived columns are not rewritten"]};
 
+/ A partition written before #3010: fx_markout with its fill_id stored as enumerated symbols.
+.qt.qproc.fillhdb.old_ids:{[]
+    root:.qt.qproc.fillhdb.scratch[];
+    .qt.qproc.fillhdb.put[root;2026.01.01;`fx_markout;.qt.qproc.fillhdb.old_long[]];
+    root}
+
+/ A fill id as the partition stores it: the column's own bytes, read the way a query does.
+.qt.qproc.fillhdb.ids_of:{[root;part] get ` sv .qt.qproc.fillhdb.dir[root;part;`fx_markout],`fill_id}
+
+.qt.qproc.fillhdb.test_symbol_ids_are_converted_to_strings_only_when_the_migration_is_asked_for:{[t]
+    root:.qt.qproc.fillhdb.old_ids[];
+    stat:.qt.qproc.fillhdb.scratch[];
+    / the bootstrap fill never rewrites a column it was not asked to: the ids are still enumerated
+    .qunit.assertEquals[(.qt.qproc.fillhdb.run[root;.qt.qproc.fillhdb.fx_schema]) 1;0;"the bootstrap fill is clean"];
+    .qunit.assertTrue[(type .qt.qproc.fillhdb.ids_of[root;2026.01.01]) within 20 76h;"and the ids are still symbols"];
+    sym:get hsym `$root,"/sym";
+    r:.qt.qproc.fillhdb.run_migrating[root;.qt.qproc.fillhdb.fx_schema;stat];
+    .qunit.assertEquals[r 1;0;"the migration is clean"];
+    ids:.qt.qproc.fillhdb.ids_of[root;2026.01.01];
+    .qunit.assertEquals[ids;(5#enlist "y1"),2#enlist "x1";"the same ids, as text, in the same rows"];
+    .qunit.assertTrue[(type ids) in 0 77h;"a list of strings (a mapped one, when it is read back off the disk)"];
+    / the migration's other columns (clock, config_id) enumerate new symbols, so the file may GROW; what it had stays
+    after:get hsym `$root,"/sym";
+    .qunit.assertEquals[(count sym)#after;sym;"the sym file keeps every entry it had, in order"];
+    .qunit.assertTrue[any (r 0) like "*fill_id converted from symbols to strings (7 rows)*";"and says what it converted"];
+    .qunit.assertEquals[system "find ",root," -name 'zz_text*'";();"no scratch file is left"]};
+
+.qt.qproc.fillhdb.test_the_id_conversion_is_idempotent_and_finishes_what_an_interruption_left:{[t]
+    root:.qt.qproc.fillhdb.old_ids[];
+    stat:.qt.qproc.fillhdb.scratch[];
+    .qunit.assertEquals[(.qt.qproc.fillhdb.run_migrating[root;.qt.qproc.fillhdb.fx_schema;stat]) 1;0;"first run"];
+    after:.qt.qproc.fillhdb.snapshot[root];
+    r2:.qt.qproc.fillhdb.run_migrating[root;.qt.qproc.fillhdb.fx_schema;stat];
+    .qunit.assertEquals[r2 1;0;"a second run is clean"];
+    .qunit.assertTrue[not any (r2 0) like "*converted from symbols*";"and converts nothing"];
+    .qunit.assertEquals[.qt.qproc.fillhdb.snapshot[root];after;"and changes nothing in the HDB"];
+    / a kill after the new column was written beside the old one and before the move: the old column
+    / is a symbol column again, with a stray file beside it
+    d:.qt.qproc.fillhdb.dir[root;2026.01.01;`fx_markout];
+    (` sv d,`fill_id) set `sym$(5#`y1),2#`x1;
+    (` sv d,`zz_text_fill_id) set (5#enlist "y1"),2#enlist "x1";
+    r3:.qt.qproc.fillhdb.run_migrating[root;.qt.qproc.fillhdb.fx_schema;stat];
+    .qunit.assertEquals[r3 1;0;"the next run is clean"];
+    .qunit.assertEquals[.qt.qproc.fillhdb.ids_of[root;2026.01.01];(5#enlist "y1"),2#enlist "x1";"and the ids are text"]};
+
 .qt.qproc.fillhdb.test_the_wide_fx_markout_gains_the_same_derived_columns:{[t]
     root:.qt.qproc.fillhdb.scratch[];
     t0:2026.01.01D10:00:10.000000000;
@@ -353,12 +398,12 @@
 
 / crypto_markout after the migration, in the one shape the tests need: the columns the migration
 / does not touch, and config_id where the three configuration columns were.
-.qt.qproc.fillhdb.cfg_schema:"crypto_markout:([] time:`timestamp$(); fill_id:`symbol$(); status:`symbol$(); config_id:`symbol$())\n"
+.qt.qproc.fillhdb.cfg_schema:"crypto_markout:([] time:`timestamp$(); fill_id:(); status:`symbol$(); config_id:`symbol$())\n"
 
 / A partition as the markout writers left it before snapshots: the three configuration columns beside the rest.
 .qt.qproc.fillhdb.legacy_rows:{[cv;rt;rc]
     n:count cv;
-    ([] time:n#2026.01.01D10:00:00.000000000; fill_id:`$"f",/:string til n; status:n#`ok; contract_version:cv; rate_timing:rt; report_ccy:rc)}
+    ([] time:n#2026.01.01D10:00:00.000000000; fill_id:"f",/:string til n; status:n#`ok; contract_version:cv; rate_timing:rt; report_ccy:rc)}
 
 / A scratch HDB with crypto_markout in three partitions: one configuration; two (one of them the first's);
 / and one older than the configuration columns, which holds none of them.
@@ -366,7 +411,7 @@
     root:.qt.qproc.fillhdb.scratch[];
     .qt.qproc.fillhdb.put[root;2026.01.01;`crypto_markout;.qt.qproc.fillhdb.legacy_rows[3#1;3#`execution;3#`USD]];
     .qt.qproc.fillhdb.put[root;2026.01.02;`crypto_markout;.qt.qproc.fillhdb.legacy_rows[1 1 1 1;`execution`horizon`horizon`execution;`USD`EUR`EUR`USD]];
-    .qt.qproc.fillhdb.put[root;2026.01.03;`crypto_markout;([] time:2#2026.01.03D10:00:00.000000000; fill_id:`g0`g1; status:`ok`unavailable)];
+    .qt.qproc.fillhdb.put[root;2026.01.03;`crypto_markout;([] time:2#2026.01.03D10:00:00.000000000; fill_id:("g0";"g1"); status:`ok`unavailable)];
     root}
 
 .qt.qproc.fillhdb.test_the_migration_folds_the_configuration_columns_into_legacy_snapshots_and_drops_them:{[t]

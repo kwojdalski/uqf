@@ -117,3 +117,11 @@ publishing one column short is refused rather than misaligned:
 uqs query "select from crypto_sim_fills" --port <rdb1's port>
 uqs query "select from crypto_trades" --port <rdb1's port>
 ```
+
+`exchange_fill_id` is a **string** column (#3010), not a symbol: a fill id never
+repeats, so as a symbol it would append an entry to the HDB's sym file per fill
+and grow every process for ever. The recorder must send it as a char vector per
+row (kdb+ type 10 inside a general list), not as a symbol atom: a row that
+carries a symbol there is refused by the plant's insert. Partitions written
+before keep their symbol column until `uqs data check --apply` rewrites it as
+strings (the sym file's entries stay).

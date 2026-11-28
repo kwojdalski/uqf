@@ -17,7 +17,7 @@
 
 / one execution
 .qt.qpipe.transform.markout_core.fill:{[sym;side;size;px;id;clk]
-    ([] source_time:enlist .qt.qpipe.transform.markout_core.t; venue:enlist `a; sym:enlist sym; side:enlist side; size:enlist size; price:enlist px; fill_id:enlist id; clock:enlist clk)}
+    ([] source_time:enlist .qt.qpipe.transform.markout_core.t; venue:enlist `a; sym:enlist sym; side:enlist side; size:enlist size; price:enlist px; fill_id:enlist string id; clock:enlist clk)}
 
 / the test domain, declared as data: a currency pair, a cross routed over two
 / legs, two crypto pairs (one with a declared rate, one without), tickers (one
@@ -219,7 +219,7 @@
     e:raze (.qt.qpipe.transform.markout_core.fill[`ACME;1;1f;50f;`u;`unknown];.qt.qpipe.transform.markout_core.fill[`ACME;1;1f;50f;`n;`];.qt.qpipe.transform.markout_core.fill[`ACME;1;1f;50f;`z;`wallclock]);
     u:.qpipe.transform.markout_core.unscoreable[dom;sp;e];
     .qunit.assertEquals[u`reason;3#`no_clock;"unknown, null and anything else"];
-    .qunit.assertEquals[u`fill_id;`u`n`z;"named by identity"];
+    .qunit.assertEquals[u`fill_id;(enlist "u";enlist "n";enlist "z");"named by identity"];
     .qunit.assertEquals[count .qpipe.transform.markout_core.score[dom;sp;e;0#.qpipe.transform.markout_core.market_data_in];0;"and produce no rows"]};
 
 / --- statuses and money -----------------------------------------------------------
@@ -286,13 +286,13 @@
     m:.qt.qpipe.transform.markout_core.bk[t-0D00:00:01;`ACME;`q;`receipt;49.75;50.25],.qt.qpipe.transform.markout_core.bk[t+0D00:00:09;`ACME;`q;`receipt;50.5;51f];
     e:.qt.qpipe.transform.markout_core.fill[`ACME;-1;100f;50.5;`e1;`receipt],.qt.qpipe.transform.markout_core.fill[`NOBK;1;100f;50f;`e2;`receipt];
     r:.qpipe.transform.markout_core.score[.qt.qpipe.transform.markout_core.attributing[];.qt.qpipe.transform.markout_core.sp[()!()];e;m];
-    a:select from r where fill_id=`e1;
+    a:select from r where fill_id~\:"e1";
     .qunit.assertEquals[a`kind;`total`execution`half;"the core's components, then the domain's"];
     .qunit.assertEquals[a`step;0 0 1;"step is the domain's"];
     .qunit.assertTrue[.qt.qpipe.transform.markout_core.near[a`quote_amount;-25 50 -12.5];"size times each move"];
     .qunit.assertTrue[.qt.qpipe.transform.markout_core.near[a`report_amount;-25 50 -12.5];"converted by the same rate"];
     .qunit.assertEquals[a`status;`ok`ok`reconciled;"the domain's status replaces ok"];
-    u:select from r where fill_id=`e2;
+    u:select from r where fill_id~\:"e2";
     .qunit.assertEquals[u`status;`unavailable`unavailable`unavailable;"an unpriced pair is unavailable whatever the domain says"];
     .qunit.assertTrue[all null u`move;"with no move"]};
 
@@ -317,15 +317,35 @@
     l2:.qpipe.transform.markout_core.legs_of[d;.qt.qpipe.transform.markout_core.sp[()!()];([] sym:enlist `$"BTC-USDT")];
     .qunit.assertEquals[l2 0;enlist `$"BTC-USDT";"USDT is declared, not read"]};
 
+/ #3010: a fill id is a string, and the result is the same rows under the same key whatever the ids are called.
+.qt.qpipe.transform.markout_core.test_string_ids_key_the_result_and_the_last_delivery_wins:{[tc]
+    t:.qt.qpipe.transform.markout_core.t;
+    m:.qt.qpipe.transform.markout_core.bk[t-0D00:00:01;`ACME;`q;`venue;49.75;50.25],.qt.qpipe.transform.markout_core.bk[t+0D00:00:09;`ACME;`q;`venue;50.5;51f];
+    f:.qt.qpipe.transform.markout_core.fill[`ACME;1;100f;50.5;;`venue];
+    / two ids of one character, which a column built from literals would collapse to a char vector, and a longer one
+    e:raze (f[`a];f[`b];f[`$"fx-1700000000000000000-7"]);
+    r:.qt.qpipe.transform.markout_core.calc[.qt.qpipe.transform.markout_core.sp[()!()];e;m];
+    .qunit.assertEquals[type r`fill_id;0h;"a list of strings"];
+    .qunit.assertEquals[distinct r`fill_id;(enlist "a";enlist "b";"fx-1700000000000000000-7");"the ids come back as the text they went in as"];
+    k:r`venue`fill_id`horizon`kind`step;
+    .qunit.assertEquals[count r;count distinct flip k;"(venue; fill_id; horizon; kind; step) is a key"];
+    / the same fills under other names: every column but the id is the same
+    r2:.qt.qpipe.transform.markout_core.calc[.qt.qpipe.transform.markout_core.sp[()!()];update fill_id:(enlist "p";enlist "q";"zzz-9") from e;m];
+    .qunit.assertEquals[delete fill_id from r;delete fill_id from r2;"the markout does not depend on what the id is called"];
+    / a redelivery: the same text built twice is one identity, and the last delivery is the one kept
+    d:raze (update price:50f from f[`a];update price:51f from f[`a];f[`b]);
+    kept:.qpipe.transform.markout_core.last_delivery d;
+    .qunit.assertEquals[(kept`fill_id;kept`price);((enlist "a";enlist "b");51 50.5f);"one row per (venue; id): the last delivery of a, then b, in the order those arrived"]};
+
 .qt.qpipe.transform.markout_core.test_exclusions_are_named_in_precedence_order:{[tc]
     d:.qt.qpipe.transform.markout_core.domain[];
     sp:.qpipe.transform.markout_core.validate[d;.qt.qpipe.transform.markout_core.sp[()!()]];
     t:.qt.qpipe.transform.markout_core.t;
     e:([] source_time:(t;t;0Np;t;t;t;t); venue:`a`a`a`a`a``a; sym:`NOPE`ACME`ACME`ACME`ACME`ACME`ACME; side:1 1 1 0 1 1 1;
-        size:7#1f; price:(1f;1f;1f;1f;0f;1f;1f); fill_id:`a`b`c`d`e`f`g; clock:7#`venue);
+        size:7#1f; price:(1f;1f;1f;1f;0f;1f;1f); fill_id:(enlist "a";enlist "b";enlist "c";enlist "d";enlist "e";enlist "f";enlist "g"); clock:7#`venue);
     u:.qpipe.transform.markout_core.unscoreable[d;sp;e];
     .qunit.assertEquals[u`reason;`no_route`no_time`bad_side`bad_price`no_identity;"route, time, side, price, identity"];
-    .qunit.assertEquals[u`fill_id;`a`c`d`e`f;"by identity"]};
+    .qunit.assertEquals[u`fill_id;(enlist "a";enlist "c";enlist "d";enlist "e";enlist "f");"by identity"]};
 
 / --- the schema -----------------------------------------------------------------------------
 

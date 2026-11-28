@@ -121,7 +121,7 @@
     .qpipe.transform.fx_source_adapters.refuse["deal_tape";"with no id";taken`order_id;null taken`id];
     if[0=count taken; :0#.qpipe.transform.fx_source_adapters.executions];
     select source_time:deal_time, sym:pair, venue:venue_code, side:?[side=`B;1;-1], size:last_qty, price,
-        fee:0f, fee_ccy:`, fill_id:`$string id, book:`, product:`, clock:`venue from taken}
+        fee:0f, fee_ccy:`, fill_id:string id, book:`, product:`, clock:`venue from taken}
 
 / ---------------------------------------------------------- THE BOOK LEVELS
 
@@ -190,7 +190,7 @@
             last_qty:6e5 4e5 0n 1e5 10.0 1e5; cum_qty:6e5 1e6 1e6 1e5 10.0 1e5);
         ([] source_time:2026.09.17D10:00:00 2026.09.17D10:00:01 2026.09.17D10:00:03;
             sym:`EURUSD`EURUSD`USDJPY; venue:3#`fx; side:1 1 -1; size:6e5 4e5 1e5;
-            price:1.1001 1.1002 150.01; fee:3#0f; fee_ccy:3#`; fill_id:`1234567890123456789`1234567890123456790`2;
+            price:1.1001 1.1002 150.01; fee:3#0f; fee_ccy:3#`; fill_id:("1234567890123456789";"1234567890123456790";enlist "2");
             book:3#`; product:3#`; clock:3#`venue)))];
 
 / The book levels' mapping, declared. Worked by hand: LPA's snapshot arrives with

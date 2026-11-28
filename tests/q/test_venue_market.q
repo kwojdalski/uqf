@@ -34,7 +34,7 @@
     k:.qpipe.transform.crypto_markout_outputs.keep;
     b:`$"BTC-USDT";
     t:2026.09.17D10:00:00;
-    e:([] source_time:3#t; venue:`XNAS`fx`binance_spot; sym:3#b; side:3#1; size:3#1f; price:3#62000f; fee:3#0f; fee_ccy:3#`USDT; fill_id:`x`y`z; clock:3#`venue);
+    e:([] source_time:3#t; venue:`XNAS`fx`binance_spot; sym:3#b; side:3#1; size:3#1f; price:3#62000f; fee:3#0f; fee_ccy:3#`USDT; fill_id:(enlist "x";enlist "y";enlist "z"); clock:3#`venue);
     .qunit.assertEquals[k e;001b;"only the crypto exchange's fill"];
     .qunit.assertEquals[k ([] sym:3#b; source:`XNAS`fx`binance_spot);001b;"and only its book"]};
 

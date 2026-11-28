@@ -46,7 +46,7 @@
 / @private
 .qpipe.job.fx_trades_feed.next_id:{[]
     .qpipe.job.fx_trades_feed.last_id+:1;
-    `$"fx-",string[.qpipe.job.fx_trades_feed.run_id],"-",string .qpipe.job.fx_trades_feed.last_id}
+    "fx-",string[.qpipe.job.fx_trades_feed.run_id],"-",string .qpipe.job.fx_trades_feed.last_id}
 
 / One fill, for a given pair index, side, size and slippage in pips.
 / .
@@ -60,7 +60,7 @@
 / @param slip_pips how far from the pair's level the fill printed, in pips
 / @param fill_id the fill's id, unique per fill (next_id)
 / @return one fill's rows: sym, side, price, size, pip_factor, fill_id
-/ @eg count .qpipe.job.fx_trades_feed.fill_rows[0;1;1e6;0;`fx1]  ->  6
+/ @eg count .qpipe.job.fx_trades_feed.fill_rows[0;1;1e6;0;"fx1"]  ->  6
 .qpipe.job.fx_trades_feed.fill_rows:{[i;side;size;slip_pips;fill_id]
     price:.qpipe.job.fx_trades_feed.spot[i]+(slip_pips%.qpipe.job.fx_trades_feed.pip_factor[i]);
     (enlist .qf.demo.pairs i;enlist side;enlist price;enlist size;

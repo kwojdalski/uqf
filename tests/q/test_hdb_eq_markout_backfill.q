@@ -63,24 +63,24 @@
 
 .qt.qpipe.job.hdb_eq_markout_backfill.test_the_fixtures_rows_are_the_hand_worked_ones:{[t]
     r:.qt.qpipe.job.hdb_eq_markout_backfill.scored[.qpipe.source.hdb_eq_markouts.fixture[]];
-    .qunit.assertEquals[asc exec distinct fill_id from r;`e1`e2`e3;"the EURUSD fill is another venue's"];
+    .qunit.assertEquals[asc exec distinct fill_id from r;("e1";"e2";"e3");"the EURUSD fill is another venue's"];
     .qunit.assertEquals[count r;18;"three executions, three horizons, a total and an execution component each"];
     t1:select from r where kind=`total;
     / e1: a buy at 271.50. The mids are 271.375 at the fill, then 271.625, 271.875 and 272.125.
-    .qunit.assertEquals[exec move from t1 where fill_id=`e1;0.125 0.375 0.625;"e1's moves at 5s, 30s and 1min"];
-    .qunit.assertEquals[exec markout_bps from t1 where fill_id=`e1;10000*0.125 0.375 0.625%271.5;"in bps of the price"];
-    .qunit.assertEquals[exec report_amount from t1 where fill_id=`e1;12.5 37.5 62.5;"times 100 shares, in USD"];
-    .qunit.assertEquals[exec move from r where fill_id=`e1,kind=`execution;3#-0.125;"the fill itself paid 0.125 over the mid"];
+    .qunit.assertEquals[exec move from t1 where fill_id~\:"e1";0.125 0.375 0.625;"e1's moves at 5s, 30s and 1min"];
+    .qunit.assertEquals[exec markout_bps from t1 where fill_id~\:"e1";10000*0.125 0.375 0.625%271.5;"in bps of the price"];
+    .qunit.assertEquals[exec report_amount from t1 where fill_id~\:"e1";12.5 37.5 62.5;"times 100 shares, in USD"];
+    .qunit.assertEquals[exec move from r where fill_id~\:"e1",kind=`execution;3#-0.125;"the fill itself paid 0.125 over the mid"];
     / e3: a sell at 643.25 ten seconds before the close, mid 643.00 at the fill and 642.50 at 20:59:55.
-    .qunit.assertEquals[exec status from t1 where fill_id=`e3;`ok`unavailable`unavailable;"+5s is inside the session, +30s and +1min are after the close"];
-    .qunit.assertEquals[exec move from t1 where fill_id=`e3;0.75,2#0n;"the sell gained 0.75 by 20:59:55, and has no figure across the close"];
-    .qunit.assertEquals[exec move from r where fill_id=`e3,kind=`execution,horizon=0D00:00:05;enlist 0.25;"and 0.25 against the mid at the fill"];
-    .qunit.assertTrue[all null exec report_amount from t1 where fill_id=`e3,status=`unavailable;"nothing worth is reported for the pair across the close"]};
+    .qunit.assertEquals[exec status from t1 where fill_id~\:"e3";`ok`unavailable`unavailable;"+5s is inside the session, +30s and +1min are after the close"];
+    .qunit.assertEquals[exec move from t1 where fill_id~\:"e3";0.75,2#0n;"the sell gained 0.75 by 20:59:55, and has no figure across the close"];
+    .qunit.assertEquals[exec move from r where fill_id~\:"e3",kind=`execution,horizon=0D00:00:05;enlist 0.25;"and 0.25 against the mid at the fill"];
+    .qunit.assertTrue[all null exec report_amount from t1 where fill_id~\:"e3",status=`unavailable;"nothing worth is reported for the pair across the close"]};
 
 .qt.qpipe.job.hdb_eq_markout_backfill.test_a_horizon_that_lands_exactly_on_the_close_is_unavailable:{[t]
     / a sell at 20:59:55 with a 5s horizon lands on 21:00:00, the instant the session ends
     f:.qpipe.source.hdb_eq_markouts.fixture[];
-    e:update source_time:2026.02.25D20:59:55, fill_id:`edge from select from f[`executions] where fill_id=`e3;
+    e:update source_time:2026.02.25D20:59:55, fill_id:(count i)#enlist "edge" from select from f[`executions] where fill_id~\:"e3";
     r:.qt.qpipe.job.hdb_eq_markout_backfill.scored[`executions`market_data!(e;f`market_data)];
     t1:select from r where kind=`total;
     .qunit.assertEquals[exec status from t1;`unavailable`unavailable`unavailable;"[open, close): the close instant is not in the session"];
@@ -88,14 +88,14 @@
 
 .qt.qpipe.job.hdb_eq_markout_backfill.test_a_fill_on_the_receipt_clock_is_refused_not_scored_against_venue_books:{[t]
     r:.qt.qpipe.job.hdb_eq_markout_backfill.scored[.qpipe.source.hdb_eq_markouts.fixture[]];
-    f3:select from r where fill_id=`e2;
+    f3:select from r where fill_id~\:"e2";
     .qunit.assertEquals[distinct f3`status;enlist `clock_mismatch;"every row of e2 says why it is unpriced"];
     .qunit.assertTrue[all null f3`markout_bps;"and carries no bps from a clock it does not share"]};
 
 .qt.qpipe.job.hdb_eq_markout_backfill.test_a_fill_of_another_venue_is_not_scored_even_if_handed_over:{[t]
     f:.qpipe.source.hdb_eq_markouts.fixture[];
     mixed:`executions`market_data!((f`executions),select source_time, venue, sym, side, size, price, fill_id, clock from .qpipe.source.hdb_eq_markouts.raw_executions[] where venue=`a;f`market_data);
-    .qunit.assertEquals[asc exec distinct fill_id from .qt.qpipe.job.hdb_eq_markout_backfill.scored[mixed];`e1`e2`e3;"the transform itself leaves the FX fill out"]};
+    .qunit.assertEquals[asc exec distinct fill_id from .qt.qpipe.job.hdb_eq_markout_backfill.scored[mixed];("e1";"e2";"e3");"the transform itself leaves the FX fill out"]};
 
 .qt.qpipe.job.hdb_eq_markout_backfill.test_no_executions_score_to_nothing_whatever_the_books_hold:{[t]
     inputs:@[.qpipe.source.hdb_eq_markouts.fixture[];`executions;0#];
@@ -164,7 +164,7 @@
     .qunit.assertEquals[(a`skew;a`venues);(1;.qetl.venue.venues_of `equity);"a day either side, the equity venues only"];
     .qunit.assertEquals[asc distinct (a`probes)`sym;`AAPL`META;"only the symbols the executions trade"];
     .qunit.assertEquals[key r;`executions`market_data;"both inputs, raw - the scoring is the transform's"];
-    .qunit.assertEquals[asc exec distinct fill_id from r`executions;`e1`e2`e3;"the equity venue's fills only: the FX fill of the shared table is not read"];
+    .qunit.assertEquals[asc exec distinct fill_id from r`executions;("e1";"e2";"e3");"the equity venue's fills only: the FX fill of the shared table is not read"];
     .qunit.assertEquals[asc distinct (r`market_data)`source;enlist `XNAS;"and its books only"];
     .qunit.assertEquals[count .qt.qpipe.job.hdb_eq_markout_backfill.scored r;18;"the window's three equity executions, scored"]};
 
@@ -187,7 +187,7 @@
 / One AAPL buy at 15:00:03 and the books given: the stand-in HDB's two tables, then the query over 15:00 to 16:00.
 .qt.qpipe.job.hdb_eq_markout_backfill.early_query:{[times]
     `executions set ([] date:enlist 2026.02.25; source_time:enlist 2026.02.25D15:00:03; venue:enlist `XNAS; sym:enlist `AAPL;
-        side:enlist 1; size:enlist 100f; price:enlist 271.5; fill_id:enlist `n1; clock:enlist `venue);
+        side:enlist 1; size:enlist 100f; price:enlist 271.5; fill_id:enlist "n1"; clock:enlist `venue);
     `market_data set .qt.support.stand_in_market_data ([] source_time:times; market:(count times)#`equity;
         sym:(count times)#`AAPL; source:(count times)#`XNAS; bid:(count times)#271.25; ask:(count times)#271.5; clock:(count times)#`venue);
     .qpipe.source.hdb_eq_markouts.query[.qt.qpipe.job.hdb_eq_markout_backfill.hdb;2026.02.25D15:00:00;2026.02.25D16:00:00]}

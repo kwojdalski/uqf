@@ -45,7 +45,7 @@
     r:.qetl.source.fills.declare[`t_fills;.qt.qetl.source.fills.decl[]];
     ![`.qetl.source.fills.registry;enlist (in;`name;enlist `t_fills);0b;`symbol$()];
     .qunit.assertEquals[r`columns;`source_time`venue`fill_id`sym`side`size`price`fee`fee_ccy`clock;"the canonical columns, in order"];
-    .qunit.assertEquals[(r`types;r`time_column;r`row_key;r`tz);("psssjfffss";`source_time;`venue`fill_id;`UTC);"types, window column, key and zone"];
+    .qunit.assertEquals[(r`types;r`time_column;r`row_key;r`tz);("psCsjfffss";`source_time;`venue`fill_id;`UTC);"types, window column, key and zone"];
     .qunit.assertEquals[cols first value r`raw;`ex`id`tk`bs`qty`px`ts`fee`fee_ccy;"the live check reads the source's own column names"]};
 
 .qt.qetl.source.fills.test_a_missing_declaration_is_named:{[t]
@@ -155,11 +155,11 @@
 .qt.qetl.source.fills.test_a_window_is_half_open_on_source_time:{[t]
     f:{[n;p] .qetl.source.fills.read[n;p;2026.02.25D14:30:00.500000000;2026.02.25D20:59:55.000000000]};
     r:f[`eq_fills;`:tests/q/data/eq_fills.csv];
-    .qunit.assertEquals[r`fill_id;`x0002`x0003;"the fill AT the lower bound is in; the fill AT the upper bound is out"]};
+    .qunit.assertEquals[r`fill_id;("x0002";"x0003");"the fill AT the lower bound is in; the fill AT the upper bound is out"]};
 
 .qt.qetl.source.fills.test_an_empty_window_is_the_contracts_empty_table:{[t]
     r:.qetl.source.fills.read[`eq_fills;`:tests/q/data/eq_fills.csv;2030.01.01D00:00;2030.01.02D00:00];
-    .qunit.assertEquals[(count r;.qetl.source.type_chars r);(0;"psssjfffss");"no rows, the declared types"]};
+    .qunit.assertEquals[(count r;.qetl.source.type_chars r);(0;"ps sjfffss");"no rows, the declared types (an empty string column reads as a general list)"]};
 
 .qt.qetl.source.fills.test_the_side_encoding_is_applied_without_case:{[t]
     r:.qt.qetl.source.fills.with_source[`t_fills;(.qt.qetl.source.fills.good_row;"2026-02-25T14:31:00Z,XNAS,a2,AAPL,s,10,271.70,0.1,USD");{.qt.qetl.source.fills.window[`t_fills;x]}];
@@ -203,7 +203,7 @@
     .qetl.source.fills.declare[`t_fills;.qt.qetl.source.fills.decl[]];
     r:@[.qt.qetl.source.fills.window[`t_fills;];p;{(`threw;x)}];
     ![`.qetl.source.fills.registry;enlist (in;`name;enlist `t_fills);0b;`symbol$()];
-    .qunit.assertEquals[r`fill_id;enlist `a1;"the time column, first in the file, is found"]};
+    .qunit.assertEquals[r`fill_id;enlist "a1";"the time column, first in the file, is found"]};
 
 .qt.qetl.source.fills.test_an_empty_fill_id_refuses_the_window:{[t]
     r:.qt.qetl.source.fills.with_source[`t_fills;enlist "2026-02-25T14:31:00Z,XNAS,,AAPL,B,10,271.7,0.1,USD";{.qt.qetl.source.fills.window[`t_fills;x]}];
@@ -228,7 +228,7 @@
 
 .qt.qetl.source.fills.test_a_malformed_row_outside_the_window_does_not_refuse_it:{[t]
     r:.qt.qetl.source.fills.with_source[`t_fills;(.qt.qetl.source.fills.good_row;"2026-02-26T14:31:00Z,XNAS,a2,AAPL,X,10,n/a,0.1,USD");{.qt.qetl.source.fills.window[`t_fills;x]}];
-    .qunit.assertEquals[r`fill_id;enlist `a1;"only the window's rows are held to the fields"]};
+    .qunit.assertEquals[r`fill_id;enlist "a1";"only the window's rows are held to the fields"]};
 
 .qt.qetl.source.fills.test_a_file_without_a_mapped_column_is_refused:{[t]
     p:.qt.qetl.source.fills.file["m.csv";("ts,ex,id,tk,bs,qty,fee,fee_ccy";"2026-02-25T14:30:00Z,XNAS,a1,AAPL,B,10,0.1,USD")];
@@ -246,7 +246,7 @@
 
 .qt.qetl.source.fills.test_crlf_line_endings_are_read:{[t]
     r:.qt.qetl.source.fills.with_source[`t_fills;enlist .qt.qetl.source.fills.good_row,"\r";{.qt.qetl.source.fills.window[`t_fills;x]}];
-    .qunit.assertEquals[(r`fill_id;r`fee_ccy);(enlist `a1;enlist `USD);"a carriage return is not part of the last field"]};
+    .qunit.assertEquals[(r`fill_id;r`fee_ccy);(enlist "a1";enlist `USD);"a carriage return is not part of the last field"]};
 
 / -------------------------------------------------------------------- odbc
 
@@ -272,7 +272,7 @@
     ![`.qetl.source.fills.registry;enlist (in;`name;enlist `t_fills_sql);0b;`symbol$()];
     .qunit.assertEquals[r`source_time;2026.02.25D14:30:00.020000000 2026.02.25D14:30:00.500000000;"epoch nanoseconds, exactly"];
     .qunit.assertEquals[(r`venue;r`sym;r`side;r`clock);(`XNAS`XNAS;`AAPL`META;1 -1;`venue`venue);"text becomes symbols, B/S becomes 1/-1, the clock is stamped"];
-    .qunit.assertEquals[.qetl.source.type_chars r;"psssjfffss";"the declared types"]};
+    .qunit.assertEquals[.qetl.source.type_chars r;"psCsjfffss";"the declared types"]};
 
 .qt.qetl.source.fills.test_driver_rows_agree_with_the_csv_reading_of_the_same_fills:{[t]
     .qetl.source.fills.declare[`t_fills_sql;.qt.qetl.source.fills.odbc_decl[]];
@@ -291,7 +291,7 @@
     .qetl.source.fills.declare[`t_fills_sql;@[.qt.qetl.source.fills.odbc_decl[];`sides;:;(`$'("1";"2"))!1 -1]];
     r:.qetl.source.fills.adapt[`t_fills_sql;update side:1 2, fill_id:7 8 from .qt.qetl.source.fills.driver_rows[]];
     ![`.qetl.source.fills.registry;enlist (in;`name;enlist `t_fills_sql);0b;`symbol$()];
-    .qunit.assertEquals[(r`side;r`fill_id);(1 -1;`$'("7";"8"));"an integer side and an integer id are rendered, then matched"]};
+    .qunit.assertEquals[(r`side;r`fill_id);(1 -1;(enlist "7";enlist "8"));"an integer side and an integer id are rendered, then matched"]};
 
 .qt.qetl.source.fills.test_an_odbc_window_sends_the_statement_and_adapts_the_answer:{[t]
     .qetl.source.fills.declare[`t_fills_sql;.qt.qetl.source.fills.odbc_decl[]];
@@ -303,4 +303,4 @@
     sql:.qetl.source.fills.sql_for[`t_fills_sql;.qt.qetl.source.fills.day[0];.qt.qetl.source.fills.day[1]];
     ![`.qetl.source.fills.registry;enlist (in;`name;enlist `t_fills_sql);0b;`symbol$()];
     .qunit.assertEquals[.qt.qetl.source.fills.sent;sql;"the statement sql_for builds is the one sent"];
-    .qunit.assertEquals[r`fill_id;`x0001`x0002;"and the rows come back in the contract's shape"]};
+    .qunit.assertEquals[r`fill_id;("x0001";"x0002");"and the rows come back in the contract's shape"]};

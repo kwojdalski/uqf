@@ -39,6 +39,7 @@ qetl.cfg.audit,watched,dict,,
 qetl.cfg.audit,watching,function,1,owner
 qetl.coerce,clock_in_range,function,1,str
 qetl.coerce,coerce_column,function,2,f col
+qetl.coerce,id_text,function,1,id
 qetl.coerce,is_date_only,function,1,str
 qetl.coerce,numeric_chars,value,,
 qetl.coerce,require_present,function,2,field v

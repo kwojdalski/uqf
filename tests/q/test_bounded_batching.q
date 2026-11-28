@@ -298,10 +298,10 @@
 / One HDB partition's table, read back with its symbols as symbols.
 .qt.qetl.job.bounded.batching.part:{[root;d]
     dir:hsym `$(string .Q.par[root;d;`fx_markout]),"/";
-    if[()~key dir; :([] venue:`symbol$(); fill_id:`symbol$(); horizon:`timespan$(); kind:`symbol$(); step:`long$())];
+    if[()~key dir; :([] venue:`symbol$(); fill_id:(); horizon:`timespan$(); kind:`symbol$(); step:`long$())];
     @[`.;`sym;:;get ` sv root,`sym];
     p:get dir;
-    select venue:`$string venue, fill_id:`$string fill_id, horizon, kind:`$string kind, step from p}
+    select venue:`$string venue, fill_id, horizon, kind:`$string kind, step from p}
 
 / The fixture's window moved to the end of a day: executions at 23:59:15, 23:59:35 and 23:59:36.
 .qt.qetl.job.bounded.batching.late_inputs:{[]

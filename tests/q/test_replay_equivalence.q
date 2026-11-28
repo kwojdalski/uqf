@@ -100,7 +100,7 @@
 / An executions row as posbook reads it: a buy of 1 at px, event time src.
 .qt.qpipe.replay_equivalence.pb_fill:{[src;s;px]
     ([] time:enlist src; source_time:enlist src; sym:enlist s; venue:enlist `fx; side:enlist 1;
-        size:enlist 1f; price:enlist px; fee:enlist 0f; fee_ccy:enlist `; fill_id:enlist `)}
+        size:enlist 1f; price:enlist px; fee:enlist 0f; fee_ccy:enlist `; fill_id:enlist "")}
 
 / posbook (#1229): a fill is marked to the mid as of its own source_time. The
 / script has a book stamped after a fill delivered ahead of it (+10s before

@@ -232,6 +232,7 @@ never through a pipe (`cmd | tail` reports `tail`'s status).
   | `module-deps`           | the quant library's module graph matches `ALLOWED` in `module_deps.py`, is acyclic, and each name is defined once per namespace            |
   | `q-module-size`         | each `src/` q module within its line budget                                                                                                |
   | `registry-enlist`       | registry writes under `src/` store enlisted values                                                                                         |
+  | `symbol-ids`            | no plant column named like an id (`*_id`) is declared a symbol unless allowlisted with a reason (#3010)                                    |
   | `markout-mapped`        | a markout path selects `market_data` by date only and reads no depth (#2288)                                                               |
   | `variant-gather`        | the reference-variant gather reads the deduped rids once (#2289)                                                                           |
   | `declaration-reference` | `docs/reference/pipeline-declarations.md` matches the declaring q keys                                                                     |

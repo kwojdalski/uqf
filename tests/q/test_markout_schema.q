@@ -56,7 +56,7 @@
     p}
 
 / A table with exactly the given columns: name and q type char.
-.qt.qetl.plant.markout.build:{[spec] flip (spec`c)!{x$()} each spec`t}
+.qt.qetl.plant.markout.build:{[spec] flip (spec`c)!{$[x=" "; (); x$()]} each spec`t}
 
 / A conforming dataset: the core in order, a domain column between core ones,
 / and kind and step after them.

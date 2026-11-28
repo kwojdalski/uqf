@@ -69,7 +69,7 @@
 
 .qt.qpipe.transform.fx_source_adapters.test_only_individual_fills_are_executions_not_cumulative_order_updates:{[tc]
     r:.qt.qpipe.transform.fx_source_adapters.from_tape[.qt.qpipe.transform.fx_source_adapters.order_events[]];
-    .qunit.assertEquals[r`fill_id;`1002`1004;"the two fills, not the three status rows"];
+    .qunit.assertEquals[r`fill_id;("1002";"1004");"the two fills, not the three status rows"];
     .qunit.assertEquals[r`size;6e5 4e5;"each at its own last_qty"]};
 
 .qt.qpipe.transform.fx_source_adapters.test_an_orders_fills_sum_to_its_final_cumulative_quantity:{[tc]
@@ -79,7 +79,7 @@
 
 .qt.qpipe.transform.fx_source_adapters.test_cancels_and_other_instruments_are_dropped_not_refused:{[tc]
     e:raze (.qt.qpipe.transform.fx_source_adapters.deal[1;1;.qt.qpipe.transform.fx_source_adapters.t;.qt.qpipe.transform.fx_source_adapters.eurusd;`cancel;`B;1.1;(1e6;0f)];.qt.qpipe.transform.fx_source_adapters.deal[2;1;.qt.qpipe.transform.fx_source_adapters.t;`AAPL;`fill;`B;190f;(100f;100f)];.qt.qpipe.transform.fx_source_adapters.deal[3;1;.qt.qpipe.transform.fx_source_adapters.t;.qt.qpipe.transform.fx_source_adapters.eurusd;`fill;`S;1.1;(1e5;1e5)]);
-    .qunit.assertEquals[(.qt.qpipe.transform.fx_source_adapters.from_tape[e])`fill_id;enlist `3;"a cancel and an equity are not executions"]};
+    .qunit.assertEquals[(.qt.qpipe.transform.fx_source_adapters.from_tape[e])`fill_id;enlist enlist "3";"a cancel and an equity are not executions"]};
 
 .qt.qpipe.transform.fx_source_adapters.test_book_levels_of_another_category_or_settlement_are_not_reference_liquidity:{[tc]
     b:raze (.qt.qpipe.transform.fx_source_adapters.lvl[.qt.qpipe.transform.fx_source_adapters.t;.qt.qpipe.transform.fx_source_adapters.eurusd;`LPA;`FULL_AMOUNT;`SP;`bid;0;(1.0999;1e6)];.qt.qpipe.transform.fx_source_adapters.lvl[.qt.qpipe.transform.fx_source_adapters.t;.qt.qpipe.transform.fx_source_adapters.eurusd;`LPA;`FULL_AMOUNT;`SP;`ask;0;(1.1001;1e6)];
@@ -125,7 +125,7 @@
 .qt.qpipe.transform.fx_source_adapters.test_a_nineteen_digit_id_is_kept_exactly_and_neighbours_stay_distinct:{[tc]
     e:raze (.qt.qpipe.transform.fx_source_adapters.deal[1234567890123456789;1;.qt.qpipe.transform.fx_source_adapters.t;.qt.qpipe.transform.fx_source_adapters.eurusd;`fill;`B;1.1;(1e5;1e5)];.qt.qpipe.transform.fx_source_adapters.deal[1234567890123456790;1;.qt.qpipe.transform.fx_source_adapters.t;.qt.qpipe.transform.fx_source_adapters.eurusd;`fill;`B;1.1;(1e5;1e5)]);
     r:.qt.qpipe.transform.fx_source_adapters.from_tape[e];
-    .qunit.assertEquals[string r`fill_id;("1234567890123456789";"1234567890123456790");"every digit"];
+    .qunit.assertEquals[r`fill_id;("1234567890123456789";"1234567890123456790");"every digit"];
     .qunit.assertEquals[1234567890123456789f;1234567890123456790f;"(as floats, these would be one id)"]};
 
 / --- reshaping the book -----------------------------------------------------------
@@ -221,7 +221,7 @@
 
 .qt.qpipe.transform.fx_source_adapters.eq_exec_b:{[]
     ([] time:.qt.qpipe.transform.fx_source_adapters.t,.qt.qpipe.transform.fx_source_adapters.t+0D00:00:02; sym:`EURUSD`EURUSD; side:1 -1; trade_price:1.1001 1.1002; size:1e6 5e5;
-        pip_factor:10000 10000; fill_id:`9001`9002)}
+        pip_factor:10000 10000; fill_id:("9001";"9002"))}
 
 / (instant seconds after t; source; bid; ask)
 .qt.qpipe.transform.fx_source_adapters.eq_books:{[]
@@ -272,7 +272,7 @@
     .qunit.assertEquals[distinct (ra`clock),rb`clock;`venue`receipt;"a fixture per clock"];
     .qunit.assertEquals[delete clock from ra;delete clock from rb;"identical results from the same function"];
     / and the numbers are the hand-worked ones: e1 bought at 1.1001, +1s best mid 1.1005 -> 4 pips
-    .qunit.assertEquals[first exec pips from ra where fill_id=`9001, horizon=0D00:00:01, kind=`total;4f;"10000*(1.1005-1.1001)"]};
+    .qunit.assertEquals[first exec pips from ra where fill_id~\:"9001", horizon=0D00:00:01, kind=`total;4f;"10000*(1.1005-1.1001)"]};
 
 .qt.qpipe.transform.fx_source_adapters.test_a_withdrawn_side_reads_the_same_through_both_shapes:{[tc]
     / LPA withdraws its bid at t+3s: fixture A as an emptied-side marker, fixture B as a quote with no bid

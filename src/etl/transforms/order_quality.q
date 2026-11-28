@@ -73,7 +73,7 @@
 / @param x outcomes carrying source, request_id, source_time, outcome, the dimensions, window, as_of and inside
 / @return one row per group per window length: the dimensions, window, as_of, n_orders, n_filled, n_rejected, fill_ratio, reject_ratio
 / @throws error naming a dimension the contract does not carry
-/ @eg .qpipe.transform.order_quality.stats_by[`venue;([] source:enlist `a; request_id:enlist `r1; source_time:enlist 2026.10.09D10:00:30; outcome:enlist `filled; book:enlist `london; product:enlist `spot; venue:enlist `; window:enlist 0D00:01; as_of:enlist 2026.10.09D10:01:00; inside:enlist 1b)]`n_filled  ->  enlist 1
+/ @eg .qpipe.transform.order_quality.stats_by[`venue;([] source:enlist `a; request_id:enlist "r1"; source_time:enlist 2026.10.09D10:00:30; outcome:enlist `filled; book:enlist `london; product:enlist `spot; venue:enlist `; window:enlist 0D00:01; as_of:enlist 2026.10.09D10:01:00; inside:enlist 1b)]`n_filled  ->  enlist 1
 .qpipe.transform.order_quality.stats_by:{[dims;x]
     dims:(),dims;
     ok:.qpipe.transform.order_outcome.dimensions;
@@ -95,7 +95,7 @@
 / The published statistic: per book, over the order outcomes of every source.
 / @param x outcomes carrying source, request_id, source_time, outcome, book, window, as_of and inside
 / @return one row per book per window length, in order_quality's columns without time
-/ @eg count .qpipe.transform.order_quality.stats[([] source:enlist `a; request_id:enlist `r1; source_time:enlist 2026.10.09D10:00:30; outcome:enlist `filled; book:enlist `london; product:enlist `spot; venue:enlist `; window:enlist 0D00:01; as_of:enlist 2026.10.09D10:01:00; inside:enlist 1b)]  ->  1
+/ @eg count .qpipe.transform.order_quality.stats[([] source:enlist `a; request_id:enlist "r1"; source_time:enlist 2026.10.09D10:00:30; outcome:enlist `filled; book:enlist `london; product:enlist `spot; venue:enlist `; window:enlist 0D00:01; as_of:enlist 2026.10.09D10:01:00; inside:enlist 1b)]  ->  1
 .qpipe.transform.order_quality.stats:{[x] .qpipe.transform.order_quality.stats_by[enlist `book;x]}
 
 \d .

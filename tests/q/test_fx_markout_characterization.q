@@ -33,7 +33,7 @@
 
 / one execution of venue a
 .qt.qpipe.transform.fx_markout.characterization.fill:{[tm;sym;side;px;id]
-    ([] source_time:enlist tm; venue:enlist `a; sym:enlist sym; side:enlist side; size:enlist 1e6; price:enlist px; fill_id:enlist id; clock:enlist `venue)}
+    ([] source_time:enlist tm; venue:enlist `a; sym:enlist sym; side:enlist side; size:enlist 1e6; price:enlist px; fill_id:enlist string id; clock:enlist `venue)}
 
 / one source's book for one pair at one instant: a single level each side
 .qt.qpipe.transform.fx_markout.characterization.bk:{[tm;sym;src;bid;ask]
@@ -160,10 +160,10 @@
 / One HDB partition's table, read back with its symbols as symbols.
 .qt.qpipe.transform.fx_markout.characterization.part:{[root;d]
     dir:hsym `$(string .Q.par[root;d;`fx_markout]),"/";
-    if[()~key dir; :([] venue:`symbol$(); fill_id:`symbol$(); horizon:`timespan$(); kind:`symbol$(); step:`long$())];
+    if[()~key dir; :([] venue:`symbol$(); fill_id:(); horizon:`timespan$(); kind:`symbol$(); step:`long$())];
     @[`.;`sym;:;get ` sv root,`sym];
     p:get dir;
-    select venue:`$string venue, fill_id:`$string fill_id, horizon, kind:`$string kind, step from p}
+    select venue:`$string venue, fill_id, horizon, kind:`$string kind, step from p}
 
 / The bounded twin's rows for an execution at 23:59:45, and the live job's copy stamped after midnight.
 .qt.qpipe.transform.fx_markout.characterization.midnight_rows:{[]
@@ -403,8 +403,8 @@
     f:.qt.qpipe.transform.fx_markout.characterization.fill;
     exe:f[t;`EURUSD;1;1.1001;`x1],f[t;`EURUSD;1;1.1002;`y1],f[t;`EURUSD;1;1.1003;`x1];
     r:.qpipe.transform.fx_markout.calc[.qt.qpipe.transform.fx_markout.characterization.with_horizons[enlist 0D00:00:00];exe;.qt.qpipe.transform.fx_markout.characterization.signed_books[]];
-    .qunit.assertEquals[exec distinct fill_id from r;`y1`x1;"two executions, not three"];
-    .qunit.assertEquals[(first exec price_t0 from r where fill_id=`x1, kind=`total;first exec price_t0 from r where fill_id=`y1, kind=`total);1.1003 1.1002;"x1 is scored at its LAST delivery's price"];
+    .qunit.assertEquals[exec distinct fill_id from r;("y1";"x1");"two executions, not three"];
+    .qunit.assertEquals[(first exec price_t0 from r where fill_id~\:"x1", kind=`total;first exec price_t0 from r where fill_id~\:"y1", kind=`total);1.1003 1.1002;"x1 is scored at its LAST delivery's price"];
     / ODDITY: the result is ordered by where each identity's last delivery arrived, not by the order of first arrival or by time.
     .qunit.assertEquals[(.qpipe.transform.markout_core.last_delivery exe)`price;1.1002 1.1003;"y1 (delivered second) before x1 (last delivered third)"]};
 
@@ -431,7 +431,7 @@
     / Was an ODDITY: the identity was the venue and fill_id joined with "|", so venue `a|b with fill c
     / and venue `a with fill `b|c collapsed into one execution. The identity is now the pair (#1946).
     one:update venue:`$"a|b" from f[t;`EURUSD;1;1.1001;`c];
-    two:update fill_id:`$"b|c" from f[t;`EURUSD;1;1.1002;`ignored];
+    two:update fill_id:(count i)#enlist "b|c" from f[t;`EURUSD;1;1.1002;`ignored];
     exe:one,two;
     got:.qpipe.transform.markout_core.last_delivery exe;
     .qunit.assertEquals[(count got;got`price);(2;1.1001 1.1002);"two executions, each its own delivery"]};

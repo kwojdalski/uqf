@@ -64,12 +64,12 @@
     / trades deliberately out of time and sym order: rows must stay trade-major in
     / input order, and each row's carried fill_id must be its own trade's
     trades:([] sym:`USDJPY`EURUSD`EURUSD; time:2024.01.01D09:00:05.000000000 2024.01.01D09:00:00.000000000 2024.01.01D09:00:02.000000000;
-        side:1 1 -1; trade_price:150.00 1.1000 1.1010; pip_factor:100 10000 10000; fill_id:`fa`fb`fc; book:`x`y`z);
+        side:1 1 -1; trade_price:150.00 1.1000 1.1010; pip_factor:100 10000 10000; fill_id:("fa";"fb";"fc"); book:`x`y`z);
     quotes:([] sym:`EURUSD`EURUSD`USDJPY; time:2024.01.01D09:00:30.000000000 2024.01.01D09:00:31.000000000 2024.01.01D09:00:30.000000000; mid:1.1005 1.1006 150.10);
     r:.qf.exec.markout_at_horizons[trades;quotes;0D00:00:20 0D00:00:40];
     .qunit.assertEquals[(cols r) til 7;.qf.exec.markout_cols;"documented columns come first, unchanged"];
     .qunit.assertEquals[(cols r) 7 8;`fill_id`book;"extra trade columns follow"];
-    .qunit.assertEquals[r`fill_id;`fa`fa`fb`fb`fc`fc;"fill_id repeats per horizon in input trade order"];
+    .qunit.assertEquals[r`fill_id;("fa";"fa";"fb";"fb";"fc";"fc");"fill_id repeats per horizon in input trade order"];
     .qunit.assertEquals[r`book;`x`x`y`y`z`z;"every extra column is carried"];
     .qunit.assertEquals[r`sym;`USDJPY`USDJPY`EURUSD`EURUSD`EURUSD`EURUSD;"each row's sym is its own trade's"];
     .qunit.assertEquals[r`trade_price;150 150 1.1 1.1 1.101 1.101;"each row's price is its own trade's"]};
@@ -742,8 +742,8 @@
 / #2433: a keyed fills table passed the column check, then indexing it by row
 / number looked the numbers up as keys and threw a bare 'length.
 .qt.qf.exec.execution.test_markout_at_horizons_accepts_keyed_trades:{[t]
-    tr:([] sym:`EURUSD`EURUSD; time:2026.01.02D10:00:00.000000000 2026.01.02D10:00:05.000000000; side:1 -1; trade_price:1.1 1.1001; pip_factor:10000 10000; fill_id:`a`b);
+    tr:([] sym:`EURUSD`EURUSD; time:2026.01.02D10:00:00.000000000 2026.01.02D10:00:05.000000000; side:1 -1; trade_price:1.1 1.1001; pip_factor:10000 10000; fill_id:(enlist "a";enlist "b"));
     qs:([] sym:4#`EURUSD; time:2026.01.02D10:00:00.000000000+(1000000000*0 1 5 6); mid:1.1 1.1002 1.1001 1.0999);
     r:.qf.exec.markout_at_horizons[`fill_id xkey tr;qs;0D00:00:01];
-    .qunit.assertEquals[r`fill_id;`a`b;"keyed fills mark out, carrying the key"];
+    .qunit.assertEquals[r`fill_id;(enlist "a";enlist "b");"keyed fills mark out, carrying the key"];
     .qunit.assertEquals[r;.qf.exec.markout_at_horizons[tr;qs;0D00:00:01];"the same rows as the unkeyed fills"]};

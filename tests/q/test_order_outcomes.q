@@ -41,7 +41,7 @@
 
 .qt.qpipe.job.order_outcomes.test_a_request_id_is_scoped_by_its_source:{[t]
     r:.qt.qpipe.job.order_outcomes.adapt[.qt.qpipe.job.order_outcomes.orders_rows[enlist .qt.qpipe.job.order_outcomes.t0;enlist 7;enlist `london;enlist `spot;enlist `filled]];
-    .qunit.assertEquals[(first r`source;first r`request_id);(`orders;`7);"the pair is the identity"];
+    .qunit.assertEquals[(first r`source;first r`request_id);(`orders;enlist "7");"the pair is the identity"];
     / ("a:b";"c") and ("a";"b:c") cannot meet: the parts are columns, not a joined string
     .qunit.assertEquals[type first r`source;-11h;"the scope is a column of its own, not part of a joined string"]};
 
@@ -62,7 +62,7 @@
 .qt.qpipe.job.order_outcomes.test_a_row_without_an_id_is_unmapped_not_invented:{[t]
     r:.qt.qpipe.job.order_outcomes.adapt[.qt.qpipe.job.order_outcomes.orders_rows[.qt.qpipe.job.order_outcomes.t0+(0D00:00:01*til 2);1 0N;2#`london;2#`spot;`filled`filled]];
     .qunit.assertEquals[r`outcome;`filled`unmapped;"cannot be identified, so cannot be counted"];
-    .qunit.assertTrue[null last r`request_id;"and no id is fabricated"]};
+    .qunit.assertTrue[0=count last r`request_id;"and no id is fabricated"]};
 
 .qt.qpipe.job.order_outcomes.test_a_batch_missing_a_column_is_refused_by_name:{[t]
     .qunit.assertThrows[{.qt.qpipe.job.order_outcomes.adapt[x]};([] time:enlist .qt.qpipe.job.order_outcomes.t0; order_id:enlist 1);
@@ -86,7 +86,7 @@
 .qt.qpipe.job.order_outcomes.from_alt:{[b]
     if[0=count b; :.qpipe.job.order_outcomes.order_outcomes];
     out:.qpipe.transform.order_outcome.translate[.qt.qpipe.job.order_outcomes.alt_status;b`ord_state];
-    select source_time:msg_time, source:`alt_oms, request_id:cl_ord_id, source_status:ord_state,
+    select source_time:msg_time, source:`alt_oms, request_id:string cl_ord_id, source_status:ord_state,
         outcome:?[null cl_ord_id;`unmapped;out], book:desk, product:instr_class, venue:lp from b}
 
 .qt.qpipe.job.order_outcomes.alt_example:([] msg_time:2026.10.09D10:00:00 2026.10.09D10:00:01 2026.10.09D10:00:02 2026.10.09D10:00:03;
@@ -101,7 +101,7 @@
             .qt.qpipe.job.order_outcomes.from_alt;
             enlist `inputs`expected!(
                 (enlist `alt_events)!enlist .qt.qpipe.job.order_outcomes.alt_example;
-                ([] source_time:.qt.qpipe.job.order_outcomes.alt_example`msg_time; source:4#`alt_oms; request_id:`a1`a1`a1`a2;
+                ([] source_time:.qt.qpipe.job.order_outcomes.alt_example`msg_time; source:4#`alt_oms; request_id:("a1";"a1";"a1";"a2");
                     source_status:`N`P`F`Z; outcome:`unresolved`unresolved`filled`unmapped;
                     book:4#`london; product:4#`spot; venue:`lp1`lp1`lp1`lp2)))]]}
 
@@ -172,6 +172,6 @@
     one:.qt.qpipe.job.order_outcomes.adapt[.qt.qpipe.job.order_outcomes.orders_rows[enlist .qt.qpipe.job.order_outcomes.as_of-0D00:00:20;enlist 1;enlist `london;enlist `spot;enlist `filled]];
     two:.qt.qpipe.job.order_outcomes.from_alt[([] msg_time:enlist .qt.qpipe.job.order_outcomes.as_of-0D00:00:10; cl_ord_id:enlist `$"1"; ord_state:enlist `R;
         desk:enlist `london; instr_class:enlist `spot; lp:enlist `lp1; qty:enlist 1e6; last_px:enlist 1.1)];
-    .qunit.assertEquals[(first one`request_id)=first two`request_id;1b;"the ids are equal"];
+    .qunit.assertEquals[(first one`request_id)~first two`request_id;1b;"the ids are equal"];
     m:.qt.qpipe.job.order_outcomes.metrics[one,two];
     .qunit.assertEquals[first exec n_orders from m where window=0D00:01;2;"two sources, one id, two requests"]};

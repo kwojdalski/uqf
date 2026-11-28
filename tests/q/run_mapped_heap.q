@@ -69,7 +69,7 @@ build_executions:{[root;d;n]
     system "mkdir -p ",1_string dir;
     t:(`timestamp$d)+36000000000000+asc n?7200000000000;
     e:([] time:t; sym:n?pairs; source_time:t; venue:n#`LPX; side:n?1 -1; size:n#1e6; price:1+n?1f;
-        fee:n#0f; fee_ccy:n#`; fill_id:`$"f",/:string til n; book:n#`; product:n#`; clock:n#`venue);
+        fee:n#0f; fee_ccy:n#`; fill_id:"f",/:string til n; book:n#`; product:n#`; clock:n#`venue);
     (` sv dir,`) set .Q.ens[root;e;`sym];
     n};
 
