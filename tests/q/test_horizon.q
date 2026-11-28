@@ -702,7 +702,8 @@
     start:((`a;-0.5);(`a;11));
     .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[start;12];"no time at or before 2026.10.09D09:59:58.000000000 for a";"an older book could still arrive"];
     .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[start;40];"";"waived at the grace"];
-    .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[enlist (`a;11);40];"no time at or before 2026.10.09D10:00:00.000000000 for a";"but an anchor at the event itself is still required"]};
+    .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[enlist (`a;11);40];"";"past the grace no anchor at all is needed: an event before the first book is scored, unavailable where no book answers, as the backfill does (#3015)"];
+    .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[enlist (`a;11);12];"no time at or before 2026.10.09D09:59:58.000000000 for a";"before the grace an older book could still arrive"]};
 
 / --- jobs of one process share one reference buffer (#2288) ------------------------------------------------
 
