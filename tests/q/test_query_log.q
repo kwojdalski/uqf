@@ -80,17 +80,12 @@
     canary:"alice:s3cr3tpw";
     cred:"db.internal.example:5010:",canary;
     setenv[`UQF_SOURCE_CRED_DEMO_DEALS;cred];
-    / one "query" line is what TRACE off logs (with TRACE on it is a sent/returned pair), so pin it off
-    / for this test - a suite earlier in the run may have left it on - and put back whatever was there
-    was_trace:.qetl.log.trace_enabled;
-    .qetl.log.trace 0b;
     / DEBUG on too, so the credential lookup's own line is among those searched.
     lines:@[.qt.qetl.query.logged;{
         .qetl.log.debug[1b];
         `.qt.qetl.query.cred set .qetl.source.require_credentials `demo_deals;
         `.qt.qetl.query.r set .qetl.source.fetch_window[`demo_deals;.qt.qetl.query.deals_handle;2026.09.11D00:00;2026.09.12D00:00];
         .qetl.log.debug[0b]};{[e] .qetl.log.debug[0b]; setenv[`UQF_SOURCE_CRED_DEMO_DEALS;""]; 'e}];
-    .qetl.log.trace was_trace;
     setenv[`UQF_SOURCE_CRED_DEMO_DEALS;""];
     .qunit.assertEquals[.qt.qetl.query.cred;cred;"the source's credential was set and read"];
     .qunit.assertEquals[(.qt.qetl.query.r 0;count .qt.qetl.query.r 1);(`live;1);"and the fetch ran live, returning the window's one deal"];
