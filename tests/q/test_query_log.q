@@ -4,24 +4,37 @@
 / reaches a line.
 
 / Every line `f` logs with the queries switch on and TRACE off, context merged.
+/ The switch goes off however `f` ends; an error in it is rethrown, as
+/ captured_log rethrows it.
 .qt.qetl.query.logged:{[f]
     .qetl.log.queries 1b;
-    r:.qt.support.captured_log[0b;f];
+    r:@[{(1b;.qt.support.captured_log[0b;x])};f;{[e] (0b;e)}];
     .qetl.log.queries 0b;
-    r}
+    if[not first r; 'last r];
+    last r}
 
 .qt.qetl.query.fake_handle:{value x}
 
 .qt.qetl.query.tbl:([] x:1 2 3 4)
 
 .qt.qetl.query.test_a_local_query_logs_one_line_that_parses_back_to_it:{[t]
-    lines:.qt.qetl.query.logged {`.qt.qetl.query.r set .qetl.query.local[`storage;{[t;lo] select from t where x>lo};(.qt.qetl.query.tbl;2)]};
+    / The table by its name, as a partition is read by its path: a name is a literal.
+    lines:.qt.qetl.query.logged {`.qt.qetl.query.r set .qetl.query.local[`storage;{[t;lo] select from t where x>lo};(`.qt.qetl.query.tbl;2)]};
     f:(first lines)[3];
     .qunit.assertEquals[(count lines;(first lines)[1];(first lines)[2]);(1;`storage;"query");"one INFO line on the storage channel"];
-    .qunit.assertEquals[(f`qsql_form;f`qsql;f`target;f`rows);(`qsql;"select from t where x>2";`local;2);
-        "the query as qSQL with its argument as a value, where it ran, and the rows"];
-    .qunit.assertEquals[parse f`qsql;parse "select from t where x>2";"the text parses back to the query that ran"];
-    .qunit.assertEquals[count .qt.qetl.query.r;2;"and the query still returned its rows"]};
+    .qunit.assertEquals[(f`qsql_form;f`qsql;f`target;f`rows);(`qsql;"select from `.qt.qetl.query.tbl where x>2";`local;2);
+        "the query as qSQL with its arguments as values, where it ran, and the rows"];
+    .qunit.assertEquals[parse f`qsql;parse "select from `.qt.qetl.query.tbl where x>2";"the text parses back to the query that ran"];
+    .qunit.assertEquals[(value f`qsql;.qt.qetl.query.r);2#enlist select from .qt.qetl.query.tbl where x>2;
+        "and pasted, it returns what the query returned"]};
+
+.qt.qetl.query.test_a_query_on_a_table_value_logs_the_whole_tree_not_a_name:{[t]
+    / The table itself has no literal: the line is the whole tree, never "select from t" (#3029).
+    lines:.qt.qetl.query.logged {.qetl.query.local[`storage;{[t;lo] select from t where x>lo};(.qt.qetl.query.tbl;2)]};
+    f:(first lines)[3];
+    .qunit.assertEquals[(f`qsql_form;f`rows);(`tree;2);"form tree, and the rows it returned"];
+    .qunit.assertEquals[f`qsql;.qetl.qsql.full (?;.qt.qetl.query.tbl;enlist enlist (>;`x;2);0b;());
+        "the tree with the table and the bound standing where t and lo did"]};
 
 .qt.qetl.query.test_a_remote_query_names_the_process_not_the_handle:{[t]
     lines:.qt.qetl.query.logged {.qetl.source.ipc[.qt.qetl.query.fake_handle;{[a;b] ([] x:a,b)};1;2]};
@@ -36,11 +49,18 @@
         "a WARNING with the error, and the caller still gets it"]};
 
 .qt.qetl.query.test_a_gateway_request_is_described_not_rendered_as_qsql:{[t]
-    `.qt.qetl.query.reader set .qetl.verify.getdata_reader[{[fn;req] req};0D];
+    / A stand-in gateway handle: like a real one it takes ONE message, here
+    / (`.dataaccess.getdata;request), records the request and answers a table.
+    `.qt.qetl.query.gw set {[msg] `.qt.qetl.query.gw_req set msg 1; ([] deal_id:1 2 3j)};
+    `.qt.qetl.query.reader set .qetl.verify.getdata_reader[.qt.qetl.query.gw;0D01];
     lines:.qt.qetl.query.logged {`.qt.qetl.query.r set .qt.qetl.query.reader[`demo_deals;2026.09.10D00:00;2026.09.11D00:00]};
     f:(first lines)[3];
-    .qunit.assertEquals[(count lines;f`qsql_form;f`transport);(1;`getdata;`gateway);"the read through the gateway is one logged query"];
-    .qunit.assertEquals[0<count ss[f`qsql;"demo_deals"];1b;"and says which table was asked for"]};
+    req:`tablename`starttime`endtime!(`demo_deals;2026.09.10D00:00;2026.09.11D01:00);
+    .qunit.assertEquals[.qt.qetl.query.gw_req;req;"the gateway was asked for the table, the window padded by an hour"];
+    .qunit.assertEquals[(count lines;(first lines)[0 2];f`qsql_form;f`transport;f`rows;.qt.qetl.query.r);
+        (1;(`INFO;"query");`getdata;`gateway;3;([] deal_id:1 2 3j));
+        "the read through the gateway is one logged query, with the rows it really returned"];
+    .qunit.assertEquals[f`qsql;".dataaccess.getdata ",.qetl.log.value1 req;"described as the request it sent, which names the table"]};
 
 .qt.qetl.query.test_with_the_switch_off_nothing_is_rendered_or_logged:{[t]
     keep:.qetl.qsql.of_call;
@@ -52,16 +72,29 @@
     .qunit.assertEquals[(count lines;.qt.qetl.query.hits;.qetl.log.request_seq;count .qt.qetl.query.r);(0;0;before;2);
         "no line, the renderer never called, nothing numbered, and the rows come back"]};
 
+/ A stand-in for demo_deals' far side: the fixture's rows in the window the
+/ query was sent, (lambda;from_ts;to_ts) - so a live fetch really returns rows.
+.qt.qetl.query.deals_handle:{[msg] select from .qpipe.source.demo_deals.fixture[] where deal_time>=msg 1, deal_time<msg 2}
+
 .qt.qetl.query.test_no_credential_reaches_a_line:{[t]
     canary:"alice:s3cr3tpw";
-    setenv[`UQF_SOURCE_CRED_DEMO_DEALS;"db.internal.example:5010:",canary];
-    `.qt.qetl.query.h set {([] deal_id:`long$())};
-    lines:.qt.qetl.query.logged {.qetl.source.fetch_window[`demo_deals;.qt.qetl.query.h;2026.09.10D00:00;2026.09.11D00:00]};
+    cred:"db.internal.example:5010:",canary;
+    setenv[`UQF_SOURCE_CRED_DEMO_DEALS;cred];
+    / DEBUG on too, so the credential lookup's own line is among those searched.
+    lines:@[.qt.qetl.query.logged;{
+        .qetl.log.debug[1b];
+        `.qt.qetl.query.cred set .qetl.source.require_credentials `demo_deals;
+        `.qt.qetl.query.r set .qetl.source.fetch_window[`demo_deals;.qt.qetl.query.deals_handle;2026.09.11D00:00;2026.09.12D00:00];
+        .qetl.log.debug[0b]};{[e] .qetl.log.debug[0b]; setenv[`UQF_SOURCE_CRED_DEMO_DEALS;""]; 'e}];
     setenv[`UQF_SOURCE_CRED_DEMO_DEALS;""];
+    .qunit.assertEquals[.qt.qetl.query.cred;cred;"the source's credential was set and read"];
+    .qunit.assertEquals[(.qt.qetl.query.r 0;count .qt.qetl.query.r 1);(`live;1);"and the fetch ran live, returning the window's one deal"];
+    ql:lines where lines[;2]~\:"query";
+    .qunit.assertEquals[(count ql;ql[0;3]`rows;ql[0;3]`qsql_form);(1;1;`qsql);"one query line, counting that row"];
+    .qunit.assertTrue[any lines[;2]~\:"credential lookup";"the credential lookup itself was logged"];
     all_text:raze {.qetl.log.value1 x} each lines;
-    .qunit.assertTrue[0<count lines;"the fetch was logged"];
     .qunit.assertEquals[(0<count ss[all_text;"s3cr3tpw"];0<count ss[all_text;"alice"];0<count ss[all_text;"db.internal"]);(0b;0b;0b);
-        "neither password, user nor host appears"]};
+        "neither password, user nor host appears in any line"]};
 
 .qt.qetl.query.test_the_target_is_a_name_never_a_handle:{[t]
     .qunit.assertEquals[.qetl.query.target_of 7i;`remote;"a handle the server table does not know is `remote, not its number"]};
