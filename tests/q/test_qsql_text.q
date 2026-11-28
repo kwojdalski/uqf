@@ -155,6 +155,51 @@
     r:.qetl.qsql.of_call[{[a;b] select from t where x>a};enlist 5];
     .qunit.assertEquals[r 0;`lambda;"an argument count that does not match the parameters is reported, not guessed"]};
 
+/ No symbol in a tree that names one of `f`'s parameters: what a pasted text
+/ would leave unbound.
+.qt.qetl.qsql.free_params:{[f;tree]
+    walk:{[x] $[-11h=type x; enlist x; 0h=type x; raze .z.s each x; 99h=type x; .z.s value x; `symbol$()]};
+    ((value f) 1) inter walk tree}
+
+.qt.qetl.qsql.test_a_multi_statement_body_is_the_lambda_not_qsql:{[t]
+    f:{[lo] t:select from trades where x>lo; select from t where y<1};
+    r:.qetl.qsql.of_call[f;enlist 5];
+    .qunit.assertEquals[r 0;`lambda;"two statements are not one query to paste (#3029)"];
+    .qunit.assertEquals[r 1;.qetl.qsql.full (f;enlist 5);"so the lambda's text and its arguments, in full - never the \";\"[..] call unparse spells a statement list as"]};
+
+.qt.qetl.qsql.test_a_returned_expression_is_rendered_as_that_expression:{[t]
+    r:.qetl.qsql.of_call[{[lo] :select from trades where x>lo};enlist 5];
+    .qunit.assertEquals[r;(`qsql;"select from trades where x>5");"a one-statement `:x` body reads as x, not as \":\"[..]"]};
+
+.qt.qetl.qsql.test_an_argument_with_no_literal_is_the_whole_tree_never_its_name:{[t]
+    f:{[s] select from trades where sym in s};
+    cases:(`symbol$();`long$();(1;`a);([] x:1 2));
+    r:{[f;v] .qetl.qsql.of_call[f;enlist v]}[f] each cases;
+    .qunit.assertEquals[r[;0];4#`tree;"an empty vector, a general list and a table are not claimed as qSQL (#3029)"];
+    want:{[f;v] .qetl.qsql.full .qetl.qsql.subst[(enlist `s)!enlist v;parse "select from trades where sym in s"]}[f] each cases;
+    .qunit.assertEquals[r[;1];want;"each is the whole tree, the value standing where s did"];
+    .qunit.assertEquals[r[0;1];"(?;`trades;,,(in;`sym;`symbol$());0b;())";"so the empty vector reads as itself"];
+    .qunit.assertEquals[r[1;1] like "*`long$()*";1b;"whatever its type"]};
+
+.qt.qetl.qsql.test_a_literal_that_does_not_parse_back_is_the_whole_tree:{[t]
+    r:.qetl.qsql.of_call[{[g] select from trades where id=g};enlist 0Ng];
+    .qunit.assertEquals[r 0;`tree;"a guid's text is no literal q reads back, so the parse-back check refuses it"]};
+
+.qt.qetl.qsql.test_an_unused_argument_with_no_literal_costs_nothing:{[t]
+    r:.qetl.qsql.of_call[{[lo;unused_x] select from trades where x>lo};(5;())];
+    .qunit.assertEquals[r;(`qsql;"select from trades where x>5");"a parameter the body never names does not cost the rendering"]};
+
+.qt.qetl.qsql.test_qsql_text_parses_back_with_no_free_parameter:{[t]
+    fs:({[s;lo] select from trades where sym in s, x>lo};{[s;lo] select from trades where sym in s, x>lo};
+        {[s;lo] select from trades where sym in s, x>lo};{[lo] :select from trades where x>lo});
+    as:((`EURUSD`GBPUSD;5);(enlist `EURUSD;5);(`EURUSD;2026.10.09D10:00:00.000000000);enlist 5);
+    r:.qetl.qsql.of_call'[fs;as];
+    .qunit.assertEquals[r[;0];4#`qsql;"each is qSQL"];
+    trees:{[f;a] b:.qetl.qsql.body f; tr:parse b 1; tr:$[.qetl.qsql.returns tr; last tr; tr];
+        .qetl.qsql.quote .qetl.qsql.subst[(b 0)!.qetl.qsql.embed each a;tr]}'[fs;as];
+    .qunit.assertEquals[(parse each r[;1])~'trees;1111b;"and each text parses back to the tree the call ran"];
+    .qunit.assertEquals[raze .qt.qetl.qsql.free_params'[fs;parse each r[;1]];`symbol$();"naming none of its lambda's parameters"]};
+
 .qt.qetl.qsql.test_without_unparse_the_query_is_the_whole_tree:{[t]
     keep:.qetl.qsql.available;
     .qetl.qsql.available:{[] 0b};
@@ -191,9 +236,15 @@
 .qt.qetl.qsql.test_no_credential_reaches_the_log:{[t]
     canary:"alice:s3cr3tpw";
     setenv[`UQF_SOURCE_CRED_DEMO_DEALS;"db.internal.example:5010:",canary];
-    `.qt.qetl.qsql.h set {([] deal_id:`long$())};
-    lines:.qt.qetl.qsql.logged {.qetl.source.fetch_window[`demo_deals;.qt.qetl.qsql.h;2026.09.10D00:00;2026.09.11D00:00]};
+    / The far side: the fixture's rows in the window it was sent, so the fetch succeeds.
+    `.qt.qetl.qsql.h set {[msg] select from .qpipe.source.demo_deals.fixture[] where deal_time>=msg 1, deal_time<msg 2};
+    lines:@[.qt.qetl.qsql.logged;{
+        `.qt.qetl.qsql.cred set .qetl.source.require_credentials `demo_deals;
+        `.qt.qetl.qsql.r set .qetl.source.fetch_window[`demo_deals;.qt.qetl.qsql.h;2026.09.11D00:00;2026.09.12D00:00]};
+        {[e] setenv[`UQF_SOURCE_CRED_DEMO_DEALS;""]; 'e}];
     setenv[`UQF_SOURCE_CRED_DEMO_DEALS;""];
+    .qunit.assertEquals[(.qt.qetl.qsql.cred;.qt.qetl.qsql.r 0;count .qt.qetl.qsql.r 1);("db.internal.example:5010:",canary;`live;1);
+        "the credential was set and read, and the fetch ran live and returned the window's deal"];
     all_text:raze {.qetl.log.value1 x} each lines;
     .qunit.assertTrue[0<count lines;"something was traced"];
     .qunit.assertEquals[(0<count ss[all_text;"s3cr3tpw"];0<count ss[all_text;"alice"];0<count ss[all_text;"db.internal"]);(0b;0b;0b);

@@ -454,7 +454,10 @@
 / merged in as the real .qetl.log.line merges it - with TRACE switched on for
 / the call when `trace` is 1b. The real line function and the trace switch
 / are put back however `f` ends, thrown or not: a recorder left installed
-/ swallows every log line of every suite after it.
+/ swallows every log line of every suite after it. An error `f` throws is
+/ rethrown once they are back, never swallowed: a test that meant to drive a
+/ call must not pass on the lines logged before that call broke (#3028). A
+/ test that expects the error catches it inside `f`.
 / @param trace 1b to switch TRACE on for the call
 / @param f a niladic function
 / @return the lines, in order
@@ -463,8 +466,9 @@
     if[trace; .qetl.log.trace 1b];
     `.qt.support.lines set ();
     .qetl.log.line:{[level;id;text;fields] .qt.support.lines,:enlist (level;id;text;.qetl.log.with_scope fields)};
-    @[f;::;::];
+    r:@[{[g;unused_u] g[::]; (1b;::)}[f];::;{[e] (0b;e)}];
     .qetl.log.line:keep; .qetl.log.trace was;
+    if[not first r; 'last r];
     .qt.support.lines}
 
 / ------------------------------------------------- KEYED-TABLE REGISTRIES
