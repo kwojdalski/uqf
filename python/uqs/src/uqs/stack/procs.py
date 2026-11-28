@@ -93,9 +93,11 @@ VENDORED_STARTWITHALL_OVERLAY = {"monitor1": "1", "feed1": "0"}
 #: after its own script, and uqs_dqe_config.q BEFORE it, because dqe.q reads
 #: `.dqe.configcsv` once as it loads (stack/dqe.py). hdb2 is not a DQE target.
 #:
-#: hdb1 also loads mapped_books.q and mapped_depth.q (a markout's as-of join runs where the
-#: partitions are mapped); wdb1, sort1, sortworker1/2 load uqs_row_ids.q (#2288), after the
-#: plant and the pointer writer it calls (#3000).
+#: hdb1 also loads mapped_books.q, mapped_depth.q and mapped_windows.q (a markout's as-of join
+#: and a reference price's windows run where the partitions are mapped), after log.q,
+#: qsql_text.q and query_log.q, the query road those reads are logged through; wdb1, sort1,
+#: sortworker1/2 load uqs_row_ids.q (#2288), after the plant and the pointer writer it calls
+#: (#3000).
 #:
 #: reporter1, housekeeping1 - uqs_reporter_config.q / housekeeping.LOAD_BEFORE (#2150) BEFORE
 #: reporter.q / housekeeping.q, each reading `.rp.inputcsv` / `.hk.inputcsv` once as it loads,
@@ -118,6 +120,10 @@ VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         (),
         (
             "${UQF_ROOT}/src/metadata/metatables.q",
+            # the mapped reads go through the query road (.qetl.query), which logs them
+            "${UQF_ROOT}/src/etl/core/log.q",
+            "${UQF_ROOT}/src/etl/core/qsql_text.q",
+            "${UQF_ROOT}/src/etl/core/query_log.q",
             "${UQF_ROOT}/src/etl/core/mapped_books.q",
             "${UQF_ROOT}/src/etl/core/mapped_depth.q",
             "${UQF_ROOT}/src/etl/core/mapped_windows.q",

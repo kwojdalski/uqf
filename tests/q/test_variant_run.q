@@ -35,8 +35,10 @@
     ([] sym:m?`EURUSD`GBPUSD`USDJPY`NOBOOK; time:2026.09.17D10:00:00+m?700000000000; clock:m?`venue`receipt)}
 
 / The variants a list may be evaluated over the plain books: every registered one but the promoted forms, which read
-/ stored columns (a documented example registers one and leaves it).
-.qt.qetl.variant.declared:{[] n where not (string each n:key .qetl.reference.variants) like "*_flat"}
+/ stored columns (a documented example registers one and leaves it), and a reference price's own rules (refprice.<definition>.<rule>,
+/ .qetl.refprice.variant_name), which carry their rule's staleness rather than a markout spec's and are a definition's, not a markout's -
+/ a documented .qetl.refprice.define, or test_refprice.q run in the same process, leaves some registered.
+.qt.qetl.variant.declared:{[] n where not ((s like "*_flat") or (s:string each n:key .qetl.reference.variants) like "refprice.*")}
 
 / Take test variants out of the registry again.
 .qt.qetl.variant.forget:{[names] `.qetl.reference.variants set names _ .qetl.reference.variants}

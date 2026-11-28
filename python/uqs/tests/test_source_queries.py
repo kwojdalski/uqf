@@ -24,11 +24,28 @@ SOURCES = sorted((repo_root() / "src" / "etl" / "sources").glob("*.q"))
 #: The calls that log a query at TRACE before sending it.
 TRACED = (
     ".qetl.source.ipc[",
+    ".qetl.source.ipc_call[",
     ".qetl.source.local[",
     ".qetl.source.csv[",
     ".qetl.io.odbc.run_sql[",
     ".qetl.io.odbc.window_query[",
 )
+
+
+#: Readers a `query` hands its handle to, each of which sends every read through
+#: a TRACED call itself - held to that by test_a_delegated_reader_sends_through_a_traced_path.
+#: A reference price's reads are the framework's mapped-window primitives, run where
+#: the HDB maps its partitions (src/etl/core/refprice.q), not a lambda of the source's.
+TRACED_READERS = (".qetl.refprice.hdb ",)
+
+
+def definition_body(name: str) -> str:
+    """The definition `name:{...}` under src/etl, from its line to the next blank line."""
+    for path in sorted((repo_root() / "src" / "etl").rglob("*.q")):
+        match = re.search(rf"(?ms)^{re.escape(name)}:\{{.*?(?=^\s*$)", path.read_text())
+        if match:
+            return match.group(0)
+    raise AssertionError(f"no definition of {name} under src/etl")
 
 
 def query_body(text: str) -> str:
@@ -45,10 +62,17 @@ def test_the_sources_are_found():
 @pytest.mark.parametrize("path", SOURCES, ids=lambda p: p.stem)
 def test_a_source_sends_its_query_through_a_traced_path(path):
     body = query_body(path.read_text())
-    assert any(call in body for call in TRACED), (
+    assert any(call in body for call in TRACED + TRACED_READERS), (
         f"{path.name}: `query` sends through none of {', '.join(TRACED)} - "
         "an IPC source uses .qetl.source.ipc[h;{[from_ts;to_ts] ...};range_from;range_to]"
     )
+
+
+@pytest.mark.parametrize("reader", TRACED_READERS)
+def test_a_delegated_reader_sends_through_a_traced_path(reader):
+    body = definition_body(reader.strip())
+    assert any(call in body for call in TRACED), f"{reader.strip()} sends through none of {TRACED}"
+    assert not DIRECT.search(body), f"{reader.strip()} applies the handle directly"
 
 
 @pytest.mark.parametrize("path", SOURCES, ids=lambda p: p.stem)

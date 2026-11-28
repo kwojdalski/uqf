@@ -95,6 +95,10 @@ def _feed(name: str) -> ExternalFeed:
     return FEEDS[name]
 
 
+#: The completer of a start option whose metavar names a concept (#1884): a
+#: TABLE completes plant tables, as it does on every other command.
+_CONCEPT_COMPLETERS = {"TABLE": completion.plant_table, "TABLE,...": completion.plant_tables}
+
 #: The suffix of a secret option's parameter that names its variable (#1853):
 #: `tp_credential` is given as `--tp-credential-env NAME`.
 ENV_SUFFIX = "_env"
@@ -149,6 +153,7 @@ def _start_signature() -> inspect.Signature:
                 show_default=False,
                 rich_help_panel=panel,
                 metavar=option.shown_as,
+                autocompletion=_CONCEPT_COMPLETERS.get(option.shown_as or ""),
             ),
         ]
         params.append(inspect.Parameter(name, kind, default=None, annotation=typed))

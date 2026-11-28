@@ -49,19 +49,16 @@
 / @eg (.qpipe.source.hdb_flow_segment.spec[])`input  ->  `crypto_trade_markout
 .qpipe.source.hdb_flow_segment.spec:{[] (.qetl.segment.def .qpipe.source.hdb_flow_segment.segmentation)`spec}
 
-/ The `total markouts of one table, trades whose source_time is in [lo; hi), read from the date partitions a day either side.
-/ @param h an open handle to the HDB
-/ @param lo inclusive lower bound
-/ @param hi exclusive upper bound
-/ @return the long markouts, by source_time
-/ @eg count .qpipe.source.hdb_flow_segment.read[{[x] 3#.qf.demo.flow_markouts[1;1;2026.09.17D00:00:00]};2026.09.17D00:00:00;2026.09.17D01:00:00]  ->  3
-.qpipe.source.hdb_flow_segment.read:{[h;lo;hi]
+/ What the HDB runs for the `total markouts of one table: trades whose source_time is in [from_ts; to_ts), read from the date partitions a
+/ day either side. A lambda over (from_ts; to_ts), so `query` sends it through .qetl.source.ipc, which logs it.
+/ @return a projection taking (from_ts; to_ts), returning the long markouts by source_time
+/ @eg type .qpipe.source.hdb_flow_segment.markouts[]  ->  104h
+.qpipe.source.hdb_flow_segment.markouts:{[]
     tbl:(.qpipe.source.hdb_flow_segment.spec[])`input;
     cs:.qpipe.source.hdb_flow_segment.columns;
-    r:.qetl.source.ipc[h;{[tbl;cs;from_ts;to_ts]
+    {[tbl;cs;from_ts;to_ts]
         wh:((within;`date;(-1 1)+`date$(from_ts;to_ts));(>=;`source_time;from_ts);(<;`source_time;to_ts);(=;`kind;enlist `total));
-        `source_time xasc ?[tbl;wh;0b;cs!cs]}[tbl;cs];lo;hi];  / not a query: its lambda goes through .qetl.source.ipc, which logs it
-    r}
+        `source_time xasc ?[tbl;wh;0b;cs!cs]}[tbl;cs]}  / not a query: the lambda the HDB runs, which `query` sends through .qetl.source.ipc, which logs it
 
 / The window's markouts, the fit window's, and the window's bounds.
 / @param h an open handle to the HDB
@@ -71,9 +68,10 @@
 / @eg key .qpipe.source.hdb_flow_segment.fixture[]  ->  `crypto_trade_markout`fit_markouts`window
 .qpipe.source.hdb_flow_segment.query:{[h;range_from;range_to]
     span:(.qpipe.source.hdb_flow_segment.spec[])`fit_span;
+    m:.qpipe.source.hdb_flow_segment.markouts[];
     ((enlist (.qpipe.source.hdb_flow_segment.spec[])`input),`fit_markouts`window)!(
-        .qpipe.source.hdb_flow_segment.read[h;range_from;range_to];
-        .qpipe.source.hdb_flow_segment.read[h;range_from-span;range_from];
+        .qetl.source.ipc[h;m;range_from;range_to];
+        .qetl.source.ipc[h;m;range_from-span;range_from];
         ([] range_from:enlist range_from; range_to:enlist range_to))}
 
 / How far the table's markouts are all there: a trade's rows are written once its furthest horizon has passed, so everything stamped before the

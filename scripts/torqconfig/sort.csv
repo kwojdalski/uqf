@@ -7,3 +7,6 @@ market_data,,source_time,1
 crypto_book,p,sym,1
 crypto_book,,venue,1
 crypto_book,,time,1
+crypto_public_trades,p,sym,1
+crypto_public_trades,,venue,1
+crypto_public_trades,,source_time,1

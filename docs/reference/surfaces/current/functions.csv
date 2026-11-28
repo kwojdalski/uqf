@@ -2519,8 +2519,8 @@ qpipe.source.hdb_executions,tz,value,,
 qpipe.source.hdb_flow_segment,columns,value,,
 qpipe.source.hdb_flow_segment,complete_through,function,1,h
 qpipe.source.hdb_flow_segment,fixture,function,1,
+qpipe.source.hdb_flow_segment,markouts,function,1,
 qpipe.source.hdb_flow_segment,query,function,3,h range_from range_to
-qpipe.source.hdb_flow_segment,read,function,3,h lo hi
 qpipe.source.hdb_flow_segment,ready,function,3,batch range_from range_to
 qpipe.source.hdb_flow_segment,row_key,value,,
 qpipe.source.hdb_flow_segment,segmentation,value,,

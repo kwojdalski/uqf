@@ -33,7 +33,7 @@
     `crypto_trade_markout set .qt.qpipe.job.hdb_flow_segment_backfill.table[];
     lo:2026.09.17D06:00:00;
     hi:2026.09.17D18:00:00;
-    r:.qpipe.source.hdb_flow_segment.read[{value x};lo;hi];
+    r:.qetl.source.ipc[{value x};.qpipe.source.hdb_flow_segment.markouts[];lo;hi];
     .qunit.assertEquals[cols r;.qpipe.source.hdb_flow_segment.columns;"the declared columns, in order"];
     .qunit.assertTrue[all (r[`source_time]>=lo) and r[`source_time]<hi;"half-open: at or after the start, before the end"];
     .qunit.assertTrue[all r[`kind]=`total;"only the total curve"];

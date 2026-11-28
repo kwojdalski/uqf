@@ -1,8 +1,9 @@
-"""The as-of reads run on hdb1, which loads nothing of uqf but two files (#2288).
+"""The as-of reads run on hdb1, which loads nothing of uqf but a few files (#2288).
 
 A markout's books are read where the partitions are mapped, over IPC, by
 `.qetl.mapped.tob_at` and `.qetl.mapped.depth_at`; hdb1 loads src/etl/core/mapped_books.q
-and mapped_depth.q after its database (procs.VENDORED_LOAD_OVERLAY). Those two files must
+and mapped_depth.q after its database (procs.VENDORED_LOAD_OVERLAY), and the query road
+(log.q, qsql_text.q, query_log.q) their reads are logged through. Those files must
 therefore stand on their own: this loads them into a bare q - no library, no etl tree - over a
 small partitioned database, and asks for the books and their depth.
 """
@@ -35,6 +36,7 @@ day:{[root;d]
     .Q.dpfts[root;d;`sym;`market_data;`sym]};
 day[root;2026.01.02];
 system "l ",getenv`HDB;
+{system "l ",x} each "," vs getenv`QUERY_ROAD;
 system "l ",getenv`MAPPED_BOOKS;
 system "l ",getenv`MAPPED_DEPTH;
 system "l ",getenv`MAPPED_WINDOWS;
@@ -55,6 +57,11 @@ exit 0
 
 def test_the_overlay_names_exactly_the_files_this_runs(q_binary, tmp_path: Path):
     _, after = procs.VENDORED_LOAD_OVERLAY["hdb1"]
+    for road in ("log.q", "qsql_text.q", "query_log.q"):
+        assert f"${{UQF_ROOT}}/src/etl/core/{road}" in after
+        assert after.index(f"${{UQF_ROOT}}/src/etl/core/{road}") < after.index(
+            "${UQF_ROOT}/src/etl/core/mapped_books.q"
+        ), "the query road loads before the readers that call it"
     assert "${UQF_ROOT}/src/etl/core/mapped_books.q" in after
     assert "${UQF_ROOT}/src/etl/core/mapped_depth.q" in after
     assert "${UQF_ROOT}/src/etl/core/mapped_windows.q" in after
@@ -71,6 +78,9 @@ def test_the_two_files_stand_alone_on_a_partitioned_database(q_binary, kdbx, tmp
         env={
             **env,
             "HDB": str(db),
+            "QUERY_ROAD": ",".join(
+                str(ROOT / "src/etl/core" / f) for f in ("log.q", "qsql_text.q", "query_log.q")
+            ),
             "MAPPED_BOOKS": str(ROOT / "src/etl/core/mapped_books.q"),
             "MAPPED_DEPTH": str(ROOT / "src/etl/core/mapped_depth.q"),
             "MAPPED_WINDOWS": str(ROOT / "src/etl/core/mapped_windows.q"),

@@ -9,15 +9,16 @@ uqf's own additions (`fxfeed1`, `fxorderbookfeed1`, `widefeed1`, `cross1`,
 `superbook1`, `arbitrage1`, `crossarb1`, `crypto_markout1`, `alert_sink1`,
 `last_value1`, `exec_bars1`, `crypto_book_1s1`, `order_quality1`, `fxmarkout1`,
 `fxmarkoutwide1`, `order_outcomes1`, `book_liquidity_1m1`, `demo_deals_feed1`,
-`crypto_trade_markout1`), and fifteen bounded backfill processes
-(`deals_backfill1`, `events_backfill1`, `upstream_backfill1`,
+`crypto_trade_markout1`, `reference_price1`), and sixteen bounded backfill
+processes (`deals_backfill1`, `events_backfill1`, `upstream_backfill1`,
 `duckdb_deals_backfill1`, `hdb_transfer_backfill1`, `hdb_exec_bars_backfill1`,
 `hdb_crypto_book_backfill1`, `hdb_order_quality_backfill1`,
 `hdb_book_liquidity_1m_backfill1`, `hdb_fx_markouts_backfill1`,
 `hdb_fx_markout_wide_backfill1`, `hdb_crypto_markout_backfill1`,
 `eq_fills_backfill1`, `hdb_crypto_trade_markout_backfill1`,
-`hdb_flow_segment_backfill1`). Declared is not the same as running here - see
-[what starts with the stack](#what-starts-and-why-not-all-of-it).
+`hdb_flow_segment_backfill1`, `hdb_reference_price_backfill1`). Declared is not
+the same as running here - see [what starts with the
+stack](#what-starts-and-why-not-all-of-it).
 
 Five more processes exist only when a sidecar bundle is installed, because each
 is tied to one outside system: `databento1` and `databento_backfill1`
@@ -171,7 +172,20 @@ trade whose aggressor the venue did not report (side 0) gets rows with status
 `unknown_side` and no figure, never a guessed sign. Nothing here reaches
 `executions` or `crypto_markout`, which are our own fills.
 `hdb_crypto_trade_markout_backfill1` is its bounded twin over the HDB. It joins
-the `crypto` profile.
+the `crypto` profile. `hdb_flow_segment_backfill1` reads those markouts back
+from the HDB and segments the flow (#3014): for each window it fits the
+segmentation's model on the markouts before the window only, assigns each of the
+window's trades to a segment, and writes one row per trade into `flow_segment`.
+It has no live twin.
+
+`reference_price1` publishes `reference_price` (#3009): for every definition
+declared with `.qetl.refprice.define`, one row per instant its time-regime rules
+produce a price for, computed from `market_data` alone and independent of any
+markout. It is on demand and in no profile. `hdb_reference_price_backfill1` is
+its bounded twin: it runs the same core over the HDB's mapped `market_data` and
+writes the same table under the same key, so it fills the instants the live job
+was down for and recomputes a changed definition's history. See [defining a
+reference price](../guides/reference-prices.md).
 
 `eq_markout1` is the equity counterpart (#1981), over the same two canonical
 tables: it scores the fills of the equity venues (`XNAS`) at 5s, 30s and 1min in
