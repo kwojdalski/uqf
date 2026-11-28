@@ -246,8 +246,14 @@ class DetachedProcess:
         cwd: Path,
         env: dict[str, str] | None = None,
         new_session: bool = True,
+        settle_seconds: float = 0.0,
     ) -> int:
         """Start `cmd` detached, its output in the log, and record its pid.
+
+        With `settle_seconds`, wait that long for it to stay up (#3007): a process
+        that exits inside it, or whose log already holds a configuration parse
+        error, is a failed start - its pid is forgotten and this raises, naming
+        the log, instead of returning a pid nothing is running under.
 
         Refuses a second start while the first is alive: two consumers in
         one Kafka group split the partitions, and two recorders publish
@@ -282,7 +288,28 @@ class DetachedProcess:
             )
         self.pid_path.parent.mkdir(parents=True, exist_ok=True)
         self.pid_path.write_text(f"{process.pid}\n{identity or ''}\n")
+        if settle_seconds > 0:
+            self._require_settled(process, settle_seconds)
         return process.pid
+
+    def _require_settled(self, process: subprocess.Popen[bytes], seconds: float) -> None:
+        """Raise unless `process` is still up after `seconds` with no parse
+        error in its log; a failed start leaves no pid file behind."""
+        try:
+            code = process.wait(timeout=seconds)
+        except subprocess.TimeoutExpired:
+            code = None
+        tail = self.log_path.read_text(errors="replace").strip().splitlines()[-3:]
+        parse_error = any("ParseError" in line for line in tail)
+        if code is None and not parse_error:
+            return
+        if code is None:
+            process.terminate()
+            process.wait()
+        self.pid_path.unlink(missing_ok=True)
+        how = f"exited with status {code}" if code is not None else "refused its configuration"
+        said = " | ".join(tail) or "(no output)"
+        raise UqsError(f"{self.label} {how} right after starting: {said} - see {self.log_path}")
 
     def stop(self, *, missing_ok: bool = True, kill: bool = False) -> int | None:
         """SIGTERM the process, wait until it is gone, then forget its pid;

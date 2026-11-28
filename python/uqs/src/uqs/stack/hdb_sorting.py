@@ -29,6 +29,7 @@ from uqs.stack.env import with_interpreter
 SORT_SCRIPT = Path("hdb") / "sort_order.q"
 DONE = "DONE"
 PREFIX = "unsorted|"
+STAMP_PREFIX = "stamp|"
 
 
 def unsorted(
@@ -38,6 +39,20 @@ def unsorted(
     hdb_layout.inspect found them) that is not in the order its table declares:
     {"partition", "table", "why"}. None when there is no q to ask. Refused when
     the check does not finish."""
+    found = sort_findings(paths, hdb_root, partitions)
+    return None if found is None else found[0]
+
+
+def sort_findings(
+    paths: UqsPaths, hdb_root: Path, partitions: Mapping[str, Path]
+) -> tuple[list[dict[str, str]], list[dict[str, str | int]]] | None:
+    """One pass of the q check: (unsorted, stamp_order). `unsorted` is as
+    `unsorted` returns it. `stamp_order` is a REPORT, never a finding (#3006):
+    for each partition of a table sorted sym, venue, time (crypto_book), how its
+    source_time runs within each (sym, venue) - {"partition", "table", "checked",
+    "backwards", "null_pairs"}, the pairs judged, the ones that go backwards, and
+    the ones with a null source_time (Binance's, never judged). None when there is
+    no q to ask. Refused when the check does not finish."""
     env = with_interpreter(paths)
     q = q_interpreter(env)
     if q is None:
@@ -61,9 +76,21 @@ def unsorted(
         said = (r.stderr or r.stdout).strip().splitlines()[-3:]
         raise UqsError(f"the HDB sort-order check did not finish: {' '.join(said)}")
     found = []
+    stamps: list[dict[str, str | int]] = []
     for line in lines:
         if line.startswith(PREFIX):
             # from the right: a directory may hold a `|`, a q name and the reason never do
             d, table, why = line.removeprefix(PREFIX).rsplit("|", 2)
             found.append({"partition": name_of.get(d, d), "table": table, "why": why})
-    return found
+        elif line.startswith(STAMP_PREFIX):
+            d, table, checked, backwards, null_pairs = line.removeprefix(STAMP_PREFIX).rsplit(
+                "|", 4
+            )
+            stamps.append({
+                "partition": name_of.get(d, d),
+                "table": table,
+                "checked": int(checked),
+                "backwards": int(backwards),
+                "null_pairs": int(null_pairs),
+            })  # fmt: skip
+    return found, stamps

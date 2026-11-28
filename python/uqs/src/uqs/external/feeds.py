@@ -53,7 +53,7 @@ def split(text: str) -> tuple[str, ...]:
 
 @dataclass(frozen=True)
 class FeedOption:
-    """One start option. `top_n_levels` is `--top-n-levels` on the command line.
+    """One start option. `book_depth` is `--book-depth` on the command line.
 
     Its value resolves in one order (#1786): given, else `$env` when it names a
     variable that is set, else `default` - see external/connection.py."""

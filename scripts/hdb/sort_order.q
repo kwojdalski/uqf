@@ -11,7 +11,8 @@
 / partition written before the rule, or by something that did not follow it, is listed here
 / with what is wrong, because a markout's as-of join against it would be wrong or would scan.
 / .
-/ One line per finding - unsorted|<partition directory>|<table>|<why> - then DONE. q exits 0
+/ One line per finding - unsorted|<partition directory>|<table>|<why> - then DONE. A table sorted sym, venue, time (crypto_book) also gets
+/ stamp|<partition directory>|<table>|<checked>|<backwards>|<null pairs>: how its source_time runs within each (sym, venue), sampled; a report, not a finding. q exits 0
 / whatever happens while a script runs, so the caller believes DONE, never the exit code.
 hdb_root:hsym `$first .z.x;
 parts_file:hsym `$.z.x 1;
@@ -32,6 +33,9 @@ rules:sort_rules[];
         dir:` sv (hsym `$part),tbl;
         if[()~key ` sv dir,`.d; :()];
         why:unsorted_reason[dir;tbl;rules tbl];
-        if[count why; -1 "|" sv ("unsorted";part;string tbl;why)]}[part] each key rules} each read0 parts_file;
+        if[count why; -1 "|" sv ("unsorted";part;string tbl;why)];
+        / a report, never a finding: whether source_time ascends within each (sym, venue) run (#3006)
+        r:stamp_report[dir;rules tbl];
+        if[count r; -1 "|" sv ("stamp";part;string tbl;"|" sv string r`checked`backwards`null_pairs)]}[part] each key rules} each read0 parts_file;
 -1 "DONE";
 exit 0
