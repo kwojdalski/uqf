@@ -145,7 +145,6 @@ def test_the_stack_is_another_host_to_the_attachment(hosts, bundle, monkeypatch)
     if loopback:
         pytest.skip(f"{hosts.stack_host} also resolves to loopback here ({', '.join(loopback)})")
     # what makes this machine's own name "local" is only that it owns the address
-    _skip_when_loopback_too(hosts.stack_host)
     monkeypatch.setattr(facts, "_owned", lambda address: address.startswith("127."))
     att, host = hosts.att(bundle), Host(None, ("localhost",))
     assert not host.is_local(att.stack.host) and reach.applies(att, host)
