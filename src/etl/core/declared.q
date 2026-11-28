@@ -211,6 +211,6 @@
 / @param what what the key names, for the refusal
 / @return the distinct symbols, or (::) when the key is absent or (::)
 / @throws error when the key is declared and is not a symbol or a symbol list
-/ @eg .qetl.declared.stored_symbols["define: x";`reads;`reads!enlist `a`a`b;"tables"]  ->  `a`b
+/ @eg .qetl.declared.stored_symbols["define: x";`reads;(enlist `reads)!enlist `a`a`b;"tables"]  ->  `a`b
 .qetl.declared.stored_symbols:{[who;field;decl;what]
     $[$[field in key decl; not (::)~decl field; 0b]; distinct (),.qetl.declared.require_symbols[who;field;decl field;what]; (::)]}
