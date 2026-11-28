@@ -165,6 +165,17 @@ contributor without KDB-X). CI sets KDBX_ATTESTATION_OVERRIDE=true when the
 label is on the PR; a refusal then passes, but as a warning annotation and a
 summary line naming the label and the paths, so the override is on the record
 rather than a silent green. It changes nothing for an attested tree.
+
+PUSH-SKIP
+
+    uv run python scripts/dev/kdbx_attestation.py push-skip q-tests
+
+The q-tests and q-coverage pre-push hooks ask this first (#3018): when the
+commit being pushed carries a trailer attesting the hook for its own exact
+tree, the attestation has just run it there, and the hook exits at once
+rather than running the same suites a second time. Never inside an
+attestation, and never in full mode. CI and the attestation lose nothing:
+`check` still holds the PR to its trailer.
 """
 
 from __future__ import annotations
@@ -178,6 +189,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Mapping
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -365,12 +377,17 @@ def hook_stage(hook: str, config: Path | None = None) -> str:
     return "pre-commit"
 
 
+#: Set on every hook an attestation runs: a tree attested before is never a
+#: reason for that hook to skip itself inside the run that attests it again.
+ATTESTING_ENV = "UQF_ATTESTING"
+
+
 def run_hook(hook: str, env: dict[str, str] | None = None) -> bool:
     """Run one pre-commit hook over the whole tree, at its own stage, with
     `env` added to this process's environment; whether it passed."""
     cmd = ["uv", "tool", "run", "--from", PRE_COMMIT, "pre-commit", "run", hook, "--all-files",
            "--hook-stage", hook_stage(hook)]  # fmt: skip
-    merged = {**os.environ, **(env or {})}
+    merged = {**os.environ, **(env or {}), ATTESTING_ENV: "1"}
     return subprocess.run(cmd, cwd=REPO, env=merged, check=False).returncode == 0
 
 
@@ -563,6 +580,34 @@ def q_tests_runs(head: str) -> set[str]:
 def q_coverage_runs(head: str) -> set[str]:
     """What the q-coverage attestations of head's tree ran: `all` and digests."""
     return {c for hooks, _, c in _attestations(head) if "q-coverage" in hooks}
+
+
+def push_skip(hook: str, environ: Mapping[str, str] = os.environ) -> str | None:
+    """Why the pre-push run of `hook` need not run again (#3018), or None to run it.
+
+    The commit being pushed (pre-commit's PRE_COMMIT_TO_REF, else HEAD)
+    carries a trailer attesting `hook` for its own exact tree: `attest` ran it
+    there minutes ago, and a second run of the same suites on the same tree
+    can only say the same. Never inside an attestation (ATTESTING_ENV), whose
+    run is the one being recorded, and never in full mode (UQF_HOOKS_FULL=1,
+    UQF_Q_TESTS_FULL=1), which asks for the whole suite whatever an
+    attestation's subset was."""
+    if environ.get(ATTESTING_ENV) == "1":
+        return None
+    impact = _q_test_impact()
+    if any(environ.get(name) == "1" for name in (impact.FULL_ENV, impact.HOOKS_FULL_ENV)):
+        return None
+    rev = environ.get("PRE_COMMIT_TO_REF") or "HEAD"
+    try:
+        if hook not in attested(rev):
+            return None
+        tree = git("rev-parse", f"{rev}^{{tree}}").strip()
+    except subprocess.CalledProcessError:
+        return None
+    return (
+        f"{hook}: skipped - {rev[:12]} carries {TRAILER}: {tree[:12]} for {hook}, "
+        "run on this exact tree by the attestation"
+    )
 
 
 def pr_q_tests_plan(base: str, head: str):
@@ -879,7 +924,23 @@ def parser() -> argparse.ArgumentParser:
         "summary", metavar="SUMMARY", nargs="?", type=Path, help="CI's step summary to append to"
     )
     two.set_defaults(run=check)
+    three = sub.add_parser(
+        "push-skip",
+        help="exit 0 when the pushed commit's tree is attested for HOOK (the pre-push hooks ask)",
+        description="Exit 0, saying why, when the commit being pushed carries an attestation "
+        "of its own tree that ran HOOK; exit 1 otherwise, and the hook runs.",
+    )
+    three.add_argument("hook", metavar="HOOK")
+    three.set_defaults(run=lambda args: _push_skip_main(args.hook))
     return ap
+
+
+def _push_skip_main(hook: str) -> int:
+    why = push_skip(hook)
+    if why is None:
+        return 1
+    print(why)
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:

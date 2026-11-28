@@ -545,9 +545,9 @@ def merge(old: dict | None, runs: list[dict]) -> dict:
 def recorded_here(record: dict, root: Path = REPO) -> set[str]:
     """The tests whose entry a run in the work tree at `root` wrote (#2276).
 
-    The record is shared between the worktrees of a clone (python_tests_hook.py
-    seeds a new one from the last any of them wrote), so it also holds what
-    tests did on other branches - reads of files this tree has not got, or
+    A record seeded from another worktree (as python_tests_hook.py did before
+    #3018 keyed its copies by worktree) also holds what tests did on other
+    branches - reads of files this tree has not got, or
     has differently. Each run stamps the tests it ran with its root (`where`);
     what judges the record against this tree judges only these."""
     here = str(Path(root).resolve())
@@ -571,24 +571,39 @@ def reached(
     record: dict,
     changes: list[tuple[str, str]],
     q_reads: dict[str, list[str]],
+    *,
+    wide: bool = True,
 ) -> dict[str, str]:
     """{nodeid: why} for the tests that `changes` - (git status letter, path)
     pairs - reach by the record. A .py path is testmon's, except as a script
     a test started (`scripts`). `q_reads` is q_test_impact.q_readers' answer
-    for the non-Python paths: which q files name each."""
+    for the non-Python paths: which q files name each.
+
+    `wide` False keeps only what a test touched by name - read, listed, ran as
+    a script, or started a program reading its tree - and leaves out the tests
+    reached only because they start a q, a Python child or an unseen process,
+    or list the whole tree (run git) (#3018): the push hook's selection, whose
+    fan-out CI runs."""
     out: dict[str, str] = {}
     for nodeid in record["tests"]:
         seen = reach(record, nodeid)
         for status, path in changes:
-            why = _why(seen, status, path, q_reads)
+            why = _why(seen, status, path, q_reads, wide=wide)
             if why:
                 out[nodeid] = why
                 break
     return out
 
 
-def _why(seen: dict[str, set[str]], status: str, path: str, q_reads: dict[str, list[str]]):
-    starts = seen.get("starts", set())
+def _why(
+    seen: dict[str, set[str]],
+    status: str,
+    path: str,
+    q_reads: dict[str, list[str]],
+    *,
+    wide: bool = True,
+):
+    starts = seen.get("starts", set()) if wide else set()
     tree = next((d for d in sorted(seen.get("trees", ())) if _under(path, d)), None)
     if path.endswith(".py"):
         if path in seen.get("scripts", ()):
@@ -598,7 +613,10 @@ def _why(seen: dict[str, set[str]], status: str, path: str, q_reads: dict[str, l
         return f"starts a program reading {tree}"
     if path in seen.get("reads", ()):
         return f"reads {path}"
-    if status in "AD" and any(_under(path, d) for d in seen.get("lists", ())):
+    # The root, listed by anything that runs git (a checkout guard every test
+    # has), lists every file: a narrow pick leaves that fan-out to CI too.
+    lists = seen.get("lists", set()) if wide else seen.get("lists", set()) - {"."}
+    if status in "AD" and any(_under(path, d) for d in lists):
         return f"lists the directory of {path}"
     if "other" in starts:
         return "starts a process this cannot see into"

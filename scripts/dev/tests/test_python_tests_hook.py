@@ -50,9 +50,11 @@ def _no_q_readers(paths):
     return {p: [] for p in paths}
 
 
-def decide(changes, *, full_mode=False, known=KNOWN, record=RECORD, q_readers=_no_q_readers):
+def decide(
+    changes, *, full_mode=False, known=KNOWN, record=RECORD, q_readers=_no_q_readers, wide=False
+):
     return hook.decide(
-        changes, full_mode=full_mode, known=known, record=record, q_readers=q_readers
+        changes, full_mode=full_mode, known=known, record=record, q_readers=q_readers, wide=wide
     )
 
 
@@ -67,26 +69,27 @@ def test_a_new_test_module_is_left_to_testmon():
     assert d.testmon and not d.full and not d.tests
 
 
-def test_a_document_runs_only_the_tests_that_read_it_or_start_a_python_child():
-    d = decide([("M", "docs/guides/x.md")])
+def test_wide_a_document_runs_only_the_tests_that_read_it_or_start_a_python_child():
+    d = decide([("M", "docs/guides/x.md")], wide=True)
     assert not d.full and not d.testmon
     assert set(d.tests) == {"t.py::reads", "t.py::gate"}
     assert "reads docs/guides/x.md" in d.tests["t.py::reads"]
 
 
-def test_a_q_file_runs_the_tests_starting_a_q_through_a_fixture():
-    d = decide([("M", "src/etl/core/status.q")])
+def test_wide_a_q_file_runs_the_tests_starting_a_q_through_a_fixture():
+    d = decide([("M", "src/etl/core/status.q")], wide=True)
     assert set(d.tests) == {"t.py::starts_q", "t.py::gate"}
     assert "starts a q" in d.tests["t.py::starts_q"]
 
 
-def test_a_data_file_q_names_reaches_the_q_starters_and_one_it_does_not_does_not():
+def test_wide_a_data_file_q_names_reaches_the_q_starters_and_one_it_does_not_does_not():
     named = decide(
         [("M", "scripts/torqconfig/x.csv")],
         q_readers=lambda ps: {p: ["src/x.q"] for p in ps},
+        wide=True,
     )
     assert "t.py::starts_q" in named.tests
-    assert "t.py::starts_q" not in decide([("M", "scripts/torqconfig/x.csv")]).tests
+    assert "t.py::starts_q" not in decide([("M", "scripts/torqconfig/x.csv")], wide=True).tests
 
 
 def test_a_file_added_under_a_listed_directory_reaches_the_lister_and_a_change_does_not():
@@ -94,14 +97,14 @@ def test_a_file_added_under_a_listed_directory_reaches_the_lister_and_a_change_d
     assert "t.py::lists" not in decide([("M", "src/etl/old.txt")]).tests
 
 
-def test_a_python_file_testmon_has_not_seen_runs_the_python_child_starters():
-    d = decide([("M", "scripts/gates/check_x.py")])
+def test_wide_a_python_file_testmon_has_not_seen_runs_the_python_child_starters():
+    d = decide([("M", "scripts/gates/other.py")], wide=True)
     assert d.testmon
     assert set(d.tests) == {"t.py::gate"}
 
 
 def test_python_and_other_files_run_the_union():
-    d = decide([("M", "python/uqs/src/uqs/paths.py"), ("M", "docs/guides/x.md")])
+    d = decide([("M", "python/uqs/src/uqs/paths.py"), ("M", "docs/guides/x.md")], wide=True)
     assert d.testmon and set(d.tests) == {"t.py::reads", "t.py::gate"}
 
 
@@ -127,10 +130,11 @@ def test_what_shapes_every_test_runs_the_whole_suite(changes, why):
     assert why in d.why
 
 
-def test_without_records_the_whole_suite_runs_and_says_which():
-    assert "testmon record" in decide([("M", "python/uqs/src/uqs/paths.py")], known=None).why
-    assert decide([("M", "docs/x.md")], record=None).full
-    assert ".testreach.json" in decide([("M", "docs/x.md")], record=None).why
+def test_wide_without_records_the_whole_suite_runs_and_says_which():
+    paths = [("M", "python/uqs/src/uqs/paths.py")]
+    assert "testmon record" in decide(paths, known=None, wide=True).why
+    assert decide([("M", "docs/x.md")], record=None, wide=True).full
+    assert ".testreach.json" in decide([("M", "docs/x.md")], record=None, wide=True).why
 
 
 def test_full_mode_runs_the_whole_suite_whatever_is_staged():
@@ -405,3 +409,72 @@ def test_the_record_is_read_from_testmons_own_table(tmp_path):
         db.executemany("INSERT INTO file_fp (filename) VALUES (?)", [(f,) for f in KNOWN])
     assert hook.testmon_files(data) == KNOWN
     assert hook.testmon_files(tmp_path / "absent") is None
+
+
+# ------------------------------------------- a light push: by name only (#3018)
+
+
+def test_a_push_runs_only_the_tests_that_touch_a_file_by_name():
+    """The fan-out to every test starting a q or a child is CI's."""
+    assert set(decide([("M", "docs/guides/x.md")]).tests) == {"t.py::reads"}
+    assert decide([("M", "src/etl/core/status.q")]).mode == "none"
+    assert "t.py::lists" in decide([("A", "src/etl/new.q")]).tests
+    git = json.loads(json.dumps(RECORD))
+    git["owners"]["t.py::lists"] = {"lists": ["."]}
+    assert "t.py::lists" not in decide([("A", "src/etl/new.q")], record=git).tests
+    assert "t.py::lists" in decide([("A", "src/etl/new.q")], record=git, wide=True).tests
+
+
+def test_a_python_file_testmon_has_not_seen_runs_only_testmon_on_a_push():
+    d = decide([("M", "scripts/gates/check_x.py")])
+    assert d.testmon and set(d.tests) == {"t.py::gate"}, "it ran that script by name"
+    assert decide([("M", "scripts/gates/other.py")]).tests == {}
+
+
+def test_without_records_a_push_runs_the_test_files_it_changes():
+    d = decide(
+        [("M", "python/uqs/src/uqs/paths.py"), ("A", "python/uqs/tests/test_new.py")],
+        known=None,
+    )
+    assert not d.full and d.modules == ["python/uqs/tests/test_new.py"]
+    assert "testmon record" in d.why and "CI runs the rest" in d.why
+    assert decide([("M", "docs/x.md")], record=None).mode == "none"
+
+
+def test_records_absent_runs_only_those_modules_recording_nothing(tmp_path):
+    d = hook.Decision("x", modules=["scripts/dev/tests/test_python_tests_hook.py"])
+    (run,) = hook.commands(d, tmp_path / "ids", tmp_path / "reach")
+    assert run[-1] == "scripts/dev/tests/test_python_tests_hook.py"
+    assert "--testmon" not in run and "--record-reach" not in run
+    assert hook.commands(d, tmp_path / "ids", tmp_path / "reach", judges=True) == []
+
+
+# ------------------------------------------------ records per worktree (#3018)
+
+
+def test_each_worktree_keeps_its_records_under_its_own_key(tmp_path):
+    sh = lambda *a, cwd: subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True)  # noqa: E731
+    main = tmp_path / "main"
+    main.mkdir()
+    sh("init", "-q", "-b", "master", cwd=main)
+    sh(
+        "-c",
+        "user.email=t@e",
+        "-c",
+        "user.name=t",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "x",
+        cwd=main,
+    )
+    sh("worktree", "add", "-q", str(tmp_path / "wt"), cwd=main)
+    one, two = hook.shared_dir(main), hook.shared_dir(tmp_path / "wt")
+    assert one and two and one != two and one.parent == two.parent
+    assert one.parent.name == hook.SHARED
+    assert two.name == hook.worktree_key(tmp_path / "wt")
+    one.mkdir(parents=True)
+    (one / ".testmondata").write_text("main's")
+    local = tmp_path / "wt" / ".testmondata"
+    assert hook.seed([local], two) == [] and not local.exists(), "never another worktree's"

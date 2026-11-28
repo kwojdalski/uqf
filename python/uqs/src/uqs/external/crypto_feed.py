@@ -17,9 +17,9 @@ from uqs.external.crypto import (
     CRYPTO_FILLS_RECORDER_DEFAULT_SYMBOL,
     CRYPTO_FILLS_RECORDER_TABLE,
     CRYPTO_REAL_FILLS_RECORDER_TABLE,
+    CRYPTO_RECORDER_DEFAULT_BOOK_DEPTH,
     CRYPTO_RECORDER_DEFAULT_INTERVAL_MS,
     CRYPTO_RECORDER_DEFAULT_SYMBOLS,
-    CRYPTO_RECORDER_DEFAULT_TOP_N_LEVELS,
     CRYPTO_RECORDER_DEFAULT_VENUES,
     CRYPTO_RECORDER_TABLE,
     DEFAULT_OMS_SOCKET_PATH,
@@ -49,7 +49,7 @@ def _start_recorder(paths: UqsPaths, options: Mapping[str, Any]) -> int:
         base_port=options["base_port"],
         venues=options["venues"],
         symbols=options["symbols"],
-        top_n_levels=options["top_n_levels"],
+        book_depth=options["book_depth"],
         interval_ms=options["interval_ms"],
         credential=options["tp_credential"],
     )
@@ -88,10 +88,10 @@ FEEDS = (
                 validate=_at_least_one("venue"),
             ),
             FeedOption(
-                "top_n_levels",
+                "book_depth",
                 "Book depth levels per snapshot",
                 type=int,
-                default=CRYPTO_RECORDER_DEFAULT_TOP_N_LEVELS,
+                default=CRYPTO_RECORDER_DEFAULT_BOOK_DEPTH,
             ),
             FeedOption(
                 "interval_ms",

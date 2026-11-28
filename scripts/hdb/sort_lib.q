@@ -32,7 +32,7 @@ top_chunk:1000000
 / @param etl the src/etl directory, as a string ending in "/"
 load_etl:{[etl]
     if[`order_partition in key `.qetl.io; :(::)];
-    needed:etl,/:("core/status.q";"core/backfill_state.q";"core/log.q";"core/io_hdb.q";"plant_registry.q";"plant_tables.q");
+    needed:etl,/:("core/status.q";"core/backfill_state.q";"core/log.q";"core/io_hdb.q";"core/mapped_books.q";"core/mapped_pointers.q";"plant_registry.q";"plant_tables.q");
     if[any ()~/:key each hsym each `$needed; '"hdb_sort_lib: no src/etl at ",etl];
     system each "l ",/:needed;}
 
@@ -64,7 +64,9 @@ row_ids_reason:{[dir;tbl]
     n:count ids;
     starts:top_chunk*til ceiling n%top_chunk;
     ok:all {[ids;n;s] i:s+til top_chunk&n-s; all i=ids i}[ids;n] each starts;
-    $[ok; ""; string[col]," does not hold each row's position"]}
+    if[not ok; :string[col]," does not hold each row's position"];
+    / the pointer columns of the table's declared conditions (#3000) lie on the same order
+    .qetl.mapped.pointers.reason[dir;tbl]}
 
 / Is the table directory in the order its rule declares, with each column's attribute and its
 / row numbers right? A rule naming a column the partition lacks is not judged.
@@ -87,6 +89,46 @@ unsorted_reason:{[dir;tbl;rule]
     lacks:key[atts] where not (value atts)=found;
     if[count lacks; :"no ",", " sv {string[y],"# on ",string x}'[lacks;atts lacks]];
     row_ids_reason[dir;tbl]}
+
+/ Past this many rows a partition's source_time order is judged on sampled neighbouring pairs, not all of them: reading
+/ every row to prove an order is the scan the declared sort exists to avoid (the bound .qetl.mapped uses, restated here
+/ because this script loads none of src/etl/core).
+stamp_full_rows:1000000
+
+/ How many neighbouring pairs are sampled in a partition past stamp_full_rows.
+stamp_sample_pairs:4096
+
+/ How `source_time` runs within each (sym, venue) of a table sorted sym, venue, time (#3006): the order the declaration gives is
+/ by plant `time`, and whether the venue's own stamp ascends in it too is a property of the feed, so it is MEASURED. A pair of
+/ neighbouring rows is judged when both are in the same (sym, venue) run; a pair with a null source_time (Binance's depth
+/ stream has none) is counted apart and never judged. Pairs are read by index, so a mapped column pays only those pages.
+/ @param sym the sym column (an enumeration is compared as it is)
+/ @param venue the venue column
+/ @param st the source_time column
+/ @return a dictionary: rows, pairs (neighbours in one run), checked (pairs with both stamps), null_pairs (pairs with a null stamp, not judged), backwards (checked pairs that go backwards)
+/ For example, sym `a`a`a`b, venue `x`x`x`x and source_time 2, 1, 3, 0 seconds give 1 backwards pair; this script is loaded
+/ only by sort_order.q and fill.q, never by the examples run, so python/uqs/tests/test_data_check_crypto_book_order.py holds it.
+stamp_order:{[sym;venue;st]
+    n:count sym;
+    ix:$[n<=stamp_full_rows+1; til 0|n-1; asc stamp_sample_pairs?n-1];
+    if[0=count ix; :`rows`pairs`checked`null_pairs`backwards!(n;0;0;0;0)];
+    same:((sym ix)=sym ix+1)&(venue ix)=venue ix+1;
+    a:st ix;
+    b:st ix+1;
+    gap:same&(null a)|null b;
+    judged:same&not gap;
+    `rows`pairs`checked`null_pairs`backwards!(n;sum same;sum judged;sum gap;sum judged&b<a)}
+
+/ The stamp order of one table directory of a table sorted sym, venue, time, or an empty dictionary where the rule or the
+/ columns are not those.
+/ @param dir the table directory
+/ @param rule sort column -> attribute, in sort order
+/ @return stamp_order's dictionary, or () when this table has no (sym, venue) runs with a source_time
+stamp_report:{[dir;rule]
+    if[not (key rule)~`sym`venue`time; :()];
+    have:get ` sv dir,`.d;
+    if[not all `sym`venue`source_time in have; :()];
+    stamp_order[get ` sv dir,`sym; get ` sv dir,`venue; get ` sv dir,`source_time]}
 
 / One row's flat top-of-book side: the first level when it is a price someone could deal at,
 / else null. The rule of .qf.mkt.top_sides / .qf.mkt.level_ok, restated here because this

@@ -48,6 +48,7 @@
 \l src/etl/core/backfill_state.q
 \l src/etl/core/bounded_contract.q
 \l src/etl/core/log.q
+\l src/etl/core/query_log.q
 \l src/etl/core/coercion.q
 \l src/etl/core/declared.q
 \l src/etl/core/venue_market.q
@@ -56,6 +57,7 @@
 \l src/etl/core/materialisation_versions.q
 \l src/etl/core/mapped_books.q
 \l src/etl/core/mapped_depth.q
+\l src/etl/core/mapped_pointers.q
 \l src/etl/core/reference_variant.q
 \l src/etl/core/reference_library.q
 \l src/etl/core/variant_run.q

@@ -1,0 +1,73 @@
+name: Master red
+
+# A red master is loud (#3018): when CI finishes on master - a push or the
+# nightly run - a failure opens ONE issue, labelled bug and severity:high, or
+# comments on the one already open; the next green run closes it. Master's
+# lanes were red for days before this because nothing but the Actions tab said
+# so, and a failure after a merge went unnoticed.
+#
+# Its own workflow, run on CI's completion, so CI itself keeps read-only
+# permissions: only this job can write issues, and it checks out no code - it
+# runs nothing from the tree. A cancelled or skipped run says nothing either
+# way, and changes nothing.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+
+permissions:
+  actions: read
+  issues: write
+
+concurrency:
+  # One at a time, in order: two runs finishing together must not open two issues.
+  group: master-red
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Report master's CI result
+    if: >-
+      ${{ (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'schedule')
+      && contains(fromJSON('["success","failure","timed_out"]'), github.event.workflow_run.conclusion) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Open, update or close the master-red issue
+        shell: bash
+        # Every value from the event reaches the script through env, never
+        # interpolated into it.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          EVENT: ${{ github.event.workflow_run.event }}
+        run: |
+          set -euo pipefail
+          title="Master CI is red"
+          open=$(gh issue list --state open --label bug --search "\"$title\" in:title" \
+            --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ "$CONCLUSION" = success ]; then
+            if [ -n "$open" ]; then
+              gh issue close "$open" --comment "Green again: $RUN_URL ($EVENT, ${SHA:0:12})."
+            fi
+            exit 0
+          fi
+          failed=$(gh run view "$RUN_ID" --json jobs \
+            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | "- " + .name' || true)
+          body="CI $CONCLUSION on master: $RUN_URL ($EVENT, ${SHA:0:12}).
+
+          Failed jobs:
+          ${failed:-- (could not list them: see the run)}
+
+          \`gh run view $RUN_ID --log-failed\` shows why. This issue closes itself on the next green master run."
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$body"
+          else
+            gh issue create --title "$title" --label bug --label severity:high --body "$body"
+          fi

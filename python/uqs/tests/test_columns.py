@@ -208,7 +208,7 @@ def test_a_type_no_one_describes_is_refused_strictly_but_read_leniently():
         table_columns(odd)
 
 
-def test_every_type_agrees_with_q():
+def test_every_type_agrees_with_q(tmp_path):
     """The `meta` character of each empty literal, and of a column built from
     each sample value, are what q reports - not what this file believes."""
     q = q_interpreter(os.environ)
@@ -220,10 +220,14 @@ def test_every_type_agrees_with_q():
         if t.literal != "()":
             lines.append(f'-1 "{t.name} sample ",first exec t from meta ([] x:enlist {t.sample});')
     lines.append("exit 0")
+    # A script file, not stdin: PeachQ on Linux reads a pipe 1024 bytes at a
+    # time and parses each read as whole lines, so the line crossing byte 1024
+    # (`date`'s, here) is a 'parse and nothing after it runs (#3018).
+    script = tmp_path / "types.q"
+    script.write_text("\n".join(lines) + "\n")
     env = {**os.environ, "QHOME": os.environ.get("QHOME", str(Path.home() / ".kx"))}
     out = subprocess.run(
-        [str(q), "-q"],
-        input="\n".join(lines) + "\n",
+        [str(q), str(script), "-q"],
         capture_output=True,
         text=True,
         env=env,

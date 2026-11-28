@@ -8,6 +8,8 @@
 /   * a partition of the table under each of `dirs` (the wdb's save directory,
 /     the HDB): <dir>/<partition>/<table>, and the same under each segment the
 /     dir's par.txt names, where TorQ's wdb moves a partition (.Q.par, #2913).
+/ A dir is listed with its segments as (enlist root),segs: root,segs would
+/ splice root's characters in, each then a "root" of its own (#3018).
 / A directory that does not exist holds nothing, as a glob of it finds nothing.
 / What exists and cannot be read is named in `unread`: evidence counts it as
 / publication, because absence is unproven.
@@ -33,7 +35,7 @@
   if[()~key f;:enlist root];
   named:trim read0 f;
   named:named where 0<count each named;
-  root,{[root;s] $["/"=first s;s;root,"/",s]}[root] each named};
+  (enlist root),{[root;s] $["/"=first s;s;root,"/",s]}[root] each named};
  roots:{[segs;d] $[d~"";enlist d;@[segs;d;`unreadable]]}[segs] each (),r`dirs;
  has:{[t;ls;root] any {[t;root;p] not ()~key hsym`$root,"/",p,"/",t}[t;root] each string ls root}[t;ls];
  bad:-11h=type each roots;
