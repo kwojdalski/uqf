@@ -95,7 +95,10 @@
     .qunit.assertEquals[.qt.qetl.query.cred;cred;"the source's credential was set and read"];
     .qunit.assertEquals[(.qt.qetl.query.r 0;count .qt.qetl.query.r 1);(`live;1);"and the fetch ran live, returning the window's one deal"];
     ql:lines where lines[;2]~\:"query";
-    .qunit.assertEquals[(count ql;ql[0;3]`rows;ql[0;3]`qsql_form);(1;1;`qsql);"one query line, counting that row"];
+    .qunit.assertEquals[(count ql;ql[0;3]`rows);(1;1);"one query line, counting that row"];
+    / qsql, or lambda under the whole-suite coverage run: its instrumented copy of the source's query has the
+    / probes' extra statements, which #3029 rightly labels lambda; what this test holds is that nothing leaks
+    .qunit.assertTrue[(ql[0;3]`qsql_form) in `qsql`lambda;"rendered as the query that ran"];
     .qunit.assertTrue[any lines[;2]~\:"credential lookup";"the credential lookup itself was logged"];
     all_text:raze {.qetl.log.value1 x} each lines;
     .qunit.assertEquals[(0<count ss[all_text;"s3cr3tpw"];0<count ss[all_text;"alice"];0<count ss[all_text;"db.internal"]);(0b;0b;0b);
