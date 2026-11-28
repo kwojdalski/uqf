@@ -97,3 +97,14 @@
     .qunit.assertTrue[(small`out)>0;"the match found books on the compressed partition"];
     .qunit.assertTrue[(big`used)<(1.25*small`used)+1000000;"ten times the market, compressed, the same heap: ",string[small`used]," -> ",string big`used];
     .qunit.assertTrue[(big`used)<=(1.25*small`used)+1000000;"and the match, as compressed as the policy writes it, adds the heap the plain one does"]}
+
+/ The trades the anti_spoof combine reads (#3017): the table is grown by MORE (sym, venue) runs at the same density, so a window holds the
+/ same trades whatever the table's size, and what the combine adds to the heap must not follow the table.
+.qt.qetl.mapped.heap.test_the_decayed_trade_volume_is_flat_as_the_trades_table_grows:{[t]
+    n:.qt.qetl.mapped.heap.rows[];
+    small:.qt.qetl.mapped.heap.run[`build_trades;`measure_trades;n;1000];
+    big:.qt.qetl.mapped.heap.run[`build_trades;`measure_trades;10*n;1000];
+    copy:.qt.qetl.mapped.heap.run[`build_trades;`measure_trades_copy;10*n;1000];
+    .qunit.assertTrue[(small`out)>0.9*1000;"nearly every probe found trades in its window, so the read did something: ",string small`out];
+    .qunit.assertTrue[(big`used)<(1.25*small`used)+1000000;"ten times the trades, the same heap: ",string[small`used]," -> ",string big`used];
+    .qunit.assertTrue[(copy`used)>10*big`used;"a where beyond the date copies the columns it names - the control that could have failed: ",string[big`used]," against ",string copy`used]};

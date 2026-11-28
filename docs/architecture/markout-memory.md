@@ -291,6 +291,58 @@ in `tests/q/test_reference_starter.q`. New transforms and combines are
 `.qetl.reference.add_transform` / an entry in `.qetl.reference.combines`
 (`reference_library.q`).
 
+**Venue-weighted and anti-spoof reference mids (#3017).** Two COMBINES that
+weight the venues rather than the books. A plain combine is `{[tid;px;n]}` and
+sees only prices; these are *parameterised*: registered with
+`.qetl.reference.add_combine` they declare what they read beyond bid, ask and
+`w` (`source`, `sym`, `at` - the book's venue, its sym and the instant it was
+matched to, offset applied) and carry their own parameters, completed by a
+variant's `params` beside its transform's (a key belongs to one only) and
+checked at registration. A plain combine is not touched, so every variant that
+uses one is bit for bit what it was; its stored definition has no new key.
+
+- `venue_wmean`, `params`: `weights` (venue -> float, positive, summing to 1,
+  `other` allowed) and `min_weight` in (0;1\]. `other` is split equally among
+  the live venues the weights do not name. A missing venue (stale, absent, or
+  without the side) is dropped and the live weights renormalised, but only while
+  the declared weight that is live is at least `min_weight`; below it the price
+  is null, so "Binance down" never quietly becomes an okx price. Each of bid,
+  ask and mid is held to the rule separately: a one-sided venue still counts for
+  the side it quotes. Default: one `other` weight - an equal mean.
+- `anti_spoof`, `params`: `trades` (table name, default `crypto_public_trades`),
+  `window`, `half_life`, `min_volume`, `cap`. A venue weighs the volume that
+  traded on it in `[at - window, at]`, each trade counting
+  `size x exp(-age / half_life)`; a venue that only shows size has no trades and
+  no weight. Below `min_volume` of decayed volume (over the venues with a price)
+  the price is null, never a fallback to displayed size. `cap` (default 1)
+  limits one venue's share; the excess goes to the others by weight, and an
+  instant with too few venues that traded for the cap to hold (fewer than 1 /
+  cap) is null.
+
+The trades are read like market_data: from the table's declared sort (sym,
+venue, ..., clock) by two bisections per (sym, venue) run, only the window's
+rows touched, no where beyond the date, no copy of a column
+(`tests/q/run_mapped_heap.q measure_trades`, KDB-X, 1,000 probes: 9,328 B of
+heap at 200 and at 2,000 (sym, venue) runs; the same trades selected with a
+where beyond the date, 4 MB and then 34 MB).
+
+Two things that would otherwise be silently wrong are refused instead:
+
+- **Clock.** The window ends at the book's as-of time (`source_time`, the
+  venue's own clock), so the trades must be sorted on that same column: a table
+  bisected on the plant's receipt `time` would cut the window short by the
+  venue's latency. A trades table whose declared sort does not end in the
+  market's as-of column is refused by name, at registration when the plant
+  declares it and at first use otherwise. `crypto_public_trades` therefore has
+  to be declared sorted (sym, venue, source_time).
+- **Midnight.** A day's partition is registered with
+  `.qetl.reference.add_trades[name;date;table]` (the date-only select of the
+  mapped partition), one call per date. A window is priced only when every date
+  it touches is registered; otherwise the price is null - never the price of the
+  part of the window that is held - and `.qetl.reference.unpriced` lists the
+  sym, instant and reason of the last pricing. A day with no trades must be
+  registered empty. Persistence weighting is a later issue.
+
 **Configuration.** Each variant has its own `config_id`: the id of the snapshot
 `config_markout` records for the spec naming it
 (`.qpipe.transform.markout_variants.ids`, `pin`). Variant #1 adds nothing to its
