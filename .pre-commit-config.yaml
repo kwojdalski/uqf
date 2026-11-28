@@ -563,6 +563,25 @@ repos:
         pass_filenames: false
         files: '^src/etl/(compression_policy\.q|core/compression\.q|plant_(tables|registry)\.q)$|^scripts/torqconfig/compressionconfig\.csv$|^scripts/generate/(derive\.py|compression_config\.py|export_compression_config\.q)$'
 
+      - id: bundle-load
+        # kdbx-only
+        name: Check every sidecar bundle still loads against the tree
+        # Each bundle under sidecars/ installed alone into a copy of the
+        # checkout, and the tree loaded there in one q process, the bundle's
+        # declarations among the tree's - which checks every transform example
+        # and declaration as it is defined. No test runs: about a second a
+        # bundle (#3025). Without it a plant change could break a bundle unseen
+        # until master's PeachQ lane installed it: #3000 added a market_data
+        # column the databento bundle's example lacked. Scoped to what a
+        # bundle's load reads from the tree - the plant tables, the define
+        # machinery and every declaration under src/etl/, the installer - and
+        # to sidecars/ itself. The whole suite per bundle stays
+        # tests/qrun/test_bundle_suites.py -m release.
+        entry: uv run python scripts/dev/bundle_suite.py --load
+        language: system
+        pass_filenames: false
+        files: '^src/etl/(.*\.q|generated/.*)$|^sidecars/[^/]+/|^scripts/dev/bundle_suite\.py$|^python/uqs/src/uqs/stack/(bundle[a-z_]*|install)\.py$'
+
       - id: q-coverage
         # kdbx-only
         name: Check every function a test should reach is reached

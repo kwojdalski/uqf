@@ -291,7 +291,10 @@ source, then regenerate in the same commit; never hand-edit an output.
 Install all four with `pre-commit install` (`./install.sh --dev`). A hook that
 needs q carries `# kdbx-only` on the line under its `- id:`; that tag is the one
 list (`check.py hook-scopes --kdbx-only` prints it:
-`q-tests,q-docs,contract-surface,q-facts,plant-schema,compression-config,q-coverage`).
+`q-tests,q-docs,contract-surface,q-facts,plant-schema,compression-config,bundle-load,q-coverage`).
+`bundle-load` installs each `sidecars/` bundle into a copy and loads the tree
+there, running no test (`scripts/dev/bundle_suite.py --load`, seconds), on a
+change to `src/etl/`, a bundle or the installer (#3025).
 
 **pre-commit (seconds):** file hygiene (`trailing-whitespace`,
 `end-of-file-fixer`, YAML/TOML/JSON, large files, case and merge conflicts,
@@ -362,9 +365,10 @@ uv run python scripts/dev/kdbx_attestation.py check BASE HEAD # what CI runs (no
   merges master in only on a conflict or a judged change, waits for "Repository
   checks" and merges. It is the merge queue's tool; an agent does not run it,
   merge, or attest unless the user asks.
-- `CLAUDE.md` lists five KDB-X gates; the tagged set is seven (it also has
-  `plant-schema` and `compression-config`). `scripts/dev/attest_kdbx.py`, named
-  in older checkouts' `CLAUDE.md`, no longer exists.
+- `CLAUDE.md` lists five KDB-X gates; the tagged set is eight (it also has
+  `plant-schema`, `compression-config` and `bundle-load`).
+  `scripts/dev/attest_kdbx.py`, named in older checkouts' `CLAUDE.md`, no longer
+  exists.
 
 ## 9. CI - `.github/workflows/`
 

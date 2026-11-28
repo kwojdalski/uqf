@@ -108,8 +108,10 @@ uqs job new mock_quotes --outputs mock_quotes \
 ## Testing
 
 ```bash
+uv run python scripts/dev/bundle_suite.py --load
 uv run pytest tests/qrun/test_bundle_suites.py -m release
 ```
 
-Each bundle is installed into a temporary copy of the checkout and the whole q
-suite runs there, its own tests included.
+The first installs each bundle into a temporary copy of the checkout and loads
+the tree there, running no test: seconds, and the `bundle-load` hook's check.
+The second runs the whole q suite in each copy, the bundle's own tests included.

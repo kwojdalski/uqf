@@ -20,6 +20,18 @@ bundle's tests. This does, without touching the checkout:
     uv run python scripts/dev/bundle_suite.py                    # every bundle under sidecars/
     uv run python scripts/dev/bundle_suite.py sidecars/mockups   # one
     uv run python scripts/dev/bundle_suite.py --install-into DIR # install only, run nothing
+    uv run python scripts/dev/bundle_suite.py --load             # install, load, run no test
+
+--load is the fast half (#3025): each bundle installed alone into its own
+copy, then the tree loaded there in one q process - src/init.q, then
+src/etl/init.q, which loads every declaration under src/etl/, the bundle's
+among them. Declarations and transform examples are checked when they are
+defined, so a plant table that gained a column the bundle's example lacks, or
+a declaration the tree's define machinery now refuses, fails the load, named
+by the bundle and q's own message. No test runs: about a second a bundle, not
+the minutes of a whole suite. The `bundle-load` hook runs it (KDB-X only, so
+in the attestation: scripts/dev/kdbx_attestation.py) on a change to the plant
+tables, the ETL tree, the installer or sidecars/.
 
 Run through `uv run pytest tests/qrun/test_bundle_suites.py -m release`, a test
 per bundle (#1808). --install-into is how CI's
@@ -36,6 +48,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from uqs.paths import INSTALLED_CONNECTORS, PACKAGE_DIR, TEST_DIR
@@ -165,6 +178,88 @@ def run(folder: Path, q: str, timeout: float) -> int:
         return r.returncode
 
 
+#: What the load probe prints when the whole tree loaded, and what it prefixes
+#: the error with when it did not.
+LOADED = "UQF_BUNDLE_LOADED"
+LOAD_FAILED = "UQF_BUNDLE_LOAD_FAILED: "
+
+#: The load every pipeline process does, trapped so q's message comes back on
+#: one line: the library, then the ETL tree with every declaration in it. q can
+#: exit 0 after a failure part-way, so only LOADED counts as a pass.
+LOAD_PROBE = (
+    f'@[system;"l src/init.q";{{-2 "{LOAD_FAILED}",x; exit 1}}];\n'
+    f'@[system;"l src/etl/init.q";{{-2 "{LOAD_FAILED}",x; exit 1}}];\n'
+    f'-1 "{LOADED}";\nexit 0\n'
+)
+LOAD_SCRIPT = ".uqf_bundle_load.q"
+
+
+def load_tree(tree: Path, q: str, timeout: float) -> str | None:
+    """Load `tree` as a pipeline process does, on `q`; None when it loads,
+    else why not - q's own message when the probe trapped one.
+
+    Against the vendored starter pack's schema (TORQAPPHOME unset), as
+    uqs.stack.qtree's probe loads: every declaration is loaded, and a managed
+    schema without the demo's tables cannot load them all by design."""
+    (tree / LOAD_SCRIPT).write_text(LOAD_PROBE)
+    env = {k: v for k, v in os.environ.items() if k != "TORQAPPHOME"}
+    try:
+        r = subprocess.run(
+            [q, LOAD_SCRIPT, "-q"],
+            cwd=tree,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return f"the tree did not load within {timeout:g}s"
+    if LOADED in r.stdout.splitlines():
+        return None
+    said = [line for line in r.stderr.splitlines() if line.startswith(LOAD_FAILED)]
+    if said:
+        return said[0].removeprefix(LOAD_FAILED)
+    tail = "\n".join((r.stderr or r.stdout).strip().splitlines()[-8:]) or "(nothing)"
+    return f"the tree did not load (exit {r.returncode}, and no {LOADED}):\n{tail}"
+
+
+def check_load(folder: Path, q: str, timeout: float) -> str | None:
+    """Install the bundle at `folder` alone into a copy of the checkout and load
+    the tree there; None when it loads, else why not. Nothing is written to
+    the checkout, and the bundle's tests are neither copied nor run."""
+    with tempfile.TemporaryDirectory(prefix="uqf-bundle-load-") as tmp:
+        tree = Path(tmp)
+        copy_checkout(tree)
+        try:
+            bundles.install(bundles.plan(bundles.read_bundle(folder), tree), tree)
+        except bundles.BundleError as exc:
+            return f"does not install - {exc}"
+        return load_tree(tree, q, timeout)
+
+
+def run_load(found: list[Path], q: str, timeout: float) -> int:
+    """check_load over `found`, a line per bundle; 1 when any failed."""
+    # The installer has q evaluate the plant tables again (#1781): the same q.
+    os.environ["QCMD"] = q
+    failed = []
+    for folder in found:
+        started = time.monotonic()
+        why = check_load(folder, q, timeout)
+        took = time.monotonic() - started
+        if why is None:
+            print(f"{folder.name}: loads ({took:.1f}s)", flush=True)
+        else:
+            print(f"{folder.name}: does not load - {why}", file=sys.stderr, flush=True)
+            failed.append(folder.name)
+    if failed:
+        print(f"bundles that do not load: {', '.join(failed)}", file=sys.stderr)
+        return 1
+    print(f"{len(found)} bundle(s) load against this tree")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("bundles", nargs="*", help="bundle folders (default: sidecars/*)")
@@ -174,6 +269,11 @@ def main(argv: list[str] | None = None) -> int:
         "--install-into",
         type=Path,
         help="install every bundle, tests included, into this tree and run nothing",
+    )
+    parser.add_argument(
+        "--load",
+        action="store_true",
+        help="install each bundle into its own copy and load the tree there; run no test",
     )
     args = parser.parse_args(argv)
     if args.install_into is not None:
@@ -188,6 +288,8 @@ def main(argv: list[str] | None = None) -> int:
     if not found:
         print(f"no bundles under {SIDECARS.relative_to(REPO)}/ - nothing to test")
         return 0
+    if args.load:
+        return run_load(found, q, args.timeout)
     failed = [f.name for f in found if run(f, q, args.timeout) != 0]
     if failed:
         print(f"bundle suites failed: {', '.join(failed)}", file=sys.stderr)

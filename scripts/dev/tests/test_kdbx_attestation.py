@@ -458,6 +458,38 @@ def test_the_needed_hooks_are_those_whose_scope_the_change_touches(paths, want):
     assert ka.needed_hooks(paths) == want
 
 
+#: What a change to the ETL tree's q needs: the q hooks, and bundle-load.
+ETL_Q_HOOKS = sorted([*Q_HOOKS, "bundle-load"])
+
+
+@pytest.mark.parametrize(
+    ("paths", "want"),
+    [
+        # #3025: what a bundle's load reads from the tree - the plant tables,
+        # the define machinery, every declaration under src/etl/ ...
+        (["src/etl/plant_registry.q"], ALL),
+        (["src/etl/core/transform.q"], ETL_Q_HOOKS),
+        (["src/etl/core/declaration_load.q"], ETL_Q_HOOKS),
+        (["src/etl/streaming/market_data.q"], ETL_Q_HOOKS),
+        (["src/etl/generated/plant_schema.json"], ["bundle-load", "plant-schema"]),
+        # ... and the bundles themselves, q or not, and their installer.
+        (["sidecars/databento/eq_orderbook.q"], ETL_Q_HOOKS),
+        (["sidecars/databento/bundle.json"], ["bundle-load"]),
+        (["sidecars/databento/databento_feed.py"], ["bundle-load", "contract-surface"]),
+        (["scripts/dev/bundle_suite.py"], ["bundle-load", "contract-surface"]),
+        (["python/uqs/src/uqs/stack/bundles.py"], ["bundle-load", "contract-surface"]),
+        # The quant library and the docs, sidecars/README.md among them, reach
+        # no bundle's load.
+        (["src/foundation/stats.q"], Q_HOOKS),
+        (["sidecars/README.md"], []),
+        (["docs/guides/sidecar-bundles.md"], []),
+    ],
+)
+def test_bundle_load_runs_when_a_change_reaches_a_bundles_load(paths, want):
+    assert ka.needed_hooks(paths) == want
+    assert "bundle-load" not in Q_HOOKS
+
+
 def test_a_python_only_pr_passes_on_an_attestation_of_contract_surface_alone(repo):
     base = sh(repo, "rev-parse", "HEAD")
     commit(repo, "python/uqs/src/uqs/x.py", "x = 1\n")
@@ -616,9 +648,10 @@ def test_the_derived_hooks_equal_the_hand_kept_list_they_replaced():
             "q-facts",
             "plant-schema",
             "compression-config",
+            "bundle-load",
         ]
     )
-    assert Q_HOOKS == sorted(set(ka.HOOKS) - {"plant-schema", "compression-config"})
+    assert Q_HOOKS == sorted(set(ka.HOOKS) - {"plant-schema", "compression-config", "bundle-load"})
 
 
 def test_every_attested_hook_is_defined_in_the_pre_commit_config():
