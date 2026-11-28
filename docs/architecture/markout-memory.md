@@ -402,3 +402,16 @@ over the same two sizes.
 To measure at a size of your own: build with
 `q tests/q/run_mapped_heap.q build DIR ROWS EXECUTIONS` and `measure` the same
 arguments, or set `UQF_HEAP_ROWS` for the suite.
+
+## Reference prices over a window (#3009)
+
+A reference price over a trailing window (`twap_mid`, `median_mid`, `ewma_mid`;
+`src/etl/core/mapped_windows.q`) reads a RANGE per (sym; venue) run, found by
+the same two-step search: the first book after the window's end and the first
+after its start, each a bisection of the as-of column, then the rows between
+them by index. The cost of a probe is the rows in its window, never the market;
+the rows are read a chunk of probes at a time (`cap` rows) and reduced where the
+partitions are mapped, so what comes back is a price per (instant; venue).
+`tests/q/test_mapped_heap.q` holds the backfill's heap flat as the market grows
+tenfold and growing with the instants produced. See
+`docs/guides/reference-prices.md`.

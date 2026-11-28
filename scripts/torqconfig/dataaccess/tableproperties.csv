@@ -37,6 +37,7 @@ proctype,tablename,primarytimecolumn,attributecolumn,instrumentcolumn,rolltimeof
 ,position_open,time,sym,sym,,,,
 ,predictions,time,sym,sym,,,,
 ,reference_data,time,sym,sym,,,,
+,reference_price,time,sym,sym,,,,
 ,superbook,time,sym,sym,,,,
 ,trades,time,sym,sym,,,,
 ,trades_copy,time,sym,sym,,,,

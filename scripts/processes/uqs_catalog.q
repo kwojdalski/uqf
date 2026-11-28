@@ -209,3 +209,7 @@ surface:{[]
     "One execution at one horizon, from the normalized FX markout calculation: the markout, the execution residual and the reconciling residual side by side, with up to three cross legs and their allocations - the wide layout of fx_markout, with the total's money, a row per (venue, fill_id, horizon)";
 .qcat.describe[`demo_deals]:
     "One dealt trade from the demo deal source: its id, the time it was dealt, the pair, the side, the notional and the rate - a row per deal";
+.qcat.describe[`reference_price]:
+    "A reference price: the market's price for one instrument at one instant under a rule of the definition (source_time is the instant, rule the rule that produced it, config_id the definition's version) - a row per book change, grid tick or throttled interval";
+.qcat.unbounded[`reference_price]:
+    "one row per instant a definition's rules produce: at most one a second for a grid rule, one a book change for an events rule - a day of a few instruments is thousands to hundreds of thousands of rows";

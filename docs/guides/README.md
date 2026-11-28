@@ -23,6 +23,7 @@ understood and a [reference](../reference/) page to be consulted.
   | [`odbc.md`](odbc.md)                                     | a private ODBC setup on a server, checking sources live, and gating a deployment on it                                                  |
   | [`kafka-crypto-example.md`](kafka-crypto-example.md)     | Kafka to kdb+ end to end with a disposable broker: connectivity, permissions, restarts, redelivery, and a verifier that queries the RDB |
   | [`cryptorust-kafka-books.md`](cryptorust-kafka-books.md) | streaming cryptorust's order books over Kafka into `crypto_book_snapshot`: setup, run, check, and what breaks                           |
+  | [`reference-prices.md`](reference-prices.md)             | defining a reference price from market data: rule tables, windows, `every`, fallbacks, the live job and its backfill                    |
   | [`real-time-subscribers.md`](real-time-subscribers.md)   | following a table live from outside: subscribing on sctp1, snapshotting through the gateway                                             |
 
 Choosing the *shape* of a new job, rather than walking one end to end, is

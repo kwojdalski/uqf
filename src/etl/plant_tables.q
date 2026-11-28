@@ -471,3 +471,10 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / Each deal is one fact and the dataset never revises one, so the feed and the
 / backfill are equivalent when they return the same deals, each the same number of times.
 .qetl.plant.equivalence[`demo_deals;`events];
+
+/ reference_price1's output, and hdb_reference_price_backfill's (#3009): a reference price of one instrument at one instant, from market data
+/ alone (src/etl/core/refprice.q). source_time is the instant the price is for; `time` is the plant's stamp. rule is the rule of the
+/ definition's rule table that produced the row, config_id the definition's content-addressed version, definition its name. bid, ask and mid
+/ are null where the rule's venues had no book within its staleness. Unkeyed: the key of an instant is (definition; sym; source_time), which
+/ the backfill replaces on.
+.qetl.plant.reference_price:([]time:`timestamp$(); source_time:`timestamp$(); sym:`g#`symbol$(); definition:`symbol$(); bid:`float$(); ask:`float$(); mid:`float$(); rule:`symbol$(); config_id:`symbol$())

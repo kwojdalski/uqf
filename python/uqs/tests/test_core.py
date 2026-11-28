@@ -2553,6 +2553,8 @@ def test_hdb1_loads_the_metatables_after_its_database():
         # a markout's as-of join runs here, against the mapped partitions (#2288)
         "${UQF_ROOT}/src/etl/core/mapped_books.q",
         "${UQF_ROOT}/src/etl/core/mapped_depth.q",
+        # a reference price's trailing windows are read here too (#3009)
+        "${UQF_ROOT}/src/etl/core/mapped_windows.q",
     ]
 
 

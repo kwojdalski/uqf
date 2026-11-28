@@ -5,7 +5,7 @@
 / load order. init.q loads only these when a process names what it runs;
 / the whole tree otherwise (src/etl/core/declaration_load.q).
 
-.qetl.load.order:("src/etl/sources/demo_deals.q";"src/etl/sources/demo_events.q";"src/etl/sources/duckdb_deals.q";"src/etl/sources/eq_fills.q";"src/etl/sources/hdb_crypto_book.q";"src/etl/sources/hdb_crypto_markouts.q";"src/etl/sources/hdb_eq_markouts.q";"src/etl/sources/hdb_executions.q";"src/etl/sources/hdb_fx_markouts.q";"src/etl/sources/hdb_market_data.q";"src/etl/sources/hdb_orders.q";"src/etl/sources/hdb_transfer.q";"src/etl/sources/upstream_trades.q";"src/etl/transforms/book_liquidity.q";"src/etl/transforms/config_markout.q";"src/etl/transforms/crypto_book_1s.q";"src/etl/transforms/crypto_markout.q";"src/etl/transforms/crypto_markout_outputs.q";"src/etl/transforms/eq_domain.q";"src/etl/transforms/eq_markout_outputs.q";"src/etl/transforms/exec_bars.q";"src/etl/transforms/fx_domain.q";"src/etl/transforms/fx_markout.q";"src/etl/transforms/fx_markout_outputs.q";"src/etl/transforms/fx_source_adapters.q";"src/etl/transforms/kafka_client_flow.q";"src/etl/transforms/markout_core.q";"src/etl/transforms/markout_job.q";"src/etl/transforms/markout_layouts.q";"src/etl/transforms/markout_variants.q";"src/etl/transforms/order_outcome.q";"src/etl/transforms/order_quality.q";"src/etl/workers/demo_deals_backfill.q";"src/etl/workers/demo_events_backfill.q";"src/etl/workers/duckdb_deals_backfill.q";"src/etl/workers/eq_fills_backfill.q";"src/etl/workers/hdb_book_liquidity_1m_backfill.q";"src/etl/workers/hdb_crypto_book_backfill.q";"src/etl/workers/hdb_crypto_markout_backfill.q";"src/etl/workers/hdb_eq_markout_backfill.q";"src/etl/workers/hdb_exec_bars_backfill.q";"src/etl/workers/hdb_fx_markout_wide_backfill.q";"src/etl/workers/hdb_fx_markouts_backfill.q";"src/etl/workers/hdb_order_quality_backfill.q";"src/etl/workers/hdb_transfer_backfill.q";"src/etl/workers/upstream_trades_backfill.q";"src/etl/streaming/alert_sink.q";"src/etl/streaming/arbitrage.q";"src/etl/streaming/book_liquidity_1m.q";"src/etl/streaming/cross.q";"src/etl/streaming/cross_arbitrage.q";"src/etl/streaming/crypto_book_1s.q";"src/etl/streaming/crypto_markout.q";"src/etl/streaming/crypto_mock.q";"src/etl/streaming/demo_deals_feed.q";"src/etl/streaming/eq_markout.q";"src/etl/streaming/exec_bars.q";"src/etl/streaming/executions.q";"src/etl/streaming/fx_feed.q";"src/etl/streaming/fx_markout.q";"src/etl/streaming/fx_markout_wide.q";"src/etl/streaming/fx_orderbook_feed.q";"src/etl/streaming/fx_orders_feed.q";"src/etl/streaming/fx_positions.q";"src/etl/streaming/fx_trades_feed.q";"src/etl/streaming/kafka_feed.q";"src/etl/streaming/kafka_flow.q";"src/etl/streaming/last_value.q";"src/etl/streaming/market_data.q";"src/etl/streaming/order_outcomes.q";"src/etl/streaming/order_quality.q";"src/etl/streaming/posbook.q";"src/etl/streaming/superbook.q";"src/etl/streaming/vectorize.q";"src/etl/streaming/wide_orderbook_feed.q";"src/etl/reactions/rebuild_positions.q")
+.qetl.load.order:("src/etl/sources/demo_deals.q";"src/etl/sources/demo_events.q";"src/etl/sources/duckdb_deals.q";"src/etl/sources/eq_fills.q";"src/etl/sources/hdb_crypto_book.q";"src/etl/sources/hdb_crypto_markouts.q";"src/etl/sources/hdb_eq_markouts.q";"src/etl/sources/hdb_executions.q";"src/etl/sources/hdb_fx_markouts.q";"src/etl/sources/hdb_market_data.q";"src/etl/sources/hdb_orders.q";"src/etl/sources/hdb_reference_price.q";"src/etl/sources/hdb_transfer.q";"src/etl/sources/upstream_trades.q";"src/etl/transforms/book_liquidity.q";"src/etl/transforms/config_markout.q";"src/etl/transforms/crypto_book_1s.q";"src/etl/transforms/crypto_markout.q";"src/etl/transforms/crypto_markout_outputs.q";"src/etl/transforms/eq_domain.q";"src/etl/transforms/eq_markout_outputs.q";"src/etl/transforms/exec_bars.q";"src/etl/transforms/fx_domain.q";"src/etl/transforms/fx_markout.q";"src/etl/transforms/fx_markout_outputs.q";"src/etl/transforms/fx_source_adapters.q";"src/etl/transforms/kafka_client_flow.q";"src/etl/transforms/markout_core.q";"src/etl/transforms/markout_job.q";"src/etl/transforms/markout_layouts.q";"src/etl/transforms/markout_variants.q";"src/etl/transforms/order_outcome.q";"src/etl/transforms/order_quality.q";"src/etl/workers/demo_deals_backfill.q";"src/etl/workers/demo_events_backfill.q";"src/etl/workers/duckdb_deals_backfill.q";"src/etl/workers/eq_fills_backfill.q";"src/etl/workers/hdb_book_liquidity_1m_backfill.q";"src/etl/workers/hdb_crypto_book_backfill.q";"src/etl/workers/hdb_crypto_markout_backfill.q";"src/etl/workers/hdb_eq_markout_backfill.q";"src/etl/workers/hdb_exec_bars_backfill.q";"src/etl/workers/hdb_fx_markout_wide_backfill.q";"src/etl/workers/hdb_fx_markouts_backfill.q";"src/etl/workers/hdb_order_quality_backfill.q";"src/etl/workers/hdb_reference_price_backfill.q";"src/etl/workers/hdb_transfer_backfill.q";"src/etl/workers/upstream_trades_backfill.q";"src/etl/streaming/alert_sink.q";"src/etl/streaming/arbitrage.q";"src/etl/streaming/book_liquidity_1m.q";"src/etl/streaming/cross.q";"src/etl/streaming/cross_arbitrage.q";"src/etl/streaming/crypto_book_1s.q";"src/etl/streaming/crypto_markout.q";"src/etl/streaming/crypto_mock.q";"src/etl/streaming/demo_deals_feed.q";"src/etl/streaming/eq_markout.q";"src/etl/streaming/exec_bars.q";"src/etl/streaming/executions.q";"src/etl/streaming/fx_feed.q";"src/etl/streaming/fx_markout.q";"src/etl/streaming/fx_markout_wide.q";"src/etl/streaming/fx_orderbook_feed.q";"src/etl/streaming/fx_orders_feed.q";"src/etl/streaming/fx_positions.q";"src/etl/streaming/fx_trades_feed.q";"src/etl/streaming/kafka_feed.q";"src/etl/streaming/kafka_flow.q";"src/etl/streaming/last_value.q";"src/etl/streaming/market_data.q";"src/etl/streaming/order_outcomes.q";"src/etl/streaming/order_quality.q";"src/etl/streaming/posbook.q";"src/etl/streaming/reference_price.q";"src/etl/streaming/superbook.q";"src/etl/streaming/vectorize.q";"src/etl/streaming/wide_orderbook_feed.q";"src/etl/reactions/rebuild_positions.q")
 .qetl.load.declares:(`symbol$())!()
 .qetl.load.declares[`$"src/etl/workers/demo_deals_backfill.q"]:enlist `demo_deals_backfill
 .qetl.load.declares[`$"src/etl/workers/demo_events_backfill.q"]:enlist `demo_events_backfill
@@ -19,6 +19,7 @@
 .qetl.load.declares[`$"src/etl/workers/hdb_fx_markout_wide_backfill.q"]:enlist `hdb_fx_markout_wide_backfill
 .qetl.load.declares[`$"src/etl/workers/hdb_fx_markouts_backfill.q"]:enlist `hdb_fx_markouts_backfill
 .qetl.load.declares[`$"src/etl/workers/hdb_order_quality_backfill.q"]:enlist `hdb_order_quality_backfill
+.qetl.load.declares[`$"src/etl/workers/hdb_reference_price_backfill.q"]:enlist `hdb_reference_price_backfill
 .qetl.load.declares[`$"src/etl/workers/hdb_transfer_backfill.q"]:enlist `hdb_transfer_backfill
 .qetl.load.declares[`$"src/etl/workers/upstream_trades_backfill.q"]:enlist `upstream_trades_backfill
 .qetl.load.declares[`$"src/etl/streaming/alert_sink.q"]:enlist `alert_sink
@@ -47,6 +48,7 @@
 .qetl.load.declares[`$"src/etl/streaming/order_outcomes.q"]:enlist `order_outcomes
 .qetl.load.declares[`$"src/etl/streaming/order_quality.q"]:enlist `order_quality
 .qetl.load.declares[`$"src/etl/streaming/posbook.q"]:enlist `posbook
+.qetl.load.declares[`$"src/etl/streaming/reference_price.q"]:enlist `reference_price
 .qetl.load.declares[`$"src/etl/streaming/superbook.q"]:enlist `superbook
 .qetl.load.declares[`$"src/etl/streaming/vectorize.q"]:enlist `vectorize
 .qetl.load.declares[`$"src/etl/streaming/wide_orderbook_feed.q"]:enlist `wide_orderbook_feed
@@ -82,6 +84,7 @@
 .qetl.load.jobs[`hdb_fx_markout_wide_backfill]:("src/etl/sources/hdb_fx_markouts.q";"src/etl/transforms/config_markout.q";"src/etl/transforms/fx_domain.q";"src/etl/transforms/fx_markout.q";"src/etl/transforms/fx_markout_outputs.q";"src/etl/transforms/markout_core.q";"src/etl/transforms/markout_layouts.q";"src/etl/workers/hdb_fx_markout_wide_backfill.q")
 .qetl.load.jobs[`hdb_fx_markouts_backfill]:("src/etl/sources/hdb_fx_markouts.q";"src/etl/transforms/config_markout.q";"src/etl/transforms/fx_domain.q";"src/etl/transforms/fx_markout.q";"src/etl/transforms/fx_markout_outputs.q";"src/etl/transforms/markout_core.q";"src/etl/transforms/markout_layouts.q";"src/etl/workers/hdb_fx_markouts_backfill.q")
 .qetl.load.jobs[`hdb_order_quality_backfill]:("src/etl/sources/hdb_orders.q";"src/etl/transforms/order_outcome.q";"src/etl/transforms/order_quality.q";"src/etl/workers/hdb_order_quality_backfill.q";"src/etl/streaming/order_outcomes.q";"src/etl/streaming/order_quality.q")
+.qetl.load.jobs[`hdb_reference_price_backfill]:("src/etl/sources/hdb_reference_price.q";"src/etl/workers/hdb_reference_price_backfill.q")
 .qetl.load.jobs[`hdb_transfer_backfill]:("src/etl/sources/hdb_transfer.q";"src/etl/workers/hdb_transfer_backfill.q")
 .qetl.load.jobs[`kafka_feed]:enlist "src/etl/streaming/kafka_feed.q"
 .qetl.load.jobs[`kafka_flow]:("src/etl/transforms/kafka_client_flow.q";"src/etl/streaming/kafka_flow.q")
@@ -90,6 +93,7 @@
 .qetl.load.jobs[`order_outcomes]:("src/etl/transforms/order_outcome.q";"src/etl/streaming/order_outcomes.q")
 .qetl.load.jobs[`order_quality]:("src/etl/transforms/order_outcome.q";"src/etl/transforms/order_quality.q";"src/etl/streaming/order_quality.q")
 .qetl.load.jobs[`posbook]:enlist "src/etl/streaming/posbook.q"
+.qetl.load.jobs[`reference_price]:enlist "src/etl/streaming/reference_price.q"
 .qetl.load.jobs[`superbook]:("src/etl/streaming/market_data.q";"src/etl/streaming/superbook.q")
 .qetl.load.jobs[`upstream_trades_backfill]:("src/etl/sources/upstream_trades.q";"src/etl/workers/upstream_trades_backfill.q")
 .qetl.load.jobs[`vectorize]:enlist "src/etl/streaming/vectorize.q"
@@ -126,6 +130,7 @@
 .qetl.load.procs[`hdb_fx_markout_wide_backfill1]:("src/etl/sources/hdb_fx_markouts.q";"src/etl/transforms/config_markout.q";"src/etl/transforms/fx_domain.q";"src/etl/transforms/fx_markout.q";"src/etl/transforms/fx_markout_outputs.q";"src/etl/transforms/markout_core.q";"src/etl/transforms/markout_layouts.q";"src/etl/workers/hdb_fx_markout_wide_backfill.q")
 .qetl.load.procs[`hdb_fx_markouts_backfill1]:("src/etl/sources/hdb_fx_markouts.q";"src/etl/transforms/config_markout.q";"src/etl/transforms/fx_domain.q";"src/etl/transforms/fx_markout.q";"src/etl/transforms/fx_markout_outputs.q";"src/etl/transforms/markout_core.q";"src/etl/transforms/markout_layouts.q";"src/etl/workers/hdb_fx_markouts_backfill.q")
 .qetl.load.procs[`hdb_order_quality_backfill1]:("src/etl/sources/hdb_orders.q";"src/etl/transforms/order_outcome.q";"src/etl/transforms/order_quality.q";"src/etl/workers/hdb_order_quality_backfill.q";"src/etl/streaming/order_outcomes.q";"src/etl/streaming/order_quality.q")
+.qetl.load.procs[`hdb_reference_price_backfill1]:("src/etl/sources/hdb_reference_price.q";"src/etl/workers/hdb_reference_price_backfill.q")
 .qetl.load.procs[`hdb_transfer_backfill1]:("src/etl/sources/hdb_transfer.q";"src/etl/workers/hdb_transfer_backfill.q")
 .qetl.load.procs[`kafka_feed1]:enlist "src/etl/streaming/kafka_feed.q"
 .qetl.load.procs[`kafka_flow1]:("src/etl/transforms/kafka_client_flow.q";"src/etl/streaming/kafka_flow.q")
@@ -134,6 +139,7 @@
 .qetl.load.procs[`order_outcomes1]:("src/etl/transforms/order_outcome.q";"src/etl/streaming/order_outcomes.q")
 .qetl.load.procs[`order_quality1]:("src/etl/transforms/order_outcome.q";"src/etl/transforms/order_quality.q";"src/etl/streaming/order_quality.q")
 .qetl.load.procs[`posbook1]:enlist "src/etl/streaming/posbook.q"
+.qetl.load.procs[`reference_price1]:enlist "src/etl/streaming/reference_price.q"
 .qetl.load.procs[`superbook1]:("src/etl/streaming/market_data.q";"src/etl/streaming/superbook.q")
 .qetl.load.procs[`upstream_backfill1]:("src/etl/sources/upstream_trades.q";"src/etl/workers/upstream_trades_backfill.q")
 .qetl.load.procs[`vectorize1]:enlist "src/etl/streaming/vectorize.q"
@@ -150,6 +156,7 @@
 .qetl.load.sources[`hdb_fx_markouts]:("src/etl/sources/hdb_fx_markouts.q";"src/etl/transforms/config_markout.q";"src/etl/transforms/fx_domain.q";"src/etl/transforms/fx_markout.q";"src/etl/transforms/fx_markout_outputs.q";"src/etl/transforms/markout_core.q";"src/etl/transforms/markout_layouts.q")
 .qetl.load.sources[`hdb_market_data]:enlist "src/etl/sources/hdb_market_data.q"
 .qetl.load.sources[`hdb_orders]:("src/etl/sources/hdb_orders.q";"src/etl/transforms/order_outcome.q";"src/etl/transforms/order_quality.q")
+.qetl.load.sources[`hdb_reference_price]:enlist "src/etl/sources/hdb_reference_price.q"
 .qetl.load.sources[`hdb_transfer]:enlist "src/etl/sources/hdb_transfer.q"
 .qetl.load.sources[`upstream_trades]:enlist "src/etl/sources/upstream_trades.q"
 .qetl.load.topics:(`symbol$())!`symbol$()

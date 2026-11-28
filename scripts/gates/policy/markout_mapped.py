@@ -30,6 +30,11 @@ from pathlib import Path
 #: The markout's path: every file that reads market_data for a markout, or scores it.
 PATH = (
     "src/etl/core/mapped_books.q",
+    "src/etl/core/mapped_windows.q",
+    "src/etl/core/refprice.q",
+    "src/etl/sources/hdb_reference_price.q",
+    "src/etl/workers/hdb_reference_price_backfill.q",
+    "src/etl/streaming/reference_price.q",
     "src/etl/core/reference_variant.q",
     "src/etl/core/reference_policy.q",
     "src/etl/transforms/markout_core.q",

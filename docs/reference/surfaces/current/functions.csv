@@ -743,10 +743,19 @@ qetl.mapped,runs,function,3,order tob firsts
 qetl.mapped,sample_pairs,value,,
 qetl.mapped,stored,dict,,
 qetl.mapped,tob_at,function,1,arg
+qetl.mapped,win,dict,,
 qetl.mapped,with_pointers,function,3,order tob names
 qetl.mapped.pointers,compute,function,2,dir tbl
 qetl.mapped.pointers,reason,function,2,dir tbl
 qetl.mapped.pointers,write,function,2,dir tbl
+qetl.mapped.win,events,function,1,arg
+qetl.mapped.win,market,function,1,arg
+qetl.mapped.win,market_events,function,1,arg
+qetl.mapped.win,methods,value,,
+qetl.mapped.win,pairs,function,4,o parts syms venues
+qetl.mapped.win,reduce,function,5,method tau rows t0 t1
+qetl.mapped.win,rows_read,value,,
+qetl.mapped.win,windows,function,1,arg
 qetl.once,codes,dict,,
 qetl.once,conclude,function,6,ctx outcome reason units rows detail
 qetl.once,context,function,3,instance job kind
@@ -835,6 +844,7 @@ qetl.plant,quote,table,,
 qetl.plant,read_instrument_column,function,1,t
 qetl.plant,read_time_column,function,1,t
 qetl.plant,reference_data,table,,
+qetl.plant,reference_price,table,,
 qetl.plant,require_clock,function,2,table_name rows
 qetl.plant,row_ids,dict,,
 qetl.plant,schema,function,1,t
@@ -934,6 +944,38 @@ qetl.reference.policy,require_max_age,function,2,name max_age
 qetl.reference.policy,select,function,3,name syms times
 qetl.reference.policy,universe,function,1,name
 qetl.reference.policy,week,value,,
+qetl.refprice,cap,value,,
+qetl.refprice,clock,value,,
+qetl.refprice,columns,function,1,name
+qetl.refprice,combine_default,value,,
+qetl.refprice,content,function,1,d
+qetl.refprice,def,function,1,name
+qetl.refprice,define,function,2,name spec
+qetl.refprice,defs,dict,,
+qetl.refprice,demo,function,1,
+qetl.refprice,empty_rows,function,1,
+qetl.refprice,floor_tick,function,3,tz every ts
+qetl.refprice,hdb,function,1,h
+qetl.refprice,instants,function,5,d reader r from_t to_t
+qetl.refprice,live,dict,,
+qetl.refprice,local,function,2,tz ts
+qetl.refprice,memory,function,1,buffer
+qetl.refprice,midnights,function,2,tz dates
+qetl.refprice,optional,value,,
+qetl.refprice,price,function,4,d reader r times
+qetl.refprice,reach,function,1,name
+qetl.refprice,required,value,,
+qetl.refprice,rows,function,4,name reader from_t to_t
+qetl.refprice,rows_of,function,5,d reader r from_t to_t
+qetl.refprice,rule_at,function,2,d times
+qetl.refprice,skew,value,,
+qetl.refprice,stale_default,value,,
+qetl.refprice,ticks,function,4,tz every from_t to_t
+qetl.refprice,version,value,,
+qetl.refprice,window_methods,value,,
+qetl.refprice.live,add,function,2,st books
+qetl.refprice.live,start,function,3,name start shape
+qetl.refprice.live,step,function,2,st upto
 qetl.retention,declared,function,1,
 qetl.retention,decls,dict,,
 qetl.retention,define,function,2,name decl
@@ -2005,6 +2047,26 @@ qpipe.job.hdb_order_quality_backfill,source_version,value,,
 qpipe.job.hdb_order_quality_backfill,spec,function,1,
 qpipe.job.hdb_order_quality_backfill,width,value,,
 qpipe.job.hdb_order_quality_backfill,window_start,function,1,rows
+qpipe.job.hdb_reference_price_backfill,checkpoint,function,1,cursor
+qpipe.job.hdb_reference_price_backfill,cleanup,function,1,
+qpipe.job.hdb_reference_price_backfill,clipped_to,value,,
+qpipe.job.hdb_reference_price_backfill,facts,function,1,batch
+qpipe.job.hdb_reference_price_backfill,fetch,function,2,from_ts to_ts
+qpipe.job.hdb_reference_price_backfill,handle,value,,
+qpipe.job.hdb_reference_price_backfill,init,function,1,run_spec
+qpipe.job.hdb_reference_price_backfill,last_batch,value,,
+qpipe.job.hdb_reference_price_backfill,last_window,dict,,
+qpipe.job.hdb_reference_price_backfill,live,value,,
+qpipe.job.hdb_reference_price_backfill,phase,value,,
+qpipe.job.hdb_reference_price_backfill,plan,function,1,
+qpipe.job.hdb_reference_price_backfill,progress,dict,,
+qpipe.job.hdb_reference_price_backfill,publish,function,1,batch
+qpipe.job.hdb_reference_price_backfill,quality_check,function,1,batch
+qpipe.job.hdb_reference_price_backfill,range_from,value,,
+qpipe.job.hdb_reference_price_backfill,range_to,value,,
+qpipe.job.hdb_reference_price_backfill,run,function,1,
+qpipe.job.hdb_reference_price_backfill,source_version,value,,
+qpipe.job.hdb_reference_price_backfill,spec,function,1,
 qpipe.job.hdb_transfer_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_transfer_backfill,cleanup,function,1,
 qpipe.job.hdb_transfer_backfill,clipped_to,value,,
@@ -2125,6 +2187,13 @@ qpipe.job.posbook,seed_mids,function,1,before
 qpipe.job.rebuild_positions,as_fills,function,1,deals
 qpipe.job.rebuild_positions,handler,function,3,dataset range_from range_to
 qpipe.job.rebuild_positions,side_sign,dict,,
+qpipe.job.reference_price,lateness,value,,
+qpipe.job.reference_price,live,dict,,
+qpipe.job.reference_price,market_data,table,,
+qpipe.job.reference_price,now,function,1,
+qpipe.job.reference_price,on_batch,function,2,t x
+qpipe.job.reference_price,on_timer,function,1,
+qpipe.job.reference_price,publish,value,,
 qpipe.job.superbook,books,dict,,
 qpipe.job.superbook,fx_only,function,1,x
 qpipe.job.superbook,levels,function,2,prices sizes
@@ -2295,6 +2364,15 @@ qpipe.source.hdb_orders,supporting,dict,,
 qpipe.source.hdb_orders,time_column,value,,
 qpipe.source.hdb_orders,types,value,,
 qpipe.source.hdb_orders,tz,value,,
+qpipe.source.hdb_reference_price,columns,value,,
+qpipe.source.hdb_reference_price,complete_through,function,1,h
+qpipe.source.hdb_reference_price,fixture,function,1,
+qpipe.source.hdb_reference_price,query,function,3,h range_from range_to
+qpipe.source.hdb_reference_price,row_key,value,,
+qpipe.source.hdb_reference_price,source_name,value,,
+qpipe.source.hdb_reference_price,time_column,value,,
+qpipe.source.hdb_reference_price,types,value,,
+qpipe.source.hdb_reference_price,tz,value,,
 qpipe.source.hdb_transfer,columns,value,,
 qpipe.source.hdb_transfer,complete_through,function,1,h
 qpipe.source.hdb_transfer,credential_example,value,,

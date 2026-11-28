@@ -9,7 +9,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 [docs/guides/uqs.md](../guides/uqs.md); for the topology diagrams see
 [architecture/stack.md](../architecture/stack.md).
 
-**23 vendored processes** plus **44 uqf processes** — 67 in total. Ports are shown at the default base port 6050; every one is `{KDBBASEPORT}+offset`, so a different base shifts them all together.
+**23 vendored processes** plus **46 uqf processes** — 69 in total. Ports are shown at the default base port 6050; every one is `{KDBBASEPORT}+offset`, so a different base shifts them all together.
 
 ## uqf's own processes
 
@@ -59,6 +59,8 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `eq_fills_backfill1` | 6122 | backfill | `processes/torq_backfill.q` | — | — | — |
 | `eq_markout1` | 6123 | etl | `processes/torq_stream.q` | `eq_markout` | `executions`, `market_data` | `eq_markout` |
 | `hdb_eq_markout_backfill1` | 6124 | backfill | `processes/torq_backfill.q` | — | — | — |
+| `reference_price1` | 6125 | etl | `processes/torq_stream.q` | `reference_price` | `market_data` | `reference_price` |
+| `hdb_reference_price_backfill1` | 6126 | backfill | `processes/torq_backfill.q` | — | — | — |
 
 ### Why a row deviates from the defaults
 
@@ -104,6 +106,8 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 - **`eq_fills_backfill1`** — bounded: reads an equity fills csv drop and writes canonical executions, on the declared clock
 - **`eq_markout1`** — markouts on equity fills, in bps against the mid of the venue's book, from the canonical executions and market_data, with the sessions and halts of eq_domain deciding which horizons are priced. Not started with the stack: its books come from the Databento bundle's databento1 and its fills from a live feed a site wires in, neither of which the stack starts
 - **`hdb_eq_markout_backfill1`** — bounded: marks out the HDB's equity executions against its market_data, into eq_markout, with the calculation eq_markout1 applies live
+- **`reference_price1`** — reference prices from market_data by time regime - the definitions declared with .qetl.refprice.define, each rule's venues and method (a variant at the instant, or a twap, median or ewma over a trailing window) produced on every book change, on a clock grid or throttled; on demand, in no profile, and a definition's history is the backfill's
+- **`hdb_reference_price_backfill1`** — bounded: computes the defined reference prices over a window from the HDB's market_data, with the core reference_price1 runs live, into reference_price; the way to recompute history under a changed definition
 
 ## Tables these processes publish
 
@@ -139,6 +143,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `position` | `plant_tables.q` | `posbook1` |
 | `position_open` | `plant_tables.q` | `posbook1` |
 | `quote` | _vendored_ | `fxfeed1` |
+| `reference_price` | `plant_tables.q` | `reference_price1` |
 | `superbook` | `plant_tables.q` | `superbook1` |
 | `trades` | `plant_tables.q` | `fxtradesfeed1` |
 | `wide_orderbook` | `plant_tables.q` | `widefeed1` |

@@ -37,6 +37,7 @@ day[root;2026.01.02];
 system "l ",getenv`HDB;
 system "l ",getenv`MAPPED_BOOKS;
 system "l ",getenv`MAPPED_DEPTH;
+system "l ",getenv`MAPPED_WINDOWS;
 p:([] sym:`EURUSD`GBPUSD; time:2#2026.01.02D00:30:00);
 / the HDB never loads the plant: the caller hands it market_data's declared sort
 o:`sym`source`source_time;
@@ -45,6 +46,8 @@ b:.qetl.mapped.tob_at`order`probes`read_from`skew`venues!(o;p;2026.01.01D00:00:0
 -1 "ARRANGED|",$[0=count .qetl.mapped.arranged[o;b];"yes";"no"];
 d:.qetl.mapped.depth_at`books`cols!(b;`bid_prices`ask_prices);
 -1 "DEPTH|",string[count d],"|",string[(first each d`bid_prices)~d`bid];
+w:.qetl.mapped.win.market`order`syms`times`method`window`tau`stale`venues`cap`skew!(o;`EURUSD`GBPUSD;2#2026.01.02D00:30:00;`twap_mid;0D00:10;0f;0D01;`all;1000;1);
+-1 "WINDOWS|",string count w;
 -1 "NEWEST|",string[.qetl.mapped.newest `order`market!(o;`)];
 exit 0
 """
@@ -54,6 +57,7 @@ def test_the_overlay_names_exactly_the_files_this_runs(q_binary, tmp_path: Path)
     _, after = procs.VENDORED_LOAD_OVERLAY["hdb1"]
     assert "${UQF_ROOT}/src/etl/core/mapped_books.q" in after
     assert "${UQF_ROOT}/src/etl/core/mapped_depth.q" in after
+    assert "${UQF_ROOT}/src/etl/core/mapped_windows.q" in after
 
 
 def test_the_two_files_stand_alone_on_a_partitioned_database(q_binary, kdbx, tmp_path: Path):
@@ -69,6 +73,7 @@ def test_the_two_files_stand_alone_on_a_partitioned_database(q_binary, kdbx, tmp
             "HDB": str(db),
             "MAPPED_BOOKS": str(ROOT / "src/etl/core/mapped_books.q"),
             "MAPPED_DEPTH": str(ROOT / "src/etl/core/mapped_depth.q"),
+            "MAPPED_WINDOWS": str(ROOT / "src/etl/core/mapped_windows.q"),
         },
         capture_output=True,
         text=True,
@@ -78,6 +83,7 @@ def test_the_two_files_stand_alone_on_a_partitioned_database(q_binary, kdbx, tmp
     )
     out = r.stdout
     assert "BOOKS|2" in out, out + r.stderr
+    assert "WINDOWS|" in out, out + r.stderr
     assert "ARRANGED|yes" in out, out
     assert "DEPTH|2|1" in out, "the ladders read through the rids start at the flat top"
     assert "NEWEST|2026.01.02D" in out, out

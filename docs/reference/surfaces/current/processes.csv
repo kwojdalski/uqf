@@ -30,6 +30,7 @@ hdb_exec_bars_backfill1,backfill,55,,
 hdb_fx_markout_wide_backfill1,backfill,66,,
 hdb_fx_markouts_backfill1,backfill,67,,
 hdb_order_quality_backfill1,backfill,61,,
+hdb_reference_price_backfill1,backfill,76,,
 hdb_transfer_backfill1,backfill,50,,
 kafka_feed1,feed,68,,kafka_message
 kafka_flow1,metrics,47,kafka_message,client_flow kafka_dead_letter
@@ -38,6 +39,7 @@ marketdata1,metrics,42,crypto_book fx_orderbook quote,market_data
 order_outcomes1,metrics,60,orders,order_outcomes
 order_quality1,metrics,59,order_outcomes,order_quality
 posbook1,metrics,30,executions market_data,position position_open
+reference_price1,metrics,75,market_data,reference_price
 superbook1,metrics,43,market_data,config_change superbook
 tap1,metrics,28,,
 upstream_backfill1,backfill,41,,
