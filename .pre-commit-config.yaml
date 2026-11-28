@@ -109,11 +109,13 @@ repos:
       # scripts/dev/python_tests_hook.py picks them from two records: testmon's
       # (the Python each test executes) for a staged .py file, and
       # scripts/dev/python_test_reach.py's (what each test reads, lists and starts:
-      # a q, a gate run as a script) for anything else - a .q runs every test
-      # that starts a q. The whole suite only when it cannot decide: no record
-      # yet, a conftest, pyproject or uv.lock, nothing staged - or
-      # UQF_HOOKS_FULL=1, the switch back to every hook in full
-      # (scripts/dev/hooks_full.py).
+      # a q, a gate run as a script) for anything else - only the tests that
+      # touch a changed file by name (#3018): the fan-out to every test that
+      # starts a q or a child is CI's, and `--wide` by hand. No record yet (a
+      # fresh worktree: the records are per worktree) runs the test files the
+      # push changes. The whole suite only when it cannot decide: a conftest,
+      # pyproject or uv.lock, nothing staged - or UQF_HOOKS_FULL=1, the switch
+      # back to every hook in full (scripts/dev/hooks_full.py).
       #
       # Scoped to every file for that reason: a change anywhere can fail a
       # Python test. Some suites start a real q process (uqf_frontend's kola
@@ -323,7 +325,8 @@ repos:
 
       # At `git push`, not at commit (#1965), with q-coverage and
       # python-tests: the three that run test suites made a commit take 10-30
-      # minutes under load. kdbx_attestation.py attest runs them by id, at their stage.
+      # minutes under load. kdbx_attestation.py attest runs them by id, at their stage;
+      # at push, q-tests and q-coverage skip a tree it attested (push-skip, #3018).
       - id: q-tests
         # kdbx-only
         name: Run qUnit tests for uqf
@@ -369,6 +372,11 @@ repos:
             # the first scenario added there found a false claim in
             # plant_tables.q about `quotes` being usable by cross_book_at
             # unreshaped.
+            #
+            # Not again at push for an attested tree (#3018): when the pushed
+            # commit carries a KDB-X-gates trailer for its own tree that ran
+            # q-tests, `attest` has just run all of this there.
+            if uv run python scripts/dev/kdbx_attestation.py push-skip q-tests; then exit 0; fi
             suite=()
             if [ "${UQF_Q_UNIT_FROM_COVERAGE:-}" = 1 ]; then
               echo "== q-unit: verdict taken from the q-coverage run (kdbx_attestation.py attest) =="
@@ -580,6 +588,9 @@ repos:
             # commit took 10-30 minutes, so it runs at `git push` (#1965)
             # rather than being dropped: the check is cheap compared to
             # noticing months later that nothing calls a function.
+            #
+            # Not again at push for an attested tree (#3018), as q-tests.
+            if uv run python scripts/dev/kdbx_attestation.py push-skip q-coverage; then exit 0; fi
             selection=$(uv run python scripts/dev/q_test_impact.py --coverage-hook)
             case "$selection" in
               ALL) subset=() ;;

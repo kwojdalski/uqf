@@ -1125,3 +1125,53 @@ def test_every_refusal_names_the_command_contributors_are_told_to_run():
     assert ka.ATTEST == f"uv run python {SCRIPT} attest"
     for name in ("CLAUDE.md", "README.md"):
         assert f"`{ka.ATTEST}`" in (_ROOT / name).read_text(), name
+
+
+# --------------------------------------------- push-skip: attest once (#3018)
+
+
+def test_a_push_of_an_attested_tree_skips_the_hooks_the_attestation_ran(repo):
+    commit(repo, "src/a.q", "a:1\n")
+    head = attest_here(repo, ["q-coverage", "q-tests"])
+    env = {"PRE_COMMIT_TO_REF": head}
+    assert "q-tests: skipped" in ka.push_skip("q-tests", env)
+    assert ka.push_skip("q-coverage", env) is not None
+    assert ka.push_skip("q-docs", env) is None, "a hook the trailer does not name runs"
+
+
+def test_a_legacy_trailer_without_hooks_skips_every_kdbx_hook(repo):
+    commit(repo, "src/a.q", "a:1\n")
+    attest_here(repo)
+    assert ka.push_skip("q-tests", {}) is not None, "HEAD when pre-commit names no ref"
+
+
+def test_a_commit_after_the_attestation_runs_the_hooks(repo):
+    commit(repo, "src/a.q", "a:1\n")
+    attest_here(repo, ["q-tests"])
+    commit(repo, "src/a.q", "a:2\n")
+    assert ka.push_skip("q-tests", {}) is None
+
+
+def test_an_attestation_and_full_mode_never_skip(repo):
+    commit(repo, "src/a.q", "a:1\n")
+    attest_here(repo, ["q-tests"])
+    for env in ({ka.ATTESTING_ENV: "1"}, {"UQF_HOOKS_FULL": "1"}, {"UQF_Q_TESTS_FULL": "1"}):
+        assert ka.push_skip("q-tests", env) is None, env
+
+
+def test_attest_tells_every_hook_it_runs_that_it_is_attesting(monkeypatch):
+    seen = {}
+
+    def fake_run(cmd, cwd, env, check):
+        seen.update(env)
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(ka.subprocess, "run", fake_run)
+    assert ka.run_hook("q-tests")
+    assert seen[ka.ATTESTING_ENV] == "1"
+
+
+def test_the_push_hooks_ask_push_skip_first():
+    config = (_ROOT / ".pre-commit-config.yaml").read_text()
+    for hook in ("q-tests", "q-coverage"):
+        assert f"kdbx_attestation.py push-skip {hook}; then exit 0; fi" in config, hook
