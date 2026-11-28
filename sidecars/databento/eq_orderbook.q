@@ -175,7 +175,7 @@
             source_time:2026.09.17D13:30:00.000123456 2026.09.17D13:30:01.000000000;
             bid_prices:(189.5 189.49;enlist 189.5); bid_sizes:(300 500f;enlist 200f);
             ask_prices:(189.52 189.53;`float$()); ask_sizes:(100 400f;`float$()); clock:`venue`venue;
-            bid:189.5 189.5; ask:189.52 0n; rid:2#0N)))];
+            bid:189.5 189.5; ask:189.52 0n; rid:2#0N; two_sided_rid:2#0N)))];
 
 .qetl.job.stream.define[`eq_orderbook;
     `procname`subscribe_to`outputs`on_batch`transform`check`on_fail`note!(
