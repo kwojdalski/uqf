@@ -186,11 +186,13 @@ def test_a_lifecycle_command_calls_its_core_function(monkeypatch, command, fn):
     assert rec.args[1] == "all", "the default process selector is 'all'"
 
 
-def test_a_bare_stop_says_it_stops_the_startwithall_rows_not_everything_running():
-    """`stop` with no names hands torq.sh `all`, which is the startwithall=1
-    rows only - the help must not promise every running process (#1040)."""
-    shown = runner.invoke(cli.app, ["stop", "--help"]).output
-    assert "startwithall=1" in shown and "every running process" not in shown
+def test_a_bare_stop_says_it_stops_every_running_process_started_by_name_too():
+    """`stop` with no names stops the startwithall=1 rows and every other
+    process of the stack that is up (#3033); its help said startwithall=1
+    alone when that was all it stopped (#1040), and must say both now."""
+    shown = " ".join(runner.invoke(cli.app, ["stop", "--help"]).output.replace("│", " ").split())
+    assert "every running process of the stack" in shown
+    assert "startwithall=1" in shown and "started by name since" in shown
 
 
 @pytest.fixture

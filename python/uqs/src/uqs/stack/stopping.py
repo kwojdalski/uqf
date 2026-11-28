@@ -19,9 +19,16 @@ detach see it, so the stop does not call it "not currently running": it names
 it, the command that does stop it, and fails. Another checkout's or test
 stack's process on a shared base port is left alone without a word.
 
-`all` is torq.sh's: every startwithall=1 row. A stop needs no bootstrap - it
-writes nothing - but it holds the stack's lifecycle lock, as torq.sh's did, so
-it cannot interleave with a start.
+`all` is every startwithall=1 row AND every other process of this stack that
+is running - one started by name after the stack (`uqs start
+crypto_book_1s1`) included (#3033). torq.sh's `all` was the startwithall=1
+rows alone, so a stop of the stack left those listening on their ports and
+holding licence connections, and `uqs clean` then refused because the stack
+was still up. A restart's stop keeps torq.sh's meaning (`running=False`):
+it starts only the startwithall=1 rows again, so stopping the others there
+would take them down and leave them down. A stop needs no bootstrap - it
+writes nothing - but it holds the stack's lifecycle lock, as torq.sh's did,
+so it cannot interleave with a start.
 """
 
 from __future__ import annotations
@@ -48,16 +55,20 @@ class ProcessStopped:
         return f"{self.name}: {self.result.verdict} pid {self.result.pid}"
 
 
-def _wanted(paths: UqsPaths, procs: str, found: dict[str, list[int]]) -> list[str]:
+def _wanted(
+    paths: UqsPaths, procs: str, found: dict[str, list[int]], running: bool = True
+) -> list[str]:
     """The names `procs` selects: `all` is every startwithall=1 row this
-    machine runs, anything else the names themselves - each a local process."""
+    machine runs and, with `running`, every other one of this stack's
+    processes that is up; anything else the names themselves - each a local
+    process."""
     if procs.strip() == "all":
         starting = {
             r["procname"]
             for r in stack_procs.effective_process_rows(paths)
             if r.get("startwithall") == "1"
         }
-        return [name for name in found if name in starting]
+        return [name for name in found if name in starting or (running and found[name])]
     wanted = procs.split()
     unknown = [n for n in wanted if n not in found]
     if unknown:
@@ -89,20 +100,36 @@ def stop_stack(
     grace: float = DEFAULT_GRACE_SECONDS,
     lock_wait: float | None = None,
     timeout: float | None = None,
+    running: bool = True,
 ) -> tuple[list[str], list[ProcessStopped], list[str]]:
     """Stop every running instance of `procs` this stack may stop: the names
     that were not running, what became of each pid that was, and a line for
-    each attachment publisher it may not stop (alive.stoppable)."""
+    each attachment publisher it may not stop (alive.stoppable). `running`
+    is _wanted's: False keeps `all` to the startwithall=1 rows."""
     stack_procs.assert_known_procnames(paths, procs)  # below every front end (#887)
     with generated.lifecycle_lock(paths, wait=lock_wait):
         found, others = alive.stoppable(paths, base_port, timeout)
-        wanted = _wanted(paths, procs, found)
+        wanted = _wanted(paths, procs, found, running)
         targets = [(name, pid) for name in wanted for pid in found[name]]
         results = stop_pids([pid for _, pid in targets], kill=kill, grace=grace)
     by_pid = {r.pid: r for r in results}
     idle = [name for name in wanted if not found[name] and not others[name]]
     left = [_elsewhere_line(name, other) for name in wanted for other in others[name]]
     return idle, [ProcessStopped(name, by_pid[pid]) for name, pid in targets], left
+
+
+def would_stop(
+    paths: UqsPaths,
+    procs: str = "all",
+    base_port: int | None = None,
+    timeout: float | None = None,
+) -> list[str]:
+    """The names stop_stack would act on, signalling nothing: `uqs stop
+    --dry-run`'s list. It reads the process table, so a process started by
+    name since the stack is in it, as the stop itself will find it."""
+    stack_procs.assert_known_procnames(paths, procs)
+    found, _ = alive.stoppable(paths, base_port, timeout)
+    return _wanted(paths, procs, found)
 
 
 def stop(
@@ -115,14 +142,22 @@ def stop(
     capture: bool = False,
     lock_wait: float | None = None,
     timeout: float | None = None,
+    running: bool = True,
 ) -> subprocess.CompletedProcess[str]:
     """stop_stack, reported as the torq.sh run it replaces was: a line per
     process, exit 0 when every pid is gone and 1 when any survives - one it
     may not stop included (an attachment's publisher only). Printed
     unless `capture`, which returns the lines as stdout. `timeout` bounds the
-    process listing, as it bounds `uqs status`'s."""
+    process listing, as it bounds `uqs status`'s. `running` is stop_stack's."""
     idle, stopped, left = stop_stack(
-        paths, procs, base_port, kill=kill, grace=grace, lock_wait=lock_wait, timeout=timeout
+        paths,
+        procs,
+        base_port,
+        kill=kill,
+        grace=grace,
+        lock_wait=lock_wait,
+        timeout=timeout,
+        running=running,
     )
     now = time.strftime("%H:%M:%S")
     lines = [f"{now} | {name} is not currently running" for name in idle]

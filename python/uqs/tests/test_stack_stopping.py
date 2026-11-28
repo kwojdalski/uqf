@@ -29,12 +29,18 @@ from uqs.stack import alive, generated, runtime, stopping
 BASE = 30001 + (os.getpid() % 9000) * 2
 
 
-def _dummy(script: str, stackid: int = BASE, procfile: Path | None = None) -> subprocess.Popen:
-    """A child whose command line carries the match torq.sh starts q with,
-    from this tree's process.csv unless `procfile` names another."""
+def _dummy(
+    script: str,
+    stackid: int = BASE,
+    procfile: Path | None = None,
+    proc: tuple[str, str] = ("rdb", "rdb1"),
+) -> subprocess.Popen:
+    """A child whose command line carries the match torq.sh starts q with
+    (`proc` is its proctype and procname), from this tree's process.csv
+    unless `procfile` names another."""
     procfile = procfile or default_paths().generated_procs
     return spawn(
-        script, "-stackid", str(stackid), "-proctype", "rdb", "-procname", "rdb1",
+        script, "-stackid", str(stackid), "-proctype", proc[0], "-procname", proc[1],
         "-procfile", str(procfile),
     )  # fmt: skip
 
@@ -162,3 +168,111 @@ def test_uqs_stop_kill_passes_the_escalation_down(monkeypatch):
 
 def test_the_report_line_says_what_happened():
     assert stopping.ProcessStopped("rdb1", Stopped(7, True, True)).line() == "rdb1: killed pid 7"
+
+
+# ------------------------- `all` and the processes started by name since (#3033)
+
+#: The stack as alive.stoppable finds it: two startwithall=1 processes up, one
+#: process started by name after them up, one that never starts with the
+#: stack down - and, under this stack's base port but another tree's process
+#: file, one that is not this stop's at all (stoppable leaves it out).
+ROWS = [
+    {"procname": "tp1", "startwithall": "1"},
+    {"procname": "rdb1", "startwithall": "1"},
+    {"procname": "crypto_book_1s1", "startwithall": "0"},
+    {"procname": "crypto_trade_markout1", "startwithall": "0"},
+]
+FOUND = {"tp1": [101], "rdb1": [102], "crypto_book_1s1": [103], "crypto_trade_markout1": []}
+
+
+@pytest.fixture
+def stack(monkeypatch):
+    """stopping over FOUND/ROWS: no process listed, none signalled. Returns
+    the pids the stop signalled."""
+    monkeypatch.setattr(alive, "stoppable", lambda *_a, **_k: (FOUND, {name: [] for name in FOUND}))
+    monkeypatch.setattr(stopping.stack_procs, "assert_known_procnames", lambda *_a: None)
+    monkeypatch.setattr(stopping.stack_procs, "effective_process_rows", lambda _paths: ROWS)
+    sent: list[int] = []
+
+    def stop_pids(pids, **_k):
+        sent.extend(pids)
+        return [Stopped(pid, True) for pid in pids]
+
+    monkeypatch.setattr(stopping, "stop_pids", stop_pids)
+    return sent
+
+
+def test_stop_all_stops_a_process_started_by_name_after_the_stack(stack):
+    done = stopping.stop(default_paths(), "all", BASE, capture=True)
+    assert done.returncode == 0, done.stdout
+    assert sorted(stack) == [101, 102, 103]
+    assert "crypto_book_1s1: stopped pid 103" in done.stdout
+    assert "tp1: stopped pid 101" in done.stdout and "rdb1: stopped pid 102" in done.stdout
+
+
+def test_stop_all_is_silent_about_a_process_outside_the_stack_start_that_is_down(stack):
+    done = stopping.stop(default_paths(), "all", BASE, capture=True)
+    assert "crypto_trade_markout1" not in done.stdout
+
+
+def test_stop_by_name_still_stops_only_the_names(stack):
+    done = stopping.stop(default_paths(), "rdb1", BASE, capture=True)
+    assert stack == [102]
+    assert "crypto_book_1s1" not in done.stdout and "tp1" not in done.stdout
+
+
+def test_a_restarts_stop_of_all_leaves_what_it_will_not_start_again(stack):
+    """runtime.restart's stop: torq.sh's restart starts only the startwithall=1
+    rows, so a process started by name stays up rather than being left down."""
+    done = stopping.stop(default_paths(), "all", BASE, capture=True, running=False)
+    assert sorted(stack) == [101, 102]
+    assert "crypto_book_1s1" not in done.stdout
+
+
+def test_restart_asks_its_stop_for_the_startwithall_rows_alone(monkeypatch, tmp_path):
+    seen: list[dict] = []
+    monkeypatch.setattr(runtime, "torq_launcher", lambda _p: tmp_path / "torq.sh")
+    monkeypatch.setattr(runtime.start_policy, "refuse_start", lambda *_a: None)
+    monkeypatch.setattr(
+        stopping,
+        "stop",
+        lambda *_a, **k: seen.append(k) or subprocess.CompletedProcess([], 0, "", ""),
+    )
+    monkeypatch.setattr(
+        runtime, "_bootstrap_and_run", lambda paths, args, *_a: subprocess.CompletedProcess(args, 0)
+    )
+    runtime.restart(default_paths(), "all", BASE)
+    assert [k["running"] for k in seen] == [False]
+
+
+def test_would_stop_names_what_the_stop_of_all_acts_on(stack):
+    assert stopping.would_stop(default_paths(), "all", BASE) == ["tp1", "rdb1", "crypto_book_1s1"]
+    assert stack == [], "a dry run signals nothing"
+
+
+def test_uqs_stop_dry_run_lists_a_process_started_by_name(stack):
+    result = CliRunner().invoke(cli.app, ["stop", "--dry-run", "--base-port", str(BASE)])
+    assert result.exit_code == 0, result.output
+    assert "would stop: tp1 rdb1 crypto_book_1s1" in result.output
+    assert stack == []
+
+
+def test_a_real_name_started_process_is_stopped_by_all_and_another_trees_is_not(tmp_path):
+    """Real children: one of this tree's processes that does not start with
+    the stack, as `uqs start NAME` would have run it, and the same process
+    of another checkout under the same base port."""
+    row = next(
+        r
+        for r in stopping.stack_procs.effective_process_rows(default_paths())
+        if r.get("startwithall") == "0" and r.get("host", "localhost") == "localhost"
+    )
+    proc = (row["proctype"], row["procname"])
+    ours = _dummy(OBEYS, proc=proc)
+    other_tree = _dummy(OBEYS, procfile=tmp_path / "process.csv", proc=proc)
+    try:
+        done = stopping.stop(default_paths(), "all", BASE, grace=10, capture=True)
+        assert done.returncode == 0, done.stdout
+        assert f"{row['procname']}: stopped pid {ours.pid}" in done.stdout
+        assert other_tree.poll() is None, "another checkout's process is left alone"
+    finally:
+        reap(ours, other_tree)
