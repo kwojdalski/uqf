@@ -171,7 +171,7 @@
 .qetl.mapped.runs:{[order;tob;firsts]
     o:.qetl.mapped.order_of order;
     ks:-1_o;
-    empty:flip (ks,`lo`hi)!({[tob;k] 0#.qetl.mapped.plain tob k}[tob] each ks),(`long$();`long$());
+    empty:flip (ks,`lo`hi)!({[tob;k] .qetl.mapped.plain 0#tob k}[tob] each ks),(`long$();`long$());
     if[0=count tob; :empty];
     k1:first ks;
     all_firsts:.qetl.mapped.plain distinct tob k1;
