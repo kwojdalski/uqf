@@ -76,9 +76,9 @@
     .qunit.assertEquals[m`ks;2 3 4 5;"and the candidates it chose between are recorded"];
     .qunit.assertEquals[max m`silhouettes;m`silhouette;"with the silhouette it was chosen at"];
     .qunit.assertEquals[first where m[`silhouettes]=max m`silhouettes;1;"three is the best of 2 3 4 5"];
-    by:select n:count i by truth:.qt.qetl.segment.truth fill_id, segment, label from rows;
-    .qunit.assertEquals[count by;3;"each behaviour is in exactly one segment, and no segment holds two behaviours"];
-    .qunit.assertEquals[exec n from by;3#60;"all sixty trades of each"];
+    groups:select n:count i by truth:.qt.qetl.segment.truth fill_id, segment, label from rows;
+    .qunit.assertEquals[count groups;3;"each behaviour is in exactly one segment, and no segment holds two behaviours"];
+    .qunit.assertEquals[exec n from groups;3#60;"all sixty trades of each"];
     got:.qt.qetl.segment.label_of rows;
     .qunit.assertEquals[got`ins`spk`noi;`informed`fast_reverting`noise;"informed drift, spike and revert, noise - each named for its curve"];
     .qunit.assertEquals[asc m`labels;asc `informed`fast_reverting`noise;"the model names its three segments so"];
