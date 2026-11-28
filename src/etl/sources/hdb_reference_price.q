@@ -43,10 +43,11 @@
 / @eg count .qpipe.source.hdb_reference_price.query[{value x};2026.09.17D00:00:00;2026.09.17D00:00:00]  ->  0
 .qpipe.source.hdb_reference_price.query:{[h;range_from;range_to]
     / an empty window has no instants
-    if[not range_to>range_from; :.qpipe.source.hdb_reference_price.columns#update time:source_time from .qetl.refprice.empty_rows[]];
+    / (time is the instant the price is for, as the plant stamps it; amended in place, so no `from` names anything but a table)
+    if[not range_to>range_from; e:.qetl.refprice.empty_rows[]; :.qpipe.source.hdb_reference_price.columns#@[e;`time;:;e`source_time]];
     reader:.qetl.refprice.hdb h;
     got:.qetl.refprice.empty_rows[],raze {[reader;f;t;name] .qetl.refprice.rows[name;reader;f;t]}[reader;range_from;range_to] each key .qetl.refprice.defs;
-    .qpipe.source.hdb_reference_price.columns#update time:source_time from got}
+    .qpipe.source.hdb_reference_price.columns#@[got;`time;:;got`source_time]}
 
 / How far the HDB's books reach: a window ending at or before this has every book its prices are read from. A recorder that has not
 / landed any gives -0Wp, and a -0Wp bound means nothing is complete yet, so no window is planned.

@@ -80,7 +80,7 @@
     flip `time`source_time`venue`fill_id`sym`entity`period`fit_to`segment`label`distance`margin`confidence`n_trades`notional`size_log`aggressor`curve_end`curve_peak`curve_retain`model_id`config_id!(
         2026.09.17D00:02:00 2026.09.17D00:12:00 2026.09.17D00:22:00 2026.09.17D00:32:00 2026.09.17D00:42:00 2026.09.17D00:52:00;
         2026.09.17D00:00:00 2026.09.17D00:10:00 2026.09.17D00:20:00 2026.09.17D00:30:00 2026.09.17D00:40:00 2026.09.17D00:50:00;
-        6#`a;`ins_0`spk_1`noi_2`ins_3`spk_4`noi_5;6#`$"BTC-USDT";6#`trade;6#window;6#window;
+        6#`a;("ins_0";"spk_1";"noi_2";"ins_3";"spk_4";"noi_5");6#`$"BTC-USDT";6#`trade;6#window;6#window;
         2 1 0 2 1 0;`informed`fast_reverting`noise`informed`fast_reverting`noise;
         1.42801283624794 1.42801283624794 1.42801283624794 1.04282566925224 1.04282566925224 1.04282566925224;
         10.2972003473182 5.73036438898107 5.71121699520788 10.6399515788498 6.04726925228021 6.0309832019631;

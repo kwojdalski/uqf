@@ -227,7 +227,7 @@
 .qetl.refprice.define:{[name;spec]
     if[not $[-11h=type name; not null name; 0b]; '"refprice: a definition's name must be a non-null symbol"];
     if[not (99h=type spec) and 11h=type key spec; '"refprice: ",string[name],": the spec must be a dictionary of sym, rules and optionally tz"];
-    if[count bad:(key spec) except `sym`tz`rules; .qetl.refprice.refuse[name;"the spec has ",(", " sv string bad),", and takes sym, tz and rules"]];
+    .qetl.declared.refuse_unknown["refprice: ",string name;"a definition";spec;`sym`tz`rules];
     if[count miss:`sym`rules except key spec; .qetl.refprice.refuse[name;"the spec needs ",", " sv string miss]];
     sy:spec`sym;
     if[not $[-11h=type sy; not null sy; 0b]; .qetl.refprice.refuse[name;"sym must be one instrument, a non-null symbol"]];
