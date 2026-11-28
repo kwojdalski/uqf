@@ -1693,7 +1693,7 @@ def test_crypto_recorder_config_yaml_contains_overrides():
         symbols=["BTC-USDT", "ETH-USDT"],
         credential="feed:pass",
         table="crypto_book",
-        top_n_levels=5,
+        book_depth=5,
         interval_ms=1000,
     )
     assert "port: 7000" in content
@@ -1701,6 +1701,39 @@ def test_crypto_recorder_config_yaml_contains_overrides():
     assert '- "BTC-USDT"' in content
     assert '"feed:pass"' in content
     assert "table: crypto_book" in content
+
+
+#: The keys cryptorust's `kdb_market_data_recorder` section accepts (its config struct is
+#: `deny_unknown_fields`: any other key is a parse error and the binary exits at once, #3007).
+RECORDER_SECTION_KEYS = {
+    "enabled", "host", "port", "credential", "table", "book_depth", "interval_ms", "stall_after_ms",
+}  # fmt: skip
+
+
+def test_crypto_recorder_config_yaml_writes_only_keys_the_recorder_accepts():
+    """#3007: `top_n_levels` was refused by current cryptorust; its key is `book_depth`."""
+    yaml = pytest.importorskip("yaml")
+    content = crypto._crypto_recorder_config_yaml(
+        stp1_port=7000,
+        venues=["binance_spot"],
+        symbols=["BTC-USDT"],
+        credential="feed:pass",
+        table="crypto_book",
+        book_depth=7,
+        interval_ms=250,
+    )
+    section = yaml.safe_load(content)["kdb_market_data_recorder"]
+    assert section == {
+        "enabled": True,
+        "host": section["host"],
+        "port": 7000,
+        "credential": "feed:pass",
+        "table": "crypto_book",
+        "book_depth": 7,
+        "interval_ms": 250,
+    }
+    assert set(section) <= RECORDER_SECTION_KEYS
+    assert "top_n_levels" not in content
 
 
 def test_crypto_recorder_config_yaml_quotes_every_venue_and_symbol():
@@ -1712,7 +1745,7 @@ def test_crypto_recorder_config_yaml_quotes_every_venue_and_symbol():
         symbols=["#x", "y"],
         credential="feed:pass",
         table="crypto_book",
-        top_n_levels=5,
+        book_depth=5,
         interval_ms=1000,
     )
     parsed = yaml.safe_load(content)
@@ -1742,6 +1775,64 @@ def test_start_crypto_recorder_rejects_non_cryptorust_dir(
     monkeypatch.setenv(CRYPTORUST_ROOT_ENV, str(tmp_path / "not-a-checkout"))
     with pytest.raises(UqsError):
         crypto.start_crypto_recorder(fake_paths)
+
+
+def _fake_cryptorust(root: Path, script: str) -> None:
+    """A checkout whose built recorder is `script` (a shell script)."""
+    (root / "target" / "debug").mkdir(parents=True)
+    (root / "Cargo.toml").write_text("[package]\n")
+    binary = root / "target" / "debug" / "kdb-market-data-recorder"
+    binary.write_text(f"#!/bin/sh\n{script}\n")
+    binary.chmod(0o755)
+
+
+@pytest.fixture
+def fake_recorder_start(fake_paths: UqsPaths, monkeypatch, tmp_path):
+    """start_crypto_recorder with the build and stp1 lookup stubbed, and a short settle."""
+    root = tmp_path / "cryptorust"
+    root.mkdir()
+    monkeypatch.setenv(CRYPTORUST_ROOT_ENV, str(root))
+    monkeypatch.setattr(crypto.connection, "tickerplant_port", lambda paths, base_port=None: 7000)
+    monkeypatch.setattr(crypto.connection, "tp_credential", lambda given=None: "feed:pass")
+    real_run = subprocess.run
+
+    def run(cmd, *args, **kwargs):
+        if cmd[0] == "cargo":  # only the build is stubbed; `ps` and the rest are real
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+        return real_run(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(crypto, "START_SETTLE_SECONDS", 0.5)
+    return root
+
+
+def test_start_crypto_recorder_that_exits_at_once_is_not_reported_started(
+    fake_paths: UqsPaths, fake_recorder_start
+):
+    """#3007: the recorder refused its config and exited; start said it was started."""
+    _fake_cryptorust(
+        fake_recorder_start,
+        'echo "Error: ParseError(unknown field top_n_levels)"; exit 1',
+    )
+    with pytest.raises(UqsError) as raised:
+        crypto.start_crypto_recorder(fake_paths)
+    message = str(raised.value)
+    assert "exited with status 1" in message and "unknown field" in message
+    assert str(fake_paths.log_dir / "crypto_recorder.log") in message
+    assert not fake_paths.crypto_recorder_pid_path.exists(), "no pid of a dead process"
+    assert crypto.is_crypto_recorder_running(fake_paths) is False
+
+
+def test_start_crypto_recorder_that_stays_up_returns_its_pid(
+    fake_paths: UqsPaths, fake_recorder_start
+):
+    _fake_cryptorust(fake_recorder_start, "exec sleep 30")
+    pid = crypto.start_crypto_recorder(fake_paths)
+    try:
+        assert crypto.is_crypto_recorder_running(fake_paths) is True
+        assert fake_paths.crypto_recorder_pid_path.read_text().startswith(f"{pid}\n")
+    finally:
+        crypto.stop_crypto_recorder(fake_paths, kill=True)
 
 
 def test_crypto_recorder_status_when_never_started(fake_paths: UqsPaths):

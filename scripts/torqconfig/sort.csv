@@ -4,3 +4,6 @@ default,,time,1
 market_data,p,sym,1
 market_data,,source,1
 market_data,,source_time,1
+crypto_book,p,sym,1
+crypto_book,,venue,1
+crypto_book,,time,1

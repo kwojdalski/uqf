@@ -38,8 +38,11 @@ CRYPTORUST_ROOT_ENV = "CRYPTORUST_ROOT"
 CRYPTO_RECORDER_TABLE = "crypto_book"
 CRYPTO_RECORDER_DEFAULT_VENUES = ("binance_spot",)
 CRYPTO_RECORDER_DEFAULT_SYMBOLS = ("BTC-USDT", "ETH-USDT")
-CRYPTO_RECORDER_DEFAULT_TOP_N_LEVELS = 5
+CRYPTO_RECORDER_DEFAULT_BOOK_DEPTH = 5
 CRYPTO_RECORDER_DEFAULT_INTERVAL_MS = 1000
+#: How long `start` waits for a recorder to stay up before it calls it started: a
+#: configuration the binary refuses (an unknown key) exits at once (#3007).
+START_SETTLE_SECONDS = 2.0
 
 
 def cryptorust_root(paths: UqsPaths) -> Path:
@@ -60,7 +63,7 @@ def _crypto_recorder_config_yaml(
     symbols: list[str],
     credential: str,
     table: str,
-    top_n_levels: int,
+    book_depth: int,
     interval_ms: int,
 ) -> str:
     """cryptorust's ServiceConfig::from_yaml merges this onto its own
@@ -82,7 +85,7 @@ def _crypto_recorder_config_yaml(
         f"  port: {stp1_port}\n"
         f"  credential: {json.dumps(credential)}\n"
         f"  table: {table}\n"
-        f"  top_n_levels: {top_n_levels}\n"
+        f"  book_depth: {book_depth}\n"
         f"  interval_ms: {interval_ms}\n"
     )
 
@@ -113,7 +116,7 @@ def start_crypto_recorder(
     base_port: int | None = None,
     venues: tuple[str, ...] = CRYPTO_RECORDER_DEFAULT_VENUES,
     symbols: tuple[str, ...] = CRYPTO_RECORDER_DEFAULT_SYMBOLS,
-    top_n_levels: int = CRYPTO_RECORDER_DEFAULT_TOP_N_LEVELS,
+    book_depth: int = CRYPTO_RECORDER_DEFAULT_BOOK_DEPTH,
     interval_ms: int = CRYPTO_RECORDER_DEFAULT_INTERVAL_MS,
     credential: str | None = None,
 ) -> int:
@@ -142,7 +145,7 @@ def start_crypto_recorder(
             symbols=list(symbols),
             credential=tp_credential,
             table=CRYPTO_RECORDER_TABLE,
-            top_n_levels=top_n_levels,
+            book_depth=book_depth,
             interval_ms=interval_ms,
         ),
     )
@@ -179,6 +182,7 @@ def start_crypto_recorder(
         cwd=root,
         env=env,
         new_session=False,
+        settle_seconds=START_SETTLE_SECONDS,
     )
     log.info(
         "started cryptorust kdb-market-data-recorder (pid {}), publishing {} to {} - logging to {}",
@@ -313,6 +317,7 @@ def start_crypto_fills_recorder(
         cwd=root,
         env=env,
         new_session=False,
+        settle_seconds=START_SETTLE_SECONDS,
     )
     log.info(
         "started cryptorust kdb-fills-recorder (pid {}), polling {} - "

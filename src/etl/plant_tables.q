@@ -201,6 +201,13 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 .qetl.plant.crypto_book:([]time:`timestamp$(); source_time:`timestamp$(); venue:`g#`symbol$(); sym:`g#`symbol$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:())
 .qetl.plant.nested[`crypto_book;`bid_prices`bid_sizes`ask_prices`ask_sizes!"FFFF"];
 
+/ On-disk order (#3006): sym, venue, time with p# on sym, so each (sym, venue) is ONE contiguous run ascending by plant
+/ `time` - what a "latest book of (sym, venue) at or before t" search needs, which an interleaved sym cannot offer short
+/ of a scan or a multi-column aj. `time` is never null; `source_time` is null for Binance, so it cannot be the sort key.
+/ Whether source_time also ascends within each run is reported by `uqs data check`, not assumed. TorQ's copy of this rule
+/ is scripts/torqconfig/sort.csv.
+.qetl.plant.sorting[`crypto_book;`sym`venue`time!`p``];
+
 / crypto_book_1s1's output (#1222): the LAST book state per (venue, sym) per
 / second, bucketed on the venue's source_time, not the plant's `time`. One row
 / per window [bar_start, bar_start+1s) that saw an update; a second with none has

@@ -45,7 +45,8 @@ from uqs.timerange import DAY_FORMS, parse_day
 CheckJson = json_opt(
     '{"ok", "hdb", "present", "segmented", "partitions", "missing_tables": {partition: [table]}, '
     '"missing_columns": {partition: {table: [column]}}, "types_checked", "type_changes": [...], '
-    '"unsorted": [{partition, table, why}]} '
+    '"unsorted": [{partition, table, why}], "source_time_order": [{partition, table, checked, '
+    "backwards, null_pairs}]} "
     '- or, with --table, --attachment or --hdb, {"ok", "hdb", "resolved_from", "plan", '
     '"result", ...}'
 )
@@ -160,9 +161,10 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool) -> None:
         except UqsError as exc:
             _die(exc)
     try:
-        unordered = hdb_sorting.unsorted(paths, hdb_root, layout.dirs)
+        found = hdb_sorting.sort_findings(paths, hdb_root, layout.dirs)
     except UqsError as exc:
         _die(exc)
+    unordered, stamps = (None, []) if found is None else found
     if as_json:
         emit({
             "ok": not (short or thin or changed or unordered),
@@ -178,12 +180,23 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool) -> None:
             "types_checked": changed is not None,
             "type_changes": changed or [],
             "unsorted": unordered or [],
+            # a report: whether source_time ascends within each (sym, venue) of a table sorted by
+            # sym, venue, time. It never changes "ok" or the exit code (#3006).
+            "source_time_order": stamps,
         })  # fmt: skip
         if short or thin or changed or unordered:
             raise typer.Exit(code=1)
         return
     if changed is None:
         console.print("[dim]column types not checked: no q interpreter[/]")
+    for st in stamps:
+        if st["backwards"]:
+            console.print(
+                f"[yellow]{st['partition']} {st['table']}: source_time goes backwards in "
+                f"{st['backwards']} of {st['checked']} sampled neighbouring rows of a (sym, venue) "
+                f"({st['null_pairs']} with a null source_time not judged)[/] - plant time still "
+                "orders the run; an as-of on source_time needs it ascending"
+            )
     if not short and not thin and not changed and not unordered:
         where = " in the segments par.txt names" if layout.segmented else ""
         console.print(

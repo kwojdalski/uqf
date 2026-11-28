@@ -41,6 +41,30 @@ flowing through `rdb1`/`wdb1`/`hdb` exactly like `quote`/`trade`/`fx_orderbook`/
 uqs query "select from crypto_book" --port <rdb1's port>
 ```
 
+`--book-depth N` sets the levels per side the recorder publishes (the
+`book_depth` key of its `kdb_market_data_recorder` section). `connector start`
+waits a couple of seconds and refuses to report a start when the recorder has
+already exited, or its log shows it refused the configuration, naming the log.
+
+### Which time answers which question
+
+A `crypto_book` partition is stored sorted by `sym`, `venue`, `time` with `p#`
+on `sym` (declared in `src/etl/plant_tables.q`), so each (sym, venue) is one
+contiguous run.
+
+  | column        | whose clock                | use it for                                                                                           | null?                                                                                                     |
+  | ---           | ---                        | ---                                                                                                  | ---                                                                                                       |
+  | `time`        | this stack's receipt stamp | what our system could see at an instant; the as-of column of the sort, so the run is ascending by it | never                                                                                                     |
+  | `source_time` | the venue's own stamp      | what the market was at an instant                                                                    | yes for Binance, whose depth stream carries no venue stamp (cryptorust does not substitute a local clock) |
+
+Binance books therefore only take part in plant-`time` references. Whether
+`source_time` also ascends within each run is a property of the feed, measured
+rather than assumed: `uqs data check` reports, per partition, the neighbouring
+pairs of one (sym, venue) it judged, how many went backwards, and how many it
+skipped for a null `source_time` (`source_time_order` in `--json`; sampled, no
+column copied). It is a report, not a failure. A partition written before the
+declaration is listed as unsorted, and `uqs data check --apply` rewrites it.
+
 Requires a `~/github_projects/cryptorust` checkout (override the path via
 `$CRYPTORUST_ROOT`) with a Rust toolchain on `PATH` - `connector start crypto`
 runs `cargo build` itself the first time, which can take a while. It presents

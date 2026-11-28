@@ -299,7 +299,7 @@
 / @param expr the expression, as text
 / @return a boolean per row
 / @eg .qetl.plant.condition_ok[([] bid:1 0n; ask:2 3f);"(not null bid) & not null ask"]  ->  10b
-.qetl.plant.condition_ok:{[rows;expr] (?[rows;();0b;enlist[`ok]!enlist parse expr])`ok}
+.qetl.plant.condition_ok:{[rows;expr] (?[rows;();0b;enlist[`ok]!enlist parse expr])`ok}  / not a query: evaluates a declared condition over rows already in memory
 
 / Declare a condition of a table. Call it after the table's line and its sorting.
 / @param table_name the table, as a symbol

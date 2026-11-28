@@ -1880,12 +1880,12 @@ def test_a_zero_feed_option_reaches_the_feed_as_typed(monkeypatch):
         "crypto",
         "--interval-ms",
         "0",
-        "--top-n-levels",
+        "--book-depth",
         "0",
     ]
     assert runner.invoke(cli.app, argv).exit_code == 0
     assert rec.kwargs["interval_ms"] == 0
-    assert rec.kwargs["top_n_levels"] == 0
+    assert rec.kwargs["book_depth"] == 0
     assert rec.kwargs["venues"] == CRYPTO_RECORDER_DEFAULT_VENUES, "an option not given defaults"
 
 
