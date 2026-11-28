@@ -256,6 +256,12 @@
     tw:.qt.qetl.refprice.over[`only_x_twap;b;s;s+0D00:00:30];
     .qunit.assertEquals[tw`mid;enlist[101f],2#0n;"a window method is the same: x's window price, then null, never y's"]};
 
+.qt.qetl.refprice.test_a_window_method_over_no_books_is_a_null_price_at_every_instant:{[t]
+    / a reader whose windows read answers with no rows: the price is three nulls per instant, never a borrowed one
+    reader:enlist[`windows]!enlist {[spec;syms;times] ([] tid:`long$(); bid:`float$(); ask:`float$(); mid:`float$())};
+    r:`method`window`tau`stale`combine!(`twap_mid;0D00:00:02;0f;0D00:00:10;`median);
+    .qunit.assertEquals[.qetl.refprice.window_price[reader;r;`all;2#`BTC;2#2026.09.17D10:00:00];([] bid:2#0n; ask:2#0n; mid:2#0n);"nulls, one row per instant"]}
+
 / ---------------------------------------------------------------- time zones
 
 .qt.qetl.refprice.with_zones:{[f;args]
