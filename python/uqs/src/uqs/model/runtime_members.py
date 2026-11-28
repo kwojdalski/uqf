@@ -5,6 +5,12 @@ with everything they depend on (crypto, fx - #760). The subset comes from
 the job graph through profiles.closure, the same walk `uqs start --profile`
 takes, so the two cannot disagree about what a profile needs.
 
+A runtime of one profile also has the on-demand bounded workers that work on what
+it holds (#3032): the declared twin of a job it runs (`twin_of`), and a worker
+whose `reads` are all tables its processes touch. They are derived from the
+workers' own declarations, run only when asked (a backfill is never started with
+the stack) and hold no plant connection (profiles.plant_slots).
+
 Installed sidecar bundles are in the runtimes their ledger entry names
 (#852, stack/runtime_bundles.py): with their dependencies in a runtime of one
 profile, and taken out of a runtime of every pipeline that does not name
@@ -17,7 +23,9 @@ from __future__ import annotations
 import json
 
 from uqs.model import profiles
+from uqs.model.declarations import Declaration, read_declarations
 from uqs.model.dependencies import inputs_by_process, outputs_by_process
+from uqs.model.pipeline import PipelineKind
 from uqs.paths import BUNDLE_LEDGER, UqsError, repo_root
 from uqs.runtimes import Runtime
 
@@ -70,10 +78,31 @@ def pipeline_procnames(runtime: Runtime) -> set[str] | None:
             f"the {runtime.name} runtime is declared from profile {runtime.profile!r}, "
             f"which does not exist - known profiles are {', '.join(sorted(profiles.PROFILES))}"
         )
-    return profiles.closure(
+    streaming = profiles.closure(
         [*profiles.PROFILES[runtime.profile], *sorted(included)],
         profiles.unfed_inputs([runtime.profile]),
     )
+    return streaming | {d.procname for d in bounded_workers(streaming)}
+
+
+def bounded_workers(members: set[str]) -> list[Declaration]:
+    """The bounded workers a runtime whose streaming processes are `members` has.
+
+    A worker is in when it is the declared twin of a job in `members`, or when
+    every table it `reads` is one those processes subscribe to or publish: it
+    reads only what the runtime holds, so it can run there and nowhere else
+    (flow segmentation has no live job, so no twin to name).
+    """
+    inputs, outputs = inputs_by_process(), outputs_by_process()
+    held = {t for p in members for t in (*inputs.get(p, ()), *outputs.get(p, ()))}
+    declarations = read_declarations(repo_root())
+    jobs = {d.name: d.procname for d in declarations if d.kind is not PipelineKind.BACKFILL}
+    return [
+        d
+        for d in declarations
+        if d.kind is PipelineKind.BACKFILL
+        and (jobs.get(d.twin_of) in members or (d.reads and set(d.reads) <= held))
+    ]
 
 
 def plant_tables(runtime: Runtime) -> set[str] | None:
@@ -89,6 +118,8 @@ def plant_tables(runtime: Runtime) -> set[str] | None:
         return schemas.table_names() - _bundle_split(runtime)[2]
     inputs, outputs = inputs_by_process(), outputs_by_process()
     edges = {t for p in members for t in (*inputs.get(p, ()), *outputs.get(p, ()))}
+    # a worker it has writes its dataset, which may be on no streaming edge (flow_segment)
+    edges |= {d.dataset for d in bounded_workers(members) if d.dataset}
     # and every table of a bundle it has, as uqf leaves out every table of
     # one it has not: a bounded worker's target is on no streaming edge (#1162)
     return edges | _bundle_split(runtime)[3]

@@ -9,9 +9,11 @@ import pytest
 from uqs import paths as stack_paths
 from uqs import runtimes
 from uqs.model import profiles
+from uqs.model.declarations import read_declarations
+from uqs.model.pipeline import PipelineKind
 from uqs.model.plant_schema import _generated_schema_content
 from uqs.model.registry import PIPELINES
-from uqs.model.runtime_members import pipeline_procnames, plant_tables
+from uqs.model.runtime_members import bounded_workers, pipeline_procnames, plant_tables
 from uqs.paths import UqsError
 from uqs.runtimes import Runtime
 from uqs.stack import runtime_profiles
@@ -46,9 +48,10 @@ def test_a_runtime_naming_a_profile_that_does_not_exist_is_refused():
 def test_a_subset_runtime_has_exactly_its_profile_s_pipelines(runtime):
     rows = effective_process_rows(_paths(runtime.name))
     pipelines = {r["procname"] for r in rows} & PIPELINE_NAMES
-    assert pipelines == profiles.closure(
+    streaming = profiles.closure(
         profiles.PROFILES[runtime.profile], profiles.unfed_inputs([runtime.profile])
     )
+    assert pipelines == streaming | {d.procname for d in bounded_workers(streaming)}
 
 
 def test_crypto_has_only_the_crypto_chain():
@@ -62,6 +65,11 @@ def test_crypto_has_only_the_crypto_chain():
         "crypto_trade_markout1",
         "executions1",
         "marketdata1",
+        # the on-demand bounded workers that work on what the stack records (#3032)
+        "hdb_crypto_book_backfill1",
+        "hdb_crypto_markout_backfill1",
+        "hdb_crypto_trade_markout_backfill1",
+        "hdb_flow_segment_backfill1",
     }
 
 
@@ -125,3 +133,38 @@ def test_the_plant_s_clients_fit_the_licence_with_room_to_spare():
         slots = profiles.plant_slots(names)
         full = profiles.plant_slots({r["procname"] for r in effective_process_rows(_paths("uqf"))})
         assert slots < full, (runtime.name, slots, full)
+
+
+def test_the_crypto_runtime_runs_flow_segmentation_over_its_own_hdb():
+    """`uqs --runtime crypto job backfill hdb_flow_segment_backfill` resolves its process,
+    on demand, and its table is in the runtime's HDB schema (#3032)."""
+    crypto = _paths("crypto")
+    rows = {r["procname"]: r for r in effective_process_rows(crypto)}
+    for name in ("hdb_flow_segment_backfill1", "hdb_crypto_trade_markout_backfill1"):
+        assert name in rows, name
+        assert rows[name]["startwithall"] == "0", f"{name} must be on demand, never with the stack"
+    assert "flow_segment:" in _generated_schema_content(crypto)
+    assert "flow_segment" in (plant_tables(runtimes.RUNTIMES["crypto"]) or set())
+    crypto_procs = {r["procname"] for r in rows.values()}
+    stopped = {n for n in crypto_procs if n.startswith("hdb_") and n.endswith("_backfill1")}
+    assert profiles.plant_slots(stopped) == 0, "a backfill was counted against the licence"
+
+
+def test_a_worker_reading_what_the_fx_runtime_lacks_is_not_in_it():
+    """flow segmentation reads crypto_trade_markout, which no fx process touches."""
+    fx = pipeline_procnames(runtimes.RUNTIMES["fx"]) or set()
+    assert "hdb_flow_segment_backfill1" not in fx
+    assert "flow_segment" not in (plant_tables(runtimes.RUNTIMES["fx"]) or set())
+
+
+@pytest.mark.parametrize("runtime", SUBSETS, ids=lambda r: r.name)
+def test_every_declared_twin_of_a_job_a_runtime_runs_is_in_it(runtime):
+    """The twin of a job a runtime runs is reachable there, with no exception to list."""
+    declarations = read_declarations(REPO)
+    procs = {d.name: d.procname for d in declarations}
+    members = pipeline_procnames(runtime) or set()
+    for d in declarations:
+        if d.kind is PipelineKind.BACKFILL and d.twin_of in procs and procs[d.twin_of] in members:
+            assert d.procname in members, (
+                f"{d.procname} (twin of {d.twin_of}) is not in {runtime.name}"
+            )

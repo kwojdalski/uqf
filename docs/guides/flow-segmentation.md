@@ -175,9 +175,9 @@ carries exactly those five files, with `LICENSE-ml` and `NOTICE.md`
 
 ## The job
 
-`hdb_flow_segment_backfill` (process `hdb_flow_segment_backfill1`, in no
-profile) reads, for each daily window, the window's markouts and the `fit_span`
-(7 days) before it from the HDB's `crypto_trade_markout`, fits the
+`hdb_flow_segment_backfill` (process `hdb_flow_segment_backfill1`, on demand, in
+no profile) reads, for each daily window, the window's markouts and the
+`fit_span` (7 days) before it from the HDB's `crypto_trade_markout`, fits the
 segmentation's model on the past and writes one row per trade to
 **`flow_segment`** ([`plant_tables.q`](../../src/etl/plant_tables.q)). It runs
 on its fixture with no stack:
@@ -185,6 +185,23 @@ on its fixture with no stack:
 ```
 q scripts/examples/hdb_flow_segment_example.q
 ```
+
+**On the crypto runtime**, over the HDB that stack records itself (no historical
+source is involved): the runtime has the bounded workers that work on what it
+holds, derived from their declarations - a worker's `twin_of`, or its `reads`
+(this one reads `crypto_trade_markout`), so there is no list to extend. They are
+on demand, never `start_with_all`, and hold no plant connection, so they cost
+none of the licence's slots while stopped or running.
+
+```
+uqs --runtime crypto job backfill hdb_flow_segment_backfill --from 2026-09-10 --to 2026-09-17
+```
+
+The markouts must already be in that HDB: `crypto_trade_markout1` writes them
+live, and `hdb_crypto_trade_markout_backfill` (also in the runtime) recomputes
+them from the recorded `crypto_public_trades` and `market_data` when the markout
+spec changes. Point the worker at the runtime's HDB as for any `hdb_*` worker
+(`UQF_SOURCE_CRED_HDB_FLOW_SEGMENT=localhost:<hdb1's port>`).
 
 A window is **held, not published thin**: `ready` refuses a window that has
 trades and fewer than `min_fit` entities to fit on, and `complete_through` clips
