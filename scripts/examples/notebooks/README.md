@@ -1,18 +1,21 @@
-# Notebooks: uqf in three sittings
+# Notebooks: uqf, by running it
 
-Three q notebooks that explain this framework by running it. Each is prose, code
-and charts in one file, takes about fifteen minutes, and needs nothing but one
+q notebooks that explain this framework by running it. Each is prose, code and
+charts in one file, takes about fifteen minutes, and needs nothing but one
 scratch q process - no stack, no tickerplant, no database.
 
-  | Notebook                                                           | What it shows                                                                                                                                                                                                                   |
-  | ---                                                                | ---                                                                                                                                                                                                                             |
-  | [`01_quant_library.qnb`](01_quant_library.qnb)                     | The seven `.qf` namespaces, by following one pair through a desk's day: conventions and dates, a forward from interest parity, an option and its greeks, a position, its exposure and its VaR.                                  |
-  | [`02_books_and_execution.qnb`](02_books_and_execution.qnb)         | The observed market: the one quotes shape the library reads, what a size costs to sweep, a cross built from pairs that are quoted, the as-of rule, markouts and their sign convention, and data-quality checks.                 |
-  | [`03_pipeline_in_one_process.qnb`](03_pipeline_in_one_process.qnb) | The pipeline framework with no stack: a job as a declaration, windows and the coverage ledger, a re-run that does nothing, a window that fails its check and is claimed nowhere, the repair, the streaming twin, the job graph. |
+  | Notebook                                                           | What it shows                                                                                                                                                                                                                                                                              |
+  | ---                                                                | ---                                                                                                                                                                                                                                                                                        |
+  | [`01_quant_library.qnb`](01_quant_library.qnb)                     | The seven `.qf` namespaces, by following one pair through a desk's day: conventions and dates, a forward from interest parity, an option and its greeks, a position, its exposure and its VaR.                                                                                             |
+  | [`02_books_and_execution.qnb`](02_books_and_execution.qnb)         | The observed market: the one quotes shape the library reads, what a size costs to sweep, a cross built from pairs that are quoted, the as-of rule, markouts and their sign convention, and data-quality checks.                                                                            |
+  | [`03_pipeline_in_one_process.qnb`](03_pipeline_in_one_process.qnb) | The pipeline framework with no stack: a job as a declaration, windows and the coverage ledger, a re-run that does nothing, a window that fails its check and is claimed nowhere, the repair, the streaming twin, the job graph.                                                            |
+  | [`05_reference_search.qnb`](05_reference_search.qnb)               | How a markout reference finds its books in mapped `market_data`: the declared sort as equality keys and an as-of column, the search held to `aj`, a declared condition and its pointer column, the refusals, the gather by `rid`, and a date-only select that stays mapped.                |
+  | [`08_query_log.qnb`](08_query_log.qnb)                             | Query debug mode: one switch, one log line per query - qSQL with its arguments as values, its form (qSQL or the whole tree), rows, ms and target - for a local read, a functional select, a gateway request and a failure; no credential in any line, and nothing rendered when it is off. |
 
 Read them in order. The first two are the library; the third is why the
 framework around it is shaped as it is, and its idea - *a claim is true, or
-absent* - first appears in the second.
+absent* - first appears in the second. Notebooks 5 and 8 each take one part of
+the framework further, and read best after the third.
 
 ## Opening one
 
