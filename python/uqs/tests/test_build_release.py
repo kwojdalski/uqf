@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tarfile
@@ -108,7 +109,10 @@ def _build(tmp_path: Path, *extra: str, dirty: str = "", fail: str | None = None
         "python/uqs/.env",
         "python/uqs/.venv/bin/python",
         "lib/torq/torq.q",
-        "lib/ml/ml/ml.q",
+        "lib/ml/ml/mlops/init.q",
+        "lib/ml/ml/clust/dbscan.q",
+        "lib/ml/README.md",
+        "lib/ml/ml/clust/tests/clt.t",
         "lib/kx-dbmaint-extras/other.q",
         "output/uqs/hdb/sym",
         "scripts/torqconfig/permissions/gateway_users.csv",
@@ -153,6 +157,28 @@ def test_the_vendored_dbmaint_and_its_licence_are_packaged_though_lib_is_not(pat
     assert not payload.is_excluded(path)
 
 
+@pytest.mark.parametrize("path", payload.VENDORED_ML_FILES)
+def test_the_lib_ml_files_flow_segmentation_clusters_with_are_packaged_with_their_licence(path):
+    """k-means and its silhouette are lib/ml's (#3014): a release without them could not
+    segment flow. Apache 2.0 asks that the licence travel with the copy, so LICENSE-ml and
+    NOTICE.md are in the list."""
+    assert not payload.is_excluded(path)
+    assert payload.is_vendored_in_release(path)
+
+
+def test_the_lib_ml_files_a_release_carries_are_exactly_what_clustering_loads():
+    """segment_ml.q names the files it loads; the release must carry each, with its licence."""
+    q = (ROOT / "src" / "etl" / "core" / "segment_ml.q").read_text()
+    loaded = set(re.findall(r'"(ml/[a-z/]+\.q)"', q))
+    assert loaded, "segment_ml.q names no file: the pattern here is stale"
+    shipped = {f.removeprefix("lib/ml/") for f in payload.VENDORED_ML_FILES}
+    assert loaded <= shipped
+    assert {"LICENSE-ml", "NOTICE.md"} <= shipped
+    assert shipped - loaded == {"LICENSE-ml", "NOTICE.md"}, (
+        "a lib/ml file is shipped that nothing loads"
+    )
+
+
 def test_the_artifact_carries_dbmaint_with_its_licence_and_notice(tmp_path):
     kept = [
         "lib/kx-dbmaint/dbmaint.q",
@@ -179,7 +205,13 @@ def test_the_real_checkout_ships_its_vendored_dbmaint():
         assert f"lib/kx-dbmaint/{f}" in files
     assert "scripts/hdb/fill.q" in files
     assert "scripts/hdb/alter.q" in files, "`--target` runs `data alter` from the release"
-    assert not any(f.startswith(("lib/torq", "lib/ml")) for f in files)
+    assert not any(f.startswith("lib/torq") for f in files)
+    assert set(payload.VENDORED_ML_FILES) <= set(files), (
+        "flow segmentation clusters with lib/ml (#3014)"
+    )
+    assert not [
+        f for f in files if f.startswith("lib/ml/") and f not in payload.VENDORED_ML_FILES
+    ], "only what clustering loads, and its licence, travels"
 
 
 def test_only_tracked_files_under_the_allowlist_are_listed():

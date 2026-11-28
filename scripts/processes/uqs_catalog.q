@@ -217,3 +217,7 @@ surface:{[]
     "One execution at one horizon, from the normalized FX markout calculation: the markout, the execution residual and the reconciling residual side by side, with up to three cross legs and their allocations - the wide layout of fx_markout, with the total's money, a row per (venue, fill_id, horizon)";
 .qcat.describe[`demo_deals]:
     "One dealt trade from the demo deal source: its id, the time it was dealt, the pair, the side, the notional and the rate - a row per deal";
+.qcat.describe[`flow_segment]:
+    "The segment a trade (or a venue or sym) was assigned by markout behaviour: informed, uninformed, fast_reverting, noise or mixed, with its distance to the segment's centroid, confidence, and the model and configuration that made it - a row per entity and window";
+.qcat.unbounded[`flow_segment]:
+    "a row per trade assigned, at most one per trade in the markout dataset it reads - a day of crypto markouts is a few hundred thousand trades; the fit window's models live in config snapshots, not here";

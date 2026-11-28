@@ -282,6 +282,16 @@ In no profile and not in `uqs start` (the fx profile already uses every plant
 connection the community licence has): `uqs start book_liquidity_1m1` alongside
 a running `marketdata1`.
 
+**`hdb_flow_segment_backfill1` · flow segmentation** --- groups each trade of
+`crypto_markout` by how its markout curve behaves, into `flow_segment`. A window
+is assigned by a model fitted on the `fit_span` before it (k-means from lib/ml,
+k chosen by silhouette), never on the window itself; each row carries the
+segment, its label (informed, uninformed, fast_reverting, noise, mixed), the
+distance to the centroid, a confidence, and the ids of the fitted model and of
+the segmentation. A window with too little history to fit is held, not published
+empty. In no profile. Guide: [flow
+segmentation](../guides/flow-segmentation.md); worked example: notebook 9.
+
 ## Diagnostics
 
 **Tickerplant inspector · `tap1`** --- point it at any table and it prints what

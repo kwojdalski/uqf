@@ -521,3 +521,19 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / Each deal is one fact and the dataset never revises one, so the feed and the
 / backfill are equivalent when they return the same deals, each the same number of times.
 .qetl.plant.equivalence[`demo_deals;`events];
+
+/ hdb_flow_segment_backfill1's target (#3014): the segment each entity of a window was assigned, one row per entity (a trade, or a
+/ venue or sym of many). The entity is the segmentation's (entity); its key columns are venue and fill_id for a trade, and null where the
+/ entity has none. segment is the model's number for it, label the name that segment earned (informed, uninformed, fast_reverting,
+/ noise, mixed - or a declared one), distance the distance from the entity's features to its centroid in the model's standardised space
+/ (null for a rule-based model), margin how much nearer that centroid is than the next, and confidence 1 - nearest/second, in [0,1].
+/ n_trades is the trades inside the window that count toward it and notional their size. size_log and aggressor are the entity's
+/ features of those names, and curve_end, curve_peak and curve_retain its markout curve's end, furthest move and the share of that
+/ move still there at the last horizon, in bps over the volatility estimate; each is null when the segmentation lacks the feature.
+/ period is the start of the window assigned and fit_to the end of the window the model was fitted on, which is never after it - no
+/ row is assigned by a model that saw its own window. source_time is the entity's (its last trade's) and `time` the earliest its
+/ markouts could all be known: source_time plus the furthest horizon. model_id names the fitted model's write-once snapshot (its
+/ centroids and standardisation, flow_model_...), and config_id the segmentation's (flow_segmentation_...): a changed feature, window,
+/ model or label is a different id. src/etl/core/segment_*.q. fill_id is the trade's id, a string (#3010).
+.qetl.plant.flow_segment:([]time:`timestamp$(); source_time:`timestamp$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); entity:`symbol$(); period:`timestamp$(); fit_to:`timestamp$(); segment:`long$(); label:`symbol$(); distance:`float$(); margin:`float$(); confidence:`float$(); n_trades:`long$(); notional:`float$(); size_log:`float$(); aggressor:`float$(); curve_end:`float$(); curve_peak:`float$(); curve_retain:`float$(); model_id:`symbol$(); config_id:`symbol$())
+.qetl.plant.nested[`flow_segment;(enlist `fill_id)!enlist "C"];

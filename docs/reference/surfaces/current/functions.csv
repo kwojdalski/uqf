@@ -807,6 +807,7 @@ qetl.plant,equivalence,function,2,table_name basis
 qetl.plant,equivalence_of,dict,,
 qetl.plant,exec_bar,table,,
 qetl.plant,executions,table,,
+qetl.plant,flow_segment,table,,
 qetl.plant,fx_limit_breach,table,,
 qetl.plant,fx_markout,table,,
 qetl.plant,fx_markout_wide,table,,
@@ -1005,6 +1006,61 @@ qetl.run,run_schema,value,,
 qetl.run,runs,function,1,
 qetl.run,table_path,function,1,name
 qetl.run,unfinished,function,1,
+qetl.segment,add_entity,function,2,name def
+qetl.segment,add_feature,function,2,name def
+qetl.segment,add_label,function,2,name def
+qetl.segment,add_model,function,2,name def
+qetl.segment,add_window,function,2,name def
+qetl.segment,aggregate,function,5,res w idx n_in k
+qetl.segment,assign,function,2,model prep
+qetl.segment,check_pairs,function,6,who ent fnames win mdl lab
+qetl.segment,check_rows,function,1,batch
+qetl.segment,check_statistics,function,5,who d ent mdl fnames
+qetl.segment,code_revision,value,,
+qetl.segment,complete,function,2,name def
+qetl.segment,config_id,function,1,name
+qetl.segment,curve_column,function,1,horizon
+qetl.segment,def,function,1,name
+qetl.segment,defaults,dict,,
+qetl.segment,define,function,2,name def
+qetl.segment,demo,function,1,
+qetl.segment,eg_markouts,function,2,t0 n
+qetl.segment,empty_long,function,1,
+qetl.segment,empty_trades,function,1,
+qetl.segment,entities,dict,,
+qetl.segment,feature_columns,function,8,t ctx w idx n_in k acc f
+qetl.segment,features,dict,,
+qetl.segment,fit,function,4,name prep fit_from fit_to
+qetl.segment,fit_size,function,3,name fit_rows window_from
+qetl.segment,fitted,dict,,
+qetl.segment,kind,value,,
+qetl.segment,kmeans_one,function,3,x cap k
+qetl.segment,kmeans_rows,function,1,p
+qetl.segment,labels,dict,,
+qetl.segment,load_model,function,1,model_id
+qetl.segment,matrix,function,1,prep
+qetl.segment,ml,dict,,
+qetl.segment,model_kind,value,,
+qetl.segment,model_rows,function,1,model
+qetl.segment,models,dict,,
+qetl.segment,part,function,3,what reg spec
+qetl.segment,part_def,function,3,what reg name
+qetl.segment,pin,function,2,name reason
+qetl.segment,pin_models,function,1,ids
+qetl.segment,prepare,function,4,name rows as_of known_by
+qetl.segment,required,value,,
+qetl.segment,rows,function,5,name f prep a period
+qetl.segment,run,function,5,name fit_rows apply_rows window_from window_to
+qetl.segment,segmentations,dict,,
+qetl.segment,trade_columns,value,,
+qetl.segment,trades,function,1,rows
+qetl.segment,volatility,function,3,sym first_bps strength
+qetl.segment,windows,dict,,
+qetl.segment.ml,files,value,,
+qetl.segment.ml,loaded_from,value,,
+qetl.segment.ml,missing,function,1,
+qetl.segment.ml,require,function,1,who
+qetl.segment.ml,root,value,,
 qetl.snapshot,attach,function,1,
 qetl.snapshot,audit,function,1,
 qetl.snapshot,content_of,function,1,id
@@ -1266,6 +1322,9 @@ qetl.webhook,request,function,4,host path cred body
 qetl.webhook,status_of,function,1,raw
 qf.demo,cycles,value,,
 qf.demo,drift_one,function,1,s
+qf.demo,flow_horizons,value,,
+qf.demo,flow_markouts,function,3,per seed t0
+qf.demo,flow_patterns,dict,,
 qf.demo,level,function,1,t
 qf.demo,level_size_unit,value,,
 qf.demo,levels_one,function,4,mid step dir levels
@@ -1290,6 +1349,8 @@ qf.exec,cross_markout_at_horizons,function,8,quotes sym trade_time side trade_pr
 qf.exec,cross_markout_attribution,function,7,quotes sym side t0 t1 pip_factor ref_size
 qf.exec,cross_markout_attribution_with,function,8,conv quotes sym side t0 t1 pip_factor ref_size
 qf.exec,cross_markout_decomp,function,6,quotes sym t0 t1 pip_factor ref_size
+qf.exec,curve_label,function,5,noise_below retain_min revert_max horizons curve
+qf.exec,curve_shape,function,2,horizons curve
 qf.exec,def,function,1,name
 qf.exec,default_opts,dict,,
 qf.exec,define,function,2,name decl
@@ -1322,11 +1383,19 @@ qf.exec,venue_quality,function,7,quotes requests trades window as_of horizons op
 qf.exec,venue_quality_defaults,dict,,
 qf.exec,vwap,function,2,prices sizes
 qf.exec,vwap_expanding,function,2,prices sizes
+qf.math,MAD_SCALE,value,,
 qf.math,PI,value,,
+qf.math,burstiness,function,1,gaps
 qf.math,horner_eval,function,2,coeffs x
 qf.math,inv_ncdf,function,1,p
 qf.math,ncdf,function,1,x
+qf.math,nearest,function,2,centroids z
 qf.math,npdf,function,1,x
+qf.math,robust_std,function,1,x
+qf.math,shrink,function,4,n k x baseline
+qf.math,zscore_apply,function,2,fit x
+qf.math,zscore_fit,function,2,x pool
+qf.math,zscore_invert,function,2,fit z
 qf.mkt,CROSS_SIZE_MAX_DOUBLINGS,value,,
 qf.mkt,CROSS_SIZE_MAX_HALVINGS,value,,
 qf.mkt,CROSS_SIZE_REL_TOL,value,,
@@ -1999,6 +2068,31 @@ qpipe.job.hdb_exec_bars_backfill,range_to,value,,
 qpipe.job.hdb_exec_bars_backfill,run,function,1,
 qpipe.job.hdb_exec_bars_backfill,source_version,value,,
 qpipe.job.hdb_exec_bars_backfill,spec,function,1,
+qpipe.job.hdb_flow_segment_backfill,checkpoint,function,1,cursor
+qpipe.job.hdb_flow_segment_backfill,cleanup,function,1,
+qpipe.job.hdb_flow_segment_backfill,clipped_to,value,,
+qpipe.job.hdb_flow_segment_backfill,example_inputs,function,1,
+qpipe.job.hdb_flow_segment_backfill,example_rows,function,1,
+qpipe.job.hdb_flow_segment_backfill,example_window,table,,
+qpipe.job.hdb_flow_segment_backfill,facts,function,1,batch
+qpipe.job.hdb_flow_segment_backfill,fetch,function,2,from_ts to_ts
+qpipe.job.hdb_flow_segment_backfill,handle,value,,
+qpipe.job.hdb_flow_segment_backfill,init,function,1,run_spec
+qpipe.job.hdb_flow_segment_backfill,last_batch,value,,
+qpipe.job.hdb_flow_segment_backfill,last_window,dict,,
+qpipe.job.hdb_flow_segment_backfill,live,value,,
+qpipe.job.hdb_flow_segment_backfill,phase,value,,
+qpipe.job.hdb_flow_segment_backfill,pin,function,1,
+qpipe.job.hdb_flow_segment_backfill,plan,function,1,
+qpipe.job.hdb_flow_segment_backfill,progress,dict,,
+qpipe.job.hdb_flow_segment_backfill,publish,function,1,batch
+qpipe.job.hdb_flow_segment_backfill,quality_check,function,1,batch
+qpipe.job.hdb_flow_segment_backfill,range_from,value,,
+qpipe.job.hdb_flow_segment_backfill,range_to,value,,
+qpipe.job.hdb_flow_segment_backfill,rows,function,3,markouts fit_markouts window
+qpipe.job.hdb_flow_segment_backfill,run,function,1,
+qpipe.job.hdb_flow_segment_backfill,source_version,value,,
+qpipe.job.hdb_flow_segment_backfill,spec,function,1,
 qpipe.job.hdb_fx_markout_wide_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_fx_markout_wide_backfill,cleanup,function,1,
 qpipe.job.hdb_fx_markout_wide_backfill,clipped_to,value,,
@@ -2333,6 +2427,20 @@ qpipe.source.hdb_executions,source_name,value,,
 qpipe.source.hdb_executions,time_column,value,,
 qpipe.source.hdb_executions,types,value,,
 qpipe.source.hdb_executions,tz,value,,
+qpipe.source.hdb_flow_segment,columns,value,,
+qpipe.source.hdb_flow_segment,complete_through,function,1,h
+qpipe.source.hdb_flow_segment,fixture,function,1,
+qpipe.source.hdb_flow_segment,query,function,3,h range_from range_to
+qpipe.source.hdb_flow_segment,read,function,3,h lo hi
+qpipe.source.hdb_flow_segment,ready,function,3,batch range_from range_to
+qpipe.source.hdb_flow_segment,row_key,value,,
+qpipe.source.hdb_flow_segment,segmentation,value,,
+qpipe.source.hdb_flow_segment,source_name,value,,
+qpipe.source.hdb_flow_segment,spec,function,1,
+qpipe.source.hdb_flow_segment,supporting,dict,,
+qpipe.source.hdb_flow_segment,time_column,value,,
+qpipe.source.hdb_flow_segment,types,value,,
+qpipe.source.hdb_flow_segment,tz,value,,
 qpipe.source.hdb_fx_markouts,batch_read,dict,,
 qpipe.source.hdb_fx_markouts,columns,value,,
 qpipe.source.hdb_fx_markouts,complete_through,function,1,h

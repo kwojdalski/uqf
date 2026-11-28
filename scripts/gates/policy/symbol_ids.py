@@ -48,8 +48,13 @@ ALLOWED: dict[tuple[str, str], str] = {
         "eq_markout",
         "fx_markout",
         "fx_markout_wide",
+        "flow_segment",
     )
 }
+ALLOWED[("flow_segment", "model_id")] = (
+    "names a fitted model's write-once snapshot - one per window assigned, a handful a day, "
+    "never one per row"
+)
 
 #: English words that end in `id` and are not identifiers.
 WORDS = frozenset(
