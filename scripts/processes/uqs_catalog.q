@@ -221,3 +221,7 @@ surface:{[]
     "The segment a trade (or a venue or sym) was assigned by markout behaviour: informed, uninformed, fast_reverting, noise or mixed, with its distance to the segment's centroid, confidence, and the model and configuration that made it - a row per entity and window";
 .qcat.unbounded[`flow_segment]:
     "a row per trade assigned, at most one per trade in the markout dataset it reads - a day of crypto markouts is a few hundred thousand trades; the fit window's models live in config snapshots, not here";
+.qcat.describe[`reference_price]:
+    "A reference price: the market's price for one instrument at one instant under a rule of the definition (source_time is the instant, rule the rule that produced it, config_id the definition's version) - a row per book change, grid tick or throttled interval";
+.qcat.unbounded[`reference_price]:
+    "one row per instant a definition's rules produce: at most one a second for a grid rule, one a book change for an events rule - a day of a few instruments is thousands to hundreds of thousands of rows";

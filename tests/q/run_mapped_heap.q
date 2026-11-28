@@ -23,6 +23,14 @@
 /   compress <dir> <rows> <executions>  compresses every column of every market_data partition (gzip, block 17, level 6: the policy's
 /                                    own for market_data) - run it between build and measure_match to measure the compressed case
 / .
+/ And one for a reference price over a trailing window (#3009):
+/   measure_refprice <dir> <rows> <instants>
+/                                    the rows of a reference price - twap_mid of the last five seconds, one row a second for <instants>
+/                                    seconds from 10:00 - read from the mapped partitions in `cap`-row chunks, held, and printed as
+/                                      RESULT|rows|instants|heap added|peak added|mapped|rows produced|window rows read|resident set added
+/                                    The heap and the resident set follow the instants produced; the market's rows enter only as
+/                                    the window rows the bisections found (the last field), never as a copy of a column.
+/ .
 / And one for the reference variants (#2289):
 /   measure_variants <dir> <rows> <executions> <variants> <selects>
 /                                    the batch priced under <variants> declared variants (vwap at a quantity each, three combines) whose
@@ -257,6 +265,22 @@ if[mode=`measure_copy;
     exit 0];
 / the stand-in handle runs each query here, as the HDB would
 h:{value x};
+
+if[mode=`measure_refprice;
+    .qetl.refprice.define[`heap_ref;`sym`rules!(`EURUSD;([] days:enlist `all; from:enlist 00:00; to:enlist 24:00; venues:enlist `all;
+        method:enlist `twap_mid; window:enlist 0D00:00:05; every:enlist 0D00:00:01; stale:enlist 0D00:01:00))];
+    .qetl.refprice.cap:20000;
+    rss:{1024*"J"$first system "ps -o rss= -p ",string .z.i};
+    from_t:(`timestamp$day)+36000000000000;
+    .Q.gc[];
+    u0:used[];
+    p0:rss[];
+    pk0:peak[];
+    r0:.qetl.mapped.win.rows_read;
+    out:.qetl.refprice.rows[`heap_ref;.qetl.refprice.hdb h;from_t;from_t+`timespan$1000000000*execs];
+    .Q.gc[];
+    -1 "RESULT|",("|" sv string (rows;execs;used[]-u0;peak[]-pk0;mapped[];count out;.qetl.mapped.win.rows_read-r0;rss[]-p0));
+    exit 0];
 
 / <variants> variants over the batch: gather once, evaluate all.
 if[mode=`measure_variants;

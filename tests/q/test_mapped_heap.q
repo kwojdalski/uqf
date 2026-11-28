@@ -36,7 +36,8 @@
     if[(m like "measure*") and 0=count line; '"run_mapped_heap ",m,": no result - ",last out];
     if[0=count line; :()!()];
     f:"|" vs line;
-    `rows`execs`used`peak`mapped`out!"J"$1_f}
+    v:"J"$1_f;
+    (`rows`execs`used`peak`mapped`out`reads`rss (til count v))!v}
 
 / A scratch HDB directory, removed after.
 .qt.qetl.mapped.heap.scratch:{[] first system "mktemp -d"}
@@ -108,3 +109,23 @@
     .qunit.assertTrue[(small`out)>0.9*1000;"nearly every probe found trades in its window, so the read did something: ",string small`out];
     .qunit.assertTrue[(big`used)<(1.25*small`used)+1000000;"ten times the trades, the same heap: ",string[small`used]," -> ",string big`used];
     .qunit.assertTrue[(copy`used)>10*big`used;"a where beyond the date copies the columns it names - the control that could have failed: ",string[big`used]," against ",string copy`used]};
+
+/ The heap of a reference price over a trailing window (#3009): <instants> rows, one a second, each a twap of the last five seconds
+/ across the venues, read from the mapped partitions in chunks of `cap` rows. reads is the window rows the bisections found.
+.qt.qetl.mapped.heap.refprice_run:{[rows;instants]
+    dir:.qt.qetl.mapped.heap.scratch[];
+    .qt.qetl.mapped.heap.child[`build;dir;rows;100];
+    r:.qt.qetl.mapped.heap.child[`measure_refprice;dir;rows;instants];
+    system "rm -rf ",dir;
+    r}
+
+.qt.qetl.mapped.heap.test_a_reference_prices_heap_follows_the_instants_produced_and_not_the_market:{[t]
+    n:.qt.qetl.mapped.heap.rows[];
+    small:.qt.qetl.mapped.heap.refprice_run[n;1000];
+    big:.qt.qetl.mapped.heap.refprice_run[10*n;1000];
+    more:.qt.qetl.mapped.heap.refprice_run[n;4000];
+    .qunit.assertEquals[(small`out;big`out;more`out);1000 1000 4000;"one row an instant"];
+    .qunit.assertTrue[(big`reads)>small`reads;"the big market's windows hold more books: ",string[small`reads]," -> ",string big`reads];
+    .qunit.assertTrue[(big`used)<(1.25*small`used)+1000000;"ten times the market, the same heap: ",string[small`used]," -> ",string big`used];
+    .qunit.assertTrue[(big`peak)<=(small`peak)+16777216;"nor its high-water mark: a copy of a venue's rows would show: ",string[small`peak]," -> ",string big`peak];
+    .qunit.assertTrue[(more`used)>2.5*small`used;"four times the instants, more heap: ",string[small`used]," -> ",string more`used]}

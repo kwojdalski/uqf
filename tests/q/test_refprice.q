@@ -1,0 +1,368 @@
+/ test_refprice.q - reference prices from market data, by time regime (src/etl/core/refprice.q, .qetl.refprice, #3009).
+/ .
+/ What is held here, against the issue's acceptance list:
+/ .
+/   coverage                  a gap and an overlap are refused at declaration, by name, with the reference policy engine's message; so are a
+/                             rule table that does not make sense
+/   regime switch             the weekend rule (the first venue's twap) on Saturday and the weekday rule (every venue's median) on
+/                             Friday, switching at 00:00 UTC; a window straddling the switch is priced by the rule of its END instant
+/   every                     events, a clock-aligned grid (null when stale) and throttled, each against a brute force written here
+/                             in the plainest way
+/   missing data              a venue without a recent book gives null, never another venue's price - unless a fallback is declared
+/   time zones                the rule table is read on the zone's wall clock, DST included; the grid restarts at each local midnight
+/   config_id                 content-addressed: a changed rule is a new id
+/   live and backfill         the live job's steps, the memory reader and the HDB's reader give the same rows from the same books
+/ .
+/ #3002's consolidated combines are not on this branch: the weekday rule's "consolidated" price is variant median_top (the median of
+/ each venue's top of book), registered by the starter pack.
+
+.qt.qetl.refprice.setUp_fresh:{[] .qt.qetl.refprice.forget[]}
+
+.qt.qetl.refprice.tearDown_fresh:{[] .qt.qetl.refprice.forget[]}
+
+/ Take every definition this suite made, and what each registered, back out of the registries.
+.qt.qetl.refprice.forget:{[]
+    names:key .qetl.refprice.defs;
+    `.qetl.refprice.defs set (`symbol$())!();
+    ps:`$"refprice.",/:string names;
+    `.qetl.reference.policies set (key[.qetl.reference.policies] except ps)#.qetl.reference.policies;
+    gone:key[.qetl.reference.variants] where string[key .qetl.reference.variants] like "refprice.*";
+    `.qetl.reference.variants set (key[.qetl.reference.variants] except gone)#.qetl.reference.variants;}
+
+.qt.qetl.refprice.order:`sym`source`source_time
+
+/ One rule row: every day, all day, every venue, variant #1 on every book change - with the overrides given.
+.qt.qetl.refprice.rule_row:{[i;ov]
+    r:`rule_id`days`from`to`venues`method`window`every`throttle`stale`fallback`params!(`$"r",string 1+i;`all;00:00;24:00;`all;`best_top;0D;0D;0D;0D00:00:10;`symbol$();());
+    / key by key: joining dictionaries whose values are a mix of lists and atoms is not implemented on every q
+    @[r;key ov;:;value ov]}
+
+/ A rule table of one row: the i'th rule's.
+.qt.qetl.refprice.rule_at:{[i;ov]
+    r:.qt.qetl.refprice.rule_row[i;ov];
+    flip (key r)!enlist each value r}
+
+/ A rule table of one rule.
+.qt.qetl.refprice.rule:{[ov] .qt.qetl.refprice.rule_at[0;ov]}
+
+/ A rule table from a list of rules, each a dictionary of overrides: their rows in order, default rule_ids by position.
+.qt.qetl.refprice.rules:{[overs]
+    raze {[overs;i] .qt.qetl.refprice.rule_at[i;overs i]}[overs] each til count overs}
+
+/ Books of the arranged table a reader reads, as (venue; time; bid; ask) rows for BTC.
+.qt.qetl.refprice.books:{[rows]
+    .qetl.mapped.arrange[.qt.qetl.refprice.order;([] sym:(count rows)#`BTC; source:rows[;0]; source_time:rows[;1]; bid:rows[;2]; ask:rows[;3]; clock:(count rows)#`venue)]}
+
+.qt.qetl.refprice.at:{[d;sec] d+"n"$1000000000*sec}
+
+/ The rows of a definition over a range, from a buffer.
+.qt.qetl.refprice.over:{[name;b;from_t;to_t] .qetl.refprice.rows[name;.qetl.refprice.memory b;from_t;to_t]}
+
+/ ---------------------------------------------------------------- coverage, refused at declaration
+
+.qt.qetl.refprice.test_a_gap_in_the_week_is_refused_by_name:{[t]
+    wk:.qt.qetl.refprice.rule `days`rule_id!(`weekdays;`weekday);
+    .qunit.assertThrows[.qetl.refprice.define[`gap];`sym`rules!(`BTC;wk);"reference_policy: refprice.gap: no rule covers BTC on sat 00:00-24:00";"a definition with no rule for the weekend"];
+    part:.qt.qetl.refprice.rules (`days`rule_id`to!(`all;`morning;12:00);`days`rule_id`from!(`all;`afternoon;12:30));
+    .qunit.assertThrows[.qetl.refprice.define[`gap];`sym`rules!(`BTC;part);"reference_policy: refprice.gap: no rule covers BTC on sat 12:00-12:30";"and a half hour in every day is found"];
+    .qunit.assertFalse[`gap in key .qetl.refprice.defs;"nothing is registered"]};
+
+.qt.qetl.refprice.test_an_overlap_in_the_week_is_refused_by_name:{[t]
+    two:.qt.qetl.refprice.rules (`rule_id`days!(`alpha;`all);`rule_id`days`from!(`beta;`weekdays;12:00));
+    .qunit.assertThrows[.qetl.refprice.define[`clash];`sym`rules!(`BTC;two);"reference_policy: refprice.clash: rules alpha, beta tie at priority 0 for BTC on mon 12:00-24:00";"two rules matching Monday afternoon"];
+    .qunit.assertFalse[`clash in key .qetl.refprice.defs;"nothing is registered"]};
+
+.qt.qetl.refprice.test_a_rule_table_that_does_not_make_sense_is_refused_with_the_rule_named:{[t]
+    r:.qt.qetl.refprice.rule;
+    spec:{[x] `sym`rules!(`BTC;x)};
+    .qunit.assertThrows[.qetl.refprice.define[`refused];spec r enlist[`method]!enlist `nope;"refprice: refused: r1 method nope is neither a registered variant nor a window method*";"an unknown method"];
+    .qunit.assertThrows[.qetl.refprice.define[`refused];spec r `method`window!(`twap_mid;0D);"refprice: refused: r1 method twap_mid is a window method and needs a window above zero";"a window method with no window"];
+    .qunit.assertThrows[.qetl.refprice.define[`refused];spec r enlist[`window]!enlist 0D00:00:05;"refprice: refused: r1 method best_top is the price at an instant: its window must be 0D*";"a variant with a window"];
+    .qunit.assertThrows[.qetl.refprice.define[`refused];spec r `every`throttle!(0D00:00:01;0D00:00:05);"refprice: refused: r1 has both every*";"a grid and a throttle at once"];
+    .qunit.assertThrows[.qetl.refprice.define[`refused];spec r enlist[`venues]!enlist `all`a;"refprice: refused: r1 venues names `all inside a list*";"`all inside a list of venues"];
+    .qunit.assertThrows[.qetl.refprice.define[`refused];spec r `method`window`params!(`twap_mid;0D00:00:05;enlist[`qty]!enlist 1f);"refprice: refused: r1 twap_mid takes no parameters";"a parameter a window method does not take"];
+    .qunit.assertThrows[.qetl.refprice.define[`refused];spec update bogus:1 from r ()!();"refprice: refused: rules has the column bogus*";"a column a rule does not take"];
+    .qunit.assertThrows[.qetl.refprice.define[`refused];spec delete window from r ()!();"refprice: refused: rules lack the column window";"a missing column"];
+    .qunit.assertThrows[.qetl.refprice.define[`refused];`sym`tz`rules!(`BTC;`$"Europe/London";r ()!());"*no zone table loaded, and Europe/London needs one*";"a zone with no zone table is refused, not approximated"];
+    .qunit.assertThrows[.qetl.refprice.define[`refused];spec r enlist[`rule_id]!enlist `;"refprice: refused: every rule_id must be a non-null symbol";"a null rule_id"];
+    .qunit.assertThrows[.qetl.refprice.define[`refused];spec r `days`from!(`funday;00:00);"reference_policy: refprice.refused.r1: unknown weekday funday*";"an unknown weekday, in the policy engine's words"]};
+
+/ ---------------------------------------------------------------- the regime switch
+
+/ A Binance-like first venue and two others, around the Friday-Saturday midnight of 2026.09.18/19: the books and the definition.
+.qt.qetl.refprice.switch_books:{[]
+    f:2026.09.18D23:59:58;
+    .qt.qetl.refprice.books (
+        (`binance_spot;f;100f;102f);(`venue_b;.qt.qetl.refprice.at[f;0.5];200f;202f);
+        (`binance_spot;.qt.qetl.refprice.at[f;1];102f;104f);(`venue_b;.qt.qetl.refprice.at[f;1.5];202f;204f);
+        (`binance_spot;.qt.qetl.refprice.at[f;2];104f;106f);(`binance_spot;.qt.qetl.refprice.at[f;3];106f;108f);
+        (`venue_b;.qt.qetl.refprice.at[f;3];300f;302f);(`binance_spot;.qt.qetl.refprice.at[f;4];108f;110f))}
+
+.qt.qetl.refprice.switch_rules:{[]
+    .qt.qetl.refprice.rules (
+        `rule_id`days`venues`method`window`every!(`weekend;`sat`sun;`binance_spot;`twap_mid;0D00:00:02;0D00:00:01);
+        `rule_id`days`method!(`weekday;`weekdays;`median_top))}
+
+.qt.qetl.refprice.test_the_weekend_is_one_venues_twap_and_the_weekday_every_venues_median_and_a_window_across_the_switch_is_priced_by_its_end:{[t]
+    .qetl.refprice.define[`btc_ref;`sym`rules!(`BTC;.qt.qetl.refprice.switch_rules[])];
+    r:.qt.qetl.refprice.over[`btc_ref;.qt.qetl.refprice.switch_books[];2026.09.18D23:59:58;2026.09.19D00:00:05];
+    sat:select from r where source_time>=2026.09.19D00:00:00;
+    .qunit.assertEquals[(select from r where source_time<2026.09.19D00:00:00)`rule;4#`weekday;"Friday's rows are the weekday rule's: every venue's book changes"];
+    / one row a second from midnight, each the twap of its two seconds of the first venue alone
+    .qunit.assertEquals[sat`source_time;.qt.qetl.refprice.at[2026.09.19D00:00:00;0 1 2 3 4];"a grid of one second from midnight"];
+    .qunit.assertEquals[sat`rule;5#`weekend;"under the weekend rule"];
+    / 00:00:00 straddles the switch: its window [Fri 23:59:58, 00:00:00] holds binance's 100/102 then 102/104 for a second each - venue_b's Friday books do not enter
+    .qunit.assertEquals[sat`bid;101 103 105 107 108f;"twap of binance's last two seconds: 100,102 | 102,104 | 104,106 ..."];
+    .qunit.assertEquals[sat`ask;103 105 107 109 110f;"the asks the same"];
+    .qunit.assertEquals[sat`mid;102 104 106 108 109f;"and the mids"]};
+
+.qt.qetl.refprice.test_the_weekday_rule_prices_each_instant_by_every_venue_in_force:{[t]
+    .qetl.refprice.define[`btc_ref;`sym`rules!(`BTC;.qt.qetl.refprice.switch_rules[])];
+    r:.qt.qetl.refprice.over[`btc_ref;.qt.qetl.refprice.switch_books[];2026.09.18D23:59:58;2026.09.19D00:00:00];
+    / 23:59:58.0 binance alone 100/102; .5 venue_b joins 200/202: medians 150/152; 59.0 binance 102/104: 151/153; 59.5 venue_b 202/204: 152/154
+    .qunit.assertEquals[r`bid;100 150 151 152f;"the median of each venue's latest bid"];
+    .qunit.assertEquals[r`ask;102 152 153 154f;"and ask"];
+    .qunit.assertEquals[r`mid;101 151 152 153f;"and of their mids"]};
+
+.qt.qetl.refprice.test_the_rule_and_the_config_id_are_on_every_row:{[t]
+    id:.qetl.refprice.define[`btc_ref;`sym`rules!(`BTC;.qt.qetl.refprice.switch_rules[])];
+    r:.qt.qetl.refprice.over[id;.qt.qetl.refprice.switch_books[];2026.09.18D23:59:58;2026.09.19D00:00:05];
+    .qunit.assertEquals[cols r;`source_time`sym`definition`bid`ask`mid`rule`config_id;"the output's columns"];
+    .qunit.assertEquals[distinct r`definition;enlist `btc_ref;"the definition's name"];
+    .qunit.assertEquals[distinct r`config_id;enlist (.qetl.refprice.def id)`config_id;"the definition's version"];
+    .qunit.assertEquals[distinct r`rule;`weekday`weekend;"the rules that produced them"]};
+
+/ ---------------------------------------------------------------- every, against a brute force
+
+/ Two venues' books across two minutes of 2026.09.17, quoted irregularly; no null side.
+.qt.qetl.refprice.every_books:{[]
+    s:2026.09.17D10:00:00;
+    .qt.qetl.refprice.books (
+        (`x;.qt.qetl.refprice.at[s;0.5];100f;102f);(`y;.qt.qetl.refprice.at[s;1];101f;103f);(`x;.qt.qetl.refprice.at[s;3];100.5;102.5);
+        (`x;.qt.qetl.refprice.at[s;9];99f;101f);(`y;.qt.qetl.refprice.at[s;9];98f;100f);(`y;.qt.qetl.refprice.at[s;14];99f;101f);
+        (`x;.qt.qetl.refprice.at[s;21];100f;102f);(`y;.qt.qetl.refprice.at[s;22];100.5;102.5);(`x;.qt.qetl.refprice.at[s;24];100.5;102.5);
+        (`y;.qt.qetl.refprice.at[s;31];97f;99f);(`x;.qt.qetl.refprice.at[s;38];97.5;99.5);(`x;.qt.qetl.refprice.at[s;75];96f;98f))}
+
+/ The best price across the venues at t by the plain definition: the highest bid and lowest ask of the latest book of each venue no older
+/ than stale, and their mid; three nulls when no venue qualifies.
+.qt.qetl.refprice.brute_best:{[b;venues;t;stale]
+    bids:();
+    asks:();
+    k:0;
+    while[k<count venues;
+        r:select from b where source=venues k, source_time<=t;
+        if[count r; if[stale>=t-last r`source_time; bids,:last r`bid; asks,:last r`ask]];
+        k+:1];
+    $[count bids; (max bids;min asks;0.5*(max bids)+min asks); 3#0n]}
+
+/ The instants of each mode over [from, to) by the plain definition. Events: the venues' book times. Grid: every multiple of the interval
+/ from midnight. Throttled: the last book time in each interval of that grid.
+.qt.qetl.refprice.brute_instants:{[b;venues;mode;iv;from_t;to_t]
+    ev:asc distinct exec source_time from b where source in venues, source_time>=from_t, source_time<to_t;
+    if[mode=`events; :ev];
+    midnight:`timestamp$`date$from_t;
+    if[mode=`grid; :{[m;iv;f;t] ts:m+iv*til 1+("j"$t-m) div "j"$iv; ts where (ts>=f) and ts<t}[midnight;iv;from_t;to_t]];
+    bucket:{[m;iv;x] m+iv*("j"$x-m) div "j"$iv}[midnight;iv] each ev;
+    ev where bucket<>next bucket}
+
+.qt.qetl.refprice.test_events_are_every_book_change_on_the_rules_venues:{[t]
+    b:.qt.qetl.refprice.every_books[];
+    f:2026.09.17D10:00:00;
+    to:2026.09.17D10:01:30;
+    .qetl.refprice.define[`ev_all;`sym`rules!(`BTC;.qt.qetl.refprice.rule[()!()])];
+    r:.qt.qetl.refprice.over[`ev_all;b;f;to];
+    want:.qt.qetl.refprice.brute_instants[b;`x`y;`events;0D;f;to];
+    .qunit.assertEquals[r`source_time;want;"one row at each change of any venue's book, a time two venues share once"];
+    px:{[b;t] last .qt.qetl.refprice.brute_best[b;`x`y;t;0D00:00:10]}[b] each want;
+    .qunit.assertEquals[r`mid;px;"each the best price across the venues in force"];
+    .qetl.refprice.define[`ev_x;`sym`rules!(`BTC;.qt.qetl.refprice.rule[`venues`method`stale!(`x;`best_top;0D00:00:10)])];
+    rx:.qt.qetl.refprice.over[`ev_x;b;f;to];
+    .qunit.assertEquals[rx`source_time;.qt.qetl.refprice.brute_instants[b;enlist `x;`events;0D;f;to];"a rule's venues are the changes that count"];
+    .qunit.assertEquals[rx`mid;{[b;t] last .qt.qetl.refprice.brute_best[b;enlist `x;t;0D00:00:10]}[b] each rx`source_time;"and the prices are the venue's alone"]};
+
+.qt.qetl.refprice.test_a_grid_is_the_clock_aligned_ticks_with_null_where_the_venues_are_stale:{[t]
+    b:.qt.qetl.refprice.every_books[];
+    f:2026.09.17D10:00:00;
+    to:2026.09.17D10:01:30;
+    .qetl.refprice.define[`grid;`sym`rules!(`BTC;.qt.qetl.refprice.rule[`every`stale!(0D00:00:10;0D00:00:07)])];
+    r:.qt.qetl.refprice.over[`grid;b;f;to];
+    want:.qt.qetl.refprice.brute_instants[b;`x`y;`grid;0D00:00:10;f;to];
+    .qunit.assertEquals[r`source_time;want;"a row at every multiple of ten seconds from midnight, 9 of them in 90s"];
+    px:{[b;t] last .qt.qetl.refprice.brute_best[b;`x`y;t;0D00:00:07]}[b] each want;
+    .qunit.assertEquals[r`mid;px;"each the state at or before the tick"];
+    .qunit.assertTrue[any null r`mid;"and the ticks after the last book have no price: the books are stale, and there is still a row"];
+    .qunit.assertEquals[(r`source_time) where null r`mid;.qt.qetl.refprice.at[2026.09.17D10:00:00;0 50 60 70];"no book at 10:00:00, and from 10:00:50 the last (10:00:38) is more than seven seconds old; at 10:01:20 x has quoted again"]};
+
+.qt.qetl.refprice.test_a_throttle_is_the_last_change_in_each_interval:{[t]
+    b:.qt.qetl.refprice.every_books[];
+    f:2026.09.17D10:00:00;
+    to:2026.09.17D10:01:30;
+    .qetl.refprice.define[`thr;`sym`rules!(`BTC;.qt.qetl.refprice.rule[`throttle`stale!(0D00:00:10;0D00:00:10)])];
+    r:.qt.qetl.refprice.over[`thr;b;f;to];
+    want:.qt.qetl.refprice.brute_instants[b;`x`y;`throttled;0D00:00:10;f;to];
+    .qunit.assertEquals[r`source_time;want;"one row an interval that saw a change: its last"];
+    .qunit.assertEquals[r`source_time;.qt.qetl.refprice.at[f;9 14 24 38 75];"changes at 0.5 1 3 9 | 14 | 21 22 24 | 31 38 | 75: the last of each of the five intervals that saw one"]};
+
+.qt.qetl.refprice.test_a_throttled_range_cut_anywhere_is_the_same_rows:{[t]
+    b:.qt.qetl.refprice.every_books[];
+    f:2026.09.17D10:00:00;
+    .qetl.refprice.define[`thr;`sym`rules!(`BTC;.qt.qetl.refprice.rule[`throttle`stale!(0D00:00:10;0D00:00:10)])];
+    whole:.qt.qetl.refprice.over[`thr;b;f;f+0D00:01:30];
+    / cut in the middle of an interval, the second piece read from the cut: no interval is split
+    cut1:.qt.qetl.refprice.over[`thr;b;f;f+0D00:00:25];
+    cut2:.qt.qetl.refprice.over[`thr;b;f+0D00:00:25;f+0D00:01:30];
+    .qunit.assertEquals[cut1,cut2;whole;"a range cut at 10:00:25 gives the whole range's rows, the interval around the cut produced once"]};
+
+.qt.qetl.refprice.test_each_rule_of_a_definition_has_its_own_every:{[t]
+    b:.qt.qetl.refprice.every_books[];
+    f:2026.09.17D10:00:00;
+    / events until 10:00:30, then a grid of ten seconds, by time of day
+    rules:.qt.qetl.refprice.rules (`rule_id`to`stale!(`early;10:00:30;0D00:00:10);`rule_id`from`every`stale!(`late;10:00:30;0D00:00:10;0D00:00:10));
+    .qetl.refprice.define[`mixed;`sym`rules!(`BTC;rules)];
+    r:.qt.qetl.refprice.over[`mixed;b;f;f+0D00:01:00];
+    early:select from r where rule=`early;
+    late:select from r where rule=`late;
+    .qunit.assertEquals[early`source_time;.qt.qetl.refprice.brute_instants[b;`x`y;`events;0D;f;f+0D00:00:30];"events before the switch"];
+    .qunit.assertEquals[late`source_time;.qt.qetl.refprice.at[f;30 40 50];"and the grid's ticks from it"]};
+
+/ ---------------------------------------------------------------- missing data
+
+.qt.qetl.refprice.test_a_venue_without_a_recent_book_is_null_and_never_another_venues_price:{[t]
+    / x quotes at 10:00:00 and nothing after; y quotes at 10:00:00 and 10:00:20
+    s:2026.09.17D10:00:00;
+    b:.qt.qetl.refprice.books ((`x;s;100f;102f);(`y;s;200f;202f);(`y;.qt.qetl.refprice.at[s;20];201f;203f));
+    rule:.qt.qetl.refprice.rule[`venues`every`stale!(`x;0D00:00:10;0D00:00:05)];
+    .qetl.refprice.define[`only_x;`sym`rules!(`BTC;rule)];
+    r:.qt.qetl.refprice.over[`only_x;b;s;s+0D00:00:30];
+    .qunit.assertEquals[r`mid;enlist[101f],2#0n;"x's own book at 10:00:00; then null - y is quoting, and is not x"];
+    .qetl.refprice.define[`with_fallback;`sym`rules!(`BTC;update fallback:enlist `y from rule)];
+    f:.qt.qetl.refprice.over[`with_fallback;b;s;s+0D00:00:30];
+    .qunit.assertEquals[f`mid;101 0n 202f;"with y declared as the fallback: x while it quotes, y's price when x has none (10:00:10 y is stale too)"];
+    w:.qt.qetl.refprice.rule[`venues`method`window`every`stale!(`x;`twap_mid;0D00:00:04;0D00:00:10;0D00:00:05)];
+    .qetl.refprice.define[`only_x_twap;`sym`rules!(`BTC;w)];
+    tw:.qt.qetl.refprice.over[`only_x_twap;b;s;s+0D00:00:30];
+    .qunit.assertEquals[tw`mid;enlist[101f],2#0n;"a window method is the same: x's window price, then null, never y's"]};
+
+/ ---------------------------------------------------------------- time zones
+
+.qt.qetl.refprice.with_zones:{[f;args]
+    had:.qetl.source.zone_table;
+    hadn:.qetl.source.zone_names;
+    .qetl.source.load_zone_table "lib/torq/config/tzinfo";
+    r:@[f;args;{[e] `threw,e}];
+    .qetl.source.zone_table:had;
+    .qetl.source.zone_names:hadn;
+    if[`threw~first r; 'last r];
+    r}
+
+.qt.qetl.refprice.test_the_rule_table_is_read_on_the_zones_wall_clock_dst_included:{[t]
+    .qt.qetl.refprice.with_zones[{[x]
+        rules:.qt.qetl.refprice.rules (`rule_id`to!(`day;17:00);`rule_id`from!(`evening;17:00));
+        ny:`$"America/New_York";
+        .qetl.refprice.define[`ny_ref;`sym`tz`rules!(`BTC;ny;rules)];
+        d:.qetl.refprice.def `ny_ref;
+        / 17:00 in New York is 22:00 UTC in winter (EST, UTC-5) and 21:00 UTC in summer (EDT, UTC-4)
+        winter:.qetl.refprice.rule_at[d;2026.01.15D21:59:59 2026.01.15D22:00:00];
+        summer:.qetl.refprice.rule_at[d;2026.07.15D20:59:59 2026.07.15D21:00:00];
+        .qunit.assertEquals[winter;`day`evening;"winter: the evening begins at 22:00 UTC"];
+        .qunit.assertEquals[summer;`day`evening;"summer: at 21:00 UTC"]};::]};
+
+.qt.qetl.refprice.test_a_grid_restarts_at_each_local_midnight_and_a_dst_day_keeps_its_spacing:{[t]
+    .qt.qetl.refprice.with_zones[{[x]
+        ny:`$"America/New_York";
+        / 2026.03.08 is the day clocks went forward in New York: it begins at 05:00 UTC and is 23 hours long, the next begins at 04:00 UTC
+        ticks:.qetl.refprice.ticks[ny;0D06;2026.03.08D00:00:00;2026.03.09D12:00:00];
+        .qunit.assertEquals[ticks;2026.03.08D05:00:00 2026.03.08D11:00:00 2026.03.08D17:00:00 2026.03.08D23:00:00 2026.03.09D04:00:00 2026.03.09D10:00:00;
+            "six hours apart from each local midnight, the 23-hour day's last tick at 23:00 UTC and the next day's first at its own midnight"];
+        .qunit.assertEquals[.qetl.refprice.floor_tick[ny;0D06;enlist 2026.03.09D09:59:59];enlist 2026.03.09D04:00:00;"the tick at or before an instant is on that local day's grid"];
+        utc:.qetl.refprice.ticks[`UTC;0D00:15;2026.09.17D10:07:00;2026.09.17D11:00:00];
+        .qunit.assertEquals[utc;2026.09.17D10:15:00 2026.09.17D10:30:00 2026.09.17D10:45:00;"in UTC the multiples of the interval from 00:00"]};::]};
+
+/ ---------------------------------------------------------------- config_id
+
+.qt.qetl.refprice.test_the_config_id_is_content_addressed:{[t]
+    base:.qt.qetl.refprice.switch_rules[];
+    a:.qetl.refprice.define[`cfg;`sym`rules!(`BTC;base)];
+    id:(.qetl.refprice.def a)`config_id;
+    .qetl.refprice.define[`cfg;`sym`rules!(`BTC;reverse base)];
+    .qunit.assertEquals[(.qetl.refprice.def `cfg)`config_id;id;"the order the rules are declared in changes nothing, nor does declaring again"];
+    .qunit.assertTrue[(string id) like "refprice_*";"the id names its kind"];
+    wider:update window:0D00:00:03 from base where method=`twap_mid;
+    .qetl.refprice.define[`cfg;`sym`rules!(`BTC;wider)];
+    .qunit.assertTrue[((.qetl.refprice.def `cfg)`config_id)<>id;"a changed window is another id"];
+    venues:.qt.qetl.refprice.rules (
+        `rule_id`days`venues`method`window`every!(`weekend;`sat`sun;`binance_spot`venue_b;`twap_mid;0D00:00:02;0D00:00:01);
+        `rule_id`days`method!(`weekday;`weekdays;`median_top));
+    .qetl.refprice.define[`cfg;`sym`rules!(`BTC;venues)];
+    .qunit.assertTrue[((.qetl.refprice.def `cfg)`config_id)<>id;"and a changed venue"];
+    .qetl.refprice.define[`cfg2;`sym`rules!(`BTC;base)];
+    .qunit.assertTrue[((.qetl.refprice.def `cfg2)`config_id)<>id;"and the name is part of it: two definitions never share an id"]};
+
+/ ---------------------------------------------------------------- live and backfill
+
+/ Run f . args with `market_data` standing in for the mapped table, and put the root back.
+.qt.qetl.refprice.with_market:{[md;f;args]
+    had:$[`market_data in key `.; (1b;get `market_data); (0b;::)];
+    `market_data set md;
+    r:.[f;args;{[e] `threw,e}];
+    $[first had; `market_data set last had; ![`.;();0b;enlist `market_data]];
+    if[`threw~first r; 'last r];
+    r}
+
+/ The ten minutes of 2026.09.19 (a Saturday) the equivalence test reads: two venues' books every few seconds.
+.qt.qetl.refprice.sat_books:{[]
+    system "S 3";
+    n:400;
+    t:2026.09.19D10:00:00+"n"$1000000*asc n?180000;
+    px:100+"f"$n?5;
+    ([] sym:n#`BTC; source:n?`x`y; source_time:t; bid:px; ask:px+1; clock:n#`venue)}
+
+.qt.qetl.refprice.sat_rules:{[]
+    .qt.qetl.refprice.rules (
+        `rule_id`to`stale!(`events;10:01;0D00:00:20);
+        `rule_id`from`to`method`window`every`stale!(`grid;10:01;10:02;`twap_mid;0D00:00:05;0D00:00:05;0D00:00:20);
+        `rule_id`from`to`method`window`every`stale`params!(`ewma;10:02;10:02:30;`ewma_mid;0D00:00:10;0D00:00:05;0D00:00:20;enlist[`halflife]!enlist 0D00:00:03);
+        `rule_id`from`method`throttle`stale!(`throttled;10:02:30;`median_top;0D00:00:10;0D00:00:20))}
+
+.qt.qetl.refprice.test_the_memory_reader_the_hdb_reader_and_the_live_steps_give_the_same_rows:{[t]
+    rows:.qt.qetl.refprice.sat_books[];
+    .qetl.refprice.define[`eq_ref;`sym`rules!(`BTC;.qt.qetl.refprice.sat_rules[])];
+    f:2026.09.19D10:00:00;
+    to:2026.09.19D10:03:00;
+    buffer:.qetl.mapped.arrange[.qt.qetl.refprice.order;rows];
+    mem:.qetl.refprice.rows[`eq_ref;.qetl.refprice.memory buffer;f;to];
+    hdb:.qt.qetl.refprice.with_market[.qt.support.stand_in_market_data rows;{[f;to] .qetl.refprice.rows[`eq_ref;.qetl.refprice.hdb {value x};f;to]};(f;to)];
+    .qunit.assertEquals[distinct mem`rule;`events`grid`ewma`throttled;"every rule produced rows"];
+    .qunit.assertTrue[100<count mem;"enough of them to mean something: ",string count mem];
+    .qunit.assertEquals[hdb;mem;"the HDB's reader, over mapped partitions, gives the memory reader's rows"];
+    / live: the same books in three batches, final through 10:01:00, 10:02:00 and 10:03:00
+    cols_:.qetl.refprice.columns `eq_ref;
+    st:.qetl.refprice.live.start[`eq_ref;f;.qetl.mapped.arrange[.qt.qetl.refprice.order;0#cols_#rows]];
+    cuts:2026.09.19D10:01:00 2026.09.19D10:02:00 2026.09.19D10:03:00;
+    got:0#mem;
+    since:f;
+    k:0;
+    while[k<3;
+        st:.qetl.refprice.live.add[st;cols_#select from rows where source_time>=since, source_time<cuts k];
+        res:.qetl.refprice.live.step[st;cuts k];
+        st:res`state;
+        got,:res`rows;
+        since:cuts k;
+        k+:1];
+    .qunit.assertEquals[got;mem;"the live steps, a batch of books at a time, give the same rows"]};
+
+.qt.qetl.refprice.test_a_live_step_never_produces_an_instant_twice_and_holds_a_throttled_interval_back:{[t]
+    b:.qt.qetl.refprice.every_books[];
+    f:2026.09.17D10:00:00;
+    .qetl.refprice.define[`thr;`sym`rules!(`BTC;.qt.qetl.refprice.rule[`throttle`stale!(0D00:00:10;0D00:00:10)])];
+    cols_:.qetl.refprice.columns `thr;
+    st:.qetl.refprice.live.start[`thr;f;.qetl.mapped.arrange[.qt.qetl.refprice.order;0#cols_#b]];
+    st:.qetl.refprice.live.add[st;cols_#b];
+    a:.qetl.refprice.live.step[st;f+0D00:00:25];
+    / 10:00:25 is inside [20,30): that interval has not ended, so only [0,10) and [10,20) are produced
+    .qunit.assertEquals[a[`rows]`source_time;.qt.qetl.refprice.at[f;9 14];"the intervals that have ended: the last change in [0,10) and in [10,20)"];
+    / the next step, through 10:00:35, produces [20,30) and nothing it produced before
+    c:.qetl.refprice.live.step[a`state;f+0D00:00:35];
+    .qunit.assertEquals[c[`rows]`source_time;enlist .qt.qetl.refprice.at[f;24];"[20,30) now: its last change is 24"];
+    d:.qetl.refprice.live.step[c`state;f+0D00:00:35];
+    .qunit.assertEquals[count d`rows;0;"a step to an instant already reached produces nothing"]};

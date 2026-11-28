@@ -124,6 +124,7 @@ VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "${UQF_ROOT}/src/metadata/metatables.q",
             "${UQF_ROOT}/src/etl/core/mapped_books.q",
             "${UQF_ROOT}/src/etl/core/mapped_depth.q",
+            "${UQF_ROOT}/src/etl/core/mapped_windows.q",
         ),
     ),
     "dqe1": (

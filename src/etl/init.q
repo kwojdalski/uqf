@@ -58,10 +58,12 @@
 \l src/etl/core/mapped_books.q
 \l src/etl/core/mapped_depth.q
 \l src/etl/core/mapped_pointers.q
+\l src/etl/core/mapped_windows.q
 \l src/etl/core/reference_variant.q
 \l src/etl/core/reference_library.q
 \l src/etl/core/variant_run.q
 \l src/etl/core/reference_policy.q
+\l src/etl/core/refprice.q
 \l src/etl/core/compression.q
 \l src/etl/core/run.q
 \l src/etl/core/config_snapshot.q

@@ -9,7 +9,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 [docs/guides/uqs.md](../guides/uqs.md); for the topology diagrams see
 [architecture/stack.md](../architecture/stack.md).
 
-**23 vendored processes** plus **47 uqf processes** — 70 in total. Ports are shown at the default base port 6050; every one is `{KDBBASEPORT}+offset`, so a different base shifts them all together.
+**23 vendored processes** plus **49 uqf processes** — 72 in total. Ports are shown at the default base port 6050; every one is `{KDBBASEPORT}+offset`, so a different base shifts them all together.
 
 ## uqf's own processes
 
@@ -62,6 +62,8 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `crypto_trade_markout1` | 6125 | etl | `processes/torq_stream.q` | `crypto_trade_markout` | `crypto_public_trades`, `market_data` | `crypto_trade_markout` |
 | `hdb_crypto_trade_markout_backfill1` | 6126 | backfill | `processes/torq_backfill.q` | — | — | — |
 | `hdb_flow_segment_backfill1` | 6127 | backfill | `processes/torq_backfill.q` | — | — | — |
+| `reference_price1` | 6128 | etl | `processes/torq_stream.q` | `reference_price` | `market_data` | `reference_price` |
+| `hdb_reference_price_backfill1` | 6129 | backfill | `processes/torq_backfill.q` | — | — | — |
 
 ### Why a row deviates from the defaults
 
@@ -110,6 +112,8 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 - **`crypto_trade_markout1`** — markouts on public crypto trades, in bps against the best mid across venues with the aggressor as the side and no fee, from crypto_public_trades and market_data. Not started with the stack: its inputs come from cryptorust's recorder (with trades_table set) or from cryptomock1 in its place, neither of which starts by default - `uqs start --profile crypto` brings it up with the mock
 - **`hdb_crypto_trade_markout_backfill1`** — bounded: marks out the HDB's public crypto trades against its market_data, into crypto_trade_markout, with the calculation crypto_trade_markout1 applies live
 - **`hdb_flow_segment_backfill1`** — bounded: segments each trade of the HDB's crypto markouts by the shape of its markout curve, into flow_segment, with a model fitted on the week before the window
+- **`reference_price1`** — reference prices from market_data by time regime - the definitions declared with .qetl.refprice.define, each rule's venues and method (a variant at the instant, or a twap, median or ewma over a trailing window) produced on every book change, on a clock grid or throttled; on demand, in no profile, and a definition's history is the backfill's
+- **`hdb_reference_price_backfill1`** — bounded: computes the defined reference prices over a window from the HDB's market_data, with the core reference_price1 runs live, into reference_price; the way to recompute history under a changed definition
 
 ## Tables these processes publish
 
@@ -147,6 +151,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `position` | `plant_tables.q` | `posbook1` |
 | `position_open` | `plant_tables.q` | `posbook1` |
 | `quote` | _vendored_ | `fxfeed1` |
+| `reference_price` | `plant_tables.q` | `reference_price1` |
 | `superbook` | `plant_tables.q` | `superbook1` |
 | `trades` | `plant_tables.q` | `fxtradesfeed1` |
 | `wide_orderbook` | `plant_tables.q` | `widefeed1` |

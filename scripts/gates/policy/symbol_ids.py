@@ -49,6 +49,7 @@ ALLOWED: dict[tuple[str, str], str] = {
         "fx_markout",
         "fx_markout_wide",
         "flow_segment",
+        "reference_price",
     )
 }
 ALLOWED[("flow_segment", "model_id")] = (

@@ -194,6 +194,7 @@ BOUNDED_DATASET_TIME_COLUMNS: dict[str, str] = {
     "fx_markout_wide": "time",
     "imported_trades": "time",
     "order_quality": "time",
+    "reference_price": "time",
     "trades_copy": "time",
 }
 
@@ -214,6 +215,7 @@ BOUNDED_DATASET_INSTRUMENT_COLUMNS: dict[str, str] = {
     "fx_markout_wide": "sym",
     "imported_trades": "sym",
     "order_quality": "book",
+    "reference_price": "sym",
     "trades_copy": "sym",
 }
 
@@ -293,6 +295,10 @@ DAG_PRODUCERS: dict[str, tuple[str, ...]] = {
     "position": ("posbook",),
     "position_open": ("posbook",),
     "quote": ("fx_feed",),
+    "reference_price": (
+        "hdb_reference_price_backfill",
+        "reference_price",
+    ),
     "superbook": ("superbook",),
     "trades": ("fx_trades_feed",),
     "trades_copy": ("hdb_transfer_backfill",),
@@ -314,6 +320,7 @@ SOURCE_TRANSPORTS: dict[str, str] = {
     "hdb_fx_markouts": "ipc",
     "hdb_market_data": "ipc",
     "hdb_orders": "ipc",
+    "hdb_reference_price": "ipc",
     "hdb_transfer": "local",
     "upstream_trades": "ipc",
 }

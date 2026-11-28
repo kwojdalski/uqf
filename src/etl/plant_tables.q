@@ -537,3 +537,10 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / model or label is a different id. src/etl/core/segment_*.q. fill_id is the trade's id, a string (#3010).
 .qetl.plant.flow_segment:([]time:`timestamp$(); source_time:`timestamp$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); entity:`symbol$(); period:`timestamp$(); fit_to:`timestamp$(); segment:`long$(); label:`symbol$(); distance:`float$(); margin:`float$(); confidence:`float$(); n_trades:`long$(); notional:`float$(); size_log:`float$(); aggressor:`float$(); curve_end:`float$(); curve_peak:`float$(); curve_retain:`float$(); model_id:`symbol$(); config_id:`symbol$())
 .qetl.plant.nested[`flow_segment;(enlist `fill_id)!enlist "C"];
+
+/ reference_price1's output, and hdb_reference_price_backfill's (#3009): a reference price of one instrument at one instant, from market data
+/ alone (src/etl/core/refprice.q). source_time is the instant the price is for; `time` is the plant's stamp. rule is the rule of the
+/ definition's rule table that produced the row, config_id the definition's content-addressed version, definition its name. bid, ask and mid
+/ are null where the rule's venues had no book within its staleness. Unkeyed: the key of an instant is (definition; sym; source_time), which
+/ the backfill replaces on.
+.qetl.plant.reference_price:([]time:`timestamp$(); source_time:`timestamp$(); sym:`g#`symbol$(); definition:`symbol$(); bid:`float$(); ask:`float$(); mid:`float$(); rule:`symbol$(); config_id:`symbol$())
