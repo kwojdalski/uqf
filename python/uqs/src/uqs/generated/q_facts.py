@@ -377,26 +377,7 @@ Q_TYPE_NAMES: dict[str, str] = {
 }
 
 #: the names a q cast takes -> q's type characters (#1785)
-Q_TYPE_CHARS: dict[str, str] = {
-    "boolean": "b",
-    "guid": "g",
-    "byte": "x",
-    "short": "h",
-    "int": "i",
-    "long": "j",
-    "real": "e",
-    "float": "f",
-    "char": "c",
-    "symbol": "s",
-    "timestamp": "p",
-    "month": "m",
-    "date": "d",
-    "datetime": "z",
-    "timespan": "n",
-    "minute": "u",
-    "second": "v",
-    "time": "t",
-}
+Q_TYPE_CHARS: dict[str, str] = {v: k for k, v in Q_TYPE_NAMES.items()}
 
 #: q's column attributes, as `attr` and `meta`'s `a` report them (#1785)
 Q_ATTRIBUTES: tuple[str, ...] = (

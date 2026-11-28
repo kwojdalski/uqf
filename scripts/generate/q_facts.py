@@ -180,6 +180,20 @@ def render(
             )
             out.append(f"\n#: {FACTS[name]}\n{name}: dict[str, tuple[str, ...]] = {{{items}}}\n")
             continue
+        names = facts.get("Q_TYPE_NAMES")
+        if (
+            name == "Q_TYPE_CHARS"
+            and isinstance(names, dict)
+            and {v: k for k, v in names.items()} == value
+            and "Q_TYPE_NAMES" in MODULES[out_path][1]
+        ):
+            # the exact inverse of the table above it, so it is derived from it: 22 lines
+            # fewer in a module held to 400, and the two cannot disagree
+            out.append(
+                f"\n#: {FACTS[name]}\n{name}: dict[str, str] = "
+                "{v: k for k, v in Q_TYPE_NAMES.items()}\n"
+            )
+            continue
         if isinstance(value, dict):
             items = ", ".join(f"{json.dumps(k)}: {json.dumps(v)}" for k, v in value.items())
             out.append(f"\n#: {FACTS[name]}\n{name}: dict[str, str] = {{{items}}}\n")
