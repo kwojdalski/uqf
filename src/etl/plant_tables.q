@@ -250,15 +250,26 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / receipt time written into a venue-time column is exactly the lie the clock
 / rule (#1923) refuses. The executions mapping reads a null source_time as
 / "no venue stamp" and falls back to `time` on the `receipt clock.
-.qetl.plant.crypto_trades:([]time:`timestamp$(); source_time:`timestamp$(); sym:`g#`symbol$(); venue:`symbol$(); side:`long$(); trade_price:`float$(); size:`float$(); fee:`float$(); fee_currency:`symbol$(); exchange_fill_id:`symbol$())
+.qetl.plant.crypto_trades:([]time:`timestamp$(); source_time:`timestamp$(); sym:`g#`symbol$(); venue:`symbol$(); side:`long$(); trade_price:`float$(); size:`float$(); fee:`float$(); fee_currency:`symbol$(); exchange_fill_id:())
+.qetl.plant.nested[`crypto_trades;(enlist `exchange_fill_id)!enlist "C"];
 
 / The trades shape src/execution/execution.q's markout family consumes
 / (sym/time/side/trade_price/pip_factor), so posbook1 reads
 / rows off this table with zero reshaping.
+/ UNIQUE IDS ARE STRINGS (#3010): fill_id, exchange_fill_id and request_id are nested
+/ char columns, never symbols. A symbol column is enumerated against the HDB's sym file
+/ and interned in every process's memory, forever; an id that never repeats grows both
+/ with every row. They are strings and not guids because no source's ids are UUIDs: the
+/ FX feed's are order numbers, crypto's are the venue's own text ("binance_spot-1"),
+/ equity's are the broker's execution ids. An empty string is the null id. What to know
+/ when handling one: a single id is a char vector, so compare with ~ never =; a column
+/ of one-character ids built from literals collapses to a char vector, so enlist each.
+/ scripts/gates/policy/symbol_ids.py refuses a new symbol column named like an id.
 / fill_id (#1080) is the fill's identity: unique per fill, so a keyed consumer
 / never collapses two fills that share a time, sym and price. Null in a
 / partition written before the column existed (uqs data check --apply adds it).
-.qetl.plant.trades:([]time:`timestamp$(); sym:`g#`symbol$(); side:`long$(); trade_price:`float$(); size:`float$(); pip_factor:`long$(); fill_id:`symbol$())
+.qetl.plant.trades:([]time:`timestamp$(); sym:`g#`symbol$(); side:`long$(); trade_price:`float$(); size:`float$(); pip_factor:`long$(); fill_id:())
+.qetl.plant.nested[`trades;(enlist `fill_id)!enlist "C"];
 
 / posbook1's output: weighted-average-cost positions, republished onto the
 / tickerplant like mkt_orderbook rather than kept as process-private state.
@@ -283,7 +294,8 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / fill) or `receipt (this stack stamped it on arrival; a polled feed has no
 / venue stamp) - and every mapping sets it; see market_data above for why, for
 / `unknown, and for the column being last.
-.qetl.plant.executions:([]time:`timestamp$(); source_time:`timestamp$(); sym:`g#`symbol$(); venue:`symbol$(); side:`long$(); size:`float$(); price:`float$(); fee:`float$(); fee_ccy:`symbol$(); fill_id:`symbol$(); book:`symbol$(); product:`symbol$(); clock:`symbol$())
+.qetl.plant.executions:([]time:`timestamp$(); source_time:`timestamp$(); sym:`g#`symbol$(); venue:`symbol$(); side:`long$(); size:`float$(); price:`float$(); fee:`float$(); fee_ccy:`symbol$(); fill_id:(); book:`symbol$(); product:`symbol$(); clock:`symbol$())
+.qetl.plant.nested[`executions;(enlist `fill_id)!enlist "C"];
 
 / exec_bars1's output: time bars of `executions` (#946), one row per sym per
 / window [bar_start, bar_start+width), on the fill's source_time. open and close
@@ -418,7 +430,8 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / produced under (horizons, max_age, report_ccy, rate_timing, rates, contract_version, the domain's rules
 / revision - src/etl/core/config_snapshot.q, #1999): a row no longer repeats report_ccy, rate_timing or
 / contract_version. Replaces crypto_execution_quality.
-.qetl.plant.crypto_markout:([]time:`timestamp$(); source_time:`timestamp$(); clock:`symbol$(); venue:`symbol$(); fill_id:`symbol$(); sym:`g#`symbol$(); side:`long$(); size:`float$(); horizon:`timespan$(); kind:`symbol$(); step:`long$(); price:`float$(); quote_ccy:`symbol$(); ref_t0:`float$(); ref_t1:`float$(); move:`float$(); quote_amount:`float$(); rate:`float$(); rate_source:`symbol$(); rate_sym:`symbol$(); rate_time:`timestamp$(); report_amount:`float$(); status:`symbol$(); config_id:`symbol$(); markout_bps:`float$(); fee_quote:`float$(); fee_bps:`float$(); markout_net_bps:`float$())
+.qetl.plant.crypto_markout:([]time:`timestamp$(); source_time:`timestamp$(); clock:`symbol$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); side:`long$(); size:`float$(); horizon:`timespan$(); kind:`symbol$(); step:`long$(); price:`float$(); quote_ccy:`symbol$(); ref_t0:`float$(); ref_t1:`float$(); move:`float$(); quote_amount:`float$(); rate:`float$(); rate_source:`symbol$(); rate_sym:`symbol$(); rate_time:`timestamp$(); report_amount:`float$(); status:`symbol$(); config_id:`symbol$(); markout_bps:`float$(); fee_quote:`float$(); fee_bps:`float$(); markout_net_bps:`float$())
+.qetl.plant.nested[`crypto_markout;(enlist `fill_id)!enlist "C"];
 
 / eq_markout1's output (#1981): the equity markout dataset of the markout contract
 / (docs/architecture/markout-contract.md), one row per execution, horizon and component, in
@@ -432,7 +445,8 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / `clock is the execution's, and so every reference's. config_id names the configuration snapshot
 / the row was produced under (horizons, max_age, report_ccy, rate_timing, the sessions and halts,
 / the domain's rules revision - src/etl/core/config_snapshot.q, #1999).
-.qetl.plant.eq_markout:([]time:`timestamp$(); source_time:`timestamp$(); clock:`symbol$(); venue:`symbol$(); fill_id:`symbol$(); sym:`g#`symbol$(); side:`long$(); size:`float$(); horizon:`timespan$(); kind:`symbol$(); step:`long$(); price:`float$(); quote_ccy:`symbol$(); ref_t0:`float$(); ref_t1:`float$(); move:`float$(); quote_amount:`float$(); rate:`float$(); rate_source:`symbol$(); rate_sym:`symbol$(); rate_time:`timestamp$(); report_amount:`float$(); status:`symbol$(); config_id:`symbol$(); markout_bps:`float$())
+.qetl.plant.eq_markout:([]time:`timestamp$(); source_time:`timestamp$(); clock:`symbol$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); side:`long$(); size:`float$(); horizon:`timespan$(); kind:`symbol$(); step:`long$(); price:`float$(); quote_ccy:`symbol$(); ref_t0:`float$(); ref_t1:`float$(); move:`float$(); quote_amount:`float$(); rate:`float$(); rate_source:`symbol$(); rate_sym:`symbol$(); rate_time:`timestamp$(); report_amount:`float$(); status:`symbol$(); config_id:`symbol$(); markout_bps:`float$())
+.qetl.plant.nested[`eq_markout;(enlist `fill_id)!enlist "C"];
 
 / last_value1's output: one row per change to a sym's latest top of book - the current
 / price of a sym is its last row (`select by sym from last_value`). A crypto sym's row is
@@ -450,14 +464,16 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / report_amount the move's money in the snapshot's report_ccy, null when no rate is declared (status `no_rate).
 / config_id names the configuration snapshot (report_ccy, rate_timing, contract_version, horizons, ...) the row was
 / produced under; the rows no longer repeat those three (#1999).
-.qetl.plant.fx_markout:([]time:`timestamp$(); source_time:`timestamp$(); clock:`symbol$(); venue:`symbol$(); fill_id:`symbol$(); sym:`g#`symbol$(); side:`long$(); size:`float$(); horizon:`timespan$(); kind:`symbol$(); step:`long$(); leg:`symbol$(); invert:`boolean$(); price:`float$(); price_t0:`float$(); price_t1:`float$(); quote_ccy:`symbol$(); ref_t0:`float$(); ref_t1:`float$(); move:`float$(); pips:`float$(); pip_factor:`long$(); pip_value:`float$(); quote_amount:`float$(); rate:`float$(); rate_source:`symbol$(); rate_sym:`symbol$(); rate_time:`timestamp$(); report_amount:`float$(); status:`symbol$(); config_id:`symbol$(); version:`symbol$())
+.qetl.plant.fx_markout:([]time:`timestamp$(); source_time:`timestamp$(); clock:`symbol$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); side:`long$(); size:`float$(); horizon:`timespan$(); kind:`symbol$(); step:`long$(); leg:`symbol$(); invert:`boolean$(); price:`float$(); price_t0:`float$(); price_t1:`float$(); quote_ccy:`symbol$(); ref_t0:`float$(); ref_t1:`float$(); move:`float$(); pips:`float$(); pip_factor:`long$(); pip_value:`float$(); quote_amount:`float$(); rate:`float$(); rate_source:`symbol$(); rate_sym:`symbol$(); rate_time:`timestamp$(); report_amount:`float$(); status:`symbol$(); config_id:`symbol$(); version:`symbol$())
+.qetl.plant.nested[`fx_markout;(enlist `fill_id)!enlist "C"];
 
 / fxmarkoutwide1's output (#1395): fx_markout in a row per (venue; fill_id; horizon) - the markout,
 / the execution residual and the reconciling residual side by side, and up to three legs in route
 / order with their inversion and allocation. status is `ok, `partial (priced but a component is not),
 / `unavailable (not priced) or `unreconciled (the legs do not add up); it carries the contract's
 / columns for the total (move, quote_amount, report_amount, the rate) like the long layout (#1935).
-.qetl.plant.fx_markout_wide:([]time:`timestamp$(); source_time:`timestamp$(); clock:`symbol$(); venue:`symbol$(); fill_id:`symbol$(); sym:`g#`symbol$(); side:`long$(); size:`float$(); horizon:`timespan$(); pip_factor:`long$(); pip_value:`float$(); price:`float$(); quote_ccy:`symbol$(); ref_t0:`float$(); ref_t1:`float$(); move:`float$(); total_pips:`float$(); execution_pips:`float$(); residual_pips:`float$(); leg1:`symbol$(); leg1_invert:`boolean$(); leg1_pips:`float$(); leg2:`symbol$(); leg2_invert:`boolean$(); leg2_pips:`float$(); leg3:`symbol$(); leg3_invert:`boolean$(); leg3_pips:`float$(); quote_amount:`float$(); rate:`float$(); rate_source:`symbol$(); rate_sym:`symbol$(); rate_time:`timestamp$(); report_amount:`float$(); status:`symbol$(); config_id:`symbol$(); version:`symbol$())
+.qetl.plant.fx_markout_wide:([]time:`timestamp$(); source_time:`timestamp$(); clock:`symbol$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); side:`long$(); size:`float$(); horizon:`timespan$(); pip_factor:`long$(); pip_value:`float$(); price:`float$(); quote_ccy:`symbol$(); ref_t0:`float$(); ref_t1:`float$(); move:`float$(); total_pips:`float$(); execution_pips:`float$(); residual_pips:`float$(); leg1:`symbol$(); leg1_invert:`boolean$(); leg1_pips:`float$(); leg2:`symbol$(); leg2_invert:`boolean$(); leg2_pips:`float$(); leg3:`symbol$(); leg3_invert:`boolean$(); leg3_pips:`float$(); quote_amount:`float$(); rate:`float$(); rate_source:`symbol$(); rate_sym:`symbol$(); rate_time:`timestamp$(); report_amount:`float$(); status:`symbol$(); config_id:`symbol$(); version:`symbol$())
+.qetl.plant.nested[`fx_markout_wide;(enlist `fill_id)!enlist "C"];
 / order_outcomes1's output: the normalized order-outcome contract (#1396), the one
 / shape order_quality1 reads whatever OMS an order came from. One row per STATUS
 / EVENT a source reported, not per order: `source_time` is the source's own stamp
@@ -469,7 +485,8 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / status code the adapter does not know, or a row without an id). `source_status`
 / is the source's own code, verbatim. book, product and venue are the grouping
 / dimensions and are null where the source gives none: venue is never inferred.
-.qetl.plant.order_outcomes:([]time:`timestamp$(); source_time:`timestamp$(); source:`symbol$(); request_id:`symbol$(); source_status:`symbol$(); outcome:`symbol$(); book:`symbol$(); product:`symbol$(); venue:`symbol$())
+.qetl.plant.order_outcomes:([]time:`timestamp$(); source_time:`timestamp$(); source:`symbol$(); request_id:(); source_status:`symbol$(); outcome:`symbol$(); book:`symbol$(); product:`symbol$(); venue:`symbol$())
+.qetl.plant.nested[`order_outcomes;(enlist `request_id)!enlist "C"];
 
 / demo_deals_feed1's output: one dealt trade from the demo_deals source - its id, the
 / time it was dealt, the pair, the side, the notional and the rate - the same rows

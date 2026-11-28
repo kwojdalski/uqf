@@ -1,0 +1,142 @@
+"""Tests for the symbol-ids rule, `scripts/gates/policy/symbol_ids.py` (#3010)."""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[3]
+
+_SPEC = importlib.util.spec_from_file_location(
+    "symbol_ids", REPO / "scripts" / "gates" / "policy" / "symbol_ids.py"
+)
+assert _SPEC and _SPEC.loader
+gate = importlib.util.module_from_spec(_SPEC)
+sys.modules["symbol_ids"] = gate
+_SPEC.loader.exec_module(gate)
+
+
+def _tree(root: Path, body: str) -> Path:
+    path = root / gate.DECLARATIONS
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(body)
+    return root
+
+
+@pytest.fixture
+def no_exemptions(monkeypatch):
+    monkeypatch.setattr(gate, "ALLOWED", {})
+
+
+def test_the_real_tree_is_clean():
+    assert gate.problems(REPO) == []
+
+
+def test_the_real_tree_declares_no_symbol_id_beyond_the_allowlist():
+    found = gate.symbol_ids((REPO / gate.DECLARATIONS).read_text())
+    assert {(t, c) for t, _, c in found} == set(gate.ALLOWED)
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["id", "fill_id", "exchange_fill_id", "request_id", "fillID", "fillId", "orderid", "ID"],
+)
+def test_names_spelt_like_an_id(name):
+    assert gate.is_id_name(name)
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["bid", "mid", "rid", "paid", "valid", "predicted_mid", "predictedMid", "sym", "side", "idx"],
+)
+def test_words_and_other_names_that_merely_end_in_id_are_not_ids(name):
+    assert not gate.is_id_name(name)
+
+
+def test_a_symbol_id_column_fails_naming_table_column_and_line(tmp_path, no_exemptions):
+    root = _tree(
+        tmp_path,
+        "/ a comment\n"
+        ".qetl.plant.fills:([]time:`timestamp$(); sym:`g#`symbol$(); "
+        "fill_id:`symbol$(); size:`float$())\n",
+    )
+    [found] = gate.problems(root)
+    assert found.startswith(
+        "src/etl/plant_tables.q:2: fills.fill_id is a symbol column named like an id"
+    )
+    assert "declare it a string" in found
+
+
+def test_the_attribute_forms_of_a_symbol_are_symbols_too(tmp_path, no_exemptions):
+    root = _tree(
+        tmp_path,
+        ".qetl.plant.q:([]quote_id:`g#`symbol$(); tick_id:`p#`symbol$(); seq_id:`long$())\n",
+    )
+    assert {m.split(" is ")[0].rsplit(": ", 1)[1] for m in gate.problems(root)} == {
+        "q.quote_id",
+        "q.tick_id",
+    }
+
+
+def test_a_string_or_numeric_id_passes(tmp_path, no_exemptions):
+    root = _tree(
+        tmp_path,
+        ".qetl.plant.f:([]time:`timestamp$(); fill_id:(); deal_id:`long$(); trade_id:`guid$())\n",
+    )
+    assert gate.problems(root) == []
+
+
+def test_a_symbol_column_that_is_not_an_id_passes(tmp_path, no_exemptions):
+    root = _tree(
+        tmp_path,
+        ".qetl.plant.m:([]time:`timestamp$(); venue:`symbol$(); bid:`symbol$(); "
+        "mid:`symbol$(); rid:`symbol$())\n",
+    )
+    assert gate.problems(root) == []
+
+
+def test_a_nested_declaration_with_semicolons_in_brackets_is_read_by_column(
+    tmp_path, no_exemptions
+):
+    root = _tree(
+        tmp_path,
+        ".qetl.plant.n:([]time:`timestamp$(); legs:(`a;`b); request_id:`symbol$())\n",
+    )
+    [found] = gate.problems(root)
+    assert "n.request_id" in found
+
+
+def test_an_allowlisted_symbol_id_passes_and_is_found_by_its_table(tmp_path, monkeypatch):
+    monkeypatch.setattr(gate, "ALLOWED", {("c", "config_id"): "one per configuration"})
+    root = _tree(tmp_path, ".qetl.plant.c:([]time:`timestamp$(); config_id:`symbol$())\n")
+    assert gate.problems(root) == []
+    other = _tree(tmp_path, ".qetl.plant.d:([]time:`timestamp$(); config_id:`symbol$())\n")
+    assert len(gate.problems(other)) == 2, "another table's config_id is not allowed by c's entry"
+
+
+def test_an_allowlist_entry_that_is_no_longer_a_symbol_id_fails(tmp_path, monkeypatch):
+    monkeypatch.setattr(gate, "ALLOWED", {("c", "config_id"): "one per configuration"})
+    root = _tree(tmp_path, ".qetl.plant.c:([]time:`timestamp$(); config_id:())\n")
+    [found] = gate.problems(root)
+    assert "ALLOWED names c.config_id" in found and "remove the entry" in found
+
+
+def test_the_check_runs_through_the_command(capsys):
+    check = _load_check()
+    rc = check.main(["symbol-ids"])
+    assert rc == 0
+    assert capsys.readouterr().out.startswith("symbol-ids: ")
+
+
+def _load_check():
+    spec = importlib.util.spec_from_file_location(
+        "gates_check_ids", REPO / "scripts" / "gates" / "check.py"
+    )
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["gates_check_ids"] = module
+    spec.loader.exec_module(module)
+    return module

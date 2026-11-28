@@ -14,7 +14,7 @@
 
 / one execution
 .qt.qpipe.transform.fx_markout.fill:{[tm;sym;side;px;id]
-    ([] source_time:enlist tm; venue:enlist `a; sym:enlist sym; side:enlist side; size:enlist 1e6; price:enlist px; fill_id:enlist id; clock:enlist `venue)}
+    ([] source_time:enlist tm; venue:enlist `a; sym:enlist sym; side:enlist side; size:enlist 1e6; price:enlist px; fill_id:enlist string id; clock:enlist `venue)}
 
 / one source's book for one pair at one instant: a single level each side
 .qt.qpipe.transform.fx_markout.bk:{[tm;sym;src;bid;ask]
@@ -168,9 +168,9 @@
     callback:.qpipe.transform.fx_markout.legs_of[sp;e];
     m:.qt.qpipe.transform.fx_markout.three_leg_books[],.qt.qpipe.transform.fx_markout.lk[.qt.qpipe.transform.fx_markout.t-0D00:00:01;`EURPLN;`a;4f];
     scored:exec distinct leg by fill_id from .qt.qpipe.transform.fx_markout.calc[.qt.qpipe.transform.fx_markout.spec_of[`horizons`tolerance!(enlist .qt.qpipe.transform.fx_markout.one_s;1e-6)];e;m] where kind=`leg;
-    .qunit.assertEquals[callback 0;scored`c1;"PLNTRY"];
-    .qunit.assertEquals[callback 1;scored`c2;"USDPLN"];
-    .qunit.assertEquals[callback 2;scored`c3;"a direct pair is its own single leg"]};
+    .qunit.assertEquals[callback 0;first scored enlist "c1";"PLNTRY"];
+    .qunit.assertEquals[callback 1;first scored enlist "c2";"USDPLN"];
+    .qunit.assertEquals[callback 2;first scored enlist "c3";"a direct pair is its own single leg"]};
 
 / --- reconciliation against the library's attribution ------------------------
 
@@ -202,7 +202,7 @@
     r:.qt.qpipe.transform.fx_markout.calc[sp;e;m];
     ids:distinct select fill_id, horizon from r;
     per:{[r;k]
-        c:select from r where fill_id=k`fill_id, horizon=k`horizon;
+        c:select from r where fill_id~\:k`fill_id, horizon=k`horizon;
         `total`parts`res!(first exec pips from c where kind=`total;
             sum exec pips from c where kind in `execution`leg;first exec pips from c where kind=`residual)
       }[r] each ids;
@@ -340,7 +340,7 @@
     e:.qt.qpipe.transform.fx_markout.fill[.qt.qpipe.transform.fx_markout.t;`BTCUSDT;1;62000f;`k1],.qt.qpipe.transform.fx_markout.fill[.qt.qpipe.transform.fx_markout.t;`EURUSD;1;1.1;`],.qt.qpipe.transform.fx_markout.fill[.qt.qpipe.transform.fx_markout.t;`EURUSD;0;1.1;`k3],.qt.qpipe.transform.fx_markout.fill[.qt.qpipe.transform.fx_markout.t;`EURUSD;1;0f;`k4],.qt.qpipe.transform.fx_markout.fill[.qt.qpipe.transform.fx_markout.t;`EURUSD;1;1.1;`ok];
     u:.qpipe.transform.fx_markout.unscoreable[sp;e];
     .qunit.assertEquals[exec reason from u;`no_route`no_identity`bad_side`bad_price;"each excluded for its own reason"];
-    .qunit.assertEquals[exec distinct fill_id from .qt.qpipe.transform.fx_markout.calc[sp;e;.qt.qpipe.transform.fx_markout.direct_books[]];enlist `ok;"only the good one is scored"]};
+    .qunit.assertEquals[exec distinct fill_id from .qt.qpipe.transform.fx_markout.calc[sp;e;.qt.qpipe.transform.fx_markout.direct_books[]];enlist "ok";"only the good one is scored"]};
 
 .qt.qpipe.transform.fx_markout.test_a_batch_scores_as_its_executions_would_separately:{[tc]
     sp:.qt.qpipe.transform.fx_markout.spec_of[`horizons`tolerance!(.qt.qpipe.transform.fx_markout.one_s,.qt.qpipe.transform.fx_markout.ten_s;1e-6)];

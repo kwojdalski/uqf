@@ -38,7 +38,7 @@
 
 / The primary input: the HDB's executions, narrowed to what scoring reads.
 .qpipe.source.hdb_fx_markouts.columns:`source_time`venue`sym`side`size`price`fill_id`clock
-.qpipe.source.hdb_fx_markouts.types:"pssjffss"
+.qpipe.source.hdb_fx_markouts.types:"pssjffCs"
 
 .qpipe.source.hdb_fx_markouts.time_column:`source_time
 
@@ -216,7 +216,7 @@
 .qpipe.source.hdb_fx_markouts.raw_executions:{[]
     ([] source_time:2026.09.17D10:00:00 2026.09.17D10:00:20 2026.09.17D10:00:21;
         venue:`a`a`binance_spot; sym:(`EURUSD;`USDPLN;`$"BTC-USDT"); side:1 -1 1;
-        size:1e6 1e6 0.5; price:1.1001 3.99 62000f; fill_id:`x1`y1`z1; clock:3#`venue)}
+        size:1e6 1e6 0.5; price:1.1001 3.99 62000f; fill_id:("x1";"y1";"z1"); clock:3#`venue)}
 
 / The books: EURUSD on sources a and b, and EURPLN on a. Each is re-quoted within
 / the reference's max_age (.qf.mkt.reference_max_age, 5s) of every instant a fill is

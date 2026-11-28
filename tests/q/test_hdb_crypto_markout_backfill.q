@@ -62,19 +62,19 @@
 
 .qt.qpipe.job.hdb_crypto_markout_backfill.test_the_fixtures_rows_are_the_hand_worked_ones:{[t]
     r:.qt.qpipe.job.hdb_crypto_markout_backfill.scored[.qpipe.source.hdb_crypto_markouts.fixture[]];
-    .qunit.assertEquals[asc exec distinct fill_id from r;`f1`f2`f3;"the EURUSD fill cannot be routed by the crypto domain"];
+    .qunit.assertEquals[asc exec distinct fill_id from r;("f1";"f2";"f3");"the EURUSD fill cannot be routed by the crypto domain"];
     .qunit.assertEquals[count r;12;"three executions, two horizons, a total and an execution component each"];
     t1:select from r where kind=`total;
-    .qt.support.assertApprox[exec markout_bps from t1 where fill_id=`f1,horizon=0D00:00:01;10000*6%62000;1e-9;"f1 at 1s: mid 62006 against 62000"];
-    .qt.support.assertApprox[exec markout_bps from t1 where fill_id=`f1,horizon=0D00:00:10;10000*15%62000;1e-9;"f1 at 10s: b has gone quiet, a's mid is 62015"];
-    .qt.support.assertApprox[exec markout_bps from t1 where fill_id=`f2,horizon=0D00:00:01;10000*2%3000;1e-9;"f2 is a SELL at 3000 into a mid of 2998: it gains"];
-    .qt.support.assertApprox[exec markout_bps from t1 where fill_id=`f2,horizon=0D00:00:10;10000*9%3000;1e-9;"and 9 at 10s, 30 bps"];
-    .qt.support.assertApprox[exec first fee_bps from t1 where fill_id=`f2;10f;1e-9;"0.002 ETH at 3000 is 6 USDT on a 6000 notional: 10 bps"];
-    .qt.support.assertApprox[exec markout_net_bps from t1 where fill_id=`f1,horizon=0D00:00:10;(10000*15%62000)-10;1e-9;"net of the 15.5 USDT fee"]};
+    .qt.support.assertApprox[exec markout_bps from t1 where fill_id~\:"f1",horizon=0D00:00:01;10000*6%62000;1e-9;"f1 at 1s: mid 62006 against 62000"];
+    .qt.support.assertApprox[exec markout_bps from t1 where fill_id~\:"f1",horizon=0D00:00:10;10000*15%62000;1e-9;"f1 at 10s: b has gone quiet, a's mid is 62015"];
+    .qt.support.assertApprox[exec markout_bps from t1 where fill_id~\:"f2",horizon=0D00:00:01;10000*2%3000;1e-9;"f2 is a SELL at 3000 into a mid of 2998: it gains"];
+    .qt.support.assertApprox[exec markout_bps from t1 where fill_id~\:"f2",horizon=0D00:00:10;10000*9%3000;1e-9;"and 9 at 10s, 30 bps"];
+    .qt.support.assertApprox[exec first fee_bps from t1 where fill_id~\:"f2";10f;1e-9;"0.002 ETH at 3000 is 6 USDT on a 6000 notional: 10 bps"];
+    .qt.support.assertApprox[exec markout_net_bps from t1 where fill_id~\:"f1",horizon=0D00:00:10;(10000*15%62000)-10;1e-9;"net of the 15.5 USDT fee"]};
 
 .qt.qpipe.job.hdb_crypto_markout_backfill.test_a_fill_on_the_receipt_clock_is_refused_not_scored_against_venue_books:{[t]
     r:.qt.qpipe.job.hdb_crypto_markout_backfill.scored[.qpipe.source.hdb_crypto_markouts.fixture[]];
-    f3:select from r where fill_id=`f3;
+    f3:select from r where fill_id~\:"f3";
     .qunit.assertEquals[distinct f3`status;enlist `clock_mismatch;"every row of f3 says why it is unpriced"];
     .qunit.assertTrue[all null f3`markout_bps;"and carries no bps from a clock it does not share"]};
 
@@ -170,7 +170,7 @@
     / the BTC-USDT book live at 10:00:03 was set at 09:59:59 - before the window, within max_age
     f:{
         `executions set ([] date:enlist 2026.09.17; source_time:enlist 2026.09.17D10:00:03; venue:enlist `a; sym:enlist `$"BTC-USDT";
-            side:enlist 1; size:enlist 1f; price:enlist 62000f; fee:enlist 0f; fee_ccy:enlist `USDT; fill_id:enlist `e1; clock:enlist `venue);
+            side:enlist 1; size:enlist 1f; price:enlist 62000f; fee:enlist 0f; fee_ccy:enlist `USDT; fill_id:enlist "e1"; clock:enlist `venue);
         `market_data set .qt.support.stand_in_market_data ([] source_time:2026.09.17D09:59:59 2026.09.17D11:30:00; market:2#`crypto;
             sym:2#`$"BTC-USDT"; source:2#`a; bid:62010 63000f; ask:62012 63002f; clock:2#`venue);
         .qpipe.source.hdb_crypto_markouts.query[.qt.qpipe.job.hdb_crypto_markout_backfill.hdb;2026.09.17D10:00:00;2026.09.17D11:00:00]};
@@ -182,7 +182,7 @@
 .qt.qpipe.job.hdb_crypto_markout_backfill.test_the_book_before_a_window_is_bounded_by_the_references_max_age:{[t]
     f:{
         `executions set ([] date:enlist 2026.09.17; source_time:enlist 2026.09.17D10:00:03; venue:enlist `a; sym:enlist `$"BTC-USDT";
-            side:enlist 1; size:enlist 1f; price:enlist 62000f; fee:enlist 0f; fee_ccy:enlist `USDT; fill_id:enlist `e1; clock:enlist `venue);
+            side:enlist 1; size:enlist 1f; price:enlist 62000f; fee:enlist 0f; fee_ccy:enlist `USDT; fill_id:enlist "e1"; clock:enlist `venue);
         `market_data set .qt.support.stand_in_market_data ([] source_time:enlist 2026.09.17D09:59:00; market:enlist `crypto;
             sym:enlist `$"BTC-USDT"; source:enlist `a; bid:enlist 62010f; ask:enlist 62012f; clock:enlist `venue);
         .qpipe.source.hdb_crypto_markouts.query[.qt.qpipe.job.hdb_crypto_markout_backfill.hdb;2026.09.17D10:00:00;2026.09.17D11:00:00]};

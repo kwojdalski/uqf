@@ -70,11 +70,11 @@
 .qt.qpipe.job.eq_fills_backfill.test_the_quality_check_names_each_impossible_batch:{[t]
     e:.qt.qpipe.job.eq_fills_backfill.expected[];
     chk:{[e] (.qpipe.job.eq_fills_backfill.quality_check e)`check};
-    .qunit.assertEquals[chk update size:0f from e where fill_id=`x0002;enlist `nonpositive_size;"a fill of nothing"];
-    .qunit.assertEquals[chk update price:-1f from e where fill_id=`x0002;enlist `nonpositive_price;"a negative price"];
-    .qunit.assertEquals[chk update fill_id:`x0001 from e where fill_id=`x0002;`duplicate_fill`duplicate_fill;"one (venue; fill_id) twice, both rows named"];
-    .qunit.assertEquals[chk update venue:?[i=1;`OTHER;venue], fill_id:`x0001 from e where fill_id in `x0001`x0002;`symbol$();"the same id on another venue is another fill"];
-    .qunit.assertEquals[chk update clock:` from e where fill_id=`x0002;enlist `unstamped_clock;"a row with no clock"]};
+    .qunit.assertEquals[chk update size:0f from e where fill_id~\:"x0002";enlist `nonpositive_size;"a fill of nothing"];
+    .qunit.assertEquals[chk update price:-1f from e where fill_id~\:"x0002";enlist `nonpositive_price;"a negative price"];
+    .qunit.assertEquals[chk update fill_id:(count i)#enlist "x0001" from e where fill_id~\:"x0002";`duplicate_fill`duplicate_fill;"one (venue; fill_id) twice, both rows named"];
+    .qunit.assertEquals[chk update venue:?[i=1;`OTHER;venue], fill_id:(count i)#enlist "x0001" from e where fill_id in ("x0001";"x0002");`symbol$();"the same id on another venue is another fill"];
+    .qunit.assertEquals[chk update clock:` from e where fill_id~\:"x0002";enlist `unstamped_clock;"a row with no clock"]};
 
 .qt.qpipe.job.eq_fills_backfill.test_facts_describe_the_window:{[t]
     f:.qpipe.job.eq_fills_backfill.facts .qt.qpipe.job.eq_fills_backfill.expected[];
@@ -145,7 +145,7 @@
     .qpipe.job.eq_fills_backfill.init[.qt.qpipe.job.eq_fills_backfill.spec_for[`v1;0;2]];
     r:.qpipe.job.eq_fills_backfill.run[];
     .qunit.assertEquals[(r`windows_completed;r`windows_failed);1 1;"the good day completes, the bad day fails"];
-    .qunit.assertEquals[(value `executions)`fill_id;enlist `x0001;"nothing of the bad window is published"];
+    .qunit.assertEquals[(value `executions)`fill_id;enlist "x0001";"nothing of the bad window is published"];
     .qunit.assertTrue[.qetl.coverage.is_covered[`executions;`XNAS;`v1;.z.p;.qt.qpipe.job.eq_fills_backfill.d[0];.qt.qpipe.job.eq_fills_backfill.d[1]];"the good day is covered"];
     .qunit.assertFalse[.qetl.coverage.is_covered[`executions;`XNAS;`v1;.z.p;.qt.qpipe.job.eq_fills_backfill.d[1];.qt.qpipe.job.eq_fills_backfill.d[2]];
         "the bad day is not: a re-run redoes it, and no fill is claimed that was not published"]};
@@ -174,7 +174,7 @@
     .qpipe.transform.markout_core.score[.qpipe.transform.eq_domain.domain;spec;exe;.qt.qpipe.job.eq_fills_backfill.books[]]}
 
 .qt.qpipe.job.eq_fills_backfill.at:{[r;id;knd;hz;col]
-    first (r col) where ((r`fill_id)=id) & ((r`kind)=knd) & (r`horizon)=hz}
+    first (r col) where ((r`fill_id)~\:string id) & ((r`kind)=knd) & (r`horizon)=hz}
 
 .qt.qpipe.job.eq_fills_backfill.test_a_horizon_that_crosses_the_close_is_unavailable:{[t]
     r:.qt.qpipe.job.eq_fills_backfill.scored[];

@@ -38,7 +38,7 @@
     .qpipe.transform.markout_core.score[.qpipe.transform.eq_domain.domain;spec;.qt.qpipe.source.eq_fills.executions[];books]}
 
 .qt.qpipe.source.eq_fills.at:{[r;id;knd;hz;col]
-    first (r col) where ((r`fill_id)=id) & ((r`kind)=knd) & (r`horizon)=hz}
+    first (r col) where ((r`fill_id)~\:string id) & ((r`kind)=knd) & (r`horizon)=hz}
 
 .qt.qpipe.source.eq_fills.test_the_books_and_the_fills_share_a_clock:{[t]
     .qunit.assertEquals[distinct (.qt.qpipe.source.eq_fills.books[])`clock;enlist `venue;"the databento books are venue-clocked"];

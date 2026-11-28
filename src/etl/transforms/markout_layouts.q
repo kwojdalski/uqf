@@ -188,7 +188,14 @@
 / @throws error when the list columns are not all the same length within a row
 / @eg count .qpipe.transform.markout_layouts.unnest[.qpipe.transform.markout_layouts.nested[.qpipe.transform.markout_layouts.sample_spec[];.qpipe.transform.markout_layouts.sample_long[]]]  ->  2
 .qpipe.transform.markout_layouts.unnest:{[nst]
-    ungroup nst}
+    / ungroup unwinds EVERY list column, and a string is a list of chars: a per-execution id such as
+    / fill_id (#3010) would be split into its characters. A column whose every cell is a string is an
+    / atom per execution here (a horizon vector never holds chars), so it is repeated, not unwound.
+    c:cols nst;
+    strs:c where {(0<count x) and all 10h=type each x} each nst each c;
+    if[0=count strs; :ungroup nst];
+    flat:ungroup update zz_unnest_row:i from (c except strs)#nst;
+    c#(delete zz_unnest_row from flat),'(strs#nst) flat`zz_unnest_row}
 
 / Canonical row order of a long dataset: executions in first appearance, horizons
 / ascending, components in spec order. What long returns from a wide.
@@ -229,7 +236,7 @@
 / One execution, two horizons, a total and a part each.
 / @private
 .qpipe.transform.markout_layouts.sample_long:{[]
-    ([] venue:4#`a; fill_id:4#`x1; horizon:0D00:00:01 0D00:00:01 0D00:00:10 0D00:00:10; kind:4#`total`part;
+    ([] venue:4#`a; fill_id:4#enlist "x1"; horizon:0D00:00:01 0D00:00:01 0D00:00:10 0D00:00:10; kind:4#`total`part;
         step:4#0 1; sym:4#`ABC; move:1.5 1 2.5 2f; status:4#`ok)}
 
 \d .

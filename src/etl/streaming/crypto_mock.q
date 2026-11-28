@@ -220,7 +220,7 @@
 / @param size the filled size, base units
 / @param id the exchange fill id
 / @return the rows: source_time, sym, venue, side, trade_price, size, fee, fee_currency, exchange_fill_id
-/ @eg count .qpipe.job.crypto_mock.fill_rows[`binance_spot;`$"BTC-USDT";1;62000f;0.25;`x] -> 9
+/ @eg count .qpipe.job.crypto_mock.fill_rows[`binance_spot;`$"BTC-USDT";1;62000f;0.25;"x"] -> 9
 .qpipe.job.crypto_mock.fill_rows:{[venue;s;side;price;size;id]
     bps:.qpipe.job.crypto_mock.maker_fee_bps .qpipe.job.crypto_mock.venues?venue;
     (enlist .z.p; enlist s; enlist venue; enlist side; enlist price; enlist size;
@@ -262,7 +262,7 @@
 .qpipe.job.crypto_mock.next_id:{[venue]
     n:1+.qpipe.job.crypto_mock.last_id venue;
     .qpipe.job.crypto_mock.last_id[venue]:n;
-    `$string[venue],"-",string[.qpipe.job.crypto_mock.run_id],"-",string n}
+    string[venue],"-",string[.qpipe.job.crypto_mock.run_id],"-",string n}
 
 / Private: publish every fill decided for one market row.
 / @private

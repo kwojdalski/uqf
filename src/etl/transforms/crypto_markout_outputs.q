@@ -159,7 +159,7 @@
 / @private
 .qpipe.transform.crypto_markout_outputs.sample_executions:{[]
     ([] source_time:enlist 2026.09.17D10:00:00; venue:enlist `a; sym:enlist `$"BTC-USDT"; side:enlist 1;
-        size:enlist 0.25; price:enlist 62000f; fee:enlist 15.5; fee_ccy:enlist `USDT; fill_id:enlist `f1; clock:enlist `venue)}
+        size:enlist 0.25; price:enlist 62000f; fee:enlist 15.5; fee_ccy:enlist `USDT; fill_id:enlist "f1"; clock:enlist `venue)}
 
 / Two venues' books around it: both quote at the fill, then only a does, nine seconds later.
 / @private
@@ -174,7 +174,7 @@
 / @private
 .qpipe.transform.crypto_markout_outputs.sample_rows:{[]
     n:4;
-    ([] time:n#2026.09.17D10:00:10; source_time:n#2026.09.17D10:00:00; clock:n#`venue; venue:n#`a; fill_id:n#`f1; sym:n#`$"BTC-USDT";
+    ([] time:n#2026.09.17D10:00:10; source_time:n#2026.09.17D10:00:00; clock:n#`venue; venue:n#`a; fill_id:n#enlist "f1"; sym:n#`$"BTC-USDT";
         side:n#1; size:n#0.25; horizon:0D00:00:01 0D00:00:01 0D00:00:10 0D00:00:10; kind:n#`total`execution; step:n#0;
         price:n#62000f; quote_ccy:n#`USDT; ref_t0:n#62006f; ref_t1:62006 62006 62015 62015f;
         move:6 6 15 6f; quote_amount:1.5 1.5 3.75 1.5; rate:n#1f; rate_source:n#`fixed;

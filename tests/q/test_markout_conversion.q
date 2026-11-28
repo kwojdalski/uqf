@@ -34,7 +34,7 @@
 
 .qt.qpipe.transform.fx_markout.conversion.fill:{[sym;px]
     ([] source_time:enlist .qt.qpipe.transform.fx_markout.conversion.t; venue:enlist `a; sym:enlist sym; side:enlist 1; size:enlist 1e6;
-        price:enlist px; fill_id:enlist `f1; clock:enlist `venue)}
+        price:enlist px; fill_id:enlist "f1"; clock:enlist `venue)}
 
 / the FX domain, as the core takes it
 .qt.qpipe.transform.fx_markout.conversion.domain:{[] .qpipe.transform.fx_domain.domain}

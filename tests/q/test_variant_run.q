@@ -169,7 +169,7 @@
         bid:61990 61995 62010 62015f; ask:62010 62005 62030 62025f; clock:4#`venue;
         bid_prices:(enlist 61990f;enlist 61995f;enlist 62010f;enlist 62015f); bid_sizes:(enlist 1f;enlist 1f;enlist 1f;enlist 1f);
         ask_prices:(enlist 62010f;enlist 62005f;enlist 62030f;enlist 62025f); ask_sizes:(enlist 1f;enlist 1f;enlist 1f;enlist 1f));
-    e:([] source_time:enlist tm; venue:enlist `x; sym:enlist `$"BTC-USDT"; side:enlist 1; size:enlist 0.5; price:enlist 61998f; fill_id:enlist `c1; clock:enlist `venue);
+    e:([] source_time:enlist tm; venue:enlist `x; sym:enlist `$"BTC-USDT"; side:enlist 1; size:enlist 0.5; price:enlist 61998f; fill_id:enlist "c1"; clock:enlist `venue);
     out:.qpipe.transform.markout_variants.calc[dom;sp;e;md;names];
     .qunit.assertEquals[distinct out`variant;names;"every variant scored"];
     .qunit.assertEquals[(exec first config_id by variant from out)names;pinned names;"each row's config_id is its variant's"];

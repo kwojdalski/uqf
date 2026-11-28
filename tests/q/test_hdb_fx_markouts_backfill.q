@@ -58,7 +58,7 @@
 
 .qt.qpipe.job.hdb_fx_markouts_backfill.test_the_fixtures_unroutable_fill_is_excluded_and_the_rest_scored:{[t]
     r:.qt.qpipe.job.hdb_fx_markouts_backfill.scored[.qpipe.source.hdb_fx_markouts.fixture[]];
-    .qunit.assertEquals[asc exec distinct fill_id from r;`x1`y1;"the crypto fill cannot be routed"];
+    .qunit.assertEquals[asc exec distinct fill_id from r;("x1";"y1");"the crypto fill cannot be routed"];
     .qunit.assertEquals[count r;36;"x1: four horizons of four components; y1: four of five"]};
 
 .qt.qpipe.job.hdb_fx_markouts_backfill.test_no_executions_score_to_nothing_whatever_the_books_hold:{[t]
@@ -202,7 +202,7 @@
     / the EURUSD book live at 10:00:03 was set at 09:50:00 - before the window
     f:{
         `executions set ([] date:enlist 2026.09.17; source_time:enlist 2026.09.17D10:00:03; venue:enlist `a; sym:enlist `EURUSD;
-            side:enlist 1; size:enlist 1e6; price:enlist 1.1; fill_id:enlist `e1; clock:enlist `venue);
+            side:enlist 1; size:enlist 1e6; price:enlist 1.1; fill_id:enlist "e1"; clock:enlist `venue);
         `market_data set .qt.support.stand_in_market_data ([] source_time:2026.09.17D09:50:00 2026.09.17D11:30:00;
             sym:2#`EURUSD; source:2#`a; bid:1.1 1.2; ask:1.1002 1.2002; clock:2#`venue);
         .qpipe.source.hdb_fx_markouts.query[.qt.qpipe.job.hdb_fx_markouts_backfill.hdb;2026.09.17D10:00:00;2026.09.17D11:00:00]};
@@ -214,7 +214,7 @@
 .qt.qpipe.job.hdb_fx_markouts_backfill.test_the_book_before_a_window_is_bounded_by_the_lookback:{[t]
     f:{
         `executions set ([] date:enlist 2026.09.17; source_time:enlist 2026.09.17D10:00:03; venue:enlist `a; sym:enlist `EURUSD;
-            side:enlist 1; size:enlist 1e6; price:enlist 1.1; fill_id:enlist `e1; clock:enlist `venue);
+            side:enlist 1; size:enlist 1e6; price:enlist 1.1; fill_id:enlist "e1"; clock:enlist `venue);
         `market_data set .qt.support.stand_in_market_data ([] source_time:enlist 2026.09.01D10:00; sym:enlist `EURUSD; source:enlist `a;
             bid:enlist 1.1; ask:enlist 1.1002; clock:enlist `venue);
         .qpipe.source.hdb_fx_markouts.query[.qt.qpipe.job.hdb_fx_markouts_backfill.hdb;2026.09.17D10:00:00;2026.09.17D11:00:00]};

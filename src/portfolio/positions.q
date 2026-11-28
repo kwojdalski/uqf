@@ -115,7 +115,7 @@
 / plant `time` of the row that first applied it. See first_deliveries.
 / @return an empty keyed table
 / @eg count .qf.port.no_fills_applied[]  ->  0
-.qf.port.no_fills_applied:{[] ([venue:`symbol$(); fill_id:`symbol$()] time:`timestamp$())}
+.qf.port.no_fills_applied:{[] ([venue:`symbol$(); fill_id:()] time:`timestamp$())}
 
 / Split a batch of fills into first deliveries and repeats of a fill the
 / book has already applied (#2878).
@@ -128,7 +128,7 @@
 / or by an earlier row of the same batch. A row stamped at the same time as
 / the one that applied it is the same logged row applied again - a replay
 / re-applying what a carried snapshot lacks - and is not a repeat. A fill
-/ with a null fill_id has no identity and is never a repeat.
+/ with an empty fill_id has no identity and is never a repeat.
 / .
 / The record is threaded in and out like a book. Identities applied more
 / than `keep` before the newest row are forgotten, by the rows' own
@@ -137,12 +137,12 @@
 / @param batch fills with time, venue and fill_id
 / @param keep how long an identity is remembered
 / @return `repeat`seen!(one boolean per row; the record after the batch)
-/ @eg (.qf.port.first_deliveries[.qf.port.no_fills_applied[];([] time:2#2026.09.17D10:00:00; venue:2#`fx; fill_id:2#`7);1D])`repeat  ->  01b
+/ @eg (.qf.port.first_deliveries[.qf.port.no_fills_applied[];([] time:2#2026.09.17D10:00:00; venue:2#`fx; fill_id:2#enlist enlist "7");1D])`repeat  ->  01b
 .qf.port.first_deliveries:{[seen;batch;keep]
     if[0=count batch; :`repeat`seen!(`boolean$();seen)];
     ids:select venue, fill_id from batch;
     applied_at:(seen ids)`time;
-    has:not null batch`fill_id;
+    has:0<count each batch`fill_id;
     / a null stamp is below every other, so it must not read as earlier
     repeat:has & ((til count ids)<>ids?ids) or (not null applied_at) & applied_at<batch`time;
     seen:seen upsert select venue, fill_id, time from batch where has & not repeat;

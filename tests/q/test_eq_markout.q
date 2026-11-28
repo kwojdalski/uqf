@@ -38,7 +38,7 @@
 / An execution as the plant carries it: stamped by the source at st on the clock clk, received at rv.
 .qt.qpipe.job.eq_markout.ex:{[st;rv;venue;sym;sd;px;id;clk]
     ([] time:enlist rv; source_time:enlist st; sym:enlist sym; venue:enlist venue; side:enlist sd; size:enlist 100f;
-        price:enlist px; fee:enlist 0f; fee_ccy:enlist `USD; fill_id:enlist id; book:enlist `; product:enlist `; clock:enlist clk)}
+        price:enlist px; fee:enlist 0f; fee_ccy:enlist `USD; fill_id:enlist string id; book:enlist `; product:enlist `; clock:enlist clk)}
 
 / A book snapshot as the plant carries it.
 .qt.qpipe.job.eq_markout.bk:{[st;sym;src;bid;ask;clk]
@@ -136,7 +136,7 @@
 
 .qt.qpipe.job.eq_markout.test_a_symbol_nobody_quotes_holds_the_fill_then_expires_it_with_the_reason:{[tc]
     .qt.qpipe.job.eq_markout.feed[`market_data;.qt.qpipe.job.eq_markout.covered[]];
-    .qt.qpipe.job.eq_markout.feed[`executions;update sym:`MSFT, fill_id:`s1 from .qt.qpipe.job.eq_markout.buy[]];
+    .qt.qpipe.job.eq_markout.feed[`executions;update sym:`MSFT, fill_id:(count i)#enlist "s1" from .qt.qpipe.job.eq_markout.buy[]];
     .qt.qpipe.job.eq_markout.tick[.qt.qpipe.job.eq_markout.t+0D00:02];
     .qunit.assertEquals[(count .qt.qpipe.job.eq_markout.sent;count .qpipe.job.eq_markout.pending);0 1;"waiting: never scored with its symbol unquoted"];
     .qt.qpipe.job.eq_markout.tick[.qt.qpipe.job.eq_markout.t+0D00:08];
@@ -175,7 +175,7 @@
 .qt.qpipe.job.eq_markout.close_fill:{[]
     update time:source_time+0D00:00:00.2, book:`, product:` from select source_time, sym, venue, side, size, price, fee, fee_ccy, fill_id, clock from
         ([] source_time:enlist 2026.02.25D20:59:50; sym:enlist `META; venue:enlist `XNAS; side:enlist -1; size:enlist 10f; price:enlist 643.25; fee:enlist 0f;
-            fee_ccy:enlist `USD; fill_id:enlist `c1; clock:enlist `venue)}
+            fee_ccy:enlist `USD; fill_id:enlist "c1"; clock:enlist `venue)}
 
 .qt.qpipe.job.eq_markout.close_books:{[]
     b:.qpipe.source.hdb_eq_markouts.raw_market_data[];
@@ -311,7 +311,7 @@
     f:.qt.qpipe.job.eq_markout.shifted_status;
     .qunit.assertEquals[f 2025.03.07D13:45:00;3#`unavailable;"2025-03-07 is standard time: 13:45 UTC is before the 14:30 open"];
     .qunit.assertEquals[f 2025.03.10D13:45:00;3#`ok;"2025-03-10 is daylight time: opens 13:30 UTC"];
-    e:([] source_time:enlist 2025.06.16D15:00:00; venue:enlist `XNAS; sym:enlist `AAPL; side:enlist 1; size:enlist 100f; price:enlist 271.5; fill_id:enlist `e1; clock:enlist `venue);
+    e:([] source_time:enlist 2025.06.16D15:00:00; venue:enlist `XNAS; sym:enlist `AAPL; side:enlist 1; size:enlist 100f; price:enlist 271.5; fill_id:enlist "e1"; clock:enlist `venue);
     m:([] source_time:2025.06.16D15:00:00 2025.06.16D15:00:03 2025.06.16D15:00:20 2025.06.16D15:00:50; sym:4#`AAPL; source:4#`XNAS; bid:271.25 271.5 271.75 272f; ask:271.5 271.75 272 272.25f; clock:4#`venue);
     r:.qpipe.transform.eq_markout_outputs.live[e;m];
     .qunit.assertEquals[distinct r`status;enlist `ok;"every row of the 2025 fill is scored"];
@@ -340,5 +340,5 @@
     twin:.qt.qpipe.job.eq_markout.key_order[delete time from .qetl.transform.apply[`hdb_eq_markout_long;f]];
     .qunit.assertTrue[0<count live;"the live job scored"];
     .qunit.assertEquals[live;twin;"identical rows: the same calculation, the same inputs"];
-    .qunit.assertEquals[asc exec distinct fill_id from live;`e1`e2`e3;"the EURUSD fill is excluded by both"];
+    .qunit.assertEquals[asc exec distinct fill_id from live;("e1";"e2";"e3");"the EURUSD fill is excluded by both"];
     .qunit.assertTrue[any (live`status)=`unavailable;"and the rows across the close are among the ones that agree"]};

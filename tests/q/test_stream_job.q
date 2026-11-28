@@ -369,7 +369,7 @@
     / level the fill was never priced from (#2808).
     keep:.qpipe.job.fx_trades_feed.spot;
     `.qpipe.job.fx_trades_feed.spot set .qf.demo.spot;
-    rows:.qpipe.job.fx_trades_feed.fill_rows[0;1;1e6;3;`fx1];
+    rows:.qpipe.job.fx_trades_feed.fill_rows[0;1;1e6;3;"fx1"];
     `.qpipe.job.fx_trades_feed.spot set keep;
     .qunit.assertEquals[first rows 2;
         (first .qf.demo.spot)+(3%first .qpipe.job.fx_trades_feed.pip_factor);
@@ -398,7 +398,7 @@
 .qt.qetl.job.stream.test_a_fill_is_published_as_one_element_vectors:{[t]
     / .u.upd counts rows from column lengths, so an atom column here is a
     / length error on insert - the vendored feed.q's own convention.
-    rows:.qpipe.job.fx_trades_feed.fill_rows[0;1;1e6;0;`fx1];
+    rows:.qpipe.job.fx_trades_feed.fill_rows[0;1;1e6;0;"fx1"];
     .qunit.assertEquals[distinct count each rows;enlist 1;
         "every column of a fill is a one-element vector, never an atom"]};
 
@@ -527,7 +527,7 @@
     .qpipe.job.crypto_markout.on_batch[`market_data;([] time:2#t0; source_time:t0,t0+0D00:00:11; sym:2#sym; source:2#`a; market:2#`crypto;
         bid_prices:2#enlist enlist 62000f; bid_sizes:2#enlist enlist 1f; ask_prices:2#enlist enlist 62010f; ask_sizes:2#enlist enlist 1f; clock:2#`venue; bid:2#62000f; ask:2#62010f; rid:2#0N)];
     .qpipe.job.crypto_markout.on_batch[`executions;([] time:enlist t0; source_time:enlist t0; sym:enlist sym; venue:enlist `a; side:enlist 1;
-        size:enlist 0.5; price:enlist 62000f; fee:enlist 0f; fee_ccy:enlist `USDT; fill_id:enlist `f1; book:enlist `; product:enlist `; clock:enlist `venue)]}
+        size:enlist 0.5; price:enlist 62000f; fee:enlist 0f; fee_ccy:enlist `USDT; fill_id:enlist "f1"; book:enlist `; product:enlist `; clock:enlist `venue)]}
 
 .qt.qetl.job.stream.test_markout_publishes_the_markout_table:{[t]
     .qt.qetl.job.stream.reset[];
@@ -630,7 +630,7 @@
 / an executions row and a market_data row, `time` stamped in front.
 .qt.qetl.job.stream.an_execution:{[ts;s;side;price;size]
     ([] time:enlist ts; source_time:enlist ts; sym:enlist s; venue:enlist `fx; side:enlist side;
-        size:enlist size; price:enlist price; fee:enlist 0f; fee_ccy:enlist `; fill_id:enlist `)}
+        size:enlist size; price:enlist price; fee:enlist 0f; fee_ccy:enlist `; fill_id:enlist "")}
 
 / A one-level book whose touch IS `mid` on both sides, so its level-0 mid is
 / exactly `mid` rather than a float sum's nearest neighbour.
@@ -836,11 +836,11 @@
     / Every feed's row builder returns this shape, and so does cryptorust's
     / recorder. Refusing it was invisible while the running stack predated
     / the runner, because the old per-feed scripts sent to .u.upd directly.
-    .qunit.assertTrue[.qtorq.is_columns .qpipe.job.fx_trades_feed.fill_rows[0;1;1e6;0;`fx1];
+    .qunit.assertTrue[.qtorq.is_columns .qpipe.job.fx_trades_feed.fill_rows[0;1;1e6;0;"fx1"];
         "a fill's rows are the list-of-columns form"];
     .qunit.assertTrue[.qtorq.is_columns .qpipe.job.fx_orderbook_feed.tick_rows .qf.demo.spot;
         "and so is a depth tick, whose ladder columns are lists of vectors"];
-    .qunit.assertTrue[.qtorq.is_columns .qpipe.job.crypto_mock.fill_rows[`binance_spot;`$"BTC-USDT";1;62000f;0.25;`x];
+    .qunit.assertTrue[.qtorq.is_columns .qpipe.job.crypto_mock.fill_rows[`binance_spot;`$"BTC-USDT";1;62000f;0.25;"x"];
         "and a mock crypto fill"]};
 
 .qt.qetl.job.stream.test_the_adapter_still_refuses_a_list_of_atoms:{[t]
@@ -851,7 +851,7 @@
 
 .qt.qetl.job.stream.test_the_adapter_sends_columns_straight_through:{[t]
     `.qt.qetl.job.stream.sent set ();
-    rows:.qpipe.job.fx_trades_feed.fill_rows[0;1;1e6;0;`fx1];
+    rows:.qpipe.job.fx_trades_feed.fill_rows[0;1;1e6;0;"fx1"];
     n:.qtorq.publish[.qt.qetl.job.stream.fake_handle;`trades;rows];
     .qunit.assertEquals[n;1;"one row, counted from the first column"];
     .qunit.assertEquals[.qt.qetl.job.stream.sent 0;(.qtorq.accept_fn;`trades;rows);
@@ -882,9 +882,9 @@
 
 / The exact column order and types cryptorust's kdb_fills_recorder.rs sends
 / in build_real_upd_message: timestamp (the venue's fill time, source_time),
-/ symbol, symbol, long, float, float, float, symbol, symbol. The mock's whole reason to exist is to be this, row for
+/ symbol, symbol, long, float, float, float, symbol, string (exchange_fill_id, #3010). The mock's whole reason to exist is to be this, row for
 / row, so this is the assertion that matters most in the section.
-.qt.qetl.job.stream.recorder_types:12 11 11 7 9 9 9 11 11h
+.qt.qetl.job.stream.recorder_types:12 11 11 7 9 9 9 11 0h
 
 .qt.qetl.job.stream.test_the_mock_publishes_a_book_and_then_fills:{[t]
     .qt.qetl.job.stream.reset[];
@@ -904,7 +904,7 @@
     / time. Not a table: the recorder does not send one, and a mock that
     / sent the tidier shape would pass here and fail against the plant.
     .qt.qetl.job.stream.reset[];
-    r:.qpipe.job.crypto_mock.fill_rows[`binance_spot;`$"BTC-USDT";1;62000f;0.25;`$"binance_spot-1"];
+    r:.qpipe.job.crypto_mock.fill_rows[`binance_spot;`$"BTC-USDT";1;62000f;0.25;"binance_spot-1"];
     .qunit.assertEquals[type each r;.qt.qetl.job.stream.recorder_types;
         "source_time, sym, venue, side, trade_price, size, fee, fee_currency, exchange_fill_id - the recorder's types in the recorder's order"];
     .qunit.assertEquals[distinct count each r;enlist 1;"every column is a one-element vector, never an atom"];
@@ -912,7 +912,7 @@
         "and there are exactly as many as crypto_trades has columns after time"]};
 
 .qt.qetl.job.stream.test_a_mock_fills_fee_is_the_venues_maker_bps_in_the_quote_currency:{[t]
-    r:.qpipe.job.crypto_mock.fill_rows[`bybit_spot;`$"ETH-USDT";-1;2000f;2f;`$"bybit_spot-7"];
+    r:.qpipe.job.crypto_mock.fill_rows[`bybit_spot;`$"ETH-USDT";-1;2000f;2f;"bybit_spot-7"];
     .qt.support.assertApprox[first r 6;2000*2*8%10000;1e-9;"2 ETH at 2000 on bybit's 8bps is 3.2"];
     .qunit.assertEquals[first r 7;`USDT;"charged in the quote currency, which is what comes after the hyphen"]};
 
@@ -956,9 +956,9 @@
     .qpipe.job.crypto_mock.run_id:222;
     again:.qpipe.job.crypto_mock.next_id `binance_spot;
     .qpipe.job.crypto_mock.run_id:keep;
-    .qunit.assertEquals[ids;`$("binance_spot-111-1";"binance_spot-111-2";"binance_spot-111-3");
+    .qunit.assertEquals[ids;("binance_spot-111-1";"binance_spot-111-2";"binance_spot-111-3");
         "monotonic within a venue, the way an exchange's own ids are"];
-    .qunit.assertEquals[again;`$"binance_spot-222-1";"and a restart cannot reissue the last run's ids"]};
+    .qunit.assertEquals[again;"binance_spot-222-1";"and a restart cannot reissue the last run's ids"]};
 
 .qt.qetl.job.stream.test_fx_fill_ids_are_unique_and_survive_a_restart:{[t]
     / #1080: two fills of one pair at one instant must differ by id. The run
@@ -969,12 +969,12 @@
     .qpipe.job.fx_trades_feed.run_id:222; .qpipe.job.fx_trades_feed.last_id:0;
     second_run:.qpipe.job.fx_trades_feed.next_id[];
     .qpipe.job.fx_trades_feed.run_id:keep 0; .qpipe.job.fx_trades_feed.last_id:keep 1;
-    .qunit.assertEquals[first_run;`$("fx-111-1";"fx-111-2";"fx-111-3");"counted within a run"];
-    .qunit.assertEquals[second_run;`$"fx-222-1";"and a new run cannot reissue the old run's ids"]};
+    .qunit.assertEquals[first_run;("fx-111-1";"fx-111-2";"fx-111-3");"counted within a run"];
+    .qunit.assertEquals[second_run;"fx-222-1";"and a new run cannot reissue the old run's ids"]};
 
 .qt.qetl.job.stream.test_the_fx_fill_row_carries_its_id_last_as_trades_declares:{[t]
-    rows:.qpipe.job.fx_trades_feed.fill_rows[0;1;1e6;0;`fx9];
-    .qunit.assertEquals[last rows;enlist `fx9;"the id is the final column"];
+    rows:.qpipe.job.fx_trades_feed.fill_rows[0;1;1e6;0;"fx9"];
+    .qunit.assertEquals[last rows;enlist "fx9";"the id is the final column"];
     .qunit.assertEquals[last cols .qetl.plant.shape `trades;`fill_id;"matching the table's last column"]};
 
 .qt.qetl.job.stream.test_the_mock_publishes_no_sim_fills:{[t]
@@ -988,11 +988,11 @@
 .qt.qetl.job.stream.crypto_fill:{[s;side;price;size]
     ([] time:enlist .qt.qetl.job.stream.d 0; source_time:enlist .qt.qetl.job.stream.d 0; sym:enlist s; venue:enlist `binance_spot; side:enlist side;
         trade_price:enlist price; size:enlist size; fee:enlist 0f;
-        fee_currency:enlist `USDT; exchange_fill_id:enlist `$"binance_spot-1")}
+        fee_currency:enlist `USDT; exchange_fill_id:enlist "binance_spot-1")}
 
 .qt.qetl.job.stream.fx_fill:{[s;side;price;size]
     ([] time:enlist .qt.qetl.job.stream.d 0; sym:enlist s; side:enlist side; trade_price:enlist price;
-        size:enlist size; pip_factor:enlist 10000; fill_id:enlist `fx1)}
+        size:enlist size; pip_factor:enlist 10000; fill_id:enlist "fx1")}
 
 / source_time deliberately EARLIER than time: the venue stamped it before
 / this stack received it, which is the whole reason crypto_book carries both.
@@ -1290,7 +1290,7 @@
     .qpipe.job.fx_positions.on_batch[`executions;update time:.qt.qetl.job.stream.d 0 from b];
     .qt.support.assertApprox[.qpipe.job.fx_positions.positions[`EURUSD`london`spot]`base_qty;2500000f;1e-9;"one batch, the repeat netted once"];
     .qt.qetl.job.stream.reset[];
-    .qpipe.job.fx_positions.on_batch[`executions;update fill_id:` from b];
+    .qpipe.job.fx_positions.on_batch[`executions;update fill_id:(count i)#enlist "" from b];
     .qt.support.assertApprox[.qpipe.job.fx_positions.positions[`EURUSD`london`spot]`base_qty;3500000f;1e-9;"no fill_id, no identity: every row is netted"]};
 
 / #2533: apply_desk_fills now refuses a negative size, so net_fills drops
@@ -1313,7 +1313,7 @@
 .qt.qetl.job.stream.test_positions_ignore_a_table_they_did_not_subscribe_to:{[t]
     .qt.qetl.job.stream.reset[];
     .qpipe.job.fx_positions.on_batch[`trades;([] time:enlist .qt.qetl.job.stream.d 0; sym:enlist `EURUSD;
-        side:enlist 1; trade_price:enlist 1.085; size:enlist 1e6; pip_factor:enlist 10000; fill_id:enlist `f1)];
+        side:enlist 1; trade_price:enlist 1.085; size:enlist 1e6; pip_factor:enlist 10000; fill_id:enlist "f1")];
     .qunit.assertEmpty[.qpipe.job.fx_positions.positions;"a batch on another table moves nothing"]};
 
 .qt.qetl.job.stream.test_desk_exposure_and_pnl_net_the_same_fills:{[t]

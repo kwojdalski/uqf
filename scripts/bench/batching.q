@@ -90,7 +90,7 @@ if[not `serve in key .Q.opt .z.x; system "l src/init.q"; system "l src/etl/init.
     t0:2026.09.17D10:00:00;
     span:0D01;
     exe:([] source_time:t0+asc n?span; venue:n#`a; sym:n?pool; side:n?1 -1; size:n#1e6;
-        price:1.0+n?0.5; fill_id:`$"f",/:string til n; clock:n#`venue);
+        price:1.0+n?0.5; fill_id:"f",/:string til n; clock:n#`venue);
     legs:distinct raze .qpipe.transform.fx_markout.legs_of[spec;exe];
     m:count legs;
     mid:1.0+(0.5*m?1f);

@@ -71,9 +71,10 @@
 / The transports a fills source may be read over.
 .qetl.source.fills.transports:`csv`odbc
 
-/ What a window returns, in this order, and the q type of each.
+/ What a window returns, in this order, and the q type of each. fill_id is a string (C): a fill id
+/ never repeats, so a symbol would grow the sym file by a row (#3010).
 .qetl.source.fills.columns:`source_time`venue`fill_id`sym`side`size`price`fee`fee_ccy`clock
-.qetl.source.fills.types:"psssjfffss"
+.qetl.source.fills.types:"psCsjfffss"
 
 / The declarations .qetl.source.fills.declare reads. All are required.
 .qetl.source.fills.declarations:`transport`table_name`columns`sides`clock`tz
@@ -204,7 +205,7 @@
 / A window with no fills, in the contract's columns and types.
 / @return an empty table
 / @eg count .qetl.source.fills.empty[]  ->  0
-.qetl.source.fills.empty:{[] flip .qetl.source.fills.columns!.qetl.source.fills.types$\:()}
+.qetl.source.fills.empty:{[] flip .qetl.source.fills.columns!{$[x="C"; (); x$()]} each .qetl.source.fills.types}
 
 / Each value of a column as trimmed text, whatever the driver or the file handed over: strings
 / stay, numbers and chars are rendered.
@@ -241,8 +242,8 @@
 / Assemble a window from its typed fields: apply the side encoding, refuse what cannot be read,
 / stamp the clock and order the rows.
 / @param source a declared fills source
-/ @param d a dictionary of the window's columns: source_time (timestamps), venue, fill_id, sym and
-/   fee_ccy (symbols, null for none), side (text), size, price and fee (floats, null for none)
+/ @param d a dictionary of the window's columns: source_time (timestamps), venue, sym and
+/   fee_ccy (symbols, null for none), fill_id (strings), side (text), size, price and fee (floats, null for none)
 / @param rows each row's data row number, for a refusal: its row in the file for a csv source
 / @return the window in the contract's columns, sorted by source_time, venue and fill_id
 / @throws error naming the first data row that has a null time, venue, fill id, symbol, size or price, or a side the encoding does not name
@@ -254,7 +255,7 @@
     side:(first r`sides) sd;
     .qetl.source.fills.refuse[who;`source_time;null d`source_time;rows;"has no readable time"];
     .qetl.source.fills.refuse[who;`venue;null d`venue;rows;"has an empty venue"];
-    .qetl.source.fills.refuse[who;`fill_id;null d`fill_id;rows;"has an empty fill id"];
+    .qetl.source.fills.refuse[who;`fill_id;0=count each d`fill_id;rows;"has an empty fill id"];
     .qetl.source.fills.refuse[who;`sym;null d`sym;rows;"has an empty symbol"];
     .qetl.source.fills.refuse[who;`side;null side;rows;"has a side the encoding does not name"];
     .qetl.source.fills.refuse[who;`size;null d`size;rows;"has a size that is not a number"];
@@ -282,7 +283,7 @@
     `source_time`venue`fill_id`sym`side`size`price`fee`fee_ccy!(
         ts keep;
         .qetl.source.fills.symbols[1b;pick `venue];
-        .qetl.source.fills.symbols[1b;pick `fill_id];
+        .qetl.source.fills.texts pick `fill_id;
         .qetl.source.fills.symbols[0b;pick `sym];
         .qetl.source.fills.texts pick `side;
         .qetl.coerce.to_float each pick `size;
@@ -346,7 +347,7 @@
     d:`source_time`venue`fill_id`sym`side`size`price`fee`fee_ccy!(
         1970.01.01D00:00+`long$raw`source_time;
         .qetl.source.fills.symbols[1b;raw`venue];
-        .qetl.source.fills.symbols[1b;raw`fill_id];
+        .qetl.source.fills.texts raw`fill_id;
         .qetl.source.fills.symbols[0b;raw`sym];
         .qetl.source.fills.texts raw`side;
         `float$raw`size;`float$raw`price;
