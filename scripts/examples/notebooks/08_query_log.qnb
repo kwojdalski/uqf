@@ -84,7 +84,7 @@
    "kind": "code",
    "source": [
     ".qetl.log.queries 1b;",
-    "first_query:logged {.qetl.query.local[`storage;by_sym;(trades;`EURUSD`GBPUSD)]};",
+    "first_query:logged {.qetl.query.local[`storage;by_sym;(`trades;`EURUSD`GBPUSD)]};",
     "first_line:first first_query;",
     "first_line`line"
    ]
@@ -105,7 +105,7 @@
   {
    "kind": "markdown",
    "source": [
-    "- `qsql` is the query with its **argument as a value**. The lambda said `sym in s`, and the line says `` sym in `EURUSD`GBPUSD ``. The table argument has no literal that a parse tree can hold, so it keeps its parameter name, `t`.",
+    "- `qsql` is the query with its **argument as a value**. The lambda said `sym in s`, and the line says `` sym in `EURUSD`GBPUSD ``. The table is passed by its name, `` `trades ``, as the framework passes a partition by its path, so it reads as a value too. A table passed as a VALUE has no literal a parse tree can hold: the line would then carry the whole tree, never text with the parameter name `t` left in it.",
     "- `qsql_form` is `qsql`: the text was parsed back and found equal to the query that ran, so it can be pasted into q.",
     "- `target` is `local`, `rows` is {{q: first_line[`fields]`rows}}, and `ms` is how long the query took.",
     "- `request` numbers the queries in this process, so the lines of one query can be told from another's.",
@@ -116,7 +116,7 @@
   {
    "kind": "code",
    "source": [
-    "(parse first_line[`fields]`qsql)~parse \"select from t where sym in `EURUSD`GBPUSD\""
+    "(parse first_line[`fields]`qsql)~parse \"select from `trades where sym in `EURUSD`GBPUSD\""
    ]
   },
   {
@@ -318,7 +318,7 @@
     "claims:(",
     "    (\"both switches start off, and no query is logged\";(not any value at_start) and 0=count quiet);",
     "    (\"with the switch on, one INFO line on the storage channel\";(1=count first_query) and (`INFO~first_line`level) and `storage~first_line`channel);",
-    "    (\"the line is the query with its argument as a value, and parses back to it\";(`qsql~first_line[`fields]`qsql_form) and (\"select from t where sym in `EURUSD`GBPUSD\"~first_line[`fields]`qsql) and (parse first_line[`fields]`qsql)~parse \"select from t where sym in `EURUSD`GBPUSD\");",
+    "    (\"the line is the query with its argument as a value, and parses back to it\";(`qsql~first_line[`fields]`qsql_form) and (\"select from `trades where sym in `EURUSD`GBPUSD\"~first_line[`fields]`qsql) and (parse first_line[`fields]`qsql)~parse \"select from `trades where sym in `EURUSD`GBPUSD\");",
     "    (\"it names where it ran and the rows: local, 4\";(`local~first_line[`fields]`target) and 4=first_line[`fields]`rows);",
     "    (\"it carries a request number and the milliseconds\";all `request`ms in key first_line`fields);",
     "    (\"the local source read is on the source channel, with its bounds as values, 3 rows\";(`source~local_line`channel) and (`local~local_line[`fields]`transport) and (3=local_line[`fields]`rows) and 0<count ss[local_line[`fields]`qsql;\"2026.09.17D10:00:02\"]);",

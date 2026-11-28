@@ -480,7 +480,7 @@
    "source": [
     "no_bid:avg null date_only`bid;",
     "claims:(",
-    "    (\"two tables declare a sort: market_data and crypto_book\";(asc distinct exec table from .qetl.plant.sort_rules)~`crypto_book`market_data);",
+    "    (\"market_data and crypto_book both declare a sort\";all `crypto_book`market_data in exec table from .qetl.plant.sort_rules);",
     "    (\"market_data's equality keys are sym, source and its as-of column source_time\";(`sym`source`source_time~.qetl.mapped.order_of `market_data) and `sym`venue`time~.qetl.mapped.order_of `crypto_book);",
     "    (\"a table with no declared sort is refused by name\";(refusal[.qetl.mapped.order_of;`superbook]) like \"mapped: superbook declares no sort order*\");",
     "    (\"an unsorted table is refused, never sorted\";(refusal[.qetl.mapped.require_arranged[`notebook;`market_data];book_rows]) like \"notebook: input is not arranged*the core never sorts or copies it\");",
