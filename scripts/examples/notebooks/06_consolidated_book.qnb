@@ -31,7 +31,7 @@
     "/ one book: a venue's two ladders, best first, at the notebook's one instant",
     "cb_t0:2026.09.17D10:00:00;",
     "cb_book:{[src;bp;bs;ap;as_]",
-    "    ([] sym:enlist `BTCUSDT; source:enlist src; source_time:enlist cb_t0; clock:enlist `venue; bid:enlist first bp; ask:enlist first ap;",
+    "    ([] sym:enlist `BTCUSDT; source:enlist src; source_time:enlist cb_t0; market:.qetl.venue.market_of enlist src; clock:enlist `venue; bid:enlist first bp; ask:enlist first ap;",
     "        bid_prices:enlist bp; bid_sizes:enlist bs; ask_prices:enlist ap; ask_sizes:enlist as_)};",
     "/ a variant on the transform that passes ladders through: venues, staleness and offset are the SELECT",
     "cb_register:{[nm;comb;params] .qetl.reference.register[nm;`venues`stale`offset`transform`combine`params!(`all;`spec;0D;`ladders;comb;params)]};",

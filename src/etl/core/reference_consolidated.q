@@ -36,8 +36,8 @@
 / pieces - the pieces price what the whole would, instant by instant, because instants do not depend on each other.
 / .
 / WHAT IS NOT HERE. Fees and venue access (a venue the desk cannot trade on still sets the touch) are a later, declared
-/ per-venue adjustment, not a silent default. The `market` of a book is its venue's (venue_market.q): the flat top the
-/ selection reads does not carry market_data's `market` column, and a venue belongs to one market.
+/ per-venue adjustment, not a silent default. The transform `ladders` declares the `market` column among its `needs`, so each
+/ book arrives with its own market (#3000); only a venue LIST given at registration is judged by venue_market.q, because no books exist yet.
 
 \d .
 
@@ -129,13 +129,13 @@
 / The consolidated price of every instant, with its reason.
 / @param kind `micro or `vwap
 / @param tid the instant (target index) each book belongs to
-/ @param rows table source, bid_prices, bid_sizes, ask_prices, ask_sizes, one row per book
+/ @param rows table market, bid_prices, bid_sizes, ask_prices, ask_sizes, one row per book
 / @param n the number of instants
 / @param params the transform's parameters
 / @return table bid, ask, mid, reason - n rows
-/ @eg (.qetl.reference.consolidated.price[`micro;enlist 0;([] source:enlist `a; bid_prices:enlist enlist 100f; bid_sizes:enlist enlist 9f; ask_prices:enlist enlist 100.2; ask_sizes:enlist enlist 1f);1;`qty`crossed`invert`max_instants!(1f;`null;0b;10)])`mid  ->  enlist 100.18
+/ @eg (.qetl.reference.consolidated.price[`micro;enlist 0;([] market:enlist `crypto; bid_prices:enlist enlist 100f; bid_sizes:enlist enlist 9f; ask_prices:enlist enlist 100.2; ask_sizes:enlist enlist 1f);1;`qty`crossed`invert`max_instants!(1f;`null;0b;10)])`mid  ->  enlist 100.18
 .qetl.reference.consolidated.price:{[kind;tid;rows;n;params]
-    mk:.qetl.venue.market_of rows`source;
+    mk:rows`market;
     g:group tid;
     one:{[kind;params;mk;rows;ix]
         .qetl.reference.consolidated.one[kind;params;mk ix;(rows`bid_prices) ix;(rows`bid_sizes) ix;(rows`ask_prices) ix;(rows`ask_sizes) ix]}[kind;params;mk;rows];
@@ -178,15 +178,15 @@
     ::}
 
 / The transform that passes ladders through: the matched books' own, optionally inverted, with the flat bid, ask and weight.
-.qetl.reference.add_transform[`ladders;`depth;`qty`crossed`invert`max_instants!(1000000f;`null;0b;.qetl.reference.consolidated.default_limit);{[slice;params]
+.qetl.reference.add_transform[`ladders;`bid`ask`bid_prices`bid_sizes`ask_prices`ask_sizes`market;`qty`crossed`invert`max_instants!(1000000f;`null;0b;.qetl.reference.consolidated.default_limit);{[slice;params]
     as_inverted:params`invert;
-    base:`bid`ask`w!(slice`bid;slice`ask;.qetl.reference.top_size slice);
+    base:`bid`ask`w`market!(slice`bid;slice`ask;.qetl.reference.top_size slice;slice`market);
     if[not as_inverted; :(flip base),'flip (`bid_prices`bid_sizes`ask_prices`ask_sizes)!slice (`bid_prices`bid_sizes`ask_prices`ask_sizes)];
     ib:.qetl.reference.consolidated.invert_side'[slice`bid_prices;slice`bid_sizes];
     ia:.qetl.reference.consolidated.invert_side'[slice`ask_prices;slice`ask_sizes];
     / the inverted pair: its asks are the old bids and its bids the old asks; best first means ascending asks, descending bids
     ask_prices:ib@\:`prices; ask_sizes:ib@\:`sizes; bid_prices:ia@\:`prices; bid_sizes:ia@\:`sizes;
-    ([] bid:%[1f;slice`ask]; ask:%[1f;slice`bid]; w:base`w; bid_prices:bid_prices; bid_sizes:bid_sizes; ask_prices:ask_prices; ask_sizes:ask_sizes)}];
+    ([] bid:%[1f;slice`ask]; ask:%[1f;slice`bid]; w:base`w; market:base`market; bid_prices:bid_prices; bid_sizes:bid_sizes; ask_prices:ask_prices; ask_sizes:ask_sizes)}];
 
 / The ladder fold `folded` hands a ladder combine: the matched books on the target's own clock (`same`) and on any (`any`).
 / @param def a variant's definition
@@ -194,10 +194,10 @@
 / @param px the transform's table, one row per book of j, carrying the ladders
 / @param n the number of targets
 / @return `same`any!(table bid, ask, mid; table bid, ask, mid)
-/ @eg count (.qetl.reference.ladder_fold[`venues`stale`offset`transform`combine`params!(`all;`spec;0D;`ladders;`consolidated_micro;(`symbol$())!());0#([] tid:`long$(); source:`symbol$(); clock:`symbol$(); tclock:`symbol$());([] bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:());0]`same)  ->  0
+/ @eg count (.qetl.reference.ladder_fold[`venues`stale`offset`transform`combine`params!(`all;`spec;0D;`ladders;`consolidated_micro;(`symbol$())!());0#([] tid:`long$(); source:`symbol$(); clock:`symbol$(); tclock:`symbol$());([] market:`symbol$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:());0]`same)  ->  0
 .qetl.reference.ladder_fold:{[def;j;px;n]
     lc:first .qetl.reference.ladder_combines def`combine;
-    rows:([] tid:j`tid; source:j`source; clock:j`clock; target:j`tclock),'(`bid_prices`bid_sizes`ask_prices`ask_sizes)#px;
+    rows:([] tid:j`tid; source:j`source; clock:j`clock; target:j`tclock),'(`market`bid_prices`bid_sizes`ask_prices`ask_sizes)#px;
     same:select from rows where clock=target;
     run:{[lc;p;n;r] `bid`ask`mid#lc[`fn][r`tid;r;n;p]}[lc;def`params;n];
     `same`any!(run same;run rows)}
@@ -214,7 +214,7 @@
 / @param clocks the clock of each target
 / @return a symbol per target: ok, no_books, mixed_market, crossed, one_sided or insufficient_depth
 / @throws error when the variant's combine does not read ladders
-/ @eg .qetl.reference.reasons[.qetl.reference.register[`eg_consolidated;`venues`stale`offset`transform`combine!(`all;`spec;0D;`ladders;`consolidated_micro)];0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;`symbol$();`timestamp$();`symbol$()]  ->  `symbol$()
+/ @eg {r:.qetl.reference.reasons[.qetl.reference.register[`eg_consolidated;`venues`stale`offset`transform`combine!(`all;`spec;0D;`ladders;`consolidated_micro)];0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;`symbol$();`timestamp$();`symbol$()]; `.qetl.reference.variants set `eg_consolidated _ .qetl.reference.variants; r}[]  ->  `symbol$()
 .qetl.reference.reasons:{[name;tob;max_age;syms;times;clocks]
     def:.qetl.reference.def name;
     if[not (def`combine) in key .qetl.reference.ladder_combines; '"reference: ",string[name],"'s combine does not read ladders, so it has no reasons"];
@@ -222,8 +222,8 @@
     j:.qetl.reference.chosen[def;tob;max_age;syms;times;clocks];
     if[() ~ j; :n#`no_books];
     t:.qetl.reference.transform def`transform;
-    px:(t[`fn][.qetl.reference.require_slice[name;tob];def`params]) j`rid;
-    rows:([] tid:j`tid; source:j`source; clock:j`clock; target:j`tclock),'(`bid_prices`bid_sizes`ask_prices`ask_sizes)#px;
+    px:(t[`fn][.qetl.reference.require_slice[name;def`needs;tob];def`params]) j`rid;
+    rows:([] tid:j`tid; source:j`source; clock:j`clock; target:j`tclock),'(`market`bid_prices`bid_sizes`ask_prices`ask_sizes)#px;
     same:select from rows where clock=target;
     kind:$[`consolidated_micro~def`combine; `micro; `vwap];
     (.qetl.reference.consolidated.price[kind;same`tid;same;n;def`params])`reason}

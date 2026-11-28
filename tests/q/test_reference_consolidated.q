@@ -15,7 +15,7 @@
 
 / One book: a row of the top-of-book slice, ladders given best first.
 .qt.qetl.consolidated.book:{[sy;src;t;bp;bs;ap;as_]
-    ([] sym:enlist sy; source:enlist src; source_time:enlist t; clock:enlist `venue; bid:enlist first bp,0n; ask:enlist first ap,0n;
+    ([] sym:enlist sy; source:enlist src; source_time:enlist t; market:.qetl.venue.market_of enlist src; clock:enlist `venue; bid:enlist first bp,0n; ask:enlist first ap,0n;
         bid_prices:enlist bp; bid_sizes:enlist bs; ask_prices:enlist ap; ask_sizes:enlist as_)}
 
 .qt.qetl.consolidated.slice:{[books] .qetl.variant.slice raze books}
@@ -231,7 +231,7 @@
 .qt.qetl.consolidated.test_live_and_gathered_roads_agree:{[t]
     books:.qt.qetl.consolidated.random_books[300;4];
     md:raze books;
-    md:update market:`crypto, date:`date$source_time from md;
+    md:update date:`date$source_time from md;
     md:update rid:til count i by date from md;
     names:`cm`cv;
     .qt.qetl.consolidated.reg[`cm;`consolidated_micro;enlist[`params]!enlist enlist[`crossed]!enlist `as_is];
@@ -263,7 +263,7 @@
     .qunit.assertEquals[count ((split`cv_cap)`same);n;"and in target order"];
     / the mapped road checks the limit before it reads: a gather that is asked for more than 7 probes throws
     h:{[lim;x] if[lim<count x[1;`probes]; '"gather asked for ",string[count x[1;`probes]]," probes"]; .qetl.mapped.gather x[1]}[7];
-    md:update market:`crypto, date:`date$source_time from raze books;
+    md:update date:`date$source_time from raze books;
     md:update rid:til count i by date from md;
     r:.qt.qetl.consolidated.with_market[md;{[a] .qetl.variant.run[a`h;a`targets;.qt.qetl.consolidated.t0-1D;1;enlist `cv_cap;0D00:01:00]};enlist `h`targets!(h;([] sym:syms; time:times; clock:clocks))];
     .qunit.assertEquals[(r`cv_cap)`same;(whole`cv_one)`same;"no gather saw more than 7 instants, and the 7+7+7+4 pieces put together are the whole"];
@@ -286,3 +286,10 @@
     .qunit.assertFalse[all null (((r 1)`cv)`same)`mid;"and they are priced, so the measure is not of an empty answer"];
     .qunit.assertTrue[(r[0;1])<n*20000;"allocation per instant stays under 20 KB"];
     .qt.qetl.consolidated.forget enlist `cv};
+
+.qt.qetl.consolidated.test_the_transform_declares_its_columns_and_a_buffer_without_them_is_refused:{[t]
+    .qunit.assertEquals[(.qetl.reference.transform `ladders)`needs;`bid`ask`bid_prices`bid_sizes`ask_prices`ask_sizes`market;"the ladders and the market are declared, not implied"];
+    .qt.qetl.consolidated.reg[`cm;`consolidated_micro;()];
+    b:.qt.qetl.consolidated.book[`BTCUSDT;`va;.qt.qetl.consolidated.t0;enlist 100f;enlist 1f;enlist 101f;enlist 1f];
+    .qunit.assertThrows[{.qetl.variant.live[enlist `cm;x;0D00:01:00;enlist `BTCUSDT;enlist .qt.qetl.consolidated.t0+0D00:00:01;enlist `venue]};delete market from b;"variant: the live buffer lacks market, read by cm*";"a buffer without the market column is refused by name"];
+    .qt.qetl.consolidated.forget enlist `cm};
