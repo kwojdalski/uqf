@@ -23,27 +23,33 @@ gitignored, and a commit runs the union of what they select:
   no record of - a gate a test runs as a script - picks the tests that start
   a Python child.
 
-A q change therefore runs every Python test that starts a q, not just those
-whose q loads the changed module: a Python-started q loads the whole tree
-(src/init.q, or a TorQ process), and what it loads is outside both testmon's
-record and the q graph, whose nodes are q files. The q suites themselves are
-the q-tests hook's, selected by the graph.
+A PUSH IS LIGHT (#3018): it runs only the tests that touch a changed file BY
+NAME - read it, list its directory, run it as a script, start a program
+reading its tree - and testmon's pick. The fan-out the record also supports
+- a .q change reaching every Python test that starts a q (a Python-started q
+loads the whole tree, outside both records and the q graph), any change
+reaching every test that starts a Python child or an unseen process - is
+CI's PeachQ Python shards', which run every test; `--wide` adds it here. The
+q suites themselves are the q-tests hook's, selected by the graph.
 
 THE WHOLE SUITE ONLY WHEN THIS CANNOT DECIDE:
 
 * UQF_HOOKS_FULL=1 (scripts/dev/hooks_full.py) - full mode, asked for;
 * nothing staged - a manual run, or `pre-commit run --all-files`;
 * a file that shapes every test: a conftest.py, pyproject.toml, uv.lock, or
-  the recorder and this hook themselves;
-* no record yet to decide with.
+  the recorder and this hook themselves.
+
+No record yet to decide with runs the test files the push adds or changes,
+recording nothing (a few modules' record would read as the whole suite's);
+with `--wide`, the whole suite.
 
 Every run updates both records - the whole suite rewrites them - so a run
-leaves them current for the next. They are shared between the worktrees of
-one clone (SHARED, in git's common directory): a worktree without its own
-starts from the last one any worktree wrote, and each run writes its own
-back. testmon's record names files relative to the root and compares their
-content, so another worktree's record selects soundly here: what differs
-between the two trees is a change like any other.
+leaves them current for the next. They are this worktree's own (#3018): kept
+at its root, and copied to SHARED/<worktree key> in git's common directory -
+the key a hash of the worktree's path - from which only the same worktree
+restores them. A worktree never starts from another's: a record written on
+another branch held reads of files this tree has not got (#2276), and two
+worktrees pushing at once overwrote each other's.
 
 Every run leaves out the q_backend tests: q-tests runs the worked examples,
 q-docs the docs' q blocks, each on the interpreter it requires (#1808).
@@ -64,6 +70,7 @@ rerun before the judges too (python_test_reach.stale_scans, #2276).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import os
 import shutil
@@ -96,7 +103,7 @@ python_test_reach = _sibling("python_test_reach")
 TESTMON_DATA = REPO / ".testmondata"
 #: What each test reads, lists and starts (scripts/dev/python_test_reach.py).
 REACH_DATA = python_test_reach.RECORD
-#: Where the records are shared between worktrees, under git's common directory.
+#: Where each worktree keeps a copy of its records, under git's common directory.
 SHARED = "uqf-test-records"
 
 #: A change here shapes every test, so every test runs.
@@ -160,12 +167,15 @@ class Decision:
     full: bool = False
     testmon: bool = False
     tests: dict[str, str] = field(default_factory=dict)
+    #: Test modules run as they are, recording nothing: what a push without
+    #: records runs - the test files it changes (#3018).
+    modules: list[str] = field(default_factory=list)
 
     @property
     def mode(self) -> str:
         if self.full:
             return "full"
-        return "picked" if self.testmon or self.tests else "none"
+        return "picked" if self.testmon or self.tests or self.modules else "none"
 
 
 def decide(
@@ -175,9 +185,12 @@ def decide(
     known: set[str] | None,
     record: dict | None,
     q_readers: Callable[[Iterable[str]], dict[str, list[str]]],
+    wide: bool = False,
 ) -> Decision:
     """Which tests `changes` reach; the whole suite only when that cannot be
-    decided (see the module docstring)."""
+    decided (see the module docstring). `wide` adds the fan-out - every test
+    that starts a q, a Python child or an unseen process - and makes a missing
+    record mean the whole suite rather than the test files changed."""
     if full_mode:
         return Decision(f"{hooks_full.ENV}=1", full=True)
     if not changes:
@@ -189,20 +202,34 @@ def decide(
             return Decision(f"{path} changed: {SHAPES_EVERY_TEST[path]}", full=True)
     python = [(s, p) for s, p in changes if p.endswith(".py")]
     other = [(s, p) for s, p in changes if not p.endswith(".py")]
-    if python and known is None:
-        return Decision(f"no testmon record yet ({TESTMON_DATA.name}) to select with", True)
     unseen = [
         p for s, p in python if s != "D" and not _is_test_module(p) and p not in (known or ())
     ]
-    if (other or unseen) and record is None:
-        return Decision(f"no record yet ({REACH_DATA.name}) of what the tests read and start", True)
+    missing = (
+        f"no testmon record yet ({TESTMON_DATA.name}) to select with"
+        if python and known is None
+        else f"no record yet ({REACH_DATA.name}) of what the tests read and start"
+        if (other or unseen) and record is None
+        else None
+    )
+    if missing and wide:
+        return Decision(missing, full=True)
+    if missing:
+        changed = sorted({p for s, p in changes if s != "D" and _is_test_module(p)})
+        return Decision(
+            f"{missing}: the {len(changed)} test file(s) the push changes; CI runs the rest, "
+            f"and {hooks_full.ENV}=1 runs the whole suite here and writes the records",
+            modules=changed,
+        )
 
     tests: dict[str, str] = {}
     if other or unseen:
         assert record is not None
         reads = q_readers([p for _, p in other]) if other else {}
-        tests = python_test_reach.reached(record, other + [(s, p) for s, p in python], reads)
-        for path in unseen:
+        tests = python_test_reach.reached(
+            record, other + [(s, p) for s, p in python], reads, wide=wide
+        )
+        for path in unseen if wide else ():
             for kind in ("python", "other"):
                 for nodeid in python_test_reach.starters(record, kind):
                     tests.setdefault(nodeid, f"starts a child that may run {path}")
@@ -216,11 +243,18 @@ def decide(
     return Decision("; ".join(parts), testmon=bool(python), tests=tests)
 
 
-# --- the records, shared between worktrees ------------------------------------
+# --- the records, one copy per worktree ---------------------------------------
+
+
+def worktree_key(root: Path = REPO) -> str:
+    """This worktree's own name under SHARED: its top-level path, hashed."""
+    return hashlib.sha256(str(Path(root).resolve()).encode()).hexdigest()[:12]
 
 
 def shared_dir(root: Path = REPO) -> Path | None:
-    """SHARED under git's common directory - one per clone - or None outside git."""
+    """This worktree's directory under SHARED, in git's common directory, or
+    None outside git. Keyed by worktree (#3018): one worktree's records never
+    seed or overwrite another's."""
     try:
         common = subprocess.run(
             ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
@@ -231,7 +265,7 @@ def shared_dir(root: Path = REPO) -> Path | None:
         ).stdout.strip()
     except subprocess.CalledProcessError, FileNotFoundError:
         return None
-    return Path(common) / SHARED if common else None
+    return Path(common) / SHARED / worktree_key(root) if common else None
 
 
 def seed(records: Iterable[Path], shared: Path | None) -> list[str]:
@@ -276,6 +310,10 @@ def commands(
     if decision.full:
         return [[*base, *record]]
     runs = []
+    modules = [m for m in decision.modules if (REPO / m).is_file()]
+    if modules and not judges:
+        # No record to add to: a few modules' runs would read as a whole one's.
+        runs.append([*base, *modules])
     if decision.testmon:
         runs.append([*base, *record, "--testmon-forceselect"])
     if decision.tests:
@@ -345,6 +383,11 @@ def _run_all(runs: list[list[str]]) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--dry-run", action="store_true", help="say what would run, run nothing")
+    ap.add_argument(
+        "--wide",
+        action="store_true",
+        help="add the fan-out (every test starting a q or a child) the push leaves to CI",
+    )
     args = ap.parse_args()
 
     shared = shared_dir()
@@ -358,6 +401,7 @@ def main() -> int:
         known=testmon_files(),
         record=python_test_reach.load(REACH_DATA),
         q_readers=_sibling("q_test_impact").q_readers,
+        wide=args.wide,
     )
     print(f"python-tests: {decision.mode} - {decision.why}", flush=True)
     for nodeid, why in list(sorted(decision.tests.items()))[:5]:

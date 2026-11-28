@@ -15,6 +15,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from plain_cli import PlainRunner
 from typer.testing import CliRunner
 
 from uqs import cli
@@ -303,7 +304,8 @@ def copying(monkeypatch, tmp_path):
 
 
 def _seed(*argv: str, **kw):
-    return CliRunner().invoke(cli.app, ["data", "seed", "--from-runtime", "uqf", *argv], **kw)
+    # Plain text: on CI Typer colours the usage error, an escape inside "--dry-run".
+    return PlainRunner().invoke(cli.app, ["data", "seed", "--from-runtime", "uqf", *argv], **kw)
 
 
 def test_without_apply_it_names_the_partitions_and_writes_nothing(copying):

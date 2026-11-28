@@ -205,20 +205,29 @@ q.
 
 - **Commit hooks.** The static hooks run on what is staged, in seconds.
 
-- **Push hooks.** `python-tests` runs only the Python tests the pushed commits
-  reach: testmon's record for a `.py` file, and for anything else a record of
-  what each test reads, lists and starts (`scripts/dev/python_test_reach.py`) -
-  a `.q` change runs every test that starts a q. `q-tests` and `q-coverage` run
-  the q suites the branch reaches, on KDB-X (`scripts/dev/q_test_impact.py`).
-  `peachq-push` runs the `tests/q/test_*.q` files the branch adds or changes,
-  and the namesake suite of each changed module, on PeachQ, failing only on a
-  test not in `tests/q/peachq_known_gaps.txt` - the early catch for CI's PeachQ
-  job, which still runs the whole suite (`SKIP=peachq-push git push` skips it).
-  The docs render (`doc-links`) and the docs' q blocks on PeachQ
-  (`q-docs-peachq`) do not run: CI does. The whole Python suite runs only when
-  the selector cannot decide - no record yet, a `conftest.py`, `pyproject.toml`
-  or `uv.lock` change. The records are shared between the worktrees of a clone,
-  so a new worktree starts from the last one written.
+- **Push hooks.** Light (#3018): a typical push takes a minute or two.
+  `python-tests` runs only the Python tests the pushed commits reach by name:
+  testmon's record for a `.py` file, and for anything else the tests that read
+  it, list its directory or run it (`scripts/dev/python_test_reach.py`). The
+  fan-out - every test that starts a q for a `.q` change, every test starting a
+  Python child for any change - is CI's PeachQ Python shards' (`--wide` on
+  `scripts/dev/python_tests_hook.py` runs it here). `q-tests` and `q-coverage`
+  run the q suites the branch reaches, on KDB-X
+  (`scripts/dev/q_test_impact.py`), and skip outright when the pushed commit
+  carries a `KDB-X-gates:` trailer for its own tree that ran them: the
+  attestation has just run them there
+  (`scripts/dev/kdbx_attestation.py push-skip`). `peachq-push` runs the
+  `tests/q/test_*.q` files the branch adds or changes, and the namesake suite of
+  each changed module, on PeachQ, failing only on a test not in
+  `tests/q/peachq_known_gaps.txt` - the early catch for CI's PeachQ job, which
+  still runs the whole suite (`SKIP=peachq-push git push` skips it). The docs
+  render (`doc-links`) and the docs' q blocks on PeachQ (`q-docs-peachq`) do not
+  run: CI does. The whole Python suite runs only when the selector cannot decide -
+  a `conftest.py`, `pyproject.toml` or `uv.lock` change. The records are each
+  worktree's own (kept in git's directory under the worktree's path hash, so
+  parallel worktrees cannot contaminate each other); a worktree without them
+  runs the test files the push changes, and `UQF_HOOKS_FULL=1 git push` runs the
+  whole suite and writes them.
 
 - **Generated files merge themselves.** `.gitattributes` gives the files
   `scripts/generate/derive.py` writes a merge driver that keeps one side, so a

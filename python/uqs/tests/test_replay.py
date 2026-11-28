@@ -13,7 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from typer.testing import CliRunner
+from plain_cli import PlainRunner
 
 from uqs import cli
 from uqs import paths as stack_paths
@@ -21,7 +21,7 @@ from uqs.cli.data import replay as cli_replay
 from uqs.paths import UqsError
 from uqs.stack import replay, runtime
 
-runner = CliRunner()
+runner = PlainRunner()
 
 TPLOGS = "/data/uqf/tplogs"
 SCHEMA = "/data/uqf/database.q"

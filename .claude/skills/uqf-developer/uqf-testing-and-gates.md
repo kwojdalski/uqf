@@ -304,13 +304,19 @@ KDB-X), `no-commit-to-branch` (refuses master/main) and
 **pre-push (the targeted suites):**
 
 - `python-tests` - `scripts/dev/python_tests_hook.py`: testmon decides for `.py`
-  changes, `.testreach.json` for everything else; always `-m "not q_backend"`.
-  The whole suite runs only when the selector cannot decide (no record, a
-  `conftest.py`, `pyproject.toml` or `uv.lock` change).
+  changes, `.testreach.json` for everything else - only the tests that read,
+  list or run a changed file; the q/child-process fan-out is CI's (`--wide` runs
+  it locally). Always `-m "not q_backend"`. The records are per worktree;
+  without them it runs the changed test files. The whole suite runs only when
+  the selector cannot decide (a `conftest.py`, `pyproject.toml` or `uv.lock`
+  change).
 - `q-tests` (kdbx-only) - `scripts/dev/q_test_impact.py --hook` picks ALL, NONE
   or `-files ...` from the qlinter dependency graph, then runs the suite plus
-  the documented and worked examples.
-- `q-coverage` (kdbx-only) - the coverage gate over the same reach.
+  the documented and worked examples. Skipped when the pushed commit's tree is
+  attested for it (`kdbx_attestation.py push-skip`): attest, then push, runs the
+  q suites once.
+- `q-coverage` (kdbx-only) - the coverage gate over the same reach; skipped the
+  same way.
 - `peachq-push` - changed `tests/q` files and each changed module's namesake
   suite on PeachQ, held to the gaps file. `SKIP=peachq-push git push` is the one
   documented skip.

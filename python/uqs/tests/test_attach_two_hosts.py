@@ -136,6 +136,14 @@ def hosts(start_q, tmp_path, q_binary) -> Iterator[Hosts]:
 
 
 def test_the_stack_is_another_host_to_the_attachment(hosts, bundle, monkeypatch):
+    # macOS resolves its own `.local` name to 127.0.0.1 and ::1 as well as the
+    # LAN address: by address the name IS this machine, which is_local rightly
+    # says, so the premise of this test does not hold there (#3018).
+    loopback = [
+        a for a in facts._addresses(hosts.stack_host.lower()) if a.startswith("127.") or a == "::1"
+    ]
+    if loopback:
+        pytest.skip(f"{hosts.stack_host} also resolves to loopback here ({', '.join(loopback)})")
     # what makes this machine's own name "local" is only that it owns the address
     _skip_when_loopback_too(hosts.stack_host)
     monkeypatch.setattr(facts, "_owned", lambda address: address.startswith("127."))
