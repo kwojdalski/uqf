@@ -217,7 +217,7 @@
 / @param lab the label's triple
 / @return null
 / @throws error naming the pair that does not fit
-/ @eg .qetl.segment.check_pairs["segment: eg ";(`trade;1;()!());`size;(`single;1;()!());(`tiers;1;`column`edges!(`size_log;enlist 0f));(`named;1;enlist[`names]!enlist `a`b)]
+/ @eg .qetl.segment.check_pairs["segment: eg ";(`trade;1;()!());enlist `size;(`single;1;()!());(`tiers;1;`column`edges!(`size_log;enlist 0f));(`named;1;enlist[`names]!enlist `a`b)]
 .qetl.segment.check_pairs:{[who;ent;fnames;win;mdl;lab]
     edef:.qetl.segment.part_def["entity";.qetl.segment.entities;ent 0];
     fdefs:.qetl.segment.part_def["feature";.qetl.segment.features;] each fnames;
@@ -244,7 +244,7 @@
 / @param fnames the features' names
 / @return the weight of each feature, a float per feature, 1 where none was declared
 / @throws error naming the statistic that is not what it must be
-/ @eg .qetl.segment.check_statistics["segment: eg ";.qetl.segment.defaults,`input!enlist `crypto_markout;(`trade;1;()!());(`tiers;1;`column`edges!(`size_log;enlist 0f));enlist `size]
+/ @eg .qetl.segment.check_statistics["segment: eg ";.qetl.segment.defaults,enlist[`input]!enlist `crypto_trade_markout;(`trade;1;()!());(`tiers;1;`column`edges!(`size_log;enlist 0f));enlist `size]
 .qetl.segment.check_statistics:{[who;d;ent;mdl;fnames]
     edef:.qetl.segment.part_def["entity";.qetl.segment.entities;ent 0];
     mdef:.qetl.segment.part_def["model";.qetl.segment.models;mdl 0];
