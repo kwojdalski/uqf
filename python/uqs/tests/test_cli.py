@@ -1889,6 +1889,38 @@ def test_a_zero_feed_option_reaches_the_feed_as_typed(monkeypatch):
     assert rec.kwargs["venues"] == CRYPTO_RECORDER_DEFAULT_VENUES, "an option not given defaults"
 
 
+def test_connector_start_crypto_takes_a_trades_table(monkeypatch):
+    """`--trades-table` turns public trade publishing on and names the table (#3013)."""
+    rec = _patch(monkeypatch, crypto, "start_crypto_recorder", result=1)
+    argv = ["connector", "start", "crypto", "--trades-table", "crypto_public_trades"]
+    assert runner.invoke(cli.app, argv).exit_code == 0
+    assert rec.kwargs["trades_table"] == "crypto_public_trades"
+
+
+def test_connector_start_crypto_publishes_no_trades_by_default(monkeypatch):
+    rec = _patch(monkeypatch, crypto, "start_crypto_recorder", result=1)
+    assert runner.invoke(cli.app, ["connector", "start", "crypto"]).exit_code == 0
+    assert rec.kwargs["trades_table"] is None
+
+
+def test_connector_start_crypto_refuses_a_trades_table_the_plant_does_not_define(monkeypatch):
+    errors = _error_log(monkeypatch)
+    rec = _patch(monkeypatch, crypto, "start_crypto_recorder", result=1)
+    argv = ["connector", "start", "crypto", "--trades-table", "no_such_table"]
+    assert runner.invoke(cli.app, argv).exit_code != 0
+    assert any("does not define it" in m for m in errors.messages), errors.messages
+    assert rec.calls == [], "nothing was started"
+
+
+def test_connector_start_crypto_refuses_a_blank_trades_table(monkeypatch):
+    errors = _error_log(monkeypatch)
+    rec = _patch(monkeypatch, crypto, "start_crypto_recorder", result=1)
+    argv = ["connector", "start", "crypto", "--trades-table", " "]
+    assert runner.invoke(cli.app, argv).exit_code != 0
+    assert any("is blank" in m for m in errors.messages), errors.messages
+    assert rec.calls == []
+
+
 @pytest.mark.parametrize(
     ("argv", "message", "code"),
     [

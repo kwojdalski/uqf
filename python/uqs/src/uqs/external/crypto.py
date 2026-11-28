@@ -36,6 +36,8 @@ CRYPTORUST_ROOT_ENV = "CRYPTORUST_ROOT"
 # credential both recorders present is the one every connector shares,
 # resolved by external/connection.py (#1786) - never a password of their own.
 CRYPTO_RECORDER_TABLE = "crypto_book"
+#: The table public trades go to when they are switched on (`--trades-table`): the plant's own.
+CRYPTO_PUBLIC_TRADES_TABLE = "crypto_public_trades"
 CRYPTO_RECORDER_DEFAULT_VENUES = ("binance_spot",)
 CRYPTO_RECORDER_DEFAULT_SYMBOLS = ("BTC-USDT", "ETH-USDT")
 CRYPTO_RECORDER_DEFAULT_TOP_N_LEVELS = 5
@@ -62,11 +64,14 @@ def _crypto_recorder_config_yaml(
     table: str,
     top_n_levels: int,
     interval_ms: int,
+    trades_table: str | None = None,
 ) -> str:
     """cryptorust's ServiceConfig::from_yaml merges this onto its own
     embedded config/default.yaml, so only fields worth overriding need
     appear here - no PyYAML dependency needed for a handful of flat/list
-    fields like this.
+    fields like this. `trades_table` names the table the recorder also publishes
+    every public trade into (cryptorust's `kdb_market_data_recorder.trades_table`);
+    None leaves the key out, which is how it is off.
     """
     # Each item a JSON string - a YAML double-quoted scalar - so `#x` is not
     # a comment nor `a: b` a mapping (#2633).
@@ -84,6 +89,7 @@ def _crypto_recorder_config_yaml(
         f"  table: {table}\n"
         f"  top_n_levels: {top_n_levels}\n"
         f"  interval_ms: {interval_ms}\n"
+        + (f"  trades_table: {json.dumps(trades_table)}\n" if trades_table else "")
     )
 
 
@@ -116,11 +122,13 @@ def start_crypto_recorder(
     top_n_levels: int = CRYPTO_RECORDER_DEFAULT_TOP_N_LEVELS,
     interval_ms: int = CRYPTO_RECORDER_DEFAULT_INTERVAL_MS,
     credential: str | None = None,
+    trades_table: str | None = None,
 ) -> int:
     """Build (if needed) and launch cryptorust's kdb-market-data-recorder,
     pointed at this demo's own stp1, publishing into `crypto_book` (defined
-    in src/etl/plant_tables.q). `credential` None resolves as
-    external/connection.py says. Returns the spawned PID.
+    in src/etl/plant_tables.q) - and, when `trades_table` names one, every
+    public trade into it (`crypto_public_trades`). `credential` None resolves
+    as external/connection.py says. Returns the spawned PID.
     """
     root = cryptorust_root(paths)
     if not (root / "Cargo.toml").is_file():
@@ -144,6 +152,7 @@ def start_crypto_recorder(
             table=CRYPTO_RECORDER_TABLE,
             top_n_levels=top_n_levels,
             interval_ms=interval_ms,
+            trades_table=trades_table,
         ),
     )
 

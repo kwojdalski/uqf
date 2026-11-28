@@ -193,6 +193,17 @@ calculation in a row per execution and horizon: the markout, the execution
 residual and the legs side by side. Publishes `fx_markout_wide`. On demand, not
 in a profile. [Details](fx-markout.md)
 
+**`crypto_trade_markout1` · markouts on public crypto trades** --- every trade a
+venue printed, not our fills: each is scored at the same horizons and against
+the same best mid across venues as `crypto_markout1`, with the aggressor as the
+side and no fee, in basis points. Reads `crypto_public_trades` (published by
+cryptorust's recorder with
+`uqs connector start crypto --trades-table crypto_public_trades`, or by
+`cryptomock1`) and `market_data`; publishes `crypto_trade_markout`. A trade with
+no reported aggressor gets status `unknown_side` and no figure; its twin
+`hdb_crypto_trade_markout_backfill1` refills a window from the HDB. Profile
+`crypto`. [Details](markouts.md)
+
 ## Backfills
 
 A backfill takes a date range, fills it, records which windows are covered, and

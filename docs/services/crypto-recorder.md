@@ -41,6 +41,42 @@ flowing through `rdb1`/`wdb1`/`hdb` exactly like `quote`/`trade`/`fx_orderbook`/
 uqs query "select from crypto_book" --port <rdb1's port>
 ```
 
+### Public trades
+
+The same recorder can also publish every public trade the venues print - the
+market's own flow, not our fills - onto `crypto_public_trades` (#3013). It is
+off unless asked for:
+
+```
+uqs connector start crypto --trades-table crypto_public_trades
+```
+
+`--trades-table` writes cryptorust's `kdb_market_data_recorder.trades_table` key
+into the generated config, and the recorder then publishes each trade, batched
+per `interval_ms`, as
+`.u.upd[crypto_public_trades;(source_time;venue;sym;side;price;size;trade_id)]`
+without `time`, which the tickerplant stamps:
+
+  | column          | type        | what it holds                                                                                            |
+  | --------------- | ----------- | -------------------------------------------------------------------------------------------------------- |
+  | `source_time`   | timestamp   | the venue's own time of the trade; null when the venue gave none, never the local clock                  |
+  | `venue`, `sym`  | symbol      | as for `crypto_book`                                                                                     |
+  | `side`          | long        | the aggressor: +1 a buy lifted the offer, -1 a sell hit the bid, 0 the venue does not say                |
+  | `price`, `size` | float       | the trade's price and base-currency size                                                                 |
+  | `trade_id`      | string      | the venue's own id, a char vector and never a symbol (an id that never repeats would grow the sym file)  |
+
+A side the venue did not report is `0`, never defaulted to a direction. The
+table must be one the plant defines - `connector start` refuses a name it does
+not find in `src/etl/plant_tables.q`. Public trades are scored by
+`crypto_trade_markout1` ([markouts](markouts.md)), at every horizon, into
+`crypto_trade_markout`; `cryptomock1` prints some of its own so the stack runs
+without cryptorust.
+
+Capturing live data: start the stack with the `crypto` profile's tables but not
+the mock (`uqs start`, then `uqs start crypto_trade_markout1` - never together
+with `cryptomock1`, which publishes onto the same tables), then
+`uqs connector start crypto --trades-table crypto_public_trades`.
+
 Requires a `~/github_projects/cryptorust` checkout (override the path via
 `$CRYPTORUST_ROOT`) with a Rust toolchain on `PATH` - `connector start crypto`
 runs `cargo build` itself the first time, which can take a while. It presents
@@ -56,8 +92,8 @@ fills recorder gets its own, `crypto_fills_recorder_config.yaml`, passed as
 The q side of what is specific to cryptorust - its recorded DuckDB capture
 (`crypto_market_data_backfill1`) and its Kafka book snapshots
 (`crypto_book_decoder1`) - is the `sidecars/cryptorust` bundle. The books and
-fills above need none of it: `crypto_book`, `crypto_trades` and
-`crypto_sim_fills` are the tree's, whoever publishes them.
+fills above need none of it: `crypto_book`, `crypto_public_trades`,
+`crypto_trades` and `crypto_sim_fills` are the tree's, whoever publishes them.
 
 The same books can also come over Kafka: [streaming cryptorust's order
 books](../guides/cryptorust-kafka-books.md).

@@ -255,9 +255,16 @@ def test_a_profile_takes_the_process_and_the_module_still_compiles():
         "pulse1", profile="crypto", unprofiled=None, start_with_all=False, known_profiles=KNOWN
     )
     assert not notes
-    assert '"crypto": ("cryptomock1", "crypto_markout1", "crypto_book_1s1", "pulse1"),' in _applied(
-        actions
+    applied = _applied(actions)
+    members = (
+        "cryptomock1",
+        "crypto_markout1",
+        "crypto_book_1s1",
+        "crypto_trade_markout1",
+        "pulse1",
     )
+    # a tuple past the line length is written one member to a line
+    assert '"crypto": (\n' + "".join(f'        "{m}",\n' for m in members) + "    )," in applied
 
 
 def test_start_with_all_puts_it_in_default_and_says_what_else_to_check():
@@ -635,7 +642,9 @@ def test_a_twin_takes_its_jobs_table_and_columns():
 
 
 def test_a_job_publishing_several_tables_needs_dataset_to_choose():
-    with pytest.raises(UqsError, match="crypto_book, crypto_trades - name the one"):
+    with pytest.raises(
+        UqsError, match="crypto_book, crypto_trades, crypto_public_trades - name the one"
+    ):
         create_backfill.twin_target(UQF_ROOT, "crypto_mock", None, None, _plant())
     dataset, _ = create_backfill.twin_target(
         UQF_ROOT, "crypto_mock", "crypto_trades", None, _plant()

@@ -22,6 +22,11 @@
 / The keys of a horizon declaration a markout job states itself, in the order they are listed.
 .qpipe.transform.markout_job.own:`procname`events`reference`transform`outputs`horizon`legs`lookback`max_age`remember`lateness`expire_after`keep`note`ephemeral`on_start
 
+/ The keys a markout job MAY state, replacing what the shared declaration says: the identity of an event. A job over
+/ events that are not fills (a public trade is (venue; trade_id), #3013) states it; every other job leaves it to the shared
+/ (venue; fill_id).
+.qpipe.transform.markout_job.optional:enlist `identity
+
 / The keys of the declaration a markout job produces, in the order the jobs always declared them.
 .qpipe.transform.markout_job.keys:`procname`events`reference`transform`outputs`horizon`period`event_time`reference_time`ready_on`legs`lookback`max_age`by`retain_by`identity`remember`lateness`expire_after`keep`note`ephemeral`on_start`check`on_fail`shared_reference
 
@@ -37,7 +42,7 @@
 / The job passes (key; value) PAIRS, not a key list and a value list, so a value sits beside the name it is
 / for: there is no second list to fall out of step with the first.
 / @param name the job name, for the message that refuses a declaration
-/ @param pairs a list of (key; value) pairs, one for each of .qpipe.transform.markout_job.own, in any order
+/ @param pairs a list of (key; value) pairs, one for each of .qpipe.transform.markout_job.own, in any order, and any of .qpipe.transform.markout_job.optional
 / @return the declaration, all of .qpipe.transform.markout_job.keys, for .qetl.job.stream.at_horizons
 / @throws error naming every key a markout job must state and did not, states twice, or states and does not own
 / @eg (.qpipe.transform.markout_job.decl[`demo;{(x;x)} each .qpipe.transform.markout_job.own])`ready_on  ->  `both
@@ -51,7 +56,7 @@
     if[count twice; 'who," states ",(", " sv string twice)," more than once"];
     absent:own except ks;
     if[count absent; 'who," does not state ",", " sv string absent];
-    extra:ks except own;
+    extra:ks except own,.qpipe.transform.markout_job.optional;
     if[count extra; 'who," states ",(", " sv string extra)," - not a key a markout job owns; the shared ones are in markout_job.shared"];
     full:(.qpipe.transform.markout_job.shared[]),ks!last each pairs;
     .qpipe.transform.markout_job.keys#full}

@@ -130,7 +130,7 @@ def test_outputs_resolve_the_same_way_the_generated_schema_does():
     summary's Outputs column would describe a different system from the one
     whose tables the plant defines."""
     outputs = dependencies.outputs_by_process()
-    assert outputs["cryptomock1"] == ("crypto_book", "crypto_trades")
+    assert outputs["cryptomock1"] == ("crypto_book", "crypto_trades", "crypto_public_trades")
     assert outputs["fxfeed1"] == ("quote",)
 
 

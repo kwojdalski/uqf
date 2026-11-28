@@ -58,3 +58,12 @@
     jobs:key .qt.qpipe.transform.markout_job.expected[];
     .qunit.assertEquals[asc jobs;asc `eq_markout`crypto_markout`fx_markout`fx_markout_wide;"the four jobs"];
     .qunit.assertEquals[jobs except .qetl.job.stream.horizons.defined[];`symbol$();"each is a registered horizon job"]};
+
+.qt.qpipe.transform.markout_job.test_a_job_over_events_that_are_not_fills_may_state_its_identity:{[tc]
+    p:.qt.qpipe.transform.markout_job.pairs[];
+    shared:(.qpipe.transform.markout_job.decl[`demo;p])`identity;
+    .qunit.assertEquals[shared;`venue`fill_id;"a fill's, where the job states none"];
+    d:.qpipe.transform.markout_job.decl[`demo;p,enlist (`identity;`venue`trade_id)];
+    .qunit.assertEquals[d`identity;`venue`trade_id;"a public trade's, where it does"];
+    .qunit.assertEquals[key d;.qpipe.transform.markout_job.keys;"in the same keys and order"];
+    .qunit.assertThrows[{.qpipe.transform.markout_job.decl[`demo;x,2#enlist (`identity;`a`b)]};p;"markout_job.decl: demo states identity more than once";"but not twice"]};

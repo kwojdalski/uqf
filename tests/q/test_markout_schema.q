@@ -28,13 +28,14 @@
 / Every markout dataset on the plant, with its layout (`long or `wide).
 / @return dictionary: table name -> layout
 .qt.qetl.plant.markout.datasets:{[]
-    `fx_markout`fx_markout_wide`crypto_markout`eq_markout!`long`wide`long`long}
+    `fx_markout`fx_markout_wide`crypto_markout`crypto_trade_markout`eq_markout!`long`wide`long`long`long}
 
 / Datasets that do not yet carry the core, each with the issue that removes the
 / exemption and why. An exemption is deleted by the issue named, not edited.
 / @return table: dataset, issue, reason
 .qt.qetl.plant.markout.exemptions:{[]
-    ([] dataset:`symbol$(); issue:`symbol$(); reason:())}
+    ([] dataset:enlist `crypto_trade_markout; issue:enlist `$"#3010";
+        reason:enlist "fill_id is a string: a public trade's id never repeats, and a symbol would grow the sym file with every trade. The core's fill_id is a symbol until #3010 makes it one; this line is then stale, and the stale-exemption test says so")}
 
 / What stops a table conforming. Empty means it conforms.
 / @param schema table: the dataset's schema
