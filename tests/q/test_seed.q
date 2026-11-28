@@ -116,3 +116,51 @@
 .qt.harness.seed.test_every_suite_runs_isolated:{[t]
     .qunit.assertEquals[.qunit.runNsTests;.qt.support.isolated_run_ns_tests;
         "the runner's per-suite entry point is the isolating one"]};
+
+/ --- guarded switches (#3031) ------------------------------------------------
+/ A suite that leaves TRACE, DEBUG or query logging switched on changes what
+/ every later suite's log looks like. The runner does not hide that: it puts
+/ the switch back and fails the suite, by name.
+
+/ Two fixture suites: one test turns TRACE on and leaves it, the other turns it
+/ on and puts it back.
+.qt.harness.seed.define_switch_suites:{[]
+    / a fresh pair each time: a test one case adds must not reach the next
+    if[`switch_leak in key `.qt.fixture; ![`.qt.fixture;();0b;enlist `switch_leak]];
+    `.qt.fixture.switch_leak.leaky.test_turns_trace_on set {[t] .qetl.log.trace 1b; .qunit.assertTrue[1b;"ran"]};
+    `.qt.fixture.switch_leak.tidy.test_turns_trace_on_and_back set {[t]
+        was:.qetl.log.trace_enabled; .qetl.log.trace 1b; .qetl.log.trace was; .qunit.assertTrue[1b;"ran"]};
+    }
+
+/ Runs one fixture suite with TRACE off, and puts TRACE back as it was.
+/ @return (the suite's results; the switches after it)
+.qt.harness.seed.run_with_trace_off:{[ns]
+    was:.qetl.log.trace_enabled;
+    .qetl.log.trace 0b;
+    .qt.harness.seed.define_switch_suites[];
+    r:.qunit.runNsTests ns;
+    after:.qt.support.switches[];
+    ![`.qt.fixture;();0b;enlist `switch_leak];
+    .qetl.log.trace was;
+    (r;after)}
+
+.qt.harness.seed.test_a_suite_that_leaves_trace_on_fails_by_name:{[t]
+    before:@[.qt.support.switches[];`.qetl.log.trace_enabled;:;0b];
+    / the nested run resets the runner's assertion state, so every assertion
+    / here comes after it
+    ra:.qt.harness.seed.run_with_trace_off `.qt.fixture.switch_leak.leaky;
+    bad:select from ra[0] where status<>`pass;
+    .qunit.assertEquals[exec name from bad;enlist `.qt.fixture.switch_leak.leaky.leaves_switches_as_found;
+        "one failing row, named after the suite"];
+    .qunit.assertTrue[(first bad`msg) like "*.qetl.log.trace_enabled 1b (found 0b)*";
+        "it names the switch, what it was left as and what it was found as"];
+    .qunit.assertEquals[ra 1;before;"and the switch is put back for the suites after it"]};
+
+.qt.harness.seed.test_a_suite_that_restores_trace_is_not_reported:{[t]
+    ra:.qt.harness.seed.run_with_trace_off `.qt.fixture.switch_leak.tidy;
+    .qunit.assertEquals[exec status from ra 0;enlist `pass;"only its own test, passing"]};
+
+.qt.harness.seed.test_the_guarded_switches_are_the_log_switches:{[t]
+    .qunit.assertEquals[key .qt.support.guarded_switches;
+        `.qetl.log.trace_enabled`.qetl.log.debug_enabled`.qetl.log.queries_enabled;
+        "TRACE, DEBUG and query logging are each guarded"]};
