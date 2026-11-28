@@ -97,7 +97,7 @@
 
 .qt.qetl.reference.starter.median_at:{[bids;asks]
     n:count bids;
-    r:(.qetl.reference.at[`median_top;.qetl.mapped.arrange ([] sym:n#`EURUSD; source:`$'(n#"abcdefgh"); source_time:n#2026.09.17D10:00:00; bid:bids; ask:asks; clock:n#`venue);0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:01;enlist `venue])`same;
+    r:(.qetl.reference.at[`median_top;.qetl.mapped.arrange[`market_data] ([] sym:n#`EURUSD; source:`$'(n#"abcdefgh"); source_time:n#2026.09.17D10:00:00; bid:bids; ask:asks; clock:n#`venue);0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:01;enlist `venue])`same;
     `bid`ask`mid!first each r`bid`ask`mid}
 
 .qt.qetl.reference.starter.test_the_median_counts_only_live_values_odd_even_and_all_null:{[t]

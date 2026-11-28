@@ -477,7 +477,7 @@
 .qt.qpipe.transform.markout_core.test_a_direct_pairs_leg_price_and_reference_are_the_combines_mid_not_the_midpoint:{[tc]
     r:.qt.qpipe.transform.markout_core.median_run[];
     / the median of the bids and of the asks is 1.1 and 1.15, whose midpoint 1.125 is NOT the median mid 1.15
-    v:(.qetl.reference.at[`median_top;.qetl.mapped.arrange ([] source_time:3#.qt.qpipe.transform.markout_core.t; sym:3#`EURUSD; source:`a`b`c; bid:1.0 0n 1.2; ask:1.1 1.15 1.3; clock:3#`venue);0D00:00:05;enlist `EURUSD;enlist .qt.qpipe.transform.markout_core.t+0D00:00:00.5;enlist `venue])`same;
+    v:(.qetl.reference.at[`median_top;.qetl.mapped.arrange[`market_data] ([] source_time:3#.qt.qpipe.transform.markout_core.t; sym:3#`EURUSD; source:`a`b`c; bid:1.0 0n 1.2; ask:1.1 1.15 1.3; clock:3#`venue);0D00:00:05;enlist `EURUSD;enlist .qt.qpipe.transform.markout_core.t+0D00:00:00.5;enlist `venue])`same;
     .qunit.assertTrue[.qt.qpipe.transform.markout_core.near[v`bid;enlist 1.1] and .qt.qpipe.transform.markout_core.near[v`ask;enlist 1.15];"the variant's own bid and ask"];
     .qunit.assertTrue[.qt.qpipe.transform.markout_core.near[v`mid;enlist 1.15];"its declared mid"];
     ref:first exec ref_t0 from r where kind=`total;

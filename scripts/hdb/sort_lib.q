@@ -106,7 +106,8 @@ stamp_sample_pairs:4096
 / @param venue the venue column
 / @param st the source_time column
 / @return a dictionary: rows, pairs (neighbours in one run), checked (pairs with both stamps), null_pairs (pairs with a null stamp, not judged), backwards (checked pairs that go backwards)
-/ @eg stamp_order[`a`a`a`b;`x`x`x`x;2026.01.01D00:00:02 2026.01.01D00:00:01 2026.01.01D00:00:03 2026.01.01D00:00:00]`backwards  ->  1
+/ For example, sym `a`a`a`b, venue `x`x`x`x and source_time 2, 1, 3, 0 seconds give 1 backwards pair; this script is loaded
+/ only by sort_order.q and fill.q, never by the examples run, so python/uqs/tests/test_data_check_crypto_book_order.py holds it.
 stamp_order:{[sym;venue;st]
     n:count sym;
     ix:$[n<=stamp_full_rows+1; til 0|n-1; asc stamp_sample_pairs?n-1];
