@@ -471,6 +471,27 @@
     .qt.qpipe.job.fx_markout.tick[`fx_markout;t+0D00:00:10+grace];
     .qunit.assertEquals[.qt.qpipe.job.fx_markout.published[`fx_markout];.qt.qpipe.job.fx_markout.twin_of[b];"past it, the execution scores as the twin does"]};
 
+/ Source a's first book is AFTER the execution: nothing is at or before it (#3015).
+.qt.qpipe.job.fx_markout.books_after_the_fill:{[]
+    t:.qt.qpipe.job.fx_markout.t;
+    raze (.qt.qpipe.job.fx_markout.bk[t+0D00:00:00.5;`EURUSD;`a;1.1000;1.1010];
+        .qt.qpipe.job.fx_markout.bk[t+0D00:00:04;`EURUSD;`a;1.1000;1.1010];
+        .qt.qpipe.job.fx_markout.bk[t+0D00:00:09;`EURUSD;`a;1.1000;1.1010];
+        .qt.qpipe.job.fx_markout.bk[t+0D00:00:11;`EURUSD;`a;1.1000;1.1010])}
+
+.qt.qpipe.job.fx_markout.test_a_fill_before_the_first_book_is_scored_as_the_twin_does:{[tc]
+    t:.qt.qpipe.job.fx_markout.t;
+    b:.qt.qpipe.job.fx_markout.books_after_the_fill[];
+    .qt.qpipe.job.fx_markout.feed[`fx_markout;`market_data;update time:source_time+0D00:00:00.1, market:`fx from b];
+    .qt.qpipe.job.fx_markout.feed[`fx_markout;`executions;.qt.qpipe.job.fx_markout.buy[]];
+    .qt.qpipe.job.fx_markout.tick[`fx_markout;t+0D00:00:12];
+    .qunit.assertEquals[count .qt.qpipe.job.fx_markout.published[`fx_markout];0;"an older book could still arrive within lateness"];
+    .qt.qpipe.job.fx_markout.tick[`fx_markout;t+0D00:00:10+.qpipe.transform.fx_markout_outputs.lateness];
+    live:.qt.qpipe.job.fx_markout.published[`fx_markout];
+    .qunit.assertTrue[0<count live;"the execution is scored, not held until it expires"];
+    .qunit.assertEquals[live;.qt.qpipe.job.fx_markout.twin_of[b];"live is the twin on the same rows"];
+    .qunit.assertEquals[0;count .qt.qpipe.job.fx_markout.state[`fx_markout;`expired];"and it did not expire"]};
+
 / Source a's first book is at T-0.5s: nothing is at or before the -1s anchor.
 .qt.qpipe.job.fx_markout.late_start_books:{[]
     t:.qt.qpipe.job.fx_markout.t;
