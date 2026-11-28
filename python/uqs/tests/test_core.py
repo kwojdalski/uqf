@@ -1807,9 +1807,12 @@ def fake_recorder_start(fake_paths: UqsPaths, monkeypatch, tmp_path):
 
 
 def test_start_crypto_recorder_that_exits_at_once_is_not_reported_started(
-    fake_paths: UqsPaths, fake_recorder_start
+    fake_paths: UqsPaths, fake_recorder_start, monkeypatch
 ):
     """#3007: the recorder refused its config and exited; start said it was started."""
+    # wait() returns the moment the fake exits, so a long settle costs nothing here - and a
+    # loaded machine can take longer than the fixture's 0.5s just to start its shell
+    monkeypatch.setattr(crypto, "START_SETTLE_SECONDS", 30.0)
     _fake_cryptorust(
         fake_recorder_start,
         'echo "Error: ParseError(unknown field top_n_levels)"; exit 1',
