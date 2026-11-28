@@ -113,9 +113,19 @@
     .qunit.assertEquals[(getenv `UQF_STATUS_DIR;raze system"cd");before;
         "the variable and cwd its beforeNamespace changed are put back all the same"]};
 
+/ Through .qunit.runTests, which calls runNsTests by name, so what is proved
+/ is that the runner's own path isolates. Checked by what a later suite sees,
+/ not by comparing .qunit.runNsTests with .qt.support.isolated_run_ns_tests:
+/ a coverage run that writes the map (-map, as master_coverage.py's does)
+/ wraps the isolating runner in .qt.support.track_suites' recorder, so there
+/ the entry point is a projection over it and never equal to it by value.
 .qt.harness.seed.test_every_suite_runs_isolated:{[t]
-    .qunit.assertEquals[.qunit.runNsTests;.qt.support.isolated_run_ns_tests;
-        "the runner's per-suite entry point is the isolating one"]};
+    before:(getenv `UQF_STATUS_DIR;raze system"cd");
+    .qt.harness.seed.define_leaky_suites[];
+    r:.qunit.runTests `.qt.fixture.suite_env.leaky`.qt.fixture.suite_env.later;
+    .qunit.assertEquals[(r`status;.qt.fixture.suite_env.later.seen;(getenv `UQF_STATUS_DIR;raze system"cd"));
+        (`pass`pass;before;before);
+        "the runner's per-suite entry point is the isolating one: a suite run through .qunit.runTests leaves no variable or cwd to the next"]};
 
 / --- guarded switches (#3031) ------------------------------------------------
 / A suite that leaves TRACE, DEBUG or query logging switched on changes what
