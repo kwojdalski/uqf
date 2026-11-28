@@ -1,0 +1,275 @@
+{
+ "qnb": 1,
+ "cells": [
+  {
+   "kind": "markdown",
+   "source": [
+    "# 10. Reference mids across venues: venue weights and anti-spoof",
+    "",
+    "A markout, or a reference price, is scored against *the market's mid* - and with several venues quoting, \"the mid\" is a choice. Two choices this notebook builds and checks, each a **combine**: a rule that turns one mid per venue into one price.",
+    "",
+    "- `venue_wmean` - a fixed weight per venue (`other` for the rest), renormalised when a venue is missing, but **only while enough of the declared weight is live**.",
+    "- `anti_spoof` - a weight per venue from the volume that **actually traded** there recently, decayed with time. Size shown but never traded earns nothing.",
+    "",
+    "Both are registered like any other combine, so a markout variant and a reference-price rule use them by naming them. Everything here runs in one scratch q process.",
+    "",
+    "**To run it:** start `q` from the repository root, connect q-lint to that process, and use **Run All**. Use a scratch process, not one that belongs to a running stack."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "if[()~key `:src/init.q; '\"start q from the uqf repository root: this notebook loads src/init.q by a relative path\"];",
+    "if[`proc in key `; '\"this is a TorQ process: run this notebook in a scratch q process, not one that belongs to a stack\"];",
+    "\\l src/init.q",
+    "\\l src/etl/init.q",
+    "/ a second Run All starts as the first did",
+    ".qetl.reference.variants:(`nb_wmean`nb_lax`nb_spoof) _ .qetl.reference.variants;",
+    "delete from `.qetl.plant.sort_rules where table=`demo_trades;",
+    "/ the trades table's declared sort: sym and venue are the equality keys, time the as-of column",
+    "`.qetl.plant.sort_rules upsert ([] table:3#`demo_trades; column:`sym`venue`time; att:`p``);",
+    "t0:2026.09.17D10:10:00.000000000;",
+    "/ four venues quoting EURUSD a second before t0; kraken shows five thousand a side, the others one",
+    "venues:`binance_spot`bybit_spot`kraken_spot`okx_spot;",
+    "mids:100 110 90 102f;",
+    "shown:1 1 5000 1f;",
+    "book:{[mids;shown;ago]",
+    "    .qetl.variant.slice ([] sym:4#`EURUSD; source:venues; source_time:4#t0-ago; bid:mids-0.5; ask:mids+0.5; clock:4#`venue;",
+    "        bid_prices:4#enlist enlist 0n; ask_prices:4#enlist enlist 0n; bid_sizes:enlist each shown; ask_sizes:enlist each shown)};",
+    "books:book[mids;shown;0D00:00:01];",
+    "price:{[name;books] first (.qetl.reference.at[name;books;0Wn;enlist `EURUSD;enlist t0;enlist `venue]`same)`mid};",
+    "select source, bid, ask from books"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## A fixed weight per venue",
+    "",
+    "Four venues quote: binance 100, bybit 110, kraken 90, okx 102. The declared weights are binance 0.7, okx 0.2 and `other` 0.1; bybit and kraken are the two venues the weights do not name, so `other` is split equally between them: 0.05 each.",
+    "",
+    "By hand: 0.7 x 100 + 0.2 x 102 + 0.05 x 110 + 0.05 x 90 = 70 + 20.4 + 5.5 + 4.5 = **100.4**."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "w:(`binance_spot`okx_spot`other)!0.7 0.2 0.1;",
+    "def:`venues`stale`offset`transform`combine`params!(`all;`spec;0D;`top;`venue_wmean;`weights`min_weight!(w;0.7));",
+    ".qetl.reference.register[`nb_wmean;def];",
+    "by_hand:(0.7*100)+(0.2*102)+(0.05*110)+0.05*90;",
+    "`by_hand`combine!(by_hand;price[`nb_wmean;books])"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "The two agree: {{q: by_hand}} by hand, {{q: price[`nb_wmean;books]}} from the registered variant."
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## A missing venue is renormalised - while enough weight is live",
+    "",
+    "Binance withdraws its ask. It then has no mid, so for the mid the live declared weight is okx 0.2 plus `other` 0.1 = 0.3. The price is renormalised over that 0.3 *only if* the variant's `min_weight` allows it. With `min_weight` 0.7 it does not: **the price is null, so \"Binance down\" never quietly becomes an okx price.** With 0.3 it is (0.2 x 102 + 0.05 x 110 + 0.05 x 90) / 0.3 = 30.4 / 0.3 = 101.33.",
+    "",
+    "The bid is a different question: Binance still quotes one, every venue is live for it, and it prices in full."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "lax:def;",
+    "lax[`params]:`weights`min_weight!(w;0.3);",
+    ".qetl.reference.register[`nb_lax;lax];",
+    "one_sided:update ask:0n from books where source=`binance_spot;",
+    "priced:{[name;books] first each (.qetl.reference.at[name;books;0Wn;enlist `EURUSD;enlist t0;enlist `venue]`same)`bid`ask`mid};",
+    "strict:priced[`nb_wmean;one_sided];",
+    "relaxed:priced[`nb_lax;one_sided];",
+    "no_binance:priced[`nb_wmean;.qetl.variant.slice select from books where source<>`binance_spot];",
+    "(`strict`relaxed`no_binance)!(strict;relaxed;no_binance)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## What is refused",
+    "",
+    "A weight set that is not positive or does not sum to 1, and a `min_weight` outside (0;1], are refused when the variant is *registered*, naming the parameter, and the refused variant is not registered:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "refuse:{[params] @[{.qetl.reference.register[`nb_refused;`venues`stale`offset`transform`combine`params!(`all;`spec;0D;`top;`venue_wmean;x)]; \"registered\"};params;{x}]};",
+    "sums_to_nine:refuse `weights`min_weight!((`a`other)!0.5 0.4;0.5);",
+    "negative:refuse `weights`min_weight!((`a`b`other)!1.2 -0.4 0.2;0.5);",
+    "floor_too_high:refuse `weights`min_weight!((`a`b)!0.5 0.5;1.5);",
+    "(`sums_to_nine`negative`floor_too_high)!(sums_to_nine;negative;floor_too_high)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## Weighting by what traded",
+    "",
+    "Spoofing is size shown but not meant to trade. `anti_spoof` weights each venue by the volume that **executed** on it in a trailing window, each trade counting `size x exp(-age / half_life)`, and ignores displayed size altogether. Kraken above shows 5000 a side and trades nothing.",
+    "",
+    "The trades come from a table with the public-trades shape (sym, venue, time, size ...), sorted by sym, venue, time. Here a small stand-in is registered under `.qetl.reference.tables`; a deployment hands the day's mapped partition of `crypto_public_trades` the same way. Bybit traded 10 one minute ago and okx 10 three minutes ago, with a window of five minutes and a decay of one minute:",
+    "",
+    "- bybit 10 e^-1 = {{q: 10*exp -1f}}",
+    "- okx 10 e^-3 = {{q: 10*exp -3f}}",
+    "",
+    "The price is (bybit x 110 + okx x 102) / (bybit + okx): the mids of the two venues that traded, weighted by those volumes. Weighted by displayed size instead, kraken's 5000 pulls the same four mids to about 90."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "trades:{[venues;ago;size]",
+    "    .qetl.mapped.arrange[`demo_trades;([] sym:(count venues)#`EURUSD; venue:venues; time:t0-ago; size:size; price:(count venues)#1f)]};",
+    "spoof_params:`trades`window`half_life`min_volume!(`demo_trades;0D00:05:00;0D00:01:00;0f);",
+    "spoof_def:`venues`stale`offset`transform`combine`params!(`all;`spec;0D;`top;`anti_spoof;spoof_params);",
+    ".qetl.reference.register[`nb_spoof;spoof_def];",
+    ".qetl.reference.tables[`demo_trades]:trades[`bybit_spot`okx_spot;0D00:01:00 0D00:03:00;10 10f];",
+    "va:10*exp -1f;",
+    "vb:10*exp -3f;",
+    "spoof_by_hand:((va*110)+vb*102)%va+vb;",
+    "sized_def:`venues`stale`offset`transform`combine!(`all;`spec;0D;`mid_sized;`wmean);",
+    ".qetl.reference.register[`nb_sized;sized_def];",
+    "by_size:price[`nb_sized;books];",
+    ".qetl.reference.variants:(enlist `nb_sized) _ .qetl.reference.variants;",
+    "spoofed:price[`nb_spoof;books];",
+    "`by_hand`anti_spoof`by_displayed_size!(spoof_by_hand;spoofed;by_size)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "By hand {{q: spoof_by_hand}}; from the combine {{q: spoofed}}; weighted by displayed size {{q: by_size}}."
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## Recent beats old",
+    "",
+    "The same two venues, but bybit's volume is small and recent, okx's large and four minutes old: bybit traded 10 ten seconds ago (10 e^-1/6 = 8.46) and okx 100 four minutes ago (100 e^-4 = 1.83). Decay makes the small recent trade the larger weight, so the price lies nearer bybit's 110 than okx's 102.",
+    "",
+    "And a **volume floor**: the decayed volume of the venues priced is 8.46 + 1.83 = 10.29. Asking for `min_volume` 11 makes the price null - never a fall back to the sizes shown."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    ".qetl.reference.tables[`demo_trades]:trades[`bybit_spot`okx_spot;0D00:00:10 0D00:04:00;10 100f];",
+    "recent:price[`nb_spoof;books];",
+    "vc:10*exp neg 1f%6f;",
+    "vd:100*exp -4f;",
+    "recent_by_hand:((vc*110)+vd*102)%vc+vd;",
+    "floored:spoof_def;",
+    "floored[`params]:spoof_params,enlist[`min_volume]!enlist 11f;",
+    ".qetl.reference.register[`nb_floor;floored];",
+    "below_floor:price[`nb_floor;books];",
+    ".qetl.reference.variants:(enlist `nb_floor) _ .qetl.reference.variants;",
+    "`recent`recent_by_hand`below_floor!(recent;recent_by_hand;below_floor)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## Held to a brute force",
+    "",
+    "The combine reads the trades by two bisections per (sym, venue) run - the first trade in the window and the first after it - and never filters the table. The cell below recomputes the price the slow way: for each instant, filter every trade in `[t - window, t]` and sum `size x exp(-age / half_life)` per venue. The two must agree at all {{q: 30}} instants."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "system \"S 7\";",
+    "nt:2000;",
+    "tt:([] sym:nt#`EURUSD; venue:nt?venues; time:(t0-0D00:30:00)+nt?0D00:40:00; size:1+nt?50f; price:nt#1f);",
+    ".qetl.reference.tables[`demo_trades]:.qetl.mapped.arrange[`demo_trades;tt];",
+    "instants:(t0-0D00:25:00)+asc 30?0D00:30:00;",
+    "mid_of:venues!mids;",
+    "brute:{[at]",
+    "    live:select from tt where time>=at-0D00:05:00, time<=at;",
+    "    v:{[live;at;ve] exec sum size*exp neg (at-time)%0D00:01:00 from live where venue=ve}[live;at] each venues;",
+    "    $[0f<sum v; (sum v*mid_of venues)%sum v; 0n]};",
+    "wanted:brute each instants;",
+    "old_books:book[mids;shown;0D00:40:00];",
+    "got:(.qetl.reference.at[`nb_spoof;old_books;0Wn;30#`EURUSD;instants;30#`venue]`same)`mid;",
+    "worst:max abs got-wanted"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## A cap, and the road a reference-price rule takes",
+    "",
+    "`cap` limits any one venue's share of the weight; what it removes goes to the other venues in proportion to theirs. With volumes 3.68, 3.68 and 0.18 for venues priced 100, 102 and 110 and a cap of 0.45, the two heavy venues hold 0.45 each and the third takes the remaining 0.10: 45 + 45.9 + 11 = **101.9**.",
+    "",
+    "A reference-price rule is priced by `.qetl.reference.priced` over a definition completed with `.qetl.reference.complete` - the same road a variant takes - and its parameters are laid over the variant's, the combine's included. A rule that overrides `min_weight` is checked by the same words:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    ".qetl.reference.tables[`demo_trades]:trades[`binance_spot`bybit_spot`okx_spot;3#0D00:01:00;10 0.5 10f];",
+    "capped_def:spoof_def;",
+    "capped_def[`params]:spoof_params,enlist[`cap]!enlist 0.45;",
+    "capped_price:first (.qetl.reference.priced[`rule;.qetl.reference.complete[`rule;capped_def];books;0Wn;enlist `EURUSD;enlist t0;enlist `venue]`same)`mid;",
+    "rule_def:`venues`stale`offset`transform`combine`params`match#.qetl.reference.def `nb_wmean;",
+    "rule_def[`params]:(rule_def`params),enlist[`min_weight]!enlist 0.3;",
+    "rule_price:first (.qetl.reference.priced[`rule;.qetl.reference.complete[`rule;rule_def];one_sided;0Wn;enlist `EURUSD;enlist t0;enlist `venue]`same)`mid;",
+    "rule_def[`params]:(rule_def`params),enlist[`min_weight]!enlist 2f;",
+    "rule_refusal:@[{.qetl.reference.complete[`rule;x]};rule_def;{x}];",
+    "`capped_price`rule_price`rule_refusal!(capped_price;rule_price;rule_refusal)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## Holding this notebook to its word",
+    "",
+    "`tests/qrun/test_worked_examples.py` runs every notebook in this folder on each change. The cell below turns the claims made above into checks."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "near:{[a;b] 1e-9>abs a-b};",
+    "claims:(",
+    "    (\"the 70/20/10 example is 100.4, by hand\";near[price[`nb_wmean;books];100.4]);",
+    "    (\"a one-sided venue is renormalised over the live weight 0.3 when min_weight allows it\";near[relaxed 2;30.4%0.3]);",
+    "    (\"below min_weight the mid and the ask are null, and the bid still prices in full\";(null strict 2) and (null strict 1) and near[strict 0;99.9]);",
+    "    (\"Binance down with min_weight 0.7 is null, never okx's 102\";null no_binance 2);",
+    "    (\"weights summing to 0.9 are refused, naming the sum\";sums_to_nine like \"*must sum to 1, not 0.9\");",
+    "    (\"a negative weight is refused\";negative like \"*must all be positive*\");",
+    "    (\"a min_weight above 1 is refused, naming it\";floor_too_high like \"*min_weight must be above 0 and at most 1, not 1.5*\");",
+    "    (\"a refused variant is not registered\";not `nb_refused in key .qetl.reference.variants);",
+    "    (\"anti_spoof weights by decayed traded volume, as worked by hand\";near[spoof_by_hand;spoofed]);",
+    "    (\"a venue that shows size and traded nothing has no weight: the price is not the size-weighted one\";(by_size<90.1) and spoof_by_hand>109);",
+    "    (\"a recent small trade outweighs an old large one\";(recent_by_hand>106) and near[recent;recent_by_hand]);",
+    "    (\"below min_volume the price is null\";null below_floor);",
+    "    (\"the two-bisection read equals a brute force over every trade in the window at all 30 instants\";(any not null wanted) and (worst<1e-9) and (null got)~null wanted);",
+    "    (\"a cap of 0.45 gives the two heavy venues 0.45 each and the rest 0.1\";near[capped_price;101.9]);",
+    "    (\"a rule's min_weight overrides the variant's, on the same road\";near[rule_price;30.4%0.3]);",
+    "    (\"a rule's bad parameter is refused with the variant's words\";rule_refusal like \"*min_weight must be above 0 and at most 1, not 2*\"));",
+    "broken:claims[;0] where not claims[;1];",
+    "if[count broken; '\"notebook 10 no longer holds: \",\"; \" sv broken];",
+    "`claims_checked`all_hold!(count claims;1b)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## Where next",
+    "",
+    "- `src/etl/core/reference_library.q` holds both combines and their qDoc; `docs/architecture/markout-memory.md` has the memory argument and what was measured.",
+    "- Persistence weighting - a level counts fully only once it has rested - is a separate, later step on top of this."
+   ]
+  }
+ ]
+}

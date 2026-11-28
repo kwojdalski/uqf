@@ -17,6 +17,13 @@
 /   median     the median of each side and of the books' mids.
 /   wmean      the mean of each side and of the books' mids, weighted by the transform's `w`.
 / .
+/ Two PARAMETERISED combines weight the venues rather than the books (#3017); each declares what it reads (reference_variant.q,
+/ add_combine) and takes its own `params`:
+/ .
+/   venue_wmean  a fixed weight per venue, `other` split among the live venues the weights do not name; renormalised over the live
+/                venues while the declared weight that is live is at least min_weight, else null.
+/   anti_spoof   a weight per venue from the volume that TRADED there in a trailing window, decayed by how long ago (below).
+/ .
 / A transform returns the table bid, ask and optionally w; the combine receives it with the book's clock. A null side
 / is a side no one quotes: it is left out of a side's mean and median, and a book with either side null has no mid.
 / .
@@ -107,5 +114,180 @@
     t:([] tid:tid; bid:px`bid; ask:px`ask; mid:mid; w:w);
     g:0!select b:(sum w*bid)%sum w*not null bid, a:(sum w*ask)%sum w*not null ask, m:(sum w*mid)%sum w*not null mid by tid from t;
     ([] bid:@[n#0n;g`tid;:;g`b]; ask:@[n#0n;g`tid;:;g`a]; mid:@[n#0n;g`tid;:;g`m])};
+
+
+/ VENUE WEIGHTS. The weighted mean a venue combine takes: each book's price, weighted, over the books that have one.
+/ @param tid the instant each book belongs to
+/ @param v the price of each book, null where the book has none
+/ @param w the weight of each book
+/ @param n the number of instants
+/ @return a dictionary num, den: the sum of weight x price and the sum of weights, over the books with a price, per instant (0 where none)
+/ @eg .qetl.reference.blend[0 0;1 3f;1 1f;1]`num  ->  enlist 4f
+.qetl.reference.blend:{[tid;v;w;n]
+    g:0!select num:sum w*v, den:sum w by tid from ([] tid:tid; v:v; w:w) where not null v;
+    `num`den!(@[n#0f;g`tid;:;g`num];@[n#0f;g`tid;:;g`den])}
+
+/ The three prices of a venue combine: each side and the mid, from the weight a function gives each book of a side.
+/ @param px the combine's table: bid, ask, and the columns the weights need
+/ @param tid the instant each book belongs to
+/ @param n the number of instants
+/ @param weights {[live;tid;px] ...} - the weight of each book given which of them have the price (a boolean per book) and the instant each belongs to
+/ @param enough {[den] ...} - a boolean per instant given the weight that was live: is it enough to price
+/ @return table bid, ask, mid: one row per instant, null where the floor is not met or nothing was live
+/ @eg (.qetl.reference.venue_prices[([] bid:enlist 1f; ask:enlist 2f);enlist 0;1;{[live;tid;px] live*1f};{[den] den>0}])`mid  ->  enlist 1.5
+.qetl.reference.venue_prices:{[px;tid;n;weights;enough]
+    mid:?[(null px`bid)|null px`ask;0n;0.5*((px`bid)+px`ask)];
+    one:{[tid;n;weights;enough;px;v]
+        w:weights[not null v;tid;px];
+        b:.qetl.reference.blend[tid;v;w;n];
+        ?[(enough b`den) & 0f<b`den; (b`num)%b`den; 0n]}[tid;n;weights;enough;px];
+    `bid`ask`mid!one each (px`bid;px`ask;mid)}
+
+/ Refuse a venue weight dictionary unless it is a positive weight per venue, `other` allowed, adding to 1.
+/ @param who the variant, for the message
+/ @param weights the dictionary
+/ @return weights
+/ @throws error when the weights are not floats keyed by venue, not all positive, or do not sum to 1
+/ @eg .qetl.reference.require_weights[`eg;(`a`other)!0.6 0.4]  ->  `a`other!0.6 0.4
+.qetl.reference.require_weights:{[who;weights]
+    if[not (99h=type weights) and (11h=type key weights) and 9h=type value weights; '"reference: ",string[who],"'s weights must be a dictionary of venue to a float weight"];
+    if[0=count weights; '"reference: ",string[who],"'s weights name no venue"];
+    if[not all (value weights)>0f; '"reference: ",string[who],"'s weights must all be positive, not ",", " sv string value weights];
+    if[1e-9<abs 1f-sum value weights; '"reference: ",string[who],"'s weights must sum to 1, not ",string sum value weights];
+    weights}
+
+/ Refuse a share that is not in (0;1].
+/ @param who the variant, for the message
+/ @param what the parameter's name
+/ @param x the value
+/ @return x
+/ @throws error unless x is a float above 0 and at most 1
+/ @eg .qetl.reference.require_share[`eg;`cap;0.5]  ->  0.5
+.qetl.reference.require_share:{[who;what;x]
+    if[not (-9h=type x) and (x>0f) and x<=1f; '"reference: ",string[who],"'s ",string[what]," must be above 0 and at most 1, not ",string x];
+    x}
+
+.qetl.reference.add_combine[`venue_wmean;enlist `source;`weights`min_weight!(enlist[`other]!enlist 1f;1f);
+    {[who;params]
+        .qetl.reference.require_weights[who;params`weights];
+        .qetl.reference.require_share[who;`min_weight;params`min_weight]};
+    {[tid;px;n;params]
+        named:`other _ params`weights;
+        other:0f^(params`weights)`other;
+        enough:{[m;den] den>=m-1e-9}[params`min_weight];
+        / a named venue weighs what is declared; `other` is split equally among the live venues that are not named
+        weights:{[named;other;live;tid;px]
+            isn:(px`source) in key named;
+            unnamed:live & not isn;
+            k:exec sum unnamed by tid from ([] tid:tid; unnamed:unnamed);
+            kind:k tid;
+            live*?[isn; 0f^named px`source; other%1|kind]}[named;other];
+        .qetl.reference.venue_prices[px;tid;n;weights;enough]}];
+
+/ How much volume traded on each (sym, venue) in the window ending at each instant, each trade counting for less the longer ago it was:
+/ size x exp(-(at - trade time) / half_life), the trades in [at - window, at]. The trades table is read in its declared sort (sym,
+/ venue, ..., time) by two bisections per row - the first trade in the window and the first after it - and only the window's own
+/ rows are read: no where clause, no column copy, so the heap grows with the window and never with the table.
+/ @param who the variant, for the message
+/ @param name the trades table's name
+/ @param window how far back from each instant a trade counts
+/ @param half_life the age at which a trade's weight has fallen by a factor e: the decay is exp(-age / half_life), whatever the name suggests
+/ @param sy the sym of each row
+/ @param venue the venue of each row
+/ @param at the instant of each row
+/ @return a float per row: the decayed volume, 0 where the venue traded nothing in the window
+/ @throws error when the table is not loaded, has no declared sort, is not arranged, or lacks size
+/ @eg {.qetl.reference.tables[`eg_trades]:([] sym:`symbol$(); venue:`symbol$(); time:`timestamp$(); size:`float$()); .qetl.reference.traded_volume[`eg;`eg_trades;0D00:01;0D00:01;enlist `a;enlist `x;enlist 2026.09.17D10:00:00]}[]  ->  enlist 0f
+.qetl.reference.traded_volume:{[who;name;window;half_life;sy;venue;at]
+    tb:.qetl.reference.trades_table[who;name];
+    if[not `size in cols tb; '"reference: ",string[who]," needs the trades' size, and ",string[name]," has no such column"];
+    k:count at;
+    if[(0=count tb) or 0=k; :k#0f];
+    o:.qetl.mapped.order_of name;
+    if[3<>count o; '"reference: ",string[who]," reads trades by (sym; venue; time), but ",string[name]," is sorted by ",", " sv string o];
+    .qetl.mapped.require_arranged[who;o;tb];
+    ks:-1_o;
+    run:(ks xkey .qetl.mapped.runs[o;tb;distinct sy]) flip ks!(sy;venue);
+    lo0:0^run`lo;
+    hi0:0^run`hi;
+    col:tb last o;
+    / the first trade at or after the window's start, and the first after the instant: [lo;hi) is the window
+    lo:.qetl.mapped.after[col;lo0;hi0;(at-window)-1];
+    hi:.qetl.mapped.after[col;lo0;hi0;at];
+    cnt:0|hi-lo;
+    idx:raze lo+'til each cnt;
+    own:(til k) where cnt;
+    age:(at own)-.qetl.mapped.plain col idx;
+    decayed:0f^((tb`size) idx)*exp neg age%half_life;
+    g:exec sum decayed by own from ([] own:own; decayed:decayed);
+    @[k#0f;key g;:;value g]}
+
+/ The trades a combine reads: the table a run registered under the name, or else the table of that name in this process.
+/ @param who the variant, for the message
+/ @param name the table's name
+/ @return the table
+/ @throws error when there is no such table or it is not a plain table
+/ @eg .qetl.reference.tables[`eg_trades]:([] sym:`symbol$(); venue:`symbol$(); time:`timestamp$(); size:`float$()); count .qetl.reference.trades_table[`eg;`eg_trades]  ->  0
+.qetl.reference.trades_table:{[who;name]
+    t:$[name in key .qetl.reference.tables; .qetl.reference.tables name; name in key `.; get name; ()];
+    if[not 98h=type t; '"reference: ",string[who]," reads the trades table ",string[name],", which is not loaded - register the day's partition under .qetl.reference.tables"];
+    t}
+
+/ The trades tables a run hands the combines that read them: name -> the table (a memory-mapped partition, arranged by its declared sort).
+/ A day's partition is `select from <table> where date = d`, the date and nothing else, so the columns stay mapped.
+.qetl.reference.tables:(`symbol$())!()
+
+/ Refuse a trailing window or a decay that is not a positive span.
+/ @param who the variant, for the message
+/ @param what the parameter's name
+/ @param x the value
+/ @return x
+/ @throws error unless x is a timespan above zero
+/ @eg .qetl.reference.require_span[`eg;`window;0D00:05]  ->  0D00:05:00.000000000
+.qetl.reference.require_span:{[who;what;x]
+    if[not (-16h=type x) and x>0D; '"reference: ",string[who],"'s ",string[what]," must be a timespan above zero"];
+    x}
+
+/ Cap each venue's share at `cap`, the excess going to the venues below it in proportion to their weight.
+/ @param tid the instant each book belongs to
+/ @param w the weight of each book (zero for a book with no price on the side)
+/ @param cap the most one venue may weigh, in (0;1]
+/ @return the shares: per instant they add to 1, no one above cap - or null for an instant whose live books are too few for the cap to hold (fewer than 1 / cap)
+/ @eg .qetl.reference.capped[0 0 0;3 1 1f;0.5]  ->  0.5 0.25 0.25
+.qetl.reference.capped:{[tid;w;cap]
+    t:([] tid:tid; w:w; live:w>0f);
+    t:update k:sum live by tid from t;
+    t:update capped:0b from t;
+    done:0b;
+    while[not done;
+        / what the capped venues leave, shared out among the others by weight
+        t:update room:1f-(cap*sum capped), open:live & not capped by tid from t;
+        t:update s:?[capped; cap; ?[open; w*room%sum w*open; 0f]] by tid from t;
+        t:update more:live & (not capped) & s>cap+1e-12 from t;
+        done:not any t`more;
+        t:update capped:capped|more from t];
+    / a instant that cannot be capped: its books together hold less than a whole at the cap
+    ?[(cap*t`k)<1f-1e-9; 0n; t`s]}
+
+.qetl.reference.add_combine[`anti_spoof;`source`sym`at;
+    `trades`window`half_life`min_volume`cap!(`crypto_public_trades;0D00:05:00;0D00:01:00;0f;1f);
+    {[who;params]
+        if[not -11h=type params`trades; '"reference: ",string[who],"'s trades must be the name of a table"];
+        .qetl.reference.require_span[who;`window;params`window];
+        .qetl.reference.require_span[who;`half_life;params`half_life];
+        if[not (-9h=type params`min_volume) and params[`min_volume]>=0f; '"reference: ",string[who],"'s min_volume must be a float of zero or more"];
+        .qetl.reference.require_share[who;`cap;params`cap]};
+    {[tid;px;n;params]
+        vol:.qetl.reference.traded_volume[`anti_spoof;params`trades;params`window;params`half_life;px`sym;px`source;px`at];
+        cap:params`cap;
+        min_volume:params`min_volume;
+        / a venue weighs the volume that traded there, never the size it shows; capped, the excess goes to the others
+        weights:{[vol;cap;live;tid;unused_px]
+            w:live*vol;
+            total:(exec sum w by tid from ([] tid:tid; w:w)) tid;
+            / the shares add to 1 per instant; scaled by the volume behind them, so the volume is what min_volume is held against
+            0f^total*.qetl.reference.capped[tid;w;cap]}[vol;cap];
+        ok:{[m;den] den>=m}[min_volume];
+        .qetl.reference.venue_prices[px;tid;n;weights;ok]}];
 
 \d .

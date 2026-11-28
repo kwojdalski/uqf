@@ -892,10 +892,15 @@ qetl.reaction,rows_now,value,,
 qetl.reaction,run_one,function,3,item nm h
 qetl.reaction,window_now,value,,
 qetl.reaction,write,function,3,target row_key rows
+qetl.reference,add_combine,function,5,name reads defaults check fn
 qetl.reference,add_transform,function,4,name needs defaults fn
 qetl.reference,at,function,6,variant tob max_age syms times clocks
+qetl.reference,blend,function,4,tid v w n
 qetl.reference,book_at,function,6,tob max_age src sy times clocks
+qetl.reference,capped,function,3,tid w cap
 qetl.reference,chosen,function,6,def tob max_age syms times clocks
+qetl.reference,combine_defaults,function,1,combine
+qetl.reference,combine_specs,dict,,
 qetl.reference,combines,dict,,
 qetl.reference,complete,function,2,name def
 qetl.reference,def,function,1,name
@@ -912,12 +917,19 @@ qetl.reference,promoted,value,,
 qetl.reference,reads_depth,function,1,needs
 qetl.reference,register,function,2,name def
 qetl.reference,require_needs,function,2,who needs
+qetl.reference,require_share,function,3,who what x
 qetl.reference,require_slice,function,3,variant needs tob
+qetl.reference,require_span,function,3,who what x
+qetl.reference,require_weights,function,2,who weights
 qetl.reference,stored,value,,
+qetl.reference,tables,dict,,
 qetl.reference,top_size,function,1,slice
+qetl.reference,traded_volume,function,7,who name window half_life sy venue at
+qetl.reference,trades_table,function,2,who name
 qetl.reference,transform,function,1,name
 qetl.reference,transforms,dict,,
 qetl.reference,variants,dict,,
+qetl.reference,venue_prices,function,5,px tid n weights enough
 qetl.reference.policy,at,function,7,name rule_ids tob max_age syms times clocks
 qetl.reference.policy,canonical,function,2,label rules
 qetl.reference.policy,cols,value,,

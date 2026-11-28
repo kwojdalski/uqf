@@ -30,6 +30,14 @@
 /                                    and prints  RESULT|rows|execs|heap after the gather|peak|mapped|slice rows|ladder rows read|variants|
 /                                    SELECT groups|gather ms|evaluate ms|heap after the evaluate
 / .
+/ And one for the trades the anti_spoof combine reads (#3017):
+/   build_trades <dir> <rows per day>   a partitioned demo_trades (sym, venue, time, price, size) sorted by sym, venue, time with p# on sym, rows/1000
+/                                    (sym, venue) runs of 1000 trades each: a bigger table is MORE RUNS at the same density, so a window holds the same trades
+/   measure_trades <dir> <rows> <probes>  the decayed traded volume for <probes> (sym, venue, instant) over a 5 minute window, read from the
+/                                    mapped partition; prints
+/                                    RESULT|rows|probes|heap added|0|0|probes that found trades
+/   measure_trades_copy <dir> <rows> <probes>  the control: half the syms selected with a where beyond the date, the copy the combine must never make
+/ .
 / measure loads that HDB (memory-mapping it), runs the hdb_fx_markouts source's query against it through a stand-in
 / handle and scores the result with the worker's transform, and prints one line:
 /   RESULT|<rows per day>|<executions>|<used bytes the run added>|<peak bytes it added>|<bytes mapped>|<rows scored>
@@ -139,6 +147,37 @@ if[mode=`compress;
     -1 "COMPRESSED|",dir;
     exit 0];
 
+/ The trades of #3017: 1000 per (sym, venue) run, runs in sym order, each ascending in time.
+trade_venues:`a`b`c`d;
+trade_syms:{`$"s",/:string til 1|x div 4}
+build_trades:{[root;n]
+    nruns:1|n div 1000;
+    syms:trade_syms nruns;
+    domain_t:`#asc distinct syms,trade_venues;
+    system "rm -rf ",1_string root;
+    system "mkdir -p ",1_string root;
+    (` sv root,`sym) set domain_t;
+    `sym set domain_t;
+    dir:` sv root,(`$string day),`demo_trades;
+    system "mkdir -p ",1_string dir;
+    names:`sym`venue`time`price`size;
+    / the runs of a sym are consecutive: (sym; venue) in order
+    one:{[dir;done;g]
+        t:(`timestamp$day)+asc 1000?86400000000000;
+        chunk:`sym`venue`time`price`size!(1000#`sym$g 0;1000#`sym$g 1;t;1+1000?1f;1+1000?100f);
+        {[dir;c;v] f:` sv dir,c; $[()~key f; f set v; f upsert v]}[dir]'[key chunk;value chunk];
+        done+1000}[dir];
+    one/[0;(asc syms) cross trade_venues];
+    (` sv dir,`.d) set names;
+    sf:` sv dir,`sym;
+    sf set `p#get sf;
+    count get sf};
+
+if[mode=`build_trades;
+    build_trades[hsym `$dir;rows];
+    -1 "BUILT|",string rows;
+    exit 0];
+
 / ---------------------------------------------------------------- measure
 / The tree first (its paths are relative), then the HDB, which changes the working directory.
 system "l src/init.q";
@@ -181,6 +220,33 @@ if[mode=`measure_match;
     if[r[`reads]<>count r`slice; '"measure_match: read ",string[r`reads]," rows for ",string[count r`slice]," books"];
     if[not all not null r[`slice]`bid; '"measure_match: a matched book fails the condition"];
     -1 "RESULT|",("|" sv string (rows;execs;used[]-u0;rss[]-p0;mapped[];count r`slice));
+    exit 0];
+
+/ The heap the decayed volume of some (sym, venue, instant) windows adds, read from the mapped partition by two bisections per probe.
+if[mode=`measure_trades;
+    `.qetl.plant.sort_rules upsert ([] table:3#`demo_trades; column:`sym`venue`time; att:`p``);
+    ps:execs;
+    syms:trade_syms 1|rows div 1000;
+    sy:ps?(25 sublist syms);
+    ve:ps?trade_venues;
+    at:(`timestamp$day)+3600000000000+ps?72000000000000;
+    .qetl.reference.tables[`demo_trades]:select sym, venue, time, size from demo_trades where date=day;
+    .Q.gc[];
+    u0:used[];
+    v:.qetl.reference.traded_volume[`measure;`demo_trades;0D00:05;0D00:01;sy;ve;at];
+    .Q.gc[];
+    -1 "RESULT|",("|" sv string (rows;execs;used[]-u0;0;0;sum v>0f));
+    exit 0];
+
+/ The control for measure_trades: the same trades selected with a where beyond the date, which copies the columns it names.
+if[mode=`measure_trades_copy;
+    pool:trade_syms 1|rows div 1000;
+    sy:(1|(count pool) div 2) sublist pool;
+    .Q.gc[];
+    u0:used[];
+    got:select sym, venue, time, size from demo_trades where date=day, sym in sy;
+    .Q.gc[];
+    -1 "RESULT|",("|" sv string (rows;execs;used[]-u0;0;0;count got));
     exit 0];
 
 / The heap the OLD way adds: the day's books for the syms selected with a where beyond the date, every column named.
