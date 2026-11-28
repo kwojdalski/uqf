@@ -170,3 +170,18 @@
     .qunit.assertEquals[fx;2026.11.06D21:59:00;"Friday's FX book, the newest partition holding one"];
     none:.qt.qetl.mapped.with_market[md;{[m] .qetl.mapped.newest `order`market!(`sym`source`source_time;m)};enlist `equity];
     .qunit.assertEquals[none;-0Wp;"a market no partition holds vouches for nothing"]};
+
+/ runs found its empty-result template by decoding each equality key column WHOLE before taking
+/ none of it - 4.2MB per call on 200,000 mapped rows, growing with the market, while the
+/ heap tests (measured after a gc) saw nothing. The allocation of one call is held flat here.
+.qt.qetl.mapped.test_runs_allocates_nothing_in_proportion_to_the_market:{[t]
+    n:200000;
+    .qt.qetl.mapped.syms:`a`b`c`EURUSD`GBPUSD;
+    / enumerated keys, as a mapped partition's are: decoding one is what cost
+    tob:`sym`source`source_time xasc ([] sym:`.qt.qetl.mapped.syms$n?`EURUSD`GBPUSD; source:`.qt.qetl.mapped.syms$n?`a`b`c;
+        source_time:2026.11.28D00:00:00+n?1D; bid:n?1f; ask:n?1f; clock:n#`venue);
+    .qt.qetl.mapped.big:update `p#sym from tob;
+    / \ts runs in the global scope, so the table is a global of the suite's namespace
+    used:(system "ts .qetl.mapped.runs[`market_data;.qt.qetl.mapped.big;enlist `EURUSD]") 1;
+    .qt.qetl.mapped.big:();
+    .qunit.assertTrue[used<100000;"one runs call allocated ",string[used]," bytes on ",string[n]," rows - it must not decode a key column whole"]};
