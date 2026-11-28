@@ -262,10 +262,13 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / direction, because a markout signed by a guess is a wrong number that looks right. trade_id is the
 / venue's own id, a string and never a symbol (#3010: an id that never repeats would grow the sym
 / file with every row); it is unique only within a venue and symbol on some venues. Sorted by sym,
-/ venue, time with p# on sym: a trade's books are looked up by sym.
+/ venue, source_time with p# on sym: a trade's books are looked up by sym, and the venue-weighted
+/ anti_spoof reference (#3017) sums the volume that traded in a window ending at a book's source_time,
+/ so it refuses trades not ascending on that clock. A trade with no source_time (null) sorts first in
+/ its run: the sort is a placement, and the scoring reads only trades that carry one.
 .qetl.plant.crypto_public_trades:([]time:`timestamp$(); source_time:`timestamp$(); venue:`symbol$(); sym:`g#`symbol$(); side:`long$(); price:`float$(); size:`float$(); trade_id:())
 .qetl.plant.nested[`crypto_public_trades;(enlist `trade_id)!enlist "C"];
-.qetl.plant.sorting[`crypto_public_trades;`sym`venue`time!`p``];
+.qetl.plant.sorting[`crypto_public_trades;`sym`venue`source_time!`p``];
 
 / The trades shape src/execution/execution.q's markout family consumes
 / (sym/time/side/trade_price/pip_factor), so posbook1 reads

@@ -67,7 +67,7 @@
     .qunit.assertEquals[m`side`price`size`source_time;"jffp";"side a long, price and size floats, source_time a timestamp"];
     .qunit.assertEquals[.qetl.plant.nested_columns `crypto_public_trades;enlist `trade_id;"trade_id is a list per row..."];
     .qunit.assertEquals[(exec element from .qetl.plant.elements where table=`crypto_public_trades, column=`trade_id);enlist "C";"...of chars: a string, never a symbol (#3010)"];
-    .qunit.assertEquals[exec column from .qetl.plant.sort_rules where table=`crypto_public_trades;`sym`venue`time;"sorted by sym, venue, time"];
+    .qunit.assertEquals[exec column from .qetl.plant.sort_rules where table=`crypto_public_trades;`sym`venue`source_time;"sorted by sym, venue, source_time: the clock anti_spoof's window ends on (#3017)"];
     .qunit.assertEquals[exec att from .qetl.plant.sort_rules where table=`crypto_public_trades;`p``;"with p# on sym"]};
 
 .qt.qpipe.job.crypto_trade_markout.test_the_output_has_crypto_markouts_layout_with_a_string_id:{[tc]

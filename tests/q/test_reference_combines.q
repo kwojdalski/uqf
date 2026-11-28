@@ -3,7 +3,8 @@
 / Both are PARAMETERISED combines (reference_variant.q, add_combine): they read each book's venue through what the combine declares,
 / so a variant that names one prices through the same road a plain combine does. Every expected number is worked by hand in the
 / assertion's message. The trades anti_spoof reads are a stand-in table, `demo_trades`, declared sorted (sym, venue, source_time) for the
-/ test only: the real one (crypto_public_trades, #3013) has the same shape, and integration is the name in `trades`.
+/ test only, so these tests are self-contained and can declare a WRONG sort too. The real one (crypto_public_trades, #3013) is declared
+/ the same way, and one test below proves its declaration is accepted.
 
 .qt.qetl.reference.combines.t0:2026.09.17D10:10:00
 
@@ -290,6 +291,12 @@
     .qetl.reference.register[`t_clock_ok;`venues`stale`offset`transform`combine`params!(`all;`spec;0D;`top;`anti_spoof;enlist[`trades]!enlist `demo_trades)];
     .qetl.reference.variants:(enlist `t_clock_ok) _ .qetl.reference.variants;
     .qt.qetl.reference.combines.forget[]}
+
+.qt.qetl.reference.combines.test_the_plants_public_trades_are_declared_on_the_clock_anti_spoof_reads:{[t]
+    / the real table, not the stand-in: its declared sort (sym, venue, source_time) passes the registration check
+    .qunit.assertEquals[exec column from .qetl.plant.sort_rules where table=`crypto_public_trades;`sym`venue`source_time;"declared sorted on the venue clock"];
+    .qetl.reference.register[`t_public;`venues`stale`offset`transform`combine`params!(`all;`spec;0D;`top;`anti_spoof;enlist[`trades]!enlist `crypto_public_trades)];
+    .qetl.reference.variants:(enlist `t_public) _ .qetl.reference.variants}
 
 .qt.qetl.reference.combines.test_across_midnight_it_equals_a_brute_force_when_both_days_are_held:{[t]
     system "S 23";
