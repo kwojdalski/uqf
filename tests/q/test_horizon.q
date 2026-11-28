@@ -312,8 +312,18 @@
     rows:([] id:1.000000001 1.000000002);
     .qunit.assertEquals[count distinct .qetl.job.stream.horizons.ids_of[d;rows];2;
         "display precision must not merge distinct numeric identities"];
-    .qunit.assertEquals[.qetl.job.stream.horizons.ids_of[d;0#rows];`symbol$();
-        "no events still gives an empty symbol vector"]};
+    .qunit.assertEquals[.qetl.job.stream.horizons.ids_of[d;0#rows];`guid$();
+        "no events still gives an empty guid vector"]};
+
+.qt.qetl.job.stream.horizons.test_identities_intern_no_symbols:{[t]
+    d:enlist[`identity]!enlist `venue`fill_id;
+    rows:([] venue:20000#`a; fill_id:string til 20000);
+    before:.Q.w[]`syms;
+    ids:.qetl.job.stream.horizons.ids_of[d;rows];
+    .qunit.assertEquals[(.Q.w[]`syms)-before;0;
+        "an identity per event must not intern a symbol, which q never frees (#3016)"];
+    .qunit.assertEquals[count distinct ids;20000;"every event keeps its own identity"];
+    .qunit.assertEquals[type ids;2h;"identities are guids"]};
 
 .qt.qetl.job.stream.horizons.test_maturity_is_measured_on_event_time_not_receipt:{[t]
     nm:.qt.qetl.job.stream.horizons.sjob[`hz_s1;enlist[`event_time]!enlist `source_time];
