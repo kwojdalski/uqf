@@ -41,7 +41,7 @@ from uqs.cli.fleet.stop_options import KillOpt
 from uqs.model import profiles
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import procs as procs_model
-from uqs.stack import runtime, start_check, start_policy
+from uqs.stack import runtime, start_check, start_policy, stopping
 from uqs.stack.start_overrides import NONE, Overrides
 
 ProfileOpt = Annotated[
@@ -330,16 +330,18 @@ def stop(
         typer.Option("--dry-run", "-n", help="Name what would be stopped; stop nothing"),
     ] = False,
 ) -> None:
-    """Stop every startwithall=1 process (or specific process name(s), or a profile's).
+    """Stop every running process of the stack (or specific process name(s), or a profile's).
 
-    Every instance, found by command line, gets SIGTERM and a grace to exit;
-    one still running then is named and the exit is 1, unless `--kill`
-    SIGKILLs it."""
+    With no names that is every startwithall=1 process and every other one
+    of this stack that is up - one started by name since included - each
+    named in a line of what was done to it. Every instance, found by command
+    line, gets SIGTERM and a grace to exit; one still running then is named
+    and the exit is 1, unless `--kill` SIGKILLs it."""
     names = _names_to_stop(procs, profile)
     _reject_unknown(names)
     if dry_run:
         try:
-            wanted = start_follow.procnames_started_by(names, port)
+            wanted = stopping.would_stop(_paths(), names, port)
         except UqsError as exc:
             _die(exc)
         how = "stop, SIGKILL if need be" if kill else "stop"
