@@ -1054,7 +1054,9 @@
     / through executions and market_data and land in the one book.
     .qt.qetl.job.stream.reset[];
     as_table:{[cols_after_time;r] update time:.qt.qetl.job.stream.d[0] from flip cols_after_time!r};
+    / the mock's public trades (#3013) are the market's flow, not our fills: neither normalizer takes them
     .qetl.job.stream.wire[`crypto_mock;{[as_table;tbl;r]
+        if[tbl=`crypto_public_trades; :1];
         norm:$[tbl=`crypto_book;`market_data;`executions];
         .qt.qetl.job.stream.to_posbook[norm;.qetl.job.stream.normalizer.normalize[norm;tbl;`time xcols as_table[
             $[tbl=`crypto_book;`source_time`venue`sym`bid_prices`bid_sizes`ask_prices`ask_sizes;

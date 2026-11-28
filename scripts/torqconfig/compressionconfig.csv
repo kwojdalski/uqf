@@ -8,6 +8,8 @@ connections,7,default,0,0,0
 crypto_book,3,default,2,17,6
 crypto_book_1s,3,default,2,17,6
 crypto_markout,14,default,2,16,6
+crypto_public_trades,3,default,2,17,6
+crypto_trade_markout,14,default,2,16,6
 crypto_trades,3,default,2,17,6
 economic_calendar,7,default,0,0,0
 eq_markout,14,default,2,16,6

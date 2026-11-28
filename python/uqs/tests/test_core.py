@@ -1736,6 +1736,28 @@ def test_crypto_recorder_config_yaml_writes_only_keys_the_recorder_accepts():
     assert "top_n_levels" not in content
 
 
+def _recorder_yaml(**extra):
+    return crypto._crypto_recorder_config_yaml(
+        stp1_port=7000,
+        venues=["binance_spot"],
+        symbols=["BTC-USDT"],
+        credential="feed:pass",
+        table="crypto_book",
+        book_depth=5,
+        interval_ms=1000,
+        **extra,
+    )
+
+
+def test_crypto_recorder_config_yaml_publishes_trades_only_when_asked():
+    """cryptorust's `kdb_market_data_recorder.trades_table`: absent is off (#3013)."""
+    yaml = pytest.importorskip("yaml")
+    assert "trades_table" not in _recorder_yaml()
+    on = yaml.safe_load(_recorder_yaml(trades_table="crypto_public_trades"))
+    assert on["kdb_market_data_recorder"]["trades_table"] == "crypto_public_trades"
+    assert on["kdb_market_data_recorder"]["table"] == "crypto_book", "books are untouched"
+
+
 def test_crypto_recorder_config_yaml_quotes_every_venue_and_symbol():
     """#2633: written bare, `#x` became a YAML comment and `a: b` a mapping."""
     yaml = pytest.importorskip("yaml")
@@ -2808,7 +2830,7 @@ def _community_licence(monkeypatch):
 @pytest.mark.usefixtures("_community_licence")
 def test_a_profile_start_plans_monitor1_against_the_profiles_fleet():
     """#1318, over the real tree. The default start's fleet is over budget
-    and gives up `feed`; `--profile crypto` starts nineteen processes (the two
+    and gives up `feed`; `--profile crypto` starts twenty processes (the two
     normalizers crypto_markout1 reads through since #1936 among them), and its
     only producer - cryptomock1, a `feed` - got no heartbeat subscription
     because the plan it was handed was the default fleet's. Essential lost
@@ -2825,10 +2847,11 @@ def test_a_profile_start_plans_monitor1_against_the_profiles_fleet():
         stack_procs.effective_process_rows(real, selected=profiles.resolve(["essential"]))
     )
     assert {"reporter", "housekeeping"} <= set(essential)
-    # nineteen handles no longer all fit: the plan gives up the sortworkers first, the
-    # least useful to watch, and keeps every process type the crypto chain runs as
+    # twenty handles no longer all fit: the plan gives up the sortworkers first, the least
+    # useful to watch, then housekeeping, and keeps every process type the crypto chain runs as
     assert stack_procs.monitor_dropped_proctypes(real, profiles.resolve(["crypto"])) == [
-        "sortworker"
+        "sortworker",
+        "housekeeping",
     ]
 
 

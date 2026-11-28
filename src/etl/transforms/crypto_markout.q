@@ -153,6 +153,8 @@
 / it with a change to resolve or convert.
 .qpipe.transform.crypto_markout.revision:`crypto_r1
 
-.qpipe.transform.crypto_markout.domain:`resolve`convert`keys`name`revision`datasets!(.qpipe.transform.crypto_markout.resolve;.qpipe.transform.crypto_markout.convert;`symbol$();`crypto;.qpipe.transform.crypto_markout.revision;enlist `crypto_markout)
+/ datasets: crypto_markout (our own fills) and crypto_trade_markout (public trades, #3013) are scored under this one
+/ domain and the same spec, so one configuration snapshot explains both and each is listed under it.
+.qpipe.transform.crypto_markout.domain:`resolve`convert`keys`name`revision`datasets!(.qpipe.transform.crypto_markout.resolve;.qpipe.transform.crypto_markout.convert;`symbol$();`crypto;.qpipe.transform.crypto_markout.revision;`crypto_markout`crypto_trade_markout)
 
 \d .

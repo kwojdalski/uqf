@@ -64,6 +64,48 @@ This replaces the job that read `crypto_trades` and `crypto_book` and published
 `total` rows is that table's `markout_bps`, to the last digit, wherever the
 fills and the books are on one clock (`tests/q/test_crypto_markout.q`).
 
+## `crypto_trade_markout1`
+
+`crypto_trade_markout1` (`src/etl/streaming/crypto_trade_markout.q`) is
+`crypto_markout1` over the market's own flow instead of our fills (#3013). It
+subscribes to `crypto_public_trades` - every trade a venue printed, with its
+aggressor - and `market_data`, and scores each trade at every horizon of the
+crypto markout spec (1s and 10s) against the best mid across venues, in basis
+points, publishing the same long layout onto its own table,
+`crypto_trade_markout`. The spec, the core and the crypto domain are
+`crypto_markout1`'s: `src/etl/transforms/crypto_trade_markout_outputs.q` only
+reshapes a trade into the execution the core takes, so a number here and one
+there differ by their inputs and nothing else.
+
+What differs from a fill:
+
+- **The side is the aggressor.** `side` is +1 when a buy lifted the offer and -1
+  when a sell hit the bid, so a positive `markout_bps` means the market moved
+  the way the aggressor leaned - the figure flow segmentation reads.
+- **No fee.** `fee_quote` and `fee_bps` are 0, so `markout_net_bps` equals
+  `markout_bps` on the `total` row.
+- **A trade with no reported aggressor is not signed.** The venue says `unknown`
+  as `side` 0, and the trade is never given a direction. Its rows exist - one
+  per horizon and component, like any trade's - but carry `side` 0, status
+  `unknown_side` and a null move, amount and bps. The references (`ref_t0`,
+  `ref_t1`) stay, because the mid at the trade is true whatever the aggressor
+  was.
+- **Only trades with a venue time are scored.** The books are on the venue's
+  clock, and a trade without a `source_time` could only be a `clock_mismatch`
+  row; it stays in `crypto_public_trades` and out of this dataset.
+- **The id is a string.** `fill_id` is the trade's own id, and (`venue`,
+  `fill_id`, `horizon`, `kind`, `step`) is the key.
+
+Nothing here reaches `executions` or `crypto_markout`: those are our own fills,
+and a markout of everyone's trades in them would make every figure about our
+execution a figure about the market.
+
+`hdb_crypto_trade_markout_backfill1` is the bounded twin: it scores a window of
+the HDB's `crypto_public_trades` and `market_data` with the same transform and
+writes the same table, replacing what the live job wrote, so the trades
+`crypto_trade_markout1` never saw are marked out too. The live and the refilled
+row for one trade are identical (`tests/q/test_crypto_trade_markout.q`).
+
 ## `eq_markout1`
 
 `eq_markout1` (`src/etl/streaming/eq_markout.q`) is the same job over the equity

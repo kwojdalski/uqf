@@ -16,6 +16,7 @@ from uqs.external.crypto import (
     CRYPTO_FILLS_RECORDER_DEFAULT_POLL_MS,
     CRYPTO_FILLS_RECORDER_DEFAULT_SYMBOL,
     CRYPTO_FILLS_RECORDER_TABLE,
+    CRYPTO_PUBLIC_TRADES_TABLE,
     CRYPTO_REAL_FILLS_RECORDER_TABLE,
     CRYPTO_RECORDER_DEFAULT_BOOK_DEPTH,
     CRYPTO_RECORDER_DEFAULT_INTERVAL_MS,
@@ -25,7 +26,8 @@ from uqs.external.crypto import (
     DEFAULT_OMS_SOCKET_PATH,
 )
 from uqs.external.feeds import ExternalFeed, FeedOption
-from uqs.paths import UqsError, UqsPaths
+from uqs.model.schemas import definitions_in
+from uqs.paths import TABLES_FILE, UqsError, UqsPaths
 
 
 def _at_least_one(what: str) -> Any:
@@ -37,6 +39,28 @@ def _at_least_one(what: str) -> Any:
             raise UqsError(f"{origin} names no {what} - give at least one, comma-separated")
 
     return check
+
+
+def _a_table_name(value: Any, origin: str) -> None:
+    """A `validate` refusing a blank table name: it would reach the recorder's config
+    as a table of no name, which cryptorust refuses at its own startup instead."""
+    if value is not None and not str(value).strip():
+        raise UqsError(f"{origin} is blank - name a plant table, e.g. {CRYPTO_PUBLIC_TRADES_TABLE}")
+
+
+def _check_trades_table(paths: UqsPaths, options: Mapping[str, Any]) -> None:
+    """Refuse a trades table the plant does not define: the tickerplant would drop
+    every trade the recorder then published to it."""
+    table = options["trades_table"]
+    if not table:
+        return
+    path = paths.repo_root / TABLES_FILE
+    defined = definitions_in(path.read_text()) if path.is_file() else {}
+    if table not in defined:
+        raise UqsError(
+            f"--trades-table {table}: {TABLES_FILE} does not define it - the tickerplant "
+            f"would refuse every trade. Use {CRYPTO_PUBLIC_TRADES_TABLE}, or declare the table"
+        )
 
 
 #: What crypto_book and crypto_trades are fed by, besides the in-stack mock.
@@ -52,6 +76,7 @@ def _start_recorder(paths: UqsPaths, options: Mapping[str, Any]) -> int:
         book_depth=options["book_depth"],
         interval_ms=options["interval_ms"],
         credential=options["tp_credential"],
+        trades_table=options["trades_table"],
     )
 
 
@@ -99,12 +124,20 @@ FEEDS = (
                 type=int,
                 default=CRYPTO_RECORDER_DEFAULT_INTERVAL_MS,
             ),
+            FeedOption(
+                "trades_table",
+                "Also publish every public trade into this plant table, e.g. "
+                f"{CRYPTO_PUBLIC_TRADES_TABLE}; omitted, no trades are published",
+                validate=_a_table_name,
+                metavar="TABLE",
+            ),
             connection.BASE_PORT,
             connection.TP_CREDENTIAL,
         ),  # fmt: skip
         produces={CRYPTO_RECORDER_TABLE: RECORDER},
         title="crypto recorder status",
-        about="order books",
+        about="order books, and public trades with --trades-table",
+        check=_check_trades_table,
     ),
     ExternalFeed(
         "crypto-fills",

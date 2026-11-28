@@ -253,6 +253,20 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 .qetl.plant.crypto_trades:([]time:`timestamp$(); source_time:`timestamp$(); sym:`g#`symbol$(); venue:`symbol$(); side:`long$(); trade_price:`float$(); size:`float$(); fee:`float$(); fee_currency:`symbol$(); exchange_fill_id:())
 .qetl.plant.nested[`crypto_trades;(enlist `exchange_fill_id)!enlist "C"];
 
+/ Every public trade a venue printed, with its aggressor (#3013): the MARKET's flow, published by
+/ cryptorust's kdb-market-data-recorder when its `trades_table` names this table. Never our own
+/ fills - those are crypto_trades - so the two are never summed. `time` is this stack's receipt
+/ stamp; `source_time` is the venue's own stamp of the trade, null where the venue gave none (never
+/ the local clock written under the venue's name, as crypto_book's is not). side is the AGGRESSOR:
+/ +1 a buy lifted the offer, -1 a sell hit the bid, 0 the venue does not say - never defaulted to a
+/ direction, because a markout signed by a guess is a wrong number that looks right. trade_id is the
+/ venue's own id, a string and never a symbol (#3010: an id that never repeats would grow the sym
+/ file with every row); it is unique only within a venue and symbol on some venues. Sorted by sym,
+/ venue, time with p# on sym: a trade's books are looked up by sym.
+.qetl.plant.crypto_public_trades:([]time:`timestamp$(); source_time:`timestamp$(); venue:`symbol$(); sym:`g#`symbol$(); side:`long$(); price:`float$(); size:`float$(); trade_id:())
+.qetl.plant.nested[`crypto_public_trades;(enlist `trade_id)!enlist "C"];
+.qetl.plant.sorting[`crypto_public_trades;`sym`venue`time!`p``];
+
 / The trades shape src/execution/execution.q's markout family consumes
 / (sym/time/side/trade_price/pip_factor), so posbook1 reads
 / rows off this table with zero reshaping.
@@ -432,6 +446,15 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / contract_version. Replaces crypto_execution_quality.
 .qetl.plant.crypto_markout:([]time:`timestamp$(); source_time:`timestamp$(); clock:`symbol$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); side:`long$(); size:`float$(); horizon:`timespan$(); kind:`symbol$(); step:`long$(); price:`float$(); quote_ccy:`symbol$(); ref_t0:`float$(); ref_t1:`float$(); move:`float$(); quote_amount:`float$(); rate:`float$(); rate_source:`symbol$(); rate_sym:`symbol$(); rate_time:`timestamp$(); report_amount:`float$(); status:`symbol$(); config_id:`symbol$(); markout_bps:`float$(); fee_quote:`float$(); fee_bps:`float$(); markout_net_bps:`float$())
 .qetl.plant.nested[`crypto_markout;(enlist `fill_id)!enlist "C"];
+
+/ crypto_trade_markout1's output (#3013): crypto_markout's dataset over PUBLIC trades, not our fills - one row
+/ per trade, horizon and component, in the same long layout, with the aggressor as the side and no fee
+/ (fee_quote and fee_bps are 0, so markout_net_bps equals markout_bps on `total: a public trade carries no fee of ours). fill_id is the public trade's own id, a string, and (venue; fill_id;
+/ horizon; kind; step) is the key. A trade whose aggressor the venue did not report (side 0) is not scored with
+/ a guessed sign: its rows carry side 0, status `unknown_side and null move, amounts and bps (the references stay). Kept apart from crypto_markout, whose
+/ rows are our own executions - a mean over both is a number about neither.
+.qetl.plant.crypto_trade_markout:([]time:`timestamp$(); source_time:`timestamp$(); clock:`symbol$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); side:`long$(); size:`float$(); horizon:`timespan$(); kind:`symbol$(); step:`long$(); price:`float$(); quote_ccy:`symbol$(); ref_t0:`float$(); ref_t1:`float$(); move:`float$(); quote_amount:`float$(); rate:`float$(); rate_source:`symbol$(); rate_sym:`symbol$(); rate_time:`timestamp$(); report_amount:`float$(); status:`symbol$(); config_id:`symbol$(); markout_bps:`float$(); fee_quote:`float$(); fee_bps:`float$(); markout_net_bps:`float$())
+.qetl.plant.nested[`crypto_trade_markout;(enlist `fill_id)!enlist "C"];
 
 / eq_markout1's output (#1981): the equity markout dataset of the markout contract
 / (docs/architecture/markout-contract.md), one row per execution, horizon and component, in

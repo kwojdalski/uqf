@@ -42,7 +42,13 @@ ALLOWED: dict[tuple[str, str], str] = {
         "names a configuration snapshot - one value per configuration, a handful a day, "
         "never one per row"
     )
-    for table in ("crypto_markout", "eq_markout", "fx_markout", "fx_markout_wide")
+    for table in (
+        "crypto_markout",
+        "crypto_trade_markout",
+        "eq_markout",
+        "fx_markout",
+        "fx_markout_wide",
+    )
 }
 
 #: English words that end in `id` and are not identifiers.

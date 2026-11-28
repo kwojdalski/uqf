@@ -792,7 +792,9 @@ qetl.plant,cross_arbitrage,table,,
 qetl.plant,crypto_book,table,,
 qetl.plant,crypto_book_1s,table,,
 qetl.plant,crypto_markout,table,,
+qetl.plant,crypto_public_trades,table,,
 qetl.plant,crypto_sim_fills,table,,
+qetl.plant,crypto_trade_markout,table,,
 qetl.plant,crypto_trades,table,,
 qetl.plant,deal_positions,table,,
 qetl.plant,definition_lines,function,1,lines
@@ -1620,6 +1622,7 @@ qpipe.job.crypto_markout,publish,value,,
 qpipe.job.crypto_markout,score_ready,value,,
 qpipe.job.crypto_mock,beta_draw,function,2,a b
 qpipe.job.crypto_mock,book_rows,function,1,mkt
+qpipe.job.crypto_mock,buy_above,value,,
 qpipe.job.crypto_mock,decide,function,3,row horizon draws
 qpipe.job.crypto_mock,drift_toxicity,function,1,toxicity
 qpipe.job.crypto_mock,fill_alpha,value,,
@@ -1629,6 +1632,7 @@ qpipe.job.crypto_mock,half_spread,value,,
 qpipe.job.crypto_mock,hazard_per_s,value,,
 qpipe.job.crypto_mock,hazard_to_prob,function,2,hazard horizon
 qpipe.job.crypto_mock,last_id,dict,,
+qpipe.job.crypto_mock,last_trade_id,dict,,
 qpipe.job.crypto_mock,level_step,value,,
 qpipe.job.crypto_mock,maker_fee_bps,value,,
 qpipe.job.crypto_mock,market,table,,
@@ -1638,6 +1642,7 @@ qpipe.job.crypto_mock,n_levels,value,,
 qpipe.job.crypto_mock,n_market,value,,
 qpipe.job.crypto_mock,on_timer,function,1,
 qpipe.job.crypto_mock,period,value,,
+qpipe.job.crypto_mock,print_fraction,value,,
 qpipe.job.crypto_mock,publish,value,,
 qpipe.job.crypto_mock,quote_ccy,function,1,s
 qpipe.job.crypto_mock,quote_share,value,,
@@ -1649,10 +1654,24 @@ qpipe.job.crypto_mock,syms,value,,
 qpipe.job.crypto_mock,tick_seconds,value,,
 qpipe.job.crypto_mock,touch,function,1,mid
 qpipe.job.crypto_mock,toxicity_factor,value,,
+qpipe.job.crypto_mock,trade_rows,function,3,mkt draws ids
+qpipe.job.crypto_mock,trade_share,value,,
+qpipe.job.crypto_mock,unknown_share,value,,
 qpipe.job.crypto_mock,venue_jitter,value,,
 qpipe.job.crypto_mock,venue_mids,function,2,mkt mids
 qpipe.job.crypto_mock,venues,value,,
 qpipe.job.crypto_mock,walk,function,1,m
+qpipe.job.crypto_trade_markout,completed,table,,
+qpipe.job.crypto_trade_markout,expired,table,,
+qpipe.job.crypto_trade_markout,history,table,,
+qpipe.job.crypto_trade_markout,keep,function,1,x
+qpipe.job.crypto_trade_markout,legs,function,1,pending
+qpipe.job.crypto_trade_markout,now,function,1,
+qpipe.job.crypto_trade_markout,on_batch,value,,
+qpipe.job.crypto_trade_markout,on_timer,value,,
+qpipe.job.crypto_trade_markout,pending,table,,
+qpipe.job.crypto_trade_markout,publish,value,,
+qpipe.job.crypto_trade_markout,score_ready,value,,
 qpipe.job.demo_deals_backfill,checkpoint,function,1,cursor
 qpipe.job.demo_deals_backfill,cleanup,function,1,
 qpipe.job.demo_deals_backfill,clipped_to,value,,
@@ -1903,6 +1922,26 @@ qpipe.job.hdb_crypto_markout_backfill,range_to,value,,
 qpipe.job.hdb_crypto_markout_backfill,run,function,1,
 qpipe.job.hdb_crypto_markout_backfill,source_version,value,,
 qpipe.job.hdb_crypto_markout_backfill,spec,function,1,
+qpipe.job.hdb_crypto_trade_markout_backfill,checkpoint,function,1,cursor
+qpipe.job.hdb_crypto_trade_markout_backfill,cleanup,function,1,
+qpipe.job.hdb_crypto_trade_markout_backfill,clipped_to,value,,
+qpipe.job.hdb_crypto_trade_markout_backfill,facts,function,1,batch
+qpipe.job.hdb_crypto_trade_markout_backfill,fetch,function,2,from_ts to_ts
+qpipe.job.hdb_crypto_trade_markout_backfill,handle,value,,
+qpipe.job.hdb_crypto_trade_markout_backfill,init,function,1,run_spec
+qpipe.job.hdb_crypto_trade_markout_backfill,last_batch,value,,
+qpipe.job.hdb_crypto_trade_markout_backfill,last_window,dict,,
+qpipe.job.hdb_crypto_trade_markout_backfill,live,value,,
+qpipe.job.hdb_crypto_trade_markout_backfill,phase,value,,
+qpipe.job.hdb_crypto_trade_markout_backfill,plan,function,1,
+qpipe.job.hdb_crypto_trade_markout_backfill,progress,dict,,
+qpipe.job.hdb_crypto_trade_markout_backfill,publish,function,1,batch
+qpipe.job.hdb_crypto_trade_markout_backfill,quality_check,function,1,batch
+qpipe.job.hdb_crypto_trade_markout_backfill,range_from,value,,
+qpipe.job.hdb_crypto_trade_markout_backfill,range_to,value,,
+qpipe.job.hdb_crypto_trade_markout_backfill,run,function,1,
+qpipe.job.hdb_crypto_trade_markout_backfill,source_version,value,,
+qpipe.job.hdb_crypto_trade_markout_backfill,spec,function,1,
 qpipe.job.hdb_eq_markout_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_eq_markout_backfill,cleanup,function,1,
 qpipe.job.hdb_eq_markout_backfill,clipped_to,value,,
@@ -2239,6 +2278,21 @@ qpipe.source.hdb_crypto_markouts,supporting,dict,,
 qpipe.source.hdb_crypto_markouts,time_column,value,,
 qpipe.source.hdb_crypto_markouts,types,value,,
 qpipe.source.hdb_crypto_markouts,tz,value,,
+qpipe.source.hdb_crypto_trade_markouts,columns,value,,
+qpipe.source.hdb_crypto_trade_markouts,complete_through,function,1,h
+qpipe.source.hdb_crypto_trade_markouts,fixture,function,1,
+qpipe.source.hdb_crypto_trade_markouts,query,function,3,h range_from range_to
+qpipe.source.hdb_crypto_trade_markouts,raw_market_data,function,1,
+qpipe.source.hdb_crypto_trade_markouts,raw_trades,function,1,
+qpipe.source.hdb_crypto_trade_markouts,ready,function,3,batch range_from range_to
+qpipe.source.hdb_crypto_trade_markouts,reference_read,dict,,
+qpipe.source.hdb_crypto_trade_markouts,reference_symbols,function,2,spec rows
+qpipe.source.hdb_crypto_trade_markouts,row_key,value,,
+qpipe.source.hdb_crypto_trade_markouts,source_name,value,,
+qpipe.source.hdb_crypto_trade_markouts,supporting,dict,,
+qpipe.source.hdb_crypto_trade_markouts,time_column,value,,
+qpipe.source.hdb_crypto_trade_markouts,types,value,,
+qpipe.source.hdb_crypto_trade_markouts,tz,value,,
 qpipe.source.hdb_eq_markouts,columns,value,,
 qpipe.source.hdb_eq_markouts,complete_through,function,1,h
 qpipe.source.hdb_eq_markouts,fixture,function,1,
@@ -2392,6 +2446,14 @@ qpipe.transform.crypto_markout_outputs,remember,value,,
 qpipe.transform.crypto_markout_outputs,rows,function,2,exe md
 qpipe.transform.crypto_markout_outputs,settle,value,,
 qpipe.transform.crypto_markout_outputs,wait,function,1,
+qpipe.transform.crypto_trade_markout_outputs,as_executions,function,1,trades
+qpipe.transform.crypto_trade_markout_outputs,keep,function,1,x
+qpipe.transform.crypto_trade_markout_outputs,legs,function,1,pending
+qpipe.transform.crypto_trade_markout_outputs,live,function,2,trades md
+qpipe.transform.crypto_trade_markout_outputs,out,table,,
+qpipe.transform.crypto_trade_markout_outputs,rows,function,2,trades md
+qpipe.transform.crypto_trade_markout_outputs,trades_in,table,,
+qpipe.transform.crypto_trade_markout_outputs,unknown_status,value,,
 qpipe.transform.eq_domain,available,function,2,spec fr
 qpipe.transform.eq_domain,benchmarks,value,,
 qpipe.transform.eq_domain,complete,function,1,spec
@@ -2538,6 +2600,7 @@ qpipe.transform.markout_core,wait,function,2,spec settle
 qpipe.transform.markout_core,why,function,3,domain spec exe
 qpipe.transform.markout_job,decl,function,2,name pairs
 qpipe.transform.markout_job,keys,value,,
+qpipe.transform.markout_job,optional,value,,
 qpipe.transform.markout_job,own,value,,
 qpipe.transform.markout_job,shared,function,1,
 qpipe.transform.markout_layouts,canonical,function,2,spec lng

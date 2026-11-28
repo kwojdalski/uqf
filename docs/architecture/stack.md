@@ -8,14 +8,15 @@ uqf's own additions (`fxfeed1`, `fxorderbookfeed1`, `widefeed1`, `cross1`,
 `cryptomock1`, `executions1`, `fxordersfeed1`, `fxpositions1`, `marketdata1`,
 `superbook1`, `arbitrage1`, `crossarb1`, `crypto_markout1`, `alert_sink1`,
 `last_value1`, `exec_bars1`, `crypto_book_1s1`, `order_quality1`, `fxmarkout1`,
-`fxmarkoutwide1`, `order_outcomes1`, `book_liquidity_1m1`, `demo_deals_feed1`),
-and thirteen bounded backfill processes (`deals_backfill1`, `events_backfill1`,
-`upstream_backfill1`, `duckdb_deals_backfill1`, `hdb_transfer_backfill1`,
-`hdb_exec_bars_backfill1`, `hdb_crypto_book_backfill1`,
-`hdb_order_quality_backfill1`, `hdb_book_liquidity_1m_backfill1`,
-`hdb_fx_markouts_backfill1`, `hdb_fx_markout_wide_backfill1`,
-`hdb_crypto_markout_backfill1`, `eq_fills_backfill1`). Declared is not the same
-as running here - see [what starts with the
+`fxmarkoutwide1`, `order_outcomes1`, `book_liquidity_1m1`, `demo_deals_feed1`,
+`crypto_trade_markout1`), and fourteen bounded backfill processes
+(`deals_backfill1`, `events_backfill1`, `upstream_backfill1`,
+`duckdb_deals_backfill1`, `hdb_transfer_backfill1`, `hdb_exec_bars_backfill1`,
+`hdb_crypto_book_backfill1`, `hdb_order_quality_backfill1`,
+`hdb_book_liquidity_1m_backfill1`, `hdb_fx_markouts_backfill1`,
+`hdb_fx_markout_wide_backfill1`, `hdb_crypto_markout_backfill1`,
+`eq_fills_backfill1`, `hdb_crypto_trade_markout_backfill1`). Declared is not the
+same as running here - see [what starts with the
 stack](#what-starts-and-why-not-all-of-it).
 
 Five more processes exist only when a sidecar bundle is installed, because each
@@ -159,6 +160,18 @@ bounded twin: it scores a window of the HDB's `executions` and `market_data`
 with the same transform and writes the same table, replacing what the live job
 wrote for the window, so the fills `crypto_markout1` never saw are marked out
 too.
+
+`crypto_trade_markout1` marks out the MARKET's flow rather than ours (#3013):
+the public trades cryptorust's recorder publishes into `crypto_public_trades`
+when `uqs connector start crypto --trades-table crypto_public_trades` turns that
+on (`cryptomock1` prints some too), scored with the same spec, core and domain
+as `crypto_markout1` - every horizon, against the best mid across venues - with
+the aggressor as the side and no fee, into its own `crypto_trade_markout`. A
+trade whose aggressor the venue did not report (side 0) gets rows with status
+`unknown_side` and no figure, never a guessed sign. Nothing here reaches
+`executions` or `crypto_markout`, which are our own fills.
+`hdb_crypto_trade_markout_backfill1` is its bounded twin over the HDB. It joins
+the `crypto` profile.
 
 `eq_markout1` is the equity counterpart (#1981), over the same two canonical
 tables: it scores the fills of the equity venues (`XNAS`) at 5s, 30s and 1min in
