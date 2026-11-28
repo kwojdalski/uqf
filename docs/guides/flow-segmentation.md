@@ -1,0 +1,235 @@
+# Flow segmentation: grouping trades by how they behave
+
+Group flow by how it behaves - above all by its markout curve, the move of the
+price at each horizon after a trade - so behavioural patterns can be found and
+tracked. The worked version, with its claims checked, is notebook 9
+([`09_flow_segmentation.qnb`](../../scripts/examples/notebooks/09_flow_segmentation.qnb));
+this page is the design, the statistics, how to run it and how to extend it.
+
+## A segmentation is declared, from registered parts
+
+The framework builds a segmentation the way it builds a markout's reference
+([`reference_variant.q`](../../src/etl/core/reference_variant.q)): from parts
+that are registered by name, and content-addressed. A **segmentation** names one
+of each, with the statistics that go with it:
+
+  | Part     | What it is                                                                  | Registered first entries                                                                     |
+  | ---      | ---                                                                         | ---                                                                                          |
+  | entity   | who is segmented: key columns, and whether it is made of many trades        | `trade` (venue, fill_id), `venue`, `sym`                                                     |
+  | feature  | a pure function over an entity's trades, declaring the columns it reads     | `markout_curve`, `size`, `aggressor`, `time_of_day`, `venue`, `sym`, `burstiness`            |
+  | window   | how many of an entity's trades count, and how much                          | `single`, `trailing[span]`, `exp_decay[halflife]`                                            |
+  | model    | a rule from features to a segment                                           | `tiers[column, edges, softness]`, `kmeans[k, seed, max_silhouette]`                          |
+  | label    | the name a segment earns                                                    | `curve_shape[noise_below, retain_min, revert_max]`, `named[names]`                           |
+
+A part is given as its name (its defaults) or as
+`` `name`params!(name; params) ``. The shipped declaration, `public_trade_curve`
+([`src/etl/core/segmentations/public_trade_curve.q`](../../src/etl/core/segmentations/public_trade_curve.q)):
+
+```q
+.qetl.segment.define[`public_trade_curve;`entity`features`window`model`label`input`weights`fit_span`min_fit!(
+    `trade;
+    `markout_curve`size`aggressor`time_of_day`venue`sym;
+    `single;
+    `name`params!(`kmeans;`k`seed!(2 3 4 5;7));
+    `name`params!(`curve_shape;`noise_below`retain_min`revert_max!(0.5;0.8;0.5));
+    `crypto_markout;
+    `markout_curve`size`aggressor`time_of_day!3 0.5 0.5 0.5f;
+    7D;
+    30)];
+```
+
+Registration **validates**, and every refusal names the part: an unregistered
+entity, feature, window, model or label (with what is registered); a parameter a
+part does not have, or of the wrong type; a feature that needs an entity of many
+trades on an entity that is one trade; a window that does not fit its entity; a
+label that reads a curve or centroids the features and model do not give; names
+for a different number of segments than the model makes; a `min_fit` too small
+for the model's largest k; weights on features the segmentation lacks. Missing
+keys are named together.
+
+The segmentation's **`config_id`** (`flow_segmentation_<16 hex digits>`) is the
+digest of exactly what it declares, completed with every default, so stating a
+default or writing the keys in another order is the same id, and a changed part -
+a feature parameter, k, a label threshold, the input table - is a new one. Each
+registered part carries a `revision`, in the digest: changing the code behind a
+name without bumping it would put two calculations under one id. The snapshot is
+[`config_snapshot.q`](../../src/etl/core/config_snapshot.q)'s, recorded durably
+before any row naming it is published.
+
+## What the features are
+
+All are pure functions; the input is the **long markout layout** of
+`crypto_markout` (a
+`total row per trade and horizon, `move` in price units), which markouts of public trades share, so a segmentation of those is another `input\`,
+not another framework.
+
+- **`markout_curve`**: the curve at **every horizon present** in the input, in
+  bps (`10000 * move / price`), divided by a volatility estimate from the same
+  data: the robust standard deviation (1.4826 x the median absolute deviation)
+  of the first horizon's markout across the sym's trades, shrunk toward the same
+  over all the data by the sym's trade count (`vol_shrink`, 20 trades by
+  default), so a sym with few trades borrows the market's. Calm and volatile
+  periods then compare, and the curve is in units of the short-horizon
+  dispersion. A trade missing any horizon is left out and counted: a curve with
+  a hole is not comparable to one without.
+- **`size`**: log notional. **`aggressor`**: the side, +1 or -1.
+  **`time_of_day`**: sin and cos of the time of day, so 23:59 is next to 00:01.
+- **`venue`, `sym`**: *describe*. They are carried to the output and never
+  measured. Venue **one-hot** would add a dimension per venue that jumps between
+  0 and 1, and Euclidean k-means would then cluster by venue first and behaviour
+  second, the opposite of the point; where a venue's flow behaves differently
+  the curve shows it, and a venue segment is `venue` as an *entity*.
+- **`burstiness`**: (s - m)/(s + m) of the gaps between an entity's trades: -1
+  for a metronome, 0 for Poisson, toward 1 for bursts. It needs an entity of
+  many trades (refused on one trade), and an entity with too few trades for gaps
+  takes the population's value.
+
+## The statistics, as implemented
+
+- **Standardising** ([`.qf.math.zscore_fit`](../../src/foundation/clusters.q)):
+  each feature's mean, and a scale per *pool*: the curve's horizons are one pool
+  and share one scale (the root of their mean variance), so the shape across
+  horizons survives; every other feature is its own pool. A feature with no
+  spread has the scale 1. A declared weight (the shipped one counts the curve 3,
+  the others 0.5) multiplies the standardised column: flow is segmented above
+  all by its curve, and with the other features at full weight the invented
+  spike and noise flows merge into one segment.
+- **Minimum sample, shrinkage and weighting**, for an entity of many trades:
+  trades inside the window are weighted by the window (1 inside a trailing span,
+  `0.5^(age/halflife)` for decay) and by notional (or equally,
+  `weighting equal`); an entity's feature is the weighted mean, **shrunk toward
+  the population's** by `n/(n+k)` for `n` trades and a prior of `k` (`shrink`,
+  in trades); an entity with fewer than `min_sample` trades in the window is set
+  aside and counted, never assigned. A one-trade entity is its trade's value
+  exactly - none of these apply, and are refused if declared.
+- **k, by silhouette**: `kmeans` takes a k or a list of candidates, fits each
+  with the toolkit's k-means, scores each by the toolkit's silhouette (over
+  every n-th entity once there are more than `max_silhouette`, since it is
+  quadratic) and keeps the best, recording the candidates and their scores in
+  the model. The fit is seeded, so a refit of the same data gives the same
+  segments, and segment numbers are ordered by their centroid's distance from
+  the origin, so they are comparable between refits. Notional weights drive the
+  entity aggregation and the reported shares; the toolkit's k-means itself is
+  unweighted.
+- **Confidence**: every row has `distance` (to its centroid in the model's
+  standardised space), `margin` (how much nearer that is than the second nearest
+  centroid) and `confidence = 1 - nearest/second`: 1 on a centroid, 0
+  equidistant from two. For `tiers`, the margin is the distance to the nearest
+  threshold in the feature's own units and confidence is
+  `margin/(margin + softness)`.
+- **Labels**: `curve_shape` names each centroid's curve in its own units
+  ([`.qf.exec.curve_label`](../../src/execution/markout_curve.q)): *noise* if
+  nothing moves `noise_below`; *fast_reverting* if less than `revert_max` of the
+  peak is left at the last horizon; *informed* (or *uninformed*, by the sign) if
+  at least `retain_min` is; *mixed* otherwise. The issue named three labels; a
+  persistent move *against* the trade and a partly given back one needed names
+  too.
+
+## Fit on the past, apply forward
+
+A window is never segmented by a model that saw it, two ways:
+
+1. a fit window with a trade at or after the window's start is **refused**
+   (`segment: look-ahead ...`);
+2. a fit trade counts only if its **whole curve was known** by the window's
+   start
+   - its time plus its furthest horizon is no later than it - because a trade
+     just before the boundary has markouts that read prices from inside the
+     window.
+
+Every row carries `period` (the window's start) and `fit_to` (the end of the
+window its model was fitted on), never after it. The model is the same whatever
+the assigned window holds, which a test proves by assigning different days and
+absurd moves.
+
+## Where the math lives
+
+- **`.qf.math`**
+  ([`src/foundation/clusters.q`](../../src/foundation/clusters.q)): standardise
+  and invert, shrink, robust standard deviation, nearest centroid with margin
+  and confidence, burstiness. They touch no trade, markout or ETL concept, and a
+  pricing or risk function can use them.
+- **`.qf.exec`**
+  ([`src/execution/markout_curve.q`](../../src/execution/markout_curve.q)): the
+  shape of a markout curve and the name a shape earns - a markout is an
+  execution-quality notion, and the rule's thresholds are the segmentation's to
+  declare, never constants there.
+- **`.qetl.segment`** (`src/etl/core/segment_*.q`): the registries, the
+  validation, the trade table built from long markouts, fit and assign. These
+  touch ETL concepts - config snapshots, the plant, the HDB job - so they are in
+  the core.
+
+## The toolkit
+
+k-means and the silhouette are **lib/ml's** (`.ml.clust.kmeans`,
+`.ml.clust.silhouette`), not written here. `src/etl/core/segment_ml.q` loads
+them on first use, so a process that never fits a k-means never pays, and
+refuses by name where the toolkit is absent:
+`segment: model kmeans needs lib/ml, the vendored KX ML toolkit, and <files> are not there`.
+`ml/ml.q` insists on a Python bridge that clustering does not use; the loader
+satisfies it with a placeholder only while `ml.q` loads, and loads only `ml.q`
+and four clust files, since the rest of the toolkit needs the bridge. A release
+carries exactly those five files, with `LICENSE-ml` and `NOTICE.md`
+([`payload.py`](../../python/uqs/src/uqs/deploy/payload.py),
+`VENDORED_ML_FILES`). Verified on KDB-X. `tiers` needs none of it.
+
+## The job
+
+`hdb_flow_segment_backfill` (process `hdb_flow_segment_backfill1`, in no
+profile) reads, for each daily window, the window's markouts and the `fit_span`
+(7 days) before it from the HDB's `crypto_markout`, fits the segmentation's
+model on the past and writes one row per trade to **`flow_segment`**
+([`plant_tables.q`](../../src/etl/plant_tables.q)). It runs on its fixture with
+no stack:
+
+```
+q scripts/examples/hdb_flow_segment_example.q
+```
+
+A window is **held, not published thin**: `ready` refuses a window that has
+trades and fewer than `min_fit` entities to fit on, and `complete_through` clips
+the plan to what the markouts' table has all of, so coverage never claims a
+window that could not be assigned. The configuration is pinned before the first
+window and the models a batch names are recorded before its rows are written. A
+dataset holds one segmentation at a time (`on_conflict replace` clears the
+window by `source_time`); a second segmentation is a second table.
+
+`flow_segment` rows: the entity key (`venue`, `fill_id`, `sym`), `segment`,
+`label`, `distance`, `margin`, `confidence`, `n_trades`, `notional`, the
+entity's `size_log` and `aggressor`, its curve's `curve_end`, `curve_peak` and
+`curve_retain`, `period`, `fit_to`, and the ids of the model (`model_id`) and
+configuration (`config_id`). `time` is the earliest its markouts could all be
+known: the trade plus its furthest horizon.
+
+## The fitted model is a record
+
+A fitted model is a plain dictionary - the standardisation, the weights, the
+centroids in both spaces, the labels, the segment sizes and shares, the window
+it was fitted on - and recording it writes it once, as a write-once,
+digest-checked snapshot of kind `flow_model`, under its content-addressed id
+(`flow_model_<16 hex digits>`, the row's `model_id`). `.qetl.segment.load_model`
+reads it back and `.qetl.segment.assign` assigns from it exactly as from the
+fitted one; `.qetl.segment.model_rows` is the same thing as a long table, a row
+per segment and column. That is the small versioned table of centroids and
+standardisation a live job assigns from.
+
+## What is left: real time
+
+Assigning as each trade's markouts complete is a later step, designed for but
+not built:
+
+- a rolling job keeps each trade's curve, and a segment can only use the
+  horizons that have elapsed, so the live curve is a prefix of the fitted one
+  and the assignment is nearest-centroid on those coordinates alone;
+- the model is fitted in batch, as here, and its stored record is what the live
+  job reads; it publishes when a segment changes;
+- the volatility estimate then has to come from a trailing window, not the
+  window's own data, and entities of many trades need the window's decay applied
+  incrementally.
+
+## Checking it
+
+```
+q tests/run_tests.q -files test_clusters.q,test_flow_segment.q,test_hdb_flow_segment_backfill.q
+uv run pytest tests/qrun/test_worked_examples.py -k "notebook or flow_segment"
+```

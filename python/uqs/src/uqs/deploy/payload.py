@@ -22,6 +22,23 @@ log = get_logger()
 
 Runner = Callable[..., subprocess.CompletedProcess]
 
+#: The files of lib/ml a release carries (#3014): what flow segmentation's k-means needs.
+#: ml.q is the `.ml` namespace and its loader, which src/etl/core/segment_ml.q brings in
+#: without the Python bridge the rest of the toolkit wants; the four clust files are what
+#: k-means and its silhouette score load. LICENSE-ml and NOTICE.md travel with them, as
+#: Apache 2.0 asks. The toolkit's other fifteen modules, its examples and its tests stay
+#: out: the release carries what runs, no more. Files here ship byte-for-byte, as dbmaint
+#: does.
+VENDORED_ML_FILES = (
+    "lib/ml/LICENSE-ml",
+    "lib/ml/NOTICE.md",
+    "lib/ml/ml/ml.q",
+    "lib/ml/ml/clust/utils.q",
+    "lib/ml/ml/clust/kdtree.q",
+    "lib/ml/ml/clust/kmeans.q",
+    "lib/ml/ml/clust/score.q",
+)
+
 #: What a release is made of: tracked files under these paths, and nothing
 #: else. The three Python packages are all here because uv's workspace lock
 #: needs every member's pyproject to resolve, though only uqs is installed.
@@ -39,10 +56,11 @@ ALLOWLIST = (
     "python/uqf_frontend",
     "python/uqf_airflow_provider",
     "lib/kx-dbmaint",
+    *VENDORED_ML_FILES,
     TRANSPORTS_FILE.as_posix(),
 )
 
-#: The one directory of lib/ a release carries (#1423): KX's dbmaint.q, which
+#: The directory of lib/ a release carries whole (#1423): KX's dbmaint.q, which
 #: scripts/hdb/fill.q loads for `uqs data check --apply`,
 #: and scripts/hdb/alter.q for `uqs data alter` and `data check
 #: --table` (#1755) - so `uqs --target NAME data ...` runs both from the
@@ -71,10 +89,15 @@ EXCLUDED_PATTERNS = (
     r"(^|/)passwords/",
     r"^scripts/torqconfig/permissions/gateway_users\.csv$",
     r"^python/uqs/process_overrides\.csv$",
-    r"^lib/(?!kx-dbmaint/)",
+    r"^(?!lib/kx-dbmaint/)(?!(?:" + "|".join(re.escape(f) for f in VENDORED_ML_FILES) + r")$)lib/",
     rf"^{re.escape(RELEASE_DIR)}/",
 )
 _EXCLUDED = [re.compile(p) for p in EXCLUDED_PATTERNS]
+
+
+def is_vendored_in_release(path: str) -> bool:
+    """A file of lib/ the release carries as upstream wrote it: dbmaint, and the lib/ml files."""
+    return path.startswith(f"{VENDORED_IN_RELEASE}/") or path in VENDORED_ML_FILES
 
 
 def is_excluded(path: str) -> bool:

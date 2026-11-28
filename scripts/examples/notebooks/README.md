@@ -1,18 +1,21 @@
-# Notebooks: uqf in three sittings
+# Notebooks: uqf in four sittings
 
-Three q notebooks that explain this framework by running it. Each is prose, code
+Four q notebooks that explain this framework by running it. Each is prose, code
 and charts in one file, takes about fifteen minutes, and needs nothing but one
 scratch q process - no stack, no tickerplant, no database.
 
-  | Notebook                                                           | What it shows                                                                                                                                                                                                                   |
-  | ---                                                                | ---                                                                                                                                                                                                                             |
-  | [`01_quant_library.qnb`](01_quant_library.qnb)                     | The seven `.qf` namespaces, by following one pair through a desk's day: conventions and dates, a forward from interest parity, an option and its greeks, a position, its exposure and its VaR.                                  |
-  | [`02_books_and_execution.qnb`](02_books_and_execution.qnb)         | The observed market: the one quotes shape the library reads, what a size costs to sweep, a cross built from pairs that are quoted, the as-of rule, markouts and their sign convention, and data-quality checks.                 |
-  | [`03_pipeline_in_one_process.qnb`](03_pipeline_in_one_process.qnb) | The pipeline framework with no stack: a job as a declaration, windows and the coverage ledger, a re-run that does nothing, a window that fails its check and is claimed nowhere, the repair, the streaming twin, the job graph. |
+  | Notebook                                                           | What it shows                                                                                                                                                                                                                                                                                                                                                                                                                |
+  | ---                                                                | ---                                                                                                                                                                                                                                                                                                                                                                                                                          |
+  | [`01_quant_library.qnb`](01_quant_library.qnb)                     | The seven `.qf` namespaces, by following one pair through a desk's day: conventions and dates, a forward from interest parity, an option and its greeks, a position, its exposure and its VaR.                                                                                                                                                                                                                               |
+  | [`02_books_and_execution.qnb`](02_books_and_execution.qnb)         | The observed market: the one quotes shape the library reads, what a size costs to sweep, a cross built from pairs that are quoted, the as-of rule, markouts and their sign convention, and data-quality checks.                                                                                                                                                                                                              |
+  | [`03_pipeline_in_one_process.qnb`](03_pipeline_in_one_process.qnb) | The pipeline framework with no stack: a job as a declaration, windows and the coverage ledger, a re-run that does nothing, a window that fails its check and is claimed nowhere, the repair, the streaming twin, the job graph.                                                                                                                                                                                              |
+  | [`09_flow_segmentation.qnb`](09_flow_segmentation.qnb)             | Flow segmentation: trades grouped by the shape of their markout curve, from declared parts (entity, features, window, model, label) with a content-addressed `config_id`; k-means from the vendored KX toolkit, k chosen by silhouette; fitted on the past and assigned forward, with the distance and confidence of every row. Invented flow with three known behaviours, so each claim is checked against what was put in. |
 
 Read them in order. The first two are the library; the third is why the
 framework around it is shaped as it is, and its idea - *a claim is true, or
-absent* - first appears in the second.
+absent* - first appears in the second. The ninth uses both: a worked feature of
+the framework (declared parts, a model fitted on the past) over the markouts of
+notebook 2's kind.
 
 ## Opening one
 

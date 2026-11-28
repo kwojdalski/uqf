@@ -7,10 +7,10 @@
 //             attribution_routes.q microstructure.q microstructure_shape.q
 //             microstructure_tape.q microstructure_venues.q dqchecks.q asof.q
 //   .qf.exec  execution quality and allocation - execution.q
-//             execution_attribution.q allocation.q
+//             execution_attribution.q allocation.q markout_curve.q
 //   .qf.port  positions, desk exposure, risk and limits - positions.q
 //             desk_positions.q risk.q limits.q
-//   .qf.math  numerical primitives - stats.q
+//   .qf.math  numerical primitives - stats.q clusters.q
 //   .qf.util  schema checks, metadata tables, rendering and namespace
 //             discovery - schema.q render.q metatables.q namespaces.q
 //   .qf.demo  example defaults and the synthetic market - example_defaults.q
@@ -57,6 +57,7 @@
 \l src/foundation/schema.q
 \l src/foundation/render.q
 \l src/foundation/stats.q
+\l src/foundation/clusters.q
 \l src/foundation/ccy.q
 \l src/foundation/daycount.q
 \l src/foundation/calendar.q
@@ -74,6 +75,7 @@
 \l src/market_data/asof.q
 \l src/execution/execution.q
 \l src/execution/execution_attribution.q
+\l src/execution/markout_curve.q
 \l src/market_data/microstructure.q
 \l src/market_data/microstructure_shape.q
 \l src/market_data/microstructure_tape.q

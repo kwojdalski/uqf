@@ -26,7 +26,7 @@ from pathlib import Path
 from types import ModuleType
 
 from uqs.deploy.artifact import ReleaseError
-from uqs.deploy.payload import VENDORED_IN_RELEASE
+from uqs.deploy.payload import is_vendored_in_release
 from uqs.guardrails import Guardrail
 from uqs.paths import PLANT_REGISTRY_FILE, TABLES_FILE
 
@@ -87,10 +87,8 @@ def convert(
         )
     fc = _converter(tree)
     # vendored files ship as upstream wrote them: converting one would change
-    # bytes whose provenance lib/kx-dbmaint/NOTICE.md records
-    qfiles = sorted(
-        f for f in files if f.endswith(".q") and not f.startswith(f"{VENDORED_IN_RELEASE}/")
-    )
+    # bytes whose provenance lib/kx-dbmaint/NOTICE.md and lib/ml/NOTICE.md record
+    qfiles = sorted(f for f in files if f.endswith(".q") and not is_vendored_in_release(f))
     held = [f for f in qfiles if fc._excluded(f, exclude)]
     texts = {f: (tree / f).read_text(encoding="utf-8") for f in qfiles}
     conv = fc.Converter(q_target, allow_computed)
