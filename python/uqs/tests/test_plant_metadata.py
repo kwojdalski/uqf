@@ -363,7 +363,11 @@ def test_a_comment_only_edit_keeps_the_metadata_fresh(tmp_path, edit):
     [
         (
             TABLES_FILE,
-            lambda t: t.replace("fill_id:`symbol$())", "fill_id:`symbol$(); venue:`symbol$())", 1),
+            lambda t: t.replace(
+                "size:`float$(); pip_factor:`long$(); fill_id:()",
+                "size:`float$(); pip_factor:`long$(); fill_id:(); venue:`symbol$()",
+                1,
+            ),
         ),
         # in a string, in the registry the declarations call (#2503)
         (

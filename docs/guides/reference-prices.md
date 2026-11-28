@@ -1,0 +1,102 @@
+# Defining a reference price
+
+A reference price is the market's price for one instrument, computed from
+`market_data` alone, under a rule that may change with the clock, and kept in
+its own table, `reference_price`. It is independent of any markout: a markout
+keeps computing its reference on the fly. The notebook
+[`scripts/examples/notebooks/07_reference_prices.qnb`](../../scripts/examples/notebooks/07_reference_prices.qnb)
+runs everything below in one scratch q process.
+
+## A definition
+
+A definition is an instrument, a time zone (`UTC` unless said) and a rule table.
+Each instant falls under exactly one rule.
+
+```q
+/ the weekday price is the micro-price of the consolidated book (every venue's ladders merged)
+.qetl.reference.register[`consolidated_micro;`venues`stale`offset`transform`combine!(`all;`spec;0D;`ladders;`consolidated_micro)];
+.qetl.refprice.define[`btc_ref;`sym`tz`rules!(`BTC;`UTC;([]
+    rule_id: `weekend`weekday;
+    days:    (`sat`sun;`weekdays);
+    from:    (00:00;00:00);
+    to:      (24:00;24:00);
+    venues:  (`binance_spot;`all);
+    method:  `twap_mid`consolidated_micro;
+    window:  (0D00:00:02;0D);
+    every:   (0D00:00:01;0D)))]
+```
+
+A variant that reads depth, like `consolidated_micro`, needs the books' ladders
+and `market`: the live job's buffer holds the columns the rules' variants
+declare, so the ladders are kept for exactly the definitions that need them, and
+a touch that is crossed (two venues' stale quotes) is priced null, never
+guessed.
+
+  | Column      | Meaning                                                                                                                             |
+  | ---         | ---                                                                                                                                 |
+  | `rule_id`   | optional, unique; `r1`, `r2` ... by row                                                                                             |
+  | `days`      | `` `all``, `` `weekdays``, or a list of days                                                                                        |
+  | `from`,`to` | half-open time of day `[from, to)` on the zone's wall clock; `24:00` is the end of the day                                          |
+  | `venues`    | `` `all``, or the sources whose books may set the price - no other can                                                              |
+  | `method`    | a registered reference variant (the price **at** the instant), or `twap_mid`, `median_mid`, `ewma_mid` (**over** a trailing window) |
+  | `window`    | `0D` for a variant; above zero for a window method. Trailing only: a window never extends past its instant                          |
+  | `every`     | `0D`: every book change on the rule's venues. A duration: a grid aligned to the clock                                               |
+  | `throttle`  | optional: with `every` `0D`, the last change in each interval of the aligned grid                                                   |
+  | `stale`     | optional, `0D00:00:10`: how old a venue's latest book may be                                                                        |
+  | `fallback`  | optional: venues used, and only they, when the rule's own give no price                                                             |
+  | `combine`   | optional, `median`: how a window method's per-venue prices fold across venues                                                       |
+  | `params`    | optional dictionary: a variant's parameters, or `halflife` for `ewma_mid` (default half the window)                                 |
+
+**Coverage is proved at declaration**, by the reference policy engine
+(`src/etl/core/reference_policy.q`): a gap or an overlap anywhere in the week is
+refused by name, e.g.
+`reference_policy: refprice.btc_ref: no rule covers BTC on sat 00:00-24:00`. The
+consolidated combines of #3002 are variants like any other: name one as `method`
+once it is registered.
+
+## What a window method is
+
+Over `[t - window, t]` per venue: the book in force at the window's start (if no
+older than `stale` there) and every book after it, up to the instant. `twap_mid`
+weights each by how long it was in force, `median_mid` counts each once,
+`ewma_mid` weights a moment `u` by `e^-(t-u)/tau`. A venue whose latest book at
+`t` is older than `stale` has no price. Per-venue prices are folded by
+`combine`. Where the window straddles a regime change, the rule of the **end**
+instant prices all of it.
+
+## When a row is produced
+
+- **events** (`every` `0D`): at every book change on the rule's venues;
+- **grid** (`every` a duration): at multiples of it from midnight in the zone,
+  each priced by the state at or before the tick, **null** when stale. Each
+  local day restarts the grid at its own midnight, so on a 23- or 25-hour day
+  the spacing is kept;
+- **throttled** (`throttle`): on change, the last change in each interval.
+
+## Output
+
+`reference_price`: `time` (the plant's stamp), `source_time` (the instant the
+price is for), `sym`, `definition`, `bid`, `ask`, `mid`, `rule` (which rule
+produced the row) and `config_id`, the definition's content-addressed version: a
+changed rule set never shares an id with the old one. A missing venue gives
+null, never another venue's price, unless the rule declares a `fallback`.
+
+## Live and history
+
+`reference_price1` (job `reference_price`) publishes every definition loaded in
+its process as books stream past. `hdb_reference_price_backfill1` recomputes a
+range from the HDB with the same core, replacing the live rows for the same
+`(definition; sym; source_time)`:
+
+```
+uqs job backfill hdb_reference_price_backfill --from 2026-09-11 --to 2026-09-16 --source-version v1
+```
+
+A changed definition has a new `config_id`: its history is recomputed by running
+the backfill over the range. Definitions are declared in a q file loaded after
+`src/etl/init.q` in each process that runs the job.
+
+A window costs the rows in it - two bisections over the declared sort and an
+indexed read, never a `where` beyond the date - so a backfill's memory follows
+the instants it produces, not the market (`docs/architecture/markout-memory.md`,
+`tests/q/test_mapped_heap.q`).

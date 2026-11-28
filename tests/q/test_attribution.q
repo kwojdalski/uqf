@@ -317,7 +317,7 @@
 / #2541: a keyed trades table (fills keyed on fill_id) threw a bare 'type.
 .qt.qf.exec.attribution.test_review_reads_a_keyed_trades_table:{[t]
     q:.qt.qf.exec.attribution.review_fixture_quotes[];
-    tr:update fill_id:`$string 100+i from .qt.qf.exec.attribution.review_fixture_trades[];
+    tr:update fill_id:string 100+i from .qt.qf.exec.attribution.review_fixture_trades[];
     .qunit.assertEquals[.qf.exec.attribution_review[q;`fill_id xkey tr;enlist 0D00:00:01;10000;1];.qf.exec.attribution_review[q;tr;enlist 0D00:00:01;10000;1];"keyed or not, the same review"]};
 
 / #2432: a pair missing from the pip_factor dict got a null factor, so every

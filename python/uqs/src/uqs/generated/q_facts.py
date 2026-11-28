@@ -182,16 +182,19 @@ BOUNDED_DATASET_TIME_COLUMNS: dict[str, str] = {
     "book_liquidity_1m": "time",
     "crypto_book_1s": "time",
     "crypto_markout": "time",
+    "crypto_trade_markout": "time",
     "demo_deals": "time",
     "duckdb_deals": "time",
     "eq_markout": "time",
     "event_tape": "time",
     "exec_bar": "time",
     "executions": "time",
+    "flow_segment": "time",
     "fx_markout": "time",
     "fx_markout_wide": "time",
     "imported_trades": "time",
     "order_quality": "time",
+    "reference_price": "time",
     "trades_copy": "time",
 }
 
@@ -200,16 +203,19 @@ BOUNDED_DATASET_INSTRUMENT_COLUMNS: dict[str, str] = {
     "book_liquidity_1m": "sym",
     "crypto_book_1s": "sym",
     "crypto_markout": "sym",
+    "crypto_trade_markout": "sym",
     "demo_deals": "sym",
     "duckdb_deals": "sym",
     "eq_markout": "sym",
     "event_tape": "sym",
     "exec_bar": "sym",
     "executions": "sym",
+    "flow_segment": "sym",
     "fx_markout": "sym",
     "fx_markout_wide": "sym",
     "imported_trades": "sym",
     "order_quality": "book",
+    "reference_price": "sym",
     "trades_copy": "sym",
 }
 
@@ -236,6 +242,11 @@ DAG_PRODUCERS: dict[str, tuple[str, ...]] = {
         "crypto_markout",
         "hdb_crypto_markout_backfill",
     ),
+    "crypto_public_trades": ("crypto_mock",),
+    "crypto_trade_markout": (
+        "crypto_trade_markout",
+        "hdb_crypto_trade_markout_backfill",
+    ),
     "crypto_trades": ("crypto_mock",),
     "deal_positions": ("demo_deals~rebuild_positions",),
     "demo_deals": (
@@ -256,6 +267,7 @@ DAG_PRODUCERS: dict[str, tuple[str, ...]] = {
         "eq_fills_backfill",
         "executions",
     ),
+    "flow_segment": ("hdb_flow_segment_backfill",),
     "fx_limit_breach": ("fx_positions",),
     "fx_markout": (
         "fx_markout",
@@ -283,6 +295,10 @@ DAG_PRODUCERS: dict[str, tuple[str, ...]] = {
     "position": ("posbook",),
     "position_open": ("posbook",),
     "quote": ("fx_feed",),
+    "reference_price": (
+        "hdb_reference_price_backfill",
+        "reference_price",
+    ),
     "superbook": ("superbook",),
     "trades": ("fx_trades_feed",),
     "trades_copy": ("hdb_transfer_backfill",),
@@ -297,11 +313,14 @@ SOURCE_TRANSPORTS: dict[str, str] = {
     "eq_fills": "csv",
     "hdb_crypto_book": "ipc",
     "hdb_crypto_markouts": "ipc",
+    "hdb_crypto_trade_markouts": "ipc",
     "hdb_eq_markouts": "ipc",
     "hdb_executions": "ipc",
+    "hdb_flow_segment": "ipc",
     "hdb_fx_markouts": "ipc",
     "hdb_market_data": "ipc",
     "hdb_orders": "ipc",
+    "hdb_reference_price": "ipc",
     "hdb_transfer": "local",
     "upstream_trades": "ipc",
 }
@@ -358,26 +377,7 @@ Q_TYPE_NAMES: dict[str, str] = {
 }
 
 #: the names a q cast takes -> q's type characters (#1785)
-Q_TYPE_CHARS: dict[str, str] = {
-    "boolean": "b",
-    "guid": "g",
-    "byte": "x",
-    "short": "h",
-    "int": "i",
-    "long": "j",
-    "real": "e",
-    "float": "f",
-    "char": "c",
-    "symbol": "s",
-    "timestamp": "p",
-    "month": "m",
-    "date": "d",
-    "datetime": "z",
-    "timespan": "n",
-    "minute": "u",
-    "second": "v",
-    "time": "t",
-}
+Q_TYPE_CHARS: dict[str, str] = {v: k for k, v in Q_TYPE_NAMES.items()}
 
 #: q's column attributes, as `attr` and `meta`'s `a` report them (#1785)
 Q_ATTRIBUTES: tuple[str, ...] = (

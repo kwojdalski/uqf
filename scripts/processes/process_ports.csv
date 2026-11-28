@@ -57,3 +57,8 @@ hdb_crypto_markout_backfill1,71
 eq_fills_backfill1,72
 eq_markout1,73
 hdb_eq_markout_backfill1,74
+crypto_trade_markout1,75
+hdb_crypto_trade_markout_backfill1,76
+hdb_flow_segment_backfill1,77
+reference_price1,78
+hdb_reference_price_backfill1,79

@@ -312,7 +312,7 @@
 / @private
 .qpipe.transform.eq_markout_outputs.sample_executions:{[]
     ([] source_time:enlist 2026.02.25D15:00:00; venue:enlist `XNAS; sym:enlist `AAPL; side:enlist 1;
-        size:enlist 100f; price:enlist 271.5; fill_id:enlist `e1; clock:enlist `venue)}
+        size:enlist 100f; price:enlist 271.5; fill_id:enlist "e1"; clock:enlist `venue)}
 
 / XNAS's AAPL books around it: a touch at the fill, then re-quoted at +3s, +20s and +50s.
 / @private
@@ -328,7 +328,7 @@
 .qpipe.transform.eq_markout_outputs.sample_rows:{[]
     n:6;
     mv:0.125 -0.125 0.375 -0.125 0.625 -0.125;
-    ([] time:n#2026.02.25D15:01:00; source_time:n#2026.02.25D15:00:00; clock:n#`venue; venue:n#`XNAS; fill_id:n#`e1; sym:n#`AAPL;
+    ([] time:n#2026.02.25D15:01:00; source_time:n#2026.02.25D15:00:00; clock:n#`venue; venue:n#`XNAS; fill_id:n#enlist "e1"; sym:n#`AAPL;
         side:n#1; size:n#100f; horizon:0D00:00:05 0D00:00:05 0D00:00:30 0D00:00:30 0D00:01:00 0D00:01:00; kind:n#`total`execution; step:n#0;
         price:n#271.5; quote_ccy:n#`USD; ref_t0:n#271.375; ref_t1:271.625 271.625 271.875 271.875 272.125 272.125;
         move:mv; quote_amount:100*mv; rate:n#1f; rate_source:n#`fixed;

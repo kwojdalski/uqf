@@ -18,8 +18,7 @@ A site is allowed when the top-level definition that holds it also calls
 needs logging - `/ not a query: <reason>`, such as dropping a column from a
 table already in hand. Handles applied directly are
 `python/uqs/.../checks/traced_queries.py`'s; qSQL in select syntax over the
-markout's partitions is `markout_mapped.py`'s, and those files
-(mapped_books.q, mapped_depth.q, variant_run.q) are wired by their own change.
+markout's partitions is `markout_mapped.py`'s.
 
 Comments and strings are not code and are not scanned.
 
@@ -36,11 +35,7 @@ EXEMPT = "/ not a query:"
 
 #: Files not yet on the road, with why. Only shrinks: a file listed here that no
 #: longer exists, or that is clean, is reported.
-UNWIRED = {
-    "src/etl/core/mapped_books.q": "the markout's as-of search; wired after #3000 rewrites it",
-    "src/etl/core/mapped_depth.q": "the depth reader; wired after #3000 rewrites it",
-    "src/etl/core/variant_run.q": "the variant run; wired after #3000 rewrites it",
-}
+UNWIRED: dict[str, str] = {}
 
 #: What a wired definition calls.
 ROAD = ".qetl.query."

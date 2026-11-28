@@ -454,7 +454,10 @@
 / merged in as the real .qetl.log.line merges it - with TRACE switched on for
 / the call when `trace` is 1b. The real line function and the trace switch
 / are put back however `f` ends, thrown or not: a recorder left installed
-/ swallows every log line of every suite after it.
+/ swallows every log line of every suite after it. An error `f` throws is
+/ rethrown once they are back, never swallowed: a test that meant to drive a
+/ call must not pass on the lines logged before that call broke (#3028). A
+/ test that expects the error catches it inside `f`.
 / @param trace 1b to switch TRACE on for the call
 / @param f a niladic function
 / @return the lines, in order
@@ -463,8 +466,9 @@
     if[trace; .qetl.log.trace 1b];
     `.qt.support.lines set ();
     .qetl.log.line:{[level;id;text;fields] .qt.support.lines,:enlist (level;id;text;.qetl.log.with_scope fields)};
-    @[f;::;::];
+    r:@[{[g;unused_u] g[::]; (1b;::)}[f];::;{[e] (0b;e)}];
     .qetl.log.line:keep; .qetl.log.trace was;
+    if[not first r; 'last r];
     .qt.support.lines}
 
 / ------------------------------------------------- KEYED-TABLE REGISTRIES
@@ -645,13 +649,61 @@ if[not `run_test_unisolated in key `.qt.support; .qt.support.run_test_unisolated
     if[not (s`cwd)~raze system"cd"; system"cd ",s`cwd];
     }
 
-// Private: one suite, isolated - see SUITE ISOLATION above.
+// ------------------------------------------------------- GUARDED SWITCHES
+//
+// Process-wide switches a suite must leave as it found them. Unlike the
+// environment above, these are not quietly put back: a test that turns TRACE
+// on and forgets it is a bug in that test, and restoring it silently would
+// hide it. So each suite's switches are taken before its first hook and
+// compared after its last; one that changed is put back through its setter
+// AND the suite gets a failing row, by name, saying which switch it left and
+// how (#3031). With TRACE on, a query logs a sent/returned pair instead of
+// one line, so a leaked switch fails some LATER suite, in the whole-suite run
+// only, and points at the wrong one. #3031 suspected exactly that and had no
+// way to tell; this answers it in the run itself.
+// .
+// The list is short on purpose: a global belongs here when leaving it changed
+// changes what LATER suites observe. Global name -> its setter, which also
+// keeps TorQ's .lg.outmap in step when it is loaded.
+.qt.support.guarded_switches:`.qetl.log.trace_enabled`.qetl.log.debug_enabled`.qetl.log.queries_enabled!`.qetl.log.trace`.qetl.log.debug`.qetl.log.queries
+
+// The guarded switches' values now; one not defined in this process is (::).
+.qt.support.switches:{[] k!{@[get;x;{[e] (::)}]} each k:key .qt.support.guarded_switches}
+
+// Private: which guarded switches differ from `was`, each put back through
+// its setter. One that was not defined before is not judged.
+// @private
+// @param was what .qt.support.switches returned before the suite
+// @return a table: switch, found (before), left (after)
+.qt.support.switches_left:{[was]
+    now:.qt.support.switches[];
+    k:key was;
+    k:k where (not (was k)~'now k) and not (::)~/:was k;
+    {[was;nm] (get .qt.support.guarded_switches nm) was nm}[was] each k;
+    ([] switch:k; found:was k; left:now k)}
+
+// Private: the failing row a suite that left switches changed is reported by.
+// @private
+// @param ns the suite
+// @param left what .qt.support.switches_left returned, not empty
+// @return a one-row results table, as runNsTests returns
+.qt.support.switches_failure:{[ns;left]
+    what:"; " sv {[s;f;n] string[s]," ",(-3!n)," (found ",(-3!f),")"}'[left`switch;left`found;left`left];
+    ([] status:enlist `fail; name:enlist `$string[ns],".leaves_switches_as_found";
+        msg:enlist "suite ",string[ns]," left ",what,": a test or hook in it changed the switch and did not put it back - save it and restore it (#3031)";
+        namespace:enlist ns)}
+
+// Private: one suite, isolated - see SUITE ISOLATION and GUARDED SWITCHES above.
 // @private
 .qt.support.isolated_run_ns_tests:{[ns]
     s:.qt.support.suite_snapshot[];
-    r:@[.qt.support.run_ns_tests;ns;{[s;e] .qt.support.suite_restore s; 'e}[s]];
+    w:.qt.support.switches[];
+    r:@[.qt.support.run_ns_tests;ns;{[s;w;e] .qt.support.suite_restore s; .qt.support.switches_left w; 'e}[s;w]];
     .qt.support.suite_restore s;
-    r}
+    left:.qt.support.switches_left w;
+    if[not count left; :r];
+    f:.qt.support.switches_failure[ns;left];
+    $[98h=type r; r uj f; f]}
 
 // The run spec a worker with no credential stores once `init` has it: the
 // same, under the release tagged as the fixture's (#1082).

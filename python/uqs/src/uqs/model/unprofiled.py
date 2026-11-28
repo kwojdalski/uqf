@@ -74,4 +74,8 @@ UNPROFILED: dict[str, str] = {
         "on demand: the wide layout of fx_markout1, started with it when a site "
         "wants both layouts; the fx profile has no free connection slot"
     ),
+    "reference_price1": (
+        "reference prices are computed on demand from the market stream; no "
+        "desk workflow starts it by default"
+    ),
 }

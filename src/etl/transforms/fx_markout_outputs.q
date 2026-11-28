@@ -171,7 +171,7 @@
 / One USDPLN sell, as the calculation leaves it, at the one horizon of 1s.
 / @private
 .qpipe.transform.fx_markout_outputs.sample_result:{[]
-    ([] time:5#2026.09.17D10:00:01; source_time:5#2026.09.17D10:00:00; clock:5#`venue; venue:5#`a; fill_id:5#`y1; sym:5#`USDPLN; side:5#-1; size:5#1e6;
+    ([] time:5#2026.09.17D10:00:01; source_time:5#2026.09.17D10:00:00; clock:5#`venue; venue:5#`a; fill_id:5#enlist "y1"; sym:5#`USDPLN; side:5#-1; size:5#1e6;
         horizon:5#0D00:00:01; kind:`total`execution`leg`leg`residual; step:0 0 1 2 0;
         leg:``,`EURUSD`EURPLN,`; invert:0b,0b,1b,0b,0b; price:5#3.99;
         price_t0:3.99 3.99 1.25 5 0n; price_t1:5.5 4 1 5.5 0n;
@@ -184,7 +184,7 @@
 / @private
 .qpipe.transform.fx_markout_outputs.sample_executions:{[]
     ([] source_time:enlist 2026.09.17D10:00:00; venue:enlist `a; sym:enlist `EURUSD; side:enlist 1;
-        size:enlist 1e6; price:enlist 1.1001; fill_id:enlist `x1; clock:enlist `venue)}
+        size:enlist 1e6; price:enlist 1.1001; fill_id:enlist "x1"; clock:enlist `venue)}
 
 / Two sources' books around it.
 / @private
@@ -199,7 +199,7 @@
 / the rate is 1 (USD is the reporting currency), so the money is 100 times the pips.
 / @private
 .qpipe.transform.fx_markout_outputs.sample_long:{[]
-    ([] source_time:16#2026.09.17D10:00:00; clock:16#`venue; venue:16#`a; fill_id:16#`x1; sym:16#`EURUSD; side:16#1; size:16#1e6;
+    ([] source_time:16#2026.09.17D10:00:00; clock:16#`venue; venue:16#`a; fill_id:16#enlist "x1"; sym:16#`EURUSD; side:16#1; size:16#1e6;
         horizon:(4#-0D00:00:01),(4#0D00:00:00),(4#0D00:00:01),4#0D00:00:10;
         kind:16#`total`execution`leg`residual; step:16#0 0 1 0; leg:16#``,`EURUSD,`; invert:16#0b; price:16#1.1001;
         price_t0:16#1.1001 1.1001 1.1 0n;
@@ -215,7 +215,7 @@
 / Its wide rows under the job grid.
 / @private
 .qpipe.transform.fx_markout_outputs.sample_wide:{[]
-    ([] source_time:4#2026.09.17D10:00:00; clock:4#`venue; venue:4#`a; fill_id:4#`x1; sym:4#`EURUSD; side:4#1; size:4#1e6;
+    ([] source_time:4#2026.09.17D10:00:00; clock:4#`venue; venue:4#`a; fill_id:4#enlist "x1"; sym:4#`EURUSD; side:4#1; size:4#1e6;
         horizon:(-0D00:00:01;0D00:00:00;0D00:00:01;0D00:00:10); pip_factor:(4#.qf.px.pip_factor `EURUSD); pip_value:4#100f;
         price:4#1.1001; quote_ccy:4#`USD; ref_t0:4#1.1; ref_t1:1.1 1.1 1.1005 1.10095; move:-1e-4 -1e-4 4e-4 8.5e-4;
         total_pips:-1 -1 4 8.5; execution_pips:4#-1f; residual_pips:4#0f;
@@ -249,7 +249,7 @@
     {[res] (cols .qpipe.transform.fx_markout_outputs.wide_out)#.qpipe.transform.fx_markout_outputs.wide[.qpipe.transform.fx_markout_outputs.job_spec;res]};
     enlist `inputs`expected!(
         (enlist `fx_markout)!enlist .qpipe.transform.fx_markout_outputs.sample_result[];
-        ([] source_time:enlist 2026.09.17D10:00:00; clock:enlist `venue; venue:enlist `a; fill_id:enlist `y1; sym:enlist `USDPLN;
+        ([] source_time:enlist 2026.09.17D10:00:00; clock:enlist `venue; venue:enlist `a; fill_id:enlist "y1"; sym:enlist `USDPLN;
             side:enlist -1; size:enlist 1e6; horizon:enlist 0D00:00:01; pip_factor:enlist 10000; pip_value:enlist 100f;
             price:enlist 3.99; quote_ccy:enlist `PLN; ref_t0:enlist 4.0; ref_t1:enlist 5.5; move:enlist -1.51;
             total_pips:enlist -15100f; execution_pips:enlist -100f; residual_pips:enlist 0f;

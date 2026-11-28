@@ -31,10 +31,10 @@
 / only until the wall-clock grace event_time + horizon + lateness, after
 / which nothing stamped earlier can still arrive, so a source that never
 / delivers cannot hold an event for ever:
-/   - the reach back to event_time - lookback (#1524): books that start inside
-/     the lookback leave the earlier, negative horizons unavailable, as the
-/     backfill does, instead of dropping the whole event; an anchor at or
-/     before event_time itself is still required
+/   - the reach back to event_time - lookback (#1524), and past the grace any
+/     anchor at all (#3015): books that start inside the lookback, or only after
+/     the event, leave the horizons they cannot answer unavailable, as the
+/     backfill does, instead of holding the event until it expires
 /   - every series of a key must have advanced to the horizon (#1523), not just
 /     the best of them: a fast source passing the horizon says nothing of a
 /     slower one still in flight. Every series held, not only those whose newest
@@ -50,9 +50,8 @@
         absent:ks where not ks in key lo;
         if[count absent; :"no reference for ",", " sv string absent];
         grace:now>=t+d[`horizon]+d`lateness;
-        need:$[grace; t; t-d`lookback];
-        early:ks where lo[ks]>need;
-        if[count early; :"no ",string[d`reference_time]," at or before ",string[need]," for ",", " sv string early];
+        early:$[grace; `symbol$(); ks where lo[ks]>t-d`lookback];
+        if[count early; :"no ",string[d`reference_time]," at or before ",string[t-d`lookback]," for ",", " sv string early];
         short:ks where hi[ks]<t+d`horizon;
         if[count short; :"reference has not reached ",string[t+d`horizon]," for ",", " sv string short];
         behind:$[grace; `symbol$(); ks where {[h;s] any s<h}[t+d`horizon] each ser ks];

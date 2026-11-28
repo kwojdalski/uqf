@@ -164,7 +164,7 @@
     dom:.qpipe.transform.markout_core.table_domain[([] sym:`EURUSD`GBPUSD; quote_ccy:`USD`USD; legs:(enlist `EURUSD;enlist `GBPUSD); invert:(enlist 0b;enlist 0b));
         0#([] quote_ccy:`symbol$(); report_ccy:`symbol$(); leg:`symbol$(); invert:`boolean$())];
     sp:`horizons`report_ccy`rate_timing`max_age`reference!(enlist 0D00:00:10;`USD;`execution;0D00:00:05;p);
-    ex:([] source_time:enlist 2026.09.17D09:00:00; venue:enlist `x; sym:enlist `GBPUSD; side:enlist 1; size:enlist 1f; price:enlist 1.5; fill_id:enlist `g1; clock:enlist `venue);
+    ex:([] source_time:enlist 2026.09.17D09:00:00; venue:enlist `x; sym:enlist `GBPUSD; side:enlist 1; size:enlist 1f; price:enlist 1.5; fill_id:enlist "g1"; clock:enlist `venue);
     md:.qt.qetl.reference.policy.books[enlist 2026.09.17D09:00:00;0D00:00:01;4#`venue];
     c:@[.qpipe.transform.markout_core.calc[dom;sp;ex;];md;{[e] e}];
     .qt.qetl.reference.policy.forget[enlist `eur_only;`symbol$()];
@@ -217,7 +217,7 @@
 
 / A buy of 1,000,000 EURUSD at 1.4, five seconds before London opens.
 .qt.qetl.reference.policy.fill:{[]
-    ([] source_time:enlist 2026.09.17D07:59:55; venue:enlist `x; sym:enlist `EURUSD; side:enlist 1; size:enlist 1e6; price:enlist 1.4; fill_id:enlist `e1; clock:enlist `venue)}
+    ([] source_time:enlist 2026.09.17D07:59:55; venue:enlist `x; sym:enlist `EURUSD; side:enlist 1; size:enlist 1e6; price:enlist 1.4; fill_id:enlist "e1"; clock:enlist `venue)}
 
 .qt.qetl.reference.policy.test_t0_and_t1_select_their_rules_independently_and_the_rows_trace_back_to_them:{[t]
     p:.qetl.reference.policy.register[`sessions;.qt.qetl.reference.policy.rules[]];
@@ -266,7 +266,7 @@
         bid:{?[x<0.1;0n;1+x]} n?1f; ask:{?[x<0.1;0n;2+x]} n?1f; clock:n?`venue`receipt);
     m:400;
     ex:([] source_time:2026.09.17D10:00:00+m?600000000000; venue:m?`x`y; sym:m?`EURUSD`NOBOOK; side:m?1 -1; size:m?10f; price:1.5+m?1f;
-        fill_id:`$string til m; clock:m?`venue`receipt);
+        fill_id:string til m; clock:m?`venue`receipt);
     dom:.qpipe.transform.markout_core.table_domain[([] sym:`EURUSD`NOBOOK; quote_ccy:`USD`USD; legs:(enlist `EURUSD;enlist `NOBOOK); invert:(enlist 0b;enlist 0b));
         0#([] quote_ccy:`symbol$(); report_ccy:`symbol$(); leg:`symbol$(); invert:`boolean$())];
     sp:`horizons`report_ccy`rate_timing`max_age!(-0D00:00:01 0D00:00:01 0D00:00:30;`USD;`execution;0D00:00:05);

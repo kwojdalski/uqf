@@ -145,7 +145,7 @@
     tm:2026.09.17D10:00:00;
     md:.qetl.mapped.arrange[`market_data] ([] source_time:(tm-0D00:00:01;tm-0D00:00:01;tm+0D00:00:09;tm+0D00:00:09); sym:4#`$"BTC-USDT"; source:`a`b`a`b;
         bid:61990 61995 62010 62015f; ask:62010 62005 62030 62025f; clock:4#`venue);
-    e:([] source_time:enlist tm; venue:enlist `x; sym:enlist `$"BTC-USDT"; side:enlist 1; size:enlist 0.5; price:enlist 61998f; fill_id:enlist `c1; clock:enlist `venue);
+    e:([] source_time:enlist tm; venue:enlist `x; sym:enlist `$"BTC-USDT"; side:enlist 1; size:enlist 0.5; price:enlist 61998f; fill_id:enlist "c1"; clock:enlist `venue);
     .qetl.reference.register[`only_a;.qt.qetl.reference.def_of[enlist[`venues]!enlist enlist `a]];
     best:.qpipe.transform.markout_core.calc[dom;sp;e;md];
     onlya:.qpipe.transform.markout_core.calc[dom;sp,enlist[`reference]!enlist `only_a;e;md];

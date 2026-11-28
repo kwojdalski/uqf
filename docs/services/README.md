@@ -193,6 +193,25 @@ calculation in a row per execution and horizon: the markout, the execution
 residual and the legs side by side. Publishes `fx_markout_wide`. On demand, not
 in a profile. [Details](fx-markout.md)
 
+**`crypto_trade_markout1` · markouts on public crypto trades** --- every trade a
+venue printed, not our fills: each is scored at the same horizons and against
+the same best mid across venues as `crypto_markout1`, with the aggressor as the
+side and no fee, in basis points. Reads `crypto_public_trades` (published by
+cryptorust's recorder with
+`uqs connector start crypto --trades-table crypto_public_trades`, or by
+`cryptomock1`) and `market_data`; publishes `crypto_trade_markout`. A trade with
+no reported aggressor gets status `unknown_side` and no figure; its twin
+`hdb_crypto_trade_markout_backfill1` refills a window from the HDB. Profile
+`crypto`. [Details](markouts.md)
+
+**`reference_price1` · reference prices by time regime** --- Holds the books of
+each definition declared with `.qetl.refprice.define` and, every quarter second,
+publishes the prices that are final: one row per instant its rules produce
+(every book change, a clock-aligned grid, or the last change in each interval),
+with the rule and the definition's `config_id`. Reads `market_data`, publishes
+`reference_price`. On demand, in no profile.
+[Guide](../guides/reference-prices.md)
+
 ## Backfills
 
 A backfill takes a date range, fills it, records which windows are covered, and
@@ -270,6 +289,22 @@ the live job's under `sym, source, settlement, category, req_size, bar_start`.
 In no profile and not in `uqs start` (the fx profile already uses every plant
 connection the community licence has): `uqs start book_liquidity_1m1` alongside
 a running `marketdata1`.
+
+**`hdb_flow_segment_backfill1` · flow segmentation** --- groups each trade of
+`crypto_trade_markout` (the markouts of public trades) by how its markout curve
+behaves, into `flow_segment`. A window is assigned by a model fitted on the
+`fit_span` before it (k-means from lib/ml, k chosen by silhouette), never on the
+window itself; each row carries the segment, its label (informed, uninformed,
+fast_reverting, noise, mixed), the distance to the centroid, a confidence, and
+the ids of the fitted model and of the segmentation. A window with too little
+history to fit is held, not published empty. In no profile. Guide: [flow
+segmentation](../guides/flow-segmentation.md); worked example: notebook 9.
+
+**`hdb_reference_price_backfill1` · reference prices from the HDB** --- Computes
+the defined reference prices over a window from the HDB's `market_data` with the
+core the live job runs, into `reference_price`, replacing what the live job
+wrote for the same instants. The way to recompute history under a changed
+definition. [Guide](../guides/reference-prices.md)
 
 ## Diagnostics
 

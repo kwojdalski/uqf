@@ -17,7 +17,7 @@
 
 / stream job -> (stream transform; twin transform; twin input name for each stream input)
 / Stream transform input -> twin transform input, where they differ.
-.qt.qpipe.twins.renames:(`exec_bars`crypto_book_1s`order_quality`book_liquidity_1m`fx_markout`fx_markout_wide`crypto_markout`eq_markout`demo_deals_feed)!(enlist[`tape]!enlist `executions;enlist[`book]!enlist `book;()!();enlist[`books]!enlist `books;()!();()!();()!();()!();()!())
+.qt.qpipe.twins.renames:(`exec_bars`crypto_book_1s`order_quality`book_liquidity_1m`fx_markout`fx_markout_wide`crypto_markout`eq_markout`crypto_trade_markout`demo_deals_feed)!(enlist[`tape]!enlist `executions;enlist[`book]!enlist `book;()!();enlist[`books]!enlist `books;()!();()!();()!();()!();()!();()!())
 
 / A bundle's twin pair lists its own renaming, as .qt.qpipe.job.<job>.twin_renames in its test file
 / (the databento bundle's eq_orderbook is one): a name the job's suite owns has no load order, and the
@@ -38,11 +38,11 @@
     twin:first .qetl.uptime.twins job;
     ((.qetl.job.stream.def job)`transform;(.qetl.job.bounded.def twin)`transform;.qt.qpipe.twins.renames_of job)}
 
-/ A normalizer's table that a bounded worker ALSO writes, from a source of its own. That worker
+/ A table that a bounded worker ALSO writes, which the twin comparison here cannot judge: a normalizer's, from a source of its own, or a job with no transform. That worker
 / is another producer of the table (.qetl.uptime.twins counts any worker whose dataset the job
 / publishes), not a recomputation of the normalizer's rows, and a normalizer has no single
 / transform to compare. Stream job -> the worker, and why it is not a twin.
-.qt.qpipe.twins.other_producers:enlist[`executions]!enlist (`eq_fills_backfill;"fills from a csv drop, mapped by its source; the normalizer maps the plant's own fill tables")
+.qt.qpipe.twins.other_producers:`executions`reference_price!((`eq_fills_backfill;"fills from a csv drop, mapped by its source; the normalizer maps the plant's own fill tables");(`hdb_reference_price_backfill;"a real twin, but of no transform: both run the one core (.qetl.refprice.rows) over a reader, and tests/q/test_refprice.q holds the memory reader, the HDB reader and the live steps to the same rows"))
 
 / The stream jobs with a twin to compare: those with a worker that recomputes their rows.
 .qt.qpipe.twins.with_twins:{[]

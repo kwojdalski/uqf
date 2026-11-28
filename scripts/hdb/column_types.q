@@ -23,7 +23,11 @@
 / .
 / What counts as the declared type is the column's in the empty table the
 / schema defines. A general list (type 0: nested and string columns) can be
-/ stored several ways and is not judged. A symbol column is stored
+/ stored several ways and is not judged - except for the one way it is never
+/ declared to be stored: as symbols (#3010). A unique id (fill_id, request_id)
+/ was a symbol column and is a string now, and a partition written before still
+/ holds it enumerated; that is reported, as `enum` on disk and `list` declared, and
+/ `uqs data check --apply` converts it (hdb/fill.q). A symbol column is stored
 / enumerated against the HDB's sym file, so `enum` on disk matches `s`.
 parts_file:hsym `$first .z.x;
 schema_file:hsym `$.z.x 1;
@@ -39,10 +43,10 @@ declared:tables[] except before_load;
 parts:read0 parts_file;
 
 / A type as its .Q.t letter; `enum` for an enumeration.
-letter:{[t] $[t within 20 76h; "enum"; enlist .Q.t abs t]}
+letter:{[t] $[t within 20 76h; "enum"; t=0h; "list"; enlist .Q.t abs t]}
 
 / Does `found`, a type on disk, store `want`, a declared type?
-stores:{[found;want] $[want=0h; 1b; want=11h; (found=11h) or found within 20 76h; found=want]}
+stores:{[found;want] $[want=0h; not (found=11h) or found within 20 76h; want=11h; (found=11h) or found within 20 76h; found=want]}
 
 / The findings for one table in one partition: one line per column whose
 / type on disk is not its declared type. Columns come from `.d`, as

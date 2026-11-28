@@ -59,6 +59,7 @@ def test_crypto_has_only_the_crypto_chain():
         "cryptomock1",
         "crypto_markout1",
         "crypto_book_1s1",
+        "crypto_trade_markout1",
         "executions1",
         "marketdata1",
     }

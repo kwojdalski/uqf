@@ -9,7 +9,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 [docs/guides/uqs.md](../guides/uqs.md); for the topology diagrams see
 [architecture/stack.md](../architecture/stack.md).
 
-**23 vendored processes** plus **44 uqf processes** — 67 in total. Ports are shown at the default base port 6050; every one is `{KDBBASEPORT}+offset`, so a different base shifts them all together.
+**23 vendored processes** plus **49 uqf processes** — 72 in total. Ports are shown at the default base port 6050; every one is `{KDBBASEPORT}+offset`, so a different base shifts them all together.
 
 ## uqf's own processes
 
@@ -25,7 +25,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `posbook1` | 6080 | etl | `processes/torq_stream.q` | — | `executions`, `market_data` | `position`, `position_open` |
 | `deals_backfill1` | 6082 | backfill | `processes/torq_backfill.q` | — | — | — |
 | `events_backfill1` | 6083 | backfill | `processes/torq_backfill.q` | — | — | — |
-| `cryptomock1` | 6085 | feed | `processes/torq_stream.q` | — | — | `crypto_book`, `crypto_trades` |
+| `cryptomock1` | 6085 | feed | `processes/torq_stream.q` | — | — | `crypto_book`, `crypto_trades`, `crypto_public_trades` |
 | `executions1` | 6086 | normalizer | `processes/torq_stream.q` | `executions` | `trades`, `crypto_trades`, `orders` | `executions` |
 | `fxordersfeed1` | 6088 | feed | `processes/torq_stream.q` | `orders` | — | `orders` |
 | `fxpositions1` | 6089 | etl | `processes/torq_stream.q` | — | `executions` | `fx_position`, `fx_limit_breach`, `fx_position_open`, `config_change` |
@@ -59,6 +59,11 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `eq_fills_backfill1` | 6122 | backfill | `processes/torq_backfill.q` | — | — | — |
 | `eq_markout1` | 6123 | etl | `processes/torq_stream.q` | `eq_markout` | `executions`, `market_data` | `eq_markout` |
 | `hdb_eq_markout_backfill1` | 6124 | backfill | `processes/torq_backfill.q` | — | — | — |
+| `crypto_trade_markout1` | 6125 | etl | `processes/torq_stream.q` | `crypto_trade_markout` | `crypto_public_trades`, `market_data` | `crypto_trade_markout` |
+| `hdb_crypto_trade_markout_backfill1` | 6126 | backfill | `processes/torq_backfill.q` | — | — | — |
+| `hdb_flow_segment_backfill1` | 6127 | backfill | `processes/torq_backfill.q` | — | — | — |
+| `reference_price1` | 6128 | etl | `processes/torq_stream.q` | `reference_price` | `market_data` | `reference_price` |
+| `hdb_reference_price_backfill1` | 6129 | backfill | `processes/torq_backfill.q` | — | — | — |
 
 ### Why a row deviates from the defaults
 
@@ -70,7 +75,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 - **`posbook1`** — reads the normalizers' outputs - executions and market_data, not trades and quote - so one book carries FX and crypto and a new market is a mapping, not a job
 - **`deals_backfill1`** — bounded: runs a window range and exits, so it must not start with the stack
 - **`events_backfill1`** — bounded: see deals_backfill1
-- **`cryptomock1`** — stands in for cryptorust's two kdb recorders. startwithall:0: start it INSTEAD of them, never as well as - it publishes onto the same two tables, and an invented ladder or fill must not interleave with a real one
+- **`cryptomock1`** — stands in for cryptorust's kdb recorders. startwithall:0: start it INSTEAD of them, never as well as - it publishes onto the same tables (crypto_book, crypto_trades and crypto_public_trades), and an invented ladder, fill or print must not interleave with a real one
 - **`executions1`** — every fill as one tape: trades, crypto_trades and filled orders -> executions
 - **`fxordersfeed1`** — synthetic order flow, most of which never becomes a fill - fxpositions1's input
 - **`fxpositions1`** — net exposure by (sym, book, product) with limit breaches. Runs here AND standalone under jobs/run_stream.q on stock kdb+ - a job is TorQ-free code and the runner decides the transport, so being runnable without TorQ is no reason not to be startable with it
@@ -104,6 +109,11 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 - **`eq_fills_backfill1`** — bounded: reads an equity fills csv drop and writes canonical executions, on the declared clock
 - **`eq_markout1`** — markouts on equity fills, in bps against the mid of the venue's book, from the canonical executions and market_data, with the sessions and halts of eq_domain deciding which horizons are priced. Not started with the stack: its books come from the Databento bundle's databento1 and its fills from a live feed a site wires in, neither of which the stack starts
 - **`hdb_eq_markout_backfill1`** — bounded: marks out the HDB's equity executions against its market_data, into eq_markout, with the calculation eq_markout1 applies live
+- **`crypto_trade_markout1`** — markouts on public crypto trades, in bps against the best mid across venues with the aggressor as the side and no fee, from crypto_public_trades and market_data. Not started with the stack: its inputs come from cryptorust's recorder (with trades_table set) or from cryptomock1 in its place, neither of which starts by default - `uqs start --profile crypto` brings it up with the mock
+- **`hdb_crypto_trade_markout_backfill1`** — bounded: marks out the HDB's public crypto trades against its market_data, into crypto_trade_markout, with the calculation crypto_trade_markout1 applies live
+- **`hdb_flow_segment_backfill1`** — bounded: segments each trade of the HDB's crypto markouts by the shape of its markout curve, into flow_segment, with a model fitted on the week before the window
+- **`reference_price1`** — reference prices from market_data by time regime - the definitions declared with .qetl.refprice.define, each rule's venues and method (a variant at the instant, or a twap, median or ewma over a trailing window) produced on every book change, on a clock grid or throttled; on demand, in no profile, and a definition's history is the backfill's
+- **`hdb_reference_price_backfill1`** — bounded: computes the defined reference prices over a window from the HDB's market_data, with the core reference_price1 runs live, into reference_price; the way to recompute history under a changed definition
 
 ## Tables these processes publish
 
@@ -117,6 +127,8 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `crypto_book` | `plant_tables.q` | `cryptomock1` |
 | `crypto_book_1s` | `plant_tables.q` | `crypto_book_1s1` |
 | `crypto_markout` | `plant_tables.q` | `crypto_markout1` |
+| `crypto_public_trades` | `plant_tables.q` | `cryptomock1` |
+| `crypto_trade_markout` | `plant_tables.q` | `crypto_trade_markout1` |
 | `crypto_trades` | `plant_tables.q` | `cryptomock1` |
 | `demo_deals` | `plant_tables.q` | `demo_deals_feed1` |
 | `eq_markout` | `plant_tables.q` | `eq_markout1` |
@@ -139,6 +151,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `position` | `plant_tables.q` | `posbook1` |
 | `position_open` | `plant_tables.q` | `posbook1` |
 | `quote` | _vendored_ | `fxfeed1` |
+| `reference_price` | `plant_tables.q` | `reference_price1` |
 | `superbook` | `plant_tables.q` | `superbook1` |
 | `trades` | `plant_tables.q` | `fxtradesfeed1` |
 | `wide_orderbook` | `plant_tables.q` | `widefeed1` |

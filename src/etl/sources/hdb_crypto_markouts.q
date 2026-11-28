@@ -40,7 +40,7 @@
 
 / The primary input: the HDB's executions, narrowed to what scoring reads.
 .qpipe.source.hdb_crypto_markouts.columns:`source_time`venue`sym`side`size`price`fee`fee_ccy`fill_id`clock
-.qpipe.source.hdb_crypto_markouts.types:"pssjfffsss"
+.qpipe.source.hdb_crypto_markouts.types:"pssjfffsCs"
 
 .qpipe.source.hdb_crypto_markouts.time_column:`source_time
 
@@ -134,7 +134,7 @@
     ([] source_time:2026.09.17D10:00:00 2026.09.17D10:00:20 2026.09.17D10:00:21 2026.09.17D10:00:22;
         venue:`a`b`a`a; sym:(`$"BTC-USDT";`$"ETH-USDT";`$"BTC-USDT";`EURUSD); side:1 -1 1 1;
         size:0.25 2 0.1 1e6; price:62000 3000 62005 1.1f; fee:15.5 0.002 0 0f; fee_ccy:`USDT`ETH``;
-        fill_id:`f1`f2`f3`f4; clock:`venue`venue`receipt`receipt)}
+        fill_id:("f1";"f2";"f3";"f4"); clock:`venue`venue`receipt`receipt)}
 
 / The books: BTC-USDT on venues a and b around the first fill, ETH-USDT on both around the second,
 / and BTC-USDT on a around the third (which is on the receipt clock, so these venue-clock books are

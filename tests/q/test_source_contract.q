@@ -696,7 +696,7 @@
     / not just that the helper works.
     / The handle is a global, not an argument: `logged {[h] ...}[h]` would
     / run the fetch BEFORE logged installs its recorder.
-    `.qt.qetl.source.h set {`.qt.qetl.source.sent set x; ([] deal_id:`long$())};
+    `.qt.qetl.source.h set {`.qt.qetl.source.sent set x; 0#.qpipe.source.demo_deals.fixture[]};
     lines:.qt.qetl.source.logged {.qetl.source.fetch_window[`demo_deals;.qt.qetl.source.h;.qt.qetl.source.d[1];.qt.qetl.source.d[2]]};
     .qunit.assertEquals[`source`source;2#lines[;1] where `TRACE=lines[;0];"the live query is traced, sent and returned"];
     .qunit.assertEquals[(type first .qt.qetl.source.sent;1_.qt.qetl.source.sent);(100h;(.qt.qetl.source.d[1];.qt.qetl.source.d[2]));
@@ -730,7 +730,7 @@
 / Two queries in one window, as a source that merges two tables sends them.
 .qt.qetl.source.two_tables:{[]
     .qetl.source.ipc[.qt.qetl.source.fake_handle;{[a;b] ([] x:a,b)};1;2];
-    .qetl.source.ipc[.qt.qetl.source.fake_handle;{[a;b] ([] y:a+b)};1;2]}
+    .qetl.source.ipc[.qt.qetl.source.fake_handle;{[a;b] ([] y:enlist a+b)};1;2]}
 
 .qt.qetl.source.test_two_requests_in_one_window_share_its_context_and_not_their_number:{[t]
     `.qt.qetl.source.ctx set `worker`source`range_from`range_to!(`books;`merged;2026.09.10D00:00;2026.09.11D00:00);
@@ -741,7 +741,7 @@
         "each names the same worker and source"];
     .qunit.assertEquals[(sent[;`transport];1=count distinct sent[;`request]);(`ipc`ipc;0b);
         "both say they are remote requests, under different numbers"];
-    .qunit.assertEquals[sent[;`call];("{[a;b] ([] x:a,b)}";"{[a;b] ([] y:a+b)}");
+    .qunit.assertEquals[sent[;`call];("{[a;b] ([] x:a,b)}";"{[a;b] ([] y:enlist a+b)}");
         "and each shows the lambda it actually sent"]};
 
 .qt.qetl.source.test_a_request_and_its_return_share_a_number:{[t]

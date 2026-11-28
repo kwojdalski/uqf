@@ -35,8 +35,10 @@
     ([] sym:m?`EURUSD`GBPUSD`USDJPY`NOBOOK; time:2026.09.17D10:00:00+m?700000000000; clock:m?`venue`receipt)}
 
 / The variants a list may be evaluated over the plain books: every registered one but the promoted forms, which read
-/ stored columns (a documented example registers one and leaves it).
-.qt.qetl.variant.declared:{[] n where not (string each n:key .qetl.reference.variants) like "*_flat"}
+/ stored columns (a documented example registers one and leaves it), and a reference price's own rules (refprice.<definition>.<rule>,
+/ .qetl.refprice.variant_name), which carry their rule's staleness rather than a markout spec's and are a definition's, not a markout's -
+/ a documented .qetl.refprice.define, or test_refprice.q run in the same process, leaves some registered.
+.qt.qetl.variant.declared:{[] n where not ((s like "*_flat") or (s:string each n:key .qetl.reference.variants) like "refprice.*")}
 
 / Take test variants out of the registry again.
 .qt.qetl.variant.forget:{[names] `.qetl.reference.variants set names _ .qetl.reference.variants}
@@ -169,7 +171,7 @@
         bid:61990 61995 62010 62015f; ask:62010 62005 62030 62025f; clock:4#`venue;
         bid_prices:(enlist 61990f;enlist 61995f;enlist 62010f;enlist 62015f); bid_sizes:(enlist 1f;enlist 1f;enlist 1f;enlist 1f);
         ask_prices:(enlist 62010f;enlist 62005f;enlist 62030f;enlist 62025f); ask_sizes:(enlist 1f;enlist 1f;enlist 1f;enlist 1f));
-    e:([] source_time:enlist tm; venue:enlist `x; sym:enlist `$"BTC-USDT"; side:enlist 1; size:enlist 0.5; price:enlist 61998f; fill_id:enlist `c1; clock:enlist `venue);
+    e:([] source_time:enlist tm; venue:enlist `x; sym:enlist `$"BTC-USDT"; side:enlist 1; size:enlist 0.5; price:enlist 61998f; fill_id:enlist "c1"; clock:enlist `venue);
     out:.qpipe.transform.markout_variants.calc[dom;sp;e;md;names];
     .qunit.assertEquals[distinct out`variant;names;"every variant scored"];
     .qunit.assertEquals[(exec first config_id by variant from out)names;pinned names;"each row's config_id is its variant's"];

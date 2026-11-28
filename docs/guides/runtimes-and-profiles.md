@@ -116,7 +116,7 @@ table shows the uqf runtime's profiles against those fourteen slots.
   | ---         | ---                                                                                                              | ---       | ---                  |
   | `all`       | `arbitrage1`, `cross1`, `crossarb1`, `fxorderbookfeed1`, `fxpositions1`, `last_value1`, `posbook1`, `vectorize1` | 29        | 19/14 - over the cap |
   | `arbitrage` | `arbitrage1`, `crossarb1`                                                                                        | 20        | 10/14                |
-  | `crypto`    | `cryptomock1`, `crypto_markout1`, `crypto_book_1s1`                                                              | 19        | 9/14                 |
+  | `crypto`    | `cryptomock1`, `crypto_markout1`, `crypto_book_1s1`, `crypto_trade_markout1`                                     | 20        | 10/14                |
   | `default`   | `posbook1`, `fxpositions1`, `fxorderbookfeed1`                                                                   | 22        | 12/14                |
   | `depth`     | `vectorize1`, `cross1`                                                                                           | 18        | 8/14                 |
   | `essential` | none - the TorQ stack alone                                                                                      | 14        | 4/14                 |

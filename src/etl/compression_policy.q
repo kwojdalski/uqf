@@ -31,12 +31,12 @@
 / scanned in whole-day sweeps. Nested float ladders compress well. Compressed
 / after three days, in 128 KB blocks, which costs random access nobody does.
 {[t] .qetl.compression.declare[t;`algo`blocksize`level`minage!(2;17;6;3)]} each
-    `market_data`fx_orderbook`mkt_orderbook`wide_orderbook`crypto_book`crypto_book_1s`superbook`book_liquidity_1m`last_value`crypto_trades;
+    `market_data`fx_orderbook`mkt_orderbook`wide_orderbook`crypto_book`crypto_book_1s`superbook`book_liquidity_1m`last_value`crypto_trades`crypto_public_trades;
 
 / Markouts: wide, derived and re-derived by backfills, so left alone for two
 / weeks. The boolean columns are the best candidates there are - one byte of
 / two values - and take gzip's top level at no cost worth counting.
-{[t] .qetl.compression.declare[t;`algo`blocksize`level`minage!(2;16;6;14)]} each `crypto_markout`eq_markout;
+{[t] .qetl.compression.declare[t;`algo`blocksize`level`minage!(2;16;6;14)]} each `crypto_markout`crypto_trade_markout`eq_markout;
 .qetl.compression.declare[`fx_markout;`minage`columns!(14;(enlist `invert)!enlist 2 16 9)];
 .qetl.compression.declare[`fx_markout_wide;`minage`columns!(14;`leg1_invert`leg2_invert`leg3_invert!(2 16 9;2 16 9;2 16 9))];
 

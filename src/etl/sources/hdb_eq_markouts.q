@@ -39,7 +39,7 @@
 
 / The primary input: the HDB's executions, narrowed to what scoring reads.
 .qpipe.source.hdb_eq_markouts.columns:`source_time`venue`sym`side`size`price`fill_id`clock
-.qpipe.source.hdb_eq_markouts.types:"pssjffss"
+.qpipe.source.hdb_eq_markouts.types:"pssjffCs"
 
 .qpipe.source.hdb_eq_markouts.time_column:`source_time
 
@@ -132,7 +132,7 @@
 .qpipe.source.hdb_eq_markouts.raw_executions:{[]
     ([] source_time:2026.02.25D15:00:00 2026.02.25D15:00:10 2026.02.25D20:59:50 2026.02.25D21:00:30;
         venue:`XNAS`XNAS`XNAS`a; sym:`AAPL`AAPL`META`EURUSD; side:1 1 -1 1;
-        size:100 50 10 1e6; price:271.5 271.75 643.25 1.1; fill_id:`e1`e2`e3`e4;
+        size:100 50 10 1e6; price:271.5 271.75 643.25 1.1; fill_id:("e1";"e2";"e3";"e4");
         fee:0.35 0.2 0.1 0f; fee_ccy:4#`USD; clock:`venue`receipt`venue`receipt)}
 
 / The books: AAPL on XNAS around the first fill (271.25/271.50 at 15:00:00, then 271.50/271.75 at

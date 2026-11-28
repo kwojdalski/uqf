@@ -62,7 +62,7 @@
     enlist `inputs`expected!(
         enlist[`batch]!enlist 2#.qpipe.source.eq_fills.fixture[];
         ([] source_time:2026.02.25D14:30:00.020000000 2026.02.25D14:30:00.500000000; sym:`AAPL`META; venue:`XNAS`XNAS;
-            side:1 -1; size:100 10f; price:271.6 643.2; fee:0.35 0.1; fee_ccy:`USD`USD; fill_id:`x0001`x0002;
+            side:1 -1; size:100 10f; price:271.6 643.2; fee:0.35 0.1; fee_ccy:`USD`USD; fill_id:("x0001";"x0002");
             book:``; product:``; clock:`venue`venue)))];
 
 .qetl.job.bounded.define[`eq_fills_backfill;

@@ -104,6 +104,17 @@
 / `uqs data check` (dry) lists the partitions that lack the columns or are not in order
 / (scripts/hdb/sort_order.q); `uqs data check --apply` asks, then runs this with `migrate`.
 / .
+/ ONE MORE MIGRATION, ONLY WHEN ASKED (#3010): fill_id, exchange_fill_id and request_id were
+/ symbol columns and are strings now (a unique id interned in the sym file grows it for ever).
+/ A partition that still stores one as an enumerated symbol column has it rewritten as the
+/ strings of the same names: the column's rows are read through the sym file (read, never
+/ written - its entries stay), written beside the old file under another name, and moved over it,
+/ the `#` data file first. A kill between the two moves leaves the old column readable and a stray
+/ file beside it, and the next run does it again; no state has a half-converted column. The
+/ conversion is checked by reading the new column back before the old one is replaced, and a
+/ column that is already strings is not touched. Without `migrate` it is only reported (hdb/
+/ column_types.q), like every change of a declared type.
+/ .
 / ADDITIVE, ALWAYS - but for those migrations. A table directory that holds a `.d` is never emptied and a
 / column that exists is never rewritten, whatever is in it. A table or a
 / column a partition holds and database.q no longer declares is left alone:
@@ -435,6 +446,49 @@ disk_cols:{[dir] get ` sv dir,`.d}
 / @return the missing columns, in declared order
 missing_cols:{[table_name;dir] (cols value table_name) except disk_cols dir}
 
+/ The id columns that became strings (#3010): a declared general-list column of one of these
+/ names that a partition still holds as symbols is converted.
+id_text_cols:`fill_id`exchange_fill_id`request_id
+
+/ Is this type on disk a symbol column - enumerated against the sym file, or plain symbols?
+/ @param t a type number
+/ @return 1b for a symbol column
+is_symbol_col:{[t] (t=11h) or t within 20 76h}
+
+/ Move a splayed column's files over another's: the `#` data file first, so the old column
+/ stays readable until the one move that matters.
+/ @param dir a table directory
+/ @param src the column file to move
+/ @param dst the column file it replaces
+move_col:{[dir;src;dst]
+    mv:{[a;b] system "mv -f \"",(1_string a),"\" \"",(1_string b),"\""};
+    f:` sv dir,src; t:` sv dir,dst;
+    if[not ()~key `$(string f),"#"; mv[`$(string f),"#";`$(string t),"#"]];
+    mv[f;t]}
+
+/ Convert the id columns of one table directory that are stored as symbols into strings.
+/ @param root the HDB root, whose sym file the old column enumerates against
+/ @param table_name the table
+/ @param dir a table directory that holds a `.d`
+/ @return the columns converted
+retype_ids:{[root;table_name;dir]
+    c:id_text_cols inter cols value table_name;
+    want:$[count c; c where 0h=abs type each (value table_name) c; `$()];
+    have:want inter disk_cols dir;
+    old:have where {is_symbol_col type get ` sv x,y}[dir] each have;
+    if[0=count old; :`$()];
+    `sym set get ` sv root,`sym;
+    {[dir;c]
+        v:get ` sv dir,c;
+        text:string v;
+        tmp:`$"zz_text_",string c;
+        (` sv dir,tmp) set text;
+        / the new column read back before it replaces the old one
+        if[not text~get ` sv dir,tmp; die "the strings of ",string[c]," read back different in ",1_string dir];
+        move_col[dir;tmp;c];
+        -1 "  ",partition_name[dir],": ",string[c]," converted from symbols to strings (",string[count text]," rows)"}[dir] each old;
+    old}
+
 / Repair one table directory.
 / @return `table if it wrote an empty table, `skipped for a directory that
 /   exists with no .d, else the columns it added (empty when none was missing)
@@ -456,6 +510,7 @@ repair_dir:{[root;table_name;dir]
             (.Q.en[root] flip enlist[`v]!enlist derived_clock[root;table_name;dir])`v];
         add1col[dir;col;v]}[root;table_name;dir] each absent;
     if[migrate and table_name in markout_tables; drop_legacy[table_name;dir]];
+    if[migrate; if[count retype_ids[root;table_name;dir]; `retyped set retyped+1]];
     / the declared order of a table that has one, and its row numbers (#2288): a rewrite, in staging
     if[migrate and table_name in key sorted_tables;
         dt:"D"$partition_name dir;
@@ -493,6 +548,7 @@ partitions:asc distinct parts;
 / this script never creates a partition (#1513).
 if[0=count partitions; -1 ""; -1 "already rectangular - nothing to do"; exit 0];
 
+retyped:0
 outcomes:.[{[tb;dr] repair_dir[hdb_root]'[tb;dr]};(tabs;dirs);{[e] die "repair stopped: ",e}];
 / Cast to boolean and long: `each` over an empty general list returns an
 / empty general list, and `sum` of that is () rather than 0, which would make
@@ -521,8 +577,8 @@ if[count found;
     exit 1];
 
 -1 "";
--1 $[(written=0) and patched=0;
+-1 $[(written=0) and (patched=0) and retyped=0;
     "already rectangular - nothing to do";
     "filled ",string[written]," table directory(ies) and ",
-      string[patched]," column(s)"];
+      string[patched]," column(s)",$[retyped; ", and converted the id columns of ",string[retyped]," table directory(ies) to strings"; ""]];
 exit 0

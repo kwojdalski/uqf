@@ -250,7 +250,7 @@
     / Plain typed columns, built by update: a symbol id and a symbol reason
     / rather than joined tables and general columns, which PeachQ types
     / differently from KDB-X.
-    (` sv ns,`completed) set ([] id:`symbol$(); at:`timestamp$());
+    (` sv ns,`completed) set ([] id:`guid$(); at:`timestamp$());
     (` sv ns,`expired) set update expired_at:`timestamp$(), reason:`symbol$() from ev0;
     (` sv ns,`publish) set .qetl.job.stream.unwired name;
     / .z.p, not .proc.cp[]: .u.upd stamps every row with the plant's .z.p, so
@@ -344,14 +344,17 @@
     .qetl.log.ch.warn[`transform;"event dropped - it has no event time, so no horizon";(enlist[`transform]!enlist name),enlist[`rows]!enlist count gone];
     x where not untimed}
 
-/ Private: one symbol per event, from its identity columns - so membership
-/ and last-delivery-wins are vector operations on symbols.
-/ Encode the typed tuple losslessly: display strings can round numbers, and
-/ delimiter-joining fields merges (`a|b;`c) with (`a;`b|c).
+/ Private: one guid per event, from its identity columns - so membership
+/ and last-delivery-wins are vector operations on a fixed-width atom.
+/ Encode the typed tuple's serialisation: display strings can round numbers,
+/ and delimiter-joining fields merges (`a|b;`c) with (`a;`b|c). It is the md5
+/ of that serialisation, not a symbol of it: a symbol is interned and never
+/ freed, so a live job would grow with every event it ever saw (#3016).
 / @private
 .qetl.job.stream.horizons.ids_of:{[d;t]
     idc:d`identity;
-    `${raze string -8!value x} each idc#t}
+    if[0=count t; :`guid$()];
+    0x0 sv/: md5 each "c"$-8!/:value each idc#t}
 
 / Private: score every event that is ready by `now`, publish the rows, then
 / evict them; give up on events past expire_after, with the reason; and,

@@ -26,7 +26,18 @@ explicitly, because upstream tracks them.
 
 ## Status here
 
-Not loaded by `src/init.q` or anything else in this repository, and not
-verified working here. `ml/ml.q` needs a Python bridge, PyKX (`pykx.q`) or
-embedPy (`p.q`), plus the Python packages in `requirements.txt`; PeachQ
-supports neither. Vendored for reference at the repo owner's request.
+One part of it is used: **k-means and the silhouette score**, by flow segmentation
+(`src/etl/core/segment_ml.q`, #3014). The code loads, on first use and not at
+startup, `ml/ml.q` and four clustering files - `ml/clust/utils.q`, `kdtree.q`,
+`kmeans.q` and `score.q` - and calls `.ml.clust.kmeans.fit` and
+`.ml.clust.silhouette`. Those need no Python bridge: `ml/ml.q` looks for PyKX or
+embedPy and refuses to load without one, which `segment_ml.q` satisfies with a
+placeholder that is removed again once `ml.q` has loaded, because the rest of the
+toolkit (`util/utils.q`, called at load) really does need the bridge and is not
+loaded. Verified on KDB-X; not verified on PeachQ.
+
+A release carries exactly those five files and, with them, `LICENSE-ml` and this
+notice (`python/uqs/src/uqs/deploy/payload.py`, `VENDORED_ML_FILES`) - the
+Apache 2.0 licence must travel with them. Nothing else of the toolkit is loaded
+by this repository, and `ml/init.q`, `nlp/` and `automl/` still need a Python
+bridge (PyKX or embedPy) and the packages in `requirements.txt`.

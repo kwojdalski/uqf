@@ -18,7 +18,7 @@
 / one buy on the same clock as the books
 .qt.qpipe.transform.crypto_markout.fill:{[side;fee;ccy]
     ([] source_time:enlist .qt.qpipe.transform.crypto_markout.t0; venue:enlist `a; sym:enlist .qt.qpipe.transform.crypto_markout.btc;
-        side:enlist side; size:enlist 0.5; price:enlist 62000f; fill_id:enlist `f1; clock:enlist `receipt;
+        side:enlist side; size:enlist 0.5; price:enlist 62000f; fill_id:enlist "f1"; clock:enlist `receipt;
         fee:enlist fee; fee_ccy:enlist ccy)}
 
 .qt.qpipe.transform.crypto_markout.spec:{[]

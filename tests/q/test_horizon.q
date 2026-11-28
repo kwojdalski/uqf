@@ -312,8 +312,18 @@
     rows:([] id:1.000000001 1.000000002);
     .qunit.assertEquals[count distinct .qetl.job.stream.horizons.ids_of[d;rows];2;
         "display precision must not merge distinct numeric identities"];
-    .qunit.assertEquals[.qetl.job.stream.horizons.ids_of[d;0#rows];`symbol$();
-        "no events still gives an empty symbol vector"]};
+    .qunit.assertEquals[.qetl.job.stream.horizons.ids_of[d;0#rows];`guid$();
+        "no events still gives an empty guid vector"]};
+
+.qt.qetl.job.stream.horizons.test_identities_intern_no_symbols:{[t]
+    d:enlist[`identity]!enlist `venue`fill_id;
+    rows:([] venue:20000#`a; fill_id:string til 20000);
+    before:.Q.w[]`syms;
+    ids:.qetl.job.stream.horizons.ids_of[d;rows];
+    .qunit.assertEquals[(.Q.w[]`syms)-before;0;
+        "an identity per event must not intern a symbol, which q never frees (#3016)"];
+    .qunit.assertEquals[count distinct ids;20000;"every event keeps its own identity"];
+    .qunit.assertEquals[type ids;2h;"identities are guids"]};
 
 .qt.qetl.job.stream.horizons.test_maturity_is_measured_on_event_time_not_receipt:{[t]
     nm:.qt.qetl.job.stream.horizons.sjob[`hz_s1;enlist[`event_time]!enlist `source_time];
@@ -702,7 +712,8 @@
     start:((`a;-0.5);(`a;11));
     .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[start;12];"no time at or before 2026.10.09D09:59:58.000000000 for a";"an older book could still arrive"];
     .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[start;40];"";"waived at the grace"];
-    .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[enlist (`a;11);40];"no time at or before 2026.10.09D10:00:00.000000000 for a";"but an anchor at the event itself is still required"]};
+    .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[enlist (`a;11);40];"";"past the grace no anchor at all is needed: an event before the first book is scored, unavailable where no book answers, as the backfill does (#3015)"];
+    .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[enlist (`a;11);12];"no time at or before 2026.10.09D09:59:58.000000000 for a";"before the grace an older book could still arrive"]};
 
 / --- jobs of one process share one reference buffer (#2288) ------------------------------------------------
 

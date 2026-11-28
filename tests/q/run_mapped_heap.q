@@ -23,12 +23,28 @@
 /   compress <dir> <rows> <executions>  compresses every column of every market_data partition (gzip, block 17, level 6: the policy's
 /                                    own for market_data) - run it between build and measure_match to measure the compressed case
 / .
+/ And one for a reference price over a trailing window (#3009):
+/   measure_refprice <dir> <rows> <instants>
+/                                    the rows of a reference price - twap_mid of the last five seconds, one row a second for <instants>
+/                                    seconds from 10:00 - read from the mapped partitions in `cap`-row chunks, held, and printed as
+/                                      RESULT|rows|instants|heap added|peak added|mapped|rows produced|window rows read|resident set added
+/                                    The heap and the resident set follow the instants produced; the market's rows enter only as
+/                                    the window rows the bisections found (the last field), never as a copy of a column.
+/ .
 / And one for the reference variants (#2289):
 /   measure_variants <dir> <rows> <executions> <variants> <selects>
 /                                    the batch priced under <variants> declared variants (vwap at a quantity each, three combines) whose
 /                                    SELECTs are <selects> distinct offsets: gathers the books once (.qetl.variant.read), evaluates them all
 /                                    and prints  RESULT|rows|execs|heap after the gather|peak|mapped|slice rows|ladder rows read|variants|
 /                                    SELECT groups|gather ms|evaluate ms|heap after the evaluate
+/ .
+/ And one for the trades the anti_spoof combine reads (#3017):
+/   build_trades <dir> <rows per day>   a partitioned demo_trades (sym, venue, source_time, price, size) sorted by sym, venue, source_time with p# on sym, rows/1000
+/                                    (sym, venue) runs of 1000 trades each: a bigger table is MORE RUNS at the same density, so a window holds the same trades
+/   measure_trades <dir> <rows> <probes>  the decayed traded volume for <probes> (sym, venue, instant) over a 5 minute window, read from the
+/                                    mapped partition; prints
+/                                    RESULT|rows|probes|heap added|0|0|probes that found trades
+/   measure_trades_copy <dir> <rows> <probes>  the control: half the syms selected with a where beyond the date, the copy the combine must never make
 / .
 / measure loads that HDB (memory-mapping it), runs the hdb_fx_markouts source's query against it through a stand-in
 / handle and scores the result with the worker's transform, and prints one line:
@@ -79,7 +95,7 @@ build_executions:{[root;d;n]
     system "mkdir -p ",1_string dir;
     t:(`timestamp$d)+36000000000000+asc n?7200000000000;
     e:([] time:t; sym:n?pairs; source_time:t; venue:n#`LPX; side:n?1 -1; size:n#1e6; price:1+n?1f;
-        fee:n#0f; fee_ccy:n#`; fill_id:`$"f",/:string til n; book:n#`; product:n#`; clock:n#`venue);
+        fee:n#0f; fee_ccy:n#`; fill_id:"f",/:string til n; book:n#`; product:n#`; clock:n#`venue);
     (` sv dir,`) set .Q.ens[root;e;`sym];
     n};
 
@@ -139,6 +155,37 @@ if[mode=`compress;
     -1 "COMPRESSED|",dir;
     exit 0];
 
+/ The trades of #3017: 1000 per (sym, venue) run, runs in sym order, each ascending in time.
+trade_venues:`a`b`c`d;
+trade_syms:{`$"s",/:string til 1|x div 4}
+build_trades:{[root;n]
+    nruns:1|n div 1000;
+    syms:trade_syms nruns;
+    domain_t:`#asc distinct syms,trade_venues;
+    system "rm -rf ",1_string root;
+    system "mkdir -p ",1_string root;
+    (` sv root,`sym) set domain_t;
+    `sym set domain_t;
+    dir:` sv root,(`$string day),`demo_trades;
+    system "mkdir -p ",1_string dir;
+    names:`sym`venue`source_time`price`size;
+    / the runs of a sym are consecutive: (sym; venue) in order
+    one:{[dir;done;g]
+        t:(`timestamp$day)+asc 1000?86400000000000;
+        chunk:`sym`venue`source_time`price`size!(1000#`sym$g 0;1000#`sym$g 1;t;1+1000?1f;1+1000?100f);
+        {[dir;c;v] f:` sv dir,c; $[()~key f; f set v; f upsert v]}[dir]'[key chunk;value chunk];
+        done+1000}[dir];
+    one/[0;(asc syms) cross trade_venues];
+    (` sv dir,`.d) set names;
+    sf:` sv dir,`sym;
+    sf set `p#get sf;
+    count get sf};
+
+if[mode=`build_trades;
+    build_trades[hsym `$dir;rows];
+    -1 "BUILT|",string rows;
+    exit 0];
+
 / ---------------------------------------------------------------- measure
 / The tree first (its paths are relative), then the HDB, which changes the working directory.
 system "l src/init.q";
@@ -183,6 +230,33 @@ if[mode=`measure_match;
     -1 "RESULT|",("|" sv string (rows;execs;used[]-u0;rss[]-p0;mapped[];count r`slice));
     exit 0];
 
+/ The heap the decayed volume of some (sym, venue, instant) windows adds, read from the mapped partition by two bisections per probe.
+if[mode=`measure_trades;
+    `.qetl.plant.sort_rules upsert ([] table:3#`demo_trades; column:`sym`venue`source_time; att:`p``);
+    ps:execs;
+    syms:trade_syms 1|rows div 1000;
+    sy:ps?(25 sublist syms);
+    ve:ps?trade_venues;
+    at:(`timestamp$day)+3600000000000+ps?72000000000000;
+    .qetl.reference.add_trades[`demo_trades;day;select sym, venue, source_time, size from demo_trades where date=day];
+    .Q.gc[];
+    u0:used[];
+    v:.qetl.reference.traded_volume[`measure;`demo_trades;0D00:05;0D00:01;sy;ve;at];
+    .Q.gc[];
+    -1 "RESULT|",("|" sv string (rows;execs;used[]-u0;0;0;sum v>0f));
+    exit 0];
+
+/ The control for measure_trades: the same trades selected with a where beyond the date, which copies the columns it names.
+if[mode=`measure_trades_copy;
+    pool:trade_syms 1|rows div 1000;
+    sy:(1|(count pool) div 2) sublist pool;
+    .Q.gc[];
+    u0:used[];
+    got:select sym, venue, source_time, size from demo_trades where date=day, sym in sy;
+    .Q.gc[];
+    -1 "RESULT|",("|" sv string (rows;execs;used[]-u0;0;0;count got));
+    exit 0];
+
 / The heap the OLD way adds: the day's books for the syms selected with a where beyond the date, every column named.
 if[mode=`measure_copy;
     got:select source_time, sym, source, bid, ask, clock from market_data where date=day, sym in pairs, source_time>=(`timestamp$day)+43200000000000;
@@ -191,6 +265,22 @@ if[mode=`measure_copy;
     exit 0];
 / the stand-in handle runs each query here, as the HDB would
 h:{value x};
+
+if[mode=`measure_refprice;
+    .qetl.refprice.define[`heap_ref;`sym`rules!(`EURUSD;([] days:enlist `all; from:enlist 00:00; to:enlist 24:00; venues:enlist `all;
+        method:enlist `twap_mid; window:enlist 0D00:00:05; every:enlist 0D00:00:01; stale:enlist 0D00:01:00))];
+    .qetl.refprice.cap:20000;
+    rss:{1024*"J"$first system "ps -o rss= -p ",string .z.i};
+    from_t:(`timestamp$day)+36000000000000;
+    .Q.gc[];
+    u0:used[];
+    p0:rss[];
+    pk0:peak[];
+    r0:.qetl.mapped.win.rows_read;
+    out:.qetl.refprice.rows[`heap_ref;.qetl.refprice.hdb h;from_t;from_t+`timespan$1000000000*execs];
+    .Q.gc[];
+    -1 "RESULT|",("|" sv string (rows;execs;used[]-u0;peak[]-pk0;mapped[];count out;.qetl.mapped.win.rows_read-r0;rss[]-p0));
+    exit 0];
 
 / <variants> variants over the batch: gather once, evaluate all.
 if[mode=`measure_variants;

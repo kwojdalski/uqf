@@ -69,13 +69,13 @@
 / is null. A row without an order_id cannot be identified, so it is `unmapped.
 / @param batch an orders batch: time, order_id, book, product, order_status
 / @return canonical order_outcomes
-/ @eg .qpipe.job.order_outcomes.from_orders[([] time:enlist 2026.10.09D10:00:00; order_id:enlist 7; book:enlist `london; product:enlist `spot; order_status:enlist `filled)]`request_id  ->  enlist `7
+/ @eg .qpipe.job.order_outcomes.from_orders[([] time:enlist 2026.10.09D10:00:00; order_id:enlist 7; book:enlist `london; product:enlist `spot; order_status:enlist `filled)]`request_id  ->  enlist enlist "7"
 .qpipe.job.order_outcomes.from_orders:{[batch]
     if[0=count batch; :.qpipe.job.order_outcomes.order_outcomes];
-    rid:?[null batch`order_id;`;`$string batch`order_id];
+    rid:.qetl.coerce.id_text each batch`order_id;
     out:.qpipe.transform.order_outcome.translate[.qpipe.job.order_outcomes.orders_status;batch`order_status];
     select source_time:time, source:.qpipe.job.order_outcomes.orders_source, request_id:rid, source_status:order_status,
-        outcome:?[null rid;`unmapped;out], book, product, venue:` from batch}
+        outcome:?[0=count each rid;`unmapped;out], book, product, venue:` from batch}
 
 \d .
 
@@ -91,7 +91,7 @@
             order_id:1 2 3 4 0N; book:`london`london`newyork`newyork`london; product:`spot`spot`fwd`fwd`spot;
             order_status:`filled`cancelled`rejected`pending`filled);
         ([] source_time:2026.10.09D10:00:00 2026.10.09D10:00:01 2026.10.09D10:00:02 2026.10.09D10:00:03 2026.10.09D10:00:04;
-            source:5#`orders; request_id:(`1;`2;`3;`4;`);
+            source:5#`orders; request_id:((enlist "1");(enlist "2");(enlist "3");(enlist "4");"");
             source_status:`filled`cancelled`rejected`pending`filled;
             outcome:`filled`cancelled`rejected`unmapped`unmapped;
             book:`london`london`newyork`newyork`london; product:`spot`spot`fwd`fwd`spot; venue:5#`)))];

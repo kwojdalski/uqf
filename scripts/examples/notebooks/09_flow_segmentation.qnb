@@ -1,0 +1,349 @@
+{
+ "qnb": 1,
+ "cells": [
+  {
+   "kind": "markdown",
+   "source": [
+    "# 9. Flow segmentation: grouping trades by how their markouts behave",
+    "",
+    "Notebook 2 scored one fill against the market after it. This one asks the question a desk asks of **all** its flow: which trades behave alike, and how? A trade whose price keeps moving its way after the fill (**informed**), one that jumps and then gives it all back (**fast reverting**), and one that goes nowhere (**noise**) are different business, and they differ most in the *shape of the markout curve* - the move at each horizon after the trade.",
+    "",
+    "The framework builds that grouping the way it builds a markout's reference: from **declared, registered parts**, not a script. A *segmentation* names one of each, and a changed part is a new `config_id`:",
+    "",
+    "  | Part      | What it is                                                                  |",
+    "  | ---       | ---                                                                         |",
+    "  | entity    | who is segmented: the key columns of a trade, a venue, a sym                |",
+    "  | features  | pure functions over the entity's trades: the curve at every horizon, size, side, time of day |",
+    "  | window    | how many of an entity's trades count, and how much                          |",
+    "  | model     | a rule (`tiers`) or a fit (`kmeans`, from the vendored KX ML toolkit)       |",
+    "  | label     | the name a segment earns: from its centroid curve's shape, or declared      |",
+    "",
+    "The ideas to take away:",
+    "",
+    "1. The curve is measured in **bps over a volatility estimate from the same data**, so calm and volatile periods compare.",
+    "2. A model is **fitted on the past and applied forward**: a window is never segmented by a model that saw it.",
+    "3. Every row says **how sure** it is: the distance to its centroid, and how much nearer that is than the next segment.",
+    "4. A fitted model is a small **versioned record**, so a live job can assign from it later.",
+    "",
+    "The data is invented, with three behaviours built in, so each claim can be checked against what was put in.",
+    "",
+    "**To run it:** start `q` from the repository root, connect q-lint to that process, and use **Run All**. Use a scratch process, not one that belongs to a running stack: the first cell points the model snapshots at a new, empty temporary directory."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "if[()~key `:src/init.q; '\"start q from the uqf repository root: this notebook loads src/init.q by a relative path\"];",
+    "if[`proc in key `; '\"this is a TorQ process: run this notebook in a scratch q process, not one that belongs to a stack\"];",
+    "/ every model this notebook fits is recorded in a new, empty directory - never a deployment's",
+    "setenv[`UQF_STATUS_DIR;first system \"mktemp -d\"];",
+    "\\l src/init.q",
+    "\\l src/etl/init.q",
+    "/ a second Run All starts as a new process would: the directory on disk is empty, so what is in memory is emptied to match",
+    "@[{![`.;();0b;enlist `etl_config_snapshots]};::;{[e] (::)}];",
+    ".qetl.snapshot.verified:`symbol$();",
+    ".qetl.segment.fitted:(`symbol$())!();",
+    ".qetl.snapshot.attach[];",
+    "`status_directory`kmeans_toolkit_present!(.qetl.status.status_dir[];0=count .qetl.segment.ml.missing[])"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## Flow with known behaviours",
+    "",
+    "`.qf.demo.flow_markouts` invents crypto trades marked out at four horizons (1s, 5s, 30s and 2m), in the long layout `crypto_trade_markout` (the markouts of public trades) has: a row per trade and horizon. Each trade follows one of three curves, in multiples of the flow's short-horizon dispersion, with noise that grows with the horizon:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "/ @grid",
+    "p:value .qf.demo.flow_patterns;",
+    "patterns:flip `behaviour`at_1s`at_5s`at_30s`at_2m!(key .qf.demo.flow_patterns;p[;0];p[;1];p[;2];p[;3]);",
+    "patterns"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "The first day is for **fitting**, the second for **assigning**. A `fill_id` starts with the behaviour that made the trade (`ins_`, `spk_`, `noi_`), which is the answer key: the model is never shown it."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "fit_flow:.qf.demo.flow_markouts[60;11;2026.09.16D00:00:00];",
+    "today:.qf.demo.flow_markouts[60;12;2026.09.17D00:00:00];",
+    "behaviour_of:{`$3#'x};",
+    "/ @grid",
+    "select trades:count distinct fill_id, rows:count i by day:`date$source_time, behaviour:behaviour_of fill_id from fit_flow,today"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## A segmentation is a declaration",
+    "",
+    "`public_trade_curve` is the one the tree ships: one **trade** is the entity, its features are the curve at every horizon plus size, side and time of day (with venue and sym carried and never measured), the window is the trade itself, the model is `kmeans` with k chosen by silhouette from 2 to 5, and the label reads the shape of each centroid's curve."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "/ @grid",
+    "spec:(.qetl.segment.def `public_trade_curve)`spec;",
+    "([] part:`entity`window`model`label,(count spec`features)#`feature;",
+    "    chosen:(spec[`entity;0];spec[`window;0];spec[`model;0];spec[`label;0]),spec[`features][;0];",
+    "    params:.Q.s1 each (spec[`entity;2];spec[`window;2];spec[`model;2];spec[`label;2]),spec[`features][;2])"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "Its id is `{{q: string .qetl.segment.config_id `public_trade_curve}}`: the digest of exactly that declaration, plus the revision of each part's calculation. Change anything and it is another id, so a row always says which configuration made it. Below, one part changes at a time on a small declaration:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "/ @grid",
+    "base:`entity`features`window`model`label`input!(`trade;`markout_curve`size;`single;`name`params!(`kmeans;enlist[`k]!enlist 3);`curve_shape;`crypto_trade_markout);",
+    "id_with:{[base;changes] .qetl.segment.define[`nb_variant;base,changes]; .qetl.segment.config_id `nb_variant}[base];",
+    "variants:(`as_declared`more_segments`another_feature_set`a_feature_parameter`a_label_threshold`another_input`equal_weights`wider_fit_span)!(",
+    "    ()!();",
+    "    enlist[`model]!enlist `name`params!(`kmeans;enlist[`k]!enlist 4);",
+    "    enlist[`features]!enlist `markout_curve`size`aggressor;",
+    "    enlist[`features]!enlist (`name`params!(`markout_curve;enlist[`vol_shrink]!enlist 5f);`size);",
+    "    enlist[`label]!enlist `name`params!(`curve_shape;enlist[`noise_below]!enlist 0.4);",
+    "    enlist[`input]!enlist `crypto_markout;",
+    "    enlist[`weighting]!enlist `equal;",
+    "    enlist[`fit_span]!enlist 14D);",
+    "ids:id_with each value variants;",
+    "again:id_with ()!();",
+    "([] change:key variants; config_id:ids)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "{{q: count distinct ids}} declarations, {{q: count variants}} ids: every change is a new one, and declaring the first again gives the same id back.",
+    "",
+    "## Fit on the past, assign the window",
+    "",
+    "`.qetl.segment.run` fits the model on the fit day and assigns the second day: the curve of each trade, in bps over the robust volatility of its first horizon, standardised so the curve keeps its shape, then k-means from the toolkit for each candidate k, the silhouette to choose between them, and a name for each segment from its centroid's curve."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "run:.qetl.segment.run[`public_trade_curve;fit_flow;today;2026.09.17D00:00:00;2026.09.18D00:00:00];",
+    "model:run`model;",
+    "rows:run`rows;",
+    "/ @grid",
+    "([] k:model`ks; silhouette:model`silhouettes; chosen:(model`ks)=model`k)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "The silhouette is best at k = {{q: model`k}} ({{q: .Q.s1 model`silhouette}}), and that is the number the model records. Its three segments, named from their centroid curves:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "/ @grid",
+    "mr:.qetl.segment.model_rows model;",
+    "curve_of:{[mr;s] exec centroid from mr where segment=s, feature=`markout_curve}[mr];",
+    "curves:curve_of each til model`k;",
+    "([] segment:til model`k; label:model`labels; trades:model`sizes; notional_share:model`share;",
+    "    at_1s:curves[;0]; at_5s:curves[;1]; at_30s:curves[;2]; at_2m:curves[;3])"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "The centroid curves are in units of the flow's short-horizon dispersion. The informed segment's keeps growing with the horizon, the spike's peaks early and is mostly gone by two minutes, and noise never reaches half a unit. The rule that names them is declared in the segmentation, not here: *noise* below half a unit, *fast reverting* when under half the peak is left at the last horizon, *informed* when at least four fifths is.",
+    "",
+    "## Is it right?",
+    "",
+    "Each invented behaviour should be in exactly one segment, and each segment should hold exactly one behaviour:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "/ @grid",
+    "check:select trades:count i by behaviour:behaviour_of fill_id, segment, label from rows;",
+    "check"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "{{q: count check}} groups for three behaviours: no behaviour is split and no segment mixes two. Every row also says how sure it is. `distance` is how far the trade's features are from its centroid, `margin` how much nearer that is than the next segment's, and `confidence` is 1 - nearest / second: 1 on the centroid, 0 for a trade equally far from two."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "/ @grid",
+    "select trades:count i, mean_confidence:avg confidence, least_confidence:min confidence, mean_distance:avg distance by label from rows"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## No look-ahead",
+    "",
+    "A model must not have seen the window it assigns. Two guards hold that. A fit window that reaches the window is refused:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "refusal:@[{.qetl.segment.run[`public_trade_curve;x,today;today;2026.09.17D00:00:00;2026.09.18D00:00:00]; \"\"};fit_flow;{x}];",
+    "refusal"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "And a trade just before the window is not fitted on if its curve runs into it: the last horizon is two minutes, so a trade at 23:58:30 is marked out inside the next day. Moving one trade there takes it out of the fit:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "late:update source_time:2026.09.16D23:58:30 from fit_flow where fill_id in enlist first fill_id;",
+    "`before`one_trade_moved`dropped!(.qetl.segment.fit_size[`public_trade_curve;fit_flow;2026.09.17D00:00:00];.qetl.segment.fit_size[`public_trade_curve;late;2026.09.17D00:00:00];(.qetl.segment.fit_size[`public_trade_curve;fit_flow;2026.09.17D00:00:00])-.qetl.segment.fit_size[`public_trade_curve;late;2026.09.17D00:00:00])"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "The proof that the window does not leak into its own model: assign a different second day, or one whose moves are a thousand times the size, and the model - every centroid - is the same one. Its id is the digest of its content:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "other:.qetl.segment.run[`public_trade_curve;fit_flow;.qf.demo.flow_markouts[90;77;2026.09.17D00:00:00];2026.09.17D00:00:00;2026.09.18D00:00:00];",
+    "wild:.qetl.segment.run[`public_trade_curve;fit_flow;update move:move*1000f from today;2026.09.17D00:00:00;2026.09.18D00:00:00];",
+    "`model_id`another_day`absurd_moves!(run`model_id;other`model_id;wild`model_id)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "Every row carries `fit_to`, the end of the window its model was fitted on, and `period`, the start of the window it was assigned in. The first is never after the second.",
+    "",
+    "## A rule instead of a fit",
+    "",
+    "`tiers` is the other registered model: cut one feature at declared thresholds, with names declared beside them. It fits nothing and needs no toolkit. Here, the size of a trade (log notional) cut at 6,000 and 30,000:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "/ @grid",
+    ".qetl.segment.define[`nb_tiers;`entity`features`window`model`label`input`min_fit!(`trade;enlist `size;`single;`name`params!(`tiers;`column`edges!(`size_log;log 6000 30000f));`name`params!(`named;enlist[`names]!enlist `small`medium`large);`crypto_trade_markout;1)];",
+    "tier_prep:.qetl.segment.prepare[`nb_tiers;today;2026.09.18D00:00:00;0Wp];",
+    "tier_fit:.qetl.segment.fit[`nb_tiers;tier_prep;2026.09.10D00:00:00;2026.09.17D00:00:00];",
+    "tiers:.qetl.segment.assign[tier_fit`model;tier_prep];",
+    "select trades:count i, smallest:min notional, largest:max notional by label from (tier_prep`entities),'tiers"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "Each trade is in the tier its notional says: below 6,000 small, from 6,000 up to 30,000 medium, from 30,000 up large (an edge belongs to the tier above it, the half-open rule used everywhere here).",
+    "",
+    "## The model is a record",
+    "",
+    "The fitted model - its standardisation, weights, centroids and labels - is a plain dictionary, and recording it writes it once, under its content-addressed id, as a snapshot a live job can read back. Read back, it assigns exactly as the fitted one did:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "recorded:.qetl.segment.pin_models enlist run`model_id;",
+    "loaded:.qetl.segment.load_model run`model_id;",
+    "`recorded`read_back_is_the_fitted_model`same_assignment!(recorded~enlist run`model_id;loaded~model;(.qetl.segment.assign[loaded;run`prep])~.qetl.segment.assign[model;run`prep])"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## Where the clustering comes from",
+    "",
+    "k-means and the silhouette are the vendored KX toolkit's (`lib/ml`), loaded the first time a segmentation needs them, and a release carries just the files they load with the toolkit's licence. Where the toolkit is absent the refusal names it:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "saved_root:.qetl.segment.ml.root;",
+    ".qetl.segment.ml.root:\"lib/not_here\";",
+    "absent:@[{.qetl.segment.ml.require `kmeans; \"\"};::;{x}];",
+    ".qetl.segment.ml.root:saved_root;",
+    "absent"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## Holding this notebook to its word",
+    "",
+    "`tests/qrun/test_worked_examples.py` runs every notebook in this folder on each change. The cell below turns the claims made above into checks."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "inf:curves first where (model`labels)=`informed;",
+    "spk:curves first where (model`labels)=`fast_reverting;",
+    "noi:curves first where (model`labels)=`noise;",
+    "tier_notional:(tier_prep`entities)`notional;",
+    "claims:(",
+    "    (\"the invented flow is marked out at 1s, 5s, 30s and 2m\";.qf.demo.flow_horizons~0D00:00:01 0D00:00:05 0D00:00:30 0D00:02:00);",
+    "    (\"each day holds sixty trades of each behaviour\";(((count each group behaviour_of exec distinct fill_id from today)`ins`spk`noi)~60 60 60) and ((count each group behaviour_of exec distinct fill_id from fit_flow)`ins`spk`noi)~60 60 60);",
+    "    (\"the shipped segmentation chooses k from 2 to 5 by silhouette\";(spec[`model;2]`k)~2 3 4 5);",
+    "    (\"every change to a part is a new config_id\";(count distinct ids)=count variants);",
+    "    (\"declaring the first again gives the first id back\";again~first ids);",
+    "    (\"the silhouette chose three segments, and recorded the choice\";(model[`k]=3) and (model[`ks]~2 3 4 5) and model[`silhouette]=max model`silhouettes);",
+    "    (\"each behaviour is in one segment, and no segment holds two\";(count check)=3);",
+    "    (\"informed, fast_reverting and noise are the names the curves earned\";(asc model`labels)~asc `informed`fast_reverting`noise);",
+    "    (\"each behaviour got its own name: ins informed, spk fast_reverting, noi noise\";(exec truth!label from 0!select label:first label by truth:behaviour_of fill_id from rows)[`ins`spk`noi]~`informed`fast_reverting`noise);",
+    "    (\"the informed curve keeps growing and is more than three units up at two minutes\";(all (1_ inf)>-1_ inf) and 3f<last inf);",
+    "    (\"the spike peaks early and has under a third of its peak left at the end\";((inf 0)<spk 0) and (last spk)<max[spk]%3f);",
+    "    (\"noise never moves half a unit\";all 0.5>abs noi);",
+    "    (\"a confidence is a share, and well separated flow is assigned with confidence over a half\";(all (rows[`confidence]>=0f) and rows[`confidence]<=1f) and 0.5<avg rows`confidence);",
+    "    (\"a fit window that reaches the window assigned is refused by name\";refusal like \"segment: look-ahead*\");",
+    "    (\"a trade whose curve runs into the window is left out of the fit, and only that one\";((.qetl.segment.fit_size[`public_trade_curve;fit_flow;2026.09.17D00:00:00])-.qetl.segment.fit_size[`public_trade_curve;late;2026.09.17D00:00:00])=1);",
+    "    (\"the model is the same for another day and for absurd moves\";((other`model_id)~run`model_id) and (wild`model_id)~run`model_id);",
+    "    (\"no row is assigned by a model fitted on its own window\";all (rows`fit_to)<=rows`period);",
+    "    (\"each tier holds the notionals its thresholds say\";(tiers`label)~?[tier_notional<6000f;`small;?[tier_notional<30000f;`medium;`large]]);",
+    "    (\"a recorded model reads back as fitted, and assigns the same\";(recorded~enlist run`model_id) and (loaded~model) and (.qetl.segment.assign[loaded;run`prep])~.qetl.segment.assign[model;run`prep]);",
+    "    (\"the toolkit's absence is refused by name\";absent like \"segment: model kmeans needs lib/ml*\"));",
+    "broken:claims[;0] where not claims[;1];",
+    "if[count broken; '\"notebook 9 no longer holds: \",\"; \" sv broken];",
+    "/ the segmentations this notebook declared are not part of the framework's",
+    ".qetl.segment.segmentations:(key[.qetl.segment.segmentations] where not key[.qetl.segment.segmentations] like \"nb_*\")#.qetl.segment.segmentations;",
+    "`claims_checked`all_hold!(count claims;1b)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## Where next",
+    "",
+    "- `src/etl/core/segment_registry.q` is the declaration and its validation, `segment_library.q` the registered entities, features, windows, models and labels, `segment_run.q` the fit and the assignment. A new feature, window or model is one `add_*` call.",
+    "- The same segmentation runs as a job: `hdb_flow_segment_backfill` fits on the week before each window of the HDB's `crypto_trade_markout` and writes `flow_segment`. `q scripts/examples/hdb_flow_segment_example.q` runs it on its fixture.",
+    "- Assigning in real time is the step after this one: the recorded model above is what a live job would read, and a trade can only use the horizons that have elapsed.",
+    "- `docs/guides/flow-segmentation.md` has the whole design, the statistics and the choices that were made."
+   ]
+  }
+ ]
+}

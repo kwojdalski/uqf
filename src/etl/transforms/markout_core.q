@@ -86,7 +86,7 @@
 \d .
 
 / The executions columns the core reads. clock is #1925's: `venue or `receipt.
-.qpipe.transform.markout_core.executions_in:([] source_time:`timestamp$(); venue:`symbol$(); sym:`symbol$(); side:`long$(); size:`float$(); price:`float$(); fill_id:`symbol$(); clock:`symbol$())
+.qpipe.transform.markout_core.executions_in:([] source_time:`timestamp$(); venue:`symbol$(); sym:`symbol$(); side:`long$(); size:`float$(); price:`float$(); fill_id:(); clock:`symbol$())
 
 / The market_data columns the core reads (#2288): each source's TOP OF BOOK, one row per snapshot, flat - the
 / level-0 bid and ask as floats - and the clock each is stamped on. No ladder: the core scores against the best
@@ -114,7 +114,7 @@
 .qpipe.transform.markout_core.long_key_cols:`kind`step
 
 / The core's result: one row per (execution, horizon, component).
-.qpipe.transform.markout_core.result:([] time:`timestamp$(); source_time:`timestamp$(); clock:`symbol$(); venue:`symbol$(); fill_id:`symbol$(); sym:`symbol$(); side:`long$(); size:`float$();
+.qpipe.transform.markout_core.result:([] time:`timestamp$(); source_time:`timestamp$(); clock:`symbol$(); venue:`symbol$(); fill_id:(); sym:`symbol$(); side:`long$(); size:`float$();
     horizon:`timespan$(); kind:`symbol$(); step:`long$(); price:`float$(); quote_ccy:`symbol$(); ref_t0:`float$(); ref_t1:`float$(); move:`float$(); quote_amount:`float$();
     rate:`float$(); rate_source:`symbol$(); rate_sym:`symbol$(); rate_time:`timestamp$(); report_amount:`float$();
     status:`symbol$(); config_id:`symbol$())
@@ -381,7 +381,7 @@
 / @param spec the validated spec
 / @param exe executions
 / @return a symbol per execution, null when it can be scored
-/ @eg last .qpipe.transform.markout_core.why[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec;([] source_time:2#2026.09.17D10:00:00; venue:`a`a; sym:`USDJPY`NOPE; side:1 1; size:2#1f; price:2#150f; fill_id:`x`y; clock:2#`venue)]  ->  `no_route
+/ @eg last .qpipe.transform.markout_core.why[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec;([] source_time:2#2026.09.17D10:00:00; venue:`a`a; sym:`USDJPY`NOPE; side:1 1; size:2#1f; price:2#150f; fill_id:(enlist "x";enlist "y"); clock:2#`venue)]  ->  `no_route
 .qpipe.transform.markout_core.why:{[domain;spec;exe]
     n:count exe;
     syms:distinct exe`sym;
@@ -390,7 +390,7 @@
     / the reasons, last to first, so the earliest that applies is the one left
     masks:(
         (`no_route; not routable);
-        (`no_identity; (null exe`fill_id) or null exe`venue);
+        (`no_identity; (0=count each exe`fill_id) or null exe`venue);
         (`no_time; null exe`source_time);
         (`no_clock; not (exe`clock) in .qpipe.transform.markout_core.clocks);
         (`bad_side; not (exe`side) in 1 -1);
@@ -405,7 +405,7 @@
 / @param spec the spec
 / @param exe executions
 / @return table fill_id, venue, reason
-/ @eg .qpipe.transform.markout_core.unscoreable[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec;([] source_time:enlist 2026.09.17D10:00:00; venue:`a; sym:`NOPE; side:1; size:1f; price:150f; fill_id:`x; clock:`venue)]  ->  ([] fill_id:enlist `x; venue:enlist `a; reason:enlist `no_route)
+/ @eg .qpipe.transform.markout_core.unscoreable[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec;([] source_time:enlist 2026.09.17D10:00:00; venue:`a; sym:`NOPE; side:1; size:1f; price:150f; fill_id:enlist enlist "x"; clock:`venue)]  ->  ([] fill_id:enlist enlist "x"; venue:enlist `a; reason:enlist `no_route)
 .qpipe.transform.markout_core.unscoreable:{[domain;spec;exe]
     spec:.qpipe.transform.markout_core.validate[domain;spec];
     w:.qpipe.transform.markout_core.why[domain;spec;exe];
@@ -415,7 +415,7 @@
 / The last delivery of each identity, in the order those deliveries arrived.
 / @param exe executions
 / @return executions, one per (venue; fill_id)
-/ @eg count .qpipe.transform.markout_core.last_delivery[([] venue:`a`a`b; fill_id:`x`x`x)]  ->  2
+/ @eg count .qpipe.transform.markout_core.last_delivery[([] venue:`a`a`b; fill_id:(enlist "x";enlist "x";enlist "x"))]  ->  2
 .qpipe.transform.markout_core.last_delivery:{[exe]
     $[0=count exe; exe; exe asc last each value group flip exe`venue`fill_id]}
 
@@ -720,16 +720,16 @@
 .qpipe.transform.markout_core.fixture_examples:{[]
     t:2026.09.17D10:00:00;
     bk:{[tm;sym;src;clk;bid;ask] ([] source_time:enlist tm; sym:enlist sym; source:enlist src; bid:enlist bid; ask:enlist ask; clock:enlist clk)};
-    fx_e:([] source_time:enlist t; venue:enlist `a; sym:enlist `USDJPY; side:enlist 1; size:enlist 1e6; price:enlist 150f; fill_id:enlist `fx1; clock:enlist `venue);
+    fx_e:([] source_time:enlist t; venue:enlist `a; sym:enlist `USDJPY; side:enlist 1; size:enlist 1e6; price:enlist 150f; fill_id:enlist "fx1"; clock:enlist `venue);
     fx_m:(bk[t-0D00:00:01;`USDJPY;`a;`venue;150f;150f]),(bk[t+0D00:00:09;`USDJPY;`a;`venue;150.05;150.05]);
-    cr_e:([] source_time:enlist t; venue:enlist `x; sym:enlist `$"BTC-USDT"; side:enlist 1; size:enlist 0.5; price:enlist 61998f; fill_id:enlist `cr1; clock:enlist `venue);
+    cr_e:([] source_time:enlist t; venue:enlist `x; sym:enlist `$"BTC-USDT"; side:enlist 1; size:enlist 0.5; price:enlist 61998f; fill_id:enlist "cr1"; clock:enlist `venue);
     cr_m:raze (bk[t-0D00:00:01;`$"BTC-USDT";`a;`venue;61990f;62010f];bk[t-0D00:00:01;`$"BTC-USDT";`b;`venue;61995f;62005f];
         bk[t+0D00:00:09;`$"BTC-USDT";`a;`venue;62010f;62030f];bk[t+0D00:00:09;`$"BTC-USDT";`b;`venue;62015f;62025f]);
-    eq_e:([] source_time:enlist t; venue:enlist `n; sym:enlist `ACME; side:enlist -1; size:enlist 100f; price:enlist 50.5; fill_id:enlist `eq1; clock:enlist `receipt);
+    eq_e:([] source_time:enlist t; venue:enlist `n; sym:enlist `ACME; side:enlist -1; size:enlist 100f; price:enlist 50.5; fill_id:enlist "eq1"; clock:enlist `receipt);
     eq_m:(bk[t-0D00:00:01;`ACME;`q;`receipt;49.75;50.25]),(bk[t+0D00:00:09;`ACME;`q;`receipt;50.5;51f]);
     / the expected rows share their columns; only the numbers differ
     row:{[d]
-        ([] time:2#d[`t]+0D00:00:10; source_time:2#d`t; clock:2#d`clock; venue:2#d`venue; fill_id:2#d`id; sym:2#d`sym; side:2#d`side; size:2#d`size;
+        ([] time:2#d[`t]+0D00:00:10; source_time:2#d`t; clock:2#d`clock; venue:2#d`venue; fill_id:2#enlist string d`id; sym:2#d`sym; side:2#d`side; size:2#d`size;
             horizon:2#0D00:00:10; kind:`total`execution; step:2#0; price:2#d`price; quote_ccy:2#d`qccy; ref_t0:2#d`r0; ref_t1:2#d`r1;
             move:d`moves; quote_amount:(d`size)*d`moves; rate:2#d`rate; rate_source:2#d`rsrc; rate_sym:2#d`rsym; rate_time:2#d`rtime;
             report_amount:(d`rate)*(d`size)*d`moves; status:2#`ok; config_id:2#.qpipe.transform.config_markout.id[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.validate[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec]])};

@@ -22,6 +22,12 @@
 / capped. Per-venue fill hazards and maker fees are the values in that
 / repository's config/default.yaml.
 / .
+/ PUBLIC TRADES (#3013). It also prints the market's own flow onto crypto_public_trades, as
+/ cryptorust's kdb-market-data-recorder does when its `trades_table` names that table: per tick, per
+/ market, a trade or none, an aggressor of +1 (buy, at the ask), -1 (sell, at the bid) or - one in ten -
+/ 0, an aggressor the venue did not report, priced at the mid, because a trade with no direction has no
+/ side of the spread to be at. They are independent of the fills above: public flow is everyone's, a fill is ours.
+/ .
 / WHAT IT DOES NOT EMIT. crypto_sim_fills. That table is the paper
 / strategy's own artifact - fills against a probabilistic model, carrying no
 / venue and no exchange id - and a position engine must never consume it.
@@ -110,6 +116,15 @@
 / pending, or one the HDB already holds.
 .qpipe.job.crypto_mock.run_id:`long$.z.p
 .qpipe.job.crypto_mock.last_id:.qpipe.job.crypto_mock.venues!(count .qpipe.job.crypto_mock.venues)#0
+
+/ The last public trade id issued, per venue, and the share of a tick's markets that print a public trade,
+/ the share of those with no aggressor, the aggressor draw above which a trade is a buy, and the size of a
+/ print as a fraction of the quote size (scaled by a draw, so prints differ).
+.qpipe.job.crypto_mock.last_trade_id:.qpipe.job.crypto_mock.venues!(count .qpipe.job.crypto_mock.venues)#0
+.qpipe.job.crypto_mock.trade_share:0.6
+.qpipe.job.crypto_mock.unknown_share:0.1
+.qpipe.job.crypto_mock.buy_above:0.55
+.qpipe.job.crypto_mock.print_fraction:0.1
 
 / ----------------------------------------------------------- FILL MODEL
 
@@ -220,7 +235,7 @@
 / @param size the filled size, base units
 / @param id the exchange fill id
 / @return the rows: source_time, sym, venue, side, trade_price, size, fee, fee_currency, exchange_fill_id
-/ @eg count .qpipe.job.crypto_mock.fill_rows[`binance_spot;`$"BTC-USDT";1;62000f;0.25;`x] -> 9
+/ @eg count .qpipe.job.crypto_mock.fill_rows[`binance_spot;`$"BTC-USDT";1;62000f;0.25;"x"] -> 9
 .qpipe.job.crypto_mock.fill_rows:{[venue;s;side;price;size;id]
     bps:.qpipe.job.crypto_mock.maker_fee_bps .qpipe.job.crypto_mock.venues?venue;
     (enlist .z.p; enlist s; enlist venue; enlist side; enlist price; enlist size;
@@ -262,7 +277,7 @@
 .qpipe.job.crypto_mock.next_id:{[venue]
     n:1+.qpipe.job.crypto_mock.last_id venue;
     .qpipe.job.crypto_mock.last_id[venue]:n;
-    `$string[venue],"-",string[.qpipe.job.crypto_mock.run_id],"-",string n}
+    string[venue],"-",string[.qpipe.job.crypto_mock.run_id],"-",string n}
 
 / Private: publish every fill decided for one market row.
 / @private
@@ -273,6 +288,46 @@
             .qpipe.job.crypto_mock.fill_rows[row`venue;row`sym;f 0;f 1;f 2;
                 .qpipe.job.crypto_mock.next_id[row`venue]]]}[row] each decided;
     count decided}
+
+/ Public trade ids are the venue's own text, `<venue>-t<run>-<n>`, unique across runs. A STRING (#3010).
+/ @private
+.qpipe.job.crypto_mock.next_trade_id:{[venue]
+    n:1+.qpipe.job.crypto_mock.last_trade_id venue;
+    .qpipe.job.crypto_mock.last_trade_id[venue]:n;
+    string[venue],"-t",string[.qpipe.job.crypto_mock.run_id],"-",string n}
+
+/ One tick's public trades from the market, given the draws: the shape cryptorust's recorder sends - one
+/ message of vectors, a row per trade, no `time`.
+/ .
+/ The draws are ARGUMENTS so a tick's rows can be asserted: (does this market print; an aggressor draw;
+/ a size draw), each one per market row. A draw below unknown_share is a trade with no aggressor (side 0, at
+/ the mid); otherwise a draw above buy_above is a buy at the ask, else a sell at the bid.
+/ @param mkt the market table
+/ @param draws (prints; aggressor; size), each as long as mkt
+/ @param ids one trade id string per printing market row, in order
+/ @return the rows: source_time, venue, sym, side, price, size, trade_id - none when nothing printed
+/ @eg count .qpipe.job.crypto_mock.trade_rows[.qpipe.job.crypto_mock.market;(6#1b;6#0.9;6#0.5);6#enlist "x"] -> 7
+.qpipe.job.crypto_mock.trade_rows:{[mkt;draws;ids]
+    m:mkt where draws 0;
+    u:(draws 1) where draws 0;
+    f:(draws 2) where draws 0;
+    dir:-1+(2*u>=.qpipe.job.crypto_mock.buy_above);
+    side:`long$(u>=.qpipe.job.crypto_mock.unknown_share)*dir;
+    skew:side*.qpipe.job.crypto_mock.half_spread;
+    px:(m`mid)*(1+skew);
+    unit:.qpipe.job.crypto_mock.quote_size .qpipe.job.crypto_mock.syms?m`sym;
+    sz:unit*.qpipe.job.crypto_mock.print_fraction*(0.5+f);
+    (count[m]#.z.p; m`venue; m`sym; side; px; sz; ids)}
+
+/ Print this tick's public trades onto crypto_public_trades, one message.
+/ @private
+.qpipe.job.crypto_mock.publish_trades:{[]
+    n:count .qpipe.job.crypto_mock.market;
+    prints:(n?1f)<.qpipe.job.crypto_mock.trade_share;
+    if[not any prints; :0];
+    ids:.qpipe.job.crypto_mock.next_trade_id each (.qpipe.job.crypto_mock.market`venue) where prints;
+    .qpipe.job.crypto_mock.publish[`crypto_public_trades;.qpipe.job.crypto_mock.trade_rows[.qpipe.job.crypto_mock.market;(prints;n?1f;n?1f);ids]];
+    count ids}
 
 / The timer period, written once: the declaration below uses it, and
 / tick_seconds is derived from it, so changing the period cannot leave the
@@ -293,6 +348,7 @@
         toxicity:.qpipe.job.crypto_mock.drift_toxicity each toxicity from .qpipe.job.crypto_mock.market;
     .qpipe.job.crypto_mock.publish[`crypto_book;.qpipe.job.crypto_mock.book_rows[.qpipe.job.crypto_mock.market]];
     .qpipe.job.crypto_mock.publish_fills[.qpipe.job.crypto_mock.tick_seconds] each .qpipe.job.crypto_mock.market;
+    .qpipe.job.crypto_mock.publish_trades[];
     }
 
 \d .
@@ -300,9 +356,9 @@
 .qetl.job.stream.define[`crypto_mock;`procname`subscribe_to`outputs`period`on_timer`note`state`ephemeral!(
     `cryptomock1;
     `symbol$();
-    `crypto_book`crypto_trades;
+    `crypto_book`crypto_trades`crypto_public_trades;
     .qpipe.job.crypto_mock.period;
     .qpipe.job.crypto_mock.on_timer;
-    "stands in for cryptorust's two kdb recorders. startwithall:0: start it INSTEAD of them, never as well as - it publishes onto the same two tables, and an invented ladder or fill must not interleave with a real one";
-    enlist `last_id;
-    "a demo feed's fill-id counter: a restart counts from zero again under a new run_id, so no id is reissued")];
+    "stands in for cryptorust's kdb recorders. startwithall:0: start it INSTEAD of them, never as well as - it publishes onto the same tables (crypto_book, crypto_trades and crypto_public_trades), and an invented ladder, fill or print must not interleave with a real one";
+    `last_id`last_trade_id;
+    "a demo feed's fill-id and trade-id counters: a restart counts from zero again under a new run_id, so no id is reissued")];

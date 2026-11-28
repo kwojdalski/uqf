@@ -159,7 +159,7 @@
 / @param spec the spec
 / @param exe executions
 / @return a boolean per execution
-/ @eg .qpipe.transform.fx_markout.scoreable[.qpipe.transform.fx_markout.default_spec;([] source_time:2#2026.09.17D10:00:00; venue:`a`a; sym:`EURUSD`BTCUSDT; side:1 1; size:2#1e6; price:1.1 2f; fill_id:`x`y; clock:2#`venue)]  ->  10b
+/ @eg .qpipe.transform.fx_markout.scoreable[.qpipe.transform.fx_markout.default_spec;([] source_time:2#2026.09.17D10:00:00; venue:`a`a; sym:`EURUSD`BTCUSDT; side:1 1; size:2#1e6; price:1.1 2f; fill_id:(enlist "x";enlist "y"); clock:2#`venue)]  ->  10b
 .qpipe.transform.fx_markout.scoreable:{[spec;exe]
     null .qpipe.transform.markout_core.why[.qpipe.transform.fx_domain.domain;.qpipe.transform.fx_markout.require_spec[spec];exe]}
 
@@ -168,7 +168,7 @@
 / @param spec the spec
 / @param exe executions
 / @return table fill_id, venue, reason
-/ @eg count .qpipe.transform.fx_markout.unscoreable[.qpipe.transform.fx_markout.default_spec;([] source_time:enlist 2026.09.17D10:00:00; venue:`a; sym:`BTCUSDT; side:1; size:1e6; price:1f; fill_id:`x; clock:`venue)]  ->  1
+/ @eg count .qpipe.transform.fx_markout.unscoreable[.qpipe.transform.fx_markout.default_spec;([] source_time:enlist 2026.09.17D10:00:00; venue:`a; sym:`BTCUSDT; side:1; size:1e6; price:1f; fill_id:enlist enlist "x"; clock:`venue)]  ->  1
 .qpipe.transform.fx_markout.unscoreable:{[spec;exe] .qpipe.transform.markout_core.unscoreable[.qpipe.transform.fx_domain.domain;spec;exe]}
 
 / Score executions against market_data at every horizon of the spec.
@@ -219,12 +219,12 @@
     (`inputs`expected!(
         `executions`market_data!(
             ([] source_time:enlist 2026.09.17D10:00:00; venue:enlist `a; sym:enlist `EURUSD; side:enlist 1;
-                size:enlist 1e6; price:enlist 1.1001; fill_id:enlist `x1; clock:enlist `venue);
+                size:enlist 1e6; price:enlist 1.1001; fill_id:enlist "x1"; clock:enlist `venue);
             ([] source_time:2026.09.17D09:59:59 2026.09.17D10:00:00.5 2026.09.17D10:00:05 2026.09.17D10:00:00.5 2026.09.17D10:00:08;
                 sym:5#`EURUSD; source:`a`a`a`b`b;
                 bid:1.0999 1.1004 1.1009 1.1003 1.1008f;
                 ask:1.1001 1.1006 1.1011 1.1007 1.1010f; clock:5#`venue));
-        ([] time:8#2026.09.17D10:00:10; source_time:8#2026.09.17D10:00:00; clock:8#`venue; venue:8#`a; fill_id:8#`x1; sym:8#`EURUSD; side:8#1; size:8#1e6;
+        ([] time:8#2026.09.17D10:00:10; source_time:8#2026.09.17D10:00:00; clock:8#`venue; venue:8#`a; fill_id:8#enlist "x1"; sym:8#`EURUSD; side:8#1; size:8#1e6;
             horizon:(4#0D00:00:01),4#0D00:00:10;
             kind:8#`total`execution`leg`residual; step:8#0 0 1 0; leg:8#``,`EURUSD,`;
             invert:8#0b; price:8#1.1001; price_t0:8#1.1001 1.1001 1.1 0n; price_t1:1.1005 1.1 1.1005 0n,1.10095 1.1 1.10095 0n;
@@ -236,12 +236,12 @@
      `inputs`expected!(
         `executions`market_data!(
             ([] source_time:enlist 2026.09.17D10:00:00; venue:enlist `a; sym:enlist `USDPLN; side:enlist -1;
-                size:enlist 1e6; price:enlist 3.99; fill_id:enlist `y1; clock:enlist `venue);
+                size:enlist 1e6; price:enlist 3.99; fill_id:enlist "y1"; clock:enlist `venue);
             ([] source_time:2026.09.17D09:59:59 2026.09.17D09:59:59 2026.09.17D10:00:00.5 2026.09.17D10:00:00.5 2026.09.17D10:00:08 2026.09.17D10:00:08;
                 sym:`EURUSD`EURPLN`EURUSD`EURPLN`EURUSD`EURPLN; source:6#`a;
                 bid:1.25 5.0 1.0 5.5 1.0 5.5f;
                 ask:1.25 5.0 1.0 5.5 1.0 5.5f; clock:6#`venue));
-        ([] time:10#2026.09.17D10:00:10; source_time:10#2026.09.17D10:00:00; clock:10#`venue; venue:10#`a; fill_id:10#`y1; sym:10#`USDPLN; side:10#-1; size:10#1e6;
+        ([] time:10#2026.09.17D10:00:10; source_time:10#2026.09.17D10:00:00; clock:10#`venue; venue:10#`a; fill_id:10#enlist "y1"; sym:10#`USDPLN; side:10#-1; size:10#1e6;
             horizon:(5#0D00:00:01),5#0D00:00:10;
             kind:10#`total`execution`leg`leg`residual; step:10#0 0 1 2 0; leg:10#``,`EURUSD`EURPLN,`;
             invert:10#00100b; price:10#3.99; price_t0:10#3.99 3.99 1.25 5 0n; price_t1:10#5.5 4 1 5.5 0n;

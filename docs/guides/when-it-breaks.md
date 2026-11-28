@@ -95,11 +95,14 @@ rows it returned and the milliseconds it took:
 
 `qsql_form` says how it was spelt: `qsql` is a query you can paste into q and
 run; `call` is the same query as a functional `?[...]`; `tree` is the whole
-parse tree, used when the query cannot be written as qSQL; a request to the
-gateway is described rather than rendered. The text is never cut. The target is
-the name of the process the query was sent to - never a handle, a host and port,
-a user or a password. A query that throws logs `query failed` with the error and
-still throws. With the switch off the framework does not render a query at all.
+parse tree, used when the query cannot be written as qSQL - an argument with no
+literal (an empty list, a general list, a table) stands in it as its value,
+never as a parameter's name; `lambda` is the function's text and its arguments,
+for a body that is more than one statement; a request to the gateway is
+described rather than rendered. The text is never cut. The target is the name of
+the process the query was sent to - never a handle, a host and port, a user or a
+password. A query that throws logs `query failed` with the error and still
+throws. With the switch off the framework does not render a query at all.
 
 ### 3. Fix the cause, then re-run the same command
 

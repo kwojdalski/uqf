@@ -1,0 +1,537 @@
+{
+ "qnb": 1,
+ "cells": [
+  {
+   "kind": "markdown",
+   "source": [
+    "# 5. How a markout reference finds its books",
+    "",
+    "A markout asks the market one question, over and over: *where did the reference stand at this instant?* Notebook 2 answered it with the as-of rule over a small table in memory. This notebook is about answering it against `market_data` as it is stored: date partitions that can run to tens of terabytes, which a markout must **never copy** into its heap.",
+    "",
+    "The ideas to take away:",
+    "",
+    "1. **The layout is a declaration.** A table's declared sort (`.qetl.plant.sorting`) says how its rows lie on disk. Every sort column but the last is an **equality key**, and the last is the **as-of column**. The search reads the order from there and names no column itself.",
+    "2. **The search is not `aj`, but it gives the same answer.** It finds each run of equality keys by galloping, then bisects the as-of column for every probe at once.",
+    "3. **A transform declares the columns it reads**, and the gather reads only those columns, only for the books that were matched, by their row number (`rid`).",
+    "4. **A condition is answered when the partition is written, not when it is read.** A declared condition such as `two_sided` gets a stored pointer column, `two_sided_rid`. The search jumps through the pointer instead of scanning for a book that passes.",
+    "5. **A date-only select stays mapped**, and anything more in the `where` copies.",
+    "",
+    "**To run it:** start `q` from the repository root, connect q-lint to that process, and use **Run All**. The last part writes a small HDB into a new temporary directory, maps it into this process, and deletes it at the end. Use a scratch q process: the cells define names in the root namespace, `market_data` among them."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "if[()~key `:src/init.q; '\"start q from the uqf repository root: this notebook loads src/init.q by a relative path\"];",
+    "if[`proc in key `; '\"this is a TorQ process: run this notebook in a scratch q process, not one that belongs to a stack\"];",
+    "\\l src/init.q",
+    "\\l src/etl/init.q",
+    "/ the message f[x] throws (or what it returns): every refusal below is shown by its words",
+    "refusal:{[f;arg] @[f;arg;{[e] e}]};",
+    "`plant_tables`declared_sorts!(count .qetl.plant.names[];count distinct exec table from .qetl.plant.sort_rules)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## The declared sort is the layout",
+    "",
+    "`src/etl/plant_tables.q` declares each table's sort beside the table, as columns in order with the attribute each gets. TorQ's end-of-day sort writes partitions in that order (from `scripts/torqconfig/sort.csv`), and so does uqf's own writer. Two tables declare one today:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "/ @grid",
+    "0!.qetl.plant.sort_rules"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "The search reads its order from this registry. The rule is the same for every table: all sort columns but the last are equality keys, and the last is the as-of column."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "/ @grid",
+    "orders:([] table:`market_data`crypto_book);",
+    "orders:update order:.qetl.mapped.order_of each table from orders;",
+    "update equality_keys:-1_'order, asof_column:last each order from orders"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "So a `market_data` book is found inside its `(sym; source)` run by `source_time`, and a `crypto_book` row inside its `(sym; venue)` run by `time`. A table that declares no sort has no order, and is refused by name:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "refusal[.qetl.mapped.order_of;`superbook]"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## A small market, arranged",
+    "",
+    "Seven books from two venues, written as a live buffer receives them, in time order. EURUSD on venue `a` withdraws its ask at 10:00:02 and its bid at 10:00:04. GBPUSD on `a` opens with no bid."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "book_rows:([] sym:`EURUSD`GBPUSD`EURUSD`EURUSD`EURUSD`EURUSD`GBPUSD; source:`a`a`b`a`b`a`a;",
+    "    source_time:2026.09.17D10:00:00 2026.09.17D10:00:00 2026.09.17D10:00:01 2026.09.17D10:00:02 2026.09.17D10:00:03 2026.09.17D10:00:04 2026.09.17D10:00:05;",
+    "    bid:1.1000 0n 1.0999 1.1001 1.1002 0n 1.2702; ask:1.1002 1.2703 1.1003 0n 1.1005 1.1004 1.2705; clock:7#`venue);",
+    "refusal[.qetl.mapped.require_arranged[`notebook;`market_data];book_rows]"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "The search does not sort what it is given. Sorting a mapped partition would copy it, so a table that is not in its declared order is refused, and sorting is left to the writer. A small table in memory, such as a live buffer or this one, is arranged by `.qetl.mapped.arrange`: sorted by the declared order, with `p#` on the first column."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "/ @grid",
+    "book:.qetl.mapped.arrange[`market_data;book_rows];",
+    "update row:i from book"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "Each `(sym; source)` is now one contiguous **run** of rows. `.qetl.mapped.runs` finds them. The first key's runs come from the `p#` attribute, and each later key's by binary search inside them, a few elements at a time:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "/ @grid",
+    ".qetl.mapped.runs[`market_data;book;`]"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## The search, and `aj`",
+    "",
+    "Four probes, one of them before any book:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "/ @grid",
+    "probes:([] sym:`EURUSD`EURUSD`GBPUSD`EURUSD; source:`a`b`a`a;",
+    "    source_time:2026.09.17D10:00:04.5 2026.09.17D10:00:04.5 2026.09.17D10:00:03 2026.09.17D09:59:59);",
+    "found:.qetl.mapped.asof[`market_data;book;probes];",
+    "found"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "For each probe, `.qetl.mapped.asof` returns the latest book of its run at or before the probe's time, under `quoted`. EURUSD on `a` at 10:00:04.5 gets the 10:00:04 book, which has no bid. The probe at 09:59:59 has no book at all. Each run is searched by bisection on `source_time`, with every probe's bisection in lockstep: about `log2` of the longest run's length rounds, one indexed read of the column per round.",
+    "",
+    "That is exactly what `aj` returns, keyed on the same three columns:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "by_aj:aj[`sym`source`source_time;probes;select sym, source, source_time, quoted:source_time, bid, ask from book];",
+    "(found`quoted`bid`ask)~by_aj`quoted`bid`ask"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "So why not just call `aj`? Because of what `aj` does to a **mapped** partition. Keyed on three columns against a table parted by `sym`, it groups each `sym`'s rows by `source` by copying that sym's columns into the heap for the call. `docs/architecture/markout-memory.md` records the measurement: at 100 million rows a day, the heap's high-water mark went from 64MB to 192MB around one `aj` of 200 probes, and the copy grows with the market. A two-key `aj` (`sym`, time) copies nothing, but it cannot tell one source from another. The search does the same join without either problem. (At the size this notebook can build in a few seconds, a sym's columns are too small for the copy to show, so it is not measured here.)",
+    "",
+    "## Another declared order, the same code",
+    "",
+    "Nothing in the search names `sym`, `source` or `source_time`. Here is a table in `crypto_book`'s declared order, `(sym; venue)` runs searched by `time`, with the same flat columns the search returns:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "venue_rows:([] sym:`BTCUSD`BTCUSD`ETHUSD`BTCUSD`ETHUSD; venue:`x`y`x`x`x;",
+    "    time:2026.09.17D10:00:00 2026.09.17D10:00:01 2026.09.17D10:00:02 2026.09.17D10:00:03 2026.09.17D10:00:04;",
+    "    bid:60000 60001 3000 60002 3001f; ask:60010 60011 3002 60012 3003f; clock:5#`venue);",
+    "venue_book:.qetl.mapped.arrange[`crypto_book;venue_rows];",
+    "venue_probes:([] sym:`BTCUSD`BTCUSD`ETHUSD; venue:`x`y`x; time:2026.09.17D10:00:02.5 2026.09.17D10:00:02.5 2026.09.17D10:00:05);",
+    "venue_found:.qetl.mapped.asof[`crypto_book;venue_book;venue_probes];",
+    "venue_aj:aj[`sym`venue`time;venue_probes;select sym, venue, time, quoted:time, bid from venue_book];",
+    "`runs`quoted`same_as_aj!(count .qetl.mapped.runs[`crypto_book;venue_book;`];venue_found`quoted;(venue_found`quoted`bid)~venue_aj`quoted`bid)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "{{q: count .qetl.mapped.runs[`crypto_book;venue_book;`]}} runs, three books found, and the same answer as `aj` keyed on `sym`, `venue`, `time`. The process that maps the partitions never loads the plant, so it is handed the order as a list of columns instead of a table name. `.qetl.mapped.order_of` takes either form.",
+    "",
+    "## A condition, declared on the table",
+    "",
+    "Some references want more than the latest book. They want the latest book **that is two-sided**. Scanning back for one is a loop over the window for each probe, and at this size that loop is the cost. So `market_data` declares the condition beside its sort, as a q expression over its flat columns:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "/ @grid",
+    "update reads:.qetl.plant.condition_reads'[table;expr], pointer:.qetl.plant.pointer_col each name from 0!.qetl.plant.conditions"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "The table also declares the condition's **pointer column**, `two_sided_rid`, in its own schema (long, after `rid`). When a partition is written, each row's pointer is set to the row number of **the latest row of the same run, at or before it, that passes the condition**, or null if there is none. `.qetl.mapped.pointer` computes it in one vectorised pass of two running maxima, with no loop over the rows. Every writer calls that one function: uqf's finish, TorQ's end-of-day sort and `uqs data check --apply`. For books in memory, `.qetl.mapped.with_pointers` makes the same pass:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "/ @grid",
+    "pointed:.qetl.mapped.with_pointers[`market_data;book;enlist `two_sided];",
+    "select row:i, sym, source, source_time, bid, ask, two_sided_rid from pointed"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "Rows 1 and 2 are one-sided, and they point back to row 0, the last two-sided book of their run. GBPUSD's first book is one-sided with nothing before it in its own run, so its pointer is null. A pointer never reaches into the run before it.",
+    "",
+    "## The search, jumping through the pointer",
+    "",
+    "A match on a condition needs a bound on how far back a book may be, `oldest`, so a two-sided book from an hour ago does not stand in for a fresh one-sided one. The search bisects to the latest book exactly as before, reads that book's pointer, and reads the as-of column at the pointer to apply the bound. That is a fixed number of reads per probe, however long the stretch of failing books."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "/ @grid",
+    "two_sided:enlist[`two_sided]!enlist 1b;",
+    "within_10s:.qetl.mapped.asof_where[`market_data;pointed;update oldest:source_time-0D00:00:10 from probes;`symbol$();two_sided];",
+    "within_3s:.qetl.mapped.asof_where[`market_data;pointed;update oldest:source_time-0D00:00:03 from probes;`symbol$();two_sided];",
+    "([] sym:probes`sym; source:probes`source; at:probes`source_time; latest:found`quoted; two_sided_10s:within_10s`quoted; two_sided_3s:within_3s`quoted)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "EURUSD on `a` at 10:00:04.5: the latest book (10:00:04) is one-sided, so with a 10-second bound the answer is the 10:00:00 book, at bid {{q: within_10s[`bid] 0}}. With a 3-second bound that book is too old and there is no answer. Venue `b`'s latest book is already two-sided, so both bounds give 10:00:03. GBPUSD at 10:00:03 has only its one-sided opening book, so its pointer is null and there is no answer.",
+    "",
+    "Each answer is checked against a scan: the latest two-sided book of the run, inside the window."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "scan_window:{[t;p] {[t;q] w:select from t where sym=q`sym, source=q`source, source_time<=q`source_time, source_time>=q`oldest, not null bid, not null ask;",
+    "    $[count w; last w`source_time; 0Np]}[t] each p};",
+    "`ten_seconds`three_seconds!((within_10s`quoted)~scan_window[book;update oldest:source_time-0D00:00:10 from probes];(within_3s`quoted)~scan_window[book;update oldest:source_time-0D00:00:03 from probes])"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "The search never scans. It **trusts the pointer**, and a wrong pointer shows that. Point row 2 at row 1, a one-sided book, and the search returns row 1:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "lying:update two_sided_rid:@[two_sided_rid;2;:;1] from pointed;",
+    "liar:.qetl.mapped.asof_where[`market_data;lying;update oldest:source_time-0D00:00:10 from probes;`symbol$();two_sided];",
+    "`quoted`bid`ask!(liar[`quoted] 0;liar[`bid] 0;liar[`ask] 0)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "That is why the pointer is written by **one** function, and why `uqs data check` recomputes a partition's pointers and names any column that disagrees (`.qetl.mapped.pointers.reason`). A match on a condition without the bound is refused, naming what it needs:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "refusal[{.qetl.mapped.asof_where[`market_data;pointed;probes;`symbol$();two_sided]};::]"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## A reference variant that matches",
+    "",
+    "A markout's reference is a declared **variant**: a SELECT (which books), a TRANSFORM (a price from one book) and a COMBINE (one price across venues). Variant #1, `best_top`, is every venue's latest book, its level-0 sides, and the best bid and ask across venues. Register the same thing with a `two_sided` match and a 30-second staleness, then price EURUSD at 10:00:04.5 both ways:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    ".qetl.reference.register[`nb_two_sided;`venues`stale`offset`transform`combine`match!(`all;0D00:00:30;0D;`top;`best;two_sided)];",
+    "price:{[v] first (.qetl.reference.at[v;book;0D00:00:30;enlist `EURUSD;enlist 2026.09.17D10:00:04.5;enlist `venue])`same};",
+    "/ @grid",
+    "([] variant:`best_top`nb_two_sided),'(price each `best_top`nb_two_sided)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "Under `best_top`, venue `a`'s latest book has an ask and no bid, so it sets the best ask, {{q: price[`best_top]`ask}}, and venue `b` sets the bid. Under `nb_two_sided`, venue `a` contributes its last two-sided book instead (1.1000 / 1.1002), so the best ask is {{q: price[`nb_two_sided]`ask}} and the mid moves from {{q: price[`best_top]`mid}} to {{q: price[`nb_two_sided]`mid}}.",
+    "",
+    "## Refusals: what a match and a transform may name",
+    "",
+    "A match may name exactly two kinds of column: an equality key of the sort, or a declared condition with the value `1b`. Anything else is refused when the variant is registered, by name:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "/ @grid",
+    "tried:`undeclared_condition`stored_column`condition_not_1b!(",
+    "    refusal[{.qetl.reference.register[`nb_wide;`venues`stale`offset`transform`combine`match!(`all;0D00:00:30;0D;`top;`best;enlist[`wide]!enlist 1b)]};::];",
+    "    refusal[{.qetl.reference.register[`nb_bid;`venues`stale`offset`transform`combine`match!(`all;0D00:00:30;0D;`top;`best;enlist[`bid]!enlist 1.1)]};::];",
+    "    refusal[{.qetl.reference.register[`nb_not;`venues`stale`offset`transform`combine`match!(`all;0D00:00:30;0D;`top;`best;enlist[`two_sided]!enlist 0b)]};::]);",
+    "([] tried:key tried; refused_with:value tried)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "A condition nobody declared has no pointer, and answering it would mean scanning the window for every probe. Declaring one is a table edit and a migration, and that is the point. The registry refuses a condition whose pointer column the table does not carry:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "refusal[{.qetl.plant.condition[`market_data;`wide;\"(ask-bid)<0.0002\"]};::]"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "A transform declares the `market_data` columns it reads, its `needs`. A column the table does not store is refused at registration:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "refusal[{.qetl.reference.add_transform[`nb_mid;`bid`mid_px;(`symbol$())!();{[rows;unused_params] ([] bid:rows`mid_px; ask:rows`mid_px)}]};::]"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## Declared columns: what a transform reads",
+    "",
+    "The registered transforms and what they declare. A transform whose `needs` hold a ladder reads **depth**. It cannot run over the flat books a search returns, so it runs once over a gathered slice that carries the ladders."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "/ @grid",
+    "names:key .qetl.reference.transforms;",
+    "([] transform:names; needs:{(.qetl.reference.transform x)`needs} each names; reads_depth:{.qetl.reference.reads_depth (.qetl.reference.transform x)`needs} each names)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## On disk: a partition, its row numbers and its pointers",
+    "",
+    "Now the real layout. The next cell writes two days of `market_data`, a quiet 2,000 books the day before and 200,000 on 17 September. It writes them the way a partition is finished:",
+    "",
+    "- the flat top derived from the ladders by `.qetl.plant.with_flat`, the one place a mapping gets it, so a quarter of the books have no bid;",
+    "- sorted by the declared order, with `p#` on `sym`;",
+    "- the rows numbered and the pointers written by the writer's own step, `.qetl.io.assign_row_ids`.",
+    "",
+    "Then it maps the HDB into this process with `.Q.lo`, without changing the working directory."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "day:2026.09.17;",
+    "hdb:hsym `$first system \"mktemp -d\";",
+    "pairs:`EURUSD`GBPUSD`USDJPY`AUDUSD`USDCAD;",
+    "day_books:{[d;n]",
+    "    system \"S 7\";",
+    "    t:(`timestamp$d)+n?86400000000000;",
+    "    px:1+n?1f;",
+    "    quoted_bid:0<n?4;",
+    "    rows:([] time:t; sym:n?pairs; source:n?`a`b`c`d; market:n#`fx; source_time:t;",
+    "        bid_prices:?[quoted_bid;enlist each px;n#enlist `float$()]; bid_sizes:?[quoted_bid;n#enlist enlist 1e6;n#enlist `float$()];",
+    "        ask_prices:enlist each px+0.0002; ask_sizes:n#enlist enlist 1e6; clock:n#`venue);",
+    "    `sym`source`source_time xasc .qetl.plant.with_flat rows};",
+    "write_day:{[root;d;n]",
+    "    part:` sv root,(`$string d),`market_data`;",
+    "    part set .Q.en[root;day_books[d;n]];",
+    "    @[part;`sym;`p#];",
+    "    .qetl.io.assign_row_ids[part;`market_data];",
+    "    part};",
+    "written:write_day[hdb;;]'[day-1 0;2000 200000];",
+    "rid_of:{[part] get hsym `$(-1_string part),\"/rid\"};",
+    ".Q.lo[hdb;0b;0b];",
+    "`partitions`rows`rid_is_position`pointers_hold!(count written;count market_data;",
+    "    (til 200000)~rid_of last written;\"\"~.qetl.mapped.pointers.reason[last written;`market_data])"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "{{q: count market_data}} rows over two partitions. In the day's partition the `rid` column is the row's position, and a check of the stored pointers (`.qetl.mapped.pointers.reason`, the one `uqs data check` runs) finds nothing wrong.",
+    "",
+    "## The gather: the matched books, and only the columns declared",
+    "",
+    "A batch of reference variants is priced in three steps. First, each distinct SELECT is searched once, which returns the books and their `rid`s. Then the books are deduplicated. Then the columns the variants' transforms declare are read **once, through the rids**. `.qetl.mapped.gather` runs where the partitions are mapped. Here it gets 200 probes between noon and one o'clock, one SELECT group (every venue, a `two_sided` match within a minute), and the columns `micro` declares beyond the flat top, plus `market`:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "gather_probes:([] sym:200?pairs; time:(`timestamp$day)+43200000000000+200?3600000000000);",
+    "extra:`market`bid_sizes`ask_sizes;",
+    "reads_before:.qetl.mapped.depth_reads;",
+    "gathered:.qetl.mapped.gather`order`probes`read_from`skew`groups`cols!(.qetl.mapped.market_order[];gather_probes;(`timestamp$day)-1D;1;",
+    "    enlist (`all;0D;two_sided;0D00:01:00);extra);",
+    "slice:gathered`slice;",
+    "`books`rows_read`counter_moved`columns!(count slice;gathered`reads;.qetl.mapped.depth_reads-reads_before;cols slice)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "{{q: count slice}} distinct books, and {{q: gathered`reads}} rows of the extra columns read: one per book, which the gather checks before it returns. The slice holds the flat top the search returned (with `rid` and `date`) and exactly the three columns asked for. The other ladders, `bid_prices` and `ask_prices`, were never read.",
+    "",
+    "The check, done the expensive way: copy the day's two-sided books into memory, `aj` the probes against them venue by venue, and keep the books no more than a minute old. It is the same set of books:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "d_books:select sym, source, source_time, bid, ask from market_data where date=day, not null bid, not null ask;",
+    "expanded:ungroup update source:count[i]#enlist `a`b`c`d from select sym, source_time:time from gather_probes;",
+    "by_scan:select from aj[`sym`source`source_time;expanded;update quoted:source_time from d_books] where not null quoted, quoted>=source_time-0D00:01:00;",
+    "(`sym`source`source_time xasc distinct select sym, source, source_time:quoted from by_scan)~`sym`source`source_time xasc distinct select sym, source, source_time from slice"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## Memory: a date-only select stays mapped",
+    "",
+    "This is the rule the whole design rests on. Select a partition's columns with the date and **nothing else** in the `where`, and q hands back the columns still mapped from disk. Add any other constraint, and q materialises a copy of every column it names. `.Q.w[]` shows the difference in the heap:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "heap:{[] `long$(.Q.w[])`used};",
+    "/ nothing left from a previous Run All: the measurement is of these selects alone",
+    "date_only:beyond:();",
+    ".Q.gc[];",
+    "h0:heap[];",
+    "date_only:select sym, source, source_time, bid, ask, clock from market_data where date=day;",
+    "mapped_added:heap[]-h0;",
+    ".Q.gc[];",
+    "h1:heap[];",
+    "beyond:select sym, source, source_time, bid, ask, clock from market_data where date=day, sym in `EURUSD`GBPUSD;",
+    "copied_added:heap[]-h1;",
+    "`date_only_rows`date_only_heap_added`beyond_rows`beyond_heap_added!(count date_only;mapped_added;count beyond;copied_added)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "The date-only select of all {{q: count date_only}} rows added {{q: mapped_added}} bytes to the heap. The select of fewer rows, {{q: count beyond}} of them, with a `sym in` beside the date, added {{q: copied_added}}. At tens of terabytes the first is the only one that can be run. So none of the markout sources selects `market_data` with a `where` beyond the date, and `scripts/gates/check.py markout-mapped` refuses a markout file that does.",
+    "",
+    "The search runs on the mapped selection as it stands, and still gives what `aj` gives:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "day_probes:([] sym:200?pairs; source:200?`a`b`c`d; source_time:(`timestamp$day)+43200000000000+200?3600000000000);",
+    "on_disk:.qetl.mapped.asof[`market_data;date_only;day_probes];",
+    "on_disk_aj:aj[`sym`source`source_time;day_probes;select sym, source, source_time, quoted:source_time, bid, ask from date_only];",
+    "`still_mapped`same_as_aj!(`p~attr date_only`sym;(on_disk`quoted`bid`ask)~on_disk_aj`quoted`bid`ask)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## Holding this notebook to its word",
+    "",
+    "`tests/qrun/test_worked_examples.py` runs every notebook in this folder on each change. The cell below turns the claims made above into checks, and then deletes the temporary HDB."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "no_bid:avg null date_only`bid;",
+    "claims:(",
+    "    (\"market_data and crypto_book both declare a sort\";all `crypto_book`market_data in exec table from .qetl.plant.sort_rules);",
+    "    (\"market_data's equality keys are sym, source and its as-of column source_time\";(`sym`source`source_time~.qetl.mapped.order_of `market_data) and `sym`venue`time~.qetl.mapped.order_of `crypto_book);",
+    "    (\"a table with no declared sort is refused by name\";(refusal[.qetl.mapped.order_of;`superbook]) like \"mapped: superbook declares no sort order*\");",
+    "    (\"an unsorted table is refused, never sorted\";(refusal[.qetl.mapped.require_arranged[`notebook;`market_data];book_rows]) like \"notebook: input is not arranged*the core never sorts or copies it\");",
+    "    (\"arrange sorts by the declared order and puts p# on sym\";(`p~attr book`sym) and (book`sym`source`source_time)~(`sym`source`source_time xasc book_rows)`sym`source`source_time);",
+    "    (\"the small market has three runs\";(3=count .qetl.mapped.runs[`market_data;book;`]) and (0 3 5~exec lo from .qetl.mapped.runs[`market_data;book;`]));",
+    "    (\"the search finds 10:00:04, 10:00:03, 10:00:00 and nothing\";(found`quoted)~2026.09.17D10:00:04 2026.09.17D10:00:03 2026.09.17D10:00:00 0Np);",
+    "    (\"the 10:00:04 book has no bid\";null found[`bid] 0);",
+    "    (\"the search gives what aj gives\";(found`quoted`bid`ask)~by_aj`quoted`bid`ask);",
+    "    (\"the same code searches crypto_book's order: three runs, aj's answer\";(3=count .qetl.mapped.runs[`crypto_book;venue_book;`]) and ((venue_found`quoted)~2026.09.17D10:00:00 2026.09.17D10:00:01 2026.09.17D10:00:04) and (venue_found`quoted`bid)~venue_aj`quoted`bid);",
+    "    (\"market_data declares two_sided, reading bid and ask, pointer two_sided_rid\";(enlist[`two_sided]~exec name from .qetl.plant.conditions where table=`market_data) and (`bid`ask~.qetl.plant.condition_reads[`market_data;\"(not null bid) & not null ask\"]) and `two_sided_rid~.qetl.plant.pointer_col `two_sided);",
+    "    (\"the pointers are 0 0 0 3 4 null 6\";(pointed`two_sided_rid)~0 0 0 3 4 0N 6);",
+    "    (\"within 10 seconds: 10:00:00 at bid 1.1, 10:00:03, nothing, nothing\";((within_10s`quoted)~(2026.09.17D10:00:00;2026.09.17D10:00:03;0Np;0Np)) and 1.1=within_10s[`bid] 0);",
+    "    (\"within 3 seconds the first has no answer, venue b still 10:00:03\";(within_3s`quoted)~(0Np;2026.09.17D10:00:03;0Np;0Np));",
+    "    (\"both windows equal a scan\";(within_10s`quoted)~scan_window[book;update oldest:source_time-0D00:00:10 from probes]);",
+    "    (\"a lying pointer is followed: the one-sided 10:00:02 book comes back\";(2026.09.17D10:00:02~liar[`quoted] 0) and null liar[`ask] 0);",
+    "    (\"a condition without its bound is refused, naming oldest\";(refusal[{.qetl.mapped.asof_where[`market_data;pointed;probes;`symbol$();two_sided]};::]) like \"mapped: a match on two_sided needs the probes' oldest*\");",
+    "    (\"best_top: ask 1.1004 from venue a, mid 1.1003\";(1e-12>abs 1.1004-price[`best_top]`ask) and (1e-12>abs 1.1002-price[`best_top]`bid) and 1e-12>abs 1.1003-price[`best_top]`mid);",
+    "    (\"nb_two_sided: ask 1.1002, mid 1.1002\";(1e-12>abs 1.1002-price[`nb_two_sided]`ask) and 1e-12>abs 1.1002-price[`nb_two_sided]`mid);",
+    "    (\"an undeclared condition in a match is refused by name\";(tried`undeclared_condition) like \"reference: nb_wide: match on wide, which is neither a declared condition (two_sided) nor an equality key (sym, source)*\");",
+    "    (\"a stored column that is no key and no condition is refused\";(tried`stored_column) like \"reference: nb_bid: match on bid, which is neither a declared condition*\");",
+    "    (\"a condition must be 1b\";(tried`condition_not_1b) like \"reference: nb_not: match on condition two_sided must be 1b*\");",
+    "    (\"none of the refused variants was registered\";not any `nb_wide`nb_bid`nb_not in key .qetl.reference.variants);",
+    "    (\"a condition without its pointer column is refused\";(refusal[{.qetl.plant.condition[`market_data;`wide;\"(ask-bid)<0.0002\"]};::]) like \"condition: market_data has no column wide_rid*\");",
+    "    (\"a transform reading a column market_data lacks is refused\";(refusal[{.qetl.reference.add_transform[`nb_mid;`bid`mid_px;(`symbol$())!();{[rows;unused_params] ([] bid:rows`mid_px; ask:rows`mid_px)}]};::]) like \"reference: transform nb_mid reads mid_px, which the market table does not have*\");",
+    "    (\"top reads bid and ask and no depth; micro reads depth\";(`bid`ask~(.qetl.reference.transform `top)`needs) and (not .qetl.reference.reads_depth `bid`ask) and .qetl.reference.reads_depth (.qetl.reference.transform `micro)`needs);",
+    "    (\"about a quarter of the day's books have no bid\";(0.2<no_bid) and no_bid<0.3);",
+    "    (\"mapping the HDB left the working directory at the repository root\";not ()~key `:src/init.q);",
+    "    (\"the HDB: 202,000 rows in two partitions, rid the position, pointers holding\";(2=count written) and (202000=count market_data) and ((til 200000)~rid_of last written) and \"\"~.qetl.mapped.pointers.reason[last written;`market_data]);",
+    "    (\"the gather read one row per distinct book, and the counter says so\";(0<count slice) and (gathered[`reads]=count slice) and (gathered[`reads]=.qetl.mapped.depth_reads-reads_before) and (count slice)=count distinct select date, rid from slice);",
+    "    (\"every gathered book is two-sided\";all (not null slice`bid) & not null slice`ask);",
+    "    (\"the slice holds the flat top, rid, date and exactly the columns asked\";(asc cols slice)~asc `sym`source`source_time`bid`ask`clock`rid`date,extra);",
+    "    (\"the gathered books are the scan's\";(`sym`source`source_time xasc distinct select sym, source, source_time:quoted from by_scan)~`sym`source`source_time xasc distinct select sym, source, source_time from slice);",
+    "    (\"a date-only select added under 64KB to the heap\";mapped_added<65536);",
+    "    (\"a where beyond the date copied: over 1MB added, for fewer rows\";(copied_added>1000000) and (count beyond)<count date_only);",
+    "    (\"the date-only selection is still parted, and the search on it is aj's answer\";(`p~attr date_only`sym) and (on_disk`quoted`bid`ask)~on_disk_aj`quoted`bid`ask));",
+    "system \"rm -rf \",1_string hdb;",
+    "broken:claims[;0] where not claims[;1];",
+    "if[count broken; '\"notebook 5 no longer holds: \",\"; \" sv broken];",
+    "`claims_checked`all_hold!(count claims;1b)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## Where next",
+    "",
+    "- **The design and its numbers:** `docs/architecture/markout-memory.md`. It covers the layout, compression, reference variants at scale, and the measurements at up to 100 million rows a day.",
+    "- **The code:** `src/etl/core/mapped_books.q` (the search), `mapped_pointers.q` (the writers' pointer pass), `mapped_depth.q` (the gather), `reference_variant.q` and `variant_run.q` (variants, one and many), and `src/etl/plant_registry.q` (`.qetl.plant.sorting`, `.qetl.plant.condition`).",
+    "- **The tests that hold it:** `tests/q/test_mapped_match.q` (the pointer and the search against a scan, over three declared orders), `tests/q/test_variant_columns.q` (declared columns through the gather), and `tests/q/run_mapped_heap.q` (the heap at a size of your choosing).",
+    "- **Migrating an HDB:** `uqs data check` lists the partitions missing the flat top, `rid` or a pointer, and `uqs data check --apply` writes them."
+   ]
+  }
+ ]
+}

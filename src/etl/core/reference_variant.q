@@ -36,7 +36,8 @@
 / timespan), offset (a timespan the instant is moved EARLIER by), transform and combine (registered names).
 .qetl.reference.keys:`venues`stale`offset`transform`combine
 
-/ A variant may also carry `params`, the transform's parameters (a quantity, a number of levels), and `match`, the conditions the
+/ A variant may also carry `params`, the parameters of its transform (a quantity, a number of levels) and of its combine (venue weights, a
+/ trailing window - add_combine), and `match`, the conditions the
 / matched book must meet. The stored definition always has both, and the `needs` of its transform, completed: a changed default, a
 / changed list of columns or a changed condition is a changed variant (and so a changed config_id).
 .qetl.reference.stored:`venues`stale`offset`transform`combine`params`needs`match
@@ -106,6 +107,44 @@
     best_ask:@[n#0n;g`tid;:;?[(g`a)=0w;0n;g`a]];
     ([] bid:best_bid; ask:best_ask; mid:?[null best_bid;0n;0.5*(best_bid+best_ask)])}
 
+/ PARAMETERISED COMBINES: name -> a dictionary of `reads`, `defaults`, `check` and `fn`. A plain combine above is {[tid;px;n]} and
+/ knows nothing but the prices; one that weights venues needs to know WHICH venue each book is, and one that reads traded volume
+/ needs the instant and the sym too. So it declares them, as a transform declares its columns (`needs`): `reads` is a subset of
+/ `source` (the book's venue), `sym` and `at` (the instant the book was matched to, offset already applied), and `fold` hands the
+/ combine px with exactly those columns beside bid, ask and w. `defaults` is the combine's parameter dictionary, completed by a
+/ variant's `params` beside its transform's (a key may belong to one only); `check` is {[who;params]} and refuses a parameter set
+/ in words; `fn` is {[tid;px;n;params]} and returns what a plain combine does. The names are the DECLARED order's own: the market
+/ order's second column is read as the venue, whatever it is called there. A plain combine is untouched by all of this, so every
+/ variant that uses one prices bit for bit as before.
+.qetl.reference.combine_specs:(`symbol$())!()
+
+/ Register a parameterised combine.
+/ @param name the combine's name
+/ @param reads what its px carries beyond bid, ask and w: a subset of `source`sym`at
+/ @param defaults the parameter dictionary (symbol keys); a variant may override a key, never add one
+/ @param check {[who;params]} that throws a refusal naming who when the completed parameters are not acceptable
+/ @param fn {[tid;px;n;params]} returning a table bid, ask, mid of n rows
+/ @return name
+/ @throws error when reads names anything but source, sym and at, or the defaults are not a symbol-keyed dictionary
+/ @eg .qetl.reference.add_combine[`eg_best;`symbol$();(`symbol$())!();{[who;params] ::};{[tid;px;n;params] .qetl.reference.combines[`best][tid;px;n]}]  ->  `eg_best
+.qetl.reference.add_combine:{[name;reads;defaults;check;fn]
+    if[count bad:(),reads except `source`sym`at; '"reference: combine ",string[name]," reads ",(", " sv string bad),", which a combine is never given - it may read source, sym and at"];
+    if[not (99h=type defaults) and 11h=abs type key defaults; '"reference: a combine's defaults must be a dictionary of symbol to value"];
+    .qetl.reference.combine_specs[name]:enlist `reads`defaults`check`fn!((),reads;defaults;check;fn);
+    .qetl.reference.combines[name]:{[tid;px;n] '"reference: a parameterised combine is run through .qetl.reference.folded"};
+    name}
+
+/ A combine's parameters: the dictionary of a parameterised combine's defaults, or empty for a plain one.
+/ @param combine a registered combine's name
+/ @return its defaults
+/ @eg .qetl.reference.combine_defaults `best  ->  (`symbol$())!()
+.qetl.reference.combine_defaults:{[combine] $[combine in key .qetl.reference.combine_specs; (first .qetl.reference.combine_specs combine)`defaults; (`symbol$())!()]}
+
+/ LADDER COMBINES (reference_consolidated.q, #3002): name -> `fn`check, for a combine that reads every venue's LADDERS at an
+/ instant rather than the transform's reduced bid, ask and w. It is also registered in `combines` (as a stub that refuses a direct
+/ call), so a variant names it like any other; `folded` hands it the ladders grouped by instant, and `complete` runs its `check`.
+.qetl.reference.ladder_combines:(`symbol$())!()
+
 / The registered variants: name -> its definition, enlisted so the dictionary stays general.
 .qetl.reference.variants:(`symbol$())!()
 
@@ -125,7 +164,11 @@
     if[not $[-16h=type def`offset; def[`offset]>=0D; 0b]; '"reference: ",string[name],"'s offset must be a timespan of zero or more"];
     if[not (def`transform) in key .qetl.reference.transforms; '"reference: ",string[name],"'s transform ",string[def`transform]," is not registered"];
     if[not (def`combine) in key .qetl.reference.combines; '"reference: ",string[name],"'s combine ",string[def`combine]," is not registered"];
-    want:(.qetl.reference.transform def`transform)`defaults;
+    tdef:(.qetl.reference.transform def`transform)`defaults;
+    cdef:.qetl.reference.combine_defaults def`combine;
+    if[count both:(key tdef) inter key cdef; '"reference: ",string[name],"'s transform ",string[def`transform]," and combine ",string[def`combine]," both take the parameter ",", " sv string both];
+    want:tdef,cdef;
+    if[(def`combine) in key .qetl.reference.ladder_combines; (first .qetl.reference.ladder_combines def`combine)[`check][name;def]];
     given:$[`params in key def; def`params; (`symbol$())!()];
     / an empty dictionary of any key type is no parameters
     if[(99h=type given) and 0=count given; given:(`symbol$())!()];
@@ -135,8 +178,10 @@
     / the order is read only for a match that has conditions: a variant without one registers wherever the tree loads
     given_match:$[`match in key def; def`match; (`symbol$())!()];
     if[(99h=type given_match) and 0=count given_match; given_match:(`symbol$())!()];
+    full_params:want,given;
+    if[(def`combine) in key .qetl.reference.combine_specs; (first .qetl.reference.combine_specs def`combine)[`check][name;full_params]];
     match:.qetl.mapped.require_match[`$"reference: ",string name;$[count given_match; .qetl.mapped.market_order[]; `symbol$()];.qetl.mapped.stored;.qetl.mapped.market_conditions[];given_match];
-    (`venues`stale`offset`transform`combine#def),`params`needs`match!(want,given;(.qetl.reference.transform def`transform)`needs;match)}
+    (`venues`stale`offset`transform`combine#def),`params`needs`match!(full_params;(.qetl.reference.transform def`transform)`needs;match)}
 
 / Register a variant.
 / @param name the variant's name, a non-null symbol
@@ -214,9 +259,19 @@
 / @return `same`any!(table bid, ask, mid; table bid, ask, mid), one row per target
 / @eg (.qetl.reference.folded[.qetl.reference.def `best_top;([] tid:enlist 0; clock:enlist `venue; tclock:enlist `venue);([] bid:enlist 1.5; ask:enlist 2.5);1]`same)`mid  ->  enlist 2f
 .qetl.reference.folded:{[def;j;px;n]
+    / a combine that reads ladders is handed them, grouped by instant (reference_consolidated.q)
+    if[(def`combine) in key .qetl.reference.ladder_combines; :.qetl.reference.ladder_fold[def;j;px;n]];
     rows:([] tid:j`tid; clock:j`clock; target:j`tclock; bid:px`bid; ask:px`ask);
     if[`w in cols px; rows:update w:px`w from rows];
     comb:.qetl.reference.combines def`combine;
+    if[(def`combine) in key .qetl.reference.combine_specs;
+        reads:(first .qetl.reference.combine_specs def`combine)`reads;
+        o:.qetl.mapped.market_order[];
+        / the books carry the declared order's names: the second column is the venue, the last the instant
+        given:`source`sym`at!(o 1;o 0;last o);
+        rows:rows,'flip reads!j given reads;
+        fn:(first .qetl.reference.combine_specs def`combine)`fn;
+        comb:fn[;;;def`params]];
     same:select from rows where clock=target;
     `same`any!(comb[same`tid;same;n];comb[rows`tid;rows;n])}
 

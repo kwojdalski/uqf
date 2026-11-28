@@ -30,7 +30,7 @@
 /   fee          what the venue charged, in fee_ccy. Zero for FX, whose
 /                feed prices the spread into the fill instead.
 /   fee_ccy      null where there is no fee
-/   fill_id      the venue's own id where there is one, null otherwise; an
+/   fill_id      the venue's own id (a string, #3010) where there is one, empty otherwise; an
 /                order's id for a filled order
 /   book         the desk book a fill is booked to, null where the source
 /                has none - only `orders` carries it
@@ -114,7 +114,7 @@
 .qpipe.job.executions.from_orders:{[batch]
     fs:.qpipe.job.executions.filled_status;
     select source_time:time, sym, venue:.qpipe.job.executions.fx_venue, side, size, price,
-        fee:0f, fee_ccy:`, fill_id:`$string order_id, book, product, clock:`receipt from batch where order_status=fs}
+        fee:0f, fee_ccy:`, fill_id:.qetl.coerce.id_text each order_id, book, product, clock:`receipt from batch where order_status=fs}
 
 / The rows executions is about to publish, held to the clock rule (#1925):
 / every row says whose clock its source_time is. A row that does not is a
@@ -138,10 +138,10 @@
     enlist `inputs`expected!(
         (enlist `trades)!enlist ([] time:2026.09.17D10:00:00 2026.09.17D10:00:01;
             sym:`EURUSD`USDJPY; side:1 -1; trade_price:1.085 149.5; size:1e6 5e5;
-            pip_factor:.qf.px.pip_factor `EURUSD`USDJPY; fill_id:`fx1`fx2);
+            pip_factor:.qf.px.pip_factor `EURUSD`USDJPY; fill_id:("fx1";"fx2"));
         ([] source_time:2026.09.17D10:00:00 2026.09.17D10:00:01; sym:`EURUSD`USDJPY;
             venue:`fx`fx; side:1 -1; size:1e6 5e5; price:1.085 149.5; fee:0 0f;
-            fee_ccy:``; fill_id:`fx1`fx2; book:``; product:``; clock:`receipt`receipt)))];
+            fee_ccy:``; fill_id:("fx1";"fx2"); book:``; product:``; clock:`receipt`receipt)))];
 
 .qetl.transform.define[`executions_from_crypto_trades;`inputs`output`fn`examples!(
     (enlist `crypto_trades)!enlist .qpipe.job.executions.crypto_trades;
@@ -152,11 +152,11 @@
             source_time:2026.09.17D10:00:01.500 0Np;
             sym:2#`$"BTC-USDT"; venue:2#`binance_spot; side:-1 1;
             trade_price:62000 62001f; size:0.25 0.5; fee:15.5 31f;
-            fee_currency:2#`USDT; exchange_fill_id:`$("binance_spot-1";"binance_spot-2"));
+            fee_currency:2#`USDT; exchange_fill_id:("binance_spot-1";"binance_spot-2"));
         ([] source_time:2026.09.17D10:00:01.500 2026.09.17D10:00:03; sym:2#`$"BTC-USDT";
             venue:2#`binance_spot; side:-1 1; size:0.25 0.5;
             price:62000 62001f; fee:15.5 31f; fee_ccy:2#`USDT;
-            fill_id:`$("binance_spot-1";"binance_spot-2"); book:2#`; product:2#`;
+            fill_id:("binance_spot-1";"binance_spot-2"); book:2#`; product:2#`;
             clock:`venue`receipt)))];
 
 / A cancelled order is dropped; the filled ones keep their book and product.
@@ -171,7 +171,7 @@
             order_status:`filled`cancelled`filled);
         ([] source_time:2026.09.17D10:00:00 2026.09.17D10:00:02; sym:`EURUSD`USDJPY;
             venue:`fx`fx; side:1 1; size:1e6 5e5; price:1.085 149.5; fee:0 0f;
-            fee_ccy:``; fill_id:`1`3; book:`london`newyork; product:`spot`fwd; clock:`receipt`receipt)))];
+            fee_ccy:``; fill_id:(enlist "1";enlist "3"); book:`london`newyork; product:`spot`fwd; clock:`receipt`receipt)))];
 
 / on_fail `hold: the check throws, so the whole batch is withheld either way.
 .qetl.job.stream.normalize[`executions;`procname`output`input`start_with_all`note`check`on_fail!(

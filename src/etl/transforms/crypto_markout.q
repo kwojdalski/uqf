@@ -117,12 +117,12 @@
 / @param rows the core's result rows
 / @param fees table venue, fill_id, fee, fee_ccy
 / @return the rows with markout_bps, fee_quote, fee_bps, markout_net_bps appended
-/ @eg cols .qpipe.transform.crypto_markout.measures[0#.qpipe.transform.markout_core.result;([] venue:`symbol$(); fill_id:`symbol$(); fee:`float$(); fee_ccy:`symbol$())]  ->  (cols .qpipe.transform.markout_core.result),`markout_bps`fee_quote`fee_bps`markout_net_bps
+/ @eg cols .qpipe.transform.crypto_markout.measures[0#.qpipe.transform.markout_core.result;([] venue:`symbol$(); fill_id:(); fee:`float$(); fee_ccy:`symbol$())]  ->  (cols .qpipe.transform.markout_core.result),`markout_bps`fee_quote`fee_bps`markout_net_bps
 .qpipe.transform.crypto_markout.measures:{[rows;fees]
     / the empty case joins the column dictionaries: `,'` of two empty tables is () on PeachQ
     if[0=count rows; :flip (flip rows),flip ([] markout_bps:`float$(); fee_quote:`float$(); fee_bps:`float$(); markout_net_bps:`float$())];
     f:2!select venue, fill_id, fee, fee_ccy from fees;
-    j:f (rows`venue),'rows`fill_id;
+    j:f flip rows`venue`fill_id;
     fq:.qpipe.transform.crypto_markout.fee_quote[rows`sym;rows`price;j`fee;j`fee_ccy];
     bps:10000*(rows`move)%rows`price;
     fbps:10000*fq%(rows`size)*rows`price;
@@ -136,7 +136,7 @@
 / @param md market_data, with clock
 / @return the core's rows, then markout_bps, fee_quote, fee_bps, markout_net_bps
 / @throws error when the spec is refused by the core
-/ @eg count .qpipe.transform.crypto_markout.score[`horizons`report_ccy`rate_timing!(enlist 0D00:00:10;`USD;`execution);([] source_time:`timestamp$(); venue:`symbol$(); sym:`symbol$(); side:`long$(); size:`float$(); price:`float$(); fill_id:`symbol$(); clock:`symbol$(); fee:`float$(); fee_ccy:`symbol$());0#.qpipe.transform.markout_core.market_data_in]  ->  0
+/ @eg count .qpipe.transform.crypto_markout.score[`horizons`report_ccy`rate_timing!(enlist 0D00:00:10;`USD;`execution);([] source_time:`timestamp$(); venue:`symbol$(); sym:`symbol$(); side:`long$(); size:`float$(); price:`float$(); fill_id:(); clock:`symbol$(); fee:`float$(); fee_ccy:`symbol$());0#.qpipe.transform.markout_core.market_data_in]  ->  0
 .qpipe.transform.crypto_markout.score:{[spec;exe;md]
     spec:.qpipe.transform.markout_core.validate[.qpipe.transform.crypto_markout.domain;spec];
     r:.qpipe.transform.markout_core.score[.qpipe.transform.crypto_markout.domain;spec;exe;md];
@@ -153,6 +153,8 @@
 / it with a change to resolve or convert.
 .qpipe.transform.crypto_markout.revision:`crypto_r1
 
-.qpipe.transform.crypto_markout.domain:`resolve`convert`keys`name`revision`datasets!(.qpipe.transform.crypto_markout.resolve;.qpipe.transform.crypto_markout.convert;`symbol$();`crypto;.qpipe.transform.crypto_markout.revision;enlist `crypto_markout)
+/ datasets: crypto_markout (our own fills) and crypto_trade_markout (public trades, #3013) are scored under this one
+/ domain and the same spec, so one configuration snapshot explains both and each is listed under it.
+.qpipe.transform.crypto_markout.domain:`resolve`convert`keys`name`revision`datasets!(.qpipe.transform.crypto_markout.resolve;.qpipe.transform.crypto_markout.convert;`symbol$();`crypto;.qpipe.transform.crypto_markout.revision;`crypto_markout`crypto_trade_markout)
 
 \d .

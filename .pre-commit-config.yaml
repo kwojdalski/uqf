@@ -264,6 +264,13 @@ repos:
         pass_filenames: false
         files: '\.q$|^scripts/gates/(check|policy/registry_enlist)\.py$'
 
+      - id: symbol-ids
+        name: Check no plant column named like an id is declared a symbol
+        entry: uv run python scripts/gates/check.py symbol-ids
+        language: system
+        pass_filenames: false
+        files: '^src/etl/plant_tables\.q$|^scripts/gates/(check|policy/symbol_ids)\.py$'
+
       # Reads every file under src/, scripts/, sidecars/, web/, python/,
       # lib/ and tests/ for a variable read or produced, and the page itself.
       - id: env-reference

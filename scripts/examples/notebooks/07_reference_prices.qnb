@@ -1,0 +1,259 @@
+{
+ "qnb": 1,
+ "cells": [
+  {
+   "kind": "markdown",
+   "source": [
+    "# 7. Reference prices: one rule per instant",
+    "",
+    "A markout computes the market's reference on the fly and throws it away. A **reference price** is the same question asked for its own sake - *where did the market stand on this instrument?* - answered under a rule that may change with the clock, and **kept**, in its own table, `reference_price`, independent of any markout.",
+    "",
+    "This notebook takes the job apart in one scratch q process: the definition and its rule table, the refusals that guard it, a regime switch at midnight, the three ways a price is produced (`every`), what a missing venue gives, and the table that comes out. The calculation is `src/etl/core/refprice.q`; the live job `reference_price` and its backfill `hdb_reference_price_backfill` both run it, so a row from one is the row from the other.",
+    "",
+    "The ideas to take away:",
+    "",
+    "1. A definition is an instrument, a time zone and a **rule table**. Each instant falls under **exactly one** rule - and that is proved when you declare it, not hoped for.",
+    "2. A window across a regime change is priced wholly by the rule of its **end** instant.",
+    "3. A missing venue is **null**, never another venue's price - unless the rule names a fallback.",
+    "",
+    "**To run it:** start `q` from the repository root, connect q-lint to that process, and use **Run All**. Use a scratch q process: it refuses to run inside a TorQ one."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "if[()~key `:src/init.q; '\"start q from the uqf repository root: this notebook loads src/init.q by a relative path\"];",
+    "if[`proc in key `; '\"this is a TorQ process: run this notebook in a scratch q process, not one that belongs to a stack\"];",
+    "setenv[`UQF_STATUS_DIR;first system \"mktemp -d\"];",
+    "\\l src/init.q",
+    "\\l src/etl/init.q",
+    "/ a second Run All starts as a new process would: no definition of an earlier run is left",
+    "rp_old:key .qetl.refprice.defs;",
+    "`.qetl.refprice.defs set (`symbol$())!();",
+    "`.qetl.reference.policies set (key[.qetl.reference.policies] except `$\"refprice.\",/:string rp_old)#.qetl.reference.policies;",
+    "rp_gone:key[.qetl.reference.variants] where string[key .qetl.reference.variants] like \"refprice.*\";",
+    "`.qetl.reference.variants set (key[.qetl.reference.variants] except rp_gone)#.qetl.reference.variants;",
+    "\"ready\""
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## The definition",
+    "",
+    "The example is a weekend/weekday regime. At the weekend only one venue, `binance_spot`, is trusted, and its price is the **time-weighted mid of the last two seconds**, produced once a second. On weekdays the price is the **micro-price of the consolidated book** (every venue's ladders merged, `consolidated_micro`), produced on every book change. Time is UTC unless the definition says otherwise (`tz`).",
+    "",
+    "A rule has `days`, a half-open time of day `[from, to)`, `venues`, a `method` (a registered reference variant for the price *at* the instant, or `twap_mid`, `median_mid`, `ewma_mid` over a trailing `window`) and `every`."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    ".qetl.reference.register[`consolidated_micro;`venues`stale`offset`transform`combine!(`all;`spec;0D;`ladders;`consolidated_micro)];",
+    "rp_rules:([] rule_id:`weekend`weekday; days:(`sat`sun;`weekdays); from:(00:00;00:00); to:(24:00;24:00);",
+    "    venues:(`binance_spot;`all); method:`twap_mid`consolidated_micro; window:(0D00:00:02;0D); every:(0D00:00:01;0D));",
+    "rp_rules"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    ".qetl.refprice.define[`btc_ref;`sym`tz`rules!(`BTC;`UTC;rp_rules)];",
+    "rp_def:.qetl.refprice.def `btc_ref;",
+    "rp_def`rules"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "The definition's `config_id` is its **version**, content-addressed: **{{q: rp_def`config_id}}**. Change any rule and it changes; two definitions never share one."
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## Coverage is proved at declaration",
+    "",
+    "Every instant of the week must fall under exactly one rule. The proof is the reference-policy engine's, run over every boundary the rules declare - so a gap of half an hour is found, not sampled past."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "rp_weekdays_only:update days:`weekdays from rp_rules where rule_id=`weekday;",
+    "rp_gap:@[{.qetl.refprice.define[`gapped;`sym`rules!(`BTC;x)]};delete from rp_weekdays_only where rule_id=`weekend;{[e] e}];",
+    "rp_overlap:@[{.qetl.refprice.define[`clashing;`sym`rules!(`BTC;x)]};update days:`all from rp_rules where rule_id=`weekday;{[e] e}];",
+    "(rp_gap;rp_overlap)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "With no weekend rule: **{{q: rp_gap}}**. With a weekday rule that covers every day: **{{q: rp_overlap}}**. Nothing was registered by either: {{q: not any `gapped`clashing in key .qetl.refprice.defs}}."
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## The regime switch at 00:00 UTC",
+    "",
+    "Two venues' books across Friday night into Saturday (2026-09-18 and 19). `binance_spot` quotes every second; `venue_b` quotes twice on Friday and once more just after midnight."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "rp_t:{[s] 2026.09.18D23:59:58+\"n\"$1000000000*s};",
+    "rp_src:`binance_spot`venue_b`binance_spot`venue_b`binance_spot`binance_spot`venue_b`binance_spot;",
+    "rp_bid:100 101 102 103 104 106 107 108f; rp_ask:102 103 104 105 106 108 109 110f;",
+    "rp_bsz:1 2 1 2 1 1 2 1f; rp_asz:3 1 3 1 3 3 1 3f;",
+    "rp_books:.qetl.mapped.arrange[`sym`source`source_time;([] sym:8#`BTC; source:rp_src; market:.qetl.venue.market_of rp_src;",
+    "    source_time:rp_t 0 0.5 1 1.5 2 3 3 4; bid:rp_bid; ask:rp_ask; clock:8#`venue;",
+    "    bid_prices:enlist each rp_bid; bid_sizes:enlist each rp_bsz; ask_prices:enlist each rp_ask; ask_sizes:enlist each rp_asz)];",
+    "rp_rows:.qetl.refprice.rows[`btc_ref;.qetl.refprice.memory rp_books;rp_t 0;rp_t 7];",
+    "rp_rows"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "Friday's four rows are the **weekday** rule's: every venue's book changes, priced by the micro-price of the consolidated book - the best bid and best ask across the venues in force, each weighted by the size quoted at the other - {{q: (select from rp_rows where rule=`weekday)`mid}}. Venue_b's 101/103 at 00:00:00.5 moves the best bid to 101 (size 2) and leaves the best ask at binance's 102 (size 3): (101 x 3 + 102 x 2) / 5 = 101.4. From 00:00:00 the **weekend** rule takes over: one row a second, the twap of `binance_spot` alone - {{q: (select from rp_rows where rule=`weekend)`mid}}. `venue_b`'s books on Saturday never enter.",
+    "",
+    "The row at **00:00:00** is the interesting one: its window is `[23:59:58, 00:00:00]`, which starts on Friday. It is priced wholly by the rule of its *end* instant - `binance_spot`'s books only, weighted by how long each stood - **{{q: first (select from rp_rows where rule=`weekend)`mid}}**, with `venue_b`'s Friday books left out. A window is never split between two methods."
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## `every`: events, a grid, a throttle",
+    "",
+    "The same two venues' books, three ways of producing a price. **Events** (the default, `0D`): a row at every book change on the rule's venues. A **grid**: a row at every multiple of the interval from midnight, priced by the state at or before the tick - and null when the books are stale. **Throttled**: on change, at most one row per interval - the last change in it."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "rp_s:2026.09.17D10:00:00;",
+    "rp_at:{[s] 2026.09.17D10:00:00+\"n\"$1000000000*s};",
+    "rp_b:.qetl.mapped.arrange[`sym`source`source_time;([] sym:12#`BTC; source:`x`y`x`x`y`y`x`y`x`y`x`x;",
+    "    source_time:rp_at 0.5 1 3 9 9 14 21 22 24 31 38 75; bid:100 101 100.5 99 98 99 100 100.5 100.5 97 97.5 96f;",
+    "    ask:102 103 102.5 101 100 101 102 102.5 102.5 99 99.5 98f; clock:12#`venue)];",
+    "rp_one:{[r] flip (key r)!enlist each value r};",
+    "rp_mode:{[nm;extra] .qetl.refprice.define[nm;`sym`rules!(`BTC;rp_one @[`days`from`to`venues`method`window`every`stale!(`all;00:00;24:00;`all;`best_top;0D;0D;0D00:00:07);key extra;:;value extra])];",
+    "    .qetl.refprice.rows[nm;.qetl.refprice.memory rp_b;rp_s;rp_s+0D00:01:30]};",
+    "rp_events:rp_mode[`rp_events;()!()];",
+    "rp_grid:rp_mode[`rp_grid;enlist[`every]!enlist 0D00:00:10];",
+    "rp_throttled:rp_mode[`rp_throttled;enlist[`throttle]!enlist 0D00:00:10];",
+    "`events`grid`throttled!(rp_events`source_time;rp_grid`source_time;rp_throttled`source_time)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "Events: **{{q: count rp_events}}** rows, one at each of the twelve book changes except where two venues share an instant (10:00:09). Grid: **{{q: count rp_grid}}** rows, a tick every ten seconds from 10:00:00 - and the price is null at {{q: count rp_grid where null rp_grid`mid}} of them, where no book is fresh within the staleness (the first, before any book; the last of the quiet minute). Throttled: **{{q: count rp_throttled}}** rows, the last change in each ten-second interval that saw one."
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## Missing data is null, not another venue's price",
+    "",
+    "A rule that trusts only venue `x` gets null when `x` has no recent book - even while `y` is quoting. Declare a `fallback` and the rule uses it, and only it, when its own venues give nothing."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "rp_m:.qetl.mapped.arrange[`sym`source`source_time;([] sym:3#`BTC; source:`x`y`y; source_time:rp_at 0 0 20; bid:100 200 201f; ask:102 202 203f; clock:3#`venue)];",
+    "rp_only:`days`from`to`venues`method`window`every`stale!(`all;00:00;24:00;`x;`best_top;0D;0D00:00:10;0D00:00:05);",
+    "rp_run:{[nm;r] .qetl.refprice.define[nm;`sym`rules!(`BTC;rp_one r)]; .qetl.refprice.rows[nm;.qetl.refprice.memory rp_m;rp_s;rp_s+0D00:00:30]};",
+    "rp_strict:rp_run[`rp_strict;rp_only];",
+    "rp_fb:rp_run[`rp_fb;@[rp_only;`fallback;:;`y]];",
+    "`strict`with_fallback!(rp_strict`mid;rp_fb`mid)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "Ticks at 10:00:00, :10 and :20. Without a fallback: **{{q: rp_strict`mid}}** - `x` quoted once and went stale, and `y`'s 200s never stand in. With `y` as the fallback: **{{q: rp_fb`mid}}** - `x`'s own price while it is fresh, nothing at :10 (`y` is stale too), and `y`'s at :20."
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## The output",
+    "",
+    "One table for every definition: the instant (`source_time`), `sym`, `definition`, the prices, the **`rule`** that produced the row and the **`config_id`** of the definition's version. (The plant stamps its own `time` on a published row; the instant a price is *for* is `source_time`.)"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "cols rp_rows"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "The rows of the example carry rules {{q: distinct rp_rows`rule}} and one `config_id`, {{q: first distinct rp_rows`config_id}} - the definition's. Redefine it with another window and its history, recomputed by `hdb_reference_price_backfill`, carries another."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "rp_def2:.qetl.refprice.define[`btc_ref;`sym`rules!(`BTC;update window:0D00:00:03 from rp_rules where method=`twap_mid)];",
+    "rp_new_id:(.qetl.refprice.def `btc_ref)`config_id;",
+    "rp_new_id"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## Holding this notebook to its word",
+    "",
+    "`tests/qrun/test_worked_examples.py` runs every notebook in this folder on each change. The cell below turns the claims made above into checks."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "rp_fri:select from rp_rows where rule=`weekday;",
+    "rp_sat:select from rp_rows where rule=`weekend;",
+    "claims:(",
+    "    (\"a gap is refused by name\";rp_gap like \"*no rule covers BTC on sat 00:00-24:00\");",
+    "    (\"an overlap is refused by name\";rp_overlap like \"*tie at priority 0 for BTC*\");",
+    "    (\"neither was registered\";not any `gapped`clashing in key .qetl.refprice.defs);",
+    "    (\"Friday is the micro-price of the consolidated book: 100.5, 101.4, 102.5, 103.4\";all 1e-9>abs (rp_fri`mid)-100.5 101.4 102.5 103.4);",
+    "    (\"the weekend is a one-venue twap, one row a second\";((rp_sat`mid)~102 104 106 108 109f) and (rp_sat`source_time)~rp_t 2 3 4 5 6);",
+    "    (\"the straddling window is the end instant's rule\";(first rp_sat`rule)=`weekend);",
+    "    (\"events are the distinct book times\";(rp_events`source_time)~asc distinct rp_at 0.5 1 3 9 9 14 21 22 24 31 38 75);",
+    "    (\"a grid is ninety seconds in tens, null where stale\";((rp_grid`source_time)~rp_at 10*til 9) and (null first rp_grid`mid) and 0<count where null rp_grid`mid);",
+    "    (\"a throttle keeps the last change of each interval\";(rp_throttled`source_time)~rp_at 9 14 24 38 75);",
+    "    (\"no fallback, no other venue's price\";(rp_strict`mid)~(101f;0n;0n));",
+    "    (\"a fallback is used only where the rule's own give none\";(rp_fb`mid)~(101f;0n;202f));",
+    "    (\"the output's columns\";(cols rp_rows)~`source_time`sym`definition`bid`ask`mid`rule`config_id);",
+    "    (\"every Friday row came from the weekday rule, every Saturday row from the weekend rule\";((rp_fri`rule)~4#`weekday) and (rp_sat`rule)~5#`weekend);",
+    "    (\"the switch is at 00:00 UTC: no weekday row at or after it, no weekend row before it\";(all (rp_fri`source_time)<2026.09.19D00:00:00) and all (rp_sat`source_time)>=2026.09.19D00:00:00);",
+    "    (\"the straddling window's price is binance_spot's alone: bid 101, ask 103\";((first rp_sat`bid)=101f) and (first rp_sat`ask)=103f);",
+    "    (\"grid timestamps are multiples of ten seconds from midnight\";all 0=(\"j\"$(rp_grid`source_time)-`timestamp$`date$first rp_grid`source_time) mod 10000000000);",
+    "    (\"the grid is null at the first tick and at the last four\";((rp_grid`source_time) where null rp_grid`mid)~rp_at 0 50 60 70);",
+    "    (\"prose counts: events 11, grid 9, throttled 5\";(11=count rp_events) and (9=count rp_grid) and 5=count rp_throttled);",
+    "    (\"one config_id on every row, the definition's\";(distinct rp_rows`config_id)~enlist rp_def`config_id);",
+    "    (\"a changed rule is a new config_id\";rp_new_id<>rp_def`config_id));",
+    "broken:claims[;0] where not claims[;1];",
+    "if[count broken; '\"notebook 7 no longer holds: \",\"; \" sv broken];",
+    "`claims_checked`all_hold!(count claims;1b)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## Where next",
+    "",
+    "- **Define your own:** `.qetl.refprice.define[name;spec]` - the rule table's columns are in the header of `src/etl/core/refprice.q`; `docs/guides/reference-prices.md` is the guide.",
+    "- **Live and history:** the streaming job `reference_price` produces rows as books arrive; `hdb_reference_price_backfill` recomputes a range from the HDB with the same core, under the same key.",
+    "- **The window reads:** `docs/architecture/markout-memory.md` - why a window costs the rows in it, never the market."
+   ]
+  }
+ ]
+}

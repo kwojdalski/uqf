@@ -291,6 +291,58 @@ in `tests/q/test_reference_starter.q`. New transforms and combines are
 `.qetl.reference.add_transform` / an entry in `.qetl.reference.combines`
 (`reference_library.q`).
 
+**Venue-weighted and anti-spoof reference mids (#3017).** Two COMBINES that
+weight the venues rather than the books. A plain combine is `{[tid;px;n]}` and
+sees only prices; these are *parameterised*: registered with
+`.qetl.reference.add_combine` they declare what they read beyond bid, ask and
+`w` (`source`, `sym`, `at` - the book's venue, its sym and the instant it was
+matched to, offset applied) and carry their own parameters, completed by a
+variant's `params` beside its transform's (a key belongs to one only) and
+checked at registration. A plain combine is not touched, so every variant that
+uses one is bit for bit what it was; its stored definition has no new key.
+
+- `venue_wmean`, `params`: `weights` (venue -> float, positive, summing to 1,
+  `other` allowed) and `min_weight` in (0;1\]. `other` is split equally among
+  the live venues the weights do not name. A missing venue (stale, absent, or
+  without the side) is dropped and the live weights renormalised, but only while
+  the declared weight that is live is at least `min_weight`; below it the price
+  is null, so "Binance down" never quietly becomes an okx price. Each of bid,
+  ask and mid is held to the rule separately: a one-sided venue still counts for
+  the side it quotes. Default: one `other` weight - an equal mean.
+- `anti_spoof`, `params`: `trades` (table name, default `crypto_public_trades`),
+  `window`, `half_life`, `min_volume`, `cap`. A venue weighs the volume that
+  traded on it in `[at - window, at]`, each trade counting
+  `size x exp(-age / half_life)`; a venue that only shows size has no trades and
+  no weight. Below `min_volume` of decayed volume (over the venues with a price)
+  the price is null, never a fallback to displayed size. `cap` (default 1)
+  limits one venue's share; the excess goes to the others by weight, and an
+  instant with too few venues that traded for the cap to hold (fewer than 1 /
+  cap) is null.
+
+The trades are read like market_data: from the table's declared sort (sym,
+venue, ..., clock) by two bisections per (sym, venue) run, only the window's
+rows touched, no where beyond the date, no copy of a column
+(`tests/q/run_mapped_heap.q measure_trades`, KDB-X, 1,000 probes: 9,328 B of
+heap at 200 and at 2,000 (sym, venue) runs; the same trades selected with a
+where beyond the date, 4 MB and then 34 MB).
+
+Two things that would otherwise be silently wrong are refused instead:
+
+- **Clock.** The window ends at the book's as-of time (`source_time`, the
+  venue's own clock), so the trades must be sorted on that same column: a table
+  bisected on the plant's receipt `time` would cut the window short by the
+  venue's latency. A trades table whose declared sort does not end in the
+  market's as-of column is refused by name, at registration when the plant
+  declares it and at first use otherwise. `crypto_public_trades` therefore has
+  to be declared sorted (sym, venue, source_time).
+- **Midnight.** A day's partition is registered with
+  `.qetl.reference.add_trades[name;date;table]` (the date-only select of the
+  mapped partition), one call per date. A window is priced only when every date
+  it touches is registered; otherwise the price is null - never the price of the
+  part of the window that is held - and `.qetl.reference.unpriced` lists the
+  sym, instant and reason of the last pricing. A day with no trades must be
+  registered empty. Persistence weighting is a later issue.
+
 **Configuration.** Each variant has its own `config_id`: the id of the snapshot
 `config_markout` records for the spec naming it
 (`.qpipe.transform.markout_variants.ids`, `pin`). Variant #1 adds nothing to its
@@ -330,6 +382,56 @@ With ten times the market (2,000,000 rows a day) the gather is 1,959 books and
 684,592 B at every variant count. With three distinct offsets (three SELECT
 groups) it is 1,800 books at every count: the gather grows with the distinct
 SELECTs, never with the variants.
+
+### Consolidated-book combines (#3002)
+
+A transform reduces ONE book to a bid, an ask and a weight, so no combine sees
+two venues' depth together. A **ladder combine** does: the transform `ladders`
+passes each matched book's ladders through, and the combine receives them
+grouped by instant (`src/etl/core/reference_consolidated.q`). **Consolidated**
+means the venues' ladders merged into one book:
+
+- `consolidated_micro`: the micro-price of the cross-venue touch (highest bid
+  anywhere, lowest ask anywhere, the size at each summed over every venue
+  quoting exactly that price). It always lies inside the tradeable touch, which
+  a per-venue micro-price does not (A bid 100 x9 / ask 100.2 x1 gives 100.18
+  while B offers 100.1 x3; consolidated: 100.075).
+- `consolidated_vwap`: the ladders merged, a buy filled off the asks cheapest
+  first, a sell off the bids dearest first; `bid` is the sell price, `ask` the
+  buy price, `mid` their midpoint. Asks A 1@100.0, 2@100.5; B 2@100.1, 2@100.6:
+  buying 3 is 100.067 consolidated, against 100.267-100.30 from per-venue VWAPs
+  combined.
+
+```q
+.qetl.reference.register[`cvwap_5;`venues`stale`offset`transform`combine`params!(
+    `all;`spec;0D;`ladders;`consolidated_vwap;`qty`crossed`max_instants!(5f;`null;2000))]
+```
+
+The parameters are the transform `ladders`': `qty` (VWAP only), `crossed`
+(`` `null `` default or `` `as_is ``), `invert` (`0b`) and `max_instants`
+(default 2000). Each rule is a refusal, or a null with a reason that
+`.qetl.reference.reasons` returns, never a guess (the transform `ladders`
+declares `bid`, `ask`, the four ladders and `market`, so a live buffer must
+carry them and the gather reads them by rid):
+
+  | rule                          | what happens                                                                                                                                                                                                                                                                                                                                 |
+  | ---                           | ---                                                                                                                                                                                                                                                                                                                                          |
+  | staleness                     | the variant's SELECT filters each venue's book BEFORE merging; a stale venue is not in the book                                                                                                                                                                                                                                              |
+  | different `market`            | a venue list spanning two markets is refused at registration; with `` `all `` an instant whose books span two is null, `mixed_market` (the book's own `market` column, which the transform `ladders` declares among its `needs`; a venue list is judged by `venue_market.q`)                                                                 |
+  | depth                         | a quantity the merged levels cannot fill is null on that side, `insufficient_depth`; never extrapolated                                                                                                                                                                                                                                      |
+  | crossed consolidated touch    | `crossed` `` `null `` (default): the instant is null, `crossed`; `` `as_is ``: the formulas run on it                                                                                                                                                                                                                                        |
+  | no book / one side            | null, `no_books` / `one_sided`                                                                                                                                                                                                                                                                                                               |
+  | inverted pairs                | `invert:1b` inverts every ladder: prices `1/p`, bids become asks and the reverse, sizes become size x price; quantity is then in the other currency                                                                                                                                                                                          |
+  | batch size                    | a ladder combine's cost is instants x venues x levels; `.qetl.variant.run` checks `max_instants` BEFORE the ladders are gathered and reads and prices a larger batch in pieces of that size, and `evaluate` splits likewise over books already in memory                                                                                     |
+
+Fees and venue access (a venue the desk cannot trade on still sets the touch)
+are out of scope: a later, declared per-venue adjustment. Measured
+(`tests/q/test_reference_consolidated.q`, KDB-X): 1,000 instants x 6 venues x 10
+levels a side allocate about 2.1 KB per instant while pricing
+`consolidated_vwap`, on top of the 6 gathered books of each instant. Brute-force
+merges (plain loops in the test) equal both combines on random books with ties,
+thin sides and crossed touches, and the live buffer and the mapped gather give
+the same prices.
 
 ## The live path
 
@@ -402,3 +504,16 @@ over the same two sizes.
 To measure at a size of your own: build with
 `q tests/q/run_mapped_heap.q build DIR ROWS EXECUTIONS` and `measure` the same
 arguments, or set `UQF_HEAP_ROWS` for the suite.
+
+## Reference prices over a window (#3009)
+
+A reference price over a trailing window (`twap_mid`, `median_mid`, `ewma_mid`;
+`src/etl/core/mapped_windows.q`) reads a RANGE per (sym; venue) run, found by
+the same two-step search: the first book after the window's end and the first
+after its start, each a bisection of the as-of column, then the rows between
+them by index. The cost of a probe is the rows in its window, never the market;
+the rows are read a chunk of probes at a time (`cap` rows) and reduced where the
+partitions are mapped, so what comes back is a price per (instant; venue).
+`tests/q/test_mapped_heap.q` holds the backfill's heap flat as the market grows
+tenfold and growing with the instants produced. See
+`docs/guides/reference-prices.md`.

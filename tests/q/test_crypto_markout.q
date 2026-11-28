@@ -43,7 +43,7 @@
 / An execution as the plant carries it: stamped by the source at st on the clock clk, received at rv.
 .qt.qpipe.job.crypto_markout.ex:{[st;rv;venue;sym;sd;px;id;clk]
     ([] time:enlist rv; source_time:enlist st; sym:enlist sym; venue:enlist venue; side:enlist sd; size:enlist 0.25;
-        price:enlist px; fee:enlist 0f; fee_ccy:enlist `USDT; fill_id:enlist id; book:enlist `; product:enlist `; clock:enlist clk)}
+        price:enlist px; fee:enlist 0f; fee_ccy:enlist `USDT; fill_id:enlist string id; book:enlist `; product:enlist `; clock:enlist clk)}
 
 / A book snapshot as the plant carries it.
 .qt.qpipe.job.crypto_markout.bk:{[st;sym;src;bid;ask;clk]
@@ -154,7 +154,7 @@
 
 .qt.qpipe.job.crypto_markout.test_a_pair_nobody_quotes_holds_the_fill_then_expires_it_with_the_reason:{[tc]
     .qt.qpipe.job.crypto_markout.feed[`market_data;.qt.qpipe.job.crypto_markout.covered[]];
-    .qt.qpipe.job.crypto_markout.feed[`executions;update sym:`$"SOL-USDT", fill_id:`s1 from .qt.qpipe.job.crypto_markout.buy[]];
+    .qt.qpipe.job.crypto_markout.feed[`executions;update sym:`$"SOL-USDT", fill_id:(count i)#enlist "s1" from .qt.qpipe.job.crypto_markout.buy[]];
     .qt.qpipe.job.crypto_markout.tick[.qt.qpipe.job.crypto_markout.t+0D00:01];
     .qunit.assertEquals[(count .qt.qpipe.job.crypto_markout.sent;count .qpipe.job.crypto_markout.pending);0 1;"waiting: never scored with its pair unquoted"];
     .qt.qpipe.job.crypto_markout.tick[.qt.qpipe.job.crypto_markout.t+0D00:06];
@@ -190,15 +190,15 @@
     / source_time is the receipt clock (the plant's time), and the venue-clock books cannot price it.
     two:([] time:2#.qt.qpipe.job.crypto_markout.t+0D00:00:00.2; source_time:(.qt.qpipe.job.crypto_markout.t;0Np);
         sym:2#.qt.qpipe.job.crypto_markout.btc; venue:2#`a; side:2#1; trade_price:2#62000f; size:2#0.25; fee:2#15.5; fee_currency:2#`USDT;
-        exchange_fill_id:`v1`r1);
+        exchange_fill_id:("v1";"r1"));
     n:.qetl.job.stream.normalizer.normalize[`executions;`crypto_trades;two];
     .qunit.assertEquals[n`clock;`venue`receipt;"the normalizer's rule"];
     .qt.qpipe.job.crypto_markout.feed[`market_data;.qt.qpipe.job.crypto_markout.covered[]];
     .qt.qpipe.job.crypto_markout.feed[`executions;update time:source_time+0D00:00:00.2, book:`, product:` from n];
     .qt.qpipe.job.crypto_markout.tick[.qt.qpipe.job.crypto_markout.t+0D00:00:20];
     p:.qt.qpipe.job.crypto_markout.published[];
-    .qunit.assertEquals[exec distinct status from p where fill_id=`v1;enlist `ok;"the venue-stamped fill is scored"];
-    .qunit.assertEquals[exec distinct status from p where fill_id=`r1;enlist `clock_mismatch;"the receipt-stamped one is refused, not guessed at"]};
+    .qunit.assertEquals[exec distinct status from p where fill_id~\:"v1";enlist `ok;"the venue-stamped fill is scored"];
+    .qunit.assertEquals[exec distinct status from p where fill_id~\:"r1";enlist `clock_mismatch;"the receipt-stamped one is refused, not guessed at"]};
 
 / --- a live row is the row a refill writes ------------------------------------------------
 
@@ -216,7 +216,7 @@
     twin:.qt.qpipe.job.crypto_markout.key_order[delete time from .qetl.transform.apply[`hdb_crypto_markout_long;f]];
     .qunit.assertTrue[0<count live;"the live job scored"];
     .qunit.assertEquals[live;twin;"identical rows: the same calculation, the same inputs"];
-    .qunit.assertEquals[asc exec distinct fill_id from live;`f1`f2`f3;"the EURUSD fill is excluded by both"]};
+    .qunit.assertEquals[asc exec distinct fill_id from live;("f1";"f2";"f3");"the EURUSD fill is excluded by both"]};
 
 / #2455: venue b's feed is in order but runs 6s behind - more than max_age (5s), well inside the
 / lateness (30s). At the wall's t+h its newest book is older than max_age; its books stamped up to t+h
@@ -267,7 +267,7 @@
     k:til 11;
     ([] source_time:2026.09.17D10:00:00+?[k<10;3000000000+(2700000000*k);40000000000]; venue:(`a`b) (k mod 2); sym:(`$"BTC-USDT";`$"ETH-USDT") (k mod 2);
         side:1 -1 1 1 -1 -1 1 -1 1 1 1; size:0.1+(0.05*k); price:?[0=k mod 2;62000f+(3*k);3000f+(2*k)];
-        fee:(count k)#0f; fee_ccy:(count k)#`USDT; fill_id:`$"f",/:string k; clock:(count k)#`venue)}
+        fee:(count k)#0f; fee_ccy:(count k)#`USDT; fill_id:"f",/:string k; clock:(count k)#`venue)}
 
 / The retired job's figure: its transform restated from the same library calls - the venues' tops of book,
 / the best mid across them within max_age of fill time + horizon, side*10000*(ref-price)%price.

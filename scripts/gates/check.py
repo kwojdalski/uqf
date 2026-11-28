@@ -134,6 +134,15 @@ def _registry_enlist(enlist: ModuleType, root: Path) -> int:
     )
 
 
+def _symbol_ids(ids: ModuleType, root: Path) -> int:
+    """No plant column named like an id is declared a symbol, but the listed few (#3010)."""
+    return report(
+        "symbol-ids",
+        ids.problems(root),
+        f"no id-named column of {ids.DECLARATIONS} is a symbol, {len(ids.ALLOWED)} allowed",
+    )
+
+
 def _env_reference(env: ModuleType, root: Path) -> int:
     """docs/reference/environment.md and .env.example agree with the code that
     reads the environment, both ways. The rule reports its own findings,
@@ -291,6 +300,12 @@ CHECKS: dict[str, Check] = {
             "every write that adds to a q registry under src/ stores its value enlisted",
             "registry_enlist",
             _registry_enlist,
+        ),
+        Check(
+            "symbol-ids",
+            "no plant column named like an id is declared a symbol, bar the allowlisted (#3010)",
+            "symbol_ids",
+            _symbol_ids,
         ),
         Check(
             "markout-mapped",

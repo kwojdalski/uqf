@@ -43,7 +43,7 @@
 / An execution, as the plant carries it: received at rv, stamped by the source at st.
 .qt.qpipe.job.fx_markout.ex:{[st;rv;sym;sd;px;id]
     ([] time:enlist rv; source_time:enlist st; sym:enlist sym; venue:enlist `a; side:enlist sd; size:enlist 1e6;
-        price:enlist px; fee:enlist 0f; fee_ccy:enlist `; fill_id:enlist id; book:enlist `; product:enlist `; clock:enlist `venue)}
+        price:enlist px; fee:enlist 0f; fee_ccy:enlist `; fill_id:enlist string id; book:enlist `; product:enlist `; clock:enlist `venue)}
 
 / A book snapshot, as the plant carries it.
 .qt.qpipe.job.fx_markout.bk:{[st;sym;src;bid;ask]
@@ -154,9 +154,9 @@
     m:raze (.qt.qpipe.job.fx_markout.bk[.qt.qpipe.job.fx_markout.t-0D00:00:02;`EURPLN;`a;4f;4f];.qt.qpipe.job.fx_markout.bk[.qt.qpipe.job.fx_markout.t-0D00:00:02;`EURUSD;`a;1.25;1.25];.qt.qpipe.job.fx_markout.bk[.qt.qpipe.job.fx_markout.t-0D00:00:02;`USDTRY;`a;40f;40f]);
     scored:exec distinct leg by fill_id from .qpipe.transform.fx_markout.calc[sp;select source_time, venue, sym, side, size, price, fill_id, clock from e;
         select source_time, sym, source, bid, ask, clock from m] where kind=`leg;
-    .qunit.assertEquals[callback 0;scored`c1;"PLNTRY: three legs"];
-    .qunit.assertEquals[callback 1;scored`c2;"USDPLN: two"];
-    .qunit.assertEquals[callback 2;scored`c3;"EURUSD: itself"]};
+    .qunit.assertEquals[callback 0;first scored enlist "c1";"PLNTRY: three legs"];
+    .qunit.assertEquals[callback 1;first scored enlist "c2";"USDPLN: two"];
+    .qunit.assertEquals[callback 2;first scored enlist "c3";"EURUSD: itself"]};
 
 .qt.qpipe.job.fx_markout.test_an_execution_the_books_never_reach_expires_with_the_coverage_reason:{[tc]
     edge:.qt.qpipe.job.fx_markout.t+0D00:00:06;
@@ -314,7 +314,7 @@
     long:.qt.qpipe.job.fx_markout.published[`fx_markout];
     wide:.qt.qpipe.job.fx_markout.published[`fx_markout_wide];
     .qunit.assertEquals[count wide;4;"a row per horizon"];
-    .qunit.assertEquals[(distinct wide`fill_id;distinct wide`venue;wide`horizon);(enlist `x1;enlist `a;exec distinct horizon from long);"the same identities and horizons"];
+    .qunit.assertEquals[(distinct wide`fill_id;distinct wide`venue;wide`horizon);(enlist "x1";enlist `a;exec distinct horizon from long);"the same identities and horizons"];
     keyed:{[long;hz;knd] first exec pips from long where horizon=hz, kind=knd}[long];
     .qunit.assertTrue[all .qt.qpipe.job.fx_markout.near'[wide`total_pips;keyed[;`total] each wide`horizon];"total_pips is the long total"];
     .qunit.assertTrue[all .qt.qpipe.job.fx_markout.near'[wide`execution_pips;keyed[;`execution] each wide`horizon];"execution_pips is the long execution residual"];
@@ -354,7 +354,7 @@
     twin:.qetl.transform.apply[`hdb_fx_markouts_long;f];
     .qunit.assertTrue[0<count live;"the live job scored"];
     .qunit.assertEquals[live;delete time from twin;"identical rows: the same calculation, the same inputs"];
-    .qunit.assertEquals[exec distinct fill_id from live;`x1`y1;"the crypto fill is excluded by both"]};
+    .qunit.assertEquals[exec distinct fill_id from live;("x1";"y1");"the crypto fill is excluded by both"]};
 
 .qt.qpipe.job.fx_markout.test_the_live_job_and_its_twin_run_one_transform_not_a_copy:{[tc]
     .qunit.assertEquals[(.qetl.job.stream.horizons.def `fx_markout)`transform;`fx_markout_score_long;"the live job's"];
@@ -470,6 +470,27 @@
     .qunit.assertEquals[count .qt.qpipe.job.fx_markout.published[`fx_markout];0;"still within lateness of the horizon"];
     .qt.qpipe.job.fx_markout.tick[`fx_markout;t+0D00:00:10+grace];
     .qunit.assertEquals[.qt.qpipe.job.fx_markout.published[`fx_markout];.qt.qpipe.job.fx_markout.twin_of[b];"past it, the execution scores as the twin does"]};
+
+/ Source a's first book is AFTER the execution: nothing is at or before it (#3015).
+.qt.qpipe.job.fx_markout.books_after_the_fill:{[]
+    t:.qt.qpipe.job.fx_markout.t;
+    raze (.qt.qpipe.job.fx_markout.bk[t+0D00:00:00.5;`EURUSD;`a;1.1000;1.1010];
+        .qt.qpipe.job.fx_markout.bk[t+0D00:00:04;`EURUSD;`a;1.1000;1.1010];
+        .qt.qpipe.job.fx_markout.bk[t+0D00:00:09;`EURUSD;`a;1.1000;1.1010];
+        .qt.qpipe.job.fx_markout.bk[t+0D00:00:11;`EURUSD;`a;1.1000;1.1010])}
+
+.qt.qpipe.job.fx_markout.test_a_fill_before_the_first_book_is_scored_as_the_twin_does:{[tc]
+    t:.qt.qpipe.job.fx_markout.t;
+    b:.qt.qpipe.job.fx_markout.books_after_the_fill[];
+    .qt.qpipe.job.fx_markout.feed[`fx_markout;`market_data;update time:source_time+0D00:00:00.1, market:`fx from b];
+    .qt.qpipe.job.fx_markout.feed[`fx_markout;`executions;.qt.qpipe.job.fx_markout.buy[]];
+    .qt.qpipe.job.fx_markout.tick[`fx_markout;t+0D00:00:12];
+    .qunit.assertEquals[count .qt.qpipe.job.fx_markout.published[`fx_markout];0;"an older book could still arrive within lateness"];
+    .qt.qpipe.job.fx_markout.tick[`fx_markout;t+0D00:00:10+.qpipe.transform.fx_markout_outputs.lateness];
+    live:.qt.qpipe.job.fx_markout.published[`fx_markout];
+    .qunit.assertTrue[0<count live;"the execution is scored, not held until it expires"];
+    .qunit.assertEquals[live;.qt.qpipe.job.fx_markout.twin_of[b];"live is the twin on the same rows"];
+    .qunit.assertEquals[0;count .qt.qpipe.job.fx_markout.state[`fx_markout;`expired];"and it did not expire"]};
 
 / Source a's first book is at T-0.5s: nothing is at or before the -1s anchor.
 .qt.qpipe.job.fx_markout.late_start_books:{[]

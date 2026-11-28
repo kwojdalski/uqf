@@ -290,6 +290,16 @@
     if[0=count trimmed; :` ];
     `$trimmed}
 
+/ A numeric id as the text of its digits, for an id column that is a string (#3010): the
+/ digits, or the empty string - the null id - for a null. A fill id or request id never
+/ repeats, so it is a string and not a symbol. Always a char VECTOR, so a column of them
+/ is a list of strings even when every id is one digit.
+/ @param id a long id, or null
+/ @return the id as a string
+/ @eg .qetl.coerce.id_text 7  ->  enlist "7"
+/ @eg .qetl.coerce.id_text 0N  ->  ""
+.qetl.coerce.id_text:{[id] $[null id; ""; string id]}
+
 / --------------------------------------------------------------- REQUIRE
 
 / Refuse a null where a value is mandatory.

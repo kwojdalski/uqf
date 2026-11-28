@@ -153,6 +153,10 @@ unbounded[`fx_markout_wide]:
     "a row per horizon per execution - about 4 rows a second at one execution a second, not ticks; its policy row is due once a desk reads it through the gateway";
 unbounded[`eq_markout]:
     "a row per component per horizon per equity fill (six a fill at the shipped grid), at the rate fills arrive - orders of magnitude below ticks; its policy row is due once a desk reads it through the gateway";
+unbounded[`crypto_public_trades]:
+    "NOT YET ASSESSED (#3013): every public trade of the subscribed pairs - a few a second a pair on a major spot venue, so tens of rows a second for a handful of pairs and venues, about 100 bytes a row; a day of a busy pair is hundreds of thousands of rows. Read with a sym and a time range until a querypolicy.csv row with a measured basis replaces this";
+unbounded[`crypto_trade_markout]:
+    "NOT YET ASSESSED (#3013): four rows per public trade at the shipped grid (a total and an execution component at two horizons), so hundreds of rows a second at the trade rate and about 250 bytes a row; its policy row is due once a desk reads it through the gateway";
 unbounded[`deal_positions]:
     "one row per pair per published window of demo_deals";
 unbounded[`kafka_dead_letter]:
@@ -199,6 +203,10 @@ surface:{[]
     "One trade copied out of another kdb+ HDB on this machine by hdb_transfer_backfill, with its notional (price times size, in the quote currency) added on the way - the worked example of moving data from one kdb+ database into another; scripts/examples/hdb_transfer_example.q runs it end to end";
 .qcat.describe[`crypto_markout]:
     "Markout of a real crypto fill, one row per fill, horizon and component (kind: total, or execution for the move from the fill to the reference at the fill): the markout in bps (markout_bps, 10000 times the signed move over the price) against the best mid across venues, the fee in the quote currency and in bps, and the markout net of it on the total row. Built on the markout contract's core columns, so the clock the fill and the reference share, the conversion to report_ccy and the status are on every row; a null markout_bps with status unavailable means no venue had a live book at that horizon, with status clock_mismatch that the fill was not on the books' clock - never a zero";
+.qcat.describe[`crypto_public_trades]:
+    "Every public trade a crypto venue printed, published by cryptorust's kdb-market-data-recorder when its trades_table names this table - the market's own flow, not our fills (those are crypto_trades). side is the aggressor: 1 a buy lifted the offer, -1 a sell hit the bid, 0 the venue does not say (never a guessed direction). source_time is the venue's own stamp of the trade (null where the venue gave none); time is when the plant received it. trade_id is the venue's own id, a string, unique only within a venue and symbol on some venues";
+.qcat.describe[`crypto_trade_markout]:
+    "Markout of a public crypto trade, in the layout of crypto_markout: one row per trade, horizon and component (kind: total, or execution), the markout in bps (markout_bps) against the best mid across venues with the aggressor as the side and no fee, so markout_net_bps equals markout_bps on the total row. fill_id is the public trade's id, a string. status unknown_side with a null markout_bps means the venue did not report the aggressor: the references are there, the sign is not, and none is guessed. Never mixed with crypto_markout, whose rows are our own fills";
 .qcat.describe[`eq_markout]:
     "Markout of an equity fill, one row per fill, horizon and component (kind: total, or execution for the move from the fill to the reference at the fill): the markout in bps (markout_bps, 10000 times the signed move over the price) against the mid of the venue's book. Built on the markout contract's core columns, so the clock, the conversion to report_ccy and the status are on every row; status unavailable with a null move means no book covered the horizon or the pair crossed the session close or a halt (never an overnight gap), clock_mismatch that the fill was not on the books' clock - never a zero";
 .qcat.describe[`last_value]:
@@ -209,3 +217,11 @@ surface:{[]
     "One execution at one horizon, from the normalized FX markout calculation: the markout, the execution residual and the reconciling residual side by side, with up to three cross legs and their allocations - the wide layout of fx_markout, with the total's money, a row per (venue, fill_id, horizon)";
 .qcat.describe[`demo_deals]:
     "One dealt trade from the demo deal source: its id, the time it was dealt, the pair, the side, the notional and the rate - a row per deal";
+.qcat.describe[`flow_segment]:
+    "The segment a trade (or a venue or sym) was assigned by markout behaviour: informed, uninformed, fast_reverting, noise or mixed, with its distance to the segment's centroid, confidence, and the model and configuration that made it - a row per entity and window";
+.qcat.unbounded[`flow_segment]:
+    "a row per trade assigned, at most one per trade in the markout dataset it reads - a day of crypto markouts is a few hundred thousand trades; the fit window's models live in config snapshots, not here";
+.qcat.describe[`reference_price]:
+    "A reference price: the market's price for one instrument at one instant under a rule of the definition (source_time is the instant, rule the rule that produced it, config_id the definition's version) - a row per book change, grid tick or throttled interval";
+.qcat.unbounded[`reference_price]:
+    "one row per instant a definition's rules produce: at most one a second for a grid rule, one a book change for an events rule - a day of a few instruments is thousands to hundreds of thousands of rows";

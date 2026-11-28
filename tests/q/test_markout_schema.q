@@ -28,7 +28,7 @@
 / Every markout dataset on the plant, with its layout (`long or `wide).
 / @return dictionary: table name -> layout
 .qt.qetl.plant.markout.datasets:{[]
-    `fx_markout`fx_markout_wide`crypto_markout`eq_markout!`long`wide`long`long}
+    `fx_markout`fx_markout_wide`crypto_markout`crypto_trade_markout`eq_markout!`long`wide`long`long`long}
 
 / Datasets that do not yet carry the core, each with the issue that removes the
 / exemption and why. An exemption is deleted by the issue named, not edited.
@@ -56,7 +56,7 @@
     p}
 
 / A table with exactly the given columns: name and q type char.
-.qt.qetl.plant.markout.build:{[spec] flip (spec`c)!{x$()} each spec`t}
+.qt.qetl.plant.markout.build:{[spec] flip (spec`c)!{$[x=" "; (); x$()]} each spec`t}
 
 / A conforming dataset: the core in order, a domain column between core ones,
 / and kind and step after them.
