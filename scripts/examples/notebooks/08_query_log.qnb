@@ -1,0 +1,354 @@
+{
+ "qnb": 1,
+ "cells": [
+  {
+   "kind": "markdown",
+   "source": [
+    "# 8. What query did it run? The query log",
+    "",
+    "When a job reads the wrong rows, the first question is *what did it actually ask for?* The answer is rarely in the code. A source sends a lambda to another process, and that lambda's text names `from_ts`, `syms`, `skew`. What it asked for is in the **arguments**, not the text.",
+    "",
+    "So every place the framework builds a query and runs it goes through one function, `.qetl.query.run`. That covers a source's fetch, a functional select over a partition and a request to the gateway. One switch per process, `.qetl.log.queries`, makes that function log what ran. This notebook turns the switch on in one scratch process, runs a few of the framework's own queries, and reads back the lines they log.",
+    "",
+    "The ideas to take away:",
+    "",
+    "1. **One switch, one line per query**, written after the query has run: the query as qSQL with its arguments as values, where it ran, the rows it returned and the milliseconds it took.",
+    "2. **Never silently short.** The text is parsed back and compared with the query that ran. When qSQL cannot carry a query, you get the whole parse tree instead, and the line says which one you got.",
+    "3. **A name, never a handle.** The line says where a query ran by the process's name. It never shows a handle, a host, a port, a user or a password.",
+    "4. **Off means off.** With the switch off, a query is just run: it is not numbered, timed or rendered.",
+    "",
+    "**To run it:** start `q` from the repository root, connect q-lint to that process, and use **Run All**. Nothing here starts a process or opens a connection. Use a scratch q process all the same: the cells define names in the root namespace."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "if[()~key `:src/init.q; '\"start q from the uqf repository root: this notebook loads src/init.q by a relative path\"];",
+    "if[`proc in key `; '\"this is a TorQ process: run this notebook in a scratch q process, not one that belongs to a stack\"];",
+    "\\l src/init.q",
+    "\\l src/etl/init.q",
+    "/ a second Run All starts with both switches as a new process has them",
+    ".qetl.log.queries 0b;",
+    ".qetl.log.trace 0b;",
+    "at_start:`queries`trace`any_query_logged!(.qetl.log.queries_enabled;.qetl.log.trace_enabled;.qetl.query.enabled[]);",
+    "at_start"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "Both switches start off. `.qetl.query.enabled[]` is the one question every query site asks: is the queries switch on, or TRACE?",
+    "",
+    "## Reading the log back",
+    "",
+    "Every line the framework logs goes through one function, `.qetl.log.line[level;channel;text;fields]`. In a TorQ process that function hands the line to TorQ's logger, and here it would go to stdout. To read lines back, the cell below replaces it with a recorder **for the length of one call**, and then puts the original back, even if the call throws. The test suite captures lines the same way (`tests/q/test_query_log.q`).",
+    "",
+    "The recorder keeps the real gate (`.qetl.log.enabled`), so it records exactly the lines that would have been printed. It also uses the real renderer, so `line` is the text a log file would hold, without the timestamp and level in front."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "logged:{[f]",
+    "    keep:.qetl.log.line;",
+    "    `log_lines set ();",
+    "    .qetl.log.line:{[level;channel;text;fields]",
+    "        if[.qetl.log.enabled level;",
+    "            f:.qetl.log.with_scope fields;",
+    "            log_lines,:enlist `level`channel`text`fields`line!(level;channel;text;f;text,\" \",.qetl.log.render f)];",
+    "        };",
+    "    r:@[{(1b;x[])};f;{(0b;x)}];",
+    "    .qetl.log.line:keep;",
+    "    if[not first r; 'last r];",
+    "    log_lines};",
+    "/ the fields of each line, one row per line",
+    "fields_of:{[lines] {[l] (`level`channel`text#l),l`fields} each lines};",
+    "trades:([] time:2026.09.17D10:00:00+00:00:01*til 6; trade_id:1+til 6; sym:`EURUSD`USDJPY`EURUSD`GBPUSD`EURUSD`USDJPY;",
+    "    price:1.1 150 1.1 1.3 1.1 150f; size:6#1000; side:6#`buy`sell);",
+    "by_sym:{[t;s] select from t where sym in s};",
+    "quiet:logged {.qetl.query.local[`storage;by_sym;(trades;`EURUSD`GBPUSD)]};",
+    "count quiet"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "`.qetl.query.local` runs a query in this process as a logged query, and that one returned {{q: count .qetl.query.local[`storage;by_sym;(trades;`EURUSD`GBPUSD)]}} rows. With the switch off it logged **{{q: count quiet}}** lines.",
+    "",
+    "## Switch it on",
+    "",
+    "The switch can be set at runtime, so it works on a running process with no restart. On a stack that is `uqs query <procname> \".qetl.log.queries 1b\"`. Here it is the same call, made directly:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    ".qetl.log.queries 1b;",
+    "first_query:logged {.qetl.query.local[`storage;by_sym;(trades;`EURUSD`GBPUSD)]};",
+    "first_line:first first_query;",
+    "first_line`line"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "That one call logged **{{q: count first_query}}** line, at {{q: first_line`level}} on the {{q: first_line`channel}} channel. Read its fields:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "/ @grid",
+    "fields_of first_query"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "- `qsql` is the query with its **argument as a value**. The lambda said `sym in s`, and the line says `` sym in `EURUSD`GBPUSD ``. The table argument has no literal that a parse tree can hold, so it keeps its parameter name, `t`.",
+    "- `qsql_form` is `qsql`: the text was parsed back and found equal to the query that ran, so it can be pasted into q.",
+    "- `target` is `local`, `rows` is {{q: first_line[`fields]`rows}}, and `ms` is how long the query took.",
+    "- `request` numbers the queries in this process, so the lines of one query can be told from another's.",
+    "",
+    "The check behind `qsql_form` is easy to repeat by hand:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "(parse first_line[`fields]`qsql)~parse \"select from t where sym in `EURUSD`GBPUSD\""
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## A source's read: the local transport",
+    "",
+    "A source with the `local` transport reads an HDB straight from its files, with no process in between. Its query takes a reader and the window's bounds, and `.qetl.source.local` sends it through the same road. Here is one day of those trades, written as a date partition into a new temporary directory:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "hdb:hsym `$first system \"mktemp -d\";",
+    "(` sv hdb,`2026.09.17`trades`) set .Q.en[hdb;trades];",
+    "window_read:{[read;from_ts;to_ts] select from read[`trades;from_ts;to_ts] where time>=from_ts, time<to_ts};",
+    "local_read:logged {.qetl.source.local[hdb;window_read;2026.09.17D10:00:02;2026.09.17D10:00:05]};",
+    "local_line:first local_read;",
+    "local_line`line"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "The window's bounds are in the text as timestamps, which is exactly what the lambda's own text could not show. The reader, a function, keeps its name. The line is on the {{q: local_line`channel}} channel with transport {{q: local_line[`fields]`transport}}, and the half-open window `[10:00:02; 10:00:05)` returned {{q: local_line[`fields]`rows}} rows.",
+    "",
+    "## A functional select is shown as the qSQL it means",
+    "",
+    "The HDB writer checks a partition's keys with a functional select (`src/etl/core/io_hdb.q`), `?[part;();0b;kc!kc]`. A functional call is hard to read in a log. Its where, by and select arguments are expressions that *build* the clauses, so the renderer evaluates them and spells the call as the qSQL it is equal to:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "partition:` sv hdb,`2026.09.17`trades`;",
+    "key_check:{[part;kc] ?[part;();0b;kc!kc]};",
+    "functional:first logged {.qetl.query.local[`storage;key_check;(partition;`trade_id`sym)]};",
+    "functional`line"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "That is form {{q: functional[`fields]`qsql_form}}: `select trade_id:trade_id,sym:sym from` the partition's directory, {{q: functional[`fields]`rows}} rows. The directory is a temporary one, so its path changes with every run.",
+    "",
+    "## When qSQL cannot carry a query: the tree",
+    "",
+    "Two things can cut a rendering short without raising an error. One is the console width: q's `-3!` and `.Q.s1` stop there and end in `..`. The other is a value that qSQL cannot spell. So every rendering is made with the console at its widest and then parsed back. When the parsed text is not the query that ran, the line carries the **whole parse tree** instead, and `qsql_form` says `tree`.",
+    "",
+    "A venue symbol with a slash in it is one value qSQL cannot spell:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "slashed:first logged {.qetl.query.local[`storage;{[t;s] select from t where sym=s};(trades;`$\"EUR/USD\")]};",
+    "slashed`line"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "Form {{q: slashed[`fields]`qsql_form}}. The tree is less pretty, but it is complete, and the symbol is in it as it was sent.",
+    "",
+    "A query too long for the console is the other case. Here are six hundred symbols in one `in`:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "many:`$\"S\",/:string til 600;",
+    "long_query:first logged {.qetl.query.local[`storage;by_sym;(trades;many)]};",
+    "`form`characters`ends_with`last_symbol_shown!(long_query[`fields]`qsql_form;count long_query[`fields]`qsql;-6#long_query[`fields]`qsql;0<count ss[long_query[`fields]`qsql;\"S599\"])"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "The rendering would not fit q's widest console, which is 2,000 columns. So the line carries the tree, all {{q: count long_query[`fields]`qsql}} characters of it, last symbol included. Nothing ends in `..`.",
+    "",
+    "## A request to the gateway is described, not rendered",
+    "",
+    "A read through the gateway is not a lambda at all. It is a call to `.dataaccess.getdata` with a request dictionary. Its site gives `.qetl.query.run` a `describe` function in place of a lambda, and the line shows that description. The gateway reader takes an open handle. A handle is something you call with a message, so a unary function can stand in for one, and no process is needed:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "gateway_stand_in:{[msg] ([] deal_id:1 2 3)};",
+    "reader:.qetl.verify.getdata_reader[gateway_stand_in;0D];",
+    "gateway:first logged {reader[`demo_deals;2026.09.10D00:00:00;2026.09.11D00:00:00]};",
+    "gateway`line"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "Form {{q: gateway[`fields]`qsql_form}} and transport {{q: gateway[`fields]`transport}}: the table and the time range it asked for. The target is {{q: gateway[`fields]`target}}, because this process has no TorQ server table to look the handle's name up in. On a stack the target is the gateway's process name.",
+    "",
+    "## A query that fails is logged, and still fails",
+    "",
+    "A query that throws logs `query failed` at WARNING, with the error and the query, and then throws the same error. The log never swallows a failure:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "failed:logged {@[.qetl.source.ipc[{[msg] '\"source down\"};{[from_ts;to_ts] select from trades where time within (from_ts;to_ts)};2026.09.17D10:00:00;];2026.09.17D11:00:00;{[e] `caller_got set e}]};",
+    "`level`text`error`caller_got!(first[failed]`level;first[failed]`text;first[failed][`fields]`error;caller_got)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## TRACE: a pair of lines, so a hung query shows while it hangs",
+    "",
+    "The line above is written *after* a query returns, so a query that hangs logs nothing. TRACE, which `uqs job backfill --trace` and `uqs restart <procname> --trace` switch on, logs a pair instead: `query sent` before the query runs, and `query returned` (or `query failed`) after. Both lines share the request number:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    ".qetl.log.trace 1b;",
+    "traced:logged {.qetl.query.local[`storage;by_sym;(trades;`EURUSD`GBPUSD)]};",
+    ".qetl.log.trace 0b;",
+    "/ @grid",
+    "([] level:traced@\\:`level; channel:traced@\\:`channel; text:traced@\\:`text; request:{x[`fields]`request} each traced)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## Credentials never reach a line",
+    "",
+    "A source's credential holds a host, a port, a user and a password, and none of them belongs in a log. The rule is in the shape of `.qetl.query.run`. The handle is passed in to **run** the query and is never used to describe it. The `target` is looked up as a process name, and a handle that TorQ's server table does not know is `remote`, never a number:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    ".qetl.query.target_of 7i"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "To check that, set a credential with a recognisable user, password and host for the `demo_deals` source. Then fetch a window through the source's own query, with a stand-in handle that runs the message in this process, as the tests do:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "setenv[`UQF_SOURCE_CRED_DEMO_DEALS;\"db.internal.example:5010:alice:s3cr3tpw\"];",
+    "demo_deals:.qpipe.source.demo_deals.fixture[];",
+    "fetched:logged {.qetl.source.fetch_window[`demo_deals;{[msg] value msg};2026.09.11D00:00:00;2026.09.14D00:00:00]};",
+    "setenv[`UQF_SOURCE_CRED_DEMO_DEALS;\"\"];",
+    "everything_logged:raze fetched@\\:`line;",
+    "`lines`rows_fetched`password_seen`user_seen`host_seen!(count fetched;first[fetched][`fields]`rows;",
+    "    0<count ss[everything_logged;\"s3cr3tpw\"];0<count ss[everything_logged;\"alice\"];0<count ss[everything_logged;\"db.internal\"])"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "The fetch logged its query, which returned {{q: first[fetched][`fields]`rows}} rows from the window, and the logged text contains neither the password, the user nor the host. (The last `setenv` clears the credential again.)",
+    "",
+    "## Off again: nothing is rendered",
+    "",
+    "Rendering a query is not free. The arguments are resolved into the parse tree, unparsed, parsed back and compared. So with the switch off the framework does none of it. To show that, the next cell switches the log off and **replaces the renderer** (`.qetl.qsql.of_call`) with a recorder that counts its calls. It runs a query and puts the renderer back:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    ".qetl.log.queries 0b;",
+    "renderer:.qetl.qsql.of_call;",
+    "renders:0;",
+    ".qetl.qsql.of_call:{[f;args] renders+:1; (`qsql;\"\")};",
+    "numbered_before:.qetl.log.request_seq;",
+    "off_lines:logged {`off_rows set .qetl.query.local[`storage;by_sym;(trades;`EURUSD`GBPUSD)]};",
+    ".qetl.qsql.of_call:renderer;",
+    "`lines_logged`renderer_calls`requests_numbered`rows_returned!(count off_lines;renders;.qetl.log.request_seq-numbered_before;count off_rows)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "No line, no call to the renderer, no request number used, and the query still returned its {{q: count off_rows}} rows. The renderer is back in place, so a second Run All renders again.",
+    "",
+    "## Holding this notebook to its word",
+    "",
+    "`tests/qrun/test_worked_examples.py` runs every notebook in this folder on each change. The cell below turns the claims made above into checks."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "system \"rm -rf \",1_string hdb;",
+    "claims:(",
+    "    (\"both switches start off, and no query is logged\";(not any value at_start) and 0=count quiet);",
+    "    (\"with the switch on, one INFO line on the storage channel\";(1=count first_query) and (`INFO~first_line`level) and `storage~first_line`channel);",
+    "    (\"the line is the query with its argument as a value, and parses back to it\";(`qsql~first_line[`fields]`qsql_form) and (\"select from t where sym in `EURUSD`GBPUSD\"~first_line[`fields]`qsql) and (parse first_line[`fields]`qsql)~parse \"select from t where sym in `EURUSD`GBPUSD\");",
+    "    (\"it names where it ran and the rows: local, 4\";(`local~first_line[`fields]`target) and 4=first_line[`fields]`rows);",
+    "    (\"it carries a request number and the milliseconds\";all `request`ms in key first_line`fields);",
+    "    (\"the local source read is on the source channel, with its bounds as values, 3 rows\";(`source~local_line`channel) and (`local~local_line[`fields]`transport) and (3=local_line[`fields]`rows) and 0<count ss[local_line[`fields]`qsql;\"2026.09.17D10:00:02\"]);",
+    "    (\"the functional select is spelt as the qSQL it means\";(`qsql~functional[`fields]`qsql_form) and (functional[`fields][`qsql] like \"select trade_id:trade_id,sym:sym from `:*\") and 6=functional[`fields]`rows);",
+    "    (\"a symbol qSQL cannot spell falls back to the tree, symbol included\";(`tree~slashed[`fields]`qsql_form) and 0<count ss[slashed[`fields]`qsql;\"EUR/USD\"]);",
+    "    (\"a query wider than the console falls back to the whole tree, uncut\";(`tree~long_query[`fields]`qsql_form) and (2000<count long_query[`fields]`qsql) and (not \"..\"~-2#long_query[`fields]`qsql) and 0<count ss[long_query[`fields]`qsql;\"S599\"]);",
+    "    (\"a gateway request is described: getdata, transport gateway, target remote\";(`getdata~gateway[`fields]`qsql_form) and (`gateway~gateway[`fields]`transport) and (`remote~gateway[`fields]`target) and 0<count ss[gateway[`fields]`qsql;\"demo_deals\"]);",
+    "    (\"a failing query logs a WARNING with the error, and the caller still gets it\";(1=count failed) and (`WARNING~first[failed]`level) and (\"query failed\"~first[failed]`text) and (\"source down\"~first[failed][`fields]`error) and \"source down\"~caller_got);",
+    "    (\"TRACE logs query sent, then query returned, sharing one request number\";((\"query sent\";\"query returned\")~traced@\\:`text) and (1=count distinct {x[`fields]`request} each traced) and all `TRACE=traced@\\:`level);",
+    "    (\"a handle the server table does not know is named remote\";`remote~.qetl.query.target_of 7i);",
+    "    (\"the demo_deals fetch logged its query and returned 3 rows\";(0<count fetched) and 3=first[fetched][`fields]`rows);",
+    "    (\"no password, user or host reaches a line\";not any 0<count each ss[everything_logged;] each (\"s3cr3tpw\";\"alice\";\"db.internal\"));",
+    "    (\"off: no line, the renderer never called, nothing numbered, rows returned\";(0=count off_lines) and (0=renders) and (numbered_before=.qetl.log.request_seq) and 4=count off_rows);",
+    "    (\"the renderer is put back\";renderer~.qetl.qsql.of_call);",
+    "    (\"the log line function is put back after every capture\";not (string .qetl.log.line) like \"*log_lines*\"));",
+    "broken:claims[;0] where not claims[;1];",
+    "if[count broken; '\"notebook 8 no longer holds: \",\"; \" sv broken];",
+    "`claims_checked`all_hold!(count claims;1b)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## Where next",
+    "",
+    "- **The switch on a live process:** `docs/guides/when-it-breaks.md`, \"What query did it actually run?\".",
+    "- **How a query is spelt:** `src/etl/core/qsql_text.q` (`.qetl.qsql.render`, `.qetl.qsql.of_call`) and the vendored renderer it uses, `lib/unparse`. A tree without `lib/unparse` renders every query as `tree`: complete, less pretty.",
+    "- **The one road:** `src/etl/core/query_log.q`. A new query site must use `.qetl.query.run`, and the query-sites gate (`python3 scripts/gates/check.py query-sites`) refuses one that neither does nor says why it need not.",
+    "- **The rest of the log:** `docs/guides/logs.md`: levels, channels, and the context every line inside a window carries."
+   ]
+  }
+ ]
+}
