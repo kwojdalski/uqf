@@ -31,7 +31,7 @@
 /                                    SELECT groups|gather ms|evaluate ms|heap after the evaluate
 / .
 / And one for the trades the anti_spoof combine reads (#3017):
-/   build_trades <dir> <rows per day>   a partitioned demo_trades (sym, venue, time, price, size) sorted by sym, venue, time with p# on sym, rows/1000
+/   build_trades <dir> <rows per day>   a partitioned demo_trades (sym, venue, source_time, price, size) sorted by sym, venue, source_time with p# on sym, rows/1000
 /                                    (sym, venue) runs of 1000 trades each: a bigger table is MORE RUNS at the same density, so a window holds the same trades
 /   measure_trades <dir> <rows> <probes>  the decayed traded volume for <probes> (sym, venue, instant) over a 5 minute window, read from the
 /                                    mapped partition; prints
@@ -160,11 +160,11 @@ build_trades:{[root;n]
     `sym set domain_t;
     dir:` sv root,(`$string day),`demo_trades;
     system "mkdir -p ",1_string dir;
-    names:`sym`venue`time`price`size;
+    names:`sym`venue`source_time`price`size;
     / the runs of a sym are consecutive: (sym; venue) in order
     one:{[dir;done;g]
         t:(`timestamp$day)+asc 1000?86400000000000;
-        chunk:`sym`venue`time`price`size!(1000#`sym$g 0;1000#`sym$g 1;t;1+1000?1f;1+1000?100f);
+        chunk:`sym`venue`source_time`price`size!(1000#`sym$g 0;1000#`sym$g 1;t;1+1000?1f;1+1000?100f);
         {[dir;c;v] f:` sv dir,c; $[()~key f; f set v; f upsert v]}[dir]'[key chunk;value chunk];
         done+1000}[dir];
     one/[0;(asc syms) cross trade_venues];
@@ -224,13 +224,13 @@ if[mode=`measure_match;
 
 / The heap the decayed volume of some (sym, venue, instant) windows adds, read from the mapped partition by two bisections per probe.
 if[mode=`measure_trades;
-    `.qetl.plant.sort_rules upsert ([] table:3#`demo_trades; column:`sym`venue`time; att:`p``);
+    `.qetl.plant.sort_rules upsert ([] table:3#`demo_trades; column:`sym`venue`source_time; att:`p``);
     ps:execs;
     syms:trade_syms 1|rows div 1000;
     sy:ps?(25 sublist syms);
     ve:ps?trade_venues;
     at:(`timestamp$day)+3600000000000+ps?72000000000000;
-    .qetl.reference.tables[`demo_trades]:select sym, venue, time, size from demo_trades where date=day;
+    .qetl.reference.add_trades[`demo_trades;day;select sym, venue, source_time, size from demo_trades where date=day];
     .Q.gc[];
     u0:used[];
     v:.qetl.reference.traded_volume[`measure;`demo_trades;0D00:05;0D00:01;sy;ve;at];
@@ -244,7 +244,7 @@ if[mode=`measure_trades_copy;
     sy:(1|(count pool) div 2) sublist pool;
     .Q.gc[];
     u0:used[];
-    got:select sym, venue, time, size from demo_trades where date=day, sym in sy;
+    got:select sym, venue, source_time, size from demo_trades where date=day, sym in sy;
     .Q.gc[];
     -1 "RESULT|",("|" sv string (rows;execs;used[]-u0;0;0;count got));
     exit 0];

@@ -893,6 +893,7 @@ qetl.reaction,run_one,function,3,item nm h
 qetl.reaction,window_now,value,,
 qetl.reaction,write,function,3,target row_key rows
 qetl.reference,add_combine,function,5,name reads defaults check fn
+qetl.reference,add_trades,function,3,name date tb
 qetl.reference,add_transform,function,4,name needs defaults fn
 qetl.reference,at,function,6,variant tob max_age syms times clocks
 qetl.reference,blend,function,4,tid v w n
@@ -906,10 +907,12 @@ qetl.reference,complete,function,2,name def
 qetl.reference,def,function,1,name
 qetl.reference,default,value,,
 qetl.reference,describe,function,1,name
+qetl.reference,drop_trades,function,1,name
 qetl.reference,fill_price,function,3,qty prices sizes
 qetl.reference,folded,function,4,def j px n
 qetl.reference,keys,value,,
 qetl.reference,level_price,function,3,n prices sizes
+qetl.reference,partition_volume,function,7,tb o window half_life sy venue at
 qetl.reference,policies,dict,,
 qetl.reference,policy,dict,,
 qetl.reference,priced,function,7,label def tob max_age syms times clocks
@@ -920,14 +923,16 @@ qetl.reference,require_needs,function,2,who needs
 qetl.reference,require_share,function,3,who what x
 qetl.reference,require_slice,function,3,variant needs tob
 qetl.reference,require_span,function,3,who what x
+qetl.reference,require_trades_clock,function,2,who name
 qetl.reference,require_weights,function,2,who weights
 qetl.reference,stored,value,,
 qetl.reference,tables,dict,,
 qetl.reference,top_size,function,1,slice
 qetl.reference,traded_volume,function,7,who name window half_life sy venue at
-qetl.reference,trades_table,function,2,who name
+qetl.reference,trades_partitions,function,2,who name
 qetl.reference,transform,function,1,name
 qetl.reference,transforms,dict,,
+qetl.reference,unpriced,table,,
 qetl.reference,variants,dict,,
 qetl.reference,venue_prices,function,5,px tid n weights enough
 qetl.reference.policy,at,function,7,name rule_ids tob max_age syms times clocks

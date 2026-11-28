@@ -320,14 +320,28 @@ uses one is bit for bit what it was; its stored definition has no new key.
   cap) is null.
 
 The trades are read like market_data: from the table's declared sort (sym,
-venue, ..., time) by two bisections per (sym, venue) run, only the window's rows
-touched, no where beyond the date, no copy of a column
+venue, ..., clock) by two bisections per (sym, venue) run, only the window's
+rows touched, no where beyond the date, no copy of a column
 (`tests/q/run_mapped_heap.q measure_trades`, KDB-X, 1,000 probes: 9,328 B of
 heap at 200 and at 2,000 (sym, venue) runs; the same trades selected with a
-where beyond the date, 4 MB and then 34 MB). The day's partition is registered
-under `.qetl.reference.tables[`crypto_public_trades\]\` by the process that maps
-it; a window reads the table it is handed, so a window across midnight needs the
-previous day's trades in it too. Persistence weighting is a later issue.
+where beyond the date, 4 MB and then 34 MB).
+
+Two things that would otherwise be silently wrong are refused instead:
+
+- **Clock.** The window ends at the book's as-of time (`source_time`, the
+  venue's own clock), so the trades must be sorted on that same column: a table
+  bisected on the plant's receipt `time` would cut the window short by the
+  venue's latency. A trades table whose declared sort does not end in the
+  market's as-of column is refused by name, at registration when the plant
+  declares it and at first use otherwise. `crypto_public_trades` therefore has
+  to be declared sorted (sym, venue, source_time).
+- **Midnight.** A day's partition is registered with
+  `.qetl.reference.add_trades[name;date;table]` (the date-only select of the
+  mapped partition), one call per date. A window is priced only when every date
+  it touches is registered; otherwise the price is null - never the price of the
+  part of the window that is held - and `.qetl.reference.unpriced` lists the
+  sym, instant and reason of the last pricing. A day with no trades must be
+  registered empty. Persistence weighting is a later issue.
 
 **Configuration.** Each variant has its own `config_id`: the id of the snapshot
 `config_markout` records for the spec naming it
