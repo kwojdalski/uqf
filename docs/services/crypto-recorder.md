@@ -122,6 +122,18 @@ fills above need none of it: `crypto_book`, `crypto_public_trades`,
 The same books can also come over Kafka: [streaming cryptorust's order
 books](../guides/cryptorust-kafka-books.md).
 
+### Bounded workers on the recorded HDB
+
+The crypto runtime (`uqs --runtime crypto`) also has the on-demand bounded
+workers that read only what this stack recorded into its HDB:
+`hdb_crypto_trade_markout_backfill` (public-trade markouts recomputed from
+`crypto_public_trades` and `market_data`, needed only when the markout spec
+changes), the crypto book and markout twins, and `hdb_flow_segment_backfill`
+(flow segmentation, [guide](../guides/flow-segmentation.md)). There is no
+historical source: run one with
+`uqs --runtime crypto job backfill <worker> --from .. --to ..`. They are never
+started with the stack and hold no plant connection.
+
 ## Fills recorder
 
 `uqs connector start|stop|restart|status|logs crypto-fills` is a separate proof

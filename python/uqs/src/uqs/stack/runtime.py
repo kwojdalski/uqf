@@ -287,10 +287,10 @@ def stop(paths: UqsPaths, procs: str = "all", base_port: int | None = None, **kw
 
 
 def restart(paths: UqsPaths, procs: str = "all", base_port: int | None = None, **kw: Any):
-    """torq.sh's restart once the stop policy has confirmed every pid gone -
-    its own stop raced the dying one; a survivor starts nothing (#2689)."""
+    """torq.sh's restart once the stop policy confirmed every pid gone (#2689); its `all`
+    stops only the startwithall=1 rows it starts again, leaving name-started ones up (#3033)."""
     kw.setdefault("capture", False)
-    first = lambda: stop(paths, procs, base_port, capture=kw["capture"])  # noqa: E731
+    first = lambda: stop(paths, procs, base_port, capture=kw["capture"], running=False)  # noqa: E731
     args = ["restart", procs, *_extras(kw.pop("trace", False))]
     return run_torq_sh(paths, args, base_port=base_port, before=first, **kw)
 

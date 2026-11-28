@@ -19,7 +19,7 @@ draws the topology.
 ./install.sh               # once: checks prerequisites, puts `uqs` on your PATH
 uqs start all              # every startwithall=1 process
 uqs status                 # status table
-uqs stop all               # stop every startwithall=1 process
+uqs stop all               # stop every running process of the stack
 ```
 
 You need KDB-X (`q` on `PATH`) and `envsubst` (on macOS:
@@ -79,6 +79,22 @@ uqs data snapshot show markout_5cefbe2bdcc61b7f --json | jq '.parameters.rate_ti
 ```
 
 `list` exits 1 when a snapshot's digest does not match its content.
+
+### What `uqs stop` stops
+
+`uqs start all` starts the `startwithall=1` processes. `uqs stop` with no names,
+or `uqs stop all`, stops those and every other process of the stack that is
+running, including one you started by name later (`uqs start crypto_book_1s1`).
+It prints a line for each process it stopped. `uqs stop PROC...` and
+`uqs stop --profile NAME` stop only what they name, and `--dry-run` lists what
+would be stopped.
+
+`uqs restart all` stops only the `startwithall=1` processes, because those are
+the only ones it starts again. A process started by name keeps running.
+
+`uqs stop` never stops a connector, because a connector is not a stack process:
+stop one with `uqs connector stop NAME`. It also leaves alone a process of the
+same name that another checkout started on the same base port.
 
 ### Stopping a process that will not stop
 

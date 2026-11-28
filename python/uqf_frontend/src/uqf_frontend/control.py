@@ -288,6 +288,9 @@ def _verify(
     if problems:
         return tuple(problems)
     names = [n for n in _targets(paths, procs) if n in before]
+    if action == "stop" and procs.strip() == "all":
+        # a stop of `all` also stops whatever else of the stack was up (#3033)
+        names += [n for n, pids in before.items() if pids and n not in names]
     want_up = action != "stop"
     while True:
         now = _observe(paths, base_port)
@@ -307,7 +310,8 @@ def _verify(
 
 
 def _targets(paths: Any, procs: str) -> list[str]:
-    """The processes torq.sh's selector names: `all` is the startwithall rows."""
+    """The processes torq.sh's selector names: `all` is the startwithall rows
+    (a stop's adds every other one that was up - _verify)."""
     if procs.strip() != "all":
         return procs.split()
     from uqs.stack import procs as stack_procs

@@ -176,6 +176,7 @@ qetl.declared,require_q,function,2,who v
 qetl.declared,require_symbol,function,4,who field v what
 qetl.declared,require_symbols,function,4,who field v what
 qetl.declared,stored_q,function,2,who decl
+qetl.declared,stored_symbols,function,4,who field decl what
 qetl.enrich,add,function,2,state refs
 qetl.enrich,lookup,function,3,state events spec
 qetl.enrich,new,function,1,spec

@@ -95,9 +95,9 @@
     enlist `inputs`expected!(.qpipe.job.hdb_flow_segment_backfill.example_inputs[];.qpipe.job.hdb_flow_segment_backfill.example_rows[]))];
 
 .qetl.job.bounded.define[`hdb_flow_segment_backfill;
-    `source`outputs`width`transform`check`facts`procname`note`target_key`window_column`on_conflict`pin!
+    `source`outputs`width`transform`check`facts`procname`note`target_key`window_column`on_conflict`pin`reads!
     (`hdb_flow_segment;enlist `flow_segment;1D;`hdb_flow_segment_rows;
      .qpipe.job.hdb_flow_segment_backfill.quality_check;.qpipe.job.hdb_flow_segment_backfill.facts;
      `hdb_flow_segment_backfill1;
      "bounded: segments each trade of the HDB's crypto markouts by the shape of its markout curve, into flow_segment, with a model fitted on the week before the window";
-     `config_id`venue`fill_id;`source_time;`replace;.qpipe.job.hdb_flow_segment_backfill.pin)];
+     `config_id`venue`fill_id;`source_time;`replace;.qpipe.job.hdb_flow_segment_backfill.pin;enlist `crypto_trade_markout)];

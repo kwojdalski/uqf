@@ -70,6 +70,10 @@ class Declaration:
     transform: str = ""
     #: The q interpreters it runs on (its `q` key, #2747); empty for every q.
     q: tuple[q_support.Term, ...] = ()
+    #: A bounded worker's `twin_of` (the streaming job it repairs) and `reads` (the
+    #: tables it reads from the HDB): what puts it in a runtime of one profile (#3032).
+    twin_of: str = ""
+    reads: tuple[str, ...] = ()
 
     @property
     def worker(self) -> str | None:
@@ -223,6 +227,7 @@ def _declared(fn: str, name: str, fields: dict[str, str], path: Path) -> Declara
         dataset = declared_outputs(fields, where)
         version = symbols(fields.get("source_version", ""))
         transform = symbols(fields.get("transform", ""))
+        twin = symbols(fields.get("twin_of", ""))
         return Declaration(
             name,
             proc[0],
@@ -236,6 +241,8 @@ def _declared(fn: str, name: str, fields: dict[str, str], path: Path) -> Declara
             dataset=dataset[0] if dataset else "",
             source_version=version[0] if version else "",
             transform=transform[0] if transform else "",
+            twin_of=twin[0] if twin else "",
+            reads=symbols(fields.get("reads", "")),
         )
     proc = symbols(fields["procname"]) if "procname" in fields else (f"{name}1",)
     if not proc:

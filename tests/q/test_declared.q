@@ -209,3 +209,19 @@
     others:.qt.qetl.declared.other_questions;
     known:{[others;h] any {[h;o] (.qt.qetl.declared.has[h;o 0]) and .qt.qetl.declared.has[h;o 1]}[h] each others}[others] each hits;
     .qunit.assertEquals[hits where not known; (); "a declaration asks .qetl.declared.callable / .lambda; a new question is added to other_questions with its reason"]};
+
+/ --- `reads` (#3032): the HDB tables a worker reads, which put it in a runtime that holds them -----
+
+.qt.qetl.declared.test_a_worker_s_reads_are_stored_as_a_symbol_list:{[t]
+    row:first .qt.qetl.declared.function_declarations[] where `.qetl.job.bounded.define~/:(.qt.qetl.declared.function_declarations[])`define;
+    e:.qt.qetl.declared.attempt[row;@[row`base;`reads;:;`zz_a`zz_a`zz_b]];
+    stored:@[{(.qetl.job.bounded.def x)`reads};row`name;{[e] e}];
+    .qt.qetl.declared.forget[row];
+    .qunit.assertEquals[e; ""; "reads is accepted"];
+    .qunit.assertEquals[stored; `zz_a`zz_b; "stored distinct, as a symbol list"]};
+
+.qt.qetl.declared.test_a_worker_s_reads_that_are_not_symbols_are_refused:{[t]
+    row:first .qt.qetl.declared.function_declarations[] where `.qetl.job.bounded.define~/:(.qt.qetl.declared.function_declarations[])`define;
+    e:.qt.qetl.declared.attempt[row;@[row`base;`reads;:;42]];
+    .qt.qetl.declared.forget[row];
+    .qunit.assertTrue[.qt.qetl.declared.has[e;"reads must be the HDB tables it reads, a symbol or a symbol list"]; "refused with its reason, got: ",e]};

@@ -421,6 +421,29 @@ def test_a_stop_that_leaves_the_process_running_is_not_success(tmp_path, monkeyp
     assert "rdb1 is still running" in result.output
 
 
+def test_a_stop_of_all_checks_a_process_started_by_name_is_down_too(tmp_path, monkeypatch):
+    """`all` stops every process of the stack that is up, a startwithall=0 one
+    started by name included (#3033), so the look after holds it to that."""
+    from uqs.stack import runtime
+
+    root, _ = _stack_root(tmp_path, 6050)
+    settings = Settings(enable_writes=True, write_token=TOKEN, stack_root=root)
+    monkeypatch.setattr(runtime, "stop", lambda *a, **k: FakeCompleted(stdout="stopped"))
+    monkeypatch.setattr(control, "_targets", lambda _paths, _procs: ["rdb1"])
+    monkeypatch.setattr(control, "VERIFY_SECONDS", 0)
+    _observed(
+        monkeypatch, {"rdb1": [41], "crypto_book_1s1": [42]}, {"rdb1": [], "crypto_book_1s1": [42]}
+    )
+    result = control.lifecycle(settings, "stop", "all")
+    assert not result.ok
+    assert "crypto_book_1s1 is still running" in result.output
+
+    _observed(
+        monkeypatch, {"rdb1": [41], "crypto_book_1s1": [42]}, {"rdb1": [], "crypto_book_1s1": []}
+    )
+    assert control.lifecycle(settings, "stop", "all").ok
+
+
 @pytest.mark.parametrize("action", ["start", "restart"])
 def test_a_start_is_success_only_once_the_process_is_up(tmp_path, monkeypatch, action):
     from uqs.stack import runtime

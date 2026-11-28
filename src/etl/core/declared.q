@@ -203,3 +203,14 @@
 .qetl.declared.require_symbols:{[who;field;v;what]
     if[not 11h=abs type v; 'who,"'s ",string[field]," must be ",what,", a symbol or a symbol list"];
     v}
+
+/ A declared symbol-list key as it is stored: validated when declared, distinct, and (::) when not (or read back as (::)) (#3032).
+/ @param who the message prefix, e.g. "define: demo"
+/ @param field the declaration key
+/ @param decl the declaration
+/ @param what what the key names, for the refusal
+/ @return the distinct symbols, or (::) when the key is absent or (::)
+/ @throws error when the key is declared and is not a symbol or a symbol list
+/ @eg .qetl.declared.stored_symbols["define: x";`reads;(enlist `reads)!enlist `a`a`b;"tables"]  ->  `a`b
+.qetl.declared.stored_symbols:{[who;field;decl;what]
+    $[$[field in key decl; not (::)~decl field; 0b]; distinct (),.qetl.declared.require_symbols[who;field;decl field;what]; (::)]}

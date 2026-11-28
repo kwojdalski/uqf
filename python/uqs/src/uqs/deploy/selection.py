@@ -82,9 +82,10 @@ def smoke_args(profile: str, sel: Selection) -> list[str]:
 
 def started_by(profile: str, extra: Sequence[str]) -> list[str]:
     """Every process `uqs start --profile <profile> <extra>` starts, and so
-    what undoing that start must stop. Never `stop all`: torq.sh reads `all`
-    as the startwithall=1 rows only, which leaves most profiles' jobs and
-    every extra process running (#1040)."""
+    what undoing that start must stop. Never `stop all`: a release older
+    than #3033 reads `all` as the startwithall=1 rows only, which leaves most
+    profiles' jobs and every extra process running (#1040), and a newer one
+    stops everything running, not just what this start brought up."""
     procs = profiles.resolve(n for n in profile.split(",") if n)
     return list(dict.fromkeys([*procs, *extra]))
 

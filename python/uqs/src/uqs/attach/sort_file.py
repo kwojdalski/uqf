@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import os
 import shutil
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -36,9 +37,26 @@ def sha(text: str) -> str:
     return hashlib.sha256(text.encode(*_CODEC)).hexdigest()
 
 
+def declared_keys(sort: Iterable[tuple[str, str]]) -> list[Key]:
+    """The rows a declared rule - (column, attribute) pairs in sort order, as
+    `.qetl.plant.sorting` gives them - stands for: each column sorted, in order.
+    The one reading of a declaration: attach appends these rows to an attached
+    stack's file, and derive.py's `sort-config` writes them into uqf's own."""
+    return [(att, column, True) for column, att in sort]
+
+
 def declared(spec: TableSpec) -> list[Key]:
     """The rows `spec`'s declaration stands for: each column sorted, in order."""
-    return [(att, column, True) for column, att in spec.sort]
+    return declared_keys(spec.sort)
+
+
+def row_lines(header: Iterable[str], table: str, keys: list[Key], newline: str = "\n") -> str:
+    """The lines for `keys` of `table`, columns in `header`'s order."""
+    out = []
+    for att, column, sorted_ in keys:
+        cell = {"tabname": table, "att": att, "column": column, "sort": "1" if sorted_ else "0"}
+        out.append(",".join(cell[h] for h in header) + newline)
+    return "".join(out)
 
 
 def keys_of(rows: list[list]) -> list[Key]:
@@ -123,11 +141,7 @@ class SortFile:
 
     def run(self, table: str, keys: list[Key]) -> str:
         """The lines that add `keys` for `table`, in this file's column order and line ending."""
-        out = []
-        for att, column, sorted_ in keys:
-            cell = {"tabname": table, "att": att, "column": column, "sort": "1" if sorted_ else "0"}
-            out.append(",".join(cell[h] for h in self.header) + self.newline)
-        return "".join(out)
+        return row_lines(self.header, table, keys, self.newline)
 
     def separator(self) -> str:
         """What goes before a run so it starts on a line of its own."""

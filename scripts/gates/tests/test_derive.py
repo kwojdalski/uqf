@@ -219,6 +219,7 @@ GENERATORS = {
     "plant-schema": "uqs.model.plant_metadata_gen",
     "compression-config": "compression_config",
     "housekeeping-config": "housekeeping_config",
+    "sort-config": "sort_config",
     "environment-tables": "environment_tables",
 }
 
@@ -448,6 +449,77 @@ def test_torqs_checkcsv_refuses_what_the_policy_must_never_render(row, message):
     config = derive.load("compression_config")
     with pytest.raises(SystemExit, match=message):
         config.torq_check(config.OUT.read_text() + row + "\n")
+
+
+# --------------------------------------------------------------- sort-config
+
+
+def test_sort_config_is_current_and_its_check_writes_nothing():
+    path = REPO / "scripts" / "torqconfig" / "sort.csv"
+    before = path.stat().st_mtime_ns
+    result = _run("sort-config", "--check")
+    assert result.returncode == 0, result.stderr
+    assert path.stat().st_mtime_ns == before
+
+
+def test_sort_config_holds_torqs_defaults_and_every_declared_rule_in_order():
+    config = derive.load("sort_config")
+    derive._uqs()
+    from uqs.model import plant_metadata
+
+    rows = [line.split(",") for line in config.render().splitlines()]
+    assert rows[0] == ["tabname", "att", "column", "sort"]
+    torq = [
+        row.split(",")
+        for row in config.TORQ.read_text().splitlines()[1:]
+        if row.startswith("default,")
+    ]
+    assert [r for r in rows if r[0] == "default"] == torq
+    want = [
+        [name, att, col, "1"]
+        for name, t in plant_metadata.load().own().items()
+        for col, att in t.sorting
+    ]
+    assert [r for r in rows[1:] if r[0] != "default"] == want
+    assert ["market_data", "p", "sym", "1"] in want
+
+
+def test_sort_config_gains_a_row_for_a_new_declaration(monkeypatch):
+    derive._uqs()
+    from uqs.model import plant_metadata
+
+    config = derive.load("sort_config")
+    meta = plant_metadata.load()
+    table = next(t for t in meta.own().values() if t.sorting)
+    new = dataclasses.replace(table, name="brand_new", sorting=(("sym", "p"), ("time", "")))
+    monkeypatch.setattr(
+        plant_metadata,
+        "load",
+        lambda *a, **k: dataclasses.replace(meta, tables={**meta.tables, "brand_new": new}),
+    )
+    assert "brand_new,p,sym,1\nbrand_new,,time,1\n" in config.render()
+
+
+def test_sort_config_check_fails_when_the_file_is_stale(tmp_path, monkeypatch, capsys):
+    config = derive.load("sort_config")
+    stale = tmp_path / "sort.csv"
+    stale.write_text(config.OUT.read_text().replace("crypto_book,,venue,1\n", ""))
+    monkeypatch.setattr(config, "OUT", stale)
+    before = stale.read_text()
+    assert derive.main(["sort-config", "--check"]) == 1
+    err = capsys.readouterr().err
+    assert "sort.csv is stale" in err and "derive.py sort-config" in err
+    assert stale.read_text() == before
+
+
+def test_attach_and_sort_config_read_a_declaration_through_one_function():
+    derive._uqs()
+    from uqs.attach import sort_file
+
+    assert sort_file.declared_keys([("sym", "p"), ("time", "")]) == [
+        ("p", "sym", True),
+        ("", "time", True),
+    ]
 
 
 # -------------------------------------------------------- housekeeping-config
