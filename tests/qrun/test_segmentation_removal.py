@@ -57,12 +57,15 @@ FEATURE_FILES = (
     "tests/q/test_flow_segment.q",
     "tests/q/test_flow_segment_market.q",
     "tests/q/test_flow_segment_tools.q",
+    "tests/q/test_flow_segment_drift.q",
     "scripts/examples/notebooks/09_flow_segmentation.qnb",
     "docs/guides/flow-segmentation.md",
     # `uqs segment`, and so uqs-mcp's uqs_segment_* tools, which are derived from it (#3053)
     "python/uqs/src/uqs/cli/segment",
     "python/uqs/src/uqs/stack/segments.py",
     "python/uqs/tests/test_segment_tools.py",
+    # the scheduled refit's declaration is in the directory above; its test is here (#3056)
+    "python/uqs/tests/test_segment_schedule.py",
 )
 
 #: The jobs, and what `uqs job remove` takes of them - named here for the scan of the checkout.
@@ -101,6 +104,7 @@ HOOKS = (
     ),
     Hook("scripts/gates/policy/symbol_ids.py", '        "flow_segment",\n'),
     Hook("scripts/gates/policy/symbol_ids.py", '        "flow_segment_live",\n'),
+    Hook("scripts/gates/policy/symbol_ids.py", '        "flow_segment_drift",\n'),
     Hook(
         "scripts/gates/policy/symbol_ids.py",
         'ALLOWED[("flow_segment", "model_id")] = (\n'
@@ -110,6 +114,12 @@ HOOKS = (
     Hook(
         "scripts/gates/policy/symbol_ids.py",
         'ALLOWED[("flow_segment_live", "model_id")] = (\n'
+        "    \"names a fitted model's write-once snapshot - one per window fitted, a handful a"
+        ' day, "\n    "never one per row"\n)\n',
+    ),
+    Hook(
+        "scripts/gates/policy/symbol_ids.py",
+        'ALLOWED[("flow_segment_drift", "model_id")] = (\n'
         "    \"names a fitted model's write-once snapshot - one per window fitted, a handful a"
         ' day, "\n    "never one per row"\n)\n',
     ),

@@ -268,6 +268,7 @@ DAG_PRODUCERS: dict[str, tuple[str, ...]] = {
         "executions",
     ),
     "flow_segment": ("hdb_flow_segment_backfill",),
+    "flow_segment_drift": ("flow_segment_live",),
     "flow_segment_live": ("flow_segment_live",),
     "fx_limit_breach": ("fx_positions",),
     "fx_markout": (

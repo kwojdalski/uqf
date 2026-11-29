@@ -262,6 +262,8 @@
     lab:(ldef`fn)[model;(spec`label) 2];
     if[not k=count lab; '"segment: label ",string[first spec`label]," names ",string[count lab]," segments, and model ",string[mdl 0]," made ",string k];
     model,:`labels`sizes`share`fit_from`fit_to`n_fit`code_revision!(lab;{[s;i] `long$sum s=i}[a`segment] each til k;{[s;nt;i] (sum nt where s=i)%sum nt}[a`segment;ents`notional] each til k;fit_from;fit_to;count ents;.qetl.segment.code_revision);
+    / what the fit's own assignment looked like, for the drift of live assignment from it (segment_drift.q)
+    model,:.qetl.segment.drift.fit_stats a;
     id:.qetl.snapshot.id_of[.qetl.segment.model_kind;model];
     .qetl.segment.fitted[id]:enlist model;
     `model_id`model!(id;model)}

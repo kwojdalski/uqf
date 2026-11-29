@@ -397,6 +397,79 @@ that may not have arrived, so `.qetl.segment.live_check` refuses both by name.
 Entities of many trades with the window's decay applied incrementally are not
 built.
 
+## Keeping the model current: a daily refit, and drift (#3056)
+
+The live job assigns by a model that is **frozen between refits**. Two things
+keep that honest: a refit on a schedule, and a measure of how far live
+assignment has moved from the model while it waits.
+
+**The scheduled refit is the batch job, once a day.**
+`hdb_flow_segment_backfill` already fits each window's model on the `fit_span`
+(7 days) before it and stores it as a `flow_model` snapshot, and
+`flow_segment_live` picks the newest snapshot up within `refresh_every` (one
+minute), so a daily backfill of the last complete days is the refit. The
+schedule is a `uqs cron` entry - `uqs cron` keeps its entries per machine, in
+`cron/cron.toml`, never in the repository - so what the repository holds is the
+one entry flow segmentation asks for
+([`schedule.py`](../../python/uqs/src/uqs/cli/segment/schedule.py), whose tests
+hold that `uqs cron` admits it and that this line is it):
+
+```
+uqs cron add flow-segment-refit --cron '30 1 * * *' -- --runtime crypto job backfill hdb_flow_segment_backfill --last 2d --source-version v1
+uqs cron install
+```
+
+It asks for two days, not one: coverage skips a window already done at that
+version, so overlapping runs cost nothing and a missed run is made up by the
+next. A window whose fit span holds fewer than `min_fit` trades is **skipped,
+and says so**: the source's `ready` hook holds the window back, no model is
+fitted and no snapshot is stored, and the run's log carries
+`window not ready - nothing published or claimed` with how many trades there
+were and how many are needed. The live job keeps assigning by the model it has.
+`uqs cron status` shows the entry's last outcome. A model is fitted on the week
+*before* the day it first assigns, so it is at most about a day behind the flow.
+
+**Drift is measured by the live job**, because it sees every assignment as it is
+made and a separate job would have to read them back. Each complete row it
+publishes to `flow_segment_live` is also counted towards the interval of the
+plant's clock it was published in (`drift_every`, five minutes). When an
+interval has closed it publishes one row per model that assigned in it to
+**`flow_segment_drift`** ([`plant_tables.q`](../../src/etl/plant_tables.q)):
+
+  | Column                                  | What it is                                                                                                  |
+  | ---                                     | ---                                                                                                         |
+  | `interval_start`, `interval_end`        | the interval of the clock                                                                                   |
+  | `model_id`, `config_id`                 | the model that assigned, and its configuration                                                              |
+  | `trades`                                | complete rows counted                                                                                       |
+  | `share_tv`                              | total variation distance between the segments' shares of notional and the model's fit-time shares           |
+  | `distance_p50`, `distance_p90`          | the distance to the assigned centroid, median and 90th percentile (nearest rank), beside the fit's own      |
+  | `fit_distance_p50`, `fit_distance_p90`  | the same over the fit's entities                                                                            |
+  | `confidence`, `fit_confidence`          | mean confidence, live and at fit time                                                                       |
+  | `drifted`                               | any measure past its declared threshold                                                                     |
+
+Only **complete** rows count: the distance of a prefix is over fewer coordinates
+and is not comparable. The total variation distance is half the sum of the
+absolute differences of the two share vectors - 0 for the same shares, 1 for
+disjoint ones, and the share of the flow that would have to change segment to
+make them equal. The arithmetic has no state and is
+[`segment_drift.q`](../../src/etl/core/segment_drift.q); the job declares the
+thresholds (`drift_thresholds`): `share_tv` 0.2, `distance_ratio` 1.5 (live p90
+over the fit's p90), `confidence_drop` 0.1 (fit mean less live mean), and
+`min_trades` 30. `drifted` is a **signal to refit early**, never an action - the
+job logs a warning and goes on. An interval with fewer than `min_trades`
+complete rows is not judged: it is logged and has no row.
+
+A fit keeps its own assignment's distance quantiles and mean confidence
+(`fit_distance_p50`, `fit_distance_p90`, `fit_confidence`) in the model, which
+is part of its `model_id`. A model stored before they were kept has none: its
+fit values are null in the row and only the shares can flag it. A model with no
+shares at all (nothing this tree stores) cannot be compared; the job logs that
+and publishes no row for it, and keeps assigning.
+
+Online centroid updates (mini-batch k-means) are not built: live would stop
+equalling batch. If a daily refit and this measure are not enough, they would
+come back with every update stored as a snapshot.
+
 ## Reading it back
 
 Four read-only `uqs` commands answer an analyst's questions about segmentation,
@@ -438,9 +511,9 @@ checked, and the rows from the HDB.
 ## Checking it
 
 ```
-q tests/run_tests.q -files test_clusters.q,test_flow_segment.q,test_flow_segment_market.q,test_hdb_flow_segment_backfill.q,test_flow_segment_live.q,test_flow_segment_tools.q,test_mapped_books.q
+q tests/run_tests.q -files test_clusters.q,test_flow_segment.q,test_flow_segment_market.q,test_hdb_flow_segment_backfill.q,test_flow_segment_live.q,test_flow_segment_drift.q,test_flow_segment_tools.q,test_mapped_books.q
 uv run pytest tests/qrun/test_worked_examples.py -k "notebook or flow_segment"
-uv run pytest python/uqs/tests/test_segment_tools.py
+uv run pytest python/uqs/tests/test_segment_tools.py python/uqs/tests/test_segment_schedule.py
 ```
 
 ## Removing flow segmentation
@@ -454,15 +527,17 @@ performs on a copy of the tree (`-m release`, about 40 seconds):
    loads (`segment_market.q` and `segment_tools.q` among them),
    `src/etl/core/segmentations/`, `tests/q/test_flow_segment.q`,
    `tests/q/test_flow_segment_market.q`, `tests/q/test_flow_segment_tools.q`,
-   notebook 9 and this guide; and the `uqs segment` commands, which are the MCP
-   tools: `python/uqs/src/uqs/cli/segment/`,
-   `python/uqs/src/uqs/stack/segments.py` and
-   `python/uqs/tests/test_segment_tools.py`. What is generic stays, with its own
-   tests: `.qetl.mapped.window_books` (`mapped_depth.q`) and
+   `tests/q/test_flow_segment_drift.q`, notebook 9 and this guide; and the
+   `uqs segment` commands, which are the MCP tools:
+   `python/uqs/src/uqs/cli/segment/`, `python/uqs/src/uqs/stack/segments.py`,
+   `python/uqs/tests/test_segment_tools.py` and the scheduled refit's
+   declaration, `python/uqs/src/uqs/cli/segment/schedule.py` with
+   `python/uqs/tests/test_segment_schedule.py`. What is generic stays, with its
+   own tests: `.qetl.mapped.window_books` (`mapped_depth.q`) and
    `.qf.mkt.realised_vol`.
 2. Delete the hooks in shared files: the `\l src/etl/core/segment.q` line (and
    its comment) in `src/etl/init.q`, `flow_segment`'s and `flow_segment_live`'s
-   four entries in `scripts/gates/policy/symbol_ids.py`, this guide's and
+   six entries in `scripts/gates/policy/symbol_ids.py`, this guide's and
    notebook 9's rows in `docs/guides/README.md` and
    `scripts/examples/notebooks/README.md`; and the `uqs segment` commands'
    import line in `python/uqs/src/uqs/cli/entry.py`, their four cases in
@@ -474,11 +549,11 @@ performs on a copy of the tree (`-m release`, about 40 seconds):
 3. `uqs job remove hdb_flow_segment_backfill` and then
    `uqs job remove flow_segment_live`, each with
    `--override even-if-edited --reason TEXT`: the worker, its source, test and
-   example; the live job and its test; the `flow_segment_live` and
-   `flow_segment` tables with their `expected` entries and catalog lines, then
-   the regeneration of the plant schema, the operational docs, the q facts,
-   getdata's table list and the contract surface. The process's port row stays:
-   `process_ports.csv` is append-only.
+   example; the live job and its test; the `flow_segment_live`,
+   `flow_segment_drift` and `flow_segment` tables with their `expected` entries
+   and catalog lines, then the regeneration of the plant schema, the operational
+   docs, the q facts, getdata's table list and the contract surface. The
+   process's port row stays: `process_ports.csv` is append-only.
 4. Rewrite the prose it lists as still naming the job (the stack and services
    pages); `tests/q/coverage_map.txt` catches up on the next coverage run.
 

@@ -16,7 +16,7 @@ eq_markout1,metrics,73,executions market_data,eq_markout
 events_backfill1,backfill,33,,
 exec_bars1,metrics,54,executions,exec_bar
 executions1,metrics,36,crypto_trades orders trades,executions
-flow_segment_live1,metrics,80,crypto_trade_markout,flow_segment_live
+flow_segment_live1,metrics,80,crypto_trade_markout,flow_segment_drift flow_segment_live
 fxfeed1,feed,19,,quote
 fxmarkout1,metrics,64,executions market_data,fx_markout
 fxmarkoutwide1,metrics,65,executions market_data,fx_markout_wide

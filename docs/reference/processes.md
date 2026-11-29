@@ -64,7 +64,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `hdb_flow_segment_backfill1` | 6127 | backfill | `processes/torq_backfill.q` | — | — | — |
 | `reference_price1` | 6128 | etl | `processes/torq_stream.q` | `reference_price` | `market_data` | `reference_price` |
 | `hdb_reference_price_backfill1` | 6129 | backfill | `processes/torq_backfill.q` | — | — | — |
-| `flow_segment_live1` | 6130 | etl | `processes/torq_stream.q` | `flow_segment_live` | `crypto_trade_markout` | `flow_segment_live` |
+| `flow_segment_live1` | 6130 | etl | `processes/torq_stream.q` | — | `crypto_trade_markout` | `flow_segment_live`, `flow_segment_drift` |
 
 ### Why a row deviates from the defaults
 
@@ -136,6 +136,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `eq_markout` | `plant_tables.q` | `eq_markout1` |
 | `exec_bar` | `plant_tables.q` | `exec_bars1` |
 | `executions` | `plant_tables.q` | `executions1` |
+| `flow_segment_drift` | `plant_tables.q` | `flow_segment_live1` |
 | `flow_segment_live` | `plant_tables.q` | `flow_segment_live1` |
 | `fx_limit_breach` | `plant_tables.q` | `fxpositions1` |
 | `fx_markout` | `plant_tables.q` | `fxmarkout1` |

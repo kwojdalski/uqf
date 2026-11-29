@@ -823,6 +823,7 @@ qetl.plant,equivalence_of,dict,,
 qetl.plant,exec_bar,table,,
 qetl.plant,executions,table,,
 qetl.plant,flow_segment,table,,
+qetl.plant,flow_segment_drift,table,,
 qetl.plant,flow_segment_live,table,,
 qetl.plant,fx_limit_breach,table,,
 qetl.plant,fx_markout,table,,
@@ -1104,6 +1105,7 @@ qetl.segment,def,function,1,name
 qetl.segment,defaults,dict,,
 qetl.segment,define,function,2,name def
 qetl.segment,demo,function,1,
+qetl.segment,drift,dict,,
 qetl.segment,eg_markouts,function,2,t0 n
 qetl.segment,empty_live,function,1,
 qetl.segment,empty_long,function,1,
@@ -1154,6 +1156,11 @@ qetl.segment,trade_ids,function,1,t
 qetl.segment,trades,function,1,rows
 qetl.segment,volatility,function,3,sym first_bps strength
 qetl.segment,windows,dict,,
+qetl.segment.drift,fit_stats,function,1,a
+qetl.segment.drift,measure,function,3,model rows th
+qetl.segment.drift,quantile,function,2,p x
+qetl.segment.drift,shares,function,3,k segment notional
+qetl.segment.drift,total_variation,function,2,a b
 qetl.segment.market,add_vol,function,2,name window
 qetl.segment.market,age_defaults,dict,,
 qetl.segment.market,attach,function,3,t tape reach
@@ -2033,14 +2040,21 @@ qpipe.job.flow_segment_live,books,table,,
 qpipe.job.flow_segment_live,bound,function,1,now
 qpipe.job.flow_segment_live,checked,value,,
 qpipe.job.flow_segment_live,done,dict,,
+qpipe.job.flow_segment_live,drift_cap,value,,
+qpipe.job.flow_segment_live,drift_every,value,,
+qpipe.job.flow_segment_live,drift_row,function,4,closed th now g
+qpipe.job.flow_segment_live,drift_rows,table,,
+qpipe.job.flow_segment_live,drift_thresholds,dict,,
 qpipe.job.flow_segment_live,drop,function,1,ids
 qpipe.job.flow_segment_live,expire_after,value,,
 qpipe.job.flow_segment_live,finish,function,2,ids now
+qpipe.job.flow_segment_live,flush_drift,function,1,now
 qpipe.job.flow_segment_live,kept,value,,
 qpipe.job.flow_segment_live,max_done,value,,
 qpipe.job.flow_segment_live,max_open,value,,
 qpipe.job.flow_segment_live,merge,function,4,ho bo hn bn
 qpipe.job.flow_segment_live,model,value,,
+qpipe.job.flow_segment_live,note_drift,function,2,out now
 qpipe.job.flow_segment_live,now,function,1,
 qpipe.job.flow_segment_live,on_batch,function,2,t x
 qpipe.job.flow_segment_live,on_timer,function,1,

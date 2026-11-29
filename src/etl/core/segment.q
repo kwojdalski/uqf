@@ -7,7 +7,7 @@
 / still loads, regenerates and passes - and fails when some other file has come to depend on it.
 / .
 / The ORDER: the registries and their validation, the lib/ml loader, the first registered parts, the features of the market's state, then fitting and assigning, the
-/ assignment of a trade whose curve is still arriving (the live job's arithmetic), the reads `uqs segment` makes (#3053), the invented flow the examples use, and last the
+/ assignment of a trade whose curve is still arriving (the live job's arithmetic), the drift of live assignment from a model's fit (#3056), the reads `uqs segment` makes (#3053), the invented flow the examples use, and last the
 / shipped segmentations, which name registered parts. After config_snapshot.q (a fitted model and a configuration are recorded as
 / snapshots) and declaration_load.q (the segmentations directory is globbed the way the variants are); before the declarations,
 / since a source and a worker name a segmentation.
@@ -21,6 +21,7 @@
 \l src/etl/core/segment_market.q
 \l src/etl/core/segment_run.q
 \l src/etl/core/segment_live.q
+\l src/etl/core/segment_drift.q
 \l src/etl/core/segment_tools.q
 \l src/etl/core/segment_demo.q
 .qetl.load.one each .qetl.load.dir_files "src/etl/core/segmentations";

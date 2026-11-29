@@ -229,3 +229,7 @@ surface:{[]
     "The segment a public trade has as its markouts arrive, by the newest stored flow model: flow_segment's row for a trade, published when its segment is first known (its first priced horizon is in, never before), when a later horizon or a newer model changes it, and when its curve completes. horizons says how many of the model's horizons the row used and complete whether that is all; distance, margin and confidence are over those horizons alone. Read the latest row per (venue, fill_id) for a trade's segment now; a complete row is the one flow_segment holds for it";
 .qcat.unbounded[`flow_segment_live]:
     "a row when a trade's segment is first known, again for each change and once at completion: at most a few a trade, and about one in the usual case of a trade whose markouts arrive together - a day of crypto markouts is a few hundred thousand trades";
+.qcat.describe[`flow_segment_drift]:
+    "How far the live flow segmentation has moved from the model it assigns by, one row per model and interval: the segments' shares of the flow against the model's fit-time shares (share_tv, their total variation distance), the median and 90th percentile of the distance to the assigned centroid and the mean confidence against the fit's, and whether any passed its declared threshold (drifted) - a signal to refit early";
+.qcat.unbounded[`flow_segment_drift]:
+    "a row per model per interval of a few minutes in which enough complete rows were published: a few hundred a day at most, and nothing when the job is not running";

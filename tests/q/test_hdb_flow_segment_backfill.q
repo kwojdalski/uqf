@@ -82,6 +82,22 @@
     empty:@[thin;`crypto_trade_markout;{0#x}];
     .qunit.assertEquals[.qpipe.source.hdb_flow_segment.ready[empty;from_ts;to_ts];();"a window with no trades has nothing to assign, and is ready however thin the history"]};
 
+/ The scheduled refit (#3056) is this job run daily: a run whose fit window holds fewer than min_fit trades must say so and store no model.
+.qt.qpipe.job.hdb_flow_segment_backfill.test_a_refit_on_too_few_trades_is_skipped_says_so_and_stores_no_model:{[t]
+    q:.qpipe.source.hdb_flow_segment.fixture[];
+    w:q`window;
+    thin:@[q;`fit_markouts;{x where (x`fill_id) in 5#distinct x`fill_id}];
+    before:count .qetl.snapshot.audit[];
+    s:`window`cfg`batch!(`range_from`range_to!(first w`range_from;first w`range_to);enlist[`source]!enlist `hdb_flow_segment;thin);
+    r:.qetl.job.bounded.stage_ready[`hdb_flow_segment_backfill;s];
+    .qunit.assertTrue[(r[`failed]`message) like "window not ready - nothing published or claimed*";"the window is held back, and the log line says so"];
+    unmet:first (r[`failed]`fields)`unmet;
+    .qunit.assertTrue[unmet like "*hold 5 trades*";"naming how many trades there were"];
+    .qunit.assertTrue[unmet like "*are needed to fit";"and that more are needed"];
+    .qunit.assertEquals[count .qetl.snapshot.audit[];before;"and no model was fitted or stored"];
+    ok:.qetl.job.bounded.stage_ready[`hdb_flow_segment_backfill;@[s;`batch;:;q]];
+    .qunit.assertTrue[not `failed in key ok;"with enough history the same window goes on to be fitted"]};
+
 .qt.qpipe.job.hdb_flow_segment_backfill.test_the_workers_rows_are_the_segmentations:{[t]
     q:.qpipe.source.hdb_flow_segment.fixture[];
     w:q`window;
