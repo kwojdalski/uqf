@@ -35,7 +35,9 @@
 / The registered features: name -> `needs`defaults`role`level`many`revision`check`fn. needs: the trade-table columns it reads.
 / role: `distance (it is a coordinate in the model's space) or `describe (it is carried to the output and never measured).
 / level: `trade (fn returns one row per trade, which the framework aggregates per entity) or `entity (fn returns one row per
-/ entity). many: it needs an entity of many trades. fn {[t;ctx;params]} returns a table of float (or, for describe, symbol) columns.
+/ entity). many: it needs an entity of many trades. fn {[t;ctx;params]} returns a table of float (or, for describe, symbol) columns. reach
+/ {[params]} is how far before a trade the feature reads the market (segment_market.q): a timespan, zero when it reads none or the book at
+/ the trade alone - the key a registration may leave out (#3051), which is then {[p] 0D}.
 .qetl.segment.features:(`symbol$())!()
 
 / The registered windows: name -> `many`defaults`revision`check`fn. fn {[age;params]} returns a float weight per trade from how
@@ -91,14 +93,17 @@
 
 / Register a feature.
 / @param name the feature's name
-/ @param def a dictionary: needs, defaults, role, level, many, revision, check ((::) for none) and fn
+/ @param def a dictionary: needs, defaults, role, level, many, revision, check ((::) for none) and fn, and optionally reach
 / @return name
 / @throws error when the definition is malformed
 / @eg .qetl.segment.add_feature[`eg_feature;`needs`defaults`role`level`many`revision`check`fn!(enlist `size;(`symbol$())!();`distance;`trade;0b;1;(::);{[t;ctx;p] ([] eg:t`size)})]  ->  `eg_feature
 .qetl.segment.add_feature:{[name;def]
     .qetl.segment.require_name["feature";name];
     want:`needs`defaults`role`level`many`revision`check`fn;
-    if[not (99h=type def) and (asc key def)~asc want; '"segment: feature ",string[name]," must define exactly ",", " sv string want];
+    / `reach` is the one key a feature may leave out: it reads no market, and is registered as reading none
+    if[(99h=type def) and (asc key def)~asc want; def:def,enlist[`reach]!enlist {[p] 0D}];
+    if[not (99h=type def) and (asc key def)~asc want,`reach; '"segment: feature ",string[name]," must define exactly ",(", " sv string want),", and optionally reach"];
+    if[not .qetl.declared.callable def`reach; '"segment: feature ",string[name],"'s reach must be a function of the params"];
     if[not (11h=type def`needs) and 0<count def`needs; '"segment: feature ",string[name],"'s needs must name the trade columns it reads"];
     if[not (99h=type def`defaults) and 11h=abs type key def`defaults; '"segment: feature ",string[name],"'s defaults must be a dictionary of symbol to value"];
     if[not (def`role) in `distance`describe; '"segment: feature ",string[name],"'s role must be `distance or `describe"];
@@ -229,6 +234,9 @@
         'who,"feature ",(", " sv string need_many)," needs an entity of many trades, and ",string[ent 0]," is one trade"];
     if[(wdef`many)<>edef`many;
         'who,"window ",string[win 0],$[wdef`many; " is for an entity of many trades, and "; " is for one trade, and "],string[ent 0],$[edef`many; " is many trades"; " is one trade"]];
+    reads_market:fnames where {[d] .qetl.segment.market.reads d`needs} each fdefs;
+    if[(edef`many) and 0<count reads_market;
+        'who,"feature ",(", " sv string reads_market)," reads the market's state at a trade, and ",string[ent 0]," is many trades: a mean over them would average past a trade with no book"];
     if[(ldef`needs_curve) and not `markout_curve in fnames; 'who,"label ",string[lab 0]," reads the markout curve, and no feature is markout_curve"];
     if[(ldef`needs_centroids) and not mdef`centroids; 'who,"label ",string[lab 0]," reads centroids, and model ",string[mdl 0]," has none"];
     nm:(mdef`segments) mdl 2;

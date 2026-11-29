@@ -1,0 +1,368 @@
+/ segment_market.q - the market's state at a trade, as flow segmentation's features (.qetl.segment, #3051).
+/ .
+/ The features so far describe the trade: its markout curve, size, side and time of day. A trade is also made INTO a market - a book that
+/ was lopsided, wide, or moving - and the library already has the primitives that describe one (.qf.mkt.order_book_imbalance, microprice,
+/ spread_bps, ofi and the new realised_vol). This file makes them features, with ONE shared input: the market's books, gathered once per
+/ run and read by every feature that asks for them.
+/ .
+/ THE INPUT is a TAPE: the books of each trade's (instrument; venue) over [trade time - reach, trade time], as .qetl.mapped.window_books
+/ reads them where the market is mapped - the book in force at the window's start, then every book up to the trade, each with its ladder
+/ cut to five levels - and one flat table in memory, arranged by market_data's declared sort and under ITS column names. Nothing after a
+/ trade is in the tape of that trade. `reach` is how far back the features asked for, the longest of them; a run that needs only the
+/ book AT a trade has a reach of zero, and its tape is one book per (trade; venue).
+/ .
+/ WHICH COLUMNS OF A TRADE PLAY WHICH PART is declared once, in `roles`, the way .qetl.mapped.roles declares it for the books: the
+/ instrument, the venue and the as-of time of a trade, matched by POSITION to the declared sort's equality keys and as-of column. Nothing
+/ here names `source` or `sym` of the market.
+/ .
+/ WHAT `attach` ADDS to the trade table, so a feature is a plain function of the trade table it already reads:
+/   book_age       how long before the trade the book in force was stamped; null when the trade's (instrument; venue) had none
+/   bid_prices, bid_sizes, ask_prices, ask_sizes   that book's five levels (empty when there was none)
+/   tape_lo, tape_hi   the rows of the tape [lo; hi) a trade's window holds, the last being the book in force. A feature reading a window
+/                      takes them through `windows`, which also applies the feature's own reach
+/ and the tape itself is `ctx.tape`.
+/ .
+/ A BOOK THAT IS TOO OLD IS NO STATE. A book older than a feature's `max_age` at the trade gives a NULL, never the older state and never a
+/ fill: the framework already sets a trade with a null measured coordinate aside as incomplete, and says how many. The live job does the
+/ same by assigning no trade whose market-state coordinate is null, so live and batch agree on which trades are assigned.
+/ .
+/ WINDOWS LOOK BACK ONLY. A window feature reads the books at or before the trade - never one after it - so a trade's coordinate is a
+/ function of what was known at its own instant. The book in force at the window's start counts when it is no older than `max_age` there.
+/ .
+/ FEATURES (the defaults are the issue's; each is overridable per segmentation, as every feature's are):
+/   book_imbalance   .qf.mkt.order_book_imbalance over 5 levels, in [-1, 1]; null on a book with no size at all (the primitive says 0)
+/   spread_bps       .qf.mkt.spread_bps of the book at the trade
+/   microprice_gap   the trade's price against the microprice, in bps of it: 1e4 x (price - microprice) / microprice
+/   realised_vol_30s, realised_vol_5m   .qf.mkt.realised_vol of the mid over the previous 30 seconds and 5 minutes on a 1 second grid, in bps
+/   ofi_10s          the sum of .qf.mkt.ofi over the books of the previous 10 seconds, the book in force at their start the base
+/ None is in public_trade_curve, whose config_id is unchanged by this file; public_trade_market_state is the segmentation that uses them.
+/ A market feature belongs to an entity of ONE trade: a mean over an entity's trades would average past a null.
+
+\d .
+
+/ The trade columns that play the market's instrument, venue and as-of time: matched to the declared sort by position.
+.qetl.segment.market.roles:`sym`venue`source_time
+
+/ How many levels of a ladder a tape keeps, and the columns that hold them.
+.qetl.segment.market.levels:5
+.qetl.segment.market.ladders:`bid_prices`bid_sizes`ask_prices`ask_sizes
+
+/ The columns attach adds to a trade table: what a feature of the market's state names in its `needs`.
+.qetl.segment.market.columns:`book_age`tape_lo`tape_hi,.qetl.segment.market.ladders
+
+/ How many days either side of a trade's date its books may be stored (the partition is the plant's receipt date, the time the source's
+/ stamp), and a day more for the book in force from before midnight; and the most books a run's tape may hold.
+.qetl.segment.market.skew:2
+.qetl.segment.market.cap:5000000
+
+/ market_data's declared sort: what a tape is arranged by, under whose names it comes. Needs the plant loaded.
+/ @return the sort columns in order: the equality keys, then the as-of column
+/ @eg .qetl.segment.market.order[]  ->  `sym`source`source_time
+.qetl.segment.market.order:{[] .qetl.mapped.order_of `market_data}
+
+/ A tape with no book, typed.
+/ @return the empty tape, arranged
+/ @eg count .qetl.segment.market.empty_tape[]  ->  0
+.qetl.segment.market.empty_tape:{[]
+    .qetl.mapped.arrange[.qetl.segment.market.order[];.qetl.mapped.window_empty .qetl.segment.market.order[]]}
+
+/ Does a feature that needs these trade columns read the market's state?
+/ @param needs a feature's needs
+/ @return 1b when any of them is a column attach adds
+/ @eg .qetl.segment.market.reads `book_age`price  ->  1b
+.qetl.segment.market.reads:{[needs] 0<count needs inter .qetl.segment.market.columns}
+
+/ Does a registered segmentation read the market's state: does one of its features need what attach adds?
+/ @param name a registered segmentation
+/ @return 1b when it does
+/ @eg .qetl.segment.market.needed `public_trade_curve  ->  0b
+.qetl.segment.market.needed:{[name]
+    fl:((.qetl.segment.def name)`spec)`features;
+    any {[f] .qetl.segment.market.reads (.qetl.segment.part_def["feature";.qetl.segment.features;f 0])`needs} each fl}
+
+/ How far back a registered segmentation's features read the market: the longest of their reaches, at their params.
+/ @param name a registered segmentation
+/ @return a timespan, zero when every feature reads the book at the trade alone
+/ @eg .qetl.segment.market.reach `public_trade_curve  ->  0D00:00:00.000000000
+.qetl.segment.market.reach:{[name]
+    fl:((.qetl.segment.def name)`spec)`features;
+    max 0D,{[f] ((.qetl.segment.part_def["feature";.qetl.segment.features;f 0])`reach) f 2} each fl}
+
+/ The (instrument; venue; time) of trades as the probes a tape is read for, under the declared sort's names.
+/ @param trades a table with the columns of roles (a markout table has them)
+/ @return the distinct probes
+/ @throws error naming the columns trades lacks
+/ @eg count .qetl.segment.market.probes ([] sym:enlist `a; venue:enlist `x; source_time:enlist 2026.09.17D10:00:00)  ->  1
+.qetl.segment.market.probes:{[trades]
+    rl:.qetl.segment.market.roles;
+    if[count miss:rl except cols trades; '"segment: the trades lack ",(", " sv string miss),", which the market is read by"];
+    o:.qetl.segment.market.order[];
+    if[3<>count o; '"segment: the market is read by an instrument, a venue and an as-of column, not by ",string count o];
+    distinct o xcol rl#trades}
+
+/ What the HDB is asked for the books a segmentation's trades need: the argument of .qetl.mapped.window_books.
+/ @param name a registered segmentation
+/ @param trades a table with the columns of roles
+/ @return the dictionary window_books takes
+/ @eg (.qetl.segment.market.read_args[`public_trade_curve;([] sym:enlist `a; venue:enlist `x; source_time:enlist 2026.09.17D10:00:00)])`levels  ->  5
+.qetl.segment.market.read_args:{[name;trades]
+    `order`probes`reach`skew`levels`cap!(.qetl.segment.market.order[];.qetl.segment.market.probes trades;.qetl.segment.market.reach name;.qetl.segment.market.skew;.qetl.segment.market.levels;.qetl.segment.market.cap)}
+
+/ Trades with the market's state attached: their book in force, its age, and where their windows are in the tape.
+/ @param t trades, with the columns of roles
+/ @param tape the books, arranged by the declared sort (the arrange is the caller's: every row index here is a position in THIS tape)
+/ @param reach how far back the windows reach
+/ @return t with book_age, tape_lo, tape_hi and the four ladders
+/ @throws error when the tape is not arranged, or t lacks a column of roles
+/ @eg cols .qetl.segment.market.attach[([] sym:enlist `a; venue:enlist `x; source_time:enlist 2026.09.17D10:00:00);.qetl.segment.market.empty_tape[];0D]  ->  `sym`venue`source_time`book_age`tape_lo`tape_hi`bid_prices`bid_sizes`ask_prices`ask_sizes
+.qetl.segment.market.attach:{[t;tape;reach]
+    rl:.qetl.segment.market.roles;
+    if[count miss:rl except cols t; '"segment: the trades lack ",(", " sv string miss),", which the market is read by"];
+    o:.qetl.segment.market.order[];
+    ks:-1_o;
+    ac:last o;
+    .qetl.mapped.require_arranged[`segment;o;tape];
+    n:count t;
+    t1:t rl 2;
+    keys_:{[t;c] t c}[t] each 2#rl;
+    pr:flip (ks,`t0`t1)!(keys_,(enlist t1-reach),enlist t1);
+    pl:.qetl.mapped.win.plan[o;tape;pr];
+    has:0<pl`rows;
+    lo:?[has;pl`from_ix;0];
+    hi:lo+pl`rows;
+    pos:?[has;hi-1;0];
+    stamp:$[count tape; (tape ac) pos; n#0Np];
+    age:?[has;t1-stamp;0Nn];
+    ladder:{[tape;n;has;pos;c]
+        if[0=count tape; :n#enlist `float$()];
+        v:(tape c) pos;
+        miss:where not has;
+        @[v;miss;:;(count miss)#enlist `float$()]}[tape;n;has;pos] each .qetl.segment.market.ladders;
+    t,'flip (`book_age`tape_lo`tape_hi,.qetl.segment.market.ladders)!(enlist age),(enlist lo),(enlist hi),ladder}
+
+/ Refuse a call that cannot give a segmentation its market: the version of a function that takes no books, for a segmentation that reads them.
+/ A forgotten tape would otherwise be an empty market, every trade without a book and the whole window set aside as incomplete.
+/ @param name a registered segmentation
+/ @param fn the function called, for the message
+/ @return null
+/ @throws error naming the segmentation and the function that takes the books
+/ @eg .qetl.segment.market.refuse_without_tape[`public_trade_curve;`run]
+.qetl.segment.market.refuse_without_tape:{[name;fn]
+    if[.qetl.segment.market.needed name; '"segment: ",string[name]," reads the market's state, so ",string[fn]," cannot run it without the books - call ",string[fn],"_with and give it the tape"];
+    }
+
+/ The books a live job keeps: the newest of every (instrument; venue) run, bounded in time and in rows - what attach reads, from what is in memory.
+/ .
+/ A run keeps every book of the last `span` before `now` and the one in force at the start of that (the latest before it), then at most the
+/ newest `cap` of those. So a run's latest book is never lost to age alone: a quiet venue's last book stays the book in force.
+/ @param tape the books, any order
+/ @param now the instant the span is counted back from
+/ @param span how long a book is kept
+/ @param cap the most books of one run
+/ @return the books kept, arranged
+/ @eg count .qetl.segment.market.keep[.qetl.segment.market.empty_tape[];2026.09.17D10:00:00;0D00:15;100]  ->  0
+.qetl.segment.market.keep:{[tape;now;span;cap]
+    o:.qetl.segment.market.order[];
+    tape:.qetl.mapped.arrange[o;tape];
+    if[0=count tape; :tape];
+    tm:tape last o;
+    cutoff:now-span;
+    runs:value group (-1_o)#tape;
+    ix:raze {[tm;cutoff;cap;i]
+        ts:tm i;
+        start:0|(sum ts<cutoff)-1;
+        neg[cap] sublist i start+til (count i)-start}[tm;cutoff;cap] each runs;
+    .qetl.mapped.arrange[o;tape ix]}
+
+/ Books from a stream of market_data rows, as a tape takes them: the declared columns and the ladders cut to the levels a tape keeps.
+/ @param x market_data rows
+/ @return the rows of a tape
+/ @throws error naming a column x lacks
+/ @eg count .qetl.segment.market.rows_of 0#.qetl.plant.shape `market_data  ->  0
+.qetl.segment.market.rows_of:{[x]
+    o:.qetl.segment.market.order[];
+    cs:o,.qetl.segment.market.ladders;
+    if[count miss:cs except cols x; '"segment: the books lack ",", " sv string miss];
+    t:cs#x;
+    @[t;.qetl.segment.market.ladders;{[lv;c] lv sublist/: c}[.qetl.segment.market.levels]]}
+
+/ The trades with the market attached when the segmentation reads it, else as they are.
+/ @param name a registered segmentation
+/ @param t the trades
+/ @param tape the books, arranged
+/ @return t, with the market's state when a feature of the segmentation needs it
+/ @eg count .qetl.segment.market.frame[`public_trade_curve;([] sym:enlist `a);.qetl.segment.market.empty_tape[]]  ->  1
+.qetl.segment.market.frame:{[name;t;tape]
+    $[.qetl.segment.market.needed name; .qetl.segment.market.attach[t;tape;.qetl.segment.market.reach name]; t]}
+
+/ Rows that stand in for trades with no market (the volatility sample a live job estimates by): the market's columns, all null.
+/ @param t trades without the market's columns
+/ @return t with the columns attach adds, null and empty
+/ @eg cols .qetl.segment.market.blank ([] sym:enlist `a)  ->  `sym`book_age`tape_lo`tape_hi`bid_prices`bid_sizes`ask_prices`ask_sizes
+.qetl.segment.market.blank:{[t]
+    n:count t;
+    t,'flip .qetl.segment.market.columns!(enlist n#0Nn),(enlist n#0),(enlist n#0),4#enlist n#enlist `float$()}
+
+/ The books of each trade's window as tape rows: from the book in force at the window's start to the book at the trade, under the
+/ feature's own reach and max_age. The book in force at the start is kept only when it is no older than max_age there.
+/ @param t trades with the market attached
+/ @param ctx the context: its tape
+/ @param reach how far back this feature reads (not more than the tape holds)
+/ @param max_age how old the book in force at the window's start may be
+/ @return a list of long vectors, the tape rows of each trade's window, ascending
+/ @eg .qetl.segment.market.windows[([] source_time:enlist 2026.09.17D10:00:10;tape_lo:enlist 0;tape_hi:enlist 2);enlist[`tape]!enlist ([] source_time:2026.09.17D10:00:02 2026.09.17D10:00:08);0D00:00:05;0D00:00:10]  ->  enlist 0 1
+.qetl.segment.market.windows:{[t;ctx;reach;max_age]
+    tm:(ctx`tape) last .qetl.segment.market.order[];
+    {[tm;reach;max_age;lo;hi;t1]
+        if[lo>=hi; :`long$()];
+        ix:lo+til hi-lo;
+        ts:tm ix;
+        t0:t1-reach;
+        before:sum ts<t0;
+        / a book stamped exactly at the start is the one in force there: the one before it is not the base
+        exact:(before<count ts) and t0=ts before;
+        start:$[(before>0) and (not exact) and max_age>=t0-ts before-1; before-1; before];
+        ix start+til (count ix)-start}[tm;reach;max_age]'[t`tape_lo;t`tape_hi;t`source_time]}
+
+/ Is the book at each trade fresh enough to say what the market was?
+/ @param t trades with the market attached
+/ @param max_age how old the book at the trade may be
+/ @return a boolean per trade
+/ @eg .qetl.segment.market.fresh[([] book_age:0D00:00:01 0D00:01 0Nn);0D00:00:10]  ->  100b
+.qetl.segment.market.fresh:{[t;max_age] (not null t`book_age) and (t`book_age)<=max_age}
+
+/ frame's counterpart for rows that stand in for no trade: blank columns when the segmentation reads the market, else as they are.
+/ @param name a registered segmentation
+/ @param t the stand-in rows
+/ @return t, with the market's columns blank when a feature of the segmentation needs them
+/ @eg count .qetl.segment.market.frame_blank[`public_trade_curve;([] sym:enlist `a)]  ->  1
+.qetl.segment.market.frame_blank:{[name;t] $[.qetl.segment.market.needed name; .qetl.segment.market.blank t; t]}
+
+/ Which trades have the market state every one of a segmentation's market features gives: the live job assigns these and no others, because a
+/ trade with a null coordinate is, in the batch, set aside as incomplete.
+/ @param name a registered segmentation
+/ @param t trades with the market attached (the first n are the ones asked about)
+/ @param tape the books they were attached from
+/ @param n how many of t's first rows
+/ @return a boolean per trade of the first n
+/ @eg .qetl.segment.market.known[`public_trade_curve;0#([] sym:`symbol$());.qetl.segment.market.empty_tape[];0]  ->  `boolean$()
+.qetl.segment.market.known:{[name;t;tape;n]
+    ok:n#1b;
+    if[(0=n) or not .qetl.segment.market.needed name; :ok];
+    head:n#t;
+    ctx:enlist[`tape]!enlist tape;
+    fl:((.qetl.segment.def name)`spec)`features;
+    one:{[head;ctx;f]
+        fd:.qetl.segment.part_def["feature";.qetl.segment.features;f 0];
+        if[not .qetl.segment.market.reads fd`needs; :(count head)#1b];
+        res:(fd`fn)[head;ctx;f 2];
+        0=sum null value flip res}[head;ctx];
+    all one each fl}
+
+/ The one-feature-per-column table a feature returns.
+/ @param name the column
+/ @param v its values
+/ @return a one-column table
+/ @eg (.qetl.segment.market.column[`x;1 2f])`x  ->  1 2f
+.qetl.segment.market.column:{[name;v] flip enlist[name]!enlist v}
+
+/ The params every feature of the market's state takes: how old the book at the trade may be.
+.qetl.segment.market.age_defaults:enlist[`max_age]!enlist 0D00:00:10
+
+/ The check every one of them runs on its params.
+/ @param p the feature's params
+/ @return "" or the reason
+/ @eg .qetl.segment.market.check_age enlist[`max_age]!enlist 0D00:00:10  ->  ""
+.qetl.segment.market.check_age:{[p] $[not p[`max_age]>0D; "max_age must be a positive timespan"; ""]}
+
+/ Features at the trade: one book, the one in force.
+.qetl.segment.add_feature[`book_imbalance;`needs`defaults`role`level`many`revision`check`fn`reach!(
+    `bid_sizes`ask_sizes`book_age;.qetl.segment.market.age_defaults,enlist[`levels]!enlist 5;`distance;`trade;0b;1;
+    {[p] $[1>p`levels; "levels must be 1 or more"; .qetl.segment.market.check_age p]};
+    {[t;ctx;p] / noqa: QF016 a feature's fixed signature
+        have:0f<(sum each (p`levels) sublist/: t`bid_sizes)+sum each (p`levels) sublist/: t`ask_sizes;
+        ok:(.qetl.segment.market.fresh[t;p`max_age]) and have;
+        v:$[any ok; .qf.mkt.order_book_imbalance[t`bid_sizes;t`ask_sizes;p`levels]; (count t)#0n];
+        .qetl.segment.market.column[`book_imbalance;?[ok;v;0n]]};
+    {[p] 0D})];
+
+.qetl.segment.add_feature[`spread_bps;`needs`defaults`role`level`many`revision`check`fn`reach!(
+    `bid_prices`ask_prices`book_age;.qetl.segment.market.age_defaults;`distance;`trade;0b;1;
+    {[p] .qetl.segment.market.check_age p};
+    {[t;ctx;p] / noqa: QF016 a feature's fixed signature
+        ok:.qetl.segment.market.fresh[t;p`max_age];
+        v:$[any ok; .qf.mkt.spread_bps[t`bid_prices;t`ask_prices]; (count t)#0n];
+        .qetl.segment.market.column[`spread_bps;?[ok;v;0n]]};
+    {[p] 0D})];
+
+.qetl.segment.add_feature[`microprice_gap;`needs`defaults`role`level`many`revision`check`fn`reach!(
+    `price`bid_prices`bid_sizes`ask_prices`ask_sizes`book_age;.qetl.segment.market.age_defaults;`distance;`trade;0b;1;
+    {[p] .qetl.segment.market.check_age p};
+    {[t;ctx;p] / noqa: QF016 a feature's fixed signature
+        ok:.qetl.segment.market.fresh[t;p`max_age];
+        mp:$[any ok; .qf.mkt.microprice[t`bid_prices;t`bid_sizes;t`ask_prices;t`ask_sizes]; (count t)#0n];
+        gap:1e4*((t`price)-mp)%mp;
+        .qetl.segment.market.column[`microprice_gap;?[ok;gap;0n]]};
+    {[p] 0D})];
+
+/ Features over the seconds before the trade.
+/ .
+/ realised_vol_<window>: the mid read on a grid of `step` over the window before the trade, its log returns' root sum of squares, in bps.
+/ @param name the column the feature fills
+/ @param t trades with the market attached
+/ @param ctx the context: its tape
+/ @param p the params: window, step and max_age
+/ @return a one-column table
+/ @eg .qetl.segment.market.vol_of[`realised_vol_30s;0#([] sym:`symbol$());enlist[`tape]!enlist 0;`window`step`max_age!(0D00:00:30;0D00:00:01;0D00:00:10)]  ->  ([] realised_vol_30s:`float$())
+.qetl.segment.market.vol_of:{[name;t;ctx;p]
+    if[0=count t; :.qetl.segment.market.column[name;`float$()]];
+    tape:ctx`tape;
+    ts:tape last .qetl.segment.market.order[];
+    mids:.qf.mkt.mid_price[tape`bid_prices;tape`ask_prices];
+    ixs:.qetl.segment.market.windows[t;ctx;p`window;p`max_age];
+    v:{[ts;mids;w;s;at;ix] .qf.mkt.realised_vol[ts ix;mids ix;at;w;s]}[ts;mids;p`window;p`step]'[t`source_time;ixs];
+    .qetl.segment.market.column[name;?[.qetl.segment.market.fresh[t;p`max_age];1e4*v;0n]]}
+
+/ The check of the volatility features' params.
+/ @param p the feature's params
+/ @return "" or the reason
+/ @eg .qetl.segment.market.check_vol `window`step`max_age!(0D00:00:30;0D00:00:01;0D00:00:10)  ->  ""
+.qetl.segment.market.check_vol:{[p]
+    $[not p[`step]>0D; "step must be a positive timespan";
+      not p[`window]>=2*p`step; "window must be at least two steps";
+      not 0=(`long$p`window) mod `long$p`step; "window must be a whole number of steps";
+      .qetl.segment.market.check_age p]}
+
+/ Register a volatility feature over a window.
+/ @param name the feature, which is also the column
+/ @param window its default window
+/ @return name
+/ @eg .qetl.segment.market.add_vol[`realised_vol_eg;0D00:00:30]  ->  `realised_vol_eg
+.qetl.segment.market.add_vol:{[name;window]
+    .qetl.segment.add_feature[name;`needs`defaults`role`level`many`revision`check`fn`reach!(
+        `source_time`book_age`tape_lo`tape_hi;`window`step`max_age!(window;0D00:00:01;0D00:00:10);`distance;`trade;0b;1;
+        .qetl.segment.market.check_vol;
+        {[name;t;ctx;p] .qetl.segment.market.vol_of[name;t;ctx;p]}[name];
+        {[p] p`window})]}
+
+.qetl.segment.market.add_vol[`realised_vol_30s;0D00:00:30];
+.qetl.segment.market.add_vol[`realised_vol_5m;0D00:05:00];
+
+/ ofi_<window>: the sum of the books' order flow imbalance (.qf.mkt.ofi, the touch) over the books of the window before the trade. The book in
+/ force at the window's start is the base the first change is measured from, so a window with one book and no change is zero flow; a
+/ window with no book is null.
+.qetl.segment.add_feature[`ofi_10s;`needs`defaults`role`level`many`revision`check`fn`reach!(
+    `source_time`book_age`tape_lo`tape_hi;`window`max_age!(0D00:00:10;0D00:00:10);`distance;`trade;0b;1;
+    {[p] $[not p[`window]>0D; "window must be a positive timespan"; .qetl.segment.market.check_age p]};
+    {[t;ctx;p]
+        if[0=count t; :.qetl.segment.market.column[`ofi_10s;`float$()]];
+        tape:ctx`tape;
+        ixs:.qetl.segment.market.windows[t;ctx;p`window;p`max_age];
+        ofi:{[tape;ix]
+            if[0=count ix; :0n];
+            q:([] time:(tape last .qetl.segment.market.order[]) ix; sym:(count ix)#`x),'.qetl.segment.market.ladders#tape ix;
+            sum 1_.qf.mkt.ofi[q;`x]}[tape] each ixs;
+        .qetl.segment.market.column[`ofi_10s;?[.qetl.segment.market.fresh[t;p`max_age];ofi;0n]]};
+    {[p] p`window})];
+
+\d .

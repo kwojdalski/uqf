@@ -12,6 +12,7 @@
 /   live_features   a segmentation's own feature functions over those trades, so a coordinate is computed by the code that computed it in the fit
 /   nearest_available   nearest centroid over the coordinates a trade HAS, and how sure that is
 /   live_assign     the whole of it: trades and a model -> flow_segment_live rows
+/   live_features_with, live_assign_with   the same, with the market's books for a segmentation whose features of the market's state need them (#3051)
 / .
 / A COORDINATE THAT HAS NOT ARRIVED IS LEFT OUT, not guessed and not filled with the average: a trade's distance to a centroid is taken over
 / the coordinates it has, on the centroid's own coordinates. The model's size, aggressor and time of day are known when the trade is, and
@@ -19,6 +20,11 @@
 / it is not comparable across prefixes (confidence, a ratio of two such distances, nearly is). A trade with no priced horizon has no
 / curve coordinate and is not assigned at all: its size and side alone would be a guess about its behaviour, which is what a markout
 / segment is for. Once every horizon is in, the coordinates are exactly the batch job's, and so is the assignment.
+/ .
+/ A MARKET-STATE COORDINATE THAT IS NULL IS NOT LEFT OUT, and the trade is not assigned (#3051). The curve is a prefix that fills as horizons arrive; the
+/ market at a trade is known when the trade is, from the books at or before it. A trade with no book in force, or a stale one, has no state - and the
+/ batch sets such a trade aside as incomplete - so leaving the coordinate out of the distance would assign live what the batch never assigns. The job
+/ assigns the trades .qetl.segment.market.known says have their whole state, and the rest wait for the books (or for expiry).
 / .
 / THE VOLATILITY the curve is divided by is the one thing a window gives the batch job that a live job does not have: it is estimated
 / from the first-horizon markouts of the window's trades. Here it is estimated from the first-horizon markouts of the trades handed to
@@ -133,11 +139,27 @@
 / @throws error when a feature reads a column t lacks, or the model reads a column the segmentation does not make
 / @eg count .qetl.segment.live_features[`public_trade_curve;(.qetl.segment.demo[])`model;0#.qetl.segment.empty_live[]]
 .qetl.segment.live_features:{[name;model;t]
+    .qetl.segment.market.refuse_without_tape[name;`live_features];
+    .qetl.segment.live_features_with[name;model;t;.qetl.segment.market.empty_tape[]]}
+
+/ live_features, with the market's books for a segmentation whose features read them (segment_market.q).
+/ .
+/ `t` carries the market's columns already (.qetl.segment.market.frame, which the caller runs over the tape, with .qetl.segment.market.blank for
+/ rows that stand in for no trade), and `tape` is the same books: the window features read it through the rows' tape_lo and tape_hi. The features
+/ are the batch's own functions over the same columns, so the coordinates are the batch's on the same books.
+/ @param name a registered segmentation
+/ @param model a fitted model: its grid and the columns it reads
+/ @param t trades as live_frame returns them, with the market attached when the segmentation reads it
+/ @param tape the books the market columns were attached from, arranged
+/ @return a list of float vectors, one per model column, one entry per row of t
+/ @throws error as live_features does
+/ @eg count .qetl.segment.live_features_with[`public_trade_curve;(.qetl.segment.demo[])`model;0#.qetl.segment.empty_live[];.qetl.segment.market.empty_tape[]]
+.qetl.segment.live_features_with:{[name;model;t;tape]
     spec:(.qetl.segment.def name)`spec;
     n:count t;
     / no trades: one empty float vector per model column - a batch with nothing to assign is not an error
     if[0=n; :(count model`columns)#enlist `float$()];
-    ctx:`grid`grp`m`as_of!(model`grid;til n;n;0Wp);
+    ctx:`grid`grp`m`as_of`tape!(model`grid;til n;n;0Wp;tape);
     w:$[`notional~spec`weighting; t`notional; n#1f];
     step:.qetl.segment.feature_columns[t;ctx;w;enlist each til n;n#1j;spec`shrink];
     acc:step/[`cols`owner`role!(()!();()!();()!());spec`features];
@@ -196,13 +218,26 @@
 / @throws error as live_features and assign_partial do, or when a trade among the first n has no horizon on the model's grid
 / @eg count .qetl.segment.live_assign[`public_trade_curve;`model_id`model!(`m;(.qetl.segment.demo[])`model);0#.qetl.segment.empty_live[];0]  ->  0
 .qetl.segment.live_assign:{[name;f;t;n]
+    .qetl.segment.market.refuse_without_tape[name;`live_assign];
+    .qetl.segment.live_assign_with[name;f;t;n;.qetl.segment.market.empty_tape[]]}
+
+/ live_assign, with the market's books (see live_features_with): the first n rows of t are assigned, and their market columns are attached.
+/ @param name a registered segmentation
+/ @param f a stored model: model_id and model
+/ @param t trades as live_frame returns them, with the market attached when the segmentation reads it, the ones to assign first
+/ @param n how many of t's first rows to assign
+/ @param tape the books the market columns were attached from
+/ @return the rows, in the columns of the flow_segment_live plant table without `time`
+/ @throws error as live_assign does
+/ @eg count .qetl.segment.live_assign_with[`public_trade_curve;`model_id`model!(`m;(.qetl.segment.demo[])`model);0#.qetl.segment.empty_live[];0;.qetl.segment.market.empty_tape[]]  ->  0
+.qetl.segment.live_assign_with:{[name;f;t;n;tape]
     d:.qetl.segment.def name;
     spec:d`spec;
     model:f`model;
     grid:model`grid;
     out:cols .qetl.plant.published `flow_segment_live;
     if[0=n; :out#.qetl.plant.shape `flow_segment_live];
-    cm:(model`columns)!n#/:.qetl.segment.live_features[name;model;t];
+    cm:(model`columns)!n#/:.qetl.segment.live_features_with[name;model;t;tape];
     a:.qetl.segment.assign_partial[model;value cm];
     opt:{[cm;n;c] $[c in key cm; cm c; n#0n]}[cm;n];
     curve_cols:.qetl.segment.curve_column each grid;

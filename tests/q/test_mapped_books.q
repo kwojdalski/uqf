@@ -148,6 +148,90 @@
         @[{.qetl.mapped.depth_at`books`cols!(x;`bid_prices)};update rid:rid+1 from b;{[e] e}]};enlist p];
     .qunit.assertTrue[wrong like "*depth_at: a rid does not point at the row its flat top describes*";"a rid that is not the row's position is refused, not read"]};
 
+/ --- the books of a window, with their depth (#3051) --------------------------------------------------------------
+
+/ market_data with ladders of three levels, the flat top being their first: what the window read's depth is checked against.
+.qt.qetl.mapped.market_depth:{[n;seed]
+    flat:update bid:1+(0.001*i), ask:2+(0.001*i) from .qt.qetl.mapped.market[n;seed];
+    .qt.support.stand_in_market_data update bid_prices:{x,x-0.001 0.002}each bid, ask_prices:{x,x+0.001 0.002}each ask, bid_sizes:{3?10f}each i, ask_sizes:{3?10f}each i from flat}
+
+/ The books of each probe's window by brute force: every book of the probe's (sym; source) in [t-reach, t], and the latest before it.
+.qt.qetl.mapped.window_brute:{[md;probes;reach]
+    one:{[md;reach;p]
+        w:select from md where sym=p`sym, source=p`source, source_time<=p`source_time;
+        t0:p[`source_time]-reach;
+        inside:select from w where source_time>=t0;
+        before:select from w where source_time<t0;
+        (select from before where i=last i),inside}[md;reach] each probes;
+    r:select distinct sym, source, source_time from raze one;
+    `sym`source`source_time xasc r}
+
+.qt.qetl.mapped.test_window_books_are_the_books_a_brute_force_window_finds_and_none_after_the_probe:{[t]
+    md:.qt.qetl.mapped.market_depth[500;11];
+    probes:distinct ([] sym:30?`EURUSD`GBPUSD; source:30?`a`b; source_time:2026.09.15D12:00:00+30?172800000000000);
+    reach:0D00:30;
+    arg:`order`probes`reach`skew`levels`cap!(`sym`source`source_time;probes;reach;2;3;100000);
+    got:.qt.qetl.mapped.with_market[md;{[a] .qetl.mapped.window_books a};enlist arg];
+    want:.qt.qetl.mapped.window_brute[md;probes;reach];
+    .qunit.assertEquals[`sym`source`source_time xasc select sym, source, source_time from got;want;"the books of every window and the one in force at its start, row for row"];
+    .qunit.assertEquals[cols got;`sym`source`source_time`bid_prices`bid_sizes`ask_prices`ask_sizes;"under the order's own names, with the ladders"];
+    .qunit.assertEquals[.qetl.mapped.arranged[`market_data] got;"";"arranged by the declared sort"];
+    / nothing after a probe: every book is at or before the latest probe of its own (sym; source)
+    last_probe:select last_t:max source_time by sym, source from probes;
+    j:got lj last_probe;
+    .qunit.assertTrue[all (j`source_time)<=j`last_t;"no book after the last instant asked about"];
+    .qunit.assertTrue[0<count got;"the windows held books"]};
+
+.qt.qetl.mapped.test_window_books_read_the_ladders_of_the_books_they_return_and_no_others:{[t]
+    md:.qt.qetl.mapped.market_depth[500;12];
+    probes:distinct ([] sym:20?`EURUSD`GBPUSD; source:20?`a`b; source_time:2026.09.15D12:00:00+20?172800000000000);
+    arg:`order`probes`reach`skew`levels`cap!(`sym`source`source_time;probes;0D00:10;2;2;100000);
+    before:.qetl.mapped.depth_reads;
+    got:.qt.qetl.mapped.with_market[md;{[a] .qetl.mapped.window_books a};enlist arg];
+    reads:.qetl.mapped.depth_reads-before;
+    .qunit.assertEquals[reads;count got;"the ladder rows read are the rows returned, however many windows overlap: a row is read once, never the day"];
+    .qunit.assertTrue[(count got)<count md;"far fewer than the market holds"];
+    .qunit.assertEquals[count each got`bid_prices;(count got)#2;"ladders cut to the levels asked"];
+    full:select sym, source, source_time, bid_prices, ask_sizes from md;
+    same:got lj `sym`source`source_time xkey full;
+    .qunit.assertEquals[first each same`bid_prices;first each (same`bid_prices);"the first level"];
+    k:`sym`source`source_time xkey md;
+    row:first got;
+    src:k (row`sym;row`source;row`source_time);
+    .qunit.assertEquals[row`bid_prices;2#src`bid_prices;"the ladder of a returned book is that book's own, cut"];
+    .qunit.assertEquals[row`ask_sizes;2#src`ask_sizes;"and so are its sizes"]};
+
+.qt.qetl.mapped.test_window_books_with_a_zero_reach_are_the_book_in_force_at_each_instant:{[t]
+    md:.qt.qetl.mapped.market_depth[400;13];
+    probes:distinct ([] sym:15?`EURUSD`GBPUSD; source:15?`a`b; source_time:2026.09.15D12:00:00+15?172800000000000);
+    arg:`order`probes`reach`skew`levels`cap!(`sym`source`source_time;probes;0D;2;3;100000);
+    got:.qt.qetl.mapped.with_market[md;{[a] .qetl.mapped.window_books a};enlist arg];
+    ref:.qt.qetl.mapped.window_brute[md;probes;0D];
+    .qunit.assertEquals[`sym`source`source_time xasc select sym, source, source_time from got;ref;"one book per (instant; venue): the latest at or before it"]};
+
+.qt.qetl.mapped.test_window_books_refuse_a_negative_reach_and_more_rows_than_the_cap_and_ask_nothing_of_no_probe:{[t]
+    md:.qt.qetl.mapped.market_depth[300;14];
+    probes:([] sym:enlist `EURUSD; source:enlist `a; source_time:enlist 2026.09.16D12:00:00);
+    base:`order`probes`reach`skew`levels`cap!(`sym`source`source_time;probes;0D01;2;3;100000);
+    neg_:.qt.qetl.mapped.with_market[md;{[a] @[{.qetl.mapped.window_books x};a;{[e] e}]};enlist @[base;`reach;:;-0D00:01]];
+    .qunit.assertEquals[neg_;"window_books: reach must not be negative";"a reach below zero"];
+    small:.qt.qetl.mapped.with_market[md;{[a] @[{.qetl.mapped.window_books x};a;{[e] e}]};enlist @[base;`cap;:;0]];
+    .qunit.assertTrue[small like "window_books: the windows hold * books and the cap is 0";"more rows than the cap are refused, before a ladder is read"];
+    none:.qt.qetl.mapped.with_market[md;{[a] .qetl.mapped.window_books a};enlist @[base;`probes;:;0#probes]];
+    .qunit.assertEquals[(count none;cols none);(0;`sym`source`source_time`bid_prices`bid_sizes`ask_prices`ask_sizes);"no probe, no book, in the shape the caller expects"]};
+
+.qt.qetl.mapped.test_a_window_across_midnight_takes_the_newer_partitions_book_in_force:{[t]
+    / EURUSD on a: a book at 23:59:50 on the 15th and one at 00:00:02 on the 16th (two partitions); the window of 00:00:10 reaching 20s back starts at 23:59:50
+    / (that book is in force at the start) and holds 00:00:02; a window starting at 00:00:05 has the 00:00:02 book in force, NOT the older partition's
+    rows:([] sym:3#`EURUSD; source:3#`a; source_time:2026.09.15D23:59:50 2026.09.16D00:00:02 2026.09.16D00:00:30; market:3#`fx; bid:1 2 3f; ask:2 3 4f; clock:3#`venue;
+        bid_prices:enlist each 1 2 3f; bid_sizes:enlist each 1 1 1f; ask_prices:enlist each 2 3 4f; ask_sizes:enlist each 1 1 1f);
+    md:.qt.support.stand_in_market_data rows;
+    ask:{[at;reach] `order`probes`reach`skew`levels`cap!(`sym`source`source_time;enlist `sym`source`source_time!(`EURUSD;`a;at);reach;2;1;1000)};
+    early:.qt.qetl.mapped.with_market[md;{[a] .qetl.mapped.window_books a};enlist ask[2026.09.16D00:00:10;0D00:00:20]];
+    .qunit.assertEquals[early`source_time;2026.09.15D23:59:50 2026.09.16D00:00:02;"the older partition's book is in force at 23:59:50, and the next partition's follows"];
+    late:.qt.qetl.mapped.with_market[md;{[a] .qetl.mapped.window_books a};enlist ask[2026.09.16D00:00:10;0D00:00:05]];
+    .qunit.assertEquals[late`source_time;enlist 2026.09.16D00:00:02;"from 00:00:05 the book in force is the newer partition's, and the older one's is not carried along"]};
+
 / --- the newest book --------------------------------------------------------------------------------------------
 
 .qt.qetl.mapped.test_the_newest_book_of_a_market_is_read_from_the_ends_of_its_runs:{[t]

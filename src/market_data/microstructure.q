@@ -318,6 +318,32 @@
 / @eg .qf.mkt.rolling_ofi[1 -1 2 0 -3;2]  -> 1 0 1 2 -3
 .qf.mkt.rolling_ofi:{[ofi_series;window] msum[window;ofi_series]};
 
+/ Realised volatility of the mid over the window ending at an instant: the square root of the summed squared log returns of the mid
+/ read on a regular grid. The mid at each grid instant is the as-of one - the latest at or before it - so a book is in force until the
+/ next arrives; an instant before the first book, or at a book with no mid, has no mid and is left out of the returns, which are then
+/ taken between the neighbouring instants that have one. The window is [at-window, at] and its last instant is `at` itself: nothing after
+/ it is read. Pure, and in the mid's own units (a log return has none): a caller wanting basis
+/ points multiplies by 10000.
+/ @param times the instants the mids were observed at, ascending
+/ @param mids the mid at each of them, null where a side was absent
+/ @param at the instant the window ends at
+/ @param window how far back the window reaches, a whole multiple of step and at least two steps
+/ @param step the grid's spacing
+/ @return a float, null when fewer than two grid instants have a mid
+/ @throws error when step is not positive, or window is not a whole multiple of it of two steps or more
+/ @eg .qf.mkt.realised_vol[2026.09.17D10:00:00 2026.09.17D10:00:02;100 101f;2026.09.17D10:00:03;0D00:00:03;0D00:00:01]  -> 0.009950331
+/ @eg .qf.mkt.realised_vol[enlist 2026.09.17D10:00:03;enlist 100f;2026.09.17D10:00:03;0D00:00:03;0D00:00:01]  -> 0n
+.qf.mkt.realised_vol:{[times;mids;at;window;step]
+    if[not step>0D; '"realised_vol: step must be a positive timespan"];
+    n:`long$window%step;
+    if[(n<2) or not window=n*step; '"realised_vol: window must be a whole number, at least two, of steps"];
+    ticks:til n+1;
+    grid:(at-window)+(step*ticks);
+    i:times bin grid;
+    m:?[i>=0;mids 0|i;0n];
+    v:m where (not null m) and m>0f;
+    $[2>count v; 0n; sqrt sum {x*x} 1_deltas log v]};
+
 / Ratio of the current quoted spread (spread_bps) to its own rolling mean
 / (kdb+'s builtin mavg, not hand-rolled) over window - >1 means the
 / spread is currently wider than its recent average.

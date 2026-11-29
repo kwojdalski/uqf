@@ -14,7 +14,11 @@
 
 .qt.qpipe.job.hdb_flow_segment_backfill.setUp_fresh:{[] .qt.support.reset_snapshots[];}
 
-.qt.qpipe.job.hdb_flow_segment_backfill.tearDown_drop_the_table:{[] @[{![`.;();0b;enlist `crypto_trade_markout]};::;{[e] (::)}];}
+.qt.qpipe.job.hdb_flow_segment_backfill.tearDown_drop_the_table:{[]
+    @[{![`.;();0b;enlist `crypto_trade_markout]};::;{[e] (::)}];
+    @[{![`.;();0b;enlist `market_data]};::;{[e] (::)}];
+    `.qpipe.source.hdb_flow_segment.segmentation set `public_trade_curve;
+    }
 
 / An in-memory stand-in for the HDB's crypto_trade_markout: the long layout with `date` and `time`. Date and time are the plant's - the trade's
 / source_time plus its furthest horizon - and the table also holds an `execution row, a trade a week on and the day before the fit window.
@@ -46,7 +50,8 @@
 .qt.qpipe.job.hdb_flow_segment_backfill.test_the_fit_window_ends_where_the_window_starts:{[t]
     `crypto_trade_markout set .qt.qpipe.job.hdb_flow_segment_backfill.table[];
     q:.qpipe.source.hdb_flow_segment.query[{value x};2026.09.17D12:00:00;2026.09.18D00:00:00];
-    .qunit.assertEquals[key q;`crypto_trade_markout`fit_markouts`window;"the table's own name, the fit window and the window"];
+    .qunit.assertEquals[key q;`crypto_trade_markout`fit_markouts`window`market_book;"the table's own name, the fit window, the window and the market's books"];
+    .qunit.assertEquals[count q`market_book;0;"public_trade_curve reads no market, so no book is read for it"];
     .qunit.assertEquals[(q`window)`range_from;enlist 2026.09.17D12:00:00;"the window's start"];
     .qunit.assertEquals[(q`window)`range_to;enlist 2026.09.18D00:00:00;"and end"];
     fit:q`fit_markouts;
@@ -81,12 +86,12 @@
     q:.qpipe.source.hdb_flow_segment.fixture[];
     w:q`window;
     direct:.qetl.segment.run[`public_trade_curve;q`fit_markouts;q`crypto_trade_markout;first w`range_from;first w`range_to];
-    rows:.qpipe.job.hdb_flow_segment_backfill.rows[q`crypto_trade_markout;q`fit_markouts;w];
+    rows:.qpipe.job.hdb_flow_segment_backfill.rows[q`crypto_trade_markout;q`fit_markouts;w;q`market_book];
     .qunit.assertEquals[rows;direct`rows;"the transform is the segmentation, run for the window"];
     .qunit.assertEquals[cols rows;cols .qetl.plant.shape `flow_segment;"in the plant table's columns, in its order"];
     .qunit.assertEquals[count rows;count distinct (q`crypto_trade_markout)`fill_id;"a row per trade, of the four rows each has in the long layout"];
-    .qunit.assertEquals[count .qpipe.job.hdb_flow_segment_backfill.rows[0#q`crypto_trade_markout;q`fit_markouts;w];0;"a window with no trades publishes nothing"];
-    .qunit.assertEquals[count .qpipe.job.hdb_flow_segment_backfill.rows[q`crypto_trade_markout;q`fit_markouts;0#w];0;"nor does one with no bounds"]};
+    .qunit.assertEquals[count .qpipe.job.hdb_flow_segment_backfill.rows[0#q`crypto_trade_markout;q`fit_markouts;w;q`market_book];0;"a window with no trades publishes nothing"];
+    .qunit.assertEquals[count .qpipe.job.hdb_flow_segment_backfill.rows[q`crypto_trade_markout;q`fit_markouts;0#w;q`market_book];0;"nor does one with no bounds"]};
 
 .qt.qpipe.job.hdb_flow_segment_backfill.test_the_job_pins_its_configuration_and_reports_what_it_saw:{[t]
     ids:.qpipe.job.hdb_flow_segment_backfill.pin[];
@@ -94,7 +99,7 @@
     .qunit.assertEquals[.qetl.snapshot.content_of first ids;(.qetl.segment.def `public_trade_curve)`spec;"and it holds what the segmentation declares"];
     q:.qpipe.source.hdb_flow_segment.fixture[];
     w:q`window;
-    rows:.qpipe.job.hdb_flow_segment_backfill.rows[q`crypto_trade_markout;q`fit_markouts;w];
+    rows:.qpipe.job.hdb_flow_segment_backfill.rows[q`crypto_trade_markout;q`fit_markouts;w;q`market_book];
     f:.qpipe.job.hdb_flow_segment_backfill.facts rows;
     .qunit.assertEquals[f`trades;count rows;"trades"];
     .qunit.assertEquals[f`segments;3;"segments"];
@@ -102,3 +107,43 @@
     .qunit.assertEquals[f`config_id;first ids;"configuration"];
     .qunit.assertEquals[.qpipe.job.hdb_flow_segment_backfill.facts 0#rows;(enlist `span)!enlist "empty window";"an empty window says so"];
     .qunit.assertEquals[count .qpipe.job.hdb_flow_segment_backfill.quality_check rows;0;"and the batch passes the guard, which records its model"]};
+
+/ --- the market's books (#3051) ------------------------------------------------------------------------------------------------------------
+
+.qt.qpipe.job.hdb_flow_segment_backfill.test_a_segmentation_that_reads_the_market_has_its_books_in_the_fixture_and_the_contract:{[t]
+    `.qpipe.source.hdb_flow_segment.segmentation set `public_trade_market_state;
+    q:.qpipe.source.hdb_flow_segment.fixture[];
+    .qunit.assertTrue[.qetl.source.validate[`hdb_flow_segment;q];"the fixture, with its books, satisfies the declared contract"];
+    book:q`market_book;
+    .qunit.assertEquals[cols book;`sym`source`source_time`bid_prices`bid_sizes`ask_prices`ask_sizes;"the books, under market_data's declared names"];
+    .qunit.assertTrue[0<count book;"and there are some"];
+    w:q`window;
+    .qunit.assertEquals[.qpipe.source.hdb_flow_segment.ready[q;first w`range_from;first w`range_to];();"the window can be assigned: its trades have books, so the fit window has its entities"];
+    stripped:@[q;`market_book;{0#x}];
+    unmet:.qpipe.source.hdb_flow_segment.ready[stripped;first w`range_from;first w`range_to];
+    .qunit.assertEquals[count unmet;1;"without books no trade has a state, and the window is held back, not published thin"];
+    .qunit.assertTrue[(first unmet) like "*hold 0 trades*";"saying how many there are"]};
+
+.qt.qpipe.job.hdb_flow_segment_backfill.test_the_source_reads_the_books_of_its_trades_from_the_mapped_market_and_only_if_it_needs_them:{[t]
+    `crypto_trade_markout set .qt.qpipe.job.hdb_flow_segment_backfill.table[];
+    / the invented books around the table's trades stand in for the mapped market_data
+    trades:select from crypto_trade_markout where kind=`total;
+    `.qpipe.source.hdb_flow_segment.segmentation set `public_trade_market_state;
+    books:.qf.demo.flow_market[trades;.qetl.segment.market.reach `public_trade_market_state;9];
+    full:update market:`crypto, clock:`venue, bid:first each bid_prices, ask:first each ask_prices from books;
+    `market_data set .qt.support.stand_in_market_data full;
+    before:.qetl.mapped.depth_reads;
+    q:.qpipe.source.hdb_flow_segment.query[{value x};2026.09.17D12:00:00;2026.09.18D00:00:00];
+    reads:.qetl.mapped.depth_reads-before;
+    got:q`market_book;
+    all_trades:(q`crypto_trade_markout),q`fit_markouts;
+    ref:.qf.demo.flow_market[all_trades;.qetl.segment.market.reach `public_trade_market_state;9];
+    .qunit.assertEquals[count got;count ref;"the books of every trade of the window and of the fit window: those the windows hold"];
+    .qunit.assertTrue[(count got)<=count books;"and no more than the market the trades were made into"];
+    .qunit.assertEquals[reads;count got;"the ladders read are the books returned, never the day's"];
+    .qunit.assertTrue[all (got`source_time)<=max all_trades`source_time;"no book after the newest trade"];
+    / a segmentation that reads no market asks the market for nothing
+    `.qpipe.source.hdb_flow_segment.segmentation set `public_trade_curve;
+    before2:.qetl.mapped.depth_reads;
+    q2:.qpipe.source.hdb_flow_segment.query[{value x};2026.09.17D12:00:00;2026.09.18D00:00:00];
+    .qunit.assertEquals[(count q2`market_book;.qetl.mapped.depth_reads-before2);(0;0);"public_trade_curve: no book is read"]};

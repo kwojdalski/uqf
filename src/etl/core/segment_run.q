@@ -93,6 +93,23 @@
 / @throws error when a feature returns the wrong number of rows or names a column another feature does
 / @eg (.qetl.segment.prepare[`public_trade_curve;.qf.demo.flow_markouts[40;1;2026.09.16D00:00:00];2026.09.17D00:00:00;0Wp])`kept  ->  120
 .qetl.segment.prepare:{[name;rows;as_of;known_by]
+    .qetl.segment.market.refuse_without_tape[name;`prepare];
+    .qetl.segment.prepare_with[name;rows;as_of;known_by;.qetl.segment.market.empty_tape[]]}
+
+/ prepare, with the books of the market a segmentation's features of its state read (segment_market.q).
+/ .
+/ The tape is the books of each trade's (instrument; venue) over the reach its features ask for, as .qetl.mapped.window_books returns them; it is
+/ arranged here, once, and every trade's window is found in it. A segmentation that reads no market ignores it. A trade with no book in
+/ force, or one older than its feature's max_age, has a null coordinate and is counted in `incomplete`, as a trade with a hole in its curve is.
+/ @param name a registered segmentation
+/ @param rows long markouts, as trades takes them
+/ @param as_of the instant the window is read at
+/ @param known_by a trade whose curve is not complete by this instant is left out (0Wp for none)
+/ @param tape0 the market's books
+/ @return the dictionary prepare returns
+/ @throws error as prepare does
+/ @eg (.qetl.segment.prepare_with[`public_trade_curve;.qf.demo.flow_markouts[40;1;2026.09.16D00:00:00];2026.09.17D00:00:00;0Wp;.qetl.segment.market.empty_tape[]])`kept  ->  120
+.qetl.segment.prepare_with:{[name;rows;as_of;known_by;tape0]
     spec:(.qetl.segment.def name)`spec;
     ent:.qetl.segment.part_def["entity";.qetl.segment.entities;first spec`entity];
     win:.qetl.segment.part_def["window";.qetl.segment.windows;first spec`window];
@@ -114,7 +131,9 @@
     inwin:win_w>0f;
     n_in:`long$sum each inwin idx;
     k:spec`shrink;
-    ctx:`grid`grp`m`as_of!(grid;grp;m;as_of);
+    tape:$[.qetl.segment.market.needed name; .qetl.mapped.arrange[.qetl.segment.market.order[];tape0]; tape0];
+    t:.qetl.segment.market.frame[name;t;tape];
+    ctx:`grid`grp`m`as_of`tape!(grid;grp;m;as_of;tape);
     step:.qetl.segment.feature_columns[t;ctx;w;idx;n_in;k];
     acc:step/[`cols`owner`role!(()!();()!();()!());spec`features];
     / a feature column the entity's key already holds (venue, for a trade) is the key's
@@ -174,7 +193,18 @@
 / @return the number of entities the fit would learn from
 / @eg .qetl.segment.fit_size[`public_trade_curve;.qf.demo.flow_markouts[40;1;2026.09.16D00:00:00];2026.09.17D00:00:00]  ->  120
 .qetl.segment.fit_size:{[name;fit_rows;window_from]
-    count (.qetl.segment.prepare[name;fit_rows;window_from;window_from])`entities}
+    .qetl.segment.market.refuse_without_tape[name;`fit_size];
+    .qetl.segment.fit_size_with[name;fit_rows;window_from;.qetl.segment.market.empty_tape[]]}
+
+/ fit_size, with the market's books (see prepare_with).
+/ @param name a registered segmentation
+/ @param fit_rows long markouts of the fit window
+/ @param window_from the start of the window to be assigned
+/ @param tape the market's books
+/ @return the number of entities the fit would learn from
+/ @eg .qetl.segment.fit_size_with[`public_trade_curve;.qf.demo.flow_markouts[40;1;2026.09.16D00:00:00];2026.09.17D00:00:00;.qetl.segment.market.empty_tape[]]  ->  120
+.qetl.segment.fit_size_with:{[name;fit_rows;window_from;tape]
+    count (.qetl.segment.prepare_with[name;fit_rows;window_from;window_from;tape])`entities}
 
 / An empty long-markout table, typed, for a window with nothing in it.
 / @return the empty table
@@ -297,14 +327,28 @@
 / @throws error when the window is empty or reversed, a fit row is not before it, the fit window is too small, or lib/ml is absent
 / @eg count (.qetl.segment.demo[])`rows  ->  180
 .qetl.segment.run:{[name;fit_rows;apply_rows;window_from;window_to]
+    .qetl.segment.market.refuse_without_tape[name;`run];
+    .qetl.segment.run_with[name;fit_rows;apply_rows;window_from;window_to;.qetl.segment.market.empty_tape[]]}
+
+/ run, with the market's books for both windows: the fit window's trades and the assigned window's (see prepare_with).
+/ @param name a registered segmentation
+/ @param fit_rows long markouts of the fit window
+/ @param apply_rows long markouts of the window to assign
+/ @param window_from the start of the window assigned, inclusive
+/ @param window_to the end of it, exclusive
+/ @param tape the books of every trade of both windows
+/ @return as run
+/ @throws error as run does
+/ @eg count (.qetl.segment.run_with[`public_trade_curve;.qf.demo.flow_markouts[60;11;2026.09.16D00:00:00];.qf.demo.flow_markouts[60;12;2026.09.17D00:00:00];2026.09.17D00:00:00;2026.09.18D00:00:00;.qetl.segment.market.empty_tape[]])`rows  ->  180
+.qetl.segment.run_with:{[name;fit_rows;apply_rows;window_from;window_to;tape]
     .qetl.coverage.require_interval[window_from;window_to];
     spec:(.qetl.segment.def name)`spec;
     .qf.util.require_cols[`segment;`fit_rows;fit_rows;.qetl.segment.trade_columns];
     late:$[count fit_rows; max fit_rows`source_time; 0Np];
     if[not null late; if[late>=window_from; '"segment: look-ahead - the fit window holds a trade at ",string[late]," and the window assigned starts at ",string window_from]];
-    fp:.qetl.segment.prepare[name;fit_rows;window_from;window_from];
+    fp:.qetl.segment.prepare_with[name;fit_rows;window_from;window_from;tape];
     f:.qetl.segment.fit[name;fp;window_from-spec`fit_span;window_from];
-    ap:.qetl.segment.prepare[name;apply_rows;window_to;0Wp];
+    ap:.qetl.segment.prepare_with[name;apply_rows;window_to;0Wp;tape];
     a:.qetl.segment.assign[f`model;ap];
     `model_id`model`rows`prep`fit_prep!(f`model_id;f`model;.qetl.segment.rows[name;f;ap;a;window_from];ap;fp)}
 
