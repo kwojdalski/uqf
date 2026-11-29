@@ -89,8 +89,9 @@ MARKERS = (
 #: how to select it, unless the `-m` expression names its marker. Each with
 #: why it is not part of an ordinary run.
 OPT_IN = {
-    "release": "a release check, minutes long: the q suite again in reverse order, and "
-    "each sidecar bundle installed into a copy with the whole suite run there",
+    "release": "a release check, minutes long: the q suite again in reverse order, "
+    "each sidecar bundle installed into a copy with the whole suite run there, and flow "
+    "segmentation removed from a copy that must still load, regenerate and pass (#3042)",
     "live_stack": "starts isolated TorQ stacks on KDB-X (the attach workflow), about a minute each",
     "docker": "starts Docker containers standing in for other machines (tests/remote)",
     "external": "checks live external sources, named with --smoke-targets",

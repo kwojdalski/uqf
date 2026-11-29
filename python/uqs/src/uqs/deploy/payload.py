@@ -15,29 +15,13 @@ from packaging.utils import InvalidWheelFilename, canonicalize_name, parse_wheel
 from packaging.version import Version
 
 from uqs.deploy.artifact import RELEASE_DIR, ReleaseError, Target
+from uqs.generated.q_facts import VENDORED_LIB_FILES
 from uqs.logger import get_logger
 from uqs.model.transports import TRANSPORTS_FILE
 
 log = get_logger()
 
 Runner = Callable[..., subprocess.CompletedProcess]
-
-#: The files of lib/ml a release carries (#3014): what flow segmentation's k-means needs.
-#: ml.q is the `.ml` namespace and its loader, which src/etl/core/segment_ml.q brings in
-#: without the Python bridge the rest of the toolkit wants; the four clust files are what
-#: k-means and its silhouette score load. LICENSE-ml and NOTICE.md travel with them, as
-#: Apache 2.0 asks. The toolkit's other fifteen modules, its examples and its tests stay
-#: out: the release carries what runs, no more. Files here ship byte-for-byte, as dbmaint
-#: does.
-VENDORED_ML_FILES = (
-    "lib/ml/LICENSE-ml",
-    "lib/ml/NOTICE.md",
-    "lib/ml/ml/ml.q",
-    "lib/ml/ml/clust/utils.q",
-    "lib/ml/ml/clust/kdtree.q",
-    "lib/ml/ml/clust/kmeans.q",
-    "lib/ml/ml/clust/score.q",
-)
 
 #: What a release is made of: tracked files under these paths, and nothing
 #: else. The three Python packages are all here because uv's workspace lock
@@ -47,6 +31,12 @@ VENDORED_ML_FILES = (
 #: every backfill through stack/capabilities need it (#2199). It is already
 #: the generated, `derive.py check`ed home of q's transport registry, so the
 #: release ships that file rather than a second generated copy of it.
+#: VENDORED_LIB_FILES are the files of lib/ the loaded tree needs, one by one: not
+#: written here but declared by the q that loads each (.qetl.load.vendored, #3042) and
+#: read through the q facts. Today that is flow segmentation's k-means, from lib/ml,
+#: with the LICENSE-ml and NOTICE.md Apache 2.0 asks to travel with it (segment_ml.q); a
+#: tree without flow segmentation ships none of lib/ml. They ship byte-for-byte, as
+#: dbmaint does.
 ALLOWLIST = (
     "pyproject.toml",
     "uv.lock",
@@ -56,7 +46,7 @@ ALLOWLIST = (
     "python/uqf_frontend",
     "python/uqf_airflow_provider",
     "lib/kx-dbmaint",
-    *VENDORED_ML_FILES,
+    *VENDORED_LIB_FILES,
     TRANSPORTS_FILE.as_posix(),
 )
 
@@ -89,15 +79,15 @@ EXCLUDED_PATTERNS = (
     r"(^|/)passwords/",
     r"^scripts/torqconfig/permissions/gateway_users\.csv$",
     r"^python/uqs/process_overrides\.csv$",
-    r"^(?!lib/kx-dbmaint/)(?!(?:" + "|".join(re.escape(f) for f in VENDORED_ML_FILES) + r")$)lib/",
+    r"^(?!lib/kx-dbmaint/)(?!(?:" + "|".join(re.escape(f) for f in VENDORED_LIB_FILES) + r")$)lib/",
     rf"^{re.escape(RELEASE_DIR)}/",
 )
 _EXCLUDED = [re.compile(p) for p in EXCLUDED_PATTERNS]
 
 
 def is_vendored_in_release(path: str) -> bool:
-    """A file of lib/ the release carries as upstream wrote it: dbmaint, and the lib/ml files."""
-    return path.startswith(f"{VENDORED_IN_RELEASE}/") or path in VENDORED_ML_FILES
+    """A file of lib/ the release carries as upstream wrote it: dbmaint, and VENDORED_LIB_FILES."""
+    return path.startswith(f"{VENDORED_IN_RELEASE}/") or path in VENDORED_LIB_FILES
 
 
 def is_excluded(path: str) -> bool:

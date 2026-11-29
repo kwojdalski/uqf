@@ -30,17 +30,18 @@ STAGED_DEF = f".qetl.plant.{STAGED_ONLY}:([]time:`timestamp$(); sym:`symbol$(); 
 
 def _copy_tree(into: Path) -> Path:
     """A staged copy of this checkout's release files - no TorQ, as a
-    release never has one; lib/ holds only the vendored dbmaint (#1423) and what flow
-    segmentation's k-means loads from lib/ml (#3014)."""
+    release never has one; lib/ holds only the vendored dbmaint (#1423) and the files the
+    tree declares it loads (payload.VENDORED_LIB_FILES, #3042) - flow segmentation's
+    k-means from lib/ml (#3014)."""
     for rel in payload.tracked_files(ROOT):
         (into / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / rel, into / rel)
-    assert sorted(p.name for p in (into / "lib").iterdir()) == ["kx-dbmaint", "ml"]
-    assert sorted(p.name for p in (into / "lib" / "ml").iterdir()) == [
-        "LICENSE-ml",
-        "NOTICE.md",
-        "ml",
-    ]
+    declared = {f.split("/")[1] for f in payload.VENDORED_LIB_FILES}
+    assert sorted(p.name for p in (into / "lib").iterdir()) == sorted({"kx-dbmaint"} | declared)
+    for tree in declared:
+        files = [f for f in payload.VENDORED_LIB_FILES if f.startswith(f"lib/{tree}/")]
+        under = {f.split("/")[2] for f in files}
+        assert sorted(p.name for p in (into / "lib" / tree).iterdir()) == sorted(under)
     return into
 
 

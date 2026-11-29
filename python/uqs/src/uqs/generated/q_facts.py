@@ -386,3 +386,14 @@ Q_ATTRIBUTES: tuple[str, ...] = (
     "p",
     "g",
 )
+
+#: the lib/ files the tree loads, which a release carries - .qetl.load.vendored (#3042)
+VENDORED_LIB_FILES: tuple[str, ...] = (
+    "lib/ml/LICENSE-ml",
+    "lib/ml/NOTICE.md",
+    "lib/ml/ml/ml.q",
+    "lib/ml/ml/clust/utils.q",
+    "lib/ml/ml/clust/kdtree.q",
+    "lib/ml/ml/clust/kmeans.q",
+    "lib/ml/ml/clust/score.q",
+)

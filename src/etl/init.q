@@ -69,12 +69,6 @@
 \l src/etl/core/compression.q
 \l src/etl/core/run.q
 \l src/etl/core/config_snapshot.q
-/ Flow segmentation (#3014): its registries and validation, the lib/ml loader, the first entries, then fitting and assigning. After the snapshots
-/ its configurations are recorded in, and before the declarations that name a segmentation.
-\l src/etl/core/segment_registry.q
-\l src/etl/core/segment_ml.q
-\l src/etl/core/segment_library.q
-\l src/etl/core/segment_run.q
 \l src/etl/core/io_manager.q
 \l src/etl/core/io_hdb.q
 \l src/etl/core/io_hdb_eod.q
@@ -97,8 +91,9 @@
 / the declaration directories below, so adding a variant means adding a file and nothing else - but loaded here, with the
 / core, because a spec names a variant and the transforms that check the name load before the declarations.
 .qetl.load.one each .qetl.load.dir_files "src/etl/core/variants";
-/ The shipped flow segmentations (#3014), after the segmentation core above (segment_*.q) and loaded the same way: a source and a worker name one.
-.qetl.load.one each .qetl.load.dir_files "src/etl/core/segmentations";
+/ Flow segmentation (#3014), whole, from its one loader (#3042): its core, the invented flow its examples use and the shipped
+/ segmentations. A leaf - nothing else calls it - so removing it starts with this line; segment.q says the rest.
+\l src/etl/core/segment.q
 \l src/etl/core/worker_config.q
 \l src/etl/core/worker_runtime.q
 \l src/etl/core/worker_dependencies.q
