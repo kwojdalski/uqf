@@ -138,6 +138,17 @@
     r:.qetl.segment.tools.window_rows[`.qt.qetl.segment.tools.held;2026.09.17D01:00:00;2026.09.17D03:00:00];
     .qunit.assertEquals[r`fill_id;("1";"2");"from is in, to is out"]};
 
+/ A saved table's symbols come back enumerated; they leave as plain symbols, which every interpreter's .j.j writes (PeachQ's refuses an
+/ enumeration 'nyi).
+.qt.qetl.segment.tools.test_a_saved_tables_enumerations_come_back_as_symbols:{[t]
+    r:.qt.qetl.segment.tools.window[];
+    `.qt.qetl.segment.tools.domain set distinct r[`venue],r`label;
+    `.qt.qetl.segment.tools.held set update venue:`.qt.qetl.segment.tools.domain$venue, label:`.qt.qetl.segment.tools.domain$label from r;
+    w:.qetl.segment.tools.window_rows[`.qt.qetl.segment.tools.held;2026.09.17D00:00:00;2026.09.18D00:00:00];
+    .qunit.assertEquals[type each w`venue`label;11 11h;"plain symbols"];
+    .qunit.assertEquals[w`venue;r`venue;"the same symbols"];
+    .qunit.assertEquals[.j.j w`label;.j.j r`label;"written as the symbols"]};
+
 .qt.qetl.segment.tools.test_every_bound_is_refused_by_name:{[t]
     w:.qetl.segment.tools.require_window;
     .qunit.assertThrows[w[0Np];2026.09.18D00:00:00;"segment: a window needs both ends*";"unbounded"];

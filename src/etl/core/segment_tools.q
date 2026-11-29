@@ -114,14 +114,17 @@
 / @param tbl the table's name
 / @param range_from the start, inclusive
 / @param range_to the end, exclusive
-/ @return the rows, in the table's columns (and date, for a partitioned one)
+/ @return the rows, in the table's columns (and date, for a partitioned one), a saved table's enumerated columns as plain symbols
 / @eg count .qetl.segment.tools.window_rows[`.qetl.plant.flow_segment;2026.09.17D00:00:00;2026.09.18D00:00:00]  ->  0
 .qetl.segment.tools.window_rows:{[tbl;range_from;range_to]
     inside:((>=;`source_time;range_from);(<;`source_time;range_to));
     / a partition's date is the day a row was written, which is not before its trade and may be the day after (its curve ends then)
     days:((`date$range_from)-1),1+`date$range_to;
     where_:$[1b~.Q.qp value tbl; enlist[(within;`date;days)],inside; inside];
-    .qetl.query.local[`storage;{[tbl;where_] ?[tbl;where_;0b;()]};(tbl;where_)]}
+    t:.qetl.query.local[`storage;{[tbl;where_] ?[tbl;where_;0b;()]};(tbl;where_)];
+    / decoded here, where the HDB's rows come in: every answer built from them is JSON, and PeachQ's .j.j refuses an enumeration 'nyi
+    / where KDB-X's writes its symbols
+    flip .qetl.mapped.plain each flip t}
 
 / One breakdown of a window's rows by a column: each value's rows and notional per segment, and the share of the value's notional each
 / segment has. Only the `limit` values with the most notional are listed.

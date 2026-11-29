@@ -26,7 +26,11 @@ from uqs.paths import UqsPaths
 ROOT = Path(__file__).resolve().parents[3]
 
 #: Two models of public_trade_curve, pinned; model A's day assigned, saved as an HDB
-#: partition. argv: the HDB root. Prints each model's id.
+#: partition. argv: the HDB root. Prints each model's id, and how many of model A's
+#: fit trades have a whole curve by the end of its fit window (N): the trades it is
+#: fitted on. That count is worked from the invented flow, not written down - the
+#: flow is seeded, and PeachQ's generator draws other numbers than KDB-X's, so a
+#: trade near midnight whose curve ends past it is there on one and not the other.
 SEED = r"""
 \l src/init.q
 \l src/etl/init.q
@@ -38,6 +42,9 @@ hdb:hsym `$.z.x 0;
 .Q.dd[hdb;2026.09.17,`flow_segment`] set .Q.en[hdb;a`rows];
 -1 "A ",string a`model_id;
 -1 "B ",string b`model_id;
+fit:.qf.demo.flow_markouts[60;11;2026.09.16D00:00:00];
+whole:select from fit where 2026.09.17D00:00:00>=source_time+max fit`horizon;
+-1 "N ",string count distinct whole`fill_id;
 exit 0
 """
 
@@ -61,8 +68,11 @@ def _seed(q_binary, root: Path) -> dict[str, object]:
         check=False,
     )
     assert done.returncode == 0, done.stdout + done.stderr
-    ids = dict(line.split() for line in done.stdout.splitlines() if line[:2] in ("A ", "B "))
-    return {"root": root, "status": status, "hdb": hdb, "a": ids["A"], "b": ids["B"]}
+    ids = dict(line.split() for line in done.stdout.splitlines() if line[:2] in ("A ", "B ", "N "))
+    return {
+        "root": root, "status": status, "hdb": hdb,
+        "a": ids["A"], "b": ids["B"], "n_fit": int(ids["N"]),
+    }  # fmt: skip
 
 
 @pytest.fixture
@@ -137,7 +147,7 @@ def test_model_show_is_the_stored_model_its_segments_and_centroids(seeded):
     columns = [s["column"] for s in doc["standardisation"]]
     assert len(doc["centroids"]) == doc["k"] * len(columns)  # one per segment and column
     assert doc["fit_from"].startswith("2026-09-10") and doc["fit_to"].startswith("2026-09-17")
-    assert doc["n_fit"] == 180
+    assert doc["n_fit"] == seeded["n_fit"]
 
 
 def test_model_show_refuses_an_unknown_or_malformed_id_by_name(seeded):
