@@ -192,7 +192,9 @@ This returns the server to the release the current one replaced, or to
 earlier release's, and moves `current` once they verify. If they do not verify,
 it starts and verifies the current release again. Nothing is deleted. If you
 interrupt a rollback, read its log. When it says the current release was not
-restored, neither release may be running.
+restored, neither release may be running. An interrupted stop or start is not
+restored over, and the lock is kept, as for a push (see [When a push
+fails](#when-a-push-fails)).
 
 ## Removing old releases
 
@@ -245,8 +247,25 @@ says what was done. Ctrl-C is handled the same way.
 A push killed outright leaves `deploy.lock/` behind, and the next run stops,
 naming the holder. `--override break-lock --reason TEXT` on `push` or `rollback`
 removes the lock once its holder is gone. A run whose lock was broken stops at
-its next step and does not roll back. After a remote step times out, the lock is
-kept, because the server may still be running that step.
+its next step and does not roll back.
+
+Killing the local `ssh` does not end the command on the server. So every remote
+step runs under the server's own `timeout -k 10`, set to end it before `push`
+stops waiting. A server without GNU `timeout`, such as macOS, is refused. When a
+step times out on your side, or you press Ctrl-C during it, the server may still
+be running it:
+
+- The lock is kept. The log names the step, says when the server ends it at the
+  latest, and gives the commands to check and to free the lock:
+  `ssh HOST pgrep -af 'timeout -k 10 '` lists the step while it runs. Once it
+  lists nothing, `ssh HOST rm -r DEST/deploy.lock` removes the lock. Once the
+  holder's `stale_after` has passed, `--override break-lock` does the same.
+- A step that starts or stops processes, or moves `current`, is not rolled back.
+  A rollback would stop and start the same processes while the step is still
+  doing so. The report says so. When the step has ended, check with
+  `uqs deploy status` and start what is down, or push again.
+- Any other step, such as a transfer or the verify wait, is rolled back as
+  usual, because the rollback does not touch what that step touches.
 
 Releases share one HDB. `push` refuses a release whose tables or columns are
 missing from older partitions. `--override fix-hdb --reason TEXT` writes each

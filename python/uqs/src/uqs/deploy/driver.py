@@ -2,6 +2,14 @@
 the push is interrupted, after the previous release was stopped. What
 --dry-run shows is plan.py's.
 
+No rollback runs over a step that starts or stops processes, or moves
+`current`, while it may still be running on the server: one that timed out
+on this side, or that Ctrl-C interrupted (remote.Doubt, #2979). Killing the
+local ssh does not end it there, and a rollback would stop and start the
+same processes beside it. The report says so, and the lock is kept until
+the step has ended. Any other step in doubt still rolls back: a rollback
+touches only processes and `current`, which that step does not.
+
 The report is handed to `on_result`, never printed here: the command prints
 it, as text or - with --json - in its one document (#2125)."""
 
@@ -320,7 +328,12 @@ def _rollback(dep, release, started, stopped_previous, previous, prev) -> str:
     """Stop what the failed release started, and bring the previous one back:
     its profile and the sidecar processes it ran beside it (`prev`). It beats
     between steps, as the push does, so a slow rollback never looks dead - and
-    stops where it is if the lock turns out to be another run's (#2978)."""
+    stops where it is if the lock turns out to be another run's (#2978) - and
+    does not start over a fenced step still in doubt on the server (#2979)."""
+    doubt = dep.locker.in_doubt
+    if doubt is not None and doubt.destructive:
+        log.error("NOT ROLLED BACK: {}", doubt.not_rolled_back())
+        return doubt.not_rolled_back() + (f"; current still names {previous}" if previous else "")
     notes: list[str] = []
     try:
         _rolling_back(dep, release, started, stopped_previous, previous, prev, notes)

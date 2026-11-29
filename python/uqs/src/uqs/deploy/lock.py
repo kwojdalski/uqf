@@ -48,10 +48,11 @@ dozens of remote calls a deployment makes. It runs no destructive step and
 raises nothing: a loss it sees is recorded, and the next beat on the main
 thread raises it. The beats between stages stay, as those checkpoints.
 
-A run whose remote step timed out on this side (StepTimedOut, #2979) keeps
-the lock when it ends: the server may still be running that step. Every
-step's server-side limit is shorter than `stale_after`, so by the time the
-lock can be broken the step has ended.
+A run whose remote step timed out on this side, or was interrupted by
+Ctrl-C (remote.Doubt, #2979), keeps the lock when it ends, and names the
+step: the server may still be running it. Every step's server-side limit is
+shorter than `stale_after`, so by the time the lock can be broken the step
+has ended; the warning says how to see that sooner, and remove the lock.
 """
 
 from __future__ import annotations
@@ -66,7 +67,7 @@ from datetime import UTC, datetime
 
 from uqs import liveness
 from uqs.deploy.config import Config, DeployError
-from uqs.deploy.remote import Transport, _checked, q, script
+from uqs.deploy.remote import Doubt, Transport, _checked, q, script
 from uqs.logger import get_logger
 
 log = get_logger()
@@ -236,7 +237,7 @@ class Lock:
         #: the holder the background beater found in this run's place
         self.taken_by: str | None = None
         #: a remote step this side stopped waiting for: the lock is kept (#2979)
-        self.timed_out: str | None = None
+        self.in_doubt: Doubt | None = None
         self._stop = threading.Event()
         self._beater: threading.Thread | None = None
 
@@ -322,18 +323,13 @@ class Lock:
         """Remove the lock if this run still holds it. One broken and taken
         by another is left to its holder, said in a warning: the run's own
         outcome is what it reports, not this. After a remote step timed out
-        on this side the lock is kept, said in a warning (#2979)."""
+        on this side, or was interrupted, the lock is kept, said in a warning
+        that names the step and how to remove the lock once it ends (#2979)."""
         self._stop_beater()
         if self.owner is None:
             return
-        if self.timed_out is not None:
-            log.warning(
-                "{} is kept: the {} step timed out on this side, and the server may still be "
-                "running it. It ends there within this run's stale_after, after which "
-                "--override break-lock --reason REASON removes the lock",
-                self.path,
-                self.timed_out,
-            )
+        if self.in_doubt is not None:
+            log.warning("{}", self.in_doubt.kept(self.cfg.ssh, self.path))
             self.owner = None
             return
         r = self.remote.run(
