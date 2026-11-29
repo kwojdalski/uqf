@@ -212,6 +212,17 @@ with the rule and the definition's `config_id`. Reads `market_data`, publishes
 `reference_price`. On demand, in no profile.
 [Guide](../guides/reference-prices.md)
 
+**`flow_segment_live1` · flow segments, as markouts arrive** --- the live half
+of `hdb_flow_segment_backfill1`: reads `crypto_trade_markout` as it is published
+and gives each public trade a segment from the newest stored flow model, the
+nearest centroid over the horizons that have come in. Publishes
+`flow_segment_live` when a trade's segment is first known (never before its
+first priced horizon), when a later horizon or a newer model changes it, and
+when its curve completes, each row naming its `model_id` and `config_id`. Picks
+up a newer model with no restart; holds only the trades in flight. On demand, in
+no profile - the `crypto` runtime has it; it needs a model the batch worker (or
+a fit) has stored. [Guide](../guides/flow-segmentation.md)
+
 ## Backfills
 
 A backfill takes a date range, fills it, records which windows are covered, and

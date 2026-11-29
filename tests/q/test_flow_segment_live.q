@@ -1,0 +1,379 @@
+/ test_flow_segment_live.q - the flow_segment_live streaming job and the assignment it runs on (.qt.qpipe.job.flow_segment_live, #3045).
+/ .
+/ WHAT IS HELD HERE, each as a reference value or an identity rather than "it ran":
+/   a partial curve is assigned on the coordinates it has, and the distance, margin and confidence are the hand-worked ones;
+/   a trade's segment is published when it is first known and again each time a later horizon changes it, and a horizon that changes nothing
+/     publishes nothing; the curve's completion is one more row;
+/   nothing is published before a trade's first priced horizon, or before a model exists;
+/   once every horizon is in, a live row is the batch row for the same model and trades, down to the distance, however the horizons were delivered;
+/   a model stored while the job runs is used from the next look, and every row names its model and its configuration;
+/   what the job holds is bounded: a completed trade is evicted, an unfinished one expires, the oldest go past the cap, and the volatility sample
+/     and the remembered identities are capped.
+/ .
+/ THE HAND MODEL. Four horizons (1s, 5s, 30s, 2m), two segments, centroids at the origin of the curve and at (3, 8, 16, 24), every other
+/ coordinate (size and side) at the test trade's own, so a trade's distance is its curve's alone, unstandardised (mean 0, scale 1, weight 1) and
+/ with the volatility 1 (the curve feature is declared with no shrinkage, and one trade has no spread, so the market's 1 stands): the trade's curve
+/ is its markouts in bps.
+
+.qt.qpipe.job.flow_segment_live.dir:"build/test-status-flow-segment-live"
+
+.qt.qpipe.job.flow_segment_live.beforeNamespace_isolate:{[]
+    setenv[`UQF_STATUS_DIR;.qt.qpipe.job.flow_segment_live.dir];
+    system"mkdir -p ",.qt.qpipe.job.flow_segment_live.dir;
+    `.qt.qpipe.job.flow_segment_live.saved set `now`segmentation`expire_after`remember`max_open`max_done`vol_keep`refresh_every!(
+        .qpipe.job.flow_segment_live.now;.qpipe.job.flow_segment_live.segmentation;.qpipe.job.flow_segment_live.expire_after;
+        .qpipe.job.flow_segment_live.remember;.qpipe.job.flow_segment_live.max_open;.qpipe.job.flow_segment_live.max_done;
+        .qpipe.job.flow_segment_live.vol_keep;.qpipe.job.flow_segment_live.refresh_every);
+    }
+
+.qt.qpipe.job.flow_segment_live.setUp_fresh:{[]
+    .qt.support.reset_snapshots[];
+    .qetl.segment.fitted:(`symbol$())!();
+    .qt.qetl.job.stream.reset[];
+    {[k] (` sv `.qpipe.job.flow_segment_live,k) set .qt.qpipe.job.flow_segment_live.saved k} each key .qt.qpipe.job.flow_segment_live.saved;
+    .qetl.segment.define[`eg_live;`entity`features`window`model`label`input!(
+        `trade;
+        (`name`params!(`markout_curve;enlist[`vol_shrink]!enlist 0f);`size;`aggressor);
+        `single;
+        `name`params!(`kmeans;`k`seed!(2;7));
+        `name`params!(`named;enlist[`names]!enlist `a`b);
+        `crypto_trade_markout)];
+    `.qpipe.job.flow_segment_live.segmentation set `eg_live;
+    `.qt.qpipe.job.flow_segment_live.clock set 2026.09.17D12:00:00;
+    `.qpipe.job.flow_segment_live.now set {[] .qt.qpipe.job.flow_segment_live.clock};
+    }
+
+.qt.qpipe.job.flow_segment_live.tearDown_forget:{[]
+    keep:(key .qetl.segment.segmentations) except `eg_live;
+    .qetl.segment.segmentations:keep#.qetl.segment.segmentations;
+    {[k] (` sv `.qpipe.job.flow_segment_live,k) set .qt.qpipe.job.flow_segment_live.saved k} each key .qt.qpipe.job.flow_segment_live.saved;
+    .qt.qetl.job.stream.reset[];
+    }
+
+/ --- builders -----------------------------------------------------------------------------------------------------------------------
+
+.qt.qpipe.job.flow_segment_live.grid:0D00:00:01 0D00:00:05 0D00:00:30 0D00:02:00
+
+/ The test trade's size coordinate: size 1 at price 100.
+.qt.qpipe.job.flow_segment_live.size_log:log 100f
+
+.qt.qpipe.job.flow_segment_live.t0:2026.09.17D11:00:00
+
+/ A hand-built model of the eg_live segmentation: the given segments' curve centroids, size and side at the test trade's own.
+/ @param cents the curve centroid of each segment: a float per horizon of the grid
+/ @param labels the segments' names
+/ @param fit_to the end of the window it was fitted on
+.qt.qpipe.job.flow_segment_live.model:{[cents;labels;fit_to]
+    grid:.qt.qpipe.job.flow_segment_live.grid;
+    cols_:(.qetl.segment.curve_column each grid),`size_log`aggressor;
+    d:count cols_;
+    cs:cents,\:(.qt.qpipe.job.flow_segment_live.size_log;1f);
+    `config_id`model_name`columns`owner`mean`scale`weights`grid`curve_idx`k`centroids`centroids_raw`labels`fit_to!(
+        .qetl.segment.config_id `eg_live;`kmeans;cols_;(count[grid]#`markout_curve),`size`aggressor;d#0f;d#1f;d#1f;grid;til count grid;count cents;cs;cs;labels;fit_to)}
+
+.qt.qpipe.job.flow_segment_live.centroids:(0 0 0 0f;3 8 16 24f)
+
+.qt.qpipe.job.flow_segment_live.model_one:{[]
+    .qt.qpipe.job.flow_segment_live.model[.qt.qpipe.job.flow_segment_live.centroids;`a`b;2026.09.16D00:00:00]}
+
+/ The same segments the other way round, fitted on a later window: a trade the first model puts in segment 1 this one puts in segment 0.
+.qt.qpipe.job.flow_segment_live.model_two:{[]
+    .qt.qpipe.job.flow_segment_live.model[reverse .qt.qpipe.job.flow_segment_live.centroids;`a`b;2026.09.17D00:00:00]}
+
+/ Store a model where a live job finds it.
+/ @return its id
+.qt.qpipe.job.flow_segment_live.store:{[model]
+    .qetl.snapshot.record_as[.qetl.snapshot.id_of[.qetl.segment.model_kind;model];.qetl.segment.model_kind;model;`test;"a model for a test"]}
+
+/ The long markouts of one trade at the given horizons of the grid: its bps there, in the layout crypto_trade_markout publishes (and an
+/ execution row at each, which the job does not read).
+/ @param id the trade's id
+/ @param at the trade's source_time
+/ @param hz the horizon positions in the grid
+/ @param bps the markout in bps at each
+.qt.qpipe.job.flow_segment_live.rows:{[id;at;hz;bps]
+    n:count hz;
+    total:([] source_time:n#at; venue:n#`a; fill_id:n#enlist (),id; sym:n#`$"BTC-USDT"; side:n#1; size:n#1f; price:n#100f;
+        horizon:.qt.qpipe.job.flow_segment_live.grid hz; kind:n#`total; move:100f*bps%10000f);
+    total,update kind:`execution from total}
+
+/ Everything the job published, as one table.
+.qt.qpipe.job.flow_segment_live.published:{[]
+    b:first each exec rows from .qt.qetl.job.stream.published where job=`flow_segment_live;
+    $[count b; raze b; 0#.qetl.plant.published `flow_segment_live]}
+
+.qt.qpipe.job.flow_segment_live.send:{[rows] .qpipe.job.flow_segment_live.on_batch[`crypto_trade_markout;rows]}
+
+/ --- a partial curve is assigned on the coordinates it has ---------------------------------------------------------------------------
+
+.qt.qpipe.job.flow_segment_live.test_a_partial_curve_is_assigned_on_the_coordinates_it_has:{[t]
+    m:.qt.qpipe.job.flow_segment_live.model_one[];
+    f:`model_id`model!(`flow_model_hand;m);
+    grid:.qt.qpipe.job.flow_segment_live.grid;
+    assign:{[f;grid;rows] tr:.qetl.segment.live_trades rows; .qetl.segment.live_assign[`eg_live;f;.qetl.segment.live_frame[grid;tr];1]}[f;grid];
+    t0:.qt.qpipe.job.flow_segment_live.t0;
+    / one horizon in, 2 bps: to (0,..) the distance is 2, to (3,..) it is 1 - the second is nearer, and the size and side coordinates cost nothing
+    r1:assign .qt.qpipe.job.flow_segment_live.rows["x";t0;enlist 0;enlist 2f];
+    .qunit.assertEquals[r1`segment;enlist 1;"the nearer centroid on the one coordinate it has"];
+    .qunit.assertEquals[r1`label;enlist `b;"named by the model"];
+    .qt.support.assertApprox[r1`distance;enlist 1f;1e-12;"distance 1"];
+    .qt.support.assertApprox[r1`margin;enlist 1f;1e-12;"2 - 1"];
+    .qt.support.assertApprox[r1`confidence;enlist 0.5;1e-12;"1 - 1/2"];
+    .qunit.assertEquals[(r1`horizons;r1`complete);(enlist 1;enlist 0b);"one horizon, not complete"];
+    .qunit.assertEquals[(r1`curve_end;r1`curve_peak;r1`curve_retain);(enlist 2f;enlist 2f;enlist 1f);"the curve of the horizons that are in"];
+    / two horizons, 2 then 1: to (0,0) sqrt(4+1), to (3,8) sqrt(1+49)
+    r2:assign .qt.qpipe.job.flow_segment_live.rows["x";t0;0 1;2 1f];
+    d0:sqrt 5f;
+    d1:sqrt 50f;
+    .qunit.assertEquals[r2`segment;enlist 0;"the second horizon moves it to the other centroid"];
+    .qt.support.assertApprox[r2`distance;enlist d0;1e-12;"sqrt 5"];
+    .qt.support.assertApprox[r2`margin;enlist d1-d0;1e-12;"sqrt 50 - sqrt 5"];
+    .qt.support.assertApprox[r2`confidence;enlist 1f-d0%d1;1e-12;"1 - sqrt 5 / sqrt 50"];
+    .qunit.assertEquals[(r2`curve_end;r2`curve_peak;r2`curve_retain);(enlist 1f;enlist 2f;enlist 0.5);"two horizons: peak 2, end 1, half retained"];
+    .qunit.assertEquals[(r1`model_id;r1`config_id);(enlist `flow_model_hand;enlist .qetl.segment.config_id `eg_live);"the row names the model and the configuration"]};
+
+.qt.qpipe.job.flow_segment_live.test_a_later_horizon_alone_is_a_coordinate_too:{[t]
+    f:`model_id`model!(`flow_model_hand;.qt.qpipe.job.flow_segment_live.model_one[]);
+    rows:.qt.qpipe.job.flow_segment_live.rows["x";.qt.qpipe.job.flow_segment_live.t0;enlist 1;enlist 1f];
+    t:.qetl.segment.live_frame[.qt.qpipe.job.flow_segment_live.grid;.qetl.segment.live_trades rows];
+    r3:.qetl.segment.live_assign[`eg_live;f;t;1];
+    .qt.support.assertApprox[r3`distance;enlist 1f;1e-12;"the 5s coordinate alone: 1 from 0, 7 from 8; the first horizon has not come in and is left out"];
+    .qunit.assertEquals[(r3`segment;r3`horizons);(enlist 0;enlist 1);"assigned on the one it has"]};
+
+.qt.qpipe.job.flow_segment_live.test_without_a_curve_coordinate_a_trade_is_not_assigned:{[t]
+    m:.qt.qpipe.job.flow_segment_live.model_one[];
+    f:`model_id`model!(`flow_model_hand;m);
+    tr:.qetl.segment.live_trades .qt.qpipe.job.flow_segment_live.rows["x";.qt.qpipe.job.flow_segment_live.t0;enlist 0;enlist 2f];
+    off_grid:update hz:enlist enlist 0D00:00:07 from tr;
+    .qunit.assertThrows[.qetl.segment.live_assign[`eg_live;f;;1];.qetl.segment.live_frame[.qt.qpipe.job.flow_segment_live.grid;off_grid];
+        "segment: a trade with no priced horizon*";"its size and side alone are no evidence of how it behaves"]};
+
+.qt.qpipe.job.flow_segment_live.test_a_point_with_no_coordinate_has_no_nearest_centroid:{[t]
+    .qunit.assertThrows[.qetl.segment.nearest_available[(0 0f;3 3f)];(1 0n;1 0n);"nearest_available: a point has no coordinate*";"refused, not a null"];
+    full:.qetl.segment.nearest_available[(0 0f;3 3f);(1 2 5f;1 2 5f)];
+    .qunit.assertEquals[full;.qf.math.nearest[(0 0f;3 3f);(1 2 5f;1 2 5f)];"with every coordinate it is .qf.math.nearest, unchanged"];
+    mixed:.qetl.segment.nearest_available[(0 0f;3 3f);(1 0n 5;1 5 0n)];
+    .qunit.assertEquals[mixed`segment;0 1 1;"each by the coordinates it has, in the order given"]};
+
+/ --- when a row is published ---------------------------------------------------------------------------------------------------------
+
+.qt.qpipe.job.flow_segment_live.test_the_segment_is_published_once_per_change_as_horizons_arrive:{[t]
+    .qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.model_one[];
+    t0:.qt.qpipe.job.flow_segment_live.t0;
+    bps:2 1 0.5 0.25f;
+    one:{[t0;bps;i] .qt.qpipe.job.flow_segment_live.send .qt.qpipe.job.flow_segment_live.rows["x";t0;enlist i;enlist bps i]}[t0;bps];
+    one 0;
+    p:.qt.qpipe.job.flow_segment_live.published[];
+    .qunit.assertEquals[(p`segment;p`horizons;p`complete);(enlist 1;enlist 1;enlist 0b);"the first horizon: segment known, published"];
+    one 1;
+    p:.qt.qpipe.job.flow_segment_live.published[];
+    .qunit.assertEquals[p`segment;1 0;"the second horizon moves the trade to the other centroid: a second row"];
+    one 2;
+    .qunit.assertEquals[count .qt.qpipe.job.flow_segment_live.published[];2;"a third horizon that changes nothing publishes nothing"];
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.open;1;"and the trade is still in flight"];
+    one 3;
+    p:.qt.qpipe.job.flow_segment_live.published[];
+    .qunit.assertEquals[p`segment;1 0 0;"the last horizon: the whole curve, one more row"];
+    .qunit.assertEquals[(p`horizons;p`complete);(1 2 4;001b);"naming how much of the curve each row used"];
+    d0:sqrt (4f+1f+0.25+0.0625);
+    d1:sqrt (1f+49f+240.25+564.0625);
+    .qt.support.assertApprox[last p`distance;d0;1e-12;"the complete row's distance is over all four horizons"];
+    .qt.support.assertApprox[last p`confidence;1f-d0%d1;1e-12;"and its confidence"];
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.open;0;"the trade is evicted once its last horizon is in"];
+    .qunit.assertEquals[distinct p`label;`b`a;"labels follow the segments"]};
+
+.qt.qpipe.job.flow_segment_live.test_a_trade_whose_markouts_arrive_together_is_published_once:{[t]
+    .qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.model_one[];
+    t0:.qt.qpipe.job.flow_segment_live.t0;
+    .qt.qpipe.job.flow_segment_live.send .qt.qpipe.job.flow_segment_live.rows["x";t0;til 4;2 1 0.5 0.25f];
+    p:.qt.qpipe.job.flow_segment_live.published[];
+    .qunit.assertEquals[(count p;first p`horizons;first p`complete);(1;4;1b);"one row, whole curve, as crypto_trade_markout delivers a trade"];
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.open;0;"nothing left in flight"]};
+
+.qt.qpipe.job.flow_segment_live.test_nothing_is_published_before_the_first_horizon:{[t]
+    .qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.model_one[];
+    t0:.qt.qpipe.job.flow_segment_live.t0;
+    / a trade the venue gave no aggressor for: its rows are there, with no move, and none is guessed
+    unsigned:update move:0n, side:0 from .qt.qpipe.job.flow_segment_live.rows["u";t0;0 1;2 1f];
+    / a horizon the model does not have
+    stray:update horizon:0D00:00:07 from .qt.qpipe.job.flow_segment_live.rows["s";t0;enlist 0;enlist 2f];
+    .qt.qpipe.job.flow_segment_live.send unsigned,stray;
+    .qunit.assertEquals[count .qt.qpipe.job.flow_segment_live.published[];0;"no priced horizon on the grid, no segment"];
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.open;1;"the stray one waits for a horizon the model has; the unsigned one is not held"];
+    .qt.qpipe.job.flow_segment_live.send .qt.qpipe.job.flow_segment_live.rows["s";t0;enlist 1;enlist 1f];
+    .qunit.assertEquals[(.qt.qpipe.job.flow_segment_live.published[])`horizons;enlist 1;"its first priced horizon on the grid makes the first row"]};
+
+.qt.qpipe.job.flow_segment_live.test_without_a_stored_model_the_markouts_wait_for_one:{[t]
+    t0:.qt.qpipe.job.flow_segment_live.t0;
+    .qt.qpipe.job.flow_segment_live.send .qt.qpipe.job.flow_segment_live.rows["x";t0;enlist 0;enlist 2f];
+    .qunit.assertEquals[(count .qt.qpipe.job.flow_segment_live.published[];count .qpipe.job.flow_segment_live.open);0 1;"held, not assigned by a guess"];
+    .qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.model_one[];
+    `.qt.qpipe.job.flow_segment_live.clock set .qt.qpipe.job.flow_segment_live.clock+.qpipe.job.flow_segment_live.refresh_every;
+    .qpipe.job.flow_segment_live.on_timer[];
+    p:.qt.qpipe.job.flow_segment_live.published[];
+    .qunit.assertEquals[(p`segment;p`horizons);(enlist 1;enlist 1);"the timer finds the model and assigns what was waiting"]};
+
+.qt.qpipe.job.flow_segment_live.test_a_trade_delivered_again_after_it_finished_is_not_assigned_twice:{[t]
+    .qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.model_one[];
+    rows:.qt.qpipe.job.flow_segment_live.rows["x";.qt.qpipe.job.flow_segment_live.t0;til 4;2 1 0.5 0.25f];
+    .qt.qpipe.job.flow_segment_live.send rows;
+    .qt.qpipe.job.flow_segment_live.send rows;
+    .qunit.assertEquals[count .qt.qpipe.job.flow_segment_live.published[];1;"a redelivery is the same trade"];
+    `.qt.qpipe.job.flow_segment_live.clock set .qt.qpipe.job.flow_segment_live.clock+.qpipe.job.flow_segment_live.remember+0D00:01;
+    .qpipe.job.flow_segment_live.on_timer[];
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.done;0;"and it is forgotten once it has been remembered long enough"]};
+
+/ --- the live row is the batch row ---------------------------------------------------------------------------------------------------
+
+/ The batch job's rows for the demo's window with its model, the model stored, and the live rows over the same trades however delivered.
+.qt.qpipe.job.flow_segment_live.against_batch:{[deliver]
+    r:.qetl.segment.demo[];
+    .qetl.segment.pin_models enlist r`model_id;
+    `.qpipe.job.flow_segment_live.segmentation set `public_trade_curve;
+    markouts:.qf.demo.flow_markouts[60;12;2026.09.17D00:00:00];
+    deliver markouts;
+    live:select from (.qt.qpipe.job.flow_segment_live.published[]) where complete;
+    `batch`live!(`venue`fill_id xasc r`rows;`venue`fill_id xasc live)}
+
+.qt.qpipe.job.flow_segment_live.compare:{[x]
+    b:x`batch;
+    lv:x`live;
+    .qunit.assertEquals[count lv;count b;"a live row for every trade the batch assigns"];
+    .qunit.assertEquals[lv`fill_id;b`fill_id;"the same trades"];
+    .qunit.assertEquals[lv`segment;b`segment;"the same segment"];
+    .qunit.assertEquals[lv`label;b`label;"and label"];
+    .qunit.assertEquals[(lv`model_id;lv`config_id);(b`model_id;b`config_id);"under the same model and configuration"];
+    .qt.support.assertApprox[lv`distance;b`distance;1e-12;"at the same distance"];
+    .qt.support.assertApprox[lv`margin;b`margin;1e-12;"margin"];
+    .qt.support.assertApprox[lv`confidence;b`confidence;1e-12;"and confidence"];
+    .qt.support.assertApprox[lv`curve_end;b`curve_end;1e-12;"the curve's end"];
+    .qt.support.assertApprox[lv`curve_retain;b`curve_retain;1e-12;"and what it retains"];
+    .qt.support.assertApprox[lv`size_log;b`size_log;1e-12;"size"];
+    .qunit.assertEquals[lv`fit_to;b`fit_to;"fitted on the same window"]}
+
+.qt.qpipe.job.flow_segment_live.test_once_every_horizon_is_in_live_equals_the_batch_when_a_trade_arrives_whole:{[t]
+    x:.qt.qpipe.job.flow_segment_live.against_batch[.qt.qpipe.job.flow_segment_live.send];
+    .qt.qpipe.job.flow_segment_live.compare x;
+    .qunit.assertEquals[count .qt.qpipe.job.flow_segment_live.published[];count x`batch;"one row a trade: a whole curve is one row"]};
+
+.qt.qpipe.job.flow_segment_live.test_once_every_horizon_is_in_live_equals_the_batch_when_horizons_arrive_one_at_a_time:{[t]
+    by_horizon:{[rows] {[rows;h] .qt.qpipe.job.flow_segment_live.send select from rows where horizon=h}[rows] each asc distinct rows`horizon};
+    x:.qt.qpipe.job.flow_segment_live.against_batch[by_horizon];
+    .qt.qpipe.job.flow_segment_live.compare x;
+    p:.qt.qpipe.job.flow_segment_live.published[];
+    changed:select n:count i by venue, fill_id from p;
+    .qunit.assertTrue[(count p)>count x`batch;"some trades changed segment on the way, and each change was a row"];
+    .qunit.assertTrue[all (exec n from changed)<=4;"never more rows than horizons"];
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.open;0;"every trade finished, none held"]};
+
+/ --- a newer model, with no restart ---------------------------------------------------------------------------------------------------
+
+.qt.qpipe.job.flow_segment_live.test_a_model_stored_while_the_job_runs_is_used_from_the_next_look:{[t]
+    id1:.qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.model_one[];
+    t0:.qt.qpipe.job.flow_segment_live.t0;
+    .qt.qpipe.job.flow_segment_live.send .qt.qpipe.job.flow_segment_live.rows["x";t0;enlist 0;enlist 2f];
+    p:.qt.qpipe.job.flow_segment_live.published[];
+    .qunit.assertEquals[(p`model_id;p`segment);(enlist id1;enlist 1);"the first model"];
+    id2:.qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.model_two[];
+    .qunit.assertTrue[not id1=id2;"a newer model is another snapshot"];
+    / not looked at again yet: the model in use stands
+    `.qt.qpipe.job.flow_segment_live.clock set .qt.qpipe.job.flow_segment_live.clock+0D00:00:10;
+    .qpipe.job.flow_segment_live.on_timer[];
+    .qunit.assertEquals[(.qpipe.job.flow_segment_live.model)`model_id;id1;"the stored models are looked at every refresh_every, not every tick"];
+    `.qt.qpipe.job.flow_segment_live.clock set .qt.qpipe.job.flow_segment_live.clock+.qpipe.job.flow_segment_live.refresh_every;
+    .qpipe.job.flow_segment_live.on_timer[];
+    .qunit.assertEquals[(.qpipe.job.flow_segment_live.model)`model_id;id2;"the newer one is in use"];
+    p:.qt.qpipe.job.flow_segment_live.published[];
+    .qunit.assertEquals[(p`model_id;p`segment;p`label);(id1,id2;1 0;`b`a);"the trade in flight is assigned again, and the row names the new model"];
+    / a trade that arrives after is assigned by it
+    .qt.qpipe.job.flow_segment_live.send .qt.qpipe.job.flow_segment_live.rows["y";t0;enlist 0;enlist 2f];
+    q:last .qt.qpipe.job.flow_segment_live.published[];
+    .qunit.assertEquals[(q`model_id;q`segment;q`fit_to);(id2;0;2026.09.17D00:00:00);"and a new trade by the new model"];
+    .qunit.assertEquals[distinct (.qt.qpipe.job.flow_segment_live.published[])`config_id;enlist .qetl.segment.config_id `eg_live;"every row names the configuration"]};
+
+.qt.qpipe.job.flow_segment_live.test_a_model_of_another_configuration_is_not_used:{[t]
+    other:.qt.qpipe.job.flow_segment_live.model_one[];
+    other[`config_id]:`flow_segmentation_0000000000000000;
+    .qt.qpipe.job.flow_segment_live.store other;
+    .qunit.assertEquals[count .qetl.segment.stored_models `eg_live;0;"a model fitted under another configuration is not this segmentation's"];
+    id:.qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.model_one[];
+    .qunit.assertEquals[(.qetl.segment.latest_model `eg_live)`model_id;id;"the newest of its own"];
+    .qunit.assertEquals[.qetl.segment.latest_model `eg_live;`model_id`model!(id;.qt.qpipe.job.flow_segment_live.model_one[]);"read back as it was stored"]};
+
+.qt.qpipe.job.flow_segment_live.test_a_segmentation_a_live_job_cannot_assign_is_refused:{[t]
+    .qunit.assertEquals[.qetl.segment.live_check `eg_live;`eg_live;"one trade, centroids"];
+    .qetl.segment.define[`eg_live_venue;`entity`features`window`model`label`input`min_sample!(
+        `venue;`markout_curve`size;`trailing;`name`params!(`kmeans;enlist[`k]!enlist 3);`name`params!(`curve_shape;(`symbol$())!());`crypto_trade_markout;1)];
+    .qunit.assertThrows[.qetl.segment.live_check;`eg_live_venue;"segment: eg_live_venue segments a venue of many trades*";"a venue's behaviour is a statistic over a window"];
+    .qetl.segment.define[`eg_live_tiers;`entity`features`window`model`label`input!(
+        `trade;enlist `size;`single;`name`params!(`tiers;`column`edges!(`size_log;enlist log 100f));`name`params!(`named;enlist[`names]!enlist `small`large);`crypto_trade_markout)];
+    .qunit.assertThrows[.qetl.segment.live_check;`eg_live_tiers;"segment: eg_live_tiers's model tiers has no centroids*";"a tier cuts a column that may not have arrived"];
+    keep:(key .qetl.segment.segmentations) except `eg_live_venue`eg_live_tiers;
+    .qetl.segment.segmentations:keep#.qetl.segment.segmentations}
+
+/ --- bounded memory -------------------------------------------------------------------------------------------------------------------
+
+.qt.qpipe.job.flow_segment_live.test_a_trade_is_evicted_when_its_last_horizon_is_in:{[t]
+    .qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.model_one[];
+    t0:.qt.qpipe.job.flow_segment_live.t0;
+    ids:{[t0;i] .qt.qpipe.job.flow_segment_live.rows["t",string i;t0+0D00:00:01*i;0 1;2 1f]}[t0] each til 20;
+    .qt.qpipe.job.flow_segment_live.send raze ids;
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.open;20;"twenty trades with two horizons of four in"];
+    .qt.qpipe.job.flow_segment_live.send raze {[t0;i] .qt.qpipe.job.flow_segment_live.rows["t",string i;t0+0D00:00:01*i;2 3;0.5 0.25f]}[t0] each til 20;
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.open;0;"every one evicted at its last horizon"];
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.done;20;"and remembered, which is an id and a time each"]};
+
+.qt.qpipe.job.flow_segment_live.test_what_the_job_holds_is_capped:{[t]
+    .qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.model_one[];
+    t0:.qt.qpipe.job.flow_segment_live.t0;
+    `.qpipe.job.flow_segment_live.max_open set 5;
+    `.qpipe.job.flow_segment_live.vol_keep set 3;
+    `.qpipe.job.flow_segment_live.max_done set 8;
+    first_horizon:{[t0;i] .qt.qpipe.job.flow_segment_live.rows["t",string i;t0+0D00:00:01*i;enlist 0;enlist 2f]}[t0];
+    / twenty trades with their first horizon in, none finishing: the cap keeps five of them in flight
+    .qt.qpipe.job.flow_segment_live.send raze first_horizon each til 20;
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.open;5;"no more in flight than max_open"];
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.vol;3;"and the volatility sample is capped at vol_keep"];
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.done;8;"as are the identities remembered, at max_done"];
+    .qunit.assertEquals[count .qt.qpipe.job.flow_segment_live.published[];20;"each of the twenty was assigned before any was given up on"];
+    `.qt.qpipe.job.flow_segment_live.clock set .qt.qpipe.job.flow_segment_live.clock+.qpipe.job.flow_segment_live.expire_after+0D00:01;
+    .qpipe.job.flow_segment_live.on_timer[];
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.open;0;"and the five that remain expire"];
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.done;8;"the identities still at their cap"]};
+
+.qt.qpipe.job.flow_segment_live.test_a_trade_that_never_completes_expires_and_a_late_horizon_is_not_a_new_trade:{[t]
+    .qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.model_one[];
+    t0:.qt.qpipe.job.flow_segment_live.t0;
+    .qt.qpipe.job.flow_segment_live.send .qt.qpipe.job.flow_segment_live.rows["x";t0;enlist 0;enlist 2f];
+    `.qt.qpipe.job.flow_segment_live.clock set .qt.qpipe.job.flow_segment_live.clock+.qpipe.job.flow_segment_live.expire_after-0D00:01;
+    .qpipe.job.flow_segment_live.on_timer[];
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.open;1;"within expire_after it is still waited for"];
+    `.qt.qpipe.job.flow_segment_live.clock set .qt.qpipe.job.flow_segment_live.clock+0D00:02;
+    .qpipe.job.flow_segment_live.on_timer[];
+    .qunit.assertEquals[(count .qpipe.job.flow_segment_live.open;count .qpipe.job.flow_segment_live.done);0 1;"past it, given up on and remembered"];
+    before:count .qt.qpipe.job.flow_segment_live.published[];
+    .qt.qpipe.job.flow_segment_live.send .qt.qpipe.job.flow_segment_live.rows["x";t0;enlist 1;enlist 1f];
+    .qunit.assertEquals[(count .qt.qpipe.job.flow_segment_live.published[];count .qpipe.job.flow_segment_live.open);(before;0);"a horizon that comes after is neither assigned nor held"]};
+
+.qt.qpipe.job.flow_segment_live.test_the_state_the_job_holds_is_the_state_it_declares_ephemeral:{[t]
+    d:.qetl.job.stream.def `flow_segment_live;
+    .qunit.assertEquals[d`state;.qpipe.job.flow_segment_live.kept;"every variable that grows is declared, so a reset empties it"];
+    .qunit.assertTrue[0<count d`ephemeral;"and the loss at a restart is explained"];
+    .qunit.assertEquals[d`subscribe_to;enlist `crypto_trade_markout;"it reads the markouts as published"];
+    .qunit.assertTrue[not 1b~d`start_with_all;"and is on demand: it needs a stored model, which the stack does not have"]};
+
+/ What test_job_output_contracts.q drives flow_segment_live with, so every table it publishes is held to its plant table by name, order and
+/ type: a model in use and a trade whose first horizon has come in.
+.qt.qpipe.job.flow_segment_live.contract_driver:{[]
+    grid:0D00:00:01 0D00:00:05 0D00:00:30 0D00:02:00;
+    d:4+count grid;
+    cols_:(.qetl.segment.curve_column each grid),`size_log`aggressor`tod_sin`tod_cos;
+    cents:(d#0f;d#1f);
+    m:`config_id`model_name`columns`owner`mean`scale`weights`grid`curve_idx`k`centroids`centroids_raw`labels`fit_to!(
+        .qetl.segment.config_id `public_trade_curve;`kmeans;cols_;(count[grid]#`markout_curve),`size`aggressor`time_of_day`time_of_day;
+        d#0f;d#1f;d#1f;grid;til count grid;2;cents;cents;`informed`noise;2026.09.16D00:00:00);
+    `.qpipe.job.flow_segment_live.model set `model_id`model!(`flow_model_driver;m);
+    `.qpipe.job.flow_segment_live.checked set .z.p;
+    rows:([] source_time:enlist 2026.09.17D11:00:00; venue:enlist `a; fill_id:enlist "x1"; sym:enlist `$"BTC-USDT"; side:enlist 1; size:enlist 1f; price:enlist 100f;
+        horizon:enlist 0D00:00:01; kind:enlist `total; move:enlist 0.02);
+    .qpipe.job.flow_segment_live.on_batch[`crypto_trade_markout;rows]}

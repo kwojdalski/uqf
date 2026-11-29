@@ -134,6 +134,11 @@ historical source: run one with
 `uqs --runtime crypto job backfill <worker> --from .. --to ..`. They are never
 started with the stack and hold no plant connection.
 
+The runtime also has `flow_segment_live1`, the live half of flow segmentation:
+on demand like them, but a plant subscriber, so it counts against the connection
+budget while it runs (`uqs --runtime crypto start flow_segment_live1`, alongside
+`crypto_trade_markout1`).
+
 ## Fills recorder
 
 `uqs connector start|stop|restart|status|logs crypto-fills` is a separate proof

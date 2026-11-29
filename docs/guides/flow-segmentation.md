@@ -232,33 +232,106 @@ digest-checked snapshot of kind `flow_model`, under its content-addressed id
 reads it back and `.qetl.segment.assign` assigns from it exactly as from the
 fitted one; `.qetl.segment.model_rows` is the same thing as a long table, a row
 per segment and column. That is the small versioned table of centroids and
-standardisation a live job assigns from.
+standardisation the live job assigns from.
 
-## What is left: real time
+## Live: a segment as the markouts arrive
 
-Assigning as each trade's markouts complete is a later step, designed for but
-not built:
+`flow_segment_live` (process `flow_segment_live1`, on demand, in no profile -
+the `crypto` runtime has it) is the live half of the batch job above: it
+subscribes to `crypto_trade_markout` as it is published and gives each public
+trade a segment from the newest **stored** model, then publishes it to
+**`flow_segment_live`** ([`plant_tables.q`](../../src/etl/plant_tables.q)). Its
+code is
+[`src/etl/streaming/flow_segment_live.q`](../../src/etl/streaming/flow_segment_live.q)
+and the arithmetic, which has no state and is what the tests work by hand,
+[`src/etl/core/segment_live.q`](../../src/etl/core/segment_live.q).
 
-- a rolling job keeps each trade's curve, and a segment can only use the
-  horizons that have elapsed, so the live curve is a prefix of the fitted one
-  and the assignment is nearest-centroid on those coordinates alone;
-- the model is fitted in batch, as here, and its stored record is what the live
-  job reads; it publishes when a segment changes;
-- the volatility estimate then has to come from a trailing window, not the
-  window's own data, and entities of many trades need the window's decay applied
-  incrementally.
+```
+uqs --runtime crypto start crypto_trade_markout1 flow_segment_live1
+```
+
+It needs a model somebody has stored (a batch window assigned by
+`hdb_flow_segment_backfill`, or `.qetl.segment.pin_models` on a fit): until one
+exists the markouts wait, held to the same bounds as any other, and a warning
+says so.
+
+**A partial curve.** A trade holds the horizons that have come in and its
+markout in bps at each: a prefix of its curve, normally; any subset if a horizon
+could not be priced. Each time a batch touches it, its coordinates are computed
+by the segmentation's own feature functions (the same code the fit used), the
+model's standardisation and weights are applied, and it is assigned the nearest
+centroid **over the coordinates it has**. A coordinate that has not arrived is
+left out of the distance - not filled with the average, not guessed - on the
+point and on the centroids alike. Size, side and time of day are known with the
+trade; the curve is known as far as the horizons that have elapsed. So a shorter
+prefix is a distance over fewer coordinates: `distance` and `margin` are not
+comparable across prefixes, `confidence` (a ratio of two such distances) nearly
+is, and each row says how many of the model's horizons it used (`horizons`) and
+whether that is all of them (`complete`). A trade with **no priced horizon is
+not assigned**: its size and side alone would be a guess about how it behaves.
+With every horizon in, the coordinates are exactly the batch job's, and so is
+the answer.
+
+**What is published, and when.** One row per change, not one per batch:
+
+- when the trade's segment is first known (its first priced horizon is in);
+- when a later horizon, or a newer model, gives it another segment (a horizon
+  that changes nothing publishes nothing);
+- once more when its curve is complete, with the whole curve's distance, margin
+  and confidence. For a trade whose markouts arrive together, as
+  `crypto_trade_markout`'s do (the horizon job scores a trade once its furthest
+  horizon has passed), that is the first row too: one row per trade.
+
+A row is `flow_segment`'s columns plus `horizons` and `complete`, with `time`
+the plant's and `period` the day of the trade. The latest row per
+`(venue, fill_id)` is the trade's segment now; a complete row **is** the row
+`flow_segment` holds for the same trade, model and configuration, down to the
+distance (`tests/q/test_flow_segment_live.q` holds the two together, with the
+horizons delivered whole and one at a time). Every row names its `model_id` and
+`config_id`.
+
+**The model refreshes without a restart.** The job reads the snapshot store for
+the newest `flow_model` of the segmentation's configuration at start, on its
+timer and when a batch arrives, at most every `refresh_every` (one minute). A
+newer model is used from then: every trade in flight is assigned again and
+published where its segment under the new model differs, naming the new model. A
+model fitted under another configuration is never used.
+
+**The volatility** the curve is divided by is the one thing a window gives the
+batch job that a live job lacks: it is the robust spread of the first-horizon
+markouts of the window's trades. Live, it is that of the trades being assigned
+plus a bounded sample of recent ones (`vol_keep`). Where that sample is the
+batch's trades, the rows are the batch's; where it is a trailing sample, they
+are the batch's up to the difference between the two estimates. A model whose
+first horizon differs starts the sample afresh.
+
+**Bounded.** A trade is evicted when its last horizon is in (after its row is
+published), when nothing has arrived for it in `expire_after` (30 minutes), and
+the oldest go when more than `max_open` are in flight. The volatility sample is
+`vol_keep` markouts, and the identities of finished or given-up trades - kept so
+a redelivery is not a new trade - are those of the last `remember` (a day) and
+at most `max_done`. Nothing the job holds grows with the trades it has seen. The
+state is not carried over a restart (`ephemeral`): a trade whose horizons
+straddle one is assigned from the horizons that arrive after, and its earlier
+rows stay.
+
+Only an entity of one trade and a model with centroids (k-means) are assigned
+live: a venue's behaviour is a statistic over a window and a tier cuts a column
+that may not have arrived, so `.qetl.segment.live_check` refuses both by name.
+Entities of many trades with the window's decay applied incrementally are not
+built.
 
 ## Checking it
 
 ```
-q tests/run_tests.q -files test_clusters.q,test_flow_segment.q,test_hdb_flow_segment_backfill.q
+q tests/run_tests.q -files test_clusters.q,test_flow_segment.q,test_hdb_flow_segment_backfill.q,test_flow_segment_live.q
 uv run pytest tests/qrun/test_worked_examples.py -k "notebook or flow_segment"
 ```
 
 ## Removing flow segmentation
 
 It is a leaf - nothing else in the tree calls `.qetl.segment` - and removing it
-is these steps, which
+(the live job with the rest) is these steps, which
 [`tests/qrun/test_segmentation_removal.py`](../../tests/qrun/test_segmentation_removal.py)
 performs on a copy of the tree (`-m release`, about 40 seconds):
 
@@ -266,14 +339,18 @@ performs on a copy of the tree (`-m release`, about 40 seconds):
    loads, `src/etl/core/segmentations/`, `tests/q/test_flow_segment.q`, notebook
    9 and this guide.
 2. Delete the hooks in shared files: the `\l src/etl/core/segment.q` line (and
-   its comment) in `src/etl/init.q`, `flow_segment`'s two entries in
-   `scripts/gates/policy/symbol_ids.py`, and this guide's and notebook 9's rows
-   in `docs/guides/README.md` and `scripts/examples/notebooks/README.md`.
-3. `uqs job remove hdb_flow_segment_backfill --override even-if-edited --reason TEXT`:
-   the worker, its source, test and example, the `flow_segment` table with its
-   `expected` entry and catalog line, then the regeneration of the plant schema,
-   the operational docs, the q facts, getdata's table list and the contract
-   surface. The process's port row stays: `process_ports.csv` is append-only.
+   its comment) in `src/etl/init.q`, `flow_segment`'s and `flow_segment_live`'s
+   four entries in `scripts/gates/policy/symbol_ids.py`, and this guide's and
+   notebook 9's rows in `docs/guides/README.md` and
+   `scripts/examples/notebooks/README.md`.
+3. `uqs job remove hdb_flow_segment_backfill` and then
+   `uqs job remove flow_segment_live`, each with
+   `--override even-if-edited --reason TEXT`: the worker, its source, test and
+   example; the live job and its test; the `flow_segment_live` and
+   `flow_segment` tables with their `expected` entries and catalog lines, then
+   the regeneration of the plant schema, the operational docs, the q facts,
+   getdata's table list and the contract surface. The process's port row stays:
+   `process_ports.csv` is append-only.
 4. Rewrite the prose it lists as still naming the job (the stack and services
    pages); `tests/q/coverage_map.txt` catches up on the next coverage run.
 
