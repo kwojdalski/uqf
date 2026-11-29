@@ -9,7 +9,7 @@ had no producer anywhere in Python.
 
 Now there is one map, `model/producers.py`, and the narrower ones are its
 projections. These tests hold it to q's map twice. The first compares it with
-`q_facts.DAG_PRODUCERS`, which q exports and a hook `--check`s; that test
+`q_producers.DAG_PRODUCERS`, which q exports and a hook `--check`s; that test
 needs no q. The second compares it with a live q, where there is one.
 """
 
@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pytest
 
-from uqs.generated import q_facts
+from uqs.generated import q_producers
 from uqs.interpreter import q_interpreter
 from uqs.model import dependencies, producers
 from uqs.model.jobs import bounded_producers
@@ -76,7 +76,7 @@ def differences(python: dict, q: dict) -> list[str]:
 
 
 def test_the_producer_map_is_the_one_q_exports_reactions_included():
-    q = q_facts.DAG_PRODUCERS
+    q = q_producers.DAG_PRODUCERS
     assert q["deal_positions"] == ("demo_deals~rebuild_positions",), (
         "the exported map must carry a reaction's output, or this test proves nothing about one"
     )

@@ -334,8 +334,12 @@ def test_q_facts_check_reports_a_changed_fact_and_writes_nothing(monkeypatch, ca
     """Without q: the export is replaced by the committed values, one changed."""
     q_facts = derive.load("q_facts")
     from uqs.generated import q_facts as committed
+    from uqs.generated import q_producers
 
-    facts = {name: getattr(committed, name, None) for name in q_facts.FACTS}
+    # each fact from the generated module that carries it (DAG_PRODUCERS has its own, #3056)
+    facts = {
+        name: getattr(committed, name, getattr(q_producers, name, None)) for name in q_facts.FACTS
+    }
     facts = {k: (list(v) if isinstance(v, tuple) else v) for k, v in facts.items()}
     facts["LOG_LEVELS"] = [*committed.LOG_LEVELS, "CHATTY"]
     monkeypatch.setattr(q_facts, "export", lambda: facts)
