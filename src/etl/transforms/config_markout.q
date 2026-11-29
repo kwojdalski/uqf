@@ -67,7 +67,8 @@
 / Private: the snapshot content of a spec the core has already validated.
 / @private
 .qpipe.transform.config_markout.content_of:{[domain;spec]
-    dk:domain`keys;
+    / an optional domain key the spec does not state is not recorded: a spec that predates the key keeps its id
+    dk:(domain`keys) except $[`optional in key domain; (domain`optional) except key spec; `symbol$()];
     nm:$[`name in key domain; domain`name; .qpipe.transform.config_markout.default_name];
     rv:$[`revision in key domain; domain`revision; .qpipe.transform.config_markout.default_revision];
     ds:$[`datasets in key domain; `symbol$domain`datasets; `symbol$()];

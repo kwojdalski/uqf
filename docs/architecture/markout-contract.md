@@ -363,6 +363,22 @@ the spec's reporting currency.
   | `legs`      | symbol list   | the `market_data` syms the reference is chained from, in chain order. A single-leg instrument is one leg                            |
   | `invert`    | boolean list  | aligned with `legs`: whether each leg's book is inverted before chaining                                                            |
 
+**Optional: per venue, and routes (#3052).** A domain whose route depends on
+where an instrument was dealt supplies `resolve_at` beside `resolve`: the same
+table with a `venue` column, one row per distinct (`sym`, `venue`) of the
+executions. The venue is a column of the execution, so the resolver stays a
+function of the instrument, the venue and the spec, never of which books exist.
+A resolution may also carry `routes`, `route_invert` and `route_unit` (all three
+or none): several routes, each a leg chain, with the quote currency each is
+priced in. The core prices every route, converts a route in another quote
+currency to the instrument's own through the report currency (the rate of its
+unit over the rate of the quote currency, both the spec's `rates`), and takes
+the best bid and best ask across the routes that have one. `legs` is then the
+union of every route's syms, which readiness and a bounded source's symbol
+filter read. A domain with neither has exactly the single chain above. The
+crypto domain uses both (`cross_quote`, `cross_listed`, `quote_group`;
+`docs/services/markouts.md`).
+
 **Outputs, for conversion:** the rate's leg, a `market_data` sym, and whether it
 is inverted to give `report_ccy` per `quote_ccy`. When `quote_ccy` equals
 `report_ccy` there is nothing to read.
@@ -469,15 +485,22 @@ The core validates its own keys. A domain validates its own keys too, before the
 core runs. A failed check throws with the first problem named, as `require_spec`
 does today (`fx_markout.q:113-126`).
 
-  | Key           | Owner | Type and rule                                                                                                                                                                                                                                                                 | Default                                                                      |
-  | ---           | ---   | ---                                                                                                                                                                                                                                                                           | ---                                                                          |
-  | `horizons`    | core  | a non-empty list of timespans, none null, all distinct; signed (`fx_markout.q:117-120`)                                                                                                                                                                                       | none: a job declares it                                                      |
-  | `max_age`     | core  | a positive timespan; `0Wn` means however old (`fx_markout.q:124`)                                                                                                                                                                                                             | `.qf.mkt.reference_max_age`, 5s (`fx_markout.q:106`)                         |
-  | `report_ccy`  | core  | a non-null symbol                                                                                                                                                                                                                                                             | none                                                                         |
-  | `rates`       | core  | a dictionary from quote currency to rate source. A rate source is either `` `source`sym `` (two non-null symbols) or `` `fixed `` (a positive, finite float). A quote currency equal to `report_ccy` needs no entry. Each `sym` must be accepted by the resolver's conversion | empty                                                                        |
-  | `rate_timing` | core  | `` `execution `` or `` `horizon ``                                                                                                                                                                                                                                            | none                                                                         |
-  | `convention`  | FX    | a `.qf.mkt` attribution convention with `version`, `currencies`, `direct` and `exceptions` (`fx_markout.q:121-123`)                                                                                                                                                           | `.qf.mkt.attribution_convention`                                             |
-  | `tolerance`   | FX    | a non-negative float, in pips (`fx_markout.q:125`)                                                                                                                                                                                                                            | `1e-6`                                                                       |
+  | Key            | Owner  | Type and rule                                                                                                                                                                                                                                                                                           | Default                                                                      |
+  | ---            | ---    | ---                                                                                                                                                                                                                                                                                                     | ---                                                                          |
+  | `horizons`     | core   | a non-empty list of timespans, none null, all distinct; signed (`fx_markout.q:117-120`)                                                                                                                                                                                                                 | none: a job declares it                                                      |
+  | `max_age`      | core   | a positive timespan; `0Wn` means however old (`fx_markout.q:124`)                                                                                                                                                                                                                                       | `.qf.mkt.reference_max_age`, 5s (`fx_markout.q:106`)                         |
+  | `report_ccy`   | core   | a non-null symbol                                                                                                                                                                                                                                                                                       | none                                                                         |
+  | `rates`        | core   | a dictionary from quote currency to rate source. A rate source is either `` `source`sym `` (two non-null symbols) or `` `fixed `` (a positive, finite float). A quote currency equal to `report_ccy` needs no entry. Each `sym` must be accepted by the resolver's conversion                           | empty                                                                        |
+  | `rate_timing`  | core   | `` `execution `` or `` `horizon ``                                                                                                                                                                                                                                                                      | none                                                                         |
+  | `convention`   | FX     | a `.qf.mkt` attribution convention with `version`, `currencies`, `direct` and `exceptions` (`fx_markout.q:121-123`)                                                                                                                                                                                     | `.qf.mkt.attribution_convention`                                             |
+  | `cross_quote`  | crypto | optional: a dictionary from venue to that venue's stable quote currency, which prices a BASE-QUOTE fill whose quote is not the stable as BASE-Q over QUOTE-Q (#3052). Needs `cross_listed`                                                                                                              | not stated: single pair                                                      |
+  | `cross_listed` | crypto | optional: a dictionary from venue to the `market_data` syms it lists, which says which way each leg is quoted and whether it exists; a missing leg is `no_route`. One entry per `cross_quote` venue                                                                                                     | not stated                                                                   |
+  | `quote_group`  | crypto | optional: a list of at least two equivalent quote currencies, referenced as one instrument; each must be the report currency or have an entry in `rates`, never assumed to be worth 1                                                                                                                   | not stated: single pair                                                      |
+  | `tolerance`    | FX     | a non-negative float, in pips (`fx_markout.q:125`)                                                                                                                                                                                                                                                      | `1e-6`                                                                       |
+
+A domain may declare some of its keys optional. The configuration snapshot
+records only the optional keys a spec states, so a spec written before a key
+existed keeps its `config_id`.
 
 A key that neither the core nor the domain declares is refused, so a misspelled
 `rate_timing` fails at load instead of being ignored. Today's `require_spec`
