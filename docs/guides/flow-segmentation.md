@@ -279,12 +279,12 @@ performs on a copy of the tree (`-m release`, about 40 seconds):
 
 What the drill then holds the tree to: no code under `src/`, `scripts/`,
 `tests/`, `python/` or `sidecars/` names `.qetl.segment` or the invented flow
-(`.qf.demo.flow_markouts` and its two constants); `src/init.q` and `src/etl/init.q` load on KDB-X; every
-generator above is current (`derive.py TARGET --check`) and the symbol-ids gate
-passes; a release carries none of `lib/ml` (the payload's list is
-`.qetl.load.vendored`, which only `segment_ml.q` adds to); and the q suites that
-load the whole tree pass. It fails when another file has come to depend on
-segmentation - by name, which the scan finds, or by a name built at run time,
-which stops the load. The scan alone also runs over the checkout on every
-change. The quant library's `.qf.math` and `.qf.exec` helpers stay: they are
-library code.
+(`.qf.demo.flow_markouts` and its two constants); `src/init.q` and
+`src/etl/init.q` load on KDB-X; every generator above is current
+(`derive.py TARGET --check`) and the symbol-ids gate passes; a release carries
+none of `lib/ml` (the payload's list is `.qetl.load.vendored`, which only
+`segment_ml.q` adds to); and the q suites that load the whole tree pass. It
+fails when another file has come to depend on segmentation - by name, which the
+scan finds, or by a name built at run time, which stops the load. The scan alone
+also runs over the checkout on every change. The quant library's `.qf.math` and
+`.qf.exec` helpers stay: they are library code.
