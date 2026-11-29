@@ -1124,7 +1124,6 @@ qetl.segment,live_assign,function,4,name f t n
 qetl.segment,live_assign_with,function,5,name f t n tape
 qetl.segment,live_check,function,1,name
 qetl.segment,live_columns,value,,
-qetl.segment,live_features,function,3,name model t
 qetl.segment,live_features_with,function,4,name model t tape
 qetl.segment,live_frame,function,2,grid tr
 qetl.segment,live_trades,function,1,rows

@@ -132,27 +132,16 @@
 / .
 / `t` carries the trades to assign FIRST and may carry more after them; every row's curve is divided by the volatility estimated over all of
 / them, and the rows returned are the model's columns, in its order, for all of them. The caller keeps the first n.
-/ @param name a registered segmentation
-/ @param model a fitted model: its grid and the columns it reads
-/ @param t trades as live_frame returns them
-/ @return a list of float vectors, one per model column, one entry per row of t
-/ @throws error when a feature reads a column t lacks, or the model reads a column the segmentation does not make
-/ @eg count .qetl.segment.live_features[`public_trade_curve;(.qetl.segment.demo[])`model;0#.qetl.segment.empty_live[]]
-.qetl.segment.live_features:{[name;model;t]
-    .qetl.segment.market.refuse_without_tape[name;`live_features];
-    .qetl.segment.live_features_with[name;model;t;.qetl.segment.market.empty_tape[]]}
-
-/ live_features, with the market's books for a segmentation whose features read them (segment_market.q).
 / .
-/ `t` carries the market's columns already (.qetl.segment.market.frame, which the caller runs over the tape, with .qetl.segment.market.blank for
-/ rows that stand in for no trade), and `tape` is the same books: the window features read it through the rows' tape_lo and tape_hi. The features
-/ are the batch's own functions over the same columns, so the coordinates are the batch's on the same books.
+/ For a segmentation whose features read the market's books (segment_market.q), `t` carries the market's columns already
+/ (.qetl.segment.market.frame, run by the caller over the tape, with .qetl.segment.market.blank for rows that stand in for no trade), and `tape`
+/ is the same books: the window features read it through the rows' tape_lo and tape_hi. Otherwise pass .qetl.segment.market.empty_tape[].
 / @param name a registered segmentation
 / @param model a fitted model: its grid and the columns it reads
 / @param t trades as live_frame returns them, with the market attached when the segmentation reads it
 / @param tape the books the market columns were attached from, arranged
 / @return a list of float vectors, one per model column, one entry per row of t
-/ @throws error as live_features does
+/ @throws error when a feature reads a column t lacks, or the model reads a column the segmentation does not make
 / @eg count .qetl.segment.live_features_with[`public_trade_curve;(.qetl.segment.demo[])`model;0#.qetl.segment.empty_live[];.qetl.segment.market.empty_tape[]]
 .qetl.segment.live_features_with:{[name;model;t;tape]
     spec:(.qetl.segment.def name)`spec;
