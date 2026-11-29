@@ -46,6 +46,14 @@
 /                                    RESULT|rows|probes|heap added|0|0|probes that found trades
 /   measure_trades_copy <dir> <rows> <probes>  the control: half the syms selected with a where beyond the date, the copy the combine must never make
 / .
+/ And one for the snapshots the anti_spoof_persistent combine reads (#3041):
+/   build_books <dir> <rows per day>   a partitioned demo_books (sym, source, source_time and three-level ladders) sorted by sym, source, source_time with p# on sym,
+/                                    (sym, source) runs of 1000 snapshots each: a bigger table is MORE RUNS at the same density, so a window holds the same snapshots
+/   measure_persist <dir> <rows> <probes>  the venue bid and ask of <probes> (sym, venue, instant) over a 5 minute window, read from the mapped partition; prints
+/                                    RESULT|rows|probes|heap added|bytes allocated (\ts)|milliseconds|probes that priced|snapshot rows indexed
+/                                    "heap added" is after a gc and can miss a copy that was freed again, so the bytes ALLOCATED by the read are reported too
+/   measure_books_copy <dir> <rows> <probes>  the control: half the syms selected with a where beyond the date, the copy the combine must never make
+/ .
 / measure loads that HDB (memory-mapping it), runs the hdb_fx_markouts source's query against it through a stand-in
 / handle and scores the result with the worker's transform, and prints one line:
 /   RESULT|<rows per day>|<executions>|<used bytes the run added>|<peak bytes it added>|<bytes mapped>|<rows scored>
@@ -186,6 +194,37 @@ if[mode=`build_trades;
     -1 "BUILT|",string rows;
     exit 0];
 
+/ The books of #3041: 1000 snapshots per (sym, source) run, three levels a side, the touch moving among four price points so levels rest and vanish.
+build_books:{[root;n]
+    nruns:1|n div 1000;
+    syms:trade_syms nruns;
+    domain_b:`#asc distinct syms,trade_venues;
+    system "rm -rf ",1_string root;
+    system "mkdir -p ",1_string root;
+    (` sv root,`sym) set domain_b;
+    `sym set domain_b;
+    dir:` sv root,(`$string day),`demo_books;
+    system "mkdir -p ",1_string dir;
+    names:`sym`source`source_time`bid_prices`bid_sizes`ask_prices`ask_sizes;
+    one:{[dir;done;g]
+        t:(`timestamp$day)+asc 1000?86400000000000;
+        base:100f+1000?4;
+        chunk:`sym`source`source_time`bid_prices`bid_sizes`ask_prices`ask_sizes!(1000#`sym$g 0;1000#`sym$g 1;t;base-\:0 1 2f;1000 3#1+9?20f;(base+1f)+\:0 1 2f;1000 3#1+9?20f);
+        chunk:flip chunk;
+        d:` sv dir,`;
+        $[()~key ` sv dir,`.d; d set chunk; d upsert chunk];
+        done+1000}[dir];
+    one/[0;(asc syms) cross trade_venues];
+    (` sv dir,`.d) set names;
+    sf:` sv dir,`sym;
+    sf set `p#get sf;
+    count get sf};
+
+if[mode=`build_books;
+    build_books[hsym `$dir;rows];
+    -1 "BUILT|",string rows;
+    exit 0];
+
 / ---------------------------------------------------------------- measure
 / The tree first (its paths are relative), then the HDB, which changes the working directory.
 system "l src/init.q";
@@ -255,6 +294,37 @@ if[mode=`measure_trades_copy;
     got:select sym, venue, source_time, size from demo_trades where date=day, sym in sy;
     .Q.gc[];
     -1 "RESULT|",("|" sv string (rows;execs;used[]-u0;0;0;count got));
+    exit 0];
+
+/ The heap, and the bytes ALLOCATED, a persistence read of some (sym, venue, instant) windows adds: two bisections per probe and the window's rows' ladders indexed.
+if[mode=`measure_persist;
+    `.qetl.plant.sort_rules upsert ([] table:3#`demo_books; column:`sym`source`source_time; att:`p``);
+    ps:execs;
+    syms:trade_syms 1|rows div 1000;
+    sy:ps?(25 sublist syms);
+    ve:ps?trade_venues;
+    at:(`timestamp$day)+3600000000000+ps?72000000000000;
+    .qetl.reference.add_books[`demo_books;day;select sym, source, source_time, bid_prices, bid_sizes, ask_prices, ask_sizes from demo_books where date=day];
+    par:`persist_window`tau`level_quantile`level_cap!(0D00:05;0D00:00:30;0.9;0n);
+    / one probe first: what a first call allocates once (the code paths, the sym lookups) is not what a probe costs
+    .qetl.reference.persist.prices[`measure;`demo_books;par;1#sy;1#ve;1#at];
+    .Q.gc[];
+    u0:used[];
+    r0:.qetl.reference.persist.rows_read;
+    ta:system "ts v:.qetl.reference.persist.prices[`measure;`demo_books;par;sy;ve;at]";
+    .Q.gc[];
+    -1 "RESULT|",("|" sv string (rows;execs;used[]-u0;ta 1;ta 0;sum not null v`bid;.qetl.reference.persist.rows_read-r0));
+    exit 0];
+
+/ The control for measure_persist: the same snapshots selected with a where beyond the date, which copies the columns it names - ladders included.
+if[mode=`measure_books_copy;
+    pool:trade_syms 1|rows div 1000;
+    sy:(1|(count pool) div 2) sublist pool;
+    .Q.gc[];
+    u0:used[];
+    ta:system "ts got:select sym, source, source_time, bid_prices, bid_sizes, ask_prices, ask_sizes from demo_books where date=day, sym in sy";
+    .Q.gc[];
+    -1 "RESULT|",("|" sv string (rows;execs;used[]-u0;ta 1;ta 0;count got));
     exit 0];
 
 / The heap the OLD way adds: the day's books for the syms selected with a where beyond the date, every column named.

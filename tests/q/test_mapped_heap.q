@@ -110,6 +110,21 @@
     .qunit.assertTrue[(big`used)<(1.25*small`used)+1000000;"ten times the trades, the same heap: ",string[small`used]," -> ",string big`used];
     .qunit.assertTrue[(copy`used)>10*big`used;"a where beyond the date copies the columns it names - the control that could have failed: ",string[big`used]," against ",string copy`used]};
 
+/ The snapshots anti_spoof_persistent reads (#3041): the table grows by MORE (sym, venue) runs at the same density, so a window holds the same snapshots
+/ whatever the table's size. Two measures, because the heap after a gc can miss a copy that was freed again (#3027): what the read left, and the bytes
+/ it ALLOCATED (\ts). The control selects half the syms with a where beyond the date and shows both would have grown.
+.qt.qetl.mapped.heap.test_the_persistence_read_is_flat_as_the_books_table_grows:{[t]
+    n:.qt.qetl.mapped.heap.rows[];
+    small:.qt.qetl.mapped.heap.run[`build_books;`measure_persist;n;1000];
+    big:.qt.qetl.mapped.heap.run[`build_books;`measure_persist;10*n;1000];
+    copy:.qt.qetl.mapped.heap.run[`build_books;`measure_books_copy;10*n;1000];
+    .qunit.assertEquals[(small`out;big`out);1000 1000;"every probe priced, so the read did something"];
+    .qunit.assertTrue[(big`reads)<1.5*small`reads;"the same snapshots in a window at either size: ",string[small`reads]," -> ",string big`reads];
+    .qunit.assertTrue[(big`used)<(1.25*small`used)+1000000;"ten times the books, the same heap: ",string[small`used]," -> ",string big`used];
+    .qunit.assertTrue[(big`peak)<=(small`peak)+16777216;"nor the bytes the read allocated: a copy of a column would show - ",string[small`peak]," -> ",string big`peak];
+    .qunit.assertTrue[(copy`used)>10*big`used;"a where beyond the date copies the columns it names, ladders included - the control that could have failed: ",string[big`used]," against ",string copy`used];
+    .qunit.assertTrue[(copy`peak)>10*big`peak;"and it allocates for it: ",string[big`peak]," against ",string copy`peak]}
+
 / The heap of a reference price over a trailing window (#3009): <instants> rows, one a second, each a twap of the last five seconds
 / across the venues, read from the mapped partitions in chunks of `cap` rows. reads is the window rows the bisections found.
 .qt.qetl.mapped.heap.refprice_run:{[rows;instants]

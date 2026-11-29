@@ -62,6 +62,7 @@
 \l src/etl/core/reference_variant.q
 \l src/etl/core/reference_library.q
 \l src/etl/core/reference_consolidated.q
+\l src/etl/core/reference_persistent.q
 \l src/etl/core/variant_run.q
 \l src/etl/core/reference_policy.q
 \l src/etl/core/refprice.q
