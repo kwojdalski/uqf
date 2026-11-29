@@ -153,9 +153,9 @@
     if[0=count tr; :`guid$()];
     held:.qpipe.job.flow_segment_live.open;
     was:(tr`id) in exec id from held;
-    / What is held for each arriving trade, by find rather than `lj`: PeachQ's keyed lookup of a sorted guid key returns nulls or another
-    / trade's row for ids that are not ascending in ITS guid order, where KDB-X's does not. `?` finds the same row on both. An id not held is
-    / past the end, so it reads as the type's null, which is what the left join gave.
+    / What is held for each arriving trade, by find rather than `lj`: PeachQ before v0.92.20261125 (#3045, #3047) gave `lj` onto ANY
+    / guid-keyed table nulls or another trade's row whenever the probe ids were not in the key's own row order, where KDB-X's is right.
+    / `?` finds the same row on every q, so it stays. An id not held is past the end, so it reads as the type's null, as the left join gave.
     h:0!held;
     at:(h`id)?tr`id;
     cur:([] id:tr`id; hz:(h`hz) at; bps:(h`bps) at; seg:(h`seg) at; seg_model:(h`seg_model) at; seg_horizons:(h`seg_horizons) at);
