@@ -106,6 +106,43 @@ writes the same table, replacing what the live job wrote, so the trades
 `crypto_trade_markout1` never saw are marked out too. The live and the refilled
 row for one trade are identical (`tests/q/test_crypto_trade_markout.q`).
 
+### Crossing and grouping quotes (both crypto datasets)
+
+`crypto_markout` and `crypto_trade_markout` price a pair against its own books
+unless the crypto spec says otherwise (#3052). Two optional keys, shared by both
+datasets because they share the spec and the domain
+(`src/etl/transforms/crypto_markout.q`); a spec without them is exactly the
+single-pair behaviour above, and the shipped spec's `config_id` is unchanged.
+
+- **A synthetic cross per venue.** `cross_quote` maps a venue to its stable
+  quote (`binance_spot`: `USDT`, `coinbase_spot`: `USD`) and `cross_listed` to
+  the symbols that venue lists. A BASE-QUOTE fill whose quote is not the venue's
+  stable is priced from BASE-Q and QUOTE-Q on the venue's own Q: ETH-BTC on
+  `binance_spot` is ETH-USDT chained with BTC-USDT inverted, ETH-USD over
+  BTC-USD on `coinbase_spot`. A leg the venue lists the other way round
+  (`USDT-ETH` for ETH-USDT) is inverted; a leg it lists neither way is
+  `no_route`, never a fallback to a different pair. The resolver is called per
+  (symbol, venue) because the route depends on where the fill was dealt, and it
+  reads the spec's listing, never which books exist. The legs' books are the
+  market's, best across venues, as any pair's are; the venue chooses only which
+  quote they are in.
+- **One reference across stable quotes.** `quote_group` (`USDT`, `USD`, `USDC`)
+  makes a fill quoted in any of them reference every BASE-Q book of the group as
+  one instrument. Each is converted through the report currency first, by the
+  spec's own `rates`: a live `QUOTE-REPORT` book (`USDT` from source `x`'s
+  `USDT-USD`, say) read at the reference's own instant, or a declared fixed rate
+  (`USDC` worth 0.99 USD, say). A group quote that is neither the report
+  currency nor in `rates` is refused when the spec is validated: the equivalence
+  is never assumed to be 1. The best bid and ask are then taken across the
+  group, and the reference stays in the fill's own quote currency, so `move` and
+  the money are what they were. A member with no book does not set the price.
+
+Both are exercised by `tests/q/test_crypto_markout_routes.q` and by section 9 of
+the notebook `scripts/examples/notebooks/04_markouts.qnb`. The keys are set in
+`.qpipe.transform.crypto_markout_outputs.job_spec`, the one spec both datasets
+and their twins read, so enabling them is one edit and gives a new configuration
+snapshot.
+
 ## `eq_markout1`
 
 `eq_markout1` (`src/etl/streaming/eq_markout.q`) is the same job over the equity

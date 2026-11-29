@@ -2701,14 +2701,19 @@ qpipe.transform.crypto_book_1s,order_by,value,,
 qpipe.transform.crypto_book_1s,snapshots,function,1,x
 qpipe.transform.crypto_book_1s,width,value,,
 qpipe.transform.crypto_markout,convert,function,3,spec quote_ccys report_ccy
+qpipe.transform.crypto_markout,cross_route,function,4,listed base quote stable
 qpipe.transform.crypto_markout,domain,dict,,
 qpipe.transform.crypto_markout,fee_quote,function,4,sym price fee fee_ccy
+qpipe.transform.crypto_markout,leg_for,function,3,listed ccy in_ccy
 qpipe.transform.crypto_markout,measures,function,2,rows fees
+qpipe.transform.crypto_markout,optional_keys,value,,
 qpipe.transform.crypto_markout,quote_ccy,function,1,syms
 qpipe.transform.crypto_markout,resolve,function,2,spec syms
+qpipe.transform.crypto_markout,resolve_at,function,3,spec syms venues
 qpipe.transform.crypto_markout,revision,value,,
 qpipe.transform.crypto_markout,score,function,3,spec exe md
 qpipe.transform.crypto_markout,split_sym,function,1,syms
+qpipe.transform.crypto_markout,validate,function,1,spec
 qpipe.transform.crypto_markout_outputs,config_id,value,,
 qpipe.transform.crypto_markout_outputs,executions_in,table,,
 qpipe.transform.crypto_markout_outputs,expire_after,function,1,
@@ -2840,6 +2845,7 @@ qpipe.transform.kafka_client_flow,message,table,,
 qpipe.transform.markout_core,arranged,function,1,md
 qpipe.transform.markout_core,calc,function,4,domain spec exe md
 qpipe.transform.markout_core,chain_mid,function,1,books
+qpipe.transform.markout_core,chain_sides,function,1,books
 qpipe.transform.markout_core,clocks,value,,
 qpipe.transform.markout_core,conversion_pairs,function,3,domain spec pending
 qpipe.transform.markout_core,core_cols,value,,

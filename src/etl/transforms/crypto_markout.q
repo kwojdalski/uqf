@@ -14,6 +14,37 @@
 /              itself, crypto being single-leg
 /   invert     one flag a leg, always false: a venue's book is never inverted
 / .
+/ THE TWO OPTIONAL SPEC KEYS (#3052). A spec that names neither is priced exactly as
+/ above, and its configuration snapshot is the one it always had.
+/ .
+/   cross_quote   venue -> that venue's stable quote (binance_spot:USDT, coinbase_spot:USD).
+/                 A BASE-QUOTE fill on a venue whose stable is another quote is priced as a
+/                 SYNTHETIC CROSS from BASE-Q and QUOTE-Q on the venue's own Q: ETH-BTC on
+/                 binance_spot is ETH-USDT chained with BTC-USDT inverted. Declared, never
+/                 guessed.
+/   cross_listed  venue -> the market_data syms that venue lists. It is what tells the
+/                 resolver, without reading a book, which way each leg is quoted and
+/                 whether it exists: BASE-Q listed is a direct leg, Q-BASE listed is that
+/                 leg inverted, neither is no_route - a missing leg is never a fallback
+/                 to a different pair. Required for every venue in cross_quote.
+/   quote_group   equivalent quote currencies (USDT, USD, USDC). A fill quoted in one of them
+/                 is referenced from BASE against EVERY quote of the group, each converted
+/                 to the fill's quote currency through the report currency (the markout
+/                 core's route machinery) before the best bid and ask are taken across them:
+/                 BTC-USDT, BTC-USD and BTC-USDC are one instrument. The conversion is the
+/                 spec's own rates - a live QUOTE-REPORT book (`a`USDC-USD) or a fixed rate -
+/                 and a quote with neither (the report currency itself apart) is refused when
+/                 the spec is validated: an equivalence is never assumed to be 1.
+/ .
+/ HOW THE VENUE ENTERS. The core resolved by symbol alone; a cross is priced from the DEALING
+/ venue's quote, so the resolver is called per (symbol; venue) - the domain's resolve_at,
+/ which the core calls with each distinct pair of the executions. The venue is a column of the
+/ execution, so the resolver is still a function of the instrument and the spec and never of
+/ which books exist. resolve (per symbol) stays the venue-blind pair, which asks only whether a
+/ symbol is BASE-QUOTE (a book's symbol has no dealing venue). A cross's legs are market-wide
+/ references like any single pair's: the venue picks WHICH quote the legs are in, and the
+/ legs' books are the best across every venue, exactly as BTC-USDT's are.
+/ .
 / A symbol that is not BASE-QUOTE is not `ok`: the core excludes it as
 / `no_route`, rather than guessing a currency. The resolver is pure - it reads
 / the symbol and never which books exist.
@@ -112,6 +143,132 @@
     leg:?[ok;`$(string quote_ccys),\:"-",string report_ccy;`];
     ([] ok:ok; leg:leg; invert:(count quote_ccys)#0b)}
 
+/ ----------------------------------------------- THE OPTIONAL KEYS: CROSS AND GROUP
+
+/ The spec keys of this domain, none of them required.
+.qpipe.transform.crypto_markout.optional_keys:`cross_quote`cross_listed`quote_group
+
+/ Refuse a malformed cross_quote / cross_listed pair of keys.
+/ @private
+.qpipe.transform.crypto_markout.validate_cross:{[spec]
+    stable:spec`cross_quote;
+    if[not (99h=type stable) and (11h=type key stable) and (11h=type value stable) and 0<count stable; '"crypto_markout: cross_quote must map each venue to its stable quote currency, e.g. `binance_spot`coinbase_spot!`USDT`USD"];
+    if[any null (key stable),value stable; '"crypto_markout: cross_quote must not hold a null venue or quote"];
+    listing:spec`cross_listed;
+    if[not (99h=type listing) and 11h=type key listing; '"crypto_markout: cross_listed must map each venue to the symbols it lists"];
+    if[not all 11h=type each value listing; '"crypto_markout: cross_listed must map each venue to a symbol list"];
+    miss:(key stable) except key listing;
+    if[count miss; '"crypto_markout: cross_listed has no entry for cross_quote venue(s) ",", " sv string miss];
+    listed:raze value listing;
+    bad:listed where null (.qpipe.transform.crypto_markout.split_sym listed)`quote;
+    if[count bad; '"crypto_markout: cross_listed holds a symbol that is not BASE-QUOTE: ",", " sv string bad];
+    spec}
+
+/ Refuse a malformed quote_group: every member must be the report currency or have a declared rate.
+/ @private
+.qpipe.transform.crypto_markout.validate_group:{[spec]
+    g:spec`quote_group;
+    if[not (11h=type g) and 2<=count g; '"crypto_markout: quote_group must be a list of at least two equivalent quote currencies"];
+    if[(any null g) or not (count g)=count distinct g; '"crypto_markout: quote_group must hold distinct, non-null quote currencies"];
+    priced:(g=spec`report_ccy) or g in key spec`rates;
+    unpriced:g where not priced;
+    if[count unpriced; '"crypto_markout: quote_group member(s) ",(", " sv string unpriced)," have no rate to ",string[spec`report_ccy],": declare each in rates (a source and sym, or a fixed rate) - equivalent quotes are never assumed to be worth 1"];
+    spec}
+
+/ Refuse the optional keys a spec states when they are malformed, and complete nothing: a spec that
+/ states none is returned as it is. Checked here so a misspelt venue or a quote with no declared rate
+/ fails when the job is declared, not as a silent no_rate on every row.
+/ @param spec the spec, with the core's defaults
+/ @return the spec
+/ @throws error naming the key and what is wrong
+/ @eg .qpipe.transform.crypto_markout.validate[`report_ccy`rates!(`USD;(enlist `USDT)!enlist 1f)]`report_ccy  ->  `USD
+.qpipe.transform.crypto_markout.validate:{[spec]
+    cq:`cross_quote in key spec;
+    cl:`cross_listed in key spec;
+    if[cq<>cl; '"crypto_markout: cross_quote and cross_listed go together: a cross is only priced from legs the venue is declared to list"];
+    if[cq; .qpipe.transform.crypto_markout.validate_cross spec];
+    if[`quote_group in key spec; .qpipe.transform.crypto_markout.validate_group spec];
+    spec}
+
+/ The leg that prices one currency in another on a venue, from the symbols the venue lists.
+/ @param listed the market_data syms the venue lists
+/ @param ccy the currency to price
+/ @param in_ccy the currency to price it in
+/ @return a pair (sym; inverted): CCY-IN_CCY direct, IN_CCY-CCY inverted, or (null; 0b) when the venue lists neither
+/ @eg .qpipe.transform.crypto_markout.leg_for[`$("ETH-USDT";"USDT-BRL");`BRL;`USDT]  ->  (`$"USDT-BRL";1b)
+.qpipe.transform.crypto_markout.leg_for:{[listed;ccy;in_ccy]
+    direct:`$(string ccy),"-",string in_ccy;
+    swapped:`$(string in_ccy),"-",string ccy;
+    $[direct in listed; (direct;0b); swapped in listed; (swapped;1b); (`;0b)]}
+
+/ The synthetic cross of BASE-QUOTE through a stable Q: BASE-Q chained with QUOTE-Q inverted, each leg the
+/ way the venue lists it. A base or quote that IS Q has no leg of its own (it is worth 1 Q).
+/ @param listed the market_data syms the venue lists
+/ @param base the base currency
+/ @param quote the quote currency
+/ @param stable the venue's stable quote currency
+/ @return table ok, legs, invert: not ok, with no legs, when a leg is not listed
+/ @eg exec legs from .qpipe.transform.crypto_markout.cross_route[`$("ETH-USDT";"BTC-USDT");`ETH;`BTC;`USDT]  ->  enlist `$("ETH-USDT";"BTC-USDT")
+.qpipe.transform.crypto_markout.cross_route:{[listed;base;quote;stable]
+    needb:base<>stable;
+    needx:quote<>stable;
+    b:$[needb; .qpipe.transform.crypto_markout.leg_for[listed;base;stable]; (`;0b)];
+    x:$[needx; .qpipe.transform.crypto_markout.leg_for[listed;quote;stable]; (`;0b)];
+    okb:$[needb; not null b 0; 1b];
+    okx:$[needx; not null x 0; 1b];
+    good:(base<>quote) and okb and okx;
+    legs:`symbol$();
+    flips:`boolean$();
+    / the price is BASE in Q over QUOTE in Q, so QUOTE's leg is divided by: inverted relative to how it reads as a price of QUOTE
+    if[good and needb; legs,:enlist b 0; flips,:enlist b 1];
+    if[good and needx; legs,:enlist x 0; flips,:enlist not x 1];
+    ([] ok:enlist good; legs:enlist legs; invert:enlist flips)}
+
+/ The routes of one (symbol; venue), as a dictionary: see the header.
+/ @private
+.qpipe.transform.crypto_markout.route_row:{[spec;sym;venue]
+    s:first .qpipe.transform.crypto_markout.split_sym enlist sym;
+    quote:s`quote;
+    base:s`base;
+    none:`ok`quote_ccy`legs`invert`routes`route_invert`route_unit!(0b;`;`symbol$();`boolean$();();();`symbol$());
+    if[null quote; :none];
+    grp:$[`quote_group in key spec; spec`quote_group; `symbol$()];
+    cq:$[`cross_quote in key spec; spec`cross_quote; (`symbol$())!`symbol$()];
+    stable:$[venue in key cq; cq venue; `];
+    / native: the venue declares no stable, the quote is it, or the quote is its equivalent in the declared group
+    equivalent:(quote in grp) and stable in grp;
+    native:(null stable) or (quote=stable) or equivalent;
+    if[not native;
+        c:.qpipe.transform.crypto_markout.cross_route[(spec`cross_listed) venue;base;quote;stable];
+        if[not first c`ok; :@[none;`quote_ccy;:;quote]];
+        lg:first c`legs;
+        iv:first c`invert;
+        :`ok`quote_ccy`legs`invert`routes`route_invert`route_unit!(1b;quote;lg;iv;enlist lg;enlist iv;enlist `)];
+    / consolidated across the group, the fill's own quote first; the one route otherwise
+    grouped:quote in grp;
+    members:$[grouped; quote,grp except quote; enlist quote];
+    syms:{[b;m] `$(string b),"-",string m}[base] each members;
+    units:$[grouped; members; enlist `];
+    `ok`quote_ccy`legs`invert`routes`route_invert`route_unit!(1b;quote;syms;(count syms)#0b;enlist each syms;(count syms)#enlist enlist 0b;units)}
+
+/ The resolver per (symbol; venue): the pair a fill is priced from where it was dealt (see the header). With
+/ neither optional key in the spec it is resolve, row for row, and carries no route columns.
+/ @param spec the markout spec
+/ @param syms the instruments
+/ @param venues the venue each was dealt on, aligned with syms
+/ @return table sym, venue, ok, quote_ccy, legs, invert, one row per pair, in order; routes, route_invert and route_unit too when the spec names cross_quote or quote_group
+/ @throws error when spec is not a dictionary
+/ @eg exec legs from .qpipe.transform.crypto_markout.resolve_at[`cross_quote`cross_listed!(enlist[`a]!enlist `USDT;enlist[`a]!enlist `$("ETH-USDT";"BTC-USDT"));enlist `$"ETH-BTC";enlist `a]  ->  enlist `$("ETH-USDT";"BTC-USDT")
+.qpipe.transform.crypto_markout.resolve_at:{[spec;syms;venues]
+    if[not 99h=type spec; '"crypto_markout: spec must be a dictionary"];
+    syms:`symbol$syms,();
+    venues:`symbol$venues,();
+    if[0=count .qpipe.transform.crypto_markout.optional_keys inter key spec;
+        :update venue:venues from .qpipe.transform.crypto_markout.resolve[spec;syms]];
+    rows:.qpipe.transform.crypto_markout.route_row[spec;;]'[syms;venues];
+    k:`ok`quote_ccy`legs`invert`routes`route_invert`route_unit;
+    flip (`sym`venue!(syms;venues)),k!{[rows;c] rows@\:c}[rows] each k}
+
 / The crypto measures for the core's rows: markout_bps, fee_quote, fee_bps and
 / markout_net_bps (see the header), joined to the fills' fees by (venue; fill_id).
 / @param rows the core's result rows
@@ -146,15 +303,17 @@
     .qpipe.transform.crypto_markout.measures[r;select venue, fill_id, fee, fee_ccy from fees]}
 
 / The crypto domain, as the core takes it (the way .qpipe.transform.fx_domain.domain
-/ is): resolve, convert and no spec keys of its own. A fee-adjusted measure is a
+/ is): resolve (per symbol), resolve_at (per symbol and venue), convert, and the three optional spec keys
+/ (cross_quote, cross_listed, quote_group; see the header). A fee-adjusted measure is a
 / presentation column, so there is no attribute and no availability rule.
 / revision is the rules that price a pair - BASE-QUOTE parsed from the symbol, the
 / conversion pair BASE-REPORT - recorded by the configuration snapshot (#1999); bump
-/ it with a change to resolve or convert.
+/ it with a change to resolve or convert. The optional keys did not bump it: a spec that states none is priced and
+/ snapshotted as before, and a spec that states one has it in its snapshot's domain_spec, so its id differs.
 .qpipe.transform.crypto_markout.revision:`crypto_r1
 
 / datasets: crypto_markout (our own fills) and crypto_trade_markout (public trades, #3013) are scored under this one
 / domain and the same spec, so one configuration snapshot explains both and each is listed under it.
-.qpipe.transform.crypto_markout.domain:`resolve`convert`keys`name`revision`datasets!(.qpipe.transform.crypto_markout.resolve;.qpipe.transform.crypto_markout.convert;`symbol$();`crypto;.qpipe.transform.crypto_markout.revision;`crypto_markout`crypto_trade_markout)
+.qpipe.transform.crypto_markout.domain:`resolve`resolve_at`convert`keys`optional`validate`name`revision`datasets!(.qpipe.transform.crypto_markout.resolve;.qpipe.transform.crypto_markout.resolve_at;.qpipe.transform.crypto_markout.convert;.qpipe.transform.crypto_markout.optional_keys;.qpipe.transform.crypto_markout.optional_keys;.qpipe.transform.crypto_markout.validate;`crypto;.qpipe.transform.crypto_markout.revision;`crypto_markout`crypto_trade_markout)
 
 \d .
