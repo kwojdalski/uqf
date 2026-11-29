@@ -125,3 +125,20 @@ def test_ship_runs_the_gates_and_coverage_on_the_project_interpreter():
     ]
     assert [line for line in code if _BARE_PYTHON.search(line)] == []
     assert mc.RUN_HINT.startswith("uv run python ")
+
+
+def test_ship_resolves_the_worktree_once_and_says_when_coverage_cannot_start():
+    """A relative worktree argument was joined onto itself after ship.sh had cd'd
+    into it, so the post-merge run looked for <wt>/<wt>/scripts/dev/... and never
+    started - for a month, with only a line in a log nobody reads (#3037)."""
+    lines = (REPO / "scripts/dev/ship.sh").read_text().splitlines()
+    cd_at = next(i for i, line in enumerate(lines) if line.startswith('cd "$wt"'))
+    after = [
+        line for line in lines[cd_at + 1 :] if line.strip() and not line.lstrip().startswith("#")
+    ]
+    assert after[0] == "wt=$(pwd -P)", "the worktree is made absolute right after the cd"
+    body = "\n".join(lines)
+    assert '[ -f "$wt/scripts/dev/master_coverage.py" ] ||' in body, (
+        "a run that cannot start is refused, not launched"
+    )
+    assert "master_coverage || exit 2" in body, "and the merge reports it with a non-zero exit"

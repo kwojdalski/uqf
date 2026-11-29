@@ -29,6 +29,10 @@ wt=$2
 root=$(cd "$(dirname "$0")/../.." && git rev-parse --path-format=absolute --git-common-dir)/..
 [ -d "$wt" ] || wt="$root/.claude/worktrees/$wt"
 cd "$wt" || { echo "$pr: no worktree $wt"; exit 1; }
+# Absolute from here on: a relative worktree argument joined onto itself once this
+# shell had cd'd into it, and the post-merge coverage run then looked for
+# <wt>/<wt>/scripts/dev/master_coverage.py - for a month it never started (#3037).
+wt=$(pwd -P)
 logs=$(mktemp -d "${TMPDIR:-/tmp}/ship-$pr.XXXXXX")
 # An explicit refspec, because agent branches are --no-track (#2102), and a
 # timeout longer than the pre-push hooks, which take 8-25 minutes. A refused or
@@ -76,6 +80,8 @@ master_coverage() {
   local state
   state="$(git rev-parse --path-format=absolute --git-common-dir)/uqf-master-coverage"
   mkdir -p "$state"
+  # a run that cannot start is said here, where someone reads it, not only in the log (#3037)
+  [ -f "$wt/scripts/dev/master_coverage.py" ] || { echo "$pr: CANNOT start the whole-suite coverage of master: no $wt/scripts/dev/master_coverage.py" >&2; return 1; }
   nohup uv run --project "$wt" python "$wt/scripts/dev/master_coverage.py" --if-new >> "$state/log" 2>&1 < /dev/null &
   echo "$pr: whole-suite coverage of master started in the background (log: $state/log)"
 }
@@ -122,7 +128,7 @@ for _ in 1 2 3; do
   conflicted && { echo "$pr: conflicts with master now, again"; continue; }
   if gh pr merge "$pr" --merge > /dev/null 2>&1; then
     echo "$pr: MERGED"
-    master_coverage
+    master_coverage || exit 2
     exit 0
   fi
   echo "$pr: merge refused, retrying"
