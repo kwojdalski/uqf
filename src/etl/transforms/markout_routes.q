@@ -1,7 +1,8 @@
 / markout_routes.q - the markout core's routes: pricing an instrument from SEVERAL chains (#3052).
 / .
-/ The same namespace as markout_core.q (.qpipe.transform.markout_core), split out because a namespace may
-/ span files and the core is the longer for the contract it states. markout_core.q says what a domain's
+/ Its own namespace (.qpipe.transform.markout_routes), not markout_core's: a process's load plan resolves a
+/ namespace to the one file that defines it, so functions added to markout_core's namespace from here would
+/ never be loaded by a process that selects only its jobs (#3052). markout_core.q says what a domain's
 / resolution may carry (resolve_at, and routes, route_invert, route_unit); this file is the machinery that
 / reads it:
 / .
@@ -17,17 +18,25 @@
 
 \d .
 
+/ Private: a symbol column as plain symbols, whether it arrived as symbols or enumerated (an HDB's sym, venue).
+/ @param x a symbol vector, an enumeration, or a general list of symbols
+/ @return symbol vector
+/ @eg .qpipe.transform.markout_routes.syms `a`b  ->  `a`b
+/ @private
+.qpipe.transform.markout_routes.syms:{[x] $[type[x] within 20 76h; value x; `symbol$x]}
+
 / Private: the domain's resolution of each EXECUTION, one row per execution, in order: the domain's resolve_at over each
 / distinct (sym; venue) when it has one, else resolve over each distinct sym. An input with no venue column (a
 / readiness callback handed bare syms) is resolved with a null venue.
 / @private
-.qpipe.transform.markout_core.resolution_rows:{[domain;spec;exe]
-    syms:`symbol$exe`sym;
+.qpipe.transform.markout_routes.resolution_rows:{[domain;spec;exe]
+    / an HDB's sym is enumerated, and `symbol$ of an enumeration is a 'type: value gives its symbols
+    syms:.qpipe.transform.markout_routes.syms exe`sym;
     if[0=count syms; :.qpipe.transform.markout_core.resolution[domain;spec;syms]];
     if[not `resolve_at in key domain;
         u:distinct syms;
         :.qpipe.transform.markout_core.resolution[domain;spec;u] u?syms];
-    venues:$[`venue in cols exe; `symbol$exe`venue; (count syms)#`];
+    venues:$[`venue in cols exe; .qpipe.transform.markout_routes.syms exe`venue; (count syms)#`];
     / one key per (sym; venue), a symbol, so the pairs are found with a plain find
     k:`$(string syms),'"|",'string venues;
     i:(k?distinct k);
@@ -40,7 +49,7 @@
 / Private: the quote currencies whose rate a resolved execution needs: its own and, where it carries routes, each
 / route's unit.
 / @private
-.qpipe.transform.markout_core.needed_quotes:{[r]
+.qpipe.transform.markout_routes.needed_quotes:{[r]
     own:enlist each r`quote_ccy;
     $[`route_unit in cols r; {x except `} each distinct each own,'r`route_unit; own]}
 
@@ -48,15 +57,15 @@
 / (cbid and cask where a leg has them, as chain_mid). chain_mid is half their sum.
 / @param books a list of tables bid, ask and optionally cbid, cask, one per leg
 / @return table bid, ask: the chain's sides, a float per row; null where any leg has no book
-/ @eg .qpipe.transform.markout_core.chain_sides[enlist ([] bid:1.1 1.2; ask:1.3 1.4)]  ->  ([] bid:1.1 1.2; ask:1.3 1.4)
-.qpipe.transform.markout_core.chain_sides:{[books]
+/ @eg .qpipe.transform.markout_routes.chain_sides[enlist ([] bid:1.1 1.2; ask:1.3 1.4)]  ->  ([] bid:1.1 1.2; ask:1.3 1.4)
+.qpipe.transform.markout_routes.chain_sides:{[books]
     bids:{$[`cbid in cols x; x`cbid; x`bid]} each books;
     asks:{$[`cask in cols x; x`cask; x`ask]} each books;
     ([] bid:prd bids; ask:prd asks)}
 
 / Private: the references of a route-less domain: the one chain of the legs, at t0 and at t1.
 / @private
-.qpipe.transform.markout_core.single_refs:{[fr;lg;pr0;pr1]
+.qpipe.transform.markout_routes.single_refs:{[fr;lg;pr0;pr1]
     b0:.qpipe.transform.markout_core.leg_books[pr0;lg;fr`t0;fr`clock];
     b1:.qpipe.transform.markout_core.leg_books[pr1;lg;fr`t1;fr`clock];
     `ref0`ref1`any0`any1`bk0`bk1!(.qpipe.transform.markout_core.chain_mid[b0`same];.qpipe.transform.markout_core.chain_mid[b1`same];
@@ -66,7 +75,7 @@
 / the route's legs, times the conversion of the route's unit to that quote currency (rate of the unit over rate of the
 / quote currency, the spec's own, at this instant). A row without this route, or whose conversion has no rate, is null.
 / @private
-.qpipe.transform.markout_core.route_sides:{[domain;spec;tob;fr;pr;times;rf;j]
+.qpipe.transform.markout_routes.route_sides:{[domain;spec;tob;fr;pr;times;rf;j]
     has:j<count each fr`routes;
     pickj:{[j;fill;x] $[j<count x; x j; fill]};
     sub:([] legs:pickj[j;`symbol$()] each fr`routes; invs:pickj[j;`boolean$()] each fr`route_invert);
@@ -79,15 +88,15 @@
     ru:(.qpipe.transform.markout_core.rates_at[domain;spec;tob;?[need;unit;spec`report_ccy];fr`clock;times])`rate;
     fac:?[need;ru%rf;1f];
     side:{[has;fac;b] ([] bid:?[has;fac*b`bid;0n]; ask:?[has;fac*b`ask;0n])}[has;fac];
-    `same`any`books!(side .qpipe.transform.markout_core.chain_sides[bk`same];side .qpipe.transform.markout_core.chain_sides[bk`any];bk`same)}
+    `same`any`books!(side .qpipe.transform.markout_routes.chain_sides[bk`same];side .qpipe.transform.markout_routes.chain_sides[bk`any];bk`same)}
 
 / Private: the references of a domain with routes, at t0 or at t1: each route priced in the instrument's own quote
 / currency (route_sides), then the best bid and the best ask across the routes that have one, and their mid. A route with no
 / book does not set the price, as a venue gone quiet does not; where no route has a side that side, and the mid, is null.
 / @private
-.qpipe.transform.markout_core.route_refs:{[domain;spec;tob;fr;pr;times]
+.qpipe.transform.markout_routes.route_refs:{[domain;spec;tob;fr;pr;times]
     rf:(.qpipe.transform.markout_core.rates_at[domain;spec;tob;fr`quote_ccy;fr`clock;times])`rate;
-    per:.qpipe.transform.markout_core.route_sides[domain;spec;tob;fr;pr;times;rf] each til max count each fr`routes;
+    per:.qpipe.transform.markout_routes.route_sides[domain;spec;tob;fr;pr;times;rf] each til max count each fr`routes;
     best:{[per;k]
         t:{[k;p] p k}[k] each per;
         bid:max {x`bid} each t;
@@ -98,9 +107,9 @@
 
 / Private: route_refs at t0 and at t1, in single_refs' shape.
 / @private
-.qpipe.transform.markout_core.routed_refs:{[domain;spec;tob;fr;pr0;pr1]
-    r0:.qpipe.transform.markout_core.route_refs[domain;spec;tob;fr;pr0;fr`t0];
-    r1:.qpipe.transform.markout_core.route_refs[domain;spec;tob;fr;pr1;fr`t1];
+.qpipe.transform.markout_routes.routed_refs:{[domain;spec;tob;fr;pr0;pr1]
+    r0:.qpipe.transform.markout_routes.route_refs[domain;spec;tob;fr;pr0;fr`t0];
+    r1:.qpipe.transform.markout_routes.route_refs[domain;spec;tob;fr;pr1;fr`t1];
     `ref0`ref1`any0`any1`bk0`bk1!((r0`same)`mid;(r1`same)`mid;(r0`any)`mid;(r1`any)`mid;r0`books;r1`books)}
 
 \d .

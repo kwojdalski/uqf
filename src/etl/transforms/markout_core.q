@@ -342,8 +342,8 @@
 / @eg .qpipe.transform.markout_core.conversion_pairs[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec;([] sym:enlist `USDJPY)]  ->  ([] quote_ccy:enlist `JPY; source:enlist `a; sym:enlist `USDJPY)
 .qpipe.transform.markout_core.conversion_pairs:{[domain;spec;pending]
     spec:.qpipe.transform.markout_core.validate[domain;spec];
-    r:.qpipe.transform.markout_core.resolution_rows[domain;spec;pending];
-    qs:distinct raze (.qpipe.transform.markout_core.needed_quotes r) where r`usable;
+    r:.qpipe.transform.markout_routes.resolution_rows[domain;spec;pending];
+    qs:distinct raze (.qpipe.transform.markout_routes.needed_quotes r) where r`usable;
     m:.qpipe.transform.markout_core.market_rate[spec`rates;spec`report_ccy;] each qs;
     has:2=count each m;
     ([] quote_ccy:qs where has; source:`symbol$(m[;0]) where has; sym:`symbol$(m[;1]) where has)}
@@ -359,11 +359,11 @@
 / @eg .qpipe.transform.markout_core.legs_of[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec;([] sym:enlist `USDJPY)]  ->  enlist enlist `USDJPY
 .qpipe.transform.markout_core.legs_of:{[domain;spec;pending]
     spec:.qpipe.transform.markout_core.validate[domain;spec];
-    r:.qpipe.transform.markout_core.resolution_rows[domain;spec;pending];
+    r:.qpipe.transform.markout_routes.resolution_rows[domain;spec;pending];
     rt:spec`rates;
     conv:{[rt;rep;q] 1_ .qpipe.transform.markout_core.market_rate[rt;rep;q]}[rt;spec`report_ccy];
     / a row's conversion legs: those of its own quote currency and of every route's unit
-    convs:{[conv;qs] `symbol$distinct raze conv each qs}[conv] each .qpipe.transform.markout_core.needed_quotes r;
+    convs:{[conv;qs] `symbol$distinct raze conv each qs}[conv] each .qpipe.transform.markout_routes.needed_quotes r;
     {[usable;l;c] $[usable; distinct l,c; `symbol$()]}'[r`usable;r`legs;convs]}
 
 / What a window still lacks before it can be scored, for a source's `ready` hook
@@ -406,7 +406,7 @@
 / @eg last .qpipe.transform.markout_core.why[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec;([] source_time:2#2026.09.17D10:00:00; venue:`a`a; sym:`USDJPY`NOPE; side:1 1; size:2#1f; price:2#150f; fill_id:(enlist "x";enlist "y"); clock:2#`venue)]  ->  `no_route
 .qpipe.transform.markout_core.why:{[domain;spec;exe]
     n:count exe;
-    routable:(.qpipe.transform.markout_core.resolution_rows[domain;spec;exe])`usable;
+    routable:(.qpipe.transform.markout_routes.resolution_rows[domain;spec;exe])`usable;
     / the reasons, last to first, so the earliest that applies is the one left
     masks:(
         (`no_route; not routable);
@@ -556,7 +556,7 @@
     src:"j"$raze m#'til n;
     rows:exe src;
     / one resolution per execution (a domain with resolve_at resolves by instrument AND venue), repeated for its horizons
-    r:(.qpipe.transform.markout_core.resolution_rows[domain;spec;exe]) src;
+    r:(.qpipe.transform.markout_routes.resolution_rows[domain;spec;exe]) src;
     hz:hs (n*m)#til m;
     t0:rows`source_time;
     fr:([] ri:til n*m; time:t0+0D|max hs; source_time:t0; clock:rows`clock; venue:rows`venue; fill_id:rows`fill_id; sym:rows`sym;
@@ -624,8 +624,8 @@
     pr1:.qpipe.transform.markout_core.pricer[vr;tob;ma;fr`sym;fr`t1];
     / a domain that resolves routes has its reference chosen across them (route_refs); any other has the one chain
     rf:$[`routes in cols fr;
-        .qpipe.transform.markout_core.routed_refs[domain;spec;tob;fr;pr0;pr1];
-        .qpipe.transform.markout_core.single_refs[fr;lg;pr0;pr1]];
+        .qpipe.transform.markout_routes.routed_refs[domain;spec;tob;fr;pr0;pr1];
+        .qpipe.transform.markout_routes.single_refs[fr;lg;pr0;pr1]];
     bk0:rf`bk0;
     bk1:rf`bk1;
     ref0:rf`ref0;

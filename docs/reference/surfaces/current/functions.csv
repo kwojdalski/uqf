@@ -2890,7 +2890,6 @@ qpipe.transform.kafka_client_flow,message,table,,
 qpipe.transform.markout_core,arranged,function,1,md
 qpipe.transform.markout_core,calc,function,4,domain spec exe md
 qpipe.transform.markout_core,chain_mid,function,1,books
-qpipe.transform.markout_core,chain_sides,function,1,books
 qpipe.transform.markout_core,clocks,value,,
 qpipe.transform.markout_core,conversion_pairs,function,3,domain spec pending
 qpipe.transform.markout_core,core_cols,value,,
@@ -2942,6 +2941,7 @@ qpipe.transform.markout_layouts,nested,function,2,spec lng
 qpipe.transform.markout_layouts,require_spec,function,1,spec
 qpipe.transform.markout_layouts,unnest,function,1,nst
 qpipe.transform.markout_layouts,wide,function,2,spec lng
+qpipe.transform.markout_routes,chain_sides,function,1,books
 qpipe.transform.markout_variants,calc,function,5,domain spec exe md names
 qpipe.transform.markout_variants,ids,function,3,domain spec names
 qpipe.transform.markout_variants,pin,function,4,domain spec names reason
