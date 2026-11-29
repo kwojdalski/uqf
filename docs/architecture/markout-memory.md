@@ -309,6 +309,7 @@ uses one is bit for bit what it was; its stored definition has no new key.
   is null, so "Binance down" never quietly becomes an okx price. Each of bid,
   ask and mid is held to the rule separately: a one-sided venue still counts for
   the side it quotes. Default: one `other` weight - an equal mean.
+
 - `anti_spoof`, `params`: `trades` (table name, default `crypto_public_trades`),
   `window`, `half_life`, `min_volume`, `cap`. A venue weighs the volume that
   traded on it in `[at - window, at]`, each trade counting
@@ -318,6 +319,38 @@ uses one is bit for bit what it was; its stored definition has no new key.
   limits one venue's share; the excess goes to the others by weight, and an
   instant with too few venues that traded for the cap to hold (fewer than 1 /
   cap) is null.
+
+- `anti_spoof_persistent` (#3041), a separate opt-in combine beside `anti_spoof`
+  (which is untouched): the same venue weights (the trades' parameters `trades`,
+  `window`, `half_life`, `min_volume`, `cap` mean what they mean above), but
+  each venue's mid is rebuilt from its LADDERS. `books` (table name, default
+  `market_data`), `tau` (30 s), `persist_window` (5 min, at least `tau`),
+  `level_quantile` (0.9) and `level_cap` (null). A level of the venue's latest
+  snapshot counts `size x min(1; age / tau)`, `age` being how long that exact
+  price has been continuously present on that side across the venue's snapshots
+  in `[at - persist_window, at]` (a snapshot lacking the price restarts its age;
+  a level not in the book in force has no weight); the weights are capped at
+  `level_cap`, or at the nearest-rank `level_quantile` of the venue's own
+  positive weights, both sides together. A side with no weight left is null and
+  the venue has no mid - never a fallback to the displayed top. The snapshots
+  are registered per date with `.qetl.reference.add_books` (the date-only select
+  of mapped `market_data`), read like the trades - two bisections per (sym,
+  venue) run, the window's rows' ladders indexed, no where beyond the date - and
+  a window across midnight needs both dates registered, else the instant is null
+  with a reason in `.qetl.reference.unpriced`.
+
+  Cost per (instant, venue): the snapshots in the window x the levels of the
+  latest one, the walk back stopping as soon as no level is still resting; the
+  combine runs for the books on the target's clock and for any, so twice.
+  Measured (KDB-X, 200 instants, one venue): 10 snapshots in the window 0.02 ms
+  an instant, 1000 snapshots of 3 levels 0.11 ms, 1000 snapshots of 10 levels
+  that never change (the dearest case) 2.9 ms. Heap
+  (`tests/q/run_mapped_heap.q measure_persist`, 1,000 probes, about 4.5
+  snapshots each): 17,904 B left after a gc at 200 and at 2,000 (sym, venue)
+  runs, and 2.6 MB allocated (`\ts`) at 2,000 runs, against 20 MB at 200 (the
+  allocation does not follow the table; the gc'd heap alone could miss a freed
+  copy, #3027); the same snapshots selected with a where beyond the date: 33 MB
+  and then 315 MB of heap.
 
 The trades are read like market_data: from the table's declared sort (sym,
 venue, ..., clock) by two bisections per (sym, venue) run, only the window's

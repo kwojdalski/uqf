@@ -10,6 +10,7 @@
     "",
     "- `venue_wmean` - a fixed weight per venue (`other` for the rest), renormalised when a venue is missing, but **only while enough of the declared weight is live**.",
     "- `anti_spoof` - a weight per venue from the volume that **actually traded** there recently, decayed with time. Size shown but never traded earns nothing.",
+    "- `anti_spoof_persistent` - the same venue weights, with each venue's own mid rebuilt from ladder levels that have **rested**: a level counts `size x min(1; age / tau)`, capped, and one that is gone counts nothing.",
     "",
     "Both are registered like any other combine, so a markout variant and a reference-price rule use them by naming them. Everything here runs in one scratch q process.",
     "",
@@ -24,8 +25,8 @@
     "\\l src/init.q",
     "\\l src/etl/init.q",
     "/ a second Run All starts as the first did",
-    ".qetl.reference.variants:(`nb_wmean`nb_lax`nb_spoof`nb_night) _ .qetl.reference.variants;",
-    "delete from `.qetl.plant.sort_rules where table=`demo_trades;",
+    ".qetl.reference.variants:(`nb_wmean`nb_lax`nb_spoof`nb_night`nb_v1_depth`nb_persist) _ .qetl.reference.variants;",
+    "delete from `.qetl.plant.sort_rules where table in `demo_trades`demo_books;",
     "/ the trades table's declared sort: sym and venue are the equality keys, time the as-of column",
     "`.qetl.plant.sort_rules upsert ([] table:3#`demo_trades; column:`sym`venue`source_time; att:`p``);",
     "t0:2026.09.17D10:10:00.000000000;",
@@ -271,6 +272,77 @@
   {
    "kind": "markdown",
    "source": [
+    "## Persistence: size that has rested",
+    "",
+    "`anti_spoof` weights the *venues* by what traded, but each venue's own mid still comes from whatever its book shows now. A 2000-lot bid that appeared a moment ago moves a depth-weighted venue mid, and may be pulled a moment later. `anti_spoof_persistent` is a **separate, opt-in** combine beside it (`anti_spoof` is untouched, so both can price the same books): it rebuilds each venue's mid from its ladders, counting a level `size x min(1; age / tau)`, where `age` is how long that exact price has been continuously present on that side across the venue's snapshots in the trailing window. A level that is not in the book in force now has no weight at all. The weights are then limited to a cap so no one level dominates - here the median of the venue's own weights (`level_quantile` 0.5), or an absolute size (`level_cap`) - and the venues are weighted by traded volume exactly as before.",
+    "",
+    "It reads the snapshots like the trades: a table registered one date at a time with `.qetl.reference.add_books` (a deployment hands it the date-only select of mapped `market_data`), sorted by sym, venue, **source_time**, read by two bisections per (sym, venue) with the ladders indexed only for the window's rows. A window across midnight needs both dates registered, as for the trades.",
+    "",
+    "Bybit's book rests at bid 109.5 and ask 110.5, size 10. Three seconds before the instant a 2000-lot bid appears at 110.3; seven seconds after it, it is pulled. Okx rests at 101.5 / 102.5. With `tau` 30 s the 2000-lot has aged 3 s: it would count 2000 x 3/30 = 200, and the cap (the second smallest of the venue's 10, 200, 10) holds it to 10. The trades are the same as before (bybit 10 e^-1, okx 10 e^-3), so the venue weights are anti_spoof's."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "delete from `.qetl.plant.sort_rules where table=`demo_books;",
+    "`.qetl.plant.sort_rules upsert ([] table:3#`demo_books; column:`sym`source`source_time; att:`p``);",
+    "snap:{[venue;at;bp;bs;ap;as_] ([] sym:enlist `EURUSD; source:enlist venue; source_time:enlist at; bid_prices:enlist bp; bid_sizes:enlist bs; ask_prices:enlist ap; ask_sizes:enlist as_)};",
+    "snaps:snap[`bybit_spot;t0-0D00:04:00;enlist 109.5;enlist 10f;enlist 110.5;enlist 10f],snap[`bybit_spot;t0-0D00:00:03;110.3 109.5;2000 10f;enlist 110.5;enlist 10f],snap[`bybit_spot;t0+0D00:00:07;enlist 109.5;enlist 10f;enlist 110.5;enlist 10f],snap[`okx_spot;t0-0D00:04:00;enlist 101.5;enlist 10f;enlist 102.5;enlist 10f];",
+    ".qetl.reference.drop_books `demo_books;",
+    ".qetl.reference.add_books[`demo_books;2026.09.17;.qetl.mapped.arrange[`demo_books;snaps]];",
+    ".qetl.reference.drop_trades `demo_trades;",
+    ".qetl.reference.add_trades[`demo_trades;2026.09.17;trades[`bybit_spot`okx_spot;0D00:01:00 0D00:03:00;10 10f]];",
+    "/ the books the variants are matched to, with the ladders a depth-weighted transform reads: at t0, and ten seconds after it",
+    "matched:{[at;bp;bs] .qetl.variant.slice ([] sym:2#`EURUSD; source:`bybit_spot`okx_spot; source_time:2#at-0D00:00:01; bid:(first bp),101.5; ask:110.5 102.5; clock:2#`venue; bid_prices:enlist[bp],enlist enlist 101.5; bid_sizes:enlist[bs],enlist enlist 10f; ask_prices:(enlist 110.5;enlist 102.5); ask_sizes:(enlist 10f;enlist 10f))};",
+    "with_spoof:matched[t0-0D00:00:03;110.3 109.5;2000 10f];",
+    "wa:10*exp -1f;",
+    "wb:10*exp -3f;",
+    "v1_params:`trades`window`half_life`n!(`demo_trades;0D00:05:00;0D00:01:00;3);",
+    ".qetl.reference.register[`nb_v1_depth;`venues`stale`offset`transform`combine`params!(`all;`spec;0D;`topn_w;`anti_spoof;v1_params)];",
+    "pp:`trades`books`window`half_life`tau`persist_window`level_quantile!(`demo_trades;`demo_books;0D00:05:00;0D00:01:00;0D00:00:30;0D00:05:00;0.5);",
+    ".qetl.reference.register[`nb_persist;`venues`stale`offset`transform`combine`params!(`all;`spec;0D;`top;`anti_spoof_persistent;pp)];",
+    "mid_at:{[name;slice;at] first (.qetl.reference.at[name;slice;0Wn;enlist `EURUSD;enlist at;enlist `venue]`same)`mid};",
+    "v1_spoofed:mid_at[`nb_v1_depth;with_spoof;t0];",
+    "persist_spoofed:mid_at[`nb_persist;with_spoof;t0];",
+    "/ by hand: v1's bybit bid is the size-weighted bid of its levels; persistent's is (110.3 x 10 + 109.5 x 10) / 20 = 109.9",
+    "v1_bybit_bid:((110.3*2000)+109.5*10)%2010;",
+    "v1_by_hand:((wa*0.5*v1_bybit_bid+110.5)+wb*102)%wa+wb;",
+    "persist_by_hand:((wa*0.5*109.9+110.5)+wb*102)%wa+wb;",
+    "rest_by_hand:((wa*110)+wb*102)%wa+wb;",
+    "`v1_by_hand`v1`persistent_by_hand`persistent!(v1_by_hand;v1_spoofed;persist_by_hand;persist_spoofed)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "The depth-weighted `anti_spoof` is pulled to {{q: v1_spoofed}} (by hand {{q: v1_by_hand}}) by a level that has existed for three seconds; the persistent combine prices {{q: persist_spoofed}} (by hand {{q: persist_by_hand}}), which the spoof moves by almost nothing against bybit's resting 109.5 and 110.5.",
+    "",
+    "**Pulled.** Ten seconds after the instant the 2000-lot is gone and bybit's book is the resting one: no trace of it remains, because only the book in force counts. **Nothing rested.** At the instant both venues' first snapshots arrive, no level has any age, so the price is null - not the displayed top. And the parameters are refused by name when the variant is registered: a window shorter than `tau` could never let a level count in full."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "after:matched[t0+0D00:00:10;enlist 109.5;enlist 10f];",
+    "persist_pulled:mid_at[`nb_persist;after;t0+0D00:00:10];",
+    "wa2:10*exp neg 70f%60;",
+    "wb2:10*exp neg 190f%60;",
+    "pulled_by_hand:((wa2*110)+wb2*102)%wa2+wb2;",
+    "first_book:matched[t0-0D00:04:00;enlist 109.5;enlist 10f];",
+    "nothing_rested:mid_at[`nb_persist;first_book;t0-0D00:04:00];",
+    "short_window:@[{.qetl.reference.register[`nb_refused;`venues`stale`offset`transform`combine`params!(`all;`spec;0D;`top;`anti_spoof_persistent;x)]; \"registered\"};`tau`persist_window!(0D00:10:00;0D00:05:00);{x}];",
+    "`persist_pulled`pulled_by_hand`nothing_rested`short_window!(persist_pulled;pulled_by_hand;nothing_rested;short_window)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "**What it costs.** Per (instant, venue) the read is two bisections and then the venue's snapshots in the window x the levels of the latest one - the walk back through the snapshots stops as soon as no level is still resting, so a churning book is cheap and a static one the dearest. Measured in one process, 200 instants of one venue: 10 snapshots in the window cost 0.02 ms each, 1000 snapshots of 3 levels 0.11 ms, 1000 snapshots of 10 levels that never change 2.9 ms. The heap follows the window's rows and never the table: tests/q/test_mapped_heap.q holds it flat as the books table grows tenfold, by the heap left and by the bytes allocated."
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
     "## Holding this notebook to its word",
     "",
     "`tests/qrun/test_worked_examples.py` runs every notebook in this folder on each change. The cell below turns the claims made above into checks."
@@ -299,7 +371,14 @@
     "    (\"trades sorted on another clock than the books are refused by name\";(wrong_clock like \"*prices on the clock source_time*\") and 0<count wrong_clock ss \"demo_trades is sorted by sym, venue, time\");",
     "    (\"a cap of 0.45 gives the two heavy venues 0.45 each and the rest 0.1\";near[capped_price;101.9]);",
     "    (\"a rule's min_weight overrides the variant's, on the same road\";near[rule_price;30.4%0.3]);",
-    "    (\"a rule's bad parameter is refused with the variant's words\";rule_refusal like \"*min_weight must be above 0 and at most 1, not 2*\"));",
+    "    (\"a rule's bad parameter is refused with the variant's words\";rule_refusal like \"*min_weight must be above 0 and at most 1, not 2*\");",
+    "    (\"a 2000-lot bid three seconds old pulls depth-weighted anti_spoof to the spoof, as worked by hand\";near[v1_spoofed;v1_by_hand]);",
+    "    (\"anti_spoof_persistent counts that level 2000 x 3/30 capped to the venue's median weight 10: 109.9, as worked by hand\";near[persist_spoofed;persist_by_hand]);",
+    "    (\"the persistent price lies nearer the resting books' price than the depth-weighted one does\";(abs persist_spoofed-rest_by_hand)<abs v1_spoofed-rest_by_hand);",
+    "    (\"once the level is pulled no trace remains: the price is the resting books', by hand\";near[persist_pulled;pulled_by_hand]);",
+    "    (\"a book that has just arrived has no persistent liquidity: null, never the displayed top\";null nothing_rested);",
+    "    (\"a persist_window shorter than tau is refused, naming it\";short_window like \"*persist_window must be at least tau*\");",
+    "    (\"anti_spoof is untouched by the persistent combine: the same five parameters, and its by-hand price above\";(5=count .qetl.reference.combine_defaults `anti_spoof) and near[spoof_by_hand;spoofed]));",
     "broken:claims[;0] where not claims[;1];",
     "if[count broken; '\"notebook 10 no longer holds: \",\"; \" sv broken];",
     "`claims_checked`all_hold!(count claims;1b)"
@@ -310,7 +389,7 @@
    "source": [
     "## Where next",
     "",
-    "- `src/etl/core/reference_library.q` holds both combines and their qDoc; `docs/architecture/markout-memory.md` has the memory argument and what was measured.",
+    "- `src/etl/core/reference_library.q` holds the first two combines and their qDoc; `docs/architecture/markout-memory.md` has the memory argument and what was measured.",
     "- Persistence weighting - a level counts fully only once it has rested - is a separate, later step on top of this."
    ]
   }

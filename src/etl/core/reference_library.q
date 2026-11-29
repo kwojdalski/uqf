@@ -226,11 +226,21 @@
 / @return the table's declared sort
 / @throws error when the sort is not an equality key pair then the market's as-of column
 / @eg .qetl.reference.require_trades_clock[`eg;`market_data]  ->  `sym`source`source_time
-.qetl.reference.require_trades_clock:{[who;name]
+.qetl.reference.require_trades_clock:{[who;name] .qetl.reference.require_clock[who;name;"trades"]}
+
+/ A table read by two bisections per (sym, venue) must be sorted on the clock of the instants priced: what require_trades_clock holds the trades
+/ to, for any table a combine reads in a window (the trades; the books anti_spoof_persistent reads).
+/ @param who the variant, for the message
+/ @param name the table's name
+/ @param noun what the table holds, for the message: "trades" or "books"
+/ @return the table's declared sort
+/ @throws error when the sort is not an equality key pair then the market's as-of column
+/ @eg .qetl.reference.require_clock[`eg;`market_data;"books"]  ->  `sym`source`source_time
+.qetl.reference.require_clock:{[who;name;noun]
     o:.qetl.mapped.order_of name;
     clock:last .qetl.mapped.market_order[];
     if[(3<>count o) or clock<>last o;
-        '"reference: ",string[who]," prices on the clock ",string[clock]," and reads the trades on the same clock, but ",string[name]," is sorted by ",(", " sv string o)," - declare it sorted (sym, venue, ",string[clock],")"];
+        '"reference: ",string[who]," prices on the clock ",string[clock]," and reads the ",noun," on the same clock, but ",string[name]," is sorted by ",(", " sv string o)," - declare it sorted (sym, venue, ",string[clock],")"];
     o}
 
 / The decayed volume that traded on each (sym, venue) in the window ending at each instant, over the trades' date partitions: each
@@ -331,34 +341,55 @@
     / a instant that cannot be capped: its books together hold less than a whole at the cap
     ?[(cap*t`k)<1f-1e-9; 0n; t`s]}
 
+/ Refuse an anti_spoof parameter set that is not acceptable, in words: the trades, the span of the window and of the decay, the volume floor, the cap,
+/ and the clock of a trades table the plant declares. Shared by every combine that weights venues by traded volume (anti_spoof_persistent too).
+/ @param who the variant, for the message
+/ @param params the completed parameters: trades, window, half_life, min_volume, cap
+/ @return ::
+/ @throws error naming the variant and the parameter
+/ @eg .qetl.reference.check_volume_params[`eg;`trades`window`half_life`min_volume`cap!(`crypto_public_trades;0D00:05;0D00:01;0f;1f)]  ->  ::
+.qetl.reference.check_volume_params:{[who;params]
+    if[not -11h=type params`trades; '"reference: ",string[who],"'s trades must be the name of a table"];
+    .qetl.reference.require_span[who;`window;params`window];
+    .qetl.reference.require_span[who;`half_life;params`half_life];
+    if[not (-9h=type params`min_volume) and params[`min_volume]>=0f; '"reference: ",string[who],"'s min_volume must be a float of zero or more"];
+    .qetl.reference.require_share[who;`cap;params`cap];
+    / a table the plant declares is held to the clock now; any other, when it is first read
+    if[(params`trades) in exec table from .qetl.plant.sort_rules; .qetl.reference.require_trades_clock[who;params`trades]]}
+
+/ The books a venue-weighted price is taken over, the venues weighted by the volume that TRADED on them (anti_spoof's whole price, and the weights of
+/ anti_spoof_persistent): each venue's bid, ask and mid are in px, a venue weighs its decayed traded volume, capped at `cap` of the whole, and a venue
+/ below min_volume makes the price null. A window with a date the trades were not registered for is not priced, and the run says why in .qetl.reference.unpriced.
+/ @param who the variant, for the message
+/ @param tid the instant each book belongs to
+/ @param px the books: bid, ask, source, sym, at
+/ @param n the number of instants
+/ @param params the completed parameters
+/ @return table bid, ask, mid: one row per instant
+/ @eg {.qetl.reference.add_trades[`eg_trades;2026.09.17;([] sym:`symbol$(); venue:`symbol$(); source_time:`timestamp$(); size:`float$())]; `.qetl.plant.sort_rules upsert ([] table:3#`eg_trades; column:`sym`venue`source_time; att:`p``); count .qetl.reference.volume_priced[`eg;enlist 0;([] bid:enlist 1f; ask:enlist 2f; source:enlist `x; sym:enlist `a; at:enlist 2026.09.17D10:00:00);1;`trades`window`half_life`min_volume`cap!(`eg_trades;0D00:05;0D00:01;0f;1f)]}[]  ->  1
+.qetl.reference.volume_priced:{[who;tid;px;n;params]
+    vol:.qetl.reference.traded_volume[who;params`trades;params`window;params`half_life;px`sym;px`source;px`at];
+    cap:params`cap;
+    min_volume:params`min_volume;
+    / a venue weighs the volume that traded there, never the size it shows; capped, the excess goes to the others
+    weights:{[vol;cap;live;tid;unused_px]
+        w:live*0f^vol;
+        total:(exec sum w by tid from ([] tid:tid; w:w)) tid;
+        / the shares add to 1 per instant; scaled by the volume behind them, so the volume is what min_volume is held against
+        0f^total*.qetl.reference.capped[tid;w;cap]}[vol;cap];
+    ok:{[m;den] den>=m}[min_volume];
+    r:.qetl.reference.venue_prices[px;tid;n;weights;ok];
+    / a window with a date the trades were not registered for is not priced, and the run says why: .qetl.reference.unpriced
+    unheld:null vol;
+    .qetl.reference.unpriced:([] sym:(px`sym) where unheld; at:(px`at) where unheld; reason:(count where unheld)#enlist "the window starts before the trades registered for ",string params`trades);
+    bad:tid where unheld;
+    r:update bid:?[i in bad;0n;bid], ask:?[i in bad;0n;ask], mid:?[i in bad;0n;mid] from r;
+    r}
+
 .qetl.reference.add_combine[`anti_spoof;`source`sym`at;
     `trades`window`half_life`min_volume`cap!(`crypto_public_trades;0D00:05:00;0D00:01:00;0f;1f);
-    {[who;params]
-        if[not -11h=type params`trades; '"reference: ",string[who],"'s trades must be the name of a table"];
-        .qetl.reference.require_span[who;`window;params`window];
-        .qetl.reference.require_span[who;`half_life;params`half_life];
-        if[not (-9h=type params`min_volume) and params[`min_volume]>=0f; '"reference: ",string[who],"'s min_volume must be a float of zero or more"];
-        .qetl.reference.require_share[who;`cap;params`cap];
-        / a table the plant declares is held to the clock now; any other, when it is first read
-        if[(params`trades) in exec table from .qetl.plant.sort_rules; .qetl.reference.require_trades_clock[who;params`trades]]};
-    {[tid;px;n;params]
-        vol:.qetl.reference.traded_volume[`anti_spoof;params`trades;params`window;params`half_life;px`sym;px`source;px`at];
-        cap:params`cap;
-        min_volume:params`min_volume;
-        / a venue weighs the volume that traded there, never the size it shows; capped, the excess goes to the others
-        weights:{[vol;cap;live;tid;unused_px]
-            w:live*0f^vol;
-            total:(exec sum w by tid from ([] tid:tid; w:w)) tid;
-            / the shares add to 1 per instant; scaled by the volume behind them, so the volume is what min_volume is held against
-            0f^total*.qetl.reference.capped[tid;w;cap]}[vol;cap];
-        ok:{[m;den] den>=m}[min_volume];
-        r:.qetl.reference.venue_prices[px;tid;n;weights;ok];
-        / a window with a date the trades were not registered for is not priced, and the run says why: .qetl.reference.unpriced
-        unheld:null vol;
-        .qetl.reference.unpriced:([] sym:(px`sym) where unheld; at:(px`at) where unheld; reason:(count where unheld)#enlist "the window starts before the trades registered for ",string params`trades);
-        bad:tid where unheld;
-        r:update bid:?[i in bad;0n;bid], ask:?[i in bad;0n;ask], mid:?[i in bad;0n;mid] from r;
-        r}];
+    .qetl.reference.check_volume_params;
+    {[tid;px;n;params] .qetl.reference.volume_priced[`anti_spoof;tid;px;n;params]}];
 
 / Why the last anti_spoof pricing left a window unpriced: the sym and instant, and the reason. Empty when every window was held.
 .qetl.reference.unpriced:([] sym:`symbol$(); at:`timestamp$(); reason:())
