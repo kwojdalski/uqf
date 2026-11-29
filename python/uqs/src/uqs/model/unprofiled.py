@@ -78,4 +78,9 @@ UNPROFILED: dict[str, str] = {
         "reference prices are computed on demand from the market stream; no "
         "desk workflow starts it by default"
     ),
+    "flow_segment_live1": (
+        "on demand: it assigns each public trade a flow segment as its markouts "
+        "arrive, from the stored model - started by hand next to "
+        "crypto_trade_markout1, never with the stack"
+    ),
 }

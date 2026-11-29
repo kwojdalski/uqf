@@ -294,6 +294,65 @@
   {
    "kind": "markdown",
    "source": [
+    "## Live: a segment as the markouts arrive",
+    "",
+    "The fit above is a batch: it sees a day's trades whole. The live half, the streaming job `flow_segment_live`, assigns a trade **as its markouts complete**, with the model recorded above, so what it knows of a trade is a *prefix* of its curve - the horizons that have elapsed. It assigns by the nearest centroid on the coordinates it has (a coordinate that has not arrived is left out of the distance, never guessed), and publishes a row when the trade's segment is first known, when a later horizon changes it, and when the curve completes.",
+    "",
+    "Below, the day's markouts are delivered **one horizon at a time**, the order they would complete in, to the job's own handler with its publish pointed at a list. Nothing is started: this is the job's code, on this notebook's model."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "/ the job's publish goes to a list here, and its clock is the end of the day",
+    "live_rows:();",
+    ".qpipe.job.flow_segment_live.publish:{[t;x] `live_rows set live_rows,enlist x; count x};",
+    ".qpipe.job.flow_segment_live.now:{[] 2026.09.17D23:59:00};",
+    "deliver:{[h] .qpipe.job.flow_segment_live.on_batch[`crypto_trade_markout;select from today where horizon=h]};",
+    "deliver each .qf.demo.flow_horizons;",
+    "live:raze live_rows;",
+    "/ @grid",
+    "select rows:count i, trades:count distinct fill_id by horizons, complete from live"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "{{q: count select from live where horizons=1}} trades got a segment at their first horizon, one row each and none earlier. Later horizons published only where they changed it: {{q: count exec fill_id from (select n:count i by fill_id from live) where n>2}} trades moved to another segment on the way, and the rest were published once more, when their curve completed. Here is one that moved, row by row:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "moved:first exec fill_id from (select n:count i by fill_id from live) where n>2;",
+    "/ @grid",
+    "select horizons, segment, label, distance, confidence, complete from live where fill_id in enlist moved"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "Once every horizon is in, the live row is the batch row for the same model and trades:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "final:`venue`fill_id xasc select from live where complete;",
+    "batch:`venue`fill_id xasc rows;",
+    "agreement:`trades`same_trades`same_segment`same_label`same_model`largest_distance_difference!(count final;(final`fill_id)~batch`fill_id;(final`segment)~batch`segment;(final`label)~batch`label;((distinct final`model_id)~enlist run`model_id) and (distinct final`config_id)~distinct batch`config_id;max abs (final`distance)-batch`distance);",
+    "agreement"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "The job holds only the trades in flight: each was evicted once its last horizon was in ({{q: count .qpipe.job.flow_segment_live.open}} held now), and the model is looked for again every minute, so a model stored while it runs is used with no restart."
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
     "## Holding this notebook to its word",
     "",
     "`tests/qrun/test_worked_examples.py` runs every notebook in this folder on each change. The cell below turns the claims made above into checks."
@@ -326,6 +385,12 @@
     "    (\"no row is assigned by a model fitted on its own window\";all (rows`fit_to)<=rows`period);",
     "    (\"each tier holds the notionals its thresholds say\";(tiers`label)~?[tier_notional<6000f;`small;?[tier_notional<30000f;`medium;`large]]);",
     "    (\"a recorded model reads back as fitted, and assigns the same\";(recorded~enlist run`model_id) and (loaded~model) and (.qetl.segment.assign[loaded;run`prep])~.qetl.segment.assign[model;run`prep]);",
+    "    (\"live: every trade has a segment at its first horizon, one row each, and none before it\";((count select from live where horizons=1)=count distinct today`fill_id) and (min live`horizons)=1);",
+    "    (\"live: a later horizon is a row only where it changed the segment, and the whole curve is one more\";((count select from live where complete)=count distinct today`fill_id) and (max exec n from select n:count i by fill_id from live)<=count .qf.demo.flow_horizons);",
+    "    (\"live: some trades move to another segment as horizons arrive\";0<count exec fill_id from (select n:count i by fill_id from live) where n>2);",
+    "    (\"live: once every horizon is in, the segment, label and distance are the batch's\";((final`fill_id)~batch`fill_id) and ((final`segment)~batch`segment) and ((final`label)~batch`label) and 1e-9>max abs (final`distance)-batch`distance);",
+    "    (\"live: every row names the model recorded above and the segmentation\";((distinct live`model_id)~enlist run`model_id) and (distinct live`config_id)~enlist .qetl.segment.config_id `public_trade_curve);",
+    "    (\"live: nothing is held once every horizon is in\";0=count .qpipe.job.flow_segment_live.open);",
     "    (\"the toolkit's absence is refused by name\";absent like \"segment: model kmeans needs lib/ml*\"));",
     "broken:claims[;0] where not claims[;1];",
     "if[count broken; '\"notebook 9 no longer holds: \",\"; \" sv broken];",
@@ -341,7 +406,7 @@
     "",
     "- `src/etl/core/segment_registry.q` is the declaration and its validation, `segment_library.q` the registered entities, features, windows, models and labels, `segment_run.q` the fit and the assignment. A new feature, window or model is one `add_*` call.",
     "- The same segmentation runs as a job: `hdb_flow_segment_backfill` fits on the week before each window of the HDB's `crypto_trade_markout` and writes `flow_segment`. `q scripts/examples/hdb_flow_segment_example.q` runs it on its fixture.",
-    "- Assigning in real time is the step after this one: the recorded model above is what a live job would read, and a trade can only use the horizons that have elapsed.",
+    "- Assigning in real time is the job above: `flow_segment_live` (`src/etl/streaming/flow_segment_live.q`), on demand in the crypto runtime, reads the newest stored model and `crypto_trade_markout` as it is published. It needs a model somebody has stored: fit one with the batch worker, or as above.",
     "- `docs/guides/flow-segmentation.md` has the whole design, the statistics and the choices that were made."
    ]
   }

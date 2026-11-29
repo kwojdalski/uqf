@@ -544,3 +544,13 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / are null where the rule's venues had no book within its staleness. Unkeyed: the key of an instant is (definition; sym; source_time), which
 / the backfill replaces on.
 .qetl.plant.reference_price:([]time:`timestamp$(); source_time:`timestamp$(); sym:`g#`symbol$(); definition:`symbol$(); bid:`float$(); ask:`float$(); mid:`float$(); rule:`symbol$(); config_id:`symbol$())
+
+/ flow_segment_live1's output (#3045): flow_segment's rows, a trade at a time as its markouts arrive. A row is the segment the trade has under
+/ the latest stored model given the horizons that have come in so far: published when the trade's segment is first known (never before its
+/ first priced horizon), when a later horizon or a newer model changes it, and once more when its curve is complete. horizons is how many of the
+/ model's horizons the assignment used and complete says whether that is all of them; distance, margin and confidence are over the coordinates
+/ those horizons give, so a prefix's are not comparable to a complete curve's. A complete row is the row flow_segment holds for the same trade,
+/ model and configuration. period is the day of source_time and fit_to the end of the window the model was fitted on. The latest row per
+/ (venue; fill_id) is the trade's segment now. Unkeyed. model_id and config_id repeat (src/etl/core/segment_live.q).
+.qetl.plant.flow_segment_live:([]time:`timestamp$(); source_time:`timestamp$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); entity:`symbol$(); period:`timestamp$(); fit_to:`timestamp$(); segment:`long$(); label:`symbol$(); distance:`float$(); margin:`float$(); confidence:`float$(); n_trades:`long$(); notional:`float$(); size_log:`float$(); aggressor:`float$(); curve_end:`float$(); curve_peak:`float$(); curve_retain:`float$(); horizons:`long$(); complete:`boolean$(); model_id:`symbol$(); config_id:`symbol$())
+.qetl.plant.nested[`flow_segment_live;(enlist `fill_id)!enlist "C"];

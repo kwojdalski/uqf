@@ -821,6 +821,7 @@ qetl.plant,equivalence_of,dict,,
 qetl.plant,exec_bar,table,,
 qetl.plant,executions,table,,
 qetl.plant,flow_segment,table,,
+qetl.plant,flow_segment_live,table,,
 qetl.plant,fx_limit_breach,table,,
 qetl.plant,fx_markout,table,,
 qetl.plant,fx_markout_wide,table,,
@@ -1089,6 +1090,7 @@ qetl.segment,add_model,function,2,name def
 qetl.segment,add_window,function,2,name def
 qetl.segment,aggregate,function,5,res w idx n_in k
 qetl.segment,assign,function,2,model prep
+qetl.segment,assign_partial,function,2,model raw
 qetl.segment,check_pairs,function,6,who ent fnames win mdl lab
 qetl.segment,check_rows,function,1,batch
 qetl.segment,check_statistics,function,5,who d ent mdl fnames
@@ -1101,6 +1103,7 @@ qetl.segment,defaults,dict,,
 qetl.segment,define,function,2,name def
 qetl.segment,demo,function,1,
 qetl.segment,eg_markouts,function,2,t0 n
+qetl.segment,empty_live,function,1,
 qetl.segment,empty_long,function,1,
 qetl.segment,empty_trades,function,1,
 qetl.segment,entities,dict,,
@@ -1113,12 +1116,21 @@ qetl.segment,kind,value,,
 qetl.segment,kmeans_one,function,3,x cap k
 qetl.segment,kmeans_rows,function,1,p
 qetl.segment,labels,dict,,
+qetl.segment,latest_model,function,1,name
+qetl.segment,live_assign,function,4,name f t n
+qetl.segment,live_check,function,1,name
+qetl.segment,live_columns,value,,
+qetl.segment,live_features,function,3,name model t
+qetl.segment,live_frame,function,2,grid tr
+qetl.segment,live_trades,function,1,rows
 qetl.segment,load_model,function,1,model_id
 qetl.segment,matrix,function,1,prep
 qetl.segment,ml,dict,,
 qetl.segment,model_kind,value,,
 qetl.segment,model_rows,function,1,model
 qetl.segment,models,dict,,
+qetl.segment,nearest_available,function,2,centroids z
+qetl.segment,on_grid,function,2,grid t
 qetl.segment,part,function,3,what reg spec
 qetl.segment,part_def,function,3,what reg name
 qetl.segment,pin,function,2,name reason
@@ -1128,7 +1140,9 @@ qetl.segment,required,value,,
 qetl.segment,rows,function,5,name f prep a period
 qetl.segment,run,function,5,name fit_rows apply_rows window_from window_to
 qetl.segment,segmentations,dict,,
+qetl.segment,stored_models,function,1,name
 qetl.segment,trade_columns,value,,
+qetl.segment,trade_ids,function,1,t
 qetl.segment,trades,function,1,rows
 qetl.segment,volatility,function,3,sym first_bps strength
 qetl.segment,windows,dict,,
@@ -1954,6 +1968,33 @@ qpipe.job.executions,on_batch,value,,
 qpipe.job.executions,orders,table,,
 qpipe.job.executions,publish,value,,
 qpipe.job.executions,trades,table,,
+qpipe.job.flow_segment_live,absorb,function,2,x now
+qpipe.job.flow_segment_live,assess,function,2,ids now
+qpipe.job.flow_segment_live,bound,function,1,now
+qpipe.job.flow_segment_live,checked,value,,
+qpipe.job.flow_segment_live,done,dict,,
+qpipe.job.flow_segment_live,drop,function,1,ids
+qpipe.job.flow_segment_live,expire_after,value,,
+qpipe.job.flow_segment_live,finish,function,2,ids now
+qpipe.job.flow_segment_live,kept,value,,
+qpipe.job.flow_segment_live,max_done,value,,
+qpipe.job.flow_segment_live,max_open,value,,
+qpipe.job.flow_segment_live,merge,function,4,ho bo hn bn
+qpipe.job.flow_segment_live,model,value,,
+qpipe.job.flow_segment_live,now,function,1,
+qpipe.job.flow_segment_live,on_batch,function,2,t x
+qpipe.job.flow_segment_live,on_timer,function,1,
+qpipe.job.flow_segment_live,open,dict,,
+qpipe.job.flow_segment_live,publish,value,,
+qpipe.job.flow_segment_live,refresh,function,1,now
+qpipe.job.flow_segment_live,refresh_every,value,,
+qpipe.job.flow_segment_live,remember,value,,
+qpipe.job.flow_segment_live,remember_first,function,3,mine grid now
+qpipe.job.flow_segment_live,sample,function,2,grid exclude
+qpipe.job.flow_segment_live,segmentation,value,,
+qpipe.job.flow_segment_live,vol,table,,
+qpipe.job.flow_segment_live,vol_horizon,value,,
+qpipe.job.flow_segment_live,vol_keep,value,,
 qpipe.job.fx_feed,on_timer,function,1,
 qpipe.job.fx_feed,publish,value,,
 qpipe.job.fx_feed,spot,value,,

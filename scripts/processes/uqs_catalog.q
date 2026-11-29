@@ -225,3 +225,7 @@ surface:{[]
     "A reference price: the market's price for one instrument at one instant under a rule of the definition (source_time is the instant, rule the rule that produced it, config_id the definition's version) - a row per book change, grid tick or throttled interval";
 .qcat.unbounded[`reference_price]:
     "one row per instant a definition's rules produce: at most one a second for a grid rule, one a book change for an events rule - a day of a few instruments is thousands to hundreds of thousands of rows";
+.qcat.describe[`flow_segment_live]:
+    "The segment a public trade has as its markouts arrive, by the newest stored flow model: flow_segment's row for a trade, published when its segment is first known (its first priced horizon is in, never before), when a later horizon or a newer model changes it, and when its curve completes. horizons says how many of the model's horizons the row used and complete whether that is all; distance, margin and confidence are over those horizons alone. Read the latest row per (venue, fill_id) for a trade's segment now; a complete row is the one flow_segment holds for it";
+.qcat.unbounded[`flow_segment_live]:
+    "a row when a trade's segment is first known, again for each change and once at completion: at most a few a trade, and about one in the usual case of a trade whose markouts arrive together - a day of crypto markouts is a few hundred thousand trades";

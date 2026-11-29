@@ -8,9 +8,11 @@ never the checkout - the way a maintainer would, and then checking what is left:
      and every file that loads, its q suite, its notebook and its guide;
   2. take out the lines that hook it into shared files (HOOKS): the loader's line in
      src/etl/init.q, the symbol-ids allowlist's entries, the two index rows;
-  3. `uqs job remove hdb_flow_segment_backfill` - the copy's own uqs, so it edits the copy -
-     for the job: its worker, source, test and example, the flow_segment table with its
-     `expected` entry and catalog line, and a regeneration of what they made stale;
+  3. `uqs job remove hdb_flow_segment_backfill` and `uqs job remove flow_segment_live` - the
+     copy's own uqs, so it edits the copy - for the two jobs (#3045 is the live one): the
+     worker, its source, test and example, the streaming job and its test, the flow_segment
+     and flow_segment_live tables with their `expected` entries and catalog lines, and a
+     regeneration of what they made stale;
 
 then CHECKS that nothing left names the feature (NAMES), that the tree loads on KDB-X
 (src/init.q, src/etl/init.q), that every generator is current (`derive.py TARGET --check`)
@@ -56,9 +58,14 @@ FEATURE_FILES = (
     "docs/guides/flow-segmentation.md",
 )
 
-#: The job, and what `uqs job remove` takes of it - named here for the scan of the checkout.
-JOB = "hdb_flow_segment_backfill"
+#: The jobs, and what `uqs job remove` takes of them - named here for the scan of the checkout.
+#: The batch worker first: it names `.qetl.segment` where it loads (its source declares the
+#: segmentation), so the regeneration after the first removal would not load with it left; the
+#: live job only calls it inside functions.
+JOBS = ("hdb_flow_segment_backfill", "flow_segment_live")
 JOB_FILES = (
+    "src/etl/streaming/flow_segment_live.q",
+    "tests/q/test_flow_segment_live.q",
     "src/etl/workers/hdb_flow_segment_backfill.q",
     "src/etl/sources/hdb_flow_segment.q",
     "tests/q/test_hdb_flow_segment_backfill.q",
@@ -86,10 +93,17 @@ HOOKS = (
         "\\l src/etl/core/segment.q\n",
     ),
     Hook("scripts/gates/policy/symbol_ids.py", '        "flow_segment",\n'),
+    Hook("scripts/gates/policy/symbol_ids.py", '        "flow_segment_live",\n'),
     Hook(
         "scripts/gates/policy/symbol_ids.py",
         'ALLOWED[("flow_segment", "model_id")] = (\n'
         "    \"names a fitted model's write-once snapshot - one per window assigned, a handful a"
+        ' day, "\n    "never one per row"\n)\n',
+    ),
+    Hook(
+        "scripts/gates/policy/symbol_ids.py",
+        'ALLOWED[("flow_segment_live", "model_id")] = (\n'
+        "    \"names a fitted model's write-once snapshot - one per window fitted, a handful a"
         ' day, "\n    "never one per row"\n)\n',
     ),
     Hook("docs/guides/README.md", line_with="(flow-segmentation.md)"),
@@ -207,11 +221,12 @@ def remove(root: Path, q: Path) -> None:
         shutil.rmtree(path) if path.is_dir() else path.unlink()
     for hook in HOOKS:
         apply_hook(root, hook)
-    require(
-        python(root, q, "-m", "uqs", "job", "remove", JOB, "--yes", "--override",
-               "even-if-edited", "--reason", "the flow segmentation removal drill (#3042)"),
-        f"uqs job remove {JOB}",
-    )  # fmt: skip
+    for job in JOBS:
+        require(
+            python(root, q, "-m", "uqs", "job", "remove", job, "--yes", "--override",
+                   "even-if-edited", "--reason", "the flow segmentation removal drill (#3042)"),
+            f"uqs job remove {job}",
+        )  # fmt: skip
 
 
 def check(root: Path, q: Path, scratch: Path) -> None:
@@ -273,6 +288,7 @@ def test_the_tree_without_flow_segmentation_loads_regenerates_and_passes(kdbx, t
     check(root, kdbx, tmp_path)
     assert not (root / "src/etl/core/segment.q").exists()
     assert "flow_segment" not in (root / "src/etl/plant_tables.q").read_text()
+    assert not (root / "src/etl/streaming/flow_segment_live.q").exists()
 
 
 #: Another file made to depend on segmentation: by name, in a function only a call would
