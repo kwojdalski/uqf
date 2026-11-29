@@ -296,12 +296,23 @@ def test_every_job_on_a_remote_plant_gets_its_own_batches_once(tmp_path: Path) -
             proc.wait(timeout=10)
 
 
+# Each phase waits on its condition rather than a fixed time (#3054): under CPU load the
+# job takes longer to subscribe, and to see the plant's handle close.
+_BEAT_BEFORE = """h:@[hopen;{port};{{0N}}];
+if[null h; -1 "BEFORE:unreachable"; exit 0];
+f:{{h"(.qetl.stream_health.of `fx_positions)`failed"}};
+n:0; while[(0<f[]) and n<150; system "sleep 0.1"; n+:1];
+-1 "BEFORE:",string f[];
+exit 0
+"""
+
 _BEAT_AFTER_PLANT_DIES = """h:@[hopen;{port};{{0N}}];
 if[null h; -1 "FAILED:unreachable"; exit 0];
--1 "BEFORE:",string h"(.qetl.stream_health.of `fx_positions)`failed";
-system "sleep 0.5";
-h".qproc.standalone.timers:{{x[3]:0Np; x}} each .qproc.standalone.timers; .qproc.standalone.tick[]";
--1 "FAILED:",string h"(.qetl.stream_health.of `fx_positions)`failed";
+tick:".qproc.standalone.timers:{{x[3]:0Np; x}} each .qproc.standalone.timers;";
+tick,:".qproc.standalone.tick[]";
+f:{{h tick; h"(.qetl.stream_health.of `fx_positions)`failed"}};
+n:0; while[(0=f[]) and n<150; system "sleep 0.1"; n+:1];
+-1 "FAILED:",string f[];
 exit 0
 """
 
@@ -318,8 +329,22 @@ def test_a_job_whose_remote_plant_dies_beats_as_not_subscribed(tmp_path: Path) -
         pytest.skip("the multi-process run needs KDB-X")
     env = {**env, "UQF_STATUS_DIR": str(tmp_path / "status")}
     plant_port, job_port = _free_port(), _free_port()
+    before = tmp_path / "before.q"
+    before.write_text(_BEAT_BEFORE.format(port=job_port))
     beat = tmp_path / "beat.q"
     beat.write_text(_BEAT_AFTER_PLANT_DIES.format(port=job_port))
+
+    def ask(script: Path) -> str:
+        return subprocess.run(
+            [q, str(script), "-q"],
+            cwd=UQF_ROOT,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        ).stdout
 
     def start(*args: str) -> subprocess.Popen[bytes]:
         return subprocess.Popen(
@@ -345,19 +370,12 @@ def test_a_job_whose_remote_plant_dies_beats_as_not_subscribed(tmp_path: Path) -
                 if probe.connect_ex(("localhost", job_port)) == 0:
                     break
             time.sleep(0.2)
+        # subscribed and healthy while the plant is up, then failed once it has gone
+        out = ask(before)
+        assert _value(out, "BEFORE") == "0", out
         plant.kill()
         plant.wait(timeout=10)
-        out = subprocess.run(
-            [q, str(beat), "-q"],
-            cwd=UQF_ROOT,
-            env=env,
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-        ).stdout
-        assert _value(out, "BEFORE") == "0", out
+        out = ask(beat)
         assert _value(out, "FAILED") != "0", out
     finally:
         for proc in (job, plant):
