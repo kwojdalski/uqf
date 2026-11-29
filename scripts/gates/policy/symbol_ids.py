@@ -50,6 +50,7 @@ ALLOWED: dict[tuple[str, str], str] = {
         "fx_markout_wide",
         "flow_segment",
         "flow_segment_live",
+        "flow_segment_drift",
         "reference_price",
     )
 }
@@ -58,6 +59,10 @@ ALLOWED[("flow_segment", "model_id")] = (
     "never one per row"
 )
 ALLOWED[("flow_segment_live", "model_id")] = (
+    "names a fitted model's write-once snapshot - one per window fitted, a handful a day, "
+    "never one per row"
+)
+ALLOWED[("flow_segment_drift", "model_id")] = (
     "names a fitted model's write-once snapshot - one per window fitted, a handful a day, "
     "never one per row"
 )

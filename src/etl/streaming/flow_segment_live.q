@@ -50,6 +50,13 @@
 / the batch's on the same books. A trade whose market-state coordinate is NULL is not assigned (segment_live.q says why), and waits for books until it
 / expires. A trade assessed after its books have left the buffer is such a trade: the buffer must outlast the markouts' furthest horizon and the features' reach.
 / .
+/ DRIFT (#3056). The model is refitted daily (hdb_flow_segment_backfill, on a schedule: docs/guides/flow-segmentation.md) and frozen between. Every complete row
+/ this job publishes is also counted, by the interval of the plant's clock it was published in (`drift_every`); when an interval has closed, one row per
+/ model in it is published to `flow_segment_drift`: the segments' shares of the notional against the model's fit-time shares (total variation distance), the
+/ distance's median and 90th percentile and the mean confidence against the fit's, and `drifted` when one passes its declared threshold (`drift_thresholds`)
+/ - a signal to refit early, never an action. An interval with fewer than `min_trades` complete rows is not judged: it is logged and publishes nothing.
+/ The arithmetic is src/etl/core/segment_drift.q; what is counted is bounded by `drift_cap`, and is lost at a restart with the rest of the state.
+/ .
 / Loaded by src/etl/init.q in any q process: nothing here touches TorQ.
 / `time` is not published - .u.upd stamps its own (invariant 1).
 
@@ -80,6 +87,14 @@
 .qpipe.job.flow_segment_live.book_keep:0D00:15
 .qpipe.job.flow_segment_live.book_cap:20000
 
+/ The interval of the plant's clock a drift row summarises, and the most complete rows held for the intervals not yet closed (past it the oldest go).
+.qpipe.job.flow_segment_live.drift_every:0D00:05
+.qpipe.job.flow_segment_live.drift_cap:200000
+
+/ When an interval is flagged: share_tv (total variation distance of the live shares from the fit's), distance_ratio (the live 90th percentile of the distance over the
+/ fit's), confidence_drop (fit mean confidence less live mean), and min_trades, the complete rows an interval needs to be judged.
+.qpipe.job.flow_segment_live.drift_thresholds:`share_tv`distance_ratio`confidence_drop`min_trades!0.2 1.5 0.1 30f
+
 / How often the stored models are looked at again.
 .qpipe.job.flow_segment_live.refresh_every:0D00:01
 
@@ -107,12 +122,15 @@
 / The volatility sample: the first-horizon markout of recent trades, by sym.
 .qpipe.job.flow_segment_live.vol:([] id:`guid$(); sym:`symbol$(); first_bps:`float$())
 
+/ The complete rows of the intervals not yet closed, for the drift: when the interval started, the model, and each row's segment, notional, distance and confidence.
+.qpipe.job.flow_segment_live.drift_rows:([] interval_start:`timestamp$(); model_id:`symbol$(); config_id:`symbol$(); segment:`long$(); notional:`float$(); distance:`float$(); confidence:`float$())
+
 / The books of the market, as a tape: empty unless the segmentation reads the market's state.
 / (Built from the mapped reads' own helpers, not .qetl.segment: this file may name flow segmentation only inside its functions, so the tree loads without it.)
 .qpipe.job.flow_segment_live.books:.qetl.mapped.arrange[.qetl.mapped.market_order[];.qetl.mapped.window_empty .qetl.mapped.market_order[]]
 
 / The variables above that a restart does not keep (the job's declared state, ephemeral).
-.qpipe.job.flow_segment_live.kept:`model`checked`vol_horizon`open`done`vol`books
+.qpipe.job.flow_segment_live.kept:`model`checked`vol_horizon`open`done`vol`books`drift_rows
 
 / Refuse a segmentation that reads the market's state when the job is not declared to receive it.
 / .
@@ -241,6 +259,7 @@
     news:(null mine`seg) or (rows[`segment]<>mine`seg) or (rows[`model_id]<>mine`seg_model) or (rows[`complete] and rows[`horizons]>mine`seg_horizons);
     out:`source_time xasc rows where news;
     if[count out; .qpipe.job.flow_segment_live.publish[`flow_segment_live;out]];
+    .qpipe.job.flow_segment_live.note_drift[out;now];
     / state moves after the publication: a publish that throws leaves each trade to be assessed again
     pub:mine where news;
     upd:update seg:(rows`segment) where news, seg_model:(rows`model_id) where news, seg_horizons:(rows`horizons) where news from pub;
@@ -248,6 +267,70 @@
     .qpipe.job.flow_segment_live.remember_first[mine;grid;now];
     .qpipe.job.flow_segment_live.finish[(mine`id) where rows`complete;now];
     out}
+
+/ Count the complete rows just published towards the drift of the interval they were published in.
+/ @param out the rows published
+/ @param now the plant's time
+/ @return nothing
+/ @eg .qpipe.job.flow_segment_live.note_drift[0#.qetl.plant.published `flow_segment_live;2026.09.17D10:00:00]
+.qpipe.job.flow_segment_live.note_drift:{[out;now]
+    done_:select from out where complete;
+    if[0=count done_; :()];
+    every:`long$.qpipe.job.flow_segment_live.drift_every;
+    start:`timestamp$every xbar `long$now;
+    new:update interval_start:(count done_)#start from select model_id, config_id, segment, notional, distance, confidence from done_;
+    new:`interval_start xcols new;
+    all_:.qpipe.job.flow_segment_live.drift_rows,new;
+    `.qpipe.job.flow_segment_live.drift_rows set (0|(count all_)-.qpipe.job.flow_segment_live.drift_cap)_all_;
+    }
+
+/ Publish the drift of every interval that has closed, one row per model in it, and forget them.
+/ .
+/ A model is read from the one in use or, for an interval it was replaced in, from its snapshot: where that cannot be read the interval is said so and left out,
+/ not guessed. An interval with fewer complete rows than min_trades is logged and publishes nothing.
+/ @param now the plant's time
+/ @return the rows published
+/ @eg count .qpipe.job.flow_segment_live.flush_drift 2026.09.17D10:00:00  ->  0
+.qpipe.job.flow_segment_live.flush_drift:{[now]
+    every:.qpipe.job.flow_segment_live.drift_every;
+    held:.qpipe.job.flow_segment_live.drift_rows;
+    closed:select from held where (interval_start+every)<=now;
+    if[0=count closed; :0#.qetl.plant.published `flow_segment_drift];
+    `.qpipe.job.flow_segment_live.drift_rows set select from held where (interval_start+every)>now;
+    th:.qpipe.job.flow_segment_live.drift_thresholds;
+    groups:0!select n:count i by interval_start, model_id, config_id from closed;
+    rows:.qpipe.job.flow_segment_live.drift_row[closed;th;now] each groups;
+    judged:rows where 0<count each rows;
+    out:$[count judged; raze judged; 0#.qetl.plant.published `flow_segment_drift];
+    if[count out; .qpipe.job.flow_segment_live.publish[`flow_segment_drift;out]];
+    out}
+
+/ The drift row of one (interval; model), or nothing when it is not judged or the model cannot be read.
+/ @param closed the closed intervals' complete rows
+/ @param th the thresholds
+/ @param now the plant's time
+/ @param g one (interval_start; model_id; config_id) of them
+/ @return a list of the one row, as a table, or an empty list
+/ @eg .qpipe.job.flow_segment_live.drift_row[0#.qpipe.job.flow_segment_live.drift_rows;.qpipe.job.flow_segment_live.drift_thresholds;2026.09.17D10:00:00;`interval_start`model_id`config_id`n!(2026.09.17D09:55:00;`m;`c;0)]  ->  ()
+.qpipe.job.flow_segment_live.drift_row:{[closed;th;now;g]
+    mine:select from closed where interval_start=g`interval_start, model_id=g`model_id, config_id=g`config_id;
+    if[(count mine)<th`min_trades;
+        .qetl.log.ch.info[`transform;"flow segmentation drift not judged - too few complete rows in the interval";`interval_start`model_id`trades`min_trades!(g`interval_start;g`model_id;count mine;`long$th`min_trades)];
+        :()];
+    held:.qpipe.job.flow_segment_live.model;
+    model:$[(count held) and (held`model_id)~g`model_id; held`model;
+        @[{[id] .qetl.segment.load_model id};g`model_id;{[e] ()}]];
+    if[0=count model;
+        .qetl.log.ch.warn[`transform;"flow segmentation drift not measured - the model of the interval cannot be read";`interval_start`model_id!(g`interval_start;g`model_id)];
+        :()];
+    m:@[{[a] .qetl.segment.drift.measure[a 0;a 1;a 2]};(model;mine;th);{[e] e}];
+    if[10h=type m;
+        .qetl.log.ch.warn[`transform;"flow segmentation drift not measured - the model cannot be compared";`interval_start`model_id`error!(g`interval_start;g`model_id;m)];
+        :()];
+    row:enlist (cols .qetl.plant.published `flow_segment_drift)#`time`interval_start`interval_end`model_id`config_id`trades`share_tv`distance_p50`distance_p90`fit_distance_p50`fit_distance_p90`confidence`fit_confidence`drifted!(
+        now;g`interval_start;(g`interval_start)+.qpipe.job.flow_segment_live.drift_every;g`model_id;g`config_id;m`trades;m`share_tv;m`distance_p50;m`distance_p90;m`fit_distance_p50;m`fit_distance_p90;m`confidence;m`fit_confidence;m`drifted);
+    if[m`drifted; .qetl.log.ch.warn[`transform;"flow segmentation has drifted from its model - a refit is due";`interval_start`model_id`share_tv!(g`interval_start;g`model_id;m`share_tv)]];
+    row}
 
 / The recent trades the volatility is also estimated from, as rows a feature can read and nothing is assigned for.
 / @param grid the model's horizons
@@ -300,6 +383,7 @@
     ids:$[changed; exec id from .qpipe.job.flow_segment_live.open; touched];
     .qpipe.job.flow_segment_live.assess[ids;now];
     .qpipe.job.flow_segment_live.bound now;
+    .qpipe.job.flow_segment_live.flush_drift now;
     }
 
 / Keep what the job holds bounded: give up on trades with nothing new for `expire_after`, drop the oldest past `max_open`, and forget old identities.
@@ -333,6 +417,7 @@
     now:.qpipe.job.flow_segment_live.now[];
     if[.qpipe.job.flow_segment_live.refresh now; .qpipe.job.flow_segment_live.assess[exec id from .qpipe.job.flow_segment_live.open;now]];
     .qpipe.job.flow_segment_live.bound now;
+    .qpipe.job.flow_segment_live.flush_drift now;
     }
 
 \d .
@@ -343,7 +428,7 @@
 .qetl.job.stream.define[`flow_segment_live;`procname`subscribe_to`outputs`on_batch`period`on_timer`state`ephemeral`on_start`note!(
     `flow_segment_live1;
     enlist `crypto_trade_markout;
-    enlist `flow_segment_live;
+    `flow_segment_live`flow_segment_drift;
     .qpipe.job.flow_segment_live.on_batch;
     0D00:00:10;
     .qpipe.job.flow_segment_live.on_timer;

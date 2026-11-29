@@ -353,6 +353,48 @@
   {
    "kind": "markdown",
    "source": [
+    "## Drift: has the live flow moved off the model?",
+    "",
+    "The live job assigns by a model that is frozen until the next refit, which `uqs cron` runs daily (`docs/guides/flow-segmentation.md`). Meanwhile it counts every complete row it publishes, and when an interval of the clock has closed it publishes one row per model to `flow_segment_drift`: how far the segments' shares of the flow are from the shares the model was fitted on (their total variation distance, half the sum of the absolute differences), and the same for the distance to the assigned centroid and the confidence. The interval of the live run above closes at midnight:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "dr:.qpipe.job.flow_segment_live.flush_drift 2026.09.18D00:00:00;",
+    "/ the same number by hand: the shares of the day's notional by segment, against the model's own",
+    "by_segment:exec notional from 0!select notional:sum notional by segment from final;",
+    "live_share:by_segment%sum by_segment;",
+    "hand_tv:0.5*sum abs live_share-model`share;",
+    "/ @grid",
+    "([] segment:til count live_share; label:model`labels; fit_share:model`share; live_share:live_share)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "One row, for the model that assigned, over {{q: first dr`trades}} complete trades. Its shares are {{q: .Q.s1 first dr`share_tv}} apart from the fit's - the day is the flow the model was fitted on, so almost nothing - and it is not flagged. The same measure on flow that has changed: keep only the informed trades, so one segment holds all of it:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "all_informed:select from final where label=`informed;",
+    "th:`share_tv`distance_ratio`confidence_drop!0.2 1.5 0.1;",
+    "moved_off:.qetl.segment.drift.measure[model;all_informed;th];",
+    "calm:.qetl.segment.drift.measure[model;final;th];",
+    "`share_tv`drifted!(moved_off`share_tv;moved_off`drifted)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "Its shares are {{q: .Q.s1 moved_off`share_tv}} from the fit's (all the flow in one segment is one less that segment's fit share away), past the declared 0.2: `drifted`, a signal to refit early. A model stored before the fit's own distance and confidence were kept has none to compare, so only its shares can flag it."
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
     "## The market at the trade (opt-in)",
     "",
     "`public_trade_curve` describes the **trade**. A trade is also made *into* a market - a book that was lopsided, wide or moving - and the library already has the primitives that describe one (`.qf.mkt.order_book_imbalance`, `microprice`, `spread_bps`, `ofi`, and the new `realised_vol`). `public_trade_market_state` is the second shipped segmentation: the same curve, plus six features of the market at the trade, each **a registered feature calling that primitive**:",
@@ -524,6 +566,9 @@
     "    (\"no trade's window holds a book after the trade, and each trade's book is at most a quarter second old\";(0=sum after) and (max attached`book_age)=0D00:00:00.250);",
     "    (\"the live job refuses a market-state segmentation it is not declared to receive the books for\";refused like \"*must subscribe to market_data*\");",
     "    (\"live, on the same books, assigns the batch's trades with the batch's segment, label and distance\";((count mlive)=count mbatch) and ((mlive`segment)~mbatch`segment) and ((mlive`label)~mbatch`label) and 1e-9>max abs (mlive`distance)-mbatch`distance);",
+    "    (\"the live job published one drift row, for the model it assigned by, over every complete trade\";(1=count dr) and ((first dr`model_id)~run`model_id) and (first dr`trades)=count final);",
+    "    (\"its total variation distance is the one worked by hand from the shares, and the day the model was fitted on is not flagged\";(1e-12>abs (first dr`share_tv)-hand_tv) and (not first dr`drifted) and not calm`drifted);",
+    "    (\"flow that has all moved to one segment is flagged, with the shares as far off as they are\";(moved_off`drifted) and 1e-12>abs (moved_off`share_tv)-1f-(model`share) first where (model`labels)=`informed);",
     "    (\"the toolkit's absence is refused by name\";absent like \"segment: model kmeans needs lib/ml*\"));",
     "broken:claims[;0] where not claims[;1];",
     "if[count broken; '\"notebook 9 no longer holds: \",\"; \" sv broken];",
@@ -540,6 +585,7 @@
     "- `src/etl/core/segment_registry.q` is the declaration and its validation, `segment_library.q` the registered entities, features, windows, models and labels, `segment_run.q` the fit and the assignment. A new feature, window or model is one `add_*` call.",
     "- The same segmentation runs as a job: `hdb_flow_segment_backfill` fits on the week before each window of the HDB's `crypto_trade_markout` and writes `flow_segment`. `q scripts/examples/hdb_flow_segment_example.q` runs it on its fixture.",
     "- Assigning in real time is the job above: `flow_segment_live` (`src/etl/streaming/flow_segment_live.q`), on demand in the crypto runtime, reads the newest stored model and `crypto_trade_markout` as it is published. It needs a model somebody has stored: fit one with the batch worker, or as above.",
+    "- The model is refitted daily by `uqs cron` running that backfill, and `flow_segment_live` publishes `flow_segment_drift` as above; `docs/guides/flow-segmentation.md` has the entry and the thresholds.",
     "- `docs/guides/flow-segmentation.md` has the whole design, the statistics and the choices that were made."
    ]
   }

@@ -20,11 +20,12 @@
 .qt.qpipe.job.flow_segment_live.beforeNamespace_isolate:{[]
     setenv[`UQF_STATUS_DIR;.qt.qpipe.job.flow_segment_live.dir];
     system"mkdir -p ",.qt.qpipe.job.flow_segment_live.dir;
-    `.qt.qpipe.job.flow_segment_live.saved set `now`segmentation`expire_after`remember`max_open`max_done`vol_keep`refresh_every`book_keep`book_cap`books!(
+    `.qt.qpipe.job.flow_segment_live.saved set `now`segmentation`expire_after`remember`max_open`max_done`vol_keep`refresh_every`book_keep`book_cap`books`drift_every`drift_cap`drift_thresholds`drift_rows!(
         .qpipe.job.flow_segment_live.now;.qpipe.job.flow_segment_live.segmentation;.qpipe.job.flow_segment_live.expire_after;
         .qpipe.job.flow_segment_live.remember;.qpipe.job.flow_segment_live.max_open;.qpipe.job.flow_segment_live.max_done;
         .qpipe.job.flow_segment_live.vol_keep;.qpipe.job.flow_segment_live.refresh_every;.qpipe.job.flow_segment_live.book_keep;
-        .qpipe.job.flow_segment_live.book_cap;.qpipe.job.flow_segment_live.books);
+        .qpipe.job.flow_segment_live.book_cap;.qpipe.job.flow_segment_live.books;
+        .qpipe.job.flow_segment_live.drift_every;.qpipe.job.flow_segment_live.drift_cap;.qpipe.job.flow_segment_live.drift_thresholds;.qpipe.job.flow_segment_live.drift_rows);
     }
 
 .qt.qpipe.job.flow_segment_live.setUp_fresh:{[]
@@ -100,8 +101,13 @@
 
 / Everything the job published, as one table.
 .qt.qpipe.job.flow_segment_live.published:{[]
-    b:first each exec rows from .qt.qetl.job.stream.published where job=`flow_segment_live;
+    b:first each exec rows from .qt.qetl.job.stream.published where job=`flow_segment_live, tbl=`flow_segment_live;
     $[count b; raze b; 0#.qetl.plant.published `flow_segment_live]}
+
+/ Everything the job published to flow_segment_drift, as one table.
+.qt.qpipe.job.flow_segment_live.drift_published:{[]
+    b:first each exec rows from .qt.qetl.job.stream.published where job=`flow_segment_live, tbl=`flow_segment_drift;
+    $[count b; raze b; 0#.qetl.plant.published `flow_segment_drift]}
 
 .qt.qpipe.job.flow_segment_live.send:{[rows] .qpipe.job.flow_segment_live.on_batch[`crypto_trade_markout;rows]}
 
@@ -438,17 +444,107 @@
     .qunit.assertTrue[not 1b~d`start_with_all;"and is on demand: it needs a stored model, which the stack does not have"]};
 
 / What test_job_output_contracts.q drives flow_segment_live with, so every table it publishes is held to its plant table by name, order and
-/ type: a model in use and a trade whose first horizon has come in.
+/ type: a model in use (with its fit's shares), enough whole trades for an interval to be judged, and the interval closed.
 .qt.qpipe.job.flow_segment_live.contract_driver:{[]
     grid:0D00:00:01 0D00:00:05 0D00:00:30 0D00:02:00;
     d:4+count grid;
     cols_:(.qetl.segment.curve_column each grid),`size_log`aggressor`tod_sin`tod_cos;
     cents:(d#0f;d#1f);
-    m:`config_id`model_name`columns`owner`mean`scale`weights`grid`curve_idx`k`centroids`centroids_raw`labels`fit_to!(
+    m:`config_id`model_name`columns`owner`mean`scale`weights`grid`curve_idx`k`centroids`centroids_raw`labels`fit_to`share!(
         .qetl.segment.config_id `public_trade_curve;`kmeans;cols_;(count[grid]#`markout_curve),`size`aggressor`time_of_day`time_of_day;
-        d#0f;d#1f;d#1f;grid;til count grid;2;cents;cents;`informed`noise;2026.09.16D00:00:00);
+        d#0f;d#1f;d#1f;grid;til count grid;2;cents;cents;`informed`noise;2026.09.16D00:00:00;0.5 0.5);
     `.qpipe.job.flow_segment_live.model set `model_id`model!(`flow_model_driver;m);
     `.qpipe.job.flow_segment_live.checked set .z.p;
-    rows:([] source_time:enlist 2026.09.17D11:00:00; venue:enlist `a; fill_id:enlist "x1"; sym:enlist `$"BTC-USDT"; side:enlist 1; size:enlist 1f; price:enlist 100f;
-        horizon:enlist 0D00:00:01; kind:enlist `total; move:enlist 0.02);
-    .qpipe.job.flow_segment_live.on_batch[`crypto_trade_markout;rows]}
+    n:`long$.qpipe.job.flow_segment_live.drift_thresholds`min_trades;
+    one:{[grid;i] ([] source_time:4#2026.09.17D11:00:00; venue:4#`a; fill_id:4#enlist "x",string i; sym:4#`$"BTC-USDT"; side:4#1; size:4#1f; price:4#100f;
+        horizon:grid; kind:4#`total; move:4#0.02)}[grid];
+    .qpipe.job.flow_segment_live.on_batch[`crypto_trade_markout;raze one each til n];
+    .qpipe.job.flow_segment_live.flush_drift .z.p+1D}
+
+/ --- drift (#3056) -------------------------------------------------------------------------------------------------------------------------
+
+/ A hand model that also holds the fit's shares (0.75 0.25), and so can be compared with.
+/ @param cents the curve centroid of each segment
+.qt.qpipe.job.flow_segment_live.fit_model:{[cents]
+    m:.qt.qpipe.job.flow_segment_live.model[cents;`a`b;2026.09.16D00:00:00];
+    m,`share`fit_distance_p50`fit_distance_p90`fit_confidence!(0.75 0.25;1f;30f;0.5)}
+
+/ Send whole trades (every horizon of the grid), each a flat curve at the given bps: 0 lands in the first segment of model_one, 24 in the second.
+/ @param ids the trades' ids
+/ @param bps each trade's markout at every horizon
+.qt.qpipe.job.flow_segment_live.send_whole:{[ids;bps]
+    t0:.qt.qpipe.job.flow_segment_live.t0;
+    {[t0;id;b] .qt.qpipe.job.flow_segment_live.send .qt.qpipe.job.flow_segment_live.rows[id;t0;til 4;4#b]}[t0]'[ids;bps];}
+
+/ Move the clock on by a span and run the timer.
+.qt.qpipe.job.flow_segment_live.tick:{[span]
+    `.qt.qpipe.job.flow_segment_live.clock set .qt.qpipe.job.flow_segment_live.clock+span;
+    .qpipe.job.flow_segment_live.on_timer[];}
+
+.qt.qpipe.job.flow_segment_live.test_a_closed_interval_publishes_its_drift_against_the_models_fit:{[t]
+    id1:.qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.fit_model .qt.qpipe.job.flow_segment_live.centroids;
+    `.qpipe.job.flow_segment_live.drift_thresholds set `share_tv`distance_ratio`confidence_drop`min_trades!0.2 1000 1 4f;
+    .qt.qpipe.job.flow_segment_live.send_whole[("a";"b";"c";"d");0 0 0 24f];
+    .qt.qpipe.job.flow_segment_live.tick 0D00:00:01;
+    .qunit.assertEquals[count .qt.qpipe.job.flow_segment_live.drift_published[];0;"the interval is not over, so nothing is said of it"];
+    live:.qt.qpipe.job.flow_segment_live.published[];
+    .qunit.assertEquals[(count live;`long$sum live`complete);4 4;"four complete rows, one a trade"];
+    .qunit.assertEquals[asc live`segment;0 0 0 1;"three in the first segment, one in the second: the model's own fit shares"];
+    .qt.qpipe.job.flow_segment_live.tick .qpipe.job.flow_segment_live.drift_every;
+    d:.qt.qpipe.job.flow_segment_live.drift_published[];
+    .qunit.assertEquals[count d;1;"one row for the model and the interval"];
+    .qunit.assertEquals[(d`model_id;d`trades;d`drifted);(enlist id1;enlist 4;enlist 0b);"its model, the rows counted, and not flagged: the shares are the fit's"];
+    .qt.support.assertApprox[d`share_tv;enlist 0f;1e-12;"equal notional, so 0.75 0.25 against 0.75 0.25"];
+    .qt.support.assertApprox[d`distance_p90;enlist .qetl.segment.drift.quantile[0.9;live`distance];1e-12;"the distance's 90th percentile, from the rows published"];
+    .qt.support.assertApprox[d`confidence;enlist avg live`confidence;1e-12;"the mean confidence, from the rows published"];
+    .qunit.assertEquals[(d`fit_distance_p90;d`fit_confidence);(enlist 30f;enlist 0.5);"beside the fit's"];
+    start:`timestamp$(`long$.qpipe.job.flow_segment_live.drift_every) xbar `long$2026.09.17D12:00:00;
+    .qunit.assertEquals[(d`interval_start;d`interval_end);(enlist start;enlist start+.qpipe.job.flow_segment_live.drift_every);"the interval of the clock the rows were published in"];
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.drift_rows;0;"and what was counted is forgotten"]};
+
+.qt.qpipe.job.flow_segment_live.test_flow_that_has_moved_off_the_fit_shares_is_flagged:{[t]
+    .qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.fit_model .qt.qpipe.job.flow_segment_live.centroids;
+    `.qpipe.job.flow_segment_live.drift_thresholds set `share_tv`distance_ratio`confidence_drop`min_trades!0.2 1000 1 4f;
+    .qt.qpipe.job.flow_segment_live.send_whole[("a";"b";"c";"d");4#24f];
+    .qt.qpipe.job.flow_segment_live.tick .qpipe.job.flow_segment_live.drift_every;
+    d:.qt.qpipe.job.flow_segment_live.drift_published[];
+    .qt.support.assertApprox[d`share_tv;enlist 0.75;1e-12;"all in the second segment: 0 1 against 0.75 0.25, half of 0.75 + 0.75"];
+    .qunit.assertEquals[d`drifted;enlist 1b;"past the declared 0.2"]};
+
+.qt.qpipe.job.flow_segment_live.test_an_interval_with_too_few_complete_rows_is_not_judged:{[t]
+    .qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.fit_model .qt.qpipe.job.flow_segment_live.centroids;
+    `.qpipe.job.flow_segment_live.drift_thresholds set `share_tv`distance_ratio`confidence_drop`min_trades!0.2 1000 1 4f;
+    .qt.qpipe.job.flow_segment_live.send_whole[("a";"b");2#24f];
+    .qt.qpipe.job.flow_segment_live.tick .qpipe.job.flow_segment_live.drift_every;
+    .qunit.assertEquals[count .qt.qpipe.job.flow_segment_live.drift_published[];0;"two rows are not enough to say anything of a share"];
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.drift_rows;0;"and they are not carried into the next interval"]};
+
+.qt.qpipe.job.flow_segment_live.test_a_model_replaced_in_the_interval_has_its_own_row:{[t]
+    id1:.qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.fit_model .qt.qpipe.job.flow_segment_live.centroids;
+    `.qpipe.job.flow_segment_live.drift_thresholds set `share_tv`distance_ratio`confidence_drop`min_trades!0.2 1000 1 2f;
+    .qt.qpipe.job.flow_segment_live.send_whole[("a";"b");0 24f];
+    id2:.qt.qpipe.job.flow_segment_live.store (.qt.qpipe.job.flow_segment_live.fit_model reverse .qt.qpipe.job.flow_segment_live.centroids),(enlist `fit_to)!enlist 2026.09.17D00:00:00;
+    .qt.qpipe.job.flow_segment_live.tick .qpipe.job.flow_segment_live.refresh_every;
+    .qt.qpipe.job.flow_segment_live.send_whole[("c";"d");0 24f];
+    .qt.qpipe.job.flow_segment_live.tick .qpipe.job.flow_segment_live.drift_every;
+    d:.qt.qpipe.job.flow_segment_live.drift_published[];
+    .qunit.assertEquals[asc d`model_id;asc id1,id2;"one row for each model, the earlier one read back from its snapshot"];
+    .qunit.assertEquals[d`trades;2 2;"each of its own trades"]};
+
+.qt.qpipe.job.flow_segment_live.test_a_model_stored_before_the_fit_statistics_were_kept_is_flagged_by_its_shares:{[t]
+    old:.qt.qpipe.job.flow_segment_live.model[.qt.qpipe.job.flow_segment_live.centroids;`a`b;2026.09.16D00:00:00],(enlist `share)!enlist 0.75 0.25;
+    .qt.qpipe.job.flow_segment_live.store old;
+    `.qpipe.job.flow_segment_live.drift_thresholds set `share_tv`distance_ratio`confidence_drop`min_trades!0.2 1.5 0.1 4f;
+    .qt.qpipe.job.flow_segment_live.send_whole[("a";"b";"c";"d");4#24f];
+    .qt.qpipe.job.flow_segment_live.tick .qpipe.job.flow_segment_live.drift_every;
+    d:.qt.qpipe.job.flow_segment_live.drift_published[];
+    .qunit.assertTrue[all raze null d`fit_distance_p50`fit_distance_p90`fit_confidence;"the fit's distance and confidence are null"];
+    .qunit.assertEquals[d`drifted;enlist 1b;"and the shares flag it"]};
+
+.qt.qpipe.job.flow_segment_live.test_a_model_with_no_shares_cannot_be_compared_and_does_not_stop_the_job:{[t]
+    .qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.model_one[];
+    `.qpipe.job.flow_segment_live.drift_thresholds set `share_tv`distance_ratio`confidence_drop`min_trades!0.2 1.5 0.1 4f;
+    .qt.qpipe.job.flow_segment_live.send_whole[("a";"b";"c";"d");4#24f];
+    .qt.qpipe.job.flow_segment_live.tick .qpipe.job.flow_segment_live.drift_every;
+    .qunit.assertEquals[count .qt.qpipe.job.flow_segment_live.drift_published[];0;"nothing to compare, nothing published"];
+    .qunit.assertEquals[count .qt.qpipe.job.flow_segment_live.published[];4;"and the segments still are"]};

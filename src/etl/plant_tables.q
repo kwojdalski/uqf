@@ -554,3 +554,12 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / (venue; fill_id) is the trade's segment now. Unkeyed. model_id and config_id repeat (src/etl/core/segment_live.q).
 .qetl.plant.flow_segment_live:([]time:`timestamp$(); source_time:`timestamp$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); entity:`symbol$(); period:`timestamp$(); fit_to:`timestamp$(); segment:`long$(); label:`symbol$(); distance:`float$(); margin:`float$(); confidence:`float$(); n_trades:`long$(); notional:`float$(); size_log:`float$(); aggressor:`float$(); curve_end:`float$(); curve_peak:`float$(); curve_retain:`float$(); horizons:`long$(); complete:`boolean$(); model_id:`symbol$(); config_id:`symbol$())
 .qetl.plant.nested[`flow_segment_live;(enlist `fill_id)!enlist "C"];
+
+/ flow_segment_live1's second output (#3056): how far its live assignment has moved from the model's fit, one row per (model; interval) of the plant's clock.
+/ interval_start and interval_end bound the interval the complete rows of flow_segment_live were published in; trades is how many there were. share_tv is the
+/ total variation distance between the segments' shares of their notional and the model's fit-time shares (0 the same, 1 disjoint); distance_p50 and
+/ distance_p90 are the distance to the assigned centroid's median and 90th percentile (nearest rank), and confidence its mean, each beside the fit's own
+/ (fit_distance_p50, fit_distance_p90, fit_confidence - null for a model fitted before they were kept, and for a rule-based one). drifted is whether share_tv,
+/ the ratio of the two 90th percentiles or the fall in confidence passed the job's declared threshold: a signal to refit early. An interval with too few
+/ complete rows is not judged and has no row. `time` is the plant's. Unkeyed. model_id and config_id repeat (src/etl/core/segment_drift.q).
+.qetl.plant.flow_segment_drift:([]time:`timestamp$(); interval_start:`timestamp$(); interval_end:`timestamp$(); model_id:`symbol$(); config_id:`symbol$(); trades:`long$(); share_tv:`float$(); distance_p50:`float$(); distance_p90:`float$(); fit_distance_p50:`float$(); fit_distance_p90:`float$(); confidence:`float$(); fit_confidence:`float$(); drifted:`boolean$())

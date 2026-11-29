@@ -20,7 +20,7 @@ written, or a bundle being planned. The narrower maps are projections of it:
                              is held equal to it
 
 It is held to q in both directions, by test_producer_map.py. The test compares
-it with `uqs.generated.q_facts.DAG_PRODUCERS`, which `derive.py q-facts`
+it with `uqs.generated.q_producers.DAG_PRODUCERS`, which `derive.py q-facts`
 exports from q and a hook `--check`s. Where q is available, it also compares
 it with a live `.qetl.dag.producers`. So a job shape this reader misses (an
 `.qetl.reaction.on_worker` file, a new declaration verb) fails a test rather

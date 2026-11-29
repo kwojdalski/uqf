@@ -39,6 +39,9 @@ sys.path.insert(0, str(REPO / "python" / "uqs" / "src"))
 
 EXPORTER = REPO / "scripts" / "generate" / "export_q_facts.q"
 OUT = REPO / "python" / "uqs" / "src" / "uqs" / "generated" / "q_facts.py"
+#: The table -> producing jobs map grows with every plant table, so it has a module of
+#: its own: kept in q_facts.py it pushed that module past its 400-line budget (#3056).
+PRODUCERS_OUT = REPO / "python" / "uqs" / "src" / "uqs" / "generated" / "q_producers.py"
 PROVIDER_OUT = (
     REPO / "python" / "uqf_airflow_provider" / "src" / "uqf_airflow_provider" / "q_facts.py"
 )
@@ -117,7 +120,8 @@ FACTS = {
 
 #: Each generated module: the package that reads it, and the facts it carries.
 MODULES = {
-    OUT: ("uqs", list(FACTS)),
+    OUT: ("uqs", [n for n in FACTS if n != "DAG_PRODUCERS"]),
+    PRODUCERS_OUT: ("uqs", ["DAG_PRODUCERS"]),
     PROVIDER_OUT: (
         "uqf_airflow_provider",
         [n for n in FACTS if n.startswith("STATUS_") or n in ("FIXTURE_TAG", "REVISION_TAG")],
