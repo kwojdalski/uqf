@@ -236,6 +236,8 @@ def peachq_problems(root: Path) -> list[str]:
     names a tag of its own: the one copy is the file the step reads."""
     out: list[str] = []
     pin_file = root / "scripts/peachq/pin.json"
+    if not pin_file.is_file():
+        return [f"{pin_file.relative_to(root)}: missing - it is PeachQ's one pin"]
     release = json.loads(pin_file.read_text(encoding="utf-8")).get("release")
     if not isinstance(release, str) or not _RELEASE.fullmatch(release):
         out.append(f'{pin_file.relative_to(root)}: no "release" tag beside the commit')
