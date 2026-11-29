@@ -2,6 +2,34 @@
 
 Daily stable snapshots of this repository. Newest first.
 
+## stable/2026-11-28.1
+
+**Overview.** A follow-up to stable/2026-11-28 on a commit where every check is
+green, including the whole-suite coverage run that had failed since #3022. It
+adds flow segmentation on the crypto runtime, a `uqs stop` that stops everything
+it started, and `sort.csv` generated from the sort declarations.
+
+**Changes by area**
+
+- **Runtimes (`python/uqs/src/uqs/model`).** A one-profile runtime now includes
+  the bounded workers that are twins of its jobs or whose declared `reads` it
+  holds, so the crypto runtime runs flow segmentation and public-trade markout
+  backfills over its own recorded HDB, on demand and outside the licence budget;
+  `.qetl.job.bounded.define` takes an optional `reads` key (#3032).
+- **`uqs stop` (`python/uqs/src/uqs/stack`).** A bare `uqs stop` stops every
+  running process of the stack, including ones started by name after it, and
+  names each; `stop <name>` and `restart` are unchanged and other stacks are
+  never touched (#3033).
+- **TorQ config (`scripts/generate`, `scripts/torqconfig`).** `sort.csv` is
+  generated from the plant's sort declarations and checked in the hooks; attach
+  still appends only an attached table's rows to a stack's own file, through the
+  same code (#3035).
+- **Testing.** `test_every_suite_runs_isolated` checks the runner's behaviour
+  rather than comparing it by value, so it holds under the coverage-map run;
+  `tests/q/coverage_map.txt` is regenerated (#3038).
+
+**Files changed:** 29 files changed, 2174 insertions(+), 749 deletions(-)
+
 ## stable/2026-11-28
 
 **Overview.** Markout references grew most: rule-table reference regimes,
