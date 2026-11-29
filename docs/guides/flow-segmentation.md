@@ -154,10 +154,11 @@ absurd moves.
   shape of a markout curve and the name a shape earns - a markout is an
   execution-quality notion, and the rule's thresholds are the segmentation's to
   declare, never constants there.
-- **`.qetl.segment`** (`src/etl/core/segment_*.q`): the registries, the
-  validation, the trade table built from long markouts, fit and assign. These
-  touch ETL concepts - config snapshots, the plant, the HDB job - so they are in
-  the core.
+- **`.qetl.segment`** (`src/etl/core/segment_*.q`, loaded by
+  [`segment.q`](../../src/etl/core/segment.q), the one file of it
+  `src/etl/init.q` names): the registries, the validation, the trade table built
+  from long markouts, fit and assign. These touch ETL concepts - config
+  snapshots, the plant, the HDB job - so they are in the core.
 
 ## The toolkit
 
@@ -169,9 +170,12 @@ refuses by name where the toolkit is absent:
 `ml/ml.q` insists on a Python bridge that clustering does not use; the loader
 satisfies it with a placeholder only while `ml.q` loads, and loads only `ml.q`
 and four clust files, since the rest of the toolkit needs the bridge. A release
-carries exactly those five files, with `LICENSE-ml` and `NOTICE.md`
-([`payload.py`](../../python/uqs/src/uqs/deploy/payload.py),
-`VENDORED_ML_FILES`). Verified on KDB-X. `tiers` needs none of it.
+carries exactly those five files, with `LICENSE-ml` and `NOTICE.md`: the list is
+`segment_ml.q`'s (`.qetl.segment.ml.shipped`), registered with the files the
+tree loads from `lib/` (`.qetl.load.vendored`), which
+[`payload.py`](../../python/uqs/src/uqs/deploy/payload.py) reads through the q
+facts (`VENDORED_LIB_FILES`) rather than restating. Verified on KDB-X. `tiers`
+needs none of it.
 
 ## The job
 
@@ -250,3 +254,37 @@ not built:
 q tests/run_tests.q -files test_clusters.q,test_flow_segment.q,test_hdb_flow_segment_backfill.q
 uv run pytest tests/qrun/test_worked_examples.py -k "notebook or flow_segment"
 ```
+
+## Removing flow segmentation
+
+It is a leaf - nothing else in the tree calls `.qetl.segment` - and removing it
+is these steps, which
+[`tests/qrun/test_segmentation_removal.py`](../../tests/qrun/test_segmentation_removal.py)
+performs on a copy of the tree (`-m release`, about 40 seconds):
+
+1. Delete its own files: `src/etl/core/segment.q` and the `segment_*.q` files it
+   loads, `src/etl/core/segmentations/`, `tests/q/test_flow_segment.q`, notebook
+   9 and this guide.
+2. Delete the hooks in shared files: the `\l src/etl/core/segment.q` line (and
+   its comment) in `src/etl/init.q`, `flow_segment`'s two entries in
+   `scripts/gates/policy/symbol_ids.py`, and this guide's and notebook 9's rows
+   in `docs/guides/README.md` and `scripts/examples/notebooks/README.md`.
+3. `uqs job remove hdb_flow_segment_backfill --override even-if-edited --reason TEXT`:
+   the worker, its source, test and example, the `flow_segment` table with its
+   `expected` entry and catalog line, then the regeneration of the plant schema,
+   the operational docs, the q facts, getdata's table list and the contract
+   surface. The process's port row stays: `process_ports.csv` is append-only.
+4. Rewrite the prose it lists as still naming the job (the stack and services
+   pages); `tests/q/coverage_map.txt` catches up on the next coverage run.
+
+What the drill then holds the tree to: no code under `src/`, `scripts/`,
+`tests/`, `python/` or `sidecars/` names `.qetl.segment` or the invented flow
+(`.qf.demo.flow_markouts` and its two constants); `src/init.q` and `src/etl/init.q` load on KDB-X; every
+generator above is current (`derive.py TARGET --check`) and the symbol-ids gate
+passes; a release carries none of `lib/ml` (the payload's list is
+`.qetl.load.vendored`, which only `segment_ml.q` adds to); and the q suites that
+load the whole tree pass. It fails when another file has come to depend on
+segmentation - by name, which the scan finds, or by a name built at run time,
+which stops the load. The scan alone also runs over the checkout on every
+change. The quant library's `.qf.math` and `.qf.exec` helpers stay: they are
+library code.

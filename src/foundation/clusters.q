@@ -5,7 +5,7 @@
 / the features use. They know nothing of trades, markouts or the ETL, which is why they live in `.qf.math`
 / beside the other numerical primitives and not in src/etl/: a function that touches no ETL concept belongs
 / where a pricing or risk function can call it too, and where it is tested without loading a pipeline.
-/ The segmentation framework that composes them is src/etl/core/segment_*.q (.qetl.segment).
+/ One user is flow segmentation in the ETL tree, an optional feature: removing it leaves these as they are (#3042).
 / .
 / LAYOUT. A feature matrix is a LIST OF d FLOAT VECTORS, one per feature, each n long: the layout
 / lib/ml's clustering reads ("each column of the data is an individual datapoint"), so a matrix goes to

@@ -693,6 +693,7 @@ qetl.load,selected,function,1,dirs
 qetl.load,source_files,function,1,names
 qetl.load,sources,dict,,
 qetl.load,topics,dict,,
+qetl.load,vendored,value,,
 qetl.log,apply_flags,function,1,opts
 qetl.log,ch,dict,,
 qetl.log,channels,value,,
@@ -1123,6 +1124,7 @@ qetl.segment.ml,loaded_from,value,,
 qetl.segment.ml,missing,function,1,
 qetl.segment.ml,require,function,1,who
 qetl.segment.ml,root,value,,
+qetl.segment.ml,shipped,value,,
 qetl.snapshot,attach,function,1,
 qetl.snapshot,audit,function,1,
 qetl.snapshot,content_of,function,1,id

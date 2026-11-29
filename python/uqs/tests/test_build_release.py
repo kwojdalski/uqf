@@ -9,7 +9,6 @@ from __future__ import annotations
 import io
 import json
 import os
-import re
 import subprocess
 import sys
 import tarfile
@@ -157,25 +156,25 @@ def test_the_vendored_dbmaint_and_its_licence_are_packaged_though_lib_is_not(pat
     assert not payload.is_excluded(path)
 
 
-@pytest.mark.parametrize("path", payload.VENDORED_ML_FILES)
-def test_the_lib_ml_files_flow_segmentation_clusters_with_are_packaged_with_their_licence(path):
+@pytest.mark.parametrize("path", payload.VENDORED_LIB_FILES)
+def test_the_lib_files_the_tree_declares_it_needs_are_packaged(path):
     """k-means and its silhouette are lib/ml's (#3014): a release without them could not
-    segment flow. Apache 2.0 asks that the licence travel with the copy, so LICENSE-ml and
-    NOTICE.md are in the list."""
+    segment flow. segment_ml.q declares them, with LICENSE-ml and NOTICE.md, and the payload
+    reads that declaration (#3042) rather than restating it."""
     assert not payload.is_excluded(path)
     assert payload.is_vendored_in_release(path)
+    assert (ROOT / path).is_file(), f"{path} is declared shipped, and is not in lib/"
 
 
-def test_the_lib_ml_files_a_release_carries_are_exactly_what_clustering_loads():
-    """segment_ml.q names the files it loads; the release must carry each, with its licence."""
-    q = (ROOT / "src" / "etl" / "core" / "segment_ml.q").read_text()
-    loaded = set(re.findall(r'"(ml/[a-z/]+\.q)"', q))
-    assert loaded, "segment_ml.q names no file: the pattern here is stale"
-    shipped = {f.removeprefix("lib/ml/") for f in payload.VENDORED_ML_FILES}
-    assert loaded <= shipped
-    assert {"LICENSE-ml", "NOTICE.md"} <= shipped
-    assert shipped - loaded == {"LICENSE-ml", "NOTICE.md"}, (
-        "a lib/ml file is shipped that nothing loads"
+def test_every_vendored_tree_a_release_carries_from_carries_its_licence():
+    """Apache 2.0 asks that the licence and notice travel with the copy: whatever the tree
+    declares it loads from lib/<tree>/, that tree's LICENSE and NOTICE.md go too."""
+    for tree in {f.split("/")[1] for f in payload.VENDORED_LIB_FILES}:
+        shipped = {f for f in payload.VENDORED_LIB_FILES if f.startswith(f"lib/{tree}/")}
+        assert f"lib/{tree}/NOTICE.md" in shipped, tree
+        assert any(f.startswith(f"lib/{tree}/LICENSE") for f in shipped), tree
+    assert not [f for f in payload.VENDORED_LIB_FILES if "/tests/" in f], (
+        "what the tree loads travels, never a vendored tree's own tests"
     )
 
 
@@ -206,12 +205,14 @@ def test_the_real_checkout_ships_its_vendored_dbmaint():
     assert "scripts/hdb/fill.q" in files
     assert "scripts/hdb/alter.q" in files, "`--target` runs `data alter` from the release"
     assert not any(f.startswith("lib/torq") for f in files)
-    assert set(payload.VENDORED_ML_FILES) <= set(files), (
-        "flow segmentation clusters with lib/ml (#3014)"
-    )
+    assert set(payload.VENDORED_LIB_FILES) <= set(files), "what the tree declares it loads (#3042)"
     assert not [
-        f for f in files if f.startswith("lib/ml/") and f not in payload.VENDORED_ML_FILES
-    ], "only what clustering loads, and its licence, travels"
+        f
+        for f in files
+        if f.startswith("lib/")
+        and not f.startswith("lib/kx-dbmaint/")
+        and f not in payload.VENDORED_LIB_FILES
+    ], "of the rest of lib/, only the declared files, with their licences, travel"
 
 
 def test_only_tracked_files_under_the_allowlist_are_listed():

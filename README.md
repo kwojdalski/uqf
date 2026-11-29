@@ -179,7 +179,7 @@ uv run pytest tests/qrun/test_doc_blocks.py -m peachq   # ... and on PeachQ; --p
 uv run pytest tests/qrun/test_documented_examples.py   # every @eg in src/ and scripts/
 uv run pytest tests/qrun/test_process_runners.py       # real processes, a second q, a temp HDB
 uv run pytest -m coverage tests/qrun/test_q_coverage.py   # the q coverage gate (below)
-uv run pytest -m release                           # release checks: the q suite reversed, each sidecar bundle installed and tested
+uv run pytest -m release                           # release checks: the q suite reversed, each sidecar bundle installed and tested, the flow segmentation removal drill
 uv run pytest -m live_stack                        # the attach workflow on isolated TorQ stacks
 uv run pytest tests/remote -m docker               # a stack on another machine, in Docker
 uv run pytest tests/qrun/test_external_smoke.py -m external --smoke-targets HOST:PORT --smoke-tables TABLE:COL,COL

@@ -99,7 +99,9 @@ facts:(!) . flip (
     (`REMOTE_CHUNK_ROWS;      .qetl.io.remote.chunk_rows);
     (`Q_TYPE_NAMES;           (`$enlist each type_chars)!type_names);
     (`Q_TYPE_CHARS;           type_names!`$enlist each type_chars);
-    (`Q_ATTRIBUTES;           attributes))
+    (`Q_ATTRIBUTES;           attributes);
+    / The lib/ files the loaded tree needs, which a release carries (#3042): each part of the tree registers its own.
+    (`VENDORED_LIB_FILES;     `$.qetl.load.vendored))
 
 \d .
 

@@ -37,7 +37,9 @@ toolkit (`util/utils.q`, called at load) really does need the bridge and is not
 loaded. Verified on KDB-X; not verified on PeachQ.
 
 A release carries exactly those five files and, with them, `LICENSE-ml` and this
-notice (`python/uqs/src/uqs/deploy/payload.py`, `VENDORED_ML_FILES`) - the
-Apache 2.0 licence must travel with them. Nothing else of the toolkit is loaded
+notice - the Apache 2.0 licence must travel with them. `segment_ml.q` declares
+the list (`.qetl.segment.ml.shipped`) and the release payload reads it
+(`VENDORED_LIB_FILES` in `python/uqs/src/uqs/deploy/payload.py`, #3042), so a
+tree without flow segmentation ships none of `lib/ml`. Nothing else of the toolkit is loaded
 by this repository, and `ml/init.q`, `nlp/` and `automl/` still need a Python
 bridge (PyKX or embedPy) and the packages in `requirements.txt`.

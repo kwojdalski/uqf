@@ -96,4 +96,11 @@
     if[(0=count found) and not dir like "*reactions"; '"etl load: no .q files under ",dir];
     (dir,"/"),/:string found}
 
+/ The files under lib/ the loaded tree needs at run time, which a release must therefore carry (#3042). Of lib/, a release ships
+/ dbmaint whole (scripts/hdb loads it) and otherwise only these (python/uqs/src/uqs/deploy/payload.py): a part of the tree that loads a vendored file appends that file here as it
+/ loads - flow segmentation's clustering does, from lib/ml (segment_ml.q) - and payload.py reads this list through the q facts
+/ (scripts/generate/q_facts.py, VENDORED_LIB_FILES), so removing the part takes its files out of a release with nothing else
+/ to edit. Paths relative to the repository root, as strings, licences and notices included.
+.qetl.load.vendored:()
+
 \d .
