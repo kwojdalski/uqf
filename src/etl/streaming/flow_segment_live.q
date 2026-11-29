@@ -153,7 +153,12 @@
     if[0=count tr; :`guid$()];
     held:.qpipe.job.flow_segment_live.open;
     was:(tr`id) in exec id from held;
-    cur:([] id:tr`id) lj held;
+    / What is held for each arriving trade, by find rather than `lj`: PeachQ's keyed lookup of a sorted guid key returns nulls or another
+    / trade's row for ids that are not ascending in ITS guid order, where KDB-X's does not. `?` finds the same row on both. An id not held is
+    / past the end, so it reads as the type's null, which is what the left join gave.
+    h:0!held;
+    at:(h`id)?tr`id;
+    cur:([] id:tr`id; hz:(h`hz) at; bps:(h`bps) at; seg:(h`seg) at; seg_model:(h`seg_model) at; seg_horizons:(h`seg_horizons) at);
     joined:{[was;ho;bo;hn;bn] $[was; .qpipe.job.flow_segment_live.merge[ho;bo;hn;bn]; (hn;bn)]}'[was;cur`hz;cur`bps;tr`hz;tr`bps];
     rows:update hz:first each joined, bps:last each joined, seen:now, seg:cur`seg, seg_model:cur`seg_model, seg_horizons:cur`seg_horizons from tr;
     `.qpipe.job.flow_segment_live.open set held upsert (cols 0!held)#rows;
