@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pytest
 import typer.main
+from launcher_support import REFUSED, launcher_that_starts_nothing
 from loguru import logger
 from typer.testing import CliRunner
 
@@ -30,10 +31,14 @@ from uqs import cli, timefmt
 from uqs.cells import Shown, cells
 from uqs.cli.common import json_out, shared
 from uqs.logger import core as logcore
+from uqs.stack.launcher import LAUNCHER_ENV
 
 
 def _uqs(tmp_path, *argv: str) -> subprocess.CompletedProcess[str]:
-    env = os.environ | {"UQS_ATTACH_DIR": str(tmp_path / "attachments")}
+    env = os.environ | {
+        "UQS_ATTACH_DIR": str(tmp_path / "attachments"),
+        LAUNCHER_ENV: str(launcher_that_starts_nothing(tmp_path)),
+    }
     env.pop("LOG_REGEX", None)
     return subprocess.run(
         [sys.executable, "-m", "uqs", *argv],
@@ -318,7 +323,10 @@ _ZONELESS = re.compile(
 @pytest.fixture(scope="module")
 def sandbox(tmp_path_factory) -> dict[str, str]:
     """An environment whose state - data root, attachments, HOME - is empty
-    and throwaway, so a command run with nothing to go on writes nowhere real."""
+    and throwaway, so a command run with nothing to go on writes nowhere real,
+    and whose launcher starts nothing: `start --json` and `restart --json` with
+    no arguments are `torq.sh start all` / `restart all`, which once left the
+    whole stack running after every run (#3044)."""
     root = tmp_path_factory.mktemp("json-contract")
     dirs = {name: root / name for name in ("data", "attachments", "home")}
     for d in dirs.values():
@@ -330,6 +338,7 @@ def sandbox(tmp_path_factory) -> dict[str, str]:
         "UQS_ATTACH_DIR": str(dirs["attachments"]),
         "HOME": str(dirs["home"]),
         "NO_COLOR": "1",
+        LAUNCHER_ENV: str(launcher_that_starts_nothing(root)),
     }
 
 
@@ -367,6 +376,26 @@ def test_every_json_command_prints_one_object_whatever_it_is_given(sandbox, comm
     if run.returncode != 0:
         assert doc.get("ok") is False and doc.get("error"), doc
     assert not _times_without_a_zone(doc)
+
+
+@pytest.mark.parametrize("verb", ["start", "restart"])
+def test_a_launch_the_launcher_refuses_is_a_refusal_saying_why(sandbox, verb):
+    """`start --json` / `restart --json` alone are `torq.sh start all` /
+    `restart all`: here the sandbox's launcher refuses them (#3044), and the
+    document says so - a failed launch used to carry no `error` at all."""
+    run = subprocess.run(
+        [sys.executable, "-m", "uqs", verb, "--json"],
+        capture_output=True,
+        text=True,
+        env=sandbox,
+        stdin=subprocess.DEVNULL,
+        timeout=180,
+        check=False,
+    )
+    doc = json.loads(run.stdout)
+    assert run.returncode == doc["exit_code"] == REFUSED, run.stderr[-600:]
+    assert doc["ok"] is False
+    assert doc["error"].startswith(f"torq.sh {verb} exited {REFUSED}: test launcher: ")
 
 
 def test_a_usage_error_under_json_is_a_refusal_with_exit_code_2(sandbox):

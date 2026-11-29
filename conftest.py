@@ -216,6 +216,9 @@ def pytest_configure(config):
         config.addinivalue_line("markers", marker)
     for marker, why in OPT_IN.items():
         config.addinivalue_line("markers", f"{marker}: opt-in, select with -m {marker}: {why}")
+    # No run leaves a TorQ process of this checkout behind (#3044).
+    guard = _dev_module("stack_guard").StackGuard(Path(__file__).resolve().parent)
+    config.pluginmanager.register(guard, "torq-stack-guard")
     spec = config.getoption("--shard")
     if spec:
         try:

@@ -20,6 +20,7 @@ import sys
 import pytest
 import typer
 import typer.main
+from launcher_support import launcher_that_starts_nothing
 from typer.testing import CliRunner
 
 import uqs.cli.entry  # noqa: F401 - registers every command on the app
@@ -27,6 +28,7 @@ from uqs.cli.common import safety
 from uqs.cli.common.shared import app
 from uqs.paths import UqsError
 from uqs.stack import procs as stack_procs
+from uqs.stack.launcher import LAUNCHER_ENV
 
 runner = CliRunner()
 
@@ -109,6 +111,7 @@ def sandbox(tmp_path_factory) -> dict[str, str]:
         "HOME": str(root / "home"),
         "UQS_ATTACH_DIR": str(root / "attachments"),
         "NO_COLOR": "1",
+        LAUNCHER_ENV: str(launcher_that_starts_nothing(root)),  # starts nothing (#3044)
     }
 
 
