@@ -120,3 +120,8 @@ are not offered. `uqs_query` requires `expr`, since without one the CLI opens a
 session. `exec` and `target shell` are not tools, and neither is the global
 `--target`. Tools whose command declares it changes nothing are marked read-only
 for the client.
+
+Flow segmentation's four tools only read: `uqs_segment_list`, `uqs_segment_show`
+(a window's segment statistics, at most 31 days), `uqs_segment_model_show` and
+`uqs_segment_model_diff`. Their inputs, outputs and refusals are in
+[flow-segmentation.md](flow-segmentation.md#reading-it-back).

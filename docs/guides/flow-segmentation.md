@@ -397,11 +397,50 @@ that may not have arrived, so `.qetl.segment.live_check` refuses both by name.
 Entities of many trades with the window's decay applied incrementally are not
 built.
 
+## Reading it back
+
+Four read-only `uqs` commands answer an analyst's questions about segmentation,
+and `uqs-mcp` derives a tool from each (see
+[connecting.md](connecting.md#mcp-server)), so an MCP client asks the same
+questions while q computes every number. Each makes one call to
+`.qetl.segment.tools` (`src/etl/core/segment_tools.q`) in a short-lived q that
+loads the tree, and prints what it returns:
+
+  | Tool (command)                                                              | Input                                                                           | Output                                                                                                                                                                                                                                  |
+  | ---                                                                         | ---                                                                             | ---                                                                                                                                                                                                                                     |
+  | `uqs_segment_list` (`uqs segment list`)                                     | none                                                                            | each segmentation's name, `config_id`, entity, features, window, model, label and input, how many models are stored for it, and the newest ten model ids                                                                                |
+  | `uqs_segment_show` (`uqs segment show SEGMENTATION`)                        | a window: `range_from`/`range_to`, `date` or `last`; `live_job`, `limit`, `hdb` | the window's entities, trades and notional; per segment its entities, notional, share of notional, mean confidence and mean `curve_end`, `curve_peak` and `curve_retain`; the same shares by venue and by sym; the models its rows name |
+  | `uqs_segment_model_show` (`uqs segment model show SNAPSHOT_ID`)             | a model id (`flow_model_...`)                                                   | the fit window and entity count, the segments with their labels, sizes and shares, the standardisation (mean, scale and weight per column) and the centroids in each column's own units                                                 |
+  | `uqs_segment_model_diff` (`uqs segment model diff SNAPSHOT_ID SNAPSHOT_ID`) | two model ids                                                                   | each segment of the first matched to the nearest centroid of the second, with the distance, both labels, whether the label changed and the share shift; the label shares compared whole; every centroid distance                        |
+
+`show` reads the HDB this runtime writes, or the one `hdb` names:
+`flow_segment`, or with `live_job` the latest `flow_segment_live` row of each
+trade. It counts the rows made under the segmentation's current `config_id`, and
+reports rows made under another one as `other_config` rather than mixing them
+in. `model diff` measures distances in the first model's standardised, weighted
+space, the space it assigns in. It refuses two models fitted on different
+columns. A rule-based model has no centroids, so for it only the label shares
+are compared.
+
+What each refuses, by name:
+
+- a window that is missing an end, empty, reversed, or longer than 31 days
+  (`.qetl.segment.tools.max_span`);
+- a `limit` outside 1 to 100 venues and syms per breakdown;
+- a segmentation that is not registered, naming the ones that are;
+- an id that is not recorded, fails its digest, or names a snapshot that is not
+  a fitted model;
+- a table the HDB does not hold yet.
+
+None of them writes: the models are read from the snapshot store, digest
+checked, and the rows from the HDB.
+
 ## Checking it
 
 ```
-q tests/run_tests.q -files test_clusters.q,test_flow_segment.q,test_flow_segment_market.q,test_hdb_flow_segment_backfill.q,test_flow_segment_live.q,test_mapped_books.q
+q tests/run_tests.q -files test_clusters.q,test_flow_segment.q,test_flow_segment_market.q,test_hdb_flow_segment_backfill.q,test_flow_segment_live.q,test_flow_segment_tools.q,test_mapped_books.q
 uv run pytest tests/qrun/test_worked_examples.py -k "notebook or flow_segment"
+uv run pytest python/uqs/tests/test_segment_tools.py
 ```
 
 ## Removing flow segmentation
@@ -412,15 +451,26 @@ It is a leaf - nothing else in the tree calls `.qetl.segment` - and removing it
 performs on a copy of the tree (`-m release`, about 40 seconds):
 
 1. Delete its own files: `src/etl/core/segment.q` and the `segment_*.q` files it
-   loads (`segment_market.q` among them), `src/etl/core/segmentations/`,
-   `tests/q/test_flow_segment.q`, `tests/q/test_flow_segment_market.q`, notebook
-   9 and this guide. What is generic stays, with its own tests:
-   `.qetl.mapped.window_books` (`mapped_depth.q`) and `.qf.mkt.realised_vol`.
+   loads (`segment_market.q` and `segment_tools.q` among them),
+   `src/etl/core/segmentations/`, `tests/q/test_flow_segment.q`,
+   `tests/q/test_flow_segment_market.q`, `tests/q/test_flow_segment_tools.q`,
+   notebook 9 and this guide; and the `uqs segment` commands, which are the MCP
+   tools: `python/uqs/src/uqs/cli/segment/`,
+   `python/uqs/src/uqs/stack/segments.py` and
+   `python/uqs/tests/test_segment_tools.py`. What is generic stays, with its own
+   tests: `.qetl.mapped.window_books` (`mapped_depth.q`) and
+   `.qf.mkt.realised_vol`.
 2. Delete the hooks in shared files: the `\l src/etl/core/segment.q` line (and
    its comment) in `src/etl/init.q`, `flow_segment`'s and `flow_segment_live`'s
-   four entries in `scripts/gates/policy/symbol_ids.py`, and this guide's and
+   four entries in `scripts/gates/policy/symbol_ids.py`, this guide's and
    notebook 9's rows in `docs/guides/README.md` and
-   `scripts/examples/notebooks/README.md`.
+   `scripts/examples/notebooks/README.md`; and the `uqs segment` commands'
+   import line in `python/uqs/src/uqs/cli/entry.py`, their four cases in
+   `python/uqs/tests/test_json_stdout.py`, their positional's word
+   (`SEGMENTATION`) in `python/uqs/tests/test_cli_conventions.py`, and the
+   paragraph naming their tools in `docs/guides/connecting.md`. With the
+   commands gone, `uqs-mcp` has no segmentation tool: its tools are derived from
+   the commands.
 3. `uqs job remove hdb_flow_segment_backfill` and then
    `uqs job remove flow_segment_live`, each with
    `--override even-if-edited --reason TEXT`: the worker, its source, test and
