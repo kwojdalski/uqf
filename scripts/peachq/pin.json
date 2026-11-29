@@ -1,6 +1,7 @@
 {
   "repository": "https://github.com/peachq-org/peachq",
   "commit": "5334f23599bdfec0b24dc7db9d6fd7184141fa30",
+  "release": "v0.92.20261125",
   "make_target": "q",
   "platforms": {
     "Linux-x86_64": {"RAY_MARCH": "x86-64-v2"},
