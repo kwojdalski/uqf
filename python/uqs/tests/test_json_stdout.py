@@ -171,6 +171,9 @@ CASES: dict[str, tuple[list[str], str]] = {
     "job runs show": (["job", "runs", "show", "r", "--attachment", "nosuch"], "no attachment"),
     "job runs audit": (["job", "runs", "audit", "d", "--from", "bad", "--to", "2024-01-02"], "bad"),
     "data snapshot show": (["data", "snapshot", "show", "not an id"], "is not a snapshot id"),
+    "segment show": (["segment", "show", "x", "--from", "bad", "--to", "2024-01-02"], "bad"),
+    "segment model show": (["segment", "model", "show", "Bad-Id"], "is not a model id"),
+    "segment model diff": (["segment", "model", "diff", "Bad-Id", "x"], "is not a model id"),
     # #2033: two sides that are one, refused before anything is reached
     "data diff": (
         [
@@ -227,6 +230,7 @@ NO_OFFLINE_CASE = {
     "config sources check": "needs q",
     # reads the store through a short-lived q, empty or not
     "data snapshot list": "needs q",
+    "segment list": "needs q",
     # read the user's crontab, which a test never does (#2987): test_cron.py runs
     # both against a fake crontab
     "cron install": "reads the crontab",

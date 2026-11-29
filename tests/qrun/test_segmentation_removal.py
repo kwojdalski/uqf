@@ -7,7 +7,8 @@ never the checkout - the way a maintainer would, and then checking what is left:
   1. delete the feature's own files (FEATURE_FILES): its one loader, src/etl/core/segment.q,
      and every file that loads, its q suite, its notebook and its guide;
   2. take out the lines that hook it into shared files (HOOKS): the loader's line in
-     src/etl/init.q, the symbol-ids allowlist's entries, the two index rows;
+     src/etl/init.q, the symbol-ids allowlist's entries, the two index rows, and what registers
+     `uqs segment` (#3053) - whose commands are uqs-mcp's segmentation tools, so they go with them;
   3. `uqs job remove hdb_flow_segment_backfill` and `uqs job remove flow_segment_live` - the
      copy's own uqs, so it edits the copy - for the two jobs (#3045 is the live one): the
      worker, its source, test and example, the streaming job and its test, the flow_segment
@@ -55,8 +56,13 @@ FEATURE_FILES = (
     "src/etl/core/segmentations",
     "tests/q/test_flow_segment.q",
     "tests/q/test_flow_segment_market.q",
+    "tests/q/test_flow_segment_tools.q",
     "scripts/examples/notebooks/09_flow_segmentation.qnb",
     "docs/guides/flow-segmentation.md",
+    # `uqs segment`, and so uqs-mcp's uqs_segment_* tools, which are derived from it (#3053)
+    "python/uqs/src/uqs/cli/segment",
+    "python/uqs/src/uqs/stack/segments.py",
+    "python/uqs/tests/test_segment_tools.py",
 )
 
 #: The jobs, and what `uqs job remove` takes of them - named here for the scan of the checkout.
@@ -109,6 +115,21 @@ HOOKS = (
     ),
     Hook("docs/guides/README.md", line_with="(flow-segmentation.md)"),
     Hook("scripts/examples/notebooks/README.md", line_with="(09_flow_segmentation.qnb)"),
+    # `uqs segment` (#3053): its registration, its --json cases, its positional's word, and the
+    # MCP guide's paragraph on the tools uqs-mcp derives from it
+    Hook("python/uqs/src/uqs/cli/entry.py", line_with="from uqs.cli.segment import segment"),
+    Hook("python/uqs/tests/test_json_stdout.py", line_with='"segment show": (['),
+    Hook("python/uqs/tests/test_json_stdout.py", line_with='"segment model show": (['),
+    Hook("python/uqs/tests/test_json_stdout.py", line_with='"segment model diff": (['),
+    Hook("python/uqs/tests/test_json_stdout.py", line_with='"segment list": "needs q"'),
+    Hook("python/uqs/tests/test_cli_conventions.py", line_with='"SEGMENTATION",'),
+    Hook(
+        "docs/guides/connecting.md",
+        "\nFlow segmentation's four tools only read: `uqs_segment_list`, `uqs_segment_show`\n"
+        "(a window's segment statistics, at most 31 days), `uqs_segment_model_show` and\n"
+        "`uqs_segment_model_diff`. Their inputs, outputs and refusals are in\n"
+        "[flow-segmentation.md](flow-segmentation.md#reading-it-back).\n",
+    ),
 )
 
 #: The feature's names in code: its namespace, and the invented flow it carries.

@@ -1148,6 +1148,7 @@ qetl.segment,run,function,5,name fit_rows apply_rows window_from window_to
 qetl.segment,run_with,function,6,name fit_rows apply_rows window_from window_to tape
 qetl.segment,segmentations,dict,,
 qetl.segment,stored_models,function,1,name
+qetl.segment,tools,dict,,
 qetl.segment,trade_columns,value,,
 qetl.segment,trade_ids,function,1,t
 qetl.segment,trades,function,1,rows
@@ -1188,6 +1189,24 @@ qetl.segment.ml,missing,function,1,
 qetl.segment.ml,require,function,1,who
 qetl.segment.ml,root,value,,
 qetl.segment.ml,shipped,value,,
+qetl.segment.tools,breakdown,function,3,r c limit
+qetl.segment.tools,compare,function,2,ida idb
+qetl.segment.tools,compare_models,function,4,ida ma idb mb
+qetl.segment.tools,default_limit,value,,
+qetl.segment.tools,describe,function,2,id m
+qetl.segment.tools,list,function,1,
+qetl.segment.tools,listed_models,value,,
+qetl.segment.tools,max_limit,value,,
+qetl.segment.tools,max_span,value,,
+qetl.segment.tools,model,function,1,id
+qetl.segment.tools,named,function,1,cid
+qetl.segment.tools,require_limit,function,1,n
+qetl.segment.tools,require_window,function,2,range_from range_to
+qetl.segment.tools,stats,function,5,name tbl range_from range_to limit
+qetl.segment.tools,stats_of,function,4,name tbl t limit
+qetl.segment.tools,stored,function,1,id
+qetl.segment.tools,tables,value,,
+qetl.segment.tools,window_rows,function,3,tbl range_from range_to
 qetl.snapshot,attach,function,1,
 qetl.snapshot,audit,function,1,
 qetl.snapshot,content_of,function,1,id

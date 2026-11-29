@@ -56,6 +56,7 @@ from uqs.cli.data import hdb_check  # noqa: F401
 from uqs.cli.data import hdb_alter  # noqa: F401
 from uqs.cli.data import snapshot  # noqa: F401
 from uqs.cli.data import data_diff  # noqa: F401
+from uqs.cli.segment import segment  # noqa: F401
 from uqs.cli.summary import summary  # noqa: F401
 from uqs.cli.summary import graph  # noqa: F401
 from uqs.cli.fleet import query  # noqa: F401
