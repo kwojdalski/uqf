@@ -15,9 +15,10 @@
     "5. a **reference policy**: a different reference by time of day;",
     "6. **scoring**: the result rows, their statuses and their `config_id`;",
     "7. the three **layouts** of a result: long, wide and nested;",
-    "8. the **live job** and the **batch** path, on the same fills.",
+    "8. the **live job** and the **batch** path, on the same fills;",
+    "9. two optional crypto spec keys: a **synthetic cross per venue**, and **one reference across stable quotes**.",
     "",
-    "The market is synthetic and small: one crypto pair, three venues, a book every two seconds. The domain is crypto because it is the simplest (one leg, nothing to invert), but the core that scores it is the same one FX and equities use.",
+    "The market is synthetic and small: one crypto pair, three venues, a book every two seconds. The domain is crypto because it is the simplest: one leg and nothing to invert, until the last section, where an optional spec key prices a cross through two legs and another folds three stable quotes into one reference. The core that scores it is the same one FX and equities use.",
     "",
     "**To run it:** start `q` from the repository root, connect q-lint to that process, and use **Run All**. The last section records a configuration snapshot, so the first cell points the status directory at a new, empty temporary directory and refuses to run inside a TorQ process. Use a scratch q process."
    ]
@@ -693,6 +694,91 @@
   {
    "kind": "markdown",
    "source": [
+    "## 9. Beyond one pair: a cross per venue, and one reference across stable quotes",
+    "",
+    "So far every fill was priced against its own pair. Two **optional** keys of the crypto spec change that, and a spec without them is exactly what sections 1 to 8 ran - same rows, same `config_id`.",
+    "",
+    "- `cross_quote` maps a venue to its stable quote, and `cross_listed` to the symbols it lists. A BASE-QUOTE fill whose quote is not that venue's stable is priced from BASE-Q and QUOTE-Q on the venue's own Q: ETH-BTC on `binance_spot` is ETH-USDT chained with BTC-USDT inverted. The resolver is asked per (symbol, **venue**), because the route depends on where the fill was dealt, and it never reads a book - the listing is the spec's declaration.",
+    "- `quote_group` names equivalent quotes. A fill quoted in one of them is referenced from the base against every quote of the group, each converted through the report currency by the spec's own `rates`, then the best bid and ask are taken across them.",
+    "",
+    "First the cross: an ETH-BTC buy of 2 at 0.049. ETH-USDT is 3000 at the fill and 3030 nine seconds later, BTC-USDT 60000 both times, and BTC is declared worth 60000 USD."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "x_t:2026.09.15D12:10:00.000000000;",
+    "x_bk:{[off;sym;src;bid;ask] ([] source_time:enlist x_t+off; sym:enlist sym; source:enlist src; bid:enlist bid; ask:enlist ask; clock:enlist `venue)};",
+    "/ each row is (sym; source; bid and ask at the fill; bid and ask nine seconds later)",
+    "x_market:{[rows] raze {[r] (x_bk[0D;r 0;r 1;r 2;r 3]),x_bk[0D00:00:09;r 0;r 1;r 4;r 5]} each rows};",
+    "x_fill:{[venue;sym;size;price] ([] source_time:enlist x_t; venue:enlist venue; sym:enlist `$sym; side:enlist 1; size:enlist size; price:enlist price; fill_id:enlist \"x1\"; clock:enlist `venue; fee:enlist 0f; fee_ccy:enlist `)};",
+    "x_cross_spec:spec,`cross_quote`cross_listed!((enlist `binance_spot)!enlist `USDT;(enlist `binance_spot)!enlist `$(\"ETH-USDT\";\"BTC-USDT\"));",
+    "x_cross_spec:@[x_cross_spec;`rates;,;(enlist `BTC)!enlist 60000f];",
+    "x_cross_books:x_market ((`$\"ETH-USDT\";`x;3000f;3000f;3030f;3030f);(`$\"BTC-USDT\";`x;60000f;60000f;60000f;60000f));",
+    "/ the same symbol resolved on two venues: binance_spot is declared, coinbase_spot is not",
+    "x_resolved:.qpipe.transform.crypto_markout.resolve_at[x_cross_spec;2#`$\"ETH-BTC\";`binance_spot`coinbase_spot];",
+    "select sym, venue, ok, quote_ccy, legs, invert from x_resolved"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "`binance_spot` prices ETH-BTC from its two USDT legs, the second one inverted (the price is ETH in USDT *over* BTC in USDT). A venue the spec does not name keeps the single pair. Scored, the reference is the cross of the two books, at the fill and at the horizon:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "/ @grid",
+    "x_cross:.qpipe.transform.crypto_markout.score[x_cross_spec;x_fill[`binance_spot;\"ETH-BTC\";2f;0.049];x_cross_books];",
+    "select horizon, kind, ref_t0, ref_t1, move, quote_ccy, report_amount, status from x_cross"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "3000 over 60000 is 0.05 and 3030 over 60000 is 0.0505, so the ten-second total moved 0.0015 BTC, and two of them are 0.003 BTC, or 180 USD at the declared 60000. If the venue does not list a leg there is no fallback to a different pair: the fill is `no_route`, by name."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "x_unlisted:@[x_cross_spec;`cross_listed;:;(enlist `binance_spot)!enlist enlist `$\"ETH-USDT\"];",
+    "x_refused:.qpipe.transform.markout_core.unscoreable[dom;x_unlisted;x_fill[`binance_spot;\"ETH-BTC\";2f;0.049]];",
+    "x_refused"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "Now the group. A BTC-USDT buy of 1 at 60000, with BTC-USDT on one venue, BTC-USD on another and BTC-USDC on a third, none of them quoting the same number. The conversion is the spec's: USDT is read live from a `USDT-USD` book (0.98), USDC is declared a fixed 0.99 USD, and USD is the report currency itself. A member with no declared rate is refused when the spec is validated, never read as 1."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "/ @grid",
+    "x_group_spec:spec,`quote_group`rates!(`USDT`USD`USDC;(`USDT`USDC)!((`x,`$\"USDT-USD\");0.99f));",
+    "x_group_books:x_market (",
+    "    (`$\"BTC-USDT\";`a;59990f;60010f;59990f;60010f);",
+    "    (`$\"BTC-USD\";`b;58800f;58850f;58800f;58850f);",
+    "    (`$\"BTC-USDC\";`c;59300f;59400f;59300f;59400f);",
+    "    (`$\"USDT-USD\";`x;0.98;0.98;0.98;0.98));",
+    "x_grouped:.qpipe.transform.crypto_markout.score[x_group_spec;x_fill[`a;\"BTC-USDT\";1f;60000f];x_group_books];",
+    "x_alone:.qpipe.transform.crypto_markout.score[spec;x_fill[`a;\"BTC-USDT\";1f;60000f];x_group_books];",
+    "x_refused_group:.[.qpipe.transform.markout_core.validate;(dom;@[x_group_spec;`rates;:;(enlist `USDT)!enlist 1f]);{x}];",
+    "select horizon, kind, ref_t0, move from x_grouped where horizon=0D00:00:10"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "In USDT the bids are 59990 (USDT), 58800 over 0.98 = 60000 (USD) and 59300 at 0.99/0.98 (USDC); the best is 60000. The asks are 60010, 58850 over 0.98 = 60051.02 and 59400 at 0.99/0.98 = 60006.12; the best is 60006.12. The reference is their mid, 60003.06, where the same books under the plain spec give BTC-USDT's own 60000. And a spec that names the group but declares no rate for USDC does not validate."
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
     "## Holding this notebook to its word",
     "",
     "`tests/qrun/test_worked_examples.py` runs every notebook in this folder on each change. The cell below turns the claims made above into checks."
@@ -737,7 +823,13 @@
     "    (\"at 12:01 all 16 rows are published, for f1, f2, f3 and f4, and nothing expired\";(16=count live_rows) and ((asc (\"f1\";\"f2\";\"f3\";\"f4\"))~asc distinct live_rows`fill_id) and 0=count .qpipe.job.crypto_markout.expired);",
     "    (\"f3's live statuses are the batch road's: three unavailable and the ten-second total ok\";(asc exec status from live_rows where fill_id like \"f3\")~asc f3_rows`status);",
     "    (\"the batch scored 16 rows, and the live job's 16 are identical\";(16=count batch_rows) and same_rows);",
-    "    (\"the live rows' config_id resolves to the pinned snapshot\";(pinned~distinct live_rows`config_id) and pinned~exec config_id from .qpipe.transform.config_markout.params live_rows));",
+    "    (\"the live rows' config_id resolves to the pinned snapshot\";(pinned~distinct live_rows`config_id) and pinned~exec config_id from .qpipe.transform.config_markout.params live_rows);",
+    "    (\"a cross is priced per venue: binance_spot gets the two USDT legs, the second inverted, and an undeclared venue keeps the pair\";((`$(\"ETH-USDT\";\"BTC-USDT\"))~x_resolved[0]`legs) and (01b~x_resolved[0]`invert) and (enlist `$\"ETH-BTC\")~x_resolved[1]`legs);",
+    "    (\"the cross is 3000/60000 = 0.05 at the fill and 3030/60000 = 0.0505 at +10s, and two of them move 0.003 BTC, 180 USD\";(1e-12>abs 0.05-first exec ref_t0 from x_cross where horizon=0D00:00:10, kind=`total) and (1e-12>abs 0.0505-first exec ref_t1 from x_cross where horizon=0D00:00:10, kind=`total) and (1e-9>abs 180f-first exec report_amount from x_cross where horizon=0D00:00:10, kind=`total));",
+    "    (\"an unlisted leg is no_route, not a fallback to ETH-BTC\";(1=count x_refused) and `no_route~first x_refused`reason);",
+    "    (\"three stable quotes make one reference: best bid 60000 (USD), best ask 60006.12 (USDC), mid 60003.06 against the pair alone at 60000\";(1e-6>abs (0.5*60000+59400*0.99%0.98)-first exec ref_t0 from x_grouped where horizon=0D00:00:10, kind=`total) and 1e-9>abs 60000f-first exec ref_t0 from x_alone where horizon=0D00:00:10, kind=`total);",
+    "    (\"a group quote with no declared rate is refused, never assumed worth 1\";(x_refused_group like \"*USDC*\") and x_refused_group like \"*never assumed*\");",
+    "    (\"a spec without the keys keeps the shipped config_id, and one that states a key has its own\";(.qpipe.transform.crypto_markout_outputs.config_id=`markout_12a851c81274afdd) and not .qpipe.transform.crypto_markout_outputs.config_id=.qpipe.transform.config_markout.id[dom;.qpipe.transform.markout_core.validate[dom;x_group_spec]]));",
     "broken:claims[;0] where not claims[;1];",
     "if[count broken; '\"notebook 4 no longer holds: \",\"; \" sv broken];",
     "`claims_checked`all_hold!(count claims;1b)"

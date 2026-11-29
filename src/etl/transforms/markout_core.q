@@ -28,6 +28,17 @@
 /                        book gives report_ccy per quote_ccy, and whether it is
 /                        inverted to do so.
 /   keys       required  the spec keys the domain owns (symbols, possibly none).
+/   optional   optional  the subset of keys a spec may leave out. The configuration
+/                        snapshot records only the optional keys a spec states, so a
+/                        spec that never uses a later-added key keeps the snapshot id
+/                        it had before the key existed (config_markout.content_of).
+/   resolve_at optional  {[spec;syms;venues]} -> the resolve table, with a venue column
+/                        after sym, one row per (sym; venue) pair given, in order. For a
+/                        domain whose route depends on WHERE an instrument is dealt (a
+/                        crypto cross is priced from the dealing venue's own quote
+/                        currency): the core then resolves each distinct (sym; venue) of
+/                        the executions instead of each distinct sym. Still pure: the
+/                        venue is a column of the execution, never a fact about the books.
 /   name       optional  the domain's name, a symbol, recorded in the configuration
 /                        snapshot (default `unnamed).
 /   revision   optional  the revision of the rules that price an instrument - its
@@ -50,6 +61,17 @@
 /                        at0, at1 of per-leg tables bid, ask (oriented), mid
 /                        (the leg's own) at the execution and at the horizon. The
 /                        core adds the money, the conversion and the statuses.
+/ .
+/ ROUTES. A resolution row may carry three more columns, all or none: routes (a list of
+/ routes, each a list of market_data syms chained as legs is), route_invert (the matching
+/ invert flags) and route_unit (the quote currency each route is priced in, null for a
+/ route already in the instrument's own quote currency). legs is then the union of every
+/ route's syms, which readiness and the bounded source's symbol filter read. Every route is
+/ priced as a chain; a route in another currency is converted to the instrument's quote
+/ currency through the report currency (rate of its unit over rate of the quote currency,
+/ each the spec's own - fixed, or a live book); and the reference is the best bid and best
+/ ask across the routes that have one: a route with no book simply does not set the price.
+/ Without these columns the one route is legs, exactly as before.
 / .
 / THE RESULT. One long table, one row per (execution, horizon, component), with
 / the contract's core columns in the contract's order (result below) and kind and
@@ -320,8 +342,8 @@
 / @eg .qpipe.transform.markout_core.conversion_pairs[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec;([] sym:enlist `USDJPY)]  ->  ([] quote_ccy:enlist `JPY; source:enlist `a; sym:enlist `USDJPY)
 .qpipe.transform.markout_core.conversion_pairs:{[domain;spec;pending]
     spec:.qpipe.transform.markout_core.validate[domain;spec];
-    r:.qpipe.transform.markout_core.resolution[domain;spec;distinct pending`sym];
-    qs:distinct (r`quote_ccy) where r`usable;
+    r:.qpipe.transform.markout_core.resolution_rows[domain;spec;pending];
+    qs:distinct raze (.qpipe.transform.markout_core.needed_quotes r) where r`usable;
     m:.qpipe.transform.markout_core.market_rate[spec`rates;spec`report_ccy;] each qs;
     has:2=count each m;
     ([] quote_ccy:qs where has; source:`symbol$(m[;0]) where has; sym:`symbol$(m[;1]) where has)}
@@ -337,12 +359,12 @@
 / @eg .qpipe.transform.markout_core.legs_of[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec;([] sym:enlist `USDJPY)]  ->  enlist enlist `USDJPY
 .qpipe.transform.markout_core.legs_of:{[domain;spec;pending]
     spec:.qpipe.transform.markout_core.validate[domain;spec];
-    u:distinct pending`sym;
-    r:.qpipe.transform.markout_core.resolution[domain;spec;u];
+    r:.qpipe.transform.markout_core.resolution_rows[domain;spec;pending];
     rt:spec`rates;
     conv:{[rt;rep;q] 1_ .qpipe.transform.markout_core.market_rate[rt;rep;q]}[rt;spec`report_ccy];
-    per:{[usable;l;c] $[usable; distinct l,c; `symbol$()]}'[r`usable;r`legs;conv each r`quote_ccy];
-    per u?pending`sym}
+    / a row's conversion legs: those of its own quote currency and of every route's unit
+    convs:{[conv;qs] `symbol$distinct raze conv each qs}[conv] each .qpipe.transform.markout_core.needed_quotes r;
+    {[usable;l;c] $[usable; distinct l,c; `symbol$()]}'[r`usable;r`legs;convs]}
 
 / What a window still lacks before it can be scored, for a source's `ready` hook
 / (#1927): a list of strings, () when ready.
@@ -384,9 +406,7 @@
 / @eg last .qpipe.transform.markout_core.why[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec;([] source_time:2#2026.09.17D10:00:00; venue:`a`a; sym:`USDJPY`NOPE; side:1 1; size:2#1f; price:2#150f; fill_id:(enlist "x";enlist "y"); clock:2#`venue)]  ->  `no_route
 .qpipe.transform.markout_core.why:{[domain;spec;exe]
     n:count exe;
-    syms:distinct exe`sym;
-    r:.qpipe.transform.markout_core.resolution[domain;spec;syms];
-    routable:(syms!r`usable) exe`sym;
+    routable:(.qpipe.transform.markout_core.resolution_rows[domain;spec;exe])`usable;
     / the reasons, last to first, so the earliest that applies is the one left
     masks:(
         (`no_route; not routable);
@@ -533,14 +553,16 @@
     hs:.qpipe.transform.markout_core.horizons_of[spec];
     n:count exe;
     m:count hs;
-    rows:exe "j"$raze m#'til n;
-    r:.qpipe.transform.markout_core.resolution[domain;spec;distinct exe`sym];
-    ix:(r`sym)?rows`sym;
+    src:"j"$raze m#'til n;
+    rows:exe src;
+    / one resolution per execution (a domain with resolve_at resolves by instrument AND venue), repeated for its horizons
+    r:(.qpipe.transform.markout_core.resolution_rows[domain;spec;exe]) src;
     hz:hs (n*m)#til m;
     t0:rows`source_time;
-    ([] ri:til n*m; time:t0+0D|max hs; source_time:t0; clock:rows`clock; venue:rows`venue; fill_id:rows`fill_id; sym:rows`sym;
-        side:rows`side; size:rows`size; horizon:hz; price:rows`price; quote_ccy:(r`quote_ccy) ix;
-        legs:(r`legs) ix; invs:(r`invert) ix; t0:t0; t1:t0+hz)}
+    fr:([] ri:til n*m; time:t0+0D|max hs; source_time:t0; clock:rows`clock; venue:rows`venue; fill_id:rows`fill_id; sym:rows`sym;
+        side:rows`side; size:rows`size; horizon:hz; price:rows`price; quote_ccy:r`quote_ccy;
+        legs:r`legs; invs:r`invert; t0:t0; t1:t0+hz);
+    $[`routes in cols r; fr,'([] routes:r`routes; route_invert:r`route_invert; route_unit:r`route_unit); fr]}
 
 / Private: the k-th leg of each row and whether it is inverted, for every k up
 / to the longest chain; null and unflipped past a shorter chain's end.
@@ -598,14 +620,18 @@
     ma:spec`max_age;
     vr:spec`reference;
     / t0 and t1 are priced independently: under a policy, each instant selects its own rule
-    b0:.qpipe.transform.markout_core.leg_books[.qpipe.transform.markout_core.pricer[vr;tob;ma;fr`sym;fr`t0];lg;fr`t0;fr`clock];
-    b1:.qpipe.transform.markout_core.leg_books[.qpipe.transform.markout_core.pricer[vr;tob;ma;fr`sym;fr`t1];lg;fr`t1;fr`clock];
-    bk0:b0`same;
-    bk1:b1`same;
-    ref0:.qpipe.transform.markout_core.chain_mid[bk0];
-    ref1:.qpipe.transform.markout_core.chain_mid[bk1];
-    any0:.qpipe.transform.markout_core.chain_mid[b0`any];
-    any1:.qpipe.transform.markout_core.chain_mid[b1`any];
+    pr0:.qpipe.transform.markout_core.pricer[vr;tob;ma;fr`sym;fr`t0];
+    pr1:.qpipe.transform.markout_core.pricer[vr;tob;ma;fr`sym;fr`t1];
+    / a domain that resolves routes has its reference chosen across them (route_refs); any other has the one chain
+    rf:$[`routes in cols fr;
+        .qpipe.transform.markout_core.routed_refs[domain;spec;tob;fr;pr0;pr1];
+        .qpipe.transform.markout_core.single_refs[fr;lg;pr0;pr1]];
+    bk0:rf`bk0;
+    bk1:rf`bk1;
+    ref0:rf`ref0;
+    ref1:rf`ref1;
+    any0:rf`any0;
+    any1:rf`any1;
     fr:update ref_t0:ref0, ref_t1:ref1 from fr;
     xc:`symbol$();
     avail:$[`available in key domain; domain[`available][spec;fr]; (count fr)#1b];
