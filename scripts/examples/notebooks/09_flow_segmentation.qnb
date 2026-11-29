@@ -353,6 +353,130 @@
   {
    "kind": "markdown",
    "source": [
+    "## The market at the trade (opt-in)",
+    "",
+    "`public_trade_curve` describes the **trade**. A trade is also made *into* a market - a book that was lopsided, wide or moving - and the library already has the primitives that describe one (`.qf.mkt.order_book_imbalance`, `microprice`, `spread_bps`, `ofi`, and the new `realised_vol`). `public_trade_market_state` is the second shipped segmentation: the same curve, plus six features of the market at the trade, each **a registered feature calling that primitive**:",
+    "",
+    "  | Feature            | The market at the trade                                                     |",
+    "  | ---                | ---                                                                         |",
+    "  | book_imbalance     | (bid size - ask size) / (bid size + ask size) over five levels              |",
+    "  | spread_bps         | the quoted spread, in bps of the mid                                        |",
+    "  | microprice_gap     | the trade's price against the size-weighted microprice, in bps              |",
+    "  | realised_vol_30s, realised_vol_5m | the mid's root sum of squared log returns on a 1s grid over the previous 30s and 5m, in bps |",
+    "  | ofi_10s            | the order flow imbalance summed over the books of the previous 10s          |",
+    "",
+    "They share **one input**: the books of each trade's (instrument, venue) over the longest reach asked for, gathered once from `market_data` by the mapped as-of search (a date-only select, the partitions never copied) and read by every feature that wants them. A book older than 10 seconds at the trade is **no state**: the coordinate is null and the trade is set aside as incomplete, never filled from the older book. The default `public_trade_curve` is unchanged, and so is its id, `{{q: string .qetl.segment.config_id `public_trade_curve}}`."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "reach:.qetl.segment.market.reach `public_trade_market_state;",
+    "/ invented books for the same flow: one every five seconds back over the reach, the last a quarter second before the trade",
+    "market_tape:.qf.demo.flow_market[fit_flow,today;reach;5];",
+    "/ @grid",
+    "([] segmentation:`public_trade_curve`public_trade_market_state; reads_the_market:.qetl.segment.market.needed each `public_trade_curve`public_trade_market_state; reach:.qetl.segment.market.reach each `public_trade_curve`public_trade_market_state)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "First the features on one book written down. The bid is 100 99 98 97 96 sized 5 4 3 2 1 and the ask 101 102 103 104 105 sized 1 each, and a buy goes through at 100.8 two seconds after it:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "hand_tape:.qetl.mapped.arrange[.qetl.segment.market.order[];([] sym:enlist `$\"BTC-USDT\"; source:enlist `a; source_time:enlist 2026.09.17D10:00:00; bid_prices:enlist 100 99 98 97 96f; bid_sizes:enlist 5 4 3 2 1f; ask_prices:enlist 101 102 103 104 105f; ask_sizes:enlist 5#1f)];",
+    "hand_trade:.qetl.segment.market.attach[([] sym:enlist `$\"BTC-USDT\"; venue:enlist `a; fill_id:enlist enlist \"x\"; source_time:enlist 2026.09.17D10:00:02; side:enlist 1; size:enlist 1f; price:enlist 100.8; notional:enlist 100.8);hand_tape;0D];",
+    "feature_of:{[name;t;tape] fd:.qetl.segment.part_def[\"feature\";.qetl.segment.features;name]; first first value flip (fd`fn)[t;enlist[`tape]!enlist tape;fd`defaults]};",
+    "hand_names:`book_imbalance`spread_bps`microprice_gap;",
+    "hand_values:feature_of[;hand_trade;hand_tape] each hand_names;",
+    "/ @grid",
+    "([] feature:hand_names; computed:hand_values)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "By hand: the imbalance is (15 - 5) / (15 + 5) = {{q: first hand_values}}; the spread is 1 over a mid of 100.5, {{q: string hand_values 1}} bps; and the microprice is (1 x 100 + 5 x 101) / 6 = 100.83, so a buy at 100.8 is {{q: string hand_values 2}} bps below it.",
+    "",
+    "Now the whole segmentation, on the invented flow. The invented market leans the way an informed trade goes and widens for a spike, so the market features should tell the behaviours apart a little:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "mrun:.qetl.segment.run_with[`public_trade_market_state;fit_flow;today;2026.09.17D00:00:00;2026.09.18D00:00:00;market_tape];",
+    "mprep:.qetl.segment.prepare_with[`public_trade_market_state;today;2026.09.18D00:00:00;0Wp;market_tape];",
+    "ents:update behaviour:behaviour_of fill_id from mprep`entities;",
+    "/ @grid",
+    "select trades:count i, imbalance_with_the_trade:avg aggressor*book_imbalance, spread_bps:avg spread_bps, vol_30s_bps:avg realised_vol_30s by behaviour from ents"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "An informed trade meets a book leaning its way ({{q: string exec first imbalance_with_the_trade from 0!select imbalance_with_the_trade:avg aggressor*book_imbalance by behaviour from ents where behaviour=`ins}}), a spike a wide spread, and noise neither. The model was fitted on {{q: (mrun`model)`n_fit}} trades on {{q: count (mrun`model)`columns}} coordinates, {{q: count (mrun`model)[`columns] where (mrun`model)[`owner]<>`markout_curve}} of them not the curve.",
+    "",
+    "**A trade with no book has no state.** Take away venue b's books and its trades are set aside as incomplete, counted, and not assigned:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "no_b:.qetl.segment.prepare_with[`public_trade_market_state;today;2026.09.18D00:00:00;0Wp;select from market_tape where source<>`b];",
+    "venue_b_trades:count exec distinct fill_id from today where venue=`b;",
+    "`trades`incomplete`assigned!(count exec distinct fill_id from today;no_b`incomplete;count no_b`entities)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "**Nothing after the trade is read.** Each trade's window in the tape holds only books at or before it, and the book it is given is the latest of those:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "probes:select distinct sym, venue, fill_id, source_time from today;",
+    "attached:.qetl.segment.market.attach[probes;.qetl.mapped.arrange[.qetl.segment.market.order[];market_tape];reach];",
+    "tape_times:(.qetl.mapped.arrange[.qetl.segment.market.order[];market_tape])`source_time;",
+    "after:{[tt;lo;hi;at] any (tt lo+til hi-lo)>at}[tape_times]'[attached`tape_lo;attached`tape_hi;attached`source_time];",
+    "`trades`with_a_book_after_them`oldest_book_in_force!(count attached;sum after;max attached`book_age)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "**Live.** The streaming job takes the same segmentation by a change of its `segmentation` *and* of its declared subscription to `market_data` (the process registry reads the declaration, so it cannot follow at run time; the job refuses one without the other, by name). It keeps a bounded buffer of books per (instrument, venue), attaches them with the same functions, and assigns no trade whose market state is null, so on the same books it publishes the batch's rows:"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    ".qetl.segment.pin_models enlist mrun`model_id;",
+    ".qpipe.job.flow_segment_live.segmentation:`public_trade_market_state;",
+    ".qpipe.job.flow_segment_live.model:();",
+    ".qpipe.job.flow_segment_live.checked:0Np;",
+    ".qpipe.job.flow_segment_live.vol_horizon:0Nn;",
+    ".qpipe.job.flow_segment_live.done:(`guid$())!`timestamp$();",
+    ".qpipe.job.flow_segment_live.vol:0#.qpipe.job.flow_segment_live.vol;",
+    ".qpipe.job.flow_segment_live.book_keep:30D;",
+    "live_rows:();",
+    "refused:@[{.qpipe.job.flow_segment_live.require_books[]; \"\"};::;{x}];",
+    ".qpipe.job.flow_segment_live.on_batch[`market_data;update market:`crypto, clock:`venue from market_tape];",
+    ".qpipe.job.flow_segment_live.on_batch[`crypto_trade_markout;today];",
+    "mlive:`venue`fill_id xasc select from (raze live_rows) where complete;",
+    "mbatch:`venue`fill_id xasc mrun`rows;",
+    ".qpipe.job.flow_segment_live.segmentation:`public_trade_curve;",
+    "/ @grid",
+    "`declared_subscription_refused`live_rows`batch_rows`same_segment`same_label`largest_distance_difference!(refused like \"*must subscribe to market_data*\";count mlive;count mbatch;(mlive`segment)~mbatch`segment;(mlive`label)~mbatch`label;max abs (mlive`distance)-mbatch`distance)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
     "## Holding this notebook to its word",
     "",
     "`tests/qrun/test_worked_examples.py` runs every notebook in this folder on each change. The cell below turns the claims made above into checks."
@@ -391,6 +515,15 @@
     "    (\"live: once every horizon is in, the segment, label and distance are the batch's\";((final`fill_id)~batch`fill_id) and ((final`segment)~batch`segment) and ((final`label)~batch`label) and 1e-9>max abs (final`distance)-batch`distance);",
     "    (\"live: every row names the model recorded above and the segmentation\";((distinct live`model_id)~enlist run`model_id) and (distinct live`config_id)~enlist .qetl.segment.config_id `public_trade_curve);",
     "    (\"live: nothing is held once every horizon is in\";0=count .qpipe.job.flow_segment_live.open);",
+    "    (\"the market features are on one book the hand values: imbalance 0.5, spread 1 over 100.5, a buy below the microprice\";(1e-9>abs (hand_values 0)-0.5) and (1e-9>abs (hand_values 1)-1e4%100.5) and 1e-9>abs (hand_values 2)-1e4*(100.8-605%6)%605%6);",
+    "    (\"public_trade_curve reads no market and is the id it always was; public_trade_market_state reads it five minutes back\";(not .qetl.segment.market.needed `public_trade_curve) and (.qetl.segment.market.needed `public_trade_market_state) and (reach=0D00:05) and .qetl.segment.config_id[`public_trade_curve]=`flow_segmentation_76cc685f9a23503e);",
+    "    (\"the market-state model was fitted on the six market coordinates beside the curve\";all `book_imbalance`spread_bps`microprice_gap`realised_vol_30s`realised_vol_5m`ofi_10s in (mrun`model)`columns);",
+    "    (\"an informed trade meets a book leaning its way, and the other behaviours do not\";(0.5<first exec imbalance_with_the_trade from 0!select imbalance_with_the_trade:avg aggressor*book_imbalance by behaviour from ents where behaviour=`ins) and (0.3>max exec imbalance_with_the_trade from 0!select imbalance_with_the_trade:avg aggressor*book_imbalance by behaviour from ents where behaviour<>`ins));",
+    "    (\"a spike is made into a wide spread: three times a quiet trade's\";(first exec s from 0!select s:avg spread_bps by behaviour from ents where behaviour=`spk)>2.5*first exec s from 0!select s:avg spread_bps by behaviour from ents where behaviour=`noi);",
+    "    (\"a trade with no book is set aside as incomplete, counted, and not assigned\";(no_b[`incomplete]=venue_b_trades) and (count no_b`entities)=(count exec distinct fill_id from today)-venue_b_trades);",
+    "    (\"no trade's window holds a book after the trade, and each trade's book is at most a quarter second old\";(0=sum after) and (max attached`book_age)=0D00:00:00.250);",
+    "    (\"the live job refuses a market-state segmentation it is not declared to receive the books for\";refused like \"*must subscribe to market_data*\");",
+    "    (\"live, on the same books, assigns the batch's trades with the batch's segment, label and distance\";((count mlive)=count mbatch) and ((mlive`segment)~mbatch`segment) and ((mlive`label)~mbatch`label) and 1e-9>max abs (mlive`distance)-mbatch`distance);",
     "    (\"the toolkit's absence is refused by name\";absent like \"segment: model kmeans needs lib/ml*\"));",
     "broken:claims[;0] where not claims[;1];",
     "if[count broken; '\"notebook 9 no longer holds: \",\"; \" sv broken];",

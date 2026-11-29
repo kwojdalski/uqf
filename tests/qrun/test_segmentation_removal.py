@@ -54,6 +54,7 @@ FEATURE_FILES = (
     "src/etl/core/segment_*.q",
     "src/etl/core/segmentations",
     "tests/q/test_flow_segment.q",
+    "tests/q/test_flow_segment_market.q",
     "scripts/examples/notebooks/09_flow_segmentation.qnb",
     "docs/guides/flow-segmentation.md",
 )

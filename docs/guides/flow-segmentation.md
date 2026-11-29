@@ -84,6 +84,82 @@ not another framework.
   many trades (refused on one trade), and an entity with too few trades for gaps
   takes the population's value.
 
+## The market at the trade (#3051)
+
+`public_trade_curve` describes the trade. `public_trade_market_state` is the
+second shipped segmentation: the same entity, input, window, model and label,
+and six more features that describe the market the trade was made into. It is
+**opt-in** - it is not in `public_trade_curve`'s weights, whose `config_id` is
+unchanged - and it is run by pointing a source (and the live job) at it with
+their `segmentation`.
+
+Each feature is a registered function calling the library's primitive:
+
+  | Feature                               | What it is                                                                                                                                 | Primitive                          |
+  | ---                                   | ---                                                                                                                                        | ---                                |
+  | `book_imbalance`                      | (bid size - ask size) / (bid size + ask size) over `levels` (5)                                                                            | `.qf.mkt.order_book_imbalance`     |
+  | `spread_bps`                          | the quoted spread in bps of the mid                                                                                                        | `.qf.mkt.spread_bps`               |
+  | `microprice_gap`                      | 1e4 x (price - microprice) / microprice                                                                                                    | `.qf.mkt.microprice`               |
+  | `realised_vol_30s`, `realised_vol_5m` | root sum of squared log returns of the mid on a `step` (1s) grid over the `window` before the trade, in bps                                | `.qf.mkt.realised_vol` (new, pure) |
+  | `ofi_10s`                             | the sum of the touch's order flow imbalance over the books of the `window` (10s) before the trade, the book in force at its start the base | `.qf.mkt.ofi`                      |
+
+Every default (`levels`, `window`, `step`, `max_age`) is a parameter, so a
+segmentation overrides it - and a changed one is a new `config_id`. The column a
+feature fills carries its name (`realised_vol_30s` with a 1 minute window is
+still that column).
+
+**One shared input.** The features name the columns of the market in their
+`needs` (`book_age`, the four ladders, `tape_lo`, `tape_hi`;
+`.qetl.segment.market.columns`), which `.qetl.segment.market.needed` reads from
+a segmentation. A run that needs them gathers a **tape** once: the books of each
+trade's (instrument; venue) over the longest `reach` its features ask for
+(`.qetl.segment.market.reach`), by `.qetl.mapped.window_books` where the market
+is mapped - a date-only select, the (instrument; venue) runs found by galloping,
+the rows of each window by two bisections, windows that overlap read once, and
+the ladders read through `depth_at`'s row numbers for those rows alone, so no
+partition is copied and the memory is the rows the windows hold (`cap` refuses a
+read past that). Which trade column plays the instrument, the venue and the time
+is declared once, in `.qetl.segment.market.roles`, and matched to market_data's
+declared sort by position. `attach` puts each trade's book in force, its age and
+its window in the tape on the trade table, so a feature is a plain function of
+the table it already reads.
+
+**A book that is too old is no state.** A book older than the feature's
+`max_age` (10s) at the trade gives a null, never the older state and never a
+fill; a trade with no book at all, and a book with no size (which the library's
+imbalance calls balanced, 0), are null too. The framework already sets a trade
+with a null measured coordinate aside as *incomplete*, and says how many.
+
+**Only the past.** A window ends at the trade: no book after it is read, and the
+book in force at the window's start counts only if no older than `max_age`
+there. A market feature belongs to an entity of one trade; on an entity of many
+it is refused by name, since a mean over them would average past a trade with no
+book.
+
+**In the batch**, the source `hdb_flow_segment` declares a supporting input
+`market_book`, always, and it is empty unless the segmentation needs it, so
+`public_trade_curve` costs no read of the market. `prepare_with`,
+`fit_size_with` and `run_with` take the tape; `prepare`, `fit_size` and `run`
+refuse a segmentation that needs one, naming the function that takes it.
+
+**Live**, `flow_segment_live` takes the market-state segmentation by a change of
+its `segmentation` **and** of its declared `subscribe_to` to
+`crypto_trade_markout` and `market_data` - the subscription is read from the
+declaration's text by the process registry and the job graph, so it cannot
+follow the segmentation at run time, and `require_books` (run when the job
+starts) refuses the one without the other, by name. With the default
+`public_trade_curve` the subscription, and so the job graph, are as they were.
+The job keeps a bounded buffer of books per (instrument; venue) - the last
+`book_keep` and the book in force before them, never more than `book_cap` a run -
+and attaches them with the same functions as the batch. A trade whose
+market-state coordinate is null is **not assigned** (the batch sets it aside,
+and leaving the coordinate out of the distance would assign live what the batch
+never does); it waits for books or for expiry, and still counts in the
+volatility sample as an incomplete trade does in the batch. On the same books
+the live rows are the batch's. The buffer must outlast the markouts' furthest
+horizon and the features' reach (15 minutes against 2 and 5), and a trade
+assessed after its books have left it is such a trade.
+
 ## The statistics, as implemented
 
 - **Standardising** ([`.qf.math.zscore_fit`](../../src/foundation/clusters.q)):
@@ -324,7 +400,7 @@ built.
 ## Checking it
 
 ```
-q tests/run_tests.q -files test_clusters.q,test_flow_segment.q,test_hdb_flow_segment_backfill.q,test_flow_segment_live.q
+q tests/run_tests.q -files test_clusters.q,test_flow_segment.q,test_flow_segment_market.q,test_hdb_flow_segment_backfill.q,test_flow_segment_live.q,test_mapped_books.q
 uv run pytest tests/qrun/test_worked_examples.py -k "notebook or flow_segment"
 ```
 
@@ -336,8 +412,10 @@ It is a leaf - nothing else in the tree calls `.qetl.segment` - and removing it
 performs on a copy of the tree (`-m release`, about 40 seconds):
 
 1. Delete its own files: `src/etl/core/segment.q` and the `segment_*.q` files it
-   loads, `src/etl/core/segmentations/`, `tests/q/test_flow_segment.q`, notebook
-   9 and this guide.
+   loads (`segment_market.q` among them), `src/etl/core/segmentations/`,
+   `tests/q/test_flow_segment.q`, `tests/q/test_flow_segment_market.q`, notebook
+   9 and this guide. What is generic stays, with its own tests:
+   `.qetl.mapped.window_books` (`mapped_depth.q`) and `.qf.mkt.realised_vol`.
 2. Delete the hooks in shared files: the `\l src/etl/core/segment.q` line (and
    its comment) in `src/etl/init.q`, `flow_segment`'s and `flow_segment_live`'s
    four entries in `scripts/gates/policy/symbol_ids.py`, and this guide's and

@@ -6,7 +6,7 @@
 / ("Removing flow segmentation"), and tests/qrun/test_segmentation_removal.py performs it on a copy of the tree to show the rest
 / still loads, regenerates and passes - and fails when some other file has come to depend on it.
 / .
-/ The ORDER: the registries and their validation, the lib/ml loader, the first registered parts, then fitting and assigning, the
+/ The ORDER: the registries and their validation, the lib/ml loader, the first registered parts, the features of the market's state, then fitting and assigning, the
 / assignment of a trade whose curve is still arriving (the live job's arithmetic), the invented flow the examples use, and last the
 / shipped segmentations, which name registered parts. After config_snapshot.q (a fitted model and a configuration are recorded as
 / snapshots) and declaration_load.q (the segmentations directory is globbed the way the variants are); before the declarations,
@@ -18,6 +18,7 @@
 \l src/etl/core/segment_registry.q
 \l src/etl/core/segment_ml.q
 \l src/etl/core/segment_library.q
+\l src/etl/core/segment_market.q
 \l src/etl/core/segment_run.q
 \l src/etl/core/segment_live.q
 \l src/etl/core/segment_demo.q

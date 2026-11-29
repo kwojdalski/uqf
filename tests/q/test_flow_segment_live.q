@@ -20,10 +20,11 @@
 .qt.qpipe.job.flow_segment_live.beforeNamespace_isolate:{[]
     setenv[`UQF_STATUS_DIR;.qt.qpipe.job.flow_segment_live.dir];
     system"mkdir -p ",.qt.qpipe.job.flow_segment_live.dir;
-    `.qt.qpipe.job.flow_segment_live.saved set `now`segmentation`expire_after`remember`max_open`max_done`vol_keep`refresh_every!(
+    `.qt.qpipe.job.flow_segment_live.saved set `now`segmentation`expire_after`remember`max_open`max_done`vol_keep`refresh_every`book_keep`book_cap`books!(
         .qpipe.job.flow_segment_live.now;.qpipe.job.flow_segment_live.segmentation;.qpipe.job.flow_segment_live.expire_after;
         .qpipe.job.flow_segment_live.remember;.qpipe.job.flow_segment_live.max_open;.qpipe.job.flow_segment_live.max_done;
-        .qpipe.job.flow_segment_live.vol_keep;.qpipe.job.flow_segment_live.refresh_every);
+        .qpipe.job.flow_segment_live.vol_keep;.qpipe.job.flow_segment_live.refresh_every;.qpipe.job.flow_segment_live.book_keep;
+        .qpipe.job.flow_segment_live.book_cap;.qpipe.job.flow_segment_live.books);
     }
 
 .qt.qpipe.job.flow_segment_live.setUp_fresh:{[]
@@ -265,6 +266,80 @@
     .qunit.assertTrue[(count p)>count x`batch;"some trades changed segment on the way, and each change was a row"];
     .qunit.assertTrue[all (exec n from changed)<=4;"never more rows than horizons"];
     .qunit.assertEquals[count .qpipe.job.flow_segment_live.open;0;"every trade finished, none held"]};
+
+/ --- the market's state (#3051) ----------------------------------------------------------------------------------------------------------
+
+/ The market-state segmentation run in batch on the demo flow and the invented books, its model stored, and the live job given the same books.
+/ @param deliver a function that delivers the apply window's markouts to the job, taking them
+/ @param change a function of the apply window's markouts giving the markouts the job and the batch are both given
+/ @return the batch result and the live rows that are complete
+.qt.qpipe.job.flow_segment_live.market_run:{[change;deliver]
+    fit_rows:.qf.demo.flow_markouts[60;11;2026.09.16D00:00:00];
+    original:.qf.demo.flow_markouts[60;12;2026.09.17D00:00:00];
+    apply_rows:change original;
+    reach:.qetl.segment.market.reach `public_trade_market_state;
+    / the books are the original trades' own: a trade `change` moved to another venue has none there
+    tape:.qf.demo.flow_market[fit_rows,original;reach;8];
+    r:.qetl.segment.run_with[`public_trade_market_state;fit_rows;apply_rows;2026.09.17D00:00:00;2026.09.18D00:00:00;tape];
+    .qetl.segment.pin_models enlist r`model_id;
+    `.qpipe.job.flow_segment_live.segmentation set `public_trade_market_state;
+    `.qpipe.job.flow_segment_live.book_keep set 30D;
+    `.qpipe.job.flow_segment_live.book_cap set 100000;
+    / the books arrive on the stream, as market_data rows
+    .qpipe.job.flow_segment_live.on_batch[`market_data;update market:`crypto, clock:`venue, bid:first each bid_prices, ask:first each ask_prices from tape];
+    deliver apply_rows;
+    `batch`tape!(r;tape)}
+
+.qt.qpipe.job.flow_segment_live.test_with_the_same_books_a_market_state_trade_is_the_batch_row:{[t]
+    x:.qt.qpipe.job.flow_segment_live.market_run[::;.qt.qpipe.job.flow_segment_live.send];
+    live:`venue`fill_id xasc select from (.qt.qpipe.job.flow_segment_live.published[]) where complete;
+    batch:`venue`fill_id xasc (x`batch)`rows;
+    .qt.qpipe.job.flow_segment_live.compare `batch`live!(batch;live);
+    .qunit.assertEquals[count live;180;"every trade of the window is assigned: each had its books"];
+    .qunit.assertEquals[live`config_id;180#.qetl.segment.config_id `public_trade_market_state;"under the market-state segmentation"]};
+
+.qt.qpipe.job.flow_segment_live.test_a_trade_with_no_market_state_is_not_assigned_live_and_is_set_aside_in_the_batch:{[t]
+    / three trades on a venue the books know nothing of
+    nobook:{[rows] ids:3#distinct rows`fill_id; update venue:`z from rows where fill_id in ids};
+    x:.qt.qpipe.job.flow_segment_live.market_run[nobook;.qt.qpipe.job.flow_segment_live.send];
+    live:`venue`fill_id xasc select from (.qt.qpipe.job.flow_segment_live.published[]) where complete;
+    batch:`venue`fill_id xasc (x`batch)`rows;
+    .qunit.assertEquals[count batch;177;"the batch sets the three trades with no books aside as incomplete"];
+    .qt.qpipe.job.flow_segment_live.compare `batch`live!(batch;live);
+    .qunit.assertTrue[0=count select from live where venue=`z;"and live assigns none of them"];
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.open;3;"they wait in flight for books"];
+    / books for the venue arrive, the same markouts are delivered again: now they have a state, and are assigned
+    zb:.qf.demo.flow_market[select from nobook[.qf.demo.flow_markouts[60;12;2026.09.17D00:00:00]] where venue=`z;.qetl.segment.market.reach `public_trade_market_state;8];
+    .qpipe.job.flow_segment_live.on_batch[`market_data;update market:`crypto, clock:`venue, bid:first each bid_prices, ask:first each ask_prices from zb];
+    .qpipe.job.flow_segment_live.on_batch[`crypto_trade_markout;select from nobook[.qf.demo.flow_markouts[60;12;2026.09.17D00:00:00]] where venue=`z];
+    after:select from (.qt.qpipe.job.flow_segment_live.published[]) where complete, venue=`z;
+    .qunit.assertEquals[count after;3;"with their books, the three trades are assigned"]};
+
+.qt.qpipe.job.flow_segment_live.test_the_job_refuses_a_market_state_segmentation_it_is_not_declared_to_receive_the_books_for:{[t]
+    .qunit.assertEquals[((.qetl.job.stream.def `flow_segment_live)`subscribe_to);enlist `crypto_trade_markout;"as declared: the markouts alone, and the job graph as it was"];
+    .qunit.assertEquals[.qpipe.job.flow_segment_live.reads_market[];0b;"public_trade_curve reads no market"];
+    .qpipe.job.flow_segment_live.require_books[];
+    `.qpipe.job.flow_segment_live.segmentation set `public_trade_market_state;
+    msg:@[{.qpipe.job.flow_segment_live.require_books[]; ""};::;{[e] e}];
+    .qunit.assertEquals[msg;"flow_segment_live: public_trade_market_state reads the market's state, so the job must subscribe to market_data: declare its subscribe_to as `crypto_trade_markout`market_data";"the segmentation without the subscription is refused by name"];
+    `.qpipe.job.flow_segment_live.segmentation set `public_trade_curve;
+    tape:.qf.demo.flow_market[.qf.demo.flow_markouts[2;1;2026.09.17D00:00:00];0D00:00:10;3];
+    .qpipe.job.flow_segment_live.on_batch[`market_data;update market:`crypto, clock:`venue from tape];
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.books;0;"books that arrive for a segmentation that reads none are not kept"]};
+
+.qt.qpipe.job.flow_segment_live.test_the_job_keeps_a_bounded_buffer_of_books:{[t]
+    `.qpipe.job.flow_segment_live.segmentation set `public_trade_market_state;
+    `.qpipe.job.flow_segment_live.book_cap set 50;
+    `.qpipe.job.flow_segment_live.book_keep set 1D;
+    t0:2026.09.17D11:00:00;
+    n:200;
+    rows:([] sym:n#`A; source:n#`x; source_time:t0+0D00:00:01*til n; market:n#`crypto; clock:n#`venue;
+        bid_prices:n#enlist 100 99 98 97 96 95 94f; bid_sizes:n#enlist 7#1f; ask_prices:n#enlist 101 102 103 104 105 106 107f; ask_sizes:n#enlist 7#1f; bid:n#100f; ask:n#101f);
+    .qpipe.job.flow_segment_live.on_batch[`market_data;rows];
+    b:.qpipe.job.flow_segment_live.books;
+    .qunit.assertEquals[count b;50;"never more than the cap of one (sym; venue)"];
+    .qunit.assertEquals[last b`source_time;t0+0D00:00:01*n-1;"the newest is kept"];
+    .qunit.assertEquals[count first b`bid_prices;5;"with its ladder cut to five levels"]};
 
 / --- a newer model, with no restart ---------------------------------------------------------------------------------------------------
 

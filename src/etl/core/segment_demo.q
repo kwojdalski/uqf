@@ -44,4 +44,44 @@
         update horizon:n#h, kind:n#`total, move:(base`price)*bps%10000f, status:n#`ok from base};
     raze leg[base;amp;which] each til count .qf.demo.flow_horizons}
 
+/ Invented books around trades, for the segmentations that read the market (#3051): for each trade, a book every `step` back over `reach`, the
+/ last a quarter of a second before the trade, so the book in force at a trade is 250 ms old and every window of the reach holds books.
+/ The market is made to tell the behaviours apart a little, as an informed flow's would: an informed trade (fill_id ins_...) meets a book leaning
+/ its way, a spike (spk_...) a wide spread, noise an even book. The mid walks from the trade's price by returns of a couple of bps a step, and the
+/ five levels step a tick of a bp of the mid. Seeded, so the same arguments give the same market.
+/ @param trades a table with sym, venue, fill_id (a string), source_time, side and price (the long markouts have them; duplicate rows are fine)
+/ @param reach how far before each trade its books go (a timespan, zero for the book at the trade alone)
+/ @param seed the generator's seed
+/ @return the tape: the books under market_data's declared names, arranged, with ladders of five levels
+/ @eg count .qf.demo.flow_market[.qf.demo.flow_markouts[2;1;2026.09.17D00:00:00];0D00:00:10;3]  ->  18
+.qf.demo.flow_market:{[trades;reach;seed]
+    system "S ",string seed;
+    step:0D00:00:05;
+    tr:distinct select sym, venue, fill_id, source_time, side, price from trades;
+    n:count tr;
+    m:1+`long$(reach%step);
+    j:raze m#'til n;
+    k:(n*m)#til m;
+    t:((tr[`source_time] j)-0D00:00:00.250)-(step*k);
+    kind:`$3#'tr[`fill_id] j;
+    side:`float$tr[`side] j;
+    noise:(n*m)?1f;
+    ret:2e-4*(noise-0.5);
+    / the mid walks away from the trade's price, a step a book back in time
+    walk:{[p;r] p*exp sums r}'[tr`price;m cut ret];
+    mid:raze walk;
+    spread_bps:2f*(1+(2f*kind=`spk));
+    half:0.5*(mid*spread_bps%10000f);
+    tick:mid*1e-4;
+    lean:(0.6*side*kind=`ins)+(0.2*(n*m)?1f);
+    levels:til 5;
+    bid_px:(mid-half)-'(tick*\:levels);
+    ask_px:(mid+half)+'(tick*\:levels);
+    depth:10f*(1+levels);
+    bid_sz:(1+lean)*\:depth;
+    ask_sz:(1-lean)*\:depth;
+    o:.qetl.segment.market.order[];
+    tape:flip (o,.qetl.segment.market.ladders)!((tr[`sym] j);(tr[`venue] j);t;bid_px;bid_sz;ask_px;ask_sz);
+    .qetl.mapped.arrange[o;distinct tape]}
+
 \d .

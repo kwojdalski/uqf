@@ -1,11 +1,14 @@
 / hdb_flow_segment.q - the markouts a flow segmentation reads, from the local HDB (.qpipe.source.hdb_flow_segment, #3014).
 / .
-/ Three inputs, from the one table the segmentation names as its `input` (crypto_trade_markout: the markouts of PUBLIC trades, #3013;
+/ Four inputs, from the one table the segmentation names as its `input` (crypto_trade_markout: the markouts of PUBLIC trades, #3013;
 / crypto_markout, our own fills, has the same long layout and is a second segmentation over another table):
 / .
 / the table's own name  the PRIMARY: the window's markouts, the `total rows, cut on the trade's source_time. The window owns it
 / `fit_markouts  the markouts of the fit_span before the window, which the model is fitted on. Context, never cut to the window
 / `window        the window's own bounds, one row, so the transform can hold the fit to the past and stamp what it assigned
+/ `market_book   the books of the market the trades were made into (#3051): the TAPE a segmentation of market-state features reads, from
+/                market_data, over each trade's reach before it. Always declared, EMPTY unless the segmentation's features need it
+/                (public_trade_curve's do not), so a segmentation that reads no market costs no read of it
 / .
 / A MODEL IS FITTED ON THE PAST ONLY. The fit read stops at the window's start. A trade just before it has markouts that run into the
 / window, and the transform leaves it out of the fit for that (segment_run.q), so the claim does not rest on this query.
@@ -37,9 +40,10 @@
 .qpipe.source.hdb_flow_segment.row_key:`venue`fill_id`horizon`kind
 
 / The supporting inputs, as contracts: the fit window's markouts (the same columns), and the window's bounds.
-.qpipe.source.hdb_flow_segment.supporting:`fit_markouts`window!(
+.qpipe.source.hdb_flow_segment.supporting:`fit_markouts`window`market_book!(
     ([] source_time:`timestamp$(); venue:`symbol$(); fill_id:(); sym:`symbol$(); side:`long$(); size:`float$(); price:`float$(); horizon:`timespan$(); kind:`symbol$(); move:`float$());
-    ([] range_from:`timestamp$(); range_to:`timestamp$()))
+    ([] range_from:`timestamp$(); range_to:`timestamp$());
+    .qetl.segment.market.empty_tape[])
 
 / .u.upd stamps `time` in UTC, and the sources' own stamps are UTC.
 .qpipe.source.hdb_flow_segment.tz:`UTC
@@ -60,19 +64,32 @@
         wh:((within;`date;(-1 1)+`date$(from_ts;to_ts));(>=;`source_time;from_ts);(<;`source_time;to_ts);(=;`kind;enlist `total));
         `source_time xasc ?[tbl;wh;0b;cs!cs]}[tbl;cs]}  / not a query: the lambda the HDB runs, which `query` sends through .qetl.source.ipc, which logs it
 
-/ The window's markouts, the fit window's, and the window's bounds.
+/ The books of the market the trades of a window were made into: what the segmentation's features of the market's state read, and empty when
+/ it has none. One read, where the market is mapped (.qetl.mapped.window_books), for every trade of the window and of the fit window.
+/ @param h an open handle to the HDB
+/ @param trades the markouts of the trades, with sym, venue and source_time
+/ @return the tape: the books of each trade's (instrument; venue) over the reach its features ask for, arranged
+/ @eg count .qpipe.source.hdb_flow_segment.books[{value x};0#.qetl.segment.empty_long[]]  ->  0
+.qpipe.source.hdb_flow_segment.books:{[h;trades]
+    name:.qpipe.source.hdb_flow_segment.segmentation;
+    if[(not .qetl.segment.market.needed name) or 0=count trades; :.qetl.segment.market.empty_tape[]];
+    .qetl.mapped.arrange[.qetl.segment.market.order[];.qetl.source.ipc_call[h;{[a] .qetl.mapped.window_books a};enlist .qetl.segment.market.read_args[name;trades]]]}
+
+/ The window's markouts, the fit window's, the window's bounds and the market's books.
 / @param h an open handle to the HDB
 / @param range_from inclusive lower bound
 / @param range_to exclusive upper bound
-/ @return the input table's name -> the window's markouts, then fit_markouts and window
-/ @eg key .qpipe.source.hdb_flow_segment.fixture[]  ->  `crypto_trade_markout`fit_markouts`window
+/ @return the input table's name -> the window's markouts, then fit_markouts, window and market_book
+/ @eg key .qpipe.source.hdb_flow_segment.fixture[]  ->  `crypto_trade_markout`fit_markouts`window`market_book
 .qpipe.source.hdb_flow_segment.query:{[h;range_from;range_to]
     span:(.qpipe.source.hdb_flow_segment.spec[])`fit_span;
     m:.qpipe.source.hdb_flow_segment.markouts[];
-    ((enlist (.qpipe.source.hdb_flow_segment.spec[])`input),`fit_markouts`window)!(
-        .qetl.source.ipc[h;m;range_from;range_to];
-        .qetl.source.ipc[h;m;range_from-span;range_from];
-        ([] range_from:enlist range_from; range_to:enlist range_to))}
+    win:.qetl.source.ipc[h;m;range_from;range_to];
+    fit:.qetl.source.ipc[h;m;range_from-span;range_from];
+    ((enlist (.qpipe.source.hdb_flow_segment.spec[])`input),`fit_markouts`window`market_book)!(
+        win;fit;
+        ([] range_from:enlist range_from; range_to:enlist range_to);
+        .qpipe.source.hdb_flow_segment.books[h;win,fit])}
 
 / How far the table's markouts are all there: a trade's rows are written once its furthest horizon has passed, so everything stamped before the
 / newest row's time less the furthest horizon is complete. A table with no rows has nothing complete.
@@ -94,20 +111,25 @@
 / @eg .qpipe.source.hdb_flow_segment.ready[.qpipe.source.hdb_flow_segment.fixture[];2026.09.17D00:00:00;2026.09.18D00:00:00]  ->  ()
 .qpipe.source.hdb_flow_segment.ready:{[batch;range_from;range_to] / noqa: QF016 the hook's fixed signature
     if[0=count batch (.qpipe.source.hdb_flow_segment.spec[])`input; :()];
-    n:.qetl.segment.fit_size[.qpipe.source.hdb_flow_segment.segmentation;batch`fit_markouts;range_from];
+    n:.qetl.segment.fit_size_with[.qpipe.source.hdb_flow_segment.segmentation;batch`fit_markouts;range_from;batch`market_book];
     need:((.qpipe.source.hdb_flow_segment.spec[])`min_fit);
     $[n<need; enlist "the ",string[(.qpipe.source.hdb_flow_segment.spec[])`fit_span]," before the window hold ",string[n]," trades whose markouts were complete by its start, and ",string[need]," are needed to fit"; ()]}
 
-/ Invented flow in three behaviours (informed drift, spike and revert, noise) on the day before the window and in it.
-/ @return the input table's name -> the window's markouts, then fit_markouts and window
+/ Invented flow in three behaviours (informed drift, spike and revert, noise) on the day before the window and in it, and, for a segmentation that
+/ reads the market, the invented books around each of its trades (.qf.demo.flow_market).
+/ @return the input table's name -> the window's markouts, then fit_markouts, window and market_book
 / @eg count (.qpipe.source.hdb_flow_segment.fixture[])`crypto_trade_markout  ->  480
 .qpipe.source.hdb_flow_segment.fixture:{[]
     cs:.qpipe.source.hdb_flow_segment.columns;
     day:{[cs;per;seed;t0] cs#.qf.demo.flow_markouts[per;seed;t0]}[cs];
-    ((enlist (.qpipe.source.hdb_flow_segment.spec[])`input),`fit_markouts`window)!(
-        day[40;21;2026.09.17D00:00:00];
-        day[40;22;2026.09.16D00:00:00];
-        ([] range_from:enlist 2026.09.17D00:00:00; range_to:enlist 2026.09.18D00:00:00))}
+    win:day[40;21;2026.09.17D00:00:00];
+    fit:day[40;22;2026.09.16D00:00:00];
+    name:.qpipe.source.hdb_flow_segment.segmentation;
+    tape:$[.qetl.segment.market.needed name; .qf.demo.flow_market[win,fit;.qetl.segment.market.reach name;23]; .qetl.segment.market.empty_tape[]];
+    ((enlist (.qpipe.source.hdb_flow_segment.spec[])`input),`fit_markouts`window`market_book)!(
+        win;fit;
+        ([] range_from:enlist 2026.09.17D00:00:00; range_to:enlist 2026.09.18D00:00:00);
+        tape)}
 
 .qetl.source.define[.qpipe.source.hdb_flow_segment.source_name;
     `source`table_name`time_column`row_key`columns`types`query`fixture`tz`supporting`complete_through`ready!

@@ -43,6 +43,13 @@
 / ones that arrive after it. Its earlier rows stay published, and a trade whose markouts arrive together - as crypto_trade_markout's do -
 / is not touched by it.
 / .
+/ THE MARKET (#3051). A segmentation whose features read the market's state (public_trade_market_state; src/etl/core/segment_market.q) also needs
+/ the books each trade was made into, so a job that takes one subscribes to `market_data` as well: its `subscribe_to` below is changed with its `segmentation`
+/ (require_books refuses the one without the other). The default, public_trade_curve, reads none, and the subscription, and so the job graph, are as they were. The books are kept per (sym; venue) in a bounded buffer: the last `book_keep` of each run and the book in
+/ force before them, never more than `book_cap` a run, and the same functions that attach them to a batch's trades attach them here, so a coordinate is
+/ the batch's on the same books. A trade whose market-state coordinate is NULL is not assigned (segment_live.q says why), and waits for books until it
+/ expires. A trade assessed after its books have left the buffer is such a trade: the buffer must outlast the markouts' furthest horizon and the features' reach.
+/ .
 / Loaded by src/etl/init.q in any q process: nothing here touches TorQ.
 / `time` is not published - .u.upd stamps its own (invariant 1).
 
@@ -67,6 +74,11 @@
 
 / How many first-horizon markouts the volatility is estimated from besides those of the trades being assigned.
 .qpipe.job.flow_segment_live.vol_keep:5000
+
+/ The books a segmentation of the market's state keeps: how long, and the most of one (sym; venue). The buffer must outlast the markouts' furthest horizon
+/ (two minutes) and the features' reach (five), so a trade still in flight has its window.
+.qpipe.job.flow_segment_live.book_keep:0D00:15
+.qpipe.job.flow_segment_live.book_cap:20000
 
 / How often the stored models are looked at again.
 .qpipe.job.flow_segment_live.refresh_every:0D00:01
@@ -95,8 +107,42 @@
 / The volatility sample: the first-horizon markout of recent trades, by sym.
 .qpipe.job.flow_segment_live.vol:([] id:`guid$(); sym:`symbol$(); first_bps:`float$())
 
+/ The books of the market, as a tape: empty unless the segmentation reads the market's state.
+/ (Built from the mapped reads' own helpers, not .qetl.segment: this file may name flow segmentation only inside its functions, so the tree loads without it.)
+.qpipe.job.flow_segment_live.books:.qetl.mapped.arrange[.qetl.mapped.market_order[];.qetl.mapped.window_empty .qetl.mapped.market_order[]]
+
 / The variables above that a restart does not keep (the job's declared state, ephemeral).
-.qpipe.job.flow_segment_live.kept:`model`checked`vol_horizon`open`done`vol
+.qpipe.job.flow_segment_live.kept:`model`checked`vol_horizon`open`done`vol`books
+
+/ Refuse a segmentation that reads the market's state when the job is not declared to receive it.
+/ .
+/ The subscription is a declaration (the process registry and the job graph are read from the text below), so it cannot follow the segmentation at run time:
+/ taking public_trade_market_state is a change of `segmentation` above AND of `subscribe_to` below to `crypto_trade_markout`market_data, made together, and this
+/ is what stops one made without the other - before the job assigns a single trade with no books.
+/ @return null
+/ @throws error naming the segmentation and the subscription it needs
+/ @eg .qpipe.job.flow_segment_live.require_books[]
+.qpipe.job.flow_segment_live.require_books:{[]
+    if[.qpipe.job.flow_segment_live.reads_market[];
+        if[not `market_data in (.qetl.job.stream.def `flow_segment_live)`subscribe_to;
+            '"flow_segment_live: ",string[.qpipe.job.flow_segment_live.segmentation]," reads the market's state, so the job must subscribe to market_data: declare its subscribe_to as `crypto_trade_markout`market_data"]];
+    }
+
+/ Does the job's segmentation read the market's state?
+/ @return 1b when its features need the books
+/ @eg .qpipe.job.flow_segment_live.reads_market[]  ->  0b
+.qpipe.job.flow_segment_live.reads_market:{[] .qetl.segment.market.needed .qpipe.job.flow_segment_live.segmentation}
+
+/ Take a batch of market_data rows into the buffer of books, and keep it bounded.
+/ @param x market_data rows
+/ @param now the plant's time
+/ @return nothing
+/ @eg .qpipe.job.flow_segment_live.take_books[0#.qetl.plant.shape `market_data;2026.09.17D10:00:00]
+.qpipe.job.flow_segment_live.take_books:{[x;now]
+    if[0=count x; :()];
+    all_:.qpipe.job.flow_segment_live.books,.qetl.segment.market.rows_of x;
+    `.qpipe.job.flow_segment_live.books set .qetl.segment.market.keep[all_;now;.qpipe.job.flow_segment_live.book_keep;.qpipe.job.flow_segment_live.book_cap];
+    }
 
 / A trade's horizons and markouts so far joined with those that have arrived: later ones replace the same horizon, and the horizons stay in order.
 / @param ho the horizons held
@@ -179,9 +225,19 @@
     mine:mine where known;
     n:count mine;
     if[0=n; :0#.qetl.plant.published `flow_segment_live];
-    t:.qetl.segment.live_frame[grid;mine];
-    context:.qpipe.job.flow_segment_live.sample[grid;mine`id];
-    rows:.qetl.segment.live_assign[.qpipe.job.flow_segment_live.segmentation;found;t,context;n];
+    seg:.qpipe.job.flow_segment_live.segmentation;
+    tape:.qpipe.job.flow_segment_live.books;
+    t:.qetl.segment.market.frame[seg;.qetl.segment.live_frame[grid;mine];tape];
+    / a trade with no market state is not assigned: the batch sets it aside, so assigning it here would assign what the batch never does
+    ready:.qetl.segment.market.known[seg;t;tape;n];
+    / the trades with no state still count in the volatility the curve is divided by, as the batch's incomplete trades do: they follow the ones assigned
+    unready:t where not ready;
+    mine:mine where ready;
+    t:t where ready;
+    n:count mine;
+    if[0=n; :0#.qetl.plant.published `flow_segment_live];
+    context:.qetl.segment.market.frame_blank[seg;.qpipe.job.flow_segment_live.sample[grid;mine`id]];
+    rows:.qetl.segment.live_assign_with[seg;found;(t,unready),context;n;tape];
     news:(null mine`seg) or (rows[`segment]<>mine`seg) or (rows[`model_id]<>mine`seg_model) or (rows[`complete] and rows[`horizons]>mine`seg_horizons);
     out:`source_time xasc rows where news;
     if[count out; .qpipe.job.flow_segment_live.publish[`flow_segment_live;out]];
@@ -235,6 +291,7 @@
 / @return nothing
 / @eg .qpipe.job.flow_segment_live.on_batch[`crypto_trade_markout;.qetl.segment.empty_long[]]
 .qpipe.job.flow_segment_live.on_batch:{[t;x]
+    if[t=`market_data; if[.qpipe.job.flow_segment_live.reads_market[]; .qpipe.job.flow_segment_live.take_books[x;.qpipe.job.flow_segment_live.now[]]]; :()];
     if[not t=`crypto_trade_markout; :()];
     now:.qpipe.job.flow_segment_live.now[];
     changed:.qpipe.job.flow_segment_live.refresh now;
@@ -292,5 +349,5 @@
     .qpipe.job.flow_segment_live.on_timer;
     .qpipe.job.flow_segment_live.kept;
     "trades in flight are lost at a restart: one whose horizons straddle it is assigned from the horizons that arrive after, its earlier rows stay published, and the job re-reads the stored models and starts the volatility sample afresh; the markouts themselves are in crypto_trade_markout, and flow_segment (hdb_flow_segment_backfill) holds the finished day's segments";
-    {[] .qpipe.job.flow_segment_live.refresh .qpipe.job.flow_segment_live.now[]; (::)};
+    {[] .qpipe.job.flow_segment_live.require_books[]; .qpipe.job.flow_segment_live.refresh .qpipe.job.flow_segment_live.now[]; (::)};
     "segments each public trade as its markouts arrive, by the newest stored flow model: the nearest centroid over the horizons that have come in, published when a trade's segment is first known, when a later horizon or a newer model changes it, and when its curve completes. On demand: it needs a stored model and crypto_trade_markout1 running")];

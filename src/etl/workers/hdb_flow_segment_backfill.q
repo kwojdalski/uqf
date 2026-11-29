@@ -33,12 +33,13 @@
 / @param markouts the window's markouts
 / @param fit_markouts the markouts of the fit window before it
 / @param window one row: range_from, range_to
+/ @param market_book the books of the market the trades were made into (empty unless the segmentation reads them)
 / @return the flow_segment rows of the window, empty when it holds no trades
 / @throws error when the window is too small to fit on (the source holds such a window back before it is run), or lib/ml is absent
-/ @eg count .qpipe.job.hdb_flow_segment_backfill.rows[0#.qetl.segment.empty_long[];0#.qetl.segment.empty_long[];([] range_from:enlist 2026.09.17D00:00:00; range_to:enlist 2026.09.18D00:00:00)]  ->  0
-.qpipe.job.hdb_flow_segment_backfill.rows:{[markouts;fit_markouts;window]
+/ @eg count .qpipe.job.hdb_flow_segment_backfill.rows[0#.qetl.segment.empty_long[];0#.qetl.segment.empty_long[];([] range_from:enlist 2026.09.17D00:00:00; range_to:enlist 2026.09.18D00:00:00);.qetl.segment.market.empty_tape[]]  ->  0
+.qpipe.job.hdb_flow_segment_backfill.rows:{[markouts;fit_markouts;window;market_book]
     if[(0=count window) or 0=count markouts; :.qetl.plant.shape `flow_segment];
-    (.qetl.segment.run[.qpipe.source.hdb_flow_segment.segmentation;fit_markouts;markouts;first window`range_from;first window`range_to])`rows}
+    (.qetl.segment.run_with[.qpipe.source.hdb_flow_segment.segmentation;fit_markouts;markouts;first window`range_from;first window`range_to;market_book])`rows}
 
 / Pin the segmentation's configuration durably, before the first window runs.
 / @return the snapshot id, as a one-item list
@@ -51,12 +52,13 @@
 / The window the transform's example is worked for.
 .qpipe.job.hdb_flow_segment_backfill.example_window:([] range_from:enlist 2026.09.17D00:00:00; range_to:enlist 2026.09.18D00:00:00)
 
-/ The example's inputs: the table's name -> six noise-free trades in the window, then 36 on the day before it, and the window.
+/ The example's inputs: the table's name -> six noise-free trades in the window, then 36 on the day before it, the window and no books (the example's
+/ segmentation reads no market).
 / @return the transform's inputs, in declared order
 / @eg count (.qpipe.job.hdb_flow_segment_backfill.example_inputs[])`fit_markouts  ->  144
 .qpipe.job.hdb_flow_segment_backfill.example_inputs:{[]
-    ((enlist (.qpipe.source.hdb_flow_segment.spec[])`input),`fit_markouts`window)!(
-        .qetl.segment.eg_markouts[2026.09.17D00:00:00;6];.qetl.segment.eg_markouts[2026.09.16D00:00:00;36];.qpipe.job.hdb_flow_segment_backfill.example_window)}
+    ((enlist (.qpipe.source.hdb_flow_segment.spec[])`input),`fit_markouts`window`market_book)!(
+        .qetl.segment.eg_markouts[2026.09.17D00:00:00;6];.qetl.segment.eg_markouts[2026.09.16D00:00:00;36];.qpipe.job.hdb_flow_segment_backfill.example_window;.qetl.segment.market.empty_tape[])}
 
 / What the example's window comes to, worked from the invented trades, which are exact: informed trades follow 1, 3, 6 and 10 bps at the four
 / horizons, spike ones 6, 4, 1 and 0, noise ones nothing, and the first-horizon dispersion of the fit window is 1.4826 x a median absolute
@@ -89,7 +91,7 @@
         1 1 1 -1 -1 -1f;(informed_end;0f;0f;informed_end;0f;0f);(informed_end;spike_peak;0f;informed_end;spike_peak;0f);1 0 0n 1 0 0n;6#model_id;6#spec`config_id)}
 
 .qetl.transform.define[`hdb_flow_segment_rows;`inputs`output`fn`examples!(
-    ((enlist (.qpipe.source.hdb_flow_segment.spec[])`input),`fit_markouts`window)!(.qetl.segment.empty_long[];.qetl.segment.empty_long[];([] range_from:`timestamp$(); range_to:`timestamp$()));
+    ((enlist (.qpipe.source.hdb_flow_segment.spec[])`input),`fit_markouts`window`market_book)!(.qetl.segment.empty_long[];.qetl.segment.empty_long[];([] range_from:`timestamp$(); range_to:`timestamp$());.qetl.segment.market.empty_tape[]);
     .qetl.plant.shape `flow_segment;
     .qpipe.job.hdb_flow_segment_backfill.rows;
     enlist `inputs`expected!(.qpipe.job.hdb_flow_segment_backfill.example_inputs[];.qpipe.job.hdb_flow_segment_backfill.example_rows[]))];
