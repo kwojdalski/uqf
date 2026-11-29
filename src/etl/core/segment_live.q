@@ -135,6 +135,8 @@
 .qetl.segment.live_features:{[name;model;t]
     spec:(.qetl.segment.def name)`spec;
     n:count t;
+    / no trades: one empty float vector per model column - a batch with nothing to assign is not an error
+    if[0=n; :(count model`columns)#enlist `float$()];
     ctx:`grid`grp`m`as_of!(model`grid;til n;n;0Wp);
     w:$[`notional~spec`weighting; t`notional; n#1f];
     step:.qetl.segment.feature_columns[t;ctx;w;enlist each til n;n#1j;spec`shrink];
