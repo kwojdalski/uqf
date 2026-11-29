@@ -22,7 +22,7 @@
 / boundary has markouts that read prices from inside the window.
 / .
 / A STORED MODEL is the fitted model's snapshot (config_snapshot.q, kind flow_model): write-once, digest-checked, read back with
-/ load_model. That is the small versioned table of centroids and standardisation a live job assigns from; a live job is a later step.
+/ load_model. That is the small versioned table of centroids and standardisation the live job assigns from (segment_live.q).
 
 \d .
 

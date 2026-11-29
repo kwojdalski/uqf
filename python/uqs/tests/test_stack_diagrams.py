@@ -37,6 +37,7 @@ BASE = 6050
 OMITTED: dict[str, dict[str, str]] = {
     "stack-topology.d2": {
         "demo_deals_feed1": "an on-demand example twin of deals_backfill1; it adds no new shape",
+        "flow_segment_live1": "on demand, reads crypto_trade_markout; flow-segmentation.md has it",
     },
     "stack-dataflow.d2": {
         # which process writes which TABLE through the tickerplant: a bounded
@@ -50,6 +51,7 @@ OMITTED: dict[str, dict[str, str]] = {
         "demo_deals_feed1": "an on-demand example twin of deals_backfill1; it adds no new shape",
         "tap1": "subscribes and logs; it writes no table",
         "alert_sink1": "an outbound sink - reads fx_limit_breach, writes no table",
+        "flow_segment_live1": "on demand, reads crypto_trade_markout; flow-segmentation.md has it",
     },
 }
 

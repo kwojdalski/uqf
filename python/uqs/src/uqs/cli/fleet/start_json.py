@@ -92,7 +92,11 @@ def launch(
         _die(exc)
     doc["output"] = ((result.stdout or "") + (result.stderr or "")).splitlines()
     if result.returncode:
-        emit({**doc, "ok": False, "exit_code": result.returncode})
+        # A refusal says why (#1882): the launcher's last line, which a
+        # failed torq.sh ends on, else its exit status alone.
+        last = next((line for line in reversed(doc["output"]) if line.strip()), "")
+        error = f"torq.sh {verb} exited {result.returncode}" + (f": {last}" if last else "")
+        emit({**doc, "ok": False, "exit_code": result.returncode, "error": error})
         raise typer.Exit(code=result.returncode)
     failed = start_check.confirm(
         _paths(),

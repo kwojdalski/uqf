@@ -11,6 +11,13 @@ whose `reads` are all tables its processes touch. They are derived from the
 workers' own declarations, run only when asked (a backfill is never started with
 the stack) and hold no plant connection (profiles.plant_slots).
 
+So is the live half of such a worker (#3045): an on-demand streaming job that
+subscribes to a table one of the runtime's workers `reads`, when everything it
+subscribes to is held. Flow segmentation's batch worker reads crypto_trade_markout
+from the HDB and its live job subscribes to it as it is published; the runtime that
+has the one has the other. It is never started with the stack, and no other
+on-demand job is in by it: exec_bars1 and the rest read tables no worker here reads.
+
 Installed sidecar bundles are in the runtimes their ledger entry names
 (#852, stack/runtime_bundles.py): with their dependencies in a runtime of one
 profile, and taken out of a runtime of every pipeline that does not name
@@ -82,7 +89,29 @@ def pipeline_procnames(runtime: Runtime) -> set[str] | None:
         [*profiles.PROFILES[runtime.profile], *sorted(included)],
         profiles.unfed_inputs([runtime.profile]),
     )
-    return streaming | {d.procname for d in bounded_workers(streaming)}
+    workers = bounded_workers(streaming)
+    return streaming | {d.procname for d in workers} | live_halves(streaming, workers)
+
+
+def live_halves(members: set[str], workers: list[Declaration]) -> set[str]:
+    """The on-demand streaming jobs that are the live half of one of `workers`.
+
+    A job is when it is not started with the stack, subscribes to a table a worker
+    reads from the HDB, and subscribes to nothing the runtime's processes do not
+    hold (so it can be fed there). A job already in `members` is not repeated.
+    """
+    inputs, outputs = inputs_by_process(), outputs_by_process()
+    held = {t for p in members for t in (*inputs.get(p, ()), *outputs.get(p, ()))}
+    read = {t for d in workers for t in d.reads}
+    return {
+        d.procname
+        for d in read_declarations(repo_root())
+        if d.kind is not PipelineKind.BACKFILL
+        and not d.start_with_all
+        and d.procname not in members
+        and set(d.subscribe_to) & read
+        and set(d.subscribe_to) <= held
+    }
 
 
 def bounded_workers(members: set[str]) -> list[Declaration]:
@@ -90,8 +119,7 @@ def bounded_workers(members: set[str]) -> list[Declaration]:
 
     A worker is in when it is the declared twin of a job in `members`, or when
     every table it `reads` is one those processes subscribe to or publish: it
-    reads only what the runtime holds, so it can run there and nowhere else
-    (flow segmentation has no live job, so no twin to name).
+    reads only what the runtime holds, so it can run there and nowhere else.
     """
     inputs, outputs = inputs_by_process(), outputs_by_process()
     held = {t for p in members for t in (*inputs.get(p, ()), *outputs.get(p, ()))}
