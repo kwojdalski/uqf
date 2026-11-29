@@ -332,19 +332,21 @@ jobs:
       - name: Install workspace dependencies
         run: uv sync --locked
       - name: Download PeachQ
-        # PeachQ is an MIT-licensed q, so unlike KDB-X a hosted runner can have one. v0.92.20261125 is an
-        # immutable release built from the commit scripts/peachq/pin.json pins, so local lanes test the same PeachQ.
+        # PeachQ is an MIT-licensed q, so unlike KDB-X a hosted runner can have one. The release tag is the
+        # "release" in scripts/peachq/pin.json, an immutable release built from the "commit" beside it, so local
+        # lanes test the same PeachQ. The tag is never written here (scripts/gates/policy/tool_pins.py fails it).
         if: ${{ !cancelled() }}
         shell: bash
         run: |
           set -euo pipefail
+          release="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["release"])' "$GITHUB_WORKSPACE/scripts/peachq/pin.json")"
           cd "$RUNNER_TEMP"
           mkdir peachq
-          curl -fsSL https://github.com/peachq-org/peachq/releases/download/v0.92.20261125/peachq-linux-x86_64.tar.gz | tar -xz -C peachq
+          curl -fsSL "https://github.com/peachq-org/peachq/releases/download/${release}/peachq-linux-x86_64.tar.gz" | tar -xz -C peachq
           printf 'exit 0\n' > peachq-smoke.q
           peachq/q peachq-smoke.q -q
           echo "PEACHQ_BIN=$RUNNER_TEMP/peachq/q" >> "$GITHUB_ENV"
-          echo "PeachQ: release v0.92.20261125" >> "$GITHUB_STEP_SUMMARY"
+          echo "PeachQ: release ${release}" >> "$GITHUB_STEP_SUMMARY"
       - name: Run the whole qUnit suite on PeachQ (blocking)
         # The q tests CI can hold a merge to. This runner has no KDB-X, so
         # scripts/peachq/full_suite.py runs every suite on PeachQ, over a copy
