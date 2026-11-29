@@ -103,4 +103,10 @@
 / to edit. Paths relative to the repository root, as strings, licences and notices included.
 .qetl.load.vendored:()
 
+/ Register vendored files a part of the tree loads, so a release carries them (.qetl.load.vendored).
+/ @param files paths relative to the repository root, as strings
+/ @return the vendored files registered so far, the given ones included once
+/ @eg .qetl.load.add_vendored[()]~.qetl.load.vendored  ->  1b
+.qetl.load.add_vendored:{[files] `.qetl.load.vendored set distinct .qetl.load.vendored,files; .qetl.load.vendored}
+
 \d .

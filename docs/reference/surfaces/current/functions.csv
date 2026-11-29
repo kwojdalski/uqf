@@ -681,6 +681,7 @@ qetl.kafka.topic,registry,dict,,
 qetl.livecheck,check,function,2,source window
 qetl.livecheck,redact,function,2,text cred
 qetl.livecheck,tls_off,dict,,
+qetl.load,add_vendored,function,1,files
 qetl.load,declarations,function,1,dirs
 qetl.load,declares,dict,,
 qetl.load,dir_files,function,1,dir

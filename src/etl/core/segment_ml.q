@@ -24,7 +24,7 @@
 / copy, then the files above. Registered, as it loads, with the vendored files the tree needs (.qetl.load.vendored), which the
 / release payload reads through the q facts - so a tree without flow segmentation ships no lib/ml, with nothing else to edit.
 .qetl.segment.ml.shipped:(.qetl.segment.ml.root,"/"),/:("LICENSE-ml";"NOTICE.md"),.qetl.segment.ml.files
-.qetl.load.vendored:distinct .qetl.load.vendored,.qetl.segment.ml.shipped
+.qetl.load.add_vendored .qetl.segment.ml.shipped;
 
 / The root the toolkit in this process was loaded from, empty before the first load.
 .qetl.segment.ml.loaded_from:""
