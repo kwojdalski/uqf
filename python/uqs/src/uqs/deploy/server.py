@@ -4,6 +4,7 @@ run as, what preflight finds, what the destination holds, and the lock."""
 from __future__ import annotations
 
 import json
+import time
 
 from uqs.deploy import preflight as checks
 from uqs.deploy.artifact import compatible
@@ -14,10 +15,10 @@ from uqs.deploy.config import (
     DeployError,
     redact,
 )
-from uqs.deploy.lock import Lock, describe, lost
+from uqs.deploy.lock import LOST_MARKER, Lock, describe, lost
 from uqs.deploy.python_runtime import PythonRuntime
 from uqs.deploy.q_runtime import QRuntime
-from uqs.deploy.remote import StepTimedOut, Transport, _checked, diagnostic, q, script
+from uqs.deploy.remote import Doubt, StepTimedOut, Transport, _checked, diagnostic, q, script
 from uqs.deploy.selection import Selection
 from uqs.deploy.torq_runtime import Runtime
 from uqs.interpreter import PEACHQ
@@ -30,9 +31,10 @@ log = get_logger()
 
 
 class _Watched:
-    """`remote`, telling the server's lock of a step that timed out on this
-    side, so the lock is kept when the run ends (#2979). Anything else is
-    `remote`'s own."""
+    """`remote`, telling the server's lock of a step this side stopped
+    waiting for - timed out, or interrupted by Ctrl-C - so the lock is kept
+    when the run ends, and a rollback does not race it (#2979). Anything
+    else is `remote`'s own."""
 
     def __init__(self, remote: Transport, server: Server) -> None:
         self._remote, self._server = remote, server
@@ -41,13 +43,21 @@ class _Watched:
         return getattr(self._remote, name)
 
     def run(self, script: str, timeout: int, stage: str, as_login: bool = False):
+        ends_by = time.time() + timeout
         try:
             return self._remote.run(script, timeout, stage, as_login=as_login)
-        except StepTimedOut:
+        except (StepTimedOut, KeyboardInterrupt) as exc:
             # the lock's own scripts only read and write the lock: none of
             # them can leave work behind on the server
             if stage != "lock":
-                self._server.locker.timed_out = stage
+                why = (
+                    "timed out on this side"
+                    if isinstance(exc, StepTimedOut)
+                    else "was interrupted (Ctrl-C) on this side"
+                )
+                # a fenced step is one that starts or stops processes or
+                # moves `current` (Lock.guard): what a rollback would race
+                self._server.locker.in_doubt = Doubt(stage, why, LOST_MARKER in script, ends_by)
             raise
 
     def put(self, local, remote_path: str, timeout: int, stage: str) -> None:

@@ -178,37 +178,53 @@ def _interrupt_at(remote: FakeRemote, *markers: str) -> None:
     setattr(remote, "run", run)  # noqa: B010 - an instance's own run, as a fake
 
 
-@pytest.mark.parametrize(
-    ("marker", "target_started"),
-    [
-        (".venv/bin/uqs stop rdb1 hdb1", False),  # current's stop
-        (".venv/bin/uqs start --profile fx", True),  # the target's start
-        ("uqs deploy verify --profile fx", True),  # the target's verify wait
-    ],
-)
-def test_an_interrupted_rollback_restores_current_and_goes_on(log_text, marker, target_started):
+def test_an_interrupted_rollback_restores_current_and_goes_on(log_text):
     """A Ctrl-C after current's stop used to go straight to releasing the
     lock: both releases down, and nothing said (#2175). As a push does
     (#1664), what the target started is stopped, current is started and
-    verified again, and the interruption goes on to the caller."""
+    verified again, and the interruption goes on to the caller - when the
+    step interrupted starts or stops nothing, here the target's verify wait."""
+    marker = "uqs deploy verify --profile fx"
     remote = _server()
     _interrupt_at(remote, marker)
     with pytest.raises(KeyboardInterrupt):
         rollback.rollback(_cfg(), remote)
     at = remote.index(marker)
     stop_target = f"cd /opt/uqf/releases/{OLD}\n", ".venv/bin/uqs stop rdb1 piggy1"
-    assert remote.ran(*stop_target) is target_started
     restart = remote.index(
         f"cd /opt/uqf/releases/{NEW}\n", ".venv/bin/uqs start --profile essential"
     )
     assert at < restart < remote.index("uqs deploy verify --profile essential")
-    if target_started:
-        assert remote.index(*stop_target) < restart, "the target is stopped first"
+    assert remote.index(*stop_target) < restart, "the target is stopped first"
     assert not remote.ran(".current.new"), "current never moves"
-    assert remote.ran("rm -rf /opt/uqf/deploy.lock"), "the lock is released"
+    # the verify may still be running on the server: the lock is kept (#2979)
+    assert not remote.ran("rm -rf /opt/uqf/deploy.lock"), "the lock is kept"
     said = log_text()
     assert "INTERRUPTED" in said and f"release {NEW} restored" in said
     assert f"current still names {NEW}" in said
+    assert "deploy.lock is kept: the rollback step was interrupted (Ctrl-C)" in said
+
+
+@pytest.mark.parametrize(
+    "marker",
+    [".venv/bin/uqs stop rdb1 hdb1", ".venv/bin/uqs start --profile fx"],  # current's / target's
+)
+def test_an_interrupted_stop_or_start_is_not_restored_over(log_text, marker):
+    """Ctrl-C ends the local ssh, not the stop or start on the server: a
+    restore would stop and start the same processes beside it. So none runs,
+    the lock is kept, and the log says when the step ends and how to check
+    (#2979)."""
+    remote = _server()
+    _interrupt_at(remote, marker)
+    with pytest.raises(KeyboardInterrupt):
+        rollback.rollback(_cfg(), remote)
+    after = remote.scripts[remote.index(marker) + 1 :]
+    assert not any("uqs start" in s or "uqs stop" in s for _, s in after), "nothing restored"
+    assert not remote.ran(".current.new")
+    assert not remote.ran("rm -rf /opt/uqf/deploy.lock"), "the lock is kept"
+    said = log_text()
+    assert "rollback NOT restored: not rolled back: the rollback step was interrupted" in said
+    assert "pgrep -af 'timeout -k 10 '" in said and "rm -r /opt/uqf/deploy.lock" in said
 
 
 def test_an_interrupted_rollback_whose_restore_fails_says_nothing_runs(log_text):
@@ -229,7 +245,7 @@ def test_a_second_interrupt_while_current_is_restored_says_nothing_may_run(log_t
     _interrupt_at(remote, "uqs deploy verify --profile fx", "uqs deploy verify --profile essential")
     with pytest.raises(KeyboardInterrupt):
         rollback.rollback(_cfg(), remote)
-    assert not remote.ran(".current.new") and remote.ran("rm -rf /opt/uqf/deploy.lock")
+    assert not remote.ran(".current.new") and not remote.ran("rm -rf /opt/uqf/deploy.lock")
     said = log_text()
     assert "interrupted again while restoring" in said
     assert f"current still names {NEW}, but neither release may be running" in said
@@ -244,7 +260,7 @@ def test_an_interrupt_while_current_moves_leaves_the_verified_target_running(log
         rollback.rollback(_cfg(), remote)
     assert not remote.ran(".venv/bin/uqs stop rdb1 piggy1"), "the target keeps running"
     assert not remote.ran(".venv/bin/uqs start --profile essential")
-    assert remote.ran("rm -rf /opt/uqf/deploy.lock")
+    assert not remote.ran("rm -rf /opt/uqf/deploy.lock"), "the move may still be running"
     said = log_text()
     assert f"release {OLD}'s processes are running and verified" in said
     assert f"current names {NEW}" in said, "the fake's readlink still answers NEW"

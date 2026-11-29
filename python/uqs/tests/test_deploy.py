@@ -1104,15 +1104,15 @@ class InterruptedAfterActivation(FakeRemote):
 
 
 @pytest.mark.parametrize(
-    ("marker", "exc"),
+    ("marker", "exc", "kept"),
     [
-        ("/heartbeat; fi", KeyboardInterrupt()),  # the beat before the prune
-        ("import json, os, sys", KeyboardInterrupt()),  # listing the releases
-        ("rm -rf /opt/uqf/releases/2026100", KeyboardInterrupt()),  # removing them
-        ("rm -rf /opt/uqf/releases/2026100", RuntimeError("a bug")),
+        ("/heartbeat; fi", KeyboardInterrupt(), False),  # the beat before the prune
+        ("import json, os, sys", KeyboardInterrupt(), True),  # listing the releases
+        ("rm -rf /opt/uqf/releases/2026100", KeyboardInterrupt(), True),  # removing them
+        ("rm -rf /opt/uqf/releases/2026100", RuntimeError("a bug"), False),
     ],
 )
-def test_an_interrupted_prune_never_undoes_a_deployment_that_succeeded(tmp_path, marker, exc):
+def test_an_interrupted_prune_never_undoes_a_deployment_that_succeeded(tmp_path, marker, exc, kept):
     """Once `current` has moved, the push has succeeded: an interrupt in the
     prune used to stop the new, current release and start the old one,
     leaving `current` on the new release and a report saying otherwise (#2174)."""
@@ -1152,7 +1152,10 @@ def test_an_interrupted_prune_never_undoes_a_deployment_that_succeeded(tmp_path,
     assert remote.stage("rollback") == []
     assert sum(".current.new" in s for _, s in remote.scripts) == 1, "current moved once"
     assert not any("uqs stop" in s for st, s in remote.scripts if st != "restart")
-    assert remote.scripts[-1][0] == "lock", "the lock is still released"
+    # Ctrl-C inside a remote step leaves it maybe running there: the lock is
+    # kept (#2979); a beat, or a bug on this side, leaves nothing behind
+    released = any("rm -rf /opt/uqf/deploy.lock" in s for st, s in remote.scripts if st == "lock")
+    assert released != kept
     written = [s for _, s in remote.scripts if '"pruned"' in s and '"interrupted"' in s]
     assert written and '"status": "deployed"' in written[-1], "the server's report agrees"
     text = render(report)

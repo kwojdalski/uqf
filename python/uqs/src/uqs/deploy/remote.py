@@ -4,15 +4,22 @@ Killing the local ssh - its timeout, or Ctrl-C - does not end the command on
 the server: without a terminal, sshd sends it no hangup. So each script runs
 under the server's own `timeout` (which preflight already requires), set to
 end it, the KILL grace included, before this side gives up waiting (#2979).
-A step this side still times out on raises StepTimedOut, and the lock is
-kept: the server may not have seen the end of it."""
+A step this side still times out on raises StepTimedOut; one Ctrl-C
+interrupts goes on as KeyboardInterrupt. Either way the step is in doubt
+(Doubt): the server may still be running it, so the lock is kept, and a
+step that starts or stops processes is not rolled back over.
+
+A server without `timeout` (GNU coreutils) - macOS has none - is refused by
+name rather than run unbounded: every step fails there, and says why."""
 
 from __future__ import annotations
 
 import re
 import shlex
 import subprocess
+import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
@@ -25,6 +32,56 @@ KILL_AFTER = 10
 #: What the server's limit leaves of the client's, past the connection and
 #: the KILL grace: sshd starting the shell, sudo -i's login.
 SLACK = 5
+
+
+#: How the operator finds a step still running on the server: every step's
+#: argv starts with this (#2979).
+STEP_PATTERN = f"timeout -k {KILL_AFTER} "
+
+#: What a server without `timeout` says when ssh_argv's wrapper runs.
+NO_TIMEOUT = re.compile(r"timeout: (command )?not found|timeout: No such file")
+
+
+@dataclass(frozen=True)
+class Doubt:
+    """A remote step this side stopped waiting for - it timed out here, or
+    Ctrl-C interrupted it - so the server may still be running it (#2979).
+
+    `destructive` is a step that starts or stops processes or moves
+    `current` (a fenced one, lock.guard): a rollback would race it, so none
+    runs. Any other step - a transfer, prepare, smoke, a verify - touches
+    neither, so a rollback does not race it and still runs. The lock is
+    kept either way: a step that ends later than this run must not overlap
+    the next one. `ends_by` is when the server has ended it at the latest:
+    its own limit is shorter than this side's wait."""
+
+    stage: str
+    why: str
+    destructive: bool
+    ends_by: float
+
+    def kept(self, host: str, lock: str) -> str:
+        """What the operator is told when the lock is kept."""
+        return (
+            f"{lock} is kept: the {self.stage} step {self.why}, and the server may still be "
+            f"running it - it ends it by {_clock(self.ends_by)} at the latest. Check with "
+            f"`ssh {host} pgrep -af {q(STEP_PATTERN)}`; once that lists no step, remove the "
+            f"lock with `ssh {host} rm -r {q(lock)}` - or, once its holder's stale_after has "
+            "passed, pass --override break-lock --reason REASON to the next push or rollback"
+        )
+
+    def not_rolled_back(self) -> str:
+        """The report's rollback field, for a destructive step in doubt."""
+        return (
+            f"not rolled back: the {self.stage} step {self.why} and may still be starting or "
+            f"stopping processes on the server until {_clock(self.ends_by)}, so a rollback "
+            "would race it - once it has ended, `uqs deploy status` shows what runs, and what "
+            "is down is started by hand or by the next push"
+        )
+
+
+def _clock(at: float) -> str:
+    return time.strftime("%H:%M:%S", time.localtime(at))
 
 
 class StepTimedOut(DeployError):
@@ -95,7 +152,7 @@ class Remote:
         self, script: str, timeout: int, stage: str, as_login: bool = False
     ) -> subprocess.CompletedProcess:
         try:
-            return self.runner(
+            r = self.runner(
                 self.ssh_argv(as_login, timeout),
                 input=script,
                 capture_output=True,
@@ -111,6 +168,14 @@ class Remote:
             ) from None
         except OSError as exc:
             raise DeployError(stage, f"could not run ssh: {exc}") from None
+        if r.returncode == 127 and NO_TIMEOUT.search(r.stderr or ""):
+            raise DeployError(
+                stage,
+                f"{self.host} has no `timeout` (GNU coreutils), which every deploy step runs "
+                "under so that it ends on the server before this side stops waiting (#2979) - "
+                "install coreutils there; a server without it (macOS) is not supported",
+            )
+        return r
 
     def put(self, local: Path, remote_path: str, timeout: int, stage: str) -> None:
         argv = ["scp", "-q", *self.options, str(local), f"{self.host}:{remote_path}"]

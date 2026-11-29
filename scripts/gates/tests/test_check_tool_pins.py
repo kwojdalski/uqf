@@ -149,8 +149,30 @@ def test_pinned_reads_the_authority():
 def test_the_check_fails_with_each_disagreement_on_stderr(capsys, tmp_path):
     files = dict(PRE_COMMIT_COPIES)
     files["scripts/dev/kdbx_attestation.py"] = 'PRE_COMMIT = "pre-commit==4.0.0"\n'
-    root = _tree(tmp_path, {**files, "src/.keep": ""})
+    root = _tree(
+        tmp_path, {**files, "src/.keep": "", "scripts/peachq/pin.json": '{"release": "v1.2.3"}'}
+    )
     rc = check.main(["tool-pins", "--root", str(root)])
     out, err = capsys.readouterr()
     assert rc == 1 and out == ""
     assert "scripts/dev/kdbx_attestation.py:1: pre-commit '4.0.0', but its authority" in err
+
+
+def test_a_workflow_naming_a_peachq_tag_literally_fails(tmp_path):
+    root = _tree(
+        tmp_path,
+        {
+            "scripts/peachq/pin.json": '{"commit": "abc", "release": "v1.2.3"}',
+            ".github/workflows/ci.yml": "- run: curl .../peachq/releases/download/v1.2.3/q.tgz\n",
+        },
+    )
+    assert tp.peachq_problems(root) == [
+        ".github/workflows/ci.yml:1: names a PeachQ tag literally - read the "
+        '"release" in scripts/peachq/pin.json instead'
+    ]
+
+
+def test_a_pin_without_a_release_tag_fails(tmp_path):
+    root = _tree(tmp_path, {"scripts/peachq/pin.json": '{"commit": "abc"}'})
+    assert len(tp.peachq_problems(root)) == 1
+    assert 'no "release" tag' in tp.peachq_problems(root)[0]

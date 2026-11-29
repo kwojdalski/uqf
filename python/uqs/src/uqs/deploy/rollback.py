@@ -169,7 +169,12 @@ def rollback(
         # restore a target that fails to verify gets, then the exception goes
         # on to the caller - as a push does (#1664, #2175).
         # Not once the lock is another run's: restoring would act beside it (#2978).
-        if reached and not isinstance(exc, LockLost):
+        # Nor restoring over a stop or start that may still be running on the
+        # server: it would race it. The lock is kept, and the operator told (#2979).
+        doubt = dep.locker.in_doubt
+        if reached in ("stop", "start") and doubt is not None and doubt.destructive:
+            log.error("rollback NOT restored: {}", doubt.not_rolled_back())
+        elif reached and not isinstance(exc, LockLost):
             _recover(dep, plan, now, then, reached, exc)
         raise
     finally:

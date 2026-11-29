@@ -25,6 +25,13 @@ Not here, because each already has one home that the others read: qlinter
 (.qlinter-version), d2 (diagrams.py's D2_VERSION) and PeachQ
 (scripts/peachq/pin.json). Action SHAs are pinned per use on purpose.
 
+PeachQ's pin.json holds both the "commit" and the "release" tag of the tarball
+CI downloads; the workflow reads the tag from it, and `peachq_problems` fails
+a workflow that names a PeachQ tag literally. That the tag resolves to the
+commit is NOT checked: it needs GitHub, and a gate stays offline. Whoever bumps
+the pin confirms the release's target commit by hand
+(`gh release view TAG --repo peachq-org/peachq --json targetCommitish`).
+
 A copy that disappears fails the rule too, unless it is marked optional (a
 passing mention in an agent's notes): a site that stopped matching - a step
 reworded, a file moved - would otherwise drop out of the comparison silently,
@@ -220,10 +227,35 @@ def copies(root: Path, pin: Pin) -> tuple[list[Copy], list[Site]]:
     return list(found.values()), empty
 
 
+_PEACHQ_TAG = re.compile(r"\bv\d+\.\d+\.\d+")
+_RELEASE = re.compile(r"v\d+\.\d+\.\d+")
+
+
+def peachq_problems(root: Path) -> list[str]:
+    """pin.json records a release tag, and no workflow line about PeachQ
+    names a tag of its own: the one copy is the file the step reads."""
+    out: list[str] = []
+    pin_file = root / "scripts/peachq/pin.json"
+    if not pin_file.is_file():
+        return [f"{pin_file.relative_to(root)}: missing - it is PeachQ's one pin"]
+    release = json.loads(pin_file.read_text(encoding="utf-8")).get("release")
+    if not isinstance(release, str) or not _RELEASE.fullmatch(release):
+        out.append(f'{pin_file.relative_to(root)}: no "release" tag beside the commit')
+    for path in _files(root, ".github/workflows/*.yml"):
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if "peachq" in line.lower() and _PEACHQ_TAG.search(line):
+                out.append(
+                    f"{path.relative_to(root)}:{n}: names a PeachQ tag literally - read the "
+                    '"release" in scripts/peachq/pin.json instead'
+                )
+    return out
+
+
 def problems(root: Path, pins: tuple[Pin, ...] = PINS) -> list[str]:
     """One line per copy that disagrees with its authority, naming both by
-    file and line, and one per required site that holds no copy."""
-    out: list[str] = []
+    file and line, and one per required site that holds no copy. The default
+    pin list also runs `peachq_problems`."""
+    out: list[str] = peachq_problems(root) if pins is PINS else []
     for pin in pins:
         found, empty = copies(root, pin)
         for site in empty:
