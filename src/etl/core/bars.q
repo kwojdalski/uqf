@@ -60,8 +60,9 @@
 .qetl.job.stream.bars.required_keys:`events`transform`outputs`width`lateness`period
 
 / What it may declare besides: the grouping columns (default `sym) and the
-/ column the window is read from (default `time).
-.qetl.job.stream.bars.optional_keys:`procname`by`event_time,.qetl.job.stream.passthrough_keys
+/ column the window is read from (default `time), and when end of day closes (default `close, every window of
+/ the day that ended; `lateness keeps a window open until its end plus the lateness, for a job whose rows land after the roll).
+.qetl.job.stream.bars.optional_keys:`procname`by`event_time`end_of_day,.qetl.job.stream.passthrough_keys
 
 / What define installs in .qpipe.job.<name>: pending (rows of windows still
 / open), closed (windows published, until their lateness has passed on the log clock),
@@ -118,10 +119,11 @@
     if[1<>count t`inputs; 'who,"'s transform takes ",string[count t`inputs]," inputs - it takes one: the events plus bar_start"];
     .qetl.job.stream.refuse_output_mismatch[who;decl`outputs;t`output];
     if[`by in key decl; .qetl.declared.require_symbols[who;`by;decl`by;"the grouping columns"]];
-    d:`by`event_time!(enlist `sym;`time);
+    d:`by`event_time`end_of_day!(enlist `sym;`time;`close);
     d:d,decl,enlist[`by]!enlist (),$[`by in key decl; decl`by; `sym];
     in_cols:cols first value t`inputs;
     if[not -11h=type d`event_time; 'who,"'s event_time must be one column name, a symbol"];
+    if[not d[`end_of_day] in `close`lateness; 'who,"'s end_of_day must be `close or `lateness"];
     needs:distinct d[`by],(d`event_time),`bar_start;
     if[count lacks:needs except in_cols;
         'who,"'s transform input carries no ",(", " sv string lacks)];
@@ -265,7 +267,12 @@
 / @return the number of bars published
 / @eg .qpipe.job.exec_bars.on_endofday 2026.10.09
 .qetl.job.stream.bars.end_of_day:{[name;dt]
-    .qetl.job.stream.bars.close_windows[name;{[before;p] p[`bar_start]<before}[`timestamp$dt+1]]}
+    d:.qetl.job.stream.bars.def[name];
+    / `lateness: a source-clocked job whose plant stamps a row only after its event (a trade's furthest horizon) gets
+    / rows of the day's last seconds after the roll; the lateness lets them amend their window, and the timer closes it.
+    hold:$[`lateness=d`end_of_day; d`lateness; 0D];
+    roll:`timestamp$dt+1;
+    .qetl.job.stream.bars.close_windows[name;{[roll;w;hold;p] (p[`bar_start]+w+hold)<=roll}[roll;d`width;hold]]}
 
 \d .
 

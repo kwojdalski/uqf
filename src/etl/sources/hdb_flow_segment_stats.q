@@ -51,8 +51,32 @@
         confidence:0.25 0.75 0.6 0.5; n_trades:1 1 1 1; notional:1 3 4 2f;
         curve_end:1 3 5 9f; curve_peak:2 4 6 10f; curve_retain:0.5 0.5 1 0.25; model_id:`m`m`m`m; config_id:`c`c`c`c)}
 
+/ The worker whose coverage of flow_segment this twin reads (hdb_flow_segment_backfill writes the table, window by window).
+.qpipe.source.hdb_flow_segment_stats.upstream:`hdb_flow_segment_backfill
+
+/ The worker that runs on this source, whose run's range and release the hook reads.
+.qpipe.source.hdb_flow_segment_stats.reader:`hdb_flow_segment_stats_backfill
+
+/ How far flow_segment is written, from where the ledger says hdb_flow_segment_backfill has covered it: the end of the contiguous coverage that
+/ holds the run's range_from, at the run's source_version (the two workers are run at one release; coverage under one release says nothing of
+/ another). A window past it is not claimed: flow_segment is written by ANOTHER worker, so the hour might be empty for want of it, and a claim
+/ is permanent. The ledger is the only thing that knows - the HDB cannot tell an hour never segmented from one with no trades. Nothing
+/ covered from range_from, or no run in progress, is nothing complete. The handle is not used: the answer is the local ledger's.
+/ @param h the HDB's handle (unused)
+/ @return the exclusive instant through which flow_segment is written; -0Wp when nothing from the run's start is
+/ @eg type .qpipe.source.hdb_flow_segment_stats.complete_through  ->  100h
+.qpipe.source.hdb_flow_segment_stats.complete_through:{[h]
+    w:.qpipe.source.hdb_flow_segment_stats.upstream;
+    if[not w in .qetl.job.bounded.defined[]; :-0Wp];
+    s:.qetl.job.bounded.spec .qpipe.source.hdb_flow_segment_stats.reader;
+    if[null s`range_from; :-0Wp];
+    c:.qetl.job.bounded.def w;
+    iv:.qetl.coverage.intervals[c`dataset;c`partition;s`source_version;.z.p];
+    iv:select from iv where range_from<=s`range_from, range_to>s`range_from;
+    $[0=count iv; -0Wp; first iv`range_to]}
+
 .qetl.source.define[.qpipe.source.hdb_flow_segment_stats.source_name;
-    `source`table_name`time_column`row_key`columns`types`query`fixture`tz!
-    (.qpipe.source.hdb_flow_segment_stats.source_name;`flow_segment;.qpipe.source.hdb_flow_segment_stats.time_column;.qpipe.source.hdb_flow_segment_stats.row_key;.qpipe.source.hdb_flow_segment_stats.columns;.qpipe.source.hdb_flow_segment_stats.types;.qpipe.source.hdb_flow_segment_stats.query;.qpipe.source.hdb_flow_segment_stats.fixture;.qpipe.source.hdb_flow_segment_stats.tz)];
+    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`complete_through!
+    (.qpipe.source.hdb_flow_segment_stats.source_name;`flow_segment;.qpipe.source.hdb_flow_segment_stats.time_column;.qpipe.source.hdb_flow_segment_stats.row_key;.qpipe.source.hdb_flow_segment_stats.columns;.qpipe.source.hdb_flow_segment_stats.types;.qpipe.source.hdb_flow_segment_stats.query;.qpipe.source.hdb_flow_segment_stats.fixture;.qpipe.source.hdb_flow_segment_stats.tz;.qpipe.source.hdb_flow_segment_stats.complete_through)];
 
 \d .

@@ -17,7 +17,6 @@
 .qt.qpipe.job.hdb_flow_segment_stats_backfill.setUp_fresh:{[]
     .qt.support.reset_coverage_ledger[];
     .qetl.cfg.reset[];
-    .qetl.cfg.set_layers[(enlist `on_conflict)!enlist "replace";()!();()!()];
     setenv[`UQF_DRY_RUN;""];
     setenv[`UQF_SOURCE_CRED_HDB_FLOW_SEGMENT_STATS;""];
     .qetl.job.bounded.state.release_lock `hdb_flow_segment_stats_backfill;
@@ -36,6 +35,21 @@
     .qunit.assertEquals[c`bar_start;2026.09.17D10:00 2026.09.17D10:00 2026.09.17D10:05;"the 10:00 and 10:05 intervals' cells"];
     .qunit.assertEquals[c`time;c[`bar_start]+0D00:05;"each stamped at its interval's end"];
     .qunit.assertEquals[c`entities;2 1 1;"the fixture's four trades"]};
+
+/ BATCH-4: the live job's cells carry the LIVE model, the twin's the model flow_segment was fitted with, so the two never share a key. The worker's
+/ own on_conflict (no override) must clear the window's cells whatever their model, or `uqs segment show` counts every trade twice.
+.qt.qpipe.job.hdb_flow_segment_stats_backfill.test_the_twin_replaces_the_live_jobs_cells_of_its_window:{[t]
+    .qunit.assertEquals[.qetl.job.bounded.on_conflict `hdb_flow_segment_stats_backfill;`replace;"declared, not left to a config layer"];
+    live:update model_id:`L from .qetl.transform.apply[`flow_segment_stats_twin;enlist[`segment_rows]!enlist .qpipe.source.hdb_flow_segment_stats.fixture[]];
+    `flow_segment_stats set live;
+    .qpipe.job.hdb_flow_segment_stats_backfill.init[.qt.qpipe.job.hdb_flow_segment_stats_backfill.spec_for[`v1;2026.09.17D10:00;2026.09.17D11:00]];
+    r:.qpipe.job.hdb_flow_segment_stats_backfill.run[];
+    c:get `flow_segment_stats;
+    .qunit.assertEquals[r`state;`completed;"the window ran"];
+    .qunit.assertEquals[distinct c`model_id;enlist `m;"the live model's cells are gone, the twin's are the only ones"];
+    .qunit.assertEquals[sum c`entities;4;"the fixture's four trades, each counted once"];
+    s:.qetl.segment.tools.summed[`public_trade_curve;update config_id:.qetl.segment.config_id[`public_trade_curve] from c;20];
+    .qunit.assertEquals[(s`entities;s`notional);(4;10f);"what `uqs segment show` reports: four trades, notional ten"]};
 
 .qt.qpipe.job.hdb_flow_segment_stats_backfill.test_an_unaligned_range_is_refused:{[t]
     .qunit.assertThrows[{.qpipe.job.hdb_flow_segment_stats_backfill.init x};
@@ -79,3 +93,27 @@
     .qunit.assertEquals[cols r;.qpipe.source.hdb_flow_segment_stats.columns;"the source's columns, no date"];
     .qunit.assertEquals[type each r`venue`label;11 11h;"the enumerations arrive as plain symbols"];
     .qunit.assertTrue[.qetl.source.validate[`hdb_flow_segment_stats;r];"the live rows satisfy the source's contract"]};
+
+/ BATCH-6: flow_segment is written by another worker, window by window. The twin may be planned only as far as that worker's ledger claims, or an
+/ hour flow_segment does not hold yet completes empty and, the claim being permanent, is never filled.
+.qt.qpipe.job.hdb_flow_segment_stats_backfill.test_the_twin_is_planned_only_as_far_as_flow_segment_is_covered:{[t]
+    .qpipe.job.hdb_flow_segment_stats_backfill.init[.qt.qpipe.job.hdb_flow_segment_stats_backfill.spec_for[`v1;2026.09.17D10:00;2026.09.17D12:00]];
+    ct:{.qpipe.source.hdb_flow_segment_stats.complete_through 1i};
+    up:.qetl.job.bounded.def `hdb_flow_segment_backfill;
+    v:(.qetl.job.bounded.spec `hdb_flow_segment_stats_backfill)`source_version;  / the run's release as the ledger sees it (tagged on the fixture)
+    .qunit.assertEquals[ct[];-0Wp;"nothing of flow_segment is covered: nothing is complete"];
+    .qunit.assertEquals[.qetl.source.clip_to_complete[`hdb_flow_segment_stats_backfill;`hdb_flow_segment_stats;1i;1b;2026.09.17D12:00];-0Wp;"so a live plan is clipped to nothing, and the hours stay uncovered"];
+    .qetl.coverage.stage_completion[up`dataset;up`partition;v;2026.09.17D10:00;2026.09.17D11:00;5];
+    .qunit.assertEquals[ct[];2026.09.17D11:00:00;"flow_segment covered to 11:00"];
+    .qetl.coverage.stage_completion[up`dataset;up`partition;v;2026.09.17D11:00;2026.09.17D12:00;5];
+    .qunit.assertEquals[ct[];2026.09.17D12:00:00;"and the next window extends it: the run's later call fills the rest"];
+    .qetl.coverage.stage_completion[up`dataset;up`partition;`other;2026.09.17D12:00;2026.09.17D13:00;5];
+    .qunit.assertEquals[ct[];2026.09.17D12:00:00;"another release's coverage is not merged in"]};
+
+.qt.qpipe.job.hdb_flow_segment_stats_backfill.test_a_gap_in_flow_segments_coverage_stops_the_bound:{[t]
+    .qpipe.job.hdb_flow_segment_stats_backfill.init[.qt.qpipe.job.hdb_flow_segment_stats_backfill.spec_for[`v1;2026.09.17D10:00;2026.09.17D13:00]];
+    up:.qetl.job.bounded.def `hdb_flow_segment_backfill;
+    v:(.qetl.job.bounded.spec `hdb_flow_segment_stats_backfill)`source_version;  / the run's release as the ledger sees it (tagged on the fixture)
+    .qetl.coverage.stage_completion[up`dataset;up`partition;v;2026.09.17D10:00;2026.09.17D11:00;5];
+    .qetl.coverage.stage_completion[up`dataset;up`partition;v;2026.09.17D12:00;2026.09.17D13:00;5];
+    .qunit.assertEquals[.qpipe.source.hdb_flow_segment_stats.complete_through 1i;2026.09.17D11:00:00;"11:00 to 12:00 was never segmented: the bound stops at the gap"]};
