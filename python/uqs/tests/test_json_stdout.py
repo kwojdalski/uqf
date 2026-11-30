@@ -172,8 +172,9 @@ CASES: dict[str, tuple[list[str], str]] = {
     "job runs audit": (["job", "runs", "audit", "d", "--from", "bad", "--to", "2024-01-02"], "bad"),
     "data snapshot show": (["data", "snapshot", "show", "not an id"], "is not a snapshot id"),
     "segment show": (["segment", "show", "x", "--from", "bad", "--to", "2024-01-02"], "bad"),
-    "segment model show": (["segment", "model", "show", "Bad-Id"], "is not a model id"),
-    "segment model diff": (["segment", "model", "diff", "Bad-Id", "x"], "is not a model id"),
+    # an id reaches q as data, so the offline refusal is an empty one (#3063)
+    "segment model show": (["segment", "model", "show", ""], "no model id given"),
+    "segment model diff": (["segment", "model", "diff", "", "x"], "no model id given"),
     # #2033: two sides that are one, refused before anything is reached
     "data diff": (
         [

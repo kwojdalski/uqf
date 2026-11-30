@@ -206,6 +206,16 @@
     f:.qetl.segment.tools.cells[{[m] '"access denied"};2026.09.17D00:00:00;2026.09.18D00:00:00];
     .qunit.assertTrue[f[`reason] like "reading the HDB through the gateway failed: access denied";"a refusal, named"]};
 
+/ An HDB without the table, an RDB with it (a stack before the table's first end of day): the RDB alone, and the HDB named as the tier
+/ not read - `rdb` never comes with an empty reason (#3063).
+.qt.qetl.segment.tools.test_an_hdb_without_the_table_is_named_as_the_tier_not_read:{[t]
+    `.qt.qetl.segment.tools.hdb_cells set ();
+    `flow_segment_stats set .qt.qetl.segment.tools.stamped[];
+    c:.qetl.segment.tools.cells[.qt.qetl.segment.tools.gw;2026.09.17D00:00:00;2026.09.18D00:00:00];
+    delete flow_segment_stats from `.;
+    .qunit.assertEquals[c`tiers`reason;(enlist `rdb;"the HDB holds no flow_segment_stats table");"the RDB alone, and why"];
+    .qunit.assertEquals[count c`rows;3;"the RDB's cells stamped after the HDB's newest partition"]};
+
 / --- the segmentations and a stored model ----------------------------------------------------------------------------------------------
 
 .qt.qetl.segment.tools.test_a_listing_names_the_models_stored_for_each_segmentation:{[t]
@@ -232,7 +242,8 @@
 .qt.qetl.segment.tools.test_an_id_of_another_kind_of_snapshot_is_refused:{[t]
     .qetl.snapshot.record_as[`markout_eg;`markout;enlist[`a]!enlist 1;`test;"not a model"];
     .qunit.assertThrows[.qetl.segment.tools.model;`markout_eg;"segment: markout_eg is a markout snapshot, not a fitted model*";"by kind"];
-    .qunit.assertThrows[.qetl.segment.tools.model;`flow_model_absent;"snapshot: flow_model_absent is not recorded*";"an id never stored"];
+    .qunit.assertThrows[.qetl.segment.tools.model;`flow_model_absent;"segment: flow_model_absent is no stored model - see `uqs segment list`*";
+        "an id never stored, refused in a model's words (#3063)"];
     .qunit.assertThrows[.qetl.segment.tools.model;"text";"segment: a model id is a non-null symbol*";"not a symbol"]};
 
 .qt.qetl.segment.tools.test_two_stored_models_are_compared_by_id:{[t]
