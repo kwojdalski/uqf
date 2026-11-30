@@ -48,3 +48,38 @@ def test_the_entry_survives_a_round_trip_through_the_entries_file(tmp_path):
 def test_the_guide_prints_the_command_this_module_declares():
     guide = (REPO / "docs/guides/flow-segmentation.md").read_text()
     assert refit.add_command() in guide, "the guide's `uqs cron add` line is the declaration"
+
+
+class _Launched(Exception):
+    """Raised where the backfill would start its worker: every check before it passed."""
+
+
+def test_every_backfill_the_guide_prints_runs_as_typed(monkeypatch):
+    """The guide's backfill lines were refused as written - no --source-version for
+    workers that declare no default, and one without the runtime that holds its worker
+    (#3063). Each is run through the CLI up to the point it would start the worker."""
+    import shlex
+    import sys
+
+    from typer.testing import CliRunner
+
+    from uqs import cli
+    from uqs.cli.job import backfill as job_backfill
+
+    def launched(*_args, **_kwargs):
+        raise _Launched
+
+    monkeypatch.setattr(job_backfill.stack_backfill, "start", launched)
+    monkeypatch.setattr(job_backfill.stack_once, "refuse_if_running", lambda *a, **k: None)
+    guide = (REPO / "docs/guides/flow-segmentation.md").read_text()
+    lines = [  # the `uqs cron add` line is the refit's, held above
+        ln
+        for ln in guide.splitlines()
+        if ln.startswith("uqs ") and " job backfill " in ln and not ln.startswith("uqs cron")
+    ]
+    assert len(lines) == 2, lines
+    for line in lines:
+        argv = shlex.split(line)[1:]
+        monkeypatch.setattr(sys, "argv", ["uqs", *argv])
+        result = CliRunner().invoke(cli.app, argv)
+        assert isinstance(result.exception, _Launched), (line, result.output)

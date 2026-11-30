@@ -14,7 +14,7 @@ from typing import Annotated
 
 import typer
 
-from uqs.cli.common import completion
+from uqs.cli.common import completion, safety
 from uqs.cli.common.json_out import json_opt
 from uqs.cli.common.safety import ConfirmsOnServer
 from uqs.cli.common.shared import _die, data_app
@@ -27,8 +27,9 @@ from uqs.stack.hdb_alter import Request
 CLEAR_ATTRIBUTE = "none"
 
 AlterJson = json_opt(
-    '{"ok", "hdb", "resolved_from", "ssh", "warnings", "plan", "result"} - plan and result '
-    "are hdb/alter.q's own: partitions, shapes, steps, journal, final_check"
+    '{"ok", "hdb", "resolved_from", "ssh", "warnings", "plan", "result", "overrides", '
+    '"overrides_log"} - plan and result are what hdb/alter.q reports: partitions, shapes, '
+    "steps, journal, final_check; overrides are the waivers given, as data check reports them"
 )
 
 
@@ -77,6 +78,8 @@ def hdb_alter(
     ] = None,
     apply: ApplyOpt = False,
     yes: YesOpt = False,
+    override: safety.OverrideOpt = None,
+    reason: safety.ReasonOpt = None,
     as_json: AlterJson = False,
 ) -> None:
     """Change one table in every partition that holds it, and only those.
@@ -89,9 +92,13 @@ def hdb_alter(
     holding the table disagree on its columns, order or types - `data check`
     repairs a missing table, anything else is for a person to decide. With
     --attachment, the attachment must be verified and pin its HDB - for the
-    plan too, as an attached backfill's plan is refused.
+    plan too, as an attached backfill's plan is refused;
+    `--override unverified-attachment --reason TEXT` waives that one, warned
+    and recorded. The end-of-day fence is never waived here: a change of shape
+    racing an end of day leaves partitions of two shapes.
     """
     try:
+        waived = safety.given("data alter", override, reason)
         given = {
             "reorder": reorder,
             "rename": _rename(_one("--rename", rename)),
@@ -106,7 +113,7 @@ def hdb_alter(
                 + (f" (not {len(chosen)})" if chosen else "")
             )
         (op, value), *_ = chosen.items()
-        handle = resolve(attach, hdb, writes=True)
+        handle = resolve(attach, hdb, writes=True, command="data alter", waived=waived)
         name = _table(handle, table, required=op != "undo")
         req = Request(handle.hdb, name, op, value)
         what = f"Undo {value}" if op == "undo" else f"{op} {value} on {name}"

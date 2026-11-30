@@ -5,7 +5,7 @@
 / it holds of a trade is a PREFIX of the curve - the horizons that have come in. This file is the part of that which is arithmetic and
 / has no state, so the same functions are what a test works by hand and what the job calls:
 / .
-/   stored_models   the models recorded for a segmentation (config_snapshot.q, kind flow_model), oldest first
+/   stored_models   the models recorded for a segmentation (config_snapshot.q, kind flow_model), oldest fit first
 /   latest_model    the newest of them, which is the one a live job assigns by
 /   live_check      refuses a segmentation a live job cannot assign (an entity of many trades, a model with no centroids)
 /   live_trades     long markouts -> one row per trade, its horizons and bps so far
@@ -42,12 +42,14 @@
 .qetl.segment.empty_live:{[]
     ([] id:`guid$(); venue:`symbol$(); fill_id:(); sym:`symbol$(); source_time:`timestamp$(); side:`long$(); size:`float$(); price:`float$(); hz:(); bps:())}
 
-/ The models stored for a segmentation, oldest first.
+/ The models stored for a segmentation, the oldest fit first.
 / .
+/ Ordered by the end of the window each was FITTED on (fit_to), the time the model describes, and only then by when it was stored (created_at) and by id: a
+/ backfill of a past window stores a model while a live job runs, and that model is stored last and fitted first.
 / Reads the snapshot file, not memory, so a model another process stored is seen. A snapshot whose digest does not match its content is
 / left out here; load_model refuses it by name should it be asked for.
 / @param name a registered segmentation
-/ @return a table of snapshot_id and created_at, one row per model fitted under the segmentation's configuration
+/ @return a table of snapshot_id, created_at and fit_to, one row per model fitted under the segmentation's configuration
 / @throws error when the snapshot file is not a snapshot table
 / @eg count .qetl.segment.stored_models `public_trade_curve
 .qetl.segment.stored_models:{[name]
@@ -55,10 +57,13 @@
     k:.qetl.segment.model_kind;
     a:.qetl.snapshot.audit[];
     a:select snapshot_id, created_at, content from a where kind=k, digest_ok;
-    mine:cid={[c] (.qetl.snapshot.decode c)`config_id} each a`content;
-    `created_at xasc select snapshot_id, created_at from (a where mine)}
+    if[0=count a; :select snapshot_id, created_at, fit_to:`timestamp$() from a];
+    dec:.qetl.snapshot.decode each a`content;
+    mine:cid=dec@\:`config_id;
+    a:update fit_to:`timestamp$(dec@\:`fit_to) from a;
+    `fit_to`created_at`snapshot_id xasc select snapshot_id, created_at, fit_to from (a where mine)}
 
-/ The newest model stored for a segmentation: what a live job assigns by.
+/ The newest model for a segmentation, the one fitted on the latest window (ties: stored last): what a live job assigns by.
 / @param name a registered segmentation
 / @return a dictionary of model_id and model, or the empty list when no model has been stored for it
 / @throws error when the snapshot file is not a snapshot table, or the newest model fails its digest
@@ -86,12 +91,12 @@
     if[not mdef`centroids; '"segment: ",string[name],"'s model ",string[first spec`model]," has no centroids, and a live assignment is the nearest of them"];
     name}
 
-/ The trade a markout row belongs to, as one fixed-width id: the md5 of the serialised (venue; fill_id), as the horizon job identifies an event.
+/ The trade a markout row belongs to, as one fixed-width id: the md5 of the serialised (venue; sym; fill_id): a venue's trade id is not unique across its syms.
 / A symbol of it would be interned and never freed, so a live job would grow with every trade it ever saw.
-/ @param t a table with venue and fill_id
+/ @param t a table with venue, sym and fill_id
 / @return a guid per row
-/ @eg count .qetl.segment.trade_ids ([] venue:enlist `a; fill_id:enlist "t1")  ->  1
-.qetl.segment.trade_ids:{[t] .qetl.job.stream.horizons.ids_of[enlist[`identity]!enlist `venue`fill_id;t]}
+/ @eg count .qetl.segment.trade_ids ([] venue:enlist `a; sym:enlist `X; fill_id:enlist "t1")  ->  1
+.qetl.segment.trade_ids:{[t] .qetl.job.stream.horizons.ids_of[enlist[`identity]!enlist `venue`sym`fill_id;t]}
 
 / Long markouts to one row per trade, with the horizons it has a priced total for and its markout in bps at each, in horizon order.
 / .
@@ -148,7 +153,8 @@
     n:count t;
     / no trades: one empty float vector per model column - a batch with nothing to assign is not an error
     if[0=n; :(count model`columns)#enlist `float$()];
-    ctx:`grid`grp`m`as_of`tape!(model`grid;til n;n;0Wp;tape);
+    / the model's fitted market volatility, as the batch's run_with passes it (#3063 CORE-3)
+    ctx:`grid`grp`m`as_of`tape`anchor!(model`grid;til n;n;0Wp;tape;.qetl.segment.anchor_of model);
     w:$[`notional~spec`weighting; t`notional; n#1f];
     step:.qetl.segment.feature_columns[t;ctx;w;enlist each til n;n#1j;spec`shrink];
     acc:step/[`cols`owner`role!(()!();()!();()!());spec`features];

@@ -131,7 +131,26 @@
     r:(.qetl.segment.demo[])`rows;
     .qt.qpipe.job.flow_segment_stats.feed .qt.qpipe.job.flow_segment_stats.live[r;(count r)#1b;0D00:00:10];
     .qpipe.job.flow_segment_stats.on_endofday each distinct `date$r`source_time;
+    / the day's last intervals wait out their lateness (end_of_day `lateness): the timer closes them
+    .qpipe.job.flow_segment_stats.close_ready 1D+max r`source_time;
     live:`bar_start`model_id`config_id`segment`label`venue`sym xasc .qt.qpipe.job.flow_segment_stats.published[];
     batch:`bar_start`model_id`config_id`segment`label`venue`sym xasc delete time from .qetl.transform.apply[`flow_segment_stats_twin;enlist[`segment_rows]!enlist .qpipe.transform.segment_cells.reads#r];
     .qunit.assertTrue[0<count live;"the demo's trades make cells"];
     .qunit.assertEquals[live;batch;"the live cells are the twin's"]};
+
+/ BATCH-2: the plant stamps a complete row only after the trade's furthest horizon, so a trade at 23:59:55 is stamped 00:00:05, after the end of
+/ day that closed the 23:55 interval. The interval waits out its lateness, so that row amends it and the live cell counts what the twin counts.
+.qt.qpipe.job.flow_segment_stats.test_the_days_last_trades_are_not_dropped_by_end_of_day:{[t]
+    .qt.qpipe.job.flow_segment_stats.fresh[];
+    r:update source_time:2026.09.17D23:57:00 2026.09.17D23:59:55 2026.09.17D23:59:56 from 3#.qt.qpipe.job.flow_segment_stats.trades[];
+    live:.qt.qpipe.job.flow_segment_stats.live[r;(count r)#1b;0D00:00:10];
+    .qpipe.job.flow_segment_stats.on_batch[`flow_segment_live;1#live];
+    .qpipe.job.flow_segment_stats.on_endofday 2026.09.17;
+    .qunit.assertEquals[count .qt.qpipe.job.flow_segment_stats.sent;0;"the 23:55 interval is still open: its lateness has not passed"];
+    .qpipe.job.flow_segment_stats.on_batch[`flow_segment_live;1_live];
+    .qunit.assertEquals[count .qpipe.job.flow_segment_stats.dropped;0;"a row stamped after the roll amends its interval"];
+    .qpipe.job.flow_segment_stats.close_ready 2026.09.18D00:01:00;
+    p:.qt.qpipe.job.flow_segment_stats.published[];
+    twin:.qetl.transform.apply[`flow_segment_stats_twin;enlist[`segment_rows]!enlist .qpipe.transform.segment_cells.reads#r];
+    .qunit.assertEquals[sum p`entities;count r;"every trade of the interval, as the twin counts them"];
+    .qunit.assertEquals[`bar_start`model_id`config_id`segment`label`venue`sym xasc delete time from p;`bar_start`model_id`config_id`segment`label`venue`sym xasc delete time from twin;"the live cells are the twin's"]};

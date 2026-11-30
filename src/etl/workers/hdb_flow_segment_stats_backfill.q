@@ -3,7 +3,10 @@
 / The bounded twin of flow_segment_stats1: for each window, the hdb_flow_segment_stats source reads flow_segment's rows, and the
 / transform cuts them into the live job's intervals and computes their cells with the live job's own function
 / (.qpipe.transform.segment_cells.rows, over .qpipe.transform.segment_cells.cells), into the SAME flow_segment_stats table. The target key is the cell's,
-/ so writing a window the live job also published replaces those rows.
+/ so writing a window the live job also published replaces those rows - but model_id is in it, and the live job's cells carry the LIVE model
+/ (the newest stored) where the twin's carry the model flow_segment was fitted with for that window: the two are never one key. So the
+/ worker is on_conflict `replace on bar_start, which clears every cell of the window whatever its model, and `uqs segment show` never
+/ counts a trade twice.
 / .
 / A cell is never split across windows: the worker declares align (the interval) and a run whose --from or --to is not a multiple of
 / it is refused. A row's `time` is its interval's end, so window_column says bar_start: `replace clears the cells the window produced,
@@ -33,8 +36,8 @@
             entity_share:(2%3;1%3;1f); confidence:0.5 0.6 0.5; curve_end:2 5 9f; curve_peak:3 6 10f; curve_retain:0.5 1 0.25)))];
 
 .qetl.job.bounded.define[`hdb_flow_segment_stats_backfill;
-    `source`outputs`width`transform`facts`procname`note`target_key`window_column`align`twin_of!
+    `source`outputs`width`transform`facts`procname`note`target_key`window_column`on_conflict`align`twin_of!
         (`hdb_flow_segment_stats;enlist `flow_segment_stats;0D01;`flow_segment_stats_twin;.qpipe.job.hdb_flow_segment_stats_backfill.facts;
          `hdb_flow_segment_stats_backfill1;
          "bounded: re-derives flow segmentation's interval statistics from the HDB's flow_segment with the computation flow_segment_stats1 applies live";
-         `bar_start`model_id`config_id`segment`label`venue`sym;`bar_start;.qpipe.transform.segment_cells.width;`flow_segment_stats)];
+         `bar_start`model_id`config_id`segment`label`venue`sym;`bar_start;`replace;.qpipe.transform.segment_cells.width;`flow_segment_stats)];

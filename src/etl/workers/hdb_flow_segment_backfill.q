@@ -102,4 +102,4 @@
      .qpipe.job.hdb_flow_segment_backfill.quality_check;.qpipe.job.hdb_flow_segment_backfill.facts;
      `hdb_flow_segment_backfill1;
      "bounded: segments each trade of the HDB's crypto markouts by the shape of its markout curve, into flow_segment, with a model fitted on the week before the window";
-     `config_id`venue`fill_id;`source_time;`replace;.qpipe.job.hdb_flow_segment_backfill.pin;enlist `crypto_trade_markout)];
+     `config_id`venue`sym`fill_id;`source_time;`replace;.qpipe.job.hdb_flow_segment_backfill.pin;enlist `crypto_trade_markout)];

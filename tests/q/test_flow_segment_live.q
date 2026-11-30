@@ -20,12 +20,13 @@
 .qt.qpipe.job.flow_segment_live.beforeNamespace_isolate:{[]
     setenv[`UQF_STATUS_DIR;.qt.qpipe.job.flow_segment_live.dir];
     system"mkdir -p ",.qt.qpipe.job.flow_segment_live.dir;
-    `.qt.qpipe.job.flow_segment_live.saved set `now`segmentation`expire_after`remember`max_open`max_done`vol_keep`refresh_every`book_keep`book_cap`books`drift_every`drift_cap`drift_thresholds`drift_rows!(
+    `.qt.qpipe.job.flow_segment_live.saved set `now`segmentation`expire_after`remember`max_open`max_done`vol_keep`refresh_every`book_keep`book_cap`books`drift_every`drift_cap`drift_thresholds`drift_rows`lost`closed_end!(
         .qpipe.job.flow_segment_live.now;.qpipe.job.flow_segment_live.segmentation;.qpipe.job.flow_segment_live.expire_after;
         .qpipe.job.flow_segment_live.remember;.qpipe.job.flow_segment_live.max_open;.qpipe.job.flow_segment_live.max_done;
         .qpipe.job.flow_segment_live.vol_keep;.qpipe.job.flow_segment_live.refresh_every;.qpipe.job.flow_segment_live.book_keep;
         .qpipe.job.flow_segment_live.book_cap;.qpipe.job.flow_segment_live.books;
-        .qpipe.job.flow_segment_live.drift_every;.qpipe.job.flow_segment_live.drift_cap;.qpipe.job.flow_segment_live.drift_thresholds;.qpipe.job.flow_segment_live.drift_rows);
+        .qpipe.job.flow_segment_live.drift_every;.qpipe.job.flow_segment_live.drift_cap;.qpipe.job.flow_segment_live.drift_thresholds;.qpipe.job.flow_segment_live.drift_rows;
+        .qpipe.job.flow_segment_live.lost;.qpipe.job.flow_segment_live.closed_end);
     }
 
 .qt.qpipe.job.flow_segment_live.setUp_fresh:{[]
@@ -321,6 +322,59 @@
     after:select from (.qt.qpipe.job.flow_segment_live.published[]) where complete, venue=`z;
     .qunit.assertEquals[count after;3;"with their books, the three trades are assigned"]};
 
+.qt.qpipe.job.flow_segment_live.test_books_that_arrive_late_assign_the_trades_that_waited_for_them_with_no_redelivery:{[t]
+    nobook:{[rows] ids:3#distinct rows`fill_id; update venue:`z from rows where fill_id in ids};
+    .qt.qpipe.job.flow_segment_live.market_run[nobook;.qt.qpipe.job.flow_segment_live.send];
+    .qunit.assertEquals[count select from (.qt.qpipe.job.flow_segment_live.published[]) where venue=`z;0;"before their books the three are not assigned"];
+    zb:.qf.demo.flow_market[select from nobook[.qf.demo.flow_markouts[60;12;2026.09.17D00:00:00]] where venue=`z;.qetl.segment.market.reach `public_trade_market_state;8];
+    / books of another venue touch no trade of z
+    other:update source:`a from 1#zb;
+    .qpipe.job.flow_segment_live.on_batch[`market_data;update market:`crypto, clock:`venue, bid:first each bid_prices, ask:first each ask_prices from other];
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.open;3;"a batch of books for other runs leaves them waiting"];
+    .qpipe.job.flow_segment_live.on_batch[`market_data;update market:`crypto, clock:`venue, bid:first each bid_prices, ask:first each ask_prices from zb];
+    after:select from (.qt.qpipe.job.flow_segment_live.published[]) where complete, venue=`z;
+    .qunit.assertEquals[count after;3;"their books arrive and the three are assigned, whole, though their markouts were not delivered again"];
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.open;0;"and are no longer in flight"];
+    .qunit.assertEquals[count select from (.qt.qpipe.job.flow_segment_live.published[]) where complete;180;"every trade of the window is assigned"]};
+
+.qt.qpipe.job.flow_segment_live.test_the_timer_assigns_trades_whose_books_came_without_a_market_batch_touching_them:{[t]
+    nobook:{[rows] ids:3#distinct rows`fill_id; update venue:`z from rows where fill_id in ids};
+    .qt.qpipe.job.flow_segment_live.market_run[nobook;.qt.qpipe.job.flow_segment_live.send];
+    zb:.qf.demo.flow_market[select from nobook[.qf.demo.flow_markouts[60;12;2026.09.17D00:00:00]] where venue=`z;.qetl.segment.market.reach `public_trade_market_state;8];
+    / the books are in the buffer, put there by a path that assessed nothing
+    .qpipe.job.flow_segment_live.take_books[update market:`crypto, clock:`venue from zb;.qpipe.job.flow_segment_live.now[]];
+    .qt.qpipe.job.flow_segment_live.tick 0D00:00:10;
+    .qunit.assertEquals[count select from (.qt.qpipe.job.flow_segment_live.published[]) where complete, venue=`z;3;"the timer assesses what was never published"]};
+
+.qt.qpipe.job.flow_segment_live.test_a_publish_that_failed_is_tried_again_by_the_timer:{[t]
+    .qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.model_one[];
+    good:.qpipe.job.flow_segment_live.publish;
+    `.qpipe.job.flow_segment_live.publish set {[tbl;x] '"plant down"};
+    r:@[.qt.qpipe.job.flow_segment_live.send;.qt.qpipe.job.flow_segment_live.rows["x";.qt.qpipe.job.flow_segment_live.t0;til 4;2 1 0.5 0.25f];{[e] e}];
+    `.qpipe.job.flow_segment_live.publish set good;
+    .qunit.assertEquals[(r;count .qpipe.job.flow_segment_live.open;count .qt.qpipe.job.flow_segment_live.published[]);("plant down";1;0);"the publish threw: nothing published, the trade still in flight"];
+    .qt.qpipe.job.flow_segment_live.tick 0D00:00:10;
+    p:.qt.qpipe.job.flow_segment_live.published[];
+    .qunit.assertEquals[(count p;first p`complete;first p`segment);(1;1b;0);"the plant is back: the next timer publishes the trade, complete"];
+    .qunit.assertEquals[count .qpipe.job.flow_segment_live.open;0;"and it finishes"];
+    .qt.qpipe.job.flow_segment_live.tick 0D00:00:10;
+    .qunit.assertEquals[count .qt.qpipe.job.flow_segment_live.published[];1;"and is not published again"]};
+
+.qt.qpipe.job.flow_segment_live.test_a_trade_whose_window_the_buffer_no_longer_holds_is_not_assigned_and_the_rest_are_the_batch_row:{[t]
+    x:.qt.qpipe.job.flow_segment_live.market_run[::;{[rows] `.qt.qpipe.job.flow_segment_live.held set rows}];
+    b:.qpipe.job.flow_segment_live.books;
+    / the buffer is cut to 3000 books a run, as a busy run does: what is left reaches only the later windows
+    `.qpipe.job.flow_segment_live.book_cap set 3000;
+    .qpipe.job.flow_segment_live.take_books[1#b;.qpipe.job.flow_segment_live.now[]];
+    .qunit.assertTrue[0<count .qpipe.job.flow_segment_live.lost;"the buffer knows it dropped books"];
+    .qt.qpipe.job.flow_segment_live.send .qt.qpipe.job.flow_segment_live.held;
+    live:`venue`fill_id xasc select from (.qt.qpipe.job.flow_segment_live.published[]) where complete;
+    batch:(x`batch)`rows;
+    .qunit.assertTrue[(0<count live) and (count live)<count batch;"some trades are not assigned, none of the rest lost"];
+    / each live row is the batch's, over the whole window: a partial one would differ in its volatility and flow coordinates
+    mine:`venue`fill_id xasc batch where (batch`fill_id) in live`fill_id;
+    .qt.qpipe.job.flow_segment_live.compare `batch`live!(mine;live)};
+
 .qt.qpipe.job.flow_segment_live.test_the_job_refuses_a_market_state_segmentation_it_is_not_declared_to_receive_the_books_for:{[t]
     .qunit.assertEquals[((.qetl.job.stream.def `flow_segment_live)`subscribe_to);enlist `crypto_trade_markout;"as declared: the markouts alone, and the job graph as it was"];
     .qunit.assertEquals[.qpipe.job.flow_segment_live.reads_market[];0b;"public_trade_curve reads no market"];
@@ -391,6 +445,66 @@
     .qunit.assertThrows[.qetl.segment.live_check;`eg_live_tiers;"segment: eg_live_tiers's model tiers has no centroids*";"a tier cuts a column that may not have arrived"];
     keep:(key .qetl.segment.segmentations) except `eg_live_venue`eg_live_tiers;
     .qetl.segment.segmentations:keep#.qetl.segment.segmentations}
+
+.qt.qpipe.job.flow_segment_live.test_a_newer_model_publishes_only_the_trades_whose_segment_it_changes:{[t]
+    .qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.model_one[];
+    t0:.qt.qpipe.job.flow_segment_live.t0;
+    / one trade (a second would change the volatility sample, and with it the coordinates), a first horizon in
+    .qt.qpipe.job.flow_segment_live.send .qt.qpipe.job.flow_segment_live.rows["x";t0;enlist 0;enlist 2f];
+    .qunit.assertEquals[(.qt.qpipe.job.flow_segment_live.published[])`segment;enlist 1;"x is in the second segment"];
+    / a refit with the same centroids, fitted later: the same segments
+    same:.qt.qpipe.job.flow_segment_live.model[.qt.qpipe.job.flow_segment_live.centroids;`a`b;2026.09.17D00:00:00];
+    id2:.qt.qpipe.job.flow_segment_live.store same;
+    .qt.qpipe.job.flow_segment_live.tick .qpipe.job.flow_segment_live.refresh_every;
+    .qunit.assertEquals[(.qpipe.job.flow_segment_live.model)`model_id;id2;"the newer model is in use"];
+    .qunit.assertEquals[count .qt.qpipe.job.flow_segment_live.published[];1;"and republishes nothing: no trade's segment changed"];
+    / the one after it turns the segments round: both trades change
+    id3:.qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.model[reverse .qt.qpipe.job.flow_segment_live.centroids;`a`b;2026.09.18D00:00:00];
+    .qt.qpipe.job.flow_segment_live.tick .qpipe.job.flow_segment_live.refresh_every;
+    p:.qt.qpipe.job.flow_segment_live.published[];
+    .qunit.assertEquals[(1_p`model_id;1_p`segment);(enlist id3;enlist 0);"a trade whose segment differs is published once, naming the model that changed it"]};
+
+.qt.qpipe.job.flow_segment_live.test_the_newest_model_is_the_latest_fit_not_the_last_stored:{[t]
+    mk:{[fit_to] .qt.qpipe.job.flow_segment_live.model[.qt.qpipe.job.flow_segment_live.centroids;`a`b;fit_to]};
+    cur:.qt.qpipe.job.flow_segment_live.store mk 2026.09.16D00:00:00;
+    .qt.qpipe.job.flow_segment_live.store mk 2026.08.20D00:00:00;
+    .qunit.assertEquals[(.qetl.segment.latest_model `eg_live)`model_id;cur;"stored later, fitted earlier: not the newest"];
+    .qunit.assertEquals[(.qetl.segment.stored_models `eg_live)`fit_to;2026.08.20D00:00:00 2026.09.16D00:00:00;"ordered by the window each was fitted on"];
+    t0:.qt.qpipe.job.flow_segment_live.t0;
+    .qt.qpipe.job.flow_segment_live.send .qt.qpipe.job.flow_segment_live.rows["x";t0;enlist 0;enlist 2f];
+    .qt.qpipe.job.flow_segment_live.tick .qpipe.job.flow_segment_live.refresh_every;
+    .qunit.assertEquals[((.qpipe.job.flow_segment_live.model)`model_id;count .qt.qpipe.job.flow_segment_live.published[]);(cur;1);"a backfill's model stored while the job runs does not replace the live one"];
+    / a refit of a later window is the newest, and the same fit stored twice breaks the tie by when it was stored
+    later:.qt.qpipe.job.flow_segment_live.store mk 2026.09.17D00:00:00;
+    .qt.qpipe.job.flow_segment_live.tick .qpipe.job.flow_segment_live.refresh_every;
+    .qunit.assertEquals[(.qpipe.job.flow_segment_live.model)`model_id;later;"the greatest fit_to wins"]};
+
+.qt.qpipe.job.flow_segment_live.test_a_segmentation_a_live_job_cannot_assign_is_refused_at_start:{[t]
+    .qetl.segment.define[`eg_live_venue;`entity`features`window`model`label`input`min_sample!(
+        `venue;`markout_curve`size;`trailing;`name`params!(`kmeans;enlist[`k]!enlist 3);`name`params!(`curve_shape;(`symbol$())!());`crypto_trade_markout;1)];
+    `.qpipe.job.flow_segment_live.segmentation set `eg_live_venue;
+    .qunit.assertThrows[(.qetl.job.stream.def `flow_segment_live)`on_start;();"segment: eg_live_venue segments a venue of many trades*";"the job refuses a segmentation of many trades by name before it assigns one"];
+    `.qpipe.job.flow_segment_live.segmentation set `eg_live;
+    (.qetl.job.stream.def `flow_segment_live)[`on_start][];
+    keep:(key .qetl.segment.segmentations) except `eg_live_venue;
+    .qetl.segment.segmentations:keep#.qetl.segment.segmentations}
+
+.qt.qpipe.job.flow_segment_live.test_an_interval_already_published_is_not_published_again_when_the_clock_steps_back:{[t]
+    .qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.fit_model .qt.qpipe.job.flow_segment_live.centroids;
+    `.qpipe.job.flow_segment_live.drift_thresholds set `share_tv`distance_ratio`confidence_drop`min_trades!0.2 1000 1 2f;
+    `.qt.qpipe.job.flow_segment_live.clock set 2026.09.17D12:04:58;
+    .qt.qpipe.job.flow_segment_live.send_whole[("a";"b";"c");0 0 24f];
+    `.qt.qpipe.job.flow_segment_live.clock set 2026.09.17D12:05:01;
+    .qpipe.job.flow_segment_live.on_timer[];
+    .qunit.assertEquals[(.qt.qpipe.job.flow_segment_live.drift_published[])`trades;enlist 3;"the 12:00 interval is published once it closes"];
+    / an NTP step back of two seconds, into the closed interval
+    `.qt.qpipe.job.flow_segment_live.clock set 2026.09.17D12:04:59;
+    .qt.qpipe.job.flow_segment_live.send_whole[("d";"e");24 24f];
+    `.qt.qpipe.job.flow_segment_live.clock set 2026.09.17D12:10:01;
+    .qpipe.job.flow_segment_live.on_timer[];
+    d:.qt.qpipe.job.flow_segment_live.drift_published[];
+    .qunit.assertEquals[count select from d where interval_start=2026.09.17D12:00:00;1;"one row for the (interval; model), never a second judged on the late rows"];
+    .qunit.assertEquals[(last d`interval_start;last d`trades);(2026.09.17D12:05:00;2);"the late rows count into the first interval still open"]};
 
 / --- bounded memory -------------------------------------------------------------------------------------------------------------------
 

@@ -232,6 +232,20 @@ start if that fails. A `--writer` run with `--override any-writer --reason TEXT`
 is recorded the same way, in the state directory of the writer it writes
 through. `uqs job attachment show NAME` lists the entries.
 
+`uqs data check --apply --attachment NAME` is fenced the same way before it
+fills the attachment's HDB, and takes the same waiver:
+
+```bash
+uqs data check --attachment NAME --apply \
+  --skip-eod-fence --reason "Approved maintenance window"
+```
+
+It still refuses while an end-of-day reload is open, while a wdb does not report
+its clock, and while an attached backfill is running. Its write is recorded in
+the same `backfill_overrides.jsonl` before it starts. `uqs data alter` never
+takes the waiver: a change of shape racing an end of day leaves partitions of
+two shapes. See [one table, in any HDB](hdb.md#one-table-in-any-hdb).
+
 ### Seeing what happened
 
 - `uqs job attachment status` shows each destination's worker, state, outcome

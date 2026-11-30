@@ -1096,8 +1096,10 @@ qetl.segment,add_label,function,2,name def
 qetl.segment,add_model,function,2,name def
 qetl.segment,add_window,function,2,name def
 qetl.segment,aggregate,function,5,res w idx n_in k
+qetl.segment,anchor_of,function,1,model
 qetl.segment,assign,function,2,model prep
 qetl.segment,assign_partial,function,2,model raw
+qetl.segment,canonical,function,1,model
 qetl.segment,check_pairs,function,6,who ent fnames win mdl lab
 qetl.segment,check_rows,function,1,batch
 qetl.segment,check_statistics,function,5,who d ent mdl fnames
@@ -1109,6 +1111,7 @@ qetl.segment,def,function,1,name
 qetl.segment,defaults,dict,,
 qetl.segment,define,function,2,name def
 qetl.segment,demo,function,1,
+qetl.segment,derived_figures,value,,
 qetl.segment,drift,dict,,
 qetl.segment,eg_markouts,function,2,t0 n
 qetl.segment,empty_live,function,1,
@@ -1135,20 +1138,25 @@ qetl.segment,live_frame,function,2,grid tr
 qetl.segment,live_trades,function,1,rows
 qetl.segment,load_model,function,1,model_id
 qetl.segment,market,dict,,
+qetl.segment,market_volatility,function,1,first_bps
 qetl.segment,matrix,function,1,prep
 qetl.segment,ml,dict,,
 qetl.segment,model_kind,value,,
 qetl.segment,model_rows,function,1,model
 qetl.segment,models,dict,,
 qetl.segment,nearest_available,function,2,centroids z
+qetl.segment,no_opts,dict,,
 qetl.segment,on_grid,function,2,grid t
 qetl.segment,part,function,3,what reg spec
 qetl.segment,part_def,function,3,what reg name
 qetl.segment,pin,function,2,name reason
 qetl.segment,pin_models,function,1,ids
 qetl.segment,prepare,function,4,name rows as_of known_by
+qetl.segment,prepare_opts,function,6,name rows as_of known_by tape0 opts
 qetl.segment,prepare_with,function,5,name rows as_of known_by tape0
 qetl.segment,required,value,,
+qetl.segment,round_nested,function,1,x
+qetl.segment,round_sig,function,1,x
 qetl.segment,rows,function,5,name f prep a period
 qetl.segment,run,function,5,name fit_rows apply_rows window_from window_to
 qetl.segment,run_with,function,6,name fit_rows apply_rows window_from window_to tape
@@ -1158,7 +1166,9 @@ qetl.segment,tools,dict,,
 qetl.segment,trade_columns,value,,
 qetl.segment,trade_ids,function,1,t
 qetl.segment,trades,function,1,rows
+qetl.segment,trades_on,function,2,rows want
 qetl.segment,volatility,function,3,sym first_bps strength
+qetl.segment,volatility_anchored,function,4,sym first_bps strength anchor
 qetl.segment,windows,dict,,
 qetl.segment.drift,fit_stats,function,1,a
 qetl.segment.drift,measure,function,3,model rows th
@@ -1182,6 +1192,7 @@ qetl.segment.market,keep,function,4,tape now span cap
 qetl.segment.market,known,function,4,name t tape n
 qetl.segment.market,ladders,value,,
 qetl.segment.market,levels,value,,
+qetl.segment.market,merge_lost,function,2,old new
 qetl.segment.market,needed,function,1,name
 qetl.segment.market,order,function,1,
 qetl.segment.market,probes,function,1,trades
@@ -1192,7 +1203,9 @@ qetl.segment.market,refuse_without_tape,function,2,name fn
 qetl.segment.market,roles,value,,
 qetl.segment.market,rows_of,function,1,x
 qetl.segment.market,skew,value,,
+qetl.segment.market,trim,function,4,tape now span cap
 qetl.segment.market,vol_of,function,4,name t ctx p
+qetl.segment.market,whole,function,4,name t tape lost
 qetl.segment.market,windows,function,4,t ctx reach max_age
 qetl.segment.ml,files,value,,
 qetl.segment.ml,loaded_from,value,,
@@ -2127,6 +2140,7 @@ qpipe.job.flow_segment_live,book_keep,value,,
 qpipe.job.flow_segment_live,books,table,,
 qpipe.job.flow_segment_live,bound,function,1,now
 qpipe.job.flow_segment_live,checked,value,,
+qpipe.job.flow_segment_live,closed_end,value,,
 qpipe.job.flow_segment_live,done,dict,,
 qpipe.job.flow_segment_live,drift_cap,value,,
 qpipe.job.flow_segment_live,drift_every,value,,
@@ -2138,6 +2152,7 @@ qpipe.job.flow_segment_live,expire_after,value,,
 qpipe.job.flow_segment_live,finish,function,2,ids now
 qpipe.job.flow_segment_live,flush_drift,function,1,now
 qpipe.job.flow_segment_live,kept,value,,
+qpipe.job.flow_segment_live,lost,table,,
 qpipe.job.flow_segment_live,max_done,value,,
 qpipe.job.flow_segment_live,max_open,value,,
 qpipe.job.flow_segment_live,merge,function,4,ho bo hn bn
@@ -2145,10 +2160,12 @@ qpipe.job.flow_segment_live,model,value,,
 qpipe.job.flow_segment_live,note_drift,function,2,out now
 qpipe.job.flow_segment_live,now,function,1,
 qpipe.job.flow_segment_live,on_batch,function,2,t x
+qpipe.job.flow_segment_live,on_books,function,1,x
 qpipe.job.flow_segment_live,on_timer,function,1,
 qpipe.job.flow_segment_live,open,dict,,
 qpipe.job.flow_segment_live,publish,value,,
 qpipe.job.flow_segment_live,reads_market,function,1,
+qpipe.job.flow_segment_live,record,function,3,mine rows news
 qpipe.job.flow_segment_live,refresh,function,1,now
 qpipe.job.flow_segment_live,refresh_every,value,,
 qpipe.job.flow_segment_live,remember,value,,
@@ -2156,7 +2173,9 @@ qpipe.job.flow_segment_live,remember_first,function,3,mine grid now
 qpipe.job.flow_segment_live,require_books,function,1,
 qpipe.job.flow_segment_live,sample,function,2,grid exclude
 qpipe.job.flow_segment_live,segmentation,value,,
+qpipe.job.flow_segment_live,settle,function,4,seg grid mine tape
 qpipe.job.flow_segment_live,take_books,function,2,x now
+qpipe.job.flow_segment_live,unpublished,function,1,
 qpipe.job.flow_segment_live,vol,table,,
 qpipe.job.flow_segment_live,vol_horizon,value,,
 qpipe.job.flow_segment_live,vol_keep,value,,
@@ -2868,6 +2887,7 @@ qpipe.source.hdb_flow_segment,columns,value,,
 qpipe.source.hdb_flow_segment,complete_through,function,1,h
 qpipe.source.hdb_flow_segment,fixture,function,1,
 qpipe.source.hdb_flow_segment,markouts,function,1,
+qpipe.source.hdb_flow_segment,newest_rows,function,1,tbl
 qpipe.source.hdb_flow_segment,query,function,3,h range_from range_to
 qpipe.source.hdb_flow_segment,ready,function,3,batch range_from range_to
 qpipe.source.hdb_flow_segment,row_key,value,,
@@ -2879,13 +2899,16 @@ qpipe.source.hdb_flow_segment,time_column,value,,
 qpipe.source.hdb_flow_segment,types,value,,
 qpipe.source.hdb_flow_segment,tz,value,,
 qpipe.source.hdb_flow_segment_stats,columns,value,,
+qpipe.source.hdb_flow_segment_stats,complete_through,function,1,h
 qpipe.source.hdb_flow_segment_stats,fixture,function,1,
 qpipe.source.hdb_flow_segment_stats,query,function,3,h range_from range_to
+qpipe.source.hdb_flow_segment_stats,reader,value,,
 qpipe.source.hdb_flow_segment_stats,row_key,value,,
 qpipe.source.hdb_flow_segment_stats,source_name,value,,
 qpipe.source.hdb_flow_segment_stats,time_column,value,,
 qpipe.source.hdb_flow_segment_stats,types,value,,
 qpipe.source.hdb_flow_segment_stats,tz,value,,
+qpipe.source.hdb_flow_segment_stats,upstream,value,,
 qpipe.source.hdb_fx_markouts,batch_read,dict,,
 qpipe.source.hdb_fx_markouts,columns,value,,
 qpipe.source.hdb_fx_markouts,complete_through,function,1,h

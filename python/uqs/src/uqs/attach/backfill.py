@@ -186,6 +186,13 @@ def destination_dir(hdb: str) -> Path:
     return canonical(hdb) if Path(hdb).is_dir() else Path(hdb)
 
 
+def manifest_state(attachment: str, attach_root: Path | None = None) -> str:
+    """The attachment's state as its manifest says it now: `planned` with no manifest."""
+    if not Manifest.exists(attachment, attach_root):
+        return "planned"
+    return Manifest.load(attachment, attach_root).state
+
+
 def require_verified(
     attachment: str, attach_root: Path | None = None, *, needs: str = "a backfill"
 ) -> None:
@@ -194,10 +201,7 @@ def require_verified(
     between the two. `needs` names what asked: `uqs data check --apply` / `data alter
     --attachment` hold a write to the HDB to the same rule (hdb_where, #2769)."""
     folder = config.directory(attachment, attach_root)
-    manifest = (
-        Manifest.load(attachment, attach_root) if Manifest.exists(attachment, attach_root) else None
-    )
-    state = manifest.state if manifest else "planned"
+    state = manifest_state(attachment, attach_root)
     if state != VERIFIED:
         raise UqsError(
             f"attachment {attachment} is {state}, not {VERIFIED}: {needs} needs the "

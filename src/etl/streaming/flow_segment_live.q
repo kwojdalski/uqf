@@ -19,15 +19,17 @@
 / .
 / WHEN A ROW IS PUBLISHED, once per change and not once per batch:
 /   first         the trade's segment is known (its first priced horizon is in)
-/   changed       a later horizon, or a newer model, gives it another segment
+/   changed       a later horizon, or a newer model, gives it another segment (a newer model alone, with the same segment, publishes nothing)
 /   complete      every horizon of the model is in: one last row with the whole curve's distance, margin and confidence, which for a
 /                 trade whose rows arrive together is the same row as its first
 / A batch that adds a horizon without changing the segment publishes nothing. The latest row per (venue; fill_id) is the trade's segment now,
 / and once it is complete it is the row flow_segment holds for the same trade, model and configuration.
 / .
 / THE MODEL. The newest `flow_model` snapshot of the segmentation's configuration (.qetl.segment.latest_model), looked for again every
-/ `refresh_every` and on the timer, so a model stored while the job runs is picked up with no restart. A newer model reassesses every trade
-/ in flight, and a trade whose segment under it differs is published again, naming the new model. Until a model exists nothing is
+/ `refresh_every` and on the timer, so a model stored while the job runs is picked up with no restart. The newest is the one fitted on the latest window (the greatest
+/ fit_to), not the one stored last: a backfill of a past window stores a model while the job runs, and must not swap it for an older fit. A newer model
+/ reassesses every trade in flight, and a trade whose segment under it differs is published again, naming the new model; one whose segment is the same is not (the
+/ latest row of a trade names the model that last CHANGED it, and a later complete row, the one that finished it). Until a model exists nothing is
 / assigned and the markouts wait, held to the same bound as any other. Every row names its model_id and config_id.
 / .
 / BOUNDED. A trade is evicted when its last horizon is in (the row naming it published first), when nothing has arrived for it in
@@ -48,13 +50,15 @@
 / (require_books refuses the one without the other). The default, public_trade_curve, reads none, and the subscription, and so the job graph, are as they were. The books are kept per (sym; venue) in a bounded buffer: the last `book_keep` of each run and the book in
 / force before them, never more than `book_cap` a run, and the same functions that attach them to a batch's trades attach them here, so a coordinate is
 / the batch's on the same books. A trade whose market-state coordinate is NULL is not assigned (segment_live.q says why), and waits for books until it
-/ expires. A trade assessed after its books have left the buffer is such a trade: the buffer must outlast the markouts' furthest horizon and the features' reach.
+/ expires: the timer and each market_data batch assess the trades still unpublished (the batch, those of the runs it touches). A trade whose window starts before
+/ the books the buffer still holds, after it dropped some of that run (`lost`), is such a trade too: its feature would be over a shorter window than the batch's
+/ (.qetl.segment.market.whole). The buffer must outlast the markouts' furthest horizon and the features' reach, or those trades are not assigned.
 / .
 / DRIFT (#3056). The model is refitted daily (hdb_flow_segment_backfill, on a schedule: docs/guides/flow-segmentation.md) and frozen between. Every complete row
 / this job publishes is also counted, by the interval of the plant's clock it was published in (`drift_every`); when an interval has closed, one row per
 / model in it is published to `flow_segment_drift`: the segments' shares of the notional against the model's fit-time shares (total variation distance), the
 / distance's median and 90th percentile and the mean confidence against the fit's, and `drifted` when one passes its declared threshold (`drift_thresholds`)
-/ - a signal to refit early, never an action. An interval with fewer than `min_trades` complete rows is not judged: it is logged and publishes nothing.
+/ - a signal to refit early, never an action. An interval once published is never opened again: a clock stepped back counts into the first interval still open. An interval with fewer than `min_trades` complete rows is not judged: it is logged and publishes nothing.
 / The arithmetic is src/etl/core/segment_drift.q; what is counted is bounded by `drift_cap`, and is lost at a restart with the rest of the state.
 / .
 / Loaded by src/etl/init.q in any q process: nothing here touches TorQ.
@@ -129,8 +133,14 @@
 / (Built from the mapped reads' own helpers, not .qetl.segment: this file may name flow segmentation only inside its functions, so the tree loads without it.)
 .qpipe.job.flow_segment_live.books:.qetl.mapped.arrange[.qetl.mapped.market_order[];.qetl.mapped.window_empty .qetl.mapped.market_order[]]
 
+/ The runs the buffer of books has dropped books of, and the newest dropped of each: what tells a window short of books from one the market never had.
+.qpipe.job.flow_segment_live.lost:update lost:`timestamp$() from 0#(-1_.qetl.mapped.market_order[])#.qetl.mapped.window_empty .qetl.mapped.market_order[]
+
+/ The end of the latest drift interval published: the clock stepping back never opens an interval before it again.
+.qpipe.job.flow_segment_live.closed_end:0Np
+
 / The variables above that a restart does not keep (the job's declared state, ephemeral).
-.qpipe.job.flow_segment_live.kept:`model`checked`vol_horizon`open`done`vol`books`drift_rows
+.qpipe.job.flow_segment_live.kept:`model`checked`vol_horizon`open`done`vol`books`lost`drift_rows`closed_end
 
 / Refuse a segmentation that reads the market's state when the job is not declared to receive it.
 / .
@@ -159,7 +169,9 @@
 .qpipe.job.flow_segment_live.take_books:{[x;now]
     if[0=count x; :()];
     all_:.qpipe.job.flow_segment_live.books,.qetl.segment.market.rows_of x;
-    `.qpipe.job.flow_segment_live.books set .qetl.segment.market.keep[all_;now;.qpipe.job.flow_segment_live.book_keep;.qpipe.job.flow_segment_live.book_cap];
+    r:.qetl.segment.market.trim[all_;now;.qpipe.job.flow_segment_live.book_keep;.qpipe.job.flow_segment_live.book_cap];
+    `.qpipe.job.flow_segment_live.books set r`kept;
+    `.qpipe.job.flow_segment_live.lost set .qetl.segment.market.merge_lost[.qpipe.job.flow_segment_live.lost;r`lost];
     }
 
 / A trade's horizons and markouts so far joined with those that have arrived: later ones replace the same horizon, and the horizons stay in order.
@@ -228,7 +240,36 @@
     `.qpipe.job.flow_segment_live.open set held upsert (cols 0!held)#rows;
     tr`id}
 
-/ Assign trades in flight by the model, and publish the rows that are news: a segment not published yet, a different one, a new model's, or the
+/ Attach the market to the trades being assessed and split off those that cannot be assigned yet.
+/ .
+/ A trade with no market state is not assigned: the batch sets it aside, so assigning it here would assign what the batch never does. Nor is one whose window starts before
+/ the books the buffer holds, after it dropped some of that run (.qetl.segment.market.whole): its feature would be over a shorter window than the batch's. The trades with no
+/ state still count in the volatility the curve is divided by, as the batch's incomplete trades do: they follow the ones assigned.
+/ @param seg the segmentation
+/ @param grid the model's horizons
+/ @param mine the trades, as held
+/ @param tape the books
+/ @return a dictionary: mine and t, the trades that can be assigned (as held, and framed), and unready, the framed rest
+/ @eg count (.qpipe.job.flow_segment_live.settle[`public_trade_curve;enlist 0D00:00:01;0#0!.qpipe.job.flow_segment_live.open;.qetl.segment.market.empty_tape[]])`mine  ->  0
+.qpipe.job.flow_segment_live.settle:{[seg;grid;mine;tape]
+    n:count mine;
+    t:.qetl.segment.market.frame[seg;.qetl.segment.live_frame[grid;mine];tape];
+    ready:(.qetl.segment.market.known[seg;t;tape;n]) and .qetl.segment.market.whole[seg;n#t;tape;.qpipe.job.flow_segment_live.lost];
+    `mine`t`unready!(mine where ready;t where ready;t where not ready)}
+
+/ Note what was published for the trades that were news: their segment, the model and how many horizons it was of.
+/ @param mine the trades assessed, as held
+/ @param rows the rows assigned, one per trade of mine
+/ @param news which of them were published
+/ @return nothing
+/ @eg .qpipe.job.flow_segment_live.record[0#0!.qpipe.job.flow_segment_live.open;0#.qetl.plant.published `flow_segment_live;`boolean$()]
+.qpipe.job.flow_segment_live.record:{[mine;rows;news]
+    pub:mine where news;
+    upd:update seg:(rows`segment) where news, seg_model:(rows`model_id) where news, seg_horizons:(rows`horizons) where news from pub;
+    `.qpipe.job.flow_segment_live.open set .qpipe.job.flow_segment_live.open upsert (cols 0!.qpipe.job.flow_segment_live.open)#upd;
+    }
+
+/ Assign trades in flight by the model, and publish the rows that are news: a segment not published yet, a different one, or the
 / complete curve's. Nothing is published for a trade with no priced horizon on the model's grid.
 / @param ids the trades to assign
 / @param now the plant's time
@@ -239,31 +280,24 @@
     if[(0=count found) or 0=count ids; :0#.qetl.plant.published `flow_segment_live];
     grid:(found`model)`grid;
     mine:0!select from .qpipe.job.flow_segment_live.open where id in ids;
-    known:0<sum each not null .qetl.segment.on_grid[grid;mine];
-    mine:mine where known;
+    mine:mine where 0<sum each not null .qetl.segment.on_grid[grid;mine];
     n:count mine;
     if[0=n; :0#.qetl.plant.published `flow_segment_live];
     seg:.qpipe.job.flow_segment_live.segmentation;
     tape:.qpipe.job.flow_segment_live.books;
-    t:.qetl.segment.market.frame[seg;.qetl.segment.live_frame[grid;mine];tape];
-    / a trade with no market state is not assigned: the batch sets it aside, so assigning it here would assign what the batch never does
-    ready:.qetl.segment.market.known[seg;t;tape;n];
-    / the trades with no state still count in the volatility the curve is divided by, as the batch's incomplete trades do: they follow the ones assigned
-    unready:t where not ready;
-    mine:mine where ready;
-    t:t where ready;
+    r:.qpipe.job.flow_segment_live.settle[seg;grid;mine;tape];
+    mine:r`mine;
     n:count mine;
     if[0=n; :0#.qetl.plant.published `flow_segment_live];
     context:.qetl.segment.market.frame_blank[seg;.qpipe.job.flow_segment_live.sample[grid;mine`id]];
-    rows:.qetl.segment.live_assign_with[seg;found;(t,unready),context;n;tape];
-    news:(null mine`seg) or (rows[`segment]<>mine`seg) or (rows[`model_id]<>mine`seg_model) or (rows[`complete] and rows[`horizons]>mine`seg_horizons);
+    rows:.qetl.segment.live_assign_with[seg;found;((r`t),r`unready),context;n;tape];
+    / a newer model alone is not news: only a segment that differs under it (the header), else a refit would republish every trade in flight
+    news:(null mine`seg) or (rows[`segment]<>mine`seg) or (rows[`complete] and rows[`horizons]>mine`seg_horizons);
     out:`source_time xasc rows where news;
     if[count out; .qpipe.job.flow_segment_live.publish[`flow_segment_live;out]];
     .qpipe.job.flow_segment_live.note_drift[out;now];
     / state moves after the publication: a publish that throws leaves each trade to be assessed again
-    pub:mine where news;
-    upd:update seg:(rows`segment) where news, seg_model:(rows`model_id) where news, seg_horizons:(rows`horizons) where news from pub;
-    `.qpipe.job.flow_segment_live.open set .qpipe.job.flow_segment_live.open upsert (cols 0!.qpipe.job.flow_segment_live.open)#upd;
+    .qpipe.job.flow_segment_live.record[mine;rows;news];
     .qpipe.job.flow_segment_live.remember_first[mine;grid;now];
     .qpipe.job.flow_segment_live.finish[(mine`id) where rows`complete;now];
     out}
@@ -277,7 +311,10 @@
     done_:select from out where complete;
     if[0=count done_; :()];
     every:`long$.qpipe.job.flow_segment_live.drift_every;
+    shut:.qpipe.job.flow_segment_live.closed_end;
     start:`timestamp$every xbar `long$now;
+    / an interval already published is not opened again by a clock that stepped back: the rows count into the first one still open
+    if[not null shut; start|:shut];
     new:update interval_start:(count done_)#start from select model_id, config_id, segment, notional, distance, confidence from done_;
     new:`interval_start xcols new;
     all_:.qpipe.job.flow_segment_live.drift_rows,new;
@@ -297,6 +334,7 @@
     closed:select from held where (interval_start+every)<=now;
     if[0=count closed; :0#.qetl.plant.published `flow_segment_drift];
     `.qpipe.job.flow_segment_live.drift_rows set select from held where (interval_start+every)>now;
+    `.qpipe.job.flow_segment_live.closed_end set max (.qpipe.job.flow_segment_live.closed_end;exec max interval_start+every from closed);
     th:.qpipe.job.flow_segment_live.drift_thresholds;
     groups:0!select n:count i by interval_start, model_id, config_id from closed;
     rows:.qpipe.job.flow_segment_live.drift_row[closed;th;now] each groups;
@@ -374,7 +412,7 @@
 / @return nothing
 / @eg .qpipe.job.flow_segment_live.on_batch[`crypto_trade_markout;.qetl.segment.empty_long[]]
 .qpipe.job.flow_segment_live.on_batch:{[t;x]
-    if[t=`market_data; if[.qpipe.job.flow_segment_live.reads_market[]; .qpipe.job.flow_segment_live.take_books[x;.qpipe.job.flow_segment_live.now[]]]; :()];
+    if[t=`market_data; :.qpipe.job.flow_segment_live.on_books x];
     if[not t=`crypto_trade_markout; :()];
     now:.qpipe.job.flow_segment_live.now[];
     changed:.qpipe.job.flow_segment_live.refresh now;
@@ -385,6 +423,28 @@
     .qpipe.job.flow_segment_live.bound now;
     .qpipe.job.flow_segment_live.flush_drift now;
     }
+
+/ A batch of books: take them in, and assess the trades still unpublished that were made on the (sym; venue) runs they touch - the trades that waited for them.
+/ @param x market_data rows
+/ @return nothing
+/ @eg .qpipe.job.flow_segment_live.on_books 0#.qetl.plant.shape `market_data
+.qpipe.job.flow_segment_live.on_books:{[x]
+    if[not .qpipe.job.flow_segment_live.reads_market[]; :()];
+    now:.qpipe.job.flow_segment_live.now[];
+    .qpipe.job.flow_segment_live.take_books[x;now];
+    if[0=count x; :()];
+    ks:-1_.qetl.segment.market.order[];
+    waiting:0!select from .qpipe.job.flow_segment_live.open where null seg;
+    if[0=count waiting; :()];
+    mine:(flip waiting 2#.qetl.segment.market.roles) in flip (distinct ks#x) ks;
+    .qpipe.job.flow_segment_live.assess[(waiting`id) where mine;now];
+    .qpipe.job.flow_segment_live.flush_drift now;
+    }
+
+/ The trades in flight whose segment has never been published: those that waited for books or a model, or whose publish failed.
+/ @return their ids
+/ @eg count .qpipe.job.flow_segment_live.unpublished[]  ->  0
+.qpipe.job.flow_segment_live.unpublished:{[] exec id from .qpipe.job.flow_segment_live.open where null seg}
 
 / Keep what the job holds bounded: give up on trades with nothing new for `expire_after`, drop the oldest past `max_open`, and forget old identities.
 / @param now the plant's time
@@ -410,12 +470,13 @@
     `.qpipe.job.flow_segment_live.done set ks!at;
     }
 
-/ The timer: look for a newer model, assign everything in flight under it, and give up on what has waited too long.
+/ The timer: look for a newer model and assign everything in flight under it, assess again the trades never published (for want of books, or a publish that threw), and give up on what has waited too long.
 / @return nothing
 / @eg .qpipe.job.flow_segment_live.on_timer[]
 .qpipe.job.flow_segment_live.on_timer:{[]
     now:.qpipe.job.flow_segment_live.now[];
-    if[.qpipe.job.flow_segment_live.refresh now; .qpipe.job.flow_segment_live.assess[exec id from .qpipe.job.flow_segment_live.open;now]];
+    ids:$[.qpipe.job.flow_segment_live.refresh now; exec id from .qpipe.job.flow_segment_live.open; .qpipe.job.flow_segment_live.unpublished[]];
+    .qpipe.job.flow_segment_live.assess[ids;now];
     .qpipe.job.flow_segment_live.bound now;
     .qpipe.job.flow_segment_live.flush_drift now;
     }
@@ -434,5 +495,5 @@
     .qpipe.job.flow_segment_live.on_timer;
     .qpipe.job.flow_segment_live.kept;
     "trades in flight are lost at a restart: one whose horizons straddle it is assigned from the horizons that arrive after, its earlier rows stay published, and the job re-reads the stored models and starts the volatility sample afresh; the markouts themselves are in crypto_trade_markout, and flow_segment (hdb_flow_segment_backfill) holds the finished day's segments";
-    {[] .qpipe.job.flow_segment_live.require_books[]; .qpipe.job.flow_segment_live.refresh .qpipe.job.flow_segment_live.now[]; (::)};
+    {[] .qetl.segment.live_check .qpipe.job.flow_segment_live.segmentation; .qpipe.job.flow_segment_live.require_books[]; .qpipe.job.flow_segment_live.refresh .qpipe.job.flow_segment_live.now[]; (::)};
     "segments each public trade as its markouts arrive, by the newest stored flow model: the nearest centroid over the horizons that have come in, published when a trade's segment is first known, when a later horizon or a newer model changes it, and when its curve completes. On demand: it needs a stored model and crypto_trade_markout1 running")];

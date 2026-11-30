@@ -58,6 +58,7 @@ FEATURE_FILES = (
     "src/etl/core/segment_*.q",
     "src/etl/core/segmentations",
     "tests/q/test_flow_segment.q",
+    "tests/q/test_flow_segment_core_fixes.q",
     "tests/q/test_flow_segment_market.q",
     "tests/q/test_flow_segment_tools.q",
     "tests/q/test_flow_segment_drift.q",

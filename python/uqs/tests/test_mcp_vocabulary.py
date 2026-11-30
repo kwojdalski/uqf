@@ -168,6 +168,32 @@ def test_read_only_is_what_the_command_declares():
     assert not {n for n in marked if mcp_server.CONFIRM in TOOLS[n].input_schema["properties"]}
 
 
+def test_a_read_only_tool_offers_no_parameter_that_writes_a_file():
+    """The bug (#3063): uqs_segment_list - like every read-only list - took
+    `export`, which wrote - and overwrote - any .csv or .parquet the server
+    could reach, for a client that runs read-only tools without asking. A
+    read-only tool takes no option that writes a file; the CLI keeps them."""
+    writes = {
+        (n, p)
+        for n, t in TOOLS.items()
+        if t.annotations and t.annotations.read_only_hint
+        for p in t.input_schema["properties"]
+        if p in mcp.WRITES_A_FILE
+    }
+    assert writes == set()
+    assert "export" not in TOOLS["uqs_job_list"].input_schema["properties"]
+    assert "--export" in mcp.flags(mcp.cli_command("job list"))
+    assert "output" not in TOOLS["uqs_activity_export"].input_schema["properties"]
+
+
+def test_a_read_only_tool_given_export_writes_nothing(ran, tmp_path):
+    victim = tmp_path / "precious.csv"
+    victim.write_text("do,not,lose\n")
+    assert call("uqs_job_list", export=str(victim)).is_error
+    assert ran == []
+    assert victim.read_text() == "do,not,lose\n"
+
+
 # ------------------------------------------------------------- the command line
 
 
@@ -233,6 +259,26 @@ def test_deploy_push_is_a_preview_unless_confirmed(ran):
     assert "--dry-run" in ran[0]
 
 
+def test_data_check_s_waiver_is_an_override_that_writes_only_when_confirmed(ran):
+    """#3065: the tool takes `override` and `reason` as `job backfill`'s does - never a
+    generated --skip-<id>, and never on a read-only tool - and a waiver writes nothing
+    unless confirm=true; the CLI refuses it without a reason, as on a terminal."""
+    props = TOOLS["uqs_data_check"].input_schema["properties"]
+    assert {"override", "reason", mcp_server.CONFIRM} <= set(props)
+    assert not [p for p in props if p.startswith("skip_")]
+    assert not TOOLS["uqs_data_check"].annotations.read_only_hint
+    waiver = {"attachment": "pb", "override": ["eod-fence"], "reason": "r"}
+    call("uqs_data_check", **waiver)
+    call("uqs_data_check", **waiver, confirm=True)
+    preview, applied = ran
+    assert "--apply" not in preview and "--yes" not in preview
+    assert {"--apply", "--yes"} <= set(applied)
+    at = applied.index("--override")
+    assert applied[at : at + 2] == ["--override", "eod-fence"] and "--reason" in applied
+    read_only = [n for n, t in TOOLS.items() if t.annotations and t.annotations.read_only_hint]
+    assert not [n for n in read_only if "override" in TOOLS[n].input_schema["properties"]]
+
+
 # ---------------------------------------------------------------- the answers
 
 
@@ -286,6 +332,30 @@ def test_an_unparseable_answer_is_refused_with_what_the_command_said(monkeypatch
         mcp_server, "RUN", lambda _a: mcp_server.Ran(1, "Traceback ...", "ERROR    | it broke")
     )
     assert refused(call("uqs_status")) == "it broke"
+
+
+def test_a_refusal_reaches_the_client_as_plain_text(monkeypatch):
+    """A coloured refusal - typer colours under FORCE_COLOR or GITHUB_ACTIONS
+    whatever NO_COLOR says - reaches the client without escape codes (#3063)."""
+    coloured = "\x1b[2mTry \x1b[0m\x1b[1;34m--hdb\x1b[0m\x1b[31m is empty\x1b[0m"
+    monkeypatch.setattr(mcp_server, "RUN", lambda _a: mcp_server.Ran(2, "", coloured))
+    assert refused(call("uqs_status")) == "Try --hdb is empty"
+
+
+def test_the_child_inherits_nothing_that_forces_colour(monkeypatch):
+    """The child's environment drops each variable typer colours under."""
+    seen = {}
+
+    def capture(argv, **kwargs):
+        seen.update(kwargs["env"])
+        return mcp_server.subprocess.CompletedProcess(argv, 0, "", "")
+
+    for name in ("FORCE_COLOR", "PY_COLORS", "GITHUB_ACTIONS"):
+        monkeypatch.setenv(name, "1")
+    monkeypatch.setattr(mcp_server.subprocess, "run", capture)
+    mcp_server.run_child(["status"])
+    assert seen["NO_COLOR"] == "1"
+    assert not {"FORCE_COLOR", "PY_COLORS", "GITHUB_ACTIONS"} & set(seen)
 
 
 def test_an_unknown_tool_and_a_bad_argument_are_refused_too():

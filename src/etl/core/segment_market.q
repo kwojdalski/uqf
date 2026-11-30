@@ -151,28 +151,86 @@
     if[.qetl.segment.market.needed name; '"segment: ",string[name]," reads the market's state, so ",string[fn]," cannot run it without the books - call ",string[fn],"_with and give it the tape"];
     }
 
-/ The books a live job keeps: the newest of every (instrument; venue) run, bounded in time and in rows - what attach reads, from what is in memory.
+/ The books a live job keeps, and what that cost it: the newest of every (instrument; venue) run, bounded in time and in rows - what attach reads, from what is in memory.
 / .
 / A run keeps every book of the last `span` before `now` and the one in force at the start of that (the latest before it), then at most the
 / newest `cap` of those. So a run's latest book is never lost to age alone: a quiet venue's last book stays the book in force.
+/ .
+/ What it drops is a PREFIX of the run, and the newest book dropped is returned with the run: a window that starts before the books that are left
+/ cannot be told from one that starts where the market did (see `whole`), unless the buffer says it lost some.
+/ @param tape the books, any order
+/ @param now the instant the span is counted back from
+/ @param span how long a book is kept
+/ @param cap the most books of one run
+/ @return a dictionary: `kept`, the books kept (arranged), and `lost`, a table of each run that lost a book with the as-of time of its newest one lost
+/ @eg count (.qetl.segment.market.trim[.qetl.segment.market.empty_tape[];2026.09.17D10:00:00;0D00:15;100])`kept  ->  0
+.qetl.segment.market.trim:{[tape;now;span;cap]
+    o:.qetl.segment.market.order[];
+    tape:.qetl.mapped.arrange[o;tape];
+    nolost:update lost:`timestamp$() from 0#(-1_o)#tape;
+    if[0=count tape; :`kept`lost!(tape;nolost)];
+    tm:tape last o;
+    cutoff:now-span;
+    runs:value group (-1_o)#tape;
+    per:{[tm;cutoff;cap;i]
+        ts:tm i;
+        start:0|(sum ts<cutoff)-1;
+        k:neg[cap] sublist i start+til (count i)-start;
+        nd:(count i)-count k;
+        (k;i 0;$[nd>0; tm i nd-1; 0Np])}[tm;cutoff;cap] each runs;
+    ix:raze per@\:0;
+    gone:per where not null per@\:2;
+    lost:$[count gone; update lost:gone@\:2 from (-1_o)#tape gone@\:1; nolost];
+    `kept`lost!(.qetl.mapped.arrange[o;tape ix];lost)}
+
+/ The books a live job keeps: `trim`'s books alone.
 / @param tape the books, any order
 / @param now the instant the span is counted back from
 / @param span how long a book is kept
 / @param cap the most books of one run
 / @return the books kept, arranged
 / @eg count .qetl.segment.market.keep[.qetl.segment.market.empty_tape[];2026.09.17D10:00:00;0D00:15;100]  ->  0
-.qetl.segment.market.keep:{[tape;now;span;cap]
+.qetl.segment.market.keep:{[tape;now;span;cap] (.qetl.segment.market.trim[tape;now;span;cap])`kept}
+
+/ What a buffer has lost, joined with what it lost before: the newest of each run.
+/ @param old the runs that had lost books, with the as-of time of the newest
+/ @param new the same, of one more trim
+/ @return one row per run, the later of the times
+/ @eg count .qetl.segment.market.merge_lost[0#update lost:`timestamp$() from 0#(-1_.qetl.segment.market.order[])#.qetl.segment.market.empty_tape[];0#update lost:`timestamp$() from 0#(-1_.qetl.segment.market.order[])#.qetl.segment.market.empty_tape[]]  ->  0
+.qetl.segment.market.merge_lost:{[old;new]
+    both:old,new;
+    if[0=count both; :both];
+    ks:-1_.qetl.segment.market.order[];
+    0!?[both;();ks!ks;enlist[`lost]!enlist (max;`lost)]}  / not a query: groups books already in memory
+
+/ Do the books a buffer holds cover each trade's window, as they would if the buffer had lost none?
+/ .
+/ A window is whole when the book in force at its start is held, or when the buffer lost nothing of that run that the window could use: a book dropped before the window
+/ began, and older than the feature's `max_age` there, is no base in the batch either. A trade whose window is not whole would have its feature computed
+/ over a SHORTER window than the batch's, a value the batch never computes, so it is not assigned - the same as a trade with no books.
+/ @param name a registered segmentation
+/ @param t trades, with the columns of roles
+/ @param tape the books the buffer holds, arranged
+/ @param lost the runs the buffer lost books of, with the newest lost (`trim`)
+/ @return a boolean per trade
+/ @eg .qetl.segment.market.whole[`public_trade_curve;([] sym:enlist `a);.qetl.segment.market.empty_tape[];0#update lost:`timestamp$() from 0#(-1_.qetl.segment.market.order[])#.qetl.segment.market.empty_tape[]]  ->  ,1b
+.qetl.segment.market.whole:{[name;t;tape;lost]
+    n:count t;
+    if[(0=n) or (0=count lost) or not .qetl.segment.market.needed name; :n#1b];
     o:.qetl.segment.market.order[];
-    tape:.qetl.mapped.arrange[o;tape];
-    if[0=count tape; :tape];
-    tm:tape last o;
-    cutoff:now-span;
-    runs:value group (-1_o)#tape;
-    ix:raze {[tm;cutoff;cap;i]
-        ts:tm i;
-        start:0|(sum ts<cutoff)-1;
-        neg[cap] sublist i start+til (count i)-start}[tm;cutoff;cap] each runs;
-    .qetl.mapped.arrange[o;tape ix]}
+    ks:-1_o;
+    rl:.qetl.segment.market.roles;
+    fl:((.qetl.segment.def name)`spec)`features;
+    ages:{[f] fd:.qetl.segment.part_def["feature";.qetl.segment.features;f 0];
+        $[(.qetl.segment.market.reads fd`needs) and `max_age in key f 2; f[2]`max_age; 0D]} each fl;
+    age:max 0D,ages;
+    t0:(t rl 2)-.qetl.segment.market.reach name;
+    if[0=count tape; :n#1b];
+    pk:flip t 2#rl;
+    first_:0!?[tape;();ks!ks;enlist[`first_]!enlist (min;last o)];  / not a query: groups books already in memory
+    lv:(lost`lost) (flip lost ks)?pk;
+    fv:(first_`first_) (flip first_ ks)?pk;
+    not (not null lv) and (fv>t0) and lv>=t0-age}
 
 / Books from a stream of market_data rows, as a tape takes them: the declared columns and the ladders cut to the levels a tape keeps.
 / @param x market_data rows

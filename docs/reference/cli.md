@@ -70,7 +70,8 @@ its previous release. `unset` removes a setting so the layer beneath applies.
   own, which `uqs override list` shows. The option repeats, one reason covers
   all of them, and each use is warned about and recorded.
 - `--skip-<id>` is the same bypass under its own flag, on the commands that have
-  one: `uqs job backfill --skip-eod-fence` is `--override eod-fence`.
+  one: `uqs job backfill --skip-eod-fence` and `uqs data check --skip-eod-fence`
+  are `--override eod-fence`.
 
 A command that rewrites data in place (`data check`, `data alter`,
 `data compress`, `data migrate`, `data replay`, `data sample`, `data seed`,
