@@ -286,6 +286,41 @@
     .qunit.assertEquals[.qetl.mapped.arranged[`market_data] kept;"";"and arranged, so a window is found in it"];
     .qunit.assertEquals[count .qetl.segment.market.keep[.qetl.segment.market.empty_tape[];now;0D00:03;2];0;"an empty buffer stays empty"]};
 
+.qt.qetl.segment.market.test_a_trim_says_which_run_lost_books_and_the_newest_it_lost:{[t]
+    t0:.qt.qetl.segment.market.t0;
+    bk:{[sym;src;at] .qt.qetl.segment.market.book[sym;src;at;enlist 100f;enlist 1f;enlist 101f;enlist 1f]};
+    rows:raze (bk[`A;`x]'[t0+0D00:01*til 10]),(bk[`A;`y]'[t0+0D00:01*til 2]);
+    r:.qetl.segment.market.trim[rows;t0+0D00:09;0D00:03;4];
+    .qunit.assertEquals[exec source_time from r[`kept] where sym=`A, source=`x;t0+0D00:01*6 7 8 9;"the four newest of the run that was over the cap"];
+    .qunit.assertEquals[r`kept;.qetl.segment.market.keep[rows;t0+0D00:09;0D00:03;4];"keep is the books of trim"];
+    .qunit.assertEquals[(r`lost)`source`lost;(`x`y;(t0+0D00:05;t0));"each run that lost books is named with the newest it lost: x to the cap, y to age (the book before the cutoff stays as the base)"];
+    quiet:.qetl.segment.market.trim[raze bk[`A;`z]'[t0+0D00:01*til 2];t0+0D00:09;0D01;4];
+    .qunit.assertEquals[count quiet`lost;0;"a run that lost nothing is not named"];
+    .qunit.assertEquals[count (.qetl.segment.market.trim[.qetl.segment.market.empty_tape[];t0;0D00:03;4])`lost;0;"an empty buffer lost nothing"];
+    both:.qetl.segment.market.merge_lost[r`lost;update lost:t0+0D00:07 from r`lost];
+    .qunit.assertEquals[both`lost;2#t0+0D00:07;"a run's lost is the newest of what it lost, one row a run"]};
+
+.qt.qetl.segment.market.test_a_window_the_buffer_no_longer_reaches_is_not_whole:{[t]
+    t0:.qt.qetl.segment.market.t0;
+    seg:`public_trade_market_state;
+    reach:.qetl.segment.market.reach seg;
+    .qunit.assertEquals[reach;0D00:05;"the longest feature looks back five minutes"];
+    bk:{[sym;src;at] .qt.qetl.segment.market.book[sym;src;at;enlist 100f;enlist 1f;enlist 101f;enlist 1f]};
+    trade:{[t0;at] ([] sym:enlist `A; venue:enlist `x; source_time:enlist at)};
+    nothing:.qetl.segment.market.trim[.qetl.segment.market.empty_tape[];t0;0D00:03;4];
+    rows:bk[`A;`x]'[t0+0D00:00:30*til 21];
+    / 21 books half a minute apart to t0+10m, the newest ten kept: from t0+5m30s on, t0+5m the newest lost
+    held:.qetl.segment.market.trim[raze rows;t0+0D00:10;0D01;10];
+    at:t0+0D00:10;
+    .qunit.assertEquals[.qetl.segment.market.whole[seg;trade[t0;at];held`kept;held`lost];enlist 0b;"the window starts at t0+5m, the first book held is at 5m30s, one was lost: shorter than the batch's"];
+    .qunit.assertEquals[.qetl.segment.market.whole[seg;trade[t0;at];(.qetl.segment.market.trim[raze rows;t0+0D00:10;0D01;12])`kept;(.qetl.segment.market.trim[raze rows;t0+0D00:10;0D01;12])`lost];enlist 1b;"with the book in force at the start held, it is the batch's window"];
+    .qunit.assertEquals[.qetl.segment.market.whole[seg;trade[t0;at];held`kept;nothing`lost];enlist 1b;"a buffer that lost nothing holds the market's whole history: the batch reads no more"];
+    .qunit.assertEquals[.qetl.segment.market.whole[seg;trade[t0;at];held`kept;held`lost];enlist 0b;"unchanged by being asked twice"];
+    / a book lost long before the window is no base in the batch either (older than max_age there): nothing is missing
+    gap:.qetl.segment.market.trim[raze (bk[`A;`x;t0];bk[`A;`x;t0+0D00:20]);t0+0D00:20;0D01;1];
+    .qunit.assertEquals[.qetl.segment.market.whole[seg;trade[t0;t0+0D00:20];gap`kept;gap`lost];enlist 1b;"the one dropped is 15 minutes before the window's start, past max_age"];
+    .qunit.assertEquals[.qetl.segment.market.whole[`public_trade_curve;trade[t0;at];held`kept;held`lost];enlist 1b;"a segmentation that reads no market has no window to lose"]};
+
 .qt.qetl.segment.market.test_market_data_rows_become_a_tape_cut_to_the_levels_a_tape_keeps:{[t]
     x:update bid:100f, ask:101f from ([] sym:enlist `A; source:enlist `x; source_time:enlist .qt.qetl.segment.market.t0; market:enlist `crypto; clock:enlist `venue;
         bid_prices:enlist 100 99 98 97 96 95 94f; bid_sizes:enlist 7#1f; ask_prices:enlist 101 102 103 104 105 106 107f; ask_sizes:enlist 7#2f);

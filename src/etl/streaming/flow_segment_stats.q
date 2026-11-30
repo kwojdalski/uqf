@@ -48,11 +48,14 @@
             entity_share:(2%3;1%3;1f); confidence:0.5 0.6 0.5; curve_end:2 5 9f; curve_peak:3 6 10f; curve_retain:0.5 1 0.25)))];
 
 / Five-minute intervals, closed a minute after they end (a complete row may be that late and still amend one), looked for every five
-/ seconds. The kind also closes the day's last intervals at end of day and restores open ones from the log.
-.qetl.job.stream.at_bars[`flow_segment_stats;`procname`events`event_time`by`transform`outputs`width`lateness`period`note!(
+/ seconds. The kind restores open intervals from the log. End of day waits out the lateness (end_of_day `lateness): the plant stamps a
+/ complete row only after the trade's furthest horizon, so a trade of the day's last seconds lands after the roll and must still amend its
+/ interval, as the twin counts it.
+.qetl.job.stream.at_bars[`flow_segment_stats;`procname`events`event_time`end_of_day`by`transform`outputs`width`lateness`period`note!(
     `flow_segment_stats1;
     `flow_segment_live;
     `source_time;
+    `lateness;
     `model_id`config_id;
     `flow_segment_stats;
     enlist `flow_segment_stats;
