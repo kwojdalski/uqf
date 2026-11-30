@@ -5,7 +5,8 @@
 //             ccy.q daycount.q calendar.q rates.q forwards.q options.q
 //   .qf.mkt   analytics over observed market data - book.q cross.q
 //             attribution_routes.q microstructure.q microstructure_shape.q
-//             microstructure_tape.q microstructure_venues.q dqchecks.q asof.q
+//             microstructure_tape.q microstructure_venues.q volatility.q
+//             volatility_realised.q volatility_range.q volatility_ticks.q dqchecks.q asof.q
 //   .qf.exec  execution quality and allocation - execution.q
 //             execution_attribution.q allocation.q markout_curve.q
 //   .qf.port  positions, desk exposure, risk and limits - positions.q
@@ -80,6 +81,10 @@
 \l src/market_data/microstructure_shape.q
 \l src/market_data/microstructure_tape.q
 \l src/market_data/microstructure_venues.q
+\l src/market_data/volatility.q
+\l src/market_data/volatility_realised.q
+\l src/market_data/volatility_range.q
+\l src/market_data/volatility_ticks.q
 \l src/market_data/dqchecks.q
 \l src/examples/example_defaults.q
 

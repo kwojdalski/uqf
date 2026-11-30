@@ -39,21 +39,21 @@ qualified from the root (`.qf.px.fwd_simple:{...}`), never inside `\d .qf.px`; a
 function calls a sibling by its full name. Directories are organisational: a
 namespace does not follow its path.
 
-  | Domain     | Files (load order in `src/init.q`)                                                                                                                                                                            |
-  | ---        | ---                                                                                                                                                                                                           |
-  | `.qf.util` | `foundation/schema.q`, `foundation/render.q`, `metadata/metatables.q`, `namespaces.q`                                                                                                                         |
-  | `.qf.math` | `foundation/stats.q` (`horner_eval`: the one place polynomials are evaluated)                                                                                                                                 |
-  | `.qf.px`   | `foundation/ccy.q`, `daycount.q`, `calendar.q`, `rates.q`; `pricing/forwards.q`, `options.q`                                                                                                                  |
-  | `.qf.mkt`  | `market_data/book.q`, `pricing/cross.q`, `pricing/attribution_routes.q`, `market_data/asof.q`, `microstructure.q`, `microstructure_shape.q`, `microstructure_tape.q`, `microstructure_venues.q`, `dqchecks.q` |
-  | `.qf.port` | `portfolio/risk.q`, `positions.q`, `desk_positions.q`, `limits.q`                                                                                                                                             |
-  | `.qf.exec` | `portfolio/allocation.q`, `execution/execution.q`, `execution/execution_attribution.q`                                                                                                                        |
-  | `.qf.demo` | `examples/example_defaults.q` (constants only), plus `src/etl/synthetic_market.q` when the ETL loads                                                                                                          |
+  | Domain     | Files (load order in `src/init.q`)                                                                                                                                                                                                                                                                 |
+  | ---        | ---                                                                                                                                                                                                                                                                                                |
+  | `.qf.util` | `foundation/schema.q`, `foundation/render.q`, `metadata/metatables.q`, `namespaces.q`                                                                                                                                                                                                              |
+  | `.qf.math` | `foundation/stats.q` (`horner_eval`: the one place polynomials are evaluated)                                                                                                                                                                                                                      |
+  | `.qf.px`   | `foundation/ccy.q`, `daycount.q`, `calendar.q`, `rates.q`; `pricing/forwards.q`, `options.q`                                                                                                                                                                                                       |
+  | `.qf.mkt`  | `market_data/book.q`, `pricing/cross.q`, `pricing/attribution_routes.q`, `market_data/asof.q`, `microstructure.q`, `microstructure_shape.q`, `microstructure_tape.q`, `microstructure_venues.q`, `volatility.q`, `volatility_realised.q`, `volatility_range.q`, `volatility_ticks.q`, `dqchecks.q` |
+  | `.qf.port` | `portfolio/risk.q`, `positions.q`, `desk_positions.q`, `limits.q`                                                                                                                                                                                                                                  |
+  | `.qf.exec` | `portfolio/allocation.q`, `execution/execution.q`, `execution/execution_attribution.q`                                                                                                                                                                                                             |
+  | `.qf.demo` | `examples/example_defaults.q` (constants only), plus `src/etl/synthetic_market.q` when the ETL loads                                                                                                                                                                                               |
 
 - `src/init.q` loads, in order: schema, render, stats, ccy, daycount, calendar,
   rates, book, cross, attribution_routes, forwards, options, risk, positions,
   allocation, desk_positions, limits, asof, execution, execution_attribution,
-  microstructure (+ shape, tape, venues), dqchecks, example_defaults,
-  metatables, namespaces (`src/init.q:57-85`).
+  microstructure (+ shape, tape, venues), volatility (+ realised, range, ticks),
+  dqchecks, example_defaults, metatables, namespaces (`src/init.q:57-85`).
 - `src/namespaces.q`: `.qf.util.owned[]` / `.qf.util.functional[]` are the one
   way to enumerate this tree's namespaces; a root-only `key` scan misses
   everything nested under `.qf`, `.qetl` and `.qpipe`.

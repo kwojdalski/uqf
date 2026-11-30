@@ -1625,7 +1625,6 @@ qf.mkt,own_book_mids,function,1,x
 qf.mkt,price_rule,function,1,markets
 qf.mkt,price_rules,dict,,
 qf.mkt,queue_depletion_rate,function,3,quotes target_sym book_side
-qf.mkt,realised_vol,function,5,times mids at window step
 qf.mkt,reference_max_age,value,,
 qf.mkt,require_tape,function,1,tape
 qf.mkt,result_cols,value,,
@@ -1654,6 +1653,50 @@ qf.mkt,trade_arrival_rate,function,1,tape
 qf.mkt,trade_arrival_rate_by,function,3,tape bucket_size group_cols
 qf.mkt,vamp,function,5,bid_prices bid_sizes ask_prices ask_sizes notional
 qf.mkt,venue_tops,function,1,x
+qf.mkt,vol_annualise,function,3,x window year
+qf.mkt,vol_atr,function,2,w p
+qf.mkt,vol_bars,function,2,w width
+qf.mkt,vol_bipower,function,2,w p
+qf.mkt,vol_clock_defaults,dict,,
+qf.mkt,vol_columns,value,,
+qf.mkt,vol_garman_klass,function,2,w p
+qf.mkt,vol_grid,function,2,w step
+qf.mkt,vol_grid_defaults,dict,,
+qf.mkt,vol_grid_span,function,4,w start end step
+qf.mkt,vol_hl_range_bps,function,2,w p
+qf.mkt,vol_inputs,value,,
+qf.mkt,vol_jump,function,2,w p
+qf.mkt,vol_kernel,function,2,w p
+qf.mkt,vol_kinds,value,,
+qf.mkt,vol_measure,function,3,name w p
+qf.mkt,vol_measures,dict,,
+qf.mkt,vol_medrv,function,2,w p
+qf.mkt,vol_minrv,function,2,w p
+qf.mkt,vol_params,function,3,name w p
+qf.mkt,vol_parkinson,function,2,w p
+qf.mkt,vol_pi,value,,
+qf.mkt,vol_preavg,function,2,w p
+qf.mkt,vol_quarticity,function,2,w p
+qf.mkt,vol_register,function,1,spec
+qf.mkt,vol_returns,function,2,w p
+qf.mkt,vol_rogers_satchell,function,2,w p
+qf.mkt,vol_row,function,2,fn_name name
+qf.mkt,vol_rv,function,2,w p
+qf.mkt,vol_semivar_down,function,2,w p
+qf.mkt,vol_semivar_up,function,2,w p
+qf.mkt,vol_signature,function,2,w p
+qf.mkt,vol_tick_balance,function,2,w p
+qf.mkt,vol_tick_intensity,function,2,w p
+qf.mkt,vol_tick_levels,function,2,w p
+qf.mkt,vol_tick_move,function,2,w p
+qf.mkt,vol_tick_reversal,function,2,w p
+qf.mkt,vol_tick_run,function,2,w p
+qf.mkt,vol_tick_rv,function,2,w p
+qf.mkt,vol_trade_rate,function,2,w p
+qf.mkt,vol_tsrv,function,2,w p
+qf.mkt,vol_units,value,,
+qf.mkt,vol_volume_rv,function,2,w p
+qf.mkt,vol_yang_zhang,function,2,w p
 qf.mkt,volume_buckets,function,2,tape bucket_volume
 qf.mkt,vpin,function,3,tape bucket_volume n_buckets
 qf.mkt,vwmp_skew,function,5,bid_prices bid_sizes ask_prices ask_sizes n_levels

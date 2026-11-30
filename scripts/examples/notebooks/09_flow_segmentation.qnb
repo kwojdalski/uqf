@@ -397,7 +397,7 @@
    "source": [
     "## The market at the trade (opt-in)",
     "",
-    "`public_trade_curve` describes the **trade**. A trade is also made *into* a market - a book that was lopsided, wide or moving - and the library already has the primitives that describe one (`.qf.mkt.order_book_imbalance`, `microprice`, `spread_bps`, `ofi`, and the new `realised_vol`). `public_trade_market_state` is the second shipped segmentation: the same curve, plus six features of the market at the trade, each **a registered feature calling that primitive**:",
+    "`public_trade_curve` describes the **trade**. A trade is also made *into* a market - a book that was lopsided, wide or moving - and the library already has the primitives that describe one (`.qf.mkt.order_book_imbalance`, `microprice`, `spread_bps`, `ofi`, and the new `vol_rv`). `public_trade_market_state` is the second shipped segmentation: the same curve, plus six features of the market at the trade, each **a registered feature calling that primitive**:",
     "",
     "  | Feature            | The market at the trade                                                     |",
     "  | ---                | ---                                                                         |",

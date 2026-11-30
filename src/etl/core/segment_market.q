@@ -2,7 +2,7 @@
 / .
 / The features so far describe the trade: its markout curve, size, side and time of day. A trade is also made INTO a market - a book that
 / was lopsided, wide, or moving - and the library already has the primitives that describe one (.qf.mkt.order_book_imbalance, microprice,
-/ spread_bps, ofi and the new realised_vol). This file makes them features, with ONE shared input: the market's books, gathered once per
+/ spread_bps, ofi and the new vol_rv). This file makes them features, with ONE shared input: the market's books, gathered once per
 / run and read by every feature that asks for them.
 / .
 / THE INPUT is a TAPE: the books of each trade's (instrument; venue) over [trade time - reach, trade time], as .qetl.mapped.window_books
@@ -33,7 +33,7 @@
 /   book_imbalance   .qf.mkt.order_book_imbalance over 5 levels, in [-1, 1]; null on a book with no size at all (the primitive says 0)
 /   spread_bps       .qf.mkt.spread_bps of the book at the trade
 /   microprice_gap   the trade's price against the microprice, in bps of it: 1e4 x (price - microprice) / microprice
-/   realised_vol_30s, realised_vol_5m   .qf.mkt.realised_vol of the mid over the previous 30 seconds and 5 minutes on a 1 second grid, in bps
+/   realised_vol_30s, realised_vol_5m   .qf.mkt.vol_rv (through vol_measure) of the mid over the previous 30 seconds and 5 minutes on a 1 second grid, in bps
 /   ofi_10s          the sum of .qf.mkt.ofi over the books of the previous 10 seconds, the book in force at their start the base
 / None is in public_trade_curve, whose config_id is unchanged by this file; public_trade_market_state is the segmentation that uses them.
 / A market feature belongs to an entity of ONE trade: a mean over an entity's trades would average past a null.
@@ -320,7 +320,7 @@
     ts:tape last .qetl.segment.market.order[];
     mids:.qf.mkt.mid_price[tape`bid_prices;tape`ask_prices];
     ixs:.qetl.segment.market.windows[t;ctx;p`window;p`max_age];
-    v:{[ts;mids;w;s;at;ix] .qf.mkt.realised_vol[ts ix;mids ix;at;w;s]}[ts;mids;p`window;p`step]'[t`source_time;ixs];
+    v:{[ts;mids;w;s;at;ix] .qf.mkt.vol_measure[`rv;([] time:ts ix;mid:mids ix);`step`start`end!(s;at-w;at)]}[ts;mids;p`window;p`step]'[t`source_time;ixs];
     .qetl.segment.market.column[name;?[.qetl.segment.market.fresh[t;p`max_age];1e4*v;0n]]}
 
 / The check of the volatility features' params.
