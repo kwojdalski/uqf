@@ -83,15 +83,28 @@
     n:count t;
     coef:.qf.exec.bench_positive[`sqrt_impact;q;`coef];
     sigma:.qf.exec.bench_per_trade[`sqrt_impact;q;`sigma;n];
-    start:.qf.exec.bench_session_start[`sqrt_impact;q];
-    given:$[0>type q`volume; not null q`volume; 1b];
-    volume:$[given;
-        .qf.exec.bench_per_trade[`sqrt_impact;q;`volume;n];
-        .qf.exec.bench_session_volume[t;.qf.exec.bench_input[m;`trades];start]];
+    volume:.qf.exec.bench_period_volume[`sqrt_impact;t;m;q];
     share:(`float$t`size)%volume;
     root:sqrt share;
     impact:sigma*root;
     .qf.exec.bench_finish[`sqrt_impact;t;10000f*coef*impact]};
+
+/ The volume of the period each trade is judged against: the volume param (an atom, or one per trade) when it is given,
+/ else the public volume of the session the trade sits in, read off the tape. The one rule every benchmark that sizes a
+/ trade against the market's volume uses (the square-root impact, the pre-trade cost estimate).
+/ @param name the benchmark, for the message
+/ @param t the trades
+/ @param m the market: needs trades (time sym size) when volume is not given
+/ @param q the merged params, holding volume and session_start
+/ @return a float vector aligned to t, null where the volume is unknown or not positive
+/ @throws error when session_start is not a time of day, or a volume vector is not one per trade
+/ @private
+.qf.exec.bench_period_volume:{[name;t;m;q]
+    start:.qf.exec.bench_session_start[name;q];
+    given:$[0>type q`volume; not null q`volume; 1b];
+    $[given;
+        .qf.exec.bench_per_trade[name;q;`volume;count t];
+        .qf.exec.bench_session_volume[t;.qf.exec.bench_input[m;`trades];start]]};
 
 / The public volume of the session each trade sits in: the sum of the tape's sizes per instrument and session.
 / @param t the trades

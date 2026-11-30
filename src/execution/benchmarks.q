@@ -1,17 +1,23 @@
 / benchmarks.q - the API every execution benchmark obeys: the registry, the dispatcher, the cost function and the
 / shared building blocks (.qf.exec, #3067). The benchmarks themselves are benchmarks_market.q (the price benchmarks
-/ read off the public tape and book) and benchmarks_cost.q (the benchmarks that are already a cost, a ratio or a sigma).
+/ read off the public tape and book), benchmarks_venues.q (across venues and similar flow) and benchmarks_cost.q (the
+/ benchmarks that are already a cost, a ratio or a sigma), then the own-fill level (benchmarks_fill.q) and the parent
+/ level (benchmarks_parent.q: the reference prices of a parent order; benchmarks_shortfall.q: its costs).
 / .
 / ONE CONTRACT. Every benchmark is .qf.exec.bench_<name>[t;m;p], and
 / .
 /   t  the trades being judged, a table in the standard trade vocabulary (.qf.exec.bench_inputs`t): the floor every
 /      benchmark reads is `time sym venue price size side` (side 1 for a buy, -1 for a sell: the side that traded, the
-/      aggressor of a public print), and a row may carry `level`, `fill_id`, `order_id`, `parent_id` for what its
-/      information supports (below). Any other column is ignored and never altered.
-/   m  the market around the trades: (::) or a dictionary of tables, any of `book`trades`segments. book is a
+/      aggressor of a public print), and a row may carry `level`, `fill_id`, `order_id` and, for what its information
+/      supports (below), `placed_time` and `liquidity` (a fill: when its order was placed, passive or aggressive) and
+/      `parent_id` (a child of a parent order). A column of a higher level is required only of a t that has rows at
+/      that level. Any other column is ignored and never altered.
+/   m  the market around the trades: (::) or a dictionary of tables, any of `book`trades`segments`parents. book is a
 /      stream of books, `time sym mid bid ask bid_size ask_size` (+ `venue` for one book per venue and the four depth
 /      ladders), trades the public tape, `time sym venue price size side` (+ `fill_id`), segments the flow-segment
-/      rows (`time sym venue fill_id segment`). Every table is keyed by `sym`, so one m serves every instrument of t.
+/      rows (`time sym venue fill_id segment`), parents the parent orders (`parent_id side decision_time start_time
+/      end_time total_qty limit_price`, one row per parent_id). Every market table is keyed by `sym`, so one m serves
+/      every instrument of t; a parent is found by the parent_id of a row of t.
 /      A benchmark reads the inputs its registry row `needs` and no others; a table it is given is held to the columns it
 /      needs, and an input it is NOT given is absent data, not an error.
 /   p  a parameter dictionary, or (::). The benchmark's declared defaults are laid under it, and a key it does not
@@ -21,12 +27,21 @@
 /      same value whatever else is in t. Null for a row whose inputs are absent - no book at its time, nothing in its
 /      window, a book older than max_age, fewer peers than min_peers, a level it does not carry - never a guess.
 / .
+/ ONE RULE FOR A PARENT ORDER. A parent-level benchmark is a quantity of the PARENT, and every child row of t carries its
+/ parent's value (the rows of one parent_id read the same number). One that reads only the parent and the market (the
+/ arrival mid, the interval VWAP, the end mid) does not depend on t beyond the parent_id of the row. One that reads the
+/ parent's fills (the shortfall and its parts, the impact, the trajectory gap, the missed fill) takes them to be the
+/ rows of t that carry the parent_id, so t must hold ALL the parent's fills for them to be the parent's value; a batch
+/ with some of its children values the part that is in it, and the filled quantity says so. A row with no parent_id,
+/ or whose parent is not in m.parents, is null for every one of them and is judged at the level its own information
+/ supports; a market trade never carries one.
+/ .
 / A STRUCTURAL mistake is never a null: a t or m table that lacks a needed column, a param of the wrong type, an
 / unknown name or a side that is not 1 or -1 throws, so a malformed table cannot pass for "no data yet".
 / .
 / INFORMATION LEVELS (.qf.exec.bench_levels). What a benchmark can be judged against depends on what the trade is:
 /   market  a public print (time, venue, sym, price, size, aggressor) and the market around it
-/   fill    our own fill (+ order id, fees, liquidity flag)
+/   fill    our own fill (+ order id, placement time, liquidity flag)
 /   parent  a parent order (decision time, start, end, quantity, side, limit) and its child fills
 / Each registry row declares the level it needs; each row of t has a level (its `level` column, `market` when it has
 / none), and a benchmark whose level is above the row's is null for that row (.qf.exec.bench_judged_at says at which
@@ -64,7 +79,10 @@
 .qf.exec.bench_units:`price`bps`ratio`sigma
 
 / The columns a benchmark may need, by input: t the trades judged, book, trades and segments the market tables of m.
-.qf.exec.bench_inputs:`t`book`trades`segments!(`time`sym`venue`price`size`side`level`fill_id`order_id`parent_id;`time`sym`venue`mid`bid`ask`bid_size`ask_size`bid_prices`bid_sizes`ask_prices`ask_sizes;`time`sym`venue`price`size`side`fill_id;`time`sym`venue`fill_id`segment)
+.qf.exec.bench_inputs:`t`book`trades`segments`parents!(`time`sym`venue`price`size`side`level`fill_id`order_id`parent_id`placed_time`liquidity;`time`sym`venue`mid`bid`ask`bid_size`ask_size`bid_prices`bid_sizes`ask_prices`ask_sizes;`time`sym`venue`price`size`side`fill_id;`time`sym`venue`fill_id`segment;`parent_id`side`decision_time`start_time`end_time`total_qty`limit_price)
+
+/ The values of a fill's liquidity flag: the order rested and was hit (passive) or crossed the spread (aggressive).
+.qf.exec.bench_liquidity:`passive`aggressive
 
 / The columns every benchmark requires of t, whatever else its row needs.
 .qf.exec.bench_trade_floor:`time`sym`venue`price`size`side
@@ -134,6 +152,27 @@
     supplied_type:abs type supplied;
     $[declared_type in 5 6 7 8 9h; supplied_type in 5 6 7 8 9h; declared_type=supplied_type]};
 
+/ The checks of a trade table that depend on the level its rows carry: a level and a liquidity flag from the closed
+/ vocabularies, and the columns of a higher level (a placement time, a parent_id) required of a t that has rows at
+/ that level - a t of public prints is not asked for them.
+/ @param label the benchmark's label, for the message
+/ @param name the benchmark
+/ @param row its registry row
+/ @param t the trades
+/ @return null
+/ @throws error naming the level or flag outside its vocabulary, or the missing column
+/ @private
+.qf.exec.bench_check_levels:{[label;name;row;t]
+    if[`level in cols t;
+        bad_level:distinct (t`level) except .qf.exec.bench_levels;
+        if[count bad_level; '(label,": t level must be one of ",(", " sv string .qf.exec.bench_levels),", got ",", " sv string bad_level)]];
+    if[`liquidity in cols t;
+        bad_flag:distinct (t`liquidity) where not (null t`liquidity) or (t`liquidity) in .qf.exec.bench_liquidity;
+        if[count bad_flag; '(label,": t liquidity must be one of ",(", " sv string .qf.exec.bench_liquidity),", got ",", " sv string bad_flag)]];
+    if[(`market=row`level) or any .qf.exec.bench_applies[name;t];
+        .qf.util.require_cols[`$label;`t;t;.qf.exec.bench_needed[row;`t]]];
+    };
+
 / The start of every benchmark: refuse a bad t, m or params, and return the params with the declared defaults laid
 / under them. A param must have the type of its default (any numeric stands for a numeric default).
 / @param name the benchmark
@@ -147,11 +186,9 @@
     label:"bench_",string name;
     row:.qf.exec.bench_row[`$label;name];
     if[not .Q.qt t; '(label,": t must be a table")];
-    .qf.util.require_cols[`$label;`t;t;.qf.exec.bench_trade_floor,.qf.exec.bench_needed[row;`t]];
+    .qf.util.require_cols[`$label;`t;t;.qf.exec.bench_trade_floor];
     .qf.exec.require_sides[`$label;t`side];
-    if[`level in cols t;
-        bad_level:distinct (t`level) except .qf.exec.bench_levels;
-        if[count bad_level; '(label,": t level must be one of ",(", " sv string .qf.exec.bench_levels),", got ",", " sv string bad_level)]];
+    .qf.exec.bench_check_levels[label;name;row;t];
     held:$[(::)~m; ()!(); m];
     inputs:1_ key .qf.exec.bench_inputs;
     if[not 99h=type held; '(label,": m must be (::) or a dictionary of ",", " sv string inputs)];
@@ -160,7 +197,8 @@
     {[label;row;held;input]
         tbl:held input;
         if[not .Q.qt tbl; '(label,": m.",string[input]," must be a table")];
-        .qf.util.require_cols[`$label;`$"m.",string input;tbl;.qf.exec.bench_needed[row;input]]}[label;row;held] each key held;
+        .qf.util.require_cols[`$label;`$"m.",string input;tbl;.qf.exec.bench_needed[row;input]];
+        if[input=`parents; .qf.exec.bench_check_parents[label;tbl]]}[label;row;held] each key held;
     merged:.qf.util.resolve_opts[`$label;p;row`defaults];
     given:$[(::)~p; `symbol$(); key p];
     if[0=count given; :merged];

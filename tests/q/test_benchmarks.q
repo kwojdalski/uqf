@@ -30,10 +30,11 @@
     tape:([] time:.qt.qf.exec.benchmarks.at til n; sym:n#`EURUSD; venue:n#`a; price:1.1+0.0001*steps; size:1000000f*1+(til n) mod 3; side:n#1 -1; fill_id:`$"f",/:string til n);
     tape,:([] time:enlist 2026.09.18D00:00:02.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.2; size:enlist 1000000f; side:enlist 1; fill_id:enlist `next_day);
     secs:0 5 10 15 20 25;
-    book:raze {[secs;v] ([] time:.qt.qf.exec.benchmarks.at secs; sym:(count secs)#`EURUSD; venue:(count secs)#v; mid:1.1+0.0001*(til count secs) mod 3; bid:(count secs)#0n; ask:(count secs)#0n)}[secs] each `a`b;
+    book:raze {[secs;v] ([] time:.qt.qf.exec.benchmarks.at secs; sym:(count secs)#`EURUSD; venue:(count secs)#v; mid:1.1+0.0001*(til count secs) mod 3; bid:(count secs)#0n; ask:(count secs)#0n; bid_size:(count secs)#100f; ask_size:(count secs)#300f)}[secs] each `a`b;
     book:update bid:mid-0.00005, ask:mid+0.00005 from book;
     segments:([] time:(count tape)#2026.09.17D12:00:00.000000000; sym:(count tape)#`EURUSD; venue:(count tape)#`a; fill_id:tape`fill_id; segment:(count tape)#1 2);
-    `book`trades`segments!(book;tape;segments)}
+    parents:([] parent_id:enlist `p1; side:enlist 1; decision_time:enlist .qt.qf.exec.benchmarks.at 0; start_time:enlist .qt.qf.exec.benchmarks.at 5; end_time:enlist .qt.qf.exec.benchmarks.at 15; total_qty:enlist 5e6; limit_price:enlist 1.2);
+    `book`trades`segments`parents!(book;tape;segments;parents)}
 
 / The trades the rich market is judged with: three of its own public trades, with the id the segments carry.
 .qt.qf.exec.benchmarks.rich_trades:{[]
@@ -48,7 +49,28 @@
       name=`sqrt_impact; `coef`sigma!(1f;0.004);
       name=`vol_norm_cost; enlist[`sigma]!enlist 0.0005;
       name in `peer_flow`segment_flow; enlist[`min_peers]!enlist 1;
+      name=`pretrade_cost; `params`sigma`volume!(`intercept`spread`impact!0.3 0.5 1f;0.004;1e8);
+      name=`queue_wait; enlist[`expected_wait]!enlist 0D00:00:10;
+      name=`pov_price; enlist[`rate]!enlist 0.5;
+      name=`ac_gap; `risk_aversion`sigma`eta!(1000f;0.004;0.002);
       (::)]}
+
+/ A scenario for the parent level, worked by hand in test_benchmarks_parent.q and test_benchmarks_shortfall.q. Two parents
+/ of EURUSD working from second 10 to second 70, decided at second 0: p1 buys 1e6 and is filled 8e5 (4e5 at second 30,
+/ 1.1025, and 4e5 at second 50, 1.1035); p2 sells 5e5 and is filled in full (5e5 at second 50, 1.1020). The books step the
+/ mid 1.1000 (0), 1.1010 (10), 1.1020 (30), 1.1030 (50), 1.1040 (70), 1.1100 (370) with a half-pip either side and 100
+/ against 300 of size; the tape has six public prints, four of them (15, 25, 45, 70) inside the window.
+.qt.qf.exec.benchmarks.parent_market:{[]
+    secs:0 10 30 50 70 370;
+    mids:1.1000 1.1010 1.1020 1.1030 1.1040 1.1100;
+    book:([] time:.qt.qf.exec.benchmarks.at secs; sym:(count secs)#`EURUSD; mid:mids; bid:mids-0.00005; ask:mids+0.00005; bid_size:(count secs)#100f; ask_size:(count secs)#300f);
+    tape:.qt.qf.exec.benchmarks.rows[5 15 25 45 70 80;1.0999 1.1005 1.1015 1.1025 1.1045 1.2;1e6 1e6 3e6 2e6 2e6 1e6;6#1];
+    parents:([] parent_id:`p1`p2; side:1 -1; decision_time:.qt.qf.exec.benchmarks.at 0 0; start_time:.qt.qf.exec.benchmarks.at 10 10; end_time:.qt.qf.exec.benchmarks.at 70 70; total_qty:1e6 5e5; limit_price:1.2 1.0);
+    `book`trades`parents!(book;tape;parents)}
+
+/ The children of those parents: the fills, at the level parent.
+.qt.qf.exec.benchmarks.parent_fills:{[]
+    update level:`parent, parent_id:`p1`p1`p2 from .qt.qf.exec.benchmarks.rows[30 50 50;1.1025 1.1035 1.1020;4e5 4e5 5e5;1 1 -1]}
 
 / ---- the registry ----
 
@@ -57,8 +79,11 @@
     want:`prev_trade`mid_at_trade`session_vwap`bucket_vwap`fixing`reversion`next_open`spread_capture`sqrt_impact`vol_norm_cost,
          `best_venue`consolidated_mid`peer_flow`segment_flow;
     .qunit.assertEquals[14;count want;"the list names the 14 market-level benchmarks"];
-    .qunit.assertEquals[asc want;asc (key .qf.exec.bench_measures)`name;"every one of them, and no other"];
-    .qunit.assertEquals[distinct (0!.qf.exec.bench_measures)`level;enlist `market;"phase 1 is market level"]};
+    reg:0!.qf.exec.bench_measures;
+    .qunit.assertEquals[asc want;asc (reg where `market=reg`level)`name;"the market level is exactly those, and no other"];
+    .qunit.assertEquals[asc `pretrade_cost`queue_wait`queue_drift;asc (reg where `fill=reg`level)`name;"the fill level (phase 2)"];
+    .qunit.assertEquals[20;count reg where `parent=reg`level;"the parent level (phase 3)"];
+    .qunit.assertEquals[distinct reg`level;`market`fill`parent;"every level is held"]};
 
 .qt.qf.exec.benchmarks.test_every_registry_row_is_consistent:{[t]
     names:(key .qf.exec.bench_measures)`name;
@@ -122,9 +147,9 @@
 .qt.qf.exec.benchmarks.test_a_market_input_with_a_wrong_shape_is_refused_by_name_but_an_absent_one_is_not:{[t]
     one:.qt.qf.exec.benchmarks.trade[0;1.1;1e6;1];
     .qunit.assertThrows[{[x] .qf.exec.bench[`mid_at_trade;x;enlist[`book]!enlist ([] time:enlist 2026.09.17D10:00:00.000000000; sym:enlist `EURUSD);::]};one;"bench_mid_at_trade: m.book is missing required column(s) mid";"a book without a mid"];
-    .qunit.assertThrows[{[x] .qf.exec.bench[`mid_at_trade;x;enlist[`tape]!enlist 1;::]};one;"bench_mid_at_trade: m has unknown input(s) tape - known: book, trades, segments";"an input m does not know"];
+    .qunit.assertThrows[{[x] .qf.exec.bench[`mid_at_trade;x;enlist[`tape]!enlist 1;::]};one;"bench_mid_at_trade: m has unknown input(s) tape - known: book, trades, segments, parents";"an input m does not know"];
     .qunit.assertThrows[{[x] .qf.exec.bench[`mid_at_trade;x;enlist[`book]!enlist 1 2 3;::]};one;"bench_mid_at_trade: m.book must be a table";"an input that is not a table"];
-    .qunit.assertThrows[{[x] .qf.exec.bench[`mid_at_trade;x;5;::]};one;"bench_mid_at_trade: m must be (::) or a dictionary of book, trades, segments";"an m that is not a dictionary"];
+    .qunit.assertThrows[{[x] .qf.exec.bench[`mid_at_trade;x;5;::]};one;"bench_mid_at_trade: m must be (::) or a dictionary of book, trades, segments, parents";"an m that is not a dictionary"];
     .qunit.assertEquals[.qf.exec.bench[`mid_at_trade;one;::;::];enlist 0n;"no m at all is absent data: a null"];
     .qunit.assertEquals[.qf.exec.bench[`mid_at_trade;one;()!();::];enlist 0n;"so is an empty dictionary"];
     .qunit.assertEquals[.qf.exec.bench[`mid_at_trade;one;enlist[`book]!enlist 0#.qt.qf.exec.benchmarks.book[0;1.1];::];enlist 0n;"and an empty book"];
@@ -157,7 +182,9 @@
     .qunit.assertEquals[via;direct;"the dispatcher and a direct call agree"];
     .qunit.assertEquals[distinct type each via;enlist 9h;"a float vector each"];
     .qunit.assertEquals[distinct count each via;enlist 3;"one value per trade"];
-    .qunit.assertEquals[names where {any null x} each via;`symbol$();"none is null on a market that supports it"]};
+    is_market:`market=(0!.qf.exec.bench_measures)`level;
+    .qunit.assertEquals[names where is_market and {any null x} each via;`symbol$();"no market-level benchmark is null on a market that supports it"];
+    .qunit.assertTrue[all {all null x} each via where not is_market;"a fill or a parent benchmark is null for a row that is a public print"]};
 
 .qt.qf.exec.benchmarks.test_a_trade_is_judged_alone_the_same_whatever_else_is_in_the_batch:{[t]
     names:(key .qf.exec.bench_measures)`name;

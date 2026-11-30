@@ -104,6 +104,9 @@ GROUPS = {
     "benchmarks_cost": "benchmarks",
     "benchmarks_market": "benchmarks",
     "benchmarks_venues": "benchmarks",
+    "benchmarks_fill": "benchmarks",
+    "benchmarks_parent": "benchmarks",
+    "benchmarks_shortfall": "benchmarks",
 }
 
 #: Foundation: depends on nothing above it.
