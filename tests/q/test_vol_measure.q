@@ -247,3 +247,9 @@
     rows:section where {"  | `"~5#x} each section;
     named:{`$first "`" vs 5_x} each rows;
     .qunit.assertEquals[asc named;asc (0!.qf.mkt.vol_measures)`name;"the guide's table is the registry, row for row"]};
+
+/ The declared example's two halves, called rather than read from the declaration: the book transform on the example's books is its rows.
+.qt.qpipe.job.vol_measure.test_the_book_transform_on_the_example_books_is_the_example:{[t]
+    want:.qpipe.job.vol_measure.example_expected[];
+    .qunit.assertTrue[0<count want;"the example has rows"];
+    .qunit.assertEquals[.qpipe.transform.vol_measure.book_stats .qpipe.job.vol_measure.example_rows[];want;"the transform gives them"]};

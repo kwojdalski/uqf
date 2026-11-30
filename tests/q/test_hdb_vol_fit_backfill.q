@@ -124,3 +124,26 @@
     r:.qpipe.job.hdb_vol_fit_backfill.check bad;
     .qunit.assertEquals[first r`check;`snapshot_unpinned;"a row naming a fit this process did not make cannot become visible"];
     .qunit.assertEquals[count .qpipe.job.hdb_vol_fit_backfill.check 0#bad;0;"nothing to check, nothing to refuse"]};
+
+/ The history source against the HDB's market_data: only quotes that moved (a repeat of the last bid and ask is not a new price), none with a
+/ null side, the window half-open and the days before it as history_before, in the declared columns.
+.qt.qpipe.job.hdb_vol_fit_backfill.test_the_history_source_reads_moved_quotes_of_the_window_and_the_days_before:{[t]
+    f:.qpipe.source.hdb_vol_history.fixture[];
+    h:(f`history_before),f`market_data;
+    repeat:update source_time:source_time+0D00:00:00.5 from 1#f`market_data;
+    blank:update source_time:source_time+0D00:00:00.25, bid:0n from 1#f`market_data;
+    md:`source_time xasc h,repeat,blank;
+    `market_data set update date:`date$source_time from md;
+    lo:2026.09.17D00:00:00;
+    hi:2026.09.17D00:30:00;
+    q:.qpipe.source.hdb_vol_history.query[{value x};lo;hi];
+    .qunit.assertEquals[key q;`market_data`history_before;"the window and the days before it"];
+    w:q`market_data;
+    .qunit.assertEquals[cols w;`source_time`sym`source`bid`ask;"the declared columns"];
+    .qunit.assertTrue[all (w[`source_time]>=lo) and w[`source_time]<hi;"half-open"];
+    .qunit.assertFalse[any null w`bid;"no quote with a null side"];
+    .qunit.assertFalse[(first repeat`source_time) in w`source_time;"a repeat of the last quote is not a move"];
+    want:select source_time, sym, source, bid, ask from (select from f`market_data where source_time<hi) where (differ bid) or differ ask;
+    .qunit.assertEquals[w;want;"every move of the window"];
+    .qunit.assertTrue[all (q`history_before)[`source_time]<lo;"the history ends where the window starts"];
+    .qunit.assertTrue[0<count q`history_before;"and holds the day before"]};

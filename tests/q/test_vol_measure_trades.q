@@ -80,3 +80,9 @@
     out:.qt.qpipe.job.vol_measure_trades.published[a,b;2026.09.17D10:01:00];
     .qunit.assertEquals[asc distinct out`venue;`V1`V2;"each venue on its own"];
     .qunit.assertTrue[all (.qetl.transform.verify `vol_measure_trades)`passed;"the declared examples hold, and empty in gives empty out"]};
+
+/ The declared example's two halves, called rather than read from the declaration: the trade transform on the example's trades is its rows.
+.qt.qpipe.job.vol_measure_trades.test_the_trade_transform_on_the_example_trades_is_the_example:{[t]
+    want:.qpipe.job.vol_measure_trades.example_expected[];
+    .qunit.assertTrue[0<count want;"the example has rows"];
+    .qunit.assertEquals[.qpipe.transform.vol_measure.trade_stats .qpipe.job.vol_measure_trades.example_rows[];want;"the transform gives them"]};

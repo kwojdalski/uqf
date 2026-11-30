@@ -187,3 +187,26 @@
 .qt.qpipe.job.hdb_vol_measure_backfill.test_the_facts_count_the_grid_points_syms_and_measures:{[t]
     f:.qpipe.job.hdb_vol_measure_backfill.facts ([] as_of:2#2026.09.17D10:00:30; sym:`X`Y; measure:`rv`rv);
     .qunit.assertEquals[f;`as_ofs`syms`measures!1 2 1j;"counted as longs"]};
+
+/ The source against the HDB's market_data, held in memory with its `date` (a handle that evaluates locally): the window half-open, the hour
+/ before it as books_before, the declared columns and nothing else - no `date` - and a book outside both left out.
+.qt.qpipe.job.hdb_vol_measure_backfill.test_the_source_reads_the_window_and_the_hour_before_it_from_the_hdb:{[t]
+    f:.qpipe.source.hdb_vol_book.fixture[];
+    b:(f`books_before),f`market_data;
+    later:update source_time:source_time+0D01 from -1#b;
+    `market_data set update date:`date$source_time from b,later;
+    lo:2026.09.17D10:00:00;
+    hi:2026.09.17D10:00:39;
+    q:.qpipe.source.hdb_vol_book.query[{value x};lo;hi];
+    .qunit.assertEquals[key q;`market_data`books_before;"the window and the hour before it"];
+    .qunit.assertEquals[cols q`market_data;.qpipe.source.hdb_vol_book.columns;"the declared columns, without the partition's date"];
+    .qunit.assertEquals[q`market_data;select from f`market_data where source_time<hi;"the window's books, half-open: the one at its end is not in it"];
+    .qunit.assertEquals[q`books_before;f`books_before;"the hour before the window: the 09:59 book"];
+    .qunit.assertEquals[.qpipe.source.hdb_vol_book.read[{value x};hi+0D00:00:01;hi+0D00:59];0#f`market_data;"the book an hour on is in neither"]};
+
+/ The twin's example is the cut written out by hand; the worker's series must be that, on the source's own fixture.
+.qt.qpipe.job.hdb_vol_measure_backfill.test_the_series_on_the_fixture_is_the_example_worked_by_hand:{[t]
+    f:.qpipe.source.hdb_vol_book.fixture[];
+    want:.qpipe.job.hdb_vol_measure_backfill.example_expected[];
+    .qunit.assertTrue[0<count want;"the example has rows"];
+    .qunit.assertEquals[.qpipe.job.hdb_vol_measure_backfill.series[f`market_data;f`books_before];want;"the series is the example, row for row"]};

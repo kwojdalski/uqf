@@ -116,3 +116,32 @@
     .qunit.assertEquals[count .qpipe.job.hdb_vol_measure_trades_backfill.quality_check ok;0;"a trade row is fine"];
     .qunit.assertEquals[first (.qpipe.job.hdb_vol_measure_trades_backfill.quality_check update feed:`book from ok)`check;`consistent_rows;"a book row is not"];
     .qunit.assertEquals[first (.qpipe.job.hdb_vol_measure_trades_backfill.quality_check update model_id:`vol_model_x from ok)`check;`consistent_rows;"nor is a fitted one"]};
+
+/ The source against the HDB's crypto_public_trades, held in memory with its `date`: the window half-open, the hour before it as
+/ trades_before, the declared columns and no `date`, and a trade outside both left out.
+.qt.qpipe.job.hdb_vol_measure_trades_backfill.test_the_source_reads_the_window_and_the_hour_before_it_from_the_hdb:{[t]
+    f:.qpipe.source.hdb_vol_trades.fixture[];
+    all_:(f`trades_before),f`crypto_public_trades;
+    later:update source_time:source_time+0D01 from -1#all_;
+    `crypto_public_trades set update date:`date$source_time from all_,later;
+    lo:2026.09.17D10:00:00;
+    hi:2026.09.17D10:00:39;
+    q:.qpipe.source.hdb_vol_trades.query[{value x};lo;hi];
+    .qunit.assertEquals[key q;`crypto_public_trades`trades_before;"the window and the hour before it"];
+    .qunit.assertEquals[cols q`crypto_public_trades;.qpipe.source.hdb_vol_trades.columns;"the declared columns, without the partition's date"];
+    .qunit.assertEquals[q`crypto_public_trades;select from f`crypto_public_trades where source_time<hi;"the window's trades, half-open"];
+    .qunit.assertEquals[q`trades_before;f`trades_before;"the hour before the window"];
+    .qunit.assertEquals[.qpipe.source.hdb_vol_trades.read[{value x};hi+0D00:00:01;hi+0D00:59];0#f`crypto_public_trades;"the trade an hour on is in neither"]};
+
+/ The twin's example is the cut written out by hand; the worker's series must be that, on the source's own fixture.
+.qt.qpipe.job.hdb_vol_measure_trades_backfill.test_the_series_on_the_fixture_is_the_example_worked_by_hand:{[t]
+    f:.qpipe.source.hdb_vol_trades.fixture[];
+    want:.qpipe.job.hdb_vol_measure_trades_backfill.example_expected[];
+    .qunit.assertTrue[0<count want;"the example has rows"];
+    .qunit.assertEquals[.qpipe.job.hdb_vol_measure_trades_backfill.series[f`crypto_public_trades;f`trades_before];want;"the series is the example, row for row"]};
+
+.qt.qpipe.job.hdb_vol_measure_trades_backfill.test_the_facts_count_the_grid_points_syms_and_measures:{[t]
+    f:.qpipe.job.hdb_vol_measure_trades_backfill.facts ([] as_of:2#2026.09.17D10:00:30; sym:`X`Y; measure:`m`m);
+    .qunit.assertEquals[f;`as_ofs`syms`measures!1 2 1j;"counted as longs"];
+    e:.qpipe.job.hdb_vol_measure_trades_backfill.facts ([] as_of:`timestamp$(); sym:`symbol$(); measure:`symbol$());
+    .qunit.assertEquals[e;(enlist `span)!enlist "empty window";"an empty window says so"]};
