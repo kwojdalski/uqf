@@ -7,6 +7,7 @@ import pytest
 from uqs import guardrails
 from uqs.attach import backfill_forced as forced
 from uqs.attach import backfill_policy as backfill
+from uqs.attach import hdb_write_policy as hdb_write
 from uqs.attach import overrides as attach
 from uqs.cli.common import safety
 from uqs.deploy import overrides as deploy
@@ -34,13 +35,16 @@ def test_the_catalog_lists_what_it_did_before_the_registry_in_the_same_order():
         for code, policy in sorted(attach.POLICY.items())
         if policy.overridable
     ]
-    # #1828: the attached backfill's end-of-day fence, after the attachment codes
-    before += [(g.id, ("job backfill",), g.description) for g in backfill.GUARDRAILS]
+    # #1828: the attached backfill's end-of-day fence, after the attachment codes;
+    # #3065: the same guardrail now also guards `data check`, so its commands are its own
+    before += [(g.id, g.commands, g.description) for g in backfill.GUARDRAILS]
     # #1852: the bare bypass flags, each a guardrail of its owner's
     before += [
         (g.id, g.commands, g.description)
         for g in (*forced.GUARDRAILS, *portable.GUARDRAILS, *remove.GUARDRAILS)
     ]
+    # #3065: the waivable checks of a write into an attachment's HDB, last
+    before += [(g.id, g.commands, g.description) for g in hdb_write.GUARDRAILS if g.overridable]
     assert [(g.name, g.commands, g.description) for g in safety.catalog()] == before
     assert [g.name for g in safety.catalog()] == [
         "q-version-check",
@@ -63,6 +67,7 @@ def test_the_catalog_lists_what_it_did_before_the_registry_in_the_same_order():
         "any-writer",
         "allow-computed-names",
         "even-if-edited",
+        "unverified-attachment",
     ]
 
 

@@ -196,6 +196,45 @@ be running on the stack's host. With `--attachment`, a run is refused within an
 hour of the stack's end of day. With `--hdb`, end of day is not checked, and the
 plan prints the reload command for you to run.
 
+### Waiving a check on an attachment's HDB
+
+Two of the checks before a write through `--attachment` may be waived for one
+run, with a reason, by the mechanism an attached backfill uses
+(`uqs override list` names them):
+
+  | waiver                                      | taken by                           | lifts                                                       |
+  | ---                                         | ---                                | ---                                                         |
+  | `--skip-eod-fence` (`--override eod-fence`) | `data check --apply`               | the refusal within an hour of the wdb's end of day          |
+  | `--override unverified-attachment`          | `data check --apply`, `data alter` | the refusal of a planned, applied or rolled-back attachment |
+
+```bash
+uqs data check --attachment pb-prod --apply --skip-eod-fence --reason "EOD finished early"
+uqs data alter --attachment pb-prod --reorder time,sym,amount,note \
+  --override unverified-attachment --reason "verify fails on the publisher only"
+```
+
+Each is warned about, shown in the result (`overrides` under `--json`) as
+accepted, never as passing, and recorded before the write in the attachment's
+`backfill_overrides.jsonl`, which `uqs job attachment show NAME` lists. If the
+record cannot be written, nothing is written. A plan without `--apply` checks
+nothing a waiver lifts, so it records nothing. A waiver is refused without
+`--attachment`, and without `--reason`.
+
+The rest are never waived, and a refusal names its check:
+
+- `attachment-detached`: the stack is no longer the attachment's to write.
+- `hdb-unpinned` and `hdb-pin-contradicted`: the write would go to a directory
+  nothing names as the HDB.
+- `backfill-running`: a change between a backfill's batches can leave partitions
+  of two shapes.
+- `stack-unanswered`, `writer-unreachable` and `clock-unknown`: missing
+  evidence.
+- `reload-in-progress`: the HDB is changing now.
+- `eod-fence` on `data alter`: a change of shape racing an end of day leaves
+  partitions of two shapes, which q cannot load whole.
+
+To write a directory with none of these checks, name it with `--hdb DIR`.
+
 ### On production
 
 For a table a backfill wrote into a production TorQ HDB on some dates only:

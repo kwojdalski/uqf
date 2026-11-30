@@ -3,9 +3,9 @@
 backfill_coordination asks the native writers; this holds its vocabulary, apart from the
 asking: every finding id and its `POLICY` (whether it could ever be accepted), the one
 guardrail that waives one (`eod-fence`, `GUARDRAILS`, the `--skip-eod-fence` of `uqs job
-backfill`), the results - `Assessment`, `Coordination` and the refusal - and the words the
-plan and the run print about a waiver: "EOD fence bypassed; no EOD write deadline", never a
-deadline that is not there.
+backfill`, and of `uqs data check` since #3065), the results - `Assessment`, `Coordination`
+and the refusal - and the words the plan and the run print about a waiver: "EOD fence
+bypassed; no EOD write deadline", never a deadline that is not there.
 """
 
 from __future__ import annotations
@@ -92,15 +92,20 @@ def blocker(code: str, component: str, message: str, **facts: object) -> Finding
 EOD_FENCE = "eod-fence"
 #: What a waived fence means, in the words the plan and the run print.
 EOD_BYPASSED = "EOD fence bypassed; no EOD write deadline"
-#: `uqs job backfill --skip-eod-fence` (cli/common/skip_options.py builds the flag from this): its
-#: risk and action are POLICY's, so the text lives in one place. Only the attached path
-#: (`--attachment`, run, dry-run and plan) honours it; cli/job/backfill.py refuses it elsewhere.
+#: `uqs job backfill --skip-eod-fence` and `uqs data check --skip-eod-fence` (#3065;
+#: cli/common/skip_options.py builds the flag from this): its risk and action are POLICY's, so
+#: the text lives in one place. Only an attachment's HDB is fenced: the attached backfill
+#: (`--attachment`, run, dry-run and plan) and `data check --apply --attachment`
+#: (attach/hdb_where.py, attach/hdb_write_policy.py) honour it, and both refuse it elsewhere.
+#: `data alter` never waives it: a change of shape racing an end of day leaves partitions
+#: of two shapes, which q cannot load whole (hdb_write_policy.py).
 GUARDRAILS = (
     Guardrail(
         EOD_FENCE,
-        ("job backfill",),
-        "admit an attached backfill (--attachment) within the end-of-day fence and give it no "
-        "end-of-day write deadline; every other coordination check still refuses",
+        ("job backfill", "data check"),
+        "write into the HDB of an attachment within the end-of-day fence: an attached "
+        "backfill (--attachment), which then has no end-of-day write deadline, or data check "
+        "--apply --attachment; every other coordination and writer check still refuses",
         risk=POLICY[EOD_FENCE].risk,
         action=POLICY[EOD_FENCE].action,
         overridable=POLICY[EOD_FENCE].overridable,
