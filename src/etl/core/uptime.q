@@ -143,13 +143,16 @@
 / table the job publishes. fx_markout publishes fx_markout, and
 / hdb_fx_markouts_backfill re-derives fx_markout from the HDB - so it is
 / fx_markout's twin. A job with none cannot be refilled; `uqs job gaps` says so.
+/ A worker that DECLARES the live job it repairs (twin_of) is that job's twin and no other's: two jobs that publish one table (the
+/ volatility feeds') each have the twin that re-derives their own rows, and refilling one with the other's would write rows the job
+/ never made.
 / @param job the streaming job's name
 / @return the worker names, a symbol list
 / @eg .qetl.uptime.twins `fx_markout  ->  ,`hdb_fx_markouts_backfill
 .qetl.uptime.twins:{[job]
     out:(),(.qetl.job.stream.def job)`outputs;
     workers:.qetl.job.bounded.defined[];
-    workers where {[out;w] ((.qetl.job.bounded.def w)`dataset) in out}[out] each workers}
+    workers where {[out;job;w] c:.qetl.job.bounded.def w; (c[`dataset] in out) and (null c`twin_of) or c[`twin_of]=job}[out;job] each workers}
 
 / Load what earlier processes recorded. Called by a reader that starts cold
 / (uqs job gaps), and harmless to call twice.

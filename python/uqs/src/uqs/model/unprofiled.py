@@ -88,4 +88,12 @@ UNPROFILED: dict[str, str] = {
         "statistics - started by hand next to flow_segment_live1, never with "
         "the stack"
     ),
+    "exec_benchmark_trades1": (
+        "on demand: it buffers the books around every public print until the reversion's "
+        "horizon has passed - started by hand next to the recorder, never with the stack"
+    ),
+    "exec_benchmark_fills1": (
+        "on demand: it buffers the books around every fill until the reversion's horizon "
+        "has passed - started by hand next to the recorder, never with the stack"
+    ),
 }

@@ -572,3 +572,26 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / (bar_start; model_id; config_id; segment; label; venue; sym), which the backfill replaces on. model_id and config_id repeat
 / (src/etl/transforms/segment_cells.q).
 .qetl.plant.flow_segment_stats:([]time:`timestamp$(); bar_start:`timestamp$(); model_id:`symbol$(); config_id:`symbol$(); segment:`long$(); label:`symbol$(); venue:`symbol$(); sym:`g#`symbol$(); entities:`long$(); trades:`long$(); notional:`float$(); share:`float$(); entity_share:`float$(); confidence:`float$(); curve_end:`float$(); curve_peak:`float$(); curve_retain:`float$())
+
+/ The execution benchmarks of #3067 (the library is .qf.exec.bench_*; the registry .qf.exec.bench_measures names each benchmark, its level, its unit
+/ and its kind): one row per (feed; venue; sym; trade_id; benchmark), LONG, so adding a benchmark is a row and never a column. exec_benchmark_trades1
+/ judges the public prints, exec_benchmark_fills1 our own fills, each once its horizon has passed; their twins re-derive any window from the HDB.
+/ trade_time is the judged trade's own stamp (the venue's), and `time` the plant's, or trade_time plus the horizon for a twin. trade_id is the
+/ print's id or our fill's fill_id - a string, as the trade carries it - and parent_id the parent order of a fill whose parent is known, empty
+/ otherwise. `level` is the information the ROW carries (market for a print, fill for our fill, parent for a fill whose parent is known) and
+/ `judged` the level the benchmark was judged at: the benchmark's own, where it applies to the row (a market benchmark of a fill is judged at
+/ market, a parent benchmark of a fill with no known parent has no value and so no row). val is in `unit` (price, bps, ratio or sigma),
+/ signed so that a cost is positive when it went against the trader; a benchmark a trade cannot support has no row, never a null.
+/ model_id names the write-once snapshot (kind exec_cost_model) of the fitted coefficients a pretrade_cost value was computed under, null for
+/ every other benchmark. feed (`trade or `fill) says which table the row was judged from: two live jobs and their twins write this table, each
+/ clearing only its own feed's rows (the twins' partition_column). Unkeyed: the key is (feed; venue; sym; trade_id; benchmark), which the twins
+/ replace on. model_id repeats (one per fit, a handful a day).
+.qetl.plant.exec_benchmark:([]time:`timestamp$(); trade_time:`timestamp$(); sym:`g#`symbol$(); venue:`symbol$(); feed:`symbol$(); trade_id:(); parent_id:(); level:`symbol$(); judged:`symbol$(); benchmark:`symbol$(); val:`float$(); unit:`symbol$(); model_id:`symbol$())
+.qetl.plant.nested[`exec_benchmark;`trade_id`parent_id!"CC"];
+
+/ hdb_exec_benchmark_fit_backfill1's output (#3067): the pre-trade cost model fitted on our own fills' history, one row per sym. model_id is the
+/ write-once snapshot (kind exec_cost_model) holding the coefficients, fit_from and fit_to the span of fills fitted on (fit_to exclusive: a
+/ value is computed under a fit only for fills at or after it, never before), n_obs how many fills the fit used, and rmse and r2 how well it
+/ explains them. A fit is made once a day. `time` is the start of the day fitted on, fit_to its end. Unkeyed: the key is (sym; fit_to), which
+/ the job replaces on. model_id repeats (src/etl/transforms/exec_benchmark.q).
+.qetl.plant.exec_benchmark_fit:([]time:`timestamp$(); sym:`g#`symbol$(); fit_from:`timestamp$(); fit_to:`timestamp$(); n_obs:`long$(); rmse:`float$(); r2:`float$(); model_id:`symbol$())

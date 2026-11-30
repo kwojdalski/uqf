@@ -1,0 +1,210 @@
+{
+ "qnb": 1,
+ "cells": [
+  {
+   "kind": "markdown",
+   "source": [
+    "# 12. Execution benchmarks: thirty-odd ways to judge a trade, one call, and the job that publishes them",
+    "",
+    "A trade is cheap or dear only against something: the mid when it printed, the price when the order started, the volume-weighted price of the interval, the mid a minute later. This library puts every benchmark behind **one call**:",
+    "",
+    "`.qf.exec.bench[name; t; m; p]` - the benchmark's name, the trades `t` being judged (a table in a fixed column vocabulary), the market `m` around them (a dictionary of `book`, `trades`, `parents` ...) and a parameter dictionary `p`. It returns **one float per trade**, in the unit the registry declares, or null where the trade's information cannot support it.",
+    "",
+    "Three things make the numbers comparable. Every benchmark is judged at the **level** its inputs allow - `market` (a public print), `fill` (our own fill) or `parent` (a fill whose parent order is known) - and a benchmark above a row's level is null for it, never guessed. Every cost has **one sign**: positive when it went against the trader, whichever side. And a price benchmark becomes a cost in **one function**, never inside a benchmark.",
+    "",
+    "This notebook judges a print on a tape small enough to check by hand, then a parent order's child fills, fits the pre-trade cost model on fills built to a known answer, and shows that the job which publishes the benchmarks adds no arithmetic of its own. Everything runs in one scratch q process, and the claims at the end are checked by `tests/qrun/test_worked_examples.py`.",
+    "",
+    "**To run it:** start `q` from the repository root, connect q-lint to that process, and use **Run All**. Use a scratch process, not one that belongs to a running stack."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "if[()~key `:src/init.q; '\"start q from the uqf repository root: this notebook loads src/init.q by a relative path\"];",
+    "if[`proc in key `; '\"this is a TorQ process: run this notebook in a scratch q process, not one that belongs to a stack\"];",
+    "\\l src/init.q",
+    "\\l src/etl/init.q",
+    "/ ten minutes of one instrument: six books, a tape of public prints, and two parent orders (p1 buys 1e6, p2 sells 5e5), all decided at second 0 and worked from second 10 to 70",
+    "at:{[s] 2026.09.17D10:00:00.000000000+1000000000*`long$s};",
+    "secs:0 10 30 50 70 370;",
+    "mids:1.1000 1.1010 1.1020 1.1030 1.1040 1.1100;",
+    "book:([] time:at secs; sym:6#`EURUSD; mid:mids; bid:mids-0.00005; ask:mids+0.00005; bid_size:6#100f; ask_size:6#300f);",
+    "tape:([] time:at 5 15 25 45 70 80; sym:6#`EURUSD; venue:6#`a; price:1.0999 1.1005 1.1015 1.1025 1.1045 1.2; size:1e6 1e6 3e6 2e6 2e6 1e6; side:6#1);",
+    "parents:([] parent_id:`p1`p2; side:1 -1; decision_time:at 0 0; start_time:at 10 10; end_time:at 70 70; total_qty:1e6 5e5; limit_price:1.2 1.0);",
+    "m:`book`trades`parents!(book;tape;parents);",
+    "/ a public print: a buy of 1e6 at 1.1025 at second 30, when the mid was 1.1020",
+    "print:([] time:enlist at 30; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1025; size:enlist 1e6; side:enlist 1);",
+    "mid_at:first .qf.exec.bench[`mid_at_trade;print;m;::];",
+    "mid_direct:first .qf.exec.bench_mid_at_trade[print;m;::];",
+    "buy_cost:first .qf.exec.bench_cost_vs[`mid_at_trade;print;m;::];",
+    "/ the same price as a seller received it: 1.1015, below the mid, is a cost; 1.1025, above it, is a gain",
+    "sell_low:first .qf.exec.bench_cost_vs[`mid_at_trade;update side:-1, price:1.1015 from print;m;::];",
+    "sell_high:first .qf.exec.bench_cost_vs[`mid_at_trade;update side:-1, price:1.1025 from print;m;::];",
+    "select time, price, side, mid_at:mid_at, cost_bps:buy_cost from print"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## One call, and one sign",
+    "",
+    "The mid at the print is the latest book at or before it, no older than `max_age`: second 30's mid, {{q: mid_at}}. The dispatcher and a direct call to `bench_mid_at_trade` agree.",
+    "",
+    "A price benchmark is turned into a cost by `bench_cost_vs`, which is the **only** place that happens: positive when the trader did worse. The buyer who paid 1.1025 against a mid of 1.1020 paid {{q: buy_cost}} bps of the mid. A seller who got 1.1015 against the same mid paid {{q: sell_low}} bps; one who got 1.1025 gained {{q: sell_high}}. Same distance from the mid, the sign follows who it hurt."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "reg:0!.qf.exec.bench_measures;",
+    "problems:.qf.exec.bench_problems each reg`name;",
+    "by_level:select n:count i by level from reg;",
+    "kinds:distinct reg`kind;",
+    "/ the print is a market row: it has no parent, so a benchmark of a parent has no value for it",
+    "on_print:first .qf.exec.bench[`arrival_mid;print;m;::];",
+    "judged_print:.qf.exec.bench_judged_at[`arrival_mid;print];",
+    "judged_print_market:first .qf.exec.bench_judged_at[`mid_at_trade;print];",
+    "/ its parents: the children of p1 and p2, each carrying its parent_id",
+    "kids:update level:`parent, parent_id:`p1`p1`p2 from ([] time:at 30 50 50; sym:3#`EURUSD; venue:3#`a; price:1.1025 1.1035 1.1020; size:4e5 4e5 5e5; side:1 1 -1);",
+    "arrival:.qf.exec.bench[`arrival_mid;kids;m;::];",
+    "decision:.qf.exec.bench[`decision_price;kids;m;::];",
+    "judged_fills:.qf.exec.bench_judged_at[`arrival_mid;kids];",
+    "judged_fills_mid:.qf.exec.bench_judged_at[`mid_at_trade;kids];",
+    "by_level"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## Levels",
+    "",
+    "The registry, `.qf.exec.bench_measures`, has {{q: count reg}} benchmarks, each declaring the level it needs, the columns it `needs`, its `defaults`, its `unit` (price, bps, ratio or sigma) and its `kind` (a price or a cost). A market benchmark is computable at every level, since a fill or a parent order is also a trade in the market; a parent benchmark needs the parent.",
+    "",
+    "The print has no parent, so `arrival_mid` for it is {{q: on_print}} and `bench_judged_at` says it was judged at {{q: judged_print}} (nowhere). The children of p1 and p2 have one: their arrival mid is {{q: arrival}} (the mid at second 10, the parent's start), the same number on both children of p1, because a parent benchmark is a quantity of the **parent**. `mid_at_trade` on those same rows is judged at {{q: judged_fills_mid}}: the row is a child, the benchmark a market one."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "names:`is_delay`is_timing`is_impact`is_opportunity`is_total;",
+    "sf:names!{[n;kids;m] .qf.exec.bench[n;kids;m;::]}[;kids;m] each names;",
+    "parts_sum:(((sf`is_delay)+sf`is_timing)+sf`is_impact)+sf`is_opportunity;",
+    "/ the children of one parent read the same shortfall; p2 sells, and its parts have the other sign",
+    "c:{[x] 1e4*(x-1.1)%1.1};",
+    "by_hand:(0.8*c 1.1030)+0.2*c 1.1040;",
+    "sf"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## The shortfall is its parts",
+    "",
+    "The implementation shortfall of a parent against its decision price is four costs: the **delay** (the market moved between decision and start), the **timing** (it moved while the order worked), the **impact** (the order's own price against the market it traded in) and the **opportunity** (the part never filled, at the end mid). They add to the total for every row. p1 filled 8e5 of 1e6: its total is the filled share at its price and the unfilled at the end mid, each against 1.1000, worked by hand as 0.8 c(1.1030) + 0.2 c(1.1040) = {{q: by_hand}} bps, and the library gives {{q: first sf`is_total}}."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "/ twenty-four fills built to a known answer: the cost against the mid at placement is 0.3 + 0.5 x spread + 1.0 x impact, in bps, exactly",
+    "n:24;",
+    "i:til n;",
+    "placed:at 20*i;",
+    "half:0.005*1f+0.5*i mod 4;",
+    "fsize:1f+i mod 5;",
+    "fside:n#1 -1;",
+    "sigma:0.002;",
+    "volume:1000f;",
+    "fbook:([] time:placed; sym:n#`EURUSD; mid:n#100f; bid:100f-half; ask:100f+half);",
+    "spread_bps:1e4*(fbook[`ask]-fbook`bid)%100f;",
+    "impact_bps:1e4*sigma*sqrt fsize%volume;",
+    "cost_bps:0.3+(0.5*spread_bps)+1.0*impact_bps;",
+    "fvenue:n#`a;",
+    "fill_t:([] time:placed+0D00:00:05; sym:n#`EURUSD; venue:fvenue; price:100f*1f+fside*cost_bps%1e4; size:fsize; side:fside; level:`fill; placed_time:placed);",
+    "fm:enlist[`book]!enlist fbook;",
+    "fp:`sigma`volume!(sigma;volume);",
+    "fit:.qf.exec.bench_pretrade_cost_fit[fill_t;fm;fp];",
+    "no_model:@[{.qf.exec.bench[`pretrade_cost;x;enlist[`book]!enlist y;`sigma`volume!(0.002;1000f)]}[fill_t];fbook;{x}];",
+    "est:.qf.exec.bench[`pretrade_cost;fill_t;fm;`params`sigma`volume!(fit;sigma;volume)];",
+    "fit"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## A fitted benchmark is a pair",
+    "",
+    "`pretrade_cost` is the cost a fill is expected to pay against the mid when its order was placed: an intercept, a spread term and a square-root impact term. The coefficients are **not chosen**: `bench_pretrade_cost_fit` estimates them by ordinary least squares on our own history of fills, and `bench_pretrade_cost` refuses to run without them - a model fitted on someone else's fills, or never, is not our cost.",
+    "",
+    "Here the 24 fills were built so the answer is known: 0.3 + 0.5 x spread + 1.0 x impact, exactly. The fit recovers it: intercept {{q: fit`intercept}}, spread {{q: fit`spread}}, impact {{q: fit`impact}}, with an r-squared of {{q: fit`r2}}. The estimate for each fill is then the fitted line, and equals what the fills actually paid."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "/ the job: a print and the books around it, judged by the one function the live job and its twin share",
+    "prints:.qpipe.transform.exec_benchmark.example_trades[];",
+    "mdbooks:.qpipe.transform.exec_benchmark.example_books[];",
+    "published:.qpipe.transform.exec_benchmark.trade_rows[prints;mdbooks];",
+    "jt:([] time:prints`source_time; sym:prints`sym; venue:prints`venue; price:prints`price; size:prints`size; side:prints`side; level:`market);",
+    "jbook:select time:source_time, sym, venue:source, mid:0.5*(bid+ask), bid, ask, bid_size:0n, ask_size:0n from mdbooks;",
+    "jm:enlist[`book]!enlist jbook;",
+    "direct:{[jt;jm;n] first .qf.exec.bench[n;jt;jm;::]}[jt;jm] each published`benchmark;",
+    "/ the jobs read one reference table, so the benchmarks that need a second one are not in their set",
+    "jobset:distinct raze value .qpipe.transform.exec_benchmark.names;",
+    "fills_dependent:`is_delay`is_timing`is_impact`is_opportunity`is_total`perm_impact`temp_impact`missed_fill`ac_gap;",
+    "select benchmark, level, judged, val, unit from published"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## The job adds no arithmetic",
+    "",
+    "`exec_benchmark_trades1` judges every public print against the books around it, `exec_benchmark_fills1` every fill of ours; both are horizon jobs: a print is judged once the longest horizon of the reversion ({{q: .qpipe.transform.exec_benchmark.horizon[]}}) has passed and the books have reached it, so a print has the **same** values whenever it is judged. Each row records the level of the trade and the level the benchmark was judged at.",
+    "",
+    "Their one computation is `.qpipe.transform.exec_benchmark.trade_rows` (and `fill_rows`), which puts the plant's rows into the library's vocabulary and calls `.qf.exec.bench` - nothing else. A twin, `hdb_exec_benchmark_trades_backfill`, re-derives any day from the HDB with the same function; `tests/q/test_hdb_exec_benchmark_trades_backfill.q` holds the two to the same rows. Above, one print goes through it, and each published value is compared with the dispatcher's on the same print and books."
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## Where next",
+    "",
+    "- `docs/guides/execution-benchmarks.md` has the API contract, the levels, the table of every benchmark (held to the registry by a test), the jobs and how to remove them.",
+    "- `src/execution/benchmarks*.q` holds the library; `src/etl/transforms/exec_benchmark.q` the one computation the jobs share."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "near:{[a;b] 1e-9>abs a-b};",
+    "claims:(",
+    "    (\"the dispatcher and a direct call give the same value\";mid_at=mid_direct);",
+    "    (\"the mid at the print is the mid of the latest book at or before it\";near[mid_at;1.1020]);",
+    "    (\"a buyer who paid above the mid pays the gap in bps of the mid\";near[buy_cost;1e4*0.0005%1.1020]);",
+    "    (\"a seller who received below the mid pays the same, with the same sign: positive is worse\";near[sell_low;buy_cost]);",
+    "    (\"a seller who received above the mid gained: the cost is negative\";near[sell_high;neg buy_cost]);",
+    "    (\"the registry holds 37 benchmarks across the three levels, every row consistent\";(37=count reg) and (all 0=count each problems) and (asc exec level from by_level)~`fill`market`parent);",
+    "    (\"a price benchmark is a price and a cost benchmark a bps, ratio or sigma\";kinds~`price`cost);",
+    "    (\"a market print has no parent, so a parent benchmark has no value for it and was judged nowhere\";(null on_print) and (null first judged_print) and judged_print_market=`market);",
+    "    (\"the children of a parent read the parent's number: the arrival mid, the same on both\";(arrival~3#1.1010) and decision~3#1.1000);",
+    "    (\"a parent benchmark is judged at parent and a market benchmark of the same rows at market\";(all judged_fills=`parent) and all judged_fills_mid=`market);",
+    "    (\"the shortfall's delay, timing, impact and opportunity add to its total, for every row\";all 1e-9>abs parts_sum-sf`is_total);",
+    "    (\"p1's total is 0.8 c(P) + 0.2 c(E): 29.09 bps\";near[first sf`is_total;by_hand]);",
+    "    (\"the seller p2 has the other sign: its parts are the buyer's mirrored\";(sf[`is_total] 2)<0);",
+    "    (\"a model fitted on known costs recovers the coefficients exactly\";(all 1e-7>abs (fit`intercept;fit`spread;fit`impact)-0.3 0.5 1.0) and fit[`nobs]=24);",
+    "    (\"pretrade_cost refuses to run without a fit, by name\";no_model like \"*params*\");",
+    "    (\"the estimate under the fit is what the fills paid\";all 1e-7>abs est-cost_bps);",
+    "    (\"the job publishes a value for every benchmark of the print set that has one\";(count published)>=4);",
+    "    (\"every value the job published is the dispatcher's on the same print and books\";all 1e-12>abs (published`val)-direct);",
+    "    (\"the job judges a print at market and records both levels\";(all published[`level]=`market) and all published[`judged]=`market);",
+    "    (\"no benchmark that needs a parent's fills is in the jobs' set\";0=count jobset inter fills_dependent);",
+    "    (\"every benchmark of the jobs' set is in the registry\";0=count jobset except reg`name));",
+    "broken:claims[;0] where not claims[;1];",
+    "if[count broken; '\"notebook 12 no longer holds: \",\"; \" sv broken];",
+    "`claims_checked`all_hold!(count claims;1b)"
+   ]
+  }
+ ]
+}

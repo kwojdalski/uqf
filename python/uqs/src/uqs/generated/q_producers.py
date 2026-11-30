@@ -49,6 +49,13 @@ DAG_PRODUCERS: dict[str, tuple[str, ...]] = {
         "exec_bars",
         "hdb_exec_bars_backfill",
     ),
+    "exec_benchmark": (
+        "exec_benchmark_fills",
+        "exec_benchmark_trades",
+        "hdb_exec_benchmark_fills_backfill",
+        "hdb_exec_benchmark_trades_backfill",
+    ),
+    "exec_benchmark_fit": ("hdb_exec_benchmark_fit_backfill",),
     "executions": (
         "eq_fills_backfill",
         "executions",

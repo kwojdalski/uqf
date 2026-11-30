@@ -9,7 +9,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 [docs/guides/uqs.md](../guides/uqs.md); for the topology diagrams see
 [architecture/stack.md](../architecture/stack.md).
 
-**23 vendored processes** plus **52 uqf processes** — 75 in total. Ports are shown at the default base port 6050; every one is `{KDBBASEPORT}+offset`, so a different base shifts them all together.
+**23 vendored processes** plus **57 uqf processes** — 80 in total. Ports are shown at the default base port 6050; every one is `{KDBBASEPORT}+offset`, so a different base shifts them all together.
 
 ## uqf's own processes
 
@@ -67,6 +67,11 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `flow_segment_live1` | 6130 | etl | `processes/torq_stream.q` | — | `crypto_trade_markout` | `flow_segment_live`, `flow_segment_drift` |
 | `flow_segment_stats1` | 6131 | etl | `processes/torq_stream.q` | `flow_segment_stats` | `flow_segment_live` | `flow_segment_stats` |
 | `hdb_flow_segment_stats_backfill1` | 6132 | backfill | `processes/torq_backfill.q` | — | — | — |
+| `exec_benchmark_fills1` | 6133 | etl | `processes/torq_stream.q` | — | `executions`, `market_data` | `exec_benchmark` |
+| `exec_benchmark_trades1` | 6134 | etl | `processes/torq_stream.q` | — | `crypto_public_trades`, `market_data` | `exec_benchmark` |
+| `hdb_exec_benchmark_fills_backfill1` | 6135 | backfill | `processes/torq_backfill.q` | — | — | — |
+| `hdb_exec_benchmark_fit_backfill1` | 6136 | backfill | `processes/torq_backfill.q` | — | — | — |
+| `hdb_exec_benchmark_trades_backfill1` | 6137 | backfill | `processes/torq_backfill.q` | — | — | — |
 
 ### Why a row deviates from the defaults
 
@@ -120,6 +125,11 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 - **`flow_segment_live1`** — segments each public trade as its markouts arrive, by the newest stored flow model: the nearest centroid over the horizons that have come in, published when a trade's segment is first known, when a later horizon or a newer model changes it, and when its curve completes. On demand: it needs a stored model and crypto_trade_markout1 running
 - **`flow_segment_stats1`** — flow segmentation's interval statistics off flow_segment_live's complete rows: per five minutes, model, segment, venue and sym. On demand: it needs flow_segment_live1 running
 - **`hdb_flow_segment_stats_backfill1`** — bounded: re-derives flow segmentation's interval statistics from the HDB's flow_segment with the computation flow_segment_stats1 applies live
+- **`exec_benchmark_fills1`** — execution benchmarks of our own fills, against the books around them: the market benchmarks of exec_benchmark_trades1 at fill level, from executions and market_data; the fill and parent benchmarks need an order, which the live job knows none of, and are the twin's. On demand
+- **`exec_benchmark_trades1`** — execution benchmarks of the public prints, against the books around them: mid at the trade, spread capture, best venue, consolidated mid and the reversion, from crypto_public_trades and market_data. On demand: its inputs come from cryptorust's recorder or from cryptomock1, neither of which starts by default
+- **`hdb_exec_benchmark_fills_backfill1`** — bounded: judges the HDB's own fills against its market_data, with their orders and parents where the HDB has them, into exec_benchmark, with the function exec_benchmark_fills1 applies live
+- **`hdb_exec_benchmark_fit_backfill1`** — bounded: fits the pre-trade cost model once a day on the trailing history of the HDB's own fills and stores the coefficients as snapshots the benchmark jobs read
+- **`hdb_exec_benchmark_trades_backfill1`** — bounded: judges the HDB's public prints against its market_data, into exec_benchmark, with the function exec_benchmark_trades1 applies live
 
 ## Tables these processes publish
 
@@ -139,6 +149,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `demo_deals` | `plant_tables.q` | `demo_deals_feed1` |
 | `eq_markout` | `plant_tables.q` | `eq_markout1` |
 | `exec_bar` | `plant_tables.q` | `exec_bars1` |
+| `exec_benchmark` | `plant_tables.q` | `exec_benchmark_fills1`, `exec_benchmark_trades1` |
 | `executions` | `plant_tables.q` | `executions1` |
 | `flow_segment_drift` | `plant_tables.q` | `flow_segment_live1` |
 | `flow_segment_live` | `plant_tables.q` | `flow_segment_live1` |

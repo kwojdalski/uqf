@@ -15,6 +15,8 @@ eq_fills_backfill1,backfill,72,,
 eq_markout1,metrics,73,executions market_data,eq_markout
 events_backfill1,backfill,33,,
 exec_bars1,metrics,54,executions,exec_bar
+exec_benchmark_fills1,metrics,83,executions market_data,exec_benchmark
+exec_benchmark_trades1,metrics,84,crypto_public_trades market_data,exec_benchmark
 executions1,metrics,36,crypto_trades orders trades,executions
 flow_segment_live1,metrics,80,crypto_trade_markout,flow_segment_drift flow_segment_live
 flow_segment_stats1,metrics,81,flow_segment_live,flow_segment_stats
@@ -31,6 +33,9 @@ hdb_crypto_markout_backfill1,backfill,71,,
 hdb_crypto_trade_markout_backfill1,backfill,76,,
 hdb_eq_markout_backfill1,backfill,74,,
 hdb_exec_bars_backfill1,backfill,55,,
+hdb_exec_benchmark_fills_backfill1,backfill,85,,
+hdb_exec_benchmark_fit_backfill1,backfill,86,,
+hdb_exec_benchmark_trades_backfill1,backfill,87,,
 hdb_flow_segment_backfill1,backfill,77,,
 hdb_flow_segment_stats_backfill1,backfill,82,,
 hdb_fx_markout_wide_backfill1,backfill,66,,

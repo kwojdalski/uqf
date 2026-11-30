@@ -822,6 +822,8 @@ qetl.plant,eq_markout,table,,
 qetl.plant,equivalence,function,2,table_name basis
 qetl.plant,equivalence_of,dict,,
 qetl.plant,exec_bar,table,,
+qetl.plant,exec_benchmark,table,,
+qetl.plant,exec_benchmark_fit,table,,
 qetl.plant,executions,table,,
 qetl.plant,flow_segment,table,,
 qetl.plant,flow_segment_drift,table,,
@@ -2084,6 +2086,24 @@ qpipe.job.exec_bars,on_endofday,value,,
 qpipe.job.exec_bars,on_timer,value,,
 qpipe.job.exec_bars,pending,table,,
 qpipe.job.exec_bars,publish,value,,
+qpipe.job.exec_benchmark_fills,completed,table,,
+qpipe.job.exec_benchmark_fills,expired,table,,
+qpipe.job.exec_benchmark_fills,history,table,,
+qpipe.job.exec_benchmark_fills,now,function,1,
+qpipe.job.exec_benchmark_fills,on_batch,value,,
+qpipe.job.exec_benchmark_fills,on_timer,value,,
+qpipe.job.exec_benchmark_fills,pending,table,,
+qpipe.job.exec_benchmark_fills,publish,value,,
+qpipe.job.exec_benchmark_fills,score_ready,value,,
+qpipe.job.exec_benchmark_trades,completed,table,,
+qpipe.job.exec_benchmark_trades,expired,table,,
+qpipe.job.exec_benchmark_trades,history,table,,
+qpipe.job.exec_benchmark_trades,now,function,1,
+qpipe.job.exec_benchmark_trades,on_batch,value,,
+qpipe.job.exec_benchmark_trades,on_timer,value,,
+qpipe.job.exec_benchmark_trades,pending,table,,
+qpipe.job.exec_benchmark_trades,publish,value,,
+qpipe.job.exec_benchmark_trades,score_ready,value,,
 qpipe.job.executions,check,function,1,rows
 qpipe.job.executions,crypto_trades,table,,
 qpipe.job.executions,executions,table,,
@@ -2338,6 +2358,74 @@ qpipe.job.hdb_exec_bars_backfill,range_to,value,,
 qpipe.job.hdb_exec_bars_backfill,run,function,1,
 qpipe.job.hdb_exec_bars_backfill,source_version,value,,
 qpipe.job.hdb_exec_bars_backfill,spec,function,1,
+qpipe.job.hdb_exec_benchmark_fills_backfill,checkpoint,function,1,cursor
+qpipe.job.hdb_exec_benchmark_fills_backfill,cleanup,function,1,
+qpipe.job.hdb_exec_benchmark_fills_backfill,clipped_to,value,,
+qpipe.job.hdb_exec_benchmark_fills_backfill,facts,function,1,batch
+qpipe.job.hdb_exec_benchmark_fills_backfill,fetch,function,2,from_ts to_ts
+qpipe.job.hdb_exec_benchmark_fills_backfill,handle,value,,
+qpipe.job.hdb_exec_benchmark_fills_backfill,init,function,1,run_spec
+qpipe.job.hdb_exec_benchmark_fills_backfill,last_batch,value,,
+qpipe.job.hdb_exec_benchmark_fills_backfill,last_window,dict,,
+qpipe.job.hdb_exec_benchmark_fills_backfill,live,value,,
+qpipe.job.hdb_exec_benchmark_fills_backfill,phase,value,,
+qpipe.job.hdb_exec_benchmark_fills_backfill,plan,function,1,
+qpipe.job.hdb_exec_benchmark_fills_backfill,progress,dict,,
+qpipe.job.hdb_exec_benchmark_fills_backfill,publish,function,1,batch
+qpipe.job.hdb_exec_benchmark_fills_backfill,quality_check,function,1,batch
+qpipe.job.hdb_exec_benchmark_fills_backfill,range_from,value,,
+qpipe.job.hdb_exec_benchmark_fills_backfill,range_to,value,,
+qpipe.job.hdb_exec_benchmark_fills_backfill,run,function,1,
+qpipe.job.hdb_exec_benchmark_fills_backfill,series,function,4,executions market_data fill_orders parent_orders
+qpipe.job.hdb_exec_benchmark_fills_backfill,source_version,value,,
+qpipe.job.hdb_exec_benchmark_fills_backfill,spec,function,1,
+qpipe.job.hdb_exec_benchmark_fills_backfill,width,value,,
+qpipe.job.hdb_exec_benchmark_fit_backfill,check,function,1,batch
+qpipe.job.hdb_exec_benchmark_fit_backfill,checkpoint,function,1,cursor
+qpipe.job.hdb_exec_benchmark_fit_backfill,cleanup,function,1,
+qpipe.job.hdb_exec_benchmark_fit_backfill,clipped_to,value,,
+qpipe.job.hdb_exec_benchmark_fit_backfill,facts,function,1,batch
+qpipe.job.hdb_exec_benchmark_fit_backfill,fetch,function,2,from_ts to_ts
+qpipe.job.hdb_exec_benchmark_fit_backfill,fits,function,4,executions history_before fill_orders market_data
+qpipe.job.hdb_exec_benchmark_fit_backfill,fitted,dict,,
+qpipe.job.hdb_exec_benchmark_fit_backfill,handle,value,,
+qpipe.job.hdb_exec_benchmark_fit_backfill,init,function,1,run_spec
+qpipe.job.hdb_exec_benchmark_fit_backfill,last_batch,value,,
+qpipe.job.hdb_exec_benchmark_fit_backfill,last_window,dict,,
+qpipe.job.hdb_exec_benchmark_fit_backfill,live,value,,
+qpipe.job.hdb_exec_benchmark_fit_backfill,phase,value,,
+qpipe.job.hdb_exec_benchmark_fit_backfill,pin,function,1,ids
+qpipe.job.hdb_exec_benchmark_fit_backfill,plan,function,1,
+qpipe.job.hdb_exec_benchmark_fit_backfill,progress,dict,,
+qpipe.job.hdb_exec_benchmark_fit_backfill,publish,function,1,batch
+qpipe.job.hdb_exec_benchmark_fit_backfill,range_from,value,,
+qpipe.job.hdb_exec_benchmark_fit_backfill,range_to,value,,
+qpipe.job.hdb_exec_benchmark_fit_backfill,run,function,1,
+qpipe.job.hdb_exec_benchmark_fit_backfill,source_version,value,,
+qpipe.job.hdb_exec_benchmark_fit_backfill,spec,function,1,
+qpipe.job.hdb_exec_benchmark_fit_backfill,width,value,,
+qpipe.job.hdb_exec_benchmark_trades_backfill,checkpoint,function,1,cursor
+qpipe.job.hdb_exec_benchmark_trades_backfill,cleanup,function,1,
+qpipe.job.hdb_exec_benchmark_trades_backfill,clipped_to,value,,
+qpipe.job.hdb_exec_benchmark_trades_backfill,facts,function,1,batch
+qpipe.job.hdb_exec_benchmark_trades_backfill,fetch,function,2,from_ts to_ts
+qpipe.job.hdb_exec_benchmark_trades_backfill,handle,value,,
+qpipe.job.hdb_exec_benchmark_trades_backfill,init,function,1,run_spec
+qpipe.job.hdb_exec_benchmark_trades_backfill,last_batch,value,,
+qpipe.job.hdb_exec_benchmark_trades_backfill,last_window,dict,,
+qpipe.job.hdb_exec_benchmark_trades_backfill,live,value,,
+qpipe.job.hdb_exec_benchmark_trades_backfill,phase,value,,
+qpipe.job.hdb_exec_benchmark_trades_backfill,plan,function,1,
+qpipe.job.hdb_exec_benchmark_trades_backfill,progress,dict,,
+qpipe.job.hdb_exec_benchmark_trades_backfill,publish,function,1,batch
+qpipe.job.hdb_exec_benchmark_trades_backfill,quality_check,function,1,batch
+qpipe.job.hdb_exec_benchmark_trades_backfill,range_from,value,,
+qpipe.job.hdb_exec_benchmark_trades_backfill,range_to,value,,
+qpipe.job.hdb_exec_benchmark_trades_backfill,run,function,1,
+qpipe.job.hdb_exec_benchmark_trades_backfill,series,function,2,trades books
+qpipe.job.hdb_exec_benchmark_trades_backfill,source_version,value,,
+qpipe.job.hdb_exec_benchmark_trades_backfill,spec,function,1,
+qpipe.job.hdb_exec_benchmark_trades_backfill,width,value,,
 qpipe.job.hdb_flow_segment_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_flow_segment_backfill,cleanup,function,1,
 qpipe.job.hdb_flow_segment_backfill,clipped_to,value,,
@@ -2735,6 +2823,47 @@ qpipe.source.hdb_eq_markouts,supporting,dict,,
 qpipe.source.hdb_eq_markouts,time_column,value,,
 qpipe.source.hdb_eq_markouts,types,value,,
 qpipe.source.hdb_eq_markouts,tz,value,,
+qpipe.source.hdb_exec_benchmark_fills,columns,value,,
+qpipe.source.hdb_exec_benchmark_fills,complete_through,function,1,h
+qpipe.source.hdb_exec_benchmark_fills,fixture,function,1,
+qpipe.source.hdb_exec_benchmark_fills,no_fill_orders,table,,
+qpipe.source.hdb_exec_benchmark_fills,no_parent_orders,table,,
+qpipe.source.hdb_exec_benchmark_fills,query,function,3,h range_from range_to
+qpipe.source.hdb_exec_benchmark_fills,raw_executions,function,1,
+qpipe.source.hdb_exec_benchmark_fills,raw_fill_orders,function,1,
+qpipe.source.hdb_exec_benchmark_fills,raw_market_data,function,1,
+qpipe.source.hdb_exec_benchmark_fills,raw_parent_orders,function,1,
+qpipe.source.hdb_exec_benchmark_fills,ready,function,3,batch range_from range_to
+qpipe.source.hdb_exec_benchmark_fills,row_key,value,,
+qpipe.source.hdb_exec_benchmark_fills,source_name,value,,
+qpipe.source.hdb_exec_benchmark_fills,supporting,dict,,
+qpipe.source.hdb_exec_benchmark_fills,time_column,value,,
+qpipe.source.hdb_exec_benchmark_fills,types,value,,
+qpipe.source.hdb_exec_benchmark_fills,tz,value,,
+qpipe.source.hdb_exec_benchmark_history,columns,value,,
+qpipe.source.hdb_exec_benchmark_history,complete_through,function,1,h
+qpipe.source.hdb_exec_benchmark_history,days,value,,
+qpipe.source.hdb_exec_benchmark_history,fixture,function,1,
+qpipe.source.hdb_exec_benchmark_history,query,function,3,h range_from range_to
+qpipe.source.hdb_exec_benchmark_history,row_key,value,,
+qpipe.source.hdb_exec_benchmark_history,source_name,value,,
+qpipe.source.hdb_exec_benchmark_history,supporting,dict,,
+qpipe.source.hdb_exec_benchmark_history,time_column,value,,
+qpipe.source.hdb_exec_benchmark_history,types,value,,
+qpipe.source.hdb_exec_benchmark_history,tz,value,,
+qpipe.source.hdb_exec_benchmark_trades,columns,value,,
+qpipe.source.hdb_exec_benchmark_trades,complete_through,function,1,h
+qpipe.source.hdb_exec_benchmark_trades,fixture,function,1,
+qpipe.source.hdb_exec_benchmark_trades,query,function,3,h range_from range_to
+qpipe.source.hdb_exec_benchmark_trades,raw_market_data,function,1,
+qpipe.source.hdb_exec_benchmark_trades,raw_trades,function,1,
+qpipe.source.hdb_exec_benchmark_trades,ready,function,3,batch range_from range_to
+qpipe.source.hdb_exec_benchmark_trades,row_key,value,,
+qpipe.source.hdb_exec_benchmark_trades,source_name,value,,
+qpipe.source.hdb_exec_benchmark_trades,supporting,dict,,
+qpipe.source.hdb_exec_benchmark_trades,time_column,value,,
+qpipe.source.hdb_exec_benchmark_trades,types,value,,
+qpipe.source.hdb_exec_benchmark_trades,tz,value,,
 qpipe.source.hdb_executions,columns,value,,
 qpipe.source.hdb_executions,fixture,function,1,
 qpipe.source.hdb_executions,query,function,3,h range_from range_to
@@ -2959,6 +3088,43 @@ qpipe.transform.eq_markout_outputs,wait,function,1,
 qpipe.transform.exec_bars,bars,function,1,x
 qpipe.transform.exec_bars,lateness,value,,
 qpipe.transform.exec_bars,width,value,,
+qpipe.transform.exec_benchmark,book_names,value,,
+qpipe.transform.exec_benchmark,book_of,function,1,books
+qpipe.transform.exec_benchmark,books_at,function,6,h syms times horizons extra read_from
+qpipe.transform.exec_benchmark,books_in,table,,
+qpipe.transform.exec_benchmark,books_through,function,3,h market after
+qpipe.transform.exec_benchmark,cache,value,,
+qpipe.transform.exec_benchmark,cache_for,value,,
+qpipe.transform.exec_benchmark,cached_at,value,,
+qpipe.transform.exec_benchmark,clock,value,,
+qpipe.transform.exec_benchmark,expected_of,function,5,feed names ids t m
+qpipe.transform.exec_benchmark,fill_extra,value,,
+qpipe.transform.exec_benchmark,fill_orders_in,table,,
+qpipe.transform.exec_benchmark,fill_rows,function,4,exe books fill_orders parent_orders
+qpipe.transform.exec_benchmark,fill_rows_live,function,2,exe books
+qpipe.transform.exec_benchmark,fills_in,table,,
+qpipe.transform.exec_benchmark,fills_of,function,3,exe fill_orders parent_orders
+qpipe.transform.exec_benchmark,fit_for,function,2,syms times
+qpipe.transform.exec_benchmark,fitted_of,function,1,model_id
+qpipe.transform.exec_benchmark,grace,value,,
+qpipe.transform.exec_benchmark,horizon,function,1,
+qpipe.transform.exec_benchmark,keep,function,1,x
+qpipe.transform.exec_benchmark,lateness,value,,
+qpipe.transform.exec_benchmark,model_kind,value,,
+qpipe.transform.exec_benchmark,names,dict,,
+qpipe.transform.exec_benchmark,parent_orders_in,table,,
+qpipe.transform.exec_benchmark,period,value,,
+qpipe.transform.exec_benchmark,reach_before,function,1,
+qpipe.transform.exec_benchmark,reload,function,1,
+qpipe.transform.exec_benchmark,remember,value,,
+qpipe.transform.exec_benchmark,settle,value,,
+qpipe.transform.exec_benchmark,sigmas,dict,,
+qpipe.transform.exec_benchmark,steps,function,1,
+qpipe.transform.exec_benchmark,stored,function,1,
+qpipe.transform.exec_benchmark,trade_rows,function,2,trades books
+qpipe.transform.exec_benchmark,trades_in,table,,
+qpipe.transform.exec_benchmark,trades_of,function,1,trades
+qpipe.transform.exec_benchmark,volumes,dict,,
 qpipe.transform.fx_domain,attribute,function,4,sk mids total execution
 qpipe.transform.fx_domain,attribution_rows,function,4,spec fr lg books
 qpipe.transform.fx_domain,conversion,function,3,spec quote_ccy report_ccy

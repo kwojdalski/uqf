@@ -19,6 +19,8 @@ proctype,tablename,primarytimecolumn,attributecolumn,instrumentcolumn,rolltimeof
 ,economic_calendar,time,,,,,,
 ,eq_markout,time,sym,sym,,,,
 ,exec_bar,time,sym,sym,,,,
+,exec_benchmark,time,sym,sym,,,,
+,exec_benchmark_fit,time,sym,sym,,,,
 ,executions,time,sym,sym,,,,
 ,flow_segment,time,sym,sym,,,,
 ,flow_segment_drift,time,,,,,,
