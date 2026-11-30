@@ -334,6 +334,30 @@ def test_an_unparseable_answer_is_refused_with_what_the_command_said(monkeypatch
     assert refused(call("uqs_status")) == "it broke"
 
 
+def test_a_refusal_reaches_the_client_as_plain_text(monkeypatch):
+    """A coloured refusal - typer colours under FORCE_COLOR or GITHUB_ACTIONS
+    whatever NO_COLOR says - reaches the client without escape codes (#3063)."""
+    coloured = "\x1b[2mTry \x1b[0m\x1b[1;34m--hdb\x1b[0m\x1b[31m is empty\x1b[0m"
+    monkeypatch.setattr(mcp_server, "RUN", lambda _a: mcp_server.Ran(2, "", coloured))
+    assert refused(call("uqs_status")) == "Try --hdb is empty"
+
+
+def test_the_child_inherits_nothing_that_forces_colour(monkeypatch):
+    """The child's environment drops each variable typer colours under."""
+    seen = {}
+
+    def capture(argv, **kwargs):
+        seen.update(kwargs["env"])
+        return mcp_server.subprocess.CompletedProcess(argv, 0, "", "")
+
+    for name in ("FORCE_COLOR", "PY_COLORS", "GITHUB_ACTIONS"):
+        monkeypatch.setenv(name, "1")
+    monkeypatch.setattr(mcp_server.subprocess, "run", capture)
+    mcp_server.run_child(["status"])
+    assert seen["NO_COLOR"] == "1"
+    assert not {"FORCE_COLOR", "PY_COLORS", "GITHUB_ACTIONS"} & set(seen)
+
+
 def test_an_unknown_tool_and_a_bad_argument_are_refused_too():
     assert "nosuchtool" in refused(call("uqs_nosuchtool"))
     assert "nosuch" in refused(call("uqs_status", nosuch=1))
