@@ -317,6 +317,28 @@
     .qt.qetl.job.stream.bars.ns[nm;`close_ready][2026.10.10D00:02:00];
     .qunit.assertEquals[count .qt.qetl.job.stream.bars.sent;2;"the last window is not published twice"]};
 
+/ end_of_day `lateness: a source-clocked job whose rows land after the roll keeps the day's last window open until its end plus the lateness.
+.qt.qetl.job.stream.bars.test_end_of_day_lateness_keeps_the_last_window_open_until_its_lateness_has_passed:{[t]
+    if[not `bt_lat in .qetl.job.stream.bars.defined[];
+        .qetl.job.stream.at_bars[`bt_lat;`procname`events`event_time`end_of_day`transform`outputs`width`lateness`period!(
+            `bt_lat1;`bt_fills;`source_time;`lateness;`exec_bars;enlist `bt_bar;0D00:01:00;0D00:00:30;0D00:00:01)]];
+    nm:.qt.qetl.job.stream.bars.job`bt_lat;
+    last_min:2026.10.09D23:59:00;
+    .qt.qetl.job.stream.bars.feed[nm;.qt.qetl.job.stream.bars.fill[2026.10.09D23:58:30;`EURUSD;1f;1.20]];
+    .qt.qetl.job.stream.bars.feed[nm;.qt.qetl.job.stream.bars.fill[last_min+0D00:00:30;`EURUSD;4f;1.30]];
+    `.qt.qetl.job.stream.bars.clock set 2026.10.10D00:00:05;
+    .qunit.assertEquals[.qt.qetl.job.stream.bars.ns[nm;`on_endofday][.qt.qetl.job.stream.bars.d1];1;"only the 23:58 window: its end plus the lateness has passed"];
+    .qt.qetl.job.stream.bars.feed[nm;.qt.qetl.job.stream.bars.fill[last_min+0D00:00:40;`EURUSD;9f;1.50]];
+    .qunit.assertEquals[count .qt.qetl.job.stream.bars.ns[nm;`dropped];0;"a row stamped after the roll still amends the 23:59 window"];
+    .qt.qetl.job.stream.bars.ns[nm;`close_ready][2026.10.10D00:00:31];
+    p:.qt.qetl.job.stream.bars.published[];
+    .qunit.assertEquals[p`bar_start;2026.10.09D23:58:00 2026.10.09D23:59:00;"the timer closes it once the lateness has passed"]};
+
+.qt.qetl.job.stream.bars.test_an_unknown_end_of_day_is_refused:{[t]
+    .qunit.assertThrows[.qetl.job.stream.at_bars[`bt_x;];@[.qt.qetl.job.stream.bars.decl[];`end_of_day;:;`never];
+        "*bars job bt_x's end_of_day must be `close or `lateness*";"the two kinds named"];
+    .qunit.assertFalse[`bt_x in .qetl.job.stream.defined[];"and nothing is registered"]};
+
 .qt.qetl.job.stream.bars.test_the_kind_registers_its_end_of_day_hook:{[t]
     nm:.qt.qetl.job.stream.bars.job`bt_h;
     .qunit.assertTrue[`on_endofday in key .qetl.job.stream.def nm;"the runner calls it"];

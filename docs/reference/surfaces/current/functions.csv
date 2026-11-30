@@ -2708,6 +2708,7 @@ qpipe.source.hdb_flow_segment,columns,value,,
 qpipe.source.hdb_flow_segment,complete_through,function,1,h
 qpipe.source.hdb_flow_segment,fixture,function,1,
 qpipe.source.hdb_flow_segment,markouts,function,1,
+qpipe.source.hdb_flow_segment,newest_rows,function,1,tbl
 qpipe.source.hdb_flow_segment,query,function,3,h range_from range_to
 qpipe.source.hdb_flow_segment,ready,function,3,batch range_from range_to
 qpipe.source.hdb_flow_segment,row_key,value,,
@@ -2719,13 +2720,16 @@ qpipe.source.hdb_flow_segment,time_column,value,,
 qpipe.source.hdb_flow_segment,types,value,,
 qpipe.source.hdb_flow_segment,tz,value,,
 qpipe.source.hdb_flow_segment_stats,columns,value,,
+qpipe.source.hdb_flow_segment_stats,complete_through,function,1,h
 qpipe.source.hdb_flow_segment_stats,fixture,function,1,
 qpipe.source.hdb_flow_segment_stats,query,function,3,h range_from range_to
+qpipe.source.hdb_flow_segment_stats,reader,value,,
 qpipe.source.hdb_flow_segment_stats,row_key,value,,
 qpipe.source.hdb_flow_segment_stats,source_name,value,,
 qpipe.source.hdb_flow_segment_stats,time_column,value,,
 qpipe.source.hdb_flow_segment_stats,types,value,,
 qpipe.source.hdb_flow_segment_stats,tz,value,,
+qpipe.source.hdb_flow_segment_stats,upstream,value,,
 qpipe.source.hdb_fx_markouts,batch_read,dict,,
 qpipe.source.hdb_fx_markouts,columns,value,,
 qpipe.source.hdb_fx_markouts,complete_through,function,1,h
