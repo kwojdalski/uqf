@@ -1,0 +1,121 @@
+// test_volatility_micro.q - tests for src/market_data/volatility_micro.q, measures 28-36 of #3064. Values are worked by
+// hand in the comment above each; the shared fixtures are in test_volatility.q.
+
+/ A one-level ladder book a second apart from 10:00:00: bid and ask prices and sizes, one value per row.
+.qt.qf.mkt.volatility_micro.ladder:{[bid;ask;bid_size;ask_size]
+    n:count bid;
+    ([] time:2026.09.17D10:00:00.000000000+1000000000*til n;
+        bid_prices:enlist each `float$bid; bid_sizes:enlist each `float$bid_size;
+        ask_prices:enlist each `float$ask; ask_sizes:enlist each `float$ask_size)}
+
+/ 40 books and 40 trades on the rich mid walk with a bounce, so every measure of this file has something to measure.
+.qt.qf.mkt.volatility_micro.rich_ladder:{[]
+    mid:100f+0.25f*40#0 1 2 1 0 -1 0 1 3 2;
+    size:5f+40#1 3 2 4 1;
+    .qt.qf.mkt.volatility_micro.ladder[mid-0.005;mid+0.005;size;size+40#2 0 1]}
+
+.qt.qf.mkt.volatility_micro.rich_tape:{[]
+    px:100f+0.25f*40#0 1 0 1 0 1 0 -1 0 1;
+    ([] time:2026.09.17D10:00:00.000000000+1000000000*til 40; price:px; size:40#1 2 3f; side:40#1 -1 1)}
+
+/ The window and params each measure of this file runs on in the generic registry tests (test_volatility.q finds this).
+.qt.qf.mkt.volatility_micro.fixtures:{[]
+    ladder:.qt.qf.mkt.volatility_micro.rich_ladder[];
+    tape:.qt.qf.mkt.volatility_micro.rich_tape[];
+    `roll_spread`quoted_spread`spread_vol`microprice_vol`imbalance_vol`depth_depletion`ofi_var`kyle_lambda`amihud!(
+        (tape;(::));(ladder;(::));(ladder;(::));(ladder;(::));(ladder;enlist[`levels]!enlist 1);(ladder;(::));(ladder;(::));(tape;(::));
+        (tape;enlist[`step]!enlist 0D00:00:10))}
+
+.qt.qf.mkt.volatility_micro.test_the_microstructure_measures_are_registered_with_their_units_and_inputs:{[t]
+    names:`roll_spread`quoted_spread`spread_vol`microprice_vol`imbalance_vol`depth_depletion`ofi_var`kyle_lambda`amihud;
+    .qunit.assertEquals[`symbol$();names except (key .qf.mkt.vol_measures)`name;"measures 28-36 are registered"];
+    .qunit.assertEquals[(.qf.mkt.vol_measures each names)`unit;`bps`bps`bps`vol`ratio`ratio`size2`impact`impact;"each in its unit"];
+    .qunit.assertEquals[(.qf.mkt.vol_measures each names)`input;`trade`book`book`book`book`book`book`trade`trade;"each on its input"];
+    .qunit.assertTrue[all `size2`impact in .qf.mkt.vol_units;"the two units are in the vocabulary"]};
+
+.qt.qf.mkt.volatility_micro.test_roll_spread_is_twice_the_root_of_minus_the_serial_covariance_in_bps:{[t]
+    / prices 100 101 100 101 100: changes +1 -1 +1 -1; lagged pairs (-1,+1) (+1,-1) (-1,+1): means -1/3, 1/3,
+    / E[xy] = -1, cov = -1 - (-1/3)(1/3) = -8/9; spread = 2 sqrt(8/9) = 1.885618; mean price 100.4: 1e4 * 1.885618 / 100.4
+    w:([] time:2026.09.17D10:00:00.000000000+1000000000*til 5;price:100 101 100 101 100f);
+    .qt.support.assertApprox[enlist .qf.mkt.vol_roll_spread[w;::];enlist 1e4*(2f*sqrt 8f%9f)%100.4;1e-9;"the bounce"];
+    / a trend has a positive serial covariance: the model does not hold
+    .qunit.assertTrue[null .qf.mkt.vol_roll_spread[([] time:2026.09.17D10:00:00.000000000+1000000000*til 5;price:100 101 103 106 110f);::];"a trend has no Roll spread"];
+    / a null price is left out: 100 null 101 100 is three prices, two changes, one lagged pair: not enough for a covariance
+    .qunit.assertTrue[null .qf.mkt.vol_roll_spread[([] time:2026.09.17D10:00:00.000000000+1000000000*til 4;price:100 0n 101 100f);::];"two price changes are too few"]};
+
+.qt.qf.mkt.volatility_micro.test_quoted_spread_is_the_mean_touch_spread_in_bps:{[t]
+    / bid 99.5 ask 100.5: mid 100, spread 1: 100 bps; bid 99 ask 101: mid 100, spread 2: 200 bps; mean 150
+    w:.qt.qf.mkt.volatility_micro.ladder[99.5 99 99.5 99;100.5 101 100.5 101;1 1 1 1;1 1 1 1];
+    .qunit.assertEquals[.qf.mkt.vol_quoted_spread[w;::];150f;"100 and 200 bps"];
+    .qunit.assertEquals[.qf.mkt.vol_quoted_spread[1#w;::];100f;"one book"];
+    .qunit.assertTrue[null .qf.mkt.vol_quoted_spread[.qt.qf.mkt.volatility_micro.ladder[enlist 0f;enlist 100.5;enlist 1;enlist 1];::];"a book with no bid has no spread"]};
+
+.qt.qf.mkt.volatility_micro.test_spread_vol_is_the_sample_deviation_of_the_spread:{[t]
+    / spreads 100 200 100 200 bps: mean 150, squared deviations 4 * 2500, / (4-1): sdev = sqrt(10000/3) = 57.73503
+    w:.qt.qf.mkt.volatility_micro.ladder[99.5 99 99.5 99;100.5 101 100.5 101;1 1 1 1;1 1 1 1];
+    .qt.support.assertApprox[enlist .qf.mkt.vol_spread_vol[w;::];enlist sqrt 10000f%3f;1e-12;"57.73503"];
+    .qunit.assertEquals[.qf.mkt.vol_spread_vol[.qt.qf.mkt.volatility_micro.ladder[99.5 99.5 99.5;100.5 100.5 100.5;1 1 1;1 1 1];::];0f;"a steady spread"]};
+
+.qt.qf.mkt.volatility_micro.test_microprice_vol_is_rv_of_the_microprice:{[t]
+    / sizes 1:1 make the microprice the mid: 100 101 100 on a 1s grid, returns +-ln(1.01): sqrt(2) ln 1.01 = 0.0140719
+    w:.qt.qf.mkt.volatility_micro.ladder[99.5 100.5 99.5;100.5 101.5 100.5;1 1 1;1 1 1];
+    .qt.support.assertApprox[enlist .qf.mkt.vol_microprice_vol[w;::];enlist (sqrt 2f)*log 1.01;1e-12;"unit sizes: the mid's rv"];
+    .qt.support.assertApprox[enlist .qf.mkt.vol_microprice_vol[w;::];enlist .qf.mkt.vol_rv[([] time:w`time;mid:100 101 100f);::];1e-12;"and the rv of that mid"];
+    / bid 99 ask 101 sizes bid 3 ask 1: microprice = (1*99 + 3*101)/4 = 100.5; the next book bid 99 ask 101 sizes 1 3: 99.5
+    v:.qt.qf.mkt.volatility_micro.ladder[99 99;101 101;3 1;1 3];
+    .qt.support.assertApprox[enlist .qf.mkt.vol_microprice_vol[v;::];enlist abs log 99.5%100.5;1e-12;"size-weighted: the microprice moves while the mid does not"];
+    .qunit.assertEquals[.qf.mkt.vol_rv[([] time:v`time;mid:100 100f);::];0f;"the mid is still"]};
+
+.qt.qf.mkt.volatility_micro.test_imbalance_vol_is_the_sample_deviation_of_the_book_imbalance:{[t]
+    / bid sizes 3 1 3 1, ask 1 3 1 3 at one level: OBI +0.5 -0.5 +0.5 -0.5, mean 0, sdev = sqrt(4*0.25/3) = 0.5773503
+    w:.qt.qf.mkt.volatility_micro.ladder[99.5 99.5 99.5 99.5;100.5 100.5 100.5 100.5;3 1 3 1;1 3 1 3];
+    .qt.support.assertApprox[enlist .qf.mkt.vol_imbalance_vol[w;enlist[`levels]!enlist 1];enlist sqrt 1f%3f;1e-12;"one level"];
+    / two levels: a second level of 1 on both sides every row shifts OBI to (3+1-1-1)/(3+1+1+1) = 2/6 and its mirror -2/6: sdev = sqrt(4*(1/9)/3)
+    w2:update bid_sizes:(3 1f;1 1f;3 1f;1 1f),ask_sizes:(1 1f;3 1f;1 1f;3 1f) from w;
+    .qt.support.assertApprox[enlist .qf.mkt.vol_imbalance_vol[w2;enlist[`levels]!enlist 2];enlist sqrt 4f%27f;1e-12;"two levels"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_imbalance_vol[w;enlist[`levels]!enlist 0]};w;"vol_imbalance_vol: param levels must be at least 1";"zero levels"]};
+
+.qt.qf.mkt.volatility_micro.test_depth_depletion_is_the_mean_drained_share_of_the_top_queue:{[t]
+    / bid sizes 10 5 5 at a held price: drained 0.5 then 0; ask sizes 10 10 0: drained 0 then 10/10 = 1; mean (0.5+0+0+1)/4
+    w:.qt.qf.mkt.volatility_micro.ladder[99.5 99.5 99.5;100.5 100.5 100.5;10 5 5;10 10 0];
+    .qunit.assertEquals[.qf.mkt.vol_depth_depletion[w;::];0.375;"the pooled share"];
+    / a price that worsens counts as the whole queue gone, an improving one as none: bid 99.5 -> 99 is 1
+    v:.qt.qf.mkt.volatility_micro.ladder[99.5 99;100.5 100.5;10 10;10 10];
+    .qunit.assertEquals[.qf.mkt.vol_depth_depletion[v;::];0.5;"bid worsened: 1, ask held with no loss: 0"]};
+
+.qt.qf.mkt.volatility_micro.test_ofi_var_is_the_sample_variance_of_the_order_flow_imbalance:{[t]
+    / bid sizes 10 12 9 at a held price, ask 10 10 10: OFI +2 then -3 (the first book has none); sample variance of 2 -3 = 12.5
+    w:.qt.qf.mkt.volatility_micro.ladder[99.5 99.5 99.5;100.5 100.5 100.5;10 12 9;10 10 10];
+    .qunit.assertEquals[.qf.mkt.vol_ofi_var[w;::];12.5;"((2-(-0.5))^2 + (-3-(-0.5))^2) / 1"];
+    .qunit.assertEquals[.qf.mkt.vol_ofi_var[.qt.qf.mkt.volatility_micro.ladder[99.5 99.5 99.5;100.5 100.5 100.5;10 10 10;10 10 10];::];0f;"no flow, no variance"]};
+
+.qt.qf.mkt.volatility_micro.test_kyle_lambda_is_the_slope_of_return_on_signed_volume:{[t]
+    / returns 0.001 -0.002 0.003 against signed volumes (1 buy of 1) (-1 * 2) (1 * 3) = 1 -2 3: r = 0.001 q exactly, slope 0.001
+    w:([] time:2026.09.17D10:00:00.000000000+1000000000*til 4;price:100f*exp 0 0.001 -0.001 0.002;size:1 1 2 3f;side:1 1 -1 1);
+    .qt.support.assertApprox[enlist .qf.mkt.vol_kyle_lambda[w;::];enlist 0.001;1e-12;"an exact line"];
+    / a drift does not move the slope: returns r = 0.001 q + 0.0005 = 0.0015 -0.0015 0.0035, cumulated 0 0.0015 0 0.0035
+    v:update price:100f*exp 0 0.0015 0 0.0035 from w;
+    .qt.support.assertApprox[enlist .qf.mkt.vol_kyle_lambda[v;::];enlist 0.001;1e-12;"the slope is the same with a drift"];
+    .qunit.assertTrue[null .qf.mkt.vol_kyle_lambda[update side:0 from w;::];"no signed volume, no slope"]};
+
+.qt.qf.mkt.volatility_micro.test_amihud_is_the_mean_absolute_return_per_unit_of_volume_by_bar:{[t]
+    / 30s trades, 1 minute bars: bar 1 prices 100 101 sizes 5 5: |ln 1.01| / 10; bar 2 prices 101 100 sizes 4 6: |ln(100/101)| / 10; mean = ln(1.01)/10
+    w:([] time:2026.09.17D10:00:00.000000000+30000000000*til 4;price:100 101 101 100f;size:5 5 4 6f);
+    .qt.support.assertApprox[enlist .qf.mkt.vol_amihud[w;::];enlist (log 1.01)%10f;1e-12;"two bars of ten"];
+    / a bar with no volume is left out: a 5s bar of the same trades sees only single-trade bars, zero return: 0
+    .qunit.assertEquals[.qf.mkt.vol_amihud[w;enlist[`step]!enlist 0D00:00:05];0f;"one trade per bar does not move"];
+    .qunit.assertTrue[null .qf.mkt.vol_amihud[update size:0f from w;::];"no volume, no illiquidity"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_amihud[w;enlist[`step]!enlist 0D]};w;"vol_amihud: step must be a positive timespan";"a zero step"]};
+
+.qt.qf.mkt.volatility_micro.test_the_microstructure_measures_are_one_float_below_min_obs_null_and_refuse_a_missing_column:{[t]
+    names:`roll_spread`quoted_spread`spread_vol`microprice_vol`imbalance_vol`depth_depletion`ofi_var`kyle_lambda`amihud;
+    fx:.qt.qf.mkt.volatility_micro.fixtures[] names;
+    via:{[n;f] .qf.mkt.vol_measure[n;f 0;f 1]}'[names;fx];
+    direct:{[n;f] value[(.qf.mkt.vol_measures n)`fn][f 0;f 1]}'[names;fx];
+    .qunit.assertEquals[distinct type each via;enlist -9h;"one float atom each"];
+    .qunit.assertEquals[via;direct;"dispatcher == direct"];
+    .qunit.assertEquals[names where null via;`symbol$();"none null on a window that supports it"];
+    thin:{[n;f] .qf.mkt.vol_measure[n;(((.qf.mkt.vol_measures n)`min_obs)-1)#f 0;f 1]}'[names;fx];
+    .qunit.assertEquals[names where not null thin;`symbol$();"null one row below min_obs"];
+    .qunit.assertThrows[{.qf.mkt.vol_measure[`quoted_spread;([] time:enlist 2026.09.17D10:00:00.000000000;bid_prices:enlist enlist 1f);::]};();"vol_quoted_spread: w is missing required column(s) ask_prices";"a book without asks"];
+    .qunit.assertThrows[{.qf.mkt.vol_measure[`kyle_lambda;([] time:enlist 2026.09.17D10:00:00.000000000;price:enlist 1f);::]};();"vol_kyle_lambda: w is missing required column(s) size, side";"trades without sizes"]};

@@ -104,6 +104,9 @@ GROUPS = {
     "volatility_range": "volatility",
     "volatility_realised": "volatility",
     "volatility_ticks": "volatility",
+    "volatility_micro": "volatility",
+    "volatility_cross": "volatility",
+    "volatility_tails": "volatility",
 }
 
 #: Foundation: depends on nothing above it.
@@ -153,6 +156,7 @@ ALLOWED = frozenset(
         ("positions", "cross"),
         ("positions", "risk"),
         ("risk", "stats"),
+        ("volatility", "microstructure"),
         ("volatility", "schema"),
         ("volatility", "stats"),
     }

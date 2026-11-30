@@ -1653,38 +1653,54 @@ qf.mkt,trade_arrival_rate,function,1,tape
 qf.mkt,trade_arrival_rate_by,function,3,tape bucket_size group_cols
 qf.mkt,vamp,function,5,bid_prices bid_sizes ask_prices ask_sizes notional
 qf.mkt,venue_tops,function,1,x
+qf.mkt,vol_abs_autocorr,function,2,w p
+qf.mkt,vol_amihud,function,2,w p
 qf.mkt,vol_annualise,function,3,x window year
 qf.mkt,vol_atr,function,2,w p
 qf.mkt,vol_bars,function,2,w width
+qf.mkt,vol_basket_vol,function,2,w p
+qf.mkt,vol_beta_residual,function,2,w p
 qf.mkt,vol_bipower,function,2,w p
 qf.mkt,vol_clock_defaults,dict,,
 qf.mkt,vol_columns,value,,
+qf.mkt,vol_depth_depletion,function,2,w p
 qf.mkt,vol_garman_klass,function,2,w p
 qf.mkt,vol_grid,function,2,w step
 qf.mkt,vol_grid_defaults,dict,,
 qf.mkt,vol_grid_span,function,4,w start end step
 qf.mkt,vol_hl_range_bps,function,2,w p
+qf.mkt,vol_imbalance_vol,function,2,w p
 qf.mkt,vol_inputs,value,,
 qf.mkt,vol_jump,function,2,w p
 qf.mkt,vol_kernel,function,2,w p
 qf.mkt,vol_kinds,value,,
+qf.mkt,vol_kyle_lambda,function,2,w p
+qf.mkt,vol_max_excursion,function,2,w p
 qf.mkt,vol_measure,function,3,name w p
 qf.mkt,vol_measures,dict,,
 qf.mkt,vol_medrv,function,2,w p
+qf.mkt,vol_microprice_vol,function,2,w p
 qf.mkt,vol_minrv,function,2,w p
+qf.mkt,vol_ofi_var,function,2,w p
 qf.mkt,vol_params,function,3,name w p
 qf.mkt,vol_parkinson,function,2,w p
 qf.mkt,vol_pi,value,,
 qf.mkt,vol_preavg,function,2,w p
 qf.mkt,vol_quarticity,function,2,w p
+qf.mkt,vol_quoted_spread,function,2,w p
+qf.mkt,vol_ratio_short_long,function,2,w p
+qf.mkt,vol_realised_kurt,function,2,w p
+qf.mkt,vol_realised_skew,function,2,w p
 qf.mkt,vol_register,function,1,spec
 qf.mkt,vol_returns,function,2,w p
 qf.mkt,vol_rogers_satchell,function,2,w p
+qf.mkt,vol_roll_spread,function,2,w p
 qf.mkt,vol_row,function,2,fn_name name
 qf.mkt,vol_rv,function,2,w p
 qf.mkt,vol_semivar_down,function,2,w p
 qf.mkt,vol_semivar_up,function,2,w p
 qf.mkt,vol_signature,function,2,w p
+qf.mkt,vol_spread_vol,function,2,w p
 qf.mkt,vol_tick_balance,function,2,w p
 qf.mkt,vol_tick_intensity,function,2,w p
 qf.mkt,vol_tick_levels,function,2,w p
@@ -1695,7 +1711,10 @@ qf.mkt,vol_tick_rv,function,2,w p
 qf.mkt,vol_trade_rate,function,2,w p
 qf.mkt,vol_tsrv,function,2,w p
 qf.mkt,vol_units,value,,
+qf.mkt,vol_venue_crossing,function,2,w p
+qf.mkt,vol_venue_dispersion,function,2,w p
 qf.mkt,vol_volume_rv,function,2,w p
+qf.mkt,vol_volvol,function,2,w p
 qf.mkt,vol_yang_zhang,function,2,w p
 qf.mkt,volume_buckets,function,2,tape bucket_volume
 qf.mkt,vpin,function,3,tape bucket_volume n_buckets

@@ -1,6 +1,7 @@
 / volatility.q - the API every volatility measure obeys: the registry, the dispatcher and the shared
 / building blocks (.qf.mkt, #3064). The measures themselves are volatility_realised.q (realised
-/ variance family), volatility_range.q (range estimators over bars) and volatility_ticks.q (tick proxies).
+/ variance family), volatility_range.q (range estimators over bars), volatility_ticks.q (tick proxies),
+/ volatility_micro.q (microstructure), volatility_cross.q (cross-venue and cross-series) and volatility_tails.q (tail and regime).
 / .
 / ONE CONTRACT. Every measure is .qf.mkt.vol_<name>[w;p], and
 / .
@@ -39,7 +40,8 @@
 / The allowed registry values: what a measure reads, what kind it is, the unit it returns.
 .qf.mkt.vol_inputs:`book`trade`bars`cross
 .qf.mkt.vol_kinds:`estimator`proxy`model
-.qf.mkt.vol_units:`vol`var`var2`ret`bps`ratio`count`rate_per_s`ticks
+.qf.mkt.vol_units:`vol`var`var2`ret`bps`ratio`count`rate_per_s`ticks,
+    `size2`impact  / volatility_micro.q: a size squared (OFI variance), a log return per unit of size (Kyle, Amihud)
 
 / The registry: one row per measure, keyed by name. Rows are added by vol_register, next to each measure.
 .qf.mkt.vol_measures:([name:`symbol$()] input:`symbol$(); needs:(); defaults:(); min_obs:`long$(); unit:`symbol$(); kind:`symbol$(); fn:`symbol$(); fit:`symbol$())

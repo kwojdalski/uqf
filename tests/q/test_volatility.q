@@ -22,7 +22,17 @@
         open:100 100.5 101.5 101f; high:101 102 102.5 102f; low:99 100 100.8 100.2; close:100.5 101 102 101.4)}
 
 / The window and params that make a measure run on its input, by name.
+/ The fixtures of the measures whose input this file does not build (a ladder book, venues): every suite namespace
+/ .qt.qf.mkt.volatility_<group> may hold a function `fixtures`, [] -> a dictionary name -> (window;params).
+.qt.qf.mkt.volatility.extra_fixtures:{[]
+    ks:key `.qt.qf.mkt;
+    owners:ks where (string each ks) like "volatility_*";
+    has:owners where {`fixtures in key `$".qt.qf.mkt.",string x} each owners;
+    {x,(value `$".qt.qf.mkt.",string[y],".fixtures")[]}/[()!();has]}
+
 .qt.qf.mkt.volatility.fixture:{[name]
+    extra:.qt.qf.mkt.volatility.extra_fixtures[];
+    if[name in key extra; :extra name];
     row:.qf.mkt.vol_measures name;
     w:$[`bars=row`input; .qt.qf.mkt.volatility.rich_bars[]; `trade=row`input; .qt.qf.mkt.volatility.rich_trades[]; .qt.qf.mkt.volatility.rich_book[]];
     p:$[name=`tick_move; enlist[`tick]!enlist 0.25; name=`volume_rv; enlist[`bucket]!enlist 2f; (::)];
@@ -30,13 +40,13 @@
 
 / ---- the registry ----
 
-.qt.qf.mkt.volatility.test_the_registry_holds_the_declared_columns_and_the_first_27_measures:{[t]
+.qt.qf.mkt.volatility.test_the_registry_holds_the_declared_columns_and_measures_1_to_27:{[t]
     .qunit.assertEquals[cols .qf.mkt.vol_measures;`name`input`needs`defaults`min_obs`unit`kind`fn`fit;"the declared columns"];
     want:`rv`signature`bipower`minrv`medrv`jump`semivar_up`semivar_down`kernel`tsrv`preavg`quarticity`tick_rv`volume_rv,
          `parkinson`garman_klass`rogers_satchell`yang_zhang`atr`hl_range_bps,
          `tick_balance`tick_reversal`tick_intensity`tick_move`tick_levels`tick_run`trade_rate;
     .qunit.assertEquals[27;count want;"the list names 27 measures"];
-    .qunit.assertEquals[asc want;asc (key .qf.mkt.vol_measures)`name;"every one of measures 1-27, and no other"]};
+    .qunit.assertEquals[`symbol$();want except (key .qf.mkt.vol_measures)`name;"every one of measures 1-27 (later files register more)"]};
 
 .qt.qf.mkt.volatility.test_every_registry_row_is_consistent:{[t]
     names:(key .qf.mkt.vol_measures)`name;
