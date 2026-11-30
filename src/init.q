@@ -8,6 +8,8 @@
 //             microstructure_tape.q microstructure_venues.q dqchecks.q asof.q
 //   .qf.exec  execution quality and allocation - execution.q
 //             execution_attribution.q allocation.q markout_curve.q
+//             benchmarks.q benchmarks_market.q benchmarks_venues.q
+//             benchmarks_cost.q
 //   .qf.port  positions, desk exposure, risk and limits - positions.q
 //             desk_positions.q risk.q limits.q
 //   .qf.math  numerical primitives - stats.q clusters.q
@@ -80,6 +82,10 @@
 \l src/market_data/microstructure_shape.q
 \l src/market_data/microstructure_tape.q
 \l src/market_data/microstructure_venues.q
+\l src/execution/benchmarks.q
+\l src/execution/benchmarks_market.q
+\l src/execution/benchmarks_venues.q
+\l src/execution/benchmarks_cost.q
 \l src/market_data/dqchecks.q
 \l src/examples/example_defaults.q
 

@@ -101,6 +101,9 @@ GROUPS = {
     "microstructure_shape": "microstructure",
     "microstructure_tape": "microstructure",
     "microstructure_venues": "microstructure",
+    "benchmarks_cost": "benchmarks",
+    "benchmarks_market": "benchmarks",
+    "benchmarks_venues": "benchmarks",
 }
 
 #: Foundation: depends on nothing above it.
@@ -121,6 +124,11 @@ ALLOWED = frozenset(
         ("allocation", "risk"),
         ("allocation", "schema"),
         ("asof", "schema"),
+        ("benchmarks", "asof"),
+        ("benchmarks", "execution"),
+        ("benchmarks", "markout_curve"),
+        ("benchmarks", "microstructure"),
+        ("benchmarks", "schema"),
         ("book", "schema"),
         ("calendar", "ccy"),
         ("cross", "book"),

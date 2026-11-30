@@ -1502,6 +1502,39 @@ qf.exec,all_rows,function,1,t
 qf.exec,allocate,function,2,trades opts
 qf.exec,attribution_review,function,5,quotes trades horizons pip_factor ref_size
 qf.exec,attribution_review_with,function,6,conv quotes trades horizons pip_factor ref_size
+qf.exec,bench,function,4,name t m p
+qf.exec,bench_best_venue,function,3,t m p
+qf.exec,bench_bucket_vwap,function,3,t m p
+qf.exec,bench_columns,value,,
+qf.exec,bench_consolidated_mid,function,3,t m p
+qf.exec,bench_cost,function,3,side price benchmark_price
+qf.exec,bench_cost_vs,function,4,name t m p
+qf.exec,bench_fixing,function,3,t m p
+qf.exec,bench_inputs,dict,,
+qf.exec,bench_judged_at,function,2,name t
+qf.exec,bench_kinds,value,,
+qf.exec,bench_level_rank,dict,,
+qf.exec,bench_levels,value,,
+qf.exec,bench_lookup,function,3,found_keys values query
+qf.exec,bench_measures,dict,,
+qf.exec,bench_mid_at_trade,function,3,t m p
+qf.exec,bench_next_open,function,3,t m p
+qf.exec,bench_params,function,4,name t m p
+qf.exec,bench_peer_flow,function,3,t m p
+qf.exec,bench_prev_trade,function,3,t m p
+qf.exec,bench_register,function,1,spec
+qf.exec,bench_reversion,function,3,t m p
+qf.exec,bench_row,function,2,fn_name name
+qf.exec,bench_row_level,function,1,t
+qf.exec,bench_segment_flow,function,3,t m p
+qf.exec,bench_session,function,2,times session_start
+qf.exec,bench_session_open,function,2,session session_start
+qf.exec,bench_session_vwap,function,3,t m p
+qf.exec,bench_spread_capture,function,3,t m p
+qf.exec,bench_sqrt_impact,function,3,t m p
+qf.exec,bench_trade_floor,value,,
+qf.exec,bench_units,value,,
+qf.exec,bench_vol_norm_cost,function,3,t m p
 qf.exec,by_cols,function,1,d
 qf.exec,by_trade,function,1,matches
 qf.exec,cross_impact_at_horizons,function,8,quotes traded_sym impact_sym trade_time side pip_factor horizons ref_size

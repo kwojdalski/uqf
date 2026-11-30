@@ -1,0 +1,134 @@
+// test_benchmarks_market.q - tests for src/execution/benchmarks_market.q: the previous trade, the mid at the trade,
+// the session and volume-bucket VWAP, the fixing and the next open (#3067). Values are worked by hand in the comment
+// above each; the shared fixtures are in test_benchmarks.q.
+
+.qt.qf.exec.benchmarks_market.test_prev_trade_is_the_latest_public_print_strictly_before_the_trade:{[t]
+    tape:.qt.qf.exec.benchmarks.rows[0 1 3;1.0999 1.1002 1.1004;1e6 1e6 1e6;1 1 1];
+    m:enlist[`trades]!enlist tape;
+    judged:.qt.qf.exec.benchmarks.rows[0 1 3;1.2 1.2 1.2;1e6 1e6 1e6;1 1 1];
+    / at second 0 nothing is before; at second 1 the print at 0 (1.0999) - the print at 1 is the trade itself; at 3 the print at 1
+    .qunit.assertEquals[.qf.exec.bench_prev_trade[judged;m;::];0n 1.0999 1.1002;"strictly before, never itself"];
+    / at second 100 the last print (second 3) is 97 seconds old: stale, so null; with a wider max_age it stands
+    late:.qt.qf.exec.benchmarks.trade[100;1.2;1e6;1];
+    .qunit.assertTrue[null first .qf.exec.bench_prev_trade[late;m;::];"older than max_age is no benchmark"];
+    .qunit.assertEquals[.qf.exec.bench_prev_trade[late;m;enlist[`max_age]!enlist 0D00:02];enlist 1.1004;"unless the caller allows it"]};
+
+.qt.qf.exec.benchmarks_market.test_prev_trade_stays_within_the_instrument_and_optionally_the_venue:{[t]
+    tape:([] time:.qt.qf.exec.benchmarks.at 0 1 2; sym:`EURUSD`GBPUSD`EURUSD; venue:`a`a`b; price:1.1 1.3 1.2; size:3#1e6; side:3#1);
+    m:enlist[`trades]!enlist tape;
+    judged:([] time:enlist .qt.qf.exec.benchmarks.at 3; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.15; size:enlist 1e6; side:enlist 1);
+    / the latest EURUSD print is the one at second 2 (venue b, 1.2); GBPUSD's 1.3 is another instrument
+    .qunit.assertEquals[.qf.exec.bench_prev_trade[judged;m;::];enlist 1.2;"any venue of the instrument"];
+    / on the trade's own venue (a) only the print at second 0 is before: 1.1
+    .qunit.assertEquals[.qf.exec.bench_prev_trade[judged;m;enlist[`same_venue]!enlist 1b];enlist 1.1;"or its own venue's"];
+    nulled:update price:0n from tape where time=.qt.qf.exec.benchmarks.at 2;
+    .qunit.assertEquals[.qf.exec.bench_prev_trade[judged;enlist[`trades]!enlist nulled;::];enlist 1.1;"a print with no price is not a previous trade: the one before it"]};
+
+.qt.qf.exec.benchmarks_market.test_mid_at_trade_reads_the_book_in_force_and_never_one_after:{[t]
+    book:.qt.qf.exec.benchmarks.book[0 2;1.1 1.2];
+    m:enlist[`book]!enlist book;
+    judged:.qt.qf.exec.benchmarks.rows[1 2 3;3#1.15;3#1e6;3#1];
+    / second 1: the book of second 0 (1.1) - the 1.2 at second 2 is the future; second 2: 1.2 (a book stamped at the trade counts); second 3: 1.2
+    .qunit.assertEquals[.qf.exec.bench_mid_at_trade[judged;m;::];1.1 1.2 1.2;"the latest at or before"];
+    / lag 1s: read at second 0, 1, 2: 1.1 1.1 1.2
+    .qunit.assertEquals[.qf.exec.bench_mid_at_trade[judged;m;enlist[`lag]!enlist 0D00:00:01];1.1 1.1 1.2;"lag reads earlier still"];
+    / second 20: the book of second 2 is 18 seconds old
+    .qunit.assertTrue[null first .qf.exec.bench_mid_at_trade[.qt.qf.exec.benchmarks.trade[20;1.15;1e6;1];m;::];"a stale book is not the market now"];
+    / before the first book there is none
+    early:update time:time-10000000000 from .qt.qf.exec.benchmarks.trade[0;1.15;1e6;1];
+    .qunit.assertTrue[null first .qf.exec.bench_mid_at_trade[early;m;::];"no book yet: null"];
+    other:update sym:`GBPUSD from .qt.qf.exec.benchmarks.trade[1;1.15;1e6;1];
+    .qunit.assertTrue[null first .qf.exec.bench_mid_at_trade[other;m;::];"another instrument has no book here"]};
+
+.qt.qf.exec.benchmarks_market.test_session_vwap_is_the_size_weighted_price_of_the_instruments_session:{[t]
+    / EURUSD on 09-17: 1e6 at 1.1 and 3e6 at 1.2: (1.1e6+3.6e6)/4e6 = 1.175; GBPUSD and the next day's print are not in it
+    tape:([] time:2026.09.17D09:00:00.000000000 2026.09.17D11:00:00.000000000 2026.09.17D10:00:00.000000000 2026.09.18D10:00:00.000000000; sym:`EURUSD`EURUSD`GBPUSD`EURUSD; price:1.1 1.2 1.3 1.5; size:1e6 3e6 1e6 1e6);
+    m:enlist[`trades]!enlist tape;
+    judged:.qt.qf.exec.benchmarks.rows[1 2;1.0 1.0;1e6 1e6;1 1];
+    .qt.support.assertApprox[.qf.exec.bench_session_vwap[judged;m;::];2#1.175;1e-12;"the day's VWAP, the same for every trade of the day"];
+    next_day:update time:time+86400000000000 from .qt.qf.exec.benchmarks.trade[1;1.0;1e6;1];
+    .qunit.assertEquals[.qf.exec.bench_session_vwap[next_day;m;::];enlist 1.5;"the next day has its own"];
+    / a print without a price drops out of both sums: (1.1+1.2)/2 = 1.15
+    holed:([] time:.qt.qf.exec.benchmarks.at 0 1 2; sym:3#`EURUSD; price:1.1 0n 1.2; size:1e6 5e6 1e6);
+    .qt.support.assertApprox[.qf.exec.bench_session_vwap[judged;enlist[`trades]!enlist holed;::];2#1.15;1e-12;"a null price takes its size with it"];
+    .qunit.assertTrue[all null .qf.exec.bench_session_vwap[judged;enlist[`trades]!enlist 0#tape;::];"no tape, no benchmark"];
+    .qunit.assertTrue[all null .qf.exec.bench_session_vwap[update sym:`USDJPY from judged;m;::];"an instrument with no prints"]};
+
+.qt.qf.exec.benchmarks_market.test_session_vwap_can_be_causal_and_can_roll_at_a_session_start:{[t]
+    tape:([] time:2026.09.17D09:00:00.000000000 2026.09.17D11:00:00.000000000; sym:2#`EURUSD; price:1.1 1.2; size:1e6 3e6);
+    m:enlist[`trades]!enlist tape;
+    judged:update time:2026.09.17D10:00:00.000000000 from .qt.qf.exec.benchmarks.trade[0;1.0;1e6;1];
+    / hindsight: the whole day, 1.175; causal: only the print at 09:00 is before the trade at 10:00: 1.1
+    .qt.support.assertApprox[.qf.exec.bench_session_vwap[judged;m;::];enlist 1.175;1e-12;"the whole session"];
+    .qunit.assertEquals[.qf.exec.bench_session_vwap[judged;m;enlist[`causal]!enlist 1b];enlist 1.1;"only what had traded"];
+    / a session that rolls at 17:00: a print at 16:00 and one at 18:00 are in two sessions
+    evening:([] time:2026.09.17D16:00:00.000000000 2026.09.17D18:00:00.000000000; sym:2#`EURUSD; price:1.1 1.2; size:1e6 3e6);
+    rolled:`session_start`causal!(0D17:00;0b);
+    at_16:update time:2026.09.17D16:30:00.000000000 from judged;
+    at_19:update time:2026.09.17D19:00:00.000000000 from judged;
+    .qunit.assertEquals[.qf.exec.bench_session_vwap[at_16;enlist[`trades]!enlist evening;rolled];enlist 1.1;"before the roll: the session of the 16:00 print"];
+    .qunit.assertEquals[.qf.exec.bench_session_vwap[at_19;enlist[`trades]!enlist evening;rolled];enlist 1.2;"after it: the next session's"];
+    .qunit.assertThrows[{[x] .qf.exec.bench_session_vwap[x;::;enlist[`session_start]!enlist 1D]};judged;"bench_session_vwap: param session_start must be a time of day*";"a start that is a whole day"]};
+
+.qt.qf.exec.benchmarks_market.test_bucket_vwap_cuts_the_tape_by_traded_volume:{[t]
+    / sizes 1 3 1 1 at prices 1 2 3 4, a bucket of 2: the volume before each trade is 0 1 4 5, so buckets 0 0 2 2
+    tape:.qt.qf.exec.benchmarks.tape[0 1 2 3;1 2 3 4f;1 3 1 1f];
+    m:enlist[`trades]!enlist tape;
+    p:enlist[`bucket]!enlist 2f;
+    judged:.qt.qf.exec.benchmarks.rows[0 1 2 3 10;5#1.0;5#1e6;5#1];
+    / bucket 0: (1*1 + 2*3)/4 = 1.75; bucket 2: (3*1 + 4*1)/2 = 3.5; the trade at second 10 follows 6 of volume: bucket 3, nothing in it
+    .qunit.assertEquals[.qf.exec.bench_bucket_vwap[judged;m;p];1.75 1.75 3.5 3.5 0n;"each trade in the VWAP of its volume bucket"];
+    .qunit.assertThrows[{[x] .qf.exec.bench_bucket_vwap[x;::;::]};judged;"bench_bucket_vwap: param bucket must be a positive number (a null is refused)";"the bucket is required"];
+    .qunit.assertThrows[{[x] .qf.exec.bench_bucket_vwap[x;::;enlist[`bucket]!enlist -1f]};judged;"bench_bucket_vwap: param bucket must be a positive number*";"and positive"];
+    .qunit.assertTrue[all null .qf.exec.bench_bucket_vwap[judged;::;p];"no tape, no bucket"];
+    other:update sym:`GBPUSD from judged;
+    .qunit.assertTrue[all null .qf.exec.bench_bucket_vwap[other;m;p];"an instrument that never traded"]};
+
+.qt.qf.exec.benchmarks_market.test_bucket_vwap_keeps_instruments_apart:{[t]
+    tape:([] time:.qt.qf.exec.benchmarks.at 0 1 2 3; sym:`EURUSD`GBPUSD`EURUSD`GBPUSD; price:1.0 5.0 2.0 7.0; size:4#1f);
+    m:enlist[`trades]!enlist tape;
+    judged:([] time:.qt.qf.exec.benchmarks.at 2 3; sym:`EURUSD`GBPUSD; venue:2#`a; price:2#1.0; size:2#1f; side:2#1);
+    / a bucket of 2 holds each instrument's own two prints: EURUSD (1+2)/2 = 1.5, GBPUSD (5+7)/2 = 6
+    .qunit.assertEquals[.qf.exec.bench_bucket_vwap[judged;m;enlist[`bucket]!enlist 2f];1.5 6f;"volume time is per instrument"]};
+
+.qt.qf.exec.benchmarks_market.test_fixing_reads_the_price_at_the_fixing_of_the_trades_day:{[t]
+    / EURUSD mid 1.1050 at 15:59:58, 1.1060 at 16:00:03 (after the fix), and the next day 1.2 at 15:59:59
+    book:([] time:2026.09.17D15:59:58.000000000 2026.09.17D16:00:03.000000000 2026.09.18D15:59:59.000000000; sym:3#`EURUSD; mid:1.1050 1.1060 1.2);
+    m:enlist[`book]!enlist book;
+    judged:update time:2026.09.17D10:00:00.000000000 2026.09.18D10:00:00.000000000 from .qt.qf.exec.benchmarks.rows[0 1;1.1 1.1;1e6 1e6;1 1];
+    p:enlist[`fixing]!enlist 0D16:00;
+    / the fix of the 17th: the book at 15:59:58 (2 seconds old); the 18th's own
+    .qunit.assertEquals[.qf.exec.bench_fixing[judged;m;p];1.105 1.2;"each trade is read at its own day's fix"];
+    / a book 10 minutes old at the fix is no fix
+    old:enlist[`book]!enlist update time:2026.09.17D15:50:00.000000000 from 1#book;
+    .qunit.assertTrue[null first .qf.exec.bench_fixing[judged;old;p];"nothing fresh at the fix: null"];
+    .qunit.assertEquals[.qf.exec.bench_fixing[1#judged;old;p,enlist[`max_age]!enlist 0D00:15];enlist 1.105;"unless the caller widens max_age"];
+    / source trade reads the tape instead: a print of 1.0 at 15:59:59.5
+    tape:([] time:enlist 2026.09.17D15:59:59.500000000; sym:enlist `EURUSD; price:enlist 1.0; size:enlist 1e6);
+    .qunit.assertEquals[.qf.exec.bench_fixing[1#judged;enlist[`trades]!enlist tape;`fixing`source!(0D16:00;`trade)];enlist 1.0;"the last print at the fix"];
+    .qunit.assertTrue[null first .qf.exec.bench_fixing[1#judged;::;p];"no book at all"]};
+
+.qt.qf.exec.benchmarks_market.test_fixing_refuses_a_fixing_that_is_not_a_time_of_day:{[t]
+    judged:.qt.qf.exec.benchmarks.trade[0;1.1;1e6;1];
+    .qunit.assertThrows[{[x] .qf.exec.bench_fixing[x;::;::]};judged;"bench_fixing: param fixing must be a time of day*";"a fixing is required"];
+    .qunit.assertThrows[{[x] .qf.exec.bench_fixing[x;::;enlist[`fixing]!enlist 1D]};judged;"bench_fixing: param fixing must be a time of day*";"a day is not a time of day"];
+    .qunit.assertThrows[{[x] .qf.exec.bench_fixing[x;::;`fixing`source!(0D16:00;`vwap)]};judged;"bench_fixing: param source must be one of mid, trade";"an unknown source"]};
+
+.qt.qf.exec.benchmarks_market.test_next_open_is_the_first_price_of_the_next_session_if_it_opens_in_time:{[t]
+    tape:([] time:2026.09.18D00:00:30.000000000 2026.09.18D00:01:00.000000000 2026.09.19D00:20:00.000000000; sym:3#`EURUSD; price:1.1010 1.1020 1.3; size:3#1e6);
+    m:enlist[`trades]!enlist tape;
+    judged:update time:2026.09.17D10:00:00.000000000 2026.09.18D10:00:00.000000000 from .qt.qf.exec.benchmarks.rows[0 1;1.1 1.1;1e6 1e6;1 1];
+    / the 17th's next open is the 18th at 00:00: the first print, 00:00:30 (1.1010); the 18th's is the 19th: first print 00:20 is 20 minutes late, over the 5
+    .qunit.assertEquals[.qf.exec.bench_next_open[judged;m;::];1.101 0n;"the open, or null when the session opened without a print"];
+    .qunit.assertEquals[.qf.exec.bench_next_open[judged;m;enlist[`open_within]!enlist 0D00:30];1.101 1.3;"unless the caller allows a late open"]};
+
+.qt.qf.exec.benchmarks_market.test_next_open_follows_a_session_that_rolls_and_reads_either_source:{[t]
+    / a session rolling at 17:00: a trade at 16:00 belongs to the session ending that evening, whose NEXT open is at 17:00
+    book:([] time:2026.09.17D17:00:10.000000000 2026.09.18D17:00:10.000000000; sym:2#`EURUSD; mid:1.5 1.6);
+    judged:update time:2026.09.17D16:00:00.000000000 2026.09.17D18:00:00.000000000 from .qt.qf.exec.benchmarks.rows[0 1;1.1 1.1;1e6 1e6;1 1];
+    p:`session_start`source!(0D17:00;`mid);
+    / the trade at 16:00: next session opens 09-17 17:00, first mid 17:00:10 = 1.5; the trade at 18:00 is in the session opened at 17:00; the next opens 09-18 17:00: 1.6
+    .qunit.assertEquals[.qf.exec.bench_next_open[judged;enlist[`book]!enlist book;p];1.5 1.6;"the opens of a rolling session"];
+    .qunit.assertTrue[all null .qf.exec.bench_next_open[judged;::;p];"no data, no open"];
+    .qunit.assertThrows[{[x] .qf.exec.bench_next_open[x;::;enlist[`source]!enlist `vwap]};judged;"bench_next_open: param source must be one of mid, trade";"an unknown source"];
+    .qunit.assertThrows[{[x] .qf.exec.bench_next_open[x;::;enlist[`open_within]!enlist 0D]};judged;"bench_next_open: param open_within must be a positive timespan";"a zero tolerance"]};
