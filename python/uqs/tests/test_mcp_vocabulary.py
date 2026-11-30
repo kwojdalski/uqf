@@ -233,6 +233,26 @@ def test_deploy_push_is_a_preview_unless_confirmed(ran):
     assert "--dry-run" in ran[0]
 
 
+def test_data_check_s_waiver_is_an_override_that_writes_only_when_confirmed(ran):
+    """#3065: the tool takes `override` and `reason` as `job backfill`'s does - never a
+    generated --skip-<id>, and never on a read-only tool - and a waiver writes nothing
+    unless confirm=true; the CLI refuses it without a reason, as on a terminal."""
+    props = TOOLS["uqs_data_check"].input_schema["properties"]
+    assert {"override", "reason", mcp_server.CONFIRM} <= set(props)
+    assert not [p for p in props if p.startswith("skip_")]
+    assert not TOOLS["uqs_data_check"].annotations.read_only_hint
+    waiver = {"attachment": "pb", "override": ["eod-fence"], "reason": "r"}
+    call("uqs_data_check", **waiver)
+    call("uqs_data_check", **waiver, confirm=True)
+    preview, applied = ran
+    assert "--apply" not in preview and "--yes" not in preview
+    assert {"--apply", "--yes"} <= set(applied)
+    at = applied.index("--override")
+    assert applied[at : at + 2] == ["--override", "eod-fence"] and "--reason" in applied
+    read_only = [n for n, t in TOOLS.items() if t.annotations and t.annotations.read_only_hint]
+    assert not [n for n in read_only if "override" in TOOLS[n].input_schema["properties"]]
+
+
 # ---------------------------------------------------------------- the answers
 
 

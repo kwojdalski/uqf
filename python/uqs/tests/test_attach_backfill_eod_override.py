@@ -61,7 +61,7 @@ def test_the_guardrail_is_declared_once_from_the_coordination_policy():
     by_id = {g.id: g for g in safety.registry()}
     g = by_id["eod-fence"]
     policy = backfill_policy.POLICY["eod-fence"]
-    assert g.commands == ("job backfill",)
+    assert g.commands == ("job backfill", "data check")  # one id, both writers (#3065)
     assert (g.risk, g.action, g.overridable) == (policy.risk, policy.action, True)
     assert g.skip_flag and not g.component_scoped and g.name == "eod-fence"
     # the one generated skip `job backfill` takes (#1918 added others' elsewhere)

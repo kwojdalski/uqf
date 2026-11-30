@@ -202,11 +202,13 @@ def dry_run_note(rerun: str = "without --dry-run") -> str:
 def registry() -> tuple[Guardrail, ...]:
     """Every guardrail, from the modules that enforce them, in a fixed order:
     start, deployment, attachment, attached backfill, then (#1852) the forced
-    writer, the q conversion and job removal. Gathered here, in the front end,
+    writer, the q conversion and job removal, then (#3065) a write into an
+    attachment's HDB. Gathered here, in the front end,
     because uqs/guardrails.py is a leaf every layer imports and must import
     none."""
     from uqs.attach import backfill_forced as forced
     from uqs.attach import backfill_policy as backfill
+    from uqs.attach import hdb_write_policy as hdb_write
     from uqs.attach import overrides as attach
     from uqs.deploy import overrides as deploy
     from uqs.deploy import portable
@@ -223,6 +225,7 @@ def registry() -> tuple[Guardrail, ...]:
             forced.GUARDRAILS,
             portable.GUARDRAILS,
             remove.GUARDRAILS,
+            hdb_write.GUARDRAILS,
         ],
     )
 

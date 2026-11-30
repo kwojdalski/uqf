@@ -35,6 +35,7 @@ import typer
 
 from uqs.attach import config as attach_config
 from uqs.attach import hdb_where, service
+from uqs.attach.findings import Finding
 from uqs.attach.hdb_where import AttachedHdb
 from uqs.cli.common import safety
 from uqs.cli.common.concepts import attach_opt
@@ -42,6 +43,7 @@ from uqs.cli.common.json_out import emit
 from uqs.cli.common.safety import dry_run_note
 from uqs.cli.common.shared import _paths, console
 from uqs.cli.common.target_confirm import AMBIGUOUS
+from uqs.cli.data import hdb_waivers
 from uqs.deploy import control
 from uqs.paths import UqsError, UqsPaths, UqsUsageError, repo_root
 from uqs.stack import hdb_alter, hdb_remote
@@ -76,6 +78,14 @@ class Handle:
     warnings: list[str] = field(default_factory=list)
     #: kind "target": how to reach the target the directory is on
     target: SshHost | None = None
+    #: the `uqs` command acting (`data check`), as guardrails name it
+    command: str = "data alter"
+    #: {guardrail id: reason}: the waivers given (#3065), from safety.given
+    waived: dict[str, str] = field(default_factory=dict)
+    #: the findings those waivers lifted, level `accepted` - never passing
+    accepted: list[Finding] = field(default_factory=list)
+    #: the override log a write under a waiver was recorded in
+    overrides_log: Path | None = None
 
     @property
     def ssh(self) -> str | None:
@@ -102,14 +112,37 @@ def ssh_host(name: str) -> SshHost:
     )  # fmt: skip
 
 
-def resolve(attach: str | None, hdb: Path | str | None, *, writes: bool) -> Handle:
+def resolve(
+    attach: str | None,
+    hdb: Path | str | None,
+    *,
+    writes: bool,
+    command: str = "data alter",
+    waived: dict[str, str] | None = None,
+) -> Handle:
     """The one HDB named: --attachment, --hdb, or (neither) this runtime's own;
     --hdb on the target `uqs --target` named, when it named one (ON_TARGET).
     `writes`: the command may write the HDB (`check --apply`, `alter`), so an
-    attachment must be verified and pin it (hdb_where.resolve)."""
-    paths = _paths()
+    attachment must be verified and pin it (hdb_where.resolve). `waived`
+    (safety.given's, for `command`) is only an attachment's: refused elsewhere."""
     if attach and hdb:
         raise UqsUsageError(AMBIGUOUS)
+    waived = dict(waived or {})
+    if waived and not attach:
+        hdb_waivers.refuse_without_attachment(waived)
+    handle = _resolve(attach, hdb, writes=writes, command=command, waived=waived)
+    handle.command, handle.waived = command, waived
+    if handle.where is not None:
+        handle.accepted = list(handle.where.accepted)
+    hdb_waivers.announce(handle, writes=writes)
+    return handle
+
+
+def _resolve(
+    attach: str | None, hdb: Path | str | None, *, writes: bool, command: str,
+    waived: dict[str, str],
+) -> Handle:  # fmt: skip
+    paths = _paths()
     if (name := ON_TARGET.get()) is not None:
         if attach or not hdb:
             raise UqsUsageError("with --target, name the directory on the target: --hdb DIR")
@@ -120,7 +153,9 @@ def resolve(attach: str | None, hdb: Path | str | None, *, writes: bool) -> Hand
                       paths, target=ssh)  # fmt: skip
     if attach:
         ipc = service.ipc_for(attach_config.load(attach))
-        where = hdb_where.resolve(attach, ipc, writes=writes)
+        where = hdb_where.resolve(
+            attach, ipc, writes=writes, waived=waived if writes else None, command=command
+        )
         on = f", on {where.ssh} over ssh" if where.ssh else ", on this machine"
         return Handle("attach", where.hdb, where.source + on, paths, where, list(where.warnings))
     if hdb:
@@ -222,15 +257,17 @@ def apply_plan(
     day come near while it waited; with the lock held, no backfill or receiver can
     start until the write is done (#2984)."""
     if handle.kind == "attach":
-        assert handle.where is not None
-        hdb_where.refuse_running_writers(handle.where, service.ipc_for(handle.where.att))
+        hdb_waivers.writers(handle)
     confirm(handle, what, yes=yes, as_json=as_json)
     if handle.kind == "attach":
         assert handle.where is not None
         with attach_config.locked(handle.where.att.name):
-            hdb_where.refuse_running_writers(handle.where, service.ipc_for(handle.where.att))
+            hdb_waivers.writers(handle)
+            # recorded before the write, or nothing is written (backfill_audit, #3065)
+            run = hdb_waivers.record(handle, req)
             # hdb/alter.q takes the HDB write lock itself, on whichever host it runs (#2740)
             result = handle.run(req, apply=True)
+            hdb_waivers.outcome(handle, run, result)
     else:
         result = handle.run(req, apply=True)
     result["readers"] = readers(handle) if result.get("status") == "applied" else []
@@ -256,11 +293,17 @@ def finish(
     ok = final.get("status") in ("planned", "applied")
     if as_json:
         doc = {"ok": ok, "hdb": handle.hdb, "resolved_from": handle.source, "ssh": handle.ssh,
-               "warnings": handle.warnings, "plan": plan, "result": result}  # fmt: skip
+               "warnings": handle.warnings, "plan": plan, "result": result,
+               **hdb_waivers.json_fields(handle)}  # fmt: skip
         if not ok:
             doc["error"] = final.get("refused") or final.get("failed")
         emit(doc)
-    elif not ok:
+        if not ok:
+            raise typer.Exit(code=1)
+        return
+    for line in hdb_waivers.lines(handle):
+        console.print(line, markup=False, highlight=False)
+    if not ok:
         console.print(f"[red]{'refused' if final.get('refused') else 'FAILED'}:[/] "
                       f"{final.get('refused') or final.get('failed')}")  # fmt: skip
     elif result is None and not plan.get("steps"):

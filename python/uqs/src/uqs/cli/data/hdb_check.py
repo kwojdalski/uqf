@@ -22,7 +22,7 @@ from typing import Annotated
 
 import typer
 
-from uqs.cli.common import completion
+from uqs.cli.common import completion, safety
 from uqs.cli.common.json_out import Verbatim, emit, json_opt
 from uqs.cli.common.safety import ConfirmsOnServer
 from uqs.cli.common.shared import _die, _paths, console, data_app
@@ -48,7 +48,8 @@ CheckJson = json_opt(
     '"unsorted": [{partition, table, why}], "source_time_order": [{partition, table, checked, '
     "backwards, null_pairs}]} "
     '- or, with --table, --attachment or --hdb, {"ok", "hdb", "resolved_from", "plan", '
-    '"result", ...}'
+    '"result", "overrides": [{override, reason, requested, needed, accepted, effect}], '
+    '"overrides_log", ...}'
 )
 
 
@@ -77,6 +78,8 @@ def hdb_check(
     hdb: HdbOpt = None,
     apply: ApplyOpt = False,
     yes: YesOpt = False,
+    override: safety.OverrideOpt = None,
+    reason: safety.ReasonOpt = None,
     as_json: CheckJson = False,
 ) -> None:
     """Check the HDB for missing tables and columns, and columns of the wrong type.
@@ -94,13 +97,21 @@ def hdb_check(
     directory or column file that exists is never touched. With --attachment,
     --apply needs the attachment verified and pinning its HDB, as an attached
     backfill does; the plan alone writes nothing and takes any attachment.
+    Before writing an attachment's HDB, no attached backfill may own it and no
+    wdb writing it may be in or near its end of day. `--skip-eod-fence` and
+    `--override unverified-attachment` waive those two checks, with --reason:
+    warned, and recorded in the attachment's override log; the rest never are.
     """
     tables = tables_given(table)
+    try:
+        waived = safety.given("data check", override, reason)
+    except UqsError as exc:
+        _die(exc)
     if tables or template or attach or hdb:
         try:
             if as_json and len(tables) > 1:
                 raise UqsError("--json reports one table: give --table once")
-            handle = resolve(attach, hdb, writes=apply)
+            handle = resolve(attach, hdb, writes=apply, command="data check", waived=waived)
             schema = hdb_types.declared_schema(handle.paths)
             declared = hdb_shape.declared_tables(handle.paths)
             for name in tables or [_table(handle, None)]:
@@ -112,6 +123,11 @@ def hdb_check(
         except UqsError as exc:
             _die(exc)
         return
+    if waived:
+        try:
+            resolve(None, None, writes=apply, command="data check", waived=waived)
+        except UqsError as exc:
+            _die(exc)
     _whole_runtime(apply=apply, yes=yes, as_json=as_json)
 
 

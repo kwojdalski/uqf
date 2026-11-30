@@ -29,7 +29,10 @@ Before a change is written: no attached backfill may own the attachment
 (backfill_owner), and no wdb writing that HDB may report an end-of-day reload
 in progress or be within an attached backfill's end-of-day fence of its roll
 (`writer_state`, #2740): TorQ's end of day takes no lock, and a partition it
-writes during a change would be left in the old shape. After: each HDB reader
+writes during a change would be left in the old shape. Each refusal names its
+guardrail (hdb_write_policy.py): `data check --apply` may waive the end-of-day
+fence and either command an unverified attachment, with `--override ID --reason
+TEXT`; the rest never are (#3065). After: each HDB reader
 serving the directory is asked to reload (`hdb_reload`), and the ones that did
 not are reported.
 """
@@ -37,19 +40,23 @@ not are reported.
 from __future__ import annotations
 
 import posixpath
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from uqs.attach import backfill_owner, config
-from uqs.attach.backfill import _PIN, canonical, require_verified
+from uqs.attach import hdb_write_policy as policy
+from uqs.attach.backfill import _PIN, canonical, manifest_state, require_verified
 from uqs.attach.backfill_admission import readers_of
 from uqs.attach.backfill_coordination import EOD_GUARD
 from uqs.attach.backfill_fence import fence
 from uqs.attach.config import Attachment, AttachmentError
 from uqs.attach.facts import Host
+from uqs.attach.findings import Finding
 from uqs.attach.remote import Endpoint, Ipc, IpcError
 from uqs.attach.topology import Observation, observe
+from uqs.paths import UqsError
 from uqs.stack.hdb_alter import reader_row
 
 #: This machine, as the resolution asks about it (a test replaces it).
@@ -69,6 +76,8 @@ class AttachedHdb:
     ssh_setting: str
     observation: Observation | None = None
     warnings: list[str] = field(default_factory=list)
+    #: the guardrails a waiver lifted while resolving (`unverified-attachment`), `accepted`
+    accepted: list[Finding] = field(default_factory=list)
 
     @property
     def table(self) -> str | None:
@@ -103,19 +112,37 @@ def ssh_destination(att: Attachment, host: Host = HOST) -> tuple[str | None, str
 
 
 def resolve(
-    name: str, ipc: Ipc, root: Path | None = None, host: Host = HOST, *, writes: bool
+    name: str,
+    ipc: Ipc,
+    root: Path | None = None,
+    host: Host = HOST,
+    *,
+    writes: bool,
+    waived: Mapping[str, str] | None = None,
+    command: str = "data alter",
 ) -> AttachedHdb:
     """The attachment's HDB, or a refusal naming why it cannot be told - or, when
-    the command `writes`, why this attachment's HDB may not be written."""
+    the command `writes`, why this attachment's HDB may not be written, naming the
+    guardrail (hdb_write_policy). `waived` ({id: reason}, checked for `command`) lifts
+    `unverified-attachment`; the lifted finding is kept on the result as `accepted`."""
     att = config.load(name, root)
+    waivers = policy.check_waivers(waived, command)
+    accepted: list[Finding] = []
     if writes:
-        require_verified(name, root, needs="a write to its HDB")
+        try:
+            require_verified(name, root, needs="a write to its HDB")
+        except UqsError as exc:
+            state = manifest_state(name, root)
+            code = policy.DETACHED if state == "detached" else policy.UNVERIFIED
+            policy.judge(code, name, str(exc), waivers, command, accepted, state=state)
         if not att.storage.hdb_dir:
-            raise AttachmentError(
+            raise policy.HdbWriteRefused(
+                policy.UNPINNED,
                 f"attachment {name} pins no HDB directory (storage.hdb_dir is empty): a write "
                 f"through --attachment never falls back to a live wdb's .wdb.hdbdir"
                 + _PIN.format(name=name)
-                + " (or name the directory with --hdb DIR)"
+                + " (or name the directory with --hdb DIR)",
+                command,
             )
     obs, structural = observe(att, ipc)
     warnings = []
@@ -129,13 +156,15 @@ def resolve(
         against = {k: v for k, v in live.items() if not _same(v, pinned, ssh)}
         if against:
             said = ", ".join(f"{k} reports {v}" for k, v in sorted(against.items()))
-            raise AttachmentError(
+            raise policy.HdbWriteRefused(
+                policy.PIN_CONTRADICTED,
                 f"attachment {name} pins its HDB at {pinned}, but {said}: which directory is "
                 "the HDB is ambiguous, so nothing is planned. If the stack moved its HDB, "
-                f"re-pin it: {config.repin(name)}"
+                f"re-pin it: {config.repin(name)}",
+                command,
             )
         source = f"attachment {name}'s pinned storage.hdb_dir"
-        return AttachedHdb(att, pinned, source, ssh, setting, obs, warnings)
+        return AttachedHdb(att, pinned, source, ssh, setting, obs, warnings, accepted)
     found = set(live.values())
     if len(found) != 1:
         what = "no live wdb reports one" if not found else (
@@ -151,15 +180,31 @@ def resolve(
                        ssh, setting, obs, warnings)  # fmt: skip
 
 
-def refuse_running_writers(where: AttachedHdb, ipc: Ipc, root: Path | None = None) -> None:
+def refuse_running_writers(
+    where: AttachedHdb,
+    ipc: Ipc,
+    root: Path | None = None,
+    *,
+    waived: Mapping[str, str] | None = None,
+    command: str = "data alter",
+) -> list[Finding]:
     """Refuse while an attached backfill owns the attachment, or a wdb writing
     this HDB reports an end-of-day reload in progress, or its clock is within
-    EOD_GUARD of a roll - or it does not report its clock."""
-    backfill_owner.refuse_while_active(where.att.name, root, then="run this command again")
+    EOD_GUARD of a roll - or it does not report its clock - each refusal naming its
+    guardrail (hdb_write_policy). `waived` ({id: reason}) lifts `eod-fence` where
+    `command` may waive it: the findings it lifted are returned, level `accepted`."""
+    waivers = policy.check_waivers(waived, command)
+    accepted: list[Finding] = []
+    try:
+        backfill_owner.refuse_while_active(where.att.name, root, then="run this command again")
+    except AttachmentError as exc:
+        raise policy.HdbWriteRefused(policy.BACKFILL_RUNNING, str(exc), command) from None
     if where.observation is None or not where.observation.discovery.up:
-        raise AttachmentError(
+        raise policy.HdbWriteRefused(
+            policy.STACK_UNANSWERED,
             f"the stack of attachment {where.att.name} does not answer: whether a wdb is in "
-            "its end of day cannot be checked, so nothing is written"
+            "its end of day cannot be checked, so nothing is written",
+            command,
         )
     for proc in where.observation.hdb_wdbs():
         if not _same(_dir(proc.probe or {}), where.hdb, where.ssh):
@@ -167,23 +212,37 @@ def refuse_running_writers(where: AttachedHdb, ipc: Ipc, root: Path | None = Non
         try:
             state = ipc.call(proc.endpoint, "writer_state", {})
         except IpcError as exc:
-            raise AttachmentError(
+            raise policy.HdbWriteRefused(
+                policy.WRITER_UNREACHABLE,
                 f"{proc.procname} does not answer writer_state ({exc.reason}): whether it is "
-                "merging into the HDB cannot be established, so nothing is written"
+                "merging into the HDB cannot be established, so nothing is written",
+                command,
+                accepted,
             ) from None
         if state.get("reloadcomplete") is False:
-            raise AttachmentError(
+            raise policy.HdbWriteRefused(
+                policy.RELOAD_IN_PROGRESS,
                 f"{proc.procname} reports an end-of-day reload in progress: run this once "
-                "its end of day has finished"
+                "its end of day has finished",
+                command,
+                accepted,
             )
-        found: list = []
+        found: list[Finding] = []
         fence(state, [], EOD_GUARD, found)
-        timing = [f.message for f in found if f.code in ("eod-fence", "clock-unknown")]
-        if timing:
-            raise AttachmentError(
-                f"{timing[0]}. An end of day during the change would write a partition in the "
-                "old shape, so nothing is written: run this away from end of day"
+        for f in found:
+            if f.code not in (policy.EOD_FENCE, policy.CLOCK_UNKNOWN):
+                continue
+            policy.judge(
+                f.code,
+                f.component,
+                f"{f.message}. An end of day during the change could write or reload a "
+                "partition under it, so nothing is written: run this away from end of day",
+                waivers,
+                command,
+                accepted,
+                **f.facts,
             )
+    return accepted
 
 
 def reload_readers(where: AttachedHdb, ipc: Ipc) -> list[dict[str, Any]]:
