@@ -239,9 +239,11 @@
         'who,"feature ",(", " sv string reads_market)," reads the market's state at a trade, and ",string[ent 0]," is many trades: a mean over them would average past a trade with no book"];
     if[(ldef`needs_curve) and not `markout_curve in fnames; 'who,"label ",string[lab 0]," reads the markout curve, and no feature is markout_curve"];
     if[(ldef`needs_centroids) and not mdef`centroids; 'who,"label ",string[lab 0]," reads centroids, and model ",string[mdl 0]," has none"];
-    nm:(mdef`segments) mdl 2;
+    / a model gives the segment counts it may make (one, or the candidates a silhouette chooses between); a label that names a fixed number
+    / needs the model to make exactly that, not sometimes
+    nm:(),(mdef`segments) mdl 2;
     nl:(ldef`segments) lab 2;
-    if[not any null nm,nl; if[nm<>nl; 'who,"label ",string[lab 0]," names ",string[nl]," segments, and model ",string[mdl 0]," makes ",string nm]];
+    if[not any null nm,nl; if[not nm~enlist nl; 'who,"label ",string[lab 0]," names ",string[nl]," segments, and model ",string[mdl 0]," makes ",$[1=count nm; string first nm; "one of ",", " sv string nm]]];
     }
 
 / Check a segmentation's statistics - the input, the least sample, the shrinkage, the weighting, the weights, the fit window - and complete the weights.
@@ -259,8 +261,8 @@
     if[not $[-11h=type d`input; not null d`input; 0b]; 'who,"input must be the non-null name of the markout table it reads"];
     if[not $[-7h=type d`min_sample; d[`min_sample]>=1; 0b]; 'who,"min_sample must be a long of 1 or more"];
     if[not $[-9h=type d`shrink; d[`shrink]>=0f; 0b]; 'who,"shrink must be a float of 0 or more"];
-    if[not edef`many; if[(1<>d`min_sample) or 0f<>d`shrink; 'who,"min_sample and shrink need an entity of many trades, and ",string[ent 0]," is one trade"]];
     if[not d[`weighting] in `notional`equal; 'who,"weighting must be `notional or `equal"];
+    if[not edef`many; if[(1<>d`min_sample) or (0f<>d`shrink) or `notional<>d`weighting; 'who,"min_sample, shrink and weighting need an entity of many trades, and ",string[ent 0]," is one trade"]];
     if[not $[-16h=type d`fit_span; d[`fit_span]>0D; 0b]; 'who,"fit_span must be a positive timespan"];
     if[not $[-7h=type d`min_fit; d[`min_fit]>=1; 0b]; 'who,"min_fit must be a long of 1 or more"];
     needed:(mdef`rows) mdl 2;
@@ -287,10 +289,15 @@
     .qetl.declared.refuse_unknown["segment: ",string name;"a segmentation";def;.qetl.segment.required,key .qetl.segment.defaults];
     if[count miss:.qetl.segment.required where not .qetl.segment.required in key def; 'who,"is missing ",", " sv string miss];
     d:.qetl.segment.defaults,def;
-    fl:$[11h=type d`features; (),d`features; d`features];
+    fl:$[11h=abs type d`features; (),d`features; d`features];
     if[0=count fl; 'who,"needs at least one feature"];
     ent:.qetl.segment.part["entity";.qetl.segment.entities;d`entity];
-    feats:.qetl.segment.part["feature";.qetl.segment.features;] each fl;
+    feats0:.qetl.segment.part["feature";.qetl.segment.features;] each fl;
+    / a describing feature (venue, sym) is never measured, so its place in the list defines nothing: they follow the measured ones, in the order the features were registered, and
+    / the same segmentation is one config_id however it was written. A measured feature's place is the model's column order, which is the model
+    describing:`describe=({[f] (.qetl.segment.part_def["feature";.qetl.segment.features;f 0])`role} each feats0);
+    named:feats0 where describing;
+    feats:(feats0 where not describing),named iasc (key .qetl.segment.features)?named[;0];
     win:.qetl.segment.part["window";.qetl.segment.windows;d`window];
     mdl:.qetl.segment.part["model";.qetl.segment.models;d`model];
     lab:.qetl.segment.part["label";.qetl.segment.labels;d`label];
