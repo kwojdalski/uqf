@@ -153,7 +153,8 @@
     n:count t;
     / no trades: one empty float vector per model column - a batch with nothing to assign is not an error
     if[0=n; :(count model`columns)#enlist `float$()];
-    ctx:`grid`grp`m`as_of`tape!(model`grid;til n;n;0Wp;tape);
+    / the model's fitted market volatility, as the batch's run_with passes it (#3063 CORE-3)
+    ctx:`grid`grp`m`as_of`tape`anchor!(model`grid;til n;n;0Wp;tape;.qetl.segment.anchor_of model);
     w:$[`notional~spec`weighting; t`notional; n#1f];
     step:.qetl.segment.feature_columns[t;ctx;w;enlist each til n;n#1j;spec`shrink];
     acc:step/[`cols`owner`role!(()!();()!();()!());spec`features];
