@@ -32,6 +32,10 @@
 / feed it the stream's examples. Stream job -> where the equivalence is held.
 .qt.qpipe.twins.own_test:enlist[`order_quality]!enlist "tests/q/test_hdb_order_quality_backfill.q: the live job and the worker over one hour, row for row"
 
+/ The same, for a job whose own test file says so: .qt.qpipe.job.<job>.twin_test, "<file>: <what it holds>", as for twin_renames - a second
+/ home, so a job removed with its files takes its entry with it. The file must hold test_the_twin_gives_the_live_series_over_an_hour_row_for_row.
+.qt.qpipe.twins.own_test_of:{[j] $[j in key .qt.qpipe.twins.own_test; .qt.qpipe.twins.own_test j; @[get;` sv .qt.support.job_suite[j],`twin_test;{[e] ""}]]}
+
 / (the stream job's transform; its twin's; the input renaming), each
 / transform as the declaration names it.
 .qt.qpipe.twins.pair:{[job]
@@ -76,7 +80,7 @@
         "every stream job a twin refills names the transform it applies"]};
 
 .qt.qpipe.twins.agrees:{[job]
-    if[job in key .qt.qpipe.twins.own_test; :1b];
+    if[0<count .qt.qpipe.twins.own_test_of job; :1b];
     p:.qt.qpipe.twins.pair[job];
     s:.qetl.transform.registry p 0;
     if[(p 0)~p 1; :1b];
@@ -114,4 +118,11 @@
 .qt.qpipe.twins.test_a_twin_checked_by_its_own_test_names_it_and_it_exists:{[t]
     .qunit.assertEquals[key .qt.qpipe.twins.own_test;enlist `order_quality;"listed"];
     f:"tests/q/test_hdb_order_quality_backfill.q";
-    .qunit.assertTrue[any read0[hsym `$f] like ".qt.qpipe.job.hdb_order_quality_backfill.test_the_twin_gives_the_live_series_over_an_hour_row_for_row:*";"the named test is in the named file"]};
+    .qunit.assertTrue[any read0[hsym `$f] like ".qt.qpipe.job.hdb_order_quality_backfill.test_the_twin_gives_the_live_series_over_an_hour_row_for_row:*";"the named test is in the named file"];
+    / and a job's own entry names a file that holds it
+    own:.qt.qpipe.twins.with_twins[] where 0<count each .qt.qpipe.twins.own_test_of each .qt.qpipe.twins.with_twins[];
+    {[j]
+        file:first ": " vs .qt.qpipe.twins.own_test_of j;
+        twin:first .qetl.uptime.twins j;
+        pat:".qt.qpipe.job.",string[twin],".test_the_twin_gives_the_live_series_over_an_hour_row_for_row:*";
+        .qunit.assertTrue[any read0[hsym `$file] like pat;"the test ",string[j]," names is in ",file]} each own};

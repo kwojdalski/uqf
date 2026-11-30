@@ -1,0 +1,92 @@
+/ hdb_vol_book.q - the books the volatility measures are computed from, out of the local HDB (.qpipe.source.hdb_vol_book, #3064).
+/ .
+/ hdb_vol_measure_backfill re-derives vol_measure from these rows with the live job's own statistic
+/ (.qpipe.transform.vol_measure.book_stats, through the rolling kind's cut), so a past window - before vol_measure1 ran, or while it was down -
+/ has the rows the live job would have published. Only the columns a book window is made of are read: the venue stamp, sym, source and the
+/ four ladders.
+/ .
+/ Two inputs, because a rolling window looks back:
+/ .
+/   `market_data   the window's books, [range_from; range_to) on source_time, the clock the windows are cut on - the primary input
+/   `books_before  the books in the longest window BEFORE it, so the first publications of the window hold what the live job's buffer did
+/                  - a supporting input: context, never cut to the window
+/ .
+/ The window is on source_time, not the plant's `time` the HDB is partitioned and sorted by. A book is stamped at the plant after its source
+/ stamped it, so one just before midnight can sit in the next date's partition: the query reads a date either side.
+/ .
+/ COMPLETE THROUGH the newest book the HDB holds: the end of day save lands a day's books together, and a window beyond the last one saved
+/ would be derived over books that have not arrived and recorded as done. The twin never claims what its input cannot vouch for.
+/ .
+/ Live: export UQF_SOURCE_CRED_HDB_VOL_BOOK=localhost:<hdb1's port> in the shell `uqs job backfill` runs from. Without it, the fixture below
+/ is used.
+
+\d .
+
+.qpipe.source.hdb_vol_book.source_name:`hdb_vol_book
+
+/ The ladders are float vectors per row: a general column, whose meta type is " ".
+.qpipe.source.hdb_vol_book.columns:`source_time`sym`source`bid_prices`bid_sizes`ask_prices`ask_sizes
+.qpipe.source.hdb_vol_book.types:"pss    "
+
+.qpipe.source.hdb_vol_book.time_column:`source_time
+
+/ Two books of one (sym, source) can share a source_time, so this is not unique to a row; the worker writes by its own target_key.
+.qpipe.source.hdb_vol_book.row_key:`sym`source`source_time
+
+/ The supporting input: the books before the window, read by the transform as `books_before`.
+.qpipe.source.hdb_vol_book.supporting:enlist[`books_before]!enlist .qetl.plant.columns[`market_data;.qpipe.source.hdb_vol_book.columns]
+
+/ .u.upd stamps `time` in UTC, and the sources' own stamps are UTC.
+.qpipe.source.hdb_vol_book.tz:`UTC
+
+/ How far before a window its books are read: the longest window published. A function, so it follows the statistic.
+/ @return a timespan
+/ @eg .qpipe.source.hdb_vol_book.reach[]  ->  0D01
+.qpipe.source.hdb_vol_book.reach:{[] last .qpipe.transform.vol_measure.windows}
+
+/ The books of [from_ts; to_ts), from the HDB; the enumerated symbols are decoded there, so the rows arrive as plain symbols however the handle
+/ carries an enumeration.
+/ @param h an open handle to the HDB
+/ @param range_from inclusive lower bound
+/ @param range_to exclusive upper bound
+/ @return the books, by source_time
+.qpipe.source.hdb_vol_book.read:{[h;range_from;range_to]
+    .qetl.source.ipc[h;{[from_ts;to_ts]
+        r:`source_time xasc select source_time, sym, source, bid_prices, bid_sizes, ask_prices, ask_sizes from `market_data
+            where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts;
+        flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r
+      };range_from;range_to]}
+
+/ The window's books, and the longest window's worth before it. The tables are date-partitioned, so the partition is constrained first.
+/ @param h an open handle to the HDB
+/ @param range_from inclusive lower bound
+/ @param range_to exclusive upper bound
+/ @return `market_data`books_before!(the window's books; the books before it)
+.qpipe.source.hdb_vol_book.query:{[h;range_from;range_to]
+    `market_data`books_before!(.qpipe.source.hdb_vol_book.read[h;range_from;range_to];
+        .qpipe.source.hdb_vol_book.read[h;range_from-.qpipe.source.hdb_vol_book.reach[];range_from])}
+
+/ The instant through which the HDB holds the books: its newest book's source stamp, -0Wp when it holds none.
+/ @param h an open handle to the HDB
+/ @return the exclusive instant through which the books are present
+/ @eg .qpipe.source.hdb_vol_book.complete_through[{2026.09.17D10:00:25}]  ->  2026.09.17D10:00:25.000000000
+.qpipe.source.hdb_vol_book.complete_through:{[h]
+    .qetl.source.ipc_call[h;{[a] $[count .Q.PV; exec max source_time from market_data where date=last .Q.PV; -0Wp]};enlist ::]}
+
+/ The fixture's books on 2026.09.17: sym X from source LP_A, forty one-level books a second apart from 10:00:00, the mid walking the 0.25 steps
+/ the library's tests use, and one book at 09:59:00 (before the window, inside the hour that precedes it).
+/ @return `market_data`books_before!(...)
+/ @eg count .qpipe.source.hdb_vol_book.fixture[]`market_data  ->  40
+.qpipe.source.hdb_vol_book.fixture:{[]
+    mid:100f+(0.25f*40#0 1 2 1 0 -1 0 1 3 2);
+    b:([] source_time:2026.09.17D10:00:00.000000000+(1000000000*til 40); sym:40#`X; source:40#`LP_A;
+        bid_prices:enlist each mid-0.05; bid_sizes:enlist each 40#1e6; ask_prices:enlist each mid+0.05; ask_sizes:enlist each 40#2e6);
+    before:([] source_time:enlist 2026.09.17D09:59:00; sym:enlist `X; source:enlist `LP_A;
+        bid_prices:enlist enlist 99.95; bid_sizes:enlist enlist 1e6; ask_prices:enlist enlist 100.05; ask_sizes:enlist enlist 2e6);
+    `market_data`books_before!(b;before)}
+
+.qetl.source.define[.qpipe.source.hdb_vol_book.source_name;
+    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`supporting`complete_through!
+    (.qpipe.source.hdb_vol_book.source_name;`market_data;.qpipe.source.hdb_vol_book.time_column;.qpipe.source.hdb_vol_book.row_key;.qpipe.source.hdb_vol_book.columns;.qpipe.source.hdb_vol_book.types;.qpipe.source.hdb_vol_book.query;.qpipe.source.hdb_vol_book.fixture;.qpipe.source.hdb_vol_book.tz;.qpipe.source.hdb_vol_book.supporting;.qpipe.source.hdb_vol_book.complete_through)];
+
+\d .

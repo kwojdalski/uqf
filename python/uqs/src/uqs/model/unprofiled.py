@@ -88,4 +88,13 @@ UNPROFILED: dict[str, str] = {
         "statistics - started by hand next to flow_segment_live1, never with "
         "the stack"
     ),
+    "vol_measure1": (
+        "on demand: it buffers an hour of every book market_data carries to publish "
+        "the volatility measures over the last 30 seconds, 5 minutes and hour - started "
+        "by hand, never with the stack"
+    ),
+    "vol_measure_trades1": (
+        "on demand: it buffers an hour of crypto_public_trades to publish the trade "
+        "volatility measures - started by hand, never with the stack"
+    ),
 }

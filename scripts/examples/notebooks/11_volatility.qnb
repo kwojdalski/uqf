@@ -1,0 +1,184 @@
+{
+ "qnb": 1,
+ "cells": [
+  {
+   "kind": "markdown",
+   "source": [
+    "# 11. Volatility: fifty-odd measures behind one call, a fitted model, and the job that publishes them",
+    "",
+    "Volatility is not one number. A realised variance, a range, a count of ticks, a spread and a fitted GARCH each answer \"how much is this moving?\" from a different part of the data. This library puts every one of them behind **one call**:",
+    "",
+    "`.qf.mkt.vol_measure[name; w; p]` - the measure's name, one instrument's window `w` (a table in a fixed column vocabulary), and a parameter dictionary `p`. It returns **one float**, in the unit the registry declares, or null when the window cannot support it.",
+    "",
+    "This notebook calls a handful of measures on a window small enough to check by hand, reads the registry, fits a model and runs it, and then shows that the job which publishes the measures every thirty seconds (`vol_measure1`) adds no arithmetic of its own: its values are the dispatcher's. Everything here runs in one scratch q process, and the claims at the end are checked by `tests/qrun/test_worked_examples.py`.",
+    "",
+    "**To run it:** start `q` from the repository root, connect q-lint to that process, and use **Run All**. Use a scratch process, not one that belongs to a running stack."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "if[()~key `:src/init.q; '\"start q from the uqf repository root: this notebook loads src/init.q by a relative path\"];",
+    "if[`proc in key `; '\"this is a TorQ process: run this notebook in a scratch q process, not one that belongs to a stack\"];",
+    "\\l src/init.q",
+    "\\l src/etl/init.q",
+    "/ two minutes of one-second books of one instrument: the mid walks in quarter steps, a repeating pattern a hand can follow",
+    "n:120;",
+    "steps:0 1 2 1 0 -1 0 1 3 2;",
+    "mid:100f+0.25f*n#steps;",
+    "t0:2026.09.17D10:00:00.000000000;",
+    "w:([] time:t0+1000000000*til n; mid:mid);",
+    "select n:count i, first_mid:first mid, last_mid:last mid, low:min mid, high:max mid from w"
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "r:1_deltas log mid;",
+    "rv:.qf.mkt.vol_measure[`rv;w;::];",
+    "rv_direct:.qf.mkt.vol_rv[w;::];",
+    "/ a parameter that is not declared is refused by name, never ignored",
+    "refused:@[{.qf.mkt.vol_measure[`rv;x;enlist[`stepp]!enlist 0D00:00:01]};w;{x}];",
+    "/ annualising is one separate function, never inside a measure: this is a window of two minutes",
+    "annual:.qf.mkt.vol_annualise[rv;0D00:02;365D];",
+    "`rv`by_hand`annualised!(rv;sqrt sum r*r;annual)"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## One call, and what it returns",
+    "",
+    "A measure reads only the columns its registry row `needs`, and refuses by name a window that lacks one, a parameter it does not declare, or one of the wrong type. A window is a table ordered by `time`: a book (`time mid` and, where a measure wants depth, the four ladders), trades (`time price size side`), or bars (`bar_start open high low close`, built by the shared `vol_bars`).",
+    "",
+    "The realised volatility of the window is the square root of the sum of its squared one-second log returns. The dispatcher and a direct call agree, and by hand it is {{q: sqrt sum r*r}} where `r` is the log returns, {{q: .qf.mkt.vol_measure[`rv;w;::]}} through the dispatcher."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "v:{[n;w] .qf.mkt.vol_measure[n;w;::]};",
+    "up:v[`semivar_up;w];",
+    "down:v[`semivar_down;w];",
+    "balance:v[`tick_balance;w];",
+    "intensity:v[`tick_intensity;w];",
+    "bars:.qf.mkt.vol_bars[w;0D00:00:30];",
+    "range_bps:v[`hl_range_bps;bars];",
+    "parkinson:v[`parkinson;bars];",
+    "select bar_start, open, high, low, close from bars"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## A few more, each checked against its definition",
+    "",
+    "- **Semivariance** splits the realised variance by the sign of the return: up {{q: .qf.mkt.vol_measure[`semivar_up;w;::]}}, down {{q: .qf.mkt.vol_measure[`semivar_down;w;::]}}. They sum to rv squared.",
+    "- **Tick balance** is (upticks - downticks) over the number of changes: 60 up, 59 down, 119 changes, so 1/119 = {{q: 1%119}}.",
+    "- **Tick intensity** is the changes of mid per second of the window's span: 119 changes in 119 seconds is 1.",
+    "- **Range measures** read bars. `vol_bars` cuts the window's mids into 30-second bars; every bar here runs 99.75 to 100.75, so the high-low range in basis points is 1e4 x ln(100.75/99.75) = {{q: 1e4*log 100.75%99.75}}."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "reg:0!.qf.mkt.vol_measures;",
+    "problems:.qf.mkt.vol_problems each reg`name;",
+    "/ every row names a function that exists, columns of the vocabulary, a declared unit and input",
+    "by_input:select n:count i by input from reg;",
+    "by_kind:select n:count i by kind from reg;",
+    "fitted:exec name from reg where not null fit;",
+    "by_input"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## The registry",
+    "",
+    "`.qf.mkt.vol_measures` has one row per measure: its `name`, the `input` it reads (`book`, `trade`, `bars` or `cross`), the columns it `needs`, its `defaults`, the fewest rows it needs (`min_obs`), its `unit`, its `kind` (`estimator`, `proxy` or `model`), the function and, for a fitted model, its `fit`. There are {{q: count .qf.mkt.vol_measures}} of them, {{q: count select from .qf.mkt.vol_measures where not null fit}} of them fitted. The job, the segmentation features and this notebook all go through it, so a measure added to the registry is published by the job with no edit to it."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "history:([] time:t0+1000000000*til 600; mid:100f*exp sums 0.0004*(sin 1.7*til 600)*1f+0.5*cos 0.31*til 600);",
+    "fit:.qf.mkt.vol_garch_fit[history;::];",
+    "no_params:@[{.qf.mkt.vol_measure[`garch;x;::]};w;{x}];",
+    "garch:.qf.mkt.vol_measure[`garch;w;enlist[`params]!enlist fit];",
+    "fit"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## A fitted model is a pair",
+    "",
+    "GARCH, GJR-GARCH, HAR-RV, a Kalman stochastic-volatility filter and a Hawkes intensity have parameters. Each registers a `fit[history;p]` that returns the parameter dictionary - by BFGS from lib/ml where the likelihood needs it - and a measure that runs only the cheap recursion on the parameters `p` carries. The measure **refuses to run without them**: a default can never stand in for a fit.",
+    "",
+    "Here GARCH is fitted on 600 one-second mids and applied to the two-minute window. The fitted parameters keep to the constraints by construction (omega positive, alpha and beta non-negative, alpha + beta below one), and the dictionary carries the step it was fitted at, so a measure refuses parameters fitted at another sampling."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "books:([] source_time:t0+1000000000*til n; sym:n#`X; source:n#`LP_A; bid_prices:enlist each mid-0.05; bid_sizes:enlist each n#1e6;",
+    "    ask_prices:enlist each mid+0.05; ask_sizes:enlist each n#2e6);",
+    "rows:update window:0D00:05, as_of:t0+0D00:05, inside:1b from books;",
+    "published:.qpipe.transform.vol_measure.book_stats rows;",
+    "bk:.qf.mkt.vol_book[books;`source_time];",
+    "direct:{[bk;bars;m] .qf.mkt.vol_measure[m;$[`bars=(.qf.mkt.vol_measures m)`input;bars;bk];::]}[bk;.qf.mkt.vol_bars[bk;.qpipe.transform.vol_measure.bar_width 0D00:05]] each published`measure;",
+    "/ the job's windows and grid are declared once, in the transform",
+    "declared:`windows`period!(.qpipe.transform.vol_measure.windows;.qpipe.transform.vol_measure.period);",
+    "select sym, venue, window, measure, val from published where measure in `rv`bipower`parkinson`quoted_spread`tick_balance"
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## The job adds no arithmetic",
+    "",
+    "`vol_measure1` is a rolling job over `market_data`: every 30 seconds it publishes, per source, every book, bar and cross measure over the last 30 seconds, 5 minutes and hour. Its statistic is `.qpipe.transform.vol_measure.book_stats`, which cuts the rolling kind's rows to the same window this notebook built, hands bars to the measures that read bars, and calls `.qf.mkt.vol_measure`. A twin, `hdb_vol_measure_backfill`, re-derives any hour from the HDB with the same function; `tests/q/test_hdb_vol_measure_backfill.q` holds the two to the same rows.",
+    "",
+    "Here the 120 books go through the job's statistic as one 5-minute window ending at 10:05:00, and each published value is compared with the dispatcher's on the same window."
+   ]
+  },
+  {
+   "kind": "markdown",
+   "source": [
+    "## Where next",
+    "",
+    "- `docs/guides/volatility.md` has the API contract, the table of every measure, the job, its twin and the daily fit.",
+    "- `src/market_data/volatility*.q` holds the library; `src/etl/transforms/vol_measure.q` the one computation the jobs share."
+   ]
+  },
+  {
+   "kind": "code",
+   "source": [
+    "near:{[a;b] 1e-9>abs a-b};",
+    "claims:(",
+    "    (\"rv is the root of the sum of squared log returns, by hand\";near[rv;sqrt sum r*r]);",
+    "    (\"the dispatcher and a direct call give the same value\";rv=rv_direct);",
+    "    (\"an undeclared parameter is refused by name\";refused like \"*unknown option(s) stepp*\");",
+    "    (\"annualising scales the window's vol by the root of the windows in a year\";near[annual;rv*sqrt (365*24*60)%2]);",
+    "    (\"semivariance up and down sum to the realised variance\";near[up+down;rv*rv]);",
+    "    (\"tick balance is up less down over the changes: 1/119\";near[balance;1%119]);",
+    "    (\"tick intensity is one change per second of the span\";near[intensity;1f]);",
+    "    (\"the high-low range of a bar from 99.75 to 100.75 is 1e4 ln(100.75/99.75) bps\";near[range_bps;1e4*log 100.75%99.75]);",
+    "    (\"Parkinson over four equal bars is the root of the sum of squared log ranges over 4 ln 2\";near[parkinson;sqrt (4*(log 100.75%99.75) xexp 2)%4*log 2]);",
+    "    (\"the registry holds a row for each of 52 measures, every one consistent\";(52=count reg) and all 0=count each problems);",
+    "    (\"five of them are fitted models: garch, gjr, har, kalman, hawkes\";fitted~`garch`gjr`har`kalman`hawkes);",
+    "    (\"every registry measure is read through one of the four inputs\";(asc exec input from by_input)~`bars`book`cross`trade);",
+    "    (\"a fit keeps to the constraints and carries its step\";(fit[`omega]>0) and (fit[`alpha]>=0) and (fit[`beta]>=0) and ((fit[`alpha]+fit`beta)<1) and fit[`step]~0D00:00:01);",
+    "    (\"a model refuses to run without its parameters, by name\";no_params like \"*params*\");",
+    "    (\"a fitted measure on the window is a positive vol\";garch>0f);",
+    "    (\"the job publishes a value for most of the registry on this window and every one is the dispatcher's\";((count published)>30) and published[`val]~direct);",
+    "    (\"the job's windows are 30 seconds, 5 minutes and an hour on a 30 second grid\";declared~`windows`period!(0D00:00:30 0D00:05:00 0D01:00:00;0D00:00:30));",
+    "    (\"the job publishes no fitted model without a fit\";not any `garch`gjr`har`kalman`hawkes in published`measure));",
+    "broken:claims[;0] where not claims[;1];",
+    "if[count broken; '\"notebook 11 no longer holds: \",\"; \" sv broken];",
+    "`claims_checked`all_hold!(count claims;1b)"
+   ]
+  }
+ ]
+}

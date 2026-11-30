@@ -462,3 +462,52 @@
     .qunit.assertThrows[{[w] .qf.mkt.vol_hawkes_fit[w;::]};few;"vol_hawkes_fit: the history has 6 mid changes and a fit needs at least 30";"too few events"];
     .qunit.assertThrows[{[w] .qf.mkt.vol_hawkes[w;enlist[`params]!enlist `mu`alpha`beta!(0.2;1f;1f)]};few;"vol_hawkes: params are outside the model's constraints - alpha must be in*";"alpha 1"];
     .qunit.assertThrows[{[w] .qf.mkt.vol_hawkes[w;enlist[`params]!enlist `mu`alpha`beta!(0f;0.5;1f)]};few;"vol_hawkes: params are outside the model's constraints - mu must be positive";"mu 0"]};
+
+/ ---- scale: the next return's volatility (the default) or the window's own ----
+
+/ The sum of the conditional variances h_1 .. h_n the returns are drawn under, by an explicit loop: h_1 the unconditional variance, then
+/ h <- omega + (alpha + gamma [r<0]) r^2 + beta h after each return.
+.qt.qf.mkt.volatility_models.loop_total:{[r;omega;alpha;gamma;beta]
+    h:omega%1f-(alpha+beta)+gamma%2f;
+    total:0f;
+    i:0;
+    while[i<count r;
+        total+:h;
+        h:omega+((alpha+gamma*r[i]<0f)*r[i]*r[i])+beta*h;
+        i+:1];
+    total}
+
+.qt.qf.mkt.volatility_models.test_ewma_on_the_window_scale_is_worked_by_hand:{[t]
+    / returns .01, -.02, .03 and a half-life of one return (lambda 1/2): v1 = 1e-4, v2 = .5e-4 + .5e-4 = 1e-4, v3 = .5e-4 + .5*4e-4 = 2.5e-4
+    w:([] time:2026.09.17D10:00:00.000000000+1000000000*til 4; mid:100f*exp 0 0.01 -0.01 0.02);
+    p:`halflife`scale!(1f;`window);
+    .qt.support.assertApprox[enlist .qf.mkt.vol_ewma[w;p];enlist sqrt 4.5e-4;1e-12;"the root of v1+v2+v3 = 4.5e-4"];
+    .qt.support.assertApprox[enlist .qf.mkt.vol_measure[`ewma;w;p];enlist sqrt 4.5e-4;1e-12;"through the dispatcher"];
+    d:.qf.mkt.vol_ewma[w;enlist[`halflife]!enlist 1f];
+    .qt.support.assertApprox[enlist d;enlist .qf.mkt.vol_ewma[w;`halflife`scale!(1f;`forecast)];1e-15;"forecast is the default, unchanged"];
+    / the forecast is the normalised weighted variance of the three: (4e-4*1+... ) = (1e-4*.25 + 4e-4*.5 + 9e-4)/1.75 with weights .25 .5 1
+    .qt.support.assertApprox[enlist d;enlist sqrt ((1e-4*0.25)+(4e-4*0.5)+9e-4)%1.75;1e-12;"and still the next return's volatility"]};
+
+.qt.qf.mkt.volatility_models.test_garch_and_gjr_on_the_window_scale_are_the_root_of_the_summed_conditional_variances:{[t]
+    r:0.001*.qt.qf.mkt.volatility_models.normals[60;4711];
+    w:.qt.qf.mkt.volatility_models.book r;
+    lr:1_deltas log w`mid;
+    gp:.qt.qf.mkt.volatility_models.garch_params[];
+    got:.qf.mkt.vol_garch[w;`params`scale!(gp;`window)];
+    .qt.support.assertApprox[enlist got;enlist sqrt .qt.qf.mkt.volatility_models.loop_total[lr;gp`omega;gp`alpha;0f;gp`beta];1e-9;"GARCH against a plain loop"];
+    jp:.qt.qf.mkt.volatility_models.gjr_params[];
+    gotj:.qf.mkt.vol_gjr[w;`params`scale!(jp;`window)];
+    .qt.support.assertApprox[enlist gotj;enlist sqrt .qt.qf.mkt.volatility_models.loop_total[lr;jp`omega;jp`alpha;jp`gamma;jp`beta];1e-9;"GJR against a plain loop"];
+    base:.qf.mkt.vol_garch[w;enlist[`params]!enlist gp];
+    .qunit.assertEquals[base;.qf.mkt.vol_garch[w;`params`scale!(gp;`forecast)];"the forecast scale is the default"];
+    .qunit.assertTrue[base<>got;"and the two scales answer different questions"]};
+
+.qt.qf.mkt.volatility_models.test_an_unknown_scale_is_refused_and_a_horizon_is_refused_under_the_window_scale:{[t]
+    r:0.001*.qt.qf.mkt.volatility_models.normals[60;4711];
+    w:.qt.qf.mkt.volatility_models.book r;
+    gp:.qt.qf.mkt.volatility_models.garch_params[];
+    .qunit.assertThrows[{[a] .qf.mkt.vol_garch[a 0;`params`scale!(a 1;`daily)]};(w;gp);"vol_garch: scale must be forecast or window";"an unknown scale"];
+    .qunit.assertThrows[{[a] .qf.mkt.vol_ewma[a 0;enlist[`scale]!enlist `daily]};enlist w;"vol_ewma: scale must be forecast or window";"an unknown scale on ewma"];
+    jp:.qt.qf.mkt.volatility_models.gjr_params[];
+    .qunit.assertThrows[{[a] .qf.mkt.vol_gjr[a 0;`params`scale`horizon!(a 1;`window;5)]};(w;jp);"vol_gjr: horizon applies to scale forecast only*";"a horizon under the window scale"];
+    .qunit.assertThrows[{[a] .qf.mkt.vol_ewma[a 0;`scale`horizon!(`window;3)]};enlist w;"vol_ewma: horizon applies to scale forecast only*";"on ewma too"]};

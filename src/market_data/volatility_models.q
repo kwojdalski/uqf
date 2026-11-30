@@ -229,6 +229,20 @@
     if[not (h>=1) and h=floor h; '("vol_",string[name],": horizon must be a whole number of steps, at least 1")];
     1b};
 
+/ The scale a conditional-variance measure answers on, and the horizon that goes with it: `forecast (the default) is the volatility of the
+/ next `horizon` returns; `window is the root of the model's conditional variances summed over the window's own returns, which reads on the
+/ scale of vol_rv on the same window, and has no horizon - one other than 1 is refused rather than ignored.
+/ @param name the measure
+/ @param q its merged params
+/ @return 1b
+/ @throws error when scale is not forecast or window, when the horizon is not a whole number of at least 1, or when it is not 1 under window
+/ @private
+.qf.mkt.vol_check_scale:{[name;q]
+    sc:q`scale;
+    if[not sc in `forecast`window; '("vol_",string[name],": scale must be forecast or window")];
+    if[sc=`window; if[not 1=q`horizon; '("vol_",string[name],": horizon applies to scale forecast only - under scale window it must be left at 1")]; :1b];
+    .qf.mkt.vol_check_horizon[name;q]};
+
 / The whole of a fitted-model measure that reads the window's returns: refuse bad params, answer null below the row
 / minimum, run the recursion on the returns.
 / @param name the measure
@@ -269,6 +283,7 @@
     f:q`params;
     gamma:$[`gamma in key f; f`gamma; 0f];
     h:.qf.mkt.vol_garch_path[r;f`omega;f`alpha;gamma;f`beta];
+    if[`window=q`scale; :.qf.mkt.vol_root sum -1_h];
     rho:((f`alpha)+f`beta)+(gamma%2f);
     level:(f`omega)%(1f-rho);
     .qf.mkt.vol_root .qf.mkt.vol_horizon_var[last h;level;rho;q`horizon]};
@@ -301,17 +316,22 @@
 / halving every `halflife` steps, the latest weighing most. It needs no fit - one number, the half-life, is the whole
 / model - so it is an estimator, not a fitted model. Formula: var = sum_i w_i r_i^2 / sum_i w_i with
 / w_i = lambda^(n-i), lambda = 0.5^(1/halflife) (the weights are normalised, so the start of the window is no seed);
-/ the volatility over `horizon` steps is sqrt(horizon * var).
+/ the volatility over `horizon` steps is sqrt(horizon * var). Under scale `window the answer is the root of the sum, over the window's
+/ returns, of the model's conditional variances v_t (v_1 = r_1^2, v_(t+1) = lambda v_t + (1-lambda) r_t^2), on the scale of vol_rv.
 / @param w a window with time and mid
-/ @param p halflife (in returns, 30), horizon (steps, 1), step, start and end
-/ @return one float (the volatility of the next `horizon` returns), null with no return
-/ @throws error when halflife is not positive or horizon is not a whole number of at least 1
+/ @param p halflife (in returns, 30), scale (`forecast, the default: the next `horizon` returns' vol; or `window: the window's own, comparable to vol_rv), horizon (steps, 1; `forecast only), step, start and end
+/ @return one float (scale `forecast: the volatility of the next `horizon` returns; `window: of the window's returns), null with no return
+/ @throws error when halflife is not positive, scale is unknown, or horizon is not a whole number of at least 1 (or is not 1 under scale `window)
 / @eg .qf.mkt.vol_ewma[([] time:2026.09.17D10:00:00+1000000000*til 4;mid:100f*exp 0 0.002 -0.002 -0.001);enlist[`halflife]!enlist 1f]  -> 0.002390457
 .qf.mkt.vol_ewma:{[w;p]
     .qf.mkt.vol_model_run[`ewma;w;p;{[q]
         if[not (q`halflife)>0f; '"vol_ewma: halflife must be positive (in returns)"];
-        .qf.mkt.vol_check_horizon[`ewma;q]};{[r;q]
+        .qf.mkt.vol_check_scale[`ewma;q]};{[r;q]
         lambda:0.5 xexp 1f%`float$q`halflife;
+        if[`window=q`scale;
+            v1:(r 0)*r 0;
+            later:{[l;x;y] (l*x)+((1f-l)*y*y)}[lambda]\[v1;-1_r];
+            :.qf.mkt.vol_root v1+sum later];
         weight:lambda xexp `float$reverse til count r;
         variance:(sum weight*r*r)%sum weight;
         .qf.mkt.vol_root (`float$q`horizon)*variance}]};
@@ -331,14 +351,14 @@
 / h_(t+1) = omega + alpha r_t^2 + beta h_t; the volatility over `horizon` steps is the root of the sum of the next
 / `horizon` forecasts, E h_(n+k) = level + (alpha+beta)^(k-1) (h_(n+1) - level) (Bollerslev 1986).
 / @param w a window with time and mid
-/ @param p params (required: the vol_garch_fit dictionary), horizon (steps, 1), step, start and end
-/ @return one float (the volatility of the next `horizon` returns), null below its 30 rows
-/ @throws error when params is missing, incomplete, outside the constraints or fitted at another step
+/ @param p params (required: the vol_garch_fit dictionary), scale (`forecast, the default: the next `horizon` returns' vol; or `window: the root of the conditional variances h_1..h_n summed over the window's returns, comparable to vol_rv), horizon (steps, 1; `forecast only), step, start and end
+/ @return one float (scale `forecast: the volatility of the next `horizon` returns; `window: of the window's own returns), null below its 30 rows
+/ @throws error when params is missing, incomplete, outside the constraints or fitted at another step, or scale is unknown, or horizon is not 1 under scale `window
 / @eg .qf.mkt.vol_garch[([] time:2026.09.17D10:00:00+1000000000*til 40;mid:100f*exp 0.002*40#0 1 -1 0 1);enlist[`params]!enlist `omega`alpha`beta`step!(2e-6;0.1;0.8;0D00:00:01)]  -> 0.003625395
 .qf.mkt.vol_garch:{[w;p]
     .qf.mkt.vol_model_run[`garch;w;p;{[q]
         .qf.mkt.vol_model_params[`garch;.qf.mkt.vol_garch_valid;q];
-        .qf.mkt.vol_check_horizon[`garch;q]};.qf.mkt.vol_garch_vol]};
+        .qf.mkt.vol_check_scale[`garch;q]};.qf.mkt.vol_garch_vol]};
 
 / Fit a GJR-GARCH(1,1) by maximum likelihood on the history's returns (lib/ml BFGS, constraints by reparametrisation:
 / omega>0, alpha>=0, alpha+gamma>=0, beta>=0, alpha+gamma/2+beta<1 always hold). gamma is the asymmetry: the extra
@@ -356,17 +376,17 @@
 / h_(t+1) = omega + (alpha + gamma*[r_t<0]) r_t^2 + beta h_t (Glosten, Jagannathan, Runkle 1993); the horizon sums
 / the forecasts as GARCH does, with persistence alpha+gamma/2+beta.
 / @param w a window with time and mid
-/ @param p params (required: the vol_gjr_fit dictionary), horizon (steps, 1), step, start and end
-/ @return one float (the volatility of the next `horizon` returns), null below its 30 rows
-/ @throws error when params is missing, incomplete, outside the constraints or fitted at another step
+/ @param p params (required: the vol_gjr_fit dictionary), scale (`forecast, the default: the next `horizon` returns' vol; or `window: the root of the conditional variances h_1..h_n summed over the window's returns, comparable to vol_rv), horizon (steps, 1; `forecast only), step, start and end
+/ @return one float (scale `forecast: the volatility of the next `horizon` returns; `window: of the window's own returns), null below its 30 rows
+/ @throws error when params is missing, incomplete, outside the constraints or fitted at another step, or scale is unknown, or horizon is not 1 under scale `window
 / @eg .qf.mkt.vol_gjr[([] time:2026.09.17D10:00:00+1000000000*til 40;mid:100f*exp 0.002*40#0 1 -1 0 1);enlist[`params]!enlist `omega`alpha`gamma`beta`step!(2e-6;0.05;0.2;0.8;0D00:00:01)]  -> 0.003887011
 .qf.mkt.vol_gjr:{[w;p]
     .qf.mkt.vol_model_run[`gjr;w;p;{[q]
         .qf.mkt.vol_model_params[`gjr;.qf.mkt.vol_gjr_valid;q];
-        .qf.mkt.vol_check_horizon[`gjr;q]};.qf.mkt.vol_garch_vol]};
+        .qf.mkt.vol_check_scale[`gjr;q]};.qf.mkt.vol_garch_vol]};
 
 / The registry rows of measures 37-39. A model's params default is an empty list: the key is declared so p`params
 / is accepted, and it is refused by name when it is not supplied.
-.qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind!(`ewma;`book;`time`mid;.qf.mkt.vol_grid_defaults,`halflife`horizon!(30f;1);2;`vol;`estimator);
-.qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind`fit!(`garch;`book;`time`mid;.qf.mkt.vol_grid_defaults,`params`horizon!(();1);30;`vol;`model;`.qf.mkt.vol_garch_fit);
-.qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind`fit!(`gjr;`book;`time`mid;.qf.mkt.vol_grid_defaults,`params`horizon!(();1);30;`vol;`model;`.qf.mkt.vol_gjr_fit);
+.qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind!(`ewma;`book;`time`mid;.qf.mkt.vol_grid_defaults,`halflife`horizon`scale!(30f;1;`forecast);2;`vol;`estimator);
+.qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind`fit!(`garch;`book;`time`mid;.qf.mkt.vol_grid_defaults,`params`horizon`scale!(();1;`forecast);30;`vol;`model;`.qf.mkt.vol_garch_fit);
+.qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind`fit!(`gjr;`book;`time`mid;.qf.mkt.vol_grid_defaults,`params`horizon`scale!(();1;`forecast);30;`vol;`model;`.qf.mkt.vol_gjr_fit);

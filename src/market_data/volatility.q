@@ -256,6 +256,23 @@
     t:([] time:(w`time) where ok; px:px where ok);
     0!select open:first px,high:max px,low:min px,close:last px by bar_start:width xbar time from t};
 
+/ The standard book window of recorded books: the vocabulary's mid, bid, ask, bid_size and ask_size from the best level of each
+/ ladder (.qf.mkt.top_sides' rule: a side with no usable level is null, and so is the mid of a book with a side missing),
+/ with the four ladders carried through for the measures that read depth. The one conversion from a plant table to a window, so the
+/ job, a notebook and a test read a recorded book the same way.
+/ @param x books with bid_prices, bid_sizes, ask_prices and ask_sizes (a ladder per row, best level first) and the clock column
+/ @param tcol the column holding the instant a book is in force from, e.g. `source_time
+/ @return a table time, mid, bid, ask, bid_size, ask_size, bid_prices, bid_sizes, ask_prices, ask_sizes, in the order of x
+/ @throws error when x lacks a ladder or the clock column
+/ @eg .qf.mkt.vol_book[([] t:enlist 2026.09.17D10:00:00; bid_prices:enlist 1.1 1.09; bid_sizes:enlist 2e6 1e6; ask_prices:enlist 1.2 1.21; ask_sizes:enlist 3e6 1e6);`t]`mid  ->  enlist 1.15
+.qf.mkt.vol_book:{[x;tcol]
+    .qf.util.require_cols[`vol_book;`x;x;tcol,`bid_prices`bid_sizes`ask_prices`ask_sizes];
+    ts:.qf.mkt.top_sides x;
+    top:{[ok;sz] ?[ok;{$[count x;"f"$first x;0n]} each sz;0n]};
+    ([] time:x tcol; mid:0.5*((ts`bid)+ts`ask); bid:ts`bid; ask:ts`ask;
+        bid_size:top[not null ts`bid;x`bid_sizes]; ask_size:top[not null ts`ask;x`ask_sizes];
+        bid_prices:x`bid_prices; bid_sizes:x`bid_sizes; ask_prices:x`ask_prices; ask_sizes:x`ask_sizes)};
+
 / Is a registered measure's declared shape consistent with the registry's vocabulary? One check the registry
 / test and a notebook both use: the function exists, the needs are in the vocabulary, the unit is allowed.
 / @param name the measure

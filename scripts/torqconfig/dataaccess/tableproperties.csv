@@ -47,6 +47,8 @@ proctype,tablename,primarytimecolumn,attributecolumn,instrumentcolumn,rolltimeof
 ,superbook,time,sym,sym,,,,
 ,trades,time,sym,sym,,,,
 ,trades_copy,time,sym,sym,,,,
+,vol_fit,time,sym,sym,,,,
+,vol_measure,time,sym,sym,,,,
 ,wide_orderbook,time,sym,sym,,,,
 ,event_tape,time,sym,sym,,,,
 ,imported_trades,time,sym,sym,,,,
