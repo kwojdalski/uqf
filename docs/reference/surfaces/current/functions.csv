@@ -1094,8 +1094,10 @@ qetl.segment,add_label,function,2,name def
 qetl.segment,add_model,function,2,name def
 qetl.segment,add_window,function,2,name def
 qetl.segment,aggregate,function,5,res w idx n_in k
+qetl.segment,anchor_of,function,1,model
 qetl.segment,assign,function,2,model prep
 qetl.segment,assign_partial,function,2,model raw
+qetl.segment,canonical,function,1,model
 qetl.segment,check_pairs,function,6,who ent fnames win mdl lab
 qetl.segment,check_rows,function,1,batch
 qetl.segment,check_statistics,function,5,who d ent mdl fnames
@@ -1107,6 +1109,7 @@ qetl.segment,def,function,1,name
 qetl.segment,defaults,dict,,
 qetl.segment,define,function,2,name def
 qetl.segment,demo,function,1,
+qetl.segment,derived_figures,value,,
 qetl.segment,drift,dict,,
 qetl.segment,eg_markouts,function,2,t0 n
 qetl.segment,empty_live,function,1,
@@ -1133,20 +1136,25 @@ qetl.segment,live_frame,function,2,grid tr
 qetl.segment,live_trades,function,1,rows
 qetl.segment,load_model,function,1,model_id
 qetl.segment,market,dict,,
+qetl.segment,market_volatility,function,1,first_bps
 qetl.segment,matrix,function,1,prep
 qetl.segment,ml,dict,,
 qetl.segment,model_kind,value,,
 qetl.segment,model_rows,function,1,model
 qetl.segment,models,dict,,
 qetl.segment,nearest_available,function,2,centroids z
+qetl.segment,no_opts,dict,,
 qetl.segment,on_grid,function,2,grid t
 qetl.segment,part,function,3,what reg spec
 qetl.segment,part_def,function,3,what reg name
 qetl.segment,pin,function,2,name reason
 qetl.segment,pin_models,function,1,ids
 qetl.segment,prepare,function,4,name rows as_of known_by
+qetl.segment,prepare_opts,function,6,name rows as_of known_by tape0 opts
 qetl.segment,prepare_with,function,5,name rows as_of known_by tape0
 qetl.segment,required,value,,
+qetl.segment,round_nested,function,1,x
+qetl.segment,round_sig,function,1,x
 qetl.segment,rows,function,5,name f prep a period
 qetl.segment,run,function,5,name fit_rows apply_rows window_from window_to
 qetl.segment,run_with,function,6,name fit_rows apply_rows window_from window_to tape
@@ -1156,7 +1164,9 @@ qetl.segment,tools,dict,,
 qetl.segment,trade_columns,value,,
 qetl.segment,trade_ids,function,1,t
 qetl.segment,trades,function,1,rows
+qetl.segment,trades_on,function,2,rows want
 qetl.segment,volatility,function,3,sym first_bps strength
+qetl.segment,volatility_anchored,function,4,sym first_bps strength anchor
 qetl.segment,windows,dict,,
 qetl.segment.drift,fit_stats,function,1,a
 qetl.segment.drift,measure,function,3,model rows th

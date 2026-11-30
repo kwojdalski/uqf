@@ -86,12 +86,12 @@
     if[not mdef`centroids; '"segment: ",string[name],"'s model ",string[first spec`model]," has no centroids, and a live assignment is the nearest of them"];
     name}
 
-/ The trade a markout row belongs to, as one fixed-width id: the md5 of the serialised (venue; fill_id), as the horizon job identifies an event.
+/ The trade a markout row belongs to, as one fixed-width id: the md5 of the serialised (venue; sym; fill_id): a venue's trade id is not unique across its syms.
 / A symbol of it would be interned and never freed, so a live job would grow with every trade it ever saw.
-/ @param t a table with venue and fill_id
+/ @param t a table with venue, sym and fill_id
 / @return a guid per row
-/ @eg count .qetl.segment.trade_ids ([] venue:enlist `a; fill_id:enlist "t1")  ->  1
-.qetl.segment.trade_ids:{[t] .qetl.job.stream.horizons.ids_of[enlist[`identity]!enlist `venue`fill_id;t]}
+/ @eg count .qetl.segment.trade_ids ([] venue:enlist `a; sym:enlist `X; fill_id:enlist "t1")  ->  1
+.qetl.segment.trade_ids:{[t] .qetl.job.stream.horizons.ids_of[enlist[`identity]!enlist `venue`sym`fill_id;t]}
 
 / Long markouts to one row per trade, with the horizons it has a priced total for and its markout in bps at each, in horizon order.
 / .

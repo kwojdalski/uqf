@@ -18,8 +18,8 @@
 /   run       the three above on two windows: fit on the PAST, assign the window, refuse a fit that looks ahead
 / .
 / NO LOOK-AHEAD, two ways. A fit row at or after the window it is applied to is refused. And a fit trade counts only when its WHOLE
-/ curve was known by the window's start - its time plus its furthest horizon is no later than it - because a trade just before the
-/ boundary has markouts that read prices from inside the window.
+/ curve was known strictly before the window's start - its time plus its furthest horizon is before it - because a trade just before the
+/ boundary has markouts that read prices from inside the window, and the window's first instant is inside it.
 / .
 / A STORED MODEL is the fitted model's snapshot (config_snapshot.q, kind flow_model): write-once, digest-checked, read back with
 / load_model. That is the small versioned table of centroids and standardisation the live job assigns from (segment_live.q).
@@ -38,22 +38,37 @@
 / Long markouts to one row per trade, each with its curve at every horizon present.
 / .
 / The horizons are the distinct horizons of the `total rows that have a move; a trade is kept when it has a priced move at ALL of them,
-/ and its bps is 10000 x move / price, in the order of the grid. A trade that is not kept is counted in `seen` and not in `kept`.
+/ and its bps is 10000 x move / price, in the order of the grid. A trade that is not kept is counted in `seen` and not in `kept`. A row
+/ with no time, or a non-finite move, size or price, is no observation and is set aside before any of that; a horizon delivered twice for
+/ one trade is one markout, the last given. A trade is (venue; sym; fill_id): a venue's trade id is not unique across its syms.
 / @param rows markouts: venue, fill_id, sym, source_time, side, size, price, horizon, kind, move
 / @return a dictionary: trades (venue, fill_id, sym, source_time, side, size, price, notional, bps), grid (the horizons, ascending), seen and kept (trade counts)
 / @throws error naming the columns rows lacks
 / @eg (.qetl.segment.trades[([] venue:2#`a; fill_id:2#enlist "f1"; sym:2#`X; source_time:2#2026.09.17D10:00:00; side:2#1; size:2#1f; price:2#100f; horizon:0D00:00:01 0D00:00:10; kind:2#`total; move:0.01 0.02)])`grid  ->  0D00:00:01 0D00:00:10
-.qetl.segment.trades:{[rows]
+.qetl.segment.trades:{[rows] .qetl.segment.trades_on[rows;`timespan$()]}
+
+/ trades, on a grid given: what a window assigned by a model is read against, so a trade the model's horizons are not all priced for is
+/ counted as incomplete, as in a fit window, instead of shrinking the window's grid until the model refuses it.
+/ A window with a horizon the grid does not have keeps its own grid, which assignment refuses by name.
+/ @param rows markouts, as trades takes them
+/ @param want the horizons the trades must be complete over, ascending; empty for those the rows have
+/ @return the dictionary trades returns
+/ @throws error naming the columns rows lacks
+/ @eg (.qetl.segment.trades_on[([] venue:enlist `a; fill_id:enlist "f1"; sym:enlist `X; source_time:enlist 2026.09.17D10:00:00; side:enlist 1; size:enlist 1f; price:enlist 100f; horizon:enlist 0D00:00:01; kind:enlist `total; move:enlist 0.01);0D00:00:01 0D00:00:10])`kept  ->  0
+.qetl.segment.trades_on:{[rows;want]
     .qf.util.require_cols[`segment;`rows;rows;.qetl.segment.trade_columns];
-    tot:select source_time, venue, fill_id, sym, side, size, price, horizon, move from rows where kind=`total, not null move, price>0f, size>0f, 0w>abs move;
-    if[0=count tot; :`trades`grid`seen`kept!(.qetl.segment.empty_trades[];`timespan$();0;0)];
-    grid:asc distinct tot`horizon;
+    tot:select source_time, venue, fill_id, sym, side, size, price, horizon, move from rows where kind=`total, not null move, not null source_time, price>0f, size>0f, 0w>abs move, 0w>abs size, 0w>abs price;
+    if[0=count tot; :`trades`grid`seen`kept!(.qetl.segment.empty_trades[];$[count want; want; `timespan$()];0;0)];
+    seen_grid:asc distinct tot`horizon;
+    grid:$[(count want) and 0=count seen_grid except want; want; seen_grid];
+    / a redelivered row is the same markout: one per (venue; sym; fill_id; horizon), the last
+    tot:0!select source_time:last source_time, side:last side, size:last size, price:last price, move:last move by venue, sym, fill_id, horizon from tot;
     tot:`horizon xasc tot;
-    t:0!select source_time:first source_time, sym:first sym, side:first side, size:first size, price:first price, hz:horizon, bps:1e4*move%price by venue, fill_id from tot;
+    t:0!select source_time:first source_time, side:first side, size:first size, price:first price, hz:horizon, bps:1e4*move%price by venue, sym, fill_id from tot;
     full:{[g;h] g~h}[grid] each t`hz;
     kept:select from t where full;
     kept:update notional:size*price from kept;
-    kept:`source_time`venue`fill_id xasc kept;
+    kept:`source_time`venue`sym`fill_id xasc kept;
     `trades`grid`seen`kept!(`venue`fill_id`sym`source_time`side`size`price`notional`bps#kept;grid;count t;count kept)}
 
 / One feature's columns added to those gathered so far: the feature is run over the trades, and a trade-level one is aggregated to an entity.
@@ -110,15 +125,36 @@
 / @throws error as prepare does
 / @eg (.qetl.segment.prepare_with[`public_trade_curve;.qf.demo.flow_markouts[40;1;2026.09.16D00:00:00];2026.09.17D00:00:00;0Wp;.qetl.segment.market.empty_tape[]])`kept  ->  120
 .qetl.segment.prepare_with:{[name;rows;as_of;known_by;tape0]
+    .qetl.segment.prepare_opts[name;rows;as_of;known_by;tape0;.qetl.segment.no_opts]}
+
+/ What prepare_opts takes when it is given nothing: no stored volatility, the rows' own grid, every entity.
+.qetl.segment.no_opts:`anchor`grid`since!(0n;`timespan$();0Np)
+
+/ prepare_with, for a window a model assigns, which is read against the model.
+/ .
+/ `anchor` is the market volatility the model was fitted at: a window of few trades is divided by it, not by the spread of its few trades (a
+/ trade's coordinates then do not depend on how many others share its window). `grid` is the model's horizons: a trade not priced at all of
+/ them is counted incomplete instead of shrinking the window's grid. `since` keeps only the entities with a trade at or after it, so the window's
+/ history can give an entity of many trades the span its window asks for without assigning entities that did not trade in the window.
+/ @param name a registered segmentation
+/ @param rows long markouts, as trades takes them
+/ @param as_of the instant the window is read at
+/ @param known_by a trade whose curve is not complete before this instant is left out (0Wp for none)
+/ @param tape0 the market's books
+/ @param opts a dictionary of anchor (float, null for the rows' own), grid (timespans, empty for the rows' own) and since (timestamp, null for all)
+/ @return the dictionary prepare returns, and `anchor`: the market volatility of the trades read, null where the segmentation has no markout curve
+/ @throws error as prepare does
+/ @eg (.qetl.segment.prepare_opts[`public_trade_curve;.qf.demo.flow_markouts[40;1;2026.09.16D00:00:00];2026.09.17D00:00:00;0Wp;.qetl.segment.market.empty_tape[];.qetl.segment.no_opts])`kept  ->  120
+.qetl.segment.prepare_opts:{[name;rows;as_of;known_by;tape0;opts]
     spec:(.qetl.segment.def name)`spec;
     ent:.qetl.segment.part_def["entity";.qetl.segment.entities;first spec`entity];
     win:.qetl.segment.part_def["window";.qetl.segment.windows;first spec`window];
-    tr:.qetl.segment.trades rows;
+    tr:.qetl.segment.trades_on[rows;opts`grid];
     grid:tr`grid;
     t:tr`trades;
-    if[count grid; t:select from t where known_by>=source_time+last grid];
-    out:`entities`columns`owner`describe`grid`seen`kept`insufficient`incomplete!(
-        0#([] n_trades:`long$(); notional:`float$(); source_time:`timestamp$());`symbol$();`symbol$();`symbol$();grid;tr`seen;count t;0;0);
+    if[count grid; t:select from t where known_by>source_time+last grid];
+    out:`entities`columns`owner`describe`grid`seen`kept`insufficient`incomplete`anchor!(
+        0#([] n_trades:`long$(); notional:`float$(); source_time:`timestamp$());`symbol$();`symbol$();`symbol$();grid;tr`seen;count t;0;0;0n);
     if[0=count t; :out];
     n:count t;
     ek:(ent`keys)#t;
@@ -133,7 +169,7 @@
     k:spec`shrink;
     tape:$[.qetl.segment.market.needed name; .qetl.mapped.arrange[.qetl.segment.market.order[];tape0]; tape0];
     t:.qetl.segment.market.frame[name;t;tape];
-    ctx:`grid`grp`m`as_of`tape!(grid;grp;m;as_of;tape);
+    ctx:`grid`grp`m`as_of`tape`inwin`anchor!(grid;grp;m;as_of;tape;inwin;opts`anchor);
     step:.qetl.segment.feature_columns[t;ctx;w;idx;n_in;k];
     acc:step/[`cols`owner`role!(()!();()!();()!());spec`features];
     / a feature column the entity's key already holds (venue, for a trade) is the key's
@@ -143,10 +179,14 @@
     measured:fcols where (acc[`role] fcols)=`distance;
     described:fcols where (acc[`role] fcols)=`describe;
     nulls:$[count measured; sum null cols_all measured; n#0];
-    keep:(n_in>=spec`min_sample) and 0=nulls;
-    ents:u,'([] n_trades:n_in; notional:sum each (t[`notional]*inwin) idx; source_time:max each (t`source_time) idx),'flip cols_all;
-    `entities`columns`owner`describe`grid`seen`kept`insufficient`incomplete!(
-        select from ents where keep;measured;(acc`owner) measured;described;grid;tr`seen;count t;`long$sum n_in<spec`min_sample;`long$sum (n_in>=spec`min_sample) and 0<nulls)}
+    last_trade:max each (t`source_time) idx;
+    / an entity that did not trade in the window assigned is not assigned (its trades are only the history it is read over)
+    present:$[null opts`since; m#1b; last_trade>=opts`since];
+    keep:present and (n_in>=spec`min_sample) and 0=nulls;
+    curve_t:$[`markout_curve in first each spec`features; first each t`bps; ()];
+    ents:u,'([] n_trades:n_in; notional:sum each (t[`notional]*inwin) idx; source_time:last_trade),'flip cols_all;
+    `entities`columns`owner`describe`grid`seen`kept`insufficient`incomplete`anchor!(
+        select from ents where keep;measured;(acc`owner) measured;described;grid;tr`seen;count t;`long$sum present and n_in<spec`min_sample;`long$sum present and (n_in>=spec`min_sample) and 0<nulls;$[count curve_t; .qetl.segment.market_volatility curve_t; 0n])}
 
 / A trade-level feature's columns aggregated to one value per entity: the weighted mean over the entity's trades, shrunk toward the
 / weighted mean over all of them by the entity's trade count; a text column is the value the entity's trades share, null when they differ.
@@ -233,6 +273,49 @@
     a:(mdef`assign)[model;`x`raw`columns!(x;raw;model`columns)];
     update label:(model`labels) segment from a}
 
+/ A float vector at 12 significant digits: the last digits of a derived figure are the arithmetic's, not the data's, and differ between
+/ interpreters (avg and var differ in the last place). It narrows that difference to the rare value that sits on a rounding boundary.
+/ @param x a float vector
+/ @return x rounded to 12 significant digits; zeros, nulls and infinities as they were
+/ @eg .qetl.segment.round_sig 1.2345678901234 0.000123456789012345 0 0n  ->  1.23456789012 0.000123456789012 0 0n
+.qetl.segment.round_sig:{[x]
+    ok:(not null x) and (x<>0f) and 0w>abs x;
+    e:floor 10 xlog abs ?[ok;x;1f];
+    up:11-e;
+    scale:10f xexp abs up;
+    r:?[up>=0; (`float$`long$x*scale)%scale; (`float$`long$x%scale)*scale];
+    ?[ok;r;x]}
+
+/ The model's figures that are derived from data, not declared: the ones whose last digits are arithmetic.
+.qetl.segment.derived_figures:`mean`scale`centroids`centroids_raw`silhouettes`silhouette`share`vol_anchor`fit_distance_p50`fit_distance_p90`fit_confidence
+
+/ A value with every float in it at 12 significant digits (round_sig), whatever it is nested in.
+/ @param x a value: a float, a float vector or a list or dictionary of them
+/ @return x with its floats rounded
+/ @eg .qetl.segment.round_nested (`a`b!(1.2345678901234;(1 2f;enlist 0.000123456789012345)))  ->  `a`b!(1.23456789012;(1 2f;enlist 0.000123456789012))
+.qetl.segment.round_nested:{[x]
+    t:type x;
+    $[t=-9h; first .qetl.segment.round_sig enlist x;
+      t=9h; .qetl.segment.round_sig x;
+      t=0h; .qetl.segment.round_nested each x;
+      t=99h; (key x)!.qetl.segment.round_nested each value x;
+      x]}
+
+/ A model in its canonical form: the figures derived from the data at 12 significant digits, so that a deterministic model is the same model
+/ (and has the same model_id) under two interpreters. What was declared (edges, softness, weights) is exact.
+/ @param model a fitted model
+/ @return the model with its derived figures rounded
+/ @eg (.qetl.segment.canonical `mean`edges!(1.2345678901234 2f;enlist 4.605170185988092))`edges  ->  enlist 4.605170185988092
+.qetl.segment.canonical:{[model]
+    ks:(key model) inter .qetl.segment.derived_figures;
+    model,ks!.qetl.segment.round_nested each model ks}
+
+/ The market volatility a model was fitted at, which a window it assigns is shrunk toward.
+/ @param model a fitted model, or one stored before models carried it
+/ @return the figure, null for a model with no markout curve or one stored before it was kept
+/ @eg .qetl.segment.anchor_of enlist[`k]!enlist 3  ->  0n
+.qetl.segment.anchor_of:{[model] $[`vol_anchor in key model; model`vol_anchor; 0n]}
+
 / Fit a segmentation's model on a prepared window.
 / @param name a registered segmentation
 / @param prep a prepare result: the window the model is learned from
@@ -257,6 +340,8 @@
     mp:(mdef`fit)[`x`raw`columns!(x;raw;cols_);mdl 2];
     cent_raw:$[count mp`centroids; {[zfit;wvec;c] .qf.math.zscore_invert[zfit;c%wvec]}[zfit;wvec] each mp`centroids; ()];
     model:(`config_id`model_name`columns`owner`mean`scale`weights`grid`curve_idx!(d`config_id;mdl 0;cols_;prep`owner;zfit`mean;zfit`scale;wvec;prep`grid;where (prep`owner)=`markout_curve)),mp,enlist[`centroids_raw]!enlist cent_raw;
+    / the market volatility the curves were divided by: a window assigned later is shrunk toward it, not toward the spread of its own few trades
+    if[not null prep`anchor; model[`vol_anchor]:prep`anchor];
     a:(mdef`assign)[model;`x`raw`columns!(x;raw;cols_)];
     k:model`k;
     lab:(ldef`fn)[model;(spec`label) 2];
@@ -264,6 +349,8 @@
     model,:`labels`sizes`share`fit_from`fit_to`n_fit`code_revision!(lab;{[s;i] `long$sum s=i}[a`segment] each til k;{[s;nt;i] (sum nt where s=i)%sum nt}[a`segment;ents`notional] each til k;fit_from;fit_to;count ents;.qetl.segment.code_revision);
     / what the fit's own assignment looked like, for the drift of live assignment from it (segment_drift.q)
     model,:.qetl.segment.drift.fit_stats a;
+    / the id digests the model, and the model is what the id names: both are the model at 9 significant digits, which two interpreters agree on
+    model:.qetl.segment.canonical model;
     id:.qetl.snapshot.id_of[.qetl.segment.model_kind;model];
     .qetl.segment.fitted[id]:enlist model;
     `model_id`model!(id;model)}
@@ -319,7 +406,7 @@
 / Fit on the past, assign the window: the whole of a segmentation's job in one call, with no look-ahead.
 / .
 / The fit rows are the markouts BEFORE the window; they are refused if any is at or after window_from, and only trades whose whole
-/ curve was known by window_from count. The model is fitted on them, then the window's own entities are assigned.
+/ curve was known before window_from count. The model is fitted on them, then the window's own entities are assigned.
 / @param name a registered segmentation
 / @param fit_rows long markouts of the fit window
 / @param apply_rows long markouts of the window to assign
@@ -346,12 +433,22 @@
     .qetl.coverage.require_interval[window_from;window_to];
     spec:(.qetl.segment.def name)`spec;
     .qf.util.require_cols[`segment;`fit_rows;fit_rows;.qetl.segment.trade_columns];
+    .qf.util.require_cols[`segment;`apply_rows;apply_rows;.qetl.segment.trade_columns];
     late:$[count fit_rows; max fit_rows`source_time; 0Np];
     if[not null late; if[late>=window_from; '"segment: look-ahead - the fit window holds a trade at ",string[late]," and the window assigned starts at ",string window_from]];
+    / the other half of the same rule: a window is never assigned rows that are not its own - the fit's, or a later window's
+    outside:sum not ((apply_rows`source_time)>=window_from) and (apply_rows`source_time)<window_to;
+    if[outside; '"segment: ",string[outside]," of the rows to assign are not in the window [",string[window_from],"; ",string[window_to],") - a model is never applied to trades it was fitted on, or to another window's"];
     fp:.qetl.segment.prepare_with[name;fit_rows;window_from;window_from;tape];
     f:.qetl.segment.fit[name;fp;window_from-spec`fit_span;window_from];
-    ap:.qetl.segment.prepare_with[name;apply_rows;window_to;0Wp;tape];
-    a:.qetl.segment.assign[f`model;ap];
+    / an entity of many trades is read over the span its window asks for, as the fit's were: the past rows are its history, and an entity that
+    / did not trade in the window is not assigned
+    many:(.qetl.segment.part_def["entity";.qetl.segment.entities;first spec`entity])`many;
+    history:$[many; .qetl.segment.trade_columns#fit_rows; 0#.qetl.segment.trade_columns#fit_rows];
+    opts:`anchor`grid`since!(.qetl.segment.anchor_of f`model;(f`model)`grid;window_from);
+    ap:.qetl.segment.prepare_opts[name;history,.qetl.segment.trade_columns#apply_rows;window_to;0Wp;tape;opts];
+    / no trade of the window has a whole curve: there is nothing to assign, and that is not an error
+    a:$[count ap`entities; .qetl.segment.assign[f`model;ap]; ([] segment:`long$(); label:`symbol$(); distance:`float$(); margin:`float$(); confidence:`float$())];
     `model_id`model`rows`prep`fit_prep!(f`model_id;f`model;.qetl.segment.rows[name;f;ap;a;window_from];ap;fp)}
 
 / The whole of a segmentation on synthetic flow: one fit window of invented trades (three behaviours: informed drift, spike and revert,

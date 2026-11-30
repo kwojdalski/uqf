@@ -259,7 +259,7 @@
     start:2026.09.17D00:00:00;
     .qunit.assertEquals[.qetl.segment.fit_size[`public_trade_curve;base;start];36;"every trade of the flow was complete by midnight"];
     .qunit.assertEquals[.qetl.segment.fit_size[`public_trade_curve;pushed;start];35;"the one that is not, is out"];
-    .qunit.assertEquals[.qetl.segment.fit_size[`public_trade_curve;exact;start];36;"a trade whose last horizon lands exactly on the start is complete: it is no later than it"]};
+    .qunit.assertEquals[.qetl.segment.fit_size[`public_trade_curve;exact;start];35;"a trade whose last horizon lands exactly on the start reads a price at the window's first instant, so it is out: complete strictly before it"]};
 
 .qt.qetl.segment.test_the_model_is_the_same_whatever_the_assigned_window_holds:{[t]
     fit_rows:.qf.demo.flow_markouts[60;11;2026.09.16D00:00:00];
@@ -350,7 +350,6 @@
         enlist[`label]!enlist `name`params!(`curve_shape;enlist[`noise_below]!enlist 0.4);
         enlist[`label]!enlist `name`params!(`curve_shape;enlist[`retain_min]!enlist 0.9);
         enlist[`input]!enlist `crypto_trade_markout;
-        enlist[`weighting]!enlist `equal;
         enlist[`weights]!enlist enlist[`markout_curve]!enlist 2f;
         enlist[`fit_span]!enlist 14D;
         enlist[`min_fit]!enlist 40);
@@ -361,7 +360,8 @@
     window:.qt.qetl.segment.id_of `entity`window`features`model`label!(`venue;`name`params!(`trailing;enlist[`span]!enlist 2D);enlist `size;`name`params!(`tiers;`column`edges!(`size_log;enlist 0f));`name`params!(`named;enlist[`names]!enlist `a`b));
     decay:.qt.qetl.segment.id_of `entity`window`features`model`label!(`venue;`name`params!(`exp_decay;enlist[`halflife]!enlist 1D);enlist `size;`name`params!(`tiers;`column`edges!(`size_log;enlist 0f));`name`params!(`named;enlist[`names]!enlist `a`b));
     shrink:.qt.qetl.segment.id_of `entity`window`features`model`label`shrink`min_sample!(`venue;`name`params!(`trailing;enlist[`span]!enlist 1D);enlist `size;`name`params!(`tiers;`column`edges!(`size_log;enlist 0f));`name`params!(`named;enlist[`names]!enlist `a`b);2f;5);
-    .qunit.assertEquals[count distinct base,venue,window,decay,shrink;5;"another entity, window, window parameter, kind of window or shrink is another configuration"]};
+    equal:.qt.qetl.segment.id_of `entity`window`features`model`label`weighting!(`venue;`name`params!(`trailing;enlist[`span]!enlist 1D);enlist `size;`name`params!(`tiers;`column`edges!(`size_log;enlist 0f));`name`params!(`named;enlist[`names]!enlist `a`b);`equal);
+    .qunit.assertEquals[count distinct base,venue,window,decay,shrink,equal;6;"another entity, window, window parameter, kind of window, shrink or weighting is another configuration"]};
 
 .qt.qetl.segment.test_config_id_is_the_declarations_and_not_the_order_or_the_wording:{[t]
     base:.qt.qetl.segment.id_of ()!();
@@ -421,8 +421,9 @@
     .qt.qetl.segment.refuses[`model`label!(`name`params!(`tiers;`column`edges!(`size_log;0 1f));`name`params!(`named;enlist[`names]!enlist `a`b));"segment: eg_refused label named names 2 segments, and model tiers makes 3";"names for the wrong number of tiers"]};
 
 .qt.qetl.segment.test_a_segmentations_statistics_are_held_to_what_they_mean:{[t]
-    .qt.qetl.segment.refuses[enlist[`min_sample]!enlist 5;"segment: eg_refused min_sample and shrink need an entity of many trades, and trade is one trade";"a least sample of one trade"];
-    .qt.qetl.segment.refuses[enlist[`shrink]!enlist 2f;"segment: eg_refused min_sample and shrink need an entity of many trades*";"shrinking one trade"];
+    .qt.qetl.segment.refuses[enlist[`min_sample]!enlist 5;"segment: eg_refused min_sample, shrink and weighting need an entity of many trades, and trade is one trade";"a least sample of one trade"];
+    .qt.qetl.segment.refuses[enlist[`shrink]!enlist 2f;"segment: eg_refused min_sample, shrink and weighting need an entity of many trades*";"shrinking one trade"];
+    .qt.qetl.segment.refuses[enlist[`weighting]!enlist `equal;"segment: eg_refused min_sample, shrink and weighting need an entity of many trades*";"weighting one trade: the weights of one trade are not a choice"];
     .qt.qetl.segment.refuses[enlist[`weighting]!enlist `volume;"segment: eg_refused weighting must be `notional or `equal";"a weighting that is not one"];
     .qt.qetl.segment.refuses[enlist[`weights]!enlist enlist[`aggressor]!enlist 2f;"segment: eg_refused weights name aggressor which is not one of its features";"a weight on a feature it does not have"];
     .qt.qetl.segment.refuses[enlist[`weights]!enlist enlist[`size]!enlist 0f;"segment: eg_refused weights must be positive";"a weight of nothing"];

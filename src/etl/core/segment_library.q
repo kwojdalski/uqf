@@ -30,7 +30,7 @@
 \d .
 
 / Entities: the key columns of the trade table that identify one, and whether it is made of many trades.
-.qetl.segment.add_entity[`trade;`keys`many`revision!(`venue`fill_id;0b;1)];
+.qetl.segment.add_entity[`trade;`keys`many`revision!(`venue`sym`fill_id;0b;1)];
 .qetl.segment.add_entity[`venue;`keys`many`revision!(enlist `venue;1b;1)];
 .qetl.segment.add_entity[`sym;`keys`many`revision!(enlist `sym;1b;1)];
 
@@ -41,20 +41,45 @@
 .qetl.segment.curve_column:{[horizon] `$"curve_",(string `long$horizon%1000000),"ms"}
 
 / The volatility each trade's curve is divided by: the robust standard deviation of the first horizon's markout across the sym's trades,
-/ shrunk toward the same over all the data by the sym's sample size, so a sym with few trades borrows from the market. A figure that
-/ is zero or unknown falls back to the market's, and that to 1 (the curve then stays in bps).
+/ shrunk toward the market's by the sym's sample size, so a sym with few trades borrows from the market. A figure that is zero or unknown
+/ falls back to the market's BEFORE it is shrunk (a sym whose own spread is zero is the market's, not a sliver of it), and the market's to
+/ 1 (the curve then stays in bps). A trade with no first-horizon markout (null: not in yet, or unpriced) is no observation: it is in neither
+/ the spread nor the sample size, and is divided by its sym's figure like every other.
 / @param sym each trade's sym
 / @param first_bps each trade's markout at the shortest horizon, in bps
 / @param strength the prior's strength, in trades
 / @return a float per trade
 / @eg .qetl.segment.volatility[`a`a`a`b`b`b;1 2 3 10 20 30f;0f]  ->  1.4826 1.4826 1.4826 14.826 14.826 14.826
-.qetl.segment.volatility:{[sym;first_bps;strength]
-    market:.qf.math.robust_std first_bps;
-    market:$[(null market) or market<=0f; 1f; market];
+.qetl.segment.volatility:{[sym;first_bps;strength] .qetl.segment.volatility_anchored[sym;first_bps;strength;0n]}
+
+/ The market's volatility of a set of trades: the robust standard deviation of their first-horizon markouts, those that are priced. What a model stores
+/ as `vol_anchor`, and what a sym with no spread of its own is given.
+/ @param first_bps each trade's markout at the shortest horizon, in bps; null where it is not priced
+/ @return the figure, null where there are no priced trades or they have no spread
+/ @eg .qetl.segment.market_volatility 1 2 3 4 100 0n  ->  1.4826
+.qetl.segment.market_volatility:{[first_bps]
+    m:.qf.math.robust_std first_bps where not null first_bps;
+    $[(null m) or m<=0f; 0n; m]}
+
+/ volatility, with the market's figure given: what a window of few trades is shrunk toward, in place of the spread of its own few trades.
+/ A model stores the market's figure of the window it was fitted on (`vol_anchor`), and the window it assigns leans on that, so a trade's
+/ coordinates do not depend on how many other trades share its window.
+/ @param sym each trade's sym
+/ @param first_bps each trade's markout at the shortest horizon, in bps
+/ @param strength the prior's strength, in trades
+/ @param anchor the market's volatility to shrink toward; null for the market of these very trades
+/ @return a float per trade
+/ @eg .qetl.segment.volatility_anchored[`a`a;0 0f;0f;2f]  ->  2 2f
+.qetl.segment.volatility_anchored:{[sym;first_bps;strength;anchor]
+    ok:not null first_bps;
+    own_market:.qetl.segment.market_volatility first_bps;
+    market:$[(not null anchor) and anchor>0f; anchor; not null own_market; own_market; 1f];
     g:group sym;
     ks:key g;
-    n:value count each g;
-    own:value {[b;i] .qf.math.robust_std b i}[first_bps] each g;
+    seen:{[ok;i] i where ok i}[ok] each value g;
+    n:count each seen;
+    own:{[b;i] .qf.math.robust_std b i}[first_bps] each seen;
+    own:?[(null own) or own<=0f; market; own];
     shrunk:.qf.math.shrink[n;strength;own;market];
     shrunk:?[shrunk>0f;shrunk;market];
     shrunk ks?sym}
@@ -63,7 +88,9 @@
     `sym`bps;enlist[`vol_shrink]!enlist 20f;`distance;`trade;0b;1;
     {[p] $[0f>p`vol_shrink; "vol_shrink must be zero or more"; ""]};
     {[t;ctx;p]
-        vol:.qetl.segment.volatility[t`sym;first each t`bps;p`vol_shrink];
+        / a model's stored market volatility, when the window is assigned by one (null where the window is fitted, or a live ctx has none)
+        anchor:$[`anchor in key ctx; ctx`anchor; 0n];
+        vol:.qetl.segment.volatility_anchored[t`sym;first each t`bps;p`vol_shrink;anchor];
         by_horizon:flip t`bps;
         cols_:.qetl.segment.curve_column each ctx`grid;
         if[not (count cols_)=count distinct cols_; '"markout_curve: two horizons of the grid are within a millisecond of each other"];
@@ -96,8 +123,10 @@
 .qetl.segment.add_feature[`burstiness;`needs`defaults`role`level`many`revision`check`fn!(
     enlist `source_time;(`symbol$())!();`distance;`entity;1b;1;(::);
     {[t;ctx;p] / noqa: QF016 a feature's fixed signature
+        / the window's weights are not the entity's: a trade outside the window (weight 0) is not one of its arrivals
+        inwin:$[`inwin in key ctx; ctx`inwin; (count t)#1b];
         idx:value group ctx`grp;
-        gaps:{[ts;i] (1_deltas `float$asc ts i)%1e9}[t`source_time] each idx;
+        gaps:{[ts;w;i] (1_deltas `float$asc ts i where w i)%1e9}[t`source_time;inwin] each idx;
         b:.qf.math.burstiness each gaps;
         / an entity with too few trades to have gaps is no evidence either way: it takes the population's burstiness
         ([] burstiness:(avg b)^b)})];
@@ -147,11 +176,13 @@
 / @eg .qetl.segment.kmeans_rows `k`seed`max_silhouette!(2 3 4;7;2000)  ->  5
 .qetl.segment.kmeans_rows:{[p] 1+max (),p`k}
 
-/ One k-means fit, and how well it separates: the centroids (k vectors) and the mean silhouette of a sample of its entities.
+/ One k-means fit, and how well it separates: the centroids (k vectors) and the mean silhouette of a sample of its entities. A point alone in
+/ its cluster scores 0, as Rousseeuw defines it and sklearn does: lib/ml leaves it null, which `avg` would skip, and a k that split one outlier
+/ off would gain silhouette for free.
 / @param x the standardised, weighted matrix: d vectors
 / @param cap the most entities the silhouette is computed over (it is quadratic); the sample is every n-th
-/ @param k the number of segments
-/ @return the list (k; centroids; silhouette)
+/ @param k the number of segments asked
+/ @return the list (k; centroids; silhouette), k being the number of centroids the fit came to
 / @throws error when lib/ml is absent
 / @eg first .qetl.segment.kmeans_one[(1 1.1 9 9.1f;1 1.2 9 9.2f);100;2]  ->  2
 .qetl.segment.kmeans_one:{[x;cap;k]
@@ -162,27 +193,38 @@
     step:ceiling n%cap;
     pick:(til n) where 0=(til n) mod step;
     clust:(info`clust) pick;
-    sil:$[2>count distinct clust; -1f; .ml.clust.silhouette[x[;pick];`edist;clust;1b]];
-    (k;info`repPts;sil)}
+    sil:$[2>count distinct clust; -1f; avg 0f^.ml.clust.silhouette[x[;pick];`edist;clust;0b]];
+    (count info`repPts;info`repPts;sil)}
 
 .qetl.segment.add_model[`kmeans;`defaults`revision`centroids`needs_ml`check`segments`rows`fit`assign!(
     `k`seed`max_silhouette!(3;7;2000);1;1b;1b;
     {[p]
         $[not (type p`k) in -7 7h; "k must be a long, or a list of the candidates the silhouette chooses between";
+          0=count p`k; "k must name at least one candidate";
           any 2>p`k; "k must be 2 or more";
           not -7h=type p`seed; "seed must be a long";
+          0=p`seed; "seed must not be zero (q's generator refuses it)";
           not p[`max_silhouette]>=10; "max_silhouette must be at least 10";
           ""]};
-    {[p] $[1=count distinct (),p`k; first p`k; 0N]};
+    {[p] asc distinct (),p`k};
     .qetl.segment.kmeans_rows;
     {[ctx;p]
         x:ctx`x;
         ks:asc distinct (),p`k;
         n:count first x;
         if[n<=max ks; '"kmeans: ",string[n]," entities cannot form ",string[max ks]," segments"];
+        / k-means cannot make more segments than there are distinct points: it re-picks a duplicate, and a centroid that wins nothing is dropped
+        distinct_points:count distinct flip x;
+        ks:ks where ks<=distinct_points;
+        if[0=count ks; '"kmeans: ",string[n]," entities hold only ",string[distinct_points]," distinct points, so cannot form ",string[min (),p`k]," segments"];
         / seeded, so a refit of the same data gives the same segments; ml draws its start from q's generator
         system "S ",string p`seed;
-        fits:.qetl.segment.kmeans_one[x;p`max_silhouette] each ks;
+        / lib/ml signals a cluster that won nothing with a bare 'length; that k alone is skipped, anything else is not this check's to hide
+        fits:{[x;cap;k] @[.qetl.segment.kmeans_one[x;cap];k;{[e] $[e~"length"; (); 'e]}]}[x;p`max_silhouette] each ks;
+        made:0<count each fits;
+        if[not any made; '"kmeans: no k of ",(", " sv string ks)," gave clusters that each hold a point, over ",string[n]," entities of ",string[distinct_points]," distinct points"];
+        ks:ks where made;
+        fits:fits where made;
         sils:fits[;2];
         best:fits first where sils=max sils;
         cents:best 1;

@@ -36,8 +36,8 @@
 
 .qpipe.source.hdb_flow_segment.time_column:`source_time
 
-/ A markout row is (venue; fill_id; horizon; kind).
-.qpipe.source.hdb_flow_segment.row_key:`venue`fill_id`horizon`kind
+/ A markout row is (venue; sym; fill_id; horizon; kind): a venue's trade id is unique only within a sym on some venues (plant_tables.q).
+.qpipe.source.hdb_flow_segment.row_key:`venue`sym`fill_id`horizon`kind
 
 / The supporting inputs, as contracts: the fit window's markouts (the same columns), and the window's bounds.
 .qpipe.source.hdb_flow_segment.supporting:`fit_markouts`window`market_book!(
