@@ -57,6 +57,25 @@ for _name in STATE_LOCATION_VARS:
     os.environ.pop(_name, None)
 
 
+#: The runtime a command chose. `uqs --runtime X` writes it into os.environ on
+#: purpose (cli/common/shared.py), so every path and child agree on it - which
+#: in a test run in process means it outlives the test: the next on that
+#: pytest-xdist worker built `output/uqs-crypto` for the default runtime
+#: (#3063, test_validation_edges after a `--runtime crypto` command).
+RUNTIME_VAR = "UQS_RUNTIME"
+
+
+@pytest.fixture(autouse=True)
+def runtime_ends_with_the_test():
+    """After every test, UQS_RUNTIME is what it was before it."""
+    before = os.environ.get(RUNTIME_VAR)
+    yield
+    if before is None:
+        os.environ.pop(RUNTIME_VAR, None)
+    else:
+        os.environ[RUNTIME_VAR] = before
+
+
 #: The switches that put the commit hooks in full mode (scripts/dev/hooks_full.py,
 #: scripts/dev/q_test_impact.py). They choose which tests a hook runs, and are
 #: read before pytest starts; inside it, a test of the selectors that inherited
