@@ -5,7 +5,7 @@
 / it holds of a trade is a PREFIX of the curve - the horizons that have come in. This file is the part of that which is arithmetic and
 / has no state, so the same functions are what a test works by hand and what the job calls:
 / .
-/   stored_models   the models recorded for a segmentation (config_snapshot.q, kind flow_model), oldest first
+/   stored_models   the models recorded for a segmentation (config_snapshot.q, kind flow_model), oldest fit first
 /   latest_model    the newest of them, which is the one a live job assigns by
 /   live_check      refuses a segmentation a live job cannot assign (an entity of many trades, a model with no centroids)
 /   live_trades     long markouts -> one row per trade, its horizons and bps so far
@@ -42,12 +42,14 @@
 .qetl.segment.empty_live:{[]
     ([] id:`guid$(); venue:`symbol$(); fill_id:(); sym:`symbol$(); source_time:`timestamp$(); side:`long$(); size:`float$(); price:`float$(); hz:(); bps:())}
 
-/ The models stored for a segmentation, oldest first.
+/ The models stored for a segmentation, the oldest fit first.
 / .
+/ Ordered by the end of the window each was FITTED on (fit_to), the time the model describes, and only then by when it was stored (created_at) and by id: a
+/ backfill of a past window stores a model while a live job runs, and that model is stored last and fitted first.
 / Reads the snapshot file, not memory, so a model another process stored is seen. A snapshot whose digest does not match its content is
 / left out here; load_model refuses it by name should it be asked for.
 / @param name a registered segmentation
-/ @return a table of snapshot_id and created_at, one row per model fitted under the segmentation's configuration
+/ @return a table of snapshot_id, created_at and fit_to, one row per model fitted under the segmentation's configuration
 / @throws error when the snapshot file is not a snapshot table
 / @eg count .qetl.segment.stored_models `public_trade_curve
 .qetl.segment.stored_models:{[name]
@@ -55,10 +57,13 @@
     k:.qetl.segment.model_kind;
     a:.qetl.snapshot.audit[];
     a:select snapshot_id, created_at, content from a where kind=k, digest_ok;
-    mine:cid={[c] (.qetl.snapshot.decode c)`config_id} each a`content;
-    `created_at xasc select snapshot_id, created_at from (a where mine)}
+    if[0=count a; :select snapshot_id, created_at, fit_to:`timestamp$() from a];
+    dec:.qetl.snapshot.decode each a`content;
+    mine:cid=dec@\:`config_id;
+    a:update fit_to:`timestamp$(dec@\:`fit_to) from a;
+    `fit_to`created_at`snapshot_id xasc select snapshot_id, created_at, fit_to from (a where mine)}
 
-/ The newest model stored for a segmentation: what a live job assigns by.
+/ The newest model for a segmentation, the one fitted on the latest window (ties: stored last): what a live job assigns by.
 / @param name a registered segmentation
 / @return a dictionary of model_id and model, or the empty list when no model has been stored for it
 / @throws error when the snapshot file is not a snapshot table, or the newest model fails its digest

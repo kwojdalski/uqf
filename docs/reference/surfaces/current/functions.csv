@@ -1190,6 +1190,7 @@ qetl.segment.market,keep,function,4,tape now span cap
 qetl.segment.market,known,function,4,name t tape n
 qetl.segment.market,ladders,value,,
 qetl.segment.market,levels,value,,
+qetl.segment.market,merge_lost,function,2,old new
 qetl.segment.market,needed,function,1,name
 qetl.segment.market,order,function,1,
 qetl.segment.market,probes,function,1,trades
@@ -1200,7 +1201,9 @@ qetl.segment.market,refuse_without_tape,function,2,name fn
 qetl.segment.market,roles,value,,
 qetl.segment.market,rows_of,function,1,x
 qetl.segment.market,skew,value,,
+qetl.segment.market,trim,function,4,tape now span cap
 qetl.segment.market,vol_of,function,4,name t ctx p
+qetl.segment.market,whole,function,4,name t tape lost
 qetl.segment.market,windows,function,4,t ctx reach max_age
 qetl.segment.ml,files,value,,
 qetl.segment.ml,loaded_from,value,,
@@ -2054,6 +2057,7 @@ qpipe.job.flow_segment_live,book_keep,value,,
 qpipe.job.flow_segment_live,books,table,,
 qpipe.job.flow_segment_live,bound,function,1,now
 qpipe.job.flow_segment_live,checked,value,,
+qpipe.job.flow_segment_live,closed_end,value,,
 qpipe.job.flow_segment_live,done,dict,,
 qpipe.job.flow_segment_live,drift_cap,value,,
 qpipe.job.flow_segment_live,drift_every,value,,
@@ -2065,6 +2069,7 @@ qpipe.job.flow_segment_live,expire_after,value,,
 qpipe.job.flow_segment_live,finish,function,2,ids now
 qpipe.job.flow_segment_live,flush_drift,function,1,now
 qpipe.job.flow_segment_live,kept,value,,
+qpipe.job.flow_segment_live,lost,table,,
 qpipe.job.flow_segment_live,max_done,value,,
 qpipe.job.flow_segment_live,max_open,value,,
 qpipe.job.flow_segment_live,merge,function,4,ho bo hn bn
@@ -2072,10 +2077,12 @@ qpipe.job.flow_segment_live,model,value,,
 qpipe.job.flow_segment_live,note_drift,function,2,out now
 qpipe.job.flow_segment_live,now,function,1,
 qpipe.job.flow_segment_live,on_batch,function,2,t x
+qpipe.job.flow_segment_live,on_books,function,1,x
 qpipe.job.flow_segment_live,on_timer,function,1,
 qpipe.job.flow_segment_live,open,dict,,
 qpipe.job.flow_segment_live,publish,value,,
 qpipe.job.flow_segment_live,reads_market,function,1,
+qpipe.job.flow_segment_live,record,function,3,mine rows news
 qpipe.job.flow_segment_live,refresh,function,1,now
 qpipe.job.flow_segment_live,refresh_every,value,,
 qpipe.job.flow_segment_live,remember,value,,
@@ -2083,7 +2090,9 @@ qpipe.job.flow_segment_live,remember_first,function,3,mine grid now
 qpipe.job.flow_segment_live,require_books,function,1,
 qpipe.job.flow_segment_live,sample,function,2,grid exclude
 qpipe.job.flow_segment_live,segmentation,value,,
+qpipe.job.flow_segment_live,settle,function,4,seg grid mine tape
 qpipe.job.flow_segment_live,take_books,function,2,x now
+qpipe.job.flow_segment_live,unpublished,function,1,
 qpipe.job.flow_segment_live,vol,table,,
 qpipe.job.flow_segment_live,vol_horizon,value,,
 qpipe.job.flow_segment_live,vol_keep,value,,
