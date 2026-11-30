@@ -15,7 +15,7 @@ of each, with the statistics that go with it:
 
   | Part     | What it is                                                                  | Registered first entries                                                                     |
   | ---      | ---                                                                         | ---                                                                                          |
-  | entity   | who is segmented: key columns, and whether it is made of many trades        | `trade` (venue, fill_id), `venue`, `sym`                                                     |
+  | entity   | who is segmented: key columns, and whether it is made of many trades        | `trade` (venue, sym, fill_id), `venue`, `sym`                                                |
   | feature  | a pure function over an entity's trades, declaring the columns it reads     | `markout_curve`, `size`, `aggressor`, `time_of_day`, `venue`, `sym`, `burstiness`            |
   | window   | how many of an entity's trades count, and how much                          | `single`, `trailing[span]`, `exp_decay[halflife]`                                            |
   | model    | a rule from features to a segment                                           | `tiers[column, edges, softness]`, `kmeans[k, seed, max_silhouette]`                          |
@@ -43,9 +43,10 @@ entity, feature, window, model or label (with what is registered); a parameter a
 part does not have, or of the wrong type; a feature that needs an entity of many
 trades on an entity that is one trade; a window that does not fit its entity; a
 label that reads a curve or centroids the features and model do not give; names
-for a different number of segments than the model makes; a `min_fit` too small
-for the model's largest k; weights on features the segmentation lacks. Missing
-keys are named together.
+(`named`) for a model that does not always make that many segments - a k list
+may make any of its candidates, so it takes no fixed names; a `min_fit` too
+small for the model's largest k; weights on features the segmentation lacks.
+Missing keys are named together.
 
 The segmentation's **`config_id`** (`flow_segmentation_<16 hex digits>`) is the
 digest of exactly what it declares, completed with every default, so stating a
@@ -68,10 +69,16 @@ not another framework.
   data: the robust standard deviation (1.4826 x the median absolute deviation)
   of the first horizon's markout across the sym's trades, shrunk toward the same
   over all the data by the sym's trade count (`vol_shrink`, 20 trades by
-  default), so a sym with few trades borrows the market's. Calm and volatile
-  periods then compare, and the curve is in units of the short-horizon
-  dispersion. A trade missing any horizon is left out and counted: a curve with
-  a hole is not comparable to one without.
+  default), so a sym with few trades borrows the market's. A sym whose own
+  spread is zero or unknown takes the market's before it is shrunk, not a sliver
+  of it. A trade with no first-horizon markout (not in yet, or unpriced) is no
+  observation: it is in neither the spread nor the sample size. A fitted model
+  stores the market's figure of its fit window (`vol_anchor`), and a window it
+  assigns is shrunk toward that rather than toward the spread of its own trades,
+  so a trade's coordinates do not depend on how many others share its window.
+  Calm and volatile periods then compare, and the curve is in units of the
+  short-horizon dispersion. A trade missing any horizon is left out and counted:
+  a curve with a hole is not comparable to one without.
 - **`size`**: log notional. **`aggressor`**: the side, +1 or -1.
   **`time_of_day`**: sin and cos of the time of day, so 23:59 is next to 00:01.
 - **`venue`, `sym`**: *describe*. They are carried to the output and never
@@ -181,16 +188,22 @@ timer and when a `market_data` batch touches its (instrument; venue) run.
   the population's** by `n/(n+k)` for `n` trades and a prior of `k` (`shrink`,
   in trades); an entity with fewer than `min_sample` trades in the window is set
   aside and counted, never assigned. A one-trade entity is its trade's value
-  exactly - none of these apply, and are refused if declared.
+  exactly - none of these apply, and `min_sample`, `shrink` and `weighting` are
+  refused if declared on it.
 - **k, by silhouette**: `kmeans` takes a k or a list of candidates, fits each
   with the toolkit's k-means, scores each by the toolkit's silhouette (over
   every n-th entity once there are more than `max_silhouette`, since it is
   quadratic) and keeps the best, recording the candidates and their scores in
-  the model. The fit is seeded, so a refit of the same data gives the same
-  segments, and segment numbers are ordered by their centroid's distance from
-  the origin, so they are comparable between refits. Notional weights drive the
-  entity aggregation and the reported shares; the toolkit's k-means itself is
-  unweighted.
+  the model. A point alone in its cluster scores 0, as the silhouette is defined
+  (the toolkit leaves it null, which would let a k that splits one outlier off
+  gain for free). A candidate k the data cannot make - more segments than
+  distinct points, or clusters that do not each hold a point - is skipped, and
+  the fit is refused by name when no candidate can be made; k is the number of
+  centroids the fit came to. The fit is seeded, so a refit of the same data
+  gives the same segments, and segment numbers are ordered by their centroid's
+  distance from the origin, so they are comparable between refits. Notional
+  weights drive the entity aggregation and the reported shares; the toolkit's
+  k-means itself is unweighted.
 - **Confidence**: every row has `distance` (to its centroid in the model's
   standardised space), `margin` (how much nearer that is than the second nearest
   centroid) and `confidence = 1 - nearest/second`: 1 on a centroid, 0
@@ -213,7 +226,7 @@ A window is never segmented by a model that saw it, two ways:
    (`segment: look-ahead ...`);
 2. a fit trade counts only if its **whole curve was known** by the window's
    start
-   - its time plus its furthest horizon is no later than it - because a trade
+   - its time plus its furthest horizon is strictly before it - because a trade
      just before the boundary has markouts that read prices from inside the
      window.
 
@@ -298,19 +311,24 @@ window and the models a batch names are recorded before its rows are written. A
 dataset holds one segmentation at a time (`on_conflict replace` clears the
 window by `source_time`); a second segmentation is a second table.
 
-`flow_segment` rows: the entity key (`venue`, `fill_id`, `sym`), `segment`,
-`label`, `distance`, `margin`, `confidence`, `n_trades`, `notional`, the
-entity's `size_log` and `aggressor`, its curve's `curve_end`, `curve_peak` and
-`curve_retain`, `period`, `fit_to`, and the ids of the model (`model_id`) and
-configuration (`config_id`). `time` is the earliest its markouts could all be
-known: the trade plus its furthest horizon.
+`flow_segment` rows: the entity key (`venue`, `sym`, `fill_id` - a venue's trade
+id is not unique across its syms), `segment`, `label`, `distance`, `margin`,
+`confidence`, `n_trades`, `notional`, the entity's `size_log` and `aggressor`,
+its curve's `curve_end`, `curve_peak` and `curve_retain`, `period`, `fit_to`,
+and the ids of the model (`model_id`) and configuration (`config_id`). `time` is
+the earliest its markouts could all be known: the trade plus its furthest
+horizon.
 
 ## The fitted model is a record
 
 A fitted model is a plain dictionary - the standardisation, the weights, the
 centroids in both spaces, the labels, the segment sizes and shares, the window
-it was fitted on - and recording it writes it once, as a write-once,
-digest-checked snapshot of kind `flow_model`, under its content-addressed id
+it was fitted on and the market volatility it was fitted at (`vol_anchor`) - and
+it is kept in a canonical form: every figure derived from the data at 12
+significant digits (what was declared - edges, softness, weights - exactly), so
+a deterministic model is the same model, with the same id, under two
+interpreters. Recording it writes it once, as a write-once, digest-checked
+snapshot of kind `flow_model`, under its content-addressed id
 (`flow_model_<16 hex digits>`, the row's `model_id`). `.qetl.segment.load_model`
 reads it back and `.qetl.segment.assign` assigns from it exactly as from the
 fitted one; `.qetl.segment.model_rows` is the same thing as a long table, a row
@@ -368,11 +386,11 @@ the answer.
 
 A row is `flow_segment`'s columns plus `horizons` and `complete`, with `time`
 the plant's and `period` the day of the trade. The latest row per
-`(venue, fill_id)` is the trade's segment now; a complete row **is** the row
-`flow_segment` holds for the same trade, model and configuration, down to the
-distance (`tests/q/test_flow_segment_live.q` holds the two together, with the
-horizons delivered whole and one at a time). Every row names its `model_id` and
-`config_id`.
+`(venue, sym, fill_id)` is the trade's segment now; a complete row **is** the
+row `flow_segment` holds for the same trade, model and configuration, down to
+the distance (`tests/q/test_flow_segment_live.q` holds the two together, with
+the horizons delivered whole and one at a time). Every row names its `model_id`
+and `config_id`.
 
 **The model refreshes without a restart.** The job reads the snapshot store for
 the newest `flow_model` of the segmentation's configuration at start, on its
@@ -392,7 +410,10 @@ markouts of the window's trades. Live, it is that of the trades being assigned
 plus a bounded sample of recent ones (`vol_keep`). Where that sample is the
 batch's trades, the rows are the batch's; where it is a trailing sample, they
 are the batch's up to the difference between the two estimates. A model whose
-first horizon differs starts the sample afresh.
+first horizon differs starts the sample afresh. As in the batch, a zero or
+unknown spread falls back to the market's, a trade with no first-horizon markout
+is no observation, and the batch shrinks a window it assigns toward the model's
+`vol_anchor`.
 
 **Bounded.** A trade is evicted when its last horizon is in (after its row is
 published), when nothing has arrived for it in `expire_after` (30 minutes), and

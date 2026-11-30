@@ -311,11 +311,16 @@ def test_an_empty_hdb_is_refused_by_name_and_never_the_working_directory(seeded)
 
 
 def test_a_directory_that_does_not_load_as_an_hdb_is_refused_naming_it(seeded, tmp_path):
-    """`--hdb .` at the tree's root failed with q's bare `parse` of a file in it (#3063)."""
-    (tmp_path / "notes.md").write_text("not a table\n")
-    error = refused(call("uqs_segment_show", segmentation="public_trade_curve", date="2026-09-17",
-                         hdb=str(tmp_path)))  # fmt: skip
-    assert error.startswith(f"segment: --hdb {tmp_path.resolve()} does not load as an HDB: ")
+    """`--hdb .` at the tree's root failed with q's bare `parse` of a file in it (#3063).
+    A directory q cannot enter (read, no search) fails on every interpreter."""
+    shut = tmp_path / "shut"
+    shut.mkdir(mode=0o400)  # readable, but not entered
+    try:
+        error = refused(call("uqs_segment_show", segmentation="public_trade_curve",
+                             date="2026-09-17", hdb=str(shut)))  # fmt: skip
+    finally:
+        shut.chmod(0o700)
+    assert error.startswith(f"segment: --hdb {shut.resolve()} does not load as an HDB: ")
 
 
 def test_an_hdb_whose_path_has_a_space_is_read(seeded, tmp_path):
