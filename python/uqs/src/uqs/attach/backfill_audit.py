@@ -8,6 +8,8 @@ object a line, to OVERRIDES_LOG in the destination's state directory,
     <status dir>/attached/<attachment>-<identity>/backfill_overrides.jsonl
 
 beside the run's `logs/`, coverage and run ledger (`UQF_STATUS_DIR` moves the status dir).
+A write into the same HDB by `uqs data check --apply` or `data alter --apply --attachment`
+under a waiver (#3065) is recorded in the same file, before the write (hdb_write_entries).
 The shape is start_overrides.jsonl's (`at`, `override`, `reason`, `command`), with what an
 attachment acceptance (attach/overrides.py) also keeps: who (`operator`, `host`), and the
 OBSERVED FACTS it was accepted against (`observed`, from each accepted finding). Each entry
@@ -153,6 +155,51 @@ def forced_entry(
         "observed": [],
         "log": str(log_path),
     }
+
+
+def hdb_write_entries(
+    *,
+    run: str,
+    command: str,
+    attachment: str,
+    hdb: str,
+    table: str | None,
+    operation: str,
+    overrides: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """The `override` entries of a write into an attachment's HDB under a waiver (#3065):
+    `uqs data check --apply` / `data alter --apply --attachment`, recorded here beside the
+    attached backfills' because it is the same destination and the same kind of acceptance.
+    `entries`'s shape, with what such a write has instead of a backfill's range and bounds:
+    the HDB, the table and the operation. `mode` is `apply`: the plan writes nothing and is
+    never recorded. The command is rebuilt from the write's own arguments, never argv."""
+    waivers = "".join(f" --override {o['override']}" for o in overrides)
+    where = f" --table {table}" if table else ""
+    rebuilt = f"uqs {command} --attachment {attachment}{where} --apply{waivers}"
+    who, host, at = getpass.getuser(), socket.gethostname(), _now()
+    return [
+        {
+            "at": at,
+            "event": "override",
+            "run": run,
+            "mode": "apply",
+            "override": o["override"],
+            "reason": o["reason"],
+            "requested": o["requested"],
+            "needed": o["needed"],
+            "effect": o["effect"],
+            "operator": who,
+            "host": host,
+            "command": rebuilt,
+            "attachment": attachment,
+            "hdb": hdb,
+            "table": table,
+            "operation": operation,
+            "accepted": o["accepted"],
+            "observed": [{"component": f["component"], **f["facts"]} for f in o["accepted"]],
+        }
+        for o in overrides
+    ]
 
 
 def _append(path: Path, lines: list[dict[str, Any]]) -> None:

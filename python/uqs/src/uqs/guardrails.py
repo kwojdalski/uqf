@@ -10,7 +10,11 @@ own as `Guardrail` values, beside the code that enforces them:
     each waived per component as `CODE:COMPONENT` - TORQ_VERSION and
     PUBLISHER_RUNNING with a generated --skip-<code> COMPONENT (#1918).
   - attach/backfill_policy.py: `eod-fence`, the end-of-day fence an
-    attached `job backfill` may waive (#1828), with a generated --skip-eod-fence.
+    attached `job backfill` may waive (#1828), with a generated --skip-eod-fence,
+    and `data check --apply --attachment` too (#3065);
+  - attach/hdb_write_policy.py: the other checks before a write into an
+    attachment's HDB (`data check`, `data alter`), `unverified-attachment`
+    waivable and the rest declared absolute, each saying why (#3065).
 
 cli/safety.registry() gathers them in that order through `aggregate`, which
 refuses two with one id; `uqs override list` (cli/safety.catalog) reads it, and so

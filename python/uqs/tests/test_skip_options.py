@@ -336,7 +336,7 @@ SHIPPED = [
     ("profile-budget-check", ("start", "restart")),
     ("PUBLISHER_RUNNING", ("job attachment add",)),
     ("TORQ_VERSION", ("job attachment add",)),
-    ("eod-fence", ("job backfill",)),
+    ("eod-fence", ("job backfill", "data check")),
 ]
 
 

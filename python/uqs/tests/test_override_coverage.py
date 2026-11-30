@@ -22,7 +22,7 @@ from test_attach_backfill_findings import _emitted_codes
 from test_backfill_override_cli import ARGV
 
 from uqs import cli
-from uqs.attach import backfill_forced, backfill_policy
+from uqs.attach import backfill_forced, backfill_policy, hdb_write_policy
 from uqs.attach import overrides as attach
 from uqs.cli.common import safety, skip_options, target_confirm
 from uqs.cli.target import target as target_cli
@@ -52,6 +52,7 @@ def test_every_guardrail_belongs_to_an_owner_that_enforces_it():
         *backfill_forced.GUARDRAILS,
         *portable.GUARDRAILS,
         *remove.GUARDRAILS,
+        *hdb_write_policy.GUARDRAILS,
     ]
     assert list(safety.registry()) == owned
 
@@ -105,6 +106,19 @@ def test_every_backfill_guardrail_is_a_finding_coordination_emits_and_may_accept
     for g in backfill_policy.GUARDRAILS:
         assert g.id in emitted, f"{g.id} is declared but coordination never emits it"
         assert backfill_policy.POLICY[g.id].overridable
+
+
+def test_every_hdb_write_guardrail_is_one_hdb_where_refuses_by_name():
+    """#3065: each POLICY code of a write into an attachment's HDB is named by its constant
+    where hdb_where checks it - so a declared guardrail is one the write enforces."""
+    source = (SRC / "attach" / "hdb_where.py").read_text()
+    constants = {
+        value: name for name, value in vars(hdb_write_policy).items()
+        if isinstance(value, str) and value in hdb_write_policy.POLICY and name.isupper()
+    }  # fmt: skip
+    assert set(constants) == set(hdb_write_policy.POLICY)
+    unused = sorted(c for c, name in constants.items() if f"policy.{name}" not in source)
+    assert not unused, f"declared but never checked by hdb_where: {unused}"
 
 
 # --------------------------------------------------------- CLI to enforcement
