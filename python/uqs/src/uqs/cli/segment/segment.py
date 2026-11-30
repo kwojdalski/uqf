@@ -27,6 +27,7 @@ from rich.table import Table
 
 from uqs import timerange
 from uqs.cli.common.json_out import emit, json_opt
+from uqs.cli.common.pipelines import needs_pipelines
 from uqs.cli.common.q_login import DEFAULT_USER, QPasswordEnvOpt, QUserOpt, q_password
 from uqs.cli.common.range_options import DateOpt, LastOpt, RangeFromOpt, RangeToOpt
 from uqs.cli.common.safety import ReadOnly
@@ -156,7 +157,12 @@ def list_segmentations(
     _show(_table("segmentations", rows, columns), interactive)
 
 
-@segment_app.command("show", cls=ReadOnly)
+@segment_app.command(
+    "show",
+    cls=needs_pipelines(
+        "reads flow_segment_stats, which this tree's flow_segment_stats1 publishes", ReadOnly
+    ),
+)
 def show(
     segmentation: SegmentationArg,
     range_from: RangeFromOpt = None,

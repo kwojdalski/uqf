@@ -13,6 +13,12 @@
 / The stream transform's input is `live`; the twin's is `segment_rows` (tests/q/test_twins.q reads this).
 .qt.qpipe.job.flow_segment_stats.twin_renames:enlist[`live]!enlist `segment_rows
 
+/ Why tests/q/test_replay_equivalence.q does not script it (its second home for a reason, read there): a bars job whose replay - the
+/ restore from its own published cells, a late row judged on its receipt stamp - is the bars kind's, which that suite already scripts
+/ through exec_bars, crypto_book_1s and book_liquidity_1m; this job adds no time rule of its own. Kept here, with the job, so removing
+/ flow segmentation takes it too.
+.qt.qpipe.job.flow_segment_stats.replay_excluded:"a bars job: its replay rules are the bars kind's, scripted there through exec_bars, crypto_book_1s and book_liquidity_1m; it adds no time rule of its own"
+
 / The clock the job reads, which the tests move.
 .qt.qpipe.job.flow_segment_stats.clock:.qt.qpipe.job.flow_segment_stats.t0
 .qt.qpipe.job.flow_segment_stats.sent:()

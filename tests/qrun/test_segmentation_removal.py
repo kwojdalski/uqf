@@ -166,6 +166,25 @@ HOOKS = (
     Hook("python/uqs/tests/test_json_stdout.py", line_with='"segment model diff": (['),
     Hook("python/uqs/tests/test_json_stdout.py", line_with='"segment list": "needs q"'),
     Hook("python/uqs/tests/test_cli_conventions.py", line_with='"SEGMENTATION",'),
+    # the processes the stack diagrams leave out, with why (#3061)
+    Hook(
+        "python/uqs/tests/test_stack_diagrams.py",
+        "        # flow segmentation's, removed with it (tests/qrun/test_segmentation_removal.py)\n"
+        '        "flow_segment_live1": "on demand, reads crypto_trade_markout; flow-segmentation.md'
+        ' has it",\n'
+        '        "flow_segment_stats1": "on demand, reads flow_segment_live; flow-segmentation.md'
+        ' has it",\n'
+        '        "hdb_flow_segment_stats_backfill1": "on demand, a twin; flow-segmentation.md has'
+        ' it",\n',
+    ),
+    Hook(
+        "python/uqs/tests/test_stack_diagrams.py",
+        "        # flow segmentation's live jobs, removed with it\n"
+        '        "flow_segment_live1": "on demand, reads crypto_trade_markout; flow-segmentation.md'
+        ' has it",\n'
+        '        "flow_segment_stats1": "on demand, reads flow_segment_live; flow-segmentation.md'
+        ' has it",\n',
+    ),
     Hook(
         "docs/guides/connecting.md",
         "\nFlow segmentation's four tools only read: `uqs_segment_list`, `uqs_segment_show`\n"
