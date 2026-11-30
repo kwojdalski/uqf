@@ -20,10 +20,12 @@ Part of flow segmentation, and removed with it (tests/qrun/test_segmentation_rem
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Annotated, Any
 
 import typer
 from rich.table import Table
+from typer.models import TyperPath
 
 from uqs import timerange
 from uqs.cli.common.json_out import emit, json_opt
@@ -42,7 +44,6 @@ from uqs.cli.common.shared import (
     console,
 )
 from uqs.cli.common.sorting import ReverseOpt, SortOpt, _sorted_items
-from uqs.cli.data.hdb_scope import HdbOpt
 from uqs.deploy import diff_endpoints
 from uqs.paths import UqsError
 from uqs.stack import data_diff, segments
@@ -101,6 +102,27 @@ def _model_arg(which: str) -> Any:
 ModelArg = _model_arg("A")
 ModelAArg = _model_arg("The first")
 ModelBArg = _model_arg("The second")
+
+
+class _HdbPath(TyperPath):
+    """--hdb's value: a path, but an empty one is refused by name rather than read
+    as `.` - what Path("") is - so the working directory is never loaded as an HDB
+    (#3063). Not given, it is None, and `show` reads this tree's HDB."""
+
+    def convert(self, value: Any, param: Any, ctx: Any) -> Any:
+        if isinstance(value, str) and not value.strip():
+            self.fail("is empty - give the HDB directory, or leave --hdb out", param, ctx)
+        return super().convert(value, param, ctx)
+
+
+HdbOpt = Annotated[
+    Path | None,
+    typer.Option(
+        "--hdb",
+        click_type=_HdbPath(path_type=Path),
+        help="An HDB directory on this machine, when nothing else names it",
+    ),
+]
 
 LimitOpt = Annotated[
     int,

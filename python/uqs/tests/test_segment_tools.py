@@ -20,6 +20,7 @@ Part of flow segmentation, and removed with it (tests/qrun/test_segmentation_rem
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
@@ -181,16 +182,25 @@ def test_model_show_is_the_stored_model_its_segments_and_centroids(seeded):
     assert sum(s["share"] for s in doc["segments"]) == pytest.approx(1.0)
     columns = [s["column"] for s in doc["standardisation"]]
     assert len(doc["centroids"]) == doc["k"] * len(columns)  # one per segment and column
-    assert doc["fit_from"].startswith("2026-09-10") and doc["fit_to"].startswith("2026-09-17")
+    # a time is ISO-8601 with its offset, as every --json document gives it (#3063)
+    assert (doc["fit_from"], doc["fit_to"]) == (
+        "2026-09-10T00:00:00.000000000+00:00", "2026-09-17T00:00:00.000000000+00:00"
+    )  # fmt: skip
     assert doc["n_fit"] == seeded["n_fit"]
 
 
-def test_model_show_refuses_an_unknown_or_malformed_id_by_name(seeded):
-    assert "flow_model_0000000000000000 is not recorded" in refused(
-        call("uqs_segment_model_show", snapshot_id="flow_model_0000000000000000")
+@pytest.mark.parametrize("snapshot_id", ["flow_model_0000000000000000", "Bad-Id", 'a"b;exit 3'])
+def test_model_show_refuses_an_unknown_id_in_a_models_words(seeded, snapshot_id):
+    """One refusal however the id is spelled, and in words about a model, not
+    about publishing a result (#3063): the id reaches q as data, never code."""
+    error = refused(call("uqs_segment_model_show", snapshot_id=snapshot_id))
+    assert error == (
+        f"segment: {snapshot_id} is no stored model - see `uqs segment list` for the models stored"
     )
-    bad = call("uqs_segment_model_show", snapshot_id="Bad-Id")
-    assert "'Bad-Id' is not a model id" in refused(bad)
+    diff = call("uqs_segment_model_diff", snapshot_id_a=seeded["a"], snapshot_id_b=snapshot_id)
+    assert refused(diff) == error
+    out = PlainRunner().invoke(cli.app, ["segment", "model", "show", snapshot_id])
+    assert out.exit_code == 1, out.output
 
 
 # --------------------------------------------------------------- model diff
@@ -207,6 +217,7 @@ def test_model_diff_matches_centroids_and_shifts_shares(seeded):
         assert m["label_changed"] is (m["label_a"] != m["label_b"])
     for row in doc["labels"]:
         assert row["shift"] == pytest.approx(row["share_b"] - row["share_a"])
+    assert doc["fit_a"]["fit_to"] == "2026-09-17T00:00:00.000000000+00:00"
 
 
 def test_a_model_against_itself_has_moved_nowhere(seeded):
@@ -221,6 +232,9 @@ def test_a_model_against_itself_has_moved_nowhere(seeded):
 def test_show_is_a_windows_cells_summed_from_the_hdb(seeded):
     doc = _ok(call("uqs_segment_show", segmentation="public_trade_curve", date="2026-09-17"))
     assert doc["table"] == "flow_segment_stats" and doc["entities"] == 180
+    assert (doc["range_from"], doc["range_to"]) == (
+        "2026-09-17T00:00:00.000000000+00:00", "2026-09-18T00:00:00.000000000+00:00"
+    )  # fmt: skip
     assert doc["other_config"] == 0
     assert [m["model_id"] for m in doc["models"]] == [seeded["a"]]
     segments = doc["segments"]
@@ -254,10 +268,63 @@ def test_show_refuses_an_unbounded_or_over_long_read_by_name(seeded, arguments, 
     assert says in refused(call("uqs_segment_show", segmentation="public_trade_curve", **arguments))
 
 
-def test_show_refuses_an_unknown_segmentation_naming_the_ones_there_are(seeded):
-    error = refused(call("uqs_segment_show", segmentation="nosuch", date="2026-09-17"))
-    assert "nosuch is not a registered segmentation" in error
+@pytest.mark.parametrize("name", ["nosuch", "NoSuch", "public-trade-curve", 'x";exit 3;"'])
+def test_show_refuses_an_unknown_segmentation_naming_the_ones_there_are(seeded, name):
+    """One rule for a name, the registry's, and one refusal whatever its spelling
+    (#3063): it reaches q as data, and q names the registered ones."""
+    error = refused(call("uqs_segment_show", segmentation=name, date="2026-09-17"))
+    assert error.startswith(f"segment: {name} is not a registered segmentation - registered: ")
     assert "public_trade_curve" in error
+    out = PlainRunner().invoke(cli.app, ["segment", "show", name, "--date", "2026-09-17"])
+    assert out.exit_code == 1, out.output
+
+
+def test_a_name_reaches_q_as_a_symbol_whatever_its_spelling():
+    """A name the registry accepts - `Desk_Curve` - is asked for, not refused before q."""
+    assert segments._symbol("Desk_Curve", "segmentation") == '(`$("Desk_Curve"))'
+    assert segments._symbol('a"b\\', "segmentation") == '(`$("a\\"b\\\\"))'
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--from", "2026-08-01", "--to", "2026-09-17"],
+        ["--date", "2026-09-17", "--limit", "0"],
+        ["--date", "2026-09-17", "--limit", "101"],
+        ["--from", "2026-09-18", "--to", "2026-09-17"],
+        ["--date", "2026-09-17", "--hdb", ""],
+    ],
+)
+def test_a_command_line_wrong_as_given_exits_2_whoever_refuses_it(seeded, args):
+    """q's window and limit refusals are usage errors, as Python's reversed
+    window is (#3063): a script tells "fix your flags" from "refused" by 2."""
+    out = PlainRunner().invoke(cli.app, ["segment", "show", "public_trade_curve", *args])
+    assert out.exit_code == 2, out.output
+
+
+def test_an_empty_hdb_is_refused_by_name_and_never_the_working_directory(seeded):
+    """`hdb: ""` was Path("."): the working directory loaded as the HDB (#3063)."""
+    error = refused(
+        call("uqs_segment_show", segmentation="public_trade_curve", date="2026-09-17", hdb="")
+    )
+    assert "--hdb" in error and "is empty" in error
+
+
+def test_a_directory_that_does_not_load_as_an_hdb_is_refused_naming_it(seeded, tmp_path):
+    """`--hdb .` at the tree's root failed with q's bare `parse` of a file in it (#3063)."""
+    (tmp_path / "notes.md").write_text("not a table\n")
+    error = refused(call("uqs_segment_show", segmentation="public_trade_curve", date="2026-09-17",
+                         hdb=str(tmp_path)))  # fmt: skip
+    assert error.startswith(f"segment: --hdb {tmp_path.resolve()} does not load as an HDB: ")
+
+
+def test_an_hdb_whose_path_has_a_space_is_read(seeded, tmp_path):
+    """q's `\\l` cannot take a space; the path reaches q as data instead (#3063)."""
+    spaced = tmp_path / "with space" / "hdb"
+    shutil.copytree(Path(str(seeded["hdb"])), spaced)
+    doc = _ok(call("uqs_segment_show", segmentation="public_trade_curve", date="2026-09-17",
+                   hdb=str(spaced)))  # fmt: skip
+    assert doc["tiers"] == ["hdb"] and doc["entities"] == 180
 
 
 def test_with_no_tier_holding_the_table_show_says_what_to_run(seeded, tmp_path):

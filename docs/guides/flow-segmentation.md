@@ -156,9 +156,13 @@ market-state coordinate is null is **not assigned** (the batch sets it aside,
 and leaving the coordinate out of the distance would assign live what the batch
 never does); it waits for books or for expiry, and still counts in the
 volatility sample as an incomplete trade does in the batch. On the same books
-the live rows are the batch's. The buffer must outlast the markouts' furthest
-horizon and the features' reach (15 minutes against 2 and 5), and a trade
-assessed after its books have left it is such a trade.
+the live rows are the batch's. The buffer records which runs it has dropped
+books of, and a trade whose window starts before the books it still holds of
+that run is set aside too: its feature would be over a shorter window than the
+batch's. So the buffer must outlast the markouts' furthest horizon plus the
+features' reach (15 minutes against 2 and 5), or those trades are not assigned.
+A trade waiting for books, or one whose publish failed, is assessed again on the
+timer and when a `market_data` batch touches its (instrument; venue) run.
 
 ## The statistics, as implemented
 
@@ -274,8 +278,11 @@ on demand, never `start_with_all`, and hold no plant connection, so they cost
 none of the licence's slots while stopped or running.
 
 ```
-uqs --runtime crypto job backfill hdb_flow_segment_backfill --from 2026-09-10 --to 2026-09-17
+uqs --runtime crypto job backfill hdb_flow_segment_backfill --from 2026-09-10 --to 2026-09-17 --source-version v1
 ```
+
+The worker declares no default source version, so `--source-version` is
+required, as on the scheduled refit below.
 
 The markouts must already be in that HDB: `crypto_trade_markout1` writes them
 live, and `hdb_crypto_trade_markout_backfill` (also in the runtime) recomputes
@@ -315,7 +322,8 @@ standardisation the live job assigns from.
 `flow_segment_live` (process `flow_segment_live1`, on demand, in no profile -
 the `crypto` runtime has it) is the live half of the batch job above: it
 subscribes to `crypto_trade_markout` as it is published and gives each public
-trade a segment from the newest **stored** model, then publishes it to
+trade a segment from the newest stored model - the one fitted on the latest
+window, the greatest `fit_to` (ties: the one stored last) - then publishes it to
 **`flow_segment_live`** ([`plant_tables.q`](../../src/etl/plant_tables.q)). Its
 code is
 [`src/etl/streaming/flow_segment_live.q`](../../src/etl/streaming/flow_segment_live.q)
@@ -368,10 +376,15 @@ horizons delivered whole and one at a time). Every row names its `model_id` and
 
 **The model refreshes without a restart.** The job reads the snapshot store for
 the newest `flow_model` of the segmentation's configuration at start, on its
-timer and when a batch arrives, at most every `refresh_every` (one minute). A
-newer model is used from then: every trade in flight is assigned again and
-published where its segment under the new model differs, naming the new model. A
-model fitted under another configuration is never used.
+timer and when a batch arrives, at most every `refresh_every` (one minute).
+Newest is by the window fitted on, not by when it was stored:
+`.qetl.segment.stored_models` returns each model's `fit_to`, the oldest fit
+first, so a backfill of a past window, which stores its model while the job
+runs, does not swap the live model for an older fit. A newer model is used from
+then: every trade in flight is assigned again, and only a trade whose segment
+under the new model differs is published, naming the new model; one whose
+segment is the same publishes nothing. A model fitted under another
+configuration is never used.
 
 **The volatility** the curve is divided by is the one thing a window gives the
 batch job that a live job lacks: it is the robust spread of the first-horizon
@@ -393,9 +406,9 @@ rows stay.
 
 Only an entity of one trade and a model with centroids (k-means) are assigned
 live: a venue's behaviour is a statistic over a window and a tier cuts a column
-that may not have arrived, so `.qetl.segment.live_check` refuses both by name.
-Entities of many trades with the window's decay applied incrementally are not
-built.
+that may not have arrived, so `.qetl.segment.live_check` refuses both by name,
+when the job starts. Entities of many trades with the window's decay applied
+incrementally are not built.
 
 ## Keeping the model current: a daily refit, and drift (#3056)
 
@@ -457,7 +470,9 @@ thresholds (`drift_thresholds`): `share_tv` 0.2, `distance_ratio` 1.5 (live p90
 over the fit's p90), `confidence_drop` 0.1 (fit mean less live mean), and
 `min_trades` 30. `drifted` is a **signal to refit early**, never an action - the
 job logs a warning and goes on. An interval with fewer than `min_trades`
-complete rows is not judged: it is logged and has no row.
+complete rows is not judged: it is logged and has no row. An interval once
+published is never opened again: a clock that steps back counts into the first
+interval still open.
 
 A fit keeps its own assignment's distance quantiles and mean confidence
 (`fit_distance_p50`, `fit_distance_p90`, `fit_confidence`) in the model, which
@@ -494,7 +509,7 @@ processes are on demand and in no profile:
 
 ```
 uqs --runtime crypto start crypto_trade_markout1 flow_segment_live1 flow_segment_stats1
-uqs job backfill hdb_flow_segment_stats_backfill --from 2026-09-17 --to 2026-09-18
+uqs --runtime crypto job backfill hdb_flow_segment_stats_backfill --from 2026-09-17 --to 2026-09-18 --source-version v1
 ```
 
 ## Reading it back
@@ -520,22 +535,27 @@ entities. It reads them through this machine's gateway (`user`, `password_env`),
 the way `uqs data diff` reaches it: the HDB's, and the RDB's stamped (`time`) on
 a day after the HDB's newest partition, so no cell is counted twice. With no
 stack running it reads the HDB this runtime writes, or the one `hdb` names,
-alone. `tiers` lists the tiers read (`["rdb", "hdb"]`, or `["hdb"]`) and
-`reason` says why one was not. It counts the cells made under the segmentation's
-current `config_id`, and reports the entities of cells made under another one as
-`other_config` rather than mixing them in. `model diff` measures distances in
-the first model's standardised, weighted space, the space it assigns in. It
-refuses two models fitted on different columns. A rule-based model has no
-centroids, so for it only the label shares are compared.
+alone. `tiers` lists the tiers read (`["rdb", "hdb"]`, `["hdb"]`, or `["rdb"]`
+before the table's first end of day) and `reason` says why each tier not read
+was not. A time in the `--json` document (`range_from`, `range_to`, `fit_from`,
+`fit_to`) is ISO-8601 with its offset, UTC. It counts the cells made under the
+segmentation's current `config_id`, and reports the entities of cells made under
+another one as `other_config` rather than mixing them in. `model diff` measures
+distances in the first model's standardised, weighted space, the space it
+assigns in. It refuses two models fitted on different columns. A rule-based
+model has no centroids, so for it only the label shares are compared.
 
-What each refuses, by name:
+What each refuses, by name, exiting 2 where the command line is wrong as given
+and 1 otherwise:
 
 - a window that is missing an end, empty, reversed, or longer than 31 days
-  (`.qetl.segment.tools.max_span`);
-- a `limit` outside 1 to 100 venues and syms per breakdown;
-- a segmentation that is not registered, naming the ones that are;
-- an id that is not recorded, fails its digest, or names a snapshot that is not
-  a fitted model;
+  (`.qetl.segment.tools.max_span`) - exit 2;
+- a `limit` outside 1 to 100 venues and syms per breakdown - exit 2;
+- an empty `hdb` - exit 2, rather than reading the working directory;
+- a segmentation that is not registered, however it is spelled, naming the ones
+  that are;
+- a model id that is not stored ("is no stored model"), fails its digest, or
+  names a snapshot that is not a fitted model;
 - a window for which no tier holds `flow_segment_stats` - start
   `flow_segment_stats1`, or backfill it.
 

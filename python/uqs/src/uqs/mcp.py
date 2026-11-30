@@ -93,6 +93,13 @@ def terminal_only(path: str) -> frozenset[str]:
     return TERMINAL_ONLY["*"] | TERMINAL_ONLY.get(path, frozenset())
 
 
+#: Options that write a file, by spelling: never a parameter of a read-only
+#: tool. A client may run a tool marked read-only without asking, so the tool
+#: must not offer a way to write - `--export` would write, and overwrite, any
+#: .csv or .parquet the server can reach. The CLI keeps them: a human at a
+#: terminal chose the path.
+WRITES_A_FILE = frozenset({"export", "output", "output_dir"})
+
 #: Options a tool always sets for itself, by spelling: --json is how it reads
 #: the answer, and --yes is confirm's.
 SET_BY_THE_TOOL = frozenset({"json", "yes", "help"})
@@ -158,14 +165,18 @@ def read_only(command: Any) -> bool:
 
 def parameters(path: str, command: Any) -> dict[str, Any]:
     """The command's parameters a tool takes, by the tool's name for each: not
-    hidden, not terminal-only, not set by the tool, and on a confirming tool
-    not --dry-run or --apply. Two that share a spelling - `runtime diff`'s
+    hidden, not terminal-only, not set by the tool, on a read-only tool not
+    one that writes a file (WRITES_A_FILE), and on a confirming tool not
+    --dry-run or --apply. Two that share a spelling - `runtime diff`'s
     two RUNTIMEs - are told apart by their own names (runtime_a, runtime_b)."""
+    withheld = terminal_only(path) | SET_BY_THE_TOOL
+    if read_only(command):
+        withheld |= WRITES_A_FILE
     taken = [
         param
         for param in command.params
         if not getattr(param, "hidden", False)
-        and spelled(param) not in terminal_only(path) | SET_BY_THE_TOOL
+        and spelled(param) not in withheld
         and not (confirms(path, command) and spelled(param) in {"dry_run", "apply"})
     ]
     names = [spelled(param) for param in taken]

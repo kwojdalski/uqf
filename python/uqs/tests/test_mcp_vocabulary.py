@@ -168,6 +168,32 @@ def test_read_only_is_what_the_command_declares():
     assert not {n for n in marked if mcp_server.CONFIRM in TOOLS[n].input_schema["properties"]}
 
 
+def test_a_read_only_tool_offers_no_parameter_that_writes_a_file():
+    """The bug (#3063): uqs_segment_list - like every read-only list - took
+    `export`, which wrote - and overwrote - any .csv or .parquet the server
+    could reach, for a client that runs read-only tools without asking. A
+    read-only tool takes no option that writes a file; the CLI keeps them."""
+    writes = {
+        (n, p)
+        for n, t in TOOLS.items()
+        if t.annotations and t.annotations.read_only_hint
+        for p in t.input_schema["properties"]
+        if p in mcp.WRITES_A_FILE
+    }
+    assert writes == set()
+    assert "export" not in TOOLS["uqs_job_list"].input_schema["properties"]
+    assert "--export" in mcp.flags(mcp.cli_command("job list"))
+    assert "output" not in TOOLS["uqs_activity_export"].input_schema["properties"]
+
+
+def test_a_read_only_tool_given_export_writes_nothing(ran, tmp_path):
+    victim = tmp_path / "precious.csv"
+    victim.write_text("do,not,lose\n")
+    assert call("uqs_job_list", export=str(victim)).is_error
+    assert ran == []
+    assert victim.read_text() == "do,not,lose\n"
+
+
 # ------------------------------------------------------------- the command line
 
 

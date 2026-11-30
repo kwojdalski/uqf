@@ -182,7 +182,7 @@
   {
    "kind": "markdown",
    "source": [
-    "{{q: count check}} groups for three behaviours: no behaviour is split and no segment mixes two. Every row also says how sure it is. `distance` is how far the trade's features are from its centroid, `margin` how much nearer that is than the next segment's, and `confidence` is 1 - nearest / second: 1 on the centroid, 0 for a trade equally far from two."
+    "{{q: count check}} groups for three behaviours in {{q: count distinct exec segment from check}} segments: no behaviour is split and no segment mixes two. Every row also says how sure it is. `distance` is how far the trade's features are from its centroid, `margin` how much nearer that is than the next segment's, and `confidence` is 1 - nearest / second: 1 on the centroid, 0 for a trade equally far from two."
    ]
   },
   {
@@ -237,7 +237,7 @@
   {
    "kind": "markdown",
    "source": [
-    "Every row carries `fit_to`, the end of the window its model was fitted on, and `period`, the start of the window it was assigned in. The first is never after the second.",
+    "Every row carries `fit_to`, the end of the window its model was fitted on, and `period`, the start of the window it was assigned in. Both are stamped from the window, so they say which window was asked for, not what the model saw. What it saw is its fit's own trades: all {{q: count (run`fit_prep)`entities}} of them, the {{q: model`n_fit}} it was fitted on, had their whole curve before the window opened.",
     "",
     "## A rule instead of a fit",
     "",
@@ -373,7 +373,7 @@
   {
    "kind": "markdown",
    "source": [
-    "One row, for the model that assigned, over {{q: first dr`trades}} complete trades. Its shares are {{q: .Q.s1 first dr`share_tv}} apart from the fit's - the day is the flow the model was fitted on, so almost nothing - and it is not flagged. The same measure on flow that has changed: keep only the informed trades, so one segment holds all of it:"
+    "One row, for the model that assigned, over {{q: first dr`trades}} complete trades. Its shares are {{q: .Q.s1 first dr`share_tv}} apart from the fit's - the next day's flow behaves as the fit day's did, so almost nothing - and it is not flagged. The same measure on flow that has changed: keep only the informed trades, so one segment holds all of it:"
    ]
   },
   {
@@ -538,7 +538,7 @@
     "    (\"every change to a part is a new config_id\";(count distinct ids)=count variants);",
     "    (\"declaring the first again gives the first id back\";again~first ids);",
     "    (\"the silhouette chose three segments, and recorded the choice\";(model[`k]=3) and (model[`ks]~2 3 4 5) and model[`silhouette]=max model`silhouettes);",
-    "    (\"each behaviour is in one segment, and no segment holds two\";(count check)=3);",
+    "    (\"each behaviour is in one segment, and no segment holds two\";((count check)=3) and (3=count distinct exec behaviour from check) and 3=count distinct exec segment from check);",
     "    (\"informed, fast_reverting and noise are the names the curves earned\";(asc model`labels)~asc `informed`fast_reverting`noise);",
     "    (\"each behaviour got its own name: ins informed, spk fast_reverting, noi noise\";(exec truth!label from 0!select label:first label by truth:behaviour_of fill_id from rows)[`ins`spk`noi]~`informed`fast_reverting`noise);",
     "    (\"the informed curve keeps growing and is more than three units up at two minutes\";(all (1_ inf)>-1_ inf) and 3f<last inf);",
@@ -548,11 +548,11 @@
     "    (\"a fit window that reaches the window assigned is refused by name\";refusal like \"segment: look-ahead*\");",
     "    (\"a trade whose curve runs into the window is left out of the fit, and only that one\";((.qetl.segment.fit_size[`public_trade_curve;fit_flow;2026.09.17D00:00:00])-.qetl.segment.fit_size[`public_trade_curve;late;2026.09.17D00:00:00])=1);",
     "    (\"the model is the same for another day and for absurd moves\";((other`model_id)~run`model_id) and (wild`model_id)~run`model_id);",
-    "    (\"no row is assigned by a model fitted on its own window\";all (rows`fit_to)<=rows`period);",
+    "    (\"no row is assigned by a model fitted on its own window: every trade it was fitted on has its whole curve before the window\";((count (run`fit_prep)`entities)=model`n_fit) and all 2026.09.17D00:00:00>=((run`fit_prep)[`entities]`source_time)+last .qf.demo.flow_horizons);",
     "    (\"each tier holds the notionals its thresholds say\";(tiers`label)~?[tier_notional<6000f;`small;?[tier_notional<30000f;`medium;`large]]);",
     "    (\"a recorded model reads back as fitted, and assigns the same\";(recorded~enlist run`model_id) and (loaded~model) and (.qetl.segment.assign[loaded;run`prep])~.qetl.segment.assign[model;run`prep]);",
     "    (\"live: every trade has a segment at its first horizon, one row each, and none before it\";((count select from live where horizons=1)=count distinct today`fill_id) and (min live`horizons)=1);",
-    "    (\"live: a later horizon is a row only where it changed the segment, and the whole curve is one more\";((count select from live where complete)=count distinct today`fill_id) and (max exec n from select n:count i by fill_id from live)<=count .qf.demo.flow_horizons);",
+    "    (\"live: a later horizon is a row only where it changed the segment, and the whole curve is one more\";((count select from live where complete)=count distinct today`fill_id) and ((max exec n from select n:count i by fill_id from live)<=count .qf.demo.flow_horizons) and all raze value exec 1_differ segment by fill_id from `horizons xasc select from live where not complete);",
     "    (\"live: some trades move to another segment as horizons arrive\";0<count exec fill_id from (select n:count i by fill_id from live) where n>2);",
     "    (\"live: once every horizon is in, the segment, label and distance are the batch's\";((final`fill_id)~batch`fill_id) and ((final`segment)~batch`segment) and ((final`label)~batch`label) and 1e-9>max abs (final`distance)-batch`distance);",
     "    (\"live: every row names the model recorded above and the segmentation\";((distinct live`model_id)~enlist run`model_id) and (distinct live`config_id)~enlist .qetl.segment.config_id `public_trade_curve);",
@@ -567,7 +567,7 @@
     "    (\"the live job refuses a market-state segmentation it is not declared to receive the books for\";refused like \"*must subscribe to market_data*\");",
     "    (\"live, on the same books, assigns the batch's trades with the batch's segment, label and distance\";((count mlive)=count mbatch) and ((mlive`segment)~mbatch`segment) and ((mlive`label)~mbatch`label) and 1e-9>max abs (mlive`distance)-mbatch`distance);",
     "    (\"the live job published one drift row, for the model it assigned by, over every complete trade\";(1=count dr) and ((first dr`model_id)~run`model_id) and (first dr`trades)=count final);",
-    "    (\"its total variation distance is the one worked by hand from the shares, and the day the model was fitted on is not flagged\";(1e-12>abs (first dr`share_tv)-hand_tv) and (not first dr`drifted) and not calm`drifted);",
+    "    (\"its total variation distance is the one worked by hand from the shares, and the next day's flow, behaving as the fit day's did, is not flagged\";(1e-12>abs (first dr`share_tv)-hand_tv) and (not first dr`drifted) and not calm`drifted);",
     "    (\"flow that has all moved to one segment is flagged, with the shares as far off as they are\";(moved_off`drifted) and 1e-12>abs (moved_off`share_tv)-1f-(model`share) first where (model`labels)=`informed);",
     "    (\"the toolkit's absence is refused by name\";absent like \"segment: model kmeans needs lib/ml*\"));",
     "broken:claims[;0] where not claims[;1];",
