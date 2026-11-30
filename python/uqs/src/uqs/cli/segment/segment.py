@@ -9,7 +9,11 @@ and prints what q returned: the text form is a few tables of it, `--json` the
 document itself. Nothing here computes a statistic, matches a centroid or
 decides a refusal - q refuses an unknown segmentation or model, an unbounded or
 over-long window and a breakdown limit out of range, each by name. All four
-only read (ReadOnly): the registry, the snapshot store and the HDB.
+only read (ReadOnly): the registry and the snapshot store, and for `show` the
+flow_segment_stats table (#3061) - the interval statistics the flow_segment_stats1
+job publishes - across the RDB and the HDB through this machine's gateway,
+reached as `uqs data diff` reaches it. With no stack running, `show` reads the
+HDB alone and says so: its `tiers` are the tiers read.
 
 Part of flow segmentation, and removed with it (tests/qrun/test_segmentation_removal.py).
 """
@@ -23,6 +27,7 @@ from rich.table import Table
 
 from uqs import timerange
 from uqs.cli.common.json_out import emit, json_opt
+from uqs.cli.common.q_login import DEFAULT_USER, QPasswordEnvOpt, QUserOpt, q_password
 from uqs.cli.common.range_options import DateOpt, LastOpt, RangeFromOpt, RangeToOpt
 from uqs.cli.common.safety import ReadOnly
 from uqs.cli.common.shared import (
@@ -37,8 +42,9 @@ from uqs.cli.common.shared import (
 )
 from uqs.cli.common.sorting import ReverseOpt, SortOpt, _sorted_items
 from uqs.cli.data.hdb_scope import HdbOpt
+from uqs.deploy import diff_endpoints
 from uqs.paths import UqsError
-from uqs.stack import segments
+from uqs.stack import data_diff, segments
 
 segment_app = typer.Typer(
     no_args_is_help=True,
@@ -62,8 +68,9 @@ ListJson = json_opt(
     "models, model_ids}]}"
 )
 ShowJson = json_opt(
-    '{"segmentation", "config_id", "table", "range_from", "range_to", "entities", "trades", '
-    '"notional", "other_config", "models", "segments", "by_venue", "by_sym"}'
+    '{"segmentation", "config_id", "table", "range_from", "range_to", "tiers": ["rdb", "hdb"] - '
+    'the tiers read, "reason" - why a tier was not, "entities", "trades", "notional", '
+    '"other_config", "models", "segments", "by_venue", "by_sym"}'
 )
 ModelJson = json_opt(
     '{"model_id", "config_id", "segmentations", "model_name", "k", "n_fit", "fit_from", '
@@ -94,14 +101,6 @@ ModelArg = _model_arg("A")
 ModelAArg = _model_arg("The first")
 ModelBArg = _model_arg("The second")
 
-LiveOpt = Annotated[
-    bool,
-    typer.Option(
-        "--live-job",
-        help="Read flow_segment_live, each trade's latest row, instead of the batch job's "
-        "flow_segment",
-    ),
-]
 LimitOpt = Annotated[
     int,
     typer.Option("--limit", help="Show at most N venues and N syms in each breakdown (1-100)"),
@@ -164,27 +163,38 @@ def show(
     range_to: RangeToOpt = None,
     day: DateOpt = None,
     last: LastOpt = None,
-    live: LiveOpt = False,
     limit: LimitOpt = 20,
     hdb: HdbOpt = None,
+    user: QUserOpt = DEFAULT_USER,
+    password_env: QPasswordEnvOpt = None,
     as_json: ShowJson = False,
 ) -> None:
-    """Show one segmentation's statistics over a window, read from the HDB.
+    """Show one segmentation's statistics over a window, read from flow_segment_stats.
 
-    Over the trades whose source_time is in [--from, --to) - at most 31 days, and
-    a window is required: how many entities each segment holds, their notional
-    and its share, the mean confidence and the mean curve end, peak and retain
-    (in bps over the volatility), then the same shares by venue and by sym (the
-    --limit largest by notional). Rows made under another configuration of the
-    segmentation are counted apart, never mixed in. With --live-job, each trade's
-    latest flow_segment_live row is its segment.
+    Over the five-minute intervals of the trades' source_time that start in
+    [--from, --to) - at most 31 days, and a window is required: how many
+    entities each segment holds, their notional and its share, the mean
+    confidence and the mean curve end, peak and retain (in bps over the
+    volatility), then the same shares by venue and by sym (the --limit largest
+    by notional). The numbers are flow_segment_stats's cells summed - the
+    flow_segment_stats1 job computes them as assignments arrive, and
+    hdb_flow_segment_stats_backfill re-derives a past window. Cells made under
+    another configuration of the segmentation are counted apart.
+
+    The cells are read through this machine's gateway (--user, --password-env)
+    from the HDB and the RDB - the RDB's only those stamped after the HDB's
+    newest partition, so none is counted twice. With no stack running the
+    --hdb's cells stand alone, and the output says which tiers were read.
     """
     try:
         window = timerange.resolve(range_from, range_to, day, last)
+        passwd = q_password(password_env)
         paths = _paths()
-        doc = segments.stats(
-            paths, segmentation, window, live=live, limit=limit, hdb=hdb or paths.hdb_dir
-        )
+        with diff_endpoints.reach(data_diff.LOCAL, user, passwd, paths) as gateway:
+            doc = segments.stats(
+                paths, segmentation, window, limit=limit,
+                hdb=hdb or paths.hdb_dir, gateway=gateway, login=f"{user}:{passwd}",
+            )  # fmt: skip
     except UqsError as exc:
         _die(exc)
     if as_json:
@@ -195,8 +205,11 @@ def show(
         f"[bold]{doc['segmentation']}[/] on {doc['table']}, "
         f"[{doc['range_from']}, {doc['range_to']}): {doc['entities']} entities, "
         f"{doc['trades']} trades, notional {_cell(doc['notional'])}"
-        + (f"; {apart} rows under another configuration" if apart else "")
+        + (f"; {apart} entities under another configuration" if apart else "")
     )
+    console.print(f"read from {', '.join(doc['tiers'])}", style="dim")
+    if doc["reason"]:
+        console.print(f"not every tier was read: {doc['reason']}", markup=False, style="dim")
     columns = ("segment", "label", "entities", "notional", "share", "confidence", "curve_end",
                "curve_peak", "curve_retain")  # fmt: skip
     console.print(_table("segments", doc["segments"], columns))

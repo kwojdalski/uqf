@@ -4,11 +4,14 @@
 / WHAT IS HELD HERE, each as a reference value worked by hand:
 /   two models compared: each of A's segments matched to B's nearest centroid in A's standardised space, the distance in A's units, the
 /     label change and the share shift, the label shares compared whole; models on different columns refused by name;
-/   a window's statistics: entities, notional and shares per segment, the breakdowns by venue and sym (largest first, cut at the limit and
-/     saying so), rows of another configuration counted apart, a live trade's latest row the one counted, the window half-open;
+/   a window's statistics, from flow_segment_stats's cells (#3061): entities, notional and shares per segment, two intervals' cells
+/     added and their means weighed by entities, the breakdowns by venue and sym (largest first, cut at the limit and saying so), cells of
+/     another configuration counted apart, the window half-open on the interval's start;
+/   the cells across the tiers: the RDB's only those stamped after the HDB's newest partition, an RDB without the table, a gateway not
+/     reached or refusing, each saying why;
 /   a stored model described as it was fitted, and an id naming another kind of snapshot refused;
-/   every bound refused by name: an unbounded, empty, reversed or over-long window, a breakdown limit out of range, a table that is not
-/     a segment table, a segmentation that is not registered.
+/   every bound refused by name: an unbounded, empty, reversed or over-long window, a breakdown limit out of range, a segmentation that is
+/     not registered, a window no tier holds the table for.
 / .
 / THE HAND MODELS have two columns, no standardisation (mean 0, scale 1, weight 1) unless a test says otherwise, so a distance is the
 / plain Euclidean one between centroids.
@@ -99,49 +102,55 @@
     .qunit.assertEquals[count c`matches;0;"no centroid, no match"];
     .qunit.assertEquals[(c`labels)`shift;-0.6 0.1 0.5;"the shares still"]};
 
-/ --- a window's statistics ------------------------------------------------------------------------------------------------------------
+/ --- a window's statistics, from flow_segment_stats's cells ----------------------------------------------------------------------------
 
-.qt.qetl.segment.tools.test_the_statistics_of_a_window_are_its_segments_shares:{[t]
-    s:.qetl.segment.tools.stats_of[`public_trade_curve;`flow_segment;.qt.qetl.segment.tools.window[];20];
-    .qunit.assertEquals[s`entities;4;"the configuration's four rows"];
+/ The window's rows as cells, one interval: what flow_segment_stats1 would publish for them (.qpipe.transform.segment_cells.cells).
+.qt.qetl.segment.tools.cells:{[] .qpipe.transform.segment_cells.cells update bar_start:2026.09.17D01:00:00 from .qt.qetl.segment.tools.window[]}
+
+.qt.qetl.segment.tools.test_the_statistics_of_a_window_are_its_cells_summed:{[t]
+    s:.qetl.segment.tools.summed[`public_trade_curve;.qt.qetl.segment.tools.cells[];20];
+    .qunit.assertEquals[s`entities;4;"the configuration's four trades"];
     .qunit.assertEquals[s`notional;10f;"1+3+4+2"];
-    .qunit.assertEquals[s`other_config;1;"the row under another configuration is counted apart, not in"];
+    .qunit.assertEquals[s`other_config;1;"the trade under another configuration is counted apart, not in"];
     g:s`segments;
     .qunit.assertEquals[g`label;`noise`informed;"by segment"];
     .qunit.assertEquals[g`entities;2 2;"two of each"];
     .qunit.assertEquals[g`share;0.5 0.5;"5 and 5 of 10"];
     .qunit.assertEquals[g`entity_share;0.5 0.5;"two of four"];
+    .qunit.assertEquals[g`confidence;0.5 0.5;"each trade's 0.5"];
     .qunit.assertEquals[(s`models)`entities;enlist 4;"one model named"]};
 
+/ Two intervals' cells add: entities, trades and notional sum, and a mean is weighted by the cells' entities.
+.qt.qetl.segment.tools.test_two_intervals_cells_add_and_their_means_weigh_by_entities:{[t]
+    w:.qt.qetl.segment.tools.window[];
+    w:update confidence:0.2 0.8 0.5 0.5 0.5, bar_start:2026.09.17D01:00:00 2026.09.17D01:05:00 2026.09.17D01:00:00 2026.09.17D01:00:00 2026.09.17D01:00:00 from w;
+    w:update segment:0, label:`noise from w where fill_id="2";
+    s:.qetl.segment.tools.summed[`public_trade_curve;.qpipe.transform.segment_cells.cells w;20];
+    g:first select from s`segments where segment=0;
+    .qunit.assertEquals[g`entities;3;"trade 1 and 3 in one interval, trade 2 in the next"];
+    .qunit.assertEquals[g`notional;8f;"1+4+3"];
+    .qunit.assertEquals[g`confidence;0.5;"(0.2+0.5)/2 over two trades and 0.8 over one, weighed: 1.5/3"]};
+
 .qt.qetl.segment.tools.test_a_breakdown_is_largest_first_and_says_when_it_is_cut:{[t]
-    s:.qetl.segment.tools.stats_of[`public_trade_curve;`flow_segment;.qt.qetl.segment.tools.window[];1];
+    s:.qetl.segment.tools.summed[`public_trade_curve;.qt.qetl.segment.tools.cells[];1];
     v:s`by_venue;
     .qunit.assertEquals[distinct (v`rows)`venue;enlist `b;"b's notional is 6, a's 4"];
     .qunit.assertEquals[(v`rows)`share;(4%6),2%6;"within b: noise 4, informed 2"];
     .qunit.assertEquals[v`values;2;"two venues were there"];
     .qunit.assertTrue[v`truncated;"and one was left out"];
-    w:(.qetl.segment.tools.stats_of[`public_trade_curve;`flow_segment;.qt.qetl.segment.tools.window[];20])`by_venue;
+    w:(.qetl.segment.tools.summed[`public_trade_curve;.qt.qetl.segment.tools.cells[];20])`by_venue;
     .qunit.assertEquals[(w`rows)`venue;`b`b`a`a;"every venue, largest first"];
     .qunit.assertTrue[not w`truncated;"none left out"]};
 
-.qt.qetl.segment.tools.test_a_live_trades_latest_row_is_its_segment:{[t]
-    r:.qt.qetl.segment.tools.window[];
-    later:update segment:1, label:`informed, source_time:source_time+0D00:00:01 from 1#r;
-    s:.qetl.segment.tools.stats_of[`public_trade_curve;`flow_segment_live;r,later;20];
-    .qunit.assertEquals[s`entities;4;"trade 1 is counted once"];
-    .qunit.assertEquals[(s`segments)`entities;1 3;"in the segment its latest row gives"];
-    b:.qetl.segment.tools.stats_of[`public_trade_curve;`flow_segment;r,later;20];
-    .qunit.assertEquals[b`entities;5;"the batch table's rows are each an entity"]};
-
-.qt.qetl.segment.tools.test_a_window_is_half_open:{[t]
-    `.qt.qetl.segment.tools.held set .qt.qetl.segment.tools.window[];
+.qt.qetl.segment.tools.test_a_window_is_half_open_on_the_intervals_start:{[t]
+    `.qt.qetl.segment.tools.held set update bar_start:source_time from .qt.qetl.segment.tools.window[];
     r:.qetl.segment.tools.window_rows[`.qt.qetl.segment.tools.held;2026.09.17D01:00:00;2026.09.17D03:00:00];
     .qunit.assertEquals[r`fill_id;("1";"2");"from is in, to is out"]};
 
 / A saved table's symbols come back enumerated; they leave as plain symbols, which every interpreter's .j.j writes (PeachQ's refuses an
 / enumeration 'nyi).
 .qt.qetl.segment.tools.test_a_saved_tables_enumerations_come_back_as_symbols:{[t]
-    r:.qt.qetl.segment.tools.window[];
+    r:update bar_start:source_time from .qt.qetl.segment.tools.window[];
     `.qt.qetl.segment.tools.domain set distinct r[`venue],r`label;
     `.qt.qetl.segment.tools.held set update venue:`.qt.qetl.segment.tools.domain$venue, label:`.qt.qetl.segment.tools.domain$label from r;
     w:.qetl.segment.tools.window_rows[`.qt.qetl.segment.tools.held;2026.09.17D00:00:00;2026.09.18D00:00:00];
@@ -159,8 +168,43 @@
     .qunit.assertThrows[.qetl.segment.tools.require_limit;101;"segment: a breakdown lists 1 to 100*";"over the limit"];
     .qunit.assertThrows[.qetl.segment.tools.require_limit;0;"segment: a breakdown lists 1 to 100*";"under it"];
     st:.qetl.segment.tools.stats;
-    .qunit.assertThrows[st[`public_trade_curve;`trade;2026.09.17D00:00:00;2026.09.18D00:00:00];20;"segment: trade is not a segment table*";"another table"];
-    .qunit.assertThrows[st[`nosuch;`flow_segment;2026.09.17D00:00:00;2026.09.18D00:00:00];20;"segment: nosuch is not a registered segmentation*";"an unknown segmentation"]};
+    .qunit.assertThrows[st[`nosuch;2026.09.17D00:00:00;2026.09.18D00:00:00;20];"no stack";"segment: nosuch is not a registered segmentation*";"an unknown segmentation"];
+    .qunit.assertThrows[st[`public_trade_curve;2026.09.17D00:00:00;2026.09.18D00:00:00;20];"no stack";
+        "segment: no tier holds a flow_segment_stats table*(no stack)";"no tier holds the table"]};
+
+/ --- across the tiers (#3061) ------------------------------------------------------------------------------------------------------------
+
+/ A gateway standing in for the stack's: the HDB tier answers from `hdb_cells` (its newest partition 2026.09.17), the RDB tier runs the
+/ program it was sent, as a TorQ tier's `value` does, against a flow_segment_stats in this process - after checking it was a .gw.syncexec.
+.qt.qetl.segment.tools.gw:{[m]
+    if[not `.gw.syncexec~m 0; '"not a .gw.syncexec"];
+    if[`hdb~m 2; :$[(first m 1)~.qetl.segment.tools.through_program; 2026.09.17; .qt.qetl.segment.tools.hdb_cells]];
+    if[not `rdb~m 2; '"routed to ",string m 2];
+    value m 1}
+
+/ The window's cells, stamped (`time`) on 2026.09.17 for two trades and 2026.09.18 for the other three.
+.qt.qetl.segment.tools.stamped:{[] update time:2026.09.17D23:00:00 2026.09.17D23:00:00 2026.09.18D01:00:00 2026.09.18D01:00:00 2026.09.18D01:00:00 from
+    .qpipe.transform.segment_cells.cells update bar_start:source_time from .qt.qetl.segment.tools.window[]}
+
+/ The no-double-count rule: the RDB gives only the cells stamped on a day after the HDB's newest partition - a cell of a day the HDB
+/ holds is the HDB's, even while an RDB still holds it too.
+.qt.qetl.segment.tools.test_the_rdb_gives_only_cells_stamped_after_the_hdbs_newest_partition:{[t]
+    `.qt.qetl.segment.tools.hdb_cells set 0#.qt.qetl.segment.tools.stamped[];
+    `flow_segment_stats set .qt.qetl.segment.tools.stamped[];
+    c:.qetl.segment.tools.cells[.qt.qetl.segment.tools.gw;2026.09.17D00:00:00;2026.09.18D00:00:00];
+    .qunit.assertEquals[c`tiers`reason;(`rdb`hdb;"");"both tiers read"];
+    .qunit.assertEquals[count c`rows;3;"the three cells stamped on 2026.09.18, not the two of the HDB's day"];
+    delete flow_segment_stats from `.};
+
+.qt.qetl.segment.tools.test_an_rdb_without_the_table_or_a_gateway_not_reached_says_why:{[t]
+    `.qt.qetl.segment.tools.hdb_cells set .qt.qetl.segment.tools.stamped[];
+    c:.qetl.segment.tools.cells[.qt.qetl.segment.tools.gw;2026.09.17D00:00:00;2026.09.18D00:00:00];
+    .qunit.assertEquals[c`tiers`reason;(enlist `hdb;"the RDB holds no flow_segment_stats table");"the HDB alone, and why"];
+    .qunit.assertEquals[count c`rows;5;"its five cells"];
+    n:.qetl.segment.tools.cells["gateway1 is not running";2026.09.17D00:00:00;2026.09.18D00:00:00];
+    .qunit.assertEquals[n`tiers`reason;(`symbol$();"gateway1 is not running");"no gateway, no HDB loaded here: no tier, and why"];
+    f:.qetl.segment.tools.cells[{[m] '"access denied"};2026.09.17D00:00:00;2026.09.18D00:00:00];
+    .qunit.assertTrue[f[`reason] like "reading the HDB through the gateway failed: access denied";"a refusal, named"]};
 
 / --- the segmentations and a stored model ----------------------------------------------------------------------------------------------
 

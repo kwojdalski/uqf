@@ -57,6 +57,7 @@ qetl.compare,coverage,function,3,h tbl req
 qetl.compare,generated,function,1,tbl
 qetl.compare,keyless,function,3,tbl lr rr
 qetl.compare,meta_program,value,,
+qetl.compare,on_tier,function,5,h tier what program args
 qetl.compare,open,function,2,ep login
 qetl.compare,open_timeout,value,,
 qetl.compare,ops,dict,,
@@ -825,6 +826,7 @@ qetl.plant,executions,table,,
 qetl.plant,flow_segment,table,,
 qetl.plant,flow_segment_drift,table,,
 qetl.plant,flow_segment_live,table,,
+qetl.plant,flow_segment_stats,table,,
 qetl.plant,fx_limit_breach,table,,
 qetl.plant,fx_markout,table,,
 qetl.plant,fx_markout_wide,table,,
@@ -1197,22 +1199,25 @@ qetl.segment.ml,require,function,1,who
 qetl.segment.ml,root,value,,
 qetl.segment.ml,shipped,value,,
 qetl.segment.tools,breakdown,function,3,r c limit
+qetl.segment.tools,cells,function,3,gw range_from range_to
 qetl.segment.tools,compare,function,2,ida idb
 qetl.segment.tools,compare_models,function,4,ida ma idb mb
 qetl.segment.tools,default_limit,value,,
 qetl.segment.tools,describe,function,2,id m
+qetl.segment.tools,hdb_program,value,,
 qetl.segment.tools,list,function,1,
 qetl.segment.tools,listed_models,value,,
 qetl.segment.tools,max_limit,value,,
 qetl.segment.tools,max_span,value,,
 qetl.segment.tools,model,function,1,id
 qetl.segment.tools,named,function,1,cid
+qetl.segment.tools,rdb_program,value,,
 qetl.segment.tools,require_limit,function,1,n
 qetl.segment.tools,require_window,function,2,range_from range_to
-qetl.segment.tools,stats,function,5,name tbl range_from range_to limit
-qetl.segment.tools,stats_of,function,4,name tbl t limit
+qetl.segment.tools,stats,function,5,name range_from range_to limit gw
 qetl.segment.tools,stored,function,1,id
-qetl.segment.tools,tables,value,,
+qetl.segment.tools,summed,function,3,name c limit
+qetl.segment.tools,through_program,value,,
 qetl.segment.tools,window_rows,function,3,tbl range_from range_to
 qetl.snapshot,attach,function,1,
 qetl.snapshot,audit,function,1,
@@ -2072,6 +2077,16 @@ qpipe.job.flow_segment_live,take_books,function,2,x now
 qpipe.job.flow_segment_live,vol,table,,
 qpipe.job.flow_segment_live,vol_horizon,value,,
 qpipe.job.flow_segment_live,vol_keep,value,,
+qpipe.job.flow_segment_stats,close_ready,value,,
+qpipe.job.flow_segment_stats,closed,table,,
+qpipe.job.flow_segment_stats,dropped,table,,
+qpipe.job.flow_segment_stats,live_rows,table,,
+qpipe.job.flow_segment_stats,now,function,1,
+qpipe.job.flow_segment_stats,on_batch,value,,
+qpipe.job.flow_segment_stats,on_endofday,value,,
+qpipe.job.flow_segment_stats,on_timer,value,,
+qpipe.job.flow_segment_stats,pending,table,,
+qpipe.job.flow_segment_stats,publish,value,,
 qpipe.job.fx_feed,on_timer,function,1,
 qpipe.job.fx_feed,publish,value,,
 qpipe.job.fx_feed,spot,value,,
@@ -2289,6 +2304,25 @@ qpipe.job.hdb_flow_segment_backfill,rows,function,4,markouts fit_markouts window
 qpipe.job.hdb_flow_segment_backfill,run,function,1,
 qpipe.job.hdb_flow_segment_backfill,source_version,value,,
 qpipe.job.hdb_flow_segment_backfill,spec,function,1,
+qpipe.job.hdb_flow_segment_stats_backfill,checkpoint,function,1,cursor
+qpipe.job.hdb_flow_segment_stats_backfill,cleanup,function,1,
+qpipe.job.hdb_flow_segment_stats_backfill,clipped_to,value,,
+qpipe.job.hdb_flow_segment_stats_backfill,facts,function,1,batch
+qpipe.job.hdb_flow_segment_stats_backfill,fetch,function,2,from_ts to_ts
+qpipe.job.hdb_flow_segment_stats_backfill,handle,value,,
+qpipe.job.hdb_flow_segment_stats_backfill,init,function,1,run_spec
+qpipe.job.hdb_flow_segment_stats_backfill,last_batch,value,,
+qpipe.job.hdb_flow_segment_stats_backfill,last_window,dict,,
+qpipe.job.hdb_flow_segment_stats_backfill,live,value,,
+qpipe.job.hdb_flow_segment_stats_backfill,phase,value,,
+qpipe.job.hdb_flow_segment_stats_backfill,plan,function,1,
+qpipe.job.hdb_flow_segment_stats_backfill,progress,dict,,
+qpipe.job.hdb_flow_segment_stats_backfill,publish,function,1,batch
+qpipe.job.hdb_flow_segment_stats_backfill,range_from,value,,
+qpipe.job.hdb_flow_segment_stats_backfill,range_to,value,,
+qpipe.job.hdb_flow_segment_stats_backfill,run,function,1,
+qpipe.job.hdb_flow_segment_stats_backfill,source_version,value,,
+qpipe.job.hdb_flow_segment_stats_backfill,spec,function,1,
 qpipe.job.hdb_fx_markout_wide_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_fx_markout_wide_backfill,cleanup,function,1,
 qpipe.job.hdb_fx_markout_wide_backfill,clipped_to,value,,
@@ -2665,6 +2699,14 @@ qpipe.source.hdb_flow_segment,supporting,dict,,
 qpipe.source.hdb_flow_segment,time_column,value,,
 qpipe.source.hdb_flow_segment,types,value,,
 qpipe.source.hdb_flow_segment,tz,value,,
+qpipe.source.hdb_flow_segment_stats,columns,value,,
+qpipe.source.hdb_flow_segment_stats,fixture,function,1,
+qpipe.source.hdb_flow_segment_stats,query,function,3,h range_from range_to
+qpipe.source.hdb_flow_segment_stats,row_key,value,,
+qpipe.source.hdb_flow_segment_stats,source_name,value,,
+qpipe.source.hdb_flow_segment_stats,time_column,value,,
+qpipe.source.hdb_flow_segment_stats,types,value,,
+qpipe.source.hdb_flow_segment_stats,tz,value,,
 qpipe.source.hdb_fx_markouts,batch_read,dict,,
 qpipe.source.hdb_fx_markouts,columns,value,,
 qpipe.source.hdb_fx_markouts,complete_through,function,1,h
@@ -2992,3 +3034,8 @@ qpipe.transform.order_quality,period,value,,
 qpipe.transform.order_quality,stats,function,1,x
 qpipe.transform.order_quality,stats_by,function,2,dims x
 qpipe.transform.order_quality,windows,value,,
+qpipe.transform.segment_cells,cells,function,1,r
+qpipe.transform.segment_cells,lateness,value,,
+qpipe.transform.segment_cells,reads,value,,
+qpipe.transform.segment_cells,rows,function,1,r
+qpipe.transform.segment_cells,width,value,,

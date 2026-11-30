@@ -9,7 +9,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 [docs/guides/uqs.md](../guides/uqs.md); for the topology diagrams see
 [architecture/stack.md](../architecture/stack.md).
 
-**23 vendored processes** plus **50 uqf processes** — 73 in total. Ports are shown at the default base port 6050; every one is `{KDBBASEPORT}+offset`, so a different base shifts them all together.
+**23 vendored processes** plus **52 uqf processes** — 75 in total. Ports are shown at the default base port 6050; every one is `{KDBBASEPORT}+offset`, so a different base shifts them all together.
 
 ## uqf's own processes
 
@@ -65,6 +65,8 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `reference_price1` | 6128 | etl | `processes/torq_stream.q` | `reference_price` | `market_data` | `reference_price` |
 | `hdb_reference_price_backfill1` | 6129 | backfill | `processes/torq_backfill.q` | — | — | — |
 | `flow_segment_live1` | 6130 | etl | `processes/torq_stream.q` | — | `crypto_trade_markout` | `flow_segment_live`, `flow_segment_drift` |
+| `flow_segment_stats1` | 6131 | etl | `processes/torq_stream.q` | `flow_segment_stats` | `flow_segment_live` | `flow_segment_stats` |
+| `hdb_flow_segment_stats_backfill1` | 6132 | backfill | `processes/torq_backfill.q` | — | — | — |
 
 ### Why a row deviates from the defaults
 
@@ -116,6 +118,8 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 - **`reference_price1`** — reference prices from market_data by time regime - the definitions declared with .qetl.refprice.define, each rule's venues and method (a variant at the instant, or a twap, median or ewma over a trailing window) produced on every book change, on a clock grid or throttled; on demand, in no profile, and a definition's history is the backfill's
 - **`hdb_reference_price_backfill1`** — bounded: computes the defined reference prices over a window from the HDB's market_data, with the core reference_price1 runs live, into reference_price; the way to recompute history under a changed definition
 - **`flow_segment_live1`** — segments each public trade as its markouts arrive, by the newest stored flow model: the nearest centroid over the horizons that have come in, published when a trade's segment is first known, when a later horizon or a newer model changes it, and when its curve completes. On demand: it needs a stored model and crypto_trade_markout1 running
+- **`flow_segment_stats1`** — flow segmentation's interval statistics off flow_segment_live's complete rows: per five minutes, model, segment, venue and sym. On demand: it needs flow_segment_live1 running
+- **`hdb_flow_segment_stats_backfill1`** — bounded: re-derives flow segmentation's interval statistics from the HDB's flow_segment with the computation flow_segment_stats1 applies live
 
 ## Tables these processes publish
 
@@ -138,6 +142,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `executions` | `plant_tables.q` | `executions1` |
 | `flow_segment_drift` | `plant_tables.q` | `flow_segment_live1` |
 | `flow_segment_live` | `plant_tables.q` | `flow_segment_live1` |
+| `flow_segment_stats` | `plant_tables.q` | `flow_segment_stats1` |
 | `fx_limit_breach` | `plant_tables.q` | `fxpositions1` |
 | `fx_markout` | `plant_tables.q` | `fxmarkout1` |
 | `fx_markout_wide` | `plant_tables.q` | `fxmarkoutwide1` |

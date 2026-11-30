@@ -63,3 +63,5 @@ hdb_flow_segment_backfill1,77
 reference_price1,78
 hdb_reference_price_backfill1,79
 flow_segment_live1,80
+flow_segment_stats1,81
+hdb_flow_segment_stats_backfill1,82

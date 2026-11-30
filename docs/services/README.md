@@ -223,6 +223,15 @@ up a newer model with no restart; holds only the trades in flight. On demand, in
 no profile - the `crypto` runtime has it; it needs a model the batch worker (or
 a fit) has stored. [Guide](../guides/flow-segmentation.md)
 
+**`flow_segment_stats1` · flow segment statistics** --- reads
+`flow_segment_live` and rolls each complete row (a trade's whole curve) into
+five-minute bars of its source_time: per model and configuration, one row per
+segment, venue and sym with its entities, trades and notional, its share of the
+interval's notional and entities, and the mean confidence and curve end, peak
+and retain. Publishes `flow_segment_stats`, which `uqs segment show` reads back.
+On demand, in no profile: start it next to `flow_segment_live1`.
+[Guide](../guides/flow-segmentation.md)
+
 ## Backfills
 
 A backfill takes a date range, fills it, records which windows are covered, and
@@ -316,6 +325,12 @@ the defined reference prices over a window from the HDB's `market_data` with the
 core the live job runs, into `reference_price`, replacing what the live job
 wrote for the same instants. The way to recompute history under a changed
 definition. [Guide](../guides/reference-prices.md)
+
+**`hdb_flow_segment_stats_backfill1` · flow segment statistics from the HDB** ---
+re-derives `flow_segment_stats` for a past window from the HDB's `flow_segment`
+with the computation `flow_segment_stats1` applies live, replacing its cells
+under the cell's key; --from and --to are cut to the five-minute interval.
+[Guide](../guides/flow-segmentation.md)
 
 ## Diagnostics
 

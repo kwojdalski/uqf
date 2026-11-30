@@ -9,28 +9,42 @@ assignment of the next day saved as an HDB partition of flow_segment. So each
 tool is held to what q computes from them, and to q's refusals, by name. The
 numbers themselves are worked by hand in tests/q/test_flow_segment_tools.q.
 
+`show` reads flow_segment_stats, the cells the flow_segment_stats1 job publishes
+(#3061), across the RDB and the HDB through this machine's gateway. No test
+reaches a real stack: every one is handed a gateway that is not there, or a
+FIXTURE GATEWAY - a q this module starts on a free port of its own and always
+stops, serving .gw.syncexec over the HDB and an RDB table it was given.
+
 Part of flow segmentation, and removed with it (tests/qrun/test_segmentation_removal.py).
 """
 
 from __future__ import annotations
 
 import subprocess
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 import pytest
 from mcp_support import call, refused, tools
+from plain_cli import PlainRunner
 
+from uqs import cli
 from uqs.cli.segment import segment as segment_cli
+from uqs.deploy import diff_endpoints
 from uqs.paths import UqsPaths
+from uqs.stack import data_diff, segments
 
 ROOT = Path(__file__).resolve().parents[3]
 
 #: Two models of public_trade_curve, pinned; model A's day assigned, saved as an HDB
-#: partition. argv: the HDB root. Prints each model's id, and how many of model A's
-#: fit trades have a whole curve by the end of its fit window (N): the trades it is
-#: fitted on. That count is worked from the invented flow, not written down - the
-#: flow is seeded, and PeachQ's generator draws other numbers than KDB-X's, so a
-#: trade near midnight whose curve ends past it is there on one and not the other.
+#: partition, and its interval statistics - the cells flow_segment_stats1 publishes,
+#: through the one computation (.qpipe.transform.segment_cells.rows) - saved as flow_segment_stats,
+#: all in the 2026.09.17 partition, which is so the HDB's newest. argv: the HDB root.
+#: Prints each model's id, and how many of model A's fit trades have a whole curve by
+#: the end of its fit window (N): the trades it is fitted on. That count is worked
+#: from the invented flow, not written down - the flow is seeded, and PeachQ's
+#: generator draws other numbers than KDB-X's, so a trade near midnight whose curve
+#: ends past it is there on one and not the other.
 SEED = r"""
 \l src/init.q
 \l src/etl/init.q
@@ -40,6 +54,8 @@ b:.qetl.segment.run[`public_trade_curve;.qf.demo.flow_markouts[60;21;2026.09.16D
 .qetl.segment.pin_models (a;b)@\:`model_id;
 hdb:hsym `$.z.x 0;
 .Q.dd[hdb;2026.09.17,`flow_segment`] set .Q.en[hdb;a`rows];
+cells:.qpipe.transform.segment_cells.rows a`rows;
+.Q.dd[hdb;2026.09.17,`flow_segment_stats`] set .Q.en[hdb;cells];
 -1 "A ",string a`model_id;
 -1 "B ",string b`model_id;
 fit:.qf.demo.flow_markouts[60;11;2026.09.16D00:00:00];
@@ -90,11 +106,30 @@ def seeded(q_binary, tmp_path_factory, monkeypatch) -> dict[str, object]:
         orchestrator_dir=root / "orchestrator",
     )
     monkeypatch.setattr(segment_cli, "_paths", lambda: paths)
+    reach_gateway(monkeypatch, data_diff.Endpoint(data_diff.LOCAL, error=NO_STACK))
     q, env = q_binary
     monkeypatch.setenv("QCMD", q)
     monkeypatch.setenv("QHOME", env["QHOME"])
     monkeypatch.setenv("UQF_STATUS_DIR", str(_SEEDED["status"]))
     return _SEEDED
+
+
+#: Why the gateway was not reached, in a test with no stack: no test reaches a real one.
+NO_STACK = "gateway1 on this machine: no stack in this test"
+
+
+def reach_gateway(monkeypatch, endpoint: data_diff.Endpoint) -> list[tuple[str, str]]:
+    """`uqs segment show` hands q `endpoint` for this machine's gateway; returns the
+    (name, login) each reach was asked for."""
+    asked: list[tuple[str, str]] = []
+
+    @contextmanager
+    def reached(name, user, passwd, paths=None):
+        asked.append((name, f"{user}:{passwd}"))
+        yield endpoint
+
+    monkeypatch.setattr(diff_endpoints, "reach", reached)
+    return asked
 
 
 def _ok(result) -> dict:
@@ -112,7 +147,7 @@ def test_the_four_tools_are_listed_read_only_with_their_commands_parameters():
     }  # fmt: skip
     assert all(t.annotations.read_only_hint for t in listed.values())
     params = {name: set(t.input_schema["properties"]) for name, t in listed.items()}
-    window = {"segmentation", "range_from", "range_to", "date", "last", "live_job", "limit", "hdb"}
+    window = {"segmentation", "range_from", "range_to", "date", "last", "limit", "hdb"}
     assert window <= params["uqs_segment_show"]
     assert params["uqs_segment_model_diff"] >= {"snapshot_id_a", "snapshot_id_b"}
     assert listed["uqs_segment_show"].input_schema["required"] == ["segmentation"]
@@ -183,9 +218,9 @@ def test_a_model_against_itself_has_moved_nowhere(seeded):
 # --------------------------------------------------------------------- show
 
 
-def test_show_is_a_windows_segment_statistics_from_the_hdb(seeded):
+def test_show_is_a_windows_cells_summed_from_the_hdb(seeded):
     doc = _ok(call("uqs_segment_show", segmentation="public_trade_curve", date="2026-09-17"))
-    assert doc["table"] == "flow_segment" and doc["entities"] == 180
+    assert doc["table"] == "flow_segment_stats" and doc["entities"] == 180
     assert doc["other_config"] == 0
     assert [m["model_id"] for m in doc["models"]] == [seeded["a"]]
     segments = doc["segments"]
@@ -212,7 +247,6 @@ def test_a_window_with_nothing_in_it_is_empty_not_refused(seeded):
         ({}, "no --from"),
         ({"range_from": "2026-08-01", "range_to": "2026-09-17"}, "more than the 31D"),
         ({"date": "2026-09-17", "limit": 500}, "a breakdown lists 1 to 100"),
-        ({"date": "2026-09-17", "live_job": True}, "no flow_segment_live table is loaded"),
         ({"date": "2026-09-17", "hdb": "/nonexistent-3053"}, "no HDB at /nonexistent-3053"),
     ],
 )
@@ -224,6 +258,17 @@ def test_show_refuses_an_unknown_segmentation_naming_the_ones_there_are(seeded):
     error = refused(call("uqs_segment_show", segmentation="nosuch", date="2026-09-17"))
     assert "nosuch is not a registered segmentation" in error
     assert "public_trade_curve" in error
+
+
+def test_with_no_tier_holding_the_table_show_says_what_to_run(seeded, tmp_path):
+    bare = tmp_path / "hdb"
+    bare.mkdir()
+    error = refused(
+        call("uqs_segment_show", segmentation="public_trade_curve", date="2026-09-17",
+             hdb=str(bare))
+    )  # fmt: skip
+    assert "no tier holds a flow_segment_stats table" in error
+    assert "flow_segment_stats1" in error and NO_STACK in error
 
 
 def test_nothing_a_tool_runs_writes_the_store(seeded):
@@ -240,3 +285,110 @@ def test_nothing_a_tool_runs_writes_the_store(seeded):
     call("uqs_segment_model_diff", snapshot_id_a=seeded["a"], snapshot_id_b=seeded["b"])
     call("uqs_segment_show", segmentation="public_trade_curve", date="2026-09-17")
     assert files() == before
+
+
+# ------------------------------------------------- across the tiers, the gateway
+
+#: A gateway in miniature (#3061), over the seeded HDB (FIXTURE_HDB, loaded at the root,
+#: answering the `hdb` tier) and an RDB in `.rdb` (answering `rdb`). .gw.syncexec applies
+#: the program it is sent, as a TorQ tier's `value` does - for the rdb in `.rdb`, so the
+#: program's `tables[]` and table are the RDB's. The RDB holds model A's cells twice:
+#: stamped on 2026.09.17 - the HDB's newest partition, so already the HDB's - and a day
+#: on (bar_start and time), which only the RDB holds. GATEWAY_SHAPE=bare: an RDB without
+#: the table.
+GATEWAY = r"""
+\l src/init.q
+\l src/etl/init.q
+c:.qpipe.transform.segment_cells.rows (.qetl.segment.demo[])`rows;
+held:update time:2026.09.17D23:59:00 from c;
+later:update time:2026.09.18D23:59:00, bar_start:bar_start+1D from c;
+.rdb.started:.z.p;
+if[not `bare~`$getenv`GATEWAY_SHAPE; .rdb.flow_segment_stats:held,later];
+system "l ",getenv`FIXTURE_HDB;
+.gw.syncexec:{[qry;procs]
+    if[procs~`hdb; :value qry];
+    if[not procs~`rdb; '"routed to ",-3!procs];
+    system "d .rdb"; r:@[value;qry;{[e] system "d ."; 'e}]; system "d ."; r};
+"""
+
+
+@pytest.fixture
+def gateway(seeded, start_q, tmp_path, monkeypatch):
+    """Start a fixture gateway by shape and point `show` at it; yields shape -> the
+    logins it was reached with. Each is stopped when the test ends."""
+    script = tmp_path / "gateway.q"
+    script.write_text(GATEWAY)
+    with ExitStack() as servers:
+
+        def start(shape: str = "same") -> list[tuple[str, str]]:
+            monkeypatch.setenv("GATEWAY_SHAPE", shape)
+            monkeypatch.setenv("FIXTURE_HDB", str(seeded["hdb"]))
+            port = servers.enter_context(start_q(str(script), "-q", startup_seconds=60))
+            endpoint = data_diff.Endpoint(data_diff.LOCAL, f"localhost:{port}")
+            return reach_gateway(monkeypatch, endpoint)
+
+        yield start
+
+
+def _show(**arguments) -> dict:
+    return _ok(call("uqs_segment_show", segmentation="public_trade_curve", **arguments))
+
+
+def test_with_no_stack_the_hdb_stands_alone_and_says_so(seeded):
+    doc = _show(date="2026-09-17")
+    assert doc["tiers"] == ["hdb"]
+    assert doc["reason"] == NO_STACK
+
+
+def test_the_rdb_and_hdb_are_read_through_the_gateway_and_no_cell_twice(gateway):
+    """The RDB's cells stamped on a day the HDB holds are the HDB's; only the later day's
+    are added. So the two-day window holds the HDB's day and the RDB's later one, once each."""
+    hdb_only = _show(range_from="2026-09-17", range_to="2026-09-19")
+    asked = gateway()
+    both = _show(range_from="2026-09-17", range_to="2026-09-19")
+    assert asked == [("local", "admin:admin")]
+    assert (both["tiers"], both["reason"]) == (["rdb", "hdb"], "")
+    assert hdb_only["entities"] == 180
+    assert both["entities"] == 2 * hdb_only["entities"]
+    assert both["notional"] == pytest.approx(2 * hdb_only["notional"])
+    later = _show(date="2026-09-18")
+    assert later["tiers"] == ["rdb", "hdb"] and later["entities"] == hdb_only["entities"]
+
+
+def test_an_rdb_without_the_table_leaves_the_hdb_alone(gateway):
+    gateway("bare")
+    doc = _show(date="2026-09-17")
+    assert doc["tiers"] == ["hdb"]
+    assert doc["reason"] == "the RDB holds no flow_segment_stats table"
+    assert doc["entities"] == 180
+
+
+def test_the_login_reaches_q_in_a_file_and_never_its_script(monkeypatch, tmp_path):
+    sent: dict = {}
+    monkeypatch.setattr(segments, "q_interpreter", lambda: Path("/usr/bin/q"))
+
+    def run(cmd, **kw):
+        sent["script"] = Path(cmd[1]).read_text()
+        login = Path(cmd[1]).parent / "login"
+        sent["login"] = (login.read_text(), login.stat().st_mode & 0o777)
+        out = 'UQS_SEGMENT {"ok": true, "result": {}}\n'
+        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+    monkeypatch.setattr(segments.subprocess, "run", run)
+    segments.run(
+        UqsPaths(repo_root=ROOT, torqhome=tmp_path, torqapphome=tmp_path, torqdata=tmp_path,
+                 scripts_dir=ROOT / "scripts", orchestrator_dir=tmp_path),
+        "1", gateway=data_diff.Endpoint("local", "localhost:1"), login="u:sekret",
+    )  # fmt: skip
+    assert sent["login"] == ("u:sekret", 0o600)
+    assert "sekret" not in sent["script"]
+    assert '.qetl.compare.open[`name`address`error!("local";"localhost:1";"")' in sent["script"]
+
+
+def test_the_text_says_which_tiers_were_read(seeded):
+    out = PlainRunner().invoke(
+        cli.app, ["segment", "show", "public_trade_curve", "--date", "2026-09-17"]
+    )
+    assert out.exit_code == 0, out.output
+    assert "read from hdb" in out.stdout
+    assert f"not every tier was read: {NO_STACK}" in out.stdout
