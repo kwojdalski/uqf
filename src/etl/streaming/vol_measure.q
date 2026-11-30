@@ -1,4 +1,4 @@
-/ vol_measure.q - the live volatility measures (.qpipe.job.vol_measure and .qpipe.job.vol_measure_trades, #3064).
+/ vol_measure.q - the live volatility measures over the books (.qpipe.job.vol_measure, #3064); the trade job is vol_measure_trades.q.
 / .
 / Two rolling jobs, one table. vol_measure1 subscribes to `market_data` and publishes, per (sym; source), over the last 30 seconds, 5 minutes
 / and hour, every book, bar and cross measure of the registry (.qf.mkt.vol_measures) every 30 seconds; vol_measure_trades1 does the same for
@@ -6,7 +6,8 @@
 / so a measure added to the registry is a row and not a column.
 / .
 / WHY TWO JOBS. The rolling kind (src/etl/core/rolling.q) reads ONE table: its transform takes one input, and the windows are cut on that
-/ input's event time. A measure over books and a measure over trades are windows over two tables, so there are two jobs, each declaring the
+/ input's event time. A measure over books and a measure over trades are windows over two tables, so there are two jobs (this file and
+/ vol_measure_trades.q - one job per file), each declaring the
 / tables it reads; they share every other decision (windows, lateness, period, the measure set, the fits) through one transform namespace
 / (src/etl/transforms/vol_measure.q) and never publish the same row - the `feed` column says which table a row came from, and each twin
 / clears only its own feed's rows.
@@ -32,9 +33,6 @@
 
 / The books the book feed reads, with the columns the kind adds. `source` is the market_data source (the venue).
 .qpipe.job.vol_measure.book_rows:update window:`timespan$(), as_of:`timestamp$(), inside:`boolean$() from .qetl.plant.columns[`market_data;`source_time`sym`source`bid_prices`bid_sizes`ask_prices`ask_sizes]
-
-/ The trades the trade feed reads, with the columns the kind adds.
-.qpipe.job.vol_measure_trades.trade_rows:update window:`timespan$(), as_of:`timestamp$(), inside:`boolean$() from .qetl.plant.columns[`crypto_public_trades;`source_time`venue`sym`side`price`size]
 
 / The example's book: 40 one-level books a second apart on sym X from one source, the mid walking the 0.25 steps the library's tests use,
 / the 5 minute window ending 10:00:40.
@@ -64,27 +62,6 @@
     k:count where ok;
     ([] sym:k#`X; venue:k#`LP_A; window:k#0D00:05; as_of:k#2026.09.17D10:00:40; measure:names where ok; val:v where ok; model_id:k#`; feed:k#`book)}
 
-/ The example's trades: 40 trades a second apart on sym X, venue V1, the same price walk, alternating aggressor.
-/ @return crypto_public_trades rows with window, as_of and inside
-/ @private
-.qpipe.job.vol_measure_trades.example_rows:{[]
-    px:100f+(0.25f*40#0 1 2 1 0 -1 0 1 3 2);
-    update window:0D00:05, as_of:2026.09.17D10:00:40, inside:1b from ([] source_time:2026.09.17D10:00:00.000000000+(1000000000*til 40);
-        venue:40#`V1; sym:40#`X; side:40#1 -1; price:px; size:40#1f)}
-
-/ The example's expected trade rows: each trade measure on the window of the example's trades, through the dispatcher.
-/ @return the rows of vol_measure, less time
-/ @private
-.qpipe.job.vol_measure_trades.example_expected:{[]
-    r:.qpipe.job.vol_measure_trades.example_rows[];
-    w:([] time:r`source_time; price:r`price; size:r`size; side:r`side);
-    names:.qpipe.transform.vol_measure.measures `trade;
-    names:names where not names=`volume_rv;
-    v:{[w;n] .qf.mkt.vol_measure[n;w;::]}[w] each names;
-    ok:not null v;
-    k:count where ok;
-    ([] sym:k#`X; venue:k#`V1; window:k#0D00:05; as_of:k#2026.09.17D10:00:40; measure:names where ok; val:v where ok; model_id:k#`; feed:k#`trade)}
-
 \d .
 
 .qetl.transform.define[`vol_measure;`inputs`output`fn`examples!(
@@ -98,15 +75,6 @@
         enlist[`books]!enlist .qpipe.job.vol_measure.example_rows[];
         .qpipe.job.vol_measure.example_expected[]))];
 
-.qetl.transform.define[`vol_measure_trades;`inputs`output`fn`examples!(
-    enlist[`trades]!enlist .qpipe.job.vol_measure_trades.trade_rows;
-    .qetl.plant.published `vol_measure;
-    .qpipe.transform.vol_measure.trade_stats;
-    / Sym X on venue V1, 40 trades a second apart, as of 10:00:40, the 5 minute window holding all of them: every trade measure that has a value.
-    enlist `inputs`expected!(
-        enlist[`trades]!enlist .qpipe.job.vol_measure_trades.example_rows[];
-        .qpipe.job.vol_measure_trades.example_expected[]))];
-
 / Every 30 seconds, over the last 30 seconds, 5 minutes and hour, on the book's source stamp.
 .qetl.job.stream.at_rolling[`vol_measure;`procname`events`event_time`transform`outputs`windows`lateness`period`start_with_all`note!(
     `vol_measure1;
@@ -119,15 +87,3 @@
     .qpipe.transform.vol_measure.period;
     0b;
     "rolling volatility measures over the books, per source: every book, bar and cross measure, over the last 30s, 5m and 1h. On demand: it buffers an hour of books")];
-
-.qetl.job.stream.at_rolling[`vol_measure_trades;`procname`events`event_time`transform`outputs`windows`lateness`period`start_with_all`note!(
-    `vol_measure_trades1;
-    `crypto_public_trades;
-    `source_time;
-    `vol_measure_trades;
-    enlist `vol_measure;
-    .qpipe.transform.vol_measure.windows;
-    .qpipe.transform.vol_measure.lateness;
-    .qpipe.transform.vol_measure.period;
-    0b;
-    "rolling volatility measures over the public trades, per venue: the trade measures over the last 30s, 5m and 1h. On demand: it buffers an hour of trades")];

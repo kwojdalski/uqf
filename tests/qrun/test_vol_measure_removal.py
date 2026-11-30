@@ -50,10 +50,12 @@ WORKERS = (
     "hdb_vol_fit_backfill",
 )
 
-#: What `uqs job remove` leaves, deleted by hand: the live jobs' one file, the shared transform, the
-#: sources the workers shared (the first worker's own goes with it), the tests, notebook and guide.
+#: What `uqs job remove` leaves, deleted by hand: the two live jobs' files, the shared
+#: transform, the sources the workers shared (the first worker's own goes with it), the
+#: tests, notebook and guide.
 FEATURE_FILES = (
     "src/etl/streaming/vol_measure.q",
+    "src/etl/streaming/vol_measure_trades.q",
     "src/etl/transforms/vol_measure.q",
     "src/etl/sources/hdb_vol_*.q",
     "tests/q/test_vol_measure.q",

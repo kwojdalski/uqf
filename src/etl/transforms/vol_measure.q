@@ -1,9 +1,10 @@
 / vol_measure.q - the one computation of the volatility measure series (.qpipe.transform.vol_measure, #3064).
 / .
-/ The live jobs (src/etl/streaming/vol_measure.q) and their bounded twins (src/etl/workers/) call the SAME two functions, `book_stats` and
-/ `trade_stats`, so a window the stack published and the same window re-derived from the HDB are one set of rows. This file does no
-/ volatility arithmetic: it cuts what the rolling kind hands it into the standard windows (.qf.mkt.vol_book for a book, the trade
-/ columns renamed for a trade), picks the measures, and computes every value through .qf.mkt.vol_measure - the registry's one dispatcher.
+/ The live jobs (src/etl/streaming/vol_measure.q and vol_measure_trades.q) and their bounded twins (src/etl/workers/) call the SAME two
+/ functions, `book_stats` and `trade_stats`, so a window the stack published and the same window re-derived from the HDB are one set of
+/ rows. This file does no volatility arithmetic: it cuts what the rolling kind hands it into the standard windows (.qf.mkt.vol_book for a
+/ book, the trade columns renamed for a trade), picks the measures, and computes every value through .qf.mkt.vol_measure - the registry's
+/ one dispatcher.
 / .
 / WHAT IS PUBLISHED. One row per (sym; venue; window; as_of; measure): `val` in the unit the registry declares for the measure
 / (.qf.mkt.vol_measures), never annualised. A measure that cannot be computed on a window - fewer rows than its declared minimum, a
