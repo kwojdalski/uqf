@@ -17,6 +17,7 @@ events_backfill1,backfill,33,,
 exec_bars1,metrics,54,executions,exec_bar
 executions1,metrics,36,crypto_trades orders trades,executions
 flow_segment_live1,metrics,80,crypto_trade_markout,flow_segment_drift flow_segment_live
+flow_segment_stats1,metrics,81,flow_segment_live,flow_segment_stats
 fxfeed1,feed,19,,quote
 fxmarkout1,metrics,64,executions market_data,fx_markout
 fxmarkoutwide1,metrics,65,executions market_data,fx_markout_wide
@@ -31,6 +32,7 @@ hdb_crypto_trade_markout_backfill1,backfill,76,,
 hdb_eq_markout_backfill1,backfill,74,,
 hdb_exec_bars_backfill1,backfill,55,,
 hdb_flow_segment_backfill1,backfill,77,,
+hdb_flow_segment_stats_backfill1,backfill,82,,
 hdb_fx_markout_wide_backfill1,backfill,66,,
 hdb_fx_markouts_backfill1,backfill,67,,
 hdb_order_quality_backfill1,backfill,61,,

@@ -563,3 +563,12 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / the ratio of the two 90th percentiles or the fall in confidence passed the job's declared threshold: a signal to refit early. An interval with too few
 / complete rows is not judged and has no row. `time` is the plant's. Unkeyed. model_id and config_id repeat (src/etl/core/segment_drift.q).
 .qetl.plant.flow_segment_drift:([]time:`timestamp$(); interval_start:`timestamp$(); interval_end:`timestamp$(); model_id:`symbol$(); config_id:`symbol$(); trades:`long$(); share_tv:`float$(); distance_p50:`float$(); distance_p90:`float$(); fit_distance_p50:`float$(); fit_distance_p90:`float$(); confidence:`float$(); fit_confidence:`float$(); drifted:`boolean$())
+
+/ flow_segment_stats1's output, and hdb_flow_segment_stats_backfill's (#3061): flow segmentation's statistics, one row (a cell) per interval of
+/ the trades' source_time (bar_start, five minutes), model_id and config_id, segment and label, venue and sym. entities is how many trades the
+/ cell holds - flow_segment's rows, or flow_segment_live's complete ones - trades their n_trades and notional their size; share and entity_share
+/ are the cell's share of its interval's notional and entities under that model and configuration; confidence, curve_end, curve_peak and
+/ curve_retain the means of its trades'. `time` is the plant's, or the interval's end for a backfill. Unkeyed: the key of a cell is
+/ (bar_start; model_id; config_id; segment; label; venue; sym), which the backfill replaces on. model_id and config_id repeat
+/ (src/etl/transforms/segment_cells.q).
+.qetl.plant.flow_segment_stats:([]time:`timestamp$(); bar_start:`timestamp$(); model_id:`symbol$(); config_id:`symbol$(); segment:`long$(); label:`symbol$(); venue:`symbol$(); sym:`g#`symbol$(); entities:`long$(); trades:`long$(); notional:`float$(); share:`float$(); entity_share:`float$(); confidence:`float$(); curve_end:`float$(); curve_peak:`float$(); curve_retain:`float$())

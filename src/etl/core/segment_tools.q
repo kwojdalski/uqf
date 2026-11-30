@@ -2,13 +2,17 @@
 / models compared (.qetl.segment.tools, #3053).
 / .
 / `uqs segment list`, `show`, `model show` and `model diff` - and so the uqs-mcp tools derived from them, uqs_segment_* - each call ONE
-/ function here, in a short-lived q, and print what it returns. Every number an analyst is shown is computed here; Python only shapes the
-/ document. Nothing here writes: the models are read from the snapshot store (load_model, digest checked), the rows from the table a
-/ caller has loaded, and each answer is bounded - a window of at most max_span, at most max_limit venues and syms in a breakdown, a model's
-/ own k segments and d columns.
+/ function here, in a short-lived q, and print what it returns; Python only shapes the document. Nothing here writes, and each answer
+/ is bounded - a window of at most max_span, at most max_limit venues and syms in a breakdown, a model's own k segments and d columns.
 / .
-/ The pure parts (describe, stats_of, breakdown, compare_models) take what they read as arguments, so a test hands them a hand-built model
-/ or rows and works the answer by hand.
+/ WHAT IS READ. The registry and the snapshot store (load_model, digest checked) for the segmentations and the models. For a window's
+/ statistics, flow_segment_stats (#3061): the cells flow_segment_stats1 publishes as assignments arrive and
+/ hdb_flow_segment_stats_backfill re-derives (.qpipe.transform.segment_cells.cells, the one computation). They are read through the stack's
+/ gateway from the RDB and the HDB - the RDB's only those stamped after the HDB's newest partition, so none twice - or, with no stack,
+/ from the HDB this process loaded; the answer's `tiers` says which. A window's statistics are its cells summed: no trade is read here.
+/ .
+/ The pure parts (describe, summed, breakdown, compare_models) take what they read as arguments, so a test hands them a hand-built model
+/ or cells and works the answer by hand.
 
 \d .
 
@@ -22,9 +26,6 @@
 
 / The most stored model ids a listing names per segmentation, the newest.
 .qetl.segment.tools.listed_models:10
-
-/ The tables statistics are read from: the batch job's, and the live job's (whose latest row per trade is the trade's segment now).
-.qetl.segment.tools.tables:`flow_segment`flow_segment_live
 
 / The registered segmentations, as an analyst first meets them: what each groups, by what, into what, and the models stored for it.
 / @return a table: name, config_id, entity, features, window, model, label, input, models (how many are stored) and model_ids (the newest
@@ -109,88 +110,123 @@
         '"segment: a breakdown lists 1 to ",string[.qetl.segment.tools.max_limit]," venues and syms - the limit is a long in that range"];
     n}
 
-/ The rows of a segment table in a window of source_time, half-open: the date partitions that can hold it first, when the table is a
-/ partitioned one, so a read never maps more than the days around the window.
+/ The program the HDB runs for a window's cells: bar_start in [a, b), from the date partitions a day either side (a cell's `time` is its
+/ interval's end, so the day's last cell is in the next date's partition), its enumerations decoded where they are read; nothing when the
+/ HDB has no such table. Sent as text with its arguments, so a TorQ tier's `value` applies it (.qetl.compare.on_tier).
+.qetl.segment.tools.hdb_program:"{[a;b] $[`flow_segment_stats in tables[]; flip {$[(abs type x) within 20 76h; value x; x]} each flip select from flow_segment_stats where date within (-1 1)+`date$(a;b), bar_start>=a, bar_start<b; ()]}"
+
+/ The program the HDB runs for its newest date partition, null when it has none. Its one argument is unused: a program sent with none
+/ would be `value`d as a list of one string, not applied.
+.qetl.segment.tools.through_program:"{[unused] p:@[value;`.Q.pv;{[e] ()}]; $[(14h=type p) and 0<count p; max p; 0Nd]}"
+
+/ The program the RDB runs for a window's cells: bar_start in [a, b), stamped (`time`) on a day after d - the HDB's newest partition - so
+/ no cell the HDB holds is read twice; nothing when the RDB has no such table.
+.qetl.segment.tools.rdb_program:"{[a;b;d] $[`flow_segment_stats in tables[]; select from flow_segment_stats where bar_start>=a, bar_start<b, d<`date$time; ()]}"
+
+/ The cells of a window, from this process's own HDB (the one `uqs segment show` loads): bar_start in [a, b), the date partitions a day
+/ either side first, the enumerations decoded - every answer built from them is JSON, and PeachQ's .j.j refuses an enumeration 'nyi.
 / @param tbl the table's name
 / @param range_from the start, inclusive
 / @param range_to the end, exclusive
-/ @return the rows, in the table's columns (and date, for a partitioned one), a saved table's enumerated columns as plain symbols
-/ @eg count .qetl.segment.tools.window_rows[`.qetl.plant.flow_segment;2026.09.17D00:00:00;2026.09.18D00:00:00]  ->  0
+/ @return the rows, without the HDB's date
+/ @eg count .qetl.segment.tools.window_rows[`.qetl.plant.flow_segment_stats;2026.09.17D00:00:00;2026.09.18D00:00:00]  ->  0
 .qetl.segment.tools.window_rows:{[tbl;range_from;range_to]
-    inside:((>=;`source_time;range_from);(<;`source_time;range_to));
-    / a partition's date is the day a row was written, which is not before its trade and may be the day after (its curve ends then)
+    inside:((>=;`bar_start;range_from);(<;`bar_start;range_to));
     days:((`date$range_from)-1),1+`date$range_to;
     where_:$[1b~.Q.qp value tbl; enlist[(within;`date;days)],inside; inside];
     t:.qetl.query.local[`storage;{[tbl;where_] ?[tbl;where_;0b;()]};(tbl;where_)];
-    / decoded here, where the HDB's rows come in: every answer built from them is JSON, and PeachQ's .j.j refuses an enumeration 'nyi
-    / where KDB-X's writes its symbols
-    flip .qetl.mapped.plain each flip t}
+    (cols[t] except `date)#flip .qetl.mapped.plain each flip t}
 
-/ One breakdown of a window's rows by a column: each value's rows and notional per segment, and the share of the value's notional each
-/ segment has. Only the `limit` values with the most notional are listed.
-/ @param r the rows: the column, segment, label and notional
+/ A window's cells, across the tiers: through the stack's gateway the HDB's and the RDB's - the RDB's only those stamped after the HDB's
+/ newest partition, so a cell is never read twice - or, when the gateway was not reached or did not answer, this process's own HDB.
+/ @param gw the stack's gateway: a handle, a function standing in for one, or - when it was not reached - why, as a string
+/ @param range_from the start, inclusive
+/ @param range_to the end, exclusive
+/ @return a dictionary: tiers (the tiers whose cells were read, of `rdb`hdb), reason (why a tier was not read, or "") and rows (the
+/ cells; an empty list when no tier holds the table)
+/ @eg (.qetl.segment.tools.cells["no stack";2026.09.17D00:00:00;2026.09.18D00:00:00])`reason  ->  "no stack"
+.qetl.segment.tools.cells:{[gw;range_from;range_to]
+    local:{[why;a;b]
+        here:`flow_segment_stats in tables[];
+        `tiers`reason`rows!($[here; enlist `hdb; `symbol$()];why;$[here; .qetl.segment.tools.window_rows[`flow_segment_stats;a;b]; ()])};
+    if[10h=type gw; :local[gw;range_from;range_to]];
+    ask:{[gw;tier;prog;args] .[.qetl.compare.on_tier;(gw;tier;"flow_segment_stats cells on ",string tier;prog;args);{[e] (`failed;e)}]};
+    failed:{[r] (0h=type r) and `failed~first r};
+    through:ask[gw;`hdb;.qetl.segment.tools.through_program;enlist 0b];
+    h:ask[gw;`hdb;.qetl.segment.tools.hdb_program;(range_from;range_to)];
+    if[failed[through] or failed h; :local["reading the HDB through the gateway failed: ",last $[failed through; through; h];range_from;range_to]];
+    r:ask[gw;`rdb;.qetl.segment.tools.rdb_program;(range_from;range_to;first (),through)];
+    why:$[failed r; "reading the RDB through the gateway failed: ",last r; not 98h=type r; "the RDB holds no flow_segment_stats table"; ""];
+    tiers:`rdb`hdb where (98h=type r;98h=type h);
+    rows:$[(98h=type h) and 98h=type r; {[c;t] c#t}[cols[h] inter cols r] each (h;r); 98h=type h; enlist h; 98h=type r; enlist r; ()];
+    `tiers`reason`rows!(tiers;why;$[count rows; (,/) rows; ()])}
+
+/ One breakdown of a window's cells by a column: each value's entities and notional per segment, and the share of the value's notional
+/ each segment has. Only the `limit` values with the most notional are listed.
+/ @param r the cells: the column, segment, label, entities and notional
 / @param c the column, venue or sym
 / @param limit how many values to list
 / @return a dictionary: rows (c, segment, label, entities, notional, share - largest value first), values (how many there were) and
 / truncated (whether some were left out)
-/ @eg (.qetl.segment.tools.breakdown[([] venue:`a`a`b; segment:0 1 0; label:`x`y`x; notional:1 3 1f);`venue;1])`values  ->  2
+/ @eg (.qetl.segment.tools.breakdown[([] venue:`a`a`b; segment:0 1 0; label:`x`y`x; entities:1 1 1; notional:1 3 1f);`venue;1])`values  ->  2
 .qetl.segment.tools.breakdown:{[r;c;limit]
-    t:([] grp:r c; segment:r`segment; label:r`label; notional:r`notional);
+    t:([] grp:r c; segment:r`segment; label:r`label; entities:r`entities; notional:r`notional);
     tot:`notional xdesc 0!select notional:sum notional by grp from t;
     keep:limit sublist tot`grp;
-    b:`grp`segment xasc 0!select entities:count i, notional:sum notional by grp, segment, label from t where grp in keep;
+    b:`grp`segment xasc 0!select entities:sum entities, notional:sum notional by grp, segment, label from t where grp in keep;
     b:update share:notional%sum notional by grp from b;
     b:b iasc keep?b`grp;
     `rows`values`truncated!((c,1_cols b) xcol b;count tot;limit<count tot)}
 
-/ A window's segment statistics, from its rows: what share of the flow each segment is, overall, by venue and by sym, and the mean shape
-/ of its curve.
+/ A window's statistics, read from flow_segment_stats's cells: the window's cells summed - entities, trades and notional added, each mean
+/ the entity-weighted mean of the cells' (exact where no trade's value was null) - overall, by segment, by venue and by sym. Nothing is
+/ computed from a trade here: the cells are flow_segment_stats1's (.qpipe.transform.segment_cells.cells).
 / .
-/ The rows counted are the segmentation's configuration's (config_id); a row made under another is counted apart (other_config), never
-/ mixed in, since its segments are another grouping. A live table's latest row per trade is the trade's segment now, so it is the one
-/ counted.
+/ The cells counted are the segmentation's configuration's (config_id); a cell made under another is counted apart (other_config, in
+/ entities), never mixed in, since its segments are another grouping.
 / @param name a registered segmentation
-/ @param tbl the table the rows are from, one of tables
-/ @param t the rows, in the table's columns
+/ @param c the cells
 / @param limit how many venues and syms each breakdown lists
-/ @return a dictionary: entities, trades, notional, other_config (rows under another configuration), models (model_id, entities),
-/ segments (segment, label, entities, trades, notional, share of notional, entity_share, mean confidence and mean curve_end, curve_peak and
-/ curve_retain), by_venue and by_sym (as breakdown returns)
+/ @return a dictionary: entities, trades, notional, other_config, models (model_id, entities), segments (segment, label, entities,
+/ trades, notional, share of notional, entity_share, mean confidence and mean curve_end, curve_peak and curve_retain), by_venue and by_sym
+/ (as breakdown returns)
 / @throws error when the segmentation is not registered, or the limit is out of range
-/ @eg (.qetl.segment.tools.stats_of[`public_trade_curve;`flow_segment;(.qetl.segment.demo[])`rows;20])`entities  ->  180
-.qetl.segment.tools.stats_of:{[name;tbl;t;limit]
+/ @eg (.qetl.segment.tools.summed[`public_trade_curve;([] model_id:`m`m; config_id:2#.qetl.segment.config_id `public_trade_curve; segment:0 1; label:`a`b; venue:`v`v; sym:`s`s; entities:2 1; trades:2 1; notional:1 3f; confidence:0.5 0.5; curve_end:1 1f; curve_peak:1 1f; curve_retain:1 1f);20])`entities  ->  3
+.qetl.segment.tools.summed:{[name;c;limit]
     cid:.qetl.segment.config_id name;
     .qetl.segment.tools.require_limit limit;
-    if[tbl=`flow_segment_live; t:0!select by venue, fill_id from t];
-    other:count select from t where not config_id=cid;
-    r:select from t where config_id=cid;
+    other:sum exec entities from c where not config_id=cid;
+    r:select from c where config_id=cid;
     tot:sum r`notional;
-    n:count r;
-    segs:0!select entities:count i, trades:sum n_trades, notional:sum notional, confidence:avg confidence, curve_end:avg curve_end,
-        curve_peak:avg curve_peak, curve_retain:avg curve_retain by segment, label from r;
+    n:sum r`entities;
+    segs:0!select confidence:entities wavg confidence, curve_end:entities wavg curve_end, curve_peak:entities wavg curve_peak,
+        curve_retain:entities wavg curve_retain, trades:sum trades, notional:sum notional, entities:sum entities by segment, label from r;
     segs:`segment`label`entities`trades`notional`share`entity_share`confidence`curve_end`curve_peak`curve_retain#
         update share:notional%tot, entity_share:entities%n from segs;
-    models:0!select entities:count i by model_id from r;
+    models:0!select entities:sum entities by model_id from r;
     `entities`trades`notional`other_config`models`segments`by_venue`by_sym!(
-        n;sum r`n_trades;tot;other;models;segs;.qetl.segment.tools.breakdown[r;`venue;limit];.qetl.segment.tools.breakdown[r;`sym;limit])}
+        n;sum r`trades;tot;other;models;segs;.qetl.segment.tools.breakdown[r;`venue;limit];.qetl.segment.tools.breakdown[r;`sym;limit])}
 
-/ A segmentation's statistics over a window of the table loaded here.
+/ A segmentation's statistics over a window: flow_segment_stats's cells whose interval starts in it, across the tiers (cells), summed.
 / @param name a registered segmentation
-/ @param tbl flow_segment or flow_segment_live
 / @param range_from the start, inclusive
 / @param range_to the end, exclusive
 / @param limit how many venues and syms each breakdown lists
-/ @return the window (segmentation, config_id, table, range_from, range_to) and what stats_of returns
-/ @throws error naming the segmentation, the table, the window or the limit refused, or a table this process has not loaded
-/ @eg .qetl.segment.tools.stats[`public_trade_curve;`flow_segment;2026.09.17D00:00:00;2026.10.30D00:00:00;20]  ->  throws
-.qetl.segment.tools.stats:{[name;tbl;range_from;range_to;limit]
+/ @param gw the stack's gateway, as cells takes it
+/ @return the window (segmentation, config_id, table, range_from, range_to), tiers (the tiers read), reason (why one was not, or "") and
+/ what summed returns
+/ @throws error naming the segmentation, the window or the limit refused, or a window no tier holds the table for
+/ @eg .qetl.segment.tools.stats[`public_trade_curve;2026.09.17D00:00:00;2026.10.30D00:00:00;20;"no stack"]  ->  throws
+.qetl.segment.tools.stats:{[name;range_from;range_to;limit;gw]
     cid:.qetl.segment.config_id name;
-    if[not tbl in .qetl.segment.tools.tables; '"segment: ",string[tbl]," is not a segment table - one of ",", " sv string .qetl.segment.tools.tables];
     .qetl.segment.tools.require_window[range_from;range_to];
     .qetl.segment.tools.require_limit limit;
-    if[not tbl in tables[]; '"segment: no ",string[tbl]," table is loaded - the HDB holds no segment rows of that table yet"];
-    (`segmentation`config_id`table`range_from`range_to!(name;cid;tbl;range_from;range_to)),
-        .qetl.segment.tools.stats_of[name;tbl;.qetl.segment.tools.window_rows[tbl;range_from;range_to];limit]}
+    got:.qetl.segment.tools.cells[gw;range_from;range_to];
+    if[0=count got`tiers;
+        '"segment: no tier holds a flow_segment_stats table - start flow_segment_stats1, or backfill it with hdb_flow_segment_stats_backfill",
+            $[count got`reason; " (",got[`reason],")"; ""]];
+    (`segmentation`config_id`table`range_from`range_to`tiers`reason!(name;cid;`flow_segment_stats;range_from;range_to;got`tiers;got`reason)),
+        .qetl.segment.tools.summed[name;got`rows;limit]}
 
 / Two fitted models compared: how far each segment's centroid moved, whether its label changed, and how the flow's shares shifted.
 / .

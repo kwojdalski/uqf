@@ -233,3 +233,7 @@ surface:{[]
     "How far the live flow segmentation has moved from the model it assigns by, one row per model and interval: the segments' shares of the flow against the model's fit-time shares (share_tv, their total variation distance), the median and 90th percentile of the distance to the assigned centroid and the mean confidence against the fit's, and whether any passed its declared threshold (drifted) - a signal to refit early";
 .qcat.unbounded[`flow_segment_drift]:
     "a row per model per interval of a few minutes in which enough complete rows were published: a few hundred a day at most, and nothing when the job is not running";
+.qcat.describe[`flow_segment_stats]:
+    "Flow segmentation's statistics, one row per five-minute interval of the trades' source_time, model and configuration, segment, venue and sym: how many trades the cell holds, their notional, its share of the interval's notional and trades under that model, and the mean confidence and markout curve end, peak and retain. Sum a window's cells for its shares - what uqs segment show does";
+.qcat.unbounded[`flow_segment_stats]:
+    "a row per interval, model, segment, venue and sym that had a complete trade: 288 intervals a day times a few segments, venues and syms - thousands of rows a day, not the trades themselves";

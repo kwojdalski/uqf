@@ -15,6 +15,9 @@ never the checkout - the way a maintainer would, and then checking what is left:
      and flow_segment_live tables with their `expected` entries and catalog lines, and a
      regeneration of what they made stale;
 
+Before all three, `uqs job remove` takes the interval statistics' twin (EARLY_JOBS, #3061); its
+live job, flow_segment_stats1, goes with the other jobs, its shared transform after it (AFTER_JOB).
+
 then CHECKS that nothing left names the feature (NAMES), that the tree loads on KDB-X
 (src/init.q, src/etl/init.q), that every generator is current (`derive.py TARGET --check`)
 and the symbol-ids gate passes, that a release would carry none of lib/ml (the payload's list
@@ -68,12 +71,35 @@ FEATURE_FILES = (
     "python/uqs/tests/test_segment_schedule.py",
 )
 
+#: The interval statistics' twin (#3061), removed FIRST, while the tree is whole: before the job
+#: it is the twin of (a job another job resolves through is refused), and before
+#: hdb_flow_segment_backfill, which defines the flow_segment it reads - so that table goes with
+#: the job that defined it, as it would without the statistics. Its source, test and example go
+#: with it.
+EARLY_JOBS = ("hdb_flow_segment_stats_backfill",)
+EARLY_JOB_FILES = (
+    "src/etl/streaming/flow_segment_stats.q",
+    "tests/q/test_flow_segment_stats.q",
+    "src/etl/workers/hdb_flow_segment_stats_backfill.q",
+    "src/etl/sources/hdb_flow_segment_stats.q",
+    "tests/q/test_hdb_flow_segment_stats_backfill.q",
+    "scripts/examples/hdb_flow_segment_stats_example.q",
+)
+
 #: The jobs, and what `uqs job remove` takes of them - named here for the scan of the checkout.
 #: The batch worker first: it names `.qetl.segment` where it loads (its source declares the
 #: segmentation), so the regeneration after the first removal would not load with it left; the
 #: live job only calls it inside functions.
-JOBS = ("hdb_flow_segment_backfill", "flow_segment_live")
+JOBS = ("hdb_flow_segment_backfill", "flow_segment_stats", "flow_segment_live")
+
+#: Files that go once a job is gone, which `uqs job remove` does not take: the statistics'
+#: shared transform (#3061), which the job's transform calls as it loads, so it outlives
+#: segmentation's core until the job is removed - and goes before the last removal's
+#: regeneration, so what is generated no longer names it.
+AFTER_JOB = {"flow_segment_stats": ("src/etl/transforms/segment_cells.q",)}
 JOB_FILES = (
+    "src/etl/streaming/flow_segment_stats.q",
+    "tests/q/test_flow_segment_stats.q",
     "src/etl/streaming/flow_segment_live.q",
     "tests/q/test_flow_segment_live.q",
     "src/etl/workers/hdb_flow_segment_backfill.q",
@@ -105,6 +131,7 @@ HOOKS = (
     Hook("scripts/gates/policy/symbol_ids.py", '        "flow_segment",\n'),
     Hook("scripts/gates/policy/symbol_ids.py", '        "flow_segment_live",\n'),
     Hook("scripts/gates/policy/symbol_ids.py", '        "flow_segment_drift",\n'),
+    Hook("scripts/gates/policy/symbol_ids.py", '        "flow_segment_stats",\n'),
     Hook(
         "scripts/gates/policy/symbol_ids.py",
         'ALLOWED[("flow_segment", "model_id")] = (\n'
@@ -123,6 +150,12 @@ HOOKS = (
         "    \"names a fitted model's write-once snapshot - one per window fitted, a handful a"
         ' day, "\n    "never one per row"\n)\n',
     ),
+    Hook(
+        "scripts/gates/policy/symbol_ids.py",
+        'ALLOWED[("flow_segment_stats", "model_id")] = (\n'
+        "    \"names a fitted model's write-once snapshot - one per window fitted, a handful a"
+        ' day, "\n    "never one per row"\n)\n',
+    ),
     Hook("docs/guides/README.md", line_with="(flow-segmentation.md)"),
     Hook("scripts/examples/notebooks/README.md", line_with="(09_flow_segmentation.qnb)"),
     # `uqs segment` (#3053): its registration, its --json cases, its positional's word, and the
@@ -133,6 +166,25 @@ HOOKS = (
     Hook("python/uqs/tests/test_json_stdout.py", line_with='"segment model diff": (['),
     Hook("python/uqs/tests/test_json_stdout.py", line_with='"segment list": "needs q"'),
     Hook("python/uqs/tests/test_cli_conventions.py", line_with='"SEGMENTATION",'),
+    # the processes the stack diagrams leave out, with why (#3061)
+    Hook(
+        "python/uqs/tests/test_stack_diagrams.py",
+        "        # flow segmentation's, removed with it (tests/qrun/test_segmentation_removal.py)\n"
+        '        "flow_segment_live1": "on demand, reads crypto_trade_markout; flow-segmentation.md'
+        ' has it",\n'
+        '        "flow_segment_stats1": "on demand, reads flow_segment_live; flow-segmentation.md'
+        ' has it",\n'
+        '        "hdb_flow_segment_stats_backfill1": "on demand, a twin; flow-segmentation.md has'
+        ' it",\n',
+    ),
+    Hook(
+        "python/uqs/tests/test_stack_diagrams.py",
+        "        # flow segmentation's live jobs, removed with it\n"
+        '        "flow_segment_live1": "on demand, reads crypto_trade_markout; flow-segmentation.md'
+        ' has it",\n'
+        '        "flow_segment_stats1": "on demand, reads flow_segment_live; flow-segmentation.md'
+        ' has it",\n',
+    ),
     Hook(
         "docs/guides/connecting.md",
         "\nFlow segmentation's four tools only read: `uqs_segment_list`, `uqs_segment_show`\n"
@@ -208,7 +260,13 @@ def feature_paths(root: Path) -> set[str]:
     """Every file of the feature's own, and the job's, under `root`."""
     own = expand(root, FEATURE_FILES)
     files = {f for p in own for f in ([p] if p.is_file() else p.rglob("*"))}
-    return {f.relative_to(root).as_posix() for f in files} | set(JOB_FILES)
+    later = {rel for rels in AFTER_JOB.values() for rel in rels}
+    return (
+        {f.relative_to(root).as_posix() for f in files}
+        | set(JOB_FILES)
+        | set(EARLY_JOB_FILES)
+        | later
+    )
 
 
 def apply_hook(root: Path, hook: Hook) -> None:
@@ -249,16 +307,25 @@ def remove(root: Path, q: Path) -> None:
     where = python(root, q, "-c", "import uqs.paths; print(uqs.paths.repo_root())")
     require(where, "uqs's root")
     assert Path(where.output.strip().splitlines()[-1]) == root, "uqs would edit another tree"
+    for job in EARLY_JOBS:
+        remove_job(root, q, job)
     for path in expand(root, FEATURE_FILES):
         shutil.rmtree(path) if path.is_dir() else path.unlink()
     for hook in HOOKS:
         apply_hook(root, hook)
     for job in JOBS:
-        require(
-            python(root, q, "-m", "uqs", "job", "remove", job, "--yes", "--override",
-                   "even-if-edited", "--reason", "the flow segmentation removal drill (#3042)"),
-            f"uqs job remove {job}",
-        )  # fmt: skip
+        remove_job(root, q, job)
+        for rel in AFTER_JOB.get(job, ()):
+            (root / rel).unlink()
+
+
+def remove_job(root: Path, q: Path, job: str) -> None:
+    """`uqs job remove JOB` on the copy, written work and all."""
+    require(
+        python(root, q, "-m", "uqs", "job", "remove", job, "--yes", "--override",
+               "even-if-edited", "--reason", "the flow segmentation removal drill (#3042)"),
+        f"uqs job remove {job}",
+    )  # fmt: skip
 
 
 def check(root: Path, q: Path, scratch: Path) -> None:
@@ -302,7 +369,7 @@ def test_the_drills_manifest_matches_the_tree():
     """Every file and hook the drill removes is where it says, so a moved one fails here, fast."""
     for glob in FEATURE_FILES:
         assert list(REPO.glob(glob)), f"{glob} matches nothing"
-    for rel in JOB_FILES:
+    for rel in JOB_FILES + EARLY_JOB_FILES + sum(AFTER_JOB.values(), ()):
         assert (REPO / rel).is_file(), rel
     for hook in HOOKS:
         text = (REPO / hook.path).read_text()
@@ -321,6 +388,7 @@ def test_the_tree_without_flow_segmentation_loads_regenerates_and_passes(kdbx, t
     assert not (root / "src/etl/core/segment.q").exists()
     assert "flow_segment" not in (root / "src/etl/plant_tables.q").read_text()
     assert not (root / "src/etl/streaming/flow_segment_live.q").exists()
+    assert not any((root / rel).exists() for rel in EARLY_JOB_FILES + JOB_FILES)
 
 
 #: Another file made to depend on segmentation: by name, in a function only a call would

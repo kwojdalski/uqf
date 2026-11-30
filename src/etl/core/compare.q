@@ -161,6 +161,21 @@
     .[{[a;l] hopen (`$":",a,":",l;.qetl.compare.open_timeout)};(ep`address;login);
         {[a;e] "could not connect to ",a,": ",e}[ep`address]]}
 
+/ A program run on one tier behind a gateway: routed by TorQ's .gw.syncexec to the servers of that type (rdb, hdb), their answers
+/ joined, and logged as one query. The one place src/ sends a program down through a gateway, so the route and its log line are written
+/ once: a table's schema on the RDB here, and the other read-only commands' reads of a table across the tiers (#3061).
+/ @param h the gateway: a handle, or a function of one list standing in for one (a fixture)
+/ @param tier the server type, a symbol
+/ @param what what the program reads, for the log line
+/ @param program the program, as text: a TorQ tier `value`s it with its arguments (see the frontend's queries.py)
+/ @param args its arguments, a list
+/ @return what the tier's servers returned, joined
+/ @throws error when the gateway or a server refuses the call
+/ @eg .qetl.compare.on_tier[{[m] value m 1};`rdb;"a sum";"{[a;b] a+b}";1 2]  ->  3
+.qetl.compare.on_tier:{[h;tier;what;program;args]
+    .qetl.query.run[`channel`transport`target`describe!(`ipc;`gateway;.qetl.query.target_of h;{[w;unused_u] (`program;w)}[what]);
+        {[h;tier;program;args;unused_u] h(`.gw.syncexec;enlist[program],args;tier)}[h;tier;program;args]]}
+
 / What one side holds of a table: read through the stack's own contracts.
 / `h` is a handle, or a function of one list standing in for one (a fixture):
 / every read is `h (name; args...)`.
@@ -176,9 +191,8 @@
 /   sides lack the column)
 .qetl.compare.snapshot:{[h;tbl;req]
     none:`available`reason`exists`schema`rows`truncated`coverage`filter_absent!(1b;"";0b;([] c:`symbol$(); t:`char$());();0b;(::);`symbol$());
-    m:.[{[h;tbl] .qetl.query.run[`channel`transport`target`describe!(`ipc;`gateway;.qetl.query.target_of h;
-            {[tbl;unused_u] (`program;.qetl.compare.meta_program," on rdb, table ",string tbl)}[tbl]);
-            {[h;tbl;unused_u] h(`.gw.syncexec;(.qetl.compare.meta_program;tbl);`rdb)}[h;tbl]]};(h;tbl);{[e] (`failed;e)}];
+    m:.[{[h;tbl] .qetl.compare.on_tier[h;`rdb;.qetl.compare.meta_program," on rdb, table ",string tbl;.qetl.compare.meta_program;enlist tbl]};
+        (h;tbl);{[e] (`failed;e)}];
     if[(0h=type m) and `failed~first m; :none,`available`reason!(0b;"reading ",string[tbl],"'s schema failed: ",last m)];
     if[0=count m; :none];
     m:select c, t from 0!m;

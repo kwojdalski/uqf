@@ -37,7 +37,10 @@ BASE = 6050
 OMITTED: dict[str, dict[str, str]] = {
     "stack-topology.d2": {
         "demo_deals_feed1": "an on-demand example twin of deals_backfill1; it adds no new shape",
+        # flow segmentation's, removed with it (tests/qrun/test_segmentation_removal.py)
         "flow_segment_live1": "on demand, reads crypto_trade_markout; flow-segmentation.md has it",
+        "flow_segment_stats1": "on demand, reads flow_segment_live; flow-segmentation.md has it",
+        "hdb_flow_segment_stats_backfill1": "on demand, a twin; flow-segmentation.md has it",
     },
     "stack-dataflow.d2": {
         # which process writes which TABLE through the tickerplant: a bounded
@@ -51,7 +54,9 @@ OMITTED: dict[str, dict[str, str]] = {
         "demo_deals_feed1": "an on-demand example twin of deals_backfill1; it adds no new shape",
         "tap1": "subscribes and logs; it writes no table",
         "alert_sink1": "an outbound sink - reads fx_limit_breach, writes no table",
+        # flow segmentation's live jobs, removed with it
         "flow_segment_live1": "on demand, reads crypto_trade_markout; flow-segmentation.md has it",
+        "flow_segment_stats1": "on demand, reads flow_segment_live; flow-segmentation.md has it",
     },
 }
 

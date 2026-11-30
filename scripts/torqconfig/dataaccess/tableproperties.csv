@@ -23,6 +23,7 @@ proctype,tablename,primarytimecolumn,attributecolumn,instrumentcolumn,rolltimeof
 ,flow_segment,time,sym,sym,,,,
 ,flow_segment_drift,time,,,,,,
 ,flow_segment_live,time,sym,sym,,,,
+,flow_segment_stats,time,sym,sym,,,,
 ,fx_limit_breach,time,sym,sym,,,,
 ,fx_markout,time,sym,sym,,,,
 ,fx_markout_wide,time,sym,sym,,,,

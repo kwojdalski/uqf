@@ -18,25 +18,19 @@
 
 \d .
 
-/ Private: a symbol column as plain symbols, whether it arrived as symbols or enumerated (an HDB's sym, venue).
-/ @param x a symbol vector, an enumeration, or a general list of symbols
-/ @return symbol vector
-/ @eg .qpipe.transform.markout_routes.syms `a`b  ->  `a`b
-/ @private
-.qpipe.transform.markout_routes.syms:{[x] $[type[x] within 20 76h; value x; `symbol$x]}
-
 / Private: the domain's resolution of each EXECUTION, one row per execution, in order: the domain's resolve_at over each
 / distinct (sym; venue) when it has one, else resolve over each distinct sym. An input with no venue column (a
 / readiness callback handed bare syms) is resolved with a null venue.
 / @private
 .qpipe.transform.markout_routes.resolution_rows:{[domain;spec;exe]
-    / an HDB's sym is enumerated, and `symbol$ of an enumeration is a 'type: value gives its symbols
-    syms:.qpipe.transform.markout_routes.syms exe`sym;
+    / an HDB's sym is enumerated, and `symbol$ of an enumeration is a 'type: .qetl.mapped.plain decodes it first; the `symbol$ makes a
+    / general list of symbols (an empty one among them) a symbol vector
+    syms:`symbol$.qetl.mapped.plain exe`sym;
     if[0=count syms; :.qpipe.transform.markout_core.resolution[domain;spec;syms]];
     if[not `resolve_at in key domain;
         u:distinct syms;
         :.qpipe.transform.markout_core.resolution[domain;spec;u] u?syms];
-    venues:$[`venue in cols exe; .qpipe.transform.markout_routes.syms exe`venue; (count syms)#`];
+    venues:$[`venue in cols exe; `symbol$.qetl.mapped.plain exe`venue; (count syms)#`];
     / one key per (sym; venue), a symbol, so the pairs are found with a plain find
     k:`$(string syms),'"|",'string venues;
     i:(k?distinct k);

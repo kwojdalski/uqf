@@ -470,6 +470,33 @@ Online centroid updates (mini-batch k-means) are not built: live would stop
 equalling batch. If a daily refit and this measure are not enough, they would
 come back with every update stored as a snapshot.
 
+## Statistics: a job, live and re-derived (#3061)
+
+A segmentation's statistics are a job's summary, as every other summary in this
+framework is. `flow_segment_stats1` (`src/etl/streaming/flow_segment_stats.q`, a
+bars job) cuts `flow_segment_live`'s complete rows into five-minute intervals of
+the trade's `source_time` as they arrive, and publishes `flow_segment_stats`:
+per interval, model and configuration, one row (a cell) per segment, venue and
+sym, with its entities, trades and notional, its share of the interval's
+notional and entities, and the mean confidence and curve end, peak and retain.
+Only a complete row counts: it is `flow_segment`'s row for the same trade, so a
+trade is counted once however many prefixes were published for it. An interval
+closes a minute after it ends; a later row is dropped and logged, as for any
+bars job.
+
+`hdb_flow_segment_stats_backfill` is its bounded twin: it reads `flow_segment`
+from the HDB and re-derives a past window's cells with the same computation,
+`.qpipe.transform.segment_cells.cells` (`src/etl/transforms/segment_cells.q`),
+replacing the live job's cells under the cell's key. Live equals batch on the
+same trades - `tests/q/test_flow_segment_stats.q` feeds the demo assignment to
+both, and `tests/q/test_twins.q` holds every twin pair to its examples. Both
+processes are on demand and in no profile:
+
+```
+uqs --runtime crypto start crypto_trade_markout1 flow_segment_live1 flow_segment_stats1
+uqs job backfill hdb_flow_segment_stats_backfill --from 2026-09-17 --to 2026-09-18
+```
+
 ## Reading it back
 
 Four read-only `uqs` commands answer an analyst's questions about segmentation,
@@ -479,21 +506,27 @@ questions while q computes every number. Each makes one call to
 `.qetl.segment.tools` (`src/etl/core/segment_tools.q`) in a short-lived q that
 loads the tree, and prints what it returns:
 
-  | Tool (command)                                                              | Input                                                                           | Output                                                                                                                                                                                                                                  |
-  | ---                                                                         | ---                                                                             | ---                                                                                                                                                                                                                                     |
-  | `uqs_segment_list` (`uqs segment list`)                                     | none                                                                            | each segmentation's name, `config_id`, entity, features, window, model, label and input, how many models are stored for it, and the newest ten model ids                                                                                |
-  | `uqs_segment_show` (`uqs segment show SEGMENTATION`)                        | a window: `range_from`/`range_to`, `date` or `last`; `live_job`, `limit`, `hdb` | the window's entities, trades and notional; per segment its entities, notional, share of notional, mean confidence and mean `curve_end`, `curve_peak` and `curve_retain`; the same shares by venue and by sym; the models its rows name |
-  | `uqs_segment_model_show` (`uqs segment model show SNAPSHOT_ID`)             | a model id (`flow_model_...`)                                                   | the fit window and entity count, the segments with their labels, sizes and shares, the standardisation (mean, scale and weight per column) and the centroids in each column's own units                                                 |
-  | `uqs_segment_model_diff` (`uqs segment model diff SNAPSHOT_ID SNAPSHOT_ID`) | two model ids                                                                   | each segment of the first matched to the nearest centroid of the second, with the distance, both labels, whether the label changed and the share shift; the label shares compared whole; every centroid distance                        |
+  | Tool (command)                                                              | Input                                                                                       | Output                                                                                                                                                                                                                                                  |
+  | ---                                                                         | ---                                                                                         | ---                                                                                                                                                                                                                                                     |
+  | `uqs_segment_list` (`uqs segment list`)                                     | none                                                                                        | each segmentation's name, `config_id`, entity, features, window, model, label and input, how many models are stored for it, and the newest ten model ids                                                                                                |
+  | `uqs_segment_show` (`uqs segment show SEGMENTATION`)                        | a window: `range_from`/`range_to`, `date` or `last`; `limit`, `hdb`, `user`, `password_env` | the tiers read; the window's entities, trades and notional; per segment its entities, notional, share of notional, mean confidence and mean `curve_end`, `curve_peak` and `curve_retain`; the same shares by venue and by sym; the models its rows name |
+  | `uqs_segment_model_show` (`uqs segment model show SNAPSHOT_ID`)             | a model id (`flow_model_...`)                                                               | the fit window and entity count, the segments with their labels, sizes and shares, the standardisation (mean, scale and weight per column) and the centroids in each column's own units                                                                 |
+  | `uqs_segment_model_diff` (`uqs segment model diff SNAPSHOT_ID SNAPSHOT_ID`) | two model ids                                                                               | each segment of the first matched to the nearest centroid of the second, with the distance, both labels, whether the label changed and the share shift; the label shares compared whole; every centroid distance                                        |
 
-`show` reads the HDB this runtime writes, or the one `hdb` names:
-`flow_segment`, or with `live_job` the latest `flow_segment_live` row of each
-trade. It counts the rows made under the segmentation's current `config_id`, and
-reports rows made under another one as `other_config` rather than mixing them
-in. `model diff` measures distances in the first model's standardised, weighted
-space, the space it assigns in. It refuses two models fitted on different
-columns. A rule-based model has no centroids, so for it only the label shares
-are compared.
+`show` computes no statistic of its own: it reads the cells of
+`flow_segment_stats` whose interval starts in the window and sums them -
+entities, trades and notional add, and each mean is weighted by the cells'
+entities. It reads them through this machine's gateway (`user`, `password_env`),
+the way `uqs data diff` reaches it: the HDB's, and the RDB's stamped (`time`) on
+a day after the HDB's newest partition, so no cell is counted twice. With no
+stack running it reads the HDB this runtime writes, or the one `hdb` names,
+alone. `tiers` lists the tiers read (`["rdb", "hdb"]`, or `["hdb"]`) and
+`reason` says why one was not. It counts the cells made under the segmentation's
+current `config_id`, and reports the entities of cells made under another one as
+`other_config` rather than mixing them in. `model diff` measures distances in
+the first model's standardised, weighted space, the space it assigns in. It
+refuses two models fitted on different columns. A rule-based model has no
+centroids, so for it only the label shares are compared.
 
 What each refuses, by name:
 
@@ -503,15 +536,16 @@ What each refuses, by name:
 - a segmentation that is not registered, naming the ones that are;
 - an id that is not recorded, fails its digest, or names a snapshot that is not
   a fitted model;
-- a table the HDB does not hold yet.
+- a window for which no tier holds `flow_segment_stats` - start
+  `flow_segment_stats1`, or backfill it.
 
 None of them writes: the models are read from the snapshot store, digest
-checked, and the rows from the HDB.
+checked, and the cells from the RDB and the HDB.
 
 ## Checking it
 
 ```
-q tests/run_tests.q -files test_clusters.q,test_flow_segment.q,test_flow_segment_market.q,test_hdb_flow_segment_backfill.q,test_flow_segment_live.q,test_flow_segment_drift.q,test_flow_segment_tools.q,test_mapped_books.q
+q tests/run_tests.q -files test_clusters.q,test_flow_segment.q,test_flow_segment_market.q,test_hdb_flow_segment_backfill.q,test_flow_segment_live.q,test_flow_segment_drift.q,test_flow_segment_tools.q,test_flow_segment_stats.q,test_hdb_flow_segment_stats_backfill.q,test_twins.q,test_mapped_books.q
 uv run pytest tests/qrun/test_worked_examples.py -k "notebook or flow_segment"
 uv run pytest python/uqs/tests/test_segment_tools.py python/uqs/tests/test_segment_schedule.py
 ```
@@ -521,8 +555,13 @@ uv run pytest python/uqs/tests/test_segment_tools.py python/uqs/tests/test_segme
 It is a leaf - nothing else in the tree calls `.qetl.segment` - and removing it
 (the live job with the rest) is these steps, which
 [`tests/qrun/test_segmentation_removal.py`](../../tests/qrun/test_segmentation_removal.py)
-performs on a copy of the tree (`-m release`, about 40 seconds):
+performs on a copy of the tree (`-m release`, about two minutes):
 
+0. While the tree is whole, `uqs job remove hdb_flow_segment_stats_backfill`
+   (with `--override even-if-edited --reason TEXT`): the statistics' twin, its
+   source, test and example. It goes first because it is the twin of
+   `flow_segment_stats` and reads the `flow_segment` that
+   `hdb_flow_segment_backfill` defines.
 1. Delete its own files: `src/etl/core/segment.q` and the `segment_*.q` files it
    loads (`segment_market.q` and `segment_tools.q` among them),
    `src/etl/core/segmentations/`, `tests/q/test_flow_segment.q`,
@@ -536,24 +575,27 @@ performs on a copy of the tree (`-m release`, about 40 seconds):
    own tests: `.qetl.mapped.window_books` (`mapped_depth.q`) and
    `.qf.mkt.realised_vol`.
 2. Delete the hooks in shared files: the `\l src/etl/core/segment.q` line (and
-   its comment) in `src/etl/init.q`, `flow_segment`'s and `flow_segment_live`'s
-   six entries in `scripts/gates/policy/symbol_ids.py`, this guide's and
-   notebook 9's rows in `docs/guides/README.md` and
-   `scripts/examples/notebooks/README.md`; and the `uqs segment` commands'
-   import line in `python/uqs/src/uqs/cli/entry.py`, their four cases in
-   `python/uqs/tests/test_json_stdout.py`, their positional's word
-   (`SEGMENTATION`) in `python/uqs/tests/test_cli_conventions.py`, and the
-   paragraph naming their tools in `docs/guides/connecting.md`. With the
-   commands gone, `uqs-mcp` has no segmentation tool: its tools are derived from
-   the commands.
-3. `uqs job remove hdb_flow_segment_backfill` and then
-   `uqs job remove flow_segment_live`, each with
+   its comment) in `src/etl/init.q`, the eight entries of `flow_segment`,
+   `flow_segment_live`, `flow_segment_drift` and `flow_segment_stats` in
+   `scripts/gates/policy/symbol_ids.py`, this guide's and notebook 9's rows in
+   `docs/guides/README.md` and `scripts/examples/notebooks/README.md`; and the
+   `uqs segment` commands' import line in `python/uqs/src/uqs/cli/entry.py`,
+   their four cases in `python/uqs/tests/test_json_stdout.py`, their
+   positional's word (`SEGMENTATION`) in
+   `python/uqs/tests/test_cli_conventions.py`, and the paragraph naming their
+   tools in `docs/guides/connecting.md`. With the commands gone, `uqs-mcp` has
+   no segmentation tool: its tools are derived from the commands.
+3. `uqs job remove hdb_flow_segment_backfill`,
+   `uqs job remove flow_segment_stats` - then delete its shared transform,
+   `src/etl/transforms/segment_cells.q`, which `uqs job remove` does not take -
+   and `uqs job remove flow_segment_live`, each with
    `--override even-if-edited --reason TEXT`: the worker, its source, test and
-   example; the live job and its test; the `flow_segment_live`,
-   `flow_segment_drift` and `flow_segment` tables with their `expected` entries
-   and catalog lines, then the regeneration of the plant schema, the operational
-   docs, the q facts, getdata's table list and the contract surface. The
-   process's port row stays: `process_ports.csv` is append-only.
+   example; the statistics job and its test; the live job and its test; the
+   `flow_segment_live`, `flow_segment_drift`, `flow_segment_stats` and
+   `flow_segment` tables with their `expected` entries and catalog lines, then
+   the regeneration of the plant schema, the operational docs, the q facts,
+   getdata's table list and the contract surface. The process's port row stays:
+   `process_ports.csv` is append-only.
 4. Rewrite the prose it lists as still naming the job (the stack and services
    pages); `tests/q/coverage_map.txt` catches up on the next coverage run.
 

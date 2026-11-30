@@ -83,4 +83,9 @@ UNPROFILED: dict[str, str] = {
         "arrive, from the stored model - started by hand next to "
         "crypto_trade_markout1, never with the stack"
     ),
+    "flow_segment_stats1": (
+        "on demand: it rolls flow_segment_live's complete rows into interval "
+        "statistics - started by hand next to flow_segment_live1, never with "
+        "the stack"
+    ),
 }

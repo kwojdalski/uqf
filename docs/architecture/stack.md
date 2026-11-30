@@ -9,16 +9,17 @@ uqf's own additions (`fxfeed1`, `fxorderbookfeed1`, `widefeed1`, `cross1`,
 `superbook1`, `arbitrage1`, `crossarb1`, `crypto_markout1`, `alert_sink1`,
 `last_value1`, `exec_bars1`, `crypto_book_1s1`, `order_quality1`, `fxmarkout1`,
 `fxmarkoutwide1`, `order_outcomes1`, `book_liquidity_1m1`, `demo_deals_feed1`,
-`crypto_trade_markout1`, `reference_price1`, `flow_segment_live1`), and sixteen
-bounded backfill processes (`deals_backfill1`, `events_backfill1`,
-`upstream_backfill1`, `duckdb_deals_backfill1`, `hdb_transfer_backfill1`,
-`hdb_exec_bars_backfill1`, `hdb_crypto_book_backfill1`,
-`hdb_order_quality_backfill1`, `hdb_book_liquidity_1m_backfill1`,
-`hdb_fx_markouts_backfill1`, `hdb_fx_markout_wide_backfill1`,
-`hdb_crypto_markout_backfill1`, `eq_fills_backfill1`,
-`hdb_crypto_trade_markout_backfill1`, `hdb_flow_segment_backfill1`,
-`hdb_reference_price_backfill1`). Declared is not the same as running here - see
-[what starts with the stack](#what-starts-and-why-not-all-of-it).
+`crypto_trade_markout1`, `reference_price1`, `flow_segment_live1`,
+`flow_segment_stats1`), and seventeen bounded backfill processes
+(`deals_backfill1`, `events_backfill1`, `upstream_backfill1`,
+`duckdb_deals_backfill1`, `hdb_transfer_backfill1`, `hdb_exec_bars_backfill1`,
+`hdb_crypto_book_backfill1`, `hdb_order_quality_backfill1`,
+`hdb_book_liquidity_1m_backfill1`, `hdb_fx_markouts_backfill1`,
+`hdb_fx_markout_wide_backfill1`, `hdb_crypto_markout_backfill1`,
+`eq_fills_backfill1`, `hdb_crypto_trade_markout_backfill1`,
+`hdb_flow_segment_backfill1`, `hdb_reference_price_backfill1`,
+`hdb_flow_segment_stats_backfill1`). Declared is not the same as running here -
+see [what starts with the stack](#what-starts-and-why-not-all-of-it).
 
 Five more processes exist only when a sidecar bundle is installed, because each
 is tied to one outside system: `databento1` and `databento_backfill1`
@@ -181,7 +182,10 @@ window's trades to a segment, and writes one row per trade into `flow_segment`.
 arrive - from the newest model that has been stored, over the horizons that have
 come in - and publishes `flow_segment_live` when a trade's segment is first
 known, when it changes, and when its curve completes. On demand, in no profile;
-the `crypto` runtime has it.
+the `crypto` runtime has it. `flow_segment_stats1` (#3061) rolls its complete
+rows into `flow_segment_stats`, five-minute bars of each segment's share by
+model, venue and sym, and `hdb_flow_segment_stats_backfill1` is its bounded twin
+over the HDB's `flow_segment`. Both on demand, in no profile.
 
 `reference_price1` publishes `reference_price` (#3009): for every definition
 declared with `.qetl.refprice.define`, one row per instant its time-regime rules
