@@ -27,16 +27,18 @@
 / .u.upd stamps `time` in UTC, and the source's own stamps are UTC.
 .qpipe.source.hdb_flow_segment_stats.tz:`UTC
 
-/ The window's flow_segment rows, from the HDB. Parameterised, half-open on source_time; the partitions a day either side first.
+/ The window's flow_segment rows, from the HDB. Parameterised, half-open on source_time; the partitions a day either side first. The
+/ partitions' enumerated symbols are decoded on the HDB, so the rows arrive as plain symbols however the handle carries an enumeration.
 / @param h an open handle to the HDB
 / @param range_from inclusive lower bound
 / @param range_to exclusive upper bound
 / @return the rows, by source_time
 .qpipe.source.hdb_flow_segment_stats.query:{[h;range_from;range_to]
     .qetl.source.ipc[h;{[from_ts;to_ts]
-        `source_time xasc select source_time, venue, sym, segment, label, confidence, n_trades, notional, curve_end, curve_peak,
+        r:`source_time xasc select source_time, venue, sym, segment, label, confidence, n_trades, notional, curve_end, curve_peak,
             curve_retain, model_id, config_id from `flow_segment
-            where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts
+            where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts;
+        flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r
       };range_from;range_to]}
 
 / Four trades of model m: three in the 10:00 interval (two of segment 0 on venue a, one of segment 1 on venue b) and one exactly at

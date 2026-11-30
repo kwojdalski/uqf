@@ -2,7 +2,8 @@
 / .
 / The worker runs on its source's fixture (no credential): the cells of a window land in flow_segment_stats under the cell's key, a
 / cell's `time` is its interval's end and windows are cleared on bar_start, so a second window's replace keeps the first's cells, and a
-/ range not cut to the interval is refused. That its cells are the live job's is test_flow_segment_stats.q's and test_twins.q's.
+/ range not cut to the interval is refused. Its source's query is run against a stand-in HDB: the window's rows, half-open, from the
+/ partitions around it, its enumerations decoded. That its cells are the live job's is test_flow_segment_stats.q's and test_twins.q's.
 / .
 / Part of flow segmentation, and removed with it (tests/qrun/test_segmentation_removal.py).
 
@@ -46,3 +47,35 @@
     d:.qetl.job.bounded.def `hdb_flow_segment_stats_backfill;
     .qunit.assertEquals[d`window_column;`bar_start;"windows are cleared on the interval's start"];
     .qunit.assertEquals[d`target_key;`bar_start`model_id`config_id`segment`label`venue`sym;"a cell's key"]};
+
+/ --- the source's query, against a stand-in HDB ----------------------------------------------------------------------------------------
+
+/ A handle standing in for the HDB's: what the query sent, then run here, as the HDB would run it.
+.qt.qpipe.job.hdb_flow_segment_stats_backfill.sent:()
+.qt.qpipe.job.hdb_flow_segment_stats_backfill.hdb:{[msg] .qt.qpipe.job.hdb_flow_segment_stats_backfill.sent,:enlist 1_msg; value msg}
+
+/ The HDB's flow_segment as it holds it: date-partitioned (the day a row was written, which may be the day after its trade), venue and
+/ label enumerated. Five trades: one before the window, one AT its start, two inside (one written the next day), one AT its end.
+.qt.qpipe.job.hdb_flow_segment_stats_backfill.with_hdb:{[f]
+    had:$[`flow_segment in key `.; (1b;get `flow_segment); (0b;::)];
+    f0:.qpipe.source.hdb_flow_segment_stats.fixture[];
+    r:5#f0,f0;
+    r:update source_time:2026.09.17D09:59:59 2026.09.17D10:00:00 2026.09.17D10:30:00 2026.09.17D10:59:59 2026.09.17D11:00:00,
+        notional:1 2 3 4 5f from r;
+    `.qt.qpipe.job.hdb_flow_segment_stats_backfill.domain set distinct r[`venue],r`label;
+    r:update venue:`.qt.qpipe.job.hdb_flow_segment_stats_backfill.domain$venue, label:`.qt.qpipe.job.hdb_flow_segment_stats_backfill.domain$label from r;
+    `flow_segment set `date xcols update date:2026.09.17 2026.09.17 2026.09.17 2026.09.18 2026.09.17 from r;
+    `.qt.qpipe.job.hdb_flow_segment_stats_backfill.sent set ();
+    out:@[f;::;{[e] `threw,e}];
+    $[first had; `flow_segment set last had; ![`.;();0b;enlist `flow_segment]];
+    out}
+
+.qt.qpipe.job.hdb_flow_segment_stats_backfill.test_the_query_reads_the_window_half_open_and_decoded:{[t]
+    r:.qt.qpipe.job.hdb_flow_segment_stats_backfill.with_hdb {
+        .qpipe.source.hdb_flow_segment_stats.query[.qt.qpipe.job.hdb_flow_segment_stats_backfill.hdb;2026.09.17D10:00:00;2026.09.17D11:00:00]};
+    .qunit.assertEquals[count .qt.qpipe.job.hdb_flow_segment_stats_backfill.sent;1;"one query"];
+    .qunit.assertEquals[.qt.qpipe.job.hdb_flow_segment_stats_backfill.sent 0;(2026.09.17D10:00:00;2026.09.17D11:00:00);"over the window itself"];
+    .qunit.assertEquals[r`notional;2 3 4f;"from is in, to is out - and the row written the next day is read"];
+    .qunit.assertEquals[cols r;.qpipe.source.hdb_flow_segment_stats.columns;"the source's columns, no date"];
+    .qunit.assertEquals[type each r`venue`label;11 11h;"the enumerations arrive as plain symbols"];
+    .qunit.assertTrue[.qetl.source.validate[`hdb_flow_segment_stats;r];"the live rows satisfy the source's contract"]};
