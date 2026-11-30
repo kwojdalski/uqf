@@ -1659,19 +1659,37 @@ qf.mkt,vol_bars,function,2,w width
 qf.mkt,vol_bipower,function,2,w p
 qf.mkt,vol_clock_defaults,dict,,
 qf.mkt,vol_columns,value,,
+qf.mkt,vol_ewma,function,2,w p
+qf.mkt,vol_garch,function,2,w p
+qf.mkt,vol_garch_fit,function,2,history p
 qf.mkt,vol_garman_klass,function,2,w p
+qf.mkt,vol_gjr,function,2,w p
+qf.mkt,vol_gjr_fit,function,2,history p
 qf.mkt,vol_grid,function,2,w step
 qf.mkt,vol_grid_defaults,dict,,
 qf.mkt,vol_grid_span,function,4,w start end step
+qf.mkt,vol_har,function,2,w p
+qf.mkt,vol_har_fit,function,2,history p
+qf.mkt,vol_hawkes,function,2,w p
+qf.mkt,vol_hawkes_fit,function,2,history p
 qf.mkt,vol_hl_range_bps,function,2,w p
 qf.mkt,vol_inputs,value,,
 qf.mkt,vol_jump,function,2,w p
+qf.mkt,vol_kalman,function,2,w p
+qf.mkt,vol_kalman_fit,function,2,history p
+qf.mkt,vol_kalman_mean,value,,
+qf.mkt,vol_kalman_var,value,,
 qf.mkt,vol_kernel,function,2,w p
 qf.mkt,vol_kinds,value,,
 qf.mkt,vol_measure,function,3,name w p
 qf.mkt,vol_measures,dict,,
 qf.mkt,vol_medrv,function,2,w p
 qf.mkt,vol_minrv,function,2,w p
+qf.mkt,vol_ml_files,value,,
+qf.mkt,vol_ml_loaded_from,value,,
+qf.mkt,vol_ml_require,function,1,who
+qf.mkt,vol_ml_root,value,,
+qf.mkt,vol_model_keys,dict,,
 qf.mkt,vol_params,function,3,name w p
 qf.mkt,vol_parkinson,function,2,w p
 qf.mkt,vol_pi,value,,

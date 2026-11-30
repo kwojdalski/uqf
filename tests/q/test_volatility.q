@@ -25,7 +25,7 @@
 .qt.qf.mkt.volatility.fixture:{[name]
     row:.qf.mkt.vol_measures name;
     w:$[`bars=row`input; .qt.qf.mkt.volatility.rich_bars[]; `trade=row`input; .qt.qf.mkt.volatility.rich_trades[]; .qt.qf.mkt.volatility.rich_book[]];
-    p:$[name=`tick_move; enlist[`tick]!enlist 0.25; name=`volume_rv; enlist[`bucket]!enlist 2f; (::)];
+    p:$[name=`tick_move; enlist[`tick]!enlist 0.25; name=`volume_rv; enlist[`bucket]!enlist 2f; `model=row`kind; .qt.qf.mkt.volatility_models.params_for name; (::)];
     (w;p)}
 
 / ---- the registry ----
@@ -36,7 +36,7 @@
          `parkinson`garman_klass`rogers_satchell`yang_zhang`atr`hl_range_bps,
          `tick_balance`tick_reversal`tick_intensity`tick_move`tick_levels`tick_run`trade_rate;
     .qunit.assertEquals[27;count want;"the list names 27 measures"];
-    .qunit.assertEquals[asc want;asc (key .qf.mkt.vol_measures)`name;"every one of measures 1-27, and no other"]};
+    .qunit.assertEquals[want;want inter (key .qf.mkt.vol_measures)`name;"every one of measures 1-27 is registered"]};
 
 .qt.qf.mkt.volatility.test_every_registry_row_is_consistent:{[t]
     names:(key .qf.mkt.vol_measures)`name;

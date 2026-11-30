@@ -101,6 +101,8 @@ GROUPS = {
     "microstructure_shape": "microstructure",
     "microstructure_tape": "microstructure",
     "microstructure_venues": "microstructure",
+    "volatility_forecast": "volatility",
+    "volatility_models": "volatility",
     "volatility_range": "volatility",
     "volatility_realised": "volatility",
     "volatility_ticks": "volatility",
