@@ -83,6 +83,8 @@
         "(` sv (.Q.par[d;2026.09.17;`crypto_trade_markout]),`) set .Q.en[d;m];";
         "(` sv (.Q.par[d;2026.09.18;`crypto_trade_markout]),`) set .Q.en[d;0#m];";
         "system \"l ",root,"/hdb\";";
+        / under q-coverage the function's text calls the run's hit counters; the child has none, so it gets ones that count nothing
+        ".cov.l:{[i]};.cov.bs:{[i]};.cov.b:{[i;v] v};";
         "f:",string[.qpipe.source.hdb_flow_segment.newest_rows],";";
         "hsym[`$\"",root,"/out\"] set f `crypto_trade_markout;";
         "exit 0");
