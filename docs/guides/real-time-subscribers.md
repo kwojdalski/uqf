@@ -22,8 +22,8 @@ all.
   | Runtime  | `sctp1` (base + 15) | `gateway1` (base + 7) |
   | -------- | ------------------- | --------------------- |
   | `uqf`    | `6065`              | `6057`                |
-  | `crypto` | `6265`              | `6257`                |
-  | `fx`     | `6365`              | `6357`                |
+  | `crypto` | `6465`              | `6457`                |
+  | `fx`     | `6665`              | `6657`                |
 
 `--base-port` moves both, as it moves every process.
 
@@ -39,7 +39,7 @@ refused.
 Call `.u.sub` synchronously, once per table, with `` ` `` for every symbol:
 
 ```q
-h:hopen `:localhost:6265:rts:rts
+h:hopen `:localhost:6465:rts:rts
 h(".u.sub";`crypto_markout;`)
 / (`crypto_markout; empty table with the schema)
 ```
@@ -63,7 +63,7 @@ de-duplicate on the table's identity columns (for `crypto_markout`, `venue`,
 `fill_id`, `horizon`, `kind` and `step`).
 
 ```q
-g:hopen `:localhost:6257:rts:rts
+g:hopen `:localhost:6457:rts:rts
 g(`.dataaccess.getdata;`tablename`starttime`endtime!(`crypto_markout;.z.p-0D00:05;.z.p))
 ```
 

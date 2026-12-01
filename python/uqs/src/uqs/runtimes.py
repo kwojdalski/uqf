@@ -47,6 +47,8 @@ class Runtime:
     #: plus its offset (scripts/processes/process_ports.csv). Each runtime's
     #: span of ports is clear of every other's, so two runtimes run side by
     #: side with no flags (#761); `--base-port` still moves one anywhere.
+    #: The smallest gap between two base ports is registry.PORT_SPAN, the
+    #: offsets one runtime may hand out - 200 since #3069.
     base_port: int
     #: Which of this tree's pipelines a runtime with `pipelines` has: None
     #: for every one, or a profile's name for that profile's processes and
@@ -143,7 +145,7 @@ RUNTIMES: dict[str, Runtime] = {
             data_dir="uqs-torq",
             pipelines=False,
             overlays=False,
-            base_port=6150,
+            base_port=6250,
             profiles=("essential", "feed", "full"),
         ),
         Runtime(
@@ -152,7 +154,7 @@ RUNTIMES: dict[str, Runtime] = {
             data_dir="uqs-peachq",
             pipelines=False,
             overlays=False,
-            base_port=6450,
+            base_port=6850,
             profiles=("capture",),
             interpreter="peachq",
         ),
@@ -162,7 +164,7 @@ RUNTIMES: dict[str, Runtime] = {
             data_dir="uqs-crypto",
             pipelines=True,
             overlays=True,
-            base_port=6250,
+            base_port=6450,
             profile="crypto",
             profiles=("crypto", "essential"),
         ),
@@ -172,7 +174,7 @@ RUNTIMES: dict[str, Runtime] = {
             data_dir="uqs-fx",
             pipelines=True,
             overlays=True,
-            base_port=6350,
+            base_port=6650,
             profile="fx",
             profiles=("essential", "fx"),
         ),
@@ -183,7 +185,7 @@ RUNTIMES: dict[str, Runtime] = {
             data_dir="uqs-peachq-etl",
             pipelines=True,
             overlays=True,
-            base_port=6550,
+            base_port=7050,
             profile="capture",
             profiles=("capture",),
             interpreter="peachq",

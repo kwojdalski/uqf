@@ -86,7 +86,7 @@ DIR=/tmp/uqf-kafka-example-xxxx
 uqs --runtime peachq-etl runtime prepare --bundle sidecars/kafka_crypto_example
 uqs --runtime peachq-etl start --profile capture
 uqs --runtime peachq-etl start cryptotrades1
-uqs --runtime peachq-etl status        # the stp1 and rdb1 ports (6550 and 6552 here)
+uqs --runtime peachq-etl status        # the stp1 and rdb1 ports (7050 and 7052 here)
 #   on a KDB-X host: uqs job install sidecars/kafka_crypto_example --yes, then
 #   uqs start --profile essential and uqs start cryptotrades1
 
@@ -109,7 +109,7 @@ that depend on it print SKIP, so one broken stage is one line of cause:
 PASS  library                  confluent-kafka 2 on librdkafka 2.16.0
 PASS  bootstrap                127.0.0.1:50199 answered: 1 broker(s), topics example.crypto.trades, example.crypto.trades.b
 PASS  advertised               advertised 127.0.0.1:50199 resolve and accept connections (bootstrap was 127.0.0.1:50199)
-PASS  rdb                      RDB :6552 answers; crypto_trade has 0 rows and the declared types
+PASS  rdb                      RDB :7052 answers; crypto_trade has 0 rows and the declared types
 PASS  fresh                    topics are empty and the RDB tables hold nothing
 PASS  publish                  29 records acknowledged by the broker (24 valid, 5 invalid) across 3 topic-partitions; an acknowledgement is not an fsync
 PASS  feed_started             python feed started in group uqf-example-g1
