@@ -592,11 +592,12 @@ def test_an_acquire_that_waits_reports_the_wait_and_records_its_operation(hdb, q
         hdb_migrate._run_lock_script(
             hdb, q, env, "acquire", hdb.repo_root, hdb.hdb_dir, wait_s=0, op="a holder"
         )
-        # the planted lock names the sleeper, not this test, as its holder
+        # the planted hold - the root lock and the sym mutex - names the sleeper, not this test
         lock = hdb.hdb_dir.with_name(hdb.hdb_dir.name + ".write.lock")
-        owner = json.loads((lock / "owner").read_text())
-        owner["pid"] = holder.pid
-        (lock / "owner").write_text(json.dumps(owner) + "\n")
+        for held in (lock, hdb.hdb_dir.with_name(hdb.hdb_dir.name + ".write.sym")):
+            owner = json.loads((held / "owner").read_text())
+            owner["pid"] = holder.pid
+            (held / "owner").write_text(json.dumps(owner) + "\n")
         hdb_migrate._write_lock(hdb, q, env, "acquire", wait_s=30, op="uqs data compress")
     finally:
         holder.kill()

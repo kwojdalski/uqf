@@ -45,7 +45,8 @@
 / claim is removed by the next process to decide under the root lock. What one process holds never blocks
 / what it takes next: its own claims are not counted against it.
 / .
-/ TorQ's own end of day takes neither (step 3 of #3076).
+/ TorQ's own writes in a stack uqs runs are fenced in by scripts/processes/uqs_hdb_fence.q: a WDB savedown
+/ holds the sym mutex, and the end-of-day sort, merge and reload hold the root exclusively.
 
 \d .
 
@@ -189,14 +190,15 @@
     if[not first r; 'last r];
     last r}
 
-/ Take a root exclusively for a holder: its write lock, then the end of every other holder's claim.
+/ Take a root exclusively for a holder: its write lock, then the end of every other holder's claim, then
+/ the sym mutex - which TorQ's WDB takes for its savedowns without any claim (uqs_hdb_fence.q).
 / @param root the HDB root, a file symbol
-/ @param wait the longest to wait for both, a timespan
+/ @param wait the longest to wait for all three, a timespan
 / @param pid the holder
 / @return the root lock's path
-/ @throws error when either is not had within the wait, naming the holder in the way; the root lock is
-/   given back first
-/ @eg .qetl.job.bounded.state.release_lock_at[;.z.i] .qetl.io.exclusive_take[`:/tmp/uqf_eg_claims/hdb;0D;.z.i]  ->  1b
+/ @throws error when one is not had within the wait, naming the holder in the way; what was taken is given
+/   back first
+/ @eg {[r] .qetl.io.exclusive_take[r;0D;.z.i]; .qetl.io.exclusive_give[r;.z.i]} `:/tmp/uqf_eg_excl  ->  1b
 .qetl.io.exclusive_take:{[root;wait;pid]
     gate:.qetl.io.hdb_lock root;
     w:(.z.p;.z.p+wait;0Np);
@@ -210,7 +212,37 @@
         w:.[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`waiting;first in_way;w);w];
         system"sleep 0.05"];
     .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`took;gate;w);::];
+    @[.qetl.job.bounded.state.take_lock_at[.qetl.io.hdb_sym_lock root;;pid];0D|(w 1)-.z.p;
+        {[g;e] .qetl.job.bounded.state.rm_lock g; 'e}[gate]];
     gate}
+
+/ Give up what exclusive_take took for pid: the sym mutex, then the root lock. Either already gone is not
+/ an error; either held by another is, and is left in place.
+/ @param root the HDB root
+/ @param pid the holder it was taken for
+/ @return 1b when the root lock was removed by this call
+/ @eg .qetl.io.exclusive_give[`:/tmp/uqf_eg_claims/nothing_held;.z.i]  ->  0b
+.qetl.io.exclusive_give:{[root;pid]
+    .qetl.job.bounded.state.release_lock_at[.qetl.io.hdb_sym_lock root;pid];
+    .qetl.job.bounded.state.release_lock_at[.qetl.io.hdb_lock root;pid]}
+
+/ Run f . args holding the root exclusively, waiting up to `wait` - at once when this process already does.
+/ @param root the HDB root
+/ @param wait the longest to wait, a timespan
+/ @param f the function
+/ @param args its arguments, a list
+/ @return what f returns
+/ @throws what f throws, after the hold is given up; or the hold's own error after the wait
+/ @eg .qetl.io.exclusively[`:/tmp/uqf_eg_claims/hdb;0D;{x+1};enlist 1]  ->  2
+.qetl.io.exclusively:{[root;wait;f;args]
+    if[(g:`$.qetl.io.hdb_lock root) in .qetl.io.holding; :f . args];
+    .qetl.io.exclusive_take[root;wait;.z.i];
+    .qetl.io.holding,:g;
+    r:@[{[fa] (1b;(fa 0) . fa 1)};(f;args);{[e] (0b;e)}];
+    .qetl.io.holding:.qetl.io.holding except g;
+    .qetl.io.exclusive_give[root;.z.i];
+    if[not first r; 'last r];
+    last r}
 
 / The sym file's mutex, beside the root lock.
 / @param root the HDB root, a file symbol
@@ -226,6 +258,16 @@
 / @return what f returns
 / @throws what f throws, after the mutex is given up; or the mutex's error after .qetl.io.hdb_lock_wait
 / @eg .qetl.io.sym_locked[`:/tmp/uqf_eg_claims/hdb;{x+1};enlist 1]  ->  2
-.qetl.io.sym_locked:{[root;f;args]
+.qetl.io.sym_locked:{[root;f;args] .qetl.io.sym_locked_for[root;.qetl.io.hdb_lock_wait;f;args]}
+
+/ sym_locked, waiting up to `wait`: for TorQ's savedowns (uqs_hdb_fence.q), which wait longer than a uqf
+/ writer before they fail.
+/ @param root the HDB root
+/ @param wait the longest to wait, a timespan
+/ @param f the function
+/ @param args its arguments, a list
+/ @return what f returns
+/ @eg .qetl.io.sym_locked_for[`:/tmp/uqf_eg_claims/hdb;0D;{x+1};enlist 1]  ->  2
+.qetl.io.sym_locked_for:{[root;wait;f;args]
     if[(`$.qetl.io.hdb_lock root) in .qetl.io.holding; :f . args];
-    .qetl.job.bounded.state.with_lock_at[.qetl.io.hdb_sym_lock root;.qetl.io.hdb_lock_wait;f;args]}
+    .qetl.job.bounded.state.with_lock_at[.qetl.io.hdb_sym_lock root;wait;f;args]}
