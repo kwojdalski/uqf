@@ -57,6 +57,15 @@ any **Severity:** line in the body; `priority:high|medium|low` for an idea or
 chore. A severity written only in the body is not enough: the triage skills pick
 work by label.
 
+## Spell in US English
+
+Use US spelling in everything you write here, including code, names, columns,
+flags, JSON keys, messages, docs and commit text: `normalize`, `realized`,
+`initialize`, `optimize`, `behavior`, `color`, `center`, `license`. A user
+guesses an API name by its sibling. `.qf.port.unrealized_pnl` beside
+`.qf.exec.unrealised` makes one of them unfindable. When you touch older British
+spelling, fix it. For a public name, that is a rename with its call sites.
+
 ## Each check runs in one place
 
 Hooks are targeted; a pull request's CI runs the gates and attestation, and
