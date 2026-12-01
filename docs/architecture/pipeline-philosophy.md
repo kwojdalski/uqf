@@ -112,12 +112,8 @@ one cannot.
 Prose cannot be generated, so it is checked instead --- the split settled:
 generate what is mechanical, check what is not. `check.py doc-references` reads
 every living document and confirms that each `.q*` function it names exists, and
-that any call it shows passes no more arguments than the function takes. The
-gate's first run found two references left behind by renames: a design note
-citing `.qf.mkt.require_sorted_tape` (the function is `require_tape`) and an
-agent citing `.qetl.coerce.coerce` (it is `coerce_column`). Neither was caught
-by anything else, because a name that appears in no generated artifact has
-nothing to disagree with.
+that any call it shows passes no more arguments than the function takes: a name
+that appears in no generated artifact has nothing else to disagree with.
 
 The same reflex applies to borrowed values. The orchestrator extends
 `monitor1`'s subscription list by *parsing the vendored list and appending to
@@ -134,9 +130,7 @@ the first read that would depend on it:
   report as covered for all.
 - `.qetl.job.bounded.advanced_to` refuses a cursor that would stand still or
   move backwards, because a run's progress cursor is what tells a stuck run from
-  a finished one. (It used to be `plan`'s lower bound as well, which made a
-  restatement behind the cursor unreachable; coverage decides what to plan now,
-  and the cursor tracks progress within a run.)
+  a finished one. Coverage, not the cursor, decides what to plan.
 - `.qetl.job.bounded.define` refuses two workers declaring the same dataset
   *and* partition, because their coverage rows would then be indistinguishable,
   and refuses a worker that supplies its own `ns`, because the namespace is
@@ -147,7 +141,7 @@ the first read that would depend on it:
 Each refusal names a specific failure it prevents. A guard whose comment cannot
 name one is usually guarding nothing.
 
-### Bounded windows are `[start, end)`, everywhere (#2055)
+### Bounded windows are `[start, end)`, everywhere
 
 One contract for every bounded request: `ts >= start` and `ts < end`. Adjacent
 requests `[a, b)` and `[b, c)` then compose without a gap and without the row at
@@ -253,12 +247,12 @@ whose *type* changes, or that is *renamed*, needs an explicit offline migration:
 casts, validates its staged rows against the current declaration, then exchanges
 the table directories atomically. It retains the old directory as a rollback
 copy. An unmapped source column or a cast that loses values is refused before
-the exchange. The migration holds the HDB writer's lock, taken through q
+the exchange. The migration holds the HDB exclusively, taken through q
 ([`scripts/hdb/lock.q`](../../scripts/hdb/lock.q)) in the migration's own name,
-so a migration killed mid-way leaves a lock the next backfill breaks. The stack
+so a migration killed mid-way leaves a hold the next writer breaks. The stack
 must still be stopped, because its HDB processes map the table being replaced;
-its end of day waits for the migration's hold (#3076). Segmented HDBs still
-require an operator migration outside this command.
+its end of day waits for the migration's hold. Segmented HDBs still require an
+operator migration outside this command.
 
 ## 8. Authority is split, and written down
 
@@ -311,8 +305,8 @@ under one abstraction would give every instance a lifecycle half of which is
 null. The instance namespace is derived from the name in both (`.qpipe.job.x`,
 `.qpipe.job.x`), and an instance file is its own logic plus one declaration: on
 the bounded side `define` stamps the inherited lifecycle methods into the
-namespace (#227), on the streaming side the declaration carries the callbacks
-and the runner wires only `publish`.
+namespace, on the streaming side the declaration carries the callbacks and the
+runner wires only `publish`.
 
 **Nothing under `src/etl/` knows TorQ exists**. That is what lets a worker or
 job load in a plain q process and be tested with a recorder in place of a
@@ -320,11 +314,9 @@ tickerplant. The one namespace allowed to know TorQ is `.qtorq`
 (`scripts/processes/torq_pipeline.q`), the adapter: find the tickerplant, open
 the access-listed handle, reshape rows for `.u.upd`, trap a timer so it is not
 silently deactivated. It is called by the runners and by nothing in `src/`. The
-arrow points one way --- `src/` never reaches into `scripts/` --- and the day it
-pointed the other way the symptom was a try-with-fallback around
-`.qtorq.status_dir` in `backfill_state.q`, guarding against a namespace that
-might not be loaded (#229). A dependency you have to guard against being absent
-is a dependency pointing the wrong way.
+arrow points one way --- `src/` never reaches into `scripts/` --- and a
+dependency you have to guard against being absent is a dependency pointing the
+wrong way.
 
 What both halves share and the outside world reads --- the status file the
 Airflow sensor and the frontend poll --- lives in `core/status.q`
@@ -337,15 +329,14 @@ not reference a declaring namespace (§9), nothing under `src/etl/` may referenc
 (`.lg`) is read only in `core/log.q`, connected services (`.servers`) only in
 `core/worker_runtime.q`, and the process name (`.proc`) only in `core/run.q`'s
 `.qetl.run.proc_name`. Every other file goes through those, so where the ETL
-asks TorQ, and what it does when TorQ is absent, is decided once per facility
-(#619).
+asks TorQ, and what it does when TorQ is absent, is decided once per facility.
 
 ## 11. A unit has one owner of its end
 
-`--once` (#2798) runs one unit of a job and leaves: one poll, one timer cycle,
-one input batch, one planned window, or one reaction under its parent. What a
-unit is depends on the job's kind, and *who ends the process* does not: it is
-always the framework's runner for that kind (`.qetl.job.stream.once`,
+`--once` runs one unit of a job and leaves: one poll, one timer cycle, one input
+batch, one planned window, or one reaction under its parent. What a unit is
+depends on the job's kind, and *who ends the process* does not: it is always the
+framework's runner for that kind (`.qetl.job.stream.once`,
 `.qetl.job.bounded.once`), and never the job. A job that wrote its own one-shot
 loop would be one more place for the contract to drift, so
 `python/uqs/tests/test_once_contract.py` refuses a job file that reads the flag,

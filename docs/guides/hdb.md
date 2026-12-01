@@ -189,12 +189,12 @@ attribute, or renames the column back, and is a preview until you add `--apply`.
 A completed cast is undone by a cast back, which is exact only for a lossless
 cast.
 
-An applied run holds the HDB's write lock, which backfills, `data migrate` and
-compression also take, on the host where it writes. While one run is alive, a
-second is refused, naming it. A run whose ssh session was interrupted can still
-be running on the stack's host. With `--attachment`, a run is refused within an
-hour of the stack's end of day. With `--hdb`, end of day is not checked, and the
-plan prints the reload command for you to run.
+An applied run holds the HDB exclusively ([who waits for
+whom](#who-waits-for-whom)), on the host where it writes. While one run is
+alive, a second is refused, naming it. A run whose ssh session was interrupted
+can still be running on the stack's host. With `--attachment`, a run is refused
+within an hour of the stack's end of day. With `--hdb`, end of day is not
+checked, and the plan prints the reload command for you to run.
 
 ### Waiving a check on an attachment's HDB
 
@@ -287,39 +287,33 @@ uqs --target prod data compress                # a release's own HDB, run there
 `--apply` asks first, and `--yes` answers. It stops before writing when a
 filesystem is short of space. It compresses one partition at a time, oldest
 first, and asks the HDBs to reload once after the last. Each partition is
-compressed under a claim on just the tables compressed in it. A backfill of one
-of those tables waits for that partition, and any other backfill runs beside it.
-The reload waits until no claim is live, so it never maps a partition a writer
-is part-way through. A wait is reported at once and every 30 seconds, naming the
-holder and what it is running. Partitions a backfill is still writing are `held`
-until it finishes. A file that fails its check stops the run. Every partition
-already done is valid, and a second run continues from there.
-`uqs activity list --action hdb.compress` lists the runs.
+compressed under a claim on just the tables compressed in it, and the reload
+holds the HDB exclusively ([who waits for whom](#who-waits-for-whom)).
+Partitions a backfill is still writing are `held` until it finishes. A file that
+fails its check stops the run. Every partition already done is valid, and a
+second run continues from there. `uqs activity list --action hdb.compress` lists
+the runs.
 
 ## Who waits for whom
 
 Every uqf process that changes an HDB goes through one coordinator for its root
 (`src/etl/core/io_hdb_claims.q`). It holds the root in one of two ways:
 
-  | Holds                                            | How                                                                                        | Who                                                                                              |
-  | ---                                              | ---                                                                                        | ---                                                                                              |
-  | the root, exclusively                            | `<hdb>.write.lock`, taken only once no claim is live; new claims wait while it is held     | `data migrate`, `data sample`, `data alter`, a reload, a backfill's flush, finish and recover    |
-  | a claim on `table/partition`, `table/*` or `sym` | an entry in `<hdb>.write.claims`; claims that share nothing run at once                    | a backfill's write (`table/*`, and `sym` while it enumerates), a compression (`table/partition`) |
+  | Holds                                     | How                                                                                     | Who                                                                                                                              |
+  | ---                                       | ---                                                                                     | ---                                                                                                                              |
+  | the root, exclusively                     | `<hdb>.write.lock`, taken once no claim is live, then the sym mutex; new claims wait    | `data migrate`, `data sample`, `data alter`, a reload, a backfill's flush, finish and recover, TorQ's end-of-day sort and reload |
+  | a claim on `table/partition` or `table/*` | an entry in `<hdb>.write.claims`; claims that share nothing run at once                 | a backfill's write (`table/*`), a compression (`table/partition`)                                                                |
+  | the sym mutex                             | `<hdb>.write.sym`, around each enumeration against the sym file                         | a backfill's write, inside its claim; a TorQ WDB savedown                                                                        |
 
 So two backfills of different tables write at the same time, and a compression
 holds off only the backfills of the tables it is compressing. Whoever waits
 reports it at once and every 30 seconds, naming the holder and its operation. A
-holder that died is found by its pid and host and set aside by the next process
-to decide.
+holder that died is found by its pid and host and set aside.
 
-TorQ's own writes join in, in a stack uqs runs
-(`scripts/processes/uqs_hdb_fence.q`). Each WDB savedown enumerates against the
-HDB's sym file holding the sym mutex, which an exclusive holder takes as well.
-The end-of-day sort, merge and reload hold the root exclusively, so they wait
-for backfill writes and compressions in flight, and none starts until they are
-done. End of day waits up to six hours rather than fail. A backfill that waits
-past its own limit fails its window, and the next run writes it again. An
-attached stack, which uqs does not run, loads no fence.
+TorQ's writes are fenced in only in a stack uqs runs
+(`scripts/processes/uqs_hdb_fence.q`), not in an attached stack. End of day
+waits up to six hours rather than fail; a backfill behind it fails its window
+after its own wait, and the next run writes it again.
 
 ## Replaying a tickerplant log
 

@@ -167,17 +167,6 @@ ALLOWED_MISSING = {
         ".claude/agents/extension-brainstormer.md",
         ".qf.mkt.example_fn",
     ): "a placeholder in the template an idea must fill in, not a real name",
-    # These two are the examples of what this gate catches, quoted in the
-    # philosophy note. Both MUST stay non-existent: the sentence is about the
-    # fact that they do not exist, so fixing them would delete the point.
-    (
-        "docs/architecture/pipeline-philosophy.md",
-        ".qf.mkt.require_sorted_tape",
-    ): "quoted as a reference this gate caught - the real name is require_tape",
-    (
-        "docs/architecture/pipeline-philosophy.md",
-        ".qetl.coerce.coerce",
-    ): "quoted as a reference this gate caught - the real name is coerce_column",
 }
 
 #: The root whose namespaces each DECLARATION names: `.qpipe.job.<job>`,
