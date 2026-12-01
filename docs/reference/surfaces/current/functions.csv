@@ -889,6 +889,7 @@ qetl.plant,names,function,1,
 qetl.plant,nested,function,2,table_name types
 qetl.plant,nested_columns,function,1,table_name
 qetl.plant,order_events,table,,
+qetl.plant,order_latency,table,,
 qetl.plant,order_lifecycle,table,,
 qetl.plant,order_open,table,,
 qetl.plant,order_outcomes,table,,
@@ -2724,6 +2725,44 @@ qpipe.job.hdb_order_events_backfill,rebuild,function,1,rows
 qpipe.job.hdb_order_events_backfill,run,function,1,
 qpipe.job.hdb_order_events_backfill,source_version,value,,
 qpipe.job.hdb_order_events_backfill,spec,function,1,
+qpipe.job.hdb_order_latency_events_backfill,bars,function,1,reports
+qpipe.job.hdb_order_latency_events_backfill,checkpoint,function,1,cursor
+qpipe.job.hdb_order_latency_events_backfill,cleanup,function,1,
+qpipe.job.hdb_order_latency_events_backfill,clipped_to,value,,
+qpipe.job.hdb_order_latency_events_backfill,fetch,function,2,from_ts to_ts
+qpipe.job.hdb_order_latency_events_backfill,handle,value,,
+qpipe.job.hdb_order_latency_events_backfill,init,function,1,run_spec
+qpipe.job.hdb_order_latency_events_backfill,last_batch,value,,
+qpipe.job.hdb_order_latency_events_backfill,last_window,dict,,
+qpipe.job.hdb_order_latency_events_backfill,live,value,,
+qpipe.job.hdb_order_latency_events_backfill,phase,value,,
+qpipe.job.hdb_order_latency_events_backfill,plan,function,1,
+qpipe.job.hdb_order_latency_events_backfill,progress,dict,,
+qpipe.job.hdb_order_latency_events_backfill,publish,function,1,batch
+qpipe.job.hdb_order_latency_events_backfill,range_from,value,,
+qpipe.job.hdb_order_latency_events_backfill,range_to,value,,
+qpipe.job.hdb_order_latency_events_backfill,run,function,1,
+qpipe.job.hdb_order_latency_events_backfill,source_version,value,,
+qpipe.job.hdb_order_latency_events_backfill,spec,function,1,
+qpipe.job.hdb_order_latency_orders_backfill,bars,function,1,ended
+qpipe.job.hdb_order_latency_orders_backfill,checkpoint,function,1,cursor
+qpipe.job.hdb_order_latency_orders_backfill,cleanup,function,1,
+qpipe.job.hdb_order_latency_orders_backfill,clipped_to,value,,
+qpipe.job.hdb_order_latency_orders_backfill,fetch,function,2,from_ts to_ts
+qpipe.job.hdb_order_latency_orders_backfill,handle,value,,
+qpipe.job.hdb_order_latency_orders_backfill,init,function,1,run_spec
+qpipe.job.hdb_order_latency_orders_backfill,last_batch,value,,
+qpipe.job.hdb_order_latency_orders_backfill,last_window,dict,,
+qpipe.job.hdb_order_latency_orders_backfill,live,value,,
+qpipe.job.hdb_order_latency_orders_backfill,phase,value,,
+qpipe.job.hdb_order_latency_orders_backfill,plan,function,1,
+qpipe.job.hdb_order_latency_orders_backfill,progress,dict,,
+qpipe.job.hdb_order_latency_orders_backfill,publish,function,1,batch
+qpipe.job.hdb_order_latency_orders_backfill,range_from,value,,
+qpipe.job.hdb_order_latency_orders_backfill,range_to,value,,
+qpipe.job.hdb_order_latency_orders_backfill,run,function,1,
+qpipe.job.hdb_order_latency_orders_backfill,source_version,value,,
+qpipe.job.hdb_order_latency_orders_backfill,spec,function,1,
 qpipe.job.hdb_order_lifecycle_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_order_lifecycle_backfill,cleanup,function,1,
 qpipe.job.hdb_order_lifecycle_backfill,clipped_to,value,,
@@ -2939,6 +2978,26 @@ qpipe.job.market_data,max_clock_lead,value,,
 qpipe.job.market_data,on_batch,value,,
 qpipe.job.market_data,publish,value,,
 qpipe.job.market_data,quote,table,,
+qpipe.job.order_latency_events,close_ready,value,,
+qpipe.job.order_latency_events,closed,table,,
+qpipe.job.order_latency_events,dropped,table,,
+qpipe.job.order_latency_events,now,function,1,
+qpipe.job.order_latency_events,on_batch,value,,
+qpipe.job.order_latency_events,on_endofday,value,,
+qpipe.job.order_latency_events,on_timer,value,,
+qpipe.job.order_latency_events,pending,table,,
+qpipe.job.order_latency_events,publish,value,,
+qpipe.job.order_latency_events,report_rows,table,,
+qpipe.job.order_latency_orders,close_ready,value,,
+qpipe.job.order_latency_orders,closed,table,,
+qpipe.job.order_latency_orders,dropped,table,,
+qpipe.job.order_latency_orders,now,function,1,
+qpipe.job.order_latency_orders,on_batch,value,,
+qpipe.job.order_latency_orders,on_endofday,value,,
+qpipe.job.order_latency_orders,on_timer,value,,
+qpipe.job.order_latency_orders,order_rows,table,,
+qpipe.job.order_latency_orders,pending,table,,
+qpipe.job.order_latency_orders,publish,value,,
 qpipe.job.order_lifecycle,note_violations,function,1,v
 qpipe.job.order_lifecycle,on_batch,function,2,t x
 qpipe.job.order_lifecycle,on_endofday,function,1,dt
@@ -3152,6 +3211,14 @@ qpipe.source.hdb_dropcopy_message,source_name,value,,
 qpipe.source.hdb_dropcopy_message,time_column,value,,
 qpipe.source.hdb_dropcopy_message,types,value,,
 qpipe.source.hdb_dropcopy_message,tz,value,,
+qpipe.source.hdb_ended_orders,columns,value,,
+qpipe.source.hdb_ended_orders,fixture,function,1,
+qpipe.source.hdb_ended_orders,query,function,3,h range_from range_to
+qpipe.source.hdb_ended_orders,row_key,value,,
+qpipe.source.hdb_ended_orders,source_name,value,,
+qpipe.source.hdb_ended_orders,time_column,value,,
+qpipe.source.hdb_ended_orders,types,value,,
+qpipe.source.hdb_ended_orders,tz,value,,
 qpipe.source.hdb_eq_markouts,columns,value,,
 qpipe.source.hdb_eq_markouts,complete_through,function,1,h
 qpipe.source.hdb_eq_markouts,fixture,function,1,
@@ -3284,6 +3351,14 @@ qpipe.source.hdb_order_events,supporting,dict,,
 qpipe.source.hdb_order_events,time_column,value,,
 qpipe.source.hdb_order_events,types,value,,
 qpipe.source.hdb_order_events,tz,value,,
+qpipe.source.hdb_order_stamps,columns,value,,
+qpipe.source.hdb_order_stamps,fixture,function,1,
+qpipe.source.hdb_order_stamps,query,function,3,h range_from range_to
+qpipe.source.hdb_order_stamps,row_key,value,,
+qpipe.source.hdb_order_stamps,source_name,value,,
+qpipe.source.hdb_order_stamps,time_column,value,,
+qpipe.source.hdb_order_stamps,types,value,,
+qpipe.source.hdb_order_stamps,tz,value,,
 qpipe.source.hdb_orders,columns,value,,
 qpipe.source.hdb_orders,fixture,function,1,
 qpipe.source.hdb_orders,query,function,3,h range_from range_to
@@ -3642,6 +3717,18 @@ qpipe.transform.markout_variants,ids,function,3,domain spec names
 qpipe.transform.markout_variants,pin,function,4,domain spec names reason
 qpipe.transform.markout_variants,result,table,,
 qpipe.transform.markout_variants,under,function,2,spec name
+qpipe.transform.order_latency,buckets,value,,
+qpipe.transform.order_latency,check,function,1,batch
+qpipe.transform.order_latency,edges,value,,
+qpipe.transform.order_latency,events,function,1,x
+qpipe.transform.order_latency,lateness,value,,
+qpipe.transform.order_latency,orders,function,1,x
+qpipe.transform.order_latency,pick,function,2,sorted p
+qpipe.transform.order_latency,span,function,2,end_t start_t
+qpipe.transform.order_latency,stat_cols,value,,
+qpipe.transform.order_latency,stats,function,1,lat
+qpipe.transform.order_latency,summarise,function,1,obs
+qpipe.transform.order_latency,width,value,,
 qpipe.transform.order_lifecycle,aliases,function,1,state
 qpipe.transform.order_lifecycle,apply,function,2,state events
 qpipe.transform.order_lifecycle,drop_ended,function,1,state

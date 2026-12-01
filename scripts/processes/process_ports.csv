@@ -81,3 +81,7 @@ dropcopy_file_feed1,95
 order_lifecycle1,96
 hdb_order_events_backfill1,97
 hdb_order_lifecycle_backfill1,98
+hdb_order_latency_events_backfill1,99
+hdb_order_latency_orders_backfill1,100
+order_latency_events1,101
+order_latency_orders1,102

@@ -91,3 +91,45 @@ live jobs row for row by `tests/q/test_hdb_order_events_backfill.q` and
 whole days and is told its window by its reports, so a day with no report gets
 no open snapshot from it, where the live job would publish one; an order working
 for longer than seven days before the window is not known to it.
+
+## Order latency
+
+`order_latency` says how long an order's steps took at a venue: one row per hour
+(`bar_start`), venue and metric, with the count, nearest-rank `p50`, `p90`,
+`p99`, `max_latency` and a fixed-edge histogram (`lt_100us` up to `ge_60s`,
+half-open, summing to `n_valid`). The metrics:
+
+  | metric               | per     | from              | latency                                                                 |
+  | -------------------- | ------- | ---------------   | --------------------------------------------------------                |
+  | `venue_to_receipt`   | report  | `order_events`    | receipt `time` minus `source_time` (FIX 60)                             |
+  | `sending_to_receipt` | report  | `order_events`    | receipt `time` minus `sending_time` (FIX 52)                            |
+  | `submit_to_ack`      | order   | `order_lifecycle` | `ack_time` minus `created_time` (pending_new or first report, to `new`) |
+  | `ack_to_first_fill`  | order   | `order_lifecycle` | `first_fill_time` minus `ack_time`                                      |
+
+A bar is cut on the plant's receipt `time`: a report belongs to the hour it was
+received in, an order to the hour its ended row was. An order still working
+(`final_status` open) is counted once, when it ends.
+
+A stamp that is absent is counted in `n_missing` and never read as zero (a
+rejected order has no ack, a canceled one may have no fill). A latency below
+zero is a clock problem: counted in `n_negative`, kept out of the percentiles
+and the histogram. `n_valid + n_missing + n_negative` is every report or order
+the bar saw. The `source` column names the table a metric is measured from.
+
+Two jobs publish it, because a bars job reads one table: `order_latency_events1`
+(`order_events`) and `order_latency_orders1` (`order_lifecycle`). Their twins,
+`hdb_order_latency_events_backfill1` and `hdb_order_latency_orders_backfill1`,
+rebuild an hour from the HDB with the same aggregation
+(`src/etl/transforms/order_latency.q`); live equals batch, row for row
+(`tests/q/test_order_latency.q`). The twins are cut to whole hours and
+partitioned by `source`, so a `replace` of one never clears the other's rows.
+
+The histogram is a row of fixed columns rather than a list, because a list
+column cannot be splayed in the HDB. Counts and buckets add across bars;
+percentiles do not, so there is no daily rollup of the hourly rows. A daily bar
+is the same job with `.qpipe.transform.order_latency.width` set to `1D`, rebuilt
+from the HDB.
+
+```
+uqs query "select from order_latency where metric=`submit_to_ack"
+```

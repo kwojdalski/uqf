@@ -12,21 +12,22 @@ uqf's own additions (`fxfeed1`, `fxorderbookfeed1`, `widefeed1`, `cross1`,
 `crypto_trade_markout1`, `reference_price1`, `flow_segment_live1`,
 `flow_segment_stats1`, `vol_measure1`, `vol_measure_trades1`,
 `exec_benchmark_trades1`, `exec_benchmark_fills1`, `dropcopy_decoder1`,
-`dropcopy_synth1`, `dropcopy_file_feed1`, `order_lifecycle1`), and twenty-five
-bounded backfill processes (`deals_backfill1`, `events_backfill1`,
-`upstream_backfill1`, `duckdb_deals_backfill1`, `hdb_transfer_backfill1`,
-`hdb_exec_bars_backfill1`, `hdb_crypto_book_backfill1`,
-`hdb_order_quality_backfill1`, `hdb_book_liquidity_1m_backfill1`,
-`hdb_fx_markouts_backfill1`, `hdb_fx_markout_wide_backfill1`,
-`hdb_crypto_markout_backfill1`, `eq_fills_backfill1`,
-`hdb_crypto_trade_markout_backfill1`, `hdb_flow_segment_backfill1`,
-`hdb_reference_price_backfill1`, `hdb_flow_segment_stats_backfill1`,
-`hdb_vol_measure_backfill1`, `hdb_vol_measure_trades_backfill1`,
-`hdb_vol_fit_backfill1`, `hdb_exec_benchmark_trades_backfill1`,
-`hdb_exec_benchmark_fills_backfill1`, `hdb_exec_benchmark_fit_backfill1`,
-`hdb_order_events_backfill1`, `hdb_order_lifecycle_backfill1`). Declared is not
-the same as running here - see [what starts with the
-stack](#what-starts-and-why-not-all-of-it).
+`dropcopy_synth1`, `dropcopy_file_feed1`, `order_lifecycle1`,
+`order_latency_events1`, `order_latency_orders1`), and twenty-seven bounded
+backfill processes (`deals_backfill1`, `events_backfill1`, `upstream_backfill1`,
+`duckdb_deals_backfill1`, `hdb_transfer_backfill1`, `hdb_exec_bars_backfill1`,
+`hdb_crypto_book_backfill1`, `hdb_order_quality_backfill1`,
+`hdb_book_liquidity_1m_backfill1`, `hdb_fx_markouts_backfill1`,
+`hdb_fx_markout_wide_backfill1`, `hdb_crypto_markout_backfill1`,
+`eq_fills_backfill1`, `hdb_crypto_trade_markout_backfill1`,
+`hdb_flow_segment_backfill1`, `hdb_reference_price_backfill1`,
+`hdb_flow_segment_stats_backfill1`, `hdb_vol_measure_backfill1`,
+`hdb_vol_measure_trades_backfill1`, `hdb_vol_fit_backfill1`,
+`hdb_exec_benchmark_trades_backfill1`, `hdb_exec_benchmark_fills_backfill1`,
+`hdb_exec_benchmark_fit_backfill1`, `hdb_order_events_backfill1`,
+`hdb_order_lifecycle_backfill1`, `hdb_order_latency_events_backfill1`,
+`hdb_order_latency_orders_backfill1`). Declared is not the same as running here -
+see [what starts with the stack](#what-starts-and-why-not-all-of-it).
 
 Five more processes exist only when a sidecar bundle is installed, because each
 is tied to one outside system: `databento1` and `databento_backfill1`
@@ -223,6 +224,7 @@ their schema row and place in the DAG, and are one command away:
   | `dropcopy_decoder1`                       | subscribes to `kafka_message`, which `kafka_feed1`, `dropcopy_file_feed1` or `dropcopy_synth1` publish its `uqf.dropcopy.*` topics onto, so on a default start it decodes nothing            |
   | `dropcopy_synth1`, `dropcopy_file_feed1`  | a synthetic drop copy off `crypto_book` (a fixture and demo), and a tail of the log `UQF_DROPCOPY_FILE` names; the second refuses to start without it                                        |
   | `order_lifecycle1`                        | subscribes to `order_events`, which only `dropcopy_decoder1` publishes, so it builds nothing until a drop-copy producer and the decoder run ([guide](../guides/drop-copy.md))                |
+  | `order_latency_{events,orders}1`          | read `order_events` and `order_lifecycle`: nothing to measure until the decoder runs ([guide](../guides/drop-copy.md))                                                                       |
   | `feed1`                                   | the starter pack's random demo feed; `fxfeed1` already publishes `quote` from the FX curve, and running both interleaved two producers into one table                                        |
   | `superbook1`, `arbitrage1`                | the direct-arbitrage chain off `market_data`: `superbook` is read only by `arbitrage1` and `crossarb1`, and their outputs by nothing, so the chain moves together                            |
   | `crossarb1`                               | the synthetic-versus-direct detector, a second consumer of that chain, so it runs with it                                                                                                    |
