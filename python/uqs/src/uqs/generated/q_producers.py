@@ -96,6 +96,12 @@ DAG_PRODUCERS: dict[str, tuple[str, ...]] = {
         "dropcopy_decoder",
         "hdb_order_events_backfill",
     ),
+    "order_latency": (
+        "hdb_order_latency_events_backfill",
+        "hdb_order_latency_orders_backfill",
+        "order_latency_events",
+        "order_latency_orders",
+    ),
     "order_lifecycle": (
         "hdb_order_lifecycle_backfill",
         "order_lifecycle",

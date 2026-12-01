@@ -38,6 +38,7 @@ proctype,tablename,primarytimecolumn,attributecolumn,instrumentcolumn,rolltimeof
 ,market_data,time,sym,sym,,,,
 ,mkt_orderbook,time,sym,sym,,,,
 ,order_events,time,sym,sym,,,,
+,order_latency,time,,,,,,
 ,order_lifecycle,time,sym,sym,,,,
 ,order_open,time,sym,sym,,,,
 ,order_outcomes,time,,,,,,

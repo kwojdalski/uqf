@@ -61,6 +61,10 @@ OMITTED: dict[str, dict[str, str]] = {
         "order_lifecycle1": "on demand, reads order_events; drop-copy.md has it",
         "hdb_order_events_backfill1": "on demand, a twin; drop-copy.md has it",
         "hdb_order_lifecycle_backfill1": "on demand, a twin; drop-copy.md has it",
+        "order_latency_events1": "on demand, reads order_events; drop-copy.md has it",
+        "order_latency_orders1": "on demand, reads order_lifecycle; drop-copy.md has it",
+        "hdb_order_latency_events_backfill1": "on demand, a twin; drop-copy.md has it",
+        "hdb_order_latency_orders_backfill1": "on demand, a twin; drop-copy.md has it",
     },
     "stack-dataflow.d2": {
         # which process writes which TABLE through the tickerplant: a bounded
@@ -88,6 +92,8 @@ OMITTED: dict[str, dict[str, str]] = {
         "dropcopy_synth1": "on demand, a synthetic drop copy off crypto_book; drop-copy.md has it",
         "dropcopy_file_feed1": "on demand, tails a FIX log; drop-copy.md has it",
         "order_lifecycle1": "on demand, reads order_events; drop-copy.md has it",
+        "order_latency_events1": "on demand, reads order_events; drop-copy.md has it",
+        "order_latency_orders1": "on demand, reads order_lifecycle; drop-copy.md has it",
     },
 }
 

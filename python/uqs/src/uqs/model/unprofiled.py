@@ -118,4 +118,12 @@ UNPROFILED: dict[str, str] = {
         "a child-order lifecycle needs the drop-copy decoder beside it; started "
         "with dropcopy_decoder1 when wanted"
     ),
+    "order_latency_events1": (
+        "per-report order latency needs the drop-copy decoder beside it; started "
+        "with dropcopy_decoder1 when wanted"
+    ),
+    "order_latency_orders1": (
+        "per-order latency needs order_lifecycle1 beside it; started with "
+        "order_lifecycle1 when wanted"
+    ),
 }

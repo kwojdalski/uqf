@@ -9,7 +9,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 [docs/guides/uqs.md](../guides/uqs.md); for the topology diagrams see
 [architecture/stack.md](../architecture/stack.md).
 
-**23 vendored processes** plus **68 uqf processes** — 91 in total. Ports are shown at the default base port 6050; every one is `{KDBBASEPORT}+offset`, so a different base shifts them all together.
+**23 vendored processes** plus **72 uqf processes** — 95 in total. Ports are shown at the default base port 6050; every one is `{KDBBASEPORT}+offset`, so a different base shifts them all together.
 
 ## uqf's own processes
 
@@ -83,6 +83,10 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `order_lifecycle1` | 6146 | etl | `processes/torq_stream.q` | — | `order_events` | `order_lifecycle`, `order_open` |
 | `hdb_order_events_backfill1` | 6147 | backfill | `processes/torq_backfill.q` | — | — | — |
 | `hdb_order_lifecycle_backfill1` | 6148 | backfill | `processes/torq_backfill.q` | — | — | — |
+| `hdb_order_latency_events_backfill1` | 6149 | backfill | `processes/torq_backfill.q` | — | — | — |
+| `hdb_order_latency_orders_backfill1` | 6150 | backfill | `processes/torq_backfill.q` | — | — | — |
+| `order_latency_events1` | 6151 | etl | `processes/torq_stream.q` | — | `order_events` | `order_latency` |
+| `order_latency_orders1` | 6152 | etl | `processes/torq_stream.q` | — | `order_lifecycle` | `order_latency` |
 
 ### Why a row deviates from the defaults
 
@@ -152,6 +156,10 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 - **`order_lifecycle1`** — one row per child order, from order_events: created, acknowledged, filled, replaced and ended, linked to its parent and its fills' ExecIDs. Published when an order ends and, at end of day, once for each still working (open); illegal transitions are logged and counted, never fixed. Carries its working orders across days (order_open). Not started with the stack: it needs the drop-copy decoder beside it, which needs a producer
 - **`hdb_order_events_backfill1`** — bounded: rebuilds order_events from the HDB's kafka_message with the decoder dropcopy_decoder1 applies live: the same FIX dialect and mapping
 - **`hdb_order_lifecycle_backfill1`** — bounded: rebuilds order_lifecycle from the HDB's order_events with the state machine order_lifecycle1 applies live, a day at a time
+- **`hdb_order_latency_events_backfill1`** — bounded: rebuilds the per-report order latency bars from the HDB's order_events with the aggregation order_latency_events1 applies live; partitioned by source, as its sibling writes other metrics of the same bars
+- **`hdb_order_latency_orders_backfill1`** — bounded: rebuilds the per-order latency bars from the HDB's order_lifecycle with the aggregation order_latency_orders1 applies live; partitioned by source, as its sibling writes other metrics of the same bars
+- **`order_latency_events1`** — per venue per hour: how long a drop-copy report took from the venue's TransactTime and SendingTime to this stack's receipt, as nearest-rank percentiles and a fixed-edge histogram, with the reports missing a stamp or running backwards counted; the window is the receipt time. Not started with the stack: it needs the drop-copy decoder beside it
+- **`order_latency_orders1`** — per venue per hour: how long an order that ended took from its creation to its acknowledgement and from its acknowledgement to its first fill, as nearest-rank percentiles and a fixed-edge histogram, with the orders missing a stamp or running backwards counted; the window is the receipt time of the ended row. Not started with the stack: it needs order_lifecycle1 beside it
 
 ## Tables these processes publish
 
@@ -188,6 +196,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `market_data` | `plant_tables.q` | `marketdata1` |
 | `mkt_orderbook` | `plant_tables.q` | `vectorize1` |
 | `order_events` | `plant_tables.q` | `dropcopy_decoder1` |
+| `order_latency` | `plant_tables.q` | `order_latency_events1`, `order_latency_orders1` |
 | `order_lifecycle` | `plant_tables.q` | `order_lifecycle1` |
 | `order_open` | `plant_tables.q` | `order_lifecycle1` |
 | `order_outcomes` | `plant_tables.q` | `order_outcomes1` |

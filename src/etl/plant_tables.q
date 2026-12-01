@@ -649,3 +649,24 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / Not a table to query: order_lifecycle is.
 .qetl.plant.order_open:([]time:`timestamp$(); okey:`symbol$(); venue:`symbol$(); sym:`g#`symbol$(); order_id:(); cl_ord_id:(); parent_id:(); side:`long$(); order_qty:`float$(); price:`float$(); created_time:`timestamp$(); ack_time:`timestamp$(); first_fill_time:`timestamp$(); last_fill_time:`timestamp$(); done_time:`timestamp$(); status:`symbol$(); filled_qty:`float$(); avg_px:`float$(); n_fills:`long$(); n_replaces:`long$(); reject_reason:(); fill_ids:(); violations:`long$(); chain:(); cum_qty:`float$(); carried_to:`timestamp$())
 .qetl.plant.nested[`order_open;`order_id`cl_ord_id`parent_id`reject_reason`fill_ids`chain!"CCCCCC"];
+
+/ Order latency, one row per (bar_start, venue, metric): the distribution of how long an order's steps took at a venue over
+/ the hour [bar_start, bar_start+1h) of the plant's `time` (#3093). Built from order_events and order_lifecycle by
+/ order_latency_events1 and order_latency_orders1; their HDB twins are hdb_order_latency_events_backfill1 and
+/ hdb_order_latency_orders_backfill1. The metrics, each a timespan from one stamp to another:
+/ .   venue_to_receipt    order_events: receipt `time` minus `source_time` (TransactTime, the venue's clock), per report
+/ .   sending_to_receipt  order_events: receipt `time` minus `sending_time` (SendingTime), per report
+/ .   submit_to_ack       order_lifecycle: `ack_time` minus `created_time`, per order that ended in the hour
+/ .   ack_to_first_fill   order_lifecycle: `first_fill_time` minus `ack_time`, per order that ended in the hour
+/ `source` names the table the metric is measured from, order_events or order_lifecycle: each twin fills one source's rows, so its
+/ coverage and any `replace` are scoped to them and never touch the sibling's. A metric belongs to exactly one source.
+/ Every row accounts for ALL its inputs: n_valid + n_missing + n_negative is the number of reports or orders the bar
+/ measured. n_missing counts those lacking a stamp (never read as 0); n_negative those whose end stamp is before their
+/ start, which is a clock problem - the two clocks disagree - kept out of the percentiles and buckets, counted here.
+/ p50, p90 and p99 are NEAREST-RANK over the n_valid latencies (the ceil(p*n)-th smallest, so a percentile is a latency
+/ that happened); max_latency the largest; all null when n_valid is 0. The last eight columns are a fixed-edge histogram of
+/ the valid latencies, half-open: lt_100us is [0, 100us), lt_1ms [100us, 1ms), and so on up to ge_60s [60s, inf); they sum to
+/ n_valid. A histogram is a row of fixed columns, not a list: a list column cannot be splayed, and one row per bucket would
+/ multiply the table eightfold and break the one key (bar_start; venue; metric). Fixed columns also add: two bars' histograms
+/ merge by summing, which percentiles cannot. `time` is the plant's on publication; a twin writes the bar's end.
+.qetl.plant.order_latency:([]time:`timestamp$(); bar_start:`timestamp$(); venue:`g#`symbol$(); metric:`symbol$(); source:`symbol$(); n_valid:`long$(); n_missing:`long$(); n_negative:`long$(); p50:`timespan$(); p90:`timespan$(); p99:`timespan$(); max_latency:`timespan$(); lt_100us:`long$(); lt_1ms:`long$(); lt_10ms:`long$(); lt_100ms:`long$(); lt_1s:`long$(); lt_10s:`long$(); lt_60s:`long$(); ge_60s:`long$())
