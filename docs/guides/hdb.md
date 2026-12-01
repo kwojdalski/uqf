@@ -294,6 +294,52 @@ fails its check stops the run. Every partition already done is valid, and a
 second run continues from there. `uqs activity list --action hdb.compress` lists
 the runs.
 
+## Compressing offline
+
+`data compress --offline` compresses a local HDB in a q process of its own: no
+housekeeping, no IPC, no reload. It does not stop or start anything, so you
+quiesce readers and writers first, and reload the readers afterwards.
+
+```bash
+uqs data compress --offline --hdb /data/hdb --table trades_flat \
+  --from 2024-08-01 --to 2024-09-01 --algo gzip --blocksize 17 --gzip-level 6 \
+  --tmp-dir /data/hdb_tmp                    # preview: the plan, and everything it would write
+uqs data compress --offline --report --hdb /data/hdb --table trades_flat \
+  --from 2024-08-01 --to 2024-09-01 --tmp-dir /data/hdb_tmp    # state, and unfinished work
+uqs data compress --offline --apply --quiesced ...             # asks first; --yes answers
+```
+
+The tables are named, the range is whole days (start included, end excluded),
+and `--tmp-dir` is on the HDB's filesystem, so the install is a rename. The
+newest partition is never compressed, even when named. `--stop-file FILE` and
+`--stop-at TIME` (with its timezone) end the run cleanly before the next column;
+`--reserve-bytes` is the free space to keep. The codec must be one this q can
+write: `gzip` and `qipc` on KDB-X and PeachQ, `snappy` where its library is
+present. An unsupported one is refused by name, never replaced by gzip. A nested
+column is written in KX's `c` and `c#` layout or the run is refused before it
+starts, which PeachQ always does.
+
+Each partition's table is worked under a claim on `table/partition`. Each column
+is read, written compressed into `--tmp-dir`, and verified against its source:
+content, type, attribute, and the algorithm, block size and level its file
+reports. It is swapped in by rename only if the source has not changed since the
+copy began and the partition is still not the newest, and the installed file is
+verified again. A column already at the target is skipped, so a rerun resumes.
+Only one column's backup exists at a time: it is deleted once its install is
+journaled, so nothing here keeps the original.
+
+The run ends `completed`, `stopped` (a stop file or time; exit 0), `failed` (a
+column could not be done, the source untouched; exit 1) or `recovery-required`.
+The first failure ends the run. The journal, one file per column under
+`--tmp-dir`, is written by temp file, fsync and rename before each step.
+
+`recovery-required` means a run died between moving a source to its backup and
+installing the copy. Nothing repairs it for you. `--report`, and the next
+`--apply`, name each file's live and backup paths. For each backup that is
+present, `mv BACKUP LIVE` puts the original back; then delete the journal entry
+and rerun. Nested columns written by KX's own tools have not been checked
+against this layout in production.
+
 ## Who waits for whom
 
 Every uqf process that changes an HDB goes through one coordinator for its root

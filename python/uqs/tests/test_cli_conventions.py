@@ -637,6 +637,13 @@ OPTIONS = {
     ),
     "--python": Meaning("the servers' Python version", r"major\.minor"),
     "--python-component": Meaning("a bundled CPython", r"CPython"),
+    "--quiesced": Meaning(
+        "the operator says the HDB's writers are stopped", r"writers are stopped"
+    ),
+    "--offline": Meaning(
+        "work without the running stack's processes",
+        r"do not ask the stack|no housekeeping, no IPC",
+    ),
     "--q-home": Meaning("a QHOME", r"^(QHOME on the server|the managed QHOME)"),
     "--raw": Meaning("retired: --no-gateway / --unresolved", None),
     "--reach": Meaning(
@@ -1113,7 +1120,7 @@ PROMPTING_MODULES = {
     "attach", "cleanup", "deploy_server", "hdb_scope", "install", "install_bundle", "migrate",
     "remove", "replay", "seed", "target", "target_adopt", "target_config", "target_config_push",
     "target_edit",
-    "compress_plan", "sample",
+    "compress_plan", "compress_offline", "sample",
 }  # fmt: skip
 
 #: leaf -> the issue that adds its --json. Empty since #1731: keep it so.
