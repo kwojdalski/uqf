@@ -241,22 +241,24 @@ def test_a_locked_offset_is_kept_and_a_new_one_goes_after_every_locked_one():
 
 
 def test_a_new_process_past_one_runtimes_port_span_is_refused(tmp_path):
-    """#2949: offset 100 is the next runtime's base port (uqf 6050, torq 6150).
-    The lock is append-only, so once offset 99 is handed out - to a retired row
+    """#2949: offset PORT_SPAN is the next runtime's base port. The lock is
+    append-only, so once offset PORT_SPAN-1 is handed out - to a retired row
     too - the next writer must refuse before it writes the job."""
-    assert registry.PORT_SPAN == 100
+    span = registry.PORT_SPAN
     lock = tmp_path / PROCESS_PORTS_FILE
     lock.parent.mkdir(parents=True)
-    lock.write_text("procname,offset\ntap1,1\nold1,97\n")
+    lock.write_text(f"procname,offset\ntap1,1\nold1,{span - 3}\n")
     new = Declaration("job_a", "job_a1", PipelineKind.ETL, (), ("tbl",), False, "",
                       tmp_path / "job_a.q")  # fmt: skip
-    registry.refuse_taken([new], [], tmp_path)  # offset 98, inside
-    lock.write_text("procname,offset\ntap1,1\nold1,97\nretired1,99\n")
+    registry.refuse_taken([new], [], tmp_path)  # offset span-2, inside
+    lock.write_text(f"procname,offset\ntap1,1\nold1,{span - 3}\nretired1,{span - 1}\n")
     with pytest.raises(
-        UqsError, match="job_a1 would get port offset 100, but each runtime's ports"
+        UqsError, match=f"job_a1 would get port offset {span}, but each runtime's ports"
     ):
         registry.refuse_taken([new], [], tmp_path)
-    lock.write_text("procname,offset\ntap1,1\nold1,97\nretired1,99\njob_a1,98\n")
+    lock.write_text(
+        f"procname,offset\ntap1,1\nold1,{span - 3}\nretired1,{span - 1}\njob_a1,{span - 2}\n"
+    )
     registry.refuse_taken([new], [], tmp_path)  # locked: it keeps its offset
 
 

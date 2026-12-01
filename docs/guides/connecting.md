@@ -57,7 +57,7 @@ afterwards.
 ```bash
 uqs --runtime peachq-etl query --tunnel dev 'tables[]'               # the gateway, routed
 uqs --runtime peachq-etl query --tunnel dev rdb1 'tables[]'          # rdb1, as typed
-uqs query --tunnel dev --port 6552 'tables[]'                        # a port on the target
+uqs query --tunnel dev --port 7052 'tables[]'                        # a port on the target
 ```
 
 The port of PROC (or of the gateway) comes from the target's deployed release,
