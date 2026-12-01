@@ -29,6 +29,14 @@
 / How many violations of each name the job has counted.
 .qt.qpipe.job.order_lifecycle.counted:{[] .qpipe.job.order_lifecycle.violations}
 
+/ The twin's input renaming for tests/q/test_twins.q: none, and where live equals batch is held (the twin reads the stored reports, so its
+/ transform is not the stream's to feed examples to).
+.qt.qpipe.job.order_lifecycle.twin_renames:()!()
+.qt.qpipe.job.order_lifecycle.twin_test:"tests/q/test_hdb_order_lifecycle_backfill.q: the live job and the worker over the same reports, row for row"
+
+/ Not scripted in tests/q/test_replay_equivalence.q: its restart is held by test_a_restart_holds_what_a_process_left_running_holds below.
+.qt.qpipe.job.order_lifecycle.replay_excluded:"its replay restores a carried snapshot and re-applies logged batches; held by test_a_restart_holds_what_a_process_left_running_holds, with no tick-based rule to script"
+
 / --- the five courses ------------------------------------------------------
 
 .qt.qpipe.job.order_lifecycle.test_a_full_fill_is_one_filled_row_that_matches_its_reports:{[t]

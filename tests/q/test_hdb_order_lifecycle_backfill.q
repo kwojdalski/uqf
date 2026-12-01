@@ -35,6 +35,12 @@
     .qunit.assertEquals[.qt.qpipe.job.hdb_order_lifecycle_backfill.same_rows batch;.qt.qpipe.job.hdb_order_lifecycle_backfill.same_rows live;"the twin's rows are the live job's, column for column"];
     .qunit.assertEquals[asc exec final_status from batch;asc `filled`filled`canceled`rejected`open`open;"the five courses and the one carried over"]};
 
+.qt.qpipe.job.hdb_order_lifecycle_backfill.test_the_twin_gives_the_live_series_over_an_hour_row_for_row:{[t]
+    fx:.qpipe.source.hdb_order_events.fixture[];
+    live:.qt.qpipe.job.hdb_order_lifecycle_backfill.live[fx`order_events_before;fx`order_events];
+    batch:.qpipe.job.hdb_order_lifecycle_backfill.rebuild[fx`order_events;fx`order_events_before];
+    .qunit.assertEquals[.qt.qpipe.job.hdb_order_lifecycle_backfill.same_rows batch;.qt.qpipe.job.hdb_order_lifecycle_backfill.same_rows live;"live equals batch (the name is the one test_twins.q looks for; the series here is the lifecycle rows)"]};
+
 .qt.qpipe.job.hdb_order_lifecycle_backfill.test_the_batch_agrees_with_the_live_job_on_the_synthetic_flow_cut_mid_day:{[t]
     ev:.qt.fixture.dropcopy.events 3;
     stop:2026.10.09D09:00:01.100000000;

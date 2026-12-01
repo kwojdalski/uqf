@@ -98,7 +98,7 @@
 .qetl.kafka.topic.define[`uqf.dropcopy.file;`mapping`output`format`job!(`dropcopy_fix_map;`order_events;`fix;`dropcopy_decoder)];
 .qetl.kafka.topic.define[`uqf.dropcopy.synthetic;`mapping`output`format`job!(`dropcopy_fix_map;`order_events;`fix;`dropcopy_decoder)];
 
-.qetl.job.stream.define[`dropcopy_decoder;`procname`subscribe_to`outputs`on_batch`replay`restore_from`on_replayed`note`state!(
+.qetl.job.stream.define[`dropcopy_decoder;`procname`subscribe_to`outputs`on_batch`replay`restore_from`on_replayed`transform`note`state!(
     `dropcopy_decoder1;
     enlist `kafka_message;
     `order_events`kafka_dead_letter;
@@ -106,6 +106,7 @@
     1b;
     `order_events`kafka_dead_letter;
     .qpipe.job.dropcopy_decoder.on_replayed;
+    `dropcopy_fix_map;
     "decodes FIX drop-copy ExecutionReports on kafka_message (the uqf.dropcopy.* topics: a Kafka topic, a tailed log, the synthetic crypto source) into order_events, deduplicated on (topic;partition;offset), and dead-letters what it cannot read: a bad checksum or length, a missing required tag. Not started with the stack: it needs a drop-copy producer, so it starts with one";
     `marks`held`done)];
 

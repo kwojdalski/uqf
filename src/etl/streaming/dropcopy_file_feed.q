@@ -42,9 +42,12 @@
 .qpipe.job.dropcopy_file_feed.pending:""
 .qpipe.job.dropcopy_file_feed.offset:0
 
-/ The instant a line was read. A function so a test can fix it.
+/ A fixed clock, for a test; null in a running job.
+.qpipe.job.dropcopy_file_feed.clock:0Np
+
+/ The instant a line was read: the clock, or the wall clock when none is set.
 / @return a timestamp
-.qpipe.job.dropcopy_file_feed.now:{[] .z.p}
+.qpipe.job.dropcopy_file_feed.now:{[] $[null .qpipe.job.dropcopy_file_feed.clock; .z.p; .qpipe.job.dropcopy_file_feed.clock]}
 
 / The size of the file, 0 while it does not exist yet.
 / @param path the file
@@ -128,5 +131,5 @@
     .qpipe.job.dropcopy_file_feed.on_timer;
     .qpipe.job.dropcopy_file_feed.on_start;
     "tails the FIX drop-copy log named by UQF_DROPCOPY_FILE and publishes each complete line onto kafka_message (topic uqf.dropcopy.file) for dropcopy_decoder1, which decodes it. Needs the variable, so it is started on demand, never with the stack";
-    `path`pos`pending`offset;
+    `path`pos`pending`offset`clock;
     "the position in the file is re-found at start (the end, or the start with UQF_DROPCOPY_FROM=start), and the decoder reads restarted offsets as a restarted partition")];

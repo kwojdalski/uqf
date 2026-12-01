@@ -22,7 +22,7 @@
 .qt.qpipe.job.dropcopy_file_feed.ready:{[]
     .qt.fixture.dropcopy.ready `dropcopy_file_feed;
     .qpipe.job.dropcopy_file_feed.path:.qt.qpipe.job.dropcopy_file_feed.path[];
-    .qpipe.job.dropcopy_file_feed.now:{2026.10.09D12:00:00};}
+    .qpipe.job.dropcopy_file_feed.clock:2026.10.09D12:00:00;}
 
 .qt.qpipe.job.dropcopy_file_feed.test_a_line_is_held_until_it_ends:{[t]
     .qt.qpipe.job.dropcopy_file_feed.ready[];
@@ -35,6 +35,12 @@
     .qunit.assertEquals[r`payload;("one";"two";"three");"each once, in order, with the held half joined to its rest"];
     .qunit.assertEquals[r`offset;0 1 2j;"offsets count lines: no gap"];
     .qunit.assertEquals[.qpipe.job.dropcopy_file_feed.poll[];0;"nothing new, nothing published"]};
+
+.qt.qpipe.job.dropcopy_file_feed.test_the_clock_is_the_read_time:{[t]
+    .qetl.job.stream.reset `dropcopy_file_feed;
+    a:.z.p;
+    t1:.qpipe.job.dropcopy_file_feed.now[];
+    .qunit.assertTrue[(t1>=a) and t1<=.z.p;"a record's broker time is the instant it was read"]};
 
 .qt.qpipe.job.dropcopy_file_feed.test_the_timer_polls_the_log:{[t]
     .qt.qpipe.job.dropcopy_file_feed.ready[];

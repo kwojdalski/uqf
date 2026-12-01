@@ -131,7 +131,7 @@
 .qetl.load.jobs[`kafka_flow]:("src/etl/transforms/kafka_client_flow.q";"src/etl/streaming/kafka_flow.q")
 .qetl.load.jobs[`last_value]:enlist "src/etl/streaming/last_value.q"
 .qetl.load.jobs[`market_data]:enlist "src/etl/streaming/market_data.q"
-.qetl.load.jobs[`order_lifecycle]:("src/etl/transforms/order_lifecycle.q";"src/etl/streaming/order_lifecycle.q")
+.qetl.load.jobs[`order_lifecycle]:("src/etl/sources/hdb_order_events.q";"src/etl/transforms/order_lifecycle.q";"src/etl/workers/hdb_order_lifecycle_backfill.q";"src/etl/streaming/order_lifecycle.q")
 .qetl.load.jobs[`order_outcomes]:("src/etl/transforms/order_outcome.q";"src/etl/streaming/order_outcomes.q")
 .qetl.load.jobs[`order_quality]:("src/etl/transforms/order_outcome.q";"src/etl/transforms/order_quality.q";"src/etl/streaming/order_quality.q")
 .qetl.load.jobs[`posbook]:enlist "src/etl/streaming/posbook.q"
@@ -199,7 +199,7 @@
 .qetl.load.procs[`kafka_flow1]:("src/etl/transforms/kafka_client_flow.q";"src/etl/streaming/kafka_flow.q")
 .qetl.load.procs[`last_value1]:enlist "src/etl/streaming/last_value.q"
 .qetl.load.procs[`marketdata1]:enlist "src/etl/streaming/market_data.q"
-.qetl.load.procs[`order_lifecycle1]:("src/etl/transforms/order_lifecycle.q";"src/etl/streaming/order_lifecycle.q")
+.qetl.load.procs[`order_lifecycle1]:("src/etl/sources/hdb_order_events.q";"src/etl/transforms/order_lifecycle.q";"src/etl/workers/hdb_order_lifecycle_backfill.q";"src/etl/streaming/order_lifecycle.q")
 .qetl.load.procs[`order_outcomes1]:("src/etl/transforms/order_outcome.q";"src/etl/streaming/order_outcomes.q")
 .qetl.load.procs[`order_quality1]:("src/etl/transforms/order_outcome.q";"src/etl/transforms/order_quality.q";"src/etl/streaming/order_quality.q")
 .qetl.load.procs[`posbook1]:enlist "src/etl/streaming/posbook.q"
