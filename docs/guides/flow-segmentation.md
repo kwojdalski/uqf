@@ -135,10 +135,10 @@ segmentation overrides it - and a changed one is a new `config_id`.
   declaration's text, so it cannot follow the segmentation at run time, and
   `require_books` (run at start) refuses the one without the other. The job
   keeps a bounded buffer of books per (instrument; venue), which must outlast
-  the markouts' furthest horizon plus the features' reach (15 minutes against 2
-  and 5), or those trades are not assigned. A trade whose market-state
-  coordinate is null is **not assigned**, since the batch sets it aside too; it
-  waits for books or for expiry.
+  the markouts' furthest horizon plus the features' reach (15 minutes against 10
+  seconds and 5 minutes), or those trades are not assigned. A trade whose
+  market-state coordinate is null is **not assigned**, since the batch sets it
+  aside too; it waits for books or for expiry.
 
 ## The statistics, as implemented
 
@@ -365,8 +365,10 @@ assignment has moved from the model while it waits.
 `hdb_flow_segment_backfill` fits each window's model on the `fit_span` (7 days)
 before it and stores it as a `flow_model` snapshot, and `flow_segment_live`
 picks the newest up within `refresh_every`, so a daily backfill of the last
-complete days is the refit. `uqs cron` keeps its entries per machine, in
-`cron/cron.toml`, never in the repository; the repository holds the one entry
+complete days is the refit. A window's model can be stored only once that window
+is complete, so live assigns by a model fitted on the week before the previous
+day: one to two days behind the flow. `uqs cron` keeps its entries per machine,
+in `cron/cron.toml`, never in the repository; the repository holds the one entry
 flow segmentation asks for
 ([`schedule.py`](../../python/uqs/src/uqs/cli/segment/schedule.py), whose tests
 hold that `uqs cron` admits it and that this line is it):
