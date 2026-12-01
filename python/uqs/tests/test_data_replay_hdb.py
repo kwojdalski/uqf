@@ -1,0 +1,567 @@
+"""`uqs data replay --from-hdb`, end to end on a real q: KDB-X and PeachQ.
+
+Each case builds a small synthetic HDB (two days of `crypto_book` and
+`crypto_public_trades`, with ties between the tables and books that have no
+source_time) and a TARGET tickerplant double: a q process whose `.u.upd` appends
+what it is sent to a log, in the column order of the plant's own tables. The
+replay engine (scripts/hdb/replay_hdb.q) runs through stack/replay_hdb.py as it
+does for the command; a verifier q then builds what the log SHOULD hold from the
+HDB by a different route (every row of every table, sorted by event time, table
+rank and row) and compares it with what the double was sent, `~` on every value.
+
+The double listens on a port the test took from the OS, never one of a TorQ stack.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from typer.testing import CliRunner
+
+import uqs.cli.entry  # noqa: F401 - registers every command on the app
+from uqs.cli.common import shared
+from uqs.cli.common.shared import app
+from uqs.cli.data import replay_hdb as cli_replay
+from uqs.paths import UqsError, UqsPaths
+from uqs.stack import alive
+from uqs.stack import replay_hdb as engine
+
+ROOT = Path(__file__).resolve().parents[3]
+DAY1, DAY2 = datetime(2026, 11, 17, tzinfo=UTC), datetime(2026, 11, 18, tzinfo=UTC)
+#: The real one, taken at import: conftest stubs alive.listeners for every test, and this
+#: module's refusal of a target reads who listens on its port.
+REAL_LISTENERS = alive.listeners
+BOOK, TRADES, TICKS = "crypto_book", "crypto_public_trades", "demo_ticks"
+
+#: The plant's column order for each table, `time` apart: what `.u.upd` takes. The
+#: HDB's own order differs (sym first), so a replay must reorder to publish.
+PLANT = {
+    BOOK: "source_time venue sym bid_prices bid_sizes ask_prices ask_sizes".split(),
+    TRADES: "source_time venue sym side price size trade_id".split(),
+    TICKS: "sym qty".split(),
+}
+
+BUILD = r"""
+r:hsym `$getenv`HDB;
+mk:{[r;d]
+    n:12;
+    st:(`timestamp$d)+1000000000*til n;
+    b:([] time:st+5; source_time:st; venue:n#`BNC`KRK; sym:n#`AAA`BBB`CCC;
+        bid_prices:{(x+1;x)*1.5} each til n; bid_sizes:{(x;x)*1e0} each til n;
+        ask_prices:{(x+2;x+3)*1.5} each til n; ask_sizes:{(x;x)*2e0} each til n);
+    b:update source_time:0Np from b where 0=i mod 4;
+    `crypto_book set `sym xasc b;
+    .Q.dpft[r;d;`sym;`crypto_book];
+    / every third trade has the SAME source_time as a book: the tie goes to the table named first
+    t:([] time:st+7; source_time:st+500000000*0<>(til n) mod 3; venue:n#`BNC`KRK;
+        sym:n#`AAA`BBB`CCC;
+        side:n#1 -1 0; price:100e0+til n; size:1e0*til n; trade_id:string til n);
+    `crypto_public_trades set `sym xasc t;
+    .Q.dpft[r;d;`sym;`crypto_public_trades];
+    / a table with no source_time: ordered by time
+    `demo_ticks set `sym xasc ([] time:st+2; sym:n#`AAA`BBB; qty:`float$reverse til n);
+    .Q.dpft[r;d;`sym;`demo_ticks]};
+mk[r] each 2026.11.17 2026.11.18;
+exit 0
+"""
+
+#: The target tickerplant: the plant's tables, empty, and a `.u.upd` that logs.
+DOUBLE = r"""
+crypto_book:([] time:`timestamp$(); source_time:`timestamp$(); venue:`symbol$(); sym:`symbol$();
+    bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:());
+crypto_public_trades:([] time:`timestamp$(); source_time:`timestamp$(); venue:`symbol$();
+    sym:`symbol$(); side:`long$(); price:`float$(); size:`float$(); trade_id:());
+demo_ticks:([] time:`timestamp$(); sym:`symbol$(); qty:`float$());
+lg:hsym `$getenv`TPLOG;
+lg set ();
+lh:hopen lg;
+reject:`$getenv`REJECT;
+shape:getenv`SHAPE;
+if[shape~"omit"; delete demo_ticks from `.];
+if[shape~"retype"; demo_ticks:([] time:`timestamp$(); sym:`symbol$(); qty:`long$())];
+if[shape~"narrow"; demo_ticks:([] time:`timestamp$(); sym:`symbol$())];
+.u.upd:{[t;x] if[t=reject; '"refused by the double"]; lh enlist (`upd;t;x);};
+"""
+
+#: Builds the expected sequence from the HDB, and compares it with the double's log.
+VERIFY = r"""
+system "l ",getenv`HDB;
+tabs:`$"," vs getenv`TABLES;
+plant:`crypto_book`crypto_public_trades`demo_ticks!(
+    `source_time`venue`sym`bid_prices`bid_sizes`ask_prices`ask_sizes;
+    `source_time`venue`sym`side`price`size`trade_id; `sym`qty);
+lo:"P"$getenv`FROM; hi:"P"$getenv`TO;
+norm:{[d] {[d;k] $[-20h=type d k; @[d;k;{`$string x}]; d]}/[(asc key d)#d;key d]};
+carried:{[t] (cols t) except `date`time};
+part:{[r;t;d]
+    x:value "select from ",string[t]," where date=",string d;
+    x:$[`source_time in cols x;
+        update ek:?[null source_time;time;source_time] from x;
+        update ek:time from x];
+    ([] ek:x`ek; rk:count[x]#r; rn:til count x; tn:count[x]#t; row:norm each (carried t)#x)};
+k:string key hsym `$getenv`HDB;
+dates:asc "D"$k where k like "2*";
+all_:raze {[tabs;d] raze part[;;d]'[til count tabs;tabs]}[tabs] each dates;
+all_:select from all_ where ek>=lo, ek<hi;
+s:`ek`rk`rn xasc all_;
+want:flip (s`tn;s`row);
+l:();
+upd:{[t;x] l,:enlist (t;x)};
+-11!hsym `$getenv`TPLOG;
+rcv:raze {[m] t:m 0; tb:flip (plant t)!m 1; {[t;r] (t;norm r)}[t] each tb} each l;
+fd:$[count[want]=count rcv; first where not want~'rcv; -1];
+-1 .j.j `ok`expected`received`batches`first_diff!(want~rcv;count want;count rcv;count l;fd);
+exit 0
+"""
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def activity_db(tmp_path, monkeypatch):
+    monkeypatch.setenv("UQF_FRONTEND_ACTIVITY_DB", str(tmp_path / "activity.sqlite3"))
+
+
+@pytest.fixture(autouse=True)
+def own_activity_db(tmp_path, monkeypatch):
+    activity_db(tmp_path, monkeypatch)
+
+
+@pytest.fixture(params=["kdbx", "peachq"])
+def q(request, monkeypatch) -> tuple[str, Path]:
+    """The interpreter this case runs on, and put where uqs finds it (QCMD)."""
+    binary = Path(request.getfixturevalue(request.param))
+    monkeypatch.setenv("QCMD", str(binary))
+    if request.param == "kdbx":
+        monkeypatch.setenv("QHOME", str(Path.home() / ".kx"))
+    return request.param, binary
+
+
+def run_q(binary: Path, script: Path, env: dict[str, str]) -> str:
+    out = subprocess.run(
+        [str(binary), str(script), "-q"], capture_output=True, text=True, timeout=120,
+        stdin=subprocess.DEVNULL, check=False, env=env, cwd=ROOT,
+    )  # fmt: skip
+    assert out.returncode == 0, out.stdout + out.stderr
+    return out.stdout
+
+
+@pytest.fixture
+def hdb(q, tmp_path) -> Path:
+    root = tmp_path / "hdb"
+    script = tmp_path / "build.q"
+    script.write_text(BUILD)
+    run_q(q[1], script, {**os.environ, "HDB": str(root)})
+    return root
+
+
+class Double:
+    """A target tickerplant in a q process of its own."""
+
+    def __init__(self, binary: Path, tmp: Path, reject: str = "", shape: str = ""):
+        self.port = free_port()
+        self.log = tmp / "tp.log"
+        script = tmp / "double.q"
+        script.write_text(DOUBLE)
+        self.env = {**os.environ, "TPLOG": str(self.log), "REJECT": reject, "SHAPE": shape}
+        self.proc = subprocess.Popen(  # noqa: S603
+            [str(binary), str(script), "-p", str(self.port), "-q"], stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=self.env, cwd=ROOT,
+        )  # fmt: skip
+        for _ in range(100):
+            try:
+                socket.create_connection(("127.0.0.1", self.port), timeout=0.2).close()
+                return
+            except OSError:
+                time.sleep(0.1)
+        self.proc.kill()
+        raise AssertionError("the tickerplant double did not start")
+
+    def stop(self) -> None:
+        self.proc.kill()
+        self.proc.wait()
+
+
+@pytest.fixture
+def target(q, tmp_path):
+    t = Double(q[1], tmp_path)
+    yield t
+    t.stop()
+
+
+def received(q, hdb: Path, target: Double, tmp: Path) -> int:
+    """How many rows the double has been sent."""
+    return verify(q, hdb, target, tmp, BOOK)["received"]
+
+
+def verify(q, hdb: Path, target: Double, tmp: Path, *tables: str, lo="0Np", hi="0Wp") -> dict:
+    """What the double was sent against what the HDB says it should have been."""
+    script = tmp / "verify.q"
+    script.write_text(VERIFY.replace('"P"$getenv`FROM', lo).replace('"P"$getenv`TO', hi))
+    env = {**os.environ, "HDB": str(hdb), "TPLOG": str(target.log), "TABLES": ",".join(tables)}
+    out = run_q(q[1], script, env)
+    return json.loads(next(ln for ln in out.splitlines() if ln.startswith("{")))
+
+
+def _paths(tmp: Path) -> UqsPaths:
+    return UqsPaths(
+        repo_root=ROOT, torqhome=ROOT / "lib" / "torq",
+        torqapphome=ROOT / "lib" / "torq-finance-starter-pack", torqdata=tmp / "output",
+        scripts_dir=ROOT / "scripts", orchestrator_dir=ROOT / "python" / "uqs", runtime="uqf",
+    )  # fmt: skip
+
+
+def req_for(root: Path, target: Double | None, **kw: Any) -> engine.Request:
+    base: dict[str, Any] = {
+        "root": root, "tables": (BOOK, TRADES), "start": DAY1, "end": DAY2 + timedelta(days=1),
+        "speed": 0.0, "host": "localhost", "port": target.port if target else None,
+        "progress_every": 0.0,
+    }  # fmt: skip
+    return engine.Request(**{**base, **kw})
+
+
+# --------------------------------------------------------------------- reproduction
+
+
+def test_a_replay_reproduces_every_row_in_event_order_across_two_tables(q, hdb, target, tmp_path):
+    res = engine.apply(_paths(tmp_path), req_for(hdb, target, max_rows=5))
+    assert res["state"] == "completed" and res["drops"] == {}
+    assert res["rows"] == {BOOK: 24, TRADES: 24}
+    assert res["resume_from"] == "" and res["max_lag_ms"] == 0
+    got = verify(q, hdb, target, tmp_path, BOOK, TRADES)
+    assert got["ok"] is True and got["expected"] == got["received"] == 48
+    assert got["batches"] == res["batches"] and res["batches"] > 12, "batches of 5 rows at most"
+
+
+def test_a_tie_between_tables_goes_to_the_table_named_first(q, hdb, tmp_path):
+    for order in ((BOOK, TRADES), (TRADES, BOOK)):
+        here = tmp_path / order[0]
+        here.mkdir()
+        target = Double(q[1], here)
+        try:
+            engine.apply(_paths(tmp_path), req_for(hdb, target, tables=order))
+            assert verify(q, hdb, target, tmp_path, *order)["ok"] is True, order
+        finally:
+            target.stop()
+
+
+def test_a_table_without_source_time_is_ordered_by_time_and_any_table_is_replayed(
+    q, hdb, target, tmp_path
+):
+    res = engine.apply(_paths(tmp_path), req_for(hdb, target, tables=(TICKS, BOOK)))
+    assert res["rows"] == {TICKS: 24, BOOK: 24}
+    assert verify(q, hdb, target, tmp_path, TICKS, BOOK)["ok"] is True
+
+
+def test_the_range_cuts_by_event_time_and_the_offset_skips_into_it(q, hdb, target, tmp_path):
+    start, end = DAY1 + timedelta(seconds=3), DAY1 + timedelta(seconds=8)
+    res = engine.apply(_paths(tmp_path), req_for(hdb, target, start=start, end=end, offset=1.0))
+    got = verify(q, hdb, target, tmp_path, BOOK, TRADES, lo='2026.11.17D00:00:04',
+                 hi='2026.11.17D00:00:08')  # fmt: skip
+    assert got["ok"] is True and got["received"] == sum(res["rows"].values())
+    assert res["first_event"] >= "2026.11.17D00:00:04", "3s into the range plus the 1s offset"
+
+
+# ------------------------------------------------------------------------- pacing
+
+
+def test_speed_n_replays_the_recorded_span_in_a_nth_of_the_time(q, hdb, target, tmp_path):
+    span = 5.5  # book 0s .. trade 5.5s of the first day
+    end = DAY1 + timedelta(seconds=6)
+    for speed in (2.0, 4.0):
+        t0 = time.monotonic()
+        res = engine.apply(_paths(tmp_path), req_for(hdb, target, end=end, speed=speed))
+        took = time.monotonic() - t0
+        assert res["state"] == "completed"
+        assert res["wall_seconds"] == pytest.approx(span / speed, abs=0.5), speed
+        assert took < span / speed + 3, "q startup and the HDB open, not the schedule"
+        assert 0 <= res["max_lag_ms"] < 150, res["max_lag_ms"]
+
+
+def test_speed_zero_does_not_wait_and_reports_no_lag(q, hdb, target, tmp_path):
+    res = engine.apply(_paths(tmp_path), req_for(hdb, target, speed=0.0))
+    assert res["wall_seconds"] < 2 and res["max_lag_ms"] == 0
+
+
+def test_progress_lines_arrive_while_the_run_goes(q, hdb, target, tmp_path):
+    seen: list[dict] = []
+    engine.apply(
+        _paths(tmp_path),
+        req_for(hdb, target, end=DAY1 + timedelta(seconds=6), speed=4.0, progress_every=0.4),
+        seen.append,
+    )
+    assert seen and set(seen[0]) == {"event_time", "rows", "drops", "max_lag_ms"}
+    assert [sum(s["rows"].values()) for s in seen] == sorted(sum(s["rows"].values()) for s in seen)
+
+
+# ----------------------------------------------------------------- stop and resume
+
+
+def test_a_stop_file_stops_between_batches_and_the_named_from_sends_exactly_the_rest(
+    q, hdb, target, tmp_path
+):
+    stop = tmp_path / "stop-now"
+    end = DAY1 + timedelta(seconds=12)
+    threading.Timer(0.8, stop.touch).start()
+    first = engine.apply(_paths(tmp_path), req_for(hdb, target, end=end, speed=2.0, stop_file=stop))
+    assert first["state"] == "stopped" and "stop file" in first["reason"]
+    sent = sum(first["rows"].values())
+    assert 0 < sent < 24 and first["resume_from"]
+    stop.unlink()
+    resume = datetime.strptime(first["resume_from"][:26], "%Y.%m.%dD%H:%M:%S.%f")
+    resume = resume.replace(tzinfo=UTC)
+    rest = engine.apply(_paths(tmp_path), req_for(hdb, target, start=resume, end=end))
+    assert rest["state"] == "completed" and sent + sum(rest["rows"].values()) == 24
+    got = verify(q, hdb, target, tmp_path, BOOK, TRADES, lo='2026.11.17D00:00:00',
+                 hi='2026.11.17D00:00:12')  # fmt: skip
+    assert got["ok"] is True and got["received"] == 24, "nothing twice and nothing missed"
+
+
+def test_a_stop_time_that_has_passed_stops_before_the_first_row(q, hdb, target, tmp_path):
+    res = engine.apply(
+        _paths(tmp_path), req_for(hdb, target, stop_at=datetime(2020, 1, 1, tzinfo=UTC))
+    )
+    assert res["state"] == "stopped" and res["reason"] == "the stop time has passed"
+    assert res["rows"] == {} and res["resume_from"] == "2026.11.17D00:00:00.000000000"
+    assert received(q, hdb, target, tmp_path) == 0
+
+
+# ------------------------------------------------------------------------ dry run
+
+
+def test_the_plan_reads_the_hdb_and_the_target_and_publishes_nothing(q, hdb, target, tmp_path):
+    before = {str(p): p.stat().st_mtime_ns for p in hdb.rglob("*")}
+    plan = engine.plan(_paths(tmp_path), req_for(hdb, target))
+    assert plan["total_rows"] == 48 and plan["partitions"] == ["2026.11.17", "2026.11.18"]
+    assert {r["table"] for r in plan["rows"]} == {BOOK, TRADES}
+    book = next(r for r in plan["rows"] if r["table"] == BOOK)
+    assert book["rows"] == 12 and book["first"] == "2026.11.17D00:00:00.000000005"
+    assert plan["target"] == {"reachable": True, "findings": []}
+    assert received(q, hdb, target, tmp_path) == 0, "nothing was published"
+    assert {str(p): p.stat().st_mtime_ns for p in hdb.rglob("*")} == before
+
+
+@pytest.fixture
+def said(monkeypatch) -> list[str]:
+    """What the command refused with, as the log would carry it."""
+    messages: list[str] = []
+
+    class Log:
+        def error(self, message, *args):
+            messages.append(str(message).format(*args))
+
+        def __getattr__(self, _name):
+            return lambda *a, **k: None
+
+    monkeypatch.setattr(shared, "log", Log())
+    return messages
+
+
+def cli(*argv: str, **env: str):
+    return CliRunner().invoke(app, ["data", "replay", *argv], env={"COLUMNS": "300", **env})
+
+
+def test_the_command_is_a_dry_run_until_apply_and_prints_the_plan(q, hdb, target, tmp_path):
+    r = cli("--from-hdb", "--hdb", str(hdb), "--from", "2026-11-17", "--to", "2026-11-19",
+            "--port", str(target.port), "--json")  # fmt: skip
+    assert r.exit_code == 0, r.output
+    doc = json.loads(r.stdout)
+    assert doc["mode"] == "preview" and doc["ok"] and doc["published"] == 0
+    assert doc["total_rows"] == 48 and doc["target"]["reachable"]
+    text = cli("--from-hdb", "--hdb", str(hdb), "--date", "2026-11-17", "--port", str(target.port))
+    assert "dry run" in text.output and "24 rows would be published" in text.output.replace(",", "")
+    assert received(q, hdb, target, tmp_path) == 0
+
+
+def test_apply_publishes_and_prints_the_summary_with_its_lag_and_drops(q, hdb, target, tmp_path):
+    r = cli("--from-hdb", "--hdb", str(hdb), "--date", "2026-11-17", "--port", str(target.port),
+            "--table", BOOK, "--speed", "0", "--apply", "--yes", "--json")  # fmt: skip
+    assert r.exit_code == 0, r.output
+    doc = json.loads(r.stdout)
+    assert doc["state"] == "completed" and doc["rows"] == {BOOK: 12} and doc["drops"] == {}
+    assert doc["resume"] is None and doc["max_lag_ms"] == 0
+    assert verify(q, hdb, target, tmp_path, BOOK, lo="2026.11.17D00:00:00",
+                  hi="2026.11.18D00:00:00")["ok"]  # fmt: skip
+    text = cli("--from-hdb", "--hdb", str(hdb), "--date", "2026-11-18", "--port", str(target.port),
+               "--table", BOOK, "--apply", "--yes", "--speed", "0")  # fmt: skip
+    assert text.exit_code == 0 and "completed" in text.output and "0 dropped" in text.output
+
+
+def test_a_stopped_run_prints_the_command_that_resumes_it(q, hdb, target, tmp_path):
+    r = cli("--from-hdb", "--hdb", str(hdb), "--date", "2026-11-17", "--port", str(target.port),
+            "--stop-at", "2020-01-01T00:00:00Z", "--apply", "--yes", "--json")  # fmt: skip
+    doc = json.loads(r.stdout)
+    assert r.exit_code == 0 and doc["state"] == "stopped" and doc["ok"]
+    assert doc["resume"].startswith("uqs data replay --from-hdb --hdb ")
+    assert "--from 2026.11.17D00:00:00.000000000" in doc["resume"] and "--apply" in doc["resume"]
+
+
+# ------------------------------------------------------------------------ refusals
+
+
+def test_a_target_that_is_not_named_is_refused_and_nothing_starts(q, hdb, tmp_path, said):
+    with pytest.raises(UqsError, match="name the tickerplant to publish into: --port PORT"):
+        engine.apply(_paths(tmp_path), req_for(hdb, None))
+    r = cli("--from-hdb", "--hdb", str(hdb), "--date", "2026-11-17", "--apply", "--yes")
+    assert r.exit_code != 0 and any("--port PORT" in m for m in said)
+
+
+def test_the_stack_whose_hdb_is_read_is_refused_as_a_target_by_its_declared_ports(tmp_path):
+    paths = _paths(tmp_path)
+    paths.hdb_dir.mkdir(parents=True)
+    base = paths.runtime_declaration.resolve_base_port(None)
+    stp = next(r for r in alive._process_rows(paths, base) if r["procname"] == "stp1")  # noqa: SLF001
+    req = req_for(paths.hdb_dir, None, port=int(stp["port"]))
+    said_port = rf"--port {stp['port']} is stp1, a process of the stack whose HDB"
+    with pytest.raises(UqsError, match=said_port):
+        engine.refuse_own_stack(paths, req)
+    engine.refuse_own_stack(paths, req_for(paths.hdb_dir, None, port=free_port()))
+    far = req_for(paths.hdb_dir, None, port=int(stp["port"]), host="elsewhere.example")
+    engine.refuse_own_stack(paths, far)
+
+
+def test_whatever_listens_in_a_stack_that_holds_the_hdb_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(alive, "listeners", REAL_LISTENERS)
+    root = tmp_path / "other-hdb"
+    root.mkdir()
+    port = free_port()
+    stack = "31000"
+    holder = subprocess.Popen(  # noqa: S603 - stands for an hdb process: its start line is what is read
+        [sys.executable, "-c", "import time; time.sleep(60)", "-proctype", "hdb", "-stackid", stack,
+         "-load", str(root)],
+        stdin=subprocess.DEVNULL,
+    )  # fmt: skip
+    listener = subprocess.Popen(  # noqa: S603
+        [sys.executable, "-c",
+         "import socket,sys,time; s=socket.socket(); s.bind(('127.0.0.1',int(sys.argv[1]))); "
+         "s.listen(); time.sleep(60)", str(port), "-stackid", stack],
+        stdin=subprocess.DEVNULL,
+    )  # fmt: skip
+    try:
+        for _ in range(100):
+            if alive.listeners([port], 10).get(port):
+                break
+            time.sleep(0.1)
+        else:
+            raise AssertionError(f"nothing listens on {port}: lsof cannot see the stand-in")
+        assert engine.stacks_reading(_paths(tmp_path), root) == {int(stack)}
+        with pytest.raises(UqsError, match=rf"--port {port} is held by process {listener.pid}"):
+            engine.refuse_own_stack(_paths(tmp_path), req_for(root, None, port=port))
+        elsewhere = tmp_path / "scratch-hdb"
+        elsewhere.mkdir()
+        engine.refuse_own_stack(_paths(tmp_path), req_for(elsewhere, None, port=port))
+    finally:
+        for p in (holder, listener):
+            p.kill()
+            p.wait()
+
+
+def test_the_hdb_lacking_a_table_is_refused_by_name(q, hdb, target, tmp_path):
+    with pytest.raises(UqsError, match="the HDB has no table demo_gone"):
+        engine.plan(_paths(tmp_path), req_for(hdb, target, tables=(BOOK, "demo_gone")))
+
+
+@pytest.mark.parametrize(
+    ("shape", "finding"),
+    [
+        ("omit", "the tickerplant defines no table demo_ticks"),
+        ("narrow", "demo_ticks: columns differ"),
+        ("retype", "demo_ticks: column types differ at qty"),
+    ],
+)
+def test_a_target_that_cannot_take_a_table_is_a_finding_and_nothing_is_sent(
+    q, hdb, tmp_path, shape, finding
+):
+    target = Double(q[1], tmp_path, shape=shape)
+    try:
+        req = req_for(hdb, target, tables=(BOOK, TICKS))
+        assert finding in engine.plan(_paths(tmp_path), req)["target"]["findings"][0]
+        with pytest.raises(UqsError, match=finding):
+            engine.apply(_paths(tmp_path), req)
+        assert received(q, hdb, target, tmp_path) == 0
+    finally:
+        target.stop()
+
+
+def test_a_target_that_is_down_is_a_finding_in_the_plan_and_a_refusal_to_apply(q, hdb, tmp_path):
+    req = req_for(hdb, None, port=free_port())
+    plan = engine.plan(_paths(tmp_path), req)
+    assert plan["target"]["reachable"] is False
+    assert "cannot be reached" in plan["target"]["findings"][0]
+    with pytest.raises(UqsError, match="cannot be reached"):
+        engine.apply(_paths(tmp_path), req)
+
+
+def test_the_options_of_the_other_mode_are_refused(q, hdb, said):
+    for argv, why in (
+        (("--from-hdb", "--tplogdir", "/x", "--date", "2026-11-17", "--port", "9"), "log replay"),
+        (("--speed", "2", "--date", "2026-11-17"), "--speed is for --from-hdb"),
+        (("--from-hdb", "--port", "9"), "name the range to replay"),
+        (
+            (
+                "--from-hdb",
+                "--hdb",
+                str(hdb),
+                "--date",
+                "2026-11-17",
+                "--port",
+                "9",
+                "--speed",
+                "-1",
+            ),
+            "",
+        ),
+    ):
+        r = cli(*argv)
+        assert r.exit_code != 0, argv
+        assert why in "\n".join(said) + r.output, argv
+
+
+def test_a_refused_batch_is_a_drop_and_the_run_goes_on(q, hdb, tmp_path):
+    target = Double(q[1], tmp_path, reject=TRADES)
+    try:
+        res = engine.apply(_paths(tmp_path), req_for(hdb, target, end=DAY1 + timedelta(days=1)))
+        assert res["state"] == "completed" and res["rows"] == {BOOK: 12}
+        assert res["drops"] == {TRADES: 12}
+        doc = cli_replay.result_doc(req_for(hdb, target), res)
+        assert doc["ok"] is False and doc["drops"] == {TRADES: 12}
+        cli_replay.print_result(doc)
+    finally:
+        target.stop()
+
+
+def test_a_connection_lost_mid_run_fails_it_with_the_point_to_resume_from(q, hdb, tmp_path):
+    target = Double(q[1], tmp_path)
+    threading.Timer(0.7, target.stop).start()
+    res = engine.apply(
+        _paths(tmp_path), req_for(hdb, target, end=DAY1 + timedelta(seconds=12), speed=2.0)
+    )
+    assert res["state"] == "failed" and "connection to the tickerplant was lost" in res["reason"]
+    assert res["resume_from"] > "2026.11.17D00:00:00"
+    doc = cli_replay.result_doc(req_for(hdb, target), res)
+    assert doc["ok"] is False and "--from " + res["resume_from"] in doc["resume"]
+
+
+def test_a_progress_line_names_the_event_time_rows_and_lag(monkeypatch):
+    lines: list[str] = []
+    monkeypatch.setattr(cli_replay, "say", lines.append)
+    row = {"event_time": "2026.11.17D00:00:02", "rows": {BOOK: 3, TRADES: 2}, "max_lag_ms": 7.25}
+    cli_replay.progress(row)
+    cli_replay.progress({**row, "rows": {}})
+    assert lines == [
+        f"  at 2026.11.17D00:00:02: {BOOK} 3, {TRADES} 2; max lag 7.2 ms",
+        "  at 2026.11.17D00:00:02: none yet; max lag 7.2 ms",
+    ]
