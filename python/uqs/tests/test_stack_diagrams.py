@@ -41,6 +41,13 @@ OMITTED: dict[str, dict[str, str]] = {
         "flow_segment_live1": "on demand, reads crypto_trade_markout; flow-segmentation.md has it",
         "flow_segment_stats1": "on demand, reads flow_segment_live; flow-segmentation.md has it",
         "hdb_flow_segment_stats_backfill1": "on demand, a twin; flow-segmentation.md has it",
+        # the execution benchmark jobs, removed with them
+        # (tests/qrun/test_exec_benchmark_removal.py)
+        "exec_benchmark_trades1": "on demand, reads the prints; execution-benchmarks.md has it",
+        "exec_benchmark_fills1": "on demand, reads the fills; execution-benchmarks.md has it",
+        "hdb_exec_benchmark_trades_backfill1": "on demand, a twin; execution-benchmarks.md has it",
+        "hdb_exec_benchmark_fills_backfill1": "on demand, a twin; execution-benchmarks.md has it",
+        "hdb_exec_benchmark_fit_backfill1": "on demand, a fit; execution-benchmarks.md has it",
         # the volatility measures' jobs, removed with them (tests/qrun/test_vol_measure_removal.py)
         "vol_measure1": "on demand, reads market_data; volatility.md has it",
         "vol_measure_trades1": "on demand, reads crypto_public_trades; volatility.md has it",
@@ -63,6 +70,9 @@ OMITTED: dict[str, dict[str, str]] = {
         # flow segmentation's live jobs, removed with it
         "flow_segment_live1": "on demand, reads crypto_trade_markout; flow-segmentation.md has it",
         "flow_segment_stats1": "on demand, reads flow_segment_live; flow-segmentation.md has it",
+        # the execution benchmark jobs' live jobs, removed with them
+        "exec_benchmark_trades1": "on demand, reads the prints; execution-benchmarks.md has it",
+        "exec_benchmark_fills1": "on demand, reads the fills; execution-benchmarks.md has it",
         # the volatility measures' live jobs, removed with them
         "vol_measure1": "on demand, reads market_data; volatility.md has it",
         "vol_measure_trades1": "on demand, reads crypto_public_trades; volatility.md has it",

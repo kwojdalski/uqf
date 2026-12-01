@@ -1,0 +1,134 @@
+/ hdb_exec_benchmark_fills.q - our fills to judge, the books to judge them against and the orders they came from, out of the local HDB (.qpipe.source.hdb_exec_benchmark_fills, #3067).
+/ .
+/ The live job (exec_benchmark_fills1) judges fills as they stream past, from buffers that die with their process. This is what its bounded twin reads
+/ instead, four inputs from what the HDB holds:
+/ .
+/   `executions     the HDB's canonical executions, narrowed to what judging reads. The PRIMARY input: it owns the window and its rows are what a run counts
+/   `market_data    the TOP OF BOOK of each fill's sym at the instants the benchmarks ask about - at the fill, at each horizon of the reversion after it, and
+/                   at the instants of the parent of a fill whose parent is known - read where the partitions are memory-mapped (.qetl.mapped): memory stays
+/                   proportional to the fills, never to the books. A supporting input: context, never cut to the window
+/   `fill_orders    OPTIONAL. For each fill of the window that has one: the order it came from (placed_time, liquidity) and its parent order's id
+/   `parent_orders  OPTIONAL. The parent orders those fills belong to: side, decision, start and end time, total quantity, limit
+/ .
+/ THE OPTIONAL INPUTS. Some flow has parent orders; most does not, and nothing in this tree writes them: `executions` carry no order. The HDB tables
+/ `fill_orders` (fill_id, parent_id, placed_time, liquidity) and `parent_orders` (parent_id, sym, side, decision_time, start_time, end_time, total_qty,
+/ limit_price) are read WHEN THE HDB HOLDS THEM, and an HDB that does not gives empty tables here - the window then is judged at fill level on what a fill is,
+/ and no benchmark of a placement or a parent has a value, never a guess. The fixture below carries a few, so the levels are exercised.
+/ .
+/ The window is on the fill's source_time, the clock it is judged on, not the plant's `time` the HDB is partitioned by, so each query reads one date either side.
+/ .
+/ Live: export UQF_SOURCE_CRED_HDB_EXEC_BENCHMARK_FILLS=localhost:<hdb1's port> in the shell `uqs job backfill` runs from. Without it, the fixture below is used.
+
+\d .
+
+.qpipe.source.hdb_exec_benchmark_fills.source_name:`hdb_exec_benchmark_fills
+
+/ The primary input: the HDB's executions, narrowed to what judging reads. fill_id is a string column.
+.qpipe.source.hdb_exec_benchmark_fills.columns:`source_time`venue`sym`side`size`price`fill_id`clock
+.qpipe.source.hdb_exec_benchmark_fills.types:"pssjffCs"
+
+.qpipe.source.hdb_exec_benchmark_fills.time_column:`source_time
+
+/ A fill is (venue; fill_id); the worker writes by its own target_key.
+.qpipe.source.hdb_exec_benchmark_fills.row_key:`venue`fill_id
+
+/ The shapes of the optional tables, and the supporting inputs: the books, and the two optional tables, read by the transform under these names.
+.qpipe.source.hdb_exec_benchmark_fills.no_fill_orders:([] fill_id:(); parent_id:(); placed_time:`timestamp$(); liquidity:`symbol$())
+.qpipe.source.hdb_exec_benchmark_fills.no_parent_orders:([] parent_id:(); sym:`symbol$(); side:`long$(); decision_time:`timestamp$(); start_time:`timestamp$(); end_time:`timestamp$(); total_qty:`float$(); limit_price:`float$())
+.qpipe.source.hdb_exec_benchmark_fills.supporting:`market_data`fill_orders`parent_orders!(.qetl.plant.columns[`market_data;`source_time`sym`source`bid`ask`clock];.qpipe.source.hdb_exec_benchmark_fills.no_fill_orders;.qpipe.source.hdb_exec_benchmark_fills.no_parent_orders)
+
+/ .u.upd stamps `time` in UTC, and the sources' own stamps are UTC.
+.qpipe.source.hdb_exec_benchmark_fills.tz:`UTC
+
+/ The instants of the parents a window's fills belong to, as probes: each parent's decision, start and end, for its sym.
+/ @param parents the parents
+/ @return a table sym, time
+/ @private
+.qpipe.source.hdb_exec_benchmark_fills.parent_probes:{[parents]
+    if[0=count parents; :0#([] sym:`symbol$(); time:`timestamp$())];
+    raze {[parents;c] ([] sym:parents`sym; time:parents c)}[parents] each `decision_time`start_time`end_time}
+
+/ The window's fills, the books they are judged against, and their orders and parents where the HDB has them.
+/ @param h an open handle to the HDB
+/ @param range_from inclusive lower bound
+/ @param range_to exclusive upper bound
+/ @return `executions`market_data`fill_orders`parent_orders!(...)
+.qpipe.source.hdb_exec_benchmark_fills.query:{[h;range_from;range_to]
+    exe:.qetl.source.ipc[h;{[from_ts;to_ts]
+        r:`source_time xasc select source_time, venue, sym, side, size, price, fill_id, clock from `executions
+            where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts;
+        flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r
+      };range_from;range_to];
+    / not a fill the live job would not keep
+    exe:exe where .qpipe.transform.exec_benchmark.keep exe;
+    nothing:`executions`market_data`fill_orders`parent_orders!(exe;.qpipe.source.hdb_exec_benchmark_fills.supporting`market_data;.qpipe.source.hdb_exec_benchmark_fills.no_fill_orders;.qpipe.source.hdb_exec_benchmark_fills.no_parent_orders);
+    if[0=count exe; :nothing];
+    fo:.qpipe.transform.exec_benchmark.read_fill_orders[h;range_from;range_to;exe`fill_id];
+    po:.qpipe.transform.exec_benchmark.read_parent_orders[h;distinct (fo`parent_id) where 0<count each fo`parent_id];
+    books:.qpipe.transform.exec_benchmark.books_at[h;exe`sym;exe`source_time;.qpipe.transform.exec_benchmark.steps[] except 0D;.qpipe.source.hdb_exec_benchmark_fills.parent_probes po;range_from-.qpipe.transform.exec_benchmark.reach_before[]];
+    `executions`market_data`fill_orders`parent_orders!(exe;books;fo;po)}
+
+/ How far the HDB holds what the window needs: the books' reach less the furthest horizon, and no further than the newest fill.
+/ @param h an open handle to the HDB
+/ @return the exclusive instant through which the fills and their books are present
+/ @eg .qpipe.source.hdb_exec_benchmark_fills.complete_through[{2026.09.17D10:00:25}]  ->  2026.09.17D09:59:25.000000000
+.qpipe.source.hdb_exec_benchmark_fills.complete_through:{[h]
+    books:.qpipe.transform.exec_benchmark.books_through[h;`;last .qpipe.transform.exec_benchmark.steps[]];
+    newest:.qetl.source.ipc_call[h;{[a] $[count .Q.PV; exec max source_time from executions where date=last .Q.PV; -0Wp]};enlist ::];
+    $[(books<=-0Wp) or newest<=-0Wp; -0Wp; books&newest]}
+
+/ Can this window be judged, or are its books absent? A window that has fills and NO books at all is not ready, because every row it made would have no value.
+/ @param batch the inputs as the query returns them
+/ @param range_from inclusive lower bound
+/ @param range_to exclusive upper bound
+/ @return the unmet requirements, as a list of strings; () when ready
+/ @eg .qpipe.source.hdb_exec_benchmark_fills.ready[.qpipe.source.hdb_exec_benchmark_fills.fixture[];2026.09.17D00:00;2026.09.18D00:00]  ->  ()
+.qpipe.source.hdb_exec_benchmark_fills.ready:{[batch;range_from;range_to] / noqa: QF016 the hook's fixed signature
+    $[(0<count batch`executions) and 0=count batch`market_data; enlist "the window has fills and no books to judge them against"; ()]}
+
+/ Four buys of sym X on 2026.09.17: two on V1 that belong to the parent P1, one on V2 that carries an order but no parent, and one on the receipt
+/ clock, which is not judged.
+/ @return the fills, as the HDB's executions holds them
+/ @eg count .qpipe.source.hdb_exec_benchmark_fills.raw_executions[]  ->  4
+.qpipe.source.hdb_exec_benchmark_fills.raw_executions:{[]
+    ([] source_time:2026.09.17D10:00:20 2026.09.17D10:00:30 2026.09.17D10:00:40 2026.09.17D10:00:41;
+        venue:`V1`V1`V2`V1; sym:4#`X; side:1 1 1 1;
+        size:2 1 3 1f; price:100.07 100.08 100.09 100.1;
+        fill_id:("f1";"f2";"f3";"f4"); clock:`venue`venue`venue`receipt)}
+
+/ The orders: f1 and f2 are children of the buy parent P1 (decided at 10:00:00, working from 10:00:10 to 10:00:50, 6 to do), f3 was placed at 10:00:30 and rested.
+/ @return fill_orders
+/ @eg count .qpipe.source.hdb_exec_benchmark_fills.raw_fill_orders[]  ->  3
+.qpipe.source.hdb_exec_benchmark_fills.raw_fill_orders:{[]
+    ([] fill_id:("f1";"f2";"f3"); parent_id:("P1";"P1";""); placed_time:2026.09.17D10:00:10 2026.09.17D10:00:10 2026.09.17D10:00:30; liquidity:`aggressive`aggressive`passive)}
+
+/ The parent P1, a buy.
+/ @return parent_orders
+/ @eg count .qpipe.source.hdb_exec_benchmark_fills.raw_parent_orders[]  ->  1
+.qpipe.source.hdb_exec_benchmark_fills.raw_parent_orders:{[]
+    ([] parent_id:enlist "P1"; sym:enlist `X; side:enlist 1; decision_time:enlist 2026.09.17D10:00:00; start_time:enlist 2026.09.17D10:00:10; end_time:enlist 2026.09.17D10:00:50; total_qty:enlist 6f; limit_price:enlist 0n)}
+
+/ The books: both venues quoting at 10:00:00, re-quoted within the age limit of every instant the first three fills and P1 read (10:00:00, 10:00:10, 10:00:50, and each
+/ fill's own and horizons).
+/ @return the books, as the HDB's market_data holds them
+/ @eg count .qpipe.source.hdb_exec_benchmark_fills.raw_market_data[]  ->  20
+.qpipe.source.hdb_exec_benchmark_fills.raw_market_data:{[]
+    t:2026.09.17D10:00:00 2026.09.17D10:00:00 2026.09.17D10:00:10 2026.09.17D10:00:10 2026.09.17D10:00:19 2026.09.17D10:00:21 2026.09.17D10:00:29 2026.09.17D10:00:30 2026.09.17D10:00:30 2026.09.17D10:00:39 2026.09.17D10:00:40 2026.09.17D10:00:40 2026.09.17D10:00:46 2026.09.17D10:00:50 2026.09.17D10:00:50 2026.09.17D10:01:19 2026.09.17D10:01:20 2026.09.17D10:01:29 2026.09.17D10:01:30 2026.09.17D10:01:40;
+    n:count t;
+    mid:100f+(0.01*til n);
+    src:n#`V1`V2;
+    / the second venue's books a millisecond after the first's: two books of a sym stamped the same instant have no order, and "the latest book" would be either
+    off:0D00:00:00.001*`long$src=`V2;
+    ([] source_time:t+off; sym:n#`X; source:src; bid:mid-0.01; ask:mid+0.01; clock:n#`venue)}
+
+/ What query returns for the fixture's day.
+/ @return `executions`market_data`fill_orders`parent_orders!(...)
+/ @eg key .qpipe.source.hdb_exec_benchmark_fills.fixture[]  ->  `executions`market_data`fill_orders`parent_orders
+.qpipe.source.hdb_exec_benchmark_fills.fixture:{[]
+    `executions`market_data`fill_orders`parent_orders!(.qpipe.source.hdb_exec_benchmark_fills.raw_executions[];.qpipe.source.hdb_exec_benchmark_fills.raw_market_data[];.qpipe.source.hdb_exec_benchmark_fills.raw_fill_orders[];.qpipe.source.hdb_exec_benchmark_fills.raw_parent_orders[])}
+
+.qetl.source.define[.qpipe.source.hdb_exec_benchmark_fills.source_name;
+    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`supporting`complete_through`ready!
+    (.qpipe.source.hdb_exec_benchmark_fills.source_name;`executions;.qpipe.source.hdb_exec_benchmark_fills.time_column;.qpipe.source.hdb_exec_benchmark_fills.row_key;.qpipe.source.hdb_exec_benchmark_fills.columns;.qpipe.source.hdb_exec_benchmark_fills.types;.qpipe.source.hdb_exec_benchmark_fills.query;.qpipe.source.hdb_exec_benchmark_fills.fixture;.qpipe.source.hdb_exec_benchmark_fills.tz;.qpipe.source.hdb_exec_benchmark_fills.supporting;.qpipe.source.hdb_exec_benchmark_fills.complete_through;.qpipe.source.hdb_exec_benchmark_fills.ready)];
+
+\d .

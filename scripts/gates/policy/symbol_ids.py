@@ -80,6 +80,15 @@ ALLOWED[("vol_fit", "model_id")] = (
     "never one per row"
 )
 
+ALLOWED[("exec_benchmark", "model_id")] = (
+    "names a fitted pre-trade cost model's write-once snapshot - one per sym per day, "
+    "never one per row"
+)
+ALLOWED[("exec_benchmark_fit", "model_id")] = (
+    "names a fitted pre-trade cost model's write-once snapshot - one per sym per day, "
+    "never one per row"
+)
+
 #: English words that end in `id` and are not identifiers.
 WORDS = frozenset(
     "acid avoid android bid grid humid hybrid lipid liquid mid paid rapid rid rigid solid "

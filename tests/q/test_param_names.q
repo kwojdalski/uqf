@@ -16,7 +16,7 @@
     ([] fn:names; params:{[n] (value value n)1} each names)}
 
 / Functions whose `side` is a trade direction (1 buy, -1 sell), not a book side.
-.qt.qf.util.param_names.direction_functions:`.qf.exec.markout`.qf.exec.eff_spread`.qf.exec.slippage`.qf.exec.cross_markout_at_horizons`.qf.exec.cross_impact_at_horizons`.qf.exec.cross_markout_attribution`.qf.exec.cross_markout_attribution_with`.qf.port.pnl`.qf.port.apply_fill`.qf.px.leg_pv
+.qt.qf.util.param_names.direction_functions:`.qf.exec.markout`.qf.exec.eff_spread`.qf.exec.slippage`.qf.exec.bench_cost`.qf.exec.cross_markout_at_horizons`.qf.exec.cross_impact_at_horizons`.qf.exec.cross_markout_attribution`.qf.exec.cross_markout_attribution_with`.qf.port.pnl`.qf.port.apply_fill`.qf.px.leg_pv
 
 .qt.qf.util.param_names.test_the_scan_reads_signatures:{[t]
     f:.qt.qf.util.param_names.functions[];

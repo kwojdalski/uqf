@@ -46,14 +46,15 @@ namespace does not follow its path.
   | `.qf.px`   | `foundation/ccy.q`, `daycount.q`, `calendar.q`, `rates.q`; `pricing/forwards.q`, `options.q`                                                                                                                                                                                                                                                                                                                         |
   | `.qf.mkt`  | `market_data/book.q`, `pricing/cross.q`, `pricing/attribution_routes.q`, `market_data/asof.q`, `microstructure.q`, `microstructure_shape.q`, `microstructure_tape.q`, `microstructure_venues.q`, `volatility.q`, `volatility_realised.q`, `volatility_range.q`, `volatility_ticks.q`, `volatility_micro.q`, `volatility_cross.q`, `volatility_tails.q`, `volatility_models.q`, `volatility_forecast.q`, `dqchecks.q` |
   | `.qf.port` | `portfolio/risk.q`, `positions.q`, `desk_positions.q`, `limits.q`                                                                                                                                                                                                                                                                                                                                                    |
-  | `.qf.exec` | `portfolio/allocation.q`, `execution/execution.q`, `execution/execution_attribution.q`                                                                                                                                                                                                                                                                                                                               |
+  | `.qf.exec` | `portfolio/allocation.q`, `execution/execution.q`, `execution/execution_attribution.q`, `execution/benchmarks.q` (+ `_market`, `_venues`, `_cost`, `_fill`, `_parent`, `_shortfall`)                                                                                                                                                                                                                                 |
   | `.qf.demo` | `examples/example_defaults.q` (constants only), plus `src/etl/synthetic_market.q` when the ETL loads                                                                                                                                                                                                                                                                                                                 |
 
 - `src/init.q` loads, in order: schema, render, stats, ccy, daycount, calendar,
   rates, book, cross, attribution_routes, forwards, options, risk, positions,
   allocation, desk_positions, limits, asof, execution, execution_attribution,
-  microstructure (+ shape, tape, venues), volatility (+ realised, range, ticks,
-  micro, cross, tails), dqchecks, example_defaults, metatables, namespaces
+  microstructure (+ shape, tape, venues), benchmarks (+ market, venues, cost,
+  fill, parent, shortfall), volatility (+ realised, range, ticks, micro, cross,
+  tails), dqchecks, example_defaults, metatables, namespaces
   (`src/init.q:57-85`).
 - `src/namespaces.q`: `.qf.util.owned[]` / `.qf.util.functional[]` are the one
   way to enumerate this tree's namespaces; a root-only `key` scan misses

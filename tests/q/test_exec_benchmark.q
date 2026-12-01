@@ -1,0 +1,112 @@
+/ test_exec_benchmark.q - the one computation of the execution benchmark rows (.qt.qpipe.transform.exec_benchmark, #3067).
+/ .
+/ The live jobs and their twins call trade_rows and fill_rows, which put the plant's rows into the library's vocabulary and call the dispatcher. What is held here is that assembly:
+/ which rows are judged, at what level, what is recorded, that the values are the dispatcher's, and that the guide's table is the registry's and the jobs' set.
+
+.qt.qpipe.transform.exec_benchmark.t0:2026.09.17D10:00:00.000000000
+
+/ One venue's books a second apart for two minutes on sym X, the mid walking the library tests' steps.
+.qt.qpipe.transform.exec_benchmark.books:{[]
+    n:121;
+    mid:100f+0.01*n#0 1 2 1 0 -1 0 1 3 2;
+    ([] source_time:.qt.qpipe.transform.exec_benchmark.t0+1000000000*til n; sym:n#`X; source:n#`V1; bid:mid-0.005; ask:mid+0.005; clock:n#`venue)}
+
+/ The library's vocabulary for the same books.
+.qt.qpipe.transform.exec_benchmark.book:{[]
+    b:.qt.qpipe.transform.exec_benchmark.books[];
+    select time:source_time, sym, venue:source, mid:0.5*(bid+ask), bid, ask, bid_size:0n, ask_size:0n from b}
+
+/ Three prints: a buy, a sell, and one whose aggressor the venue did not report.
+.qt.qpipe.transform.exec_benchmark.prints:{[]
+    ([] source_time:.qt.qpipe.transform.exec_benchmark.t0+1000000000*5 8 12; venue:3#`V1; sym:3#`X; side:1 -1 0; price:100.03 100.0 100.01; size:2 1 1f; trade_id:("p1";"p2";"p3"))}
+
+.qt.qpipe.transform.exec_benchmark.test_a_print_is_judged_by_the_dispatcher_at_market_and_one_with_no_aggressor_is_not_judged:{[t]
+    r:.qpipe.transform.exec_benchmark.trade_rows[.qt.qpipe.transform.exec_benchmark.prints[];.qt.qpipe.transform.exec_benchmark.books[]];
+    .qunit.assertEquals[distinct r`trade_id;("p1";"p2");"the print with side 0 has no sign to cost with: not judged"];
+    .qunit.assertEquals[(distinct r`level;distinct r`judged;distinct r`feed);(enlist `market;enlist `market;enlist `trade);"market rows, judged at market"];
+    p:.qt.qpipe.transform.exec_benchmark.prints[];
+    tr:([] time:p`source_time; sym:p`sym; venue:p`venue; price:p`price; size:p`size; side:p`side; level:`market) where (p`side) in 1 -1;
+    m:enlist[`book]!enlist .qt.qpipe.transform.exec_benchmark.book[];
+    one:{[tr;m;r;n]
+        want:.qf.exec.bench[n;tr;m;::];
+        got:exec val from r where benchmark=n;
+        (got~want where not null want)}[tr;m;r];
+    .qunit.assertTrue[all one each .qpipe.transform.exec_benchmark.names`trade;"each value is the dispatcher's, in the print's order"];
+    / worked by hand: the buy at 100.03 against the mid at second 5 (the walk's step 5 is -1, mid 99.99): 1e4*(100.03-99.99)/99.99
+    .qt.support.assertApprox[first exec val from r where benchmark=`mid_at_trade, trade_id~\:"p1";99.99;1e-12;"the mid at the buy is the book's at second 5"]};
+
+.qt.qpipe.transform.exec_benchmark.test_a_book_on_another_clock_or_one_sided_is_no_reference:{[t]
+    b:.qt.qpipe.transform.exec_benchmark.books[];
+    receipt:update clock:`receipt from b;
+    .qunit.assertEquals[count .qpipe.transform.exec_benchmark.trade_rows[.qt.qpipe.transform.exec_benchmark.prints[];receipt];0;"a book on the receipt clock is not the venue's: nothing is judged"];
+    one_sided:update bid:0n from b;
+    .qunit.assertEquals[count .qpipe.transform.exec_benchmark.book_of one_sided;0;"a book with no bid is no mid"];
+    .qunit.assertEquals[(.qpipe.transform.exec_benchmark.book_of b)`time;b`source_time;"the rest are kept by time"]};
+
+.qt.qpipe.transform.exec_benchmark.test_a_fill_with_a_parent_is_a_parent_row_judged_at_each_benchmarks_own_level:{[t]
+    exe:([] source_time:.qt.qpipe.transform.exec_benchmark.t0+1000000000*20 30; venue:2#`V1; sym:2#`X; side:1 1; size:1 2f; price:100.04 100.05; fill_id:("a1";"a2"); clock:2#`venue);
+    fo:([] fill_id:("a1";"a2"); parent_id:("P1";""); placed_time:.qt.qpipe.transform.exec_benchmark.t0+1000000000*10 15; liquidity:`aggressive`passive);
+    po:([] parent_id:enlist "P1"; sym:enlist `X; side:enlist 1; decision_time:enlist .qt.qpipe.transform.exec_benchmark.t0+1000000000*5; start_time:enlist .qt.qpipe.transform.exec_benchmark.t0+1000000000*10; end_time:enlist .qt.qpipe.transform.exec_benchmark.t0+1000000000*40; total_qty:enlist 3f; limit_price:enlist 0n);
+    r:.qpipe.transform.exec_benchmark.fill_rows[exe;.qt.qpipe.transform.exec_benchmark.books[];fo;po];
+    a1:select from r where trade_id~\:"a1";
+    a2:select from r where trade_id~\:"a2";
+    .qunit.assertEquals[(distinct a1`level;distinct a1`parent_id);(enlist `parent;enlist "P1");"a1's parent is known"];
+    .qunit.assertEquals[(distinct a2`level;distinct a2`parent_id);(enlist `fill;enlist "");"a2 names none"];
+    .qunit.assertEquals[asc distinct a1`judged;`market`parent;"a1 is judged at market by the market benchmarks and at parent by the parent's"];
+    .qunit.assertTrue[(`arrival_mid in a1`benchmark) and not `arrival_mid in a2`benchmark;"a parent benchmark has a value for a1 only: never a guess"];
+    .qunit.assertTrue[(`queue_drift in a2`benchmark) and not `queue_drift in a1`benchmark;"queue drift is the passive fill's: a1 crossed the spread"];
+    / the parent's arrival mid is the mid at its start (second 10, the book's step 0 of the next cycle: 100.00 + 0.01*0 ... = the walk's 10th step) read through the dispatcher
+    m:`book`parents!(.qt.qpipe.transform.exec_benchmark.book[];select parent_id:`P1, side, decision_time, start_time, end_time, total_qty, limit_price from po);
+    tr:([] time:enlist .qt.qpipe.transform.exec_benchmark.t0+1000000000*20; sym:enlist `X; venue:enlist `V1; price:enlist 100.04; size:enlist 1f; side:enlist 1; level:enlist `parent; placed_time:enlist .qt.qpipe.transform.exec_benchmark.t0+1000000000*10; liquidity:enlist `aggressive; parent_id:enlist `P1);
+    .qt.support.assertApprox[first exec val from a1 where benchmark=`arrival_mid;first .qf.exec.bench[`arrival_mid;tr;m;::];1e-12;"the parent's arrival mid, the dispatcher's"]};
+
+.qt.qpipe.transform.exec_benchmark.test_a_fill_on_the_receipt_clock_or_with_no_side_is_not_judged_and_the_keep_says_so:{[t]
+    exe:([] source_time:(.qt.qpipe.transform.exec_benchmark.t0+1000000000*20;.qt.qpipe.transform.exec_benchmark.t0+1000000000*30;0Np); venue:3#`V1; sym:3#`X; side:1 0 1; size:1 2 1f; price:100.04 100.05 100.0; fill_id:("a1";"a2";"a3"); clock:`receipt`venue`venue);
+    .qunit.assertEquals[.qpipe.transform.exec_benchmark.keep exe;000b;"a receipt-clock fill, one with no side and one with no time: none is kept"];
+    r:.qpipe.transform.exec_benchmark.fill_rows_live[exe;.qt.qpipe.transform.exec_benchmark.books[]];
+    .qunit.assertEquals[count r;0;"and none is judged"];
+    bk:.qt.qpipe.transform.exec_benchmark.books[];
+    .qunit.assertEquals[.qpipe.transform.exec_benchmark.keep bk;(count bk)#1b;"every venue-clock two-sided book is kept"];
+    .qunit.assertEquals[.qpipe.transform.exec_benchmark.keep update bid:0n from bk;(count bk)#0b;"and none with a side missing"]};
+
+.qt.qpipe.transform.exec_benchmark.test_the_horizon_reach_and_steps_come_from_the_registrys_reversion:{[t]
+    h:((.qf.exec.bench_measures `reversion)`defaults)`horizons;
+    .qunit.assertEquals[.qpipe.transform.exec_benchmark.horizon[];(max h)+0D00:00:01;"a settling second beyond the longest"];
+    .qunit.assertEquals[.qpipe.transform.exec_benchmark.steps[];(enlist 0D),h;"zero, then each horizon"];
+    .qunit.assertEquals[.qpipe.transform.exec_benchmark.reach_before[];.qf.mkt.reference_max_age;"the age a book may have"]};
+
+.qt.qpipe.transform.exec_benchmark.test_pretrade_cost_needs_a_declared_sigma_and_volume_and_a_fit:{[t]
+    exe:([] source_time:enlist .qt.qpipe.transform.exec_benchmark.t0+1000000000*20; venue:enlist `V1; sym:enlist `X; side:enlist 1; size:enlist 1f; price:enlist 100.04; fill_id:enlist "a1"; clock:enlist `venue);
+    fo:([] fill_id:enlist "a1"; parent_id:enlist ""; placed_time:enlist .qt.qpipe.transform.exec_benchmark.t0+1000000000*10; liquidity:enlist `aggressive);
+    r:.qpipe.transform.exec_benchmark.fill_rows[exe;.qt.qpipe.transform.exec_benchmark.books[];fo;0#.qpipe.transform.exec_benchmark.parent_orders_in];
+    .qunit.assertFalse[`pretrade_cost in r`benchmark;"no declaration, no fit: no row, and no default stands in"];
+    .qunit.assertEquals[first .qpipe.transform.exec_benchmark.fit_for[enlist `X;enlist .qt.qpipe.transform.exec_benchmark.t0];`;"no fit to pick"]};
+
+/ ------------------------------------------------------------------ THE GUIDE
+
+/ The rows of one table of the guide: those between its heading and the next one, whose first cell is a backticked name.
+.qt.qpipe.transform.exec_benchmark.guide_rows:{[heading]
+    lines:read0 hsym `$"docs/guides/execution-benchmarks.md";
+    from_i:first where heading~/:lines;
+    rest:(from_i+1)_lines;
+    upto:first where {"#"=first x} each rest;
+    section:upto#rest;
+    section where {"  | `"~5#x} each section}
+
+.qt.qpipe.transform.exec_benchmark.test_the_guides_table_is_the_registry_row_for_row_and_the_jobs_set:{[t]
+    rows:.qt.qpipe.transform.exec_benchmark.guide_rows "## The benchmarks";
+    cells:{[r] trim each "|" vs r} each rows;
+    named:{`$ssr[x 1;"`";""]} each cells;
+    reg:0!.qf.exec.bench_measures;
+    .qunit.assertEquals[asc named;asc reg`name;"the guide's table is the registry, row for row"];
+    levels:{`$x 2} each cells;
+    .qunit.assertEquals[levels;(reg`level) (reg`name)?named;"each with the registry's level"];
+    units:{`$x 4} each cells;
+    .qunit.assertEquals[units;(reg`unit) (reg`name)?named;"and unit"];
+    kinds:{`$x 3} each cells;
+    .qunit.assertEquals[kinds;(reg`kind) (reg`name)?named;"and kind"];
+    jobs:{" " vs x 5} each cells;
+    in_prints:named where {`prints in `$x} each jobs;
+    in_fills:named where {`fills in `$x} each jobs;
+    .qunit.assertEquals[asc in_prints;asc .qpipe.transform.exec_benchmark.names`trade;"the benchmarks the guide says the print job publishes are the job's set"];
+    .qunit.assertEquals[asc in_fills;asc .qpipe.transform.exec_benchmark.names`fill;"and the fill job's"]};

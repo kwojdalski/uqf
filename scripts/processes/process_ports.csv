@@ -70,3 +70,8 @@ hdb_vol_measure_backfill1,84
 hdb_vol_measure_trades_backfill1,85
 vol_measure1,86
 vol_measure_trades1,87
+exec_benchmark_fills1,88
+exec_benchmark_trades1,89
+hdb_exec_benchmark_fills_backfill1,90
+hdb_exec_benchmark_fit_backfill1,91
+hdb_exec_benchmark_trades_backfill1,92

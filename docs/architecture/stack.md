@@ -10,18 +10,20 @@ uqf's own additions (`fxfeed1`, `fxorderbookfeed1`, `widefeed1`, `cross1`,
 `last_value1`, `exec_bars1`, `crypto_book_1s1`, `order_quality1`, `fxmarkout1`,
 `fxmarkoutwide1`, `order_outcomes1`, `book_liquidity_1m1`, `demo_deals_feed1`,
 `crypto_trade_markout1`, `reference_price1`, `flow_segment_live1`,
-`flow_segment_stats1`, `vol_measure1`, `vol_measure_trades1`), and twenty
-bounded backfill processes (`deals_backfill1`, `events_backfill1`,
-`upstream_backfill1`, `duckdb_deals_backfill1`, `hdb_transfer_backfill1`,
-`hdb_exec_bars_backfill1`, `hdb_crypto_book_backfill1`,
-`hdb_order_quality_backfill1`, `hdb_book_liquidity_1m_backfill1`,
-`hdb_fx_markouts_backfill1`, `hdb_fx_markout_wide_backfill1`,
-`hdb_crypto_markout_backfill1`, `eq_fills_backfill1`,
-`hdb_crypto_trade_markout_backfill1`, `hdb_flow_segment_backfill1`,
-`hdb_reference_price_backfill1`, `hdb_flow_segment_stats_backfill1`,
-`hdb_vol_measure_backfill1`, `hdb_vol_measure_trades_backfill1`,
-`hdb_vol_fit_backfill1`). Declared is not the same as running here - see [what
-starts with the stack](#what-starts-and-why-not-all-of-it).
+`flow_segment_stats1`, `vol_measure1`, `vol_measure_trades1`,
+`exec_benchmark_trades1`, `exec_benchmark_fills1`), and twenty-three bounded
+backfill processes (`deals_backfill1`, `events_backfill1`, `upstream_backfill1`,
+`duckdb_deals_backfill1`, `hdb_transfer_backfill1`, `hdb_exec_bars_backfill1`,
+`hdb_crypto_book_backfill1`, `hdb_order_quality_backfill1`,
+`hdb_book_liquidity_1m_backfill1`, `hdb_fx_markouts_backfill1`,
+`hdb_fx_markout_wide_backfill1`, `hdb_crypto_markout_backfill1`,
+`eq_fills_backfill1`, `hdb_crypto_trade_markout_backfill1`,
+`hdb_flow_segment_backfill1`, `hdb_reference_price_backfill1`,
+`hdb_flow_segment_stats_backfill1`, `hdb_vol_measure_backfill1`,
+`hdb_vol_measure_trades_backfill1`, `hdb_vol_fit_backfill1`,
+`hdb_exec_benchmark_trades_backfill1`, `hdb_exec_benchmark_fills_backfill1`,
+`hdb_exec_benchmark_fit_backfill1`). Declared is not the same as running here -
+see [what starts with the stack](#what-starts-and-why-not-all-of-it).
 
 Five more processes exist only when a sidecar bundle is installed, because each
 is tied to one outside system: `databento1` and `databento_backfill1`
@@ -189,6 +191,17 @@ rows into `flow_segment_stats`, five-minute bars of each segment's share by
 model, venue and sym, and `hdb_flow_segment_stats_backfill1` is its bounded twin
 over the HDB's `flow_segment`. Both on demand, in no profile.
 
+`exec_benchmark_trades1` and `exec_benchmark_fills1` publish `exec_benchmark`
+(#3067): every benchmark of the registry `.qf.exec.bench_measures` that reads
+only the books - mid at the trade, spread capture, best venue, consolidated mid
+and the reversion - one row per trade and benchmark, judged once the books have
+reached the trade's longest horizon. The first judges the public prints in
+`crypto_public_trades`, the second our own fills in `executions`, both against
+`market_data`, told apart by `feed`. `hdb_exec_benchmark_trades_backfill1` and
+`hdb_exec_benchmark_fills_backfill1` are their bounded twins over the HDB (the
+fills' twin also judges the fill- and parent-level benchmarks where the HDB
+holds the orders), and `hdb_exec_benchmark_fit_backfill1` fits the pre-trade
+cost model daily for the fills to be judged by. All on demand, in no profile.
 `vol_measure1` and `vol_measure_trades1` publish `vol_measure` (#3064): every
 volatility measure of the registry `.qf.mkt.vol_measures`, over the last 30
 seconds, 5 minutes and hour, one row per measure - the first from the books in

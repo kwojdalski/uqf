@@ -237,6 +237,14 @@ surface:{[]
     "Flow segmentation's statistics, one row per five-minute interval of the trades' source_time, model and configuration, segment, venue and sym: how many trades the cell holds, their notional, its share of the interval's notional and trades under that model, and the mean confidence and markout curve end, peak and retain. Sum a window's cells for its shares - what uqs segment show does";
 .qcat.unbounded[`flow_segment_stats]:
     "a row per interval, model, segment, venue and sym that had a complete trade: 288 intervals a day times a few segments, venues and syms - thousands of rows a day, not the trades themselves";
+.qcat.describe[`exec_benchmark]:
+    "The execution benchmarks of the public prints and of our own fills, one row per trade and benchmark: val is the registry's benchmark (.qf.exec.bench_measures) of the trade, in unit (price, bps, ratio or sigma) and signed so that a cost is positive when it went against the trader. level is what the row is (market for a print, fill for our fill, parent for a fill whose parent order is known) and judged the level the benchmark was judged at; trade_id is the print's or the fill's id and parent_id its parent order's, empty when none is known. feed says which table the row was judged from (trade or fill); model_id names the snapshot of the fitted coefficients a pretrade_cost value ran under, null otherwise. A benchmark a trade cannot support has no row";
+.qcat.unbounded[`exec_benchmark]:
+    "a row per trade and benchmark while an execution benchmark job runs: five or more benchmarks per print - millions of rows a day for a busy tape - and nothing when no job is running";
+.qcat.describe[`exec_benchmark_fit]:
+    "The pre-trade cost model fitted once a day on the trailing history of our own fills, one row per sym: the span fitted on (fit_from to fit_to, the end from which the benchmark jobs may use it), how many fills it held, the fit's rmse and r2, and the id of the write-once snapshot holding the coefficients.";
+.qcat.unbounded[`exec_benchmark_fit]:
+    "a row per sym per day: the syms with a declared sigma and volume, not the fills";
 .qcat.describe[`vol_measure]:
     "The volatility measures of the books and the public trades, one row per sym, venue, window and measure: val is the registry's measure (.qf.mkt.vol_measures) over the last 30 seconds, 5 minutes or hour ending at as_of, in the unit the registry declares and never annualised. venue is the book source or the trade venue, or all for a measure across a sym's venues or across the syms; model_id names the snapshot of the fitted parameters a model measure ran under, null otherwise; feed says which table the row was derived from (book or trade). A measure a window cannot support has no row.";
 .qcat.unbounded[`vol_measure]:

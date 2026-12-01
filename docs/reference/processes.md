@@ -9,7 +9,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 [docs/guides/uqs.md](../guides/uqs.md); for the topology diagrams see
 [architecture/stack.md](../architecture/stack.md).
 
-**23 vendored processes** plus **57 uqf processes** — 80 in total. Ports are shown at the default base port 6050; every one is `{KDBBASEPORT}+offset`, so a different base shifts them all together.
+**23 vendored processes** plus **62 uqf processes** — 85 in total. Ports are shown at the default base port 6050; every one is `{KDBBASEPORT}+offset`, so a different base shifts them all together.
 
 ## uqf's own processes
 
@@ -72,6 +72,11 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `hdb_vol_measure_trades_backfill1` | 6135 | backfill | `processes/torq_backfill.q` | — | — | — |
 | `vol_measure1` | 6136 | etl | `processes/torq_stream.q` | — | `market_data` | `vol_measure` |
 | `vol_measure_trades1` | 6137 | etl | `processes/torq_stream.q` | — | `crypto_public_trades` | `vol_measure` |
+| `exec_benchmark_fills1` | 6138 | etl | `processes/torq_stream.q` | — | `executions`, `market_data` | `exec_benchmark` |
+| `exec_benchmark_trades1` | 6139 | etl | `processes/torq_stream.q` | — | `crypto_public_trades`, `market_data` | `exec_benchmark` |
+| `hdb_exec_benchmark_fills_backfill1` | 6140 | backfill | `processes/torq_backfill.q` | — | — | — |
+| `hdb_exec_benchmark_fit_backfill1` | 6141 | backfill | `processes/torq_backfill.q` | — | — | — |
+| `hdb_exec_benchmark_trades_backfill1` | 6142 | backfill | `processes/torq_backfill.q` | — | — | — |
 
 ### Why a row deviates from the defaults
 
@@ -130,6 +135,11 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 - **`hdb_vol_measure_trades_backfill1`** — bounded: re-derives the volatility measures of the public trades from the HDB's crypto_public_trades with the statistic vol_measure_trades1 applies live
 - **`vol_measure1`** — rolling volatility measures over the books, per source: every book, bar and cross measure, over the last 30s, 5m and 1h. On demand: it buffers an hour of books
 - **`vol_measure_trades1`** — rolling volatility measures over the public trades, per venue: the trade measures over the last 30s, 5m and 1h. On demand: it buffers an hour of trades
+- **`exec_benchmark_fills1`** — execution benchmarks of our own fills, against the books around them: the market benchmarks of exec_benchmark_trades1 at fill level, from executions and market_data; the fill and parent benchmarks need an order, which the live job knows none of, and are the twin's. On demand
+- **`exec_benchmark_trades1`** — execution benchmarks of the public prints, against the books around them: mid at the trade, spread capture, best venue, consolidated mid and the reversion, from crypto_public_trades and market_data. On demand: its inputs come from cryptorust's recorder or from cryptomock1, neither of which starts by default
+- **`hdb_exec_benchmark_fills_backfill1`** — bounded: judges the HDB's own fills against its market_data, with their orders and parents where the HDB has them, into exec_benchmark, with the function exec_benchmark_fills1 applies live
+- **`hdb_exec_benchmark_fit_backfill1`** — bounded: fits the pre-trade cost model once a day on the trailing history of the HDB's own fills and stores the coefficients as snapshots the benchmark jobs read
+- **`hdb_exec_benchmark_trades_backfill1`** — bounded: judges the HDB's public prints against its market_data, into exec_benchmark, with the function exec_benchmark_trades1 applies live
 
 ## Tables these processes publish
 
@@ -149,6 +159,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `demo_deals` | `plant_tables.q` | `demo_deals_feed1` |
 | `eq_markout` | `plant_tables.q` | `eq_markout1` |
 | `exec_bar` | `plant_tables.q` | `exec_bars1` |
+| `exec_benchmark` | `plant_tables.q` | `exec_benchmark_fills1`, `exec_benchmark_trades1` |
 | `executions` | `plant_tables.q` | `executions1` |
 | `flow_segment_drift` | `plant_tables.q` | `flow_segment_live1` |
 | `flow_segment_live` | `plant_tables.q` | `flow_segment_live1` |
