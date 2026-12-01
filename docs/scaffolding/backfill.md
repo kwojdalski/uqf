@@ -16,20 +16,15 @@ uqs job new fxprobe --kind backfill --outputs fx_probe \
     --schema "sym:symbol, mid:float" --width 1D
 ```
 
-`--outputs` is the table it fills, and it is **required** --- a backfill with no
-dataset has nothing to record coverage against. `--width` is the window size: a
+`--outputs` is the table it fills, and it is **required**: a backfill with no
+dataset has nothing to record coverage against. `--width` is the window size, a
 DURATION (`1d`, `6h`) or a q timespan (`1D`, `0D01`). `--transport odbc`
-scaffolds a source read from a database rather than a q process: it declares
-`transport` and a `credential_example`, and its query comment points at
-`.qetl.io.odbc` and `src/etl/sources/duckdb_deals.q`. `--proc` names the process
-(default `NAME_backfill1`). `--slice SYM` scopes the worker to one slice of its
-dataset, which is what lets a second worker fill the same one, and `--check`
-adds a quality check that fails a window on bad rows --- it throws until
-written. `--transform derive` replaces the default pass-through with a
-`.qetl.transform.define` from the source's contract to the dataset's shape:
-`derive` throws, and its example's expected output is left empty and marked
+scaffolds a source read from a database rather than a q process. `--slice SYM`
+scopes the worker to one slice of its dataset, so a second worker can fill the
+same one; `--check` adds a quality check that fails a window on bad rows. With
+`--transform derive` the worker's transform throws and its example is marked
 `SCAFFOLDED`, so `.qetl.transform.verify` fails the suite until both are
-written.
+written. `uqs job new --help` lists the rest.
 
 When the adapter reads different columns from those it returns, `--raw-table`
 and `--raw-columns` declare its physical side apart from `--schema`:
@@ -49,22 +44,15 @@ the query you write: it is never guessed.
 `--twin-of JOB` scaffolds a streaming job's backfill **twin**: a worker that
 refills the table the job publishes, which is what `uqs job gaps JOB` looks for.
 The dataset and columns are taken from the job's declaration and the plant's
-definition rather than given, so the twin writes the right table by
-construction. `--schema` is refused, and so is a `--outputs` the job does not
-publish. A job that publishes several tables needs `--outputs` to pick one.
+definition, so `--schema` is refused, and so is a `--outputs` the job does not
+publish (a job with several tables needs `--outputs` to pick one). When the job
+declares a `transform`, the twin applies that same one and `--transform` is
+refused; the source's fetch must hand over that transform's inputs, by name.
 
-When the job declares the transform it applies (`transform` in its
-`.qetl.job.stream.define`), the twin applies that same transform, so a refill
-re-derives what the job publishes, and `--transform` is refused. The source's
-fetch must hand over that transform's inputs, by name. A job that declares no
-transform gets the usual `--transform` scaffold.
-
-The scaffold also writes the relationship into the worker, as `twin_of` (and
-`twin_calculation` `` `shared `` when the transform is shared), so it outlives
-the command: q refuses the pair at load if the job later publishes a different
-table or the twin's output stops satisfying the dataset's contract, even when
-the two tables have identical columns. A job that declares no transform leaves
-the calculation "not established", and `.qetl.twin.report[]` says so. See
+The scaffold writes the relationship into the worker as `twin_of` (and
+`twin_calculation` `` `shared `` when the transform is shared), so q refuses the
+pair at load if the job later publishes a different table or the twin's output
+stops satisfying the dataset's contract. See
 [Twins](../reference/pipeline-declarations.md#twins-----a-backfill-that-repairs-a-live-job).
 
 ```
@@ -212,7 +200,7 @@ uqs job backfill fxprobe_backfill --source-version v1 --from 2026-09-13 --to 202
 
 `--fixture` because a scaffolded source has no credential yet: a run that would
 write its fixture is refused unless asked for, and records its coverage under
-`v1~fixture` rather than `v1` (#1082). Once the credential is set, drop it.
+`v1~fixture` rather than `v1`. Once the credential is set, drop it.
 
 A range is required - `--from`/`--to`, `--date` or `--last`, read the way every
 `uqs` command reads a time range: `uqs` refuses without one, and the process
@@ -223,15 +211,10 @@ for it. `--source-version` is required too unless the worker declares a
 [`pipeline-declarations.md`](../reference/pipeline-declarations.md).
 
 Its log (`uqs logs <procname> -f`) says at INFO what it is running and how it
-ended: the parsed range, the window count at the worker's width, the result with
-its run and total time, the exit code, and on failure the error with its
-backtrace. Add `--debug` for the DEBUG level too - the raw command line, the
-worker's declaration, each stage's timing and every window as it starts and
-publishes:
-
-```bash
-uqs --debug job backfill fxprobe_backfill --source-version v1 --from 2026-09-13 --to 2026-09-15 --fixture
-```
+ended: the parsed range, the window count, the result with its run and total
+time, the exit code, and on failure the error with its backtrace.
+`uqs --debug job backfill ...` adds the raw command line, the worker's
+declaration and every window as it starts and publishes.
 
 ## Then
 

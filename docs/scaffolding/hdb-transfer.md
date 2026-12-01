@@ -94,9 +94,9 @@ That wrote the skeleton: a source, a worker, the `trades_copy` table in
   destination its own: with the stack's ledger, the command above would find the
   range the stack command filled already covered and copy nothing into
   `/data/destination_hdb`. `-hdb` without `UQF_STATUS_DIR` is refused for that
-  reason (#2844). Without `-hdb` the rows stay in the process and are gone at
-  exit, and the run records its coverage in a private directory it names, so it
-  never answers for a real fill.
+  reason. Without `-hdb` the rows stay in the process and are gone at exit, and
+  the run records its coverage in a private directory it names, so it never
+  answers for a real fill.
 
 The source needs a `trades` table with `time`, `trade_id`, `sym`, `price`,
 `size` and `side`. Change the query's `select`, the source's `columns`, and the

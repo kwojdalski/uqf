@@ -1,9 +1,5 @@
 # Runtimes, profiles and status
 
-This page tells you which processes `uqs start` starts, how to start a different
-set, how to read `uqs status`, which port is which, and how to change one
-process's settings.
-
 ## What actually starts
 
 A plain `uqs start` starts the processes marked `startwithall=1`. In the default
@@ -42,10 +38,9 @@ uqs --runtime crypto runtime prepare   # install the bundles it declares
   | base port      | `6050`                                                                  | `6250`                                                            | `6850`              | `6450`                                                                                          | `6650`                                                                                      | `7050`                                                                              |
   | interpreter    | KDB-X                                                                   | KDB-X                                                             | PeachQ              | KDB-X                                                                                           | KDB-X                                                                                       | PeachQ                                                                              |
 
-Each runtime has its own data directory and base port, and their port spans do
-not overlap. So `uqs start` and `uqs --runtime torq start` run side by side with
-no flags. Running the same query against both shows whether a problem is TorQ's
-or this tree's. Runtimes are declared in
+Port spans do not overlap, so `uqs start` and `uqs --runtime torq start` run
+side by side with no flags; the same query against both shows whether a problem
+is TorQ's or this tree's. Runtimes are declared in
 [`python/uqs/src/uqs/runtimes.py`](../../python/uqs/src/uqs/runtimes.py), and
 [sidecar bundles](sidecar-bundles.md#bundles-a-runtime-declares) covers the
 bundles `runtime prepare` installs. It and `uqs job install` refuse to install a
@@ -53,9 +48,8 @@ bundle into a development checkout or worktree: run them in a separate clone
 marked with `.uqf-instance`
 ([instances](sidecar-bundles.md#install-into-an-instance)).
 
-Each runtime declares its own profiles. `--profile` takes only those, and
-`uqs profile list` shows only the selected runtime's. Start `crypto`, `fx` and
-`peachq` with a profile:
+`--profile` takes only the selected runtime's profiles (`uqs profile list`).
+Start `crypto`, `fx` and `peachq` with one:
 
 ```bash
 uqs --runtime crypto start --profile crypto   # cryptomock1, crypto_markout1 and what they read, on 6450
@@ -86,9 +80,9 @@ uqs --runtime torq data seed --from-runtime uqf --apply     # every table torq d
 
 ### Profiles
 
-A profile names the processes you came for, its leaves. Everything they read is
+A profile names the processes you came for, its leaves; everything they read is
 derived from the dependency graph. Profiles are declared in
-`python/uqs/src/uqs/model/profiles.py`, by their leaves.
+`python/uqs/src/uqs/model/profiles.py`.
 
 ```bash
 uqs profile list
@@ -103,12 +97,12 @@ Process names given beside `--profile` are added to the set. They are not
 widened to what they read, and `all` cannot be added. `restart`,
 `start --follow` and `stop --profile` take the same combination.
 
-The community licence leaves fourteen tickerplant slots: sixteen connections,
-two held back for ad-hoc handles. A profile start over the cap is refused before
-anything starts. A positional start over it is only warned about. Two profiles
-that each fit can be over the cap together, as `fx` and `arbitrage` are. The
-table shows the uqf runtime's profiles against those fourteen slots.
-`uqs profile list` reports the same against this machine's licence.
+The community licence leaves fourteen tickerplant slots (sixteen connections,
+two held back for ad-hoc handles). A profile start over the cap is refused
+before anything starts; a positional start is only warned about. Two profiles
+that each fit can be over together, as `fx` and `arbitrage` are. The table shows
+the uqf runtime's profiles against those fourteen; `uqs profile list` reports
+against this machine's licence.
 
 <!-- BEGIN GENERATED profile table - scripts/generate/operational_docs.py; CI runs it with --check, so edit the profiles, not this table -->
 
@@ -124,10 +118,10 @@ table shows the uqf runtime's profiles against those fourteen slots.
 
 <!-- END GENERATED profile table -->
 
-`all` is the union of the other profiles' leaves, and it needs a larger licence.
-Set `UQS_LICENCE_CONNECTIONS` to the number of concurrent connections your
-licence allows, and every start is held to that budget. On PeachQ there is no
-cap. `all` leaves out `crypto`. Ask for both with `--profile all,crypto`.
+`all` is the union of the other profiles' leaves and needs a larger licence: set
+`UQS_LICENCE_CONNECTIONS` to your licence's concurrent connections and every
+start is held to that budget. PeachQ has no cap. `all` leaves out `crypto`; ask
+for both with `--profile all,crypto`.
 
 `essential` is the TorQ stack with nothing on top. It also starts `reporter1`
 and `tpreplay1`, which no other profile starts. `tpreplay1` exits at startup, so
@@ -159,8 +153,8 @@ whole command has one time budget, 120s by default. `uqs status --timeout 10`
 fails fast and `uqs status --timeout 0` waits forever.
 
 `Depends on` resolves a process's `Inputs` to the processes that produce them,
-and names a table produced outside the process list as external. On a narrow
-terminal, `uqs status --columns status` drops the graph columns.
+and names a table produced outside the process list as external.
+`uqs status --columns status` drops the graph columns on a narrow terminal.
 
 ### Idle subscribers
 
@@ -169,10 +163,10 @@ It receives nothing, and the only symptom is an output table that stays empty.
 `start` and `restart` warn about it, and `status` lists such processes as
 `up, but idle` with the command that starts the producer.
 
-The warnings never block a start, and some tables come from outside the process
-list. Processes named in the same command count as present, so start a chain
-together. [`--profile arbitrage`](#profiles) starts this chain with both
-detectors, `arbitrage1` and [`crossarb1`](../services/cross-arbitrage.md).
+The warnings never block a start. Processes named in the same command count as
+present, so start a chain together; [`--profile arbitrage`](#profiles) starts
+this one with both detectors, `arbitrage1` and
+[`crossarb1`](../services/cross-arbitrage.md).
 
 ```bash
 uqs start marketdata1 superbook1 arbitrage1

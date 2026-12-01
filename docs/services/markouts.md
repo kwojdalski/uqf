@@ -38,9 +38,7 @@ from the fill to the reference at the fill).
   where there is not (a row recorded before the column, or by a recorder that
   predates it). The core scores a fill only against books on its own clock, so a
   receipt-clock fill is a `clock_mismatch` row naming why, with no bps, instead
-  of a figure that mixes two clocks. The retired job read the plant's receipt
-  `time` on both sides, which was consistent only because it never used the
-  venue's stamp.
+  of a figure that mixes two clocks.
 - **USDT is declared worth 1 USD.** Amounts are reported in USD (the
   configuration snapshot's `report_ccy`, #1999), through a fixed rate the spec
   declares and every row marks (`rate_source` is `fixed`). A site with a
@@ -59,23 +57,16 @@ It does not start with the stack. `uqs start --profile crypto` starts it with
 `cryptomock1`, `executions1` and `marketdata1`; next to cryptorust's real
 recorders, start it on its own.
 
-This replaces the job that read `crypto_trades` and `crypto_book` and published
-`crypto_execution_quality` (#729). The new dataset's `markout_bps` on its
-`total` rows is that table's `markout_bps`, to the last digit, wherever the
-fills and the books are on one clock (`tests/q/test_crypto_markout.q`).
-
 ## `crypto_trade_markout1`
 
 `crypto_trade_markout1` (`src/etl/streaming/crypto_trade_markout.q`) is
-`crypto_markout1` over the market's own flow instead of our fills (#3013). It
-subscribes to `crypto_public_trades` - every trade a venue printed, with its
-aggressor - and `market_data`, and scores each trade at every horizon of the
-crypto markout spec (1s and 10s) against the best mid across venues, in basis
-points, publishing the same long layout onto its own table,
-`crypto_trade_markout`. The spec, the core and the crypto domain are
-`crypto_markout1`'s: `src/etl/transforms/crypto_trade_markout_outputs.q` only
-reshapes a trade into the execution the core takes, so a number here and one
-there differ by their inputs and nothing else.
+`crypto_markout1` over the market's own flow instead of our fills. It subscribes
+to `crypto_public_trades` - every trade a venue printed, with its aggressor -
+and `market_data`, and scores each trade at the crypto spec's horizons (1s and
+10s) against the best mid across venues, publishing the long layout onto
+`crypto_trade_markout`. The spec, core and domain are `crypto_markout1`'s;
+`src/etl/transforms/crypto_trade_markout_outputs.q` only reshapes a trade into
+the execution the core takes.
 
 What differs from a fill:
 
@@ -96,9 +87,9 @@ What differs from a fill:
 - **The id is a string.** `fill_id` is the trade's own id, and (`venue`,
   `fill_id`, `horizon`, `kind`, `step`) is the key.
 
-Nothing here reaches `executions` or `crypto_markout`: those are our own fills,
-and a markout of everyone's trades in them would make every figure about our
-execution a figure about the market.
+Nothing here reaches `executions` or `crypto_markout`: mixing everyone's trades
+into our fills would make every figure about our execution a figure about the
+market.
 
 `hdb_crypto_trade_markout_backfill1` is the bounded twin: it scores a window of
 the HDB's `crypto_public_trades` and `market_data` with the same transform and
@@ -137,11 +128,10 @@ single-pair behaviour above, and the shipped spec's `config_id` is unchanged.
   group, and the reference stays in the fill's own quote currency, so `move` and
   the money are what they were. A member with no book does not set the price.
 
-Both are exercised by `tests/q/test_crypto_markout_routes.q` and by section 9 of
+Both are exercised by `tests/q/test_crypto_markout_routes.q` and section 9 of
 the notebook `scripts/examples/notebooks/04_markouts.qnb`. The keys are set in
 `.qpipe.transform.crypto_markout_outputs.job_spec`, the one spec both datasets
-and their twins read, so enabling them is one edit and gives a new configuration
-snapshot.
+and their twins read: one edit, and a new configuration snapshot.
 
 ## `eq_markout1`
 

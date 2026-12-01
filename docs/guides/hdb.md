@@ -310,7 +310,16 @@ So two backfills of different tables write at the same time, and a compression
 holds off only the backfills of the tables it is compressing. Whoever waits
 reports it at once and every 30 seconds, naming the holder and its operation. A
 holder that died is found by its pid and host and set aside by the next process
-to decide. TorQ's own end of day takes neither.
+to decide.
+
+TorQ's own writes join in, in a stack uqs runs
+(`scripts/processes/uqs_hdb_fence.q`). Each WDB savedown enumerates against the
+HDB's sym file holding the sym mutex, which an exclusive holder takes as well.
+The end-of-day sort, merge and reload hold the root exclusively, so they wait
+for backfill writes and compressions in flight, and none starts until they are
+done. End of day waits up to six hours rather than fail. A backfill that waits
+past its own limit fails its window, and the next run writes it again. An
+attached stack, which uqs does not run, loads no fence.
 
 ## Replaying a tickerplant log
 

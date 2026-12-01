@@ -18,13 +18,11 @@ uqs logs fxorderbookfeed1 -f --level WARNING   # live tail, warnings/errors only
 uqs logs --multitail rdb1 fxpositions1          # a pane for each out_/err_ log, stacked
 ```
 
-`--multitail` follows the same files in multitail, one pane per file. It needs
-the `multitail` binary (`brew install multitail`, `apt install multitail`).
+`--multitail` needs the `multitail` binary.
 
 `uqs start -f` and `uqs restart -f` start what they would without it, then
-stream those processes' logs until Ctrl-C. The processes keep running. With
-`--stop-on-exit`, Ctrl-C also stops what the command started. `uqs job backfill`
-and `uqs job attachment add` take the same flags.
+stream those processes' logs until Ctrl-C; they keep running unless
+`--stop-on-exit`. `uqs job backfill` takes the same flags.
 
 An attached backfill or receiver has no `out_` log. Read its latest run with
 `uqs logs --attachment NAME --worker WORKER`, described in
@@ -96,7 +94,7 @@ Every uqf process logs the stages where it can stall, so the last line of
   | `on_batch failed`                                                           | The job's handler threw. The line gives the table and the error.                                                                                                                                                                                                                                                |
   | `has no credential - refusing to write its fixture` (init)                  | The backfill's source has no credential. Set it to run live, or pass `--fixture` (`UQF_FIXTURE_WRITES=1`) for a demo run, whose coverage is recorded under `<version>~fixture`.                                                                                                                                 |
   | `no credential - running on the source's fixture` (WARNING)                 | The backfill publishes the fixture in place of live data. The line gives the `sources.csv` row to add and the variable that overrides it (`UQF_SOURCE_CRED_<SOURCE>`). Add the row (`uqs config sources stub SOURCE` starts one), or export the variable in the shell you run `uqs job backfill` from.          |
-  | `hdb reload: could not open a handle to every registered hdb` (ERROR)       | The backfill wrote its rows and the running HDB has not reloaded them. TorQ's `connection to ... failed: access` line just before says the login was refused. A backfill connects as the ETL identity (`appconfig/passwords/metrics.txt`) unless `passwords/backfill.txt` or `<procname>.txt` gives it its own. |
+  | `hdb reload: could not open a handle to every registered hdb` (ERROR)       | The backfill wrote its rows and the running HDB has not reloaded them. TorQ's `connection to ... failed: access` line just before says the login was refused. TorQ takes the login from `appconfig/passwords/` (`default.txt`, then the process's type and name).                                               |
   | `backfill finished with rows a running hdb has not reloaded` (ERROR)        | The run's last reload did not reach every registered HDB. The rows are on disk and covered. A running HDB serves them once it reloads or restarts.                                                                                                                                                              |
   | `idle - every window in the range is already covered`                       | Nothing to do at this `--source-version`. A new source release is a new version.                                                                                                                                                                                                                                |
   | `idle - nothing left to plan before clipped_to`                             | The range ends past what the source vouches for (`complete_through`) or past the last end of day, and what is before that is covered. The rest is not covered: a later run does it. `--once` exits 6 with reason `not_complete`.                                                                                |

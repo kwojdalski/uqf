@@ -1,13 +1,12 @@
-# Volatility: fifty-odd measures behind one call, and the jobs that publish them
+# Volatility
 
 Volatility is read off the data in many ways: the sum of squared returns, a
-range, a count of ticks, a spread, a fitted conditional-variance model. This
-library puts every one behind **one contract**, a registry and one dispatcher,
-and a rolling job publishes them, with a bounded twin that re-derives any hour
-from the HDB and a daily job that fits the models. The worked version, with its
-claims checked, is notebook 11
-([`11_volatility.qnb`](../../scripts/examples/notebooks/11_volatility.qnb));
-this page is the contract, the measures, and the jobs.
+range, a count of ticks, a spread, a fitted conditional-variance model. Every
+one sits behind **one contract**, a registry and one dispatcher. A rolling job
+publishes them, with a bounded twin that re-derives any hour from the HDB and a
+daily job that fits the models. The worked version, with its claims checked, is
+notebook 11
+([`11_volatility.qnb`](../../scripts/examples/notebooks/11_volatility.qnb)).
 
 ## The contract: one function of a window and parameters per measure
 
@@ -34,33 +33,22 @@ everywhere: a side with no usable level is null.
 **Null is "no support", never an error.** A window with fewer rows than the
 measure's `min_obs`, a derived series too short for the formula, an all-null
 price: null. A structural mistake is never a null: a window that lacks a needed
-column, a parameter of the wrong type, an unknown name, a value out of range
-(`bandwidth` below 1, a `step` that is not a positive timespan, a `levels` of
-0), or a label the window does not hold (a `reference`, a `target`, the
-`weights` of a basket) each throw, naming it, so a malformed call cannot pass
-for "no data yet" - **whatever the window's length**. A one-row window with
-`levels` 0 throws exactly as a forty-row one does.
+column, a parameter of the wrong type, an unknown name, a value out of range, or
+a label the window does not hold (a `reference`, a `target`, the `weights` of a
+basket) throws, naming it, **whatever the window's length**.
 
 **The check order**, the same in every measure and in the execution benchmarks
 ([the benchmark guide](execution-benchmarks.md)):
 
-1. the window is a table with the columns the measure needs, and the parameter
-   names and types are right (`vol_params`);
-2. **every parameter's value** is checked - the return clock's (`step`, `every`
-   or `bucket`, by `vol_clock_params`), then the measure's own, through the
-   shared helpers `vol_positive`, `vol_span`, `vol_at_least`, `vol_whole` and
-   `vol_choice` - and the labels a parameter names are looked up in the window;
+1. the window's columns and the parameter names and types (`vol_params`);
+2. every parameter's value: the return clock's (`vol_clock_params`), then the
+   measure's own through `vol_positive`, `vol_span`, `vol_at_least`, `vol_whole`
+   and `vol_choice`; labels a parameter names are looked up in the window;
 3. only then the null: a window below `min_obs`, a series too short;
-4. the value leaves through `vol_finish`, which refuses anything but one atom
-   and casts it to float.
+4. the value leaves through `vol_finish`: one atom, cast to float.
 
-**The message format.** Every refusal of a parameter reads
-`vol_<measure>: param <k> <what is wrong>`, named after the measure the caller
-called and never a helper (`vol_kernel: param bandwidth must be at least 1`, not
-`vol_grid: step ...`). A fit function names itself the same way
-(`vol_kalman_fit: param offset_share must be a positive number`). A parameter
-that is a fitted dictionary reads `param params ...`. A misspelt key is the one
-shared refusal of every options dictionary in the library:
+Every refusal of a parameter reads `vol_<measure>: param <k> <what is wrong>`,
+named after the measure the caller called, never a helper. A misspelt key reads
 `vol_<measure>: unknown option(s) <k> - known: ...`.
 
 **Units, one convention.** Returns are log returns. A variance is per window and
@@ -157,17 +145,13 @@ it runs with the rest.
 ## Fitted models are a pair
 
 `fit[history;p]` reads a history the way its measure reads a window and returns
-the parameter dictionary - by BFGS from lib/ml's optimiser where the likelihood
-needs it, by least squares for HAR - and the measure `vol_<name>[w;p]` takes
-that dictionary as `params` in `p` and runs only the cheap recursion. The
-measure **refuses by name** (`vol_garch: param params ...`) to run without
-parameters, with parameters outside their constraints, or with parameters fitted
-at another sampling step (the dictionary carries it). The scalar parameters
-(`scale`, `horizon`, the sampling) are checked before the dictionary, so the
-first refusal a caller sees is the cheapest to fix. The fit's own `offset_share`
-(Kalman) is a parameter of `vol_kalman_fit` only; the measure refuses it as
-unknown. Fitting is deterministic: the same history gives the same dictionary,
-and a stored snapshot gives the same value live as in a batch.
+the parameter dictionary (BFGS from lib/ml's optimiser where the likelihood
+needs it, least squares for HAR). The measure `vol_<name>[w;p]` takes that
+dictionary as `params` and runs only the cheap recursion. It **refuses by name**
+(`vol_garch: param params ...`) to run without parameters, with parameters
+outside their constraints, or with parameters fitted at another sampling step.
+`offset_share` (Kalman) is a parameter of `vol_kalman_fit` only. Fitting is
+deterministic: a stored snapshot gives the same value live as in a batch.
 
 ## The jobs
 
@@ -208,13 +192,11 @@ range measure reads the window's mids cut into bars (`bar_width`: 5 seconds, 30
 seconds, 5 minutes by window).
 
 **Live equals batch.** The job and its twin call the same function, `book_stats`
-or `trade_stats`, through the rolling kind's own cut;
-`tests/q/test_hdb_vol_measure_backfill.q` runs both over an hour and requires
-the same rows, row for row. The twin differs on purpose only where it must: a
-window with no books runs no transform, an HDB book is never late, `time` is
-`as_of`. The twin's `replace` clears only its own feed's rows, so rerunning one
-never touches the other feed's. Its source is complete only through the newest
-book the HDB holds.
+or `trade_stats`; `tests/q/test_hdb_vol_measure_backfill.q` requires the same
+rows, row for row. The twin differs only where it must: a window with no books
+runs no transform, an HDB book is never late, `time` is `as_of`. Its `replace`
+clears only its own feed's rows, and its source is complete only through the
+newest book the HDB holds.
 
 **The daily fit.** `hdb_vol_fit_backfill1` fits each fitted model for each sym
 and source with at least 200 mid changes in three days, at a ten-second step,
@@ -227,8 +209,7 @@ holding the key, the span and the parameter dictionary, and a row of `vol_fit`.
 uses, per (sym, venue, measure), the fit with the **newest end at or before the
 instant the window ends**: by the fit's own end, never the order snapshots were
 stored in, and never one fitted on data after the window. A key with no fit
-publishes no model measure. lib/ml's optimiser files are in the release's
-vendoring list when the fit job is shipped.
+publishes no model measure.
 
 ## Running it
 

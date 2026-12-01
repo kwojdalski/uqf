@@ -75,17 +75,17 @@ the catalog (`.qcat.describe`, see
 Today that is `mkt_orderbook`, `crypto_markout`, `duckdb_deals` and
 `last_value`.
 
-cryptorust's `kdb_subscriber.tables` defaults to `crypto_execution_quality`, the
-table `crypto_markout` replaced (#1936): a terminal pointed at this plant lists
-`tables: [crypto_markout]` explicitly. `crypto_markout` is a long dataset -
+cryptorust's `kdb_subscriber.tables` defaults to `crypto_execution_quality`,
+which `crypto_markout` replaced: a terminal pointed at this plant lists
+`tables: [crypto_markout]` explicitly. `crypto_markout` is a long dataset;
 filter `kind = total` for one row per fill and horizon.
 
 ## Never publish back
 
-A subscriber must never publish what it receives onto a tickerplant. If it did,
-every row would come back to it as a new update, round and round. cryptorust's
-recorders publish into the plant, so its kdb subscriber marks received rows as
-display data that can reach neither a recorder nor the trading path.
+A subscriber must never publish what it receives onto a tickerplant: every row
+would come back to it as a new update. cryptorust's kdb subscriber marks
+received rows as display data that can reach neither a recorder nor the trading
+path.
 
 ## Testing a subscriber on this machine
 

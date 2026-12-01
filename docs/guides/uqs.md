@@ -139,21 +139,10 @@ today's tickerplant log may be the only copy of data not yet in the HDB. Run
 
 ## Listing things
 
-Each noun lists its own records:
-
-  | Command                        | Lists                                                                             |
-  | ---                            | ---                                                                               |
-  | `uqs process list`             | Every declared process: name, type, port, the tables it reads and writes          |
-  | `uqs profile list`             | The named start sets `--profile` takes                                            |
-  | `uqs job list`                 | Every job, its kind, what it reads and writes, and whether it is still a scaffold |
-  | `uqs job attachment list`      | Jobs attached to a running TorQ stack, and whether each publisher is up           |
-  | `uqs job attachment status`    | Attached destinations a backfill has run into, and what to do next                |
-  | `uqs runtime list`             | Each runtime, whether it is here, and whether it is up                            |
-  | `uqs target list`              | This machine's deploy targets                                                     |
-  | `uqs config list`              | Every `uqs config set` setting in effect                                          |
-  | `uqs config field list`        | The `process.csv` columns `uqs config set` can change                             |
-  | `uqs config env`               | The resolved `KDBBASEPORT`, `KDBHDB` and the rest                                 |
-  | `uqs config housekeeping show` | When `housekeeping1` runs, and each rule                                          |
+Each noun lists its own records: `uqs process list`, `profile list`, `job list`,
+`job attachment list`, `job attachment status`, `runtime list`, `target list`,
+`config list`, `config field list`, `config env` (the resolved `KDBBASEPORT`,
+`KDBHDB` and the rest) and `config housekeeping show`.
 
 `uqs process list` shows what is declared. `uqs status` asks the fleet what is
 up.
@@ -209,21 +198,16 @@ uqs job install ../sidecars --dry-run              # just the plan
 uqs job install ../sidecars --link --yes           # no questions, for scripts
 ```
 
-The plan table shows every `.q` file and what happens to it. Each file goes to
-`src/etl/sources`, `src/etl/workers` or `src/etl/streaming` according to what it
-declares. A helper that declares nothing, a file that declares more than one
-kind, a name the tree already declares and any `test_*.q` are skipped, with the
-reason.
+The plan table shows every `.q` file and what happens to it. A helper that
+declares nothing, a file that declares more than one kind, a name the tree
+already declares and any `test_*.q` are skipped, with the reason.
 
 `--copy` takes a snapshot the tree owns: edit the sidecar and install again.
 `--link` keeps the sidecar the source of truth, so moving or deleting it breaks
-the tree. Use it on a development checkout only. To ship jobs to a server, see
-[sidecar bundles](sidecar-bundles.md). A file already in place that differs is
-replaced only with `--overwrite`, or when you agree.
-
-A source that queries its handle directly (`h"select ..."`) is refused, because
-`--trace` could not show the query. Send each query through
-`.qetl.source.ipc_call`, `.qetl.source.ipc`, `.qetl.source.local` or
+the tree; use it on a development checkout only. To ship jobs to a server, see
+[sidecar bundles](sidecar-bundles.md). A source that queries its handle directly
+(`h"select ..."`) is refused, because `--trace` could not show the query: send
+it through `.qetl.source.ipc_call`, `.qetl.source.ipc`, `.qetl.source.local` or
 `.qetl.io.odbc.run_sql`, or end the line with `/ untraced: <why>`.
 
 Installing regenerates the derived files. Then check the job runs:
@@ -270,31 +254,23 @@ directory, with each entry's log (`<entry>.log`) and one outcome record per run
 `--wait` to a backfill, logs the command's output and exits with its code. The
 environment comes from `.env` and `.envrc`, which uqs loads itself.
 
-`install` writes one managed block and leaves every other line as it was. Each
-schedule line has an ownership comment above it, then a readable comment:
+`install` writes one managed block and leaves every other line as it was. A
+schedule line looks like:
 
 ```
-# >>> uqs cron (managed by `uqs cron install`; edit with `uqs cron`, not by hand) >>>
-# uqs-cron-block: sha=3f1c0e9a42b7
 # uqs-cron: entry=deals-daily managed-by=uqs schedules=/data/cron/cron.toml repo=/srv/uqf tz=UTC sha=9b2d4c1e07fa
-# deals-daily: job backfill demo_deals_backfill --last 3d --source-version v1
-#   10 6 * * 1-5 UTC (06:10, Mon-Fri, UTC); log: /data/cron/deals-daily.log
 10 6 * * 1-5 cd /srv/uqf && UQS_CRON_ENTRY=deals-daily /srv/uqf/.venv/bin/uqs cron run deals-daily
-# <<< uqs cron <<<
 ```
 
-- The `uqs-cron:` line is shell-quoted `key=value` words: the entry, the
-  schedules file, the checkout, the zone and a hash of the entry as installed.
-  cron has no trailing comments, so ownership is recorded on comment lines.
-- `UQS_CRON_ENTRY` is set on the command, after the `cd`, so uqs and every
-  process it starts carry the entry's name.
-- `uqs-cron-block` is a hash of the block as written. If the block was edited by
-  hand, `install` refuses and shows it. Make the change with `uqs cron`, delete
-  the block with `crontab -e`, then install again.
-- `status` reports a block line that no entry owns (unknown), a line whose entry
-  changed since it was installed (stale), an entry missing from the block, and
-  any line outside the block that calls `uqs cron run` (an orphan, which uqs
-  never changes).
+- The `uqs-cron:` comment records ownership (cron has no trailing comments);
+  `UQS_CRON_ENTRY` carries the entry's name into every process the command
+  starts.
+- If the block was edited by hand, `install` refuses and shows it. Make the
+  change with `uqs cron`, or delete the block with `crontab -e` and install
+  again.
+- `status` reports a line no entry owns (unknown), one whose entry changed since
+  install (stale), an entry missing from the block, and any `uqs cron run` line
+  outside the block (an orphan, which uqs never changes).
 
 Every entry has an explicit zone. cron runs lines in the host's zone, and not
 every cron reads `CRON_TZ` (macOS's does not). In the host's zone the line is
@@ -315,16 +291,13 @@ uqs exec -- debug rdb1     # run one process in the foreground
 uqs exec -- top rdb1
 ```
 
-`debug` starts a q process, so it is refused as `uqs start` is: an unknown name,
-a q too old for the tree, a port another stack holds, and an attachment's
-publisher that is not verified under its stack id. It names exactly one process.
+`debug` names exactly one process and is refused as `uqs start` is.
 
 ## Installing
 
 `./install.sh` checks the prerequisites, installs `uqs` as an editable tool and
-checks that it runs. It is safe to run again, and `./install.sh --help` lists
-its options. Source edits are live at once. Re-run the script after the package
-is renamed or moved.
+checks that it runs; it is safe to run again (`./install.sh --help`). Source
+edits are live at once.
 
 Tab completion, once per shell, from an interactive terminal:
 

@@ -115,7 +115,19 @@
     g:.qetl.io.exclusive_take[r;0D;.z.i];
     .qunit.assertThrows[.qetl.io.claim_take[r;;0D;other];(`$"quote/2026.01.02");"*could not take the lock*";
         "while it is held, no claim of anyone else is made"];
-    .qetl.job.bounded.state.rm_lock g};
+    .qunit.assertTrue[not ()~key hsym `$.qetl.io.hdb_sym_lock r;"and the sym mutex is held too, for TorQ's savedowns take no claim"];
+    .qunit.assertTrue[.qetl.io.exclusive_give[r;.z.i];"giving it up"];
+    .qunit.assertTrue[(()~key hsym `$g) and ()~key hsym `$.qetl.io.hdb_sym_lock r;"gives up both"]};
+
+.qt.qetl.io.claims.test_an_exclusive_take_waits_for_a_savedown_holding_sym:{[t]
+    .qt.qetl.io.claims.clear[];
+    r:.qt.qetl.io.claims.root;
+    p:.qetl.io.hdb_sym_lock r;
+    .qetl.job.bounded.state.take_lock_at[p;0D;.qt.qetl.io.claims.other[]];
+    got:@[.qetl.io.exclusive_take[r;;.z.i];0D00:00:00.2;{x}];
+    .qunit.assertTrue[got like "with_file_lock: could not take the lock at*";"a WDB mid-savedown holds an exclusive take off"];
+    .qunit.assertTrue[()~key hsym `$.qetl.io.hdb_lock r;"which gives the root lock back when it gives up"];
+    .qetl.job.bounded.state.rm_lock p};
 
 .qt.qetl.io.claims.test_within_an_exclusive_hold_a_claim_is_already_had:{[t]
     .qt.qetl.io.claims.clear[];

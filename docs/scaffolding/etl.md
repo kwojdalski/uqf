@@ -74,10 +74,9 @@ on_batch:{[t;x]
       ()]}
 ```
 
-`data` is the rows. **It carries a `time` column the plant stamped**, which is
-why `` `time _ batch `` appears in this tree's history as a bug worth naming: it
-is `_` the drop operator applied to a symbol and a table, which throws `'type`
-on every batch. The process stays `up` and consumes nothing.
+`x` is the rows, and **carries a `time` column the plant stamped**: drop it with
+`` `time _ x ``, not `` `time _ batch `` with the arguments swapped, which
+throws `'type` on every batch while the process stays `up` and consumes nothing.
 
 ## One table in, one out: `--transform`
 
@@ -136,14 +135,11 @@ it to a recorder and reads the job's output as data. Use
 .qunit.assertEquals[count last .mytest.published; 3; "one row per quoted pair"];
 ```
 
-**Wire it before driving the job, unconditionally.**
-`tests/q/test_cross_arbitrage.q` is the worked example, and its comment records
-why: `publish` starts as `.qetl.job.stream.unwired`, which *throws*, and
-`on_batch` only reaches it when a batch actually produces output. So a test that
-drove the job and happened to produce nothing **passed while leaving publish
-unwired** --- then threw as soon as another suite's leftover state made the
-batch produce something. It had been another suite's `beforeNamespace` doing the
-wiring, by running first; under a shuffled order it no longer did.
+**Wire it before driving the job, unconditionally.** `publish` starts as
+`.qetl.job.stream.unwired`, which *throws*, and `on_batch` only reaches it when
+a batch produces output. A test that drove the job and happened to produce
+nothing passes while leaving `publish` unwired, then fails under another suite's
+leftover state. `tests/q/test_cross_arbitrage.q` is the worked example.
 
 ## Then
 

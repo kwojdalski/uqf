@@ -8,26 +8,22 @@ API](q-api/index.md) pages --- this page is the inventory above that.
 Each module loads into one of seven domain namespaces under `.qf` after
 `src/init.q` --- `.qf.px`, `.qf.mkt`, `.qf.exec`, `.qf.port`, `.qf.math`,
 `.qf.util` and `.qf.demo` --- and several modules share a domain. The domains,
-the line between `px` and `mkt`, the conventions for helpers that share a
-namespace and the table from every former `.q<abbrev>` name to its new one are
-on [`qf-domains.md`](qf-domains.md). `src/integrations/data.q` is the one module
-outside them, `.qdata`.
+the line between `px` and `mkt`, and the conventions for helpers that share a
+namespace are on [`qf-domains.md`](qf-domains.md). `src/integrations/data.q` is
+the one module outside them, `.qdata`.
 
 The ETL framework uses nested modules under `.qetl`, such as `.qetl.source` and
 `.qetl.job.bounded`. Concrete sources, shared transforms and jobs live under
 `.qpipe.source`, `.qpipe.transform` and `.qpipe.job`. The TorQ adapter is
 `.qtorq`; runner-local state stays under `.qproc`. Every namespace in `src/` and
 `scripts/` carries the `.q` prefix or is listed in `tests/q/test_namespaces.q`'s
-`outside_the_prefix` with the reason it cannot: `.dqe` is TorQ's own namespace,
-`.cov` is KX's published coverage API shape and matching it is the point,
-`.surface` is the exporter that would otherwise export itself.
-`src/namespaces.q` (`.qf.util`) is the one enumeration that knows about the
-nesting (`.qf.*` as much as `.qpipe.*`); any tool listing namespaces goes
-through it rather than scanning the root for a `q` prefix.
+`outside_the_prefix` with the reason it cannot. `src/namespaces.q` (`.qf.util`)
+is the one enumeration that knows about the nesting; any tool listing namespaces
+goes through it rather than scanning the root for a `q` prefix.
 
 Every module has a matching test file, and every function carries a
-[qDoc](#api-reference) block with `@param`/`@return`/`@eg` --- those are the
-per-function reference, so the table below only says what each module is *for*.
+[qDoc](#api-reference) block with `@param`/`@return`/`@eg`, so the table below
+only says what each module is *for*.
 
   | Module                                                                               | Namespace     | For                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Tests                                          |
   | ---                                                                                  | ---           | ---                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | ---                                            |
@@ -51,7 +47,7 @@ per-function reference, so the table below only says what each module is *for*.
   | [`execution/execution.q`](../../src/execution/execution.q)                           | `.qf.exec`    | markouts (direct and synthetic-cross), cross impact, effective spread, slippage, fill/reject ratios, empirical fill probability by horizon, VWAP                                                                                                                                                                                                                                                                                                                           | [tests](../../tests/q/test_execution.q)        |
   | [`execution/execution_attribution.q`](../../src/execution/execution_attribution.q)   | `.qf.exec`    | cross markout attribution along the convention route: leg allocations, explicit residual, convention version                                                                                                                                                                                                                                                                                                                                                               | [tests](../../tests/q/test_attribution.q)      |
   | [`execution/markout_curve.q`](../../src/execution/markout_curve.q)                   | `.qf.exec`    | the shape of a markout curve (peak, end, share retained) and the name a shape earns under a declared rule: informed, fast_reverting, noise                                                                                                                                                                                                                                                                                                                                 | [tests](../../tests/q/test_clusters.q)         |
-  | [`execution/benchmarks.q`](../../src/execution/benchmarks.q)                         | `.qf.exec`    | execution benchmarks (#3067): the registry, the dispatcher, the one cost function and the shared blocks; `benchmarks_market.q`, `benchmarks_venues.q`, `benchmarks_cost.q` hold the 14 market-level benchmarks, `benchmarks_fill.q` the 3 fill-level ones (a pre-trade cost fitted on our own fills, queue wait and drift), `benchmarks_parent.q` and `benchmarks_shortfall.q` the 20 parent-level ones (reference prices; shortfall, impact, trajectory gap, missed fill) | [tests](../../tests/q/test_benchmarks.q)       |
+  | [`execution/benchmarks.q`](../../src/execution/benchmarks.q)                         | `.qf.exec`    | execution benchmarks: the registry, the dispatcher, the one cost function and the shared blocks; `benchmarks_market.q`, `benchmarks_venues.q`, `benchmarks_cost.q` hold the 14 market-level benchmarks, `benchmarks_fill.q` the 3 fill-level ones (a pre-trade cost fitted on our own fills, queue wait and drift), `benchmarks_parent.q` and `benchmarks_shortfall.q` the 20 parent-level ones (reference prices; shortfall, impact, trajectory gap, missed fill)         | [tests](../../tests/q/test_benchmarks.q)       |
   | [`market_data/book.q`](../../src/market_data/book.q)                                 | `.qf.mkt`     | reshapes wide/mis-typed order books into the shape the other modules expect; shared book maths (sweep pricing, depth inversion)                                                                                                                                                                                                                                                                                                                                            | [tests](../../tests/q/test_book.q)             |
   | [`market_data/microstructure.q`](../../src/market_data/microstructure.q)             | `.qf.mkt`     | LOB signals: book pressure, microprice, order flow imbalance, odd-lot share and imbalance, VAMP; checkpointable streaming OFI, flow and return variance                                                                                                                                                                                                                                                                                                                    | [tests](../../tests/q/test_microstructure.q)   |
   | [`market_data/dqchecks.q`](../../src/market_data/dqchecks.q)                         | `.qf.mkt`     | data-quality checks on quotes, reported rather than thrown; business limits are `.qf.port`'s                                                                                                                                                                                                                                                                                                                                                                               | [tests](../../tests/q/test_dqchecks.q)         |
@@ -88,9 +84,8 @@ number, not an error. These are the conventions they converge on:
 
 ### Where the code still differs
 
-Each function is aligned when it is next changed, not in one sweep. This
-repository keeps no backward compatibility, but a sweep risks a silent sign
-error in exactly the modules no running job exercises (below). Until then:
+Each function is aligned when it is next changed, not in one sweep: a sweep
+risks a silent sign error in modules no running job exercises (below).
 
   | Convention     | Follows it                                                                                                                                                                                                            | Differs                                                                                                                                                                                                                                                                                  |
   | ---            | ---                                                                                                                                                                                                                   | ---                                                                                                                                                                                                                                                                                      |
@@ -102,37 +97,33 @@ error in exactly the modules no running job exercises (below). Until then:
 The two horizon markouts are pinned to each other. Both take `horizons` as
 timespans and refuse anything else, and `.qf.exec.cross_markout_at_horizons` and
 `cross_impact_at_horizons` return the columns `.qf.exec.markout_at_horizons`
-does, so direct and synthetic markouts join with `uj` (#413). On a directly
-quoted pair they are one calculation, and
+does, so direct and synthetic markouts join with `uj`. On a directly quoted pair
+they are one calculation:
 `test_markout_at_horizons_agrees_with_the_cross_markout_on_a_direct_pair`
-(`tests/q/test_execution.q`) feeds the same buy and sell through both. A flipped
-sign or a drift in the result's columns or types fails it.
+(`tests/q/test_execution.q`) fails on a flipped sign or a drift in the result's
+columns or types.
 
 ### What depends on what
 
 The library modules (files) form an acyclic graph, held to it by
-`scripts/gates/policy/module_deps.py` in CI (#626): a new edge between modules,
-or a cycle, fails until the gate's list of allowed edges says so. The graph is
-between files because the seven domains share them: `forwards.q` (`.qf.px`)
-reads `book.q` (`.qf.mkt`) and `cross.q` (`.qf.mkt`) reads `ccy.q` (`.qf.px`),
-so the domains are not acyclic and the files are. The gate also fails a name
-defined in two files of one domain. Execution analytics (`execution.q`) build on
-synthetic cross pricing (`cross.q`), both use the shared book maths in `book.q`,
-and everything rests on foundation (`schema.q`, `ccy.q`, ...). Every
-markout-at-horizons result has the same columns, `.qf.exec.markout_cols`, with
-`time` first: there is no library-wide setting that renames or reorders them.
+`scripts/gates/policy/module_deps.py` in CI: a new edge between modules, or a
+cycle, fails until the gate's list of allowed edges says so (the domains are not
+acyclic; see [`qf-domains.md`](qf-domains.md)). Execution analytics
+(`execution.q`) build on synthetic cross pricing (`cross.q`), both use the
+shared book maths in `book.q`, and everything rests on foundation (`schema.q`,
+`ccy.q`, ...). Every markout-at-horizons result has the same columns,
+`.qf.exec.markout_cols`, with `time` first: there is no library-wide setting
+that renames or reorders them.
 
 ### Library, not wired
 
-No running job calls `stats.q`, `daycount.q`, `calendar.q`, `rates.q`,
-`options.q`, `allocation.q` or `microstructure.q`. They are called only by
-tests, doc examples and one another: `options.q` uses `rates.q` and `stats.q`,
-and `execution.q` and `dqchecks.q` use `microstructure.q`. Their results are
-therefore checked only by their own suites: no live output would look wrong if
-one of them were. A module leaves this list when a job under `src/etl/` or
+No running job calls `daycount.q`, `calendar.q`, `rates.q`, `options.q` or
+`allocation.q`. They are called only by tests, doc examples and one another
+(`options.q` uses `rates.q` and `stats.q`), so no live output would look wrong
+if one of them were. A module leaves this list when a job under `src/etl/` or
 `scripts/processes/` calls it.
 
-## Markout attribution routes (#1213)
+## Markout attribution routes
 
 `.qf.mkt.cross_decomp` picks the shortest chain through the books that exist,
 which is right for pricing a cross and wrong for attributing a markout: USDPLN
@@ -179,27 +170,16 @@ desk can approve or amend it with numbers:
   `scripts/examples/attribution_review_example.q` prints both on a fixed
   fixture.
 
-### Migrating a markout job to `cross_markout_attribution`
+### Output of `cross_markout_attribution`
 
-A job that called `cross_markout_decomp` (shortest path over the books that
-exist) switches to `cross_markout_attribution`, whose route comes from the
-convention. What changes in the output:
-
-  | `cross_markout_decomp`                                           | `cross_markout_attribution`                                                                                                                               |
-  | ---                                                              | ---                                                                                                                                                       |
-  | one row per leg of the shortest path                             | one `kind=leg` row per prescribed leg (`step`, `leg`, `invert`, `price_t0`, `price_t1`, `pips`)                                                           |
-  | `contribution_pips` (price units x pip factor, unsigned by side) | `pips`, already signed by `side`                                                                                                                          |
-  | nothing for a move the legs do not explain                       | a `kind=residual` row: total less allocations                                                                                                             |
-  | no total                                                         | a `kind=total` row: the signed markout of the pair's own reference price                                                                                  |
-  | no status                                                        | `status`: `ok`, `unavailable`, `reconciled`, `unallocated`                                                                                                |
-  | no version                                                       | `version` on every row                                                                                                                                    |
-  | a missing book silently picks another path                       | a missing prescribed book makes that leg `unavailable` with null `pips` (the residual is then `unallocated`: the whole total); the route is never changed |
-
-Persist `version` with the rows. It is a symbol column, so the HDB table needs
-no special handling beyond being part of the schema; when the desk replaces the
-convention the new `version` separates old rows from new ones and a query can
-group by it. `kind`, `step` (null on `residual` and `total`) and `status` are
-persisted too.
+One `kind=leg` row per prescribed leg (`step`, `leg`, `invert`, `price_t0`,
+`price_t1`, `pips` signed by `side`), a `kind=residual` row (total less
+allocations), a `kind=total` row (the signed markout of the pair's own reference
+price), a `status` (`ok`, `unavailable`, `reconciled`, `unallocated`) and the
+convention `version` on every row. A missing prescribed book makes that leg
+`unavailable` with null `pips`, and the residual `unallocated`: the whole total;
+the route is never changed. Persist `version` with the rows: when the desk
+replaces the convention, it separates old rows from new ones.
 
 <!-- q-example: run -->
 ```q

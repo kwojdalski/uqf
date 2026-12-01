@@ -159,7 +159,7 @@ if[applying;
     taken:@[{[r] .qetl.io.exclusive_take[r;0D;.z.i]; 1b};given_hdb;{[e] e}];
     if[not 1b~taken; refuse "the HDB write lock is held - ",taken];
     / Given up on every exit: a refusal, a failure, a completed run.
-    .z.exit:{[code] @[.qetl.job.bounded.state.release_lock_at[;.z.i];lock_path;{[e] -2 "hdb_alter: ",e}];}];
+    .z.exit:{[code] @[.qetl.io.exclusive_give[;.z.i];given_hdb;{[e] -2 "hdb_alter: ",e}];}];
 
 / The HDB's symbol domain, so enumerated columns can be read and a template
 / taken from a partition carries its enumeration.

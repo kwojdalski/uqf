@@ -1,0 +1,60 @@
+/ uqs_hdb_fence.q - TorQ's own writes to the HDB, inside uqf's coordinator (#3076, step 3).
+/ .
+/ uqf's writers coordinate on an HDB root through src/etl/core/io_hdb_claims.q: exclusive holds, scoped
+/ claims, and the sym file's mutex. TorQ's WDB took none of them, and lib/torq is never edited, so it is
+/ fenced here by wrapping two vendored functions, as uqs_row_ids.q wraps .sort.sorttab:
+/ .
+/   .wdb.savetables    every savedown - intraday, and the end-of-day save - enumerates against the HDB's
+/                      sym file (.Q.en on hdbsettings`hdbdir) even when it writes into the WDB's own
+/                      directory. It runs holding the sym mutex, the one a uqf writer holds around its
+/                      own .Q.en and an exclusive holder takes after every claim has ended. A leaf: it
+/                      takes nothing else, so it cannot deadlock.
+/   .wdb.endofdaysort  the end-of-day sort, merge, move into the HDB and reload, in whichever process runs
+/                      it (the WDB, or the sort process it informs). It runs holding the root EXCLUSIVELY:
+/                      after every backfill write and compression in flight has ended, with none started
+/                      until it is done - so the reload never maps a partition a writer is part-way
+/                      through, and its merge's .Q.en has the sym file to itself.
+/ .
+/ END OF DAY DOES NOT FAIL FOR WAITING. Both wait up to .qtorq.fence.wait (six hours), reporting the wait as
+/ every lock wait is reported (lock_wait.q), where a uqf writer gives up after .qetl.io.hdb_lock_wait and is
+/ retried. A backfill that waits behind end of day for longer than its own wait fails its window, which the
+/ next run writes again.
+/ .
+/ Loaded after ${KDBCODE}/processes/wdb.q into wdb1 and sort1 (VENDORED_LOAD_OVERLAY in
+/ python/uqs/src/uqs/stack/procs.py), with the coordinator's files before it. The sort workers run inside
+/ sort1's hold and take nothing.
+
+if[not all `exclusively`sym_locked_for in key `.qetl.io;
+    '"uqs_hdb_fence: load src/etl/core/backfill_state.q, lock_wait.q, io_hdb.q and io_hdb_claims.q before this file"];
+
+/ How long end of day, and a savedown, wait for uqf's maintenance before they fail, loudly. Long: a
+/ failed end of day is a day not saved.
+.qtorq.fence.wait:0D06:00
+
+/ The vendored functions, kept; the wrappers below run them inside the coordinator.
+if[not `uqs_savetables in key `.wdb; .wdb.uqs_savetables:.wdb.savetables];
+if[not `uqs_endofdaysort in key `.wdb; .wdb.uqs_endofdaysort:.wdb.endofdaysort];
+
+/ The HDB root this process saves into, as a file symbol.
+/ @return the root
+.qtorq.fence.root:{[] .wdb.hdbsettings`hdbdir}
+
+/ TorQ's .wdb.savetables for one table, holding the HDB's sym mutex.
+/ @param dir the directory saved into
+/ @param pt the partition
+/ @param forcesave whether to save whatever the row count
+/ @param tablename the table
+.wdb.savetables:{[dir;pt;forcesave;tablename]
+    .qetl.io.sym_locked_for[.qtorq.fence.root[];.qtorq.fence.wait;.wdb.uqs_savetables;(dir;pt;forcesave;tablename)]}
+
+/ TorQ's .wdb.endofdaysort, holding the HDB root exclusively.
+/ @param dir the WDB's directory
+/ @param pt the partition
+/ @param tablist the tables
+/ @param writedownmode as TorQ's
+/ @param mergelimits as TorQ's
+/ @param hdbsettings as TorQ's; its hdbdir is the root held
+/ @param mergemethod as TorQ's
+.wdb.endofdaysort:{[dir;pt;tablist;writedownmode;mergelimits;hdbsettings;mergemethod]
+    .qetl.io.exclusively[hdbsettings`hdbdir;.qtorq.fence.wait;.wdb.uqs_endofdaysort;
+        (dir;pt;tablist;writedownmode;mergelimits;hdbsettings;mergemethod)]}

@@ -91,14 +91,12 @@ see [backfill.md](backfill.md).
 --schema "sym:symbol, venue:g#symbol, px:float, bid_prices:list"
 ```
 
-`sym` is grouped (`` `g#`symbol$() ``) without asking. Any other column is
+`sym` is grouped (`` `g#`symbol$() ``) without asking; any other column is
 grouped with `g#` before its type, and `list` is a general column, the
 vector-valued kind `fx_orderbook` uses. The types are `timestamp`, `symbol`,
 `float`, `long`, `int`, `short`, `boolean`, `char`, `date`, `time`, `timespan`
-and `list`, and `time` is added first when you leave it out. What each one
-means, its `meta` character and the sample value a fixture gets, is decided in
-one place, `python/uqs/src/uqs/scaffold/columns.py`. A test holds it to the
-`meta` q itself reports.
+and `list`, and `time` is added first when you leave it out. What each means is
+decided in one place, `python/uqs/src/uqs/scaffold/columns.py`.
 
 When the new table is shaped like one the plant already has, copy it instead:
 
@@ -107,15 +105,12 @@ uqs job new spread2 --subscribe-to quote --outputs spread2 --schema-from fx_orde
 ```
 
 `--schema-from TABLE` takes that table's shape exactly, from `plant_tables.q` or
-the vendored `database.q`: its columns with their attributes, what each list
-column holds (its `.qetl.plant.nested` line) and its sort rule (its
-`.qetl.plant.sorting` line). Only a list column the source leaves undeclared is
-guessed as floats and marked SCAFFOLDED. It is refused alongside `--schema`.
+the vendored `database.q`: its columns with their attributes, its nested element
+types and its sort rule. It is refused alongside `--schema`.
 
 ## Before you run it
 
-`--dry-run` prints the plan and writes nothing. Every example here was checked
-that way first, and it costs nothing to do the same:
+`--dry-run` prints the plan and writes nothing:
 
 ```bash
 uqs job new <name> ... --dry-run
@@ -125,13 +120,10 @@ To take a scaffold back out - a typo in the name, a wrong shape - run
 `uqs job remove <name>`. It works out every file and line the scaffold wrote
 from the tree, deletes only files the scaffold wrote, keeps any table or source
 another job still uses, and refuses a job or file that has been written (its
-SCAFFOLDED markers are gone) unless `--override even-if-edited --reason TEXT`. A
-job a twin or a reaction depends on is refused until that one is removed.
-
-It only knows the files a scaffold writes, so it also lists, with line numbers,
-every other line that still names the job, its process, or a source or table it
-removes - an example script, a docs page, a diagram, another suite's test. Those
-it leaves alone; `--strict` refuses to remove anything while any remain.
+SCAFFOLDED markers are gone) unless `--override even-if-edited --reason TEXT`.
+It also lists, with line numbers, every other line that still names the job - an
+example script, a docs page, another suite's test - and leaves those alone;
+`--strict` refuses to remove anything while any remain.
 
 ## After you run it
 
