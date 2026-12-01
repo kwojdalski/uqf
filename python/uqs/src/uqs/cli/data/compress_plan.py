@@ -115,12 +115,13 @@ def _confirm(paths: UqsPaths, todo: list[str], *, yes: bool, as_json: bool) -> N
 def run(paths: UqsPaths, sc: stack_compress.Scope, todo: list[str], *, as_json: bool) -> dict:
     """Each partition in turn, recorded as it goes; the first failure stops the run.
 
-    The HDB write lock is taken for ONE partition at a time (#3076), as the
-    scheduled run (.qtorq.compress.run_held) and every backfill write take it:
-    no writer appends to a partition while its files are swapped, and a
-    backfill waits one partition, not the whole run. Each take waits as long as
-    a writer's would, reporting the wait, and the reload is made under the lock
-    too, so it never maps a partition a writer is part-way through."""
+    Each partition is compressed under a scoped claim on the tables it
+    compresses there, taken by housekeeping1 itself
+    (.qtorq.compress.claimed, #3076): a writer of those tables waits for the
+    partition, and every other backfill runs beside it. The reload is made
+    holding the root exclusively - after every live claim has ended, waiting as
+    long as a writer's would and reporting the wait - so it never maps a
+    partition a writer is part-way through."""
     audit = Audit.open(paths)
     done: list[dict[str, Any]] = []
     failed = None
@@ -131,8 +132,7 @@ def run(paths: UqsPaths, sc: stack_compress.Scope, todo: list[str], *, as_json: 
     )
     for part in todo:
         try:
-            with held():
-                rows = stack_compress.run_partition(paths, sc, part)
+            rows = stack_compress.run_partition(paths, sc, part)
         except UqsError as exc:
             failed = {"partition": part, "error": str(exc)}
             audit.progress(done, failed)

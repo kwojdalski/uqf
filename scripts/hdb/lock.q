@@ -2,9 +2,13 @@
 / not q (#1168).
 / .
 / Run as:  q scripts/hdb/lock.q acquire|release <hdb root> <holder pid> [<wait seconds>|writer [<operation>]]
-/ from a directory holding src/etl/core/backfill_state.q, lock_wait.q and
-/ io_hdb.q - the repository root. Only those three load: the lock protocol, what
-/ a wait reports, and the lock's path, which need nothing else in the tree.
+/ from a directory holding src/etl/core/backfill_state.q, lock_wait.q, io_hdb.q
+/ and io_hdb_claims.q - the repository root. Only those load: the lock protocol,
+/ what a wait reports, the lock's path and the claims a holder waits out.
+/ .
+/ acquire takes the root EXCLUSIVELY (.qetl.io.exclusive_take, #3076): the root
+/ lock, then the end of every live scoped claim - a backfill's table, a
+/ compression's partition.
 / .
 / Called by uqs.stack.hdb_migrate, which holds the root's lock across its q
 / stage and its own atomic exchange. Python used to take the lock itself, with
@@ -43,6 +47,7 @@ if[(null wait_s) or wait_s<0; -2 "hdb_lock: the wait is writer or a whole number
 \l src/etl/core/backfill_state.q
 \l src/etl/core/lock_wait.q
 \l src/etl/core/io_hdb.q
+\l src/etl/core/io_hdb_claims.q
 
 if[4<count args; .qetl.job.bounded.state.op:args 4];
 / No log here: a wait's reports go to stderr, where uqs passes them on.
@@ -54,7 +59,7 @@ refuse:{[e] -2 "hdb_lock: ",e; exit 1};
 / The holder on a line of its own: q cuts an error's text at about 250 characters, and a long root takes up
 / most of them, so the refusal alone can lose who holds the lock (#3076).
 if["acquire"~args 0;
-    .[.qetl.job.bounded.state.take_lock_at;(path;$[0Wj=wait_s; .qetl.io.hdb_lock_wait; `timespan$1000000000*wait_s];holder);
+    .[.qetl.io.exclusive_take[hsym `$args 1;;];($[0Wj=wait_s; .qetl.io.hdb_lock_wait; `timespan$1000000000*wait_s];holder);
         {[path;e] -2 "hdb_lock: ",e; -2 "hdb_lock: the lock is held by ",(.qetl.job.bounded.state.owner_desc path); exit 1}[path]];
     -1 "LOCKED|",path];
 if["release"~args 0;

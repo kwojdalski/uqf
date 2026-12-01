@@ -1,0 +1,231 @@
+/ io_hdb_claims.q - one coordinator for an HDB root's maintenance: exclusive holds and scoped claims (#3076).
+/ .
+/ Every uqf writer of a root used to take the whole root (.qetl.io.hdb_lock) for each call, so a
+/ compression of one partition held off a backfill of another table, and two backfills of different
+/ tables queued behind each other. Only the root lock knew who was where. Here one coordinator has two
+/ modes:
+/ .
+/   EXCLUSIVE  the root's write lock, <root>.write.lock, exactly as before: held for the whole operation,
+/              and taken only once no scoped claim is live. Schema changes, migrations, alter, sample,
+/              recovery, a writer's finish and flush (.Q.chk and sorting reach every partition) and
+/              anything not listed below take it. A tool that knows only the root lock still excludes
+/              everything that takes this one.
+/   SCOPED     a claim on named resources, recorded in the register beside it, <root>.write.claims.
+/              Claims that share no resource run at once.
+/ .
+/ RESOURCES. `table/date` (one table's partition - a date, or a month as a compression names it) and
+/ `table/*` (every date of one table). Two overlap when they name the same table on dates that meet (`*`
+/ meets every date). A claim whose resources cannot be read is taken to hold everything.
+/ .
+/   - A writer's write and keyed write claim `table/*` for the call: the staging area is swept per table,
+/     across every date (sweep_staging), so two writers of one table must not interleave.
+/   - A compression claims `table/date` for each table it compresses in a partition.
+/ .
+/ THE SYM FILE is not a claim but a mutex of its own, <root>.write.sym, taken only around .Q.en and only
+/ by a process that already holds a claim (sym_locked). It is a LEAF: nothing is taken while it is held.
+/ Were it a claim, a writer holding its table's claim would need the root lock to claim sym, while an
+/ exclusive taker held the root lock waiting for that very claim to end - a deadlock. As a leaf it needs
+/ no root lock, and an exclusive holder, which waits out every claim, finds it free. Compression never
+/ touches sym.
+/ .
+/ THE PROTOCOL. Every decision is made holding the root lock, which is the one mutex, so a claim is all or
+/ nothing and no ordering between resources is needed:
+/ .
+/   claim       take the root lock (waiting, with take_lock_at's reports, while an exclusive holder has
+/               it); remove dead claims; if no live claim of another holder overlaps, record this one and
+/               give the root lock back. Otherwise give it back, and try again until the wait runs out,
+/               reporting the wait as lock_wait.q does.
+/   exclusive   take the root lock and KEEP it, then wait for every live claim of another holder to end.
+/               Holding the root lock while it waits stops new claims, so an exclusive holder is never
+/               starved by a stream of them.
+/   release     a claim removes its own register entry; an exclusive holder removes the root lock.
+/ .
+/ A claim's entry is a lock directory in the register, made with its owner record in one atomic step
+/ (try_take). A holder that died is found by the same staleness rule as a dead root-lock holder, and its
+/ claim is removed by the next process to decide under the root lock. What one process holds never blocks
+/ what it takes next: its own claims are not counted against it.
+/ .
+/ TorQ's own end of day takes neither (step 3 of #3076).
+
+\d .
+
+/ The roots this process holds exclusively, by root-lock path: within one, a claim is already had, and
+/ another exclusive take runs at once.
+.qetl.io.holding:`symbol$()
+
+/ The register of a root's scoped claims, beside its write lock.
+/ @param root the HDB root, a file symbol
+/ @return the register directory's path, absolute
+/ @eg .qetl.io.hdb_claims `:/data/hdb  ->  "/data/hdb.write.claims"
+.qetl.io.hdb_claims:{[root] (-4_.qetl.io.hdb_lock root),"claims"}
+
+/ Refuse a resource list that is not one: each is `table/date` or `table/*`.
+/ @param res a symbol list
+/ @return res
+/ @throws error naming the first that is not a resource
+/ @eg .qetl.io.claim_check `$("trade/2026.01.02";"quote/*")  ->  `$("trade/2026.01.02";"quote/*")
+.qetl.io.claim_check:{[res]
+    res:(),res;
+    if[not 11h=type res; '"hdb claim: resources are symbols - `table/date or `table/*"];
+    if[0=count res; '"hdb claim: name at least one resource; a hold of the whole root is exclusive"];
+    bad:res where not {[r]
+        p:"/" vs string r;
+        $[2<>count p; 0b; (`$p 0) in `$("";"*";"sym"); 0b; 0<count p 1]} each res;
+    if[count bad; '"hdb claim: ",string[first bad]," is not a resource - `table/date or `table/*"];
+    res}
+
+/ Do two resource lists share a resource? `*` alone, a claim whose resources were never written, meets
+/ everything.
+/ @param a a resource list
+/ @param b another
+/ @return 1b when some resource of one overlaps some resource of the other
+/ @eg .qetl.io.claims_overlap[`$"trade/2026.01.02";`$"trade/*"]  ->  1b
+/ @eg .qetl.io.claims_overlap[`$"trade/2026.01.02";`$("quote/2026.01.02";"trade/2026.01.03")]  ->  0b
+.qetl.io.claims_overlap:{[a;b] any raze .qetl.io.resource_overlap/:\:[(),a;(),b]}
+
+/ Private: do two resources overlap?
+/ @private
+.qetl.io.resource_overlap:{[x;y]
+    if[(x=`$"*") or y=`$"*"; :1b];
+    px:"/" vs string x; py:"/" vs string y;
+    / each part is a string: a one-character one is enlisted, so `*` is (enlist "*"), never "*"
+    (px[0]~py 0) and ((enlist "*")~px 1) or ((enlist "*")~py 1) or px[1]~py 1}
+
+/ Private: the resources a claim entry records; `* when none were written (a claimant killed between
+/ making the entry and writing them), which overlaps everything until the entry is found dead.
+/ @private
+.qetl.io.claim_resources:{[e]
+    r:@[read0;hsym `$e,"/resources";{[x] ()}];
+    $[count r; `$r; enlist `$"*"]}
+
+/ Private: the entries of a register - c.<pid>.<n> - leaving out the scratch names try_take and a breaker
+/ make beside them.
+/ @private
+.qetl.io.claim_entries:{[reg]
+    if[()~key hsym `$reg; :()];
+    n:key hsym `$reg;
+    n:n where {[n] p:"." vs string n; (3=count p) and (enlist "c")~first p} each n;
+    {[reg;n] reg,"/",string n}[reg] each n}
+
+/ Private: the live claims of other holders that overlap res, removing dead ones on the way. Called only
+/ holding the root lock. `pid` is this caller's holder: its own claims never count against it.
+/ @private
+.qetl.io.claim_blockers:{[root;res;pid]
+    es:.qetl.io.claim_entries .qetl.io.hdb_claims root;
+    es:es where not .qetl.job.bounded.state.remove_if_stale each es;
+    mine:{[pid;e] o:.qetl.job.bounded.state.read_owner e;
+        $[()~o; 0b; not all `pid`host in key o; 0b; (pid="j"$o`pid) and lower[o`host]~lower string .z.h]}[pid] each es;
+    es:es where not mine;
+    es where {[res;e] .qetl.io.claims_overlap[res;.qetl.io.claim_resources e]}[res] each es}
+
+/ Claim resources of a root for a holder, waiting up to `wait` while another holds an overlapping claim or
+/ the root lock.
+/ @param root the HDB root, a file symbol
+/ @param res the resources (claim_check)
+/ @param wait the longest to wait, a timespan
+/ @param pid the holder: .z.i, or the process this one claims for
+/ @return the claim's entry, for claim_give
+/ @throws error when the claim cannot be made within the wait, naming the holder in the way
+/ @eg .qetl.io.claim_give .qetl.io.claim_take[`:/tmp/uqf_eg_claims/hdb;`$"trade/2026.01.02";0D;.z.i]  ->  1b
+.qetl.io.claim_take:{[root;res;wait;pid]
+    res:.qetl.io.claim_check res;
+    gate:.qetl.io.hdb_lock root;
+    / Already this process's exclusively (.qetl.io.locked): everything in it is, and there is nothing to record.
+    if[(`$gate) in .qetl.io.holding; :""];
+    reg:.qetl.io.hdb_claims root;
+    w:(.z.p;.z.p+wait;0Np);
+    while[1b;
+        .qetl.job.bounded.state.take_lock_at[gate;0D|(w 1)-.z.p;.z.i];
+        in_way:@[.qetl.io.claim_blockers[root;res;];pid;{[g;e] .qetl.job.bounded.state.rm_lock g; 'e}[gate]];
+        if[0=count in_way;
+            e:@[.qetl.io.claim_record[reg;res;];pid;{[g;e] .qetl.job.bounded.state.rm_lock g; 'e}[gate]];
+            .qetl.job.bounded.state.rm_lock gate;
+            .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`took;reg;w);::];
+            :e];
+        .qetl.job.bounded.state.rm_lock gate;
+        if[.z.p>w 1;
+            .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`timed_out;first in_way;w);::];
+            '"hdb claim: could not claim ",(", " sv string res)," within ",string[wait],
+             " - held by ",(.qetl.job.bounded.state.owner_desc first in_way)];
+        w:.[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`waiting;first in_way;w);w];
+        system"sleep 0.05"]}
+
+/ Private: write a claim's entry - its owner, atomically with the directory, then its resources.
+/ @private
+.qetl.io.claim_record:{[reg;res;pid]
+    e:reg,"/c.",string[pid],".",string "j"$.z.p;
+    / twice: the last claim's give may remove the register between the make and the take (claim_give)
+    if[0<>{[reg;e;pid] .qetl.job.bounded.state.ensure_dir reg; .qetl.job.bounded.state.try_take[e;pid]}[reg;e;pid];
+        .qetl.job.bounded.state.ensure_dir reg;
+        if[0<>.qetl.job.bounded.state.try_take[e;pid]; '"hdb claim: could not record a claim at ",e]];
+    (hsym `$e,"/resources") 0: string (),res;
+    e}
+
+/ Give up a claim claim_take made. A claim already gone (found dead and removed) is not an error. The
+/ register goes with its last claim, so nothing is left beside the root while none is held: rmdir removes
+/ only an empty directory, atomically, so one a claimant is writing into stays (claim_record retries the
+/ one it removes between its make and its take).
+/ @param e the claim's entry
+/ @return 1b when this call removed it
+/ @eg .qetl.io.claim_give "/tmp/uqf_eg_claims/hdb.write.claims/c.0.0"  ->  0b
+.qetl.io.claim_give:{[e]
+    if[(""~e) or ()~key hsym `$e; :0b];
+    .qetl.job.bounded.state.rm_lock e;
+    @[system;"rmdir ",.qetl.job.bounded.state.shell_word[(neg 1+count last "/" vs e)_e]," 2>/dev/null";::];
+    1b}
+
+/ Run f . args holding a claim on res, giving it up however f ends.
+/ @param root the HDB root
+/ @param res the resources
+/ @param f the function
+/ @param args its arguments, a list
+/ @return what f returns
+/ @throws what f throws, after the claim is given up; or the claim's own error after the wait
+/ @eg .qetl.io.claimed[`:/tmp/uqf_eg_claims/hdb;`$"trade/2026.01.02";{x+1};enlist 1]  ->  2
+.qetl.io.claimed:{[root;res;f;args]
+    e:.qetl.io.claim_take[root;res;.qetl.io.hdb_lock_wait;.z.i];
+    r:@[{[fa] (1b;(fa 0) . fa 1)};(f;args);{[e] (0b;e)}];
+    .qetl.io.claim_give e;
+    if[not first r; 'last r];
+    last r}
+
+/ Take a root exclusively for a holder: its write lock, then the end of every other holder's claim.
+/ @param root the HDB root, a file symbol
+/ @param wait the longest to wait for both, a timespan
+/ @param pid the holder
+/ @return the root lock's path
+/ @throws error when either is not had within the wait, naming the holder in the way; the root lock is
+/   given back first
+/ @eg .qetl.job.bounded.state.release_lock_at[;.z.i] .qetl.io.exclusive_take[`:/tmp/uqf_eg_claims/hdb;0D;.z.i]  ->  1b
+.qetl.io.exclusive_take:{[root;wait;pid]
+    gate:.qetl.io.hdb_lock root;
+    w:(.z.p;.z.p+wait;0Np);
+    .qetl.job.bounded.state.take_lock_at[gate;wait;pid];
+    while[count in_way:@[.qetl.io.claim_blockers[root;`$"*";];pid;{[g;e] .qetl.job.bounded.state.rm_lock g; 'e}[gate]];
+        if[.z.p>w 1;
+            .qetl.job.bounded.state.rm_lock gate;
+            .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`timed_out;first in_way;w);::];
+            '"hdb claim: could not take ",gate," within ",string[wait]," - a claim is held by ",
+             (.qetl.job.bounded.state.owner_desc first in_way)];
+        w:.[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`waiting;first in_way;w);w];
+        system"sleep 0.05"];
+    .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`took;gate;w);::];
+    gate}
+
+/ The sym file's mutex, beside the root lock.
+/ @param root the HDB root, a file symbol
+/ @return its path, absolute
+/ @eg .qetl.io.hdb_sym_lock `:/data/hdb  ->  "/data/hdb.write.sym"
+.qetl.io.hdb_sym_lock:{[root] (-4_.qetl.io.hdb_lock root),"sym"}
+
+/ Run f . args holding the root's sym mutex - at once when this process holds the root exclusively, as no
+/ claim, and so no other enumeration, is live then. Called inside a claim; takes nothing else.
+/ @param root the HDB root
+/ @param f the function, .Q.en for a writer
+/ @param args its arguments, a list
+/ @return what f returns
+/ @throws what f throws, after the mutex is given up; or the mutex's error after .qetl.io.hdb_lock_wait
+/ @eg .qetl.io.sym_locked[`:/tmp/uqf_eg_claims/hdb;{x+1};enlist 1]  ->  2
+.qetl.io.sym_locked:{[root;f;args]
+    if[(`$.qetl.io.hdb_lock root) in .qetl.io.holding; :f . args];
+    .qetl.job.bounded.state.with_lock_at[.qetl.io.hdb_sym_lock root;.qetl.io.hdb_lock_wait;f;args]}

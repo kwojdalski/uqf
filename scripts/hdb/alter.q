@@ -147,7 +147,7 @@ system"l ",1_string dbmaint_file;
 / The lock protocol and the lock's path, which need nothing else in the tree
 / (as hdb/lock.q loads them): from a checkout, a release, or the temporary
 / directory `uqs data alter --attachment` copies them into.
-lock_files:hsym `$script_dir,/:("../../src/etl/core/backfill_state.q";"../../src/etl/core/io_hdb.q");
+lock_files:hsym `$script_dir,/:("../../src/etl/core/backfill_state.q";"../../src/etl/core/io_hdb.q";"../../src/etl/core/io_hdb_claims.q");
 lock_path:"";
 if[applying;
     if[count missing:lock_files where ()~/:key each lock_files; refuse "no ",1_string first missing];
@@ -155,7 +155,8 @@ if[applying;
     lock_path:.qetl.io.hdb_lock given_hdb;
     / No wait: a live holder is a writer still running, and the operator is
     / told who; a dead holder's lock is broken and taken.
-    taken:@[{[p] .qetl.job.bounded.state.take_lock_at[p;0D;.z.i]; 1b};lock_path;{[e] e}];
+    / exclusively (#3076): the root lock, and no live claim of a writer or a compression
+    taken:@[{[r] .qetl.io.exclusive_take[r;0D;.z.i]; 1b};given_hdb;{[e] e}];
     if[not 1b~taken; refuse "the HDB write lock is held - ",taken];
     / Given up on every exit: a refusal, a failure, a completed run.
     .z.exit:{[code] @[.qetl.job.bounded.state.release_lock_at[;.z.i];lock_path;{[e] -2 "hdb_alter: ",e}];}];

@@ -266,8 +266,12 @@ def test_an_unreachable_ssh_destination_is_refused_naming_the_setting(tmp_path):
 
 def test_the_remote_script_carries_its_files_and_cleans_up():
     script = hdb_remote.remote_script(UQF_ROOT, Request("/d/hdb", "pb", "check"), apply=False)
-    assert script.count("base64 -d") == 4, "hdb/alter.q, dbmaint.q and the two lock files"
-    for f in ("src/etl/core/backfill_state.q", "src/etl/core/io_hdb.q"):
+    assert script.count("base64 -d") == 5, "hdb/alter.q, dbmaint.q and the three lock files"
+    for f in (
+        "src/etl/core/backfill_state.q",
+        "src/etl/core/io_hdb.q",
+        "src/etl/core/io_hdb_claims.q",
+    ):
         assert f'> "$tmp/{f}"' in script, f
     assert "trap 'rm -rf \"$tmp\"' EXIT" in script
     assert "${QCMD:-q}" in script

@@ -41,6 +41,7 @@ LOCK_MODULES = (
     "src/etl/core/backfill_state.q",
     "src/etl/core/lock_wait.q",
     "src/etl/core/io_hdb.q",
+    "src/etl/core/io_hdb_claims.q",
 )
 _NAME = re.compile(r"^[a-z_][a-z_0-9]*$")
 
