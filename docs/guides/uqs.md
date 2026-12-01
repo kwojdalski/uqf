@@ -223,6 +223,20 @@ uqs logs <procname> -f
 
 Commit what `git status` shows afterwards, derived files included.
 
+### Patching a window's gaps (`--on-conflict fill`)
+
+A markout window computed while books were still missing holds `unavailable`
+rows. Once the books are in, restate it under a new source version with `fill`:
+a stored row with a null where the new row has a value is replaced whole, a
+complete row stays exactly as stored, new keys are added and nothing is deleted.
+The run's storage log counts appended, patched, kept and kept-but-different
+rows.
+
+```bash
+uqs job backfill hdb_crypto_markout_backfill --from 2026-11-01 --to 2026-11-08 \
+  --source-version v1-patch1 --on-conflict fill
+```
+
 ## Scheduling commands with cron
 
 `uqs cron` runs uqs commands on a schedule from your own crontab. An entry is a

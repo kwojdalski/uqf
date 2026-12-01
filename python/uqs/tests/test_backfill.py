@@ -194,7 +194,7 @@ def test_no_on_conflict_leaves_the_worker_its_own():
 
 
 def test_an_unknown_on_conflict_is_refused_naming_the_strategies():
-    with pytest.raises(UqsError, match="append, fail, ignore, replace, upsert"):
+    with pytest.raises(UqsError, match="append, fail, fill, ignore, replace, upsert"):
         backfill.backfill_flags("demo_deals_backfill", "v1", FROM, TO, on_conflict="merge")
 
 
@@ -274,6 +274,42 @@ def test_the_cli_passes_on_conflict_through(monkeypatch):
     result = runner.invoke(cli.app, argv)
     assert result.exit_code == 0, result.output
     assert seen == {"on_conflict": "replace"}
+
+
+def test_on_conflict_fill_is_accepted_and_reaches_the_process_as_a_flag(monkeypatch):
+    flags = backfill.backfill_flags("demo_deals_backfill", "v1", FROM, TO, on_conflict="fill")
+    assert flags[-2:] == ["-on_conflict", "fill"]
+    seen = {}
+
+    def fake(
+        paths,
+        worker,
+        version,
+        range_from,
+        range_to,
+        base_port,
+        verbose,
+        trace,
+        on_conflict,
+        mode,
+        fixture,
+    ):
+        seen["on_conflict"] = on_conflict
+        return type("Completed", (), {"returncode": 0})()
+
+    monkeypatch.setattr(backfill, "start", fake)
+    argv = [
+        "job",
+        "backfill",
+        "demo_deals_backfill",
+        "--source-version",
+        "v2",
+        "--from",
+        "2026-09-13",
+    ]
+    result = runner.invoke(cli.app, argv + ["--to", "2026-09-15", "--on-conflict", "fill"])
+    assert result.exit_code == 0, result.output
+    assert seen == {"on_conflict": "fill"}
 
 
 def test_verbose_adds_the_flag_torq_backfill_reads():

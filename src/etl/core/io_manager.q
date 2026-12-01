@@ -105,15 +105,27 @@
 /            is written - for a source that can also REMOVE rows, which an
 /            upsert never would.
 /   ignore   the row already there stays; the incoming one is dropped.
+/   fill     row by row: a new key is added; a stored row with a null where the
+/            incoming row has a value is replaced WHOLE by it; every other
+/            stored row stays as stored. Nothing is deleted. For data that
+/            was missing when a window was first computed: a restatement
+/            patches the gaps and leaves what was complete untouched. Whole
+/            row, not the null cells: a fresh value beside a stale status is
+/            a row that contradicts itself (#3087).
 /   append   no check - the old behaviour, for data with no real key.
 /   fail     refuse, writing nothing, naming how many rows clash.
+/ .
+/ Under fill, a cell is null when it is an atom null or an empty list (a general
+/ or nested column), and a null in the batch never overwrites a value. Only the
+/ key and `time are not compared (fill_cols). A kept row whose batch row differs
+/ in a column both hold is counted (kept_different), not acted on.
 / .
 / Keys are matched within what one write sees - for the HDB writer, one date
 / partition. Within one batch the LAST row of a key wins (the FIRST, for
 / ignore), so a batch that repeats itself writes each key once.
 
 / The strategies, and the one a worker gets when it declares none.
-.qetl.io.strategies:`upsert`replace`ignore`append`fail
+.qetl.io.strategies:`upsert`replace`ignore`fill`append`fail
 .qetl.io.default_strategy:`upsert
 
 / Refuse what is not a strategy, naming the ones that are.
@@ -173,6 +185,14 @@
         fresh:batch where .qetl.io.first_seen kc#batch;
         :existing,fresh where not (kc#fresh) in kc#existing];
     fresh:batch where .qetl.io.last_seen kc#batch;
+    if[`fill=strategy;
+        if[0=count existing; :fresh];
+        p:.qetl.io.fill_plan[existing;batch;kc];
+        / A stored row is replaced when patched; its fresh twin is then written
+        / once, wherever it came from. Rows the batch does not touch stay as stored.
+        take:(til count p`fresh) in (p`j) where p`patch;
+        new:not (kc#p`fresh) in kc#existing;
+        :(existing where not p`patch),(p`fresh) where take or new];
     clash:(kc#fresh) in kc#existing;
     if[(`fail=strategy) and any clash;
         '"on_conflict fail: ",string[sum clash]," row(s) of ",string[opts`target],
@@ -198,6 +218,70 @@
     if[(`partition_column in key opts) and not null opts`partition_column;
         inside:inside and (existing opts`partition_column)=opts`partition];
     (existing where not hit or inside),fresh}
+
+/ Private: one cell of a general column is null: an atom null, or an empty list.
+/ @private
+.qetl.io.empty_cell:{[x] $[0>type x; null x; 0=count x]}
+
+/ Private: per column, one boolean per row: is the cell null - an atom null, or
+/ an empty list in a general or nested column (a string, a vector per row).
+/ @private
+.qetl.io.null_cells:{[t;cs]
+    cs!{[c] $[0h=type c; "b"$.qetl.io.empty_cell each c; "b"$null c]} each t cs}
+
+/ Private: the columns `fill compares - every one but the key and `time. The key
+/ is equal by definition of a match. `time is stamped by the plant when it
+/ receives a row, so it differs between two computations of the same row and
+/ says nothing about missing data. Every other column, the window column
+/ included, is data: a null there is a value a fresh row may supply.
+/ @private
+.qetl.io.fill_cols:{[t;kc] (cols t) except kc,`time}
+
+/ Private: how a `fill write splits the stored rows. `fresh is the batch folded to
+/ the last row per key; `j is each stored row's index in it (count fresh when
+/ its key is absent); `hit the stored rows whose key the batch holds; `patch those
+/ replaced (a gap the batch fills, and no value it would lose); `drift the kept ones whose fresh row differs in some column where
+/ both hold a value. Needs a non-empty `existing.
+/ @private
+.qetl.io.fill_plan:{[existing;batch;kc]
+    fresh:batch where .qetl.io.last_seen kc#batch;
+    j:(kc#fresh)?kc#existing;
+    hit:j<count fresh;
+    vc:.qetl.io.fill_cols[existing;kc];
+    ne:.qetl.io.null_cells[existing;vc];
+    nf:.qetl.io.null_cells[fresh;vc];
+    / a fresh cell at j; an absent key (j past the end) indexes to false, and hit masks it
+    gap:{[ne;nf;j;c] (ne c) and not (nf c) j}[ne;nf;j] each vc;
+    / A null in the batch never overwrites a value, and a whole-row replace would
+    / carry that null in: a row the batch is emptier than, in any column, is kept.
+    loss:{[ne;nf;j;c] (not ne c) and (nf c) j}[ne;nf;j] each vc;
+    patch:(hit and $[count gap; any gap; count[existing]#0b]) and not $[count loss; any loss; count[existing]#0b];
+    both:{[existing;fresh;ne;nf;j;c] (not ne c) and (not (nf c) j) and not (existing c)~'(fresh c) j}[existing;fresh;ne;nf;j] each vc;
+    drift:(hit and not patch) and $[count both; any both; count[existing]#0b];
+    `fresh`j`hit`patch`drift!(fresh;j;hit;patch;drift)}
+
+/ How a `fill write treats a batch: rows appended, stored rows patched and kept,
+/ and how many kept rows differ from the batch in a column where both hold a
+/ value (counted, never acted on).
+/ @param existing what the target holds
+/ @param batch the rows written, the same columns
+/ @param row_key the key columns
+/ @return a dictionary of counts: appended, patched, kept, kept_different
+/ @eg .qetl.io.fill_counts[([] id:1 2; v:1 0N);([] id:2 3; v:5 6);`id]  ->  `appended`patched`kept`kept_different!1 1 0 0
+.qetl.io.fill_counts:{[existing;batch;row_key]
+    kc:(),row_key;
+    batch:(cols existing)#batch;
+    if[0=count existing; :`appended`patched`kept`kept_different!("j"$count batch where .qetl.io.last_seen kc#batch;0;0;0)];
+    p:.qetl.io.fill_plan[existing;batch;kc];
+    `appended`patched`kept`kept_different!"j"$(
+        sum not (kc#p`fresh) in kc#existing; sum p`patch; sum (p`hit) and not p`patch; sum p`drift)}
+
+/ Private: log what a `fill write did, on the storage channel.
+/ @private
+.qetl.io.log_fill:{[target;existing;batch;row_key]
+    c:.qetl.io.fill_counts[existing;batch;row_key];
+    .[{.qetl.log.ch.info[`storage;"fill: rows appended, patched, kept and kept but different";x]};
+      enlist (enlist[`target]!enlist target),c;::]}
 
 / The batch as a keyed write folds it: one row per key, the last - the first
 / under `ignore - as resolve keeps them; `append keeps every row. What a
@@ -226,6 +310,7 @@
 .qetl.io.written:{[strategy;existing;batch;resolved;row_key]
     $[`append=strategy; count batch;
       `ignore=strategy; count[resolved]-count existing;
+      `fill=strategy; sum (.qetl.io.fill_counts[existing;batch;row_key]) `appended`patched;
       count .qetl.io.kept[strategy;batch;row_key]]}
 
 / ------------------------------------------------------------- MANAGERS
@@ -250,6 +335,7 @@
     / was cut on, as the batch holds it (#972) - not `time, which a transform
     / may have moved.
     target set r:.qetl.io.resolve[opts`on_conflict;existing;batch;opts,enlist[`target]!enlist target];
+    if[`fill=opts`on_conflict; .qetl.io.log_fill[target;existing;batch;opts`row_key]];
     .qetl.io.written[opts`on_conflict;existing;batch;r;opts`row_key]}
 
 / The default: an in-process table, which is exactly what every worker did

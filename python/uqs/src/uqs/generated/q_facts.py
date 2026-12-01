@@ -10,6 +10,7 @@ IO_STRATEGIES: tuple[str, ...] = (
     "upsert",
     "replace",
     "ignore",
+    "fill",
     "append",
     "fail",
 )
