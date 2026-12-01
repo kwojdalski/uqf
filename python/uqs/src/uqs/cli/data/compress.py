@@ -32,7 +32,15 @@ from uqs.cli.common.range_options import DateOpt, DayFromOpt, DayLastOpt, DayToO
 from uqs.cli.common.safety import ConfirmsOnServer
 from uqs.cli.common.shared import BasePortOpt, _die, console, data_app
 from uqs.cli.common.vocabulary import duration
-from uqs.cli.data import compress_plan
+from uqs.cli.data import compress_offline, compress_plan
+from uqs.cli.data.compress_offline import (
+    OfflineOpt,
+    QuiescedOpt,
+    ReserveOpt,
+    StopAtOpt,
+    StopFileOpt,
+    TmpDirOpt,
+)
 from uqs.cli.data.compress_plan import AlgoOpt
 from uqs.cli.data.hdb_scope import AttachOpt, Handle, HdbOpt, resolve
 from uqs.paths import UqsError, UqsUsageError
@@ -195,6 +203,12 @@ def compress(
             "reported as sorting not checked",
         ),
     ] = None,
+    offline: OfflineOpt = False,
+    tmp_dir: TmpDirOpt = None,
+    stop_file: StopFileOpt = None,
+    stop_at: StopAtOpt = None,
+    reserve_bytes: ReserveOpt = None,
+    quiesced: QuiescedOpt = False,
     as_json: CompressJson = False,
 ) -> None:
     """The HDB's compression, through TorQ's own `.cmp`: plan, run or report it.
@@ -220,8 +234,38 @@ def compress(
     `uqs --target TARGET data compress --report --hdb DIR` reads DIR on the
     target, over its ssh with its q, and needs no uqf there; its sorting is
     checked only against --sort-csv's file.
+
+    `--offline` compresses a local HDB in a q process of this command instead: no
+    housekeeping, no IPC, no reload, and nothing stopped or started. It needs
+    --table, a range (or --older-than), --tmp-dir on the HDB's filesystem, and
+    your word, --quiesced, that readers and writers are stopped, for --apply.
+    Each column is compressed into a copy, verified, and swapped in by rename,
+    journaled in --tmp-dir; a rerun skips what is done. --stop-file and --stop-at
+    end it cleanly before the next column. The newest partition is never touched.
+    --report says how the selection is compressed and what an interrupted run left.
     """
     try:
+        if offline:
+            compress_offline.run(
+                compress_offline.Args(
+                    table, older_than, range_from, range_to, day, last, algo, blocksize, level,
+                    hdb, attach, report, apply, yes, quiesced, tmp_dir, stop_file, stop_at,
+                    reserve_bytes or 0, base_port, sort_csv, as_json,
+                )
+            )  # fmt: skip
+            return
+        if given := [
+            f
+            for f, v in (
+                ("--tmp-dir", tmp_dir),
+                ("--stop-file", stop_file),
+                ("--stop-at", stop_at),
+                ("--reserve-bytes", reserve_bytes),
+                ("--quiesced", quiesced or None),
+            )
+            if v is not None
+        ]:
+            raise UqsUsageError(f"{given[0]} is for --offline")
         if not report:
             given = (("--hdb", hdb), ("--attachment", attach), ("--sort-csv", sort_csv))
             if flags := [f for f, v in given if v is not None]:

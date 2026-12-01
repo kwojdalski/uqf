@@ -322,6 +322,11 @@ def _report_here(name: str, args: list[str]) -> int | None:
     p = parse(args)
     if p is None or p.help or p.path != REPORT_ON_TARGET or p.given("--hdb") is None:
         return None
+    if p.given("--offline"):
+        raise UqsUsageError(
+            f"--offline runs q on the machine uqs runs on, and --hdb is on target {name}: "
+            f"run `uqs data compress --offline --hdb {p.given('--hdb')}` there"
+        )
     if p.given("--apply"):
         raise UqsUsageError(
             f"`--apply` is not run on a directory --hdb names on target {name}: only "

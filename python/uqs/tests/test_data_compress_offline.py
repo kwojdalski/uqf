@@ -1,0 +1,585 @@
+"""`uqs data compress --offline`, end to end on a real q: KDB-X and PeachQ.
+
+Each case builds a small synthetic HDB - four days of `deal_a` (time, a `p#sym`
+column and a float), and a `deal_n` with a nested column - and runs the command's
+engine (scripts/hdb/compress_offline.q) through stack/hdb_compress_offline.py.
+What a run does to the HDB is read back by q: every column decoded, and the
+algorithm its file reports, before and after.
+
+A step that cannot be reached from outside - a source changed in the middle of
+a column, a process killed between the backup and the install, a stop file that
+appears while a column is written - is reached through the engine's hooks
+(`.cmpo.hook`): a wrapper script loads the engine, replaces one hook and then
+runs the real main, so everything between the hooks is the code under test.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from datetime import date
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+from typer.testing import CliRunner
+
+import uqs.cli.entry  # noqa: F401 - registers every command on the app
+from uqs.cli.common import shared
+from uqs.cli.common.shared import app
+from uqs.cli.data import compress_offline, hdb_scope
+from uqs.paths import UqsError, UqsPaths
+from uqs.stack import hdb_compress_offline as engine
+
+ROOT = Path(__file__).resolve().parents[3]
+DAYS = [date(2026, 11, 17), date(2026, 11, 18), date(2026, 11, 19), date(2026, 11, 20)]
+
+BUILD = r"""
+r:hsym `$getenv`HDB;
+mk:{[r;d]
+    n:500;
+    `deal_a set `sym xasc ([] time:(`timestamp$d)+til n; sym:n#`AAA`BBB`CCC; px:`float$til n);
+    .Q.dpft[r;d;`sym;`deal_a];
+    `deal_n set ([] time:(`timestamp$d)+til n; tags:n#(enlist "a";"bc";"def"));
+    .Q.dpft[r;d;`time;`deal_n];
+    };
+mk[r] each 2026.11.17 2026.11.18 2026.11.19 2026.11.20;
+exit 0
+"""
+
+#: Every column of every partition as JSON lines: its file's compression algorithm
+#: (0 for none) and its values, enumerations decoded against the root's sym file.
+READ = r"""
+root:hsym `$getenv`HDB;
+dec:{[root;v] $[(type v) within 20 76; (get ` sv root,key v) `long$v; v]};
+parts:asc "D"$k where (k:string key root) like "2*";
+{[root;d]
+    {[root;d;t]
+        dir:.Q.par[root;d;t];
+        {[dir;d;t;c]
+            f:` sv dir,c;
+            h:-21!f;
+            k:string[d],"/",string[t],"/",string c;
+            -1 .j.j `k`alg`v!(k;$[count h;h`algorithm;0];dec[root] get f);
+            }[dir;d;t] each get ` sv dir,`.d;
+        }[root;d] each `deal_a`deal_n;
+    }[root] each parts;
+exit 0
+"""
+
+#: A wrapper that replaces hooks, then runs the real main. @HOOKS@ is the test's.
+WRAPPER = r"""
+\l scripts/hdb/compress_offline.q
+@HOOKS@
+\l scripts/hdb/compress_offline_main.q
+"""
+
+
+@pytest.fixture(params=["kdbx", "peachq"])
+def q(request, monkeypatch) -> tuple[str, Path]:
+    """The interpreter this case runs on, and put where uqs finds it (QCMD)."""
+    binary = Path(request.getfixturevalue(request.param))
+    monkeypatch.setenv("QCMD", str(binary))
+    if request.param == "kdbx":
+        monkeypatch.setenv("QHOME", str(Path.home() / ".kx"))
+    return request.param, binary
+
+
+def _run_q(binary: Path, script: Path, env: dict[str, str]) -> str:
+    out = subprocess.run(
+        [str(binary), str(script), "-q"], capture_output=True, text=True, timeout=120,
+        stdin=subprocess.DEVNULL, check=False, env=env, cwd=ROOT,
+    )  # fmt: skip
+    assert out.returncode == 0, out.stdout + out.stderr
+    return out.stdout
+
+
+@pytest.fixture
+def hdb(q, tmp_path, monkeypatch) -> Path:
+    import os
+
+    root = tmp_path / "hdb"
+    env = {**os.environ, "HDB": str(root)}
+    script = tmp_path / "build.q"
+    script.write_text(BUILD)
+    _run_q(q[1], script, env)
+    (tmp_path / "scratch").mkdir()
+    return root
+
+
+def snapshot(q, root: Path, tmp: Path) -> dict[str, tuple[int, object]]:
+    """{partition/table/column: (algorithm, values)} read by q."""
+    import os
+
+    script = tmp / "read.q"
+    script.write_text(READ)
+    out = _run_q(q[1], script, {**os.environ, "HDB": str(root)})
+    docs = [json.loads(line) for line in out.splitlines() if line.startswith("{")]
+    return {d["k"]: (d["alg"], d["v"]) for d in docs}
+
+
+def _paths(tmp: Path) -> UqsPaths:
+    return UqsPaths(
+        repo_root=ROOT, torqhome=ROOT / "lib" / "torq",
+        torqapphome=ROOT / "lib" / "torq-finance-starter-pack", torqdata=tmp / "output",
+        scripts_dir=ROOT / "scripts", orchestrator_dir=ROOT / "python" / "uqs", runtime="uqf",
+    )  # fmt: skip
+
+
+def req_for(root: Path, tmp: Path, **kw: Any) -> engine.Request:
+    base: dict[str, Any] = {
+        "root": root, "tables": ("deal_a",), "first": DAYS[0], "last": DAYS[1],
+        "tmp_dir": tmp / "scratch",
+    }  # fmt: skip
+    return engine.Request(**{**base, **kw})
+
+
+def hooked(monkeypatch, tmp: Path, hooks: str) -> None:
+    """Run the engine through a wrapper that has replaced hooks."""
+    wrapper = tmp / "wrapper.q"
+    wrapper.write_text(WRAPPER.replace("@HOOKS@", hooks))
+    monkeypatch.setattr(engine, "SCRIPT", wrapper)
+
+
+def algs(snap, partition: str, table: str) -> dict[str, int]:
+    return {k.split("/")[2]: v[0] for k, v in snap.items() if k.startswith(f"{partition}/{table}/")}
+
+
+def values(snap) -> dict[str, object]:
+    return {k: v[1] for k, v in snap.items()}
+
+
+# ----------------------------------------------------------------------- apply and rerun
+
+
+def test_apply_compresses_every_selected_column_and_keeps_every_value(q, hdb, tmp_path):
+    before = snapshot(q, hdb, tmp_path)
+    assert {a for k, v in before.items() for a in [v[0]]} == {0}
+    res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    assert res["state"] == "completed"
+    after = snapshot(q, hdb, tmp_path)
+    assert values(after) == values(before), "decoded values are what they were"
+    assert algs(after, "2026.11.17", "deal_a") == {"time": 2, "sym": 2, "px": 2}
+    assert algs(after, "2026.11.18", "deal_a") == {"time": 2, "sym": 2, "px": 2}
+    assert set(algs(after, "2026.11.19", "deal_a").values()) == {0}, "the range ends before it"
+    assert set(algs(after, "2026.11.17", "deal_n").values()) == {0}, "another table: untouched"
+    tot = engine.totals(res["rows"])
+    assert tot["columns"] == {"converted": 6} and tot["bytes_after"] < tot["bytes_before"]
+    assert [p["state"] for p in engine.partitions(res["rows"])] == ["completed", "completed"]
+    assert not list((tmp_path / "scratch").rglob("*.tmp")), "no half-written journal left"
+
+
+def test_a_rerun_skips_what_is_at_the_target_and_touches_nothing(q, hdb, tmp_path):
+    engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    stamps = {p: p.stat().st_mtime_ns for p in hdb.rglob("*") if p.is_file()}
+    res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    assert res["state"] == "completed"
+    assert engine.totals(res["rows"])["columns"] == {"skipped": 6}
+    assert {p: p.stat().st_mtime_ns for p in hdb.rglob("*") if p.is_file()} == stamps
+
+
+def test_a_codec_is_checked_in_the_file_it_wrote_not_assumed(q, hdb, tmp_path):
+    res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path, algo="qipc", blocksize=16, level=0))
+    assert res["state"] == "completed"
+    after = snapshot(q, hdb, tmp_path)
+    assert set(algs(after, "2026.11.17", "deal_a").values()) == {1}
+
+
+# --------------------------------------------------------------------------- the newest
+
+
+def test_the_newest_partition_is_refused_even_when_named_alone(q, hdb, tmp_path):
+    before = snapshot(q, hdb, tmp_path)
+    for kw in ({"first": DAYS[3], "last": DAYS[3]}, {"first": DAYS[0], "last": None}):
+        with pytest.raises(UqsError, match="newest partition 2026.11.20 is never compressed"):
+            engine.apply(_paths(tmp_path), req_for(hdb, tmp_path, **kw))
+    assert snapshot(q, hdb, tmp_path) == before
+
+
+# ---------------------------------------------------------------------------- stopping
+
+
+def test_a_stop_file_ends_the_run_before_the_next_column_with_the_state_stopped(
+    q, hdb, tmp_path, monkeypatch
+):
+    stop = tmp_path / "stop-now"
+    hooked(
+        monkeypatch,
+        tmp_path,
+        f'.cmpo.n:0;.cmpo.hook[`copied]:{{[c] .cmpo.n+:1; if[.cmpo.n=2; system "touch {stop}"]}};',
+    )
+    before = snapshot(q, hdb, tmp_path)
+    res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path, stop_file=stop))
+    assert res["state"] == "stopped" and "stop file" in res["reason"]
+    states = [r["state"] for r in res["rows"]]
+    assert states == ["converted", "converted"] + ["stopped"] * 4
+    after = snapshot(q, hdb, tmp_path)
+    assert values(after) == values(before)
+    assert sorted(set(algs(after, "2026.11.17", "deal_a").values())) == [0, 2]
+    # the rerun resumes: the two done are skipped, the rest converted
+    stop.unlink()
+    hooked(monkeypatch, tmp_path, "")
+    again = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path, stop_file=stop))
+    assert engine.totals(again["rows"])["columns"] == {"skipped": 2, "converted": 4}
+
+
+def test_a_stop_time_already_passed_stops_before_the_first_column(q, hdb, tmp_path):
+    from datetime import UTC, datetime
+
+    before = snapshot(q, hdb, tmp_path)
+    past = datetime(2020, 1, 1, tzinfo=UTC)
+    res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path, stop_at=past))
+    assert res["state"] == "stopped" and res["reason"] == "the stop time has passed"
+    assert {r["state"] for r in res["rows"]} == {"stopped"}
+    assert snapshot(q, hdb, tmp_path) == before
+
+
+# ------------------------------------------------------------------ failure, untouched
+
+
+def test_a_source_changed_while_its_copy_was_made_is_abandoned_untouched(
+    q, hdb, tmp_path, monkeypatch
+):
+    victim = hdb / "2026.11.17" / "deal_a" / "px"
+    hooked(
+        monkeypatch,
+        tmp_path,
+        '.cmpo.hook[`copied]:{[c] if["px"~string c`column; '
+        f'system "touch -t 202001010101 {victim}"]}};',
+    )
+    before = snapshot(q, hdb, tmp_path)
+    res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    assert res["state"] == "failed"
+    failed = [r for r in res["rows"] if r["state"] == "failed"]
+    assert [r["column"] for r in failed] == ["px"] and "changed while the copy was made" in failed[
+        0
+    ]["error"]
+    assert {r["state"] for r in res["rows"][3:]} == {"pending"}, (
+        "the run stops at the first failure"
+    )
+    after = snapshot(q, hdb, tmp_path)
+    assert values(after) == values(before)
+    assert after["2026.11.17/deal_a/px"][0] == 0, "the source was not replaced"
+    assert not list((tmp_path / "scratch").glob("*/work/*")), "the abandoned copy is deleted"
+    entry = json.loads(
+        next((tmp_path / "scratch").glob("*/journal/deal_a.2026.11.17.px.json")).read_text()
+    )
+    assert entry["state"] == "failed"
+
+
+def test_too_little_free_space_fails_the_column_before_anything_is_written(q, hdb, tmp_path):
+    before = snapshot(q, hdb, tmp_path)
+    res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path, reserve_bytes=10**15))
+    assert res["state"] == "failed"
+    assert "not enough free space" in res["rows"][0]["error"]
+    assert snapshot(q, hdb, tmp_path) == before
+    assert not list((tmp_path / "scratch").rglob("journal/*")), "nothing journaled: nothing started"
+
+
+# --------------------------------------------------------------- an interrupted install
+
+
+def test_an_interrupted_install_is_refused_on_rerun_with_its_paths_and_the_fix_works(
+    q, hdb, tmp_path, monkeypatch
+):
+    hooked(monkeypatch, tmp_path, '.cmpo.hook[`moved]:{[c] if["px"~string c`column; exit 3]};')
+    before = snapshot(q, hdb, tmp_path)
+    with pytest.raises(UqsError):
+        engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    live = hdb / "2026.11.17" / "deal_a" / "px"
+    assert not live.exists(), "killed between the backup and the install"
+    scratch = next((tmp_path / "scratch").glob("uqs-compress-*"))
+    backup = scratch / "backup" / "2026.11.17" / "deal_a" / "px"
+    assert backup.exists()
+
+    monkeypatch.undo()  # the real engine, no hooks
+    monkeypatch.setenv("QCMD", str(q[1]))
+    res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    assert res["state"] == "recovery-required" and res["rows"] == []
+    (stuck,) = res["interrupted"]
+    assert stuck["column"] == "px" and stuck["files"] == [
+        {"live": str(live), "backup": str(backup), "backup_present": True}
+    ]
+    report = engine.plan(_paths(tmp_path), req_for(hdb, tmp_path))
+    assert [u["column"] for u in report["interrupted"]] == ["px"]
+
+    backup.replace(live)  # the documented fix: put the original back, drop the entry
+    Path(stuck["journal"]).unlink()
+    fixed = snapshot(q, hdb, tmp_path)
+    assert values(fixed) == values(before) and fixed["2026.11.17/deal_a/px"][0] == 0
+    done = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    assert done["state"] == "completed"
+    assert values(snapshot(q, hdb, tmp_path)) == values(before)
+
+
+# ------------------------------------------------------------------------ codecs, nested
+
+
+def test_a_codec_this_q_cannot_write_is_refused_by_name_never_replaced_by_gzip(q, hdb, tmp_path):
+    before = snapshot(q, hdb, tmp_path)
+    try:
+        res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path, algo="snappy", level=0))
+    except UqsError as exc:
+        assert "snappy" in str(exc) and "cannot be written" in str(exc)
+        assert snapshot(q, hdb, tmp_path) == before
+        return
+    if q[0] == "peachq":
+        pytest.fail("PeachQ cannot write snappy and must refuse it")
+    assert res["state"] == "completed", "a q with the library writes snappy, as asked"
+    assert set(algs(snapshot(q, hdb, tmp_path), "2026.11.17", "deal_a").values()) == {3}
+
+
+def test_a_nested_column_is_written_in_kx_layout_or_refused_before_anything_changes(
+    q, hdb, tmp_path
+):
+    before = snapshot(q, hdb, tmp_path)
+    files = {p.name for p in (hdb / "2026.11.17" / "deal_n").iterdir()}
+    assert {"tags", "tags#"} <= files
+    req = req_for(hdb, tmp_path, tables=("deal_a", "deal_n"))
+    if q[0] == "peachq":
+        with pytest.raises(
+            UqsError, match=r"nested columns cannot be written.*deal_n/2026.11.17/tags"
+        ):
+            engine.apply(_paths(tmp_path), req)
+        assert snapshot(q, hdb, tmp_path) == before, "not one column of deal_a was converted either"
+        return
+    res = engine.apply(_paths(tmp_path), req)
+    assert res["state"] == "completed"
+    after = snapshot(q, hdb, tmp_path)
+    assert values(after) == values(before)
+    assert after["2026.11.17/deal_n/tags"][0] == 2
+    assert {p.name for p in (hdb / "2026.11.17" / "deal_n").iterdir()} == files, "c and c#, as KX"
+
+
+# ------------------------------------------------------------------------- the claims
+
+
+def test_each_table_partition_is_claimed_while_it_is_worked_on(q, hdb, tmp_path, monkeypatch):
+    seen = tmp_path / "claims.txt"
+    reg = f"{hdb}.write.claims"
+    hook = (
+        ".cmpo.seen:();.cmpo.hook[`copied]:{[c] "
+        f'es:string key hsym `$"{reg}"; '
+        f'.cmpo.seen,:raze {{[e] read0 hsym `$"{reg}/",e,"/resources"}} each es; '
+        f'(hsym `$"{seen}") 0: .cmpo.seen}};'
+    )
+    hooked(monkeypatch, tmp_path, hook)
+    engine.apply(_paths(tmp_path), req_for(hdb, tmp_path, tables=("deal_a",)))
+    held = set(seen.read_text().split())
+    assert held == {"deal_a/2026.11.17", "deal_a/2026.11.18"}
+    assert not Path(reg).exists(), "the register goes with the last claim"
+
+
+def test_the_engine_loads_the_coordinators_modules_as_lock_q_does():
+    from uqs.stack.hdb_migrate import LOCK_MODULES
+
+    q = (ROOT / "scripts" / "hdb" / "compress_offline.q").read_text()
+    loaded = [ln.removeprefix("\\l ") for ln in q.splitlines() if ln.startswith("\\l ")]
+    assert loaded == list(LOCK_MODULES)
+
+
+# ------------------------------------------------------------------------ the command
+
+
+@pytest.fixture
+def said(monkeypatch) -> list[str]:
+    """What the command refused with, as the log would carry it."""
+    messages: list[str] = []
+
+    class Log:
+        def error(self, message, *args):
+            messages.append(str(message).format(*args))
+
+        def __getattr__(self, _name):
+            return lambda *a, **k: None
+
+    monkeypatch.setattr(shared, "log", Log())
+    return messages
+
+
+def cli(*argv: str, **env: str):
+    return CliRunner().invoke(app, ["data", "compress", *argv], env={"COLUMNS": "300", **env})
+
+
+def offline(hdb: Path, tmp: Path, *argv: str):
+    """`data compress --offline` on the synthetic HDB, 17th to the 18th unless told."""
+    window = ("--from", "2026-11-17", "--to", "2026-11-19")
+    args = ["--offline", "--hdb", str(hdb), "--table", "deal_a", "--tmp-dir", str(tmp / "scratch")]
+    return cli(
+        *args,
+        *(argv if any(a.startswith(("--from", "--date")) for a in argv) else (*window, *argv)),
+    )
+
+
+def tree(root: Path) -> dict[str, int]:
+    return {str(p): p.stat().st_mtime_ns for p in root.rglob("*")}
+
+
+def test_a_preview_names_whole_days_start_included_end_excluded_and_writes_nothing(
+    q, hdb, tmp_path
+):
+    before = (tree(hdb), tree(tmp_path / "scratch"))
+    r = offline(hdb, tmp_path, "--json")
+    assert r.exit_code == 0, r.output
+    doc = json.loads(r.stdout)
+    assert doc["mode"] == "preview" and doc["newest_partition"] == "2026.11.20"
+    assert [p["partition"] for p in doc["partitions"]] == ["2026.11.17", "2026.11.18"]
+    assert doc["totals"]["columns_to_compress"] == 6
+    named = {w["what"]: w["path"] for w in doc["writes"]}
+    assert set(named) == {"scratch", "journal", "lock", "claims", "hdb"}
+    assert named["journal"].startswith(named["scratch"]) and named["claims"].endswith(
+        ".write.claims"
+    )
+    assert (tree(hdb), tree(tmp_path / "scratch")) == before, "a preview writes nothing"
+    one = json.loads(offline(hdb, tmp_path, "--date", "2026-11-18", "--json").stdout)
+    assert [p["partition"] for p in one["partitions"]] == ["2026.11.18"]
+    assert offline(hdb, tmp_path, "--from", "2026-11-17T06:00", "--to", "2026-11-19").exit_code != 0
+
+
+def test_older_than_cuts_the_range_at_that_many_whole_days_before_today():
+    from datetime import date
+
+    a = compress_offline.Args(None, 7 * 86400, None, None, None, None, None, None, None, None,
+                              None, False, False, False, False, None, None, None, 0, None, None,
+                              False)  # fmt: skip
+    assert compress_offline._days(a, today=date(2026, 12, 1)) == (None, date(2026, 11, 24))  # noqa: SLF001
+
+
+def test_each_refusal_names_what_is_wrong_and_changes_nothing(q, hdb, tmp_path, said):
+    before = tree(hdb)
+    refusals = [
+        (("--apply", "--yes"), "--offline --apply needs --quiesced"),
+        (("--algo", "none"), "decompressing is not offered"),
+        (("--algo", "qipc", "--gzip-level", "3"), "--gzip-level is gzip's"),
+        (("--blocksize", "30"), "--blocksize 30"),
+        (("--stop-at", "2026-12-01T06:00:00"), "has no timezone"),
+        (("--stop-at", "tomorrow"), "an ISO-8601 time"),
+        (("--base-port", "5000"), "--base-port does not apply to --offline"),
+        (("--sort-csv", "x.csv"), "--sort-csv does not apply to --offline"),
+        (("--report", "--apply", "--yes"), "cannot be given together"),
+    ]
+    for argv, text in refusals:
+        said.clear()
+        r = offline(hdb, tmp_path, *argv)
+        assert r.exit_code != 0 and text in " ".join(said), (argv, r.output)
+    plain = ["--offline", "--hdb", str(hdb), "--tmp-dir", str(tmp_path / "scratch")]
+    for argv, text in [
+        (plain + ["--date", "2026-11-17"], "name the tables"),
+        (plain + ["--table", "deal_a"], "name the partitions"),
+        (
+            ["--offline", "--hdb", str(hdb), "--table", "deal_a", "--date", "2026-11-17"],
+            "name the scratch",
+        ),
+        (["--hdb", str(hdb), "--tmp-dir", str(tmp_path)], "--tmp-dir is for --offline"),
+        (plain + ["--table", "deal_a", "--date", "2026-11-17", "--attachment", "x"], "give one of"),
+    ]:
+        said.clear()
+        r = cli(*argv)
+        assert r.exit_code != 0 and text in " ".join(said), (argv, r.output)
+    inside = hdb / "scratch"
+    inside.mkdir()
+    r = cli(
+        "--offline",
+        "--hdb",
+        str(hdb),
+        "--table",
+        "deal_a",
+        "--date",
+        "2026-11-17",
+        "--tmp-dir",
+        str(inside),
+    )
+    assert "inside the HDB" in " ".join(said)
+    inside.rmdir()
+    assert tree(hdb) == before
+
+
+def test_offline_refuses_a_target_and_a_remote_attachment_by_name(
+    q, hdb, tmp_path, monkeypatch, said
+):
+    class Host:
+        name, host = "uat", "uat.example"
+
+    monkeypatch.setattr(hdb_scope, "ssh_host", lambda name: Host)
+    token = hdb_scope.ON_TARGET.set("uat")
+    try:
+        r = offline(hdb, tmp_path)
+    finally:
+        hdb_scope.ON_TARGET.reset(token)
+    assert r.exit_code != 0 and "--hdb is on target uat" in " ".join(said)
+
+    where = cast(Any, type("W", (), {"ssh": "box1"})())
+    remote = hdb_scope.Handle("attach", str(hdb), "x", cast(Any, None), where=where)
+    monkeypatch.setattr(compress_offline, "resolve", lambda *a, **k: remote)
+    r = offline(hdb, tmp_path)
+    assert r.exit_code != 0 and "HDB is on box1" in " ".join(said)
+
+
+def test_quiesced_is_refused_only_while_the_holder_of_a_lock_is_alive(q, hdb, tmp_path, said):
+    import os
+    import socket
+    from datetime import UTC, datetime
+
+    lock = Path(f"{hdb}.write.lock")
+    lock.mkdir()
+    owner = {
+        "pid": os.getpid(),
+        "host": socket.gethostname(),
+        "started": datetime.now(UTC).isoformat(),
+    }
+    (lock / "owner").write_text(json.dumps(owner))
+    r = offline(hdb, tmp_path, "--apply", "--yes", "--quiesced")
+    assert r.exit_code != 0 and f"process {os.getpid()}" in " ".join(said)
+    (lock / "owner").write_text(json.dumps({**owner, "pid": 2**22 + 7}))
+    said.clear()
+    r = offline(hdb, tmp_path, "--apply", "--yes", "--quiesced", "--json")
+    assert r.exit_code == 0, (r.output, said)
+    assert json.loads(r.stdout)["state"] == "completed", (
+        "a dead holder's lock is broken, not obeyed"
+    )
+    assert not lock.exists()
+
+
+def test_the_json_tells_completed_stopped_failed_apart_and_a_failure_exits_one(
+    q, hdb, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("UQF_FRONTEND_ACTIVITY_DB", str(tmp_path / "activity.sqlite3"))
+    go = ("--apply", "--yes", "--quiesced", "--json")
+    stopped = offline(hdb, tmp_path, *go, "--stop-at", "2020-01-01T00:00:00Z")
+    assert stopped.exit_code == 0, stopped.output
+    doc = json.loads(stopped.stdout)
+    assert (doc["state"], doc["ok"], doc["totals"]["columns"]) == ("stopped", True, {"stopped": 6})
+    low = offline(hdb, tmp_path, *go, "--reserve-bytes", str(10**15))
+    assert low.exit_code == 1
+    doc = json.loads(low.stdout)
+    assert (doc["state"], doc["ok"]) == ("failed", False)
+    assert doc["partitions"][0]["state"] == "failed" and doc["partitions"][1]["state"] == "pending"
+    done = offline(hdb, tmp_path, *go)
+    assert done.exit_code == 0, done.output
+    doc = json.loads(done.stdout)
+    assert (doc["state"], doc["ok"], doc["totals"]["columns"]) == (
+        "completed",
+        True,
+        {"converted": 6},
+    )
+    assert doc["totals"]["bytes_after"] < doc["totals"]["bytes_before"]
+    assert [p["state"] for p in doc["partitions"]] == ["completed", "completed"]
+    again = json.loads(offline(hdb, tmp_path, *go).stdout)
+    assert again["state"] == "completed" and not again["totals"]["columns"].get("converted")
+
+
+def test_report_says_what_a_run_left_unfinished(q, hdb, tmp_path, monkeypatch):
+    hooked(monkeypatch, tmp_path, '.cmpo.hook[`moved]:{[c] if["px"~string c`column; exit 3]};')
+    with pytest.raises(UqsError):
+        engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
+    monkeypatch.undo()
+    monkeypatch.setenv("QCMD", str(q[1]))
+    r = offline(hdb, tmp_path, "--report", "--json")
+    assert r.exit_code == 0, r.output
+    doc = json.loads(r.stdout)
+    assert doc["state"] == "recovery-required" and doc["mode"] == "report"
+    assert [u["column"] for u in doc["interrupted"]] == ["px"]
+    text = offline(hdb, tmp_path, "--report").stdout
+    assert "RECOVERY REQUIRED" in text and "mv " in text
+    run = offline(hdb, tmp_path, "--apply", "--yes", "--quiesced", "--json")
+    assert run.exit_code == 1 and json.loads(run.stdout)["state"] == "recovery-required"

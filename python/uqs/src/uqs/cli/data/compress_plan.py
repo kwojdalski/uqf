@@ -165,11 +165,15 @@ class Audit:
     history that cannot be written does not stop the run - the frontend's own
     rule (uqf_frontend/activity.py) - and the result says it is unrecorded."""
 
-    def __init__(self, store: Any, event_id: str | None, where: str) -> None:
-        self.store, self.event_id, self.where = store, event_id, where
+    def __init__(
+        self, store: Any, event_id: str | None, where: str, process: str = stack_compress.PROCESS
+    ) -> None:
+        self.store, self.event_id, self.where, self.process = store, event_id, where, process
 
     @classmethod
-    def open(cls, paths: UqsPaths) -> Audit:
+    def open(
+        cls, paths: UqsPaths, *, subject: str | None = None, process: str = stack_compress.PROCESS
+    ) -> Audit:
         path = _history(paths)
         try:
             from uqf_frontend import activity
@@ -200,11 +204,11 @@ class Audit:
                 # this stack's own HDB: `local`, and the directory is what
                 # was acted on there (#2234)
                 target="local",
-                subject=str(paths.hdb_dir),
+                subject=subject or str(paths.hdb_dir),
                 outcome="pending",
                 claimed_user=getpass.getuser(),
                 method="CLI",
-                detail={"process": stack_compress.PROCESS},
+                detail={"process": process},
             )
         except Exception as exc:  # noqa: BLE001 - an audit that cannot be kept never stops the run
             log.warning(
@@ -212,8 +216,8 @@ class Audit:
                 path,
                 exc,
             )
-            return cls(None, None, f"unrecorded: {exc}")
-        return cls(store, event_id, str(path))
+            return cls(None, None, f"unrecorded: {exc}", process)
+        return cls(store, event_id, str(path), process)
 
     def _write(self, done: list[dict], failed: dict | None, **fields: Any) -> None:
         if self.store is None or self.event_id is None:
@@ -222,7 +226,7 @@ class Audit:
         if failed:
             items.append({"subject": failed["partition"], "outcome": "failed"})
         detail = {
-            "process": stack_compress.PROCESS,
+            "process": self.process,
             "partition_count": len(done),
             "bytes_saved": max(0, sum(d["bytes_before"] - d["bytes_after"] for d in done)),
         }

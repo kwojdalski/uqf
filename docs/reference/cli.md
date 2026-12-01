@@ -216,24 +216,25 @@ Check a source that is quiet now over a window that had data, with `--date D` or
 
 One concept has one name, one type and one unit on every command.
 
-  | concept                                       | spelt                                | takes                                     |
-  | ---                                           | ---                                  | ---                                       |
-  | a process acted on                            | `PROC` / `PROCS` (`all`)             | a name                                    |
-  | a process as a property or a filter           | `--proc NAME`                        | a name; repeatable where several fit      |
-  | a job acted on                                | `JOB`                                | a name                                    |
-  | a span of time                                | `--*-timeout`, `--every`, `--soak`   | a DURATION: `30` (seconds), `500ms`, `5m` |
-  | a time range up to now                        | `--last DURATION`                    | a DURATION                                |
-  | the readiness wait of a deploy                | `--verify-timeout`                   | a DURATION                                |
-  | a span of time written into q                 | `job new --period/--horizon/--width` | a DURATION, or a q timespan as written    |
-  | a source with no credential on its fixture    | `--fixture/--live`                   | a flag pair; the default is the command's |
-  | what a write does with a row already there    | `--on-conflict POLICY`               | upsert, replace, ignore, append, fail     |
-  | a private ODBC setup                          | `--odbc-home DIR`                    | a path                                    |
-  | q's home and executable                       | `--q-home DIR`, `--q-cmd PATH`       | as `--torq-home`                          |
-  | the kdb+ version                              | `--q-version`                        | `4.0`, `>=4.1`                            |
-  | how many records to show                      | `--limit N`                          | a count                                   |
-  | a FILE written instead of stdout              | `--output FILE` / `-o`               | a path                                    |
-  | a directory written into                      | `--output-dir DIR`                   | a path                                    |
-  | a sidecar bundle                              | `--bundle DIR`, `BUNDLE`             | a path                                    |
+  | concept                                        | spelt                                | takes                                               |
+  | ---                                            | ---                                  | ---                                                 |
+  | a process acted on                             | `PROC` / `PROCS` (`all`)             | a name                                              |
+  | a process as a property or a filter            | `--proc NAME`                        | a name; repeatable where several fit                |
+  | a job acted on                                 | `JOB`                                | a name                                              |
+  | a span of time                                 | `--*-timeout`, `--every`, `--soak`   | a DURATION: `30` (seconds), `500ms`, `5m`           |
+  | a time range up to now                         | `--last DURATION`                    | a DURATION                                          |
+  | the readiness wait of a deploy                 | `--verify-timeout`                   | a DURATION                                          |
+  | a span of time written into q                  | `job new --period/--horizon/--width` | a DURATION, or a q timespan as written              |
+  | a source with no credential on its fixture     | `--fixture/--live`                   | a flag pair; the default is the command's           |
+  | what a write does with a row already there     | `--on-conflict POLICY`               | upsert, replace, ignore, append, fail               |
+  | a private ODBC setup                           | `--odbc-home DIR`                    | a path                                              |
+  | q's home and executable                        | `--q-home DIR`, `--q-cmd PATH`       | as `--torq-home`                                    |
+  | the kdb+ version                               | `--q-version`                        | `4.0`, `>=4.1`                                      |
+  | how many records to show                       | `--limit N`                          | a count                                             |
+  | a FILE written instead of stdout               | `--output FILE` / `-o`               | a path                                              |
+  | a directory written into                       | `--output-dir DIR`                   | a path                                              |
+  | a sidecar bundle                               | `--bundle DIR`, `BUNDLE`             | a path                                              |
+  | the operator says an HDB's writers are stopped | `--quiesced`                         | a flag; `data sample` and `data compress --offline` |
 
 A flag that turns a default off is one side of a pair, such as
 `--gateway/--no-gateway`, `--start/--no-start` or `--register/--no-register`.
