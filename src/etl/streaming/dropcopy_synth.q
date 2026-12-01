@@ -153,7 +153,10 @@
         broker_time:ev`sending_time; payload:.qpipe.job.dropcopy_synth.messages ev)}
 
 / Private: one book update. Opens a parent when this (venue, sym) is due one, and counts the update.
-/ @param r a book row: venue, sym, source_time, bid_prices, ask_prices
+/ The orders are stamped at the book's venue time, or - for a book with none, which is every book the
+/ crypto recorder writes - at its receipt time: a report with no TransactTime (60) is refused by the
+/ decoder as `missing_required`, so a synthetic one must always carry one.
+/ @param r a book row: venue, sym, source_time, bid_prices, ask_prices, and time
 / @return the reports it opened, or an empty table
 / @private
 .qpipe.job.dropcopy_synth.step:{[r]
@@ -164,7 +167,8 @@
     if[not due; :()];
     n:.qpipe.job.dropcopy_synth.parents;
     .qpipe.job.dropcopy_synth.parents:n+1;
-    .qpipe.job.dropcopy_synth.parent[r`venue;r`sym;r`source_time;first r`bid_prices;first r`ask_prices;n]}
+    at:$[not null r`source_time; r`source_time; `time in key r; r`time; r`source_time];
+    .qpipe.job.dropcopy_synth.parent[r`venue;r`sym;at;first r`bid_prices;first r`ask_prices;n]}
 
 / Handle a batch of book updates: open the parents due, publish their reports as kafka_message.
 / @param t the table the batch arrived on (crypto_book)
