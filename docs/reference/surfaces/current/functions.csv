@@ -1519,7 +1519,6 @@ qf.exec,all_rows,function,1,t
 qf.exec,allocate,function,2,trades opts
 qf.exec,attribution_review,function,5,quotes trades horizons pip_factor ref_size
 qf.exec,attribution_review_with,function,6,conv quotes trades horizons pip_factor ref_size
-qf.exec,bench,function,4,name t m p
 qf.exec,bench_ac_gap,function,3,t m p
 qf.exec,bench_arrival_far,function,3,t m p
 qf.exec,bench_arrival_micro,function,3,t m p
@@ -1551,6 +1550,7 @@ qf.exec,bench_level_rank,dict,,
 qf.exec,bench_levels,value,,
 qf.exec,bench_liquidity,value,,
 qf.exec,bench_lookup,function,3,found_keys values query
+qf.exec,bench_measure,function,4,name t m p
 qf.exec,bench_measures,dict,,
 qf.exec,bench_mid_at_trade,function,3,t m p
 qf.exec,bench_missed_fill,function,3,t m p

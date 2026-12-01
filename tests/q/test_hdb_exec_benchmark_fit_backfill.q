@@ -108,7 +108,7 @@
     .qunit.assertEquals[first pre`model_id;picked;"under the fit that ended before it"];
     tr:([] time:enlist t0; sym:enlist `X; venue:enlist `V1; price:enlist 100.04; size:enlist 1.5; side:enlist 1; level:enlist `fill; placed_time:enlist t0-0D00:00:10);
     book:([] time:books`source_time; sym:books`sym; venue:books`source; mid:0.5*(books[`bid]+books`ask); bid:books`bid; ask:books`ask; bid_size:3#0n; ask_size:3#0n);
-    want:.qf.exec.bench[`pretrade_cost;tr;enlist[`book]!enlist book;`params`sigma`volume!((.qetl.snapshot.content_of picked)`params;0.002;1000f)];
+    want:.qf.exec.bench_measure[`pretrade_cost;tr;enlist[`book]!enlist book;`params`sigma`volume!((.qetl.snapshot.content_of picked)`params;0.002;1000f)];
     .qt.support.assertApprox[pre`val;want;1e-12;"the dispatcher's value with the stored coefficients"];
     / a fill before every fit ended has none: never a model fitted on the future
     early:update source_time:source_time-2D from exe;

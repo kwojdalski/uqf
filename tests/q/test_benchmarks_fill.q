@@ -174,6 +174,6 @@
     / a t of public prints needs neither placed_time nor liquidity: the benchmark is null, it does not throw
     prints:.qt.qf.exec.benchmarks.rows[0 30;1.1 1.1;1e6 1e6;1 1];
     .qunit.assertEquals[.qf.exec.bench_queue_wait[prints;::;p];2#0n;"public prints: null"];
-    .qunit.assertEquals[.qf.exec.bench[`queue_drift;prints;::;::];2#0n;"through the dispatcher too"];
+    .qunit.assertEquals[.qf.exec.bench_measure[`queue_drift;prints;::;::];2#0n;"through the dispatcher too"];
     / but a row that declares a fill and cannot say when its order was placed is a structural mistake
     .qunit.assertThrows[{[x;p] .qf.exec.bench_queue_wait[update level:`fill from x;::;p]}[prints];p;"bench_queue_wait: t is missing required column(s) placed_time, liquidity";"a declared fill without its columns"]};

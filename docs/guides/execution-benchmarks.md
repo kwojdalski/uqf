@@ -82,10 +82,10 @@ them.
 ## The registry and the dispatcher
 
 `.qf.exec.bench_measures` has one row per benchmark:
-`name level needs defaults unit kind fn`. `.qf.exec.bench[name;t;m;p]` is the
-one dispatcher: it refuses an unknown benchmark, a table lacking a needed column
-and bad parameters, by name. **Everything calls a benchmark through it or the
-registry** - the jobs, the notebook, the tests - so a benchmark added to the
+`name level needs defaults unit kind fn`. `.qf.exec.bench_measure[name;t;m;p]`
+is the one dispatcher: it refuses an unknown benchmark, a table lacking a needed
+column and bad parameters, by name. **Everything calls a benchmark through it or
+the registry** - the jobs, the notebook, the tests - so a benchmark added to the
 registry is available to the jobs' transform with no edit to the library.
 
 ## The benchmarks

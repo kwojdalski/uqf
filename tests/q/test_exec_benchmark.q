@@ -28,7 +28,7 @@
     tr:([] time:p`source_time; sym:p`sym; venue:p`venue; price:p`price; size:p`size; side:p`side; level:`market) where (p`side) in 1 -1;
     m:enlist[`book]!enlist .qt.qpipe.transform.exec_benchmark.book[];
     one:{[tr;m;r;n]
-        want:.qf.exec.bench[n;tr;m;::];
+        want:.qf.exec.bench_measure[n;tr;m;::];
         got:exec val from r where benchmark=n;
         (got~want where not null want)}[tr;m;r];
     .qunit.assertTrue[all one each .qpipe.transform.exec_benchmark.names`trade;"each value is the dispatcher's, in the print's order"];
@@ -58,7 +58,7 @@
     / the parent's arrival mid is the mid at its start (second 10, the book's step 0 of the next cycle: 100.00 + 0.01*0 ... = the walk's 10th step) read through the dispatcher
     m:`book`parents!(.qt.qpipe.transform.exec_benchmark.book[];select parent_id:`P1, side, decision_time, start_time, end_time, total_qty, limit_price from po);
     tr:([] time:enlist .qt.qpipe.transform.exec_benchmark.t0+1000000000*20; sym:enlist `X; venue:enlist `V1; price:enlist 100.04; size:enlist 1f; side:enlist 1; level:enlist `parent; placed_time:enlist .qt.qpipe.transform.exec_benchmark.t0+1000000000*10; liquidity:enlist `aggressive; parent_id:enlist `P1);
-    .qt.support.assertApprox[first exec val from a1 where benchmark=`arrival_mid;first .qf.exec.bench[`arrival_mid;tr;m;::];1e-12;"the parent's arrival mid, the dispatcher's"]};
+    .qt.support.assertApprox[first exec val from a1 where benchmark=`arrival_mid;first .qf.exec.bench_measure[`arrival_mid;tr;m;::];1e-12;"the parent's arrival mid, the dispatcher's"]};
 
 .qt.qpipe.transform.exec_benchmark.test_a_fill_on_the_receipt_clock_or_with_no_side_is_not_judged_and_the_keep_says_so:{[t]
     exe:([] source_time:(.qt.qpipe.transform.exec_benchmark.t0+1000000000*20;.qt.qpipe.transform.exec_benchmark.t0+1000000000*30;0Np); venue:3#`V1; sym:3#`X; side:1 0 1; size:1 2 1f; price:100.04 100.05 100.0; fill_id:("a1";"a2";"a3"); clock:`receipt`venue`venue);

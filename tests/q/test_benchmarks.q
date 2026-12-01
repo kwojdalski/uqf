@@ -134,50 +134,50 @@
 / ---- the dispatcher and the params resolver ----
 
 .qt.qf.exec.benchmarks.test_the_dispatcher_refuses_an_unknown_benchmark_by_name:{[t]
-    .qunit.assertThrows[{.qf.exec.bench[`nope;.qt.qf.exec.benchmarks.trade[0;1.1;1e6;1];::;::]};();"bench: unknown benchmark `nope - registered: *";"an unknown benchmark"]};
+    .qunit.assertThrows[{.qf.exec.bench_measure[`nope;.qt.qf.exec.benchmarks.trade[0;1.1;1e6;1];::;::]};();"bench_measure: unknown benchmark `nope - registered: *";"an unknown benchmark"]};
 
 .qt.qf.exec.benchmarks.test_a_trade_table_lacking_a_column_or_with_a_bad_side_or_level_is_refused_by_name:{[t]
     one:.qt.qf.exec.benchmarks.trade[0;1.1;1e6;1];
-    .qunit.assertThrows[{.qf.exec.bench[`mid_at_trade;([] time:enlist 2026.09.17D10:00:00.000000000; sym:enlist `EURUSD);::;::]};();"bench_mid_at_trade: t is missing required column(s) venue, price, size, side";"a thin t"];
-    .qunit.assertThrows[{[x] .qf.exec.bench[`mid_at_trade;x;::;::]};1 2 3;"bench_mid_at_trade: t must be a table";"not a table"];
-    .qunit.assertThrows[{[x] .qf.exec.bench[`mid_at_trade;x;::;::]};update side:2 from one;"bench_mid_at_trade: side must be 1 or -1, got 1 other";"a side that is not 1 or -1"];
-    .qunit.assertThrows[{[x] .qf.exec.bench[`mid_at_trade;x;::;::]};update level:`desk from one;"bench_mid_at_trade: t level must be one of market, fill, parent, got desk";"a level outside the vocabulary"];
-    .qunit.assertThrows[{[x] .qf.exec.bench[`segment_flow;x;::;::]};one;"bench_segment_flow: t is missing required column(s) fill_id";"a benchmark that reads the trade's id says so"]};
+    .qunit.assertThrows[{.qf.exec.bench_measure[`mid_at_trade;([] time:enlist 2026.09.17D10:00:00.000000000; sym:enlist `EURUSD);::;::]};();"bench_mid_at_trade: t is missing required column(s) venue, price, size, side";"a thin t"];
+    .qunit.assertThrows[{[x] .qf.exec.bench_measure[`mid_at_trade;x;::;::]};1 2 3;"bench_mid_at_trade: t must be a table";"not a table"];
+    .qunit.assertThrows[{[x] .qf.exec.bench_measure[`mid_at_trade;x;::;::]};update side:2 from one;"bench_mid_at_trade: side must be 1 or -1, got 1 other";"a side that is not 1 or -1"];
+    .qunit.assertThrows[{[x] .qf.exec.bench_measure[`mid_at_trade;x;::;::]};update level:`desk from one;"bench_mid_at_trade: t level must be one of market, fill, parent, got desk";"a level outside the vocabulary"];
+    .qunit.assertThrows[{[x] .qf.exec.bench_measure[`segment_flow;x;::;::]};one;"bench_segment_flow: t is missing required column(s) fill_id";"a benchmark that reads the trade's id says so"]};
 
 .qt.qf.exec.benchmarks.test_a_market_input_with_a_wrong_shape_is_refused_by_name_but_an_absent_one_is_not:{[t]
     one:.qt.qf.exec.benchmarks.trade[0;1.1;1e6;1];
-    .qunit.assertThrows[{[x] .qf.exec.bench[`mid_at_trade;x;enlist[`book]!enlist ([] time:enlist 2026.09.17D10:00:00.000000000; sym:enlist `EURUSD);::]};one;"bench_mid_at_trade: m.book is missing required column(s) mid";"a book without a mid"];
-    .qunit.assertThrows[{[x] .qf.exec.bench[`mid_at_trade;x;enlist[`tape]!enlist 1;::]};one;"bench_mid_at_trade: m has unknown input(s) tape - known: book, trades, segments, parents";"an input m does not know"];
-    .qunit.assertThrows[{[x] .qf.exec.bench[`mid_at_trade;x;enlist[`book]!enlist 1 2 3;::]};one;"bench_mid_at_trade: m.book must be a table";"an input that is not a table"];
-    .qunit.assertThrows[{[x] .qf.exec.bench[`mid_at_trade;x;5;::]};one;"bench_mid_at_trade: m must be (::) or a dictionary of book, trades, segments, parents";"an m that is not a dictionary"];
-    .qunit.assertEquals[.qf.exec.bench[`mid_at_trade;one;::;::];enlist 0n;"no m at all is absent data: a null"];
-    .qunit.assertEquals[.qf.exec.bench[`mid_at_trade;one;()!();::];enlist 0n;"so is an empty dictionary"];
-    .qunit.assertEquals[.qf.exec.bench[`mid_at_trade;one;enlist[`book]!enlist 0#.qt.qf.exec.benchmarks.book[0;1.1];::];enlist 0n;"and an empty book"];
-    .qunit.assertEquals[.qf.exec.bench[`mid_at_trade;one;enlist[`trades]!enlist .qt.qf.exec.benchmarks.tape[0;1.1;1e6];::];enlist 0n;"a trades input a benchmark does not read is ignored"]};
+    .qunit.assertThrows[{[x] .qf.exec.bench_measure[`mid_at_trade;x;enlist[`book]!enlist ([] time:enlist 2026.09.17D10:00:00.000000000; sym:enlist `EURUSD);::]};one;"bench_mid_at_trade: m.book is missing required column(s) mid";"a book without a mid"];
+    .qunit.assertThrows[{[x] .qf.exec.bench_measure[`mid_at_trade;x;enlist[`tape]!enlist 1;::]};one;"bench_mid_at_trade: m has unknown input(s) tape - known: book, trades, segments, parents";"an input m does not know"];
+    .qunit.assertThrows[{[x] .qf.exec.bench_measure[`mid_at_trade;x;enlist[`book]!enlist 1 2 3;::]};one;"bench_mid_at_trade: m.book must be a table";"an input that is not a table"];
+    .qunit.assertThrows[{[x] .qf.exec.bench_measure[`mid_at_trade;x;5;::]};one;"bench_mid_at_trade: m must be (::) or a dictionary of book, trades, segments, parents";"an m that is not a dictionary"];
+    .qunit.assertEquals[.qf.exec.bench_measure[`mid_at_trade;one;::;::];enlist 0n;"no m at all is absent data: a null"];
+    .qunit.assertEquals[.qf.exec.bench_measure[`mid_at_trade;one;()!();::];enlist 0n;"so is an empty dictionary"];
+    .qunit.assertEquals[.qf.exec.bench_measure[`mid_at_trade;one;enlist[`book]!enlist 0#.qt.qf.exec.benchmarks.book[0;1.1];::];enlist 0n;"and an empty book"];
+    .qunit.assertEquals[.qf.exec.bench_measure[`mid_at_trade;one;enlist[`trades]!enlist .qt.qf.exec.benchmarks.tape[0;1.1;1e6];::];enlist 0n;"a trades input a benchmark does not read is ignored"]};
 
 .qt.qf.exec.benchmarks.test_the_dispatcher_refuses_an_unknown_or_ill_typed_param_by_name:{[t]
     one:.qt.qf.exec.benchmarks.trade[0;1.1;1e6;1];
-    .qunit.assertThrows[{[x] .qf.exec.bench[`mid_at_trade;x;::;enlist[`max_agee]!enlist 0D00:00:01]};one;"bench_mid_at_trade: unknown option(s) max_agee*";"a misspelt param"];
-    .qunit.assertThrows[{[x] .qf.exec.bench[`mid_at_trade;x;::;enlist[`max_age]!enlist 5f]};one;"bench_mid_at_trade: param max_age has the wrong type*";"a max_age that is not a timespan"];
-    .qunit.assertThrows[{[x] .qf.exec.bench[`mid_at_trade;x;::;5]};one;"bench_mid_at_trade: opts must be (::) for the defaults, or a dictionary of*";"params that are not a dictionary"];
+    .qunit.assertThrows[{[x] .qf.exec.bench_measure[`mid_at_trade;x;::;enlist[`max_agee]!enlist 0D00:00:01]};one;"bench_mid_at_trade: unknown option(s) max_agee*";"a misspelt param"];
+    .qunit.assertThrows[{[x] .qf.exec.bench_measure[`mid_at_trade;x;::;enlist[`max_age]!enlist 5f]};one;"bench_mid_at_trade: param max_age has the wrong type*";"a max_age that is not a timespan"];
+    .qunit.assertThrows[{[x] .qf.exec.bench_measure[`mid_at_trade;x;::;5]};one;"bench_mid_at_trade: opts must be (::) for the defaults, or a dictionary of*";"params that are not a dictionary"];
     .qunit.assertThrows[{[x] .qf.exec.bench_mid_at_trade[x;::;enlist[`bandwidth]!enlist 3]};one;"bench_mid_at_trade: unknown option(s) bandwidth*";"a direct call is held to it too"];
-    .qunit.assertThrows[{[x] .qf.exec.bench[`mid_at_trade;x;::;enlist[`max_age]!enlist 0D]};one;"bench_mid_at_trade: param max_age must be a positive timespan";"a zero max_age"];
-    .qunit.assertThrows[{[x] .qf.exec.bench[`mid_at_trade;x;::;enlist[`lag]!enlist -0D00:00:01]};one;"bench_mid_at_trade: param lag must be a timespan, zero or more";"a negative lag"]};
+    .qunit.assertThrows[{[x] .qf.exec.bench_measure[`mid_at_trade;x;::;enlist[`max_age]!enlist 0D]};one;"bench_mid_at_trade: param max_age must be a positive timespan";"a zero max_age"];
+    .qunit.assertThrows[{[x] .qf.exec.bench_measure[`mid_at_trade;x;::;enlist[`lag]!enlist -0D00:00:01]};one;"bench_mid_at_trade: param lag must be a timespan, zero or more";"a negative lag"]};
 
 .qt.qf.exec.benchmarks.test_defaults_are_laid_under_the_callers_params_and_any_numeric_fits_a_numeric_default:{[t]
     one:.qt.qf.exec.benchmarks.trade[0;1.1;1e6;1];
     m:enlist[`book]!enlist .qt.qf.exec.benchmarks.book[0;1.1];
-    .qunit.assertEquals[.qf.exec.bench[`mid_at_trade;one;m;::];.qf.exec.bench[`mid_at_trade;one;m;()!()];"(::) and an empty dictionary are the defaults"];
+    .qunit.assertEquals[.qf.exec.bench_measure[`mid_at_trade;one;m;::];.qf.exec.bench_measure[`mid_at_trade;one;m;()!()];"(::) and an empty dictionary are the defaults"];
     q:.qf.exec.bench_params[`mid_at_trade;one;m;enlist[`lag]!enlist 0D00:00:01];
     .qunit.assertEquals[q`lag;0D00:00:01;"the caller's value"];
     .qunit.assertEquals[q`max_age;.qf.mkt.reference_max_age;"the default under it"];
-    .qunit.assertEquals[count .qf.exec.bench[`sqrt_impact;one;::;`coef`sigma`volume!(1;1i;100000000)];1;"a long, an int and a long stand for numeric defaults"]};
+    .qunit.assertEquals[count .qf.exec.bench_measure[`sqrt_impact;one;::;`coef`sigma`volume!(1;1i;100000000)];1;"a long, an int and a long stand for numeric defaults"]};
 
 .qt.qf.exec.benchmarks.test_the_dispatcher_and_a_direct_call_agree_and_every_benchmark_returns_one_float_per_trade:{[t]
     names:(key .qf.exec.bench_measures)`name;
     m:.qt.qf.exec.benchmarks.rich_market[];
     trades:.qt.qf.exec.benchmarks.rich_trades[];
-    via:{[n;trades;m] .qf.exec.bench[n;trades;m;.qt.qf.exec.benchmarks.rich_params n]}[;trades;m] each names;
+    via:{[n;trades;m] .qf.exec.bench_measure[n;trades;m;.qt.qf.exec.benchmarks.rich_params n]}[;trades;m] each names;
     direct:{[n;trades;m] value[(.qf.exec.bench_measures n)`fn][trades;m;.qt.qf.exec.benchmarks.rich_params n]}[;trades;m] each names;
     .qunit.assertEquals[via;direct;"the dispatcher and a direct call agree"];
     .qunit.assertEquals[distinct type each via;enlist 9h;"a float vector each"];
@@ -190,21 +190,21 @@
     names:(key .qf.exec.bench_measures)`name;
     m:.qt.qf.exec.benchmarks.rich_market[];
     trades:.qt.qf.exec.benchmarks.rich_trades[];
-    batch:{[n;trades;m] .qf.exec.bench[n;trades;m;.qt.qf.exec.benchmarks.rich_params n]}[;trades;m] each names;
-    alone:{[n;trades;m] raze {[n;m;r] .qf.exec.bench[n;enlist r;m;.qt.qf.exec.benchmarks.rich_params n]}[n;m] each trades}[;trades;m] each names;
+    batch:{[n;trades;m] .qf.exec.bench_measure[n;trades;m;.qt.qf.exec.benchmarks.rich_params n]}[;trades;m] each names;
+    alone:{[n;trades;m] raze {[n;m;r] .qf.exec.bench_measure[n;enlist r;m;.qt.qf.exec.benchmarks.rich_params n]}[n;m] each trades}[;trades;m] each names;
     .qunit.assertEquals[batch;alone;"one at a time, the same values as in a batch"];
-    reversed:{[n;trades;m] .qf.exec.bench[n;reverse trades;m;.qt.qf.exec.benchmarks.rich_params n]}[;trades;m] each names;
+    reversed:{[n;trades;m] .qf.exec.bench_measure[n;reverse trades;m;.qt.qf.exec.benchmarks.rich_params n]}[;trades;m] each names;
     .qunit.assertEquals[reversed;reverse each batch;"reordering the trades reorders the values"]};
 
 .qt.qf.exec.benchmarks.test_with_no_trades_every_benchmark_returns_an_empty_float_vector_and_with_no_market_every_input_is_null:{[t]
     names:(key .qf.exec.bench_measures)`name;
     empty:0#.qt.qf.exec.benchmarks.rich_trades[];
-    r:{[n;e] .qf.exec.bench[n;e;(.qt.qf.exec.benchmarks.rich_market[]);.qt.qf.exec.benchmarks.rich_params n]}[;empty] each names;
+    r:{[n;e] .qf.exec.bench_measure[n;e;(.qt.qf.exec.benchmarks.rich_market[]);.qt.qf.exec.benchmarks.rich_params n]}[;empty] each names;
     .qunit.assertEquals[distinct type each r;enlist 9h;"a float vector each"];
     .qunit.assertEquals[distinct count each r;enlist 0;"an empty one"];
     trades:.qt.qf.exec.benchmarks.rich_trades[];
     / with no market a benchmark has nothing to read: every one is null - sqrt_impact too, its volume being the tape's
-    bare:{[n;x] .qf.exec.bench[n;x;::;.qt.qf.exec.benchmarks.rich_params n]}[;trades] each names;
+    bare:{[n;x] .qf.exec.bench_measure[n;x;::;.qt.qf.exec.benchmarks.rich_params n]}[;trades] each names;
     .qunit.assertEquals[names where {not all null x} each bare;`symbol$();"nothing absent is guessed"];
     .qunit.assertEquals[distinct count each bare;enlist 3;"still one per trade"]};
 
@@ -222,7 +222,7 @@
 .qt.qf.exec.benchmarks.test_a_price_benchmark_is_a_cost_only_through_bench_cost_vs:{[t]
     one:.qt.qf.exec.benchmarks.trade[1;1.1002;1e6;1];
     m:enlist[`book]!enlist .qt.qf.exec.benchmarks.book[0;1.1];
-    .qunit.assertEquals[.qf.exec.bench[`mid_at_trade;one;m;::];enlist 1.1;"the benchmark is the price"];
+    .qunit.assertEquals[.qf.exec.bench_measure[`mid_at_trade;one;m;::];enlist 1.1;"the benchmark is the price"];
     .qt.support.assertApprox[.qf.exec.bench_cost_vs[`mid_at_trade;one;m;(::)];enlist 1.818181818;1e-6;"and the cost is bench_cost of it"];
     sell:.qt.qf.exec.benchmarks.trade[1;1.0998;1e6;-1];
     .qt.support.assertApprox[.qf.exec.bench_cost_vs[`mid_at_trade;sell;m;(::)];enlist 1.818181818;1e-6;"a seller below the mid pays the same"];
@@ -300,3 +300,21 @@
     .qunit.assertEquals[.qf.exec.bench_session[2026.09.17D00:00:00.000000000 2026.09.17D23:59:59.000000000;0D];2#2026.09.17;"midnight is the calendar date"];
     .qunit.assertEquals[.qf.exec.bench_session_open[2026.09.18;0D17:00];2026.09.17D17:00:00.000000000;"a session opens at its start, the evening before its label"];
     .qunit.assertEquals[.qf.exec.bench_session_open[2026.09.17;0D];2026.09.17D00:00:00.000000000;"or at midnight"]};
+
+/ The two measure families are one API (#3064, #3067): a registry `<f>_measures`, its dispatcher `<f>_measure`, and the same named parts
+/ around them, each measure (the registry's fn) holding the family's one signature. A part added to one family and not the other fails here.
+.qt.qf.exec.benchmarks.test_the_benchmark_family_has_the_volatility_familys_parts_and_shape:{[t]
+    parts:`measure`register`params`row`problems`type_ok;
+    has:{[ns;f;p] (`$string[f],"_",string p) in key ns};
+    .qunit.assertTrue[all has[`.qf.mkt;`vol] each parts;"volatility has every part"];
+    .qunit.assertTrue[all has[`.qf.exec;`bench] each parts;"and so does benchmarks"];
+    .qunit.assertTrue[99h=type .qf.mkt.vol_measures;"volatility's registry is keyed by name"];
+    .qunit.assertTrue[99h=type .qf.exec.bench_measures;"and so is benchmarks'"];
+    .qunit.assertEquals[keys .qf.mkt.vol_measures;enlist `name;"volatility's key is the name"];
+    .qunit.assertEquals[keys .qf.exec.bench_measures;enlist `name;"and so is benchmarks'"];
+    vargs:{[f] (value value f) 1} each exec fn from .qf.mkt.vol_measures;
+    bargs:{[f] (value value f) 1} each exec fn from .qf.exec.bench_measures;
+    .qunit.assertEquals[distinct vargs;enlist `w`p;"every volatility measure takes (window; params)"];
+    .qunit.assertEquals[distinct bargs;enlist `t`m`p;"every benchmark takes (trades; market; params)"];
+    .qunit.assertEquals[(value .qf.mkt.vol_measure) 1;`name,first distinct vargs;"the dispatcher takes the name, then a measure's arguments"];
+    .qunit.assertEquals[(value .qf.exec.bench_measure) 1;`name,first distinct bargs;"in both families"]};

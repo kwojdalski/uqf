@@ -98,7 +98,7 @@
     m:.qt.qf.exec.benchmarks.parent_market[];
     rows:.qt.qf.exec.benchmarks.parent_fills[];
     names:.qt.qf.exec.benchmarks_parent.parent_names[];
-    run:{[n;rows;m] .qf.exec.bench[n;rows;m;.qt.qf.exec.benchmarks.rich_params n]};
+    run:{[n;rows;m] .qf.exec.bench_measure[n;rows;m;.qt.qf.exec.benchmarks.rich_params n]};
     batch:run[;rows;m] each names;
     / the two children of p1 (rows 0 and 1) carry one number
     .qunit.assertEquals[(batch@\:0);batch@\:1;"the two children of p1 read the same value, for every parent benchmark"];
@@ -107,7 +107,7 @@
     .qunit.assertEquals[only_p2;enlist each batch@\:2;"p2 alone reads what it read beside p1"];
     / the benchmarks that read the parent and the market, not its fills, give a child the same value whatever else of the parent is in t
     independent:`arrival_mid`decision_price`arrival_far`arrival_near`arrival_micro`end_mid`interval_vwap`interval_median`interval_twap`pov_price`delay_cost`perm_impact;
-    lone:{[n;rows;m] first .qf.exec.bench[n;1#rows;m;.qt.qf.exec.benchmarks.rich_params n]}[;rows;m] each independent;
+    lone:{[n;rows;m] first .qf.exec.bench_measure[n;1#rows;m;.qt.qf.exec.benchmarks.rich_params n]}[;rows;m] each independent;
     first_of:{[batch;names;n] (batch names?n) 0}[batch;names] each independent;
     .qunit.assertEquals[lone;first_of;"a child alone reads what it read in the batch"];
     / and every one of them is still one float per row of t
@@ -118,7 +118,7 @@
     m:.qt.qf.exec.benchmarks.parent_market[];
     names:.qt.qf.exec.benchmarks_parent.parent_names[];
     rows:.qt.qf.exec.benchmarks.parent_fills[];
-    run:{[n;rows;m] .qf.exec.bench[n;rows;m;.qt.qf.exec.benchmarks.rich_params n]};
+    run:{[n;rows;m] .qf.exec.bench_measure[n;rows;m;.qt.qf.exec.benchmarks.rich_params n]};
     / a row of the parent level with no parent_id
     anon:update parent_id:` from rows;
     .qunit.assertEquals[names where not {all null x} each run[;anon;m] each names;`symbol$();"a null parent_id: null for all"];

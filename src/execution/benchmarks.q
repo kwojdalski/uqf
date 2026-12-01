@@ -59,7 +59,7 @@
 / .
 / THE REGISTRY, .qf.exec.bench_measures, one row per benchmark: name, level (market/fill/parent), needs (qualified
 / columns, `book.mid`, `trades.price`, `t.fill_id`), defaults (the param dictionary), unit, kind (price/cost) and fn
-/ (the function's name). .qf.exec.bench[name;t;m;p] is the one dispatcher: a job, a notebook and the tests call a
+/ (the function's name). .qf.exec.bench_measure[name;t;m;p] is the one dispatcher: a job, a notebook and the tests call a
 / benchmark through it. A row is added by bench_register, next to the benchmark it describes, after its definition.
 / .
 / Placement: these read markouts, books and the tape - execution quality - and so are .qf.exec; the volatility a
@@ -251,9 +251,9 @@
 / @param p the params, or (::)
 / @return one float per row of t in the unit the registry declares, null where the row's inputs are absent
 / @throws error naming the benchmark, the column or the param
-/ @eg .qf.exec.bench[`prev_trade;([] time:enlist 2026.09.17D10:00:01.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1; size:enlist 1f; side:enlist 1);enlist[`trades]!enlist ([] time:enlist 2026.09.17D10:00:00.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.0999);::]  -> ,1.0999
-.qf.exec.bench:{[name;t;m;p]
-    row:.qf.exec.bench_row[`bench;name];
+/ @eg .qf.exec.bench_measure[`prev_trade;([] time:enlist 2026.09.17D10:00:01.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1; size:enlist 1f; side:enlist 1);enlist[`trades]!enlist ([] time:enlist 2026.09.17D10:00:00.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.0999);::]  -> ,1.0999
+.qf.exec.bench_measure:{[name;t;m;p]
+    row:.qf.exec.bench_row[`bench_measure;name];
     value[row`fn][t;m;p]};
 
 / The cost of a price against a benchmark price, in basis points of the benchmark: positive when the trader did
@@ -280,7 +280,7 @@
 .qf.exec.bench_cost_vs:{[name;t;m;p]
     row:.qf.exec.bench_row[`bench_cost_vs;name];
     if[not `price=row`kind; '"bench_cost_vs: ",string[name]," is not a price benchmark - its kind is ",string row`kind];
-    .qf.exec.bench_cost[t`side;`float$t`price;.qf.exec.bench[name;t;m;p]]};
+    .qf.exec.bench_cost[t`side;`float$t`price;.qf.exec.bench_measure[name;t;m;p]]};
 
 / Is a registered benchmark's declared shape consistent with the registry's vocabulary? One check the registry
 / test and a notebook both use: the function exists, the needs are in the vocabulary, the unit and level are allowed.
