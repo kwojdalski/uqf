@@ -26,6 +26,8 @@
 
 .qt.qpipe.job.hdb_crypto_markout_backfill.fill.tearDown_release:{[]
     .qetl.cfg.reset[];
+    / the on_conflict override the test sets outlives cfg.reset, and a later suite's worker would read it
+    .qetl.cfg.set_layers[()!();()!();()!()];
     .qpipe.job.hdb_crypto_markout_backfill.cleanup[];
     }
 
