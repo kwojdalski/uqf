@@ -4,12 +4,10 @@ Processes: `fxordersfeed1` (synthetic order flow) and `fxpositions1` (positions
 and limit breaches).
 
 A running book of what the desk is holding, along the dimensions the desk
-reports on, with limits and breach alerts --- and it runs on stock kdb+ with no
-TorQ.
-
-Modelled on Data Intellect's [TorQ FX positions
+reports on, with limits and breach alerts - and it runs on stock kdb+ with no
+TorQ. Modelled on Data Intellect's [TorQ FX positions
 engine](https://dataintellect.com/blog/building-a-torq-fx-positions-engine-with-claude/),
-built on this repository's own machinery instead.
+built on this repository's own machinery.
 
 ## Which fills it nets
 
@@ -25,9 +23,8 @@ rather than dropped.
 
 ### On the stack
 
-This is an ordinary registered process, not a thing you run by hand. It declares
-`start_with_all`, so `uqs start` brings it and `fxordersfeed1` up with
-everything else --- and it can be named on its own:
+An ordinary registered process: `uqs start` brings it and `fxordersfeed1` up
+with everything else, and it can be named on its own:
 
 ```bash
 uqs start fxpositions1        # or just `uqs start` for the whole fleet
@@ -63,8 +60,7 @@ over IPC, or a restart that drops one, is recorded in `config_change`.
 
 ### Without TorQ, on stock kdb+
 
-The same job also runs with no TorQ and no orchestrator, which is what makes it
-portable rather than a demo of this stack:
+The same job runs with no TorQ and no orchestrator:
 
 ```bash
 # Everything in one process: plant, feed, normalizer and service. No ports needed.
@@ -85,19 +81,17 @@ h:hopen `::5011
 h"0!.qpipe.job.fx_positions.positions"
 ```
 
-`lib/torq` is never loaded on any of these. Neither path is the "real" one: a
-job is TorQ-free code and the runner decides the transport.
+`lib/torq` is never loaded on any of these: a job is TorQ-free code and the
+runner decides the transport.
 
 ## What it is made of
 
-  | Piece                                                                            | Namespace                     | What it does                               |
-  | ---                                                                              | ---                           | ---                                        |
-  | [`src/portfolio/desk_positions.q`](../../src/portfolio/desk_positions.q)         | `.qf.port`                    | Net FX exposure along declared dimensions  |
-  | [`src/portfolio/limits.q`](../../src/portfolio/limits.q)                         | `.qf.port`                    | Limits, breach detection, alert throttling |
-  | [`src/etl/core/tick.q`](../../src/etl/core/tick.q)                               | `.qetl.tick`                  | A pub/sub tickerplant in stock kdb+        |
-  | [`src/etl/streaming/fx_positions.q`](../../src/etl/streaming/fx_positions.q)     | `.qpipe.job.fx_positions`     | The service                                |
-  | [`src/etl/streaming/fx_orders_feed.q`](../../src/etl/streaming/fx_orders_feed.q) | `.qpipe.job.fx_orders_feed`   | Synthetic order flow                       |
-  | [`scripts/jobs/run_stream.q`](../../scripts/jobs/run_stream.q)                   | `.qproc.standalone`           | Runs any registered job with no TorQ       |
+Exposure and limits are `.qf.port` (`src/portfolio/desk_positions.q`,
+`limits.q`); the service is `.qpipe.job.fx_positions`
+(`src/etl/streaming/fx_positions.q`) with `fx_orders_feed.q` as its synthetic
+input; `.qetl.tick` (`src/etl/core/tick.q`) is a pub/sub tickerplant in stock
+kdb+, and `scripts/jobs/run_stream.q` (`.qproc.standalone`) runs any registered
+job with no TorQ.
 
 ![The FX positions service](../diagrams/fx-positions-service.svg)
 
@@ -112,11 +106,9 @@ dimensions `positions.q` cannot be keyed on, and it deliberately has **no marks
 and no P&L**.
 
 Marking needs a price source, a convention for a pair never quoted, and a
-decision about which currency the answer is in. `posbook` makes all three. Two
-modules marking the same book two ways would drift, and exposure is a fact about
-the fills alone.
-
-So the tree now has three position modules, and each earns its place:
+currency for the answer; `posbook` makes all three, and two modules marking the
+same book two ways would drift. Exposure is a fact about the fills alone. The
+tree has three position modules, and each earns its place:
 
   | File                                       | Keyed on | Cost basis                 | Cost per fill         |
   | ---                                        | ---      | ---                        | ---                   |
@@ -162,10 +154,9 @@ them. `.qf.port.throttle` turns the state back into an event.
 
 The identity it throttles on is **the scope and the metric, never the observed
 value**. Including the value would mean a breached position that merely *moved*
-looked like a new breach and alerted again, which defeats the whole thing ---
-and that bug is a one-line mistake in `.qf.port.measure`, where taking the scope
-from anything but the book's own key lets a fill count or an un-melted metric
-into the identity. There is a test named after it.
+looked like a new breach and alerted again. (Taking the scope in
+`.qf.port.measure` from anything but the book's own key lets a fill count into
+the identity; a test is named after it.)
 
 ## Recovery
 
@@ -180,8 +171,7 @@ again:
 run_stream: recovered 19 message(s) from :tplog/uqflocal20260918
 ```
 
-Replaying *after* subscribing would interleave historical and live batches, so
-the book would be right only if nothing traded during recovery.
+Replaying *after* subscribing would interleave historical and live batches.
 
 **Across days, the book carries.** The job declares
 `carry:`state`table!(`positions;`fx_position_open)`, and the streaming shell
@@ -206,11 +196,9 @@ So a process restarted at noon holds the same book as one that ran through
 midnight. `posbook1` declares the same with `position_open`. Under
 `run_stream.q` the plant in the process rolls its own day when the date changes.
 
-One thing makes this trustworthy and is easy to get wrong: the plant logs the
-**table**, which is exactly what subscribers receive --- not the list-of-columns
-form a feed may have published. Logging the raw form would give a job one shape
-live and another on recovery, and everything would work until the day something
-restarted.
+The plant logs the **table**, exactly what subscribers receive, not the
+list-of-columns form a feed may have published; the raw form would give a job
+one shape live and another on recovery.
 
 ## What this is not
 

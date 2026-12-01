@@ -88,22 +88,19 @@ read, the gateway loads no policies and refuses every ordinary request.
 
 ## The tables, and why these limits
 
-The tables are the in-tree analogues of the desk's deals, order book and markout
-tables (see [`demo_deals.q`](../../src/etl/sources/demo_deals.q) for why the
-desk's own names are not in this repository). Each limit is set from that
-table's own data density, not copied between rows:
+Each limit is set from that table's own data density, not copied between rows;
+the CSV's `basis` column carries the arithmetic:
 
   | Table                      | Density                                                                                                                          | Default policy                                                                                                                                                                            |
   | ---                        | ---                                                                                                                              | ---                                                                                                                                                                                       |
   | `mkt_orderbook`            | 10 rows/s: `widefeed1` ticks twice a second for five pairs; two 11-level vectors make a row about 220 bytes                      | one hour, a `sym` filter required, raw only, 50,000 rows, 16MB. One pair for an hour is 7,200 rows                                                                                        |
   | `crypto_markout`           | about 7 rows/s from `cryptomock1`: each fill scored at two horizons as a total and an execution component; about 250 bytes a row | one day, raw or aggregate, 250,000 rows, 64MB. A raw day (about 600,000 rows) is past the row limit, which is intended: a raw request is for a recent window, and a day is for aggregates |
   | `duckdb_deals`             | 200 to 1,000 deals a day                                                                                                         | 31 days, raw or aggregate, 100,000 rows, 16MB                                                                                                                                             |
+  | `last_value`               | at most the `market_data` rate for one pair, written only on a change: about 4 books a second per pair                           | one hour, a `sym` filter required, raw only, 50,000 rows, 8MB                                                                                                                             |
 
-`quant` has one exception: a whole day of `mkt_orderbook` (172,800 rows for one
-pair, about 38MB), still filtered by `sym`.
-
-These numbers come from the synthetic feeds' rates. Against real data they are a
-starting point.
+`quant` has an exception on `mkt_orderbook` and `last_value`: a whole day of one
+pair, still filtered by `sym`. These numbers come from the synthetic feeds'
+rates; against real data they are a starting point.
 
 ## Who is held to a policy
 
@@ -122,24 +119,19 @@ call goes through `.pm.req`, and a login can run only what its roles grant.
   ([`gateway/browse.q`](../../scripts/torqcode/gateway/browse.q)) and
   `.checkinputs.querypolicyfor`. `.uqf.browse` turns the browser's filters into
   a getdata request, so the browser is held to the same policies as any other
-  login: an hour and a `sym` filter on `mkt_orderbook`, for instance. A table
-  the catalog lets the browser read without a policy row, one of
-  `.qcat.unbounded`, gets a policy for this role alone: at most `browsermaxrows`
+  login. A table the catalog lets it read without a policy row (one of
+  `.qcat.unbounded`) gets a policy for this role alone: at most `browsermaxrows`
   rows (10,000), within the ceiling's range, bytes and timeout. `.uqf.browse`
-  never asks for more rows than the caller's policy allows, so a browser read is
-  truncated to the policy's limit, never refused for size, whatever the
-  frontend's `max_rows`. It returns the cap it read under with the rows, so
-  `/query` reports `truncated`, with `cut_by: "max_rows"`, for a cut the policy
-  made too (#1255, #2220). A hidden table has no policy and is refused. An open
-  read covers the latest window its policy allows; a `time` filter sets the
-  window instead. Every plant table and every dataset a bounded worker writes is
-  listed for getdata (`tableproperties.csv` is generated, one derived row each,
-  from the columns q declares each table is read by -
-  `.qetl.plant.instrument_exceptions` in `src/etl/plant_registry.q` names
-  `order_quality`'s instrument column, `book`), and listing a table grants
-  nothing: the policies decide. A worker dataset that is not a plant table is
-  handed to a runtime only while its HDB's newest partition holds it, because
-  TorQ exits at start when the list names a table the HDB lacks.
+  never asks for more rows than the policy allows, so a browser read is
+  truncated, never refused for size, and `/query` reports `truncated` with
+  `cut_by: "max_rows"` (#1255, #2220). A hidden table has no policy and is
+  refused. An open read covers the latest window its policy allows; a `time`
+  filter sets the window instead. Every plant table and every dataset a bounded
+  worker writes is listed for getdata (`tableproperties.csv` is generated), and
+  listing a table grants nothing: the policies decide. A worker dataset that is
+  not a plant table is handed to a runtime only while its HDB's newest partition
+  holds it, because TorQ exits at start when the list names a table the HDB
+  lacks.
 - **Ordinary users.** Each user in
   [`permissions/gateway_users.csv`](../../scripts/torqconfig/permissions/gateway_users.csv)
   gets only the role named there. The roles are defined in
