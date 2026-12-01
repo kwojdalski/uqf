@@ -76,3 +76,12 @@
     thin:{[n;f] .qf.mkt.vol_measure[n;(((.qf.mkt.vol_measures n)`min_obs)-1)#f 0;f 1]}'[names;fx];
     .qunit.assertEquals[names where not null thin;`symbol$();"null one row below min_obs"];
     .qunit.assertThrows[{.qf.mkt.vol_measure[`volvol;([] time:enlist 2026.09.17D10:00:00.000000000);::]};();"vol_volvol: w is missing required column(s) mid";"no mid"]};
+
+/ ---- params out of range throw, whatever the window's length ----
+
+.qt.qf.mkt.volatility_tails.test_the_tail_measures_name_themselves_and_not_the_grid_when_a_param_is_bad_on_a_short_window:{[t]
+    short:.qt.qf.mkt.volatility.book enlist 100f;
+    .qunit.assertThrows[{[w] .qf.mkt.vol_ratio_short_long[w;enlist[`step]!enlist 0D]};short;"vol_ratio_short_long: param step must be a positive timespan";"ratio_short_long step"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_volvol[w;enlist[`step]!enlist 0D]};short;"vol_volvol: param step must be a positive timespan";"volvol step"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_abs_autocorr[w;enlist[`step]!enlist 0D]};short;"vol_abs_autocorr: param step must be a positive timespan";"abs_autocorr step"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_abs_autocorr[w;enlist[`lag]!enlist 0]};short;"vol_abs_autocorr: param lag must be at least 1";"lag 0, one row"]};

@@ -67,12 +67,13 @@
 / @eg .qf.mkt.vol_venue_dispersion[([] time:4#2026.09.17D10:00:00+1000000000*0 1;mid:99 99 101 101f;venue:`A`A`B`B);::]  -> 141.4214
 .qf.mkt.vol_venue_dispersion:{[w;p]
     q:.qf.mkt.vol_params[`venue_dispersion;w;p];
-    if[.qf.mkt.vol_thin[`venue_dispersion;w]; :0n];
+    .qf.mkt.vol_clock_params[`venue_dispersion;q;`calendar];
     .qf.mkt.vol_venues[`venue_dispersion;w];
+    if[.qf.mkt.vol_thin[`venue_dispersion;w]; :0n];
     g:.qf.mkt.vol_venue_grid[w;`mid;q];
     at_instant:{[v] x:v where (not null v) and v>0f; $[2>count x; 0n; 1e4*(sdev x)%avg x]};
     bps:at_instant each flip value g;
-    $[all null bps; 0n; avg bps]};
+    .qf.mkt.vol_finish[`venue_dispersion;$[all null bps; 0n; avg bps]]};
 
 / Does any venue's bid cross another venue's ask? One instant's answer, null when fewer than two venues quote both sides.
 / @param b the venues' bids at the instant
@@ -97,30 +98,42 @@
 / @eg .qf.mkt.vol_venue_crossing[([] time:4#2026.09.17D10:00:00+1000000000*0 1;bid:99.9 99.9 100.1 99.95;ask:100 100 100.2 100.05;venue:`A`A`B`B);::]  -> 0.5
 .qf.mkt.vol_venue_crossing:{[w;p]
     q:.qf.mkt.vol_params[`venue_crossing;w;p];
-    if[.qf.mkt.vol_thin[`venue_crossing;w]; :0n];
+    .qf.mkt.vol_clock_params[`venue_crossing;q;`calendar];
     .qf.mkt.vol_venues[`venue_crossing;w];
+    if[.qf.mkt.vol_thin[`venue_crossing;w]; :0n];
     bids:.qf.mkt.vol_venue_grid[w;`bid;q];
     asks:.qf.mkt.vol_venue_grid[w;`ask;q];
     flags:.qf.mkt.vol_crossed_at'[flip value bids;flip value asks];
-    $[all null flags; 0n; avg flags]};
+    .qf.mkt.vol_finish[`venue_crossing;$[all null flags; 0n; avg flags]]};
 
-/ The series of a two-series window: the reference's log returns and the target's, on the grid instants where both
-/ have a mid.
+/ The target of a two-series window, checked against the window's labels: the reference must be named and be one of them,
+/ and the target (named, or the one series besides the reference) must be another. A check of params against the
+/ window's labels, so it runs before any null return.
 / @param name the measure
 / @param w the window
 / @param q the merged params, holding reference and target
-/ @return a list of two return vectors, the reference's first, the target's second
-/ @throws error when the reference is not named, not in the window, or the target is ambiguous or absent
+/ @return the target label
+/ @throws error when the reference is not named or not in the window, or the target is ambiguous or absent
 / @private
-.qf.mkt.vol_reference_pair:{[name;w;q]
+.qf.mkt.vol_reference_target:{[name;w;q]
     label:"vol_",string name;
     if[null q`reference; '(label,": param reference must name the reference series in the venue column")];
     labels:.qf.mkt.vol_venues[name;w];
-    if[not (q`reference) in labels; '(label,": the reference ",string[q`reference]," is not among the window's venue labels: ",", " sv string labels)];
+    if[not (q`reference) in labels; '(label,": param reference ",string[q`reference]," is not among the window's venue labels: ",", " sv string labels)];
     others:labels except q`reference;
-    if[(null q`target) and 1<>count others; '(label,": the window holds ",string[count others]," series besides the reference - name one with param target")];
+    if[(null q`target) and 1<>count others; '(label,": param target must name the series to measure - the window holds ",string[count others]," series besides the reference")];
     target:$[null q`target; first others; q`target];
-    if[not target in others; '(label,": the target ",string[target]," is not a series of the window other than the reference")];
+    if[not target in others; '(label,": param target ",string[target]," is not a series of the window other than the reference")];
+    target};
+
+/ The series of a two-series window: the reference's log returns and the target's, on the grid instants where both
+/ have a mid.
+/ @param w the window
+/ @param q the merged params, holding reference and target
+/ @param target the target label, from vol_reference_target
+/ @return a list of the reference's returns and the target's
+/ @private
+.qf.mkt.vol_reference_pair:{[w;q;target]
     g:.qf.mkt.vol_venue_grid[w;`mid;q];
     .qf.mkt.vol_aligned_returns[((q`reference),target)#g]};
 
@@ -131,12 +144,14 @@
 / @param w the target's and the reference's mids, with time, mid and venue
 / @param p reference (the venue label of the reference series, required), target (the label of the series to measure, null when the window has exactly one other), step, start and end
 / @return one float (vol), null with fewer than three aligned returns or a reference that never moves
-/ @throws error when the reference is not named or not in the window, or the target is ambiguous
+/ @throws error when the reference is not named or not in the window, or the target is ambiguous or absent - whatever the window's length
 / @eg .qf.mkt.vol_beta_residual[([] time:2026.09.17D10:00:00+1000000000*0 1 2 3 0 1 2 3;mid:100 101 102 103 100 99 98 97f;venue:`REF`REF`REF`REF`X`X`X`X);enlist[`reference]!enlist `REF]  -> 1.683718e-06
 .qf.mkt.vol_beta_residual:{[w;p]
     q:.qf.mkt.vol_params[`beta_residual;w;p];
+    .qf.mkt.vol_clock_params[`beta_residual;q;`calendar];
+    target:.qf.mkt.vol_reference_target[`beta_residual;w;q];
     if[.qf.mkt.vol_thin[`beta_residual;w]; :0n];
-    pair:.qf.mkt.vol_reference_pair[`beta_residual;w;q];
+    pair:.qf.mkt.vol_reference_pair[w;q;target];
     rb:pair 0;
     ra:pair 1;
     if[3>count ra; :0n];
@@ -146,7 +161,7 @@
     da:ra-avg ra;
     db:rb-avg rb;
     e:da-(beta*db);
-    sqrt sum e*e};
+    .qf.mkt.vol_finish[`beta_residual;sqrt sum e*e]};
 
 / Correlation-implied basket volatility: the volatility of a weighted basket of the window's series if every pair had
 / the average pairwise correlation of the window - the basket's diversification read through one number. Formula:
@@ -155,17 +170,21 @@
 / @param w the series, with time, mid and venue (the label of each constituent)
 / @param p weights (a dictionary label -> weight, equal weights when empty), step, start and end
 / @return one float (vol), null with fewer than two series or three aligned returns, or no defined correlation
-/ @throws error when weights omit a label of the window
+/ @throws error when weights is not a dictionary of numbers or omits a label of the window - whatever the window's length
 / @eg .qf.mkt.vol_basket_vol[([] time:2026.09.17D10:00:00+1000000000*0 1 2 3 0 1 2 3;mid:100 101 102 103 100 99 98 97f;venue:`A`A`A`A`B`B`B`B);::]  -> 0.017326
 .qf.mkt.vol_basket_vol:{[w;p]
     q:.qf.mkt.vol_params[`basket_vol;w;p];
-    if[.qf.mkt.vol_thin[`basket_vol;w]; :0n];
+    .qf.mkt.vol_clock_params[`basket_vol;q;`calendar];
     labels:.qf.mkt.vol_venues[`basket_vol;w];
+    given:q`weights;
+    if[not 99h=type given; '"vol_basket_vol: param weights must be a dictionary of venue label -> weight"];
+    if[(count given)>0;
+        if[not all (type each value given) in -5 -6 -7 -8 -9h; '"vol_basket_vol: param weights must hold numbers"];
+        if[not all labels in key given; '("vol_basket_vol: param weights omit ",", " sv string labels except key given)]];
+    if[.qf.mkt.vol_thin[`basket_vol;w]; :0n];
     n:count labels;
     if[2>n; :0n];
-    given:q`weights;
     wts:$[0=count given; n#1f%n; `float$given labels];
-    if[(count given)>0; if[not all labels in key given; '("vol_basket_vol: param weights omit ",", " sv string labels except key given)]];
     g:.qf.mkt.vol_venue_grid[w;`mid;q];
     lr:.qf.mkt.vol_aligned_returns g;
     if[3>count first lr; :0n];
@@ -177,7 +196,7 @@
     ws:wts*sig;
     spread:rho*(sum ws)*sum ws;
     own:(1f-rho)*sum (wts*wts)*sig*sig;
-    .qf.mkt.vol_root spread+own};
+    .qf.mkt.vol_finish[`basket_vol;.qf.mkt.vol_root spread+own]};
 
 / The registry rows of measures 43-46.
 .qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind!(`venue_dispersion;`cross;`time`mid`venue;.qf.mkt.vol_grid_defaults;2;`bps;`proxy);

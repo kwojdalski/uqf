@@ -56,7 +56,7 @@
     m:(`float$w`mid) where not null w`mid;
     if[(0=count m) or not (first m)>0f; :0n];
     rel:(m%first m)-1f;
-    1e4*max abs rel};
+    .qf.mkt.vol_finish[`max_excursion;1e4*max abs rel]};
 
 / Absolute-return autocorrelation: the correlation between the size of a return and the size of the return `lag`
 / steps before it - positive when volatility clusters (calm follows calm, storm follows storm). Formula: corr(|r_i|,
@@ -68,13 +68,14 @@
 / @eg .qf.mkt.vol_abs_autocorr[([] time:2026.09.17D10:00:00+1000000000*til 5;mid:100f*exp 0 0.01 -0.02 0 -0.04);::]  -> -0.5
 .qf.mkt.vol_abs_autocorr:{[w;p]
     q:.qf.mkt.vol_params[`abs_autocorr;w;p];
-    if[1>q`lag; '"vol_abs_autocorr: param lag must be at least 1"];
+    .qf.mkt.vol_clock_params[`abs_autocorr;q;`calendar];
+    .qf.mkt.vol_at_least[`abs_autocorr;q;`lag;1];
     if[.qf.mkt.vol_thin[`abs_autocorr;w]; :0n];
     a:abs .qf.mkt.vol_returns_for[w;q;`calendar];
     k:`long$q`lag;
     if[3>(count a)-k; :0n];
     c:cor[k _ a;neg[k] _ a];
-    $[null c; 0n; c]};
+    .qf.mkt.vol_finish[`abs_autocorr;$[null c; 0n; c]]};
 
 / Short-to-long volatility ratio: the typical return size of the last `short` of the window against that of the whole
 / window - above 1 the market is heating up, below 1 cooling down; per-return, so the two spans compare directly.
@@ -86,13 +87,14 @@
 / @eg .qf.mkt.vol_ratio_short_long[([] time:2026.09.17D10:00:00+1000000000*til 7;mid:100f*exp 0 0.01 0.02 0.03 0.04 0.06 0.08);enlist[`short]!enlist 0D00:00:02]  -> 1.414214
 .qf.mkt.vol_ratio_short_long:{[w;p]
     q:.qf.mkt.vol_params[`ratio_short_long;w;p];
-    if[not (-16h=type q`short) and (q`short)>0D; '"vol_ratio_short_long: param short must be a positive timespan"];
+    .qf.mkt.vol_clock_params[`ratio_short_long;q;`calendar];
+    .qf.mkt.vol_span[`ratio_short_long;q;`short];
     if[.qf.mkt.vol_thin[`ratio_short_long;w]; :0n];
     tr:.qf.mkt.vol_timed_returns[w;q];
     if[0=count tr; :0n];
     recent:select from tr where time>(last time)-q`short;
     long_var:avg (tr`r)*tr`r;
-    $[(0=count recent) or long_var=0f; 0n; sqrt (avg (recent`r)*recent`r)%long_var]};
+    .qf.mkt.vol_finish[`ratio_short_long;$[(0=count recent) or long_var=0f; 0n; sqrt (avg (recent`r)*recent`r)%long_var]]};
 
 / Volatility of volatility: the sample standard deviation of the realised volatilities of consecutive sub-windows of
 / width `sub` (from the first return) - how unsteady the volatility itself is. Formula: sdev_k( sqrt(sum_{i in k} r_i^2) ).
@@ -103,13 +105,14 @@
 / @eg .qf.mkt.vol_volvol[([] time:2026.09.17D10:00:00+1000000000*til 7;mid:100f*exp 0 0.03 0.07 0.13 0.21 0.24 0.28);enlist[`sub]!enlist 0D00:00:02]  -> 0.02886751
 .qf.mkt.vol_volvol:{[w;p]
     q:.qf.mkt.vol_params[`volvol;w;p];
-    if[not (-16h=type q`sub) and (q`sub)>0D; '"vol_volvol: param sub must be a positive timespan"];
+    .qf.mkt.vol_clock_params[`volvol;q;`calendar];
+    .qf.mkt.vol_span[`volvol;q;`sub];
     if[.qf.mkt.vol_thin[`volvol;w]; :0n];
     tr:.qf.mkt.vol_timed_returns[w;q];
     if[0=count tr; :0n];
     bucket:(q`sub) xbar (tr`time)-first tr`time;
     vols:{[r;i] sqrt sum (r i)*r i}[tr`r] each value group bucket;
-    $[3>count vols; 0n; sdev vols]};
+    .qf.mkt.vol_finish[`volvol;$[3>count vols; 0n; sdev vols]]};
 
 / The registry rows of measures 47-50 and the two regime ratios.
 .qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind!(`realised_skew;`book;`time`mid;.qf.mkt.vol_grid_defaults;4;`ratio;`estimator);

@@ -55,3 +55,22 @@
     / over a stated window of 8 seconds: 4 / 8
     .qunit.assertEquals[.qf.mkt.vol_trade_rate[w;enlist[`window]!enlist 0D00:00:08];0.5;"over the window"];
     .qunit.assertTrue[null .qf.mkt.vol_trade_rate[([] time:2#2026.09.17D10:00:00.000000000;price:100 100f);::];"two trades at one instant: no span"]};
+
+/ ---- params out of range throw, whatever the window's length ----
+
+.qt.qf.mkt.volatility_ticks.test_tick_levels_and_trade_rate_refuse_an_out_of_range_param_instead_of_ignoring_it:{[t]
+    short:.qt.qf.mkt.volatility.book enlist 100f;
+    long:.qt.qf.mkt.volatility.rich_book[];
+    levels:{[w] .qf.mkt.vol_tick_levels[w;enlist[`tick]!enlist -0.25]};
+    .qunit.assertThrows[levels;short;"vol_tick_levels: param tick must be the positive price increment*";"a negative tick, one row"];
+    .qunit.assertThrows[levels;long;"vol_tick_levels: param tick must be the positive price increment*";"a negative tick, forty rows (was exact mids)"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_tick_levels[w;enlist[`tick]!enlist 0f]};long;"vol_tick_levels: param tick must be the positive price increment*";"a zero tick"];
+    .qunit.assertEquals[.qf.mkt.vol_tick_levels[long;::];.qf.mkt.vol_tick_levels[long;enlist[`tick]!enlist 0n];"a null tick still means exact mids"];
+    / tick_move throws for the same value, with the same words
+    .qunit.assertThrows[{[w] .qf.mkt.vol_tick_move[w;enlist[`tick]!enlist -0.25]};long;"vol_tick_move: param tick must be the positive price increment*";"tick_move agrees"];
+    rate:{[w] .qf.mkt.vol_trade_rate[w;enlist[`window]!enlist 0D]};
+    trades:.qt.qf.mkt.volatility.rich_trades[];
+    .qunit.assertThrows[rate;1#trades;"vol_trade_rate: param window must be a positive timespan";"a zero window, one trade"];
+    .qunit.assertThrows[rate;trades;"vol_trade_rate: param window must be a positive timespan";"a zero window, forty trades (was null)"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_trade_rate[w;enlist[`window]!enlist -0D00:00:10]};trades;"vol_trade_rate: param window must be a positive timespan";"a negative window"];
+    .qunit.assertEquals[.qf.mkt.vol_trade_rate[trades;enlist[`window]!enlist 0D00:00:40];1f;"a stated window of the span's length counts the same seconds"]};

@@ -136,7 +136,7 @@
     .qunit.assertTrue[null .qf.mkt.vol_volume_rv[w;enlist[`bucket]!enlist 2f];"one close, no return"];
     / a window's size, 3, in buckets of 1.5: closes at running size 1.5 (row 1) and 3 (row 2): 101 -> 100
     .qt.support.assertApprox[enlist .qf.mkt.vol_volume_rv[w;enlist[`bucket]!enlist 1.5f];enlist abs log 100%101;1e-12;"a bucket of 1.5"];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_volume_rv[w;::]};w;"vol_returns: bucket must be positive*";"the bucket is required"]};
+    .qunit.assertThrows[{[w] .qf.mkt.vol_volume_rv[w;::]};w;"vol_volume_rv: param bucket must be a positive number*";"the bucket is required"]};
 
 .qt.qf.mkt.volatility_realised.test_the_bipower_of_pure_noise_does_not_exceed_the_realised_variance_by_more_than_pi_over_two:{[t]
     / a property over a deterministic zigzag of random-looking sizes: bipower variance <= (pi/2) rv variance, since
@@ -147,3 +147,24 @@
     bp:.qf.mkt.vol_bipower[w;::];
     .qunit.assertTrue[(bp*bp)<=(.qf.mkt.vol_pi%2f)*(rv*rv)*1.000000001;"bipower variance <= (pi/2) rv variance"];
     .qunit.assertTrue[(.qf.mkt.vol_jump[w;::])<=rv*rv;"the jump is part of the realised variance"]};
+
+/ ---- params out of range throw, whatever the window's length ----
+
+.qt.qf.mkt.volatility_realised.test_kernel_tsrv_and_preavg_refuse_an_out_of_range_param_instead_of_returning_null:{[t]
+    short:.qt.qf.mkt.volatility.book enlist 100f;
+    long:.qt.qf.mkt.volatility.rich_book[];
+    kernel:{[w] .qf.mkt.vol_kernel[w;enlist[`bandwidth]!enlist 0]};
+    .qunit.assertThrows[kernel;short;"vol_kernel: param bandwidth must be at least 1";"bandwidth 0, one row"];
+    .qunit.assertThrows[kernel;long;"vol_kernel: param bandwidth must be at least 1";"bandwidth 0, forty rows (was null)"];
+    tsrv:{[w] .qf.mkt.vol_tsrv[w;enlist[`k]!enlist 0]};
+    .qunit.assertThrows[tsrv;short;"vol_tsrv: param k must be at least 1";"k 0, one row"];
+    .qunit.assertThrows[tsrv;long;"vol_tsrv: param k must be at least 1";"k 0, forty rows (was null)"];
+    preavg:{[w] .qf.mkt.vol_preavg[w;enlist[`k_n]!enlist 1]};
+    .qunit.assertThrows[preavg;short;"vol_preavg: param k_n must be at least 2";"k_n 1, one row"];
+    .qunit.assertThrows[preavg;long;"vol_preavg: param k_n must be at least 2";"k_n 1, forty rows (was null)"];
+    theta:{[w] .qf.mkt.vol_preavg[w;enlist[`theta]!enlist 0f]};
+    .qunit.assertThrows[theta;short;"vol_preavg: param theta must be a positive number (a null is refused)";"theta 0 with k_n left to it, one row"];
+    .qunit.assertThrows[theta;long;"vol_preavg: param theta must be a positive number*";"theta 0, forty rows"];
+    / a valid k_n makes theta irrelevant, and a k_n above the number of returns is still a null, not a refusal
+    .qunit.assertTrue[not null .qf.mkt.vol_preavg[long;`k_n`theta!(3;0f)];"theta is not read when k_n is stated"];
+    .qunit.assertTrue[null .qf.mkt.vol_preavg[long;enlist[`k_n]!enlist 500];"a k_n above the returns is a null"]};

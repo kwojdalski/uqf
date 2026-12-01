@@ -28,7 +28,7 @@
 .qf.mkt.vol_parkinson:{[w;p]
     if[.qf.mkt.vol_skip[`parkinson;w;p]; :0n];
     b:.qf.mkt.vol_bar_logs w;
-    .qf.mkt.vol_root (sum (b`hl)*b`hl)%4f*log 2f};
+    .qf.mkt.vol_finish[`parkinson;.qf.mkt.vol_root (sum (b`hl)*b`hl)%4f*log 2f]};
 
 / Garman-Klass volatility: adds the open-to-close move to the range. Formula: sqrt( sum_i [ (1/2)(ln(H_i/L_i))^2 -
 / (2 ln 2 - 1)(ln(C_i/O_i))^2 ] ) (GK 1980).
@@ -41,7 +41,7 @@
     b:.qf.mkt.vol_bar_logs w;
     half:0.5*(b`hl)*b`hl;
     drift:((2f*log 2f)-1f)*(b`co)*b`co;
-    .qf.mkt.vol_root sum half-drift};
+    .qf.mkt.vol_finish[`garman_klass;.qf.mkt.vol_root sum half-drift]};
 
 / Rogers-Satchell volatility: allows a drift. Formula: sqrt( sum_i [ ln(H_i/C_i) ln(H_i/O_i) + ln(L_i/C_i) ln(L_i/O_i) ] ) (RS 1991).
 / @param w bars: bar_start, open, high, low, close
@@ -53,7 +53,7 @@
     b:.qf.mkt.vol_bar_logs w;
     up:(b`hc)*b`ho;
     down:(b`lc)*b`lo;
-    .qf.mkt.vol_root sum up+down};
+    .qf.mkt.vol_finish[`rogers_satchell;.qf.mkt.vol_root sum up+down]};
 
 / Yang-Zhang volatility: independent of drift and of opening jumps, combining the overnight (close to open) variance,
 / the open-to-close variance and the Rogers-Satchell variance. With m = n-1 bars that have a previous close,
@@ -74,7 +74,7 @@
     so:(m%(m-1))*var o;
     sc:(m%(m-1))*var c;
     srs:avg rs;
-    .qf.mkt.vol_root m*((so+(k*sc))+((1f-k)*srs))};
+    .qf.mkt.vol_finish[`yang_zhang;.qf.mkt.vol_root m*((so+(k*sc))+((1f-k)*srs))]};
 
 / Average true range, in log terms: the mean of each bar's largest of its own range and its gaps from the previous
 / close (W 1978), the first bar having only its own range. Formula: mean_i max(ln(H_i/L_i), |ln(H_i/C_(i-1))|,
@@ -91,7 +91,7 @@
     up:abs log hi%pc;
     down:abs log lw%pc;
     gaps:$[1<count w; (0f,(1_ up))|(0f,(1_ down)); 0f*own];
-    avg own|gaps};
+    .qf.mkt.vol_finish[`atr;avg own|gaps]};
 
 / The high-low range of the window in basis points: the log of the highest high over the lowest low, times 10000.
 / Formula: 10000 * ln(max_i H_i / min_i L_i).
@@ -101,7 +101,7 @@
 / @eg .qf.mkt.vol_hl_range_bps[([] bar_start:2026.09.17D10:00:00 2026.09.17D10:01:00 2026.09.17D10:02:00;open:100 100.5 101.5;high:101 102 102.5;low:99 100 100.8;close:100.5 101 102f);::]  -> 347.4295
 .qf.mkt.vol_hl_range_bps:{[w;p]
     if[.qf.mkt.vol_skip[`hl_range_bps;w;p]; :0n];
-    1e4*log (max `float$w`high)%(min `float$w`low)};
+    .qf.mkt.vol_finish[`hl_range_bps;1e4*log (max `float$w`high)%(min `float$w`low)]};
 
 / The registry rows of measures 15-20.
 .qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind!(`parkinson;`bars;`bar_start`open`high`low`close;()!();1;`vol;`estimator);

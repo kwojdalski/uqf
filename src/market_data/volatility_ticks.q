@@ -36,7 +36,7 @@
 .qf.mkt.vol_tick_balance:{[w;p]
     if[.qf.mkt.vol_skip[`tick_balance;w;p]; :0n];
     d:.qf.mkt.vol_mid_moves w;
-    $[0=count d; 0n; ((sum d>0f)-(sum d<0f))%count d]};
+    .qf.mkt.vol_finish[`tick_balance;$[0=count d; 0n; ((sum d>0f)-(sum d<0f))%count d]]};
 
 / Reversal rate: the share of consecutive non-zero moves that change direction - near 1 when the mid bounces
 / between two levels (noise), near 0 when it trends. Formula: #{i: sign d_i <> sign d_(i-1)} / (m-1) over the m non-zero moves.
@@ -48,7 +48,7 @@
     if[.qf.mkt.vol_skip[`tick_reversal;w;p]; :0n];
     d:.qf.mkt.vol_mid_moves w;
     s:signum d where d<>0f;
-    $[2>count s; 0n; (sum (1_ s)<>(-1_ s))%((count s)-1)]};
+    .qf.mkt.vol_finish[`tick_reversal;$[2>count s; 0n; (sum (1_ s)<>(-1_ s))%((count s)-1)]]};
 
 / Mid-change intensity: how often the mid moves, in moves per second of the window's span. Formula:
 / #{d_i <> 0} / (t_last - t_first in seconds), over the rows with a mid.
@@ -61,7 +61,7 @@
     t:(w`time) where not null w`mid;
     d:.qf.mkt.vol_mid_moves w;
     span:(`float$(last t)-first t)%1e9;
-    $[span>0f; (sum d<>0f)%span; 0n]};
+    .qf.mkt.vol_finish[`tick_intensity;$[span>0f; (sum d<>0f)%span; 0n]]};
 
 / Mean absolute move in ticks: how far the mid goes when it moves. Formula: mean_{d_i<>0} |d_i| / tick.
 / @param w a window with time and mid
@@ -75,21 +75,22 @@
     if[.qf.mkt.vol_thin[`tick_move;w]; :0n];
     d:.qf.mkt.vol_mid_moves w;
     moves:abs d where d<>0f;
-    $[0=count moves; 0n; (avg moves)%tick]};
+    .qf.mkt.vol_finish[`tick_move;$[0=count moves; 0n; (avg moves)%tick]]};
 
 / Distinct levels touched: how many different mid prices the window visited, a range-in-ticks proxy. With a
 / tick, mids are first rounded to it, so jitter below a tick is one level. Formula: #distinct round(mid/tick), or #distinct mid.
 / @param w a window with time and mid
-/ @param p tick (the price increment, null for exact mids)
+/ @param p tick (the price increment, null for exact mids; a negative or zero tick is refused)
 / @return one float (a count), null with no mid
 / @eg .qf.mkt.vol_tick_levels[([] time:2026.09.17D10:00:00 2026.09.17D10:00:01 2026.09.17D10:00:02;mid:100 100.5 100f);::]  -> 2f
 .qf.mkt.vol_tick_levels:{[w;p]
     q:.qf.mkt.vol_params[`tick_levels;w;p];
+    if[not null q`tick; .qf.mkt.vol_need_tick[`tick_levels;q]];
     if[.qf.mkt.vol_thin[`tick_levels;w]; :0n];
     m:(`float$w`mid) where not null w`mid;
     if[0=count m; :0n];
     levels:$[(q`tick)>0f; `long$m%q`tick; m];
-    `float$count distinct levels};
+    .qf.mkt.vol_finish[`tick_levels;`float$count distinct levels]};
 
 / Longest same-direction run: the most consecutive non-zero moves of one sign - a momentum burst, the longest
 / run of upticks or downticks. Zero moves are skipped, not counted. Formula: max length of a run of equal sign d_i, d_i<>0.
@@ -103,21 +104,23 @@
     s:signum d where d<>0f;
     if[0=count s; :0n];
     run_id:sums 1,(1_ s)<>(-1_ s);
-    `float$max count each group run_id};
+    .qf.mkt.vol_finish[`tick_run;`float$max count each group run_id]};
 
 / Trade arrival rate: trades per second over the window. Formula: n / seconds, the seconds being the span from the first
 / trade to the last, or the `window` the caller states (a window quiet at its ends then counts those seconds).
 / @param w trades with time
-/ @param p window (a timespan; null: the span of the trades themselves)
+/ @param p window (a positive timespan; null: the span of the trades themselves)
+/ @throws error when window is set and is not a positive timespan
 / @return one float (trades per second), null when the span is not positive
 / @eg .qf.mkt.vol_trade_rate[([] time:2026.09.17D10:00:00 2026.09.17D10:00:01 2026.09.17D10:00:02;price:100 100 100f);::]  -> 1.5
 .qf.mkt.vol_trade_rate:{[w;p]
     q:.qf.mkt.vol_params[`trade_rate;w;p];
+    if[not null q`window; .qf.mkt.vol_span[`trade_rate;q;`window]];
     if[.qf.mkt.vol_thin[`trade_rate;w]; :0n];
     t:w`time;
     span:$[null q`window; (last t)-first t; q`window];
     secs:(`float$span)%1e9;
-    $[secs>0f; (count t)%secs; 0n]};
+    .qf.mkt.vol_finish[`trade_rate;$[secs>0f; (count t)%secs; 0n]]};
 
 / The registry rows of measures 21-27.
 .qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind!(`tick_balance;`book;`time`mid;()!();2;`ratio;`proxy);

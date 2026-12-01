@@ -46,7 +46,7 @@
     d:1_ deltas px;
     if[3>count d; :0n];
     c:cov[1_ d;-1_ d];
-    $[c<0f; 1e4*(2f*sqrt neg c)%avg px; 0n]};
+    .qf.mkt.vol_finish[`roll_spread;$[c<0f; 1e4*(2f*sqrt neg c)%avg px; 0n]]};
 
 / Quoted spread: the mean top-of-book spread in basis points of the mid, over the window's books. Formula:
 / mean_t 10^4 (ask0_t - bid0_t) / mid_t, by microstructure.q's spread_bps; a row without a price at the touch is left out.
@@ -57,7 +57,7 @@
 .qf.mkt.vol_quoted_spread:{[w;p]
     if[.qf.mkt.vol_skip[`quoted_spread;w;p]; :0n];
     s:.qf.mkt.vol_present .qf.mkt.spread_bps[w`bid_prices;w`ask_prices];
-    $[0=count s; 0n; avg s]};
+    .qf.mkt.vol_finish[`quoted_spread;$[0=count s; 0n; avg s]]};
 
 / Spread volatility: the sample standard deviation of the quoted spread across the window's books, in basis points -
 / how unsteadily the market is quoted. Formula: sdev_t(spread_bps_t).
@@ -67,34 +67,37 @@
 / @eg .qf.mkt.vol_spread_vol[([] time:2026.09.17D10:00:00+1000000000*til 4;bid_prices:(enlist 99.5;enlist 99f;enlist 99.5;enlist 99f);ask_prices:(enlist 100.5;enlist 101f;enlist 100.5;enlist 101f));::]  -> 57.73503
 .qf.mkt.vol_spread_vol:{[w;p]
     if[.qf.mkt.vol_skip[`spread_vol;w;p]; :0n];
-    .qf.mkt.vol_sample_dev .qf.mkt.spread_bps[w`bid_prices;w`ask_prices]};
+    .qf.mkt.vol_finish[`spread_vol;.qf.mkt.vol_sample_dev .qf.mkt.spread_bps[w`bid_prices;w`ask_prices]]};
 
 / Microprice volatility: the realised volatility of the size-weighted microprice, sampled on the same calendar grid
 / and with the same formula as vol_rv, so it compares directly with the mid's. Formula: sqrt(sum r_i^2), r_i the log
 / returns of microstructure.q's microprice on the grid.
 / @param w a book with the four depth ladders
 / @param p step, start and end as for vol_rv
+/ @throws error when step is not a positive timespan
 / @return one float (vol), null with fewer than two grid microprices
 / @eg .qf.mkt.vol_microprice_vol[([] time:2026.09.17D10:00:00+1000000000*til 3;bid_prices:(enlist 99.5;enlist 100.5;enlist 99.5);bid_sizes:3#enlist enlist 1f;ask_prices:(enlist 100.5;enlist 101.5;enlist 100.5);ask_sizes:3#enlist enlist 1f);::]  -> 0.01407189
 .qf.mkt.vol_microprice_vol:{[w;p]
     q:.qf.mkt.vol_params[`microprice_vol;w;p];
+    .qf.mkt.vol_clock_params[`microprice_vol;q;`calendar];
     if[.qf.mkt.vol_thin[`microprice_vol;w]; :0n];
     micro:.qf.mkt.microprice[w`bid_prices;w`bid_sizes;w`ask_prices;w`ask_sizes];
     r:.qf.mkt.vol_returns_for[([] time:w`time; mid:micro);q;`calendar];
-    .qf.mkt.vol_root .qf.mkt.vol_rv_var r};
+    .qf.mkt.vol_finish[`microprice_vol;.qf.mkt.vol_root .qf.mkt.vol_rv_var r]};
 
 / Imbalance volatility: the sample standard deviation of the multi-level order book imbalance across the window's
 / books, a ratio in [-1,1] - how violently the queue pressure swings. Formula: sdev_t(OBI_t), OBI = (sum bid - sum
 / ask)/(sum bid + sum ask) over the first `levels` levels (microstructure.q's order_book_imbalance).
 / @param w a book with bid_sizes and ask_sizes
 / @param p levels (how many levels to aggregate, 3)
+/ @throws error when levels is below 1, whatever the window's length
 / @return one float (ratio), null with fewer than two books
 / @eg .qf.mkt.vol_imbalance_vol[([] time:2026.09.17D10:00:00+1000000000*til 4;bid_sizes:(enlist 3f;enlist 1f;enlist 3f;enlist 1f);ask_sizes:(enlist 1f;enlist 3f;enlist 1f;enlist 3f));enlist[`levels]!enlist 1]  -> 0.5773503
 .qf.mkt.vol_imbalance_vol:{[w;p]
     q:.qf.mkt.vol_params[`imbalance_vol;w;p];
+    .qf.mkt.vol_at_least[`imbalance_vol;q;`levels;1];
     if[.qf.mkt.vol_thin[`imbalance_vol;w]; :0n];
-    if[1>q`levels; '"vol_imbalance_vol: param levels must be at least 1"];
-    .qf.mkt.vol_sample_dev .qf.mkt.order_book_imbalance[w`bid_sizes;w`ask_sizes;`long$q`levels]};
+    .qf.mkt.vol_finish[`imbalance_vol;.qf.mkt.vol_sample_dev .qf.mkt.order_book_imbalance[w`bid_sizes;w`ask_sizes;`long$q`levels]]};
 
 / Depth depletion rate: the mean share of the top queue that drains between consecutive books, both sides pooled -
 / a high rate is a book being hit or pulled. Formula: mean over sides and books t>=1 of queue_depletion_rate
@@ -109,7 +112,7 @@
     bid:.qf.mkt.queue_depletion_rate[quotes;`vol;`bid];
     ask:.qf.mkt.queue_depletion_rate[quotes;`vol;`ask];
     s:.qf.mkt.vol_present bid,ask;
-    $[0=count s; 0n; avg s]};
+    .qf.mkt.vol_finish[`depth_depletion;$[0=count s; 0n; avg s]]};
 
 / OFI variance: the sample variance of the top-of-book order flow imbalance across the window's books, in size
 / units squared - how much net queue pressure the window carried, whichever way. Formula: svar_t(OFI_t), OFI the
@@ -121,7 +124,7 @@
 .qf.mkt.vol_ofi_var:{[w;p]
     if[.qf.mkt.vol_skip[`ofi_var;w;p]; :0n];
     flow:.qf.mkt.vol_present .qf.mkt.ofi[.qf.mkt.vol_as_quotes w;`vol];
-    $[2>count flow; 0n; svar flow]};
+    .qf.mkt.vol_finish[`ofi_var;$[2>count flow; 0n; svar flow]]};
 
 / Kyle's lambda: the price impact of order flow, the slope of the log price change on the signed volume that caused
 / it (Kyle 1985; estimated by OLS as in Hasbrouck 2009). Formula: lambda = cov(r_i, q_i) / var(q_i), r_i the log
@@ -139,7 +142,7 @@
     signed:1_ flow where ok;
     if[2>count r; :0n];
     vq:var signed;
-    $[vq>0f; (cov[r;signed])%vq; 0n]};
+    .qf.mkt.vol_finish[`kyle_lambda;$[vq>0f; (cov[r;signed])%vq; 0n]]};
 
 / Amihud illiquidity: the average absolute return per unit traded, over the window's bars - how far a unit of
 / volume moves the price (Amihud 2002, there with daily returns and dollar volume; here the window is cut into
@@ -151,8 +154,7 @@
 / @eg .qf.mkt.vol_amihud[([] time:2026.09.17D10:00:00+30000000000*til 4;price:100 101 101 100f;size:5 5 4 6f);::]  -> 0.0009950331
 .qf.mkt.vol_amihud:{[w;p]
     q:.qf.mkt.vol_params[`amihud;w;p];
-    step:q`step;
-    if[not (-16h=type step) and step>0D; '"vol_amihud: step must be a positive timespan"];
+    step:.qf.mkt.vol_span[`amihud;q;`step];
     if[.qf.mkt.vol_thin[`amihud;w]; :0n];
     px:`float$w`price;
     sz:`float$w`size;
@@ -160,7 +162,7 @@
     d:([] time:(w`time) where ok; px:px where ok; sz:sz where ok);
     b:0!select ret:log (last px)%first px, vol:sum sz by bar:step xbar time from d;
     e:select from b where vol>0f;
-    $[0=count e; 0n; avg (abs e`ret)%e`vol]};
+    .qf.mkt.vol_finish[`amihud;$[0=count e; 0n; avg (abs e`ret)%e`vol]]};
 
 / The registry rows of measures 28-36.
 .qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind!(`roll_spread;`trade;`time`price;()!();4;`bps;`proxy);

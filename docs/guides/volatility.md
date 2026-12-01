@@ -34,14 +34,41 @@ everywhere: a side with no usable level is null.
 **Null is "no support", never an error.** A window with fewer rows than the
 measure's `min_obs`, a derived series too short for the formula, an all-null
 price: null. A structural mistake is never a null: a window that lacks a needed
-column, a parameter of the wrong type, an unknown name each throw, naming it, so
-a malformed table cannot pass for "no data yet".
+column, a parameter of the wrong type, an unknown name, a value out of range
+(`bandwidth` below 1, a `step` that is not a positive timespan, a `levels` of
+0), or a label the window does not hold (a `reference`, a `target`, the
+`weights` of a basket) each throw, naming it, so a malformed call cannot pass
+for "no data yet" - **whatever the window's length**. A one-row window with
+`levels` 0 throws exactly as a forty-row one does.
+
+**The check order**, the same in every measure and in the execution benchmarks
+([the benchmark guide](execution-benchmarks.md)):
+
+1. the window is a table with the columns the measure needs, and the parameter
+   names and types are right (`vol_params`);
+2. **every parameter's value** is checked - the return clock's (`step`, `every`
+   or `bucket`, by `vol_clock_params`), then the measure's own, through the
+   shared helpers `vol_positive`, `vol_span`, `vol_at_least`, `vol_whole` and
+   `vol_choice` - and the labels a parameter names are looked up in the window;
+3. only then the null: a window below `min_obs`, a series too short;
+4. the value leaves through `vol_finish`, which refuses anything but one atom
+   and casts it to float.
+
+**The message format.** Every refusal of a parameter reads
+`vol_<measure>: param <k> <what is wrong>`, named after the measure the caller
+called and never a helper (`vol_kernel: param bandwidth must be at least 1`, not
+`vol_grid: step ...`). A fit function names itself the same way
+(`vol_kalman_fit: param offset_share must be a positive number`). A parameter
+that is a fitted dictionary reads `param params ...`. A misspelt key is the one
+shared refusal of every options dictionary in the library:
+`vol_<measure>: unknown option(s) <k> - known: ...`.
 
 **Units, one convention.** Returns are log returns. A variance is per window and
 never annualised; a vol is the root of the window variance, so the estimators of
 one quantity compare directly. `bps`, `count`, `ratio`, `ticks` and `rate_per_s`
-are as named. Annualising is one separate function,
-`.qf.mkt.vol_annualise[x;window;year]`, never inside a measure.
+are as named; `size2` is a size squared (the OFI variance) and `impact` a log
+return per unit of size (Kyle's lambda, Amihud). Annualising is one separate
+function, `.qf.mkt.vol_annualise[x;window;year]`, never inside a measure.
 
 **Shared blocks,** so two measures never sample differently: `vol_grid[w;step]`
 (as-of mid on a regular grid), `vol_returns[w;p]` (log returns on the grid, in
@@ -81,8 +108,8 @@ added to the registry is published by the job with no edit to the job.
   | `rogers_satchell`  | bars  | estimator | vol        | 1        | range estimator robust to drift                                                                           |
   | `yang_zhang`       | bars  | estimator | vol        | 3        | range estimator with overnight and open-to-close terms                                                    |
   | `atr`              | bars  | estimator | ret        | 1        | average true range                                                                                        |
-  | `hl_range_bps`     | bars  | estimator | bps        | 1        | mean high-low range of a bar, in basis points                                                             |
-  | `tick_balance`     | book  | proxy     | ratio      | 2        | (upticks - downticks) over the changes of mid                                                             |
+  | `hl_range_bps`     | bars  | estimator | bps        | 1        | the window's high-low range, in basis points: log of the highest high over the lowest low                 |
+  | `tick_balance`     | book  | proxy     | ratio      | 2        | (upticks - downticks) over all consecutive mid pairs, a pair that did not move counting in the divisor    |
   | `tick_reversal`    | book  | proxy     | ratio      | 3        | share of changes that reverse the one before                                                              |
   | `tick_intensity`   | book  | proxy     | rate_per_s | 2        | changes of mid per second of the span                                                                     |
   | `tick_move`        | book  | proxy     | ticks      | 2        | mean absolute change of mid, in ticks (needs the tick size)                                               |
@@ -133,10 +160,14 @@ it runs with the rest.
 the parameter dictionary - by BFGS from lib/ml's optimiser where the likelihood
 needs it, by least squares for HAR - and the measure `vol_<name>[w;p]` takes
 that dictionary as `params` in `p` and runs only the cheap recursion. The
-measure **refuses by name** to run without parameters, with parameters outside
-their constraints, or with parameters fitted at another sampling step (the
-dictionary carries it). Fitting is deterministic: the same history gives the
-same dictionary, and a stored snapshot gives the same value live as in a batch.
+measure **refuses by name** (`vol_garch: param params ...`) to run without
+parameters, with parameters outside their constraints, or with parameters fitted
+at another sampling step (the dictionary carries it). The scalar parameters
+(`scale`, `horizon`, the sampling) are checked before the dictionary, so the
+first refusal a caller sees is the cheapest to fix. The fit's own `offset_share`
+(Kalman) is a parameter of `vol_kalman_fit` only; the measure refuses it as
+unknown. Fitting is deterministic: the same history gives the same dictionary,
+and a stored snapshot gives the same value live as in a batch.
 
 ## The jobs
 

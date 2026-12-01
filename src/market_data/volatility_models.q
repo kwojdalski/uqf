@@ -146,7 +146,8 @@
 / @throws error naming the fit when the history is too short or does not move
 / @private
 .qf.mkt.vol_fit_input:{[name;history;p;least]
-    q:.qf.mkt.vol_params[name;history;p];
+    q:.qf.mkt.vol_params_as["vol_",string[name],"_fit";name;history;p];
+    .qf.mkt.vol_clock_params[`$string[name],"_fit";q;`calendar];
     r:.qf.mkt.vol_returns_for[history;q;`calendar];
     label:"vol_",string[name],"_fit";
     if[(count r)<least; '(label,": the history gives ",string[count r]," returns and a fit needs at least ",string least)];
@@ -199,20 +200,20 @@
     label:"vol_",string name;
     f:q`params;
     if[not 99h=type f;
-        '(label,": p`params is required - the dictionary ",string[(.qf.mkt.vol_measures name)`fit]," returns, fitted on a history; a model is never run on defaults")];
+        '(label,": param params is required - the dictionary ",string[(.qf.mkt.vol_measures name)`fit]," returns, fitted on a history; a model is never run on defaults")];
     need:.qf.mkt.vol_model_keys name;
     miss:need except key f;
-    if[count miss; '(label,": params lack ",", " sv string miss)];
+    if[count miss; '(label,": param params lacks ",", " sv string miss)];
     vals:f need;
-    if[not all (type each vals) in -5 -6 -7 -8 -9h; '(label,": params must be numbers")];
-    if[any (null vals) or (abs vals)=0w; '(label,": params must be finite numbers")];
+    if[not all (type each vals) in -5 -6 -7 -8 -9h; '(label,": param params must be numbers")];
+    if[any (null vals) or (abs vals)=0w; '(label,": param params must be finite numbers")];
     why:valid f;
-    if[count why; '(label,": params are outside the model's constraints - ",why)];
+    if[count why; '(label,": param params is outside the model's constraints - ",why)];
     shared:(key f) inter (key q) except `params;
     off:shared where {[f;q;k] (f k)<>q k}[f;q] each shared;
     if[count off;
         k:first off;
-        '(label,": params were fitted at ",string[k]," ",string[f k]," but this call reads ",string[k]," ",string q k)];
+        '(label,": param params was fitted at ",string[k]," ",string[f k]," but this call reads ",string[k]," ",string q k)];
     1b};
 
 / The keys each fitted model needs in its parameter dictionary.
@@ -225,8 +226,7 @@
 / @throws error when horizon is not a whole number of at least 1
 / @private
 .qf.mkt.vol_check_horizon:{[name;q]
-    h:q`horizon;
-    if[not (h>=1) and h=floor h; '("vol_",string[name],": horizon must be a whole number of steps, at least 1")];
+    .qf.mkt.vol_whole[name;q;`horizon;1];
     1b};
 
 / The scale a conditional-variance measure answers on, and the horizon that goes with it: `forecast (the default) is the volatility of the
@@ -238,9 +238,8 @@
 / @throws error when scale is not forecast or window, when the horizon is not a whole number of at least 1, or when it is not 1 under window
 / @private
 .qf.mkt.vol_check_scale:{[name;q]
-    sc:q`scale;
-    if[not sc in `forecast`window; '("vol_",string[name],": scale must be forecast or window")];
-    if[sc=`window; if[not 1=q`horizon; '("vol_",string[name],": horizon applies to scale forecast only - under scale window it must be left at 1")]; :1b];
+    sc:.qf.mkt.vol_choice[name;q;`scale;`forecast`window];
+    if[sc=`window; if[not 1=q`horizon; '("vol_",string[name],": param horizon applies to scale forecast only - under scale window it must be left at 1")]; :1b];
     .qf.mkt.vol_check_horizon[name;q]};
 
 / The whole of a fitted-model measure that reads the window's returns: refuse bad params, answer null below the row
@@ -254,11 +253,12 @@
 / @private
 .qf.mkt.vol_model_run:{[name;w;p;check;est]
     q:.qf.mkt.vol_params[name;w;p];
+    .qf.mkt.vol_clock_params[name;q;`calendar];
     check q;
     if[.qf.mkt.vol_thin[name;w]; :0n];
     r:.qf.mkt.vol_returns_for[w;q;`calendar];
     if[0=count r; :0n];
-    `float$est[r;q]};
+    .qf.mkt.vol_finish[name;est[r;q]]};
 
 / The variance of the sum of the next `horizon` returns of a mean-reverting variance: the next variance h1 decaying
 / to the long-run level at rate rho. Formula: H*level + (h1-level)*(1-rho^H)/(1-rho), H*h1 when rho is 1.
@@ -325,7 +325,7 @@
 / @eg .qf.mkt.vol_ewma[([] time:2026.09.17D10:00:00+1000000000*til 4;mid:100f*exp 0 0.002 -0.002 -0.001);enlist[`halflife]!enlist 1f]  -> 0.002390457
 .qf.mkt.vol_ewma:{[w;p]
     .qf.mkt.vol_model_run[`ewma;w;p;{[q]
-        if[not (q`halflife)>0f; '"vol_ewma: halflife must be positive (in returns)"];
+        .qf.mkt.vol_positive[`ewma;q;`halflife];
         .qf.mkt.vol_check_scale[`ewma;q]};{[r;q]
         lambda:0.5 xexp 1f%`float$q`halflife;
         if[`window=q`scale;
@@ -357,8 +357,8 @@
 / @eg .qf.mkt.vol_garch[([] time:2026.09.17D10:00:00+1000000000*til 40;mid:100f*exp 0.002*40#0 1 -1 0 1);enlist[`params]!enlist `omega`alpha`beta`step!(2e-6;0.1;0.8;0D00:00:01)]  -> 0.003625395
 .qf.mkt.vol_garch:{[w;p]
     .qf.mkt.vol_model_run[`garch;w;p;{[q]
-        .qf.mkt.vol_model_params[`garch;.qf.mkt.vol_garch_valid;q];
-        .qf.mkt.vol_check_scale[`garch;q]};.qf.mkt.vol_garch_vol]};
+        .qf.mkt.vol_check_scale[`garch;q];
+        .qf.mkt.vol_model_params[`garch;.qf.mkt.vol_garch_valid;q]};.qf.mkt.vol_garch_vol]};
 
 / Fit a GJR-GARCH(1,1) by maximum likelihood on the history's returns (lib/ml BFGS, constraints by reparametrisation:
 / omega>0, alpha>=0, alpha+gamma>=0, beta>=0, alpha+gamma/2+beta<1 always hold). gamma is the asymmetry: the extra
@@ -382,8 +382,8 @@
 / @eg .qf.mkt.vol_gjr[([] time:2026.09.17D10:00:00+1000000000*til 40;mid:100f*exp 0.002*40#0 1 -1 0 1);enlist[`params]!enlist `omega`alpha`gamma`beta`step!(2e-6;0.05;0.2;0.8;0D00:00:01)]  -> 0.003887011
 .qf.mkt.vol_gjr:{[w;p]
     .qf.mkt.vol_model_run[`gjr;w;p;{[q]
-        .qf.mkt.vol_model_params[`gjr;.qf.mkt.vol_gjr_valid;q];
-        .qf.mkt.vol_check_scale[`gjr;q]};.qf.mkt.vol_garch_vol]};
+        .qf.mkt.vol_check_scale[`gjr;q];
+        .qf.mkt.vol_model_params[`gjr;.qf.mkt.vol_gjr_valid;q]};.qf.mkt.vol_garch_vol]};
 
 / The registry rows of measures 37-39. A model's params default is an empty list: the key is declared so p`params
 / is accepted, and it is refused by name when it is not supplied.

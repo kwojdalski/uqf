@@ -74,12 +74,12 @@
     label:"bench_",string name;
     f:q`params;
     if[(not 99h=type f) or 0=count f;
-        '(label,": p`params is required - the dictionary bench_",string[name],"_fit returns, fitted on our own fills; a model is never run on defaults")];
+        '(label,": param params is required - the dictionary bench_",string[name],"_fit returns, fitted on our own fills; a model is never run on defaults")];
     absent:need except key f;
-    if[count absent; '(label,": params lack ",", " sv string absent)];
+    if[count absent; '(label,": param params lacks ",", " sv string absent)];
     vals:f need;
-    if[not all (type each vals) in -5 -6 -7 -8 -9h; '(label,": params must be numbers")];
-    if[any (null vals) or (abs `float$vals)=0w; '(label,": params must be finite numbers")];
+    if[not all (type each vals) in -5 -6 -7 -8 -9h; '(label,": param params must be numbers")];
+    if[any (null vals) or (abs `float$vals)=0w; '(label,": param params must be finite numbers")];
     f};
 
 / The coefficients of the pre-trade cost model, estimated by ordinary least squares on a history of our own fills. Each
@@ -96,7 +96,7 @@
 / @throws error when sigma is missing, there are too few usable fills, or the features are collinear
 / @eg .qf.exec.bench_pretrade_cost_fit[([] time:enlist 2026.09.17D10:00:05.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1; size:enlist 1e6; side:enlist 1; level:enlist `fill; placed_time:enlist 2026.09.17D10:00:00.000000000);::;enlist[`sigma]!enlist 0.004]  -> throws
 .qf.exec.bench_pretrade_cost_fit:{[t;m;p]
-    q:.qf.exec.bench_params[`pretrade_cost;t;m;p];
+    q:.qf.exec.bench_params_as["bench_pretrade_cost_fit";`pretrade_cost;t;m;p];
     features:.qf.exec.bench_cost_features[`pretrade_cost_fit;t;m;q];
     realised:.qf.exec.bench_cost[t`side;`float$t`price;features`mid];
     spread_bps:features`spread_bps;

@@ -132,3 +132,25 @@
     .qunit.assertTrue[all null .qf.exec.bench_next_open[judged;::;p];"no data, no open"];
     .qunit.assertThrows[{[x] .qf.exec.bench_next_open[x;::;enlist[`source]!enlist `vwap]};judged;"bench_next_open: param source must be one of mid, trade";"an unknown source"];
     .qunit.assertThrows[{[x] .qf.exec.bench_next_open[x;::;enlist[`open_within]!enlist 0D]};judged;"bench_next_open: param open_within must be a positive timespan";"a zero tolerance"]};
+
+.qt.qf.exec.benchmarks_market.test_fixing_and_next_open_require_only_the_columns_of_the_source_they_read:{[t]
+    judged:update time:enlist 2026.09.17D10:00:00.000000000 from 1#.qt.qf.exec.benchmarks.rows[0;1.1;1e6;1];
+    bare_book:([] time:enlist 2026.09.17D15:59:58.000000000; sym:enlist `EURUSD);
+    tape:([] time:enlist 2026.09.17D15:59:59.500000000; sym:enlist `EURUSD; price:enlist 1.0; size:enlist 1e6);
+    / the source is trade: the book is not read, so a book without a mid is not refused
+    p:`fixing`source!(0D16:00;`trade);
+    .qunit.assertEquals[.qf.exec.bench_fixing[judged;`book`trades!(bare_book;tape);p];enlist 1.0;"fixing from the tape, a bare book left alone"];
+    / the source is mid: the tape is not read, so a tape without a price is not refused
+    bare_tape:([] time:enlist 2026.09.17D15:59:59.500000000; sym:enlist `EURUSD);
+    book:([] time:enlist 2026.09.17D15:59:58.000000000; sym:enlist `EURUSD; mid:enlist 1.105);
+    .qunit.assertEquals[.qf.exec.bench_fixing[judged;`book`trades!(book;bare_tape);`fixing`source!(0D16:00;`mid)];enlist 1.105;"fixing from the book, a bare tape left alone"];
+    / the table that IS read is still checked, by name
+    .qunit.assertThrows[{[a] .qf.exec.bench_fixing[a 0;`book`trades!(a 1;a 2);`fixing`source!(0D16:00;`mid)]};(judged;bare_book;tape);"bench_fixing: m.book is missing required column(s) mid";"source mid reads the book"];
+    .qunit.assertThrows[{[a] .qf.exec.bench_fixing[a 0;`book`trades!(a 1;a 2);`fixing`source!(0D16:00;`trade)]};(judged;book;bare_tape);"bench_fixing: m.trades is missing required column(s) price*";"source trade reads the tape"];
+    / next_open: source trade (the default) reads the tape only; source mid the book only
+    open_tape:([] time:enlist 2026.09.18D00:00:30.000000000; sym:enlist `EURUSD; price:enlist 1.101; size:enlist 1e6);
+    .qunit.assertEquals[.qf.exec.bench_next_open[judged;`book`trades!(bare_book;open_tape);::];enlist 1.101;"next_open from the tape, a bare book left alone"];
+    open_book:([] time:enlist 2026.09.18D00:00:30.000000000; sym:enlist `EURUSD; mid:enlist 1.102);
+    bare_open_tape:([] time:enlist 2026.09.18D00:00:30.000000000; sym:enlist `EURUSD);
+    .qunit.assertEquals[.qf.exec.bench_next_open[judged;`book`trades!(open_book;bare_open_tape);enlist[`source]!enlist `mid];enlist 1.102;"next_open from the book, a bare tape left alone"];
+    .qunit.assertThrows[{[a] .qf.exec.bench_next_open[a 0;`book`trades!(a 1;a 2);enlist[`source]!enlist `mid]};(judged;bare_book;open_tape);"bench_next_open: m.book is missing required column(s) mid";"source mid reads the book"]};

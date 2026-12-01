@@ -173,6 +173,15 @@
         .qf.util.require_cols[`$label;`t;t;.qf.exec.bench_needed[row;`t]]];
     };
 
+/ The inputs of m a benchmark does not read under the params it was given: a benchmark with a `source` param (mid reads
+/ the book, trade reads the tape) is not asked for the columns of the table it leaves unread.
+/ @param q the merged params
+/ @return the input names that are not read
+/ @private
+.qf.exec.bench_unread:{[q]
+    if[not `source in key q; :`symbol$()];
+    $[(q`source)=`mid; enlist `trades; (q`source)=`trade; enlist `book; `symbol$()]};
+
 / The start of every benchmark: refuse a bad t, m or params, and return the params with the declared defaults laid
 / under them. A param must have the type of its default (any numeric stands for a numeric default).
 / @param name the benchmark
@@ -182,8 +191,20 @@
 / @return the merged params
 / @throws error naming the missing column, the unknown input or param, the bad side or level, or the param of the wrong type
 / @eg .qf.exec.bench_params[`mid_at_trade;([] time:enlist 2026.09.17D10:00:01.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1; size:enlist 1f; side:enlist 1);::;::]`max_age  -> 0D00:00:05.000000000
-.qf.exec.bench_params:{[name;t;m;p]
-    label:"bench_",string name;
+.qf.exec.bench_params:{[name;t;m;p] .qf.exec.bench_params_as["bench_",string name;name;t;m;p]};
+
+/ bench_params under the label of the function the caller called, for a function that is not itself a registered
+/ benchmark but reads one's row (bench_pretrade_cost_fit reads bench_pretrade_cost's), so every refusal of a call reads the
+/ same name. The m tables' columns are required after the params are merged, of the inputs the params leave read.
+/ @param label the called function's name, with the bench_ prefix, for the message
+/ @param name the registered benchmark whose row is read
+/ @param t the trades
+/ @param m the market, (::) or a dictionary of book, trades and segments tables
+/ @param p the params, or (::)
+/ @return the merged params
+/ @throws error as bench_params
+/ @private
+.qf.exec.bench_params_as:{[label;name;t;m;p]
     row:.qf.exec.bench_row[`$label;name];
     if[not .Q.qt t; '(label,": t must be a table")];
     .qf.util.require_cols[`$label;`t;t;.qf.exec.bench_trade_floor];
@@ -194,16 +215,15 @@
     if[not 99h=type held; '(label,": m must be (::) or a dictionary of ",", " sv string inputs)];
     unknown:(key held) except inputs;
     if[count unknown; '(label,": m has unknown input(s) ",(", " sv string unknown)," - known: ",", " sv string inputs)];
-    {[label;row;held;input]
-        tbl:held input;
-        if[not .Q.qt tbl; '(label,": m.",string[input]," must be a table")];
-        .qf.util.require_cols[`$label;`$"m.",string input;tbl;.qf.exec.bench_needed[row;input]];
-        if[input=`parents; .qf.exec.bench_check_parents[label;tbl]]}[label;row;held] each key held;
+    {[label;held;input] if[not .Q.qt held input; '(label,": m.",string[input]," must be a table")]}[label;held] each key held;
     merged:.qf.util.resolve_opts[`$label;p;row`defaults];
     given:$[(::)~p; `symbol$(); key p];
-    if[0=count given; :merged];
     wrong:given where not {[d;p;k] .qf.exec.bench_type_ok[d k;p k]}[row`defaults;p] each given;
     if[count wrong; '(label,": param ",(", " sv string wrong)," has the wrong type - it must have the type of its default")];
+    {[label;row;held;input]
+        tbl:held input;
+        .qf.util.require_cols[`$label;`$"m.",string input;tbl;.qf.exec.bench_needed[row;input]];
+        if[input=`parents; .qf.exec.bench_check_parents[label;tbl]]}[label;row;held] each (key held) except .qf.exec.bench_unread merged;
     merged};
 
 / The level each row of t carries: its `level` column, or market when t has none.

@@ -318,3 +318,25 @@
     .qunit.assertEquals[distinct bargs;enlist `t`m`p;"every benchmark takes (trades; market; params)"];
     .qunit.assertEquals[(value .qf.mkt.vol_measure) 1;`name,first distinct vargs;"the dispatcher takes the name, then a measure's arguments"];
     .qunit.assertEquals[(value .qf.exec.bench_measure) 1;`name,first distinct bargs;"in both families"]};
+
+/ ---- the contract every benchmark obeys: every param is checked before the null, and a refusal names the benchmark ----
+
+/ The (benchmark; param; invalid value) triples of the registry: every positive number or timespan default, once at zero
+/ and once negative. Read from the registry, so a benchmark added tomorrow is held to the contract without a new line here.
+.qt.qf.exec.benchmarks.bad_param_cases:{[]
+    one:{[name]
+        d:(.qf.exec.bench_measures name)`defaults;
+        positive:{[v] $[(type v) in -5 -6 -7 -8 -9h; v>0f; (type v)=-16h; v>0D; 0b]} each value d;
+        ks:(key d) where positive;
+        raze {[name;d;k] ((name;k;0*d k);(name;k;neg d k))}[name;d] each ks};
+    raze one each (key .qf.exec.bench_measures)`name}
+
+.qt.qf.exec.benchmarks.test_a_nonpositive_param_throws_by_benchmark_name_even_with_no_trades_and_no_market:{[t]
+    cases:.qt.qf.exec.benchmarks.bad_param_cases[];
+    .qunit.assertTrue[(count cases)>=20;"the registry holds enough positive defaults for the test to mean something"];
+    empty:0#.qt.qf.exec.benchmarks.rich_trades[];
+    {[empty;c]
+        name:c 0;
+        base:.qt.qf.exec.benchmarks.rich_params name;
+        p:$[99h=type base; base; ()!()],enlist[c 1]!enlist c 2;
+        .qunit.assertThrows[{[a] .qf.exec.bench_measure[a 0;a 1;a 2;a 3]};(name;empty;::;p);"bench_",string[name],": param ",string[c 1]," *";string[name]," param ",string[c 1]," = ",.Q.s1 c 2]}[empty] each cases};

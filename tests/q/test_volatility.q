@@ -147,7 +147,7 @@
     .qunit.assertEquals[count .qf.mkt.vol_grid[w;0D00:00:01];3;"by default the grid spans the window's own first and last book"];
     .qunit.assertEquals[(.qf.mkt.vol_grid[w;0D00:00:01])`mid;100 100 101f;"the grid of the window itself"];
     .qunit.assertEquals[count .qf.mkt.vol_grid[0#w;0D00:00:01];0;"an empty window has an empty grid"];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_grid[w;0D]};w;"vol_grid: step must be a positive timespan";"a zero step"]};
+    .qunit.assertThrows[{[w] .qf.mkt.vol_grid[w;0D]};w;"vol_grid: param step must be a positive timespan";"a zero step"]};
 
 / ---- vol_returns ----
 
@@ -175,7 +175,7 @@
     .qt.support.assertApprox[.qf.mkt.vol_returns[w;enlist[`clock]!enlist `tick];log 101 102 103f%100 101 102f;1e-15;"every row"];
     .qt.support.assertApprox[.qf.mkt.vol_returns[w;`clock`every!(`tick;2)];enlist log 102%100;1e-15;"every second row: 100, 102"];
     .qt.support.assertApprox[.qf.mkt.vol_returns[w;`clock`start`end!(`tick;2026.09.17D10:00:05.000000000;2026.09.17D10:00:20.000000000)];enlist log 102%101;1e-15;"only the rows inside [start, end]"];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_returns[w;`clock`every!(`tick;0)]};w;"vol_returns: every must be at least 1";"every of zero"]};
+    .qunit.assertThrows[{[w] .qf.mkt.vol_returns[w;`clock`every!(`tick;0)]};w;"vol_returns: param every must be at least 1";"every of zero"]};
 
 .qt.qf.mkt.volatility.test_volume_returns_sample_the_price_where_each_complete_bucket_closes:{[t]
     / sizes 1 1 3 1 1 against a bucket of 2: running size 1 2 5 6 7; buckets close at 2 (row 1, price 101), 4 and 6 (first
@@ -183,9 +183,9 @@
     w:([] time:2026.09.17D10:00:00.000000000+1000000000*til 5;price:100 101 100 102 103f;size:1 1 3 1 1f);
     .qt.support.assertApprox[.qf.mkt.vol_returns[w;`clock`bucket!(`volume;2f)];log 100 102f%101 100f;1e-15;"closes at rows 1, 2 and 3: 101 100 102"];
     .qunit.assertEquals[count .qf.mkt.vol_returns[w;`clock`bucket!(`volume;100f)];0;"no complete bucket, no return"];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_returns[w;`clock`bucket!(`volume;-1f)]};w;"vol_returns: bucket must be positive*";"a negative bucket"];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_returns[w;enlist[`clock]!enlist `volume]};w;"vol_returns: bucket must be positive*";"a null bucket"];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_returns[w;enlist[`clock]!enlist `lunar]};w;"vol_returns: clock must be calendar, tick or volume";"an unknown clock"]};
+    .qunit.assertThrows[{[w] .qf.mkt.vol_returns[w;`clock`bucket!(`volume;-1f)]};w;"vol_returns: param bucket must be a positive number*";"a negative bucket"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_returns[w;enlist[`clock]!enlist `volume]};w;"vol_returns: param bucket must be a positive number*";"a null bucket"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_returns[w;enlist[`clock]!enlist `lunar]};w;"vol_returns: param clock must be one of calendar, tick, volume";"an unknown clock"]};
 
 / ---- vol_bars ----
 
@@ -197,4 +197,73 @@
     .qunit.assertEquals[b`bar_start;2026.09.17D10:00:00.000000000 2026.09.17D10:01:00.000000000;"starts on the width"];
     .qunit.assertEquals[(b`open;b`high;b`low;b`close);(100 100.5;101 100.5;99 100.5;99 100.5);"O H L C"];
     .qunit.assertEquals[count .qf.mkt.vol_bars[([] time:2026.09.17D10:00:00.000000000 2026.09.17D10:05:00.000000000;price:100 101f);0D00:01];2;"trades are barred by their price, an empty minute makes no bar"];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_bars[w;0D]};w;"vol_bars: width must be a positive timespan";"a zero width"]};
+    .qunit.assertThrows[{[w] .qf.mkt.vol_bars[w;0D]};w;"vol_bars: param width must be a positive timespan";"a zero width"]};
+
+/ ---- the contract every measure obeys: every param is checked before the null, and a refusal names the measure ----
+
+/ The (measure; param; invalid value) triples of the registry: every positive number or timespan default, once at zero
+/ and once negative. Read from the registry, so a measure added tomorrow is held to the contract without a new line here.
+.qt.qf.mkt.volatility.bad_param_cases:{[]
+    one:{[name]
+        d:(.qf.mkt.vol_measures name)`defaults;
+        positive:{[v] $[(type v) in -5 -6 -7 -8 -9h; v>0f; (type v)=-16h; v>0D; 0b]} each value d;
+        ks:(key d) where positive;
+        raze {[name;d;k] ((name;k;0*d k);(name;k;neg d k))}[name;d] each ks};
+    raze one each (key .qf.mkt.vol_measures)`name}
+
+/ The window of a measure's fixture with no rows: shorter than every min_obs, with every column of the right type.
+.qt.qf.mkt.volatility.short_window:{[name] 0#(.qt.qf.mkt.volatility.fixture name) 0}
+
+/ The fixture's params with one more laid over them.
+.qt.qf.mkt.volatility.params_with:{[name;k;v]
+    base:(.qt.qf.mkt.volatility.fixture name) 1;
+    $[99h=type base; base; ()!()],enlist[k]!enlist v}
+
+.qt.qf.mkt.volatility.test_a_nonpositive_param_throws_by_measure_name_even_on_a_window_too_short_for_the_null:{[t]
+    cases:.qt.qf.mkt.volatility.bad_param_cases[];
+    .qunit.assertTrue[(count cases)>=70;"the registry holds enough positive defaults for the test to mean something"];
+    {[c]
+        name:c 0;
+        w:.qt.qf.mkt.volatility.short_window name;
+        p:.qt.qf.mkt.volatility.params_with[name;c 1;c 2];
+        .qunit.assertTrue[(count w)<(.qf.mkt.vol_measures name)`min_obs;string[name]," is called on a window below its min_obs"];
+        .qunit.assertThrows[{[a] .qf.mkt.vol_measure[a 0;a 1;a 2]};(name;w;p);"vol_",string[name],": param ",string[c 1]," *";string[name]," param ",string[c 1]," = ",.Q.s1 c 2]} each cases};
+
+.qt.qf.mkt.volatility.test_the_clock_params_are_checked_by_the_measure_that_reads_them:{[t]
+    w:.qt.qf.mkt.volatility.short_window `tick_rv;
+    .qunit.assertThrows[{[w] .qf.mkt.vol_tick_rv[w;enlist[`every]!enlist 0]};w;"vol_tick_rv: param every must be at least 1";"tick clock, short window"];
+    v:.qt.qf.mkt.volatility.short_window `volume_rv;
+    .qunit.assertThrows[{[w] .qf.mkt.vol_volume_rv[w;::]};v;"vol_volume_rv: param bucket must be a positive number (a null is refused)";"the volume clock's null bucket, short window"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_volume_rv[w;enlist[`bucket]!enlist -1f]};v;"vol_volume_rv: param bucket must be a positive number*";"a negative bucket, short window"];
+    b:.qt.qf.mkt.volatility.short_window `rv;
+    .qunit.assertThrows[{[w] .qf.mkt.vol_rv[w;enlist[`step]!enlist 0D]};b;"vol_rv: param step must be a positive timespan";"calendar step, short window"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_medrv[w;enlist[`step]!enlist -0D00:00:01]};b;"vol_medrv: param step must be a positive timespan";"named after medrv, not vol_grid"];
+    .qunit.assertEquals[.qf.mkt.vol_clock_params[`rv;enlist[`step]!enlist 0D00:00:01;`calendar];(::);"a valid clock is accepted"]};
+
+.qt.qf.mkt.volatility.test_the_param_helpers_refuse_by_measure_and_param_name:{[t]
+    q:`n`s`c`t!(0n;`a;`x;5);
+    .qunit.assertEquals[.qf.mkt.vol_positive[`m;enlist[`n]!enlist 2;`n];2f;"a positive number, as a float"];
+    .qunit.assertThrows[{[q] .qf.mkt.vol_positive[`m;q;`n]};q;"vol_m: param n must be a positive number (a null is refused)";"a null"];
+    .qunit.assertThrows[{[q] .qf.mkt.vol_positive[`m;q;`s]};q;"vol_m: param s must be a positive number (a null is refused)";"a symbol"];
+    .qunit.assertThrows[{[q] .qf.mkt.vol_at_least[`m;q;`t;6]};q;"vol_m: param t must be at least 6";"below the least"];
+    .qunit.assertThrows[{[q] .qf.mkt.vol_at_least[`m;q;`n;1]};q;"vol_m: param n must be at least 1";"a null is below every least"];
+    .qunit.assertThrows[{[q] .qf.mkt.vol_whole[`m;enlist[`h]!enlist 1.5;`h;1]};q;"vol_m: param h must be a whole number, at least 1";"a fraction"];
+    .qunit.assertEquals[.qf.mkt.vol_whole[`m;enlist[`h]!enlist 3f;`h;1];3f;"an integral float is whole"];
+    .qunit.assertThrows[{[q] .qf.mkt.vol_span[`m;q;`t]};q;"vol_m: param t must be a positive timespan";"a number is not a timespan"];
+    .qunit.assertThrows[{[q] .qf.mkt.vol_choice[`m;q;`c;`a`b]};q;"vol_m: param c must be one of a, b";"outside the closed list"];
+    .qunit.assertEquals[.qf.mkt.vol_choice[`m;q;`s;`a`b];`a;"inside it"]};
+
+.qt.qf.mkt.volatility.test_finish_returns_one_float_atom_and_refuses_anything_else:{[t]
+    .qunit.assertEquals[.qf.mkt.vol_finish[`m;3];3f;"a long is cast to float"];
+    .qunit.assertEquals[type .qf.mkt.vol_finish[`m;0n];-9h;"a null stays a float atom"];
+    .qunit.assertThrows[{.qf.mkt.vol_finish[`m;1 2f]};();"vol_m: returned a non-atom or non-numeric value - a measure returns one float";"a list"];
+    .qunit.assertThrows[{.qf.mkt.vol_finish[`m;`a]};();"vol_m: returned a non-atom or non-numeric value*";"a symbol"];
+    .qunit.assertThrows[{.qf.mkt.vol_finish[`m;()]};();"vol_m: returned a non-atom or non-numeric value*";"an empty list"]};
+
+.qt.qf.mkt.volatility.test_vol_problems_checks_the_kind_against_the_allowed_kinds:{[t]
+    old:(enlist[`name]!enlist `rv),.qf.mkt.vol_measures`rv;
+    `.qf.mkt.vol_measures upsert enlist @[old;`kind;:;`oracle];
+    found:.qf.mkt.vol_problems `rv;
+    `.qf.mkt.vol_measures upsert enlist old;
+    .qunit.assertEquals[found;enlist "kind not allowed";"an unknown kind is a problem"];
+    .qunit.assertEquals[.qf.mkt.vol_problems `rv;();"and the registry is restored"]};
