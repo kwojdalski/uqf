@@ -243,7 +243,9 @@ to the coefficients that made it.
 The model needs two declarations nothing supplies: the volatility over the
 cost's horizon and the volume the fill's share is taken of, per sym
 (`.qpipe.transform.exec_benchmark.sigmas` and `.volumes`). Until both are made
-for a sym nothing is fitted or published for it.
+for a sym nothing is fitted or published for it. The fit's source reads them
+with the history, as its `declared` input, so a fit is a function of what the
+source returned - and the source's fixture declares its one sym.
 
 ## The twins
 
@@ -284,10 +286,11 @@ tree and checks that it loads and passes (`-m release`):
 1. `uqs job remove` the three workers, twins first:
    `hdb_exec_benchmark_trades_backfill`, `hdb_exec_benchmark_fills_backfill`,
    `hdb_exec_benchmark_fit_backfill`;
-2. delete the live jobs' one file (`src/etl/streaming/exec_benchmark.q`), the
-   shared transform (`src/etl/transforms/exec_benchmark.q`), the sources the
-   workers shared (`src/etl/sources/hdb_exec_benchmark_*.q`), their tests,
-   notebook 12 and this page;
+2. delete the live jobs' two files (`src/etl/streaming/exec_benchmark_trades.q`
+   and `exec_benchmark_fills.q`), the shared transform
+   (`src/etl/transforms/exec_benchmark.q`), the sources the workers shared
+   (`src/etl/sources/hdb_exec_benchmark_*.q`), their tests, notebook 12 and this
+   page;
 3. take out the lines that hook it into shared files: the two plant tables,
    their catalog lines, the symbol-id entries, the profile and diagram
    exclusions, the index rows;

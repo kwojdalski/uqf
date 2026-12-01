@@ -2405,7 +2405,7 @@ qpipe.job.hdb_exec_benchmark_fit_backfill,cleanup,function,1,
 qpipe.job.hdb_exec_benchmark_fit_backfill,clipped_to,value,,
 qpipe.job.hdb_exec_benchmark_fit_backfill,facts,function,1,batch
 qpipe.job.hdb_exec_benchmark_fit_backfill,fetch,function,2,from_ts to_ts
-qpipe.job.hdb_exec_benchmark_fit_backfill,fits,function,4,executions history_before fill_orders market_data
+qpipe.job.hdb_exec_benchmark_fit_backfill,fits,function,5,executions history_before fill_orders market_data declared
 qpipe.job.hdb_exec_benchmark_fit_backfill,fitted,dict,,
 qpipe.job.hdb_exec_benchmark_fit_backfill,handle,value,,
 qpipe.job.hdb_exec_benchmark_fit_backfill,init,function,1,run_spec
@@ -3120,6 +3120,7 @@ qpipe.transform.exec_benchmark,cache,value,,
 qpipe.transform.exec_benchmark,cache_for,value,,
 qpipe.transform.exec_benchmark,cached_at,value,,
 qpipe.transform.exec_benchmark,clock,value,,
+qpipe.transform.exec_benchmark,declared,function,1,
 qpipe.transform.exec_benchmark,expected_of,function,5,feed names ids t m
 qpipe.transform.exec_benchmark,fill_extra,value,,
 qpipe.transform.exec_benchmark,fill_orders_in,table,,

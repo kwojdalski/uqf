@@ -2,7 +2,8 @@
 / .
 / pretrade_cost (.qf.exec.bench_pretrade_cost) is a model FITTED on our own fills, and refuses to run on defaults. This worker fits it: for each aligned DAY, on the
 / trailing history the hdb_exec_benchmark_history source reads (the day and the days before it, .qpipe.source.hdb_exec_benchmark_history.days in all), for each sym
-/ with a declared sigma and volume (.qpipe.transform.exec_benchmark.sigmas and .volumes) and enough fills with a placement time, it calls the library's own fit -
+/ with a declared sigma and volume (.qpipe.transform.exec_benchmark.sigmas and .volumes, which the source returns as its `declared` input) and enough fills with
+/ a placement time, it calls the library's own fit -
 / .qf.exec.bench_pretrade_cost_fit, ordinary least squares - and stores the coefficients as a write-once snapshot of kind `exec_cost_model` (.qetl.snapshot, as the
 / volatility models and flow segmentation store theirs). One row per fit goes to `exec_benchmark_fit`: the sym, the span fitted on, how many fills it held, how
 / well it explains them, and the snapshot's id.
@@ -54,25 +55,26 @@
 / @param history_before the days before it
 / @param fill_orders the orders of all of those fills
 / @param market_data the books at their placements
+/ @param declared the sigma and volume declared per sym: sym, sigma, volume
 / @return rows in exec_benchmark_fit's columns
-.qpipe.job.hdb_exec_benchmark_fit_backfill.fits:{[executions;history_before;fill_orders;market_data]
+.qpipe.job.hdb_exec_benchmark_fit_backfill.fits:{[executions;history_before;fill_orders;market_data;declared]
     if[0=count executions; :0#.qetl.plant.shape `exec_benchmark_fit];
     ws:.qpipe.job.hdb_exec_benchmark_fit_backfill.width xbar min executions`source_time;
     fit_to:`timestamp$ws+.qpipe.job.hdb_exec_benchmark_fit_backfill.width;
     rows:(select from history_before where source_time<`timestamp$ws),select from executions where source_time<fit_to;
-    declared:(key .qpipe.transform.exec_benchmark.sigmas) inter key .qpipe.transform.exec_benchmark.volumes;
-    syms:distinct (rows`sym) where (rows`sym) in declared;
+    decl:(declared`sym)!flip `sigma`volume#flip declared;
+    syms:distinct (rows`sym) where (rows`sym) in key decl;
     m:enlist[`book]!enlist .qpipe.transform.exec_benchmark.book_of market_data;
-    one:{[rows;fill_orders;m;fit_to;ws;s]
+    one:{[rows;fill_orders;m;fit_to;ws;decl;s]
         r:select from rows where sym=s;
         p:.qpipe.transform.exec_benchmark.fills_of[r;fill_orders;0#.qpipe.transform.exec_benchmark.parent_orders_in];
-        pp:`sigma`volume!(.qpipe.transform.exec_benchmark.sigmas s;.qpipe.transform.exec_benchmark.volumes s);
+        pp:decl s;
         f:.qpipe.job.hdb_exec_benchmark_fit_backfill.fit_one[p`t;m;pp];
         if[0=count f; :0#.qetl.plant.shape `exec_benchmark_fit];
         c:.qpipe.job.hdb_exec_benchmark_fit_backfill.content[s;p`t;fit_to;f];
         id:.qetl.snapshot.id_of[.qpipe.transform.exec_benchmark.model_kind;c];
         `.qpipe.job.hdb_exec_benchmark_fit_backfill.fitted set (.qpipe.job.hdb_exec_benchmark_fit_backfill.fitted),(enlist id)!enlist -8!c;
-        ([] time:enlist `timestamp$ws; sym:enlist s; fit_from:enlist c`fit_from; fit_to:enlist fit_to; n_obs:enlist `long$f`nobs; rmse:enlist f`rmse; r2:enlist f`r2; model_id:enlist id)}[rows;fill_orders;m;fit_to;ws];
+        ([] time:enlist `timestamp$ws; sym:enlist s; fit_from:enlist c`fit_from; fit_to:enlist fit_to; n_obs:enlist `long$f`nobs; rmse:enlist f`rmse; r2:enlist f`r2; model_id:enlist id)}[rows;fill_orders;m;fit_to;ws;decl];
     out:one each syms;
     $[count out; raze out; 0#.qetl.plant.shape `exec_benchmark_fit]}
 
@@ -107,15 +109,15 @@
 
 \d .
 
-/ A day of the fixture's fills is fitted on: X, with a sigma and a volume declared by the test that runs it - the model's inputs are a declaration. Without them a
-/ day has no rows, which the empty example holds (a fit's coefficients are digests in the snapshot and no literal of them belongs here: tests/q/test_hdb_exec_benchmark_fit_backfill.q
-/ holds the fit to the library's, and to a snapshot round trip).
+/ A day of the fixture's fills with NO declaration: the model's inputs are a declaration, and without one a day has no rows, which the example holds (with X
+/ declared, as the source's fixture declares it, a fit's coefficients are digests in the snapshot and no literal of them belongs here:
+/ tests/q/test_hdb_exec_benchmark_fit_backfill.q holds the fit to the library's, and to a snapshot round trip).
 .qetl.transform.define[`hdb_exec_benchmark_fit;`inputs`output`fn`examples!(
-    `executions`history_before`fill_orders`market_data!(.qetl.plant.columns[`executions;.qpipe.source.hdb_exec_benchmark_history.columns];.qetl.plant.columns[`executions;.qpipe.source.hdb_exec_benchmark_history.columns];.qpipe.transform.exec_benchmark.fill_orders_in;.qpipe.transform.exec_benchmark.books_in);
+    `executions`history_before`fill_orders`market_data`declared!(.qetl.plant.columns[`executions;.qpipe.source.hdb_exec_benchmark_history.columns];.qetl.plant.columns[`executions;.qpipe.source.hdb_exec_benchmark_history.columns];.qpipe.transform.exec_benchmark.fill_orders_in;.qpipe.transform.exec_benchmark.books_in;.qpipe.source.hdb_exec_benchmark_history.supporting`declared);
     .qetl.plant.shape `exec_benchmark_fit;
-    {[executions;history_before;fill_orders;market_data] .qpipe.job.hdb_exec_benchmark_fit_backfill.fits[executions;history_before;fill_orders;market_data]};
+    {[executions;history_before;fill_orders;market_data;declared] .qpipe.job.hdb_exec_benchmark_fit_backfill.fits[executions;history_before;fill_orders;market_data;declared]};
     enlist `inputs`expected!(
-        .qpipe.source.hdb_exec_benchmark_history.fixture[];
+        @[.qpipe.source.hdb_exec_benchmark_history.fixture[];`declared;0#];
         0#.qetl.plant.shape `exec_benchmark_fit))];
 
 .qetl.job.bounded.define[`hdb_exec_benchmark_fit_backfill;

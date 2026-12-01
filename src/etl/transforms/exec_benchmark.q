@@ -1,9 +1,10 @@
 / exec_benchmark.q - the one computation of the execution benchmark rows (.qpipe.transform.exec_benchmark, #3067).
 / .
-/ The live jobs (src/etl/streaming/exec_benchmark.q) and their bounded twins (src/etl/workers/) call the SAME two functions, `trade_rows` and
-/ `fill_rows`, so a trade the stack judged and the same trade re-judged from the HDB are one set of rows. This file does no benchmark
-/ arithmetic: it puts what the plant carries into the library's vocabulary (.qf.exec.bench_inputs), picks the benchmarks, and computes every
-/ value through .qf.exec.bench - the registry's one dispatcher - and records the row's level and the level it was judged at.
+/ The live jobs (src/etl/streaming/exec_benchmark_trades.q and exec_benchmark_fills.q) and their bounded twins (src/etl/workers/) call the
+/ SAME two functions, `trade_rows` and `fill_rows`, so a trade the stack judged and the same trade re-judged from the HDB are one set of rows.
+/ This file does no benchmark arithmetic: it puts what the plant carries into the library's vocabulary (.qf.exec.bench_inputs), picks the
+/ benchmarks, and computes every value through .qf.exec.bench - the registry's one dispatcher - and records the row's level and the level it
+/ was judged at.
 / .
 / WHAT IS PUBLISHED. One row per (feed; venue; sym; trade_id; benchmark): `val` in the unit the registry declares (.qf.exec.bench_measures), a
 / cost positive when it went against the trader. A benchmark a trade cannot support has NO row: a missing row is "no support", and nothing
@@ -50,6 +51,13 @@
 / fill's share is taken of. Declared by whoever deploys the job; a sym without both has no pretrade_cost.
 .qpipe.transform.exec_benchmark.sigmas:(`symbol$())!`float$()
 .qpipe.transform.exec_benchmark.volumes:(`symbol$())!`float$()
+
+/ The syms declared with both a sigma and a volume, and those two: what the fit's source (hdb_exec_benchmark_history) reads of this process.
+/ @return sym, sigma, volume; one row per sym with both, by sym
+/ @eg count .qpipe.transform.exec_benchmark.declared[]  ->  0
+.qpipe.transform.exec_benchmark.declared:{[]
+    s:asc (key .qpipe.transform.exec_benchmark.sigmas) inter key .qpipe.transform.exec_benchmark.volumes;
+    ([] sym:`symbol$s; sigma:`float$.qpipe.transform.exec_benchmark.sigmas s; volume:`float$.qpipe.transform.exec_benchmark.volumes s)}
 
 / The snapshot kind of a fitted pre-trade cost model, and how long a read of the snapshot store is trusted for.
 .qpipe.transform.exec_benchmark.model_kind:`exec_cost_model

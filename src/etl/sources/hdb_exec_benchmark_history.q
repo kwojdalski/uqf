@@ -6,6 +6,8 @@
 /   `fill_orders       the orders of all of those fills the HDB holds (OPTIONAL: see hdb_exec_benchmark_fills): the placement time a fit needs
 /   `market_data       the book at each placement, as the latest book of each venue at or before the instant, read where the partitions are memory-mapped
 /                      (.qetl.mapped): only the matched books come back, never a day of them
+/   `declared          the sigma and the volume declared for each sym in THIS process (.qpipe.transform.exec_benchmark.declared), not the HDB's: the
+/                      model's other inputs, read with the history so a fit is a function of what the source returned and the fixture can carry them
 / A flow whose HDB holds no `fill_orders` has no fill with a placement time, so the fit has nothing to fit on and publishes no row: a fit made with no
 / placement would be a model of something else.
 / .
@@ -28,43 +30,43 @@
 / How many days a fit's history spans, the window's day included.
 .qpipe.source.hdb_exec_benchmark_history.days:3
 
-/ The supporting inputs: the days before the window, the orders of the fills, and the books at their placement.
-.qpipe.source.hdb_exec_benchmark_history.supporting:`history_before`fill_orders`market_data!(.qetl.plant.columns[`executions;.qpipe.source.hdb_exec_benchmark_history.columns];([] fill_id:(); parent_id:(); placed_time:`timestamp$(); liquidity:`symbol$());.qetl.plant.columns[`market_data;`source_time`sym`source`bid`ask`clock])
+/ The supporting inputs: the days before the window, the orders of the fills, the books at their placement, and the declarations.
+.qpipe.source.hdb_exec_benchmark_history.supporting:`history_before`fill_orders`market_data`declared!(.qetl.plant.columns[`executions;.qpipe.source.hdb_exec_benchmark_history.columns];([] fill_id:(); parent_id:(); placed_time:`timestamp$(); liquidity:`symbol$());.qetl.plant.columns[`market_data;`source_time`sym`source`bid`ask`clock];([] sym:`symbol$(); sigma:`float$(); volume:`float$()))
 
 .qpipe.source.hdb_exec_benchmark_history.tz:`UTC
 
 / The fills of [from_ts; to_ts) on the venue's clock, with enumerated symbols decoded on the HDB.
-/ @param h an open handle to the HDB
-/ @param range_from inclusive lower bound
-/ @param range_to exclusive upper bound
+/ What runs on the HDB: `query` sends it through .qetl.source.ipc, once for the window's day and once for the days before it.
+/ @param from_ts inclusive lower bound
+/ @param to_ts exclusive upper bound
 / @return the fills by source_time
 / @private
-.qpipe.source.hdb_exec_benchmark_history.read:{[h;range_from;range_to]
-    .qetl.source.ipc[h;{[from_ts;to_ts]
-        r:`source_time xasc select source_time, venue, sym, side, size, price, fill_id, clock from `executions
-            where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts, clock=`venue;
-        flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r
-      };range_from;range_to]}
+.qpipe.source.hdb_exec_benchmark_history.rows:{[from_ts;to_ts]
+    r:`source_time xasc select source_time, venue, sym, side, size, price, fill_id, clock from `executions
+        where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts, clock=`venue;
+    flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r}
 
-/ The window's day, the days before it, the orders of all of them, and the books at their placements.
+/ The window's day, the days before it, the orders of all of them, the books at their placements, and this process's declarations.
 / @param h an open handle to the HDB
 / @param range_from inclusive lower bound
 / @param range_to exclusive upper bound
-/ @return `executions`history_before`fill_orders`market_data!(...)
+/ @return `executions`history_before`fill_orders`market_data`declared!(...)
 .qpipe.source.hdb_exec_benchmark_history.query:{[h;range_from;range_to]
     back:(.qpipe.source.hdb_exec_benchmark_history.days-1)*1D;
-    day:.qpipe.source.hdb_exec_benchmark_history.read[h;range_from;range_to];
-    before:.qpipe.source.hdb_exec_benchmark_history.read[h;range_from-back;range_from];
+    day:.qetl.source.ipc[h;.qpipe.source.hdb_exec_benchmark_history.rows;range_from;range_to];
+    before:.qetl.source.ipc[h;.qpipe.source.hdb_exec_benchmark_history.rows;range_from-back;range_from];
     both:day,before;
-    none:`executions`history_before`fill_orders`market_data!(day;before;.qpipe.source.hdb_exec_benchmark_history.supporting`fill_orders;.qpipe.source.hdb_exec_benchmark_history.supporting`market_data);
+    declared:.qpipe.transform.exec_benchmark.declared[];
+    none:`executions`history_before`fill_orders`market_data`declared!(day;before;.qpipe.source.hdb_exec_benchmark_history.supporting`fill_orders;.qpipe.source.hdb_exec_benchmark_history.supporting`market_data;declared);
     if[0=count both; :none];
     fo:.qpipe.transform.exec_benchmark.read_fill_orders[h;range_from-back;range_to;both`fill_id];
     if[0=count fo; :none];
     keys_:`$fo`fill_id;
     found:.qf.exec.bench_lookup[keys_;fo`placed_time;`$both`fill_id];
-    probes:distinct select sym, time from ([] sym:both`sym; time:found) where not null time;
+    placed:where not null found;
+    probes:distinct ([] sym:(both`sym) placed; time:found placed);
     books:.qpipe.transform.exec_benchmark.books_at[h;probes`sym;probes`time;`timespan$();0#([] sym:`symbol$(); time:`timestamp$());(range_from-back)-.qpipe.transform.exec_benchmark.reach_before[]];
-    `executions`history_before`fill_orders`market_data!(day;before;fo;books)}
+    `executions`history_before`fill_orders`market_data`declared!(day;before;fo;books;declared)}
 
 / The instant through which the HDB holds the fills: its newest fill's source stamp, -0Wp when it holds none.
 / @param h an open handle to the HDB
@@ -92,7 +94,7 @@
     impact:0.003*sqrt size;
     paid:(0.5*spread)+impact;
     price:100f+wiggle+(s*paid);
-    ([] source_time:t; venue:n#`V1; sym:n#`X; side:s; size:size; price:price; fill_id:{"h",string x} each `long$(t-2026.09.16D00:00:00)%1000000000; clock:n#`venue)}
+    ([] source_time:t; venue:n#`V1; sym:n#`X; side:s; size:size; price:price; fill_id:{"hf",string x} each `long$(t-2026.09.16D00:00:00)%1000000000; clock:n#`venue)}
 
 / The orders of a day's fills: placed three seconds before.
 / @param day_fills a day's fills
@@ -115,14 +117,15 @@
     half:0.005*scale;
     ([] source_time:t; sym:n#`X; source:n#`V1; bid:mid-half; ask:mid+half; clock:n#`venue)}
 
-/ What query returns for the fixture: the window's day (2026.09.17), the day before and their orders and books.
-/ @return `executions`history_before`fill_orders`market_data!(...)
-/ @eg key .qpipe.source.hdb_exec_benchmark_history.fixture[]  ->  `executions`history_before`fill_orders`market_data
+/ What query returns for the fixture: the window's day (2026.09.17), the day before, their orders and books, and a sigma and a volume declared for X.
+/ @return `executions`history_before`fill_orders`market_data`declared!(...)
+/ @eg key .qpipe.source.hdb_exec_benchmark_history.fixture[]  ->  `executions`history_before`fill_orders`market_data`declared
 .qpipe.source.hdb_exec_benchmark_history.fixture:{[]
     d:.qpipe.source.hdb_exec_benchmark_history.day 2026.09.17D00:00:00;
     b:.qpipe.source.hdb_exec_benchmark_history.day 2026.09.16D00:00:00;
     books:.qpipe.source.hdb_exec_benchmark_history.books 2026.09.16D00:00:00;
-    `executions`history_before`fill_orders`market_data!(d;b;(.qpipe.source.hdb_exec_benchmark_history.orders b),.qpipe.source.hdb_exec_benchmark_history.orders d;books,.qpipe.source.hdb_exec_benchmark_history.books 2026.09.17D00:00:00)}
+    declared:([] sym:enlist `X; sigma:enlist 0.002; volume:enlist 1000f);
+    `executions`history_before`fill_orders`market_data`declared!(d;b;(.qpipe.source.hdb_exec_benchmark_history.orders b),.qpipe.source.hdb_exec_benchmark_history.orders d;books,.qpipe.source.hdb_exec_benchmark_history.books 2026.09.17D00:00:00;declared)}
 
 .qetl.source.define[.qpipe.source.hdb_exec_benchmark_history.source_name;
     `source`table_name`time_column`row_key`columns`types`query`fixture`tz`supporting`complete_through!

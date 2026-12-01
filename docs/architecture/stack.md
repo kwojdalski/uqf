@@ -10,15 +10,17 @@ uqf's own additions (`fxfeed1`, `fxorderbookfeed1`, `widefeed1`, `cross1`,
 `last_value1`, `exec_bars1`, `crypto_book_1s1`, `order_quality1`, `fxmarkout1`,
 `fxmarkoutwide1`, `order_outcomes1`, `book_liquidity_1m1`, `demo_deals_feed1`,
 `crypto_trade_markout1`, `reference_price1`, `flow_segment_live1`,
-`flow_segment_stats1`), and seventeen bounded backfill processes
-(`deals_backfill1`, `events_backfill1`, `upstream_backfill1`,
-`duckdb_deals_backfill1`, `hdb_transfer_backfill1`, `hdb_exec_bars_backfill1`,
-`hdb_crypto_book_backfill1`, `hdb_order_quality_backfill1`,
-`hdb_book_liquidity_1m_backfill1`, `hdb_fx_markouts_backfill1`,
-`hdb_fx_markout_wide_backfill1`, `hdb_crypto_markout_backfill1`,
-`eq_fills_backfill1`, `hdb_crypto_trade_markout_backfill1`,
-`hdb_flow_segment_backfill1`, `hdb_reference_price_backfill1`,
-`hdb_flow_segment_stats_backfill1`). Declared is not the same as running here -
+`flow_segment_stats1`, `exec_benchmark_trades1`, `exec_benchmark_fills1`), and
+twenty bounded backfill processes (`deals_backfill1`, `events_backfill1`,
+`upstream_backfill1`, `duckdb_deals_backfill1`, `hdb_transfer_backfill1`,
+`hdb_exec_bars_backfill1`, `hdb_crypto_book_backfill1`,
+`hdb_order_quality_backfill1`, `hdb_book_liquidity_1m_backfill1`,
+`hdb_fx_markouts_backfill1`, `hdb_fx_markout_wide_backfill1`,
+`hdb_crypto_markout_backfill1`, `eq_fills_backfill1`,
+`hdb_crypto_trade_markout_backfill1`, `hdb_flow_segment_backfill1`,
+`hdb_reference_price_backfill1`, `hdb_flow_segment_stats_backfill1`,
+`hdb_exec_benchmark_trades_backfill1`, `hdb_exec_benchmark_fills_backfill1`,
+`hdb_exec_benchmark_fit_backfill1`). Declared is not the same as running here -
 see [what starts with the stack](#what-starts-and-why-not-all-of-it).
 
 Five more processes exist only when a sidecar bundle is installed, because each
@@ -186,6 +188,18 @@ the `crypto` runtime has it. `flow_segment_stats1` (#3061) rolls its complete
 rows into `flow_segment_stats`, five-minute bars of each segment's share by
 model, venue and sym, and `hdb_flow_segment_stats_backfill1` is its bounded twin
 over the HDB's `flow_segment`. Both on demand, in no profile.
+
+`exec_benchmark_trades1` and `exec_benchmark_fills1` publish `exec_benchmark`
+(#3067): every benchmark of the registry `.qf.exec.bench_measures` that reads
+only the books - mid at the trade, spread capture, best venue, consolidated mid
+and the reversion - one row per trade and benchmark, judged once the books have
+reached the trade's longest horizon. The first judges the public prints in
+`crypto_public_trades`, the second our own fills in `executions`, both against
+`market_data`, told apart by `feed`. `hdb_exec_benchmark_trades_backfill1` and
+`hdb_exec_benchmark_fills_backfill1` are their bounded twins over the HDB (the
+fills' twin also judges the fill- and parent-level benchmarks where the HDB
+holds the orders), and `hdb_exec_benchmark_fit_backfill1` fits the pre-trade
+cost model daily for the fills to be judged by. All on demand, in no profile.
 
 `reference_price1` publishes `reference_price` (#3009): for every definition
 declared with `.qetl.refprice.define`, one row per instant its time-regime rules

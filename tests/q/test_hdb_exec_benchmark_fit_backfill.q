@@ -117,10 +117,20 @@
     .qunit.assertTrue[0<count select from r2 where benchmark=`mid_at_trade;"though the market benchmarks are judged all the same"]};
 
 .qt.qpipe.job.hdb_exec_benchmark_fit_backfill.test_a_sym_without_a_declared_sigma_and_volume_is_not_fitted:{[t]
+    f:.qpipe.source.hdb_exec_benchmark_history.fixture[];
+    .qunit.assertEquals[count .qpipe.job.hdb_exec_benchmark_fit_backfill.fits[f`executions;f`history_before;f`fill_orders;f`market_data;0#f`declared];0;
+        "the model's inputs are a declaration: with none there is no fit, and no default stands in"];
+    / the source reads this process's declarations: a sigma with no volume is not one
     `.qpipe.transform.exec_benchmark.volumes set (`symbol$())!`float$();
-    r:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.fit_day[];
-    .qunit.assertEquals[count r 1;0;"the model's inputs are a declaration: with no volume there is no fit, and no default stands in"];
-    .qunit.assertEquals[(r 0)`state;`completed;"and the run goes on"]};
+    .qunit.assertEquals[.qpipe.transform.exec_benchmark.declared[];.qpipe.source.hdb_exec_benchmark_history.supporting`declared;"X has a sigma and no volume, so it is not declared"];
+    r:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.with_hdb {.qpipe.source.hdb_exec_benchmark_history.query[.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.hdb;.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day;.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day+1D]};
+    .qunit.assertEquals[(count r`executions;count r`declared);(300;0);"the query reads the fills and no declaration"];
+    .qunit.assertEquals[count .qpipe.job.hdb_exec_benchmark_fit_backfill.fits[r`executions;r`history_before;r`fill_orders;r`market_data;r`declared];0;"so nothing is fitted"]};
+
+.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.test_the_declarations_are_the_syms_with_both_a_sigma_and_a_volume:{[t]
+    `.qpipe.transform.exec_benchmark.sigmas set `X`Y!0.002 0.003;
+    `.qpipe.transform.exec_benchmark.volumes set `Z`X!5 1000f;
+    .qunit.assertEquals[.qpipe.transform.exec_benchmark.declared[];([] sym:enlist `X; sigma:enlist 0.002; volume:enlist 1000f);"X has both; Y only a sigma, Z only a volume"]};
 
 .qt.qpipe.job.hdb_exec_benchmark_fit_backfill.test_rerunning_a_day_replaces_its_rows_and_stores_no_second_snapshot:{[t]
     .qt.qpipe.job.hdb_exec_benchmark_fit_backfill.fit_day[];
@@ -132,12 +142,12 @@
 
 .qt.qpipe.job.hdb_exec_benchmark_fit_backfill.test_too_few_fills_or_a_constant_spread_leave_the_key_without_a_fit_and_do_not_stop_the_run:{[t]
     f:.qpipe.source.hdb_exec_benchmark_history.fixture[];
-    few:.qpipe.job.hdb_exec_benchmark_fit_backfill.fits[10#f`executions;0#f`history_before;f`fill_orders;f`market_data];
+    few:.qpipe.job.hdb_exec_benchmark_fit_backfill.fits[10#f`executions;0#f`history_before;f`fill_orders;f`market_data;f`declared];
     .qunit.assertEquals[count few;0;"ten fills are below the library's minimum, refused by name"];
     flat:update bid:99.99, ask:100.01 from f`market_data;
-    r:.qpipe.job.hdb_exec_benchmark_fit_backfill.fits[f`executions;f`history_before;f`fill_orders;flat];
+    r:.qpipe.job.hdb_exec_benchmark_fit_backfill.fits[f`executions;f`history_before;f`fill_orders;flat;f`declared];
     .qunit.assertEquals[count r;0;"a spread that never changes cannot be fitted: the features are collinear, refused by name, and the run goes on"];
-    nobody:.qpipe.job.hdb_exec_benchmark_fit_backfill.fits[f`executions;f`history_before;0#f`fill_orders;f`market_data];
+    nobody:.qpipe.job.hdb_exec_benchmark_fit_backfill.fits[f`executions;f`history_before;0#f`fill_orders;f`market_data;f`declared];
     .qunit.assertEquals[count nobody;0;"no placement, no fit: a flow without orders has nothing to fit"]};
 
 .qt.qpipe.job.hdb_exec_benchmark_fit_backfill.test_the_check_refuses_rows_naming_a_snapshot_nobody_stored:{[t]
@@ -168,11 +178,11 @@
     r:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.with_hdb {.qpipe.source.hdb_exec_benchmark_history.query[.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.hdb;(.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day);.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day+1D]};
     f:.qpipe.source.hdb_exec_benchmark_history.fixture[];
     .qunit.assertEquals[(count r`executions;count r`history_before;count r`fill_orders);(300;300;600);"the day, the day before it, and every order"];
-    .qunit.assertTrue[.qetl.source.validate[`hdb_exec_benchmark_history;r];"all four inputs in their contracts' shape"];
+    .qunit.assertTrue[.qetl.source.validate[`hdb_exec_benchmark_history;r];"all five inputs in their contracts' shape"];
     .qunit.assertTrue[((count r`market_data)>0) and (count r`market_data)<=count f`market_data;"books: those at the placements, no more than the HDB holds"];
     / fitted on what the query read, the fit is the one the source's own fixture gives
-    from_query:.qpipe.job.hdb_exec_benchmark_fit_backfill.fits[r`executions;r`history_before;r`fill_orders;r`market_data];
-    from_fixture:.qpipe.job.hdb_exec_benchmark_fit_backfill.fits[f`executions;f`history_before;f`fill_orders;f`market_data];
+    from_query:.qpipe.job.hdb_exec_benchmark_fit_backfill.fits[r`executions;r`history_before;r`fill_orders;r`market_data;r`declared];
+    from_fixture:.qpipe.job.hdb_exec_benchmark_fit_backfill.fits[f`executions;f`history_before;f`fill_orders;f`market_data;f`declared];
     .qunit.assertEquals[count from_query;1;"X is fitted"];
     .qt.support.assertApprox[(first from_query`rmse;first from_query`r2;first from_query`n_obs);(first from_fixture`rmse;first from_fixture`r2;first from_fixture`n_obs);1e-9;"the books the query read are the ones the fit needs"];
     none:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.with_hdb {.qpipe.source.hdb_exec_benchmark_history.query[.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.hdb;2026.10.17D00:00:00;2026.10.18D00:00:00]};
@@ -183,10 +193,11 @@
         .qpipe.source.hdb_exec_benchmark_history.query[.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.hdb;.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day;.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day+1D]};
     r:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.with_hdb no_orders;
     .qunit.assertEquals[(count r`executions;count r`fill_orders;count r`market_data);(300;0;0);"fills with no order have no placement to read a book at"];
-    .qunit.assertEquals[count .qpipe.job.hdb_exec_benchmark_fit_backfill.fits[r`executions;r`history_before;r`fill_orders;r`market_data];0;"and nothing is fitted"];
+    .qunit.assertEquals[count .qpipe.job.hdb_exec_benchmark_fit_backfill.fits[r`executions;r`history_before;r`fill_orders;r`market_data;r`declared];0;"and nothing is fitted"];
     .qunit.assertEquals[.qpipe.source.hdb_exec_benchmark_history.complete_through[{2026.09.17D10:00:25}];2026.09.17D10:00:25;"complete through the newest fill the HDB holds"]};
 
 .qt.qpipe.job.hdb_exec_benchmark_fit_backfill.test_the_facts_count_the_fits_syms_and_fills:{[t]
-    r:.qpipe.job.hdb_exec_benchmark_fit_backfill.fits[(.qpipe.source.hdb_exec_benchmark_history.fixture[])`executions;(.qpipe.source.hdb_exec_benchmark_history.fixture[])`history_before;(.qpipe.source.hdb_exec_benchmark_history.fixture[])`fill_orders;(.qpipe.source.hdb_exec_benchmark_history.fixture[])`market_data];
+    f:.qpipe.source.hdb_exec_benchmark_history.fixture[];
+    r:.qpipe.job.hdb_exec_benchmark_fit_backfill.fits[f`executions;f`history_before;f`fill_orders;f`market_data;f`declared];
     .qunit.assertEquals[.qpipe.job.hdb_exec_benchmark_fit_backfill.facts r;`fits`syms`fills!(1;1;600);"one fit of one sym on six hundred fills"];
     .qunit.assertEquals[.qpipe.job.hdb_exec_benchmark_fit_backfill.facts 0#r;(enlist `span)!enlist "empty window";"and an empty window says so"]};

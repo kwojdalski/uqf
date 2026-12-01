@@ -50,10 +50,12 @@ WORKERS = (
     "hdb_exec_benchmark_fit_backfill",
 )
 
-#: What `uqs job remove` leaves, deleted by hand: the live jobs' one file, the shared transform, the
-#: sources the workers shared (the first worker's own goes with it), the tests, notebook and guide.
+#: What `uqs job remove` leaves, deleted by hand: the two live jobs' files, the shared transform,
+#: the sources the workers shared (the first worker's own goes with it), the tests, notebook and
+#: guide.
 FEATURE_FILES = (
-    "src/etl/streaming/exec_benchmark.q",
+    "src/etl/streaming/exec_benchmark_trades.q",
+    "src/etl/streaming/exec_benchmark_fills.q",
     "src/etl/transforms/exec_benchmark.q",
     "src/etl/sources/hdb_exec_benchmark_*.q",
     "tests/q/test_exec_benchmark.q",
