@@ -196,7 +196,7 @@ def sample(
         return doc
 
     dst.mkdir(exist_ok=True)
-    _write_lock(paths, q, env, "acquire", locked)
+    _write_lock(paths, q, env, "acquire", locked, op="uqs data sample")
     stage: Path | None = None
     moved: list[dict[str, Any]] = []
     try:

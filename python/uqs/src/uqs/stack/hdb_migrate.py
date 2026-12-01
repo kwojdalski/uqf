@@ -33,9 +33,15 @@ from uqs.stack.hdb_types import declared_schema
 
 STAGE_SCRIPT = Path("hdb") / "stage_migration.q"
 LOCK_SCRIPT = Path("hdb") / "lock.q"
+#: An acquire's wait meaning "as long as a q writer waits" (.qetl.io.hdb_lock_wait), read by q.
+WRITER_WAIT = "writer"
 #: What LOCK_SCRIPT loads, relative to its working directory (the checkout):
-#: the lock protocol and the HDB lock path, and nothing else.
-LOCK_MODULES = ("src/etl/core/backfill_state.q", "src/etl/core/io_hdb.q")
+#: the lock protocol, what a wait reports, and the HDB lock path, and nothing else.
+LOCK_MODULES = (
+    "src/etl/core/backfill_state.q",
+    "src/etl/core/lock_wait.q",
+    "src/etl/core/io_hdb.q",
+)
 _NAME = re.compile(r"^[a-z_][a-z_0-9]*$")
 
 
@@ -74,37 +80,76 @@ def _exchange(left: Path, right: Path) -> None:
         raise UqsError(f"atomic HDB partition exchange failed: {os.strerror(err)}")
 
 
+#: The prefix scripts/hdb/lock.q gives every line it writes to stderr.
+LOCK_SAID = "hdb_lock: "
+#: The phrases of take_lock_at's wait reports (.qetl.job.bounded.state.lock_wait_text) passed on as
+#: they come; a refusal is not among them, and is reported once, by _write_lock's error.
+LOCK_WAIT_PHRASES = ("waiting for a lock", "took the lock after waiting", "gave up waiting")
+
+
 def _run_lock_script(
-    paths: UqsPaths, q: Path, env: dict[str, str], action: str, code: Path, hdb: Path
+    paths: UqsPaths,
+    q: Path,
+    env: dict[str, str],
+    action: str,
+    code: Path,
+    hdb: Path,
+    *,
+    wait_s: int | str = 0,
+    op: str = "",
 ) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [
-            str(q),
-            str(paths.scripts_dir / LOCK_SCRIPT),
-            action,
-            str(hdb.absolute()),
-            str(os.getpid()),
-        ],
-        capture_output=True,
+    """Run LOCK_SCRIPT. A wait's reports go on to stderr as they come (#3076): an
+    acquire behind another writer says so at once, then every heartbeat, rather
+    than sitting silent for the whole wait."""
+    argv = [
+        str(q),
+        str(paths.scripts_dir / LOCK_SCRIPT),
+        action,
+        str(hdb.absolute()),
+        str(os.getpid()),
+    ]
+    if action == "acquire":
+        argv += [str(wait_s), op or "uqs"]
+    proc = subprocess.Popen(
+        argv,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
-        check=False,
         cwd=code,
         env=env,
         stdin=subprocess.DEVNULL,
-        timeout=120,
     )
+    assert proc.stdout is not None and proc.stderr is not None
+    said: list[str] = []
+    for line in proc.stderr:
+        said.append(line)
+        if line.startswith(LOCK_SAID) and any(p in line for p in LOCK_WAIT_PHRASES):
+            print(line.rstrip("\n"), file=sys.stderr, flush=True)
+    out = proc.stdout.read()
+    return subprocess.CompletedProcess(argv, proc.wait(timeout=120), out, "".join(said))
 
 
 def _write_lock(
-    paths: UqsPaths, q: Path, env: dict[str, str], action: str, hdb: Path | None = None
+    paths: UqsPaths,
+    q: Path,
+    env: dict[str, str],
+    action: str,
+    hdb: Path | None = None,
+    *,
+    wait_s: int | str = 0,
+    op: str = "",
 ) -> str:
     """Acquire or release the HDB root's write lock through q, for this pid.
 
     The root is passed as the writers are given it (KDBHDB), made absolute but
     not resolved: .qetl.io.hdb_lock computes the path, so both sides agree.
-    `hdb` is a root named by --hdb; None, this runtime's.
+    `hdb` is a root named by --hdb; None, this runtime's. An acquire waits up to
+    `wait_s` seconds for a live holder - WRITER_WAIT: as long as a backfill's
+    write waits - and records `op` as what holds the lock.
     """
-    result = _run_lock_script(paths, q, env, action, paths.repo_root, hdb or paths.hdb_dir)
+    result = _run_lock_script(
+        paths, q, env, action, paths.repo_root, hdb or paths.hdb_dir, wait_s=wait_s, op=op
+    )
     tag = "LOCKED|" if action == "acquire" else "RELEASED|"
     lines = [line for line in result.stdout.splitlines() if line.startswith(tag)]
     if result.returncode != 0 or len(lines) != 1:
@@ -255,7 +300,7 @@ def migrate(
         rows = _run_stage(paths, q, env, root, partition, table, Path("-"), "check", renames, casts)
         return f"would migrate {description}; {rows} row(s); pass --apply after stopping the stack"
 
-    _write_lock(paths, q, env, "acquire", given)
+    _write_lock(paths, q, env, "acquire", given, op="uqs data migrate")
 
     stage_root: Path | None = None
     swapped = False

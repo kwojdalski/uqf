@@ -149,16 +149,17 @@ def declaration(schema_text: str, table: str | None, declared: set[str]) -> Iter
 
 
 @contextlib.contextmanager
-def write_lock(paths: UqsPaths) -> Iterator[None]:
+def write_lock(paths: UqsPaths, *, wait_s: int | str = 0, op: str = "uqs") -> Iterator[None]:
     """Hold the runtime's HDB write lock while a change is written: the lock
-    uqf's own writers (a backfill, `uqs data migrate`) take, so one that is
-    running refuses this - and this refuses while one runs. TorQ's own end of
-    day does not take it."""
+    uqf's own writers (a backfill, `uqs data migrate`) take. With `wait_s` 0 one
+    that is running refuses this; otherwise this waits for it up to `wait_s`
+    seconds, reporting the wait as it goes (#3076). `op` is recorded as the
+    holder's operation. TorQ's own end of day does not take it."""
     env = with_interpreter(paths)
     q = q_interpreter(env)
     if q is None:
         raise UqsError("taking the HDB write lock needs q; set QCMD")
-    hdb_migrate._write_lock(paths, q, env, "acquire")
+    hdb_migrate._write_lock(paths, q, env, "acquire", wait_s=wait_s, op=op)
     try:
         yield
     finally:

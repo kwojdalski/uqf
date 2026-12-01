@@ -112,7 +112,7 @@
 / @return the owner file's path
 / @eg .qetl.job.bounded.state.write_owner_as["/tmp/x.lock";.z.i]
 .qetl.job.bounded.state.write_owner_as:{[path;pid]
-    (hsym `$.qetl.job.bounded.state.owner_file[path]) 0: enlist .j.j `pid`started`host`pid_space!("j"$pid;.z.p;string .z.h;.qetl.job.bounded.state.pid_space);
+    (hsym `$.qetl.job.bounded.state.owner_file[path]) 0: enlist .j.j `pid`started`host`pid_space`op!("j"$pid;.z.p;string .z.h;.qetl.job.bounded.state.pid_space;@[{.qetl.job.bounded.state.holder_op[]};::;""]);
     .qetl.job.bounded.state.owner_file[path]}
 
 / The holder recorded inside a lock, or () when there is none to read.
@@ -332,7 +332,7 @@
     "pid ",string["j"$o`pid],
         $[`host in key o; " on ",o`host; ""],
         $[.qetl.job.bounded.state.foreign_pid_space[o]; " in another pid space (",o[`pid_space],")"; ""],
-        $[`started in key o; ", started ",o`started; ""]}
+        $[`started in key o; ", started ",o`started; ""],$[`op in key o; $[count o`op; " (",o[`op],")"; ""]; ""]}
 
 / Take an exclusive single-instance lock, or refuse to start
 / .
@@ -453,7 +453,7 @@
 / @throws error when the lock cannot be taken within wait
 / @eg .qetl.job.bounded.state.release_lock_at[;.z.i] .qetl.job.bounded.state.take_lock_at["/tmp/uqf_eg_take.lock";0D00:00:01;.z.i]  ->  1b
 .qetl.job.bounded.state.take_lock_at:{[path;wait;pid]
-    deadline:.z.p+wait;
+    w:(.z.p;.z.p+wait;0Np); / started, deadline, last report: a wait is reported by lock_wait.q, when loaded (#3076)
     while[0<>.qetl.job.bounded.state.try_take[path;pid];
         / Same staleness rule acquire_lock uses, and it matters MORE here.
         / This mutex is SHARED, so one process dying mid-write used to wedge
@@ -467,12 +467,14 @@
         / `.break` left by a breaker killed between its mkdir and its owner
         / write - otherwise spun here forever at full CPU, ignoring wait (#2434).
         if[not broke;
-            if[.z.p>deadline;
+            if[.z.p>w 1; .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`timed_out;path;w);::];
                 '"with_file_lock: could not take the lock at ",path," within ",
                  string[wait]," - held by ",(.qetl.job.bounded.state.owner_desc[path]),
                  $[stale; ", which is gone, but the lock could not be broken (is ",path,".break left behind?)";
                      ", which is still running"]];
+            w:.[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`waiting;path;w);w];
             system"sleep 0.01"]];
+    .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`took;path;w);::];
     / The holder was recorded by try_take, in the same atomic step as the lock,
     / so a lock left by a dead process can be broken by the next process to
     / want it rather than waited on - and is never left with no holder (#2679).

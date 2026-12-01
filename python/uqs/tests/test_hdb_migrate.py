@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import signal
 import subprocess
 import sys
+import threading
 from datetime import date
 from pathlib import Path
 
@@ -461,14 +463,14 @@ def test_reset_empty_rechecks_emptiness_under_the_lock(empty_hdb, q_binary, monk
     root = empty_hdb.hdb_dir
     acquire = hdb_migrate._write_lock
 
-    def populate_then_lock(paths, q, env, action, *rest):
+    def populate_then_lock(paths, q, env, action, *rest, **kw):
         if action == "acquire":
             _write_q(
                 root,
                 q_binary,
                 "d:.Q.par[root;2026.01.01;`trade]; (` sv d,`px) set enlist 5j;",
             )
-        return acquire(paths, q, env, action, *rest)
+        return acquire(paths, q, env, action, *rest, **kw)
 
     monkeypatch.setattr(hdb_migrate, "_write_lock", populate_then_lock)
     with pytest.raises(UqsError, match="populated column.*px"):
@@ -576,3 +578,41 @@ def test_json_without_yes_apply_is_refused(migrating, terminal, monkeypatch):
 def test_apply_yes_migrates_without_asking(migrating):
     assert _migrate("--apply", "--yes").exit_code == 0
     assert migrating == [True]
+
+
+def test_an_acquire_that_waits_reports_the_wait_and_records_its_operation(hdb, q_binary, capsys):
+    """A uqs acquire given a wait sits behind a live holder saying so (#3076), then
+    takes the lock once the holder is gone, recording the operation it names."""
+    q, env = q_binary
+    holder = subprocess.Popen(["sleep", "3"])
+    # reaped as it ends: an unreaped child is a zombie, which still answers as a live pid
+    threading.Thread(target=holder.wait, daemon=True).start()
+    try:
+        hdb_migrate._run_lock_script(
+            hdb, q, env, "acquire", hdb.repo_root, hdb.hdb_dir, wait_s=0, op="a holder"
+        )
+        # the planted lock names the sleeper, not this test, as its holder
+        lock = hdb.hdb_dir.with_name(hdb.hdb_dir.name + ".write.lock")
+        owner = json.loads((lock / "owner").read_text())
+        owner["pid"] = holder.pid
+        (lock / "owner").write_text(json.dumps(owner) + "\n")
+        hdb_migrate._write_lock(hdb, q, env, "acquire", wait_s=30, op="uqs data compress")
+    finally:
+        holder.kill()
+    said = capsys.readouterr().err
+    assert "hdb_lock: waiting for a lock another process holds" in said
+    assert f"pid {holder.pid}" in said and "(a holder)" in said
+    assert "hdb_lock: took the lock after waiting" in said
+    assert json.loads((lock / "owner").read_text())["op"] == "uqs data compress"
+    hdb_migrate._write_lock(hdb, q, env, "release")
+    assert not lock.exists()
+
+
+def test_an_acquire_without_a_wait_still_refuses_a_live_holder_at_once(hdb, q_binary):
+    q, env = q_binary
+    hdb_migrate._write_lock(hdb, q, env, "acquire", op="first")
+    try:
+        with pytest.raises(UqsError, match=r"write lock already held.*\(first\)"):
+            hdb_migrate._write_lock(hdb, q, env, "acquire", op="second")
+    finally:
+        hdb_migrate._write_lock(hdb, q, env, "release")
