@@ -10,51 +10,42 @@ stack](../guides/uqs.md).
 
 ## fxfeed1
 
-`src/etl/streaming/fx_feed.q` is a second, independent feed process publishing
-synthetic top-of-book quotes for `EURUSD`/`GBPUSD`/`USDJPY`/`AUDUSD`/`EURJPY` (a
-level that wanders around a fixed spot, shared with every other feed through
-`.qf.demo.level`, `+/-` 1 pip wide) into the same `quote` table the vendored
-`feed1` already writes equity quotes into - `sym` is just a symbol column, so FX
-pairs and equity tickers coexist in one table with no schema change. It's the
-concrete worked example for "how do I add a process that publishes rows".
+`src/etl/streaming/fx_feed.q` publishes synthetic top-of-book quotes for
+`EURUSD`/`GBPUSD`/`USDJPY`/`AUDUSD`/`EURJPY` (a level wandering around a fixed
+spot, shared with every other feed through `.qf.demo.level`, 1 pip wide) into
+the `quote` table the vendored `feed1` writes equity quotes into: `sym` is just
+a symbol column, so FX pairs and equity tickers coexist with no schema change.
+It is the worked example for "how do I add a process that publishes rows".
 
-**It is a declaration, not a process script.** Since #204 a feed says what it is
-and the framework does the rest: the job file declares its timer body and the
-table it publishes, `.qetl.job.stream.define` records that, and one generic
-runner - `scripts/processes/torq_stream.q` - is what TorQ actually starts. Which
-job a process runs is decided by its procname, so there is no per-feed script
-any more. The three things the job itself still owns:
+**It is a declaration, not a process script.** The job file declares its timer
+body and the table it publishes, `.qetl.job.stream.define` records that, and one
+generic runner, `scripts/processes/torq_stream.q`, is what TorQ starts; the
+procname decides which job runs. The job itself owns three things:
 
-1. build one row per pair as plain vectors (see the file's own comment on why
-   they must stay vectors, not dicts keyed by pair - a dict here silently
-   produces a `length` error on insert, the hard way to find out)
+1. build one row per pair as plain vectors (not dicts keyed by pair: a dict
+   silently produces a `length` error on insert)
 2. hand them to its own `publish`, which the runner wires to the tickerplant -
    the job never calls `.u.upd` or touches discovery itself
 3. declare `period` and `on_timer`, which is what makes it a feed rather than a
    subscriber
 
-To add your own: write a job file under `src/etl/streaming/` and register it
-with `.qetl.job.stream.define`. That is the whole registration - the process
-registry is read from the declaration, and a new process is given the next free
-port in `scripts/processes/process_ports.csv`. `uqs job new` scaffolds it; see
-[adding a pipeline](../guides/new-pipeline.md).
+To add your own, write a job file under `src/etl/streaming/` and register it
+with `.qetl.job.stream.define`: the process registry is read from the
+declaration, and a new process is given the next free port in
+`scripts/processes/process_ports.csv`. `uqs job new` scaffolds it; see [adding a
+pipeline](../guides/new-pipeline.md).
 
 ## fxorderbookfeed1
 
-`src/etl/streaming/fx_orderbook_feed.q` is a proof of concept for getting an
-actual on-disk kdb+ database, built with the TorQ Finance Starter Pack's own
-tickerplant/RDB/WDB/HDB machinery, seeded with a table shape uqf's *own* pricing
-code understands - rather than the vendored pack's generic `quote`/`trade`
-tables. It publishes synthetic depth-aware FX quotes (3 levels per side,
-level-0-first vectors) into a new `fx_orderbook` table:
+`src/etl/streaming/fx_orderbook_feed.q` publishes synthetic depth-aware FX
+quotes (3 levels per side, level-0-first vectors) into `fx_orderbook`:
 `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes - the shape
 `.qf.util.require_depth_quotes` checks, so its rows go to
 `.qf.mkt.cross_book_at` and the other depth functions as they are.
 
-Getting this table into a real, on-disk database took no changes to
-`rdb.q`/`wdb.q`/`hdb.q` at all - the vendored RDB's default `subscribeto:`
-`` ` `` already means "every table in the schema", and WDB writes down whatever
-the RDB has, so a brand new table only needs two things:
+A new table needs no change to `rdb.q`/`wdb.q`/`hdb.q`: the vendored RDB's
+default `subscribeto:` `` ` `` means "every table in the schema", and WDB writes
+down whatever the RDB has. It needs two things:
 
 1. **Schema** - `uqs.model.plant_schema._generated_schema_content()` appends the
    `fx_orderbook` table definition, written back from what q evaluated
@@ -64,8 +55,7 @@ the RDB has, so a brand new table only needs two things:
    `uqs.stack.procs._composed_rows()` repoints `stp1`'s `-schemafile` extras arg
    at that copy instead of the vendored file.
 2. **Feed** - the `fx_orderbook_feed` job itself, wired in as a process.csv row
-   exactly like `fxfeed1` (port offset `+24`), running under the shared
-   `torq_stream.q` runner.
+   exactly like `fxfeed1`, running under the shared `torq_stream.q` runner.
 
 ```
 uqs query \

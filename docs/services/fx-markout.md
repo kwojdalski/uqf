@@ -22,8 +22,6 @@ contract](../architecture/markout-contract.md)) with FX's between them.
 
 ## The two inputs
 
-Nothing new is invented: the existing contracts are sufficient.
-
   | Input         | Columns the calculation reads                                                                                               | Clock         |
   | ---           | ---                                                                                                                         | ---           |
   | `executions`  | `source_time`, `venue`, `sym`, `side` (+1 buy, -1 sell), `size`, `price`, `fill_id`, `clock`                                | `source_time` |
@@ -98,28 +96,18 @@ jobs and the `hdb_fx_markouts*` backfills score with the job spec's `max_age`
 value to their horizon declaration, so a source that stopped quoting neither
 sets a price nor is kept in the book history. A leg whose every source is older
 than that has no book, so the row is `unavailable` (see below). `0Wn` ("as of
-however old") is still accepted for a single-source site, but is not the
-default: with several sources it lets a source that went quiet set the best bid
-or ask indefinitely (#1410). The horizon then keeps the as-of history, one row
-per source before the oldest waiting fill, rather than a max_age window (#1480).
-A site with sparse cross-pair quoting declares a longer age in its spec.
+however old") is accepted for a single-source site but is not the default: with
+several sources it lets a source that went quiet set the best bid or ask
+indefinitely. The horizon then keeps the as-of history, one row per source
+before the oldest waiting fill, rather than a `max_age` window. A site with
+sparse cross-pair quoting declares a longer age in its spec.
 
-**Policy change (#1410), before and after.** A buy at 1.1001; source `a` quotes
-1.1000/1.1010 (mid 1.1005) every few seconds; source `s` quoted 1.1006/1.1008
-once, 20s before the execution, and has been silent since. Before: the reference
-is 1.1007 at every horizon (the stale `s` book wins both sides), markout +6
-pips, status `ok`, nothing flagged. After: the reference is 1.1005, markout +4
-pips. If `a` too had been silent past 5s, the leg is `unavailable` rather than
-priced at 1.1007. Pinned by
-`test_a_source_that_stopped_quoting_does_not_set_the_live_reference`,
-`test_the_bounded_twin_ignores_the_dead_source_as_the_live_job_does` (live
-equals bounded),
-`test_the_history_drops_the_dead_sources_book_once_nothing_can_need_it` and
-`test_both_markout_families_take_the_reference_age_from_one_definition`. Each
-leg is oriented by the route and chained; the reference is the mid of the chain.
-A best bid above the best ask across sources is not corrected: each source's own
-crossed book is refused by `market_data`'s publish check, and a cross-source
-cross is a market state, not bad data.
+Each leg is oriented by the route and chained; the reference is the mid of the
+chain. A best bid above the best ask across sources is not corrected: each
+source's own crossed book is refused by `market_data`'s publish check, and a
+cross-source cross is a market state, not bad data. The stale-source rule is
+pinned by `test_a_source_that_stopped_quoting_does_not_set_the_live_reference`
+and `test_the_bounded_twin_ignores_the_dead_source_as_the_live_job_does`.
 
 **Missing reference.** A leg with no book at the execution or the horizon gives
 a null reference and null allocations with status `unavailable`. The rows are
@@ -136,10 +124,6 @@ Executions that cannot be scored (no route for the instrument, a null identity
 or time, a side other than +1/-1, a price that is not positive and finite) are
 excluded, and `.qpipe.transform.fx_markout.unscoreable` names them with the
 reason; the live job's `keep` drops the same rows so a queue never holds one.
-
-**Not migrated.** `crypto_markout` keeps its own, different policy (a best mid
-in basis points). It is not rebuilt on this calculation, so its output is
-unchanged.
 
 ## Source adapters
 
@@ -245,44 +229,27 @@ is `remember` (a day, on the plant clock). Past that, a redelivery is a new
 execution and is scored and published again; the bounded twin's key makes that
 an idempotent replace in the HDB.
 
-## Moving to the contract's columns (#1935)
+## History before the contract's columns
 
-`fx_markout` and `fx_markout_wide` gained the contract's columns: `clock`,
-`price`, `quote_ccy`, `ref_t0`, `ref_t1`, `move`, `quote_amount`, `rate`,
-`rate_source`, `rate_sym`, `rate_time` and `report_amount`, plus FX's
-`pip_value` and `config_id` (below). The core columns keep their relative order;
-FX's own sit between them. Both workers declare `revision` 1, so every window is
-planned again under `<release>@r1` and the new columns are written.
+`hdb/fill.q` (the repair behind `uqs data check --apply`) adds each missing
+contract column to every older partition and derives what the stored rows
+already say: `clock` is `unknown` (no stored fill says whose clock it was scored
+on), `quote_ccy` is the pair's quote leg, `move` is `pips ÷ pip_factor`,
+`pip_value` is `size ÷ pip_factor`, `quote_amount` is `size × move`, and in the
+long table `price`, `ref_t0` and `ref_t1` are read off the `total` and
+`execution` rows. The rate columns and `report_amount` stay null: no rate was
+ever declared for a stored row. A refill replaces a window with rows that carry
+every column.
 
-History is filled, not recomputed. `hdb/fill.q` (the repair behind
-`uqs data check --apply`) adds each missing column to every partition and
-derives what the stored rows already say: `clock` is `unknown` (no stored fill
-says whose clock it was scored on), `quote_ccy` is the pair's quote leg, `move`
-is `pips ÷ pip_factor`, `pip_value` is `size ÷ pip_factor`, `quote_amount` is
-`size × move`, and in the long table `price`, `ref_t0` and `ref_t1` are read off
-the `total` and `execution` rows of the same `(execution, horizon)`. The rate
-columns and `report_amount` stay null: no rate was ever declared for a stored
-row. A refill under `revision` 1 replaces a window with rows that carry every
-column.
+## The configuration a row was produced under
 
-## The configuration a row was produced under (#1999)
-
-A row does not repeat `contract_version`, `rate_timing` or `report_ccy`. It
-carries `config_id`, and the write-once snapshot that id names holds those three
-with the horizons, `max_age`, the declared rates, the FX convention and
-tolerance and the revisions of the code and of the pair rules.
-`uqs data snapshot list --dataset fx_markout` lists them and
-`uqs data snapshot show ID` prints one. The jobs record their snapshot before
-they score, and a batch naming a snapshot that is not on disk is held, so a row
-is never visible without it. See [the markout
-contract](../architecture/markout-contract.md#configuration-snapshots).
-
-History written before snapshots held the three columns.
-`uqs data check --apply` (it asks first) records one legacy snapshot per
-distinct triple in each partition, writes `config_id` and drops the three
-columns; a partition older than the columns reads as contract version 1 with the
-rate timing and reporting currency unknown. The bootstrap fill never does this
-on its own.
+A row carries `config_id`; the write-once snapshot it names holds the horizons,
+`max_age`, the declared rates, the FX convention and tolerance and the revisions
+of the code and of the pair rules. `uqs data snapshot list --dataset fx_markout`
+lists them and `uqs data snapshot show ID` prints one. The jobs record their
+snapshot before they score, so a row is never visible without it. See [the
+markout contract](../architecture/markout-contract.md#configuration-snapshots),
+which also covers migrating older partitions.
 
 ## The bounded twins
 
@@ -312,32 +279,9 @@ fixture, each with its own status directory and destination HDB, and reads
 
 ## Memory
 
-A twin's memory grows with its executions, never with the market. `market_data`
-can run to tens of terabytes, and the twin does not select it into its heap: the
-as-of join runs where the partitions are memory-mapped and only the books the
-executions are priced against come back.
-
-- **Flat top of book.** Every `market_data` row carries `bid` and `ask`, the
-  level-0 sides as plain floats (`.qetl.plant.with_flat`, written by every
-  mapping), and `rid`, its position in the partition. The depth columns stay on
-  disk, mapped and untouched: no markout reads a ladder.
-- **Sorted for an on-disk `aj`.** A partition is sorted by `sym`, `source`,
-  `source_time` with `p#` on `sym`: uqf's own finish and TorQ's end-of-day sort
-  (`scripts/torqconfig/sort.csv`, with `scripts/processes/uqs_row_ids.q`
-  numbering the rows after it) both write it, and `uqs data compress --report`
-  names a partition that is not.
-- **One date at a time.** `.qetl.mapped.tob_at`, run by the process that maps
-  the partitions (hdb1 loads it), reads each date with
-  `select ... from market_data where date=d` - the date and nothing else, so
-  every column stays mapped - and `aj`s the executions' probes (each leg at the
-  execution and at each horizon) against it, then against the earlier dates for
-  a source that was quiet across midnight. The result, one row per distinct
-  matched book, is what comes back to the worker.
-- **The core checks, it never sorts.** `markout_core.calc` refuses a top of book
-  that is not sorted and attributed (`.qetl.mapped.require_arranged`);
-  `markout_core.score` arranges a small in-memory buffer first (the live job's),
-  and passes an arranged table - what a source reads - through untouched.
-
-`scripts/gates/check.py markout-mapped` refuses a markout file that selects
-`market_data` with a `where` beyond the date, or names a depth column.
-`docs/architecture/markout-memory.md` has the design and the measurements.
+A twin's memory grows with its executions, never with the market: `market_data`
+is read memory-mapped, one date at a time, and only the books the executions are
+priced against come back. `scripts/gates/check.py markout-mapped` refuses a
+markout file that selects `market_data` with a `where` beyond the date, or names
+a depth column. [Markouts and memory](../architecture/markout-memory.md) has the
+design and the measurements.

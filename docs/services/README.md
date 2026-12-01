@@ -85,13 +85,11 @@ profile and starts when named; needs `kafka_feed1`.
 
 **`flink_vwap1` · VWAP windows from Apache Flink** --- per-sym one-minute VWAP
 windows computed by a PyFlink job in the bundle's `flink_vwap_streamer.py`, each
-published once: a window Flink emits again is dropped on `(sym; window_end)`.
-Reads `flink_vwap_raw`, publishes `flink_vwap`. The q side is the
-`sidecars/flink` bundle, tied to one outside system and so not in the tree:
-`uqs job install sidecars/flink`, then `uqs start flink_vwap1` and
-`uqs connector start flink_vwap`, which needs `apache-flink` and Java. The
-connector is the bundle's too, installed with it: until the bundle is in, there
-is no `flink_vwap` connector.
+published once (a re-emitted window is dropped on `(sym; window_end)`). Reads
+`flink_vwap_raw`, publishes `flink_vwap`. The q side is the `sidecars/flink`
+bundle, not in the tree: `uqs job install sidecars/flink`, then
+`uqs start flink_vwap1` and `uqs connector start flink_vwap` (needs
+`apache-flink` and Java).
 
 ## Normalisers
 
@@ -108,13 +106,11 @@ which takes the FX books only. Profile `fx`. [Details](superbook.md)
 
 **`order_outcomes1` · every order source as one contract** --- normalizes each
 order source's status events onto `order_outcomes`: the source's own time, an
-identity scoped by source (`source` + `request_id`), a normalized outcome
-(`filled`, `rejected`, `cancelled`, `unresolved` or `unmapped`) and the book,
-product and venue where the source gives them (venue is never inferred). Today
-one source, `orders`; another is one declared `.qetl.transform` and an entry in
-its declaration. Unlike `executions` it keeps the rejects and cancels. Reads
-`orders`, publishes `order_outcomes`, which `order_quality1` reads. On demand,
-no profile. [Counting
+identity scoped by source, a normalized outcome (`filled`, `rejected`,
+`cancelled`, `unresolved` or `unmapped`) and the book, product and venue where
+the source gives them (venue is never inferred). Unlike `executions` it keeps
+the rejects and cancels. Reads `orders`, publishes `order_outcomes`, which
+`order_quality1` reads. On demand, no profile. [Counting
 policy](../reference/pipeline-declarations.md#order-outcome-contract-----order_outcomes)
 
 ## Analytics
@@ -164,22 +160,17 @@ no URL. On demand, no profile. See
 [pipeline-declarations](../reference/pipeline-declarations.md#sinks-----alert_sink).
 
 **`order_quality1` · rolling fill and reject rates** --- per book, over the last
-minute, five minutes and hour: how many requests, how many filled and rejected,
-and the two ratios, re-evaluated every five seconds from `order_outcomes`
-(`order_outcomes1`'s normalized order sources). A request counts once, at its
-latest terminal outcome, however many updates or redeliveries a source sends. A
-book quiet in a short window shows 0 orders and null ratios, not a rate of zero.
-A **rolling job** (`.qetl.job.stream.at_rolling`), so late orders amend it, it
-rolls across midnight and it rebuilds its window from the log on restart.
-Publishes `order_quality`. On demand, no profile (`fx` has no free plant slot);
-start it with `order_outcomes1`, which feeds it.
+minute, five minutes and hour: requests, fills, rejects and the two ratios,
+re-evaluated every five seconds from `order_outcomes`. A request counts once, at
+its latest terminal outcome; a quiet book shows 0 orders and null ratios. A
+**rolling job** (`.qetl.job.stream.at_rolling`). Publishes `order_quality`. On
+demand, no profile; start it with `order_outcomes1`, which feeds it.
 [Details](../reference/pipeline-declarations.md#rolling-window-job-----qetljobstreamrolling)
 
 **`last_value1` · the current price of every sym** --- the newest level-0 bid,
-ask and mid per sym from `market_data`, FX and crypto, as a published table. An
-older book never overwrites a newer one. Read the last row per sym for the one
-shared answer: `select by sym from last_value`, from the RDB or through the
-gateway. Publishes `last_value`. Profile `fx`; not in `uqs start`.
+ask and mid per sym from `market_data`, FX and crypto; an older book never
+overwrites a newer one. Read it with `select by sym from last_value`. Publishes
+`last_value`. Profile `fx`; not in `uqs start`.
 
 **`fxmarkout1` · normalized FX markouts, long** --- scores each execution of
 `executions` against `market_data` at -1s, 0, +1s and +10s: the markout, the
@@ -194,42 +185,29 @@ residual and the legs side by side. Publishes `fx_markout_wide`. On demand, not
 in a profile. [Details](fx-markout.md)
 
 **`crypto_trade_markout1` · markouts on public crypto trades** --- every trade a
-venue printed, not our fills: each is scored at the same horizons and against
-the same best mid across venues as `crypto_markout1`, with the aggressor as the
-side and no fee, in basis points. Reads `crypto_public_trades` (published by
-cryptorust's recorder with
-`uqs connector start crypto --trades-table crypto_public_trades`, or by
-`cryptomock1`) and `market_data`; publishes `crypto_trade_markout`. A trade with
-no reported aggressor gets status `unknown_side` and no figure; its twin
-`hdb_crypto_trade_markout_backfill1` refills a window from the HDB. Profile
-`crypto`. [Details](markouts.md)
+venue printed, not our fills, scored like `crypto_markout1` with the aggressor
+as the side and no fee. Reads `crypto_public_trades` and `market_data`;
+publishes `crypto_trade_markout`. A trade with no reported aggressor gets status
+`unknown_side` and no figure. Twin: `hdb_crypto_trade_markout_backfill1`.
+Profile `crypto`. [Details](markouts.md)
 
-**`reference_price1` · reference prices by time regime** --- Holds the books of
-each definition declared with `.qetl.refprice.define` and, every quarter second,
-publishes the prices that are final: one row per instant its rules produce
-(every book change, a clock-aligned grid, or the last change in each interval),
-with the rule and the definition's `config_id`. Reads `market_data`, publishes
-`reference_price`. On demand, in no profile.
+**`reference_price1` · reference prices by time regime** --- for each definition
+declared with `.qetl.refprice.define`, publishes one row per instant its rules
+produce a price for, with the rule and the definition's `config_id`. Reads
+`market_data`, publishes `reference_price`. On demand, in no profile.
 [Guide](../guides/reference-prices.md)
 
 **`flow_segment_live1` · flow segments, as markouts arrive** --- the live half
-of `hdb_flow_segment_backfill1`: reads `crypto_trade_markout` as it is published
-and gives each public trade a segment from the newest stored flow model, the
-nearest centroid over the horizons that have come in. Publishes
-`flow_segment_live` when a trade's segment is first known (never before its
-first priced horizon), when a later horizon or a newer model changes it, and
-when its curve completes, each row naming its `model_id` and `config_id`. Picks
-up a newer model with no restart; holds only the trades in flight. On demand, in
-no profile - the `crypto` runtime has it; it needs a model the batch worker (or
-a fit) has stored. [Guide](../guides/flow-segmentation.md)
+of `hdb_flow_segment_backfill1`: gives each public trade in
+`crypto_trade_markout` a segment from the newest stored flow model, publishing
+`flow_segment_live` when it is first known, changes, and completes. Picks up a
+newer model with no restart. On demand, in no profile; needs a stored model.
+[Guide](../guides/flow-segmentation.md)
 
-**`flow_segment_stats1` · flow segment statistics** --- reads
-`flow_segment_live` and rolls each complete row (a trade's whole curve) into
-five-minute bars of its source_time: per model and configuration, one row per
-segment, venue and sym with its entities, trades and notional, its share of the
-interval's notional and entities, and the mean confidence and curve end, peak
-and retain. Publishes `flow_segment_stats`, which `uqs segment show` reads back.
-On demand, in no profile: start it next to `flow_segment_live1`.
+**`flow_segment_stats1` · flow segment statistics** --- rolls each complete
+`flow_segment_live` row into five-minute bars per model, segment, venue and sym:
+trades, notional, shares and mean confidence. Publishes `flow_segment_stats`,
+which `uqs segment show` reads back. On demand, in no profile.
 [Guide](../guides/flow-segmentation.md)
 
 ## Backfills
@@ -265,14 +243,10 @@ example: `q scripts/examples/hdb_transfer_example.q` runs it end to end.
 [Details](../scaffolding/hdb-transfer.md)
 
 **`crypto_book_1s1` and `hdb_crypto_book_backfill1` · one-second book
-snapshots** --- the last book state per venue and sym per second, bucketed on
-the venue's `source_time` rather than the tickerplant's `time`. Reads
-`crypto_book`, publishes `crypto_book_1s`; a second with no update has no row
-(no forward fill). `crypto_book_1s1` is a bars job, a second closing half a
-second after it ends; the backfill rebuilds the same rows from the HDB's
-`crypto_book` with the same pick, replacing the live job's under
-`venue, sym, bar_start`. Profile `crypto`; not in `uqs start`. Start it with
-`uqs start crypto_book_1s1`; the worked example:
+snapshots** --- the last `crypto_book` state per venue and sym per second,
+bucketed on the venue's `source_time`; a second with no update has no row.
+Publishes `crypto_book_1s`; the backfill rebuilds it from the HDB. Profile
+`crypto`; not in `uqs start`. Worked example:
 `q scripts/examples/hdb_crypto_book_example.q`.
 
 **`hdb_fx_markouts_backfill1` · FX markouts from the HDB** --- re-derives
@@ -285,40 +259,26 @@ same, into `fx_markout_wide` under (venue; fill_id; horizon). Worked example of
 both: `q scripts/examples/hdb_fx_markouts_example.q`. [Details](fx-markout.md)
 
 **`hdb_order_quality_backfill1` · the rolling order-quality series, from the
-HDB** --- the bounded twin of `order_quality1`. For each aligned hour it reads
-the HDB's `orders` and the longest window's worth before it (`hdb_orders`
-source), runs them through the live pair's own adapter
-(`order_outcomes_from_orders`) and statistic (`order_quality`), and writes
-`order_quality` at every five-second grid point, replacing the live rows under
-`book, window, as_of`. `uqs job gaps order_quality` names it. An hour with no
-orders publishes nothing (a bounded worker runs no transform on an empty
-window); the live job would still publish identity rows after a quiet start.
-Worked example: `q scripts/examples/hdb_order_quality_example.q`.
+HDB** --- the bounded twin of `order_quality1`: recomputes `order_quality` from
+the HDB's `orders` through the live pair's own adapter and statistic, replacing
+the live rows under `book, window, as_of`. `uqs job gaps order_quality` names
+it. Worked example: `q scripts/examples/hdb_order_quality_example.q`.
 
 **`book_liquidity_1m1` and `hdb_book_liquidity_1m_backfill1` · one-minute FX
-book liquidity** --- per FX liquidity provider and requested size (1m, 5m, 10m),
-the minute's average sweep price, quantity actually available and full-fill
-ratio on each side, from `market_data`, bucketed on the book's `source_time`.
-The average is over book snapshots, each weighing the same, not over time; an
-empty side counts as zero quantity and a partial sweep is never full (see [the
-reference](../reference/book-liquidity.md)). Reads `market_data`, publishes
-`book_liquidity_1m`. `book_liquidity_1m1` is a bars job, a minute closing five
-seconds after it ends; the backfill rebuilds the same rows from the HDB's
-`market_data` with the same composition of the extracted transforms, replacing
-the live job's under `sym, source, settlement, category, req_size, bar_start`.
-In no profile and not in `uqs start` (the fx profile already uses every plant
-connection the community licence has): `uqs start book_liquidity_1m1` alongside
-a running `marketdata1`.
+book liquidity** --- per FX liquidity provider and requested size, the minute's
+average sweep price, available quantity and full-fill ratio on each side, from
+`market_data`, bucketed on the book's `source_time` ([the
+reference](../reference/book-liquidity.md)). The backfill rebuilds the same rows
+from the HDB. In no profile and not in `uqs start` (the fx profile already uses
+every plant connection the community licence has):
+`uqs start book_liquidity_1m1` alongside a running `marketdata1`.
 
 **`hdb_flow_segment_backfill1` · flow segmentation** --- groups each trade of
-`crypto_trade_markout` (the markouts of public trades) by how its markout curve
-behaves, into `flow_segment`. A window is assigned by a model fitted on the
-`fit_span` before it (k-means from lib/ml, k chosen by silhouette), never on the
-window itself; each row carries the segment, its label (informed, uninformed,
-fast_reverting, noise, mixed), the distance to the centroid, a confidence, and
-the ids of the fitted model and of the segmentation. A window with too little
-history to fit is held, not published empty. In no profile. Guide: [flow
-segmentation](../guides/flow-segmentation.md); worked example: notebook 9.
+`crypto_trade_markout` by how its markout curve behaves, into `flow_segment`,
+using a model fitted on the `fit_span` before the window, never on the window
+itself. A window with too little history to fit is held, not published empty. In
+no profile. Guide: [flow segmentation](../guides/flow-segmentation.md); worked
+example: notebook 9.
 
 **`hdb_reference_price_backfill1` · reference prices from the HDB** --- Computes
 the defined reference prices over a window from the HDB's `market_data` with the
@@ -327,9 +287,8 @@ wrote for the same instants. The way to recompute history under a changed
 definition. [Guide](../guides/reference-prices.md)
 
 **`hdb_flow_segment_stats_backfill1` · flow segment statistics from the HDB** ---
-re-derives `flow_segment_stats` for a past window from the HDB's `flow_segment`
-with the computation `flow_segment_stats1` applies live, replacing its cells
-under the cell's key; --from and --to are cut to the five-minute interval.
+re-derives `flow_segment_stats` for a past window from the HDB's `flow_segment`;
+`--from` and `--to` are cut to the five-minute interval.
 [Guide](../guides/flow-segmentation.md)
 
 ## Diagnostics
