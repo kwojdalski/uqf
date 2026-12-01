@@ -67,8 +67,8 @@ The RDB keeps serving, with two things wrong:
   since the roll went.
 - `\T` is still 0, so no query times out.
 
-Either restart the RDB, or put both right on it
-([`connecting.md`](connecting.md)):
+Either restart the RDB, or put both right on it (`uqs query rdb1`, see
+[`connecting.md`](connecting.md)):
 
 ```q
 .rdb.eodtabcount[.rdb.subtables except .rdb.ignorelist]:0

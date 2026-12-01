@@ -1,16 +1,14 @@
 # Attaching a job to an existing TorQ stack
 
-This page shows how to make a uqf job publish into a TorQ stack that this
-checkout did not start, and how to reverse it. The stack is a running fleet with
-its own tickerplant, rdb, wdb and hdb. For an external publisher that is not a q
-process, use [`connector`](uqs.md).
+How to make a uqf job publish into a TorQ stack that this checkout did not
+start, and how to reverse it. For an external publisher that is not a q process,
+use [`connector`](uqs.md).
 
 ## What attaching changes
 
-Attaching gives the job's process the stack's identity (its base port, from
-which every process port and the discovery address follow) and registers its
-table, because a tickerplant publishes only the tables it was started with. On
-the stack, apply makes these changes in order:
+Attaching gives the job's process the stack's identity (its base port) and
+registers its table, because a tickerplant publishes only the tables it was
+started with. Apply makes these changes in order:
 
 1. The tickerplant registers the table.
 2. Each consumer subscribes, which creates the empty table and replays the
@@ -21,14 +19,14 @@ the stack, apply makes these changes in order:
 A declared [sort rule](#sort-rules) adds rows to the stack's `sort.csv`, and
 `--process-file` adds one row to its process file ([native TorQ
 start](#native-torq-start)). Each process keeps an ownership record,
-`.uqfattach.owned`. Attaching does not restart a process, edit vendored TorQ, or
-leave q code on a process. A change that would need a restart is a blocker in
-the plan. Detaching reverses only what the attachment created.
+`.uqfattach.owned`. Attaching never restarts a process; a change that would need
+a restart is a blocker in the plan. Detaching reverses only what the attachment
+created.
 
 ## What the stack must already have
 
-Preflight reads the stack and prints each finding with its cause. These findings
-need a change on the stack before you attach:
+Preflight prints each finding with its cause. These need a change on the stack
+before you attach:
 
   | Finding                                             | What the stack needs                                                                                              |
   | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -48,9 +46,8 @@ persistent connection to the tickerplant and one to discovery.
 
 ## Plan and validate
 
-`--dry-run` reads the stack and prints the plan: the stack and publisher
-identity, the table schemas, every affected component, the changes and their
-reversibility, and the findings.
+`--dry-run` reads the stack and prints the plan: identities, schemas, affected
+components, the changes and their reversibility, and the findings.
 
 ```bash
 uqs job attachment add pb-uat --job pb_general_ledger --bundle ../piggybank \
@@ -58,8 +55,8 @@ uqs job attachment add pb-uat --job pb_general_ledger --bundle ../piggybank \
 ```
 
 It writes nothing and exits 1 on a blocker. A new attachment needs `--job` and
-`--base-port`, which has no default. `--host` defaults to `localhost` and
-`--consumer` to all consumers. `uqs job attachment add --help` lists the rest.
+`--base-port`; `--host` defaults to `localhost`, `--consumer` to all consumers.
+See `uqs job attachment add --help`.
 
 ### Accepting a finding
 
@@ -68,11 +65,10 @@ Four blockers can be accepted as a risk: `TORQ_VERSION`, `SORT_CONFIG`,
 process, spelled as `uqs override list` names it (`torq-version:stp1`), with a
 mandatory `--reason`. There is no blanket `--force`.
 
-An override accepts a risk and does not make the version a tested one. Accepting
-`PUBLISHER_RUNNING` means rows published during registration may be lost. An
-acceptance is void when the facts change, and verify then fails. Without a
-terminal, add `--accept-risks` to `--yes`. `--clear-overrides` withdraws every
-acceptance.
+Accepting `PUBLISHER_RUNNING` means rows published during registration may be
+lost. An acceptance is void when the facts change, and verify then fails.
+Without a terminal, add `--accept-risks` to `--yes`. `--clear-overrides`
+withdraws every acceptance.
 
 ## Apply
 
@@ -92,31 +88,24 @@ rolled back for you. Run the same command again, which is safe, or
 
 After the first execution the attachment is reused by name
 (`uqs job attachment add NAME`). Options that contradict the saved ones are
-refused, and `--replace` replaces exactly those. Every option it is not given
-keeps its saved value, as it does without `--replace`: the persist mode and
-schema writer, the user, password variable and ssh destination, the native
-settings and the accepted risks. Storage pins stay unless an option that decides
-them changed (another stack, tickerplant or consumers).
+refused, and `--replace` replaces exactly those; every option not given keeps
+its saved value. A `--replace` is refused, and nothing saved, while the
+publisher runs or an attached backfill owns the attachment: stop the publisher
+(`uqs stop PROCNAME --base-port N`) or let the run finish, then run it again. A
+saved replacement is no longer `verified` until applied and verified again.
 
-The pins are the tickerplant's log directory and schema file and the wdb's save
-and HDB directories. They are read when the attachment is saved, from the wdbs
-of the stack, including those it does not manage, so `--consumer rdb1` still
-pins an HDB. Every later plan, verify, backfill and `uqs data --attachment`
-checks them against the same wdbs. A pin is never moved for you: when the stack
-is restarted on another HDB the plan reports `STORAGE_MISMATCH`, verify takes
-`verified` back, and backfill and `data check` refuse. If the move is intended,
-re-pin with `uqs job attachment add NAME --replace --repin-storage`. It reads
-every pin again from the stack, shows each one old -> new, and is refused when
-the wdbs disagree on a location. As a replacement it is refused while the
-publisher runs or a backfill owns the attachment, and is applied and verified
-again. A saved replacement is no longer `verified` until it is applied and
-verified. While the publisher is running a `--replace` is refused and nothing is
-saved: stop the publisher (`uqs stop PROCNAME --base-port N`) and run it again.
-While an attached backfill runs, a `--replace` is refused too, as
-`uqs job attachment remove` is: let the run finish or stop it, then run the same
-command again. The configuration is saved as `attachment.json` under
-`$UQS_ATTACH_DIR`, else `$UQS_DATA_ROOT/attachments`, else `output/attachments`.
-It holds the name of the password's environment variable and no password.
+The configuration is `attachment.json` under `$UQS_ATTACH_DIR`, else
+`$UQS_DATA_ROOT/attachments`, else `output/attachments`. It holds the name of
+the password's environment variable and no password.
+
+**Storage pins.** Saving reads the tickerplant's log directory and schema file
+and the wdb's save and HDB directories, from every wdb of the stack, managed or
+not. Every later plan, verify, backfill and `uqs data --attachment` checks them
+against the same wdbs. A pin is never moved for you: when the stack is restarted
+on another HDB the plan reports `STORAGE_MISMATCH`, verify takes `verified`
+back, and backfill and `data check` refuse. If the move is intended, re-pin with
+`uqs job attachment add NAME --replace --repin-storage`. It shows each pin old
+-> new and is refused when the wdbs disagree on a location.
 
 A durable attachment replaced with `--transient` keeps no block. Before anything
 was published the apply removes its block from the schema file (hash checked,
@@ -127,9 +116,9 @@ log's replay need it. That replacement is refused (`BLOCK_AFTER_PUBLICATION`).
 ## Verify and start
 
 Verify publishes no row. It checks that the tickerplant holds the table as a
-logged pub/sub table, and that every consumer holds it, is subscribed and will
-save it. It also re-runs the preflight. Passing makes the attachment `verified`,
-and a failed re-verification takes it back to `applied`.
+logged pub/sub table, that every consumer holds it, is subscribed and will save
+it, and re-runs the preflight. Passing makes the attachment `verified`; a failed
+re-verification takes it back to `applied`.
 
 The publisher starts only while the attachment is `verified` and only under its
 stack id, whatever starts it, `uqs exec -- debug pb_ledger1` included. A bare
@@ -137,16 +126,13 @@ stack id, whatever starts it, `uqs exec -- debug pb_ledger1` included. A bare
 `attachment.json` cannot be read, every start is refused. Make it readable, or
 move the folder out of the attachments directory if the attachment is gone.
 
-A job attached to two stacks has one publisher name and two attachments. Each
-start is judged by the attachment on the stack it starts under, so each
-publisher starts under its own stack id, whatever state the other attachment is
-in. A removed attachment keeps its folder. Under the stack it was attached to,
-the publisher stays stopped until `uqs job attachment add` has verified it
-again. Under any other base port it no longer holds the publisher.
+A job attached to two stacks has one publisher name and two attachments; each
+start is judged by the attachment on the stack it starts under. A removed
+attachment keeps its folder: under its stack the publisher stays stopped until
+`uqs job attachment add` has verified it again.
 
-`--no-start` applies and verifies, and leaves the publisher stopped. The same
-command without it starts it later. `--follow`, `--trace`, `--level` and
-`--stop-on-exit` are `uqs start`'s.
+`--no-start` applies and verifies, and leaves the publisher stopped; the same
+command without it starts it later.
 
 ## Backfilling into the attached stack's HDB
 
@@ -169,13 +155,12 @@ Nothing is published through the tickerplant, and today's RDB is not populated.
 - Every live wdb and rdb of the stack, managed or not, must report the pinned
   HDB. After the stack moved it, re-pin it with
   `uqs job attachment add NAME --replace --repin-storage`.
-- When a start of the publisher would ask the stack (a stack on another machine,
-  or a table a restart would not restore, such as a `--transient` one), the
-  tickerplant must still register every attached table. One it lost in a restart
-  is refused, as the start is: re-apply with `uqs job attachment add NAME`. So
-  is a shared table whose ownership record no longer lists the attachment among
-  its users. A `--writer` run with `--override any-writer` checks nothing, this
-  included.
+- Where a start of the publisher would ask the stack (a stack on another
+  machine, or a `--transient` table), the tickerplant must still register every
+  attached table, and a shared table's ownership record must list the
+  attachment. Otherwise it is refused, as the start is: re-apply with
+  `uqs job attachment add NAME`. A `--writer` run with `--override any-writer`
+  checks nothing.
 - Every affected date must be before the date any writer is filling.
 - A `compression` process on the stack is a blocker.
 - A run is not coordinated with `dbmaint` or q run against the directory by
@@ -199,13 +184,10 @@ list from its latest partition, so a newly attached table stays invisible until
 the stack's next end of day writes it or `uqs data check` fills it.
 
 `--follow` streams the run's log, and Ctrl-C stops the stream only. With
-`--follow --stop-on-exit` the first Ctrl-C asks the run to stop between windows.
-The windows it completed are covered, and the same command again does the rest.
-`uqs job attachment remove` and `uqs job attachment add --replace` refuse while
-a run is alive. `uqs job runs stop JOB --attachment NAME` writes its stop file
-in the state directory of the destination the run was launched into, as its
-owner record names it, and `uqs job runs list --attachment NAME` reads that
-run's ledger.
+`--follow --stop-on-exit` the first Ctrl-C asks the run to stop between windows;
+the windows it completed are covered, and the same command again does the rest.
+`uqs job runs stop JOB --attachment NAME` stops a run, and
+`uqs job runs list --attachment NAME` reads its ledger.
 
 ### Waiving the end-of-day fence
 
@@ -216,21 +198,16 @@ uqs job backfill JOB --attachment NAME --from START --to END \
   --skip-eod-fence --reason "Approved maintenance window"
 ```
 
-`--override eod-fence` is the same waiver, and `uqs override list` names it. It
-is taken by `--mode plan`, `--dry-run` and a run on the machine that holds the
-attachment. It is refused without `--attachment`, with `--writer` and with
-`--mode validate`. Through `uqs --target NAME`, it is sent as
-`--override eod-fence`.
+`--override eod-fence` is the same waiver. It is refused without `--attachment`,
+with `--writer` and with `--mode validate`.
 
 The waiver admits the run within the fence and gives the runner no write
-deadline. Every other check still applies.
-
-The waiver is not saved with the attachment, so the next backfill without the
-flag is fenced again. A dry run or run that uses it first appends an entry to
+deadline; every other check still applies. It is not saved with the attachment,
+so the next backfill without the flag is fenced again. A run that uses it first
+appends an entry to
 `<status dir>/attached/<attachment>-<id>/backfill_overrides.jsonl`, and does not
 start if that fails. A `--writer` run with `--override any-writer --reason TEXT`
-is recorded the same way, in the state directory of the writer it writes
-through. `uqs job attachment show NAME` lists the entries.
+is recorded the same way. `uqs job attachment show NAME` lists the entries.
 
 `uqs data check --apply --attachment NAME` is fenced the same way before it
 fills the attachment's HDB, and takes the same waiver:
@@ -251,9 +228,8 @@ two shapes. See [one table, in any HDB](hdb.md#one-table-in-any-hdb).
 - `uqs job attachment status` shows each destination's worker, state, outcome
   and log, and what to do next when the rows are not queryable.
 - `uqs logs --attachment NAME --worker WORKER [-f]` shows the latest run's log
-  for that worker, or for `<dataset>.receiver`. `--stamp` picks an older run.
+  for that worker, or for `<dataset>.receiver`.
 - `uqs job runs list | show --attachment NAME` reads the run ledger.
-- `uqs job attachment show NAME` lists each waiver used.
 
 ## Detach
 
@@ -262,14 +238,11 @@ uqs job attachment remove pb-uat --dry-run
 uqs job attachment remove pb-uat
 ```
 
-Detach stops the publisher. A publisher the site's `torq.sh` started from the
-attachment's row in the stack's process file is stopped too: `uqs stop` treats
-the process file the attachment registered in as its own for that one process.
-One started from any other process file is never signalled; the refusal names
-the `torq.sh stop PROC -csv FILE` that stops it. It then reads the stack for
-evidence that anything was published. Evidence that cannot be read counts as
-publication. Once every check has passed, and before anything on the stack
-changes, the row, if there is one, comes out of the process file.
+Detach stops the publisher, including one the site's `torq.sh` started from the
+attachment's row in the process file. One started from any other process file is
+never signalled; the refusal names the `torq.sh stop PROC -csv FILE` that stops
+it. It then reads the stack for evidence that anything was published, and
+evidence that cannot be read counts as publication.
 
 - Before any publication, the attachment is rolled back. What it created is
   removed in reverse order: the schema block, the consumers' table and
@@ -288,11 +261,10 @@ changes, the row, if there is one, comes out of the process file.
 
 A refused detach changes nothing but the stopped publisher, names the manual
 action and cannot be overridden. It refuses while another attachment uses the
-table, and when the schema file or the process-file row was edited since apply.
-"Uses" is read from the tickerplant's ownership record and from the other
-attachments saved on this machine for the same stack: a restart can drop a
-`--transient` user from the record, and the detach then names it instead. A
-failure part way is `rollback_partial`: run detach again.
+table (read from the tickerplant's ownership record and the other attachments
+saved on this machine for the stack), and when the schema file or the
+process-file row was edited since apply. A failure part way is
+`rollback_partial`: run detach again.
 
 ## Restart behaviour
 
@@ -310,8 +282,7 @@ failure part way is `rollback_partial`: run detach again.
 
 With a `--transient` table lost, `--dry-run` reports `registration-lost`. While
 the publisher still runs, `uqs job attachment add NAME` and its `--dry-run` are
-refused and save nothing: the rows it published since the restart were dropped,
-and apply refuses while it runs. Stop it first.
+refused: the rows it published since the restart were dropped. Stop it first.
 
 TorQ does not reconnect an rdb or wdb to a restarted tickerplant. Restart them
 yourself. End of day needs nothing extra.
@@ -413,10 +384,10 @@ refused with `PERSIST_UNAVAILABLE`. Choose one:
   run `uqs job attachment add NAME`, as on one machine (Restart behaviour).
 - Run `uqs` on the stack's machine.
 
-These are not verified across two real machines: a network between them
-(firewall, NAT, VPN, routing), name resolution that differs by side, separate
-file systems and users, a whole TorQ stack on the other machine on KDB-X, and
-clocks, latency and timeouts over a real link.
+Not verified across two real machines: firewalls, NAT, VPN and routing, name
+resolution that differs by side, separate file systems and users, a whole TorQ
+stack on KDB-X on the other machine, and clocks, latency and timeouts over a
+real link.
 
 ## Extracting on one machine, writing on the stack's
 
@@ -424,7 +395,7 @@ clocks, latency and timeouts over a real link.
 worker. When the source's driver and credentials must stay elsewhere, the
 extraction machine sends each window to a receiver on the stack's machine, which
 needs uqf and KDB-X and none of the job's code. The receiver writes under a
-contract, exported from the worker and approved by the stack's operator. Here
+contract exported from the worker and approved by the stack's operator. Here
 `etl-host` extracts and `uat-host` holds the stack:
 
 ```bash
