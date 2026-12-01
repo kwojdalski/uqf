@@ -74,8 +74,12 @@ not another framework.
   whose own spread is zero or unknown takes the market's. A fitted model stores
   the market's figure of its fit window (`vol_anchor`), and a window it assigns
   is shrunk toward that, so a trade's coordinates do not depend on how many
-  others share its window. A trade missing any horizon is left out and counted:
-  a curve with a hole is not comparable to one without.
+  others share its window. Rows at horizons outside the model's grid are
+  ignored. A trade missing any horizon of the grid is left out and counted (a
+  curve with a hole is not comparable to one without). A window with trades but
+  no markout at all at one of the grid's horizons is refused by name, not
+  written empty. When the robust spread is zero (mostly-zero first-horizon
+  markouts), the standard deviation is used.
 - **`size`**: log notional. **`aggressor`**: the side, +1 or -1.
   **`time_of_day`**: sin and cos of the time of day, so 23:59 is next to 00:01.
 - **`venue`, `sym`**: *describe*. They are carried to the output and never
@@ -106,6 +110,11 @@ Each feature is a registered function calling the library's primitive:
   | `microprice_gap`                      | 1e4 x (price - microprice) / microprice                                                                                                    | `.qf.mkt.microprice`               |
   | `realised_vol_30s`, `realised_vol_5m` | root sum of squared log returns of the mid on a `step` (1s) grid over the `window` before the trade, in bps                                | `.qf.mkt.vol_rv` (`vol_measure`)   |
   | `ofi_10s`                             | the sum of the touch's order flow imbalance over the books of the `window` (10s) before the trade, the book in force at its start the base | `.qf.mkt.ofi`                      |
+
+Every feature reads the books strictly before the trade, never one stamped at
+its instant. A side thinner than `levels` is summed over the levels it has;
+`levels` cannot exceed the 5 the tape keeps. A window whose starting book is
+older than `max_age` has no `realised_vol_*` or `ofi_10s` (null, not 0).
 
 Every default (`levels`, `window`, `step`, `max_age`) is a parameter, so a
 segmentation overrides it - and a changed one is a new `config_id`.
@@ -156,9 +165,11 @@ segmentation overrides it - and a changed one is a new `config_id`.
   `weighting equal`); an entity's feature is the weighted mean, **shrunk toward
   the population's** by `n/(n+k)` for `n` trades and a prior of `k` (`shrink`,
   in trades); an entity with fewer than `min_sample` trades in the window is set
-  aside and counted, never assigned. A one-trade entity is its trade's value
-  exactly - none of these apply, and `min_sample`, `shrink` and `weighting` are
-  refused if declared on it.
+  aside and counted, never assigned. Under a decay, `n` is the weights'
+  effective sample size, so an old trade weighted to almost nothing does not
+  count as one. A one-trade entity is its trade's value exactly - none of these
+  apply, and `min_sample`, `shrink` and `weighting` are refused if declared on
+  it.
 - **k, by silhouette**: `kmeans` takes a k or a list of candidates, fits each
   with the toolkit's k-means, scores each by its silhouette (over every n-th
   entity once there are more than `max_silhouette`, since it is quadratic) and
@@ -352,8 +363,9 @@ earlier rows stay.
 Only an entity of one trade and a model with centroids (k-means) are assigned
 live: a venue's behaviour is a statistic over a window and a tier cuts a column
 that may not have arrived, so `.qetl.segment.live_check` refuses both by name,
-when the job starts. Entities of many trades with the window's decay applied
-incrementally are not built.
+when the job starts. It refuses a segmentation without `markout_curve` too: a
+live row is complete only once the curve is. Entities of many trades with the
+window's decay applied incrementally are not built.
 
 ## Keeping the model current
 
@@ -422,10 +434,11 @@ bars job) cuts `flow_segment_live`'s complete rows into five-minute intervals of
 the trade's `source_time` and publishes `flow_segment_stats`: per interval,
 model and configuration, one row (a cell) per segment, venue and sym, with its
 entities, trades and notional, its shares of the interval's notional and
-entities, and the mean confidence and curve end, peak and retain. Only a
-complete row counts, so a trade is counted once however many prefixes were
-published. An interval closes a minute after it ends; a later row is dropped and
-logged, as for any bars job.
+entities, and the mean confidence and curve end, peak and retain (with
+`retain_entities`, the entities that have a retain, which `uqs segment show`
+weights it by). Only a complete row counts, so a trade is counted once however
+many prefixes were published. An interval closes a minute after it ends; a later
+row is dropped and logged, as for any bars job.
 
 `hdb_flow_segment_stats_backfill` is its bounded twin: it re-derives a past
 window's cells from `flow_segment` in the HDB with the same computation,
