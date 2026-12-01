@@ -212,6 +212,7 @@ def test_the_shared_hdb_write_lock_is_respected(hdb):
 WRITER = """\
 \\l src/etl/core/backfill_state.q
 \\l src/etl/core/io_hdb.q
+\\l src/etl/core/io_hdb_claims.q
 .qetl.io.hdb_lock_wait:0D00:00:00.5;
 root:hsym `$first .z.x;
 -1 "LOCK|",.qetl.io.hdb_lock root;

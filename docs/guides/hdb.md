@@ -286,15 +286,31 @@ uqs --target prod data compress                # a release's own HDB, run there
 
 `--apply` asks first, and `--yes` answers. It stops before writing when a
 filesystem is short of space. It compresses one partition at a time, oldest
-first, and asks the HDBs to reload once after the last. It takes the HDB write
-lock for each partition and for the reload, not for the whole run, so a backfill
-waits for at most one partition. When a backfill or `data migrate` holds the
-lock, the run waits as long as a backfill's write would
-(`.qetl.io.hdb_lock_wait`). It reports the wait at once and every 30 seconds,
-naming the holder and what it is running. Partitions a backfill is still writing
-are `held` until it finishes. A file that fails its check stops the run. Every
-partition already done is valid, and a second run continues from there.
+first, and asks the HDBs to reload once after the last. Each partition is
+compressed under a claim on just the tables compressed in it. A backfill of one
+of those tables waits for that partition, and any other backfill runs beside it.
+The reload waits until no claim is live, so it never maps a partition a writer
+is part-way through. A wait is reported at once and every 30 seconds, naming the
+holder and what it is running. Partitions a backfill is still writing are `held`
+until it finishes. A file that fails its check stops the run. Every partition
+already done is valid, and a second run continues from there.
 `uqs activity list --action hdb.compress` lists the runs.
+
+## Who waits for whom
+
+Every uqf process that changes an HDB goes through one coordinator for its root
+(`src/etl/core/io_hdb_claims.q`). It holds the root in one of two ways:
+
+  | Holds                                            | How                                                                                        | Who                                                                                              |
+  | ---                                              | ---                                                                                        | ---                                                                                              |
+  | the root, exclusively                            | `<hdb>.write.lock`, taken only once no claim is live; new claims wait while it is held     | `data migrate`, `data sample`, `data alter`, a reload, a backfill's flush, finish and recover    |
+  | a claim on `table/partition`, `table/*` or `sym` | an entry in `<hdb>.write.claims`; claims that share nothing run at once                    | a backfill's write (`table/*`, and `sym` while it enumerates), a compression (`table/partition`) |
+
+So two backfills of different tables write at the same time, and a compression
+holds off only the backfills of the tables it is compressing. Whoever waits
+reports it at once and every 30 seconds, naming the holder and its operation. A
+holder that died is found by its pid and host and set aside by the next process
+to decide. TorQ's own end of day takes neither.
 
 ## Replaying a tickerplant log
 

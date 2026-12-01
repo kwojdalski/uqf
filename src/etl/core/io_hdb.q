@@ -77,8 +77,10 @@
 / partitioned over one dataset write the same date's table, a keyed write
 / reads a partition, resolves and swaps it back - so two at once lose
 / whichever swapped first - and every table in a root enumerates against
-/ the one sym file. Held for one write, flush, finish or recover call, so
-/ writers queue for a window rather than for a run.
+/ the one sym file. It is the root's EXCLUSIVE hold (io_hdb_claims.q, #3076):
+/ flush, finish and recover take it for the one call, and a write claims
+/ only its own table in the register beside it, and the sym mutex while it
+/ enumerates, so writers of different tables no longer queue.
 / .
 / ONE PATH PER ROOT, HOWEVER IT IS SPELLED (#1168). A trailing slash put the
 / lock INSIDE the root (`:/data/hdb/ -> /data/hdb/.write.lock), and a relative
@@ -103,10 +105,18 @@
     s:{[kept;part] $[part~".."; -1_kept; kept,enlist part]}/[();s];
     "/",("/" sv s),".write.lock"}
 
-/ Private: run f . args holding root's write lock.
+/ Private: run f . args holding the root exclusively (io_hdb_claims.q) - at once when this process already
+/ does.
 / @private
 .qetl.io.locked:{[root;f;args]
-    .qetl.job.bounded.state.with_lock_at[.qetl.io.hdb_lock[root];.qetl.io.hdb_lock_wait;f;args]}
+    if[(g:`$.qetl.io.hdb_lock root) in .qetl.io.holding; :f . args];
+    gate:.qetl.io.exclusive_take[root;.qetl.io.hdb_lock_wait;.z.i];
+    .qetl.io.holding,:g;
+    r:@[{[fa] (1b;(fa 0) . fa 1)};(f;args);{[e] (0b;e)}];
+    .qetl.io.holding:.qetl.io.holding except g;
+    .qetl.job.bounded.state.rm_lock gate;
+    if[not first r; 'last r];
+    last r}
 
 / Partitions written and not yet finished: root, date, table.
 .qetl.io.touched:([] hdb_root:`symbol$(); dt:`date$(); tbl:`symbol$())
@@ -131,13 +141,15 @@
         '"hdb: root must be a file symbol, e.g. `:/data/hdb"];
     if[not -11h=type partition_col;
         '"hdb: partition_col must be a symbol naming a timestamp column"];
-    / Each entry takes root's write lock for the one call (#1083). Lambdas over
+    / A write claims its table, every date, and takes the sym mutex to enumerate (io_hdb_claims.q, #3076);
+    / flush, finish and recover take the root
+    / exclusively, as every call did before (#1083). Lambdas over
     / the arguments, not projections of `locked`: a fully-applied projection
     / is a CALL, and would run the write before the lock is taken.
     / finish takes a second, ignored argument so it stays a function of one.
     `write`write_keyed`flush`finish`recover`eod_waiting`days_of`holds!(
-        {[r;p;t;b] .qetl.io.locked[r;.qetl.io.write_hdb;(r;p;t;b)]}[root;partition_col];
-        {[r;p;t;b;o] .qetl.io.locked[r;.qetl.io.write_hdb_keyed;(r;p;t;b;o)]}[root;partition_col];
+        {[r;p;t;b] .qetl.io.claimed[r;`$string[t],"/*";.qetl.io.write_hdb;(r;p;t;b)]}[root;partition_col];
+        {[r;p;t;b;o] .qetl.io.claimed[r;`$string[t],"/*";.qetl.io.write_hdb_keyed;(r;p;t;b;o)]}[root;partition_col];
         {[r;u] .qetl.io.locked[r;.qetl.io.flush_hdb;(r;u)]}[root];
         {[r;x] .qetl.io.locked[r;.qetl.io.finish_hdb;(r;x)]}[root];
         {[r;a;b;c] .qetl.io.locked[r;.qetl.io.recover_hdb;(r;a;b;c)]}[root];
@@ -176,7 +188,8 @@
     / extends the sym file (#2329).
     {[root;target;data;days;d] .qetl.io.require_part_types[hsym `$(string .Q.par[root;d;target]),"/";data where days=d]
         }[root;target;data;days] each distinct days;
-    data:.Q.en[root;data];
+    / the sym mutex, only for the enumeration: the table's own claim is already held (#3076)
+    data:.qetl.io.sym_locked[root;.Q.en;(root;data)];
     {[root;target;data;days;d]
         part:hsym `$(string .Q.par[root;d;target]),"/";
         rows:data where days=d;
@@ -264,7 +277,7 @@
     if[`append=strategy; :.qetl.io.write_hdb[root;partition_col;target;batch]];
     / Shaped even when empty: a `replace of a day the source has emptied
     / still needs the target's columns to resolve against.
-    data:.Q.en[root;.qetl.io.hdb_rows[root;partition_col;target;batch]];
+    data:.qetl.io.sym_locked[root;.Q.en;(root;.qetl.io.hdb_rows[root;partition_col;target;batch])];
     days:.qetl.io.days_of[root;data`time];
     dates:distinct days;
     / NEW KEYS ARE APPENDED, not resolved into a rewrite (#1086). Every

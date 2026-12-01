@@ -315,10 +315,11 @@ def test_apply_runs_each_partition_oldest_first_and_audits_each(cli):
     assert json.loads(row["detail"])["process"] == "housekeeping1"
 
 
-def test_apply_holds_the_write_lock_one_partition_at_a_time(cli, monkeypatch):
-    """The lock is taken per partition, as a backfill takes it per write (#3076):
-    a writer waits one partition, not the whole run. Each take waits as a writer
-    would, names the command as the holder, and the reload is made under it too."""
+def test_apply_holds_the_root_only_for_the_reload(cli, monkeypatch):
+    """Each partition is claimed by housekeeping1 for its own tables (#3076), so
+    uqs holds no lock while partitions are compressed and a backfill of anything
+    else runs beside them. The reload alone holds the root exclusively, waiting
+    as a writer would and naming the command as the holder."""
     run, asked, _, _ = cli
     events: list[str] = []
 
@@ -344,9 +345,8 @@ def test_apply_holds_the_write_lock_one_partition_at_a_time(cli, monkeypatch):
     monkeypatch.setattr(stack_compress, "reload", reload)
     done = run("--apply", "--yes")
     assert done.exit_code == 0, done.output
-    each = ["take", "partition", "give"]
-    assert events[:6] == each + each, "two partitions, each under a lock of its own"
-    assert events[6:] in ([], ["take", "reload", "give"]), "and a reload, if any, under it too"
+    assert events[:2] == ["partition", "partition"], "no lock of uqs's own around a partition"
+    assert events[2:] in ([], ["take", "reload", "give"]), "the reload, if any, holds the root"
 
 
 def test_apply_stops_at_the_first_named_error(cli, monkeypatch):

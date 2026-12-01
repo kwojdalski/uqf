@@ -197,6 +197,11 @@ qetl.io,acknowledged,function,2,state result
 qetl.io,calendar,value,,
 qetl.io,calendar_adopter,function,2,offset_ns adj_ns
 qetl.io,calendar_bound,function,1,opts
+qetl.io,claim_check,function,1,res
+qetl.io,claim_give,function,1,e
+qetl.io,claim_take,function,4,root res wait pid
+qetl.io,claimed,function,4,root res f args
+qetl.io,claims_overlap,function,2,a b
 qetl.io,clip_to_eod,function,4,worker cfg range_from range_to
 qetl.io,days_of,function,2,root times
 qetl.io,default,dict,,
@@ -207,15 +212,19 @@ qetl.io,due,function,4,state status now interval
 qetl.io,eod_waiting,function,2,root dates
 qetl.io,eod_waiting_for,function,3,cfg range_from range_to
 qetl.io,eod_wdb,dict,,
+qetl.io,exclusive_take,function,3,root wait pid
 qetl.io,finish,function,1,mgr
 qetl.io,flush,function,2,mgr upto
 qetl.io,folded,function,3,target batch row_key
 qetl.io,for_cfg,function,1,cfg
 qetl.io,handed_over,function,2,root dates
 qetl.io,hdb,function,2,root partition_col
+qetl.io,hdb_claims,function,1,root
 qetl.io,hdb_lock,function,1,root
 qetl.io,hdb_lock_wait,value,,
 qetl.io,hdb_scoped,function,3,root partition_col bounds
+qetl.io,hdb_sym_lock,function,1,root
+qetl.io,holding,value,,
 qetl.io,is_scoped,function,1,root
 qetl.io,kept,function,3,strategy batch row_key
 qetl.io,memory,dict,,
@@ -236,6 +245,7 @@ qetl.io,scoped_check_date,function,5,bounds partition_col target batch window_to
 qetl.io,scoped_day_of,function,1,times
 qetl.io,scoped_roots,value,,
 qetl.io,strategies,value,,
+qetl.io,sym_locked,function,3,root f args
 qetl.io,touched,table,,
 qetl.io,touched_since,function,1,n
 qetl.io,use_calendar,function,1,text

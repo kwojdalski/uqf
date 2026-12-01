@@ -226,14 +226,23 @@
     .qunit.assertTrue[not any .qt.qtorq.compress.survey.compressed[root;.z.D-20;`trade];"the one claimed since is left alone"];
     .qunit.assertEquals[exec distinct partition from r where table=`trade;enlist .z.D-30;"and the run says so"]}
 
-.qt.qtorq.compress.survey.test_the_scheduled_run_holds_the_hdb_write_lock_for_each_partition:{[t]
+.qt.qtorq.compress.survey.test_the_scheduled_run_claims_each_partitions_tables:{[t]
     root:.qt.qtorq.compress.survey.hdb[];
     `.qt.qtorq.compress.survey.locked set ();
+    / what is claimed while each plan runs: the tables of its partition, as table/partition (#3076)
     `.qtorq.compress.apply_plan set {[root;f;p]
-        `.qt.qtorq.compress.survey.locked set .qt.qtorq.compress.survey.locked,not ()~key hsym `$.qetl.io.hdb_lock root;
+        es:.qetl.io.claim_entries .qetl.io.hdb_claims root;
+        `.qt.qtorq.compress.survey.locked set .qt.qtorq.compress.survey.locked,enlist (raze .qetl.io.claim_resources each es;
+            $[count p; `$(string distinct p`table),\:"/",string first p`partition; `symbol$()];
+            not ()~key hsym `$.qetl.io.hdb_lock root);
         f p}[root;.qtorq.compress.apply_plan];
     .qt.qtorq.compress.survey.scheduled[root];
-    .qunit.assertEquals[.qt.qtorq.compress.survey.locked;011b;"the empty shape outside it, then each partition under it"]}
+    seen:.qt.qtorq.compress.survey.locked;
+    .qunit.assertEquals[count seen;3;"the empty shape, then two partitions"];
+    .qunit.assertEquals[count each 2#first seen;0 0;"nothing is claimed for the empty shape"];
+    .qunit.assertTrue[all {[s] (asc s 0)~asc s 1} each 1_seen;"each partition runs claiming exactly its own tables"];
+    .qunit.assertEquals[seen@\:2;000b;"and never the whole root"];
+    .qunit.assertTrue[()~key hsym `$.qetl.io.hdb_claims root;"nothing is left claimed after"]}
 
 .qt.qtorq.compress.survey.test_the_scheduled_run_selects_what_uqs_data_compress_runs:{[t]
     / the same HDB twice, one day being written: `uqs data compress --apply`'s path on

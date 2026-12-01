@@ -36,7 +36,7 @@
 / (VENDORED_LOAD_OVERLAY in python/uqs/src/uqs/stack/procs.py), and `uqs data
 / compress` calls it over IPC, and housekeeping's hdbcompress rule calls run_held. It
 / needs .qetl.coverage (src/etl/core/materialisation.q and what it loads) for the hold,
-/ and .qetl.io.locked (src/etl/core/io_hdb.q) for run_held's write lock.
+/ and .qetl.io.claimed (src/etl/core/io_hdb_claims.q) for each partition's claim.
 
 \d .
 
@@ -245,7 +245,7 @@
 / .qtorq.compress.apply_held - less any table whose partition is still being written,
 / then .cmp.compressfromtable and the read-back check. The HDB is not reloaded here: the
 / caller reloads once, after the last partition (.qtorq.reload_hdb). `uqs data compress
-/ --apply` calls it per partition holding the HDB write lock itself, so it takes none.
+/ --apply` calls it per partition; the partition's claim is taken here (.qtorq.compress.claimed).
 / @param hdb the HDB root, a file symbol
 / @param conf the compression config, a file symbol or string path
 / @param only the tables to reach, or () for all
@@ -257,17 +257,30 @@
 / @throws what .qtorq.compress.apply_plan throws - a named error when a file did not reach its target state
 .qtorq.compress.apply_partition:{[hdb;conf;only;older;days;change;part]
     pt:.qtorq.compress.partition_of[part];
-    .qtorq.compress.apply_held[select from .qtorq.compress.selected[hdb;conf;only;older;days;change] where partition=pt]}
+    .qtorq.compress.claimed[hdb;select from .qtorq.compress.selected[hdb;conf;only;older;days;change] where partition=pt]}
+
+/ Run one partition's rows of a selection through apply_held, holding a scoped claim on exactly the
+/ tables it compresses in that partition (`table/partition`, io_hdb_claims.q, #3076): a backfill of
+/ another table, or of this table on another date, runs beside it, and one writing this table waits for
+/ the partition. Compression never touches sym, so it never claims it.
+/ @param hdb the HDB root, a file symbol
+/ @param p one partition's rows of .qtorq.compress.selected
+/ @return what apply_held returns
+/ @throws what apply_held throws, after the claim is given up; or the claim's error after its wait
+.qtorq.compress.claimed:{[hdb;p]
+    ts:distinct exec table from p where action<>`skip;
+    if[0=count ts; :.qtorq.compress.apply_held p];
+    .qetl.io.claimed[hdb;`$(string ts),\:"/",string first p`partition;.qtorq.compress.apply_held;enlist p]}
 
 / The scheduled run (housekeeping1's hdbcompress, #2150): the selection `uqs data compress
 / --apply` makes with no scope given - .qtorq.compress.selected over the whole policy -
 / run as that command runs it, partition by partition, oldest first, each through
 / .qtorq.compress.apply_held, so the hold is read again as each partition is reached
-/ (#2176). Each partition is run holding the HDB root's write lock (.qetl.io.locked), the
-/ one every uqf writer holds for each write, flush and finish, and `uqs data compress
-/ --apply` for each partition too (#3076): no backfill appends to a partition while .cmp swaps its
-/ files, which is what would put a column's older contents back. A writer holding the
-/ lock past .qetl.io.hdb_lock_wait fails the run, which a later run continues. Then the
+/ (#2176). Each partition is run holding a scoped claim on the tables it compresses there
+/ (.qtorq.compress.claimed, #3076), the claim a writer of those tables waits out: no
+/ backfill appends to a partition while .cmp swaps its files, which is what would put a
+/ column's older contents back, and a backfill of anything else runs beside it. A claim
+/ held past .qetl.io.hdb_lock_wait fails the run, which a later run continues. Then the
 / HDB reload, once, if a file changed.
 / .
 / WHAT IT CANNOT HOLD OFF. TorQ's own end of day takes no lock (io_hdb.q): it writes
@@ -281,7 +294,7 @@
 .qtorq.compress.run_held:{[hdb;conf]
     p:select from .qtorq.compress.selected[hdb;conf;();0;();()!()] where action<>`skip;
     r:.qtorq.compress.apply_plan 0#p;
-    r:r,raze {[hdb;p;pt] .qetl.io.locked[hdb;.qtorq.compress.apply_held;enlist select from p where partition=pt]}[hdb;p] each asc distinct p`partition;
+    r:r,raze {[hdb;p;pt] .qtorq.compress.claimed[hdb;select from p where partition=pt]}[hdb;p] each asc distinct p`partition;
     if[count r; .qtorq.reload_hdb[]];
     r}
 
