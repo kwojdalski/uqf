@@ -283,9 +283,9 @@
 / held past .qetl.io.hdb_lock_wait fails the run, which a later run continues. Then the
 / HDB reload, once, if a file changed.
 / .
-/ WHAT IT CANNOT HOLD OFF. TorQ's own end of day takes no lock (io_hdb.q): it writes
-/ today's partition, which no policy's minage reaches. A writer that takes no root
-/ lock is not seen until its claim is in the ledger.
+/ END OF DAY. TorQ's end-of-day sort and reload hold the root exclusively in a stack uqs
+/ runs (uqs_hdb_fence.q), so they wait for a partition's claim and it for them. A writer
+/ that takes neither is not seen until its claim is in the ledger.
 / @param hdb the HDB root, a file symbol
 / @param conf the compression config, a file symbol or string path (.cmp.inputcsv)
 / @return what .qtorq.compress.apply_plan returns, over every partition: one row per file changed

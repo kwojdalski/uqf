@@ -155,7 +155,8 @@ def write_lock(paths: UqsPaths, *, wait_s: int | str = 0, op: str = "uqs") -> It
     uqf's own writers (a backfill, `uqs data migrate`) take. With `wait_s` 0 one
     that is running refuses this; otherwise this waits for it up to `wait_s`
     seconds, reporting the wait as it goes (#3076). `op` is recorded as the
-    holder's operation. TorQ's own end of day does not take it."""
+    holder's operation. TorQ's own end of day takes it too, in a stack uqs runs
+    (uqs_hdb_fence.q, #3076)."""
     env = with_interpreter(paths)
     q = q_interpreter(env)
     if q is None:

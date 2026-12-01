@@ -28,7 +28,8 @@ ssh when `stack.host` IS this machine and no destination is set.
 Before a change is written: no attached backfill may own the attachment
 (backfill_owner), and no wdb writing that HDB may report an end-of-day reload
 in progress or be within an attached backfill's end-of-day fence of its roll
-(`writer_state`, #2740): TorQ's end of day takes no lock, and a partition it
+(`writer_state`, #2740): an attached stack's end of day takes no uqf lock -
+the fence (uqs_hdb_fence.q, #3076) is loaded only into stacks uqs runs - and a partition it
 writes during a change would be left in the old shape. Each refusal names its
 guardrail (hdb_write_policy.py): `data check --apply` may waive the end-of-day
 fence and either command an unverified attachment, with `--override ID --reason

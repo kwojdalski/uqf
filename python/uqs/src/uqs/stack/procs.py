@@ -94,7 +94,8 @@ VENDORED_STARTWITHALL_OVERLAY = {"monitor1": "1", "feed1": "0"}
 #: `.dqe.configcsv` once as it loads (stack/dqe.py). hdb2 is not a DQE target.
 #:
 #: hdb1 also loads the mapped readers, after the query road they log through (#2288); wdb1,
-#: sort1, sortworker1/2 load uqs_row_ids.q, after the plant and its pointer writer (#3000).
+#: sort1, sortworker1/2 load uqs_row_ids.q, after the plant and its pointer writer (#3000); wdb1 and
+#: sort1 then the HDB fence (FENCE_LOAD, #3076).
 #:
 #: reporter1, housekeeping1 - uqs_reporter_config.q / housekeeping.LOAD_BEFORE (#2150) BEFORE
 #: reporter.q / housekeeping.q, each reading `.rp.inputcsv` / `.hk.inputcsv` once as it loads,
@@ -102,6 +103,15 @@ VENDORED_STARTWITHALL_OVERLAY = {"monitor1": "1", "feed1": "0"}
 _ROW_IDS_ETL = "plant_registry.q plant_tables.q core/mapped_books.q core/mapped_pointers.q"
 ROW_IDS_LOAD = (*(f"${{UQF_ROOT}}/src/etl/{f}" for f in _ROW_IDS_ETL.split()),)
 ROW_IDS_LOAD += ("${UQF_SCRIPTS}/processes/uqs_row_ids.q",)
+#: The coordinator TorQ's own HDB writes are fenced into (uqs_hdb_fence.q, #3076):
+#: the WDB's savedowns under the sym mutex, the end-of-day sort, merge and reload
+#: holding the root exclusively - in wdb1, and in sort1, which the WDB informs.
+#: The sort workers run inside sort1's hold.
+_FENCE_CORE = ("backfill_state", "lock_wait", "io_hdb", "io_hdb_claims")
+FENCE_LOAD = (
+    *(f"${{UQF_ROOT}}/src/etl/core/{f}.q" for f in _FENCE_CORE),
+    "${UQF_SCRIPTS}/processes/uqs_hdb_fence.q",
+)
 _ROAD = ("log", "qsql_text", "query_log")  # the query road the mapped readers log through
 VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "gateway1": (
@@ -129,7 +139,8 @@ VENDORED_LOAD_OVERLAY: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ("${UQF_ROOT}/src/metadata/metatables.q", "${UQF_SCRIPTS}/processes/torq_metatables.q"),
     ),
     "reporter1": (("${UQF_SCRIPTS}/processes/uqs_reporter_config.q",), ()),
-    **{p: ((), ROW_IDS_LOAD) for p in ("wdb1", "sort1", "sortworker1", "sortworker2")},
+    **{p: ((), ROW_IDS_LOAD + FENCE_LOAD) for p in ("wdb1", "sort1")},
+    **{p: ((), ROW_IDS_LOAD) for p in ("sortworker1", "sortworker2")},
     "housekeeping1": with_cmp((housekeeping.LOAD_BEFORE, ())),
 }
 
