@@ -158,10 +158,11 @@
 / @param name the measure
 / @param fit the fitted dictionary
 / @return the params dictionary
-/ @eg .qpipe.transform.vol_measure.model_params[`garch;enlist[`params]!enlist `step`omega!(0D00:00:01;1e-6)]  ->  throws
+/ @eg .qpipe.transform.vol_measure.model_params[`garch;`step`omega!(0D00:00:01;1e-6)]  ->  `step`params!(0D00:00:01;`step`omega!(0D00:00:01;1e-6))
 .qpipe.transform.vol_measure.model_params:{[name;fit]
     row:.qf.mkt.vol_measures name;
-    shared:(key row`defaults) inter key fit;
+    / `params` is what this builds, never a sampling key it shares: a fit holding one was appended twice ('mismatch)
+    shared:((key row`defaults) except `params) inter key fit;
     (shared#fit),enlist[`params]!enlist fit}
 
 / The fitted dictionary of a snapshot.

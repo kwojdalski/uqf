@@ -253,3 +253,11 @@
     want:.qpipe.job.vol_measure.example_expected[];
     .qunit.assertTrue[0<count want;"the example has rows"];
     .qunit.assertEquals[.qpipe.transform.vol_measure.book_stats .qpipe.job.vol_measure.example_rows[];want;"the transform gives them"]};
+
+/ A fitted model's params carry the sampling keys it was fitted with; a fit that itself holds a `params` key is nested whole, not appended
+/ twice - KDB-X threw 'mismatch and PeachQ built a table (#3064).
+.qt.qpipe.job.vol_measure.test_a_models_params_carry_its_sampling_keys_and_nest_the_fit_whole:{[t]
+    fit:`step`omega!(0D00:00:01;1e-6);
+    .qunit.assertEquals[.qpipe.transform.vol_measure.model_params[`garch;fit];`step`params!(0D00:00:01;fit);"the step it shares, and the fit under params"];
+    odd:`step`params!(0D00:00:01;1f);
+    .qunit.assertEquals[.qpipe.transform.vol_measure.model_params[`garch;odd];`step`params!(0D00:00:01;odd);"a fit holding params is nested, not merged"]};

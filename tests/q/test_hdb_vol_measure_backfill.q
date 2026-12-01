@@ -202,7 +202,7 @@
     .qunit.assertEquals[cols q`market_data;.qpipe.source.hdb_vol_book.columns;"the declared columns, without the partition's date"];
     .qunit.assertEquals[q`market_data;select from f`market_data where source_time<hi;"the window's books, half-open: the one at its end is not in it"];
     .qunit.assertEquals[q`books_before;f`books_before;"the hour before the window: the 09:59 book"];
-    .qunit.assertEquals[.qpipe.source.hdb_vol_book.read[{value x};hi+0D00:00:01;hi+0D00:59];0#f`market_data;"the book an hour on is in neither"]};
+    .qunit.assertEquals[.qpipe.source.hdb_vol_book.rows[hi+0D00:00:01;hi+0D00:59];0#f`market_data;"the book an hour on is in neither"]};
 
 / The twin's example is the cut written out by hand; the worker's series must be that, on the source's own fixture.
 .qt.qpipe.job.hdb_vol_measure_backfill.test_the_series_on_the_fixture_is_the_example_worked_by_hand:{[t]

@@ -32,18 +32,17 @@
 .qpipe.source.hdb_vol_history.tz:`UTC
 
 / The books of [from_ts; to_ts) at which a side of the top changed, both sides quoting, with enumerated symbols decoded on the HDB.
-/ @param h an open handle to the HDB
-/ @param range_from inclusive lower bound
-/ @param range_to exclusive upper bound
+/ What runs on the HDB: `query` sends it through .qetl.source.ipc, once for the window and once for the look-back before it.
+/ @param from_ts inclusive lower bound
+/ @param to_ts exclusive upper bound
 / @return source_time, sym, source, bid, ask by source_time
-.qpipe.source.hdb_vol_history.read:{[h;range_from;range_to]
-    .qetl.source.ipc[h;{[from_ts;to_ts]
-        r:select source_time, sym, source, bid, ask from `market_data
-            where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts, not null bid, not null ask;
-        r:`source_time xasc r;
-        r:select from (update moved:(differ bid) or differ ask by sym, source from r) where moved;
-        flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip `source_time`sym`source`bid`ask#r
-      };range_from;range_to]}
+/ @private
+.qpipe.source.hdb_vol_history.rows:{[from_ts;to_ts]
+    r:select source_time, sym, source, bid, ask from `market_data
+        where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts, not null bid, not null ask;
+    r:`source_time xasc r;
+    r:select from (update moved:(differ bid) or differ ask by sym, source from r) where moved;
+    flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip `source_time`sym`source`bid`ask#r}
 
 / The window's day, and the days before it.
 / @param h an open handle to the HDB
@@ -52,8 +51,8 @@
 / @return `market_data`history_before!(the window's books; the earlier days')
 .qpipe.source.hdb_vol_history.query:{[h;range_from;range_to]
     back:(.qpipe.source.hdb_vol_history.days-1)*1D;
-    `market_data`history_before!(.qpipe.source.hdb_vol_history.read[h;range_from;range_to];
-        .qpipe.source.hdb_vol_history.read[h;range_from-back;range_from])}
+    `market_data`history_before!(.qetl.source.ipc[h;.qpipe.source.hdb_vol_history.rows;range_from;range_to];
+        .qetl.source.ipc[h;.qpipe.source.hdb_vol_history.rows;range_from-back;range_from])}
 
 / The instant through which the HDB holds the books: its newest book's source stamp, -0Wp when it holds none.
 / @param h an open handle to the HDB

@@ -46,16 +46,15 @@
 
 / The books of [from_ts; to_ts), from the HDB; the enumerated symbols are decoded there, so the rows arrive as plain symbols however the handle
 / carries an enumeration.
-/ @param h an open handle to the HDB
-/ @param range_from inclusive lower bound
-/ @param range_to exclusive upper bound
+/ What runs on the HDB: `query` sends it through .qetl.source.ipc, once for the window and once for the look-back before it.
+/ @param from_ts inclusive lower bound
+/ @param to_ts exclusive upper bound
 / @return the books, by source_time
-.qpipe.source.hdb_vol_book.read:{[h;range_from;range_to]
-    .qetl.source.ipc[h;{[from_ts;to_ts]
-        r:`source_time xasc select source_time, sym, source, bid_prices, bid_sizes, ask_prices, ask_sizes from `market_data
-            where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts;
-        flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r
-      };range_from;range_to]}
+/ @private
+.qpipe.source.hdb_vol_book.rows:{[from_ts;to_ts]
+    r:`source_time xasc select source_time, sym, source, bid_prices, bid_sizes, ask_prices, ask_sizes from `market_data
+        where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts;
+    flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r}
 
 / The window's books, and the longest window's worth before it. The tables are date-partitioned, so the partition is constrained first.
 / @param h an open handle to the HDB
@@ -63,8 +62,8 @@
 / @param range_to exclusive upper bound
 / @return `market_data`books_before!(the window's books; the books before it)
 .qpipe.source.hdb_vol_book.query:{[h;range_from;range_to]
-    `market_data`books_before!(.qpipe.source.hdb_vol_book.read[h;range_from;range_to];
-        .qpipe.source.hdb_vol_book.read[h;range_from-.qpipe.source.hdb_vol_book.reach[];range_from])}
+    `market_data`books_before!(.qetl.source.ipc[h;.qpipe.source.hdb_vol_book.rows;range_from;range_to];
+        .qetl.source.ipc[h;.qpipe.source.hdb_vol_book.rows;range_from-.qpipe.source.hdb_vol_book.reach[];range_from])}
 
 / The instant through which the HDB holds the books: its newest book's source stamp, -0Wp when it holds none.
 / @param h an open handle to the HDB

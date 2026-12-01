@@ -131,7 +131,7 @@
     .qunit.assertEquals[cols q`crypto_public_trades;.qpipe.source.hdb_vol_trades.columns;"the declared columns, without the partition's date"];
     .qunit.assertEquals[q`crypto_public_trades;select from f`crypto_public_trades where source_time<hi;"the window's trades, half-open"];
     .qunit.assertEquals[q`trades_before;f`trades_before;"the hour before the window"];
-    .qunit.assertEquals[.qpipe.source.hdb_vol_trades.read[{value x};hi+0D00:00:01;hi+0D00:59];0#f`crypto_public_trades;"the trade an hour on is in neither"]};
+    .qunit.assertEquals[.qpipe.source.hdb_vol_trades.rows[hi+0D00:00:01;hi+0D00:59];0#f`crypto_public_trades;"the trade an hour on is in neither"]};
 
 / The twin's example is the cut written out by hand; the worker's series must be that, on the source's own fixture.
 .qt.qpipe.job.hdb_vol_measure_trades_backfill.test_the_series_on_the_fixture_is_the_example_worked_by_hand:{[t]

@@ -2975,7 +2975,6 @@ qpipe.source.hdb_vol_book,complete_through,function,1,h
 qpipe.source.hdb_vol_book,fixture,function,1,
 qpipe.source.hdb_vol_book,query,function,3,h range_from range_to
 qpipe.source.hdb_vol_book,reach,function,1,
-qpipe.source.hdb_vol_book,read,function,3,h range_from range_to
 qpipe.source.hdb_vol_book,row_key,value,,
 qpipe.source.hdb_vol_book,source_name,value,,
 qpipe.source.hdb_vol_book,supporting,dict,,
@@ -2987,7 +2986,6 @@ qpipe.source.hdb_vol_history,complete_through,function,1,h
 qpipe.source.hdb_vol_history,days,value,,
 qpipe.source.hdb_vol_history,fixture,function,1,
 qpipe.source.hdb_vol_history,query,function,3,h range_from range_to
-qpipe.source.hdb_vol_history,read,function,3,h range_from range_to
 qpipe.source.hdb_vol_history,row_key,value,,
 qpipe.source.hdb_vol_history,source_name,value,,
 qpipe.source.hdb_vol_history,supporting,dict,,
@@ -2999,7 +2997,6 @@ qpipe.source.hdb_vol_trades,complete_through,function,1,h
 qpipe.source.hdb_vol_trades,fixture,function,1,
 qpipe.source.hdb_vol_trades,query,function,3,h range_from range_to
 qpipe.source.hdb_vol_trades,reach,function,1,
-qpipe.source.hdb_vol_trades,read,function,3,h range_from range_to
 qpipe.source.hdb_vol_trades,row_key,value,,
 qpipe.source.hdb_vol_trades,source_name,value,,
 qpipe.source.hdb_vol_trades,supporting,dict,,
