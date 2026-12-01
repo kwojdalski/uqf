@@ -75,6 +75,16 @@ WRAPPER = r"""
 """
 
 
+def activity_db(tmp_path, monkeypatch):
+    """The activity history in a file of this test's own, never the checkout's output/."""
+    monkeypatch.setenv("UQF_FRONTEND_ACTIVITY_DB", str(tmp_path / "activity.sqlite3"))
+
+
+@pytest.fixture(autouse=True)
+def own_activity_db(tmp_path, monkeypatch):
+    activity_db(tmp_path, monkeypatch)
+
+
 @pytest.fixture(params=["kdbx", "peachq"])
 def q(request, monkeypatch) -> tuple[str, Path]:
     """The interpreter this case runs on, and put where uqs finds it (QCMD)."""
@@ -294,6 +304,7 @@ def test_an_interrupted_install_is_refused_on_rerun_with_its_paths_and_the_fix_w
     assert backup.exists()
 
     monkeypatch.undo()  # the real engine, no hooks
+    activity_db(tmp_path, monkeypatch)  # undo removed it too
     monkeypatch.setenv("QCMD", str(q[1]))
     res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
     assert res["state"] == "recovery-required" and res["rows"] == []
@@ -574,6 +585,7 @@ def test_report_says_what_a_run_left_unfinished(q, hdb, tmp_path, monkeypatch):
     with pytest.raises(UqsError):
         engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
     monkeypatch.undo()
+    activity_db(tmp_path, monkeypatch)  # undo removed it too
     monkeypatch.setenv("QCMD", str(q[1]))
     r = offline(hdb, tmp_path, "--report", "--json")
     assert r.exit_code == 0, r.output
