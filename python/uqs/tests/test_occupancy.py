@@ -14,6 +14,8 @@ from uqs.stack import alive, occupancy
 from uqs.stack.env import build_env
 
 REPO = Path(stack_paths.__file__).resolve().parents[4]
+#: The torq runtime's declared base port: the fixtures' "this runtime".
+TORQ = runtimes.RUNTIMES["torq"].base_port
 
 
 def _ports(runtime: str, base_port: int | None = None) -> set[int]:
@@ -68,7 +70,7 @@ def _line(stackid: int, procname: str, procfile: Path) -> str:
 
 @pytest.fixture
 def stack(monkeypatch, tmp_path):
-    """This runtime (torq) wants ports 6150 (a1) and 6152 (a2); `ps` is
+    """This runtime (torq) wants ports TORQ (a1) and TORQ+2 (a2); `ps` is
     whatever the test puts in `lines`."""
     paths = stack_paths.paths_for_root(tmp_path, "torq")
     lines: list[tuple[int, str]] = []
@@ -84,52 +86,53 @@ def stack(monkeypatch, tmp_path):
 def test_another_runtime_on_our_ports_is_refused_by_name(stack):
     paths, lines = stack
     uqf = _procfile(paths.repo_root / "output" / "uqs", {"rdb1": "{KDBBASEPORT}+2"})
-    lines.append((4242, _line(6150, "rdb1", uqf)))
+    lines.append((4242, _line(TORQ, "rdb1", uqf)))
     with pytest.raises(UqsError) as exc:
         occupancy.refuse_if_taken(paths, None)
     message = str(exc.value)
-    assert "the uqf runtime's stack (base port 6150)" in message
-    assert "rdb1 :6152 (pid 4242)" in message
-    assert "`uqs stop --base-port 6150`" in message
+    assert f"the uqf runtime's stack (base port {TORQ})" in message
+    assert f"rdb1 :{TORQ + 2} (pid 4242)" in message
+    assert f"`uqs stop --base-port {TORQ}`" in message
 
 
 def test_a_stack_on_other_ports_is_no_conflict(stack):
     paths, lines = stack
     uqf = _procfile(paths.repo_root / "output" / "uqs", {"rdb1": "{KDBBASEPORT}+2"})
-    lines.append((4242, _line(6050, "rdb1", uqf)))  # the uqf default: 6052
+    uqf_base = runtimes.RUNTIMES["uqf"].base_port
+    lines.append((4242, _line(uqf_base, "rdb1", uqf)))  # the uqf default
     occupancy.refuse_if_taken(paths, None)
 
 
 def test_this_stack_s_own_processes_are_not_a_conflict(stack):
     paths, lines = stack
     ours = _procfile(paths.torqdata, {"a1": "{KDBBASEPORT}"})
-    lines.append((1, _line(6150, "a1", ours)))
+    lines.append((1, _line(TORQ, "a1", ours)))
     occupancy.refuse_if_taken(paths, None)
 
 
 def test_the_same_runtime_on_another_port_is_named_with_its_port(stack):
-    """This runtime, started earlier with --base-port 6148: its a2 holds 6152."""
+    """This runtime, started earlier with --base-port TORQ-2: its a2 holds TORQ+2."""
     paths, lines = stack
     ours = _procfile(paths.torqdata, {"a2": "{KDBBASEPORT}+4"})
-    lines.append((7, _line(6148, "a2", ours)))
+    lines.append((7, _line(TORQ - 2, "a2", ours)))
     with pytest.raises(UqsError) as exc:
         occupancy.refuse_if_taken(paths, None)
-    assert "the torq runtime's stack (base port 6148)" in str(exc.value)
-    assert "`uqs --runtime torq stop --base-port 6148`" in str(exc.value)
+    assert f"the torq runtime's stack (base port {TORQ - 2})" in str(exc.value)
+    assert f"`uqs --runtime torq stop --base-port {TORQ - 2}`" in str(exc.value)
 
 
 def test_only_the_processes_being_started_are_checked(stack):
     paths, lines = stack
     uqf = _procfile(paths.repo_root / "output" / "uqs", {"rdb1": "{KDBBASEPORT}+2"})
-    lines.append((4242, _line(6150, "rdb1", uqf)))
-    occupancy.refuse_if_taken(paths, None, "a1")  # a1 is 6150, free
+    lines.append((4242, _line(TORQ, "rdb1", uqf)))
+    occupancy.refuse_if_taken(paths, None, "a1")  # a1 is TORQ, free
     with pytest.raises(UqsError):
         occupancy.refuse_if_taken(paths, None, "a2")
 
 
 def test_a_stack_from_another_checkout_is_named_by_its_directory(stack, tmp_path):
     paths, lines = stack
-    elsewhere = _procfile(tmp_path / "other" / "output" / "uqs", {"x1": "6152"})
+    elsewhere = _procfile(tmp_path / "other" / "output" / "uqs", {"x1": str(TORQ + 2)})
     lines.append((9, _line(9999, "x1", elsewhere)))
     with pytest.raises(
         UqsError,
@@ -157,7 +160,7 @@ def test_another_runtime_under_uqs_data_root_is_named_by_its_runtime(monkeypatch
     paths = stack_paths.paths_for_root(root, "uqf")
     other = stack_paths.paths_for_root(root, "torq")
     what, how = occupancy.describe(
-        paths, occupancy.Holder("rdb1", 1234, 6151, 6150, other.torqdata)
+        paths, occupancy.Holder("rdb1", 1234, TORQ + 1, TORQ, other.torqdata)
     )
-    assert what == "the torq runtime's stack (base port 6150)"
+    assert what == f"the torq runtime's stack (base port {TORQ})"
     assert "`uqs --runtime torq stop`" in how

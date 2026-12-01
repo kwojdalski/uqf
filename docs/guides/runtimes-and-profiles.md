@@ -39,7 +39,7 @@ uqs --runtime crypto runtime prepare   # install the bundles it declares
   | tables         | `database.q` plus this tree's (`fx_orderbook`, the crypto mocks, ...)   | the starter pack's `database.q`: `trade`, `quote`, `packets`      | as `torq`           | `database.q` plus the tables those pipelines read and write                                     | `database.q` plus the tables those pipelines read and write                                 | `database.q` plus the tables those jobs read and write                              |
   | config layers  | TorQ's, `scripts/torqconfig` and `scripts/torqcode`, the starter pack's | TorQ's and the starter pack's                                     | as `torq`           | as `uqf`                                                                                        | as `uqf`                                                                                    | as `uqf`, from a flattened copy (below)                                             |
   | data directory | `output/uqs`                                                            | `output/uqs-torq`                                                 | `output/uqs-peachq` | `output/uqs-crypto`                                                                             | `output/uqs-fx`                                                                             | `output/uqs-peachq-etl`                                                             |
-  | base port      | `6050`                                                                  | `6150`                                                            | `6450`              | `6250`                                                                                          | `6350`                                                                                      | `6550`                                                                              |
+  | base port      | `6050`                                                                  | `6250`                                                            | `6850`              | `6450`                                                                                          | `6650`                                                                                      | `7050`                                                                              |
   | interpreter    | KDB-X                                                                   | KDB-X                                                             | PeachQ              | KDB-X                                                                                           | KDB-X                                                                                       | PeachQ                                                                              |
 
 Each runtime has its own data directory and base port, and their port spans do
@@ -58,7 +58,7 @@ Each runtime declares its own profiles. `--profile` takes only those, and
 `peachq` with a profile:
 
 ```bash
-uqs --runtime crypto start --profile crypto   # cryptomock1, crypto_markout1 and what they read, on 6250
+uqs --runtime crypto start --profile crypto   # cryptomock1, crypto_markout1 and what they read, on 6450
 uqs --runtime peachq start --profile capture
 ```
 

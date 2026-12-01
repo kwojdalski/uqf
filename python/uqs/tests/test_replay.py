@@ -19,6 +19,7 @@ from uqs import cli
 from uqs import paths as stack_paths
 from uqs.cli.data import replay as cli_replay
 from uqs.paths import UqsError
+from uqs.runtimes import RUNTIMES
 from uqs.stack import replay, runtime
 
 runner = PlainRunner()
@@ -286,8 +287,9 @@ def test_a_defaulted_base_port_must_be_the_running_plants(fleet, logs, monkeypat
     fleet(STP1, HDB1)
     monkeypatch.setattr(replay, "resolve_plant", lambda *a, **k: logs)
     assert replay.plan(base_port=6050, base_port_given=False).base_port == 6050
-    with pytest.raises(UqsError, match="runs under base port 6050, not this runtime's 6150"):
-        replay.plan(base_port=6150, base_port_given=False)
+    torq = RUNTIMES["torq"].base_port
+    with pytest.raises(UqsError, match=f"runs under base port 6050, not this runtime's {torq}"):
+        replay.plan(base_port=torq, base_port_given=False)
 
 
 def test_supplying_everything_consults_no_process_at_all(monkeypatch):

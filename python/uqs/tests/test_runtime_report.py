@@ -47,7 +47,7 @@ def test_the_default_and_the_selected_runtime_are_marked(monkeypatch):
 def test_torq_is_the_starter_pack_alone(monkeypatch):
     torq = _rows(monkeypatch)["torq"]
     assert (torq["tables"], torq["layers"]) == (3, ["TorQ", "starter pack"])
-    assert torq["data_dir"] == "output/uqs-torq" and torq["base_port"] == 6150
+    assert torq["data_dir"] == "output/uqs-torq" and torq["base_port"] == RUNTIMES["torq"].base_port
 
 
 def test_data_dir_is_where_the_data_is_when_uqs_data_root_moves_it(monkeypatch, tmp_path):

@@ -188,9 +188,10 @@ writes there and touches nothing tracked. `processes.md` is not produced for the
 overlay: `uqs status` and `uqs profile list` already read the live registry.
 
 Ports are the one fact with memory. A bundle process's offset goes in
-`<home>/ports.csv`, allocated downward from the top of the runtime's span of 100
-ports (`runtimes.py:47`). The tree's lock currently ends at 74. The registry
-refuses a start when the two ranges meet, rather than renumbering anything.
+`<home>/ports.csv`, allocated downward from the top of the runtime's span
+(`PORT_SPAN` offsets, 200, in `model/registry.py`), while the tree's lock grows
+upward from 0. The registry refuses a start when the two ranges meet, rather
+than renumbering anything.
 
 ## What changes elsewhere
 
