@@ -202,7 +202,9 @@ what is, not how future documents must be filed.
 
 **Concise over complete.** Update what is stale and add as little as possible: a
 short operational guide with one example per workflow, linking to references
-instead of restating them. Implementation detail belongs in the code.
+instead of restating them. Implementation detail belongs in the code. Docs stay
+lean: point at the source of truth (`--help`, the qDoc, the generated tables)
+rather than restating it, narrate no history, and cut before adding.
 
 > *2026-10-08.* Asked, for the deployment and sidecar docs (#846): "add as
 > little as possible, I don't want to have too much in docs, be concise".
@@ -231,6 +233,12 @@ instead of restating them. Implementation detail belongs in the code.
 > 1,292 -> ~400. "Renamed spellings" (old flag names), refusal inventories and
 > old-partition migration narratives went. Generated blocks, test-parsed tables,
 > q-example and scaffold-transcript blocks and every diagram stayed.
+
+> *2026-12-01.* Asked, for a pass over the guides: "it shouldn't be obese docs
+> but rather lean ones". Applied by cutting each guide to what a reader cannot
+> get from the environment: option lists, per-parameter detail and rationale the
+> source header already holds went, and the gotchas, commands and refusals
+> stayed.
 
 **The presentation's appendix is where exhaustive detail goes, when asked.** The
 narrative slides of `docs/presentation/uqf.qmd` stay short; a request for depth

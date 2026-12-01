@@ -1,7 +1,7 @@
 # Deploying to a server
 
-This page shows how to build a release, put it on a Linux server, check it there
-and roll it back. Deploying is two commands, run separately:
+Build a release, put it on a Linux server, check it there and roll it back.
+Deploying is two commands, run separately:
 
 - `uqs deploy build` builds a versioned release artifact. It needs no SSH access
   or credentials. One artifact can go to any number of servers.
@@ -33,7 +33,7 @@ The server needs no access to PyPI. To ship TorQ, q or Python with the push, see
 
 ### The minimum host contract
 
-A server must provide these even when TorQ, q and Python are all bundled:
+Required even when TorQ, q and Python are all bundled:
 
 - Linux on the artifact's architecture (`x86_64` or `aarch64`).
 - glibc at or above the release's floor (`target.glibc` in the manifest).
@@ -74,10 +74,10 @@ needs `uv`, and network access to fetch the wheels.
 
 A tag `v*` publishes two artifacts in CI: the plain one, and one converted for
 kdb+ 4.0. `push` takes a tag (`uqs deploy push v1.4.0 ...`) or an artifact's URL
-in place of a file. A tag is looked up in `--release-repo OWNER/NAME`, or else
-in this checkout's `origin`. A tag CI built carries both artifacts, so push that
-release by URL: the refusal for its tag names both. For a private repository,
-set `GH_TOKEN` or `GITHUB_TOKEN`.
+in place of a file. A tag is looked up in `--release-repo OWNER/NAME`, else in
+this checkout's `origin`; a tag carrying both artifacts is refused, naming them,
+so push that release by URL. For a private repository, set `GH_TOKEN` or
+`GITHUB_TOKEN`.
 
 ## A first deployment
 
@@ -139,22 +139,19 @@ uqs target revert last             # or a change's number from the log
 ```
 
 `uqs` checks the whole file before it writes, and logs each change in
-`deploy_targets.log.jsonl` beside it. `--reach` saves nothing when the server
-cannot be reached. `--dry-run` (`-n`) shows the diff and writes nothing.
-`uqs target log` lists the changes. The config files a push wrote to a server
-have their own history under `uqs target config`, and `uqs target config push`
-sends files into a target's `shared/config/` through the frontend API, as its
-Files view does.
+`deploy_targets.log.jsonl` beside it (`uqs target log`). `--reach` saves nothing
+when the server cannot be reached; `--dry-run` (`-n`) shows the diff. The config
+files a push wrote to a server have their own history under `uqs target config`.
 
 ### Inspection-only targets
 
 Set `inspection = true` on a target, its environment or `[defaults]` to read a
 server from this machine without changing it. Every `uqs` command that would
-change the target is then refused, and `--yes` does not get past it. That covers
-`uqs --target NAME start`, `uqs target shell`, and `uqs deploy push`, `rollback`
-and `prune`. Read-only commands and every `--dry-run` still run. The
+change the target (`uqs --target NAME start`, `uqs target shell`,
+`uqs deploy push`, `rollback`, `prune`) is refused, and `--yes` does not get
+past it. Read-only commands and every `--dry-run` still run. The
 [frontend](../../python/uqf_frontend/README.md#inspection-mode) reads the same
-key. This is a policy of these tools on this machine. Anyone who can ssh to the
+key. This is a policy of these tools on this machine; anyone who can ssh to the
 server can still change it.
 
 ### Requirements and named overrides
@@ -190,26 +187,24 @@ uqs deploy rollback prod-a
 This returns the server to the release the current one replaced, or to
 `--release RELEASE`. It stops the current release's processes, starts the
 earlier release's, and moves `current` once they verify. If they do not verify,
-it starts and verifies the current release again. Nothing is deleted. If you
-interrupt a rollback, read its log. When it says the current release was not
-restored, neither release may be running. An interrupted stop or start is not
-restored over, and the lock is kept, as for a push (see [When a push
-fails](#when-a-push-fails)).
+it starts the current release again. Nothing is deleted. If you interrupt a
+rollback, read its log: when it says the current release was not restored,
+neither release may be running, and the lock is kept as for a push (see [When a
+push fails](#when-a-push-fails)).
 
 ## Removing old releases
 
 Every push leaves its release, with its own `.venv`, in `releases/`. `prune`
-removes all but the newest `--keep N`, which defaults to the target's `keep`. It
-names each release it would remove and asks first:
+removes all but the newest `--keep N` (default: the target's `keep`), naming
+each release and asking first:
 
 ```bash
 uqs deploy prune prod-a --keep 3 --dry-run
 uqs deploy prune prod-a --yes             # from a script, to the target's keep
 ```
 
-Some releases stay whatever `--keep` is: the one `current` names, the one a
-rollback would return to, any whose push died part-way, and any a process on the
-server still runs from, such as a failed push whose rollback could not stop it.
+Some releases stay whatever `--keep` is: `current`, the one a rollback would
+return to, any whose push died part-way, and any a process still runs from.
 `uqs deploy push --keep N` prunes the same way after it activates a release. A
 target that sets no `keep` never prunes, and `push` warns about it.
 
@@ -249,7 +244,7 @@ naming the holder. `--override break-lock --reason TEXT` on `push` or `rollback`
 removes the lock once its holder is gone. A run whose lock was broken stops at
 its next step and does not roll back.
 
-Killing the local `ssh` does not end the command on the server. So every remote
+Killing the local `ssh` does not end the command on the server, so every remote
 step runs under the server's own `timeout -k 10`, set to end it before `push`
 stops waiting. A server without GNU `timeout`, such as macOS, is refused. When a
 step times out on your side, or you press Ctrl-C during it, the server may still
@@ -285,8 +280,8 @@ uqs --target uat --yes query rdb1 'select [20] from piggybank_general_ledger'
 uqs --target uat start piggybankgeneralledger1   # asks first; --yes skips the question
 ```
 
-A command that can change the server asks first and names the target. So do
-`query` and `status -i`. Without a terminal they need `--yes`. Read-only
+A command that can change the server asks first and names the target, as do
+`query` and `status -i`; without a terminal they need `--yes`. Read-only
 commands run directly. `uqs target shell uat` opens a shell in `<dest>/current`
 with `deploy.env` loaded. To query through an ssh tunnel instead, see [a
 deployed target, from here](connecting.md#a-deployed-target-from-here).
@@ -430,5 +425,5 @@ logins. To add users, put your own file at
 - Building or starting the frontend on the server.
 - Zero-downtime upgrades. Each report records the upgrade's `downtime`. See
   [`architecture/zero-downtime.md`](../architecture/zero-downtime.md).
-- A single build-and-deploy command, or the Kafka and Databento feed handlers,
-  which start through `uv run`.
+- A single build-and-deploy command, or the feed handlers, which start through
+  `uv run`.
