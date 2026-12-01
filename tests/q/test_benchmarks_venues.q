@@ -86,3 +86,12 @@
     got:.qf.exec.bench_lookup[key by_id;value by_id;`$("a|t1";"a|t2";"a|t9")];
     .qunit.assertEquals[got 0 1;1 2;"the later row, and a fill with one row"];
     .qunit.assertTrue[null got 2;"a fill with none"]};
+
+.qt.qf.exec.benchmarks_venues.test_min_peers_takes_an_integral_float_as_bench_type_ok_does_and_refuses_a_fraction:{[t]
+    tape:([] time:.qt.qf.exec.benchmarks.at 1 2 5 6 10; sym:5#`EURUSD; venue:5#`a; price:1.0 2.0 7.0 6.0 5.0; size:1e6 3e6 2e6 2e6 2e6; side:5#1);
+    m:enlist[`trades]!enlist tape;
+    judged:.qt.qf.exec.benchmarks.trade[10;1.1;2e6;1];
+    .qunit.assertEquals[.qf.exec.bench_peer_flow[judged;m;`min_peers`window!(2f;0D00:01)];.qf.exec.bench_peer_flow[judged;m;`min_peers`window!(2;0D00:01)];"2f is 2, not a refusal"];
+    .qunit.assertEquals[.qf.exec.bench_peer_flow[judged;m;`min_peers`window!(2f;0D00:01)];enlist 4.125;"and the value is the same"];
+    .qunit.assertThrows[{[x] .qf.exec.bench_peer_flow[x;::;enlist[`min_peers]!enlist 1.5]};judged;"bench_peer_flow: param min_peers must be a whole number, one or more";"a fraction"];
+    .qunit.assertThrows[{[x] .qf.exec.bench_peer_flow[x;::;enlist[`min_peers]!enlist 0f]};judged;"bench_peer_flow: param min_peers must be a whole number, one or more";"zero as a float"]};

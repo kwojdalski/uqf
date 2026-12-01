@@ -130,10 +130,11 @@
 / @param w a window with time and mid
 / @param p step, start, end and bandwidth (H, 3 lags)
 / @return one float, null with no more than H returns
+/ @throws error when bandwidth is below 1 ("vol_kernel: param bandwidth ...")
 / @eg .qf.mkt.vol_kernel[([] time:2026.09.17D10:00:00+1000000000*til 4;mid:100f*exp 0 0.01 0.03 0.02);enlist[`bandwidth]!enlist 2]  -> 0.02345208
-.qf.mkt.vol_kernel:{[w;p] .qf.mkt.vol_on_returns[`kernel;w;p;`calendar;{[r;q]
+.qf.mkt.vol_kernel:{[w;p] .qf.mkt.vol_on_returns[`kernel;w;p;`calendar;{[q] .qf.mkt.vol_at_least[`kernel;q;`bandwidth;1]};{[r;q]
     h:`long$q`bandwidth;
-    if[(h<1) or (count r)<=h; :0n];
+    if[(count r)<=h; :0n];
     lags:1+til h;
     gamma:{[r;j] sum (j _ r)*(neg[j] _ r)}[r;]each lags;
     weights:.qf.mkt.vol_parzen (lags-1)%h;
@@ -145,11 +146,12 @@
 / @param w a window with time and mid
 / @param p step, start, end and k (the slow scale in returns, 5)
 / @return one float, null with fewer than k returns
+/ @throws error when k is below 1 ("vol_tsrv: param k ...")
 / @eg .qf.mkt.vol_tsrv[([] time:2026.09.17D10:00:00+1000000000*til 4;mid:100f*exp 0 0.01 0.03 0.02);enlist[`k]!enlist 2]  -> 0.01732051
-.qf.mkt.vol_tsrv:{[w;p] .qf.mkt.vol_on_returns[`tsrv;w;p;`calendar;{[r;q]
+.qf.mkt.vol_tsrv:{[w;p] .qf.mkt.vol_on_returns[`tsrv;w;p;`calendar;{[q] .qf.mkt.vol_at_least[`tsrv;q;`k;1]};{[r;q]
     n:count r;
     k:`long$q`k;
-    if[(k<1) or n<k; :0n];
+    if[n<k; :0n];
     levels:0f,sums r;
     lagged:(k _ levels)-(neg[k] _ levels);
     slow:(sum lagged*lagged)%k;
@@ -162,9 +164,12 @@
 / sqrt( (n/(n-k+2)) / (psi2 k) * sum_{i=0..n-k+1} rbar_i^2  -  psi1/(theta^2 psi2) * sum r^2/(2n) ) (JLMPV 2009, eq. 3.4).
 / @param w a window with time and mid
 / @param p step, start, end, theta (0.5) and k_n (null: ceil(theta*sqrt n); a long sets it directly)
-/ @return one float, null when k_n is below 2 or above the number of returns
+/ @return one float, null when k_n is above the number of returns
+/ @throws error when k_n is set below 2, or is null and theta is not positive ("vol_preavg: param ...")
 / @eg .qf.mkt.vol_preavg[([] time:2026.09.17D10:00:00+1000000000*til 5;mid:100f*exp 0 0.01 0.03 0.02 0.03);enlist[`k_n]!enlist 3]  -> 0.01779513
-.qf.mkt.vol_preavg:{[w;p] .qf.mkt.vol_on_returns[`preavg;w;p;`calendar;{[r;q]
+.qf.mkt.vol_preavg:{[w;p] .qf.mkt.vol_on_returns[`preavg;w;p;`calendar;{[q]
+    if[null q`k_n; :.qf.mkt.vol_positive[`preavg;q;`theta]];
+    .qf.mkt.vol_at_least[`preavg;q;`k_n;2]};{[r;q]
     n:count r;
     kn:$[null q`k_n; `long$ceiling (q`theta)*sqrt n; `long$q`k_n];
     if[(kn<2) or n<kn; :0n];

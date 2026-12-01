@@ -345,7 +345,9 @@
     slices:q`slices;
     if[not ((type risk) in -5 -6 -7 -8 -9h) and risk>=0f; '"bench_ac_gap: param risk_aversion must be a number, zero or more (a null is refused)"];
     if[not ((type gamma) in -5 -6 -7 -8 -9h) and gamma>=0f; '"bench_ac_gap: param gamma must be a number, zero or more"];
-    if[not ((type slices) in -5 -6 -7h) and (slices>=1) and slices=floor slices; '"bench_ac_gap: param slices must be a whole number, at least 1"];
+    slices_ok:$[(type slices) in -5 -6 -7 -8 -9h; (slices>=1) and slices=floor slices; 0b];
+    if[not slices_ok; '"bench_ac_gap: param slices must be a whole number, at least 1"];
+    slices:`long$slices;
     sigma:.qf.exec.bench_positive[`ac_gap;q;`sigma];
     eta:.qf.exec.bench_positive[`ac_gap;q;`eta];
     eta_net:eta-((0.5*gamma)%slices);

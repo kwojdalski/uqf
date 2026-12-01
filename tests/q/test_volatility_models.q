@@ -124,9 +124,9 @@
 
 .qt.qf.mkt.volatility_models.test_ewma_refuses_a_nonpositive_halflife_or_a_fractional_horizon_by_name:{[t]
     w:.qt.qf.mkt.volatility_models.book 0.002 -0.004 0.001;
-    .qunit.assertThrows[{[w] .qf.mkt.vol_ewma[w;enlist[`halflife]!enlist 0f]};w;"vol_ewma: halflife must be positive*";"a zero half-life"];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_ewma[w;enlist[`horizon]!enlist 0]};w;"vol_ewma: horizon must be a whole number*";"a zero horizon"];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_ewma[w;enlist[`horizon]!enlist 1.5]};w;"vol_ewma: horizon must be a whole number*";"a fractional horizon"]};
+    .qunit.assertThrows[{[w] .qf.mkt.vol_ewma[w;enlist[`halflife]!enlist 0f]};w;"vol_ewma: param halflife must be a positive number*";"a zero half-life"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_ewma[w;enlist[`horizon]!enlist 0]};w;"vol_ewma: param horizon must be a whole number*";"a zero horizon"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_ewma[w;enlist[`horizon]!enlist 1.5]};w;"vol_ewma: param horizon must be a whole number*";"a fractional horizon"]};
 
 / ---- GARCH and GJR: the recursion ----
 
@@ -191,12 +191,12 @@
     run:{[w;name;p] .qf.mkt.vol_measure[name;w;p]};
     each_model:`garch`gjr`har`kalman`hawkes;
     msgs:{[w;name] .[{[w;name] .qf.mkt.vol_measure[name;w;::]; ""};(w;name);{x}]}[w] each each_model;
-    expect:{"vol_",string[x],": p`params is required - the dictionary .qf.mkt.vol_",string[x],"_fit returns*"} each each_model;
+    expect:{"vol_",string[x],": param params is required - the dictionary .qf.mkt.vol_",string[x],"_fit returns*"} each each_model;
     .qunit.assertEquals[msgs like' expect;5#1b;"no params: each refuses by name and says which fit makes them"];
     gp:.qt.qf.mkt.volatility_models.garch_params[];
-    .qunit.assertThrows[run[w;`garch];enlist[`params]!enlist (`omega`alpha)!(1e-6;0.1);"vol_garch: params lack beta";"a missing key"];
-    .qunit.assertThrows[run[w;`garch];enlist[`params]!enlist gp,enlist[`alpha]!enlist 0.2 0.3;"vol_garch: params must be numbers*";"a vector where a number belongs"];
-    .qunit.assertThrows[run[w;`garch];enlist[`params]!enlist gp,enlist[`beta]!enlist 0n;"vol_garch: params must be finite numbers*";"a null parameter"]};
+    .qunit.assertThrows[run[w;`garch];enlist[`params]!enlist (`omega`alpha)!(1e-6;0.1);"vol_garch: param params lacks beta";"a missing key"];
+    .qunit.assertThrows[run[w;`garch];enlist[`params]!enlist gp,enlist[`alpha]!enlist 0.2 0.3;"vol_garch: param params must be numbers*";"a vector where a number belongs"];
+    .qunit.assertThrows[run[w;`garch];enlist[`params]!enlist gp,enlist[`beta]!enlist 0n;"vol_garch: param params must be finite numbers*";"a null parameter"]};
 
 .qt.qf.mkt.volatility_models.test_params_outside_the_constraints_are_refused_not_run:{[t]
     w:.qt.qf.mkt.volatility_models.book 0.001*.qt.qf.mkt.volatility_models.normals[60;5];
@@ -204,13 +204,13 @@
     jp:.qt.qf.mkt.volatility_models.gjr_params[];
     g:{[w;f] .qf.mkt.vol_garch[w;enlist[`params]!enlist f]}[w];
     j:{[w;f] .qf.mkt.vol_gjr[w;enlist[`params]!enlist f]}[w];
-    .qunit.assertThrows[g;gp,enlist[`omega]!enlist 0f;"vol_garch: params are outside the model's constraints - omega must be positive";"omega 0"];
-    .qunit.assertThrows[g;gp,enlist[`alpha]!enlist -0.1;"vol_garch: params are outside the model's constraints - alpha must not be negative";"alpha < 0"];
-    .qunit.assertThrows[g;gp,`alpha`beta!(0.2;0.8);"vol_garch: params are outside the model's constraints - alpha+beta must be below 1*";"alpha+beta = 1"];
-    .qunit.assertThrows[j;jp,enlist[`gamma]!enlist -0.1;"vol_gjr: params are outside the model's constraints - alpha+gamma must not be negative*";"a variance that could go negative"];
-    .qunit.assertThrows[j;jp,enlist[`gamma]!enlist 0.9;"vol_gjr: params are outside the model's constraints - alpha+gamma/2+beta must be below 1*";"persistence above 1"];
+    .qunit.assertThrows[g;gp,enlist[`omega]!enlist 0f;"vol_garch: param params is outside the model's constraints - omega must be positive";"omega 0"];
+    .qunit.assertThrows[g;gp,enlist[`alpha]!enlist -0.1;"vol_garch: param params is outside the model's constraints - alpha must not be negative";"alpha < 0"];
+    .qunit.assertThrows[g;gp,`alpha`beta!(0.2;0.8);"vol_garch: param params is outside the model's constraints - alpha+beta must be below 1*";"alpha+beta = 1"];
+    .qunit.assertThrows[j;jp,enlist[`gamma]!enlist -0.1;"vol_gjr: param params is outside the model's constraints - alpha+gamma must not be negative*";"a variance that could go negative"];
+    .qunit.assertThrows[j;jp,enlist[`gamma]!enlist 0.9;"vol_gjr: param params is outside the model's constraints - alpha+gamma/2+beta must be below 1*";"persistence above 1"];
     / a fitted dictionary is read at the step it was fitted at
-    .qunit.assertThrows[{[w;f] .qf.mkt.vol_garch[w;`params`step!(f;0D00:00:05)]}[w];gp;"vol_garch: params were fitted at step 0D00:00:01.000000000 but this call reads step 0D00:00:05.000000000";"another step"]};
+    .qunit.assertThrows[{[w;f] .qf.mkt.vol_garch[w;`params`step!(f;0D00:00:05)]}[w];gp;"vol_garch: param params was fitted at step 0D00:00:01.000000000 but this call reads step 0D00:00:05.000000000";"another step"]};
 
 .qt.qf.mkt.volatility_models.test_every_model_returns_one_float_and_is_null_one_row_below_its_minimum:{[t]
     base:.qt.qf.mkt.volatility.rich_book[];
@@ -278,7 +278,7 @@
     .qunit.assertThrows[{[w] .qf.mkt.vol_garch_fit[w;::]};short;"vol_garch_fit: the history gives 50 returns and a fit needs at least 100";"too short"];
     still:.qt.qf.mkt.volatility_models.book 200#0f;
     .qunit.assertThrows[{[w] .qf.mkt.vol_gjr_fit[w;::]};still;"vol_gjr_fit: the history does not move, there is nothing to fit";"a flat mid"];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_garch_fit[w;enlist[`bandwidth]!enlist 3]};short;"vol_garch: unknown option(s) bandwidth*";"an unknown param"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_garch_fit[w;enlist[`bandwidth]!enlist 3]};short;"vol_garch_fit: unknown option(s) bandwidth*";"an unknown param"];
     / a toolkit that is not there is a refusal that names the files, and the root is put back
     saved:.qf.mkt.vol_ml_root;
     saved_from:.qf.mkt.vol_ml_loaded_from;
@@ -342,7 +342,7 @@
     .qunit.assertEquals[.qf.mkt.vol_har_fit[w;sampling];f;"deterministic"];
     / the sampling travels with the fit and the measure refuses another
     .qunit.assertEquals[(f`bucket;f`weekly;f`monthly);(0D00:00:01;5;22);"fitted at its sampling"];
-    .qunit.assertThrows[{[w;f] .qf.mkt.vol_har[w;`bucket`weekly`monthly`params!(0D00:00:01;5;10;f)]}[w];f;"vol_har: params were fitted at monthly 22 but this call reads monthly 10";"another look-back"]};
+    .qunit.assertThrows[{[w;f] .qf.mkt.vol_har[w;`bucket`weekly`monthly`params!(0D00:00:01;5;10;f)]}[w];f;"vol_har: param params was fitted at monthly 22 but this call reads monthly 10";"another look-back"]};
 
 .qt.qf.mkt.volatility_models.test_har_fit_is_the_least_squares_solution_its_residuals_are_orthogonal_to_the_regressors:{[t]
     w:.qt.qf.mkt.volatility_models.har_window[];
@@ -366,8 +366,8 @@
 
 .qt.qf.mkt.volatility_models.test_har_refuses_a_sampling_that_is_not_whole_buckets_and_a_history_that_is_too_short:{[t]
     w:.qt.qf.mkt.volatility_models.book 0.001*.qt.qf.mkt.volatility_models.normals[200;8];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_har_fit[w;`bucket`weekly`monthly!(0D00:00:02.500000000;2;4)]};w;"vol_har_fit: bucket must be a whole number of steps, at least one";"2.5 steps a bucket"];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_har_fit[w;`bucket`weekly`monthly!(0D00:00:01;6;4)]};w;"vol_har_fit: weekly and monthly must be whole numbers with 1 <= weekly <= monthly";"weekly above monthly"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_har_fit[w;`bucket`weekly`monthly!(0D00:00:02.500000000;2;4)]};w;"vol_har_fit: param bucket must be a whole number of steps, at least one";"2.5 steps a bucket"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_har_fit[w;`bucket`weekly`monthly!(0D00:00:01;6;4)]};w;"vol_har_fit: param monthly must be a whole number, not below weekly (6)";"weekly above monthly"];
     .qunit.assertThrows[{[w] .qf.mkt.vol_har_fit[w;`bucket`weekly`monthly!(0D00:00:10;5;22)]};w;"vol_har_fit: the history gives 20 buckets and a fit needs at least 42";"too few buckets"]};
 
 / ---- Kalman stochastic volatility ----
@@ -409,11 +409,11 @@
     w:.qt.qf.mkt.volatility_models.book 0.001*.qt.qf.mkt.volatility_models.normals[60;5];
     good:`mu`phi`sigma_eta`offset`step!(-13f;0.9;0.3;1e-9;0D00:00:01);
     k:{[w;f] .qf.mkt.vol_kalman[w;enlist[`params]!enlist f]}[w];
-    .qunit.assertThrows[k;good,enlist[`phi]!enlist 1f;"vol_kalman: params are outside the model's constraints - phi must be inside (-1,1)*";"phi 1"];
-    .qunit.assertThrows[k;good,enlist[`sigma_eta]!enlist 0f;"vol_kalman: params are outside the model's constraints - sigma_eta must be positive";"sigma 0"];
-    .qunit.assertThrows[k;good,enlist[`offset]!enlist 0f;"vol_kalman: params are outside the model's constraints - offset must be positive";"offset 0"];
+    .qunit.assertThrows[k;good,enlist[`phi]!enlist 1f;"vol_kalman: param params is outside the model's constraints - phi must be inside (-1,1)*";"phi 1"];
+    .qunit.assertThrows[k;good,enlist[`sigma_eta]!enlist 0f;"vol_kalman: param params is outside the model's constraints - sigma_eta must be positive";"sigma 0"];
+    .qunit.assertThrows[k;good,enlist[`offset]!enlist 0f;"vol_kalman: param params is outside the model's constraints - offset must be positive";"offset 0"];
     long:.qt.qf.mkt.volatility_models.book 0.001*.qt.qf.mkt.volatility_models.normals[150;5];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_kalman_fit[w;enlist[`offset_share]!enlist 0f]};long;"vol_kalman_fit: offset_share must be positive*";"offset share 0"]};
+    .qunit.assertThrows[{[w] .qf.mkt.vol_kalman_fit[w;enlist[`offset_share]!enlist 0f]};long;"vol_kalman_fit: param offset_share must be a positive number*";"offset share 0"]};
 
 / ---- Hawkes intensity ----
 
@@ -460,8 +460,8 @@
 .qt.qf.mkt.volatility_models.test_hawkes_refuses_few_events_and_a_branching_ratio_of_one_by_name:{[t]
     few:.qt.qf.mkt.volatility_models.event_book 1 2 3 5 8 13f;
     .qunit.assertThrows[{[w] .qf.mkt.vol_hawkes_fit[w;::]};few;"vol_hawkes_fit: the history has 6 mid changes and a fit needs at least 30";"too few events"];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_hawkes[w;enlist[`params]!enlist `mu`alpha`beta!(0.2;1f;1f)]};few;"vol_hawkes: params are outside the model's constraints - alpha must be in*";"alpha 1"];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_hawkes[w;enlist[`params]!enlist `mu`alpha`beta!(0f;0.5;1f)]};few;"vol_hawkes: params are outside the model's constraints - mu must be positive";"mu 0"]};
+    .qunit.assertThrows[{[w] .qf.mkt.vol_hawkes[w;enlist[`params]!enlist `mu`alpha`beta!(0.2;1f;1f)]};few;"vol_hawkes: param params is outside the model's constraints - alpha must be in*";"alpha 1"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_hawkes[w;enlist[`params]!enlist `mu`alpha`beta!(0f;0.5;1f)]};few;"vol_hawkes: param params is outside the model's constraints - mu must be positive";"mu 0"]};
 
 / ---- scale: the next return's volatility (the default) or the window's own ----
 
@@ -506,8 +506,34 @@
     r:0.001*.qt.qf.mkt.volatility_models.normals[60;4711];
     w:.qt.qf.mkt.volatility_models.book r;
     gp:.qt.qf.mkt.volatility_models.garch_params[];
-    .qunit.assertThrows[{[a] .qf.mkt.vol_garch[a 0;`params`scale!(a 1;`daily)]};(w;gp);"vol_garch: scale must be forecast or window";"an unknown scale"];
-    .qunit.assertThrows[{[a] .qf.mkt.vol_ewma[a 0;enlist[`scale]!enlist `daily]};enlist w;"vol_ewma: scale must be forecast or window";"an unknown scale on ewma"];
+    .qunit.assertThrows[{[a] .qf.mkt.vol_garch[a 0;`params`scale!(a 1;`daily)]};(w;gp);"vol_garch: param scale must be one of forecast, window";"an unknown scale"];
+    .qunit.assertThrows[{[a] .qf.mkt.vol_ewma[a 0;enlist[`scale]!enlist `daily]};enlist w;"vol_ewma: param scale must be one of forecast, window";"an unknown scale on ewma"];
     jp:.qt.qf.mkt.volatility_models.gjr_params[];
-    .qunit.assertThrows[{[a] .qf.mkt.vol_gjr[a 0;`params`scale`horizon!(a 1;`window;5)]};(w;jp);"vol_gjr: horizon applies to scale forecast only*";"a horizon under the window scale"];
-    .qunit.assertThrows[{[a] .qf.mkt.vol_ewma[a 0;`scale`horizon!(`window;3)]};enlist w;"vol_ewma: horizon applies to scale forecast only*";"on ewma too"]};
+    .qunit.assertThrows[{[a] .qf.mkt.vol_gjr[a 0;`params`scale`horizon!(a 1;`window;5)]};(w;jp);"vol_gjr: param horizon applies to scale forecast only*";"a horizon under the window scale"];
+    .qunit.assertThrows[{[a] .qf.mkt.vol_ewma[a 0;`scale`horizon!(`window;3)]};enlist w;"vol_ewma: param horizon applies to scale forecast only*";"on ewma too"]};
+
+/ ---- params are refused by the measure's name before the null, on a short window ----
+
+.qt.qf.mkt.volatility_models.test_the_models_refuse_a_bad_param_on_a_short_window_in_the_order_scalars_then_params:{[t]
+    short:.qt.qf.mkt.volatility_models.book 0.001*.qt.qf.mkt.volatility_models.normals[3;5];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_garch[w;enlist[`horizon]!enlist 0]};short;"vol_garch: param horizon must be a whole number, at least 1";"a scalar is checked before the missing params"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_garch[w;::]};short;"vol_garch: param params is required*";"then the fitted dictionary"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_gjr[w;enlist[`scale]!enlist `daily]};short;"vol_gjr: param scale must be one of forecast, window";"an unknown scale"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_ewma[w;enlist[`halflife]!enlist -1f]};short;"vol_ewma: param halflife must be a positive number (a null is refused)";"a negative half-life"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_ewma[w;enlist[`step]!enlist 0D]};short;"vol_ewma: param step must be a positive timespan";"the clock, not vol_grid"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_har[w;enlist[`weekly]!enlist 0]};short;"vol_har: param weekly must be a whole number, at least 1";"weekly 0"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_har[w;enlist[`monthly]!enlist 3]};short;"vol_har: param monthly must be a whole number, not below weekly (5)";"monthly below the default weekly"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_har[w;enlist[`bucket]!enlist 0D00:00:00.500000000]};short;"vol_har: param bucket must be a whole number of steps, at least one";"a bucket under one step"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_garch_fit[w;enlist[`step]!enlist 0D]};short;"vol_garch_fit: param step must be a positive timespan";"a fit names itself too"]};
+
+.qt.qf.mkt.volatility_models.test_the_kalman_measure_has_no_offset_share_and_its_fit_checks_it_before_anything_else:{[t]
+    .qunit.assertFalse[`offset_share in key ((.qf.mkt.vol_measures`kalman)`defaults);"the measure does not declare the fit-only param"];
+    short:.qt.qf.mkt.volatility_models.book 0.001*.qt.qf.mkt.volatility_models.normals[3;5];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_kalman[w;enlist[`offset_share]!enlist 1e-5]};short;"vol_kalman: unknown option(s) offset_share*";"the measure refuses it instead of ignoring it"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_kalman_fit[w;enlist[`offset_share]!enlist 0f]};short;"vol_kalman_fit: param offset_share must be a positive number (a null is refused)";"0, before the history is judged too short"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_kalman_fit[w;enlist[`offset_share]!enlist -1f]};short;"vol_kalman_fit: param offset_share must be a positive number*";"negative"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_kalman_fit[w;enlist[`offset_share]!enlist `a]};short;"vol_kalman_fit: param offset_share must be a positive number*";"not a number"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_kalman_fit[w;enlist[`offsets]!enlist 1e-5]};short;"vol_kalman_fit: unknown option(s) offsets*";"a misspelt key is still unknown"];
+    / the fit's result is the same whether the default is stated or not
+    long:.qt.qf.mkt.volatility_models.book 0.001*.qt.qf.mkt.volatility_models.normals[150;5];
+    .qunit.assertEquals[.qf.mkt.vol_kalman_fit[long;enlist[`offset_share]!enlist 1e-5];.qf.mkt.vol_kalman_fit[long;::];"1e-5 is the default"]};

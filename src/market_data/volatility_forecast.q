@@ -45,18 +45,20 @@
     ([] d:rv rows; w:wmean; m:mmean)};
 
 / Refuse a HAR sampling that is not a whole number of steps per bucket or whose look-backs are not 1 <= weekly <= monthly.
-/ @param label the caller's name, for the message
+/ @param name the caller, without the vol_ prefix: har, or har_fit when the fit is called
 / @param q the merged params
-/ @return the returns per bucket
+/ @return the number of steps per bucket
 / @throws error naming the param that is wrong
 / @private
-.qf.mkt.vol_har_sampling:{[label;q]
+.qf.mkt.vol_har_sampling:{[name;q]
+    label:"vol_",string name;
     step:`long$q`step;
     bucket:`long$q`bucket;
-    if[not (bucket>=step) and 0=bucket mod step; '(label,": bucket must be a whole number of steps, at least one")];
+    if[not (bucket>=step) and 0=bucket mod step; '(label,": param bucket must be a whole number of steps, at least one")];
+    .qf.mkt.vol_whole[name;q;`weekly;1];
     wk:q`weekly;
     mo:q`monthly;
-    if[not (wk>=1) and (wk=floor wk) and (mo=floor mo) and mo>=wk; '(label,": weekly and monthly must be whole numbers with 1 <= weekly <= monthly")];
+    if[not (mo=floor mo) and mo>=wk; '(label,": param monthly must be a whole number, not below weekly (",string[wk],")")];
     bucket div step};
 
 / Fit a HAR-RV forecast by ordinary least squares: regress the next bucket's realised variance on the current bucket's, the
@@ -71,7 +73,7 @@
 .qf.mkt.vol_har_fit:{[history;p]
     qr:.qf.mkt.vol_fit_input[`har;history;p;1];
     q:qr 0;
-    m:.qf.mkt.vol_har_sampling["vol_har_fit";q];
+    m:.qf.mkt.vol_har_sampling[`har_fit;q];
     rv:.qf.mkt.vol_har_buckets[qr 1;m];
     weekly:q`weekly;
     monthly:q`monthly;
@@ -102,11 +104,11 @@
 / @eg .qf.mkt.vol_har[([] time:2026.09.17D10:00:00+1000000000*til 5;mid:100f*exp 0 0.001 0.003 0.0 0.002);`bucket`weekly`monthly`params!(0D00:00:01;2;3;`c`b_d`b_w`b_m`step`bucket`weekly`monthly!(1e-7;0.3;0.4;0.2;0D00:00:01;0D00:00:01;2;3))]  -> 0.002243509
 .qf.mkt.vol_har:{[w;p]
     .qf.mkt.vol_model_run[`har;w;p;{[q]
+        .qf.mkt.vol_har_sampling[`har;q];
         .qf.mkt.vol_model_params[`har;{[f] ""};q];
-        .qf.mkt.vol_har_sampling["vol_har";q];
         1b};{[r;q]
         f:q`params;
-        rv:.qf.mkt.vol_har_buckets[r;.qf.mkt.vol_har_sampling["vol_har";q]];
+        rv:.qf.mkt.vol_har_buckets[r;.qf.mkt.vol_har_sampling[`har;q]];
         if[(count rv)<q`monthly; :0n];
         daily:last rv;
         weekly:avg (neg q`weekly)#rv;
@@ -180,19 +182,23 @@
 / sigma_eta down, the smaller the more a zero return (an unchanged mid) pulls on the fit, so fit on a step at which the
 / mid usually moves. At least 100 returns, a few thousand to be steady. Deterministic.
 / @param history a window with time and mid
-/ @param p offset_share (1e-5), step, start and end (the sampling the parameters belong to); a `params` key is ignored
+/ @param p offset_share (1e-5; the fit's own param, positive - the measure has no such param), step, start and end (the sampling the parameters belong to); a `params` key is ignored
 / @return a dictionary mu (the mean log variance), phi, sigma_eta, offset, loglik (the quasi-log-likelihood of log r^2), nobs, iter and step - pass it as p`params
-/ @throws error when the history is too short, does not move, or lib/ml is missing
+/ @throws error when offset_share is not positive, the history is too short, does not move, or lib/ml is missing
 / @eg .qf.mkt.vol_kalman_fit[([] time:2026.09.17D10:00:00+1000000000*til 400;mid:100f*exp sums 0.001*(sin 1.7*til 400)*1f+0.5*cos 0.31*til 400);::]
 .qf.mkt.vol_kalman_fit:{[history;p]
-    qr:.qf.mkt.vol_fit_input[`kalman;history;p;100];
+    own:`offset_share;
+    given:$[99h=type p; p; ()!()];
+    share:$[own in key given; given own; 1e-5];
+    .qf.mkt.vol_positive[`kalman_fit;enlist[own]!enlist share;own];
+    rest:$[99h=type p; (key[p] except own)#p; p];
+    qr:.qf.mkt.vol_fit_input[`kalman;history;rest;100];
     q:qr 0;
     r:qr 1;
     n:count r;
     var0:(sum r*r)%n;
     z:r%sqrt var0;
-    offset:q`offset_share;
-    if[not offset>0f; '"vol_kalman_fit: offset_share must be positive"];
+    offset:`float$share;
     y:(log offset+(z*z))-.qf.mkt.vol_kalman_mean;
     objective:{[y;u]
         par:.qf.mkt.vol_kalman_unpack u;
@@ -277,7 +283,7 @@
 / @throws error when the history has fewer than 30 mid changes or lib/ml is missing
 / @eg .qf.mkt.vol_hawkes_fit[([] time:2026.09.17D10:00:00+1000000000*sums 1+(til 80) mod 3;mid:100f+0.01*til 80);::]
 .qf.mkt.vol_hawkes_fit:{[history;p]
-    .qf.mkt.vol_params[`hawkes;history;p];
+    .qf.mkt.vol_params_as["vol_hawkes_fit";`hawkes;history;p];
     ev:.qf.mkt.vol_mid_events history;
     tau:ev`events;
     n:count tau;
@@ -312,9 +318,9 @@
     f:q`params;
     ev:.qf.mkt.vol_mid_events w;
     excite:sum exp neg (f`beta)*((ev`span)-ev`events);
-    `float$(f`mu)+(((f`alpha)*f`beta)*excite)};
+    .qf.mkt.vol_finish[`hawkes;`float$(f`mu)+(((f`alpha)*f`beta)*excite)]};
 
 / The registry rows of measures 40-42.
 .qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind`fit!(`har;`book;`time`mid;.qf.mkt.vol_grid_defaults,`bucket`weekly`monthly`params!(0D00:05;5;22;());2;`vol;`model;`.qf.mkt.vol_har_fit);
-.qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind`fit!(`kalman;`book;`time`mid;.qf.mkt.vol_grid_defaults,`offset_share`params!(1e-5;());30;`vol;`model;`.qf.mkt.vol_kalman_fit);
+.qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind`fit!(`kalman;`book;`time`mid;.qf.mkt.vol_grid_defaults,enlist[`params]!enlist ();30;`vol;`model;`.qf.mkt.vol_kalman_fit);
 .qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind`fit!(`hawkes;`book;`time`mid;enlist[`params]!enlist ();2;`rate_per_s;`model;`.qf.mkt.vol_hawkes_fit);

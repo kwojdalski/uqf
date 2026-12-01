@@ -208,3 +208,11 @@
     .qunit.assertThrows[run[rows;m];ok,enlist[`slices]!enlist 0;"bench_ac_gap: param slices must be a whole number, at least 1";"no slices"];
     .qunit.assertThrows[run[rows;m];ok,enlist[`slices]!enlist 2.5;"bench_ac_gap: param slices must be a whole number, at least 1";"half a slice"];
     .qunit.assertThrows[run[rows;m];ok,enlist[`gamma]!enlist 0.008;"bench_ac_gap: param eta must exceed gamma over twice the slices*";"a permanent impact that eats the temporary one"]};
+
+.qt.qf.exec.benchmarks_shortfall.test_slices_takes_an_integral_float_as_bench_type_ok_does_and_refuses_a_fraction:{[t]
+    m:.qt.qf.exec.benchmarks_shortfall.ac_market[];
+    half:.qt.qf.exec.benchmarks_shortfall.ac_rows[25 75;5e5 5e5];
+    p:`risk_aversion`sigma`eta`slices!(1000f;0.004;0.002;2);
+    .qunit.assertEquals[.qf.exec.bench_ac_gap[half;m;@[p;`slices;:;2f]];.qf.exec.bench_ac_gap[half;m;p];"2f slices are 2"];
+    .qt.support.assertApprox[.qf.exec.bench_ac_gap[half;m;@[p;`slices;:;2f]];2#10f;1e-9;"and the gap is the worked 10 bps"];
+    .qunit.assertThrows[{[a] .qf.exec.bench_ac_gap[a 0;a 1;a 2]};(half;m;@[p;`slices;:;2.5f]);"bench_ac_gap: param slices must be a whole number, at least 1";"a fractional float"]};

@@ -105,7 +105,7 @@
     / a bar with no volume is left out: a 5s bar of the same trades sees only single-trade bars, zero return: 0
     .qunit.assertEquals[.qf.mkt.vol_amihud[w;enlist[`step]!enlist 0D00:00:05];0f;"one trade per bar does not move"];
     .qunit.assertTrue[null .qf.mkt.vol_amihud[update size:0f from w;::];"no volume, no illiquidity"];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_amihud[w;enlist[`step]!enlist 0D]};w;"vol_amihud: step must be a positive timespan";"a zero step"]};
+    .qunit.assertThrows[{[w] .qf.mkt.vol_amihud[w;enlist[`step]!enlist 0D]};w;"vol_amihud: param step must be a positive timespan";"a zero step"]};
 
 .qt.qf.mkt.volatility_micro.test_the_microstructure_measures_are_one_float_below_min_obs_null_and_refuse_a_missing_column:{[t]
     names:`roll_spread`quoted_spread`spread_vol`microprice_vol`imbalance_vol`depth_depletion`ofi_var`kyle_lambda`amihud;
@@ -119,3 +119,15 @@
     .qunit.assertEquals[names where not null thin;`symbol$();"null one row below min_obs"];
     .qunit.assertThrows[{.qf.mkt.vol_measure[`quoted_spread;([] time:enlist 2026.09.17D10:00:00.000000000;bid_prices:enlist enlist 1f);::]};();"vol_quoted_spread: w is missing required column(s) ask_prices";"a book without asks"];
     .qunit.assertThrows[{.qf.mkt.vol_measure[`kyle_lambda;([] time:enlist 2026.09.17D10:00:00.000000000;price:enlist 1f);::]};();"vol_kyle_lambda: w is missing required column(s) size, side";"trades without sizes"]};
+
+/ ---- params out of range throw, whatever the window's length ----
+
+.qt.qf.mkt.volatility_micro.test_imbalance_vol_microprice_vol_and_amihud_refuse_a_bad_param_on_a_short_window:{[t]
+    ladder:.qt.qf.mkt.volatility_micro.rich_ladder[];
+    one:1#ladder;
+    levels:{[w] .qf.mkt.vol_imbalance_vol[w;enlist[`levels]!enlist 0]};
+    .qunit.assertThrows[levels;one;"vol_imbalance_vol: param levels must be at least 1";"levels 0, one book (was null)"];
+    .qunit.assertThrows[levels;ladder;"vol_imbalance_vol: param levels must be at least 1";"levels 0, the whole window"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_microprice_vol[w;enlist[`step]!enlist 0D]};one;"vol_microprice_vol: param step must be a positive timespan";"named after the measure, not vol_grid"];
+    trades:.qt.qf.mkt.volatility_micro.rich_tape[];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_amihud[w;enlist[`step]!enlist 0D]};1#trades;"vol_amihud: param step must be a positive timespan";"a zero step, one trade (was null)"]};

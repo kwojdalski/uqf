@@ -67,11 +67,11 @@
     .qt.support.assertApprox[enlist .qf.mkt.vol_beta_residual[v;enlist[`reference]!enlist `REF];enlist 0f;1e-10;"fully explained"];
     / three series: the target must be named, and then the other series is ignored
     three:.qt.qf.mkt.volatility_cross.stack(w;.qt.qf.mkt.volatility_cross.series[`Y;.qt.qf.mkt.volatility_cross.walk 0.05 -0.05 0.05 -0.05]);
-    .qunit.assertThrows[{[w] .qf.mkt.vol_beta_residual[w;enlist[`reference]!enlist `REF]};three;"vol_beta_residual: the window holds 2 series besides the reference - name one with param target";"an ambiguous target"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_beta_residual[w;enlist[`reference]!enlist `REF]};three;"vol_beta_residual: param target must name the series to measure - the window holds 2 series besides the reference";"an ambiguous target"];
     .qt.support.assertApprox[enlist .qf.mkt.vol_beta_residual[three;`reference`target!(`REF;`X)];enlist 0.002;1e-10;"the named target"];
     .qunit.assertThrows[{[w] .qf.mkt.vol_beta_residual[w;::]};w;"vol_beta_residual: param reference must name the reference series in the venue column";"no reference named"];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_beta_residual[w;enlist[`reference]!enlist `BTC]};w;"vol_beta_residual: the reference BTC is not among the window's venue labels: REF, X";"a reference the window lacks"];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_beta_residual[w;`reference`target!(`REF;`Z)]};w;"vol_beta_residual: the target Z is not a series of the window other than the reference";"a target the window lacks"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_beta_residual[w;enlist[`reference]!enlist `BTC]};w;"vol_beta_residual: param reference BTC is not among the window's venue labels: REF, X";"a reference the window lacks"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_beta_residual[w;`reference`target!(`REF;`Z)]};w;"vol_beta_residual: param target Z is not a series of the window other than the reference";"a target the window lacks"];
     / a reference that never moves cannot be regressed on
     flat:.qt.qf.mkt.volatility_cross.stack(.qt.qf.mkt.volatility_cross.series[`REF;5#100f];.qt.qf.mkt.volatility_cross.series[`X;.qt.qf.mkt.volatility_cross.walk b]);
     .qunit.assertTrue[null .qf.mkt.vol_beta_residual[flat;enlist[`reference]!enlist `REF];"a flat reference"]};
@@ -103,3 +103,27 @@
     .qunit.assertEquals[names where not null thin;`symbol$();"null one row below min_obs"];
     .qunit.assertThrows[{.qf.mkt.vol_measure[`venue_dispersion;([] time:enlist 2026.09.17D10:00:00.000000000;mid:enlist 1f);::]};();"vol_venue_dispersion: w is missing required column(s) venue";"no venue column"];
     .qunit.assertThrows[{.qf.mkt.vol_measure[`venue_crossing;([] time:enlist 2026.09.17D10:00:00.000000000;mid:enlist 1f;venue:enlist `A);::]};();"vol_venue_crossing: w is missing required column(s) bid, ask";"no quotes"]};
+
+/ ---- params and labels are checked against the window before any null, however short it is ----
+
+.qt.qf.mkt.volatility_cross.test_the_cross_measures_refuse_a_bad_param_or_label_on_a_window_too_short_for_the_null:{[t]
+    w:.qt.qf.mkt.volatility_cross.rich[];
+    one:1#select from w where venue=`REF;
+    / the venue column must be a symbol column, on every cross measure
+    flat:update venue:1 from one;
+    .qunit.assertThrows[{[w] .qf.mkt.vol_venue_dispersion[w;::]};flat;"vol_venue_dispersion: column venue must be a symbol column";"dispersion, one row"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_venue_crossing[w;::]};flat;"vol_venue_crossing: column venue must be a symbol column";"crossing, one row"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_basket_vol[w;::]};flat;"vol_basket_vol: column venue must be a symbol column";"basket, one row"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_beta_residual[w;enlist[`reference]!enlist `REF]};flat;"vol_beta_residual: column venue must be a symbol column";"beta residual, one row"];
+    / the reference and the target, against the labels the window holds
+    .qunit.assertThrows[{[w] .qf.mkt.vol_beta_residual[w;::]};one;"vol_beta_residual: param reference must name the reference series in the venue column";"no reference, one row"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_beta_residual[w;enlist[`reference]!enlist `BTC]};one;"vol_beta_residual: param reference BTC is not among the window's venue labels: REF";"a reference the window lacks, one row"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_beta_residual[w;enlist[`reference]!enlist `REF]};one;"vol_beta_residual: param target must name the series to measure - the window holds 0 series besides the reference";"no series besides the reference, one row"];
+    two:select from w where venue in `REF`X;
+    .qunit.assertThrows[{[w] .qf.mkt.vol_beta_residual[w;`reference`target!(`REF;`Z)]};1#two;"vol_beta_residual: param target Z is not a series*";"a target the window lacks, one row"];
+    / the basket's weights
+    .qunit.assertThrows[{[w] .qf.mkt.vol_basket_vol[w;enlist[`weights]!enlist 1 2f]};one;"vol_basket_vol: param weights must be a dictionary of venue label -> weight";"weights that are not a dictionary, one row"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_basket_vol[w;enlist[`weights]!enlist (enlist `REF)!enlist `a]};one;"vol_basket_vol: param weights must hold numbers";"weights that are not numbers, one row"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_basket_vol[w;enlist[`weights]!enlist (enlist `X)!enlist 1f]};one;"vol_basket_vol: param weights omit REF";"weights that omit the window's label, one row (was null)"];
+    / the common grid's step
+    .qunit.assertThrows[{[w] .qf.mkt.vol_venue_crossing[w;enlist[`step]!enlist 0D]};one;"vol_venue_crossing: param step must be a positive timespan";"a zero step, one row"]};

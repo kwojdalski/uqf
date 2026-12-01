@@ -15,12 +15,12 @@ this page is the contract, the benchmarks, and the jobs.
 Every benchmark is a function of three arguments `[t;m;p]` in the `.qf.exec`
 domain, named `bench_` and the benchmark's name (`.qf.exec.bench_mid_at_trade`).
 
-  | Argument | Is                                                                                                                                             |
-  | ---      | ---                                                                                                                                            |
-  | `t`      | the trades being judged, a table in the standard column vocabulary: `time sym venue price size side` and, for what its level carries, more     |
-  | `m`      | the market around them: `(::)` or a dictionary of tables, any of `book`, `trades`, `segments`, `parents`, every one keyed by `sym`             |
-  | `p`      | a parameter dictionary, or `(::)`: the benchmark's declared defaults are laid under it; an unknown key is refused; a wrong type is refused     |
-  | returns  | **one float per row of `t`**, in the unit the registry declares; **null** where the row's inputs are absent                                    |
+  | Argument | Is                                                                                                                                                      |
+  | ---      | ---                                                                                                                                                     |
+  | `t`      | the trades being judged, a table in the standard column vocabulary: `time sym venue price size side` and, for what its level carries, more              |
+  | `m`      | the market around them: `(::)` or a dictionary of tables, any of `book`, `trades`, `segments`, `parents`; each keyed by `sym`, `parents` by `parent_id` |
+  | `p`      | a parameter dictionary, or `(::)`: the benchmark's declared defaults are laid under it; an unknown key is refused; a wrong type is refused              |
+  | returns  | **one float per row of `t`**, in the unit the registry declares; **null** where the row's inputs are absent                                             |
 
 `side` is 1 for a buy and -1 for a sell: the side that traded, the aggressor of
 a public print. A row of `t` may carry `level`, `fill_id`, `order_id` and, for
@@ -33,8 +33,33 @@ same value whatever else is in `t`, bar the one rule for a parent, below.
 **Null is "no support", never an error.** No book at the trade's time, nothing
 in its window, a book older than `max_age`, fewer peers than `min_peers`, a
 level the row does not carry: null, never a guess. A structural mistake is never
-a null: a table that lacks a needed column, a parameter of the wrong type, an
-unknown benchmark or a side that is not 1 or -1 throws, naming it.
+a null: a table that lacks a needed column, a parameter of the wrong type or out
+of range, an unknown benchmark or a side that is not 1 or -1 throws, naming it,
+whatever the number of trades and whether or not the market holds anything.
+
+**The check order**, the same in every benchmark and in the volatility measures
+([the volatility guide](volatility.md)):
+
+1. `t` is a table with the trade floor's columns, its sides, levels and
+   liquidity flags are in their vocabularies, `m` is `(::)` or a dictionary of
+   known tables, and the parameter names and types are right (`bench_params`);
+   the columns of an `m` table are required once the parameters are known, and
+   only of the tables the parameters leave read - `fixing` and `next_open` with
+   `source` `mid` need the book's columns and not the tape's, with `trade` the
+   tape's and not the book's;
+2. **every parameter's value** is checked (`bench_positive`, `bench_span`,
+   `bench_choice` and the benchmark's own rules);
+3. only then the null: no input, nothing in the window, a level the row does not
+   carry;
+4. the value leaves through `bench_finish`, one float per row of `t`.
+
+**The message format.** Every refusal of a parameter reads
+`bench_<name>: param <k> <what is wrong>`, named after the benchmark the caller
+called - a fit function names itself
+(`bench_pretrade_cost_fit: param sigma ...`,
+`bench_pretrade_cost: param params lacks impact`). A whole-number parameter
+(`min_peers`, `slices`) takes an integral float as a numeric default takes any
+numeric type: `3f` is 3, `2.5` is refused.
 
 **Ties have no order.** "The latest book at or before the trade" is a time, and
 two books of one sym stamped the same instant on different venues have no order
@@ -105,7 +130,7 @@ benchmark the jobs do not publish (below says why). It is held to
   | `next_open`        | market | price | price | -            | the price at the next session's open                                                                    |
   | `best_venue`       | market | price | price | prints fills | the best price across venues' books at the trade: the lowest ask for a buy, the highest bid for a sell  |
   | `consolidated_mid` | market | price | price | prints fills | the mid of the best bid and best ask across venues                                                      |
-  | `peer_flow`        | market | price | price | -            | the VWAP of similar public trades (the same size bucket) in the window before                           |
+  | `peer_flow`        | market | price | price | -            | the VWAP of similar public trades (the same side and size bucket) in the window before                  |
   | `segment_flow`     | market | price | price | -            | the VWAP of public trades of the same flow segment in the window before                                 |
   | `reversion`        | market | cost  | bps   | prints fills | how far the mid came back, at the horizons 1s, 10s and 1m: the end, or the peak, of the markout curve   |
   | `spread_capture`   | market | cost  | ratio | prints fills | the effective spread over the quoted one: 1 paid the whole spread, 0 the mid, below 0 better than it    |
@@ -123,7 +148,7 @@ benchmark the jobs do not publish (below says why). It is held to
   | `interval_vwap`    | parent | price | price | -            | the market's VWAP over the parent's interval, both ends included                                        |
   | `interval_median`  | parent | price | price | -            | the median print price over the interval                                                                |
   | `interval_twap`    | parent | price | price | -            | the time-weighted mid over the interval                                                                 |
-  | `pov_price`        | parent | price | price | -            | the participation-weighted price: the parent's own rate of the market's volume                          |
+  | `pov_price`        | parent | price | price | -            | the participation-weighted price at the caller's `rate`, a share of the market's volume                 |
   | `delay_cost`       | parent | cost  | bps   | fills        | the cost of the market moving between the decision and the start                                        |
   | `is_delay`         | parent | cost  | bps   | -            | the shortfall's delay part: the filled share's move from the decision to the arrival                    |
   | `is_timing`        | parent | cost  | bps   | -            | the shortfall's timing part: from the arrival to the mid of the fills' moments                          |
@@ -256,12 +281,13 @@ source returned - and the source's fixture declares its one sym.
   | `hdb_exec_benchmark_fit_backfill1`    | a day, aligned | -         | `sym fit_to`                                |
 
 The two jobs write one table, so each twin is a **partition** of it
-(`partition_column feed`) and its
-`replace clears only its own feed's rows, and `.qetl.uptime.twins` names each job's own twin. A twin applies the live job's one function, `.qpipe.transform.exec_benchmark.trade_rows` or `fill_rows\`,
-to what the HDB holds: the prints or fills of the day, and the books at exactly
-the instants the benchmarks read (at the trade and at each horizon after it, as
-the latest book of each venue), read where the partitions are memory-mapped, so
-the memory is proportional to the trades and never to the books. A window is
+(`partition_column feed`) and its `replace` clears only its own feed's rows, and
+`.qetl.uptime.twins` names each job's own twin. A twin applies the live job's
+one function, `.qpipe.transform.exec_benchmark.trade_rows` or `fill_rows`, to
+what the HDB holds: the prints or fills of the day, and the books at exactly the
+instants the benchmarks read (at the trade and at each horizon after it, as the
+latest book of each venue), read where the partitions are memory-mapped, so the
+memory is proportional to the trades and never to the books. A window is
 complete only through the instant the books reach less the reversion's furthest
 horizon.
 

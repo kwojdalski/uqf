@@ -79,12 +79,12 @@
 / @param name the benchmark
 / @param q its merged params
 / @return min_peers
-/ @throws error when min_peers is not a number of at least one
+/ @throws error when min_peers is not a whole number of at least one (an integral float, 3f, counts as 3: bench_type_ok lets any numeric stand for a numeric default)
 / @private
 .qf.exec.bench_min_peers:{[name;q]
     k:q`min_peers;
-    if[not (abs type k) in 5 6 7h; '("bench_",string[name],": param min_peers must be a whole number, one or more")];
-    if[not (0>type k) and k>=1; '("bench_",string[name],": param min_peers must be a whole number, one or more")];
+    ok:$[(type k) in -5 -6 -7 -8 -9h; (k>=1) and k=floor k; 0b];
+    if[not ok; '("bench_",string[name],": param min_peers must be a whole number, one or more")];
     k};
 
 / The ascending size-bucket edges of the peer benchmark, refused when empty or not ascending.

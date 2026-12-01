@@ -107,13 +107,13 @@
     book:enlist[`book]!enlist ([] time:enlist .qt.qf.exec.benchmarks.at 0; sym:enlist `EURUSD; mid:enlist 1.1; bid:enlist 1.0999; ask:enlist 1.1001);
     fill_rows:.qt.qf.exec.benchmarks_fill.one`passive;
     run:{[fill_rows;book;p] .qf.exec.bench_pretrade_cost[fill_rows;book;p]};
-    msg:"bench_pretrade_cost: p`params is required - the dictionary bench_pretrade_cost_fit returns, fitted on our own fills; a model is never run on defaults";
+    msg:"bench_pretrade_cost: param params is required - the dictionary bench_pretrade_cost_fit returns, fitted on our own fills; a model is never run on defaults";
     .qunit.assertThrows[run[fill_rows;book];`sigma`volume!(0.004;1e8);msg;"no params: a default never stands in for a fit"];
     .qunit.assertThrows[run[fill_rows;book];`params`sigma`volume!(5;0.004;1e8);"bench_pretrade_cost: param params has the wrong type*";"params that is not a dictionary"];
-    .qunit.assertThrows[run[fill_rows;book];`params`sigma`volume!(`intercept`spread!0.3 0.5;0.004;1e8);"bench_pretrade_cost: params lack impact";"an incomplete fit"];
-    .qunit.assertThrows[run[fill_rows;book];`params`sigma`volume!(`intercept`spread`impact!(0.3;0n;1f);0.004;1e8);"bench_pretrade_cost: params must be finite numbers";"a coefficient that is not a number"];
-    .qunit.assertThrows[run[fill_rows;book];`params`sigma`volume!(`intercept`spread`impact!(0.3;0w;1f);0.004;1e8);"bench_pretrade_cost: params must be finite numbers";"an infinite coefficient"];
-    .qunit.assertThrows[run[fill_rows;book];`params`sigma`volume!(`intercept`spread`impact!(0.3;`a;1f);0.004;1e8);"bench_pretrade_cost: params must be numbers";"a coefficient that is a symbol"];
+    .qunit.assertThrows[run[fill_rows;book];`params`sigma`volume!(`intercept`spread!0.3 0.5;0.004;1e8);"bench_pretrade_cost: param params lacks impact";"an incomplete fit"];
+    .qunit.assertThrows[run[fill_rows;book];`params`sigma`volume!(`intercept`spread`impact!(0.3;0n;1f);0.004;1e8);"bench_pretrade_cost: param params must be finite numbers";"a coefficient that is not a number"];
+    .qunit.assertThrows[run[fill_rows;book];`params`sigma`volume!(`intercept`spread`impact!(0.3;0w;1f);0.004;1e8);"bench_pretrade_cost: param params must be finite numbers";"an infinite coefficient"];
+    .qunit.assertThrows[run[fill_rows;book];`params`sigma`volume!(`intercept`spread`impact!(0.3;`a;1f);0.004;1e8);"bench_pretrade_cost: param params must be numbers";"a coefficient that is a symbol"];
     .qunit.assertThrows[run[fill_rows;book];enlist[`params]!enlist `intercept`spread`impact!0.3 0.5 1f;"bench_pretrade_cost: param sigma must be a positive number (a null is refused)";"sigma is the caller's too"];
     .qunit.assertThrows[run[update level:`fill from 1#.qt.qf.exec.benchmarks.trade[30;1.1;1e6;1];book];`params`sigma`volume!(`intercept`spread`impact!0.3 0.5 1f;0.004;1e8);"bench_pretrade_cost: t is missing required column(s) placed_time";"a row declared a fill without a placement time column"]};
 
@@ -177,3 +177,13 @@
     .qunit.assertEquals[.qf.exec.bench_measure[`queue_drift;prints;::;::];2#0n;"through the dispatcher too"];
     / but a row that declares a fill and cannot say when its order was placed is a structural mistake
     .qunit.assertThrows[{[x;p] .qf.exec.bench_queue_wait[update level:`fill from x;::;p]}[prints];p;"bench_queue_wait: t is missing required column(s) placed_time, liquidity";"a declared fill without its columns"]};
+
+.qt.qf.exec.benchmarks_fill.test_the_fit_names_itself_in_every_refusal_not_the_estimate:{[t]
+    h:.qt.qf.exec.benchmarks_fill.history[0f];
+    .qunit.assertThrows[{[h] .qf.exec.bench_pretrade_cost_fit[h 0;h 1;`sigma`volume`nope!(0.004;(h 2)`volume;1)]};h;"bench_pretrade_cost_fit: unknown option(s) nope*";"an unknown param"];
+    .qunit.assertThrows[{[h] .qf.exec.bench_pretrade_cost_fit[h 0;h 1;`sigma`volume!(`a;(h 2)`volume)]};h;"bench_pretrade_cost_fit: param sigma has the wrong type*";"a param of the wrong type"];
+    .qunit.assertThrows[{[h] .qf.exec.bench_pretrade_cost_fit[h 0;h 1;`sigma`max_age!(0.004;0D)]};h;"bench_pretrade_cost_fit: param max_age must be a positive timespan";"a bad max_age"];
+    .qunit.assertThrows[{[h] .qf.exec.bench_pretrade_cost_fit[(enlist `time)#h 0;h 1;h 2]};h;"bench_pretrade_cost_fit: t is missing required column(s)*";"a trade table lacking columns"];
+    .qunit.assertThrows[{[h] .qf.exec.bench_pretrade_cost_fit[h 0;enlist[`book]!enlist `time`sym xcols (`time`sym#(h 1)`book);h 2]};h;"bench_pretrade_cost_fit: m.book is missing required column(s)*";"a book lacking columns"];
+    / the estimate keeps its own name
+    .qunit.assertThrows[{[h] .qf.exec.bench_pretrade_cost[h 0;h 1;`sigma`params!(0.004;`a`b!1 2)]};h;"bench_pretrade_cost: param params lacks*";"bench_pretrade_cost"]};
