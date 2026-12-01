@@ -9,7 +9,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 [docs/guides/uqs.md](../guides/uqs.md); for the topology diagrams see
 [architecture/stack.md](../architecture/stack.md).
 
-**23 vendored processes** plus **62 uqf processes** — 85 in total. Ports are shown at the default base port 6050; every one is `{KDBBASEPORT}+offset`, so a different base shifts them all together.
+**23 vendored processes** plus **68 uqf processes** — 91 in total. Ports are shown at the default base port 6050; every one is `{KDBBASEPORT}+offset`, so a different base shifts them all together.
 
 ## uqf's own processes
 
@@ -35,7 +35,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `arbitrage1` | 6094 | etl | `processes/torq_stream.q` | `arbitrage` | `superbook` | `arbitrage` |
 | `crossarb1` | 6095 | etl | `processes/torq_stream.q` | `cross_arbitrage` | `superbook` | `cross_arbitrage`, `config_change` |
 | `duckdb_deals_backfill1` | 6096 | backfill | `processes/torq_backfill.q` | — | — | — |
-| `kafka_flow1` | 6097 | etl | `processes/torq_stream.q` | — | `kafka_message` | `client_flow`, `kafka_dead_letter` |
+| `kafka_flow1` | 6097 | etl | `processes/torq_stream.q` | `client_flow` | `kafka_message` | `client_flow`, `kafka_dead_letter` |
 | `hdb_transfer_backfill1` | 6100 | backfill | `processes/torq_backfill.q` | — | — | — |
 | `crypto_markout1` | 6101 | etl | `processes/torq_stream.q` | `crypto_markout` | `executions`, `market_data` | `crypto_markout` |
 | `alert_sink1` | 6102 | etl | `processes/torq_stream.q` | — | `fx_limit_breach` | — |
@@ -53,7 +53,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `fxmarkoutwide1` | 6115 | etl | `processes/torq_stream.q` | `fx_markout_wide` | `executions`, `market_data` | `fx_markout_wide` |
 | `hdb_fx_markout_wide_backfill1` | 6116 | backfill | `processes/torq_backfill.q` | — | — | — |
 | `hdb_fx_markouts_backfill1` | 6117 | backfill | `processes/torq_backfill.q` | — | — | — |
-| `kafka_feed1` | 6118 | feed | `processes/torq_stream.q` | `kafka_message` | — | `kafka_message` |
+| `kafka_feed1` | 6118 | feed | `processes/torq_stream.q` | — | — | `kafka_message` |
 | `demo_deals_feed1` | 6120 | feed | `processes/torq_stream.q` | `demo_deals` | — | `demo_deals` |
 | `hdb_crypto_markout_backfill1` | 6121 | backfill | `processes/torq_backfill.q` | — | — | — |
 | `eq_fills_backfill1` | 6122 | backfill | `processes/torq_backfill.q` | — | — | — |
@@ -77,6 +77,12 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `hdb_exec_benchmark_fills_backfill1` | 6140 | backfill | `processes/torq_backfill.q` | — | — | — |
 | `hdb_exec_benchmark_fit_backfill1` | 6141 | backfill | `processes/torq_backfill.q` | — | — | — |
 | `hdb_exec_benchmark_trades_backfill1` | 6142 | backfill | `processes/torq_backfill.q` | — | — | — |
+| `dropcopy_decoder1` | 6143 | etl | `processes/torq_stream.q` | `order_events` | `kafka_message` | `order_events`, `kafka_dead_letter` |
+| `dropcopy_synth1` | 6144 | etl | `processes/torq_stream.q` | — | `crypto_book` | `kafka_message` |
+| `dropcopy_file_feed1` | 6145 | feed | `processes/torq_stream.q` | — | — | `kafka_message` |
+| `order_lifecycle1` | 6146 | etl | `processes/torq_stream.q` | — | `order_events` | `order_lifecycle`, `order_open` |
+| `hdb_order_events_backfill1` | 6147 | backfill | `processes/torq_backfill.q` | — | — | — |
+| `hdb_order_lifecycle_backfill1` | 6148 | backfill | `processes/torq_backfill.q` | — | — | — |
 
 ### Why a row deviates from the defaults
 
@@ -140,6 +146,12 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 - **`hdb_exec_benchmark_fills_backfill1`** — bounded: judges the HDB's own fills against its market_data, with their orders and parents where the HDB has them, into exec_benchmark, with the function exec_benchmark_fills1 applies live
 - **`hdb_exec_benchmark_fit_backfill1`** — bounded: fits the pre-trade cost model once a day on the trailing history of the HDB's own fills and stores the coefficients as snapshots the benchmark jobs read
 - **`hdb_exec_benchmark_trades_backfill1`** — bounded: judges the HDB's public prints against its market_data, into exec_benchmark, with the function exec_benchmark_trades1 applies live
+- **`dropcopy_decoder1`** — decodes FIX drop-copy ExecutionReports on kafka_message (the uqf.dropcopy.* topics: a Kafka topic, a tailed log, the synthetic crypto source) into order_events, deduplicated on (topic;partition;offset), and dead-letters what it cannot read: a bad checksum or length, a missing required tag. Not started with the stack: it needs a drop-copy producer, so it starts with one
+- **`dropcopy_synth1`** — a synthetic crypto drop copy: parent orders sliced into children, priced off crypto_book, each child filled, part-filled and canceled, replaced or rejected, written as FIX ExecutionReports onto kafka_message (topic uqf.dropcopy.synthetic) for dropcopy_decoder1. A fixture and demo source; not started with the stack, as it needs the book and the decoder beside it
+- **`dropcopy_file_feed1`** — tails the FIX drop-copy log named by UQF_DROPCOPY_FILE and publishes each complete line onto kafka_message (topic uqf.dropcopy.file) for dropcopy_decoder1, which decodes it. Needs the variable, so it is started on demand, never with the stack
+- **`order_lifecycle1`** — one row per child order, from order_events: created, acknowledged, filled, replaced and ended, linked to its parent and its fills' ExecIDs. Published when an order ends and, at end of day, once for each still working (open); illegal transitions are logged and counted, never fixed. Carries its working orders across days (order_open). Not started with the stack: it needs the drop-copy decoder beside it, which needs a producer
+- **`hdb_order_events_backfill1`** — bounded: rebuilds order_events from the HDB's kafka_message with the decoder dropcopy_decoder1 applies live: the same FIX dialect and mapping
+- **`hdb_order_lifecycle_backfill1`** — bounded: rebuilds order_lifecycle from the HDB's order_events with the state machine order_lifecycle1 applies live, a day at a time
 
 ## Tables these processes publish
 
@@ -170,11 +182,14 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `fx_orderbook` | `plant_tables.q` | `fxorderbookfeed1` |
 | `fx_position` | `plant_tables.q` | `fxpositions1` |
 | `fx_position_open` | `plant_tables.q` | `fxpositions1` |
-| `kafka_dead_letter` | `plant_tables.q` | `kafka_flow1` |
-| `kafka_message` | `plant_tables.q` | `kafka_feed1` |
+| `kafka_dead_letter` | `plant_tables.q` | `dropcopy_decoder1`, `kafka_flow1` |
+| `kafka_message` | `plant_tables.q` | `dropcopy_file_feed1`, `dropcopy_synth1`, `kafka_feed1` |
 | `last_value` | `plant_tables.q` | `last_value1` |
 | `market_data` | `plant_tables.q` | `marketdata1` |
 | `mkt_orderbook` | `plant_tables.q` | `vectorize1` |
+| `order_events` | `plant_tables.q` | `dropcopy_decoder1` |
+| `order_lifecycle` | `plant_tables.q` | `order_lifecycle1` |
+| `order_open` | `plant_tables.q` | `order_lifecycle1` |
 | `order_outcomes` | `plant_tables.q` | `order_outcomes1` |
 | `order_quality` | `plant_tables.q` | `order_quality1` |
 | `orders` | `plant_tables.q` | `fxordersfeed1` |

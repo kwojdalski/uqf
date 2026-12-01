@@ -1,0 +1,66 @@
+/ hdb_order_events_backfill.q - rebuild order_events from the HDB's drop-copy records (.qpipe.job.hdb_order_events_backfill, #3091).
+/ .
+/ The bounded twin of the live dropcopy_decoder job. For each window, the hdb_dropcopy_message source reads
+/ the HDB's kafka_message, this worker keeps the records of the topics the decoder owns, drops the
+/ redeliveries, and decodes what is left with the decoder's own function (.qetl.kafka.process: the same
+/ `fix` wire format, the same dialect, the same mapping), into the SAME `order_events` table. The target key is
+/ (topic;partition;offset), so writing a window the live job also decoded replaces those rows.
+/ .
+/ WHAT IT SHARES, AND SO CANNOT DRIFT FROM: the dialect, the decoder and the mapping. tests/q/test_hdb_order_events_backfill.q
+/ feeds the live job and this worker the same records and requires the same rows.
+/ .
+/ WHERE IT DIFFERS, on purpose. A record it cannot decode is counted and logged by the decoder as always, but
+/ it is not written to kafka_dead_letter here: that table is the live job's. The rows' `time` is the record's
+/ receipt stamp on kafka_message, where the live job's is the plant's stamp of the decoded row a moment later.
+
+\d .
+
+/ The rows a window of records becomes: the records of the topics the decoder owns, once each, decoded.
+/ @param rows kafka_message rows: time, topic, partition, offset, broker_time, payload
+/ @return order_events' columns, `time` the record's own
+/ @eg count .qpipe.job.hdb_order_events_backfill.rebuild .qpipe.source.hdb_dropcopy_message.fixture[]  ->  3
+.qpipe.job.hdb_order_events_backfill.rebuild:{[rows]
+    shape:.qetl.plant.shape `order_events;
+    env:update msg_key:count[rows]#enlist "" from rows;
+    mine:.qetl.kafka.first_per_coordinate .qetl.kafka.decoder.mine[`dropcopy_decoder;env];
+    if[0=count mine; :shape];
+    r:.qetl.kafka.process mine;
+    if[not `order_events in key r`out; :shape];
+    stamp:`topic`partition`offset xkey select topic, partition, offset, time from mine;
+    out:(r[`out]`order_events) lj stamp;
+    `time xasc (cols shape) xcols out}
+
+/ What this run SAW, beyond its row count: how many records were read and how many rows they became.
+/ @param batch the transformed rows
+/ @return a dict of facts
+.qpipe.job.hdb_order_events_backfill.facts:{[batch]
+    if[0=count batch; :(enlist `window)!enlist "empty window"];
+    (enlist `rows)!enlist count batch}
+
+\d .
+
+/ The same rows as the live decoder's example: a new order, its fill, a rejected order. The fill's redelivery, the
+/ record that is not FIX and the record of another topic add no row.
+.qetl.transform.define[`hdb_order_events_rebuild;`inputs`output`fn`examples!(
+    enlist[`kafka_message]!enlist .qetl.plant.columns[`kafka_message;`time`topic`partition`offset`broker_time`payload];
+    .qetl.plant.shape `order_events;
+    .qpipe.job.hdb_order_events_backfill.rebuild;
+    enlist `inputs`expected!(
+        enlist[`kafka_message]!enlist .qpipe.source.hdb_dropcopy_message.fixture[];
+        ([] time:2026.10.09D10:00:00.103000000 2026.10.09D10:00:00.403000000 2026.10.09D10:00:00.703000000;
+            source_time:2026.10.09D10:00:00.100000000 2026.10.09D10:00:00.400000000 2026.10.09D10:00:00.700000000;
+            sending_time:2026.10.09D10:00:00.101000000 2026.10.09D10:00:00.401000000 2026.10.09D10:00:00.701000000;
+            venue:3#`xsim; sym:`BTC`BTC`ETH; order_id:("V1";"V1";"V2"); cl_ord_id:("C1";"C1";"C2"); orig_cl_ord_id:("";"";""); parent_id:("P1";"P1";"P1");
+            exec_id:("E1";"E2";"E3"); exec_type:`new`fill`rejected; ord_status:`new`filled`rejected; side:3#1j;
+            order_qty:0.5 0.5 2f; price:62000 62000 3000f; last_qty:0n 0.5 0n; last_px:0n 62000 0n; cum_qty:0 0.5 0n; leaves_qty:0.5 0 0n; avg_px:0n 62000 0n;
+            fee:3#0n; fee_ccy:3#`; text:("";"";"price outside the band");
+            topic:3#`uqf.dropcopy.synthetic; partition:3#0j; offset:0 1 2j;
+            broker_time:2026.10.09D10:00:00.101000000 2026.10.09D10:00:00.401000000 2026.10.09D10:00:00.701000000)))];
+
+/ `twin_of` names the live job this worker repairs; its dataset and key are order_events' (topic, partition, offset).
+.qetl.job.bounded.define[`hdb_order_events_backfill;
+    `source`outputs`width`transform`facts`twin_of`procname`note`target_key!
+        (`hdb_dropcopy_message;enlist `order_events;1D;`hdb_order_events_rebuild;.qpipe.job.hdb_order_events_backfill.facts;`dropcopy_decoder;
+         `hdb_order_events_backfill1;
+         "bounded: rebuilds order_events from the HDB's kafka_message with the decoder dropcopy_decoder1 applies live: the same FIX dialect and mapping";
+         `topic`partition`offset)];

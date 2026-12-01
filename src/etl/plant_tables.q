@@ -612,3 +612,40 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / job uses a fit for windows ending at or after it, never before), n_obs how many mid changes the history held. A fit is made once a day.
 / `time` is the start of the day fitted on (the window's), fit_to its end. Unkeyed: the key is (sym; venue; measure; fit_to), which the job replaces on. model_id repeats (src/etl/transforms/vol_measure.q).
 .qetl.plant.vol_fit:([]time:`timestamp$(); sym:`g#`symbol$(); venue:`symbol$(); measure:`symbol$(); fit_from:`timestamp$(); fit_to:`timestamp$(); n_obs:`long$(); model_id:`symbol$())
+
+/ One FIX ExecutionReport (35=8) per row: an order's acknowledgement, fill, cancel, replace or reject as the venue's
+/ drop copy reports it (#3091). The columns are the FIX tags, decoded by the one dialect declaration
+/ (src/etl/core/fix_dialect.q): `exec_type` (150) as new, partial_fill, fill, canceled, replaced, rejected, expired,
+/ pending_new, pending_cancel or trade; `ord_status` (39) in the same words; `side` as +1/-1, the plant's convention;
+/ the parent order's id in the tag the dialect names (`parent_id`). A tag the message did not carry is null or empty, never invented.
+/ `source_time` is TransactTime (60) and `sending_time` SendingTime (52), the venue's; `time` is this stack's receipt.
+/ The last four columns are the Kafka provenance contract (src/etl/core/kafka_topics.q): the record the row came from.
+/ A file tail and the synthetic source publish through the same envelope, so their offsets are a line or sequence number
+/ and a gap in one partition's offsets is a lost message. `broker_time` is null for a record that had no broker.
+/ Published by dropcopy_decoder1; its HDB twin is hdb_order_events_backfill1.
+.qetl.plant.order_events:([]time:`timestamp$(); source_time:`timestamp$(); sending_time:`timestamp$(); venue:`g#`symbol$(); sym:`g#`symbol$(); order_id:(); cl_ord_id:(); orig_cl_ord_id:(); parent_id:(); exec_id:(); exec_type:`symbol$(); ord_status:`symbol$(); side:`long$(); order_qty:`float$(); price:`float$(); last_qty:`float$(); last_px:`float$(); cum_qty:`float$(); leaves_qty:`float$(); avg_px:`float$(); fee:`float$(); fee_ccy:`symbol$(); text:(); topic:`symbol$(); partition:`long$(); offset:`long$(); broker_time:`timestamp$())
+.qetl.plant.nested[`order_events;`order_id`cl_ord_id`orig_cl_ord_id`parent_id`exec_id`text!"CCCCCC"];
+
+/ One row per child ORDER, from its creation to its end, built from order_events (#3092). An order is a chain of
+/ ClOrdIDs: a replace gives the order a new one and names the old in OrigClOrdID, and the row follows the chain, so
+/ `cl_ord_id` is the FIRST one and `order_id` the first the venue gave. `parent_id` links the child to its parent order.
+/ A row is published when the order reaches a terminal state - `final_status` filled, canceled, rejected or expired -
+/ and, at end of day, once for each order still working with `final_status` open and its `done_time` null. An order that
+/ stays open across days therefore has an open row each day and one terminal row at the end; read the latest.
+/ `created_time` is the first report (pending_new or new, or the reject), `ack_time` the report `new`. `filled_qty` is
+/ the sum of the fills' last_qty, `avg_px` their quantity-weighted price, `fill_ids` their ExecIDs joined by commas -
+/ the values of crypto_trades.exchange_fill_id. `reject_reason` is the reject's text. `violations` counts the illegal
+/ transitions the order showed before it ended (a fill that disagrees with cum_qty, cum_qty going down); they are logged
+/ as they happen, and one after the end is logged but cannot change a row already published.
+/ Published by order_lifecycle1; its HDB twin is hdb_order_lifecycle_backfill1.
+.qetl.plant.order_lifecycle:([]time:`timestamp$(); venue:`symbol$(); sym:`g#`symbol$(); order_id:(); cl_ord_id:(); parent_id:(); side:`long$(); order_qty:`float$(); price:`float$(); created_time:`timestamp$(); ack_time:`timestamp$(); first_fill_time:`timestamp$(); last_fill_time:`timestamp$(); done_time:`timestamp$(); final_status:`symbol$(); filled_qty:`float$(); avg_px:`float$(); n_fills:`long$(); n_replaces:`long$(); reject_reason:(); fill_ids:(); violations:`long$())
+.qetl.plant.nested[`order_lifecycle;`order_id`cl_ord_id`parent_id`reject_reason`fill_ids!"CCCCC"];
+
+/ The orders order_lifecycle1 is carrying, published at end of day and read back on a restart (the job's carry, #963).
+/ One row per order the job still holds: the working ones, and those that ended since the last end of day, kept so a
+/ report arriving after the end is recognized as one. The columns are order_lifecycle's, then what the job needs to go
+/ on: `okey` (venue and first ClOrdID as a symbol), `status` (its current state), `chain` (every ClOrdID the order has
+/ had, comma-joined), `cum_qty` (the last CumQty reported). `carried_to` is the plant time of the last batch applied.
+/ Not a table to query: order_lifecycle is.
+.qetl.plant.order_open:([]time:`timestamp$(); okey:`symbol$(); venue:`symbol$(); sym:`g#`symbol$(); order_id:(); cl_ord_id:(); parent_id:(); side:`long$(); order_qty:`float$(); price:`float$(); created_time:`timestamp$(); ack_time:`timestamp$(); first_fill_time:`timestamp$(); last_fill_time:`timestamp$(); done_time:`timestamp$(); status:`symbol$(); filled_qty:`float$(); avg_px:`float$(); n_fills:`long$(); n_replaces:`long$(); reject_reason:(); fill_ids:(); violations:`long$(); chain:(); cum_qty:`float$(); carried_to:`timestamp$())
+.qetl.plant.nested[`order_open;`order_id`cl_ord_id`parent_id`reject_reason`fill_ids`chain!"CCCCCC"];

@@ -107,6 +107,7 @@ GROUPS = {
     "benchmarks_fill": "benchmarks",
     "benchmarks_parent": "benchmarks",
     "benchmarks_shortfall": "benchmarks",
+    "parent_rollup": "execution",
     "volatility_forecast": "volatility",
     "volatility_models": "volatility",
     "volatility_range": "volatility",

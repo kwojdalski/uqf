@@ -1,0 +1,258 @@
+/ order_lifecycle.q - the child-order state machine (.qpipe.transform.order_lifecycle, #3092),
+/ shared by the live job order_lifecycle and its HDB twin hdb_order_lifecycle_backfill, so the
+/ two are the same code and can only differ in what they are fed.
+/ .
+/ ONE ORDER IS A CHAIN OF CLORDIDS. A replace gives an order a new ClOrdID and names the old
+/ one in OrigClOrdID, so the machine keeps an ALIAS from every ClOrdID an order has had to the
+/ order's first, and a report is applied to the order its ClOrdID (or, for a replace, its
+/ OrigClOrdID) leads to. An id is scoped by venue: two venues may reuse one.
+/ .
+/ THE STATES. pending_new, new, partially_filled, pending_cancel are WORKING; filled, canceled,
+/ rejected, expired are TERMINAL. A report moves an order like this:
+/ .
+/   pending_new     creates the order (working)
+/   new             acknowledges it; creates the order if nothing came before it
+/   partial_fill, fill, trade   add a fill; fill (or an OrdStatus of filled) ends it
+/   replaced        a new ClOrdID joins the chain, the quantity and limit are the report's
+/   pending_cancel  working, waiting for the venue
+/   canceled, expired, rejected   end it; a reject is an order's own only before its ack
+/ .
+/ ILLEGAL TRANSITIONS ARE FLAGGED, NEVER FIXED. The machine applies what a report says when applying
+/ it keeps the totals true (a fill is a fill, even before an ack), and REFUSES to apply what cannot
+/ be applied (a second report of an ExecID, a fill after the order ended). Either way the violation
+/ is named, returned and counted on the order's row. The names:
+/ .
+/   duplicate_exec_id    the same ExecID reported twice (the second is ignored)
+/   fill_without_qty     a fill with no last_qty or last_px (ignored)
+/   fill_before_ack      a fill while the order had not been acknowledged (applied)
+/   cum_qty_decreased    CumQty lower than the last report's (applied)
+/   fill_qty_mismatch    CumQty is not the sum of the fills' last_qty (applied)
+/   overfill             more filled than the order's quantity (applied)
+/   duplicate_ack        a second `new` (ignored)
+/   reject_after_ack     a reject of an order already acknowledged (ignored)
+/   bad_replace          a replace whose OrigClOrdID is on no order the machine holds (ignored)
+/   unknown_order        a report, other than one that creates an order, for an order it does not hold (ignored)
+/   fill_after_terminal, event_after_terminal   a report for an order that already ended (ignored)
+/ .
+/ An ended order stays in the machine's state, so a report arriving after it is recognized for
+/ what it is; the job drops the ended orders at each end of day, after the snapshot.
+/ .
+/ REPORTS ARE APPLIED IN THE ORDER GIVEN. The orders' own reports must arrive in order; reports
+/ of different orders may interleave. An order's chain alias is rebuilt from the state's `chain`
+/ column on each call, so the state alone is what a restart needs.
+
+\d .
+
+/ The tolerance a quantity comparison allows: the quantities are floats built by arithmetic.
+.qpipe.transform.order_lifecycle.tol:1e-9
+
+/ The states an order ends in.
+.qpipe.transform.order_lifecycle.terminal:`filled`canceled`rejected`expired
+
+/ The columns of a published row: order_lifecycle's, without the plant's stamp.
+.qpipe.transform.order_lifecycle.published:(cols .qetl.plant.published `order_lifecycle)
+
+/ The columns the machine keeps for each order: order_open's, without the plant's stamp and the carry's high-water mark.
+.qpipe.transform.order_lifecycle.kept:(cols .qetl.plant.published `order_open) except `carried_to
+
+/ The machine's state with no orders, keyed by `okey.
+/ @return an empty keyed table
+/ @eg count .qpipe.transform.order_lifecycle.fresh[]  ->  0
+.qpipe.transform.order_lifecycle.fresh:{[] `okey xkey .qetl.plant.columns[`order_open;.qpipe.transform.order_lifecycle.kept]}
+
+/ The key of an order: its venue and ClOrdID as one symbol.
+/ @param venue the venue
+/ @param cl the ClOrdID, a string
+/ @return a symbol
+/ @eg .qpipe.transform.order_lifecycle.okey[`xsim;"C1"]  ->  `$"xsim|C1"
+.qpipe.transform.order_lifecycle.okey:{[venue;cl] `$string[venue],"|",cl}
+
+/ Every ClOrdID the state's orders have had, each mapped to its order's key.
+/ @param state the machine's state
+/ @return a dict of symbol -> symbol
+/ @eg .qpipe.transform.order_lifecycle.aliases .qpipe.transform.order_lifecycle.fresh[]
+.qpipe.transform.order_lifecycle.aliases:{[state]
+    if[0=count state; :(`symbol$())!`symbol$()];
+    t:0!state;
+    ks:{[v;c] .qpipe.transform.order_lifecycle.okey[v] each "," vs c}'[t`venue;t`chain];
+    ((,/) ks)!(,/) (count each ks)#'t`okey}
+
+/ A new order's row from the report that created it.
+/ @param e the report, a dict of order_events' columns
+/ @param status the order's state once created
+/ @return a dict of the machine's columns
+/ @private
+.qpipe.transform.order_lifecycle.create:{[e;status]
+    k:.qpipe.transform.order_lifecycle.okey[e`venue;e`cl_ord_id];
+    `okey`venue`sym`order_id`cl_ord_id`parent_id`side`order_qty`price`created_time`ack_time`first_fill_time`last_fill_time`done_time`status`filled_qty`avg_px`n_fills`n_replaces`reject_reason`fill_ids`violations`chain`cum_qty!(
+        k;e`venue;e`sym;e`order_id;e`cl_ord_id;e`parent_id;e`side;e`order_qty;e`price;e`source_time;0Np;0Np;0Np;0Np;status;0f;0f;0;0;"";"";0;e`cl_ord_id;0f)}
+
+/ Private: the order's row after a report ended it.
+/ @private
+.qpipe.transform.order_lifecycle.ended:{[o;e;status] o,`status`done_time!(status;e`source_time)}
+
+/ Apply one report to the order it belongs to.
+/ @param o the order's row, a dict
+/ @param e the report, a dict
+/ @return a list of the order's new row and the violations the report showed, a symbol list
+/ @private
+.qpipe.transform.order_lifecycle.apply_one:{[o;e]
+    tol:.qpipe.transform.order_lifecycle.tol;
+    x:e`exec_type;
+    v:`symbol$();
+    if[(o`status) in .qpipe.transform.order_lifecycle.terminal;
+        :(o;enlist $[x in `partial_fill`fill`trade; `fill_after_terminal; `event_after_terminal])];
+    if[x in `partial_fill`fill`trade;
+        if[(count e`exec_id) and (e`exec_id) in "," vs o`fill_ids; :(o;enlist `duplicate_exec_id)];
+        if[(null e`last_qty) or (null e`last_px) or 0>=e`last_qty; :(o;enlist `fill_without_qty)];
+        if[(o`status)=`pending_new; v,:`fill_before_ack];
+        n:(o`filled_qty)+e`last_qty;
+        mean_px:(((o`filled_qty)*o`avg_px)+((e`last_qty)*e`last_px))%n;
+        o:o,`filled_qty`avg_px`n_fills`last_fill_time`status!(n;mean_px;1+o`n_fills;e`source_time;`partially_filled);
+        if[null o`first_fill_time; o[`first_fill_time]:e`source_time];
+        o[`fill_ids]:$[count o`fill_ids; (o`fill_ids),",",e`exec_id; e`exec_id];
+        if[n>(o`order_qty)+tol; v,:`overfill];
+        if[(x=`fill) or (e`ord_status)=`filled; o:.qpipe.transform.order_lifecycle.ended[o;e;`filled]]];
+    if[x=`new;
+        if[not (o`status)=`pending_new; :(o;enlist `duplicate_ack)];
+        o:o,`status`ack_time`order_qty`price!(`new;e`source_time;e`order_qty;e`price)];
+    if[x=`pending_new; :(o;enlist `duplicate_ack)];
+    if[x=`pending_cancel; o[`status]:`pending_cancel];
+    if[x=`replaced;
+        o:o,`n_replaces`chain!(1+o`n_replaces;(o`chain),",",e`cl_ord_id);
+        if[not null e`order_qty; o[`order_qty]:e`order_qty];
+        if[not null e`price; o[`price]:e`price]];
+    if[x=`canceled; o:.qpipe.transform.order_lifecycle.ended[o;e;`canceled]];
+    if[x=`expired; o:.qpipe.transform.order_lifecycle.ended[o;e;`expired]];
+    if[x=`rejected;
+        if[not (o`status)=`pending_new; :(o;enlist `reject_after_ack)];
+        o:.qpipe.transform.order_lifecycle.ended[o;e;`rejected];
+        o[`reject_reason]:e`text];
+    / the checks every report is held to
+    if[not null e`cum_qty;
+        if[(e`cum_qty)<(o`cum_qty)-tol; v,:`cum_qty_decreased];
+        if[tol<abs[(o`filled_qty)-e`cum_qty]; v,:`fill_qty_mismatch];
+        o[`cum_qty]:e`cum_qty];
+    o[`violations]:(o`violations)+count v;
+    (o;v)}
+
+/ One report applied to the machine: find or create its order, apply it, note what it showed.
+/ @param acc dict of `state` (keyed table), `alias`, `done` (published rows, a list of dicts) and `viol` (a list of dicts)
+/ @param e the report
+/ @return acc with the report applied
+/ @private
+.qpipe.transform.order_lifecycle.step:{[acc;e]
+    al:acc`alias;
+    k:.qpipe.transform.order_lifecycle.okey[e`venue;e`cl_ord_id];
+    x:e`exec_type;
+    replace:(x=`replaced) and 0<count e`orig_cl_ord_id;
+    root:$[replace; al .qpipe.transform.order_lifecycle.okey[e`venue;e`orig_cl_ord_id]; al k];
+    note:{[acc;e;name] acc[`viol]:(acc`viol),enlist `exec_id`cl_ord_id`name!(e`exec_id;e`cl_ord_id;name); acc}[;e;];
+    if[null root;
+        if[replace; :note[acc;`bad_replace]];
+        if[not x in `pending_new`new`rejected; :note[acc;`unknown_order]];
+        o:.qpipe.transform.order_lifecycle.create[e;$[x=`pending_new; `pending_new; x=`new; `new; `rejected]];
+        o:o,`order_qty`price!(e`order_qty;e`price);
+        if[x=`new; o[`ack_time]:e`source_time];
+        if[x=`rejected; o:.qpipe.transform.order_lifecycle.ended[o;e;`rejected]; o[`reject_reason]:e`text];
+        acc[`state]:(acc`state) upsert o;
+        acc[`alias]:al,(enlist k)!enlist o`okey;
+        if[x=`rejected; acc[`done]:(acc`done),enlist .qpipe.transform.order_lifecycle.row o];
+        :acc];
+    o:((enlist `okey)!enlist root),(acc`state) root;
+    was:o`status;
+    r:.qpipe.transform.order_lifecycle.apply_one[o;e];
+    o:first r;
+    acc:note/[acc;r 1];
+    if[replace; acc[`alias]:al,(enlist k)!enlist root];
+    acc[`state]:(acc`state) upsert o;
+    if[(not was in .qpipe.transform.order_lifecycle.terminal) and (o`status) in .qpipe.transform.order_lifecycle.terminal; acc[`done]:(acc`done),enlist .qpipe.transform.order_lifecycle.row o];
+    acc}
+
+/ A machine row as a published order_lifecycle row.
+/ @param o the machine's row, a dict
+/ @return a dict of order_lifecycle's columns without `time`
+/ @private
+.qpipe.transform.order_lifecycle.row:{[o]
+    (.qpipe.transform.order_lifecycle.published)!(o`venue;o`sym;o`order_id;o`cl_ord_id;o`parent_id;o`side;o`order_qty;o`price;o`created_time;o`ack_time;o`first_fill_time;o`last_fill_time;o`done_time;o`status;o`filled_qty;o`avg_px;o`n_fills;o`n_replaces;o`reject_reason;o`fill_ids;o`violations)}
+
+/ A list of published-row dicts as an order_lifecycle table.
+/ @private
+.qpipe.transform.order_lifecycle.rows:{[ds]
+    if[0=count ds; :.qetl.plant.published `order_lifecycle];
+    (.qetl.plant.published `order_lifecycle) upsert (,/) enlist each ds}
+
+/ Apply a batch of order_events to the machine.
+/ @param state the machine's state, as fresh gives it or a previous call returned
+/ @param events order_events rows in the order they arrived: source_time, venue, sym, order_id, cl_ord_id, orig_cl_ord_id, parent_id, exec_id, exec_type, ord_status, side, order_qty, price, last_qty, last_px, cum_qty, text
+/ @return a dict of `state` (the new state), `done` (an order_lifecycle table of the orders that ended in this batch) and `violations` (a table of exec_id, cl_ord_id and name, one row per illegal transition)
+/ @eg count .qpipe.transform.order_lifecycle.apply[.qpipe.transform.order_lifecycle.fresh[];.qetl.plant.published `order_events]`done  ->  0
+.qpipe.transform.order_lifecycle.apply:{[state;events]
+    acc:`state`alias`done`viol!(state;.qpipe.transform.order_lifecycle.aliases state;();());
+    if[count events; acc:.qpipe.transform.order_lifecycle.step/[acc;events]];
+    v:$[count acc`viol; (,/) enlist each acc`viol; ([] exec_id:(); cl_ord_id:(); name:`symbol$())];
+    `state`done`violations!(acc`state;.qpipe.transform.order_lifecycle.rows acc`done;v)}
+
+/ The orders still working, published as open: the end-of-day snapshot.
+/ @param state the machine's state
+/ @return an order_lifecycle table, final_status open, done_time null
+/ @eg count .qpipe.transform.order_lifecycle.open_rows .qpipe.transform.order_lifecycle.fresh[]  ->  0
+.qpipe.transform.order_lifecycle.open_rows:{[state]
+    t:0!state;
+    w:t where not (t`status) in .qpipe.transform.order_lifecycle.terminal;
+    r:.qpipe.transform.order_lifecycle.rows .qpipe.transform.order_lifecycle.row each w;
+    update final_status:`open from r}
+
+/ The state with the orders that have ended removed: what end of day leaves for the next day.
+/ @param state the machine's state
+/ @return the state's working orders
+/ @eg count .qpipe.transform.order_lifecycle.drop_ended .qpipe.transform.order_lifecycle.fresh[]  ->  0
+.qpipe.transform.order_lifecycle.drop_ended:{[state]
+    select from state where not status in .qpipe.transform.order_lifecycle.terminal}
+
+/ Log the violations a batch showed, one WARNING each, naming the order and the report.
+/ @param v violations as apply returns them: exec_id, cl_ord_id, name
+/ @return nothing
+/ @eg .qpipe.transform.order_lifecycle.log_violations[([] exec_id:(); cl_ord_id:(); name:`symbol$())]
+.qpipe.transform.order_lifecycle.log_violations:{[v]
+    if[0=count v; :()];
+    {[r] .qetl.log.ch.warn[`lifecycle;"illegal order transition";`violation`cl_ord_id`exec_id!(r`name;r`cl_ord_id;r`exec_id)]} each v;
+    }
+
+/ One day of the replay: apply the day's reports, keep what the day published, snapshot what is open, drop what ended.
+/ @param first_day the first date whose rows are kept; earlier days only build the state
+/ @param ev every report, sorted
+/ @param acc dict of `state` and `out` (a list of tables)
+/ @param d the date
+/ @return acc after the day
+/ @private
+.qpipe.transform.order_lifecycle.day:{[first_day;ev;acc;d]
+    r:.qpipe.transform.order_lifecycle.apply[acc`state;select from ev where d=`date$source_time];
+    .qpipe.transform.order_lifecycle.log_violations r`violations;
+    keep:d>=first_day;
+    kept:$[keep; update time:done_time from r`done; ()];
+    snap:$[keep; update time:(`timestamp$d+1)-0D00:00:00.000000001 from .qpipe.transform.order_lifecycle.open_rows r`state; ()];
+    `state`out!(.qpipe.transform.order_lifecycle.drop_ended r`state;(acc`out),$[keep;(kept;snap);()])}
+
+/ The lifecycle rows a run of reports over whole days publishes: what the live job publishes, from the same rules.
+/ .
+/ Reports are applied in the order they were sent (source_time, then their coordinates), a day at a
+/ time. Each day ends as the live job's does: the orders still working are published as open, stamped
+/ the last nanosecond of the day, and the orders that ended are dropped. Days before `first_day` only
+/ build the state the first day starts from. A day with no report gets no open snapshot, which the live job
+/ would publish: the twin is told its window by its rows, as a rolling twin is, so a window must hold a report.
+/ @param events order_events rows: source_time, topic, partition, offset and the machine's columns
+/ @param first_day the first date whose rows are published
+/ @return order_lifecycle's columns with `time` first: an ended order's at its done_time, an open one's at the end of its day
+/ @eg count .qpipe.transform.order_lifecycle.replay[.qetl.plant.published `order_events;2026.10.09]  ->  0
+.qpipe.transform.order_lifecycle.replay:{[events;first_day]
+    shape:.qetl.plant.shape `order_lifecycle;
+    if[0=count events; :shape];
+    ev:`source_time`topic`partition`offset xasc events;
+    days:asc distinct `date$ev`source_time;
+    acc:.qpipe.transform.order_lifecycle.day[first_day;ev]/[`state`out!(.qpipe.transform.order_lifecycle.fresh[];());days];
+    parts:acc`out;
+    if[0=count parts; :shape];
+    `time xasc (cols shape) xcols (,/) parts where 0<count each parts}
+
+\d .

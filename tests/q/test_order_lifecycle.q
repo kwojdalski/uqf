@@ -1,0 +1,233 @@
+/ test_order_lifecycle.q - the child-order lifecycle job (.qt.qpipe.job.order_lifecycle, #3092).
+/ .
+/ The fixtures are the five courses the synthetic source writes, and the answers are NOT read off the machine:
+/ every expected value is computed from the order_events the job was given, by qSQL that knows nothing of the
+/ state machine - the sum of the fills' last_qty, the first and last fill by time, the exec ids that were fills.
+/ Then the illegal transitions, each of which the job must COUNT and LOG and leave unrepaired, and the
+/ restart, which must hold what a process left running holds.
+
+.qt.qpipe.job.order_lifecycle.afterNamespace_restore:{[] .qt.fixture.dropcopy.restore[]; `.qetl.job.stream.replaying set 0b;}
+
+/ One parent's ten reports as the plant holds them: child 0 fills, 1 part-fills then is canceled, 2 is replaced then fills, 3 is rejected.
+.qt.qpipe.job.order_lifecycle.events:{[] .qt.fixture.dropcopy.events 1}
+
+/ Drive the job with batches of order_events; the published order_lifecycle rows, or () when none.
+.qt.qpipe.job.order_lifecycle.run:{[batches]
+    .qt.fixture.dropcopy.ready `order_lifecycle;
+    {.qpipe.job.order_lifecycle.on_batch[`order_events;x]} each batches;
+    .qt.fixture.dropcopy.rows_of `order_lifecycle}
+
+/ One order's row, by its first ClOrdID.
+.qt.qpipe.job.order_lifecycle.row:{[rows;cl] first select from rows where cl_ord_id~\:cl}
+
+/ The reports of one order of the fixture, by its venue order id.
+.qt.qpipe.job.order_lifecycle.of:{[ev;oid] select from ev where order_id~\:oid}
+
+/ A report to add to a run: the fixture's report at position i, with changes.
+.qt.qpipe.job.order_lifecycle.copy:{[ev;i;changes] enlist @[ev i;key changes;:;value changes]}
+
+/ How many violations of each name the job has counted.
+.qt.qpipe.job.order_lifecycle.counted:{[] .qpipe.job.order_lifecycle.violations}
+
+/ --- the five courses ------------------------------------------------------
+
+.qt.qpipe.job.order_lifecycle.test_a_full_fill_is_one_filled_row_that_matches_its_reports:{[t]
+    ev:.qt.qpipe.job.order_lifecycle.events[];
+    rows:.qt.qpipe.job.order_lifecycle.run enlist ev;
+    r:.qt.qpipe.job.order_lifecycle.row[rows;"C0-0"];
+    mine:.qt.qpipe.job.order_lifecycle.of[ev;"V0-0"];
+    done:select from mine where exec_type in `partial_fill`fill;
+    .qunit.assertEquals[r`final_status;`filled;"it ended filled"];
+    .qunit.assertEquals[(r`order_id;r`parent_id;r`side;r`venue;r`sym);("V0-0";"P00000000";1j;`xsim;`BTC);"identity and the link to the parent"];
+    .qunit.assertTrue[.qt.support.approx[1e-12;r`filled_qty;sum done`last_qty];"it filled what its fills sum to"];
+    .qunit.assertTrue[.qt.support.approx[1e-9;r`avg_px;(done`last_qty) wavg done`last_px];"at their weighted price"];
+    .qunit.assertEquals[(r`n_fills;r`n_replaces;r`violations);(2;0;0);"two fills, no replace, no violation"];
+    .qunit.assertEquals[r`fill_ids;"," sv done`exec_id;"the fill ids are the ExecIDs of the fills, in order"];
+    .qunit.assertEquals[(r`created_time;r`ack_time);2#min mine`source_time;"created and acknowledged by the first report"];
+    .qunit.assertEquals[(r`first_fill_time;r`last_fill_time;r`done_time);(min done`source_time;max done`source_time;max mine`source_time);"first fill, last fill and the end"]};
+
+.qt.qpipe.job.order_lifecycle.test_a_partial_fill_then_a_cancel_ends_canceled_with_what_it_filled:{[t]
+    ev:.qt.qpipe.job.order_lifecycle.events[];
+    r:.qt.qpipe.job.order_lifecycle.row[.qt.qpipe.job.order_lifecycle.run enlist ev;"C0-1"];
+    mine:.qt.qpipe.job.order_lifecycle.of[ev;"V0-1"];
+    .qunit.assertEquals[r`final_status;`canceled;"canceled"];
+    .qunit.assertTrue[.qt.support.approx[1e-12;r`filled_qty;sum mine`last_qty];"keeping the half it filled"];
+    .qunit.assertEquals[(r`n_fills;r`violations);(1;0);"one fill"];
+    .qunit.assertEquals[r`done_time;(first select source_time from mine where exec_type=`canceled)`source_time;"ended at the cancel"]};
+
+.qt.qpipe.job.order_lifecycle.test_a_replace_chain_is_one_order_under_its_first_clordid:{[t]
+    ev:.qt.qpipe.job.order_lifecycle.events[];
+    rows:.qt.qpipe.job.order_lifecycle.run enlist ev;
+    mine:.qt.qpipe.job.order_lifecycle.of[ev;"V0-2"];
+    r:.qt.qpipe.job.order_lifecycle.row[rows;"C0-2"];
+    .qunit.assertEquals[count select from rows where order_id~\:"V0-2";1;"one row for the order, not one per ClOrdID"];
+    .qunit.assertEquals[(r`cl_ord_id;r`order_id;r`n_replaces;r`final_status);("C0-2";"V0-2";1;`filled);"the first ClOrdID, one replace, filled"];
+    .qunit.assertEquals[r`price;(last select price from mine)`price;"the limit is the replaced one"];
+    .qunit.assertEquals[r`fill_ids;first exec exec_id from mine where exec_type=`fill;"the fill under the new ClOrdID counts"]};
+
+.qt.qpipe.job.order_lifecycle.test_a_reject_is_a_terminal_row_with_its_reason:{[t]
+    ev:.qt.qpipe.job.order_lifecycle.events[];
+    r:.qt.qpipe.job.order_lifecycle.row[.qt.qpipe.job.order_lifecycle.run enlist ev;"C0-3"];
+    .qunit.assertEquals[(r`final_status;r`reject_reason;r`n_fills;r`filled_qty);(`rejected;"price outside the band";0;0f);"rejected, with the venue's reason, filling nothing"];
+    .qunit.assertTrue[null r`ack_time;"it was never acknowledged"];
+    .qunit.assertEquals[r`created_time;r`done_time;"created and ended by the one report"]};
+
+.qt.qpipe.job.order_lifecycle.test_every_order_ends_once_however_the_reports_are_batched:{[t]
+    ev:.qt.qpipe.job.order_lifecycle.events[];
+    whole:.qt.qpipe.job.order_lifecycle.run enlist ev;
+    split:.qt.qpipe.job.order_lifecycle.run enlist each ev;
+    .qunit.assertEquals[count whole;4;"four orders, four rows"];
+    .qunit.assertEquals[`cl_ord_id xasc split;`cl_ord_id xasc whole;"one report at a time gives the same rows as all at once"]};
+
+.qt.qpipe.job.order_lifecycle.test_the_totals_reconcile_with_the_reports_and_with_crypto_trades:{[t]
+    ev:.qt.qpipe.job.order_lifecycle.events[];
+    rows:.qt.qpipe.job.order_lifecycle.run enlist ev;
+    trades:.qpipe.job.dropcopy_synth.fills ev;
+    .qunit.assertEquals[sum rows`violations;0;"a clean run shows no violation"];
+    ids:raze {"," vs x} each (rows`fill_ids) where 0<count each rows`fill_ids;
+    .qunit.assertEquals[asc ids;asc trades`exchange_fill_id;"every fill id on a row is a crypto_trades fill, and every fill is on a row"];
+    one:{[trades;r]
+        mine:select from trades where exchange_fill_id in "," vs r`fill_ids;
+        (count mine;sum mine`size;$[count mine;(mine`size) wavg mine`trade_price;0n])}[trades] each rows;
+    .qunit.assertEquals[one[;0];rows`n_fills;"the fills of each row are its fill count"];
+    .qunit.assertTrue[.qt.support.approx[1e-12;one[;1];rows`filled_qty];"their sizes sum to its filled quantity"];
+    .qunit.assertTrue[.qt.support.approx[1e-9;one[;2];?[rows[`n_fills]>0;rows`avg_px;0n]];"and their price to its average"]};
+
+/ --- the end of the day ----------------------------------------------------
+
+/ The day's first part: child 0 acknowledged and part filled, and nothing else.
+.qt.qpipe.job.order_lifecycle.day_one:{[] select from .qt.qpipe.job.order_lifecycle.events[] where order_id~\:"V0-0", exec_type in `new`partial_fill}
+
+/ What follows: child 0's last fill.
+.qt.qpipe.job.order_lifecycle.day_two:{[] select from .qt.qpipe.job.order_lifecycle.events[] where order_id~\:"V0-0", exec_type=`fill}
+
+.qt.qpipe.job.order_lifecycle.test_an_order_open_across_end_of_day_is_published_open_and_then_ended:{[t]
+    d1:.qt.qpipe.job.order_lifecycle.day_one[];
+    d2:.qt.qpipe.job.order_lifecycle.day_two[];
+    rows:.qt.qpipe.job.order_lifecycle.run enlist d1;
+    .qunit.assertEquals[count rows;0;"a working order publishes nothing yet"];
+    .qpipe.job.order_lifecycle.on_endofday 2026.10.09;
+    o:.qt.fixture.dropcopy.rows_of `order_lifecycle;
+    .qunit.assertEquals[(count o;first o`final_status);(1;`open);"end of day publishes it, open"];
+    .qunit.assertTrue[null first o`done_time;"with no end"];
+    .qunit.assertEquals[(first o`n_fills;first o`cl_ord_id);(1;"C0-0");"and what it had done so far"];
+    .qpipe.job.order_lifecycle.on_batch[`order_events;d2];
+    all_:.qt.fixture.dropcopy.rows_of `order_lifecycle;
+    .qunit.assertEquals[all_`final_status;`open`filled;"the next day it ends, and its terminal row follows the open one"];
+    .qunit.assertEquals[last all_`n_fills;2;"with both fills"]};
+
+.qt.qpipe.job.order_lifecycle.test_end_of_day_drops_the_orders_that_ended_and_keeps_those_working:{[t]
+    .qt.qpipe.job.order_lifecycle.run enlist .qt.qpipe.job.order_lifecycle.events[];
+    .qunit.assertEquals[count .qpipe.job.order_lifecycle.open;4;"an ended order stays in the state, so a late report can be recognized"];
+    .qt.qpipe.job.order_lifecycle.run enlist .qt.qpipe.job.order_lifecycle.day_one[];
+    .qpipe.job.order_lifecycle.on_endofday 2026.10.09;
+    .qunit.assertEquals[count .qpipe.job.order_lifecycle.open;1;"the working order is kept across the day"];
+    .qt.qpipe.job.order_lifecycle.run enlist .qt.qpipe.job.order_lifecycle.events[];
+    .qpipe.job.order_lifecycle.on_endofday 2026.10.09;
+    .qunit.assertEquals[(count .qpipe.job.order_lifecycle.open;count .qt.fixture.dropcopy.rows_of `order_lifecycle);(0;4);"after the day, only the four terminal rows: nothing was working, so nothing is open"]};
+
+.qt.qpipe.job.order_lifecycle.test_a_restart_holds_what_a_process_left_running_holds:{[t]
+    d1:.qt.fixture.dropcopy.arrived update broker_time:broker_time from .qt.qpipe.job.order_lifecycle.day_one[];
+    ev:.qt.qpipe.job.order_lifecycle.events[];
+    d2:select from ev where not (order_id~\:"V0-0") and exec_type in `new`partial_fill;
+    d2:d2,select from ev where not exec_type in `new`partial_fill;
+    d2:`time xasc d2;
+    / left running: day one, the shell's snapshot, end of day, day two
+    .qt.fixture.dropcopy.ready `order_lifecycle;
+    h:.qetl.job.stream.handler `order_lifecycle;
+    h[`order_events;d1];
+    .qunit.assertEquals[.qetl.job.stream.snapshot `order_lifecycle;1;"the snapshot is the one working order"];
+    snap:update time:2026.10.10D00:00:01 from .qt.fixture.dropcopy.rows_of `order_open;
+    .qpipe.job.order_lifecycle.on_endofday 2026.10.09;
+    h[`order_events;d2];
+    left:.qpipe.job.order_lifecycle.open;
+    / restarted on day two: its log opens with the snapshot, then day two's reports
+    .qetl.job.stream.reset `order_lifecycle;
+    `.qetl.job.stream.replaying set 1b;
+    h[`order_open;snap];
+    h[`order_events;d2];
+    `.qetl.job.stream.replaying set 0b;
+    .qetl.job.stream.replayed `order_lifecycle;
+    .qunit.assertEquals[.qpipe.job.order_lifecycle.open;left;"the restarted state is the running state"]};
+
+/ --- illegal transitions are counted and logged, never repaired -----------
+
+.qt.qpipe.job.order_lifecycle.test_a_fill_after_a_cancel_is_flagged_and_changes_nothing:{[t]
+    ev:.qt.qpipe.job.order_lifecycle.events[];
+    mine:.qt.qpipe.job.order_lifecycle.of[ev;"V0-1"];
+    extra:update exec_id:enlist "LATE-1", source_time:source_time+0D00:00:01 from 1#select from mine where exec_type=`partial_fill;
+    .qt.fixture.dropcopy.ready `order_lifecycle;
+    `.qt.qpipe.job.order_lifecycle.fed set mine,extra;
+    lines:.qt.support.captured_log[0b;{.qpipe.job.order_lifecycle.on_batch[`order_events;.qt.qpipe.job.order_lifecycle.fed]}];
+    r:first .qt.fixture.dropcopy.rows_of `order_lifecycle;
+    .qunit.assertEquals[(r`final_status;r`n_fills);(`canceled;1);"the order ended as it ended, the late fill not applied"];
+    .qunit.assertTrue[.qt.support.approx[1e-12;r`filled_qty;sum mine`last_qty];"its quantity is the reports' before the cancel"];
+    .qunit.assertEquals[.qt.qpipe.job.order_lifecycle.counted[];(enlist `fill_after_terminal)!enlist 1j;"counted by name"];
+    warned:lines where `WARNING=lines[;0];
+    .qunit.assertEquals[count warned;1;"logged once"];
+    .qunit.assertEquals[(last first warned)`violation`cl_ord_id`exec_id;(`fill_after_terminal;"C0-1";"LATE-1");"naming the order and the report"]};
+
+/ Feed reports and return the violations counted and the one row published, if any.
+.qt.qpipe.job.order_lifecycle.fed:()
+.qt.qpipe.job.order_lifecycle.try:{[reports]
+    .qt.fixture.dropcopy.ready `order_lifecycle;
+    `.qt.qpipe.job.order_lifecycle.fed set reports;
+    .qt.support.captured_log[0b;{.qpipe.job.order_lifecycle.on_batch[`order_events;.qt.qpipe.job.order_lifecycle.fed]}];
+    (.qt.qpipe.job.order_lifecycle.counted[];.qt.fixture.dropcopy.rows_of `order_lifecycle)}
+
+.qt.qpipe.job.order_lifecycle.test_cum_qty_going_down_is_flagged_on_the_row:{[t]
+    ev:.qt.qpipe.job.order_lifecycle.of[.qt.qpipe.job.order_lifecycle.events[];"V0-0"];
+    bad:update cum_qty:0.01 from ev where exec_type=`fill;
+    r:.qt.qpipe.job.order_lifecycle.try bad;
+    .qunit.assertEquals[r 0;`cum_qty_decreased`fill_qty_mismatch!1 1j;"going down, and not the sum of the fills"];
+    .qunit.assertEquals[(first r 1)`violations;2;"and both on the order's own row"];
+    .qunit.assertEquals[(first r 1)`final_status;`filled;"the order is as reported, not repaired"]};
+
+.qt.qpipe.job.order_lifecycle.test_a_report_of_an_exec_id_twice_counts_once:{[t]
+    ev:.qt.qpipe.job.order_lifecycle.of[.qt.qpipe.job.order_lifecycle.events[];"V0-1"];
+    again:update source_time:source_time+0D00:00:00.000000001 from select from ev where exec_type=`partial_fill;
+    r:.qt.qpipe.job.order_lifecycle.try `source_time xasc ev,again;
+    .qunit.assertEquals[r 0;(enlist `duplicate_exec_id)!enlist 1j;"the second report of the fill is flagged"];
+    .qunit.assertTrue[.qt.support.approx[1e-12;(first r 1)`filled_qty;sum ev`last_qty];"and not applied twice"]};
+
+.qt.qpipe.job.order_lifecycle.test_a_report_of_an_order_never_seen_is_flagged_and_publishes_nothing:{[t]
+    ev:.qt.qpipe.job.order_lifecycle.of[.qt.qpipe.job.order_lifecycle.events[];"V0-0"];
+    r:.qt.qpipe.job.order_lifecycle.try select from ev where exec_type=`fill;
+    .qunit.assertEquals[(r 0;count r 1);((enlist `unknown_order)!enlist 1j;0);"flagged, and no order is invented for it"]};
+
+.qt.qpipe.job.order_lifecycle.test_a_replace_of_an_unknown_order_is_flagged:{[t]
+    ev:.qt.qpipe.job.order_lifecycle.of[.qt.qpipe.job.order_lifecycle.events[];"V0-2"];
+    r:.qt.qpipe.job.order_lifecycle.try select from ev where exec_type=`replaced;
+    .qunit.assertEquals[(r 0;count r 1);((enlist `bad_replace)!enlist 1j;0);"a replace names an order the job does not hold"]};
+
+.qt.qpipe.job.order_lifecycle.test_a_second_ack_and_a_reject_after_an_ack_are_flagged:{[t]
+    ev:.qt.qpipe.job.order_lifecycle.of[.qt.qpipe.job.order_lifecycle.events[];"V0-0"];
+    ack:select from ev where exec_type=`new;
+    rej:update exec_type:`rejected, ord_status:`rejected, exec_id:enlist "REJ-1", source_time:source_time+0D00:00:00.000000002 from ack;
+    r:.qt.qpipe.job.order_lifecycle.try ack,(update exec_id:enlist "ACK-2", source_time:source_time+0D00:00:00.000000001 from ack),rej;
+    .qunit.assertEquals[r 0;`duplicate_ack`reject_after_ack!1 1j;"both are flagged, neither applied"];
+    .qunit.assertEquals[count r 1;0;"and the order is still working"]};
+
+.qt.qpipe.job.order_lifecycle.test_a_fill_beyond_the_order_quantity_is_flagged_as_an_overfill:{[t]
+    ev:.qt.qpipe.job.order_lifecycle.of[.qt.qpipe.job.order_lifecycle.events[];"V0-0"];
+    big:update last_qty:5f, cum_qty:5f from ev where exec_type=`fill;
+    r:.qt.qpipe.job.order_lifecycle.try big;
+    .qunit.assertTrue[`overfill in key r 0;"an overfill is named"];
+    .qunit.assertEquals[(first r 1)`filled_qty;5.04;"and applied as reported: more than was ordered"]};
+
+.qt.qpipe.job.order_lifecycle.test_the_job_publishes_only_the_declared_tables:{[t]
+    d:.qetl.job.stream.def `order_lifecycle;
+    .qunit.assertEquals[d`outputs;`order_lifecycle`order_open;"the lifecycle and its carry"];
+    .qunit.assertEquals[d`carry;`state`table!(`open;`order_open);"the carry is the working orders"];
+    .qunit.assertEquals[cols .qpipe.transform.order_lifecycle.fresh[];(cols .qetl.plant.published `order_open) except `carried_to;"the state is order_open without its stamp, key first"]};
+
+/ What tests/q/test_job_output_contracts.q drives: a parent's reports, a part-filled order left working, end of day, and the shell's snapshot, so order_lifecycle (ended and open) and order_open are all published, held to the plant's shapes.
+.qt.qpipe.job.order_lifecycle.contract_driver:{[]
+    ev:.qt.fixture.dropcopy.events 1;
+    .qetl.job.stream.reset `order_lifecycle;
+    .qpipe.job.order_lifecycle.on_batch[`order_events;ev];
+    working:update order_id:2#enlist "VO", cl_ord_id:2#enlist "CO", exec_id:("XO1";"XO2") from select from ev where order_id~\:"V0-0", exec_type in `new`partial_fill;
+    .qpipe.job.order_lifecycle.on_batch[`order_events;working];
+    .qetl.job.stream.snapshot `order_lifecycle;
+    .qpipe.job.order_lifecycle.on_endofday 2026.10.09;
+    .qetl.job.stream.reset `order_lifecycle}

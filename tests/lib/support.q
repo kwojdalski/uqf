@@ -720,6 +720,9 @@ setenv[`UQF_FIXTURE_WRITES;enlist "1"];
 // from silently ceasing to run.
 system "l tests/lib/discovery.q";
 
+// The drop-copy pipeline's doubles (.qt.fixture.dropcopy), which several suites drive.
+system "l tests/lib/dropcopy_fixture.q";
+
 // A defined bounded worker's configuration, shaped as the declaration that
 // would define it again: the dataset it fills is `outputs`, a list of one
 // (#2102). The stored configuration keeps the dataset as `dataset`, derived;

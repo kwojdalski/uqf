@@ -150,6 +150,8 @@ if[not ()~key `:lib/unparse/unparse.q; system "l lib/unparse/unparse.q"];
 \l src/etl/core/config_audit.q
 \l src/etl/core/normalizer.q
 \l src/etl/core/kafka_topics.q
+\l src/etl/core/fix.q
+\l src/etl/core/fix_dialect.q
 \l src/etl/core/kafka_ingest.q
 \l src/etl/core/kafka_diagnostics.q
 \l src/etl/core/kafka_decoder.q

@@ -80,11 +80,27 @@ DAG_PRODUCERS: dict[str, tuple[str, ...]] = {
     "fx_position": ("fx_positions",),
     "fx_position_open": ("fx_positions",),
     "imported_trades": ("upstream_trades_backfill",),
-    "kafka_dead_letter": ("kafka_flow",),
-    "kafka_message": ("kafka_feed",),
+    "kafka_dead_letter": (
+        "dropcopy_decoder",
+        "kafka_flow",
+    ),
+    "kafka_message": (
+        "dropcopy_file_feed",
+        "dropcopy_synth",
+        "kafka_feed",
+    ),
     "last_value": ("last_value",),
     "market_data": ("market_data",),
     "mkt_orderbook": ("vectorize",),
+    "order_events": (
+        "dropcopy_decoder",
+        "hdb_order_events_backfill",
+    ),
+    "order_lifecycle": (
+        "hdb_order_lifecycle_backfill",
+        "order_lifecycle",
+    ),
+    "order_open": ("order_lifecycle",),
     "order_outcomes": ("order_outcomes",),
     "order_quality": (
         "hdb_order_quality_backfill",

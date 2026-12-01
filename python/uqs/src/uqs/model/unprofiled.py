@@ -105,4 +105,17 @@ UNPROFILED: dict[str, str] = {
         "on demand: it buffers an hour of crypto_public_trades to publish the trade "
         "volatility measures - started by hand, never with the stack"
     ),
+    "dropcopy_decoder1": ("needs a drop-copy producer; started with the producer"),
+    "dropcopy_synth1": (
+        "a synthetic producer for the drop-copy demo and tests; started with "
+        "dropcopy_decoder1 when wanted"
+    ),
+    "dropcopy_file_feed1": (
+        "tails a drop-copy log file when UQF_DROPCOPY_FILE names one; started "
+        "with dropcopy_decoder1 when wanted"
+    ),
+    "order_lifecycle1": (
+        "a child-order lifecycle needs the drop-copy decoder beside it; started "
+        "with dropcopy_decoder1 when wanted"
+    ),
 }

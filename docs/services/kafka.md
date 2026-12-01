@@ -175,7 +175,11 @@ so its examples run on every test run. Its input is the record's four provenance
 columns followed by the payload's typed fields; its output is the payload's
 columns only, and the framework appends the provenance (next section). A second
 topic is another mapping declared by a decoder job (below); a second wire
-*format* (Avro, protobuf) is a function added to `.qetl.kafka.decoders`.
+*format* (Avro, protobuf) is a function added to `.qetl.kafka.decoders`. The
+first such is `fix`, FIX tag=value text read through a declared dialect
+(`src/etl/core/fix_dialect.q`), which fills string columns: a payload field
+whose column the output table declares nested `"C"` (`.qetl.plant.nested`) is a
+string. [Drop copy](../guides/drop-copy.md) is built on it.
 
 JSON is read as the payload's declared fields; extra fields are ignored. Because
 q reads every JSON number as a float, a `long` field refuses a number from 2^53
