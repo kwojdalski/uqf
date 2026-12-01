@@ -22,6 +22,7 @@ rules every confirms-on-server command follows (cli/common/target_confirm.py).
 
 from __future__ import annotations
 
+import functools
 import getpass
 import os
 import time
@@ -41,6 +42,7 @@ from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import compress as stack_compress
 from uqs.stack import hdb_alter
+from uqs.stack.hdb_migrate import WRITER_WAIT
 
 log = get_logger()
 
@@ -111,32 +113,43 @@ def _confirm(paths: UqsPaths, todo: list[str], *, yes: bool, as_json: bool) -> N
 
 
 def run(paths: UqsPaths, sc: stack_compress.Scope, todo: list[str], *, as_json: bool) -> dict:
-    """Each partition in turn, under the HDB write lock, recorded as it goes;
-    the first failure stops the run."""
+    """Each partition in turn, recorded as it goes; the first failure stops the run.
+
+    The HDB write lock is taken for ONE partition at a time (#3076), as the
+    scheduled run (.qtorq.compress.run_held) and every backfill write take it:
+    no writer appends to a partition while its files are swapped, and a
+    backfill waits one partition, not the whole run. Each take waits as long as
+    a writer's would, reporting the wait, and the reload is made under the lock
+    too, so it never maps a partition a writer is part-way through."""
     audit = Audit.open(paths)
     done: list[dict[str, Any]] = []
     failed = None
     started = time.monotonic()
     reloaded = None
-    with hdb_alter.write_lock(paths):
-        for part in todo:
-            try:
+    held = functools.partial(
+        hdb_alter.write_lock, paths, wait_s=WRITER_WAIT, op="uqs data compress"
+    )
+    for part in todo:
+        try:
+            with held():
                 rows = stack_compress.run_partition(paths, sc, part)
-            except UqsError as exc:
-                failed = {"partition": part, "error": str(exc)}
-                audit.progress(done, failed)
-                break
-            done.append(stack_compress.summary(part, rows))
-            audit.progress(done, None)
-            if not as_json:
-                d = done[-1]
-                console.print(
-                    f"  [green]compressed[/] {part}: {d['files']} file(s), "
-                    f"{_size(d['bytes_before'])} -> {_size(d['bytes_after'])}"
-                )
-        # once, after the last partition - and after a failure too, since every
-        # partition before it changed
-        reloaded = stack_compress.reload(paths, sc) if any(d["files"] for d in done) else None
+        except UqsError as exc:
+            failed = {"partition": part, "error": str(exc)}
+            audit.progress(done, failed)
+            break
+        done.append(stack_compress.summary(part, rows))
+        audit.progress(done, None)
+        if not as_json:
+            d = done[-1]
+            console.print(
+                f"  [green]compressed[/] {part}: {d['files']} file(s), "
+                f"{_size(d['bytes_before'])} -> {_size(d['bytes_after'])}"
+            )
+    # once, after the last partition - and after a failure too, since every
+    # partition before it changed
+    if any(d["files"] for d in done):
+        with held():
+            reloaded = stack_compress.reload(paths, sc)
     if reloaded is not None and not as_json:
         console.print(
             f"  HDB reload: {reloaded.get('reloaded')} of {reloaded.get('registered')} "

@@ -270,7 +270,7 @@ def test_a_symlinked_destination_is_locked_where_its_writers_lock_it(tmp_path, m
     monkeypatch.setattr(hdb_sample, "with_interpreter", lambda _p: {})
     monkeypatch.setattr(hdb_sample, "q_interpreter", lambda _e: Path("q"))
     monkeypatch.setattr(hdb_sample, "_run", run)
-    monkeypatch.setattr(hdb_sample, "_write_lock", lambda *a: locked.append((a[3], a[4])))
+    monkeypatch.setattr(hdb_sample, "_write_lock", lambda *a, **kw: locked.append((a[3], a[4])))
     hdb_sample.sample(
         _paths(tmp_path), tmp_path / "src", tmp_path / "hdb", ["quote"], [D19], 10, apply=True
     )

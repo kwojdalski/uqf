@@ -33,6 +33,7 @@ from uqs.paths import UqsError, UqsUsageError
 from uqs.paths import default_paths as real_paths
 from uqs.stack import compress as stack_compress
 from uqs.stack import procs as stack_procs
+from uqs.stack.hdb_migrate import WRITER_WAIT
 
 CONFIG = [
     {
@@ -251,7 +252,7 @@ def cli(answers, monkeypatch, tmp_path):
     asked, doc, query = answers
     monkeypatch.setattr(stack_compress, "_ask", _ask_with(query))
     monkeypatch.setattr(
-        data_compress.hdb_alter, "write_lock", lambda paths: contextlib.nullcontext()
+        data_compress.hdb_alter, "write_lock", lambda paths, **kw: contextlib.nullcontext()
     )
     history = tmp_path / "activity.sqlite3"
     monkeypatch.setenv("UQF_FRONTEND_ACTIVITY_DB", str(history))
@@ -312,6 +313,40 @@ def test_apply_runs_each_partition_oldest_first_and_audits_each(cli):
     # this stack's own HDB: target `local`, its directory the subject (#2234)
     assert row["target"] == "local" and row["subject"]
     assert json.loads(row["detail"])["process"] == "housekeeping1"
+
+
+def test_apply_holds_the_write_lock_one_partition_at_a_time(cli, monkeypatch):
+    """The lock is taken per partition, as a backfill takes it per write (#3076):
+    a writer waits one partition, not the whole run. Each take waits as a writer
+    would, names the command as the holder, and the reload is made under it too."""
+    run, asked, _, _ = cli
+    events: list[str] = []
+
+    @contextlib.contextmanager
+    def lock(paths, **kw):
+        assert kw == {"wait_s": WRITER_WAIT, "op": "uqs data compress"}
+        events.append("take")
+        yield
+        events.append("give")
+
+    real_run, real_reload = stack_compress.run_partition, stack_compress.reload
+
+    def partition(*a, **kw):
+        events.append("partition")
+        return real_run(*a, **kw)
+
+    def reload(*a, **kw):
+        events.append("reload")
+        return real_reload(*a, **kw)
+
+    monkeypatch.setattr(data_compress.hdb_alter, "write_lock", lock)
+    monkeypatch.setattr(stack_compress, "run_partition", partition)
+    monkeypatch.setattr(stack_compress, "reload", reload)
+    done = run("--apply", "--yes")
+    assert done.exit_code == 0, done.output
+    each = ["take", "partition", "give"]
+    assert events[:6] == each + each, "two partitions, each under a lock of its own"
+    assert events[6:] in ([], ["take", "reload", "give"]), "and a reload, if any, under it too"
 
 
 def test_apply_stops_at_the_first_named_error(cli, monkeypatch):

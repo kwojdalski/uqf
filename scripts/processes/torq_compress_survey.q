@@ -265,7 +265,7 @@
 / .qtorq.compress.apply_held, so the hold is read again as each partition is reached
 / (#2176). Each partition is run holding the HDB root's write lock (.qetl.io.locked), the
 / one every uqf writer holds for each write, flush and finish, and `uqs data compress
-/ --apply` for its whole run: no backfill appends to a partition while .cmp swaps its
+/ --apply` for each partition too (#3076): no backfill appends to a partition while .cmp swaps its
 / files, which is what would put a column's older contents back. A writer holding the
 / lock past .qetl.io.hdb_lock_wait fails the run, which a later run continues. Then the
 / HDB reload, once, if a file changed.

@@ -285,11 +285,15 @@ uqs --target prod data compress                # a release's own HDB, run there
 ```
 
 `--apply` asks first, and `--yes` answers. It stops before writing when a
-filesystem is short of space. It holds the HDB write lock, so a backfill or
-`data migrate` waits. It compresses one partition at a time, oldest first, and
-asks the HDBs to reload once after the last. Partitions a backfill is still
-writing are `held` until it finishes. A file that fails its check stops the run.
-Every partition already done is valid, and a second run continues from there.
+filesystem is short of space. It compresses one partition at a time, oldest
+first, and asks the HDBs to reload once after the last. It takes the HDB write
+lock for each partition and for the reload, not for the whole run, so a backfill
+waits for at most one partition. When a backfill or `data migrate` holds the
+lock, the run waits as long as a backfill's write would
+(`.qetl.io.hdb_lock_wait`). It reports the wait at once and every 30 seconds,
+naming the holder and what it is running. Partitions a backfill is still writing
+are `held` until it finishes. A file that fails its check stops the run. Every
+partition already done is valid, and a second run continues from there.
 `uqs activity list --action hdb.compress` lists the runs.
 
 ## Replaying a tickerplant log

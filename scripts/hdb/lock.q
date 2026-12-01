@@ -1,10 +1,10 @@
 / lock.q - take or give up an HDB root's write lock for a process that is
 / not q (#1168).
 / .
-/ Run as:  q scripts/hdb/lock.q acquire|release <hdb root> <holder pid>
-/ from a directory holding src/etl/core/backfill_state.q and io_hdb.q - the
-/ repository root. Only those two load: the lock protocol and the lock's path,
-/ which need nothing else in the tree.
+/ Run as:  q scripts/hdb/lock.q acquire|release <hdb root> <holder pid> [<wait seconds>|writer [<operation>]]
+/ from a directory holding src/etl/core/backfill_state.q, lock_wait.q and
+/ io_hdb.q - the repository root. Only those three load: the lock protocol, what
+/ a wait reports, and the lock's path, which need nothing else in the tree.
 / .
 / Called by uqs.stack.hdb_migrate, which holds the root's lock across its q
 / stage and its own atomic exchange. Python used to take the lock itself, with
@@ -21,24 +21,41 @@
 / migration's own: while it runs, writers wait for it; once it is gone, by a
 / clean release or a kill, the lock is released or broken like any other.
 / .
-/ acquire does not wait for a live holder: a migration is run with the stack
-/ stopped, so a held lock means something is still writing and the operator
-/ is told so. A dead holder's lock is broken and taken.
+/ acquire waits for a live holder up to <wait seconds> (default 0), or, given
+/ `writer`, as long as a backfill's write waits (.qetl.io.hdb_lock_wait). A migration
+/ is run with the stack stopped and waits for nothing: a held lock means
+/ something is still writing, and the operator is told so. uqs data compress
+/ takes the lock once per partition (#3076) and waits, as a backfill's writes
+/ do. While it waits, take_lock_at's reports go to stderr, one line each,
+/ prefixed "hdb_lock: ". A dead holder's lock is broken and taken.
+/ <operation> is recorded as the holder's (`uqs data compress`), so a writer
+/ waiting behind it is told what it waits for.
 / Prints LOCKED|<lock path> or RELEASED|<lock path> and exits 0; any refusal
 / goes to stderr with exit status 1.
 
 args:.z.x;
-if[3<>count args; -2 "hdb_lock: needs acquire|release <hdb root> <holder pid>"; exit 2];
+if[not (count args) within 3 5; -2 "hdb_lock: needs acquire|release <hdb root> <holder pid> [<wait seconds>|writer [<operation>]]"; exit 2];
 if[not (args 0) in ("acquire";"release"); -2 "hdb_lock: the action is acquire or release"; exit 2];
 if[null holder:"J"$args 2; -2 "hdb_lock: the holder pid is not a number"; exit 2];
+wait_s:$[3<count args; $["writer"~args 3; 0Wj; "J"$args 3]; 0];
+if[(null wait_s) or wait_s<0; -2 "hdb_lock: the wait is writer or a whole number of seconds, 0 or more"; exit 2];
 
 \l src/etl/core/backfill_state.q
+\l src/etl/core/lock_wait.q
 \l src/etl/core/io_hdb.q
 
+if[4<count args; .qetl.job.bounded.state.op:args 4];
+/ No log here: a wait's reports go to stderr, where uqs passes them on.
+.qetl.job.bounded.state.lock_say:{[text;f]
+    -2 "hdb_lock: ",text," at ",f[`path],", held by ",f[`holder],"; waited ",string[`second$f`waited],
+        $[f[`event] in `waiting`still_waiting; ", ",string[`second$f`remaining]," left"; ""];}
 path:.qetl.io.hdb_lock hsym `$args 1;
 refuse:{[e] -2 "hdb_lock: ",e; exit 1};
+/ The holder on a line of its own: q cuts an error's text at about 250 characters, and a long root takes up
+/ most of them, so the refusal alone can lose who holds the lock (#3076).
 if["acquire"~args 0;
-    .[.qetl.job.bounded.state.take_lock_at;(path;0D;holder);refuse];
+    .[.qetl.job.bounded.state.take_lock_at;(path;$[0Wj=wait_s; .qetl.io.hdb_lock_wait; `timespan$1000000000*wait_s];holder);
+        {[path;e] -2 "hdb_lock: ",e; -2 "hdb_lock: the lock is held by ",(.qetl.job.bounded.state.owner_desc path); exit 1}[path]];
     -1 "LOCKED|",path];
 if["release"~args 0;
     .[.qetl.job.bounded.state.release_lock_at;(path;holder);refuse];

@@ -42,6 +42,7 @@ CMP_PROCESS_LOAD = (
         "${UQF_ROOT}/src/etl/core/log.q",
         "${UQF_ROOT}/src/etl/core/status.q",
         "${UQF_ROOT}/src/etl/core/backfill_state.q",
+        "${UQF_ROOT}/src/etl/core/lock_wait.q",
         "${UQF_ROOT}/src/etl/core/io_hdb.q",
         "${UQF_ROOT}/src/etl/core/intervals.q",
         "${UQF_ROOT}/src/etl/core/materialisation.q",

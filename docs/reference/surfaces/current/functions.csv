@@ -423,11 +423,18 @@ qetl.job.bounded.state,ensure_dir,function,1,dir
 qetl.job.bounded.state,fail,function,4,worker spec progress err
 qetl.job.bounded.state,file_lock_path,function,1,name
 qetl.job.bounded.state,file_lock_wait,value,,
+qetl.job.bounded.state,holder_op,function,1,
 qetl.job.bounded.state,load_checkpoint,function,2,worker spec
 qetl.job.bounded.state,lock_dir,function,1,
+qetl.job.bounded.state,lock_heartbeat,value,,
 qetl.job.bounded.state,lock_held,function,1,worker
 qetl.job.bounded.state,lock_is_stale,function,1,path
 qetl.job.bounded.state,lock_path,function,1,worker
+qetl.job.bounded.state,lock_report_after,value,,
+qetl.job.bounded.state,lock_say,function,2,text f
+qetl.job.bounded.state,lock_wait,function,3,event path w
+qetl.job.bounded.state,lock_wait_text,dict,,
+qetl.job.bounded.state,op,value,,
 qetl.job.bounded.state,owner_desc,function,1,path
 qetl.job.bounded.state,owner_file,function,1,path
 qetl.job.bounded.state,pid_alive,function,1,pid
