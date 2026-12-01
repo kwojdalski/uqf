@@ -1,6 +1,6 @@
 / test_exec_benchmark_trades.q - the live execution benchmarks of the public prints (.qt.qpipe.job.exec_benchmark_trades, #3067).
 / .
-/ The job adds no arithmetic: each value is .qf.exec.bench - the registry's one dispatcher - on the prints and books of the example, written here in the library's vocabulary and
+/ The job adds no arithmetic: each value is .qf.exec.bench_measure - the registry's one dispatcher - on the prints and books of the example, written here in the library's vocabulary and
 / not through the transform's assembly. The hand-worked numbers are those of the library's own tests: a buy at 100.02 at 10:00:05 against the book V1 99.99/100.01 and V2 99.98/100.02
 / at 10:00:00 and V1's at 10:00:06, 10:00:15 and 10:01:05.
 
@@ -73,7 +73,7 @@
     p:.qt.qpipe.job.exec_benchmark_trades.ordered .qt.qpipe.job.exec_benchmark_trades.published[];
     t:([] time:enlist 2026.09.17D10:00:05; sym:enlist `X; venue:enlist `V1; price:enlist 100.02; size:enlist 2f; side:enlist 1; level:enlist `market);
     m:enlist[`book]!enlist .qpipe.transform.exec_benchmark.example_book[];
-    direct:{[t;m;n] first .qf.exec.bench[n;t;m;::]}[t;m] each p`benchmark;
+    direct:{[t;m;n] first .qf.exec.bench_measure[n;t;m;::]}[t;m] each p`benchmark;
     .qunit.assertEquals[p`val;direct;"each is the dispatcher's"];
     / worked by hand: the book at the trade is the mid of V1 and V2 at 10:00:00, 100.00 on both; the buy paid 100.02
     .qt.support.assertApprox[first exec val from p where benchmark=`mid_at_trade;100f;1e-12;"the mid at the trade"];

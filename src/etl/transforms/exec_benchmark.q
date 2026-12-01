@@ -3,7 +3,7 @@
 / The live jobs (src/etl/streaming/exec_benchmark_trades.q and exec_benchmark_fills.q) and their bounded twins (src/etl/workers/) call the
 / SAME two functions, `trade_rows` and `fill_rows`, so a trade the stack judged and the same trade re-judged from the HDB are one set of rows.
 / This file does no benchmark arithmetic: it puts what the plant carries into the library's vocabulary (.qf.exec.bench_inputs), picks the
-/ benchmarks, and computes every value through .qf.exec.bench - the registry's one dispatcher - and records the row's level and the level it
+/ benchmarks, and computes every value through .qf.exec.bench_measure - the registry's one dispatcher - and records the row's level and the level it
 / was judged at.
 / .
 / WHAT IS PUBLISHED. One row per (feed; venue; sym; trade_id; benchmark): `val` in the unit the registry declares (.qf.exec.bench_measures), a
@@ -227,7 +227,7 @@
         sig:.qf.exec.bench_lookup[key .qpipe.transform.exec_benchmark.sigmas;value .qpipe.transform.exec_benchmark.sigmas;sub`sym];
         vol:.qf.exec.bench_lookup[key .qpipe.transform.exec_benchmark.volumes;value .qpipe.transform.exec_benchmark.volumes;sub`sym];
         p:`params`sigma`volume!(.qpipe.transform.exec_benchmark.fitted_of id;sig;vol);
-        v[rows]:.qf.exec.bench[`pretrade_cost;sub;m;p];
+        v[rows]:.qf.exec.bench_measure[`pretrade_cost;sub;m;p];
         ids[rows]:(count rows)#id;
         i+:1];
     (v;ids)}
@@ -239,7 +239,7 @@
 / @return a list of two lists: values and snapshot ids (null for a benchmark with no fit)
 / @private
 .qpipe.transform.exec_benchmark.values:{[name;t;m]
-    $[name=`pretrade_cost; .qpipe.transform.exec_benchmark.pretrade[t;m]; (.qf.exec.bench[name;t;m;::];(count t)#`)]}
+    $[name=`pretrade_cost; .qpipe.transform.exec_benchmark.pretrade[t;m]; (.qf.exec.bench_measure[name;t;m;::];(count t)#`)]}
 
 / The rows of one benchmark: a row for each trade it has a value for, at the level the trade is and the level it was judged at.
 / @param feed `trade or `fill
@@ -375,7 +375,7 @@
 .qpipe.transform.exec_benchmark.expected_of:{[feed;names;ids;t;m]
     pids:$[`parent_id in cols t; string t`parent_id; (count t)#enlist ""];
     one:{[feed;ids;pids;t;m;n]
-        v:.qf.exec.bench[n;t;m;::];
+        v:.qf.exec.bench_measure[n;t;m;::];
         ok:not null v;
         k:count where ok;
         ([] trade_time:(t`time) where ok; sym:(t`sym) where ok; venue:(t`venue) where ok; feed:k#feed; trade_id:ids where ok; parent_id:pids where ok;

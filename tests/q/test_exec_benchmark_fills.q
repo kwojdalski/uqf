@@ -60,7 +60,7 @@
     r:.qpipe.transform.exec_benchmark.example_fills[];
     t:([] time:r`source_time; sym:r`sym; venue:r`venue; price:r`price; size:r`size; side:r`side; level:`fill; placed_time:2#0Np; liquidity:2#`; parent_id:2#`);
     m:enlist[`book]!enlist .qpipe.transform.exec_benchmark.example_book[];
-    direct:{[t;m;n] .qf.exec.bench[n;t;m;::]}[t;m] each .qpipe.transform.exec_benchmark.book_names;
+    direct:{[t;m;n] .qf.exec.bench_measure[n;t;m;::]}[t;m] each .qpipe.transform.exec_benchmark.book_names;
     got:{[p;n;id] first exec val from p where benchmark=n, trade_id~\:id}[p]'[.qpipe.transform.exec_benchmark.book_names;5#enlist "f1"];
     .qt.support.assertApprox[got;direct@\:0;1e-12;"the buy's values are the dispatcher's"];
     got2:{[p;n;id] first exec val from p where benchmark=n, trade_id~\:id}[p]'[.qpipe.transform.exec_benchmark.book_names;5#enlist "f2"];

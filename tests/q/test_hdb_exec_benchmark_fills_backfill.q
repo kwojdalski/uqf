@@ -115,7 +115,7 @@
         placed_time:2026.09.17D10:00:10 2026.09.17D10:00:10 2026.09.17D10:00:30; liquidity:`aggressive`aggressive`passive; parent_id:`P1`P1`);
     m:`book`parents!(book;parents);
     check:{[out;tr;m;n]
-        v:.qf.exec.bench[n;tr;m;::];
+        v:.qf.exec.bench_measure[n;tr;m;::];
         got:exec val from out where benchmark=n;
         want:v where not null v;
         $[(count got)=count want; all 1e-12>abs got-want; 0b]}[out;tr;m];

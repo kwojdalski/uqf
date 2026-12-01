@@ -9,7 +9,7 @@
 / The five parts of the shortfall, one benchmark each, for the rows of t.
 .qt.qf.exec.benchmarks_shortfall.parts:{[rows;m]
     names:`is_delay`is_timing`is_impact`is_opportunity`is_total;
-    names!{[rows;m;n] .qf.exec.bench[n;rows;m;::]}[rows;m] each names}
+    names!{[rows;m;n] .qf.exec.bench_measure[n;rows;m;::]}[rows;m] each names}
 
 .qt.qf.exec.benchmarks_shortfall.test_the_shortfall_of_a_buy_is_its_four_parts_in_bps_of_the_decision_value:{[t]
     m:.qt.qf.exec.benchmarks.parent_market[];

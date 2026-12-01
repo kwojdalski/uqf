@@ -19,7 +19,7 @@
 / namespace (src/etl/transforms/exec_benchmark.q) and never publish the same row: the `feed` column says which table a row came from, and each
 / twin clears only its own feed's rows.
 / .
-/ NO ARITHMETIC HERE, OR THERE. Every value is .qf.exec.bench[name;t;m;p], the registry's one dispatcher, on trades and books put into the
+/ NO ARITHMETIC HERE, OR THERE. Every value is .qf.exec.bench_measure[name;t;m;p], the registry's one dispatcher, on trades and books put into the
 / library's vocabulary. The kind owns the horizon, the lateness, eviction, the restart and the redelivery.
 / .
 / THE CLOCK: the trade's and the book's `source_time` - the venue's own stamp - on the venue's clock; a row on another clock is not kept.
