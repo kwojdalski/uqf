@@ -2,6 +2,61 @@
 
 Daily stable snapshots of this repository. Newest first.
 
+## stable/2026-12-01
+
+**Overview.** This release adds order-level execution data on crypto: a FIX
+drop-copy recorder, a child-order lifecycle, and order latency per venue. Each
+has run as live processes on real recorded books from two venues. It also adds
+two measure families (volatility and execution benchmarks), a coordinator for
+every HDB write, offline compression, and a replay harness. A lean pass over the
+docs is included.
+
+**Changes by area**
+
+- **Order data, crypto first:**
+  - FIX drop copy into `order_events` (#3096): a declared-dialect parser,
+    Kafka/file/synthetic feeds and a backfill twin.
+  - `order_lifecycle` per child order (#3096), with violations counted and
+    `.qf.exec.parent_rollup`.
+  - `order_latency` histograms per venue (#3097): hourly bars, missing and
+    negative stamps counted.
+  - Synthetic drop copy stamped at receipt time when a book has no venue time
+    (#3098).
+- **Market and execution measures:**
+  - 52 volatility measures (#3071) and 37 execution benchmarks (#3072). Each has
+    live jobs, twins and a daily fit.
+  - The two families share one API (#3073, #3075).
+  - The base-port gap is widened to 200 (#3070).
+- **HDB maintenance:**
+  - Lock waits are reported, and compression locks per partition (#3077).
+  - Exclusive holds plus scoped claims, with sym as a leaf mutex (#3078).
+  - TorQ's WDB savedowns and end of day are fenced into the coordinator (#3079).
+  - `uqs data compress --offline` compresses in a local q process, with a
+    journal, resume and recovery (#3086).
+- **Backfill:**
+  - `on_conflict fill` patches incomplete rows and keeps complete ones, for
+    markouts whose books arrived late (#3089).
+  - `uqs data check` guardrails can be waived with `--override`/`--reason`
+    (#3066).
+- **Replay:** `uqs data replay --from-hdb` replays HDB tables into a test stack
+  at a chosen speed (#3095).
+- **Flow segmentation:**
+  - Market-state features, real-time assignment, drift and a daily refit,
+    statistics jobs and MCP tools (#3043-#3062).
+  - 44 bug fixes (#3068) and 11 logic fixes (#3082).
+- **Crypto markouts:** a synthetic cross per venue, and one reference across
+  USDT/USD/USDC (#3057).
+- **Sidecars:** `kdbx_vs_peachq` times 34 q cases across KDB-X and each PeachQ
+  build, and checks the answers agree (#3100).
+- **Docs and conventions:**
+  - A lean pass over 55 docs, with a dozen factual fixes (#3081, #3084).
+  - US spelling everywhere (#3090).
+- **Tooling:** PeachQ pinned to v0.92.20261125 (#3048), qlinter v0.42.0 (#3055),
+  and `ship.sh` and CI fixes (#3040, #3050, #3059).
+
+**Files changed:** 370 files changed, 37656 insertions(+), 4377 deletions(-),
+over 56 pull requests.
+
 ## stable/2026-11-28.1
 
 **Overview.** A follow-up to stable/2026-11-28 on a commit where every check is
