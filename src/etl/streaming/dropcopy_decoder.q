@@ -64,6 +64,11 @@
             exec_id:("E1";"E2"); exec_type:`new`fill; ord_status:`new`filled; side:2#1j; order_qty:2#0.5; price:2#62000f;
             last_qty:0 0.5; last_px:0 62000.5; cum_qty:0 0.5; leaves_qty:0.5 0; avg_px:0 62000.5; fee:0 0.31; fee_ccy:``USDT; text:("";""))))];
 
+/ The topics this job owns: what a twin keeps of the HDB's records, and what a process that loads only the twin needs the job's file for.
+/ @return a symbol vector
+/ @eg `uqf.dropcopy.file in .qpipe.job.dropcopy_decoder.topics[]
+.qpipe.job.dropcopy_decoder.topics:{[] .qetl.kafka.topic.owned `dropcopy_decoder}
+
 / Publish a decoder's dead letters.
 / @param x dead-letter rows
 / @private

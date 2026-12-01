@@ -22,7 +22,7 @@
 .qpipe.job.hdb_order_events_backfill.rebuild:{[rows]
     shape:.qetl.plant.shape `order_events;
     env:update msg_key:count[rows]#enlist "" from rows;
-    mine:.qetl.kafka.first_per_coordinate .qetl.kafka.decoder.mine[`dropcopy_decoder;env];
+    mine:.qetl.kafka.first_per_coordinate env where env[`topic] in .qpipe.job.dropcopy_decoder.topics[];
     if[0=count mine; :shape];
     r:.qetl.kafka.process mine;
     if[not `order_events in key r`out; :shape];

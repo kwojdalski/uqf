@@ -37,6 +37,7 @@
 \l scripts/processes/torq_metatables.q
 \l src/etl/init.q
 \l tests/lib/etl_test_doubles.q
+\l tests/lib/dropcopy_fixture.q
 \l tests/q/reference_worker.q
 \l scripts/dev/coverage.q
 

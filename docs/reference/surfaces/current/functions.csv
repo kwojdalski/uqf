@@ -2183,6 +2183,7 @@ qpipe.job.dropcopy_decoder,marks,dict,,
 qpipe.job.dropcopy_decoder,on_batch,function,2,t x
 qpipe.job.dropcopy_decoder,on_replayed,function,1,
 qpipe.job.dropcopy_decoder,publish,value,,
+qpipe.job.dropcopy_decoder,topics,function,1,
 qpipe.job.dropcopy_file_feed,envelope,function,3,lines first_offset at
 qpipe.job.dropcopy_file_feed,now,function,1,
 qpipe.job.dropcopy_file_feed,offset,value,,
