@@ -183,7 +183,7 @@
     `rows`values`truncated!((c,1_cols b) xcol b;count tot;limit<count tot)}
 
 / A window's statistics, read from flow_segment_stats's cells: the window's cells summed - entities, trades and notional added, each mean
-/ the entity-weighted mean of the cells' (exact where no trade's value was null) - overall, by segment, by venue and by sym. Nothing is
+/ the entity-weighted mean of the cells' (curve_retain by the trades that had one: retain_entities) - overall, by segment, by venue and by sym. Nothing is
 / computed from a trade here: the cells are flow_segment_stats1's (.qpipe.transform.segment_cells.cells).
 / .
 / The cells counted are the segmentation's configuration's (config_id); a cell made under another is counted apart (other_config, in
@@ -194,17 +194,20 @@
 / @return a dictionary: entities, trades, notional, other_config, models (model_id, entities), segments (segment, label, entities,
 / trades, notional, share of notional, entity_share, mean confidence and mean curve_end, curve_peak and curve_retain), by_venue and by_sym
 / (as breakdown returns)
-/ @throws error when the segmentation is not registered, or the limit is out of range
-/ @eg (.qetl.segment.tools.summed[`public_trade_curve;([] model_id:`m`m; config_id:2#.qetl.segment.config_id `public_trade_curve; segment:0 1; label:`a`b; venue:`v`v; sym:`s`s; entities:2 1; trades:2 1; notional:1 3f; confidence:0.5 0.5; curve_end:1 1f; curve_peak:1 1f; curve_retain:1 1f);20])`entities  ->  3
+/ @throws error when the segmentation is not registered, the limit is out of range, or the cells have no retain_entities column (written before it)
+/ @eg (.qetl.segment.tools.summed[`public_trade_curve;([] model_id:`m`m; config_id:2#.qetl.segment.config_id `public_trade_curve; segment:0 1; label:`a`b; venue:`v`v; sym:`s`s; entities:2 1; trades:2 1; notional:1 3f; confidence:0.5 0.5; curve_end:1 1f; curve_peak:1 1f; curve_retain:1 1f; retain_entities:2 1);20])`entities  ->  3
 .qetl.segment.tools.summed:{[name;c;limit]
     cid:.qetl.segment.config_id name;
     .qetl.segment.tools.require_limit limit;
+    if[0<count c; if[not `retain_entities in cols c; '"segment: the cells have no retain_entities column - they were written before it, and curve_retain cannot be summed across them exactly; rebuild them with hdb_flow_segment_stats_backfill"]];
     other:sum exec entities from c where not config_id=cid;
     r:select from c where config_id=cid;
     tot:sum r`notional;
     n:sum r`entities;
+    / a cell's curve_retain is the mean over the trades that HAVE one (a flat curve retains nothing): weighted by all the cell's entities, a cell
+    / of mostly flat curves would count for as many as one of all curves
     segs:0!select confidence:entities wavg confidence, curve_end:entities wavg curve_end, curve_peak:entities wavg curve_peak,
-        curve_retain:entities wavg curve_retain, trades:sum trades, notional:sum notional, entities:sum entities by segment, label from r;
+        curve_retain:retain_entities wavg curve_retain, trades:sum trades, notional:sum notional, entities:sum entities by segment, label from r;
     segs:`segment`label`entities`trades`notional`share`entity_share`confidence`curve_end`curve_peak`curve_retain#
         update share:notional%tot, entity_share:entities%n from segs;
     models:0!select entities:sum entities by model_id from r;

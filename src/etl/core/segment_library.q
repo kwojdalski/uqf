@@ -40,11 +40,23 @@
 / @eg .qetl.segment.curve_column 0D00:00:10  ->  `curve_10000ms
 .qetl.segment.curve_column:{[horizon] `$"curve_",(string `long$horizon%1000000),"ms"}
 
+/ The spread of a set of markouts: the robust standard deviation, and the plain standard deviation only where the median absolute deviation is zero.
+/ More than half of a short horizon's markouts are often exactly zero (the mid has not moved), which makes the MAD zero though the markouts plainly
+/ spread; a figure of zero would then be replaced by 1 and the curve would stay in raw bps, losing the scale invariance the division is for. The
+/ fallback is used ONLY then, so the robust estimator stays the default and a few wild markouts still do not set the scale of an ordinary set.
+/ @param x a float vector with no nulls
+/ @return the robust standard deviation; its standard deviation when that is zero; null for no observations, and zero for a set that does not vary
+/ @eg .qetl.segment.spread (60#0f),(20#5f),20#-5f  ->  3.162278
+.qetl.segment.spread:{[x]
+    m:.qf.math.robust_std x;
+    $[(null m) or m<=0f; dev x; m]}
+
 / The volatility each trade's curve is divided by: the robust standard deviation of the first horizon's markout across the sym's trades,
 / shrunk toward the market's by the sym's sample size, so a sym with few trades borrows from the market. A figure that is zero or unknown
 / falls back to the market's BEFORE it is shrunk (a sym whose own spread is zero is the market's, not a sliver of it), and the market's to
 / 1 (the curve then stays in bps). A trade with no first-horizon markout (null: not in yet, or unpriced) is no observation: it is in neither
-/ the spread nor the sample size, and is divided by its sym's figure like every other.
+/ the spread nor the sample size, and is divided by its sym's figure like every other. Where the median absolute deviation is zero (most markouts
+/ at a short horizon are exactly 0) the standard deviation stands in for it, so the figure is not 1 for a set that plainly spreads (.qetl.segment.spread).
 / @param sym each trade's sym
 / @param first_bps each trade's markout at the shortest horizon, in bps
 / @param strength the prior's strength, in trades
@@ -52,13 +64,13 @@
 / @eg .qetl.segment.volatility[`a`a`a`b`b`b;1 2 3 10 20 30f;0f]  ->  1.4826 1.4826 1.4826 14.826 14.826 14.826
 .qetl.segment.volatility:{[sym;first_bps;strength] .qetl.segment.volatility_anchored[sym;first_bps;strength;0n]}
 
-/ The market's volatility of a set of trades: the robust standard deviation of their first-horizon markouts, those that are priced. What a model stores
+/ The market's volatility of a set of trades: the spread (.qetl.segment.spread) of their first-horizon markouts, those that are priced. What a model stores
 / as `vol_anchor`, and what a sym with no spread of its own is given.
 / @param first_bps each trade's markout at the shortest horizon, in bps; null where it is not priced
 / @return the figure, null where there are no priced trades or they have no spread
 / @eg .qetl.segment.market_volatility 1 2 3 4 100 0n  ->  1.4826
 .qetl.segment.market_volatility:{[first_bps]
-    m:.qf.math.robust_std first_bps where not null first_bps;
+    m:.qetl.segment.spread first_bps where not null first_bps;
     $[(null m) or m<=0f; 0n; m]}
 
 / volatility, with the market's figure given: what a window of few trades is shrunk toward, in place of the spread of its own few trades.
@@ -78,7 +90,7 @@
     ks:key g;
     seen:{[ok;i] i where ok i}[ok] each value g;
     n:count each seen;
-    own:{[b;i] .qf.math.robust_std b i}[first_bps] each seen;
+    own:{[b;i] .qetl.segment.spread b i}[first_bps] each seen;
     own:?[(null own) or own<=0f; market; own];
     shrunk:.qf.math.shrink[n;strength;own;market];
     shrunk:?[shrunk>0f;shrunk;market];

@@ -385,6 +385,7 @@
 "flow_segment_stats","curve_end","f"
 "flow_segment_stats","curve_peak","f"
 "flow_segment_stats","curve_retain","f"
+"flow_segment_stats","retain_entities","j"
 "fx_limit_breach","time","p"
 "fx_limit_breach","sym","s"
 "fx_limit_breach","book","s"

@@ -360,6 +360,49 @@
     .qt.qpipe.job.flow_segment_live.tick 0D00:00:10;
     .qunit.assertEquals[count .qt.qpipe.job.flow_segment_live.published[];1;"and is not published again"]};
 
+/ --- #3080: a row that failed to publish is retried, whatever row it was --------------------------------------------------------------------
+
+.qt.qpipe.job.flow_segment_live.test_a_complete_row_whose_publish_failed_is_tried_again_for_a_trade_already_published:{[t]
+    .qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.model_one[];
+    t0:.qt.qpipe.job.flow_segment_live.t0;
+    .qt.qpipe.job.flow_segment_live.send .qt.qpipe.job.flow_segment_live.rows["x";t0;enlist 0;enlist 20f];
+    .qunit.assertEquals[(count .qt.qpipe.job.flow_segment_live.published[];count .qpipe.job.flow_segment_live.open);1 1;"the first horizon is published and the trade is in flight"];
+    good:.qpipe.job.flow_segment_live.publish;
+    `.qpipe.job.flow_segment_live.publish set {[tbl;x] '"plant down"};
+    r:@[.qt.qpipe.job.flow_segment_live.send;.qt.qpipe.job.flow_segment_live.rows["x";t0;1 2 3;20 20 20f];{[e] e}];
+    `.qpipe.job.flow_segment_live.publish set good;
+    .qunit.assertEquals[(r;count .qt.qpipe.job.flow_segment_live.published[]);("plant down";1);"the complete row's publish threw: only the first row is out"];
+    .qt.qpipe.job.flow_segment_live.tick 0D00:00:10;
+    p:.qt.qpipe.job.flow_segment_live.published[];
+    .qunit.assertEquals[(count p;`long$sum p`complete;count .qpipe.job.flow_segment_live.open);(2;1;0);"the timer publishes the complete row, and the trade finishes"];
+    .qt.qpipe.job.flow_segment_live.tick 0D00:00:10;
+    .qunit.assertEquals[count .qt.qpipe.job.flow_segment_live.published[];2;"and it is not published again"]};
+
+.qt.qpipe.job.flow_segment_live.test_a_changed_segment_whose_publish_failed_is_tried_again:{[t]
+    .qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.model_one[];
+    t0:.qt.qpipe.job.flow_segment_live.t0;
+    / one horizon at 2 bps lands in the second segment (see test_a_partial_curve_is_assigned_on_the_coordinates_it_has); two more at 0 move it to the first
+    .qt.qpipe.job.flow_segment_live.send .qt.qpipe.job.flow_segment_live.rows["x";t0;enlist 0;enlist 2f];
+    first_row:.qt.qpipe.job.flow_segment_live.published[];
+    good:.qpipe.job.flow_segment_live.publish;
+    `.qpipe.job.flow_segment_live.publish set {[tbl;x] '"plant down"};
+    @[.qt.qpipe.job.flow_segment_live.send;.qt.qpipe.job.flow_segment_live.rows["x";t0;1 2;0 0f];{[e] e}];
+    `.qpipe.job.flow_segment_live.publish set good;
+    .qunit.assertEquals[count .qt.qpipe.job.flow_segment_live.published[];1;"the changed row did not go out"];
+    .qt.qpipe.job.flow_segment_live.tick 0D00:00:10;
+    p:.qt.qpipe.job.flow_segment_live.published[];
+    .qunit.assertEquals[(first first_row`segment;last p`segment;last p`horizons);(1;0;3);"the timer publishes it: the segment moved from 1 to 0 under three horizons"]};
+
+.qt.qpipe.job.flow_segment_live.test_the_live_trades_keep_the_rows_the_batch_keeps:{[t]
+    at:2026.09.17D10:00:00;
+    rows:([] source_time:(at;at+0D00:00:01;0Np;at+0D00:00:03); venue:4#`a; fill_id:("inf_price";"inf_size";"no_time";"good"); sym:4#`X; side:4#1;
+        size:1 0w 1 1f; price:0w 100 100 100f; horizon:4#0D00:00:01; kind:4#`total; move:4#0.01);
+    live:.qetl.segment.live_trades rows;
+    batch:.qetl.segment.trades rows;
+    .qunit.assertEquals[live`fill_id;enlist "good";"a null time, an infinite size and an infinite price are no observation, as in the batch"];
+    .qunit.assertEquals[live`fill_id;(batch`trades)`fill_id;"the trades are the batch's"];
+    .qunit.assertEquals[live`bps;(batch`trades)`bps;"and so is the markout in bps (not the 0 of an infinite price)"]};
+
 .qt.qpipe.job.flow_segment_live.test_a_trade_whose_window_the_buffer_no_longer_holds_is_not_assigned_and_the_rest_are_the_batch_row:{[t]
     x:.qt.qpipe.job.flow_segment_live.market_run[::;{[rows] `.qt.qpipe.job.flow_segment_live.held set rows}];
     b:.qpipe.job.flow_segment_live.books;
@@ -598,7 +641,8 @@
 .qt.qpipe.job.flow_segment_live.test_a_closed_interval_publishes_its_drift_against_the_models_fit:{[t]
     id1:.qt.qpipe.job.flow_segment_live.store .qt.qpipe.job.flow_segment_live.fit_model .qt.qpipe.job.flow_segment_live.centroids;
     `.qpipe.job.flow_segment_live.drift_thresholds set `share_tv`distance_ratio`confidence_drop`min_trades!0.2 1000 1 4f;
-    .qt.qpipe.job.flow_segment_live.send_whole[("a";"b";"c";"d");0 0 0 24f];
+    / the three in the first segment are not all exactly 0: with more than half of the first horizon at 0 the curve's scale would be its standard deviation
+    .qt.qpipe.job.flow_segment_live.send_whole[("a";"b";"c";"d");0 1 -1 24f];
     .qt.qpipe.job.flow_segment_live.tick 0D00:00:01;
     .qunit.assertEquals[count .qt.qpipe.job.flow_segment_live.drift_published[];0;"the interval is not over, so nothing is said of it"];
     live:.qt.qpipe.job.flow_segment_live.published[];

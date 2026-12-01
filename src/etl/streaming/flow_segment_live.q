@@ -87,7 +87,7 @@
 .qpipe.job.flow_segment_live.vol_keep:5000
 
 / The books a segmentation of the market's state keeps: how long, and the most of one (sym; venue). The buffer must outlast the markouts' furthest horizon
-/ (two minutes) and the features' reach (five), so a trade still in flight has its window.
+/ (ten seconds) and the features' reach (five), so a trade still in flight has its window.
 .qpipe.job.flow_segment_live.book_keep:0D00:15
 .qpipe.job.flow_segment_live.book_cap:20000
 
@@ -116,9 +116,10 @@
 / The first horizon of the model's grid, which the volatility sample is of.
 .qpipe.job.flow_segment_live.vol_horizon:0Nn
 
-/ The trades in flight, by id: what has arrived of each, and what was last published for it (segment, model, horizons).
+/ The trades in flight, by id: what has arrived of each, what was last published for it (segment, model, horizons), and whether what has arrived since
+/ is still to be assessed and published (pend: set when markouts arrive, cleared when an assessment has run to the end - a publish that throws leaves it set).
 .qpipe.job.flow_segment_live.open:1!([] id:`guid$(); venue:`symbol$(); fill_id:(); sym:`symbol$(); source_time:`timestamp$(); side:`long$(); size:`float$(); price:`float$();
-    hz:(); bps:(); seen:`timestamp$(); seg:`long$(); seg_model:`symbol$(); seg_horizons:`long$())
+    hz:(); bps:(); seen:`timestamp$(); seg:`long$(); seg_model:`symbol$(); seg_horizons:`long$(); pend:`boolean$())
 
 / The trades finished or given up on, by id, and when.
 .qpipe.job.flow_segment_live.done:(`guid$())!`timestamp$()
@@ -236,7 +237,7 @@
     at:(h`id)?tr`id;
     cur:([] id:tr`id; hz:(h`hz) at; bps:(h`bps) at; seg:(h`seg) at; seg_model:(h`seg_model) at; seg_horizons:(h`seg_horizons) at);
     joined:{[was;ho;bo;hn;bn] $[was; .qpipe.job.flow_segment_live.merge[ho;bo;hn;bn]; (hn;bn)]}'[was;cur`hz;cur`bps;tr`hz;tr`bps];
-    rows:update hz:first each joined, bps:last each joined, seen:now, seg:cur`seg, seg_model:cur`seg_model, seg_horizons:cur`seg_horizons from tr;
+    rows:update hz:first each joined, bps:last each joined, seen:now, seg:cur`seg, seg_model:cur`seg_model, seg_horizons:cur`seg_horizons, pend:1b from tr;
     `.qpipe.job.flow_segment_live.open set held upsert (cols 0!held)#rows;
     tr`id}
 
@@ -257,15 +258,16 @@
     ready:(.qetl.segment.market.known[seg;t;tape;n]) and .qetl.segment.market.whole[seg;n#t;tape;.qpipe.job.flow_segment_live.lost];
     `mine`t`unready!(mine where ready;t where ready;t where not ready)}
 
-/ Note what was published for the trades that were news: their segment, the model and how many horizons it was of.
+/ Note what was published for the trades that were news (their segment, the model and how many horizons it was of), and that every trade assessed has been:
+/ what arrived of it is published, or was not news.
 / @param mine the trades assessed, as held
 / @param rows the rows assigned, one per trade of mine
 / @param news which of them were published
 / @return nothing
 / @eg .qpipe.job.flow_segment_live.record[0#0!.qpipe.job.flow_segment_live.open;0#.qetl.plant.published `flow_segment_live;`boolean$()]
 .qpipe.job.flow_segment_live.record:{[mine;rows;news]
-    pub:mine where news;
-    upd:update seg:(rows`segment) where news, seg_model:(rows`model_id) where news, seg_horizons:(rows`horizons) where news from pub;
+    if[0=count mine; :()];
+    upd:update seg:?[news;rows`segment;mine`seg], seg_model:?[news;rows`model_id;mine`seg_model], seg_horizons:?[news;rows`horizons;mine`seg_horizons], pend:0b from mine;
     `.qpipe.job.flow_segment_live.open set .qpipe.job.flow_segment_live.open upsert (cols 0!.qpipe.job.flow_segment_live.open)#upd;
     }
 
@@ -296,7 +298,7 @@
     out:`source_time xasc rows where news;
     if[count out; .qpipe.job.flow_segment_live.publish[`flow_segment_live;out]];
     .qpipe.job.flow_segment_live.note_drift[out;now];
-    / state moves after the publication: a publish that throws leaves each trade to be assessed again
+    / state moves after the publication: a publish that throws leaves each trade pending, to be assessed again by the timer (a changed or complete row too, not only a first one)
     .qpipe.job.flow_segment_live.record[mine;rows;news];
     .qpipe.job.flow_segment_live.remember_first[mine;grid;now];
     .qpipe.job.flow_segment_live.finish[(mine`id) where rows`complete;now];
@@ -441,10 +443,11 @@
     .qpipe.job.flow_segment_live.flush_drift now;
     }
 
-/ The trades in flight whose segment has never been published: those that waited for books or a model, or whose publish failed.
+/ The trades in flight with something still to publish: a segment never published (the trade waited for books or a model), or markouts that arrived and were not
+/ assessed to the end - a changed or a complete row whose publish failed, for a trade whose first row had gone out.
 / @return their ids
 / @eg count .qpipe.job.flow_segment_live.unpublished[]  ->  0
-.qpipe.job.flow_segment_live.unpublished:{[] exec id from .qpipe.job.flow_segment_live.open where null seg}
+.qpipe.job.flow_segment_live.unpublished:{[] exec id from .qpipe.job.flow_segment_live.open where (null seg) or pend}
 
 / Keep what the job holds bounded: give up on trades with nothing new for `expire_after`, drop the oldest past `max_open`, and forget old identities.
 / @param now the plant's time
