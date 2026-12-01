@@ -323,6 +323,7 @@
         / splayed `set` below throws 'type). Indexing keeps the enumeration.
         existing:$[()~key part; 0#rows; flip {x til count x} each flip select from get part];
         r:.qetl.io.resolve[strategy;existing;rows;o];
+        if[`fill=strategy; .qetl.io.log_fill[target;existing;rows;o`row_key]];
         (part;d;.qetl.io.plain r;.qetl.io.written[strategy;existing;rows;r;o`row_key])
         }[root;target;data;days;strategy;o] each dates;
     / the rows written, not the batch: a repeated key folds (#2870)

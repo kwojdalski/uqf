@@ -601,7 +601,7 @@
 
 .qt.qetl.io.test_an_unknown_strategy_is_refused_naming_the_ones_there_are:{[t]
     .qunit.assertThrows[{.qetl.io.require_strategy x};`merge;
-        "on_conflict must be one of append, fail, ignore, replace, upsert - not merge";"a typo names the alternatives"]};
+        "on_conflict must be one of append, fail, fill, ignore, replace, upsert - not merge";"a typo names the alternatives"]};
 
 .qt.qetl.io.test_memory_upserts_rather_than_duplicating:{[t]
     o:`on_conflict`row_key!(`upsert;`a);

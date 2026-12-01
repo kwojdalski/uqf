@@ -43,7 +43,7 @@
 /                              partitions; once they are removed it is
 /                              written again (#2845)
 /   pending with this id       a write that died mid-way. Under upsert,
-/                              replace or ignore, writing it again is
+/                              replace, ignore or fill, writing it again is
 /                              harmless, so it is. Under append or fail it is
 /                              refused as in doubt: appending again could
 /                              double rows, and the receiver cannot tell
@@ -84,7 +84,7 @@
 .qetl.io.remote.request_keys:`attachment`dataset`target`batch_id`opts`batch
 
 / Strategies under which writing the same batch twice leaves the same rows.
-.qetl.io.remote.idempotent:`upsert`replace`ignore
+.qetl.io.remote.idempotent:`upsert`replace`ignore`fill
 
 / A batch's identity: the md5 of its destination, options and rows.
 / .

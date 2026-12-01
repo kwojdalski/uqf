@@ -215,6 +215,7 @@ qetl.io,eod_wdb,dict,,
 qetl.io,exclusive_give,function,2,root pid
 qetl.io,exclusive_take,function,3,root wait pid
 qetl.io,exclusively,function,4,root wait f args
+qetl.io,fill_counts,function,3,existing batch row_key
 qetl.io,finish,function,1,mgr
 qetl.io,flush,function,2,mgr upto
 qetl.io,folded,function,3,target batch row_key
