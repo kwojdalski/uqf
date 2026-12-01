@@ -1,7 +1,7 @@
 # Book liquidity transforms
 
 What a book can fill at a requested size, and its one-minute averages, computed
-from a normalized book and nothing else (#1397). The code is
+from a normalized book and nothing else. The code is
 `src/etl/transforms/book_liquidity.q` (the pure steps, and below them the
 adapters that turn a source's rows into the contract; one file because a
 declaration may not depend on another file of its directory at load time); the
@@ -88,11 +88,9 @@ which is the market_data adapter, `snapshot` at the sizes in
 `minute`. A test replaces those three with recorders and drives the registered
 job to show it calls them.
 
-The bars kind needed no extension: it already supplies half-open windows on an
-event-time column, lateness, end-of-day close and replay, and its transform is
-the aggregation. Its `by` columns must be in the events table, so the window
-groups are `(sym, source)`; `settlement`, `category` and `req_size` are columns
-of the result.
+The bars kind's `by` columns must be in the events table, so the window groups
+are `(sym, source)`; `settlement`, `category` and `req_size` are columns of the
+result.
 
 Process: `book_liquidity_1m1`, in no profile and not in `uqs start`
 (`python/uqs/src/uqs/model/unprofiled.py`, `UNPROFILED`): a new standing process

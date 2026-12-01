@@ -19,20 +19,8 @@ when the code and the page disagree.
   | [`surfaces/current/`](surfaces/current/)                         | this tree's exported contract surface: every public function, table, process and variable                                   | `derive.py contract-surface --check`, run by the `contract-surface` pre-commit hook (CI runs it only where KDB-X is installed, and hosted runners have none), and `check.py doc-references` reads it as its list of functions that exist   |
 
 **`surfaces/current/` is generated.** Edit the source and regenerate; a
-hand-edit fails the build.
-
-Its name and its home both record the same history. It lived under
-`docs/migrations/` and was called `uqf-local/` because it was one half of a
-two-tree diff: WP2 meant to export the canonical upstream's surface the same way
-and compare them. That upstream is frozen and this tree is the primary lineage,
-so the other half cannot now exist --- `-local` distinguished it from a sibling
-nobody can create, and `migrations/` filed it under work that will never happen.
-
-What keeps it honest is a second job it acquired along the way:
-`check.py doc-references` reads `functions.csv` as its list of the functions
-that exist, on every commit. Four of the five files have no reader today; they
-are a real export of a real contract and CI keeps them current, which is the
-cheap half of the bargain.
+hand-edit fails the build. `check.py doc-references` reads its `functions.csv`
+as the list of functions that exist, on every commit.
 
 Every `src/**/*.q` function carries a qDoc block, which [`../man.q`](../man.q)
 reads into its registry when it loads; the [`q-api/`](q-api/index.md) pages are

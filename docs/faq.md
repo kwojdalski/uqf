@@ -123,36 +123,28 @@ a parameter name, or a line holding only `/`.
 ## Where do a backfill's rows end up?
 
 In the HDB, in the partition of each row's own date - not through the
-tickerplant. A backfill started by `uqs job backfill` writes through
+tickerplant, which would stamp old rows with today's time and hand them to every
+subscriber as if they had just happened. A backfill writes through
 `.qetl.io.hdb`: it refuses rows dated today or later (the tickerplant's and
 end-of-day's) and gives each row a `time` from its own time column. How a row
-meets one already there is the worker's `on_conflict` - `upsert` by default,
-which replaces a row with the same key. Every strategy but `append` rewrites
-that date's table whole, staged in `<hdb>.staging/` and renamed into place, so
-the HDB never maps a half-written table; `append` adds to
-`<hdb>/<date>/<table>/` directly. As the run moves past each day, that day's
-partitions are sorted with `p#sym` (or the table's declared sort rule) and the
-running HDB is asked to reload - at most every `UQF_HDB_RELOAD_SECONDS` (default
-30), never while a partition is still being written, and always once more at the
-end. The tickerplant would stamp old rows with today's time, file them under
-today's date, and hand them to every subscriber as if they had just happened. In
-plain q - a test, or a prompt - the same worker writes to an in-memory table
-instead. See [`io_hdb.q`](../src/etl/core/io_hdb.q) and
+meets one already there is the worker's `on_conflict` - `upsert` by default.
+Every strategy but `append` rewrites that date's table whole, staged in
+`<hdb>.staging/` and renamed into place, so the HDB never maps a half-written
+table. As the run moves past each day, that day's partitions are sorted with
+`p#sym` (or the table's declared sort rule) and the running HDB is asked to
+reload - at most every `UQF_HDB_RELOAD_SECONDS` (default 30), and once more at
+the end. In plain q the same worker writes to an in-memory table instead. See
+[`io_hdb.q`](../src/etl/core/io_hdb.q) and
 [on_conflict](reference/pipeline-declarations.md).
 
 ## How is a backfill job different from TorQ's dataloader?
 
-TorQ ships a generic loader, `.loader.loadallfiles` in
-`lib/torq/code/common/dataloader.q`. It reads a directory of delimited files in
-chunks (`.Q.fsn`), optionally passes each chunk through a `dataprocessfunc`,
-enumerates it, and appends it to the date partitions picked by a `partitioncol`.
-At the end it re-sorts each partition and sets attributes through
-`.sort.sorttab`, which reads TorQ's `sort.csv`. It is a good tool for what it
-does: a bulk, one-off load of flat files. uqf does not use it.
-
-A bounded worker (`.qetl.job.bounded`) writes into the same kind of partitions
-but answers a different question: not "load these files" but "make this dataset
-correct for this range, and know that it is".
+TorQ's `.loader.loadallfiles` (`lib/torq/code/common/dataloader.q`) is a bulk,
+one-off loader of delimited files: it reads a directory in chunks, appends to
+date partitions and re-sorts them. uqf does not use it. A bounded worker
+(`.qetl.job.bounded`) writes the same kind of partitions but answers a different
+question: not "load these files" but "make this dataset correct for this range,
+and know that it is".
 
   |                              | TorQ dataloader                                                                                           | uqf backfill (`.qetl.job.bounded`)                                                                                                                       |
   | ---                          | ---                                                                                                       | ---                                                                                                                                                      |
@@ -204,13 +196,11 @@ runner that starts the process wires its output once, at startup.
   | a streaming job (`.qetl.job.stream`, `.qetl.job.stream.normalizer`)             | to the tickerplant, which stamps `time` and fans them out: `rdb1` holds today in memory, `wdb1` writes the day down and it is sorted into the HDB at end of day | `torq_stream.q`: the job's `publish` becomes `.qtorq.publish`, which calls `.u.upd`                         |
   | a backfill (`.qetl.job.bounded`, started by `uqs job backfill`)                 | straight into the HDB partition of each row's own date - never the tickerplant, never the RDB                                                                   | `torq_backfill.q`: sets `.qetl.io.default` to `.qetl.io.hdb`, then `.qtorq.reload_hdb` once the run is done |
 
-So the rule is about the data's age, enforced by process type. Live rows go
-through the tickerplant because subscribers must see them and today's partition
-is end-of-day's to write. History goes straight to its own date, because the
-tickerplant would stamp it with today's time. The one hard edge is checked:
-`.qetl.io.hdb` refuses rows dated today or later, so a backfill cannot write
-into the partition end-of-day owns. `.qtorq`'s only part in the HDB path is the
-reload request, because that is the step that needs TorQ.
+So the rule is about the data's age, enforced by process type: live rows go
+through the tickerplant because subscribers must see them, and history goes
+straight to its own date. `.qetl.io.hdb` refuses rows dated today or later, so a
+backfill cannot write into the partition end-of-day owns. `.qtorq`'s only part
+in the HDB path is the reload request.
 
 ## Without TorQ, or with no tickerplant running, where does the data end up?
 
@@ -237,44 +227,20 @@ anyway; the budget is in [running the stack](guides/uqs.md).
 
 ## How is a runtime different from a profile?
 
-They answer two different questions:
-
 - **A runtime is which stack exists**: which processes and tables are defined at
   all, its [sidecar
   bundles](guides/sidecar-bundles.md#bundles-a-runtime-declares) included. You
-  choose it with `uqs --runtime NAME` or `UQS_RUNTIME`.
+  choose it with `uqs --runtime NAME` or `UQS_RUNTIME`; `uqs runtime list` shows
+  the six, and each keeps its own data directory and ports.
 - **A profile is which part of that stack to start.** You name the processes you
-  came for, and `uqs` adds what they depend on and the infrastructure they need.
-  You choose it with `uqs start --profile NAME`.
+  came for, and `uqs` adds what they depend on. You choose it with
+  `uqs start --profile NAME`.
 
-The runtime defines the menu; a profile is one order from it.
-
-There are six runtimes (`uqs runtime list`):
-
-  | Runtime             | What exists                                                                                                                              |
-  | ---                 | ---                                                                                                                                      |
-  | `uqf` (the default) | the TorQ starter pack plus everything this repository adds: its pipelines and tables, and its overlays and config layers                 |
-  | `torq`              | the starter pack exactly as it ships, with nothing of uqf's. Use it to see TorQ itself, or to tell whether a problem is TorQ's or uqf's. |
-  | `crypto`, `fx`      | the starter pack and uqf's layers, with only one profile's pipelines and the tables they use: a focused stack with an HDB of its own     |
-  | `peachq`            | the starter pack as it ships, on PeachQ rather than KDB-X                                                                                |
-  | `peachq-etl`        | experimental: `peachq`'s capture stack plus its declared sidecar bundles' jobs, on PeachQ                                                |
-
-Each runtime keeps its own data directory, so switching between them never mixes
-their HDBs, and its own ports, so two can run at once.
-
-**Each runtime declares its own profiles** (#765): the ones it can start, and
-only those. `uqs --runtime torq list profiles` lists the starter pack's, and
-`uqs profile list` the uqf runtime's, each naming what it starts. A profile
-another runtime declares is refused by name -
-`uqs --runtime torq start --profile fx` says which profiles torq has - rather
-than starting part of the set, and a test holds every runtime's profiles to the
-processes that runtime has.
-
-`uqs profile list` also shows each profile's connection cost against your
-licence's cap: a profile can fit on its own and not fit combined with another.
-
-More detail: [runtimes](guides/runtimes-and-profiles.md#runtimes) and
-[profiles](guides/runtimes-and-profiles.md#profiles) in the `uqs` guide.
+Each runtime declares its own profiles: one that another runtime declares is
+refused by name rather than half-started. `uqs profile list` shows each
+profile's connection cost against your licence's cap. More in
+[runtimes](guides/runtimes-and-profiles.md#runtimes) and
+[profiles](guides/runtimes-and-profiles.md#profiles).
 
 ## Can I edit `lib/torq`, `process.csv` or `database.q`?
 
