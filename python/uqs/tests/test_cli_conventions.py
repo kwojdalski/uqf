@@ -565,6 +565,16 @@ OPTIONS = {
         r"\b(change|write|start|run|build|install|store|remove|delete|stop)\w* nothing\b",
     ),
     "--every": Meaning("re-read every DURATION", r"^with -i, re-read every DURATION"),
+    # a unit-of-work stop, shared by the offline compression and the HDB replay
+    "--stop-file": Meaning(
+        "stop cleanly before the next unit of work when the file exists",
+        r"stop before the next (column|batch) when this file exists",
+    ),
+    "--stop-at": Meaning(
+        "stop cleanly before the next unit of work at an absolute time",
+        r"stop before the next (column|batch) at this absolute",
+    ),
+    "--max-message-rows": Meaning("the most rows one message carries", r"most rows one message"),
     "--stop-on-exit": Meaning(
         "with --follow: stop what it started when the stream ends", r"stop what this started"
     ),
@@ -1120,7 +1130,7 @@ PROMPTING_MODULES = {
     "attach", "cleanup", "deploy_server", "hdb_scope", "install", "install_bundle", "migrate",
     "remove", "replay", "seed", "target", "target_adopt", "target_config", "target_config_push",
     "target_edit",
-    "compress_plan", "compress_offline", "sample",
+    "compress_plan", "compress_offline", "sample", "replay_hdb",
 }  # fmt: skip
 
 #: leaf -> the issue that adds its --json. Empty since #1731: keep it so.

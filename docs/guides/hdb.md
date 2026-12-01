@@ -1,7 +1,8 @@
 # Inspecting and maintaining the HDB
 
 This page shows how to read the database's shape, repair and migrate HDB
-partitions, compress them, replay a tickerplant log and compare tables.
+partitions, compress them, replay a tickerplant log or an HDB and compare
+tables.
 
 ## Reading the database's shape
 
@@ -377,6 +378,51 @@ and schema are read from the running plant, and the database from the hdb
 process on the same stack. To replay a log after its stack has stopped, give
 `--tplogdir`, `--schema-file` and `--hdb` yourself. `uqs data replay PROC` picks
 the plant when more than one is up with a log of its own.
+
+## Replaying an HDB into a stack
+
+`data replay --from-hdb` is the other direction: it takes a range of an HDB's
+tables and publishes them into a tickerplant you name, to stress-test or
+rehearse a stack with recorded market data. It reads the HDB, publishes through
+the target's tickerplant, and writes nothing else.
+
+```bash
+uqs data replay --from-hdb --hdb /data/hdb --from 2026-11-17 --to 2026-11-18 \
+  --port 25100                                    # the plan; publishes nothing
+uqs data replay --from-hdb --hdb /data/hdb --date 2026-11-17 --port 25100 \
+  --speed 10 --start-offset 1h --apply            # asks first; --yes answers
+```
+
+The tables default to `crypto_book` and `crypto_public_trades`; `--table` names
+others, any plant table. They are merged by `source_time` (a table without one,
+or a row with it null, by `time`), ties in the order the tables are named. The
+range is a date or a timestamp and cuts by event time. `--speed N` replays N
+times as fast as recorded (1 is real time, 0 as fast as the target takes it);
+`--start-offset DURATION` skips into the range. A q process of the command does
+the pacing and the publishing, so Python is not in the loop, and it holds only
+the event times of the rows in range, never a day of books. `--progress-every`
+sets how often it reports. The summary gives rows per table, the largest lag
+behind schedule, and drops (batches the target refused).
+
+The tickerplant stamps `time` itself, so on the target `time` is when a row was
+replayed and `source_time` is when it happened. The target must define the
+tables with the same columns, which the plan checks, so a missing one is refused
+rather than discarded silently.
+
+The target is never guessed. `--port` is required (`--host` if it is on another
+machine), and a port that belongs to the stack whose HDB is being read is
+refused, since the rows would become that stack's history. Point it at a scratch
+runtime: `uqs data sample` copies a slice of an HDB, and a runtime on another
+base port takes it.
+
+`--stop-file FILE` and `--stop-at TIME` end the run cleanly between batches,
+never inside a tie, and print the command to resume it: `--from` is the first
+event not sent, so the rest is sent exactly once. A lost connection ends the run
+the same way, but the batch in flight may have been stored and is then sent
+again. Order is exact within a date partition and partition order across them: a
+row belongs to the partition of its plant `time`, and a `source_time` just
+across midnight is not moved. It replays recorded data as it is: it adds no
+gaps, bursts or crossed books.
 
 ## Checking a dataset's producers
 
