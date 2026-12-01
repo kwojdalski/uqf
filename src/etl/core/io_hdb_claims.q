@@ -198,7 +198,7 @@
 / @return the root lock's path
 / @throws error when one is not had within the wait, naming the holder in the way; what was taken is given
 /   back first
-/ @eg .qetl.io.exclusive_give[`:/tmp/uqf_eg_claims/hdb;.z.i] .qetl.io.exclusive_take[`:/tmp/uqf_eg_claims/hdb;0D;.z.i]  ->  1b
+/ @eg {[r] .qetl.io.exclusive_take[r;0D;.z.i]; .qetl.io.exclusive_give[r;.z.i]} `:/tmp/uqf_eg_excl  ->  1b
 .qetl.io.exclusive_take:{[root;wait;pid]
     gate:.qetl.io.hdb_lock root;
     w:(.z.p;.z.p+wait;0Np);
