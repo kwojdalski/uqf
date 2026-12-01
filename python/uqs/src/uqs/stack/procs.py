@@ -27,6 +27,7 @@ from uqs.stack import overrides as override_files
 from uqs.stack.carriable import refuse_unsafe_override
 from uqs.stack.compression import with_cmp
 from uqs.stack.env import build_env
+from uqs.stack.hdb_migrate import LOCK_MODULES
 from uqs.stack.monitor_budget import (
     MONITOR_QUIET_EXTRAS,
     monitor_connection_extras,
@@ -72,20 +73,13 @@ VENDORED_STARTWITHALL_OVERLAY = {"monitor1": "1", "feed1": "0"}
 #: on the gateway process itself, while `route` reaches the data tiers. The columns and
 #: types come from the tiers via `meta`; only the prose lives here.
 #:
-#: Not the generated database.q, which would have been the obvious carrier:
-#: only stp1 is given `-schemafile`, so nothing else would see it.
+#: Not the generated database.q: only stp1 is given `-schemafile`. Each entry appends to the
+#: vendored `load` column (a space-separated list TorQ loads in order), never replaces it.
 #:
-#: The same overlay reasoning as VENDORED_STARTWITHALL_OVERLAY above - the
-#: vendored row says `${KDBCODE}/processes/gateway.q` and this appends to it
-#: rather than replacing it, because the `load` column takes a
-#: space-separated list and TorQ loads it in order.
-#:
-#: gateway1 also loads the coverage ledger's reader and its arithmetic -
-#: status.q and backfill_state.q (where the ledger file is, and its durable
-#: read), intervals.q and materialisation.q (.qetl.coverage). The ledger is a
-#: file the bounded workers persist, held by no RDB or HDB, so the frontend's
-#: /coverage reads it here (.qetl.coverage.claims, #1081) and composes and
-#: gaps it here rather than keeping a second implementation in Python.
+#: gateway1 also loads the coverage ledger's reader and its arithmetic (status.q,
+#: backfill_state.q, intervals.q, materialisation.q): the ledger is a file no RDB or HDB
+#: holds, so /coverage reads, composes and gaps it here (.qetl.coverage.claims, #1081),
+#: not in a second implementation in Python.
 #:
 #: hdb1 and dqe1 - the metatables (docs/guides/metatables.md). DQE sends
 #: `.dqe.uqf_metatable` to hdb1 by value and it runs there, so `.qf.util` must be
@@ -95,7 +89,7 @@ VENDORED_STARTWITHALL_OVERLAY = {"monitor1": "1", "feed1": "0"}
 #:
 #: hdb1 also loads the mapped readers, after the query road they log through (#2288); wdb1,
 #: sort1, sortworker1/2 load uqs_row_ids.q, after the plant and its pointer writer (#3000); wdb1 and
-#: sort1 then the HDB fence (FENCE_LOAD, #3076).
+#: sort1 then the HDB fence: TorQ's own HDB writes inside uqf's coordinator (uqs_hdb_fence.q).
 #:
 #: reporter1, housekeeping1 - uqs_reporter_config.q / housekeeping.LOAD_BEFORE (#2150) BEFORE
 #: reporter.q / housekeeping.q, each reading `.rp.inputcsv` / `.hk.inputcsv` once as it loads,
@@ -103,13 +97,8 @@ VENDORED_STARTWITHALL_OVERLAY = {"monitor1": "1", "feed1": "0"}
 _ROW_IDS_ETL = "plant_registry.q plant_tables.q core/mapped_books.q core/mapped_pointers.q"
 ROW_IDS_LOAD = (*(f"${{UQF_ROOT}}/src/etl/{f}" for f in _ROW_IDS_ETL.split()),)
 ROW_IDS_LOAD += ("${UQF_SCRIPTS}/processes/uqs_row_ids.q",)
-#: The coordinator TorQ's own HDB writes are fenced into (uqs_hdb_fence.q, #3076):
-#: the WDB's savedowns under the sym mutex, the end-of-day sort, merge and reload
-#: holding the root exclusively - in wdb1, and in sort1, which the WDB informs.
-#: The sort workers run inside sort1's hold.
-_FENCE_CORE = ("backfill_state", "lock_wait", "io_hdb", "io_hdb_claims")
 FENCE_LOAD = (
-    *(f"${{UQF_ROOT}}/src/etl/core/{f}.q" for f in _FENCE_CORE),
+    *(f"${{UQF_ROOT}}/{m}" for m in LOCK_MODULES),
     "${UQF_SCRIPTS}/processes/uqs_hdb_fence.q",
 )
 _ROAD = ("log", "qsql_text", "query_log")  # the query road the mapped readers log through

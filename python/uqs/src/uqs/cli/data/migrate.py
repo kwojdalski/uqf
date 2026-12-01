@@ -82,7 +82,7 @@ def migrate(
     and replaces the table partition.
 
     Stop the stack first: its HDB processes map the table being replaced.
-    (Its end of day waits for the migration's hold, #3076.) Without --apply
+    (Its end of day waits for the migration's hold.) Without --apply
     it shows the migration plan and changes nothing - the default, and it
     stays so. --apply shows the plan,
     asks, then writes; --yes does not ask. The old table is retained at the
