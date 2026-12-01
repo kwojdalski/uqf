@@ -199,6 +199,8 @@ BOUNDED_DATASET_TIME_COLUMNS: dict[str, str] = {
     "order_quality": "time",
     "reference_price": "time",
     "trades_copy": "time",
+    "vol_fit": "time",
+    "vol_measure": "time",
 }
 
 #: dataset -> its instrument column, empty if none - .qetl.job.bounded.read_instrument_column
@@ -223,6 +225,8 @@ BOUNDED_DATASET_INSTRUMENT_COLUMNS: dict[str, str] = {
     "order_quality": "book",
     "reference_price": "sym",
     "trades_copy": "sym",
+    "vol_fit": "sym",
+    "vol_measure": "sym",
 }
 
 #: source -> its transport, as its declaration resolved it (#1865)
@@ -246,6 +250,9 @@ SOURCE_TRANSPORTS: dict[str, str] = {
     "hdb_orders": "ipc",
     "hdb_reference_price": "ipc",
     "hdb_transfer": "local",
+    "hdb_vol_book": "ipc",
+    "hdb_vol_history": "ipc",
+    "hdb_vol_trades": "ipc",
     "upstream_trades": "ipc",
 }
 
@@ -320,4 +327,7 @@ VENDORED_LIB_FILES: tuple[str, ...] = (
     "lib/ml/ml/clust/kdtree.q",
     "lib/ml/ml/clust/kmeans.q",
     "lib/ml/ml/clust/score.q",
+    "lib/ml/ml/util/utilities.q",
+    "lib/ml/ml/optimize/utils.q",
+    "lib/ml/ml/optimize/optimize.q",
 )

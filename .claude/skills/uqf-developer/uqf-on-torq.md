@@ -171,11 +171,11 @@ or `UQS_RUNTIME`:
   | Runtime         | Base | Pipelines | Overlays | Notes                                                                              |
   | ---             | ---  | ---       | ---      | ---                                                                                |
   | `uqf` (default) | 6050 | yes       | yes      | the starter pack plus all of uqf (67 processes, 45 tables)                         |
-  | `torq`          | 6150 | no        | no       | the starter pack exactly as shipped - tells TorQ's problems from uqf's             |
-  | `peachq`        | 6450 | no        | no       | the starter pack as shipped, on PeachQ                                             |
-  | `crypto`        | 6250 | yes       | yes      | the crypto profile's pipelines and tables                                          |
-  | `fx`            | 6350 | yes       | yes      | the fx profile's pipelines and tables                                              |
-  | `peachq-etl`    | 6550 | yes       | yes      | experimental: peachq's capture stack plus declared bundles' jobs, flattened q tree |
+  | `torq`          | 6250 | no        | no       | the starter pack exactly as shipped - tells TorQ's problems from uqf's             |
+  | `peachq`        | 6850 | no        | no       | the starter pack as shipped, on PeachQ                                             |
+  | `crypto`        | 6450 | yes       | yes      | the crypto profile's pipelines and tables                                          |
+  | `fx`            | 6650 | yes       | yes      | the fx profile's pipelines and tables                                              |
+  | `peachq-etl`    | 7050 | yes       | yes      | experimental: peachq's capture stack plus declared bundles' jobs, flattened q tree |
 
 `uqs runtime list` is authoritative; `uqs runtime diff A B` compares two.
 

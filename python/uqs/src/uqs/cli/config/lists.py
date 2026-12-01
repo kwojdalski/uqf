@@ -14,6 +14,7 @@ from collections.abc import Callable
 from typing import Annotated
 
 import typer
+from rich.markup import escape
 from rich.table import Table
 
 from uqs.cells import cells
@@ -99,7 +100,8 @@ def _print(kind, base_port, export, sort, reverse, interactive, as_json, rows=No
         for col in items[0]:
             table.add_column(col)
         for item in shown:
-            table.add_row(*item.values())
+            # a cell is text, never markup: Rich read `vol_measure [book]` as a tag
+            table.add_row(*(escape(v) for v in item.values()))
     _show(table, interactive)
     _export(shown, export)
 

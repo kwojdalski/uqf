@@ -107,7 +107,7 @@ Each feature is a registered function calling the library's primitive:
   | `book_imbalance`                      | (bid size - ask size) / (bid size + ask size) over `levels` (5)                                                                            | `.qf.mkt.order_book_imbalance`     |
   | `spread_bps`                          | the quoted spread in bps of the mid                                                                                                        | `.qf.mkt.spread_bps`               |
   | `microprice_gap`                      | 1e4 x (price - microprice) / microprice                                                                                                    | `.qf.mkt.microprice`               |
-  | `realised_vol_30s`, `realised_vol_5m` | root sum of squared log returns of the mid on a `step` (1s) grid over the `window` before the trade, in bps                                | `.qf.mkt.realised_vol` (new, pure) |
+  | `realised_vol_30s`, `realised_vol_5m` | root sum of squared log returns of the mid on a `step` (1s) grid over the `window` before the trade, in bps                                | `.qf.mkt.vol_rv` (`vol_measure`)   |
   | `ofi_10s`                             | the sum of the touch's order flow imbalance over the books of the `window` (10s) before the trade, the book in force at its start the base | `.qf.mkt.ofi`                      |
 
 Every default (`levels`, `window`, `step`, `max_age`) is a parameter, so a
@@ -614,7 +614,7 @@ performs on a copy of the tree (`-m release`, about two minutes):
    declaration, `python/uqs/src/uqs/cli/segment/schedule.py` with
    `python/uqs/tests/test_segment_schedule.py`. What is generic stays, with its
    own tests: `.qetl.mapped.window_books` (`mapped_depth.q`) and
-   `.qf.mkt.realised_vol`.
+   `.qf.mkt.vol_rv`.
 2. Delete the hooks in shared files: the `\l src/etl/core/segment.q` line (and
    its comment) in `src/etl/init.q`, the eight entries of `flow_segment`,
    `flow_segment_live`, `flow_segment_drift` and `flow_segment_stats` in

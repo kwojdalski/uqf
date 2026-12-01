@@ -24,7 +24,12 @@ from uqs.external.kafka_example.feeds import Feed
 from uqs.external.kafka_example.kclient import GROUP_1
 from uqs.external.kafka_example.report import Report
 from uqs.paths import UqsError
+from uqs.runtimes import RUNTIMES
 from uqs.stack import kafka_extra
+
+#: The guide runs the example on peachq-etl: stp1 is {KDBBASEPORT}, rdb1
+#: {KDBBASEPORT}+2 (the vendored process.csv), at that runtime's base port.
+_ETL_BASE = RUNTIMES["peachq-etl"].base_port
 
 DEFAULT_CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "uqs" / "kafka"
 
@@ -164,8 +169,8 @@ def main(argv: list[str] | None = None) -> int:
                 "--stop-feed", action="store_true", help="stop the python feed when done"
             )
         c.add_argument("--dir", required=True, help="the broker directory `broker start` printed")
-        c.add_argument("--rdb-port", type=int, default=6552)
-        c.add_argument("--stp-port", type=int, default=6550)
+        c.add_argument("--rdb-port", type=int, default=_ETL_BASE + 2)
+        c.add_argument("--stp-port", type=int, default=_ETL_BASE)
         c.add_argument("--feed", choices=["python", "native"], default="python")
         c.add_argument("--uqs", default="", help="the uqs command prefix, for --feed native")
         c.add_argument("--repo-root", default=os.getcwd())

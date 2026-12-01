@@ -9,7 +9,7 @@ tests taking the `peachq` fixture run the real PeachQ binary (conftest.py:
 this checkout converts must load on it, and the capability probe must find what is
 missing. UQF_PEACHQ_STACK_TEST=1 also starts a whole stack from a copy of this
 checkout - a sidecar bundle's streaming job publishing into an RDB, and its
-bounded worker recording coverage - which takes a minute and the 6550 ports.
+bounded worker recording coverage - which takes a minute and peachq-etl's ports.
 """
 
 from __future__ import annotations
@@ -36,6 +36,8 @@ from uqs.stack import procs as stack_procs
 from uqs.stack.env import build_env
 
 REPO = Path(stack_paths.__file__).resolve().parents[4]
+#: rdb1 of the peachq-etl stack: {KDBBASEPORT}+2 at that runtime's base port.
+RDB1_PORT = runtimes.RUNTIMES["peachq-etl"].base_port + 2
 
 NESTED = "\\d .demo.inner\noffset:2\nadd:{[amount] amount+offset}\n\\d .\n"
 REFUSED = "\\d .demo.inner\n\\l other.q\n\\d .\n"
@@ -521,7 +523,7 @@ def stack_copy(peachq: Path, tmp_path: Path):
     for name, text in SYNTH.items():
         (bundle / name).write_text(text)
     with (repo / "scripts" / "torqconfig" / "sources.csv").open("a") as f:
-        f.write("synth_src,ipc,localhost:6552:admin:{secret},SYNTH_PW\n")
+        f.write(f"synth_src,ipc,localhost:{RDB1_PORT}:admin:{{secret}},SYNTH_PW\n")
     env = {
         **os.environ,
         "PYTHONPATH": str(repo / "python" / "uqs" / "src"),
@@ -547,7 +549,7 @@ def stack_copy(peachq: Path, tmp_path: Path):
 
 
 @pytest.mark.skipif(not STACK, reason="UQF_PEACHQ_STACK_TEST=1 starts a PeachQ stack")
-@pytest.mark.xdist_group("torq-stack")  # both bind the fixed 6550 span
+@pytest.mark.xdist_group("torq-stack")  # both bind peachq-etl's fixed span
 @pytest.mark.shard_apart  # ~40s each: on separate CI runners they need not queue
 def test_a_bundles_jobs_run_on_peachq(peachq, stack_copy):
     repo, bundle, uqs, _env = stack_copy
@@ -564,12 +566,12 @@ def test_a_bundles_jobs_run_on_peachq(peachq, stack_copy):
     assert uqs("start", "synthfeed1").returncode == 0
     rows = ""
     for _ in range(30):
-        rows = uqs("query", "exec seq from synth_tape", "--port", "6552", timeout=30).stdout
+        rows = uqs("query", "exec seq from synth_tape", "--port", str(RDB1_PORT), timeout=30).stdout
         if "1 2 3 4 5" in rows:
             break
         time.sleep(1)
     assert "1 2 3 4 5" in rows, f"the RDB holds {rows!r}"
-    px = uqs("query", "exec px from synth_tape", "--port", "6552", timeout=30).stdout
+    px = uqs("query", "exec px from synth_tape", "--port", str(RDB1_PORT), timeout=30).stdout
     assert "101 102 103 104 105" in px
 
     day = datetime.now(UTC).date() - timedelta(days=1)
@@ -609,7 +611,7 @@ DEMO_TABLES = ("quote", "trade", "packets")
 
 
 @pytest.mark.skipif(not STACK, reason="UQF_PEACHQ_STACK_TEST=1 starts a PeachQ stack")
-@pytest.mark.xdist_group("torq-stack")  # both bind the fixed 6550 span
+@pytest.mark.xdist_group("torq-stack")  # both bind peachq-etl's fixed span
 @pytest.mark.shard_apart  # ~40s each: on separate CI runners they need not queue
 def test_a_sidecar_runs_against_a_managed_schema_without_the_demo_tables(
     peachq, stack_copy, tmp_path
@@ -638,12 +640,12 @@ def test_a_sidecar_runs_against_a_managed_schema_without_the_demo_tables(
     assert started.returncode == 0, started.stdout + started.stderr
     rows = ""
     for _ in range(30):
-        rows = uqs("query", "exec seq from synth_tape", "--port", "6552", timeout=30).stdout
+        rows = uqs("query", "exec seq from synth_tape", "--port", str(RDB1_PORT), timeout=30).stdout
         if "1 2 3 4 5" in rows:
             break
         time.sleep(1)
     assert "1 2 3 4 5" in rows, f"the RDB holds {rows!r}"
-    px = uqs("query", "exec px from synth_tape", "--port", "6552", timeout=30).stdout
+    px = uqs("query", "exec px from synth_tape", "--port", str(RDB1_PORT), timeout=30).stdout
     assert "101 102 103 104 105" in px
     # The deploy smoke over this composition, on the tree it started from,
     # passes; one that needs quote fails, naming it.

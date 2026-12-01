@@ -5,7 +5,10 @@
 //             ccy.q daycount.q calendar.q rates.q forwards.q options.q
 //   .qf.mkt   analytics over observed market data - book.q cross.q
 //             attribution_routes.q microstructure.q microstructure_shape.q
-//             microstructure_tape.q microstructure_venues.q dqchecks.q asof.q
+//             microstructure_tape.q microstructure_venues.q volatility.q
+//             volatility_realised.q volatility_range.q volatility_ticks.q volatility_micro.q
+//             volatility_cross.q volatility_tails.q volatility_models.q
+//             volatility_forecast.q dqchecks.q asof.q
 //   .qf.exec  execution quality and allocation - execution.q
 //             execution_attribution.q allocation.q markout_curve.q
 //             benchmarks.q benchmarks_market.q benchmarks_venues.q
@@ -90,6 +93,15 @@
 \l src/execution/benchmarks_fill.q
 \l src/execution/benchmarks_parent.q
 \l src/execution/benchmarks_shortfall.q
+\l src/market_data/volatility.q
+\l src/market_data/volatility_realised.q
+\l src/market_data/volatility_range.q
+\l src/market_data/volatility_ticks.q
+\l src/market_data/volatility_micro.q
+\l src/market_data/volatility_cross.q
+\l src/market_data/volatility_tails.q
+\l src/market_data/volatility_models.q
+\l src/market_data/volatility_forecast.q
 \l src/market_data/dqchecks.q
 \l src/examples/example_defaults.q
 

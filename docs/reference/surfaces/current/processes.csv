@@ -15,8 +15,8 @@ eq_fills_backfill1,backfill,72,,
 eq_markout1,metrics,73,executions market_data,eq_markout
 events_backfill1,backfill,33,,
 exec_bars1,metrics,54,executions,exec_bar
-exec_benchmark_fills1,metrics,83,executions market_data,exec_benchmark
-exec_benchmark_trades1,metrics,84,crypto_public_trades market_data,exec_benchmark
+exec_benchmark_fills1,metrics,88,executions market_data,exec_benchmark
+exec_benchmark_trades1,metrics,89,crypto_public_trades market_data,exec_benchmark
 executions1,metrics,36,crypto_trades orders trades,executions
 flow_segment_live1,metrics,80,crypto_trade_markout,flow_segment_drift flow_segment_live
 flow_segment_stats1,metrics,81,flow_segment_live,flow_segment_stats
@@ -33,9 +33,9 @@ hdb_crypto_markout_backfill1,backfill,71,,
 hdb_crypto_trade_markout_backfill1,backfill,76,,
 hdb_eq_markout_backfill1,backfill,74,,
 hdb_exec_bars_backfill1,backfill,55,,
-hdb_exec_benchmark_fills_backfill1,backfill,85,,
-hdb_exec_benchmark_fit_backfill1,backfill,86,,
-hdb_exec_benchmark_trades_backfill1,backfill,87,,
+hdb_exec_benchmark_fills_backfill1,backfill,90,,
+hdb_exec_benchmark_fit_backfill1,backfill,91,,
+hdb_exec_benchmark_trades_backfill1,backfill,92,,
 hdb_flow_segment_backfill1,backfill,77,,
 hdb_flow_segment_stats_backfill1,backfill,82,,
 hdb_fx_markout_wide_backfill1,backfill,66,,
@@ -43,6 +43,9 @@ hdb_fx_markouts_backfill1,backfill,67,,
 hdb_order_quality_backfill1,backfill,61,,
 hdb_reference_price_backfill1,backfill,79,,
 hdb_transfer_backfill1,backfill,50,,
+hdb_vol_fit_backfill1,backfill,83,,
+hdb_vol_measure_backfill1,backfill,84,,
+hdb_vol_measure_trades_backfill1,backfill,85,,
 kafka_feed1,feed,68,,kafka_message
 kafka_flow1,metrics,47,kafka_message,client_flow kafka_dead_letter
 last_value1,metrics,53,market_data,last_value
@@ -55,4 +58,6 @@ superbook1,metrics,43,market_data,config_change superbook
 tap1,metrics,28,,
 upstream_backfill1,backfill,41,,
 vectorize1,metrics,27,wide_orderbook,mkt_orderbook
+vol_measure1,metrics,86,market_data,vol_measure
+vol_measure_trades1,metrics,87,crypto_public_trades,vol_measure
 widefeed1,feed,26,,wide_orderbook

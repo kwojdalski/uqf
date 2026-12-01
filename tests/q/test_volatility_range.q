@@ -1,0 +1,66 @@
+// test_volatility_range.q - tests for src/market_data/volatility_range.q, measures 15-20 of #3064. Values are worked by
+// hand in the comment above each; the shared fixtures are in test_volatility.q.
+
+/ One bar: O 100, H 101, L 99, C 100.5. The logs: ln(H/L) = 0.0200006667, ln(C/O) = 0.0049875415,
+/ ln(H/O) = 0.0099503309, ln(H/C) = 0.0049627893, ln(L/O) = -0.0100503359, ln(L/C) = -0.0150131274 (L/C = 99/100.5).
+.qt.qf.mkt.volatility_range.one_bar:{[]
+    ([] bar_start:enlist 2026.09.17D10:00:00.000000000;open:enlist 100f;high:enlist 101f;low:enlist 99f;close:enlist 100.5)}
+
+/ Three bars: (100 101 99 100.5), (100.5 102 100 101), (101.5 102.5 100.8 102).
+.qt.qf.mkt.volatility_range.three_bars:{[]
+    ([] bar_start:2026.09.17D10:00:00.000000000+60000000000*0 1 2;open:100 100.5 101.5;high:101 102 102.5;low:99 100 100.8;close:100.5 101 102f)}
+
+.qt.qf.mkt.volatility_range.test_parkinson_is_the_root_of_the_squared_log_range_over_four_ln_two:{[t]
+    / ln(101/99)^2 = 4.000267e-4; / (4 ln 2 = 2.7725887) = 1.442803e-4; sqrt = 0.0120116245
+    .qt.support.assertApprox[enlist .qf.mkt.vol_parkinson[.qt.qf.mkt.volatility_range.one_bar[];::];enlist 0.012011624486;1e-11;"one bar"];
+    / the window variance is the sum over the bars: two identical bars double the variance
+    two:raze 2#enlist .qt.qf.mkt.volatility_range.one_bar[];
+    .qt.support.assertApprox[enlist .qf.mkt.vol_parkinson[two;::];enlist (sqrt 2f)*0.012011624486;1e-11;"two bars: sqrt 2 times"];
+    flat:([] bar_start:enlist 2026.09.17D10:00:00.000000000;open:enlist 100f;high:enlist 100f;low:enlist 100f;close:enlist 100f);
+    .qunit.assertEquals[.qf.mkt.vol_parkinson[flat;::];0f;"a flat bar has no range"]};
+
+.qt.qf.mkt.volatility_range.test_garman_klass_adds_the_open_to_close_move:{[t]
+    / 0.5 * 0.0200006667^2 = 2.000133e-4; (2 ln 2 - 1) = 0.3862944; * 0.0049875415^2 (2.48756e-5) = 9.60925e-6; difference 1.904041e-4; sqrt 0.0137986971
+    .qt.support.assertApprox[enlist .qf.mkt.vol_garman_klass[.qt.qf.mkt.volatility_range.one_bar[];::];enlist 0.013798697106;1e-10;"one bar"];
+    flat:([] bar_start:enlist 2026.09.17D10:00:00.000000000;open:enlist 100f;high:enlist 100f;low:enlist 100f;close:enlist 100f);
+    .qunit.assertEquals[.qf.mkt.vol_garman_klass[flat;::];0f;"flat"]};
+
+.qt.qf.mkt.volatility_range.test_rogers_satchell_is_drift_free_and_zero_for_a_flat_bar:{[t]
+    / ln(H/C) ln(H/O) = 0.0049627893 * 0.0099503309 = 4.938e-5; ln(L/C) ln(L/O) = (-0.0150131274)(-0.0100503359) = 1.50887e-4;
+    / sum 2.00268e-4; sqrt = 0.0141524... (see the constant: 0.014160406560)
+    .qt.support.assertApprox[enlist .qf.mkt.vol_rogers_satchell[.qt.qf.mkt.volatility_range.one_bar[];::];enlist 0.014160406560;1e-9;"one bar"];
+    flat:([] bar_start:enlist 2026.09.17D10:00:00.000000000;open:enlist 100f;high:enlist 100f;low:enlist 100f;close:enlist 100f);
+    .qunit.assertEquals[.qf.mkt.vol_rogers_satchell[flat;::];0f;"flat"];
+    / a bar that closes at its high and opened at its low still has a range-free diffusion share: O=L, C=H gives ln(H/C)=0 and ln(L/O)=0
+    up:([] bar_start:enlist 2026.09.17D10:00:00.000000000;open:enlist 100f;high:enlist 101f;low:enlist 100f;close:enlist 101f);
+    .qunit.assertEquals[.qf.mkt.vol_rogers_satchell[up;::];0f;"a monotone bar carries no diffusion"]};
+
+.qt.qf.mkt.volatility_range.test_yang_zhang_combines_the_overnight_open_to_close_and_rogers_satchell_variances:{[t]
+    / bars 2 and 3 have a previous close (m = 2): o = ln(100.5/100.5) = 0 and ln(101.5/101) = 0.00493828; c = ln(101/100.5) = 0.00496279,
+    / ln(102/101.5) = 0.00491401; rs = 1.95590e-4 and 1.29841e-4 (mean 1.62716e-4); k = 0.34/(1.34 + 3/1) = 0.0783410
+    / sample variances (divisor 1): s_o^2 = 0.00493828^2/2 = 1.21930e-5; s_c^2 = (0.00496279-0.00491401)^2/2 = 1.19e-9
+    / total = 2 (1.21930e-5 + 0.078341*1.19e-9 + 0.921659*1.62716e-4) = 0.0003243...; sqrt = 0.0180089865
+    .qt.support.assertApprox[enlist .qf.mkt.vol_yang_zhang[.qt.qf.mkt.volatility_range.three_bars[];::];enlist 0.018008986496;1e-9;"three bars"];
+    .qunit.assertTrue[null .qf.mkt.vol_yang_zhang[2#.qt.qf.mkt.volatility_range.three_bars[];::];"two bars leave one with a previous close, whose variance is undefined"]};
+
+.qt.qf.mkt.volatility_range.test_atr_is_the_mean_log_true_range:{[t]
+    / bar 1: ln(101/99) = 0.0200006667 (no previous close). bar 2 against close 100.5: ln(102/100) = 0.0198026273, |ln(102/100.5)| = 0.0148, |ln(100/100.5)| = 0.0050 -> 0.0198026273
+    / bar 3 against close 101: ln(102.5/100.8) = 0.0167244429, |ln(102.5/101)| = 0.0147, |ln(100.8/101)| = 0.0020 -> 0.0167244429
+    / mean (0.0200006667 + 0.0198026273 + 0.0167244429)/3 = 0.0188425790; the first is the largest of its own, the second too
+    .qt.support.assertApprox[enlist .qf.mkt.vol_atr[.qt.qf.mkt.volatility_range.three_bars[];::];enlist 0.018842578981;1e-10;"three bars"];
+    / a gap makes the true range exceed the bar's own range: bar 2 opens and trades entirely above the prior close
+    gap:([] bar_start:2026.09.17D10:00:00.000000000 2026.09.17D10:01:00.000000000;open:100 110f;high:100 110f;low:100 110f;close:100 110f);
+    .qt.support.assertApprox[enlist .qf.mkt.vol_atr[gap;::];enlist 0.5*log 1.1;1e-12;"bar 1 has no range, bar 2 a pure gap of ln 1.1"]};
+
+.qt.qf.mkt.volatility_range.test_the_high_low_range_is_in_basis_points_of_the_whole_window:{[t]
+    / the highest high 102.5 over the lowest low 99: 1e4 ln(102.5/99) = 347.42948
+    .qt.support.assertApprox[enlist .qf.mkt.vol_hl_range_bps[.qt.qf.mkt.volatility_range.three_bars[];::];enlist 347.429484439;1e-8;"bps"];
+    .qt.support.assertApprox[enlist .qf.mkt.vol_hl_range_bps[.qt.qf.mkt.volatility_range.one_bar[];::];enlist 1e4*log 101%99;1e-9;"one bar's own range"]};
+
+.qt.qf.mkt.volatility_range.test_bars_built_from_a_book_window_feed_the_range_estimators:{[t]
+    / the shared builder: 100 101 99 inside a minute then 100.5 in the next: the first bar is O100 H101 L99 C99
+    w:([] time:2026.09.17D10:00:00.000000000 2026.09.17D10:00:20.000000000 2026.09.17D10:00:40.000000000 2026.09.17D10:01:10.000000000;mid:100 101 99 100.5);
+    b:.qf.mkt.vol_bars[w;0D00:01];
+    / the high-low range over both bars is 101 over 99
+    .qt.support.assertApprox[enlist .qf.mkt.vol_hl_range_bps[b;::];enlist 1e4*log 101%99;1e-9;"through vol_bars"];
+    .qunit.assertTrue[(.qf.mkt.vol_parkinson[b;::])>0f;"a positive Parkinson"]};

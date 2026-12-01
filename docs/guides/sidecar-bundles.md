@@ -355,4 +355,5 @@ Not yet proven on PeachQ:
   operations still listed in `tests/q/peachq_known_gaps.txt`;
 - `uqs deploy` of this runtime.
 
-`UQF_PEACHQ_STACK_TEST=1` runs the whole-stack test. It needs the 6550 ports.
+`UQF_PEACHQ_STACK_TEST=1` runs the whole-stack test. It needs the `peachq-etl`
+runtime's ports (base 7050).

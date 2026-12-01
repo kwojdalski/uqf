@@ -595,3 +595,20 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / explains them. A fit is made once a day. `time` is the start of the day fitted on, fit_to its end. Unkeyed: the key is (sym; fit_to), which
 / the job replaces on. model_id repeats (src/etl/transforms/exec_benchmark.q).
 .qetl.plant.exec_benchmark_fit:([]time:`timestamp$(); sym:`g#`symbol$(); fit_from:`timestamp$(); fit_to:`timestamp$(); n_obs:`long$(); rmse:`float$(); r2:`float$(); model_id:`symbol$())
+/ The volatility measures of #3064 (the library is .qf.mkt.vol_*; the registry .qf.mkt.vol_measures names each measure, its input and its unit): one
+/ row per (sym; venue; window; as_of; measure), LONG, so adding a measure is a row and never a column. vol_measure1 and vol_measure_trades1 publish
+/ it live (from market_data and crypto_public_trades), hdb_vol_measure_backfill1 and hdb_vol_measure_trades_backfill1 re-derive a window of it.
+/ window is the length of the window that ended at as_of (30 seconds, 5 minutes, 1 hour) and value the measure over it, in the registry's unit and
+/ never annualised; a measure a window cannot support has no row. venue is the market_data source or the trade's venue, or `all` for a measure over
+/ a sym's venues or over several syms (sym is `all` for a basket). model_id names the write-once snapshot (kind vol_model) of the fitted parameters
+/ a model measure was computed under, null for every other measure: a fitted value without its parameters could not be re-derived, so the row
+/ says which. feed (`book or `trade) names the table the row was derived from: two live jobs and their twins write this table, each clearing
+/ only its own feed's rows (the twins' partition_column). `time` is the plant's, or as_of for a twin. Unkeyed: the key is
+/ (sym; venue; window; as_of; measure), which the twins replace on. model_id repeats (one per fit, a handful a day).
+.qetl.plant.vol_measure:([]time:`timestamp$(); sym:`g#`symbol$(); venue:`symbol$(); window:`timespan$(); as_of:`timestamp$(); measure:`symbol$(); val:`float$(); model_id:`symbol$(); feed:`symbol$())
+
+/ hdb_vol_fit_backfill1's output (#3064): the volatility models fitted on a trailing history, one row per (sym; venue; measure). model_id is the
+/ write-once snapshot (kind vol_model) holding the fitted parameters, fit_from and fit_to the history it was fitted on (fit_to exclusive: the live
+/ job uses a fit for windows ending at or after it, never before), n_obs how many mid changes the history held. A fit is made once a day.
+/ `time` is the start of the day fitted on (the window's), fit_to its end. Unkeyed: the key is (sym; venue; measure; fit_to), which the job replaces on. model_id repeats (src/etl/transforms/vol_measure.q).
+.qetl.plant.vol_fit:([]time:`timestamp$(); sym:`g#`symbol$(); venue:`symbol$(); measure:`symbol$(); fit_from:`timestamp$(); fit_to:`timestamp$(); n_obs:`long$(); model_id:`symbol$())

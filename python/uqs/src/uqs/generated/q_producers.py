@@ -101,5 +101,12 @@ DAG_PRODUCERS: dict[str, tuple[str, ...]] = {
     "superbook": ("superbook",),
     "trades": ("fx_trades_feed",),
     "trades_copy": ("hdb_transfer_backfill",),
+    "vol_fit": ("hdb_vol_fit_backfill",),
+    "vol_measure": (
+        "hdb_vol_measure_backfill",
+        "hdb_vol_measure_trades_backfill",
+        "vol_measure",
+        "vol_measure_trades",
+    ),
     "wide_orderbook": ("wide_orderbook_feed",),
 }

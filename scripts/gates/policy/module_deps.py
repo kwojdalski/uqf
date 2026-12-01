@@ -107,6 +107,14 @@ GROUPS = {
     "benchmarks_fill": "benchmarks",
     "benchmarks_parent": "benchmarks",
     "benchmarks_shortfall": "benchmarks",
+    "volatility_forecast": "volatility",
+    "volatility_models": "volatility",
+    "volatility_range": "volatility",
+    "volatility_realised": "volatility",
+    "volatility_ticks": "volatility",
+    "volatility_micro": "volatility",
+    "volatility_cross": "volatility",
+    "volatility_tails": "volatility",
 }
 
 #: Foundation: depends on nothing above it.
@@ -161,6 +169,10 @@ ALLOWED = frozenset(
         ("positions", "cross"),
         ("positions", "risk"),
         ("risk", "stats"),
+        ("volatility", "book"),
+        ("volatility", "microstructure"),
+        ("volatility", "schema"),
+        ("volatility", "stats"),
     }
 )
 

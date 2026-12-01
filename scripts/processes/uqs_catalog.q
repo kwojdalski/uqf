@@ -245,3 +245,11 @@ surface:{[]
     "The pre-trade cost model fitted once a day on the trailing history of our own fills, one row per sym: the span fitted on (fit_from to fit_to, the end from which the benchmark jobs may use it), how many fills it held, the fit's rmse and r2, and the id of the write-once snapshot holding the coefficients.";
 .qcat.unbounded[`exec_benchmark_fit]:
     "a row per sym per day: the syms with a declared sigma and volume, not the fills";
+.qcat.describe[`vol_measure]:
+    "The volatility measures of the books and the public trades, one row per sym, venue, window and measure: val is the registry's measure (.qf.mkt.vol_measures) over the last 30 seconds, 5 minutes or hour ending at as_of, in the unit the registry declares and never annualised. venue is the book source or the trade venue, or all for a measure across a sym's venues or across the syms; model_id names the snapshot of the fitted parameters a model measure ran under, null otherwise; feed says which table the row was derived from (book or trade). A measure a window cannot support has no row.";
+.qcat.unbounded[`vol_measure]:
+    "a row per sym, venue, window and measure every 30 seconds while a volatility job runs: tens of measures times three windows times the keys - millions of rows a day for a busy book, and nothing when no job is running";
+.qcat.describe[`vol_fit]:
+    "The volatility models fitted once a day on the books' trailing history, one row per sym, venue and model: the span fitted on (fit_from to fit_to, the end from which the live job may use it), how many mid changes it held, and the id of the write-once snapshot holding the fitted parameters.";
+.qcat.unbounded[`vol_fit]:
+    "a row per sym, venue and fitted model per day: a few models times the keys, not the books";
