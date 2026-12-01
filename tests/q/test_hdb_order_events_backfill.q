@@ -31,6 +31,11 @@
     .qunit.assertEquals[count live;count[env]-5;"the live job reads every record but the junk, the bad one, the other topic's and the two repeats"];
     .qunit.assertEquals[.qt.qpipe.job.hdb_order_events_backfill.same_rows batch;.qt.qpipe.job.hdb_order_events_backfill.same_rows live;"the twin's rows are the live job's, column for column"]};
 
+.qt.qpipe.job.hdb_order_events_backfill.test_the_twin_gives_the_live_series_over_an_hour_row_for_row:{[t]
+    env:.qt.qpipe.job.hdb_order_events_backfill.awkward[];
+    live:(.qt.fixture.dropcopy.decode env)`events;
+    .qunit.assertEquals[.qt.qpipe.job.hdb_order_events_backfill.same_rows .qpipe.job.hdb_order_events_backfill.rebuild env;.qt.qpipe.job.hdb_order_events_backfill.same_rows live;"live equals batch (the name is the one test_twins.q looks for; the series here is the decoded rows)"]};
+
 .qt.qpipe.job.hdb_order_events_backfill.test_the_rows_carry_the_records_receipt_time:{[t]
     env:.qt.fixture.dropcopy.messages 1;
     batch:.qpipe.job.hdb_order_events_backfill.rebuild env;

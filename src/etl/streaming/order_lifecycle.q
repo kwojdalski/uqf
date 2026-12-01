@@ -79,7 +79,7 @@
 
 \d .
 
-.qetl.job.stream.define[`order_lifecycle;`procname`subscribe_to`outputs`on_batch`on_endofday`replay`carry`note`state!(
+.qetl.job.stream.define[`order_lifecycle;`procname`subscribe_to`outputs`on_batch`on_endofday`replay`carry`transform`note`state!(
     `order_lifecycle1;
     enlist `order_events;
     `order_lifecycle`order_open;
@@ -87,5 +87,6 @@
     .qpipe.job.order_lifecycle.on_endofday;
     1b;
     `state`table!(`open;`order_open);
+    `hdb_order_lifecycle_rebuild;
     "one row per child order, from order_events: created, acknowledged, filled, replaced and ended, linked to its parent and its fills' ExecIDs. Published when an order ends and, at end of day, once for each still working (open); illegal transitions are logged and counted, never fixed. Carries its working orders across days (order_open). Not started with the stack: it needs the drop-copy decoder beside it, which needs a producer";
     `open`violations)];

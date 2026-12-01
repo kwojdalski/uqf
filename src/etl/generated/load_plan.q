@@ -139,7 +139,7 @@
 .qetl.load.jobs[`market_data]:enlist "src/etl/streaming/market_data.q"
 .qetl.load.jobs[`order_latency_events]:("src/etl/transforms/order_latency.q";"src/etl/streaming/order_latency_events.q")
 .qetl.load.jobs[`order_latency_orders]:("src/etl/transforms/order_latency.q";"src/etl/streaming/order_latency_orders.q")
-.qetl.load.jobs[`order_lifecycle]:("src/etl/transforms/order_lifecycle.q";"src/etl/streaming/order_lifecycle.q")
+.qetl.load.jobs[`order_lifecycle]:("src/etl/sources/hdb_order_events.q";"src/etl/transforms/order_lifecycle.q";"src/etl/workers/hdb_order_lifecycle_backfill.q";"src/etl/streaming/order_lifecycle.q")
 .qetl.load.jobs[`order_outcomes]:("src/etl/transforms/order_outcome.q";"src/etl/streaming/order_outcomes.q")
 .qetl.load.jobs[`order_quality]:("src/etl/transforms/order_outcome.q";"src/etl/transforms/order_quality.q";"src/etl/streaming/order_quality.q")
 .qetl.load.jobs[`posbook]:enlist "src/etl/streaming/posbook.q"
@@ -211,7 +211,7 @@
 .qetl.load.procs[`marketdata1]:enlist "src/etl/streaming/market_data.q"
 .qetl.load.procs[`order_latency_events1]:("src/etl/transforms/order_latency.q";"src/etl/streaming/order_latency_events.q")
 .qetl.load.procs[`order_latency_orders1]:("src/etl/transforms/order_latency.q";"src/etl/streaming/order_latency_orders.q")
-.qetl.load.procs[`order_lifecycle1]:("src/etl/transforms/order_lifecycle.q";"src/etl/streaming/order_lifecycle.q")
+.qetl.load.procs[`order_lifecycle1]:("src/etl/sources/hdb_order_events.q";"src/etl/transforms/order_lifecycle.q";"src/etl/workers/hdb_order_lifecycle_backfill.q";"src/etl/streaming/order_lifecycle.q")
 .qetl.load.procs[`order_outcomes1]:("src/etl/transforms/order_outcome.q";"src/etl/streaming/order_outcomes.q")
 .qetl.load.procs[`order_quality1]:("src/etl/transforms/order_outcome.q";"src/etl/transforms/order_quality.q";"src/etl/streaming/order_quality.q")
 .qetl.load.procs[`posbook1]:enlist "src/etl/streaming/posbook.q"

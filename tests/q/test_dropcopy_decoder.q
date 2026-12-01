@@ -112,6 +112,13 @@
     .qpipe.job.dropcopy_decoder.on_batch[`kafka_message;env,junk];
     .qetl.job.stream.reset `dropcopy_decoder}
 
+/ For tests/q/test_twins.q: no renaming, and where live equals batch is held.
+.qt.qpipe.job.dropcopy_decoder.twin_renames:()!()
+.qt.qpipe.job.dropcopy_decoder.twin_test:"tests/q/test_hdb_order_events_backfill.q: the live decoder and the worker over the same records, row for row"
+
+/ Not scripted in tests/q/test_replay_equivalence.q.
+.qt.qpipe.job.dropcopy_decoder.replay_excluded:"no time-based rule; replayed raw rows are held for on_replayed (test_a_restart_decodes_exactly_the_records_that_were_not_decoded)"
+
 / --- a restart --------------------------------------------------------------
 
 / The log a restarted decoder replays: five records, what the job published for them, then five more that arrived while it was down.
