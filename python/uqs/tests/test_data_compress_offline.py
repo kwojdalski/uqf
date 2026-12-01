@@ -9,7 +9,7 @@ algorithm its file reports, before and after.
 A step that cannot be reached from outside - a source changed in the middle of
 a column, a process killed between the backup and the install, a stop file that
 appears while a column is written - is reached through the engine's hooks
-(`.cmpo.hook`): a wrapper script loads the engine, replaces one hook and then
+(`.qcmpo.hook`): a wrapper script loads the engine, replaces one hook and then
 runs the real main, so everything between the hooks is the code under test.
 """
 
@@ -206,7 +206,8 @@ def test_a_stop_file_ends_the_run_before_the_next_column_with_the_state_stopped(
     hooked(
         monkeypatch,
         tmp_path,
-        f'.cmpo.n:0;.cmpo.hook[`copied]:{{[c] .cmpo.n+:1; if[.cmpo.n=2; system "touch {stop}"]}};',
+        ".qcmpo.n:0;"
+        f'.qcmpo.hook[`copied]:{{[c] .qcmpo.n+:1; if[.qcmpo.n=2; system "touch {stop}"]}};',
     )
     before = snapshot(q, hdb, tmp_path)
     res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path, stop_file=stop))
@@ -244,7 +245,7 @@ def test_a_source_changed_while_its_copy_was_made_is_abandoned_untouched(
     hooked(
         monkeypatch,
         tmp_path,
-        '.cmpo.hook[`copied]:{[c] if["px"~string c`column; '
+        '.qcmpo.hook[`copied]:{[c] if["px"~string c`column; '
         f'system "touch -t 202001010101 {victim}"]}};',
     )
     before = snapshot(q, hdb, tmp_path)
@@ -282,7 +283,7 @@ def test_too_little_free_space_fails_the_column_before_anything_is_written(q, hd
 def test_an_interrupted_install_is_refused_on_rerun_with_its_paths_and_the_fix_works(
     q, hdb, tmp_path, monkeypatch
 ):
-    hooked(monkeypatch, tmp_path, '.cmpo.hook[`moved]:{[c] if["px"~string c`column; exit 3]};')
+    hooked(monkeypatch, tmp_path, '.qcmpo.hook[`moved]:{[c] if["px"~string c`column; exit 3]};')
     before = snapshot(q, hdb, tmp_path)
     with pytest.raises(UqsError):
         engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
@@ -358,10 +359,10 @@ def test_each_table_partition_is_claimed_while_it_is_worked_on(q, hdb, tmp_path,
     seen = tmp_path / "claims.txt"
     reg = f"{hdb}.write.claims"
     hook = (
-        ".cmpo.seen:();.cmpo.hook[`copied]:{[c] "
+        ".qcmpo.seen:();.qcmpo.hook[`copied]:{[c] "
         f'es:string key hsym `$"{reg}"; '
-        f'.cmpo.seen,:raze {{[e] read0 hsym `$"{reg}/",e,"/resources"}} each es; '
-        f'(hsym `$"{seen}") 0: .cmpo.seen}};'
+        f'.qcmpo.seen,:raze {{[e] read0 hsym `$"{reg}/",e,"/resources"}} each es; '
+        f'(hsym `$"{seen}") 0: .qcmpo.seen}};'
     )
     hooked(monkeypatch, tmp_path, hook)
     engine.apply(_paths(tmp_path), req_for(hdb, tmp_path, tables=("deal_a",)))
@@ -569,7 +570,7 @@ def test_the_json_tells_completed_stopped_failed_apart_and_a_failure_exits_one(
 
 
 def test_report_says_what_a_run_left_unfinished(q, hdb, tmp_path, monkeypatch):
-    hooked(monkeypatch, tmp_path, '.cmpo.hook[`moved]:{[c] if["px"~string c`column; exit 3]};')
+    hooked(monkeypatch, tmp_path, '.qcmpo.hook[`moved]:{[c] if["px"~string c`column; exit 3]};')
     with pytest.raises(UqsError):
         engine.apply(_paths(tmp_path), req_for(hdb, tmp_path))
     monkeypatch.undo()
