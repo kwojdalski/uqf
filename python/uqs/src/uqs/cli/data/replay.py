@@ -20,7 +20,8 @@ from rich.table import Table
 from uqs import timerange
 from uqs.cli.common import completion, safety
 from uqs.cli.common.json_out import emit, json_opt
-from uqs.cli.common.range_options import DateOpt, DayFromOpt, DayLastOpt, DayToOpt
+from uqs.cli.common.q_login import DEFAULT_USER, QPasswordEnvOpt, QUserOpt
+from uqs.cli.common.range_options import DateOpt
 from uqs.cli.common.safety import ConfirmsOnServer, dry_run_note
 from uqs.cli.common.shared import (
     BasePortOpt,
@@ -30,8 +31,9 @@ from uqs.cli.common.shared import (
     console,
     data_app,
 )
+from uqs.cli.data import replay_hdb
 from uqs.cli.data.hdb_scope import AttachOpt, HdbOpt, local_hdb, tables_given
-from uqs.paths import UqsError
+from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import replay as stack_replay
 
 app.add_typer(data_app, name="data")
@@ -74,9 +76,9 @@ def replay(
         ),
     ] = None,
     day: DateOpt = None,
-    range_from: DayFromOpt = None,
-    range_to: DayToOpt = None,
-    last: DayLastOpt = None,
+    range_from: replay_hdb.ReplayFromOpt = None,
+    range_to: replay_hdb.ReplayToOpt = None,
+    last: replay_hdb.ReplayLastOpt = None,
     dir_: Annotated[
         str | None,
         typer.Option(
@@ -102,6 +104,17 @@ def replay(
         ),
     ] = None,
     port: BasePortOpt = None,
+    from_hdb: replay_hdb.FromHdbOpt = False,
+    speed: replay_hdb.SpeedOpt = replay_hdb.SPEED,
+    start_offset: replay_hdb.StartOffsetOpt = None,
+    tp_port: replay_hdb.PortOpt = None,
+    host: replay_hdb.HostOpt = "localhost",
+    max_rows: replay_hdb.MaxRowsOpt = replay_hdb.MAX_ROWS,
+    stop_file: replay_hdb.StopFileOpt = None,
+    stop_at: replay_hdb.StopAtOpt = None,
+    progress_every: replay_hdb.ProgressOpt = replay_hdb.PROGRESS,
+    user: QUserOpt = DEFAULT_USER,
+    password_env: QPasswordEnvOpt = None,
     apply: safety.ApplyOpt = False,
     yes: safety.ApplyYesOpt = False,
     as_json: ReplayJson = False,
@@ -128,8 +141,48 @@ def replay(
     the wdb still holds.
 
     e.g. `uqs data replay --date 2026-09-22 --table quote --table trade`
+
+    `--from-hdb` replays the other way: a range of an HDB's tables into a tickerplant
+    you name, to stress-test or rehearse a stack with recorded market data. It reads
+    `--hdb` (default this runtime's), merges the tables (default crypto_book and
+    crypto_public_trades) by `source_time`, ties in the order the tables are named, and
+    publishes them through the target's tickerplant at `--speed` times the recorded pace
+    (0: as fast as it takes them), from `--start-offset` into the range. It only reads
+    the HDB, and refuses a tickerplant that is not named by `--port`, or that belongs
+    to the stack whose HDB it reads. Without --apply it prints the plan and publishes
+    nothing; `--stop-file` and `--stop-at` end a run cleanly and print the `--from` that
+    sends the rest. The tickerplant stamps `time` itself: on the target it is when a
+    row was replayed, `source_time` is when it happened.
     """
     try:
+        if from_hdb:
+            log_only = {"PROC": proc, "--tplogdir": dir_, "--schema-file": schema,
+                        "--base-port": port, "--attachment": attach}  # fmt: skip
+            if given := [f for f, v in log_only.items() if v is not None]:
+                raise UqsUsageError(f"{given[0]} is for a log replay: not with --from-hdb")
+            replay_hdb.run(
+                replay_hdb.Args(
+                    table, range_from, range_to, day, last, hdb, speed, start_offset, host,
+                    tp_port, max_rows, stop_file, stop_at, progress_every, user, password_env,
+                    apply, yes, as_json,
+                )
+            )  # fmt: skip
+            return
+        if given := [
+            f
+            for f, v in (
+                ("--speed", speed != replay_hdb.SPEED or None),
+                ("--start-offset", start_offset),
+                ("--port", tp_port),
+                ("--max-message-rows", max_rows != replay_hdb.MAX_ROWS or None),
+                ("--stop-file", stop_file),
+                ("--stop-at", stop_at),
+                ("--progress-every", progress_every != replay_hdb.PROGRESS or None),
+                ("--password-env", password_env),
+            )  # fmt: skip
+            if v is not None
+        ]:
+            raise UqsUsageError(f"{given[0]} is for --from-hdb")
         hdb_dir = local_hdb(attach, hdb, command="data replay", why=_NO_ATTACHMENT)
         plan = stack_replay.plan(
             procname=proc,
