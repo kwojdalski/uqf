@@ -1,0 +1,200 @@
+// test_volatility.q - tests for src/market_data/volatility.q: the registry, the dispatcher and the shared
+// building blocks every volatility measure uses (#3064). The measures' own values are in
+// test_volatility_realised.q, test_volatility_range.q and test_volatility_ticks.q.
+
+/ A book window of mids one second apart from 10:00:00.
+.qt.qf.mkt.volatility.book:{[mids]
+    ([] time:2026.09.17D10:00:00.000000000+1000000000*til count mids; mid:`float$mids)}
+
+/ A richer window every measure can run on: 40 books a second apart, the mid walking 100, 100.25, 100.5, 100.25, ...
+.qt.qf.mkt.volatility.rich_book:{[]
+    steps:0 1 2 1 0 -1 0 1 3 2;
+    .qt.qf.mkt.volatility.book 100f+0.25f*(40#steps)}
+
+/ Trades a second apart.
+.qt.qf.mkt.volatility.rich_trades:{[]
+    px:100f+0.25f*40#0 1 2 1 0 -1 0 1 3 2;
+    ([] time:2026.09.17D10:00:00.000000000+1000000000*til 40; price:px; size:40#1f; side:40#1 -1)}
+
+/ Bars a minute apart.
+.qt.qf.mkt.volatility.rich_bars:{[]
+    ([] bar_start:2026.09.17D10:00:00.000000000+60000000000*til 4;
+        open:100 100.5 101.5 101f; high:101 102 102.5 102f; low:99 100 100.8 100.2; close:100.5 101 102 101.4)}
+
+/ The window and params that make a measure run on its input, by name.
+/ The fixtures of the measures whose input this file does not build (a ladder book, venues): every suite namespace
+/ .qt.qf.mkt.volatility_<group> may hold a function `fixtures`, [] -> a dictionary name -> (window;params).
+.qt.qf.mkt.volatility.extra_fixtures:{[]
+    ks:key `.qt.qf.mkt;
+    owners:ks where (string each ks) like "volatility_*";
+    has:owners where {`fixtures in key `$".qt.qf.mkt.",string x} each owners;
+    {x,(value `$".qt.qf.mkt.",string[y],".fixtures")[]}/[()!();has]}
+
+.qt.qf.mkt.volatility.fixture:{[name]
+    extra:.qt.qf.mkt.volatility.extra_fixtures[];
+    if[name in key extra; :extra name];
+    row:.qf.mkt.vol_measures name;
+    w:$[`bars=row`input; .qt.qf.mkt.volatility.rich_bars[]; `trade=row`input; .qt.qf.mkt.volatility.rich_trades[]; .qt.qf.mkt.volatility.rich_book[]];
+    p:$[name=`tick_move; enlist[`tick]!enlist 0.25; name=`volume_rv; enlist[`bucket]!enlist 2f; (::)];
+    (w;p)}
+
+/ ---- the registry ----
+
+.qt.qf.mkt.volatility.test_the_registry_holds_the_declared_columns_and_measures_1_to_27:{[t]
+    .qunit.assertEquals[cols .qf.mkt.vol_measures;`name`input`needs`defaults`min_obs`unit`kind`fn`fit;"the declared columns"];
+    want:`rv`signature`bipower`minrv`medrv`jump`semivar_up`semivar_down`kernel`tsrv`preavg`quarticity`tick_rv`volume_rv,
+         `parkinson`garman_klass`rogers_satchell`yang_zhang`atr`hl_range_bps,
+         `tick_balance`tick_reversal`tick_intensity`tick_move`tick_levels`tick_run`trade_rate;
+    .qunit.assertEquals[27;count want;"the list names 27 measures"];
+    .qunit.assertEquals[`symbol$();want except (key .qf.mkt.vol_measures)`name;"every one of measures 1-27 (later files register more)"]};
+
+.qt.qf.mkt.volatility.test_every_registry_row_is_consistent:{[t]
+    names:(key .qf.mkt.vol_measures)`name;
+    problems:names!.qf.mkt.vol_problems each names;
+    .qunit.assertEquals[where 0<count each problems;`symbol$();"no row has a missing fn, a need outside the vocabulary, a bad unit/input or a fit/kind disagreement"];
+    reg:0!.qf.mkt.vol_measures;
+    fns:reg`fn;
+    .qunit.assertEquals[fns;`$".qf.mkt.vol_",/:string names;"the fn of a measure is .qf.mkt.vol_<name>"];
+    .qunit.assertTrue[all (reg`unit) in .qf.mkt.vol_units;"every unit is allowed"];
+    .qunit.assertTrue[all (reg`min_obs)>=1;"every minimum is at least one row"];
+    .qunit.assertTrue[all {(11h=type key x) or 0=count x} each reg`defaults;"every defaults dictionary is keyed by symbols"]};
+
+.qt.qf.mkt.volatility.test_every_measure_returns_one_float_through_the_dispatcher_and_directly:{[t]
+    names:(key .qf.mkt.vol_measures)`name;
+    fx:.qt.qf.mkt.volatility.fixture each names;
+    via:{[n;f] .qf.mkt.vol_measure[n;f 0;f 1]}'[names;fx];
+    direct:{[n;f] value[(.qf.mkt.vol_measures n)`fn][f 0;f 1]}'[names;fx];
+    .qunit.assertEquals[distinct type each via;enlist -9h;"one float atom each, through the dispatcher"];
+    .qunit.assertEquals[via;direct;"the dispatcher and a direct call agree"];
+    .qunit.assertEquals[names where null via;`symbol$();"none is null on a window that supports it"]};
+
+.qt.qf.mkt.volatility.test_below_min_obs_every_measure_is_null:{[t]
+    names:(key .qf.mkt.vol_measures)`name;
+    short:{[n]
+        f:.qt.qf.mkt.volatility.fixture n;
+        k:((.qf.mkt.vol_measures n)`min_obs)-1;
+        .qf.mkt.vol_measure[n;k#f 0;f 1]} each names;
+    .qunit.assertEquals[where not null short;`long$();"every measure is null one row below its declared minimum"]};
+
+.qt.qf.mkt.volatility.test_a_measure_with_a_fit_is_accepted_by_the_registry_shape:{[t]
+    saved:.qf.mkt.vol_measures;
+    spec:`name`input`needs`defaults`min_obs`unit`kind`fit!(`model_eg;`book;`time`mid;enlist[`omega]!enlist 0.1;30;`var;`model;`.qf.mkt.vol_eg_fit);
+    r:@[{[s] .qf.mkt.vol_register s};spec;{(`error;x)}];
+    row:.qf.mkt.vol_measures`model_eg;
+    `.qf.mkt.vol_measures set saved;
+    .qunit.assertEquals[r;`model_eg;"a model with a fit registers"];
+    .qunit.assertEquals[row`fit;`.qf.mkt.vol_eg_fit;"the fit is held in the row"];
+    .qunit.assertEquals[row`kind;`model;"as a model"];
+    .qunit.assertFalse[`model_eg in (key .qf.mkt.vol_measures)`name;"and the registry is restored"]};
+
+.qt.qf.mkt.volatility.test_the_registry_refuses_a_row_of_the_wrong_shape:{[t]
+    / each case is the one valid spec with one field replaced; the argument is the (field; value) pair
+    bad:{[kv]
+        ok:`name`input`needs`defaults`min_obs`unit`kind!(`shape_eg;`book;`time`mid;()!();1;`vol;`estimator);
+        .qf.mkt.vol_register ok,enlist[kv 0]!enlist kv 1};
+    .qunit.assertThrows[bad;(`input;`tape);"vol_register: shape_eg: input must be one of*";"an unknown input"];
+    .qunit.assertThrows[bad;(`kind;`oracle);"vol_register: shape_eg: kind must be one of*";"an unknown kind"];
+    .qunit.assertThrows[bad;(`unit;`pips);"vol_register: shape_eg: unit must be one of*";"an unknown unit"];
+    .qunit.assertThrows[bad;(`needs;`time`mid`vwap);"vol_register: shape_eg: needs outside the vocabulary: vwap";"a column outside the vocabulary"];
+    .qunit.assertThrows[bad;(`kind;`model);"vol_register: shape_eg: a model needs a fit function";"a model without a fit"];
+    .qunit.assertThrows[bad;(`fit;`.qf.mkt.vol_eg_fit);"vol_register: shape_eg: only a model has a fit function";"a fit on an estimator"];
+    .qunit.assertThrows[bad;(`min_obs;-1);"vol_register: shape_eg: min_obs must be a non-negative long";"a negative minimum"];
+    .qunit.assertThrows[bad;(`defaults;`a`b);"vol_register: shape_eg: defaults must be a dictionary";"defaults that are not a dictionary"];
+    .qunit.assertThrows[{.qf.mkt.vol_register enlist[`name]!enlist `x};();"vol_register: spec lacks*";"a spec with fields missing"];
+    .qunit.assertFalse[`shape_eg in (key .qf.mkt.vol_measures)`name;"nothing refused was added"]};
+
+/ ---- the dispatcher ----
+
+.qt.qf.mkt.volatility.test_the_dispatcher_refuses_an_unknown_measure_by_name:{[t]
+    .qunit.assertThrows[{.qf.mkt.vol_measure[`nope;.qt.qf.mkt.volatility.book 100 101f;::]};();"vol_measure: unknown measure `nope*";"an unknown measure"]};
+
+.qt.qf.mkt.volatility.test_the_dispatcher_refuses_a_window_lacking_a_column_by_name:{[t]
+    .qunit.assertThrows[{.qf.mkt.vol_measure[`rv;([] time:enlist 2026.09.17D10:00:00.000000000);::]};();"vol_rv: w is missing required column(s) mid";"no mid"];
+    .qunit.assertThrows[{.qf.mkt.vol_measure[`parkinson;.qt.qf.mkt.volatility.book 100 101f;::]};();"vol_parkinson: w is missing required column(s) bar_start, open, high, low, close";"a book where bars are needed"];
+    .qunit.assertThrows[{.qf.mkt.vol_measure[`volume_rv;.qt.qf.mkt.volatility.book 100 101f;::]};();"vol_volume_rv: w is missing required column(s) price, size";"a book where trades are needed"];
+    .qunit.assertThrows[{.qf.mkt.vol_measure[`rv;1 2 3;::]};();"vol_rv: w must be a table";"not a table"]};
+
+.qt.qf.mkt.volatility.test_the_dispatcher_refuses_an_unknown_or_ill_typed_param_by_name:{[t]
+    w:.qt.qf.mkt.volatility.book 100 101 100f;
+    .qunit.assertThrows[{[w] .qf.mkt.vol_measure[`rv;w;enlist[`stepp]!enlist 0D00:00:01]};w;"vol_rv: unknown option(s) stepp*";"a misspelt param"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_measure[`rv;w;enlist[`step]!enlist 1f]};w;"vol_rv: param step has the wrong type*";"a step that is not a timespan"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_measure[`kernel;w;enlist[`bandwidth]!enlist 0D00:00:01]};w;"vol_kernel: param bandwidth has the wrong type*";"a bandwidth that is not a number"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_measure[`rv;w;5]};w;"vol_rv: opts must be (::) for the defaults, or a dictionary of*";"params that are not a dictionary"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_rv[w;enlist[`bandwidth]!enlist 3]};w;"vol_rv: unknown option(s) bandwidth*";"a direct call is held to it too"]};
+
+.qt.qf.mkt.volatility.test_defaults_are_laid_under_the_callers_params_and_any_numeric_fits_a_numeric_default:{[t]
+    w:.qt.qf.mkt.volatility.book 100 101 100 101 100f;
+    .qt.support.assertApprox[enlist .qf.mkt.vol_measure[`rv;w;::];enlist .qf.mkt.vol_measure[`rv;w;()!()];1e-15;"(::) and an empty dictionary are the defaults"];
+    .qt.support.assertApprox[enlist .qf.mkt.vol_measure[`kernel;w;enlist[`bandwidth]!enlist 1i];enlist .qf.mkt.vol_measure[`kernel;w;enlist[`bandwidth]!enlist 1];1e-15;"an int is a long's equal"];
+    .qunit.assertTrue[null .qf.mkt.vol_measure[`rv;w;enlist[`step]!enlist 0D00:01];"a step of a minute leaves one grid instant: nothing to measure, null"]};
+
+/ ---- vol_annualise ----
+
+.qt.qf.mkt.volatility.test_annualise_scales_a_window_vol_by_the_root_of_the_windows_in_a_year:{[t]
+    / 15 minutes in a 365 day year: 365*24*4 = 35040 windows, sqrt 35040 = 187.1898..., times 0.001
+    .qt.support.assertApprox[enlist .qf.mkt.vol_annualise[0.001;0D00:15;365D];enlist 0.001*sqrt 35040f;1e-12;"x*sqrt(year/window)"];
+    .qt.support.assertApprox[.qf.mkt.vol_annualise[0.001 0.002;0D00:15;365D];0.001 0.002*sqrt 35040f;1e-12;"a vector"];
+    .qt.support.assertApprox[enlist .qf.mkt.vol_annualise[1f;365D;365D];enlist 1f;1e-15;"a window of a year is a year"];
+    .qunit.assertThrows[{.qf.mkt.vol_annualise[1f;0D;365D]};();"vol_annualise: window and year must be positive timespans";"a zero window"]};
+
+/ ---- vol_grid ----
+
+.qt.qf.mkt.volatility.test_the_grid_is_the_as_of_mid_and_null_before_the_first_book:{[t]
+    / books at 10:00:01 (100) and 10:00:03 (101); the grid from 10:00:00 to 10:00:04 on 1s reads null 100 100 101 101
+    w:([] time:2026.09.17D10:00:01.000000000 2026.09.17D10:00:03.000000000;mid:100 101f);
+    g:.qf.mkt.vol_grid_span[w;2026.09.17D10:00:00.000000000;2026.09.17D10:00:04.000000000;0D00:00:01];
+    .qunit.assertEquals[g`mid;0n 100 100 101 101f;"the book in force at each instant"];
+    .qunit.assertEquals[count .qf.mkt.vol_grid[w;0D00:00:01];3;"by default the grid spans the window's own first and last book"];
+    .qunit.assertEquals[(.qf.mkt.vol_grid[w;0D00:00:01])`mid;100 100 101f;"the grid of the window itself"];
+    .qunit.assertEquals[count .qf.mkt.vol_grid[0#w;0D00:00:01];0;"an empty window has an empty grid"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_grid[w;0D]};w;"vol_grid: step must be a positive timespan";"a zero step"]};
+
+/ ---- vol_returns ----
+
+.qt.qf.mkt.volatility.test_calendar_returns_are_log_returns_between_the_grids_instants_that_have_a_mid:{[t]
+    / ported from the realised_vol tests (#3051): mids 100 from 09:59:50, 101 from 10:00:10, 100.5 from 10:00:20; the window
+    / 10:00:00 to 10:00:30 on a 5s grid reads 100 100 101 101 100.5 100.5 100.5, with two moves
+    w:([] time:2026.09.17D09:59:50.000000000 2026.09.17D10:00:10.000000000 2026.09.17D10:00:20.000000000;mid:100 101 100.5);
+    p:`step`start`end!(0D00:00:05;2026.09.17D10:00:00.000000000;2026.09.17D10:00:30.000000000);
+    r:.qf.mkt.vol_returns[w;p];
+    .qt.support.assertApprox[r;(0f;log 101%100;0f;log 100.5%101;0f;0f);1e-15;"six returns, two of them moves"];
+    / a null or non-positive mid is left out and the return spans it: grid 100 null 101 101
+    w2:([] time:2026.09.17D10:00:00.000000000 2026.09.17D10:00:01.000000000 2026.09.17D10:00:02.000000000;mid:100 0n 101f);
+    .qt.support.assertApprox[.qf.mkt.vol_returns[w2;`step`end!(0D00:00:01;2026.09.17D10:00:03.000000000)];(log 101%100),0f;1e-15;"the return spans the instant without a mid"];
+    .qunit.assertEquals[count .qf.mkt.vol_returns[0#w;(::)];0;"no book, no return"]};
+
+.qt.qf.mkt.volatility.test_a_grid_never_reads_a_book_after_its_end:{[t]
+    w:([] time:2026.09.17D10:00:00.000000000 2026.09.17D10:00:10.000000000 2026.09.17D10:00:40.000000000;mid:100 100 500f);
+    p:`step`end!(0D00:00:01;2026.09.17D10:00:30.000000000);
+    .qunit.assertEquals[sum abs .qf.mkt.vol_returns[w;p];0f;"the 500 at 10:00:40 is after the grid"];
+    .qunit.assertEquals[.qf.mkt.vol_returns[w;p];.qf.mkt.vol_returns[2#w;p];"the same answer without the later book"]};
+
+.qt.qf.mkt.volatility.test_tick_returns_sample_every_nth_row_and_skip_a_bad_price:{[t]
+    / rows at irregular times with mids 100 101 0n 102 103: the null is dropped, leaving 100 101 102 103
+    w:([] time:2026.09.17D10:00:00.000000000+1000000000*0 5 6 20 21;mid:100 101 0n 102 103f);
+    .qt.support.assertApprox[.qf.mkt.vol_returns[w;enlist[`clock]!enlist `tick];log 101 102 103f%100 101 102f;1e-15;"every row"];
+    .qt.support.assertApprox[.qf.mkt.vol_returns[w;`clock`every!(`tick;2)];enlist log 102%100;1e-15;"every second row: 100, 102"];
+    .qt.support.assertApprox[.qf.mkt.vol_returns[w;`clock`start`end!(`tick;2026.09.17D10:00:05.000000000;2026.09.17D10:00:20.000000000)];enlist log 102%101;1e-15;"only the rows inside [start, end]"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_returns[w;`clock`every!(`tick;0)]};w;"vol_returns: every must be at least 1";"every of zero"]};
+
+.qt.qf.mkt.volatility.test_volume_returns_sample_the_price_where_each_complete_bucket_closes:{[t]
+    / sizes 1 1 3 1 1 against a bucket of 2: running size 1 2 5 6 7; buckets close at 2 (row 1, price 101), 4 and 6 (first
+    / rows with size >= 4 and >= 6: rows 2 and 3, prices 100 and 102); the 7th unit is a partial bucket and is dropped
+    w:([] time:2026.09.17D10:00:00.000000000+1000000000*til 5;price:100 101 100 102 103f;size:1 1 3 1 1f);
+    .qt.support.assertApprox[.qf.mkt.vol_returns[w;`clock`bucket!(`volume;2f)];log 100 102f%101 100f;1e-15;"closes at rows 1, 2 and 3: 101 100 102"];
+    .qunit.assertEquals[count .qf.mkt.vol_returns[w;`clock`bucket!(`volume;100f)];0;"no complete bucket, no return"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_returns[w;`clock`bucket!(`volume;-1f)]};w;"vol_returns: bucket must be positive*";"a negative bucket"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_returns[w;enlist[`clock]!enlist `volume]};w;"vol_returns: bucket must be positive*";"a null bucket"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_returns[w;enlist[`clock]!enlist `lunar]};w;"vol_returns: clock must be calendar, tick or volume";"an unknown clock"]};
+
+/ ---- vol_bars ----
+
+.qt.qf.mkt.volatility.test_bars_are_the_open_high_low_close_of_each_width:{[t]
+    / mids 100, 101, 99 inside the first minute and 100.5 inside the second: bar 1 = O100 H101 L99 C99, bar 2 all 100.5
+    w:([] time:2026.09.17D10:00:00.000000000 2026.09.17D10:00:20.000000000 2026.09.17D10:00:40.000000000 2026.09.17D10:01:10.000000000;mid:100 101 99 100.5);
+    b:.qf.mkt.vol_bars[w;0D00:01];
+    .qunit.assertEquals[cols b;`bar_start`open`high`low`close;"the bars' columns"];
+    .qunit.assertEquals[b`bar_start;2026.09.17D10:00:00.000000000 2026.09.17D10:01:00.000000000;"starts on the width"];
+    .qunit.assertEquals[(b`open;b`high;b`low;b`close);(100 100.5;101 100.5;99 100.5;99 100.5);"O H L C"];
+    .qunit.assertEquals[count .qf.mkt.vol_bars[([] time:2026.09.17D10:00:00.000000000 2026.09.17D10:05:00.000000000;price:100 101f);0D00:01];2;"trades are barred by their price, an empty minute makes no bar"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_bars[w;0D]};w;"vol_bars: width must be a positive timespan";"a zero width"]};

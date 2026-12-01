@@ -877,6 +877,8 @@ qetl.plant,trades_copy,table,,
 qetl.plant,undeclared,function,1,
 qetl.plant,vendored,value,,
 qetl.plant,vendored_path,value,,
+qetl.plant,vol_fit,table,,
+qetl.plant,vol_measure,table,,
 qetl.plant,wide_orderbook,table,,
 qetl.plant,with_flat,function,1,rows
 qetl.qsql,available,function,1,
@@ -1638,7 +1640,6 @@ qf.mkt,own_book_mids,function,1,x
 qf.mkt,price_rule,function,1,markets
 qf.mkt,price_rules,dict,,
 qf.mkt,queue_depletion_rate,function,3,quotes target_sym book_side
-qf.mkt,realised_vol,function,5,times mids at window step
 qf.mkt,reference_max_age,value,,
 qf.mkt,require_tape,function,1,tape
 qf.mkt,result_cols,value,,
@@ -1667,6 +1668,88 @@ qf.mkt,trade_arrival_rate,function,1,tape
 qf.mkt,trade_arrival_rate_by,function,3,tape bucket_size group_cols
 qf.mkt,vamp,function,5,bid_prices bid_sizes ask_prices ask_sizes notional
 qf.mkt,venue_tops,function,1,x
+qf.mkt,vol_abs_autocorr,function,2,w p
+qf.mkt,vol_amihud,function,2,w p
+qf.mkt,vol_annualise,function,3,x window year
+qf.mkt,vol_atr,function,2,w p
+qf.mkt,vol_bars,function,2,w width
+qf.mkt,vol_basket_vol,function,2,w p
+qf.mkt,vol_beta_residual,function,2,w p
+qf.mkt,vol_bipower,function,2,w p
+qf.mkt,vol_book,function,2,x tcol
+qf.mkt,vol_clock_defaults,dict,,
+qf.mkt,vol_columns,value,,
+qf.mkt,vol_depth_depletion,function,2,w p
+qf.mkt,vol_ewma,function,2,w p
+qf.mkt,vol_garch,function,2,w p
+qf.mkt,vol_garch_fit,function,2,history p
+qf.mkt,vol_garman_klass,function,2,w p
+qf.mkt,vol_gjr,function,2,w p
+qf.mkt,vol_gjr_fit,function,2,history p
+qf.mkt,vol_grid,function,2,w step
+qf.mkt,vol_grid_defaults,dict,,
+qf.mkt,vol_grid_span,function,4,w start end step
+qf.mkt,vol_har,function,2,w p
+qf.mkt,vol_har_fit,function,2,history p
+qf.mkt,vol_hawkes,function,2,w p
+qf.mkt,vol_hawkes_fit,function,2,history p
+qf.mkt,vol_hl_range_bps,function,2,w p
+qf.mkt,vol_imbalance_vol,function,2,w p
+qf.mkt,vol_inputs,value,,
+qf.mkt,vol_jump,function,2,w p
+qf.mkt,vol_kalman,function,2,w p
+qf.mkt,vol_kalman_fit,function,2,history p
+qf.mkt,vol_kalman_mean,value,,
+qf.mkt,vol_kalman_var,value,,
+qf.mkt,vol_kernel,function,2,w p
+qf.mkt,vol_kinds,value,,
+qf.mkt,vol_kyle_lambda,function,2,w p
+qf.mkt,vol_max_excursion,function,2,w p
+qf.mkt,vol_measure,function,3,name w p
+qf.mkt,vol_measures,dict,,
+qf.mkt,vol_medrv,function,2,w p
+qf.mkt,vol_microprice_vol,function,2,w p
+qf.mkt,vol_minrv,function,2,w p
+qf.mkt,vol_ml_files,value,,
+qf.mkt,vol_ml_loaded_from,value,,
+qf.mkt,vol_ml_require,function,1,who
+qf.mkt,vol_ml_root,value,,
+qf.mkt,vol_model_keys,dict,,
+qf.mkt,vol_ofi_var,function,2,w p
+qf.mkt,vol_params,function,3,name w p
+qf.mkt,vol_parkinson,function,2,w p
+qf.mkt,vol_pi,value,,
+qf.mkt,vol_preavg,function,2,w p
+qf.mkt,vol_quarticity,function,2,w p
+qf.mkt,vol_quoted_spread,function,2,w p
+qf.mkt,vol_ratio_short_long,function,2,w p
+qf.mkt,vol_realised_kurt,function,2,w p
+qf.mkt,vol_realised_skew,function,2,w p
+qf.mkt,vol_register,function,1,spec
+qf.mkt,vol_returns,function,2,w p
+qf.mkt,vol_rogers_satchell,function,2,w p
+qf.mkt,vol_roll_spread,function,2,w p
+qf.mkt,vol_row,function,2,fn_name name
+qf.mkt,vol_rv,function,2,w p
+qf.mkt,vol_semivar_down,function,2,w p
+qf.mkt,vol_semivar_up,function,2,w p
+qf.mkt,vol_signature,function,2,w p
+qf.mkt,vol_spread_vol,function,2,w p
+qf.mkt,vol_tick_balance,function,2,w p
+qf.mkt,vol_tick_intensity,function,2,w p
+qf.mkt,vol_tick_levels,function,2,w p
+qf.mkt,vol_tick_move,function,2,w p
+qf.mkt,vol_tick_reversal,function,2,w p
+qf.mkt,vol_tick_run,function,2,w p
+qf.mkt,vol_tick_rv,function,2,w p
+qf.mkt,vol_trade_rate,function,2,w p
+qf.mkt,vol_tsrv,function,2,w p
+qf.mkt,vol_units,value,,
+qf.mkt,vol_venue_crossing,function,2,w p
+qf.mkt,vol_venue_dispersion,function,2,w p
+qf.mkt,vol_volume_rv,function,2,w p
+qf.mkt,vol_volvol,function,2,w p
+qf.mkt,vol_yang_zhang,function,2,w p
 qf.mkt,volume_buckets,function,2,tape bucket_volume
 qf.mkt,vpin,function,3,tape bucket_volume n_buckets
 qf.mkt,vwmp_skew,function,5,bid_prices bid_sizes ask_prices ask_sizes n_levels
@@ -2452,6 +2535,78 @@ qpipe.job.hdb_transfer_backfill,run,function,1,
 qpipe.job.hdb_transfer_backfill,source_version,value,,
 qpipe.job.hdb_transfer_backfill,spec,function,1,
 qpipe.job.hdb_transfer_backfill,with_notional,function,1,batch
+qpipe.job.hdb_vol_fit_backfill,check,function,1,batch
+qpipe.job.hdb_vol_fit_backfill,checkpoint,function,1,cursor
+qpipe.job.hdb_vol_fit_backfill,cleanup,function,1,
+qpipe.job.hdb_vol_fit_backfill,clipped_to,value,,
+qpipe.job.hdb_vol_fit_backfill,facts,function,1,batch
+qpipe.job.hdb_vol_fit_backfill,fetch,function,2,from_ts to_ts
+qpipe.job.hdb_vol_fit_backfill,fits,function,2,market_data history_before
+qpipe.job.hdb_vol_fit_backfill,fitted,dict,,
+qpipe.job.hdb_vol_fit_backfill,handle,value,,
+qpipe.job.hdb_vol_fit_backfill,init,function,1,run_spec
+qpipe.job.hdb_vol_fit_backfill,last_batch,value,,
+qpipe.job.hdb_vol_fit_backfill,last_window,dict,,
+qpipe.job.hdb_vol_fit_backfill,live,value,,
+qpipe.job.hdb_vol_fit_backfill,measures,function,1,
+qpipe.job.hdb_vol_fit_backfill,min_changes,value,,
+qpipe.job.hdb_vol_fit_backfill,phase,value,,
+qpipe.job.hdb_vol_fit_backfill,pin,function,1,ids
+qpipe.job.hdb_vol_fit_backfill,plan,function,1,
+qpipe.job.hdb_vol_fit_backfill,progress,dict,,
+qpipe.job.hdb_vol_fit_backfill,publish,function,1,batch
+qpipe.job.hdb_vol_fit_backfill,range_from,value,,
+qpipe.job.hdb_vol_fit_backfill,range_to,value,,
+qpipe.job.hdb_vol_fit_backfill,run,function,1,
+qpipe.job.hdb_vol_fit_backfill,shipped,value,,
+qpipe.job.hdb_vol_fit_backfill,source_version,value,,
+qpipe.job.hdb_vol_fit_backfill,spec,function,1,
+qpipe.job.hdb_vol_fit_backfill,step,value,,
+qpipe.job.hdb_vol_fit_backfill,width,value,,
+qpipe.job.hdb_vol_measure_backfill,checkpoint,function,1,cursor
+qpipe.job.hdb_vol_measure_backfill,cleanup,function,1,
+qpipe.job.hdb_vol_measure_backfill,clipped_to,value,,
+qpipe.job.hdb_vol_measure_backfill,facts,function,1,batch
+qpipe.job.hdb_vol_measure_backfill,fetch,function,2,from_ts to_ts
+qpipe.job.hdb_vol_measure_backfill,handle,value,,
+qpipe.job.hdb_vol_measure_backfill,init,function,1,run_spec
+qpipe.job.hdb_vol_measure_backfill,last_batch,value,,
+qpipe.job.hdb_vol_measure_backfill,last_window,dict,,
+qpipe.job.hdb_vol_measure_backfill,live,value,,
+qpipe.job.hdb_vol_measure_backfill,phase,value,,
+qpipe.job.hdb_vol_measure_backfill,plan,function,1,
+qpipe.job.hdb_vol_measure_backfill,progress,dict,,
+qpipe.job.hdb_vol_measure_backfill,publish,function,1,batch
+qpipe.job.hdb_vol_measure_backfill,quality_check,function,1,batch
+qpipe.job.hdb_vol_measure_backfill,range_from,value,,
+qpipe.job.hdb_vol_measure_backfill,range_to,value,,
+qpipe.job.hdb_vol_measure_backfill,run,function,1,
+qpipe.job.hdb_vol_measure_backfill,series,function,2,books before
+qpipe.job.hdb_vol_measure_backfill,source_version,value,,
+qpipe.job.hdb_vol_measure_backfill,spec,function,1,
+qpipe.job.hdb_vol_measure_backfill,width,value,,
+qpipe.job.hdb_vol_measure_trades_backfill,checkpoint,function,1,cursor
+qpipe.job.hdb_vol_measure_trades_backfill,cleanup,function,1,
+qpipe.job.hdb_vol_measure_trades_backfill,clipped_to,value,,
+qpipe.job.hdb_vol_measure_trades_backfill,facts,function,1,batch
+qpipe.job.hdb_vol_measure_trades_backfill,fetch,function,2,from_ts to_ts
+qpipe.job.hdb_vol_measure_trades_backfill,handle,value,,
+qpipe.job.hdb_vol_measure_trades_backfill,init,function,1,run_spec
+qpipe.job.hdb_vol_measure_trades_backfill,last_batch,value,,
+qpipe.job.hdb_vol_measure_trades_backfill,last_window,dict,,
+qpipe.job.hdb_vol_measure_trades_backfill,live,value,,
+qpipe.job.hdb_vol_measure_trades_backfill,phase,value,,
+qpipe.job.hdb_vol_measure_trades_backfill,plan,function,1,
+qpipe.job.hdb_vol_measure_trades_backfill,progress,dict,,
+qpipe.job.hdb_vol_measure_trades_backfill,publish,function,1,batch
+qpipe.job.hdb_vol_measure_trades_backfill,quality_check,function,1,batch
+qpipe.job.hdb_vol_measure_trades_backfill,range_from,value,,
+qpipe.job.hdb_vol_measure_trades_backfill,range_to,value,,
+qpipe.job.hdb_vol_measure_trades_backfill,run,function,1,
+qpipe.job.hdb_vol_measure_trades_backfill,series,function,2,trades before
+qpipe.job.hdb_vol_measure_trades_backfill,source_version,value,,
+qpipe.job.hdb_vol_measure_trades_backfill,spec,function,1,
+qpipe.job.hdb_vol_measure_trades_backfill,width,value,,
 qpipe.job.kafka_feed,api,dict,,
 qpipe.job.kafka_feed,client,value,,
 qpipe.job.kafka_feed,config_from,function,1,env
@@ -2600,6 +2755,30 @@ qpipe.job.vectorize,publish,value,,
 qpipe.job.vectorize,wide_level_groups,dict,,
 qpipe.job.vectorize,wide_level_names,value,,
 qpipe.job.vectorize,wide_orderbook,table,,
+qpipe.job.vol_measure,book_rows,table,,
+qpipe.job.vol_measure,covered_from,value,,
+qpipe.job.vol_measure,dropped,table,,
+qpipe.job.vol_measure,evaluate,value,,
+qpipe.job.vol_measure,last_as_of,value,,
+qpipe.job.vol_measure,now,function,1,
+qpipe.job.vol_measure,on_batch,value,,
+qpipe.job.vol_measure,on_endofday,value,,
+qpipe.job.vol_measure,on_timer,value,,
+qpipe.job.vol_measure,pending,table,,
+qpipe.job.vol_measure,publish,value,,
+qpipe.job.vol_measure,withheld,value,,
+qpipe.job.vol_measure_trades,covered_from,value,,
+qpipe.job.vol_measure_trades,dropped,table,,
+qpipe.job.vol_measure_trades,evaluate,value,,
+qpipe.job.vol_measure_trades,last_as_of,value,,
+qpipe.job.vol_measure_trades,now,function,1,
+qpipe.job.vol_measure_trades,on_batch,value,,
+qpipe.job.vol_measure_trades,on_endofday,value,,
+qpipe.job.vol_measure_trades,on_timer,value,,
+qpipe.job.vol_measure_trades,pending,table,,
+qpipe.job.vol_measure_trades,publish,value,,
+qpipe.job.vol_measure_trades,trade_rows,table,,
+qpipe.job.vol_measure_trades,withheld,value,,
 qpipe.job.wide_orderbook_feed,n_levels,value,,
 qpipe.job.wide_orderbook_feed,on_timer,function,1,
 qpipe.job.wide_orderbook_feed,publish,value,,
@@ -2791,6 +2970,39 @@ qpipe.source.hdb_transfer,time_column,value,,
 qpipe.source.hdb_transfer,transport,value,,
 qpipe.source.hdb_transfer,types,value,,
 qpipe.source.hdb_transfer,tz,value,,
+qpipe.source.hdb_vol_book,columns,value,,
+qpipe.source.hdb_vol_book,complete_through,function,1,h
+qpipe.source.hdb_vol_book,fixture,function,1,
+qpipe.source.hdb_vol_book,query,function,3,h range_from range_to
+qpipe.source.hdb_vol_book,reach,function,1,
+qpipe.source.hdb_vol_book,row_key,value,,
+qpipe.source.hdb_vol_book,source_name,value,,
+qpipe.source.hdb_vol_book,supporting,dict,,
+qpipe.source.hdb_vol_book,time_column,value,,
+qpipe.source.hdb_vol_book,types,value,,
+qpipe.source.hdb_vol_book,tz,value,,
+qpipe.source.hdb_vol_history,columns,value,,
+qpipe.source.hdb_vol_history,complete_through,function,1,h
+qpipe.source.hdb_vol_history,days,value,,
+qpipe.source.hdb_vol_history,fixture,function,1,
+qpipe.source.hdb_vol_history,query,function,3,h range_from range_to
+qpipe.source.hdb_vol_history,row_key,value,,
+qpipe.source.hdb_vol_history,source_name,value,,
+qpipe.source.hdb_vol_history,supporting,dict,,
+qpipe.source.hdb_vol_history,time_column,value,,
+qpipe.source.hdb_vol_history,types,value,,
+qpipe.source.hdb_vol_history,tz,value,,
+qpipe.source.hdb_vol_trades,columns,value,,
+qpipe.source.hdb_vol_trades,complete_through,function,1,h
+qpipe.source.hdb_vol_trades,fixture,function,1,
+qpipe.source.hdb_vol_trades,query,function,3,h range_from range_to
+qpipe.source.hdb_vol_trades,reach,function,1,
+qpipe.source.hdb_vol_trades,row_key,value,,
+qpipe.source.hdb_vol_trades,source_name,value,,
+qpipe.source.hdb_vol_trades,supporting,dict,,
+qpipe.source.hdb_vol_trades,time_column,value,,
+qpipe.source.hdb_vol_trades,types,value,,
+qpipe.source.hdb_vol_trades,tz,value,,
 qpipe.source.upstream_trades,columns,value,,
 qpipe.source.upstream_trades,fixture,function,1,
 qpipe.source.upstream_trades,query,function,3,h range_from range_to
@@ -3062,3 +3274,28 @@ qpipe.transform.segment_cells,lateness,value,,
 qpipe.transform.segment_cells,reads,value,,
 qpipe.transform.segment_cells,rows,function,1,r
 qpipe.transform.segment_cells,width,value,,
+qpipe.transform.vol_measure,all,value,,
+qpipe.transform.vol_measure,bar_width,dict,,
+qpipe.transform.vol_measure,book_stats,function,1,rows
+qpipe.transform.vol_measure,buckets,dict,,
+qpipe.transform.vol_measure,cache,table,,
+qpipe.transform.vol_measure,cache_for,value,,
+qpipe.transform.vol_measure,cached_at,value,,
+qpipe.transform.vol_measure,feed_inputs,dict,,
+qpipe.transform.vol_measure,fits_at,function,1,as_of
+qpipe.transform.vol_measure,fitted_of,function,1,model_id
+qpipe.transform.vol_measure,grid,function,1,ws
+qpipe.transform.vol_measure,lateness,value,,
+qpipe.transform.vol_measure,measures,function,1,feed
+qpipe.transform.vol_measure,model_kind,value,,
+qpipe.transform.vol_measure,model_params,function,2,name fit
+qpipe.transform.vol_measure,period,value,,
+qpipe.transform.vol_measure,reference,value,,
+qpipe.transform.vol_measure,reload,function,1,
+qpipe.transform.vol_measure,skip,value,,
+qpipe.transform.vol_measure,stored,function,1,
+qpipe.transform.vol_measure,ticks,dict,,
+qpipe.transform.vol_measure,trade_stats,function,1,rows
+qpipe.transform.vol_measure,width,value,,
+qpipe.transform.vol_measure,window_start,function,1,stamps
+qpipe.transform.vol_measure,windows,value,,

@@ -1,0 +1,105 @@
+// test_volatility_cross.q - tests for src/market_data/volatility_cross.q, measures 43-46 of #3064. Values are worked by
+// hand in the comment above each; the shared fixtures are in test_volatility.q.
+
+/ One series of a cross window: `label`s rows a second apart from 10:00:00 reading the mids.
+.qt.qf.mkt.volatility_cross.series:{[label;mids]
+    n:count mids;
+    ([] time:2026.09.17D10:00:00.000000000+1000000000*til n; mid:`float$mids; venue:n#label)}
+
+/ The mids that make log returns r: 100 * exp of their cumulative sum.
+.qt.qf.mkt.volatility_cross.walk:{[r] 100f*exp 0f,sums r}
+
+/ Several series in one window, ordered by time as a window is.
+.qt.qf.mkt.volatility_cross.stack:{[parts] `time xasc raze parts}
+
+/ A cross window every measure can run on: venues A and B of one walk, B a hundredth above, and a series each side of REF.
+.qt.qf.mkt.volatility_cross.rich:{[]
+    steps:0 1 2 1 0 -1 0 1 3 2;
+    ref:100f+0.25f*20#steps;
+    other:100f+0.25f*20#reverse steps;
+    w:.qt.qf.mkt.volatility_cross.stack(.qt.qf.mkt.volatility_cross.series[`REF;ref];.qt.qf.mkt.volatility_cross.series[`X;other];.qt.qf.mkt.volatility_cross.series[`Y;ref+other-100f]);
+    update bid:mid-0.005,ask:mid+0.005 from w}
+
+/ The window and params each measure of this file runs on in the generic registry tests (test_volatility.q finds this).
+.qt.qf.mkt.volatility_cross.fixtures:{[]
+    w:.qt.qf.mkt.volatility_cross.rich[];
+    pair:select from w where venue in `REF`X;
+    `venue_dispersion`venue_crossing`beta_residual`basket_vol!((w;(::));(w;(::));(pair;enlist[`reference]!enlist `REF);(w;(::)))}
+
+.qt.qf.mkt.volatility_cross.test_the_cross_measures_are_registered_on_the_cross_input:{[t]
+    names:`venue_dispersion`venue_crossing`beta_residual`basket_vol;
+    .qunit.assertEquals[`symbol$();names except (key .qf.mkt.vol_measures)`name;"measures 43-46 are registered"];
+    .qunit.assertEquals[(.qf.mkt.vol_measures each names)`input;4#`cross;"on the cross input"];
+    .qunit.assertEquals[(.qf.mkt.vol_measures each names)`unit;`bps`ratio`vol`vol;"each in its unit"];
+    .qunit.assertTrue[all `venue in/: (.qf.mkt.vol_measures each names)`needs;"every one needs the venue column"]};
+
+.qt.qf.mkt.volatility_cross.test_venue_dispersion_is_the_cross_venue_deviation_of_the_mid_in_bps:{[t]
+    / A 99 and B 101 at both instants: sdev(99,101) = sqrt 2, mean 100: 1e4 sqrt(2) / 100 = 141.4214 bps
+    w:.qt.qf.mkt.volatility_cross.stack(.qt.qf.mkt.volatility_cross.series[`A;99 99];.qt.qf.mkt.volatility_cross.series[`B;101 101]);
+    .qt.support.assertApprox[enlist .qf.mkt.vol_venue_dispersion[w;::];enlist 100f*sqrt 2f;1e-12;"99 against 101"];
+    / B starts a second late: the first instant has one venue and is left out, the second has both - the same answer
+    v:.qt.qf.mkt.volatility_cross.stack(.qt.qf.mkt.volatility_cross.series[`A;99 99];1_ update time:time+1000000000 from .qt.qf.mkt.volatility_cross.series[`B;101 101]);
+    .qt.support.assertApprox[enlist .qf.mkt.vol_venue_dispersion[v;::];enlist 100f*sqrt 2f;1e-12;"an instant with one venue does not count"];
+    .qunit.assertEquals[.qf.mkt.vol_venue_dispersion[.qt.qf.mkt.volatility_cross.stack(.qt.qf.mkt.volatility_cross.series[`A;99 99];.qt.qf.mkt.volatility_cross.series[`B;99 99]);::];0f;"agreeing venues"];
+    .qunit.assertTrue[null .qf.mkt.vol_venue_dispersion[.qt.qf.mkt.volatility_cross.series[`A;99 99 99];::];"one venue has nothing to disagree with"];
+    .qunit.assertThrows[{.qf.mkt.vol_venue_dispersion[([] time:2#2026.09.17D10:00:00.000000000;mid:99 101f;venue:"ab");::]};();"vol_venue_dispersion: column venue must be a symbol column";"a venue that is not a symbol"]};
+
+.qt.qf.mkt.volatility_cross.test_venue_crossing_is_the_share_of_instants_where_one_bid_is_above_anothers_ask:{[t]
+    / A quotes 99.9/100.0 throughout; B quotes 100.1/100.2 at 10:00:00 (its bid is above A's ask: crossed) and
+    / 99.95/100.05 at 10:00:01 (not): one of two instants
+    a:([] time:2026.09.17D10:00:00.000000000+1000000000*0 1; bid:99.9 99.9; ask:100 100f; venue:`A`A);
+    b:([] time:2026.09.17D10:00:00.000000000+1000000000*0 1; bid:100.1 99.95; ask:100.2 100.05; venue:`B`B);
+    .qunit.assertEquals[.qf.mkt.vol_venue_crossing[`time xasc a,b;::];0.5;"one of two instants crossed"];
+    / a venue's own bid above its own ask is not a disagreement between venues: A 100.1/100.0 against B 99.0/101.0
+    own:([] time:2026.09.17D10:00:00.000000000+1000000000*0 0 1 1; bid:100.1 99.0 100.1 99.0; ask:100.0 101.0 100.0 101.0; venue:`A`B`A`B);
+    .qunit.assertEquals[.qf.mkt.vol_venue_crossing[own;::];0f;"a crossed book of one venue alone"];
+    .qunit.assertTrue[null .qf.mkt.vol_venue_crossing[a;::];"one venue: no instant with two"]};
+
+.qt.qf.mkt.volatility_cross.test_beta_residual_is_the_vol_left_after_the_reference_is_regressed_out:{[t]
+    / reference returns b = .01 -.01 .01 -.01; target a = 2 b + e with e = .001 .001 -.001 -.001 (mean 0, orthogonal to b):
+    / beta = 2 and the residual is e, sqrt(4 * 1e-6) = 0.002
+    b:0.01 -0.01 0.01 -0.01;
+    e:0.001 0.001 -0.001 -0.001;
+    w:.qt.qf.mkt.volatility_cross.stack(.qt.qf.mkt.volatility_cross.series[`REF;.qt.qf.mkt.volatility_cross.walk b];.qt.qf.mkt.volatility_cross.series[`X;.qt.qf.mkt.volatility_cross.walk (2f*b)+e]);
+    .qt.support.assertApprox[enlist .qf.mkt.vol_beta_residual[w;enlist[`reference]!enlist `REF];enlist 0.002;1e-10;"the idiosyncratic part"];
+    / a target that is exactly 2x the reference has no residual
+    v:.qt.qf.mkt.volatility_cross.stack(.qt.qf.mkt.volatility_cross.series[`REF;.qt.qf.mkt.volatility_cross.walk b];.qt.qf.mkt.volatility_cross.series[`X;.qt.qf.mkt.volatility_cross.walk 2f*b]);
+    .qt.support.assertApprox[enlist .qf.mkt.vol_beta_residual[v;enlist[`reference]!enlist `REF];enlist 0f;1e-10;"fully explained"];
+    / three series: the target must be named, and then the other series is ignored
+    three:.qt.qf.mkt.volatility_cross.stack(w;.qt.qf.mkt.volatility_cross.series[`Y;.qt.qf.mkt.volatility_cross.walk 0.05 -0.05 0.05 -0.05]);
+    .qunit.assertThrows[{[w] .qf.mkt.vol_beta_residual[w;enlist[`reference]!enlist `REF]};three;"vol_beta_residual: the window holds 2 series besides the reference - name one with param target";"an ambiguous target"];
+    .qt.support.assertApprox[enlist .qf.mkt.vol_beta_residual[three;`reference`target!(`REF;`X)];enlist 0.002;1e-10;"the named target"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_beta_residual[w;::]};w;"vol_beta_residual: param reference must name the reference series in the venue column";"no reference named"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_beta_residual[w;enlist[`reference]!enlist `BTC]};w;"vol_beta_residual: the reference BTC is not among the window's venue labels: REF, X";"a reference the window lacks"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_beta_residual[w;`reference`target!(`REF;`Z)]};w;"vol_beta_residual: the target Z is not a series of the window other than the reference";"a target the window lacks"];
+    / a reference that never moves cannot be regressed on
+    flat:.qt.qf.mkt.volatility_cross.stack(.qt.qf.mkt.volatility_cross.series[`REF;5#100f];.qt.qf.mkt.volatility_cross.series[`X;.qt.qf.mkt.volatility_cross.walk b]);
+    .qunit.assertTrue[null .qf.mkt.vol_beta_residual[flat;enlist[`reference]!enlist `REF];"a flat reference"]};
+
+.qt.qf.mkt.volatility_cross.test_basket_vol_interpolates_between_the_root_sum_of_squares_and_the_sum_of_vols_by_the_correlation:{[t]
+    a:0.01 -0.01 0.01 -0.01;
+    s:{[a;b] .qt.qf.mkt.volatility_cross.stack(.qt.qf.mkt.volatility_cross.series[`A;.qt.qf.mkt.volatility_cross.walk a];.qt.qf.mkt.volatility_cross.series[`B;.qt.qf.mkt.volatility_cross.walk b])}[a];
+    / each series has s = sqrt(4 * 1e-4) = 0.02, equal weights 1/2. Uncorrelated (b = .01 .01 -.01 -.01, corr 0): variance
+    / = 0 + 1 * (0.25*4e-4 + 0.25*4e-4) = 2e-4: 0.01414214
+    .qt.support.assertApprox[enlist .qf.mkt.vol_basket_vol[s 0.01 0.01 -0.01 -0.01;::];enlist sqrt 2e-4;1e-12;"rho 0"];
+    / the same series twice (rho 1): (0.5*0.02 + 0.5*0.02)^2 = 4e-4: 0.02
+    .qt.support.assertApprox[enlist .qf.mkt.vol_basket_vol[s a;::];enlist 0.02;1e-12;"rho 1"];
+    / opposite series (rho -1): -1 * 4e-4... (sum w s)^2 = 4e-4 so -4e-4, own = 2 * 2e-4 = 4e-4: 0
+    .qt.support.assertApprox[enlist .qf.mkt.vol_basket_vol[s neg a;::];enlist 0f;1e-6;"rho -1 cancels"];
+    / all the weight on one series is that series' vol whatever the correlation
+    .qt.support.assertApprox[enlist .qf.mkt.vol_basket_vol[s 0.01 0.01 -0.01 -0.01;enlist[`weights]!enlist `A`B!1 0f];enlist 0.02;1e-12;"a basket of one"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_basket_vol[w;enlist[`weights]!enlist enlist[`A]!enlist 1f]};s a;"vol_basket_vol: param weights omit B";"weights that omit a series"];
+    .qunit.assertTrue[null .qf.mkt.vol_basket_vol[.qt.qf.mkt.volatility_cross.series[`A;.qt.qf.mkt.volatility_cross.walk a];::];"one series is not a basket"]};
+
+.qt.qf.mkt.volatility_cross.test_the_cross_measures_are_one_float_below_min_obs_null_and_refuse_a_missing_column:{[t]
+    names:`venue_dispersion`venue_crossing`beta_residual`basket_vol;
+    fx:.qt.qf.mkt.volatility_cross.fixtures[] names;
+    via:{[n;f] .qf.mkt.vol_measure[n;f 0;f 1]}'[names;fx];
+    direct:{[n;f] value[(.qf.mkt.vol_measures n)`fn][f 0;f 1]}'[names;fx];
+    .qunit.assertEquals[distinct type each via;enlist -9h;"one float atom each"];
+    .qunit.assertEquals[via;direct;"dispatcher == direct"];
+    .qunit.assertEquals[names where null via;`symbol$();"none null on a window that supports it"];
+    thin:{[n;f] .qf.mkt.vol_measure[n;(((.qf.mkt.vol_measures n)`min_obs)-1)#f 0;f 1]}'[names;fx];
+    .qunit.assertEquals[names where not null thin;`symbol$();"null one row below min_obs"];
+    .qunit.assertThrows[{.qf.mkt.vol_measure[`venue_dispersion;([] time:enlist 2026.09.17D10:00:00.000000000;mid:enlist 1f);::]};();"vol_venue_dispersion: w is missing required column(s) venue";"no venue column"];
+    .qunit.assertThrows[{.qf.mkt.vol_measure[`venue_crossing;([] time:enlist 2026.09.17D10:00:00.000000000;mid:enlist 1f;venue:enlist `A);::]};();"vol_venue_crossing: w is missing required column(s) bid, ask";"no quotes"]};

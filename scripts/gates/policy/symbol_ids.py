@@ -71,6 +71,14 @@ ALLOWED[("flow_segment_stats", "model_id")] = (
     "names a fitted model's write-once snapshot - one per window fitted, a handful a day, "
     "never one per row"
 )
+ALLOWED[("vol_measure", "model_id")] = (
+    "names a fitted volatility model's write-once snapshot - one per sym, venue and model per day, "
+    "never one per row"
+)
+ALLOWED[("vol_fit", "model_id")] = (
+    "names a fitted volatility model's write-once snapshot - one per sym, venue and model per day, "
+    "never one per row"
+)
 
 #: English words that end in `id` and are not identifiers.
 WORDS = frozenset(

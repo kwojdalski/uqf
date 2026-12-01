@@ -9,7 +9,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 [docs/guides/uqs.md](../guides/uqs.md); for the topology diagrams see
 [architecture/stack.md](../architecture/stack.md).
 
-**23 vendored processes** plus **52 uqf processes** — 75 in total. Ports are shown at the default base port 6050; every one is `{KDBBASEPORT}+offset`, so a different base shifts them all together.
+**23 vendored processes** plus **57 uqf processes** — 80 in total. Ports are shown at the default base port 6050; every one is `{KDBBASEPORT}+offset`, so a different base shifts them all together.
 
 ## uqf's own processes
 
@@ -67,6 +67,11 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `flow_segment_live1` | 6130 | etl | `processes/torq_stream.q` | — | `crypto_trade_markout` | `flow_segment_live`, `flow_segment_drift` |
 | `flow_segment_stats1` | 6131 | etl | `processes/torq_stream.q` | `flow_segment_stats` | `flow_segment_live` | `flow_segment_stats` |
 | `hdb_flow_segment_stats_backfill1` | 6132 | backfill | `processes/torq_backfill.q` | — | — | — |
+| `hdb_vol_fit_backfill1` | 6133 | backfill | `processes/torq_backfill.q` | — | — | — |
+| `hdb_vol_measure_backfill1` | 6134 | backfill | `processes/torq_backfill.q` | — | — | — |
+| `hdb_vol_measure_trades_backfill1` | 6135 | backfill | `processes/torq_backfill.q` | — | — | — |
+| `vol_measure1` | 6136 | etl | `processes/torq_stream.q` | — | `market_data` | `vol_measure` |
+| `vol_measure_trades1` | 6137 | etl | `processes/torq_stream.q` | — | `crypto_public_trades` | `vol_measure` |
 
 ### Why a row deviates from the defaults
 
@@ -120,6 +125,11 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 - **`flow_segment_live1`** — segments each public trade as its markouts arrive, by the newest stored flow model: the nearest centroid over the horizons that have come in, published when a trade's segment is first known, when a later horizon or a newer model changes it, and when its curve completes. On demand: it needs a stored model and crypto_trade_markout1 running
 - **`flow_segment_stats1`** — flow segmentation's interval statistics off flow_segment_live's complete rows: per five minutes, model, segment, venue and sym. On demand: it needs flow_segment_live1 running
 - **`hdb_flow_segment_stats_backfill1`** — bounded: re-derives flow segmentation's interval statistics from the HDB's flow_segment with the computation flow_segment_stats1 applies live
+- **`hdb_vol_fit_backfill1`** — bounded: fits the volatility models once a day on the trailing history of the HDB's market_data and stores the parameters as snapshots vol_measure1 reads
+- **`hdb_vol_measure_backfill1`** — bounded: re-derives the volatility measures of the books from the HDB's market_data with the statistic vol_measure1 applies live
+- **`hdb_vol_measure_trades_backfill1`** — bounded: re-derives the volatility measures of the public trades from the HDB's crypto_public_trades with the statistic vol_measure_trades1 applies live
+- **`vol_measure1`** — rolling volatility measures over the books, per source: every book, bar and cross measure, over the last 30s, 5m and 1h. On demand: it buffers an hour of books
+- **`vol_measure_trades1`** — rolling volatility measures over the public trades, per venue: the trade measures over the last 30s, 5m and 1h. On demand: it buffers an hour of trades
 
 ## Tables these processes publish
 
@@ -163,6 +173,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 | `reference_price` | `plant_tables.q` | `reference_price1` |
 | `superbook` | `plant_tables.q` | `superbook1` |
 | `trades` | `plant_tables.q` | `fxtradesfeed1` |
+| `vol_measure` | `plant_tables.q` | `vol_measure1`, `vol_measure_trades1` |
 | `wide_orderbook` | `plant_tables.q` | `widefeed1` |
 
 ## Vendored stack

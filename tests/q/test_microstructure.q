@@ -357,38 +357,6 @@
     r:.qf.mkt.ofi_multilevel[quotes;`EURUSD;3];
     .qunit.assertEquals[r;0n 30f;"levels absent on both sides contribute zero while the L0 ask reduction contributes +30"]};
 
-/ ---- realised_vol (#3051) ----
-
-.qt.qf.mkt.microstructure.test_realised_vol_is_the_root_sum_of_squared_log_returns_on_the_grid:{[t]
-    / mids 100 from 09:59:50, 101 from 10:00:10, 100.5 from 10:00:20; the window is 10:00:00 to 10:00:30 on a 5s grid, so the grid reads
-    / 100 100 100 101 101 101 100.5 with two moves: 100 -> 101 and 101 -> 100.5
-    times:2026.09.17D09:59:50 2026.09.17D10:00:10 2026.09.17D10:00:20;
-    mids:100 101 100.5;
-    got:.qf.mkt.realised_vol[times;mids;2026.09.17D10:00:30;0D00:00:30;0D00:00:05];
-    want:sqrt ((log 101%100) xexp 2)+((log 100.5%101) xexp 2);
-    .qt.support.assertApprox[enlist got;enlist want;1e-12;"the root of the squared moves of the grid's mids"]};
-
-.qt.qf.mkt.microstructure.test_realised_vol_reads_nothing_after_the_instant_and_nothing_flat_moves:{[t]
-    times:2026.09.17D10:00:00 2026.09.17D10:00:10 2026.09.17D10:00:40;
-    mids:100 100 500f;
-    flat:.qf.mkt.realised_vol[times;mids;2026.09.17D10:00:30;0D00:00:30;0D00:00:01];
-    .qt.support.assertApprox[enlist flat;enlist 0f;1e-15;"a mid that never moves has no volatility, and the 500 at 10:00:40 is after the instant"];
-    .qunit.assertEquals[.qf.mkt.realised_vol[times;mids;2026.09.17D10:00:30;0D00:00:30;0D00:00:01];.qf.mkt.realised_vol[2#times;2#mids;2026.09.17D10:00:30;0D00:00:30;0D00:00:01];"the same answer without the later book"]};
-
-.qt.qf.mkt.microstructure.test_realised_vol_is_null_with_fewer_than_two_mids_and_skips_a_null_mid:{[t]
-    at:2026.09.17D10:00:03;
-    .qunit.assertTrue[null .qf.mkt.realised_vol[0#at;0#0f;at;0D00:00:03;0D00:00:01];"no book, no volatility"];
-    .qunit.assertTrue[null .qf.mkt.realised_vol[enlist at;enlist 100f;at;0D00:00:03;0D00:00:01];"one grid instant with a mid is no return"];
-    .qunit.assertTrue[null .qf.mkt.realised_vol[2026.09.17D10:00:00 2026.09.17D10:00:01;100 0n;2026.09.17D10:00:02;0D00:00:02;0D00:00:01];"three grid instants, and only the first has a mid"];
-    / grid 10:00:00 .. 10:00:03 reads 100, null, 101, 101: the null is left out and the return is taken across it
-    got:.qf.mkt.realised_vol[2026.09.17D10:00:00 2026.09.17D10:00:01 2026.09.17D10:00:02;100 0n 101f;at;0D00:00:03;0D00:00:01];
-    .qt.support.assertApprox[enlist got;enlist log 101%100;1e-12;"the return spans the instant without a mid"]};
-
-.qt.qf.mkt.microstructure.test_realised_vol_refuses_a_grid_it_cannot_lay:{[t]
-    .qunit.assertThrows[{.qf.mkt.realised_vol[0#2026.09.17D10:00:00;0#0f;2026.09.17D10:00:03;0D00:00:03;0D00:00:00]};();"realised_vol: step must be a positive timespan";"a zero step"];
-    .qunit.assertThrows[{.qf.mkt.realised_vol[0#2026.09.17D10:00:00;0#0f;2026.09.17D10:00:03;0D00:00:03;0D00:00:02]};();"realised_vol: window must be a whole number, at least two, of steps";"a window that is not a whole number of steps"];
-    .qunit.assertThrows[{.qf.mkt.realised_vol[0#2026.09.17D10:00:00;0#0f;2026.09.17D10:00:03;0D00:00:01;0D00:00:01]};();"realised_vol: window must be a whole number, at least two, of steps";"a window of one step"]};
-
 / ---- rolling_ofi / spread_ratio (thin builtin wrappers) ----
 
 .qt.qf.mkt.microstructure.test_rolling_ofi_matches_msum_directly:{[t]

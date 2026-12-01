@@ -1,0 +1,57 @@
+// test_volatility_ticks.q - tests for src/market_data/volatility_ticks.q, measures 21-27 of #3064. Values are worked by
+// hand in the comment above each; the shared fixtures are in test_volatility.q.
+
+.qt.qf.mkt.volatility_ticks.test_tick_balance_is_up_less_down_over_the_pairs:{[t]
+    / mids 100 101 101 100.5: moves +1, 0, -0.5; one up, one down, three pairs: (1-1)/3 = 0
+    .qunit.assertEquals[.qf.mkt.vol_tick_balance[.qt.qf.mkt.volatility.book 100 101 101 100.5;::];0f;"balanced"];
+    / 100 101 102 102: moves +1 +1 0: (2-0)/3
+    .qt.support.assertApprox[enlist .qf.mkt.vol_tick_balance[.qt.qf.mkt.volatility.book 100 101 102 102f;::];enlist 2f%3f;1e-15;"two thirds up"];
+    .qunit.assertEquals[.qf.mkt.vol_tick_balance[.qt.qf.mkt.volatility.book 102 101 100f;::];-1f;"all down"];
+    / a null mid is skipped, the move spans it: 100 null 101 is one pair
+    .qunit.assertEquals[.qf.mkt.vol_tick_balance[.qt.qf.mkt.volatility.book 100 0n 101f;::];1f;"the null mid is left out"]};
+
+.qt.qf.mkt.volatility_ticks.test_tick_reversal_is_the_share_of_nonzero_moves_that_change_direction:{[t]
+    / 100 101 100 101: moves +1 -1 +1: two of two consecutive pairs flip: 1
+    .qunit.assertEquals[.qf.mkt.vol_tick_reversal[.qt.qf.mkt.volatility.book 100 101 100 101f;::];1f;"a bounce"];
+    / 100 101 102 101 100: +1 +1 -1 -1: pairs (+,+) (+,-) (-,-): one flip of three
+    .qt.support.assertApprox[enlist .qf.mkt.vol_tick_reversal[.qt.qf.mkt.volatility.book 100 101 102 101 100f;::];enlist 1f%3f;1e-15;"a tent"];
+    / zero moves are not moves: 100 101 101 100: +1 0 -1: nonzero +1 -1: one pair, one flip
+    .qunit.assertEquals[.qf.mkt.vol_tick_reversal[.qt.qf.mkt.volatility.book 100 101 101 100f;::];1f;"flat stretches skipped"];
+    .qunit.assertEquals[.qf.mkt.vol_tick_reversal[.qt.qf.mkt.volatility.book 100 101 102f;::];0f;"a trend: two moves, one pair, no flip"];
+    .qunit.assertTrue[null .qf.mkt.vol_tick_reversal[.qt.qf.mkt.volatility.book 100 101 101f;::];"one nonzero move has no pair"]};
+
+.qt.qf.mkt.volatility_ticks.test_tick_intensity_is_moves_per_second_of_the_span:{[t]
+    / 10:00:00 .. 10:00:04, mids 100 101 101 102 102: two moves in 4 seconds: 0.5
+    .qunit.assertEquals[.qf.mkt.vol_tick_intensity[.qt.qf.mkt.volatility.book 100 101 101 102 102f;::];0.5;"two moves in four seconds"];
+    .qunit.assertEquals[.qf.mkt.vol_tick_intensity[.qt.qf.mkt.volatility.book 100 100 100f;::];0f;"a still mid"];
+    .qunit.assertTrue[null .qf.mkt.vol_tick_intensity[([] time:2#2026.09.17D10:00:00.000000000;mid:100 101f);::];"two books at one instant: no span"]};
+
+.qt.qf.mkt.volatility_ticks.test_tick_move_is_the_mean_absolute_nonzero_move_in_ticks:{[t]
+    / mids 100 100.5 100.5 99.5, tick 0.25: moves +0.5 0 -1: nonzero |0.5| |1| mean 0.75; /0.25 = 3 ticks
+    .qunit.assertEquals[.qf.mkt.vol_tick_move[.qt.qf.mkt.volatility.book 100 100.5 100.5 99.5;enlist[`tick]!enlist 0.25];3f;"three ticks"];
+    .qunit.assertTrue[null .qf.mkt.vol_tick_move[.qt.qf.mkt.volatility.book 100 100f;enlist[`tick]!enlist 0.25];"never moves: no move to average"];
+    .qunit.assertThrows[{.qf.mkt.vol_tick_move[.qt.qf.mkt.volatility.book 100 101f;::]};();"vol_tick_move: param tick must be the positive price increment*";"the tick is required"];
+    .qunit.assertThrows[{.qf.mkt.vol_tick_move[.qt.qf.mkt.volatility.book 100 101f;enlist[`tick]!enlist 0f]};();"vol_tick_move: param tick must be the positive price increment*";"and positive"]};
+
+.qt.qf.mkt.volatility_ticks.test_tick_levels_counts_the_distinct_mids_or_the_distinct_ticks:{[t]
+    w:.qt.qf.mkt.volatility.book 100 100.5 100 100.5 101;
+    .qunit.assertEquals[.qf.mkt.vol_tick_levels[w;::];3f;"three exact levels: 100, 100.5, 101"];
+    / jitter below a tick: 100.01 and 100.02 are one level at tick 0.1 (round 1000), 100.5 another (1005)
+    j:.qt.qf.mkt.volatility.book 100.01 100.02 100.5;
+    .qunit.assertEquals[.qf.mkt.vol_tick_levels[j;::];3f;"jitter is three levels without a tick"];
+    .qunit.assertEquals[.qf.mkt.vol_tick_levels[j;enlist[`tick]!enlist 0.1];2f;"two with it"]};
+
+.qt.qf.mkt.volatility_ticks.test_tick_run_is_the_longest_streak_of_one_sign:{[t]
+    / 100 101 102 103 102 103: moves + + + - +: the longest streak is three
+    .qunit.assertEquals[.qf.mkt.vol_tick_run[.qt.qf.mkt.volatility.book 100 101 102 103 102 103f;::];3f;"three up moves"];
+    / a flat stretch does not break a streak: 100 101 101 102: + 0 + -> one streak of two
+    .qunit.assertEquals[.qf.mkt.vol_tick_run[.qt.qf.mkt.volatility.book 100 101 101 102f;::];2f;"zero moves are skipped"];
+    .qunit.assertTrue[null .qf.mkt.vol_tick_run[.qt.qf.mkt.volatility.book 100 100 100f;::];"never moves"]};
+
+.qt.qf.mkt.volatility_ticks.test_trade_rate_is_trades_per_second_over_the_span_or_the_stated_window:{[t]
+    / 4 trades from 10:00:00 to 10:00:03: 4 / 3 s
+    w:([] time:2026.09.17D10:00:00.000000000+1000000000*0 1 2 3;price:100 100 100 100f);
+    .qt.support.assertApprox[enlist .qf.mkt.vol_trade_rate[w;::];enlist 4f%3f;1e-15;"over the span"];
+    / over a stated window of 8 seconds: 4 / 8
+    .qunit.assertEquals[.qf.mkt.vol_trade_rate[w;enlist[`window]!enlist 0D00:00:08];0.5;"over the window"];
+    .qunit.assertTrue[null .qf.mkt.vol_trade_rate[([] time:2#2026.09.17D10:00:00.000000000;price:100 100f);::];"two trades at one instant: no span"]};

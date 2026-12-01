@@ -138,8 +138,9 @@ FULL_SUITE = {
 
 #: The directory a registry's entry points are defined in.
 CORE_DIR = "src/etl/core/"
-#: An entry point's last name segment: how a declaration registers.
-ENTRY_POINT = re.compile(r"^(define|register\w*|declare\w*|watch)$")
+#: An entry point's last name segment: how a declaration registers. add_vendored
+#: is how a worker declares the vendored code a release must carry for it (#3064).
+ENTRY_POINT = re.compile(r"^(define|register\w*|declare\w*|watch|add_vendored)$")
 
 
 def declaration_dirs(root: Path) -> tuple[str, ...]:
