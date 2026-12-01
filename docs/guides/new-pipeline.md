@@ -1,10 +1,8 @@
 # Adding a data pipeline
 
-This page walks one bounded pipeline end to end: scaffold it, write its source
-and worker, run it, check its coverage and test it.
-
-A pipeline is three declarations. The shell owns windowing, retries, coverage,
-checkpoints, dry-run and the job graph, so you write none of that.
+One bounded pipeline end to end: scaffold it, write its source and worker, run
+it, check its coverage and test it. A pipeline is three declarations; the shell
+owns windowing, retries, coverage, checkpoints, dry-run and the job graph.
 
   | You write                          | It says                                                                  |
   | ---                                | ---                                                                      |
@@ -14,9 +12,9 @@ checkpoints, dry-run and the job graph, so you write none of that.
 
 [`src/etl/init.q`](../../src/etl/init.q) globs `sources/`, `transforms/`,
 `workers/`, `streaming/` and `reactions/`, so a declaration loads because its
-file exists. Every key a declaration accepts is in [the declaration
-reference](../reference/pipeline-declarations.md). Why the framework has this
-shape is in [the pipeline philosophy](../architecture/pipeline-philosophy.md).
+file exists. Every key is in [the declaration
+reference](../reference/pipeline-declarations.md); the shape's rationale is in
+[the pipeline philosophy](../architecture/pipeline-philosophy.md).
 
 ## Scaffolding it
 
@@ -34,12 +32,11 @@ uqs job new fx_rates --kind backfill --outputs fx_rates \
 ```
 
 This writes worker `fx_rates_backfill` over a new source `fx_rates`, the pair
-this page fills in. `--outputs` names the dataset and `--width` the window.
-`--schema` is required whenever a new source or table is written, and refused
-otherwise. `--dry-run` prints what the command would write and writes nothing.
+this page fills in. `--schema` is required whenever a new source or table is
+written, and refused otherwise. `--dry-run` writes nothing;
 `uqs job remove NAME` undoes a scaffold. The other flags are in
 `uqs job new --help`, and [`scaffolding/`](../scaffolding/README.md) has a page
-for each shape, the streaming ones included.
+for each shape.
 
 ### What a fresh scaffold leaves red
 
@@ -77,10 +74,8 @@ Choose the shell first. It is the one choice that is hard to change afterwards.
 
 A continuous job is one file under
 [`src/etl/streaming/`](../../src/etl/streaming) with a `.qetl.job.stream.define`
-call. A feed is the same with no subscription. Normalizer, bars and rolling jobs
-are continuous jobs whose shell owns the lifecycle. The
-[scaffolding](../scaffolding/README.md) pages and the declaration reference
-cover each.
+call; a feed is the same with no subscription. The
+[scaffolding](../scaffolding/README.md) pages cover each shape.
 
 Declare every table a continuous job publishes. `.u.upd` onto a table the
 tickerplant does not define discards the rows silently. A process refuses to
@@ -249,9 +244,9 @@ In a q session from the repository root:
 \l src/etl/init.q
 ```
 
-Do not skip `scripts/processes/torq_pipeline.q`: it defines `.qtorq`, which
-supplies the status and lock directories. There is no credential yet, so ask for
-the fixture, then run the worker:
+`scripts/processes/torq_pipeline.q` defines `.qtorq`, which supplies the status
+and lock directories. There is no credential yet, so ask for the fixture, then
+run the worker:
 
 <!-- q-example: transcript -->
 ```q
@@ -343,11 +338,11 @@ run publishes nothing, and each contract method delegates.
 `uv run pytest -m coverage tests/qrun/test_q_coverage.py` shows which of those
 you missed.
 
-None of that sends your `query`: the unit suite sets no credential, so the
-worker runs on its fixture. To run it against a real second process, follow
-[`tests/q/run_two_instances.q`](../../tests/q/run_two_instances.q). Start a
-plain q process holding the upstream table, set
-`UQF_SOURCE_CRED_<SOURCE>=host:port`, and run the worker.
+None of that sends your `query`: with no credential the worker runs on its
+fixture. To run it against a real second process, start a plain q process
+holding the upstream table, set `UQF_SOURCE_CRED_<SOURCE>=host:port` and run the
+worker, as [`tests/q/run_two_instances.q`](../../tests/q/run_two_instances.q)
+does.
 
 In the query, write `` from `trade ``, never `from trade`. The lambda carries
 its `.qpipe.source.fx_rates` context across the wire, so a bare name resolves in
@@ -423,8 +418,8 @@ A reactive cycle is refused when you wire it. A reaction node is named
 literal. `.qetl.reaction.audit[]` lists graph edges with no reaction behind
 them, and reactions on datasets the graph does not know.
 
-A reaction recomputes because data arrived. To recompute because time passed,
-use `.qtorq.safe_timer`.
+To recompute because time passed rather than data arrived, use
+`.qtorq.safe_timer`.
 
 ## Filling one dataset with several workers
 

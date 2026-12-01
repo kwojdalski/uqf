@@ -30,23 +30,24 @@ Each `.q` file is placed by what it declares, as `uqs job install` does for any
 folder. `test_*.q`, `test_*.py` and every other non-`.q` file (`.env`, logs,
 data) stay out of the tree, except the bundle's connectors (below). A job's own
 file may also hold the transforms it uses and, for a Kafka decoder, its topics
-(`sidecars/kafka_example`, [Kafka](../services/kafka.md)): a process loads only
-the files its jobs reach, and the file's own definitions are always among them.
+(`sidecars/kafka_example`, [Kafka](../services/kafka.md)).
+
 `tables.q` takes one `name:([]...)`, `nested[...]` or `sorting[...]` ([sort
-rules](attach-existing-torq.md#sort-rules)) line per entry, and `catalog.q` must
+rules](attach-existing-torq.md#sort-rules)) line per entry. `catalog.q` must
 describe every table it defines, or hide it with
-`.qcat.hidden[`table\]:"reason"` when it is the raw input to a fold. A bundle cannot add rows to `querypolicy.csv`, so a table of its own that the browser may read without a policy needs a `.qcat.unbounded\[`table\]:"reason"`
-line in `catalog.q\`.
+`` .qcat.hidden[`table]:"reason" `` when it is the raw input to a fold. A bundle
+cannot add rows to `querypolicy.csv`, so a table of its own that the browser may
+read without a policy needs a `` .qcat.unbounded[`table]:"reason" `` line in
+`catalog.q`.
 
 Before it installs, a bundle's `tables.q` is only read as text, line by line,
 and never run: the line forms above are the whole grammar, and anything else is
-refused. Once installed, its tables are q's to describe. The install has q
-evaluate `src/etl/plant_tables.q` again and rewrite
-`src/etl/generated/plant_schema.json`, the schema metadata every uqs command
-reads instead of the q text (#1781). So installing a bundle needs a q
-interpreter (`$QCMD`), and so does building a release with `--bundle`. If the
-rewrite fails, the bundle stays installed and every schema read reports the
-metadata as stale and names the command that rewrites it.
+refused. The install then has q evaluate `src/etl/plant_tables.q` again and
+rewrite `src/etl/generated/plant_schema.json`, the schema metadata every uqs
+command reads, so installing a bundle (and building a release with `--bundle`)
+needs a q interpreter (`$QCMD`). If the rewrite fails, the bundle stays
+installed and every schema read reports the metadata as stale and names the
+command that rewrites it.
 
 ### Connectors
 
@@ -60,19 +61,16 @@ listed under `"connectors"` in the bundle's ledger entry;
 with its options, and the dependency warnings know what it feeds.
 
 - **Installed, never loaded in place.** Only the copies listed in the ledger are
-  imported, so a connector and the job, table and schema it feeds are always one
+  imported, so a connector and the job, table and schema it feeds are one
   version: editing the bundle's `*_feed.py` changes nothing until the bundle is
-  installed again. A release carries the copies as it carries the q files.
+  installed again.
 - **Checked at install.** A feed's name must not be one `uqs` or another bundle
   already has, and every table it `produces` must be one the bundle's `tables.q`
   defines.
 - **Imports.** A connector may import `uqs` and the standard library at module
-  level and must do nothing else when imported - it is imported on every `uqs`
-  command. Anything else (`databento`, `pyflink`) is imported inside the process
-  it starts: a bundle cannot add Python dependencies to `uqs`.
-- **A broken one stays its own.** A connector that raises on import is reported
-  by name - by `uqs connector status`, and by any command naming it - and every
-  other connector still works.
+  level and nothing else (it is imported on every `uqs` command); anything else
+  (`databento`, `pyflink`) goes inside the process it starts. A connector that
+  raises on import is reported by name and the others still work.
 
 `uqs job new NAME --kind connector --bundle FOLDER` writes `NAME_feed.py`,
 `NAME_streamer.py` and their test into the bundle, and nothing into `uqs`.
@@ -143,7 +141,7 @@ transform example or declaration is checked when it is defined, so a plant table
 that gained a column a bundle's example lacks fails here, naming the bundle and
 q's message. The `bundle-load` hook runs it, KDB-X only and so in the
 attestation (`scripts/dev/kdbx_attestation.py`), on a change to `src/etl/`, to a
-bundle under `sidecars/` or to the installer (#3025).
+bundle under `sidecars/` or to the installer.
 
 Each bundle is installed into a temporary copy of the checkout, its `test_*.py`
 run with pytest against the installed connectors, its `test_*.q` files are added
@@ -153,8 +151,7 @@ to.
 ## Install into an instance
 
 An install writes tracked files, so it is refused in a development checkout: a
-git checkout of this repository, or any worktree of one (#2732). Every session
-sharing that checkout would otherwise inherit the bundle. Test a bundle with
+git checkout of this repository, or any worktree of one. Test a bundle with
 `bundle_suite.py` (above) and ship one with `uqs deploy build --bundle`. To run
 one, use a separate clone and mark it as an instance with an untracked
 `.uqf-instance` file. A worktree is refused even with the marker. `--dry-run`
@@ -292,10 +289,9 @@ records `peachq-etl` as each one's runtime, so the jobs join no other runtime.
 
 ### The converted q tree
 
-PeachQ before v0.92 could not load nested `\d` contexts, and kdb+ 4.0 still
-cannot. This tree opens none (#1411), but a bundle's own jobs may, and the
-`peachq-etl` runtime still loads a converted copy. So the processes do not load
-the checkout: they load a copy in `output/uqs-peachq-etl/qtree`:
+A kdb+ older than 5.0 cannot load a nested `\d` context. The `peachq-etl`
+runtime therefore loads a converted copy of the tree, not the checkout, in
+`output/uqs-peachq-etl/qtree`:
 
 - **What it holds.** `src/` and `scripts/` from the checkout, installed bundle
   jobs included. Each q file is rewritten by

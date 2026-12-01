@@ -26,11 +26,9 @@ Each instant falls under exactly one rule.
     every:   (0D00:00:01;0D)))]
 ```
 
-A variant that reads depth, like `consolidated_micro`, needs the books' ladders
-and `market`: the live job's buffer holds the columns the rules' variants
-declare, so the ladders are kept for exactly the definitions that need them, and
-a touch that is crossed (two venues' stale quotes) is priced null, never
-guessed.
+A variant that reads depth, like `consolidated_micro`, needs the books' ladders;
+the live job's buffer keeps them for exactly the definitions that need them. A
+crossed touch (two venues' stale quotes) is priced null, never guessed.
 
   | Column      | Meaning                                                                                                                             |
   | ---         | ---                                                                                                                                 |
@@ -50,9 +48,7 @@ guessed.
 **Coverage is proved at declaration**, by the reference policy engine
 (`src/etl/core/reference_policy.q`): a gap or an overlap anywhere in the week is
 refused by name, e.g.
-`reference_policy: refprice.btc_ref: no rule covers BTC on sat 00:00-24:00`. The
-consolidated combines of #3002 are variants like any other: name one as `method`
-once it is registered.
+`reference_policy: refprice.btc_ref: no rule covers BTC on sat 00:00-24:00`.
 
 ## What a window method is
 

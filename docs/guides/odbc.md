@@ -1,9 +1,11 @@
 # ODBC sources on a server
 
-A source read over ODBC needs three things on the server: - KX's q client for
-ODBC (the native `odbc.so`; the q side, `src/etl/core/odbc.q`, is in this
-repository and needs no `odbc.k`); - a driver manager (unixODBC); - the
-database's own driver.
+A source read over ODBC needs three things on the server:
+
+- KX's q client for ODBC (the native `odbc.so`; the q side,
+  `src/etl/core/odbc.q`, is in this repository and needs no `odbc.k`);
+- a driver manager (unixODBC);
+- the database's own driver.
 
 They live in one directory the deployment owns, the **ODBC home**. Nothing is
 installed system-wide, nothing needs sudo, and the managed `QHOME` and `/etc`
@@ -56,10 +58,12 @@ uqs setup odbc install singlestore-1.1.7.tar.gz --odbc-home /srv/uqf/odbc --q-ho
 . /srv/uqf/odbc/current/env.sh
 ```
 
-`install` refuses: - an archive whose sha256 isn't approved, before opening it; -
-a manifest that disagrees with the approved row or this machine's platform; -
-any file that's missing, unlisted or fails its checksum; - any member outside
-the package.
+`install` refuses:
+
+- an archive whose sha256 isn't approved, before opening it;
+- a manifest that disagrees with the approved row or this machine's platform;
+- any file that's missing, unlisted or fails its checksum;
+- any member outside the package.
 
 `env.sh` sets the following, so every process sourcing it loads that package's
 client, driver manager and drivers:
@@ -79,9 +83,8 @@ A source's credential then names the driver as registered:
 uqs config sources check deals_db quotes_db --odbc-home /srv/uqf/odbc --timeout 120
 ```
 
-Each named source is checked in its own q, under one overall timeout. The q
-loads that source's declaration and what it uses, and no job, so a demo job
-whose table this site lacks can't stop the check. The stages, in order:
+Each named source is checked in its own q, under one overall timeout, loading
+only that source's declaration and no job. The stages, in order:
 
 1. **credential:** missing is a failure, never the fixture.
 2. **tls:** a setting that turns certificate verification off is refused.
@@ -152,19 +155,13 @@ never need a driver, a credential or the network.
 ## The q client: `odbc.q`, not `odbc.k`
 
 KX's `odbc.k` is k source, which PeachQ cannot run. This repository ships its
-own wrapper, `src/etl/core/odbc.q`, over the same native `odbc.so`, and
+own wrapper, `src/etl/core/odbc.q`, over the same native `odbc.so`;
 `.qetl.io.odbc.available[]` loads it. It provides `.odbc.open`, `.odbc.eval`,
-`.odbc.close` and `.odbc.tables` and nothing else:
-
-- `open` takes a connection string, a DSN symbol or a `(string;timeout)` pair,
-  and registers the handle. A dotted DSN symbol (odbc.k's `.mdb`/`.dsn` file
-  conveniences) is refused.
-- `eval` takes a handle or `(handle;timeout)` and a SQL string, refuses an
-  unknown handle with `invalid`, and returns whole-day datetime columns as
-  dates.
-- `close` refuses an unknown handle with `invalid` and unregisters it.
-
-Nothing is bound at load time; `odbc.so` is found in `QHOME` on first use.
+`.odbc.close` and `.odbc.tables` and nothing else (see their qDoc). A dotted DSN
+symbol (odbc.k's `.mdb`/`.dsn` file conveniences) is refused, a handle the
+registry does not hold is refused with `invalid`, and `eval` returns whole-day
+datetime columns as dates. `odbc.so` is found in `QHOME` on first use, not at
+load.
 
 ### What is verified
 
