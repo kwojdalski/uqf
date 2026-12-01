@@ -98,3 +98,22 @@
     .qetl.job.stream.reset `dropcopy_synth;
     .qpipe.job.dropcopy_synth.on_batch[`crypto_book;.qt.fixture.dropcopy.book 1];
     .qetl.job.stream.reset `dropcopy_synth}
+
+/ Every book the crypto recorder writes has a null source_time. The reports must still carry a TransactTime (60) - the
+/ book's receipt time - or the decoder refuses them all as missing_required, which is what a live stack did on real books.
+.qt.qpipe.job.dropcopy_synth.test_books_without_a_venue_time_are_stamped_at_their_receipt:{[t]
+    .qt.fixture.dropcopy.ready `dropcopy_synth;
+    was:.qpipe.job.dropcopy_synth.every;
+    .qpipe.job.dropcopy_synth.every:1;
+    b:update source_time:0Np from .qt.fixture.dropcopy.book 3;
+    r:@[{.qpipe.job.dropcopy_synth.on_batch[`crypto_book;x]; (1b;::)};b;{(0b;x)}];
+    .qpipe.job.dropcopy_synth.every:was;
+    .qunit.assertTrue[first r;"the batch is handled"];
+    m:update time:broker_time+0D00:00:00.002 from .qt.fixture.dropcopy.rows_of `kafka_message;
+    .qunit.assertTrue[0<count m;"reports are written"];
+    d:.qt.fixture.dropcopy.decode m;
+    .qunit.assertEquals[count d`dead;0;"none is refused by the decoder"];
+    .qunit.assertEquals[count d`events;count m;"every report reaches order_events"];
+    st:d[`events]`source_time;
+    .qunit.assertFalse[any null st;"each carries a TransactTime"];
+    .qunit.assertTrue[(min st) in b`time;"counted from the books' receipt times"]};
