@@ -49,34 +49,52 @@
 
 / trades, on a grid given: what a window assigned by a model is read against, so a trade the model's horizons are not all priced for is
 / counted as incomplete, as in a fit window, instead of shrinking the window's grid until the model refuses it.
-/ A window with a horizon the grid does not have keeps its own grid, which assignment refuses by name.
+/ .
+/ Completeness is judged over the grid's horizons ONLY. With a grid given, a row at a horizon the grid does not have is not read (one stray row
+/ must not make every trade incomplete), and a window with trades but no row at all at one of the grid's horizons is refused by name: its
+/ markouts are not the model's curve, and an empty answer would let the window be published and its coverage claimed. With none given, the
+/ grid is the horizon set most trades carry (the larger set on a tie), and a trade is complete when it has every one of them: a stray
+/ horizon on a few trades is neither the grid nor a reason to leave the rest out.
 / @param rows markouts, as trades takes them
 / @param want the horizons the trades must be complete over, ascending; empty for those the rows have
 / @return the dictionary trades returns
-/ @throws error naming the columns rows lacks
-/ @eg (.qetl.segment.trades_on[([] venue:enlist `a; fill_id:enlist "f1"; sym:enlist `X; source_time:enlist 2026.09.17D10:00:00; side:enlist 1; size:enlist 1f; price:enlist 100f; horizon:enlist 0D00:00:01; kind:enlist `total; move:enlist 0.01);0D00:00:01 0D00:00:10])`kept  ->  0
+/ @throws error naming the columns rows lacks, or the horizons of the grid the window has no markout at
+/ @eg (.qetl.segment.trades_on[([] venue:enlist `a; fill_id:enlist "f1"; sym:enlist `X; source_time:enlist 2026.09.17D10:00:00; side:enlist 1; size:enlist 1f; price:enlist 100f; horizon:enlist 0D00:00:01; kind:enlist `total; move:enlist 0.01);enlist 0D00:00:01])`kept  ->  1
 .qetl.segment.trades_on:{[rows;want]
     .qf.util.require_cols[`segment;`rows;rows;.qetl.segment.trade_columns];
     tot:select source_time, venue, fill_id, sym, side, size, price, horizon, move from rows where kind=`total, not null move, not null source_time, price>0f, size>0f, 0w>abs move, 0w>abs size, 0w>abs price;
     if[0=count tot; :`trades`grid`seen`kept!(.qetl.segment.empty_trades[];$[count want; want; `timespan$()];0;0)];
-    seen_grid:asc distinct tot`horizon;
-    grid:$[(count want) and 0=count seen_grid except want; want; seen_grid];
+    if[count want;
+        if[count lack:want except distinct tot`horizon; '"segment: the window has trades but no markout at horizon ",(" " sv string lack)," of the model's grid ",(" " sv string want)," - it is not the model's curve"];
+        tot:select from tot where horizon in want];
     / a redelivered row is the same markout: one per (venue; sym; fill_id; horizon), the last
     tot:0!select source_time:last source_time, side:last side, size:last size, price:last price, move:last move by venue, sym, fill_id, horizon from tot;
     tot:`horizon xasc tot;
     t:0!select source_time:first source_time, side:first side, size:first size, price:first price, hz:horizon, bps:1e4*move%price by venue, sym, fill_id from tot;
-    full:{[g;h] g~h}[grid] each t`hz;
+    grid:$[count want; want; .qetl.segment.modal_grid t`hz];
+    / a trade is complete when it has every horizon of the grid; a horizon of its own beyond the grid is not read
+    full:{[g;h] g~h inter g}[grid] each t`hz;
     kept:select from t where full;
+    kept:update bps:{[g;h;b] b where h in g}[grid]'[hz;bps] from kept;
     kept:update notional:size*price from kept;
     kept:`source_time`venue`sym`fill_id xasc kept;
     `trades`grid`seen`kept!(`venue`fill_id`sym`source_time`side`size`price`notional`bps#kept;grid;count t;count kept)}
+
+/ The horizon set most trades carry: a fit window's grid when none is given.
+/ @param hzs each trade's horizons, ascending
+/ @return the most common set, the larger on a tie, the first met on a further tie
+/ @eg .qetl.segment.modal_grid (0D00:00:01 0D00:00:10;0D00:00:01 0D00:00:10;0D00:00:01 0D00:00:45)  ->  0D00:00:01 0D00:00:10
+.qetl.segment.modal_grid:{[hzs]
+    u:distinct hzs;
+    n:{[hzs;u] sum hzs~\:u}[hzs] each u;
+    u first idesc (1000*n)+count each u}
 
 / One feature's columns added to those gathered so far: the feature is run over the trades, and a trade-level one is aggregated to an entity.
 / @param t the trade table
 / @param ctx the grid, each trade's entity, the entity count and the instant
 / @param w each trade's weight
 / @param idx the trades' indices by entity
-/ @param n_in how many of each entity's trades are inside the window
+/ @param n_in the effective number of each entity's trades inside the window
 / @param k the shrinkage prior's strength
 / @param acc the columns so far: cols, owner (the feature each belongs to) and role
 / @param f the feature's triple (name; revision; params)
@@ -165,7 +183,9 @@
     w:win_w*$[`notional~spec`weighting; t`notional; n#1f];
     idx:value group grp;
     inwin:win_w>0f;
-    n_in:`long$sum each inwin idx;
+    / how many trades an entity has in the window is its EFFECTIVE sample size, (sum w)^2 / sum w^2 over the window's own weights: a trade weighted
+    / 1e-15 by a decay is not a trade (it is 1 for the 0/1 weights of a trailing window, and the count of them)
+    n_in:{[wt;ix] v:wt ix; s:sum v; 0f^(s*s)%sum v*v}[win_w] each idx;
     k:spec`shrink;
     tape:$[.qetl.segment.market.needed name; .qetl.mapped.arrange[.qetl.segment.market.order[];tape0]; tape0];
     t:.qetl.segment.market.frame[name;t;tape];
@@ -184,7 +204,7 @@
     present:$[null opts`since; m#1b; last_trade>=opts`since];
     keep:present and (n_in>=spec`min_sample) and 0=nulls;
     curve_t:$[`markout_curve in first each spec`features; first each t`bps; ()];
-    ents:u,'([] n_trades:n_in; notional:sum each (t[`notional]*inwin) idx; source_time:last_trade),'flip cols_all;
+    ents:u,'([] n_trades:`long$n_in; notional:sum each (t[`notional]*win_w) idx; source_time:last_trade),'flip cols_all;
     `entities`columns`owner`describe`grid`seen`kept`insufficient`incomplete`anchor!(
         select from ents where keep;measured;(acc`owner) measured;described;grid;tr`seen;count t;`long$sum present and n_in<spec`min_sample;`long$sum present and (n_in>=spec`min_sample) and 0<nulls;$[count curve_t; .qetl.segment.market_volatility curve_t; 0n])}
 
@@ -193,7 +213,7 @@
 / @param res the feature's table, one row per trade
 / @param w each trade's weight
 / @param idx the trades' indices by entity
-/ @param n_in how many of each entity's trades are inside the window
+/ @param n_in the effective number of each entity's trades inside the window
 / @param k the prior's strength, in trades
 / @return a table, one row per entity
 / @eg .qetl.segment.aggregate[([] x:1 3 10f);1 1 1f;(0 1;enlist 2);2 1;0f]`x  ->  2 10f

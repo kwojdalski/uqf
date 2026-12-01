@@ -78,7 +78,8 @@
 / .
 / A live assignment is one trade at a time against centroids. An entity of many trades (a venue, a sym) is a statistic over a window, and
 / has no prefix of a curve; a model with no centroids (the rule-based tiers) cuts one column at an edge, and a column that has not
-/ arrived has no tier.
+/ arrived has no tier; a segmentation with no markout_curve feature has no curve whose horizons could all arrive, so its rows would be
+/ complete:0b with horizons:0 for ever.
 / @param name a registered segmentation
 / @return the segmentation's name
 / @throws error naming the part that makes it unfit for live assignment
@@ -89,6 +90,8 @@
     mdef:.qetl.segment.part_def["model";.qetl.segment.models;first spec`model];
     if[ent`many; '"segment: ",string[name]," segments a ",string[first spec`entity]," of many trades, and a live job assigns one trade at a time"];
     if[not mdef`centroids; '"segment: ",string[name],"'s model ",string[first spec`model]," has no centroids, and a live assignment is the nearest of them"];
+    / a live trade is finished when every horizon of the curve has come in: with no curve there is nothing to wait for, and no row is ever complete
+    if[not `markout_curve in first each spec`features; '"segment: ",string[name]," has no markout_curve feature, so a live trade has no curve to complete and none of its rows would ever be complete"];
     name}
 
 / The trade a markout row belongs to, as one fixed-width id: the md5 of the serialised (venue; sym; fill_id): a venue's trade id is not unique across its syms.
@@ -100,7 +103,7 @@
 
 / Long markouts to one row per trade, with the horizons it has a priced total for and its markout in bps at each, in horizon order.
 / .
-/ The rows kept are segment_run's: kind total, a move, a positive price and size. Unlike `trades` there is no grid to be complete over -
+/ The rows kept are segment_run's, the same filters as `trades`: kind total, a move, a time, a positive and finite price and size. Unlike `trades` there is no grid to be complete over -
 / a trade is kept with however many horizons it has - and a horizon given twice is the last one given.
 / @param rows markouts: source_time, venue, fill_id, sym, side, size, price, horizon, kind, move
 / @return a table: id, venue, fill_id, sym, source_time, side, size, price, hz (the horizons) and bps (the markouts, in bps), one row per trade
@@ -108,7 +111,7 @@
 / @eg count .qetl.segment.live_trades .qetl.segment.empty_long[]  ->  0
 .qetl.segment.live_trades:{[rows]
     .qf.util.require_cols[`segment;`rows;rows;.qetl.segment.trade_columns];
-    tot:select source_time, venue, fill_id, sym, side, size, price, horizon, move from rows where kind=`total, not null move, price>0f, size>0f, 0w>abs move;
+    tot:select source_time, venue, fill_id, sym, side, size, price, horizon, move from rows where kind=`total, not null move, not null source_time, price>0f, size>0f, 0w>abs move, 0w>abs size, 0w>abs price;
     if[0=count tot; :.qetl.segment.empty_live[]];
     tot:update id:.qetl.segment.trade_ids tot, bps:1e4*move%price from tot;
     tot:`horizon xasc 0!select last source_time, last venue, last fill_id, last sym, last side, last size, last price, last bps by id, horizon from tot;

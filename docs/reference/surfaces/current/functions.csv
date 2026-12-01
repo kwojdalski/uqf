@@ -1160,6 +1160,7 @@ qetl.segment,market,dict,,
 qetl.segment,market_volatility,function,1,first_bps
 qetl.segment,matrix,function,1,prep
 qetl.segment,ml,dict,,
+qetl.segment,modal_grid,function,1,hzs
 qetl.segment,model_kind,value,,
 qetl.segment,model_rows,function,1,model
 qetl.segment,models,dict,,
@@ -1180,6 +1181,7 @@ qetl.segment,rows,function,5,name f prep a period
 qetl.segment,run,function,5,name fit_rows apply_rows window_from window_to
 qetl.segment,run_with,function,6,name fit_rows apply_rows window_from window_to tape
 qetl.segment,segmentations,dict,,
+qetl.segment,spread,function,1,x
 qetl.segment,stored_models,function,1,name
 qetl.segment,tools,dict,,
 qetl.segment,trade_columns,value,,
@@ -1226,6 +1228,7 @@ qetl.segment.market,trim,function,4,tape now span cap
 qetl.segment.market,vol_of,function,4,name t ctx p
 qetl.segment.market,whole,function,4,name t tape lost
 qetl.segment.market,windows,function,4,t ctx reach max_age
+qetl.segment.market,windows_with,function,4,t ctx reach max_age
 qetl.segment.ml,files,value,,
 qetl.segment.ml,loaded_from,value,,
 qetl.segment.ml,missing,function,1,
