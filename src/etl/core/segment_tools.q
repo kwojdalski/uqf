@@ -56,10 +56,12 @@
 / A stored model's content, refusing an id that names another kind of snapshot.
 / @param id a snapshot id
 / @return the model dictionary
-/ @throws error when the id is not a symbol, is not recorded, fails its digest, or names a snapshot that is not a fitted model
+/ @throws error when the id is not a symbol, names no stored snapshot (refused here, in a model's words, not the store's - #3063), fails
+/ its digest, or names a snapshot that is not a fitted model
 / @eg .qetl.segment.tools.stored `flow_model_0000000000000000  ->  throws
 .qetl.segment.tools.stored:{[id]
     if[not $[-11h=type id; not null id; 0b]; '"segment: a model id is a non-null symbol, a flow_model_ snapshot id"];
+    if[not id in (.qetl.snapshot.audit[])`snapshot_id; '"segment: ",string[id]," is no stored model - see `uqs segment list` for the models stored"];
     s:.qetl.snapshot.require id;
     k:first s`kind;
     if[not k=.qetl.segment.model_kind; '"segment: ",string[id]," is a ",string[k]," snapshot, not a fitted model (",string[.qetl.segment.model_kind],")"];
@@ -142,8 +144,8 @@
 / @param gw the stack's gateway: a handle, a function standing in for one, or - when it was not reached - why, as a string
 / @param range_from the start, inclusive
 / @param range_to the end, exclusive
-/ @return a dictionary: tiers (the tiers whose cells were read, of `rdb`hdb), reason (why a tier was not read, or "") and rows (the
-/ cells; an empty list when no tier holds the table)
+/ @return a dictionary: tiers (the tiers whose cells were read, of `rdb`hdb), reason (why a tier was not read - each tier not read is
+/ named, so `rdb alone has a reason - or "") and rows (the cells; an empty list when no tier holds the table)
 / @eg (.qetl.segment.tools.cells["no stack";2026.09.17D00:00:00;2026.09.18D00:00:00])`reason  ->  "no stack"
 .qetl.segment.tools.cells:{[gw;range_from;range_to]
     local:{[why;a;b]
@@ -156,7 +158,9 @@
     h:ask[gw;`hdb;.qetl.segment.tools.hdb_program;(range_from;range_to)];
     if[failed[through] or failed h; :local["reading the HDB through the gateway failed: ",last $[failed through; through; h];range_from;range_to]];
     r:ask[gw;`rdb;.qetl.segment.tools.rdb_program;(range_from;range_to;first (),through)];
-    why:$[failed r; "reading the RDB through the gateway failed: ",last r; not 98h=type r; "the RDB holds no flow_segment_stats table"; ""];
+    whyr:$[failed r; "reading the RDB through the gateway failed: ",last r; not 98h=type r; "the RDB holds no flow_segment_stats table"; ""];
+    whyh:$[98h=type h; ""; "the HDB holds no flow_segment_stats table"];
+    why:$[count whyh; whyh,$[count whyr; "; ",whyr; ""]; whyr];
     tiers:`rdb`hdb where (98h=type r;98h=type h);
     rows:$[(98h=type h) and 98h=type r; {[c;t] c#t}[cols[h] inter cols r] each (h;r); 98h=type h; enlist h; 98h=type r; enlist r; ()];
     `tiers`reason`rows!(tiers;why;$[count rows; (,/) rows; ()])}

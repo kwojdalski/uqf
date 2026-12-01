@@ -90,6 +90,13 @@ PARAMETERS: dict[str, frozenset[str]] = {}
 # --------------------------------------------------------- running a command
 
 
+#: The variables under which typer colours its output even with NO_COLOR set.
+_FORCES_COLOUR = frozenset({"FORCE_COLOR", "PY_COLORS", "GITHUB_ACTIONS"})
+
+#: A terminal escape sequence (colour, bold): never part of what a client reads.
+_ESCAPE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
 @dataclass(frozen=True)
 class Ran:
     """What one run of the CLI left: its exit code and what it printed."""
@@ -101,8 +108,11 @@ class Ran:
 
 def run_child(argv: list[str]) -> Ran:
     """`uqs <argv>` in a child process, as the installed script would run it,
-    with no terminal: a command that would ask refuses instead, naming --yes."""
-    env = {**os.environ, "NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "200"}
+    with no terminal: a command that would ask refuses instead, naming --yes.
+    Plain text: typer forces colour under any of _FORCES_COLOUR whatever
+    NO_COLOR says, so the child gets none of them (#3063)."""
+    inherited = {k: v for k, v in os.environ.items() if k not in _FORCES_COLOUR}
+    env = {**inherited, "NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "200"}
     done = subprocess.run(  # noqa: S603 - our own interpreter and module
         [sys.executable, "-m", "uqs", *argv],
         capture_output=True,
@@ -124,7 +134,8 @@ _LOGGED = re.compile(r"^(?P<level>[A-Z]+)\s*\|\s?(?P<message>.*)$")
 
 def _said(ran: Ran) -> str:
     """Why a run failed, from what it printed: its ERROR lines, else its last lines."""
-    lines = [line for line in f"{ran.stderr}\n{ran.stdout}".splitlines() if line.strip()]
+    said = _ESCAPE.sub("", f"{ran.stderr}\n{ran.stdout}")
+    lines = [line for line in said.splitlines() if line.strip()]
     errors = [
         m["message"] for line in lines if (m := _LOGGED.match(line)) and m["level"] == "ERROR"
     ]

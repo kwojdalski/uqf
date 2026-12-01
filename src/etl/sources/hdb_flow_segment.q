@@ -36,8 +36,8 @@
 
 .qpipe.source.hdb_flow_segment.time_column:`source_time
 
-/ A markout row is (venue; fill_id; horizon; kind).
-.qpipe.source.hdb_flow_segment.row_key:`venue`fill_id`horizon`kind
+/ A markout row is (venue; sym; fill_id; horizon; kind): a venue's trade id is unique only within a sym on some venues (plant_tables.q).
+.qpipe.source.hdb_flow_segment.row_key:`venue`sym`fill_id`horizon`kind
 
 / The supporting inputs, as contracts: the fit window's markouts (the same columns), and the window's bounds.
 .qpipe.source.hdb_flow_segment.supporting:`fit_markouts`window`market_book!(
@@ -91,16 +91,28 @@
         ([] range_from:enlist range_from; range_to:enlist range_to);
         .qpipe.source.hdb_flow_segment.books[h;win,fit])}
 
+/ What the HDB runs for complete_through: the newest and the furthest of the newest date partition that holds rows of the table, as one row, or
+/ none. Self-contained, because it runs on the HDB.
+/ @param tbl the markout table's name
+/ @return a table of latest, furthest: one row, none when the table has no rows
+/ @eg type .qpipe.source.hdb_flow_segment.newest_rows  ->  100h
+.qpipe.source.hdb_flow_segment.newest_rows:{[tbl]
+    d:0!?[tbl;();(enlist `date)!enlist `date;`latest`furthest`n!((max;`time);(max;`horizon);(count;`i))];  / not a query: runs on the HDB inside the lambda complete_through sends through .qetl.source.ipc_call, which logs it
+    d:select latest, furthest from d where n>0;
+    select from d where i=(count d)-1}
+
 / How far the table's markouts are all there: a trade's rows are written once its furthest horizon has passed, so everything stamped before the
-/ newest row's time less the furthest horizon is complete. A table with no rows has nothing complete.
+/ newest row's time less the furthest horizon is complete. Read from the newest partition that holds ROWS of the table: the markout job runs on
+/ demand, so the HDB's newest date is often one it did not run on, with an empty partition of the table, and the older partitions' whole curves
+/ are still complete. A table with no rows, or whose newest time is infinite, has nothing complete.
 / @param h an open handle to the HDB
 / @return the exclusive instant through which every trade's markouts are present
 / @eg .qpipe.source.hdb_flow_segment.complete_through[{[x] ([] latest:enlist 2026.09.17D10:00:00; furthest:enlist 0D00:02:00)}]  ->  2026.09.17D09:58:00.000000000
 .qpipe.source.hdb_flow_segment.complete_through:{[h]
     tbl:(.qpipe.source.hdb_flow_segment.spec[])`input;
-    r:.qetl.source.ipc_call[h;{[tbl]
-        ?[tbl;enlist(=;`date;(max;`date));0b;`latest`furthest!((max;`time);(max;`horizon))]};enlist tbl];  / not a query: its lambda goes through .qetl.source.ipc_call, which logs it
-    $[(0=count r) or null first r`latest; -0Wp; (first r`latest)-first r`furthest]}
+    r:.qetl.source.ipc_call[h;.qpipe.source.hdb_flow_segment.newest_rows;enlist tbl];
+    newest:first r`latest;
+    $[(0=count r) or (null newest) or (newest<=-0Wp) or newest>=0Wp; -0Wp; newest-first r`furthest]}
 
 / Can this window be assigned? One that has trades needs enough history to fit a model on: the same preparation the transform runs, so the gate and
 / the assignment agree. A window with no trades is ready - there is nothing to assign.

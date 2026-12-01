@@ -66,7 +66,34 @@
     newest:max exec time from all_;
     furthest:max exec horizon from select from all_ where date=max date;
     .qunit.assertEquals[.qpipe.source.hdb_flow_segment.complete_through[{value x}];newest-furthest;"the newest row's time less the furthest horizon: a trade's rows land together once it has passed"];
-    .qunit.assertEquals[.qpipe.source.hdb_flow_segment.complete_through[{[x] ([] latest:enlist 0Np; furthest:enlist 0Nn)}];-0Wp;"a table with nothing in it has nothing complete"]};
+    .qunit.assertEquals[.qpipe.source.hdb_flow_segment.complete_through[{[x] ([] latest:enlist 0Np; furthest:enlist 0Nn)}];-0Wp;"a table with nothing in it has nothing complete"];
+    .qunit.assertEquals[.qpipe.source.hdb_flow_segment.complete_through[{[x] ([] latest:enlist -0Wp; furthest:enlist 0D00:00:10)}];-0Wp;"an infinite newest time is nothing complete, not an overflow"];
+    .qunit.assertEquals[.qpipe.source.hdb_flow_segment.complete_through[{[x] ([] latest:enlist 0Wp; furthest:enlist 0D00:00:10)}];-0Wp;"and so is a positive one"]};
+
+/ BATCH-3: the markout job is on demand, so the newest date's partition of the table is often empty; the older one still holds whole curves.
+.qt.qpipe.job.hdb_flow_segment_backfill.test_an_empty_newest_partition_does_not_hide_the_older_ones_curves:{[t]
+    root:first system "mktemp -d";
+    m:update time:source_time+horizon from .qpipe.source.hdb_flow_segment.fixture[]`crypto_trade_markout;
+    m:`time xcols m;
+    / the HDB is its own process: loading one here would move this suite's tables and directory
+    hsym[`$root,"/m"] set m;
+    hsym[`$root,"/probe.q"] 0: (
+        "d:hsym `$\"",root,"/hdb\";";
+        "m:get hsym `$\"",root,"/m\";";
+        "(` sv (.Q.par[d;2026.09.17;`crypto_trade_markout]),`) set .Q.en[d;m];";
+        "(` sv (.Q.par[d;2026.09.18;`crypto_trade_markout]),`) set .Q.en[d;0#m];";
+        "system \"l ",root,"/hdb\";";
+        / under q-coverage the function's text calls the run's hit counters; the child has none, so it gets ones that count nothing
+        ".cov.l:{[i]};.cov.bs:{[i]};.cov.b:{[i;v] v};";
+        "f:",string[.qpipe.source.hdb_flow_segment.newest_rows],";";
+        "hsym[`$\"",root,"/out\"] set f `crypto_trade_markout;";
+        "exit 0");
+    system .qt.support.q_interpreter[]," ",root,"/probe.q -q </dev/null";
+    r:get hsym `$root,"/out";
+    got:.qpipe.source.hdb_flow_segment.complete_through[{[r;x] r}[r]];
+    system "rm -rf ",root;
+    .qunit.assertEquals[(first r`latest);max m`time;"the empty 2026.09.18 partition is skipped: the newest rows are 2026.09.17's"];
+    .qunit.assertEquals[got;(max m`time)-max m`horizon;"the older partition's newest row less its furthest horizon"]};
 
 .qt.qpipe.job.hdb_flow_segment_backfill.test_a_window_with_trades_and_too_little_history_is_held_back:{[t]
     q:.qpipe.source.hdb_flow_segment.fixture[];
