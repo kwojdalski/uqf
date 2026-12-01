@@ -8,6 +8,8 @@
 .qt.qpipe.job.hdb_order_latency_events_backfill.beforeNamespace_status_dir:{[]
     setenv[`UQF_STATUS_DIR;"build/test-status"];
     system"mkdir -p build/test-status";}
+.qt.qpipe.job.hdb_order_latency_events_backfill.afterNamespace_restore:{[] .qt.qpipe.transform.order_latency.afterNamespace_restore[];}
+.qt.qpipe.job.hdb_order_latency_orders_backfill.afterNamespace_restore:{[] .qt.qpipe.transform.order_latency.afterNamespace_restore[];}
 .qt.qpipe.job.hdb_order_latency_orders_backfill.beforeNamespace_status_dir:{[]
     setenv[`UQF_STATUS_DIR;"build/test-status"];
     system"mkdir -p build/test-status";}
@@ -139,3 +141,16 @@
     msg:"init: hdb_order_latency_orders_backfill builds 0D01:00:00.000000000 bars - --from and --to must be multiples of it*";
     .qunit.assertThrows[{.qpipe.job.hdb_order_latency_orders_backfill.init x};
         .qt.qpipe.job.hdb_order_latency_orders_backfill.spec_for[2026.10.09D10:00;2026.10.09D11:30];msg;"a --to inside an hour would build the hour twice"]};
+
+/ The live job and the worker over one hour, row for row (tests/q/test_twins.q finds it by this name).
+.qt.qpipe.job.hdb_order_latency_events_backfill.test_the_twin_gives_the_live_series_over_an_hour_row_for_row:{[t]
+    ev:.qt.qpipe.transform.order_latency.fixture[];
+    live:.qt.qpipe.transform.order_latency.live[`order_latency_events;`order_events;ev];
+    batch:.qpipe.job.hdb_order_latency_events_backfill.bars ev;
+    .qunit.assertEquals[.qt.qpipe.transform.order_latency.same batch;.qt.qpipe.transform.order_latency.same live;"the same bars, column for column"]};
+
+.qt.qpipe.job.hdb_order_latency_orders_backfill.test_the_twin_gives_the_live_series_over_an_hour_row_for_row:{[t]
+    lc:.qt.qpipe.transform.order_latency.lifecycle[];
+    live:.qt.qpipe.transform.order_latency.live[`order_latency_orders;`order_lifecycle;lc];
+    batch:.qpipe.job.hdb_order_latency_orders_backfill.bars select from lc where not final_status=`open;
+    .qunit.assertEquals[.qt.qpipe.transform.order_latency.same batch;.qt.qpipe.transform.order_latency.same live;"the same bars, column for column"]};

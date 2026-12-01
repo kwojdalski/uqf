@@ -21,7 +21,7 @@
 \d .
 
 .qetl.transform.define[`order_latency_orders;`inputs`output`fn`examples!(
-    enlist[`orders]!enlist .qpipe.job.order_latency_orders.order_rows;
+    enlist[`ended]!enlist .qpipe.job.order_latency_orders.order_rows;
     .qetl.plant.published `order_latency;
     .qpipe.transform.order_latency.orders;
     / Five lifecycle rows of xsim in the 10:00 hour. Order 1 was acknowledged 2ms after creation and first filled 50ms later.
@@ -30,7 +30,7 @@
     / submit_to_ack: valid 2ms 4ms (p50 the 1st, p90 and p99 the 2nd), one missing (3), one negative (5); both in [1ms,10ms).
     / ack_to_first_fill: valid 50ms 100ms, two missing (2, 3); 50ms is in [10ms,100ms), 100ms in [100ms,1s).
     enlist `inputs`expected!(
-        enlist[`orders]!enlist ([] time:5#2026.10.09D10:30:00; venue:5#`xsim;
+        enlist[`ended]!enlist ([] time:5#2026.10.09D10:30:00; venue:5#`xsim;
             final_status:`filled`canceled`rejected`open`filled;
             created_time:2026.10.09D10:00:00.000 2026.10.09D10:00:00.000 2026.10.09D10:00:00.000 2026.10.09D10:00:00.000 2026.10.09D10:00:00.010;
             ack_time:(2026.10.09D10:00:00.002;2026.10.09D10:00:00.004;0Np;2026.10.09D10:00:00.001;2026.10.09D10:00:00.005);

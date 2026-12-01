@@ -9,6 +9,34 @@
     .qetl.job.stream.reset each `order_latency_events`order_latency_orders;
     {(` sv (.qetl.job.stream.namespace x),`now) set {[] .z.p}} each `order_latency_events`order_latency_orders;}
 
+/ What the tree-wide checks (tests/q/test_twins.q, test_replay_equivalence.q) read from a job's own suite. The twin takes the raw HDB
+/ columns, not the stream transform's inputs, so the equivalence is held by the live job and the worker over one set of rows,
+/ in the twins' test file.
+
+.qt.qpipe.job.order_latency_events.twin_renames:()!()
+.qt.qpipe.job.order_latency_events.twin_test:"tests/q/test_hdb_order_latency_backfill.q: the live job and the worker over one hour of reports, row for row"
+.qt.qpipe.job.order_latency_events.replay_excluded:"a bars job: its replay rules are the bars kind's, scripted there through exec_bars, crypto_book_1s and book_liquidity_1m; it adds no time rule of its own, and cuts on the plant's receipt time, which the kind refuses only when the window is already out"
+
+.qt.qpipe.job.order_latency_orders.twin_renames:()!()
+.qt.qpipe.job.order_latency_orders.twin_test:"tests/q/test_hdb_order_latency_backfill.q: the live job and the worker over one hour of orders, row for row"
+.qt.qpipe.job.order_latency_orders.replay_excluded:"a bars job: its replay rules are the bars kind's, scripted there through exec_bars, crypto_book_1s and book_liquidity_1m; it adds no time rule of its own, and cuts on the plant's receipt time, which the kind refuses only when the window is already out"
+
+/ What tests/q/test_job_output_contracts.q drives the job with: a batch of rows, and the day's end, which closes the hour.
+.qt.qpipe.job.order_latency_events.contract_driver:{[]
+    was:.qpipe.job.order_latency_events.now;
+    .qpipe.job.order_latency_events.now:{[] 2026.10.09D09:00:00};
+    .qpipe.job.order_latency_events.on_batch[`order_events;.qt.qpipe.transform.order_latency.fixture[]];
+    .qpipe.job.order_latency_events.on_endofday 2026.10.09;
+    .qpipe.job.order_latency_events.now:was;}
+
+/ What tests/q/test_job_output_contracts.q drives the job with: a batch of rows, and the day's end, which closes the hour.
+.qt.qpipe.job.order_latency_orders.contract_driver:{[]
+    was:.qpipe.job.order_latency_orders.now;
+    .qpipe.job.order_latency_orders.now:{[] 2026.10.09D09:00:00};
+    .qpipe.job.order_latency_orders.on_batch[`order_lifecycle;.qt.qpipe.transform.order_latency.lifecycle[]];
+    .qpipe.job.order_latency_orders.on_endofday 2026.10.09;
+    .qpipe.job.order_latency_orders.now:was;}
+
 / Ten valid latencies, ascending, one per bucket's edge case: 50us, 200us, 2ms, 3ms, 20ms, 30ms, 200ms, 2s, 15s, 90s.
 .qt.qpipe.transform.order_latency.ten:{[] 0D00:00:00.000050 0D00:00:00.000200 0D00:00:00.002 0D00:00:00.003 0D00:00:00.020 0D00:00:00.030 0D00:00:00.200 0D00:00:02 0D00:00:15 0D00:01:30}
 
@@ -243,3 +271,13 @@
     ack:ack where not null ack;
     .qunit.assertEquals[a`n_valid;count ack;"the orders with an ack are the valid ones"];
     .qunit.assertEquals[a`max_latency;last ack;"and the longest wait is the longest"]};
+
+.qt.qpipe.job.order_latency_events.test_the_contract_driver_publishes_the_jobs_bars:{[t]
+    .qt.fixture.dropcopy.ready `order_latency_events;
+    .qt.qpipe.job.order_latency_events.contract_driver[];
+    .qunit.assertEquals[count .qt.fixture.dropcopy.rows_of `order_latency;6;"the driver's batch is barred and published when the day ends"]};
+
+.qt.qpipe.job.order_latency_orders.test_the_contract_driver_publishes_the_jobs_bars:{[t]
+    .qt.fixture.dropcopy.ready `order_latency_orders;
+    .qt.qpipe.job.order_latency_orders.contract_driver[];
+    .qunit.assertEquals[count .qt.fixture.dropcopy.rows_of `order_latency;2;"the driver's batch is barred and published when the day ends"]};
