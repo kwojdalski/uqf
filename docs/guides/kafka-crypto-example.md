@@ -20,14 +20,11 @@ publisher with known data, and the checks.
   | [`...kafka_example.batch`](../../python/uqs/src/uqs/external/kafka_example/batch.py)                                                                                                                                                     | the deterministic batch: 24 valid trades and 5 deliberately invalid records                                    |
   | [`...kafka_example.verify`](../../python/uqs/src/uqs/external/kafka_example/verify.py), [`phases`](../../python/uqs/src/uqs/external/kafka_example/phases.py), [`refusals`](../../python/uqs/src/uqs/external/kafka_example/refusals.py) | the staged verifier                                                                                            |
 
-**Why a bundle and not a job in the tree.** `crypto_trade` exists to be
-demonstrated; the tree's plant tables are the production schema and should not
-grow a table for a demo. A [sidecar bundle](sidecar-bundles.md) adds a table, a
-mapping, topics and a job without editing the tree, and `sidecars/kafka_example`
-is the precedent. Everything it does is declared the way a production decoder is
-(`.qetl.kafka.topic.define` with `job` set, a `.qetl.transform` mapping verified
-by the test suite, a literal `outputs`), so lifting it into the tree is a file
-move.
+**Why a bundle and not a job in the tree.** The tree's plant tables are the
+production schema and should not grow a table for a demo. A [sidecar
+bundle](sidecar-bundles.md) adds a table, a mapping, topics and a job without
+editing the tree, and everything in it is declared the way a production decoder
+is, so lifting it into the tree is a file move.
 
 ## The data
 
@@ -179,26 +176,19 @@ and `verify denied` demonstrates exactly that.
 
 ### An unresolvable advertised hostname is reported once
 
-`librdkafka` retries a broker it cannot reach every second or so, and reports
-each retry through the error callback. Logging each was one `WARNING` a second,
-for as long as the problem lasted, burying the line that names the cause. The
-callback now classifies the error
+`librdkafka` retries an unreachable broker every second or so. The feed's error
+callback classifies each error
 ([`kafka_diagnostics.q`](../../src/etl/core/kafka_diagnostics.q)) and logs a
-*cause* - stage, endpoint and code - the first time it sees it:
+*cause* (stage, endpoint and code) the first time it sees it:
 
 ```
 ERROR|kafka|advertised stage failed: the broker's metadata sends clients to broker-unresolvable.invalid:43687, which this host cannot reach - the broker's advertised.listeners must name an address reachable from here (or the name must resolve, and the port be forwarded, through a tunnel) stage=`advertised kind=`connect endpoint="broker-unresolvable.invalid:43687" code=-193i error="broker-unresolvable.invalid:43687/1: Failed to resolve 'broker-unresolvable.invalid:43687': Name or service not known (after 1ms in state CONNECT)"
 ```
 
 Repeats are counted, not logged; the `all brokers are down` that follows is the
-same cause, not a second one; and when the stage recovers one `recovered` line
-says how many repeats were suppressed, so a *later* failure reports afresh. The
-verifier's `advertised` phase reproduces it against a real broker: 236 client
-errors in 12 seconds, one report.
-
-The text after `Failed to resolve` is the resolver's
-(`No address associated with hostname`, `Name or service not known`): it is the
-C library's, so it differs by host.
+same cause; when the stage recovers one `recovered` line says how many repeats
+were suppressed. The text after `Failed to resolve` is the C library's resolver,
+so it differs by host.
 
 ## SSH tunnels
 
@@ -222,9 +212,6 @@ SSH authenticates you to the jump host. It says nothing about Kafka: the broker
 still authenticates the client (SASL or TLS) and then authorises it, topic by
 topic and group by group, and a tunnel makes the client look like the jump
 host's network, not like a principal. A tunnel that is up is not a permission.
-
-This variant needs an SSH server and was not run here; the broker side of it
-(`--advertised-host localhost`) is the same code path the direct run uses.
 
 ## Groups
 
@@ -299,35 +286,14 @@ promise](../services/kafka.md#what-the-tickerplants-acknowledgement-does-and-doe
 What the ordering buys is the direction of the failure: a repeat is detectable
 and absorbed; a loss would not be.
 
-One more thing the example found. The segmented tickerplant traps an update that
-throws and logs `Bad message received` - the sender's `sync` still returns. The
-Python consumer used to send a dict, which the tickerplant's update chain
-rejected for every record while the consumer committed each offset. It now sends
-a list of columns in the contract's order (`kafka_streamer.publish_message`),
-and `verify rows_visible` is what would have caught it: **a committed offset and
-a returned publish are not rows in the RDB.**
-
-## What ran where
-
-Both consumers were run against a real broker. The Python one on a PeachQ stack
-(`stp1`, `rdb1`, `cryptotrades1`); the native one, `kafka_feed1` with `kfk`
-v1.6.6 on librdkafka 2.16.0, on a KDB-X stack on macOS:
-`verify all --feed native` (29 stages), the decoy bootstrap (one
-`advertised stage failed` ERROR for 1,105 client errors in a minute), and
-`--secure` as `nogroup` (one `group stage failed`) and as `notopic` (one
-`consume stage failed`).
-
-That run found three things the fake `kfk` could not. The readiness line was
-never logged (the timer trapped it with `.[f;();e]`, which never calls a niladic
-`f`). kfk.q's own log callback printed every librdkafka log line, ten `FAIL`
-lines a second beside the one ERROR; the feed now sends them to DEBUG
-(`.qetl.log.debug 1b` brings them back). And a group refusal arrives with no
-topic, which kfk.q hands to a no-op callback, so a feed with no group permission
-logged nothing at all; the feed now takes those messages too.
+The segmented tickerplant traps an update that throws and logs
+`Bad message received`, while the sender's `sync` still returns. So **a
+committed offset and a returned publish are not rows in the RDB**, and
+`verify rows_visible` is the check that they are. The consumer sends a list of
+columns in the contract's order (`kafka_streamer.publish_message`).
 
 `--uqs` is a command prefix and `--base-port` belongs after `uqs start`, so a
-stack on another base port needs a small wrapper that inserts it. The SSH-tunnel
-variant was not run.
+stack on another base port needs a small wrapper that inserts it.
 
 ## Cleaning up
 

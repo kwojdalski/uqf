@@ -1,14 +1,13 @@
-# Execution benchmarks: thirty-odd ways to judge a trade behind one call, and the jobs that publish them
+# Execution benchmarks
 
 A trade is cheap or dear only against something: the mid when it printed, the
-price when its order started, the volume-weighted price of the interval, the mid
-a minute later. This library puts every such benchmark behind **one contract**,
-a registry and one dispatcher, judges each trade at whatever level its
-information supports, and two jobs publish the result, with bounded twins that
-re-derive any day from the HDB and a daily job that fits the one model
-benchmark. The worked version, with its claims checked, is notebook 12
-([`12_execution_benchmarks.qnb`](../../scripts/examples/notebooks/12_execution_benchmarks.qnb));
-this page is the contract, the benchmarks, and the jobs.
+price when its order started, the interval's VWAP, the mid a minute later. Every
+such benchmark sits behind **one contract**, a registry and one dispatcher, and
+each trade is judged at the level its information supports. Two jobs publish the
+result, with bounded twins that re-derive any day from the HDB and a daily job
+that fits the one model benchmark. The worked version, with its claims checked,
+is notebook 12
+([`12_execution_benchmarks.qnb`](../../scripts/examples/notebooks/12_execution_benchmarks.qnb)).
 
 ## The contract: one function of trades, a market and parameters per benchmark
 
@@ -40,32 +39,24 @@ whatever the number of trades and whether or not the market holds anything.
 **The check order**, the same in every benchmark and in the volatility measures
 ([the volatility guide](volatility.md)):
 
-1. `t` is a table with the trade floor's columns, its sides, levels and
-   liquidity flags are in their vocabularies, `m` is `(::)` or a dictionary of
-   known tables, and the parameter names and types are right (`bench_params`);
-   the columns of an `m` table are required once the parameters are known, and
-   only of the tables the parameters leave read - `fixing` and `next_open` with
-   `source` `mid` need the book's columns and not the tape's, with `trade` the
-   tape's and not the book's;
-2. **every parameter's value** is checked (`bench_positive`, `bench_span`,
+1. `t`, `m` and the parameter names and types are checked (`bench_params`); the
+   columns of an `m` table are required once the parameters are known, and only
+   of the tables the parameters leave read (`fixing` and `next_open` with
+   `source` `mid` need the book's columns, with `trade` the tape's);
+2. every parameter's value is checked (`bench_positive`, `bench_span`,
    `bench_choice` and the benchmark's own rules);
 3. only then the null: no input, nothing in the window, a level the row does not
    carry;
 4. the value leaves through `bench_finish`, one float per row of `t`.
 
-**The message format.** Every refusal of a parameter reads
-`bench_<name>: param <k> <what is wrong>`, named after the benchmark the caller
-called - a fit function names itself
-(`bench_pretrade_cost_fit: param sigma ...`,
-`bench_pretrade_cost: param params lacks impact`). A whole-number parameter
-(`min_peers`, `slices`) takes an integral float as a numeric default takes any
-numeric type: `3f` is 3, `2.5` is refused.
+Every refusal of a parameter reads `bench_<name>: param <k> <what is wrong>`,
+named after the benchmark the caller called. A whole-number parameter
+(`min_peers`, `slices`) takes an integral float: `3f` is 3, `2.5` is refused.
 
-**Ties have no order.** "The latest book at or before the trade" is a time, and
-two books of one sym stamped the same instant on different venues have no order
-between them: either is the latest. A value read at such an instant can differ
-between a buffer and an HDB read, which hold the two in different orders; venue
-clocks put real books apart, but a fixture must too.
+**Ties have no order.** Two books of one sym stamped the same instant on
+different venues have no order between them, so a value read at such an instant
+can differ between a buffer and an HDB read. Fixtures must put venue clocks
+apart.
 
 **One sign.** A cost is positive when it went against the trader, whichever
 side. A benchmark of kind `price` returns a price, and
@@ -195,15 +186,13 @@ fill, the benchmark a market one.
 
 A benchmark that reads the market AFTER a trade (the reversion, up to a minute
 on) can be judged only once that minute has passed. One that reads the book AT
-the trade could be judged the moment the trade arrives - but a book stamped at
-the trade can arrive after the trade does, so "the moment it arrives" is a value
-that depends on which of the two the network delivered first, and a twin
-re-reading the HDB would not reproduce it. The horizon kind
-(`src/etl/core/horizon.q`) waits until the reference has caught up with the
-trade's horizon and then judges the trade against what the books say, so **a
-trade has the same values whenever it is judged**, live or from the HDB. One
-kind, one horizon (`.qpipe.transform.exec_benchmark.horizon[]`, the reversion's
-longest plus a second), every benchmark of the set published together.
+the trade cannot be judged on arrival either: a book stamped at the trade can
+arrive after it, and a twin re-reading the HDB would not reproduce the value.
+The horizon kind (`src/etl/core/horizon.q`) waits until the reference has caught
+up with the trade's horizon, so **a trade has the same values whenever it is
+judged**, live or from the HDB. One horizon
+(`.qpipe.transform.exec_benchmark.horizon[]`, the reversion's longest plus a
+second), every benchmark of the set published together.
 
 ### What the jobs do not publish, and why
 
@@ -291,16 +280,10 @@ memory is proportional to the trades and never to the books. A window is
 complete only through the instant the books reach less the reversion's furthest
 horizon.
 
-`tests/q/test_hdb_exec_benchmark_trades_backfill.q` and
-`test_hdb_exec_benchmark_fills_backfill.q` run the live job and the twin over
-one scenario and require the same rows, row for row. They differ in one way on
-purpose: a trade the live job expired because its books never arrived is judged
-by a twin if the HDB has them.
-
-Horizon jobs do not replay (their pending trades are not rebuilt after a
-restart: `ephemeral` in each declaration says so), so none is scripted in
-`tests/q/test_replay_equivalence.q`, whose own test holds that the kind has no
-replay.
+The live job and its twin are tested over one scenario and must give the same
+rows, except that a trade the live job expired because its books never arrived
+is judged by a twin if the HDB has them. Horizon jobs do not replay (`ephemeral`
+in each declaration): their pending trades are not rebuilt after a restart.
 
 ## Removing it
 

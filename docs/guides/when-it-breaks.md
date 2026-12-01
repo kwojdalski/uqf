@@ -1,9 +1,7 @@
 # When it breaks
 
-Two failures happen often enough to walk through end to end: a backfill that
-fails partway through its range, and a streaming job that dies. Each section
-goes from "something is wrong" to "it is fixed", with the command for every
-step. What each log line means is in
+Two failures happen often enough to walk through: a backfill that fails partway
+through its range, and a streaming job that dies. What each log line means is in
 [`logs.md`](logs.md#where-a-process-stopped); this page is the order to read
 things in.
 
@@ -24,17 +22,13 @@ and the same command again does the rest) or `failed`.
 
 The process also told whoever started it:
 
-- the backfill process exits non-zero (`partial` and `failed` both count as
-  failures). `uqs job backfill` itself returns as soon as torq.sh has started
-  the process, so its exit code says only whether the process started. With
-  `--wait` it follows the run to its outcome and exits with that: 0 for
-  `completed` or `idle`, 1 for `failed`, `partial`, a refusal or a process that
-  died, 4 for `stopped`, and - with `--attachment` - 3 for rows written and
-  covered that a reader has not reloaded, which running the same command again
-  retries. That includes a process that died before it recorded anything, for
-  example while loading the tree: once it has had 30 seconds to start and is no
-  longer running, the wait ends and points at `uqs logs`. Use `--wait` in a
-  script or a scheduler;
+- the backfill process exits non-zero (`partial` and `failed` both count).
+  `uqs job backfill` itself returns as soon as torq.sh has started the process,
+  so its exit code says only whether it started. **`--wait`** follows the run to
+  its outcome and exits with that (`uqs job backfill --help` lists the codes):
+  use it in a script or a scheduler. A process that died before recording
+  anything, for example while loading the tree, ends the wait after 30 seconds
+  and points at `uqs logs`;
 - the Airflow sensor fails the task with q's error;
 - the browser's **Backfills** view shows **Failure**.
 
@@ -84,25 +78,21 @@ uqs query hdb_fx_markouts_backfill1 ".qetl.log.queries 0b"   # off again
 ```
 
 `uqs job backfill --trace` and `uqs restart <procname> --trace` start the
-process with it on (and with the TRACE lines above). Every query the framework
-runs - a source's fetch, a read of a partition, a request through the gateway -
-logs one INFO line when it is done, with the query as qSQL, where it ran, the
-rows it returned and the milliseconds it took:
+process with it on. Every query the framework runs (a source's fetch, a read of
+a partition, a request through the gateway) logs one INFO line when it is done,
+with the query as qSQL, where it ran, the rows it returned and the milliseconds
+it took:
 
 ```
 2026.10.09D10:00:03.114|INFO|source|query transport=`ipc request=3 qsql_form=`qsql qsql="select from trade where sym in `EURUSD`GBPUSD,time>2026.10.09D10:00:00.000000000" target=`hdb1 rows=120 ms=14
 ```
 
-`qsql_form` says how it was spelt: `qsql` is a query you can paste into q and
-run; `call` is the same query as a functional `?[...]`; `tree` is the whole
-parse tree, used when the query cannot be written as qSQL - an argument with no
-literal (an empty list, a general list, a table) stands in it as its value,
-never as a parameter's name; `lambda` is the function's text and its arguments,
-for a body that is more than one statement; a request to the gateway is
-described rather than rendered. The text is never cut. The target is the name of
-the process the query was sent to - never a handle, a host and port, a user or a
-password. A query that throws logs `query failed` with the error and still
-throws. With the switch off the framework does not render a query at all.
+`qsql_form` says how it was spelt: `qsql` pastes into q and runs; `call` is the
+same as a functional `?[...]`; `tree` is the parse tree, for a query qSQL cannot
+express; `lambda` is the function's text and arguments; a gateway request is
+described rather than rendered. The text is never cut, and the target is a
+process name, never a handle, host, user or password. A query that throws logs
+`query failed` and still throws. With the switch off no query is rendered.
 
 ### 3. Fix the cause, then re-run the same command
 
