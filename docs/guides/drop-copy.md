@@ -1,0 +1,93 @@
+# Recording drop copy and reading the lifecycle
+
+`crypto_trades` holds our fills. It holds no acknowledgement, cancel, replace or
+reject, and no link from a child order to its parent. A venue's FIX drop copy
+carries all of those, and this tree records it in two tables: `order_events`,
+one row per ExecutionReport, and `order_lifecycle`, one row per child order
+built from it. Crypto comes first; the parser and the tag map are not crypto's.
+
+## The pieces
+
+  | Process                         | Does                                                                                                                |
+  | ---                             | ---                                                                                                                 |
+  | `kafka_feed1`                   | consumes the venue's drop-copy topic (`uqf.dropcopy.crypto`) onto `kafka_message`                                   |
+  | `dropcopy_file_feed1`           | tails a FIX log named by `UQF_DROPCOPY_FILE` onto `kafka_message` (`uqf.dropcopy.file`)                             |
+  | `dropcopy_synth1`               | a synthetic drop copy priced off `crypto_book` (`uqf.dropcopy.synthetic`), for a demo and for tests                 |
+  | `dropcopy_decoder1`             | reads those three topics and publishes `order_events`; what it cannot read goes to `kafka_dead_letter`              |
+  | `order_lifecycle1`              | builds `order_lifecycle` from `order_events`                                                                        |
+  | `hdb_order_events_backfill1`    | rebuilds `order_events` from the HDB's `kafka_message`, with the decoder's own code                                 |
+  | `hdb_order_lifecycle_backfill1` | rebuilds `order_lifecycle` from the HDB's `order_events`, a day at a time, with the live job's state machine        |
+
+None starts with the stack. A live FIX session (logon, sequence numbers) is not
+part of this: the input is a topic or a log, not a session.
+
+## Run it on the synthetic source
+
+The synthetic source needs `crypto_book`, so start the crypto profile first.
+
+```
+uqs start --profile crypto
+uqs start dropcopy_decoder1 dropcopy_synth1 order_lifecycle1
+```
+
+Every `every`-th book update opens a parent order, sliced into four children
+that take five courses between them: filled, part-filled then canceled, replaced
+then filled, rejected, canceled with nothing filled. Each report is a FIX
+message, and the fills' ExecIDs are what `crypto_trades.exchange_fill_id` would
+hold, so the two reconcile.
+
+## Reading it
+
+`order_events` is one row per report. `exec_type` and `ord_status` are words,
+`side` is +1/-1, `parent_id` is the tag the venue's dialect names, and a tag the
+message did not carry is null, never a default. `topic`, `partition` and
+`offset` name the Kafka record: the offsets of a topic run without a gap, so a
+jump is a lost message.
+
+```q
+select time, exec_type, cum_qty, leaves_qty from order_events where cl_ord_id like "C0-2*"
+```
+
+`order_lifecycle` is one row per order, published when it ends and, at the end
+of each day, once more for every order still working (`final_status` open, no
+`done_time`). An order that spans days therefore has an open row each day and
+one terminal row: read the latest per `(venue, cl_ord_id)`. `cl_ord_id` is the
+order's first ClOrdID, whatever it was replaced by; `fill_ids` are the ExecIDs
+of its fills, comma joined.
+
+```q
+select by venue, cl_ord_id from order_lifecycle where parent_id like "P0000*"
+.qf.exec.parent_rollup select from order_lifecycle
+```
+
+`.qf.exec.parent_rollup` gives one row per parent: children by how they ended,
+the quantity asked and filled, and the VWAP of the fills.
+
+## A bad message does not stop the feed
+
+A message with a bad checksum or length, a missing required tag or an unknown
+ExecType is refused by name (`fix: bad_checksum: ...`), counted in
+`.qetl.fix.counts`, logged once, and sent to `kafka_dead_letter` with the
+message exactly as received. The next record is read.
+
+An illegal transition in an order's story is never repaired either. A fill after
+a cancel, CumQty going down, fills that do not add up to CumQty, a repeated
+ExecID: each is logged with the order and the report, counted by name in
+`.qpipe.job.order_lifecycle.violations`, and counted on the order's own row in
+`violations` when the order has not yet ended.
+
+## Another venue's dialect
+
+The tag map is data. A venue that puts the parent's id in tag 9000, say,
+declares a dialect over the default and names it as the topic's `format`; no
+code changes (`src/etl/core/fix_dialect.q`).
+
+## Refilling
+
+`uqs job gaps dropcopy_decoder --from .. --to ..` (and `order_lifecycle`) names
+the windows to refill, and the two twins above refill them. They are held to the
+live jobs row for row by `tests/q/test_hdb_order_events_backfill.q` and
+`tests/q/test_hdb_order_lifecycle_backfill.q`. The lifecycle twin is cut to
+whole days and is told its window by its reports, so a day with no report gets
+no open snapshot from it, where the live job would publish one; an order working
+for longer than seven days before the window is not known to it.

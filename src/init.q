@@ -93,6 +93,7 @@
 \l src/execution/benchmarks_fill.q
 \l src/execution/benchmarks_parent.q
 \l src/execution/benchmarks_shortfall.q
+\l src/execution/parent_rollup.q
 \l src/market_data/volatility.q
 \l src/market_data/volatility_realised.q
 \l src/market_data/volatility_range.q

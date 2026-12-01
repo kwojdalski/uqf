@@ -31,6 +31,7 @@
 / see src/etl/init.q for why the order matters and is not obvious.
 \l src/etl/init.q
 \l tests/lib/etl_test_doubles.q
+\l tests/lib/dropcopy_fixture.q
 \l tests/q/reference_worker.q
 
 \l scripts/dev/coverage.q

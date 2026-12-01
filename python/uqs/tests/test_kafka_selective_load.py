@@ -34,6 +34,16 @@ SIDE_JOB = (
 )
 
 
+#: The topics the tree itself declares: the client trade topic, and the drop-copy topics
+#: (a Kafka topic, a tailed log, the synthetic source) the one decoder dropcopy_decoder owns.
+TREE_TOPICS = {
+    "uqf.client.flow": "kafka_flow",
+    "uqf.dropcopy.crypto": "dropcopy_decoder",
+    "uqf.dropcopy.file": "dropcopy_decoder",
+    "uqf.dropcopy.synthetic": "dropcopy_decoder",
+}
+
+
 @pytest.fixture(scope="module")
 def plan() -> load_plan.LoadPlan:
     return load_plan.load_plan(REPO)
@@ -55,7 +65,7 @@ def test_a_topic_declaration_pulls_in_the_transform_it_maps_through():
 
 
 def test_every_topic_is_claimed_by_the_job_whose_file_declares_it(plan):
-    assert plan.topics == {"uqf.client.flow": "kafka_flow"}
+    assert plan.topics == TREE_TOPICS
     extra = {"src/etl/transforms/zz_map.q": SIDE_MAP, "src/etl/streaming/zz_decoder.q": SIDE_JOB}
     assert load_plan.load_plan(REPO, extra).topics["zz.topic"] == "zz_decoder"
     assert '.qetl.load.topics[`$"uqf.client.flow"]:`kafka_flow' in load_plan.render(plan)
@@ -75,10 +85,7 @@ def test_the_example_bundle_adds_a_topic_and_a_process_without_touching_the_tree
     with_bundle = load_plan.load_plan(REPO, {rel: text})
     # its mapping, topic and job are one file, so its process loads that file alone
     assert with_bundle.select(["examplequotes1"]) == [rel]
-    assert with_bundle.topics == {
-        "uqf.client.flow": "kafka_flow",
-        "example.quotes": "example_quotes_decoder",
-    }
+    assert with_bundle.topics == {**TREE_TOPICS, "example.quotes": "example_quotes_decoder"}
     # and no other process's closure changes
     for proc in plan.procs:
         assert with_bundle.for_proc(proc) == plan.for_proc(proc), proc

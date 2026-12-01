@@ -1,0 +1,116 @@
+/ test_hdb_order_events_backfill.q - the order_events twin (.qt.qpipe.job.hdb_order_events_backfill, #3091).
+/ .
+/ The property a twin is held to: the live job and the batch agree ROW FOR ROW on the same records. Here the records
+/ are the synthetic source's own, with the awkward ones added - a message that is not FIX, a bad checksum, a
+/ redelivery, a record of another job's topic - because those are where a decoder and its twin part company: the
+/ live job drops a redelivery by its marks and the batch by its coordinates, and both must dead-letter, not write,
+/ what cannot be read.
+
+.qt.qpipe.job.hdb_order_events_backfill.beforeNamespace_status_dir:{[]
+    setenv[`UQF_STATUS_DIR;"build/test-status"];
+    system"mkdir -p build/test-status";}
+.qt.qpipe.job.hdb_order_events_backfill.afterNamespace_restore:{[] .qt.fixture.dropcopy.restore[];}
+
+/ Every column but the plant's own stamp, sorted by the record's coordinates.
+.qt.qpipe.job.hdb_order_events_backfill.same_rows:{[rows] `topic`partition`offset xasc (cols[rows] except `time)#rows}
+
+/ The records with some of the awkward ones added.
+.qt.qpipe.job.hdb_order_events_backfill.awkward:{[]
+    env:.qt.fixture.dropcopy.messages 2;
+    n:count env;
+    junk:update offset:offset+n, payload:enlist "not a fix message" from 1#env;
+    bad:update offset:offset+n+1, payload:ssr[;"|10=";"|10=9"] each payload from 1#env;
+    other:update topic:`uqf.client.flow, offset:offset+n+2 from 1#env;
+    again:env 3 4;
+    env,junk,bad,other,again}
+
+.qt.qpipe.job.hdb_order_events_backfill.test_the_batch_agrees_with_the_live_job_row_for_row:{[t]
+    env:.qt.qpipe.job.hdb_order_events_backfill.awkward[];
+    live:(.qt.fixture.dropcopy.decode env)`events;
+    batch:.qpipe.job.hdb_order_events_backfill.rebuild env;
+    .qunit.assertEquals[count live;count[env]-5;"the live job reads every record but the junk, the bad one, the other topic's and the two repeats"];
+    .qunit.assertEquals[.qt.qpipe.job.hdb_order_events_backfill.same_rows batch;.qt.qpipe.job.hdb_order_events_backfill.same_rows live;"the twin's rows are the live job's, column for column"]};
+
+.qt.qpipe.job.hdb_order_events_backfill.test_the_twin_gives_the_live_series_over_an_hour_row_for_row:{[t]
+    env:.qt.qpipe.job.hdb_order_events_backfill.awkward[];
+    live:(.qt.fixture.dropcopy.decode env)`events;
+    .qunit.assertEquals[.qt.qpipe.job.hdb_order_events_backfill.same_rows .qpipe.job.hdb_order_events_backfill.rebuild env;.qt.qpipe.job.hdb_order_events_backfill.same_rows live;"live equals batch (the name is the one test_twins.q looks for; the series here is the decoded rows)"]};
+
+.qt.qpipe.job.hdb_order_events_backfill.test_the_rows_carry_the_records_receipt_time:{[t]
+    env:.qt.fixture.dropcopy.messages 1;
+    batch:.qpipe.job.hdb_order_events_backfill.rebuild env;
+    .qunit.assertEquals[batch`time;env`time;"`time` is the record's own stamp, in the record's order"];
+    .qunit.assertEquals[cols batch;cols .qetl.plant.shape `order_events;"in order_events' columns"]};
+
+.qt.qpipe.job.hdb_order_events_backfill.test_a_window_with_nothing_to_decode_is_empty_not_an_error:{[t]
+    shape:.qetl.plant.shape `order_events;
+    .qunit.assertEquals[.qpipe.job.hdb_order_events_backfill.rebuild 0#.qpipe.source.hdb_dropcopy_message.fixture[];shape;"no records"];
+    other:update topic:`uqf.client.flow from .qpipe.source.hdb_dropcopy_message.fixture[];
+    .qunit.assertEquals[.qpipe.job.hdb_order_events_backfill.rebuild other;shape;"only another job's topic"];
+    junk:update payload:count[.qpipe.source.hdb_dropcopy_message.fixture[]]#enlist "x" from .qpipe.source.hdb_dropcopy_message.fixture[];
+    .qunit.assertEquals[.qpipe.job.hdb_order_events_backfill.rebuild junk;shape;"only records that cannot be read"]};
+
+/ --- the worker, on its fixture ------------------------------------------
+
+.qt.qpipe.job.hdb_order_events_backfill.spec_for:{[from_ts;to_ts] `source_version`range_from`range_to!(`v1;from_ts;to_ts)}
+
+.qt.qpipe.job.hdb_order_events_backfill.setUp_fresh:{[]
+    .qt.support.reset_coverage_ledger[];
+    .qetl.cfg.reset[];
+    .qetl.cfg.set_layers[(enlist `on_conflict)!enlist "replace";()!();()!()];
+    setenv[`UQF_DRY_RUN;""];
+    setenv[`UQF_SOURCE_CRED_HDB_DROPCOPY_MESSAGE;""];
+    .qetl.job.bounded.state.release_lock `hdb_order_events_backfill;
+    .qetl.job.bounded.state.clear_checkpoint `hdb_order_events_backfill;
+    `order_events set 0#.qetl.plant.shape `order_events;}
+
+.qt.qpipe.job.hdb_order_events_backfill.tearDown_release:{[]
+    .qpipe.job.hdb_order_events_backfill.cleanup[];
+    .qetl.cfg.set_layers[()!();()!();()!()];
+    delete order_events from `.;}
+
+.qt.qpipe.job.hdb_order_events_backfill.test_the_worker_writes_the_fixtures_rows_and_a_second_run_replaces_them:{[t]
+    .qpipe.job.hdb_order_events_backfill.init .qt.qpipe.job.hdb_order_events_backfill.spec_for[2026.10.09D00:00;2026.10.10D00:00];
+    r:.qpipe.job.hdb_order_events_backfill.run[];
+    .qunit.assertEquals[(r`state;count order_events);(`completed;3);"three records decode: a new order, its fill, a reject"];
+    .qunit.assertEquals[order_events`exec_id;("E1";"E2";"E3");"in the order they were received"];
+    .qetl.job.bounded.state.clear_checkpoint `hdb_order_events_backfill;
+    .qetl.job.bounded.state.release_lock `hdb_order_events_backfill;
+    .qt.support.reset_coverage_ledger[];
+    .qpipe.job.hdb_order_events_backfill.init .qt.qpipe.job.hdb_order_events_backfill.spec_for[2026.10.09D00:00;2026.10.10D00:00];
+    .qpipe.job.hdb_order_events_backfill.run[];
+    .qunit.assertEquals[count order_events;3;"writing the window again replaces its rows, it does not add to them"]};
+
+.qt.qpipe.job.hdb_order_events_backfill.test_the_worker_is_the_decoders_twin_keyed_by_the_records_coordinates:{[t]
+    d:.qetl.job.bounded.def `hdb_order_events_backfill;
+    .qunit.assertEquals[(d`twin_of;d`dataset;d`target_key);(`dropcopy_decoder;`order_events;`topic`partition`offset);"declared as the decoder's twin, keyed by (topic;partition;offset)"]};
+
+/ --- the source's query, against a stand-in HDB -----------------------------
+
+.qt.qpipe.job.hdb_order_events_backfill.sent:()
+
+/ A handle that runs each query here, recording what it was sent.
+.qt.qpipe.job.hdb_order_events_backfill.hdb:{[msg] .qt.qpipe.job.hdb_order_events_backfill.sent,:enlist 1_msg; value msg}
+
+/ Run f with the HDB's kafka_message in place, date-partitioned, and put back what was there.
+.qt.qpipe.job.hdb_order_events_backfill.with_kafka_message:{[tbl;f]
+    had:$[`kafka_message in key `.; (1b;get `kafka_message); (0b;::)];
+    `kafka_message set tbl;
+    r:@[f;::;{[e] `threw,e}];
+    $[first had; `kafka_message set last had; ![`.;();0b;enlist `kafka_message]];
+    r}
+
+.qt.qpipe.job.hdb_order_events_backfill.test_a_window_reads_the_drop_copy_records_half_open_on_time:{[t]
+    fx:.qpipe.source.hdb_dropcopy_message.fixture[];
+    both:fx,update topic:`uqf.client.flow from 1#fx;
+    tbl:update date:`date$time, msg_key:count[both]#enlist "" from both;
+    r:.qt.qpipe.job.hdb_order_events_backfill.with_kafka_message[tbl;{.qpipe.source.hdb_dropcopy_message.query[.qt.qpipe.job.hdb_order_events_backfill.hdb;2026.10.09D10:00:00.103000000;2026.10.09D10:00:02.002000000]}];
+    .qunit.assertEquals[r`time;(.qpipe.source.hdb_dropcopy_message.fixture[])[`time] 0 1 2 3 4;"the window's records, the lower bound in and the upper out"];
+    .qunit.assertFalse[`uqf.client.flow in r`topic;"and only drop-copy topics"];
+    .qunit.assertEquals[cols r;.qpipe.source.hdb_dropcopy_message.columns;"the columns the source declares"]};
+
+.qt.qpipe.job.hdb_order_events_backfill.test_the_live_inputs_satisfy_the_contract_as_the_fixture_does:{[t]
+    fx:.qpipe.source.hdb_dropcopy_message.fixture[];
+    r:.qt.qpipe.job.hdb_order_events_backfill.with_kafka_message[update date:`date$time, msg_key:count[fx]#enlist "" from fx;{.qpipe.source.hdb_dropcopy_message.query[.qt.qpipe.job.hdb_order_events_backfill.hdb;2026.10.09D00:00;2026.10.10D00:00]}];
+    .qunit.assertTrue[.qetl.source.validate[`hdb_dropcopy_message;r];"the query's rows are the source's declared columns and types"];
+    .qunit.assertEquals[r;fx;"and, over the fixture's day, the fixture"]};

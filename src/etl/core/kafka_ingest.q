@@ -290,7 +290,7 @@
 .qetl.kafka.decode_topic:{[t;rows]
     d:.qetl.kafka.topic.def t;
     inp:.qetl.kafka.topic.input_of["decode";d`mapping];
-    schema:inp`schema;
+    schema:.qetl.kafka.topic.refine[d`output;inp`schema];
     dec:.qetl.kafka.decoders d`format;
     out:.qetl.plant.published d`output;
     res:{[dec;schema;p] .qetl.kafka.try[dec;(schema;p)]}[dec;schema] each rows`payload;

@@ -1,0 +1,215 @@
+/ fix_dialect.q - what a FIX ExecutionReport means (.qetl.fix.dialect, #3091): the
+/ declared map from tags to columns, and the decoder that plugs it into the
+/ Kafka ingest as a wire format (core/kafka_topics.q's `.qetl.kafka.decoders`).
+/ .
+/ A DIALECT IS DATA. One venue spells the parent order's id in tag 583, another
+/ in 9000; one reports a trade as ExecType 1, another as F. That is a different
+/ declaration, not different code:
+/ .
+/   tags         column -> its tag, for the columns of the plant's order_events
+/   parent_tag   the tag the parent order's id travels in (a configured tag: FIX
+/                has none that every venue uses). It becomes the parent_id column
+/   msg_type     the MsgType (35) the dialect reads; an ExecutionReport is "8"
+/   required     the columns whose tag a message must carry; absent, it is refused
+/   exec_types, statuses, sides   the text of tag 150, 39 and 54 -> the symbol
+/                or +1/-1 the plant holds
+/ .
+/ THE DECODER reads a message through fix.q's checks, then only the tags the
+/ dialect maps: a tag the message did not carry is a null or empty cell, never a
+/ default; a value that is not what its column holds (an unknown ExecType, a
+/ number that is not one, a timestamp that is not a UTCTimestamp) is refused,
+/ not coerced. A message refused by the decoder is COUNTED
+/ (.qetl.fix.counts) and LOGGED once, with its refusal's name, and the error is
+/ re-raised so the ingest dead-letters the record and the feed goes on.
+/ .
+/ THE REFUSALS fix.q lists, and: not_execution_report (35 is not the dialect's),
+/ missing_required (a required tag is absent or empty) and bad_value.
+
+\d .
+
+/ dialect name -> its declaration, each stored enlisted (the registry idiom).
+.qetl.fix.dialects:(`symbol$())!()
+
+/ How many messages each dialect's decoder has accepted, and refused by name since the process started.
+/ Keys are `accepted and each refusal's name; a test or a monitor reads it.
+.qetl.fix.counts:(`symbol$())!`long$()
+
+/ The keys a dialect declaration takes.
+.qetl.fix.dialect.keys:`tags`parent_tag`msg_type`required`exec_types`statuses`sides
+
+/ Which dialect key holds the value map of each column that has one.
+.qetl.fix.dialect.mapped:`exec_type`ord_status`side!`exec_types`statuses`sides
+
+/ Declare a FIX dialect and register it as a Kafka wire format of the same name.
+/ @param name the dialect's name, a symbol; also the `format` a topic names
+/ @param decl dict of tags (column -> tag), parent_tag, msg_type, required, exec_types, statuses and sides
+/ @return the name
+/ @throws error naming a missing or unknown key, a tag that is not a positive long, or a required column with no tag
+/ @eg .qetl.fix.dialect.define[`fix;.qetl.fix.dialect.get `fix]
+.qetl.fix.dialect.define:{[name;decl]
+    who:"define: FIX dialect ",string name;
+    if[not -11h=type name; '"define: a FIX dialect is named by a symbol"];
+    if[not 99h=type decl; 'who,"'s declaration must be a dictionary"];
+    .qetl.declared.refuse_unknown[who;"a FIX dialect";decl;.qetl.fix.dialect.keys];
+    if[count miss:.qetl.fix.dialect.keys except key decl; 'who," is missing ",", " sv string miss];
+    if[not (99h=type decl`tags) and 7h=type value decl`tags; 'who,"'s tags must map each column to a long tag"];
+    if[not (-7h=type decl`parent_tag) and 0<decl`parent_tag; 'who,"'s parent_tag must be a positive long"];
+    if[not 10h=type decl`msg_type; 'who,"'s msg_type must be a string"];
+    d:decl;
+    d[`tags]:(decl`tags),(enlist `parent_id)!enlist decl`parent_tag;
+    if[0>=min value d`tags; 'who,"'s tags must be positive"];
+    if[count lost:(decl`required) except key d`tags; 'who," requires ",(", " sv string lost),", which have no tag"];
+    .qetl.fix.dialects[name]:enlist d;
+    .qetl.kafka.decoders[name]:.qetl.fix.decode[name];
+    name}
+
+/ The declaration of a dialect.
+/ @param name the dialect
+/ @return its declaration dict
+/ @throws error naming the dialect and the known ones
+/ @eg (.qetl.fix.dialect.get `fix)`msg_type  ->  enlist "8"
+.qetl.fix.dialect.get:{[name]
+    if[not name in key .qetl.fix.dialects;
+        '"fix: dialect ",string[name]," is not declared - declared: ",", " sv string key .qetl.fix.dialects];
+    first .qetl.fix.dialects name}
+
+/ Private: the empty cell of a column type.
+/ @private
+.qetl.fix.nulls:"psjfC"!(0Np;`;0N;0n;"")
+
+/ Private: a refusal of a value, naming the tag.
+/ @private
+.qetl.fix.bad_value:{[tag;raw;why] '.qetl.fix.refusal[`bad_value;"tag ",string[tag],"=",(.qetl.fix.shown raw)," ",why]}
+
+/ A FIX UTCTimestamp (YYYYMMDD-HH:MM:SS, with .sss to .sssssssss) as a timestamp.
+/ @param tag the tag it came from, for the refusal
+/ @param raw the text
+/ @return a timestamp
+/ @throws bad_value when it is not a UTCTimestamp
+/ @eg .qetl.fix.timestamp[60;"20261001-10:00:00.123"]  ->  2026.10.01D10:00:00.123000000
+.qetl.fix.timestamp:{[tag;raw]
+    ok:(count[raw] in 17 21 24 27) and ("-"=raw 8) and all (8#raw) in "0123456789";
+    d:$[ok; "D"$8#raw; 0Nd];
+    t:$[ok; "N"$9_raw; 0Nn];
+    if[(null d) or null t; .qetl.fix.bad_value[tag;raw;"is not a UTCTimestamp (YYYYMMDD-HH:MM:SS[.fff])"]];
+    (`timestamp$d)+t}
+
+/ Private: one column's cell, from its tag's text.
+/ @private
+.qetl.fix.value:{[spec;col;t;tag;raw]
+    if[0=count raw; :.qetl.fix.nulls t];
+    if[col in key .qetl.fix.dialect.mapped;
+        m:spec .qetl.fix.dialect.mapped col;
+        if[not (k:`$raw) in key m; .qetl.fix.bad_value[tag;raw;"is not one of ",", " sv string key m]];
+        :m k];
+    if[t="C"; :raw];
+    if[t="s"; :`$raw];
+    if[t="p"; :.qetl.fix.timestamp[tag;raw]];
+    if[t="j"; v:"J"$raw; if[null v; .qetl.fix.bad_value[tag;raw;"is not a whole number"]]; :v];
+    if[t="f"; v:"F"$raw; if[(null v) or 0w=abs v; .qetl.fix.bad_value[tag;raw;"is not a finite number"]]; :v];
+    '"fix: column ",string[col]," has the type ",(string t)," which a FIX field cannot be read as"}
+
+/ The text of a tag in a parsed message, empty when absent.
+/ @private
+.qetl.fix.text:{[d;tag] $[tag in key d; d tag; ""]}
+
+/ Read one ExecutionReport as the cells of the columns asked for.
+/ @param name the dialect
+/ @param schema dict column -> its type character (p s j f or C), in the cells' order
+/ @param msg the message text
+/ @return the cells, in the schema's order
+/ @throws a refusal naming what is wrong (fix.q's, not_execution_report, missing_required or bad_value), or an error naming a column the dialect maps no tag for
+/ @eg first .qetl.fix.row[`fix;(enlist `sym)!enlist "s";.qetl.fix.encode[`fix;"|";`source_time`sym`order_id`cl_ord_id`exec_id`exec_type`ord_status`side!(2026.10.09D10:00:00;`BTC;"V1";"C1";"E1";`new;`new;1j)]]  ->  `BTC
+.qetl.fix.row:{[name;schema;msg]
+    spec:.qetl.fix.dialect.get name;
+    tags:spec`tags;
+    wanted:key schema;
+    if[count lost:wanted except key tags; '"fix: dialect ",string[name]," maps no tag for column(s) ",", " sv string lost];
+    d:.qetl.fix.parse msg;
+    if[not (spec`msg_type)~.qetl.fix.text[d;35];
+        '.qetl.fix.refusal[`not_execution_report;"MsgType (35) is ",.qetl.fix.text[d;35]," - this dialect reads ",spec`msg_type]];
+    if[count gone:(spec`required) where 0=count each .qetl.fix.text[d;] each tags spec`required;
+        '.qetl.fix.refusal[`missing_required;"no value for ",", " sv {string[y]," (",string[x],")"}'[tags gone;gone]]];
+    .qetl.fix.value[spec]'[wanted;value schema;tags wanted;.qetl.fix.text[d;] each tags wanted]}
+
+/ Private: count a decoder outcome by name.
+/ @private
+.qetl.fix.tally:{[outcome] .qetl.fix.counts[outcome]:1+0^.qetl.fix.counts outcome;}
+
+/ Decode one record's payload for the Kafka ingest: the cells of the schema, or a refusal that is counted and logged.
+/ .
+/ The refusal is raised again after it is counted, so the ingest dead-letters the record with the
+/ refusal's text as its detail; nothing here decides what happens to a refused record.
+/ @param name the dialect
+/ @param schema dict column -> type character
+/ @param payload the record's payload, a FIX message
+/ @return the cells in the schema's order
+/ @throws the refusal
+/ @eg .qetl.fix.decode[`fix;(enlist `sym)!enlist "s";.qetl.fix.encode[`fix;"|";`source_time`sym`order_id`cl_ord_id`exec_id`exec_type`ord_status`side!(2026.10.09D10:00:00;`BTC;"V1";"C1";"E1";`new;`new;1j)]]  ->  enlist `BTC
+.qetl.fix.decode:{[name;schema;payload]
+    r:.[{[n;s;p] (1b;.qetl.fix.row[n;s;p])};(name;schema;payload);{(0b;x)}];
+    if[not first r;
+        err:last r;
+        why:.qetl.fix.refusal_name err;
+        .qetl.fix.tally why;
+        .qetl.log.ch.warn[`source;"fix message refused";`dialect`reason`detail!(name;why;(160&count err)#err)];
+        'err];
+    .qetl.fix.tally `accepted;
+    last r}
+
+
+/ Private: a number as FIX writes it - no exponent, no trailing zeros.
+/ @private
+.qetl.fix.number:{[x]
+    r:.Q.f[10;x];
+    r:(1+last where not r="0")#r;
+    $["."=last r; -1_r; r]}
+
+/ Private: whether a cell is null, or an empty string.
+/ @private
+.qetl.fix.empty:{[v] $[10h=type v; 0=count v; null v]}
+
+/ Private: the text of one cell, the inverse of .qetl.fix.value.
+/ @private
+.qetl.fix.render:{[spec;col;v]
+    if[col in key .qetl.fix.dialect.mapped;
+        m:spec .qetl.fix.dialect.mapped col;
+        :string first key[m] where value[m]=v];
+    if[-12h=type v; :(ssr[string `date$v;".";""]),"-",string `time$v];
+    if[-9h=type v; :.qetl.fix.number v];
+    if[-7h=type v; :string v];
+    if[-11h=type v; :string v];
+    v}
+
+/ Write an ExecutionReport as a FIX message: the inverse of row.
+/ .
+/ A cell that is null or empty is left out - the message carries only what is known, as a venue's does -
+/ so decoding it gives the same null back. Timestamps are written to the millisecond.
+/ @param name the dialect
+/ @param sep the separator, SOH or a pipe
+/ @param row dict of column -> value, any of the dialect's columns
+/ @return the message
+/ @throws error naming a column the dialect maps no tag for
+/ @eg .qetl.fix.encode[`fix;"|";`sym`side!(`BTC;1j)]  ->  "8=FIX.4.4|9=17|35=8|55=BTC|54=1|10=055|"
+.qetl.fix.encode:{[name;sep;row]
+    spec:.qetl.fix.dialect.get name;
+    tags:spec`tags;
+    if[count lost:(key row) except key tags; '"fix: dialect ",string[name]," maps no tag for column(s) ",", " sv string lost];
+    known:where not .qetl.fix.empty each value row;
+    cs:(key row) known;
+    vals:.qetl.fix.render[spec]'[cs;value[row] known];
+    (.qetl.fix.build[sep;"FIX.4.4";35j,tags cs;(enlist spec`msg_type),vals])}
+
+/ The default dialect: FIX 4.4 ExecutionReports, with the parent order's id in tag 583 (ClOrdLinkID).
+/ A venue that puts it elsewhere declares its own dialect over this one.
+.qetl.fix.dialect.default:.qetl.fix.dialect.define[`fix;`tags`parent_tag`msg_type`required`exec_types`statuses`sides!(
+    `source_time`sending_time`venue`sym`order_id`cl_ord_id`orig_cl_ord_id`exec_id`exec_type`ord_status`side`order_qty`price`last_qty`last_px`cum_qty`leaves_qty`avg_px`fee`fee_ccy`text!
+        60 52 207 55 37 11 41 17 150 39 54 38 44 32 31 14 151 6 12 479 58;
+    583;
+    enlist "8";
+    `source_time`sym`order_id`cl_ord_id`exec_id`exec_type`ord_status`side;
+    (`$'"0124568ACF")!`new`partial_fill`fill`canceled`replaced`pending_cancel`rejected`pending_new`expired`trade;
+    (`$'"0124568AC")!`new`partially_filled`filled`canceled`replaced`pending_cancel`rejected`pending_new`expired;
+    (`$'"12")!1 -1j)]
+
+\d .

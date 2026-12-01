@@ -1,0 +1,53 @@
+/ test_parent_rollup.q - a parent's children rolled up (.qt.qf.exec.parent_rollup, #3092).
+/ .
+/ The answers come from the SOURCE of the flow, not from the lifecycle table under test: the quantity filled
+/ and the VWAP of a parent are what the fills crypto_trades would hold for its children sum to, which the
+/ synthetic source wrote before any lifecycle existed.
+
+/ The lifecycle rows of n parents' reports, as the state machine ends them.
+.qt.qf.exec.parent_rollup.lifecycle:{[n]
+    ev:.qt.fixture.dropcopy.events n;
+    (.qpipe.transform.order_lifecycle.apply[.qpipe.transform.order_lifecycle.fresh[];ev])`done}
+
+.qt.qf.exec.parent_rollup.test_a_parent_is_its_children_counted_and_summed:{[t]
+    lc:.qt.qf.exec.parent_rollup.lifecycle 1;
+    r:.qf.exec.parent_rollup lc;
+    ev:.qt.fixture.dropcopy.events 1;
+    trades:.qpipe.job.dropcopy_synth.fills ev;
+    .qunit.assertEquals[count r;1;"one parent"];
+    .qunit.assertEquals[cols r;.qf.exec.parent_rollup_cols;"the declared columns, in order"];
+    .qunit.assertEquals[(r`n_orders;r`n_filled;r`n_canceled;r`n_rejected;r`n_expired;r`n_open;r`n_fills);(enlist 4;enlist 2;enlist 1;enlist 1;enlist 0;enlist 0;enlist 4);"how the four children ended"];
+    .qunit.assertTrue[.qt.support.approx[1e-12;first r`filled_qty;sum trades`size];"what they filled is what crypto_trades holds"];
+    .qunit.assertTrue[.qt.support.approx[1e-9;first r`vwap;(trades`size) wavg trades`trade_price];"at the volume-weighted price of those fills"];
+    .qunit.assertTrue[.qt.support.approx[1e-12;first r`order_qty;0.4];"out of the 0.4 the parent asked for, the rejected child's slice included"]};
+
+.qt.qf.exec.parent_rollup.test_each_parent_is_its_own_row:{[t]
+    lc:.qt.qf.exec.parent_rollup.lifecycle 2;
+    r:.qf.exec.parent_rollup lc;
+    .qunit.assertEquals[asc r`parent_id;("P00000000";"P00000001");"two parents"];
+    .qunit.assertEquals[r`n_orders;2#4;"four children each"];
+    .qunit.assertTrue[.qt.support.approx[1e-12;sum r`order_qty;0.4+0.5];"the quantities are each parent's own"]};
+
+.qt.qf.exec.parent_rollup.test_an_open_row_is_replaced_by_the_orders_end:{[t]
+    lc:.qt.qf.exec.parent_rollup.lifecycle 1;
+    opened:update final_status:`open, done_time:0Np, filled_qty:0f, n_fills:0 from lc where cl_ord_id~\:"C0-0";
+    mixed:opened,lc;
+    r:.qf.exec.parent_rollup mixed;
+    .qunit.assertEquals[(r`n_orders;r`n_open;r`n_filled);(enlist 4;enlist 0;enlist 2);"the order that was open and then filled is one order, filled"];
+    still:.qf.exec.parent_rollup lc,opened;
+    .qunit.assertEquals[(still`n_orders;still`n_open);(enlist 4;enlist 1);"read in the other order, the open row is the latest: still open"]};
+
+.qt.qf.exec.parent_rollup.test_a_child_with_no_parent_belongs_to_none:{[t]
+    lc:.qt.qf.exec.parent_rollup.lifecycle 1;
+    orphan:update parent_id:enlist "", cl_ord_id:enlist "ORPHAN" from 1#lc;
+    .qunit.assertEquals[.qf.exec.parent_rollup lc,orphan;.qf.exec.parent_rollup lc;"an empty parent_id is not a parent"]};
+
+.qt.qf.exec.parent_rollup.test_a_parent_that_filled_nothing_has_no_vwap:{[t]
+    lc:select from .qt.qf.exec.parent_rollup.lifecycle 1 where final_status=`rejected;
+    r:.qf.exec.parent_rollup lc;
+    .qunit.assertEquals[(r`n_orders;r`n_rejected;r`filled_qty);(enlist 1;enlist 1;enlist 0f);"one rejected child"];
+    .qunit.assertTrue[null first r`vwap;"a price needs a fill"]};
+
+.qt.qf.exec.parent_rollup.test_no_lifecycle_rows_give_an_empty_rollup_of_the_same_shape:{[t]
+    r:.qf.exec.parent_rollup 0#.qt.qf.exec.parent_rollup.lifecycle 1;
+    .qunit.assertEquals[(count r;cols r);(0;.qf.exec.parent_rollup_cols);"empty, with its columns"]};

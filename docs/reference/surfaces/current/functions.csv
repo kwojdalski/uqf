@@ -182,6 +182,26 @@ qetl.enrich,add,function,2,state refs
 qetl.enrich,lookup,function,3,state events spec
 qetl.enrich,new,function,1,spec
 qetl.enrich,rows,function,1,state
+qetl.fix,build,function,4,sep begin tags vals
+qetl.fix,checksum,function,1,msg
+qetl.fix,counts,dict,,
+qetl.fix,decode,function,3,name schema payload
+qetl.fix,dialect,dict,,
+qetl.fix,dialects,dict,,
+qetl.fix,encode,function,3,name sep row
+qetl.fix,parse,function,1,msg
+qetl.fix,refusal,function,2,name detail
+qetl.fix,refusal_name,function,1,err
+qetl.fix,row,function,3,name schema msg
+qetl.fix,separator,function,1,msg
+qetl.fix,soh,value,,
+qetl.fix,timestamp,function,2,tag raw
+qetl.fix,wire,function,2,msg sep
+qetl.fix.dialect,default,value,,
+qetl.fix.dialect,define,function,2,name decl
+qetl.fix.dialect,get,function,1,name
+qetl.fix.dialect,keys,value,,
+qetl.fix.dialect,mapped,dict,,
 qetl.hb,attach,function,1,
 qetl.hb,beat,function,2,worker state
 qetl.hb,beat_window,function,1,worker
@@ -699,6 +719,7 @@ qetl.kafka.topic,known,function,1,
 qetl.kafka.topic,outputs,function,1,
 qetl.kafka.topic,owned,function,1,job
 qetl.kafka.topic,payload_schema,function,1,out
+qetl.kafka.topic,refine,function,2,out schema
 qetl.kafka.topic,registry,dict,,
 qetl.livecheck,check,function,2,source window
 qetl.livecheck,redact,function,2,text cred
@@ -867,6 +888,9 @@ qetl.plant,mkt_orderbook,table,,
 qetl.plant,names,function,1,
 qetl.plant,nested,function,2,table_name types
 qetl.plant,nested_columns,function,1,table_name
+qetl.plant,order_events,table,,
+qetl.plant,order_lifecycle,table,,
+qetl.plant,order_open,table,,
 qetl.plant,order_outcomes,table,,
 qetl.plant,order_quality,table,,
 qetl.plant,order_routing,table,,
@@ -1626,6 +1650,8 @@ qf.exec,markout,function,4,side trade_price ref_price pip_factor
 qf.exec,markout_at_horizons,function,3,trades quotes horizons
 qf.exec,markout_cols,value,,
 qf.exec,methods,dict,,
+qf.exec,parent_rollup,function,1,lc
+qf.exec,parent_rollup_cols,value,,
 qf.exec,position,function,2,lots group_cols
 qf.exec,position_at,function,3,trades opts as_of
 qf.exec,reject_ratio,function,2,num_rejects num_requests
@@ -2151,6 +2177,42 @@ qpipe.job.demo_events_backfill,range_to,value,,
 qpipe.job.demo_events_backfill,run,function,1,
 qpipe.job.demo_events_backfill,source_version,value,,
 qpipe.job.demo_events_backfill,spec,function,1,
+qpipe.job.dropcopy_decoder,done,dict,,
+qpipe.job.dropcopy_decoder,held,table,,
+qpipe.job.dropcopy_decoder,marks,dict,,
+qpipe.job.dropcopy_decoder,on_batch,function,2,t x
+qpipe.job.dropcopy_decoder,on_replayed,function,1,
+qpipe.job.dropcopy_decoder,publish,value,,
+qpipe.job.dropcopy_decoder,topics,function,1,
+qpipe.job.dropcopy_file_feed,clock,value,,
+qpipe.job.dropcopy_file_feed,envelope,function,3,lines first_offset at
+qpipe.job.dropcopy_file_feed,now,function,1,
+qpipe.job.dropcopy_file_feed,offset,value,,
+qpipe.job.dropcopy_file_feed,on_start,function,1,
+qpipe.job.dropcopy_file_feed,on_timer,function,1,
+qpipe.job.dropcopy_file_feed,path,value,,
+qpipe.job.dropcopy_file_feed,pending,value,,
+qpipe.job.dropcopy_file_feed,poll,function,1,
+qpipe.job.dropcopy_file_feed,pos,value,,
+qpipe.job.dropcopy_file_feed,publish,value,,
+qpipe.job.dropcopy_file_feed,size,function,1,path
+qpipe.job.dropcopy_file_feed,split,function,2,held fresh
+qpipe.job.dropcopy_file_feed,topic,value,,
+qpipe.job.dropcopy_synth,children,value,,
+qpipe.job.dropcopy_synth,envelope,function,2,ev first_offset
+qpipe.job.dropcopy_synth,every,value,,
+qpipe.job.dropcopy_synth,fee_rate,value,,
+qpipe.job.dropcopy_synth,fills,function,1,ev
+qpipe.job.dropcopy_synth,kinds,value,,
+qpipe.job.dropcopy_synth,messages,function,1,ev
+qpipe.job.dropcopy_synth,offset,value,,
+qpipe.job.dropcopy_synth,on_batch,function,2,t x
+qpipe.job.dropcopy_synth,parent,function,6,venue sym t bid ask n
+qpipe.job.dropcopy_synth,parents,value,,
+qpipe.job.dropcopy_synth,publish,value,,
+qpipe.job.dropcopy_synth,tick_size,value,,
+qpipe.job.dropcopy_synth,ticks,dict,,
+qpipe.job.dropcopy_synth,topic,value,,
 qpipe.job.duckdb_deals_backfill,checkpoint,function,1,cursor
 qpipe.job.duckdb_deals_backfill,cleanup,function,1,
 qpipe.job.duckdb_deals_backfill,clipped_to,value,,
@@ -2642,6 +2704,46 @@ qpipe.job.hdb_fx_markouts_backfill,range_to,value,,
 qpipe.job.hdb_fx_markouts_backfill,run,function,1,
 qpipe.job.hdb_fx_markouts_backfill,source_version,value,,
 qpipe.job.hdb_fx_markouts_backfill,spec,function,1,
+qpipe.job.hdb_order_events_backfill,checkpoint,function,1,cursor
+qpipe.job.hdb_order_events_backfill,cleanup,function,1,
+qpipe.job.hdb_order_events_backfill,clipped_to,value,,
+qpipe.job.hdb_order_events_backfill,facts,function,1,batch
+qpipe.job.hdb_order_events_backfill,fetch,function,2,from_ts to_ts
+qpipe.job.hdb_order_events_backfill,handle,value,,
+qpipe.job.hdb_order_events_backfill,init,function,1,run_spec
+qpipe.job.hdb_order_events_backfill,last_batch,value,,
+qpipe.job.hdb_order_events_backfill,last_window,dict,,
+qpipe.job.hdb_order_events_backfill,live,value,,
+qpipe.job.hdb_order_events_backfill,phase,value,,
+qpipe.job.hdb_order_events_backfill,plan,function,1,
+qpipe.job.hdb_order_events_backfill,progress,dict,,
+qpipe.job.hdb_order_events_backfill,publish,function,1,batch
+qpipe.job.hdb_order_events_backfill,range_from,value,,
+qpipe.job.hdb_order_events_backfill,range_to,value,,
+qpipe.job.hdb_order_events_backfill,rebuild,function,1,rows
+qpipe.job.hdb_order_events_backfill,run,function,1,
+qpipe.job.hdb_order_events_backfill,source_version,value,,
+qpipe.job.hdb_order_events_backfill,spec,function,1,
+qpipe.job.hdb_order_lifecycle_backfill,checkpoint,function,1,cursor
+qpipe.job.hdb_order_lifecycle_backfill,cleanup,function,1,
+qpipe.job.hdb_order_lifecycle_backfill,clipped_to,value,,
+qpipe.job.hdb_order_lifecycle_backfill,fetch,function,2,from_ts to_ts
+qpipe.job.hdb_order_lifecycle_backfill,handle,value,,
+qpipe.job.hdb_order_lifecycle_backfill,init,function,1,run_spec
+qpipe.job.hdb_order_lifecycle_backfill,last_batch,value,,
+qpipe.job.hdb_order_lifecycle_backfill,last_window,dict,,
+qpipe.job.hdb_order_lifecycle_backfill,live,value,,
+qpipe.job.hdb_order_lifecycle_backfill,phase,value,,
+qpipe.job.hdb_order_lifecycle_backfill,plan,function,1,
+qpipe.job.hdb_order_lifecycle_backfill,progress,dict,,
+qpipe.job.hdb_order_lifecycle_backfill,publish,function,1,batch
+qpipe.job.hdb_order_lifecycle_backfill,quality_check,function,1,batch
+qpipe.job.hdb_order_lifecycle_backfill,range_from,value,,
+qpipe.job.hdb_order_lifecycle_backfill,range_to,value,,
+qpipe.job.hdb_order_lifecycle_backfill,rebuild,function,2,window before
+qpipe.job.hdb_order_lifecycle_backfill,run,function,1,
+qpipe.job.hdb_order_lifecycle_backfill,source_version,value,,
+qpipe.job.hdb_order_lifecycle_backfill,spec,function,1,
 qpipe.job.hdb_order_quality_backfill,checkpoint,function,1,cursor
 qpipe.job.hdb_order_quality_backfill,cleanup,function,1,
 qpipe.job.hdb_order_quality_backfill,clipped_to,value,,
@@ -2837,6 +2939,12 @@ qpipe.job.market_data,max_clock_lead,value,,
 qpipe.job.market_data,on_batch,value,,
 qpipe.job.market_data,publish,value,,
 qpipe.job.market_data,quote,table,,
+qpipe.job.order_lifecycle,note_violations,function,1,v
+qpipe.job.order_lifecycle,on_batch,function,2,t x
+qpipe.job.order_lifecycle,on_endofday,function,1,dt
+qpipe.job.order_lifecycle,open,dict,,
+qpipe.job.order_lifecycle,publish,value,,
+qpipe.job.order_lifecycle,violations,dict,,
 qpipe.job.order_outcomes,from_orders,function,1,batch
 qpipe.job.order_outcomes,on_batch,value,,
 qpipe.job.order_outcomes,order_outcomes,table,,
@@ -3036,6 +3144,14 @@ qpipe.source.hdb_crypto_trade_markouts,supporting,dict,,
 qpipe.source.hdb_crypto_trade_markouts,time_column,value,,
 qpipe.source.hdb_crypto_trade_markouts,types,value,,
 qpipe.source.hdb_crypto_trade_markouts,tz,value,,
+qpipe.source.hdb_dropcopy_message,columns,value,,
+qpipe.source.hdb_dropcopy_message,fixture,function,1,
+qpipe.source.hdb_dropcopy_message,query,function,3,h range_from range_to
+qpipe.source.hdb_dropcopy_message,row_key,value,,
+qpipe.source.hdb_dropcopy_message,source_name,value,,
+qpipe.source.hdb_dropcopy_message,time_column,value,,
+qpipe.source.hdb_dropcopy_message,types,value,,
+qpipe.source.hdb_dropcopy_message,tz,value,,
 qpipe.source.hdb_eq_markouts,columns,value,,
 qpipe.source.hdb_eq_markouts,complete_through,function,1,h
 qpipe.source.hdb_eq_markouts,fixture,function,1,
@@ -3158,6 +3274,16 @@ qpipe.source.hdb_market_data,source_name,value,,
 qpipe.source.hdb_market_data,time_column,value,,
 qpipe.source.hdb_market_data,types,value,,
 qpipe.source.hdb_market_data,tz,value,,
+qpipe.source.hdb_order_events,columns,value,,
+qpipe.source.hdb_order_events,fixture,function,1,
+qpipe.source.hdb_order_events,query,function,3,h range_from range_to
+qpipe.source.hdb_order_events,reach,function,1,
+qpipe.source.hdb_order_events,row_key,value,,
+qpipe.source.hdb_order_events,source_name,value,,
+qpipe.source.hdb_order_events,supporting,dict,,
+qpipe.source.hdb_order_events,time_column,value,,
+qpipe.source.hdb_order_events,types,value,,
+qpipe.source.hdb_order_events,tz,value,,
 qpipe.source.hdb_orders,columns,value,,
 qpipe.source.hdb_orders,fixture,function,1,
 qpipe.source.hdb_orders,query,function,3,h range_from range_to
@@ -3312,6 +3438,9 @@ qpipe.transform.crypto_trade_markout_outputs,out,table,,
 qpipe.transform.crypto_trade_markout_outputs,rows,function,2,trades md
 qpipe.transform.crypto_trade_markout_outputs,trades_in,table,,
 qpipe.transform.crypto_trade_markout_outputs,unknown_status,value,,
+qpipe.transform.dropcopy_fix_map,fields,value,,
+qpipe.transform.dropcopy_fix_map,map,function,1,m
+qpipe.transform.dropcopy_fix_map,message,table,,
 qpipe.transform.eq_domain,available,function,2,spec fr
 qpipe.transform.eq_domain,benchmarks,value,,
 qpipe.transform.eq_domain,complete,function,1,spec
@@ -3513,6 +3642,18 @@ qpipe.transform.markout_variants,ids,function,3,domain spec names
 qpipe.transform.markout_variants,pin,function,4,domain spec names reason
 qpipe.transform.markout_variants,result,table,,
 qpipe.transform.markout_variants,under,function,2,spec name
+qpipe.transform.order_lifecycle,aliases,function,1,state
+qpipe.transform.order_lifecycle,apply,function,2,state events
+qpipe.transform.order_lifecycle,drop_ended,function,1,state
+qpipe.transform.order_lifecycle,fresh,function,1,
+qpipe.transform.order_lifecycle,kept,value,,
+qpipe.transform.order_lifecycle,log_violations,function,1,v
+qpipe.transform.order_lifecycle,okey,function,2,venue cl
+qpipe.transform.order_lifecycle,open_rows,function,1,state
+qpipe.transform.order_lifecycle,published,value,,
+qpipe.transform.order_lifecycle,replay,function,2,events first_day
+qpipe.transform.order_lifecycle,terminal,value,,
+qpipe.transform.order_lifecycle,tol,value,,
 qpipe.transform.order_outcome,dimensions,value,,
 qpipe.transform.order_outcome,outcomes,value,,
 qpipe.transform.order_outcome,status_map,function,2,codes outs

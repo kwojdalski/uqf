@@ -114,6 +114,8 @@ hidden[`position_open]:
     "posbook1's book as each day opens (#943), for the same recovery; position is the one to browse";
 hidden[`kafka_message]:
     "the RAW Kafka envelope - every record a consumer delivered, undecoded, published by the q feed kafka_feed1 (or the legacy Python consumer) and read only by kafka_flow1, which decodes and deduplicates it. It holds every redelivery the broker sent, so a desk reading it would see replayed records twice - the decoded tables (client_flow) are the ones to browse; kafka_dead_letter is the one to watch";
+hidden[`order_open]:
+    "order_lifecycle1's working orders as each day opens, published so a restart restores the orders it was carrying from the day's log (its carry, #963). A record for recovery, not a view: order_lifecycle is the table to browse";
 
 / Browsable tables with NO row in scripts/torqconfig/dataaccess/querypolicy.csv,
 / each with the reason (#889). The browser's /query runs a whole select on
@@ -253,3 +255,11 @@ surface:{[]
     "The volatility models fitted once a day on the books' trailing history, one row per sym, venue and model: the span fitted on (fit_from to fit_to, the end from which the live job may use it), how many mid changes it held, and the id of the write-once snapshot holding the fitted parameters.";
 .qcat.unbounded[`vol_fit]:
     "a row per sym, venue and fitted model per day: a few models times the keys, not the books";
+.qcat.describe[`order_events]:
+    "One FIX ExecutionReport of an order's drop copy - an acknowledgement, a fill, a cancel, a replace or a reject - as the venue reported it, decoded by dropcopy_decoder1 through the venue's declared tag map. exec_type and ord_status are words (new, partial_fill, fill, canceled, replaced, rejected, expired, pending_new, pending_cancel, trade), side is +1/-1, parent_id links a child order to its parent, exec_id of a fill is the id crypto_trades.exchange_fill_id holds. A tag the message did not carry is null, never a default. topic, partition and offset name the record it came from: the offsets of a topic run without a gap, so a jump is a lost message";
+.qcat.unbounded[`order_events]:
+    "a row per execution report: the reports of the crypto child orders of a day, tens of thousands at the busiest, narrow rows, and the table is partitioned by date";
+.qcat.describe[`order_lifecycle]:
+    "One child order from creation to its end, built from order_events: when it was created, acknowledged, first and last filled and finished, how much it filled at what average price, how many fills and replaces it had, how it ended (final_status: filled, canceled, rejected, expired) and why a reject, and the ExecIDs of its fills (comma-joined, the values of crypto_trades.exchange_fill_id). An order is one row under its first ClOrdID however often it was replaced. An order still working at the end of a day also has a row with final_status open and no done_time, so an order that spans days has an open row each day and one terminal row: read the latest per (venue, cl_ord_id). violations counts the illegal transitions the order showed, never repaired";
+.qcat.unbounded[`order_lifecycle]:
+    "a row per child order that ended, plus one per order still working at each day's end: thousands a day, narrow rows, partitioned by date";

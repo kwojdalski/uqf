@@ -75,3 +75,9 @@ exec_benchmark_trades1,89
 hdb_exec_benchmark_fills_backfill1,90
 hdb_exec_benchmark_fit_backfill1,91
 hdb_exec_benchmark_trades_backfill1,92
+dropcopy_decoder1,93
+dropcopy_synth1,94
+dropcopy_file_feed1,95
+order_lifecycle1,96
+hdb_order_events_backfill1,97
+hdb_order_lifecycle_backfill1,98

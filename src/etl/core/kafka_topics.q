@@ -145,6 +145,9 @@
     if[t="b";
         if[-1h=type v; :v];
         'who,"expected true or false"];
+    if[t="C";
+        if[10h=type v; :v];
+        'who,"expected a string"];
     if[t="F";
         / .j.k reads [] as the empty general list and [1,2] as a float vector.
         if[(9h=type v) or (0h=type v) and 0=count v; :.qetl.kafka.finite[who;"";v]];
@@ -218,6 +221,23 @@
     if[count bad:fields where not meta_t[fields] in .qetl.kafka.field_types;
         'who,": transform ",string[mapping],"'s fields ",(", " sv string bad)," must be float, long, symbol, timestamp, boolean, a float list or a list of float lists"];
     `input`schema!(first key d`inputs;fields!meta_t fields)}
+
+/ A mapping's payload fields with the string ones told apart from the float lists.
+/ .
+/ An empty `()` column has no element type: meta reads " " for it, which is also how a column
+/ of float lists reads. The output table's declared element types (.qetl.plant.nested) say which
+/ of its columns hold strings, so a field of the mapping's input that is " " there is a string ("C").
+/ @param out the plant table the topic publishes
+/ @param schema dict field -> meta type, as input_of gives it
+/ @return the schema with "C" for each string field
+/ @eg .qetl.kafka.topic.refine[`kafka_message;(enlist `payload)!enlist " "]  ->  (enlist `payload)!enlist "C"
+.qetl.kafka.topic.refine:{[out;schema]
+    held:(key schema) where " "=value schema;
+    if[0=count held; :schema];
+    el:(.qetl.plant.elements ([] table:(count held)#out; column:held))`element;
+    str:held where el="C";
+    if[count str; schema[str]:count[str]#"C"];
+    schema}
 
 / Private: refuse a topic another job already owns - and a define with no job over a topic that has one.
 / .

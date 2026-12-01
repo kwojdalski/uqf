@@ -27,6 +27,7 @@ understood and a [reference](../reference/) page to be consulted.
   | [`execution-benchmarks.md`](execution-benchmarks.md)     | thirty-odd execution benchmarks behind one call: the API contract, the levels, the registry, the jobs, their twins and the daily fit of the pre-trade cost model |
   | [`volatility.md`](volatility.md)                         | the volatility measures behind one call: the API contract, the registry, the measures, the live jobs, their twins and the daily model fit                        |
   | [`reference-prices.md`](reference-prices.md)             | defining a reference price from market data: rule tables, windows, `every`, fallbacks, the live job and its backfill                                             |
+  | [`drop-copy.md`](drop-copy.md)                           | recording a venue's FIX drop copy into `order_events`, and reading the child-order lifecycle built from it                                                       |
   | [`real-time-subscribers.md`](real-time-subscribers.md)   | following a table live from outside: subscribing on sctp1, snapshotting through the gateway                                                                      |
 
 Choosing the *shape* of a new job, rather than walking one end to end, is

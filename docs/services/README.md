@@ -60,6 +60,11 @@ dataset. Publishes `demo_deals`, on demand only. `uqs job check demo_deals`
 checks the pair against each other. See it with
 `uqs job preview demo_deals_feed`.
 
+**`dropcopy_file_feed1` · a FIX log, tailed** --- follows the drop-copy log
+`UQF_DROPCOPY_FILE` names, one ExecutionReport per line, and publishes each
+complete line onto `kafka_message` for `dropcopy_decoder1`. On demand, in no
+profile. [Guide](../guides/drop-copy.md)
+
 ## External sources
 
 Each of these needs a feed handler outside q, because a q process can't hold the
@@ -210,6 +215,25 @@ trades, notional, shares and mean confidence. Publishes `flow_segment_stats`,
 which `uqs segment show` reads back. On demand, in no profile.
 [Guide](../guides/flow-segmentation.md)
 
+**`dropcopy_decoder1` · FIX drop copy into `order_events`** --- reads the
+`uqf.dropcopy.*` records on `kafka_message` (a Kafka topic, a tailed log, the
+synthetic source) and publishes one `order_events` row per ExecutionReport,
+deduplicated on the record's coordinates; a message it cannot read is counted,
+logged and sent to `kafka_dead_letter`. On demand, in no profile.
+[Guide](../guides/drop-copy.md)
+
+**`dropcopy_synth1` · a synthetic crypto drop copy** --- parent orders sliced
+into children, priced off `crypto_book`, each filled, part-filled and canceled,
+replaced or rejected, written as FIX messages onto `kafka_message`. Its fills
+carry the ids `crypto_trades.exchange_fill_id` would hold. A fixture and demo
+source; on demand, in no profile. [Guide](../guides/drop-copy.md)
+
+**`order_lifecycle1` · one row per child order** --- reads `order_events` and
+publishes `order_lifecycle` when an order ends, and once more at end of day for
+each order still working. Illegal transitions are logged and counted, never
+repaired. Carries its working orders across days (`order_open`). On demand, in
+no profile. [Guide](../guides/drop-copy.md)
+
 ## Backfills
 
 A backfill takes a date range, fills it, records which windows are covered, and
@@ -290,6 +314,15 @@ definition. [Guide](../guides/reference-prices.md)
 re-derives `flow_segment_stats` for a past window from the HDB's `flow_segment`;
 `--from` and `--to` are cut to the five-minute interval.
 [Guide](../guides/flow-segmentation.md)
+
+**`hdb_order_events_backfill1` · drop copy, rebuilt** --- the twin of
+`dropcopy_decoder1`: re-decodes the HDB's `kafka_message` drop-copy records into
+`order_events` with the decoder's own code. [Guide](../guides/drop-copy.md)
+
+**`hdb_order_lifecycle_backfill1` · lifecycle, rebuilt** --- the twin of
+`order_lifecycle1`: replays the HDB's `order_events` through the live job's
+state machine a day at a time, with the earlier days as context. `--from` and
+`--to` are cut to whole days. [Guide](../guides/drop-copy.md)
 
 ## Diagnostics
 
