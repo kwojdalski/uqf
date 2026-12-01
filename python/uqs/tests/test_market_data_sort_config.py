@@ -85,7 +85,17 @@ def test_the_row_number_overlay_names_the_plants_row_id_columns():
 def test_every_process_that_runs_the_sort_loads_the_overlay_after_wdb():
     for proc in ("wdb1", "sort1", "sortworker1", "sortworker2"):
         before, after = procs.VENDORED_LOAD_OVERLAY[proc]
-        assert after == procs.ROW_IDS_LOAD and before == (), proc
+        assert after[: len(procs.ROW_IDS_LOAD)] == procs.ROW_IDS_LOAD and before == (), proc
+
+
+def test_the_processes_that_write_the_hdb_load_the_fence_after_the_row_ids():
+    """wdb1 and sort1 write the HDB at end of day and enumerate its sym file all day (#3076)."""
+    for proc in ("wdb1", "sort1"):
+        assert procs.VENDORED_LOAD_OVERLAY[proc][1] == procs.ROW_IDS_LOAD + procs.FENCE_LOAD, proc
+    for proc in ("sortworker1", "sortworker2"):
+        assert procs.VENDORED_LOAD_OVERLAY[proc][1] == procs.ROW_IDS_LOAD, (
+            "a sort worker runs inside sort1's hold"
+        )
 
 
 ROWID_Q = r"""

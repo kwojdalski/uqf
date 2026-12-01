@@ -256,8 +256,9 @@ copy. An unmapped source column or a cast that loses values is refused before
 the exchange. The migration holds the HDB writer's lock, taken through q
 ([`scripts/hdb/lock.q`](../../scripts/hdb/lock.q)) in the migration's own name,
 so a migration killed mid-way leaves a lock the next backfill breaks. The stack
-must still be stopped: TorQ end of day does not take that lock. Segmented HDBs
-still require an operator migration outside this command.
+must still be stopped, because its HDB processes map the table being replaced;
+its end of day waits for the migration's hold (#3076). Segmented HDBs still
+require an operator migration outside this command.
 
 ## 8. Authority is split, and written down
 

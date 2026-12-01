@@ -63,6 +63,6 @@ if["acquire"~args 0;
         {[path;e] -2 "hdb_lock: ",e; -2 "hdb_lock: the lock is held by ",(.qetl.job.bounded.state.owner_desc path); exit 1}[path]];
     -1 "LOCKED|",path];
 if["release"~args 0;
-    .[.qetl.job.bounded.state.release_lock_at;(path;holder);refuse];
+    .[.qetl.io.exclusive_give;(hsym `$args 1;holder);refuse];
     -1 "RELEASED|",path];
 exit 0

@@ -51,11 +51,12 @@
 / Neither tells a running HDB to reload: that needs the stack, so the
 / manager's on_ready does it, set by scripts/processes/torq_backfill.q.
 / .
-/ Every call holds the root's write lock (hdb_lock, #1083), so backfills
-/ writing one root queue rather than lose each other's rows or interleave
-/ appends to its sym file. TorQ's end-of-day does not take it - the vendored
-/ tree is not edited - so a backfill is still not safe beside end-of-day:
-/ both append to the sym file. Backfills never write today's partition.
+/ Every call goes through the root's coordinator (io_hdb_claims.q, #1083,
+/ #3076), so writers never lose each other's rows or interleave appends to
+/ its sym file. A stack uqs runs fences TorQ's own writes into it too
+/ (scripts/processes/uqs_hdb_fence.q): the WDB's savedowns enumerate under
+/ the sym mutex, and its end-of-day sort, merge and reload hold the root
+/ exclusively. Backfills never write today's partition.
 / .
 / ON PEACHQ. Since v0.92 PeachQ upserts onto a splayed table, sorts one with
 / xasc, keeps on-disk attributes and has .Q.chk, so it writes and finishes
@@ -108,15 +109,7 @@
 / Private: run f . args holding the root exclusively (io_hdb_claims.q) - at once when this process already
 / does.
 / @private
-.qetl.io.locked:{[root;f;args]
-    if[(g:`$.qetl.io.hdb_lock root) in .qetl.io.holding; :f . args];
-    gate:.qetl.io.exclusive_take[root;.qetl.io.hdb_lock_wait;.z.i];
-    .qetl.io.holding,:g;
-    r:@[{[fa] (1b;(fa 0) . fa 1)};(f;args);{[e] (0b;e)}];
-    .qetl.io.holding:.qetl.io.holding except g;
-    .qetl.job.bounded.state.rm_lock gate;
-    if[not first r; 'last r];
-    last r}
+.qetl.io.locked:{[root;f;args] .qetl.io.exclusively[root;.qetl.io.hdb_lock_wait;f;args]}
 
 / Partitions written and not yet finished: root, date, table.
 .qetl.io.touched:([] hdb_root:`symbol$(); dt:`date$(); tbl:`symbol$())

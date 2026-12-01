@@ -212,7 +212,9 @@ qetl.io,due,function,4,state status now interval
 qetl.io,eod_waiting,function,2,root dates
 qetl.io,eod_waiting_for,function,3,cfg range_from range_to
 qetl.io,eod_wdb,dict,,
+qetl.io,exclusive_give,function,2,root pid
 qetl.io,exclusive_take,function,3,root wait pid
+qetl.io,exclusively,function,4,root wait f args
 qetl.io,finish,function,1,mgr
 qetl.io,flush,function,2,mgr upto
 qetl.io,folded,function,3,target batch row_key
@@ -246,6 +248,7 @@ qetl.io,scoped_day_of,function,1,times
 qetl.io,scoped_roots,value,,
 qetl.io,strategies,value,,
 qetl.io,sym_locked,function,3,root f args
+qetl.io,sym_locked_for,function,4,root wait f args
 qetl.io,touched,table,,
 qetl.io,touched_since,function,1,n
 qetl.io,use_calendar,function,1,text

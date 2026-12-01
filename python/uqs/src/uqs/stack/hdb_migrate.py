@@ -2,9 +2,10 @@
 
 The q stage rebuilds the table from an explicit rename/cast declaration and
 checks the rows it wrote. The final exchange is one filesystem operation; the
-old table remains beside the HDB as a rollback copy. Backfill writers share
-the root's write lock, and the operator must stop the stack before applying a
-schema migration because TorQ end of day does not take that lock.
+old table remains beside the HDB as a rollback copy. The migration holds the
+root exclusively, so backfills, compression and the stack's end of day (#3076)
+wait for it; the operator still stops the stack before applying a schema
+migration, because its HDB processes map the table being replaced.
 
 The write lock is taken and given up by q (scripts/hdb/lock.q, #1168), so
 its path, owner record and staleness rule are the q writers' own. It names
