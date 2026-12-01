@@ -1,8 +1,5 @@
 # Connecting
 
-Run q on a process of the stack, open a session on it, reach a deployed target
-through an ssh tunnel, or drive the stack from an MCP client.
-
 ## Querying a process
 
 `uqs query` runs a q expression on a running process. Name the process, or give
@@ -106,8 +103,8 @@ spelled as identifiers: `base_port` is `--base-port`, `password_env` is
 Every tool also takes `runtime`, the CLI's global `--runtime`.
 
 A call runs the command with `--json` and returns its document. A non-zero exit
-that is an outcome, such as no work (6), comes back beside the document as
-`exit_code`. A failure is `{"ok": false, "error": "..."}`, marked as an error.
+that is an outcome, such as no work (6), comes back as `exit_code`. A failure is
+`{"ok": false, "error": "..."}`, marked as an error.
 
 A tool whose command asks before it changes something is a preview unless
 `confirm=true`. Without it, the tool passes `--dry-run`, or leaves `--apply`

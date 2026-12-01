@@ -16,17 +16,14 @@ uqs connector stop kafka
 ```
 
 The Python consumer reads the same two variables as `kafka_feed1` below, so one
-cluster is configured once: `--brokers`, else `UQF_KAFKA_BROKERS`, else the demo
-default `localhost:9092`; `--topics`, else `UQF_KAFKA_TOPICS`, else **every
-topic a decoder job declares** (`.qetl.kafka.topic.define`) --- `kafka_feed1`'s
-default, read from the same q declarations rather than kept as a second list. A
-topic no decoder declares is refused before anything starts, as `kafka_feed1`
-refuses it, naming the declared ones: its records would only be dead-lettered.
-The consumer group is deliberately **not** shared: this one defaults to
-`uqf-kafka-flow`, `kafka_feed1` to `uqf-kafka-q`, and `UQF_KAFKA_GROUP` is read
-by the q feed only, so the two alternatives never split one group's partitions.
-The tickerplant credential is every connector's (`--tp-credential-env NAME`,
-`UQF_TP_CREDENTIAL`, see [connector
+cluster is configured once: `--brokers`, else `UQF_KAFKA_BROKERS`, else
+`localhost:9092`; `--topics`, else `UQF_KAFKA_TOPICS`, else **every topic a
+decoder job declares** (`.qetl.kafka.topic.define`). A topic no decoder declares
+is refused before anything starts, naming the declared ones. The consumer group
+is deliberately **not** shared: this one defaults to `uqf-kafka-flow`,
+`kafka_feed1` to `uqf-kafka-q`, so the two alternatives never split one group's
+partitions. The tickerplant credential is every connector's
+(`--tp-credential-env NAME`, `UQF_TP_CREDENTIAL`, see [connector
 configuration](../reference/environment.md#connector-configuration)).
 
 A runnable end-to-end example - a disposable broker, synthetic crypto trades, a
@@ -35,19 +32,14 @@ decoder in a sidecar bundle and a verifier that queries the RDB - is
 
 Needs a reachable broker and `confluent-kafka`, the optional `kafka` extra of
 `uqs` (`uv sync --extra kafka`); `uqs connector start kafka` refuses without it.
-It commits a record's offset only once the tickerplant has *stored* the row (the
-same acceptance check as `.qtorq.publish`, so the tickerplant's error mode
-cannot turn a refusal into a success), and it stops, naming the record and
-committing nothing, on a key or payload that is not valid UTF-8: kola can carry
-those bytes to q only by decoding them. `kafka_feed1` carries any bytes.
-**Neither is installed by default**. That follows the rule
-[`singlestore_odbc.q`](../../src/etl/core/singlestore_odbc.q) states for the
-ODBC driver --- a public single-host demo cannot require infrastructure nobody
-has --- and it binds harder here, because a broker is heavier than a driver. The
-q half is therefore demonstrable on its own: `tests/q/test_kafka_ingest.q` and
+It commits a record's offset only once the tickerplant has *stored* the row, and
+it stops, naming the record and committing nothing, on a key or payload that is
+not valid UTF-8 (kola can carry those bytes to q only by decoding them);
+`kafka_feed1` carries any bytes. Neither client is installed by default - a
+public single-host demo cannot require infrastructure nobody has - so the q half
+is demonstrable on its own: `tests/q/test_kafka_ingest.q` and
 `tests/q/test_kafka_flow.q` prove the decoding, the deduplication, the commit
-order and the recovery with a fake transport, no broker, no network and no
-Python.
+order and the recovery with a fake transport.
 
 ## The q feed: `kafka_feed1`
 
@@ -68,12 +60,11 @@ export UQF_KAFKA_BROKERS=broker:9092
 uqs start kafka_feed1
 ```
 
-**Version pin.** KxSystems/kafka **v1.6.6** (commit `d5840faa`, Apache-2.0), the
-last release for kdb+ 4.x, loaded with `2:` from `libkfk`. KX's 2.0.0 is a KDB-X
-*module* (loaded with `use` in KDB-X) with a different API and is not supported
-here --- there is no 2.0.0 code path. v1.6.6 was built against librdkafka 2.16.0
-and run on KDB-X 5.0 (2026.07.23, macOS arm64) against Apache Kafka 4.3.1;
-**kdb+ 4.x itself was not available to test on.**
+**Version pin.** KxSystems/kafka **v1.6.6** (Apache-2.0), the last release for
+kdb+ 4.x, loaded with `2:` from `libkfk`. KX's 2.0.0 is a KDB-X *module* with a
+different API and is not supported. v1.6.6 was built against librdkafka 2.16.0
+and run on KDB-X 5.0 (macOS arm64) against Apache Kafka 4.3.1; **kdb+ 4.x itself
+was not available to test on.**
 
 **Building the library** (into a directory of your choosing; nothing is
 installed system-wide, and `lib/` is untouched):
@@ -98,13 +89,12 @@ mechanism and user, CA file, and `SASL_PASSWORD_ENV` --- the *name* of the
 variable holding the password, so a secret is never in a file or a process
 table. `enable.auto.commit` is forced off.
 
-**Optional.** Nothing loads the library at start-up of any other process or in
-any test. `kafka_feed1` loads it in `on_start`; with `UQF_KFK_HOME` or
-`UQF_KAFKA_BROKERS` unset it refuses to start and says which. The unit tests use
-a fake `kfk` ([`test_kafka_feed.q`](../../tests/q/test_kafka_feed.q)).
-[`tests/q/smoke_kafka_feed.q`](../../tests/q/smoke_kafka_feed.q) runs the feed
-against a real broker and the real library and prints `SKIPPED: <reason>` when
-either is absent.
+**Optional.** Only `kafka_feed1` loads the library, in `on_start`; with
+`UQF_KFK_HOME` or `UQF_KAFKA_BROKERS` unset it refuses to start and says which.
+The unit tests use a fake `kfk`
+([`test_kafka_feed.q`](../../tests/q/test_kafka_feed.q));
+[`smoke_kafka_feed.q`](../../tests/q/smoke_kafka_feed.q) runs the feed against a
+real broker and prints `SKIPPED: <reason>` when either is absent.
 
 **Shutdown, reconnect, rebalance.** On exit the feed publishes what it holds,
 commits it, unsubscribes and closes the client, which leaves the group cleanly.
@@ -117,16 +107,12 @@ holds are not committed, and the new owner's re-read is absorbed by
 logs a `readiness` line (library, bootstrap, advertised, group, consume,
 published, committed - each `ok`, `pending` or `failed`) whenever it changes.
 `ok` needs proof: an assignment proves the bootstrap broker answered, the
-addresses *in its metadata* (the advertised listeners, which are not the
-bootstrap list) are reachable and the group joined; a polled record proves the
-topic may be read. A failure is reported **once per cause** - stage, endpoint,
-code, and the broker's own text - not once a second: an unresolvable advertised
-hostname is one `ERROR` naming `host:port`, with the repeats counted and a
-`recovered` line when it clears. A cause clears on evidence about *its own*
-subject --- a record from the refused topic --- or once it has gone quiet (30 s
-unreported) while the stage is proved elsewhere; another topic or broker
-delivering does not clear it, and readiness says `failed` for as long as it is
-still being reported.
+advertised listeners *in its metadata* (not the bootstrap list) are reachable
+and the group joined; a polled record proves the topic may be read. A failure is
+reported **once per cause** (stage, endpoint, code, the broker's own text), with
+repeats counted and a `recovered` line when it clears. A cause clears on
+evidence about its own subject, or after 30 s unreported while the stage is
+proved elsewhere; another topic delivering does not clear it.
 [`kafka_diagnostics.q`](../../src/etl/core/kafka_diagnostics.q) has the stages;
 [the crypto example](../guides/kafka-crypto-example.md) runs each failure
 against a real broker, with a verifier that checks every stage against the RDB.
@@ -181,17 +167,15 @@ decl:`mapping`output`job!(`kafka_client_flow;`client_flow;`kafka_flow)
 .qetl.kafka.topic.define[`uqf.client.flow;decl]
 ```
 
-Declaring it beside the job is what makes a process that loads only its own
-declarations (every TorQ process does) have the topic's mapping.
+Declaring it beside the job is what gives a process that loads only its own
+declarations (every TorQ process) the topic's mapping.
 
 The mapping is a declared [`.qetl.transform`](../../src/etl/core/transform.q),
-so its examples are verified on every test run. Its input is the record's four
-provenance columns followed by the payload's fields, each typed; its output is
-the payload's columns only, and the framework appends the provenance (next
-section). A second topic with its own wire shape is another mapping like that
-one, declared by a decoder job (below) --- nothing in the consumer, the envelope
-or `kafka_flow` changes. A second wire *format* (Avro, protobuf) is a function
-added to `.qetl.kafka.decoders`; the mapping above it does not change.
+so its examples run on every test run. Its input is the record's four provenance
+columns followed by the payload's typed fields; its output is the payload's
+columns only, and the framework appends the provenance (next section). A second
+topic is another mapping declared by a decoder job (below); a second wire
+*format* (Avro, protobuf) is a function added to `.qetl.kafka.decoders`.
 
 JSON is read as the payload's declared fields; extra fields are ignored. Because
 q reads every JSON number as a float, a `long` field refuses a number from 2^53
@@ -254,23 +238,13 @@ back from the published rows. A record that expanded to no rows leaves nothing
 to read back, and is decoded again to nothing. One-to-one tables do not carry
 `row_index`.
 
-**Keys and headers** stay on the raw envelope (`msg_key`) and are not copied
-into decoded tables: join on the coordinates. **Headers are not carried:** the
-consumer does not read them and nothing in this tree uses one, and a column
-added to `kafka_message` or `kafka_dead_letter` is a live-table migration for no
-current reader. If a topic needs one, add a typed payload column from the
-payload, or open an issue to carry headers on the envelope.
+**Keys and headers.** Keys stay on the raw envelope (`msg_key`); join on the
+coordinates. Headers are not carried: the consumer does not read them and
+nothing in this tree uses one.
 
-**Migrating an existing table.** The contract added one column to a table that
-existed: `crypto_book_snapshot` gained `broker_time` (before `topic`). A running
-RDB replays the day's tickerplant log into the new schema and fails with
-`length`, as for any column change mid-day. Roll the day, or set the old segment
-of that table's log aside (the recipe is in [streaming cryptorust's
-books](../guides/cryptorust-kafka-books.md#when-it-breaks)), then restart the
-decoder. Rows already in a persisted HDB partition lack the column; queries
-across the change see it null before. A table you own that lacks one of the four
-columns, or a mapping returning provenance columns itself, is refused at load:
-add the column to the table and drop it from the mapping.
+A table you own that lacks one of the four columns, or a mapping returning
+provenance columns itself, is refused at load: add the column to the table and
+drop it from the mapping.
 
 ## A record is never silently dropped
 
@@ -359,10 +333,10 @@ There are two places to put it, and neither is free.
   | commit, then publish | the record is lost permanently | **no** — the plant never sees a row that existed    |
   | publish, then commit | the record is delivered twice  | **yes** — the coordinates are unique in the cluster |
 
-This takes the second, on the rule that a recoverable failure beats an
-undetectable one. `enable.auto.commit` is off --- left on, librdkafka commits on
-its own timer and the ordering becomes a race --- and the commit runs
-synchronously only after the publish has returned.
+This takes the second: a recoverable failure beats an undetectable one.
+`enable.auto.commit` is off (left on, librdkafka commits on its own timer and
+the ordering becomes a race) and the commit runs synchronously only after the
+publish has returned.
 
 That choice is only half an answer. Committing after publishing *guarantees*
 duplicates on any restart, so something has to remove them, and that is

@@ -23,16 +23,11 @@ records later edits cannot tell you what they were edits from.
 a view (`x::expr`) recomputes lazily when *read* rather than firing when its
 inputs change. Nothing can observe a change as it happens.
 
-That rules out the obvious design. A logging setter --- `.qcfg.set[name;v]` ---
-would be airtight for anything routed through it and useless for a plain
-assignment, and this stack is operated by ad-hoc IPC where a plain assignment is
-the common case. It would audit exactly the changes made by people who did not
-need auditing.
-
-So the only approach that cannot be bypassed is to look periodically and
-compare. The cost is real and worth stating: **a change made and reverted inside
-one poll interval is never seen**, and a change's timestamp is when it was
-*noticed*, not when it happened. `.qetl.cfg.audit.period` is 5 seconds.
+A logging setter would be useless for the plain assignments that ad-hoc IPC
+makes, so the only approach that cannot be bypassed is to look periodically and
+compare. The cost: **a change made and reverted inside one poll interval is
+never seen**, and a change's timestamp is when it was *noticed*, not when it
+happened. `.qetl.cfg.audit.period` is 5 seconds.
 
 ## Who changed it
 
@@ -51,10 +46,9 @@ table does not know who was on the handle.
 
 ## Declaring what counts as configuration
 
-Watched, not scanned. `.qpipe.job.cross_arbitrage.books` is state, and large;
-snapshotting a whole namespace every five seconds would be both wrong and
-expensive. So a job names its own tunables, in its own file, beside their
-definitions:
+Watched, not scanned: a namespace holds state as well as tunables, and
+snapshotting it every five seconds would be wrong and expensive. A job names its
+own tunables, in its own file, beside their definitions:
 
 <!-- q-example: run -->
 ```q
@@ -62,10 +56,8 @@ definitions:
     `.qpipe.job.cross_arbitrage.notional`.qpipe.job.cross_arbitrage.max_skew];
 ```
 
-Which makes "what counts as configuration here" a fact in the tree rather than a
-judgement each reader makes again. Names must be fully qualified --- a bare
-`` `notional `` resolves against whatever namespace is current when the timer
-fires, which is not the one the author meant, so it is refused.
+Names must be fully qualified: a bare `` `notional `` would resolve against
+whatever namespace is current when the timer fires, so it is refused.
 
 Watching today (`.qetl.cfg.audit.watched` holds the live list):
 
@@ -82,15 +74,11 @@ the two together.
 ## Why every process, not one
 
 Configuration lives in each process's own memory. A central poller would need a
-handle to every watched process --- and connections are the scarce resource
-here, sixteen per process on the community licence ([the
-budget](../architecture/stack.md#what-starts-and-why-not-all-of-it)) --- and it
-could only ever see what it thought to ask for.
-
-In-process costs no new connection, sees a change whatever caused it, and needed
-no new plumbing: every streaming job already has a publish seam and the runner
-already installs timers, so this is a second timer publishing through the seam
-that was there.
+handle to every watched process, and connections are the scarce resource here
+(sixteen per process on the community licence, [the
+budget](../architecture/stack.md#what-starts-and-why-not-all-of-it)). In-process
+costs no connection and reuses what exists: a second timer publishing through
+the job's own publish seam.
 
 ## Adding a variable
 

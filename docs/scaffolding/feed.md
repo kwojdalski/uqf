@@ -77,25 +77,17 @@ where `rand` is allowed to appear. The row-building function takes the draws as
 *arguments*, so it is deterministic and its output can be asserted; `on_timer`
 is the only place that draws.
 
-`crypto_mock.q` states it plainly on its fill decision: *"The draws are
-ARGUMENTS --- (at touch?; bid uniform; ask uniform; bid fraction; ask fraction) ---
-so this function is deterministic and its decisions can be asserted; on_timer
-supplies the randomness."* `fx_trades_feed.q` and `fx_orders_feed.q` say the
-same about theirs.
-
-The payoff is the test. A feed whose logic is a pure function of its draws can
-be asserted exactly; one that calls `rand` inside its row builder can only be
-checked for shape.
+`crypto_mock.q` states it on its fill decision: *"The draws are ARGUMENTS ... so
+this function is deterministic and its decisions can be asserted; on_timer
+supplies the randomness."* A feed whose logic is a pure function of its draws
+can be asserted exactly; one that calls `rand` inside its row builder can only
+be checked for shape.
 
 ## Timer
 
-`period` is `0D00:00:01` by default --- one second --- and `--period` sets it:
-`--period 500ms` for twice a second, written into the declaration as
-`0D00:00:00.500`. Like every span of time `uqs` takes it is a DURATION (`30`
-seconds, `500ms`, `5m`, `1d`), or a q timespan kept as written. It is a field in
-the declaration, so changing it later is a one-line edit, and a feed that should
-tick faster than the plant can absorb is a decision to make deliberately rather
-than discover.
+`period` is `0D00:00:01` by default and `--period` sets it (`--period 500ms`,
+written as `0D00:00:00.500`): a DURATION, or a q timespan kept as written. It is
+a field in the declaration, so changing it later is a one-line edit.
 
 ## Polling a source
 
@@ -114,10 +106,9 @@ cursor the row's position and writes the `load`, `save` and `advances` trio and
 `next_cursor` for it. `--poll` refuses a job that subscribes: the plant feeds
 that one, so there is nothing to fetch.
 
-A feed that fetches from outside the stack - a REST endpoint, another database -
-declares its steps as `poll` instead of writing `on_timer`, and gets a timer
-built from them that fetches the page after its cursor, normalizes it, publishes
-it and then advances the cursor:
+A polling feed declares its steps as `poll` instead of writing `on_timer`, and
+gets a timer built from them that fetches the page after its cursor, normalizes
+it, publishes it and then advances the cursor:
 
 ```q
 .qetl.job.stream.define[`vectorize2;`procname`subscribe_to`outputs`period`poll!(
@@ -169,15 +160,14 @@ cursor is read, never written - so it is safe beside the running feed. It exits
 feed written as one `on_timer` cannot be previewed: running it would publish.
 Nor can a job that subscribes, whose input comes from the plant.
 
-`--trace` shows the queries the page's fetch sends: each one before it goes, as
-a block, with the job and the cursor it fetched after, and again with its rows
-and milliseconds or its error. That includes the fetch that hung, if the preview
-times out. Only a query sent through a traced path appears. For a polling feed
-that's `.qetl.source.ipc_call[h;{[c] select ... where time>c};enlist cursor]`,
-the cursor-shaped `.qetl.source.ipc`. A fetch that writes `h(...)` itself still
-works but stays invisible, so it isn't allowed: `uqs job install` refuses a
-sidecar with such a line, naming it, and the tree's own feeds are tested for it.
-A line that must stay direct says so with `/ untraced: <why>`.
+`--trace` shows the queries the page's fetch sends: each one before it goes,
+with the job and the cursor it fetched after, and again with its rows and
+milliseconds or its error, including the fetch that hung if the preview times
+out. Only a query sent through a traced path appears: for a polling feed that is
+`.qetl.source.ipc_call[h;{[c] select ... where time>c};enlist cursor]`. A fetch
+that writes `h(...)` itself stays invisible, so `uqs job install` refuses a
+sidecar with such a line, naming it. A line that must stay direct says so with
+`/ untraced: <why>`.
 
 ```
 uqs job preview vectorize2 --trace
@@ -194,18 +184,13 @@ uqs job preview vectorize2 --last 30s --limit 1 --trace
 ```
 
 The window is `[now - 30s, now)`, with `now` one UTC instant captured once.
-`--last` takes a positive whole number and `ms`, `s`, `m`, `h` or `d`. The
-preview builds a temporary starting cursor for the window's start, fetches after
-it, and keeps the rows inside the window. It judges each row with the feed's own
-`next_cursor` and `advances`, so a compound cursor's tie-breakers decide the
-edges the way they decide a run's progress. The saved cursor is not read or
-written, nothing is published, and the live poll's lookback and period are
-unchanged. The output says it is a recent-data sample, not the running job's
-next page. It shows the window, the temporary cursor, the rows fetched and kept,
-and the page limit; `--trace` puts the window and the limit on every query line.
-A window further back is given the way every command takes a time range -
-`--from 2026-10-05T10:00 --to 2026-10-05T11:00`, or `--date 2026-10-05`. It is
-previewed the same way, from that window's start.
+`--last` takes a positive whole number and `ms`, `s`, `m`, `h` or `d`; a window
+further back is given as every command takes a time range (`--from`/`--to`,
+`--date`). The preview builds a temporary starting cursor for the window's
+start, fetches after it, and keeps the rows inside the window, judging each by
+the feed's own `next_cursor` and `advances`. The saved cursor is not read or
+written, nothing is published, and the output says it is a recent-data sample,
+not the running job's next page.
 
 The starting cursor is the feed's own. A timestamp cursor needs nothing: it
 starts 1ns before the instant. A feed with its own `load`, `save` and `advances`

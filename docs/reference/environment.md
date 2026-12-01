@@ -5,62 +5,45 @@ The one operator-facing list. The judgements in it --- "required or optional",
 off the code, so each variable is one hand-written row of
 `docs/reference/environment/read.csv` (or `produced.csv`), and the two variable
 tables below are rendered from those rows by
-`uv run python scripts/generate/derive.py environment-tables` (#2169).
-`derive.py environment-tables --check` fails on a hand edit inside a table or a
-row not yet rendered, and `scripts/gates/check.py env-reference` checks the rows
-against the code, so the list cannot quietly fall behind. Adding a variable is
-adding a row to the CSV, beside related ones, and regenerating.
-
-Read this table as the operator's surface. Two things make it non-obvious
-without it:
+`uv run python scripts/generate/derive.py environment-tables`. To add a
+variable, add a row to the CSV beside related ones and regenerate.
+`derive.py environment-tables --check` fails on a hand edit inside a table, and
+`scripts/gates/check.py env-reference` checks the rows against the code, in both
+directions.
 
 - **One variable is built mechanically and appears nowhere in the source.**
   `.qetl.cfg.env_name` maps a config key to `UQF_` plus the upper-cased key, so
   `UQF_DRY_RUN` is read by `.qetl.job.bounded.runtime.mode` without the string
-  `UQF_DRY_RUN` existing in any production file. `grep` cannot find it. That is
-  the single strongest argument for this page existing.
+  existing in any production file. `grep` cannot find it.
 
 - **Every variable this repository defines is `UQF_` or `UQS_`, with
-  underscores** (`UQF_ROOT`, `UQF_STATUS_DIR`, `UQF_DRY_RUN`). `UQS_` is the uqs
-  Python package's own - only `python/uqs/` reads one - and anything q, the
-  frontend or another package reads is `UQF_`;
-  `scripts/gates/check.py env-reference` holds the code to that (#1890).
-  `LOG_LEVEL` and `LOG_REGEX` have no prefix: the loggers of every layer read
-  them. The unseparated names (`TORQDATA`, `KDBLOG`, `QCMD`) are TorQ's own,
-  read by the vendored tree under those names, so they stay as TorQ spells them:
-  renaming them would mean editing `lib/torq`, which the vendored-tree rule
-  forbids. Both of TorQ's placeholder expanders - `envsubst` in `torq.sh` and
-  `removeenvvar` in `torq.q` - accept underscores, so a `${UQF_SCRIPTS}` in
-  `process.csv` resolves like any other.
+  underscores.** `UQS_` is the uqs Python package's own; anything q, the
+  frontend or another package reads is `UQF_`. `LOG_LEVEL` and `LOG_REGEX` have
+  no prefix: the loggers of every layer read them. The unseparated names
+  (`TORQDATA`, `KDBLOG`, `QCMD`) are TorQ's own, read by the vendored tree under
+  those names. A `${UQF_SCRIPTS}` in `process.csv` resolves like any other.
 
 - **A variable that holds a length of time ends in its unit** (`_SECONDS`,
   `_DAYS`, `_MS`, `_MINUTES`, `_HOURS`), and `check.py env-reference` refuses a
-  timeout, interval or retention that does not (#2111). The frontend's two
-  retention-bounded histories, activity and config pushes, use the same two
-  words: `_RETENTION_DAYS` for how long and `_MAX_KEPT` for how many.
+  timeout, interval or retention that does not. The frontend's retention-bounded
+  histories use `_RETENTION_DAYS` for how long and `_MAX_KEPT` for how many;
   `UQF_FRONTEND_MAX_ROWS` is the per-request query cap and nothing else. A
-  renamed variable is refused, naming its new name
-  (`uqs.renamed_env.RENAMED_ENV`), by `uqs` and by the frontend at startup:
-  `UQF_FRONTEND_TIMEOUT`, `UQF_FRONTEND_CAPTURE_INTERVAL`,
-  `UQF_FRONTEND_ACTIVITY_*MAX_ROWS`, `UQF_FRONTEND_CONFIG_HISTORY_KEEP` and
-  `_DAYS` are refused this way.
+  renamed variable is refused by `uqs` and by the frontend at startup, naming
+  its new name (`uqs.renamed_env.RENAMED_ENV`).
 
 - **`uqs` loads `.env` and `.envrc` into every process it starts.** Before any
   command runs, `uqs` and `uqs-mcp` put both files from the repository root into
-  their own environment, which every process they start inherits
-  (`uqs.stack.envfiles`). The environment `uqs` was started with wins, then
-  `.envrc`, then `.env`. `.envrc` is evaluated by `direnv export json`, never
-  sourced, so it loads only once approved with `direnv allow`; without direnv,
-  or while the file is blocked, it is skipped with a warning. Only variable
-  names are logged, at DEBUG.
+  their own environment (`uqs.stack.envfiles`). The environment `uqs` was
+  started with wins, then `.envrc`, then `.env`. `.envrc` is evaluated by
+  `direnv export json`, never sourced, so it loads only once approved with
+  `direnv allow`; without direnv, or while the file is blocked, it is skipped
+  with a warning.
 
-- **Outside `uqs`, almost none of this is read from `.env`.** One reader
-  consults the file itself: `.qdata.cfg` in `src/integrations/data.q`, for
+- **Outside `uqs`, almost none of this is read from `.env`.** Only `.qdata.cfg`
+  in `src/integrations/data.q` consults the file itself, for
   `DATABENTO_DATA_DIR`. A process started some other way (q run directly,
   pytest, the browser app) reads the OS environment only. `.env.example`
-  therefore lists only what `.qdata.cfg` reads, and sorts the rest by theme
-  (secrets, per-run arguments, deployment wiring, developer knobs);
-  `check.py env-reference` refuses any other key in it.
+  therefore lists only what `.qdata.cfg` reads, and sorts the rest by theme.
 
 ## Read by this repository
 
@@ -179,13 +162,10 @@ range are `uqs job backfill` options, and the live smoke check's sources are
 
 `uqs.stack.env.build_env` computes these from `UqsPaths` and hands them to
 `torq.sh`; `process.csv`'s `${VAR}` and `{VAR}+N` placeholders resolve against
-the same dict. Setting one in your shell does not override anything ---
-`build_env` wins --- but it will make `uqs config env` and the running stack
-disagree about where data lives, which is a confusing way to spend an afternoon.
-
-`TORQHOME` and `TORQAPPHOME` are the exception. `UqsPaths` itself reads them,
-along with `UQS_DATA_ROOT`, so they move the trees everything else is built from
-(see the table above).
+the same dict. Setting one in your shell does not override anything --- but it
+will make `uqs config env` and the running stack disagree about where data
+lives. `TORQHOME`, `TORQAPPHOME` and `UQS_DATA_ROOT` are the exception:
+`UqsPaths` reads them, so they move the trees everything else is built from.
 
 <!-- panache-ignore-format-start -->
 <!-- BEGIN GENERATED environment-produced: `uv run python scripts/generate/derive.py environment-tables` from docs/reference/environment/produced.csv - edit that file, not this table -->
@@ -232,38 +212,30 @@ What a source connects to can live in the gitignored application-layer
 connects](pipeline-declarations.md#where-a-source-connects-sourcescsv)), but a
 secret never does: it reaches the process through its environment, and a
 `sources.csv` row only names the variable. A gitignored `.envrc` is the tidiest
-way to do that: direnv exports it in your shell, and `uqs` exports it into every
-process it starts even from a shell without direnv --- through direnv in both
-cases, so only after `direnv allow`.
+way to set one: it **unloads when you leave the directory**, so a stale
+credential cannot outlive the shell that set it, and it is **executed**, so a
+path can be derived rather than pinned. `uqs` exports it into every process it
+starts, through direnv, so only after `direnv allow`.
 
-Two reasons to prefer it over typing the `export`:
+`CRYPTORUST_ROOT` is enough to build the whole `crypto_market_data` credential,
+including the `file_search_path=` that `data/live.duckdb`'s relative
+`read_parquet` view needs:
 
-- It **unloads when you leave the directory**. A stale credential cannot outlive
-  the shell that set it. Re-running an older `export` line and having it
-  silently win, while the corrected value sits unused in a file, is a real way
-  to lose an afternoon to a failure that looks like a bug in the source.
+```bash
+export CRYPTORUST_ROOT="${CRYPTORUST_ROOT:-$(cd "$PWD/../cryptorust" && pwd)}"
+export UQF_SOURCE_CRED_CRYPTO_MARKET_DATA="DRIVER=DuckDB;Database=$CRYPTORUST_ROOT/data/live.duckdb;access_mode=READ_ONLY;file_search_path=$CRYPTORUST_ROOT"
+```
 
-- `.envrc` is **executed**, so a path can be derived rather than pinned.
-  `CRYPTORUST_ROOT` is enough to build the whole `crypto_market_data`
-  credential, including the `file_search_path=` that `data/live.duckdb`'s
-  relative `read_parquet` view needs to resolve from this repository's working
-  directory:
+That credential is for a **stopped** recorder: a running one holds
+`live.duckdb`'s write lock and refuses every reader. To backfill while it runs,
+read its parquet shards instead --- they are written as hidden `.live*.tmp.*`
+files and renamed into place when complete, so `live*.parquet` never matches a
+torn one:
 
-  ```bash
-  export CRYPTORUST_ROOT="${CRYPTORUST_ROOT:-$(cd "$PWD/../cryptorust" && pwd)}"
-  export UQF_SOURCE_CRED_CRYPTO_MARKET_DATA="DRIVER=DuckDB;Database=$CRYPTORUST_ROOT/data/live.duckdb;access_mode=READ_ONLY;file_search_path=$CRYPTORUST_ROOT"
-  ```
-
-  That credential is for a **stopped** recorder: a running one holds
-  `live.duckdb`'s write lock and refuses every reader, read-only included. To
-  backfill while it runs, read its parquet shards instead --- they are written
-  as hidden `.live*.tmp.*` files and renamed into place when complete, so
-  `live*.parquet` never matches a torn one (#1079):
-
-  ```bash
-  export UQF_CRYPTO_CAPTURE_GLOB="$CRYPTORUST_ROOT/data/live*.parquet"
-  export UQF_SOURCE_CRED_CRYPTO_MARKET_DATA="DRIVER=DuckDB;Database=:memory:"
-  ```
+```bash
+export UQF_CRYPTO_CAPTURE_GLOB="$CRYPTORUST_ROOT/data/live*.parquet"
+export UQF_SOURCE_CRED_CRYPTO_MARKET_DATA="DRIVER=DuckDB;Database=:memory:"
+```
 
 `.env` also reaches every process `uqs` starts, but it is inert data rather than
 shell, so nothing in it can be derived, and outside `uqs` only `.qdata.cfg`
@@ -272,23 +244,21 @@ reads it (for `DATABENTO_DATA_DIR`). See [`.env.example`](../../.env.example).
 ## Connector configuration
 
 The external connectors (`uqs connector start NAME`) share one tickerplant
-connection and keep everything else their own (`uqs.external.connection`,
-#1786). Every setting an option declares a variable for resolves in one order:
+connection and keep everything else their own (`uqs.external.connection`). Every
+setting an option declares a variable for resolves in one order:
 
 1. **Given explicitly** --- the option to `uqs connector start` (`--brokers`,
    `--topics`), or the argument a Python caller passes. A secret is never given
-   inline (#1853): `--tp-credential-env NAME` and `--api-key-env NAME` name the
-   variable holding it, so it reaches neither `ps`, shell history, nor the
-   connector's pid file. The inline `--tp-credential` still parses for one
-   release, hidden, and warns.
+   inline: `--tp-credential-env NAME` and `--api-key-env NAME` name the variable
+   holding it, so it reaches neither `ps`, shell history, nor the connector's
+   pid file.
 2. **The environment** --- `UQF_TP_CREDENTIAL`, `UQF_KAFKA_BROKERS`,
    `UQF_KAFKA_TOPICS`, `DATABENTO_API_KEY`. On a deployed server, put a secret
    in `shared/config/secrets.env`, which `deploy.env` sources for every process.
 3. **The declared default** --- for the credential, the starter pack's sample
    `feed` login, labelled DEMO wherever it appears. It works against an
-   unchanged stack only because the vendored sample access list accepts it; no
-   connector reads a vendored password file, and a start that falls back to it
-   logs that it did.
+   unchanged stack only because the vendored sample access list accepts it, and
+   a start that falls back to it logs that it did.
 
 A dry run (`--dry-run`) lists each setting that is not a default with where it
 came from, and prints a credential or key as `***`; a refusal names the option
@@ -344,12 +314,6 @@ compiler and the network once; later runs reuse the cache offline.
 
 PeachQ is never put on `PATH`; only the lanes that run on it are given its path.
 
-The variables that chose an interpreter before #1753 are refused, by `uqs`,
-pytest and deploy's preflight, each named with what replaces it
-(`QCMD=<binary>`, or `--peachq PATH`). A `deploy.env` written before then sets
-them, so such a release needs a redeploy; see the
-[changelog](../../CHANGELOG.md).
-
 It has no connection licence, so the community edition's 16-connection cap does
 not apply: on PeachQ a start is held to no connection budget, `uqs profile list`
 shows `no cap`, and monitor1 watches every process. `UQS_LICENCE_CONNECTIONS`,
@@ -357,10 +321,10 @@ if set, still wins.
 
 ### PeachQ and file compression
 
-What HDB compression (#2146-#2152) needs from q, measured on the pinned build
-and KDB-X 4.x on macOS arm64 (#2153). `tests/q/test_compression_primitives.q`
-pins each row. Its PeachQ failures are in `tests/q/peachq_known_gaps.txt`, so
-compression tests run on KDB-X only.
+What HDB compression needs from q, measured on the pinned build and KDB-X 4.x on
+macOS arm64. `tests/q/test_compression_primitives.q` pins each row. Its PeachQ
+failures are in `tests/q/peachq_known_gaps.txt`, so compression tests run on
+KDB-X only.
 
   | Primitive                                                  | KDB-X                                                    | Pinned PeachQ                                                      |
   | ---------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------ |

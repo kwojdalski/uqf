@@ -13,42 +13,29 @@ can name where to buy and where to sell.
 ![The chain top to bottom: the quote and fx_orderbook tables into marketdata1, which publishes market_data; superbook1 subscribes to that and publishes superbook; arbitrage1 and crossarb1 both subscribe to superbook and publish arbitrage and cross_arbitrage](../diagrams/superbook-chain.svg)
 
 Every arrow between a process and a table is a publish or a subscribe, never a
-call: `superbook1` does not invoke `marketdata1`, it subscribes to the table
-`marketdata1` publishes. That is what lets any link be restarted on its own, and
-why every intermediate result is queryable in the RDB rather than living inside
-a process.
-
-The three services are registered in `uqs` and publish ordinary tickerplant
-tables, available in the RDB/HDB and the frontend table catalog. Existing
-process ports are unchanged; the new offsets are 42, 43 and 44 from
-`KDBBASEPORT`, respectively. On an existing stack, restart through `uqs` to load
-the added table schemas as well as the services.
+call, so any link can be restarted on its own and every intermediate result is
+queryable in the RDB.
 
 A second consumer, `crossarb1`, reads the same `superbook` and compares each
 pair's direct book against a synthetic route through the others - see [the
 cross-arbitrage guide](cross-arbitrage.md). It is independent of `arbitrage1`;
 neither needs the other.
 
-They are **on demand**, not part of `uqs start`:
+`superbook1` and `arbitrage1` are **on demand**, not part of `uqs start`
+(`marketdata1` does start with the stack, because `posbook1` reads it):
 
 ```bash
 uqs start --profile arbitrage
 ```
 
-which is this chain plus `crossarb1`, started as a set. Every streaming job
-holds one connection to `stp1` and the plant is the scarce resource in this
-topology, so the profile is the form to reach for: it is checked against [the
+The profile is this chain plus `crossarb1`, started as a set and checked against
+[the connection
 budget](../architecture/stack.md#what-starts-and-why-not-all-of-it) before
-anything starts, where naming the three processes positionally on top of a
-running default start is not. That budget page has the numbers, and is the one
-place that states them.
-
-Being a closed chain is what makes starting and stopping it as a set safe.
-`market_data` is read only by `superbook1`, `superbook` only by `arbitrage1`,
-and `arbitrage` by nothing, so the three start and stop together and no
+anything starts. Starting and stopping it as a set is safe because `superbook`
+is read only by `arbitrage1` and `crossarb1`, and `arbitrage` by nothing, so no
 default-start job notices either way. Their own inputs, `quote` and
-`fx_orderbook`, are published by `fxfeed1` and `fxorderbookfeed1`, which do run
-by default.
+`fx_orderbook`, are published by `fxfeed1` and `fxorderbookfeed1`, which run by
+default. Ports are in the generated [process table](../reference/processes.md).
 
 ## Source contract
 

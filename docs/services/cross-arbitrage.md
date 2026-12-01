@@ -11,16 +11,14 @@ different process.
 Is EURJPY trading away from EURUSD × USDJPY, and by how much, at a size you
 could actually work?
 
-<!-- Source: docs/diagrams/superbook-chain.d2, the same diagram the superbook
-     guide embeds. The fan-out from `superbook` is the part this guide is
-     about, and a second diagram of it would be a second thing to keep in
-     step. Rendered by `scripts/generate/derive.py diagrams` (CI --check). -->
+<!-- Source: docs/diagrams/superbook-chain.d2, the diagram the superbook page
+     embeds. Rendered by `scripts/generate/derive.py diagrams` (CI --check). -->
 
 ![The chain top to bottom, with arbitrage1 and crossarb1 both subscribing to superbook and publishing separate tables](../diagrams/superbook-chain.svg)
 
-Look at the fan-out from `superbook`: both jobs read it, so `crossarb1` is a
-second **consumer** of the `marketdata1` chain rather than a fifth link in it.
-Neither needs the other, and stopping one leaves the other running.
+Both jobs read `superbook`, so `crossarb1` is a second **consumer** of the
+`marketdata1` chain rather than a fifth link in it. Stopping one leaves the
+other running.
 
 ## Algorithm
 
@@ -107,18 +105,10 @@ of currencies and a detector that reports several invites reading the best one.
 ## Running it
 
 On demand, like the rest of the chain, and as a set:
-
-```bash
-uqs start --profile arbitrage
-```
-
-which is `marketdata1`, `superbook1`, `arbitrage1` and this process. Naming
-those four positionally on a running default start instead is four plant
-connections more than it holds, and [the
-budget](../architecture/stack.md#what-starts-and-why-not-all-of-it) has no room
-for them --- the profile is checked against it before anything starts.
-`crossarb1` also runs without `arbitrage1`: they answer different questions and
-neither depends on the other.
+`uqs start --profile arbitrage` starts `marketdata1`, `superbook1`, `arbitrage1`
+and this process, checked against [the
+budget](../architecture/stack.md#what-starts-and-why-not-all-of-it) before
+anything starts. `crossarb1` also runs without `arbitrage1`.
 
 ## Why the triangle exists
 

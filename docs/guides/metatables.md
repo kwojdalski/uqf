@@ -1,29 +1,25 @@
 # Database metatables
 
 `src/metadata/metatables.q` provides `.qf.util`: reusable definitions for
-measuring explicit database partitions and returning ordinary q tables. It works
-in a plain q process and in a TorQ HDB. Counts are the default; eFX dimensions
-and additional measurements are supplied by the caller.
+measuring explicit database partitions and returning ordinary q tables, in a
+plain q process or a TorQ HDB. Counts are the default; dimensions and further
+measurements are supplied by the caller.
 
 ## Boundary with TorQ and ETL
 
-TorQ already provides collection, timers, transport and persisted daily
-statistics through DQE/DQEDB. Its [DQE
-process](../../lib/torq/code/processes/dqe.q) stores scalar `resultstab` and
-table-valued `advancedres` results. Its
-[tablecount](../../lib/torq/code/dqe/tablecount.q) counts all HDB tables for a
-partition; [bycount](../../lib/torq/code/dqe/bycount.q) groups a table in the
-latest partition. Use those directly when they meet the need.
+TorQ's [DQE process](../../lib/torq/code/processes/dqe.q) already collects,
+schedules and stores daily statistics, and its
+[tablecount](../../lib/torq/code/dqe/tablecount.q) and
+[bycount](../../lib/torq/code/dqe/bycount.q) count HDB tables. Use those
+directly when they meet the need.
 
 This component adds a shared definition format, explicit multi-partition
 selection, regular typed metatables, and replacement of previously measured
-slices. It installs no process, scheduler, connections, handlers, persistence
-engine or quality checker. `scripts/processes/torq_metatables.q` adapts the same
-queries to DQE's existing result protocol. ETL run records and publication
-coverage remain separate: observed row counts cannot establish successful
-ingestion, expected completeness, or absence of duplicates. They can contradict
-the coverage ledger, though, and `reconcile` reports where they do (see
-[Reconcile with ETL coverage](#reconcile-with-etl-coverage)).
+slices. It installs no process, scheduler, handler, persistence or quality
+checker; `scripts/processes/torq_metatables.q` adapts the same queries to DQE's
+result protocol. Observed row counts cannot establish successful ingestion,
+completeness or absence of duplicates, but they can contradict the ETL coverage
+ledger, and [`reconcile`](#reconcile-with-etl-coverage) reports where they do.
 
 ## Names
 
@@ -34,10 +30,8 @@ derived from the data beside it rather than being market data, and a tool can
 find them by pattern instead of by a list.
 
 `.qf.util.require_name` checks a name and the DQE adapter applies it: a name
-without the prefix is refused, with the prefixed name it should have been, never
-renamed for you. The prefix is fixed rather than configurable - every reader
-would have to resolve it, and changing it would strand the tables already
-stored.
+without the prefix is refused, never renamed for you. The prefix is fixed, not
+configurable.
 
 ## Define and collect
 
@@ -121,11 +115,10 @@ decide whether crossed-quote rules should exclude missing prices. Null counts
 remain separate, and rule violations can overlap; do not add them together as a
 count of distinct bad rows.
 
-Counts are long integers. Compute rates using `rows` as the denominator; zero
-rows mean no observations, not a 100% quality score. No automatic pass/fail
-thresholds, alerts, temporal-gap detector or duplicate-key policy are assumed.
-Use TorQ DQC or the existing `.qf.mkt` functions for applicable checks on these
-measurements. This keeps profiling separate from quality enforcement.
+Counts are long integers; compute rates with `rows` as the denominator. Zero
+rows mean no observations, not a 100% quality score. No pass/fail thresholds,
+alerts, gap detector or duplicate-key policy are assumed: use TorQ DQC or the
+`.qf.mkt` functions for those.
 
 ## Partition semantics and refresh
 
@@ -270,15 +263,8 @@ not mutate DQEDB or change DQE's retention policy. No TorQ files are patched.
 
 ```sh
 uv run pytest tests/qrun/test_q_suite.py::test_the_q_suite_passes
-uv run pytest tests/qrun/test_process_runners.py -k metatables-hdb
+uv run pytest tests/qrun/test_process_runners.py -k metatables-hdb   # a disposable two-date HDB
 ```
 
-The second command creates and cleans up a disposable two-date, enumerated HDB
-in a fresh KDB-X process. Tests cover exact totals, eFX grouping, custom
-aggregates, empty slices, repeat refresh and the adapter result shape. Unit
-tests additionally cover disappearing groups, failed refreshes, schema changes,
-redefined aggregates, invalid inputs, logical symbol partitions, and every
-`reconcile` status against an in-memory coverage ledger.
-`python/uqs/tests/test_dqe_config.py` reads the generated query list as DQE does
-and runs each of this tree's rows through the adapter. The full live DQE
-transport and DQEDB lifecycle are not exercised by these tests.
+`python/uqs/tests/test_dqe_config.py` runs each of this tree's DQE rows through
+the adapter. The live DQE transport and DQEDB lifecycle are not exercised.

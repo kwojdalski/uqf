@@ -163,144 +163,69 @@ Component READMEs: [`python/uqs/`](python/uqs/README.md) (the stack CLI),
 
 ## Testing
 
-pytest is the one way to run every test (#1808). qUnit stays the q suite's
-framework and `.cov` its coverage instrumenter: pytest drives them, as it drives
-the worked examples, the docs' q blocks and the checks that need real processes.
+pytest runs every test. qUnit stays the q suite's framework and `.cov` its
+coverage instrumenter: pytest drives them, as it drives the worked examples, the
+docs' q blocks and the checks that need real processes.
 
 ```
 uv run pytest -n auto --dist loadgroup             # everything; a test whose interpreter is missing skips, saying so
-uv run pytest -m "not q_backend"                   # without the q scripts run as tests (what the python-tests hook runs)
+uv run pytest -m "not q_backend"                   # without the q scripts run as tests
 uv run pytest tests/qrun/test_q_suite.py::test_the_q_suite_passes   # the qUnit suite on KDB-X;
                                                    # --q-files test_a.q,test_b.q runs only those files' suites
 uv run pytest tests/qrun/test_q_suite.py -m peachq      # the whole suite on PeachQ, held to its known gaps
 uv run pytest tests/qrun/test_worked_examples.py   # every scripts/examples/*.q and notebooks/*.qnb, on KDB-X
-uv run pytest tests/qrun/test_doc_blocks.py -m kdbx     # the docs' marked q blocks on KDB-X
-uv run pytest tests/qrun/test_doc_blocks.py -m peachq   # ... and on PeachQ; --peachq PATH picks one
+uv run pytest tests/qrun/test_doc_blocks.py -m kdbx     # the docs' marked q blocks (-m peachq: on PeachQ)
 uv run pytest tests/qrun/test_documented_examples.py   # every @eg in src/ and scripts/
 uv run pytest tests/qrun/test_process_runners.py       # real processes, a second q, a temp HDB
-uv run pytest -m coverage tests/qrun/test_q_coverage.py   # the q coverage gate (below)
-uv run pytest -m release                           # release checks: the q suite reversed, each sidecar bundle installed and tested, the flow segmentation removal drill
+uv run pytest -m coverage tests/qrun/test_q_coverage.py   # the q coverage gate
+uv run pytest -m release                           # release checks, each sidecar bundle installed and tested
 uv run pytest -m live_stack                        # the attach workflow on isolated TorQ stacks
 uv run pytest tests/remote -m docker               # a stack on another machine, in Docker
 uv run pytest tests/qrun/test_external_smoke.py -m external --smoke-targets HOST:PORT --smoke-tables TABLE:COL,COL
 ```
 
-### Where each check runs
-
-Each check runs in one place, chosen by what it needs (#1879). A commit's hooks
-are **fast**, a push's are **targeted test suites**, a pull request's CI runs
-the **gates and attestation**, and master's CI - every push, and nightly - is
-the **full, clean** run: a Linux checkout with nothing left over, PeachQ as its
-q.
-
-  | Check                                                             | Before #1965 | Now                      |
-  | ---                                                               | ---          | ---                      |
-  | format, lint, `ty`, static gates, generated-file checks, `q-docs` | commit       | commit, and every CI run |
-  | `python-tests` (the Python tests the change reaches)              | commit       | push                     |
-  | `q-tests`, `q-coverage` (the q suites the branch reaches, KDB-X)  | commit       | push                     |
-  | `peachq-push` (changed q test files on PeachQ)                    | -            | push                     |
-  | KDB-X attestation check, browser application (for `web/`)         | CI           | pull request CI          |
-  | whole Python suite, whole q suite on PeachQ, docs render          | CI           | master CI and nightly    |
-  | `regenerate-merged` (generated files a merge kept one side of)    | -            | after merge/rebase       |
-
-- **Commit hooks.** The static hooks run on what is staged, in seconds.
-
-- **Push hooks.** Light (#3018): a typical push takes a minute or two.
-  `python-tests` runs only the Python tests the pushed commits reach by name:
-  testmon's record for a `.py` file, and for anything else the tests that read
-  it, list its directory or run it (`scripts/dev/python_test_reach.py`). The
-  fan-out - every test that starts a q for a `.q` change, every test starting a
-  Python child for any change - is CI's PeachQ Python shards' (`--wide` on
-  `scripts/dev/python_tests_hook.py` runs it here). `q-tests` and `q-coverage`
-  run the q suites the branch reaches, on KDB-X
-  (`scripts/dev/q_test_impact.py`), and skip outright when the pushed commit
-  carries a `KDB-X-gates:` trailer for its own tree that ran them: the
-  attestation has just run them there
-  (`scripts/dev/kdbx_attestation.py push-skip`). `peachq-push` runs the
-  `tests/q/test_*.q` files the branch adds or changes, and the namesake suite of
-  each changed module, on PeachQ, failing only on a test not in
-  `tests/q/peachq_known_gaps.txt` - the early catch for CI's PeachQ job, which
-  still runs the whole suite (`SKIP=peachq-push git push` skips it). The docs
-  render (`doc-links`) and the docs' q blocks on PeachQ (`q-docs-peachq`) do not
-  run: CI does. The whole Python suite runs only when the selector cannot decide -
-  a `conftest.py`, `pyproject.toml` or `uv.lock` change. The records are each
-  worktree's own (kept in git's directory under the worktree's path hash, so
-  parallel worktrees cannot contaminate each other); a worktree without them
-  runs the test files the push changes, and `UQF_HOOKS_FULL=1 git push` runs the
-  whole suite and writes them.
-
-- **Generated files merge themselves.** `.gitattributes` gives the files
-  `scripts/generate/derive.py` writes a merge driver that keeps one side, so a
-  merge or rebase never stops on them; the `regenerate-merged` hook then reruns
-  their `derive.py` target and leaves the result to commit, and the files'
-  `--check` gates still decide. Once per clone (`./install.sh --dev` does both):
-
-  ```
-  pre-commit install                                  # commit, push, post-merge, post-rewrite hooks
-  python3 scripts/dev/merge_generated.py install      # register the merge driver in git config
-  ```
-
-  CI and Kodiak never merge locally and need neither. A clone without the driver
-  merges these files as text, as before.
-
-- **CI.** Every hook again over every file, on every run. On a pull request that
-  is all, beside the author check, the KDB-X attestation check and, for a `web/`
-  change, the browser application's check and build (#2167): its push hooks
-  already ran the tests it reaches. On every push to master and nightly (and on
-  a pull request labelled `ci:full`, or `gh workflow run ci.yml -f full=true`)
-  every group runs too: the whole Python suite in four PeachQ shards, the whole
-  q suite on PeachQ, the docs render, and the browser application.
-  `scripts/dev/ci_scope.py` decides, and says why - for each group run and each
-  skipped, and on a pull request what master will run - in the "Scope" job's
-  summary. "Repository checks" counts a skipped job as passed only when Scope
-  said to skip it.
-
-  The pull-request mode is a switch, the repository variable `CI_PR_TESTS`:
-  unset or `lean` is the above; `full` has every pull request run each test
-  group its change reaches, complete, as before #2167. Flip it in Settings ->
-  Secrets and variables -> Actions -> Variables (`CI_PR_TESTS=full`), or
-  `gh variable set CI_PR_TESTS --body full`. Nothing else changes with it: every
-  job and condition stays in `ci.yml`. The tag `ci/full-pr-tests-baseline`
-  points at master's `ci.yml` from before the change.
-
-- **KDB-X attestation.** The KDB-X gates run locally
-  (`uv run python scripts/dev/kdbx_attestation.py attest`), and CI checks the
-  trailer.
-
-**Full mode is one switch away on both sides.**
-
-```
-UQF_HOOKS_FULL=1 git commit ...               # this commit's hooks in full: the docs render,
-                                              # the docs' q blocks on PeachQ
-UQF_HOOKS_FULL=1 git push ...                 # this push's in full: the whole Python suite,
-                                              # the whole q suite and coverage gate
-python3 scripts/dev/hooks_full.py --all       # both over the whole tree, without either
-UQF_Q_TESTS_FULL=1 git push ...               # the whole q suite only, as before
-gh pr edit <n> --add-label ci:full            # CI: every job on this pull request
-gh workflow run ci.yml --ref <branch> -f full=true   # CI: every job on a branch
-```
-
-Every push to master runs every CI job.
-
 `coverage`, `release`, `live_stack`, `docker` and `external` are opt-in: a test
-carrying one skips, saying how to select it, unless `-m` names it.
+carrying one skips, saying how to select it, unless `-m` names it. `-m kdbx` and
+`-m peachq` select by interpreter; `--require-q kdbx` (or `peachq`) turns a skip
+for a missing interpreter into a failure.
 
-`-m kdbx` and `-m peachq` select by interpreter. `--require-q kdbx` (or
-`peachq`) turns a skip for a missing interpreter into a failure: the hooks pass
-it, so a gate that cannot run its tests fails instead of passing empty.
+### Hooks and CI
+
+Each check runs in one place: **commit** hooks are fast and static, **push**
+hooks run the targeted Python and q suites the branch reaches, a pull request's
+CI runs the gates and the KDB-X attestation, and master's CI (every push, and
+nightly) is the full run on PeachQ. `scripts/dev/ci_scope.py` says in the
+"Scope" job's summary which groups ran and why.
+
+Once per clone (`./install.sh --dev` does both):
+
+```
+pre-commit install                                  # commit, push, post-merge, post-rewrite hooks
+python3 scripts/dev/merge_generated.py install      # merge driver for generated files
+```
+
+The driver keeps one side of a generated file on a merge or rebase; the
+`regenerate-merged` hook then reruns its generator, and the file's `--check`
+gate still decides.
+
+Full mode is one switch away:
+
+```
+UQF_HOOKS_FULL=1 git commit ...               # this commit's hooks in full
+UQF_HOOKS_FULL=1 git push ...                 # this push's in full: the whole Python and q suites
+python3 scripts/dev/hooks_full.py --all       # both over the whole tree
+gh pr edit <n> --add-label ci:full            # CI: every job on this pull request
+```
+
+The KDB-X gates, which hosted CI cannot run, are attested locally with
+`uv run python scripts/dev/kdbx_attestation.py attest`; CI checks the trailer it
+records.
 
 Coverage measures what the suites **execute**: line coverage for Python
-(`uv run pytest --cov`, measuring each member's `src/`), statement and branch
-coverage for q through the [`.cov` library](scripts/dev/coverage.q). The q half
-is the gate (`-m coverage`): it fails when the set of functions nothing enters
-differs from `tests/q/coverage_baseline.txt` in either direction. At push and in
-an attestation it judges only the production files a change reaches, running
-q-tests' suites plus, for each function judged, a suite that enters it according
-to `tests/q/coverage_map.txt`; a subset that finds a function never entered
-hands the verdict to a whole-suite run. The whole suite, judging every function,
-runs on master's tip through `python3 scripts/dev/master_coverage.py` on a
-machine with KDB-X: `scripts/dev/ship.sh` starts it after each merge, and it
-also refreshes the map (`--write-map tests/q/coverage_map.txt`) (#1719).
+(`uv run pytest --cov`) and statement and branch coverage for q through the
+[`.cov` library](scripts/dev/coverage.q). The q half is the gate: it fails when
+the set of functions nothing enters differs from `tests/q/coverage_baseline.txt`
+in either direction.
 
 ## Licensing
 

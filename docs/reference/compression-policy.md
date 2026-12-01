@@ -19,12 +19,12 @@ TorQ's own `.cmp.checkcsv` (the vendored `lib/torq/code/common/compress.q`, read
 only, with `.lg` stubbed) over the result, so the file committed is one `.cmp`
 loads. The `compression-config` hook runs the check on commit.
 
-**TorQ's `.cmp` is the engine.** The library that applies a policy (#2146) wraps
-`.cmp.showcomp` and `.cmp.compressmaxage`; the CSV below is exactly the file
-`.cmp` reads, `default` rows included. A policy the age pass applies is
-therefore refused if `.cmp` could not take it (a `write` table, which it never
-applies, may use lz4hc and zstd: see [lz4hc and zstd](#lz4hc-and-zstd)), and
-nothing under `src/` copies `.cmp`'s rules --- the authority on what it loads is
+**TorQ's `.cmp` is the engine.** The library that applies a policy wraps
+`.cmp.showcomp` and `.cmp.compressmaxage`; the CSV is exactly the file `.cmp`
+reads, `default` rows included. A policy the age pass applies is therefore
+refused if `.cmp` could not take it (a `write` table, which it never applies,
+may use lz4hc and zstd: see [lz4hc and zstd](#lz4hc-and-zstd)), and nothing
+under `src/` copies `.cmp`'s rules --- the authority on what it loads is
 `.cmp.checkcsv`, run by `derive.py` and by `scripts/gates/tests/test_derive.py`.
 
 ## Why a declaration and not a CSV
@@ -42,14 +42,11 @@ Not the one under `scripts/torqconfig`. `.proc.getconfigfile` returns the first
 of the application's `appconfig`, `KDBSERVCONFIG` and `KDBCONFIG` that holds the
 file, and the starter pack ships `appconfig/compressionconfig.csv`, so a
 generated file there would be ignored. Instead `uqs` copies the derived file
-into `TORQDATA` on every bootstrap (`stack/compression.py`, beside
-`reporter.csv`), and `scripts/processes/uqs_compression_config.q` sets
-`.cmp.inputcsv` to that copy. A process that runs `.cmp` loads it **before**
-`compress.q`, which reads `inputcsv` once as it loads.
-`python/uqs/tests/test_compression_config.py` loads both, with the lookup
-stubbed to answer the starter pack's file, and asserts `.cmp.inputcsv` is the
-`TORQDATA` copy. No process in the stack runs `.cmp` yet: whichever one #2146
-adds takes the overlay in `VENDORED_LOAD_OVERLAY` (`stack/procs.py`).
+into `TORQDATA` on every bootstrap (`stack/compression.py`), and
+`scripts/processes/uqs_compression_config.q` sets `.cmp.inputcsv` to that copy.
+A process that runs `.cmp` loads it **before** `compress.q`, which reads
+`inputcsv` once as it loads. No process in the stack runs `.cmp` yet; one that
+does takes the overlay in `VENDORED_LOAD_OVERLAY` (`stack/procs.py`).
 
 ## The shape
 
@@ -212,26 +209,21 @@ of a partition fails naming the library, and the partition is not swapped in.
 
 ## The guidance behind the defaults
 
-From the KX compression whitepaper (<https://code.kx.com/q/wp/compress/>):
+From the [KX compression whitepaper](https://code.kx.com/q/wp/compress/):
 
-- **Compress by age.** Recent partitions are hot: they are in the page cache and
-  read at random, and random access to compressed data costs two to three times
-  the uncompressed read, because a whole block must be inflated to reach a row.
-  Old partitions are scanned, rarely and in bulk, where compression saves disk
-  and often I/O. `minage` is that boundary, in days.
-- **Keep the block size small where access is random.** A block is the unit that
-  is inflated, so a small block (12--16) wastes less work per random read and
-  compresses a little worse; a large one (17--20) compresses better and suits
-  tables only ever scanned whole.
-- **Choose by column.** Booleans, low-cardinality columns (symbols are stored as
-  integers) and sorted columns, the `p#`-attributed `sym` and the time column
-  chiefly, compress well. Floating-point columns of unrelated values compress
-  least. A per-column override is for a column that differs from its table *and
-  is worth the line*.
+- **Compress by age.** Recent partitions are read at random, and random access
+  to compressed data costs two to three times the uncompressed read, because a
+  whole block must be inflated to reach a row. Old partitions are scanned in
+  bulk, where compression saves disk. `minage` is that boundary, in days.
+- **Keep the block size small where access is random** (12--16); a large one
+  (17--20) compresses better and suits tables only ever scanned whole.
+- **Choose by column.** Booleans, low-cardinality columns and sorted columns
+  (`sym` under `p#`, `time`) compress well; floats of unrelated values least. A
+  per-column override is for a column that differs from its table *and is worth
+  the line*.
 - **Algorithm.** gzip compresses most of the three `.cmp` takes and is slowest
   to inflate; snappy inflates fastest at a worse ratio; qipc is cheap and
-  modest. The whitepaper's better trade-offs, lz4hc and zstd, are available to a
-  `write` table only, since `.cmp` cannot apply them.
+  modest. lz4hc and zstd are available to a `write` table only.
 
 ## This stack's choices
 
@@ -244,38 +236,24 @@ From the KX compression whitepaper (<https://code.kx.com/q/wp/compress/>):
   | `reference_data`, `economic_calendar`, `connections`, `config_change`, `ccy_exposure`, `order_routing`                                                                                     | algorithm 0                                         | a few rows a day: nothing to save, and every read would inflate                                            |
   | `quote` (`time`)                                                                                                                                                                           | the default; `time` algorithm 0                     | `time` is what `aj` binary-searches on the right-hand side: measured faster on every shape, see below      |
 
-### Measured, and what was not adopted (#2294, #2296)
+### Measured, and what was not adopted
 
-From `scripts/bench/compression.q` on the local HDB (macOS arm64, warm page
-cache, times only: read syscalls cannot be counted there without root). Each row
-is the change against the table's policy, on the same run; the `time` rows are
-from a second run of five repetitions, which reproduced the first within 3%.
-
-  | Table, partition (rows)          | Change              | Bytes on disk | `aj` | sweep | range | point |
-  | ---                              | ---                 | ---           | ---  | ---   | ---   | ---   |
-  | `quote`, 2026.10.07 (720k)       | `time` uncompressed | +17%          | -21% | -19%  | -11%  | -14%  |
-  | `quote`, 2026.09.18 (4.9M)       | `time` uncompressed | +65%          | -18% | -13%  | -11%  | -5%   |
-  | `quote`, 2026.10.07              | `sym` block 20      | 0%            | +3%  | -1%   | +26%  | +34%  |
-  | `quote`, 2026.09.18              | `sym` block 20      | 0%            | +1%  | -3%   | +10%  | +55%  |
-  | `trade`, 2026.09.18 (912k)       | `sym` block 20      | 0%            | +3%  | -3%   | +34%  | +59%  |
-  | `market_data`, 2026.09.19 (49k)  | `sym` block 20      | 0%            | 0%   | +1%   | -4%   | +1%   |
-  | `quotes`, 2026.09.22 (720k)      | `sym` block 20      | 0%            | 0%   | -1%   | +17%  | +30%  |
-  | `crypto_book`, 2026.09.18 (167k) | `sym` block 20      | 0%            | +1%  | -1%   | +7%   | +12%  |
+`scripts/bench/compression.q` on the local HDB (macOS arm64, warm page cache)
+found:
 
 - **`time` uncompressed is declared for `quote` only.** It is faster on every
-  shape, and it costs disk: `time` is not incompressible here, as the guidance
-  this followed assumed (gzip 1.36--1.38 there; 1.65 and 4.92 on these days), so
-  the dense day takes 65% more bytes.
-- **Not for `market_data`.** Its on-disk as-of (`.qetl.mapped.asof`) searches
-  `source_time` inside `(sym; source)` runs, not `time`, and the benchmark's
-  `aj` shape cannot express that search. Not for `fx_orderbook`: the local HDB
-  holds no rows of it to measure. Not for `trade` and `crypto_book`: they are
-  not the right-hand side of an on-disk `aj` here, and `trade`'s `time`
-  compresses 2.46x, so leaving it uncompressed costs 68% more bytes.
+  shape (`aj` 18--21%, sweep 13--19%), and costs disk: `time` is not
+  incompressible here (gzip 1.65 and 4.92 on the two days measured), so the
+  dense day takes 65% more bytes.
+- **Not for `market_data`**: its on-disk as-of (`.qetl.mapped.asof`) searches
+  `source_time` inside `(sym; source)` runs, not `time`. **Not for `trade` and
+  `crypto_book`**: they are not the right-hand side of an on-disk `aj` here, and
+  `trade`'s `time` compresses 2.46x, so leaving it uncompressed costs 68% more
+  bytes.
 - **`sym` at block 20 is declared for no table.** `sym` (`p#`) is already about
   500x smaller on disk at block 16 or 17, so a larger block saves nothing a
-  sweep or an `aj` can see, and point lookups and ranges pay for inflating 1 MB
-  blocks. Lookup tables are left as they are.
+  sweep or an `aj` can see, while ranges and point lookups got 10--59% slower
+  inflating 1 MB blocks.
 
 ## Measuring a setting on this HDB
 
@@ -296,20 +274,13 @@ policy can be measured before it is declared.
 It copies the one partition into a temporary directory once per setting and
 never writes to the HDB. It prints, per setting and query shape (whole-day
 sweep, `aj` against the mapped day, a contiguous range, point lookups), the
-bytes on disk, the ratio, the fastest time and, where a tracer can count them,
-the read syscalls; then each column's ratio. `current` is the partition as the
-HDB holds it and `policy` is what this page's declaration gives the table. The
-script's header lists the other flags.
-
-- Times are from a warm page cache: compare the rows of one run, not runs on
-  different machines.
-- Reads need `strace` on Linux, or `dtruss` run as root on macOS. Without
-  either, that column is empty.
-- snappy, lz4hc and zstd need their libraries on the loader's path
-  (`DYLD_LIBRARY_PATH=/opt/homebrew/lib` with Homebrew). A setting q cannot
-  write is listed as unavailable, as is a block size below the page size (2^14
-  on macOS arm64). lz4hc and zstd are measured but cannot be declared (see
-  [lz4hc and zstd](#lz4hc-and-zstd)).
+bytes on disk, the ratio and the fastest time; the script's header lists the
+other flags. `current` is the partition as the HDB holds it and `policy` is what
+this page's declaration gives the table. Times are from a warm page cache:
+compare the rows of one run, not runs on different machines. snappy, lz4hc and
+zstd need their libraries on the loader's path
+(`DYLD_LIBRARY_PATH=/opt/homebrew/lib` with Homebrew); a setting q cannot write
+is listed as unavailable.
 
 ## Adding a table
 
