@@ -427,6 +427,25 @@ def test_the_rdb_and_hdb_are_read_through_the_gateway_and_no_cell_twice(gateway)
     assert later["tiers"] == ["rdb", "hdb"] and later["entities"] == hdb_only["entities"]
 
 
+def test_a_reached_gateway_needs_no_local_hdb(gateway, tmp_path):
+    """Before the first end of day the HDB directory does not exist and the RDB alone
+    has the cells; the guide promises an answer, not a refusal (#3080)."""
+    gateway()
+    missing = tmp_path / "no-hdb-yet"
+    doc = _show(date="2026-09-17", hdb=str(missing))
+    assert doc["tiers"] == ["rdb", "hdb"] and doc["reason"] == ""
+    assert doc["entities"] == 180 and not missing.exists()
+
+
+def test_a_gateway_that_was_not_reached_still_needs_a_local_hdb(seeded, tmp_path):
+    """With no stack the local HDB is the only tier: its absence is refused by name."""
+    error = refused(
+        call("uqs_segment_show", segmentation="public_trade_curve", date="2026-09-17",
+             hdb=str(tmp_path / "no-hdb-yet"))
+    )  # fmt: skip
+    assert error == f"no HDB at {tmp_path / 'no-hdb-yet'} - give the HDB directory with --hdb"
+
+
 def test_an_rdb_without_the_table_leaves_the_hdb_alone(gateway):
     gateway("bare")
     doc = _show(date="2026-09-17")

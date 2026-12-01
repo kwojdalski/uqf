@@ -35,14 +35,14 @@
 / The cells of rows already cut into intervals.
 / @param r the rows, with bar_start and the columns in `reads`; a `complete` column, where there is one, keeps only its true rows
 / @return one row per (bar_start; model_id; config_id; segment; label; venue; sym): entities, trades, notional, share, entity_share,
-/ confidence, curve_end, curve_peak and curve_retain - the statistics table's columns without `time`
+/ confidence, curve_end, curve_peak and curve_retain, and retain_entities (the trades curve_retain is the mean of: a flat curve has none) - the statistics table's columns without `time`
 / @eg (.qpipe.transform.segment_cells.cells update bar_start:2026.09.17D10:00:00 from ([] source_time:2026.09.17D10:00:05 2026.09.17D10:06:00; venue:`a`a; sym:`X`X; segment:0 1; label:`noise`informed; confidence:0.5 0.5; n_trades:1 1; notional:1 3f; curve_end:1 1f; curve_peak:1 1f; curve_retain:1 1f; model_id:`m`m; config_id:`c`c))`share  ->  0.25 0.75
 .qpipe.transform.segment_cells.cells:{[r]
     if[`complete in cols r; r:select from r where complete];
     c:0!select entities:count i, trades:sum n_trades, notional:sum notional, confidence:avg confidence, curve_end:avg curve_end,
-        curve_peak:avg curve_peak, curve_retain:avg curve_retain by bar_start, model_id, config_id, segment, label, venue, sym from r;
+        curve_peak:avg curve_peak, curve_retain:avg curve_retain, retain_entities:sum `long$not null curve_retain by bar_start, model_id, config_id, segment, label, venue, sym from r;
     c:update share:notional%sum notional, entity_share:entities%sum entities by bar_start, model_id, config_id from c;
-    `bar_start`model_id`config_id`segment`label`venue`sym`entities`trades`notional`share`entity_share`confidence`curve_end`curve_peak`curve_retain#c}
+    `bar_start`model_id`config_id`segment`label`venue`sym`entities`trades`notional`share`entity_share`confidence`curve_end`curve_peak`curve_retain`retain_entities#c}
 
 / The cells of rows not yet cut: each row's interval is its source_time's, cut by the bars kind's own rule, so the twin's intervals are
 / the live job's. `time` is the interval's end: a backfill has no receipt stamp.

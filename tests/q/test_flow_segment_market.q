@@ -316,9 +316,9 @@
     .qunit.assertEquals[.qetl.segment.market.whole[seg;trade[t0;at];(.qetl.segment.market.trim[raze rows;t0+0D00:10;0D01;12])`kept;(.qetl.segment.market.trim[raze rows;t0+0D00:10;0D01;12])`lost];enlist 1b;"with the book in force at the start held, it is the batch's window"];
     .qunit.assertEquals[.qetl.segment.market.whole[seg;trade[t0;at];held`kept;nothing`lost];enlist 1b;"a buffer that lost nothing holds the market's whole history: the batch reads no more"];
     .qunit.assertEquals[.qetl.segment.market.whole[seg;trade[t0;at];held`kept;held`lost];enlist 0b;"unchanged by being asked twice"];
-    / a book lost long before the window is no base in the batch either (older than max_age there): nothing is missing
+    / a book lost long before the window is, in the batch, a base older than max_age there, which makes the feature null: a buffer that dropped it cannot say so (#3080)
     gap:.qetl.segment.market.trim[raze (bk[`A;`x;t0];bk[`A;`x;t0+0D00:20]);t0+0D00:20;0D01;1];
-    .qunit.assertEquals[.qetl.segment.market.whole[seg;trade[t0;t0+0D00:20];gap`kept;gap`lost];enlist 1b;"the one dropped is 15 minutes before the window's start, past max_age"];
+    .qunit.assertEquals[.qetl.segment.market.whole[seg;trade[t0;t0+0D00:20];gap`kept;gap`lost];enlist 0b;"the one dropped is 15 minutes before the window's start, past max_age: the batch has it as a stale base, so the trade is not assigned here"];
     .qunit.assertEquals[.qetl.segment.market.whole[`public_trade_curve;trade[t0;at];held`kept;held`lost];enlist 1b;"a segmentation that reads no market has no window to lose"]};
 
 .qt.qetl.segment.market.test_market_data_rows_become_a_tape_cut_to_the_levels_a_tape_keeps:{[t]

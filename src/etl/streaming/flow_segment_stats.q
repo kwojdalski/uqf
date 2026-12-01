@@ -45,7 +45,7 @@
             bar_start:2026.09.17D10:00:00 2026.09.17D10:00:00 2026.09.17D10:00:00 2026.09.17D10:00:00 2026.09.17D10:05:00);
         ([] bar_start:2026.09.17D10:00:00 2026.09.17D10:00:00 2026.09.17D10:05:00; model_id:`m`m`m; config_id:`c`c`c; segment:0 1 0;
             label:`noise`informed`noise; venue:`a`b`a; sym:`X`Y`X; entities:2 1 1; trades:2 1 1; notional:4 4 2f; share:0.5 0.5 1;
-            entity_share:(2%3;1%3;1f); confidence:0.5 0.6 0.5; curve_end:2 5 9f; curve_peak:3 6 10f; curve_retain:0.5 1 0.25)))];
+            entity_share:(2%3;1%3;1f); confidence:0.5 0.6 0.5; curve_end:2 5 9f; curve_peak:3 6 10f; curve_retain:0.5 1 0.25; retain_entities:2 1 1)))];
 
 / Five-minute intervals, closed a minute after they end (a complete row may be that late and still amend one), looked for every five
 / seconds. The kind restores open intervals from the log. End of day waits out the lateness (end_of_day `lateness): the plant stamps a

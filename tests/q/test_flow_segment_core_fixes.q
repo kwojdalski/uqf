@@ -45,13 +45,13 @@
 / --- CORE-1, LIVE-1, CORE-3: the volatility -------------------------------------------------------------------------------------------
 
 .qt.qetl.segment.core_fixes.test_a_sym_with_no_spread_of_its_own_takes_the_markets_not_a_sliver_of_it:{[t]
-    / A: sixty zero markouts and forty more, so its median absolute deviation is 0. B: 1 to 100 bps.
-    a:(60#0f),1+til 40;
+    / A: a hundred markouts, all 0, so it has no spread of any kind (its median absolute deviation and its standard deviation are 0). B: 1 to 100 bps.
+    a:100#0f;
     b:`float$1+til 100;
     sym:(100#`A),100#`B;
     mkt:.qf.math.robust_std a,b;
     v:.qetl.segment.volatility[sym;a,b;20f];
-    .qunit.assertEquals[.qf.math.robust_std a;0f;"A really has no spread of its own"];
+    .qunit.assertEquals[(.qf.math.robust_std a;dev a);0 0f;"A really has no spread of its own"];
     .qt.support.assertApprox[first v;mkt;1e-12;"A falls back to the market's volatility before it is shrunk, and shrinking the market to itself is itself"];
     .qt.support.assertApprox[first .qetl.segment.volatility[sym;a,b;0f];first v;1e-12;"as with no shrinkage at all: the figure is not a function of the prior's strength"];
     / B has a spread, shrunk by n/(n+k) toward the market: (100 x 37.065 + 20 x market) / 120
@@ -129,11 +129,9 @@
     r:.qetl.segment.run[`public_trade_curve;fit;unpriced;2026.09.17D00:00:00;2026.09.18D00:00:00];
     .qunit.assertEquals[count r`rows;0;"every move missing: no row, and no refusal that every rerun would repeat"];
     .qunit.assertEquals[cols r`rows;cols .qetl.plant.shape `flow_segment;"the flow_segment shape"];
-    / the last horizon is unpriced for the whole window: the grid is three of the model's four, and no trade has a whole curve
+    / the last horizon is unpriced for the whole window: trades with no row at one of the model's horizons are not the model's curve, refused by name (#3080)
     short:update move:0n from win where horizon=0D00:02:00;
-    r:.qetl.segment.run[`public_trade_curve;fit;short;2026.09.17D00:00:00;2026.09.18D00:00:00];
-    .qunit.assertEquals[count r`rows;0;"a horizon unpriced for the window is a trade incomplete, not a grid that is shorter"];
-    .qunit.assertEquals[(r`prep)`grid;(r`model)`grid;"the window is read on the model's horizons"];
+    .qunit.assertThrows[.qetl.segment.run[`public_trade_curve;fit;short;2026.09.17D00:00:00];2026.09.18D00:00:00;"segment: the window has trades but no markout at horizon 0D00:02:00*";"a window without one of the model's horizons is refused by name, not published empty"];
     / the worker's own transform says the same
     w:.qpipe.job.hdb_flow_segment_backfill.rows[unpriced;fit;([] range_from:enlist 2026.09.17D00:00:00; range_to:enlist 2026.09.18D00:00:00);.qetl.segment.market.empty_tape[]];
     .qunit.assertEquals[count w;0;"as the worker's rows do"];
@@ -144,10 +142,14 @@
     .qunit.assertEquals[count r`rows;(count ids)-2;"the two trades short of a horizon are left out and counted"];
     .qunit.assertEquals[(r`prep)`seen;count ids;"seen"]};
 
-.qt.qetl.segment.core_fixes.test_a_window_that_has_horizons_the_model_does_not_is_still_refused:{[t]
-    extra:update horizon:0D00:10:00 from 1#.qt.qetl.segment.core_fixes.apply_rows[];
-    win:.qt.qetl.segment.core_fixes.apply_rows[],extra;
-    .qunit.assertThrows[.qetl.segment.run[`public_trade_curve;.qt.qetl.segment.core_fixes.fit_rows[];win;2026.09.17D00:00:00];2026.09.18D00:00:00;"segment: the model was fitted on horizons*";"a horizon the model does not know is a different curve"]};
+.qt.qetl.segment.core_fixes.test_a_window_that_has_horizons_the_model_does_not_has_them_left_unread:{[t]
+    clean:.qt.qetl.segment.core_fixes.apply_rows[];
+    extra:update horizon:0D00:10:00 from 1#clean;
+    r0:.qetl.segment.run[`public_trade_curve;.qt.qetl.segment.core_fixes.fit_rows[];clean;2026.09.17D00:00:00;2026.09.18D00:00:00];
+    r1:.qetl.segment.run[`public_trade_curve;.qt.qetl.segment.core_fixes.fit_rows[];clean,extra;2026.09.17D00:00:00;2026.09.18D00:00:00];
+    .qunit.assertEquals[count r1`rows;count r0`rows;"a row at a horizon the model does not know is not read: it does not make every trade incomplete"];
+    .qunit.assertEquals[r1`rows;r0`rows;"and nothing it says changes the rows"];
+    .qunit.assertEquals[(r1`prep)`grid;(r1`model)`grid;"the window is read on the model's horizons"]};
 
 / --- CORE-4, CORE-5: k-means ----------------------------------------------------------------------------------------------------------
 

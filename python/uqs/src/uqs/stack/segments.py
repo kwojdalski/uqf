@@ -202,9 +202,17 @@ def stats(
     summed, read through `gateway` from the RDB and the HDB when it was reached,
     else from the HDB at `hdb`. Its `tiers` are the tiers read, and `reason`
     why one was not. A window or limit q refuses is a UqsUsageError: the
-    command line is wrong as given, as a reversed window is (#3063)."""
+    command line is wrong as given, as a reversed window is (#3063).
+
+    A local HDB is needed only when the gateway was not reached: a reached
+    gateway holds both tiers, so an HDB directory that does not exist yet (before
+    the first end of day, the RDB alone has the cells) is no reason to refuse."""
+    reached = gateway is not None and bool(gateway.address)
+    local: Path | None = hdb
     if not hdb.is_dir():
-        raise UqsError(f"no HDB at {hdb} - give the HDB directory with --hdb")
+        if not reached:
+            raise UqsError(f"no HDB at {hdb} - give the HDB directory with --hdb")
+        local = None  # nothing local to load: the tiers are read through the gateway
     start, end = window.bounds
     a, b = runs.to_q_timestamp(start), runs.to_q_timestamp(end)
     call = f".qetl.segment.tools.stats[{_symbol(name, 'segmentation')};{a};{b};{int(limit)};gw]"
@@ -212,7 +220,7 @@ def stats(
         f".qetl.segment.tools.require_window[{a};{b}]; "
         f".qetl.segment.tools.require_limit {int(limit)}"
     )
-    return run(paths, call, hdb.resolve(), gateway, login, checks)
+    return run(paths, call, None if local is None else local.resolve(), gateway, login, checks)
 
 
 def _model(model_id: str) -> str:
