@@ -221,6 +221,31 @@ describing two tables. The retired spellings --- a worker's `dataset`, a
 streaming job's `publishes` --- are refused with the rename, not accepted as
 aliases.
 
+## Inputs and outputs --- what each key holds
+
+The same few words hold different shapes by declaration. Singular and plural are
+not a rule (a transform's `output` is one table, a job's `outputs` is a list of
+names), so read the shape from this table, not from the word.
+
+  | declaration            | key            | holds                                                                          |
+  | ---                    | ---            | ---                                                                            |
+  | transform              | `inputs`       | a dictionary: input name to an empty typed table (its schema)                  |
+  | transform              | `output`       | one empty typed table, unkeyed                                                 |
+  | normalizer             | `input`        | a dictionary: source table to the transform name that maps it                  |
+  | normalizer             | `output`       | one empty typed table, unkeyed, with no `time`                                 |
+  | bounded                | `outputs`      | a symbol list of exactly one dataset name                                      |
+  | streaming              | `outputs`      | a symbol list of the tables the job publishes                                  |
+  | streaming              | `subscribe_to` | a symbol list of the tables it receives                                        |
+  | bars, rolling, horizon | `events`       | one symbol: the table whose rows it windows                                    |
+  | bars, rolling, horizon | `outputs`      | a symbol list of exactly one published table                                   |
+
+"Partition" names two things. A worker's `partition` is a coverage slice:
+several workers fill one dataset, each under its own partition, and the ledger
+records coverage per `(dataset, partition)`. An HDB partition is a date
+directory, and `partition_column` (in a declaration and in every `.qetl.io`
+function that takes it) is the timestamp column whose date picks it. They share
+nothing but the word.
+
 ## Bounded worker --- `.qetl.job.bounded.define`
 
 `.qetl.job.bounded.define[worker;decl]`, at the bottom of the worker file.

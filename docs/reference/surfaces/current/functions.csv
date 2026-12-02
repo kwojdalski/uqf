@@ -242,11 +242,11 @@ qetl.io,flush,function,2,mgr upto
 qetl.io,folded,function,3,target batch row_key
 qetl.io,for_cfg,function,1,cfg
 qetl.io,handed_over,function,2,root dates
-qetl.io,hdb,function,2,root partition_col
+qetl.io,hdb,function,2,root partition_column
 qetl.io,hdb_claims,function,1,root
 qetl.io,hdb_lock,function,1,root
 qetl.io,hdb_lock_wait,value,,
-qetl.io,hdb_scoped,function,3,root partition_col bounds
+qetl.io,hdb_scoped,function,3,root partition_column bounds
 qetl.io,hdb_sym_lock,function,1,root
 qetl.io,holding,value,,
 qetl.io,is_scoped,function,1,root
@@ -265,7 +265,7 @@ qetl.io,require_strategy,function,1,strategy
 qetl.io,required,value,,
 qetl.io,resolve,function,4,strategy existing batch opts
 qetl.io,retire,function,3,root d t
-qetl.io,scoped_check_date,function,5,bounds partition_col target batch range_to
+qetl.io,scoped_check_date,function,5,bounds partition_column target batch range_to
 qetl.io,scoped_day_of,function,1,times
 qetl.io,scoped_roots,value,,
 qetl.io,strategies,value,,
