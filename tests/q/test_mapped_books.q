@@ -264,6 +264,15 @@
     none:.qt.qetl.mapped.with_market[md;{[m] .qetl.mapped.newest `order`market!(`sym`source`source_time;m)};enlist `equity];
     .qunit.assertEquals[none;-0Wp;"a market with no book there vouches for nothing"]};
 
+/ #3102: the newest stamp of any partitioned table walks back over empty and null partitions, and never reads one
+/ with `exec` (nyi on a partitioned table in KDB-X).
+.qt.qetl.mapped.test_the_newest_stamp_of_a_table_skips_empty_and_null_partitions:{[t]
+    rows:([] date:2026.09.15 2026.09.16 2026.09.16 2026.09.17; source_time:2026.09.15D10:00:00 2026.09.16D09:00:00 2026.09.16D11:00:00 0Np);
+    got:.qt.qetl.mapped.with_market[rows;{[x] .qetl.mapped.newest_stamp[`market_data;`source_time]};enlist 0];
+    .qunit.assertEquals[got;2026.09.16D11:00:00;"the newest partition holds only a null, so the one before it answers"];
+    none:.qt.qetl.mapped.with_market[0#rows;{[x] .qetl.mapped.newest_stamp[`market_data;`source_time]};enlist 0];
+    .qunit.assertEquals[none;-0Wp;"no partition holds a row: -0Wp, which vouches for nothing"]};
+
 / #2571: a Saturday partition holds crypto alone; FX's newest is Friday's, not -0Wp.
 .qt.qetl.mapped.test_the_newest_book_of_a_market_absent_from_the_newest_partition_is_an_earlier_days:{[t]
     rows:([] sym:`EURUSD`BTCUSDT; source:`a`x; source_time:2026.11.06D21:59:00 2026.11.07D10:00:00;
