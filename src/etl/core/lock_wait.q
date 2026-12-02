@@ -16,8 +16,9 @@
 / .
 / A SEPARATE FILE, CALLED TRAPPED. backfill_state.q is loaded on its own by processes that never wait on an
 / HDB root (snapshots, run listings); take_lock_at calls lock_wait only when this file is loaded, as it calls
-/ the log. Every process that takes an HDB root's lock loads it: src/etl/init.q, scripts/hdb/lock.q and the
-/ HDB alter and compression processes.
+/ the log. Every process that waits for an HDB root's lock loads it: src/etl/init.q, scripts/hdb/lock.q,
+/ fill.q, the offline compression and the stack's fence (uqs_hdb_fence.q). hdb/alter.q does not: it waits
+/ for nothing, so it has no wait to report.
 / .
 / What a lock's holder records beside its pid is here too (op, holder_op): the operation a waiter is told it
 / waits for.

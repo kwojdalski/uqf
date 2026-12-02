@@ -7,12 +7,9 @@
 
 / -------------------------------------------------------------------- LOCK
 
-/ Where lock files live. Shares the status directory, since .qetl.status.status_dir
-/ already establishes one per deployment and a lock is the same kind of
-/ per-deployment runtime state. A plain call: status.q is loaded by this
-/ tree's own init.q, so there is nothing to guard against - the try-with-
-/ fallback this used to carry existed because status_dir lived in scripts/
-/ and might not have been loaded (#229).
+/ Where lock files live: the status directory, which already establishes one per
+/ deployment, and a lock is the same kind of per-deployment runtime state. A plain
+/ call: status.q is loaded by this tree's own init.q, so there is nothing to guard.
 .qetl.job.bounded.state.lock_dir:{[] .qetl.status.status_dir[]}
 
 .qetl.job.bounded.state.lock_path:{[worker] (.qetl.job.bounded.state.lock_dir[]),"/",string[worker],".lock"}
@@ -354,11 +351,8 @@
     .qetl.job.bounded.state.ensure_dir dir;
     path:.qetl.job.bounded.state.lock_path[worker];
     rc:.qetl.job.bounded.state.try_take[path;.z.i];
-    / A lock whose recorded holder is gone from this host is BROKEN AND
-    / RETAKEN rather than reported (#490). Nothing releases a lock when a
-    / process ends - this tree has no .z.exit handler - so without this a
-    / clean exit, a kill and a throw each left one behind, and the next run
-    / of that worker refused against a pid that had not existed for hours.
+    / A lock whose holder is gone from this host is BROKEN AND RETAKEN rather than reported (#490):
+    / nothing releases a lock when a process ends, so an exit, a kill or a throw each left one behind.
     if[rc<>0;
         if[.qetl.job.bounded.state.lock_is_stale[path];
             .[{.qetl.log.ch.info[`lifecycle;y;(enlist[`worker]!enlist x),z]};
@@ -381,10 +375,11 @@
     path}
 
 / Release the lock. Safe to call when not held, so it can sit in a cleanup
-/ path that also runs on the failure branch.
+/ path that also runs on the failure branch - where acquire_lock may have refused
+/ because ANOTHER instance holds it, so only this process's own is removed (#3106).
 .qetl.job.bounded.state.release_lock:{[worker]
     path:.qetl.job.bounded.state.lock_path[worker];
-    .qetl.job.bounded.state.rm_lock[path];
+    @[.qetl.job.bounded.state.release_lock_at[path;];.z.i;{0b}];
     .[{.qetl.log.ch.dbg[`lifecycle;y;(enlist[`worker]!enlist x),z]};(worker;"lock released";enlist[`path]!enlist path);::];
     path}
 
@@ -438,6 +433,14 @@
     .qetl.job.bounded.state.ensure_dir .qetl.job.bounded.state.lock_dir[];
     .qetl.job.bounded.state.with_lock_at[.qetl.job.bounded.state.file_lock_path[name];.qetl.job.bounded.state.file_lock_wait;f;args]}
 
+/ What a refusal calls the lock it could not take (#3106): an HDB root's write lock, its sym mutex, or - any
+/ other path - a ledger's mutex, told by the names .qetl.io.hdb_lock and .qetl.io.hdb_sym_lock give them.
+/ @param path the lock directory
+/ @return "hdb root lock", "hdb sym mutex" or "ledger lock"
+/ @eg .qetl.job.bounded.state.lock_kind "/data/hdb.write.sym"  ->  "hdb sym mutex"
+.qetl.job.bounded.state.lock_kind:{[path]
+    $[path like "*.write.lock"; "hdb root lock"; path like "*.write.sym"; "hdb sym mutex"; "ledger lock"]}
+
 / Take the lock at path for a holder, waiting up to wait while a live one
 / has it and breaking a dead one at once: with_lock_at's acquisition on its
 / own, for a holder that keeps the lock beyond one q call. uqs data migrate
@@ -455,11 +458,9 @@
 .qetl.job.bounded.state.take_lock_at:{[path;wait;pid]
     w:(.z.p;.z.p+wait;0Np); / started, deadline, last report: a wait is reported by lock_wait.q, when loaded (#3076)
     while[0<>.qetl.job.bounded.state.try_take[path;pid];
-        / Same staleness rule acquire_lock uses, and it matters MORE here.
-        / This mutex is SHARED, so one process dying mid-write used to wedge
-        / the ledger for every worker on the host - five seconds at a time,
-        / forever - with an error that named the case it could not handle.
-        / Breaking it here turns that into a pause and a log line.
+        / Same staleness rule as acquire_lock, and it matters MORE here: this mutex is SHARED, so one
+        / process dying mid-write used to wedge the ledger for every worker on the host. Breaking it
+        / turns that into a pause and a log line.
         stale:.qetl.job.bounded.state.lock_is_stale[path];
         broke:$[stale; .qetl.job.bounded.state.break_stale[path]; 0b];
         / The deadline and the sleep hold on every pass that did not just break
@@ -468,16 +469,14 @@
         / write - otherwise spun here forever at full CPU, ignoring wait (#2434).
         if[not broke;
             if[.z.p>w 1; .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`timed_out;path;w);::];
-                '"with_file_lock: could not take the lock at ",path," within ",
+                '.qetl.job.bounded.state.lock_kind[path],": could not take the lock at ",path," within ",
                  string[wait]," - held by ",(.qetl.job.bounded.state.owner_desc[path]),
                  $[stale; ", which is gone, but the lock could not be broken (is ",path,".break left behind?)";
                      ", which is still running"]];
             w:.[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`waiting;path;w);w];
             system"sleep 0.01"]];
     .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`took;path;w);::];
-    / The holder was recorded by try_take, in the same atomic step as the lock,
-    / so a lock left by a dead process can be broken by the next process to
-    / want it rather than waited on - and is never left with no holder (#2679).
+    / the holder went in with the lock (try_take), so a dead one's is broken, never waited on (#2679)
     path}
 
 / Give up a lock take_lock_at took for pid - and only that one. A lock
@@ -514,8 +513,11 @@
 .qetl.job.bounded.state.with_lock_at:{[path;wait;f;args]
     .qetl.job.bounded.state.take_lock_at[path;wait;.z.i];
     r:@[{[fa] (1b; (fa 0) . fa 1)};(f;args);{[e] (0b;e)}];
-    .qetl.job.bounded.state.rm_lock[path];
+    / only this call's own lock: one broken as stale and taken by another meanwhile is theirs (#3106). f's own
+    / error comes first; a lock lost under a body that finished is an error of its own
+    g:@[{(1b;.qetl.job.bounded.state.release_lock_at[x;.z.i])};path;{(0b;x)}];
     if[not first r; 'last r];
+    if[not first g; 'last g];
     last r}
 
 / Refuse a durable table whose columns have the expected names but not the

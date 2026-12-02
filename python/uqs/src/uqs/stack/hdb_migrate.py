@@ -89,6 +89,17 @@ LOCK_SAID = "hdb_lock: "
 LOCK_WAIT_PHRASES = ("waiting for a lock", "took the lock after waiting", "gave up waiting")
 
 
+#: What a refusal to acquire is called, by the lock kind q's own message names (#3106): the root's
+#: write lock, a live claim of a writer or compression the exclusive take waits out, or the sym
+#: mutex a TorQ savedown holds. The text is q's (.qetl.job.bounded.state.lock_kind and
+#: .qetl.io.exclusive_take), so each kind is told apart rather than all read as the first.
+LOCK_REFUSALS = (
+    ("hdb root lock: could not take", "HDB write lock already held"),
+    ("hdb claim: could not take", "HDB claimed by a running writer or compression"),
+    ("hdb sym mutex: could not take", "HDB sym file in use by a savedown or a writer"),
+)
+
+
 def _run_lock_script(
     paths: UqsPaths,
     q: Path,
@@ -156,8 +167,10 @@ def _write_lock(
     lines = [line for line in result.stdout.splitlines() if line.startswith(tag)]
     if result.returncode != 0 or len(lines) != 1:
         said = " ".join((result.stderr or result.stdout).strip().splitlines()[-3:])
-        if action == "acquire" and "could not take the lock" in said:
-            raise UqsError(f"HDB write lock already held; stop writers first: {said}")
+        if action == "acquire":
+            for kind, refusal in LOCK_REFUSALS:
+                if kind in said:
+                    raise UqsError(f"{refusal}; stop writers first: {said}")
         raise UqsError(f"HDB write lock {action} failed: {said}")
     return lines[0].split("|", 1)[1]
 

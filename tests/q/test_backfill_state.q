@@ -126,8 +126,8 @@
 
 / Plant a lock directory owned by the given pid/host, as acquire_lock would.
 .qt.qetl.job.bounded.state.plant_lock:{[worker;pid;host]
-    .qetl.job.bounded.state.release_lock[worker];
     path:.qetl.job.bounded.state.lock_path worker;
+    .qetl.job.bounded.state.rm_lock path;
     system"mkdir -p ",path;
     (hsym `$path,"/owner") 0: enlist .j.j `pid`started`host!(pid;.z.p;host);
     path}
@@ -340,7 +340,7 @@
     system"mkdir -p ",path,".break";
     t0:.z.p;
     .qunit.assertThrows[.qetl.job.bounded.state.with_lock_at[;0D00:00:01;{x};enlist 1];path;
-        "with_file_lock: could not take the lock*";"the dead holder's lock cannot be broken, so the wait ends in the refusal"];
+        "ledger lock: could not take the lock*";"the dead holder's lock cannot be broken, so the wait ends in the refusal"];
     .qunit.assertTrue[(.z.p-t0)<0D00:00:03;"and it gives up at the wait, not never"];
     system"rm -rf ",path,".break";
     .qetl.job.bounded.state.release_lock[`brk_noowner]};
@@ -393,6 +393,38 @@
     .qunit.assertTrue[0<count .qetl.job.bounded.state.acquire_lock[`lock_hostcase];
         "the host is compared without case, so the dead holder's lock is broken"];
     .qetl.job.bounded.state.release_lock[`lock_hostcase]};
+
+/ --- a release removes only the caller's own lock (#3106) ------------------------------------------
+
+.qt.qetl.job.bounded.state.test_release_lock_leaves_another_instances_lock_in_place:{[t]
+    / the cleanup of a second instance that acquire_lock refused must not remove the first's lock
+    path:.qt.qetl.job.bounded.state.plant_lock[`lock_other;.z.i+0;string .z.h];
+    (hsym `$path,"/owner") 0: enlist .j.j `pid`started`host!(1;.z.p;string .z.h);
+    .qetl.job.bounded.state.release_lock[`lock_other];
+    .qunit.assertTrue[not ()~key hsym `$path;"another process's lock is still there"];
+    .qetl.job.bounded.state.rm_lock path;
+    / its own is removed, and releasing what is not held is still quiet
+    .qetl.job.bounded.state.acquire_lock[`lock_own];
+    .qetl.job.bounded.state.release_lock[`lock_own];
+    .qunit.assertTrue[()~key hsym `$.qetl.job.bounded.state.lock_path`lock_own;"this process's own lock is removed"];
+    .qetl.job.bounded.state.release_lock[`lock_own]};
+
+.qt.qetl.job.bounded.state.test_with_lock_at_does_not_remove_a_lock_another_process_took_meanwhile:{[t]
+    path:.qetl.job.bounded.state.lock_dir[],"/lost.lock";
+    .qetl.job.bounded.state.rm_lock path;
+    / the body outlives its lock: broken as stale, and taken by a live other
+    other:"J"$first system"ps -o ppid= -p ",string .z.i;
+    f:{[path;other;x] .qetl.job.bounded.state.rm_lock path; .qetl.job.bounded.state.take_lock_at[path;0D;other]; `done}[path;other];
+    .qunit.assertThrows[.qetl.job.bounded.state.with_lock_at[path;0D00:00:01;f;];enlist 0;"release_lock_at: the lock at*";"a lock lost under a finished body is an error of its own"];
+    .qunit.assertTrue[not ()~key hsym `$path;"and the other process's lock is left in place"];
+    .qetl.job.bounded.state.rm_lock path;
+    / the body's own error comes first
+    g:{[path;other;x] .qetl.job.bounded.state.rm_lock path; .qetl.job.bounded.state.take_lock_at[path;0D;other]; '"body failed"}[path;other];
+    .qunit.assertThrows[.qetl.job.bounded.state.with_lock_at[path;0D00:00:01;g;];enlist 0;"body failed";"the body's error is the one thrown"];
+    .qunit.assertTrue[not ()~key hsym `$path;"and still the other's lock stays"];
+    .qetl.job.bounded.state.rm_lock path;
+    .qunit.assertEquals[.qetl.job.bounded.state.with_lock_at[path;0D00:00:01;{x+1};enlist 1];2;"an ordinary run is unchanged"];
+    .qunit.assertTrue[()~key hsym `$path;"and releases its lock"]};
 
 .qt.qetl.job.bounded.state.test_a_lock_path_with_a_space_is_one_directory:{[t]
     d:.qetl.job.bounded.state.lock_dir[],"/with space";

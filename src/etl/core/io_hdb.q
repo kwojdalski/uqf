@@ -542,8 +542,8 @@
 / Private: sweep_staging for one table at the start of a write, flush, finish
 / or retire, not only at a run's start (#2496).
 / .
-/ Every writer holds the root's lock for the whole call, so anything in staging
-/ for this table now was left by a writer that died. A kill between a swap's
+/ Every writer holds its table's claim (or the root exclusively) for the whole call, so anything in
+/ staging for this table now was left by a writer that died. A kill between a swap's
 / two renames leaves the date without the table and every row of it in `old`.
 / A sibling worker already mid-run, whose own recover ran before the kill, read
 / that date as empty, staged only its window, and its swap deleted the `old`

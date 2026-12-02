@@ -35,9 +35,10 @@
 /               it); remove dead claims; if no live claim of another holder overlaps, record this one and
 /               give the root lock back. Otherwise give it back, and try again until the wait runs out,
 /               reporting the wait as lock_wait.q does.
-/   exclusive   take the root lock and KEEP it, then wait for every live claim of another holder to end.
-/               Holding the root lock while it waits stops new claims, so an exclusive holder is never
-/               starved by a stream of them.
+/   exclusive   take the root lock and KEEP it, then wait for every live claim of another holder to end,
+/               then take the sym mutex, which TorQ's savedowns hold without any claim. Holding the root lock
+/               while it waits stops new claims, so an exclusive holder is never starved by a stream of
+/               them. The three share ONE deadline, the wait it was given.
 /   release     a claim removes its own register entry; an exclusive holder removes the root lock.
 / .
 / A claim's entry is a lock directory in the register, made with its owner record in one atomic step
@@ -127,6 +128,12 @@
     es:es where not mine;
     es where {[res;e] .qetl.io.claims_overlap[res;.qetl.io.claim_resources e]}[res] each es}
 
+/ Private: give the root lock back that this process took for pid - its own, and no one else's (#3106). The root
+/ lock is a take-and-give of an instant, but a holder slow enough to be judged dead has it broken and taken by
+/ another, and a plain removal would take that one's. Already gone, or someone else's, is left alone.
+/ @private
+.qetl.io.gate_give:{[gate;pid] @[.qetl.job.bounded.state.release_lock_at[gate;];pid;{0b}]}
+
 / Claim resources of a root for a holder, waiting up to `wait` while another holds an overlapping claim or
 / the root lock.
 / @param root the HDB root, a file symbol
@@ -145,13 +152,13 @@
     w:(.z.p;.z.p+wait;0Np);
     while[1b;
         .qetl.job.bounded.state.take_lock_at[gate;0D|(w 1)-.z.p;.z.i];
-        in_way:@[.qetl.io.claim_blockers[root;res;];pid;{[g;e] .qetl.job.bounded.state.rm_lock g; 'e}[gate]];
+        in_way:@[.qetl.io.claim_blockers[root;res;];pid;{[g;e] .qetl.io.gate_give[g;.z.i]; 'e}[gate]];
         if[0=count in_way;
-            e:@[.qetl.io.claim_record[reg;res;];pid;{[g;e] .qetl.job.bounded.state.rm_lock g; 'e}[gate]];
-            .qetl.job.bounded.state.rm_lock gate;
+            e:@[.qetl.io.claim_record[reg;res;];pid;{[g;e] .qetl.io.gate_give[g;.z.i]; 'e}[gate]];
+            .qetl.io.gate_give[gate;.z.i];
             .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`took;reg;w);::];
             :e];
-        .qetl.job.bounded.state.rm_lock gate;
+        .qetl.io.gate_give[gate;.z.i];
         if[.z.p>w 1;
             .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`timed_out;first in_way;w);::];
             '"hdb claim: could not claim ",(", " sv string res)," within ",string[wait],
@@ -201,7 +208,8 @@
 / Take a root exclusively for a holder: its write lock, then the end of every other holder's claim, then
 / the sym mutex - which TorQ's WDB takes for its savedowns without any claim (uqs_hdb_fence.q).
 / @param root the HDB root, a file symbol
-/ @param wait the longest to wait for all three, a timespan
+/ @param wait the longest to wait for all three, a timespan: one deadline, so the sym mutex gets what the root lock
+/   and the claims left of it
 / @param pid the holder
 / @return the root lock's path
 / @throws error when one is not had within the wait, naming the holder in the way; what was taken is given
@@ -211,17 +219,23 @@
     gate:.qetl.io.hdb_lock root;
     w:(.z.p;.z.p+wait;0Np);
     .qetl.job.bounded.state.take_lock_at[gate;wait;pid];
-    while[count in_way:@[.qetl.io.claim_blockers[root;`$"*";];pid;{[g;e] .qetl.job.bounded.state.rm_lock g; 'e}[gate]];
+    while[count in_way:@[.qetl.io.claim_blockers[root;`$"*";];pid;{[g;p;e] .qetl.io.gate_give[g;p]; 'e}[gate;pid]];
         if[.z.p>w 1;
-            .qetl.job.bounded.state.rm_lock gate;
+            .qetl.io.gate_give[gate;pid];
             .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`timed_out;first in_way;w);::];
             '"hdb claim: could not take ",gate," within ",string[wait]," - a claim is held by ",
              (.qetl.job.bounded.state.owner_desc first in_way)];
         w:.[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`waiting;first in_way;w);w];
         system"sleep 0.05"];
     .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`took;gate;w);::];
+    / the sym mutex shares the one deadline: it gets what is left of `wait`, and a refusal says the whole of it
     @[.qetl.job.bounded.state.take_lock_at[.qetl.io.hdb_sym_lock root;;pid];0D|(w 1)-.z.p;
-        {[g;e] .qetl.job.bounded.state.rm_lock g; 'e}[gate]];
+        {[g;p;sym;wait;e]
+            .qetl.io.gate_give[g;p];
+            if[e like "hdb sym mutex: could not take the lock at*";
+                e:"hdb sym mutex: could not take ",sym," within ",string[wait]," (shared with the root lock and the claims) - held by ",
+                    .qetl.job.bounded.state.owner_desc sym];
+            'e}[gate;pid;.qetl.io.hdb_sym_lock root;wait]];
     gate}
 
 / Give up what exclusive_take took for pid: the sym mutex, then the root lock. Either already gone is not

@@ -465,6 +465,7 @@ qetl.job.bounded.state,lock_dir,function,1,
 qetl.job.bounded.state,lock_heartbeat,value,,
 qetl.job.bounded.state,lock_held,function,1,worker
 qetl.job.bounded.state,lock_is_stale,function,1,path
+qetl.job.bounded.state,lock_kind,function,1,path
 qetl.job.bounded.state,lock_path,function,1,worker
 qetl.job.bounded.state,lock_report_after,value,,
 qetl.job.bounded.state,lock_say,function,2,text f

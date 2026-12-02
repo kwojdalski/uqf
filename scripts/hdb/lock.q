@@ -29,9 +29,12 @@
 / `writer`, as long as a backfill's write waits (.qetl.io.hdb_lock_wait). A migration
 / is run with the stack stopped and waits for nothing: a held lock means
 / something is still writing, and the operator is told so. uqs data compress
-/ takes the lock once per partition (#3076) and waits, as a backfill's writes
-/ do. While it waits, take_lock_at's reports go to stderr, one line each,
-/ prefixed "hdb_lock: ". A dead holder's lock is broken and taken.
+/ holds the root this way for its reload alone (compress_plan.py) and waits
+/ `writer`, as a backfill's writes do; its partitions are claimed by the
+/ compression itself (.qetl.io.claimed). While it waits, take_lock_at's reports go to stderr, one line each,
+/ prefixed "hdb_lock: ". A dead holder's lock is broken and taken. A refusal names
+/ the lock it could not take: "hdb root lock", "hdb claim" (a live claim is in the
+/ way) or "hdb sym mutex".
 / <operation> is recorded as the holder's (`uqs data compress`), so a writer
 / waiting behind it is told what it waits for.
 / Prints LOCKED|<lock path> or RELEASED|<lock path> and exits 0; any refusal

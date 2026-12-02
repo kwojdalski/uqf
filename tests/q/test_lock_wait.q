@@ -38,7 +38,7 @@
     path:.qt.qetl.job.bounded.state.lock_wait.plant[`wait_report;.z.i;string .z.h];
     r:.qt.qetl.job.bounded.state.lock_wait.reporting[path;{.qetl.job.bounded.state.take_lock_at[x;0D00:00:00.3;.z.i]}];
     .qunit.assertTrue[not first r;"a live holder is not broken, so the take times out"];
-    .qunit.assertTrue[(last r) like "with_file_lock: could not take the lock*";"with the timeout's own message"];
+    .qunit.assertTrue[(last r) like "ledger lock: could not take the lock*";"with the timeout's own message"];
     ev:.qt.qetl.job.bounded.state.lock_wait.said@\:`event;
     .qunit.assertEquals[first ev;`waiting;"the first report is that it is waiting"];
     .qunit.assertTrue[`still_waiting in ev;"then a heartbeat while it still waits"];
