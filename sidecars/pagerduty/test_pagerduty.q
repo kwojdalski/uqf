@@ -292,7 +292,7 @@
 / pagerduty_event row it publishes is held to its plant table's shape. Dry run posts nothing.
 .qt.qpipe.job.pagerduty.contract_driver:{[]
     .qetl.job.stream.reset `pagerduty;
-    setenv[`UQF_PAGERDUTY_DRY_RUN;"1"];
+    setenv[`UQF_PAGERDUTY_DRY_RUN;enlist "1"];
     .qpipe.job.pagerduty.on_batch[`fx_limit_breach;.qt.qpipe.job.pagerduty.breach[enlist `EURUSD;`hard;.z.p]];
     .qpipe.job.pagerduty.on_timer[];
     setenv[`UQF_PAGERDUTY_DRY_RUN;""];}
