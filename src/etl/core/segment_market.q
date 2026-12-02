@@ -186,7 +186,8 @@
     ix:raze per@\:0;
     gone:per where not null per@\:2;
     lost:$[count gone; update lost:gone@\:2 from (-1_o)#tape gone@\:1; nolost];
-    `kept`lost!(.qetl.mapped.arrange[o;tape ix];lost)}
+    / ix walks the runs in order and each run ascending, so tape ix is still arranged: only the attribute is put back, not a second sort (#3102)
+    `kept`lost!(@[tape ix;first o;`p#];lost)}
 
 / The books a live job keeps: `trim`'s books alone.
 / @param tape the books, any order

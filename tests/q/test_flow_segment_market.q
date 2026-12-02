@@ -286,6 +286,16 @@
     .qunit.assertEquals[.qetl.mapped.arranged[`market_data] kept;"";"and arranged, so a window is found in it"];
     .qunit.assertEquals[count .qetl.segment.market.keep[.qetl.segment.market.empty_tape[];now;0D00:03;2];0;"an empty buffer stays empty"]};
 
+/ #3102: trim sorts once; the books it keeps are what arranging them again gives, p# on the first column included, whatever order they came in.
+.qt.qetl.segment.market.test_the_books_a_trim_keeps_need_no_second_arranging:{[t]
+    t0:.qt.qetl.segment.market.t0;
+    bk:{[sym;src;at] .qt.qetl.segment.market.book[sym;src;at;enlist 100f;enlist 1f;enlist 101f;enlist 1f]};
+    rows:raze (bk[`B;`y]'[t0+0D00:01*til 6]),(bk[`A;`x]'[t0+0D00:01*til 10]),(bk[`A;`y]'[t0+0D00:01*2 0 1]),(bk[`B;`x]'[t0+0D00:01*5 3 3]);
+    r:.qetl.segment.market.trim[rows;t0+0D00:09;0D00:03;4];
+    again:.qetl.mapped.arrange[.qetl.segment.market.order[];r`kept];
+    .qunit.assertEquals[r`kept;again;"the kept books are already arranged"];
+    .qunit.assertEquals[attr (r`kept)first .qetl.segment.market.order[];`p;"with p# on the first sort column"]};
+
 .qt.qetl.segment.market.test_a_trim_says_which_run_lost_books_and_the_newest_it_lost:{[t]
     t0:.qt.qetl.segment.market.t0;
     bk:{[sym;src;at] .qt.qetl.segment.market.book[sym;src;at;enlist 100f;enlist 1f;enlist 101f;enlist 1f]};
