@@ -23,13 +23,13 @@ stack.
 
 ## Architecture
 
-![Four nested boxes, from the outside in: a real production system, uqf, TorQ or other frameworks, and pure q/kdb+](docs/diagrams/uqf-containment.svg)
+![Four nested boxes, from the outside in: a real production system, uqf, TorQ or other frameworks, and pure q/kdb+. Each box lists its distinctive parts as badges, such as operators and access control, declarations and markouts, tickerplant and HDB, aj and qSQL](docs/diagrams/uqf-containment.svg)
 
-The diagram shows scope and composition. uqf is written in q/kdb+ and runs on
-TorQ or on other frameworks. It does not own the vendored TorQ code in `lib/`,
-which is never edited here. The boxes are not authorization boundaries, and the
-diagram does not say that uqf or an AI agent operates a production system on its
-own.
+The diagram shows scope and composition. Each layer lists the parts it is known
+by; bold ones are its main parts. uqf is written in q/kdb+ and runs on TorQ or
+on other frameworks. It does not own the vendored TorQ code in `lib/`, which is
+never edited here. The boxes are not authorization boundaries, and the diagram
+does not say that uqf or an AI agent operates a production system on its own.
 
 uqf supports human-directed agentic AI work. An agent or a person can use:
 
