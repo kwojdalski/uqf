@@ -62,10 +62,12 @@
 .qpipe.source.hdb_crypto_trade_markouts.query:{[h;range_from;range_to]
     rr:.qetl.source.reference_read .qpipe.source.hdb_crypto_trade_markouts.source_name;
     skew:rr`date_skew;
-    trades:.qetl.source.ipc[h;{[skew;from_ts;to_ts]
+    / crypto is open: every venue the closed markets do not claim, so the HDB drops the claimed ones (#3102)
+    claimed:raze value .qetl.venue.closed;
+    trades:.qetl.source.ipc[h;{[claimed;skew;from_ts;to_ts]
         `source_time xasc select source_time, venue, sym, side, price, size, trade_id from `crypto_public_trades
-            where date within (neg[skew],skew)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts
-      }[skew];range_from;range_to];
+            where date within (neg[skew],skew)+`date$(from_ts;to_ts-1), source_time>=from_ts, source_time<to_ts, not venue in claimed
+      }[claimed;skew];range_from;range_to];
     / not another market's trades (#2650), and none the live job would not keep
     trades:trades where .qetl.venue.in_market[`crypto;trades`venue];
     if[0=count trades; :`crypto_public_trades`market_data!(trades;0#.qpipe.source.hdb_crypto_trade_markouts.supporting`market_data)];

@@ -45,7 +45,7 @@
 .qpipe.source.hdb_market_data.query:{[h;range_from;range_to]
     .qetl.source.ipc[h;{[from_ts;to_ts]
         `source_time xasc select source_time, sym, source, market, bid_prices, bid_sizes, ask_prices, ask_sizes from `market_data
-            where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts
+            where date within (-1 1)+`date$(from_ts;to_ts-1), source_time>=from_ts, source_time<to_ts
       };range_from;range_to]}
 
 / The fixture's books: the liquidity example of book_liquidity_1m.q (LP_A twice in

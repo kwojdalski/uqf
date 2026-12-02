@@ -84,11 +84,13 @@
 .qpipe.source.hdb_crypto_markouts.query:{[h;range_from;range_to]
     rr:.qetl.source.reference_read .qpipe.source.hdb_crypto_markouts.source_name;
     skew:rr`date_skew;
-    deals:.qetl.source.ipc[h;{[skew;from_ts;to_ts]
+    / crypto is open: every venue the closed markets do not claim, so the HDB drops the claimed ones (#3102)
+    claimed:raze value .qetl.venue.closed;
+    deals:.qetl.source.ipc[h;{[claimed;skew;from_ts;to_ts]
         `source_time xasc select source_time, venue, sym, side, size, price, fee, fee_ccy, fill_id, clock from `executions
-            where date within (neg[skew],skew)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts
-      }[skew];range_from;range_to];
-    / not another market's fills (#2574, #2650): rows would drop them, and their books are not fetched for nothing
+            where date within (neg[skew],skew)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts, not venue in claimed
+      }[claimed;skew];range_from;range_to];
+    / not another market's fills (#2574, #2650): the HDB already dropped them; the rule is checked again here
     deals:deals where .qetl.venue.in_market[`crypto;deals`venue];
     if[0=count deals; :`executions`market_data!(deals;0#.qpipe.source.hdb_crypto_markouts.supporting`market_data)];
     spec:.qpipe.transform.crypto_markout_outputs.job_spec;
