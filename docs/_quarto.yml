@@ -16,6 +16,10 @@
 project:
   type: website
   output-dir: _site
+  # Copied to the site as-is. The home page embeds this diagram with <object>,
+  # which Quarto does not treat as a reference to copy, unlike an image.
+  resources:
+    - diagrams/uqf-containment.svg
   # The q API pages under reference/q-api/ are not in git: this writes them
   # from the qDoc comments before every render, local or CI, and needs a q
   # ($QCMD, else q on PATH). scripts/generate/q_api_docs.py says why.

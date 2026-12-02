@@ -17,6 +17,12 @@
 # says that uqf or an AI agent operates a production system on its own: people
 # direct it.
 #
+# HOVER AND LINKS. Every badge has a `tooltip`, and one with a page has a
+# `link`, relative to this directory so it resolves on the docs site. They work
+# where the site embeds the SVG with <object> (docs/index.md); the README shows
+# it as an image, which a browser renders without them. diagrams.py removes the
+# icon d2 draws beside each such shape (`interactive`).
+#
 # HOW IT IS LAID OUT. Each layer is a one-column grid: a row of badges, then
 # the next layer inside it. The badges sit in an unlabeled, unstroked grid so
 # they wrap into rows. Keep each badge a real name from the tree or the
@@ -106,18 +112,18 @@ prod: "Real production system" {
     class: terms
     grid-rows: 2
     grid-columns: 6
-    "trading desk".class: prod-main
-    "LPs & venues".class: prod-main
-    "operators".class: prod-main
-    "OMS / EMS".class: prod-badge
-    "risk limits".class: prod-badge
-    "access control".class: prod-badge
-    "approvals".class: prod-badge
-    "compliance".class: prod-badge
-    "market data feeds".class: prod-badge
-    "Kafka".class: prod-badge
-    "drop copy".class: prod-badge
-    "PagerDuty".class: prod-badge
+    "trading desk": {class: prod-main; tooltip: "The people who trade and own the positions this platform measures"}
+    "LPs & venues": {class: prod-main; tooltip: "Liquidity providers and exchanges: where quotes come from and fills happen"}
+    "operators": {class: prod-main; tooltip: "The people who run the stack, approve changes and act on alerts"}
+    "OMS / EMS": {class: prod-badge; tooltip: "The order and execution management systems that send orders and report fills"; link: "../guides/drop-copy.html"}
+    "risk limits": {class: prod-badge; tooltip: "Position and exposure caps; breaches are published as fx_limit_breach"; link: "../services/fx-positions.html"}
+    "access control": {class: prod-badge; tooltip: "Who may read, write or run what. It applies whatever this diagram shows"}
+    "approvals": {class: prod-badge; tooltip: "Production changes need an operator's approval; uqf does not act on its own"}
+    "compliance": {class: prod-badge; tooltip: "The rules and audit requirements the organization works under"}
+    "market data feeds": {class: prod-badge; tooltip: "Order books and trades from venues, recorded into market_data"; link: "../services/crypto-recorder.html"}
+    "Kafka": {class: prod-badge; tooltip: "A message bus: feeds can arrive over Kafka topics"; link: "../services/kafka.html"}
+    "drop copy": {class: prod-badge; tooltip: "A copy of every order and fill message, sent by the venue or broker over FIX"; link: "../guides/drop-copy.html"}
+    "PagerDuty": {class: prod-badge; tooltip: "Where alerts go, through the pagerduty sidecar bundle"; link: "../guides/sidecar-bundles.html"}
   }
 
   uqf: "uqf" {
@@ -127,24 +133,24 @@ prod: "Real production system" {
       class: terms
       grid-rows: 3
       grid-columns: 6
-      "declarations".class: uqf-main
-      "markouts".class: uqf-main
-      "uqs CLI".class: uqf-main
-      "MCP server".class: uqf-badge
-      "horizon jobs".class: uqf-badge
-      "bounded workers".class: uqf-badge
-      "twins".class: uqf-badge
-      "coverage ledger".class: uqf-badge
-      "HDB coordinator".class: uqf-badge
-      "dry runs".class: uqf-badge
-      "sidecars".class: uqf-badge
-      "flow segmentation".class: uqf-badge
-      "volatility".class: uqf-badge
-      "exec benchmarks".class: uqf-badge
-      "contract surface".class: uqf-badge
-      "on_conflict fill".class: uqf-badge
-      "bars / rolling".class: uqf-badge
-      "attestation".class: uqf-badge
+      "declarations": {class: uqf-main; tooltip: "One file per job says what it reads, computes and publishes; processes and config are derived from it"; link: "../reference/pipeline-declarations.html"}
+      "markouts": {class: uqf-main; tooltip: "How far the market moved after each fill, measured at fixed horizons"; link: "../services/markouts.html"}
+      "uqs CLI": {class: uqf-main; tooltip: "The command line that starts the stack, runs backfills and queries processes"; link: "../guides/uqs.html"}
+      "MCP server": {class: uqf-badge; tooltip: "uqs-mcp: the same operations as the CLI, for an AI agent a person directs"; link: "../reference/cli.html"}
+      "horizon jobs": {class: uqf-badge; tooltip: "Jobs that score an event once its horizons have passed, such as a markout"; link: "../scaffolding/horizon.html"}
+      "bounded workers": {class: uqf-badge; tooltip: "Backfills over a fixed time range, window by window, with coverage recorded"; link: "../scaffolding/backfill.html"}
+      "twins": {class: uqf-badge; tooltip: "The backfill twin of a live job: it computes the same rows from the HDB"; link: "../architecture/pipeline-philosophy.html"}
+      "coverage ledger": {class: uqf-badge; tooltip: "Which windows a worker has completed, so a rerun redoes only the gaps"; link: "../scaffolding/backfill.html"}
+      "HDB coordinator": {class: uqf-badge; tooltip: "The locks that let several writers share one HDB safely"; link: "../guides/hdb.html"}
+      "dry runs": {class: uqf-badge; tooltip: "Most commands can show what they would do before doing it"; link: "../guides/uqs.html"}
+      "sidecars": {class: uqf-badge; tooltip: "Optional bundles installed into a working tree, such as kafka, databento or pagerduty"; link: "../guides/sidecar-bundles.html"}
+      "flow segmentation": {class: uqf-badge; tooltip: "Groups trading flow by how the market moved after it"; link: "../guides/flow-segmentation.html"}
+      "volatility": {class: uqf-badge; tooltip: "Volatility measures over books and trades, live and backfilled"; link: "../guides/volatility.html"}
+      "exec benchmarks": {class: uqf-badge; tooltip: "Execution quality against benchmarks such as arrival price and VWAP"; link: "../guides/execution-benchmarks.html"}
+      "contract surface": {class: uqf-badge; tooltip: "The exported list of public functions, tables and processes, checked on every commit"; link: "../reference/README.html"}
+      "on_conflict fill": {class: uqf-badge; tooltip: "A backfill mode that patches missing values and keeps rows that are already complete"; link: "../reference/pipeline-declarations.html"}
+      "bars / rolling": {class: uqf-badge; tooltip: "Job kinds for time bars and for statistics over the last N minutes"; link: "../scaffolding/etl.html"}
+      "attestation": {class: uqf-badge; tooltip: "KDB-X checks run locally, recorded on the commit, since hosted CI cannot run them"}
     }
 
     frameworks: "TorQ / other frameworks" {
@@ -154,18 +160,18 @@ prod: "Real production system" {
         class: terms
         grid-rows: 2
         grid-columns: 6
-        "tickerplant".class: frameworks-main
-        "HDB".class: frameworks-main
-        "RDB".class: frameworks-badge
-        "WDB".class: frameworks-badge
-        "gateway".class: frameworks-badge
-        "end of day".class: frameworks-badge
-        "discovery".class: frameworks-badge
-        "sort".class: frameworks-badge
-        "housekeeping".class: frameworks-badge
-        "compression".class: frameworks-badge
-        "kfk".class: frameworks-badge
-        "PyKX".class: frameworks-badge
+        "tickerplant": {class: frameworks-main; tooltip: "Receives every update, logs it and sends it to subscribers"; link: "https://dataintellecttech.github.io/TorQ/"}
+        "HDB": {class: frameworks-main; tooltip: "The historical database: one partition per date on disk"; link: "../guides/hdb.html"}
+        "RDB": {class: frameworks-badge; tooltip: "The real-time database: today's data in memory"; link: "https://dataintellecttech.github.io/TorQ/"}
+        "WDB": {class: frameworks-badge; tooltip: "Writes today's data to disk during the day and at end of day"; link: "https://dataintellecttech.github.io/TorQ/"}
+        "gateway": {class: frameworks-badge; tooltip: "One entry point that routes queries to the right process"; link: "https://dataintellecttech.github.io/TorQ/"}
+        "end of day": {class: frameworks-badge; tooltip: "Moves the day's data into the HDB and starts a new day"; link: "https://dataintellecttech.github.io/TorQ/"}
+        "discovery": {class: frameworks-badge; tooltip: "Lets processes find each other by name and type"; link: "https://dataintellecttech.github.io/TorQ/"}
+        "sort": {class: frameworks-badge; tooltip: "Sorts each new partition and applies its attributes after end of day"; link: "https://dataintellecttech.github.io/TorQ/"}
+        "housekeeping": {class: frameworks-badge; tooltip: "Scheduled tidy-up: compressing, archiving and removing old files"; link: "../reference/compression-policy.html"}
+        "compression": {class: frameworks-badge; tooltip: "Compresses older partitions on disk by a declared policy"; link: "../reference/compression-policy.html"}
+        "kfk": {class: frameworks-badge; tooltip: "The Kafka interface for q"; link: "../services/kafka.html"}
+        "PyKX": {class: frameworks-badge; tooltip: "Python and q in one process"}
       }
 
       q: "Pure q/kdb+" {
@@ -175,18 +181,18 @@ prod: "Real production system" {
           class: terms
           grid-rows: 2
           grid-columns: 6
-          "aj".class: q-main
-          "qSQL".class: q-main
-          "xbar".class: q-badge
-          "p# / g#".class: q-badge
-          "partitions".class: q-badge
-          "IPC".class: q-badge
-          "splayed".class: q-badge
-          ".Q.dpft".class: q-badge
-          "mmap".class: q-badge
-          "enumerations".class: q-badge
-          "KDB-X".class: q-badge
-          "PeachQ".class: q-badge
+          "aj": {class: q-main; tooltip: "As-of join: for each row, the last matching row at or before its time"; link: "https://code.kx.com/q/ref/aj/"}
+          "qSQL": {class: q-main; tooltip: "q's select, exec, update and delete"; link: "https://code.kx.com/q/basics/qsql/"}
+          "xbar": {class: q-badge; tooltip: "Rounds values down to a bucket, such as one-minute bars"; link: "https://code.kx.com/q/ref/xbar/"}
+          "p# / g#": {class: q-badge; tooltip: "Attributes that make lookups by sym fast"; link: "https://code.kx.com/q/ref/set-attribute/"}
+          "partitions": {class: q-badge; tooltip: "A table stored as one directory per date"; link: "https://code.kx.com/q/database/segment/"}
+          "IPC": {class: q-badge; tooltip: "How q processes call each other over TCP"; link: "https://code.kx.com/q/basics/ipc/"}
+          "splayed": {class: q-badge; tooltip: "A table stored as one file per column"; link: "https://code.kx.com/q/kb/splayed-tables/"}
+          ".Q.dpft": {class: q-badge; tooltip: "Writes a table to a date partition, enumerated and sorted"; link: "https://code.kx.com/q/ref/dotq/#dpft-save-table"}
+          "mmap": {class: q-badge; tooltip: "Partitions are memory-mapped, so a query reads only what it touches"}
+          "enumerations": {class: q-badge; tooltip: "Symbols stored as indexes into the HDB's sym file"; link: "https://code.kx.com/q/basics/enumerations/"}
+          "KDB-X": {class: q-badge; tooltip: "The q interpreter this tree's checks run on"}
+          "PeachQ": {class: q-badge; tooltip: "A second q interpreter that CI runs every suite on too"}
         }
       }
     }
