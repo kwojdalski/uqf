@@ -214,6 +214,11 @@ def test_interactive_leaves_a_diagram_with_neither_unchanged():
     assert diagrams.interactive(plain) == plain
 
 
+#: Pages the site writes before it renders, and git never holds: the q API
+#: reference (_quarto.yml's pre-render, scripts/generate/q_api_docs.py).
+GENERATED_PAGES = ("reference/q-api/",)
+
+
 def test_every_relative_diagram_link_is_a_real_page():
     """A relative link in a diagram is a docs page on the site, resolved from
     docs/diagrams/: docs/<page>.md must exist, or the node links to a 404. No
@@ -225,7 +230,10 @@ def test_every_relative_diagram_link_is_a_real_page():
     }
     assert links, "the diagrams link their nodes to their pages"
     for name, link in sorted(links):
-        page = REPO / "docs" / (link.removeprefix("../").removesuffix(".html") + ".md")
+        path = link.removeprefix("../").removesuffix(".html")
+        if path.startswith(GENERATED_PAGES):
+            continue
+        page = REPO / "docs" / (path + ".md")
         assert page.is_file(), f"{name}: {link} has no {page.relative_to(REPO)}"
 
 
