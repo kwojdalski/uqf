@@ -373,6 +373,18 @@
 // it runs, so the children run the binary the runner itself was started with.
 .qt.support.q_interpreter:{[] $[""~getenv `QCMD; "q"; getenv `QCMD]}
 
+/ The complete_through answer of each named HDB source, run in a child q against a real partitioned HDB whose newest
+/ partition is empty (tests/q/run_complete_through_hdb.q): a dictionary of source name to the text it printed. A hook
+/ test that stubs the handle never runs the query the hook ships; this one does (#3102).
+/ @param names the sources, e.g. `hdb_vol_book`hdb_vol_trades
+.qt.support.complete_through_on_hdb:{[names]
+    dir:first system "mktemp -d";
+    out:system "env ",.qt.support.q_interpreter[]," tests/q/run_complete_through_hdb.q ",dir," ",(" " sv string (),names)," -q < /dev/null 2>&1";
+    system "rm -rf ",dir;
+    r:"|" vs/: out where out like "RESULT|*";
+    if[0=count r; '"run_complete_through_hdb: no result - ",last out];
+    (`$r[;1])!r[;2]}
+
 // A port nothing answers on, for a child q this process starts (#2259).
 //
 // The OS picks it: listening on 0W takes an ephemeral port, clear of the

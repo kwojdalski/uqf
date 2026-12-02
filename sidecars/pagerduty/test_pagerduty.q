@@ -285,3 +285,14 @@
     r:.[.qpipe.job.pagerduty.event;(`connections;first .qt.qpipe.job.pagerduty.link[`down;.qt.qpipe.job.pagerduty.t0];`trigger;.z.p);{[e] e}];
     .[`.qpipe.job.pagerduty.rules;(`connections;`severity);:;saved];
     .qunit.assertEquals[r;"pagerduty rule connections: severity fatal is not one of critical, error, warning, info";"the Events API would answer 400, so the rule is refused"]};
+
+/ --- the tree's suites, which hold every job to a contract ----------------
+
+/ What test_job_output_contracts.q drives the job with: a hard breach in dry run, then the timer that sends it, so the
+/ pagerduty_event row it publishes is held to its plant table's shape. Dry run posts nothing.
+.qt.qpipe.job.pagerduty.contract_driver:{[]
+    .qetl.job.stream.reset `pagerduty;
+    setenv[`UQF_PAGERDUTY_DRY_RUN;"1"];
+    .qpipe.job.pagerduty.on_batch[`fx_limit_breach;.qt.qpipe.job.pagerduty.breach[enlist `EURUSD;`hard;.z.p]];
+    .qpipe.job.pagerduty.on_timer[];
+    setenv[`UQF_PAGERDUTY_DRY_RUN;""];}

@@ -1,8 +1,9 @@
-/ run_complete_through_hdb.q - the six HDB twins' complete_through hooks against a REAL partitioned HDB. Run as a CHILD
-/ process by test_complete_through_hdb.q: q tests/q/run_complete_through_hdb.q <scratch dir>
+/ run_complete_through_hdb.q - HDB twins' complete_through hooks against a REAL partitioned HDB. Run as a CHILD process
+/ through .qt.support.complete_through_on_hdb: q tests/q/run_complete_through_hdb.q <scratch dir> <source> [<source> ...]
 / .
 / Builds three dates of market_data, executions and crypto_public_trades under the directory, the newest date EMPTY (its
-/ directory made, no row landed), maps them, and prints one RESULT|<source>|<answer> line per source. The hooks are sent
+/ directory made, no row landed), maps them, and prints one RESULT|<source>|<answer> line per source named on the command
+/ line (`.qpipe.source.<source>.complete_through`). It names no source itself, so a feature's removal takes only its own test. The hooks are sent
 / through a loopback handle, so the lambda each one ships runs here, against the mapped partitions - where KDB-X refuses
 / `exec` on a partitioned table with 'nyi. A test that stubs the handle never runs the lambda and cannot see that.
 
@@ -23,11 +24,5 @@ system "l src/init.q"; system "l src/etl/init.q";
 system "l ",dir;
 h:{value x};
 say:{[n;v] -1 "RESULT|",string[n],"|",string v};
-say[`mapped_newest_stamp;.qetl.mapped.newest_stamp[`executions;`source_time]];
-say[`vol_book;.qpipe.source.hdb_vol_book.complete_through h];
-say[`vol_history;.qpipe.source.hdb_vol_history.complete_through h];
-say[`vol_trades;.qpipe.source.hdb_vol_trades.complete_through h];
-say[`exec_benchmark_fills;.qpipe.source.hdb_exec_benchmark_fills.complete_through h];
-say[`exec_benchmark_history;.qpipe.source.hdb_exec_benchmark_history.complete_through h];
-say[`exec_benchmark_trades;.qpipe.source.hdb_exec_benchmark_trades.complete_through h];
+{[n] say[n;(get `$".qpipe.source.",string[n],".complete_through") h]} each `$1_.z.x;
 exit 0

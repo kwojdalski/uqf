@@ -57,8 +57,10 @@
 .qpipe.job.pagerduty.connection_down:`down`disconnected`failed
 .qpipe.job.pagerduty.connection_up:`up`connected`ok
 
-/ table -> its rule.
-.qpipe.job.pagerduty.rules:(`symbol$())!()
+/ table -> its rule: a table keyed on `name, declared rather than a dictionary of
+/ dictionaries that q would collapse into a table on the second rule.
+/ Built from dictionaries: `group` is a q keyword, which a table literal cannot name as a column.
+.qpipe.job.pagerduty.rules:(flip (enlist `name)!enlist `symbol$())!flip `identity`decide`severity`summary`source`component`group`class`details`clear_after!10#enlist ()
 
 / Incidents this job has triggered and not resolved: dedup_key -> its rule, when a
 / row last confirmed it, and how long without one clears it (null: never by silence).
@@ -117,7 +119,7 @@
 .qpipe.job.pagerduty.define_rule:{[table;spec]
     missing:.qpipe.job.pagerduty.rule_keys where not .qpipe.job.pagerduty.rule_keys in key spec;
     if[count missing; '"pagerduty rule ",string[table],": missing ",", " sv string missing];
-    .[`.qpipe.job.pagerduty.rules;enlist table;:;spec];
+    .[`.qpipe.job.pagerduty.rules;enlist table;:;.qpipe.job.pagerduty.rule_keys#spec];
     table}
 
 / A value as text.
@@ -352,7 +354,7 @@
 / @param x the rows, as a table
 / @return nothing
 .qpipe.job.pagerduty.on_batch:{[t;x]
-    if[not t in key .qpipe.job.pagerduty.rules; :()];
+    if[not t in exec name from key .qpipe.job.pagerduty.rules; :()];
     if[0=count x; :()];
     / Before any state is touched: a refusal must not mark anything triggered.
     .qpipe.job.pagerduty.ready[];
@@ -402,7 +404,7 @@
 / that runs it. On demand: it needs a routing key (or a dry run) to be useful.
 .qetl.job.stream.define[`pagerduty;`procname`subscribe_to`outputs`on_batch`period`on_timer`on_start`note`state`ephemeral!(
     `pagerduty1;
-    key .qpipe.job.pagerduty.rules;
+    exec name from key .qpipe.job.pagerduty.rules;
     enlist `pagerduty_event;
     .qpipe.job.pagerduty.on_batch;
     0D00:00:10;
