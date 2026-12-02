@@ -819,3 +819,19 @@
     h:.qt.qetl.job.stream.horizons.rf[`a;t0+-0D00:00:01 0D00:00:00.5;1 2f];
     mixed:.qetl.job.stream.horizons.why_not_ready[d;h;p;t0+0D00:00:05];
     .qunit.assertEquals[(mixed 0;mixed 1);(("reference has not reached ",(string t0+d`horizon)," for a");"horizon has not elapsed");"the event past the wall is explained by coverage, the other by the wall"]};
+
+/ #3102: a redelivery replaces the held event whose identity it repeats, found without hashing the whole queue
+.qt.qetl.job.stream.horizons.test_candidates_are_the_held_rows_matching_the_batch_on_every_identity_column:{[t]
+    d:enlist[`identity]!enlist `sym`id;
+    held:([] sym:`a`a`b`a; id:`x`y`x`x; px:1 2 3 4f);
+    x:([] sym:enlist `a; id:enlist `x; px:enlist 9f);
+    .qunit.assertEquals[.qetl.job.stream.horizons.candidates[d;held;x];0 3;"a/x twice; a/y and b/x share one column only"];
+    both:([] sym:`a`b; id:`y`x; px:9 9f);
+    .qunit.assertEquals[.qetl.job.stream.horizons.candidates[d;held;both];0 1 2 3;"a superset: each column's value occurs in the batch, the hash then decides"];
+    .qunit.assertEquals[.qetl.job.stream.horizons.candidates[d;held;0#x];`long$();"an empty batch matches nothing"];
+    nm:.qt.qetl.job.stream.horizons.sjob[`hz_id_cand;`event_time`identity!(`source_time;`sym`id)];
+    r:{[nm;at;s;i] (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;.qt.qetl.job.stream.horizons.sev[s;at;i]]}[nm;.qt.qetl.job.stream.horizons.t0];
+    r[`a;`x]; r[`a;`y]; r[`b;`x];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;update px:7f from .qt.qetl.job.stream.horizons.sev[`a;.qt.qetl.job.stream.horizons.t0;`x]];
+    p:.qt.qetl.job.stream.horizons.ns[nm;`pending];
+    .qunit.assertEquals[(p`sym;p`id;p`px);(`a`b`a;`y`x`x;1 1 7f);"the redelivered a/x replaced the held one, the others stay in order"]};
