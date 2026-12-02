@@ -282,6 +282,9 @@ These rules hold for every document:
   `start_with_all`, and `range_from`/`range_to` for a time range.
 - A verdict is the boolean `ok`, `false` exactly when the command exits
   non-zero. A row with a richer result says it under `outcome` beside `ok`.
+- A command that changes state says whether it was a dry run as the boolean
+  `dry_run`, whether `--dry-run` or a missing `--apply` made it one. What the
+  run did beside that (`applied`, a plan's `status: planned`) is its outcome.
 - Data the document carries, such as a `query`'s result or `job preview`'s
   sampled rows, keeps the data's own column names.
 - A time is ISO-8601 with an explicit offset and keeps every fractional digit.

@@ -294,6 +294,7 @@ def finish(
     if as_json:
         doc = {"ok": ok, "hdb": handle.hdb, "resolved_from": handle.source, "ssh": handle.ssh,
                "warnings": handle.warnings, "plan": plan, "result": result,
+               "dry_run": result is None,
                **hdb_waivers.json_fields(handle)}  # fmt: skip
         if not ok:
             doc["error"] = final.get("refused") or final.get("failed")

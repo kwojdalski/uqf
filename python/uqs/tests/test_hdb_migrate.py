@@ -555,6 +555,7 @@ def test_the_json_document_is_the_plan(migrating):
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout) == {
         "ok": True, "table": "quote", "partition": "2026.09.13", "applied": False,
+        "dry_run": True,
         "report": "plan for quote",
     }  # fmt: skip
     assert migrating == [False]

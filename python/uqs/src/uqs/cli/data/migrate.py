@@ -138,7 +138,7 @@ def migrate(
         _die(exc)
     if as_json:
         emit({"ok": True, "table": table, "partition": f"{partition:%Y.%m.%d}",
-              "applied": apply, "report": report})  # fmt: skip
+              "applied": apply, "dry_run": not apply, "report": report})  # fmt: skip
         return
     console.print(report, markup=False, highlight=False)
     if apply:

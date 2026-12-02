@@ -289,7 +289,7 @@ def run(a: Args) -> None:
     doc = plan_doc(req, root, plan, mode)
     if mode != "apply":
         if a.as_json:
-            emit(doc)
+            emit({**doc, "dry_run": True})
             return
         compress_offline_show.show_plan(doc)
         if mode == "preview":
@@ -303,7 +303,7 @@ def run(a: Args) -> None:
     if not doc["totals"]["columns_to_compress"] and not doc["interrupted"]:
         if a.as_json:
             empty = {"state": "completed", "reason": "", "rows": [], "interrupted": []}
-            emit({**result_doc(req, root, empty, ""), "plan": doc["totals"]})
+            emit({**result_doc(req, root, empty, ""), "plan": doc["totals"], "dry_run": False})
         else:
             console.print("[green]nothing to do[/]")
         return
@@ -320,7 +320,7 @@ def run(a: Args) -> None:
     out = result_doc(req, root, res, "")
     out["audit"] = _record(audit, out, started)
     if a.as_json:
-        emit(out)
+        emit({**out, "dry_run": False})
     else:
         compress_offline_show.print_result(out)
     if not out["ok"]:

@@ -359,7 +359,7 @@ def finish(doc: dict[str, Any], result: dict | None, *, as_json: bool, applied: 
     """The outcome, and exit 1 when a partition failed."""
     failed = (result or {}).get("failed")
     if as_json:
-        emit({"ok": failed is None, **doc, "result": result})
+        emit({"ok": failed is None, **doc, "dry_run": not applied, "result": result})
     elif failed:
         console.print(f"[red]FAILED[/] at {failed['partition']}: {failed['error']}")
     elif result is not None:

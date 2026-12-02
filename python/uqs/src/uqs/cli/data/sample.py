@@ -148,7 +148,8 @@ def sample(
         _die(exc)
     if as_json:
         # the range as every document names it (#3088 item 37); `days` its partitions
-        emit({"ok": True, **doc, "range_from": window.start, "range_to": window.end})
+        emit({"ok": True, **doc, "dry_run": not apply, "range_from": window.start,
+              "range_to": window.end})  # fmt: skip
         return
     console.print(hdb_sample.render(doc), markup=False, highlight=False)
     if not apply:
