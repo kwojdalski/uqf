@@ -1255,6 +1255,7 @@ qetl.segment.market,reads,function,1,needs
 qetl.segment.market,refuse_without_tape,function,2,name fn
 qetl.segment.market,roles,value,,
 qetl.segment.market,rows_of,function,1,x
+qetl.segment.market,rv_of,function,6,ts mids window step at ix
 qetl.segment.market,skew,value,,
 qetl.segment.market,trim,function,4,tape now span cap
 qetl.segment.market,vol_of,function,4,name t ctx p
