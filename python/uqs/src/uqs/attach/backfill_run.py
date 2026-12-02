@@ -21,6 +21,7 @@ import os
 import subprocess
 import time
 from collections.abc import Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -34,6 +35,7 @@ from uqs.generated import q_facts
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import backfill as stack_backfill
+from uqs.stack import no_lock as no_lock_run
 from uqs.stack import runs
 from uqs.stack.backfill_status import result_line
 from uqs.stack.run_modes import EXECUTION_MODES
@@ -154,6 +156,7 @@ def runner_flags(
     on_conflict: str | None,
     verbose: bool,
     trace: bool,
+    no_lock: no_lock_run.NoLock | None = None,
 ) -> list[str]:
     """The runner's command line: torq_backfill.q's flags, plus the destination."""
     last, deadline = bounds_of(plan)
@@ -166,6 +169,7 @@ def runner_flags(
         trace=trace,
         on_conflict=on_conflict,
         mode=mode,
+        no_lock=no_lock,
     )
     return [
         *flags,
@@ -207,6 +211,7 @@ def launch(
     trace: bool = False,
     attach_root: Path | None = None,
     waived: Mapping[str, str] | None = None,
+    no_lock: no_lock_run.NoLock | None = None,
 ) -> tuple[Launched, dict[str, Any]]:
     """Admit afresh and start the runner; returns the run and the admission it started under.
 
@@ -216,6 +221,10 @@ def launch(
     when the attachment already has a run or there is no q. The state directory is created here
     and only here. Each waiver applied is appended to backfill_audit's record before the
     process is started, and the run refused if it cannot be (#1829).
+
+    `no_lock` (stack/no_lock.py) takes the run's locks off for this run alone: the attachment's
+    file lock here is not taken, and the runner is told not to take its own. It is recorded as an
+    `override` entry, with the waivers, before the runner starts.
     """
     if mode not in EXECUTION_MODES:
         raise UqsError(f"--mode {mode} is not an execution mode ({', '.join(EXECUTION_MODES)})")
@@ -237,8 +246,9 @@ def launch(
         on_conflict=on_conflict,
         attach_root=attach_root,
         waived=waived,
+        no_lock=no_lock,
     )
-    with config.locked(attachment, attach_root):
+    with nullcontext() if no_lock is not None else config.locked(attachment, attach_root):
         # Read again under the lock: a detach may have finished since admission (#1526).
         require_verified(attachment, attach_root)
         backfill_owner.refuse_while_active(attachment, attach_root, then=AGAIN)
@@ -258,21 +268,28 @@ def launch(
             on_conflict=on_conflict,
             verbose=verbose,
             trace=trace,
+            no_lock=no_lock,
         )
         logs = dest.state_dir / LOGS
         logs.mkdir(parents=True, exist_ok=True)
         log = logs / f"{worker}-{datetime.now(UTC).strftime(LOG_STAMP)}.log"
         # each waiver is on record, durably, before the runner exists to write (#1829)
-        audit = backfill_audit.record(
-            dest.state_dir,
-            backfill_audit.entries(
-                plan,
-                run=log.stem,
-                mode=mode,
-                command=backfill_audit.command_of(worker, attachment, plan, mode, version),
-                log_path=log,
-            ),
+        command = backfill_audit.command_of(worker, attachment, plan, mode, version)
+        waivers = backfill_audit.entries(
+            plan, run=log.stem, mode=mode, command=command, log_path=log
         )
+        if no_lock is not None:
+            waivers.append(
+                no_lock_run.audit_entry(
+                    no_lock,
+                    plan,
+                    run=log.stem,
+                    mode=mode,
+                    command=command + " --no-lock",
+                    log_path=log,
+                )  # fmt: skip
+            )
+        audit = backfill_audit.record(dest.state_dir, waivers)
         # the readers' password goes to the child by environment, never by command line
         env = {
             **os.environ,

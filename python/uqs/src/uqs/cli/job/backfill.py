@@ -38,6 +38,7 @@ from uqs.generated import q_facts
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import backfill as stack_backfill
 from uqs.stack import backfill_wait as stack_backfill_wait
+from uqs.stack import no_lock as no_lock_run
 from uqs.stack import once as stack_once
 from uqs.stack import run_modes
 
@@ -161,6 +162,17 @@ def backfill(
     level: LevelOpt = None,
     override: safety.OverrideOpt = None,
     reason: safety.ReasonOpt = None,
+    lock: Annotated[
+        bool,
+        typer.Option(
+            "--lock/--no-lock",
+            help="Take the run's locks (--lock, the default), or with --no-lock run this one "
+            "backfill without them: no worker instance lock, no HDB write locks, and with "
+            "--attachment no attachment file lock. An unlocked run writing alongside compression, "
+            "end of day or another writer can corrupt a partition. --reason says why; it is "
+            "warned and recorded",
+        ),
+    ] = True,
     once: OnceOpt = False,
 ) -> None:
     """Run a bounded worker over [--from, --to), recording coverage under --source-version.
@@ -216,8 +228,11 @@ def backfill(
     write deadline". Every other coordination check still refuses: the active
     date, a reload in progress, an unknown clock, and the rest.
     """
+    lock_off = no_lock_run.requested(not lock, reason)
     try:
-        waived = safety.given("job backfill", override, reason)
+        waived = safety.given(
+            "job backfill", override, no_lock_run.reason_for_overrides(lock_off, override, reason)
+        )
     except UqsError as exc:
         _die(exc)
     # `--override any-writer` (a bare --any-writer until #1852) is the writer's,
@@ -246,6 +261,14 @@ def backfill(
                 "--override any-writer is for --writer: it writes through the process at HOST:PORT"
             )
         )
+    if lock_off is not None and writer is not None:
+        _die(
+            UqsUsageError(
+                "--no-lock is not supported with --writer: the receiver on the stack's machine "
+                "takes its own locks and is never told - run the backfill on that machine"
+            )
+        )
+    no_lock_run.warn(lock_off, "attachment" if attach is not None else "stack")
     if writer is not None and attach is None:
         _die(
             UqsUsageError(
@@ -302,6 +325,7 @@ def backfill(
             force=force,
             force_reason=why,
             waived=waived,
+            no_lock=lock_off,
         )
         return
     try:
@@ -311,6 +335,11 @@ def backfill(
         # never stop or reuse a running process of the worker (#2798): torq.sh would only
         # say it is running, exit 0, and this would report a start that never was (#2862)
         stack_once.refuse_if_running(paths, stack_backfill.procname_for(worker), port, once=once)
+        if lock_off is not None and mode not in run_modes.READ_ONLY_MODES:
+            # on record before the process exists, as an attached run's override is
+            no_lock_run.record_start(
+                paths, lock_off, f"job backfill {worker}", stack_backfill.procname_for(worker)
+            )
         result = stack_backfill.start(
             paths,
             worker,
@@ -325,7 +354,9 @@ def backfill(
             fixture=fixture,
             **({"capture": True} if as_json else {}),
             **({"once": True} if once else {}),
+            **({"no_lock": lock_off} if lock_off is not None else {}),
         )
+
         procname = stack_backfill.procname_for(worker)
         started = {
             "job": worker, "process": procname, "source_version": resolved,

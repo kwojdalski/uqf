@@ -7,9 +7,11 @@
 
 / -------------------------------------------------------------------- LOCK
 
-/ Where lock files live: the status directory, which already establishes one per
-/ deployment, and a lock is the same kind of per-deployment runtime state. A plain
-/ call: status.q is loaded by this tree's own init.q, so there is nothing to guard.
+/ Did this run ask for no locks (.qetl.io.lift_locks)? A process global, never config: an exported
+/ environment variable must not lift every lock of every process that reads it.
+.qetl.job.bounded.state.locks_lifted:0b
+
+/ Where lock files live: the status directory, one per deployment, as is a lock's runtime state.
 .qetl.job.bounded.state.lock_dir:{[] .qetl.status.status_dir[]}
 
 .qetl.job.bounded.state.lock_path:{[worker] (.qetl.job.bounded.state.lock_dir[]),"/",string[worker],".lock"}
@@ -334,19 +336,18 @@
 / Take an exclusive single-instance lock, or refuse to start
 / .
 / .
-/ One instance per worker is what lets the checkpoint stay PRIVATE to that
-/ worker: no claim column, no shared cursor state, no claim-expiry logic for
-/ dead instances. Double-processing becomes impossible rather than unlikely,
-/ and the cost - no horizontal scaling of a single worker - costs nothing on
-/ a single-host deployment.
+/ One instance per worker keeps the checkpoint PRIVATE to it: no shared cursor, no claim
+/ expiry for dead instances, and double-processing impossible rather than unlikely.
 / .
 / try_take's rename is the atomic step, not `if[not exists; create]`, a race
 / two workers starting together could both win: exactly one rename succeeds.
+/ With locks lifted (.qetl.io.lift_locks) nothing is taken: the path comes back.
 / @param worker the worker's name
 / @return the lock path
 / @throws error if another instance already holds the lock
 / @eg .qetl.job.bounded.state.acquire_lock[`markout_backfill]
 .qetl.job.bounded.state.acquire_lock:{[worker]
+    if[.qetl.job.bounded.state.locks_lifted; :.qetl.job.bounded.state.lock_path worker];
     dir:.qetl.job.bounded.state.lock_dir[];
     .qetl.job.bounded.state.ensure_dir dir;
     path:.qetl.job.bounded.state.lock_path[worker];
@@ -374,10 +375,9 @@
     .[{.qetl.log.ch.dbg[`lifecycle;y;(enlist[`worker]!enlist x),z]};(worker;"lock acquired";enlist[`path]!enlist path);::];
     path}
 
-/ Release the lock. Safe to call when not held, so it can sit in a cleanup
-/ path that also runs on the failure branch - where acquire_lock may have refused
-/ because ANOTHER instance holds it, so only this process's own is removed (#3106).
+/ Release the lock. Safe when not held, so cleanup after a refusal is safe: only this process's own is removed (#3106).
 .qetl.job.bounded.state.release_lock:{[worker]
+    if[.qetl.job.bounded.state.locks_lifted; :.qetl.job.bounded.state.lock_path worker];
     path:.qetl.job.bounded.state.lock_path[worker];
     @[.qetl.job.bounded.state.release_lock_at[path;];.z.i;{0b}];
     .[{.qetl.log.ch.dbg[`lifecycle;y;(enlist[`worker]!enlist x),z]};(worker;"lock released";enlist[`path]!enlist path);::];

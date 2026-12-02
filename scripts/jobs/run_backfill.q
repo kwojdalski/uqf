@@ -110,7 +110,7 @@ if[`fixture in key .Q.opt .z.x; .qetl.cfg.set_override[`fixture_writes;"1"]];
 / opened: a bad value, or a variable that outranks the flag, is refused here
 / rather than ignored (#1319). A -mode plan the script dropped wrote rows
 / into the -hdb root.
-@[{[o] .qetl.job.bounded.runtime.use_on_conflict["run_backfill";o]; .qetl.job.bounded.runtime.use_mode["run_backfill";o]};
+@[{[o] .qetl.job.bounded.runtime.use_on_conflict["run_backfill";o]; .qetl.job.bounded.runtime.use_mode["run_backfill";o]; .qetl.io.use_no_lock o};
     .Q.opt .z.x;{[e] -1 e; exit 2}];
 / A read-only mode stops here: nothing opened, nothing written.
 md:.qetl.job.bounded.runtime.mode[];

@@ -49,6 +49,9 @@
 /             write does with a row whose row_key is already there, for this
 /             run only, over the worker's declared strategy.
 /             `uqs job backfill --on-conflict` passes it.
+/   -no_lock  optional: run without the worker's instance lock and the HDB write locks, this run only
+/             (see .qetl.io.lift_locks); -lock_reason carries why, hex-encoded.
+/             `uqs job backfill --no-lock [--reason TEXT]` passes both.
 /   -mode     optional: validate, plan, dry_run or run (the default) - see
 /             .qetl.job.bounded.runtime.modes. validate and plan stop before
 /             any source is opened or anything written; dry_run fetches and
@@ -253,6 +256,7 @@
     if[not null oc; .qetl.log.ch.info[`config;"on_conflict for this run";(enlist[`worker]!enlist worker),enlist[`on_conflict]!enlist oc]];
     md:.qproc.backfill.use_mode .Q.opt .z.x;
     .qetl.log.ch.info[`config;"mode";(enlist[`worker]!enlist worker),enlist[`mode]!enlist md];
+    .qetl.io.use_no_lock .Q.opt .z.x;
     if[.qproc.backfill.use_fixture .Q.opt .z.x; .qetl.log.ch.info[`config;"fixture writes allowed for this run";(enlist[`worker]!enlist worker),enlist[`fixture_writes]!enlist 1b]];
     / -once asks for the first planned window only, and there is none to run when nothing runs.
     if[.qetl.once.requested .Q.opt .z.x;

@@ -196,7 +196,7 @@
     1b}
 
 / Run f . args holding a claim on res, giving it up however f ends - waiting up to the writers' wait,
-/ .qetl.io.hdb_lock_wait (claimed_within for another).
+/ .qetl.io.hdb_lock_wait (claimed_within for another). With locks lifted (lift_locks) it runs f at once.
 / @param root the HDB root
 / @param res the resources
 / @param f the function
@@ -216,6 +216,7 @@
 / @throws what f throws, after the claim is given up; or the claim's own error after the wait
 / @eg .qetl.io.claimed_within[`:/tmp/uqf_eg_claims/hdb;`$"trade/2026.01.02";0D;{x+1};enlist 1]  ->  2
 .qetl.io.claimed_within:{[root;res;wait;f;args]
+    if[.qetl.io.locks_lifted[]; .qetl.io.claim_check res; :f . args];
     e:.qetl.io.claim_take[root;res;wait;.z.i];
     r:@[{[fa] (1b;(fa 0) . fa 1)};(f;args);{[e] (0b;e)}];
     .qetl.io.claim_give e;
@@ -274,6 +275,7 @@
 / @throws what f throws, after the hold is given up; or the hold's own error after the wait
 / @eg .qetl.io.locked_within[`:/tmp/uqf_eg_claims/hdb;0D;{x+1};enlist 1]  ->  2
 .qetl.io.locked_within:{[root;wait;f;args]
+    if[.qetl.io.locks_lifted[]; :f . args];
     if[(g:`$.qetl.io.hdb_lock root) in .qetl.io.holding; :f . args];
     .qetl.io.exclusive_take[root;wait;.z.i];
     .qetl.io.holding,:g;
@@ -336,5 +338,55 @@
 / @return what f returns
 / @eg .qetl.io.sym_locked_within[`:/tmp/uqf_eg_claims/hdb;0D;{x+1};enlist 1]  ->  2
 .qetl.io.sym_locked_within:{[root;wait;f;args]
+    if[.qetl.io.locks_lifted[]; :f . args];
     if[(`$.qetl.io.hdb_lock root) in .qetl.io.holding; :f . args];
     .qetl.job.bounded.state.with_lock_within[.qetl.io.hdb_sym_lock root;wait;f;args]}
+
+/ THE OPT-OUT. A run may lift every lock this coordinator and the worker's instance lock take, for itself alone: a
+/ process-global switch (.qetl.job.bounded.state.locks_lifted) that the three entry points above and
+/ acquire_lock/release_lock read. The claim and exclusive-take primitives stay as they are, so a tool that
+/ takes a hold directly (`uqs data` commands, uqs_hdb_fence.q, a compression) is never lifted, and only the process
+/ that asked skips what it would have taken. A ledger's own brief mutex (with_file_lock) is kept: it protects the
+/ worker's own files, not the HDB. Arguments are still validated, so a typo in a resource fails as it would locked.
+
+/ Is this process running with locks lifted?
+/ @return 1b when lift_locks has been called
+/ @eg .qetl.io.locks_lifted[]  ->  0b
+.qetl.io.locks_lifted:{[] .qetl.job.bounded.state.locks_lifted}
+
+/ Why locks are lifted, "" when no reason was given or they are not lifted.
+.qetl.io.lift_reason:""
+
+/ Lift this process's locks for the rest of its run (see THE OPT-OUT), saying so once, at WARN, with the reason
+/ when there is one.
+/ @param reason why, a string; "" for none
+/ @return the log line
+/ @eg .qetl.io.restore_locks[]; .qetl.io.lift_locks "rerun beside the end of day"  ->  "locks lifted for this run: rerun beside the end of day"
+.qetl.io.lift_locks:{[reason]
+    .qetl.job.bounded.state.locks_lifted:1b;
+    .qetl.io.lift_reason:reason;
+    msg:"locks lifted for this run",$[count reason; ": ",reason; ""];
+    .[{.qetl.log.ch.warn[`lifecycle;x;()!()]};enlist msg;::];
+    msg}
+
+/ Put the locks back: what a test, or a process that goes on to other work, calls after lift_locks.
+/ @return 1b
+/ @eg .qetl.io.restore_locks[]  ->  1b
+.qetl.io.restore_locks:{[]
+    .qetl.job.bounded.state.locks_lifted:0b;
+    .qetl.io.lift_reason:"";
+    1b}
+
+/ Apply a launcher's -no_lock, with an optional -lock_reason, as this run's setting. The reason travels hex-encoded
+/ (`uqs` hands it over on a shell start line, which a free text would break).
+/ @param opts the parsed command line, as .Q.opt returns it
+/ @return 1b when the run's locks are lifted
+/ @throws error when -lock_reason is not hex
+/ @eg .qetl.io.restore_locks[]; .qetl.io.use_no_lock[`no_lock`lock_reason!(enlist"";enlist"6162")]; r:.qetl.io.lift_reason; .qetl.io.restore_locks[]; r  ->  "ab"
+.qetl.io.use_no_lock:{[opts]
+    if[not `no_lock in key opts; :0b];
+    h:$[`lock_reason in key opts; first opts`lock_reason; ""];
+    if[count[h] and not all h in "0123456789abcdefABCDEF"; '"-lock_reason is not hex text: `uqs job backfill` encodes it"];
+    if[count[h] mod 2; '"-lock_reason is not hex text: `uqs job backfill` encodes it"];
+    .qetl.io.lift_locks $[count h; "c"$"X"$2 cut h; ""];
+    1b}
