@@ -356,11 +356,37 @@ enumeration domain that `.Q.en` writes stays plain under `.z.zd`.
 
 ## Prerequisites, not configuration
 
-`QHOME` must point at a real q installation (`~/.kx` for KDB-X, the preferred
-and only verified interpreter --- see the [README](../../README.md#requirements)
-for what else may work). `$QCMD`, or `q` on `PATH` when it is unset, must be
-that interpreter: nothing else is tried. To run PeachQ instead, point `QCMD` at
-its binary. `HOME` is read only to locate `~/.kx`.
+**KDB-X is preferred.** It is KX's own interpreter and the one everything here
+is verified against. Its Community Edition is free for personal and commercial
+use and needs a registered license; KX's [install
+guide](https://code.kx.com/get-started/install.html) explains how. Other q
+implementations may run the pure-q modules in `src/`, but none is verified.
+
+`QHOME` must point at a real q installation (`~/.kx` for KDB-X). Every entry
+point, the running stack included, finds q the way TorQ does: `$QCMD` if it is
+set, otherwise `q` on `PATH`. Nothing else is tried, so there is no fallback to
+`~/.kx/bin/q`. To choose an interpreter, set both:
+
+```bash
+QCMD=/path/to/q QHOME=/path/to/qhome uv run pytest tests/qrun/test_q_suite.py
+```
+
+[PeachQ](https://peachq.org), an MIT-licensed q interpreter, is used only when
+`QCMD` names its binary: see [PeachQ](#peachq). `HOME` is read only to locate
+`~/.kx`. Run every command from the repository root, because the load scripts
+use relative paths.
+
+Beyond the interpreter, each component needs these tools:
+
+  | Tool                                                  | For                                                                                                 | Required?                                         |
+  | ---                                                   | ---                                                                                                 | ---                                               |
+  | **KDB-X**                                             | everything in `src/`, `scripts/` and `tests/`                                                       | preferred                                         |
+  | **[uv](https://docs.astral.sh/uv/)**                  | the Python packages and every `uqs` command                                                         | yes, for the stack                                |
+  | **`qcon`**                                            | `uqs query --port <p>` with no expression; not in the KDB-X personal edition                        | no, only that command                             |
+  | **`rlwrap`**                                          | line editing in `qcon` (and so `uqs query`) and `torq.sh` debug starts                              | no, only line editing                             |
+  | **`multitail`**                                       | `uqs logs --multitail`                                                                              | no, `uqs logs -f` follows the same files          |
+  | **Node**                                              | the [browser application](../../web/README.md), `^22.13 \|\| ^24 \|\| >=26`                         | no, only for `web/`                               |
+  | **[`qlinter`](https://github.com/kwojdalski/q-lint)** | linting q source; `cargo install --git https://github.com/kwojdalski/q-lint --tag v0.42.0 --locked` | no, never needed to build, test or run            |
 
 ## How this page is kept honest
 

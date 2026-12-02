@@ -240,6 +240,18 @@ rather than restating it, narrate no history, and cut before adding.
 > source header already holds went, and the gotchas, commands and refusals
 > stayed.
 
+**The README is a landing page, in plain literal English.** It says what uqf is,
+shows a first run and routes to the page that owns each subject; detail it loses
+moves to that page. No idioms, metaphors or slogans, so a reader whose first
+language is not English meets no friction.
+
+> *2026-12-02.* Asked (#3108): "make sure it's not too long and is not too
+> idiomatic and should come with very good documentation in general". The
+> 238-line README became ~140; requirements went to
+> `reference/environment.md#prerequisites-not-configuration`, the test and hook
+> commands to `CONTRIBUTING.md`, and the pricing and scaffold examples to
+> `reference/quant-modules.md` and `scaffolding/README.md`.
+
 **The presentation's appendix is where exhaustive detail goes, when asked.** The
 narrative slides of `docs/presentation/uqf.qmd` stay short; a request for depth
 is answered in the appendix at its end, one area per slide.

@@ -131,7 +131,9 @@ def test_a_node_range_written_shorter_is_the_same_range(tmp_path):
             '{\n  "engines": {\n    "node": "^22.13.0 || ^24.0.0 || >=26.0.0"\n  }\n}\n'
         ),
         "install.sh": 'NODE_RANGE="^22.13 || ^24 || >=26"\n',
-        "README.md": "| **Node** | the app, `^22.13 \\|\\| ^24 \\|\\| >=26` | no |\n",
+        "docs/reference/environment.md": (
+            "| **Node** | the app, `^22.13 \\|\\| ^24 \\|\\| >=26` | no |\n"
+        ),
         "web/README.md": "Requires Node **`^22.13 || ^24 || >=26`** (CI uses Node 24)\n",
     }
     assert tp.problems(_tree(tmp_path, files), _pins("node")) == []

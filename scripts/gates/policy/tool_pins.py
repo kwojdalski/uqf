@@ -18,7 +18,7 @@ listed here.
     python      requires-python's lower bound in the root pyproject.toml - the
                 Python every workflow sets up, ruff targets and a release builds for
     ruff        `ruff==` in the root pyproject.toml, which the pre-commit hook's rev follows
-    node        web/package.json "engines", written shorter in install.sh and the READMEs
+    node        web/package.json "engines", written shorter in install.sh and the docs
     node-ci     the Node CI's web job sets up, which web/README.md quotes
 
 Not here, because each already has one home that the others read: qlinter
@@ -179,7 +179,9 @@ PINS: tuple[Pin, ...] = (
         (
             Site("web/package.json", _node_range, _short_range),
             Site("install.sh", _regex(r'^NODE_RANGE="([^"]+)"'), _short_range),
-            Site("README.md", _regex(r"\*\*Node\*\*[^`]*`([^`]+)`"), _short_range),
+            Site(
+                "docs/reference/environment.md", _regex(r"\*\*Node\*\*[^`]*`([^`]+)`"), _short_range
+            ),
             Site("web/README.md", _regex(r"Requires Node \*\*`([^`]+)`\*\*"), _short_range),
         ),
     ),

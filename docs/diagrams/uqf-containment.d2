@@ -1,0 +1,80 @@
+# uqf-containment.d2 - where uqf sits, from the system it serves down to the
+# language it is written in.
+#
+# Rendered by `scripts/generate/derive.py diagrams`, which CI runs with
+# --check. Embedded from README.md.
+#
+# WHAT THIS IS FOR. Scope, ownership and technical composition, read from the
+# outside in. The real production system is the organization's own. uqf is
+# the tooling in this repository. It runs on TorQ and on other frameworks it
+# can connect to, and every one of them is plain q/kdb+.
+#
+# WHAT THIS DOES NOT SAY. The boxes are not authorization boundaries: access
+# control, operator approval and organizational policy apply to the real
+# production system whatever the nesting shows. uqf does not own the vendored
+# TorQ code - lib/torq is upstream's and is never edited. And nothing here
+# says that uqf or an AI agent operates a production system on its own: people
+# direct it.
+#
+# ON COLOUR. The palette of repo-overview.d2: light fills with dark text in
+# both themes, since d2 applies explicit styles over a --dark-theme pairing
+# (d2lang/d2#831).
+
+direction: down
+
+vars: {
+  d2-config: {
+    pad: 40
+  }
+}
+
+classes: {
+  prod: {
+    style: {
+      fill: "#eef1f4"
+      stroke: "#5a6a78"
+      font-color: "#25323d"
+      border-radius: 8
+    }
+  }
+  uqf: {
+    style: {
+      fill: "#eaf5ef"
+      stroke: "#3d7a5a"
+      font-color: "#1d4733"
+      border-radius: 8
+    }
+  }
+  frameworks: {
+    style: {
+      fill: "#f4f1ea"
+      stroke: "#8a7f6a"
+      font-color: "#3d3527"
+      border-radius: 8
+    }
+  }
+  q: {
+    style: {
+      fill: "#fbfcfd"
+      stroke: "#c3c9cf"
+      font-color: "#25323d"
+      border-radius: 8
+    }
+  }
+}
+
+prod: "Real production system" {
+  class: prod
+
+  uqf: "uqf" {
+    class: uqf
+
+    frameworks: "TorQ / other frameworks" {
+      class: frameworks
+
+      q: "Pure q/kdb+" {
+        class: q
+      }
+    }
+  }
+}

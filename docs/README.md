@@ -1,5 +1,11 @@
 # Introduction
 
+The repository is `uqf`, and its Python packages are `uqf_frontend` and
+`uqf_airflow_provider`. `uqs`, the *ultimate q stack*, is the command line that
+runs the stack. In q, every namespace starts with `.q`: `.qf` is the quant
+library, `.qetl` the ETL framework, `.qpipe` the pipelines built on it and
+`.qtorq` the adapter to TorQ.
+
 ## System overview
 
 <!-- Source: docs/diagrams/repo-overview.d2. Rendered by
