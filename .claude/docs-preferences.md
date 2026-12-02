@@ -240,6 +240,18 @@ rather than restating it, narrate no history, and cut before adding.
 > source header already holds went, and the gotchas, commands and refusals
 > stayed.
 
+**The README is a landing page, in plain literal English.** It says what uqf is,
+shows a first run and routes to the page that owns each subject; detail it loses
+moves to that page. No idioms, metaphors or slogans, so a reader whose first
+language is not English meets no friction.
+
+> *2026-12-02.* Asked (#3108): "make sure it's not too long and is not too
+> idiomatic and should come with very good documentation in general". The
+> 238-line README became ~140; requirements went to
+> `reference/environment.md#prerequisites-not-configuration`, the test and hook
+> commands to `CONTRIBUTING.md`, and the pricing and scaffold examples to
+> `reference/quant-modules.md` and `scaffolding/README.md`.
+
 **The presentation's appendix is where exhaustive detail goes, when asked.** The
 narrative slides of `docs/presentation/uqf.qmd` stay short; a request for depth
 is answered in the appendix at its end, one area per slide.
@@ -252,7 +264,8 @@ is answered in the appendix at its end, one area per slide.
 **Continuous integration is ours, not the reader's.** How CI runs, which gates
 it applies and why are maintainer concerns; the documentation is for people
 running and building on the stack. How to run the tests locally belongs in the
-README's Testing section, kept short.
+CONTRIBUTING.md ("Running the tests"); the README keeps one command under
+Contributing.
 
 > *2026-10-06.* `docs/guides/ci.md` sat among the user guides and on the docs
 > site, mostly describing the workflow, its pinned tool versions and its gates.

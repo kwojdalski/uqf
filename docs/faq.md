@@ -36,7 +36,7 @@ to it. TorQ is what the *deployed* stack runs on.
 KDB-X is what everything here is verified against; its Community Edition is free
 for personal and commercial use, with a registered licence. Other q
 implementations may work for the pure-q modules in `src/`, but none is verified -
-see the README's [Requirements](../README.md#requirements).
+see [Prerequisites](reference/environment.md#prerequisites-not-configuration).
 
 ## Why does a job call `publish` rather than `.u.upd`?
 

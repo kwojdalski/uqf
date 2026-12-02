@@ -13,3 +13,70 @@ The rule is enforced, not only stated. The "Pull request author" job in
 job depends on it, so such a pull request can never satisfy the branch ruleset.
 
 To report a bug or propose a change, open an issue instead.
+
+## Running the tests
+
+pytest runs every test. qUnit stays the q suite's framework and `.cov` its
+coverage instrumenter: pytest drives them, as it drives the worked examples, the
+docs' q blocks and the checks that need real processes.
+
+```bash
+uv run pytest -n auto --dist loadgroup             # everything; a test whose interpreter is missing skips, saying so
+uv run pytest -m "not q_backend"                   # without the q scripts run as tests
+uv run pytest tests/qrun/test_q_suite.py::test_the_q_suite_passes   # the qUnit suite on KDB-X;
+                                                   # --q-files test_a.q,test_b.q runs only those files' suites
+uv run pytest tests/qrun/test_q_suite.py -m peachq      # the whole suite on PeachQ, held to its known gaps
+uv run pytest tests/qrun/test_worked_examples.py   # every scripts/examples/*.q and notebooks/*.qnb, on KDB-X
+uv run pytest tests/qrun/test_doc_blocks.py -m kdbx     # the docs' marked q blocks (-m peachq: on PeachQ)
+uv run pytest tests/qrun/test_documented_examples.py   # every @eg in src/ and scripts/
+uv run pytest tests/qrun/test_process_runners.py       # real processes, a second q, a temp HDB
+uv run pytest -m coverage tests/qrun/test_q_coverage.py   # the q coverage gate
+uv run pytest -m release                           # release checks, each sidecar bundle installed and tested
+uv run pytest -m live_stack                        # the attach workflow on isolated TorQ stacks
+uv run pytest tests/remote -m docker               # a stack on another machine, in Docker
+uv run pytest tests/qrun/test_external_smoke.py -m external --smoke-targets HOST:PORT --smoke-tables TABLE:COL,COL
+```
+
+`coverage`, `release`, `live_stack`, `docker` and `external` are opt-in: a test
+carrying one skips, saying how to select it, unless `-m` names it. `-m kdbx` and
+`-m peachq` select by interpreter; `--require-q kdbx` (or `peachq`) turns a skip
+for a missing interpreter into a failure. To pick the interpreter, see
+[Prerequisites](docs/reference/environment.md#prerequisites-not-configuration).
+
+Coverage measures what the suites **execute**: line coverage for Python
+(`uv run pytest --cov`) and statement and branch coverage for q through the
+[`.cov` library](scripts/dev/coverage.q). The q half is the gate: it fails when
+the set of functions nothing enters differs from `tests/q/coverage_baseline.txt`
+in either direction.
+
+## Hooks and CI
+
+Each check runs in one place: **commit** hooks are fast and static, **push**
+hooks run the targeted Python and q suites the branch reaches, a pull request's
+CI runs the gates and the KDB-X attestation, and master's CI (every push, and
+nightly) is the full run on PeachQ. `scripts/dev/ci_scope.py` says in the
+"Scope" job's summary which groups ran and why.
+
+Once per clone (`./install.sh --dev` does both):
+
+```bash
+pre-commit install                                  # commit, push, post-merge, post-rewrite hooks
+python3 scripts/dev/merge_generated.py install      # merge driver for generated files
+```
+
+The driver keeps one side of a generated file on a merge or rebase; the
+`regenerate-merged` hook then reruns its generator, and the file's `--check`
+gate still decides.
+
+Full mode is one switch away:
+
+```bash
+UQF_HOOKS_FULL=1 git commit ...               # this commit's hooks in full
+UQF_HOOKS_FULL=1 git push ...                 # this push's in full: the whole Python and q suites
+python3 scripts/dev/hooks_full.py --all       # both over the whole tree
+gh pr edit <n> --add-label ci:full            # CI: every job on this pull request
+```
+
+The KDB-X gates, which hosted CI cannot run, are attested locally with
+`uv run python scripts/dev/kdbx_attestation.py attest`; CI checks the trailer it
+records.

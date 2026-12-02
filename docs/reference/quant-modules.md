@@ -5,6 +5,15 @@ conventions every one of them follows. The per-function reference is the
 [qDoc](#api-reference) block on each function, rendered as the [q
 API](q-api/index.md) pages --- this page is the inventory above that.
 
+The quant library is pure functions with no processes, so a plain q session is
+enough to try it. Start `q src/init.q`, then:
+
+```q
+q).qf.px.gk_call[1.10;1.12;0.045;0.02;0.10;0.75]   / Garman-Kohlhagen call premium
+q).qf.px.fwd_simple[1.10;0.05;0.02;1]              / CIRP outright forward
+q).qf.exec.markout[1;1.1000;1.1010;10000]          / post-trade markout, in pips
+```
+
 Each module loads into one of seven domain namespaces under `.qf` after
 `src/init.q` --- `.qf.px`, `.qf.mkt`, `.qf.exec`, `.qf.port`, `.qf.math`,
 `.qf.util` and `.qf.demo` --- and several modules share a domain. The domains,

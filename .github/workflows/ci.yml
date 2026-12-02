@@ -215,7 +215,7 @@ jobs:
         id: d2
         shell: bash
         env:
-          D2_SHA256: 5669ddc46b99e942cc96078f4a4e36d5e62103348f4c05179ede27802fdd87a9
+          D2_SHA256: 4a1660ec19c85ff359e7345524f4707bd9884fd891daeea656f5ff8640956403
         run: |
           set -euo pipefail
           version="$(python3 scripts/generate/derive.py diagrams --print-version)"

@@ -310,8 +310,19 @@ uqs exec -- top rdb1
 ## Installing
 
 `./install.sh` checks the prerequisites, installs `uqs` as an editable tool and
-checks that it runs; it is safe to run again (`./install.sh --help`). Source
-edits are live at once.
+checks that it runs; it never runs `sudo`, and says how to install anything
+missing. It is safe to run again, and source edits are live at once. The tools
+it checks for are listed under
+[Prerequisites](../reference/environment.md#prerequisites-not-configuration).
+
+```bash
+./install.sh --dev     # also the Python workspace and the pre-commit hooks
+./install.sh --web     # also the browser application in web/, installed and built
+./install.sh --odbc    # also ODBC for q: see the ODBC guide
+./install.sh --check   # check the selected components' prerequisites only
+```
+
+The [ODBC guide](odbc.md) covers `--odbc`.
 
 Tab completion, once per shell, from an interactive terminal:
 

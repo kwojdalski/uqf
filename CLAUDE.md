@@ -3,9 +3,9 @@
 ## Reach for qlinter before tracing q code by hand
 
 [q-lint](https://github.com/kwojdalski/q-lint) is a suggested tool, not a
-required one (see the README's Requirements), and it is worth running at the
-*start* of q debugging rather than the end. It reads source without executing
-it, so pointing it at a file costs nothing and risks nothing.
+required one (see Prerequisites in docs/reference/environment.md), and it is
+worth running at the *start* of q debugging rather than the end. It reads source
+without executing it, so pointing it at a file costs nothing and risks nothing.
 
 ```bash
 qlinter path/to/affected.q          # one file
@@ -95,8 +95,8 @@ master and the nightly schedule. A generated file never stops a merge:
 `.gitattributes` keeps one side, the post-merge hook regenerates it, and its
 `--check` gate still decides - register the driver once per clone with
 `python3 scripts/dev/merge_generated.py install` and install the push and merge
-hooks with `pre-commit install`. README's Testing section says where each check
-runs.
+hooks with `pre-commit install`. CONTRIBUTING.md's "Running the tests" and
+"Hooks and CI" say where each check runs.
 
 ## Never install a sidecar bundle into this checkout
 

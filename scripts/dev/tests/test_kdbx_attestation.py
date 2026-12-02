@@ -1153,10 +1153,10 @@ def test_anything_but_attest_or_check_with_its_arguments_is_a_usage_error(argv, 
 
 
 def test_every_refusal_names_the_command_contributors_are_told_to_run():
-    """CLAUDE.md and README.md tell a contributor what to run; a refusal says
-    the same, so following either is following both."""
+    """CLAUDE.md and CONTRIBUTING.md tell a contributor what to run; a refusal
+    says the same, so following either is following both."""
     assert ka.ATTEST == f"uv run python {SCRIPT} attest"
-    for name in ("CLAUDE.md", "README.md"):
+    for name in ("CLAUDE.md", "CONTRIBUTING.md"):
         assert f"`{ka.ATTEST}`" in (_ROOT / name).read_text(), name
 
 

@@ -116,6 +116,26 @@ types and its sort rule. It is refused alongside `--schema`.
 uqs job new <name> ... --dry-run
 ```
 
+One dry run for each of three common shapes:
+
+```bash
+# a streaming job: reads quote, publishes a table of its own
+uqs job new spread_stats --subscribe-to quote \
+    --outputs spread_stats --schema "sym:symbol, spread_pips:float" --dry-run
+
+# a feed: subscribes to nothing, publishes on a timer
+uqs job new rates_feed --outputs rates \
+    --schema "sym:symbol, mid:float" --dry-run
+
+# a bounded worker, with its source and transform, one day per window
+uqs job new eod_rates --kind backfill --outputs eod_rates \
+    --schema "sym:symbol, mid:float" --width 1D --dry-run
+```
+
+Each lists every file it would create or append to. The generated tests fail
+until you fill the scaffold in; [Adding a data
+pipeline](../guides/new-pipeline.md) walks one through end to end.
+
 To take a scaffold back out - a typo in the name, a wrong shape - run
 `uqs job remove <name>`. It works out every file and line the scaffold wrote
 from the tree, deletes only files the scaffold wrote, keeps any table or source

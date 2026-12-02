@@ -560,7 +560,7 @@ def test_every_written_mention_of_the_pin_agrees():
     quotes an install command must quote the same tag.
     """
     pinned = cqt._pinned_version()
-    for name in ("README.md", "CLAUDE.md"):
+    for name in ("docs/reference/environment.md", "CLAUDE.md"):
         tags = re.findall(r"q-lint --tag (v[\d.]+)", (cqt.REPO / name).read_text())
         assert tags, f"{name} no longer quotes the install command"
         assert set(tags) == {pinned}, f"{name} quotes {tags}, the pin is {pinned}"

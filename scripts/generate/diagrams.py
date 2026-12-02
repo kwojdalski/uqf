@@ -53,7 +53,7 @@ REPO = Path(__file__).resolve().parents[2]
 DIAGRAMS = REPO / "docs" / "diagrams"
 
 #: The renderer this repository's committed SVGs were produced with.
-D2_VERSION = "v0.9.0"
+D2_VERSION = "v0.10.1"
 
 
 def installed_version() -> str | None:
