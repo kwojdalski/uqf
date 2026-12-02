@@ -505,6 +505,26 @@
     while[(n=-0Wp) and count ds; n:.qetl.mapped.newest_on[o;arg`market;first ds]; ds:1_ds];
     n}
 
+/ The newest value of a time column in a date-partitioned table, walking the partitions newest first and stopping at the
+/ first that holds a row: the newest partition can be empty (a day's directory made, nothing landed), and answering
+/ -0Wp from it alone would say nothing is complete (#2571). Reads with a functional select, one partition at a time -
+/ KDB-X refuses `exec` on a partitioned table with 'nyi, and a select over the whole table would scan every partition.
+/ .
+/ For a table with no declared book order (executions, trades) - market_data's own newest is `.qetl.mapped.newest`.
+/ Run in the process that maps the table.
+/ @param tbl the partitioned table's name, a symbol
+/ @param col the timestamp column to take the newest of, a symbol
+/ @return the newest value, or -0Wp when no partition holds a row
+/ @eg .qetl.mapped.newest_stamp[`executions;`source_time]
+.qetl.mapped.newest_stamp:{[tbl;col]
+    ds:desc exec date from .qetl.query.local[`storage;{[t] ?[t;();1b;enlist[`date]!enlist `date]};enlist tbl];
+    n:-0Wp;
+    while[(n=-0Wp) and count ds;
+        r:.qetl.query.local[`storage;{[t;c;d] ?[t;enlist (=;`date;d);0b;enlist[`m]!enlist (max;c)]};(tbl;col;first ds)];
+        if[not null m:first r`m; n:m];
+        ds:1_ds];
+    n}
+
 / Private: newest's read of one partition, -0Wp when it holds no book of the market.
 / @private
 .qetl.mapped.newest_on:{[o;mkt;d]

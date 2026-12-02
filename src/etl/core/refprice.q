@@ -186,6 +186,9 @@
     if[`all~fb; .qetl.refprice.refuse[name;string[rid]," fallback must name sources, not `all"]];
     cb:$[`combine in cols t; r`combine; .qetl.refprice.combine_default];
     if[not cb in key .qetl.reference.combines; .qetl.refprice.refuse[name;string[rid]," combine ",string[cb]," is not registered - registered: ",", " sv string key .qetl.reference.combines]];
+    / a window rule combines the per-window sides and mids by a plain combine (window_price): a parameterised one is run through
+    / .qetl.reference.folded and a ladder one needs the ladders, neither of which a window's reduced prices carry, so the first run would throw
+    if[win and cb in (key .qetl.reference.combine_specs),key .qetl.reference.ladder_combines; .qetl.refprice.refuse[name;string[rid]," combine ",string[cb]," is parameterised or reads ladders, which a window method does not carry: use a plain combine (",(", " sv string (key .qetl.reference.combines) except (key .qetl.reference.combine_specs),key .qetl.reference.ladder_combines),")"]];
     pr:$[`params in cols t; r`params; ()];
     if[(type pr) in 0 99h; if[0=count pr; pr:(`symbol$())!()]];
     if[not (99h=type pr) and 11h=abs type key pr; .qetl.refprice.refuse[name;string[rid]," params must be a dictionary of symbol to value"]];

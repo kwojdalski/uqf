@@ -74,7 +74,7 @@
 / @eg .qpipe.source.hdb_exec_benchmark_fills.complete_through[{2026.09.17D10:00:25}]  ->  2026.09.17D09:59:25.000000000
 .qpipe.source.hdb_exec_benchmark_fills.complete_through:{[h]
     books:.qpipe.transform.exec_benchmark.books_through[h;`;last .qpipe.transform.exec_benchmark.steps[]];
-    newest:.qetl.source.ipc_call[h;{[a] $[count .Q.PV; exec max source_time from executions where date=last .Q.PV; -0Wp]};enlist ::];
+    newest:.qetl.source.ipc_call[h;{[a] .qetl.mapped.newest_stamp[a;`source_time]};enlist `executions];
     $[(books<=-0Wp) or newest<=-0Wp; -0Wp; books&newest]}
 
 / Can this window be judged, or are its books absent? A window that has fills and NO books at all is not ready, because every row it made would have no value.

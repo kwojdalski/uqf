@@ -782,6 +782,7 @@ qetl.mapped,market_conditions,function,1,
 qetl.mapped,market_order,function,1,
 qetl.mapped,nested,value,,
 qetl.mapped,newest,function,1,arg
+qetl.mapped,newest_stamp,function,2,tbl col
 qetl.mapped,order_of,function,1,x
 qetl.mapped,plain,function,1,x
 qetl.mapped,pointer,function,2,keycols ok

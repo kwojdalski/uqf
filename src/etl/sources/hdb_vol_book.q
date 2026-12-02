@@ -70,7 +70,7 @@
 / @return the exclusive instant through which the books are present
 / @eg .qpipe.source.hdb_vol_book.complete_through[{2026.09.17D10:00:25}]  ->  2026.09.17D10:00:25.000000000
 .qpipe.source.hdb_vol_book.complete_through:{[h]
-    .qetl.source.ipc_call[h;{[a] $[count .Q.PV; exec max source_time from market_data where date=last .Q.PV; -0Wp]};enlist ::]}
+    .qetl.source.ipc_call[h;{[a] .qetl.mapped.newest a};enlist `order`market!(.qetl.mapped.market_order[];`)]}
 
 / The fixture's books on 2026.09.17: sym X from source LP_A, forty one-level books a second apart from 10:00:00, the mid walking the 0.25 steps
 / the library's tests use, and one book at 09:59:00 (before the window, inside the hour that precedes it).

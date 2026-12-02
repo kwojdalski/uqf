@@ -59,7 +59,7 @@
 / @return the exclusive instant through which the books are present
 / @eg .qpipe.source.hdb_vol_history.complete_through[{2026.09.17D10:00:25}]  ->  2026.09.17D10:00:25.000000000
 .qpipe.source.hdb_vol_history.complete_through:{[h]
-    .qetl.source.ipc_call[h;{[a] $[count .Q.PV; exec max source_time from market_data where date=last .Q.PV; -0Wp]};enlist ::]}
+    .qetl.source.ipc_call[h;{[a] .qetl.mapped.newest a};enlist `order`market!(.qetl.mapped.market_order[];`)]}
 
 / A fixture of a fittable history: sym X on source LP_A, a mid that walks on a seeded wiggle, a change a second for 3000 seconds on
 / 2026.09.17 from midnight (the window's day) and 3000 more ending at that midnight (the day before). Deterministic, so a fit on it is.
