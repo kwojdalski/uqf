@@ -376,7 +376,7 @@
 / The complete_through answer of each named HDB source, run in a child q against a real partitioned HDB whose newest
 / partition is empty (tests/q/run_complete_through_hdb.q): a dictionary of source name to the text it printed. A hook
 / test that stubs the handle never runs the query the hook ships; this one does (#3102).
-/ @param names the sources, e.g. `hdb_vol_book`hdb_vol_trades
+/ @param names the HDB sources, as a symbol vector of their .qpipe.source names
 .qt.support.complete_through_on_hdb:{[names]
     dir:first system "mktemp -d";
     out:system "env ",.qt.support.q_interpreter[]," tests/q/run_complete_through_hdb.q ",dir," ",(" " sv string (),names)," -q < /dev/null 2>&1";
