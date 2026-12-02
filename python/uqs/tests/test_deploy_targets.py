@@ -269,7 +269,9 @@ def test_every_file_key_is_a_push_option_spelt_as_its_flag():
     }
     #: this run's own: what it is, how it asks, whether it registers; and
     #: --fixture, the other side of the `live` key's --fixture/--live
-    run_only = {"dry_run", "override", "reason", "register", "no_register", "fixture", "json"}
+    run_only = {
+        "dry_run", "override", "reason", "register", "no_register", "fixture", "json", "yes",
+    }  # fmt: skip
     assert set(targets.SETTABLE) == {n for n in names if not n.startswith("skip_")} - run_only
     assert not targets.NOT_PUSH_OPTIONS & names
     # one name, not two (#2123): each option's parameter - make_config's, the

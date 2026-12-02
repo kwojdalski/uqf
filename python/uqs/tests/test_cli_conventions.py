@@ -1127,7 +1127,8 @@ ASKS = {c.path for c in TREE if c.path in LEAVES and _kind(c.path) == CONFIRMS} 
 #: The cli modules that call a prompt. A new one means a command that asks:
 #: give it --yes/-y, then list the module here.
 PROMPTING_MODULES = {
-    "attach", "cleanup", "deploy_server", "hdb_scope", "install", "install_bundle", "migrate",
+    "attach", "cleanup", "deploy_policy", "deploy_server", "hdb_scope", "install",
+    "install_bundle", "migrate",
     "remove", "replay", "seed", "target", "target_adopt", "target_config", "target_config_push",
     "target_edit",
     "compress_plan", "compress_offline", "sample", "replay_hdb",
@@ -1333,6 +1334,9 @@ JSON_WITHOUT_YES = {
     "data sample": "test_hdb_sample.py::test_json_without_yes_apply_is_refused",
     "deploy prune": (
         "test_deploy_prune.py::test_json_without_yes_is_refused_before_the_server_is_reached"
+    ),
+    "deploy push": (
+        "test_deploy_prune.py::test_push_keep_json_without_yes_is_refused_and_yes_does_not_ask"
     ),
     "job attachment add": (
         "test_attach_cli.py::test_json_execution_without_yes_refuses_with_a_json_error"

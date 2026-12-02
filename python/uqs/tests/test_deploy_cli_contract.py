@@ -177,7 +177,7 @@ def _document(r) -> dict:
 
 
 def test_a_two_target_push_is_one_document_with_a_row_each(pushed):
-    r = _uqs("deploy", "push", "x.tar.gz", "a", "b", "--json")
+    r = _uqs("deploy", "push", "x.tar.gz", "a", "b", "--json", "--yes")
     assert r.exit_code == 0, r.output
     doc = _document(r)
     assert doc["ok"] is True
@@ -208,7 +208,7 @@ def test_a_push_that_registers_a_target_is_one_document(pushed, root):
 
 def test_a_push_refused_part_way_names_what_it_pushed(pushed, monkeypatch):
     pushed.append("b")
-    argv = ["deploy", "push", "x.tar.gz", "a", "b", "--json"]
+    argv = ["deploy", "push", "x.tar.gz", "a", "b", "--json", "--yes"]
     # a refusal's document reads --json off the command line (json_requested)
     monkeypatch.setattr("sys.argv", ["uqs", *argv])
     r = _uqs(*argv)
@@ -219,7 +219,7 @@ def test_a_push_refused_part_way_names_what_it_pushed(pushed, monkeypatch):
 
 
 def test_without_json_a_push_prints_text(pushed):
-    r = _uqs("deploy", "push", "x.tar.gz", "a")
+    r = _uqs("deploy", "push", "x.tar.gz", "a", "--yes")
     assert r.exit_code == 0, r.output
     assert r.stdout.startswith(
         "deployed release 20261008T000000Z-0123456789ab to deploy@a:/srv/uqf"

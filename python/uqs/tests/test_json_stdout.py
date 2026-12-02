@@ -220,6 +220,8 @@ CASES: dict[str, tuple[list[str], str]] = {
         ["target", "config", "push", "nosuch-2002", "/nonexistent/x", "--yes"],
         "no such file or folder",
     ),
+    # a stop with no running backfill to stop (#3088 item 3)
+    "job runs stop": (["job", "runs", "stop", "nosuch", "--attachment", "nosuch"], "nosuch"),
     # one unit of a job (#2798): a name that is no job, refused before torq.sh
     "job run": (["job", "run", "nosuch", "--once"], "is not a job"),
     # no entries under this test's own attachments directory (#2987)
