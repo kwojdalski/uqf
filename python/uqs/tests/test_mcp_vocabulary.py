@@ -333,8 +333,8 @@ def test_a_refusal_with_details_comes_back_whole(monkeypatch):
 
 
 def test_a_command_without_json_answers_with_what_it_printed(monkeypatch):
-    monkeypatch.setattr(mcp_server, "RUN", lambda _a: mcp_server.Ran(0, "stopped rdb1\n", ""))
-    assert call("uqs_stop", procs=["rdb1"]).structured_content == {"output": "stopped rdb1"}
+    monkeypatch.setattr(mcp_server, "RUN", lambda _a: mcp_server.Ran(0, "removed e1\n", ""))
+    assert call("uqs_cron_remove", entry="e1").structured_content == {"output": "removed e1"}
 
 
 @pytest.mark.parametrize("tool", sorted(TOOLS))

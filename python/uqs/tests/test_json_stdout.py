@@ -220,6 +220,11 @@ CASES: dict[str, tuple[list[str], str]] = {
         ["target", "config", "push", "nosuch-2002", "/nonexistent/x", "--yes"],
         "no such file or folder",
     ),
+    # the stops and connector verbs that gained --json (#3088 item 41)
+    "stop": (["stop", "nosuchproc"], "no process nosuchproc"),
+    "connector start": (["connector", "start", "nosuch"], "no connector 'nosuch'"),
+    "connector stop": (["connector", "stop", "nosuch"], "no connector 'nosuch'"),
+    "connector restart": (["connector", "restart", "nosuch"], "no connector 'nosuch'"),
     # a stop with no running backfill to stop (#3088 item 3)
     "job runs stop": (["job", "runs", "stop", "nosuch", "--attachment", "nosuch"], "nosuch"),
     # one unit of a job (#2798): a name that is no job, refused before torq.sh

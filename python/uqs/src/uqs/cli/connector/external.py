@@ -158,10 +158,18 @@ def _start_signature() -> inspect.Signature:
         ]
         params.append(inspect.Parameter(name, kind, default=None, annotation=typed))
     params.append(inspect.Parameter("dry_run", kind, default=False, annotation=DryRunOpt))
+    params.append(inspect.Parameter("as_json", kind, default=False, annotation=ActJson))
     return inspect.Signature(params)
 
 
-def start(name: str, dry_run: bool = False, **options: Any) -> None:
+#: The document `connector start`, `stop` and `restart` print under --json (#3088 item 41).
+ActJson = json_opt(
+    '{"connector", "action", "dry_run", "running", "pid", "message", "ok"} - '
+    "on a dry run, `running` says whether it runs now and `message` what it would do"
+)
+
+
+def start(name: str, dry_run: bool = False, as_json: bool = False, **options: Any) -> None:
     """Start a connector publishing onto the running stack's tickerplant.
 
     kafka: a topic onto `kafka_message`, decoded and deduplicated by kafka_flow1; needs
@@ -174,14 +182,20 @@ def start(name: str, dry_run: bool = False, **options: Any) -> None:
     A sidecar bundle can carry a connector of its own: installing the bundle
     adds it here, with its options.
     """
-    _start(name, options, dry_run)
+    _start(name, options, dry_run, as_json=as_json)
 
 
 start.__signature__ = _start_signature()  # ty: ignore[unresolved-attribute]
 start = connector_app.command("start", cls=_START)(start)
 
 
-def _start(name: str, options: dict[str, Any], dry_run: bool = False, verb: str = "start") -> None:
+def _start(
+    name: str,
+    options: dict[str, Any],
+    dry_run: bool = False,
+    verb: str = "start",
+    as_json: bool = False,
+) -> None:
     """Start feed `name` with the options given (refusing any not its own), or dry-run it."""
     feed = _feed(name)
     try:
@@ -199,13 +213,22 @@ def _start(name: str, options: dict[str, Any], dry_run: bool = False, verb: str 
     except UqsError as exc:
         _die(exc)
     if dry_run:
-        _would(name, f"{verb} {name} with {_settings(feed, given, origins)}")
+        _would(name, f"{verb} {name} with {_settings(feed, given, origins)}", verb, as_json)
         return
     try:
         pid = feed.start(_paths(), resolved)
     except UqsError as exc:
         _die(exc)
-    console.print(feed.started(pid))
+    _done(name, verb, feed.started(pid), as_json, running=True, pid=pid)
+
+
+def _done(name: str, verb: str, message: str, as_json: bool, **state: Any) -> None:
+    """What a connector command did: its line, or under --json its document."""
+    if as_json:
+        emit({"connector": name, "action": verb, "dry_run": False, "message": message,
+              "running": None, "pid": None, **state, "ok": True})  # fmt: skip
+    else:
+        console.print(message)
 
 
 def _secrets_from_env(options: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
@@ -245,31 +268,37 @@ def _settings(feed: ExternalFeed, given: dict[str, Any], origins: dict[str, str]
     return ", ".join(shown) or "its defaults"
 
 
-def _would(name: str, action: str) -> None:
+def _would(name: str, action: str, verb: str, as_json: bool) -> None:
     """A connector dry run's lines: what it would do, and whether it runs now."""
     try:
         running = _feed(name).status(_paths()).get("running") == "True"
     except UqsError as exc:
         _die(exc)
+    if as_json:
+        emit({"connector": name, "action": verb, "dry_run": True, "running": running,
+              "pid": None, "message": f"would {action}", "ok": True})  # fmt: skip
+        return
     console.print(f"would {action} - it is {'running' if running else 'not running'}", markup=False)
     console.print(dry_run_note())
 
 
 @connector_app.command("stop", cls=needs_pipelines(_PLANT, ChangesState))
-def stop(name: FeedArg, kill: KillOpt = False, dry_run: DryRunOpt = False) -> None:
+def stop(
+    name: FeedArg, kill: KillOpt = False, dry_run: DryRunOpt = False, as_json: ActJson = False
+) -> None:
     """Stop a connector started by `uqs connector start`.
 
     It is forgotten only once it has exited: one still running after SIGTERM
     and its grace is named, kept, and still refuses a second start - unless
     `--kill` SIGKILLs it."""
     if dry_run:
-        _would(name, f"stop {name}")
+        _would(name, f"stop {name}", "stop", as_json)
         return
     try:
         _feed(name).stop(_paths(), kill=kill)
     except UqsError as exc:
         _die(exc)
-    console.print(f"{name} connector stopped")
+    _done(name, "stop", f"{name} connector stopped", as_json, running=False)
 
 
 def _takes_start_options(fn: Any) -> Any:
@@ -283,21 +312,22 @@ def _takes_start_options(fn: Any) -> Any:
 
 @connector_app.command("restart", cls=_START)
 @_takes_start_options
-def restart(name: str, dry_run: bool = False, **options: Any) -> None:
+def restart(name: str, dry_run: bool = False, as_json: bool = False, **options: Any) -> None:
     """Restart a connector with the options given here.
 
     Stops a connector if it is running, then starts it again - with exactly
     `start`'s options, which are not remembered from the last start."""
     feed = _feed(name)
     if dry_run:
-        return _start(name, options, dry_run=True, verb="restart")
+        return _start(name, options, dry_run=True, verb="restart", as_json=as_json)
     try:
         if feed.status(_paths()).get("running") == "True":
             feed.stop(_paths())
-            console.print(f"{name} connector stopped")
+            if not as_json:
+                console.print(f"{name} connector stopped")
     except UqsError as exc:
         _die(exc)
-    _start(name, options)
+    _start(name, options, verb="restart", as_json=as_json)
 
 
 StatusJson = json_opt(
