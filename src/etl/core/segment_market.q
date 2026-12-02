@@ -292,7 +292,7 @@
         ix:lo+til hi-lo;
         ts:tm ix;
         t0:t1-reach;
-        before:sum ts<t0;
+        before:1+ts bin t0-1;  / the books stamped before t0: ts is ascending (a run), so a bisection, not a scan (#3102)
         / a book stamped exactly at the start is the one in force there: the one before it is not the base
         exact:(before<count ts) and t0=ts before;
         has_base:(before>0) and not exact;
@@ -399,9 +399,12 @@
     if[0=count t; :.qetl.segment.market.column[name;`float$()]];
     tape:ctx`tape;
     ts:tape last .qetl.segment.market.order[];
-    mids:.qf.mkt.mid_price[tape`bid_prices;tape`ask_prices];
     wn:.qetl.segment.market.windows_with[t;ctx;p`window;p`max_age];
     ixs:wn`ix;
+    / the mid of the books the windows read, not of the whole tape: the other rows are never indexed (#3102)
+    used:distinct raze ixs;
+    mids:(count ts)#0n;
+    if[count used; mids[used]:.qf.mkt.mid_price[(tape`bid_prices) used;(tape`ask_prices) used]];
     v:{[ts;mids;w;s;at;ix] .qf.mkt.vol_measure[`rv;([] time:ts ix;mid:mids ix);`step`start`end!(s;at-w;at)]}[ts;mids;p`window;p`step]'[t`source_time;ixs];
     .qetl.segment.market.column[name;?[(.qetl.segment.market.fresh[t;p`max_age]) and wn`based;1e4*v;0n]]}
 
