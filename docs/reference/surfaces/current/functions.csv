@@ -1890,7 +1890,7 @@ qf.port,ccy_legs,function,3,sym qty avg_price
 qf.port,desk_ccy_exposure,function,2,book group_cols
 qf.port,dimensions,function,1,book
 qf.port,empty_book,function,1,
-qf.port,empty_desk_book,function,1,dims
+qf.port,empty_desk_book,function,1,group_cols
 qf.port,evaluate,function,2,measured limits
 qf.port,first_deliveries,function,3,seen batch keep
 qf.port,flat_tolerance,value,,
@@ -3762,7 +3762,7 @@ qpipe.transform.order_quality,identity,value,,
 qpipe.transform.order_quality,lateness,value,,
 qpipe.transform.order_quality,period,value,,
 qpipe.transform.order_quality,stats,function,1,x
-qpipe.transform.order_quality,stats_by,function,2,dims x
+qpipe.transform.order_quality,stats_by,function,2,group_cols x
 qpipe.transform.order_quality,windows,value,,
 qpipe.transform.segment_cells,cells,function,1,r
 qpipe.transform.segment_cells,lateness,value,,
