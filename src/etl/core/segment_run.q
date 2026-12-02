@@ -143,7 +143,17 @@
 / @throws error as prepare does
 / @eg (.qetl.segment.prepare_with[`public_trade_curve;.qf.demo.flow_markouts[40;1;2026.09.16D00:00:00];2026.09.17D00:00:00;0Wp;.qetl.segment.market.empty_tape[]])`kept  ->  120
 .qetl.segment.prepare_with:{[name;rows;as_of;known_by;tape0]
-    .qetl.segment.prepare_opts[name;rows;as_of;known_by;tape0;.qetl.segment.no_opts]}
+    k:(name;rows;as_of;known_by;tape0;.qetl.segment.def name);
+    if[(2=count .qetl.segment.prepared) and k~first .qetl.segment.prepared; :last .qetl.segment.prepared];
+    r:.qetl.segment.prepare_opts[name;rows;as_of;known_by;tape0;.qetl.segment.no_opts];
+    `.qetl.segment.prepared set (k;r);
+    r}
+
+/ The last prepare_with: its arguments and its result, so the same window prepared twice - once by a source's `ready` hook (fit_size_with) and
+/ again by run_with, in one run - is prepared once (#3102). prepare is a function of its arguments and the segmentation's declaration, which the
+/ key holds, so a hit is the answer a fresh call would give. One entry: the next window replaces it.
+/ @private
+.qetl.segment.prepared:()
 
 / What prepare_opts takes when it is given nothing: no stored volatility, the rows' own grid, every entity.
 .qetl.segment.no_opts:`anchor`grid`since!(0n;`timespan$();0Np)

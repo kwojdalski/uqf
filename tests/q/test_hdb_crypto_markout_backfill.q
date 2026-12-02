@@ -135,6 +135,19 @@
     {[nm;k] $[first k; nm set last k; ![`.;();0b;enlist nm]]}'[`executions`market_data;had];
     r}
 
+/ #3102: the HDB drops another market's rows itself: the reply that crosses the handle holds no equity venue,
+/ not merely a result the client filtered afterwards.
+.qt.qpipe.job.hdb_crypto_markout_backfill.replies:()
+.qt.qpipe.job.hdb_crypto_markout_backfill.recording_hdb:{[msg] r:value msg; .qt.qpipe.job.hdb_crypto_markout_backfill.replies,:enlist r; r}
+
+.qt.qpipe.job.hdb_crypto_markout_backfill.test_the_hdb_sends_no_other_markets_rows:{[t]
+    `.qt.qpipe.job.hdb_crypto_markout_backfill.replies set ();
+    r:.qt.qpipe.job.hdb_crypto_markout_backfill.with_hdb {
+        `executions upsert update venue:`XNAS from -1#select from executions;
+        .qpipe.source.hdb_crypto_markouts.query[.qt.qpipe.job.hdb_crypto_markout_backfill.recording_hdb;2026.09.17D00:00:00;2026.09.18D00:00:00]};
+    .qunit.assertTrue[not `XNAS in (first .qt.qpipe.job.hdb_crypto_markout_backfill.replies)`venue;"the first reply, as the HDB sent it, holds no equity venue"];
+    .qunit.assertTrue[0<count r`executions;"and the crypto rows are there"]};
+
 .qt.qpipe.job.hdb_crypto_markout_backfill.test_a_window_sends_two_queries_reading_books_past_its_end_and_before_its_start:{[t]
     w:2026.09.17D10:00:00 2026.09.17D11:00:00;
     `.qt.qpipe.job.hdb_crypto_markout_backfill.w set w;

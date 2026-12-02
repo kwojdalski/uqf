@@ -34,8 +34,8 @@ CATALOG = [
 SCHEMA = [
     {"table": table, "column": column, "kind": kind}
     for table, columns in {
-        "fx_markout": "time:p sym:s venue:s horizon:n kind:s pips:f",
-        "crypto_markout": "time:p sym:s venue:s horizon:n kind:s markout_bps:f",
+        "fx_markout": "time:p source_time:p sym:s venue:s horizon:n kind:s pips:f",
+        "crypto_markout": "time:p source_time:p sym:s venue:s horizon:n kind:s markout_bps:f",
         "market_data": "time:p sym:s source:s bid_prices:F ask_prices:F",
         "executions": "time:p sym:s venue:s side:j price:f",
         "trades": "time:p sym:s side:j trade_price:f",
@@ -105,6 +105,7 @@ def markout_fixture() -> pl.DataFrame:
     return pl.DataFrame(
         {
             "time": stamps("2026-11-03T10:00:00+00:00", len(rows), 1000),
+            "source_time": stamps("2026-11-03T10:00:00+00:00", len(rows), 1000),
             "sym": ["EURUSD"] * len(rows),
             "venue": [r[0] for r in rows],
             "horizon": pl.Series([r[1] * 10**9 for r in rows]).cast(pl.Duration("ns")),
@@ -165,6 +166,28 @@ def test_no_parameter_reaches_query_text():
             ("fx_markout", ["kind", "sym"], ["eq", "eq"], ["total", hostile], 5000),
         )
     ]
+
+
+@pytest.mark.parametrize("dataset", ["fx_markout", "crypto_markout"])
+def test_a_markout_window_is_on_the_fills_own_time_not_the_rows(dataset):
+    """A markout row's `time` is its fill plus its horizon, so a window on it
+    would shift every point by its horizon; the window is on `source_time`."""
+    frame = markout_fixture().with_columns(markout_bps=pl.col("pips"))
+    gw = TableGateway({dataset: frame})
+    body = {
+        "dataset": dataset,
+        "range_from": "2026-11-03T10:00:00+00:00",
+        "range_to": "2026-11-03T11:00:00+00:00",
+    }
+    r = client(gw).post("/charts/markout_curve", json=body)
+    assert r.status_code == 200, r.text
+    browsed = [a for p, a, _ in gw.routed if p == queries.BROWSE]
+    assert len(browsed) == 1
+    _, columns, operators, _, _ = browsed[0]
+    window = [
+        (c, o) for c, o in zip(columns, operators, strict=True) if c in ("time", "source_time")
+    ]
+    assert window == [("source_time", "ge"), ("source_time", "lt")]
 
 
 def test_a_bad_timestamp_is_refused_by_the_catalogs_coercion():

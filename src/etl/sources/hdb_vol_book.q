@@ -46,24 +46,26 @@
 
 / The books of [from_ts; to_ts), from the HDB; the enumerated symbols are decoded there, so the rows arrive as plain symbols however the handle
 / carries an enumeration.
-/ What runs on the HDB: `query` sends it through .qetl.source.ipc, once for the window and once for the look-back before it.
+/ What runs on the HDB: `query` sends it through .qetl.source.ipc.
 / @param from_ts inclusive lower bound
 / @param to_ts exclusive upper bound
 / @return the books, by source_time
 / @private
 .qpipe.source.hdb_vol_book.rows:{[from_ts;to_ts]
     r:`source_time xasc select source_time, sym, source, bid_prices, bid_sizes, ask_prices, ask_sizes from `market_data
-        where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts;
+        where date within (-1 1)+`date$(from_ts;to_ts-1), source_time>=from_ts, source_time<to_ts;
     flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r}
 
 / The window's books, and the longest window's worth before it. The tables are date-partitioned, so the partition is constrained first.
+/ One read of [range_from - reach; range_to), split at range_from: the look-back was a second scan of the same partitions (#3102).
 / @param h an open handle to the HDB
 / @param range_from inclusive lower bound
 / @param range_to exclusive upper bound
 / @return `market_data`books_before!(the window's books; the books before it)
 .qpipe.source.hdb_vol_book.query:{[h;range_from;range_to]
-    `market_data`books_before!(.qetl.source.ipc[h;.qpipe.source.hdb_vol_book.rows;range_from;range_to];
-        .qetl.source.ipc[h;.qpipe.source.hdb_vol_book.rows;range_from-.qpipe.source.hdb_vol_book.reach[];range_from])}
+    r:.qetl.source.ipc[h;.qpipe.source.hdb_vol_book.rows;range_from-.qpipe.source.hdb_vol_book.reach[];range_to];
+    before:r[`source_time]<range_from;
+    `market_data`books_before!(r where not before;r where before)}
 
 / The instant through which the HDB holds the books: its newest book's source stamp, -0Wp when it holds none.
 / @param h an open handle to the HDB

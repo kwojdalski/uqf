@@ -204,6 +204,32 @@
     .qunit.assertEquals[q`books_before;f`books_before;"the hour before the window: the 09:59 book"];
     .qunit.assertEquals[.qpipe.source.hdb_vol_book.rows[hi+0D00:00:01;hi+0D00:59];0#f`market_data;"the book an hour on is in neither"]};
 
+/ #3102: the look-back and the window are one read, and the date padding stops at the day of the window's last
+/ nanosecond. A book stamped just before midnight but filed (by receipt) on the next day is still found, either side
+/ of a window that ends at midnight or starts just after it.
+.qt.qpipe.job.hdb_vol_measure_backfill.test_one_read_finds_books_filed_a_day_after_their_stamp:{[t]
+    f:.qpipe.source.hdb_vol_book.fixture[];
+    one:{[f;st;dt] update source_time:st, date:dt from 1#f`books_before};
+    b:(one[f;2026.09.17D23:59:59.900000000;2026.09.18]),
+      (one[f;2026.09.17D22:30:00;2026.09.17]),
+      (one[f;2026.09.18D00:00:00.100000000;2026.09.18]),
+      (one[f;2026.09.18D23:59:59.900000000;2026.09.19]),
+      (one[f;2026.09.16D00:00:00;2026.09.16]);
+    `market_data set b;
+    / a window that ends at midnight: the 23:59:59.9 book is in it, though filed on the 18th
+    q:.qpipe.source.hdb_vol_book.query[{value x};2026.09.17D23:00:00;2026.09.18D00:00:00];
+    .qunit.assertEquals[q[`market_data]`source_time;enlist 2026.09.17D23:59:59.900000000;"the late-filed book is in the window"];
+    .qunit.assertEquals[q[`books_before]`source_time;enlist 2026.09.17D22:30:00;"the look-back is the hour before, and only it"];
+    / a window the next day: the 17th's late-filed book is in the hour before it, the 18th's own are in it
+    q:.qpipe.source.hdb_vol_book.query[{value x};2026.09.18D00:00:00;2026.09.19D00:00:00];
+    .qunit.assertEquals[q[`market_data]`source_time;2026.09.18D00:00:00.100000000 2026.09.18D23:59:59.900000000;"both books of the 18th, the one filed on the 19th too"];
+    .qunit.assertEquals[q[`books_before]`source_time;enlist 2026.09.17D23:59:59.900000000;"before the window: the hour's book filed on the 18th"];
+    / the same rows the two reads of the window and the look-back returned
+    lo:2026.09.18D00:00:00; hi:2026.09.19D00:00:00;
+    .qunit.assertEquals[q`market_data;.qpipe.source.hdb_vol_book.rows[lo;hi];"the window is what its own read returns"];
+    .qunit.assertEquals[q`books_before;.qpipe.source.hdb_vol_book.rows[lo-.qpipe.source.hdb_vol_book.reach[];lo];"and the look-back is what its own read returns"];
+    delete market_data from `.};
+
 / The twin's example is the cut written out by hand; the worker's series must be that, on the source's own fixture.
 .qt.qpipe.job.hdb_vol_measure_backfill.test_the_series_on_the_fixture_is_the_example_worked_by_hand:{[t]
     f:.qpipe.source.hdb_vol_book.fixture[];

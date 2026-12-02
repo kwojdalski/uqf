@@ -304,3 +304,18 @@
     ![`.qetl.source.fills.registry;enlist (in;`name;enlist `t_fills_sql);0b;`symbol$()];
     .qunit.assertEquals[.qt.qetl.source.fills.sent;sql;"the statement sql_for builds is the one sent"];
     .qunit.assertEquals[r`fill_id;("x0001";"x0002");"and the rows come back in the contract's shape"]};
+
+/ #3102: the times of a csv file are parsed once however many windows are cut from it, and what the parse returns is what parsing each time returns.
+.qt.qetl.source.fills.test_the_times_of_a_file_are_parsed_once_for_every_window:{[t]
+    tc:("2026-09-15T09:30:00";"2026-09-15T11:30:00+02:00";"";"2026-09-15";"2026-09-15T10:00:00.250Z");
+    `.qetl.source.fills.parsed set ();
+    first_:.qetl.source.fills.parse_times tc;
+    .qunit.assertEquals[first_ 0;.qetl.coerce.to_timestamp each tc;"the timestamps are to_timestamp's, row by row (null where empty or date-only)"];
+    .qunit.assertEquals[first_ 1;last each .qetl.coerce.utc_offset each tc;"and the offsets are utc_offset's"];
+    / a hit returns the stored answer: a poisoned entry for the same text is what comes back
+    `.qetl.source.fills.parsed set (tc;5#2000.01.01D;5#0D);
+    .qunit.assertEquals[(.qetl.source.fills.parse_times tc) 0;5#2000.01.01D;"the same text is not parsed again"];
+    / another file's text is another key
+    other:enlist "2026-09-16T00:00:00";
+    .qunit.assertEquals[(.qetl.source.fills.parse_times other) 0;enlist 2026.09.16D00:00:00;"another file replaces the entry"];
+    `.qetl.source.fills.parsed set ()}

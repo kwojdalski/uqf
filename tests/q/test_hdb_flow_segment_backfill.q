@@ -95,6 +95,25 @@
     .qunit.assertEquals[(first r`latest);max m`time;"the empty 2026.09.18 partition is skipped: the newest rows are 2026.09.17's"];
     .qunit.assertEquals[got;(max m`time)-max m`horizon;"the older partition's newest row less its furthest horizon"]};
 
+/ #3102: the newest rows are found by walking the partitions newest first and stopping at the first that holds rows, not by aggregating
+/ every partition. A table held in memory with the HDB's partition list stands in for one.
+.qt.qpipe.job.hdb_flow_segment_backfill.test_the_newest_rows_are_found_walking_partitions_newest_first:{[t]
+    had:@[{.Q.PV};::;()];
+    tb:([] date:2026.09.15 2026.09.15 2026.09.16 2026.09.16; time:2026.09.15D10:00:00 2026.09.15D11:00:00 2026.09.16D09:00:00 2026.09.16D12:00:00;
+        horizon:0D00:01:00 0D00:02:00 0D00:05:00 0D00:03:00);
+    `.Q.PV set 2026.09.15 2026.09.16 2026.09.17 2026.09.18;
+    `qt_flow_newest set tb;
+    r:.qpipe.source.hdb_flow_segment.newest_rows `qt_flow_newest;
+    `.Q.PV set had;
+    delete qt_flow_newest from `.;
+    .qunit.assertEquals[r;([] latest:enlist 2026.09.16D12:00:00; furthest:enlist 0D00:05:00);"the 17th and 18th hold none: the 16th's newest time and furthest horizon"];
+    `.Q.PV set 2026.09.17 2026.09.18;
+    `qt_flow_newest set tb;
+    r:.qpipe.source.hdb_flow_segment.newest_rows `qt_flow_newest;
+    `.Q.PV set had;
+    delete qt_flow_newest from `.;
+    .qunit.assertEquals[(count r;cols r);(0;`latest`furthest);"no partition holds a row: none, still in the two columns"]};
+
 .qt.qpipe.job.hdb_flow_segment_backfill.test_a_window_with_trades_and_too_little_history_is_held_back:{[t]
     q:.qpipe.source.hdb_flow_segment.fixture[];
     w:q`window;

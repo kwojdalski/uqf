@@ -9,13 +9,18 @@ text of the code on the markout's path:
   where date=d` keeps every column memory-mapped; any other constraint (`sym in`, a time
   range, a source) materialises a copy of every column it names. The `where` of a
   markout-path query may constrain `date` and nothing else.
+* `date within`, `date in` or `date=d&...` over columns: more than one partition, or a mask
+  built from the date, is read into the heap (a multi-date select allocated 16.8 MB where
+  `date=` allocated 2.6 KB). `date within` is for listing the partitions that exist
+  (`select date from market_data where date within ...`) and nothing else.
 * a depth column. A markout prices from the flat top of book (`bid`, `ask`); a ladder
   (`bid_prices`, `ask_prices`, `bid_sizes`, `ask_sizes`) is a nested column the select would
   copy, and `.qf.mkt.top_sides` is what read it. The depth reader (`depth_at`, in
   mapped_depth.q) is deliberately off this path, and nothing on it may call it.
 
 WHAT IS SCANNED is the single list PATH below: the markout core and its reference, the
-three domains' transforms, the three bounded sources and their workers, and the live jobs.
+three domains' transforms, the bounded sources and their workers, and the live jobs, the
+crypto trade markout's included.
 Comments are not code and are not scanned. Add a file to the list to bring it under the
 rule.
 
@@ -58,6 +63,10 @@ PATH = (
     "src/etl/streaming/fx_markout_wide.q",
     "src/etl/streaming/crypto_markout.q",
     "src/etl/streaming/eq_markout.q",
+    "src/etl/sources/hdb_crypto_trade_markouts.q",
+    "src/etl/workers/hdb_crypto_trade_markout_backfill.q",
+    "src/etl/transforms/crypto_trade_markout_outputs.q",
+    "src/etl/streaming/crypto_trade_markout.q",
 )
 
 #: Names a markout-path file may not use.
@@ -68,7 +77,16 @@ _TOKEN = re.compile(r"\b(" + "|".join(FORBIDDEN) + r")\b")
 _FROM = re.compile(r"\bfrom\s+`?(?:\.?\w+\.)*market_data\b(?![\w.])")
 #: A functional select: ``?[`market_data;...``.
 _FUNCTIONAL = re.compile(r"[?!]\[\s*`market_data\b")
-_DATE_ONLY = re.compile(r"^`?date\b")
+#: A constraint that keeps the select mapped: the date equal to one value, and nothing joined to it.
+_DATE_ONLY = re.compile(r"^`?date\s*=\s*[^&|]+$")
+#: ``date within`` / ``date in``: allowed only to list the dates a table holds.
+_DATE_RANGE = re.compile(r"^`?date\s+(?:within|in)\b")
+#: The select list of a statement that only reads the partition dates.
+_LISTS_DATES = re.compile(r"select\s+(?:distinct\s+)?date\s+from\b")
+#: market_data held in a variable (the select through it names no table the gate can see), and the
+#: copying row indexer.
+_HELD = re.compile(r"\w+\s*:\s*`market_data\b\s*(?:[;}\n]|$)")
+_IND = re.compile(r"\.Q\.ind\s*\[\s*`?(?:\.?\w+\.)*market_data\b")
 _CLOSERS = {"(": ")", "[": "]", "{": "}"}
 
 
@@ -123,6 +141,43 @@ def _statement(lines: list[tuple[int, str]], index: int, start: int) -> str:
     return " ".join(parts)
 
 
+def _lone_date_constraint(call: str) -> bool:
+    """Is the where argument of the functional select that starts `call` exactly
+    ``enlist (=;`date;<value>)``? The second argument is cut at its top-level `;`, so a
+    list of constraints, an `in` or a `within` is not it."""
+    m = re.match(r"[?!]\[\s*`market_data\s*;", call)
+    if m is None:
+        return False
+    depth, arg = 0, []
+    for ch in call[m.end() :]:
+        if ch in _CLOSERS:
+            depth += 1
+        elif ch in _CLOSERS.values():
+            depth -= 1
+            if depth < 0:
+                break
+        elif ch == ";" and depth == 0:
+            break
+        arg.append(ch)
+    body = "".join(arg).strip()
+    g = re.match(r"enlist\s*\((.*)\)$", body, re.S)
+    if g is None:
+        return False
+    parts, depth, cur = [], 0, []
+    for ch in g.group(1):
+        if ch in _CLOSERS:
+            depth += 1
+        elif ch in _CLOSERS.values():
+            depth -= 1
+        if ch == ";" and depth == 0:
+            parts.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+    parts.append("".join(cur).strip())
+    return len(parts) == 3 and parts[0] == "=" and parts[1] == "`date"
+
+
 def problems(root: Path, path: tuple[str, ...] = PATH) -> list[str]:
     found: list[str] = []
     for rel in path:
@@ -142,7 +197,10 @@ def problems(root: Path, path: tuple[str, ...] = PATH) -> list[str]:
                 items = _where_items(_statement(lines, i, m.end()))
                 if items is None:
                     continue
+                lists_dates = bool(_LISTS_DATES.search(line[: m.end()]))
                 for item in items:
+                    if lists_dates and _DATE_RANGE.match(item):
+                        continue
                     if not _DATE_ONLY.match(item):
                         found.append(
                             f"{rel}:{n}: market_data selected with `where {item}` - only the date "
@@ -153,9 +211,16 @@ def problems(root: Path, path: tuple[str, ...] = PATH) -> list[str]:
                         break
             for m in _FUNCTIONAL.finditer(line):
                 rest = _statement(lines, i, m.start())
-                if not re.search(r"enlist\s*\(\s*(?:=|within)\s*;\s*`date\b", rest):
+                if not _lone_date_constraint(rest):
                     found.append(
                         f"{rel}:{n}: a functional select of market_data whose constraint is not a "
-                        "lone `date` one - the date is the only constraint that keeps it mapped"
+                        "lone `date=` one - the date, equal to one value, is the only constraint "
+                        "that keeps it mapped"
                     )
+            if _HELD.search(line) or _IND.search(line):
+                found.append(
+                    f"{rel}:{n}: market_data held in a variable, or indexed with .Q.ind - a select "
+                    "through either hides its where from this gate and may copy the table: select "
+                    "it by name, `where date=d`"
+                )
     return found

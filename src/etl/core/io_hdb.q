@@ -311,6 +311,12 @@
     / batch's. A row an earlier run filed on a later day, which this batch no
     / longer produces, is not reached.
     o:opts,enlist[`target]!enlist target;
+    / NO ROW OF THE WINDOW ON DISK: the replace is an append (#3102, io_hdb_window.q)
+    if[`replace=strategy;
+        fold:.qetl.io.window_append[root;target;data;days;dates;o];
+        / a key without time may also owe the next day's late-filed twins: that is the full path's
+        spills:$[any (`time,opts`time_column) in (),opts`row_key; 0b; not 0b~fold; count .qetl.io.spill[root;target;data;opts;dates]; 0b];
+        if[(not 0b~fold) and not spills; .qetl.io.write_hdb[root;partition_col;target;fold]; :count fold]];
     plan:{[root;target;data;days;strategy;o;d]
         part:hsym `$(string .Q.par[root;d;target]),"/";
         rows:data where days=d;

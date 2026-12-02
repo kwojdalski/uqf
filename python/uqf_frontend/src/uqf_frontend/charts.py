@@ -201,14 +201,17 @@ def _frame(rows: Any) -> pl.DataFrame:
     return pl.DataFrame(rows)
 
 
-def _time_filters(range_from: str, range_to: str) -> list[tuple[str, str, Any]]:
-    """`time` bounds for a read, each only where given. A bound is coerced by
-    build_filters, which requires an explicit timezone."""
+def _time_filters(
+    range_from: str, range_to: str, column: str = "time"
+) -> list[tuple[str, str, Any]]:
+    """Bounds on `column` (the plant's `time` unless told otherwise) for a
+    read, each only where given. A bound is coerced by build_filters, which
+    requires an explicit timezone."""
     out: list[tuple[str, str, Any]] = []
     if range_from:
-        out.append(("time", "ge", range_from))
+        out.append((column, "ge", range_from))
     if range_to:
-        out.append(("time", "lt", range_to))
+        out.append((column, "lt", range_to))
     return out
 
 
@@ -340,7 +343,9 @@ def _markout_read(sources: Sources, p: MarkoutParams) -> Read:
         sources,
         p.dataset,
         ["venue", "horizon", "kind", measure],
-        filters + _time_filters(p.range_from, p.range_to),
+        # the fills' own time: a markout row is stamped `time` = fill + horizon, so a window on
+        # it shifts each curve point by its horizon and cuts the furthest horizons off (#3102)
+        filters + _time_filters(p.range_from, p.range_to, "source_time"),
         p.tier,
     )
     notes = [f"read cut at the row cap ({sources.settings.max_rows:,} rows)"] if cut else []

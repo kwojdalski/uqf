@@ -49,6 +49,13 @@ def test_the_path_names_the_core_the_sources_the_workers_and_the_live_jobs():
     assert "src/etl/core/mapped_books.q" in listed
     assert "src/etl/transforms/markout_core.q" in listed
     assert {f"src/etl/sources/hdb_{d}_markouts.q" for d in ("fx", "crypto", "eq")} <= listed
+    # the crypto trade markout reads the same books
+    assert {
+        "src/etl/sources/hdb_crypto_trade_markouts.q",
+        "src/etl/workers/hdb_crypto_trade_markout_backfill.q",
+        "src/etl/transforms/crypto_trade_markout_outputs.q",
+        "src/etl/streaming/crypto_trade_markout.q",
+    } <= listed
     assert "src/etl/streaming/fx_markout_wide.q" in listed
     # the depth reader is deliberately NOT on the path
     assert "src/etl/core/mapped_depth.q" not in listed
@@ -57,7 +64,7 @@ def test_the_path_names_the_core_the_sources_the_workers_and_the_live_jobs():
 def test_a_date_only_select_passes(tmp_path):
     q = (
         "a:select sym, source, source_time, bid, ask from market_data where date=d;\n"
-        "b:select sym from `market_data where date within (lo;hi);\n"
+        "b:select date from `market_data where date within (lo;hi);\n"
         "c:exec max date from select distinct date from market_data;\n"
         "d:select sym from market_data where date=max date;\n"
     )
@@ -73,7 +80,7 @@ def test_the_old_book_query_fails_on_its_where_clause_and_its_ladders(tmp_path):
         "        source_time>=read_from, sym in syms;\n"
     )
     out = _problems(tmp_path, q)
-    assert any("where source_time>=read_from" in m for m in out), out
+    assert any("where date within" in m for m in out), out
     assert sum("bid_prices" in m or "ask_sizes" in m for m in out) >= 1, out
 
 
@@ -112,3 +119,60 @@ def test_the_depth_reader_and_top_sides_are_refused_on_the_path(tmp_path):
 def test_a_listed_file_that_is_gone_is_named(tmp_path):
     out = mm.problems(tmp_path, (FILE,))
     assert len(out) == 1 and "listed in PATH but not there" in out[0], out
+
+
+def test_a_functional_select_with_extra_constraints_fails(tmp_path):
+    for where in (
+        "(enlist (=;`date;d)),enlist (in;`sym;s)",
+        "((=;`date;d);(in;`sym;s))",
+        "enlist (within;`date;(a;b))",
+        "enlist (&;(=;`date;d);(in;`sym;s))",
+    ):
+        out = _problems(tmp_path, f"x:?[`market_data;{where};0b;()!()];\n")
+        assert len(out) == 1 and "lone `date=`" in out[0], (where, out)
+
+
+def test_a_date_with_more_joined_to_it_fails(tmp_path):
+    out = _problems(tmp_path, "x:select bid from market_data where date=d&sym=s;\n")
+    assert len(out) == 1 and "date=d&sym=s" in out[0], out
+    out = _problems(tmp_path, "x:select bid from market_data where date=d|sym=s;\n")
+    assert len(out) == 1, out
+
+
+def test_a_multi_date_select_of_columns_fails_but_listing_the_dates_passes(tmp_path):
+    out = _problems(tmp_path, "x:select bid, ask from market_data where date within (a;b);\n")
+    assert len(out) == 1 and "date within (a;b)" in out[0], out
+    out = _problems(tmp_path, "x:select bid from market_data where date in (a;b);\n")
+    assert len(out) == 1, out
+    listing = (
+        "x:asc exec distinct date from select date from `market_data where date within (lo;hi);\n"
+    )
+    assert _problems(tmp_path, listing) == []
+    # a date list taken with another column beside it is a select of columns
+    out = _problems(tmp_path, "x:select date, bid from market_data where date within (a;b);\n")
+    assert len(out) == 1, out
+
+
+def test_market_data_held_in_a_variable_or_row_indexed_fails(tmp_path):
+    out = _problems(tmp_path, "f:{[d;s] t:`market_data; ?[t;((=;`date;d);(in;`sym;s));0b;()]};\n")
+    assert len(out) == 1 and "held in a variable" in out[0], out
+    out = _problems(tmp_path, "f:{[d;i] .Q.ind[market_data;i]};\n")
+    assert len(out) == 1 and "held in a variable" in out[0], out
+    # naming it in a select, or passing its name to a function, is not holding it
+    assert (
+        _problems(
+            tmp_path,
+            "x:select bid from market_data where date=d;\ny:.qetl.mapped.newest `market_data;\n",
+        )
+        == []
+    )
+
+
+def test_the_crypto_trade_markout_files_are_clean():
+    trade = (
+        "src/etl/sources/hdb_crypto_trade_markouts.q",
+        "src/etl/workers/hdb_crypto_trade_markout_backfill.q",
+        "src/etl/transforms/crypto_trade_markout_outputs.q",
+        "src/etl/streaming/crypto_trade_markout.q",
+    )
+    assert mm.problems(REPO, trade) == []
