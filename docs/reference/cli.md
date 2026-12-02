@@ -242,7 +242,8 @@ One concept has one name, one type and one unit on every command.
 
 A flag that turns a default off is one side of a pair, such as
 `--gateway/--no-gateway`, `--start/--no-start` or `--register/--no-register`.
-`--every` re-reads every 2 seconds by default on `status` and `schema` alike.
+`--every` re-reads `-i`'s browser every 2 seconds by default on `status` and
+`schema` alike, and is refused without `-i`.
 
 ## Machine-readable output
 

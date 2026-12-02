@@ -31,9 +31,9 @@ from uqs.cli.common.shared import (
     app,
     console,
 )
-from uqs.cli.common.vocabulary import EVERY_DEFAULT, EveryOpt
+from uqs.cli.common.vocabulary import EVERY_DEFAULT, EveryOpt, every_needs_interactive
 from uqs.deploy import query_target as via_target
-from uqs.paths import UqsError
+from uqs.paths import UqsError, UqsUsageError
 
 #: How often `schema -i` re-reads the process: often enough to watch a table
 #: fill as a feed publishes, rarely enough that a few IPC queries a tick stay
@@ -105,6 +105,8 @@ def schema(
     `uqs schema hdb1 trade`: a lone word that names a process is PROC, any
     other is TABLE (`uqs schema 'crypto*'` reads rdb1).
     """
+    if refused := every_needs_interactive(ctx, interactive):
+        _die(UqsUsageError(refused))
     if tunnel is not None and getattr(ctx.get_parameter_source("host"), "name", None) != "DEFAULT":
         _die(UqsError("--tunnel names the machine to read - give --tunnel or --host, not both"))
     with contextlib.ExitStack() as scope:

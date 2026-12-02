@@ -270,8 +270,8 @@ def install_jobs(
         typer.Option(
             "--yes",
             "-y",
-            help="Answer every question yes (needs --link or --copy): tree files that "
-            "differ are replaced",
+            help="Ask nothing, answering every question yes (needs --link or --copy): "
+            "tree files that differ are replaced",
         ),
     ] = False,
 ) -> None:

@@ -116,6 +116,29 @@ def test_terminal_only_options_are_never_offered():
     assert "expr" in TOOLS["uqs_query"].input_schema["required"], "a session needs a terminal"
 
 
+@pytest.mark.parametrize(
+    ("tool", "param"),
+    [("uqs_start", "level"), ("uqs_restart", "level"), ("uqs_job_backfill", "level"),
+     ("uqs_job_attachment_add", "level"), ("uqs_status", "every"), ("uqs_schema", "every")],
+)  # fmt: skip
+def test_an_option_that_acts_only_on_a_withheld_one_is_withheld(tool, param):
+    """#3088 item 33: `level` filters only the --follow stream, and the CLI refuses it
+    without --follow, so every call that set it failed; `every` re-reads only -i's browser."""
+    assert param not in TOOLS[tool].input_schema["properties"]
+
+
+@pytest.mark.parametrize("argv", [["status", "--every", "5"], ["schema", "--every", "5"]])
+def test_every_without_interactive_is_a_usage_error(argv, monkeypatch):
+    from test_attach_backfill_follow import _errors
+    from typer.testing import CliRunner
+
+    from uqs import cli
+
+    said = _errors(monkeypatch)
+    result = CliRunner().invoke(cli.app, argv)
+    assert result.exit_code == 2 and said == ["--every needs -i: it re-reads the browser -i opens"]
+
+
 def test_every_parameter_a_term_names_has_the_terms_type_and_no_retired_spelling():
     """cli/common/vocabulary.py's TERMS, directly: `base_port` is an integer wherever
     it is taken, and no tool takes a spelling a term retired unless it is

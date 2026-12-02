@@ -159,6 +159,15 @@ EveryOpt = Annotated[
 ]
 
 
+def every_needs_interactive(ctx: typer.Context, interactive: bool) -> str | None:
+    """Why `--every` given without `-i` is refused, or None (#3088 item 33): it re-reads
+    the browser `-i` opens, so alone it was ignored without a word."""
+    source = ctx.get_parameter_source("every")
+    if interactive or getattr(source, "name", "DEFAULT") == "DEFAULT":
+        return None
+    return "--every needs -i: it re-reads the browser -i opens"
+
+
 def identifier(name: str) -> str:
     """A term's name as an identifier names it: `--base-port` -> base_port,
     `PROC` -> proc. uqs-mcp's tool parameters are spelled so (#2120)."""
