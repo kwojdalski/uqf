@@ -29,9 +29,24 @@
 \d .
 
 / Every plant table's name, in definition order.
+/ .
+/ Memoized on the namespace's own key list: the scan below costs ~60us and a
+/ normalizer calls this several times per batch (#3102 item 51). A table added
+/ or dropped changes the key list and so the cache; a redefinition under the
+/ same name changes no name, and every shape is read fresh from the table.
+/ .
 / @return the table names, as a symbol list
 / @eg 0<count .qetl.plant.names[]  ->  1b
-.qetl.plant.names:{[] (key `.qetl.plant) where 98h=type each get each ` sv' `.qetl.plant,'key `.qetl.plant}
+.qetl.plant.names:{[]
+    k:key `.qetl.plant;
+    if[k~.qetl.plant.names_cache[0]; :.qetl.plant.names_cache[1]];
+    r:k where 98h=type each get each ` sv' `.qetl.plant,'k;
+    `.qetl.plant.names_cache set (k;r);
+    r}
+
+/ Private: the last (key list; table names) .qetl.plant.names computed.
+/ @private
+.qetl.plant.names_cache:(`symbol$();`symbol$())
 
 / A plant table's schema: its empty table, `time` first.
 / @param t the table's name, as a symbol

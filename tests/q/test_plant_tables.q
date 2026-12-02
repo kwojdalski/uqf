@@ -304,3 +304,13 @@
     .qt.support.drop_rows[`.qetl.transform.registry;`planttest_stale_copy];
     hit:found where `planttest_stale_copy=found@\:`transform;
     .qunit.assertEquals[(first hit)`not_in_plant;enlist `venue;"a column the plant table does not carry is named"]};
+
+/ #3102 item 51: names is memoized on the namespace's keys; it must still see a table added or dropped.
+.qt.qetl.plant.test_names_sees_a_table_added_and_dropped_after_it_was_cached:{[t]
+    before:.qetl.plant.names[];
+    `.qetl.plant.zz_names_probe set ([] a:enlist 1);
+    added:.qetl.plant.names[];
+    delete zz_names_probe from `.qetl.plant;
+    after:.qetl.plant.names[];
+    .qunit.assertEquals[added;before,`zz_names_probe;"a new table is listed"];
+    .qunit.assertEquals[after;before;"and a dropped one is not"]};

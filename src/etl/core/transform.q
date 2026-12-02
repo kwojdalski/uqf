@@ -95,6 +95,12 @@
 .qetl.transform.problems:{[schema;tbl;ordered]
     if[not 98h=type tbl;
         :enlist "expected an unkeyed table, got type ",string type tbl];
+    / Fast path: the same columns in the same order with the same vector types is
+    / a match under every rule below, ordered or not, and costs a fifth of the
+    / meta reads. Anything else - an enum against a symbol, a generic column -
+    / falls through to the full check, so the answer is unchanged (#3102 item 51).
+    c:cols schema;
+    if[(c~cols tbl) and (type each schema c)~type each tbl c; :()];
     want:.qetl.transform.col_types[schema];
     got:.qetl.transform.col_types[tbl];
     missing:(key want) except key got;

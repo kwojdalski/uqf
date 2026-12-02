@@ -284,3 +284,15 @@
     book:.qpipe.job.posbook.next_book[i`book;out];
     direct:0!.qf.port.apply_fills[1!i`book;i`batch];
     .qunit.assertEquals[`sym xasc book;`sym xasc direct;"the book rebuilt from positions is the book .qf.port folds to"]};
+
+/ #3102 item 51: the matching-types fast path answers as the full check does.
+.qt.qetl.transform.test_problems_fast_path_agrees_with_the_full_check:{[t]
+    s:.qt.qetl.transform.quotes_schema;
+    .qunit.assertEquals[.qetl.transform.problems[s;.qt.qetl.transform.two_quotes;1b];();"a matching table has no problems"];
+    .qunit.assertEquals[.qetl.transform.problems[s;.qt.qetl.transform.two_quotes;0b];();"ordered or not"];
+    .qunit.assertEquals[.qetl.transform.problems[s;([] sym:`a`b; ask:1 2f; bid:1 2f);1b];enlist "columns out of order: expected sym bid ask, got sym ask bid";"a reordered table is still refused when ordered"];
+    .qunit.assertEquals[.qetl.transform.problems[s;([] sym:`a`b; ask:1 2f; bid:1 2f);0b];();"and accepted when not"];
+    .qunit.assertEquals[count .qetl.transform.problems[s;([] sym:`a`b; bid:1 2; ask:1 2f);1b];1;"a wrong vector type is refused"];
+    g:([] a:`symbol$(); v:());
+    .qunit.assertEquals[.qetl.transform.problems[g;([] a:enlist `x; v:enlist 1 2);1b];();"a general column matches a general column"];
+    .qunit.assertEquals[.qetl.transform.problems[g;([] a:`symbol$(); v:`long$());1b];();"an empty typed column satisfies a declared general one"]};
