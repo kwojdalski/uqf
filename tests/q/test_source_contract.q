@@ -157,7 +157,7 @@
     .qunit.assertEquals[err like "*not \"p\"*";1b;"the error says which type was expected, not merely that something is wrong"]};
 
 .qt.qetl.source.test_an_unregistered_source_is_an_error_not_a_miss:{[t]
-    .qunit.assertError[{.qetl.source.def x};`nosuch;"sources register centrally, so an unknown source is a wiring bug"]};
+    .qunit.assertError[{.qetl.source.def x};`nosuch;"def: nosuch is not a defined source*"]};
 
 / --- validation, the one path both fixture and live go through -----------
 

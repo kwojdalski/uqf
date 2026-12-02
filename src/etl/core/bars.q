@@ -117,7 +117,7 @@
         'who,"'s lateness must be a timespan, 0D for none"];
     if[not $[-16h=type decl`period; 0D<decl`period; 0b];
         'who,"'s period must be a positive timespan"];
-    t:.qetl.transform.def[who;decl`transform];
+    t:.qetl.transform.require[who;decl`transform];
     if[1<>count t`inputs; 'who,"'s transform takes ",string[count t`inputs]," inputs - it takes one: the events plus bar_start"];
     .qetl.job.stream.refuse_output_mismatch[who;decl`outputs;t`output];
     if[`by in key decl; .qetl.declared.require_symbols[who;`by;decl`by;"the grouping columns"]];
@@ -168,8 +168,7 @@
 / @throws error when nothing was defined under that name
 / @eg .qetl.job.stream.bars.def[`exec_bars]`width  ->  0D00:01:00.000000000
 .qetl.job.stream.bars.def:{[name]
-    if[not name in key .qetl.job.stream.bars.registry;
-        '"def: ",string[name]," is not a defined bars job - defined: ",", " sv string key .qetl.job.stream.bars.registry];
+    .qetl.declared.require_defined["bars job";name;key .qetl.job.stream.bars.registry];
     first .qetl.job.stream.bars.registry name}
 
 / Every defined bars job.

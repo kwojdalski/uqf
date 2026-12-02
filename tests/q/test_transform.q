@@ -49,7 +49,7 @@
     other:.qt.qetl.transform.decl[{[q] select sym, bid:bid from q};enlist `inputs`expected!(enlist[`quotes]!enlist .qt.qetl.transform.two_quotes;select sym, bid from .qt.qetl.transform.two_quotes)];
     other[`output]:([] sym:`symbol$(); bid:`float$());
     .qunit.assertEquals[.qetl.transform.define[`xf_free;other];`xf_free;"nothing was checked against it"];
-    .qunit.assertEquals[.qetl.transform.def["t";`xf_free]`output;other`output;"the registry holds the replacement"]};
+    .qunit.assertEquals[.qetl.transform.def[`xf_free]`output;other`output;"the registry holds the replacement"]};
 
 / --- every registered transform -------------------------------------------
 
@@ -65,8 +65,9 @@
 / fails here first. python/uqs/tests/test_deploy_verify_contract.py runs the
 / expression itself (#1784).
 .qt.qetl.transform.test_an_unregistered_transform_is_refused_naming_the_caller:{[t]
-    .qunit.assertThrows[.qetl.transform.def["define: bars job demo"];`no_such_transform;"define: bars job demo: transform no_such_transform is not registered*";
-        "the one check def makes keeps the caller's name"]};
+    .qunit.assertThrows[.qetl.transform.require["define: bars job demo"];`no_such_transform;"define: bars job demo: transform no_such_transform is not registered*";
+        "require keeps the caller's name"];
+    .qunit.assertThrows[.qetl.transform.def;`no_such_transform;"def: no_such_transform is not a defined transform - defined: *";"def says the same as every registry's def"]};
 
 .qt.qetl.transform.test_verify_all_answers_the_columns_deploy_check_reads:{[t]
     r:.qetl.transform.verify_all[];
@@ -278,7 +279,7 @@
 / the transform mutate a global, so the rebuild has to agree with folding
 / the same fills through .qf.port directly.
 .qt.qetl.transform.test_next_book_matches_folding_the_fills_through_qpos:{[t]
-    ex:first (.qetl.transform.def["test";`position])`examples;
+    ex:first (.qetl.transform.def[`position])`examples;
     i:ex`inputs;
     out:.qetl.transform.apply[`position;i];
     book:.qpipe.job.posbook.next_book[i`book;out];

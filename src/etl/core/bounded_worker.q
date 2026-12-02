@@ -343,7 +343,7 @@
     who:"define: ",string[worker];
     if[not -11h=type cfg`transform;
         'who,"'s transform must be the name of a .qetl.transform transform"];
-    d:.qetl.transform.def[who;cfg`transform];
+    d:.qetl.transform.require[who;cfg`transform];
     src:.qetl.source.def cfg`source;
     several:0<count src`supporting;
     if[(not several) and not 1=count d`inputs;
@@ -384,7 +384,7 @@
     if[not 11h=abs type k;
         '"define: ",string[worker],"'s target_key must be a symbol or symbol vector naming output columns"];
     k:(),k;
-    out:cols (.qetl.transform.def["define: ",string worker;decl`transform])`output;
+    out:cols (.qetl.transform.require["define: ",string worker;decl`transform])`output;
     absent:k where not k in out;
     if[count absent;
         '"define: ",string[worker],"'s ",$[`target_key in key decl;"target_key";"source row_key"],
@@ -406,7 +406,7 @@
 / @throws error when a declared window_column is not a symbol naming an output column
 / @private
 .qetl.job.bounded.require_window_column:{[worker;decl]
-    out:cols (.qetl.transform.def["define: ",string worker;decl`transform])`output;
+    out:cols (.qetl.transform.require["define: ",string worker;decl`transform])`output;
     if[`window_column in key decl;
         c:decl`window_column;
         if[not -11h=type c;
@@ -456,8 +456,7 @@
 / @throws error naming the worker when define was never called for it
 / @eg .qetl.job.bounded.def `demo_deals_backfill
 .qetl.job.bounded.def:{[worker]
-    if[not worker in .qetl.job.bounded.defined[];
-        '"def: ",string[worker]," has no configuration - call .qetl.job.bounded.define first"];
+    .qetl.declared.require_defined["bounded worker";worker;.qetl.job.bounded.defined[]];
     .qetl.job.bounded.worker_cfg worker}
 
 / One worker's partition, resolved.

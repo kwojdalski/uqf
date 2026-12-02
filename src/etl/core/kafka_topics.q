@@ -206,7 +206,7 @@
 / @throws error when the input is not coordinates followed by typed fields
 / @private
 .qetl.kafka.topic.input_of:{[who;mapping]
-    d:.qetl.transform.def[who;mapping];
+    d:.qetl.transform.require[who;mapping];
     if[1<>count d`inputs;
         'who,": transform ",string[mapping]," takes ",string[count d`inputs]," inputs - a mapping reads the one record"];
     tbl:first value d`inputs;
@@ -310,7 +310,7 @@
     if[not out in .qetl.plant.names[];
         'who," publishes to ",string[out],", which the plant does not define"];
     .qetl.kafka.topic.require_provenance[who;out;expand];
-    p:.qetl.transform.problems[.qetl.kafka.topic.payload_schema[out];(.qetl.transform.def[who;decl`mapping])`output;1b];
+    p:.qetl.transform.problems[.qetl.kafka.topic.payload_schema[out];(.qetl.transform.require[who;decl`mapping])`output;1b];
     if[count p; 'who,": transform ",string[decl`mapping]," does not return the payload columns of ",string[out],": ","; " sv p];
     `.qetl.kafka.topic.registry upsert (topic;decl`mapping;out;fmt;owner;expand);
     topic}
@@ -321,8 +321,7 @@
 / @throws error naming the topic and the declared ones
 / @eg .qetl.kafka.topic.def[`uqf.client.flow]`output
 .qetl.kafka.topic.def:{[topic]
-    if[not topic in key .qetl.kafka.topic.registry;
-        '"topic: ",string[topic]," has no declaration - declared: ",", " sv string key[.qetl.kafka.topic.registry]`topic];
+    .qetl.declared.require_defined["kafka topic";topic;key[.qetl.kafka.topic.registry]`topic];
     .qetl.kafka.topic.registry topic}
 
 / Every declared topic.

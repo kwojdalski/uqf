@@ -169,7 +169,7 @@
     .qunit.assertEquals[.qetl.job.stream.reset `fx_feed;`fx_feed;"nothing to restore, and no error"]};
 
 .qt.qetl.job.stream.test_reset_of_an_unregistered_job_is_refused:{[t]
-    .qunit.assertThrows[.qetl.job.stream.reset;`no_such_job;"*is not a registered streaming job*";"named, not ignored"]};
+    .qunit.assertThrows[.qetl.job.stream.reset;`no_such_job;"*is not a defined streaming job*";"named, not ignored"]};
 
 .qt.qetl.job.stream.test_a_jobs_namespace_is_derived_from_its_name:{[t]
     .qunit.assertEquals[.qetl.job.stream.namespace `crypto_markout;`.qpipe.job.crypto_markout;

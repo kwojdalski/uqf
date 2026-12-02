@@ -189,6 +189,18 @@
     if[not 99h=type decl; 'pre,string[name],"'s declaration must be a dictionary"];
     name}
 
+/ Refuse a lookup of a name nothing was declared under - the one refusal for every
+/ registry's `def` (#3088).
+/ @param kind what the registry holds, e.g. "bars job"
+/ @param name the name asked for
+/ @param known the names it holds
+/ @return nothing - it throws
+/ @throws error naming the kind, the name and the names that are defined
+/ @eg .qetl.declared.require_defined["bars job";`exec_bars;`exec_bars`other]  ->  ::
+.qetl.declared.require_defined:{[kind;name;known]
+    if[not name in known;
+        '"def: ",string[name]," is not a defined ",kind," - defined: ",", " sv string known]}
+
 / Refuse a declared value that is not a symbol, naming the declaration and the key (#2953).
 / @param who the message prefix, e.g. "define: demo"
 / @param field the declaration key, for the message

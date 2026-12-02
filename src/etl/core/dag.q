@@ -95,8 +95,7 @@
 / A job's spec, or a refusal naming it.
 / @throws error when the job was never registered
 .qetl.dag.def:{[job]
-    if[not job in .qetl.dag.defined[];
-        '"def: ",string[job]," is not a registered job"];
+    .qetl.declared.require_defined["job";job;.qetl.dag.defined[]];
     .qetl.dag.jobs job}
 
 / Forget every registration. For tests, and for rebuilding the graph after
