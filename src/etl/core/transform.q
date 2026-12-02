@@ -99,8 +99,10 @@
     / a match under every rule below, ordered or not, and costs a fifth of the
     / meta reads. Anything else - an enum against a symbol, a generic column -
     / falls through to the full check, so the answer is unchanged (#3102 item 51).
+    / Nested, not `and`: q evaluates both sides, and indexing tbl by a column it
+    / lacks throws on PeachQ before the full check can name what is missing.
     c:cols schema;
-    if[(c~cols tbl) and (type each schema c)~type each tbl c; :()];
+    if[c~cols tbl; if[(type each schema c)~type each tbl c; :()]];
     want:.qetl.transform.col_types[schema];
     got:.qetl.transform.col_types[tbl];
     missing:(key want) except key got;
