@@ -319,9 +319,28 @@
     ev:{[o;buffer;syms;venues;f;t] .qetl.mapped.win.events`order`parts`syms`venues`from`to!(o;enlist buffer;syms;venues;f;t)}[o;buffer];
     wi:{[o;buffer;spec;syms;times]
         .qetl.mapped.win.windows (`order`parts`syms`times`cap!(o;enlist buffer;syms;times;.qetl.refprice.cap)),spec}[o;buffer];
-    va:{[buffer;names;max_age;syms;times]
-        .qetl.variant.live[names;buffer;max_age;syms;times;(count syms)#.qetl.refprice.clock]}[buffer];
+    / the buffer is arranged and numbered once per reader, not once per rule's variant call (#3102 item 48)
+    id:.qetl.refprice.readers+:1;
+    va:{[id;buffer;names;max_age;syms;times]
+        .qetl.variant.live_with[.qetl.refprice.slice_of[id];names;buffer;max_age;syms;times;(count syms)#.qetl.refprice.clock]}[id;buffer];
     `events`windows`variants!(ev;wi;va)}
+
+/ Private: how many memory readers were made, to tell one reader's remembered slice from another's.
+/ @private
+.qetl.refprice.readers:0
+
+/ Private: the last reader's (id; slice) - one slot, so a long-running job never holds more than one buffer's arrangement.
+/ @private
+.qetl.refprice.slice_cache:(0N;())
+
+/ Private: a slicer for one reader: the buffer's slice, made on the reader's first variant call and reused after.
+/ @param id the reader's number
+/ @return a function buffer -> slice
+/ @private
+.qetl.refprice.slice_of:{[id]
+    {[id;buffer]
+        if[not id=first .qetl.refprice.slice_cache; .qetl.refprice.slice_cache:(id;.qetl.variant.slice buffer)];
+        last .qetl.refprice.slice_cache}[id]}
 
 / A reader over the partitions of market_data mapped in the process behind a handle - the HDB, over IPC - or in this one: the
 / primitives of mapped_books.q and mapped_windows.q run where the market is mapped, and what comes back is the instants' and
