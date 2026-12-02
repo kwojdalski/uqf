@@ -2013,6 +2013,7 @@ qf.util,renamed_opts,dict,,
 qf.util,require_cols,function,4,fn_name table_name tbl req
 qf.util,require_depth_quotes,function,2,fn_name quotes
 qf.util,require_name,function,1,name
+qf.util,require_sides,function,2,fn_name sides
 qf.util,resolve_opts,function,3,fn_name opts defaults
 qpipe.job.alert_sink,alert_period,value,,
 qpipe.job.alert_sink,alerts,dict,,

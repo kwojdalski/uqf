@@ -204,6 +204,7 @@
 .qf.port.unrealized_pnl:{[pos;sym;mkt_price]
     if[not sym in exec sym from pos; :0f];
     row:pos sym;
+    if[0=row`qty; :0f];
     .qf.port.pnl[abs row`qty;row`avg_price;mkt_price;signum row`qty]};
 
 / Total P&L (realized + mark-to-market unrealized) of sym's position.

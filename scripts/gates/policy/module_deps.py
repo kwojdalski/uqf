@@ -169,6 +169,7 @@ ALLOWED = frozenset(
         ("positions", "ccy"),
         ("positions", "cross"),
         ("positions", "risk"),
+        ("risk", "schema"),
         ("risk", "stats"),
         ("volatility", "book"),
         ("volatility", "microstructure"),

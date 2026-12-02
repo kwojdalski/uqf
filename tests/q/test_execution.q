@@ -52,6 +52,15 @@
     .qt.support.assertApprox[r[`ref_price] 1;1.1005;1e-9;"10s horizon finds the quote at exactly +10s"];
     .qt.support.assertApprox[r[`markout_pips] 1;5f;1e-6;"markout at the 10s horizon"]};
 
+/ #3088 item 1: the scalar formulas refused nothing - side 2 doubled the value, side 0 zeroed it.
+.qt.qf.exec.execution.test_scalar_formulas_refuse_a_side_other_than_one_or_minus_one:{[t]
+    check:{[nm;f;s] .qunit.assertThrows[f;s;(string nm),": side must be 1 or -1, got 1 other";(string nm)," side ",-3!s]};
+    check[`markout;.qf.exec.markout[;1.1000;1.1010;10000]] each 0 2 0N;
+    check[`slippage;.qf.exec.slippage[;1.1000;1.1003;10000]] each 0 2 0N;
+    check[`eff_spread;.qf.exec.eff_spread[;1.1002;1.1000;10000]] each 0 2 0N;
+    check[`markout;.qf.exec.markout[;1.1000;1.1010;10000]] enlist 1 2 -1;
+    .qt.support.assertApprox[.qf.exec.markout[-1;1.1000;1.1010;10000];-10f;1e-9;"a sell still prices"]};
+
 / #2542: side 0 priced a 0-pip markout against a 100-pip move, side 2
 / doubled it, and a null side went unchecked.
 .qt.qf.exec.execution.test_markout_at_horizons_refuses_a_side_other_than_one_or_minus_one:{[t]

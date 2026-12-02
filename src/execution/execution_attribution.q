@@ -131,7 +131,7 @@
     miss:`time`sym`side except cols trades;
     if[count miss; '"attribution_review: trades is missing column ",string first miss];
     if[0=count trades; '"attribution_review: no trades"];
-    .qf.exec.require_sides[`attribution_review;trades`side];
+    .qf.util.require_sides[`attribution_review;trades`side];
     / A long passed <=0D and read as nanoseconds: 1000 meant as ms, total_pips 0 (#2537).
     .qf.exec.require_horizons[`attribution_review;horizons];
     horizons:(),horizons;

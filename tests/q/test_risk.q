@@ -10,6 +10,7 @@
 .qt.qf.port.risk.test_pnl_short_profit:{[t] .qt.support.assertApprox[.qf.port.pnl[1000000;1.1000;1.0950;-1];5000f;1e-9;"short, price down -> profit"]};
 .qt.qf.port.risk.test_pnl_short_loss:{[t] .qt.support.assertApprox[.qf.port.pnl[1000000;1.1000;1.1050;-1];-5000f;1e-9;"short, price up -> loss"]};
 .qt.qf.port.risk.test_pnl_zero_when_price_unchanged:{[t] .qt.support.assertApprox[.qf.port.pnl[1000000;1.1000;1.1000;1];0f;1e-9;"no price move -> no P&L"]};
+.qt.qf.port.risk.test_pnl_refuses_a_side_other_than_one_or_minus_one:{[t] {[s] .qunit.assertThrows[.qf.port.pnl[1000000;1.1000;1.1050;];s;"pnl: side must be 1 or -1, got 1 other";"side ",-3!s]} each 0 2 0N};
 .qt.qf.port.risk.test_pnl_zero_notional:{[t] .qt.support.assertApprox[.qf.port.pnl[0;1.1000;1.1050;1];0f;1e-9;"zero notional -> zero P&L regardless of move"]};
 
 .qt.qf.port.risk.test_carry_return_known:{[t] .qt.support.assertApprox[.qf.port.carry_return[1.10;1.1050];0.004545455;1e-6;"(1.1050-1.10)/1.10"]};

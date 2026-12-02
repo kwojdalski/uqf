@@ -37,8 +37,9 @@
 / @param exit_rate the current/closing rate
 / @param side 1 for long base currency, -1 for short
 / @return the P&L, in quote currency
+/ @throws error naming pnl when a side is not 1 or -1
 / @eg .qf.port.pnl[1000000;1.1000;1.1050;1]  -> 5000f
-.qf.port.pnl:{[notional;entry_rate;exit_rate;side] side*notional*(exit_rate-entry_rate)};
+.qf.port.pnl:{[notional;entry_rate;exit_rate;side] .qf.util.require_sides[`pnl;side]; side*notional*(exit_rate-entry_rate)};
 
 / Forward premium/discount implied by spot vs. an outright, as a decimal
 / return: (F-S)/S. Positive means the base currency trades forward at a

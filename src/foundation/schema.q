@@ -84,4 +84,18 @@
 .qf.util.depth_quote_cols:`time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes
 .qf.util.require_depth_quotes:{[fn_name;quotes] .qf.util.require_cols[fn_name;`quotes;quotes;.qf.util.depth_quote_cols]}
 
+/ Refuse a trade side other than 1 or -1 (null too): side 2 doubled every pip
+/ and side 0 priced a 0-pip markout (#2542). The one refusal for a side, in
+/ the scalar formulas (markout, slippage, eff_spread, pnl) and the table and
+/ book functions alike, so a bad side reads the same wherever it lands.
+/ @param fn_name symbol naming the CALLING function, for the message
+/ @param sides a side atom or a vector of sides
+/ @return generic null when every side is 1 or -1
+/ @throws error naming the caller and how many sides are bad
+/ @eg .qf.util.require_sides[`markout;1 -1 1]  -> ::
+/ @eg .qf.util.require_sides[`markout;2]  -> throws
+.qf.util.require_sides:{[fn_name;sides]
+    if[n_bad:sum not $[(abs type sides) in 5 6 7 8 9h; (sides=1) or sides=-1; (count sides)#0b];
+        '(string fn_name),": side must be 1 or -1, got ",string[n_bad]," other"]}
+
 \d .
