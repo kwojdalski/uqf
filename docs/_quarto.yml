@@ -16,10 +16,11 @@
 project:
   type: website
   output-dir: _site
-  # Copied to the site as-is. The home page embeds this diagram with <object>,
-  # which Quarto does not treat as a reference to copy, unlike an image.
+  # Copied to the site as-is. Every diagram is embedded with <object> on the
+  # site (interactive-diagrams.lua, and the home page by hand), which Quarto
+  # does not treat as a reference to copy, unlike an image.
   resources:
-    - diagrams/uqf-containment.svg
+    - diagrams/*.svg
   # The q API pages under reference/q-api/ are not in git: this writes them
   # from the qDoc comments before every render, local or CI, and needs a q
   # ($QCMD, else q on PATH). scripts/generate/q_api_docs.py says why.
@@ -161,6 +162,11 @@ website:
             contents: "reference/q-api/src/**"
       - text: "Slide deck"
         href: presentation/uqf.qmd
+
+# Every `diagrams/*.svg` image becomes an interactive <object> in the HTML
+# output, so its hover text and links work; the Markdown stays an image.
+filters:
+  - interactive-diagrams.lua
 
 format:
   html:

@@ -29,6 +29,11 @@
 # every label past reading. Down is taller than wide, and a reader scrolls.
 # The bands still read in order - plan, created, appended, picked up, yours -
 # it is the axis that changed, so new-pipeline.md says "top to bottom".
+#
+# HOVER AND LINKS. Every box has a `tooltip`, and one with a page has a `link`,
+# relative to this directory so it resolves on the docs site. They work where the
+# site embeds the SVG with <object>; diagrams.py removes the icon d2 draws beside
+# each such shape (`interactive`).
 
 
 direction: down
@@ -93,39 +98,45 @@ classes: {
 
 cmd: "uqs job new" {
   class: band
+  tooltip: "The command that writes a new job's files"
+  link: "../reference/cli.html"
 
-  plan: "a ScaffoldPlan\nrendered first,\nwritten second\n\n--dry-run stops here" { class: command }
+  plan: "a ScaffoldPlan\nrendered first,\nwritten second\n\n--dry-run stops here" {class: command; tooltip: "The scaffold is planned and rendered first and written second; --dry-run stops before writing"; link: "../guides/new-pipeline.html#scaffolding-it"}
 }
 
 written: "Created" {
   class: band
+  tooltip: "Files the scaffold creates; the shape of the job picks which"
 
-  job: "src/etl/streaming/NAME.q\n.qetl.job.stream.define, and a\nhandler that THROWS" { class: created }
-  source: "src/etl/sources/SRC.q\n.qpipe.source: query, and a\nfixture of one real row" { class: created }
-  worker: "src/etl/workers/\nNAME_backfill.q\n.qetl.job.bounded.define" { class: created }
-  test: "tests/q/test_NAME.q\nasserts behaviour,\nso it FAILS" { class: created }
+  job: "src/etl/streaming/NAME.q\n.qetl.job.stream.define, and a\nhandler that THROWS" {class: created; tooltip: "The streaming job's declaration; its handler throws until you write it"; link: "../scaffolding/etl.html"}
+  source: "src/etl/sources/SRC.q\n.qpipe.source: query, and a\nfixture of one real row" {class: created; tooltip: "The source declaration for a backfill, with a fixture of one real row"; link: "../guides/new-pipeline.html#declare-the-source"}
+  worker: "src/etl/workers/\nNAME_backfill.q\n.qetl.job.bounded.define" {class: created; tooltip: "The bounded worker declaration: which source, transform and target, and how wide a window"; link: "../guides/new-pipeline.html#write-the-worker"}
+  test: "tests/q/test_NAME.q\nasserts behaviour,\nso it FAILS" {class: created; tooltip: "A q test that asserts behavior, so it fails until the logic exists"; link: "../guides/new-pipeline.html#what-a-fresh-scaffold-leaves-red"}
 }
 
 appended: "Appended, not created" {
   class: band
+  tooltip: "Facts the tree cannot derive, so the scaffold edits existing files instead of creating one"
 
-  tables: "plant_tables.q\nthe table definition:\nwithout it .u.upd drops\nthe rows in silence" { class: appended }
-  tablelist: "test_stack_tables.q\nexpected - a gate\nevery new table\npasses through" { class: appended }
+  tables: "plant_tables.q\nthe table definition:\nwithout it .u.upd drops\nthe rows in silence" {class: appended; tooltip: "The table definition appended to plant_tables.q; without it .u.upd drops the rows silently"; link: "../architecture/stack.html"}
+  tablelist: "test_stack_tables.q\nexpected - a gate\nevery new table\npasses through" {class: appended; tooltip: "The list of expected tables in test_stack_tables.q, a gate that every new table passes through"; link: "../guides/new-pipeline.html#what-a-fresh-scaffold-leaves-red"}
 }
 
 picked_up: "Picked up: no registration step" {
   class: band
+  tooltip: "Everything here is found by globbing or derived; nothing is registered by hand"
 
-  init: "src/etl/init.q\nglobs the declaration\ndirectories" { class: derived }
-  suites: ".qt.support.load_suites[]\nglobs tests/q/test_*.q;\nsuites found by their tests" { class: derived }
-  consumers: "the process registry,\nread from the declarations;\nprocess.csv, processes.md,\npipeline_dag.q, load_plan.q,\nthe port lock -\nre-derived by uqs job new itself" { class: derived }
+  init: "src/etl/init.q\nglobs the declaration\ndirectories" {class: derived; tooltip: "Loads every file in the declaration directories, so a new file needs no registration"; link: "../guides/new-pipeline.html"}
+  suites: ".qt.support.load_suites[]\nglobs tests/q/test_*.q;\nsuites found by their tests" {class: derived; tooltip: "Loads each tests/q/test_*.q file; a suite is found by the test functions it holds"}
+  consumers: "the process registry,\nread from the declarations;\nprocess.csv, processes.md,\npipeline_dag.q, load_plan.q,\nthe port lock -\nre-derived by uqs job new itself" {class: derived; tooltip: "Files derived from the declarations; uqs job new regenerates them before it returns"; link: "../reference/processes.html"}
 }
 
 todo: "Yours" {
   class: band
+  tooltip: "What the scaffold leaves red on purpose: the logic and the assertion"
 
-  logic: "the handler, and\n.qpipe.source.SRC.query\n+ .fixture" { class: todo }
-  assertion: "what the test\nshould assert" { class: todo }
+  logic: "the handler, and\n.qpipe.source.SRC.query\n+ .fixture" {class: todo; tooltip: "The handler, and for a backfill the source's query and fixture, which you write"; link: "../guides/new-pipeline.html#what-a-fresh-scaffold-leaves-red"}
+  assertion: "what the test\nshould assert" {class: todo; tooltip: "What the generated test should assert once the logic exists"}
 }
 
 cmd.plan -> written.job: "streaming" { style.stroke: "#6f4aa5" }

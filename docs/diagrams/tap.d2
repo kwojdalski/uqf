@@ -8,6 +8,10 @@
 # `uqs logs` is how a person reads it. Which tables it taps is process.csv's
 # extras, set with `uqs config` - drawn dashed because it is read once, at
 # start, not on every batch.
+#
+# HOVER AND LINKS. Every shape has a `tooltip`; one with a page has a `link`,
+# relative to this directory. They work where the site embeds the SVG with
+# <object>; the README shows images, which a browser renders without them.
 
 direction: down
 
@@ -31,11 +35,11 @@ classes: {
   band: {label.near: top-left; style: {fill: "#fbfcfd"; stroke: "#c3c9cf"; font-color: "#25323d"; stroke-width: 2; border-radius: 10; font-size: 18}}
 }
 
-stp1: "stp1 - tickerplant" { class: plant }
-tap: "tap1 - torq_tap.q\nstarted on demand\npublishes nothing" { class: job }
-log: "tap1's log\none INFO line per batch,\nid = the table" { class: store }
-reader: "uqs logs -f tap1" { class: py }
-config: "uqs config set -- tap1 extras\n\"-tables quote wide_orderbook\"\nempty = every table" { class: py }
+stp1: "stp1 - tickerplant" { class: plant; tooltip: "The tickerplant whose batches tap1 reads"; link: "../architecture/stack.html" }
+tap: "tap1 - torq_tap.q\nstarted on demand\npublishes nothing" { class: job; tooltip: "Debug process that subscribes to chosen tables and logs each batch; it publishes nothing"; link: "../reference/processes.html" }
+log: "tap1's log\none INFO line per batch,\nid = the table" { class: store; tooltip: "tap1's log file, with one INFO line per batch"; link: "../guides/logs.html" }
+reader: "uqs logs -f tap1" { class: py; tooltip: "The command that follows tap1's log live"; link: "../guides/logs.html" }
+config: "uqs config set -- tap1 extras\n\"-tables quote wide_orderbook\"\nempty = every table" { class: py; tooltip: "Sets which tables tap1 subscribes to; an empty value means every table"; link: "../guides/uqs.html" }
 
 stp1 -> tap: "every batch of\nthe tapped tables" { style.stroke: "#a54a5c" }
 tap -> log: "log it, unmodified" { style.stroke: "#3d7a5a" }

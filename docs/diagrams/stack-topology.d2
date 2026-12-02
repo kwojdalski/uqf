@@ -3,6 +3,12 @@
 # Rendered by `scripts/generate/derive.py diagrams`, which CI runs with
 # --check. Embedded from docs/architecture/stack.md.
 #
+# HOVER AND LINKS. Every shape has a `tooltip`, and one with a page has a
+# `link`, relative to this directory so it resolves on the docs site. They work
+# where the site embeds the SVG with <object>; the README shows it as an image,
+# which a browser renders without them. diagrams.py removes the icon d2 draws
+# beside each such shape (`interactive`). Edges carry none.
+#
 # Ports are the defaults at base 6050; every one is {KDBBASEPORT}+offset, so
 # a different base shifts them all together. The authority for the offsets
 # is docs/reference/processes.md, which is GENERATED from the
@@ -99,77 +105,83 @@ classes: {
 }
 
 jobs: "uqf streaming jobs — one declaration each under src/etl/streaming/" {
+  tooltip: "Every uqf streaming job: one declaration each, all run by one script"
+  link: "../reference/pipeline-declarations.html"
   class: band
   grid-columns: 5
   grid-gap: 26
 
-  fxfeed1: "fxfeed1 :6069\nFX top of book\npublishes only" { class: feed }
-  fxorderbookfeed1: "fxorderbookfeed1 :6074\ndepth-aware FX\npublishes only" { class: feed }
-  widefeed1: "widefeed1 :6076\nwide book\npublishes only" { class: feed }
-  fxtradesfeed1: "fxtradesfeed1 :6079\nsynthetic fills\npublishes only" { class: feed }
-  fxordersfeed1: "fxordersfeed1 :6088\nsynthetic order flow,\nmost of it never fills" { class: feed }
+  fxfeed1: "fxfeed1 :6069\nFX top of book\npublishes only" { class: feed; tooltip: "Synthetic FX top-of-book feed; publishes quote and subscribes to nothing"; link: "../services/synthetic-feeds.html" }
+  fxorderbookfeed1: "fxorderbookfeed1 :6074\ndepth-aware FX\npublishes only" { class: feed; tooltip: "Synthetic FX feed with book depth; publishes fx_orderbook and subscribes to nothing"; link: "../services/synthetic-feeds.html" }
+  widefeed1: "widefeed1 :6076\nwide book\npublishes only" { class: feed; tooltip: "Synthetic feed with one column per book level; publishes wide_orderbook"; link: "../services/README.html" }
+  fxtradesfeed1: "fxtradesfeed1 :6079\nsynthetic fills\npublishes only" { class: feed; tooltip: "Synthetic FX fills; publishes trades and subscribes to nothing"; link: "../services/README.html" }
+  fxordersfeed1: "fxordersfeed1 :6088\nsynthetic order flow,\nmost of it never fills" { class: feed; tooltip: "Synthetic order flow; publishes orders, most of which never fill"; link: "../services/README.html" }
 
-  cryptomock1: "cryptomock1 :6085\nstands in for cryptorust\npublishes only, on demand" { class: feed }
-  executions1: "executions1 :6086\nnormalizer: fills as one\nsubscribes + publishes" { class: job }
-  marketdata1: "marketdata1 :6092\nnormalizer: one book shape\nFX and crypto books" { class: job }
+  cryptomock1: "cryptomock1 :6085\nstands in for cryptorust\npublishes only, on demand" { class: feed; tooltip: "Publishes invented crypto books, fills and public trades; start it instead of the real recorders"; link: "../services/crypto-recorder.html" }
+  executions1: "executions1 :6086\nnormalizer: fills as one\nsubscribes + publishes" { class: job; tooltip: "Subscribes to trades, crypto_trades and orders; publishes every fill as one executions table"; link: "../reference/pipeline-declarations.html" }
+  marketdata1: "marketdata1 :6092\nnormalizer: one book shape\nFX and crypto books" { class: job; tooltip: "Subscribes to quote, fx_orderbook and crypto_book; publishes one market_data book shape"; link: "../reference/pipeline-declarations.html" }
 
-  cross1: "cross1 :6075\nquotes → cross rates\noutput stays private" { class: job }
-  vectorize1: "vectorize1 :6077\nwide → level vectors\nsubscribes + publishes" { class: job }
-  posbook1: "posbook1 :6080\nposition and P&L, FX + crypto\nreads the two normalizers" { class: job }
-  fxpositions1: "fxpositions1 :6089\nexposure by (sym, book, product)\nand the limits that trip" { class: job }
+  cross1: "cross1 :6075\nquotes → cross rates\noutput stays private" { class: job; tooltip: "Subscribes to fx_orderbook and computes cross rates, held in its own memory" }
+  vectorize1: "vectorize1 :6077\nwide → level vectors\nsubscribes + publishes" { class: job; tooltip: "Subscribes to wide_orderbook; republishes the levels as vectors on mkt_orderbook" }
+  posbook1: "posbook1 :6080\nposition and P&L, FX + crypto\nreads the two normalizers" { class: job; tooltip: "Subscribes to executions and market_data; publishes position and P&L for FX and crypto" }
+  fxpositions1: "fxpositions1 :6089\nexposure by (sym, book, product)\nand the limits that trip" { class: job; tooltip: "Subscribes to executions; publishes FX exposure and the limit breaches"; link: "../services/fx-positions.html" }
 
-  superbook1: "superbook1 :6093\nmerges quoted liquidity\nacross sources" { class: job }
-  arbitrage1: "arbitrage1 :6094\nbid over ask in\nthe merged book" { class: job }
-  crossarb1: "crossarb1 :6095\ndirect book against a\nsynthetic route" { class: job }
-  last_value1: "last_value1 :6103\nthe newest top of book per sym\nfx profile, on demand" { class: job }
-  tap1: "tap1 :6078\nsubscribe and log\nits own torq_tap.q" { class: job }
-  kafka_feed1: "kafka_feed1 :6118\nnative q Kafka consumer (KX kfk),\nenvelopes only, on demand" { class: job }
-  kafka_flow1: "kafka_flow1 :6097\nclient FX flow off Kafka,\ndeduplicated, on demand" { class: job }
-  crypto_markout1: "crypto_markout1 :6101\ncrypto fills marked out\nagainst the best mid, on demand" { class: job }
-  eq_markout1: "eq_markout1 :6123\nequity fills marked out against\nthe venue mid, on demand" { class: job }
-  crypto_trade_markout1: "crypto_trade_markout1 :6125\npublic trades marked out against\nthe best mid, crypto profile" { class: job }
-  reference_price1: "reference_price1 :6128\nreference prices by time regime\noff market_data, on demand" { class: job }
-  alert_sink1: "alert_sink1 :6102\nfx_limit_breach out to a webhook,\nat least once, on demand" { class: job }
-  exec_bars1: "exec_bars1 :6104\none-minute fill bars off\nexecutions, on demand" { class: job }
-  order_quality1: "order_quality1 :6109\nrolling fill and reject rates\noff order_outcomes, on demand" { class: job }
-  book_liquidity_1m1: "book_liquidity_1m1 :6112\none-minute FX book liquidity off\nmarket_data, on demand" { class: job }
-  fxmarkout1: "fxmarkout1 :6114\nnormalized FX markouts (long),\non demand" { class: job }
-  fxmarkoutwide1: "fxmarkoutwide1 :6115\nnormalized FX markouts (wide),\non demand" { class: job }
-  order_outcomes1: "order_outcomes1 :6110\nnormalizer: order sources\nas one contract, on demand" { class: job }
-  crypto_book_1s1: "crypto_book_1s1 :6107\none-second book snapshots off\ncrypto_book, crypto profile" { class: job }
-  legend: "Gold publishes only.\nGreen subscribes, and all but\ncross1 republish.\n\nkafka_flow1's input comes from an\nexternal Python handler, not from\na process in this diagram.\n\nThe sidecar bundles' processes\n(databento1, crypto_book_decoder1,\nflink_vwap1) exist once installed\nand are not drawn." { class: band }
+  superbook1: "superbook1 :6093\nmerges quoted liquidity\nacross sources" { class: job; tooltip: "Subscribes to market_data; merges FX books across sources by pair"; link: "../services/superbook.html" }
+  arbitrage1: "arbitrage1 :6094\nbid over ask in\nthe merged book" { class: job; tooltip: "Subscribes to superbook; publishes where a bid is over an ask"; link: "../services/superbook.html" }
+  crossarb1: "crossarb1 :6095\ndirect book against a\nsynthetic route" { class: job; tooltip: "Subscribes to superbook; compares a direct book with a synthetic route"; link: "../services/cross-arbitrage.html" }
+  last_value1: "last_value1 :6103\nthe newest top of book per sym\nfx profile, on demand" { class: job; tooltip: "Subscribes to market_data; publishes the newest top of book per sym" }
+  tap1: "tap1 :6078\nsubscribe and log\nits own torq_tap.q" { class: job; tooltip: "Diagnostic subscriber that logs what it receives; runs its own script, torq_tap.q"; link: "../services/tap.html" }
+  kafka_feed1: "kafka_feed1 :6118\nnative q Kafka consumer (KX kfk),\nenvelopes only, on demand" { class: job; tooltip: "Native q Kafka consumer; publishes records undecoded onto kafka_message"; link: "../services/kafka.html" }
+  kafka_flow1: "kafka_flow1 :6097\nclient FX flow off Kafka,\ndeduplicated, on demand" { class: job; tooltip: "Subscribes to kafka_message; publishes decoded client_flow, deduplicated"; link: "../services/kafka.html" }
+  crypto_markout1: "crypto_markout1 :6101\ncrypto fills marked out\nagainst the best mid, on demand" { class: job; tooltip: "Subscribes to executions and market_data; publishes crypto markouts in bps"; link: "../services/markouts.html" }
+  eq_markout1: "eq_markout1 :6123\nequity fills marked out against\nthe venue mid, on demand" { class: job; tooltip: "Subscribes to executions and market_data; publishes equity markouts in bps"; link: "../services/markouts.html" }
+  crypto_trade_markout1: "crypto_trade_markout1 :6125\npublic trades marked out against\nthe best mid, crypto profile" { class: job; tooltip: "Subscribes to crypto_public_trades and market_data; publishes markouts of public trades"; link: "../services/markouts.html" }
+  reference_price1: "reference_price1 :6128\nreference prices by time regime\noff market_data, on demand" { class: job; tooltip: "Subscribes to market_data; publishes reference prices under declared time rules"; link: "../guides/reference-prices.html" }
+  alert_sink1: "alert_sink1 :6102\nfx_limit_breach out to a webhook,\nat least once, on demand" { class: job; tooltip: "Subscribes to fx_limit_breach and posts each breach to a webhook, at least once"; link: "../reference/pipeline-declarations.html" }
+  exec_bars1: "exec_bars1 :6104\none-minute fill bars off\nexecutions, on demand" { class: job; tooltip: "Subscribes to executions; publishes one-minute fill bars"; link: "../reference/pipeline-declarations.html" }
+  order_quality1: "order_quality1 :6109\nrolling fill and reject rates\noff order_outcomes, on demand" { class: job; tooltip: "Subscribes to order_outcomes; publishes rolling fill and reject rates"; link: "../reference/pipeline-declarations.html" }
+  book_liquidity_1m1: "book_liquidity_1m1 :6112\none-minute FX book liquidity off\nmarket_data, on demand" { class: job; tooltip: "Subscribes to market_data; publishes one-minute FX book liquidity"; link: "../reference/book-liquidity.html" }
+  fxmarkout1: "fxmarkout1 :6114\nnormalized FX markouts (long),\non demand" { class: job; tooltip: "Subscribes to executions and market_data; publishes FX markouts in long layout"; link: "../services/markouts.html" }
+  fxmarkoutwide1: "fxmarkoutwide1 :6115\nnormalized FX markouts (wide),\non demand" { class: job; tooltip: "Subscribes to executions and market_data; publishes FX markouts in wide layout"; link: "../services/markouts.html" }
+  order_outcomes1: "order_outcomes1 :6110\nnormalizer: order sources\nas one contract, on demand" { class: job; tooltip: "Subscribes to orders; publishes every order source as one outcome contract"; link: "../reference/pipeline-declarations.html" }
+  crypto_book_1s1: "crypto_book_1s1 :6107\none-second book snapshots off\ncrypto_book, crypto profile" { class: job; tooltip: "Subscribes to crypto_book; publishes the last book state per second"; link: "../reference/pipeline-declarations.html" }
+  legend: "Gold publishes only.\nGreen subscribes, and all but\ncross1 republish.\n\nkafka_flow1's input comes from an\nexternal Python handler, not from\na process in this diagram.\n\nThe sidecar bundles' processes\n(databento1, crypto_book_decoder1,\nflink_vwap1) exist once installed\nand are not drawn." { class: band; tooltip: "How to read the colors in this box" }
 }
 
 runner: "One script for all but tap1 — scripts/processes/torq_stream.q" {
+  tooltip: "The one script that runs every streaming job but tap1, with the adapter it loads"
   class: band
   grid-columns: 2
   grid-gap: 26
 
-  qtorq: ".qtorq — the TorQ adapter\nfinds the tickerplant, opens the handle,\nreshapes rows for .u.upd, traps the timer" { class: adapter }
-  note: "A job declares subscribe_to · publishes ·\non_batch · on_timer and nothing else.\nIts procname is what selects it at startup.\ntap1 is the exception: its own script." { class: adapter }
+  qtorq: ".qtorq — the TorQ adapter\nfinds the tickerplant, opens the handle,\nreshapes rows for .u.upd, traps the timer" { class: adapter; tooltip: "The TorQ adapter: finds the tickerplant, opens the handle, and calls each job's hooks" }
+  note: "A job declares subscribe_to · publishes ·\non_batch · on_timer and nothing else.\nIts procname is what selects it at startup.\ntap1 is the exception: its own script." { class: adapter; tooltip: "What a job declares, and how its process name selects it at startup"; link: "../reference/pipeline-declarations.html" }
 }
 
 tp: "Tickerplant" {
+  tooltip: "The vendored tickerplants and the vendored feed that publishes to them"
   class: band
   grid-columns: 3
   grid-gap: 26
 
-  feed1: "feed1 :6064\nvendored equity feed\npublishes straight to stp1" { class: vendored }
-  stp: "stp1 :6050\nsegmented tickerplant" { class: vendored }
-  sctp: "sctp1 :6065\nchained" { class: vendored }
+  feed1: "feed1 :6064\nvendored equity feed\npublishes straight to stp1" { class: vendored; tooltip: "Vendored TorQ demo feed; publishes quote and trade directly to stp1" }
+  stp: "stp1 :6050\nsegmented tickerplant" { class: vendored; tooltip: "Vendored segmented tickerplant; receives every publish and logs and distributes it" }
+  sctp: "sctp1 :6065\nchained" { class: vendored; tooltip: "Vendored chained tickerplant; outside subscribers connect here, not to stp1"; link: "../guides/real-time-subscribers.html" }
 
   feed1 -> stp { style.stroke: "#8a7f6a" }
   stp -> sctp { style.stroke-dash: 4 }
 }
 
 downstream: "Storage, the gateway, and the bounded half" {
+  tooltip: "The storage, query and housekeeping processes, and the bounded backfill workers"
+  link: "../reference/processes.html"
   class: band
   grid-columns: 3
   grid-gap: 26
 
-  storage: "rdb1 :6052 — today's ticks\nwdb1 :6055 → sort1 :6056 → sortworker1/2\nhdb1 :6053 · hdb2 :6054 — on disk" { class: store }
-  gw: "gateway1 :6057\nthe only door in\n\nmonitor1 :6059 - a handle per process it\nwatches, the connection budget's biggest user\nhousekeeping1 :6061 · metrics1 :6068\ndiscovery1 :6051 - processes find each other\nthrough it, the deployment's started ones only" { class: store }
-  backfills: "deals_backfill1 :6082 · events_backfill1 :6083\nupstream_backfill1 :6091 · duckdb_deals_backfill1 :6096\nhdb_transfer_backfill1 :6100 - copies a local HDB's trades\nhdb_exec_bars_backfill1 :6105 - rebuilds the fill bars\nhdb_crypto_book_backfill1 :6108 - rebuilds the book snapshots\nhdb_crypto_markout_backfill1 :6121 - marks out the HDB's crypto fills\neq_fills_backfill1 :6122 - equity fills csv into executions\nhdb_eq_markout_backfill1 :6124 - marks out the HDB's equity fills\nhdb_crypto_trade_markout_backfill1 :6126 - marks out the HDB's public trades\nhdb_flow_segment_backfill1 :6127 - segments the HDB's marked-out flow\nhdb_reference_price_backfill1 :6129 - recomputes reference prices\nhdb_order_quality_backfill1 :6111 - rebuilds the order-quality series\nhdb_book_liquidity_1m_backfill1 :6113 - rebuilds the minute liquidity\nhdb_fx_markouts_backfill1 :6117 - marks out the HDB's executions\nhdb_fx_markout_wide_backfill1 :6116 - the same, wide\nscripts/processes/torq_backfill.q\n\nBounded workers, and they never touch the\ntickerplant: .qetl.io writes into their own\nprocess. One worker file each, under\nsrc/etl/workers/." { class: job }
+  storage: "rdb1 :6052 — today's ticks\nwdb1 :6055 → sort1 :6056 → sortworker1/2\nhdb1 :6053 · hdb2 :6054 — on disk" { class: store; tooltip: "rdb1 holds today's ticks; wdb1, sort1 and sortworkers write them out; hdb1 and hdb2 serve the disk"; link: "../guides/hdb.html" }
+  gw: "gateway1 :6057\nthe only door in\n\nmonitor1 :6059 - a handle per process it\nwatches, the connection budget's biggest user\nhousekeeping1 :6061 · metrics1 :6068\ndiscovery1 :6051 - processes find each other\nthrough it, the deployment's started ones only" { class: store; tooltip: "The gateway routes client queries; monitor1, housekeeping1, metrics1 and discovery1 support the stack"; link: "../guides/connecting.html" }
+  backfills: "deals_backfill1 :6082 · events_backfill1 :6083\nupstream_backfill1 :6091 · duckdb_deals_backfill1 :6096\nhdb_transfer_backfill1 :6100 - copies a local HDB's trades\nhdb_exec_bars_backfill1 :6105 - rebuilds the fill bars\nhdb_crypto_book_backfill1 :6108 - rebuilds the book snapshots\nhdb_crypto_markout_backfill1 :6121 - marks out the HDB's crypto fills\neq_fills_backfill1 :6122 - equity fills csv into executions\nhdb_eq_markout_backfill1 :6124 - marks out the HDB's equity fills\nhdb_crypto_trade_markout_backfill1 :6126 - marks out the HDB's public trades\nhdb_flow_segment_backfill1 :6127 - segments the HDB's marked-out flow\nhdb_reference_price_backfill1 :6129 - recomputes reference prices\nhdb_order_quality_backfill1 :6111 - rebuilds the order-quality series\nhdb_book_liquidity_1m_backfill1 :6113 - rebuilds the minute liquidity\nhdb_fx_markouts_backfill1 :6117 - marks out the HDB's executions\nhdb_fx_markout_wide_backfill1 :6116 - the same, wide\nscripts/processes/torq_backfill.q\n\nBounded workers, and they never touch the\ntickerplant: .qetl.io writes into their own\nprocess. One worker file each, under\nsrc/etl/workers/." { class: job; tooltip: "Bounded workers that run a window of history, write into their own process and exit"; link: "../guides/hdb.html" }
 }
 
 jobs -> runner.qtorq: "run under" { style.stroke: "#3d7a5a" }

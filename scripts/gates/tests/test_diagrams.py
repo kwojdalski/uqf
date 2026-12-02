@@ -214,12 +214,26 @@ def test_interactive_leaves_a_diagram_with_neither_unchanged():
     assert diagrams.interactive(plain) == plain
 
 
-def test_every_badge_link_in_the_containment_diagram_is_a_real_page():
-    """A relative link is a docs page on the site: docs/<page>.md must exist,
-    or the badge links to a 404. No link checker reads the .d2."""
-    source = (REPO / "docs" / "diagrams" / "uqf-containment.d2").read_text()
-    links = re.findall(r'link: "(\.\./[^"]+)"', source)
-    assert links, "the diagram links its badges to their pages"
-    for link in links:
+def test_every_relative_diagram_link_is_a_real_page():
+    """A relative link in a diagram is a docs page on the site, resolved from
+    docs/diagrams/: docs/<page>.md must exist, or the node links to a 404. No
+    link checker reads the .d2 sources, so this does."""
+    links = {
+        (source.name, link)
+        for source in sorted((REPO / "docs" / "diagrams").glob("*.d2"))
+        for link in re.findall(r'link: "(\.\./[^"#]+)(?:#[^"]*)?"', source.read_text())
+    }
+    assert links, "the diagrams link their nodes to their pages"
+    for name, link in sorted(links):
         page = REPO / "docs" / (link.removeprefix("../").removesuffix(".html") + ".md")
-        assert page.is_file(), f"{link} has no {page.relative_to(REPO)}"
+        assert page.is_file(), f"{name}: {link} has no {page.relative_to(REPO)}"
+
+
+def test_the_site_embeds_every_diagram_interactively():
+    """GitHub shows a diagram as an image; the site swaps it for an <object>
+    so its hover text and links work, and must carry the files."""
+    config = (REPO / "docs" / "_quarto.yml").read_text()
+    assert "interactive-diagrams.lua" in config
+    assert "- diagrams/*.svg" in config
+    lua = (REPO / "docs" / "interactive-diagrams.lua").read_text()
+    assert "<object data=" in lua and "revealjs" in lua
