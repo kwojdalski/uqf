@@ -42,7 +42,7 @@
 .qpipe.source.hdb_crypto_book.query:{[h;range_from;range_to]
     .qetl.source.ipc[h;{[from_ts;to_ts]
         `source_time xasc select source_time, venue, sym, bid_prices, bid_sizes, ask_prices, ask_sizes from `crypto_book
-            where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts
+            where date within (-1 1)+`date$(from_ts;to_ts-1), source_time>=from_ts, source_time<to_ts
       };range_from;range_to]}
 
 / The fixture's updates: the snapshot example of crypto_book_1s.q (BTC on venue

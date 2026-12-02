@@ -10,6 +10,38 @@
     rows:enlist 100 200 300;
     .qunit.assertTrue[null first .qf.mkt.level_at[rows;5];"level 5 doesn't exist on a 3-level row -> null, not an error"]};
 
+/ #3102 item 32: the vectorised level_at keeps the null for a missing level, and the generic-empty guards.
+.qt.qf.mkt.microstructure.test_level_at_mixed_depths_generic_empty_rows_and_no_rows:{[t]
+    rows:(100 200 300;enlist 7;();`long$());
+    .qunit.assertEquals[.qf.mkt.level_at[rows;0];100 7f,2#0n;"level 0: rows with no level at all are null"];
+    .qunit.assertEquals[.qf.mkt.level_at[rows;2];300f,3#0n;"level 2: only the deep row has it"];
+    .qunit.assertEquals[.qf.mkt.level_at[rows;9];4#0n;"no row deep enough: nothing is indexed"];
+    .qunit.assertEquals[.qf.mkt.level_at[();0];`float$();"no rows at all is an empty float vector"];
+    .qunit.assertEquals[.qf.mkt.level_at[(1 2f;3 4);0];1 3f;"float and long rows mix into one float vector"]};
+
+/ #3102 item 34: a book shallower than n_levels is summed over the levels it has.
+.qt.qf.mkt.microstructure.test_order_book_imbalance_of_a_shallow_book_sums_the_levels_present:{[t]
+    bids:(1 1f;1 1f;enlist 3f;enlist 1f);
+    asks:(1 1f;enlist 1f;1 1f;enlist 3f);
+    r:.qf.mkt.order_book_imbalance[bids;asks;2];
+    .qt.support.assertApprox[r;0f,(1f%3f),0.2,-0.5;1e-12;"each side summed over the levels it has, never a null for the book"];
+    .qunit.assertEquals[.qf.mkt.order_book_imbalance[enlist `float$();enlist `float$();3];enlist 0f;"a book with no levels has no size to weigh: 0"];
+    .qunit.assertTrue[null first .qf.mkt.order_book_imbalance[enlist 0n 1f;enlist 1 1f;2];"a level that exists with a null size is still a null"]};
+
+/ #3102 item 31: windows scored together equal the one-window rule.
+.qt.qf.mkt.microstructure.test_window_variances_equal_window_variance_per_window:{[t]
+    vals:0.01*(til 30) mod 7;
+    vals[12]:0n;
+    vals[20 21 22]:0.5;
+    ends:4+til 26;
+    one:{[v;e] .qf.mkt.window_variance[v (e-3)+til 4]}[vals;] each ends;
+    r:.qf.mkt.window_variances[vals;4;ends];
+    .qunit.assertEquals[null r;null one;"a window holding a null is null"];
+    .qunit.assertEquals[0f=r;0f=one;"a window of equal values is exactly 0"];
+    .qt.support.assertApprox[r where not null r;one where not null one;1e-15;"the others agree to rounding"];
+    .qunit.assertEquals[.qf.mkt.window_variances[vals;4;ends];raze .qf.mkt.window_variances[vals;4;] each 5 cut ends;"chunking does not change a value"]};
+
+
 / ---- book_pressure_at_level ----
 
 .qt.qf.mkt.microstructure.test_book_pressure_at_level_known_imbalance:{[t]

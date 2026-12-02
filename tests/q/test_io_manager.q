@@ -954,3 +954,57 @@
     .qetl.io.finish m;
     .qunit.assertTrue[.qetl.io.in_order[base;c];"finished: sorted by sym, then time"];
     .qunit.assertTrue[.qetl.io.in_order[base;`symbol$()];"no sort columns: nothing to be out of order"]};
+
+/ #3102: a `replace of a window the partition holds nothing in is an append, not a
+/ rewrite of the whole date - and equals what the full path writes.
+.qt.qetl.io.window_opts:{[f;t] `on_conflict`row_key`time_column`range_from`range_to!(`replace;`sym`deal_time;`deal_time;f;t)}
+.qt.qetl.io.window_rows:{[h;sy;nt] ([] deal_time:2026.01.02D00:00:00.000000000+h*0D00:01:00; sym:sy; notional:nt)}
+
+/ Run f with swap counting its calls into .qt.qetl.io.swaps, restoring it whatever happens.
+.qt.qetl.io.count_swaps:{[f;args]
+    .qt.qetl.io.swaps:0;
+    orig:.qetl.io.swap;
+    `.qetl.io.swap set {[orig;root;d;target] .qt.qetl.io.swaps+:1; orig[root;d;target]}[orig];
+    r:.[f;args;{[e] e}];
+    `.qetl.io.swap set orig;
+    r}
+
+.qt.qetl.io.test_hdb_replace_of_windows_nothing_holds_is_an_append:{[t]
+    root:.qt.qetl.io.hdb_dir[];
+    m:.qetl.io.hdb[root;`deal_time];
+    o:{.qt.qetl.io.window_opts[2026.01.02D00:00:00.000000000+0D01:00:00*x;2026.01.02D00:00:00.000000000+0D01:00:00*x+1]};
+    .qetl.io.write_keyed[m;`iodeals;.qt.qetl.io.window_rows[30;enlist `A;enlist 1f];o 0];
+    .qt.qetl.io.count_swaps[{[m;o]
+        .qetl.io.write_keyed[m;`iodeals;.qt.qetl.io.window_rows[90;enlist `A;enlist 2f];o 1];
+        .qetl.io.write_keyed[m;`iodeals;.qt.qetl.io.window_rows[150 156;`A`B;3 4f];o 2];
+        .qetl.io.write_keyed[m;`iodeals;0#.qt.qetl.io.window_rows[210;enlist `A;enlist 1f];o 3]};(m;o)];
+    .qunit.assertEquals[.qt.qetl.io.swaps;0;"three windows over empty hours, one of them empty: no partition was swapped"];
+    p:`deal_time xasc select deal_time,notional from .qt.qetl.io.part[root;2026.01.02;`iodeals];
+    .qunit.assertEquals[(p`deal_time;p`notional);(2026.01.02D00:00:00.000000000+0D00:01:00*30 90 150 156;1 2 3 4f);"every window's rows are on the day"]};
+
+.qt.qetl.io.test_hdb_replace_of_a_window_with_rows_still_withdraws_and_restates:{[t]
+    root:.qt.qetl.io.hdb_dir[];
+    m:.qetl.io.hdb[root;`deal_time];
+    o:.qt.qetl.io.window_opts[2026.01.02D00:00:00.000000000;2026.01.02D02:00:00.000000000];
+    .qetl.io.write_keyed[m;`iodeals;.qt.qetl.io.window_rows[30 90 210;`A`B`C;1 2 3f];.qt.qetl.io.window_opts[2026.01.02D00:00:00.000000000;2026.01.02D04:00:00.000000000]];
+    .qt.qetl.io.count_swaps[{[m;o]
+        .qetl.io.write_keyed[m;`iodeals;.qt.qetl.io.window_rows[90;enlist `B;enlist 9f];o]};(m;o)];
+    .qunit.assertEquals[.qt.qetl.io.swaps;1;"rows in the window: the full path rewrote the day"];
+    p:`deal_time xasc select deal_time,notional from .qt.qetl.io.part[root;2026.01.02;`iodeals];
+    .qunit.assertEquals[(p`notional);9 3f;"A, withdrawn from the window, is gone; B is restated; C, outside, stays"];
+    / the same on an empty batch: a window the source emptied loses what it held
+    .qetl.io.write_keyed[m;`iodeals;0#.qt.qetl.io.window_rows[90;enlist `B;enlist 9f];o];
+    .qunit.assertEquals[.qt.qetl.io.part[root;2026.01.02;`iodeals]`notional;enlist 3f;"an emptied window loses its rows"]};
+
+.qt.qetl.io.test_hdb_replace_append_folds_per_key_across_dates:{[t]
+    / the window spans two days, both holding rows outside it only
+    mk:{[tm;sy;nt] ([] deal_time:tm; sym:sy; notional:nt)};
+    b:mk[2026.01.02D23:30:00.000000000 2026.01.03D00:10:00.000000000 2026.01.03D00:10:00.000000000;`A`B`B;1 2 3f];
+    seed:mk[2026.01.02D10:00:00.000000000 2026.01.03D10:00:00.000000000;`Z`Z;7 8f];
+    root:.qt.qetl.io.hdb_dir[];
+    m:.qetl.io.hdb[root;`deal_time];
+    .qetl.io.write_keyed[m;`iodeals;seed;.qt.qetl.io.window_opts[2026.01.02D00:00:00.000000000;2026.01.03D12:00:00.000000000]];
+    .qt.qetl.io.count_swaps[{[m;b] .qetl.io.write_keyed[m;`iodeals;b;.qt.qetl.io.window_opts[2026.01.02D23:00:00.000000000;2026.01.03D01:00:00.000000000]]};(m;b)];
+    .qunit.assertEquals[.qt.qetl.io.swaps;0;"neither day held a row of the window: appended"];
+    r:{[root;d] select deal_time,notional from .qt.qetl.io.part[root;d;`iodeals]}[root] each 2026.01.02 2026.01.03;
+    .qunit.assertEquals[(asc r[0]`notional;asc r[1]`notional);(1 7f;3 8f);"B repeated in the window folds to its last row; the seeds stay"]}

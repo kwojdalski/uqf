@@ -178,18 +178,38 @@
     unlifted:(r`halt_to)>lo;
     any begun & unlifted}
 
+/ Private: availability of one instrument's spans [lo; hi] (the earlier and later of t0 and t1), as in_session and halted
+/ say it per row but over a whole vector. Sessions that are disjoint (the calendar's own) are found with one bin on the
+/ open; overlapping ones, which a hand-written calendar may have, are compared pairwise, so the answer is the rule's
+/ in either case. Halts are few and may overlap: one pass per halt row.
+/ @private
+.qpipe.transform.eq_domain.span_available:{[spec;s;lo;hi]
+    r:.qpipe.transform.eq_domain.rows_for[spec`sessions;s];
+    r:r iasc r`open_time;
+    o:r`open_time;
+    c:r`close_time;
+    ins:$[0=count o; (count lo)#0b;
+        all (1_ c)<=-1_ o; [ix:o bin lo; (ix>=0) & hi<c 0|ix];
+        any (o<=\:lo) & c>\:hi];
+    h:.qpipe.transform.eq_domain.rows_for[spec`halts;s];
+    hf:h`halt_from;
+    ht:h`halt_to;
+    hlt:{[hf;ht;lo;hi;acc;i] acc | ((hf i)<=hi) & (ht i)>lo}[hf;ht;lo;hi]/[(count lo)#0b;til count hf];
+    ins & not hlt}
+
 / The availability hook of the domain dictionary: a boolean per (execution,
 / horizon) pair of the core's frame, 0b where the calendar rules the pair out.
+/ Computed per instrument over its whole column of spans, not per row (#3102).
 / @param spec the validated spec, at least sessions and halts
 / @param fr the core's frame: sym, t0 and t1 are read
 / @return a boolean per frame row
 / @eg .qpipe.transform.eq_domain.available[`sessions`halts!(([] sym:enlist `; open_time:enlist 2026.09.17D13:30:00; close_time:enlist 2026.09.17D20:00:00);0#.qpipe.transform.eq_domain.defaults`halts);([] sym:`A`A; t0:2#2026.09.17D19:59:50; t1:2026.09.17D19:59:55 2026.09.17D20:00:20)]  ->  10b
 .qpipe.transform.eq_domain.available:{[spec;fr]
-    one:{[spec;s;t0;t1]
-        ins:.qpipe.transform.eq_domain.in_session[spec`sessions;s;t0;t1];
-        hlt:.qpipe.transform.eq_domain.halted[spec`halts;s;t0;t1];
-        ins & not hlt}[spec];
-    "b"$one'[fr`sym;fr`t0;fr`t1]}
+    lo:(fr`t0)&fr`t1;
+    hi:(fr`t0)|fr`t1;
+    g:group fr`sym;
+    f:{[spec;lo;hi;res;s;ix] @[res;ix;:;.qpipe.transform.eq_domain.span_available[spec;s;lo ix;hi ix]]}[spec;lo;hi];
+    f/[(count fr)#0b;key g;value g]}
 
 / The equity domain as the core takes it: resolver, conversion, the spec keys it
 / owns, their validation and the calendar's availability rule. No attribution:

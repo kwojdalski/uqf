@@ -564,14 +564,6 @@
         legs:r`legs; invs:r`invert; t0:t0; t1:t0+hz);
     $[`routes in cols r; fr,'([] routes:r`routes; route_invert:r`route_invert; route_unit:r`route_unit); fr]}
 
-/ Private: the k-th leg of each row and whether it is inverted, for every k up
-/ to the longest chain; null and unflipped past a shorter chain's end.
-/ @private
-.qpipe.transform.markout_core.chain_legs:{[fr]
-    depth:max count each fr`legs;
-    pick:{[col;fill;k;rows] {[fill;k;l] $[k<count l; l k; fill]}[fill;k] each rows col}[;;;fr];
-    `legs`invs!(pick[`legs;`;] each til depth;pick[`invs;0b;] each til depth)}
-
 / Private: why a row's reference is missing - `ok when present, the mismatch
 / status when only another clock has a book, `unavailable otherwise.
 / @private
@@ -608,24 +600,29 @@
 / @throws error when the spec or the domain is malformed, an input lacks a column or md is not arranged
 / @eg count .qpipe.transform.markout_core.calc[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec;0#.qpipe.transform.markout_core.executions_in;0#.qpipe.transform.markout_core.market_data_in]  ->  0
 .qpipe.transform.markout_core.calc:{[domain;spec;exe;md]
+    .qetl.mapped.checking[{[domain;spec;exe;md;unused_arg] .qpipe.transform.markout_core.calc_run[domain;spec;exe;md]}[domain;spec;exe;md]]}
+
+/ Private: calc's body, run inside one checking scope (the books are verified arranged once per calculation).
+/ @private
+.qpipe.transform.markout_core.calc_run:{[domain;spec;exe;md]
     spec:.qpipe.transform.markout_core.validate[domain;spec];
     .qf.util.require_cols[`markout_core;`executions;exe;cols .qpipe.transform.markout_core.executions_in];
     .qf.util.require_cols[`markout_core;`market_data;md;cols .qpipe.transform.markout_core.market_data_in];
     exe:.qpipe.transform.markout_core.last_delivery[exe where null .qpipe.transform.markout_core.why[domain;spec;exe]];
     if[0=count exe; :0#.qpipe.transform.markout_core.result];
     fr:.qpipe.transform.markout_core.frame[domain;spec;exe];
-    lg:.qpipe.transform.markout_core.chain_legs[fr];
+    lg:.qpipe.transform.markout_routes.chain_legs[fr];
     / the input is read as it is - checked, never sorted or copied (a mapped partition must stay mapped)
     tob:.qetl.mapped.require_arranged[`markout_core;.qetl.mapped.market_order[];md];
     ma:spec`max_age;
     vr:spec`reference;
     / t0 and t1 are priced independently: under a policy, each instant selects its own rule
-    pr0:.qpipe.transform.markout_core.pricer[vr;tob;ma;fr`sym;fr`t0];
+    / t0 is the same for every horizon of an execution, so it is priced once per execution and expanded (#3102)
+    r0:.qpipe.transform.markout_routes.t0_refs[domain;spec;tob;fr;lg;count exe;ma;vr];
     pr1:.qpipe.transform.markout_core.pricer[vr;tob;ma;fr`sym;fr`t1];
-    / a domain that resolves routes has its reference chosen across them (route_refs); any other has the one chain
     rf:$[`routes in cols fr;
-        .qpipe.transform.markout_routes.routed_refs[domain;spec;tob;fr;pr0;pr1];
-        .qpipe.transform.markout_routes.single_refs[fr;lg;pr0;pr1]];
+        .qpipe.transform.markout_routes.routed_refs[domain;spec;tob;fr;pr1;r0];
+        .qpipe.transform.markout_routes.single_refs[fr;lg;pr1;r0]];
     bk0:rf`bk0;
     bk1:rf`bk1;
     ref0:rf`ref0;
@@ -653,7 +650,8 @@
         arows:([] ri:a`ri; ord:(count a)#2; kind:a`kind; step:"j"$a`step; move:?[ca=`ok;"f"$a`move;0n]; cause:ca; dstatus:ds);
         c:c uj $[count xc; arows,'xc#a; arows]];
     c:`ri`ord xasc c;
-    rt:.qpipe.transform.markout_core.rates_at[domain;spec;tob;fr`quote_ccy;fr`clock;$[spec[`rate_timing]=`execution; fr`t0; fr`t1]];
+    rt:$[spec[`rate_timing]=`execution; .qpipe.transform.markout_routes.expand[r0`ex;] .qpipe.transform.markout_core.rates_at[domain;spec;tob;fr[`quote_ccy] r0`i;fr[`clock] r0`i;fr[`t0] r0`i];
+        .qpipe.transform.markout_core.rates_at[domain;spec;tob;fr`quote_ccy;fr`clock;fr`t1]];
     out:.qpipe.transform.markout_core.finish[.qpipe.transform.config_markout.id[domain;spec];fr;rt;c];
     out:(cols .qpipe.transform.markout_core.result)#out;
     $[count xc; out,'xc#c; out]}

@@ -43,3 +43,13 @@
     r:.qetl.webhook.request["h";"/t";"user:secret";"{}"];
     .qunit.assertEquals[0<count r ss "Authorization: Basic dXNlcjpzZWNyZXQ=\r\n";1b;"base64 of user:secret"];
     .qunit.assertEquals[.qetl.webhook.auth_header "";"";"no credentials, no header"]};
+
+.qt.qetl.webhook.test_post_is_the_exchange_plus_the_2xx_rule:{[t]
+    saved:.qetl.webhook.exchange;
+    `.qetl.webhook.exchange set {[target;body] "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 7\r\n\r\nslow down"};
+    r:.[.qetl.webhook.post;("http://hook.invalid/t";"{}");{[e] e}];
+    raw:.qetl.webhook.exchange["http://hook.invalid/t";"{}"];
+    `.qetl.webhook.exchange set saved;
+    .qunit.assertEquals[r;"webhook: answered 429";"post refuses what exchange returns when it is not 2xx"];
+    .qunit.assertEquals[.qetl.webhook.status_of raw;429j;"while exchange hands the raw answer back to a caller that tells statuses apart"];
+    .qunit.assertEquals[0<count raw ss "Retry-After: 7";1b;"headers included"]};

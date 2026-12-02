@@ -57,13 +57,52 @@
     asks:{$[`cask in cols x; x`cask; x`ask]} each books;
     ([] bid:prd bids; ask:prd asks)}
 
-/ Private: the references of a route-less domain: the one chain of the legs, at t0 and at t1.
+/ Private: the k-th leg of each row and whether it is inverted, for every k up to the longest chain; null and unflipped
+/ past a shorter chain's end. One vectorized pick per k over the flattened chains, not a lambda per row (#3102).
 / @private
-.qpipe.transform.markout_routes.single_refs:{[fr;lg;pr0;pr1]
-    b0:.qpipe.transform.markout_core.leg_books[pr0;lg;fr`t0;fr`clock];
+.qpipe.transform.markout_routes.chain_legs:{[fr]
+    depth:max count each fr`legs;
+    pick:{[fr;col;fill;k]
+        c:count each fr col;
+        flat:raze fr col;
+        ok:k<c;
+        $[any ok; ?[ok;flat (sums[c]-c)+k;fill]; (count c)#fill]}[fr];
+    `legs`invs!(pick[`legs;`;] each til depth;pick[`invs;0b;] each til depth)}
+
+/ Private: one table's rows at an index, for each table of a list of leg books.
+/ @private
+.qpipe.transform.markout_routes.expand:{[ex;x]
+    $[99h=type x; (key x)!.qpipe.transform.markout_routes.expand[ex;] each value x; 98h=type x; x ex; 0h=type x; .qpipe.transform.markout_routes.expand[ex;] each x; x ex]}
+
+/ Private: the t0 references of a frame, priced ONCE PER EXECUTION and expanded to every horizon row. t0 is the same
+/ for all of an execution's horizons (the frame is execution-major, m rows each), so the variant SELECT, the route rates
+/ and the leg orientation run over n rows, not n*m (#3102).
+/ @return dict i (the first row of each execution), ex (each frame row's execution), ref0, any0, bk0 at frame length
+/ @private
+.qpipe.transform.markout_routes.t0_refs:{[domain;spec;tob;fr;lg;n;ma;vr]
+    m:(count fr) div n;
+    i:m*til n;
+    ex:(til count fr) div m;
+    f0:fr i;
+    pr:.qpipe.transform.markout_core.pricer[vr;tob;ma;f0`sym;f0`t0];
+    r:$[`routes in cols f0;
+        .qpipe.transform.markout_routes.route_refs[domain;spec;tob;f0;pr;f0`t0];
+        .qpipe.transform.markout_routes.single_t0[f0;(lg`legs)@\:i;(lg`invs)@\:i;pr]];
+    `i`ex`ref0`any0`bk0!(i;ex;((r`same)`mid) ex;((r`any)`mid) ex;.qpipe.transform.markout_routes.expand[ex;r`books])}
+
+/ Private: one chain's sides at t0 in route_refs' shape: same and any (each a table with mid) and the leg books.
+/ @private
+.qpipe.transform.markout_routes.single_t0:{[f0;legs;invs;pr]
+    b:.qpipe.transform.markout_core.leg_books[pr;`legs`invs!(legs;invs);f0`t0;f0`clock];
+    `same`any`books!(([] mid:.qpipe.transform.markout_core.chain_mid[b`same]);([] mid:.qpipe.transform.markout_core.chain_mid[b`any]);b`same)}
+
+/ Private: the references of a route-less domain: the one chain of the legs, at t1 (priced here) and t0 (r0, priced once
+/ per execution by t0_refs).
+/ @private
+.qpipe.transform.markout_routes.single_refs:{[fr;lg;pr1;r0]
     b1:.qpipe.transform.markout_core.leg_books[pr1;lg;fr`t1;fr`clock];
-    `ref0`ref1`any0`any1`bk0`bk1!(.qpipe.transform.markout_core.chain_mid[b0`same];.qpipe.transform.markout_core.chain_mid[b1`same];
-        .qpipe.transform.markout_core.chain_mid[b0`any];.qpipe.transform.markout_core.chain_mid[b1`any];b0`same;b1`same)}
+    `ref0`ref1`any0`any1`bk0`bk1!(r0`ref0;.qpipe.transform.markout_core.chain_mid[b1`same];
+        r0`any0;.qpipe.transform.markout_core.chain_mid[b1`any];r0`bk0;b1`same)}
 
 / Private: one route's two sides at an instant, `same` and `any`, in the instrument's own quote currency: the chain of
 / the route's legs, times the conversion of the route's unit to that quote currency (rate of the unit over rate of the
@@ -76,7 +115,7 @@
     unit:pickj[j;`] each fr`route_unit;
     none:([] bid:count[fr]#0n; ask:count[fr]#0n);
     if[0=max count each sub`legs; :`same`any`books!(none;none;())];
-    lg:.qpipe.transform.markout_core.chain_legs[sub];
+    lg:.qpipe.transform.markout_routes.chain_legs[sub];
     bk:.qpipe.transform.markout_core.leg_books[pr;lg;times;fr`clock];
     need:has and (not null unit) and not unit=fr`quote_ccy;
     ru:(.qpipe.transform.markout_core.rates_at[domain;spec;tob;?[need;unit;spec`report_ccy];fr`clock;times])`rate;
@@ -99,11 +138,10 @@
         ([] bid:bid; ask:ask; mid:?[(null bid) or null ask;0n;0.5*(bid+ask)])}[per];
     `same`any`books!(best`same;best`any;(first per)`books)}
 
-/ Private: route_refs at t0 and at t1, in single_refs' shape.
+/ Private: the references of a routed domain, in single_refs' shape: t1 priced here across the routes, t0 as t0_refs did.
 / @private
-.qpipe.transform.markout_routes.routed_refs:{[domain;spec;tob;fr;pr0;pr1]
-    r0:.qpipe.transform.markout_routes.route_refs[domain;spec;tob;fr;pr0;fr`t0];
+.qpipe.transform.markout_routes.routed_refs:{[domain;spec;tob;fr;pr1;r0]
     r1:.qpipe.transform.markout_routes.route_refs[domain;spec;tob;fr;pr1;fr`t1];
-    `ref0`ref1`any0`any1`bk0`bk1!((r0`same)`mid;(r1`same)`mid;(r0`any)`mid;(r1`any)`mid;r0`books;r1`books)}
+    `ref0`ref1`any0`any1`bk0`bk1!(r0`ref0;(r1`same)`mid;r0`any0;(r1`any)`mid;r0`bk0;r1`books)}
 
 \d .

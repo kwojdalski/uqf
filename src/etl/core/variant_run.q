@@ -184,12 +184,21 @@
 / @throws error naming the columns the buffer lacks and the variants that read them
 / @eg count .qetl.variant.live[enlist `best_top;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:00;enlist `venue]  ->  1
 .qetl.variant.live:{[names;buffer;max_age;syms;times;clocks]
+    .qetl.variant.live_with[.qetl.variant.slice;names;buffer;max_age;syms;times;clocks]}
+
+/ live, with the buffer's arrangement done by `slicer` - a function of the buffer, .qetl.variant.slice or one that
+/ remembers its answer, for a reader that is asked about the same buffer once per rule (#3102 item 48).
+/ @param slicer a function buffer -> the arranged, numbered slice
+/ @return as live
+/ @throws error as live does
+/ @eg count .qetl.variant.live_with[.qetl.variant.slice;enlist `best_top;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:00;enlist `venue]  ->  1
+.qetl.variant.live_with:{[slicer;names;buffer;max_age;syms;times;clocks]
     names:distinct (),names;
     defs:.qetl.reference.def each names;
     read:{[d] distinct (d`needs),.qetl.mapped.condition_reads key d`match} each defs;
     if[count lack:(distinct raze read) except cols buffer;
         '"variant: the live buffer lacks ",(", " sv string lack),", read by ",(", " sv string names where {[lack;r] any r in lack}[lack] each read)," - a live job's buffer must carry every column its variants declare"];
-    .qetl.variant.evaluate[names;.qetl.variant.slice buffer;max_age;syms;times;clocks]}
+    .qetl.variant.evaluate[names;slicer buffer;max_age;syms;times;clocks]}
 
 / TIER 1. A hot variant is stored instead of recomputed: its transform's answer is written beside each book as flat
 / columns (bid, ask and the weight w) - what an ingest or a backfill would put in the table - and a promoted variant,

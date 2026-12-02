@@ -21,10 +21,11 @@
 / @return a dictionary: peak (the move furthest from zero), peak_at (the horizon it occurs at), end (the move at the
 /   last horizon) and retain (end divided by peak: 1 when the move is all still there, 0 when it is all given back,
 /   negative when it overshot to the other side; null when the curve is flat)
-/ @throws error when the curve and the horizons differ in length or there are none
+/ @throws error when the curve and the horizons differ in length or there are none, or its last value is null
 / @eg (.qf.exec.curve_shape[1 5 30;1 2 3f])`retain  ->  1f
 .qf.exec.curve_shape:{[horizons;curve]
     if[(0=count curve) or not (count horizons)=count curve; '"curve_shape: need one value per horizon, and at least one"];
+    if[null last curve; '"curve_shape: the markout at the last horizon is null (unavailable), so the curve has no end to keep a share of its peak at"];
     i:first where (abs curve)=max abs curve;
     pk:curve i;
     `peak`peak_at`end`retain!(pk;horizons i;last curve;$[0f=pk; 0n; (last curve)%pk])}

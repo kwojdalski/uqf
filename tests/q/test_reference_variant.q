@@ -155,3 +155,32 @@
     .qunit.assertEquals[first exec ref_t1 from best where kind=`total;62020f;"variant #1 at +10s: 62015/62025"];
     .qunit.assertEquals[first exec ref_t1 from onlya where kind=`total;62020f;"source a at +10s: 62010/62030"];
     .qunit.assertTrue[(first best`config_id)<>first onlya`config_id;"and the rows name different configurations"]};
+
+/ #3102: with every book on its target's own clock `any` is `same` and the combine runs once; with a book on another clock it does not
+.qt.qetl.reference.test_any_equals_same_exactly_when_every_book_is_on_its_targets_clock:{[t]
+    tob:.qetl.mapped.arrange[`market_data] ([] sym:3#`EURUSD; source:`a`b`c; source_time:3#2026.09.17D10:00:00; bid:1.0 1.2 1.1; ask:2.0 2.2 2.1; clock:`venue`venue`receipt);
+    one:.qetl.reference.at[`best_top;tob;0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:01;enlist `venue];
+    .qunit.assertEquals[(one`same)`mid;enlist 1.6;"on the venue clock: books a and b, best bid 1.2, best ask 2.0"];
+    .qunit.assertEquals[(one`any)`mid;enlist 1.6;"the receipt-clock book c (bid 1.1 ask 2.1) does not improve either side"];
+    only:.qetl.reference.at[`best_top;.qetl.mapped.arrange[`market_data] ([] sym:2#`EURUSD; source:`a`b; source_time:2#2026.09.17D10:00:00; bid:1.0 1.2; ask:2.0 2.2; clock:2#`venue);0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:01;enlist `venue];
+    .qunit.assertEquals[only`same;only`any;"no book on another clock: any is same"];
+    tob2:.qetl.mapped.arrange[`market_data] ([] sym:2#`EURUSD; source:`a`c; source_time:2#2026.09.17D10:00:00; bid:1.0 1.5; ask:2.0 1.6; clock:`venue`receipt);
+    two:.qetl.reference.at[`best_top;tob2;0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:01;enlist `venue];
+    .qunit.assertEquals[((two`same)`mid;(two`any)`mid);(enlist 1.5;enlist 1.55);"a better book on the other clock moves any only"]};
+
+/ #3102: variants with the same SELECT search once inside `shared`, and the memo never outlives the scope
+.qt.qetl.reference.test_shared_runs_one_search_per_distinct_select_and_closes_its_memo:{[t]
+    tob:.qetl.mapped.arrange[`market_data] ([] sym:3#`EURUSD; source:`a`b`c; source_time:3#2026.09.17D10:00:00; bid:1.0 1.2 1.1; ask:2.0 2.2 2.1; clock:3#`venue);
+    args:(tob;0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:01;enlist `venue);
+    plain:.qetl.reference.chosen[.qetl.reference.def `best_top;;;;;] . args;
+    r:.qetl.reference.shared[{[plain;a;u]
+        x:.qetl.reference.chosen[.qetl.reference.def `best_top;;;;;] . a;
+        y:.qetl.reference.chosen[.qetl.reference.def `best_top;;;;;] . a;
+        z:.qetl.reference.chosen[.qetl.reference.def `best_top;;;;;] . (a 0;a 1;enlist `GBPUSD;a 3;a 4);
+        (count .qetl.reference.memo;x~y;x~plain;count z)}[plain;args]];
+    .qunit.assertEquals[r;(2;1b;1b;0);"two distinct searches kept, the repeat is the first, and it is what an unshared call answers"];
+    .qunit.assertTrue[(::)~.qetl.reference.memo;"the memo is closed on the way out"];
+    e:@[.qetl.reference.shared;{[u] 'boom};{[e] e}];
+    .qunit.assertEquals[e;"boom";"an error passes through"];
+    .qunit.assertTrue[(::)~.qetl.reference.memo;"and still closes the memo"];
+    .qunit.assertEquals[.qetl.reference.shared[{[u] .qetl.reference.shared[{[v] 7}]}];7;"scopes nest"]};

@@ -66,6 +66,26 @@
 / The rows of a definition over a range, from a buffer.
 .qt.qetl.refprice.over:{[name;b;from_t;to_t] .qetl.refprice.rows[name;.qetl.refprice.memory b;from_t;to_t]}
 
+/ ---------------------------------------------------------------- one slice per reader
+
+/ #3102 item 48: a reader arranges its buffer once for all the variant calls it is asked, and never serves one reader's
+/ slice to another.
+.qt.qetl.refprice.test_a_reader_remembers_its_slice_and_another_reader_does_not_inherit_it:{[t]
+    t0:2026.09.17D10:00:00;
+    one:.qt.qetl.refprice.books ((`a;t0;1.0;2.0);(`b;t0+0D00:00:01;1.5;2.5));
+    two:.qt.qetl.refprice.books enlist (`a;t0;7.0;8.0);
+    args:{(enlist `best_top;0D00:00:10;enlist `BTC;enlist x)};
+    call:{[r;a] ((r`variants) . a)`best_top};
+    ra:.qetl.refprice.memory one;
+    first_call:call[ra;args t0+0D00:00:05];
+    again:call[ra;args t0+0D00:00:05];
+    rb:.qetl.refprice.memory two;
+    other:call[rb;args t0+0D00:00:05];
+    .qunit.assertEquals[again~first_call;1b;"the second call on a reader reads the same slice"];
+    .qunit.assertEquals[first_call~call[.qetl.refprice.memory one;args t0+0D00:00:05];1b;"and a fresh reader over the same buffer agrees"];
+    .qunit.assertEquals[other~first_call;0b;"a reader over another buffer is not served the first reader's slice"];
+    .qunit.assertEquals[call[ra;args t0+0D00:00:05]~first_call;1b;"and the first still answers after, from a slice it rebuilds"]};
+
 / ---------------------------------------------------------------- coverage, refused at declaration
 
 .qt.qetl.refprice.test_a_gap_in_the_week_is_refused_by_name:{[t]
@@ -89,6 +109,8 @@
     .qunit.assertThrows[.qetl.refprice.define[`refused];spec r `every`throttle!(0D00:00:01;0D00:00:05);"refprice: refused: r1 has both every*";"a grid and a throttle at once"];
     .qunit.assertThrows[.qetl.refprice.define[`refused];spec r enlist[`venues]!enlist `all`a;"refprice: refused: r1 venues names `all inside a list*";"`all inside a list of venues"];
     .qunit.assertThrows[.qetl.refprice.define[`refused];spec r `method`window`params!(`twap_mid;0D00:00:05;enlist[`qty]!enlist 1f);"refprice: refused: r1 twap_mid takes no parameters";"a parameter a window method does not take"];
+    .qunit.assertThrows[.qetl.refprice.define[`refused];spec r `method`window`combine!(`twap_mid;0D00:00:05;`consolidated_micro);"refprice: refused: r1 combine consolidated_micro is parameterised or reads ladders*";"a window rule's combine that reads ladders is refused at declaration, not on its first run"];
+    .qunit.assertThrows[.qetl.refprice.define[`refused];spec r `method`window`combine!(`twap_mid;0D00:00:05;`venue_wmean);"refprice: refused: r1 combine venue_wmean is parameterised or reads ladders*";"and so is a parameterised one"];
     .qunit.assertThrows[.qetl.refprice.define[`refused];spec update bogus:1 from r ()!();"refprice: refused: rules has the column bogus*";"a column a rule does not take"];
     .qunit.assertThrows[.qetl.refprice.define[`refused];spec delete window from r ()!();"refprice: refused: rules lack the column window";"a missing column"];
     .qunit.assertThrows[.qetl.refprice.define[`refused];`sym`tz`rules!(`BTC;`$"Europe/London";r ()!());"*no zone table loaded, and Europe/London needs one*";"a zone with no zone table is refused, not approximated"];

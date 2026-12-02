@@ -1,0 +1,13 @@
+/ test_hdb_vol_complete_through.q - the volatility twins' complete_through hooks run against a REAL partitioned HDB (#3102).
+/ .
+/ Every other test of a hook stubs the handle, so the query the hook ships never runs against a mapped partition - and
+/ KDB-X refuses `exec` on a partitioned table with 'nyi, which is what these hooks used to send. This maps a small HDB
+/ whose newest partition is EMPTY in a child q (.qt.support.complete_through_on_hdb) and asserts each hook answers the
+/ newest row of the newest partition that holds one, never -0Wp from the empty day. Needs KDB-X to map the HDB.
+
+.qt.qetl.complete_through.hdb_vol.test_every_vol_hook_walks_back_over_an_empty_newest_partition:{[t]
+    a:.qt.support.complete_through_on_hdb `hdb_vol_book`hdb_vol_history`hdb_vol_trades;
+    newest:"2026.09.16D10:00:05.000000000";
+    .qunit.assertEquals[a`hdb_vol_book;newest;"vol_book answers from the books of the day before"];
+    .qunit.assertEquals[a`hdb_vol_history;newest;"vol_history"];
+    .qunit.assertEquals[a`hdb_vol_trades;newest;"vol_trades"]};

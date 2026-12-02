@@ -70,6 +70,20 @@
 / @eg .qetl.mapped.plain `a`b  ->  `a`b
 .qetl.mapped.plain:{[x] $[(abs type x) within 20 76h; value x; x]}
 
+/ The tables `checking` has found arranged in this scope, or (::) when none is open.
+.qetl.mapped.checked:(::)
+
+/ Private: run f (a function of one argument, called with ::) with every table found arranged remembered, so a calculation that
+/ asks the same question of one table in every leg and every instant reads it once. Closed on the way out, error or not; a scope
+/ opened inside another shares its list.
+/ @private
+.qetl.mapped.checking:{[f]
+    was:.qetl.mapped.checked;
+    `.qetl.mapped.checked set $[(::)~was; (); was];
+    r:@[f;::;{[w;e] `.qetl.mapped.checked set w; 'e}[was]];
+    `.qetl.mapped.checked set was;
+    r}
+
 / Why a table is not in the order the search needs, or "" when it is.
 / .
 / Checks the first sort column carries p#, and that the rows are ascending by the order's columns: all of them for a small table,
@@ -79,6 +93,15 @@
 / @return "" when arranged, else the reason
 / @eg .qetl.mapped.arranged[`sym`source`source_time;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$())]  ->  ""
 .qetl.mapped.arranged:{[order;tob]
+    / inside `checking` a table already found arranged is not read again (the same object: the match is a pointer test)
+    if[(not (::)~.qetl.mapped.checked) and any {[o;t;e] (o;t)~e}[order;tob] each .qetl.mapped.checked; :""];
+    why:.qetl.mapped.arranged_run[order;tob];
+    if[(0=count why) and not (::)~.qetl.mapped.checked; `.qetl.mapped.checked set .qetl.mapped.checked,enlist (order;tob)];
+    why}
+
+/ Private: arranged's check itself, whatever was checked before.
+/ @private
+.qetl.mapped.arranged_run:{[order;tob]
     cs:.qetl.mapped.order_of order;
     if[not all cs in cols tob; :"lacks ",", " sv string cs except cols tob];
     n:count tob;
@@ -298,6 +321,13 @@
 / @throws error naming a column the table lacks (a condition's pointer included), or a probe set without oldest
 / @eg .qetl.mapped.asof_where[`sym`source`source_time;.qetl.mapped.arrange[`sym`source`source_time;([] sym:2#`a; source:2#`x; source_time:2026.09.17D10:00:00 2026.09.17D10:00:03; bid:1 0n; ask:2 3f; clock:2#`venue; ok_rid:0 0)];([] sym:enlist `a; source:enlist `x; source_time:enlist 2026.09.17D10:00:05; oldest:enlist 2026.09.17D10:00:00);`symbol$();enlist[`ok]!enlist 1b]`bid  ->  enlist 1f
 .qetl.mapped.asof_where:{[order;tob;probes;extra;match]
+    .qetl.mapped.asof_in[order;tob;probes;extra;match;::]}
+
+/ Private: asof_where over runs the caller has already found - `rn`, what `runs` returns for a set of first-key values that
+/ includes every probe's - or (::) to find them here. A caller that needed the runs for something else (reference_variant's
+/ `chosen` reads the sources a sym has) passes them on, so the galloping is done once per call (#3102).
+/ @private
+.qetl.mapped.asof_in:{[order;tob;probes;extra;match;rn]
     o:.qetl.mapped.order_of order;
     ks:-1_o;
     ac:last o;
@@ -311,7 +341,7 @@
     none:probes,'flip (`quoted,carry)!enlist[n#0Np],{[tob;n;c] n#first 0#tob c}[tob;n] each carry;
     if[(0=n) or 0=count tob; :none];
     if[count cond; if[not `oldest in cols probes; '"mapped: a match on ",(", " sv string cond)," needs the probes' oldest: how far back a row may be"]];
-    r:.qetl.mapped.runs[o;tob;distinct probes first ks];
+    r:$[(::)~rn; .qetl.mapped.runs[o;tob;distinct probes first ks]; rn];
     if[count kmatch; r:r where {[r;m;k] ok:(count r)#1b; i:0; while[i<count k; ok:ok & .qetl.mapped.test[r k i;m k i]; i+:1]; ok}[r;match;kmatch]];
     / each probe's run: [lo;hi) of its keys, empty when the table has none
     run:(ks xkey r) ks#probes;
@@ -503,6 +533,26 @@
     ds:desc exec date from select distinct date from `market_data;
     n:-0Wp;
     while[(n=-0Wp) and count ds; n:.qetl.mapped.newest_on[o;arg`market;first ds]; ds:1_ds];
+    n}
+
+/ The newest value of a time column in a date-partitioned table, walking the partitions newest first and stopping at the
+/ first that holds a row: the newest partition can be empty (a day's directory made, nothing landed), and answering
+/ -0Wp from it alone would say nothing is complete (#2571). Reads with a functional select, one partition at a time -
+/ KDB-X refuses `exec` on a partitioned table with 'nyi, and a select over the whole table would scan every partition.
+/ .
+/ For a table with no declared book order (executions, trades) - market_data's own newest is `.qetl.mapped.newest`.
+/ Run in the process that maps the table.
+/ @param tbl the partitioned table's name, a symbol
+/ @param col the timestamp column to take the newest of, a symbol
+/ @return the newest value, or -0Wp when no partition holds a row
+/ @eg .qetl.mapped.newest_stamp[`executions;`source_time]
+.qetl.mapped.newest_stamp:{[tbl;col]
+    ds:desc exec date from .qetl.query.local[`storage;{[t] ?[t;();1b;enlist[`date]!enlist `date]};enlist tbl];
+    n:-0Wp;
+    while[(n=-0Wp) and count ds;
+        r:.qetl.query.local[`storage;{[t;c;d] ?[t;enlist (=;`date;d);0b;enlist[`m]!enlist (max;c)]};(tbl;col;first ds)];
+        if[not null m:first r`m; n:m];
+        ds:1_ds];
     n}
 
 / Private: newest's read of one partition, -0Wp when it holds no book of the market.

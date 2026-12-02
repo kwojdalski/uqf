@@ -24,6 +24,26 @@
     .qunit.assertEquals[r`staleness;0D00:00:01*4 0 5 0;"staleness is event time minus reference time"];
     .qunit.assertEquals[r`id;0 1 2 3;"events keep their own order and columns"]};
 
+/ #3102: a table already in (keys, ref_time) order is searched as it is; the answer is the sorted copy's for any order
+.qt.qetl.enrich.test_an_ordered_table_and_its_shuffle_give_the_same_answer:{[t]
+    ordered:`sym`time xasc update mid:i*1f from ([] sym:`a`a`a`a`b`b`c; time:.qt.qetl.enrich.s[0 10 10 20 5 5 1]);
+    ev:.qt.qetl.enrich.ev[`a`a`a`b`b`c`d;4 10 25 7 2 9 3];
+    sp:.qt.qetl.enrich.spec[0Nn];
+    a:.qf.mkt.lookup[ordered;ev;sp];
+    sh:ordered 0 6 4 1 2 5 3;
+    c:.qf.mkt.lookup[sh;ev;sp];
+    .qunit.assertEquals[a`mid;0 2 3 5 0n 6 0n;"the latest at or before; of two rows with the same time the later in the table; none where there is none"];
+    .qunit.assertEquals[c;a;"a shuffled table gives the answer of its sorted form"]};
+
+.qt.qetl.enrich.test_in_order_is_lexicographic_over_every_column:{[t]
+    tb:([] k:`a`a`b`b; j:1 2 1 1; t:1 2 3 3);
+    .qunit.assertTrue[.qf.mkt.in_order[tb;`k`j`t];"sorted, ties allowed"];
+    .qunit.assertFalse[.qf.mkt.in_order[update t:1 2 3 2 from tb;`k`j`t];"time backwards inside a tied key"];
+    .qunit.assertFalse[.qf.mkt.in_order[update k:`b`a`b`b from tb;`k`j`t];"a first key backwards"];
+    .qunit.assertTrue[.qf.mkt.in_order[([] k:`a`b; j:2 1; t:1 2);enlist `k];"a later column need not be ordered once an earlier one is strict"];
+    .qunit.assertTrue[.qf.mkt.in_order[1#tb;`k`j`t];"one row"];
+    .qunit.assertTrue[.qf.mkt.in_order[0#tb;`k`j`t];"no rows"]};
+
 .qt.qetl.enrich.test_no_look_ahead:{[t]
     / The only reference row for a is stamped at 10; an event at 9.999s must not see it.
     one:([] sym:enlist `a; time:enlist .qt.qetl.enrich.s 10; mid:enlist 7f);

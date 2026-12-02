@@ -60,6 +60,25 @@
     .qunit.assertEquals[ok;"";"a sorted table passes a sampled check"];
     .qunit.assertTrue[bad like "not ascending*";"and a table in the wrong order does not"]};
 
+/ #3102: inside a checking scope a table found arranged is remembered, a table that is not is still refused, and the scope closes
+.qt.qetl.mapped.test_checking_remembers_an_arranged_table_and_never_a_refusal:{[t]
+    good:.qetl.mapped.arrange[`market_data] select sym, source, source_time, bid, ask, clock from .qt.qetl.mapped.market[200;8];
+    bad:@[`sym xasc `source_time xdesc good;`sym;`p#];
+    r:.qetl.mapped.checking[{[g;b;u]
+        a:.qetl.mapped.arranged[`market_data;g];
+        n1:count .qetl.mapped.checked;
+        a2:.qetl.mapped.arranged[`market_data;g];
+        n2:count .qetl.mapped.checked;
+        w:.qetl.mapped.arranged[`market_data;b];
+        (a;a2;n1;n2;count w;count .qetl.mapped.checked)}[good;bad]];
+    .qunit.assertEquals[r 0 1;("";"");"an arranged table passes, twice"];
+    .qunit.assertEquals[r 2 3;1 1;"and is remembered once"];
+    .qunit.assertTrue[r[4]>0;"a table out of order is refused inside the scope"];
+    .qunit.assertEquals[r 5;1;"and a refusal is not remembered"];
+    .qunit.assertTrue[(::)~.qetl.mapped.checked;"the scope is closed on the way out"];
+    e:@[.qetl.mapped.checking;{[u] 'boom};{[e] e}];
+    .qunit.assertEquals[(e;(::)~.qetl.mapped.checked);("boom";1b);"an error passes through and closes it"]};
+
 / --- runs ----------------------------------------------------------------------------------------------
 
 .qt.qetl.mapped.test_runs_are_found_by_galloping_and_hold_every_row_once:{[t]
@@ -244,6 +263,15 @@
     .qunit.assertEquals[(fx;cr;any_);(2026.09.17D10:00:30;2026.09.17D11:00:00;2026.09.17D11:00:00);"each market's newest, from the newest partition only; ` for any"];
     none:.qt.qetl.mapped.with_market[md;{[m] .qetl.mapped.newest `order`market!(`sym`source`source_time;m)};enlist `equity];
     .qunit.assertEquals[none;-0Wp;"a market with no book there vouches for nothing"]};
+
+/ #3102: the newest stamp of any partitioned table walks back over empty and null partitions, and never reads one
+/ with `exec` (nyi on a partitioned table in KDB-X).
+.qt.qetl.mapped.test_the_newest_stamp_of_a_table_skips_empty_and_null_partitions:{[t]
+    rows:([] date:2026.09.15 2026.09.16 2026.09.16 2026.09.17; source_time:2026.09.15D10:00:00 2026.09.16D09:00:00 2026.09.16D11:00:00 0Np);
+    got:.qt.qetl.mapped.with_market[rows;{[x] .qetl.mapped.newest_stamp[`market_data;`source_time]};enlist 0];
+    .qunit.assertEquals[got;2026.09.16D11:00:00;"the newest partition holds only a null, so the one before it answers"];
+    none:.qt.qetl.mapped.with_market[0#rows;{[x] .qetl.mapped.newest_stamp[`market_data;`source_time]};enlist 0];
+    .qunit.assertEquals[none;-0Wp;"no partition holds a row: -0Wp, which vouches for nothing"]};
 
 / #2571: a Saturday partition holds crypto alone; FX's newest is Friday's, not -0Wp.
 .qt.qetl.mapped.test_the_newest_book_of_a_market_absent_from_the_newest_partition_is_an_earlier_days:{[t]

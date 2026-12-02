@@ -529,3 +529,26 @@
     .qetl.reference.variants:(enlist `eg_best_2s) _ .qetl.reference.variants;
     .qunit.assertEquals[ok;`eg_best_2s;"a stale inside max_age is accepted"];
     .qunit.assertEquals[(.qpipe.transform.markout_core.validate[d;sp,enlist[`reference]!enlist .qetl.reference.default])`reference;.qetl.reference.default;"a variant on `spec is accepted"]};
+
+.qt.qpipe.transform.markout_core.test_chain_legs_picks_each_position_with_a_fill_past_a_shorter_chain:{[tc]
+    r:.qpipe.transform.markout_routes.chain_legs[([] legs:(`a`b`c;enlist `d;`symbol$();`e`f); invs:(101b;enlist 1b;`boolean$();01b))];
+    .qunit.assertEquals[r`legs;(`a`d``e;`b```f;`c```);"each position takes the row's leg, null past the chain's end"];
+    .qunit.assertEquals[r`invs;(1100b;0001b;1000b);"inversions follow, unflipped past the end"];
+    e:.qpipe.transform.markout_routes.chain_legs[([] legs:(2#enlist `symbol$()); invs:2#enlist `boolean$())];
+    .qunit.assertEquals[count e`legs;0;"no leg anywhere is no position"];
+    o:.qpipe.transform.markout_routes.chain_legs[([] legs:enlist enlist `x; invs:enlist enlist 1b)];
+    .qunit.assertEquals[o;`legs`invs!(enlist enlist `x;enlist enlist 1b);"one row, one leg"]};
+
+.qt.qpipe.transform.markout_core.test_references_at_t0_do_not_depend_on_how_many_horizons_are_scored:{[tc]
+    d:.qpipe.transform.markout_core.fixture_domain;
+    ex:flip `source_time`venue`sym`side`size`price`fill_id`clock!flip ((2026.09.17D10:00:00;`a;`USDJPY;1;1e6;150f;"x1";`venue);(2026.09.17D10:00:02;`a;`USDJPY;-1;1e6;150f;"x2";`venue));
+    md:flip `source_time`sym`source`bid`ask`clock!flip ((2026.09.17D09:59:59;`USDJPY;`a;149.9;150.1;`venue);(2026.09.17D10:00:01;`USDJPY;`a;150.0;150.2;`venue);(2026.09.17D10:00:12;`USDJPY;`a;150.3;150.5;`venue));
+    md:.qpipe.transform.markout_core.arranged md;
+    sp1:.qt.qpipe.transform.markout_core.sp[enlist[`horizons]!enlist enlist 0D00:00:05];
+    sp3:.qt.qpipe.transform.markout_core.sp[enlist[`horizons]!enlist 0D00:00:05 0D00:00:07 0D00:00:10];
+    r1:.qpipe.transform.markout_core.calc[d;sp1;ex;md];
+    r3:.qpipe.transform.markout_core.calc[d;sp3;ex;md];
+    h:select from r3 where horizon=0D00:00:05;
+    .qunit.assertEquals[count r3;3*count r1;"three horizons give three times the rows"];
+    .qunit.assertEquals[(cols[r1] except `config_id`time)#h;(cols[r1] except `config_id`time)#r1;"the 5s rows of three horizons are the rows of one horizon, t0 references included"];
+    .qunit.assertEquals[count distinct select source_time,fill_id,ref_t0,rate from r3;count distinct select source_time,fill_id,ref_t0,rate from r1;"t0 carries one reference per execution"]};

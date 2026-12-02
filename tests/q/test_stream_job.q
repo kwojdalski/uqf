@@ -569,6 +569,20 @@
     .qunit.assertEquals[out`sym;enlist `GBPJPY;
         "only the cross whose legs are quoted comes out"]};
 
+/ #3102 item 30: the reprice reads each leg's latest quote at or before as_of without sorting the
+/ mirror - in arrival order, and when a late row steps the mirror's time back.
+.qt.qetl.job.stream.test_cross_reprice_prices_from_the_latest_quote_per_leg_whatever_the_arrival_order:{[t]
+    q:.qt.qetl.job.stream.quote_row;
+    d:.qt.qetl.job.stream.d;
+    jpy:q[d 0;`USDJPY;150f;150.02];
+    in_order:(q[d 0;`GBPUSD;1.3;1.3002]),(q[d 1;`GBPUSD;1.4;1.4002]),jpy,q[d 5;`GBPUSD;9f;9.1];
+    late:(q[d 1;`GBPUSD;1.4;1.4002]),jpy,(q[d 0;`GBPUSD;1.3;1.3002]);
+    a:.qpipe.job.cross.reprice_crosses[in_order;d 2];
+    b:.qpipe.job.cross.reprice_crosses[late;d 2];
+    .qunit.assertEquals[a`bid;enlist 1.4*150f;"the newest quote at or before as_of prices the leg, not a later one"];
+    .qunit.assertEquals[a`ask;enlist 1.4002*150.02;"and the ask likewise"];
+    .qunit.assertEquals[b;a;"a mirror whose time steps back is priced the same"]};
+
 / Every log line `f` writes under `id`, as (level;text;fields), through a
 / recorder put in place of .qetl.log.line - the one function warn/dbg/info
 / all call - and the real one restored even when `f` throws. Filtered by id

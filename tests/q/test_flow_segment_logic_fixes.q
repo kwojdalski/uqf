@@ -195,3 +195,30 @@
     .qt.support.assertApprox[(s`segments)`curve_end;enlist 0f;1e-12;"the other curve figures are every entity's, and are unchanged"];
     old:(enlist `retain_entities) _ c;
     .qunit.assertThrows[.qetl.segment.tools.summed[`public_trade_curve;;20];old;"segment: the cells have no retain_entities column*";"cells written before the column are refused by name, not summed wrongly"]};
+
+/ #3102: windows_with finds each window's base by bisection; it must give what the scan it replaced gave, over ties, a book exactly at the
+/ window's start, books all before it and none before it.
+.qt.qetl.segment.logic.scan_windows:{[tm;reach;max_age;lo;hi;t1]
+    if[lo>=hi; :(`long$();1b)];
+    ix:lo+til hi-lo;
+    ts:tm ix;
+    t0:t1-reach;
+    before:sum ts<t0;
+    exact:(before<count ts) and t0=ts before;
+    has_base:(before>0) and not exact;
+    stale:has_base and max_age<t0-ts before-1;
+    start:$[has_base and not stale; before-1; before];
+    (ix start+til (count ix)-start;not stale)}
+
+.qt.qetl.segment.logic.test_the_base_found_by_bisection_is_the_one_a_scan_finds:{[t]
+    T:.qt.qetl.segment.logic.t0;
+    ts:T+0D00:00:01*0 0 1 3 3 3 7 8 8 20 20 21 40;
+    tape:([] source_time:ts);
+    ends:T+0D00:00:01*0 1 2 3 4 7 8 9 19 20 21 25 41 60 100;
+    tr:([] source_time:ends; tape_lo:(count ends)#0; tape_hi:(count ends)#count ts);
+    w:.qetl.segment.market.windows_with[tr;enlist[`tape]!enlist tape;0D00:00:05;0D00:00:03];
+    want:.qt.qetl.segment.logic.scan_windows[ts;0D00:00:05;0D00:00:03;0;count ts]'[ends];
+    .qunit.assertEquals[w`ix;want@\:0;"every trade's window rows"];
+    .qunit.assertEquals[w`based;want@\:1;"and whether each has its base"];
+    one:.qetl.segment.market.windows_with[([] source_time:enlist T+0D00:00:10;tape_lo:enlist 4;tape_hi:enlist 5);enlist[`tape]!enlist tape;0D00:00:05;0D00:00:03];
+    .qunit.assertEquals[(one`ix;one`based);(enlist enlist 4;enlist 1b);"a one-book window"]}

@@ -46,16 +46,23 @@
 / @return a vector, one value per row
 / @private
 .qf.mkt.level_at:{[levels;level]
-    pick_level:{[level;row] $[level<count row; "f"$row level; 0n]};
-    "f"$pick_level[level;] each levels};
+    / vectorised (#3102 item 32): the rows deep enough are indexed in one go, the rest stay null. A row
+    / that is a generic empty () counts 0 and is never indexed, and no row deep enough indexes nothing.
+    out:(count levels)#0n;
+    deep:where level<count each levels;
+    if[count deep; out[deep]:"f"$levels[deep;level]];
+    out};
 
-/ Private: sum of level_at[sizes;l] for l in til n_levels, per row.
+/ Private: sum of level_at[sizes;l] for l in til n_levels, per row. A row shallower than
+/ n_levels sums the levels it has: a level that does not exist is no size, not a null.
 / @param sizes a vector of vectors, one level-0-first vector per row
 / @param n_levels how many levels (0..n_levels-1) to sum
 / @return a vector, one value per row
 / @private
 .qf.mkt.sum_levels:{[sizes;n_levels]
-    per_level:.qf.mkt.level_at[sizes;] each til n_levels;
+    / a level the row does not have adds no size, where one it has but holds null stays null (#3102 item 34)
+    lens:count each sizes;
+    per_level:{[sizes;lens;l] ?[l<lens; .qf.mkt.level_at[sizes;l]; 0f]}[sizes;lens;] each til n_levels;
     sum per_level};
 
 / Private: each row's level-0 price, null where level_ok's price half refuses
@@ -99,9 +106,13 @@
 / [-1,1] and contradicts the cited literature's own definition of OBI).
 / @param bid_sizes a vector of vectors, one level-0-first vector per row
 / @param ask_sizes a vector of vectors, one level-0-first vector per row
+/ A book shallower than n_levels on a side is summed over the levels it HAS: a level the book does not
+/ carry adds no size, it does not null the row (the feature layer's definition, segment_market's
+/ book_imbalance). Exactly 0 when no size is left to weigh, as for a book of withdrawn levels.
 / @param n_levels how many levels (0..n_levels-1) to aggregate over
 / @return a vector, one imbalance value per row, in [-1,1]
 / @eg .qf.mkt.order_book_imbalance[enlist 100 50;enlist 40 60;2]  -> ,0.2
+/ @eg .qf.mkt.order_book_imbalance[(100 50;enlist 30f);(40 60;enlist 10f);2]  -> 0.2 0.5
 .qf.mkt.order_book_imbalance:{[bid_sizes;ask_sizes;n_levels]
     total_bid:.qf.mkt.sum_levels[bid_sizes;n_levels];
     total_ask:.qf.mkt.sum_levels[ask_sizes;n_levels];
@@ -124,7 +135,7 @@
     ask_sz0:.qf.mkt.level_at[ask_sizes;0];
     denom:bid_sz0+ask_sz0;
     weighted:(ask_sz0*bid_px0)+(bid_sz0*ask_px0);
-    fallback_mid:.qf.mkt.mid_price[bid_prices;ask_prices];
+    fallback_mid:0.5*(bid_px0+ask_px0);
     ?[denom=0;fallback_mid;weighted%denom]};
 
 / microprice minus mid_price - how far size-weighting pulls the "true"
@@ -150,7 +161,7 @@
 .qf.mkt.spread_bps:{[bid_prices;ask_prices]
     bid_px0:.qf.mkt.l0_price[bid_prices];
     ask_px0:.qf.mkt.l0_price[ask_prices];
-    mid:.qf.mkt.mid_price[bid_prices;ask_prices];
+    mid:0.5*(bid_px0+ask_px0);
     10000*(ask_px0-bid_px0)%mid};
 
 / Fraction of combined top-of-book size relative to the next 4 levels of
@@ -424,6 +435,25 @@
     gap:w-centre;
     avg gap*gap}
 
+/ Private: window_variance of the `window` values ending at each of `ends`, for many windows at
+/ once (#3102 item 31): a window is a column of one list of vectors, so each statistic is a handful of
+/ vector operations over all windows where a call per window paid the interpreter per row. The same
+/ rules as window_variance - null if any value is null, exactly 0 if all are equal - in chunks, so the
+/ working matrix stays near 4M cells however long the window.
+/ @param vals the values, a float vector
+/ @param window the window length
+/ @param ends the index of each window's last value (at least window-1)
+/ @return the population variance of each window
+/ @private
+.qf.mkt.window_variances:{[vals;window;ends]
+    step:1|4000000 div window;
+    raze {[vals;window;e]
+        m:vals (e+1-window)+/:til window;
+        centre:(sum m)%window;
+        gap:m-\:centre;
+        spread:(sum gap*gap)%window;
+        ?[any null m;0n;?[all m=\:first m;0f;spread]]}[vals;window;] each (0N;step)#ends};
+
 / Rolling variance of L0 log-mid returns over the last `window` returns,
 / per quote row for one sym - the batch reference for the streaming
 / return_variance.
@@ -441,8 +471,10 @@
     log_mid:log .qf.mkt.mid_price[sub`bid_prices;sub`ask_prices];
     rets:{@[x;til 1&count x;:;0n]} deltas log_mid;
     n:count rets;
-    var_at:{[rets;window;i] $[i<window; 0n; .qf.mkt.window_variance[rets (1+i-window)+til window]]};
-    "f"$var_at[rets;window;] each til n}
+    out:n#0n;
+    ends:window+til 0|n-window;
+    if[count ends; out[ends]:.qf.mkt.window_variances[rets;window;ends]];
+    "f"$out}
 
 / Private: a stream's configuration with defaults filled in, refused when
 / malformed.
@@ -534,12 +566,9 @@
     ret_hist:(st`ret_tail),rets;
     offset:count st`ret_tail;
     first_row:st`rows;
-    var_at:{[ret_hist;window;offset;first_row;k]
-        i:first_row+k;
-        if[i<window; :0n];
-        pos:offset+k;
-        .qf.mkt.window_variance[ret_hist (1+pos-window)+til window]};
-    variance:var_at[ret_hist;window;offset;first_row;] each til n;
+    variance:n#0n;
+    full:where window<=first_row+til n;
+    if[count full; variance[full]:.qf.mkt.window_variances[ret_hist;window;offset+full]];
     keep:neg window-1;
     new_st:`rows`time`bid_px`bid_sz`ask_px`ask_sz`mid`ofi_tail`ret_tail`rolling_ofi`return_variance!(
         first_row+n;last sub`time;last bpx;last bsz;last apx;last asz;last mid;

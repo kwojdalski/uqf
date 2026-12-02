@@ -329,9 +329,22 @@
         x:x where keep;
         if[0=count x; :()];
         held:get buffer;
-        buffer set held where not .qetl.job.stream.horizons.ids_of[d;held] in ids where keep];
+        / only a held row that matches the batch on every identity column can share an id, so only those are hashed (#3102)
+        cand:.qetl.job.stream.horizons.candidates[d;held;x];
+        gone:cand where .qetl.job.stream.horizons.ids_of[d;held cand] in ids where keep;
+        if[count gone; buffer set held where not (til count held) in gone]];
     buffer insert x;
     }
+
+/ Private: the rows of the held events that could share an identity with the batch's: those whose value in EVERY identity column
+/ occurs in the batch. A superset of the redelivered ones (equal identities are equal in every column), found without hashing.
+/ @private
+.qetl.job.stream.horizons.candidates:{[d;held;x]
+    m:(count held)#1b;
+    cs:(),d`identity;
+    i:0;
+    while[i<count cs; m:m & (held cs i) in x cs i; i+:1];
+    where m}
 
 / Private: the events of a batch that carry an event_time; the rest go to `expired`
 / with reason `no_event_time, logged once for the batch (#2424).
@@ -374,7 +387,7 @@
     if[any mask;
         ins:key .qetl.transform.def["horizon job ",string name;d`transform]`inputs;
         ready:pending where mask;
-        out:.qetl.transform.apply[d`transform;ins!(ready;get hq)];
+        out:.qetl.transform.apply[d`transform;ins!(ready;.qetl.job.stream.horizons.reference_for[d;get hq;ready])];
         / nothing for an empty score, as bars and rolling publish nothing (#2890)
         if[count out; (get ` sv ns,`publish)[first d`outputs;out]];
         if[`identity in key d; cq insert ([] id:.qetl.job.stream.horizons.ids_of[d;ready]; at:(count ready)#now)];
@@ -399,7 +412,8 @@
     $[.qetl.job.stream.horizons.is_shared d;
         .qetl.job.stream.horizons.shared.trim[name;now];
         hq set .qetl.job.stream.horizons.retain[d;get hq;earliest-d`lookback]];
-    if[`identity in key d; cq set (get cq) where (get cq)[`at]>=now-d`remember];
+    / the ledger is rebuilt only when something has aged out of it
+    if[(`identity in key d) and any (get cq)[`at]<now-d`remember; cq set (get cq) where (get cq)[`at]>=now-d`remember];
     }
 
 \d .

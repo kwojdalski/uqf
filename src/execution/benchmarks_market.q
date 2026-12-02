@@ -81,17 +81,20 @@
     usable:(not null tape`time) and (not null tape`size) and (`float$tape`size)>=0f;
     order:iasc tape`time;
     order:order where usable order;
-    groups:distinct q_sym;
+    / one grouping of the tape and of the queries, not a scan of each per instrument (#3102 item 29)
+    tg:group (tape`sym) order;
+    qg:group q_sym;
+    ks:key qg;
     i:0;
-    do[count groups;
-        k:groups i;
-        rows:order where (tape[`sym] order)=k;
+    do[count ks;
+        k:ks i;
+        rows:$[k in key tg; order tg k; `long$()];
         if[count rows;
             tt:(tape`time) rows;
             size:`float$(tape`size) rows;
             running:0f,sums size;
             before_tape[rows]:running[til count rows];
-            qi:where q_sym=k;
+            qi:qg k;
             before_query[qi]:running (tt bin (q_time qi)-1)+1];
         i+:1];
     (before_tape;before_query)};

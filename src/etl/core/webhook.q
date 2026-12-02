@@ -70,13 +70,16 @@
     "POST ",path," HTTP/1.1\r\nHost: ",host,"\r\n",.qetl.webhook.auth_header[cred],"Content-Type: application/json\r\nContent-Length: ",
     string[count body],"\r\nConnection: close\r\n\r\n",body}
 
-/ POST JSON and require a 2xx answer. The seam alert_sink's `post` calls.
+/ POST JSON and return the raw response, whatever its status. For a caller
+/ that must tell one non-2xx from another (PagerDuty: 429 and 5xx retry, 400
+/ never succeeds) or read a header such as Retry-After; `post` is this plus
+/ the 2xx rule.
 / @param target the URL, as a string or a `:http://... symbol
 / @param body the JSON text
-/ @return the response body
-/ @throws error on a connection failure, or when the status is not 2xx
-/ @eg .qetl.webhook.post["http://localhost:9/hook";"{}"]
-.qetl.webhook.post:{[target;body]
+/ @return the raw response text, status line and headers included
+/ @throws error on a connection failure
+/ @eg .qetl.webhook.exchange["http://localhost:9/hook";"{}"]
+.qetl.webhook.exchange:{[target;body]
     url:$[-11h=type target; 1_string target; target];
     u:.Q.hap url;
     path:$[count u 3; u 3; "/"];
@@ -84,6 +87,14 @@
     res:.[{[h;req] (1b;h req)}; (h;.qetl.webhook.request[u 2;path;u 1;body]); {[e] (0b;e)}];
     hclose h;
     if[not first res; 'last res];
-    .qetl.webhook.check[last res]}
+    last res}
+
+/ POST JSON and require a 2xx answer. The seam alert_sink's `post` calls.
+/ @param target the URL, as a string or a `:http://... symbol
+/ @param body the JSON text
+/ @return the response body
+/ @throws error on a connection failure, or when the status is not 2xx
+/ @eg .qetl.webhook.post["http://localhost:9/hook";"{}"]
+.qetl.webhook.post:{[target;body] .qetl.webhook.check .qetl.webhook.exchange[target;body]}
 
 \d .

@@ -57,7 +57,15 @@
 / @return one row per pair that could be priced, in cross_pairs order
 .qpipe.job.cross.reprice_crosses:{[quotes;as_of]
     if[0=count quotes; :.qpipe.job.cross.cross_quotes];
-    q:`sym`time xasc select time, sym, bid_prices, bid_sizes, ask_prices, ask_sizes from quotes where time<=as_of;
+    / Each leg is priced from the one latest quote at or before as_of, so the book
+    / the chain reads is the last row per sym: found without sorting the whole
+    / mirror, which only grows (#3102 item 30). That row is the last in mirror
+    / order only while the mirror's time never steps back; a mirror that does
+    / (a late row) takes the full sort, as it always did.
+    t:quotes`time;
+    q:$[all (1_t)>=-1_t;
+        `sym`time xasc 0!select last time, last bid_prices, last bid_sizes, last ask_prices, last ask_sizes by sym from quotes where time<=as_of;
+        `sym`time xasc select time, sym, bid_prices, bid_sizes, ask_prices, ask_sizes from quotes where time<=as_of];
     if[0=count q; :.qpipe.job.cross.cross_quotes];
     rows:{[q;as_of;pair]
         r:.[.qf.mkt.cross_book_at;(q;pair;as_of;enlist .qf.demo.size_unit;`bid`ask`mid);{[e] ()}];

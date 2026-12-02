@@ -788,3 +788,50 @@
     d:@[.qt.qetl.job.stream.horizons.decl_for[`hz_pw];`transform;:;`horizontest_wide],enlist[`shared_reference]!enlist 1b;
     .qunit.assertThrows[.qetl.job.stream.at_horizons[`hz_pw;];d;"*shared_reference: hz_pw reads hz_refs as time, sym, mid, extra, but hz_wa shares that buffer as time, sym, mid*";"one buffer has one shape"];
     .qunit.assertThrows[.qetl.job.stream.at_horizons[`hz_pq;];.qt.qetl.job.stream.horizons.decl_for[`hz_pq],enlist[`shared_reference]!enlist 1;"*shared_reference must be a boolean*";"and the key is a flag"]};
+
+/ #3102: a transform is handed the reference rows of the ready events' legs, not every sym's buffer
+.qt.qetl.job.stream.horizons.test_the_transform_is_handed_only_the_ready_events_legs:{[t]
+    d:`legs`by!({[e] (count e)#enlist `a`b};enlist `sym);
+    h:([] time:.qt.qetl.job.stream.horizons.t0+0D00:00:01*til 5; sym:`a`z`b`z`c; mid:1 2 3 4 5f);
+    ready:([] time:enlist .qt.qetl.job.stream.horizons.t0; sym:enlist `a; px:enlist 1f);
+    got:.qetl.job.stream.horizons.reference_for[d;h;ready];
+    .qunit.assertEquals[got`sym;`a`b;"only the legs of the ready events, in buffer order"];
+    .qunit.assertEquals[.qetl.job.stream.horizons.reference_for[d;h;0#ready];0#h;"no ready event, no reference row"];
+    .qunit.assertEquals[.qetl.job.stream.horizons.reference_for[enlist[`by]!enlist enlist `sym;h;ready];h;"a job declaring no legs gets the buffer whole"];
+    nm:.qt.qetl.job.stream.horizons.job[`hz_legs3102;`legs`ready_on!({[e] (count e)#enlist enlist `a};`reference)];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_refs;.qt.qetl.job.stream.horizons.rf[`z;.qt.qetl.job.stream.horizons.t0+-0D00:00:01 0D00:00:02;7 8f]];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_refs;.qt.qetl.job.stream.horizons.rf[`a;.qt.qetl.job.stream.horizons.t0+-0D00:00:01 0D00:00:02;1 2f]];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;.qt.qetl.job.stream.horizons.ev[`a;.qt.qetl.job.stream.horizons.t0]];
+    (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:03;
+    .qunit.assertEquals[(first .qt.qetl.job.stream.horizons.sent)[1]`ref;enlist 1f;"scored against its own sym's book, as before the cut"]};
+
+/ #3102: under ready_on both the coverage is asked only of the events the wall lets through
+.qt.qetl.job.stream.horizons.test_both_asks_the_coverage_only_of_events_the_wall_lets_through:{[t]
+    nm:.qt.qetl.job.stream.horizons.sjob[`hz_b6;`event_time`ready_on!(`source_time;`both)];
+    d:.qetl.job.stream.horizons.def nm;
+    t0:.qt.qetl.job.stream.horizons.t0;
+    p:([] source_time:t0+0D00:00:00 0D00:00:10; sym:`a`a);
+    / a history that coverage could not read at all: it is never read while the wall rules every event out
+    junk:([] x:1 2);
+    inside:t0+0D00:00:00.5;
+    .qunit.assertEquals[.qetl.job.stream.horizons.why_not_ready[d;junk;1#p;inside];enlist "horizon has not elapsed";"wall first, coverage never asked"];
+    .qunit.assertEquals[count .qetl.job.stream.horizons.why_not_ready[d;junk;0#p;inside];0;"nothing pending is nothing asked"];
+    h:.qt.qetl.job.stream.horizons.rf[`a;t0+-0D00:00:01 0D00:00:00.5;1 2f];
+    mixed:.qetl.job.stream.horizons.why_not_ready[d;h;p;t0+0D00:00:05];
+    .qunit.assertEquals[(mixed 0;mixed 1);(("reference has not reached ",(string t0+d`horizon)," for a");"horizon has not elapsed");"the event past the wall is explained by coverage, the other by the wall"]};
+
+/ #3102: a redelivery replaces the held event whose identity it repeats, found without hashing the whole queue
+.qt.qetl.job.stream.horizons.test_candidates_are_the_held_rows_matching_the_batch_on_every_identity_column:{[t]
+    d:enlist[`identity]!enlist `sym`id;
+    held:([] sym:`a`a`b`a; id:`x`y`x`x; px:1 2 3 4f);
+    x:([] sym:enlist `a; id:enlist `x; px:enlist 9f);
+    .qunit.assertEquals[.qetl.job.stream.horizons.candidates[d;held;x];0 3;"a/x twice; a/y and b/x share one column only"];
+    both:([] sym:`a`b; id:`y`x; px:9 9f);
+    .qunit.assertEquals[.qetl.job.stream.horizons.candidates[d;held;both];0 1 2 3;"a superset: each column's value occurs in the batch, the hash then decides"];
+    .qunit.assertEquals[.qetl.job.stream.horizons.candidates[d;held;0#x];`long$();"an empty batch matches nothing"];
+    nm:.qt.qetl.job.stream.horizons.sjob[`hz_id_cand;`event_time`identity!(`source_time;`sym`id)];
+    r:{[nm;at;s;i] (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;.qt.qetl.job.stream.horizons.sev[s;at;i]]}[nm;.qt.qetl.job.stream.horizons.t0];
+    r[`a;`x]; r[`a;`y]; r[`b;`x];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;update px:7f from .qt.qetl.job.stream.horizons.sev[`a;.qt.qetl.job.stream.horizons.t0;`x]];
+    p:.qt.qetl.job.stream.horizons.ns[nm;`pending];
+    .qunit.assertEquals[(p`sym;p`id;p`px);(`a`b`a;`y`x`x;1 1 7f);"the redelivered a/x replaced the held one, the others stay in order"]};

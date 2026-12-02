@@ -55,7 +55,7 @@
 / @return the exclusive instant through which the trades are present
 / @eg .qpipe.source.hdb_vol_trades.complete_through[{2026.09.17D10:00:25}]  ->  2026.09.17D10:00:25.000000000
 .qpipe.source.hdb_vol_trades.complete_through:{[h]
-    .qetl.source.ipc_call[h;{[a] $[count .Q.PV; exec max source_time from crypto_public_trades where date=last .Q.PV; -0Wp]};enlist ::]}
+    .qetl.source.ipc_call[h;{[a] .qetl.mapped.newest_stamp[a;`source_time]};enlist `crypto_public_trades]}
 
 / The fixture's trades on 2026.09.17: sym X on venue V1, forty a second apart from 10:00:00, alternating aggressor, and one at 09:59:00.
 / @return `crypto_public_trades`trades_before!(...)

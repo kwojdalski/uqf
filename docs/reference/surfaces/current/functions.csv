@@ -768,6 +768,7 @@ qetl.mapped,arranged,function,2,order tob
 qetl.mapped,asof,function,3,order tob probes
 qetl.mapped,asof_describe,function,1,arg
 qetl.mapped,asof_where,function,5,order tob probes extra match
+qetl.mapped,checked,value,,
 qetl.mapped,columns,value,,
 qetl.mapped,computable,function,1,tob
 qetl.mapped,condition_reads,function,1,columns
@@ -782,6 +783,7 @@ qetl.mapped,market_conditions,function,1,
 qetl.mapped,market_order,function,1,
 qetl.mapped,nested,value,,
 qetl.mapped,newest,function,1,arg
+qetl.mapped,newest_stamp,function,2,tbl col
 qetl.mapped,order_of,function,1,x
 qetl.mapped,plain,function,1,x
 qetl.mapped,pointer,function,2,keycols ok
@@ -1004,6 +1006,7 @@ qetl.reference,keys,value,,
 qetl.reference,ladder_combines,dict,,
 qetl.reference,ladder_fold,function,4,def j px n
 qetl.reference,level_price,function,3,n prices sizes
+qetl.reference,memo,value,,
 qetl.reference,partition_volume,function,7,tb o window half_life sy venue at
 qetl.reference,persist,dict,,
 qetl.reference,persistent_priced,function,4,tid px n params
@@ -1486,6 +1489,7 @@ qetl.variant,evaluate,function,6,names tob max_age syms times clocks
 qetl.variant,flat,function,2,name slice
 qetl.variant,key_of,function,1,x
 qetl.variant,live,function,6,names buffer max_age syms times clocks
+qetl.variant,live_with,function,7,slicer names buffer max_age syms times clocks
 qetl.variant,long,function,1,res
 qetl.variant,mapped_groups,function,1,plan
 qetl.variant,plan,function,2,names max_age
@@ -1542,6 +1546,7 @@ qetl.verify,typed_scope,function,2,m scope
 qetl.webhook,address,function,1,u
 qetl.webhook,auth_header,function,1,cred
 qetl.webhook,check,function,1,raw
+qetl.webhook,exchange,function,2,target body
 qetl.webhook,post,function,2,target body
 qetl.webhook,request,function,4,host path cred body
 qetl.webhook,status_of,function,1,raw
@@ -1717,6 +1722,7 @@ qf.mkt,cross_book_chain_at_one_size,function,3,syms books size
 qf.mkt,cross_book_chain_at_sizes,function,4,syms books sizes sides
 qf.mkt,cross_decomp,function,2,avail_syms sym
 qf.mkt,cross_ref_price_at,function,4,quotes sym as_of ref_size
+qf.mkt,cross_ref_prices_at,function,4,quotes sym times ref_size
 qf.mkt,cross_size_at_price,function,5,quotes sym as_of book_side price_limit
 qf.mkt,crossed_top,function,1,x
 qf.mkt,cumulative_trade_flow,function,1,tape
