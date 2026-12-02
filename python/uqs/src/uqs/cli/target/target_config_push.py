@@ -45,7 +45,7 @@ SHOWN = {
 }
 
 PushJson = json_opt(
-    '{"target", "api", "dest", "config_dir", "overwrite", "dry_run", "push_id", '
+    '{"ok", "target", "api", "dest", "config_dir", "overwrite", "dry_run", "push_id", '
     '"session_id", "interrupted", "closed", "close_error", "counts", "exit_code", '
     '"files": [{path, local, size, outcome, message, http_status, error, sha256, '
     "replaced, previous_sha256, created_dirs}]}"
@@ -201,7 +201,7 @@ def _show_plan(name: str, dest: str, base: str, items: list[portal_push.Item],
 
 
 def _report(document: dict, items: list[portal_push.Item], code: int, as_json: bool) -> None:
-    document |= {"counts": _counts(items), "exit_code": code,
+    document |= {"ok": code == 0, "counts": _counts(items), "exit_code": code,
                  "files": [item.doc() for item in items]}  # fmt: skip
     if as_json:
         emit(document)

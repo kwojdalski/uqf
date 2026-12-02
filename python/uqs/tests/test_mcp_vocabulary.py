@@ -292,6 +292,16 @@ def test_a_documents_nonzero_exit_is_kept_beside_it(monkeypatch):
     assert done.structured_content == {"outcome": "no_work", "exit_code": 6}
 
 
+@pytest.mark.parametrize("code", [3, 4, 5, 6])
+def test_an_outcome_code_whose_ok_is_false_is_an_answer_not_an_error(monkeypatch, code):
+    """#3088 item 34: `ok` is false at every non-zero exit; 3-6 still report how it ended."""
+    doc = '{"ok": false, "outcome": "no_work"}'
+    monkeypatch.setattr(mcp_server, "RUN", lambda _a: mcp_server.Ran(code, doc, ""))
+    done = call("uqs_job_run", job="x", once=True)
+    assert not done.is_error
+    assert done.structured_content == {"ok": False, "outcome": "no_work", "exit_code": code}
+
+
 def test_a_refusal_with_details_comes_back_whole(monkeypatch):
     doc = '{"ok": false, "error": "refused", "findings": [{"code": "active_date"}]}'
     monkeypatch.setattr(mcp_server, "RUN", lambda _a: mcp_server.Ran(1, doc, ""))

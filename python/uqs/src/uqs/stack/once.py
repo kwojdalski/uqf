@@ -72,11 +72,6 @@ class Outcome:
     reason: str
     document: dict[str, Any]
 
-    @property
-    def ok(self) -> bool:
-        """Done and no work are both a unit that did what it was asked."""
-        return self.outcome in ("done", "no_work")
-
 
 def flags(timeout: float | None = None) -> list[str]:
     """The flags a one-unit start line carries: `-once`, and `-once_timeout SECONDS` when given.
@@ -249,5 +244,7 @@ def as_document(procname: str, job: str, outcome: Outcome) -> dict[str, Any]:
         "rows": doc.get("rows", 0),
         "detail": doc.get("detail", ""),
         "exit_code": outcome.code,
-        "ok": outcome.ok,
+        # false exactly when the command exits non-zero, as in every document (#3088 item 34):
+        # no work is told from a unit that ran by `outcome`, not by `ok`
+        "ok": outcome.code == 0,
     }

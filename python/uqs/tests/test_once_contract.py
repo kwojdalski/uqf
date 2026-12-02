@@ -333,8 +333,8 @@ def test_json_reports_the_outcome_and_the_exit_code(monkeypatch):
     doc = json.loads(result.stdout)
     assert result.exit_code == 6
     assert (doc["outcome"], doc["reason"], doc["exit_code"], doc["ok"]) == (
-        "no_work", "no_new_data", 6, True,
-    )  # fmt: skip
+        "no_work", "no_new_data", 6, False,
+    ), "ok tracks the exit code (#3088 item 34)"  # fmt: skip
     assert (doc["process"], doc["job"], doc["once"]) == (
         "demo_deals_feed1",
         "demo_deals_feed",

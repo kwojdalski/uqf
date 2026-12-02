@@ -50,6 +50,14 @@ def test_json_without_yes_is_refused_and_sends_nothing(tmp_path, monkeypatch):
     assert sent == []
 
 
+@pytest.mark.parametrize("code", [0, 3, 4, 5])
+def test_the_documents_ok_tracks_its_exit_code(capsys, code):
+    """#3088 item 34: the push's document had no `ok`, the verdict every other one carries."""
+    target_config_push._report({"push_id": "p"}, [], code, as_json=True)
+    doc = json.loads(capsys.readouterr().out)
+    assert (doc["ok"], doc["exit_code"]) == (code == 0, code)
+
+
 def test_without_the_token_nothing_is_sent(tmp_path, monkeypatch, logged):
     sent: list[str] = []
     monkeypatch.setattr(target_config_push, "SEND", lambda method, url, *a: sent.append(url))

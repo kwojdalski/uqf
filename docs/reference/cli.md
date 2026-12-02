@@ -152,11 +152,13 @@ The other windows of a backfill stay uncovered, so the next run plans them.
 The command waits for the unit and exits with how it ended: 0 done, 1 failed, 4
 a bounded run stopped on request (`stopped`), 6 no work. `--json` prints
 `{"process", "job", "kind", "outcome", "reason", "units", "rows", "detail", "exit_code", "ok"}`.
-No work is a success a scheduler can tell from a unit that ran, and `reason`
-says which: `no_new_data` (a poll found no page), `all_covered` (a backfill
-range already covered at that version), `not_complete` (what is left of a
-backfill range is past what the source vouches for, or past the last end of day:
-it is not covered, and a later run does it) or `input_timeout`.
+`ok` is false at every non-zero exit, as in every document, so no work has
+`ok: false`: a scheduler tells it from a failure by `outcome` (`no_work`) and
+exit code 6, and `reason` says which: `no_new_data` (a poll found no page),
+`all_covered` (a backfill range already covered at that version), `not_complete`
+(what is left of a backfill range is past what the source vouches for, or past
+the last end of day: it is not covered, and a later run does it) or
+`input_timeout`.
 
 A streaming subscriber waits for its one batch, so its wait is bounded:
 `--once-timeout DURATION`, 60 s by default and 3600 s at most. When it passes
