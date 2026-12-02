@@ -110,8 +110,7 @@
         '"apply_desk_fills: ",string[n_bad]," fill(s) have a null side, size or price - a fill that cannot be netted must not be netted on one side only"];
     / A side of 2 doubled both legs and a side of 0 netted nothing yet still
     / counted as a fill (#2622); apply_fill refuses the same (#2380).
-    if[count bad:distinct (batch`side) except -1 1;
-        '"apply_desk_fills: side must be 1 (buy) or -1 (sell), got ",.Q.s1 bad];
+    .qf.util.require_sides[`apply_desk_fills;batch`side];
     / size is unsigned: a negative one would net as the opposite side (#2533).
     n_size:sum 0>batch`size;
     if[n_size;

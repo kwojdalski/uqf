@@ -98,4 +98,17 @@
     if[n_bad:sum not $[(abs type sides) in 5 6 7 8 9h; (sides=1) or sides=-1; (count sides)#0b];
         '(string fn_name),": side must be 1 or -1, got ",string[n_bad]," other"]}
 
+/ Refuse a negative year fraction (null passes through to a null result).
+/ The one refusal for a `t` parameter, so a negative t reads the same
+/ wherever it lands: options.q's d1_d2 used to be the only check, and the
+/ forwards, discount factors and parametric VaR priced a negative t silently.
+/ @param fn_name symbol naming the CALLING function, for the message
+/ @param t a year fraction, atom or vector
+/ @return generic null when no t is negative
+/ @throws error naming the caller when any t is negative
+/ @eg .qf.util.require_year_fraction[`df_simple;0.5 1f]  -> ::
+/ @eg .qf.util.require_year_fraction[`df_simple;-0.5]  -> throws
+.qf.util.require_year_fraction:{[fn_name;t]
+    if[any (t<0)&not null t; '(string fn_name),": t must be >= 0"]}
+
 \d .

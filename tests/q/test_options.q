@@ -239,3 +239,8 @@
     p:.qf.px.gk_price[1.0;1.25;0.045;0.02;0.40;0.01;1b];
     .qunit.assertTrue[p<1e-10;"the premium is below the absolute tolerance"];
     .qt.support.assertApprox[.qf.px.implied_vol[p;1.0;1.25;0.045;0.02;0.01;1b];0.40;1e-6;"0.40 prices it, not the 0.20 guess"]};
+
+/ #3088 item 9: implied_vol returned 0n for a negative t where every gk_* function throws.
+.qt.qf.px.options.test_implied_vol_negative_t_refused_but_expiry_is_still_null:{[t]
+    .qunit.assertThrows[.qf.px.implied_vol[0.01;1.10;1.10;0.045;0.02;;1b];-0.5;"implied_vol: t must be >= 0";"negative t refused by name"];
+    .qunit.assertTrue[null .qf.px.implied_vol[0.01;1.10;1.10;0.045;0.02;0f;1b];"t=0 is expiry: no vol is implied"]};

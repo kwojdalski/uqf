@@ -33,3 +33,9 @@
     f:.qt.qf.util.param_names.functions[];
     bad:exec fn from f where fn like "*_by", {`bucket_cols in x} each params;
     .qunit.assertEquals[bad;`symbol$();"a *_by function with a bucket_cols parameter (use group_cols): ",.Q.s1 bad]};
+
+/ #3088 items 3 and 4: `sides` meant result columns in cross.q, and the pair to use is `sym`.
+.qt.qf.util.param_names.test_no_parameter_is_named_sides_or_target_sym:{[t]
+    f:.qt.qf.util.param_names.functions[];
+    bad:(exec fn from f where {any `sides`target_sym in x} each params) except `.qf.mkt.quotes_for_sym`.qf.util.require_sides;
+    .qunit.assertEquals[bad;`symbol$();"a sides or target_sym parameter (book_sides, sym): ",.Q.s1 bad]};

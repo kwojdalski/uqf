@@ -266,8 +266,7 @@
     / universe filter so the refusal does not depend on it. lot_match_step
     / reads any side unequal to the queue's as "the other side", so a side of
     / 2 or null would close long lots as a sell and book P&L (#2381).
-    n_side:sum not (trades`side) in -1 1;
-    if[n_side; '"allocate: ",string[n_side]," trade(s) have a side that is not 1 (buy) or -1 (sell)"];
+    .qf.util.require_sides[`allocate;trades`side];
     n_null:sum (null trades`size) or null trades`trade_price;
     if[n_null; '"allocate: ",string[n_null]," trade(s) have a null size or trade_price"];
     / size is unsigned and side carries the direction: a negative size
@@ -289,8 +288,7 @@
     if[(::)~opening; :()];
     if[not 98h=type opening; '"allocate: opening must be a table of lots"];
     .qf.util.require_cols[`allocate;`opening;opening;distinct .qf.exec.required_lot_cols,bys];
-    if[not all (exec side from opening) in -1 1;
-        '"allocate: every opening lot's side must be 1 (long) or -1 (short)"];
+    .qf.util.require_sides[`allocate;exec side from opening];
     / A null qty never gets used up (min takes the trade's qty, and a null
     / is not flat), a negative one grows as it is matched, and a null price
     / books a null P&L that drops out of every sum (#2532).

@@ -181,8 +181,8 @@
             $[1=count path;
                 (.qf.mkt.single_leg_at_one_size[cross_sym;books 0;.qf.mkt.leg_inverts[path 0;cross_sym];ref_size])`mid;
                 (.qf.mkt.cross_book_chain_at_one_size[path;books;ref_size])`mid]};
-        running:.qf.mkt.leg_book_as_of[quotes;t0;] each path;
-        end_books:.qf.mkt.leg_book_as_of[quotes;t1;] each path;
+        running:.qf.mkt.leg_book_as_of[quotes;;t0] each path;
+        end_books:.qf.mkt.leg_book_as_of[quotes;;t1] each path;
         before:price_books[cross_sym;path;ref_size;running];
         i:0;
         while[i<n;

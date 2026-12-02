@@ -115,7 +115,7 @@
 / written `name~/:name` resolve to the COLUMN, so the filter matched nothing
 / and re-registering appended a second handler instead of replacing the
 / first - measured, not theorised. A parameter that shares a column's name
-/ is the trap leg_book_as_of and quotes_for_sym already name around.
+/ is the trap microstructure.q's quotes_for_sym names around.
 .qetl.reaction.on:{[dataset;nm;handler]
     .qetl.reaction.require_handler[dataset;nm;handler];
     .qetl.reaction.register[dataset;nm;handler;`$();0b]}

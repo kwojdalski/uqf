@@ -112,7 +112,7 @@
     "t:.qf.px.year_frac[`act360;spot_info`date] each fwd_dates`date;",
     "outright:.qf.px.fwd_simple[spot;rd;rf;t];",
     "curve:([] tenor:tenors; days:days; year_frac:t; outright:outright;",
-    "    points:.qf.px.fwd_points[outright;spot;.qf.px.pip_factor `EURUSD])"
+    "    points:.qf.px.fwd_points[spot;outright;.qf.px.pip_factor `EURUSD])"
    ]
   },
   {

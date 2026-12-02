@@ -1716,10 +1716,10 @@ qf.mkt,check_market_data_quality,function,2,quotes max_spread_bps
 qf.mkt,check_stale_quotes,function,3,quotes as_of max_age
 qf.mkt,combine_oriented_books,function,2,book_ab book_bc
 qf.mkt,cross_book,function,4,sym1 book1 sym2 book2
-qf.mkt,cross_book_at,function,5,quotes sym as_of sizes sides
-qf.mkt,cross_book_at_sizes,function,6,sym1 book1 sym2 book2 sizes sides
+qf.mkt,cross_book_at,function,5,quotes sym as_of sizes book_sides
+qf.mkt,cross_book_at_sizes,function,6,sym1 book1 sym2 book2 sizes book_sides
 qf.mkt,cross_book_chain_at_one_size,function,3,syms books size
-qf.mkt,cross_book_chain_at_sizes,function,4,syms books sizes sides
+qf.mkt,cross_book_chain_at_sizes,function,4,syms books sizes book_sides
 qf.mkt,cross_decomp,function,2,avail_syms sym
 qf.mkt,cross_ref_price_at,function,4,quotes sym as_of ref_size
 qf.mkt,cross_ref_prices_at,function,4,quotes sym times ref_size
@@ -1731,13 +1731,13 @@ qf.mkt,derive_level_groups,function,2,col_names prefix_targets
 qf.mkt,empty_buckets,function,1,
 qf.mkt,fold_level_columns,function,2,tbl level_groups
 qf.mkt,grade_tops,function,4,quotes bid0 ask0 max_spread_bps
-qf.mkt,inter_event_time,function,2,quotes target_sym
+qf.mkt,inter_event_time,function,2,quotes sym
 qf.mkt,invert_book,function,1,book
 qf.mkt,invert_book_depth,function,2,prices sizes
 qf.mkt,large_trade_ratio,function,2,tape q
 qf.mkt,large_trade_threshold,function,2,tape q
 qf.mkt,large_trade_volume_share,function,2,tape q
-qf.mkt,leg_book_as_of,function,3,quotes as_of target_sym
+qf.mkt,leg_book_as_of,function,3,quotes sym as_of
 qf.mkt,leg_inverts,function,2,leg cross_sym
 qf.mkt,level_ok,function,2,price size
 qf.mkt,lookup,function,3,refs events spec
@@ -1745,29 +1745,29 @@ qf.mkt,max_clock_lead,value,,
 qf.mkt,microprice,function,4,bid_prices bid_sizes ask_prices ask_sizes
 qf.mkt,microprice_divergence,function,4,bid_prices bid_sizes ask_prices ask_sizes
 qf.mkt,mid_price,function,2,bid_prices ask_prices
-qf.mkt,mid_price_acceleration,function,2,quotes target_sym
-qf.mkt,mid_price_velocity,function,2,quotes target_sym
+qf.mkt,mid_price_acceleration,function,2,quotes sym
+qf.mkt,mid_price_velocity,function,2,quotes sym
 qf.mkt,newer_by_sym,function,2,held rows
 qf.mkt,newer_venue_tops,function,2,tob tops
 qf.mkt,odd_lot_imbalance,function,2,tape threshold
 qf.mkt,odd_lot_trade_ratio,function,2,tape threshold
-qf.mkt,ofi,function,2,quotes target_sym
+qf.mkt,ofi,function,2,quotes sym
 qf.mkt,ofi_autocorrelation,function,2,ofi_series window
-qf.mkt,ofi_multilevel,function,3,quotes target_sym n_levels
+qf.mkt,ofi_multilevel,function,3,quotes sym n_levels
 qf.mkt,order_book_imbalance,function,3,bid_sizes ask_sizes n_levels
 qf.mkt,own_book_mids,function,1,x
 qf.mkt,price_rule,function,1,markets
 qf.mkt,price_rules,dict,,
-qf.mkt,queue_depletion_rate,function,3,quotes target_sym book_side
+qf.mkt,queue_depletion_rate,function,3,quotes sym book_side
 qf.mkt,reference_max_age,value,,
 qf.mkt,require_tape,function,1,tape
 qf.mkt,result_cols,value,,
 qf.mkt,rolling_ofi,function,2,ofi_series window
-qf.mkt,rolling_return_variance,function,3,quotes target_sym window
+qf.mkt,rolling_return_variance,function,3,quotes sym window
 qf.mkt,signed_trade_flow,function,1,tape
 qf.mkt,single_leg_at_one_size,function,4,cross_sym leg_book invert size
 qf.mkt,spread_bps,function,2,bid_prices ask_prices
-qf.mkt,spread_ratio,function,3,quotes target_sym window
+qf.mkt,spread_ratio,function,3,quotes sym window
 qf.mkt,stream_defaults,dict,,
 qf.mkt,stream_init,function,2,metrics opts
 qf.mkt,stream_metrics,value,,
@@ -1945,7 +1945,7 @@ qf.px,forward_at_date,function,5,spot curve value_date pip_factor opts
 qf.px,forward_at_date_defaults,dict,,
 qf.px,forward_date,function,5,spot_date tenor pair calendars conventions
 qf.px,fwd_cont,function,4,spot rd rf t
-qf.px,fwd_points,function,3,fwd spot pip_factor
+qf.px,fwd_points,function,3,spot fwd pip_factor
 qf.px,fwd_simple,function,4,spot rd rf t
 qf.px,gk_call,function,6,s k rd rf sigma t
 qf.px,gk_delta,function,7,s k rd rf sigma t is_call
@@ -2014,6 +2014,7 @@ qf.util,require_cols,function,4,fn_name table_name tbl req
 qf.util,require_depth_quotes,function,2,fn_name quotes
 qf.util,require_name,function,1,name
 qf.util,require_sides,function,2,fn_name sides
+qf.util,require_year_fraction,function,2,fn_name t
 qf.util,resolve_opts,function,3,fn_name opts defaults
 qpipe.job.alert_sink,alert_period,value,,
 qpipe.job.alert_sink,alerts,dict,,

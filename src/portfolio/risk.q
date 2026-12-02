@@ -66,8 +66,12 @@
 / @param t horizon, year fraction (e.g. 1%252 for one trading day)
 / @param confidence one-tailed confidence level, e.g. 0.95 or 0.99
 / @return a positive loss estimate, in the notional's currency
+/ @throws error naming var_parametric when t is negative or confidence is not strictly between 0 and 1
 / @eg .qf.port.var_parametric[1000000;0.10;1%252;0.95]  -> 10361.6 (1-day 95% VaR)
 .qf.port.var_parametric:{[notional;vol;t;confidence]
+    .qf.util.require_year_fraction[`var_parametric;t];
+    if[not (confidence>0) and confidence<1;
+        '"var_parametric: confidence must be strictly between 0 and 1, e.g. 0.95"];
     z_score:.qf.math.inv_ncdf[confidence];
     (abs notional)*vol*sqrt[t]*z_score};
 

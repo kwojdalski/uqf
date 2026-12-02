@@ -55,7 +55,7 @@
     / and close the whole position at this price (#2380); apply_desk_fills
     / refuses the same fill (#1309).
     if[any null (qty;price;side); '"apply_fill: a fill with a null size, side or price cannot be applied"];
-    if[not side in -1 1; '"apply_fill: side must be 1 (buy) or -1 (sell)"];
+    .qf.util.require_sides[`apply_fill;side];
     / A negative size would net as the opposite direction (#2533): size is
     / unsigned, and allocate and apply_desk_fills refuse the same fill.
     if[qty<0; '"apply_fill: size must not be negative - side carries the direction"];
