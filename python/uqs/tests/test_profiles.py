@@ -291,7 +291,7 @@ def test_no_larger_licence_exemption_is_stale():
 
 
 def test_an_unknown_profile_is_refused_by_name():
-    with pytest.raises(UqsError, match="unknown profile"):
+    with pytest.raises(UqsError, match="no profile '"):
         profiles.resolve(["nope"])
 
 

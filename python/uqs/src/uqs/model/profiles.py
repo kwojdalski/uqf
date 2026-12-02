@@ -75,7 +75,7 @@ from uqs.model.pipeline_edges import (
     VENDORED_PLANT_CLIENTS,
 )
 from uqs.model.registry import PIPELINES
-from uqs.paths import UqsError, repo_root, runtime_from_env
+from uqs.paths import UqsError, no_such, repo_root, runtime_from_env
 from uqs.runtimes import RUNTIMES
 
 #: What each profile is FOR, keyed by name, valued by the leaves it wants.
@@ -282,8 +282,11 @@ def resolve(names: Iterable[str]) -> tuple[str, ...]:
     unknown = [name for name in wanted if name not in PROFILES]
     if unknown:
         raise UqsError(
-            f"unknown profile(s) {', '.join(sorted(unknown))} - "
-            f"known profiles are {', '.join(sorted(PROFILES))}"
+            no_such(
+                "profile",
+                sorted(unknown),
+                f"`uqs profile list` names them ({', '.join(sorted(PROFILES))})",
+            )  # fmt: skip
         )
     leaves = [leaf for name in wanted for leaf in PROFILES[name]]
     members = closure(leaves, unfed_inputs(wanted))

@@ -5,12 +5,14 @@ the command: a dry run by default, `--apply` to do it, `--yes` not to ask.
 
 from __future__ import annotations
 
+import contextlib
 import os
 from typing import Annotated
 
 import typer
 
 from uqs.cli.common import safety
+from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, dry_run_note
 from uqs.cli.common.shared import _die, console
 from uqs.cli.target.target import _ACCOUNT, RemoteUser, Ssh, _command, _reach, target_app
@@ -28,6 +30,18 @@ from uqs.deploy.config import DeployError
 from uqs.paths import UqsError, repo_root
 
 Dest = Annotated[str, typer.Option("--dest", help="The deployment root on the server, absolute")]
+AdoptJson = json_opt(
+    '{"target", "ssh", "dest", "release_dir", "current", "mode", "server_changes", '
+    '"entry", "adopted", "dry_run", "ok"} - adopted is the release linked as current'
+)
+
+
+def _document(name: str, r: control.Remote, s: adopt.Survey, entry: dict, dry_run: bool,
+              adopted: str | None = None) -> dict:  # fmt: skip
+    """The adoption as --json prints it (#3088 item 41)."""
+    return {"target": name, "ssh": r.host, "dest": s.dest, "release_dir": s.release_dir,
+            "current": s.current, "mode": s.mode, "server_changes": adopt.server_changes(s),
+            "entry": entry, "adopted": adopted, "dry_run": dry_run, "ok": True}  # fmt: skip
 
 
 def _say(s: adopt.Survey, r: control.Remote) -> None:
@@ -93,6 +107,7 @@ def adopt_(
         ),
     ] = False,
     yes: safety.ApplyYesOpt = False,
+    as_json: AdoptJson = False,
 ) -> None:
     """Adopt a release copied onto a server by hand (scp, rsync).
 
@@ -102,6 +117,8 @@ def adopt_(
     reaching it - and records it in `uqs deploy history`."""
     root = repo_root()
     try:
+        if do_it:  # before the server is reached
+            safety.json_needs_yes(as_json, yes, "adopt it")
         declared = targets.read(root) if targets.declaration_path(root).is_file() else {}
         if name in declared:
             raise UqsError(
@@ -117,17 +134,16 @@ def adopt_(
         survey = adopt.survey(r, release, launch_python, launch_env_file)
     except UqsError as exc:
         _die(exc)
-    _say(survey, r)
+    if not as_json:
+        _say(survey, r)
     refused = adopt.problems(survey)
     if refused:
         _die(UqsError("cannot adopt: " + "; ".join(refused)))
     entry = adopt.block(survey, r)
-    console.print("  target       would save:")
-    console.print(
-        "\n".join(f"    {ln}" for ln in target_file.render(("targets", name), entry).splitlines()),
-        markup=False,
-        highlight=False,
-    )
+    if not as_json:
+        console.print("  target       would save:")
+        rendered = target_file.render(("targets", name), entry).splitlines()
+        console.print("\n".join(f"    {ln}" for ln in rendered), markup=False, highlight=False)
     words = [name, "--ssh", ssh, "--dest", dest]
     for flag, value in (("--remote-user", remote_user), ("--release-dir", release),
                         ("--launch-python", launch_python),
@@ -140,6 +156,8 @@ def adopt_(
     except DeployError as exc:
         _die(UqsError(str(exc)))
     if not do_it:
+        if as_json:
+            return emit(_document(name, r, survey, entry, dry_run=True))
         console.print(dry_run_note("with --apply to adopt it"))
         return
     try:
@@ -156,14 +174,17 @@ def adopt_(
             _die(exc)
     try:
         adopt.apply(r, survey)
-        done = target_changes.add(
-            root, name, entry, command, kind=target_changelog.ADOPTED, check=_reach
-        )
+        with console.capture() if as_json else contextlib.nullcontext():  # the reach's line
+            done = target_changes.add(
+                root, name, entry, command, kind=target_changelog.ADOPTED, check=_reach
+            )
     except (UqsError, DeployError) as exc:
         moved = " - the server WAS changed: current is linked" if changes else ""
         _die(UqsError(f"{exc}{moved}"))
     current = survey.release_name or os.path.basename(str(survey.current).rstrip("/"))
     history.record_adopted(root, name, r.host, r.dest, r.remote_user, current)
+    if as_json:
+        return emit(_document(name, r, survey, entry, dry_run=False, adopted=current))
     number = len(target_changelog.read_log(root))
     console.print(
         f"[green]✓[/] adopted {current} as target {name} in {done.path} "

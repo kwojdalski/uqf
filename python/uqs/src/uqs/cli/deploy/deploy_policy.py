@@ -38,6 +38,27 @@ def bypasses(names: list[str] | None, reason: str | None) -> dict[str, str | Non
     return {name.replace("-", "_"): given.get(name) for name in overrides.SKIPS}
 
 
+def confirm_keep(cfgs: list, *, yes: bool, as_json: bool, dry_run: bool) -> None:
+    """Ask before a push whose `keep` (--keep, or a TARGET's) removes old releases once it
+    is current (#3088 item 4): the same irreversible deletion `deploy prune` asks before.
+    Asked once, before any server is reached; `--yes` does not ask, and --json without it
+    is refused, as on every command that asks. A no refuses the push, changing nothing."""
+    pruning = [c for c in cfgs if c.keep is not None]
+    if dry_run or yes or not pruning:
+        return
+    where = ", ".join(f"{c.target or c.ssh}:{c.dest} (keep {c.keep})" for c in pruning)
+    try:
+        safety.json_needs_yes(as_json, yes, "remove old releases after the push")
+        if safety.ask(
+            "A removed release cannot be brought back. After the push is current, remove "
+            f"all but the newest releases on {where}?"
+        ):
+            return
+    except UqsError as exc:  # no terminal to ask on: refused before any server is reached
+        raise DeployError("confirm", str(exc)) from None
+    raise DeployError("confirm", "not confirmed - nothing was changed")
+
+
 ExpectedSha256 = Annotated[
     str | None,
     typer.Option(

@@ -134,7 +134,7 @@ def seed(
         _die(exc)
     if as_json:
         emit({"ok": True, "from_runtime": from_runtime, "on_conflict": on_conflict,
-              "applied": apply, "report": report})  # fmt: skip
+              "applied": apply, "dry_run": not apply, "report": report})  # fmt: skip
         return
     console.print(report, markup=False, highlight=False)
     if not apply:

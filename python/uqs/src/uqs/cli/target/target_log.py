@@ -15,6 +15,7 @@ import typer
 from rich.table import Table
 
 from uqs.cli.common import completion
+from uqs.cli.common.concepts import limit_opt
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, ReadOnly
 from uqs.cli.common.shared import ExportOpt, InteractiveOpt, _die, _export, _show, console
@@ -42,6 +43,9 @@ def _about(entry: dict, name: str) -> bool:
     )
 
 
+_LogLimitOpt = limit_opt("The most recent N changes")
+
+
 @target_app.command("log", cls=ReadOnly)
 def log_(
     name: Annotated[
@@ -53,7 +57,7 @@ def log_(
             autocompletion=completion.targets,
         ),
     ] = None,
-    limit: Annotated[int, typer.Option("--limit", min=1, help="The most recent N changes")] = 20,
+    limit: _LogLimitOpt = 20,
     export: ExportOpt = None,
     sort: SortOpt = None,
     reverse: ReverseOpt = False,

@@ -79,8 +79,13 @@ EXCLUDED: dict[str, str] = {
 #: Options only a terminal can use, by spelling: never a tool's parameter.
 #: Under "*" on every command; else on the command named.
 TERMINAL_ONLY: dict[str, frozenset[str]] = {
-    # a stream until Ctrl-C, and a table to browse with keys (`-i`)
-    "*": frozenset({"follow", "stop_on_exit", "interactive"}),
+    # a stream until Ctrl-C, and a table to browse with keys (`-i`) - and `--every`, which
+    # re-reads only that browser (#3088 item 33)
+    "*": frozenset({"follow", "stop_on_exit", "interactive", "every"}),
+    # filters only the --follow stream, which the CLI refuses it without (#3088 item 33)
+    **dict.fromkeys(
+        ("start", "restart", "job backfill", "job attachment add"), frozenset({"level"})
+    ),
     # multitail is a terminal UI, and --subscribe streams until Ctrl-C
     "logs": frozenset({"multitail", "stream", "pane_columns", "show_command", "subscribe"}),
     # how a result prints on a terminal: --json prints it as data

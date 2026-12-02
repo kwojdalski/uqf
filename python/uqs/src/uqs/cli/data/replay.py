@@ -209,7 +209,7 @@ def replay(
         _show(plan)
     if not apply:
         if as_json:
-            emit({"ok": True, **doc})
+            emit({"ok": True, **doc, "dry_run": True})
             return
         console.print(f"would start: {line}", markup=False, highlight=False)
         console.print(dry_run_note("with --apply"))
@@ -230,7 +230,7 @@ def replay(
         for said in (result.stdout, result.stderr):
             if said:
                 typer.echo(said.rstrip("\n"), err=True)  # stdout is the document's
-        emit({**doc, "ok": result.returncode == 0, "applied": True,
+        emit({**doc, "ok": result.returncode == 0, "applied": True, "dry_run": False,
               "exit_code": result.returncode})  # fmt: skip
     raise typer.Exit(code=result.returncode)
 

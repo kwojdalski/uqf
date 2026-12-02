@@ -124,7 +124,7 @@ CASES: dict[str, tuple[list[str], str]] = {
     "job receiver stop": (["job", "receiver", "stop", "--attachment", "nosuch", "-n"], "stopped"),
     # #2695: the planned start lines, and a refusal - both offline, neither starts anything
     "start": (["start", "-n"], "start_lines"),
-    "restart": (["restart", "nosuchproc1", "-n"], "no process nosuchproc1"),
+    "restart": (["restart", "nosuchproc1", "-n"], "no process 'nosuchproc1'"),
     "job backfill": (
         ["job", "backfill", "w", "--from", "2024-01-01", "--to", "2024-01-02"],
         "source_version",
@@ -156,11 +156,11 @@ CASES: dict[str, tuple[list[str], str]] = {
     ),
     # #1731: every reporting command
     "status": (["status", "--columns", "nosuch"], "unknown summary column"),
-    "graph": (["graph", "nosuchproc", "--offline"], "no process nosuchproc in this runtime"),
+    "graph": (["graph", "nosuchproc", "--offline"], "no process 'nosuchproc' in this runtime"),
     "query": (["query"], "--json needs an expression"),
-    "schema": (["schema", "nosuchproc", "trade"], "no process nosuchproc in this runtime"),
+    "schema": (["schema", "nosuchproc", "trade"], "no process 'nosuchproc' in this runtime"),
     "logs": (["logs", "--follow"], "--follow does not apply"),
-    "config show": (["config", "show", "nosuchproc"], "no process nosuchproc"),
+    "config show": (["config", "show", "nosuchproc"], "no process 'nosuchproc'"),
     "job gaps": (["job", "gaps", "crypto_markout", "--from", "bad", "--to", "2024-01-02"], "bad"),
     "job preview": (["job", "preview", "nosuch-x"], "is not a streaming job name"),
     "job check": (
@@ -197,7 +197,7 @@ CASES: dict[str, tuple[list[str], str]] = {
         ["setup", "odbc", "status", "--odbc-home", "/nonexistent-1731"],
         "cannot read",
     ),
-    "deploy check": (["deploy", "check", "--profile", "nosuch"], "unknown profile"),
+    "deploy check": (["deploy", "check", "--profile", "nosuch"], "no profile 'nosuch'"),
     "deploy history": (["deploy", "history", "nosuch-server-1731"], "deployments"),
     "target check": (["target", "check", "nosuch"], "no target or deployed server"),
     "target tunnel plan": (["target", "tunnel", "plan", "nosuch"], "no target or deployed server"),
@@ -220,8 +220,22 @@ CASES: dict[str, tuple[list[str], str]] = {
         ["target", "config", "push", "nosuch-2002", "/nonexistent/x", "--yes"],
         "no such file or folder",
     ),
+    # the stops and connector verbs that gained --json (#3088 item 41)
+    "stop": (["stop", "nosuchproc"], "no process 'nosuchproc'"),
+    "connector start": (["connector", "start", "nosuch"], "no connector 'nosuch'"),
+    "connector stop": (["connector", "stop", "nosuch"], "no connector 'nosuch'"),
+    "connector restart": (["connector", "restart", "nosuch"], "no connector 'nosuch'"),
+    "job remove": (["job", "remove", "nosuch_job_x", "--yes"], "0 job files match"),
+    "job checkpoint remove": (
+        ["job", "checkpoint", "remove", "nosuch_worker", "--yes"],
+        "no backfill process runs worker",
+    ),
+    "target remove": (["target", "remove", "nosuch-3088", "--yes"], "no target 'nosuch-3088'"),
+    "target adopt": (["target", "adopt", "x", "--ssh", "h", "--dest", "rel"], "absolute path"),
+    # a stop with no running backfill to stop (#3088 item 3)
+    "job runs stop": (["job", "runs", "stop", "nosuch", "--attachment", "nosuch"], "nosuch"),
     # one unit of a job (#2798): a name that is no job, refused before torq.sh
-    "job run": (["job", "run", "nosuch", "--once"], "is not a job"),
+    "job run": (["job", "run", "nosuch", "--once"], "no job 'nosuch'"),
     # no entries under this test's own attachments directory (#2987)
     "cron list": (["cron", "list"], "entries"),
 }

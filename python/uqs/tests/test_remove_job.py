@@ -909,3 +909,30 @@ def test_a_removal_that_breaks_regeneration_exits_nonzero(tree, monkeypatch):
     assert result.exit_code == 1, result.output
     assert "removed pulse" in result.output
     assert not (tree / "src/etl/streaming/pulse.q").exists()
+
+
+def test_json_without_yes_is_refused_and_removes_nothing(tree, monkeypatch, terminal):
+    """#3088 item 41: job remove printed text only; --json is one document and never asks."""
+    import json
+
+    from typer.testing import CliRunner
+
+    from uqs import cli
+    from uqs.cli.job import remove as remove_cli
+
+    write.apply_plan(jobs.streaming_job("pulse", [], "pulse", "px:float"), tree)
+    monkeypatch.setattr(remove_cli, "_paths", lambda: type("P", (), {"repo_root": tree})())
+    monkeypatch.setattr(remove_cli, "report_regeneration", lambda root: True)
+    runner = CliRunner()
+    planned = json.loads(runner.invoke(cli.app, ["job", "remove", "pulse", "-n", "--json"]).stdout)
+    assert planned["dry_run"] is True and "src/etl/streaming/pulse.q" in planned["deletes"]
+    argv = ["job", "remove", "pulse", "--json"]
+    monkeypatch.setattr("sys.argv", ["uqs", *argv])  # json_requested reads it
+    refused = runner.invoke(cli.app, argv, input="y\n")
+    doc = json.loads(refused.stdout)
+    assert refused.exit_code == 1 and "add --yes to remove the job" in doc["error"]
+    assert (tree / "src/etl/streaming/pulse.q").is_file(), "nothing was removed"
+    done = runner.invoke(cli.app, [*argv, "--yes"])
+    doc = json.loads(done.stdout)
+    assert done.exit_code == 0 and (doc["job"], doc["dry_run"], doc["ok"]) == ("pulse", False, True)
+    assert not (tree / "src/etl/streaming/pulse.q").exists()

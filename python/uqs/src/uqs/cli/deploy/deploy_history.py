@@ -10,6 +10,7 @@ import typer
 from rich.table import Table
 
 from uqs.cli.common import completion
+from uqs.cli.common.concepts import limit_opt
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ReadOnly
 from uqs.cli.common.shared import ExportOpt, InteractiveOpt, _die, _export, _show, console
@@ -27,6 +28,9 @@ HistoryJson = json_opt(
 _KEYS = ("at", "target", "ssh", "dest", "release", "profile", "status", "stage")
 
 
+_HistoryLimitOpt = limit_opt("Most recent N")
+
+
 @deploy_app.command("history", cls=ReadOnly)
 def deploy_history(
     target: Annotated[
@@ -38,7 +42,7 @@ def deploy_history(
             autocompletion=completion.targets,
         ),
     ] = None,
-    limit: Annotated[int, typer.Option("--limit", min=1, help="Most recent N")] = 20,
+    limit: _HistoryLimitOpt = 20,
     export: ExportOpt = None,
     sort: SortOpt = None,
     reverse: ReverseOpt = False,

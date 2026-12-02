@@ -24,10 +24,20 @@ from rich.table import Table
 
 from uqs import activity_export, activity_log, paths, timerange
 from uqs.cli.common.choices import ChoiceOpt
+from uqs.cli.common.concepts import limit_opt
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.range_options import DateOpt, LastOpt, RangeFromOpt, RangeToOpt
 from uqs.cli.common.safety import Effect, ReadOnly, marked
-from uqs.cli.common.shared import ExportOpt, InteractiveOpt, _die, _export, _show, app, console
+from uqs.cli.common.shared import (
+    ExportOpt,
+    InteractiveOpt,
+    _die,
+    _export,
+    _show,
+    app,
+    console,
+    log,
+)
 from uqs.cli.common.sorting import ReverseOpt, SortOpt, _sorted_items
 from uqs.paths import UqsError
 
@@ -145,12 +155,27 @@ def _read(
         with activity_log.open_readonly(path) as conn:
             return path, activity_log.select(conn, q, max_limit=max_limit), activity_log.drops(conn)
     except FileNotFoundError as exc:
+        if db is None:  # nothing written yet is an empty result, as `uqs logs` (#3088 item 35)
+            log.info("no activity history yet at {} - the frontend API writes it", path)
+            return path, [], []
         raise UqsError(
             f"{exc} - the frontend API writes it once UQF_FRONTEND_STACK_ROOT or "
             "UQF_FRONTEND_ACTIVITY_DB is set; --db names another file"
         ) from None
     except sqlite3.Error as exc:
         raise UqsError(f"cannot read the activity history at {path}: {exc}") from None
+
+
+#: refused, never clamped in silence (#2469)
+_ListLimitOpt = limit_opt(
+    f"The most recent N events, at most {activity_log.MAX_LIMIT} - "
+    "`uqs activity export` takes more",
+    most=activity_log.MAX_LIMIT,
+)
+_ExportLimitOpt = limit_opt(
+    f"At most N events, the most recent - up to {activity_log.EXPORT_MAX}",
+    most=activity_log.EXPORT_MAX,
+)
 
 
 @activity_app.command("list", cls=ReadOnly)
@@ -166,16 +191,7 @@ def list_(
     outcome: OutcomeOpt = None,
     recorded_by: RecordedByOpt = None,
     level: LevelOpt = None,
-    limit: Annotated[
-        int,
-        typer.Option(
-            "--limit",
-            min=1,
-            max=activity_log.MAX_LIMIT,  # refused, never clamped in silence (#2469)
-            help=f"The most recent N events, at most {activity_log.MAX_LIMIT} - "
-            "`uqs activity export` takes more",
-        ),
-    ] = activity_log.DEFAULT_LIMIT,
+    limit: _ListLimitOpt = activity_log.DEFAULT_LIMIT,
     db: DbOpt = None,
     export: ExportOpt = None,
     sort: SortOpt = None,
@@ -256,15 +272,7 @@ def export_(
     outcome: OutcomeOpt = None,
     recorded_by: RecordedByOpt = None,
     level: LevelOpt = None,
-    limit: Annotated[
-        int,
-        typer.Option(
-            "--limit",
-            min=1,
-            max=activity_log.EXPORT_MAX,
-            help=f"At most N events, the most recent - up to {activity_log.EXPORT_MAX}",
-        ),
-    ] = activity_log.EXPORT_DEFAULT,
+    limit: _ExportLimitOpt = activity_log.EXPORT_DEFAULT,
     db: DbOpt = None,
     output: Annotated[
         Path | None, typer.Option("--output", "-o", help="Write it to this file, not stdout")

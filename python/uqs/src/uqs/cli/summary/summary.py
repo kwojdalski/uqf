@@ -30,13 +30,18 @@ from uqs.cli.common.shared import (
     console,
     log,
 )
-from uqs.cli.common.vocabulary import EVERY_DEFAULT, EveryOpt, duration
+from uqs.cli.common.vocabulary import (
+    EVERY_DEFAULT,
+    EveryOpt,
+    duration,
+    every_needs_interactive,
+)
 from uqs.cli.summary.summary_actions import process_actions
 from uqs.cli.summary.summary_columns import presets_help, resolve_columns, resolve_sort_column
 from uqs.cli.summary.summary_table import gather, record, render
 from uqs.interpreter import interpreter_status
 from uqs.model import dependencies, profiles
-from uqs.paths import UqsError
+from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import deployment, listing, probe, startup
 from uqs.stack import env as stack_env
 from uqs.stack import procs as stack_procs
@@ -227,6 +232,8 @@ def summary(
     stack that simply has nothing to report. Debug also prints how long each
     process took to load - see stack/startup.py for how that is measured.
     """
+    if refused := every_needs_interactive(ctx, interactive):
+        _die(UqsUsageError(refused))
     chosen = resolve_columns(columns)
     sort_column = resolve_sort_column(sort)
     # The columns whose data has to be gathered: those shown, and the one

@@ -178,15 +178,21 @@ def test_cli_declining_installs_nothing(sidecar: Path, cli_repo: Path, terminal)
     assert not (cli_repo / SOURCE_DIR / "acme.q").exists()
 
 
-def test_cli_keeps_conflicts_unless_told(sidecar: Path, cli_repo: Path) -> None:
+def test_cli_yes_answers_the_replace_question_yes(sidecar: Path, cli_repo: Path) -> None:
+    """#3088 item 40: --yes answered "Replace it?" no, so uqs-mcp's confirm=true kept
+    every differing file without a word. --yes is yes, as on every other command."""
     dest = cli_repo / STREAM_DIR / "acme_spread.q"
     dest.write_text("/ the tree's own version\n")
     code, out = _run(str(sidecar), "--copy", "--yes")
     assert code == 0, out
-    assert dest.read_text() == "/ the tree's own version\n"
+    assert dest.read_text() == STREAM
     assert (cli_repo / SOURCE_DIR / "acme.q").is_file()
 
-    code, out = _run(str(sidecar), "--copy", "--yes", "--overwrite")
+
+def test_cli_overwrite_replaces_without_asking_each(sidecar: Path, cli_repo: Path, terminal):
+    dest = cli_repo / STREAM_DIR / "acme_spread.q"
+    dest.write_text("/ the tree's own version\n")
+    code, out = _run(str(sidecar), "--copy", "--overwrite", stdin="y\n")
     assert code == 0, out
     assert dest.read_text() == STREAM
 

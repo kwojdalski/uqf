@@ -232,7 +232,8 @@ def _listening(port: int) -> bool:
 def _expected(
     profile: str, base_port: int | None, procs: list[str] | None = None
 ) -> tuple[dict[str, int], set[str]]:
-    resolved = profiles.resolve([profile])
+    # comma-separated, as `uqs start --profile` takes it (#3088 item 39)
+    resolved = profiles.resolve([p.strip() for p in profile.split(",") if p.strip()])
     names = resolved + tuple(p for p in dict.fromkeys(procs or ()) if p not in resolved)
     # A one-shot process exits once started; waiting for it to answer would
     # fail every deployment of a profile that starts one.

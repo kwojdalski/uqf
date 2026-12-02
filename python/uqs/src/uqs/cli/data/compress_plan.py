@@ -22,6 +22,7 @@ rules every confirms-on-server command follows (cli/common/target_confirm.py).
 
 from __future__ import annotations
 
+import datetime as dt
 import functools
 import getpass
 import os
@@ -82,17 +83,24 @@ def scope_given(
     )  # fmt: skip
 
 
+def _midnight(day: dt.date) -> dt.datetime:
+    return dt.datetime.combine(day, dt.time(), dt.UTC)
+
+
 def plan_and_apply(sc: stack_compress.Scope, *, apply: bool, yes: bool, as_json: bool) -> None:
     """The plan; with `apply`, after asking, the run."""
     paths = _paths()
     doc = stack_compress.survey(paths, sc)
-    days = None if sc.days is None else [None if d is None else d.isoformat() for d in sc.days]
+    first, last = sc.days or (None, None)
     doc.update(
         hdb=str(paths.hdb_dir),
         process=stack_compress.PROCESS,
         scope={
             "tables": list(sc.tables), "older_than_days": sc.older_days,
-            "days": days, "change": dict(sc.change),
+            # the documented form of a range, [from, to), not [first, last] (#3088 item 37)
+            "range_from": None if first is None else _midnight(first),
+            "range_to": None if last is None else _midnight(last + dt.timedelta(days=1)),
+            "change": dict(sc.change),
         },
     )  # fmt: skip
     if not as_json:
@@ -351,7 +359,7 @@ def finish(doc: dict[str, Any], result: dict | None, *, as_json: bool, applied: 
     """The outcome, and exit 1 when a partition failed."""
     failed = (result or {}).get("failed")
     if as_json:
-        emit({"ok": failed is None, **doc, "result": result})
+        emit({"ok": failed is None, **doc, "dry_run": not applied, "result": result})
     elif failed:
         console.print(f"[red]FAILED[/] at {failed['partition']}: {failed['error']}")
     elif result is not None:

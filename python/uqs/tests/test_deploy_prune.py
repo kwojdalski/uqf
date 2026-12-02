@@ -297,3 +297,46 @@ def test_a_prune_whose_lock_was_broken_while_it_asked_removes_nothing(dest):
         prune.prune(cfg, LocalRemote(), keep=0, confirm=broken_then_yes)
     assert _left(dest) == before
     assert (dest / "deploy.lock" / "owner").read_text().startswith("2026-10-08 push NEW")
+
+
+# ------------------------------------- `deploy push --keep` asks (#3088 item 4)
+
+
+def _push_keep(monkeypatch, *extra: str, answer: str = ""):
+    """`deploy push ... --keep 1` with the deploy itself replaced: what it would deploy is
+    recorded, so a refusal can be seen to reach no server."""
+    from uqs.cli.deploy import deploy
+
+    pushed: list[object] = []
+    monkeypatch.setattr(deploy.inspection, "refuse_push", lambda *a, **k: None)
+    monkeypatch.setattr(deploy.driver, "deploy", lambda cfg, *a, **k: pushed.append(cfg) or 0)
+    argv = ["deploy", "push", "dist/uqf-x.tar.gz", "--ssh", "h", "--dest", "/opt/uqf",
+            "--profile", "essential", "--keep", "1", *extra]  # fmt: skip
+    monkeypatch.setattr("sys.argv", ["uqs", *argv])  # json_requested reads it
+    return CliRunner().invoke(cli.app, argv, input=answer), pushed
+
+
+def test_push_keep_without_a_terminal_is_refused_naming_yes(monkeypatch):
+    r, pushed = _push_keep(monkeypatch)
+    assert r.exit_code == 1 and pushed == [], r.output
+
+
+@pytest.mark.parametrize(("answer", "code", "deployed"), [("y\n", 0, 1), ("n\n", 1, 0)])
+def test_push_keep_asks_before_any_server_is_reached(monkeypatch, terminal, answer, code, deployed):
+    r, pushed = _push_keep(monkeypatch, answer=answer)
+    assert "remove all but the newest releases on h:/opt/uqf (keep 1)" in r.output
+    assert r.exit_code == code and len(pushed) == deployed, r.output
+
+
+def test_push_keep_json_without_yes_is_refused_and_yes_does_not_ask(monkeypatch, terminal):
+    r, pushed = _push_keep(monkeypatch, "--json", answer="y\n")
+    doc = json.loads(r.stdout)
+    assert r.exit_code == 1 and doc["ok"] is False and pushed == [], r.output
+    assert "--json cannot ask for confirmation: add --yes" in doc["error"]
+    r, pushed = _push_keep(monkeypatch, "--yes")
+    assert r.exit_code == 0 and len(pushed) == 1 and "remove all" not in r.output, r.output
+
+
+def test_a_push_dry_run_with_keep_does_not_ask(monkeypatch):
+    r, pushed = _push_keep(monkeypatch, "--dry-run")
+    assert r.exit_code == 0 and len(pushed) == 1, r.output

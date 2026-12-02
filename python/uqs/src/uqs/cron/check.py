@@ -24,7 +24,7 @@ from typing import Any
 
 from uqs.cron import schedule
 from uqs.cron.entries import Entry
-from uqs.paths import UqsError
+from uqs.paths import UqsError, no_such
 
 BACKFILL = ("job", "backfill")
 RUN = ("job", "run")
@@ -67,7 +67,7 @@ def refuse_unschedulable(
     job = parsed.job or ""
     row = next((r for r in rows if job in (r["job"], str(r.get("procname", "")))), None)
     if row is None:
-        raise UqsError(f"{job} is not a job (`uqs job list` names them)")
+        raise UqsError(no_such("job", job, "`uqs job list` names them"))
     kind = row["kind"]
     if kind == "reaction":
         raise UqsError(

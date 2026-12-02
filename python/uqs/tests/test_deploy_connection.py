@@ -136,7 +136,7 @@ def test_status_with_no_target_and_no_deployment_is_refused(root, monkeypatch, l
 def test_an_unknown_target_is_refused_naming_the_known_ones(root, monkeypatch, log_text):
     r, seen = _run(monkeypatch, "status", ["prod-z"])
     assert r.exit_code == 1 and not seen
-    assert "no target or deployed server prod-z" in log_text() and "prod-a" in log_text()
+    assert "no target or deployed server 'prod-z'" in log_text() and "prod-a" in log_text()
 
 
 def test_the_connection_flags_read_the_same_wherever_they_are_accepted():

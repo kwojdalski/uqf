@@ -130,7 +130,7 @@ def test_a_dqe_metatable_on_a_table_the_runtime_lacks_is_left_out(monkeypatch):
 def test_a_subset_runtime_starts_only_the_profiles_it_declares():
     crypto = _paths("crypto")
     assert set(crypto.runtime_declaration.profiles) == {"crypto", "essential"}
-    with pytest.raises(UqsError, match="fx are not declared for the crypto runtime"):
+    with pytest.raises(UqsError, match="no profile 'fx' in the crypto runtime"):
         runtime_profiles.refuse_undeclared(crypto, ["fx"])
 
 

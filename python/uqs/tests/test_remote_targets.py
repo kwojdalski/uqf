@@ -239,7 +239,8 @@ def test_check_names_the_running_release(server):
 def test_an_unknown_target_lists_the_declared_ones(server):
     with pytest.raises(
         UqsError,
-        match="no target or deployed server nope - .*declares: bare, down, uat; `uqs target list`",
+        match="no target or deployed server 'nope' - `uqs target list` names them "
+        ".*declares: bare, down, uat",
     ):
         control.remote_for("nope", Path("."))
 

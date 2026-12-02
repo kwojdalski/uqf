@@ -177,7 +177,7 @@ def _document(r) -> dict:
 
 
 def test_a_two_target_push_is_one_document_with_a_row_each(pushed):
-    r = _uqs("deploy", "push", "x.tar.gz", "a", "b", "--json")
+    r = _uqs("deploy", "push", "x.tar.gz", "a", "b", "--json", "--yes")
     assert r.exit_code == 0, r.output
     doc = _document(r)
     assert doc["ok"] is True
@@ -191,8 +191,10 @@ def test_a_two_target_push_is_one_document_with_a_row_each(pushed):
 def test_a_dry_run_is_one_document_with_its_plan_and_note_on_stderr(pushed):
     r = _uqs("deploy", "push", "x.tar.gz", "a", "--dry-run", "--json")
     assert r.exit_code == 0, r.output
-    (row,) = _document(r)["deployments"]
+    doc = _document(r)
+    (row,) = doc["deployments"]
     assert row["status"] == "planned"
+    assert doc["dry_run"] is True, "the one dry-run marker every document carries (#3088 item 36)"
     assert "PLAN for deploy@a" in r.stderr and "dry run" in r.stderr.lower()
 
 
@@ -208,7 +210,7 @@ def test_a_push_that_registers_a_target_is_one_document(pushed, root):
 
 def test_a_push_refused_part_way_names_what_it_pushed(pushed, monkeypatch):
     pushed.append("b")
-    argv = ["deploy", "push", "x.tar.gz", "a", "b", "--json"]
+    argv = ["deploy", "push", "x.tar.gz", "a", "b", "--json", "--yes"]
     # a refusal's document reads --json off the command line (json_requested)
     monkeypatch.setattr("sys.argv", ["uqs", *argv])
     r = _uqs(*argv)
@@ -219,7 +221,7 @@ def test_a_push_refused_part_way_names_what_it_pushed(pushed, monkeypatch):
 
 
 def test_without_json_a_push_prints_text(pushed):
-    r = _uqs("deploy", "push", "x.tar.gz", "a")
+    r = _uqs("deploy", "push", "x.tar.gz", "a", "--yes")
     assert r.exit_code == 0, r.output
     assert r.stdout.startswith(
         "deployed release 20261008T000000Z-0123456789ab to deploy@a:/srv/uqf"
@@ -262,8 +264,8 @@ def test_an_unknown_target_is_one_refusal_exiting_1(root, argv, log_text, monkey
     r = _uqs(*argv)
     said = r.output + log_text()
     assert r.exit_code == 1, said
-    declared = f"{root / targets.DECLARATION} declares: a, b; `uqs target list` names them"
-    assert re.search(r"no target( or deployed server)? nosuch - ", said), said
+    declared = f"`uqs target list` names them ({root / targets.DECLARATION} declares: a, b)"
+    assert re.search(r"no target( or deployed server)? 'nosuch' - ", said), said
     assert declared in said, said
 
 

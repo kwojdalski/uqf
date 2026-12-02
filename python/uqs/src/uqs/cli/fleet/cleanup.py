@@ -146,6 +146,11 @@ def clean(
         console.print(dry_run_note())
 
 
+CheckpointJson = json_opt(
+    '{"job", "checkpoint": its path, or null when it had none, "dry_run", "ok"}'
+)
+
+
 @checkpoint_app.command("remove", cls=needs_pipelines(_CHECKPOINT, ChangesState))
 def remove_checkpoint(
     worker: Annotated[
@@ -161,6 +166,7 @@ def remove_checkpoint(
         typer.Option("--dry-run", "-n", help="Name the checkpoint that would go; delete nothing"),
     ] = False,
     yes: YesOpt = False,
+    as_json: CheckpointJson = False,
 ) -> None:
     """Delete a bounded worker's checkpoint, so its next run starts at --from.
 
@@ -173,6 +179,8 @@ def remove_checkpoint(
     e.g. `uqs job checkpoint remove demo_deals_backfill`
     """
     try:
+        if not dry_run:
+            safety.json_needs_yes(as_json, yes, "delete the checkpoint")
         if not dry_run and not yes:
             planned = stack_backfill.clear_checkpoint(_paths(), worker, True)
             if planned is not None:
@@ -183,6 +191,9 @@ def remove_checkpoint(
         path = stack_backfill.clear_checkpoint(_paths(), worker, dry_run)
     except UqsError as exc:
         _die(exc)
+    if as_json:
+        emit({"job": worker, "checkpoint": path, "dry_run": dry_run, "ok": True})
+        return
     if path is None:
         console.print(f"{worker} has no checkpoint - nothing to clear", markup=False)
     elif dry_run:

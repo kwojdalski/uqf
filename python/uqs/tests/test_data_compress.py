@@ -405,7 +405,8 @@ def test_the_json_document_carries_the_plan(cli):
     assert doc["scope"] == {
         "tables": ["market_data"],
         "older_than_days": 7,
-        "days": None,
+        "range_from": None,
+        "range_to": None,
         "change": {},
     }
     assert {"policies", "held", "partitions", "sample", "disk", "totals"} <= set(doc)
@@ -551,3 +552,15 @@ def test_the_report_takes_no_plan_option_and_the_plan_no_hdb(cli):
 def test_a_one_off_algorithm_reaches_the_plan(cli, monkeypatch):
     sc = _scope_of(cli, monkeypatch, "--algo", "qipc", "--gzip-level", "0")
     assert dict(sc.change) == {"calgo": 1, "clevel": 0}
+
+
+def test_the_scope_names_its_range_as_every_document_does(cli):
+    """#3088 item 37: the scope said `days: [first, last]`, both included, where every
+    document names a range `range_from`/`range_to`, the end excluded."""
+    run, *_ = cli
+    argv = ("--json", "--table", "market_data", "--from", "2026-10-20", "--to", "2026-10-22")
+    scope = json.loads(run(*argv).stdout)["scope"]
+    assert (scope["range_from"], scope["range_to"]) == (
+        "2026-10-20T00:00:00+00:00", "2026-10-22T00:00:00+00:00",
+    )  # fmt: skip
+    assert "days" not in scope

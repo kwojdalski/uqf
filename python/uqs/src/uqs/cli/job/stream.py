@@ -15,7 +15,7 @@ from rich.table import Table
 
 from uqs import timerange
 from uqs.cli.common import completion
-from uqs.cli.common.concepts import job_arg
+from uqs.cli.common.concepts import job_arg, limit_opt
 from uqs.cli.common.json_out import Verbatim, emit, json_opt
 from uqs.cli.common.pipelines import needs_pipelines
 from uqs.cli.common.range_options import DateOpt, LastOpt, RangeFromOpt, RangeToOpt
@@ -61,6 +61,9 @@ PreviewJson = json_opt(
 _JobOpt = job_arg("A polling feed - a streaming job that declares poll", completion.streaming_jobs)
 
 
+_PreviewLimitOpt = limit_opt("Show at most N rows of each table", most=1000)
+
+
 @job_app.command(
     "preview",
     rich_help_panel=JOB_OPERATIONS_PANEL,
@@ -68,10 +71,7 @@ _JobOpt = job_arg("A polling feed - a streaming job that declares poll", complet
 )
 def preview(
     job: _JobOpt,
-    sample: Annotated[
-        int,
-        typer.Option("--limit", min=1, max=1000, help="Show at most N rows of each table"),
-    ] = 5,
+    sample: _PreviewLimitOpt = 5,
     trace: Annotated[
         bool,
         typer.Option(

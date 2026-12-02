@@ -133,3 +133,17 @@ ComponentArg = Annotated[
         autocompletion=completion.choices(*COMPONENTS),
     ),
 ]
+
+
+def limit_opt(help: str, *, most: int | None = None, show_default: bool = True) -> Any:  # noqa: A002
+    """`--limit N`, how many records to show, validated one way on every command (#3088
+    item 50): at least 1, and at most `most` where there is a cap. A count out of range is
+    a usage error, never clamped in silence or refused later by what reads it."""
+    option = typer.Option("--limit", min=1, max=most, help=help, show_default=show_default)
+    return Annotated[int, option]
+
+
+def lines_opt(help: str) -> Any:  # noqa: A002
+    """`--lines/-l N`, how many lines of a log to show, validated one way (#3088 item 50):
+    0 or more - 0 shows none of the history, a negative count is a usage error."""
+    return Annotated[int, typer.Option("--lines", "-l", min=0, help=help)]

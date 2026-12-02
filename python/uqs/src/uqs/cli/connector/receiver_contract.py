@@ -94,7 +94,9 @@ ApproveJson = json_opt(
 )
 
 
-_AttachOpt = attach_opt(
+#: Each command's own name for its --attachment: under `from __future__ import annotations`
+#: a name bound twice is read when the command is registered, the second for both (#3088 item 49).
+_ApproveAttachOpt = attach_opt(
     "The saved, verified attachment whose HDB it may write",
     required=True,
 )
@@ -116,7 +118,7 @@ def approve(
             metavar="FILE", help="The contract file `uqs job attachment contract export` wrote"
         ),
     ],
-    attach: _AttachOpt,
+    attach: _ApproveAttachOpt,
     conflict: _ConflictOpt = None,
     max_rows: Annotated[
         int, typer.Option("--max-message-rows", help="The most rows one message may carry")
@@ -162,7 +164,7 @@ def approve(
         console.print(dry_run_note())
 
 
-_AttachOpt = attach_opt(
+_ListAttachOpt = attach_opt(
     "The attachment whose approvals to list",
     required=True,
 )
@@ -171,7 +173,7 @@ ListJson = json_opt('{"contracts": [{contract, binding, path}]}, in the order th
 
 @contract_app.command("list", cls=ReadOnly)
 def list_(
-    attach: _AttachOpt,
+    attach: _ListAttachOpt,
     export: ExportOpt = None,
     sort: SortOpt = None,
     reverse: ReverseOpt = False,

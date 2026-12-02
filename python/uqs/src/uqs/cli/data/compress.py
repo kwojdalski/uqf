@@ -27,6 +27,7 @@ import typer
 from rich.table import Table
 
 from uqs.cli.common import completion, safety
+from uqs.cli.common.concepts import limit_opt
 from uqs.cli.common.json_out import Verbatim, emit, json_opt
 from uqs.cli.common.range_options import DateOpt, DayFromOpt, DayLastOpt, DayToOpt
 from uqs.cli.common.safety import ConfirmsOnServer
@@ -133,6 +134,9 @@ def _print_report(r: dict[str, Any], hdb: str) -> None:
     )
 
 
+_LimitOpt = limit_opt("Show at most N of the largest uncompressed partitions")
+
+
 @data_app.command("compress", cls=ConfirmsOnServer)
 def compress(
     table: Annotated[
@@ -185,12 +189,7 @@ def compress(
             "are unsorted or lack their sort.csv attribute; changes nothing",
         ),
     ] = False,
-    limit: Annotated[
-        int,
-        typer.Option(
-            "--limit", min=1, help="Show at most N of the largest uncompressed partitions"
-        ),
-    ] = DEFAULT_LIMIT,
+    limit: _LimitOpt = DEFAULT_LIMIT,
     hdb: HdbOpt = None,
     attach: AttachOpt = None,
     sort_csv: Annotated[

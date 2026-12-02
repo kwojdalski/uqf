@@ -18,7 +18,6 @@ from typer.testing import CliRunner
 
 from uqs import cli
 from uqs.attach import backfill, backfill_owner, backfill_run, backfill_stop
-from uqs.cli.common.shared import EXIT_STOPPED
 from uqs.generated import q_facts
 from uqs.paths import UqsError
 
@@ -113,7 +112,7 @@ def test_a_worker_that_honours_the_file_exits_and_is_reported_stopped(run, state
     proc = run(HONOURS)
     _claim(monkeypatch, proc.pid)
     result = _stop("--timeout", "20")
-    assert result.exit_code == EXIT_STOPPED, result.output
+    assert result.exit_code == 0, f"a stop that worked is a success (#3088 item 3): {result.output}"
     assert "stopped at a window boundary" in result.output
     assert proc.wait(timeout=5) == q_facts.STOP_EXIT_CODE, "it exited by itself, not by a signal"
     assert not backfill_run.stop_file_for(state, WORKER, proc.pid).exists()
@@ -133,10 +132,25 @@ def test_kill_escalates_and_stops_a_worker_that_ignores_it(run, state, monkeypat
     proc = run(IGNORES)
     _claim(monkeypatch, proc.pid)
     result = _stop("--timeout", "0.3", "--kill")
-    assert result.exit_code == EXIT_STOPPED, result.output
+    assert result.exit_code == 0, result.output
     assert "killed" in result.output
     assert proc.wait(timeout=5) < 0, "ended by a signal"
     assert not backfill_run.stop_file_for(state, WORKER, proc.pid).exists()
+
+
+def test_json_is_one_document_whose_ok_tracks_the_exit_code(run, state, monkeypatch):
+    """#3088 item 3: the stop's --json, so uqs-mcp gets a document, `ok` true exactly at exit 0."""
+    import json
+
+    proc = run(IGNORES)
+    _claim(monkeypatch, proc.pid)
+    still = _stop("--timeout", "0.3", "--json")
+    doc = json.loads(still.stdout)
+    assert still.exit_code == 1 and doc["ok"] is False and doc["state"] == "running", doc
+    killed = _stop("--timeout", "0.3", "--kill", "--json")
+    doc = json.loads(killed.stdout)
+    assert killed.exit_code == 0 and doc["ok"] is True and doc["state"] == "killed", doc
+    assert (doc["job"], doc["attachment"], doc["pid"]) == (WORKER, "pb-uat", proc.pid)
 
 
 def test_kill_does_not_signal_a_worker_that_stops_in_time(tmp_path):
