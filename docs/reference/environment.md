@@ -155,6 +155,7 @@ directions.
 | `UQF_BENCH_GROUPS` | `.qpipe.source.q_benchmark.settings` (`sidecars/kdbx_vs_peachq/q_benchmark.q`) | no | all four: a comma-separated subset of `core,storage,ipc,framework` |
 | `UQF_BENCH_INTERPRETERS` | `.qpipe.source.q_benchmark.settings` (`sidecars/kdbx_vs_peachq/q_benchmark.q`) | no | the interpreters found on this machine: the path of a csv of `name,path,kind,version` naming the q interpreters to time; `kind` is `kdbx` or `peachq` |
 | `UQF_BENCH_MAX_SIZE` | `.qpipe.source.q_benchmark.settings` (`sidecars/kdbx_vs_peachq/q_benchmark.q`) | no | 10000000: the largest size, in rows, a benchmark run may name; a larger one is refused |
+| `UQF_PAGERDUTY_DRY_RUN` | `.qpipe.job.pagerduty.dry_run` (`sidecars/pagerduty/pagerduty.q`) | no | false: the pagerduty bundle posts to PagerDuty and needs `UQF_SOURCE_CRED_PAGERDUTY`. `1`, `true`, `yes` or `on` records each event it would send in `pagerduty_event` (status `dry_run`) and posts nothing, with no key needed |
 
 <!-- END GENERATED environment-read -->
 <!-- panache-ignore-format-end -->
