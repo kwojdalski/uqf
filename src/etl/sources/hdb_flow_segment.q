@@ -92,14 +92,24 @@
         .qpipe.source.hdb_flow_segment.books[h;win,fit])}
 
 / What the HDB runs for complete_through: the newest and the furthest of the newest date partition that holds rows of the table, as one row, or
-/ none. Self-contained, because it runs on the HDB.
+/ none. Self-contained, because it runs on the HDB. Newest date first, one date at a time, and it stops at the first that holds rows: the old
+/ aggregate by date read `time` and `horizon` of EVERY partition to keep the last (#3102).
 / @param tbl the markout table's name
 / @return a table of latest, furthest: one row, none when the table has no rows
 / @eg type .qpipe.source.hdb_flow_segment.newest_rows  ->  100h
 .qpipe.source.hdb_flow_segment.newest_rows:{[tbl]
-    d:0!?[tbl;();(enlist `date)!enlist `date;`latest`furthest`n!((max;`time);(max;`horizon);(count;`i))];  / not a query: runs on the HDB inside the lambda complete_through sends through .qetl.source.ipc_call, which logs it
-    d:select latest, furthest from d where n>0;
-    select from d where i=(count d)-1}
+    ds:desc distinct @[{.Q.PV};::;()];
+    / a table held in memory, not an HDB's: no partitions to walk, the aggregate by date is the whole table
+    if[0=count ds;
+        d:0!?[tbl;();(enlist `date)!enlist `date;`latest`furthest`n!((max;`time);(max;`horizon);(count;`i))];  / not a query: runs on the HDB inside the lambda complete_through sends through .qetl.source.ipc_call, which logs it
+        d:select latest, furthest from d where n>0;
+        :select from d where i=(count d)-1];
+    i:0;
+    while[i<count ds;
+        r:?[tbl;enlist (=;`date;ds i);0b;`latest`furthest`n!((max;`time);(max;`horizon);(count;`i))];  / not a query: runs on the HDB inside the lambda complete_through sends through .qetl.source.ipc_call, which logs it
+        if[0<first r`n; :select latest, furthest from r];
+        i+:1];
+    ([] latest:`timestamp$(); furthest:`timespan$())}
 
 / How far the table's markouts are all there: a trade's rows are written once its furthest horizon has passed, so everything stamped before the
 / newest row's time less the furthest horizon is complete. Read from the newest partition that holds ROWS of the table: the markout job runs on
