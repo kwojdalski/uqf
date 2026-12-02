@@ -36,9 +36,12 @@
     book:.qf.exec.bench_input[m;`book];
     if[0=count book; :.qf.exec.bench_finish[`reversion;t;.qf.exec.bench_null t]];
     price:`float$t`price;
-    costs:{[t;book;max_age;price;h]
-        mid:(.qf.exec.bench_asof[t;book;enlist `sym;(t`time)+h;enlist `mid;max_age])`mid;
-        .qf.exec.bench_cost[t`side;price;mid]}[t;book;q`max_age;price] each horizons;
+    / ONE as-of lookup over every (horizon, trade) pair, horizon-major, then cut back into one column per
+    / horizon: the lookup sorts and joins the whole book, and was paid once per horizon (#3102 item 33)
+    n:count t;
+    pairs:t raze (count horizons)#enlist til n;
+    mid:(.qf.exec.bench_asof[pairs;book;enlist `sym;raze (t`time)+/:horizons;enlist `mid;q`max_age])`mid;
+    costs:{[t;price;mid] .qf.exec.bench_cost[t`side;price;mid]}[t;price;] each $[n; n cut mid; (count horizons)#enlist `float$()];
     curves:flip costs;
     whole:where all each not null curves;
     v:(count t)#0n;

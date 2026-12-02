@@ -108,11 +108,16 @@
 / note the latest `time` dropped (#1372; none counts as latest, #1384).
 / @private
 .qetl.job.stream.record:{[job;t;x]
-    r:$[job in key .qetl.job.stream.carry_log; .qetl.job.stream.carry_log job; (`recording;0;();0Np)];
+    if[not job in key .qetl.job.stream.carry_log; .qetl.job.stream.carry_log[job]:(`recording;0;();0Np)];
+    / the scalar slots only (0 1 3): holding the whole entry would keep a second reference
+    / to the recorded list, and the append below would copy it (#3102 item 53)
+    m:.qetl.job.stream.carry_log[job;0 1 3];
     d:$[0=count x; 0Np; `time in cols x; max x`time; 0Wp];
-    if[(r 0) in `full`restored_full; .qetl.job.stream.carry_log[job]:(r 0;r 1;();max (r 3;d)); :()];
-    if[.qetl.job.stream.carry_cap[job]<n:r[1]+count x; .qetl.job.stream.carry_log[job]:($[`restored=r 0; `restored_full; `full];n;();max (r 3;d)); :()];
-    .qetl.job.stream.carry_log[job]:(r 0;n;r[2],enlist (t;x);r 3);
+    if[(m 0) in `full`restored_full; .qetl.job.stream.carry_log[job]:(m 0;m 1;();max (m 2;d)); :()];
+    if[.qetl.job.stream.carry_cap[job]<n:m[1]+count x; .qetl.job.stream.carry_log[job]:($[`restored=m 0; `restored_full; `full];n;();max (m 2;d)); :()];
+    / appended in place: rebuilding the entry copied the whole list per batch
+    .[`.qetl.job.stream.carry_log;(job;2);,;enlist (t;x)];
+    .[`.qetl.job.stream.carry_log;(job;1);:;n];
     }
 
 / Private: set the carried state from its snapshot, then apply again the

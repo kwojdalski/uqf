@@ -1487,6 +1487,7 @@ qetl.variant,evaluate,function,6,names tob max_age syms times clocks
 qetl.variant,flat,function,2,name slice
 qetl.variant,key_of,function,1,x
 qetl.variant,live,function,6,names buffer max_age syms times clocks
+qetl.variant,live_with,function,7,slicer names buffer max_age syms times clocks
 qetl.variant,long,function,1,res
 qetl.variant,mapped_groups,function,1,plan
 qetl.variant,plan,function,2,names max_age
@@ -1718,6 +1719,7 @@ qf.mkt,cross_book_chain_at_one_size,function,3,syms books size
 qf.mkt,cross_book_chain_at_sizes,function,4,syms books sizes sides
 qf.mkt,cross_decomp,function,2,avail_syms sym
 qf.mkt,cross_ref_price_at,function,4,quotes sym as_of ref_size
+qf.mkt,cross_ref_prices_at,function,4,quotes sym times ref_size
 qf.mkt,cross_size_at_price,function,5,quotes sym as_of book_side price_limit
 qf.mkt,crossed_top,function,1,x
 qf.mkt,cumulative_trade_flow,function,1,tape

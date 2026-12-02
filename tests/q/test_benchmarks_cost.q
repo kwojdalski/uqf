@@ -28,6 +28,17 @@
     s:.qf.exec.curve_shape[0D00:00:01 0D00:00:10;12000 1000f];
     .qunit.assertEquals[(s`peak;s`end);12000 1000f;"the curve functions are the ones used"]};
 
+/ #3102 item 33: one lookup over every (horizon, trade) pair keeps each trade on its own horizons.
+.qt.qf.exec.benchmarks_cost.test_reversion_of_many_trades_stays_aligned_per_trade_and_horizon:{[t]
+    / mids 1.0 at 1s, 0.5 at 10s, 2.0 at 96s, 4.0 at 105s. A buy at 1.1 at second 0 pays 1e4*0.1/1.0 = 1000 at 1s and
+    / 1e4*0.6/0.5 = 12000 at 10s; the same buy at second 95 sees 96s and 105s: 1e4*(1.1-2)/2 = -4500 and 1e4*(1.1-4)/4 = -7250.
+    m:enlist[`book]!enlist .qt.qf.exec.benchmarks.book[1 10 96 105;1.0 0.5 2.0 4.0];
+    two:.qt.qf.exec.benchmarks.trade[0;1.1;1e6;1],.qt.qf.exec.benchmarks.trade[95;1.1;1e6;1];
+    .qt.support.assertApprox[.qf.exec.bench_reversion[two;m;`horizons`stat!(0D00:00:01 0D00:00:10;`end)];12000 -7250f;1e-9;"each trade's last horizon is its own"];
+    .qt.support.assertApprox[.qf.exec.bench_reversion[two;m;`horizons`stat!(0D00:00:01 0D00:00:10;`peak)];12000 -7250f;1e-9;"and so is its peak"];
+    .qt.support.assertApprox[.qf.exec.bench_reversion[reverse two;m;`horizons`stat!(0D00:00:10 0D00:00:01;`end)];-7250 12000f;1e-9;"in whatever order the trades and horizons come"];
+    .qunit.assertEquals[count .qf.exec.bench_reversion[0#two;m;`horizons`stat!(0D00:00:01 0D00:00:10;`end)];0;"no trades, no values"]};
+
 .qt.qf.exec.benchmarks_cost.test_reversion_is_null_when_any_horizon_is_unpriced:{[t]
     / a book at 1s only: the 10s horizon is 9 seconds past it, stale at the default 5 seconds
     m:enlist[`book]!enlist .qt.qf.exec.benchmarks.book[enlist 1;enlist 1.0];

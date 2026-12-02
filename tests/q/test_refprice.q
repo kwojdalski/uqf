@@ -66,6 +66,26 @@
 / The rows of a definition over a range, from a buffer.
 .qt.qetl.refprice.over:{[name;b;from_t;to_t] .qetl.refprice.rows[name;.qetl.refprice.memory b;from_t;to_t]}
 
+/ ---------------------------------------------------------------- one slice per reader
+
+/ #3102 item 48: a reader arranges its buffer once for all the variant calls it is asked, and never serves one reader's
+/ slice to another.
+.qt.qetl.refprice.test_a_reader_remembers_its_slice_and_another_reader_does_not_inherit_it:{[t]
+    t0:2026.09.17D10:00:00;
+    one:.qt.qetl.refprice.books ((`a;t0;1.0;2.0);(`b;t0+0D00:00:01;1.5;2.5));
+    two:.qt.qetl.refprice.books enlist (`a;t0;7.0;8.0);
+    args:{(enlist `best_top;0D00:00:10;enlist `BTC;enlist x)};
+    call:{[r;a] ((r`variants) . a)`best_top};
+    ra:.qetl.refprice.memory one;
+    first_call:call[ra;args t0+0D00:00:05];
+    again:call[ra;args t0+0D00:00:05];
+    rb:.qetl.refprice.memory two;
+    other:call[rb;args t0+0D00:00:05];
+    .qunit.assertEquals[again~first_call;1b;"the second call on a reader reads the same slice"];
+    .qunit.assertEquals[first_call~call[.qetl.refprice.memory one;args t0+0D00:00:05];1b;"and a fresh reader over the same buffer agrees"];
+    .qunit.assertEquals[other~first_call;0b;"a reader over another buffer is not served the first reader's slice"];
+    .qunit.assertEquals[call[ra;args t0+0D00:00:05]~first_call;1b;"and the first still answers after, from a slice it rebuilds"]};
+
 / ---------------------------------------------------------------- coverage, refused at declaration
 
 .qt.qetl.refprice.test_a_gap_in_the_week_is_refused_by_name:{[t]

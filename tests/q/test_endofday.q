@@ -671,3 +671,15 @@
 .qt.qetl.job.stream.endofday.test_a_transport_that_declares_recovery_off_is_quiet:{[t]
     e:.qt.qetl.job.stream.endofday.start_with {[tr] (`earlier_days`plant_day`has_log _ tr),enlist[`recovery]!enlist 0b};
     .qunit.assertEquals[any e[;2] like "*restart across an end of day*";0b;"declared, so not an error"]};
+
+/ #3102 item 53: recording appends in place, and the entry keeps its shape across batches.
+.qt.qetl.job.stream.endofday.test_recording_batches_keeps_each_in_order_and_counts_rows:{[t]
+    .qt.qetl.job.stream.endofday.capped2[0b];
+    .qetl.job.stream.carry_log:(enlist `eod_cap2) _ .qetl.job.stream.carry_log;
+    {.qetl.job.stream.record[`eod_cap2;`eodx_t;([] time:enlist 2026.01.01D00:00:00+x; v:enlist 1f*x)]} each 0 1;
+    r:.qetl.job.stream.carry_log`eod_cap2;
+    .qetl.job.stream.carry_log:(enlist `eod_cap2) _ .qetl.job.stream.carry_log;
+    .qunit.assertEquals[r 0;`recording;"still recording"];
+    .qunit.assertEquals[r 1;2;"rows are counted"];
+    .qunit.assertEquals[raze {(x 1)`v} each r 2;0 1f;"batches are kept, in arrival order"];
+    .qunit.assertEquals[r 3;0Np;"and nothing was dropped, so no latest"]};

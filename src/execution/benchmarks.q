@@ -425,8 +425,10 @@
 / @return a symbol vector
 / @private
 .qf.exec.bench_group_key:{[parts]
-    texts:{{$[10h=type x; x; string x]} each x} each parts;
-    `$"|" sv' flip texts};
+    / a typed column is stringed whole - the same text per cell as stringing each cell - and the
+    / columns are joined with "|" column-wise, not one row at a time (#3102 item 29)
+    texts:{$[0h=type x; {$[10h=type x; x; string x]} each x; string x]} each parts;
+    `$(,'/) {x,'"|"}'[-1_texts],enlist last texts};
 
 / The value stored under each queried key, null for a key that is not there. A dictionary index does the same on
 / KDB-X but PeachQ hands back a neighbour's value for a key it has not got, so a lookup that must be null for a
@@ -476,12 +478,15 @@
     usable:((not null tape`time) and (not null tape`price)) and (not null tape`size) and (`float$tape`size)>0f;
     order:iasc tape`time;
     order:order where usable order;
-    groups:distinct q_key;
+    / each key's rows found by one grouping of the tape, not one scan of it per key (#3102 item 29)
+    tg:group tape_key order;
+    qg:group q_key;
+    ks:key qg;
     i:0;
-    do[count groups;
-        k:groups i;
-        rows:order where (tape_key order)=k;
-        qi:where q_key=k;
+    do[count ks;
+        k:ks i;
+        rows:$[k in key tg; order tg k; `long$()];
+        qi:qg k;
         if[count rows;
             r:.qf.exec.bench_peer_slice[(tape`time) rows;`float$(tape`price) rows;`float$(tape`size) rows;q_time qi;window];
             vwap[qi]:r 0;
