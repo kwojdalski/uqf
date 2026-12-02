@@ -235,7 +235,9 @@
     ac:last o;
     at:times-def`offset;
     limit:$[`spec~def`stale; max_age; def`stale];
-    srcs:.qetl.mapped.keys_for[o;tob;distinct syms live];
+    / the runs are found once: the sources a sym has, and the runs the as-of search then bisects (#3102)
+    rn:.qetl.mapped.runs[o;tob;distinct syms live];
+    srcs:ks#rn;
     if[not `all~def`venues; srcs:srcs where (srcs ks 1) in def`venues];
     grp:group srcs ks 0;
     sp:(key grp)!(srcs ks 1) each value grp;
@@ -247,7 +249,7 @@
         back:(f ac)-limit;
         f:f,'([] oldest:?[back>f ac; -0Wp; back]);
         books:.qetl.mapped.with_pointers[o;tob;(key def`match) except ks]];
-    j:.qetl.mapped.asof_where[o;books;f;(def`needs) except .qetl.mapped.nested;def`match];
+    j:.qetl.mapped.asof_in[o;books;f;(def`needs) except .qetl.mapped.nested;def`match;rn];
     j where (not null j`quoted) & limit>=(j ac)-j`quoted}
 
 / A variant's combine over the books it matched: returned twice, `same`, from books on the target's OWN clock, and
@@ -273,7 +275,9 @@
         fn:(first .qetl.reference.combine_specs def`combine)`fn;
         comb:fn[;;;def`params]];
     same:select from rows where clock=target;
-    `same`any!(comb[same`tid;same;n];comb[rows`tid;rows;n])}
+    / every book on its target's own clock: `any` IS `same`, so the combine runs once (#3102)
+    sm:comb[same`tid;same;n];
+    `same`any!(sm;$[(count same)=count rows; sm; comb[rows`tid;rows;n]])}
 
 / The price of each instant under a variant, from a top-of-book table.
 / .

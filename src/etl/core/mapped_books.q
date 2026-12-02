@@ -298,6 +298,13 @@
 / @throws error naming a column the table lacks (a condition's pointer included), or a probe set without oldest
 / @eg .qetl.mapped.asof_where[`sym`source`source_time;.qetl.mapped.arrange[`sym`source`source_time;([] sym:2#`a; source:2#`x; source_time:2026.09.17D10:00:00 2026.09.17D10:00:03; bid:1 0n; ask:2 3f; clock:2#`venue; ok_rid:0 0)];([] sym:enlist `a; source:enlist `x; source_time:enlist 2026.09.17D10:00:05; oldest:enlist 2026.09.17D10:00:00);`symbol$();enlist[`ok]!enlist 1b]`bid  ->  enlist 1f
 .qetl.mapped.asof_where:{[order;tob;probes;extra;match]
+    .qetl.mapped.asof_in[order;tob;probes;extra;match;::]}
+
+/ Private: asof_where over runs the caller has already found - `rn`, what `runs` returns for a set of first-key values that
+/ includes every probe's - or (::) to find them here. A caller that needed the runs for something else (reference_variant's
+/ `chosen` reads the sources a sym has) passes them on, so the galloping is done once per call (#3102).
+/ @private
+.qetl.mapped.asof_in:{[order;tob;probes;extra;match;rn]
     o:.qetl.mapped.order_of order;
     ks:-1_o;
     ac:last o;
@@ -311,7 +318,7 @@
     none:probes,'flip (`quoted,carry)!enlist[n#0Np],{[tob;n;c] n#first 0#tob c}[tob;n] each carry;
     if[(0=n) or 0=count tob; :none];
     if[count cond; if[not `oldest in cols probes; '"mapped: a match on ",(", " sv string cond)," needs the probes' oldest: how far back a row may be"]];
-    r:.qetl.mapped.runs[o;tob;distinct probes first ks];
+    r:$[(::)~rn; .qetl.mapped.runs[o;tob;distinct probes first ks]; rn];
     if[count kmatch; r:r where {[r;m;k] ok:(count r)#1b; i:0; while[i<count k; ok:ok & .qetl.mapped.test[r k i;m k i]; i+:1]; ok}[r;match;kmatch]];
     / each probe's run: [lo;hi) of its keys, empty when the table has none
     run:(ks xkey r) ks#probes;
