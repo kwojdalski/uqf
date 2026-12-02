@@ -1,7 +1,8 @@
 """The console log highlighter: loguru markup for one message (#2048).
 
 Shared by every coloured console sink - `uqs logs`, `start -f`, and through
-them a `job backfill --trace` run's query lines (core.py's _make_kv_format).
+them a `job backfill --trace` run's query lines (core.py's _make_kv_format) -
+and, through `pieces`, the CLI console's own coloring (cli/common/highlighter.py).
 
 One pass over the message, quote-aware, producing (text, colour) pieces that
 are joined back into exactly the message: the highlighter only ever ADDS
@@ -325,8 +326,9 @@ def _element(msg: str, i: int, pieces: _Pieces) -> tuple[int, str] | None:
     return m.end(), kind
 
 
-def _pieces(msg: str) -> list[tuple[str, str | None]]:
-    pieces = _Pieces()
+def pieces(msg: str) -> list[tuple[str, str | None]]:
+    """`msg` as (text, loguru colour or None) pieces; the CLI console reuses it (#3118)."""
+    out = _Pieces()
     i = 0
     n = len(msg)
     while i < n:
@@ -334,21 +336,21 @@ def _pieces(msg: str) -> list[tuple[str, str | None]]:
         if ch == '"':
             m = _QUOTED_RE.match(msg, i)
             if m:
-                pieces.add(m.group(0))
+                out.add(m.group(0))
                 i = m.end()
                 continue
         elif ch == "`":
             prev = msg[i - 1] if i else ""
             m = _CODE_SPAN_RE.match(msg, i)
             if m and not (prev.isalnum() or prev in "_`"):
-                pieces.add(m.group(0))
+                out.add(m.group(0))
                 i = m.end()
                 continue
-            i = _symbols(msg, i, pieces)
+            i = _symbols(msg, i, out)
             continue
         elif ch == "=":
-            pieces.add(ch)
-            i = _value(msg, i + 1, pieces)
+            out.add(ch)
+            i = _value(msg, i + 1, out)
             continue
         else:
             m = _WORD_RE.match(msg, i)
@@ -358,15 +360,15 @@ def _pieces(msg: str) -> list[tuple[str, str | None]]:
                 core = word.rstrip(".:")
                 strong = _strong_kind(core) if core else None
                 if strong:
-                    pieces.add(core, strong[1])
-                    pieces.add(word[len(core) :])
+                    out.add(core, strong[1])
+                    out.add(word[len(core) :])
                 else:
-                    pieces.add(word)
+                    out.add(word)
                 i = m.end()
                 continue
-        pieces.add(ch)
+        out.add(ch)
         i += 1
-    return pieces.items
+    return out.items
 
 
 def highlight(msg: str, *, followed_by_tag: bool = False) -> str:
@@ -383,7 +385,7 @@ def highlight(msg: str, *, followed_by_tag: bool = False) -> str:
     message (`<level>{message}</level>` does), which changes what a trailing
     backslash means to loguru.
     """
-    items = _pieces(msg)
+    items = pieces(msg)
     out: list[str] = []
     for index, (text, colour) in enumerate(items):
         last = index == len(items) - 1
