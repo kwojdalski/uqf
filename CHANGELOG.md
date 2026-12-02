@@ -2,6 +2,67 @@
 
 Daily stable snapshots of this repository. Newest first.
 
+## stable/2026-12-02
+
+**Overview.** This release:
+
+- speeds up markouts and the paths that feed them, after a hunt that found 54
+  bugs, and makes live markouts publish at a feed stop as the backfill does;
+- fixes every finding of a new lock audit, including an end-of-day deadlock;
+- makes much of the API consistent across q, the ETL, the CLI and MCP;
+- adds a PagerDuty sidecar, an interactive architecture diagram, hover text on
+  every diagram, and one coloring rule for CLI output.
+
+**Changes by area**
+
+- **Markouts and order-book features (#3102):**
+  - Correctness:
+    - six HDB twins sent `exec` to a partitioned table, which KDB-X refuses;
+    - full-amount FX ladders were priced additively;
+    - book imbalance came out null on shallow books;
+    - an expiring live event now publishes the horizons it can answer.
+  - Speed, each with output checked identical:
+    - t0 priced once per fill;
+    - each live tick reads only its own legs;
+    - `replace` windows with no rows append;
+    - cross markouts 10×;
+    - vectorized sweeps, top of book and feature paths (#3104, #3109, #3121).
+- **Locks (#3106):**
+  - `lock-auditor` agent (#3107).
+  - End of day reloads after its exclusive hold.
+  - `data replay` and `data check --apply` hold the root.
+  - Every reload holds the root.
+  - A child process can adopt its parent's hold.
+  - Each refusal names its lock kind.
+  - A release removes only the caller's own lock.
+  - The lock runners share one parameter order (#3121).
+- **API consistency (#3088):**
+  - q:
+    - scalar formulas refuse a side other than ±1;
+    - argument order and parameter names aligned;
+    - US spelling.
+  - ETL: one wording for refusals and lookups.
+  - CLI and MCP:
+    - `job runs stop` exits 0;
+    - `deploy push --keep` asks first;
+    - `ok` tracks the exit code;
+    - `--json` and `dry_run` on every state change;
+    - one wording for unknown-name refusals (#3121).
+  - Column renames that need data migrations are left open.
+- **CLI output:** one coloring rule, the log highlighter's. It resolved 69
+  inconsistencies in the attached backfill plan and in related output (#3119).
+- **Sidecars:** `pagerduty` sends Events API v2 triggers and resolves from
+  declared rules, with dedup, retries, storm collapse and a dry run (#3103).
+- **Docs:**
+  - README rewritten as a concise landing page (#3110), with a containment
+    diagram that badges each layer's parts (#3112, #3113).
+  - Hover text and links on every diagram on the docs site (#3115, #3117).
+  - The end-of-day `.Q.gc` guide removed.
+  - The Pages deploy waits for its artifact (#3120).
+
+**Files changed:** 365 files changed, 7035 insertions(+), 2636 deletions(-),
+over 138 commits.
+
 ## stable/2026-12-01
 
 **Overview.** This release adds order-level execution data on crypto: a FIX
