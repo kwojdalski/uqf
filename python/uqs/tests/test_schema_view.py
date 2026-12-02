@@ -76,7 +76,7 @@ def test_resolve_port_refuses_an_unknown_process_and_says_where_the_real_ones_ar
     # from nothing - and the message has to be actionable: it names the typo
     # and the command that lists the real names, as every command does (#1885).
     paths = stack_paths.default_paths()
-    with pytest.raises(UqsError, match="no process rbd1 in this runtime") as exc:
+    with pytest.raises(UqsError, match="no process 'rbd1' in this runtime") as exc:
         schema_view.resolve_port(paths, "rbd1", 6050)
     assert "`uqs process list`" in str(exc.value)
 

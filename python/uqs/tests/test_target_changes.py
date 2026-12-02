@@ -217,7 +217,10 @@ def test_add_appends_a_block_and_a_remove_takes_it_away_again(declared):
         (["add", "uat", "--ssh", "h", "--dest", "/d"], "target uat is already declared"),
         (["add", "Bad", "--ssh", "h", "--dest", "/d"], "target name 'Bad'"),
         (["rename", "prod", "uat"], "target uat is already declared"),
-        (["remove", "nope"], "no target nope - .*declares: prod, uat; `uqs target list`"),
+        (
+            ["remove", "nope"],
+            "no target 'nope' - `uqs target list` names them .*declares: prod, uat",
+        ),
         (["unset", "prod", "jobs"], "target prod sets no jobs"),
     ],
 )  # fmt: skip

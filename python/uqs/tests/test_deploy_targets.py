@@ -88,7 +88,7 @@ def test_the_files_values_are_checked_like_flags(root):
         ('[targets.a]\nssh = "h"\ndest = "/d"\nprofile = "p"\nartifact = "x"\n', "a",
          "unknown setting.*artifact"),
         ('[targets.a]\nssh = "h"\nprofile = "p"\n', "a", "target a sets no dest"),
-        ('[targets.a]\nssh = "h"\ndest = "/d"\nprofile = "p"\n', "b", "no target b.*declares: a"),
+        ('[targets.a]\nssh = "h"\ndest = "/d"\nprofile = "p"\n', "b", "no target 'b'.*declares: a"),
         ("not toml [", "a", "not TOML"),
         ('[server]\nssh = "h"\n', "a", r"declare targets as \[targets.<name>\]"),
     ],

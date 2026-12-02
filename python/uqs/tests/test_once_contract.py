@@ -379,10 +379,10 @@ def test_the_refusal_says_why_and_how_to_get_a_fresh_unit(monkeypatch):
 @pytest.mark.parametrize(
     ("argv", "says"),
     [
-        (["all", "--once"], "is not a job"),
-        (["stp1", "--once"], "is not a job"),
-        (["rdb1", "--once"], "is not a job"),
-        (["gateway1", "--once"], "is not a job"),
+        (["all", "--once"], "no job 'all'"),
+        (["stp1", "--once"], "no job 'stp1'"),
+        (["rdb1", "--once"], "no job 'rdb1'"),
+        (["gateway1", "--once"], "no job 'gateway1'"),
         (["demo_deals_feed1", "--once"], "uqs job run demo_deals_feed --once"),
         (["demo_deals_backfill", "--once"], "uqs job backfill demo_deals_backfill"),
     ],

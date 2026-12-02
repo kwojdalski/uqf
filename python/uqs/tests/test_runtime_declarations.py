@@ -211,8 +211,8 @@ def test_a_profile_its_runtime_does_not_declare_is_refused_naming_its_own():
     torq = stack_paths.paths_for_root(Path("/repo"), "torq")
     with pytest.raises(
         UqsError,
-        match="profile\\(s\\) fx are not declared for the torq runtime - "
-        "its profiles are essential, feed, full, or --runtime uqf",
+        match="no profile 'fx' in the torq runtime - `uqs profile list` names them "
+        "\\(essential, feed, full\\), or --runtime uqf",
     ):
         runtime_profiles.refuse_undeclared(torq, ["essential", "fx"])
     runtime_profiles.refuse_undeclared(torq, ["feed"])

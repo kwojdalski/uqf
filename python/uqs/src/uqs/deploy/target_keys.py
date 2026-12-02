@@ -13,7 +13,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from uqs import duration
-from uqs.paths import UqsError
+from uqs.paths import UqsError, no_such
 
 #: Keys a target file held before #1888 -> what each is now. Refused when a
 #: file still holds one, naming the new key (deploy/targets.py): `host` is a q
@@ -43,13 +43,11 @@ def unknown_target(
     (#2124), beside stack.procs.unknown_processes: the names asked for, the
     ones `path` declares and where to list them. `deployed`: the command also
     takes a server a push recorded (`uqs --target HOST`), so it says that too."""
-    names = [names] if isinstance(names, str) else names
     what = "target or deployed server" if deployed else "target"
     known = ", ".join(sorted(declared)) or "none"
     then = "; `uqs deploy history` shows the servers deployed to" if deployed else ""
     return UqsError(
-        f"no {what} {', '.join(names)} - {path} declares: {known}; "
-        f"`uqs target list` names them{then}"
+        no_such(what, names, f"`uqs target list` names them ({path} declares: {known}){then}")
     )
 
 

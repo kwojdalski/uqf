@@ -14,8 +14,10 @@ audit found, in a throwaway data root, since each is about what is (not) there.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 import typer
@@ -129,13 +131,13 @@ def _uqs(env: dict[str, str], *argv: str) -> subprocess.CompletedProcess[str]:
 
 #: A name that names nothing -> what the refusal says.
 UNKNOWN = {
-    "config show": (["config", "show", "nosuch1885"], "no process nosuch1885 in this runtime"),
-    "logs": (["logs", "nosuch1885"], "no process nosuch1885 in this runtime"),
-    "start": (["start", "nosuch1885"], "no process nosuch1885 in this runtime"),
-    "graph": (["graph", "nosuch1885", "--offline"], "no process nosuch1885 in this runtime"),
-    "schema": (["schema", "nosuch1885", "trade"], "no process nosuch1885 in this runtime"),
-    "query": (["query", "nosuch1885", "1+1"], "no process nosuch1885 in this runtime"),
-    "target log": (["target", "log", "nosuch1885"], "no target nosuch1885 - "),
+    "config show": (["config", "show", "nosuch1885"], "no process 'nosuch1885' in this runtime"),
+    "logs": (["logs", "nosuch1885"], "no process 'nosuch1885' in this runtime"),
+    "start": (["start", "nosuch1885"], "no process 'nosuch1885' in this runtime"),
+    "graph": (["graph", "nosuch1885", "--offline"], "no process 'nosuch1885' in this runtime"),
+    "schema": (["schema", "nosuch1885", "trade"], "no process 'nosuch1885' in this runtime"),
+    "query": (["query", "nosuch1885", "1+1"], "no process 'nosuch1885' in this runtime"),
+    "target log": (["target", "log", "nosuch1885"], "no target 'nosuch1885' - "),
     "target check": (["target", "check", "nosuch1885"], "nosuch1885"),
     "job preview": (["job", "preview", "nosuch1885"], "no streaming job 'nosuch1885'"),
     "job runs show": (
@@ -158,10 +160,11 @@ def test_an_unknown_name_exits_1_and_says_so(sandbox, case):
 
 def test_one_message_for_an_unknown_process():
     message = str(stack_procs.unknown_processes("xyz"))
-    assert message == "no process xyz in this runtime - `uqs process list` names them"
+    assert message == "no process 'xyz' in this runtime - `uqs process list` names them"
     two = str(stack_procs.unknown_processes(["a", "b"], "Nothing was started."))
     assert two == (
-        "no processes a, b in this runtime - `uqs process list` names them. Nothing was started."
+        "no processes 'a', 'b' in this runtime - `uqs process list` names them. "
+        "Nothing was started."
     )
 
 
@@ -221,3 +224,29 @@ def test_a_no_and_an_eof_decline_alike(monkeypatch, terminal, answer):
     with pytest.raises(typer.Exit) as declined:
         safety.confirm("Remove these?", yes=False)
     assert declined.value.exit_code == safety.EXIT_DECLINED == 1
+
+
+def test_an_unknown_name_is_refused_one_way_whatever_its_kind():
+    """#3088 item 51: a process, target, profile, connector, attachment and job were
+    refused six ways - `unknown profile(s) x`, `x is not a job`, quoted or not. One:
+    `no <kind> '<name>' - <how to list them>`."""
+    from uqs.attach import config as attach_config
+    from uqs.deploy import target_keys
+    from uqs.model import profiles
+    from uqs.paths import UqsError, no_such
+    from uqs.stack import procs
+
+    assert no_such("job", "x", "`uqs job list` names them") == (
+        "no job 'x' - `uqs job list` names them"
+    )
+    assert no_such("process", ["a", "b"], "L", "in this runtime") == (
+        "no processes 'a', 'b' in this runtime - L"
+    )
+    said = [str(procs.unknown_processes("zz")),
+            str(target_keys.unknown_target("zz", [], Path("t.toml")))]  # fmt: skip
+    for refuse in (lambda: profiles.resolve(["zz"]), lambda: attach_config.load("zz")):
+        with pytest.raises(UqsError) as exc:
+            refuse()
+        said.append(str(exc.value))
+    for text in said:
+        assert re.match(r"no [a-z ]+ 'zz'.* - `uqs [a-z ]+ list` names them", text), text

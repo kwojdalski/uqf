@@ -48,7 +48,7 @@ from uqs.cli.common.safety import ChangesState, DryRunOpt, ReadOnly, dry_run_not
 from uqs.cli.common.shared import _die, _paths, app, console
 from uqs.cli.fleet.stop_options import KillOpt
 from uqs.external.feeds import ExternalFeed, FeedOption, check_options, discover
-from uqs.paths import UqsError, UqsUsageError, repo_root
+from uqs.paths import UqsError, UqsUsageError, no_such, repo_root
 
 connector_app = typer.Typer(
     no_args_is_help=True,
@@ -91,7 +91,8 @@ def _feed(name: str) -> ExternalFeed:
     if name in BROKEN:
         _die(UqsError(BROKEN[name]))
     if name not in FEEDS:
-        _die(UqsError(f"no connector {name!r} - the connectors are {', '.join(FEEDS)}"))
+        listing = f"`uqs connector status` names them ({', '.join(FEEDS)})"
+        _die(UqsError(no_such("connector", name, listing)))
     return FEEDS[name]
 
 

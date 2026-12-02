@@ -446,7 +446,7 @@ def test_a_renamed_process_is_set_under_its_new_name(fake_paths: UqsPaths):
     stack_procs.set_process_config(fake_paths, "discovery1", "procname", "discovery9")
     stack_procs.set_process_config(fake_paths, "discovery9", "g", "1")
     assert stack_procs.get_process_config(fake_paths, "discovery9", resolve=False)["g"] == "1"
-    with pytest.raises(UqsError, match="no process discovery1"):
+    with pytest.raises(UqsError, match="no process 'discovery1'"):
         stack_procs.set_process_config(fake_paths, "discovery1", "g", "0")
     process_unset.unset_process_config(fake_paths, "discovery9", ["g"])
     assert stack_procs.get_process_config(fake_paths, "discovery9", resolve=False)["g"] == "0"
