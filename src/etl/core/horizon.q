@@ -184,6 +184,12 @@
             'who,"'s expire_after must be a timespan longer than the horizon - an event cannot be late before it is due"]];
     d}
 
+/ Private: `ids` with the unique attribute, or as they are where the interpreter refuses
+/ it (PeachQ has no `u# on guids). The attribute only speeds the completed ledger's
+/ membership test (#3102); the answer is the same without it.
+/ @private
+.qetl.job.stream.horizons.unique:{[ids] @[{`u#x};ids;{[ids;e] ids}[ids]]}
+
 / Declare a job that evaluates each event once its horizon has passed.
 / .
 / Installs, in .qpipe.job.<name>: the buffers `pending` (events) and
@@ -252,8 +258,8 @@
     / Plain typed columns, built by update: a symbol id and a symbol reason
     / rather than joined tables and general columns, which PeachQ types
     / differently from KDB-X.
-    / id is `u#: every membership test of a batch is a lookup, not a hash of the whole ledger (#3102)
-    (` sv ns,`completed) set ([] id:`u#`guid$(); at:`timestamp$());
+    / id is `u# where the interpreter allows it (#3102): a membership test is then a lookup
+    (` sv ns,`completed) set ([] id:.qetl.job.stream.horizons.unique `guid$(); at:`timestamp$());
     (` sv ns,`expired) set update expired_at:`timestamp$(), reason:`symbol$() from ev0;
     (` sv ns,`publish) set .qetl.job.stream.unwired name;
     / .z.p, not .proc.cp[]: .u.upd stamps every row with the plant's .z.p, so
@@ -431,7 +437,7 @@
         .qetl.job.stream.horizons.shared.trim[name;now];
         hq set .qetl.job.stream.horizons.retain[d;get hq;earliest-d`lookback]];
     / the ledger is rebuilt only when something has aged out of it
-    if[(`identity in key d) and any (get cq)[`at]<now-d`remember; cq set update `u#id from ((get cq) where (get cq)[`at]>=now-d`remember)];
+    if[(`identity in key d) and any (get cq)[`at]<now-d`remember; cq set update id:.qetl.job.stream.horizons.unique id from ((get cq) where (get cq)[`at]>=now-d`remember)];
     }
 
 \d .
