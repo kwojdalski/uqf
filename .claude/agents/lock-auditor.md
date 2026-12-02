@@ -43,9 +43,9 @@ do not judge anything else.
    - an exclusive taken before claims drain;
    - a lock released in a different order than its nesting.
 2. **Bypass**: a write to an HDB root, `sym` file or partition that does not go
-   through the coordinator (`claim_take`, `exclusive_take` or `exclusively`,
-   `sym_locked` or `sym_locked_for`, and `.qetl.io.locked`), or that goes around
-   the fence `scripts/processes/uqs_hdb_fence.q` puts on TorQ's WDB.
+   through the coordinator (`claim_take`, `exclusive_take` or `locked_within`,
+   `sym_locked` or `sym_locked_within`, and `.qetl.io.locked`), or that goes
+   around the fence `scripts/processes/uqs_hdb_fence.q` puts on TorQ's WDB.
 3. **Divergent mechanics**: two lock sites that do the same job differently:
    - lock file names or locations;
    - the owner record (pid, host, start time, op);

@@ -48,7 +48,7 @@
 / A PROCESS THAT HOLDS A CLAIM TAKES NOTHING ELSE ON THAT ROOT (#3106). Its own claims are not counted against
 / it, which is all "never blocks itself" means: another claim of its own is not held off by the first. But an
 / exclusive taker that is waiting for the first claim to end KEEPS the root lock while it waits, and a second
-/ claim, `locked` or `exclusively` needs that lock to begin: the holder is then waiting on the taker, which
+/ claim, `locked` or `locked_within` needs that lock to begin: the holder is then waiting on the taker, which
 / waits on the holder, until the shorter of their waits runs out and one is refused. So a writer claims every
 / resource it needs in one claim, takes no exclusive hold inside one, and calls nothing that does; nothing in
 / this tree nests today. The sym mutex is the one thing taken inside a claim, because it is a leaf that needs no
@@ -190,7 +190,8 @@
     @[system;"rmdir ",.qetl.job.bounded.state.shell_word[(neg 1+count last "/" vs e)_e]," 2>/dev/null";::];
     1b}
 
-/ Run f . args holding a claim on res, giving it up however f ends.
+/ Run f . args holding a claim on res, giving it up however f ends - waiting up to the writers' wait,
+/ .qetl.io.hdb_lock_wait (claimed_within for another).
 / @param root the HDB root
 / @param res the resources
 / @param f the function
@@ -198,8 +199,19 @@
 / @return what f returns
 / @throws what f throws, after the claim is given up; or the claim's own error after the wait
 / @eg .qetl.io.claimed[`:/tmp/uqf_eg_claims/hdb;`$"trade/2026.01.02";{x+1};enlist 1]  ->  2
-.qetl.io.claimed:{[root;res;f;args]
-    e:.qetl.io.claim_take[root;res;.qetl.io.hdb_lock_wait;.z.i];
+.qetl.io.claimed:{[root;res;f;args] .qetl.io.claimed_within[root;res;.qetl.io.hdb_lock_wait;f;args]}
+
+/ claimed, waiting up to `wait` for the claim.
+/ @param root the HDB root
+/ @param res the resources
+/ @param wait the longest to wait for the claim, a timespan
+/ @param f the function
+/ @param args its arguments, a list
+/ @return what f returns
+/ @throws what f throws, after the claim is given up; or the claim's own error after the wait
+/ @eg .qetl.io.claimed_within[`:/tmp/uqf_eg_claims/hdb;`$"trade/2026.01.02";0D;{x+1};enlist 1]  ->  2
+.qetl.io.claimed_within:{[root;res;wait;f;args]
+    e:.qetl.io.claim_take[root;res;wait;.z.i];
     r:@[{[fa] (1b;(fa 0) . fa 1)};(f;args);{[e] (0b;e)}];
     .qetl.io.claim_give e;
     if[not first r; 'last r];
@@ -255,8 +267,8 @@
 / @param args its arguments, a list
 / @return what f returns
 / @throws what f throws, after the hold is given up; or the hold's own error after the wait
-/ @eg .qetl.io.exclusively[`:/tmp/uqf_eg_claims/hdb;0D;{x+1};enlist 1]  ->  2
-.qetl.io.exclusively:{[root;wait;f;args]
+/ @eg .qetl.io.locked_within[`:/tmp/uqf_eg_claims/hdb;0D;{x+1};enlist 1]  ->  2
+.qetl.io.locked_within:{[root;wait;f;args]
     if[(g:`$.qetl.io.hdb_lock root) in .qetl.io.holding; :f . args];
     .qetl.io.exclusive_take[root;wait;.z.i];
     .qetl.io.holding,:g;
@@ -308,7 +320,7 @@
 / @return what f returns
 / @throws what f throws, after the mutex is given up; or the mutex's error after .qetl.io.hdb_lock_wait
 / @eg .qetl.io.sym_locked[`:/tmp/uqf_eg_claims/hdb;{x+1};enlist 1]  ->  2
-.qetl.io.sym_locked:{[root;f;args] .qetl.io.sym_locked_for[root;.qetl.io.hdb_lock_wait;f;args]}
+.qetl.io.sym_locked:{[root;f;args] .qetl.io.sym_locked_within[root;.qetl.io.hdb_lock_wait;f;args]}
 
 / sym_locked, waiting up to `wait`: for TorQ's savedowns (uqs_hdb_fence.q), which wait longer than a uqf
 / writer before they fail.
@@ -317,7 +329,7 @@
 / @param f the function
 / @param args its arguments, a list
 / @return what f returns
-/ @eg .qetl.io.sym_locked_for[`:/tmp/uqf_eg_claims/hdb;0D;{x+1};enlist 1]  ->  2
-.qetl.io.sym_locked_for:{[root;wait;f;args]
+/ @eg .qetl.io.sym_locked_within[`:/tmp/uqf_eg_claims/hdb;0D;{x+1};enlist 1]  ->  2
+.qetl.io.sym_locked_within:{[root;wait;f;args]
     if[(`$.qetl.io.hdb_lock root) in .qetl.io.holding; :f . args];
-    .qetl.job.bounded.state.with_lock_at[.qetl.io.hdb_sym_lock root;wait;f;args]}
+    .qetl.job.bounded.state.with_lock_within[.qetl.io.hdb_sym_lock root;wait;f;args]}

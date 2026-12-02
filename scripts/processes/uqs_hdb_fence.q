@@ -24,7 +24,7 @@
 / python/uqs/src/uqs/stack/procs.py), with the coordinator's files before it. The sort workers run inside
 / sort1's hold and take nothing.
 
-if[not all `exclusively`sym_locked_for in key `.qetl.io;
+if[not all `locked_within`sym_locked_within in key `.qetl.io;
     '"uqs_hdb_fence: load src/etl/core/backfill_state.q, lock_wait.q, io_hdb.q and io_hdb_claims.q before this file"];
 
 / How long end of day, and a savedown, wait for uqf's maintenance before they fail, loudly. Long: a
@@ -45,7 +45,7 @@ if[not `uqs_endofdaysort in key `.wdb; .wdb.uqs_endofdaysort:.wdb.endofdaysort];
 / @param forcesave whether to save whatever the row count
 / @param tablename the table
 .wdb.savetables:{[dir;pt;forcesave;tablename]
-    .qetl.io.sym_locked_for[.qtorq.fence.root[];.qtorq.fence.wait;.wdb.uqs_savetables;(dir;pt;forcesave;tablename)]}
+    .qetl.io.sym_locked_within[.qtorq.fence.root[];.qtorq.fence.wait;.wdb.uqs_savetables;(dir;pt;forcesave;tablename)]}
 
 / TorQ's .wdb.endofdaysort, holding the HDB root exclusively.
 / @param dir the WDB's directory
@@ -56,5 +56,5 @@ if[not `uqs_endofdaysort in key `.wdb; .wdb.uqs_endofdaysort:.wdb.endofdaysort];
 / @param hdbsettings as TorQ's; its hdbdir is the root held
 / @param mergemethod as TorQ's
 .wdb.endofdaysort:{[dir;pt;tablist;writedownmode;mergelimits;hdbsettings;mergemethod]
-    .qetl.io.exclusively[hdbsettings`hdbdir;.qtorq.fence.wait;.wdb.uqs_endofdaysort;
+    .qetl.io.locked_within[hdbsettings`hdbdir;.qtorq.fence.wait;.wdb.uqs_endofdaysort;
         (dir;pt;tablist;writedownmode;mergelimits;hdbsettings;mergemethod)]}

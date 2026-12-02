@@ -109,7 +109,7 @@
 / Private: run f . args holding the root exclusively (io_hdb_claims.q) - at once when this process already
 / does.
 / @private
-.qetl.io.locked:{[root;f;args] .qetl.io.exclusively[root;.qetl.io.hdb_lock_wait;f;args]}
+.qetl.io.locked:{[root;f;args] .qetl.io.locked_within[root;.qetl.io.hdb_lock_wait;f;args]}
 
 / Partitions written and not yet finished: root, date, table.
 .qetl.io.touched:([] hdb_root:`symbol$(); dt:`date$(); tbl:`symbol$())

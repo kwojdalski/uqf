@@ -100,6 +100,18 @@
     .qunit.assertThrows[.qetl.io.claimed[r;(`$"trade/*");{'"deliberate"};];enlist 1;"deliberate";"the function's error"];
     .qunit.assertEquals[count .qetl.io.claim_entries .qetl.io.hdb_claims r;0;"and nothing is left claimed"]};
 
+.qt.qetl.io.claims.test_claimed_within_waits_as_long_as_it_is_told:{[t]
+    .qt.qetl.io.claims.clear[];
+    r:.qt.qetl.io.claims.root;
+    a:.qetl.io.claim_take[r;(`$"trade/2026.01.02");0D;.qt.qetl.io.claims.other[]];
+    t0:.z.p;
+    got:@[.qetl.io.claimed_within[r;`$"trade/*";0D00:00:00.3;{x};];1;{x}];
+    .qunit.assertTrue[0<count got ss "within 0D00:00:00.300000000";"refused after the wait it was given, not the writers' ten minutes"];
+    .qunit.assertTrue[(.z.p-t0)<0D00:00:05;"and no longer"];
+    .qetl.io.claim_give a;
+    .qunit.assertEquals[.qetl.io.claimed_within[r;`$"trade/*";0D;{x+1};enlist 1];2;"free, it runs the function"];
+    .qunit.assertEquals[count .qetl.io.claim_entries .qetl.io.hdb_claims r;0;"and gives its claim up"]};
+
 / --- exclusive holds -------------------------------------------------------------------------------------
 
 .qt.qetl.io.claims.test_an_exclusive_take_waits_for_live_claims_and_keeps_new_ones_out:{[t]

@@ -339,7 +339,7 @@
     path:.qt.qetl.job.bounded.state.plant_lock[`brk_noowner;.qt.qetl.job.bounded.state.dead_pid;string .z.h];
     system"mkdir -p ",path,".break";
     t0:.z.p;
-    .qunit.assertThrows[.qetl.job.bounded.state.with_lock_at[;0D00:00:01;{x};enlist 1];path;
+    .qunit.assertThrows[.qetl.job.bounded.state.with_lock_within[;0D00:00:01;{x};enlist 1];path;
         "ledger lock: could not take the lock*";"the dead holder's lock cannot be broken, so the wait ends in the refusal"];
     .qunit.assertTrue[(.z.p-t0)<0D00:00:03;"and it gives up at the wait, not never"];
     system"rm -rf ",path,".break";
@@ -366,13 +366,13 @@
 .qt.qetl.job.bounded.state.test_a_lock_taken_for_a_live_process_blocks_a_writer:{[t]
     p:.qetl.job.bounded.state.take_lock_at[.qt.qetl.job.bounded.state.held_for[`for_live];0D;1];
     .qunit.assertEquals["j"$(.qetl.job.bounded.state.read_owner p)`pid;1;"the owner is the process it was taken for"];
-    .qunit.assertThrows[.qetl.job.bounded.state.with_lock_at[;0D00:00:00.05;{x};enlist 1];p;
+    .qunit.assertThrows[.qetl.job.bounded.state.with_lock_within[;0D00:00:00.05;{x};enlist 1];p;
         "*held by pid 1 on*";"its holder is alive, so a writer waits and gives up"];
     .qunit.assertEquals[.qetl.job.bounded.state.release_lock_at[p;1];1b;"and its holder releases it"]};
 
 .qt.qetl.job.bounded.state.test_a_lock_taken_for_a_process_that_died_is_broken:{[t]
     p:.qetl.job.bounded.state.take_lock_at[.qt.qetl.job.bounded.state.held_for[`for_dead];0D;.qt.qetl.job.bounded.state.dead_pid];
-    .qunit.assertEquals[.qetl.job.bounded.state.with_lock_at[p;0D00:00:01;{x+1};enlist 41];42;
+    .qunit.assertEquals[.qetl.job.bounded.state.with_lock_within[p;0D00:00:01;{x+1};enlist 41];42;
         "a migration killed while holding the root's lock does not wedge the next writer"];
     .qunit.assertTrue[()~key hsym `$p;"and the writer released it"]};
 
@@ -409,28 +409,28 @@
     .qunit.assertTrue[()~key hsym `$.qetl.job.bounded.state.lock_path`lock_own;"this process's own lock is removed"];
     .qetl.job.bounded.state.release_lock[`lock_own]};
 
-.qt.qetl.job.bounded.state.test_with_lock_at_does_not_remove_a_lock_another_process_took_meanwhile:{[t]
+.qt.qetl.job.bounded.state.test_with_lock_within_does_not_remove_a_lock_another_process_took_meanwhile:{[t]
     path:.qetl.job.bounded.state.lock_dir[],"/lost.lock";
     .qetl.job.bounded.state.rm_lock path;
     / the body outlives its lock: broken as stale, and taken by a live other
     other:"J"$first system"ps -o ppid= -p ",string .z.i;
     f:{[path;other;x] .qetl.job.bounded.state.rm_lock path; .qetl.job.bounded.state.take_lock_at[path;0D;other]; `done}[path;other];
-    .qunit.assertThrows[.qetl.job.bounded.state.with_lock_at[path;0D00:00:01;f;];enlist 0;"release_lock_at: the lock at*";"a lock lost under a finished body is an error of its own"];
+    .qunit.assertThrows[.qetl.job.bounded.state.with_lock_within[path;0D00:00:01;f;];enlist 0;"release_lock_at: the lock at*";"a lock lost under a finished body is an error of its own"];
     .qunit.assertTrue[not ()~key hsym `$path;"and the other process's lock is left in place"];
     .qetl.job.bounded.state.rm_lock path;
     / the body's own error comes first
     g:{[path;other;x] .qetl.job.bounded.state.rm_lock path; .qetl.job.bounded.state.take_lock_at[path;0D;other]; '"body failed"}[path;other];
-    .qunit.assertThrows[.qetl.job.bounded.state.with_lock_at[path;0D00:00:01;g;];enlist 0;"body failed";"the body's error is the one thrown"];
+    .qunit.assertThrows[.qetl.job.bounded.state.with_lock_within[path;0D00:00:01;g;];enlist 0;"body failed";"the body's error is the one thrown"];
     .qunit.assertTrue[not ()~key hsym `$path;"and still the other's lock stays"];
     .qetl.job.bounded.state.rm_lock path;
-    .qunit.assertEquals[.qetl.job.bounded.state.with_lock_at[path;0D00:00:01;{x+1};enlist 1];2;"an ordinary run is unchanged"];
+    .qunit.assertEquals[.qetl.job.bounded.state.with_lock_within[path;0D00:00:01;{x+1};enlist 1];2;"an ordinary run is unchanged"];
     .qunit.assertTrue[()~key hsym `$path;"and releases its lock"]};
 
 .qt.qetl.job.bounded.state.test_a_lock_path_with_a_space_is_one_directory:{[t]
     d:.qetl.job.bounded.state.lock_dir[],"/with space";
     system"rm -rf ",.qetl.job.bounded.state.shell_word d;
     system"mkdir -p ",.qetl.job.bounded.state.shell_word d;
-    .qunit.assertEquals[.qetl.job.bounded.state.with_lock_at[d,"/hdb.write.lock";0D00:00:01;{x+1};enlist 1];2;
+    .qunit.assertEquals[.qetl.job.bounded.state.with_lock_within[d,"/hdb.write.lock";0D00:00:01;{x+1};enlist 1];2;
         "taken and released, quoted as one shell word"];
     .qunit.assertEquals[key hsym `$d;`symbol$();"leaving nothing behind"];
     system"rm -rf ",.qetl.job.bounded.state.shell_word d};

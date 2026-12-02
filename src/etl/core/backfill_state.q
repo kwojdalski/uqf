@@ -431,7 +431,7 @@
 / @eg .qetl.job.bounded.state.with_file_lock[`etl_coverage;{[n] n};enlist 1]
 .qetl.job.bounded.state.with_file_lock:{[name;f;args]
     .qetl.job.bounded.state.ensure_dir .qetl.job.bounded.state.lock_dir[];
-    .qetl.job.bounded.state.with_lock_at[.qetl.job.bounded.state.file_lock_path[name];.qetl.job.bounded.state.file_lock_wait;f;args]}
+    .qetl.job.bounded.state.with_lock_within[.qetl.job.bounded.state.file_lock_path[name];.qetl.job.bounded.state.file_lock_wait;f;args]}
 
 / What a refusal calls the lock it could not take (#3106): an HDB root's write lock, its sym mutex, or - any
 / other path - a ledger's mutex, told by the names .qetl.io.hdb_lock and .qetl.io.hdb_sym_lock give them.
@@ -442,7 +442,7 @@
     $[path like "*.write.lock"; "hdb root lock"; path like "*.write.sym"; "hdb sym mutex"; "ledger lock"]}
 
 / Take the lock at path for a holder, waiting up to wait while a live one
-/ has it and breaking a dead one at once: with_lock_at's acquisition on its
+/ has it and breaking a dead one at once: with_lock_within's acquisition on its
 / own, for a holder that keeps the lock beyond one q call. uqs data migrate
 / holds an HDB root's across its q stage and its own exchange (#1168) by
 / having q take it here, naming the migration as the holder - so the path,
@@ -509,8 +509,8 @@
 / @param args its arguments, as a list
 / @return whatever f returns
 / @throws error when the lock cannot be taken within wait
-/ @eg .qetl.job.bounded.state.with_lock_at["/tmp/uqf_eg.lock";0D00:00:01;{[n] n};enlist 1]  ->  1
-.qetl.job.bounded.state.with_lock_at:{[path;wait;f;args]
+/ @eg .qetl.job.bounded.state.with_lock_within["/tmp/uqf_eg.lock";0D00:00:01;{[n] n};enlist 1]  ->  1
+.qetl.job.bounded.state.with_lock_within:{[path;wait;f;args]
     .qetl.job.bounded.state.take_lock_at[path;wait;.z.i];
     r:@[{[fa] (1b; (fa 0) . fa 1)};(f;args);{[e] (0b;e)}];
     / only this call's own lock: one broken as stale and taken by another meanwhile is theirs (#3106). f's own
