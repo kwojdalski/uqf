@@ -8,6 +8,10 @@
 # fold exists once - the live job and the ODBC backfill apply the same
 # .qetl.transform, so a live book and a backfilled one cannot disagree on
 # what a book is.
+#
+# HOVER AND LINKS. Every shape has a `tooltip`; one with a page has a `link`,
+# relative to this directory. They work where the site embeds the SVG with
+# <object>; the README shows images, which a browser renders without them.
 
 direction: down
 
@@ -31,15 +35,16 @@ classes: {
   band: {label.near: top-left; style: {fill: "#fbfcfd"; stroke: "#c3c9cf"; font-color: "#25323d"; stroke-width: 2; border-radius: 10; font-size: 18}}
 }
 
-vendor: "Databento\nMBP-10 subscription" { class: ext }
-handler: "databento_feed.py - uqs connector start databento\nholds the subscription, decides nothing" { class: py }
-stp1: "stp1 - tickerplant" { class: plant }
+vendor: "Databento\nMBP-10 subscription" { class: ext; tooltip: "Databento, a market data vendor; the MBP-10 feed gives ten price levels per side"; link: "https://databento.com/docs" }
+handler: "databento_feed.py - uqs connector start databento\nholds the subscription, decides nothing" { class: py; tooltip: "Python handler that holds the vendor subscription and publishes rows as sent to the tickerplant" }
+stp1: "stp1 - tickerplant" { class: plant; tooltip: "The tickerplant that receives databento_mbp10 and republishes eq_orderbook"; link: "../architecture/stack.html" }
 
 fold: "the fold - written once" {
+  tooltip: "The one transform shared by the live and backfill paths"
   class: band
-  live: "databento1 - eq_orderbook.q\nsubscribes to databento_mbp10" { class: job }
-  transform: ".qetl.transform eq_orderbook\n40 per-level columns ->\n4 level-0-first vectors\napplied by both, unchanged" { class: feed }
-  backfill: "eq_orderbook_backfill\nthe same data, over ODBC" { class: job }
+  live: "databento1 - eq_orderbook.q\nsubscribes to databento_mbp10" { class: job; tooltip: "Process that subscribes to databento_mbp10 and publishes eq_orderbook"; link: "../reference/processes.html" }
+  transform: ".qetl.transform eq_orderbook\n40 per-level columns ->\n4 level-0-first vectors\napplied by both, unchanged" { class: feed; tooltip: "Folds 40 per-level columns into 4 vectors with level 0 first" }
+  backfill: "eq_orderbook_backfill\nthe same data, over ODBC" { class: job; tooltip: "Loads the same data over ODBC for a past range and applies the same transform"; link: "../guides/odbc.html" }
   live -> transform: { style.stroke: "#3d7a5a" }
   backfill -> transform: { style.stroke: "#3d7a5a"; style.stroke-dash: 4 }
 }

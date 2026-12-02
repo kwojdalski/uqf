@@ -59,6 +59,11 @@
 # dark label does not. An edge takes the colour of the box that owns the
 # relationship: brown from outside, green from the framework, red from the
 # TorQ runners, purple from Python.
+#
+# HOVER AND LINKS. Every box has a `tooltip`, and one with a page has a `link`,
+# relative to this directory so it resolves on the docs site. They work where the
+# site embeds the SVG with <object>; diagrams.py removes the icon d2 draws beside
+# each such shape (`interactive`).
 
 direction: down
 
@@ -148,19 +153,22 @@ classes: {
 
 outside: "Outside the repository" {
   class: band
+  tooltip: "Systems that are not part of this repository: feeds, data stores, the scheduler and the browser"
 
-  live: "Live feeds\nBinance · Bybit (cryptorust)\nDatabento MBP-10 · Kafka · Flink" { class: ext }
-  batch: "Batch sources\nDuckDB · an upstream kdb+ · HDBs" { class: ext }
-  airflow: "Airflow\nschedules the backfills" { class: ext }
-  browser: "Browser" { class: ext }
+  live: "Live feeds\nBinance · Bybit (cryptorust)\nDatabento MBP-10 · Kafka · Flink" {class: ext; tooltip: "Venue and message-bus feeds: external publishers that uqs starts, each calling .u.upd on the tickerplant"; link: "../architecture/stack.html#inputs-from-outside-q"}
+  batch: "Batch sources\nDuckDB · an upstream kdb+ · HDBs" {class: ext; tooltip: "Data that a bounded worker reads one window at a time, over ODBC or from another kdb+ or HDB"; link: "../guides/odbc.html"}
+  airflow: "Airflow\nschedules the backfills" {class: ext; tooltip: "Triggers backfill runs; uqf_airflow_provider reads their status files"; link: "https://airflow.apache.org/"}
+  browser: "Browser" {class: ext; tooltip: "Opens the React app, which makes only HTTP requests to uqf_frontend"}
 }
 
 src: "src/ — plain q, never loads TorQ" {
   class: band
+  tooltip: "q under src/ loads in a plain q process; a gate fails the build if src/etl reaches for TorQ"
+  link: "../architecture/pipeline-philosophy.html"
 
-  decls: "Declarations\nsources · workers · streaming\nreactions · transforms" { class: decl }
-  quant: "Quant library\nfoundation · pricing · portfolio\nexecution · market_data" { class: lib }
-  core: "src/etl/core — the framework\nbounded · streaming · normalizer\ncoverage · runs · .qetl.tick" { class: fw }
+  decls: "Declarations\nsources · workers · streaming\nreactions · transforms" {class: decl; tooltip: "One file per job says what it reads, computes and publishes; a file loads because it exists"; link: "../reference/pipeline-declarations.html"}
+  quant: "Quant library\nfoundation · pricing · portfolio\nexecution · market_data" {class: lib; tooltip: "Plain q libraries for pricing, portfolio, execution and market data analytics"; link: "../reference/q-api/index.html"}
+  core: "src/etl/core — the framework\nbounded · streaming · normalizer\ncoverage · runs · .qetl.tick" {class: fw; tooltip: "The framework that runs declarations: bounded workers, streaming jobs, normalizers, coverage and run records"; link: "../architecture/pipeline-philosophy.html"}
 
   decls -> core { style.stroke: "#5a6a78" }
   quant -> core { style.stroke: "#5a6a78" }
@@ -168,28 +176,32 @@ src: "src/ — plain q, never loads TorQ" {
 
 scripts: "scripts/processes — the only q that knows TorQ" {
   class: band
+  tooltip: "The runners under scripts/processes are the only q that loads TorQ"
   label.near: bottom-right
 
-  runners: "TorQ runners, built on .qtorq\ntorq_backfill · torq_stream\ntorq_tap" { class: adapter }
-  standalone: "jobs/run_stream.q\nany streaming job\non plain kdb+" { class: fw }
+  runners: "TorQ runners, built on .qtorq\ntorq_backfill · torq_stream\ntorq_tap" {class: adapter; tooltip: "Process scripts that start a TorQ process running a backfill, a streaming job or the tickerplant tap"; link: "../services/tap.html"}
+  standalone: "jobs/run_stream.q\nany streaming job\non plain kdb+" {class: fw; tooltip: "run_stream.q runs any streaming job on stock kdb+ against .qetl.tick, without loading lib/torq"}
 }
 
 stack: "Running stack — lib/torq, vendored" {
   class: band
+  tooltip: "The processes of the running stack, from the vendored TorQ tree"
+  link: "../architecture/stack.html"
   label.near: bottom-left
 
-  tp: "stp1\ntickerplant" { class: runtime }
-  store: "rdb1 · wdb1 · hdb1/2\nfed by stp1" { class: runtime }
-  gw: "gateway1\nqueries rdb and hdb" { class: runtime }
+  tp: "stp1\ntickerplant" {class: runtime; tooltip: "stp1, the segmented tickerplant: every published table passes through it"; link: "../architecture/stack.html"}
+  store: "rdb1 · wdb1 · hdb1/2\nfed by stp1" {class: runtime; tooltip: "rdb1 holds today's rows, wdb1 writes them down, hdb1 and hdb2 serve history"; link: "../guides/hdb.html"}
+  gw: "gateway1\nqueries rdb and hdb" {class: runtime; tooltip: "gateway1: runs a client's query against the rdb and the hdb"; link: "../guides/connecting.html#through-the-gateway"}
 }
 
 py: "python/ · web/" {
   class: band
+  tooltip: "The Python packages and the React app: CLI, API, Airflow provider and web UI"
 
-  web: "web/ — React\nCoverage · Backfills · Desk · Fleet\nQueue · Connections · Usage · Control" { class: py }
-  bff: "uqf_frontend\nAPI · pooled gateway connections" { class: py }
-  provider: "uqf_airflow_provider\nreads the status files" { class: py }
-  uqs: "uqs\nCLI · MCP · starts stack and feeds" { class: py }
+  web: "web/ — React\nCoverage · Backfills · Desk · Fleet\nQueue · Connections · Usage · Control" {class: py; tooltip: "React app with views such as Coverage, Backfills, Desk and Fleet; it talks only HTTP to uqf_frontend"}
+  bff: "uqf_frontend\nAPI · pooled gateway connections" {class: py; tooltip: "Backend for the web app: a REST API in front of the gateway, using pooled gateway connections"}
+  provider: "uqf_airflow_provider\nreads the status files" {class: py; tooltip: "Airflow sensors that turn the status files of bounded runs into pending, succeeded or failed"}
+  uqs: "uqs\nCLI · MCP · starts stack and feeds" {class: py; tooltip: "The command line and MCP server; starts and stops the stack and the external feeds"; link: "../guides/uqs.html"}
 
   web -> bff { style.stroke: "#6f4aa5" }
 }

@@ -17,6 +17,10 @@
 # is GENERATED from that registry and held to it by a --check gate. A number
 # copied into this file would be a second copy with no gate on it, and the
 # first draft of this diagram already had one of them wrong.
+#
+# HOVER AND LINKS. Every shape has a `tooltip`; one with a page has a `link`,
+# relative to this directory. They work where the site embeds the SVG with
+# <object>; the README shows images, which a browser renders without them.
 
 direction: down
 
@@ -53,20 +57,20 @@ classes: {
   }
 }
 
-quote: "quote\ntop of book" { class: table }
-fx_orderbook: "fx_orderbook\ndepth feed" { class: table }
+quote: "quote\ntop of book" { class: table; tooltip: "Top-of-book quotes from the FX feed"; link: "../services/synthetic-feeds.html" }
+fx_orderbook: "fx_orderbook\ndepth feed" { class: table; tooltip: "Multi-level order book from the FX depth feed"; link: "../services/synthetic-feeds.html" }
 
-marketdata1: "marketdata1\nnormalises both feeds\ninto one book shape" { class: job }
-market_data: "market_data" { class: table }
+marketdata1: "marketdata1\nnormalises both feeds\ninto one book shape" { class: job; tooltip: "Normalizer that maps quote and fx_orderbook rows into the one market_data shape"; link: "../reference/processes.html" }
+market_data: "market_data" { class: table; tooltip: "The combined book table that superbook1 subscribes to"; link: "../reference/processes.html" }
 
-superbook1: "superbook1\ncombines DIRECTLY quoted\nliquidity across sources,\nkeeping source identity" { class: job }
-superbook: "superbook" { class: table }
+superbook1: "superbook1\ncombines DIRECTLY quoted\nliquidity across sources,\nkeeping source identity" { class: job; tooltip: "Combines directly quoted liquidity across sources into superbook, keeping the source of each level"; link: "../reference/processes.html" }
+superbook: "superbook" { class: table; tooltip: "Published table of combined liquidity per pair, with source identity kept"; link: "../reference/processes.html" }
 
-arbitrage1: "arbitrage1\ntwo sources crossed\non the SAME pair" { class: job }
-arbitrage: "arbitrage" { class: table }
+arbitrage1: "arbitrage1\ntwo sources crossed\non the SAME pair" { class: job; tooltip: "Finds crossed quotes between two sources on the same pair"; link: "../services/superbook.html" }
+arbitrage: "arbitrage" { class: table; tooltip: "Published table of arbitrage rows from crossed sources"; link: "../services/superbook.html" }
 
-crossarb1: "crossarb1\nthe direct market against a\nroute through other pairs" { class: job }
-cross_arbitrage: "cross_arbitrage" { class: table }
+crossarb1: "crossarb1\nthe direct market against a\nroute through other pairs" { class: job; tooltip: "Compares the direct market with a route through other pairs"; link: "../services/cross-arbitrage.html" }
+cross_arbitrage: "cross_arbitrage" { class: table; tooltip: "Published table of cross-rate arbitrage rows"; link: "../services/cross-arbitrage.html" }
 
 quote -> marketdata1
 fx_orderbook -> marketdata1

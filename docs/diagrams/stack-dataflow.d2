@@ -16,6 +16,12 @@
 # jobs that look identical in src/etl/streaming/ differ exactly here, and
 # the difference is one declaration: whether `outputs` names a table.
 
+# HOVER AND LINKS. Every shape has a `tooltip`, and one with a page has a
+# `link`, relative to this directory so it resolves on the docs site. They work
+# where the site embeds the SVG with <object>; the README shows it as an image,
+# which a browser renders without them. diagrams.py removes the icon d2 draws
+# beside each such shape (`interactive`). Edges carry none.
+
 # Down, not right. Left to right is the natural reading for a pipeline and
 # was the first try, but five stages of producer - table - job - table -
 # storage came out 5662px wide, which a README renders as a thumbnail.
@@ -83,92 +89,92 @@ classes: {
 
 # --------------------------------------------------------------- producers
 
-feed1: "feed1\nvendored" { class: producer }
-fxfeed1: "fxfeed1" { class: producer }
-fxorderbookfeed1: "fxorderbookfeed1" { class: producer }
-widefeed1: "widefeed1" { class: producer }
-fxtradesfeed1: "fxtradesfeed1" { class: producer }
-cryptomock1: "cryptomock1\nstands in for cryptorust's\ntwo recorders" { class: producer }
-fxordersfeed1: "fxordersfeed1\nsynthetic order flow" { class: producer }
-databento_py: "databento_feed.py\nexternal Python handler" { class: producer }
-kafka_py: "kafka_feed.py\nexternal Python consumer\n(alternative to kafka_feed1)" { class: producer }
-kafka_feed1: "kafka_feed1\nnative q consumer (KX kfk)\non demand" { class: producer }
-flink_py: "flink_vwap_streamer.py\nexternal Apache Flink job" { class: producer }
+feed1: "feed1\nvendored" { class: producer; tooltip: "Vendored TorQ demo equity feed; publishes quote and trade straight to stp1" }
+fxfeed1: "fxfeed1" { class: producer; tooltip: "Synthetic FX top-of-book feed; publishes quote and nothing else"; link: "../services/synthetic-feeds.html" }
+fxorderbookfeed1: "fxorderbookfeed1" { class: producer; tooltip: "Synthetic depth-aware FX feed; publishes fx_orderbook"; link: "../services/synthetic-feeds.html" }
+widefeed1: "widefeed1" { class: producer; tooltip: "Synthetic feed of a wide book, one column per level; publishes wide_orderbook"; link: "../services/README.html" }
+fxtradesfeed1: "fxtradesfeed1" { class: producer; tooltip: "Synthetic FX fills; publishes trades"; link: "../services/README.html" }
+cryptomock1: "cryptomock1\nstands in for cryptorust's\ntwo recorders" { class: producer; tooltip: "Invents crypto books, fills and public trades in place of cryptorust's two recorders"; link: "../services/crypto-recorder.html" }
+fxordersfeed1: "fxordersfeed1\nsynthetic order flow" { class: producer; tooltip: "Synthetic order flow, most of which never fills; publishes orders"; link: "../services/README.html" }
+databento_py: "databento_feed.py\nexternal Python handler" { class: producer; tooltip: "External Python handler that publishes Databento market-by-price books"; link: "../services/databento.html" }
+kafka_py: "kafka_feed.py\nexternal Python consumer\n(alternative to kafka_feed1)" { class: producer; tooltip: "External Python Kafka consumer; publishes each record undecoded onto kafka_message"; link: "../services/kafka.html" }
+kafka_feed1: "kafka_feed1\nnative q consumer (KX kfk)\non demand" { class: producer; tooltip: "Native q Kafka consumer (KX kfk); publishes each record undecoded onto kafka_message"; link: "../services/kafka.html" }
+flink_py: "flink_vwap_streamer.py\nexternal Apache Flink job" { class: producer; tooltip: "External Apache Flink job that computes one-minute VWAP windows and publishes flink_vwap_raw"; link: "../services/README.html" }
 
 # ------------------------------------------------------------- the tables
 
-quote: "quote\nvendored schema" { class: table }
-trade: "trade\nvendored schema" { class: table }
-fx_orderbook: "fx_orderbook\ntime · sym · bid/ask_prices · bid/ask_sizes" { class: table }
-wide_orderbook: "wide_orderbook\ntime · sym · bids0..10 · asks0..10" { class: table }
-trades: "trades\ntime · sym · side · trade_price\nsize · pip_factor · fill_id" { class: table }
-executions: "executions\nsource_time · sym · venue · side · size · price\nfee · fee_ccy · fill_id · book · product · clock" { class: table }
-crypto_book: "crypto_book\ntime · source_time · venue · sym · bid/ask_prices · bid/ask_sizes" { class: table }
-crypto_trades: "crypto_trades\ntime · sym · venue · side · trade_price · size\nfee · fee_currency · exchange_fill_id" { class: table }
+quote: "quote\nvendored schema" { class: table; tooltip: "Vendored top-of-book quote table" }
+trade: "trade\nvendored schema" { class: table; tooltip: "Vendored trade table" }
+fx_orderbook: "fx_orderbook\ntime · sym · bid/ask_prices · bid/ask_sizes" { class: table; tooltip: "Depth-aware FX book, one row per update, with price and size arrays per side"; link: "../services/synthetic-feeds.html" }
+wide_orderbook: "wide_orderbook\ntime · sym · bids0..10 · asks0..10" { class: table; tooltip: "Book with one price column per level and side, levels 0 to 10" }
+trades: "trades\ntime · sym · side · trade_price\nsize · pip_factor · fill_id" { class: table; tooltip: "Synthetic FX fills, one row per fill"; link: "../services/README.html" }
+executions: "executions\nsource_time · sym · venue · side · size · price\nfee · fee_ccy · fill_id · book · product · clock" { class: table; tooltip: "Every fill from every source in one shape; the canonical fills tape"; link: "../reference/pipeline-declarations.html" }
+crypto_book: "crypto_book\ntime · source_time · venue · sym · bid/ask_prices · bid/ask_sizes" { class: table; tooltip: "Crypto venue order books as cryptorust's recorder publishes them"; link: "../services/crypto-recorder.html" }
+crypto_trades: "crypto_trades\ntime · sym · venue · side · trade_price · size\nfee · fee_currency · exchange_fill_id" { class: table; tooltip: "Crypto fills in the shape the cryptorust fills recorder publishes"; link: "../services/crypto-recorder.html" }
 
-mkt_orderbook: "mkt_orderbook\ntime · sym · bid/ask_prices" { class: table }
-position: "position\nqty · avg_price · realized_pnl\nmark_price · unrealized_pnl · total_pnl" { class: table }
-cross_quotes: "cross_quotes\nnever written to stp1 —\nlives in cross1's memory" { class: private }
+mkt_orderbook: "mkt_orderbook\ntime · sym · bid/ask_prices" { class: table; tooltip: "The wide book's levels collapsed into price vectors" }
+position: "position\nqty · avg_price · realized_pnl\nmark_price · unrealized_pnl · total_pnl" { class: table; tooltip: "Position and P&L per instrument, marked at the mid as of each fill's time" }
+cross_quotes: "cross_quotes\nnever written to stp1 —\nlives in cross1's memory" { class: private; tooltip: "Cross rates kept in cross1's own memory; never published to the tickerplant" }
 
-databento_mbp10: "databento_mbp10\nDatabento's own columns,\nten levels each side" { class: table }
-eq_orderbook: "eq_orderbook\ntime · sym · bid/ask prices+sizes" { class: table }
-orders: "orders\ntime · order_id · sym · book · product\nside · size · price · order_status" { class: table }
-fx_position: "fx_position\nthe whole book each snapshot" { class: table }
-fx_limit_breach: "fx_limit_breach\none row per NEW breach" { class: table }
-market_data: "market_data\none book shape from\nevery venue's book" { class: table }
-superbook: "superbook\nliquidity merged across sources" { class: table }
-arbitrage: "arbitrage\nbid over ask in the merged book" { class: table }
-last_value: "last_value\nthe current price of every sym:\nread the last row per sym" { class: table }
-cross_arbitrage: "cross_arbitrage\ndirect vs a synthetic route" { class: table }
-config_change: "config_change\nwho changed which knob" { class: table }
-kafka_message: "kafka_message\neach record, undecoded,\ntopic · partition · offset" { class: table }
-kafka_dead_letter: "kafka_dead_letter\nrecords that could not be decoded" { class: table }
-client_flow: "client_flow\nclient FX flow, each record once" { class: table }
-crypto_book_snapshot: "crypto_book_snapshot\nsampled cryptorust books, five\nlevels a side, each record once" { class: table }
-flink_vwap_raw: "flink_vwap_raw\nwindows as Flink emits them" { class: table }
-flink_vwap: "flink_vwap\nVWAP per sym per window, once" { class: table }
-crypto_book_1s: "crypto_book_1s\nvenue · sym · bar_start · source_time\nthe last book state per second" { class: table }
-book_liquidity_1m: "book_liquidity_1m\nsym · source · req_size · bar_start\nmean sweep price, quantity, full ratio" { class: table }
-exec_bar: "exec_bar\nsym · bar_start · open · high · low\nclose · volume · vwap · trades" { class: table }
-order_outcomes: "order_outcomes\nsource · request_id · outcome\nbook · product · venue" { class: table }
-order_quality: "order_quality\nbook · window · as_of · n_orders\nfill_ratio · reject_ratio" { class: table }
-fx_markout: "fx_markout\nexecution · horizon · kind · step\nmarkout, residual, leg allocations" { class: table }
-fx_markout_wide: "fx_markout_wide\nexecution · horizon\nthe same, a row each, legs side by side" { class: table }
-crypto_markout: "crypto_markout\nexecution · horizon · kind · step\nmarkout_bps, fee_bps, markout_net_bps" { class: table }
-eq_markout: "eq_markout\nexecution · horizon · kind · step\nmarkout_bps; unavailable across the close" { class: table }
-crypto_public_trades: "crypto_public_trades\nsource_time · venue · sym · side\nprice · size · trade_id; the market's flow" { class: table }
-crypto_trade_markout: "crypto_trade_markout\npublic trade · horizon · kind · step\nmarkouts of the market's flow, not ours" { class: table }
-reference_price: "reference_price\nsource_time · sym · definition · bid · ask\nmid · rule · config_id" { class: table }
+databento_mbp10: "databento_mbp10\nDatabento's own columns,\nten levels each side" { class: table; tooltip: "Databento ten-level market-by-price books in Databento's own columns"; link: "../services/databento.html" }
+eq_orderbook: "eq_orderbook\ntime · sym · bid/ask prices+sizes" { class: table; tooltip: "Equity books republished by databento1 with bid and ask prices and sizes"; link: "../services/databento.html" }
+orders: "orders\ntime · order_id · sym · book · product\nside · size · price · order_status" { class: table; tooltip: "Order events with status; the filled ones become executions" }
+fx_position: "fx_position\nthe whole book each snapshot" { class: table; tooltip: "Net FX exposure per sym, book and product; the whole book is republished each snapshot"; link: "../services/fx-positions.html" }
+fx_limit_breach: "fx_limit_breach\none row per NEW breach" { class: table; tooltip: "A row for each new limit breach, not for each snapshot a breach persists"; link: "../services/fx-positions.html" }
+market_data: "market_data\none book shape from\nevery venue's book" { class: table; tooltip: "Every venue's book in one shape, with source identity and the source's own time"; link: "../services/superbook.html" }
+superbook: "superbook\nliquidity merged across sources" { class: table; tooltip: "Latest book from each source merged by pair; stale liquidity expires on a timer"; link: "../services/superbook.html" }
+arbitrage: "arbitrage\nbid over ask in the merged book" { class: table; tooltip: "Gross opportunities where one source's bid is over another's ask in the merged book"; link: "../services/superbook.html" }
+last_value: "last_value\nthe current price of every sym:\nread the last row per sym" { class: table; tooltip: "Newest top of book per sym; read the last row per sym for the current price" }
+cross_arbitrage: "cross_arbitrage\ndirect vs a synthetic route" { class: table; tooltip: "Direct book against a synthetic route through other pairs"; link: "../services/cross-arbitrage.html" }
+config_change: "config_change\nwho changed which knob" { class: table; tooltip: "Audit rows for each change of a knob or limit, with who made it"; link: "../services/fx-positions.html" }
+kafka_message: "kafka_message\neach record, undecoded,\ntopic · partition · offset" { class: table; tooltip: "Kafka records as received, undecoded, with topic, partition and offset"; link: "../services/kafka.html" }
+kafka_dead_letter: "kafka_dead_letter\nrecords that could not be decoded" { class: table; tooltip: "Records a decoder job could not decode, kept rather than dropped"; link: "../services/kafka.html" }
+client_flow: "client_flow\nclient FX flow, each record once" { class: table; tooltip: "Client FX flow decoded from Kafka, each record once"; link: "../services/kafka.html" }
+crypto_book_snapshot: "crypto_book_snapshot\nsampled cryptorust books, five\nlevels a side, each record once" { class: table; tooltip: "Sampled cryptorust books, five levels a side, each record once"; link: "../services/kafka.html" }
+flink_vwap_raw: "flink_vwap_raw\nwindows as Flink emits them" { class: table; tooltip: "VWAP windows as Flink emits them, before deduplication"; link: "../services/README.html" }
+flink_vwap: "flink_vwap\nVWAP per sym per window, once" { class: table; tooltip: "One VWAP row per sym per window, deduplicated"; link: "../services/README.html" }
+crypto_book_1s: "crypto_book_1s\nvenue · sym · bar_start · source_time\nthe last book state per second" { class: table; tooltip: "Last crypto book state per venue, sym and second; no forward fill"; link: "../reference/pipeline-declarations.html" }
+book_liquidity_1m: "book_liquidity_1m\nsym · source · req_size · bar_start\nmean sweep price, quantity, full ratio" { class: table; tooltip: "Per provider and requested size, the minute's average sweep price and fill ratio"; link: "../reference/book-liquidity.html" }
+exec_bar: "exec_bar\nsym · bar_start · open · high · low\nclose · volume · vwap · trades" { class: table; tooltip: "One-minute open, high, low, close and VWAP bars over executions"; link: "../reference/pipeline-declarations.html" }
+order_outcomes: "order_outcomes\nsource · request_id · outcome\nbook · product · venue" { class: table; tooltip: "Every order source's status events in one outcome contract"; link: "../reference/pipeline-declarations.html" }
+order_quality: "order_quality\nbook · window · as_of · n_orders\nfill_ratio · reject_ratio" { class: table; tooltip: "Rolling fill and reject ratios per book over 1 minute, 5 minutes and 1 hour"; link: "../reference/pipeline-declarations.html" }
+fx_markout: "fx_markout\nexecution · horizon · kind · step\nmarkout, residual, leg allocations" { class: table; tooltip: "FX markouts in long layout, one row per execution, horizon and step"; link: "../services/markouts.html" }
+fx_markout_wide: "fx_markout_wide\nexecution · horizon\nthe same, a row each, legs side by side" { class: table; tooltip: "The same FX markouts, one row per execution and horizon, legs side by side"; link: "../services/markouts.html" }
+crypto_markout: "crypto_markout\nexecution · horizon · kind · step\nmarkout_bps, fee_bps, markout_net_bps" { class: table; tooltip: "Crypto fill markouts in bps against the best mid, with fee and net of fee"; link: "../services/markouts.html" }
+eq_markout: "eq_markout\nexecution · horizon · kind · step\nmarkout_bps; unavailable across the close" { class: table; tooltip: "Equity fill markouts in bps against the venue mid; unavailable across the close"; link: "../services/markouts.html" }
+crypto_public_trades: "crypto_public_trades\nsource_time · venue · sym · side\nprice · size · trade_id; the market's flow" { class: table; tooltip: "Public crypto trades, the market's flow rather than our fills"; link: "../services/crypto-recorder.html" }
+crypto_trade_markout: "crypto_trade_markout\npublic trade · horizon · kind · step\nmarkouts of the market's flow, not ours" { class: table; tooltip: "Markouts of public trades, so the market's flow rather than ours"; link: "../services/markouts.html" }
+reference_price: "reference_price\nsource_time · sym · definition · bid · ask\nmid · rule · config_id" { class: table; tooltip: "Prices per instant under each declared definition's time rules"; link: "../guides/reference-prices.html" }
 
 # --------------------------------------------------------------- the jobs
 
-cross1: "cross1\n.qf.mkt.cross_book_at" { class: job }
-vectorize1: "vectorize1\n.qf.mkt.book_from_wide_levels" { class: job }
-posbook1: "posbook1\n.qf.port.apply_fill + .qf.port.pnl" { class: job }
-executions1: "executions1\nnormalizer: every fill\ntable as one" { class: job }
-fxpositions1: "fxpositions1\n.qf.port desk book + limits\nnets executions, on a timer" { class: job }
-marketdata1: "marketdata1\nnormalizer" { class: job }
-superbook1: "superbook1\n.qpipe.job.superbook merge\nacross sources" { class: job }
-databento1: "databento1\nthe same .qetl.transform fold\nthe backfill declares" { class: job }
-arbitrage1: "arbitrage1\ncrossed levels in the merged book" { class: job }
-last_value1: "last_value1\nnewest top of book per sym\nolder books are dropped" { class: job }
-crossarb1: "crossarb1\n.qf.mkt.cross_book_chain_at_sizes" { class: job }
-kafka_flow1: "kafka_flow1\ndeduplicates on (partition;offset)\nstarted with its consumer" { class: job }
-crypto_book_decoder1: "crypto_book_decoder1\ncryptorust books, wide, each\nrecord once; with its consumer" { class: job }
-flink_vwap1: "flink_vwap1\ndeduplicates on (sym;window_end)\nstarted with its Flink job" { class: job }
-crypto_markout1: "crypto_markout1\nmarkouts in bps against the\nbest mid across venues" { class: job }
-eq_markout1: "eq_markout1\nmarkouts in bps against the\nvenue mid, sessions and halts" { class: job }
-crypto_trade_markout1: "crypto_trade_markout1\npublic trades marked out, the\naggressor as the side, no fee" { class: job }
-reference_price1: "reference_price1\n.qetl.refprice: a price per instant\nunder each definition's time rules" { class: job }
-exec_bars1: "exec_bars1\nopen/high/low/close/vwap per\nminute; late fills amend it" { class: job }
-order_outcomes1: "order_outcomes1\nnormalizer: every order source\nas one outcome contract" { class: job }
-order_quality1: "order_quality1\nrolling fill and reject rate per\nbook over 1m, 5m and 1h" { class: job }
-crypto_book_1s1: "crypto_book_1s1\nlast book state per venue, sym\nand second; no forward fill" { class: job }
-book_liquidity_1m1: "book_liquidity_1m1\nwhat each FX provider's book can fill,\naveraged over a minute's snapshots" { class: job }
-fxmarkout1: "fxmarkout1\nnormalized FX markouts: one calculation,\nlong layout; scored once covered" { class: job }
-fxmarkoutwide1: "fxmarkoutwide1\nthe same calculation, wide layout" { class: job }
+cross1: "cross1\n.qf.mkt.cross_book_at" { class: job; tooltip: "Subscribes to fx_orderbook and computes cross rates; keeps them private, publishes nothing" }
+vectorize1: "vectorize1\n.qf.mkt.book_from_wide_levels" { class: job; tooltip: "Subscribes to wide_orderbook and republishes it as level vectors on mkt_orderbook" }
+posbook1: "posbook1\n.qf.port.apply_fill + .qf.port.pnl" { class: job; tooltip: "Applies each fill and marks it at the mid from market_data; publishes position" }
+executions1: "executions1\nnormalizer: every fill\ntable as one" { class: job; tooltip: "Normalizer: turns trades, crypto_trades and filled orders into one executions shape"; link: "../reference/pipeline-declarations.html" }
+fxpositions1: "fxpositions1\n.qf.port desk book + limits\nnets executions, on a timer" { class: job; tooltip: "Nets executions into FX exposure on a timer and publishes limit breaches"; link: "../services/fx-positions.html" }
+marketdata1: "marketdata1\nnormalizer" { class: job; tooltip: "Normalizer: turns quote, fx_orderbook and crypto_book into one market_data shape"; link: "../reference/pipeline-declarations.html" }
+superbook1: "superbook1\n.qpipe.job.superbook merge\nacross sources" { class: job; tooltip: "Merges the latest FX book of each source by pair; stale liquidity expires on a timer"; link: "../services/superbook.html" }
+databento1: "databento1\nthe same .qetl.transform fold\nthe backfill declares" { class: job; tooltip: "Sidecar job that folds Databento books into eq_orderbook with the backfill's transform"; link: "../services/databento.html" }
+arbitrage1: "arbitrage1\ncrossed levels in the merged book" { class: job; tooltip: "Publishes crossed levels found in the merged superbook"; link: "../services/superbook.html" }
+last_value1: "last_value1\nnewest top of book per sym\nolder books are dropped" { class: job; tooltip: "Keeps the newest top of book per sym and publishes only what changed" }
+crossarb1: "crossarb1\n.qf.mkt.cross_book_chain_at_sizes" { class: job; tooltip: "Compares the direct book with a synthetic route through other pairs"; link: "../services/cross-arbitrage.html" }
+kafka_flow1: "kafka_flow1\ndeduplicates on (partition;offset)\nstarted with its consumer" { class: job; tooltip: "Decodes kafka_message into client_flow, deduplicated on partition and offset"; link: "../services/kafka.html" }
+crypto_book_decoder1: "crypto_book_decoder1\ncryptorust books, wide, each\nrecord once; with its consumer" { class: job; tooltip: "Decodes cryptorust book records off kafka_message, each once"; link: "../services/kafka.html" }
+flink_vwap1: "flink_vwap1\ndeduplicates on (sym;window_end)\nstarted with its Flink job" { class: job; tooltip: "Deduplicates flink_vwap_raw on sym and window end and publishes flink_vwap"; link: "../services/README.html" }
+crypto_markout1: "crypto_markout1\nmarkouts in bps against the\nbest mid across venues" { class: job; tooltip: "Marks crypto fills out in bps against the best mid across venues"; link: "../services/markouts.html" }
+eq_markout1: "eq_markout1\nmarkouts in bps against the\nvenue mid, sessions and halts" { class: job; tooltip: "Marks equity fills out in bps against the venue mid, respecting sessions and halts"; link: "../services/markouts.html" }
+crypto_trade_markout1: "crypto_trade_markout1\npublic trades marked out, the\naggressor as the side, no fee" { class: job; tooltip: "Marks public crypto trades out, with the aggressor as side and no fee"; link: "../services/markouts.html" }
+reference_price1: "reference_price1\n.qetl.refprice: a price per instant\nunder each definition's time rules" { class: job; tooltip: "Computes a price per instant under each .qetl.refprice definition"; link: "../guides/reference-prices.html" }
+exec_bars1: "exec_bars1\nopen/high/low/close/vwap per\nminute; late fills amend it" { class: job; tooltip: "Builds one-minute bars from executions; a late fill amends its bar"; link: "../reference/pipeline-declarations.html" }
+order_outcomes1: "order_outcomes1\nnormalizer: every order source\nas one outcome contract" { class: job; tooltip: "Normalizer: adapts each order source into the order_outcomes contract"; link: "../reference/pipeline-declarations.html" }
+order_quality1: "order_quality1\nrolling fill and reject rate per\nbook over 1m, 5m and 1h" { class: job; tooltip: "Computes rolling fill and reject rates per book over 1 minute, 5 minutes and 1 hour"; link: "../reference/pipeline-declarations.html" }
+crypto_book_1s1: "crypto_book_1s1\nlast book state per venue, sym\nand second; no forward fill" { class: job; tooltip: "Keeps the last crypto book state per venue, sym and second"; link: "../reference/pipeline-declarations.html" }
+book_liquidity_1m1: "book_liquidity_1m1\nwhat each FX provider's book can fill,\naveraged over a minute's snapshots" { class: job; tooltip: "Averages what each FX provider's book could fill over a minute's snapshots"; link: "../reference/book-liquidity.html" }
+fxmarkout1: "fxmarkout1\nnormalized FX markouts: one calculation,\nlong layout; scored once covered" { class: job; tooltip: "Computes normalized FX markouts in long layout from executions and market_data"; link: "../services/markouts.html" }
+fxmarkoutwide1: "fxmarkoutwide1\nthe same calculation, wide layout" { class: job; tooltip: "Computes the same FX markouts in wide layout"; link: "../services/markouts.html" }
 
-storage: "rdb1 — today's ticks\n↓ EOD writedown\nhdb1 / hdb2 — on disk" { class: store }
+storage: "rdb1 — today's ticks\n↓ EOD writedown\nhdb1 / hdb2 — on disk" { class: store; tooltip: "rdb1 holds today's ticks; at end of day they are written to the HDB, served by hdb1 and hdb2"; link: "../guides/hdb.html" }
 
 # ------------------------------------------------------------------ writes
 

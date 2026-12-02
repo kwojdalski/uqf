@@ -11,6 +11,10 @@
 # sending what it cannot decode to kafka_dead_letter. The numbered labels carry the ordering. The mark is the
 # job's own process state, rebuilt on a restart from the client_flow rows in the
 # log - drawn as its own box so that is visible.
+#
+# HOVER AND LINKS. Every shape has a `tooltip`; one with a page has a `link`,
+# relative to this directory. They work where the site embeds the SVG with
+# <object>; the README shows images, which a browser renders without them.
 
 direction: down
 
@@ -34,12 +38,12 @@ classes: {
   band: {label.near: top-left; style: {fill: "#fbfcfd"; stroke: "#c3c9cf"; font-color: "#25323d"; stroke-width: 2; border-radius: 10; font-size: 18}}
 }
 
-broker: "Kafka topic\nuqf.client.flow" { class: ext }
-consumer: "kafka_feed.py - uqs connector start kafka\nauto-commit off, decodes nothing" { class: py }
-stp1: "stp1 - tickerplant" { class: plant }
-flow: "kafka_flow1 - kafka_flow.q\nkeeps rows above the mark" { class: job }
-mark: "high-water mark per topic and partition\nprocess state - rebuilt on a restart\nfrom the handled rows in the log" { class: table }
-dead: "kafka_dead_letter\nrecords that could not be decoded,\nwith the reason" { class: table }
+broker: "Kafka topic\nuqf.client.flow" { class: ext; tooltip: "The Kafka topic uqf.client.flow that carries client flow records"; link: "https://kafka.apache.org/documentation/" }
+consumer: "kafka_feed.py - uqs connector start kafka\nauto-commit off, decodes nothing" { class: py; tooltip: "Python consumer that publishes each record raw to the tickerplant, then commits its offset" }
+stp1: "stp1 - tickerplant" { class: plant; tooltip: "The tickerplant that receives kafka_message and republishes client_flow"; link: "../architecture/stack.html" }
+flow: "kafka_flow1 - kafka_flow.q\nkeeps rows above the mark" { class: job; tooltip: "Process that decodes kafka_message and publishes only records above the high-water mark"; link: "../reference/processes.html" }
+mark: "high-water mark per topic and partition\nprocess state - rebuilt on a restart\nfrom the handled rows in the log" { class: table; tooltip: "Highest offset handled per topic and partition; rebuilt from the log on restart" }
+dead: "kafka_dead_letter\nrecords that could not be decoded,\nwith the reason" { class: table; tooltip: "Table of records that could not be decoded or mapped, with the reason" }
 
 broker -> consumer: "poll" { style.stroke: "#8a7f6a" }
 consumer -> stp1: "1. .u.upd kafka_message\n(topic, partition, offset, key, payload)" { style.stroke: "#6f4aa5" }

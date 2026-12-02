@@ -18,6 +18,12 @@
 # both themes, since d2 applies explicit styles over a --dark-theme pairing
 # (d2lang/d2#831).
 
+# HOVER AND LINKS. Every shape has a `tooltip`, and one with a page has a
+# `link`, relative to this directory so it resolves on the docs site. They work
+# where the site embeds the SVG with <object>; the README shows it as an image,
+# which a browser renders without them. diagrams.py removes the icon d2 draws
+# beside each such shape (`interactive`).
+#
 grid-rows: 8
 grid-columns: 3
 grid-gap: 16
@@ -71,33 +77,33 @@ classes: {
 # row by row, and each group of three below is one row.
 
 h0: "" { class: aspect; style.fill: transparent; style.stroke: transparent }
-h1: "Plain TorQ" { class: head }
-h2: "uqf on TorQ" { class: head }
+h1: "Plain TorQ" { class: head; tooltip: "What a plain TorQ Finance Starter Pack deployment provides, taken from lib/torq" }
+h2: "uqf on TorQ" { class: head; tooltip: "What uqf does on top of the same TorQ processes, without replacing them" }
 
-a1: "A unit of work" { class: aspect }
-t1: "a PROCESS: a process.csv row\nnaming its own q script" { class: torq }
-u1: "a JOB: a declaration in src/etl/\n(.qetl.job.stream.define · .qetl.job.bounded.define);\none runner script, picked by procname" { class: uqf }
+a1: "A unit of work" { class: aspect; tooltip: "How each setup defines one thing the stack runs" }
+t1: "a PROCESS: a process.csv row\nnaming its own q script" { class: torq; tooltip: "In plain TorQ a process is a process.csv row that names its own q script" }
+u1: "a JOB: a declaration in src/etl/\n(.qetl.job.stream.define · .qetl.job.bounded.define);\none runner script, picked by procname" { class: uqf; tooltip: "In uqf a unit of work is a job declaration; one runner script is chosen by process name"; link: "../reference/pipeline-declarations.html" }
 
-a2: "Configuration" { class: aspect }
-t2: "edit process.csv and\nthe config directories" { class: torq }
-u2: "lib/torq never edited: process.csv and\ndatabase.q regenerated on every command\nfrom the job declarations + plant_tables.q" { class: uqf }
+a2: "Configuration" { class: aspect; tooltip: "Where each setup keeps its process and table configuration" }
+t2: "edit process.csv and\nthe config directories" { class: torq; tooltip: "In plain TorQ configuration means editing process.csv and the config directories" }
+u2: "lib/torq never edited: process.csv and\ndatabase.q regenerated on every command\nfrom the job declarations + plant_tables.q" { class: uqf; tooltip: "uqf leaves lib/torq untouched and regenerates process.csv and database.q on every command"; link: "../architecture/stack.html#config-generation" }
 
-a3: "Who knows TorQ exists" { class: aspect }
-t3: "every process: code is\nwritten against .servers,\n.u.upd, .lg directly" { class: torq }
-u3: "only .qtorq, in scripts/ - a gate fails the\nbuild otherwise. The same jobs run on\nstock kdb+ via run_stream.q and .qetl.tick" { class: uqf }
+a3: "Who knows TorQ exists" { class: aspect; tooltip: "Which code in each setup depends on TorQ directly" }
+t3: "every process: code is\nwritten against .servers,\n.u.upd, .lg directly" { class: torq; tooltip: "In plain TorQ every process's code calls TorQ's own functions directly" }
+u3: "only .qtorq, in scripts/ - a gate fails the\nbuild otherwise. The same jobs run on\nstock kdb+ via run_stream.q and .qetl.tick" { class: uqf; tooltip: "Only the .qtorq adapter in scripts/ may touch TorQ; the same jobs also run on stock kdb+"; link: "../architecture/pipeline-philosophy.html" }
 
-a4: "History and backfills" { class: aspect }
-t4: "replay a tickerplant log,\nor write your own loader" { class: torq }
-u4: "bounded workers (.qetl.job.bounded): a window range,\nwritten through .qetl.io - never the plant -\nand recorded in a coverage ledger (.qetl.coverage)" { class: uqf }
+a4: "History and backfills" { class: aspect; tooltip: "How each setup loads past data into the stack" }
+t4: "replay a tickerplant log,\nor write your own loader" { class: torq; tooltip: "In plain TorQ history means replaying a tickerplant log or writing a loader" }
+u4: "bounded workers (.qetl.job.bounded): a window range,\nwritten through .qetl.io - never the plant -\nand recorded in a coverage ledger (.qetl.coverage)" { class: uqf; tooltip: "Backfills are bounded workers over a window range; coverage ledger records which windows ran"; link: "../reference/pipeline-declarations.html" }
 
-a5: "A table on the plant" { class: aspect }
-t5: "define it in database.q;\n.u.upd onto an undefined\none drops rows silently" { class: torq }
-u5: "defined from what jobs declare they\npublish; a job refuses to start when a\ntable it publishes is missing" { class: uqf }
+a5: "A table on the plant" { class: aspect; tooltip: "How each setup gets a new table onto the tickerplant" }
+t5: "define it in database.q;\n.u.upd onto an undefined\none drops rows silently" { class: torq; tooltip: "In plain TorQ a table must be defined in database.q or its updates are dropped silently" }
+u5: "defined from what jobs declare they\npublish; a job refuses to start when a\ntable it publishes is missing" { class: uqf; tooltip: "Tables come from what jobs declare they publish; a job will not start without its table"; link: "../guides/new-pipeline.html" }
 
-a6: "Adding one" { class: aspect }
-t6: "write the script, add the\nrow, pick a free port" { class: torq }
-u6: "uqs job new scaffolds it, or uqs job install\nbrings it in; no registration step -\nport, process table and DAG are derived" { class: uqf }
+a6: "Adding one" { class: aspect; tooltip: "The steps each setup needs to add a new process" }
+t6: "write the script, add the\nrow, pick a free port" { class: torq; tooltip: "In plain TorQ a new process needs a script, a row and a free port" }
+u6: "uqs job new scaffolds it, or uqs job install\nbrings it in; no registration step -\nport, process table and DAG are derived" { class: uqf; tooltip: "uqs job new scaffolds a job; its port, process row and DAG entry are derived"; link: "../guides/new-pipeline.html" }
 
-a7: "Operating it" { class: aspect }
-t7: "torq.sh start · stop ·\nsummary, per process" { class: torq }
-u7: "uqs: profiles held to the licence's\nconnection budget, up (streams logs),\nlogs · conn · summary; .qetl.log adds DEBUG,\nTRACE and key=value fields on top of .lg" { class: uqf }
+a7: "Operating it" { class: aspect; tooltip: "The commands each setup offers for starting and inspecting the stack" }
+t7: "torq.sh start · stop ·\nsummary, per process" { class: torq; tooltip: "In plain TorQ you operate each process with torq.sh start, stop and summary" }
+u7: "uqs: profiles held to the licence's\nconnection budget, up (streams logs),\nlogs · conn · summary; .qetl.log adds DEBUG,\nTRACE and key=value fields on top of .lg" { class: uqf; tooltip: "The uqs command starts profiles within the licence's connection limit and shows logs and connections"; link: "../guides/uqs.html" }

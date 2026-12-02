@@ -16,6 +16,10 @@
 # the same kind of arrow as the live ones: it is traversed once, at
 # startup, BEFORE the subscription exists. Drawing it as just another
 # input would hide the ordering the recovery depends on.
+#
+# HOVER AND LINKS. Every shape has a `tooltip`; one with a page has a `link`,
+# relative to this directory. They work where the site embeds the SVG with
+# <object>; the README shows images, which a browser renders without them.
 
 #
 # NO grid-columns ON THE BANDS. dagre lays a grid container out as one
@@ -99,36 +103,41 @@ classes: {
 }
 
 runners: "the publish seam — a job never chooses its own transport" {
+  tooltip: "The two ways to start the same job files; each wires publish to its own transport"
   class: band
 
-  standalone: "run_stream.q\n.qproc.standalone\nstock kdb+, no lib/torq" { class: plant }
-  torq: "torq_stream.q\n.qproc.stream\nthe TorQ stack" { class: lib }
+  standalone: "run_stream.q\n.qproc.standalone\nstock kdb+, no lib/torq" { class: plant; tooltip: "Runs the service on stock kdb+ with the in-repo plant, without lib/torq" }
+  torq: "torq_stream.q\n.qproc.stream\nthe TorQ stack" { class: lib; tooltip: "Runs the same jobs on the TorQ stack, publishing to TorQ's own tickerplant"; link: "../architecture/stack.html" }
 }
 
 pipeline: "the service — no step in it knows its runner" {
+  tooltip: "The jobs of the service; each calls publish in its namespace and never picks the transport"
   class: band
 
-  feed: "fx_orders_feed\norder flow: new, filled,\ncancelled, rejected" { class: feed }
-  plant: ".qetl.tick\nsubscribe · publish\nlog · replay" { class: plant }
-  norm: "executions\nthe filled orders,\nas fills" { class: job }
-  service: "fx_positions\nnets executions\nsnapshots every 5s" { class: job }
+  feed: "fx_orders_feed\norder flow: new, filled,\ncancelled, rejected" { class: feed; tooltip: "Generates FX order events (new, filled, cancelled, rejected) for the demo"; link: "../services/synthetic-feeds.html" }
+  plant: ".qetl.tick\nsubscribe · publish\nlog · replay" { class: plant; tooltip: "The in-repo tickerplant: subscribe, publish, write the log and replay it"; link: "../architecture/stack.html" }
+  norm: "executions\nthe filled orders,\nas fills" { class: job; tooltip: "The executions normalizer: turns filled orders into execution rows"; link: "../reference/processes.html" }
+  service: "fx_positions\nnets executions\nsnapshots every 5s" { class: job; tooltip: "Nets executions into a position book, snapshots it every 5 seconds and checks limits" }
 }
 
 state: "what it holds and emits" {
+  tooltip: "The tables the service keeps and publishes"
   class: band
 
-  book: "the book\nkeyed (sym, book, product)\nbase_qty · quote_qty" { class: table }
-  snapshot: "fx_position\nthe whole book,\nnot only what moved" { class: table }
-  breach: "fx_limit_breach\none row per limit\nNEWLY crossed" { class: table }
+  book: "the book\nkeyed (sym, book, product)\nbase_qty · quote_qty" { class: table; tooltip: "The netted position per (sym, book, product), as base and quote quantity" }
+  snapshot: "fx_position\nthe whole book,\nnot only what moved" { class: table; tooltip: "Published position table: the whole book at each snapshot, not only rows that changed" }
+  breach: "fx_limit_breach\none row per limit\nNEWLY crossed" { class: table; tooltip: "Published limit table: one row when a limit is newly crossed" }
 }
 
-log: "tickerplant log — one file a day" { class: store }
+log: "tickerplant log — one file a day" { class: store; tooltip: "The tickerplant log, one file a day; the service replays it at startup"; link: "../guides/hdb.html" }
 
 modules: "pure modules — no state, clock or sockets" {
+  tooltip: "Pure q functions with no state, clock or sockets, called by the service"
+  link: "../reference/qf-domains.html"
   class: band
 
-  desk: ".qf.port desk book\nnets fills along\ndeclared dimensions" { class: job }
-  limit: ".qf.port limits\ncaps · breaches ·\nalert throttling" { class: job }
+  desk: ".qf.port desk book\nnets fills along\ndeclared dimensions" { class: job; tooltip: "Nets fills along declared dimensions into a desk book"; link: "../reference/qf-domains.html" }
+  limit: ".qf.port limits\ncaps · breaches ·\nalert throttling" { class: job; tooltip: "Limit functions: caps, breach checks and alert throttling"; link: "../reference/qf-domains.html" }
 }
 
 runners.standalone -> pipeline.plant: "wires publish"

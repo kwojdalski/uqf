@@ -23,6 +23,11 @@
 # the partition. Those are declarations you write inside the file the scaffold
 # gives you, not choices about which file to make, and putting them on a
 # decision tree would say they are alternatives when they are ingredients.
+#
+# HOVER AND LINKS. Every box has a `tooltip`, and one with a page has a `link`,
+# relative to this directory so it resolves on the docs site. They work where the
+# site embeds the SVG with <object>; diagrams.py removes the icon d2 draws beside
+# each such shape (`interactive`).
 
 direction: down
 
@@ -75,29 +80,29 @@ classes: {
   }
 }
 
-start: "A new pipeline" { class: outcome }
+start: "A new pipeline" {class: outcome; tooltip: "The starting point: you have decided to add a pipeline"; link: "../guides/new-pipeline.html"}
 
-q1: "Do you know the range\nbefore it starts?" { class: question }
+q1: "Do you know the range\nbefore it starts?" {class: question; tooltip: "The first choice, and the only one that is hard to change later"; link: "../guides/new-pipeline.html#bounded-or-continuous"}
 
-bounded: ".qetl.job.bounded - bounded worker\nruns a window range and exits\n\nsrc/etl/sources/ + src/etl/workers/" { class: shell }
-cont: ".qetl.job.stream - streaming job\nsubscribes, never finishes\n\nsrc/etl/streaming/" { class: shell }
+bounded: ".qetl.job.bounded - bounded worker\nruns a window range and exits\n\nsrc/etl/sources/ + src/etl/workers/" {class: shell; tooltip: "A worker that runs a window range and exits, for backfills, nightly windows and restatements"; link: "../reference/pipeline-declarations.html"}
+cont: ".qetl.job.stream - streaming job\nsubscribes, never finishes\n\nsrc/etl/streaming/" {class: shell; tooltip: "A streaming job that subscribes and does not finish"; link: "../reference/pipeline-declarations.html"}
 
-q2: "Does it read another\ntable to do its work?" { class: question }
-feed: "a FEED\ndeclares period + on_timer,\nbuilds its own rows" { class: shell }
-etl: "an ETL\ndeclares subscribe_to + on_batch" { class: shell }
-q2b: "Several sources, in different\nshapes, into ONE canonical table?" { class: question }
-normalizer: "a NORMALIZER (.qetl.job.stream.normalizer)\none mapping per source" { class: shell }
-cmd_n: "uqs job new NAME --kind normalizer\n  --subscribe-to A,B --outputs T --schema \"...\"" { class: command }
+q2: "Does it read another\ntable to do its work?" {class: question; tooltip: "A job that reads no other table is a feed; one that reads a table is an etl"}
+feed: "a FEED\ndeclares period + on_timer,\nbuilds its own rows" {class: shell; tooltip: "Builds its own rows on a timer; declares period and on_timer"; link: "../scaffolding/feed.html"}
+etl: "an ETL\ndeclares subscribe_to + on_batch" {class: shell; tooltip: "Subscribes to plant tables and republishes what it computes per batch"; link: "../scaffolding/etl.html"}
+q2b: "Several sources, in different\nshapes, into ONE canonical table?" {class: question; tooltip: "Several differently shaped tables mapped into one canonical table makes it a normalizer"}
+normalizer: "a NORMALIZER (.qetl.job.stream.normalizer)\none mapping per source" {class: shell; tooltip: "One mapping per source table, all into one canonical table"; link: "../scaffolding/normalizer.html"}
+cmd_n: "uqs job new NAME --kind normalizer\n  --subscribe-to A,B --outputs T --schema \"...\"" {class: command; tooltip: "The command for a normalizer"; link: "../scaffolding/normalizer.html"}
 
-cmd_b: "uqs job new NAME --kind backfill\n  --outputs T --schema \"...\" --width 1D" { class: command }
-cmd_f: "uqs job new NAME\n  --outputs T --schema \"...\"" { class: command }
-cmd_e: "uqs job new NAME --subscribe-to A,B\n  --outputs T --schema \"...\"" { class: command }
+cmd_b: "uqs job new NAME --kind backfill\n  --outputs T --schema \"...\" --width 1D" {class: command; tooltip: "The command for a backfill"; link: "../scaffolding/backfill.html"}
+cmd_f: "uqs job new NAME\n  --outputs T --schema \"...\"" {class: command; tooltip: "The command for a feed"; link: "../scaffolding/feed.html"}
+cmd_e: "uqs job new NAME --subscribe-to A,B\n  --outputs T --schema \"...\"" {class: command; tooltip: "The command for an etl"; link: "../scaffolding/etl.html"}
 
-q3: "Does it publish a\nNEW table?" { class: question }
-newtable: "--outputs with --schema\nThe scaffold defines it on the plant.\n\nWithout that .u.upd DISCARDS the rows\nin silence - healthy process, empty table" { class: warn }
-localonly: "omit --outputs\nthe job keeps its output local" { class: outcome }
+q3: "Does it publish a\nNEW table?" {class: question; tooltip: "Whether the job publishes a table the plant does not yet define"}
+newtable: "--outputs with --schema\nThe scaffold defines it on the plant.\n\nWithout that .u.upd DISCARDS the rows\nin silence - healthy process, empty table" {class: warn; tooltip: "A new table needs --schema so the scaffold defines it; otherwise .u.upd discards its rows"; link: "../guides/new-pipeline.html#what-a-fresh-scaffold-leaves-red"}
+localonly: "omit --outputs\nthe job keeps its output local" {class: outcome; tooltip: "Without --outputs the job keeps its output local"}
 
-done: "Then: fill in every SCAFFOLDED\nplaceholder test_no_scaffold_left lists,\nand name the process in\ndocs/architecture/stack.md" { class: outcome }
+done: "Then: fill in every SCAFFOLDED\nplaceholder test_no_scaffold_left lists,\nand name the process in\ndocs/architecture/stack.md" {class: outcome; tooltip: "The scaffold's placeholders are listed by test_no_scaffold_left; fill them in"; link: "../guides/new-pipeline.html#what-a-fresh-scaffold-leaves-red"}
 
 start -> q1
 q1 -> bounded: "yes - a backfill,\na nightly window,\na restatement"

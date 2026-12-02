@@ -17,6 +17,12 @@
 # you can get out of sync; the only way to change the output is to change an
 # input.
 
+# HOVER AND LINKS. Every shape has a `tooltip`, and one with a page has a
+# `link`, relative to this directory so it resolves on the docs site. They work
+# where the site embeds the SVG with <object>; the README shows it as an image,
+# which a browser renders without them. diagrams.py removes the icon d2 draws
+# beside each such shape (`interactive`).
+#
 direction: right
 
 vars: {
@@ -79,12 +85,12 @@ inputs: "Inputs — read, never written" {
 
   # Declared in the order they are consumed - the process.csv inputs, then
   # the database.q ones - so dagre keeps each group near the step it feeds.
-  vendored_csv: "lib/torq-finance-starter-pack/\nappconfig/process.csv" { class: vendored }
-  declarations: "src/etl/ job declarations\n.qetl.job.stream.define · .qetl.job.bounded.define,\nread into PIPELINES" { class: tracked }
-  overrides: "process_overrides.csv\nwritten by `uqs config set`" { class: tracked }
-  vendored_schema: "lib/torq-finance-starter-pack/\ndatabase.q" { class: vendored }
-  vendored_dqe: "lib/torq-finance-starter-pack/\nappconfig/dqengineconfig.csv" { class: vendored }
-  tables: "src/etl/plant_tables.q\nevery table uqf puts\non the plant" { class: tracked }
+  vendored_csv: "lib/torq-finance-starter-pack/\nappconfig/process.csv" { class: vendored; tooltip: "The stock TorQ Finance Starter Pack process table; read fresh and never written" }
+  declarations: "src/etl/ job declarations\n.qetl.job.stream.define · .qetl.job.bounded.define,\nread into PIPELINES" { class: tracked; tooltip: "uqf's job declarations, read into the PIPELINES registry that fixes each process and its port"; link: "../reference/pipeline-declarations.html" }
+  overrides: "process_overrides.csv\nwritten by `uqs config set`" { class: tracked; tooltip: "Per-process field changes that `uqs config set` writes; applied after everything else"; link: "../guides/deploy.html" }
+  vendored_schema: "lib/torq-finance-starter-pack/\ndatabase.q" { class: vendored; tooltip: "The stock TorQ table definitions; read fresh and never written" }
+  vendored_dqe: "lib/torq-finance-starter-pack/\nappconfig/dqengineconfig.csv" { class: vendored; tooltip: "The stock TorQ data-quality engine checks; read fresh and never written" }
+  tables: "src/etl/plant_tables.q\nevery table uqf puts\non the plant" { class: tracked; tooltip: "The tables uqf adds to the plant, kept apart from the vendored schema"; link: "../architecture/stack.html#a-published-table-is-a-defined-table" }
 }
 
 bootstrap: "bootstrap() — every command, not once" {
@@ -96,11 +102,11 @@ bootstrap: "bootstrap() — every command, not once" {
     font-color: "#25323d"
   }
 
-  rows: "_composed_rows()\nvendored rows + uqf's own,\ncounted from the PIPELINES registry" { class: step }
-  schema: "_generated_schema_content()\nvendored tables + uqf's own" { class: step }
-  dqe: "write_dqe_config()\nvendored checks + the metatables" { class: step }
-  reporter: "write_reporter_config()\nuqf's own checks, validated\nagainst the deployment" { class: step }
-  housekeeping: "write_housekeeping_config()\nuqf's own rules and schedule: tickerplant\nlogs kept, then only gzipped; the HDB\ncompressed by the policy" { class: step }
+  rows: "_composed_rows()\nvendored rows + uqf's own,\ncounted from the PIPELINES registry" { class: step; tooltip: "Builds the process table: the vendored rows plus one per declared job" }
+  schema: "_generated_schema_content()\nvendored tables + uqf's own" { class: step; tooltip: "Builds the table definitions: the vendored tables plus uqf's own" }
+  dqe: "write_dqe_config()\nvendored checks + the metatables" { class: step; tooltip: "Writes the data-quality engine checks: the vendored ones plus checks over the metatables"; link: "../guides/metatables.html" }
+  reporter: "write_reporter_config()\nuqf's own checks, validated\nagainst the deployment" { class: step; tooltip: "Writes the reporter's checks from uqf's own list, validated against the deployment" }
+  housekeeping: "write_housekeeping_config()\nuqf's own rules and schedule: tickerplant\nlogs kept, then only gzipped; the HDB\ncompressed by the policy" { class: step; tooltip: "Writes the housekeeping rules and schedule: tickerplant logs kept then gzipped, HDB compressed by policy"; link: "../reference/compression-policy.html" }
 }
 
 outputs: "Generated — output/uqs/" {
@@ -112,16 +118,16 @@ outputs: "Generated — output/uqs/" {
     font-color: "#25323d"
   }
 
-  gen_csv: "process.csv" { class: generated }
-  gen_schema: "database.q" { class: generated }
+  gen_csv: "process.csv" { class: generated; tooltip: "The process table the stack starts from; torq.sh reads it on every command" }
+  gen_schema: "database.q" { class: generated; tooltip: "The table definitions the tickerplant loads, through its -schemafile argument" }
 
-  gen_dqe: "dqengineconfig.csv" { class: generated }
-  gen_reporter: "reporter.csv" { class: generated }
-  gen_housekeeping: "housekeeping.csv\nhousekeeping_schedule.csv" { class: generated }
+  gen_dqe: "dqengineconfig.csv" { class: generated; tooltip: "The data-quality engine checks the stack runs" }
+  gen_reporter: "reporter.csv" { class: generated; tooltip: "The reporter's checks, the copy reporter1 is pointed at" }
+  gen_housekeeping: "housekeeping.csv\nhousekeeping_schedule.csv" { class: generated; tooltip: "The housekeeping rules and their schedule, read by housekeeping1"; link: "../guides/runtimes-and-profiles.html" }
   gen_csv -> gen_schema: "stp1's -schemafile\npoints here" { style.stroke: "#3d7a5a" }
 }
 
-torqsh: "lib/torq/torq.sh\nreads the generated csv on\nevery start · stop · summary" { class: consumer }
+torqsh: "lib/torq/torq.sh\nreads the generated csv on\nevery start · stop · summary" { class: consumer; tooltip: "TorQ's own control script; reads the generated process table on every start, stop and summary"; link: "https://dataintellecttech.github.io/TorQ/" }
 
 inputs.vendored_csv -> bootstrap.rows
 inputs.vendored_schema -> bootstrap.schema

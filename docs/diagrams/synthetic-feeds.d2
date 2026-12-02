@@ -10,6 +10,10 @@
 # schema line in the generated database.q. Both feeds read the same .qf.demo
 # level, a function of the clock, so the top of book and the depth agree on
 # the mid (#2562).
+#
+# HOVER AND LINKS. Every shape has a `tooltip`; one with a page has a `link`,
+# relative to this directory. They work where the site embeds the SVG with
+# <object>; the README shows images, which a browser renders without them.
 
 direction: down
 
@@ -34,17 +38,18 @@ classes: {
 }
 
 decl: "the feeds - a declaration each, run by torq_stream.q" {
+  tooltip: "The demo feeds, each declared once and run by torq_stream.q"
   class: band
-  synth: ".qf.demo\none shared level per pair\nEURUSD GBPUSD USDJPY AUDUSD EURJPY" { class: feed }
-  fx: "fxfeed1 - fx_feed.q\ntop of book, 1 pip each side\nevery 0.5s" { class: job }
-  depth: "fxorderbookfeed1 - fx_orderbook_feed.q\n3 levels a side, level 0 first\nevery 0.5s" { class: job }
+  synth: ".qf.demo\none shared level per pair\nEURUSD GBPUSD USDJPY AUDUSD EURJPY" { class: feed; tooltip: "Shared generator that gives both feeds the same price level for each pair" }
+  fx: "fxfeed1 - fx_feed.q\ntop of book, 1 pip each side\nevery 0.5s" { class: job; tooltip: "Publishes top-of-book quotes into TorQ's quote table every 0.5 seconds"; link: "../reference/processes.html" }
+  depth: "fxorderbookfeed1 - fx_orderbook_feed.q\n3 levels a side, level 0 first\nevery 0.5s" { class: job; tooltip: "Publishes a 3-level order book per side into fx_orderbook every 0.5 seconds"; link: "../reference/processes.html" }
   synth -> fx: "level" { style.stroke: "#a8762f" }
   synth -> depth: "the same level" { style.stroke: "#a8762f" }
 }
 
-schema: "bootstrap - database.q (vendored)\n+ fx_orderbook, and every uqf table" { class: store }
-stp1: "stp1 - tickerplant" { class: plant }
-storage: "rdb1 · wdb1 · hdb\nevery table in the schema,\nunchanged vendored code" { class: store }
+schema: "bootstrap - database.q (vendored)\n+ fx_orderbook, and every uqf table" { class: store; tooltip: "The vendored database.q plus fx_orderbook and the uqf tables, loaded by the tickerplant" }
+stp1: "stp1 - tickerplant" { class: plant; tooltip: "The tickerplant that receives the feeds and fans them out"; link: "../architecture/stack.html" }
+storage: "rdb1 · wdb1 · hdb\nevery table in the schema,\nunchanged vendored code" { class: store; tooltip: "The databases that store every table in the schema"; link: "../guides/hdb.html" }
 
 decl.fx -> stp1: "publish quote (TorQ's table)" { style.stroke: "#3d7a5a" }
 decl.depth -> stp1: "publish fx_orderbook" { style.stroke: "#3d7a5a" }

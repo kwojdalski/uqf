@@ -10,6 +10,10 @@
 # venues; the fills recorder talks to an already-running cryptorust OMS. The
 # mock publishes onto the same two tables, which is why it runs INSTEAD of
 # them, never alongside - drawn dashed for that reason.
+#
+# HOVER AND LINKS. Every shape has a `tooltip`; one with a page has a `link`,
+# relative to this directory. They work where the site embeds the SVG with
+# <object>; the README shows images, which a browser renders without them.
 
 direction: down
 
@@ -34,20 +38,22 @@ classes: {
 }
 
 outside: "outside the repository" {
+  tooltip: "Systems that run outside this repository"
   class: band
-  venues: "venues\nBinance · Bybit" { class: ext }
-  oms: "a running cryptorust service\nits OMS on /tmp/beacon.sock" { class: ext }
+  venues: "venues\nBinance · Bybit" { class: ext; tooltip: "The crypto exchanges whose order books the recorder reads" }
+  oms: "a running cryptorust service\nits OMS on /tmp/beacon.sock" { class: ext; tooltip: "A running cryptorust order management service that reports fills over a local socket"; link: "../architecture/cryptorust-discovery.html" }
 }
 
 rust: "cryptorust - sibling checkout, Rust, started by uqs connector" {
+  tooltip: "The sibling cryptorust checkout; uqs connector starts its recorders"
   class: band
-  books: "kdb-market-data-recorder\nuqs connector start crypto\nreconnects on drop" { class: py }
-  fills: "kdb-fills-recorder\nuqs connector start crypto-fills\npolls every tick" { class: py }
+  books: "kdb-market-data-recorder\nuqs connector start crypto\nreconnects on drop" { class: py; tooltip: "Records live exchange order books and publishes crypto_book; reconnects when the link drops" }
+  fills: "kdb-fills-recorder\nuqs connector start crypto-fills\npolls every tick" { class: py; tooltip: "Polls the OMS for fills and publishes crypto_sim_fills and crypto_trades" }
 }
 
-mock: "cryptomock1 - crypto_mock.q\ninvented ladders and fills\nINSTEAD of the recorders" { class: job }
-stp1: "stp1 - tickerplant" { class: plant }
-storage: "rdb1 · wdb1 · hdb" { class: store }
+mock: "cryptomock1 - crypto_mock.q\ninvented ladders and fills\nINSTEAD of the recorders" { class: job; tooltip: "Invents crypto ladders and fills so the stack runs without the recorders" }
+stp1: "stp1 - tickerplant" { class: plant; tooltip: "The tickerplant that receives the recorded rows and fans them out"; link: "../architecture/stack.html" }
+storage: "rdb1 · wdb1 · hdb" { class: store; tooltip: "The real-time, write-only and historical databases that store every table"; link: "../guides/hdb.html" }
 
 outside.venues -> rust.books: "live order books" { style.stroke: "#8a7f6a" }
 outside.oms -> rust.fills: "get_recent_fills ·\nget_recent_real_fills" { style.stroke: "#8a7f6a" }

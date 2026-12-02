@@ -20,6 +20,10 @@
 # processes, as docs/reference/processes.md lists them, and its tables. A
 # vendored table in a leaf is marked (TorQ): today that is `quote`,
 # which fxfeed1 writes beside TorQ's own feed1.
+#
+# HOVER AND LINKS. Every shape has a `tooltip`; one with a page has a `link`,
+# relative to this directory. They work where the site embeds the SVG with
+# <object>; the README shows images, which a browser renders without them.
 
 direction: down
 
@@ -81,33 +85,33 @@ classes: {
   }
 }
 
-vendored: "VENDORED - TorQ Finance Starter Pack (lib/), never edited\n\ntickerplant: stp1, sctp1, tpreplay1\nstorage: rdb1, wdb1, hdb1, hdb2, sort1, sortworker1, sortworker2\nqueries: gateway1\nfleet: discovery1, monitor1, housekeeping1, killtick,\nreporter1, filealerter1, metrics1\ndata quality: dqc1, dqcdb1, dqe1, dqedb1\nits own demo feed: feed1 -> quote, trade (equities)\n\nits tables: quote, trade, packets - marked (TorQ) below" { class: vendored }
+vendored: "VENDORED - TorQ Finance Starter Pack (lib/), never edited\n\ntickerplant: stp1, sctp1, tpreplay1\nstorage: rdb1, wdb1, hdb1, hdb2, sort1, sortworker1, sortworker2\nqueries: gateway1\nfleet: discovery1, monitor1, housekeeping1, killtick,\nreporter1, filealerter1, metrics1\ndata quality: dqc1, dqcdb1, dqe1, dqedb1\nits own demo feed: feed1 -> quote, trade (equities)\n\nits tables: quote, trade, packets - marked (TorQ) below" { class: vendored; tooltip: "The TorQ Finance Starter Pack processes and tables that uqf runs on, kept unedited in lib/"; link: "https://dataintellecttech.github.io/TorQ/" }
 
-start: "A process in the stack -\nevery one below is uqf's own" { class: quiet }
+start: "A process in the stack -\nevery one below is uqf's own" { class: quiet; tooltip: "Any process in the stack; the questions below sort them" }
 
 vendored -> start: "they all run on it" { style.stroke-dash: 4 }
 
-q_source: "Where do its rows\ncome from?" { class: question }
+q_source: "Where do its rows\ncome from?" { class: question; tooltip: "First question: where does the process get its rows?" }
 
-feeds: "FEEDS - invent rows on a timer\n\nfxfeed1 -> quote (TorQ)\nfxorderbookfeed1 -> fx_orderbook\nwidefeed1 -> wide_orderbook\nfxtradesfeed1 -> trades\nfxordersfeed1 -> orders\ncryptomock1 -> crypto_book, crypto_trades" { class: group }
+feeds: "FEEDS - invent rows on a timer\n\nfxfeed1 -> quote (TorQ)\nfxorderbookfeed1 -> fx_orderbook\nwidefeed1 -> wide_orderbook\nfxtradesfeed1 -> trades\nfxordersfeed1 -> orders\ncryptomock1 -> crypto_book, crypto_trades" { class: group; tooltip: "Processes that invent rows on a timer for the demo"; link: "../services/synthetic-feeds.html" }
 
-external: "EXTERNAL PUBLISHERS - Python, outside q\n(q cannot hold these subscriptions)\n\ndatabento_feed.py -> databento_mbp10\nkafka_feed.py -> kafka_message\nflink_vwap_feed.py -> flink_vwap_raw" { class: external }
+external: "EXTERNAL PUBLISHERS - Python, outside q\n(q cannot hold these subscriptions)\n\ndatabento_feed.py -> databento_mbp10\nkafka_feed.py -> kafka_message\nflink_vwap_feed.py -> flink_vwap_raw" { class: external; tooltip: "Python handlers outside q that publish a venue's or broker's data to the tickerplant"; link: "../services/databento.html" }
 
-backfills: "BACKFILLS - a past range, then exit\nrun on demand: uqs job backfill ... [--wait]\n\na q process (IPC): deals, events, upstream,\nhdb_fx_markouts, hdb_exec_bars,\n hdb_crypto_book (the stack's HDB)\nODBC / DuckDB: duckdb_deals, databento,\n crypto_market_data\nHDB files: hdb_transfer" { class: bounded }
+backfills: "BACKFILLS - a past range, then exit\nrun on demand: uqs job backfill ... [--wait]\n\na q process (IPC): deals, events, upstream,\nhdb_fx_markouts, hdb_exec_bars,\n hdb_crypto_book (the stack's HDB)\nODBC / DuckDB: duckdb_deals, databento,\n crypto_market_data\nHDB files: hdb_transfer" { class: bounded; tooltip: "Jobs run on demand with uqs job backfill that load a past range and then exit"; link: "../guides/uqs.html" }
 
-q_publish: "Does it publish\nanything?" { class: question }
+q_publish: "Does it publish\nanything?" { class: question; tooltip: "Second question: does the process publish any table?" }
 
-quiet_leaves: "WATCHERS - publish nothing\n\ntap1: Tickerplant inspector,\nlogs every batch it sees\ncross1: keeps cross rates from fx_orderbook\nas its own state\nalert_sink1: posts fx_limit_breach to a webhook" { class: quiet }
+quiet_leaves: "WATCHERS - publish nothing\n\ntap1: Tickerplant inspector,\nlogs every batch it sees\ncross1: keeps cross rates from fx_orderbook\nas its own state\nalert_sink1: posts fx_limit_breach to a webhook" { class: quiet; tooltip: "Processes that read tickerplant tables and publish none"; link: "../services/tap.html" }
 
-q_same: "Several tables that mean\nthe same thing, into\none shape?" { class: question }
+q_same: "Several tables that mean\nthe same thing, into\none shape?" { class: question; tooltip: "Third question: does it merge several tables with the same meaning into one shape?" }
 
-normalizers: "NORMALIZERS - many sources, one table\n\nexecutions1: trades + crypto_trades + orders -> executions\nmarketdata1: quote (TorQ) + fx_orderbook + crypto_book -> market_data" { class: group }
+normalizers: "NORMALIZERS - many sources, one table\n\nexecutions1: trades + crypto_trades + orders -> executions\nmarketdata1: quote (TorQ) + fx_orderbook + crypto_book -> market_data" { class: group; tooltip: "Processes that map several source tables into one common table"; link: "../reference/processes.html" }
 
-q_join: "Does it combine several\ntables row by row?" { class: question }
+q_join: "Does it combine several\ntables row by row?" { class: question; tooltip: "Fourth question: does it combine several tables row by row?" }
 
-joins: "JOINS - more than one input\n\ncrypto_markout1: executions + market_data -> crypto_markout\nposbook1: executions + market_data -> position" { class: group }
+joins: "JOINS - more than one input\n\ncrypto_markout1: executions + market_data -> crypto_markout\nposbook1: executions + market_data -> position" { class: group; tooltip: "Processes that combine two input tables into one output table"; link: "../reference/processes.html" }
 
-single: "ONE INPUT, ONE JOB\n\ndatabento1: databento_mbp10 -> eq_orderbook\nkafka_flow1: kafka_message -> client_flow, kafka_dead_letter\nfxpositions1: executions -> fx_position, fx_limit_breach\nvectorize1: wide_orderbook -> mkt_orderbook\nsuperbook1: market_data -> superbook\narbitrage1: superbook -> arbitrage\ncrossarb1: superbook -> cross_arbitrage\nlast_value1: market_data -> last_value\nexec_bars1: executions -> exec_bar\norder_quality1: orders -> order_quality\ncrypto_book_1s1: crypto_book -> crypto_book_1s\nflink_vwap1: flink_vwap_raw -> flink_vwap" { class: group }
+single: "ONE INPUT, ONE JOB\n\ndatabento1: databento_mbp10 -> eq_orderbook\nkafka_flow1: kafka_message -> client_flow, kafka_dead_letter\nfxpositions1: executions -> fx_position, fx_limit_breach\nvectorize1: wide_orderbook -> mkt_orderbook\nsuperbook1: market_data -> superbook\narbitrage1: superbook -> arbitrage\ncrossarb1: superbook -> cross_arbitrage\nlast_value1: market_data -> last_value\nexec_bars1: executions -> exec_bar\norder_quality1: orders -> order_quality\ncrypto_book_1s1: crypto_book -> crypto_book_1s\nflink_vwap1: flink_vwap_raw -> flink_vwap" { class: group; tooltip: "Processes that read one table and publish one or two derived tables"; link: "../reference/processes.html" }
 
 start -> q_source
 q_source -> feeds: "it makes them"
