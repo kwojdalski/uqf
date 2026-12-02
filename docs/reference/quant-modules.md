@@ -86,6 +86,11 @@ number, not an error. These are the conventions they converge on:
 - **`side` is `1` for long/buy and `-1` for short/sell.** A parameter that names
   one side of a book, `` `bid `` or `` `ask ``, is `book_side`, never `side`.
 - **`side` comes first** in a function that takes a trade's direction.
+- **Quotes come before the trades or requests measured against them**
+  (`markout_at_horizons`, `attribution_review`, `venue_quality`).
+- **A fill's quantity parameter is `size`**, as in every trade table. `qty` is a
+  position's or a lot's signed net quantity (a column of the book), and
+  `notional` is the base-currency amount a P&L or a VaR is scaled by.
 - **Time quantities are timespans** - a horizon is `0D00:00:01`, not `1000`.
 - **A fill's price column is `trade_price`.** `price` is a level or a lot's
   price, not a fill's.

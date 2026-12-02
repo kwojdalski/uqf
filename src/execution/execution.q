@@ -41,9 +41,9 @@
 / target time gets a null ref_price and a null markout_pips - filter with
 / `where not null markout_pips` if you want to drop those rather than see
 / them.
-/ @param trades table with columns `sym`time`side`trade_price`pip_factor
 / @param quotes table with columns `sym`time`mid - need not be
 /   pre-sorted, this sorts its own copy before joining
+/ @param trades table with columns `sym`time`side`trade_price`pip_factor
 / @param horizons a timespan, or list of timespans, to look ahead from
 /   each trade's time, e.g. 0D00:00:01 0D00:00:10 0D00:01:00 for 1s/10s/1m
 / @return a table with one row per (trade, horizon), in markout_cols:
@@ -61,8 +61,8 @@
 /   table fails loudly here rather than surfacing as a bare `domain error deep inside aj;
 /   or if horizons is not a timespan or list of timespans (a bare long would be read
 /   as nanoseconds without complaint), or a side is not 1 or -1
-/ @eg .qf.exec.markout_at_horizons[markout_trades;mid_quotes;0D00:00:01 0D00:00:10]
-.qf.exec.markout_at_horizons:{[trades;quotes;horizons]
+/ @eg .qf.exec.markout_at_horizons[mid_quotes;markout_trades;0D00:00:01 0D00:00:10]
+.qf.exec.markout_at_horizons:{[quotes;trades;horizons]
     .qf.exec.require_horizons[`markout_at_horizons;horizons];
     .qf.util.require_cols[`markout_at_horizons;`trades;trades;`sym`time`side`trade_price`pip_factor];
     .qf.util.require_cols[`markout_at_horizons;`quotes;quotes;`sym`time`mid];

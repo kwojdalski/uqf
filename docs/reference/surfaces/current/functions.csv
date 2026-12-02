@@ -1655,7 +1655,7 @@ qf.exec,fill_probability_defaults,dict,,
 qf.exec,fill_ratio,function,2,num_fills num_quotes
 qf.exec,hit_ratio_by,function,6,requests range_from range_to bucket_size group_cols mode
 qf.exec,markout,function,4,side trade_price ref_price pip_factor
-qf.exec,markout_at_horizons,function,3,trades quotes horizons
+qf.exec,markout_at_horizons,function,3,quotes trades horizons
 qf.exec,markout_cols,value,,
 qf.exec,methods,dict,,
 qf.exec,parent_rollup,function,1,lc
@@ -1881,7 +1881,7 @@ qf.mkt,volume_buckets,function,2,tape bucket_volume
 qf.mkt,vpin,function,3,tape bucket_volume n_buckets
 qf.mkt,vwmp_skew,function,5,bid_prices bid_sizes ask_prices ask_sizes n_levels
 qf.port,apply_desk_fills,function,2,book batch
-qf.port,apply_fill,function,5,pos sym qty price side
+qf.port,apply_fill,function,5,pos sym size price side
 qf.port,apply_fills,function,2,pos trades
 qf.port,break_even,function,1,book
 qf.port,carry_pnl,function,3,notional spot fwd

@@ -55,3 +55,11 @@
     bad:exec fn from f where {(string x) like "*unrealised*"} each fn;
     bad,:exec fn from f where {(string x) like "*normalise*"} each fn;
     .qunit.assertEquals[bad;`symbol$();"a British spelling in a public name: ",.Q.s1 bad]};
+
+/ #3088 item 8: markout_at_horizons took trades first where every other function takes quotes first.
+.qt.qf.util.param_names.test_quotes_come_before_trades_in_every_signature:{[t]
+    f:.qt.qf.util.param_names.functions[];
+    both:select fn, params from f where {all `quotes`trades in x} each params;
+    bad:exec fn from both where {(x?`trades)<x?`quotes} each params;
+    .qunit.assertTrue[0<count both;"the scan finds functions that take both"];
+    .qunit.assertEquals[bad;`symbol$();"trades before quotes: ",.Q.s1 bad]};
