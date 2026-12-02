@@ -2235,3 +2235,10 @@
             "*note must be a string*";string[kind]," note"];
         .qunit.assertThrows[.qt.qetl.job.stream.kind_declare[kind;nm;];enlist[`q]!enlist "kdbx>=4.x";
             "*q holds kdbx>=4.x, which is not kdbx*";string[kind]," q (#2747)"]} each .qt.qetl.job.stream.passthrough_kinds};
+
+/ #3088 item 22: the unknown-key check was behind the name check, so a typo'd key on a held name read as a name clash.
+.qt.qetl.job.stream.test_an_unknown_key_is_refused_before_the_name_is_looked_at:{[t]
+    d:`procname`subscribe_to`outputs`on_batch!(`sj_unk1;`sj_unk_src;enlist `sj_unk_out;{[t;x] x});
+    .qetl.job.stream.define[`sj_unk;d];
+    .qunit.assertThrows[.qetl.job.stream.define[`sj_unk;];d,enlist[`start_with_al]!enlist 1b;
+        "define: sj_unk declares start_with_al, which a streaming job does not take*";"a typo on a held name names the typo"]};

@@ -20,7 +20,10 @@ Two rules hold for every `define`, and live once in `src/etl/core/declared.q`
 - **An unknown key is refused**, by name, together with the keys the declaration
   does take. It is the first check on the dictionary, so a misspelled key
   (`start_with_al`, `on_endofdya`, `transfrom`) names itself instead of
-  registering and never being read.
+  registering and never being read. The one exception is a retired key
+  (`publishes`, `dataset`, a configured `ns`), which is refused first with the
+  rename it needs. Whether the name is already held is asked after, so a typo
+  reads the same on a redeclared job.
 - **A function is anything callable except `(::)`**: a lambda, a projection, a
   composition or an iterator. A projection counts because binding a handle or a
   configuration into a function is how authors hand one over. Arity is checked
