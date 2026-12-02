@@ -16,7 +16,7 @@ import typer
 from typer._click.exceptions import UsageError
 
 from uqs.cli.common.choices import ChoiceOpt
-from uqs.cli.common.concepts import attach_opt
+from uqs.cli.common.concepts import attach_opt, lines_opt
 from uqs.cli.common.json_out import emit, json_opt, records
 from uqs.cli.common.renames import refused
 from uqs.cli.common.safety import ReadOnly
@@ -93,16 +93,16 @@ _AttachOpt = attach_opt(
 )
 
 
+_LinesOpt = lines_opt("Lines per process log to show (history)")
+
+
 @app.command(cls=_LogsCommand)
 def logs(
     procs: ProcsArg = None,
     follow: Annotated[
         bool, typer.Option("--follow", "-f", help="Keep streaming new lines (Ctrl-C to stop)")
     ] = False,
-    lines: Annotated[
-        int,
-        typer.Option("--lines", "-l", min=0, help="Lines per process log to show (history)"),
-    ] = 20,
+    lines: _LinesOpt = 20,
     level: _LevelOpt = None,
     multitail: Annotated[
         bool,

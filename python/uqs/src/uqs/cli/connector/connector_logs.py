@@ -16,6 +16,7 @@ from typing import Annotated, Any
 
 import typer
 
+from uqs.cli.common.concepts import lines_opt
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.pipelines import needs_pipelines
 from uqs.cli.common.safety import ReadOnly
@@ -74,13 +75,16 @@ def line_record(text: str) -> dict[str, Any]:
     return {"time": timestamp(m["time"]), "level": level, "message": message}
 
 
+_LinesOpt = lines_opt("Lines of the log to show")
+
+
 @connector_app.command("logs", cls=needs_pipelines(_PLANT, ReadOnly))
 def logs(
     name: FeedArg,
     follow: Annotated[
         bool, typer.Option("--follow", "-f", help="Keep streaming new lines (Ctrl-C to stop)")
     ] = False,
-    lines: Annotated[int, typer.Option("--lines", "-l", help="Lines of the log to show")] = 20,
+    lines: _LinesOpt = 20,
     as_json: LogsJson = False,
 ) -> None:
     """Show a connector's log, the file `connector status` names.

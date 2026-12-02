@@ -2347,3 +2347,21 @@ def test_no_cli_module_binds_a_name_twice():
         if names := sorted(n for n, c in bound.items() if c > 1):
             twice[module.name] = names
     assert not twice
+
+
+def test_limit_and_lines_are_validated_one_way_everywhere():
+    """#3088 item 50: `--limit` and `--lines` were an IntRange on some commands and a
+    bare int on others, clamped in silence or refused late by what read them. Each is
+    concepts.limit_opt/lines_opt's: --limit at least 1, --lines (-l) at least 0."""
+    wrong = {}
+    for cmd in TREE:
+        for p in cmd.options:
+            if "--limit" in p.opts:
+                ok = getattr(p.type, "min", None) == 1
+            elif "--lines" in p.opts:
+                ok = getattr(p.type, "min", None) == 0 and "-l" in p.opts
+            else:
+                continue
+            if not ok:
+                wrong[(cmd.path, _long(p))] = repr(p.type)
+    assert not wrong

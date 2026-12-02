@@ -27,7 +27,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from uqs.cli.common import safety
-from uqs.cli.common.concepts import TargetArg
+from uqs.cli.common.concepts import TargetArg, limit_opt
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, DryRunOpt, ReadOnly, YesOpt, dry_run_note
 from uqs.cli.common.shared import ExportOpt, InteractiveOpt, _die, _export, _show, console
@@ -95,10 +95,13 @@ def _short(sha: str | None) -> str:
     return sha[:12] if sha else "-"
 
 
+_HistoryLimitOpt = limit_opt("Show at most N pushes")
+
+
 @config_app.command("history", cls=ReadOnly)
 def history(
     name: TargetArg,
-    limit: Annotated[int, typer.Option("--limit", help="Show at most N pushes")] = 50,
+    limit: _HistoryLimitOpt = 50,
     export: ExportOpt = None,
     sort: SortOpt = None,
     reverse: ReverseOpt = False,

@@ -260,7 +260,7 @@ def test_a_window_with_nothing_in_it_is_empty_not_refused(seeded):
     [
         ({}, "no --from"),
         ({"range_from": "2026-08-01", "range_to": "2026-09-17"}, "more than the 31D"),
-        ({"date": "2026-09-17", "limit": 500}, "a breakdown lists 1 to 100"),
+        ({"date": "2026-09-17", "limit": 500}, "1<=x<=100"),  # the CLI's own range (#3088)
         ({"date": "2026-09-17", "hdb": "/nonexistent-3053"}, "no HDB at /nonexistent-3053"),
     ],
 )
