@@ -42,8 +42,16 @@
 / .
 / A claim's entry is a lock directory in the register, made with its owner record in one atomic step
 / (try_take). A holder that died is found by the same staleness rule as a dead root-lock holder, and its
-/ claim is removed by the next process to decide under the root lock. What one process holds never blocks
-/ what it takes next: its own claims are not counted against it.
+/ claim is removed by the next process to decide under the root lock.
+/ .
+/ A PROCESS THAT HOLDS A CLAIM TAKES NOTHING ELSE ON THAT ROOT (#3106). Its own claims are not counted against
+/ it, which is all "never blocks itself" means: another claim of its own is not held off by the first. But an
+/ exclusive taker that is waiting for the first claim to end KEEPS the root lock while it waits, and a second
+/ claim, `locked` or `exclusively` needs that lock to begin: the holder is then waiting on the taker, which
+/ waits on the holder, until the shorter of their waits runs out and one is refused. So a writer claims every
+/ resource it needs in one claim, takes no exclusive hold inside one, and calls nothing that does; nothing in
+/ this tree nests today. The sym mutex is the one thing taken inside a claim, because it is a leaf that needs no
+/ root lock.
 / .
 / TorQ's own writes in a stack uqs runs are fenced in by scripts/processes/uqs_hdb_fence.q: a WDB savedown
 / holds the sym mutex, and the end-of-day sort, merge and reload hold the root exclusively.
