@@ -264,7 +264,8 @@ is answered in the appendix at its end, one area per slide.
 **Continuous integration is ours, not the reader's.** How CI runs, which gates
 it applies and why are maintainer concerns; the documentation is for people
 running and building on the stack. How to run the tests locally belongs in the
-README's Testing section, kept short.
+CONTRIBUTING.md ("Running the tests"); the README keeps one command under
+Contributing.
 
 > *2026-10-06.* `docs/guides/ci.md` sat among the user guides and on the docs
 > site, mostly describing the workflow, its pinned tool versions and its gates.
