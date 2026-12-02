@@ -73,7 +73,7 @@
     .qunit.assertThrows[.qf.port.apply_fill[b;`EURUSD;;1.105;-1];0n;"apply_fill: a fill with a null size*";"a null size is refused, not read as a full close"];
     .qunit.assertThrows[.qf.port.apply_fill[b;`EURUSD;400000;1.105;];0N;"apply_fill: a fill with a null size*";"a null side is refused"];
     .qunit.assertThrows[.qf.port.apply_fill[b;`EURUSD;400000;;-1];0n;"apply_fill: a fill with a null size*";"a null price is refused"];
-    .qunit.assertThrows[.qf.port.apply_fill[b;`EURUSD;400000;1.105;];2;"apply_fill: side*";"a side outside 1 / -1 is refused"]};
+    .qunit.assertThrows[.qf.port.apply_fill[b;`EURUSD;400000;1.105;];2;"apply_fill: side must be 1 or -1, got 1 other";"a side outside 1 / -1 is refused"]};
 
 / #2533: a negative size netted as the opposite direction, while allocate
 / dropped the same trade - the two engines disagreed.

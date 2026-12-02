@@ -2,7 +2,7 @@
 / .
 / order_latency_events (a bars job on order_events) and order_latency_orders (a bars job on order_lifecycle) publish
 / ONE table, order_latency, and hdb_order_latency_events_backfill and hdb_order_latency_orders_backfill rebuild it from the
-/ HDB. All four summarise with this file's `summarise`, and cut their windows with its one `width`, so a live bar and a
+/ HDB. All four summarize with this file's `summarize`, and cut their windows with its one `width`, so a live bar and a
 / rebuilt one are the same number by construction.
 / .
 / WHY TWO JOBS. A bars job reads ONE table, and the four metrics need two: venue_to_receipt and sending_to_receipt are
@@ -81,8 +81,8 @@
 / One row per (bar_start; venue; metric) over the observations.
 / @param obs a table of bar_start, venue, metric, source and lat
 / @return order_latency's columns without time, by bar_start, venue, metric
-/ @eg count .qpipe.transform.order_latency.summarise ([] bar_start:2#2026.10.09D10:00:00; venue:`xsim`xsim; metric:`submit_to_ack`ack_to_first_fill; source:2#`order_lifecycle; lat:0D00:00:01 0Nn)  ->  2
-.qpipe.transform.order_latency.summarise:{[obs]
+/ @eg count .qpipe.transform.order_latency.summarize ([] bar_start:2#2026.10.09D10:00:00; venue:`xsim`xsim; metric:`submit_to_ack`ack_to_first_fill; source:2#`order_lifecycle; lat:0D00:00:01 0Nn)  ->  2
+.qpipe.transform.order_latency.summarize:{[obs]
     shape:.qetl.plant.published `order_latency;
     if[0=count obs; :shape];
     g:0!select lat by bar_start, venue, metric, source from obs;
@@ -109,7 +109,7 @@
 .qpipe.transform.order_latency.events:{[x]
     o:.qpipe.transform.order_latency.observe[x;`venue_to_receipt;`order_events;`time;`source_time];
     o,:.qpipe.transform.order_latency.observe[x;`sending_to_receipt;`order_events;`time;`sending_time];
-    .qpipe.transform.order_latency.summarise o}
+    .qpipe.transform.order_latency.summarize o}
 
 / The per-order metrics of a window of order_lifecycle rows: submit_to_ack (ack_time minus created_time) and
 / ack_to_first_fill (first_fill_time minus ack_time), over the orders that ENDED; an open row is left out. An order
@@ -121,7 +121,7 @@
     x:select from x where not final_status=`open;
     o:.qpipe.transform.order_latency.observe[x;`submit_to_ack;`order_lifecycle;`ack_time;`created_time];
     o,:.qpipe.transform.order_latency.observe[x;`ack_to_first_fill;`order_lifecycle;`first_fill_time;`ack_time];
-    .qpipe.transform.order_latency.summarise o}
+    .qpipe.transform.order_latency.summarize o}
 
 / The twins' quality check: a bar's histogram holds exactly its valid latencies, and its percentiles rise from p50 to p99 to the maximum.
 / @param batch order_latency rows

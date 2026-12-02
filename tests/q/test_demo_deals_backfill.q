@@ -402,7 +402,7 @@
 .qt.qpipe.job.demo_deals_backfill.test_define_refuses_an_unknown_on_conflict:{[t]
     d:@[.qt.support.declaration `demo_deals_backfill;`outputs`on_conflict;:;(enlist `ddbftest_oc;`merge)];
     .qunit.assertThrows[{.qetl.job.bounded.define[`ddbftest_oc_worker;x]};(`ns`procname`note`twin_of`twin_calculation) _ d;
-        "on_conflict must be one of *";"a typo fails the declaration, not the first window"]};
+        "define: ddbftest_oc_worker's on_conflict must be one of *";"a typo fails the declaration, naming the worker, not the first window"]};
 
 / A worker over a source that can be restated declares no default, so a run
 / must name its release.
@@ -908,9 +908,9 @@
 
 / The delegate's signature is the shell's minus `worker`, in the shell's
 / order - so the wiring the tests above check cannot be swapped by a stamp,
-/ and a reader of .qpipe.job.x.fetch at the prompt sees from_ts and to_ts.
+/ and a reader of .qpipe.job.x.fetch at the prompt sees range_from and range_to.
 .qt.qpipe.job.demo_deals_backfill.test_a_stamped_delegate_carries_the_shells_parameter_names:{[t]
-    .qunit.assertEquals[(value .qpipe.job.demo_deals_backfill.fetch)[1];`from_ts`to_ts;
+    .qunit.assertEquals[(value .qpipe.job.demo_deals_backfill.fetch)[1];`range_from`range_to;
         "the delegate's parameters are the shell's, in the shell's order"]};
 
 / THE OVERRIDE. A worker that defines its own publish before its define
@@ -1228,7 +1228,7 @@
         "what reaches the target is the transform's output, not the fetched batch"]};
 
 .qt.qpipe.job.demo_deals_backfill.test_a_throwing_transform_fails_the_window_and_publishes_nothing:{[t]
-    .qt.support.put_row[`.qetl.transform.registry;`ddbftest_throws;.qetl.transform.def["test";`demo_deals_passthrough]];
+    .qt.support.put_row[`.qetl.transform.registry;`ddbftest_throws;.qetl.transform.def[`demo_deals_passthrough]];
     .qt.support.set_field[`.qetl.transform.registry;`ddbftest_throws;`fn;{[batch] '"boom"}];
     .qpipe.job.demo_deals_backfill.init[.qt.qpipe.job.demo_deals_backfill.spec_for[`xf2;1;4]];
     r:.qt.qpipe.job.demo_deals_backfill.with_transform[`ddbftest_throws;{.qpipe.job.demo_deals_backfill.run[]}];

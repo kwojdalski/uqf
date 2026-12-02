@@ -28,7 +28,7 @@
 / theta keep the 0%0 / x%0 results they already give at t=0 off the forward.
 / @private
 .qf.px.d1_d2:{[s;k;rd;rf;sigma;t]
-    if[any (t<0)&not null t; '"options: t must be >= 0"];
+    .qf.util.require_year_fraction[`options;t];
     log_moneyness:log[s%k];
     variance_adj:0.5*sigma*sigma;
     drift_rate:(rd-rf)+variance_adj;
@@ -389,6 +389,7 @@
 .qf.px.implied_vol:{[price;s;k;rd;rf;t;is_call]
     / A null diff passes the convergence test below (0n<tol is true in q),
     / which returned the initial guess as a vol for a missing quote (#2385).
+    .qf.util.require_year_fraction[`implied_vol;t];
     if[any null (price;s;k;rd;rf;t); :0n];
     / At or past expiry the premium is intrinsic whatever the vol, so no vol
     / is implied - the first iteration matched and returned the guess (#2555).

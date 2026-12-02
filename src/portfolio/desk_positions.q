@@ -61,12 +61,12 @@
 / key rather than remembered somewhere else - so a book and the dimensions
 / it is keyed on cannot come apart, and apply_desk_fills can read them back off
 / the book it was handed.
-/ @param dims the grouping columns, e.g. `sym or `sym`product`book
-/ @return an empty keyed table: dims -> base_qty, quote_qty, fill_count
-/ @throws error when dims is empty - a book with no dimensions is one row and says nothing
+/ @param group_cols the grouping columns, e.g. `sym or `sym`product`book
+/ @return an empty keyed table: group_cols -> base_qty, quote_qty, fill_count
+/ @throws error when group_cols is empty - a book with no dimensions is one row and says nothing
 / @eg cols .qf.port.empty_desk_book[`sym`book] -> `sym`book`base_qty`quote_qty`fill_count
-.qf.port.empty_desk_book:{[dims]
-    d:(),dims;
+.qf.port.empty_desk_book:{[group_cols]
+    d:(),group_cols;
     if[0=count d; '"empty_desk_book: a book needs at least one dimension to be keyed on"];
     if[not 11h=abs type d; '"empty_desk_book: dimensions must be column names, as symbols"];
     d xkey flip (d,`base_qty`quote_qty`fill_count)!
@@ -110,8 +110,7 @@
         '"apply_desk_fills: ",string[n_bad]," fill(s) have a null side, size or price - a fill that cannot be netted must not be netted on one side only"];
     / A side of 2 doubled both legs and a side of 0 netted nothing yet still
     / counted as a fill (#2622); apply_fill refuses the same (#2380).
-    if[count bad:distinct (batch`side) except -1 1;
-        '"apply_desk_fills: side must be 1 (buy) or -1 (sell), got ",.Q.s1 bad];
+    .qf.util.require_sides[`apply_desk_fills;batch`side];
     / size is unsigned: a negative one would net as the opposite side (#2533).
     n_size:sum 0>batch`size;
     if[n_size;

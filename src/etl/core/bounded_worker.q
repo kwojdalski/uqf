@@ -65,7 +65,7 @@
 / A KEYED TABLE declared with its columns (#512), not a dictionary of
 / dictionaries: that collapses into a table on the first entry, depends on
 / every config having one key set, and on PeachQ throws on the second row.
-/ Every config still has one key set - normalised gives each optional key its
+/ Every config still has one key set - normalized gives each optional key its
 / default - but now the table is declared rather than emergent. The typed
 / columns hold what define validates to one type; the general ones hold a
 / function, a dictionary, a vector or (::). A row is .qetl.job.bounded.def;
@@ -134,7 +134,7 @@
 / Private: the delegating lambda for one method, built from the shell
 / function's own parameter list so its signature is the shell's minus
 / `worker`. For `fetch it is
-/   {[from_ts;to_ts] .qetl.job.bounded.fetch[`demo_deals_backfill;from_ts;to_ts]}
+/   {[range_from;range_to] .qetl.job.bounded.fetch[`demo_deals_backfill;range_from;range_to]}
 / which is what the hand-written one used to say, and what `.qpipe.job.x.fetch`
 / at the prompt still shows. A real lambda rather than a projection for
 / that readability, and because the niladic ones - run[], cleanup[] - have
@@ -288,7 +288,7 @@
     oc:$[`on_conflict in key decl; decl`on_conflict; .qetl.io.default_strategy];
     if[not -11h=type oc;
         '"define: ",string[worker],"'s on_conflict must be a symbol, e.g. `upsert"];
-    decl[`on_conflict]:.qetl.io.require_strategy oc;
+    decl[`on_conflict]:@[.qetl.io.require_strategy;oc;{[w;e] '"define: ",string[w],"'s ",e}[worker]];
     / The source_version a run uses when it names none, for a source never
     / restated. ` declares none, so a run must: for a source that CAN be, a
     / default would file a restatement under the old version, as covered.
@@ -298,7 +298,7 @@
     decl[`source_version]:dv;
     decl[`target_key]:.qetl.job.bounded.require_target_key[worker;decl];
     decl[`window_column]:.qetl.job.bounded.require_window_column[worker;decl];
-    / Batching is validated and normalised HERE, only when declared: a stored declaration
+    / Batching is validated and normalized HERE, only when declared: a stored declaration
     / read back with .qetl.job.bounded.def carries (::) for it, and that is "off", not a malformed dictionary.
     if[$[`batching in key decl; not (::)~decl`batching; 0b]; decl[`batching]:.qetl.job.bounded.batching.require[worker;decl]];
     decl[`revision]:.qetl.job.bounded.runtime.require_revision[worker;decl]; decl[`align]:.qetl.job.bounded.runtime.require_align[worker;decl]; decl[`partition_column]:.qetl.job.bounded.runtime.require_partition_column[worker;decl]; decl[`pin]:.qetl.job.bounded.require_hooks[worker;decl];
@@ -320,7 +320,7 @@
          "[",string[part],"], already claimed by ",(", " sv string clash),
          " - two workers on one dataset and partition produce coverage rows nothing can tell apart"];
     / Normalise to the full key set before storing - see optional_cfg.
-    stored:.qetl.job.bounded.normalised decl; .qetl.declared.refuse_redeclared["define: ",string worker;"worker";.qetl.job.bounded.worker_cfg;worker;stored];
+    stored:.qetl.job.bounded.normalized decl; .qetl.declared.refuse_redeclared["define: ",string worker;"worker";.qetl.job.bounded.worker_cfg;worker;stored];
     `.qetl.job.bounded.worker_cfg upsert (worker,stored cols value .qetl.job.bounded.worker_cfg);
     / Last, so a refused declaration leaves no half-stamped namespace behind.
     .qetl.job.bounded.inherit[worker;decl`ns];
@@ -343,7 +343,7 @@
     who:"define: ",string[worker];
     if[not -11h=type cfg`transform;
         'who,"'s transform must be the name of a .qetl.transform transform"];
-    d:.qetl.transform.def[who;cfg`transform];
+    d:.qetl.transform.require[who;cfg`transform];
     src:.qetl.source.def cfg`source;
     several:0<count src`supporting;
     if[(not several) and not 1=count d`inputs;
@@ -384,7 +384,7 @@
     if[not 11h=abs type k;
         '"define: ",string[worker],"'s target_key must be a symbol or symbol vector naming output columns"];
     k:(),k;
-    out:cols (.qetl.transform.def["define: ",string worker;decl`transform])`output;
+    out:cols (.qetl.transform.require["define: ",string worker;decl`transform])`output;
     absent:k where not k in out;
     if[count absent;
         '"define: ",string[worker],"'s ",$[`target_key in key decl;"target_key";"source row_key"],
@@ -406,7 +406,7 @@
 / @throws error when a declared window_column is not a symbol naming an output column
 / @private
 .qetl.job.bounded.require_window_column:{[worker;decl]
-    out:cols (.qetl.transform.def["define: ",string worker;decl`transform])`output;
+    out:cols (.qetl.transform.require["define: ",string worker;decl`transform])`output;
     if[`window_column in key decl;
         c:decl`window_column;
         if[not -11h=type c;
@@ -441,7 +441,7 @@
 
 / Private: a config carrying every optional key, absent ones as (::).
 / @private
-.qetl.job.bounded.normalised:{[cfg]
+.qetl.job.bounded.normalized:{[cfg]
     missing:.qetl.job.bounded.optional_cfg where not .qetl.job.bounded.optional_cfg in key cfg;
     if[0=count missing; :cfg];
     cfg,missing!count[missing]#enlist (::)}
@@ -456,8 +456,7 @@
 / @throws error naming the worker when define was never called for it
 / @eg .qetl.job.bounded.def `demo_deals_backfill
 .qetl.job.bounded.def:{[worker]
-    if[not worker in .qetl.job.bounded.defined[];
-        '"def: ",string[worker]," has no configuration - call .qetl.job.bounded.define first"];
+    .qetl.declared.require_defined["bounded worker";worker;.qetl.job.bounded.defined[]];
     .qetl.job.bounded.worker_cfg worker}
 
 / One worker's partition, resolved.
@@ -918,7 +917,7 @@
 / missing column reads as a NULL in most q code, so without this the worker
 / publishes nulls and records the window as covered. A refusal fails THAT
 / window, not the run, so the windows after it are still attempted (#2847).
-.qetl.job.bounded.fetch:{[worker;from_ts;to_ts]
+.qetl.job.bounded.fetch:{[worker;range_from;range_to]
     cfg:.qetl.job.bounded.def worker;
     h:.qetl.job.bounded.read_state[worker;`handle];
     / The fifth, unused parameter is what makes this a projection. With four
@@ -930,9 +929,9 @@
     r:.qetl.log.with_context[enlist[`source]!enlist cfg`source;
         .qetl.job.bounded.runtime.with_retry;
         (.qetl.job.bounded.runtime.policy[];
-         {[worker;h;from_ts;to_ts;unused] last .qetl.job.bounded.batching.fetch_window[worker;h;from_ts;to_ts]}[worker;h;from_ts;to_ts])];
+         {[worker;h;range_from;range_to;unused] last .qetl.job.bounded.batching.fetch_window[worker;h;range_from;range_to]}[worker;h;range_from;range_to])];
     .qetl.log.ch.dbg[`lifecycle;"fetch attempted";
-        (enlist[`worker]!enlist worker),`range_from`range_to`state`attempts`rows!(from_ts;to_ts;r`state;r`attempts;
+        (enlist[`worker]!enlist worker),`range_from`range_to`state`attempts`rows!(range_from;range_to;r`state;r`attempts;
             $[`ok~r`state; count .qetl.source.primary[cfg`source;r`result]; 0N])];
     if[`failed~r`state; :r];
     $[count e:@[{[src;rows] .qetl.source.validate[src;rows]; ""}[cfg`source];r`result;{x}]; `state`kind`attempts`result`error!(`failed;`data;r`attempts;::;e); r]}
@@ -1473,7 +1472,7 @@
 / .
 / It was asked whether backfill is strictly oldest-first, and whether the order
 / matters to correctness or only to observability. It is oldest-first by
-/ construction - windows[] builds starts as from_ts+width*til n, and remaining
+/ construction - windows[] builds starts as range_from+width*til n, and remaining
 / hands back ascending sub-ranges. The order used to matter to CORRECTNESS:
 / plan[] took this cursor as a hard lower bound, so a window processed out
 / of order pushed the cursor past windows still uncovered and "they simply

@@ -198,7 +198,7 @@
 / #2622: a side of 2 doubled both legs and a side of 0 still counted a fill.
 .qt.qf.port.desk_positions.test_apply_fills_refuses_a_side_outside_plus_minus_one:{[t]
     f:([] sym:2#`EURUSD; side:2 0; size:1000000 1000000f; price:1.1 1.1);
-    .qunit.assertThrows[.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym]];f;"apply_desk_fills: side must be 1 (buy) or -1 (sell), got 2 0*";
+    .qunit.assertThrows[.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym]];f;"apply_desk_fills: side must be 1 or -1, got 2 other";
         "sides 2 and 0 are refused, not netted as 2e6 and a fill of nothing"]};
 
 / #2533: a negative size netted as the opposite side.

@@ -159,7 +159,7 @@
         'who,"'s lateness must be a timespan, 0D for none"];
     if[not $[-16h=type decl`period; 0D<decl`period; 0b];
         'who,"'s period must be a positive timespan"];
-    t:.qetl.transform.def[who;decl`transform];
+    t:.qetl.transform.require[who;decl`transform];
     if[1<>count t`inputs; 'who,"'s transform takes ",string[count t`inputs]," inputs - it takes one: the events plus window, as_of and inside"];
     .qetl.job.stream.refuse_output_mismatch[who;decl`outputs;t`output];
     if[`by in key decl; .qetl.declared.require_symbols[who;`by;decl`by;"the grouping columns"]];
@@ -215,8 +215,7 @@
 / @throws error when nothing was defined under that name
 / @eg .qetl.job.stream.rolling.def[`order_quality]`windows  ->  0D00:01:00.000000000 0D00:05:00.000000000 0D01:00:00.000000000
 .qetl.job.stream.rolling.def:{[name]
-    if[not name in key .qetl.job.stream.rolling.registry;
-        '"def: ",string[name]," is not a defined rolling job - defined: ",", " sv string key .qetl.job.stream.rolling.registry];
+    .qetl.declared.require_defined["rolling job";name;key .qetl.job.stream.rolling.registry];
     first .qetl.job.stream.rolling.registry name}
 
 / Every defined rolling job.
@@ -256,7 +255,7 @@
 / @eg count .qetl.job.stream.rolling.compute[`order_quality;([] source_time:enlist 2026.10.09D10:00:30; source:enlist `a; request_id:enlist "r1"; outcome:enlist `filled; book:enlist `london);2026.10.09D10:01:00;0Np]  ->  3
 .qetl.job.stream.rolling.compute:{[name;rows;as_of;covered_from]
     d:.qetl.job.stream.rolling.def[name];
-    t:.qetl.transform.def["rolling job ",string name;d`transform];
+    t:.qetl.transform.require["rolling job ",string name;d`transform];
     reach:last d`windows;
     lengths:(d`windows) where $[null covered_from; (count d`windows)#1b; covered_from<=as_of-d`windows];
     tagged:.qetl.job.stream.rolling.tag[d`event_time;reach;lengths;as_of;(d`kept)#rows];
@@ -272,7 +271,7 @@
 / @return the outputs of compute at each, stacked
 / @eg count .qetl.job.stream.rolling.series[`order_quality;([] source_time:enlist 2026.10.09D10:00:30; source:enlist `a; request_id:enlist "r1"; outcome:enlist `filled; book:enlist `london);2026.10.09D10:01:00 2026.10.09D10:02:00]  ->  6
 .qetl.job.stream.rolling.series:{[name;rows;as_ofs]
-    t:.qetl.transform.def["rolling job ",string name;(.qetl.job.stream.rolling.def[name])`transform];
+    t:.qetl.transform.require["rolling job ",string name;(.qetl.job.stream.rolling.def[name])`transform];
     outs:{[name;rows;a] .qetl.job.stream.rolling.compute[name;rows;a;0Np]}[name;rows] each as_ofs;
     $[count outs; raze outs; 0#t`output]}
 

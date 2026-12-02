@@ -214,7 +214,7 @@
 
 / Every option and its default. The key set is closed - an unrecognised
 / option is a typo, and a typo that silently does nothing is worse than an
-/ error, so normalised_opts refuses one.
+/ error, so normalized_opts refuses one.
 / `opening is a lot table rather than a position book on purpose: a book
 / has already averaged its lots away, so seeding from one would force
 / weighted's convention on fifo and lifo. residual emits exactly the shape
@@ -234,7 +234,7 @@
 / shape means no consumer downstream has to decide whether a single-column
 / bucket needs enlisting.
 / @private
-.qf.exec.normalised_opts:{[opts]
+.qf.exec.normalized_opts:{[opts]
     o:$[-11h=type opts; (enlist `method)!enlist opts;
         (::)~opts; opts;
         99h=type opts; opts;
@@ -266,8 +266,7 @@
     / universe filter so the refusal does not depend on it. lot_match_step
     / reads any side unequal to the queue's as "the other side", so a side of
     / 2 or null would close long lots as a sell and book P&L (#2381).
-    n_side:sum not (trades`side) in -1 1;
-    if[n_side; '"allocate: ",string[n_side]," trade(s) have a side that is not 1 (buy) or -1 (sell)"];
+    .qf.util.require_sides[`allocate;trades`side];
     n_null:sum (null trades`size) or null trades`trade_price;
     if[n_null; '"allocate: ",string[n_null]," trade(s) have a null size or trade_price"];
     / size is unsigned and side carries the direction: a negative size
@@ -289,8 +288,7 @@
     if[(::)~opening; :()];
     if[not 98h=type opening; '"allocate: opening must be a table of lots"];
     .qf.util.require_cols[`allocate;`opening;opening;distinct .qf.exec.required_lot_cols,bys];
-    if[not all (exec side from opening) in -1 1;
-        '"allocate: every opening lot's side must be 1 (long) or -1 (short)"];
+    .qf.util.require_sides[`allocate;exec side from opening];
     / A null qty never gets used up (min takes the trade's qty, and a null
     / is not flat), a negative one grows as it is matched, and a null price
     / books a null P&L that drops out of every sum (#2532).
@@ -435,7 +433,7 @@
 /   negative size (#2533)
 / @eg count .qf.exec.run[([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`EURUSD; side:1 -1; size:2#1000000f; trade_price:1.0 2.0);`fifo]`matches -> 1
 .qf.exec.run:{[trades;opts]
-    o:.qf.exec.normalised_opts[opts];
+    o:.qf.exec.normalized_opts[opts];
     m:.qf.exec.def[o`method];
     bys:o`by;
     trades:.qf.exec.prepared[trades;bys];
@@ -484,7 +482,7 @@
 
 / The lots left open once every trade has been applied - the position the
 / ledger does not explain, and the only part of the book whose P&L is still
-/ a mark rather than a fact. Pair it with unrealised.
+/ a mark rather than a fact. Pair it with unrealized.
 / @param trades see run
 / @param opts see run
 / @return a table of bucket columns, trade_id, time, qty, price, side
@@ -524,7 +522,7 @@
 / @return a book, as position returns one
 / @eg exec first qty from .qf.exec.position_at[([] time:2026.01.01D09:00:00 2026.01.01D11:00:00; sym:2#`EURUSD; side:1 -1; size:2#1000000f; trade_price:1.0 2.0);`fifo;2026.01.01D10:00:00] -> 1000000f
 .qf.exec.position_at:{[trades;opts;as_of]
-    o:.qf.exec.normalised_opts[opts];
+    o:.qf.exec.normalized_opts[opts];
     .qf.exec.position[.qf.exec.residual[trades;@[o;`as_of;:;as_of]]; o`by]}
 
 / -------------------------------------------------------------- ROLLUPS
@@ -568,8 +566,8 @@
 / @param lots a residual table from residual
 / @param marks a dictionary of sym -> current price
 / @return lots plus mark_price and unrealized_pnl
-/ @eg exec first unrealized_pnl from .qf.exec.unrealised[.qf.exec.residual[([] time:enlist 2026.01.01D09:00:00; sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; trade_price:enlist 1.0);`fifo]; enlist[`EURUSD]!enlist 2.0] -> 1000000f
-.qf.exec.unrealised:{[lots;marks]
+/ @eg exec first unrealized_pnl from .qf.exec.unrealized[.qf.exec.residual[([] time:enlist 2026.01.01D09:00:00; sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; trade_price:enlist 1.0);`fifo]; enlist[`EURUSD]!enlist 2.0] -> 1000000f
+.qf.exec.unrealized:{[lots;marks]
     r:update mark_price:marks sym from lots;
     update unrealized_pnl:.qf.port.pnl[qty;price;mark_price;side] from r}
 

@@ -631,7 +631,7 @@
         :`];
     if[null decl`partition;
         '"define: ",string[worker],"'s partition_column needs a partition - with none declared there is no value for the column to hold"];
-    out:cols shape:(.qetl.transform.def["define: ",string worker;decl`transform])`output;
+    out:cols shape:(.qetl.transform.require["define: ",string worker;decl`transform])`output;
     if[not c in out;
         '"define: ",string[worker],"'s partition_column ",string[c]," is not among transform ",
          string[decl`transform],"'s output columns (",(", " sv string out),")"];

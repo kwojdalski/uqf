@@ -10,6 +10,7 @@
 .qt.qf.port.risk.test_pnl_short_profit:{[t] .qt.support.assertApprox[.qf.port.pnl[1000000;1.1000;1.0950;-1];5000f;1e-9;"short, price down -> profit"]};
 .qt.qf.port.risk.test_pnl_short_loss:{[t] .qt.support.assertApprox[.qf.port.pnl[1000000;1.1000;1.1050;-1];-5000f;1e-9;"short, price up -> loss"]};
 .qt.qf.port.risk.test_pnl_zero_when_price_unchanged:{[t] .qt.support.assertApprox[.qf.port.pnl[1000000;1.1000;1.1000;1];0f;1e-9;"no price move -> no P&L"]};
+.qt.qf.port.risk.test_pnl_refuses_a_side_other_than_one_or_minus_one:{[t] {[s] .qunit.assertThrows[.qf.port.pnl[1000000;1.1000;1.1050;];s;"pnl: side must be 1 or -1, got 1 other";"side ",-3!s]} each 0 2 0N};
 .qt.qf.port.risk.test_pnl_zero_notional:{[t] .qt.support.assertApprox[.qf.port.pnl[0;1.1000;1.1050;1];0f;1e-9;"zero notional -> zero P&L regardless of move"]};
 
 .qt.qf.port.risk.test_carry_return_known:{[t] .qt.support.assertApprox[.qf.port.carry_return[1.10;1.1050];0.004545455;1e-6;"(1.1050-1.10)/1.10"]};
@@ -108,3 +109,8 @@
     .qunit.assertThrows[.qf.port.var_historical[-100+til 200;];0f;pat;"nor is 0"];
     .qunit.assertThrows[.qf.port.var_historical[-100+til 200;];1f;pat;"nor is 1"];
     .qunit.assertThrows[.qf.port.var_historical[-100+til 200;];0n;pat;"nor a null"]};
+
+/ #3088 items 9 and 10: a negative t was silent (sqrt of it is null) and a bad confidence named inv_ncdf.
+.qt.qf.port.risk.test_var_parametric_refuses_a_negative_t_and_names_itself_for_a_bad_confidence:{[t]
+    .qunit.assertThrows[.qf.port.var_parametric[1000000;0.10;;0.95];-0.1;"var_parametric: t must be >= 0";"negative t"];
+    {[c] .qunit.assertThrows[.qf.port.var_parametric[1000000;0.10;0.1;];c;"var_parametric: confidence must be strictly between 0 and 1, e.g. 0.95";"confidence ",string c]} each 0 1 95f};

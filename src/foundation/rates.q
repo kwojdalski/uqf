@@ -22,15 +22,17 @@
 / @param r decimal annual rate
 / @param t year fraction
 / @return 1/(1+r*t)
+/ @throws error naming df_simple when t is negative
 / @eg .qf.px.df_simple[0.05;1]  -> 0.952381
-.qf.px.df_simple:{[r;t] 1%.qf.px.growth_simple[r;t]};
+.qf.px.df_simple:{[r;t] .qf.util.require_year_fraction[`df_simple;t]; 1%.qf.px.growth_simple[r;t]};
 
 / Continuous-compounding discount factor.
 / @param r decimal annual rate
 / @param t year fraction
 / @return exp(-r*t)
+/ @throws error naming df_cont when t is negative
 / @eg .qf.px.df_cont[0.05;1]  -> 0.9512294
-.qf.px.df_cont:{[r;t] exp[neg r*t]};
+.qf.px.df_cont:{[r;t] .qf.util.require_year_fraction[`df_cont;t]; exp[neg r*t]};
 
 / Convert a simple-compounded rate to the equivalent continuously
 / compounded rate over the same period t.

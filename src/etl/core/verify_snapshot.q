@@ -40,18 +40,18 @@
 / that says why, so the report can call it UNVERIFIED.
 / @param prod one row of .qetl.verify.producers, as a dict
 / @param dataset the dataset
-/ @param from_ts the window's first instant
-/ @param to_ts the instant after its last
+/ @param range_from the window's first instant
+/ @param range_to the instant after its last
 / @return a capture result, with `error` set when the capture threw
 / @eg count (.qetl.verify.capture_one[`producer`mode!(`demo_deals_feed;`stream);`demo_deals;2026.09.11D00:00:00.000000000;2026.09.12D00:00:00.000000000])`rows  ->  1
-.qetl.verify.capture_one:{[prod;dataset;from_ts;to_ts]
+.qetl.verify.capture_one:{[prod;dataset;range_from;range_to]
     if[`reaction=prod`mode;
         r:.qetl.verify.capture_result[prod`producer;`reaction];
         r[`error]:string[prod`producer]," is a reaction: it runs on a published window and its output is not captured here";
         :r];
     r:$[`stream=prod`mode;
-        .[.qetl.verify.capture_stream;(prod`producer;dataset;from_ts;to_ts);{[e] (`capture_failed;e)}];
-        .[.qetl.verify.capture_bounded;(prod`producer;from_ts;to_ts);{[e] (`capture_failed;e)}]];
+        .[.qetl.verify.capture_stream;(prod`producer;dataset;range_from;range_to);{[e] (`capture_failed;e)}];
+        .[.qetl.verify.capture_bounded;(prod`producer;range_from;range_to);{[e] (`capture_failed;e)}]];
     if[(0h=type r) and `capture_failed~first r;
         why:last r;
         r:.qetl.verify.capture_result[prod`producer;prod`mode];
@@ -60,20 +60,20 @@
 
 / Capture every producer of `dataset` over one closed window, and prove nothing changed.
 / @param dataset the dataset, a symbol
-/ @param from_ts the window's first instant
-/ @param to_ts the instant after its last, after from_ts
+/ @param range_from the window's first instant
+/ @param range_to the instant after its last, after range_from
 / @return a dict of producers (the table), captures (producer -> (result; ::), a pair
 /   because a list of same-keyed dicts is a table in q), readonly (1b when the
 /   snapshot taken after equals the one before), before and after
 / @throws error when the interval is empty or reversed, or nothing produces the dataset
 / @eg .qetl.verify.capture[`demo_deals;2026.09.11D00:00:00.000000000;2026.09.14D00:00:00.000000000]`readonly  ->  1b
-.qetl.verify.capture:{[dataset;from_ts;to_ts]
-    .qetl.coverage.require_interval[from_ts;to_ts];
+.qetl.verify.capture:{[dataset;range_from;range_to]
+    .qetl.coverage.require_interval[range_from;range_to];
     p:.qetl.verify.producers dataset;
     if[0=count p; '"capture: nothing publishes or backfills ",string[dataset]];
     before:.qetl.verify.snapshot dataset;
     rows:{[p;i] `producer`mode!(p[`producer] i;p[`mode] i)}[p] each til count p;
-    caps:{[d;f;t;r] (.qetl.verify.capture_one[r;d;f;t];::)}[dataset;from_ts;to_ts] each rows;
+    caps:{[d;f;t;r] (.qetl.verify.capture_one[r;d;f;t];::)}[dataset;range_from;range_to] each rows;
     after:.qetl.verify.snapshot dataset;
     `producers`captures`readonly`before`after!(p;(p`producer)!caps;before~after;before;after)}
 

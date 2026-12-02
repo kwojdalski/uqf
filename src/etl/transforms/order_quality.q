@@ -54,13 +54,13 @@
 
 / One row per request per window length: the last terminal row by source_time.
 / @param x outcomes carrying identity, outcome, inside, source_time, window, as_of and the dimensions
-/ @param dims the grouping dimensions the request keeps
+/ @param group_cols the grouping dimensions the request keeps
 / @return the requests, one row each, with their outcome, inside and dimensions
 / @private
-.qpipe.transform.order_quality.requests:{[x;dims]
+.qpipe.transform.order_quality.requests:{[x;group_cols]
     t:`source_time xasc select from x where outcome in .qpipe.transform.order_outcome.terminal;
     grp:.qpipe.transform.order_quality.frame,.qpipe.transform.order_quality.identity;
-    cs:`outcome`inside,dims;
+    cs:`outcome`inside,group_cols;
     0!?[t;();grp!grp;cs!{(last;x)} each cs]}  / not a query: aggregates rows in memory
 
 / The statistic grouped by a chosen set of dimensions. One row per group per
@@ -69,23 +69,23 @@
 / only keep a group that is quiet in a short window a row, whose identity is 0 for
 / each count and null for each ratio - .qf.exec.fill_ratio and .qf.exec.reject_ratio say
 / no requests is null, not zero.
-/ @param dims the grouping dimensions, a non-empty subset of .qpipe.transform.order_outcome.dimensions
+/ @param group_cols the grouping dimensions, a non-empty subset of .qpipe.transform.order_outcome.dimensions
 / @param x outcomes carrying source, request_id, source_time, outcome, the dimensions, window, as_of and inside
 / @return one row per group per window length: the dimensions, window, as_of, n_orders, n_filled, n_rejected, fill_ratio, reject_ratio
 / @throws error naming a dimension the contract does not carry
 / @eg .qpipe.transform.order_quality.stats_by[`venue;([] source:enlist `a; request_id:enlist "r1"; source_time:enlist 2026.10.09D10:00:30; outcome:enlist `filled; book:enlist `london; product:enlist `spot; venue:enlist `; window:enlist 0D00:01; as_of:enlist 2026.10.09D10:01:00; inside:enlist 1b)]`n_filled  ->  enlist 1
-.qpipe.transform.order_quality.stats_by:{[dims;x]
-    dims:(),dims;
+.qpipe.transform.order_quality.stats_by:{[group_cols;x]
+    group_cols:(),group_cols;
     ok:.qpipe.transform.order_outcome.dimensions;
-    if[(0=count dims) or count dims except ok;
-        '"stats_by: group by a subset of ",(", " sv string ok),", not ",", " sv string dims];
+    if[(0=count group_cols) or count group_cols except ok;
+        '"stats_by: group by a subset of ",(", " sv string ok),", not ",", " sv string group_cols];
     shape:update window:`timespan$(), as_of:`timestamp$(), n_orders:`long$(), n_filled:`long$(), n_rejected:`long$(),
-        fill_ratio:`float$(), reject_ratio:`float$() from 0#dims#x;
+        fill_ratio:`float$(), reject_ratio:`float$() from 0#group_cols#x;
     if[0=count x; :shape];
-    g:dims,.qpipe.transform.order_quality.frame;
+    g:group_cols,.qpipe.transform.order_quality.frame;
     groups:distinct g#x;
     r:update counted:`long$inside, filled:`long$inside&outcome=`filled, rejected:`long$inside&outcome=`rejected
-        from .qpipe.transform.order_quality.requests[x;dims];
+        from .qpipe.transform.order_quality.requests[x;group_cols];
     n:?[r;();g!g;`n_orders`n_filled`n_rejected!((sum;`counted);(sum;`filled);(sum;`rejected))];  / not a query: aggregates rows in memory
     b:groups lj g xkey n;
     b:update n_orders:0^n_orders, n_filled:0^n_filled, n_rejected:0^n_rejected from b;

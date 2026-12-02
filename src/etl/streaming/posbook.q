@@ -125,7 +125,7 @@
         b:.qf.port.apply_fill[acc 0;s;trade`size;trade`trade_price;trade`side];
         row:b s;
         mark:$[null trade`mark_mid; trade`trade_price; trade`mark_mid];
-        unrealized:.qf.port.pnl[abs row`qty;row`avg_price;mark;signum row`qty];
+        unrealized:.qf.port.unrealized_pnl[b;s;mark];
         (b;acc[1],enlist `sym`qty`avg_price`realized_pnl`mark_price`unrealized_pnl`total_pnl!
             (s;row`qty;row`avg_price;row`realized_pnl;mark;unrealized;unrealized+row`realized_pnl))};
     last step/[(1!book;.qpipe.job.posbook.position);batch]}

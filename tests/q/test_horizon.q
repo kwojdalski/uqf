@@ -496,6 +496,11 @@
     .qunit.assertThrows[.qetl.job.stream.at_horizons[`hz_l6;];.qt.qetl.job.stream.horizons.decl_for[`hz_l6],enlist[`lateness]!enlist 5;
         "*lateness must be a timespan*";"not a timespan"]};
 
+.qt.qetl.job.stream.horizons.test_period_must_be_a_positive_timespan:{[t]
+    .qt.qetl.job.stream.horizons.define_transform[];
+    .qunit.assertThrows[.qetl.job.stream.at_horizons[`hz_p6;];.qt.qetl.job.stream.horizons.decl_for[`hz_p6],enlist[`period]!enlist 0D;
+        "*period must be a positive timespan*";"zero"]};
+
 / the anchor is at t0-2s, past max_age 1s; the reference reaches t0+1s only after a tick
 .qt.qetl.job.stream.horizons.anchor_run:{[nm;tick]
     (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_refs;.qt.qetl.job.stream.horizons.rf[`a;.qt.qetl.job.stream.horizons.t0+-0D00:00:02 0D00:00:00.5;1 1.5]];

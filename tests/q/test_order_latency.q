@@ -187,7 +187,7 @@
 
 .qt.qpipe.transform.order_latency.test_summarise_and_the_job_transforms_are_empty_for_no_rows:{[t]
     shape:.qetl.plant.published `order_latency;
-    .qunit.assertEquals[.qpipe.transform.order_latency.summarise 0#.qpipe.transform.order_latency.observe[.qt.qpipe.transform.order_latency.windowed_events[];`m;`s;`time;`source_time];shape;"no observations, no rows"];
+    .qunit.assertEquals[.qpipe.transform.order_latency.summarize 0#.qpipe.transform.order_latency.observe[.qt.qpipe.transform.order_latency.windowed_events[];`m;`s;`time;`source_time];shape;"no observations, no rows"];
     .qunit.assertEquals[count .qpipe.transform.order_latency.orders select from .qt.qpipe.transform.order_latency.lifecycle[] where final_status=`open;0;"only open rows, no rows"]};
 
 .qt.qpipe.transform.order_latency.test_the_check_passes_sound_bars_and_refuses_a_histogram_that_misses_a_latency:{[t]

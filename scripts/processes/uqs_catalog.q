@@ -73,7 +73,7 @@ describe[`mkt_orderbook]:
 describe[`orders]:
     "Order flow from fx_orders_feed: every order, most of which never becomes a fill. order_status is what fxpositions1 filters on; book and product are the dimensions a position is keyed on beyond sym. For the fills these became, see executions";
 describe[`position]:
-    "Running position book marked to the prevailing mid, with realised and unrealised P&L";
+    "Running position book marked to the prevailing mid, with realised and unrealized P&L";
 describe[`fx_orderbook]:
     "FX top-of-book and depth as per-row level vectors";
 describe[`superbook]:

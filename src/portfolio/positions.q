@@ -37,16 +37,16 @@
 / @param pos a position book (see empty_book) - not mutated, the updated
 /   book is returned
 / @param sym the symbol filled
-/ @param qty fill size, base currency units (unsigned - see side)
+/ @param size fill size, base currency units (unsigned - see side)
 / @param price the fill price
 / @param side 1 for a buy, -1 for a sell
 / @return pos with sym's row updated (or added, if new)
-/ @throws error if qty, price or side is null, side is not 1 or -1, or qty
+/ @throws error if size, price or side is null, side is not 1 or -1, or size
 /   is negative - a fill of unknown size or direction cannot be applied
 /   (#2380, #2533)
 / @eg .qf.port.apply_fill[.qf.port.empty_book[];`EURUSD;1000000;1.1000;1] -> qty 1000000, avg_price 1.1, realized_pnl 0
 / @eg .qf.port.apply_fill[.qf.port.apply_fill[.qf.port.empty_book[];`EURUSD;1000000;1.1000;1];`EURUSD;400000;1.1050;-1] -> qty 600000, avg_price 1.1 (unchanged), realized_pnl 2000 (400000 closed at a 50-pip gain)
-.qf.port.apply_fill:{[pos;sym;qty;price;side]
+.qf.port.apply_fill:{[pos;sym;size;price;side]
     / exec sym from pos, not key pos: `key` on a single-key-column keyed
     / table does not always give a plain symbol vector, and `in` against
     / anything else fails. exec says exactly what is wanted, so it is kept
@@ -54,15 +54,15 @@
     / A null size or side nets to a null quantity, which would read as flat
     / and close the whole position at this price (#2380); apply_desk_fills
     / refuses the same fill (#1309).
-    if[any null (qty;price;side); '"apply_fill: a fill with a null size, side or price cannot be applied"];
-    if[not side in -1 1; '"apply_fill: side must be 1 (buy) or -1 (sell)"];
+    if[any null (size;price;side); '"apply_fill: a fill with a null size, side or price cannot be applied"];
+    .qf.util.require_sides[`apply_fill;side];
     / A negative size would net as the opposite direction (#2533): size is
     / unsigned, and allocate and apply_desk_fills refuse the same fill.
-    if[qty<0; '"apply_fill: size must not be negative - side carries the direction"];
+    if[size<0; '"apply_fill: size must not be negative - side carries the direction"];
     old:$[sym in exec sym from pos; pos sym; `qty`avg_price`realized_pnl!0 0 0f];
     old_qty:old`qty;
     old_avg:old`avg_price;
-    fill_qty:side*qty;
+    fill_qty:side*size;
     / Closing a fractional position nets to float residue, not 0f
     / (0.1+0.2-0.3 is 5.6e-17): snap it flat so the exact-close branch runs.
     new_qty:old_qty+fill_qty;
@@ -204,6 +204,7 @@
 .qf.port.unrealized_pnl:{[pos;sym;mkt_price]
     if[not sym in exec sym from pos; :0f];
     row:pos sym;
+    if[0=row`qty; :0f];
     .qf.port.pnl[abs row`qty;row`avg_price;mkt_price;signum row`qty]};
 
 / Total P&L (realized + mark-to-market unrealized) of sym's position.

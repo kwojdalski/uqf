@@ -97,7 +97,7 @@
 / Private: one source's transform, held to the canonical output.
 / @private
 .qetl.job.stream.normalizer.check_source:{[who;out;src;xf]
-    d:.qetl.transform.def[who,": source ",string[src];xf];
+    d:.qetl.transform.require[who,": source ",string[src];xf];
     if[1<>count d`inputs;
         'who,": source ",string[src],"'s transform ",string[xf]," takes ",string[count d`inputs]," inputs - a mapping reads one source"];
     p:.qetl.transform.problems[out;d`output;1b];
@@ -111,8 +111,7 @@
 / @throws error when nothing was defined under that name
 / @eg .qetl.job.stream.normalizer.def[`executions]`input
 .qetl.job.stream.normalizer.def:{[name]
-    if[not name in key .qetl.job.stream.normalizer.registry;
-        '"def: ",string[name]," is not a defined normalizer - defined: ",", " sv string key .qetl.job.stream.normalizer.registry];
+    .qetl.declared.require_defined["normalizer";name;key .qetl.job.stream.normalizer.registry];
     first .qetl.job.stream.normalizer.registry name}
 
 / Every defined normalizer.
@@ -139,7 +138,7 @@
     if[not src in key srcs;
         '"normalize: ",string[src]," is not a source of ",string[name]," - its sources are ",", " sv string key srcs];
     xf:srcs src;
-    ins:.qetl.transform.def["normalizer";xf]`inputs;
+    ins:.qetl.transform.require["normalizer";xf]`inputs;
     want:cols first value ins;
     .qf.util.require_cols[`normalize;`$(string src)," batch for ",string name;batch;want];
     .qetl.transform.apply[xf;(enlist first key ins)!enlist want#batch]}

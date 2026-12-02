@@ -86,6 +86,11 @@ number, not an error. These are the conventions they converge on:
 - **`side` is `1` for long/buy and `-1` for short/sell.** A parameter that names
   one side of a book, `` `bid `` or `` `ask ``, is `book_side`, never `side`.
 - **`side` comes first** in a function that takes a trade's direction.
+- **Quotes come before the trades or requests measured against them**
+  (`markout_at_horizons`, `attribution_review`, `venue_quality`).
+- **A fill's quantity parameter is `size`**, as in every trade table. `qty` is a
+  position's or a lot's signed net quantity (a column of the book), and
+  `notional` is the base-currency amount a P&L or a VaR is scaled by.
 - **Time quantities are timespans** - a horizon is `0D00:00:01`, not `1000`.
 - **A fill's price column is `trade_price`.** `price` is a level or a lot's
   price, not a fill's.
@@ -100,7 +105,6 @@ risks a silent sign error in modules no running job exercises (below).
   | ---            | ---                                                                                                                                                                                                                   | ---                                                                                                                                                                                                                                                                                      |
   | `side` first   | `.qf.exec.markout`, `eff_spread`, `slippage` (`execution.q`)                                                                                                                                                          | `.qf.port.pnl` (`risk.q`) and `.qf.port.apply_fill` (`positions.q`) take it last                                                                                                                                                                                                         |
   | `side` is ±1   | `execution.q`, `risk.q`, `positions.q`, `allocation.q`, `desk_positions.q`                                                                                                                                            | Applied: every `` `bid ``/`` `ask `` parameter is `book_side` (`oriented_levels`, `cross_sweep_side`, `cross_sweep_chain`, `cross_price_ok_at_size`, `cross_size_at_price`, `book_convexity`, `side_transition`, `queue_depletion_rate`); `tests/q/test_param_names.q` holds the line    |
-  | argument order | `.qf.mkt.vwmp_skew` takes `n_levels` last (`microstructure.q`)                                                                                                                                                        | `.qf.mkt.vwmp_skew_one` takes it first                                                                                                                                                                                                                                                   |
   | `trade_price`  | `.qf.port.apply_fills`, `.qf.exec.markout_at_horizons`, `.qf.exec.allocate`'s trades (`.qf.exec.required_cols`); its opening lots carry `price` (`.qf.exec.required_lot_cols`), a lot's price                         | `.qf.port.apply_desk_fills` reads a fill's price as `price` (`.qf.port.required_cols`)                                                                                                                                                                                                   |
 
 The two horizon markouts are pinned to each other. Both take `horizons` as

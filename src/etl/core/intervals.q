@@ -60,8 +60,8 @@
 / Parameters are from_ts/to_ts, NOT range_from/range_to, deliberately: those
 / are column names on the interval tables below, and a qSQL where-clause
 / comparing a column to a parameter of the same name compares the column to
-/ itself and is always true. forwards.q's leg_book_as_of and
-/ microstructure.q's quotes_for_sym both name around this same trap.
+/ itself and is always true. microstructure.q's quotes_for_sym names around
+/ this same trap.
 / .
 / Vectorised rather than looped. An earlier version used a while loop with
 / `continue`, which is not q - it is a C-ism that parses as an undefined

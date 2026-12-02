@@ -60,6 +60,12 @@
 .qt.qetl.job.stream.bars.decl:{[] `procname`events`event_time`transform`outputs`width`lateness`period!(
     `btd1;`bt_fills;`source_time;`exec_bars;enlist `bt_bar;0D00:01:00;0D00:00:05;0D00:00:01)}
 
+.qt.qetl.job.stream.bars.test_a_period_that_is_not_a_positive_timespan_is_refused_by_kind:{[t]
+    .qunit.assertThrows[.qetl.job.stream.at_bars[`bt_p;];.qt.qetl.job.stream.bars.decl[],enlist[`period]!enlist 0D;
+        "*bars job bt_p's period must be a positive timespan*";"zero"];
+    .qunit.assertThrows[.qetl.job.stream.at_bars[`bt_p;];.qt.qetl.job.stream.bars.decl[],enlist[`period]!enlist 5;
+        "*bars job bt_p's period must be a positive timespan*";"not a timespan"]};
+
 .qt.qetl.job.stream.bars.test_a_declaration_missing_a_key_is_refused_by_name:{[t]
     .qunit.assertThrows[.qetl.job.stream.at_bars[`bt_x;];`lateness _ .qt.qetl.job.stream.bars.decl[];
         "*bars job bt_x is missing lateness*";"the key it lacks"]};

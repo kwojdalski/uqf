@@ -123,7 +123,7 @@
 / for size alone: one function holding every check exceeds what q, and the
 / coverage instrumenter, allow a lambda.
 / @private
-.qetl.job.stream.horizons.normalise:{[who;decl;ins]
+.qetl.job.stream.horizons.normalize:{[who;decl;ins]
     ev_cols:cols first value ins; ref_cols:cols last value ins;
     / key_cols, not `by`: by is a qSQL keyword, which q reserves
     if[`by in key decl; .qetl.declared.require_symbols[who;`by;decl`by;"the grouping columns"]];
@@ -147,6 +147,8 @@
         'who,"'s lookback must be a timespan, how far before an event its window reaches"];
     if[not $[-16h=type d`lateness; 0D<=d`lateness; 0b];
         'who,"'s lateness must be a timespan, how much older than its arrival an event's event_time can be"];
+    if[not $[-16h=type d`period; 0D<d`period; 0b];
+        'who,"'s period must be a positive timespan"];
     if[not (d`ready_on) in .qetl.job.stream.horizons.ready_rules;
         'who,"'s ready_on must be one of ",", " sv string .qetl.job.stream.horizons.ready_rules];
     if[`legs in key d; .qetl.declared.require_callable[who;`legs;d`legs;"a function of the pending events"]];
@@ -233,10 +235,10 @@
         'who,"'s horizon must be a positive timespan - how long an event waits before it is scored"];
     if[$[`max_age in key decl; not $[-16h=type decl`max_age; 0D<=decl`max_age; 0b]; 0b];
         'who,"'s max_age must be a timespan, the oldest a reference row may be at a horizon and still count"];
-    ins:.qetl.transform.def[who;decl`transform]`inputs;
+    ins:.qetl.transform.require[who;decl`transform]`inputs;
     if[2<>count ins;
         'who,"'s transform ",string[decl`transform]," takes ",string[count ins]," inputs - it takes two: the events, then the reference"];
-    d:.qetl.job.stream.horizons.normalise[who;decl;ins];
+    d:.qetl.job.stream.horizons.normalize[who;decl;ins];
     if[`keep in key decl; .qetl.declared.require_callable[who;`keep;decl`keep;"a function of a batch"]];
     ns:.qetl.job.stream.namespace name;
     / the state and the surface every job has, in the one place a test, a
@@ -293,8 +295,7 @@
 / @throws error when nothing was defined under that name
 / @eg .qetl.job.stream.horizons.def[`crypto_markout]`horizon  ->  0D00:00:10
 .qetl.job.stream.horizons.def:{[name]
-    if[not name in key .qetl.job.stream.horizons.registry;
-        '"def: ",string[name]," is not a defined horizon job - defined: ",", " sv string key .qetl.job.stream.horizons.registry];
+    .qetl.declared.require_defined["horizon job";name;key .qetl.job.stream.horizons.registry];
     first .qetl.job.stream.horizons.registry name}
 
 / Every defined horizon job.
@@ -374,7 +375,7 @@
 / comes first, so a transform or a publish that throws leaves them queued.
 / @private
 .qetl.job.stream.horizons.publish_scored:{[name;d;ns;events;now]
-    ins:key .qetl.transform.def["horizon job ",string name;d`transform]`inputs;
+    ins:key .qetl.transform.require["horizon job ",string name;d`transform]`inputs;
     out:.qetl.transform.apply[d`transform;ins!(events;.qetl.job.stream.horizons.reference_for[d;get ` sv ns,`history;events])];
     / nothing for an empty score, as bars and rolling publish nothing (#2890)
     if[count out; (get ` sv ns,`publish)[first d`outputs;out]];

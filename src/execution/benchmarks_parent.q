@@ -33,7 +33,7 @@
         counts:count each group tbl`parent_id;
         repeated:(key counts) where 1<value counts;
         if[count repeated; '(label,": m.parents must have one row per parent_id, got several for ",", " sv string repeated)]];
-    if[`side in cols tbl; .qf.exec.require_sides[`$label,": m.parents";tbl`side]];
+    if[`side in cols tbl; .qf.util.require_sides[`$label,": m.parents";tbl`side]];
     if[all `start_time`end_time in cols tbl;
         late:(tbl`start_time)>tbl`end_time;
         if[any late; '(label,": m.parents has ",string[sum late]," parent(s) whose start_time is after its end_time")]];

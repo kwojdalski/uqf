@@ -29,12 +29,12 @@
 .qt.qf.px.forwards.test_fwd_simple_known_example:{[t] .qt.support.assertApprox[.qf.px.fwd_simple[1.10;0.05;0.02;1];1.132353;1e-5;"EURUSD-style CIRP example, 1y"]};
 .qt.qf.px.forwards.test_fwd_cont_known_example:{[t] .qt.support.assertApprox[.qf.px.fwd_cont[1.10;0.05;0.02;1];1.10*exp 0.03;1e-9;"continuous CIRP matches exp((rd-rf)*t) directly"]};
 
-.qt.qf.px.forwards.test_fwd_points_known:{[t] .qt.support.assertApprox[.qf.px.fwd_points[1.132353;1.10;10000];323.53;1e-1;"forward points in pips for the CIRP example"]};
+.qt.qf.px.forwards.test_fwd_points_known:{[t] .qt.support.assertApprox[.qf.px.fwd_points[1.10;1.132353;10000];323.53;1e-1;"forward points in pips for the CIRP example"]};
 .qt.qf.px.forwards.test_fwd_points_zero_when_no_move:{[t] .qt.support.assertApprox[.qf.px.fwd_points[1.10;1.10;10000];0f;1e-9;"forward equals spot -> zero points"]};
 
 .qt.qf.px.forwards.test_points_to_outright_round_trip:{[t]
     fwd:.qf.px.fwd_simple[1.10;0.05;0.02;1];
-    points:.qf.px.fwd_points[fwd;1.10;10000];
+    points:.qf.px.fwd_points[1.10;fwd;10000];
     .qt.support.assertApprox[.qf.px.points_to_outright[1.10;points;10000];fwd;1e-8;"points -> outright round trip"]};
 
 .qt.qf.px.forwards.test_implied_foreign_rate_round_trip:{[t]
@@ -452,7 +452,7 @@
 
 .qt.qf.px.forwards.test_cross_book_at_chains_through_available_pairs:{[t]
     quotes:.qt.qf.px.forwards.mk_quotes_table[::];
-    direct:.qf.mkt.cross_book_chain_at_sizes[`AUDUSD`EURUSD`EURPLN;.qf.mkt.leg_book_as_of[quotes;2026.01.02D00:00:00.000000000;] each `AUDUSD`EURUSD`EURPLN;enlist 500000;`bid`ask`mid];
+    direct:.qf.mkt.cross_book_chain_at_sizes[`AUDUSD`EURUSD`EURPLN;.qf.mkt.leg_book_as_of[quotes;;2026.01.02D00:00:00.000000000] each `AUDUSD`EURUSD`EURPLN;enlist 500000;`bid`ask`mid];
     auto:.qf.mkt.cross_book_at[quotes;`AUDPLN;2026.01.02D00:00:00.000000000;enlist 500000;`bid`ask`mid];
     .qunit.assertEquals[first auto`sym;`AUDPLN;"cross_book_at resolves the chain and labels the result AUDPLN"];
     .qt.support.assertApprox[first auto`bid;first direct`bid;1e-9;"matches manually chaining the same legs through cross_book_chain_at_sizes"];
@@ -489,7 +489,7 @@
     q:([] time:enlist 2026.01.01D11; sym:enlist `EURUSD; bid_prices:enlist `float$(); bid_sizes:enlist `float$(); ask_prices:enlist 1.1002 1.1004; ask_sizes:enlist 1e6 1e6);
     r:.qf.mkt.cross_book_at[q;`EURUSD;2026.01.01D12;enlist 1e6;enlist `ask];
     .qunit.assertEquals[first r`ask;1.1002;"offers-only book prices its ask side"];
-    .qunit.assertEquals[.qf.mkt.leg_book_as_of[q;2026.01.01D12;`EURUSD]`ask_prices;1.1002 1.1004;"its row is returned, empty bid ladder and all"];
+    .qunit.assertEquals[.qf.mkt.leg_book_as_of[q;`EURUSD;2026.01.01D12]`ask_prices;1.1002 1.1004;"its row is returned, empty bid ladder and all"];
     .qunit.assertThrows[{[q] .qf.mkt.cross_book_at[q;`EURUSD;2026.01.01D10;enlist 1e6;enlist `ask]};q;
         "leg_book_as_of: no quote for*";"before the first row is still no quote"];
     .qunit.assertThrows[{[q] .qf.mkt.cross_book_at[q;`USDJPY;2026.01.01D12;enlist 1e6;enlist `ask]};update sym:`GBPUSD from q;
@@ -863,7 +863,7 @@
 
 .qt.qf.px.forwards.test_broken_date_points_and_outright_round_trip:{[t]
     r:.qf.px.forward_at_date[1.10;.qf.px.mock_fwd_curve;2026.11.02;10000;::];
-    .qt.support.assertApprox[.qf.px.fwd_points[r`outright;1.10;10000];r`points;1e-9;"outright back to points"]};
+    .qt.support.assertApprox[.qf.px.fwd_points[1.10;r`outright;10000];r`points;1e-9;"outright back to points"]};
 
 .qt.qf.px.forwards.test_broken_date_outside_the_curve_is_refused_by_default:{[t]
     .qunit.assertThrows[.qf.px.forward_at_date[1.10;.qt.qf.px.forwards.broken_curve[];;10000;::];2026.10.20;
@@ -1051,3 +1051,10 @@
     b:.qf.exec.cross_markout_decomp[moved[`$"EUR/USD";`$"USD/JPY"];`EURUSD;t0;t1;10000;1e5];
     .qunit.assertEquals[delete leg from b;delete leg from a;"the same decomposition as under the canonical sym, legs named as quoted"];
     .qunit.assertEquals[(b`invert;b`contribution_pips);(enlist 0b;enlist 10f);"not inverted: the ten pips EURUSD rose"]};
+
+/ #3088 item 9: the forward functions took a negative t silently.
+.qt.qf.px.forwards.test_forward_and_implied_rate_functions_refuse_a_negative_year_fraction:{[t]
+    .qunit.assertThrows[.qf.px.fwd_simple[1.10;0.05;0.02;];-1f;"fwd_simple: t must be >= 0";"fwd_simple"];
+    .qunit.assertThrows[.qf.px.fwd_cont[1.10;0.05;0.02;];-1f;"fwd_cont: t must be >= 0";"fwd_cont"];
+    .qunit.assertThrows[.qf.px.implied_foreign_rate[1.10;1.132353;0.05;];-1f;"implied_foreign_rate: t must be >= 0";"implied_foreign_rate"];
+    .qunit.assertThrows[.qf.px.implied_domestic_rate[1.10;1.132353;0.02;];-1f;"implied_domestic_rate: t must be >= 0";"implied_domestic_rate"]};

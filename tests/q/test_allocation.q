@@ -282,7 +282,7 @@
         "*opening must be a table*"; "and it has to be a table of them"];
     .qunit.assertThrows[.qf.exec.allocate[.qt.qf.exec.allocation.mk_today[];];
         `method`opening!(`fifo;([] sym:enlist `EURUSD; qty:enlist 1f; price:enlist 1f; side:enlist 0));
-        "*must be 1 (long) or -1 (short)*"; "a lot with no side is not a position"]};
+        "allocate: side must be 1 or -1, got 1 other"; "a lot with no side is not a position"]};
 
 .qt.qf.exec.allocation.test_an_opening_long_and_short_in_one_bucket_is_refused:{[t]
     / #588: step checks only the FIRST lot's side before closing, then lets
@@ -375,9 +375,9 @@
     .qunit.assertEquals[first exec matches from r; 2; "counting the matches, not the trades"];
     .qunit.assertEquals[first exec pnl from r; 9000000f; "and summing their P&L"]};
 
-.qt.qf.exec.allocation.test_unrealised_marks_what_is_still_open:{[t]
+.qt.qf.exec.allocation.test_unrealized_marks_what_is_still_open:{[t]
     left:.qf.exec.residual[.qt.qf.exec.allocation.mk_two_lots[];`fifo];
-    r:.qf.exec.unrealised[left; enlist[`EURUSD]!enlist 5.0];
+    r:.qf.exec.unrealized[left; enlist[`EURUSD]!enlist 5.0];
     .qunit.assertEquals[exec unrealized_pnl from r; enlist 3000000f;
         "the open 1mm lot at 2.0, marked at 5.0"]};
 
@@ -503,9 +503,9 @@
 / of 2 or null closed a long lot as if it were a sell and booked P&L.
 .qt.qf.exec.allocation.test_a_trade_side_outside_plus_minus_one_is_refused:{[t]
     tr:([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`EURUSD; side:1 2; size:1000000 400000f; trade_price:1.10 1.15);
-    .qunit.assertThrows[.qf.exec.allocate[;`fifo];tr;"allocate: 1 trade(s) have a side that is not 1*";"side 2 is refused, not booked as a sell"];
-    .qunit.assertThrows[.qf.exec.allocate[;`fifo];update side:1 0N from tr;"allocate: 1 trade(s) have a side that is not 1*";"a null side is refused"];
-    .qunit.assertThrows[.qf.exec.allocate[;`fifo];update side:0N 1 from tr;"allocate: 1 trade(s) have a side that is not 1*";"nor opens a lot with no side"]};
+    .qunit.assertThrows[.qf.exec.allocate[;`fifo];tr;"allocate: side must be 1 or -1, got 1 other";"side 2 is refused, not booked as a sell"];
+    .qunit.assertThrows[.qf.exec.allocate[;`fifo];update side:1 0N from tr;"allocate: side must be 1 or -1, got 1 other";"a null side is refused"];
+    .qunit.assertThrows[.qf.exec.allocate[;`fifo];update side:0N 1 from tr;"allocate: side must be 1 or -1, got 1 other";"nor opens a lot with no side"]};
 
 .qt.qf.exec.allocation.test_a_trade_with_a_null_size_or_price_is_refused:{[t]
     tr:([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`EURUSD; side:1 -1; size:1000000 400000f; trade_price:1.10 1.15);

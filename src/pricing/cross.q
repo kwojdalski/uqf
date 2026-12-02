@@ -163,8 +163,8 @@
 / the caller's type, as each size does in a row; only an untyped () has none
 / to keep, and is float (#2558).
 / @private
-.qf.mkt.no_sizes_result:{[sizes;sides]
-    want_cols:`size`sym , raze .qf.mkt.side_cols each sides;
+.qf.mkt.no_sizes_result:{[sizes;book_sides]
+    want_cols:`size`sym , raze .qf.mkt.side_cols each book_sides;
     all_cols:`size`sym`bid`bid_filled_size`bid_fully_filled`ask`ask_filled_size`ask_fully_filled`mid;
     want_cols#flip all_cols!($[0h=type sizes; `float$(); sizes];`symbol$();`float$();`float$();`boolean$();`float$();`float$();`boolean$();`float$())};
 
@@ -179,17 +179,17 @@
 / @param sym2 currency pair for leg 2, any format ccy.q's normalize_ccy_pair accepts
 / @param book2 dict `bid_prices`bid_sizes`ask_prices`ask_sizes for leg 2, each level best-first
 / @param sizes list of sizes to price, e.g. 1000000 2000000 5000000
-/ @param sides subset of `bid`ask`mid to include in the result
+/ @param book_sides subset of `bid`ask`mid to include in the result
 / @return a table, one row per size (none for no sizes), columns `size`sym
 /   plus whichever of bid/bid_filled_size/bid_fully_filled,
-/   ask/ask_filled_size/ask_fully_filled, mid were requested via sides
-/ @throws error if sym1 and sym2 share no common currency, or sides has
+/   ask/ask_filled_size/ask_fully_filled, mid were requested via book_sides
+/ @throws error if sym1 and sym2 share no common currency, or book_sides has
 /   anything other than `bid`ask`mid
 / @eg .qf.mkt.cross_book_at_sizes[`EURUSD;eurusd_book;`USDJPY;usdjpy_book;1000000 3000000;`bid`ask`mid]
-.qf.mkt.cross_book_at_sizes:{[sym1;book1;sym2;book2;sizes;sides]
-    if[0=count sizes; :.qf.mkt.no_sizes_result[sizes;sides]];
+.qf.mkt.cross_book_at_sizes:{[sym1;book1;sym2;book2;sizes;book_sides]
+    if[0=count sizes; :.qf.mkt.no_sizes_result[sizes;book_sides]];
     rows:.qf.mkt.cross_book_at_one_size[sym1;book1;sym2;book2;] each sizes;
-    want_cols:`size`sym , raze .qf.mkt.side_cols each sides;
+    want_cols:`size`sym , raze .qf.mkt.side_cols each book_sides;
     want_cols#rows};
 
 / Like ccy_orient_cross, but resolves orientation across an
@@ -304,21 +304,21 @@
 / @param books list of dicts `bid_prices`bid_sizes`ask_prices`ask_sizes,
 /   one per leg, each level best-first
 / @param sizes list of sizes to price, e.g. 1000000 2000000 5000000
-/ @param sides subset of `bid`ask`mid to include in the result
+/ @param book_sides subset of `bid`ask`mid to include in the result
 / @return a table, one row per size (none for no sizes), columns `size`sym
 /   plus whichever of bid/bid_filled_size/bid_fully_filled,
-/   ask/ask_filled_size/ask_fully_filled, mid were requested via sides
+/   ask/ask_filled_size/ask_fully_filled, mid were requested via book_sides
 / @throws error if syms has fewer than 2 legs, if syms and books aren't
 /   the same length, if two consecutive legs share no common currency,
-/   or if sides has anything other than `bid`ask`mid
+/   or if book_sides has anything other than `bid`ask`mid
 / @eg .qf.mkt.cross_book_chain_at_sizes[`EURUSD`USDJPY`JPYCHF;(eurusd_book;usdjpy_book;jpychf_book);1000000 3000000;`bid`ask`mid]
-.qf.mkt.cross_book_chain_at_sizes:{[syms;books;sizes;sides]
+.qf.mkt.cross_book_chain_at_sizes:{[syms;books;sizes;book_sides]
     syms:syms,();
     books:books,();
     if[(count syms)<>count books; '"cross_book_chain_at_sizes: syms and books must be the same length"];
-    if[0=count sizes; :.qf.mkt.no_sizes_result[sizes;sides]];
+    if[0=count sizes; :.qf.mkt.no_sizes_result[sizes;book_sides]];
     rows:.qf.mkt.cross_book_chain_at_one_size[syms;books;] each sizes;
-    want_cols:`size`sym , raze .qf.mkt.side_cols each sides;
+    want_cols:`size`sym , raze .qf.mkt.side_cols each book_sides;
     want_cols#rows};
 
 / Private: an undirected currency graph, one edge per direction per
@@ -411,14 +411,18 @@
 / Requires quotes already sorted `sym`time xasc - cross_book_at checks that
 / once up front (aj on unsorted data doesn't error, it silently returns
 / wrong rows), not repeated here on every leg lookup.
-/ @throws error if quotes has no row for target_sym at or before as_of
-.qf.mkt.leg_book_as_of:{[quotes;as_of;target_sym]
-    lookup:([] sym:enlist target_sym; time:enlist as_of);
+/ @param quotes table `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes, sorted `sym`time xasc
+/ @param sym the pair whose book to read
+/ @param as_of the instant: the most recent row at or before it
+/ @return the dictionary of that row's four ladders
+/ @throws error if quotes has no row for sym at or before as_of
+.qf.mkt.leg_book_as_of:{[quotes;sym;as_of]
+    lookup:([] sym:enlist sym; time:enlist as_of);
     / aj a row index, not the ladders: "no row" was told by an empty bid
     / ladder (KDB-X fills a miss with one, PeachQ with a null, #1034), which
     / called an offers-only book no quote (#2391). Either side may be empty.
     row:first aj[`sym`time;lookup;([] sym:quotes`sym; time:quotes`time; row:til count quotes)]`row;
-    if[null row; '"leg_book_as_of: no quote for ",(string target_sym)," at or before ",string as_of];
+    if[null row; '"leg_book_as_of: no quote for ",(string sym)," at or before ",string as_of];
     `bid_prices`bid_sizes`ask_prices`ask_sizes#quotes row};
 
 / Bid, ask and mid for a single already-available leg at one
@@ -447,10 +451,10 @@
 
 / Private: like cross_book_chain_at_sizes, but for exactly one leg.
 / @private
-.qf.mkt.single_leg_at_sizes:{[cross_sym;leg_book;invert;sizes;sides]
-    if[0=count sizes; :.qf.mkt.no_sizes_result[sizes;sides]];
+.qf.mkt.single_leg_at_sizes:{[cross_sym;leg_book;invert;sizes;book_sides]
+    if[0=count sizes; :.qf.mkt.no_sizes_result[sizes;book_sides]];
     rows:.qf.mkt.single_leg_at_one_size[cross_sym;leg_book;invert;] each sizes;
-    want_cols:`size`sym , raze .qf.mkt.side_cols each sides;
+    want_cols:`size`sym , raze .qf.mkt.side_cols each book_sides;
     want_cols#rows};
 
 / Depth-aware synthetic book for any pair, found automatically by chaining
@@ -471,7 +475,7 @@
 / @param sym the pair to price, any format ccy.q's normalize_ccy_pair accepts
 / @param as_of only consider quotes at or before this time
 / @param sizes list of sizes to price, e.g. 1000000 3000000
-/ @param sides subset of `bid`ask`mid to include in the result
+/ @param book_sides subset of `bid`ask`mid to include in the result
 / @return a table, one row per size - see cross_book_chain_at_sizes
 / @throws error if quotes is missing a required column, isn't sorted
 /   `sym`time xasc, if no chain of pairs currently in quotes connects
@@ -479,9 +483,9 @@
 /   before as_of
 / @eg .qf.mkt.cross_book_at[`sym`time xasc quotes;`AUDPLN;.z.p;1000000 3000000;`bid`ask`mid]
 / @eg .qf.mkt.cross_book_at[`sym`time xasc quotes;`EURUSD;.z.p;enlist 1000000;enlist `mid]  -> EURUSD is quoted directly in this quotes table, so no chaining is needed
-.qf.mkt.cross_book_at:{[quotes;sym;as_of;sizes;sides]
+.qf.mkt.cross_book_at:{[quotes;sym;as_of;sizes;book_sides]
     path:.qf.mkt.cross_path[`cross_book_at;quotes;sym];
-    .qf.mkt.price_leg_books[.qf.px.normalize_ccy_pair sym;path;.qf.mkt.leg_book_as_of[quotes;as_of;] each path;sizes;sides]};
+    .qf.mkt.price_leg_books[.qf.px.normalize_ccy_pair sym;path;.qf.mkt.leg_book_as_of[quotes;;as_of] each path;sizes;book_sides]};
 
 / Private: the validated half of cross_book_at - the quotes' shape, their
 / `sym`time order and the chain of legs, each checked ONCE so a caller that
@@ -509,13 +513,13 @@
 / @param path the chain of leg symbols
 / @param books one book dict per leg, in path order
 / @param sizes sizes to price
-/ @param sides subset of `bid`ask`mid
+/ @param book_sides subset of `bid`ask`mid
 / @return the table cross_book_at returns
 / @private
-.qf.mkt.price_leg_books:{[cross_sym;path;books;sizes;sides]
+.qf.mkt.price_leg_books:{[cross_sym;path;books;sizes;book_sides]
     $[1=count path;
-        .qf.mkt.single_leg_at_sizes[cross_sym;books 0;.qf.mkt.leg_inverts[path 0;cross_sym];sizes;sides];
-        .qf.mkt.cross_book_chain_at_sizes[path;books;sizes;sides]]};
+        .qf.mkt.single_leg_at_sizes[cross_sym;books 0;.qf.mkt.leg_inverts[path 0;cross_sym];sizes;book_sides];
+        .qf.mkt.cross_book_chain_at_sizes[path;books;sizes;book_sides]]};
 
 / Private: cross_ref_price_at for many times, the checks done and the chain
 / resolved by the caller: ONE as-of join per leg over every time, then the
@@ -606,7 +610,7 @@
     / probe: found once, not per probe (#3102 item 28)
     path:.qf.mkt.cross_path[`cross_book_at;quotes;sym];
     cross_sym:.qf.px.normalize_ccy_pair sym;
-    books:.qf.mkt.leg_book_as_of[quotes;as_of;] each path;
+    books:.qf.mkt.leg_book_as_of[quotes;;as_of] each path;
     ok:.qf.mkt.cross_price_ok_on_books[cross_sym;path;books;book_side;price_limit;];
     lo:0f;
     hi:1f;

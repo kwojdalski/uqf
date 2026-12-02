@@ -38,6 +38,15 @@
 / form: uqs reads the key as text and refuses a start or a push on a q it
 / does not name (uqs.model.q_support), where the interpreter is known.
 / .
+/ REDECLARING A NAME. The rule is "the same declaration again passes (a reload re-runs
+/ its file); a different one under a held name is refused" (refuse_redeclared), and it
+/ holds for a bounded worker, a source and a retention. Three declarations differ on
+/ purpose: a streaming job refuses even an identical one, because a second declaration
+/ would wire its buffers and publish again (#2858); a transform may be redefined while no
+/ job applies it, and refuses a changed contract once one does (refuse_breaking_redefine,
+/ #2953); a reaction replaces its own name, because re-registering it is how a handler is
+/ edited and a handler is a function, which cannot be compared.
+/ .
 / Nothing here knows any declaration; the library's own .qf.exec.define
 / (src/portfolio) cannot call .qetl and keeps its own rule.
 
@@ -179,6 +188,18 @@
     if[not -11h=type name; 'pre,"name must be a symbol, e.g. `my_job - got ",.Q.s1 name];
     if[not 99h=type decl; 'pre,string[name],"'s declaration must be a dictionary"];
     name}
+
+/ Refuse a lookup of a name nothing was declared under - the one refusal for every
+/ registry's `def` (#3088).
+/ @param kind what the registry holds, e.g. "bars job"
+/ @param name the name asked for
+/ @param known the names it holds
+/ @return nothing - it throws
+/ @throws error naming the kind, the name and the names that are defined
+/ @eg .qetl.declared.require_defined["bars job";`exec_bars;`exec_bars`other]  ->  ::
+.qetl.declared.require_defined:{[kind;name;known]
+    if[not name in known;
+        '"def: ",string[name]," is not a defined ",kind," - defined: ",", " sv string known]}
 
 / Refuse a declared value that is not a symbol, naming the declaration and the key (#2953).
 / @param who the message prefix, e.g. "define: demo"
