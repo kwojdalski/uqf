@@ -120,8 +120,8 @@ StopAtOpt = Annotated[
     typer.Option(
         "--stop-at",
         metavar="TIME",
-        help="With --from-hdb: stop before the next batch at this absolute ISO-8601 time, "
-        "with its timezone, Z or an offset such as +01:00 (a time without one is refused)",
+        help="With --from-hdb: stop before the next batch at this absolute time, as --to "
+        f"reads one: {timerange.BOUND_FORMS}",
     ),
 ]
 ProgressOpt = Annotated[

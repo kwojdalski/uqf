@@ -62,8 +62,8 @@ StopAtOpt = Annotated[
     typer.Option(
         "--stop-at",
         metavar="TIME",
-        help="With --offline: stop before the next column at this absolute ISO-8601 time, "
-        "with its timezone, Z or an offset such as +01:00 (a time without one is refused)",
+        help="With --offline: stop before the next column at this absolute time, as --to "
+        f"reads one: {timerange.BOUND_FORMS}",
     ),
 ]
 ReserveOpt = Annotated[
@@ -114,19 +114,9 @@ class Args:
 
 
 def parse_stop_at(text: str) -> datetime:
-    """--stop-at as an instant: ISO-8601 with its timezone, never a local time guessed."""
-    try:
-        moment = datetime.fromisoformat(text.strip())
-    except ValueError:
-        raise UqsUsageError(
-            f"--stop-at {text!r}: give an ISO-8601 time with its timezone, "
-            "such as 2026-12-01T06:00:00Z or 2026-12-01T07:00:00+01:00"
-        ) from None
-    if moment.tzinfo is None:
-        raise UqsUsageError(
-            f"--stop-at {text!r} has no timezone: add Z for UTC, or an offset such as +01:00"
-        )
-    return moment.astimezone(UTC)
+    """--stop-at as an instant, read as every --from/--to is (#3088 item 48): ISO-8601 or a
+    q literal, a bare time UTC - it refused a time without an offset and q literals."""
+    return timerange.parse_bound("--stop-at", text)
 
 
 def _days(a: Args, today: date | None = None) -> tuple[date | None, date | None]:

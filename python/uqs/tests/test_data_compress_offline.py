@@ -464,8 +464,7 @@ def test_each_refusal_names_what_is_wrong_and_changes_nothing(q, hdb, tmp_path, 
         (("--algo", "none"), "decompressing is not offered"),
         (("--algo", "qipc", "--gzip-level", "3"), "--gzip-level is gzip's"),
         (("--blocksize", "30"), "--blocksize 30"),
-        (("--stop-at", "2026-12-01T06:00:00"), "has no timezone"),
-        (("--stop-at", "tomorrow"), "an ISO-8601 time"),
+        (("--stop-at", "tomorrow"), "--stop-at must be a date or a timestamp"),
         (("--base-port", "5000"), "--base-port does not apply to --offline"),
         (("--sort-csv", "x.csv"), "--sort-csv does not apply to --offline"),
         (("--report", "--apply", "--yes"), "cannot be given together"),
@@ -596,3 +595,16 @@ def test_report_says_what_a_run_left_unfinished(q, hdb, tmp_path, monkeypatch):
     assert "RECOVERY REQUIRED" in text and "mv " in text
     run = offline(hdb, tmp_path, "--apply", "--yes", "--quiesced", "--json")
     assert run.exit_code == 1 and json.loads(run.stdout)["state"] == "recovery-required"
+
+
+@pytest.mark.parametrize(
+    ("text", "utc"),
+    [("2026-12-01T06:00:00Z", "2026-12-01T06:00:00+00:00"),
+     ("2026-12-01T06:00", "2026-12-01T06:00:00+00:00"),
+     ("2026.12.01D06:00", "2026-12-01T06:00:00+00:00"),
+     ("2026-12-01T07:00+01:00", "2026-12-01T06:00:00+00:00")],
+)  # fmt: skip
+def test_stop_at_reads_a_time_as_every_to_does(text, utc):
+    """#3088 item 48: --stop-at refused a time without an offset and q literals, which
+    every --from/--to reads (a bare time UTC)."""
+    assert compress_offline.parse_stop_at(text).isoformat() == utc
