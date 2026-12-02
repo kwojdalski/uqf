@@ -68,5 +68,24 @@ jobs:
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: ${{ runner.temp }}/docs-site
+      - name: Wait until the uploaded site is listed
+        # deploy-pages looks the artifact up by name the moment it starts, and
+        # GitHub can take a few seconds to list an artifact that has just been
+        # uploaded: two deploys on 2026-12-02 failed with "Found 0 artifact(s)"
+        # 0.7 s after "successfully uploaded", and a re-run then found 2.
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            for (let attempt = 1; attempt <= 30; attempt++) {
+              const {data} = await github.rest.actions.listWorkflowRunArtifacts({
+                ...context.repo, run_id: context.runId, name: 'github-pages',
+              });
+              if (data.total_count > 0) {
+                core.info(`listed after ${attempt} check(s)`);
+                return;
+              }
+              await new Promise(r => setTimeout(r, 2000));
+            }
+            throw new Error('the uploaded github-pages artifact was never listed');
       - id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
