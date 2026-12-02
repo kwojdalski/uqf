@@ -97,12 +97,15 @@
 /   coverage is recorded under); ledger_rows takes `table` (etl_coverage or
 /   etl_runs); uptime_sessions takes nothing more
 / @return the name
-/ @throws error naming what is missing, unknown or duplicated
+/ @throws error naming what is missing, unknown, or a second, different declaration under the name
 / @eg .qetl.retention.define[`old_sessions;`kind`horizon!(`uptime_sessions;30D)]
 .qetl.retention.define:{[name;decl]
     if[not -11h=type name; '"retention: a retention's name must be a symbol"];
-    if[name in key .qetl.retention.decls; '"retention: ",string[name]," is already declared"];
     if[not 99h=type decl; '"retention: ",string[name]," needs a declaration dict"];
+    / The one rule (declared.q): the same declaration again - a reload re-runs its file - passes; another is refused.
+    if[name in key .qetl.retention.decls;
+        if[decl~first .qetl.retention.decls name; :name];
+        '"retention: ",string[name]," is already declared with a different declaration - a name is declared once"];
     .qetl.declared.refuse_unknown["retention: ",string name;"a retention";decl;`kind`horizon`root`table`dataset];
     if[not (`kind in key decl) and `horizon in key decl;
         '"retention: ",string[name]," must name its `kind and its `horizon - there is no default horizon"];

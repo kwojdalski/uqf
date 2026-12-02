@@ -38,6 +38,15 @@
 / form: uqs reads the key as text and refuses a start or a push on a q it
 / does not name (uqs.model.q_support), where the interpreter is known.
 / .
+/ REDECLARING A NAME. The rule is "the same declaration again passes (a reload re-runs
+/ its file); a different one under a held name is refused" (refuse_redeclared), and it
+/ holds for a bounded worker, a source and a retention. Three declarations differ on
+/ purpose: a streaming job refuses even an identical one, because a second declaration
+/ would wire its buffers and publish again (#2858); a transform may be redefined while no
+/ job applies it, and refuses a changed contract once one does (refuse_breaking_redefine,
+/ #2953); a reaction replaces its own name, because re-registering it is how a handler is
+/ edited and a handler is a function, which cannot be compared.
+/ .
 / Nothing here knows any declaration; the library's own .qf.exec.define
 / (src/portfolio) cannot call .qetl and keeps its own rule.
 
