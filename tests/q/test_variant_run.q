@@ -177,6 +177,8 @@
     .qunit.assertEquals[(exec first config_id by variant from out)names;pinned names;"each row's config_id is its variant's"];
     alone:.qpipe.transform.markout_core.calc[dom;sp;e;md];
     .qunit.assertEquals[(cols .qpipe.transform.markout_core.result)#select from out where variant=`best_top;alone;"variant #1's rows are the core's own, to the bit"];
+    / the shared preparation (frame, legs, rates) changes nothing: each variant's rows are the core's own under that variant (#3102)
+    .qunit.assertEquals[{[out;v] (cols .qpipe.transform.markout_core.result)#select from out where variant=v}[out] each names;{[dom;sp;e;md;v] (cols .qpipe.transform.markout_core.result)#.qpipe.transform.markout_core.calc[dom;@[sp;`reference;:;v];e;md]}[dom;sp;e;md] each names;"every variant's rows are what the core gives for it alone"];
     / a hand check: variant #1 at +10s is 62015/62025, mid 62020; a size of 1 on each level makes vwap_1m null, so its rows are unavailable
     .qunit.assertEquals[first exec ref_t1 from out where variant=`best_top, kind=`total;62020f;"best bid 62015, best ask 62025"];
     .qunit.assertTrue[all null exec ref_t1 from out where variant=`vwap_1m_best;"a size no book can fill prices nothing"];

@@ -296,6 +296,33 @@
     .qunit.assertEquals[r`kept;again;"the kept books are already arranged"];
     .qunit.assertEquals[attr (r`kept)first .qetl.segment.market.order[];`p;"with p# on the first sort column"]};
 
+/ #3102: trim finds its order on the sort columns and gathers only what it keeps; the result is what trimming the arranged books gives, lost included.
+.qt.qetl.segment.market.test_a_trim_of_any_order_is_the_trim_of_the_arranged_books:{[t]
+    t0:.qt.qetl.segment.market.t0;
+    bk:{[sym;src;at] .qt.qetl.segment.market.book[sym;src;at;enlist 100f;enlist 1f;enlist 101f;enlist 1f]};
+    rows:raze (bk[`B;`y]'[t0+0D00:01*til 6]),(bk[`A;`x]'[t0+0D00:01*til 10]),(bk[`A;`y]'[t0+0D00:01*2 0 1]),(bk[`B;`x]'[t0+0D00:01*5 3 4]);
+    shuffled:rows 3 17 0 11 5 8 1 14 19 2 9 20 6 12 4 18 10 21 7 15 13 16;
+    a:.qetl.segment.market.trim[.qetl.mapped.arrange[.qetl.segment.market.order[];rows];t0+0D00:09;0D00:03;4];
+    b:.qetl.segment.market.trim[shuffled;t0+0D00:09;0D00:03;4];
+    .qunit.assertEquals[(count shuffled;count rows;(asc shuffled[`source_time])~asc rows[`source_time]);(22;22;1b);"a permutation of every row"];
+    .qunit.assertEquals[b;a;"the same books kept and the same runs reported lost"];
+    .qunit.assertEquals[attr (b`kept)first .qetl.segment.market.order[];`p;"arranged, p# on the first column"]};
+
+/ #3102: the realised volatility of a trade's window is read by rv_of; it is what .qf.mkt.vol_measure gives for the same window and grid, on every edge of it.
+.qt.qetl.segment.market.test_rv_of_is_what_the_measure_gives_for_the_same_window:{[t]
+    t0:.qt.qetl.segment.market.t0;
+    ts:t0+0D00:00:01*0 1 2 5 6 9 12 13;
+    mids:100 101 0n 99 -1 102 100 100.5f;
+    at:t0+0D00:00:13;
+    w:0D00:00:10;
+    s:0D00:00:01;
+    / (first row; rows) of each window
+    cases:(0 8;0 2;1 1;2 1;3 2;0 3;7 1;4 1;0 0);
+    got:{[ts;mids;at;w;s;c] .qetl.segment.market.rv_of[ts;mids;w;s;at;c[0]+til c 1]}[ts;mids;at;w;s] each cases;
+    want:{[ts;mids;at;w;s;c] ix:c[0]+til c 1; $[0=count ix; 0n; .qf.mkt.vol_measure[`rv;([] time:ts ix;mid:mids ix);`step`start`end!(s;at-w;at)]]}[ts;mids;at;w;s] each cases;
+    .qunit.assertEquals[got;want;"windows of every shape: empty, one book, null and non-positive mids, a short grid"];
+    .qunit.assertEquals[.qetl.segment.market.rv_of[2026.09.17D10:00:00 2026.09.17D10:00:02;100 101f;0D00:00:02;0D00:00:01;2026.09.17D10:00:02;0 1];.qf.mkt.vol_measure[`rv;([] time:2026.09.17D10:00:00 2026.09.17D10:00:02;mid:100 101f);`step`start`end!(0D00:00:01;2026.09.17D10:00:00;2026.09.17D10:00:02)];"a hand-sized window: the measure's own number"]};
+
 .qt.qetl.segment.market.test_a_trim_says_which_run_lost_books_and_the_newest_it_lost:{[t]
     t0:.qt.qetl.segment.market.t0;
     bk:{[sym;src;at] .qt.qetl.segment.market.book[sym;src;at;enlist 100f;enlist 1f;enlist 101f;enlist 1f]};

@@ -250,7 +250,8 @@
     / Plain typed columns, built by update: a symbol id and a symbol reason
     / rather than joined tables and general columns, which PeachQ types
     / differently from KDB-X.
-    (` sv ns,`completed) set ([] id:`guid$(); at:`timestamp$());
+    / id is `u#: every membership test of a batch is a lookup, not a hash of the whole ledger (#3102)
+    (` sv ns,`completed) set ([] id:`u#`guid$(); at:`timestamp$());
     (` sv ns,`expired) set update expired_at:`timestamp$(), reason:`symbol$() from ev0;
     (` sv ns,`publish) set .qetl.job.stream.unwired name;
     / .z.p, not .proc.cp[]: .u.upd stamps every row with the plant's .z.p, so
@@ -369,6 +370,21 @@
     if[0=count t; :`guid$()];
     0x0 sv/: md5 each "c"$-8!/:value each idc#t}
 
+/ Private: score the events on the reference held, publish the rows, and with identity remember them as completed. Publishing
+/ comes first, so a transform or a publish that throws leaves them queued.
+/ @private
+.qetl.job.stream.horizons.publish_scored:{[name;d;ns;events;now]
+    ins:key .qetl.transform.def["horizon job ",string name;d`transform]`inputs;
+    out:.qetl.transform.apply[d`transform;ins!(events;.qetl.job.stream.horizons.reference_for[d;get ` sv ns,`history;events])];
+    / nothing for an empty score, as bars and rolling publish nothing (#2890)
+    if[count out; (get ` sv ns,`publish)[first d`outputs;out]];
+    / only ids not yet held, so the ledger's `u# on id survives (an insert of a duplicate drops it)
+    if[`identity in key d;
+        ids:distinct .qetl.job.stream.horizons.ids_of[d;events];
+        new:ids where not ids in (get ` sv ns,`completed)`id;
+        (` sv ns,`completed) insert ([] id:new; at:(count new)#now)];
+    }
+
 / Private: score every event that is ready by `now`, publish the rows, then
 / evict them; give up on events past expire_after, with the reason; and,
 / every tick, drop the reference rows and remembered identities nothing
@@ -385,12 +401,8 @@
     why:.qetl.job.stream.horizons.why_not_ready[d;get hq;pending;now];
     mask:0=count each why;
     if[any mask;
-        ins:key .qetl.transform.def["horizon job ",string name;d`transform]`inputs;
         ready:pending where mask;
-        out:.qetl.transform.apply[d`transform;ins!(ready;.qetl.job.stream.horizons.reference_for[d;get hq;ready])];
-        / nothing for an empty score, as bars and rolling publish nothing (#2890)
-        if[count out; (get ` sv ns,`publish)[first d`outputs;out]];
-        if[`identity in key d; cq insert ([] id:.qetl.job.stream.horizons.ids_of[d;ready]; at:(count ready)#now)];
+        .qetl.job.stream.horizons.publish_scored[name;d;ns;ready;now];
         .qetl.job.stream.evict[pq;mask]];
     if[`expire_after in key d;
         pending:get pq;
@@ -401,6 +413,11 @@
             reasons:$[.qetl.job.stream.horizons.reads_reference[d`ready_on];
                 .qetl.job.stream.horizons.why_not_ready[d;get hq;gone;now];
                 (count gone)#enlist "horizon has not elapsed"];
+            / an event given up on is still scored on the reference held, as the backfill would: the horizons the books answer are
+            / published and the rest are marked unavailable by the transform. Only an event with no reference at all for a key is
+            / not scored - the transform has nothing to price it from (#3102)
+            answerable:not reasons like "no reference for*";
+            if[any answerable; .qetl.job.stream.horizons.publish_scored[name;d;ns;gone where answerable;now]];
             xq insert update expired_at:now, reason:`$reasons from gone;
             {[name;r] .qetl.log.ch.warn[`transform;"event expired unresolved";(enlist[`transform]!enlist name),enlist[`reason]!enlist r]}[name] each distinct reasons;
             .qetl.job.stream.evict[pq;lapsed]]];
@@ -413,7 +430,7 @@
         .qetl.job.stream.horizons.shared.trim[name;now];
         hq set .qetl.job.stream.horizons.retain[d;get hq;earliest-d`lookback]];
     / the ledger is rebuilt only when something has aged out of it
-    if[(`identity in key d) and any (get cq)[`at]<now-d`remember; cq set (get cq) where (get cq)[`at]>=now-d`remember];
+    if[(`identity in key d) and any (get cq)[`at]<now-d`remember; cq set update `u#id from ((get cq) where (get cq)[`at]>=now-d`remember)];
     }
 
 \d .

@@ -57,10 +57,15 @@
 / @eg count .qpipe.transform.markout_variants.calc[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec;0#.qpipe.transform.markout_core.executions_in;0#.qpipe.transform.markout_core.market_data_in;enlist `best_top]  ->  0
 .qpipe.transform.markout_variants.calc:{[domain;spec;exe;md;names]
     names:distinct (),names;
-    one:{[domain;spec;exe;md;n]
-        r:.qpipe.transform.markout_core.calc[domain;.qpipe.transform.markout_variants.under[spec;n];exe;md];
-        `variant xcols update variant:(count r)#n from r}[domain;spec;exe;md];
-    / the variants search the same books at the same instants: one search per distinct SELECT (#3102)
-    raze .qetl.mapped.checking[{[one;names;unused_arg] .qetl.reference.shared[{[one;names;unused_arg] one each names}[one;names]]}[one;names]]}
+    run:{[domain;spec;exe;md;names;unused_arg]
+        / the frame, legs, books and conversion rates do not depend on the variant: built once, then scored per variant (#3102)
+        sp:.qpipe.transform.markout_core.validate[domain;] each .qpipe.transform.markout_variants.under[spec;] each names;
+        p:.qpipe.transform.markout_core.prepare[domain;first sp;exe;md];
+        one:{[domain;p;names;sp;k]
+            r:.qpipe.transform.markout_core.score_prepared[domain;sp k;p];
+            `variant xcols update variant:(count r)#names k from r}[domain;p;names;sp];
+        / the variants search the same books at the same instants: one search per distinct SELECT
+        .qetl.reference.shared[{[one;n;unused_arg] one each til n}[one;count names]]};
+    raze .qetl.mapped.checking[run[domain;spec;exe;md;names]]}
 
 \d .
