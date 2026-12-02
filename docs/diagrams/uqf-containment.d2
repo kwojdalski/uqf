@@ -1,5 +1,5 @@
 # uqf-containment.d2 - where uqf sits, from the system it serves down to the
-# language it is written in.
+# language it is written in, with what is distinctive in each layer.
 #
 # Rendered by `scripts/generate/derive.py diagrams`, which CI runs with
 # --check. Embedded from README.md.
@@ -7,7 +7,8 @@
 # WHAT THIS IS FOR. Scope, ownership and technical composition, read from the
 # outside in. The real production system is the organization's own. uqf is
 # the tooling in this repository. It runs on TorQ and on other frameworks it
-# can connect to, and every one of them is plain q/kdb+.
+# can connect to, and every one of them is plain q/kdb+. Each layer lists the
+# parts a reader would recognize it by; a bold badge is one of its main parts.
 #
 # WHAT THIS DOES NOT SAY. The boxes are not authorization boundaries: access
 # control, operator approval and organizational policy apply to the real
@@ -15,6 +16,11 @@
 # TorQ code - lib/torq is upstream's and is never edited. And nothing here
 # says that uqf or an AI agent operates a production system on its own: people
 # direct it.
+#
+# HOW IT IS LAID OUT. Each layer is a one-column grid: a row of badges, then
+# the next layer inside it. The badges sit in an unlabeled, unstroked grid so
+# they wrap into rows. Keep each badge a real name from the tree or the
+# business it serves; add one by adding a line to its layer's `terms`.
 #
 # ON COLOUR. The palette of repo-overview.d2: light fills with dark text in
 # both themes, since d2 applies explicit styles over a --dark-theme pairing
@@ -30,50 +36,158 @@ vars: {
 
 classes: {
   prod: {
-    style: {
-      fill: "#eef1f4"
-      stroke: "#5a6a78"
-      font-color: "#25323d"
-      border-radius: 8
-    }
+    grid-columns: 1
+    label.near: top-left
+    grid-gap: 18
+    style: {fill: "#eef1f4"; stroke: "#5a6a78"; font-color: "#25323d"; border-radius: 8; font-size: 20}
   }
   uqf: {
-    style: {
-      fill: "#eaf5ef"
-      stroke: "#3d7a5a"
-      font-color: "#1d4733"
-      border-radius: 8
-    }
+    grid-columns: 1
+    label.near: top-left
+    grid-gap: 18
+    style: {fill: "#eaf5ef"; stroke: "#3d7a5a"; font-color: "#1d4733"; border-radius: 8; font-size: 20}
   }
   frameworks: {
-    style: {
-      fill: "#f4f1ea"
-      stroke: "#8a7f6a"
-      font-color: "#3d3527"
-      border-radius: 8
-    }
+    grid-columns: 1
+    label.near: top-left
+    grid-gap: 18
+    style: {fill: "#f4f1ea"; stroke: "#8a7f6a"; font-color: "#3d3527"; border-radius: 8; font-size: 20}
   }
   q: {
-    style: {
-      fill: "#fbfcfd"
-      stroke: "#c3c9cf"
-      font-color: "#25323d"
-      border-radius: 8
-    }
+    grid-columns: 1
+    label.near: top-left
+    grid-gap: 18
+    style: {fill: "#f5eff8"; stroke: "#7b5a8c"; font-color: "#3b2547"; border-radius: 8; font-size: 20}
+  }
+  # The row of badges: no frame of its own.
+  terms: {
+    label: ""
+    grid-gap: 10
+    style: {fill: transparent; stroke: transparent}
+  }
+  prod-badge: {
+    height: 34
+    style: {fill: "#ffffff"; stroke: "#5a6a78"; font-color: "#25323d"; border-radius: 17; font-size: 14; stroke-width: 1; bold: false}
+  }
+  prod-main: {
+    height: 34
+    style: {fill: "#ffffff"; stroke: "#5a6a78"; font-color: "#25323d"; border-radius: 17; font-size: 15; stroke-width: 2; bold: true}
+  }
+  uqf-badge: {
+    height: 34
+    style: {fill: "#ffffff"; stroke: "#3d7a5a"; font-color: "#1d4733"; border-radius: 17; font-size: 14; stroke-width: 1; bold: false}
+  }
+  uqf-main: {
+    height: 34
+    style: {fill: "#ffffff"; stroke: "#3d7a5a"; font-color: "#1d4733"; border-radius: 17; font-size: 15; stroke-width: 2; bold: true}
+  }
+  frameworks-badge: {
+    height: 34
+    style: {fill: "#ffffff"; stroke: "#8a7f6a"; font-color: "#3d3527"; border-radius: 17; font-size: 14; stroke-width: 1; bold: false}
+  }
+  frameworks-main: {
+    height: 34
+    style: {fill: "#ffffff"; stroke: "#8a7f6a"; font-color: "#3d3527"; border-radius: 17; font-size: 15; stroke-width: 2; bold: true}
+  }
+  q-badge: {
+    height: 34
+    style: {fill: "#ffffff"; stroke: "#7b5a8c"; font-color: "#3b2547"; border-radius: 17; font-size: 14; stroke-width: 1; bold: false}
+  }
+  q-main: {
+    height: 34
+    style: {fill: "#ffffff"; stroke: "#7b5a8c"; font-color: "#3b2547"; border-radius: 17; font-size: 15; stroke-width: 2; bold: true}
   }
 }
 
 prod: "Real production system" {
   class: prod
 
+  terms: {
+    class: terms
+    grid-rows: 2
+    grid-columns: 6
+    "trading desk".class: prod-main
+    "LPs & venues".class: prod-main
+    "operators".class: prod-main
+    "OMS / EMS".class: prod-badge
+    "risk limits".class: prod-badge
+    "access control".class: prod-badge
+    "approvals".class: prod-badge
+    "compliance".class: prod-badge
+    "market data feeds".class: prod-badge
+    "Kafka".class: prod-badge
+    "drop copy".class: prod-badge
+    "PagerDuty".class: prod-badge
+  }
+
   uqf: "uqf" {
     class: uqf
+
+    terms: {
+      class: terms
+      grid-rows: 3
+      grid-columns: 6
+      "declarations".class: prod-main
+      "markouts".class: prod-main
+      "uqs CLI".class: prod-main
+      "MCP server".class: prod-badge
+      "horizon jobs".class: prod-badge
+      "bounded workers".class: prod-badge
+      "twins".class: prod-badge
+      "coverage ledger".class: prod-badge
+      "HDB coordinator".class: prod-badge
+      "dry runs".class: prod-badge
+      "sidecars".class: prod-badge
+      "flow segmentation".class: prod-badge
+      "volatility".class: prod-badge
+      "exec benchmarks".class: prod-badge
+      "contract surface".class: prod-badge
+      "on_conflict fill".class: prod-badge
+      "bars / rolling".class: prod-badge
+      "attestation".class: prod-badge
+    }
 
     frameworks: "TorQ / other frameworks" {
       class: frameworks
 
+      terms: {
+        class: terms
+        grid-rows: 2
+        grid-columns: 6
+        "tickerplant".class: frameworks-main
+        "HDB".class: frameworks-main
+        "RDB".class: frameworks-badge
+        "WDB".class: frameworks-badge
+        "gateway".class: frameworks-badge
+        "end of day".class: frameworks-badge
+        "discovery".class: frameworks-badge
+        "sort".class: frameworks-badge
+        "housekeeping".class: frameworks-badge
+        "compression".class: frameworks-badge
+        "kfk".class: frameworks-badge
+        "PyKX".class: frameworks-badge
+      }
+
       q: "Pure q/kdb+" {
         class: q
+
+        terms: {
+          class: terms
+          grid-rows: 2
+          grid-columns: 6
+          "aj".class: q-main
+          "qSQL".class: q-main
+          "xbar".class: q-badge
+          "p# / g#".class: q-badge
+          "partitions".class: q-badge
+          "IPC".class: q-badge
+          "splayed".class: q-badge
+          ".Q.dpft".class: q-badge
+          "mmap".class: q-badge
+          "enumerations".class: q-badge
+          "KDB-X".class: q-badge
+          "PeachQ".class: q-badge
+        }
       }
     }
   }
