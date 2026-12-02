@@ -165,7 +165,7 @@
         legs:.qf.px.ccy_pair_legs cross_sym;
         '"cross_markout_at_horizons: no chain of available pairs in quotes connects ",string[legs`base]," and ",string legs`quote];
     target_time:trade_time+horizons;
-    ref_price:.qf.mkt.cross_ref_price_at[quotes;cross_sym;;ref_size] each target_time;
+    ref_price:.qf.mkt.cross_ref_prices_on_path[quotes;cross_sym;path;target_time;ref_size];
     markout_pips:.qf.exec.markout[side;trade_price;ref_price;pip_factor];
     n:count horizons;
     flip .qf.exec.markout_cols!(target_time;n#cross_sym;n#trade_time;horizons;n#trade_price;ref_price;markout_pips)};

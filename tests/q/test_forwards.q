@@ -796,6 +796,17 @@
     / anything else surfaces: unsorted quotes reach cross_book_at's own refusal
     .qunit.assertThrows[{[q] .qf.mkt.cross_ref_price_at[q;`AUDPLN;2026.01.01D00:00:00.500000000;1]};reverse quotes;"cross_book_at: quotes must be sorted*";"a failure other than no-quote-yet is re-raised, not nulled"]};
 
+/ #3102 item 28: one as-of join per leg for every time is the per-time answer, null included.
+.qt.qf.px.forwards.test_cross_ref_prices_at_equals_cross_ref_price_at_per_time:{[t]
+    quotes:.qt.qf.px.forwards.mk_ts_quotes_table[::];
+    t0:min quotes`time;
+    times:(t0-0D00:00:01),t0+0D00:00:00.5*til 6;
+    {[q;times;s] .qunit.assertEquals[.qf.mkt.cross_ref_prices_at[q;s;times;1];{[q;s;tm] .qf.mkt.cross_ref_price_at[q;s;tm;1]}[q;s;] each times;"same as a call per time"]}[quotes;times;] each `AUDPLN`AUDUSD;
+    .qunit.assertTrue[null first .qf.mkt.cross_ref_prices_at[quotes;`AUDPLN;times;1];"a time before any quote is null"];
+    .qunit.assertEquals[count .qf.mkt.cross_ref_prices_at[quotes;`AUDPLN;`timestamp$();1];0;"no times, no prices"];
+    .qunit.assertThrows[{[q] .qf.mkt.cross_ref_prices_at[q;`AUDPLN;enlist 2026.01.01D00;0]};quotes;"cross_ref_price_at: ref_size must be a positive number, got 0";"a zero ref_size is refused"];
+    .qunit.assertThrows[{[q] .qf.mkt.cross_ref_prices_at[q;`AUDPLN;enlist 2026.01.01D00;1]};reverse quotes;"cross_book_at: quotes must be sorted*";"unsorted quotes are refused"]};
+
 .qt.qf.px.forwards.test_cross_markout_decomp_rejects_quotes_missing_a_column:{[t]
     quotes:.qt.qf.px.forwards.mk_ts_quotes_table[::];
     bad:delete ask_prices from quotes;
