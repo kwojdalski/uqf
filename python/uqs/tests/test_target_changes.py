@@ -154,6 +154,25 @@ def test_remove_shows_the_change_and_asks_first(declared, terminal):
     assert "[targets.prod]" not in declared.read_text()
 
 
+def test_remove_json_without_yes_is_refused_and_writes_nothing(declared, monkeypatch, terminal):
+    """#3088 item 41: target remove printed text only; --json never asks."""
+    monkeypatch.setattr("sys.argv", ["uqs", "--json"])  # json_requested reads it
+    r = uqs("target", "remove", "prod", "--json", input="y\n")
+    doc = json.loads(r.stdout)
+    assert r.exit_code == 1 and doc["ok"] is False and "add --yes to remove" in doc["error"]
+    assert declared.read_text() == HAND_WRITTEN
+
+
+def test_remove_json_is_one_document(declared):
+    planned = json.loads(uqs("target", "remove", "prod", "--dry-run", "--json").stdout)
+    assert planned["dry_run"] is True and "[targets.prod]" in planned["diff"]
+    assert declared.read_text() == HAND_WRITTEN
+    r = uqs("target", "remove", "prod", "--yes", "--json")
+    doc = json.loads(r.stdout)
+    assert (doc["target"], doc["changed"], doc["dry_run"], doc["ok"]) == ("prod", True, False, True)
+    assert "[targets.prod]" not in declared.read_text()
+
+
 def test_unset_set_and_rename_keep_the_rest_byte_for_byte(declared):
     uat = HAND_WRITTEN[HAND_WRITTEN.index("  # uat") : HAND_WRITTEN.index("[environments")]
     assert uqs("target", "unset", "uat", "labels.tier").exit_code == 0

@@ -1347,6 +1347,14 @@ JSON_WITHOUT_YES = {
     "target config push": (
         "test_target_config_push.py::test_json_without_yes_is_refused_and_sends_nothing"
     ),
+    "job remove": "test_remove_job.py::test_json_without_yes_is_refused_and_removes_nothing",
+    "job checkpoint remove": "test_backfill.py::test_remove_checkpoint_json_without_yes_is_refused",
+    "target remove": (
+        "test_target_changes.py::test_remove_json_without_yes_is_refused_and_writes_nothing"
+    ),
+    "target adopt": (
+        "test_target_adopt.py::test_json_without_yes_apply_is_refused_before_the_server_is_reached"
+    ),
 }
 
 

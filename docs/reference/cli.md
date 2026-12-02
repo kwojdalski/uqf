@@ -259,8 +259,9 @@ a refusal and 2 for a usage error.
 `--json` never asks a question. A command that would ask before changing
 something
 (`data check`/`alter`/`compress`/`migrate`/`replay`/`sample`/`seed --apply`,
-`deploy prune`, `deploy push` with a `keep`, `job attachment add`/`remove`) is
-refused under `--json` unless you add `--yes`, even at a terminal. Nothing is
+`deploy prune`, `deploy push` with a `keep`, `job attachment add`/`remove`,
+`job remove`, `job checkpoint remove`, `target remove`, `target adopt --apply`)
+is refused under `--json` unless you add `--yes`, even at a terminal. Nothing is
 changed.
 
 These rules hold for every document:

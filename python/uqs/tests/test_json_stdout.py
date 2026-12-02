@@ -225,6 +225,13 @@ CASES: dict[str, tuple[list[str], str]] = {
     "connector start": (["connector", "start", "nosuch"], "no connector 'nosuch'"),
     "connector stop": (["connector", "stop", "nosuch"], "no connector 'nosuch'"),
     "connector restart": (["connector", "restart", "nosuch"], "no connector 'nosuch'"),
+    "job remove": (["job", "remove", "nosuch_job_x", "--yes"], "0 job files match"),
+    "job checkpoint remove": (
+        ["job", "checkpoint", "remove", "nosuch_worker", "--yes"],
+        "no backfill process runs worker",
+    ),
+    "target remove": (["target", "remove", "nosuch-3088", "--yes"], "no target nosuch-3088"),
+    "target adopt": (["target", "adopt", "x", "--ssh", "h", "--dest", "rel"], "absolute path"),
     # a stop with no running backfill to stop (#3088 item 3)
     "job runs stop": (["job", "runs", "stop", "nosuch", "--attachment", "nosuch"], "nosuch"),
     # one unit of a job (#2798): a name that is no job, refused before torq.sh
