@@ -13,10 +13,12 @@
     .wdb.savetables:{[dir;pt;forcesave;tablename] .qt.qtorq.fence.seen,:enlist .qt.qtorq.fence.held[]; tablename};
     .wdb.endofdaysort:{[dir;pt;tablist;writedownmode;mergelimits;hdbsettings;mergemethod]
         .qt.qtorq.fence.seen,:enlist .qt.qtorq.fence.held[]; pt};
+    .wdb.inittable:{[t;pt] .qt.qtorq.fence.seen,:enlist .qt.qtorq.fence.held[]; t};
+    .wdb.idbreload:{[pt] .qt.qtorq.fence.seen,:enlist .qt.qtorq.fence.held[]; pt};
     system"l scripts/processes/uqs_hdb_fence.q"};
 
 .qt.qtorq.fence.afterNamespace_restore:{[]
-    delete uqs_savetables, uqs_endofdaysort, hdbsettings, savetables, endofdaysort from `.wdb;
+    delete uqs_savetables, uqs_endofdaysort, uqs_idbreload, idbreload, uqs_inittable, inittable, hdbsettings, savetables, endofdaysort from `.wdb;
     if[.qt.qtorq.fence.had_wdb; `.wdb set .qt.qtorq.fence.saved];
     if[not .qt.qtorq.fence.had_wdb; delete wdb from `.];
     delete fence from `.qtorq;
@@ -67,3 +69,24 @@
     .qetl.io.claim_give e;
     .qunit.assertTrue[got like "hdb claim: could not take*";"a backfill mid-write holds end of day off until it is done"];
     .qunit.assertEquals[.qt.qtorq.fence.seen;();"and the sort did not run beside it"]};
+
+.qt.qtorq.fence.test_end_of_day_reloads_after_its_hold_is_given_up:{[t]
+    / idbreload makes a sync call to the WDB, which may be waiting on the sym mutex: it must not run held
+    f:{[dir;pt;tablist;writedownmode;mergelimits;hdbsettings;mergemethod] .wdb.idbreload pt+1; pt};
+    saved:.wdb.uqs_endofdaysort;
+    .wdb.uqs_endofdaysort:f;
+    got:.wdb.endofdaysort[`:/wdbdir;2026.01.02;()!();`default;();.wdb.hdbsettings;`part];
+    .wdb.uqs_endofdaysort:saved;
+    .qunit.assertEquals[got;2026.01.02;"end of day returns what it did"];
+    .qunit.assertEquals[.qt.qtorq.fence.seen;enlist 00b;"and idbreload ran once, with neither lock held"];
+    .qunit.assertEquals[.qtorq.fence.defer;0b;"and the deferral is over"]};
+
+.qt.qtorq.fence.test_idbreload_outside_end_of_day_runs_at_once:{[t]
+    .wdb.idbreload 2026.01.03;
+    .qunit.assertEquals[.qt.qtorq.fence.seen;enlist 00b;"nothing to defer"]};
+
+.qt.qtorq.fence.test_an_empty_table_is_made_holding_the_sym_mutex:{[t]
+    got:.wdb.inittable[`trade;2026.01.02];
+    .qunit.assertEquals[got;`trade;"it returns what the original does"];
+    .qunit.assertEquals[.qt.qtorq.fence.seen;enlist 10b;"its .Q.en runs under the sym mutex, not the root"];
+    .qunit.assertEquals[.qt.qtorq.fence.held[];00b;"which is given up after"]}

@@ -470,6 +470,22 @@ def test_remove_checkpoint_reports_what_it_did(status, terminal):
     assert f"{WORKER} has no checkpoint - nothing to clear" in again.output
 
 
+def test_remove_checkpoint_json_without_yes_is_refused(status, monkeypatch, terminal):
+    """#3088 item 41: --json never asks, so it removes only with --yes."""
+    (status / f"{WORKER}.checkpoint").write_text("{}")
+    argv = ["job", "checkpoint", "remove", WORKER, "--json"]
+    monkeypatch.setattr("sys.argv", ["uqs", *argv])  # json_requested reads it
+    refused = PlainRunner().invoke(cli.app, argv, input="y\n")
+    doc = json.loads(refused.stdout)
+    assert refused.exit_code == 1 and "add --yes to delete the checkpoint" in doc["error"]
+    assert (status / f"{WORKER}.checkpoint").exists()
+    done = PlainRunner().invoke(cli.app, [*argv, "--yes"])
+    doc = json.loads(done.stdout)
+    assert done.exit_code == 0 and doc["ok"] is True and doc["dry_run"] is False, done.output
+    assert doc["checkpoint"] == str(status / f"{WORKER}.checkpoint")
+    assert not (status / f"{WORKER}.checkpoint").exists()
+
+
 def test_remove_checkpoint_refusal_names_the_holder_and_exits_one(status, monkeypatch):
     """The race test: a lock held by a live run means no clear at all, so there
     is no window in which a start could keep the old cursor and rewrite it."""

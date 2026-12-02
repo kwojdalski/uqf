@@ -22,7 +22,14 @@
     `.qt.qtorq.compress.survey.writing set ([] dataset:`symbol$(); date:`date$());
     `.qetl.coverage.unreleased set {[at] .qt.qtorq.compress.survey.writing};
     `.qt.qtorq.compress.survey.reloads set 0;
-    `.qtorq.reload_hdb set {[] `.qt.qtorq.compress.survey.reloads set 1+.qt.qtorq.compress.survey.reloads; `registered`opened`reloaded!1 1 1};
+    `.qt.qtorq.compress.survey.reload_held set ();
+    `.qt.qtorq.compress.survey.root set `:/nonexistent;
+    / the reload records whether the root lock is held while it is sent, which root is the test's own
+    `.qtorq.reload_hdb set {[]
+        `.qt.qtorq.compress.survey.reloads set 1+.qt.qtorq.compress.survey.reloads;
+        `.qt.qtorq.compress.survey.reload_held set .qt.qtorq.compress.survey.reload_held,
+            enlist not ()~key hsym `$.qetl.io.hdb_lock .qt.qtorq.compress.survey.root;
+        `registered`opened`reloaded!1 1 1};
     }
 
 .qt.qtorq.compress.survey.tearDown_fresh:{[]
@@ -213,6 +220,13 @@
     .qunit.assertTrue[all .qt.qtorq.compress.survey.compressed[root;.z.D-30;`quote];"as is another table on the held day"];
     .qunit.assertTrue[not any .qt.qtorq.compress.survey.compressed[root;.z.D-2;`trade];"a day younger than minage is not"];
     .qunit.assertEquals[.qt.qtorq.compress.survey.reloads;1;"the HDB is reloaded once"]}
+
+.qt.qtorq.compress.survey.test_the_scheduled_run_reloads_holding_the_root_exclusively:{[t]
+    root:.qt.qtorq.compress.survey.hdb[];
+    `.qt.qtorq.compress.survey.root set root;
+    .qt.qtorq.compress.survey.scheduled[root];
+    .qunit.assertEquals[.qt.qtorq.compress.survey.reload_held;enlist 1b;"the one reload is sent with the root lock held (#3106)"];
+    .qunit.assertTrue[()~key hsym `$.qetl.io.hdb_lock root;"and the hold is given up after"]}
 
 .qt.qtorq.compress.survey.test_the_scheduled_run_reads_the_hold_again_at_each_partition:{[t]
     / a backfill claims 20 days ago after the run has planned it and compressed 30 days ago

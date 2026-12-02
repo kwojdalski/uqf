@@ -14,7 +14,6 @@ from typing import Annotated
 import typer
 
 from uqs.cli.common import completion, safety
-from uqs.cli.common.concepts import profile_opt
 from uqs.cli.common.json_out import emit, emit_line, json_opt
 from uqs.cli.common.safety import ChangesState, OverrideOpt, ReadOnly, ReasonOpt, YesOpt
 from uqs.cli.common.shared import _die, json_refusal
@@ -259,7 +258,16 @@ VerifyJson = json_opt(
 )
 
 
-_ProfileOpt = profile_opt("The profile the release started", required=True)
+_ProfileOpt = Annotated[
+    str,
+    typer.Option(
+        "--profile",
+        metavar="PROFILE,...",
+        help="Comma-separated named start set(s) the release started, as `uqs start "
+        "--profile` takes them",
+        autocompletion=completion.profiles,
+    ),
+]
 
 
 @deploy_app.command("check", cls=ReadOnly)

@@ -105,7 +105,7 @@
     r:@[{.qetl.retention.run[`rt_locked;.qt.qetl.retention.as_at;enlist[`apply]!enlist 1b]; `removed};::;{x}];
     `.qetl.io.hdb_lock_wait set saved;
     system"rm -rf ",held;
-    .qunit.assertTrue[r like "*could not take the lock at*";"refused while another writer holds the root"];
+    .qunit.assertTrue[r like "hdb root lock: could not take the lock at*";"refused while another writer holds the root"];
     .qunit.assertEquals[.qt.qetl.retention.held[root];2026.01.02 2026.01.03 2026.02.20;"and every partition is still on disk"];
     .qunit.assertEquals[count .qetl.retention.history[];0;"with nothing recorded as removed"]};
 
@@ -370,6 +370,14 @@
         "a recent run and one still running stay"];
     delete from `etl_runs where worker=`rtw;
     .qetl.run.persist[]};
+
+/ #3088 item 20: the same declaration again passes (a reload), another under the name is refused.
+.qt.qetl.retention.test_a_retention_declared_again_passes_only_when_it_is_the_same:{[t]
+    d:`kind`horizon!(`uptime_sessions;30D);
+    .qetl.retention.define[`rt_redeclared;d];
+    .qunit.assertEquals[.qetl.retention.define[`rt_redeclared;d];`rt_redeclared;"the same declaration again is a reload"];
+    .qunit.assertThrows[.qetl.retention.define[`rt_redeclared;];`kind`horizon!(`uptime_sessions;31D);
+        "retention: rt_redeclared is already declared with a different declaration*";"another one under the name is not"]};
 
 / --- uptime sessions ----------------------------------------------------
 

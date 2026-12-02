@@ -555,6 +555,7 @@ def test_the_json_document_is_the_plan(migrating):
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout) == {
         "ok": True, "table": "quote", "partition": "2026.09.13", "applied": False,
+        "dry_run": True,
         "report": "plan for quote",
     }  # fmt: skip
     assert migrating == [False]
@@ -618,3 +619,33 @@ def test_an_acquire_without_a_wait_still_refuses_a_live_holder_at_once(hdb, q_bi
             hdb_migrate._write_lock(hdb, q, env, "acquire", op="second")
     finally:
         hdb_migrate._write_lock(hdb, q, env, "release")
+
+
+@pytest.mark.parametrize(
+    ("said", "reads"),
+    [
+        (
+            "hdb_lock: hdb root lock: could not take the lock at /h.write.lock within 0D",
+            "HDB write lock already held; stop writers first",
+        ),
+        (
+            "hdb_lock: hdb claim: could not take /h.write.lock within 0D - a claim is held by 7",
+            "HDB claimed by a running writer or compression; stop writers first",
+        ),
+        (
+            "hdb_lock: hdb sym mutex: could not take /h.write.sym within 0D - held by pid 7",
+            "HDB sym file in use by a savedown or a writer; stop writers first",
+        ),
+    ],
+)
+def test_each_kind_of_refused_lock_reads_as_its_own(hdb, monkeypatch, said, reads):
+    """q names the lock it could not take; the refusal says which, not 'write lock' for all."""
+
+    def refused(*args, **kwargs):
+        return subprocess.CompletedProcess(args, 1, "", said + "\n")
+
+    monkeypatch.setattr(hdb_migrate, "_run_lock_script", refused)
+    with pytest.raises(UqsError) as raised:
+        hdb_migrate._write_lock(hdb, Path("q"), {}, "acquire")
+    assert str(raised.value).startswith(reads)
+    assert said.split("hdb_lock: ", 1)[1] in str(raised.value)

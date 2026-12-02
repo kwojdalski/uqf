@@ -10,23 +10,23 @@
 
 / Do a capture's windows tile its range exactly, with every row inside it once?
 / @param worker the bounded worker
-/ @param from_ts the range's first instant
-/ @param to_ts the instant after its last
+/ @param range_from the range's first instant
+/ @param range_to the instant after its last
 / @param rows what the capture returned for the whole range, or (::)
 / @return a dict status, reason, evidence
 / @eg .qetl.verify.check_windows[`demo_deals_backfill;2026.09.11D00:00:00.000000000;2026.09.14D00:00:00.000000000;.qpipe.source.demo_deals.fixture[]]`status
-.qetl.verify.check_windows:{[worker;from_ts;to_ts;rows]
+.qetl.verify.check_windows:{[worker;range_from;range_to;rows]
     cfg:.qetl.job.bounded.def worker;
-    w:.qetl.job.bounded.runtime.windows[from_ts;to_ts;cfg`width];
+    w:.qetl.job.bounded.runtime.windows[range_from;range_to;cfg`width];
     tc:(.qetl.source.def cfg`source)`time_column;
-    tiled:((first w`range_from)=from_ts) and ((last w`range_to)=to_ts) and (all (w`range_from)<w`range_to)
+    tiled:((first w`range_from)=range_from) and ((last w`range_to)=range_to) and (all (w`range_from)<w`range_to)
         and all (1_ w`range_from)=-1_ w`range_to;
     ev:string[count w]," window(s) of ",string[cfg`width];
     if[not tiled; :`status`reason`evidence!(`FAIL;"the windows leave a gap or overlap inside the range";ev)];
     if[not 98h=type rows; :`status`reason`evidence!(`UNVERIFIED;"empty sample - no rows were captured to place in the windows";ev)];
     if[0=count rows; :`status`reason`evidence!(`UNVERIFIED;"empty sample - no rows were captured to place in the windows";ev)];
     t:rows tc;
-    outside:sum (t<from_ts) or t>=to_ts;
+    outside:sum (t<range_from) or t>=range_to;
     ks:(),cfg`target_key;
     twice:(count rows)-count distinct ks#rows;
     ev:ev,"; ",string[count rows]," row(s), ",string[outside]," outside the range, ",string[twice]," repeated across windows";
@@ -59,17 +59,17 @@
 / failure is terminal on the first attempt. The source read is replaced for the check
 / and put back.
 / @param worker the bounded worker
-/ @param from_ts the window's start
-/ @param to_ts its end
+/ @param range_from the window's start
+/ @param range_to its end
 / @return a dict status, reason, evidence
 / @throws error when this is not a throwaway q
 / @eg .qetl.verify.check_retries[`demo_deals_backfill;2026.09.11D00:00:00.000000000;2026.09.12D00:00:00.000000000]`status
-.qetl.verify.check_retries:{[worker;from_ts;to_ts]
+.qetl.verify.check_retries:{[worker;range_from;range_to]
     .qetl.verify.require_isolated[];
     why:.qetl.verify.not_exercisable[worker;`bounded];
     if[count why; :`status`reason`evidence!(`UNVERIFIED;why;"")];
     `.qetl.verify.real_fetch set .qetl.source.fetch_window;
-    r:.[.qetl.verify.retry_trials;(worker;from_ts;to_ts);{[e] (`failed;e)}];
+    r:.[.qetl.verify.retry_trials;(worker;range_from;range_to);{[e] (`failed;e)}];
     `.qetl.source.fetch_window set .qetl.verify.real_fetch;
     if[(0h=type r) and `failed~first r; :.qetl.verify.did_not_complete last r];
     c:r 0; f:r 1; b:r 2;
@@ -84,12 +84,12 @@
 / manager and declared strategy, into a sandbox table, never the dataset's.
 / @param worker the bounded worker
 / @param batch the rows a capture returned, or (::)
-/ @param from_ts the window's start
-/ @param to_ts its end
+/ @param range_from the window's start
+/ @param range_to its end
 / @return a dict status, reason, evidence
 / @throws error when this is not a throwaway q
 / @eg .qetl.verify.check_conflict[`demo_deals_backfill;.qpipe.source.demo_deals.fixture[];2026.09.11D00:00:00.000000000;2026.09.16D00:00:00.000000000]`status
-.qetl.verify.check_conflict:{[worker;batch;from_ts;to_ts]
+.qetl.verify.check_conflict:{[worker;batch;range_from;range_to]
     .qetl.verify.require_isolated[];
     why:.qetl.verify.not_exercisable[worker;`bounded];
     if[count why; :`status`reason`evidence!(`UNVERIFIED;why;"")];
@@ -99,7 +99,7 @@
     if[0=count batch; :`status`reason`evidence!(`UNVERIFIED;"empty sample - no captured rows to write twice";"")];
     strategy:.qetl.job.bounded.on_conflict worker;
     opts:`on_conflict`row_key`time_column`range_from`range_to`partition_column`partition`source_version!
-        (strategy;cfg`target_key;cfg`window_column;from_ts;to_ts;cfg`partition_column;cfg`partition;`verify);
+        (strategy;cfg`target_key;cfg`window_column;range_from;range_to;cfg`partition_column;cfg`partition;`verify);
     target:`verify_conflict_sandbox;
     write:{[target;batch;opts] @[{[a] .qetl.io.write_keyed[.qetl.io.memory;a 0;a 1;a 2]};(target;batch;opts);{[e] (`refused;e)}]};
     write[target;batch;opts];
@@ -119,9 +119,9 @@
 
 / Private: the worker run twice over one range in the sandbox, as (first; second; ledger rows).
 / @private
-.qetl.verify.coverage_trials:{[worker;from_ts;to_ts]
+.qetl.verify.coverage_trials:{[worker;range_from;range_to]
     ns:(.qetl.job.bounded.def worker)`ns;
-    spec:`source_version`range_from`range_to!(`verify;from_ts;to_ts);
+    spec:`source_version`range_from`range_to!(`verify;range_from;range_to);
     saved:.qetl.io.default;
     fx:getenv`UQF_FIXTURE_WRITES;
     / the sandbox is the one place a fixture's rows may be written; a string,
@@ -139,20 +139,20 @@
 / every window it planned, publishes what a capture returned, and a second run over the
 / same range finds nothing left to do (range-and-version skipping).
 / @param worker the bounded worker
-/ @param from_ts the range's first instant
-/ @param to_ts the instant after its last
+/ @param range_from the range's first instant
+/ @param range_to the instant after its last
 / @param captured how many rows a capture returned for the range
 / @return a dict status, reason, evidence
 / @throws error when this is not a throwaway q
 / @eg .qetl.verify.check_coverage[`demo_deals_backfill;2026.09.11D00:00:00.000000000;2026.09.14D00:00:00.000000000;3]`status
-.qetl.verify.check_coverage:{[worker;from_ts;to_ts;captured]
+.qetl.verify.check_coverage:{[worker;range_from;range_to;captured]
     .qetl.verify.require_isolated[];
     why:.qetl.verify.not_exercisable[worker;`bounded];
     if[count why; :`status`reason`evidence!(`UNVERIFIED;why;"")];
     cfg:.qetl.job.bounded.def worker;
     if[not (::)~cfg`io; :`status`reason`evidence!(`UNVERIFIED;"the worker declares its own io manager, which the sandbox cannot redirect";"")];
-    n:count .qetl.job.bounded.runtime.windows[from_ts;to_ts;cfg`width];
-    t:.qetl.verify.sandboxed[{[a] .qetl.verify.coverage_trials[a 0;a 1;a 2]};(worker;from_ts;to_ts)];
+    n:count .qetl.job.bounded.runtime.windows[range_from;range_to;cfg`width];
+    t:.qetl.verify.sandboxed[{[a] .qetl.verify.coverage_trials[a 0;a 1;a 2]};(worker;range_from;range_to)];
     if[99h=type t; :t];
     r1:t 0; r2:t 1;
     if[(0h=type r1) or 0h=type r2; :.qetl.verify.did_not_complete "a run threw: ",$[0h=type r1; last r1; last r2]];

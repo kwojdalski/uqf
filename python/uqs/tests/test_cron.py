@@ -276,7 +276,7 @@ ROWS = [
         (check.Parsed(check.RUN, "rebuild", given=frozenset({"--once"})), "reaction"),
         (check.Parsed(check.RUN, "deals_feed"), "--once"),
         (check.Parsed(check.BACKFILL, "rebuild"), "reaction"),
-        (check.Parsed(check.BACKFILL, "nope"), "not a job"),
+        (check.Parsed(check.BACKFILL, "nope"), "no job .nope."),
         (check.Parsed(check.BACKFILL, "deals_backfill", "ghost"), "not an attachment"),
         (check.Parsed(check.BACKFILL, "deals_backfill", given=frozenset({"--follow"})), "--follow"),
     ],

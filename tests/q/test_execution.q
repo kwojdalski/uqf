@@ -45,20 +45,29 @@
 .qt.qf.exec.execution.test_markout_at_horizons_known_values:{[t]
     trades:.qt.qf.exec.execution.mk_markout_trades[];
     quotes:.qt.qf.exec.execution.mk_mid_quotes[];
-    r:.qf.exec.markout_at_horizons[trades;quotes;0D00:00:01 0D00:00:10];
+    r:.qf.exec.markout_at_horizons[quotes;trades;0D00:00:01 0D00:00:10];
     .qunit.assertEquals[count r;2;"one row per (trade,horizon) pair"];
     .qt.support.assertApprox[r[`ref_price] 0;1.1010;1e-9;"1s horizon finds the quote at exactly +1s"];
     .qt.support.assertApprox[r[`markout_pips] 0;10f;1e-6;"markout at the 1s horizon"];
     .qt.support.assertApprox[r[`ref_price] 1;1.1005;1e-9;"10s horizon finds the quote at exactly +10s"];
     .qt.support.assertApprox[r[`markout_pips] 1;5f;1e-6;"markout at the 10s horizon"]};
 
+/ #3088 item 1: the scalar formulas refused nothing - side 2 doubled the value, side 0 zeroed it.
+.qt.qf.exec.execution.test_scalar_formulas_refuse_a_side_other_than_one_or_minus_one:{[t]
+    check:{[nm;f;s] .qunit.assertThrows[f;s;(string nm),": side must be 1 or -1, got 1 other";(string nm)," side ",-3!s]};
+    check[`markout;.qf.exec.markout[;1.1000;1.1010;10000]] each 0 2 0N;
+    check[`slippage;.qf.exec.slippage[;1.1000;1.1003;10000]] each 0 2 0N;
+    check[`eff_spread;.qf.exec.eff_spread[;1.1002;1.1000;10000]] each 0 2 0N;
+    check[`markout;.qf.exec.markout[;1.1000;1.1010;10000]] enlist 1 2 -1;
+    .qt.support.assertApprox[.qf.exec.markout[-1;1.1000;1.1010;10000];-10f;1e-9;"a sell still prices"]};
+
 / #2542: side 0 priced a 0-pip markout against a 100-pip move, side 2
 / doubled it, and a null side went unchecked.
 .qt.qf.exec.execution.test_markout_at_horizons_refuses_a_side_other_than_one_or_minus_one:{[t]
     quotes:.qt.qf.exec.execution.mk_mid_quotes[];
-    {[quotes;s] .qunit.assertThrows[.qf.exec.markout_at_horizons[;quotes;0D00:00:01];update side:s from .qt.qf.exec.execution.mk_markout_trades[];
+    {[quotes;s] .qunit.assertThrows[.qf.exec.markout_at_horizons[quotes;;0D00:00:01];update side:s from .qt.qf.exec.execution.mk_markout_trades[];
         "markout_at_horizons: side must be 1 or -1, got 1 other";"side ",-3!s]}[quotes] each 0 2 0N;
-    .qunit.assertEquals[count .qf.exec.markout_at_horizons[update side:-1 from .qt.qf.exec.execution.mk_markout_trades[];quotes;0D00:00:01];1;"a sell still prices"]};
+    .qunit.assertEquals[count .qf.exec.markout_at_horizons[quotes;update side:-1 from .qt.qf.exec.execution.mk_markout_trades[];0D00:00:01];1;"a sell still prices"]};
 
 .qt.qf.exec.execution.test_markout_at_horizons_carries_extra_columns_per_trade_with_shuffled_input:{[t]
     / trades deliberately out of time and sym order: rows must stay trade-major in
@@ -66,7 +75,7 @@
     trades:([] sym:`USDJPY`EURUSD`EURUSD; time:2024.01.01D09:00:05.000000000 2024.01.01D09:00:00.000000000 2024.01.01D09:00:02.000000000;
         side:1 1 -1; trade_price:150.00 1.1000 1.1010; pip_factor:100 10000 10000; fill_id:("fa";"fb";"fc"); book:`x`y`z);
     quotes:([] sym:`EURUSD`EURUSD`USDJPY; time:2024.01.01D09:00:30.000000000 2024.01.01D09:00:31.000000000 2024.01.01D09:00:30.000000000; mid:1.1005 1.1006 150.10);
-    r:.qf.exec.markout_at_horizons[trades;quotes;0D00:00:20 0D00:00:40];
+    r:.qf.exec.markout_at_horizons[quotes;trades;0D00:00:20 0D00:00:40];
     .qunit.assertEquals[(cols r) til 7;.qf.exec.markout_cols;"documented columns come first, unchanged"];
     .qunit.assertEquals[(cols r) 7 8;`fill_id`book;"extra trade columns follow"];
     .qunit.assertEquals[r`fill_id;("fa";"fa";"fb";"fb";"fc";"fc");"fill_id repeats per horizon in input trade order"];
@@ -78,7 +87,7 @@
     / no quote exactly at the target time - should use the last one before it
     trades:([] sym:enlist `USDJPY; time:enlist 2024.01.01D09:00:02.000000000; side:enlist -1; trade_price:enlist 150.00; pip_factor:enlist 100);
     quotes:([] sym:`USDJPY`USDJPY`USDJPY; time:2024.01.01D09:00:00.000000000 2024.01.01D09:00:05.000000000 2024.01.01D09:01:02.000000000; mid:150.00 150.05 149.90);
-    r:.qf.exec.markout_at_horizons[trades;quotes;0D00:00:10];
+    r:.qf.exec.markout_at_horizons[quotes;trades;0D00:00:10];
     / target = 09:00:12, latest quote before that is the 09:00:05 one (150.05)
     .qt.support.assertApprox[first r`ref_price;150.05;1e-9;"picks the last quote at or before the target time, not the nearest overall"];
     .qt.support.assertApprox[first r`markout_pips;-5f;1e-6;"sell side: price rose against the seller -> negative markout"]};
@@ -88,21 +97,21 @@
     / markout_pips must equal a direct .qf.exec.markout call with that ref_price
     trades:([] sym:enlist `EURUSD; time:enlist 2024.01.01D09:00:00.000000000; side:enlist 1; trade_price:enlist 1.1000; pip_factor:enlist 10000);
     quotes:([] sym:enlist `EURUSD; time:enlist 2024.01.01D09:00:01.000000000; mid:enlist 1.1023);
-    r:.qf.exec.markout_at_horizons[trades;quotes;0D00:00:05];
+    r:.qf.exec.markout_at_horizons[quotes;trades;0D00:00:05];
     direct_result:.qf.exec.markout[1;1.1000;first r`ref_price;10000];
     .qt.support.assertApprox[first r`markout_pips;direct_result;1e-9;"table form and direct markout call agree on the same ref_price"]};
 
 .qt.qf.exec.execution.test_markout_at_horizons_null_when_no_quote_before_target:{[t]
     trades:([] sym:enlist `EURUSD; time:enlist 2023.12.31D23:59:00.000000000; side:enlist 1; trade_price:enlist 1.10; pip_factor:enlist 10000);
     quotes:([] sym:enlist `EURUSD; time:enlist 2024.01.01D09:00:00.000000000; mid:enlist 1.10);
-    r:.qf.exec.markout_at_horizons[trades;quotes;enlist 0D00:00:01];
+    r:.qf.exec.markout_at_horizons[quotes;trades;enlist 0D00:00:01];
     .qunit.assertTrue[null first r`ref_price;"no quote exists before the target time -> null ref_price"];
     .qunit.assertTrue[null first r`markout_pips;"null ref_price propagates to null markout, not an error"]};
 
 .qt.qf.exec.execution.test_markout_at_horizons_crosses_every_trade_with_every_horizon:{[t]
     trades:([] sym:`EURUSD`USDJPY; time:2024.01.01D09:00:00.000000000 2024.01.01D09:00:00.000000000; side:1 1; trade_price:1.10 150.0; pip_factor:10000 100);
     quotes:([] sym:`EURUSD`USDJPY; time:2024.01.01D09:00:00.000000000 2024.01.01D09:00:00.000000000; mid:1.10 150.0);
-    r:.qf.exec.markout_at_horizons[trades;quotes;0D00:00:01 0D00:00:10 0D00:01:00];
+    r:.qf.exec.markout_at_horizons[quotes;trades;0D00:00:01 0D00:00:10 0D00:01:00];
     .qunit.assertEquals[count r;6;"2 trades * 3 horizons = 6 rows"];
     .qunit.assertEquals[count select from r where sym=`EURUSD;3;"3 horizon rows for the EURUSD trade"];
     .qunit.assertEquals[count select from r where sym=`USDJPY;3;"3 horizon rows for the USDJPY trade"]};
@@ -111,7 +120,7 @@
     / quotes deliberately out of time order - markout_at_horizons sorts its own copy
     trades:([] sym:enlist `EURUSD; time:enlist 2024.01.01D09:00:00.000000000; side:enlist 1; trade_price:enlist 1.1000; pip_factor:enlist 10000);
     shuffled_quotes:([] sym:`EURUSD`EURUSD`EURUSD; time:2024.01.01D09:00:10.000000000 2024.01.01D09:00:00.000000000 2024.01.01D09:00:01.000000000; mid:1.1005 1.1000 1.1010);
-    r:.qf.exec.markout_at_horizons[trades;shuffled_quotes;0D00:00:01];
+    r:.qf.exec.markout_at_horizons[shuffled_quotes;trades;0D00:00:01];
     .qt.support.assertApprox[first r`ref_price;1.1010;1e-9;"correct as-of match even though the input quotes weren't sorted"]};
 
 .qt.qf.exec.execution.test_markout_at_horizons_agrees_with_the_cross_markout_on_a_direct_pair:{[t]
@@ -132,7 +141,7 @@
     {[t0;depth;mids;side]
         trade:([] sym:enlist `EURUSD; time:enlist t0; side:enlist side; trade_price:enlist 1.1003; pip_factor:enlist 10000);
         horizons:0D00:00:00 0D00:00:01 0D00:00:10;
-        by_table:.qf.exec.markout_at_horizons[trade;mids;horizons];
+        by_table:.qf.exec.markout_at_horizons[mids;trade;horizons];
         by_scalars:.qf.exec.cross_markout_at_horizons[depth;`EURUSD;t0;side;1.1003;10000;horizons;1];
         .qt.support.assertApprox[by_scalars`markout_pips;by_table`markout_pips;1e-9;
             "the same horizons over mids and over depth give the same pips"];
@@ -147,19 +156,19 @@
     / to become a 500ns horizon and a plausible-looking markout.
     trades:([] sym:enlist `EURUSD; time:enlist 2026.01.01D10:00:00; side:enlist 1; trade_price:enlist 1.1; pip_factor:enlist 10000);
     quotes:([] sym:enlist `EURUSD; time:enlist 2026.01.01D10:00:00; mid:enlist 1.1);
-    .qunit.assertThrows[{.qf.exec.markout_at_horizons[x;y;500 1000]}[trades];quotes;
+    .qunit.assertThrows[{.qf.exec.markout_at_horizons[y;x;500 1000]}[trades];quotes;
         "markout_at_horizons: horizons must be a timespan or list of timespans*";"a long is refused, not read as nanoseconds"]};
 
 .qt.qf.exec.execution.test_markout_at_horizons_rejects_trades_missing_a_required_column:{[t]
     trades:([] sym:enlist `EURUSD; time:enlist 2024.01.01D09:00:00.000000000; side:enlist 1; trade_price:enlist 1.1000);
     quotes:([] sym:enlist `EURUSD; time:enlist 2024.01.01D09:00:00.000000000; mid:enlist 1.1000);
-    wrapper:{[tr;q] .qf.exec.markout_at_horizons[tr;q;0D00:00:01]};
+    wrapper:{[tr;q] .qf.exec.markout_at_horizons[q;tr;0D00:00:01]};
     .qunit.assertError[wrapper[;quotes];trades;"trades missing pip_factor is rejected immediately, not left to fail deep inside the join"]};
 
 .qt.qf.exec.execution.test_markout_at_horizons_rejects_quotes_missing_a_required_column:{[t]
     trades:([] sym:enlist `EURUSD; time:enlist 2024.01.01D09:00:00.000000000; side:enlist 1; trade_price:enlist 1.1000; pip_factor:enlist 10000);
     quotes:([] sym:enlist `EURUSD; time:enlist 2024.01.01D09:00:00.000000000; midprice:enlist 1.1000);
-    wrapper:{[tr;q] .qf.exec.markout_at_horizons[tr;q;0D00:00:01]};
+    wrapper:{[tr;q] .qf.exec.markout_at_horizons[q;tr;0D00:00:01]};
     .qunit.assertError[wrapper[trades;];quotes;"quotes with a typo'd mid column (midprice) is rejected immediately, not left to throw a bare `domain error inside aj"]};
 
 .qt.qf.exec.execution.test_eff_spread_known_buy_above_mid:{[t] .qt.support.assertApprox[.qf.exec.eff_spread[1;1.1002;1.1000;10000];4f;1e-6;"buy 0.2 pips above mid -> 2*0.2=0.4... scaled: 4 pip effective spread"]};
@@ -701,11 +710,11 @@
     .qunit.assertThrows[.qt.qf.exec.execution.vq_call;@[.qt.qf.exec.execution.vq_args[];0;:;`notatable];
         "venue_quality: quotes must be a table";"quotes are a table"]};
 
-.qt.qf.exec.execution.test_venue_quality_refuses_a_bad_window:{[t]
+.qt.qf.exec.execution.test_venue_quality_refuses_a_bad_bucket_size:{[t]
     .qunit.assertThrows[.qt.qf.exec.execution.vq_call;@[.qt.qf.exec.execution.vq_args[];3;:;0D00:00:00];
-        "venue_quality: window must be positive";"a zero-width bucket buckets nothing"];
+        "venue_quality: bucket_size must be positive";"a zero-width bucket buckets nothing"];
     .qunit.assertThrows[.qt.qf.exec.execution.vq_call;@[.qt.qf.exec.execution.vq_args[];3;:;`hourly];
-        "venue_quality: window must be a timespan*";"a window is a timespan"]};
+        "venue_quality: bucket_size must be a timespan*";"a bucket_size is a timespan"]};
 
 .qt.qf.exec.execution.test_venue_quality_refuses_a_null_as_of:{[t]
     .qunit.assertThrows[.qt.qf.exec.execution.vq_call;@[.qt.qf.exec.execution.vq_args[];4;:;0Np];
@@ -713,7 +722,7 @@
 
 .qt.qf.exec.execution.test_venue_quality_refuses_an_unknown_option:{[t]
     .qunit.assertThrows[.qt.qf.exec.execution.vq_call;@[.qt.qf.exec.execution.vq_args[];6;:;(enlist `foo)!enlist 1];
-        "venue_quality: unknown option(s) foo - known: stale_after, min_count, weights, normalise";"a typo in a key is not silently ignored"]};
+        "venue_quality: unknown option(s) foo - known: max_age, min_count, weights, normalize";"a typo in a key is not silently ignored"]};
 
 .qt.qf.exec.execution.test_venue_quality_refuses_a_non_timestamp_as_of:{[t]
     .qunit.assertThrows[.qt.qf.exec.execution.vq_call;@[.qt.qf.exec.execution.vq_args[];4;:;2026.09.15];
@@ -723,12 +732,12 @@
     .qunit.assertThrows[.qt.qf.exec.execution.vq_call;@[.qt.qf.exec.execution.vq_args[];5;:;-0D00:00:01];
         "venue_quality: every horizon must be positive";"a markout looks forward"]};
 
-.qt.qf.exec.execution.test_venue_quality_refuses_weights_without_normalise:{[t]
+.qt.qf.exec.execution.test_venue_quality_refuses_weights_without_normalize:{[t]
     .qunit.assertThrows[.qt.qf.exec.execution.vq_call;@[.qt.qf.exec.execution.vq_args[];6;{[x] (enlist `weights)!enlist `spread_bps`fill_rate!0.5 0.5}];
-        "venue_quality: weights need a normalise method*";"raw bps, rates and pips are not one scale"]};
+        "venue_quality: weights need a normalize method*";"raw bps, rates and pips are not one scale"]};
 
-.qt.qf.exec.execution.test_venue_quality_accepts_weights_with_normalise:{[t]
-    .qunit.assertThrows[.qt.qf.exec.execution.vq_call;@[.qt.qf.exec.execution.vq_args[];6;{[x] `weights`normalise!(`spread_bps`fill_rate!0.5 0.5;`zscore)}];
+.qt.qf.exec.execution.test_venue_quality_accepts_weights_with_normalize:{[t]
+    .qunit.assertThrows[.qt.qf.exec.execution.vq_call;@[.qt.qf.exec.execution.vq_args[];6;{[x] `weights`normalize!(`spread_bps`fill_rate!0.5 0.5;`zscore)}];
         "venue_quality: not implemented yet (#338)*";"a complete opts gets as far as the computation"]};
 
 
@@ -736,7 +745,7 @@
     / (til 0) cross ... is a general empty list, and indexing it threw.
     tr:([] sym:`symbol$(); time:`timestamp$(); side:`long$(); trade_price:`float$(); pip_factor:`long$());
     qs:([] sym:enlist `EURUSD; time:enlist 2026.01.01D00:00:00.000000000; mid:enlist 1.1);
-    r:.qf.exec.markout_at_horizons[tr;qs;0D00:00:01 0D00:00:10];
+    r:.qf.exec.markout_at_horizons[qs;tr;0D00:00:01 0D00:00:10];
     .qunit.assertEquals[(count r;`markout_pips in cols r);(0;1b);"no rows, and the columns a caller selects"]};
 
 / #2433: a keyed fills table passed the column check, then indexing it by row
@@ -744,6 +753,6 @@
 .qt.qf.exec.execution.test_markout_at_horizons_accepts_keyed_trades:{[t]
     tr:([] sym:`EURUSD`EURUSD; time:2026.01.02D10:00:00.000000000 2026.01.02D10:00:05.000000000; side:1 -1; trade_price:1.1 1.1001; pip_factor:10000 10000; fill_id:(enlist "a";enlist "b"));
     qs:([] sym:4#`EURUSD; time:2026.01.02D10:00:00.000000000+(1000000000*0 1 5 6); mid:1.1 1.1002 1.1001 1.0999);
-    r:.qf.exec.markout_at_horizons[`fill_id xkey tr;qs;0D00:00:01];
+    r:.qf.exec.markout_at_horizons[qs;`fill_id xkey tr;0D00:00:01];
     .qunit.assertEquals[r`fill_id;(enlist "a";enlist "b");"keyed fills mark out, carrying the key"];
-    .qunit.assertEquals[r;.qf.exec.markout_at_horizons[tr;qs;0D00:00:01];"the same rows as the unkeyed fills"]};
+    .qunit.assertEquals[r;.qf.exec.markout_at_horizons[qs;tr;0D00:00:01];"the same rows as the unkeyed fills"]};

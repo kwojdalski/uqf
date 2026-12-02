@@ -21,7 +21,7 @@ from collections.abc import Iterable
 from uqs.logger import get_logger
 from uqs.model.pipelines import _pipeline_rows
 from uqs.model.runtime_members import pipeline_procnames
-from uqs.paths import UqsPaths, UqsUnknownProcess
+from uqs.paths import UqsPaths, UqsUnknownProcess, no_such
 from uqs.stack import housekeeping
 from uqs.stack import overrides as override_files
 from uqs.stack.carriable import refuse_unsafe_override
@@ -298,11 +298,9 @@ def unknown_processes(names: list[str] | str, then: str = "") -> UqsUnknownProce
     """The one refusal for a process name this runtime does not declare (#1885):
     the names asked for and where the real ones are - it was phrased four ways,
     two dumping all 65 names as a Python list. `then` says what was not done."""
-    names = [names] if isinstance(names, str) else names
-    word = "process" if len(names) == 1 else "processes"
     then = f". {then}" if then else ""
     return UqsUnknownProcess(
-        f"no {word} {', '.join(names)} in this runtime - `uqs process list` names them{then}"
+        no_such("process", names, "`uqs process list` names them", "in this runtime") + then
     )
 
 

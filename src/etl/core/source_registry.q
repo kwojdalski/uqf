@@ -476,8 +476,7 @@
 / @throws error naming the source when it was never registered
 / @eg .qetl.source.def `demo_deals
 .qetl.source.def:{[source]
-    if[not source in .qetl.source.defined[];
-        '"def: ",string[source]," is not a registered source - sources register centrally, so an unregistered source is a wiring bug rather than a lookup miss"];
+    .qetl.declared.require_defined["source";source;.qetl.source.defined[]];
     .qetl.source.sources source}
 
 \d .

@@ -42,7 +42,7 @@ from pathlib import Path
 
 from uqs.attach.overrides import Override
 from uqs.attach.schema import TableSpec
-from uqs.paths import UqsError
+from uqs.paths import UqsError, no_such
 from uqs.stack import attach_state
 from uqs.stack.attach_state import ATTACH_DIR_ENV as ATTACH_DIR_ENV  # re-exported
 from uqs.stack.attach_state import CONFIG_FILE
@@ -317,8 +317,13 @@ def load(name: str, root: Path | None = None) -> Attachment:
     path = directory(name, root) / CONFIG_FILE
     if not path.is_file():
         raise AttachmentError(
-            f"no attachment {name!r} (looked in {path.parent}) - "
-            f"`uqs job attachment add {name} --job JOB --base-port PORT` creates one"
+            no_such(
+                "attachment",
+                name,
+                "`uqs job attachment list` names them; "
+                f"`uqs job attachment add {name} --job JOB --base-port PORT` creates one",
+                f"(looked in {path.parent})",
+            )  # fmt: skip
         )
     try:
         data = json.loads(path.read_text())

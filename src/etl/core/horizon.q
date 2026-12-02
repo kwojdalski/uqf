@@ -123,7 +123,7 @@
 / for size alone: one function holding every check exceeds what q, and the
 / coverage instrumenter, allow a lambda.
 / @private
-.qetl.job.stream.horizons.normalise:{[who;decl;ins]
+.qetl.job.stream.horizons.normalize:{[who;decl;ins]
     ev_cols:cols first value ins; ref_cols:cols last value ins;
     / key_cols, not `by`: by is a qSQL keyword, which q reserves
     if[`by in key decl; .qetl.declared.require_symbols[who;`by;decl`by;"the grouping columns"]];
@@ -147,6 +147,8 @@
         'who,"'s lookback must be a timespan, how far before an event its window reaches"];
     if[not $[-16h=type d`lateness; 0D<=d`lateness; 0b];
         'who,"'s lateness must be a timespan, how much older than its arrival an event's event_time can be"];
+    if[not $[-16h=type d`period; 0D<d`period; 0b];
+        'who,"'s period must be a positive timespan"];
     if[not (d`ready_on) in .qetl.job.stream.horizons.ready_rules;
         'who,"'s ready_on must be one of ",", " sv string .qetl.job.stream.horizons.ready_rules];
     if[`legs in key d; .qetl.declared.require_callable[who;`legs;d`legs;"a function of the pending events"]];
@@ -181,6 +183,12 @@
         if[not $[-16h=type d`expire_after; d[`expire_after]>d`horizon; 0b];
             'who,"'s expire_after must be a timespan longer than the horizon - an event cannot be late before it is due"]];
     d}
+
+/ Private: `ids` with the unique attribute, or as they are where the interpreter refuses
+/ it (PeachQ has no `u# on guids). The attribute only speeds the completed ledger's
+/ membership test (#3102); the answer is the same without it.
+/ @private
+.qetl.job.stream.horizons.unique:{[ids] @[{`u#x};ids;{[ids;e] ids}[ids]]}
 
 / Declare a job that evaluates each event once its horizon has passed.
 / .
@@ -233,10 +241,10 @@
         'who,"'s horizon must be a positive timespan - how long an event waits before it is scored"];
     if[$[`max_age in key decl; not $[-16h=type decl`max_age; 0D<=decl`max_age; 0b]; 0b];
         'who,"'s max_age must be a timespan, the oldest a reference row may be at a horizon and still count"];
-    ins:.qetl.transform.def[who;decl`transform]`inputs;
+    ins:.qetl.transform.require[who;decl`transform]`inputs;
     if[2<>count ins;
         'who,"'s transform ",string[decl`transform]," takes ",string[count ins]," inputs - it takes two: the events, then the reference"];
-    d:.qetl.job.stream.horizons.normalise[who;decl;ins];
+    d:.qetl.job.stream.horizons.normalize[who;decl;ins];
     if[`keep in key decl; .qetl.declared.require_callable[who;`keep;decl`keep;"a function of a batch"]];
     ns:.qetl.job.stream.namespace name;
     / the state and the surface every job has, in the one place a test, a
@@ -250,7 +258,8 @@
     / Plain typed columns, built by update: a symbol id and a symbol reason
     / rather than joined tables and general columns, which PeachQ types
     / differently from KDB-X.
-    (` sv ns,`completed) set ([] id:`guid$(); at:`timestamp$());
+    / id is `u# where the interpreter allows it (#3102): a membership test is then a lookup
+    (` sv ns,`completed) set ([] id:.qetl.job.stream.horizons.unique `guid$(); at:`timestamp$());
     (` sv ns,`expired) set update expired_at:`timestamp$(), reason:`symbol$() from ev0;
     (` sv ns,`publish) set .qetl.job.stream.unwired name;
     / .z.p, not .proc.cp[]: .u.upd stamps every row with the plant's .z.p, so
@@ -292,8 +301,7 @@
 / @throws error when nothing was defined under that name
 / @eg .qetl.job.stream.horizons.def[`crypto_markout]`horizon  ->  0D00:00:10
 .qetl.job.stream.horizons.def:{[name]
-    if[not name in key .qetl.job.stream.horizons.registry;
-        '"def: ",string[name]," is not a defined horizon job - defined: ",", " sv string key .qetl.job.stream.horizons.registry];
+    .qetl.declared.require_defined["horizon job";name;key .qetl.job.stream.horizons.registry];
     first .qetl.job.stream.horizons.registry name}
 
 / Every defined horizon job.
@@ -369,6 +377,21 @@
     if[0=count t; :`guid$()];
     0x0 sv/: md5 each "c"$-8!/:value each idc#t}
 
+/ Private: score the events on the reference held, publish the rows, and with identity remember them as completed. Publishing
+/ comes first, so a transform or a publish that throws leaves them queued.
+/ @private
+.qetl.job.stream.horizons.publish_scored:{[name;d;ns;events;now]
+    ins:key .qetl.transform.require["horizon job ",string name;d`transform]`inputs;
+    out:.qetl.transform.apply[d`transform;ins!(events;.qetl.job.stream.horizons.reference_for[d;get ` sv ns,`history;events])];
+    / nothing for an empty score, as bars and rolling publish nothing (#2890)
+    if[count out; (get ` sv ns,`publish)[first d`outputs;out]];
+    / only ids not yet held, so the ledger's `u# on id survives (an insert of a duplicate drops it)
+    if[`identity in key d;
+        ids:distinct .qetl.job.stream.horizons.ids_of[d;events];
+        new:ids where not ids in (get ` sv ns,`completed)`id;
+        (` sv ns,`completed) insert ([] id:new; at:(count new)#now)];
+    }
+
 / Private: score every event that is ready by `now`, publish the rows, then
 / evict them; give up on events past expire_after, with the reason; and,
 / every tick, drop the reference rows and remembered identities nothing
@@ -385,12 +408,8 @@
     why:.qetl.job.stream.horizons.why_not_ready[d;get hq;pending;now];
     mask:0=count each why;
     if[any mask;
-        ins:key .qetl.transform.def["horizon job ",string name;d`transform]`inputs;
         ready:pending where mask;
-        out:.qetl.transform.apply[d`transform;ins!(ready;.qetl.job.stream.horizons.reference_for[d;get hq;ready])];
-        / nothing for an empty score, as bars and rolling publish nothing (#2890)
-        if[count out; (get ` sv ns,`publish)[first d`outputs;out]];
-        if[`identity in key d; cq insert ([] id:.qetl.job.stream.horizons.ids_of[d;ready]; at:(count ready)#now)];
+        .qetl.job.stream.horizons.publish_scored[name;d;ns;ready;now];
         .qetl.job.stream.evict[pq;mask]];
     if[`expire_after in key d;
         pending:get pq;
@@ -401,6 +420,11 @@
             reasons:$[.qetl.job.stream.horizons.reads_reference[d`ready_on];
                 .qetl.job.stream.horizons.why_not_ready[d;get hq;gone;now];
                 (count gone)#enlist "horizon has not elapsed"];
+            / an event given up on is still scored on the reference held, as the backfill would: the horizons the books answer are
+            / published and the rest are marked unavailable by the transform. Only an event with no reference at all for a key is
+            / not scored - the transform has nothing to price it from (#3102)
+            answerable:not reasons like "no reference for*";
+            if[any answerable; .qetl.job.stream.horizons.publish_scored[name;d;ns;gone where answerable;now]];
             xq insert update expired_at:now, reason:`$reasons from gone;
             {[name;r] .qetl.log.ch.warn[`transform;"event expired unresolved";(enlist[`transform]!enlist name),enlist[`reason]!enlist r]}[name] each distinct reasons;
             .qetl.job.stream.evict[pq;lapsed]]];
@@ -413,7 +437,7 @@
         .qetl.job.stream.horizons.shared.trim[name;now];
         hq set .qetl.job.stream.horizons.retain[d;get hq;earliest-d`lookback]];
     / the ledger is rebuilt only when something has aged out of it
-    if[(`identity in key d) and any (get cq)[`at]<now-d`remember; cq set (get cq) where (get cq)[`at]>=now-d`remember];
+    if[(`identity in key d) and any (get cq)[`at]<now-d`remember; cq set update id:.qetl.job.stream.horizons.unique id from ((get cq) where (get cq)[`at]>=now-d`remember)];
     }
 
 \d .

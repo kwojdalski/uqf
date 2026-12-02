@@ -152,6 +152,13 @@ def _document_text(stdout: str) -> str:
     return stdout[stdout.index("\n{") + 1 :]
 
 
+#: The exit codes that report how a command ended rather than refuse it (cli.md, "Exit
+#: codes"): done in part (3), stopped on request (4), part unknown (5), no work (6). The
+#: document's `ok` is false at each, as at any non-zero exit (#3088 item 34); a tool still
+#: answers with it, not an error.
+OUTCOME_CODES = frozenset({3, 4, 5, 6})
+
+
 def outcome(ran: Ran, as_json: bool) -> dict[str, Any] | ToolResult:
     """The tool's result from one run of its command.
 
@@ -176,7 +183,7 @@ def outcome(ran: Ran, as_json: bool) -> dict[str, Any] | ToolResult:
         raise UqsError(_said(ran)) from None
     if not isinstance(document, dict):
         raise UqsError(f"the command printed {type(document).__name__}, not one document")
-    if document.get("ok") is False:
+    if document.get("ok") is False and ran.exit_code not in OUTCOME_CODES:
         if set(document) == {"ok", "error"}:
             raise UqsError(str(document["error"]))
         return ToolResult(structured_content=document, is_error=True)

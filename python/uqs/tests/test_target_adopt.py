@@ -258,3 +258,30 @@ def test_apply_leaves_a_pushs_staging_where_it_is_and_releases_its_own_lock(serv
     r = _adopt(server, "--launch-python", sys.executable, "--apply", "--yes")
     assert r.exit_code == 0, r.output
     assert sorted(p.name for p in server.iterdir()) == ["current", "releases", "staging"]
+
+
+# ------------------------------------------------------------ --json (#3088 item 41)
+
+
+def test_json_without_yes_apply_is_refused_before_the_server_is_reached(
+    server, monkeypatch, terminal
+):
+    monkeypatch.setattr("sys.argv", ["uqs", "--json"])  # json_requested reads it
+    before = _tree(server)
+    r = _adopt(server, "--launch-python", sys.executable, "--apply", "--json", input="y\n")
+    doc = json.loads(r.stdout)
+    assert r.exit_code == 1 and doc["ok"] is False, r.output
+    assert "--json cannot ask for confirmation: add --yes to adopt it" in doc["error"]
+    assert _tree(server) == before and "lvc" not in targets.read(Path("."))
+
+
+def test_json_is_the_plan_then_what_was_adopted(server):
+    planned = _adopt(server, "--launch-python", sys.executable, "--json")
+    doc = json.loads(planned.stdout)
+    assert planned.exit_code == 0 and doc["dry_run"] is True and doc["adopted"] is None
+    assert doc["mode"] == "source" and doc["entry"]["ssh"] == "svc@lvc"
+    done = _adopt(server, "--launch-python", sys.executable, "--apply", "--yes", "--json")
+    doc = json.loads(done.stdout)
+    assert done.exit_code == 0 and doc["dry_run"] is False and doc["ok"] is True, done.output
+    (release,) = (server / "releases").iterdir()
+    assert doc["adopted"] == release.name

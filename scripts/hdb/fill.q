@@ -129,9 +129,11 @@
 / .
 / WHAT THIS DOES NOT CLAIM. No transaction: a kill between two columns leaves
 / the partitions written so far repaired and the rest not, and the next run
-/ finishes the job. No concurrent-writer safety: it takes no HDB write lock,
-/ exactly as before (hdb/lock.q is the migration's, and the bootstrap runs
-/ with the stack's writers stopped or not at all). And no reload: a running
+/ finishes the job. Concurrent writers are held off, not tolerated (#3106): once there is
+/ something to write - always, with `migrate` - the run takes the HDB root exclusively
+/ (.qetl.io.exclusive_take, the lock migrate, alter and sample take, wait 0), and a root
+/ a writer or a compression holds is refused naming the holder, with nothing written.
+/ A whole database takes no lock. And no reload: a running
 / HDB process must be told to \l . by whoever runs this.
 / .
 / PEACHQ. dbmaint.q loads there, and the four primitives above call nothing
@@ -547,6 +549,31 @@ partitions:asc distinct parts;
 / already whole: there is nothing a declared table could be missing from, and
 / this script never creates a partition (#1513).
 if[0=count partitions; -1 ""; -1 "already rectangular - nothing to do"; exit 0];
+
+/ THE WRITE HOLD (#3106). Everything below writes partitions and enumerates against the sym file, so it holds the root exclusively
+/ like migrate, alter and sample: wait 0 (a held root means something is still writing, and the operator is told who),
+/ the root lock then the end of every live claim, then the sym mutex. Taken only when there is something to write - the
+/ bootstrap runs this on every command, and a whole database must not be refused because a backfill is running. A parent
+/ that already holds the root (`-holder <its pid>`, last on the line) is adopted instead (.qetl.io.adopt_hold), so a q
+/ child works under its uqs parent's hold; this process then gives back nothing. Given up on every exit, a refusal too.
+lock_modules:hsym `$script_dir,/:"../../src/etl/core/",/:("backfill_state.q";"lock_wait.q";"io_hdb.q";"io_hdb_claims.q");
+
+/ Take, or adopt, the root's exclusive hold for the rest of this run.
+/ @return the root lock's path
+take_root:{[]
+    if[not `exclusive_take in key `.qetl.io;
+        if[count gone:lock_modules where ()~/:key each lock_modules; die "no ",1_string first gone," - the write lock needs it"];
+        {system"l ",1_string x} each lock_modules];
+    if[count h:.Q.opt[.z.x]`holder; :.qetl.io.adopt_hold[hdb_root;"J"$first h]];
+    .qetl.io.exclusive_take[hdb_root;0D;.z.i];
+    .qetl.io.holding,:g:`$.qetl.io.hdb_lock hdb_root;
+    .z.exit:{[code] @[.qetl.io.exclusive_give[hdb_root;];.z.i;{[e] -2 "hdb_fill: ",e}];};
+    string g}
+
+/ What an unmigrated run would still have to write: a missing table or column, or a directory left alone.
+need_write:migrate or 0<count .[{[tb;dr] raze problems_in'[tb;dr]};(tabs;dirs);{[e] die "could not check the database: ",e}];
+if[need_write;
+    @[take_root;::;{[e] die "the HDB write lock is held - ",e,"\nhdb_fill: stop the writers, or run it again once they have ended"}]];
 
 retyped:0
 outcomes:.[{[tb;dr] repair_dir[hdb_root]'[tb;dr]};(tabs;dirs);{[e] die "repair stopped: ",e}];

@@ -385,6 +385,19 @@ def test_a_range_samples_each_whole_day(calls):
     assert calls[0]["days"] == [D19, D20, D21]
 
 
+def test_json_names_the_range_as_every_document_does(calls):
+    """#3088 item 37: the document carried only a `days` list, where every document
+    names a range `range_from`/`range_to`, the end excluded."""
+    argv = [a for a in ARGV if a not in ("--date", "2026-11-19")]
+    result = CliRunner().invoke(
+        cli.app, [*argv, "--from", "2026-11-19", "--to", "2026-11-22", "--json"]
+    )
+    doc = json.loads(result.stdout)
+    assert (doc["range_from"], doc["range_to"]) == (
+        "2026-11-19T00:00:00+00:00", "2026-11-22T00:00:00+00:00",
+    )  # fmt: skip
+
+
 def test_json_without_yes_apply_is_refused(calls, monkeypatch):
     """#2229: --json never asks, even at a terminal that would say y."""
     argv = [*ARGV, "--apply", "--point-in-time", "--json"]

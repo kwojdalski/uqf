@@ -41,17 +41,17 @@ def failed(prefix: str, stage: str, exc: Exception, details: dict | None = None)
 
 
 PushJson = json_opt(
-    '{"ok", "deployments": [{target, release, revision, artifact, dirty, ssh, dest, profile, '
-    "status, stage, error, previous_release, processes, checks, rollback, ...}]} - one per "
-    "target, in order; status planned on a dry run, whose plan goes to stderr"
+    '{"ok", "dry_run", "deployments": [{target, release, revision, artifact, dirty, ssh, dest, '
+    "profile, status, stage, error, previous_release, processes, checks, rollback, ...}]} - "
+    "one per target, in order; status planned on a dry run, whose plan goes to stderr"
 )
 RollbackJson = json_opt(
-    '{"ok", "rollback": "planned"|"done"|"failed", "from", "to", "stop", '
+    '{"ok", "dry_run", "rollback": "planned"|"done"|"failed", "from", "to", "stop", '
     '"start": {profile, extra_processes}, "current", ...} - with "reason" and "restore" '
     "when it failed"
 )
 PruneJson = json_opt(
-    '{"ok", "prune": "planned"|"done"|"declined", "kept": [{release, why}], "removed", '
+    '{"ok", "dry_run", "prune": "planned"|"done"|"declined", "kept": [{release, why}], "removed", '
     '"freed_bytes", "runtimes": {kept, removed}} - ok false when declined'
 )
 
@@ -83,7 +83,7 @@ class PushOutput:
 
     def end(self, code: int) -> None:
         if self.as_json:
-            emit({"ok": code == 0, "deployments": self.deployments})
+            emit({"ok": code == 0, "dry_run": self.dry_run, "deployments": self.deployments})
         dry.end(self.dry_run, code, self.as_json)
 
 
@@ -91,7 +91,7 @@ def show(result: dict, render: Callable[[dict], str], *, as_json: bool, dry_run:
     """rollback's or prune's result: the document, or its text, then a dry
     run's note."""
     if as_json:
-        emit(result)
+        emit({**result, "dry_run": dry_run})
     else:
         typer.echo(render(result))
     dry.end(dry_run, 0 if result["ok"] else 1, as_json)

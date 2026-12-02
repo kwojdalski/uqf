@@ -193,5 +193,5 @@
 .qt.qetl.enrich.test_markout_at_horizons_still_reads_the_prevailing_quote:{[t]
     trades:([] time:enlist .qt.qetl.enrich.s 0; sym:enlist `EURUSD; side:enlist 1; trade_price:enlist 1.1; pip_factor:enlist 10000);
     quotes:([] sym:3#`EURUSD; time:.qt.qetl.enrich.s[8 0 20]; mid:1.2 1.1005 1.3);
-    r:.qf.exec.markout_at_horizons[trades;quotes;0D00:00:01 0D00:00:10];
+    r:.qf.exec.markout_at_horizons[quotes;trades;0D00:00:01 0D00:00:10];
     .qunit.assertEquals[r`ref_price;1.1005 1.2;"unsorted quotes: the 1s horizon reads the 0s quote, the 10s one the 8s quote - never the 20s one"]};

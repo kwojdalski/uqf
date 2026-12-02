@@ -175,25 +175,25 @@
         :([] date:(count first .qetl.source.local_columns[root;base;1#get hsym `$base,"/.d";n])#part`date)];
     `date xcols update date:part`date from flip cs!.qetl.source.local_columns[root;base;cs;n]}
 
-/ The rows of `table` from every date partition that [from_ts;to_ts) touches
+/ The rows of `table` from every date partition that [range_from;range_to) touches
 / - whole partitions, to be filtered by the caller - read as
 / local_partition reads them.
 / @param root the HDB directory, as a file symbol
 / @param table the table's name, or (name; the columns to read) - a query that
 /   names its columns reads only those column files
-/ @param from_ts inclusive lower bound
-/ @param to_ts exclusive upper bound
+/ @param range_from inclusive lower bound
+/ @param range_to exclusive upper bound
 / @return a plain table, attributes not kept; empty, in the table's shape,
 /   when no partition in range holds it
 / @throws error when no partition anywhere in the HDB holds the table, or a
 /   requested column is not in it
-.qetl.source.local_read:{[root;table;from_ts;to_ts]
+.qetl.source.local_read:{[root;table;range_from;range_to]
     want:$[-11h=type table; `symbol$(); (),table 1];
     table:first table;
     if[not -11h=type table; '"local: read takes a table name, or (name;columns)"];
-    / to_ts is EXCLUSIVE: a window ending at midnight touches no part of the
+    / range_to is EXCLUSIVE: a window ending at midnight touches no part of the
     / next day, so its partition is not read.
-    ps:.qetl.source.local_parts[root;`date$from_ts;`date$to_ts-1];
+    ps:.qetl.source.local_parts[root;`date$range_from;`date$range_to-1];
     parts:.qetl.source.local_partition[root;table;want;0N] each ps;
     keep:where 0<count each parts;
     if[0=count keep; :0#.qetl.source.local_partition[root;table;want;1;.qetl.source.local_latest_part[root;table]]];
@@ -239,12 +239,12 @@
 / that shares the request number when it throws, and the error rethrown.
 / With TRACE off it only calls.
 / .
-/ `f` takes (read;from_ts;to_ts), where read[table;from_ts;to_ts] is
-/ local_read over this HDB: so a query reads `read[`trades;from_ts;to_ts]`
+/ `f` takes (read;range_from;range_to), where read[table;range_from;range_to] is
+/ local_read over this HDB: so a query reads `read[`trades;range_from;range_to]`
 / where an IPC one selects from `trades on the far side, and filters the
 / rows itself, the partition being the unit read.
 / @param root the HDB directory, as a file symbol - the source's handle
-/ @param f the query, taking (read;from_ts;to_ts)
+/ @param f the query, taking (read;range_from;range_to)
 / @param range_from inclusive lower bound
 / @param range_to exclusive upper bound
 / @return what `f` returns

@@ -293,13 +293,15 @@
 / @throws error naming every missing or malformed field at once
 .qetl.job.stream.define:{[job;decl]
     .qetl.declared.require_form["";job;decl];
+    / The unknown-key check is first (declared.q): a typo'd key reads as one whether or not the name is
+    / already held. `ns and the retired `publishes are left out of it so their own messages are the ones raised.
+    .qetl.declared.refuse_unknown["define: ",string job;"a streaming job";`ns`publishes _ decl;
+        (.qetl.job.stream.required_declarations),.qetl.job.stream.optional_declarations];
     .qetl.job.stream.refuse_taken["define: ",string job;job;decl];
     .qetl.job.stream.refuse_publishes["define: ",string job;decl];
     / A supplied ns is refused, not overwritten, as .qetl.job.bounded.define does (#2115)
     if[`ns in key decl;
         '"define: ",string[job],"'s namespace is derived - ",string[.qetl.job.stream.namespace[job]]," - not configured; drop the ns key"];
-    .qetl.declared.refuse_unknown["define: ",string job;"a streaming job";decl;
-        (.qetl.job.stream.required_declarations),.qetl.job.stream.optional_declarations];
     decl[`ns]:.qetl.job.stream.namespace[job];
     decl[`procname]:.qetl.job.claim_procname["define: ",string job;job;decl;`];
     missing:.qetl.job.stream.required_declarations where not .qetl.job.stream.required_declarations in key decl;
@@ -361,8 +363,7 @@
 / @throws error naming the job when register was never called for it
 / @eg .qetl.job.stream.def[`crypto_markout]`subscribe_to  ->  `executions`market_data
 .qetl.job.stream.def:{[job]
-    if[not job in key .qetl.job.stream.jobs;
-        '"def: ",string[job]," is not a registered streaming job - a job registers as its own file loads, so this is a wiring bug rather than a lookup miss"];
+    .qetl.declared.require_defined["streaming job";job;key .qetl.job.stream.jobs];
     first .qetl.job.stream.jobs job}
 
 / The job a TorQ process runs, by the name the process was started under.

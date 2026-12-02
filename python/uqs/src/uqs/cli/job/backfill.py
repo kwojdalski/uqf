@@ -330,7 +330,7 @@ def backfill(
         started = {
             "job": worker, "process": procname, "source_version": resolved,
             "range_from": bound_from.isoformat(), "range_to": bound_to.isoformat(),
-            "mode": mode or "run", "started": result.returncode == 0,
+            "mode": mode or "run", "started": result.returncode == 0, "dry_run": dry_run,
             "output": (result.stdout or "").splitlines() if as_json else [],
         }  # fmt: skip
         if once and result.returncode == 0:  # the unit's outcome is the command's exit

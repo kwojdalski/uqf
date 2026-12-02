@@ -9,7 +9,7 @@ a process its runtime lacks fails a test, not an operator's start.
 from __future__ import annotations
 
 from uqs.model.runtime_members import pipeline_procnames
-from uqs.paths import UqsError, UqsPaths
+from uqs.paths import UqsError, UqsPaths, no_such
 from uqs.runtimes import DEFAULT_RUNTIME
 from uqs.stack import procs
 
@@ -20,8 +20,12 @@ def refuse_undeclared(paths: UqsPaths, wanted: list[str]) -> None:
     if undeclared := [name for name in wanted if name not in declared.profiles]:
         other = "" if declared.name == DEFAULT_RUNTIME else f", or --runtime {DEFAULT_RUNTIME}"
         raise UqsError(
-            f"profile(s) {', '.join(undeclared)} are not declared for the {declared.name} "
-            f"runtime - its profiles are {', '.join(declared.profiles)}{other}"
+            no_such(
+                "profile",
+                undeclared,
+                f"`uqs profile list` names them ({', '.join(declared.profiles)}){other}",
+                f"in the {declared.name} runtime",
+            )  # fmt: skip
         )
 
 

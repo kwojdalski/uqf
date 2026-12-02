@@ -403,6 +403,19 @@
     (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:02;
     .qunit.assertEquals[count .qt.qetl.job.stream.horizons.ns[nm;`completed];0;"the ledger of scored ids is bounded too"]};
 
+.qt.qetl.job.stream.horizons.test_the_completed_ledger_keeps_its_unique_attribute:{[t]
+    nm:.qt.qetl.job.stream.horizons.sjob[`hz_s7u;`event_time`identity`remember!(`source_time;`id;0D00:01)];
+    on:.qt.qetl.job.stream.horizons.ns[nm;`on_batch];
+    on[`hz_events;.qt.qetl.job.stream.horizons.sev[`a;.qt.qetl.job.stream.horizons.t0;`e1],.qt.qetl.job.stream.horizons.sev[`a;.qt.qetl.job.stream.horizons.t0+0D00:00:10;`e2]];
+    (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:02;
+    .qunit.assertEquals[(count .qt.qetl.job.stream.horizons.ns[nm;`completed];attr (.qt.qetl.job.stream.horizons.ns[nm;`completed])`id);(1;`u);"scored ids are looked up, not hashed"];
+    (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:20;
+    .qunit.assertEquals[(count .qt.qetl.job.stream.horizons.ns[nm;`completed];attr (.qt.qetl.job.stream.horizons.ns[nm;`completed])`id);(2;`u);"and through further inserts"];
+    (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:01:05;
+    .qunit.assertEquals[(count .qt.qetl.job.stream.horizons.ns[nm;`completed];attr (.qt.qetl.job.stream.horizons.ns[nm;`completed])`id);(1;`u);"and through the rebuild that forgets the aged"];
+    on[`hz_events;.qt.qetl.job.stream.horizons.sev[`a;.qt.qetl.job.stream.horizons.t0+0D00:00:10;`e2]];
+    .qunit.assertEquals[count .qt.qetl.job.stream.horizons.ns[nm;`pending];0;"a remembered id is still refused as a redelivery"]};
+
 .qt.qetl.job.stream.horizons.test_a_failed_publish_remembers_nothing:{[t]
     nm:.qt.qetl.job.stream.horizons.sjob[`hz_s8;`event_time`identity!(`source_time;`id)];
     .qetl.job.stream.wire[nm;{[t;x] '"plant down"}];
@@ -482,6 +495,11 @@
         "*lateness must be a timespan*";"negative"];
     .qunit.assertThrows[.qetl.job.stream.at_horizons[`hz_l6;];.qt.qetl.job.stream.horizons.decl_for[`hz_l6],enlist[`lateness]!enlist 5;
         "*lateness must be a timespan*";"not a timespan"]};
+
+.qt.qetl.job.stream.horizons.test_period_must_be_a_positive_timespan:{[t]
+    .qt.qetl.job.stream.horizons.define_transform[];
+    .qunit.assertThrows[.qetl.job.stream.at_horizons[`hz_p6;];.qt.qetl.job.stream.horizons.decl_for[`hz_p6],enlist[`period]!enlist 0D;
+        "*period must be a positive timespan*";"zero"]};
 
 / the anchor is at t0-2s, past max_age 1s; the reference reaches t0+1s only after a tick
 .qt.qetl.job.stream.horizons.anchor_run:{[nm;tick]
@@ -589,7 +607,10 @@
     .qunit.assertEquals[(count .qt.qetl.job.stream.horizons.sent;count .qt.qetl.job.stream.horizons.ns[nm;`pending]);0 1;"waiting, not yet given up on"];
     (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:06;
     gone:.qt.qetl.job.stream.horizons.ns[nm;`expired];
-    .qunit.assertEquals[(count gone;count .qt.qetl.job.stream.horizons.sent);1 0;"given up on, never scored"];
+    / changed by #3102: an event given up on is scored on the reference held, as the backfill's transform would, not dropped
+    twin:.qetl.transform.apply[`horizontest_src;`events`refs!(.qt.qetl.job.stream.horizons.sev[`a;.qt.qetl.job.stream.horizons.t0;`e1];.qt.qetl.job.stream.horizons.rf[`a;.qt.qetl.job.stream.horizons.t0+-0D00:00:01 0D00:00:00.5;1 2f])];
+    .qunit.assertEquals[(count gone;count .qt.qetl.job.stream.horizons.sent);1 1;"given up on, and scored once on what the reference held"];
+    .qunit.assertEquals[last first .qt.qetl.job.stream.horizons.sent;twin;"the rows the transform gives for the same inputs"];
     .qunit.assertTrue[(string first gone`reason) like "reference has not reached*";
         "the wall had elapsed, so the reason is the reference's coverage"]};
 

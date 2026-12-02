@@ -88,7 +88,7 @@ def test_the_files_values_are_checked_like_flags(root):
         ('[targets.a]\nssh = "h"\ndest = "/d"\nprofile = "p"\nartifact = "x"\n', "a",
          "unknown setting.*artifact"),
         ('[targets.a]\nssh = "h"\nprofile = "p"\n', "a", "target a sets no dest"),
-        ('[targets.a]\nssh = "h"\ndest = "/d"\nprofile = "p"\n', "b", "no target b.*declares: a"),
+        ('[targets.a]\nssh = "h"\ndest = "/d"\nprofile = "p"\n', "b", "no target 'b'.*declares: a"),
         ("not toml [", "a", "not TOML"),
         ('[server]\nssh = "h"\n', "a", r"declare targets as \[targets.<name>\]"),
     ],
@@ -269,7 +269,9 @@ def test_every_file_key_is_a_push_option_spelt_as_its_flag():
     }
     #: this run's own: what it is, how it asks, whether it registers; and
     #: --fixture, the other side of the `live` key's --fixture/--live
-    run_only = {"dry_run", "override", "reason", "register", "no_register", "fixture", "json"}
+    run_only = {
+        "dry_run", "override", "reason", "register", "no_register", "fixture", "json", "yes",
+    }  # fmt: skip
     assert set(targets.SETTABLE) == {n for n in names if not n.startswith("skip_")} - run_only
     assert not targets.NOT_PUSH_OPTIONS & names
     # one name, not two (#2123): each option's parameter - make_config's, the

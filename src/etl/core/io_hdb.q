@@ -27,7 +27,7 @@
 / collide. Partitions by `time` when the batch has one - every stack table
 / leads with it (src/etl/plant_tables.q), and eq_orderbook's
 / transform already fills it with the event time - and otherwise adds `time`
-/ as a copy of `partition_col` (demo_deals and duckdb_deals carry deal_time),
+/ as a copy of `partition_column` (demo_deals and duckdb_deals carry deal_time),
 / so the partition gets the plant's shape and a query on time finds the row
 / in its own date. Enumerates symbols against the HDB's sym file, then appends to
 / <root>/<date>/<target>/, creating it on first write.
@@ -109,7 +109,7 @@
 / Private: run f . args holding the root exclusively (io_hdb_claims.q) - at once when this process already
 / does.
 / @private
-.qetl.io.locked:{[root;f;args] .qetl.io.exclusively[root;.qetl.io.hdb_lock_wait;f;args]}
+.qetl.io.locked:{[root;f;args] .qetl.io.locked_within[root;.qetl.io.hdb_lock_wait;f;args]}
 
 / Partitions written and not yet finished: root, date, table.
 .qetl.io.touched:([] hdb_root:`symbol$(); dt:`date$(); tbl:`symbol$())
@@ -124,16 +124,16 @@
 
 / An HDB writer for one root and partition column.
 / @param root the HDB directory, as a file symbol, e.g. `:/data/hdb
-/ @param partition_col the timestamp column that becomes `time`, and so picks
+/ @param partition_column the timestamp column that becomes `time`, and so picks
 /   the partition, for a batch that has no `time` of its own, e.g. `deal_time
 / @return a manager carrying write and finish
-/ @throws error when root is not a file symbol or partition_col not a symbol
+/ @throws error when root is not a file symbol or partition_column not a symbol
 / @eg .qetl.io.hdb[`:/tmp/qio_eg_hdb;`deal_time]
-.qetl.io.hdb:{[root;partition_col]
+.qetl.io.hdb:{[root;partition_column]
     if[not (-11h=type root) and ":"=first string root;
         '"hdb: root must be a file symbol, e.g. `:/data/hdb"];
-    if[not -11h=type partition_col;
-        '"hdb: partition_col must be a symbol naming a timestamp column"];
+    if[not -11h=type partition_column;
+        '"hdb: partition_column must be a symbol naming a timestamp column"];
     / A write claims its table, every date, and takes the sym mutex to enumerate (io_hdb_claims.q, #3076);
     / flush, finish and recover take the root
     / exclusively, as every call did before (#1083). Lambdas over
@@ -141,8 +141,8 @@
     / is a CALL, and would run the write before the lock is taken.
     / finish takes a second, ignored argument so it stays a function of one.
     `write`write_keyed`flush`finish`recover`eod_waiting`days_of`holds!(
-        {[r;p;t;b] .qetl.io.claimed[r;`$string[t],"/*";.qetl.io.write_hdb;(r;p;t;b)]}[root;partition_col];
-        {[r;p;t;b;o] .qetl.io.claimed[r;`$string[t],"/*";.qetl.io.write_hdb_keyed;(r;p;t;b;o)]}[root;partition_col];
+        {[r;p;t;b] .qetl.io.claimed[r;`$string[t],"/*";.qetl.io.write_hdb;(r;p;t;b)]}[root;partition_column];
+        {[r;p;t;b;o] .qetl.io.claimed[r;`$string[t],"/*";.qetl.io.write_hdb_keyed;(r;p;t;b;o)]}[root;partition_column];
         {[r;u] .qetl.io.locked[r;.qetl.io.flush_hdb;(r;u)]}[root];
         {[r;x] .qetl.io.locked[r;.qetl.io.finish_hdb;(r;x)]}[root];
         {[r;a;b;c] .qetl.io.locked[r;.qetl.io.recover_hdb;(r;a;b;c)]}[root];
@@ -151,15 +151,15 @@
         / the root's own partition calendar, so a plan's range maps to the dates written (#2193)
         .qetl.io.days_of[root];
         / whether a batch's partitions are still there - a remote receiver asks (#2845)
-        .qetl.io.holds_hdb[root;partition_col])}
+        .qetl.io.holds_hdb[root;partition_column])}
 
 / Private: is `target` present on each date `batch`'s rows fall on? What a
 / remote receiver asks before it answers a re-sent batch `duplicate (#2845): a
 / partition retention or retire removed holds none of the rows it journalled.
 / @return one boolean per distinct date of the batch
 / @private
-.qetl.io.holds_hdb:{[root;partition_col;target;batch]
-    tc:$[.qetl.plant.time_column in cols batch; .qetl.plant.time_column; partition_col];
+.qetl.io.holds_hdb:{[root;partition_column;target;batch]
+    tc:$[.qetl.plant.time_column in cols batch; .qetl.plant.time_column; partition_column];
     {[root;target;d] not ()~key hsym `$.qetl.io.part_path[root;d;target]}[root;target] each distinct .qetl.io.days_of[root;batch tc]}
 
 / The partition date of each time: the calendar date, except in a root a scoped manager was made
@@ -172,10 +172,10 @@
 
 / Private: append one window into its date partitions.
 / @private
-.qetl.io.write_hdb:{[root;partition_col;target;batch]
+.qetl.io.write_hdb:{[root;partition_column;target;batch]
     if[0=count batch; :0];
     .qetl.io.restore_retired[root;target];
-    data:.qetl.io.hdb_rows[root;partition_col;target;batch];
+    data:.qetl.io.hdb_rows[root;partition_column;target;batch];
     days:.qetl.io.days_of[root;data`time];
     / Every date's types are checked before any is touched, and before .Q.en
     / extends the sym file (#2329).
@@ -230,11 +230,11 @@
 / be partitioned, would land in the tickerplant's dates, or would land in a
 / date end of day has not yet handed over (io_hdb_eod.q).
 / @private
-.qetl.io.hdb_rows:{[root;partition_col;target;batch]
+.qetl.io.hdb_rows:{[root;partition_column;target;batch]
     tc:.qetl.plant.time_column;
-    if[not any (tc;partition_col) in cols batch;
-        '"hdb: ",string[target],"'s batch has neither time nor ",string[partition_col]," to partition by"];
-    data:$[tc in cols batch; batch; tc xcols ![batch;();0b;enlist[tc]!enlist partition_col]];  / not a query: drops a column from the batch being written
+    if[not any (tc;partition_column) in cols batch;
+        '"hdb: ",string[target],"'s batch has neither time nor ",string[partition_column]," to partition by"];
+    data:$[tc in cols batch; batch; tc xcols ![batch;();0b;enlist[tc]!enlist partition_column]];  / not a query: drops a column from the batch being written
     days:.qetl.io.days_of[root;data tc];
     if[any null days;
         '"hdb: ",string[target]," has rows with a null time - no partition to put them in"];
@@ -264,13 +264,13 @@
 / key - and never in today's partition, which is the tickerplant's: a
 / refill of yesterday cannot reach a row still on its way to end-of-day.
 / @private
-.qetl.io.write_hdb_keyed:{[root;partition_col;target;batch;opts]
+.qetl.io.write_hdb_keyed:{[root;partition_column;target;batch;opts]
     strategy:.qetl.io.require_strategy opts`on_conflict;
     .qetl.io.restore_retired[root;target];
-    if[`append=strategy; :.qetl.io.write_hdb[root;partition_col;target;batch]];
+    if[`append=strategy; :.qetl.io.write_hdb[root;partition_column;target;batch]];
     / Shaped even when empty: a `replace of a day the source has emptied
     / still needs the target's columns to resolve against.
-    data:.qetl.io.sym_locked[root;.Q.en;(root;.qetl.io.hdb_rows[root;partition_col;target;batch])];
+    data:.qetl.io.sym_locked[root;.Q.en;(root;.qetl.io.hdb_rows[root;partition_column;target;batch])];
     days:.qetl.io.days_of[root;data`time];
     dates:distinct days;
     / NEW KEYS ARE APPENDED, not resolved into a rewrite (#1086). Every
@@ -297,7 +297,7 @@
             if[not (exec t from meta rows)~exec t from meta get part; :0b];
             / the partition's existing keys: a logged query (.qetl.query.local), so the switch shows it
             not any (kc#rows) in .qetl.query.local[`storage;{[part;kc] ?[part;();0b;kc!kc]};(part;kc)]}[root;target;kc]'[folds;dates];
-        if[all clean; .qetl.io.write_hdb[root;partition_col;target;fold]; :count fold]];
+        if[all clean; .qetl.io.write_hdb[root;partition_column;target;fold]; :count fold]];
     if[`replace=strategy;
         span:{[f;t] f+til 1+t-f}[.qetl.io.days_of[root;opts`range_from];.qetl.io.days_of[root;opts[`range_to]-1]];
         dates:distinct dates,span where (span<.z.d) and
@@ -316,7 +316,7 @@
         fold:.qetl.io.window_append[root;target;data;days;dates;o];
         / a key without time may also owe the next day's late-filed twins: that is the full path's
         spills:$[any (`time,opts`time_column) in (),opts`row_key; 0b; not 0b~fold; count .qetl.io.spill[root;target;data;opts;dates]; 0b];
-        if[(not 0b~fold) and not spills; .qetl.io.write_hdb[root;partition_col;target;fold]; :count fold]];
+        if[(not 0b~fold) and not spills; .qetl.io.write_hdb[root;partition_column;target;fold]; :count fold]];
     plan:{[root;target;data;days;strategy;o;d]
         part:hsym `$(string .Q.par[root;d;target]),"/";
         rows:data where days=d;
@@ -542,8 +542,8 @@
 / Private: sweep_staging for one table at the start of a write, flush, finish
 / or retire, not only at a run's start (#2496).
 / .
-/ Every writer holds the root's lock for the whole call, so anything in staging
-/ for this table now was left by a writer that died. A kill between a swap's
+/ Every writer holds its table's claim (or the root exclusively) for the whole call, so anything in
+/ staging for this table now was left by a writer that died. A kill between a swap's
 / two renames leaves the date without the table and every row of it in `old`.
 / A sibling worker already mid-run, whose own recover ran before the kill, read
 / that date as empty, staged only its window, and its swap deleted the `old`

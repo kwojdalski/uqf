@@ -22,7 +22,7 @@ import typer
 from uqs.cli.common import completion
 from uqs.cli.common.choices import ChoiceOpt
 from uqs.cli.common.concepts import profile_opt
-from uqs.cli.common.safety import ChangesState, DryRunOpt, OverrideOpt, ReasonOpt
+from uqs.cli.common.safety import ChangesState, DryRunOpt, OverrideOpt, ReasonOpt, YesOpt
 from uqs.cli.common.shared import app
 from uqs.cli.deploy import deploy_components as components
 from uqs.cli.deploy import deploy_connection as conn
@@ -299,14 +299,19 @@ def push(
         typer.Option(
             "--keep",
             min=0,
-            help="After activating, remove all but the newest N releases (`uqs deploy prune`)",
+            help="After activating, remove all but the newest N releases (`uqs deploy prune`); "
+            "asks first, as prune does",
         ),
     ] = None,
     soak: conn.Soak = None,
     register: conn.Register = True,
+    yes: YesOpt = False,
     as_json: deploy_out.PushJson = False,
 ) -> None:
-    """Deploy a release onto a server, on its TorQ and q or bundled ones, and verify it there."""
+    """Deploy a release onto a server, on its TorQ and q or bundled ones, and verify it there.
+
+    A --keep, or a TARGET's `keep`, removes old releases once the push is current: it asks
+    first, as `deploy prune` does, and `--yes` does not ask."""
     options = conn.config_options(dict(locals()))
     del options["ctx"], options["target_names"]
     del options["override"], options["reason"]
@@ -334,6 +339,7 @@ def push(
             # an option left unset (None) takes make_config's default
             cfgs = [config.make_config(**{k: v for k, v in options.items() if v is not None})]
         inspection.refuse_push(repo_root(), cfgs, dry_run=dry_run)  # #2032
+        policy.confirm_keep(cfgs, yes=yes, as_json=as_json, dry_run=dry_run)
         for cfg in cfgs:
             if cfg.target:
                 log.info("target {}: {}:{}", cfg.target, cfg.ssh, cfg.dest)

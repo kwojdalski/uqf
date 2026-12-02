@@ -1014,6 +1014,18 @@ reload_hdb:{[]
     hs:exec w from .servers.getservers[`proctype;hdb_type;()!();1b;0b];
     reload_handles[registered;hs]}
 
+/ .qtorq.reload_hdb holding the HDB root exclusively (#3106): after every live claim on it has ended,
+/ with none started until the reload is sent - so a running HDB never maps a partition a writer is
+/ part-way through swapping (its two renames), or one a compression is replacing files in. The rule
+/ for every reload uqf sends: the CLI's (`uqs data compress`), the scheduled compression's and a
+/ backfill's. Waits up to .qetl.io.hdb_lock_wait, and reports the wait; a caller that runs inside a
+/ claim of its own must not call it, as it would wait for itself.
+/ @param hdb the HDB root, a file symbol
+/ @return .qtorq.reload_hdb's `registered`opened`reloaded counts
+/ @throws the lock's error when the root is still held after the wait
+/ @eg .qtorq.reload_hdb_held `:/tmp/uqf_eg_claims/hdb
+reload_hdb_held:{[hdb] .qetl.io.locked_within[hdb;.qetl.io.hdb_lock_wait;.qtorq.reload_hdb;enlist (::)]}
+
 / Ask each handle to reload, and report how many were registered, opened
 / and reloaded - so "none running", "running but refused us" and "reloaded"
 / read differently. A shortfall is an ERROR naming the likely cause: TorQ

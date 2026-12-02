@@ -92,23 +92,23 @@
 
 / Private: the partition date of every row of a batch, by `time or the partition column.
 / @private
-.qetl.io.scoped_days:{[partition_col;batch]
-    .qetl.io.scoped_day_of $[`time in cols batch; batch`time; batch partition_col]}
+.qetl.io.scoped_days:{[partition_column;batch]
+    .qetl.io.scoped_day_of $[`time in cols batch; batch`time; batch partition_column]}
 
 / Refuse rows dated after the destination's completed history. The one bound no waiver lifts
 / (#1828, #1866): scoped_check applies it after the deadline, and the --any-writer path of
 / scripts/jobs/attached_backfill.q, which checks nothing else, applies this alone.
 / @param bounds dict with at least max_date (the last date that may be written) and destination (for messages)
-/ @param partition_col the manager's partition column
+/ @param partition_column the manager's partition column
 / @param target the table
 / @param batch the rows
-/ @param window_to the window's exclusive end, or 0Np for an unkeyed write
+/ @param range_to the window's exclusive end, or 0Np for an unkeyed write
 / @return the last date the write would touch
 / @throws error naming the bound that was crossed
 / @eg .qetl.io.scoped_check_date[`max_date`destination!(2026.01.31;`dest1);`time;`t;([] time:enlist 2026.01.30D12:00);0Np]
-.qetl.io.scoped_check_date:{[bounds;partition_col;target;batch;window_to]
-    days:.qetl.io.scoped_days[partition_col;batch];
-    last_day:max days,$[null window_to; `date$(); enlist .qetl.io.scoped_day_of window_to-1];
+.qetl.io.scoped_check_date:{[bounds;partition_column;target;batch;range_to]
+    days:.qetl.io.scoped_days[partition_column;batch];
+    last_day:max days,$[null range_to; `date$(); enlist .qetl.io.scoped_day_of range_to-1];
     if[last_day>bounds`max_date;
         '"hdb_scoped: ",string[target]," would write ",string[last_day]," into ",string[bounds`destination],
          ", whose completed history ends ",string[bounds`max_date],
@@ -117,15 +117,15 @@
 
 / Private: refuse a write the bounds forbid, before anything is touched.
 / @param bounds dict of max_date, deadline and destination
-/ @param partition_col the manager's partition column
+/ @param partition_column the manager's partition column
 / @param target the table
 / @param batch the rows
-/ @param window_to the window's exclusive end, or 0Np for an unkeyed write
+/ @param range_to the window's exclusive end, or 0Np for an unkeyed write
 / @throws error naming the bound that was crossed
 / @private
-.qetl.io.scoped_check:{[bounds;partition_col;target;batch;window_to]
+.qetl.io.scoped_check:{[bounds;partition_column;target;batch;range_to]
     .qetl.io.scoped_fence[bounds;target];
-    .qetl.io.scoped_check_date[bounds;partition_col;target;batch;window_to]}
+    .qetl.io.scoped_check_date[bounds;partition_column;target;batch;range_to]}
 
 / Private: refuse a write once the end-of-day fence has begun.
 / @param bounds dict of deadline and destination
@@ -139,32 +139,33 @@
 
 / A manager for an explicit, existing HDB root, fenced by `bounds`.
 / @param root the HDB directory, as a file symbol; it must exist
-/ @param partition_col the timestamp column that becomes `time`, as .qetl.io.hdb takes it
+/ @param partition_column the timestamp column that becomes `time`, as .qetl.io.hdb takes it
 / @param bounds dict: max_date (the last date that may be written), deadline
 /   (a timestamp; no write after it) and destination (an identity, for messages); optionally
 /   calendar, the native stack's (.qetl.io.use_calendar), so rows are filed as the stack files them
 / @return a manager with write, write_keyed, flush, finish and recover
 / @throws error when the root is not an existing directory, or bounds is incomplete
 / @eg .qetl.io.hdb_scoped[`:/tmp;`deal_time;`max_date`deadline`destination!(2026.01.31;2026.02.01D00:00;`dest1)]
-.qetl.io.hdb_scoped:{[root;partition_col;bounds]
+.qetl.io.hdb_scoped:{[root;partition_column;bounds]
     if[not all `max_date`deadline`destination in key bounds;
         '"hdb_scoped: bounds needs max_date, deadline and destination"];
     if[()~key root; '"hdb_scoped: ",string[root]," does not exist - nothing creates a destination"];
     .qetl.io.scoped_roots,:enlist `$string root;
     if[`calendar in key bounds; .qetl.io.use_calendar[bounds`calendar]];
-    m:.qetl.io.hdb[root;partition_col];
+    m:.qetl.io.hdb[root;partition_column];
     / Two named lambdas rather than one with a joined argument list: the check first, then the
-    / underlying write, with every argument named. The deadline is checked again once the root's
-    / lock is held (#2331): a write can wait for it up to .qetl.io.hdb_lock_wait, and one that
-    / got it after the fence began would otherwise still write.
+    / underlying write, with every argument named. A write claims its own table (`table/*`, #3106), as an
+    / unscoped writer does, so a compression of another table does not hold it off. The deadline is checked again
+    / once the claim is held (#2331): a write can wait for it up to .qetl.io.hdb_lock_wait, and one that got it
+    / after the fence began would otherwise still write.
     m,`write`write_keyed!(
         {[r;b;pc;t;rows]
             .qetl.io.scoped_check[b;pc;t;rows;0Np];
-            .qetl.io.locked[r;{[b;r;pc;t;rows] .qetl.io.scoped_fence[b;t]; .qetl.io.write_hdb[r;pc;t;rows]};(b;r;pc;t;rows)]
-            }[root;bounds;partition_col];
+            .qetl.io.claimed[r;`$string[t],"/*";{[b;r;pc;t;rows] .qetl.io.scoped_fence[b;t]; .qetl.io.write_hdb[r;pc;t;rows]};(b;r;pc;t;rows)]
+            }[root;bounds;partition_column];
         {[r;b;pc;t;rows;o]
             .qetl.io.scoped_check[b;pc;t;rows;$[`replace=o`on_conflict; o`range_to; 0Np]];
-            .qetl.io.locked[r;{[b;r;pc;t;rows;o] .qetl.io.scoped_fence[b;t]; .qetl.io.write_hdb_keyed[r;pc;t;rows;o]};(b;r;pc;t;rows;o)]
-            }[root;bounds;partition_col])}
+            .qetl.io.claimed[r;`$string[t],"/*";{[b;r;pc;t;rows;o] .qetl.io.scoped_fence[b;t]; .qetl.io.write_hdb_keyed[r;pc;t;rows;o]};(b;r;pc;t;rows;o)]
+            }[root;bounds;partition_column])}
 
 \d .

@@ -16,7 +16,7 @@ from rich.markup import escape
 
 from uqs import timerange
 from uqs.cli.common import completion
-from uqs.cli.common.concepts import target_opt
+from uqs.cli.common.concepts import limit_opt, target_opt
 from uqs.cli.common.json_out import Verbatim, emit, json_opt
 from uqs.cli.common.pipelines import needs_pipelines
 from uqs.cli.common.q_login import DEFAULT_USER, QPasswordEnvOpt, QUserOpt, q_password
@@ -84,6 +84,14 @@ def render(report: dict) -> None:
             console.print(f"  row      {escape(r['rowkey'])}: {r['kind']} - {escape(r['detail'])}")
 
 
+_LimitOpt = limit_opt(
+    f"Read at most N rows per side (default {data_diff.DEFAULT_LIMIT}); a side cut "
+    "there is a sample, and its result says so",
+    most=data_diff.MAX_LIMIT,
+    show_default=False,
+)
+
+
 @data_app.command(
     "diff",
     cls=needs_pipelines(
@@ -115,15 +123,7 @@ def diff(
             "= != < <= > >=, and = or != takes a list: sym=EURUSD,GBPUSD",
         ),
     ] = None,
-    limit: Annotated[
-        int,
-        typer.Option(
-            "--limit",
-            help=f"Read at most N rows per side (default {data_diff.DEFAULT_LIMIT}); a side cut "
-            "there is a sample, and its result says so",
-            show_default=False,
-        ),
-    ] = data_diff.DEFAULT_LIMIT,
+    limit: _LimitOpt = data_diff.DEFAULT_LIMIT,
     source_version: Annotated[
         str | None,
         typer.Option(

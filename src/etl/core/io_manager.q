@@ -8,7 +8,8 @@
 /     t insert batch;
 / .
 / Every worker wrote to an in-process table named by its source declaration,
-/ and that was the only thing it could do. There was no way to capture a
+/ and that was the only thing it could do. (Today the table is the worker's
+/ output dataset: a source declares no `target`, and declaring one is refused.) There was no way to capture a
 / worker's output in a test without touching a table, to write the same asset
 / somewhere else, or to change where an asset lands without editing the
 / shell. Compute and storage change for different reasons and at different
@@ -39,7 +40,7 @@
 / appended windows are not finished data until something runs over all of
 / them - the HDB writer below sorts and applies attributes there. A manager
 / without one needs nothing at the end, which is every in-memory one.
-.qetl.io.optional:`write_keyed`finish`flush`recover`on_ready
+.qetl.io.optional:`write_keyed`finish`flush`recover`on_ready`eod_waiting`days_of`holds
 
 / `write_keyed` takes (target;batch;opts) and honours opts`on_conflict - what to
 / do when an incoming row's row_key is already in the target. See CONFLICTS.
@@ -60,6 +61,17 @@
 / flush and finish with `finished`pending`final, it decides what to do now
 / that more is finished - a TorQ runner asks the HDB to reload. Kept off the
 / store so the store stays TorQ-free (scripts/gates/check.py etl-layering).
+
+/ `eod_waiting` takes a list of dates and returns the ones end of day has not
+/ yet handed over (the plan reads it, #2186); `days_of` takes timestamps and
+/ returns the dates they fall on in the store's own calendar (#2193); `holds`
+/ takes (target;batch) and returns one boolean per partition the batch falls on:
+/ is it still there (a remote receiver asks, #2845). The HDB manager carries all
+/ three; a manager without them is taken as having nothing waiting, calendar days,
+/ and rows always held.
+/ .
+/ Any other key is refused: a misspelt `flush` used to be dropped, and the
+/ worker then ran with no flush and said nothing.
 
 / Refuse a manager that is not one, naming what is wrong.
 / .
@@ -88,6 +100,15 @@
         '"require_manager: an io manager's recover must be a function taking (target;range_from;range_to)"];
     if[(`on_ready in key mgr) and not .qetl.declared.callable mgr`on_ready;
         '"require_manager: an io manager's on_ready must be a function taking a dictionary"];
+    if[(`eod_waiting in key mgr) and not .qetl.declared.callable mgr`eod_waiting;
+        '"require_manager: an io manager's eod_waiting must be a function taking a list of dates"];
+    if[(`days_of in key mgr) and not .qetl.declared.callable mgr`days_of;
+        '"require_manager: an io manager's days_of must be a function taking timestamps"];
+    if[(`holds in key mgr) and not .qetl.declared.callable mgr`holds;
+        '"require_manager: an io manager's holds must be a function taking (target;batch)"];
+    unknown:(key mgr) except .qetl.io.required,.qetl.io.optional;
+    if[count unknown;
+        '"require_manager: unknown key(s) ",(", " sv string unknown)," - an io manager carries ",", " sv string .qetl.io.required,.qetl.io.optional];
     1b}
 
 / ------------------------------------------------------------ CONFLICTS

@@ -91,6 +91,16 @@ class UqsUsageError(UqsError):
     """A command line wrong as given: exits 2, as Click's usage errors do (#1885)."""
 
 
+def no_such(kind: str, names: str | list[str], listing: str, where: str = "") -> str:
+    """The one refusal for a name nothing declares (#3088 item 51), whatever the kind:
+    `no <kind> '<name>' [where] - <how to list them>`. A process, target, profile,
+    connector, attachment and job were refused six ways."""
+    names = [names] if isinstance(names, str) else list(names)
+    plural = kind + ("es" if kind.endswith("s") else "s") if len(names) > 1 else kind
+    quoted = ", ".join(f"'{name}'" for name in names)
+    return f"no {plural} {quoted}{f' {where}' if where else ''} - {listing}"
+
+
 class UqsUnknownProcess(UqsError):
     """A process name the runtime does not declare (procs.unknown_processes):
     a type of its own so the frontend answers it 404, not 422 (#2224)."""

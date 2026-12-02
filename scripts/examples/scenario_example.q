@@ -91,8 +91,8 @@ mo_quotes:([] sym:5#`EURUSD;
     time:t0+0D 0D00:00:00.100 0D00:00:00.300 0D00:00:00.500 0D00:00:01;
     mid:1.0850 1.08505 1.08508 1.08512 1.08515);
 trades_for_markout:`sym`time`side`trade_price`pip_factor#select from trades where sym=`EURUSD;
-.qetl.log.ch.dbg[`lifecycle;"running: .qf.exec.markout_at_horizons[trades;mo_quotes;100ms 500ms]";enlist[`example]!enlist `seed];
-markouts:.qf.exec.markout_at_horizons[trades_for_markout;mo_quotes;0D00:00:00.100 0D00:00:00.500];
+.qetl.log.ch.dbg[`lifecycle;"running: .qf.exec.markout_at_horizons[mo_quotes;trades;100ms 500ms]";enlist[`example]!enlist `seed];
+markouts:.qf.exec.markout_at_horizons[mo_quotes;trades_for_markout;0D00:00:00.100 0D00:00:00.500];
 .qetl.log.ch.info[`lifecycle;"markouts - ",.Q.s1[count markouts]," horizon(s) for the EURUSD fill";enlist[`example]!enlist `seed];
 
 / ==== position: the open positions, marked to later rates ====
@@ -110,7 +110,7 @@ pos_unrealized:{[book;mark_rates;sym] .qf.port.unrealized_pnl[book;sym;mark_rate
     realized_pnl:pos_rows`realized_pnl; mark_price:mark_rates pos_syms;
     unrealized_pnl:pos_unrealized;
     total_pnl:pos_unrealized+pos_rows`realized_pnl);
-.qetl.log.ch.info[`lifecycle;"position - ",.Q.s1[count pos_syms]," marked, EURUSD unrealised ",
+.qetl.log.ch.info[`lifecycle;"position - ",.Q.s1[count pos_syms]," marked, EURUSD unrealized ",
     .Q.s1[first exec unrealized_pnl from position where sym=`EURUSD];enlist[`example]!enlist `seed];
 
 / ==== ccy_exposure: net exposure per currency, revalued into USD ====

@@ -171,12 +171,14 @@
 / @eg count (.qetl.segment.market.trim[.qetl.segment.market.empty_tape[];2026.09.17D10:00:00;0D00:15;100])`kept  ->  0
 .qetl.segment.market.trim:{[tape;now;span;cap]
     o:.qetl.segment.market.order[];
-    tape:.qetl.mapped.arrange[o;tape];
     nolost:update lost:`timestamp$() from 0#(-1_o)#tape;
-    if[0=count tape; :`kept`lost!(tape;nolost)];
-    tm:tape last o;
+    if[0=count tape; :`kept`lost!(.qetl.mapped.arrange[o;tape];nolost)];
+    / the order is found on the sort columns alone, and only the books KEPT are gathered, once: the ladders are never sorted whole (#3102)
+    ord:(o xasc (o#tape),'([] ri:til count tape))`ri;
+    srt:(o#tape) ord;
+    tm:srt last o;
     cutoff:now-span;
-    runs:value group (-1_o)#tape;
+    runs:value group (-1_o)#srt;
     per:{[tm;cutoff;cap;i]
         ts:tm i;
         start:0|(sum ts<cutoff)-1;
@@ -185,9 +187,9 @@
         (k;i 0;$[nd>0; tm i nd-1; 0Np])}[tm;cutoff;cap] each runs;
     ix:raze per@\:0;
     gone:per where not null per@\:2;
-    lost:$[count gone; update lost:gone@\:2 from (-1_o)#tape gone@\:1; nolost];
-    / ix walks the runs in order and each run ascending, so tape ix is still arranged: only the attribute is put back, not a second sort (#3102)
-    `kept`lost!(@[tape ix;first o;`p#];lost)}
+    lost:$[count gone; update lost:gone@\:2 from (-1_o)#srt gone@\:1; nolost];
+    / ix walks the runs in order and each run ascending, so the books gathered are arranged: only the attribute is put back
+    `kept`lost!(@[tape ord ix;first o;`p#];lost)}
 
 / The books a live job keeps: `trim`'s books alone.
 / @param tape the books, any order
@@ -406,8 +408,34 @@
     used:distinct raze ixs;
     mids:(count ts)#0n;
     if[count used; mids[used]:.qf.mkt.mid_price[(tape`bid_prices) used;(tape`ask_prices) used]];
-    v:{[ts;mids;w;s;at;ix] .qf.mkt.vol_measure[`rv;([] time:ts ix;mid:mids ix);`step`start`end!(s;at-w;at)]}[ts;mids;p`window;p`step]'[t`source_time;ixs];
+    / the params are refused by vol_measure itself, once, on an empty window; each trade is then read by rv_of, the same arithmetic without
+    / the dispatcher's checks and table per trade (#3102)
+    .qf.mkt.vol_measure[`rv;([] time:`timestamp$(); mid:`float$());`step`start`end!(p`step;0Np;0Np)];
+    v:.qetl.segment.market.rv_of[ts;mids;p`window;p`step]'[t`source_time;ixs];
     .qetl.segment.market.column[name;?[(.qetl.segment.market.fresh[t;p`max_age]) and wn`based;1e4*v;0n]]}
+
+/ The realised volatility (.qf.mkt.vol_rv, through vol_measure) of one trade's window: the mid of the books ix, read on a grid of step from at-window to
+/ at. The same arithmetic as the dispatcher, without its per-call checks: a window with no book, or fewer than two grid mids, is null.
+/ @param ts the tape's book times
+/ @param mids the tape's mids
+/ @param window how far back the grid starts
+/ @param step the grid's spacing
+/ @param at the trade's instant, where the grid ends
+/ @param ix the tape rows of the window, ascending
+/ @return a float, in return units (not bps)
+/ @eg .qetl.segment.market.rv_of[2026.09.17D10:00:00 2026.09.17D10:00:02;100 101f;0D00:00:02;0D00:00:01;2026.09.17D10:00:02;0 1]  ->  0.009950331
+.qetl.segment.market.rv_of:{[ts;mids;window;step;at;ix]
+    if[0=count ix; :0n];
+    n:`long$floor (`float$window)%`float$step;
+    if[n<0; :0n];
+    points:til 1+n;
+    offsets:step*points;
+    g:(at-window)+offsets;
+    i:(ts ix) bin g;
+    px:(mids ix) 0|i;
+    px:px where (i>=0) and (not null px) and px>0f;
+    r:1_ deltas log px;
+    $[0=count r; 0n; sqrt 0f|sum r*r]}
 
 / The check of the volatility features' params.
 / @param p the feature's params

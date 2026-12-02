@@ -20,8 +20,9 @@
 / @param ref_price the reference/mid price at the markout horizon (atom or vector)
 / @param pip_factor 10000 for most pairs, 100 for JPY crosses
 / @return the markout, in pips
+/ @throws error naming markout when a side is not 1 or -1
 / @eg .qf.exec.markout[1;1.1000;1.1010;10000]  -> 10f
-.qf.exec.markout:{[side;trade_price;ref_price;pip_factor] side*pip_factor*(ref_price-trade_price)};
+.qf.exec.markout:{[side;trade_price;ref_price;pip_factor] .qf.util.require_sides[`markout;side]; side*pip_factor*(ref_price-trade_price)};
 
 / The columns every markout-at-horizons result has, in order: `time` is the
 / instant the reference price was read (trade_time + horizon), then the pair.
@@ -40,9 +41,9 @@
 / target time gets a null ref_price and a null markout_pips - filter with
 / `where not null markout_pips` if you want to drop those rather than see
 / them.
-/ @param trades table with columns `sym`time`side`trade_price`pip_factor
 / @param quotes table with columns `sym`time`mid - need not be
 /   pre-sorted, this sorts its own copy before joining
+/ @param trades table with columns `sym`time`side`trade_price`pip_factor
 / @param horizons a timespan, or list of timespans, to look ahead from
 /   each trade's time, e.g. 0D00:00:01 0D00:00:10 0D00:01:00 for 1s/10s/1m
 / @return a table with one row per (trade, horizon), in markout_cols:
@@ -60,15 +61,15 @@
 /   table fails loudly here rather than surfacing as a bare `domain error deep inside aj;
 /   or if horizons is not a timespan or list of timespans (a bare long would be read
 /   as nanoseconds without complaint), or a side is not 1 or -1
-/ @eg .qf.exec.markout_at_horizons[markout_trades;mid_quotes;0D00:00:01 0D00:00:10]
-.qf.exec.markout_at_horizons:{[trades;quotes;horizons]
+/ @eg .qf.exec.markout_at_horizons[mid_quotes;markout_trades;0D00:00:01 0D00:00:10]
+.qf.exec.markout_at_horizons:{[quotes;trades;horizons]
     .qf.exec.require_horizons[`markout_at_horizons;horizons];
     .qf.util.require_cols[`markout_at_horizons;`trades;trades;`sym`time`side`trade_price`pip_factor];
     .qf.util.require_cols[`markout_at_horizons;`quotes;quotes;`sym`time`mid];
     / require_cols reads a keyed table's key columns too, but indexing one by
     / row number looks the numbers up as keys: a bare 'length (#2433)
     trades:0!trades;
-    .qf.exec.require_sides[`markout_at_horizons;trades`side];
+    .qf.util.require_sides[`markout_at_horizons;trades`side];
     horizon_list:$[0>type horizons; enlist horizons; horizons];
     num_trades:count trades;
     num_horizons:count horizon_list;
@@ -106,14 +107,6 @@
     if[not (abs type horizons)=16h;
         '(string fn_name),": horizons must be a timespan or list of timespans, e.g. 0D00:00:01, got type ",string type horizons];
     }
-
-/ Private: refuse a trade side other than 1 or -1 (null too): side 2 doubled
-/ every pip, side 0 priced a 0-pip markout (#2542), as allocate and apply_fill refuse.
-/ @throws error naming the caller and how many sides are bad
-/ @private
-.qf.exec.require_sides:{[fn_name;sides]
-    if[n_bad:sum not $[(type sides) in 5 6 7 8 9h; (sides=1) or sides=-1; (count sides)#0b];
-        '(string fn_name),": side must be 1 or -1, got ",string[n_bad]," other"]};
 
 / Markout at one or more horizons around a single trade on a synthetic
 / cross pair - the cross_book_at-based analogue of execution.q's
@@ -188,8 +181,8 @@
             $[1=count path;
                 (.qf.mkt.single_leg_at_one_size[cross_sym;books 0;.qf.mkt.leg_inverts[path 0;cross_sym];ref_size])`mid;
                 (.qf.mkt.cross_book_chain_at_one_size[path;books;ref_size])`mid]};
-        running:.qf.mkt.leg_book_as_of[quotes;t0;] each path;
-        end_books:.qf.mkt.leg_book_as_of[quotes;t1;] each path;
+        running:.qf.mkt.leg_book_as_of[quotes;;t0] each path;
+        end_books:.qf.mkt.leg_book_as_of[quotes;;t1] each path;
         before:price_books[cross_sym;path;ref_size;running];
         i:0;
         while[i<n;
@@ -295,8 +288,9 @@
 / @param mid_at_trade the mid price at the moment of execution
 / @param pip_factor 10000 for most pairs, 100 for JPY crosses
 / @return the effective spread, in pips
+/ @throws error naming eff_spread when a side is not 1 or -1
 / @eg .qf.exec.eff_spread[1;1.1002;1.1000;10000]  -> 4f
-.qf.exec.eff_spread:{[side;trade_price;mid_at_trade;pip_factor] 2*side*pip_factor*(trade_price-mid_at_trade)};
+.qf.exec.eff_spread:{[side;trade_price;mid_at_trade;pip_factor] .qf.util.require_sides[`eff_spread;side]; 2*side*pip_factor*(trade_price-mid_at_trade)};
 
 / Slippage between a decision/arrival price and the actual execution
 / price, in pips. Positive = cost to the side that traded.
@@ -305,8 +299,9 @@
 / @param exec_price the actual execution price
 / @param pip_factor 10000 for most pairs, 100 for JPY crosses
 / @return the slippage, in pips
+/ @throws error naming slippage when a side is not 1 or -1
 / @eg .qf.exec.slippage[1;1.1000;1.1003;10000]  -> 3f
-.qf.exec.slippage:{[side;arrival_price;exec_price;pip_factor] side*pip_factor*(exec_price-arrival_price)};
+.qf.exec.slippage:{[side;arrival_price;exec_price;pip_factor] .qf.util.require_sides[`slippage;side]; side*pip_factor*(exec_price-arrival_price)};
 
 / Fraction of quotes/orders that resulted in a fill.
 / .
@@ -658,14 +653,14 @@
 
 / What venue_quality uses when opts does not say.
 / .
-/ stale_after: a quote older than this at the end of its bucket counts as
+/ max_age: a quote older than this at the end of its bucket counts as
 / stale - 5s by default, a convention rather than a derived number.
 / min_count: the sample count below which a component is `sparse - 30, as
 / fill_probability_by uses. weights: (::) for no composite score, or a dict
-/ of component -> weight. normalise: how components are put on one scale
+/ of component -> weight. normalize: how components are put on one scale
 / before weighting - required with weights, because a composite over raw
 / bps, rates and pips compares nothing.
-.qf.exec.venue_quality_defaults:`stale_after`min_count`weights`normalise!(0D00:00:05;30;::;`)
+.qf.exec.venue_quality_defaults:`max_age`min_count`weights`normalize!(0D00:00:05;30;::;`)
 
 / Venue-quality scorecard: per time bucket, venue and pair, the observable
 / execution-quality components a desk compares liquidity providers on, each
@@ -677,10 +672,10 @@
 / OUTPUT - one row per (time; venue; sym), sorted by those three, so the
 / result does not depend on input row order:
 / .
-/   time venue sym     bucket start (window xbar time), venue, pair
+/   time venue sym     bucket start (bucket_size xbar time), venue, pair
 /   n_quotes           quotes in the bucket
 /   stale_share        fraction of the venue's pairs whose latest quote is
-/                      older than stale_after at the bucket end
+/                      older than max_age at the bucket end
 /   spread_bps         mean quoted spread, in basis points of mid (spread_bps)
 /   depth              mean top-of-book size, (bsize+asize)%2
 /   n_requests         requests sent in the bucket
@@ -702,31 +697,31 @@
 /   - hit and reject are booleans, as hit_ratio_by and reject_ratio_by take
 / @param trades table, one row per fill: `time`sym`venue`side`trade_price`pip_factor
 /   - the shape markout_at_horizons takes, plus venue
-/ @param window a positive timespan to bucket time by, e.g. 0D01:00:00
+/ @param bucket_size a positive timespan to bucket time by, e.g. 0D01:00:00
 / @param as_of the timestamp the scorecard is made at; nothing later is used
 / @param horizons a timespan, or timespans, for the post-fill markouts
-/ @param opts (::) for the defaults, or a dict of any of stale_after,
-/   min_count, weights and normalise - see venue_quality_defaults; an
+/ @param opts (::) for the defaults, or a dict of any of max_age,
+/   min_count, weights and normalize - see venue_quality_defaults; an
 /   unknown key is refused
 / @return the scorecard table described above
 / @throws error naming what is wrong with an argument; otherwise
 /   "not implemented" until #338 is built
-.qf.exec.venue_quality:{[quotes;requests;trades;window;as_of;horizons;opts]
-    .qf.exec.venue_quality_require_args[quotes;requests;trades;window];
+.qf.exec.venue_quality:{[quotes;requests;trades;bucket_size;as_of;horizons;opts]
+    .qf.exec.venue_quality_require_args[quotes;requests;trades;bucket_size];
     .qf.exec.venue_quality_opts[as_of;horizons;opts];
     '"venue_quality: not implemented yet (#338) - the contract is fixed, the computation is not"};
 
-/ Private: refuse venue_quality's tables and window, naming what is wrong.
+/ Private: refuse venue_quality's tables and bucket_size, naming what is wrong.
 / @private
-.qf.exec.venue_quality_require_args:{[quotes;requests;trades;window]
+.qf.exec.venue_quality_require_args:{[quotes;requests;trades;bucket_size]
     if[not .Q.qt quotes; '"venue_quality: quotes must be a table"];
     if[not .Q.qt requests; '"venue_quality: requests must be a table"];
     if[not .Q.qt trades; '"venue_quality: trades must be a table"];
     .qf.util.require_cols[`venue_quality;`quotes;0!quotes;`time`sym`venue`bid`ask`bsize`asize];
     .qf.util.require_cols[`venue_quality;`requests;0!requests;`time`sym`venue`size`hit`reject];
     .qf.util.require_cols[`venue_quality;`trades;0!trades;`time`sym`venue`side`trade_price`pip_factor];
-    if[not -16h=type window; '"venue_quality: window must be a timespan, e.g. 0D01:00:00"];
-    if[not window>0D00:00:00; '"venue_quality: window must be positive"];
+    if[not -16h=type bucket_size; '"venue_quality: bucket_size must be a timespan, e.g. 0D01:00:00"];
+    if[not bucket_size>0D00:00:00; '"venue_quality: bucket_size must be positive"];
     };
 
 / Private: venue_quality's as_of, horizons and opts, checked and resolved
@@ -743,14 +738,14 @@
         '"venue_quality: horizons must be a timespan or timespan vector, e.g. 0D00:00:01 0D00:01:00"];
     if[0=count hs; '"venue_quality: horizons is empty"];
     if[not all hs>0D00:00:00; '"venue_quality: every horizon must be positive"];
-    if[not -16h=type c`stale_after; '"venue_quality: stale_after must be a timespan"];
+    if[not -16h=type c`max_age; '"venue_quality: max_age must be a timespan"];
     if[not (type c`min_count) in -5 -6 -7h; '"venue_quality: min_count must be an integer"];
     if[0>c`min_count; '"venue_quality: min_count must not be negative"];
     if[not (::)~c`weights;
         if[not 99h=type c`weights;
             '"venue_quality: weights must be (::) or a dictionary of component -> weight"];
-        if[null c`normalise;
-            '"venue_quality: weights need a normalise method - a composite over raw bps, rates and pips compares nothing"]];
+        if[null c`normalize;
+            '"venue_quality: weights need a normalize method - a composite over raw bps, rates and pips compares nothing"]];
     c};
 
 / Size-weighted average execution price across a set of fills.

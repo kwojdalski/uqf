@@ -159,3 +159,14 @@ def test_q_null_is_not_loaded_which_only_a_pipeline_fails_on(null):
     assert _check(null, pipeline=True).etl == "not loaded"
     assert not _check(null, pipeline=True).ok
     assert _check(null, pipeline=False).ok
+
+
+def test_deploy_check_takes_profiles_comma_separated_as_start_does():
+    """#3088 item 39: `--profile essential,fx` works on start, restart and stop but
+    `deploy check` refused it as one unknown profile named `essential,fx`."""
+    from uqs.deploy import verify
+    from uqs.model import profiles
+
+    expected, _ = verify._expected("essential,fx", None)
+    assert set(expected) >= set(profiles.resolve(["essential", "fx"])) - verify.infra.ONE_SHOT
+    assert set(expected) > set(verify._expected("essential", None)[0])

@@ -43,7 +43,8 @@ _STATE_NEEDED = (
 )
 
 SampleJson = json_opt(
-    '{"ok", "source", "destination", "limit", "days", "tables", "partitions", "applied", ...}'
+    '{"ok", "source", "destination", "limit", "range_from", "range_to", "days": its '
+    'partitions, "tables", "partitions", "applied", ...}'
 )
 
 
@@ -117,9 +118,8 @@ def sample(
             raise UqsUsageError("name the HDB to sample into: --into-hdb DIR")
         if quiesced and point_in_time:
             raise UqsUsageError("--quiesced and --point-in-time say different things: give one")
-        first, last_day = timerange.resolve(range_from, range_to, day, last).partition_dates(
-            "`data sample` samples"
-        )
+        window = timerange.resolve(range_from, range_to, day, last)
+        first, last_day = window.partition_dates("`data sample` samples")
         assert first is not None and last_day is not None  # a whole range has both
         days = [first + timedelta(days=i) for i in range((last_day - first).days + 1)]
         wanted = tables_given(tables)
@@ -147,7 +147,9 @@ def sample(
     except UqsError as exc:
         _die(exc)
     if as_json:
-        emit({"ok": True, **doc})
+        # the range as every document names it (#3088 item 37); `days` its partitions
+        emit({"ok": True, **doc, "dry_run": not apply, "range_from": window.start,
+              "range_to": window.end})  # fmt: skip
         return
     console.print(hdb_sample.render(doc), markup=False, highlight=False)
     if not apply:

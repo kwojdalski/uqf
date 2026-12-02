@@ -1127,7 +1127,8 @@ ASKS = {c.path for c in TREE if c.path in LEAVES and _kind(c.path) == CONFIRMS} 
 #: The cli modules that call a prompt. A new one means a command that asks:
 #: give it --yes/-y, then list the module here.
 PROMPTING_MODULES = {
-    "attach", "cleanup", "deploy_server", "hdb_scope", "install", "install_bundle", "migrate",
+    "attach", "cleanup", "deploy_policy", "deploy_server", "hdb_scope", "install",
+    "install_bundle", "migrate",
     "remove", "replay", "seed", "target", "target_adopt", "target_config", "target_config_push",
     "target_edit",
     "compress_plan", "compress_offline", "sample", "replay_hdb",
@@ -1334,6 +1335,9 @@ JSON_WITHOUT_YES = {
     "deploy prune": (
         "test_deploy_prune.py::test_json_without_yes_is_refused_before_the_server_is_reached"
     ),
+    "deploy push": (
+        "test_deploy_prune.py::test_push_keep_json_without_yes_is_refused_and_yes_does_not_ask"
+    ),
     "job attachment add": (
         "test_attach_cli.py::test_json_execution_without_yes_refuses_with_a_json_error"
     ),
@@ -1342,6 +1346,14 @@ JSON_WITHOUT_YES = {
     ),
     "target config push": (
         "test_target_config_push.py::test_json_without_yes_is_refused_and_sends_nothing"
+    ),
+    "job remove": "test_remove_job.py::test_json_without_yes_is_refused_and_removes_nothing",
+    "job checkpoint remove": "test_backfill.py::test_remove_checkpoint_json_without_yes_is_refused",
+    "target remove": (
+        "test_target_changes.py::test_remove_json_without_yes_is_refused_and_writes_nothing"
+    ),
+    "target adopt": (
+        "test_target_adopt.py::test_json_without_yes_apply_is_refused_before_the_server_is_reached"
     ),
 }
 
@@ -2311,3 +2323,45 @@ def test_logs_subscribe_is_the_subscription_and_channel_the_filter():
     options = {o: p for p in _params(LEAVES["logs"]) for o in p.opts}
     assert options["--subscribe"].is_flag and not options["--channel"].is_flag
     assert options["--channel"].multiple, "several channels match any of them"
+
+
+def test_no_cli_module_binds_a_name_twice():
+    """#3088 item 49: `_AttachOpt` was bound twice in receiver_contract.py. Under
+    `from __future__ import annotations` a command's annotations are read when it is
+    registered, after the module ran, so `contract approve --attachment` showed the
+    second binding's help - `contract list`'s. One binding per module-level name."""
+    import ast
+    from collections import Counter
+
+    twice = {}
+    for module in Path(shared.__file__).parents[1].rglob("*.py"):
+        bound: Counter[str] = Counter()
+        for node in ast.parse(module.read_text()).body:
+            if isinstance(node, ast.Assign):
+                targets = node.targets
+            elif isinstance(node, ast.AnnAssign):
+                targets = [node.target]
+            else:
+                continue
+            bound.update(t.id for t in targets if isinstance(t, ast.Name))
+        if names := sorted(n for n, c in bound.items() if c > 1):
+            twice[module.name] = names
+    assert not twice
+
+
+def test_limit_and_lines_are_validated_one_way_everywhere():
+    """#3088 item 50: `--limit` and `--lines` were an IntRange on some commands and a
+    bare int on others, clamped in silence or refused late by what read them. Each is
+    concepts.limit_opt/lines_opt's: --limit at least 1, --lines (-l) at least 0."""
+    wrong = {}
+    for cmd in TREE:
+        for p in cmd.options:
+            if "--limit" in p.opts:
+                ok = getattr(p.type, "min", None) == 1
+            elif "--lines" in p.opts:
+                ok = getattr(p.type, "min", None) == 0 and "-l" in p.opts
+            else:
+                continue
+            if not ok:
+                wrong[(cmd.path, _long(p))] = repr(p.type)
+    assert not wrong

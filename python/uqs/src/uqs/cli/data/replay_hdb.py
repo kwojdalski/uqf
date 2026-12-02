@@ -120,8 +120,8 @@ StopAtOpt = Annotated[
     typer.Option(
         "--stop-at",
         metavar="TIME",
-        help="With --from-hdb: stop before the next batch at this absolute ISO-8601 time, "
-        "with its timezone, Z or an offset such as +01:00 (a time without one is refused)",
+        help="With --from-hdb: stop before the next batch at this absolute time, as --to "
+        f"reads one: {timerange.BOUND_FORMS}",
     ),
 ]
 ProgressOpt = Annotated[
@@ -318,7 +318,7 @@ def run(a: Args) -> None:
     doc = plan_doc(req, plan)
     if not a.apply:
         if a.as_json:
-            emit(doc)
+            emit({**doc, "dry_run": True})
             return
         show_plan(doc)
         console.print(safety.dry_run_note("with --apply, which asks first, to publish"))
@@ -339,7 +339,7 @@ def run(a: Args) -> None:
     out = result_doc(req, res)
     out["started"] = started.isoformat()
     if a.as_json:
-        emit(out)
+        emit({**out, "dry_run": False})
     else:
         print_result(out)
     if not out["ok"]:

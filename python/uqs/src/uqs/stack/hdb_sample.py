@@ -41,6 +41,7 @@ from uqs.interpreter import q_interpreter
 from uqs.liveness import process_gone
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack.env import with_interpreter
+from uqs.stack.hdb_lock_path import write_lock
 from uqs.stack.hdb_migrate import _exchange, _write_lock
 
 #: The q that samples, relative to the scripts directory.
@@ -85,9 +86,8 @@ def lock_root(root: Path) -> Path:
 
 def writer_lock(root: Path) -> Path:
     """The root's write lock file, as .qetl.io.hdb_lock names it: beside it,
-    after the root as given (lock_root), not its symlink target."""
-    root = lock_root(root)
-    return root.parent / f"{root.name}.write.lock"
+    after the root as given, `..` folded as q folds it (hdb_lock_path)."""
+    return write_lock(root)
 
 
 def stale_stages(dst: Path) -> list[Path]:

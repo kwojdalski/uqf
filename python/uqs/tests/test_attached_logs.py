@@ -228,6 +228,26 @@ def test_the_cli_reads_the_attached_run(paths, tmp_path, monkeypatch):
     assert [r["message"] for r in seen] == ["window 1 of 3 fetched rows=12"]
 
 
+def test_an_attachment_with_nothing_logged_yet_is_empty_not_refused(paths, monkeypatch):
+    """#3088 item 35: `uqs logs --attachment` exited 1 where `uqs logs` exits 0 for a log
+    not written yet. A name that is no attachment is still refused."""
+    import json
+
+    from uqs.attach import config as attach_config
+
+    monkeypatch.setattr("uqs.cli.fleet.logs._paths", lambda: paths)
+    monkeypatch.setattr(attach_config, "load", lambda name: object())
+    result = CliRunner().invoke(cli.app, ["logs", "--attachment", "pb-uat", "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {"lines": []}
+
+    def unknown(name):
+        raise UqsError(f"no attachment {name!r}")
+
+    monkeypatch.setattr(attach_config, "load", unknown)
+    assert CliRunner().invoke(cli.app, ["logs", "--attachment", "nosuch"]).exit_code == 1
+
+
 def test_a_finished_run_names_the_command_that_reads_its_log():
     class Run:
         log = Path("/status/attached/pb-uat-0123456789ab/logs/x.log")

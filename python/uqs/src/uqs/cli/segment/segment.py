@@ -28,6 +28,7 @@ from rich.table import Table
 from typer.models import TyperPath
 
 from uqs import timerange
+from uqs.cli.common.concepts import limit_opt
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.pipelines import needs_pipelines
 from uqs.cli.common.q_login import DEFAULT_USER, QPasswordEnvOpt, QUserOpt, q_password
@@ -124,10 +125,7 @@ HdbOpt = Annotated[
     ),
 ]
 
-LimitOpt = Annotated[
-    int,
-    typer.Option("--limit", help="Show at most N venues and N syms in each breakdown (1-100)"),
-]
+LimitOpt = limit_opt("Show at most N venues and N syms in each breakdown", most=100)
 
 
 def _table(title: str, rows: list[dict], columns: tuple[str, ...]) -> Table:

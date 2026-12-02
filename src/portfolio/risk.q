@@ -37,8 +37,9 @@
 / @param exit_rate the current/closing rate
 / @param side 1 for long base currency, -1 for short
 / @return the P&L, in quote currency
+/ @throws error naming pnl when a side is not 1 or -1
 / @eg .qf.port.pnl[1000000;1.1000;1.1050;1]  -> 5000f
-.qf.port.pnl:{[notional;entry_rate;exit_rate;side] side*notional*(exit_rate-entry_rate)};
+.qf.port.pnl:{[notional;entry_rate;exit_rate;side] .qf.util.require_sides[`pnl;side]; side*notional*(exit_rate-entry_rate)};
 
 / Forward premium/discount implied by spot vs. an outright, as a decimal
 / return: (F-S)/S. Positive means the base currency trades forward at a
@@ -65,8 +66,12 @@
 / @param t horizon, year fraction (e.g. 1%252 for one trading day)
 / @param confidence one-tailed confidence level, e.g. 0.95 or 0.99
 / @return a positive loss estimate, in the notional's currency
+/ @throws error naming var_parametric when t is negative or confidence is not strictly between 0 and 1
 / @eg .qf.port.var_parametric[1000000;0.10;1%252;0.95]  -> 10361.6 (1-day 95% VaR)
 .qf.port.var_parametric:{[notional;vol;t;confidence]
+    .qf.util.require_year_fraction[`var_parametric;t];
+    if[not (confidence>0) and confidence<1;
+        '"var_parametric: confidence must be strictly between 0 and 1, e.g. 0.95"];
     z_score:.qf.math.inv_ncdf[confidence];
     (abs notional)*vol*sqrt[t]*z_score};
 

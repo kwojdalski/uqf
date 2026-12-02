@@ -51,7 +51,10 @@ reference](../reference/pipeline-declarations.md):
 - **`identity`:** a redelivered event replaces the pending one, and one already
   scored is dropped.
 - **`expire_after`:** an event still not ready by then is given up on, kept in
-  `expired` with the reason.
+  `expired` with the reason. It is first scored on the reference held, so the
+  horizons the books answer are published as the backfill would publish them and
+  the rest are marked by the transform; only an event with no reference at all
+  for a key is published nothing.
 
 Several horizon grids or output shapes over one tape, for example long and wide
 markouts, are several horizon jobs. Each keeps its own state.

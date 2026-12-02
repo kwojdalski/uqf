@@ -80,9 +80,11 @@ shows the plan and asks. `--yes`/`-y` answers that question.
 
 Every deletion that cannot be undone asks first and takes `--yes`/`-y`: `clean`
 (the whole data directory, the HDB with it, unless `--match` narrows it),
-`deploy prune`, `job checkpoint remove`, `target remove` (which `target revert`
-can undo), beside `job remove` and `job attachment remove`. On `uqs-mcp`, which
-cannot ask, the tool for each is a dry run unless it is given `confirm=true`.
+`deploy prune`, `deploy push` with a `--keep` (or a TARGET's `keep`), which
+prunes once the push is current, `job checkpoint remove`, `target remove` (which
+`target revert` can undo), beside `job remove` and `job attachment remove`. On
+`uqs-mcp`, which cannot ask, the tool for each is a dry run unless it is given
+`confirm=true`.
 
 A prompt is `[y/N]`, so the default is no. An EOF or Ctrl-C is a no. With no
 terminal to ask on, the command refuses at once and names `--yes`.
@@ -96,7 +98,7 @@ worker's log and status file are the rehearsal's output.
 
   | code | means                                                                               |
   | ---  | ---                                                                                 |
-  | 0    | done, or nothing to show or do: no run recorded, no log written yet, no HDB         |
+  | 0    | done, or nothing to show or do: no run recorded, no log or history yet, no HDB      |
   | 1    | refused, an unknown process, target, run or job included, or a question answered no |
   | 2    | the command line is wrong: a missing argument, an unknown or contradictory option   |
   | 3    | done in part, with the rest to retry                                                |
@@ -150,11 +152,13 @@ The other windows of a backfill stay uncovered, so the next run plans them.
 The command waits for the unit and exits with how it ended: 0 done, 1 failed, 4
 a bounded run stopped on request (`stopped`), 6 no work. `--json` prints
 `{"process", "job", "kind", "outcome", "reason", "units", "rows", "detail", "exit_code", "ok"}`.
-No work is a success a scheduler can tell from a unit that ran, and `reason`
-says which: `no_new_data` (a poll found no page), `all_covered` (a backfill
-range already covered at that version), `not_complete` (what is left of a
-backfill range is past what the source vouches for, or past the last end of day:
-it is not covered, and a later run does it) or `input_timeout`.
+`ok` is false at every non-zero exit, as in every document, so no work has
+`ok: false`: a scheduler tells it from a failure by `outcome` (`no_work`) and
+exit code 6, and `reason` says which: `no_new_data` (a poll found no page),
+`all_covered` (a backfill range already covered at that version), `not_complete`
+(what is left of a backfill range is past what the source vouches for, or past
+the last end of day: it is not covered, and a later run does it) or
+`input_timeout`.
 
 A streaming subscriber waits for its one batch, so its wait is bounded:
 `--once-timeout DURATION`, 60 s by default and 3600 s at most. When it passes
@@ -208,6 +212,12 @@ days. `--last 3d` is the three days before today, so today's live partition is
 never in it. `data replay` and `data migrate` take one day: `--date D`,
 `--from D --to D+1`, or `--last 1d` (yesterday).
 
+Of these, `data seed` and `data compress` need no range: seed copies every
+partition without one, and compress follows its policy or `--older-than`. So
+they also take one bound alone: `--from A` is every partition from `A` on, and
+`--to B` every one before `B`. `data sample`, `data replay` and `data migrate`
+need both, and say which is missing.
+
 `config sources check` is the only command with a default range, `--last 1h`.
 Check a source that is quiet now over a window that had data, with `--date D` or
 `--from`/`--to`.
@@ -238,7 +248,8 @@ One concept has one name, one type and one unit on every command.
 
 A flag that turns a default off is one side of a pair, such as
 `--gateway/--no-gateway`, `--start/--no-start` or `--register/--no-register`.
-`--every` re-reads every 2 seconds by default on `status` and `schema` alike.
+`--every` re-reads `-i`'s browser every 2 seconds by default on `status` and
+`schema` alike, and is refused without `-i`.
 
 ## Machine-readable output
 
@@ -254,8 +265,10 @@ a refusal and 2 for a usage error.
 `--json` never asks a question. A command that would ask before changing
 something
 (`data check`/`alter`/`compress`/`migrate`/`replay`/`sample`/`seed --apply`,
-`deploy prune`, `job attachment add`/`remove`) is refused under `--json` unless
-you add `--yes`, even at a terminal. Nothing is changed.
+`deploy prune`, `deploy push` with a `keep`, `job attachment add`/`remove`,
+`job remove`, `job checkpoint remove`, `target remove`, `target adopt --apply`)
+is refused under `--json` unless you add `--yes`, even at a terminal. Nothing is
+changed.
 
 These rules hold for every document:
 
@@ -269,6 +282,9 @@ These rules hold for every document:
   `start_with_all`, and `range_from`/`range_to` for a time range.
 - A verdict is the boolean `ok`, `false` exactly when the command exits
   non-zero. A row with a richer result says it under `outcome` beside `ok`.
+- A command that changes state says whether it was a dry run as the boolean
+  `dry_run`, whether `--dry-run` or a missing `--apply` made it one. What the
+  run did beside that (`applied`, a plan's `status: planned`) is its outcome.
 - Data the document carries, such as a `query`'s result or `job preview`'s
   sampled rows, keeps the data's own column names.
 - A time is ISO-8601 with an explicit offset and keeps every fractional digit.

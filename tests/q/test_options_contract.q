@@ -40,7 +40,7 @@
         bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:());o]}
 / The private helpers that resolve opts take it too, and are probed directly.
 .qt.qf.util.options_contract.probes[`.qf.mkt.stream_config]:{[o] .qf.mkt.stream_config o}
-.qt.qf.util.options_contract.probes[`.qf.exec.normalised_opts]:{[o] .qf.exec.normalised_opts o}
+.qt.qf.util.options_contract.probes[`.qf.exec.normalized_opts]:{[o] .qf.exec.normalized_opts o}
 .qt.qf.util.options_contract.probes[`.qf.exec.fill_probability_opts]:{[o] .qf.exec.fill_probability_opts o}
 .qt.qf.util.options_contract.probes[`.qf.exec.venue_quality_opts]:{[o] .qf.exec.venue_quality_opts[2026.09.15D12:00:00.000000000;0D00:00:01;o]}
 .qt.qf.util.options_contract.probes[`.qf.exec.run]:{[o] .qf.exec.run[.qt.qf.exec.allocation.mk_two_lots[];o]}

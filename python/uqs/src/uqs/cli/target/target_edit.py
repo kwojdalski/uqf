@@ -19,6 +19,7 @@ import typer
 
 from uqs.cli.common import completion, safety
 from uqs.cli.common.concepts import TargetArg
+from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, YesOpt, dry_run_note
 from uqs.cli.common.shared import _die, console
 from uqs.cli.target.target import DryRun, _change, _command, _done, target_app
@@ -117,11 +118,18 @@ def edit(
             return
 
 
+RemoveJson = json_opt(
+    '{"target", "path", "changed", "diff", "dry_run", "ok"} - changed false when the '
+    "target's table was not there to remove"
+)
+
+
 @target_app.command("remove", cls=ChangesState)
 def remove(
     name: TargetArg,
     dry_run: DryRun = False,
     yes: YesOpt = False,
+    as_json: RemoveJson = False,
 ) -> None:
     """Remove one target from deploy_targets.toml.
 
@@ -129,6 +137,8 @@ def remove(
     other line stays. `uqs target revert` brings it back.
 
     Shows the change and asks first; `--yes` does not ask."""
+    if as_json:
+        return _remove_json(name, dry_run, yes)
     if not dry_run and not yes:
         try:
             planned = target_changes.remove(
@@ -147,6 +157,19 @@ def remove(
         f"target {name} removed",
         dry_run,
     )
+
+
+def _remove_json(name: str, dry_run: bool, yes: bool) -> None:
+    """`target remove --json` (#3088 item 41): it never asks, so it needs --yes to remove."""
+    try:
+        if not dry_run:
+            safety.json_needs_yes(True, yes, "remove the target")
+        result = target_changes.remove(repo_root(), name, _command("remove", name), dry_run=dry_run)
+    except (DeployError, UqsError) as exc:
+        _die(UqsError(str(exc)))
+    entry = result.entry
+    emit({"target": name, "path": result.path, "changed": entry is not None,
+          "diff": entry["diff"] if entry else None, "dry_run": dry_run, "ok": True})  # fmt: skip
 
 
 def _not_a_table(text: str, name: str, path: Path) -> UqsError:

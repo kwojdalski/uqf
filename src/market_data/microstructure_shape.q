@@ -11,7 +11,7 @@
 / Private: vwmp_skew for a single row - execution.q's vwap over the level_ok levels among both sides' first n_levels (a rejected level used to be weighted, #2384)
 / minus the simple L0 mid, over the L0 spread. Null for a non-level_ok L0, or a locked/crossed L0 (spread <= 0): a division guard, not .qf.mkt.crossed_top's crossed test (a locked book is not crossed, #1176).
 / @private
-.qf.mkt.vwmp_skew_one:{[n_levels;bid_prices;bid_sizes;ask_prices;ask_sizes]
+.qf.mkt.vwmp_skew_one:{[bid_prices;bid_sizes;ask_prices;ask_sizes;n_levels]
     idx:til n_levels;
     bi:where .qf.mkt.level_ok[bid_prices idx;bid_sizes idx];
     ai:where .qf.mkt.level_ok[ask_prices idx;ask_sizes idx];
@@ -35,7 +35,7 @@
     result:n#0n;
     i:0;
     while[i<n;
-        result[i]:.qf.mkt.vwmp_skew_one[n_levels;bid_prices i;bid_sizes i;ask_prices i;ask_sizes i];
+        result[i]:.qf.mkt.vwmp_skew_one[bid_prices i;bid_sizes i;ask_prices i;ask_sizes i;n_levels];
         i+:1];
     result};
 

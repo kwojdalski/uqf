@@ -194,7 +194,7 @@
     "mids:select sym, time, mid:.qf.mkt.mid_price[bid_prices;ask_prices] from quotes;",
     "executed:([] sym:`EURUSD`AUDUSD; time:t0+0D00:00:00.5 0D00:00:01.2; side:1 -1;",
     "    trade_price:1.08506 0.65503; pip_factor:10000 10000);",
-    "markouts:.qf.exec.markout_at_horizons[executed;mids;0D00:00:01*0 1 2 3 5];",
+    "markouts:.qf.exec.markout_at_horizons[mids;executed;0D00:00:01*0 1 2 3 5];",
     "select sym, trade_time, horizon, trade_price, ref_price, markout_pips from markouts"
    ]
   },

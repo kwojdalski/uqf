@@ -13,8 +13,9 @@
 / @param rf foreign (base currency) decimal annual rate
 / @param t year fraction to the forward date
 / @return the outright forward rate
+/ @throws error naming fwd_simple when t is negative
 / @eg .qf.px.fwd_simple[1.10;0.05;0.02;1]  -> 1.132353
-.qf.px.fwd_simple:{[spot;rd;rf;t] spot*.qf.px.growth_simple[rd;t]%.qf.px.growth_simple[rf;t]};
+.qf.px.fwd_simple:{[spot;rd;rf;t] .qf.util.require_year_fraction[`fwd_simple;t]; spot*.qf.px.growth_simple[rd;t]%.qf.px.growth_simple[rf;t]};
 
 / Outright forward rate under continuous-compounding CIRP: F = S*exp((rd-rf)*t)
 / @param spot spot rate, BASE/QUOTE
@@ -22,16 +23,17 @@
 / @param rf foreign (base currency) decimal annual rate
 / @param t year fraction to the forward date
 / @return the outright forward rate
+/ @throws error naming fwd_cont when t is negative
 / @eg .qf.px.fwd_cont[1.10;0.05;0.02;1]  -> 1.1335
-.qf.px.fwd_cont:{[spot;rd;rf;t] spot*.qf.px.growth_cont[rd-rf;t]};
+.qf.px.fwd_cont:{[spot;rd;rf;t] .qf.util.require_year_fraction[`fwd_cont;t]; spot*.qf.px.growth_cont[rd-rf;t]};
 
 / Forward points = (F-S) scaled into pips.
-/ @param fwd outright forward rate
 / @param spot spot rate
+/ @param fwd outright forward rate
 / @param pip_factor 10000 for most pairs, 100 for JPY crosses
 / @return the forward points, in pips
-/ @eg .qf.px.fwd_points[1.132353;1.10;10000]  -> 323.53
-.qf.px.fwd_points:{[fwd;spot;pip_factor] pip_factor*(fwd-spot)};
+/ @eg .qf.px.fwd_points[1.10;1.132353;10000]  -> 323.53
+.qf.px.fwd_points:{[spot;fwd;pip_factor] pip_factor*(fwd-spot)};
 
 / Recover the outright from spot plus forward points.
 / @param spot spot rate
@@ -48,10 +50,12 @@
 / @param rd domestic (quote currency) decimal annual rate
 / @param t year fraction to the forward date
 / @return the implied foreign (base currency) decimal annual rate
+/ @throws error naming implied_foreign_rate when t is negative
 / @eg .qf.px.implied_foreign_rate[1.10;1.132353;0.05;1]  -> 0.01999995
 /   (0.02 to the eye; the residual is the rounding in the 1.132353 input,
 /   and documenting 0.02 overstated what the function returns)
 .qf.px.implied_foreign_rate:{[spot;fwd;rd;t]
+    .qf.util.require_year_fraction[`implied_foreign_rate;t];
     scaled_spot:spot*.qf.px.growth_simple[rd;t];
     ratio:scaled_spot%fwd;
     (ratio-1)%t};
@@ -63,9 +67,11 @@
 / @param rf foreign (base currency) decimal annual rate
 / @param t year fraction to the forward date
 / @return the implied domestic (quote currency) decimal annual rate
+/ @throws error naming implied_domestic_rate when t is negative
 / @eg .qf.px.implied_domestic_rate[1.10;1.132353;0.02;1]  -> 0.05000005
 /   (0.05 to the eye - same rounding residual as implied_foreign_rate)
 .qf.px.implied_domestic_rate:{[spot;fwd;rf;t]
+    .qf.util.require_year_fraction[`implied_domestic_rate;t];
     ratio:(fwd%spot)*.qf.px.growth_simple[rf;t];
     (ratio-1)%t};
 
@@ -365,7 +371,7 @@
         src_pf:pf out[w;`source_sym];
         tgt_pf:pf out[w;`sym];
         outright:.qf.px.points_to_outright'[old_spot;out[w;`fwd_points];src_pf];
-        out:.[out;(w;`fwd_points);:;.qf.px.fwd_points'[1%outright;1%old_spot;tgt_pf]]];
+        out:.[out;(w;`fwd_points);:;.qf.px.fwd_points'[1%old_spot;1%outright;tgt_pf]]];
     if[`spot in c; out:.[out;(w;`spot);:;1%old_spot]];
     out}
 

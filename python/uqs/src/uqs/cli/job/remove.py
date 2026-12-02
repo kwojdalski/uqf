@@ -9,12 +9,14 @@ regenerates, since the job graph and the man registry named the job.
 
 from __future__ import annotations
 
+import contextlib
 from typing import Annotated
 
 import typer
 
 from uqs.cli.common import safety
 from uqs.cli.common.concepts import job_arg
+from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, OverrideOpt, ReasonOpt, dry_run_note
 from uqs.cli.common.shared import JOB_AUTHORING_PANEL, _die, _paths, console, job_app, log
 from uqs.cli.job.regenerate import report_regeneration
@@ -23,6 +25,18 @@ from uqs.scaffold.remove import plan_removal
 from uqs.scaffold.remove_policy import EVEN_IF_EDITED
 
 _NameOpt = job_arg("The job, as uqs job new named it")
+RemoveJson = json_opt(
+    '{"job", "deletes", "edits", "notes", "references", "dry_run", "ok"} - what goes, '
+    "and the lines outside it that still name the job"
+)
+
+
+def _document(removal, dry_run: bool) -> dict:
+    """The removal as --json prints it (#3088 item 41)."""
+    return {"job": removal.name, "deletes": [str(p) for p in removal.deletes],
+            "edits": [str(p) for p in removal.rewrites], "notes": removal.notes,
+            "references": [r.render() for r in removal.references], "dry_run": dry_run,
+            "ok": True}  # fmt: skip
 
 
 @job_app.command(
@@ -46,6 +60,7 @@ def remove_job(
             "its source or its tables",
         ),
     ] = False,
+    as_json: RemoveJson = False,
 ) -> None:
     """Undo a scaffold: the job's files, its table, and every line uqs job new added.
 
@@ -75,7 +90,10 @@ def remove_job(
         removal = plan_removal(repo_root, name, force=force)
     except UqsError as exc:
         _die(exc)
-    console.print(removal.render())
+    if as_json and dry_run:
+        return emit(_document(removal, dry_run))
+    if not as_json:
+        console.print(removal.render())
     if dry_run:
         if strict and removal.references:
             console.print("[yellow]--strict would refuse: the lines above still name it[/]")
@@ -89,12 +107,16 @@ def remove_job(
             )
         )
     try:
+        safety.json_needs_yes(as_json, yes, "remove the job")
         safety.confirm("Remove these?", yes=yes)
     except UqsError as exc:
         _die(exc)
     removal.apply(repo_root)
-    console.print(f"\n[green]removed {removal.name}[/]")
-    if not report_regeneration(repo_root):
+    if not as_json:
+        console.print(f"\n[green]removed {removal.name}[/]")
+    with console.capture() if as_json else contextlib.nullcontext():
+        regenerated = report_regeneration(repo_root)
+    if not regenerated:
         # The removal is written, but what it left does not regenerate - a
         # tree that may no longer load must not read as success to a script (#2843).
         _die(
@@ -103,3 +125,5 @@ def remove_job(
                 "reported above, or restore the removed files from git"
             )
         )
+    if as_json:
+        emit(_document(removal, dry_run))

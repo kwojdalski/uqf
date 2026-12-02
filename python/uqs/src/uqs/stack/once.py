@@ -39,7 +39,7 @@ from uqs.generated import q_facts
 from uqs.model.declarations import read_declarations
 from uqs.model.pipeline import PipelineKind
 from uqs.model.registry import PIPELINES
-from uqs.paths import UqsError, UqsPaths, repo_root
+from uqs.paths import UqsError, UqsPaths, no_such, repo_root
 from uqs.stack import alive, runs
 
 #: The outcomes, as q names them, and the code each exits with.
@@ -71,11 +71,6 @@ class Outcome:
     code: int
     reason: str
     document: dict[str, Any]
-
-    @property
-    def ok(self) -> bool:
-        """Done and no work are both a unit that did what it was asked."""
-        return self.outcome in ("done", "no_work")
 
 
 def flags(timeout: float | None = None) -> list[str]:
@@ -136,8 +131,8 @@ def process_of(job: str) -> str:
             f"so run `uqs job run {job_processes()[job]} --once`"
         )
     raise UqsError(
-        f"{job} is not a job (`uqs job list` names them, e.g. {sorted(by_job)[0]}): "
-        "--once runs one unit of a job, and infrastructure such as the tickerplant, an RDB, "
+        no_such("job", job, f"`uqs job list` names them, e.g. {sorted(by_job)[0]}")
+        + ": --once runs one unit of a job, and infrastructure such as the tickerplant, an RDB, "
         "an HDB or the gateway has no unit to run"
     )
 
@@ -249,5 +244,7 @@ def as_document(procname: str, job: str, outcome: Outcome) -> dict[str, Any]:
         "rows": doc.get("rows", 0),
         "detail": doc.get("detail", ""),
         "exit_code": outcome.code,
-        "ok": outcome.ok,
+        # false exactly when the command exits non-zero, as in every document (#3088 item 34):
+        # no work is told from a unit that ran by `outcome`, not by `ok`
+        "ok": outcome.code == 0,
     }

@@ -50,16 +50,16 @@
 / presence summary of the references.
 / @param worker the worker's name
 / @param h the open handle, or 0Ni on the fixture
-/ @param from_ts inclusive lower bound
-/ @param to_ts exclusive upper bound
+/ @param range_from inclusive lower bound
+/ @param range_to exclusive upper bound
 / @return (`live or `fixture; the window), as .qetl.source.fetch_window
 / @private
-.qetl.job.bounded.batching.fetch_window:{[worker;h;from_ts;to_ts]
+.qetl.job.bounded.batching.fetch_window:{[worker;h;range_from;range_to]
     cfg:.qetl.job.bounded.def worker;
     spec:cfg`batching;
     $[(not (::)~spec) and .qetl.job.bounded.batching.by_source[worker;spec];
-        .qetl.source.fetch_window_via[cfg`source;h;from_ts;to_ts;(.qetl.source.batch_read cfg`source)`window];
-        .qetl.source.fetch_window[cfg`source;h;from_ts;to_ts]]}
+        .qetl.source.fetch_window_via[cfg`source;h;range_from;range_to;(.qetl.source.batch_read cfg`source)`window];
+        .qetl.source.fetch_window[cfg`source;h;range_from;range_to]]}
 
 / ------------------------------------------------------------- THE CACHE
 

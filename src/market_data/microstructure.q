@@ -192,8 +192,8 @@
 / rolling function needs. Named target_sym (not sym) to avoid colliding
 / with the `sym` column inside the qSQL where-clause below (a param named
 / the same as the column it's compared against would make the comparison
-/ compare the column to itself, always true) - forwards.q's leg_book_as_of
-/ hit this exact bug already and named around it the same way.
+/ compare the column to itself, always true). Every public caller passes it
+/ as `sym`, the library's name for the pair; only this helper renames it.
 / @throws error if quotes is missing a required column (see require_depth_quotes)
 / @private
 .qf.mkt.quotes_for_sym:{[fn_name;quotes;target_sym]
@@ -206,12 +206,12 @@
 / `prev`), so it's overridden explicitly - at `til 1&count`, index 0 only if
 / there is one; "f"$ keeps a sym with no quotes `float$() on PeachQ (#1047).
 / @param quotes table `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes
-/ @param target_sym the sym to compute velocity for
-/ @return a vector, one velocity value per quote row for target_sym, in time order
+/ @param sym the sym to compute velocity for
+/ @return a vector, one velocity value per quote row for sym, in time order
 / @throws error if quotes is missing a required column
 / @eg .qf.mkt.mid_price_velocity[quotes;`EURUSD]
-.qf.mkt.mid_price_velocity:{[quotes;target_sym]
-    sub:.qf.mkt.quotes_for_sym[`mid_price_velocity;quotes;target_sym];
+.qf.mkt.mid_price_velocity:{[quotes;sym]
+    sub:.qf.mkt.quotes_for_sym[`mid_price_velocity;quotes;sym];
     mids:.qf.mkt.mid_price[sub`bid_prices;sub`ask_prices];
     velocity:deltas mids;
     "f"$@[velocity;til 1&count velocity;:;0n]};
@@ -222,12 +222,12 @@
 / real_value-0n arithmetic already propagates null - no manual override
 / needed for either index here.
 / @param quotes table `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes
-/ @param target_sym the sym to compute acceleration for
-/ @return a vector, one acceleration value per quote row for target_sym, in time order
+/ @param sym the sym to compute acceleration for
+/ @return a vector, one acceleration value per quote row for sym, in time order
 / @throws error if quotes is missing a required column
 / @eg .qf.mkt.mid_price_acceleration[quotes;`EURUSD]
-.qf.mkt.mid_price_acceleration:{[quotes;target_sym]
-    "f"$deltas .qf.mkt.mid_price_velocity[quotes;target_sym]};
+.qf.mkt.mid_price_acceleration:{[quotes;sym]
+    "f"$deltas .qf.mkt.mid_price_velocity[quotes;sym]};
 
 / Private: how one side's queue at one level moved between rows, the one
 / rule every snapshot-to-snapshot book feature reads (#1032). `move` is 1
@@ -265,13 +265,13 @@
 / the prior queue sits untouched behind. Worsened: 1, it is gone. Index 0 is
 / 0n. For the raw size change, use `deltas level_at[...;0]`.
 / @param quotes table `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes
-/ @param target_sym the sym to compute depletion for
+/ @param sym the sym to compute depletion for
 / @param book_side `bid or `ask
-/ @return a vector, one depletion rate per quote row for target_sym, in time order
+/ @return a vector, one depletion rate per quote row for sym, in time order
 / @throws error if quotes is missing a required column, or book_side isn't `bid or `ask
 / @eg .qf.mkt.queue_depletion_rate[quotes;`EURUSD;`bid]
-.qf.mkt.queue_depletion_rate:{[quotes;target_sym;book_side]
-    sub:.qf.mkt.quotes_for_sym[`queue_depletion_rate;quotes;target_sym];
+.qf.mkt.queue_depletion_rate:{[quotes;sym;book_side]
+    sub:.qf.mkt.quotes_for_sym[`queue_depletion_rate;quotes;sym];
     if[not $[-11h=type book_side; book_side in `bid`ask; 0b];
         '"queue_depletion_rate: book_side must be `bid or `ask, got ",.Q.s1 book_side];
     tr:.qf.mkt.side_transition[sub;0;book_side];
@@ -290,12 +290,12 @@
 / without this override index 0 would silently pick a branch instead of
 / nulling. It is exactly ofi_multilevel at one level (#1032).
 / @param quotes table `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes
-/ @param target_sym the sym to compute OFI for
-/ @return a vector, one OFI value per quote row for target_sym, in time order
+/ @param sym the sym to compute OFI for
+/ @return a vector, one OFI value per quote row for sym, in time order
 / @throws error if quotes is missing a required column
 / @eg .qf.mkt.ofi[quotes;`EURUSD]
-.qf.mkt.ofi:{[quotes;target_sym]
-    sub:.qf.mkt.quotes_for_sym[`ofi;quotes;target_sym];
+.qf.mkt.ofi:{[quotes;sym]
+    sub:.qf.mkt.quotes_for_sym[`ofi;quotes;sym];
     raw:.qf.mkt.ofi_at_level[sub;0];
     "f"$@[raw;til 1&count raw;:;0n]};
 
@@ -310,13 +310,13 @@
 / disappear between rows (see ofi_at_level). Index 0 is forced to 0n
 / explicitly, same reason as plain ofi.
 / @param quotes table `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes
-/ @param target_sym the sym to compute multi-level OFI for
+/ @param sym the sym to compute multi-level OFI for
 / @param n_levels how many levels (0..n_levels-1) to sum OFI over
-/ @return a vector, one multi-level OFI value per quote row for target_sym, in time order
+/ @return a vector, one multi-level OFI value per quote row for sym, in time order
 / @throws error if quotes is missing a required column
 / @eg .qf.mkt.ofi_multilevel[quotes;`EURUSD;3]
-.qf.mkt.ofi_multilevel:{[quotes;target_sym;n_levels]
-    sub:.qf.mkt.quotes_for_sym[`ofi_multilevel;quotes;target_sym];
+.qf.mkt.ofi_multilevel:{[quotes;sym;n_levels]
+    sub:.qf.mkt.quotes_for_sym[`ofi_multilevel;quotes;sym];
     per_level:.qf.mkt.ofi_at_level[sub;] each til n_levels;
     raw:sum per_level;
     "f"$@[raw;til 1&count raw;:;0n]};
@@ -333,13 +333,13 @@
 / (kdb+'s builtin mavg, not hand-rolled) over window - >1 means the
 / spread is currently wider than its recent average.
 / @param quotes table `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes
-/ @param target_sym the sym to compute spread_ratio for
+/ @param sym the sym to compute spread_ratio for
 / @param window the moving-window size, in number of rows
-/ @return a vector, one spread_ratio value per quote row for target_sym, in time order
+/ @return a vector, one spread_ratio value per quote row for sym, in time order
 / @throws error if quotes is missing a required column
 / @eg .qf.mkt.spread_ratio[quotes;`EURUSD;5]
-.qf.mkt.spread_ratio:{[quotes;target_sym;window]
-    sub:.qf.mkt.quotes_for_sym[`spread_ratio;quotes;target_sym];
+.qf.mkt.spread_ratio:{[quotes;sym;window]
+    sub:.qf.mkt.quotes_for_sym[`spread_ratio;quotes;sym];
     spreads:.qf.mkt.spread_bps[sub`bid_prices;sub`ask_prices];
     spreads%mavg[window;spreads]};
 
@@ -348,12 +348,12 @@
 / nulls the first element of a timestamp vector, and timestamp-minus-null-
 / timestamp is already a null timespan - no manual override needed.
 / @param quotes table `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes
-/ @param target_sym the sym to compute inter-event time for
-/ @return a vector, one log(1+gap_seconds) value per quote row for target_sym, in time order
+/ @param sym the sym to compute inter-event time for
+/ @return a vector, one log(1+gap_seconds) value per quote row for sym, in time order
 / @throws error if quotes is missing a required column
 / @eg .qf.mkt.inter_event_time[quotes;`EURUSD]
-.qf.mkt.inter_event_time:{[quotes;target_sym]
-    sub:.qf.mkt.quotes_for_sym[`inter_event_time;quotes;target_sym];
+.qf.mkt.inter_event_time:{[quotes;sym]
+    sub:.qf.mkt.quotes_for_sym[`inter_event_time;quotes;sym];
     gaps_ns:"j"$sub[`time]-prev sub`time;
     gap_sec:1e-9*gaps_ns;
     log 1+gap_sec};
@@ -461,13 +461,13 @@
 / Row 0 has no return (no prior mid), so the first full window ends at
 / row `window`: every row before it, and a window with a null return, is null.
 / @param quotes table `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes
-/ @param target_sym the sym to compute for
+/ @param sym the sym to compute for
 / @param window the number of returns per window (positive)
-/ @return a vector, one variance per quote row for target_sym, in time order
+/ @return a vector, one variance per quote row for sym, in time order
 / @throws error if quotes is missing a required column
 / @eg .qf.mkt.rolling_return_variance[quotes;`EURUSD;3]
-.qf.mkt.rolling_return_variance:{[quotes;target_sym;window]
-    sub:.qf.mkt.quotes_for_sym[`rolling_return_variance;quotes;target_sym];
+.qf.mkt.rolling_return_variance:{[quotes;sym;window]
+    sub:.qf.mkt.quotes_for_sym[`rolling_return_variance;quotes;sym];
     log_mid:log .qf.mkt.mid_price[sub`bid_prices;sub`ask_prices];
     rets:{@[x;til 1&count x;:;0n]} deltas log_mid;
     n:count rets;

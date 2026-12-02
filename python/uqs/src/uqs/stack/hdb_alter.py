@@ -151,12 +151,13 @@ def declaration(schema_text: str, table: str | None, declared: set[str]) -> Iter
 
 @contextlib.contextmanager
 def write_lock(paths: UqsPaths, *, wait_s: int | str = 0, op: str = "uqs") -> Iterator[None]:
-    """Hold the runtime's HDB write lock while a change is written: the lock
-    uqf's own writers (a backfill, `uqs data migrate`) take. With `wait_s` 0 one
-    that is running refuses this; otherwise this waits for it up to `wait_s`
-    seconds, reporting the wait as it goes (#3076). `op` is recorded as the
-    holder's operation. TorQ's own end of day takes it too, in a stack uqs runs
-    (uqs_hdb_fence.q, #3076)."""
+    """Hold the runtime's HDB root exclusively while a change is written: the hold
+    `uqs data migrate` and the end of day take, after the end of every live claim
+    of a backfill or a compression. With `wait_s` 0 a writer that is running
+    refuses this; otherwise this waits for it up to `wait_s` seconds, reporting
+    the wait as it goes (#3076). `op` is recorded as the holder's operation.
+    TorQ's own end of day takes it too, in a stack uqs runs (uqs_hdb_fence.q,
+    #3076)."""
     env = with_interpreter(paths)
     q = q_interpreter(env)
     if q is None:

@@ -192,3 +192,82 @@ def test_attachment_remove_kill_reaches_the_publishers_stop(monkeypatch):
     publisher.UqsPublisher(default_paths(), kill=True).stop(att)
     publisher.UqsPublisher(default_paths()).stop(att)
     assert seen == [True, False]
+
+
+# ------------------------------------------------- --json on every stop (#3088 item 41)
+
+
+@pytest.mark.parametrize("path", STOPPERS, ids=" ".join)
+def test_every_stop_command_takes_json(path):
+    """`stop`, `connector stop` and `job runs stop` printed text only, so uqs-mcp got
+    no document back from them while their siblings printed one."""
+    assert "--json" in _options(*path)
+
+
+def _stack_stop(monkeypatch, survives: bool):
+    from uqs.cli.fleet import lifecycle
+    from uqs.process_stop import Stopped
+    from uqs.stack import stopping
+
+    monkeypatch.setattr(lifecycle, "_reject_unknown", lambda names: None)
+    gone = stopping.ProcessStopped("rdb1", Stopped(pid=7, gone=not survives))
+    monkeypatch.setattr(stopping, "stop_stack", lambda *a, **k: (["feed1"], [gone], []))
+
+
+@pytest.mark.parametrize(("survives", "code"), [(False, 0), (True, 1)])
+def test_stop_json_is_one_document_whose_ok_tracks_the_exit(monkeypatch, survives, code):
+    import json
+
+    _stack_stop(monkeypatch, survives)
+    result = runner.invoke(cli.app, ["stop", "rdb1", "feed1", "--json"])
+    doc = json.loads(result.stdout)
+    assert result.exit_code == code and doc["ok"] is (code == 0), result.output
+    outcome = "still running" if survives else "stopped"
+    assert doc["stopped"] == [{"process": "rdb1", "pid": 7, "outcome": outcome}]
+    assert doc["not_running"] == ["feed1"] and doc["dry_run"] is False
+
+
+def test_connector_stop_json_is_one_document(monkeypatch):
+    import json
+
+    monkeypatch.setattr(crypto, "stop_crypto_recorder", lambda paths, kill=False: None)
+    result = runner.invoke(cli.app, ["connector", "stop", "crypto", "--json"])
+    doc = json.loads(result.stdout)
+    assert result.exit_code == 0, result.output
+    assert (doc["connector"], doc["action"], doc["running"], doc["ok"]) == (
+        "crypto", "stop", False, True,
+    )  # fmt: skip
+
+
+def test_connector_stop_dry_run_json_says_whether_it_runs(monkeypatch):
+    import json
+
+    monkeypatch.setattr(crypto, "crypto_recorder_status", lambda paths: {"running": "True"})
+    result = runner.invoke(cli.app, ["connector", "stop", "crypto", "--dry-run", "--json"])
+    doc = json.loads(result.stdout)
+    assert (doc["dry_run"], doc["running"], doc["message"]) == (True, True, "would stop crypto")
+
+
+def test_connector_start_and_restart_json_name_the_pid(monkeypatch):
+    import json
+
+    monkeypatch.setattr(crypto, "crypto_recorder_status", lambda paths: {"running": "False"})
+    monkeypatch.setattr(crypto, "start_crypto_recorder", lambda *a, **k: 4242)
+    for verb in ("start", "restart"):
+        result = runner.invoke(cli.app, ["connector", verb, "crypto", "--json"])
+        assert result.exit_code == 0, result.output
+        doc = json.loads(result.stdout)
+        assert (doc["action"], doc["pid"], doc["running"], doc["ok"]) == (verb, 4242, True, True)
+
+
+def test_connector_logs_with_nothing_written_yet_is_empty_not_refused(monkeypatch, tmp_path):
+    """#3088 item 35: exit 1 for a connector never started, where `uqs logs` exits 0."""
+    import json
+
+    monkeypatch.setattr(
+        crypto, "crypto_recorder_status", lambda paths: {"log": str(tmp_path / "none.log")}
+    )
+    result = runner.invoke(cli.app, ["connector", "logs", "crypto", "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["lines"] == []
+    assert runner.invoke(cli.app, ["connector", "logs", "crypto", "-f"]).exit_code == 1

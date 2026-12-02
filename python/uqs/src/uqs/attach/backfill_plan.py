@@ -27,6 +27,7 @@ from uqs.attach.remote import Ipc
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import backfill as stack_backfill
+from uqs.stack.hdb_lock_path import write_lock
 
 
 def partitions_on_disk(dest: Destination, dates: list[date]) -> list[dict[str, Any]]:
@@ -166,7 +167,7 @@ def build_plan(
         "overrides": overrides_of(waived, coordination),
         "beside_the_root": {
             "staging": f"{dest.hdb_dir}.staging",
-            "write_lock": f"{dest.hdb_dir}.write.lock",
+            "write_lock": str(write_lock(dest.hdb_dir)),
         },
         "reload_targets": [
             {"process": r.procname, "host": r.host, "port": r.port}

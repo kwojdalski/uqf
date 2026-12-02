@@ -208,7 +208,7 @@
     row:.qf.exec.bench_row[`$label;name];
     if[not .Q.qt t; '(label,": t must be a table")];
     .qf.util.require_cols[`$label;`t;t;.qf.exec.bench_trade_floor];
-    .qf.exec.require_sides[`$label;t`side];
+    .qf.util.require_sides[`$label;t`side];
     .qf.exec.bench_check_levels[label;name;row;t];
     held:$[(::)~m; ()!(); m];
     inputs:1_ key .qf.exec.bench_inputs;

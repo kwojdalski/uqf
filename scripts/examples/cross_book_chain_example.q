@@ -105,8 +105,8 @@ orient:.qf.mkt.ccy_orient_chain[chain_syms];
 .qetl.log.ch.info[`lifecycle;"orient - chain resolves to ",.Q.s1[orient`cross_sym],", invert flags per leg ",.Q.s1[orient`inverts];enlist[`example]!enlist `cross_book_chain];
 show orient;
 
-.qetl.log.ch.dbg[`lifecycle;"running: .qf.mkt.leg_book_as_of[quotes;as_of;] each chain_syms";enlist[`example]!enlist `cross_book_chain];
-chain_books:.qf.mkt.leg_book_as_of[quotes;as_of;] each chain_syms;
+.qetl.log.ch.dbg[`lifecycle;"running: .qf.mkt.leg_book_as_of[quotes;;as_of] each chain_syms";enlist[`example]!enlist `cross_book_chain];
+chain_books:.qf.mkt.leg_book_as_of[quotes;;as_of] each chain_syms;
 .qetl.log.ch.dbg[`lifecycle;"running: .qf.mkt.cross_book_chain_at_sizes[chain_syms;chain_books;sizes;`bid`ask`mid]";enlist[`example]!enlist `cross_book_chain];
 manual_audpln_book:.qf.mkt.cross_book_chain_at_sizes[chain_syms;chain_books;sizes;`bid`ask`mid];
 .qetl.log.ch.info[`lifecycle;"manual_audpln_book - same result, built leg by leg instead of via cross_book_at:";enlist[`example]!enlist `cross_book_chain];

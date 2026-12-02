@@ -186,11 +186,12 @@ Soak = Annotated[
 def config_options(params: dict) -> dict:
     """`deploy push`'s parameters as make_config takes them (#1857): `live`
     refuses a fixture (the option is `--fixture/--live`), a server path is
-    text, and `--register` and `--json` are choices about this machine, not
+    text, and `--register`, `--json` and `--yes` are choices about this machine, not
     the push."""
     options = dict(params)
     options.pop("register", None)
     options.pop("as_json", None)
+    options.pop("yes", None)
     options["live"] = not options.pop("fixture")
     for name in ("odbc_home", "q_home"):
         options[name] = None if options[name] is None else str(options[name])

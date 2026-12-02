@@ -41,3 +41,9 @@
     .qunit.assertEquals[.qf.px.simple_to_cont[0.05;0f];0.05;"simple_to_cont at t=0"];
     .qunit.assertEquals[.qf.px.cont_to_simple[0.05;0f];0.05;"cont_to_simple at t=0"];
     .qt.support.assertApprox[.qf.px.simple_to_cont[0.05 0.05;0 1f];0.05 0.04879016;1e-7;"vector t mixing 0 and 1"]};
+
+/ #3088 item 9: a negative t priced silently in the discount factors.
+.qt.qf.px.rates.test_discount_factors_refuse_a_negative_year_fraction:{[t]
+    .qunit.assertThrows[.qf.px.df_simple[0.05;];-1f;"df_simple: t must be >= 0";"simple discount factor, negative t"];
+    .qunit.assertThrows[.qf.px.df_cont[0.05;];-1f;"df_cont: t must be >= 0";"continuous discount factor, negative t"];
+    .qt.support.assertApprox[.qf.px.df_simple[0.05;1];0.952381;1e-6;"a positive t still discounts"]};

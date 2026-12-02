@@ -116,6 +116,29 @@ def test_terminal_only_options_are_never_offered():
     assert "expr" in TOOLS["uqs_query"].input_schema["required"], "a session needs a terminal"
 
 
+@pytest.mark.parametrize(
+    ("tool", "param"),
+    [("uqs_start", "level"), ("uqs_restart", "level"), ("uqs_job_backfill", "level"),
+     ("uqs_job_attachment_add", "level"), ("uqs_status", "every"), ("uqs_schema", "every")],
+)  # fmt: skip
+def test_an_option_that_acts_only_on_a_withheld_one_is_withheld(tool, param):
+    """#3088 item 33: `level` filters only the --follow stream, and the CLI refuses it
+    without --follow, so every call that set it failed; `every` re-reads only -i's browser."""
+    assert param not in TOOLS[tool].input_schema["properties"]
+
+
+@pytest.mark.parametrize("argv", [["status", "--every", "5"], ["schema", "--every", "5"]])
+def test_every_without_interactive_is_a_usage_error(argv, monkeypatch):
+    from test_attach_backfill_follow import _errors
+    from typer.testing import CliRunner
+
+    from uqs import cli
+
+    said = _errors(monkeypatch)
+    result = CliRunner().invoke(cli.app, argv)
+    assert result.exit_code == 2 and said == ["--every needs -i: it re-reads the browser -i opens"]
+
+
 def test_every_parameter_a_term_names_has_the_terms_type_and_no_retired_spelling():
     """cli/common/vocabulary.py's TERMS, directly: `base_port` is an integer wherever
     it is taken, and no tool takes a spelling a term retired unless it is
@@ -292,6 +315,16 @@ def test_a_documents_nonzero_exit_is_kept_beside_it(monkeypatch):
     assert done.structured_content == {"outcome": "no_work", "exit_code": 6}
 
 
+@pytest.mark.parametrize("code", [3, 4, 5, 6])
+def test_an_outcome_code_whose_ok_is_false_is_an_answer_not_an_error(monkeypatch, code):
+    """#3088 item 34: `ok` is false at every non-zero exit; 3-6 still report how it ended."""
+    doc = '{"ok": false, "outcome": "no_work"}'
+    monkeypatch.setattr(mcp_server, "RUN", lambda _a: mcp_server.Ran(code, doc, ""))
+    done = call("uqs_job_run", job="x", once=True)
+    assert not done.is_error
+    assert done.structured_content == {"ok": False, "outcome": "no_work", "exit_code": code}
+
+
 def test_a_refusal_with_details_comes_back_whole(monkeypatch):
     doc = '{"ok": false, "error": "refused", "findings": [{"code": "active_date"}]}'
     monkeypatch.setattr(mcp_server, "RUN", lambda _a: mcp_server.Ran(1, doc, ""))
@@ -300,8 +333,8 @@ def test_a_refusal_with_details_comes_back_whole(monkeypatch):
 
 
 def test_a_command_without_json_answers_with_what_it_printed(monkeypatch):
-    monkeypatch.setattr(mcp_server, "RUN", lambda _a: mcp_server.Ran(0, "stopped rdb1\n", ""))
-    assert call("uqs_stop", procs=["rdb1"]).structured_content == {"output": "stopped rdb1"}
+    monkeypatch.setattr(mcp_server, "RUN", lambda _a: mcp_server.Ran(0, "removed e1\n", ""))
+    assert call("uqs_cron_remove", entry="e1").structured_content == {"output": "removed e1"}
 
 
 @pytest.mark.parametrize("tool", sorted(TOOLS))

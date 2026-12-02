@@ -111,6 +111,25 @@ system "l scripts/jobs/attached_lib.q";
         "both refused under the lock: the fence had begun by the time they held it"];
     .qunit.assertEquals[.qt.qetl.hdb_scoped.fingerprint[root];before;"and nothing was written"]};
 
+/ The scoped writer claims its own table, as the unscoped one does (#3106), not the whole root.
+.qt.qetl.hdb_scoped.test_a_write_claims_its_table_and_is_held_off_only_by_a_claim_on_it:{[t]
+    root:.qt.qetl.hdb_scoped.native[];
+    other:"J"$first system"ps -o ppid= -p ",string .z.i;
+    m:.qetl.io.hdb_scoped[root;`time;.qt.qetl.hdb_scoped.bounds[]];
+    / a compression of another table, mid-partition, and a backfill of a third: neither holds the write off
+    a:.qetl.io.claim_take[root;`$("other/2026.01.02";"quote/*");0D;other];
+    .qetl.io.write[m;`iodeals;.qt.qetl.hdb_scoped.batch[]];
+    .qetl.io.claim_give a;
+    .qunit.assertEquals[count get ` sv .Q.par[root;2026.01.02;`iodeals],`sym;4;"the write went ahead beside claims on other tables"];
+    / a claim on its own table does
+    b:.qetl.io.claim_take[root;`$"iodeals/2026.01.02";0D;other];
+    saved:.qetl.io.hdb_lock_wait;
+    .qetl.io.hdb_lock_wait:0D00:00:00.2;
+    got:@[{.qetl.io.write[x;`iodeals;.qt.qetl.hdb_scoped.batch[]]};m;{x}];
+    .qetl.io.hdb_lock_wait:saved;
+    .qetl.io.claim_give b;
+    .qunit.assertTrue[(10h=type got) and got like "hdb claim: could not claim iodeals/*";"a claim on the table's partition holds it off, refused naming the table"]};
+
 / A waived end-of-day fence (#1828): the launcher passes -deadline 0Wp, which no .z.p passes. The
 / write the deadline above refuses goes through; max_date still refuses, because completed history
 / is never waived.

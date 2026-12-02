@@ -14,6 +14,13 @@
 /                      after every backfill write and compression in flight has ended, with none started
 /                      until it is done - so the reload never maps a partition a writer is part-way
 /                      through, and its merge's .Q.en has the sym file to itself.
+/   .wdb.inittable    the empty table a day's partition starts with, written with .Q.en against the HDB's sym
+/                      file (start up, and the idbreload that follows end of day): the sym mutex, as a savedown.
+/   .wdb.idbreload    the end-of-day tail that tells the WDB (sync, from the sort process) to initialise the next
+/                      day's tables and the IDBs to roll over. It is NOT run inside the hold: the WDB may be
+/                      blocked in a savedown waiting on the sym mutex, in a wait that serves no IPC, so a sync call
+/                      to it from inside the hold is a deadlock that lasts the whole fence wait. The wrapper
+/                      records its call while end of day is held and runs it once the hold is given up.
 / .
 / END OF DAY DOES NOT FAIL FOR WAITING. Both wait up to .qtorq.fence.wait (six hours), reporting the wait as
 / every lock wait is reported (lock_wait.q), where a uqf writer gives up after .qetl.io.hdb_lock_wait and is
@@ -24,7 +31,7 @@
 / python/uqs/src/uqs/stack/procs.py), with the coordinator's files before it. The sort workers run inside
 / sort1's hold and take nothing.
 
-if[not all `exclusively`sym_locked_for in key `.qetl.io;
+if[not all `locked_within`sym_locked_within in key `.qetl.io;
     '"uqs_hdb_fence: load src/etl/core/backfill_state.q, lock_wait.q, io_hdb.q and io_hdb_claims.q before this file"];
 
 / How long end of day, and a savedown, wait for uqf's maintenance before they fail, loudly. Long: a
@@ -34,6 +41,12 @@ if[not all `exclusively`sym_locked_for in key `.qetl.io;
 / The vendored functions, kept; the wrappers below run them inside the coordinator.
 if[not `uqs_savetables in key `.wdb; .wdb.uqs_savetables:.wdb.savetables];
 if[not `uqs_endofdaysort in key `.wdb; .wdb.uqs_endofdaysort:.wdb.endofdaysort];
+if[not `uqs_inittable in key `.wdb; .wdb.uqs_inittable:.wdb.inittable];
+if[not `uqs_idbreload in key `.wdb; .wdb.uqs_idbreload:.wdb.idbreload];
+
+/ Whether end of day is inside its hold, and the idbreload partitions it asked for meanwhile.
+.qtorq.fence.defer:0b
+.qtorq.fence.deferred:()
 
 / The HDB root this process saves into, as a file symbol.
 / @return the root
@@ -45,9 +58,20 @@ if[not `uqs_endofdaysort in key `.wdb; .wdb.uqs_endofdaysort:.wdb.endofdaysort];
 / @param forcesave whether to save whatever the row count
 / @param tablename the table
 .wdb.savetables:{[dir;pt;forcesave;tablename]
-    .qetl.io.sym_locked_for[.qtorq.fence.root[];.qtorq.fence.wait;.wdb.uqs_savetables;(dir;pt;forcesave;tablename)]}
+    .qetl.io.sym_locked_within[.qtorq.fence.root[];.qtorq.fence.wait;.wdb.uqs_savetables;(dir;pt;forcesave;tablename)]}
 
-/ TorQ's .wdb.endofdaysort, holding the HDB root exclusively.
+/ TorQ's .wdb.inittable, holding the HDB's sym mutex: its .Q.en enumerates against the sym file.
+/ @param t the table
+/ @param pt the partition
+.wdb.inittable:{[t;pt]
+    .qetl.io.sym_locked_within[.qtorq.fence.root[];.qtorq.fence.wait;.wdb.uqs_inittable;(t;pt)]}
+
+/ TorQ's .wdb.idbreload: run at once outside end of day's hold, recorded for after it inside.
+/ @param pt the partition to initialise
+.wdb.idbreload:{[pt]
+    $[.qtorq.fence.defer; .qtorq.fence.deferred,:enlist pt; .wdb.uqs_idbreload pt];}
+
+/ TorQ's .wdb.endofdaysort, holding the HDB root exclusively; its idbreload runs after the hold is given up.
 / @param dir the WDB's directory
 / @param pt the partition
 / @param tablist the tables
@@ -56,5 +80,13 @@ if[not `uqs_endofdaysort in key `.wdb; .wdb.uqs_endofdaysort:.wdb.endofdaysort];
 / @param hdbsettings as TorQ's; its hdbdir is the root held
 / @param mergemethod as TorQ's
 .wdb.endofdaysort:{[dir;pt;tablist;writedownmode;mergelimits;hdbsettings;mergemethod]
-    .qetl.io.exclusively[hdbsettings`hdbdir;.qtorq.fence.wait;.wdb.uqs_endofdaysort;
-        (dir;pt;tablist;writedownmode;mergelimits;hdbsettings;mergemethod)]}
+    .qtorq.fence.deferred:();
+    .qtorq.fence.defer:1b;
+    r:@[{(1b;.qetl.io.locked_within[x 0;.qtorq.fence.wait;.wdb.uqs_endofdaysort;x 1])};
+        (hdbsettings`hdbdir;(dir;pt;tablist;writedownmode;mergelimits;hdbsettings;mergemethod));{(0b;x)}];
+    .qtorq.fence.defer:0b;
+    d:.qtorq.fence.deferred;
+    .qtorq.fence.deferred:();
+    if[not first r; 'last r];
+    .wdb.uqs_idbreload each d;
+    last r}

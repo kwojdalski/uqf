@@ -100,6 +100,18 @@
     .qunit.assertThrows[.qetl.io.claimed[r;(`$"trade/*");{'"deliberate"};];enlist 1;"deliberate";"the function's error"];
     .qunit.assertEquals[count .qetl.io.claim_entries .qetl.io.hdb_claims r;0;"and nothing is left claimed"]};
 
+.qt.qetl.io.claims.test_claimed_within_waits_as_long_as_it_is_told:{[t]
+    .qt.qetl.io.claims.clear[];
+    r:.qt.qetl.io.claims.root;
+    a:.qetl.io.claim_take[r;(`$"trade/2026.01.02");0D;.qt.qetl.io.claims.other[]];
+    t0:.z.p;
+    got:@[.qetl.io.claimed_within[r;`$"trade/*";0D00:00:00.3;{x};];1;{x}];
+    .qunit.assertTrue[0<count got ss "within 0D00:00:00.300000000";"refused after the wait it was given, not the writers' ten minutes"];
+    .qunit.assertTrue[(.z.p-t0)<0D00:00:05;"and no longer"];
+    .qetl.io.claim_give a;
+    .qunit.assertEquals[.qetl.io.claimed_within[r;`$"trade/*";0D;{x+1};enlist 1];2;"free, it runs the function"];
+    .qunit.assertEquals[count .qetl.io.claim_entries .qetl.io.hdb_claims r;0;"and gives its claim up"]};
+
 / --- exclusive holds -------------------------------------------------------------------------------------
 
 .qt.qetl.io.claims.test_an_exclusive_take_waits_for_live_claims_and_keeps_new_ones_out:{[t]
@@ -113,7 +125,7 @@
     .qunit.assertTrue[()~key hsym `$.qetl.io.hdb_lock r;"which gives the root lock back when it gives up"];
     .qetl.io.claim_give a;
     g:.qetl.io.exclusive_take[r;0D;.z.i];
-    .qunit.assertThrows[.qetl.io.claim_take[r;;0D;other];(`$"quote/2026.01.02");"*could not take the lock*";
+    .qunit.assertThrows[.qetl.io.claim_take[r;;0D;other];(`$"quote/2026.01.02");"hdb root lock: could not take the lock at*";
         "while it is held, no claim of anyone else is made"];
     .qunit.assertTrue[not ()~key hsym `$.qetl.io.hdb_sym_lock r;"and the sym mutex is held too, for TorQ's savedowns take no claim"];
     .qunit.assertTrue[.qetl.io.exclusive_give[r;.z.i];"giving it up"];
@@ -125,7 +137,8 @@
     p:.qetl.io.hdb_sym_lock r;
     .qetl.job.bounded.state.take_lock_at[p;0D;.qt.qetl.io.claims.other[]];
     got:@[.qetl.io.exclusive_take[r;;.z.i];0D00:00:00.2;{x}];
-    .qunit.assertTrue[got like "with_file_lock: could not take the lock at*";"a WDB mid-savedown holds an exclusive take off"];
+    .qunit.assertTrue[got like "hdb sym mutex: could not take*";"a WDB mid-savedown holds an exclusive take off, the refusal naming the sym mutex"];
+    .qunit.assertTrue[0<count got ss "within 0D00:00:00.200000000 (shared with the root lock and the claims) - held by pid ";"and the whole wait, not what was left of it"];
     .qunit.assertTrue[()~key hsym `$.qetl.io.hdb_lock r;"which gives the root lock back when it gives up"];
     .qetl.job.bounded.state.rm_lock p};
 
@@ -145,6 +158,42 @@
     .qunit.assertThrows[.qetl.io.locked[r;{'"deliberate"};];enlist 1;"deliberate";"the function's error"];
     .qunit.assertTrue[()~key hsym `$.qetl.io.hdb_lock r;"and the root lock is given back"];
     .qunit.assertEquals[.qetl.io.holding;`symbol$();"and nothing is recorded as held"]};
+
+/ --- what each refusal calls its lock (#3106) -------------------------------------------------------
+
+.qt.qetl.io.claims.test_each_kind_of_lock_names_itself_in_its_refusal:{[t]
+    .qt.qetl.io.claims.clear[];
+    r:.qt.qetl.io.claims.root;
+    other:.qt.qetl.io.claims.other[];
+    k:.qetl.job.bounded.state.lock_kind;
+    .qunit.assertEquals[(k .qetl.io.hdb_lock r;k .qetl.io.hdb_sym_lock r;k "/tmp/etl_coverage.lock");("hdb root lock";"hdb sym mutex";"ledger lock");"the coordinator's paths and any other"];
+    / each taken by a live holder, then asked for with no wait
+    ledger:(first system"pwd"),"/build/test-claims/kind_probe.lock";
+    {.qetl.job.bounded.state.take_lock_at[x;0D;y]}[;other] each (.qetl.io.hdb_lock r;.qetl.io.hdb_sym_lock r;ledger);
+    refused:{@[{.qetl.job.bounded.state.take_lock_at[x;0D;.z.i]; ""};x;{x}]} each (.qetl.io.hdb_lock r;.qetl.io.hdb_sym_lock r;ledger);
+    .qetl.job.bounded.state.rm_lock each (.qetl.io.hdb_lock r;.qetl.io.hdb_sym_lock r;ledger);
+    .qunit.assertEquals[{x like y} ' [refused;("hdb root lock: could not take the lock at*";"hdb sym mutex: could not take the lock at*";"ledger lock: could not take the lock at*")];111b;"the root lock, the sym mutex and a ledger's mutex each say which they are"];
+    / and a claim's own refusal, a third thing
+    a:.qetl.io.claim_take[r;(`$"trade/2026.01.02");0D;other];
+    got:@[.qetl.io.exclusive_take[r;;.z.i];0D;{x}];
+    .qetl.io.claim_give a;
+    .qunit.assertTrue[got like "hdb claim: could not take*";"a live claim in the way of an exclusive take says so"]};
+
+/ --- the claim gate is given back by its own taker only (#3106) -----------------------------------------
+
+.qt.qetl.io.claims.test_a_gate_is_given_back_only_by_the_process_that_took_it:{[t]
+    .qt.qetl.io.claims.clear[];
+    r:.qt.qetl.io.claims.root;
+    g:.qetl.io.hdb_lock r;
+    / a take slow enough to be broken as stale: another live process has the root lock now
+    .qetl.job.bounded.state.take_lock_at[g;0D;.qt.qetl.io.claims.other[]];
+    .qetl.io.gate_give[g;.z.i];
+    .qunit.assertTrue[not ()~key hsym `$g;"another process's root lock is left in place"];
+    .qetl.job.bounded.state.rm_lock g;
+    .qunit.assertEquals[.qetl.io.gate_give[g;.z.i];0b;"a gate already gone is not an error"];
+    .qetl.job.bounded.state.take_lock_at[g;0D;.z.i];
+    .qunit.assertEquals[.qetl.io.gate_give[g;.z.i];1b;"its own is removed"];
+    .qunit.assertTrue[()~key hsym `$g;"leaving nothing"]};
 
 / --- the writer and compression -------------------------------------------------------------------------
 
@@ -184,7 +233,7 @@
     m:.qetl.io.hdb[r;`deal_time];
     got:.[m`write;(`otrades;([] deal_time:enlist 2026.01.02D12:00:00; sym:`D; px:enlist 4f));{x}];
     .qetl.io.hdb_lock_wait:saved;
-    .qunit.assertTrue[(got like "with_file_lock: could not take the lock at*") and 0<count got ss ".write.sym";"the sym file is enumerated against by one writer at a time"];
+    .qunit.assertTrue[(got like "hdb sym mutex: could not take the lock at*") and 0<count got ss ".write.sym";"the sym file is enumerated against by one writer at a time"];
     .qunit.assertTrue[()~key hsym `$(1_string r),"/2026.01.02/otrades";"and nothing of the table was written"];
     .qunit.assertEquals[count .qetl.io.claim_entries .qetl.io.hdb_claims r;0;"and its claim was given up"];
     .qetl.job.bounded.state.rm_lock p};

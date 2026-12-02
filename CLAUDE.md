@@ -63,7 +63,7 @@ Use US spelling in everything you write here, including code, names, columns,
 flags, JSON keys, messages, docs and commit text: `normalize`, `realized`,
 `initialize`, `optimize`, `behavior`, `color`, `center`, `license`. A user
 guesses an API name by its sibling. `.qf.port.unrealized_pnl` beside
-`.qf.exec.unrealised` makes one of them unfindable. When you touch older British
+`.qf.exec.unrealized` makes one of them unfindable. When you touch older British
 spelling, fix it. For a public name, that is a rename with its call sites.
 
 ## Each check runs in one place

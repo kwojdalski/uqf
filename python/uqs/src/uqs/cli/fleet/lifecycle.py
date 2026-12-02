@@ -20,6 +20,7 @@ import typer
 
 from uqs.attach import live as _registers_live_check  # noqa: F401 - the start gate's (#1651)
 from uqs.cli.common import completion, vocabulary
+from uqs.cli.common.json_out import emit
 from uqs.cli.common.safety import ChangesState, Effect, OverrideOpt, ReasonOpt, dry_run_note, marked
 from uqs.cli.common.shared import (
     PASS_THROUGH,
@@ -37,7 +38,7 @@ from uqs.cli.fleet import launch_options, start_follow, start_json, start_warnin
 from uqs.cli.fleet.launch_options import FollowOpt, LevelOpt, StopOnExitOpt, TraceOpt
 from uqs.cli.fleet.start_override_opts import parsed as _overrides
 from uqs.cli.fleet.start_warnings import running as _running
-from uqs.cli.fleet.stop_options import KillOpt
+from uqs.cli.fleet.stop_options import KillOpt, StopJson, stop_document
 from uqs.model import profiles
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import procs as procs_model
@@ -329,6 +330,7 @@ def stop(
         bool,
         typer.Option("--dry-run", "-n", help="Name what would be stopped; stop nothing"),
     ] = False,
+    as_json: StopJson = False,
 ) -> None:
     """Stop every running process of the stack (or specific process name(s), or a profile's).
 
@@ -344,10 +346,17 @@ def stop(
             wanted = stopping.would_stop(_paths(), names, port)
         except UqsError as exc:
             _die(exc)
+        if as_json:
+            return emit({"dry_run": True, "would_stop": wanted, "ok": True})
         how = "stop, SIGKILL if need be" if kill else "stop"
         console.print(f"would {how}: {' '.join(wanted)}", markup=False)
         console.print(dry_run_note())
         return
+    if as_json:
+        try:
+            raise typer.Exit(code=stop_document(_paths(), names, port, kill))
+        except UqsError as exc:
+            _die(exc)
     _run_streaming(runtime.stop, names, base_port=port, kill=kill)
 
 

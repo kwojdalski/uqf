@@ -60,23 +60,23 @@
     if[st[`pages]>=.qetl.verify.max_pages; st[`done]:1b; st[`limited]:1b];
     st}
 
-/ Walk a polling job over [from_ts; to_ts) from a temporary cursor, keeping what its
+/ Walk a polling job over [range_from; range_to) from a temporary cursor, keeping what its
 / normalize returns for `dataset`. The saved cursor is not read and nothing is saved;
 / the job's `close` runs either way.
 / @param job the streaming job
 / @param dataset the table whose rows are kept
-/ @param from_ts the window's first instant, a timestamp
-/ @param to_ts the instant after its last, a timestamp after from_ts
+/ @param range_from the window's first instant, a timestamp
+/ @param range_to the instant after its last, a timestamp after range_from
 / @return a capture result: rows, fetched, windows (pages walked), failures (the plant's
 /   own contract messages and a cursor that does not advance), live, basis, limited
 / @throws error when the job is not a polling feed, or its fetch, normalize or next_cursor throws
 / @eg count .qetl.verify.capture_stream[`demo_deals_feed;`demo_deals;2026.09.11D00:00:00.000000000;2026.09.13D00:00:00.000000000]`rows  ->  2
-.qetl.verify.capture_stream:{[job;dataset;from_ts;to_ts]
+.qetl.verify.capture_stream:{[job;dataset;range_from;range_to]
     d:.qetl.job.stream.def job;
     if[not `poll in key d; '"capture: ",string[job]," declares no poll - its on_timer is one function that publishes; declare poll to verify it"];
     p:d`poll;
     ops:.qetl.job.stream.cursor_ops job;
-    window:.qetl.job.stream.recent_window[job;(from_ts;to_ts)];
+    window:.qetl.job.stream.recent_window[job;(range_from;range_to)];
     st:`cursor`rows`fetched`pages`failures`done`limited!(window`start_cursor;();0;0;();0b;0b);
     end:.[{[job;dataset;p;ops;window;st] while[not st`done; st:.qetl.verify.stream_step[job;dataset;p;ops;window;st]]; st};
         (job;dataset;p;ops;window;st);{[e] (`capture_failed;e)}];
@@ -108,21 +108,21 @@
     ok:got[;0];
     `rows`failed!(.qetl.verify.joined got[where ok;1];got[where not ok;1])}
 
-/ Capture what a bounded worker would publish for [from_ts; to_ts): each window, as the
+/ Capture what a bounded worker would publish for [range_from; range_to): each window, as the
 / worker plans it, through its own fetch, readiness, transform and quality gate. Publication,
 / coverage and the checkpoint - stage_publish onward - are not run.
 / @param worker the bounded worker
-/ @param from_ts the range's first instant, aligned as the worker requires
-/ @param to_ts the instant after its last
+/ @param range_from the range's first instant, aligned as the worker requires
+/ @param range_to the instant after its last
 / @return a capture result; a window that failed fetch, readiness, transform or check puts its
 /   message in `failures` and leaves `rows` unset, because a partial capture would pass for a whole one
 / @throws error when the range is reversed, empty or not aligned to the worker's grid
 / @eg .qetl.verify.capture_bounded[`demo_deals_backfill;2026.09.11D00:00:00.000000000;2026.09.13D00:00:00.000000000]`windows  ->  2
-.qetl.verify.capture_bounded:{[worker;from_ts;to_ts]
+.qetl.verify.capture_bounded:{[worker;range_from;range_to]
     cfg:.qetl.job.bounded.def worker;
-    .qetl.coverage.require_interval[from_ts;to_ts];
-    .qetl.job.bounded.runtime.require_aligned[worker;cfg;from_ts;to_ts];
-    windows:.qetl.job.bounded.runtime.windows[from_ts;to_ts;cfg`width];
+    .qetl.coverage.require_interval[range_from;range_to];
+    .qetl.job.bounded.runtime.require_aligned[worker;cfg;range_from;range_to];
+    windows:.qetl.job.bounded.runtime.windows[range_from;range_to;cfg`width];
     live:.qetl.source.has_credentials cfg`source;
     had:.qetl.job.bounded.read_state[worker;`handle];
     was_live:.qetl.job.bounded.read_state[worker;`live];
@@ -138,7 +138,7 @@
     r:.qetl.verify.capture_result[worker;`bounded];
     r[`windows]:count windows;
     r[`live]:$[live; `live; `fixture];
-    r[`basis]:string[count windows]," window(s) of ",string[cfg`width]," over [",string[from_ts],"; ",string[to_ts],"); source ",string[r`live],
+    r[`basis]:string[count windows]," window(s) of ",string[cfg`width]," over [",string[range_from],"; ",string[range_to],"); source ",string[r`live],
         "; stopped before publication, coverage and the checkpoint";
     r[`failures]:{[f] f[`message],$[count f`fields; " - ",-3!f`fields; ""]} each res`failed;
     if[count r`failures; :r];

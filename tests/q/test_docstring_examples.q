@@ -195,6 +195,7 @@
         ".qtorq.publish[h;`trades;(enlist `EURUSD;enlist 1;enlist 1.085;enlist 1e6;enlist 10000)]";
         ".qtorq.safe_timer[`crypto_markout;0D00:00:01.000;`.qproc.stream.tick;\"Run the markout streaming job\"]";
         ".qtorq.reload_hdb[]";
+        ".qtorq.reload_hdb_held `:/tmp/uqf_eg_claims/hdb";
         ".qtorq.compress.plan[`:/data/hdb;`:/data/config/compressionconfig.csv;365]";
         ".qtorq.compress.apply[`:/data/hdb;`:/data/config/compressionconfig.csv;365]";
         ".qtorq.compress.run[`:/data/hdb;`:/data/config/compressionconfig.csv;365]";
@@ -226,6 +227,7 @@
         "sends .u.upd over a tickerplant handle";
         "sends .u.upd over a tickerplant handle";
         "registers a TorQ timer, which needs .timer and .proc from a TorQ process";
+        "finds the HDB through TorQ discovery, which needs .servers from a TorQ process";
         "finds the HDB through TorQ discovery, which needs .servers from a TorQ process";
         "runs TorQ's .cmp (showcomp), which a test process loads only inside the .qtorq.compress suite";
         "runs TorQ's .cmp (compressmaxage) over a real HDB, which a test process loads only inside the .qtorq.compress suite";
