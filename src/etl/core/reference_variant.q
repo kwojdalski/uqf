@@ -212,6 +212,21 @@
 / Variant #1.
 .qetl.reference.register[.qetl.reference.default;`venues`stale`offset`transform`combine!(`all;`spec;0D;`top;`best)];
 
+/ The search results `shared` keeps, or (::) when no scope is open.
+.qetl.reference.memo:(::)
+
+/ Private: run f (a function of one argument, called with ::) with the SELECT of every variant remembered, so variants that
+/ differ only in their transform or combine search the books once. For callers that price the same targets under several
+/ variants against ONE table (the markout variants): the memo is keyed by everything the search reads except the table, which
+/ the caller holds fixed. The memo is closed on the way out, error or not.
+/ @private
+.qetl.reference.shared:{[f]
+    was:.qetl.reference.memo;
+    `.qetl.reference.memo set ();
+    r:@[f;::;{[p;e] `.qetl.reference.memo set p; 'e}[was]];
+    `.qetl.reference.memo set was;
+    r}
+
 / The books a variant matches: for each target (sym; time), every source the sym has contributes the latest book at
 / or before the time shifted by the variant's offset, if it is no staler than the variant allows. The SELECT of a
 / variant, and all of it that touches the table: one as-of search against its columns, no sort and no copy. The table
@@ -225,6 +240,18 @@
 / @return table tid, sym, source, source_time, tclock, quoted, bid, ask, clock (and rid) - one row per matched book, tid the index of its target - or () when nothing could be asked
 / @eg count .qetl.reference.chosen[.qetl.reference.def `best_top;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$());0D00:00:05;enlist `EURUSD;enlist 2026.09.17D10:00:00;enlist `venue]  ->  0
 .qetl.reference.chosen:{[def;tob;max_age;syms;times;clocks]
+    if[(::)~.qetl.reference.memo; :.qetl.reference.chosen_run[def;tob;max_age;syms;times;clocks]];
+    / inside `shared`: variants whose SELECT is the same (best_top and median_top differ only in the combine) share one search
+    k:(def`venues`stale`offset`needs`match;max_age;syms;times;clocks;count tob);
+    hit:where {[k;e] k~e 0}[k] each .qetl.reference.memo;
+    if[count hit; :(.qetl.reference.memo first hit) 1];
+    r:.qetl.reference.chosen_run[def;tob;max_age;syms;times;clocks];
+    `.qetl.reference.memo set .qetl.reference.memo,enlist (k;r);
+    r}
+
+/ The search `chosen` runs, un-memoized.
+/ @private
+.qetl.reference.chosen_run:{[def;tob;max_age;syms;times;clocks]
     live:where not null syms;
     if[(0=count tob) or 0=count live; :()];
     o:.qetl.mapped.market_order[];
@@ -235,7 +262,9 @@
     ac:last o;
     at:times-def`offset;
     limit:$[`spec~def`stale; max_age; def`stale];
-    srcs:.qetl.mapped.keys_for[o;tob;distinct syms live];
+    / the runs are found once: the sources a sym has, and the runs the as-of search then bisects (#3102)
+    rn:.qetl.mapped.runs[o;tob;distinct syms live];
+    srcs:ks#rn;
     if[not `all~def`venues; srcs:srcs where (srcs ks 1) in def`venues];
     grp:group srcs ks 0;
     sp:(key grp)!(srcs ks 1) each value grp;
@@ -247,7 +276,7 @@
         back:(f ac)-limit;
         f:f,'([] oldest:?[back>f ac; -0Wp; back]);
         books:.qetl.mapped.with_pointers[o;tob;(key def`match) except ks]];
-    j:.qetl.mapped.asof_where[o;books;f;(def`needs) except .qetl.mapped.nested;def`match];
+    j:.qetl.mapped.asof_in[o;books;f;(def`needs) except .qetl.mapped.nested;def`match;rn];
     j where (not null j`quoted) & limit>=(j ac)-j`quoted}
 
 / A variant's combine over the books it matched: returned twice, `same`, from books on the target's OWN clock, and
@@ -273,7 +302,9 @@
         fn:(first .qetl.reference.combine_specs def`combine)`fn;
         comb:fn[;;;def`params]];
     same:select from rows where clock=target;
-    `same`any!(comb[same`tid;same;n];comb[rows`tid;rows;n])}
+    / every book on its target's own clock: `any` IS `same`, so the combine runs once (#3102)
+    sm:comb[same`tid;same;n];
+    `same`any!(sm;$[(count same)=count rows; sm; comb[rows`tid;rows;n]])}
 
 / The price of each instant under a variant, from a top-of-book table.
 / .

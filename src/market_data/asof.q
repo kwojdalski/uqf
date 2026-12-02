@@ -24,6 +24,21 @@
 / @private
 .qf.mkt.spec_keys:`keys`ref_time`event_time`attach`tolerance
 
+/ Private: is a table already sorted ascending by the columns, lexicographically, as xasc would leave it?
+/ @private
+.qf.mkt.in_order:{[t;cs]
+    if[2>count t; :1b];
+    tied:(count t)#1b;
+    tied:-1_tied;
+    bad:0b;
+    i:0;
+    while[i<count cs;
+        c:t cs i;
+        bad:bad | any tied & (-1_c)>1_c;
+        tied:tied & (-1_c)=1_c;
+        i+:1];
+    not bad}
+
 / Attach the prevailing reference row to each event.
 / .
 / Result: the events, in their own order and with every column they came
@@ -78,8 +93,10 @@
     / A null ref_time sorts FIRST, so aj would match it for any event with no
     / earlier valid row and attach its values while status says missing (#1251):
     / a row with no time prevails at no instant, so it is dropped.
-    r:r where not null r tt;
-    r:(ks,tt) xasc r;
+    / a table already in (keys, ref_time) order - an arranged buffer, a partition - is searched as it is: no copy, no sort, and the
+    / key column keeps its attribute; xasc is stable, so an ordered table is exactly what it would return (#3102)
+    if[any null r tt; r:r where not null r tt];
+    if[not .qf.mkt.in_order[r;ks,tt]; r:(ks,tt) xasc r];
     probe:?[events;();0b;((ks,tt)!(ks,spec`event_time))];
     j:aj[ks,tt;probe;r];
     staleness:(events spec`event_time)-j rt;

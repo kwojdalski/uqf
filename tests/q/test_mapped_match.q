@@ -121,6 +121,16 @@
     .qunit.assertTrue[all not null (got`bid) ix;"the matched row is two-sided: it has a bid"];
     .qunit.assertTrue[all not null (got`ask) ix;"and an ask"]}
 
+/ #3102: a caller that already holds the runs hands them on; the answer is the one asof_where finds for itself
+.qt.qetl.mapped.match.test_runs_handed_on_give_the_answer_asof_where_finds_for_itself:{[t]
+    tob:.qetl.mapped.with_pointers[`market_data;.qt.qetl.mapped.match.market[1500;46];enlist `two_sided];
+    order:`sym`source`source_time;
+    p:.qt.qetl.mapped.match.probes[tob;order;300;0D00:00:20;47];
+    own:.qetl.mapped.asof_where[order;tob;p;`symbol$();enlist[`two_sided]!enlist 1b];
+    every:.qetl.mapped.runs[order;tob;`];
+    .qunit.assertEquals[.qetl.mapped.asof_in[order;tob;p;`symbol$();enlist[`two_sided]!enlist 1b;every];own;"runs for every sym, a superset of the probes', the same books"];
+    .qunit.assertEquals[.qetl.mapped.asof_in[order;tob;p;`symbol$();enlist[`two_sided]!enlist 1b;::];own;"(::) finds them in place"]};
+
 .qt.qetl.mapped.match.test_an_equality_key_in_the_match_picks_the_runs_searched:{[t]
     tob:.qetl.mapped.with_pointers[`market_data;.qt.qetl.mapped.match.market[1500;45];enlist `two_sided];
     order:`sym`source`source_time;

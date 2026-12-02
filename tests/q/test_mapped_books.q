@@ -60,6 +60,25 @@
     .qunit.assertEquals[ok;"";"a sorted table passes a sampled check"];
     .qunit.assertTrue[bad like "not ascending*";"and a table in the wrong order does not"]};
 
+/ #3102: inside a checking scope a table found arranged is remembered, a table that is not is still refused, and the scope closes
+.qt.qetl.mapped.test_checking_remembers_an_arranged_table_and_never_a_refusal:{[t]
+    good:.qetl.mapped.arrange[`market_data] select sym, source, source_time, bid, ask, clock from .qt.qetl.mapped.market[200;8];
+    bad:@[`sym xasc `source_time xdesc good;`sym;`p#];
+    r:.qetl.mapped.checking[{[g;b;u]
+        a:.qetl.mapped.arranged[`market_data;g];
+        n1:count .qetl.mapped.checked;
+        a2:.qetl.mapped.arranged[`market_data;g];
+        n2:count .qetl.mapped.checked;
+        w:.qetl.mapped.arranged[`market_data;b];
+        (a;a2;n1;n2;count w;count .qetl.mapped.checked)}[good;bad]];
+    .qunit.assertEquals[r 0 1;("";"");"an arranged table passes, twice"];
+    .qunit.assertEquals[r 2 3;1 1;"and is remembered once"];
+    .qunit.assertTrue[r[4]>0;"a table out of order is refused inside the scope"];
+    .qunit.assertEquals[r 5;1;"and a refusal is not remembered"];
+    .qunit.assertTrue[(::)~.qetl.mapped.checked;"the scope is closed on the way out"];
+    e:@[.qetl.mapped.checking;{[u] 'boom};{[e] e}];
+    .qunit.assertEquals[(e;(::)~.qetl.mapped.checked);("boom";1b);"an error passes through and closes it"]};
+
 / --- runs ----------------------------------------------------------------------------------------------
 
 .qt.qetl.mapped.test_runs_are_found_by_galloping_and_hold_every_row_once:{[t]

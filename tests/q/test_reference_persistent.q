@@ -326,8 +326,9 @@
     read:.qetl.reference.persist.rows_read-before;
     / the window is [t-5m, t] with t 1s before t0: the 6s grid gives 50 snapshots strictly after t-5m (10:04:59 -> 10:05:00 .. 10:09:54 is 50) and one in force at its start
     expected:count select from sn where source=`a, source_time<=.qt.qetl.reference.persistent.t0-0D00:00:01, source_time>.qt.qetl.reference.persistent.t0-0D00:05:01;
-    / the variant prices the books on the target's own clock (`same`) and on any (`any`), each through the combine: two reads
-    .qunit.assertEquals[read;2*expected+1;"each of the two evaluations indexes the window's snapshots plus the one in force at its start, of the one venue asked: ",string read];
+    / the variant prices the books on the target's own clock (`same`) and on any (`any`); every book here is on the target's clock, so
+    / `any` is `same` and the combine, with its read, runs once (#3102)
+    .qunit.assertEquals[read;expected+1;"the one evaluation indexes the window's snapshots plus the one in force at its start, of the one venue asked: ",string read];
     .qunit.assertTrue[.qt.qetl.reference.persistent.near[r`bid;99.5];"the venue's book rested the whole window: (100 + 99) / 2"];
     .qt.qetl.reference.persistent.forget[]}
 

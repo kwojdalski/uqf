@@ -768,6 +768,7 @@ qetl.mapped,arranged,function,2,order tob
 qetl.mapped,asof,function,3,order tob probes
 qetl.mapped,asof_describe,function,1,arg
 qetl.mapped,asof_where,function,5,order tob probes extra match
+qetl.mapped,checked,value,,
 qetl.mapped,columns,value,,
 qetl.mapped,computable,function,1,tob
 qetl.mapped,condition_reads,function,1,columns
@@ -1005,6 +1006,7 @@ qetl.reference,keys,value,,
 qetl.reference,ladder_combines,dict,,
 qetl.reference,ladder_fold,function,4,def j px n
 qetl.reference,level_price,function,3,n prices sizes
+qetl.reference,memo,value,,
 qetl.reference,partition_volume,function,7,tb o window half_life sy venue at
 qetl.reference,persist,dict,,
 qetl.reference,persistent_priced,function,4,tid px n params

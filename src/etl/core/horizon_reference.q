@@ -25,6 +25,15 @@
 / @private
 .qetl.job.stream.horizons.legs_of:{[d;pending] $[`legs in key d; (d`legs) pending; enlist each pending first d`by]}
 
+/ Private: the reference rows a transform is handed for the ready events: with declared legs, only the rows of the
+/ keys those events wait on (the same keys readiness checked), so a tick pays for its ready fills' syms and not for
+/ every sym's buffer (#3102). A job with no legs gets the buffer whole: it has no declared key set to cut by.
+/ @private
+.qetl.job.stream.horizons.reference_for:{[d;hist;ready]
+    if[not `legs in key d; :hist];
+    ks:distinct raze .qetl.job.stream.horizons.legs_of[d;ready];
+    hist where (hist first d`by) in ks}
+
 / Private: why each event is not ready under `reference - "" when it is.
 / An event is ready when every key it needs has an anchor at or before
 / event_time and has advanced to event_time + horizon. Two requirements wait
@@ -67,8 +76,17 @@
     et:pending d`event_time;
     wall:{$[x;"";"horizon has not elapsed"]} each et<=now-d`horizon;
     if[`wall=d`ready_on; :wall];
-    cover:.qetl.job.stream.horizons.not_ready[d;.qetl.job.stream.horizons.reach[d;hist];et;.qetl.job.stream.horizons.legs_of[d;pending];now];
-    $[`reference=d`ready_on; cover; {$[count x;x;y]}'[wall;cover]]}
+    if[`reference=d`ready_on; :.qetl.job.stream.horizons.cover[d;hist;pending;now]];
+    / `both: the coverage is asked only of the events the wall lets through - the rest are already explained, and under a
+    / horizon of seconds against an expiry of minutes that is nearly the whole queue (#3102)
+    go:where 0=count each wall;
+    if[0=count go; :wall];
+    @[wall;go;:;.qetl.job.stream.horizons.cover[d;hist;pending go;now]]}
+
+/ Private: why each of the events is not covered by the reference - "" when it is (not_ready over the history's reach).
+/ @private
+.qetl.job.stream.horizons.cover:{[d;hist;pending;now]
+    .qetl.job.stream.horizons.not_ready[d;.qetl.job.stream.horizons.reach[d;hist];pending d`event_time;.qetl.job.stream.horizons.legs_of[d;pending];now]}
 
 / Private: the as-of-safe reference rows to keep, given the earliest instant
 / any pending event can still ask about (see the header).

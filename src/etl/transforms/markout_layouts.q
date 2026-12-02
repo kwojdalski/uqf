@@ -93,15 +93,21 @@
     if[not 98h=type lng; '"markout_layouts: long must be a table"];
     if[not (asc cols lng)~asc spec`columns; '"markout_layouts: long has columns ",(", " sv string cols lng)," but the spec has ",", " sv string spec`columns];
     id:(spec`execution),spec`horizon;
-    k:id,.qpipe.transform.markout_layouts.long_keys;
-    if[(count lng)<>count distinct k#lng; '"markout_layouts: duplicate (execution, horizon, kind, step) in long"];
+    / every (execution, horizon) gets a group number once; the checks below compare columns against it instead of re-hashing the
+    / table over its twenty columns each time (#3102)
+    ids:id#lng;
+    firsts:distinct ids;
+    n:count firsts;
+    gid:firsts?ids;
+    if[(count lng)<>count distinct ([] g:gid; kind:lng`kind; step:lng`step);
+        '"markout_layouts: duplicate (execution, horizon, kind, step) in long"];
     got:distinct select kind, step from lng;
     if[count und:got except .qpipe.transform.markout_layouts.all_components[spec];
         '"markout_layouts: components not declared by the spec: ",", " sv {(string x`kind),"/",string x`step} each und];
-    n:count distinct id#lng;
-    if[(count distinct (id,spec`shared)#lng)<>n;
+    first_row:gid?til n;
+    if[not all {[lng;first_row;gid;c] (lng[c] first_row gid)~lng c}[lng;first_row;gid] each spec`shared;
         '"markout_layouts: a shared column varies within one (execution, horizon)"];
-    if[n<>count select from lng where kind=spec`base;
+    if[n<>sum (lng`kind)=spec`base;
         '"markout_layouts: an (execution, horizon) has no ",(string spec`base)," row"];
     lng}
 

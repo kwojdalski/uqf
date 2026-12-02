@@ -182,7 +182,10 @@
     ext:$[(null hi_t) or hi_d<=last_d; 0#spec`sessions; .qpipe.transform.eq_markout_outputs.regular_sessions[last_d+1;hi_d]];
     first_d:.qpipe.transform.eq_markout_outputs.calendar_from;
     pre:$[(null lo_t) or lo_d>=first_d; 0#spec`sessions; .qpipe.transform.eq_markout_outputs.regular_sessions[lo_d;first_d-1]];
-    .qpipe.transform.eq_domain.available[@[spec;`sessions;,;pre,ext];fr]}
+    / only the sessions that overlap the frame can make a row available, so the rule scans those, not every day since the calendar floor (#3102)
+    ses:(spec`sessions),pre,ext;
+    ses:ses where ((ses`open_time)<=hi_t) & (ses`close_time)>lo_t;
+    .qpipe.transform.eq_domain.available[@[spec;`sessions;:;ses];fr]}
 
 / The equity domain as markout_core.calc takes it for scoring: eq_domain.domain with the
 / calendar-extending availability rule above. Everything else about it is the domain's own.

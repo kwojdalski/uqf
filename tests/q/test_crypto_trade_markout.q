@@ -190,3 +190,16 @@
     .qunit.assertEquals[(.qetl.job.stream.horizons.def `crypto_trade_markout)`transform;`crypto_trade_markout_score;"the live job's"];
     d:.qetl.job.bounded.def `hdb_crypto_trade_markout_backfill;
     .qunit.assertEquals[(d`window_column;d`on_conflict;d`dataset);(`source_time;`replace;`crypto_trade_markout);"replaced on the trade's time, into the live job's table"]};
+
+/ #3102: signed and unsigned trades are scored in one core run; the rows are the two-run composition's, and an identity delivered both with and without an aggressor keeps its two runs
+.qt.qpipe.job.crypto_trade_markout.test_one_run_gives_the_rows_of_scoring_signed_and_unsigned_apart:{[t]
+    books:.qpipe.transform.crypto_markout_outputs.sample_books[];
+    tr:.qpipe.transform.crypto_trade_markout_outputs.sample_trades[];
+    mix:tr,([] source_time:2#2026.09.17D10:00:00; venue:2#`a; sym:2#`$"BTC-USDT"; side:-1 0; price:2#62000f; size:0.5 0.2; trade_id:("t3";"t4"));
+    apart:{[mix;books]
+        sg:(mix`side) in 1 -1;
+        (cols .qetl.plant.shape `crypto_trade_markout)#(.qpipe.transform.crypto_trade_markout_outputs.scored[mix where sg;books]),.qpipe.transform.crypto_trade_markout_outputs.unsigned .qpipe.transform.crypto_trade_markout_outputs.scored[mix where not sg;books]}[mix;books];
+    .qunit.assertEquals[.qpipe.transform.crypto_trade_markout_outputs.rows[mix;books];apart;"one run: the rows of two runs, signed first"];
+    dup:tr,([] source_time:enlist 2026.09.17D10:00:00; venue:enlist `a; sym:enlist `$"BTC-USDT"; side:enlist -1; price:enlist 62000f; size:enlist 0.1; trade_id:enlist "t2");
+    both:.qpipe.transform.crypto_trade_markout_outputs.rows[dup;books];
+    .qunit.assertEquals[count select from both where fill_id~\:"t2";8;"t2 delivered signed and unsigned keeps both runs: four rows each way"]};
