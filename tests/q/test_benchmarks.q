@@ -289,6 +289,23 @@
     .qunit.assertTrue[null first r`vwap;"a key with no tape has no peers"];
     .qunit.assertEquals[first r`peers;0;"zero of them"]};
 
+/ #3102 item 29: one grouping of the tape serves every key, interleaved keys included.
+.qt.qf.exec.benchmarks.test_peer_vwap_and_volume_clock_group_interleaved_keys_once:{[t]
+    tape:.qt.qf.exec.benchmarks.tape[0 1 2 3 4;1 2 3 4 5f;1 3 1 2 4f];
+    tape:update sym:`x`y`x`y`x from tape;
+    key_of:tape`sym;
+    r:.qf.exec.bench_peer_vwap[key_of;tape;`y`x`z`x;.qt.qf.exec.benchmarks.at each 4 4 4 2;0D00:00:10];
+    / y has trades at seconds 1 and 3 (prices 2 4, sizes 3 2); x at 0 2 4 (1 3 5, sizes 1 1 4), only 0 and 2 before second 4
+    .qunit.assertEquals[r`peers;2 2 0 1;"peers per query, whatever the key's position"];
+    .qunit.assertEquals[r`vwap;2.8 2f,0n,1f;"vwap per query, null for the key with no tape"];
+    c:.qf.exec.bench_volume_clock[tape;`y`x`z;.qt.qf.exec.benchmarks.at each 4 4 4];
+    .qunit.assertEquals[c 0;0 0 1 3 2f;"volume before each tape trade, within its own key"];
+    .qunit.assertEquals[c 1;5 2f,0n;"volume before each query, null for the key with no tape"]};
+
+.qt.qf.exec.benchmarks.test_the_group_key_joins_a_string_column_and_nothing_else:{[t]
+    .qunit.assertEquals[.qf.exec.bench_group_key (("f1";"f2");`a`b;1 2);`$("f1|a|1";"f2|b|2");"a column of strings is kept as text"];
+    .qunit.assertEquals[.qf.exec.bench_group_key enlist `a`b;`a`b;"one column is its own key"]};
+
 .qt.qf.exec.benchmarks.test_a_lookup_is_null_for_a_key_that_is_not_there:{[t]
     .qunit.assertEquals[.qf.exec.bench_lookup[`a`b;1.5 2.5;`b`z`a];2.5 0n 1.5;"floats: null for the missing"];
     .qunit.assertEquals[.qf.exec.bench_lookup[`a`b;1 2;`z`a];0N 1;"longs: a long null"];
