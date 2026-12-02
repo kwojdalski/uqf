@@ -296,6 +296,18 @@
     .qunit.assertEquals[r`kept;again;"the kept books are already arranged"];
     .qunit.assertEquals[attr (r`kept)first .qetl.segment.market.order[];`p;"with p# on the first sort column"]};
 
+/ #3102: trim finds its order on the sort columns and gathers only what it keeps; the result is what trimming the arranged books gives, lost included.
+.qt.qetl.segment.market.test_a_trim_of_any_order_is_the_trim_of_the_arranged_books:{[t]
+    t0:.qt.qetl.segment.market.t0;
+    bk:{[sym;src;at] .qt.qetl.segment.market.book[sym;src;at;enlist 100f;enlist 1f;enlist 101f;enlist 1f]};
+    rows:raze (bk[`B;`y]'[t0+0D00:01*til 6]),(bk[`A;`x]'[t0+0D00:01*til 10]),(bk[`A;`y]'[t0+0D00:01*2 0 1]),(bk[`B;`x]'[t0+0D00:01*5 3 4]);
+    shuffled:rows 3 17 0 11 5 8 1 14 19 2 9 20 6 12 4 18 10 21 7 15 13 16;
+    a:.qetl.segment.market.trim[.qetl.mapped.arrange[.qetl.segment.market.order[];rows];t0+0D00:09;0D00:03;4];
+    b:.qetl.segment.market.trim[shuffled;t0+0D00:09;0D00:03;4];
+    .qunit.assertEquals[(count shuffled;count rows;(asc shuffled[`source_time])~asc rows[`source_time]);(22;22;1b);"a permutation of every row"];
+    .qunit.assertEquals[b;a;"the same books kept and the same runs reported lost"];
+    .qunit.assertEquals[attr (b`kept)first .qetl.segment.market.order[];`p;"arranged, p# on the first column"]};
+
 .qt.qetl.segment.market.test_a_trim_says_which_run_lost_books_and_the_newest_it_lost:{[t]
     t0:.qt.qetl.segment.market.t0;
     bk:{[sym;src;at] .qt.qetl.segment.market.book[sym;src;at;enlist 100f;enlist 1f;enlist 101f;enlist 1f]};

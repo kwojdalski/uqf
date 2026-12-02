@@ -171,12 +171,14 @@
 / @eg count (.qetl.segment.market.trim[.qetl.segment.market.empty_tape[];2026.09.17D10:00:00;0D00:15;100])`kept  ->  0
 .qetl.segment.market.trim:{[tape;now;span;cap]
     o:.qetl.segment.market.order[];
-    tape:.qetl.mapped.arrange[o;tape];
     nolost:update lost:`timestamp$() from 0#(-1_o)#tape;
-    if[0=count tape; :`kept`lost!(tape;nolost)];
-    tm:tape last o;
+    if[0=count tape; :`kept`lost!(.qetl.mapped.arrange[o;tape];nolost)];
+    / the order is found on the sort columns alone, and only the books KEPT are gathered, once: the ladders are never sorted whole (#3102)
+    ord:(o xasc (o#tape),'([] ri:til count tape))`ri;
+    srt:(o#tape) ord;
+    tm:srt last o;
     cutoff:now-span;
-    runs:value group (-1_o)#tape;
+    runs:value group (-1_o)#srt;
     per:{[tm;cutoff;cap;i]
         ts:tm i;
         start:0|(sum ts<cutoff)-1;
@@ -185,9 +187,9 @@
         (k;i 0;$[nd>0; tm i nd-1; 0Np])}[tm;cutoff;cap] each runs;
     ix:raze per@\:0;
     gone:per where not null per@\:2;
-    lost:$[count gone; update lost:gone@\:2 from (-1_o)#tape gone@\:1; nolost];
-    / ix walks the runs in order and each run ascending, so tape ix is still arranged: only the attribute is put back, not a second sort (#3102)
-    `kept`lost!(@[tape ix;first o;`p#];lost)}
+    lost:$[count gone; update lost:gone@\:2 from (-1_o)#srt gone@\:1; nolost];
+    / ix walks the runs in order and each run ascending, so the books gathered are arranged: only the attribute is put back
+    `kept`lost!(@[tape ord ix;first o;`p#];lost)}
 
 / The books a live job keeps: `trim`'s books alone.
 / @param tape the books, any order
