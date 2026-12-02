@@ -197,3 +197,17 @@ def test_automatic_publication_waits_for_success_and_ignores_superseded_runs(
         },
     )  # fmt: skip
     assert result is publish
+
+
+def test_the_deploy_waits_until_the_uploaded_site_is_listed():
+    """deploy-pages looks the artifact up by name at once, and GitHub can list
+    a just-uploaded artifact a few seconds late ("Found 0 artifact(s)" 0.7 s
+    after the upload, twice on 2026-12-02). A step between upload and deploy
+    polls the run's artifacts until the site is listed."""
+    steps = PAGES["jobs"]["deploy"]["steps"]
+    names = [s.get("name", s.get("uses", "")) for s in steps]
+    wait = names.index("Wait until the uploaded site is listed")
+    upload = next(i for i, s in enumerate(steps) if "upload-pages-artifact" in s.get("uses", ""))
+    deploy = next(i for i, s in enumerate(steps) if "deploy-pages" in s.get("uses", ""))
+    assert upload < wait < deploy
+    assert "listWorkflowRunArtifacts" in steps[wait]["with"]["script"]
