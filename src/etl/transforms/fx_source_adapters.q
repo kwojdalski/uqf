@@ -125,12 +125,18 @@
 
 / ---------------------------------------------------------- THE BOOK LEVELS
 
-/ One side of one snapshot: the live levels of a side, best first.
+/ One side of every snapshot: the live levels of a side, best first, as aligned
+/ price and quantity ladders. One sort and one grouped select over the whole
+/ batch, then each snapshot is looked up by its key; a snapshot with no level on
+/ the side gets an empty ladder. (A select per snapshot is quadratic in the batch.)
 / @private
-.qpipe.transform.fx_source_adapters.ladder:{[levels;key_row;want]
-    lv:select px, qty from levels where pair=key_row`sym, feed=key_row`source, ts=key_row`source_time, side=want;
-    lv:$[want=`bid; `px xdesc lv; `px xasc lv];
-    `px`qty!(lv`px;lv`qty)}
+.qpipe.transform.fx_source_adapters.ladders:{[levels;snaps;want]
+    rows:select sym:pair, source:feed, source_time:ts, px, qty from levels where side=want;
+    rows:$[want=`bid; `px xdesc rows; `px xasc rows];
+    g:0!select px, qty by sym, source, source_time from rows;
+    at:(`sym`source`source_time#g)?`sym`source`source_time#snaps;
+    none:enlist `float$();
+    `px`qty!(((g`px),none) at;((g`qty),none) at)}
 
 / Full-amount spot levels of an order book feed as canonical market_data snapshots.
 / .
@@ -162,11 +168,10 @@
     if[0=count kept; :0#.qpipe.transform.fx_source_adapters.market_data];
     snaps:0!select by sym:pair, source:feed, source_time:ts from kept;
     n:count snaps;
-    rows:{[levels;snaps;want] .qpipe.transform.fx_source_adapters.ladder[levels;;want] each snaps}[levels;snaps];
-    bids:rows[`bid];
-    asks:rows[`ask];
+    bids:.qpipe.transform.fx_source_adapters.ladders[levels;snaps;`bid];
+    asks:.qpipe.transform.fx_source_adapters.ladders[levels;snaps;`ask];
     .qetl.plant.with_flat ([] sym:snaps`sym; source:snaps`source; market:n#`fx; source_time:snaps`source_time;
-        bid_prices:bids@\:`px; bid_sizes:bids@\:`qty; ask_prices:asks@\:`px; ask_sizes:asks@\:`qty; clock:n#`venue)}
+        bid_prices:bids`px; bid_sizes:bids`qty; ask_prices:asks`px; ask_sizes:asks`qty; clock:n#`venue)}
 
 \d .
 

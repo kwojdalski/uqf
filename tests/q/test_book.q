@@ -137,6 +137,18 @@
     r:.qf.mkt.top_sides bk;
     .qunit.assertEquals[(r`bid;r`ask);(1.10 0n;0n 1.12);"a level with no usable size is a null side, as superbook drops it"]};
 
+.qt.qf.mkt.book.test_top_sides_reads_level_0_across_empty_one_sided_and_untyped_rows:{[t]
+    / typed-empty, untyped-empty (), one-sided, one-level, null/zero/infinite and size-less rows in one batch
+    bk:([] bid_prices:(1.1 1.0;`float$();();0n 1f;enlist 1.2;1.3 1.2;0w 1f;enlist 1.4);
+        bid_sizes:(1e6 1e6;`float$();();1e6 1e6;enlist 1e6;0 1e6;1e6 1e6;enlist 1e6);
+        ask_prices:(1.2 1.3;enlist 1.2;();1.2 1.3;`float$();1.4 1.5;1.2 1.3;enlist 1.5);
+        ask_sizes:(1e6 1e6;enlist 1e6;();1e6 1e6;`float$();1e6 1e6;1e6 1e6;enlist 0n));
+    r:.qf.mkt.top_sides bk;
+    .qunit.assertEquals[r`bid;1.1 0n 0n 0n 1.2 0n 0n 1.4;"level 0 only when it is a price with a size, null otherwise"];
+    .qunit.assertEquals[r`ask;1.2 1.2 0n 1.2 0n 1.4 1.2 0n;"the ask side likewise"];
+    .qunit.assertEquals[.qf.mkt.top_sides ([] bid_prices:(1.1 1.0;`float$()); ask_prices:(1.2 1.3;enlist 1.2));([] bid:1.1 0n; ask:1.2 1.2);"without size columns the price alone decides"];
+    .qunit.assertEquals[count .qf.mkt.top_sides 0#bk;0;"no rows, no tops"]};
+
 .qt.qf.mkt.book.test_superbook_and_top_sides_agree_on_level_0:{[t]
     px:(1.10;0w;1.10;0f;1.10);
     sz:(1e6;1e6;0f;1e6;0w);

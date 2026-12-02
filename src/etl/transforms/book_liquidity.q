@@ -29,6 +29,9 @@
 /   units        base-currency units, requested sizes in the same units.
 /   depth        quantity is what the sweep actually filled, <= the request. A
 /                partial sweep is never full.
+/   full amount  a FULL_AMOUNT ladder (full_amount_categories, full_amount_sources)
+/                is not additive: a request is priced at the best level whose
+/                size covers it, else not full with the largest level as depth.
 /   withdrawal   an empty ladder is a side with nothing: null price, zero
 /                quantity, not full - and the book is still a snapshot.
 /   invalid      null, non-positive or infinite price or size are skipped by
@@ -76,37 +79,88 @@
     earlier:(neg 1)_p;
     $[dir>0; all later>=earlier; all later<=earlier]}
 
-/ Private: (avg price; filled quantity; full) for one side, through
-/ .qf.mkt.sweep_price. A side that is not a pair of equal-length lists, or whose
-/ usable levels are not best-first, is an empty side - never an error, so one
-/ malformed book cannot take a whole batch down, and never a guess.
-/ @private
-.qpipe.transform.book_liquidity.sweep_side:{[dir;prices;sizes;target]
-    none:(0n;0f;0b);
-    if[(0>type prices) or 0>type sizes; :none];
-    if[not (count prices)=count sizes; :none];
-    p:"f"$prices;
-    q:"f"$sizes;
-    usable:.qf.mkt.level_ok[p;q];
-    if[not .qpipe.transform.book_liquidity.ordered[dir;p where usable]; :none];
-    r:.qf.mkt.sweep_price[p;q;target];
-    (r`avg_price;r`filled_size;r`fully_filled)}
+/ The categories whose ladder is FULL_AMOUNT: each level is an alternative price
+/ for its WHOLE size, not a slice to add to the levels above it (#3102). The
+/ liquidity_book's `category` is where a levels feed says so
+/ (liquidity_book_from_levels carries it through); a market_data source that
+/ cannot say it (its category is `unspecified) is named in full_amount_sources.
+.qpipe.transform.book_liquidity.full_amount_categories:enlist `FULL_AMOUNT
+.qpipe.transform.book_liquidity.full_amount_sources:`symbol$()
 
-/ Private: one side of every book for one requested size, as three columns.
+/ Private: the index of the first flagged level of each of n rows, null for a
+/ row with none. rid is the ascending row id of each level.
 / @private
-.qpipe.transform.book_liquidity.side_columns:{[dir;ps;zs;target]
-    flip {[dir;target;p;z] .qpipe.transform.book_liquidity.sweep_side[dir;p;z;target]}[dir;target]'[ps;zs]}
+.qpipe.transform.book_liquidity.first_flagged:{[rid;flag;n] w:where flag; w (rid w)?til n}
 
-/ Private: every book for one requested size.
+/ Private: (price; quantity; full), each a float or boolean vector over the books,
+/ for one side at every requested size. The sweep is done once per side: ladders
+/ are cast and validated once, flattened with a row id, and cumulated once; every
+/ size is then a handful of vector operations. A side that is not a pair of
+/ equal-length lists, or whose usable levels are not best-first, is an empty side
+/ - (null; 0; 0b), never an error and never a guess. Additive ladders blend the
+/ levels a sweep consumes, as .qf.mkt.sweep_price does; a full-amount ladder (fa
+/ is 1b for the book) takes the best level whose size covers the request, or,
+/ when no level does, is not full and reports the largest level.
 / @private
-.qpipe.transform.book_liquidity.one_size:{[books;target]
-    bid:.qpipe.transform.book_liquidity.side_columns[-1;books`bid_prices;books`bid_sizes;target];
-    ask:.qpipe.transform.book_liquidity.side_columns[1;books`ask_prices;books`ask_sizes;target];
-    ([] source_time:books`source_time; sym:books`sym; source:books`source;
-        settlement:books`settlement; category:books`category;
-        req_size:(count books)#target;
-        bid_price:bid 0; bid_qty:bid 1; bid_full:bid 2;
-        ask_price:ask 0; ask_qty:ask 1; ask_full:ask 2)}
+.qpipe.transform.book_liquidity.side_sweep:{[dir;ps;zs;fa;sizes]
+    n:count ps;
+    shaped:((type each ps)>=0) and (type each zs)>=0;
+    ok:shaped and (count each ps)=count each zs;
+    cnt:?[ok;count each ps;0];
+    p:"f"$raze ps where ok;
+    z:"f"$raze zs where ok;
+    rid:where cnt;
+    valid:.qf.mkt.level_ok[p;z];
+    rid:rid where valid;
+    p:p where valid;
+    z:z where valid;
+    if[1<count p;
+        later:1_p;
+        earlier:(neg 1)_p;
+        unordered:((1_rid)=(neg 1)_rid) and $[dir>0; later<earlier; later>earlier];
+        bad:distinct rid 1+where unordered;
+        if[count bad; live:not rid in bad; rid:rid where live; p:p where live; z:z where live]];
+    starts:rid binr til n;
+    cum:raze sums each starts cut z;
+    top:$[count z; (max each starts cut z) | 0f; n#0f];
+    ctx:`fa`n`rid`starts`p`z`cum`before`top!(fa;n;rid;starts;p;z;cum;cum-z;top);
+    .qpipe.transform.book_liquidity.sweep_at[ctx;] each sizes}
+
+/ Private: (price; quantity; full) of one side at one requested size, from the
+/ flattened ladders side_sweep prepared.
+/ @private
+.qpipe.transform.book_liquidity.sweep_at:{[ctx;t]
+    n:ctx`n;
+    fa:ctx`fa;
+    z:ctx`z;
+    starts:ctx`starts;
+    add:(n#0n;n#0f;n#0b);
+    full:add;
+    if[not all fa;
+        c:0f|((t&ctx`cum)-ctx`before);
+        f:"f"$sum each starts cut c;
+        add:(?[f>0;("f"$sum each starts cut c*ctx`p)%f;0n];f;f>=t)];
+    if[any fa;
+        first_fit:.qpipe.transform.book_liquidity.first_flagged[ctx`rid;z>=t;n];
+        fits:not null first_fit;
+        biggest:.qpipe.transform.book_liquidity.first_flagged[ctx`rid;z=(ctx`top) ctx`rid;n];
+        full:(?[fits;(ctx`p) first_fit;(ctx`p) biggest];?[fits;n#t;ctx`top];fits)];
+    (?[fa;full 0;add 0];?[fa;full 1;add 1];?[fa;full 2;add 2])}
+
+/ Private: one side of every book, as three columns per requested size.
+/ @private
+.qpipe.transform.book_liquidity.snapshot_columns:{[books;sizes]
+    cat:books`category;
+    fa:(cat in .qpipe.transform.book_liquidity.full_amount_categories) or (books`source) in .qpipe.transform.book_liquidity.full_amount_sources;
+    bid:.qpipe.transform.book_liquidity.side_sweep[-1;books`bid_prices;books`bid_sizes;fa;sizes];
+    ask:.qpipe.transform.book_liquidity.side_sweep[1;books`ask_prices;books`ask_sizes;fa;sizes];
+    n:count books;
+    raze {[books;n;bid;ask;j;t]
+        ([] source_time:books`source_time; sym:books`sym; source:books`source;
+            settlement:books`settlement; category:books`category;
+            req_size:n#t;
+            bid_price:bid[j;0]; bid_qty:bid[j;1]; bid_full:bid[j;2];
+            ask_price:ask[j;0]; ask_qty:ask[j;1]; ask_full:ask[j;2])}[books;n;bid;ask]'[til count sizes;sizes]}
 
 / One book per identity and instant: of rows sharing (sym, source, settlement,
 / category, source_time) the one with the greatest content wins, so the result
@@ -116,10 +170,17 @@
 / @eg count .qpipe.transform.book_liquidity.one_observation 2#1#.qpipe.transform.book_liquidity.example_books[]  ->  1
 .qpipe.transform.book_liquidity.one_observation:{[books]
     if[0=count books; :books];
-    sorted:`source_time`bid_prices`bid_sizes`ask_prices`ask_sizes xasc books;
+    identity:`source_time`sym`source`settlement`category;
+    / only a redelivered identity needs its content compared: sorting the four
+    / nested ladder columns of the whole batch for that costs far more than the rest
+    rows:value group identity#books;
+    shared:@[(count books)#0b;(`long$()),raze rows where 1<count each rows;:;1b];
+    once:books where not shared;
+    if[not any shared; :(cols .qpipe.transform.book_liquidity.book_shape) xcols identity xasc once];
+    sorted:`source_time`bid_prices`bid_sizes`ask_prices`ask_sizes xasc books where shared;
     b:0!select bid_prices:last bid_prices, bid_sizes:last bid_sizes, ask_prices:last ask_prices,
         ask_sizes:last ask_sizes by source_time, sym, source, settlement, category from sorted;
-    (cols .qpipe.transform.book_liquidity.book_shape) xcols b}
+    (cols .qpipe.transform.book_liquidity.book_shape) xcols identity xasc once,b}
 
 / What a sweep of each requested size gets on each side of each book.
 / .
@@ -137,7 +198,7 @@
     if[not all (sizes>0) and sizes<0w; '"snapshot: every requested size must be positive and finite"];
     b:.qpipe.transform.book_liquidity.one_observation[books];
     if[(0=count b) or 0=count sizes; :.qpipe.transform.book_liquidity.snapshot_shape];
-    out:raze .qpipe.transform.book_liquidity.one_size[b;] each sizes;
+    out:.qpipe.transform.book_liquidity.snapshot_columns[b;sizes];
     `source_time`sym`source`settlement`category`req_size xasc out}
 
 / One row per book identity, requested size and window: the averages over the

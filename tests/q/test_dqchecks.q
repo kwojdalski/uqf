@@ -192,3 +192,19 @@
     .qunit.assertEquals[.qf.mkt.book_crossed `bid`ask!(1.1002;1.1002);0b;"locked is not crossed"];
     .qunit.assertEquals[.qf.mkt.book_crossed `bid`ask!(1.1003;1.1002);1b;"bid above ask is crossed"];
     .qunit.assertEquals[.qf.mkt.book_crossed `bid`ask!(0n;1.1002);0b;"a null side is not crossed"]};
+
+.qt.qf.mkt.dqchecks.test_grade_tops_is_the_grade_check_market_data_quality_gives:{[t]
+    q:([] time:`timestamp$til 5; sym:5#`EURUSD; bid_prices:(1.2 1.1;1.1 1.0;`float$();1.1 1.0;0.0 1.0); bid_sizes:(1e6 1e6;1e6 1e6;`float$();1e6 1e6;1e6 1e6);
+        ask_prices:(1.1 1.2;1.1001 1.2;1.2 1.3;`float$();1.2 1.3); ask_sizes:(1e6 1e6;1e6 1e6;1e6 1e6;`float$();1e6 1e6));
+    t:.qf.mkt.top_sides q;
+    .qunit.assertEquals[.qf.mkt.grade_tops[([] time:q`time; sym:q`sym);t`bid;t`ask;5f];.qf.mkt.check_market_data_quality[q;5f];"the same grade from tops held, as from the ladders"];
+    .qunit.assertEquals[(.qf.mkt.grade_tops[([] time:q`time; sym:q`sym);t`bid;t`ask;5f])`status;`crossed`ok`one_sided`one_sided`one_sided;"crossed first, one-sided for every absent or non-price side"]};
+
+.qt.qf.mkt.dqchecks.test_the_market_data_publish_check_agrees_with_and_without_flat_columns:{[t]
+    md:.qetl.plant.with_flat ([] sym:`EURUSD`EURUSD`EURUSD`EURUSD`EURUSD; source:5#`a; market:5#`fx; source_time:5#.z.p; clock:5#`venue;
+        bid_prices:(1.2 1.1;1.1 1.0;`float$();1.1 0n;0.0 1.0); bid_sizes:(1e6 1e6;1e6 1e6;`float$();1e6 1e6;1e6 1e6);
+        ask_prices:(1.1 1.2;1.1001 1.2;1.2 1.3;1.2 1.3;1.2 1.3); ask_sizes:(1e6 1e6;1e6 1e6;1e6 1e6;1e6 1e6;1e6 1e6));
+    with:.qpipe.job.market_data.check md;
+    without:.qpipe.job.market_data.check delete bid, ask from md;
+    .qunit.assertEquals[with;without;"flat or extracted tops, the same failures"];
+    .qunit.assertEquals[`row xasc select check,row from with;([] check:`crossed_book`bad_level; row:0 4);"row 0 is crossed and row 4 has a level-0 price of zero; the empty bid is a withdrawal"]}

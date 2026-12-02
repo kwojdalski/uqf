@@ -272,8 +272,15 @@
     n:count x;
     bsz:$[`bid_sizes in cols x; x`bid_sizes; n#enlist enlist 1f];
     asz:$[`ask_sizes in cols x; x`ask_sizes; n#enlist enlist 1f];
-    side:{[px;sz] $[count px; $[.qf.mkt.level_ok[f:"f"$first px;"f"$first sz]; f; 0n]; 0n]};
-    ([] bid:"f"$side'[x`bid_prices;bsz]; ask:"f"$side'[x`ask_prices;asz])};
+    / one pass per side over every row: an empty ladder (typed, or a generic ()) is
+    / given a null level 0 first, so indexing the first level never reaches past a row's end
+    first_level:{[ladders]
+        gap:where 0=count each ladders;
+        lone:where 0>type each ladders;
+        "f"$(@[@[ladders;lone;enlist];gap;:;(count gap)#enlist enlist 0n])[;0]};
+    bid0:first_level x`bid_prices;
+    ask0:first_level x`ask_prices;
+    ([] bid:?[.qf.mkt.level_ok[bid0;first_level bsz];bid0;0n]; ask:?[.qf.mkt.level_ok[ask0;first_level asz];ask0;0n])};
 
 / Whether each book's top is CROSSED: its best bid strictly above its best ask.
 / The ONE rule for it (#1176) - the live market_data check (.qf.mkt), both

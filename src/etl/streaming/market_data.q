@@ -33,6 +33,17 @@
 / tuning one no longer silently changes what the other accepts.
 .qpipe.job.market_data.max_clock_lead:.qf.mkt.max_clock_lead
 
+/ Which of these syms are canonical FX pairs: each DISTINCT sym is classified once
+/ and looked up, not each row (a batch repeats a handful of syms many times).
+/ @param syms symbols, one per row
+/ @return a boolean per row
+/ @eg .qpipe.job.market_data.fx_syms `EURUSD`AAPL`EURUSD  ->  101b
+/ @private
+.qpipe.job.market_data.fx_syms:{[syms]
+    if[0=count syms; :`boolean$()];
+    u:distinct syms;
+    (u!.qf.px.is_ccy_pair each u) syms}
+
 / Direct top-of-book quotes, with the feed's own source identifier.
 / The shared quote table also carries equities; only canonical FX pairs pass.
 / A side the quote has pulled - a null price, or a size that is null or not
@@ -45,7 +56,7 @@
 / @eg count .qpipe.job.market_data.from_quote[.qpipe.job.market_data.quote] -> 0
 / @eg exec bid_prices from .qpipe.job.market_data.from_quote[([] time:enlist 2026.09.19D10:00:00; sym:enlist `EURUSD; bid:enlist 0n; ask:enlist 1.2; bsize:enlist 0; asize:enlist 1000; src:enlist `LP_A)] -> enlist `float$()
 .qpipe.job.market_data.from_quote:{[batch]
-    fx:batch where .qf.px.is_ccy_pair each batch`sym;
+    fx:batch where .qpipe.job.market_data.fx_syms batch`sym;
     ladder:{[on;v] $[on; enlist v; `float$()]};
     bsz:`float$fx`bsize;
     asz:`float$fx`asize;
@@ -62,7 +73,7 @@
 / @return complete market_data snapshots with the original receipt time
 / @eg count .qpipe.job.market_data.from_fx_orderbook[.qpipe.job.market_data.fx_orderbook] -> 0
 .qpipe.job.market_data.from_fx_orderbook:{[batch]
-    fx:batch where .qf.px.is_ccy_pair each batch`sym;
+    fx:batch where .qpipe.job.market_data.fx_syms batch`sym;
     .qetl.plant.with_flat select sym, source:`UQFDEPTH, market:`fx, source_time:time,
         bid_prices, bid_sizes, ask_prices, ask_sizes, clock:`receipt from fx}
 
@@ -115,22 +126,23 @@
 .qpipe.job.market_data.check:{[rows]
     if[0=count rows; :.qetl.job.bounded.no_failures[]];
     .qetl.plant.require_clock[`market_data;rows];
-    / The quality check sorts its answer, so it is handed the row index as its
+    / The tops are the flat bid and ask the mapping just wrote (.qetl.plant.with_flat);
+    / a batch that does not carry them is extracted once, never once per check.
+    t:$[all `bid`ask in cols rows; ([] bid:"f"$rows`bid; ask:"f"$rows`ask); .qf.mkt.top_sides rows];
+    / The quality grade sorts its answer, so it is handed the row index as its
     / `time` (a timestamp is a long underneath) and the index comes back with it.
     / A table literal, not `select time:`timestamp$til count rows, ...`: on
     / KDB-X that select collapses to ONE row of nested columns (PeachQ gives
     / one row per book), and the check then threw 'type there - unseen by CI,
     / whose q suite runs on PeachQ only.
-    q:([] time:`timestamp$til count rows; sym:rows`sym; bid_prices:rows`bid_prices;
-        bid_sizes:rows`bid_sizes; ask_prices:rows`ask_prices; ask_sizes:rows`ask_sizes);
-    graded:.qf.mkt.check_market_data_quality[q;0w];
+    q:([] time:`timestamp$til count rows; sym:rows`sym);
+    graded:.qf.mkt.grade_tops[q;t`bid;t`ask;0w];
     bad:select from graded where status=`crossed;
     crossed:([] check:count[bad]#`crossed_book; status:bad`status; detail:.qf.util.full each bad; row:`long$bad`time);
     ahead:where rows[`source_time]>.z.p+.qpipe.job.market_data.max_clock_lead;
     / An empty ladder is a withdrawal, not a bad level: only a level that is
-    / there and is not a price fails.
-    off:{[px;sz] $[count px; not .qf.mkt.level_ok["f"$first px;"f"$first sz]; 0b]};
-    bad:where off'[rows`bid_prices;rows`bid_sizes] or off'[rows`ask_prices;rows`ask_sizes];
+    / there and is not a price fails - a non-empty side whose top came out null.
+    bad:where ((0<count each rows`bid_prices) and null t`bid) or (0<count each rows`ask_prices) and null t`ask;
     level:([] check:count[bad]#`bad_level; status:count[bad]#`bad_level;
         detail:count[bad]#enlist "a level-0 price or size that is not positive and finite"; row:bad);
     timed:([] check:count[ahead]#`bad_time; status:count[ahead]#`future;

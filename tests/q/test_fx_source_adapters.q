@@ -122,6 +122,20 @@
     .qunit.assertEquals[(.qt.qpipe.transform.fx_source_adapters.from_levels[lv])`clock;enlist `venue;"the book levels' snapshots"];
     .qunit.assertEquals[count .qpipe.job.market_data.check .qt.qpipe.transform.fx_source_adapters.from_levels[lv];0;"and the market_data check lets it through"]};
 
+.qt.qpipe.transform.fx_source_adapters.test_many_snapshots_each_get_their_own_best_first_ladders:{[tc]
+    / three snapshots interleaved in arrival order: one with both sides, one with only an ask, one pair/feed apart
+    t0:2026.09.17D10:00:00;
+    b:([] ts:t0+0D00:00:00 0D00:00:01 0D00:00:00 0D00:00:01 0D00:00:00 0D00:00:00 0D00:00:01;
+        instrument:(`$"EUR/USD";`$"EUR/USD";`$"EUR/USD";`$"EUR/USD";`$"USD/JPY";`$"EUR/USD";`$"EUR/USD");
+        feed:`LPA`LPA`LPA`LPA`LPA`LPB`LPA; category:7#`FULL_AMOUNT; settle:7#`SP;
+        side:`bid`ask`bid`ask`bid`ask`ask; lvl:7#0;
+        px:1.0998 1.1003 1.0999 1.1002 150.0 1.1005 1.1001; qty:2e6 1e6 1e6 2e6 5e5 3e6 4e6);
+    r:`source_time`sym`source xasc .qpipe.transform.fx_source_adapters.from_book_levels b;
+    .qunit.assertEquals[r`sym;`EURUSD`EURUSD`USDJPY`EURUSD;"one snapshot per (pair, feed, time)"];
+    .qunit.assertEquals[r`bid_prices;(1.0999 1.0998;`float$();enlist 150.0;`float$());"bids by falling price; a side with no level is empty"];
+    .qunit.assertEquals[r`ask_prices;(`float$();enlist 1.1005;`float$();1.1001 1.1002 1.1003);"asks by rising price"];
+    .qunit.assertEquals[r`ask_sizes;(`float$();enlist 3e6;`float$();4e6 2e6 1e6);"sizes stay aligned with their prices"]};
+
 .qt.qpipe.transform.fx_source_adapters.test_a_nineteen_digit_id_is_kept_exactly_and_neighbours_stay_distinct:{[tc]
     e:raze (.qt.qpipe.transform.fx_source_adapters.deal[1234567890123456789;1;.qt.qpipe.transform.fx_source_adapters.t;.qt.qpipe.transform.fx_source_adapters.eurusd;`fill;`B;1.1;(1e5;1e5)];.qt.qpipe.transform.fx_source_adapters.deal[1234567890123456790;1;.qt.qpipe.transform.fx_source_adapters.t;.qt.qpipe.transform.fx_source_adapters.eurusd;`fill;`B;1.1;(1e5;1e5)]);
     r:.qt.qpipe.transform.fx_source_adapters.from_tape[e];

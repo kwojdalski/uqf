@@ -33,7 +33,11 @@
 .qpipe.transform.crypto_book_1s.snapshots:{[x]
     shape:.qetl.plant.published `crypto_book_1s;
     if[0=count x; :shape];
-    x:.qpipe.transform.crypto_book_1s.order_by xasc x;
+    / the nested ladders are compared only for updates tied on source_time: sorting
+    / all four nested columns of the whole batch for that is most of the cost
+    rows:value group `venue`sym`bar_start`source_time#x;
+    tied:@[(count x)#0b;(`long$()),raze rows where 1<count each rows;:;1b];
+    x:`source_time xasc (x where not tied),.qpipe.transform.crypto_book_1s.order_by xasc x where tied;
     b:0!select source_time:last source_time, bid_prices:last bid_prices, bid_sizes:last bid_sizes,
         ask_prices:last ask_prices, ask_sizes:last ask_sizes by venue, sym, bar_start from x;
     `bar_start`venue`sym xasc (cols shape) xcols b}

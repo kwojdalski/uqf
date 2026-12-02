@@ -154,6 +154,61 @@
     .qunit.assertEquals[alt`ask_qty;6e6 1.5e6 6e6 3e6;"each population's own ask depth"];
     .qunit.assertEquals[alt`bid_full;0011b;"full only where the population is deep enough"]};
 
+/ A full-amount book: each level is an alternative price for its WHOLE size.
+.qt.qpipe.transform.book_liquidity.full_book:{[cat;src]
+    .qt.qpipe.transform.book_liquidity.mk[.qt.qpipe.transform.book_liquidity.t0;src;`spot;cat;1.0999 1.0998;1e6 5e6;1.1001 1.1002;1e6 5e6]}
+
+.qt.qpipe.transform.book_liquidity.test_a_full_amount_ladder_prices_a_request_at_the_best_level_that_covers_it:{[t]
+    b:.qt.qpipe.transform.book_liquidity.full_book[`FULL_AMOUNT;`LP_A];
+    s:.qt.qpipe.transform.book_liquidity.snap[b;1e6 3e6 5e6];
+    r1:.qt.qpipe.transform.book_liquidity.at[s;1e6];
+    r3:.qt.qpipe.transform.book_liquidity.at[s;3e6];
+    r5:.qt.qpipe.transform.book_liquidity.at[s;5e6];
+    .qunit.assertEquals[(r1`bid_price;r1`ask_price;r1`bid_qty;r1`bid_full);(1.0999;1.1001;1e6;1b);"1m: the best level covers it"];
+    .qunit.assertEquals[(r3`bid_price;r3`ask_price;r3`bid_qty;r3`ask_qty;r3`bid_full);(1.0998;1.1002;3e6;3e6;1b);"3m: the 5m level covers it, the 1m level is not added"];
+    .qunit.assertEquals[(r5`bid_price;r5`ask_price;r5`bid_full;r5`ask_full);(1.0998;1.1002;1b;1b);"5m: exactly the level, not a blend with the 1m one"]};
+
+.qt.qpipe.transform.book_liquidity.test_an_unfillable_full_amount_request_is_not_full_and_reports_the_largest_level:{[t]
+    r:.qt.qpipe.transform.book_liquidity.at[.qt.qpipe.transform.book_liquidity.snap[.qt.qpipe.transform.book_liquidity.full_book[`FULL_AMOUNT;`LP_A];enlist 6e6];6e6];
+    .qunit.assertEquals[(r`bid_full;r`ask_full);(0b;0b);"no level holds 6m: not executable"];
+    .qunit.assertEquals[(r`bid_qty;r`ask_qty);5e6 5e6;"depth is the largest level, never a sum of levels"];
+    .qunit.assertEquals[(r`bid_price;r`ask_price);(1.0998;1.1002);"priced at that largest level"]};
+
+.qt.qpipe.transform.book_liquidity.test_the_same_ladder_is_additive_unless_the_book_is_full_amount:{[t]
+    b:raze (.qt.qpipe.transform.book_liquidity.full_book[`FULL_AMOUNT;`LP_A];.qt.qpipe.transform.book_liquidity.full_book[`standard;`LP_B];.qt.qpipe.transform.book_liquidity.full_book[`unspecified;`LP_C]);
+    s:`source xasc .qt.qpipe.transform.book_liquidity.snap[b;enlist 6e6];
+    .qunit.assertEquals[s`bid_full;011b;"only the additive ladders sum 1m and 5m to fill 6m"];
+    .qunit.assertEquals[s`bid_qty;5e6 6e6 6e6;"quantity per ladder kind"];
+    .qt.support.assertApprox[s`bid_price;(1.0998;(1.0999+5*1.0998)%6;(1.0999+5*1.0998)%6);.qt.qpipe.transform.book_liquidity.tol;"blended only when additive"];
+    .qpipe.transform.book_liquidity.full_amount_sources:enlist `LP_C;
+    s2:`source xasc .qt.qpipe.transform.book_liquidity.snap[b;enlist 6e6];
+    .qpipe.transform.book_liquidity.full_amount_sources:`symbol$();
+    .qunit.assertEquals[s2`bid_full;010b;"a source named full-amount is judged as one whatever its category label"]};
+
+.qt.qpipe.transform.book_liquidity.scalar_bid:{[bp;bz;target]
+    if[not (count bp)=count bz; :(0n;0f;0b)];
+    bp:"f"$bp;
+    bz:"f"$bz;
+    usable:.qf.mkt.level_ok[bp;bz];
+    if[not .qpipe.transform.book_liquidity.ordered[-1;bp where usable]; :(0n;0f;0b)];
+    r:.qf.mkt.sweep_price[bp;bz;target];
+    (r`avg_price;r`filled_size;r`fully_filled)}
+
+.qt.qpipe.transform.book_liquidity.test_the_vector_sweep_equals_sweep_price_ladder_by_ladder:{[t]
+    / awkward ladders in one batch: shallow, empty, invalid levels, unordered, ragged, an untyped empty row
+    bp:(1.1 1.0999 1.0998;enlist 1.1;`float$();1.1 0n 1.0997;1.0997 1.1;1.1 1.0999;();1.1 1.1 1.0999);
+    bz:(1e6 2e6 3e6;enlist 5e5;`float$();1e6 1e6 2e6;1e6 1e6;enlist 1e6;();1e6 0 2e6);
+    n:count bp;
+    st:.qt.qpipe.transform.book_liquidity.t0+1000000*til n;
+    b:([] source_time:st; sym:n#`EURUSD; source:n#`LP_A; settlement:n#`spot; category:n#`standard;
+        bid_prices:bp; bid_sizes:bz; ask_prices:reverse each bp; ask_sizes:reverse each bz);
+    sizes:5e5 1e6 2.5e6 7e6;
+    s:.qt.qpipe.transform.book_liquidity.snap[b;sizes];
+    .qunit.assertEquals[count s;n*count sizes;"a row per book and size"];
+    byrow:`source_time`req_size xasc s;
+    ref:{[bp;bz;sizes] flip .qt.qpipe.transform.book_liquidity.scalar_bid[bp;bz;] each sizes}'[bp;bz;n#enlist sizes];
+    .qunit.assertEquals[(byrow`bid_price;byrow`bid_qty;byrow`bid_full);(raze ref[;0];raze ref[;1];raze ref[;2]);"identical to sweep_price for every book and size"]}
+
 / ------------------------------------------------------------- MINUTE
 
 / Snapshots of one book and size, with their window cut as the kind cuts it.
