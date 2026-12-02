@@ -154,17 +154,18 @@
     if[`calendar in key bounds; .qetl.io.use_calendar[bounds`calendar]];
     m:.qetl.io.hdb[root;partition_col];
     / Two named lambdas rather than one with a joined argument list: the check first, then the
-    / underlying write, with every argument named. The deadline is checked again once the root's
-    / lock is held (#2331): a write can wait for it up to .qetl.io.hdb_lock_wait, and one that
-    / got it after the fence began would otherwise still write.
+    / underlying write, with every argument named. A write claims its own table (`table/*`, #3106), as an
+    / unscoped writer does, so a compression of another table does not hold it off. The deadline is checked again
+    / once the claim is held (#2331): a write can wait for it up to .qetl.io.hdb_lock_wait, and one that got it
+    / after the fence began would otherwise still write.
     m,`write`write_keyed!(
         {[r;b;pc;t;rows]
             .qetl.io.scoped_check[b;pc;t;rows;0Np];
-            .qetl.io.locked[r;{[b;r;pc;t;rows] .qetl.io.scoped_fence[b;t]; .qetl.io.write_hdb[r;pc;t;rows]};(b;r;pc;t;rows)]
+            .qetl.io.claimed[r;`$string[t],"/*";{[b;r;pc;t;rows] .qetl.io.scoped_fence[b;t]; .qetl.io.write_hdb[r;pc;t;rows]};(b;r;pc;t;rows)]
             }[root;bounds;partition_col];
         {[r;b;pc;t;rows;o]
             .qetl.io.scoped_check[b;pc;t;rows;$[`replace=o`on_conflict; o`range_to; 0Np]];
-            .qetl.io.locked[r;{[b;r;pc;t;rows;o] .qetl.io.scoped_fence[b;t]; .qetl.io.write_hdb_keyed[r;pc;t;rows;o]};(b;r;pc;t;rows;o)]
+            .qetl.io.claimed[r;`$string[t],"/*";{[b;r;pc;t;rows;o] .qetl.io.scoped_fence[b;t]; .qetl.io.write_hdb_keyed[r;pc;t;rows;o]};(b;r;pc;t;rows;o)]
             }[root;bounds;partition_col])}
 
 \d .
