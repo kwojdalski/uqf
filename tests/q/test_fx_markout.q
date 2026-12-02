@@ -164,7 +164,9 @@
     .qt.qpipe.job.fx_markout.feed[`fx_markout;`executions;.qt.qpipe.job.fx_markout.buy[]];
     .qt.qpipe.job.fx_markout.tick[`fx_markout;.qt.qpipe.job.fx_markout.t+0D00:06];
     .qunit.assertTrue[(string first .qt.qpipe.job.fx_markout.state[`fx_markout;`expired]`reason) like "reference has not reached*";
-        "the wall had elapsed, so the reason is the reference's"]};
+        "the wall had elapsed, so the reason is the reference's"];
+    / changed by #3102: expiry also scores the execution on the books held (the twin's rows), it no longer drops it
+    .qunit.assertTrue[0<count .qt.qpipe.job.fx_markout.published `fx_markout;"and publishes what those books answer"]};
 
 / --- signed and zero horizons, and the history they need -------------------------------
 

@@ -197,6 +197,22 @@
     e:select from p where kind=`execution, horizon=0D00:00:05;
     .qunit.assertEquals[first e`move;0.25;"and the execution component: -(643.00 - 643.25), the 20:59:49 mid at the fill"]};
 
+.qt.qpipe.job.eq_markout.test_a_fill_expiring_at_the_feed_stop_publishes_what_the_twin_publishes:{[tc]
+    / the feed stops at the close: no book reaches +30s, so the fill waits and then expires. Expiry publishes the
+    / horizons the held books answer, the rows the backfill's shared transform gives for the same inputs (#3102)
+    b:select from .qt.qpipe.job.eq_markout.close_books[] where source_time<2026.02.25D21:00:00;
+    f:.qt.qpipe.job.eq_markout.close_fill[];
+    .qt.qpipe.job.eq_markout.feed[`market_data;b];
+    .qt.qpipe.job.eq_markout.feed[`executions;f];
+    .qt.qpipe.job.eq_markout.tick[2026.02.25D21:02:00];
+    .qunit.assertEquals[(count .qt.qpipe.job.eq_markout.sent;count .qpipe.job.eq_markout.pending);0 1;"waiting while the reference is late"];
+    .qt.qpipe.job.eq_markout.tick[2026.02.25D21:06:00];
+    twin:.qetl.transform.apply[`eq_markout_score;`executions`market_data!((cols .qpipe.job.eq_markout.pending)#f;(cols .qpipe.job.eq_markout.history)#b)];
+    .qunit.assertEquals[.qt.qpipe.job.eq_markout.published[];twin;"expiry publishes the twin's rows"];
+    .qunit.assertEquals[exec status from twin where kind=`total;`ok`unavailable`unavailable;"+5s answered, the later two marked unavailable"];
+    .qunit.assertEquals[(count .qpipe.job.eq_markout.pending;count .qpipe.job.eq_markout.expired);0 1;"and the expiry is still recorded"];
+    .qunit.assertTrue[(string first .qpipe.job.eq_markout.expired`reason) like "reference has not reached*";"with the coverage reason"]};
+
 / --- the calendar reaches any date (#2183) ---------------------------------------------
 / The declared table ends 2028.12.31; the rule that built it is applied on demand beyond it.
 

@@ -589,7 +589,10 @@
     .qunit.assertEquals[(count .qt.qetl.job.stream.horizons.sent;count .qt.qetl.job.stream.horizons.ns[nm;`pending]);0 1;"waiting, not yet given up on"];
     (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:06;
     gone:.qt.qetl.job.stream.horizons.ns[nm;`expired];
-    .qunit.assertEquals[(count gone;count .qt.qetl.job.stream.horizons.sent);1 0;"given up on, never scored"];
+    / changed by #3102: an event given up on is scored on the reference held, as the backfill's transform would, not dropped
+    twin:.qetl.transform.apply[`horizontest_src;`events`refs!(.qt.qetl.job.stream.horizons.sev[`a;.qt.qetl.job.stream.horizons.t0;`e1];.qt.qetl.job.stream.horizons.rf[`a;.qt.qetl.job.stream.horizons.t0+-0D00:00:01 0D00:00:00.5;1 2f])];
+    .qunit.assertEquals[(count gone;count .qt.qetl.job.stream.horizons.sent);1 1;"given up on, and scored once on what the reference held"];
+    .qunit.assertEquals[last first .qt.qetl.job.stream.horizons.sent;twin;"the rows the transform gives for the same inputs"];
     .qunit.assertTrue[(string first gone`reason) like "reference has not reached*";
         "the wall had elapsed, so the reason is the reference's coverage"]};
 
