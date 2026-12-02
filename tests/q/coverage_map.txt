@@ -124,6 +124,7 @@ scripts/processes/torq_pipeline.q	.qtorq.record_published	test_stream_job.q,test
 scripts/processes/torq_pipeline.q	.qtorq.record_received	test_stream_replay_guard.q,test_torq_pipeline.q
 scripts/processes/torq_pipeline.q	.qtorq.reload_handles	test_docstring_examples.q,test_torq_pipeline.q
 scripts/processes/torq_pipeline.q	.qtorq.reload_hdb	test_torq_pipeline.q
+scripts/processes/torq_pipeline.q	.qtorq.reload_hdb_held	test_torq_compress_survey.q,test_torq_pipeline.q
 scripts/processes/torq_pipeline.q	.qtorq.reopen	test_torq_delivery.q
 scripts/processes/torq_pipeline.q	.qtorq.send_batch	test_stream_job.q,test_torq_delivery.q
 scripts/processes/torq_pipeline.q	.qtorq.sub_due	test_stream_replay_guard.q

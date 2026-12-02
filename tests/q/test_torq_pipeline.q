@@ -261,6 +261,29 @@
     .qunit.assertEquals[.qt.qtorq.pipeline.asked;enlist (`proctype;`hdb);"and only HDBs are looked up, not the rdb"];
     .qunit.assertEquals[.qt.qtorq.pipeline.reload_seen;2#enlist (`reload;.z.d);"each is sent today's reload"]};
 
+/ #3106: every reload uqf sends holds the root exclusively, so it never maps a partition mid-swap.
+.qt.qtorq.pipeline.test_reload_hdb_held_reloads_with_the_root_held_and_waits_for_a_claim:{[t]
+    root:hsym `$(first system"mktemp -d"),"/hdb";
+    saved:.qtorq.reload_hdb;
+    `.qt.qtorq.pipeline.root set root;
+    `.qtorq.reload_hdb set {[] (not ()~key hsym `$.qetl.io.hdb_lock .qt.qtorq.pipeline.root; `registered`opened`reloaded!1 1 1)};
+    got:.qtorq.reload_hdb_held root;
+    .qunit.assertEquals[got;(1b;`registered`opened`reloaded!1 1 1);"the reload is sent holding the root lock, and its counts come back"];
+    .qunit.assertTrue[()~key hsym `$.qetl.io.hdb_lock root;"and the hold is given up"];
+    / a live claim of another process holds the reload off: refused after the wait, nothing sent
+    other:"J"$first system"ps -o ppid= -p ",string .z.i;
+    e:.qetl.io.claim_take[root;`$"trade/*";0D;other];
+    w:.qetl.io.hdb_lock_wait;
+    .qetl.io.hdb_lock_wait:0D00:00:00.2;
+    `.qt.qtorq.pipeline.sent set 0b;
+    `.qtorq.reload_hdb set {`.qt.qtorq.pipeline.sent set 1b; ()};
+    r:@[.qtorq.reload_hdb_held;root;{[e] `threw,e}];
+    .qetl.io.hdb_lock_wait:w;
+    .qetl.io.claim_give e;
+    `.qtorq.reload_hdb set saved;
+    .qunit.assertTrue[(first r)~`threw;"a writer's claim holds the reload off"];
+    .qunit.assertEquals[.qt.qtorq.pipeline.sent;0b;"and nothing is sent while it does"]}
+
 / Temp password files for the credential tests.
 .qt.qtorq.pipeline.pwfile:{[name;line] f:hsym `$(first system"mktemp -d"),"/",name; f 0: enlist line; f}
 

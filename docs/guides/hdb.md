@@ -346,11 +346,11 @@ against this layout in production.
 Every uqf process that changes an HDB goes through one coordinator for its root
 (`src/etl/core/io_hdb_claims.q`). It holds the root in one of two ways:
 
-  | Holds                                     | How                                                                                     | Who                                                                                                                              |
-  | ---                                       | ---                                                                                     | ---                                                                                                                              |
-  | the root, exclusively                     | `<hdb>.write.lock`, taken once no claim is live, then the sym mutex; new claims wait    | `data migrate`, `data sample`, `data alter`, a reload, a backfill's flush, finish and recover, TorQ's end-of-day sort and reload |
-  | a claim on `table/partition` or `table/*` | an entry in `<hdb>.write.claims`; claims that share nothing run at once                 | a backfill's write (`table/*`), a compression (`table/partition`)                                                                |
-  | the sym mutex                             | `<hdb>.write.sym`, around each enumeration against the sym file                         | a backfill's write, inside its claim; a TorQ WDB savedown                                                                        |
+  | Holds                                     | How                                                                                     | Who                                                                                                                                                                                                                           |
+  | ---                                       | ---                                                                                     | ---                                                                                                                                                                                                                           |
+  | the root, exclusively                     | `<hdb>.write.lock`, taken once no claim is live, then the sym mutex; new claims wait    | `data migrate`, `data sample`, `data alter`, `data replay` (for the whole run), every reload (the CLI's, the scheduled compression's, a backfill's), a backfill's flush, finish and recover, TorQ's end-of-day sort and merge |
+  | a claim on `table/partition` or `table/*` | an entry in `<hdb>.write.claims`; claims that share nothing run at once                 | a backfill's write (`table/*`), a compression (`table/partition`)                                                                                                                                                             |
+  | the sym mutex                             | `<hdb>.write.sym`, around each enumeration against the sym file                         | a backfill's write, inside its claim; a TorQ WDB savedown or empty-table init                                                                                                                                                 |
 
 So two backfills of different tables write at the same time, and a compression
 holds off only the backfills of the tables it is compressing. Whoever waits
@@ -359,8 +359,11 @@ holder that died is found by its pid and host and set aside.
 
 TorQ's writes are fenced in only in a stack uqs runs
 (`scripts/processes/uqs_hdb_fence.q`), not in an attached stack. End of day
-waits up to six hours rather than fail; a backfill behind it fails its window
-after its own wait, and the next run writes it again.
+waits up to six hours rather than fail; the reload and the WDB's next-day
+initialisation that end it run once its hold is given up, since the WDB may be
+waiting on the sym mutex and cannot answer a call made from inside it; a
+backfill behind it fails its window after its own wait, and the next run writes
+it again.
 
 ## Replaying a tickerplant log
 
@@ -378,6 +381,10 @@ and schema are read from the running plant, and the database from the hdb
 process on the same stack. To replay a log after its stack has stopped, give
 `--tplogdir`, `--schema-file` and `--hdb` yourself. `uqs data replay PROC` picks
 the plant when more than one is up with a log of its own.
+
+The replay holds the HDB root exclusively until `tpreplay1` has finished, so no
+backfill, compression or end of day writes beside it. It is refused, naming the
+holder, when something else holds the root; `uqs` waits for the process to exit.
 
 ## Replaying an HDB into a stack
 
