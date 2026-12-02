@@ -428,7 +428,8 @@
     if[0=count ix; :0n];
     n:`long$floor (`float$window)%`float$step;
     if[n<0; :0n];
-    offsets:step*til 1+n;
+    points:til 1+n;
+    offsets:step*points;
     g:(at-window)+offsets;
     i:(ts ix) bin g;
     px:(mids ix) 0|i;
