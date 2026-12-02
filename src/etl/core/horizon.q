@@ -250,7 +250,8 @@
     / Plain typed columns, built by update: a symbol id and a symbol reason
     / rather than joined tables and general columns, which PeachQ types
     / differently from KDB-X.
-    (` sv ns,`completed) set ([] id:`guid$(); at:`timestamp$());
+    / id is `u#: every membership test of a batch is a lookup, not a hash of the whole ledger (#3102)
+    (` sv ns,`completed) set ([] id:`u#`guid$(); at:`timestamp$());
     (` sv ns,`expired) set update expired_at:`timestamp$(), reason:`symbol$() from ev0;
     (` sv ns,`publish) set .qetl.job.stream.unwired name;
     / .z.p, not .proc.cp[]: .u.upd stamps every row with the plant's .z.p, so
@@ -377,7 +378,11 @@
     out:.qetl.transform.apply[d`transform;ins!(events;.qetl.job.stream.horizons.reference_for[d;get ` sv ns,`history;events])];
     / nothing for an empty score, as bars and rolling publish nothing (#2890)
     if[count out; (get ` sv ns,`publish)[first d`outputs;out]];
-    if[`identity in key d; (` sv ns,`completed) insert ([] id:.qetl.job.stream.horizons.ids_of[d;events]; at:(count events)#now)];
+    / only ids not yet held, so the ledger's `u# on id survives (an insert of a duplicate drops it)
+    if[`identity in key d;
+        ids:distinct .qetl.job.stream.horizons.ids_of[d;events];
+        new:ids where not ids in (get ` sv ns,`completed)`id;
+        (` sv ns,`completed) insert ([] id:new; at:(count new)#now)];
     }
 
 / Private: score every event that is ready by `now`, publish the rows, then
@@ -425,7 +430,7 @@
         .qetl.job.stream.horizons.shared.trim[name;now];
         hq set .qetl.job.stream.horizons.retain[d;get hq;earliest-d`lookback]];
     / the ledger is rebuilt only when something has aged out of it
-    if[(`identity in key d) and any (get cq)[`at]<now-d`remember; cq set (get cq) where (get cq)[`at]>=now-d`remember];
+    if[(`identity in key d) and any (get cq)[`at]<now-d`remember; cq set update `u#id from ((get cq) where (get cq)[`at]>=now-d`remember)];
     }
 
 \d .

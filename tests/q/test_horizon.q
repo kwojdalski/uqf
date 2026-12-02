@@ -403,6 +403,19 @@
     (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:02;
     .qunit.assertEquals[count .qt.qetl.job.stream.horizons.ns[nm;`completed];0;"the ledger of scored ids is bounded too"]};
 
+.qt.qetl.job.stream.horizons.test_the_completed_ledger_keeps_its_unique_attribute:{[t]
+    nm:.qt.qetl.job.stream.horizons.sjob[`hz_s7u;`event_time`identity`remember!(`source_time;`id;0D00:01)];
+    on:.qt.qetl.job.stream.horizons.ns[nm;`on_batch];
+    on[`hz_events;.qt.qetl.job.stream.horizons.sev[`a;.qt.qetl.job.stream.horizons.t0;`e1],.qt.qetl.job.stream.horizons.sev[`a;.qt.qetl.job.stream.horizons.t0+0D00:00:10;`e2]];
+    (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:02;
+    .qunit.assertEquals[(count .qt.qetl.job.stream.horizons.ns[nm;`completed];attr (.qt.qetl.job.stream.horizons.ns[nm;`completed])`id);(1;`u);"scored ids are looked up, not hashed"];
+    (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:20;
+    .qunit.assertEquals[(count .qt.qetl.job.stream.horizons.ns[nm;`completed];attr (.qt.qetl.job.stream.horizons.ns[nm;`completed])`id);(2;`u);"and through further inserts"];
+    (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:01:05;
+    .qunit.assertEquals[(count .qt.qetl.job.stream.horizons.ns[nm;`completed];attr (.qt.qetl.job.stream.horizons.ns[nm;`completed])`id);(1;`u);"and through the rebuild that forgets the aged"];
+    on[`hz_events;.qt.qetl.job.stream.horizons.sev[`a;.qt.qetl.job.stream.horizons.t0+0D00:00:10;`e2]];
+    .qunit.assertEquals[count .qt.qetl.job.stream.horizons.ns[nm;`pending];0;"a remembered id is still refused as a redelivery"]};
+
 .qt.qetl.job.stream.horizons.test_a_failed_publish_remembers_nothing:{[t]
     nm:.qt.qetl.job.stream.horizons.sjob[`hz_s8;`event_time`identity!(`source_time;`id)];
     .qetl.job.stream.wire[nm;{[t;x] '"plant down"}];
