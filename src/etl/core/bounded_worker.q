@@ -134,7 +134,7 @@
 / Private: the delegating lambda for one method, built from the shell
 / function's own parameter list so its signature is the shell's minus
 / `worker`. For `fetch it is
-/   {[from_ts;to_ts] .qetl.job.bounded.fetch[`demo_deals_backfill;from_ts;to_ts]}
+/   {[range_from;range_to] .qetl.job.bounded.fetch[`demo_deals_backfill;range_from;range_to]}
 / which is what the hand-written one used to say, and what `.qpipe.job.x.fetch`
 / at the prompt still shows. A real lambda rather than a projection for
 / that readability, and because the niladic ones - run[], cleanup[] - have
@@ -917,7 +917,7 @@
 / missing column reads as a NULL in most q code, so without this the worker
 / publishes nulls and records the window as covered. A refusal fails THAT
 / window, not the run, so the windows after it are still attempted (#2847).
-.qetl.job.bounded.fetch:{[worker;from_ts;to_ts]
+.qetl.job.bounded.fetch:{[worker;range_from;range_to]
     cfg:.qetl.job.bounded.def worker;
     h:.qetl.job.bounded.read_state[worker;`handle];
     / The fifth, unused parameter is what makes this a projection. With four
@@ -929,9 +929,9 @@
     r:.qetl.log.with_context[enlist[`source]!enlist cfg`source;
         .qetl.job.bounded.runtime.with_retry;
         (.qetl.job.bounded.runtime.policy[];
-         {[worker;h;from_ts;to_ts;unused] last .qetl.job.bounded.batching.fetch_window[worker;h;from_ts;to_ts]}[worker;h;from_ts;to_ts])];
+         {[worker;h;range_from;range_to;unused] last .qetl.job.bounded.batching.fetch_window[worker;h;range_from;range_to]}[worker;h;range_from;range_to])];
     .qetl.log.ch.dbg[`lifecycle;"fetch attempted";
-        (enlist[`worker]!enlist worker),`range_from`range_to`state`attempts`rows!(from_ts;to_ts;r`state;r`attempts;
+        (enlist[`worker]!enlist worker),`range_from`range_to`state`attempts`rows!(range_from;range_to;r`state;r`attempts;
             $[`ok~r`state; count .qetl.source.primary[cfg`source;r`result]; 0N])];
     if[`failed~r`state; :r];
     $[count e:@[{[src;rows] .qetl.source.validate[src;rows]; ""}[cfg`source];r`result;{x}]; `state`kind`attempts`result`error!(`failed;`data;r`attempts;::;e); r]}
@@ -1472,7 +1472,7 @@
 / .
 / It was asked whether backfill is strictly oldest-first, and whether the order
 / matters to correctness or only to observability. It is oldest-first by
-/ construction - windows[] builds starts as from_ts+width*til n, and remaining
+/ construction - windows[] builds starts as range_from+width*til n, and remaining
 / hands back ascending sub-ranges. The order used to matter to CORRECTNESS:
 / plan[] took this cursor as a hard lower bound, so a window processed out
 / of order pushed the cursor past windows still uncovered and "they simply

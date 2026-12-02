@@ -32,16 +32,16 @@
 / @return a function [dataset; from; to] -> the destination's rows
 / @eg type .qetl.verify.getdata_reader[0i;1D]  ->  104h
 .qetl.verify.getdata_reader:{[h;pad]
-    {[h;pad;dataset;from_ts;to_ts]
-        req:`tablename`starttime`endtime!(dataset;from_ts;to_ts+pad);
+    {[h;pad;dataset;range_from;range_to]
+        req:`tablename`starttime`endtime!(dataset;range_from;range_to+pad);
         .qetl.query.run[`channel`transport`target`describe!(`ipc;`gateway;.qetl.query.target_of h;
             {[req;unused_u] (`getdata;".dataaccess.getdata ",.qetl.log.value1 req)}[req]);
             {[h;req;unused_u] h(`.dataaccess.getdata;req)}[h;req]]}[h;pad]}
 
 / Private: the rows of a table inside the scope and the half-open window.
 / @private
-.qetl.verify.in_scope:{[rows;scope;time_col;from_ts;to_ts]
-    keep:(rows[time_col]>=from_ts) & rows[time_col]<to_ts;
+.qetl.verify.in_scope:{[rows;scope;time_col;range_from;range_to]
+    keep:(rows[time_col]>=range_from) & rows[time_col]<range_to;
     rows where {[rows;keep;c;v] keep & rows[c] in (),v}[rows]/[keep;key scope;value scope]}
 
 / A scope's text values typed as their columns are, so `sym=0005` is the symbol `0005
@@ -64,14 +64,14 @@
 / @return a dict rows, live, cutoff (the source's complete_through), closed (1b when the
 /   source declares a cutoff of its own, or is a fixture)
 / @private
-.qetl.verify.read_source:{[source;from_ts;to_ts]
+.qetl.verify.read_source:{[source;range_from;range_to]
     live:.qetl.source.has_credentials source;
     tr:.qetl.source.for_source source;
     h:$[live; (tr`open) .qetl.source.require_credentials source; 0Ni];
     out:.[{[source;h;live;f;t]
             edge:.qetl.source.complete_through_of[source;h;live];
             `rows`cutoff!(.qetl.source.primary[source;last .qetl.source.fetch_window[source;h;f;t]];edge)};
-        (source;h;live;from_ts;to_ts);{[e] (`read_failed;e)}];
+        (source;h;live;range_from;range_to);{[e] (`read_failed;e)}];
     if[live; @[tr`close;h;{[e] ::}]];
     if[(0h=type out) and `read_failed~first out; '"reading ",string[source]," failed: ",last out];
     declared:not (.qetl.source.def[source]`complete_through)~.qetl.source.optional_declarations`complete_through;
@@ -81,18 +81,18 @@
 / @param dataset the dataset
 / @param scope a dict of column -> value (or values), applied to both sides; empty is refused as
 /   UNVERIFIED. A value given as text is typed by its column (typed_scope)
-/ @param from_ts the window's first instant
-/ @param to_ts the instant after its last
+/ @param range_from the window's first instant
+/ @param range_to the instant after its last
 / @param reader a function [dataset; from; to] -> the destination's rows, or (::) for none
 / @return a dict of status (`PASS`FAIL`UNVERIFIED), reason, findings (rowkey, kind, detail:
 /   `missing from the destination, `extra in it, `duplicated), basis (text: the source,
 /   its cutoff and what was read) and counts (source, destination)
 / @eg .qetl.verify.completeness[`demo_deals;enlist[`sym]!enlist `EURUSD;2026.09.11D00:00:00.000000000;2026.09.16D00:00:00.000000000;{[d;f;t] .qpipe.source.demo_deals.fixture[]}]`status  ->  `PASS
-.qetl.verify.completeness:{[dataset;scope;from_ts;to_ts;reader]
+.qetl.verify.completeness:{[dataset;scope;range_from;range_to;reader]
     unv:{[r] `status`reason`findings`basis`counts!(`UNVERIFIED;r;.qetl.verify.no_differences[];"";0 0)};
     if[0=count scope; :unv "no scope given - a completeness check reconciles an explicit scope (column=value) and range"];
     if[(::)~reader; :unv "no destination reader - the destination's RDB and HDB were not read"];
-    .qetl.coverage.require_interval[from_ts;to_ts];
+    .qetl.coverage.require_interval[range_from;range_to];
     p:.qetl.verify.producers dataset;
     sources:distinct (p`source) where not null p`source;
     if[0=count sources; :unv "no producer of ",string[dataset]," names a source, so there is nothing independent to count"];
@@ -107,15 +107,15 @@
     if[count lost:wanted where not wanted in d`columns; :unv "the source does not carry ",(", " sv string lost)];
     if[count lost:wanted where not wanted in cols dest`published; :unv "the destination does not carry ",(", " sv string lost)];
     scope:.qetl.verify.typed_scope[meta dest`published;scope];
-    src:.[.qetl.verify.read_source;(source;from_ts;to_ts);{[e] e}];
+    src:.[.qetl.verify.read_source;(source;range_from;range_to);{[e] e}];
     if[10h=type src; :unv src];
     if[(not src`declared) and src`live; :unv "the live source declares no complete_through, so it has no known end to reconcile against"];
-    if[to_ts>src`cutoff; :unv "the window ends ",string[to_ts]," but the source is complete only to ",string src`cutoff];
-    rows:.qetl.verify.in_scope[src`rows;scope;tc;from_ts;to_ts];
-    got:.[reader;(dataset;from_ts;to_ts);{[e] "reading the destination failed: ",e}];
+    if[range_to>src`cutoff; :unv "the window ends ",string[range_to]," but the source is complete only to ",string src`cutoff];
+    rows:.qetl.verify.in_scope[src`rows;scope;tc;range_from;range_to];
+    got:.[reader;(dataset;range_from;range_to);{[e] "reading the destination failed: ",e}];
     if[10h=type got; :unv got];
     if[not 98h=type got; :unv "the destination reader returned ",string[type got],"h, not a table"];
-    mine:.qetl.verify.in_scope[got;scope;tc;from_ts;to_ts];
+    mine:.qetl.verify.in_scope[got;scope;tc;range_from;range_to];
     counts:(count rows;count mine);
     if[0=counts 0;
         if[0=counts 1; :@[unv "empty sample - the source holds no record in this scope and range";`counts;:;counts]]];
@@ -126,7 +126,7 @@
     found:update detail:{ssr[x;", second ";", destination "]} each detail from found;
     text:string[source],", ",$[src`live; "live"; "fixture"],", complete through ",$[0Wp=src`cutoff; "(no cutoff: closed data)"; string src`cutoff],
         $[src`declared; " (declared)"; " (not declared: closed by default)"],
-        "; scope ",.Q.s1[scope]," on ",string[tc]," in [",string[from_ts],"; ",string[to_ts],
+        "; scope ",.Q.s1[scope]," on ",string[tc]," in [",string[range_from],"; ",string[range_to],
         "); keyed on ",(", " sv string ks),"; destination as the reader returned it";
     `status`reason`findings`basis`counts!($[count found; `FAIL; `PASS];"";found;text;counts)}
 

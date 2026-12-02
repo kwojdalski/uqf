@@ -153,7 +153,7 @@
 / Private: the current coverage claims over [from_ts;to_ts) for a dataset, with
 / the whole range each claims - a claim may reach past [from_ts;to_ts).
 / .
-/ Read from the persisted ledger, as claims_at reads it, not from this process's
+/ Read from the persisted ledger, as claims_recorded reads it, not from this process's
 / copy: a backfill in another process records its claim on disk only, and the
 / in-memory ledger missed it, so its day was retired under a claim left current
 / (#2596). durable_set renames a whole file into place, so no lock is needed.

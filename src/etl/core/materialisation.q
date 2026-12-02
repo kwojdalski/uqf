@@ -723,7 +723,7 @@
 / @return 1b when some current claim is newer than the watermark
 .qetl.coverage.outstanding:{[ds;part;version]
     w:(.qetl.coverage.ready_table[])[`dataset`partition`source_version!(ds;part;version)]`ready_at;
-    c:.qetl.coverage.claims_at[ds;part;version;.z.p];
+    c:.qetl.coverage.claims_recorded[ds;part;version;.z.p];
     $[0=count c; 0b; null w; 1b; any w<c`recorded_at]}
 
 / The dates a release would make queryable, per key (#1773). release_ready moves a
@@ -748,7 +748,7 @@
     day:$[`scoped_day_of in key `.qetl.io; .qetl.io.scoped_day_of; {[t] `date$t}];
     per:{[at;day;k]
         w:(.qetl.coverage.ready_table[])[k]`ready_at;
-        c:.qetl.coverage.claims_at[k`dataset;k`partition;k`source_version;at];
+        c:.qetl.coverage.claims_recorded[k`dataset;k`partition;k`source_version;at];
         c:select from c where rows_published>0;
         if[not null w; c:select from c where recorded_at>w];
         / a claim that recorded the partitions it wrote names those (#2549); one that recorded none, its endpoints' days
@@ -784,11 +784,11 @@
 .qetl.coverage.ready_claims:{[ds;part;version;as_of]
     w:(.qetl.coverage.ready_table[])[`dataset`partition`source_version!(ds;part;version)]`ready_at;
     w:as_of&0Np^w;
-    select range_from, range_to from .qetl.coverage.claims_at[ds;part;version;as_of] where recorded_at<=w}
+    select range_from, range_to from .qetl.coverage.claims_recorded[ds;part;version;as_of] where recorded_at<=w}
 
-/ Private: the current claims with their recorded_at - claims' read.
+/ Private: the current claims with their recorded_at and touched - what claims reads, before it drops them. Named for what it adds, not "_at": that suffix is an as-of instant (valid_at) or a path (take_lock_at), and this takes an as_of like claims does.
 / @private
-.qetl.coverage.claims_at:{[ds;part;version;as_of]
+.qetl.coverage.claims_recorded:{[ds;part;version;as_of]
     p:hsym `$.qetl.coverage.ledger_path[];
     t:$[()~key p; 0#([] dataset:`symbol$(); partition:`symbol$(); source_version:`symbol$();
           range_from:`timestamp$(); range_to:`timestamp$(); rows_published:`long$(); recorded_at:`timestamp$(); superseded_at:`timestamp$(); touched:());

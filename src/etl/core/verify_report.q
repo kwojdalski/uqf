@@ -67,8 +67,8 @@
 
 / Private: the completeness category.
 / @private
-.qetl.verify.completeness_result:{[dataset;scope;from_ts;to_ts;reader]
-    v:.qetl.verify.completeness[dataset;scope;from_ts;to_ts;reader];
+.qetl.verify.completeness_result:{[dataset;scope;range_from;range_to;reader]
+    v:.qetl.verify.completeness[dataset;scope;range_from;range_to;reader];
     lines:{[r] string[r`kind]," ",r[`rowkey],": ",r`detail} each v`findings;
     (v`status;v`reason;(v`basis),$[(2=count v`counts) and 0<count v`basis; "; source ",string[v[`counts] 0]," record(s), destination ",string v[`counts] 1; ""];$[0=count lines; (); lines])}
 
@@ -89,7 +89,7 @@
 
 / Private: run every implemented behaviour check for the producers.
 / @private
-.qetl.verify.behaviour_results:{[cap;from_ts;to_ts]
+.qetl.verify.behaviour_results:{[cap;range_from;range_to]
     p:cap`producers;
     out:.qetl.verify.behaviour_row[`none;`none;`none;`UNVERIFIED;"";""];
     out:0#out;
@@ -102,33 +102,33 @@
             out:add[out;n;m;`publish_recovery;.qetl.verify.check_publish_recovery n]];
         if[m=`bounded;
             rows:(first (cap`captures) n)`rows;
-            out:add[out;n;m;`window_boundaries;.qetl.verify.check_windows[n;from_ts;to_ts;rows]];
-            out:add[out;n;m;`retries;.qetl.verify.check_retries[n;from_ts;from_ts+(.qetl.job.bounded.def n)`width]];
-            out:add[out;n;m;`conflict_handling;.qetl.verify.check_conflict[n;rows;from_ts;to_ts]];
-            out:add[out;n;m;`coverage_recording;.qetl.verify.check_coverage[n;from_ts;to_ts;$[98h=type rows; count rows; 0]]]];
+            out:add[out;n;m;`window_boundaries;.qetl.verify.check_windows[n;range_from;range_to;rows]];
+            out:add[out;n;m;`retries;.qetl.verify.check_retries[n;range_from;range_from+(.qetl.job.bounded.def n)`width]];
+            out:add[out;n;m;`conflict_handling;.qetl.verify.check_conflict[n;rows;range_from;range_to]];
+            out:add[out;n;m;`coverage_recording;.qetl.verify.check_coverage[n;range_from;range_to;$[98h=type rows; count rows; 0]]]];
         i+:1];
     out}
 
 / Verify a dataset over one closed window: capture, then the four categories.
 / @param dataset the dataset
 / @param scope column -> value dict for the completeness check (empty leaves it UNVERIFIED)
-/ @param from_ts the window's first instant
-/ @param to_ts the instant after its last
+/ @param range_from the window's first instant
+/ @param range_to the instant after its last
 / @param reader the destination reader for completeness, or (::)
 / @param behaviours 1b to exercise behaviours in a sandbox (refused outside a throwaway q), 0b to leave them unrun
 / @return a dict of dataset, range_from, range_to, producers (the job graph's), readonly
 /   (the snapshot held equal across capture), checks (one row per category) and behaviours
 / @throws error when behaviours are asked for in a process that is not a throwaway q
 / @eg exec status from .qetl.verify.run[`demo_deals;enlist[`sym]!enlist `EURUSD;2026.09.11D00:00:00.000000000;2026.09.14D00:00:00.000000000;{[d;f;t] .qpipe.source.demo_deals.fixture[]};0b]`checks where category in `schema`cross_mode`completeness  ->  `PASS`PASS`PASS
-.qetl.verify.run:{[dataset;scope;from_ts;to_ts;reader;behaviours]
+.qetl.verify.run:{[dataset;scope;range_from;range_to;reader;behaviours]
     if[behaviours; .qetl.verify.require_isolated[]];
-    cap:.qetl.verify.capture[dataset;from_ts;to_ts];
+    cap:.qetl.verify.capture[dataset;range_from;range_to];
     sc:.qetl.verify.schema_result[dataset;cap];
     cr:.qetl.verify.cross_result[dataset;cap];
-    co:.qetl.verify.completeness_result[dataset;scope;from_ts;to_ts;reader];
+    co:.qetl.verify.completeness_result[dataset;scope;range_from;range_to;reader];
     gaps:.qetl.verify.behaviour_gaps cap`producers;
     gaps:select from gaps where mode<>`none;
-    ran:$[behaviours; .qetl.verify.behaviour_results[cap;from_ts;to_ts]; 0#gaps];
+    ran:$[behaviours; .qetl.verify.behaviour_results[cap;range_from;range_to]; 0#gaps];
     bh:ran,gaps;
     unrun:$[behaviours; ""; "behaviours were not run (--no-behaviours)"];
     bstatus:$[any bh[`status]=`FAIL; `FAIL; (not behaviours) or any bh[`status]=`UNVERIFIED; `UNVERIFIED; `PASS];
@@ -136,10 +136,10 @@
     blines:{[r] string[r`status]," ",string[r`behaviour]," (",string[r`producer],")",$[count r`reason; ": ",r`reason; ""]} each bh;
     sb:"sandboxed: a throwaway status directory, publish on a recorder, faults on fixtures only";
     checks:raze (
-        .qetl.verify.result[`schema;sc 0;dataset;"";(from_ts;to_ts);sc 2;sc 1;sc 3];
-        .qetl.verify.result[`behaviour;bstatus;dataset;"";(from_ts;to_ts);sb;breason;blines];
-        .qetl.verify.result[`cross_mode;cr 0;dataset;"";(from_ts;to_ts);cr 2;cr 1;cr 3];
-        .qetl.verify.result[`completeness;co 0;dataset;$[count scope; ", " sv {string[x],"=",$[10h=abs type y; (),y; .qf.util.full y]}'[key scope;value scope]; ""];(from_ts;to_ts);co 2;co 1;co 3]);
-    `dataset`range_from`range_to`producers`readonly`checks`behaviours!(dataset;from_ts;to_ts;select producer,mode,source from cap`producers;cap`readonly;checks;bh)}
+        .qetl.verify.result[`schema;sc 0;dataset;"";(range_from;range_to);sc 2;sc 1;sc 3];
+        .qetl.verify.result[`behaviour;bstatus;dataset;"";(range_from;range_to);sb;breason;blines];
+        .qetl.verify.result[`cross_mode;cr 0;dataset;"";(range_from;range_to);cr 2;cr 1;cr 3];
+        .qetl.verify.result[`completeness;co 0;dataset;$[count scope; ", " sv {string[x],"=",$[10h=abs type y; (),y; .qf.util.full y]}'[key scope;value scope]; ""];(range_from;range_to);co 2;co 1;co 3]);
+    `dataset`range_from`range_to`producers`readonly`checks`behaviours!(dataset;range_from;range_to;select producer,mode,source from cap`producers;cap`readonly;checks;bh)}
 
 \d .

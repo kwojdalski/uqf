@@ -908,9 +908,9 @@
 
 / The delegate's signature is the shell's minus `worker`, in the shell's
 / order - so the wiring the tests above check cannot be swapped by a stamp,
-/ and a reader of .qpipe.job.x.fetch at the prompt sees from_ts and to_ts.
+/ and a reader of .qpipe.job.x.fetch at the prompt sees range_from and range_to.
 .qt.qpipe.job.demo_deals_backfill.test_a_stamped_delegate_carries_the_shells_parameter_names:{[t]
-    .qunit.assertEquals[(value .qpipe.job.demo_deals_backfill.fetch)[1];`from_ts`to_ts;
+    .qunit.assertEquals[(value .qpipe.job.demo_deals_backfill.fetch)[1];`range_from`range_to;
         "the delegate's parameters are the shell's, in the shell's order"]};
 
 / THE OVERRIDE. A worker that defines its own publish before its define

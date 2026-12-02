@@ -102,13 +102,13 @@
 / @param partition_col the manager's partition column
 / @param target the table
 / @param batch the rows
-/ @param window_to the window's exclusive end, or 0Np for an unkeyed write
+/ @param range_to the window's exclusive end, or 0Np for an unkeyed write
 / @return the last date the write would touch
 / @throws error naming the bound that was crossed
 / @eg .qetl.io.scoped_check_date[`max_date`destination!(2026.01.31;`dest1);`time;`t;([] time:enlist 2026.01.30D12:00);0Np]
-.qetl.io.scoped_check_date:{[bounds;partition_col;target;batch;window_to]
+.qetl.io.scoped_check_date:{[bounds;partition_col;target;batch;range_to]
     days:.qetl.io.scoped_days[partition_col;batch];
-    last_day:max days,$[null window_to; `date$(); enlist .qetl.io.scoped_day_of window_to-1];
+    last_day:max days,$[null range_to; `date$(); enlist .qetl.io.scoped_day_of range_to-1];
     if[last_day>bounds`max_date;
         '"hdb_scoped: ",string[target]," would write ",string[last_day]," into ",string[bounds`destination],
          ", whose completed history ends ",string[bounds`max_date],
@@ -120,12 +120,12 @@
 / @param partition_col the manager's partition column
 / @param target the table
 / @param batch the rows
-/ @param window_to the window's exclusive end, or 0Np for an unkeyed write
+/ @param range_to the window's exclusive end, or 0Np for an unkeyed write
 / @throws error naming the bound that was crossed
 / @private
-.qetl.io.scoped_check:{[bounds;partition_col;target;batch;window_to]
+.qetl.io.scoped_check:{[bounds;partition_col;target;batch;range_to]
     .qetl.io.scoped_fence[bounds;target];
-    .qetl.io.scoped_check_date[bounds;partition_col;target;batch;window_to]}
+    .qetl.io.scoped_check_date[bounds;partition_col;target;batch;range_to]}
 
 / Private: refuse a write once the end-of-day fence has begun.
 / @param bounds dict of deadline and destination

@@ -259,22 +259,22 @@
 / How many entities a fit window would give a segmentation: what a source asks before it lets a window be assigned.
 / @param name a registered segmentation
 / @param fit_rows long markouts of the fit window
-/ @param window_from the start of the window to be assigned: only trades whose curve was complete by then count
+/ @param range_from the start of the window to be assigned: only trades whose curve was complete by then count
 / @return the number of entities the fit would learn from
 / @eg .qetl.segment.fit_size[`public_trade_curve;.qf.demo.flow_markouts[40;1;2026.09.16D00:00:00];2026.09.17D00:00:00]  ->  120
-.qetl.segment.fit_size:{[name;fit_rows;window_from]
+.qetl.segment.fit_size:{[name;fit_rows;range_from]
     .qetl.segment.market.refuse_without_tape[name;`fit_size];
-    .qetl.segment.fit_size_with[name;fit_rows;window_from;.qetl.segment.market.empty_tape[]]}
+    .qetl.segment.fit_size_with[name;fit_rows;range_from;.qetl.segment.market.empty_tape[]]}
 
 / fit_size, with the market's books (see prepare_with).
 / @param name a registered segmentation
 / @param fit_rows long markouts of the fit window
-/ @param window_from the start of the window to be assigned
+/ @param range_from the start of the window to be assigned
 / @param tape the market's books
 / @return the number of entities the fit would learn from
 / @eg .qetl.segment.fit_size_with[`public_trade_curve;.qf.demo.flow_markouts[40;1;2026.09.16D00:00:00];2026.09.17D00:00:00;.qetl.segment.market.empty_tape[]]  ->  120
-.qetl.segment.fit_size_with:{[name;fit_rows;window_from;tape]
-    count (.qetl.segment.prepare_with[name;fit_rows;window_from;window_from;tape])`entities}
+.qetl.segment.fit_size_with:{[name;fit_rows;range_from;tape]
+    count (.qetl.segment.prepare_with[name;fit_rows;range_from;range_from;tape])`entities}
 
 / An empty long-markout table, typed, for a window with nothing in it.
 / @return the empty table
@@ -435,51 +435,51 @@
 
 / Fit on the past, assign the window: the whole of a segmentation's job in one call, with no look-ahead.
 / .
-/ The fit rows are the markouts BEFORE the window; they are refused if any is at or after window_from, and only trades whose whole
-/ curve was known before window_from count. The model is fitted on them, then the window's own entities are assigned.
+/ The fit rows are the markouts BEFORE the window; they are refused if any is at or after range_from, and only trades whose whole
+/ curve was known before range_from count. The model is fitted on them, then the window's own entities are assigned.
 / @param name a registered segmentation
 / @param fit_rows long markouts of the fit window
 / @param apply_rows long markouts of the window to assign
-/ @param window_from the start of the window assigned, inclusive
-/ @param window_to the end of it, exclusive
+/ @param range_from the start of the window assigned, inclusive
+/ @param range_to the end of it, exclusive
 / @return a dictionary: model_id, model, rows (the flow_segment rows of the window), prep (the window's prepared entities) and fit_prep
 / @throws error when the window is empty or reversed, a fit row is not before it, the fit window is too small, or lib/ml is absent
 / @eg count (.qetl.segment.demo[])`rows  ->  180
-.qetl.segment.run:{[name;fit_rows;apply_rows;window_from;window_to]
+.qetl.segment.run:{[name;fit_rows;apply_rows;range_from;range_to]
     .qetl.segment.market.refuse_without_tape[name;`run];
-    .qetl.segment.run_with[name;fit_rows;apply_rows;window_from;window_to;.qetl.segment.market.empty_tape[]]}
+    .qetl.segment.run_with[name;fit_rows;apply_rows;range_from;range_to;.qetl.segment.market.empty_tape[]]}
 
 / run, with the market's books for both windows: the fit window's trades and the assigned window's (see prepare_with).
 / @param name a registered segmentation
 / @param fit_rows long markouts of the fit window
 / @param apply_rows long markouts of the window to assign
-/ @param window_from the start of the window assigned, inclusive
-/ @param window_to the end of it, exclusive
+/ @param range_from the start of the window assigned, inclusive
+/ @param range_to the end of it, exclusive
 / @param tape the books of every trade of both windows
 / @return as run
 / @throws error as run does
 / @eg count (.qetl.segment.run_with[`public_trade_curve;.qf.demo.flow_markouts[60;11;2026.09.16D00:00:00];.qf.demo.flow_markouts[60;12;2026.09.17D00:00:00];2026.09.17D00:00:00;2026.09.18D00:00:00;.qetl.segment.market.empty_tape[]])`rows  ->  180
-.qetl.segment.run_with:{[name;fit_rows;apply_rows;window_from;window_to;tape]
-    .qetl.coverage.require_interval[window_from;window_to];
+.qetl.segment.run_with:{[name;fit_rows;apply_rows;range_from;range_to;tape]
+    .qetl.coverage.require_interval[range_from;range_to];
     spec:(.qetl.segment.def name)`spec;
     .qf.util.require_cols[`segment;`fit_rows;fit_rows;.qetl.segment.trade_columns];
     .qf.util.require_cols[`segment;`apply_rows;apply_rows;.qetl.segment.trade_columns];
     late:$[count fit_rows; max fit_rows`source_time; 0Np];
-    if[not null late; if[late>=window_from; '"segment: look-ahead - the fit window holds a trade at ",string[late]," and the window assigned starts at ",string window_from]];
+    if[not null late; if[late>=range_from; '"segment: look-ahead - the fit window holds a trade at ",string[late]," and the window assigned starts at ",string range_from]];
     / the other half of the same rule: a window is never assigned rows that are not its own - the fit's, or a later window's
-    outside:sum not ((apply_rows`source_time)>=window_from) and (apply_rows`source_time)<window_to;
-    if[outside; '"segment: ",string[outside]," of the rows to assign are not in the window [",string[window_from],"; ",string[window_to],") - a model is never applied to trades it was fitted on, or to another window's"];
-    fp:.qetl.segment.prepare_with[name;fit_rows;window_from;window_from;tape];
-    f:.qetl.segment.fit[name;fp;window_from-spec`fit_span;window_from];
+    outside:sum not ((apply_rows`source_time)>=range_from) and (apply_rows`source_time)<range_to;
+    if[outside; '"segment: ",string[outside]," of the rows to assign are not in the window [",string[range_from],"; ",string[range_to],") - a model is never applied to trades it was fitted on, or to another window's"];
+    fp:.qetl.segment.prepare_with[name;fit_rows;range_from;range_from;tape];
+    f:.qetl.segment.fit[name;fp;range_from-spec`fit_span;range_from];
     / an entity of many trades is read over the span its window asks for, as the fit's were: the past rows are its history, and an entity that
     / did not trade in the window is not assigned
     many:(.qetl.segment.part_def["entity";.qetl.segment.entities;first spec`entity])`many;
     history:$[many; .qetl.segment.trade_columns#fit_rows; 0#.qetl.segment.trade_columns#fit_rows];
-    opts:`anchor`grid`since!(.qetl.segment.anchor_of f`model;(f`model)`grid;window_from);
-    ap:.qetl.segment.prepare_opts[name;history,.qetl.segment.trade_columns#apply_rows;window_to;0Wp;tape;opts];
+    opts:`anchor`grid`since!(.qetl.segment.anchor_of f`model;(f`model)`grid;range_from);
+    ap:.qetl.segment.prepare_opts[name;history,.qetl.segment.trade_columns#apply_rows;range_to;0Wp;tape;opts];
     / no trade of the window has a whole curve: there is nothing to assign, and that is not an error
     a:$[count ap`entities; .qetl.segment.assign[f`model;ap]; ([] segment:`long$(); label:`symbol$(); distance:`float$(); margin:`float$(); confidence:`float$())];
-    `model_id`model`rows`prep`fit_prep!(f`model_id;f`model;.qetl.segment.rows[name;f;ap;a;window_from];ap;fp)}
+    `model_id`model`rows`prep`fit_prep!(f`model_id;f`model;.qetl.segment.rows[name;f;ap;a;range_from];ap;fp)}
 
 / The whole of a segmentation on synthetic flow: one fit window of invented trades (three behaviours: informed drift, spike and revert,
 / noise) and the day after it assigned. What the examples, the notebook and the tests run, so that they agree.
