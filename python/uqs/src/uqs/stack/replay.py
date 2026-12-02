@@ -49,7 +49,7 @@ from pathlib import Path
 
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import runtime
+from uqs.stack import replay_hold, runtime
 from uqs.stack.alive import _command_lines
 from uqs.stack.replay_fence import replayable_days, require_handed_over
 from uqs.stack.replay_flags import replay_flags
@@ -363,15 +363,21 @@ def start(
     The same channel `uqs job backfill` uses: the flags are appended to the one
     start line torq.sh builds from process.csv, so the process starts the way
     every other one does - registered with discovery, logged where `uqs logs`
-    looks - and exits when the replay is done (`exitwhencomplete`).
+    looks - and exits when the replay is done (`exitwhencomplete`). The HDB root is held
+    exclusively until it has (stack/replay_hold.py), refusing when another writer holds it.
     """
     flags = replay.flags()
     log.debug(
         "replaying {} into {} under stackid {}", replay.log_dir, replay.hdb_dir, replay.base_port
     )
-    return runtime.run_torq_sh(
-        paths,
-        ["start", REPLAY_PROCNAME, "-extras", *flags],
-        base_port=replay.base_port,
-        capture=capture,
-    )
+    # tpreplay1 writes the live HDB with none of uqf's locks (#3106): hold the root for it.
+    with replay_hold.held(paths, replay.hdb_dir):
+        done = runtime.run_torq_sh(
+            paths,
+            ["start", REPLAY_PROCNAME, "-extras", *flags],
+            base_port=replay.base_port,
+            capture=capture,
+        )
+        if done.returncode == 0:
+            replay_hold.wait_until_gone(paths, REPLAY_PROCNAME, replay.base_port)
+    return done

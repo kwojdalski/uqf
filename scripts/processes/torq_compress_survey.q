@@ -281,7 +281,7 @@
 / backfill appends to a partition while .cmp swaps its files, which is what would put a
 / column's older contents back, and a backfill of anything else runs beside it. A claim
 / held past .qetl.io.hdb_lock_wait fails the run, which a later run continues. Then the
-/ HDB reload, once, if a file changed.
+/ HDB reload, once, if a file changed - holding the root exclusively (.qtorq.reload_hdb_held, #3106).
 / .
 / END OF DAY. TorQ's end-of-day sort and reload hold the root exclusively in a stack uqs
 / runs (uqs_hdb_fence.q), so they wait for a partition's claim and it for them. A writer
@@ -295,7 +295,7 @@
     p:select from .qtorq.compress.selected[hdb;conf;();0;();()!()] where action<>`skip;
     r:.qtorq.compress.apply_plan 0#p;
     r:r,raze {[hdb;p;pt] .qtorq.compress.claimed[hdb;select from p where partition=pt]}[hdb;p] each asc distinct p`partition;
-    if[count r; .qtorq.reload_hdb[]];
+    if[count r; .qtorq.reload_hdb_held hdb];
     r}
 
 \d .

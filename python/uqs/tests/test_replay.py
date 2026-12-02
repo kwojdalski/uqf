@@ -9,6 +9,8 @@ much the point as what is built - the same reasoning as test_backfill.py.
 
 from __future__ import annotations
 
+import contextlib
+import subprocess
 from dataclasses import replace
 from pathlib import Path
 
@@ -331,11 +333,13 @@ def test_start_passes_the_flags_through_torq_sh_extras(monkeypatch):
     tpreplay1 starts the way every other process does - the same channel
     `uqs job backfill` uses."""
     seen = {}
-    monkeypatch.setattr(
-        runtime,
-        "run_torq_sh",
-        lambda paths, args, **kw: seen.update(args=args, kw=kw),
-    )
+
+    def started(paths, args, **kw):
+        seen.update(args=args, kw=kw)
+        return subprocess.CompletedProcess(args, 1)  # not started: nothing to wait for
+
+    monkeypatch.setattr(runtime, "run_torq_sh", started)
+    monkeypatch.setattr(replay.replay_hold, "held", lambda paths, hdb: contextlib.nullcontext())
     plan = replay.ReplayPlan(
         log_dir=Path(TPLOGS),
         hdb_dir=Path(HDB),
