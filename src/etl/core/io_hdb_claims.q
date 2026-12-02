@@ -125,7 +125,10 @@
 / @param res the resources (claim_check)
 / @param wait the longest to wait, a timespan
 / @param pid the holder: .z.i, or the process this one claims for
-/ @return the claim's entry, for claim_give
+/ @return the claim's entry, for claim_give; "" when this process already holds the root exclusively
+/   (nothing to record, and claim_give "" is a no-op). exclusive_take returns the lock's path instead:
+/   a claim is one of many on a root and is given back by its entry, the exclusive hold is one per root
+/   and is given back by (root;pid)
 / @throws error when the claim cannot be made within the wait, naming the holder in the way
 / @eg .qetl.io.claim_give .qetl.io.claim_take[`:/tmp/uqf_eg_claims/hdb;`$"trade/2026.01.02";0D;.z.i]  ->  1b
 .qetl.io.claim_take:{[root;res;wait;pid]
@@ -135,6 +138,8 @@
     if[(`$gate) in .qetl.io.holding; :""];
     reg:.qetl.io.hdb_claims root;
     w:(.z.p;.z.p+wait;0Np);
+    / The gate is held only for the length of this call, by the process making it - .z.i, not `pid`,
+    / which names whose claim is recorded. exclusive_take holds it for `pid`, across calls.
     while[1b;
         .qetl.job.bounded.state.take_lock_at[gate;0D|(w 1)-.z.p;.z.i];
         in_way:@[.qetl.io.claim_blockers[root;res;];pid;{[g;e] .qetl.job.bounded.state.rm_lock g; 'e}[gate]];
