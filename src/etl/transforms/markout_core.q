@@ -600,47 +600,52 @@
 / @throws error when the spec or the domain is malformed, an input lacks a column or md is not arranged
 / @eg count .qpipe.transform.markout_core.calc[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec;0#.qpipe.transform.markout_core.executions_in;0#.qpipe.transform.markout_core.market_data_in]  ->  0
 .qpipe.transform.markout_core.calc:{[domain;spec;exe;md]
-    .qetl.mapped.checking[{[domain;spec;exe;md;unused_arg] .qpipe.transform.markout_core.calc_run[domain;spec;exe;md]}[domain;spec;exe;md]]}
+    .qetl.mapped.checking[{[domain;spec;exe;md;unused_arg]
+        spec:.qpipe.transform.markout_core.validate[domain;spec];
+        .qpipe.transform.markout_core.score_prepared[domain;spec;.qpipe.transform.markout_core.prepare[domain;spec;exe;md]]}[domain;spec;exe;md]]}
 
-/ Private: calc's body, run inside one checking scope (the books are verified arranged once per calculation).
+/ Private: what a calculation holds the same whatever reference variant scores it: the executions, frame, legs, books and
+/ conversion rates. Nothing here reads the spec's `reference`, so one preparation serves every variant (#3102).
 / @private
-.qpipe.transform.markout_core.calc_run:{[domain;spec;exe;md]
-    spec:.qpipe.transform.markout_core.validate[domain;spec];
+.qpipe.transform.markout_core.prepare:{[domain;spec;exe;md]
     .qf.util.require_cols[`markout_core;`executions;exe;cols .qpipe.transform.markout_core.executions_in];
     .qf.util.require_cols[`markout_core;`market_data;md;cols .qpipe.transform.markout_core.market_data_in];
     exe:.qpipe.transform.markout_core.last_delivery[exe where null .qpipe.transform.markout_core.why[domain;spec;exe]];
-    if[0=count exe; :0#.qpipe.transform.markout_core.result];
+    if[0=count exe; :enlist[`exe]!enlist exe];
     fr:.qpipe.transform.markout_core.frame[domain;spec;exe];
     lg:.qpipe.transform.markout_routes.chain_legs[fr];
     / the input is read as it is - checked, never sorted or copied (a mapped partition must stay mapped)
     tob:.qetl.mapped.require_arranged[`markout_core;.qetl.mapped.market_order[];md];
-    ma:spec`max_age;
-    vr:spec`reference;
-    / t0 and t1 are priced independently: under a policy, each instant selects its own rule
-    / t0 is the same for every horizon of an execution, so it is priced once per execution and expanded (#3102)
+    / execution-major, m rows each: the first row of each execution, and each row's execution
+    m:(count fr) div count exe; i:m*til count exe; ex:(til count fr) div m;
+    rt:$[spec[`rate_timing]=`execution; .qpipe.transform.markout_routes.expand[ex;] .qpipe.transform.markout_core.rates_at[domain;spec;tob;fr[`quote_ccy] i;fr[`clock] i;fr[`t0] i];
+        .qpipe.transform.markout_core.rates_at[domain;spec;tob;fr`quote_ccy;fr`clock;fr`t1]];
+    `exe`fr`lg`tob`rt!(exe;fr;lg;tob;rt)}
+
+/ Private: a prepared calculation scored under one validated spec (one variant), inside calc's checking scope.
+/ @private
+.qpipe.transform.markout_core.score_prepared:{[domain;spec;p]
+    if[0=count p`exe; :0#.qpipe.transform.markout_core.result];
+    exe:p`exe; fr:p`fr; lg:p`lg; tob:p`tob; rt:p`rt; ma:spec`max_age; vr:spec`reference;
+    / t0 and t1 are priced independently (a policy selects a rule per instant); t0 once per execution, expanded (#3102)
     r0:.qpipe.transform.markout_routes.t0_refs[domain;spec;tob;fr;lg;count exe;ma;vr];
     pr1:.qpipe.transform.markout_core.pricer[vr;tob;ma;fr`sym;fr`t1];
     rf:$[`routes in cols fr;
         .qpipe.transform.markout_routes.routed_refs[domain;spec;tob;fr;pr1;r0];
         .qpipe.transform.markout_routes.single_refs[fr;lg;pr1;r0]];
-    bk0:rf`bk0;
-    bk1:rf`bk1;
-    ref0:rf`ref0;
-    ref1:rf`ref1;
-    any0:rf`any0;
-    any1:rf`any1;
+    ref0:rf`ref0; ref1:rf`ref1;
     fr:update ref_t0:ref0, ref_t1:ref1 from fr;
     xc:`symbol$();
     avail:$[`available in key domain; domain[`available][spec;fr]; (count fr)#1b];
-    k0:.qpipe.transform.markout_core.cause[ref0;any0;avail];
-    k1:.qpipe.transform.markout_core.cause[ref1;any1;avail];
+    k0:.qpipe.transform.markout_core.cause[ref0;rf`any0;avail];
+    k1:.qpipe.transform.markout_core.cause[ref1;rf`any1;avail];
     side:`float$fr`side;
     mv:{[cause;m] ?[cause=`ok; m; 0n]};
     n:count fr;
     c:([] ri:til n; ord:n#0; kind:n#`total; step:n#0; move:mv[k1;side*(ref1-fr`price)]; cause:k1; dstatus:n#`ok),
       ([] ri:til n; ord:n#1; kind:n#`execution; step:n#0; move:mv[k0;side*(ref0-fr`price)]; cause:k0; dstatus:n#`ok);
     if[`attribute in key domain;
-        a:domain[`attribute][spec;fr;lg;`at0`at1!(bk0;bk1)];
+        a:domain[`attribute][spec;fr;lg;`at0`at1!(rf`bk0;rf`bk1)];
         if[not (98h=type a) and all `ri`kind`step`move in cols a; '"markout_core: attribute must return a table ri, kind, step, move"];
         / an attributed row the reference could not price takes its pair's cause
         ca:?[(k1 a`ri)<>`ok; k1 a`ri; ?[null a`move; `unavailable; `ok]];
@@ -650,8 +655,6 @@
         arows:([] ri:a`ri; ord:(count a)#2; kind:a`kind; step:"j"$a`step; move:?[ca=`ok;"f"$a`move;0n]; cause:ca; dstatus:ds);
         c:c uj $[count xc; arows,'xc#a; arows]];
     c:`ri`ord xasc c;
-    rt:$[spec[`rate_timing]=`execution; .qpipe.transform.markout_routes.expand[r0`ex;] .qpipe.transform.markout_core.rates_at[domain;spec;tob;fr[`quote_ccy] r0`i;fr[`clock] r0`i;fr[`t0] r0`i];
-        .qpipe.transform.markout_core.rates_at[domain;spec;tob;fr`quote_ccy;fr`clock;fr`t1]];
     out:.qpipe.transform.markout_core.finish[.qpipe.transform.config_markout.id[domain;spec];fr;rt;c];
     out:(cols .qpipe.transform.markout_core.result)#out;
     $[count xc; out,'xc#c; out]}
