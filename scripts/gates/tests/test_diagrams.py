@@ -19,6 +19,7 @@ empty source directory is an error rather than a quiet success.
 from __future__ import annotations
 
 import importlib.util
+import re
 import sys
 from pathlib import Path
 
@@ -177,3 +178,48 @@ def test_an_empty_diagram_directory_is_an_error(diagram_dir, capsys):
 def test_the_repositorys_own_svg_is_current():
     """The gate, run for real. This is the assertion CI makes."""
     assert _check() == 0
+
+
+# --------------------------------------------- hover text and links (#3114)
+
+# A shape with a tooltip and a link, as d2 v0.10 writes it: the <title> inside
+# the shape, a link around it, and an icon group (with nested groups of its own)
+# beside it.
+_SHAPE = (
+    '<a href="../x.html" xlink:href="../x.html"><g class="eA== b"><g class="shape"><rect/></g>'
+    "<text>x</text><title>what x is</title></g></a>"
+)
+_ICON = (
+    '<g transform="translate(1 2)" class="appendix-icon"><title>what x is</title>'
+    '<svg><g clip-path="url(#c)"><path/></g>'
+    '<defs><clipPath id="c"><rect/></clipPath></defs></svg></g>'
+)
+
+
+def test_interactive_removes_the_icons_and_keeps_the_hover_text():
+    out = diagrams.interactive("<svg>" + _SHAPE + _ICON + _ICON + "<g>after</g></svg>")
+    assert "appendix-icon" not in out
+    assert out.count("<title>what x is</title>") == 1, "the shape's own title stays"
+    assert out.endswith("<g>after</g></svg>"), "nothing after an icon is eaten"
+
+
+def test_interactive_opens_links_in_the_whole_page():
+    """The site embeds the SVG with <object>: without _top a link would load
+    inside the diagram's frame."""
+    assert '<a target="_top" href="../x.html"' in diagrams.interactive(_SHAPE)
+
+
+def test_interactive_leaves_a_diagram_with_neither_unchanged():
+    plain = "<svg><g><rect/></g></svg>"
+    assert diagrams.interactive(plain) == plain
+
+
+def test_every_badge_link_in_the_containment_diagram_is_a_real_page():
+    """A relative link is a docs page on the site: docs/<page>.md must exist,
+    or the badge links to a 404. No link checker reads the .d2."""
+    source = (REPO / "docs" / "diagrams" / "uqf-containment.d2").read_text()
+    links = re.findall(r'link: "(\.\./[^"]+)"', source)
+    assert links, "the diagram links its badges to their pages"
+    for link in links:
+        page = REPO / "docs" / (link.removeprefix("../").removesuffix(".html") + ".md")
+        assert page.is_file(), f"{link} has no {page.relative_to(REPO)}"

@@ -40,6 +40,7 @@ commit so a real diagram change is never buried in it.
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import sys
@@ -70,6 +71,41 @@ def sources() -> list[Path]:
 
 def render(source: Path, target: Path) -> None:
     subprocess.run(["d2", str(source), str(target)], check=True, capture_output=True)
+    target.write_text(interactive(target.read_text(encoding="utf-8")), encoding="utf-8")
+
+
+#: d2 draws a 32px icon group like this beside every shape with a `tooltip`
+#: or a `link`.
+ICON = re.compile(r'<g transform="[^"]*" class="appendix-icon">')
+
+
+def interactive(svg: str) -> str:
+    """`svg` with d2's tooltip and link icons removed, and its links opening
+    the whole page.
+
+    d2 writes a `tooltip` as a <title> inside the shape - which a browser
+    shows on hover - and ALSO as an icon at the shape's corner. A diagram
+    with a tooltip on every badge (uqf-containment.d2) is then mostly icons.
+    The <title> stays, so hovering a shape still shows its text; only the
+    icons go. A link gets `target="_top"`, because a page embeds an
+    interactive SVG with <object>, and a link would otherwise open inside the
+    diagram's frame. A diagram with neither is returned unchanged.
+    """
+    out, at = [], 0
+    while (icon := ICON.search(svg, at)) is not None:
+        out.append(svg[at : icon.start()])
+        depth, i = 0, icon.start()
+        while True:  # to the icon group's own </g>, past its nested groups
+            opening, closing = svg.find("<g", i), svg.find("</g>", i)
+            if opening != -1 and opening < closing:
+                depth, i = depth + 1, opening + 2
+            else:
+                depth, i = depth - 1, closing + 4
+                if depth == 0:
+                    break
+        at = i
+    out.append(svg[at:])
+    return "".join(out).replace("<a href=", '<a target="_top" href=')
 
 
 def rendered(source: Path) -> bytes:
