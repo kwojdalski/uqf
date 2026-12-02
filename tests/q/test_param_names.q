@@ -39,3 +39,19 @@
     f:.qt.qf.util.param_names.functions[];
     bad:(exec fn from f where {any `sides`target_sym in x} each params) except `.qf.mkt.quotes_for_sym`.qf.util.require_sides;
     .qunit.assertEquals[bad;`symbol$();"a sides or target_sym parameter (book_sides, sym): ",.Q.s1 bad]};
+
+/ #3088 items 11, 12 and 43: the stale threshold is max_age, a bucket's timespan is
+/ bucket_size (window is a row count) and the library spells -ize.
+.qt.qf.util.param_names.test_venue_quality_spells_the_shared_names:{[t]
+    f:.qt.qf.util.param_names.functions[];
+    params:first exec params from f where fn=`.qf.exec.venue_quality;
+    .qunit.assertTrue[`bucket_size in params;"venue_quality buckets by bucket_size"];
+    .qunit.assertTrue[not `window in params;"window is a row count elsewhere, not a timespan"];
+    .qunit.assertEquals[key .qf.exec.venue_quality_defaults;`max_age`min_count`weights`normalize;"the option keys use the library's spellings"]};
+
+.qt.qf.util.param_names.test_no_function_name_is_spelled_with_ise:{[t]
+    f:.qt.qf.util.param_names.functions[];
+    / vol_realised_skew and _kurt stay: the name is derived from a persisted vol_measure name
+    bad:exec fn from f where {(string x) like "*unrealised*"} each fn;
+    bad,:exec fn from f where {(string x) like "*normalise*"} each fn;
+    .qunit.assertEquals[bad;`symbol$();"a British spelling in a public name: ",.Q.s1 bad]};

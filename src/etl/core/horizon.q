@@ -123,7 +123,7 @@
 / for size alone: one function holding every check exceeds what q, and the
 / coverage instrumenter, allow a lambda.
 / @private
-.qetl.job.stream.horizons.normalise:{[who;decl;ins]
+.qetl.job.stream.horizons.normalize:{[who;decl;ins]
     ev_cols:cols first value ins; ref_cols:cols last value ins;
     / key_cols, not `by`: by is a qSQL keyword, which q reserves
     if[`by in key decl; .qetl.declared.require_symbols[who;`by;decl`by;"the grouping columns"]];
@@ -236,7 +236,7 @@
     ins:.qetl.transform.def[who;decl`transform]`inputs;
     if[2<>count ins;
         'who,"'s transform ",string[decl`transform]," takes ",string[count ins]," inputs - it takes two: the events, then the reference"];
-    d:.qetl.job.stream.horizons.normalise[who;decl;ins];
+    d:.qetl.job.stream.horizons.normalize[who;decl;ins];
     if[`keep in key decl; .qetl.declared.require_callable[who;`keep;decl`keep;"a function of a batch"]];
     ns:.qetl.job.stream.namespace name;
     / the state and the surface every job has, in the one place a test, a

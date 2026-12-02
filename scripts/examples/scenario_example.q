@@ -110,7 +110,7 @@ pos_unrealized:{[book;mark_rates;sym] .qf.port.unrealized_pnl[book;sym;mark_rate
     realized_pnl:pos_rows`realized_pnl; mark_price:mark_rates pos_syms;
     unrealized_pnl:pos_unrealized;
     total_pnl:pos_unrealized+pos_rows`realized_pnl);
-.qetl.log.ch.info[`lifecycle;"position - ",.Q.s1[count pos_syms]," marked, EURUSD unrealised ",
+.qetl.log.ch.info[`lifecycle;"position - ",.Q.s1[count pos_syms]," marked, EURUSD unrealized ",
     .Q.s1[first exec unrealized_pnl from position where sym=`EURUSD];enlist[`example]!enlist `seed];
 
 / ==== ccy_exposure: net exposure per currency, revalued into USD ====

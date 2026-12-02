@@ -227,7 +227,7 @@
   {
    "kind": "markdown",
    "source": [
-    "Selling 400,000 EUR at 1.0870 against an average cost of 1.0850 **realised** {{q: \"j\"$book[`EURUSD;`realized_pnl]}} USD; the 600,000 left keep their average price. Marking the open quantity to a market price gives the **unrealised** part:"
+    "Selling 400,000 EUR at 1.0870 against an average cost of 1.0850 **realised** {{q: \"j\"$book[`EURUSD;`realized_pnl]}} USD; the 600,000 left keep their average price. Marking the open quantity to a market price gives the **unrealized** part:"
    ]
   },
   {
@@ -237,7 +237,7 @@
     "marks:`EURUSD`AUDUSD`EURPLN!1.0880 0.6540 4.2550;",
     "held:exec sym from book;",
     "([] sym:held; mark:marks held;",
-    "    unrealised:{.qf.port.unrealized_pnl[book;x;marks x]} each held;",
+    "    unrealized:{.qf.port.unrealized_pnl[book;x;marks x]} each held;",
     "    total:{.qf.port.total_pnl[book;x;marks x]} each held)"
    ]
   },

@@ -1670,8 +1670,8 @@ qf.exec,residual,function,2,trades opts
 qf.exec,run,function,2,trades opts
 qf.exec,slippage,function,4,side arrival_price exec_price pip_factor
 qf.exec,summary,function,2,matches group_cols
-qf.exec,unrealised,function,2,lots marks
-qf.exec,venue_quality,function,7,quotes requests trades window as_of horizons opts
+qf.exec,unrealized,function,2,lots marks
+qf.exec,venue_quality,function,7,quotes requests trades bucket_size as_of horizons opts
 qf.exec,venue_quality_defaults,dict,,
 qf.exec,vwap,function,2,prices sizes
 qf.exec,vwap_expanding,function,2,prices sizes
@@ -3738,7 +3738,7 @@ qpipe.transform.order_latency,pick,function,2,sorted p
 qpipe.transform.order_latency,span,function,2,end_t start_t
 qpipe.transform.order_latency,stat_cols,value,,
 qpipe.transform.order_latency,stats,function,1,lat
-qpipe.transform.order_latency,summarise,function,1,obs
+qpipe.transform.order_latency,summarize,function,1,obs
 qpipe.transform.order_latency,width,value,,
 qpipe.transform.order_lifecycle,aliases,function,1,state
 qpipe.transform.order_lifecycle,apply,function,2,state events

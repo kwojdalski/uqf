@@ -217,7 +217,7 @@
 / Whatever depends on the stack default (a level against an algorithm it did
 / not state) waits for `resolve`.
 / @private
-.qetl.compression.normalise:{[who;spec;known;cs]
+.qetl.compression.normalize:{[who;spec;known;cs]
     if[not 99h=type spec; 'who,": a compression policy is a dict of ",", " sv string .qetl.compression.keys];
     .qetl.declared.refuse_unknown[who;"a compression policy";spec;.qetl.compression.keys];
     checks:`algo`blocksize`level`minage`mode!(
@@ -242,7 +242,7 @@
     who:"compression: the stack default";
     if[not ()~.qetl.compression.stack_default; 'who," is already declared"];
     if[99h=type spec; if[`columns in key spec; 'who," takes no columns - a column override belongs to a table"]];
-    n:.qetl.compression.normalise[who;spec;0b;`symbol$()];
+    n:.qetl.compression.normalize[who;spec;0b;`symbol$()];
     s:n 0;
     need:`algo`minage,$[0=s[`algo]; `symbol$(); `blocksize`level];
     if[0=count key s; 'who," needs ",", " sv string need];
@@ -267,7 +267,7 @@
     if[tbl in exec table from 0!.qetl.compression.table_policy; 'who," is already declared"];
     known:tbl in .qetl.plant.names[];
     cs:$[known; cols .qetl.plant.schema tbl; `symbol$()];
-    n:.qetl.compression.normalise[who;spec;known;cs];
+    n:.qetl.compression.normalize[who;spec;known;cs];
     s:n 0;
     if[not ()~d:.qetl.compression.stack_default;
         .qetl.compression.check_level_for[who;$[`algo in key s; s`algo; d`algo];$[`level in key s; s`level; d`level]]];

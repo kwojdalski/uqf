@@ -375,9 +375,9 @@
     .qunit.assertEquals[first exec matches from r; 2; "counting the matches, not the trades"];
     .qunit.assertEquals[first exec pnl from r; 9000000f; "and summing their P&L"]};
 
-.qt.qf.exec.allocation.test_unrealised_marks_what_is_still_open:{[t]
+.qt.qf.exec.allocation.test_unrealized_marks_what_is_still_open:{[t]
     left:.qf.exec.residual[.qt.qf.exec.allocation.mk_two_lots[];`fifo];
-    r:.qf.exec.unrealised[left; enlist[`EURUSD]!enlist 5.0];
+    r:.qf.exec.unrealized[left; enlist[`EURUSD]!enlist 5.0];
     .qunit.assertEquals[exec unrealized_pnl from r; enlist 3000000f;
         "the open 1mm lot at 2.0, marked at 5.0"]};
 

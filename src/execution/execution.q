@@ -653,14 +653,14 @@
 
 / What venue_quality uses when opts does not say.
 / .
-/ stale_after: a quote older than this at the end of its bucket counts as
+/ max_age: a quote older than this at the end of its bucket counts as
 / stale - 5s by default, a convention rather than a derived number.
 / min_count: the sample count below which a component is `sparse - 30, as
 / fill_probability_by uses. weights: (::) for no composite score, or a dict
-/ of component -> weight. normalise: how components are put on one scale
+/ of component -> weight. normalize: how components are put on one scale
 / before weighting - required with weights, because a composite over raw
 / bps, rates and pips compares nothing.
-.qf.exec.venue_quality_defaults:`stale_after`min_count`weights`normalise!(0D00:00:05;30;::;`)
+.qf.exec.venue_quality_defaults:`max_age`min_count`weights`normalize!(0D00:00:05;30;::;`)
 
 / Venue-quality scorecard: per time bucket, venue and pair, the observable
 / execution-quality components a desk compares liquidity providers on, each
@@ -672,10 +672,10 @@
 / OUTPUT - one row per (time; venue; sym), sorted by those three, so the
 / result does not depend on input row order:
 / .
-/   time venue sym     bucket start (window xbar time), venue, pair
+/   time venue sym     bucket start (bucket_size xbar time), venue, pair
 /   n_quotes           quotes in the bucket
 /   stale_share        fraction of the venue's pairs whose latest quote is
-/                      older than stale_after at the bucket end
+/                      older than max_age at the bucket end
 /   spread_bps         mean quoted spread, in basis points of mid (spread_bps)
 /   depth              mean top-of-book size, (bsize+asize)%2
 /   n_requests         requests sent in the bucket
@@ -697,31 +697,31 @@
 /   - hit and reject are booleans, as hit_ratio_by and reject_ratio_by take
 / @param trades table, one row per fill: `time`sym`venue`side`trade_price`pip_factor
 /   - the shape markout_at_horizons takes, plus venue
-/ @param window a positive timespan to bucket time by, e.g. 0D01:00:00
+/ @param bucket_size a positive timespan to bucket time by, e.g. 0D01:00:00
 / @param as_of the timestamp the scorecard is made at; nothing later is used
 / @param horizons a timespan, or timespans, for the post-fill markouts
-/ @param opts (::) for the defaults, or a dict of any of stale_after,
-/   min_count, weights and normalise - see venue_quality_defaults; an
+/ @param opts (::) for the defaults, or a dict of any of max_age,
+/   min_count, weights and normalize - see venue_quality_defaults; an
 /   unknown key is refused
 / @return the scorecard table described above
 / @throws error naming what is wrong with an argument; otherwise
 /   "not implemented" until #338 is built
-.qf.exec.venue_quality:{[quotes;requests;trades;window;as_of;horizons;opts]
-    .qf.exec.venue_quality_require_args[quotes;requests;trades;window];
+.qf.exec.venue_quality:{[quotes;requests;trades;bucket_size;as_of;horizons;opts]
+    .qf.exec.venue_quality_require_args[quotes;requests;trades;bucket_size];
     .qf.exec.venue_quality_opts[as_of;horizons;opts];
     '"venue_quality: not implemented yet (#338) - the contract is fixed, the computation is not"};
 
-/ Private: refuse venue_quality's tables and window, naming what is wrong.
+/ Private: refuse venue_quality's tables and bucket_size, naming what is wrong.
 / @private
-.qf.exec.venue_quality_require_args:{[quotes;requests;trades;window]
+.qf.exec.venue_quality_require_args:{[quotes;requests;trades;bucket_size]
     if[not .Q.qt quotes; '"venue_quality: quotes must be a table"];
     if[not .Q.qt requests; '"venue_quality: requests must be a table"];
     if[not .Q.qt trades; '"venue_quality: trades must be a table"];
     .qf.util.require_cols[`venue_quality;`quotes;0!quotes;`time`sym`venue`bid`ask`bsize`asize];
     .qf.util.require_cols[`venue_quality;`requests;0!requests;`time`sym`venue`size`hit`reject];
     .qf.util.require_cols[`venue_quality;`trades;0!trades;`time`sym`venue`side`trade_price`pip_factor];
-    if[not -16h=type window; '"venue_quality: window must be a timespan, e.g. 0D01:00:00"];
-    if[not window>0D00:00:00; '"venue_quality: window must be positive"];
+    if[not -16h=type bucket_size; '"venue_quality: bucket_size must be a timespan, e.g. 0D01:00:00"];
+    if[not bucket_size>0D00:00:00; '"venue_quality: bucket_size must be positive"];
     };
 
 / Private: venue_quality's as_of, horizons and opts, checked and resolved
@@ -738,14 +738,14 @@
         '"venue_quality: horizons must be a timespan or timespan vector, e.g. 0D00:00:01 0D00:01:00"];
     if[0=count hs; '"venue_quality: horizons is empty"];
     if[not all hs>0D00:00:00; '"venue_quality: every horizon must be positive"];
-    if[not -16h=type c`stale_after; '"venue_quality: stale_after must be a timespan"];
+    if[not -16h=type c`max_age; '"venue_quality: max_age must be a timespan"];
     if[not (type c`min_count) in -5 -6 -7h; '"venue_quality: min_count must be an integer"];
     if[0>c`min_count; '"venue_quality: min_count must not be negative"];
     if[not (::)~c`weights;
         if[not 99h=type c`weights;
             '"venue_quality: weights must be (::) or a dictionary of component -> weight"];
-        if[null c`normalise;
-            '"venue_quality: weights need a normalise method - a composite over raw bps, rates and pips compares nothing"]];
+        if[null c`normalize;
+            '"venue_quality: weights need a normalize method - a composite over raw bps, rates and pips compares nothing"]];
     c};
 
 / Size-weighted average execution price across a set of fills.

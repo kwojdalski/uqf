@@ -148,7 +148,7 @@
     / point of the test is that the DEFAULT is chosen, not inherited from
     / a collapse: a missing `check` is (::), not a null of whatever type
     / the first worker's check happened to be.
-    cfg:.qetl.job.bounded.normalised `source`dataset`width`transform!(`regtest_src;`regtest_ds;1D;`regtest_xf);
+    cfg:.qetl.job.bounded.normalized `source`dataset`width`transform!(`regtest_src;`regtest_ds;1D;`regtest_xf);
     .qunit.assertTrue[all `check`io`facts`partition in key cfg;
         "every optional key is present after normalisation"];
     .qunit.assertEquals[cfg`check;(::);

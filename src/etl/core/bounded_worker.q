@@ -65,7 +65,7 @@
 / A KEYED TABLE declared with its columns (#512), not a dictionary of
 / dictionaries: that collapses into a table on the first entry, depends on
 / every config having one key set, and on PeachQ throws on the second row.
-/ Every config still has one key set - normalised gives each optional key its
+/ Every config still has one key set - normalized gives each optional key its
 / default - but now the table is declared rather than emergent. The typed
 / columns hold what define validates to one type; the general ones hold a
 / function, a dictionary, a vector or (::). A row is .qetl.job.bounded.def;
@@ -298,7 +298,7 @@
     decl[`source_version]:dv;
     decl[`target_key]:.qetl.job.bounded.require_target_key[worker;decl];
     decl[`window_column]:.qetl.job.bounded.require_window_column[worker;decl];
-    / Batching is validated and normalised HERE, only when declared: a stored declaration
+    / Batching is validated and normalized HERE, only when declared: a stored declaration
     / read back with .qetl.job.bounded.def carries (::) for it, and that is "off", not a malformed dictionary.
     if[$[`batching in key decl; not (::)~decl`batching; 0b]; decl[`batching]:.qetl.job.bounded.batching.require[worker;decl]];
     decl[`revision]:.qetl.job.bounded.runtime.require_revision[worker;decl]; decl[`align]:.qetl.job.bounded.runtime.require_align[worker;decl]; decl[`partition_column]:.qetl.job.bounded.runtime.require_partition_column[worker;decl]; decl[`pin]:.qetl.job.bounded.require_hooks[worker;decl];
@@ -320,7 +320,7 @@
          "[",string[part],"], already claimed by ",(", " sv string clash),
          " - two workers on one dataset and partition produce coverage rows nothing can tell apart"];
     / Normalise to the full key set before storing - see optional_cfg.
-    stored:.qetl.job.bounded.normalised decl; .qetl.declared.refuse_redeclared["define: ",string worker;"worker";.qetl.job.bounded.worker_cfg;worker;stored];
+    stored:.qetl.job.bounded.normalized decl; .qetl.declared.refuse_redeclared["define: ",string worker;"worker";.qetl.job.bounded.worker_cfg;worker;stored];
     `.qetl.job.bounded.worker_cfg upsert (worker,stored cols value .qetl.job.bounded.worker_cfg);
     / Last, so a refused declaration leaves no half-stamped namespace behind.
     .qetl.job.bounded.inherit[worker;decl`ns];
@@ -441,7 +441,7 @@
 
 / Private: a config carrying every optional key, absent ones as (::).
 / @private
-.qetl.job.bounded.normalised:{[cfg]
+.qetl.job.bounded.normalized:{[cfg]
     missing:.qetl.job.bounded.optional_cfg where not .qetl.job.bounded.optional_cfg in key cfg;
     if[0=count missing; :cfg];
     cfg,missing!count[missing]#enlist (::)}

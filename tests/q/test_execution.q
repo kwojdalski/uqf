@@ -710,11 +710,11 @@
     .qunit.assertThrows[.qt.qf.exec.execution.vq_call;@[.qt.qf.exec.execution.vq_args[];0;:;`notatable];
         "venue_quality: quotes must be a table";"quotes are a table"]};
 
-.qt.qf.exec.execution.test_venue_quality_refuses_a_bad_window:{[t]
+.qt.qf.exec.execution.test_venue_quality_refuses_a_bad_bucket_size:{[t]
     .qunit.assertThrows[.qt.qf.exec.execution.vq_call;@[.qt.qf.exec.execution.vq_args[];3;:;0D00:00:00];
-        "venue_quality: window must be positive";"a zero-width bucket buckets nothing"];
+        "venue_quality: bucket_size must be positive";"a zero-width bucket buckets nothing"];
     .qunit.assertThrows[.qt.qf.exec.execution.vq_call;@[.qt.qf.exec.execution.vq_args[];3;:;`hourly];
-        "venue_quality: window must be a timespan*";"a window is a timespan"]};
+        "venue_quality: bucket_size must be a timespan*";"a bucket_size is a timespan"]};
 
 .qt.qf.exec.execution.test_venue_quality_refuses_a_null_as_of:{[t]
     .qunit.assertThrows[.qt.qf.exec.execution.vq_call;@[.qt.qf.exec.execution.vq_args[];4;:;0Np];
@@ -722,7 +722,7 @@
 
 .qt.qf.exec.execution.test_venue_quality_refuses_an_unknown_option:{[t]
     .qunit.assertThrows[.qt.qf.exec.execution.vq_call;@[.qt.qf.exec.execution.vq_args[];6;:;(enlist `foo)!enlist 1];
-        "venue_quality: unknown option(s) foo - known: stale_after, min_count, weights, normalise";"a typo in a key is not silently ignored"]};
+        "venue_quality: unknown option(s) foo - known: max_age, min_count, weights, normalize";"a typo in a key is not silently ignored"]};
 
 .qt.qf.exec.execution.test_venue_quality_refuses_a_non_timestamp_as_of:{[t]
     .qunit.assertThrows[.qt.qf.exec.execution.vq_call;@[.qt.qf.exec.execution.vq_args[];4;:;2026.09.15];
@@ -732,12 +732,12 @@
     .qunit.assertThrows[.qt.qf.exec.execution.vq_call;@[.qt.qf.exec.execution.vq_args[];5;:;-0D00:00:01];
         "venue_quality: every horizon must be positive";"a markout looks forward"]};
 
-.qt.qf.exec.execution.test_venue_quality_refuses_weights_without_normalise:{[t]
+.qt.qf.exec.execution.test_venue_quality_refuses_weights_without_normalize:{[t]
     .qunit.assertThrows[.qt.qf.exec.execution.vq_call;@[.qt.qf.exec.execution.vq_args[];6;{[x] (enlist `weights)!enlist `spread_bps`fill_rate!0.5 0.5}];
-        "venue_quality: weights need a normalise method*";"raw bps, rates and pips are not one scale"]};
+        "venue_quality: weights need a normalize method*";"raw bps, rates and pips are not one scale"]};
 
-.qt.qf.exec.execution.test_venue_quality_accepts_weights_with_normalise:{[t]
-    .qunit.assertThrows[.qt.qf.exec.execution.vq_call;@[.qt.qf.exec.execution.vq_args[];6;{[x] `weights`normalise!(`spread_bps`fill_rate!0.5 0.5;`zscore)}];
+.qt.qf.exec.execution.test_venue_quality_accepts_weights_with_normalize:{[t]
+    .qunit.assertThrows[.qt.qf.exec.execution.vq_call;@[.qt.qf.exec.execution.vq_args[];6;{[x] `weights`normalize!(`spread_bps`fill_rate!0.5 0.5;`zscore)}];
         "venue_quality: not implemented yet (#338)*";"a complete opts gets as far as the computation"]};
 
 
