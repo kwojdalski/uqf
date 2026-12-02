@@ -37,6 +37,7 @@ from uqs.interpreter import q_interpreter
 from uqs.liveness import process_gone
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack.env import with_interpreter
+from uqs.stack.hdb_lock_path import claims_register, write_lock
 
 #: The q the command runs, relative to the scripts directory.
 SCRIPT = Path("hdb") / "compress_offline_main.q"
@@ -73,22 +74,6 @@ def scratch_dir(req: Request) -> Path:
     assert req.tmp_dir is not None
     digest = hashlib.sha1(str(req.root).encode()).hexdigest()[:12]
     return req.tmp_dir / f"uqs-compress-{digest}"
-
-
-def _beside(root: Path, suffix: str) -> Path:
-    """`<root>.<suffix>` as the coordinator names it: the root made absolute, symlinks kept."""
-    root = root.expanduser().absolute()
-    return root.parent / f"{root.name}.{suffix}"
-
-
-def claims_register(root: Path) -> Path:
-    """The coordinator's claim register beside the root."""
-    return _beside(root, "write.claims")
-
-
-def write_lock(root: Path) -> Path:
-    """The root's write lock, beside it."""
-    return _beside(root, "write.lock")
 
 
 def validate(req: Request) -> Request:
