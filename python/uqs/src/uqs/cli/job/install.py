@@ -100,13 +100,12 @@ def _ask_mode() -> Mode:
 
 
 def _resolve_conflicts(items: list[Item], overwrite: bool, yes: bool, repo_root: Path) -> set[Path]:
-    """The conflicting destinations to replace: all of them with --overwrite,
-    none with --yes alone, and otherwise whichever the operator agrees to."""
+    """The conflicting destinations to replace: all of them with --overwrite or
+    --yes, which answers every question yes (#3088 item 40), and otherwise
+    whichever the operator agrees to."""
     conflicts = [i for i in items if i.status is Status.CONFLICT]
-    if overwrite:
+    if overwrite or yes:
         return {i.source for i in conflicts}
-    if yes:
-        return set()
     return {
         i.source
         for i in conflicts
@@ -271,7 +270,8 @@ def install_jobs(
         typer.Option(
             "--yes",
             "-y",
-            help="Ask nothing (needs --link or --copy); conflicts are kept unless --overwrite",
+            help="Answer every question yes (needs --link or --copy): tree files that "
+            "differ are replaced",
         ),
     ] = False,
 ) -> None:
