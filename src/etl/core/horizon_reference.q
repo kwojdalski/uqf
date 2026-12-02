@@ -25,6 +25,15 @@
 / @private
 .qetl.job.stream.horizons.legs_of:{[d;pending] $[`legs in key d; (d`legs) pending; enlist each pending first d`by]}
 
+/ Private: the reference rows a transform is handed for the ready events: with declared legs, only the rows of the
+/ keys those events wait on (the same keys readiness checked), so a tick pays for its ready fills' syms and not for
+/ every sym's buffer (#3102). A job with no legs gets the buffer whole: it has no declared key set to cut by.
+/ @private
+.qetl.job.stream.horizons.reference_for:{[d;hist;ready]
+    if[not `legs in key d; :hist];
+    ks:distinct raze .qetl.job.stream.horizons.legs_of[d;ready];
+    hist where (hist first d`by) in ks}
+
 / Private: why each event is not ready under `reference - "" when it is.
 / An event is ready when every key it needs has an anchor at or before
 / event_time and has advanced to event_time + horizon. Two requirements wait

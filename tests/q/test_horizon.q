@@ -788,3 +788,19 @@
     d:@[.qt.qetl.job.stream.horizons.decl_for[`hz_pw];`transform;:;`horizontest_wide],enlist[`shared_reference]!enlist 1b;
     .qunit.assertThrows[.qetl.job.stream.at_horizons[`hz_pw;];d;"*shared_reference: hz_pw reads hz_refs as time, sym, mid, extra, but hz_wa shares that buffer as time, sym, mid*";"one buffer has one shape"];
     .qunit.assertThrows[.qetl.job.stream.at_horizons[`hz_pq;];.qt.qetl.job.stream.horizons.decl_for[`hz_pq],enlist[`shared_reference]!enlist 1;"*shared_reference must be a boolean*";"and the key is a flag"]};
+
+/ #3102: a transform is handed the reference rows of the ready events' legs, not every sym's buffer
+.qt.qetl.job.stream.horizons.test_the_transform_is_handed_only_the_ready_events_legs:{[t]
+    d:`legs`by!({[e] (count e)#enlist `a`b};enlist `sym);
+    h:([] time:.qt.qetl.job.stream.horizons.t0+0D00:00:01*til 5; sym:`a`z`b`z`c; mid:1 2 3 4 5f);
+    ready:([] time:enlist .qt.qetl.job.stream.horizons.t0; sym:enlist `a; px:enlist 1f);
+    got:.qetl.job.stream.horizons.reference_for[d;h;ready];
+    .qunit.assertEquals[got`sym;`a`b;"only the legs of the ready events, in buffer order"];
+    .qunit.assertEquals[.qetl.job.stream.horizons.reference_for[d;h;0#ready];0#h;"no ready event, no reference row"];
+    .qunit.assertEquals[.qetl.job.stream.horizons.reference_for[enlist[`by]!enlist enlist `sym;h;ready];h;"a job declaring no legs gets the buffer whole"];
+    nm:.qt.qetl.job.stream.horizons.job[`hz_legs3102;`legs`ready_on!({[e] (count e)#enlist enlist `a};`reference)];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_refs;.qt.qetl.job.stream.horizons.rf[`z;.qt.qetl.job.stream.horizons.t0+-0D00:00:01 0D00:00:02;7 8f]];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_refs;.qt.qetl.job.stream.horizons.rf[`a;.qt.qetl.job.stream.horizons.t0+-0D00:00:01 0D00:00:02;1 2f]];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;.qt.qetl.job.stream.horizons.ev[`a;.qt.qetl.job.stream.horizons.t0]];
+    (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:03;
+    .qunit.assertEquals[(first .qt.qetl.job.stream.horizons.sent)[1]`ref;enlist 1f;"scored against its own sym's book, as before the cut"]};
