@@ -89,6 +89,22 @@
     fr:([] sym:`ACME`EARLY; t0:2#.qt.qpipe.transform.eq_domain.t; t1:2#.qt.qpipe.transform.eq_domain.t+0D00:00:05);
     .qunit.assertEquals[.qpipe.transform.eq_domain.available[`sessions`halts!(s;.qpipe.transform.eq_domain.defaults`halts);fr];10b;"each instrument against its own close"]};
 
+/ #3102: availability is computed per instrument over the whole column of spans; it must agree with the per-row rules
+.qt.qpipe.transform.eq_domain.test_the_vectorized_availability_equals_the_per_row_rules_on_any_calendar:{[t]
+    d:2026.09.17D;
+    / unsorted, and OVERLAPPING for ACME (13:30-18:00 and 17:00-20:00), disjoint for the null-sym rows
+    s:([] sym:(`ACME;`ACME;`;`); open_time:d+0D13:30 0D17:00 0D08:00 0D13:30; close_time:d+0D18:00 0D20:00 0D09:00 0D14:00);
+    h:([] sym:`ACME`; halt_from:d+0D15:00 0D10:00; halt_to:d+0D15:10 0D10:05);
+    fr:([] sym:`ACME`ACME`ACME`ACME`ZZZ`ZZZ`ACME;
+        t0:d+0D13:29 0D17:30 0D15:05 0D19:00 0D08:30 0D13:45 0D10:01;
+        t1:(d+0D13:29 0D17:30 0D15:05 0D19:00 0D08:30 0D13:45 0D10:01)+0D00:00:30);
+    one:{[s;h;sym;a;b] (.qpipe.transform.eq_domain.in_session[s;sym;a;b]) & not .qpipe.transform.eq_domain.halted[h;sym;a;b]};
+    want:one[s;h;;;]'[fr`sym;fr`t0;fr`t1];
+    .qunit.assertEquals[.qpipe.transform.eq_domain.available[`sessions`halts!(s;h);fr];want;"overlapping, unsorted sessions and a halt agree with the rules row by row"];
+    .qunit.assertEquals[.qpipe.transform.eq_domain.available[`sessions`halts!(s;h);0#fr];`boolean$();"an empty frame is an empty answer"];
+    nul:update t1:0Np from fr where i=0;
+    .qunit.assertEquals[first .qpipe.transform.eq_domain.available[`sessions`halts!(s;h);nul];0b;"a null instant is never inside a session"]};
+
 .qt.qpipe.transform.eq_domain.test_the_resolver_declares_a_single_uninverted_leg:{[t]
     r:.qpipe.transform.eq_domain.resolve[()!();`AAPL`VOD];
     .qunit.assertEquals[(r`ok;r`quote_ccy);(11b;`USD`USD);"USD unless declared"];
