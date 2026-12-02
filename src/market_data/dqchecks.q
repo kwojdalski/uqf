@@ -66,8 +66,20 @@
     depth:quotes`bid_prices`bid_sizes`ask_prices`ask_sizes;
     book:`bid_prices`bid_sizes`ask_prices`ask_sizes!depth;
     t:.qf.mkt.top_sides flip book;
-    bid0:t`bid;
-    ask0:t`ask;
+    .qf.mkt.grade_tops[quotes;t`bid;t`ask;max_spread_bps]};
+
+/ The status of each quote from tops the caller already holds: the grading
+/ half of check_market_data_quality, for a caller that has each book's level-0
+/ bid and ask in hand (market_data's publish check has the flat columns the
+/ mapping just wrote, so it does not extract them a second time). bid0 and ask0
+/ must be .qf.mkt.top_sides' tops: a side that is no price is null.
+/ @param quotes table with `time`sym (any row order)
+/ @param bid0 each quote's best bid, null when that side is absent
+/ @param ask0 each quote's best ask, null when that side is absent
+/ @param max_spread_bps a spread at or below this many bps is `ok; above it (and non-negative) is `wide
+/ @return as check_market_data_quality: time/sym/spread_bps/status, sorted status-ascending
+/ @eg .qf.mkt.grade_tops[([] time:2#2026.01.01D00:00:00; sym:2#`EURUSD);1.1 1.2;1.2 1.1;5]`status  ->  `crossed`wide
+.qf.mkt.grade_tops:{[quotes;bid0;ask0;max_spread_bps]
     one_sided:(null bid0) | null ask0;
     mid:0.5*(bid0+ask0);
     spreads:10000*(ask0-bid0)%mid;
@@ -77,7 +89,7 @@
     / index-a-status-vector idiom check_stale_quotes/reconcile_trades
     / already use for the 2-way case, generalized to 3 statuses via a
     / 0/1/2 index built from ordinary boolean arithmetic instead of $.
-    is_crossed:(not one_sided) & .qf.mkt.crossed_top flip book;
+    is_crossed:(not one_sided) & bid0>ask0;
     is_wide:spreads>max_spread_bps;
     / 0 crossed, 1 ok, 2 wide - and 3 one_sided, which overrides: a null
     / spread is never crossed (guarded above) or wide (null>x is false).
