@@ -291,6 +291,24 @@
         fee;
         $[mapped `fee_ccy; .qetl.source.fills.symbols[0b;pick `fee_ccy]; (count keep)#`])}
 
+/ The last file's time column, as parse_times read it: (the text; the timestamps; the UTC offsets). A file is read again for every window,
+/ and parsing its times was 1.3 of the 1.6 s a window took over 100,000 rows (#3102).
+/ @private
+.qetl.source.fills.parsed:()
+
+/ Every time of a csv file, read once however many windows are cut from it: the same text gives the same timestamps and offsets, so the last
+/ result is kept and a window over the same file does not parse again. One entry: another file replaces it.
+/ @param tc the time column as text
+/ @return the timestamps (0Np where empty, date-only or malformed) and the UTC offsets of the text, one each per row
+/ @eg .qetl.source.fills.parse_times enlist "2026-09-15T09:30:00"  ->  (enlist 2026.09.15D09:30:00;enlist 0D)
+/ @private
+.qetl.source.fills.parse_times:{[tc]
+    if[(3=count .qetl.source.fills.parsed) and tc~first .qetl.source.fills.parsed; :1_ .qetl.source.fills.parsed];
+    ts:.qetl.coerce.to_timestamp each tc;
+    off:last each .qetl.coerce.utc_offset each tc;
+    `.qetl.source.fills.parsed set (tc;ts;off);
+    (ts;off)}
+
 / One window of a csv fills source from the file's rows: those in [range_from; range_to), typed.
 / @param source a declared fills source (transport csv)
 / @param raw the file's rows as text (.qetl.source.csv_rows)
@@ -306,9 +324,10 @@
     absent:(distinct value m) except cols raw;
     if[count absent; '"fills: ",who,"'s file lacks the mapped column(s): ",", " sv string absent];
     tc:raw m`source_time;
-    ts:.qetl.coerce.to_timestamp each tc;
+    pt:.qetl.source.fills.parse_times tc;
+    ts:pt 0;
     .qetl.source.fills.refuse_in[who;`source_time;null ts;1+til count ts;"has a time that is empty, date-only or malformed";"the file"];
-    off:last each .qetl.coerce.utc_offset each tc;
+    off:pt 1;
     .qetl.source.fills.refuse_in[who;`source_time;off<>0D;1+til count ts;"carries a UTC offset, but the source is declared UTC";"the file"];
     keep:where (ts>=range_from) & ts<range_to;
     if[0=count keep; :.qetl.source.fills.empty[]];
