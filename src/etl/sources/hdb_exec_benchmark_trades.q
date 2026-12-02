@@ -59,7 +59,7 @@
 / @eg .qpipe.source.hdb_exec_benchmark_trades.complete_through[{2026.09.17D10:00:25}]  ->  2026.09.17D09:59:25.000000000
 .qpipe.source.hdb_exec_benchmark_trades.complete_through:{[h]
     books:.qpipe.transform.exec_benchmark.books_through[h;`crypto;last .qpipe.transform.exec_benchmark.steps[]];
-    prints:.qetl.source.ipc_call[h;{[a] $[count .Q.PV; exec max source_time from crypto_public_trades where date=last .Q.PV; -0Wp]};enlist ::];
+    prints:.qetl.source.ipc_call[h;{[a] .qetl.mapped.newest_stamp[a;`source_time]};enlist `crypto_public_trades];
     $[(books<=-0Wp) or prints<=-0Wp; -0Wp; books&prints]}
 
 / Can this window be judged, or are its books absent? A window that has prints and NO books at all is not ready, because every row it made would have

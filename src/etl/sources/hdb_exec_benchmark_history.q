@@ -73,7 +73,7 @@
 / @return the exclusive instant through which the fills are present
 / @eg .qpipe.source.hdb_exec_benchmark_history.complete_through[{2026.09.17D10:00:25}]  ->  2026.09.17D10:00:25.000000000
 .qpipe.source.hdb_exec_benchmark_history.complete_through:{[h]
-    .qetl.source.ipc_call[h;{[a] $[count .Q.PV; exec max source_time from executions where date=last .Q.PV; -0Wp]};enlist ::]}
+    .qetl.source.ipc_call[h;{[a] .qetl.mapped.newest_stamp[a;`source_time]};enlist `executions]}
 
 / A fittable history on sym X, venue V1: a buy or a sell every ten seconds for 3000 seconds ending at the window's midnight (the day before) and 3000
 / more from it (the window's day), each placed three seconds before its fill, at a price that walks a seeded wiggle from the mid. Deterministic, so a fit on it is.

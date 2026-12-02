@@ -118,4 +118,7 @@
 
 .qt.qf.exec.markout_curve.test_a_rule_that_would_overlap_is_refused:{[t]
     .qunit.assertThrows[.qf.exec.curve_label[0.5;0.4;0.6;1 5 30];1 2 3f;"curve_label: revert_max 0.6 exceeds retain_min 0.4";"a curve could be both"];
-    .qunit.assertThrows[.qf.exec.curve_shape[1 5 30];1 2f;"*need one value per horizon*";"a curve and its horizons"]};
+    .qunit.assertThrows[.qf.exec.curve_shape[1 5 30];1 2f;"*need one value per horizon*";"a curve and its horizons"];
+    .qunit.assertThrows[.qf.exec.curve_shape[1 5 30];1 2 0n;"*last horizon is null*";"a curve whose last horizon is unavailable has no end"];
+    / 0n<revert_max is 1b, so a null end used to be labelled fast_reverting
+    .qunit.assertThrows[.qf.exec.curve_label[0.5;0.8;0.5;1 5 30];1 2 0n;"*last horizon is null*";"and so earns no label rather than fast_reverting"]};

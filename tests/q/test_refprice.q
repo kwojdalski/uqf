@@ -89,6 +89,8 @@
     .qunit.assertThrows[.qetl.refprice.define[`refused];spec r `every`throttle!(0D00:00:01;0D00:00:05);"refprice: refused: r1 has both every*";"a grid and a throttle at once"];
     .qunit.assertThrows[.qetl.refprice.define[`refused];spec r enlist[`venues]!enlist `all`a;"refprice: refused: r1 venues names `all inside a list*";"`all inside a list of venues"];
     .qunit.assertThrows[.qetl.refprice.define[`refused];spec r `method`window`params!(`twap_mid;0D00:00:05;enlist[`qty]!enlist 1f);"refprice: refused: r1 twap_mid takes no parameters";"a parameter a window method does not take"];
+    .qunit.assertThrows[.qetl.refprice.define[`refused];spec r `method`window`combine!(`twap_mid;0D00:00:05;`consolidated_micro);"refprice: refused: r1 combine consolidated_micro is parameterised or reads ladders*";"a window rule's combine that reads ladders is refused at declaration, not on its first run"];
+    .qunit.assertThrows[.qetl.refprice.define[`refused];spec r `method`window`combine!(`twap_mid;0D00:00:05;`venue_wmean);"refprice: refused: r1 combine venue_wmean is parameterised or reads ladders*";"and so is a parameterised one"];
     .qunit.assertThrows[.qetl.refprice.define[`refused];spec update bogus:1 from r ()!();"refprice: refused: rules has the column bogus*";"a column a rule does not take"];
     .qunit.assertThrows[.qetl.refprice.define[`refused];spec delete window from r ()!();"refprice: refused: rules lack the column window";"a missing column"];
     .qunit.assertThrows[.qetl.refprice.define[`refused];`sym`tz`rules!(`BTC;`$"Europe/London";r ()!());"*no zone table loaded, and Europe/London needs one*";"a zone with no zone table is refused, not approximated"];
