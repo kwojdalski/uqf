@@ -212,6 +212,12 @@ days. `--last 3d` is the three days before today, so today's live partition is
 never in it. `data replay` and `data migrate` take one day: `--date D`,
 `--from D --to D+1`, or `--last 1d` (yesterday).
 
+Of these, `data seed` and `data compress` need no range: seed copies every
+partition without one, and compress follows its policy or `--older-than`. So
+they also take one bound alone: `--from A` is every partition from `A` on, and
+`--to B` every one before `B`. `data sample`, `data replay` and `data migrate`
+need both, and say which is missing.
+
 `config sources check` is the only command with a default range, `--last 1h`.
 Check a source that is quiet now over a window that had data, with `--date D` or
 `--from`/`--to`.
