@@ -115,6 +115,8 @@
         'who,"'s width ",string[decl`width]," does not divide a day - a window would straddle midnight, and end of day would close it early"];
     if[not $[-16h=type decl`lateness; 0D<=decl`lateness; 0b];
         'who,"'s lateness must be a timespan, 0D for none"];
+    if[not $[-16h=type decl`period; 0D<decl`period; 0b];
+        'who,"'s period must be a positive timespan"];
     t:.qetl.transform.def[who;decl`transform];
     if[1<>count t`inputs; 'who,"'s transform takes ",string[count t`inputs]," inputs - it takes one: the events plus bar_start"];
     .qetl.job.stream.refuse_output_mismatch[who;decl`outputs;t`output];

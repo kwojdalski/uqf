@@ -288,7 +288,7 @@
     oc:$[`on_conflict in key decl; decl`on_conflict; .qetl.io.default_strategy];
     if[not -11h=type oc;
         '"define: ",string[worker],"'s on_conflict must be a symbol, e.g. `upsert"];
-    decl[`on_conflict]:.qetl.io.require_strategy oc;
+    decl[`on_conflict]:@[.qetl.io.require_strategy;oc;{[w;e] '"define: ",string[w],"'s ",e}[worker]];
     / The source_version a run uses when it names none, for a source never
     / restated. ` declares none, so a run must: for a source that CAN be, a
     / default would file a restatement under the old version, as covered.

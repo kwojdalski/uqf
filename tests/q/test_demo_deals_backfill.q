@@ -402,7 +402,7 @@
 .qt.qpipe.job.demo_deals_backfill.test_define_refuses_an_unknown_on_conflict:{[t]
     d:@[.qt.support.declaration `demo_deals_backfill;`outputs`on_conflict;:;(enlist `ddbftest_oc;`merge)];
     .qunit.assertThrows[{.qetl.job.bounded.define[`ddbftest_oc_worker;x]};(`ns`procname`note`twin_of`twin_calculation) _ d;
-        "on_conflict must be one of *";"a typo fails the declaration, not the first window"]};
+        "define: ddbftest_oc_worker's on_conflict must be one of *";"a typo fails the declaration, naming the worker, not the first window"]};
 
 / A worker over a source that can be restated declares no default, so a run
 / must name its release.

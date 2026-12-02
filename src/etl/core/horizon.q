@@ -147,6 +147,8 @@
         'who,"'s lookback must be a timespan, how far before an event its window reaches"];
     if[not $[-16h=type d`lateness; 0D<=d`lateness; 0b];
         'who,"'s lateness must be a timespan, how much older than its arrival an event's event_time can be"];
+    if[not $[-16h=type d`period; 0D<d`period; 0b];
+        'who,"'s period must be a positive timespan"];
     if[not (d`ready_on) in .qetl.job.stream.horizons.ready_rules;
         'who,"'s ready_on must be one of ",", " sv string .qetl.job.stream.horizons.ready_rules];
     if[`legs in key d; .qetl.declared.require_callable[who;`legs;d`legs;"a function of the pending events"]];
