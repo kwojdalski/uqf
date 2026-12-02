@@ -492,3 +492,34 @@
     .qunit.assertEquals[rows`aggressor;1 1 1 -1 -1 -1f;"the side"];
     .qunit.assertEquals[distinct rows`entity;enlist `trade;"one trade is the entity"];
     .qunit.assertEquals[distinct rows`sym;enlist `$"BTC-USDT";"the sym is carried"]};
+
+/ #3102: the window a source's ready hook sizes (fit_size_with) is the one run_with then fits on: prepared once, and the run's rows are what a
+/ cold run gives.
+.qt.qetl.segment.calls:0
+.qt.qetl.segment.test_the_fit_window_a_ready_hook_prepares_is_not_prepared_again_by_the_run:{[t]
+    fit:.qf.demo.flow_markouts[60;11;2026.09.16D00:00:00];
+    apply:.qf.demo.flow_markouts[60;12;2026.09.17D00:00:00];
+    wf:2026.09.17D00:00:00;
+    wt:2026.09.18D00:00:00;
+    tape:.qetl.segment.market.empty_tape[];
+    orig:.qetl.segment.prepare_opts;
+    `.qt.qetl.segment.calls set 0;
+    `.qetl.segment.prepared set ();
+    `.qetl.segment.prepare_opts set {[orig;a;b;c;d;e;f] .qt.qetl.segment.calls+:1; orig[a;b;c;d;e;f]}[orig];
+    r:.[{[fit;apply;wf;wt;tape]
+        n:.qetl.segment.fit_size_with[`public_trade_curve;fit;wf;tape];
+        c1:.qt.qetl.segment.calls;
+        warm:.qetl.segment.run_with[`public_trade_curve;fit;apply;wf;wt;tape];
+        (n;c1;.qt.qetl.segment.calls;warm)};(fit;apply;wf;wt;tape);{[e] e}];
+    `.qetl.segment.prepare_opts set orig;
+    `.qetl.segment.prepared set ();
+    .qunit.assertEquals[r 1;1;"the ready hook prepared the fit window once"];
+    .qunit.assertEquals[r 2;2;"and the run added only the assigned window's preparation"];
+    cold:.qetl.segment.run_with[`public_trade_curve;fit;apply;wf;wt;tape];
+    .qunit.assertEquals[(r 3)`rows;cold`rows;"the rows are the cold run's"];
+    .qunit.assertEquals[r 0;count ((r 3)`fit_prep)`entities;"and the size the hook gave is the fit's entities"];
+    / another window is another key: a different as_of is not served the last window's preparation
+    .qetl.segment.prepare_with[`public_trade_curve;fit;wf;wf;tape];
+    .qetl.segment.prepare_with[`public_trade_curve;fit;wf+0D00:30;wf+0D00:30;tape];
+    .qunit.assertEquals[((first .qetl.segment.prepared) 2);wf+0D00:30;"a window at another instant is prepared afresh and replaces the entry"];
+    `.qetl.segment.prepared set ()}
