@@ -76,8 +76,17 @@
     et:pending d`event_time;
     wall:{$[x;"";"horizon has not elapsed"]} each et<=now-d`horizon;
     if[`wall=d`ready_on; :wall];
-    cover:.qetl.job.stream.horizons.not_ready[d;.qetl.job.stream.horizons.reach[d;hist];et;.qetl.job.stream.horizons.legs_of[d;pending];now];
-    $[`reference=d`ready_on; cover; {$[count x;x;y]}'[wall;cover]]}
+    if[`reference=d`ready_on; :.qetl.job.stream.horizons.cover[d;hist;pending;now]];
+    / `both: the coverage is asked only of the events the wall lets through - the rest are already explained, and under a
+    / horizon of seconds against an expiry of minutes that is nearly the whole queue (#3102)
+    go:where 0=count each wall;
+    if[0=count go; :wall];
+    @[wall;go;:;.qetl.job.stream.horizons.cover[d;hist;pending go;now]]}
+
+/ Private: why each of the events is not covered by the reference - "" when it is (not_ready over the history's reach).
+/ @private
+.qetl.job.stream.horizons.cover:{[d;hist;pending;now]
+    .qetl.job.stream.horizons.not_ready[d;.qetl.job.stream.horizons.reach[d;hist];pending d`event_time;.qetl.job.stream.horizons.legs_of[d;pending];now]}
 
 / Private: the as-of-safe reference rows to keep, given the earliest instant
 / any pending event can still ask about (see the header).

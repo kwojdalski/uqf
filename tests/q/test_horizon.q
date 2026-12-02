@@ -804,3 +804,18 @@
     (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;.qt.qetl.job.stream.horizons.ev[`a;.qt.qetl.job.stream.horizons.t0]];
     (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:03;
     .qunit.assertEquals[(first .qt.qetl.job.stream.horizons.sent)[1]`ref;enlist 1f;"scored against its own sym's book, as before the cut"]};
+
+/ #3102: under ready_on both the coverage is asked only of the events the wall lets through
+.qt.qetl.job.stream.horizons.test_both_asks_the_coverage_only_of_events_the_wall_lets_through:{[t]
+    nm:.qt.qetl.job.stream.horizons.sjob[`hz_b6;`event_time`ready_on!(`source_time;`both)];
+    d:.qetl.job.stream.horizons.def nm;
+    t0:.qt.qetl.job.stream.horizons.t0;
+    p:([] source_time:t0+0D00:00:00 0D00:00:10; sym:`a`a);
+    / a history that coverage could not read at all: it is never read while the wall rules every event out
+    junk:([] x:1 2);
+    inside:t0+0D00:00:00.5;
+    .qunit.assertEquals[.qetl.job.stream.horizons.why_not_ready[d;junk;1#p;inside];enlist "horizon has not elapsed";"wall first, coverage never asked"];
+    .qunit.assertEquals[count .qetl.job.stream.horizons.why_not_ready[d;junk;0#p;inside];0;"nothing pending is nothing asked"];
+    h:.qt.qetl.job.stream.horizons.rf[`a;t0+-0D00:00:01 0D00:00:00.5;1 2f];
+    mixed:.qetl.job.stream.horizons.why_not_ready[d;h;p;t0+0D00:00:05];
+    .qunit.assertEquals[(mixed 0;mixed 1);(("reference has not reached ",(string t0+d`horizon)," for a");"horizon has not elapsed");"the event past the wall is explained by coverage, the other by the wall"]};
