@@ -286,7 +286,7 @@
 / The pid of this process's parent, as the system reports it.
 / @return the parent's pid, a long
 / @eg .qetl.io.parent_pid[] > 0  ->  1b
-.qetl.io.parent_pid:{[] "J"$first system"ps -o ppid= -p ",string .z.i}
+.qetl.io.parent_pid:{[] "J"$first system"ps -o ppid= -p ",.qetl.job.bounded.state.shell_word string .z.i}
 
 / Adopt a hold the parent process took for this one: a uqs command takes a root exclusively through
 / scripts/hdb/lock.q, so the owner the lock records is that command's pid, not the q child's it then runs

@@ -222,6 +222,8 @@ def test_logs_prints_the_lines(monkeypatch):
 
 def test_logs_attach_prints_the_runs_lines(monkeypatch):
     monkeypatch.setattr(attached_logs, "recent", lambda *_a, **_k: [{"message": "RESULT"}])
+    # a run has logged: with none, the attachment itself is looked up first (#3088 item 35)
+    monkeypatch.setattr(attached_logs, "run_logs", lambda *_a, **_k: ["run.log"])
     assert _doc(["logs", "--attachment", "a"])["lines"][0]["message"] == "RESULT"
 
 
