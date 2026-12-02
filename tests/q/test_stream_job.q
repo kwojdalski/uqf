@@ -2241,4 +2241,8 @@
     d:`procname`subscribe_to`outputs`on_batch!(`sj_unk1;`sj_unk_src;enlist `sj_unk_out;{[t;x] x});
     .qetl.job.stream.define[`sj_unk;d];
     .qunit.assertThrows[.qetl.job.stream.define[`sj_unk;];d,enlist[`start_with_al]!enlist 1b;
-        "define: sj_unk declares start_with_al, which a streaming job does not take*";"a typo on a held name names the typo"]};
+        "define: sj_unk declares start_with_al, which a streaming job does not take*";"a typo on a held name names the typo"];
+    / forgotten, so the job-output contracts (which drive every registered publishing job) do not inherit it
+    `.qetl.job.stream.procnames set (key[.qetl.job.stream.procnames] where `sj_unk=value .qetl.job.stream.procnames) _ .qetl.job.stream.procnames;
+    `.qetl.job.stream.jobs set (enlist `sj_unk) _ .qetl.job.stream.jobs;
+    `.qetl.job.stream.initial set (enlist `sj_unk) _ .qetl.job.stream.initial};
