@@ -88,6 +88,18 @@
 .qpipe.transform.crypto_trade_markout_outputs.rows:{[trades;md]
     trades:select from trades where .qetl.venue.in_market[`crypto;venue];
     signed:(trades`side) in 1 -1;
+    ident:{`$(string x),'"|",'y};
+    / as_executions already maps side 0 to +1, so signed and unsigned trades go through the core in ONE run; the unsigned
+    / rows are then stripped as before. Two runs are kept for the one input where one would differ: an identity (venue;
+    / trade_id) delivered both with and without an aggressor, which the core's last-delivery rule would collapse (#3102)
+    both:(any signed) and any not signed;
+    split:both and any (ident[trades`venue;trades`trade_id] where signed) in ident[trades`venue;trades`trade_id] where not signed;
+    if[both and not split;
+        r:.qpipe.transform.crypto_trade_markout_outputs.scored[trades;md];
+        u:(ident[r`venue;r`fill_id]) in ident[trades`venue;trades`trade_id] where not signed;
+        a:r where not u;
+        b:.qpipe.transform.crypto_trade_markout_outputs.unsigned r where u;
+        :(cols .qetl.plant.shape `crypto_trade_markout)#a,b];
     a:.qpipe.transform.crypto_trade_markout_outputs.scored[trades where signed;md];
     b:$[any not signed;
         .qpipe.transform.crypto_trade_markout_outputs.unsigned .qpipe.transform.crypto_trade_markout_outputs.scored[trades where not signed;md];
