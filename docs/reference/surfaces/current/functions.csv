@@ -214,6 +214,7 @@ qetl.hb,report,function,1,
 qetl.hb,require_schema,function,1,
 qetl.hb,stale,function,1,max_age
 qetl.io,acknowledged,function,2,state result
+qetl.io,adopt_hold,function,2,root holder
 qetl.io,calendar,value,,
 qetl.io,calendar_adopter,function,2,offset_ns adj_ns
 qetl.io,calendar_bound,function,1,opts
@@ -255,6 +256,7 @@ qetl.io,native_day_fn,function,1,times
 qetl.io,odbc,dict,,
 qetl.io,on_peachq,value,,
 qetl.io,optional,value,,
+qetl.io,parent_pid,function,1,
 qetl.io,recover,function,4,mgr target range_from range_to
 qetl.io,remote,dict,,
 qetl.io,require_eod_done,function,3,root target dates

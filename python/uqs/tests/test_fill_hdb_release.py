@@ -39,12 +39,23 @@ exit 0
 """
 
 
+#: The write lock the repair takes once it has something to write (#3106): its protocol, what a
+#: wait reports, the lock's path and the claims it waits out, all under src/, which a release ships.
+LOCK_MODULES = (
+    "src/etl/core/backfill_state.q",
+    "src/etl/core/lock_wait.q",
+    "src/etl/core/io_hdb.q",
+    "src/etl/core/io_hdb_claims.q",
+)
+
+
 def _release_tree(into: Path) -> Path:
     """The files a release of this checkout would package that the repair
-    can touch: its scripts and the vendored lib, laid out as in the tarball."""
+    can touch: its scripts, the vendored lib and the write lock's modules,
+    laid out as in the tarball."""
     tree = into / "release"
     for rel in payload.tracked_files(ROOT):
-        if rel.startswith(("scripts/hdb/", "lib/")):
+        if rel.startswith(("scripts/hdb/", "lib/")) or rel in LOCK_MODULES:
             dest = tree / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / rel, dest)

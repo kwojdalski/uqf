@@ -47,6 +47,19 @@
 / The repair, as the CLI runs it.
 .qt.qproc.fillhdb.run:{[root;schema] .qt.qproc.fillhdb.run_script[root;schema;"scripts/hdb/fill.q"]}
 
+/ The repair with more on its command line after the schema, e.g. `-holder <pid>`. exec'd, so this process is the
+/ child's parent, as a uqs command's subprocess call makes it; the exit status then comes from the error `system`
+/ signals for a non-zero one.
+/ @param extra the arguments, a string
+/ @return (output lines; exit code)
+.qt.qproc.fillhdb.run_with:{[root;schema;extra]
+    sf:root,".database.q";
+    (hsym `$sf) 0: enlist schema;
+    out:root,".out.txt";
+    cmd:"exec env ",.qt.support.q_interpreter[]," scripts/hdb/fill.q ",root," ",sf," ",extra," < /dev/null > ",out," 2>&1";
+    code:@[{system x; 0};cmd;{1}];
+    (read0 hsym `$out;code)}
+
 / The repair with the markout configuration migration asked for (`uqs data check --apply`, #1999),
 / recording its snapshots in `stat`, a status directory.
 / @param root the HDB root, as a string
@@ -551,11 +564,59 @@
     system "mkdir -p ",tree,"/scripts/hdb ",tree,"/lib/kx-dbmaint";
     system "cp scripts/hdb/fill.q ",tree,"/scripts/hdb/";
     system "cp lib/kx-dbmaint/* ",tree,"/lib/kx-dbmaint/";
+    / the write lock's modules, which a release ships under src/ beside the scripts
+    system "mkdir -p ",tree,"/src/etl/core";
+    system "cp src/etl/core/backfill_state.q src/etl/core/lock_wait.q src/etl/core/io_hdb.q src/etl/core/io_hdb_claims.q ",tree,"/src/etl/core/";
     root:.qt.qproc.fillhdb.build[];
     / from a directory that is not the tree: the script finds dbmaint by its own path, not the cwd
     r:.qt.qproc.fillhdb.run_script[root;"book:([] time:`timestamp$(); sym:`symbol$(); px:`float$())\nnewtab:([] time:`timestamp$())\n";tree,"/scripts/hdb/fill.q"];
     .qunit.assertEquals[r 1;0;"a release-shaped tree repairs"];
     .qunit.assertEquals[.qt.qproc.fillhdb.cols_of[root;2026.01.01;`newtab];enlist `time;"and writes the table dbmaint's allpaths named"]};
+
+/ --- the write hold (#3106) ----------------------------------------------------------------------------
+
+/ A live pid that is not this process: its parent's, which outlives the test.
+.qt.qproc.fillhdb.other:{[] "J"$first system"ps -o ppid= -p ",string .z.i}
+
+.qt.qproc.fillhdb.test_a_repair_refuses_a_root_another_process_holds_and_writes_nothing:{[t]
+    root:.qt.qproc.fillhdb.build[];
+    other:.qt.qproc.fillhdb.other[];
+    before:.qt.qproc.fillhdb.snapshot[root];
+    .qetl.io.exclusive_take[hsym `$root;0D;other];
+    r:.qt.qproc.fillhdb.run[root;.qt.qproc.fillhdb.schema];
+    .qetl.io.exclusive_give[hsym `$root;other];
+    .qunit.assertEquals[r 1;1;"a root a live writer holds is refused"];
+    .qunit.assertTrue[any (r 0) like "hdb_fill: the HDB write lock is held - *";"saying so"];
+    .qunit.assertTrue[any {0<count x ss "pid ",string y}[;other] each r 0;"and naming the holder"];
+    .qunit.assertEquals[.qt.qproc.fillhdb.snapshot[root];before;"nothing was written"]};
+
+.qt.qproc.fillhdb.test_a_repair_that_writes_holds_the_root_and_gives_it_up:{[t]
+    root:.qt.qproc.fillhdb.build[];
+    r:.qt.qproc.fillhdb.run[root;.qt.qproc.fillhdb.schema];
+    .qunit.assertEquals[r 1;0;"the repair runs"];
+    .qunit.assertTrue[()~key hsym `$.qetl.io.hdb_lock hsym `$root;"and leaves no root lock"];
+    .qunit.assertTrue[()~key hsym `$.qetl.io.hdb_sym_lock hsym `$root;"nor sym mutex"]};
+
+.qt.qproc.fillhdb.test_a_whole_database_takes_no_lock_so_a_busy_root_does_not_refuse_it:{[t]
+    root:.qt.qproc.fillhdb.build[];
+    .qt.qproc.fillhdb.run[root;.qt.qproc.fillhdb.schema];
+    other:.qt.qproc.fillhdb.other[];
+    .qetl.io.exclusive_take[hsym `$root;0D;other];
+    r:.qt.qproc.fillhdb.run[root;.qt.qproc.fillhdb.schema];
+    .qetl.io.exclusive_give[hsym `$root;other];
+    .qunit.assertEquals[r 1;0;"nothing to write, so nothing to wait for"];
+    .qunit.assertTrue[any (r 0) like "already rectangular*";"the bootstrap fill that runs on every command"]};
+
+.qt.qproc.fillhdb.test_a_repair_under_its_parents_hold_adopts_it_and_leaves_it_in_place:{[t]
+    root:.qt.qproc.fillhdb.build[];
+    g:.qetl.io.hdb_lock hsym `$root;
+    .qetl.io.exclusive_take[hsym `$root;0D;.z.i];
+    r:.qt.qproc.fillhdb.run_with[root;.qt.qproc.fillhdb.schema;"-holder ",string .z.i];
+    held:not ()~key hsym `$g;
+    .qetl.io.exclusive_give[hsym `$root;.z.i];
+    .qunit.assertEquals[r 1;0;"a child of the process that holds the root repairs under it"];
+    .qunit.assertEquals[.qt.qproc.fillhdb.cols_of[root;2026.01.01;`book];`time`sym`px`venue`bids`qty`flag;"the repair was made"];
+    .qunit.assertTrue[held;"and the parent's lock was not given up by the child"]};
 
 / --- market_data: the flat top, the order and the row numbers (#2288) ----------------------------
 

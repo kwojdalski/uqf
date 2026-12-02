@@ -244,6 +244,34 @@
     if[not first r; 'last r];
     last r}
 
+/ The pid of this process's parent, as the system reports it.
+/ @return the parent's pid, a long
+/ @eg .qetl.io.parent_pid[] > 0  ->  1b
+.qetl.io.parent_pid:{[] "J"$first system"ps -o ppid= -p ",string .z.i}
+
+/ Adopt a hold the parent process took for this one: a uqs command takes a root exclusively through
+/ scripts/hdb/lock.q, so the owner the lock records is that command's pid, not the q child's it then runs
+/ (#3106). Reentrancy is by process (.qetl.io.holding), so the child would find a root it works under held by
+/ "someone else" and refuse itself. Here it registers the root's gate as its own hold, which makes its locked,
+/ claimed and sym_locked calls run at once - and gives nothing back: the parent holds, and the parent gives.
+/ .
+/ Only the parent is believed. The holder named must be this process's parent, and the lock's own owner record
+/ must name that pid on this host, so a flag naming some other process, or a root nobody holds, adopts nothing.
+/ @param root the HDB root, a file symbol
+/ @param holder the parent's pid, as passed to the child, e.g. `-holder <pid>`
+/ @return the root lock's path
+/ @throws error when holder is not this process's parent, or the root lock is not recorded as its hold
+/ @eg {[r] g:`$.qetl.io.hdb_lock r; .qetl.io.holding,:g; a:.qetl.io.adopt_hold[r;0]; .qetl.io.holding:.qetl.io.holding except g; a} `:/tmp/uqf_eg_adopt  ->  "/tmp/uqf_eg_adopt.write.lock"
+.qetl.io.adopt_hold:{[root;holder]
+    gate:.qetl.io.hdb_lock root;
+    if[(`$gate) in .qetl.io.holding; :gate];
+    if[holder<>.qetl.io.parent_pid[]; '"hdb hold: pid ",string[holder]," is not this process's parent, so it cannot hold ",gate," for it"];
+    o:.qetl.job.bounded.state.read_owner gate;
+    mine:$[()~o; 0b; not all `pid`host in key o; 0b; (holder="j"$o`pid) and lower[o`host]~lower string .z.h];
+    if[not mine; '"hdb hold: ",gate," is not held by pid ",string[holder]," on ",string[.z.h],": ",.qetl.job.bounded.state.owner_desc gate];
+    .qetl.io.holding,:`$gate;
+    gate}
+
 / The sym file's mutex, beside the root lock.
 / @param root the HDB root, a file symbol
 / @return its path, absolute
