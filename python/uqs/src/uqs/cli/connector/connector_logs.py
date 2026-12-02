@@ -21,21 +21,22 @@ from uqs.cli.common.pipelines import needs_pipelines
 from uqs.cli.common.safety import ReadOnly
 from uqs.cli.common.shared import _die, _paths
 from uqs.cli.connector.external import _PLANT, FeedArg, _feed, connector_app
+from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import follow as log_follow
 from uqs.stack import logs as stack_logs
 from uqs.timefmt import timestamp
 
+log = get_logger()
+
 
 def _log_path(name: str) -> Path:
-    """Feed `name`'s log file, which every feed's status names - or exit."""
-    log = _feed(name).status(_paths()).get("log")
-    if not log:
+    """Feed `name`'s log file, which every feed's status names - or exit. It may not
+    exist yet: a connector never started has written none."""
+    named = _feed(name).status(_paths()).get("log")
+    if not named:
         _die(UqsError(f"connector {name} names no log in its status"))
-    path = Path(log)
-    if not path.is_file():
-        _die(UqsError(f"no {name} log yet at {path} - has it been started?"))
-    return path
+    return Path(named)
 
 
 LogsJson = json_opt(
@@ -90,6 +91,14 @@ def logs(
     if as_json and follow:
         _die(UqsUsageError("--json prints the history: --follow does not apply with it"))
     path = _log_path(name)
+    if not path.is_file():
+        if follow:
+            _die(UqsError(f"no {name} log yet at {path} to follow - has it been started?"))
+        # Nothing written yet is an empty result, not a failure, as `uqs logs` (#3088 item 35)
+        log.info("no {} log yet at {} - has it been started?", name, path)
+        if as_json:
+            emit({"name": name, "log": str(path), "lines": []})
+        return
     if follow:
         try:
             log_follow.follow(path, lines, sys.stdout)

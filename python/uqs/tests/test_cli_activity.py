@@ -195,6 +195,15 @@ def test_a_missing_file_is_a_refusal_naming_what_writes_it(tmp_path):
     assert result.stdout == "", "nothing is exported from a file that is not there"
 
 
+def test_a_history_not_written_yet_is_an_empty_list(monkeypatch, tmp_path):
+    """#3088 item 35: nothing written yet exits 0 with nothing, as `uqs logs` does; only a
+    --db naming a file that is not there is refused."""
+    monkeypatch.setenv("UQF_FRONTEND_ACTIVITY_DB", str(tmp_path / "not-yet.sqlite3"))
+    result = CliRunner().invoke(app, ["activity", "list", "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["events"] == []
+
+
 def test_the_file_defaults_to_the_variable_then_the_stack(monkeypatch, tmp_path):
     from uqs import paths
     from uqs.cli.fleet import activity as cli_activity

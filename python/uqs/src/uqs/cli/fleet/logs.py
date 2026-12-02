@@ -20,7 +20,7 @@ from uqs.cli.common.concepts import attach_opt
 from uqs.cli.common.json_out import emit, json_opt, records
 from uqs.cli.common.renames import refused
 from uqs.cli.common.safety import ReadOnly
-from uqs.cli.common.shared import ProcsArg, _die, _paths, _procs, app, console
+from uqs.cli.common.shared import ProcsArg, _die, _paths, _procs, app, console, log
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import attached_logs, log_follow
 from uqs.stack import channel as stack_channel
@@ -205,6 +205,16 @@ def logs(
                     )
                 )
         try:
+            if not attached_logs.run_logs(_paths(), attach) and worker is None and run is None:
+                # nothing written yet is an empty result, as without --attachment (#3088 item
+                # 35) - but a name that is no attachment is refused, not shown as empty
+                from uqs.attach import config as attach_config
+
+                attach_config.load(attach)
+                log.info("no attached run has logged for attachment {} yet", attach)
+                if as_json:
+                    _json_lines([])
+                return
             if as_json:
                 _json_lines(attached_logs.recent(
                     _paths(), attach, worker=worker, run=run, lines=lines, min_level=level

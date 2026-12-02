@@ -98,7 +98,7 @@ worker's log and status file are the rehearsal's output.
 
   | code | means                                                                               |
   | ---  | ---                                                                                 |
-  | 0    | done, or nothing to show or do: no run recorded, no log written yet, no HDB         |
+  | 0    | done, or nothing to show or do: no run recorded, no log or history yet, no HDB      |
   | 1    | refused, an unknown process, target, run or job included, or a question answered no |
   | 2    | the command line is wrong: a missing argument, an unknown or contradictory option   |
   | 3    | done in part, with the rest to retry                                                |

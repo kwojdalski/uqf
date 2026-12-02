@@ -27,7 +27,16 @@ from uqs.cli.common.choices import ChoiceOpt
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.range_options import DateOpt, LastOpt, RangeFromOpt, RangeToOpt
 from uqs.cli.common.safety import Effect, ReadOnly, marked
-from uqs.cli.common.shared import ExportOpt, InteractiveOpt, _die, _export, _show, app, console
+from uqs.cli.common.shared import (
+    ExportOpt,
+    InteractiveOpt,
+    _die,
+    _export,
+    _show,
+    app,
+    console,
+    log,
+)
 from uqs.cli.common.sorting import ReverseOpt, SortOpt, _sorted_items
 from uqs.paths import UqsError
 
@@ -145,6 +154,9 @@ def _read(
         with activity_log.open_readonly(path) as conn:
             return path, activity_log.select(conn, q, max_limit=max_limit), activity_log.drops(conn)
     except FileNotFoundError as exc:
+        if db is None:  # nothing written yet is an empty result, as `uqs logs` (#3088 item 35)
+            log.info("no activity history yet at {} - the frontend API writes it", path)
+            return path, [], []
         raise UqsError(
             f"{exc} - the frontend API writes it once UQF_FRONTEND_STACK_ROOT or "
             "UQF_FRONTEND_ACTIVITY_DB is set; --db names another file"

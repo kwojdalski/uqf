@@ -258,3 +258,16 @@ def test_connector_start_and_restart_json_name_the_pid(monkeypatch):
         assert result.exit_code == 0, result.output
         doc = json.loads(result.stdout)
         assert (doc["action"], doc["pid"], doc["running"], doc["ok"]) == (verb, 4242, True, True)
+
+
+def test_connector_logs_with_nothing_written_yet_is_empty_not_refused(monkeypatch, tmp_path):
+    """#3088 item 35: exit 1 for a connector never started, where `uqs logs` exits 0."""
+    import json
+
+    monkeypatch.setattr(
+        crypto, "crypto_recorder_status", lambda paths: {"log": str(tmp_path / "none.log")}
+    )
+    result = runner.invoke(cli.app, ["connector", "logs", "crypto", "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["lines"] == []
+    assert runner.invoke(cli.app, ["connector", "logs", "crypto", "-f"]).exit_code == 1
