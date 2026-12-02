@@ -600,6 +600,11 @@
 / @throws error when the spec or the domain is malformed, an input lacks a column or md is not arranged
 / @eg count .qpipe.transform.markout_core.calc[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec;0#.qpipe.transform.markout_core.executions_in;0#.qpipe.transform.markout_core.market_data_in]  ->  0
 .qpipe.transform.markout_core.calc:{[domain;spec;exe;md]
+    .qetl.mapped.checking[{[domain;spec;exe;md;unused_arg] .qpipe.transform.markout_core.calc_run[domain;spec;exe;md]}[domain;spec;exe;md]]}
+
+/ Private: calc's body, run inside one checking scope (the books are verified arranged once per calculation).
+/ @private
+.qpipe.transform.markout_core.calc_run:{[domain;spec;exe;md]
     spec:.qpipe.transform.markout_core.validate[domain;spec];
     .qf.util.require_cols[`markout_core;`executions;exe;cols .qpipe.transform.markout_core.executions_in];
     .qf.util.require_cols[`markout_core;`market_data;md;cols .qpipe.transform.markout_core.market_data_in];

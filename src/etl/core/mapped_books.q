@@ -70,6 +70,20 @@
 / @eg .qetl.mapped.plain `a`b  ->  `a`b
 .qetl.mapped.plain:{[x] $[(abs type x) within 20 76h; value x; x]}
 
+/ The tables `checking` has found arranged in this scope, or (::) when none is open.
+.qetl.mapped.checked:(::)
+
+/ Private: run f (a function of one argument, called with ::) with every table found arranged remembered, so a calculation that
+/ asks the same question of one table in every leg and every instant reads it once. Closed on the way out, error or not; a scope
+/ opened inside another shares its list.
+/ @private
+.qetl.mapped.checking:{[f]
+    was:.qetl.mapped.checked;
+    `.qetl.mapped.checked set $[(::)~was; (); was];
+    r:@[f;::;{[w;e] `.qetl.mapped.checked set w; 'e}[was]];
+    `.qetl.mapped.checked set was;
+    r}
+
 / Why a table is not in the order the search needs, or "" when it is.
 / .
 / Checks the first sort column carries p#, and that the rows are ascending by the order's columns: all of them for a small table,
@@ -79,6 +93,15 @@
 / @return "" when arranged, else the reason
 / @eg .qetl.mapped.arranged[`sym`source`source_time;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$())]  ->  ""
 .qetl.mapped.arranged:{[order;tob]
+    / inside `checking` a table already found arranged is not read again (the same object: the match is a pointer test)
+    if[(not (::)~.qetl.mapped.checked) and any {[o;t;e] (o;t)~e}[order;tob] each .qetl.mapped.checked; :""];
+    why:.qetl.mapped.arranged_run[order;tob];
+    if[(0=count why) and not (::)~.qetl.mapped.checked; `.qetl.mapped.checked set .qetl.mapped.checked,enlist (order;tob)];
+    why}
+
+/ Private: arranged's check itself, whatever was checked before.
+/ @private
+.qetl.mapped.arranged_run:{[order;tob]
     cs:.qetl.mapped.order_of order;
     if[not all cs in cols tob; :"lacks ",", " sv string cs except cols tob];
     n:count tob;

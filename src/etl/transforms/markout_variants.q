@@ -61,6 +61,6 @@
         r:.qpipe.transform.markout_core.calc[domain;.qpipe.transform.markout_variants.under[spec;n];exe;md];
         `variant xcols update variant:(count r)#n from r}[domain;spec;exe;md];
     / the variants search the same books at the same instants: one search per distinct SELECT (#3102)
-    raze .qetl.reference.shared[{[one;names;unused_arg] one each names}[one;names]]}
+    raze .qetl.mapped.checking[{[one;names;unused_arg] .qetl.reference.shared[{[one;names;unused_arg] one each names}[one;names]]}[one;names]]}
 
 \d .

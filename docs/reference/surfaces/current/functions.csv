@@ -768,6 +768,7 @@ qetl.mapped,arranged,function,2,order tob
 qetl.mapped,asof,function,3,order tob probes
 qetl.mapped,asof_describe,function,1,arg
 qetl.mapped,asof_where,function,5,order tob probes extra match
+qetl.mapped,checked,value,,
 qetl.mapped,columns,value,,
 qetl.mapped,computable,function,1,tob
 qetl.mapped,condition_reads,function,1,columns
