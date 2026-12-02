@@ -1004,6 +1004,7 @@ qetl.reference,keys,value,,
 qetl.reference,ladder_combines,dict,,
 qetl.reference,ladder_fold,function,4,def j px n
 qetl.reference,level_price,function,3,n prices sizes
+qetl.reference,memo,value,,
 qetl.reference,partition_volume,function,7,tb o window half_life sy venue at
 qetl.reference,persist,dict,,
 qetl.reference,persistent_priced,function,4,tid px n params
