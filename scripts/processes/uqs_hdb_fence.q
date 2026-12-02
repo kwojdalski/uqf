@@ -14,6 +14,8 @@
 /                      after every backfill write and compression in flight has ended, with none started
 /                      until it is done - so the reload never maps a partition a writer is part-way
 /                      through, and its merge's .Q.en has the sym file to itself.
+/   .wdb.inittable    the empty table a day's partition starts with, written with .Q.en against the HDB's sym
+/                      file (start up, and the idbreload that follows end of day): the sym mutex, as a savedown.
 /   .wdb.idbreload    the end-of-day tail that tells the WDB (sync, from the sort process) to initialise the next
 /                      day's tables and the IDBs to roll over. It is NOT run inside the hold: the WDB may be
 /                      blocked in a savedown waiting on the sym mutex, in a wait that serves no IPC, so a sync call
@@ -39,6 +41,7 @@ if[not all `exclusively`sym_locked_for in key `.qetl.io;
 / The vendored functions, kept; the wrappers below run them inside the coordinator.
 if[not `uqs_savetables in key `.wdb; .wdb.uqs_savetables:.wdb.savetables];
 if[not `uqs_endofdaysort in key `.wdb; .wdb.uqs_endofdaysort:.wdb.endofdaysort];
+if[not `uqs_inittable in key `.wdb; .wdb.uqs_inittable:.wdb.inittable];
 if[not `uqs_idbreload in key `.wdb; .wdb.uqs_idbreload:.wdb.idbreload];
 
 / Whether end of day is inside its hold, and the idbreload partitions it asked for meanwhile.
@@ -56,6 +59,12 @@ if[not `uqs_idbreload in key `.wdb; .wdb.uqs_idbreload:.wdb.idbreload];
 / @param tablename the table
 .wdb.savetables:{[dir;pt;forcesave;tablename]
     .qetl.io.sym_locked_for[.qtorq.fence.root[];.qtorq.fence.wait;.wdb.uqs_savetables;(dir;pt;forcesave;tablename)]}
+
+/ TorQ's .wdb.inittable, holding the HDB's sym mutex: its .Q.en enumerates against the sym file.
+/ @param t the table
+/ @param pt the partition
+.wdb.inittable:{[t;pt]
+    .qetl.io.sym_locked_for[.qtorq.fence.root[];.qtorq.fence.wait;.wdb.uqs_inittable;(t;pt)]}
 
 / TorQ's .wdb.idbreload: run at once outside end of day's hold, recorded for after it inside.
 / @param pt the partition to initialise

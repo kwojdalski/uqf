@@ -13,11 +13,12 @@
     .wdb.savetables:{[dir;pt;forcesave;tablename] .qt.qtorq.fence.seen,:enlist .qt.qtorq.fence.held[]; tablename};
     .wdb.endofdaysort:{[dir;pt;tablist;writedownmode;mergelimits;hdbsettings;mergemethod]
         .qt.qtorq.fence.seen,:enlist .qt.qtorq.fence.held[]; pt};
+    .wdb.inittable:{[t;pt] .qt.qtorq.fence.seen,:enlist .qt.qtorq.fence.held[]; t};
     .wdb.idbreload:{[pt] .qt.qtorq.fence.seen,:enlist .qt.qtorq.fence.held[]; pt};
     system"l scripts/processes/uqs_hdb_fence.q"};
 
 .qt.qtorq.fence.afterNamespace_restore:{[]
-    delete uqs_savetables, uqs_endofdaysort, uqs_idbreload, idbreload, hdbsettings, savetables, endofdaysort from `.wdb;
+    delete uqs_savetables, uqs_endofdaysort, uqs_idbreload, idbreload, uqs_inittable, inittable, hdbsettings, savetables, endofdaysort from `.wdb;
     if[.qt.qtorq.fence.had_wdb; `.wdb set .qt.qtorq.fence.saved];
     if[not .qt.qtorq.fence.had_wdb; delete wdb from `.];
     delete fence from `.qtorq;
@@ -83,3 +84,9 @@
 .qt.qtorq.fence.test_idbreload_outside_end_of_day_runs_at_once:{[t]
     .wdb.idbreload 2026.01.03;
     .qunit.assertEquals[.qt.qtorq.fence.seen;enlist 00b;"nothing to defer"]};
+
+.qt.qtorq.fence.test_an_empty_table_is_made_holding_the_sym_mutex:{[t]
+    got:.wdb.inittable[`trade;2026.01.02];
+    .qunit.assertEquals[got;`trade;"it returns what the original does"];
+    .qunit.assertEquals[.qt.qtorq.fence.seen;enlist 10b;"its .Q.en runs under the sym mutex, not the root"];
+    .qunit.assertEquals[.qt.qtorq.fence.held[];00b;"which is given up after"]}
