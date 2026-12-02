@@ -247,7 +247,7 @@ system "mkdir -p ",state;
 worker:`$first o`worker;
 s:@[.qetl.job.bounded.spec_from_flags;o;{[e] -1 "attached_backfill: ",e; exit 2}];
 decl:.qetl.job.bounded.def worker;
-@[{[o] .qetl.job.bounded.runtime.use_on_conflict["attached_backfill";o]; .qetl.job.bounded.runtime.use_mode["attached_backfill";o]};
+@[{[o] .qetl.job.bounded.runtime.use_on_conflict["attached_backfill";o]; .qetl.job.bounded.runtime.use_mode["attached_backfill";o]; .qetl.io.use_no_lock o};
     o;{[e] -1 e; exit 2}];
 if[`verbose in key o; .qetl.log.debug 1b];
 if[`trace in key o; .qetl.log.debug 1b; .qetl.log.trace 1b];

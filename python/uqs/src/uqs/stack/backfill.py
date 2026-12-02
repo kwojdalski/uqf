@@ -24,6 +24,7 @@ from uqs.generated import q_facts
 from uqs.model.registry import PIPELINES
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import capabilities, rehearsal, runs, runtime
+from uqs.stack import no_lock as no_lock_run
 from uqs.stack.run_modes import MODES, REHEARSAL_MODES
 
 #: What a flag value may contain. torq.sh builds the start line into a string
@@ -91,6 +92,7 @@ def backfill_flags(
     mode: str | None = None,
     fixture: bool = False,
     once: bool = False,
+    no_lock: no_lock_run.NoLock | None = None,
 ) -> list[str]:
     """The flags torq_backfill.q reads, validated so torq.sh passes them intact.
 
@@ -100,7 +102,8 @@ def backfill_flags(
     there, over the worker's own. `mode` adds `-mode`, spelled as q spells it
     (dry-run becomes dry_run); left out, the process runs for real.
     `fixture` adds `-fixture`: a source with no credential may write its
-    fixture, which is refused otherwise (#1082).
+    fixture, which is refused otherwise (#1082). `no_lock` adds `-no_lock`, and its reason
+    as `-lock_reason` (stack/no_lock.py): this run alone goes without its locks.
     """
     if mode is not None and mode not in MODES:
         raise UqsError(f"--mode {mode!r} is not one of {', '.join(MODES)}")
@@ -137,6 +140,7 @@ def backfill_flags(
         *flags,
         *(["-fixture"] if fixture else []),
         *(["-once"] if once else []),
+        *no_lock_run.flags(no_lock),
         *(["-verbose"] if verbose else []),
         *(["-trace"] if trace else []),
     ]
@@ -157,6 +161,7 @@ def start(
     fixture: bool = False,
     capture: bool = False,
     once: bool = False,
+    no_lock: no_lock_run.NoLock | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Start the process that runs `worker`, over [range_from, range_to).
 
@@ -183,6 +188,7 @@ def start(
         mode=mode,
         fixture=fixture,
         once=once,
+        no_lock=no_lock,
     )
     args = ["start", procname, "-extras", *flags]
     if mode in REHEARSAL_MODES:

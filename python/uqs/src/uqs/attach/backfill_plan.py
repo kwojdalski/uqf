@@ -27,6 +27,7 @@ from uqs.attach.remote import Ipc
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import backfill as stack_backfill
+from uqs.stack import no_lock as no_lock_run
 from uqs.stack.hdb_lock_path import write_lock
 
 
@@ -217,6 +218,7 @@ def render(plan: dict[str, Any]) -> str:
     co = plan["coordination"]
     lines.append(coordination_line(co))
     lines.extend(override_lines(plan))
+    lines.extend(no_lock_run.plan_line(plan))
     lines.extend(f"    warning     {w}" for w in co["warnings"])
     lines.append(
         f"  beside root   {plan['beside_the_root']['staging']} (staging), "
@@ -243,9 +245,11 @@ def plan_attached(
     on_conflict: str | None = None,
     attach_root: Path | None = None,
     waived: Mapping[str, str] | None = None,
+    no_lock: no_lock_run.NoLock | None = None,
 ) -> dict[str, Any]:
     """Resolve, admit and plan: everything `--attachment --mode plan` does. `waived` is
-    build_plan's: the coordination findings an operator waived, with the reason.
+    build_plan's: the coordination findings an operator waived, with the reason. `no_lock`
+    marks the plan `locks` lifted, which `render` says (stack/no_lock.py).
 
     Changes nothing - no directory, no ledger, no checkpoint, no symbol file, no
     stack state - and launches no worker.
@@ -254,16 +258,8 @@ def plan_attached(
     att = config.load(attachment, attach_root)
     admission = admit(att, dest, ipc, attach_root)
     facts = evaluate(paths, dest, worker, version, range_from, range_to, on_conflict)
-    return build_plan(
-        paths,
-        att,
-        dest,
-        admission,
-        facts,
-        ipc,
-        worker=worker,
-        version=version,
-        range_from=range_from,
-        range_to=range_to,
-        waived=waived,
-    )
+    plan = build_plan(
+        paths, att, dest, admission, facts, ipc,
+        worker=worker, version=version, range_from=range_from, range_to=range_to, waived=waived,
+    )  # fmt: skip
+    return no_lock_run.annotate(plan, no_lock)

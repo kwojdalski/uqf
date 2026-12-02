@@ -370,6 +370,28 @@ waiting on the sym mutex and cannot answer a call made from inside it; a
 backfill behind it fails its window after its own wait, and the next run writes
 it again.
 
+### Running one backfill without locks
+
+Locking is the default, and stays it. For the occasional run that has to go
+ahead regardless, `uqs job backfill ... --no-lock` lifts the locks for that one
+run (`--reason TEXT` says why, and is optional but worth giving):
+
+```
+uqs job backfill demo_deals_backfill --source-version v1 --date 2026-09-13 --no-lock --reason "rerun after the stuck lock"
+```
+
+It takes no worker instance lock, no HDB claim, exclusive hold or sym mutex,
+and, with `--attachment`, no attachment file lock. The ledgers' own brief file
+locks stay, because they protect the worker's files, not the HDB. A TorQ
+process, a compression or another `uqs` command is not affected: only the run
+that asked skips what it would have taken, and nothing is saved, so the next run
+is locked again. An unlocked run writing alongside compression, end of day or
+another writer can corrupt a partition. The run says `locks lifted for this run`
+at WARN when it starts; `--mode plan` shows a `LOCKS` line; an attached run adds
+a `no-lock` entry to its `backfill_overrides.jsonl` (`uqs job attachment show`
+lists it), and a run in a stack adds one to the runtime's
+`start_overrides.jsonl`. It is not available with `--writer`.
+
 ## Replaying a tickerplant log
 
 `data replay` runs TorQ's `tickerlogreplay`, the `tpreplay1` process. A replay

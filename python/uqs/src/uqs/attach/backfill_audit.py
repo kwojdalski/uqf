@@ -319,7 +319,8 @@ def lines_of(entries_: list[dict[str, Any]]) -> list[str]:
             out.append(
                 f"{e.get('at')}  {e.get('run')}  OVERRIDE {e.get('override')} ({needed}; "
                 f"{e.get('mode')}) by {e.get('operator')}@{e.get('host')}; reason: "
-                f"{e.get('reason')}" + (f"; accepted: {accepted}" if accepted else "")
+                f"{e.get('reason') or '(none given)'}"
+                + (f"; accepted: {accepted}" if accepted else "")
             )
         else:
             what = e.get("outcome") or e.get("state") or "unknown"

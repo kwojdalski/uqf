@@ -31,6 +31,7 @@ from uqs.cli.job import backfill_receive
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import attached_logs, run_modes
 from uqs.stack import backfill as stack_backfill
+from uqs.stack.no_lock import NoLock
 from uqs.stack.run_modes import MODES
 
 
@@ -56,11 +57,11 @@ def run(
     force: bool = False,
     force_reason: str | None = None,
     waived: Mapping[str, str] | None = None,
+    no_lock: NoLock | None = None,
 ) -> None:
     """Validate, plan or run a backfill into `attachment`'s native HDB; non-zero on a refusal.
-
-    `waived` ({finding id: reason}, from safety.given) is honoured by plan, dry-run and run
-    on this machine, each admitting afresh with it; refused with --writer and in validate."""
+    `waived` ({finding id: reason}) is honoured by plan, dry-run and run on this machine, each
+    admitting afresh with it; refused with --writer and in validate. `no_lock` lifts the locks."""
     mode = mode or run_modes.DEFAULT_MODE
     if mode not in MODES:
         _die(UqsUsageError(f"--mode {mode!r} is not one of {', '.join(MODES)}"))
@@ -121,6 +122,7 @@ def run(
                 fixture=fixture,
                 on_conflict=on_conflict,
                 waived=waived,
+                no_lock=no_lock,
             )
             text = planning.render(out)
         else:
@@ -143,6 +145,7 @@ def run(
                 verbose=verbose,
                 trace=trace,
                 waived=waived,
+                no_lock=no_lock,
             )
             return
     except UqsError as exc:
@@ -214,6 +217,7 @@ def _execute(
     follow=False,
     stop_on_exit=False,
     level=None,
+    no_lock=None,
 ):
     att = config.load(attachment)
     try:
@@ -232,6 +236,7 @@ def _execute(
             verbose=verbose,
             trace=trace,
             waived=waived,
+            no_lock=no_lock,
         )
     except UqsError as exc:
         _die(exc)
@@ -266,8 +271,7 @@ def _execute(
     raise typer.Exit(code=code)
 
 
-#: What `--follow` exits with when Ctrl-C ends the stream and the run goes on: the shell's code
-#: for a command ended by SIGINT. Not 0 - nothing is known yet of how the run will end.
+#: What `--follow` exits with when Ctrl-C ends the stream and the run goes on: SIGINT's shell code.
 EXIT_INTERRUPTED = 130
 
 
@@ -325,11 +329,9 @@ def _stream(
 
 
 def exit_code(runner: int) -> int:
-    """The attached runner's exit code as the CLI's (#2226). The runner exits 2 for a
-    refusal - the q launchers' convention - where every `uqs` command's 2 is a usage
-    error, so a refusal and a failure are both EXIT_REFUSED; rows written and covered
-    that a reader has not reloaded are EXIT_PARTIAL, and a run an operator stopped between two
-    windows is EXIT_STOPPED (#2679)."""
+    """The attached runner's exit code as the CLI's (#2226): a refusal (the runner's 2) and a
+    failure are both EXIT_REFUSED; rows written and covered but not reloaded are EXIT_PARTIAL, and
+    a run an operator stopped is EXIT_STOPPED (#2679)."""
     if runner == 0:
         return 0
     if runner == backfill_run.EXIT_STOPPED:
@@ -345,8 +347,7 @@ def outcome(state: str, code: int) -> dict:
 
 
 def _bypass_note(plan, audit=None) -> str:
-    """The fence a run started under, said where it was waived - never claimed fenced - and
-    where the waiver is recorded (#1829)."""
+    """The fence a run started under, said where it was waived, and where it is recorded (#1829)."""
     lines = override_lines(plan)
     if not plan["coordination"].get("eod_fence_bypassed"):
         return ""

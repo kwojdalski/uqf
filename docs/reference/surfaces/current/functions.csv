@@ -252,7 +252,10 @@ qetl.io,hdb_sym_lock,function,1,root
 qetl.io,holding,value,,
 qetl.io,is_scoped,function,1,root
 qetl.io,kept,function,3,strategy batch row_key
+qetl.io,lift_locks,function,1,reason
+qetl.io,lift_reason,value,,
 qetl.io,locked_within,function,4,root wait f args
+qetl.io,locks_lifted,function,1,
 qetl.io,memory,dict,,
 qetl.io,native_day_fn,function,1,times
 qetl.io,odbc,dict,,
@@ -267,6 +270,7 @@ qetl.io,require_manager,function,1,mgr
 qetl.io,require_strategy,function,1,strategy
 qetl.io,required,value,,
 qetl.io,resolve,function,4,strategy existing batch opts
+qetl.io,restore_locks,function,1,
 qetl.io,retire,function,3,root d t
 qetl.io,scoped_check_date,function,5,bounds partition_column target batch range_to
 qetl.io,scoped_day_of,function,1,times
@@ -277,6 +281,7 @@ qetl.io,sym_locked_within,function,4,root wait f args
 qetl.io,touched,table,,
 qetl.io,touched_since,function,1,n
 qetl.io,use_calendar,function,1,text
+qetl.io,use_no_lock,function,1,opts
 qetl.io,watch_eod,function,2,root wdb_dir
 qetl.io,write,function,3,mgr target batch
 qetl.io,write_keyed,function,4,mgr target batch opts
@@ -473,6 +478,7 @@ qetl.job.bounded.state,lock_report_after,value,,
 qetl.job.bounded.state,lock_say,function,2,text f
 qetl.job.bounded.state,lock_wait,function,3,event path w
 qetl.job.bounded.state,lock_wait_text,dict,,
+qetl.job.bounded.state,locks_lifted,value,,
 qetl.job.bounded.state,op,value,,
 qetl.job.bounded.state,owner_desc,function,1,path
 qetl.job.bounded.state,owner_file,function,1,path

@@ -72,6 +72,10 @@ its previous release. `unset` removes a setting so the layer beneath applies.
 - `--skip-<id>` is the same bypass under its own flag, on the commands that have
   one: `uqs job backfill --skip-eod-fence` and `uqs data check --skip-eod-fence`
   are `--override eod-fence`.
+- `--no-lock [--reason TEXT]` on `uqs job backfill` runs that one backfill
+  without its locks (also with `--attachment`). It is warned about and recorded;
+  see [Running one backfill without
+  locks](../guides/hdb.md#running-one-backfill-without-locks).
 
 A command that rewrites data in place (`data check`, `data alter`,
 `data compress`, `data migrate`, `data replay`, `data sample`, `data seed`,
