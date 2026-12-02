@@ -432,7 +432,7 @@ def test_start_and_restart_take_one_option_set_and_stop_its_selection():
     assert _options("start") == _options("restart")
     selection = {"procs", "port", "profile"}
     assert selection <= _options("stop") and selection <= _options("start")
-    assert _options("stop") - selection == {"kill", "dry_run"}
+    assert _options("stop") - selection == {"kill", "dry_run", "as_json"}
 
 
 def test_restart_with_a_profile_hands_torq_its_set(monkeypatch):
@@ -1834,11 +1834,14 @@ def test_connector_logs_follow_reads_the_same_file(monkeypatch, tmp_path):
 
 
 def test_connector_logs_before_a_first_start_says_so(monkeypatch, tmp_path):
+    """Nothing written yet is an empty result, exit 0 (#3088 item 35); following a log
+    that is not there is refused, naming why."""
     from uqs.cli.connector import connector_logs
 
     _crypto_running(monkeypatch, False, tmp_path / "never.log")
     said = _refusals(monkeypatch, connector_logs)
-    assert runner.invoke(cli.app, ["connector", "logs", "crypto"]).exit_code == 1
+    assert runner.invoke(cli.app, ["connector", "logs", "crypto"]).exit_code == 0
+    assert runner.invoke(cli.app, ["connector", "logs", "crypto", "-f"]).exit_code == 1
     assert "has it been started?" in said[0]
 
 
@@ -2468,7 +2471,7 @@ def test_query_proc_refuses_an_unknown_process_by_name(monkeypatch):
     seen = _conn(monkeypatch)
     assert runner.invoke(cli.app, ["query", "nope1", "1+1"]).exit_code == 1
     assert "argv" not in seen
-    assert any("no process nope1 in this runtime" in m for m in errors.messages), errors.messages
+    assert any("no process 'nope1' in this runtime" in m for m in errors.messages), errors.messages
 
 
 def test_query_proc_refuses_a_stopped_process_and_says_how_to_start_it(monkeypatch):
@@ -2882,8 +2885,8 @@ def test_a_profile_the_torq_runtime_does_not_declare_is_refused_naming_its_own(m
     said = _on_torq(monkeypatch)
     assert runner.invoke(cli.app, ["start", "--profile", "fx"]).exit_code == 1
     assert said == [
-        "profile(s) fx are not declared for the torq runtime - "
-        "its profiles are essential, feed, full, or --runtime uqf"
+        "no profile 'fx' in the torq runtime - `uqs profile list` names them "
+        "(essential, feed, full), or --runtime uqf"
     ]
 
 
