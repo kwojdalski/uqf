@@ -263,3 +263,19 @@ def test_approving_a_malformed_file_fails_and_stores_nothing(world, tmp_path):
     )
     assert done.exit_code == 1
     assert not rc.approved_dir("pb-uat").exists()
+
+
+def test_contract_approve_shows_its_own_attachment_help():
+    """#3088 item 49: approve's --attachment showed `contract list`'s help."""
+    import typer.main
+
+    from uqs import cli
+
+    root = typer.main.get_command(cli.app)
+    group = root.commands["job"].commands["attachment"].commands["contract"]  # ty: ignore
+    helps = {
+        name: next(p for p in group.commands[name].params if "--attachment" in p.opts).help
+        for name in ("approve", "list")
+    }
+    assert helps["approve"].startswith("The saved, verified attachment"), helps
+    assert helps["list"].startswith("The attachment whose approvals to list"), helps

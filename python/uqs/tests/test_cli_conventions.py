@@ -2315,3 +2315,27 @@ def test_logs_subscribe_is_the_subscription_and_channel_the_filter():
     options = {o: p for p in _params(LEAVES["logs"]) for o in p.opts}
     assert options["--subscribe"].is_flag and not options["--channel"].is_flag
     assert options["--channel"].multiple, "several channels match any of them"
+
+
+def test_no_cli_module_binds_a_name_twice():
+    """#3088 item 49: `_AttachOpt` was bound twice in receiver_contract.py. Under
+    `from __future__ import annotations` a command's annotations are read when it is
+    registered, after the module ran, so `contract approve --attachment` showed the
+    second binding's help - `contract list`'s. One binding per module-level name."""
+    import ast
+    from collections import Counter
+
+    twice = {}
+    for module in Path(shared.__file__).parents[1].rglob("*.py"):
+        bound: Counter[str] = Counter()
+        for node in ast.parse(module.read_text()).body:
+            if isinstance(node, ast.Assign):
+                targets = node.targets
+            elif isinstance(node, ast.AnnAssign):
+                targets = [node.target]
+            else:
+                continue
+            bound.update(t.id for t in targets if isinstance(t, ast.Name))
+        if names := sorted(n for n, c in bound.items() if c > 1):
+            twice[module.name] = names
+    assert not twice
