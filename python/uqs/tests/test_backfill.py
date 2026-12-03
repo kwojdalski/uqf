@@ -56,10 +56,17 @@ def test_the_flags_carry_q_timestamps():
     ]
 
 
+def test_a_version_with_at_and_plus_reaches_q_and_the_refusal_names_the_character():
+    """One set, declared in q: `@` and `+` pass, and a refusal says what was wrong."""
+    assert "-version" in backfill.backfill_flags("demo_deals_backfill", "v1.2@rc+3", FROM, TO)
+    with pytest.raises(UqsError, match=r"'v1 x' holds ' ', which is not allowed.*\.:-@\+"):
+        backfill.backfill_flags("demo_deals_backfill", "v1 x", FROM, TO)
+
+
 @pytest.mark.parametrize("version", ["v1;rm -rf x", "v 1", "$(id)", "v1`x"])
 def test_a_value_a_shell_would_interpret_is_refused(version):
     """torq.sh `eval`s the start line."""
-    with pytest.raises(UqsError, match="only letters, digits"):
+    with pytest.raises(UqsError, match="which is not allowed"):
         backfill.backfill_flags("demo_deals_backfill", version, FROM, TO)
 
 

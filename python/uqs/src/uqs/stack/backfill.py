@@ -27,10 +27,12 @@ from uqs.stack import capabilities, rehearsal, runs, runtime
 from uqs.stack import no_lock as no_lock_run
 from uqs.stack.run_modes import MODES, REHEARSAL_MODES
 
-#: What a flag value may contain. torq.sh builds the start line into a string
-#: and `eval`s it, so anything a shell would interpret - a space, a `;`, a
-#: `$(...)` - would run as shell rather than reach q as one word.
-_SAFE_VALUE = re.compile(r"[A-Za-z0-9_.:-]+")
+#: What a flag value may contain, read from q (.qetl.job.bounded.version_chars)
+#: so the launcher and the worker cannot disagree about which versions are
+#: valid. torq.sh builds the start line into a string and `eval`s it, so
+#: anything a shell would interpret - a space, a `;`, a `$(...)` - would run as
+#: shell rather than reach q as one word; the set holds none of that.
+_SAFE_VALUE = re.compile(f"[{re.escape(q_facts.VERSION_CHARS)}]+")
 
 #: torq.sh finds its own `-csv` and `-extras` flags by grepping every argument
 #: for those words, so a VALUE containing either is mistaken for the flag and
@@ -128,9 +130,11 @@ def backfill_flags(
     ]
     for name, value in (("worker", worker), ("version", source_version)):
         if not _SAFE_VALUE.fullmatch(value):
+            bad = next(c for c in value if c not in q_facts.VERSION_CHARS)
             raise UqsError(
-                f"{name} {value!r} may contain only letters, digits and . _ : - "
-                "(torq.sh runs the start line through a shell)"
+                f"{name} {value!r} holds {bad!r}, which is not allowed; the characters "
+                f"allowed are {q_facts.VERSION_CHARS} (torq.sh runs the start line "
+                "through a shell)"
             )
     if on_conflict is not None:
         flags += ["-on_conflict", on_conflict]

@@ -380,6 +380,7 @@ qetl.job.bounded,require_flags,function,1,opts
 qetl.job.bounded,require_hooks,function,2,worker given
 qetl.job.bounded,require_outputs,function,2,worker given
 qetl.job.bounded,require_pin,function,2,worker given
+qetl.job.bounded,require_version,function,2,who v
 qetl.job.bounded,required_cfg,value,,
 qetl.job.bounded,required_flags,value,,
 qetl.job.bounded,run,function,1,worker
@@ -391,6 +392,7 @@ qetl.job.bounded,state,dict,,
 qetl.job.bounded,stop,dict,,
 qetl.job.bounded,unpartitioned,value,,
 qetl.job.bounded,validate,function,2,worker run_spec
+qetl.job.bounded,version_chars,value,,
 qetl.job.bounded,version_from_flags,function,2,opts worker
 qetl.job.bounded,worker_cfg,dict,,
 qetl.job.bounded,worker_root,value,,

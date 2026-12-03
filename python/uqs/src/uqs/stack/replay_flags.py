@@ -5,15 +5,17 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from uqs.generated import q_facts
 from uqs.paths import UqsError
 
 #: What a value may contain before torq.sh puts it on a start line. Paths are
 #: what this passes, so `/` is in and a space is not: torq.sh builds the line
 #: into a string and `eval`s it, so a space would split one path into two
 #: words and a `;` or `$(...)` would run as shell. Same reasoning, and the
-#: same refusal, as stack/backfill._SAFE_VALUE - which cannot simply be reused
-#: because it predates any flag whose value is a path.
-_SAFE_VALUE = re.compile(r"[A-Za-z0-9_./:+-]+")
+#: same refusal, as stack/backfill._SAFE_VALUE: the set q declares for a
+#: version (.qetl.job.bounded.version_chars) plus `/`, so there is one set of
+#: shell-safe characters and a path is that and a separator.
+_SAFE_VALUE = re.compile(f"[{re.escape(q_facts.VERSION_CHARS + '/')}]+")
 
 #: torq.sh finds its own `-csv` and `-extras` flags by grepping every argument
 #: for those words, so a value containing either is mistaken for the flag and
@@ -25,7 +27,7 @@ _TORQ_SH_WORDS = ("csv", "extras")
 def _checked(name: str, value: str) -> str:
     if not _SAFE_VALUE.fullmatch(value):
         raise UqsError(
-            f"{name} {value!r} may contain only letters, digits and . _ / : + - "
+            f"{name} {value!r} may contain only {q_facts.VERSION_CHARS}/ "
             "(torq.sh runs the start line through a shell)"
         )
     if any(word in value for word in _TORQ_SH_WORDS):

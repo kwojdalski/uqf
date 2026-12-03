@@ -37,6 +37,31 @@
          " - a backfill with no range would publish the wrong window and record it as covered"];
     .qetl.job.bounded.required_flags!first each opts .qetl.job.bounded.required_flags}
 
+/ The characters a source_version may hold - ONE set, for every place a version
+/ is recorded (a worker's declared default, -version) and every place one is
+/ reused (`uqs job backfill`, which reads this as q_facts.VERSION_CHARS). It was
+/ three sets: q took any symbol, the launcher refused all but letters, digits
+/ and `_.:-`, and the replay flags took a third, so a version q had recorded
+/ could be refused when someone tried to extend it (#3129). The launcher puts a
+/ version on a start line that torq.sh runs through a shell, so the set holds
+/ nothing a shell reads as syntax; `@` and `+` are in so a version can carry a
+/ release tag or a build suffix.
+.qetl.job.bounded.version_chars:.Q.an,".:-@+"
+
+/ Refuse a source_version holding a character outside version_chars, naming the
+/ version, the first such character and the allowed set.
+/ @param who what names the version to the reader, e.g. "-version" or "demo's source_version"
+/ @param v the version, a symbol
+/ @return v, when it is allowed
+/ @throws error naming the version, the first character outside the set and the set
+/ @eg .qetl.job.bounded.require_version["-version";`v1.2@rc+3]  ->  `v1.2@rc+3
+.qetl.job.bounded.require_version:{[who;v]
+    s:string v;
+    bad:s where not s in .qetl.job.bounded.version_chars;
+    if[count bad;
+        '"",who," ",s," holds ",(.Q.s1 first bad),", which a source_version may not - the characters allowed are ",.qetl.job.bounded.version_chars];
+    v}
+
 / The source_version a run records coverage under: -version when given,
 / else the worker's declared default, else a refusal - a worker that declares
 / none is one whose source can be restated, and guessing the release there
@@ -52,7 +77,7 @@
         v:$[count opts`version; `$first opts`version; `];
         if[null v;
             '"backfill: -version is given with no value - name the release of the source the run records coverage under, or leave -version out for the worker's default"];
-        :v];
+        :.qetl.job.bounded.require_version["-version";v]];
     dv:.qetl.job.bounded.default_version worker;
     if[null dv;
         '"backfill: missing -version - ",string[worker]," declares no default source_version, so a run must say which release of the source it records coverage under"];

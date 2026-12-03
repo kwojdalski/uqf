@@ -467,6 +467,23 @@
         "*-from is not a timestamp: yesterday*";
         "and a bound that is not a q timestamp says which"]};
 
+/ One character set for a version (#3129): q records only what the launcher would accept.
+.qt.qpipe.job.demo_deals_backfill.test_a_version_with_at_and_plus_is_accepted_on_the_command_line:{[t]
+    s:.qetl.job.bounded.spec_from_flags .qt.qpipe.job.demo_deals_backfill.flags[`demo_deals_backfill;"v1.2@rc+3";"2026.09.13";"2026.09.14"];
+    .qunit.assertEquals[s[`spec]`source_version;`$"v1.2@rc+3";"@ and + are in the set"]};
+
+.qt.qpipe.job.demo_deals_backfill.test_a_version_outside_the_set_is_refused_naming_it_the_character_and_the_set:{[t]
+    .qunit.assertThrows[.qetl.job.bounded.spec_from_flags;
+        .qt.qpipe.job.demo_deals_backfill.flags[`demo_deals_backfill;"v1 x";"2026.09.13";"2026.09.14"];
+        "-version v1 x holds \" \", which a source_version may not*.:-@+";
+        "the version, the bad character and the allowed set"]};
+
+.qt.qpipe.job.demo_deals_backfill.test_define_refuses_a_default_version_outside_the_set:{[t]
+    d:@[.qt.support.declaration `demo_deals_backfill;`outputs`source_version;:;(enlist `ddbftest_sv3;`$"v1;2")];
+    .qunit.assertThrows[{.qetl.job.bounded.define[`ddbftest_sv3_worker;x]};(`ns`procname`note`twin_of`twin_calculation) _ d;
+        "ddbftest_sv3_worker's source_version v1;2 holds \";\", which a source_version may not*";
+        "a version the launcher would refuse is refused where it is declared"]};
+
 .qt.qpipe.job.demo_deals_backfill.test_define_refuses_a_source_version_that_is_not_a_symbol:{[t]
     d:@[.qt.support.declaration `demo_deals_backfill;`outputs`source_version;:;(enlist `ddbftest_sv2;"v1")];
     .qunit.assertThrows[{.qetl.job.bounded.define[`ddbftest_sv2_worker;x]};(`ns`procname`note`twin_of`twin_calculation) _ d;

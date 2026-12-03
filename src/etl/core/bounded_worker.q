@@ -295,7 +295,7 @@
     dv:$[`source_version in key decl; decl`source_version; `];
     if[not -11h=type dv;
         '"define: ",string[worker],"'s source_version must be a symbol, e.g. `v1 - the release a run records coverage under when it names none"];
-    decl[`source_version]:dv;
+    decl[`source_version]:$[null dv; dv; .qetl.job.bounded.require_version[string[worker],"'s source_version";dv]];
     decl[`target_key]:.qetl.job.bounded.require_target_key[worker;decl];
     decl[`window_column]:.qetl.job.bounded.require_window_column[worker;decl];
     / Batching is validated and normalized HERE, only when declared: a stored declaration
