@@ -320,8 +320,9 @@
 
 / The two measure families are one API (#3064, #3067): a registry `<f>_measures`, its dispatcher `<f>_measure`, and the same named parts
 / around them, each measure (the registry's fn) holding the family's one signature. A part added to one family and not the other fails here.
+/ The param value checks are not a part: they are shared, .qf.util.param_* (#3125).
 .qt.qf.exec.benchmarks.test_the_benchmark_family_has_the_volatility_familys_parts_and_shape:{[t]
-    parts:`measure`register`params`row`problems`type_ok;
+    parts:`measure`register`params`row`problems;
     has:{[ns;f;p] (`$string[f],"_",string p) in key ns};
     .qunit.assertTrue[all has[`.qf.mkt;`vol] each parts;"volatility has every part"];
     .qunit.assertTrue[all has[`.qf.exec;`bench] each parts;"and so does benchmarks"];

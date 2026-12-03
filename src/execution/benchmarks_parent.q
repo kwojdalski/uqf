@@ -305,7 +305,7 @@
 / @eg .qf.exec.bench_interval_twap[([] time:enlist 2026.09.17D10:00:30.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1002; size:enlist 1e6; side:enlist 1; level:enlist `parent; parent_id:enlist `p1);`book`parents!(([] time:2026.09.17D10:00:00.000000000 2026.09.17D10:00:40.000000000; sym:2#`EURUSD; mid:1.1 1.2);([] parent_id:enlist `p1; start_time:enlist 2026.09.17D10:00:00.000000000; end_time:enlist 2026.09.17D10:01:00.000000000));::]  -> ,1.133333
 .qf.exec.bench_interval_twap:{[t;m;p]
     q:.qf.exec.bench_params[`interval_twap;t;m;p];
-    max_age:.qf.exec.bench_span[`interval_twap;q;`max_age];
+    max_age:.qf.util.param_span[`bench;`interval_twap;q;`max_age];
     pr:.qf.exec.bench_parent_of[`interval_twap;t;m];
     book:.qf.exec.bench_input[m;`book];
     if[0=count book; :.qf.exec.bench_finish[`interval_twap;t;.qf.exec.bench_null t]];

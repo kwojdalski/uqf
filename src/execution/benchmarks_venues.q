@@ -65,7 +65,7 @@
 / @eg .qf.exec.bench_peer_flow[([] time:enlist 2026.09.17D10:00:10.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1; size:enlist 2e6; side:enlist 1);enlist[`trades]!enlist ([] time:2026.09.17D10:00:01.000000000 2026.09.17D10:00:02.000000000 2026.09.17D10:00:03.000000000; sym:3#`EURUSD; venue:3#`a; price:1.0 2.0 9.0; size:2e6 2e6 2e6; side:1 1 -1);`min_peers`window!(2;0D00:01)]  -> ,1.5
 .qf.exec.bench_peer_flow:{[t;m;p]
     q:.qf.exec.bench_params[`peer_flow;t;m;p];
-    window:.qf.exec.bench_span[`peer_flow;q;`window];
+    window:.qf.util.param_span[`bench;`peer_flow;q;`window];
     min_peers:.qf.exec.bench_min_peers[`peer_flow;q];
     edges:.qf.exec.bench_edges[`peer_flow;q];
     tape:.qf.exec.bench_input[m;`trades];
@@ -121,7 +121,7 @@
 / @eg .qf.exec.bench_segment_flow[([] time:enlist 2026.09.17D10:00:10.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1; size:enlist 1e6; side:enlist 1; fill_id:enlist `t4);`trades`segments!(([] time:2026.09.17D10:00:01.000000000 2026.09.17D10:00:02.000000000 2026.09.17D10:00:03.000000000; sym:3#`EURUSD; venue:3#`a; price:1.0 2.0 9.0; size:3#1e6; fill_id:`t1`t2`t3);([] time:4#2026.09.17D11:00:00.000000000; sym:4#`EURUSD; venue:4#`a; fill_id:`t1`t2`t3`t4; segment:1 1 2 1));`min_peers`window!(2;0D00:01)]  -> ,1.5
 .qf.exec.bench_segment_flow:{[t;m;p]
     q:.qf.exec.bench_params[`segment_flow;t;m;p];
-    window:.qf.exec.bench_span[`segment_flow;q;`window];
+    window:.qf.util.param_span[`bench;`segment_flow;q;`window];
     min_peers:.qf.exec.bench_min_peers[`segment_flow;q];
     tape:.qf.exec.bench_input[m;`trades];
     segments:.qf.exec.bench_input[m;`segments];

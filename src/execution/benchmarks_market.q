@@ -25,7 +25,7 @@
 / @eg .qf.exec.bench_prev_trade[([] time:enlist 2026.09.17D10:00:01.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1002; size:enlist 1e6; side:enlist 1);enlist[`trades]!enlist ([] time:2026.09.17D10:00:00.000000000 2026.09.17D10:00:01.000000000; sym:2#`EURUSD; venue:2#`a; price:1.0999 1.1002);::]  -> ,1.0999
 .qf.exec.bench_prev_trade:{[t;m;p]
     q:.qf.exec.bench_params[`prev_trade;t;m;p];
-    .qf.exec.bench_span[`prev_trade;q;`max_age];
+    .qf.util.param_span[`bench;`prev_trade;q;`max_age];
     tape:.qf.exec.bench_input[m;`trades];
     if[0=count tape; :.qf.exec.bench_finish[`prev_trade;t;.qf.exec.bench_null t]];
     key_cols:$[q`same_venue; `sym`venue; enlist `sym];
@@ -112,7 +112,7 @@
 / @eg .qf.exec.bench_bucket_vwap[([] time:enlist 2026.09.17D10:00:03.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1; size:enlist 1f; side:enlist 1);enlist[`trades]!enlist ([] time:2026.09.17D10:00:00.000000000+1000000000*til 4; sym:4#`EURUSD; price:1.0 2.0 3.0 4.0; size:4#1f);enlist[`bucket]!enlist 2f]  -> ,3.5
 .qf.exec.bench_bucket_vwap:{[t;m;p]
     q:.qf.exec.bench_params[`bucket_vwap;t;m;p];
-    bucket:.qf.exec.bench_positive[`bucket_vwap;q;`bucket];
+    bucket:.qf.util.param_positive[`bench;`bucket_vwap;q;`bucket];
     tape:.qf.exec.bench_input[m;`trades];
     if[0=count tape; :.qf.exec.bench_finish[`bucket_vwap;t;.qf.exec.bench_null t]];
     clock:.qf.exec.bench_volume_clock[tape;t`sym;t`time];
@@ -137,8 +137,8 @@
     q:.qf.exec.bench_params[`fixing;t;m;p];
     fixing:q`fixing;
     if[not (-16h=type fixing) and (fixing>=0D) and fixing<1D; '"bench_fixing: param fixing must be a time of day, a timespan from midnight such as 0D16:00 (a null is refused)"];
-    source:.qf.exec.bench_choice[`fixing;q;`source;`mid`trade];
-    .qf.exec.bench_span[`fixing;q;`max_age];
+    source:.qf.util.param_choice[`bench;`fixing;q;`source;`mid`trade];
+    .qf.util.param_span[`bench;`fixing;q;`max_age];
     instants:(`timestamp$`date$t`time)+fixing;
     found:$[source=`mid;
         (.qf.exec.bench_asof[t;.qf.exec.bench_input[m;`book];enlist `sym;instants;enlist `mid;q`max_age])`mid;
@@ -188,8 +188,8 @@
 .qf.exec.bench_next_open:{[t;m;p]
     q:.qf.exec.bench_params[`next_open;t;m;p];
     start:.qf.exec.bench_session_start[`next_open;q];
-    source:.qf.exec.bench_choice[`next_open;q;`source;`mid`trade];
-    late_limit:.qf.exec.bench_span[`next_open;q;`open_within];
+    source:.qf.util.param_choice[`bench;`next_open;q;`source;`mid`trade];
+    late_limit:.qf.util.param_span[`bench;`next_open;q;`open_within];
     opens:.qf.exec.bench_session_open[1+.qf.exec.bench_session[t`time;start];start];
     found:$[source=`mid;
         .qf.exec.bench_first_after[t;.qf.exec.bench_input[m;`book];`mid;opens;late_limit];

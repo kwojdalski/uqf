@@ -20,7 +20,8 @@
 / .
 / THE CHECK ORDER, the same in every measure and in the benchmark family (execution/benchmarks.q): (1) the window and
 / the param names and types (vol_params); (2) the value of EVERY param - its range, its closed list, the labels it
-/ names in the window (vol_positive, vol_span, vol_at_least, vol_whole, vol_choice and the clock's vol_clock_params);
+/ names in the window (.qf.util's param_positive, param_span, param_at_least, param_whole, param_choice, shared with the
+/ benchmarks, and the clock's vol_clock_params);
 / (3) only then the null for a window that is too short or a series too thin, and the computation; (4) the result
 / through vol_finish, which refuses anything but one atom and casts it to float. Every refusal of a param reads
 / `vol_<measure>: param <k> <what is wrong>`, named after the measure the caller called, never a helper. A fitted
@@ -121,90 +122,9 @@
     merged:.qf.util.resolve_opts[`$label;p;row`defaults];
     given:$[(::)~p; `symbol$(); key p];
     if[0=count given; :merged];
-    bad:given where not {[d;p;k] .qf.mkt.vol_type_ok[d k;p k]}[row`defaults;p] each given;
+    bad:given where not {[d;p;k] .qf.util.param_type_ok[d k;p k]}[row`defaults;p] each given;
     if[count bad; '(label,": param ",(", " sv string bad)," has the wrong type - it must have the type of its default")];
     merged};
-
-/ Does a supplied param have the type its default has? A numeric default takes any numeric atom; a symbol,
-/ timespan or timestamp default takes only that type; a default that is not an atom takes anything.
-/ @param declared the declared default
-/ @param supplied the supplied value
-/ @return 1b when it fits
-/ @private
-.qf.mkt.vol_type_ok:{[declared;supplied]
-    t:type declared;
-    $[t>=0; 1b;
-      (abs t) in 5 6 7 8 9h; (type supplied) in -5 -6 -7 -8 -9h;
-      t=type supplied]};
-
-/ A positive number param, refused by name when unstated (null) or not positive. The one check of a positive scalar, as
-/ the benchmark family's bench_positive.
-/ @param name the measure, without the vol_ prefix
-/ @param q its merged params
-/ @param k the param
-/ @return the value as a float
-/ @throws error when the param is null, not a number or not positive
-/ @eg .qf.mkt.vol_positive[`ewma;enlist[`halflife]!enlist 30f;`halflife]  -> 30f
-.qf.mkt.vol_positive:{[name;q;k]
-    v:q k;
-    ok:$[(type v) in -5 -6 -7 -8 -9h; v>0f; 0b];
-    if[not ok; '("vol_",string[name],": param ",string[k]," must be a positive number (a null is refused)")];
-    `float$v};
-
-/ A number param of at least `least`, refused by name when null, not a number or below it.
-/ @param name the measure, without the vol_ prefix
-/ @param q its merged params
-/ @param k the param
-/ @param least the smallest value allowed
-/ @return the value
-/ @throws error when the param is null, not a number or below least
-/ @eg .qf.mkt.vol_at_least[`kernel;enlist[`bandwidth]!enlist 3;`bandwidth;1]  -> 3
-.qf.mkt.vol_at_least:{[name;q;k;least]
-    v:q k;
-    ok:$[(type v) in -5 -6 -7 -8 -9h; v>=least; 0b];
-    if[not ok; '("vol_",string[name],": param ",string[k]," must be at least ",string least)];
-    v};
-
-/ A param that must be a whole number of at least `least`.
-/ @param name the measure, without the vol_ prefix
-/ @param q its merged params
-/ @param k the param
-/ @param least the smallest value allowed
-/ @return the value
-/ @throws error when the param is not a whole number of at least least
-/ @eg .qf.mkt.vol_whole[`ewma;enlist[`horizon]!enlist 5;`horizon;1]  -> 5
-.qf.mkt.vol_whole:{[name;q;k;least]
-    v:q k;
-    ok:$[(type v) in -5 -6 -7 -8 -9h; (v>=least) and v=floor v; 0b];
-    if[not ok; '("vol_",string[name],": param ",string[k]," must be a whole number, at least ",string least)];
-    v};
-
-/ A param that must be a positive timespan.
-/ @param name the measure, without the vol_ prefix
-/ @param q its merged params
-/ @param k the param
-/ @return the value
-/ @throws error when the param is not a positive timespan
-/ @eg .qf.mkt.vol_span[`volvol;enlist[`sub]!enlist 0D00:00:10;`sub]  -> 0D00:00:10.000000000
-.qf.mkt.vol_span:{[name;q;k]
-    v:q k;
-    ok:$[-16h=type v; v>0D; 0b];
-    if[not ok; '("vol_",string[name],": param ",string[k]," must be a positive timespan")];
-    v};
-
-/ A param that must be one of a closed list.
-/ @param name the measure, without the vol_ prefix
-/ @param q its merged params
-/ @param k the param
-/ @param allowed the symbols it may be
-/ @return the value
-/ @throws error naming the param and the allowed values
-/ @eg .qf.mkt.vol_choice[`ewma;enlist[`scale]!enlist `window;`scale;`forecast`window]  -> `window
-.qf.mkt.vol_choice:{[name;q;k;allowed]
-    v:q k;
-    ok:$[-11h=type v; v in allowed; 0b];
-    if[not ok; '("vol_",string[name],": param ",string[k]," must be one of ",", " sv string allowed)];
-    v};
 
 / The one param every return clock reads, checked: the calendar's step (a positive timespan), the tick clock's every
 / (at least 1), the volume clock's bucket (positive; a null is refused). Run by every measure right after vol_params, so a
@@ -216,9 +136,9 @@
 / @throws error naming the param that is wrong
 / @eg .qf.mkt.vol_clock_params[`rv;enlist[`step]!enlist 0D00:00:01;`calendar]
 .qf.mkt.vol_clock_params:{[name;q;clock]
-    if[clock=`calendar; .qf.mkt.vol_span[name;q;`step]; :(::)];
-    if[clock=`tick; .qf.mkt.vol_at_least[name;q;`every;1]; :(::)];
-    .qf.mkt.vol_positive[name;q;`bucket];
+    if[clock=`calendar; .qf.util.param_span[`vol;name;q;`step]; :(::)];
+    if[clock=`tick; .qf.util.param_at_least[`vol;name;q;`every;1]; :(::)];
+    .qf.util.param_positive[`vol;name;q;`bucket];
     };
 
 / The end of every measure: one float atom. A measure that returns anything else (a list, a table, a dictionary) is a
@@ -280,7 +200,7 @@
 / @throws error when step is not a positive timespan ("vol_grid: param step ...")
 / @eg .qf.mkt.vol_grid_span[([] time:2026.09.17D10:00:00 2026.09.17D10:00:02;mid:100 101f);0Np;0Np;0D00:00:01]`mid  -> 100 100 101f
 .qf.mkt.vol_grid_span:{[w;start;end;step]
-    .qf.mkt.vol_span[`grid;enlist[`step]!enlist step;`step];
+    .qf.util.param_span[`vol;`grid;enlist[`step]!enlist step;`step];
     t:w`time;
     if[0=count t; :([] time:`timestamp$(); mid:`float$())];
     a:$[null start; first t; start];
@@ -337,7 +257,7 @@
 / @eg .qf.mkt.vol_returns[([] time:2026.09.17D10:00:00 2026.09.17D10:00:02;mid:100 101f);enlist[`step]!enlist 0D00:00:01]  -> 0 0.009950331
 .qf.mkt.vol_returns:{[w;p]
     q:.qf.util.resolve_opts[`vol_returns;p;.qf.mkt.vol_clock_defaults];
-    clock:.qf.mkt.vol_choice[`returns;q;`clock;`calendar`tick`volume];
+    clock:.qf.util.param_choice[`vol;`returns;q;`clock;`calendar`tick`volume];
     .qf.mkt.vol_clock_params[`returns;q;clock];
     if[clock=`calendar;
         g:.qf.mkt.vol_grid_span[w;q`start;q`end;q`step];
@@ -362,7 +282,7 @@
 / @throws error when width is not a positive timespan ("vol_bars: param width ...")
 / @eg exec close from .qf.mkt.vol_bars[([] time:2026.09.17D10:00:00 2026.09.17D10:00:30 2026.09.17D10:01:10;mid:100 101 99f);0D00:01]  -> 101 99f
 .qf.mkt.vol_bars:{[w;width]
-    .qf.mkt.vol_span[`bars;enlist[`width]!enlist width;`width];
+    .qf.util.param_span[`vol;`bars;enlist[`width]!enlist width;`width];
     px:.qf.mkt.vol_prices w;
     ok:(not null px) and px>0f;
     t:([] time:(w`time) where ok; px:px where ok);

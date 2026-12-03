@@ -28,8 +28,8 @@
 / @eg .qf.exec.bench_reversion[([] time:enlist 2026.09.17D10:00:00.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1002; size:enlist 1e6; side:enlist 1);enlist[`book]!enlist ([] time:2026.09.17D10:00:01.000000000 2026.09.17D10:00:10.000000000; sym:2#`EURUSD; mid:1.1000 1.1001);`horizons`stat!(0D00:00:01 0D00:00:10;`end)]  -> ,0.9090083
 .qf.exec.bench_reversion:{[t;m;p]
     q:.qf.exec.bench_params[`reversion;t;m;p];
-    stat:.qf.exec.bench_choice[`reversion;q;`stat;`end`peak];
-    .qf.exec.bench_span[`reversion;q;`max_age];
+    stat:.qf.util.param_choice[`bench;`reversion;q;`stat;`end`peak];
+    .qf.util.param_span[`bench;`reversion;q;`max_age];
     horizons:(),q`horizons;
     if[(not 16h=type horizons) or (0=count horizons) or not all horizons>0D; '"bench_reversion: param horizons must be a list of positive timespans, e.g. 0D00:00:01 0D00:00:10"];
     horizons:asc horizons;
@@ -84,7 +84,7 @@
 .qf.exec.bench_sqrt_impact:{[t;m;p]
     q:.qf.exec.bench_params[`sqrt_impact;t;m;p];
     n:count t;
-    coef:.qf.exec.bench_positive[`sqrt_impact;q;`coef];
+    coef:.qf.util.param_positive[`bench;`sqrt_impact;q;`coef];
     sigma:.qf.exec.bench_per_trade[`sqrt_impact;q;`sigma;n];
     volume:.qf.exec.bench_period_volume[`sqrt_impact;t;m;q];
     share:(`float$t`size)%volume;

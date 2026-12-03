@@ -115,7 +115,7 @@
 / @eg .qf.mkt.vol_trade_rate[([] time:2026.09.17D10:00:00 2026.09.17D10:00:01 2026.09.17D10:00:02;price:100 100 100f);::]  -> 1.5
 .qf.mkt.vol_trade_rate:{[w;p]
     q:.qf.mkt.vol_params[`trade_rate;w;p];
-    if[not null q`window; .qf.mkt.vol_span[`trade_rate;q;`window]];
+    if[not null q`window; .qf.util.param_span[`vol;`trade_rate;q;`window]];
     if[.qf.mkt.vol_thin[`trade_rate;w]; :0n];
     t:w`time;
     span:$[null q`window; (last t)-first t; q`window];

@@ -52,8 +52,22 @@
 / null event time is dropped too (reason `no_event_time`), since it is in no
 / window.
 / .
+/ LOOK-BACK (optional `lookback`, a timespan, default 0D). A state statistic -
+/ a time-weighted book, a position - needs the state in force when the window
+/ OPENED, and that is the last update before the window, which can be older
+/ than the longest window. With a look-back the shell also offers the rows in
+/ (as_of-reach-lookback, as_of-N] of every key that has a row within the longest
+/ window, to every window length N, with `inside` false: those are the "before"
+/ rows, the opening state is the newest of them by event time, and a statistic
+/ that reads only `inside` rows never sees them. Rows older than the look-back
+/ are not offered, so the opening state is the newest update within it and
+/ unknown beyond. Retention covers the look-back, and a window length is
+/ published only when the buffer is complete back to its opening less the
+/ look-back. A backfill twin reads `history_span` before its first grid point.
+/ A look-back of 0D offers nothing extra: every existing job is unchanged.
+/ .
 / EVICTION. A row is kept while it is newer than the longest window plus the
-/ lateness behind the clock; older, it can be in no future window, and goes.
+/ look-back and the lateness behind the clock; older, it can be in no future window, and goes.
 / The buffer is therefore bounded by that span of input, however long the
 / process runs, and so is a replay (its clock is the log's) once it has seen
 / the job's own output. Before that it keeps every row: the grid points still
@@ -113,8 +127,8 @@
 .qetl.job.stream.rolling.required_keys:`events`transform`outputs`windows`lateness`period
 
 / What it may declare besides: the grouping columns (default `sym) and the
-/ column the window is read from (default `time).
-.qetl.job.stream.rolling.optional_keys:`procname`by`event_time,.qetl.job.stream.passthrough_keys
+/ column the window is read from (default `time), and the look-back (default 0D).
+.qetl.job.stream.rolling.optional_keys:`procname`by`event_time`lookback,.qetl.job.stream.passthrough_keys
 
 / The columns the shell adds to the transform's input, with their types.
 .qetl.job.stream.rolling.shell_columns:`window`as_of`inside!"npb"
@@ -132,7 +146,9 @@
 /   the events plus window, as_of and inside), outputs (a one-table symbol list: the table written),
 /   windows (the window lengths, timespans), lateness (a timespan, 0D for
 /   none) and period (the timer, and the grid the windows end on); optionally
-/   by (grouping columns, default `sym), event_time (default `time),
+/   by (grouping columns, default `sym), event_time (default `time), lookback
+/   (a timespan of zero or more, default 0D: how far before the longest window
+/   the "before" rows reach),
 /   the passthrough options of .qetl.job.stream.define (start_with_all, note,
 /   on_start, check with on_fail)
 / @return the name
@@ -162,8 +178,10 @@
     t:.qetl.transform.require[who;decl`transform];
     if[1<>count t`inputs; 'who,"'s transform takes ",string[count t`inputs]," inputs - it takes one: the events plus window, as_of and inside"];
     .qetl.job.stream.refuse_output_mismatch[who;decl`outputs;t`output];
+    if[not $[`lookback in key decl; $[-16h=type decl`lookback; 0D<=decl`lookback; 0b]; 1b];
+        'who,"'s lookback must be a timespan of zero or more, 0D for none"];
     if[`by in key decl; .qetl.declared.require_symbols[who;`by;decl`by;"the grouping columns"]];
-    d:`by`event_time!(enlist `sym;`time);
+    d:`by`event_time`lookback!(enlist `sym;`time;0D);
     d:d,decl,`by`windows!(((),$[`by in key decl; decl`by; `sym]);asc distinct ws);
     ev0:first value t`inputs;
     types:exec c!t from 0!meta ev0;
@@ -225,22 +243,38 @@
 
 / The transform's input for one evaluation: the rows of the longest window,
 / once per window length in `lengths`, each tagged with its window, the
-/ instant and whether the row is inside that window.
+/ instant and whether the row is inside that window. With a look-back, the
+/ older rows of the keys present in the longest window are offered too, never inside.
 / @param tc the event-time column
-/ @param reach the longest declared window: rows older than as_of-reach are not offered
+/ @param by the grouping columns
+/ @param reach the longest declared window: rows older than as_of-reach are not inside it
+/ @param lookback how much older than the longest window the "before" rows reach; 0D for none
 / @param lengths the window lengths to offer them to
 / @param as_of the instant the windows end at
 / @param rows the buffered rows
 / @return the rows with window, as_of and inside appended; empty when no row is in reach
 / @private
-.qetl.job.stream.rolling.tag:{[tc;reach;lengths;as_of;rows]
+.qetl.job.stream.rolling.tag:{[tc;by;reach;lookback;lengths;as_of;rows]
     et:rows tc;
     live:rows where (et>as_of-reach) and et<=as_of;
     if[0=count live; :live];
+    if[lookback>0D;
+        older:rows where (et>as_of-reach+lookback) and et<=as_of-reach;
+        older:older where (by#older) in distinct by#live;
+        live:older,live];
     one:{[tc;as_of;live;w]
         n:count live;
         live,'flip `window`as_of`inside!(n#w;n#as_of;(live tc)>as_of-w)}[tc;as_of;live];
     raze one each lengths}
+
+/ How far before an instant the job reads: the longest window plus the look-back.
+/ A backfill twin reads its context from this long before its first grid point.
+/ @param name the job
+/ @return a timespan
+/ @eg .qetl.job.stream.rolling.history_span[`order_quality]  ->  0D01:00:00.000000000
+.qetl.job.stream.rolling.history_span:{[name]
+    d:.qetl.job.stream.rolling.def[name];
+    d[`lookback]+last d`windows}
 
 / The statistic of every key over every window length, as of one instant. Pure:
 / no clock, no buffer - the live job calls it on its buffer and a backfill twin
@@ -248,8 +282,8 @@
 / @param name the job
 / @param rows the input rows (at least the transform's input columns)
 / @param as_of the instant the windows end at
-/ @param covered_from the instant the rows are complete from; a window longer than
-/   as_of-covered_from is left out. Null for no limit (a twin reading history)
+/ @param covered_from the instant the rows are complete from; a window (and its look-back)
+/   longer than as_of-covered_from is left out. Null for no limit (a twin reading history)
 / @return the transform's output: one row per key per window length, sorted by key then window
 / @throws error when rows lack a column the transform reads
 / @eg count .qetl.job.stream.rolling.compute[`order_quality;([] source_time:enlist 2026.10.09D10:00:30; source:enlist `a; request_id:enlist "r1"; outcome:enlist `filled; book:enlist `london);2026.10.09D10:01:00;0Np]  ->  3
@@ -257,8 +291,8 @@
     d:.qetl.job.stream.rolling.def[name];
     t:.qetl.transform.require["rolling job ",string name;d`transform];
     reach:last d`windows;
-    lengths:(d`windows) where $[null covered_from; (count d`windows)#1b; covered_from<=as_of-d`windows];
-    tagged:.qetl.job.stream.rolling.tag[d`event_time;reach;lengths;as_of;(d`kept)#rows];
+    lengths:(d`windows) where $[null covered_from; (count d`windows)#1b; covered_from<=as_of-d[`lookback]+d`windows];
+    tagged:.qetl.job.stream.rolling.tag[d`event_time;d`by;reach;d`lookback;lengths;as_of;(d`kept)#rows];
     if[$[0=count lengths; 1b; 0=count tagged]; :0#t`output];
     out:.qetl.transform.apply[d`transform;enlist[d`input]!enlist (cols first value t`inputs)#tagged];
     (d[`by],`window) xasc out}
@@ -314,7 +348,7 @@
     stamps:rcv where not null rcv;
     if[count stamps;
         .qetl.job.stream.rolling.mark_covered[name;ns;min stamps];
-        span:(last d`windows)+d`lateness;
+        span:.qetl.job.stream.rolling.history_span[name]+d`lateness;
         / anchored on the grid point the next publication cuts at, as evaluate is:
         / a batch landing after a boundary but before the timer must not evict
         / rows that publication's window still holds (#1302) - nor those of an
@@ -394,7 +428,7 @@
         if[count out; (get ` sv ns,`publish)[first d`outputs;out]];
         (` sv ns,`last_as_of) set pt;
         count out}[name;ns;d;cf] each owed;
-    span:(last d`windows)+d`lateness;
+    span:.qetl.job.stream.rolling.history_span[name]+d`lateness;
     keep_from:as_of-span;
     .qetl.job.stream.evict[pq;((get pq) d`event_time)<=keep_from];
     sum n}
@@ -405,7 +439,7 @@
 .qetl.job.stream.rolling.note_withheld:{[name;ns;as_of;cf]
     d:.qetl.job.stream.rolling.def[name];
     wq:` sv ns,`withheld;
-    now_withheld:(d`windows) where not cf<=as_of-d`windows;
+    now_withheld:(d`windows) where not cf<=as_of-d[`lookback]+d`windows;
     if[now_withheld~get wq; :()];
     wq set now_withheld;
     $[count now_withheld;

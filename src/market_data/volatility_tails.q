@@ -69,7 +69,7 @@
 .qf.mkt.vol_abs_autocorr:{[w;p]
     q:.qf.mkt.vol_params[`abs_autocorr;w;p];
     .qf.mkt.vol_clock_params[`abs_autocorr;q;`calendar];
-    .qf.mkt.vol_at_least[`abs_autocorr;q;`lag;1];
+    .qf.util.param_at_least[`vol;`abs_autocorr;q;`lag;1];
     if[.qf.mkt.vol_thin[`abs_autocorr;w]; :0n];
     a:abs .qf.mkt.vol_returns_for[w;q;`calendar];
     k:`long$q`lag;
@@ -88,7 +88,7 @@
 .qf.mkt.vol_ratio_short_long:{[w;p]
     q:.qf.mkt.vol_params[`ratio_short_long;w;p];
     .qf.mkt.vol_clock_params[`ratio_short_long;q;`calendar];
-    .qf.mkt.vol_span[`ratio_short_long;q;`short];
+    .qf.util.param_span[`vol;`ratio_short_long;q;`short];
     if[.qf.mkt.vol_thin[`ratio_short_long;w]; :0n];
     tr:.qf.mkt.vol_timed_returns[w;q];
     if[0=count tr; :0n];
@@ -106,7 +106,7 @@
 .qf.mkt.vol_volvol:{[w;p]
     q:.qf.mkt.vol_params[`volvol;w;p];
     .qf.mkt.vol_clock_params[`volvol;q;`calendar];
-    .qf.mkt.vol_span[`volvol;q;`sub];
+    .qf.util.param_span[`vol;`volvol;q;`sub];
     if[.qf.mkt.vol_thin[`volvol;w]; :0n];
     tr:.qf.mkt.vol_timed_returns[w;q];
     if[0=count tr; :0n];

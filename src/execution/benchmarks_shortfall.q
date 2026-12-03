@@ -204,7 +204,7 @@
 .qf.exec.bench_perm_impact:{[t;m;p]
     q:.qf.exec.bench_params[`perm_impact;t;m;p];
     .qf.exec.bench_book_params[`perm_impact;q];
-    after:.qf.exec.bench_span[`perm_impact;q;`after];
+    after:.qf.util.param_span[`bench;`perm_impact;q;`after];
     pr:.qf.exec.bench_parent_of[`perm_impact;t;m];
     arrival:(.qf.exec.bench_parent_book[t;m;pr;q;`start_time;0D;enlist `mid])`mid;
     settled:(.qf.exec.bench_parent_book[t;m;pr;q;`end_time;after;enlist `mid])`mid;
@@ -223,7 +223,7 @@
 .qf.exec.bench_temp_impact:{[t;m;p]
     q:.qf.exec.bench_params[`temp_impact;t;m;p];
     .qf.exec.bench_book_params[`temp_impact;q];
-    after:.qf.exec.bench_span[`temp_impact;q;`after];
+    after:.qf.util.param_span[`bench;`temp_impact;q;`after];
     pr:.qf.exec.bench_parent_of[`temp_impact;t;m];
     arrival:(.qf.exec.bench_parent_book[t;m;pr;q;`start_time;0D;enlist `mid])`mid;
     settled:(.qf.exec.bench_parent_book[t;m;pr;q;`end_time;after;enlist `mid])`mid;
@@ -246,7 +246,7 @@
 .qf.exec.bench_missed_fill:{[t;m;p]
     q:.qf.exec.bench_params[`missed_fill;t;m;p];
     .qf.exec.bench_book_params[`missed_fill;q];
-    after:.qf.exec.bench_span[`missed_fill;q;`after];
+    after:.qf.util.param_span[`bench;`missed_fill;q;`after];
     pr:.qf.exec.bench_parent_of[`missed_fill;t;m];
     ending:(.qf.exec.bench_parent_book[t;m;pr;q;`end_time;0D;enlist `mid])`mid;
     settled:(.qf.exec.bench_parent_book[t;m;pr;q;`end_time;after;enlist `mid])`mid;
@@ -348,8 +348,8 @@
     slices_ok:$[(type slices) in -5 -6 -7 -8 -9h; (slices>=1) and slices=floor slices; 0b];
     if[not slices_ok; '"bench_ac_gap: param slices must be a whole number, at least 1"];
     slices:`long$slices;
-    sigma:.qf.exec.bench_positive[`ac_gap;q;`sigma];
-    eta:.qf.exec.bench_positive[`ac_gap;q;`eta];
+    sigma:.qf.util.param_positive[`bench;`ac_gap;q;`sigma];
+    eta:.qf.util.param_positive[`bench;`ac_gap;q;`eta];
     eta_net:eta-((0.5*gamma)%slices);
     if[not eta_net>0f; '"bench_ac_gap: param eta must exceed gamma over twice the slices (the temporary impact net of the permanent one is not positive)"];
     pr:.qf.exec.bench_parent_of[`ac_gap;t;m];

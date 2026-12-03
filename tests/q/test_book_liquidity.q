@@ -8,6 +8,18 @@
 
 .qt.qpipe.transform.book_liquidity.t0:2026.10.09D10:00:00
 
+/ The test providers' market_data books are additive FX ladders. A source nobody
+/ declares is refused (#3125), so each test runs with them declared, and the
+/ declaration it found is put back after it.
+.qt.qpipe.transform.book_liquidity.setUp_declare_ladders:{[]
+    .qt.qpipe.transform.book_liquidity.ladders_found:.qetl.venue.ladder_sources;
+    .qetl.venue.ladder_sources,:`LP_A`LP_B`LP_C!`additive`additive`additive;
+    }
+
+.qt.qpipe.transform.book_liquidity.tearDown_restore_ladders:{[]
+    .qetl.venue.ladder_sources:.qt.qpipe.transform.book_liquidity.ladders_found;
+    }
+
 / One book as the contract carries it.
 .qt.qpipe.transform.book_liquidity.mk:{[st;src;stl;cat;bp;bs;ap;ak]
     ([] source_time:enlist st; sym:enlist `EURUSD; source:enlist src; settlement:enlist stl; category:enlist cat;
@@ -179,11 +191,26 @@
     s:`source xasc .qt.qpipe.transform.book_liquidity.snap[b;enlist 6e6];
     .qunit.assertEquals[s`bid_full;011b;"only the additive ladders sum 1m and 5m to fill 6m"];
     .qunit.assertEquals[s`bid_qty;5e6 6e6 6e6;"quantity per ladder kind"];
-    .qt.support.assertApprox[s`bid_price;(1.0998;(1.0999+5*1.0998)%6;(1.0999+5*1.0998)%6);.qt.qpipe.transform.book_liquidity.tol;"blended only when additive"];
-    .qpipe.transform.book_liquidity.full_amount_sources:enlist `LP_C;
-    s2:`source xasc .qt.qpipe.transform.book_liquidity.snap[b;enlist 6e6];
-    .qpipe.transform.book_liquidity.full_amount_sources:`symbol$();
-    .qunit.assertEquals[s2`bid_full;010b;"a source named full-amount is judged as one whatever its category label"]};
+    .qt.support.assertApprox[s`bid_price;(1.0998;(1.0999+5*1.0998)%6;(1.0999+5*1.0998)%6);.qt.qpipe.transform.book_liquidity.tol;"blended only when additive"]};
+
+/ A market_data book cannot say its ladder kind (its category is unspecified), so its
+/ source's declaration decides; a source nobody declared is refused by name, never
+/ swept as if additive (#3125). The levels feed's own category still decides for its books.
+.qt.qpipe.transform.book_liquidity.test_a_market_data_books_ladder_is_its_sources_declared_kind:{[t]
+    undeclared:.qt.qpipe.transform.book_liquidity.full_book[`unspecified;`LP_D];
+    .qunit.assertThrows[.qt.qpipe.transform.book_liquidity.snap[;enlist 6e6];undeclared;
+        "venue: no ladder kind declared for source LP_D - declare it additive or full_amount in .qetl.venue.ladder_sources";"an undeclared source is refused by name"];
+    b:raze (.qt.qpipe.transform.book_liquidity.full_book[`FULL_AMOUNT;`LP_A];.qt.qpipe.transform.book_liquidity.full_book[`standard;`LP_B];.qt.qpipe.transform.book_liquidity.full_book[`unspecified;`LP_C]);
+    .qetl.venue.ladder_sources,:enlist[`LP_C]!enlist `full_amount;
+    s:`source xasc .qt.qpipe.transform.book_liquidity.snap[b;enlist 6e6];
+    .qunit.assertEquals[s`bid_full;010b;"a source declared full_amount is swept as one"];
+    .qunit.assertEquals[s`bid_qty;5e6 6e6 5e6;"its depth is its largest level"];
+    .qetl.venue.ladder_sources,:enlist[`LP_C]!enlist `additive;
+    s:`source xasc .qt.qpipe.transform.book_liquidity.snap[b;enlist 6e6];
+    .qunit.assertEquals[s`bid_full;011b;"and one declared additive sums its levels"];
+    .qetl.venue.ladder_sources,:`LP_A`LP_B!`additive`full_amount;
+    s:`source xasc .qt.qpipe.transform.book_liquidity.snap[b;enlist 6e6];
+    .qunit.assertEquals[s`bid_full;011b;"a levels feed's category is its books' own word, whatever its source declares"]};
 
 .qt.qpipe.transform.book_liquidity.scalar_bid:{[bp;bz;target]
     if[not (count bp)=count bz; :(0n;0f;0b)];

@@ -240,19 +240,6 @@
     .qunit.assertThrows[{[w] .qf.mkt.vol_medrv[w;enlist[`step]!enlist -0D00:00:01]};b;"vol_medrv: param step must be a positive timespan";"named after medrv, not vol_grid"];
     .qunit.assertEquals[.qf.mkt.vol_clock_params[`rv;enlist[`step]!enlist 0D00:00:01;`calendar];(::);"a valid clock is accepted"]};
 
-.qt.qf.mkt.volatility.test_the_param_helpers_refuse_by_measure_and_param_name:{[t]
-    q:`n`s`c`t!(0n;`a;`x;5);
-    .qunit.assertEquals[.qf.mkt.vol_positive[`m;enlist[`n]!enlist 2;`n];2f;"a positive number, as a float"];
-    .qunit.assertThrows[{[q] .qf.mkt.vol_positive[`m;q;`n]};q;"vol_m: param n must be a positive number (a null is refused)";"a null"];
-    .qunit.assertThrows[{[q] .qf.mkt.vol_positive[`m;q;`s]};q;"vol_m: param s must be a positive number (a null is refused)";"a symbol"];
-    .qunit.assertThrows[{[q] .qf.mkt.vol_at_least[`m;q;`t;6]};q;"vol_m: param t must be at least 6";"below the least"];
-    .qunit.assertThrows[{[q] .qf.mkt.vol_at_least[`m;q;`n;1]};q;"vol_m: param n must be at least 1";"a null is below every least"];
-    .qunit.assertThrows[{[q] .qf.mkt.vol_whole[`m;enlist[`h]!enlist 1.5;`h;1]};q;"vol_m: param h must be a whole number, at least 1";"a fraction"];
-    .qunit.assertEquals[.qf.mkt.vol_whole[`m;enlist[`h]!enlist 3f;`h;1];3f;"an integral float is whole"];
-    .qunit.assertThrows[{[q] .qf.mkt.vol_span[`m;q;`t]};q;"vol_m: param t must be a positive timespan";"a number is not a timespan"];
-    .qunit.assertThrows[{[q] .qf.mkt.vol_choice[`m;q;`c;`a`b]};q;"vol_m: param c must be one of a, b";"outside the closed list"];
-    .qunit.assertEquals[.qf.mkt.vol_choice[`m;q;`s;`a`b];`a;"inside it"]};
-
 .qt.qf.mkt.volatility.test_finish_returns_one_float_atom_and_refuses_anything_else:{[t]
     .qunit.assertEquals[.qf.mkt.vol_finish[`m;3];3f;"a long is cast to float"];
     .qunit.assertEquals[type .qf.mkt.vol_finish[`m;0n];-9h;"a null stays a float atom"];

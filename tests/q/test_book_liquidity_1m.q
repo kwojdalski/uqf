@@ -26,9 +26,9 @@
     ([] time:enlist st+0D00:00:00.040; sym:enlist `EURUSD; source:enlist src; market:enlist mkt;
         source_time:enlist st; bid_prices:enlist bp; bid_sizes:enlist bs; ask_prices:enlist ap; ask_sizes:enlist ak)}
 
-/ LP_A's reference book: 1m at 1.1000 then 2m at 1.0999 on the bid, 1m at 1.1001
+/ UQFDEPTH's reference book: 1m at 1.1000 then 2m at 1.0999 on the bid, 1m at 1.1001
 / then 2m at 1.1003 on the ask.
-.qt.qpipe.job.book_liquidity_1m.lp_a:{[st] .qt.qpipe.job.book_liquidity_1m.upd[st;`LP_A;`fx;1.1000 1.0999;1e6 2e6;1.1001 1.1003;1e6 2e6]}
+.qt.qpipe.job.book_liquidity_1m.lp_a:{[st] .qt.qpipe.job.book_liquidity_1m.upd[st;`UQFDEPTH;`fx;1.1000 1.0999;1e6 2e6;1.1001 1.1003;1e6 2e6]}
 
 .qt.qpipe.job.book_liquidity_1m.fresh:{[]
     .qetl.job.stream.reset `book_liquidity_1m;
@@ -118,18 +118,18 @@
 .qt.qpipe.job.book_liquidity_1m.test_a_crypto_book_and_a_malformed_book_leave_no_row:{[t]
     .qt.qpipe.job.book_liquidity_1m.fresh[];
     .qt.qpipe.job.book_liquidity_1m.feed[.qt.qpipe.job.book_liquidity_1m.upd[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:10;`binance;`crypto;enlist 61999f;enlist 1f;enlist 62001f;enlist 1f]];
-    .qt.qpipe.job.book_liquidity_1m.feed[.qt.qpipe.job.book_liquidity_1m.upd[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:20;`LP_B;`fx;1.1 1.09;enlist 1e6;enlist 1.2;enlist 1e6]];
+    .qt.qpipe.job.book_liquidity_1m.feed[.qt.qpipe.job.book_liquidity_1m.upd[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:20;`UQFFX;`fx;1.1 1.09;enlist 1e6;enlist 1.2;enlist 1e6]];
     .qpipe.job.book_liquidity_1m.close_ready .qt.qpipe.job.book_liquidity_1m.t0+0D00:01:05;
     .qunit.assertEquals[count .qt.qpipe.job.book_liquidity_1m.published[];0;"neither is an eligible FX book"]};
 
 .qt.qpipe.job.book_liquidity_1m.test_two_providers_in_one_minute_are_two_rows_per_size:{[t]
     .qt.qpipe.job.book_liquidity_1m.fresh[];
     .qt.qpipe.job.book_liquidity_1m.feed[.qt.qpipe.job.book_liquidity_1m.lp_a[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:10]];
-    .qt.qpipe.job.book_liquidity_1m.feed[.qt.qpipe.job.book_liquidity_1m.upd[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:20;`LP_B;`fx;enlist 1.1000;enlist 9e6;enlist 1.1001;enlist 9e6]];
+    .qt.qpipe.job.book_liquidity_1m.feed[.qt.qpipe.job.book_liquidity_1m.upd[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:20;`UQFFX;`fx;enlist 1.1000;enlist 9e6;enlist 1.1001;enlist 9e6]];
     .qpipe.job.book_liquidity_1m.close_ready .qt.qpipe.job.book_liquidity_1m.t0+0D00:01:05;
     b:.qt.qpipe.job.book_liquidity_1m.published[];
     .qunit.assertEquals[count b;6;"two providers, three sizes"];
-    .qunit.assertEquals[asc distinct b`source;`LP_A`LP_B;"never merged into one book"]};
+    .qunit.assertEquals[asc distinct b`source;`UQFDEPTH`UQFFX;"never merged into one book"]};
 
 .qt.qpipe.job.book_liquidity_1m.test_a_book_exactly_on_the_minute_opens_the_next_window:{[t]
     .qt.qpipe.job.book_liquidity_1m.fresh[];
@@ -143,7 +143,7 @@
     .qt.qpipe.job.book_liquidity_1m.fresh[];
     .qt.qpipe.job.book_liquidity_1m.feed[.qt.qpipe.job.book_liquidity_1m.lp_a[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:10]];
     `.qt.qpipe.job.book_liquidity_1m.clock set .qt.qpipe.job.book_liquidity_1m.t0+0D00:01:03;
-    .qt.qpipe.job.book_liquidity_1m.feed[.qt.qpipe.job.book_liquidity_1m.upd[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:50;`LP_A;`fx;enlist 1.2000;enlist 1e6;enlist 1.2001;enlist 1e6]];
+    .qt.qpipe.job.book_liquidity_1m.feed[.qt.qpipe.job.book_liquidity_1m.upd[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:50;`UQFDEPTH;`fx;enlist 1.2000;enlist 1e6;enlist 1.2001;enlist 1e6]];
     .qpipe.job.book_liquidity_1m.close_ready .qt.qpipe.job.book_liquidity_1m.t0+0D00:01:05;
     b:`req_size xasc .qt.qpipe.job.book_liquidity_1m.published[];
     .qunit.assertEquals[first b`snapshots;2;"the late book is in the average"];
@@ -151,7 +151,7 @@
 
 .qt.qpipe.job.book_liquidity_1m.test_a_book_after_its_minute_is_out_is_dropped_live_but_counted_by_the_backfill:{[t]
     .qt.qpipe.job.book_liquidity_1m.fresh[];
-    late:.qt.qpipe.job.book_liquidity_1m.upd[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:50;`LP_A;`fx;enlist 1.2000;enlist 1e6;enlist 1.2001;enlist 1e6];
+    late:.qt.qpipe.job.book_liquidity_1m.upd[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:50;`UQFDEPTH;`fx;enlist 1.2000;enlist 1e6;enlist 1.2001;enlist 1e6];
     .qt.qpipe.job.book_liquidity_1m.feed[.qt.qpipe.job.book_liquidity_1m.lp_a[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:10]];
     `.qt.qpipe.job.book_liquidity_1m.clock set .qt.qpipe.job.book_liquidity_1m.t0+0D00:01:06;
     .qpipe.job.book_liquidity_1m.close_ready .qt.qpipe.job.book_liquidity_1m.clock;
@@ -174,10 +174,10 @@
 .qt.qpipe.job.book_liquidity_1m.test_streaming_and_backfill_agree_on_the_same_books_and_windows:{[t]
     .qt.qpipe.job.book_liquidity_1m.fresh[];
     rows:raze (.qt.qpipe.job.book_liquidity_1m.lp_a[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:10];
-        .qt.qpipe.job.book_liquidity_1m.upd[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:20;`LP_B;`fx;1.1005 1.1004;3e6 3e6;1.1007 1.1008;3e6 3e6];
-        .qt.qpipe.job.book_liquidity_1m.upd[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:35;`LP_A;`fx;enlist 1.0998;enlist 5e5;`float$();`float$()];
+        .qt.qpipe.job.book_liquidity_1m.upd[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:20;`UQFFX;`fx;1.1005 1.1004;3e6 3e6;1.1007 1.1008;3e6 3e6];
+        .qt.qpipe.job.book_liquidity_1m.upd[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:35;`UQFDEPTH;`fx;enlist 1.0998;enlist 5e5;`float$();`float$()];
         .qt.qpipe.job.book_liquidity_1m.lp_a[.qt.qpipe.job.book_liquidity_1m.t0+0D00:01:10];
-        .qt.qpipe.job.book_liquidity_1m.upd[.qt.qpipe.job.book_liquidity_1m.t0+0D00:01:20;`LP_B;`fx;`float$();`float$();`float$();`float$()]);
+        .qt.qpipe.job.book_liquidity_1m.upd[.qt.qpipe.job.book_liquidity_1m.t0+0D00:01:20;`UQFFX;`fx;`float$();`float$();`float$();`float$()]);
     / the stream sees them in two arrival orders; the backfill sees them whole
     .qt.qpipe.job.book_liquidity_1m.feed[rows];
     .qpipe.job.book_liquidity_1m.close_ready .qt.qpipe.job.book_liquidity_1m.t0+0D00:09:00;

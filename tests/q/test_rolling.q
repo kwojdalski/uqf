@@ -566,6 +566,126 @@
     .qunit.assertEquals[(.qt.qetl.job.stream.rolling.cell[final;`a;0D00:01])`n;2;"history is complete: the late-arriving row is in"];
     .qunit.assertEquals[(.qt.qetl.job.stream.rolling.cell[.qt.qetl.job.stream.rolling.published[];`a;0D00:01])`n;1;"live, at the time, it was not - the next publication carries it"]};
 
+/ --- the look-back (#3125) -----------------------------------------------
+
+/ Per key and window: how many rows were offered before the window and the value
+/ of the newest of them by event time - the state in force when the window
+/ opened. Rows of the window itself are not read.
+/ @param x the offered rows
+/ @return one row per key per window
+.qt.qetl.job.stream.rolling.opening:{[x]
+    if[0=count x; :0#.qt.qetl.job.stream.rolling.openings];
+    x:`t xasc x;
+    0!select nb:"j"$sum not inside, open_v:last v where not inside by k, window, as_of from x}
+
+.qt.qetl.job.stream.rolling.openings:([] k:`symbol$(); window:`timespan$(); as_of:`timestamp$(); nb:`long$(); open_v:`float$())
+
+/ A job over `opening`: a key with no row before a window publishes nb 0 and a null opening.
+.qt.qetl.job.stream.rolling.define_opening:{[]
+    if[`rollingtest_open in .qetl.transform.defined[]; :()];
+    .qetl.transform.define[`rollingtest_open;`inputs`output`fn`examples!(
+        enlist[`ev]!enlist .qt.qetl.job.stream.rolling.offered;
+        .qt.qetl.job.stream.rolling.openings;
+        .qt.qetl.job.stream.rolling.opening;
+        / a held 7 until 10:00:30 and 9 at 10:00:30 (inside the 1m window)
+        enlist `inputs`expected!(
+            enlist[`ev]!enlist ([] time:2#2026.10.09D10:01:00; t:2026.10.09D09:50:00 2026.10.09D10:00:30; k:`a`a; v:7 9f;
+                window:2#0D00:01; as_of:2#2026.10.09D10:01:00; inside:01b);
+            ([] k:enlist `a; window:enlist 0D00:01; as_of:enlist 2026.10.09D10:01:00; nb:enlist 1; open_v:enlist 7f)))];
+    }
+
+/ A look-back job: windows 1m and 5m as the other jobs, the look-back as given.
+/ @param nm the job name
+/ @param lb the look-back
+/ @return the name
+.qt.qetl.job.stream.rolling.lookjob:{[nm;lb]
+    .qt.qetl.job.stream.rolling.define_opening[];
+    dc:.qt.qetl.job.stream.rolling.decl[];
+    .qt.qetl.job.stream.rolling.jobwith[nm;@[dc;`transform`lookback;:;(`rollingtest_open;lb)]]}
+
+/ The events every look-back test feeds, ending at as_of: a held 7 from 8m before, 9 from 2m before;
+/ b only 7m before, so out of the longest window.
+.qt.qetl.job.stream.rolling.feed_open:{[nm;as_of]
+    .qt.qetl.job.stream.rolling.feed[nm;as_of-0D00:08;`a;7f];
+    .qt.qetl.job.stream.rolling.feed[nm;as_of-0D00:07;`b;5f];
+    .qt.qetl.job.stream.rolling.feed[nm;as_of-0D00:02;`a;9f];
+    .qt.qetl.job.stream.rolling.feed[nm;as_of-0D00:00:30;`a;11f];
+    .qt.qetl.job.stream.rolling.ns[nm;`evaluate] as_of;
+    .qt.qetl.job.stream.rolling.published[]}
+
+.qt.qetl.job.stream.rolling.test_rows_before_the_longest_window_are_offered_when_the_lookback_is_set:{[t]
+    as_of:.qt.qetl.job.stream.rolling.t0+0D00:10:00;
+    p:.qt.qetl.job.stream.rolling.feed_open[.qt.qetl.job.stream.rolling.lookjob[`rt_l1;0D00:10];as_of];
+    .qunit.assertEquals[(.qt.qetl.job.stream.rolling.cell[p;`a;0D00:05])`nb`open_v;(1;7f);"5m: the update 8m before opened it, offered from before the window"];
+    .qunit.assertEquals[(.qt.qetl.job.stream.rolling.cell[p;`a;0D00:01])`nb`open_v;(2;9f);"1m: the newest of the rows before it is the state it opened on"];
+    .qunit.assertEquals[exec distinct k from p;enlist `a;"a key with no row in the longest window is still not published, though its older row is in the look-back"]};
+
+.qt.qetl.job.stream.rolling.test_without_a_lookback_nothing_older_than_the_longest_window_is_offered:{[t]
+    as_of:.qt.qetl.job.stream.rolling.t0+0D00:10:00;
+    p:.qt.qetl.job.stream.rolling.feed_open[.qt.qetl.job.stream.rolling.lookjob[`rt_l0;0D];as_of];
+    .qunit.assertEquals[(.qt.qetl.job.stream.rolling.cell[p;`a;0D00:05])`nb;0;"5m: nothing older than 5m is offered"];
+    .qunit.assertEquals[(.qt.qetl.job.stream.rolling.cell[p;`a;0D00:01])`nb`open_v;(1;9f);"1m: only the rows of the longest window, as before"];
+    .qunit.assertEquals[(.qetl.job.stream.rolling.def[`rt_l0])`lookback;0D;"the default is 0D"];
+    .qunit.assertEquals[(.qetl.job.stream.rolling.def[`rt_a])`lookback;0D;"a job that never declared one has 0D"]};
+
+.qt.qetl.job.stream.rolling.test_eviction_keeps_the_rows_the_lookback_offers:{[t]
+    as_of:.qt.qetl.job.stream.rolling.t0+0D00:12:00;
+    kept:{[nm;lb;as_of]
+        nm:.qt.qetl.job.stream.rolling.lookjob[nm;lb];
+        .qt.qetl.job.stream.rolling.feed[nm;as_of-0D00:11;`a;7f];
+        .qt.qetl.job.stream.rolling.feed[nm;as_of-0D00:00:30;`a;9f];
+        .qt.qetl.job.stream.rolling.ns[nm;`evaluate] as_of;
+        count .qt.qetl.job.stream.rolling.ns[nm;`pending]}[;;as_of];
+    .qunit.assertEquals[kept[`rt_e1;0D00:10];2;"5m + 10m of look-back + 10s of lateness reaches back 11m: the old row stays"];
+    .qunit.assertEquals[kept[`rt_e0;0D];1;"with none, it goes"];
+    .qunit.assertEquals[.qetl.job.stream.rolling.history_span`rt_e1;0D00:15;"the twin reads this far back: the longest window plus the look-back"]};
+
+.qt.qetl.job.stream.rolling.test_a_window_with_one_update_before_it_still_sees_that_row:{[t]
+    nm:.qt.qetl.job.stream.rolling.lookjob[`rt_one;0D00:10];
+    as_of:.qt.qetl.job.stream.rolling.t0+0D00:10:00;
+    .qt.qetl.job.stream.rolling.feed[nm;as_of-0D00:07;`a;7f];
+    .qt.qetl.job.stream.rolling.feed[nm;as_of-0D00:00:30;`a;1f];
+    .qt.qetl.job.stream.rolling.ns[nm;`evaluate] as_of;
+    p:.qt.qetl.job.stream.rolling.published[];
+    .qunit.assertEquals[(.qt.qetl.job.stream.rolling.cell[p;`a;0D00:01])`nb`open_v;(1;7f);"the one update before the window is its opening state"]};
+
+.qt.qetl.job.stream.rolling.test_a_late_row_is_placed_by_event_time_among_the_before_rows:{[t]
+    nm:.qt.qetl.job.stream.rolling.lookjob[`rt_la;0D00:10];
+    as_of:.qt.qetl.job.stream.rolling.t0+0D00:08:00;
+    .qt.qetl.job.stream.rolling.feed[nm;.qt.qetl.job.stream.rolling.t0;`a;7f];
+    / happened at 10:01:58, received 5s later, within the 10s lateness
+    `.qt.qetl.job.stream.rolling.clock set .qt.qetl.job.stream.rolling.t0+0D00:02:03;
+    (.qt.qetl.job.stream.rolling.ns[nm;`on_batch])[`rt_events;.qt.qetl.job.stream.rolling.row[.qt.qetl.job.stream.rolling.t0+0D00:01:58;.qt.qetl.job.stream.rolling.t0+0D00:02:03;`a;8f]];
+    .qt.qetl.job.stream.rolling.feed[nm;as_of-0D00:00:10;`a;1f];
+    .qt.qetl.job.stream.rolling.ns[nm;`evaluate] as_of;
+    p:.qt.qetl.job.stream.rolling.published[];
+    .qunit.assertEquals[(.qt.qetl.job.stream.rolling.cell[p;`a;0D00:05])`nb`open_v;(2;8f);"both are before the 5m window; the opening state is the newer by event time, not by arrival"]};
+
+.qt.qetl.job.stream.rolling.test_a_window_whose_lookback_the_buffer_does_not_cover_is_withheld:{[t]
+    nm:.qt.qetl.job.stream.rolling.lookjob[`rt_cv;0D00:10];
+    as_of:.qt.qetl.job.stream.rolling.t0+0D00:10:00;
+    rows:([] time:2#as_of; t:(as_of-0D00:08;as_of-0D00:00:30); k:`a`a; v:7 1f);
+    covers:{[nm;rows;as_of;cf] count distinct (.qetl.job.stream.rolling.compute[nm;rows;as_of;cf])`window}[nm;rows;as_of];
+    .qunit.assertEquals[covers as_of-0D00:15;2;"covered back past the longest window and its look-back: both lengths"];
+    .qunit.assertEquals[covers as_of-0D00:14;1;"5m reaches 15m back with the look-back, so only the 1m length is covered by 14m"];
+    .qunit.assertEquals[covers as_of-0D00:11;1;"1m needs 11m, 5m needs 15m"];
+    .qunit.assertEquals[covers as_of-0D00:10;0;"nothing is covered by 10m of buffer"]};
+
+.qt.qetl.job.stream.rolling.test_a_lookback_that_is_not_a_timespan_of_zero_or_more_is_refused:{[t]
+    .qt.qetl.job.stream.rolling.define_transform[];
+    .qunit.assertThrows[.qetl.job.stream.at_rolling[`rt_x;];@[.qt.qetl.job.stream.rolling.decl[];`lookback;:;neg 0D00:01];
+        "*rt_x's lookback must be a timespan of zero or more*";"a negative look-back would hide rows of the window"];
+    .qunit.assertThrows[.qetl.job.stream.at_rolling[`rt_x;];@[.qt.qetl.job.stream.rolling.decl[];`lookback;:;60];
+        "*rt_x's lookback must be a timespan of zero or more*";"seconds are not a timespan"]};
+
+.qt.qetl.job.stream.rolling.test_the_backfill_twin_offers_the_same_before_rows_as_the_live_job:{[t]
+    as_of:.qt.qetl.job.stream.rolling.t0+0D00:10:00;
+    nm:`rt_tw;
+    live:.qt.qetl.job.stream.rolling.feed_open[.qt.qetl.job.stream.rolling.lookjob[nm;0D00:10];as_of];
+    rows:([] time:4#as_of; t:as_of-0D00:08 0D00:07 0D00:02 0D00:00:30; k:`a`b`a`a; v:7 5 9 11f);
+    twin:.qetl.job.stream.rolling.series[nm;rows;enlist as_of];
+    .qunit.assertEquals[twin;live;"one cut, so the live job and its twin offer the same before-rows"]};
+
 / --- the quality gate (#1232) -----------------------------------------------
 
 / A quality gate that names the whole batch as offending when flagged, and
