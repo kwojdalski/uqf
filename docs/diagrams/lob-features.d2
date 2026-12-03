@@ -1,0 +1,68 @@
+# lob-features.d2 - how the order-book features reach lob_measure.
+#
+# Rendered by `scripts/generate/derive.py diagrams`, which CI runs with
+# --check. Embedded from docs/reference/lob-features.md.
+#
+# WHAT THIS DIAGRAM IS FOR. Two jobs feed one table through ONE transform:
+# lob_measure1 rolls over the live market_data books, and its bounded twin
+# re-derives any hour from the HDB. The transform asks the ETL for each
+# source's ladder kind, cuts each (sym, source) window with its opening book,
+# computes a state feature's value per book once and reduces it per window.
+# The library (.qf.mkt.lob_*) is pure and knows no source.
+#
+# HOVER AND LINKS. Every shape has a `tooltip`; one with a page has a `link`,
+# relative to this directory. They work where the site embeds the SVG with
+# <object>; the README shows images, which a browser renders without them.
+
+direction: down
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+    pad: 40
+  }
+}
+
+# The service diagrams' palette (fx-positions-service.d2), so
+# the set reads as one system: light fills with dark text in both themes.
+classes: {
+  job: {style: {fill: "#eaf5ef"; stroke: "#3d7a5a"; font-color: "#1d4733"; border-radius: 6}}
+  table: {style: {fill: "#eef3fb"; stroke: "#4a6fa5"; font-color: "#1e3a5f"; border-radius: 6}}
+  store: {style: {fill: "#eef1f4"; stroke: "#5a6a78"; font-color: "#25323d"; border-radius: 6}}
+  lib: {style: {fill: "#f3eefb"; stroke: "#6f4aa5"; font-color: "#3a1e5f"; border-radius: 6}}
+  decl: {style: {fill: "#f6f0e6"; stroke: "#a8762f"; font-color: "#5c3f13"; border-radius: 6}}
+  band: {label.near: top-left; style: {fill: "#fbfcfd"; stroke: "#c3c9cf"; font-color: "#25323d"; stroke-width: 2; border-radius: 10; font-size: 18}}
+}
+
+market_data: "market_data\nlive books, every source" { class: table; tooltip: "Every venue's book in one shape, stamped with the source's own source_time"; link: "../services/superbook.html" }
+hdb: "HDB market_data\nhdb_lob_book source" { class: store; tooltip: "The saved books, read for one aligned hour plus the history before it (the longest window plus the look-back)"; link: "../guides/hdb.html" }
+
+live: "lob_measure1\nrolling on source_time\nevery 30s, look-back 5s" { class: job; tooltip: "The live job: windows of 30s, 5m and 1h, the hour only on 5 minute points; the look-back offers each window its opening book"; link: "../reference/pipeline-declarations.html" }
+twin: "hdb_lob_measure_backfill1\nbounded twin, one aligned hour" { class: job; tooltip: "Re-derives lob_measure for any past hour through the rolling kind's own cut, so its rows equal the live job's"; link: "../reference/lob-features.html#install-and-run" }
+
+transform: "one transform: book_stats, over 45 default specs" {
+  class: band
+  tooltip: "The transform both jobs apply. It does no order-book arithmetic: every value comes from the .qf.mkt.lob_ library"
+  link: "../reference/lob-features.html#the-sidecar"
+
+  ladder: ".qetl.venue.ladder_of\nadditive or full_amount\nan undeclared source is refused" { class: decl; tooltip: "Each book's ladder kind, from its source (else its market) in .qetl.venue.ladder_sources; a source nobody declared refuses the publication by name"; link: "../reference/lob-features.html#ladder-kinds" }
+  book: ".qf.mkt.lob_book\nthe opening book + the books\nin (start, end]" { class: lib; tooltip: "Cuts one (sym, source) window: the newest book at or before start, then every book up to the instant, with each book's ladder kind"; link: "../reference/q-api/src/market_data/lob.html" }
+  series: ".qf.mkt.lob_series\na state feature's value per book,\nonce over the longest window" { class: lib; tooltip: "The part of a state feature that does not depend on the window, computed once"; link: "../reference/lob-features.html#time-weighting" }
+  reduce: ".qf.mkt.lob_reduce\nper window and agg,\neach book weighed by its time in force" { class: lib; tooltip: "Reduces the values per book under each window's own start; null (no row) below the feature's cover or book count"; link: "../reference/lob-features.html#time-weighting" }
+  measure: ".qf.mkt.lob_measure\na flow or window feature,\none call per window" { class: lib; tooltip: "The dispatcher: one feature over one window cut"; link: "../reference/lob-features.html#the-features" }
+
+  ladder -> book: "kind per book"
+  book -> series
+  series -> reduce
+  book -> measure
+}
+
+registry: ".qf.mkt.lob_measures\nthe registry: 30 features" { class: lib; tooltip: "One row per feature: kind, unit, default agg, params and support. The sidecar's specs name (measure; variant; agg) of its features"; link: "../reference/lob-features.html#the-features" }
+out: "lob_measure\nsym · venue · window · as_of\nmeasure · variant · agg → val, cover, n_books" { class: table; tooltip: "One long table: a row per value that has support"; link: "../reference/lob-features.html#the-lob_measure-table" }
+
+market_data -> live: "subscribes" { style.stroke: "#4a6fa5" }
+hdb -> twin: "reads an hour\nand its history" { style.stroke: "#5a6a78" }
+live -> transform: "each grid point" { style.stroke: "#3d7a5a" }
+twin -> transform: "each grid point\nof the hour" { style.stroke: "#3d7a5a"; style.stroke-dash: 4 }
+registry -> transform: "kind, defaults, support" { style.stroke: "#6f4aa5"; style.stroke-dash: 4 }
+transform -> out: "a row per value\nwith support" { style.stroke: "#4a6fa5" }

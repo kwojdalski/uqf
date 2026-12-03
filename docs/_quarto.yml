@@ -155,6 +155,7 @@ website:
           - reference/pipeline-declarations.md
           - reference/compression-policy.md
           - reference/book-liquidity.md
+          - reference/lob-features.md
           # Generated before every render (project.pre-render above) from the
           # qDoc comments: one page per src/ module, gitignored.
           - section: "q API"
