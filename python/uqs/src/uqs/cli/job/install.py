@@ -16,7 +16,6 @@ import typer
 from rich.console import Group
 from rich.panel import Panel
 from rich.table import Table
-from rich.text import Text
 
 from uqs.checks.traced_queries import untraced_lines
 from uqs.cli.common import safety
@@ -30,8 +29,8 @@ from uqs.cli.common.shared import (
 )
 from uqs.cli.job import install_bundle
 from uqs.cli.job.create_plant import plant_tables as _plant_tables
+from uqs.cli.job.install_plan import plan_table
 from uqs.cli.job.regenerate import report_regeneration
-from uqs.logger import get_logger
 from uqs.model.declarations import (
     Declaration,
     declaration_calls,
@@ -43,15 +42,6 @@ from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import bundles
 from uqs.stack import install as stack_install
 from uqs.stack.install import Item, Kind, Mode, Status
-
-log = get_logger()
-
-_STATUS_STYLE = {
-    Status.NEW: "green",
-    Status.SAME: "dim",
-    Status.CONFLICT: "bold yellow",
-    Status.SKIPPED: "red",
-}
 
 _MODE_HELP = {
     Mode.COPY: "the tree owns a snapshot; edit the sidecar and you must install again",
@@ -68,28 +58,6 @@ def _dry_run_end(dry_run: bool) -> None:
 
 def _where(item: Item, repo_root: Path) -> str:
     return str(item.destination.relative_to(repo_root)) if item.destination else "-"
-
-
-def _plan_table(items: list[Item], sidecar: Path, repo_root: Path) -> Table:
-    table = Table(title="Plan", title_justify="left", header_style="bold cyan", expand=False)
-    table.add_column("File", no_wrap=True)
-    table.add_column("Kind", no_wrap=True)
-    table.add_column("Declares")
-    # The folder only: a file keeps its name, so the full path would repeat it.
-    table.add_column("Into", no_wrap=True)
-    table.add_column("Status")
-    for item in items:
-        status = Text(item.status.value, style=_STATUS_STYLE[item.status])
-        if item.reason:
-            status.append(f"\n{item.reason}", style="dim")
-        table.add_row(
-            str(item.source.relative_to(sidecar)),
-            item.kind.value if item.kind else "-",
-            ", ".join(item.names) or "-",
-            f"{item.destination.parent.relative_to(repo_root)}/" if item.destination else "-",
-            status,
-        )
-    return table
 
 
 def _ask_mode() -> Mode:
@@ -309,16 +277,6 @@ def install_jobs(
     repo_root = _paths().repo_root
     sidecar = sidecar.resolve()
     if bundles.is_bundle(sidecar):
-        try:
-            waived = safety.given("job install", override, reason)
-        except UqsError as exc:
-            _die(exc)
-        if bundles.EVEN_IF_EDITED in waived:
-            log.warning(
-                "uqs job install: --override {} ({})",
-                bundles.EVEN_IF_EDITED,
-                waived[bundles.EVEN_IF_EDITED],
-            )
         install_bundle.install(
             sidecar,
             repo_root,
@@ -326,7 +284,8 @@ def install_jobs(
             dry_run=dry_run,
             yes=yes,
             runtime=_paths().runtime,
-            allow_edited=bundles.EVEN_IF_EDITED in waived,
+            override=override,
+            reason=reason,
         )
         return
     try:
@@ -346,7 +305,7 @@ def install_jobs(
         console.print("[yellow]No .q files in that folder.[/]")
         _dry_run_end(dry_run)
         return
-    console.print(_plan_table(items, sidecar, repo_root))
+    console.print(plan_table(items, sidecar, repo_root))
     todo = [i for i in items if i.status in (Status.NEW, Status.CONFLICT)]
     tests = [i.source for i in items if i.reason.startswith("a q test")]
     if not todo:
