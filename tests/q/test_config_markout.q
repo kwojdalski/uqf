@@ -180,3 +180,10 @@
     pb:first select from p where config_id=idB;
     .qunit.assertEquals[(pa`max_age;pb`max_age);(0D00:00:05;0D00:00:09);"each resolves to the max_age its own snapshot recorded"];
     .qunit.assertEquals[(count .qetl.snapshot.list[`markout];.qetl.snapshot.require[idA]`snapshot_id);(2;enlist idA);"the superseded configuration is still recorded: nothing replaced a snapshot"]};
+
+.qt.qpipe.transform.config_markout.test_status_counts_sum_to_the_rows_by_status:{[t]
+    r:([] status:`ok`unavailable`ok`no_rate`unavailable`ok);
+    .qunit.assertEquals[.qpipe.transform.config_markout.status_counts r;`ok`unavailable`no_rate!3 2 1;"each status once, in order of first appearance, with its rows"];
+    .qunit.assertEquals[sum .qpipe.transform.config_markout.status_counts r;count r;"and the counts decompose the rows"];
+    .qunit.assertEquals[.qpipe.transform.config_markout.status_counts 0#r;(`symbol$())!`long$();"an empty batch counts nothing"];
+    .qunit.assertThrows[.qpipe.transform.config_markout.status_counts;([] x:1 2);"*status*";"a batch without status is refused by name"]};

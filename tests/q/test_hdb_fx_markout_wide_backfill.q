@@ -70,7 +70,7 @@
     .qunit.assertEquals[f`check;enlist `infinite_pips;"an infinite markout is refused"];
     f2:.qpipe.job.hdb_fx_markout_wide_backfill.quality_check update status:`unreconciled from w where i=0;
     .qunit.assertEquals[f2`check;enlist `unreconciled_residual;"and so is a row whose legs do not add up"];
-    .qunit.assertEquals[.qpipe.job.hdb_fx_markout_wide_backfill.facts w;`executions`horizons`unpriced`config_id!(2;4;0;enlist .qpipe.transform.fx_markout_outputs.config_id);"two executions at four horizons, under one configuration"]};
+    .qunit.assertEquals[.qpipe.job.hdb_fx_markout_wide_backfill.facts w;`executions`horizons`unpriced`config_id`status_counts!(2;4;0;enlist .qpipe.transform.fx_markout_outputs.config_id;`ok`no_rate!4 4);"two executions at four horizons, under one configuration"]};
 
 / A run pins the job spec's snapshot, which the wide rows name beside the long ones: one configuration (#1999).
 .qt.qpipe.job.hdb_fx_markout_wide_backfill.test_a_run_pins_the_snapshot_its_rows_name:{[t]

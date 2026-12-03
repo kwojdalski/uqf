@@ -220,6 +220,18 @@
         @[acc;ix;:;.qetl.reference.policy.lineage[ref;(rows`sym) ix;t0;t0+(rows`horizon) ix]]}[rows;s;c];
     step/[out;ids]}
 
+/ How many rows a window holds under each status: the fact every markout worker records once per window, so a
+/ window that priced nothing reads as 400 `unavailable` and no `ok`, not as a row count alone. The status
+/ vocabulary is the contract's (docs/architecture/markout-contract.md); this only counts it.
+/ @param batch a markout dataset's rows, with status
+/ @return a dictionary from each status present to its row count, ordered by first appearance
+/ @throws error when status is not a column of the rows
+/ @eg .qpipe.transform.config_markout.status_counts[([] status:`ok`unavailable`ok)]  ->  `ok`unavailable!2 1
+.qpipe.transform.config_markout.status_counts:{[batch]
+    .qf.util.require_cols[`config_markout;`rows;batch;enlist `status];
+    g:group batch`status;
+    (key g)!"j"$count each value g}
+
 / Refuse rows written under another contract version (a consumer pins one).
 / .
 / The version is the snapshot's, so the check resolves every distinct config_id the

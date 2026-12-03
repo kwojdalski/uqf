@@ -3565,6 +3565,7 @@ qpipe.transform.config_markout,params,function,1,rows
 qpipe.transform.config_markout,pin,function,3,domain spec reason
 qpipe.transform.config_markout,reference_rules,function,1,rows
 qpipe.transform.config_markout,require_version,function,2,rows version
+qpipe.transform.config_markout,status_counts,function,1,batch
 qpipe.transform.config_markout,table_revision,function,2,inst conv
 qpipe.transform.crypto_book_1s,lateness,value,,
 qpipe.transform.crypto_book_1s,order_by,value,,
