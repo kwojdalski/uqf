@@ -114,14 +114,14 @@
     j:.qetl.job.stream.def `lob_measure;
     .qunit.assertEquals[j`procname;`lob_measure1;"its process"]};
 
-.qt.qpipe.job.lob_measure.test_the_twin_is_declared_as_the_live_jobs_table_on_an_aligned_hour:{[t]
+.qt.qpipe.job.hdb_lob_measure_backfill.test_the_twin_is_declared_as_the_live_jobs_table_on_an_aligned_hour:{[t]
     d:.qetl.job.bounded.def `hdb_lob_measure_backfill;
     .qunit.assertEquals[(d`dataset;d`width;d`align;d`window_column);(`lob_measure;0D01;0D01;`as_of);"the live table, one aligned hour, cleared on as_of"];
     .qunit.assertEquals[d`target_key;`sym`venue`window`as_of`measure`variant`agg;"the live key"];
     .qunit.assertEquals[d`twin_of;`lob_measure;"the live job it repairs"];
     .qunit.assertEquals[.qpipe.source.hdb_lob_book.reach[];.qetl.job.stream.rolling.history_span `lob_measure;"the source reads the live job's history"]};
 
-.qt.qpipe.job.lob_measure.test_the_quality_check_refuses_rows_a_book_twin_cannot_have_made:{[t]
+.qt.qpipe.job.hdb_lob_measure_backfill.test_the_quality_check_refuses_rows_a_book_twin_cannot_have_made:{[t]
     ok:([] sym:enlist `X; venue:enlist `UQFDEPTH; window:enlist 0D00:05; as_of:enlist 2026.09.17D10:00:30; measure:enlist `spread_bps; variant:enlist `; agg:enlist `twa; val:enlist 1f; cover:enlist 0.9; n_books:enlist 5);
     f:{[ok] first (.qpipe.job.hdb_lob_measure_backfill.quality_check ok)`check};
     .qunit.assertEquals[count .qpipe.job.hdb_lob_measure_backfill.quality_check ok;0;"a supported row is fine"];
@@ -129,12 +129,12 @@
     .qunit.assertEquals[f update cover:1.5 from ok;`consistent_rows;"nor a cover above one"];
     .qunit.assertEquals[f update n_books:0 from ok;`consistent_rows;"nor no book"]};
 
-.qt.qpipe.job.lob_measure.test_the_facts_count_the_grid_points_syms_and_measures:{[t]
+.qt.qpipe.job.hdb_lob_measure_backfill.test_the_facts_count_the_grid_points_syms_and_measures:{[t]
     f:.qpipe.job.hdb_lob_measure_backfill.facts ([] as_of:2#2026.09.17D10:00:30; sym:`X`Y; measure:`a`a);
     .qunit.assertEquals[f;`as_ofs`syms`measures!1 2 1j;"counted as longs"]};
 
 / The source against the HDB's market_data, held in memory with its `date` (a handle that evaluates locally).
-.qt.qpipe.job.lob_measure.test_the_source_reads_the_window_and_the_history_before_it_from_the_hdb:{[t]
+.qt.qpipe.job.hdb_lob_measure_backfill.test_the_source_reads_the_window_and_the_history_before_it_from_the_hdb:{[t]
     f:.qpipe.source.hdb_lob_book.fixture[];
     b:(f`books_before),f`market_data;
     later:update source_time:source_time+0D02 from -1#b;
@@ -197,12 +197,12 @@
 
 .qt.qpipe.job.lob_measure.fixture_fn:{[] `market_data`books_before!(.qt.qpipe.job.lob_measure.scn;.qt.qpipe.job.lob_measure.before[])}
 
-.qt.qpipe.job.lob_measure.beforeNamespace_isolate:{[]
+.qt.qpipe.job.hdb_lob_measure_backfill.beforeNamespace_isolate:{[]
     setenv[`UQF_STATUS_DIR;.qt.qpipe.job.lob_measure.dir];
     system"mkdir -p ",.qt.qpipe.job.lob_measure.dir;
     }
 
-.qt.qpipe.job.lob_measure.setUp_fresh:{[]
+.qt.qpipe.job.hdb_lob_measure_backfill.setUp_fresh:{[]
     setenv[`UQF_STATUS_DIR;.qt.qpipe.job.lob_measure.dir];
     .qt.support.reset_coverage_ledger[];
     .qetl.cfg.reset[];
@@ -217,7 +217,7 @@
     .qt.support.set_field[`.qetl.source.sources;`hdb_lob_book;`fixture;.qt.qpipe.job.lob_measure.fixture_fn];
     }
 
-.qt.qpipe.job.lob_measure.tearDown_release:{[]
+.qt.qpipe.job.hdb_lob_measure_backfill.tearDown_release:{[]
     .qt.support.set_field[`.qetl.source.sources;`hdb_lob_book;`fixture;.qt.qpipe.job.lob_measure.orig];
     .qpipe.job.hdb_lob_measure_backfill.cleanup[];
     }
@@ -231,7 +231,7 @@
 / The series, comparable: the same columns, in a total order, without the receipt `time`.
 .qt.qpipe.job.lob_measure.norm:{[t] `as_of`sym`venue`window`measure`variant`agg xasc select as_of, sym, venue, window, measure, variant, agg, val, cover, n_books from t}
 
-.qt.qpipe.job.lob_measure.test_the_twin_gives_the_live_series_over_an_hour_row_for_row:{[t]
+.qt.qpipe.job.hdb_lob_measure_backfill.test_the_twin_gives_the_live_series_over_an_hour_row_for_row:{[t]
     from_ts:.qt.qpipe.job.lob_measure.t0;
     to_ts:from_ts+0D01;
     o:.qt.qpipe.job.lob_measure.before[],.qt.qpipe.job.lob_measure.scn;
@@ -247,7 +247,7 @@
     .qunit.assertEquals[count .qt.qpipe.job.lob_measure.norm tw 1;count lv;"as many rows"];
     .qunit.assertEquals[.qt.qpipe.job.lob_measure.norm[tw 1];lv;"the same series, row for row, to the last digit"]};
 
-.qt.qpipe.job.lob_measure.test_rerunning_a_window_replaces_its_rows_and_clears_a_stale_one:{[t]
+.qt.qpipe.job.hdb_lob_measure_backfill.test_rerunning_a_window_replaces_its_rows_and_clears_a_stale_one:{[t]
     f:.qt.qpipe.job.lob_measure.t0;
     stale:([] time:enlist f+0D00:00:30; sym:enlist `Q; venue:enlist `LP_Z; window:enlist 0D00:05; as_of:enlist f+0D00:00:30; measure:enlist `spread_bps; variant:enlist `; agg:enlist `twa; val:enlist 9f; cover:enlist 1f; n_books:enlist 3);
     `lob_measure set (get `lob_measure),stale;
@@ -258,7 +258,7 @@
     .qunit.assertEquals[count distinct `sym`venue`window`as_of`measure`variant`agg#get `lob_measure;n;"and the key is unique"];
     .qunit.assertEquals[count select from (get `lob_measure) where sym=`Q;0;"a row the re-derivation no longer makes is gone"]};
 
-.qt.qpipe.job.lob_measure.test_an_unaligned_range_is_refused_because_the_window_is_derived_from_the_hour:{[t]
+.qt.qpipe.job.hdb_lob_measure_backfill.test_an_unaligned_range_is_refused_because_the_window_is_derived_from_the_hour:{[t]
     .qunit.assertThrows[{.qpipe.job.hdb_lob_measure_backfill.init x};.qt.qpipe.job.lob_measure.spec_for[`v1;.qt.qpipe.job.lob_measure.t0+0D00:00:30;.qt.qpipe.job.lob_measure.t0+0D01:00:30];"*multiples of*";"a run not on the hour is refused"]};
 
 / ------------------------------------------------------------------------------------------------------------------- the time budget
@@ -298,3 +298,26 @@
     -1 "  lob_measure: the half minute's publication took ",string[ms2]," ms";
     .qunit.assertEquals[distinct r2`window;2#.qpipe.transform.lob_measure.windows;"the hour is not published at the half minute"];
     .qunit.assertTrue[ms2<.qt.qpipe.job.lob_measure.budget_half_ms;"the half minute point is inside ",string[.qt.qpipe.job.lob_measure.budget_half_ms]," ms"]};
+
+/ ------------------------------------------------------------------------------------------ what the tree's suites ask of a job
+
+/ What test_job_output_contracts.q drives the live job with: a batch of books, so it publishes its rows.
+.qt.qpipe.job.lob_measure.contract_driver:{[]
+    saved:.qpipe.job.lob_measure.now;
+    .qetl.job.stream.reset `lob_measure;
+    `.qpipe.job.lob_measure.now set {[] 2026.09.17D10:01:00};
+    rows:.qt.qpipe.job.lob_measure.hour_books[2026.09.17D10:00:00;0D00:00:01;60;3];
+    .qpipe.job.lob_measure.on_batch[`market_data;update time:source_time from rows];
+    .qpipe.job.lob_measure.evaluate 2026.09.17D10:01:00;
+    `.qpipe.job.lob_measure.now set saved;
+    .qetl.job.stream.reset `lob_measure}
+
+/ test_twins.q lists every stream job with a backfill twin, with how its transform's inputs are renamed for the twin's. The twin's transform
+/ (hdb_lob_measure) wraps the live one over two inputs, so `agrees` cannot feed it the stream's examples: none, and the twin is held by its own test.
+.qt.qpipe.job.lob_measure.twin_renames:()!()
+
+/ The twin's equivalence is a live run, not an example.
+.qt.qpipe.job.lob_measure.twin_test:"tests/q/test_lob_measure.q: the live job and the worker over one hour, row for row"
+
+/ test_replay_equivalence.q scripts the replaying jobs of the tree.
+.qt.qpipe.job.lob_measure.replay_excluded:"a rolling job: its replay is the kind's (tests/q/test_rolling.q holds a restart to the uninterrupted series), and the series itself is held to the HDB twin's by test_the_twin_gives_the_live_series_over_an_hour_row_for_row"
