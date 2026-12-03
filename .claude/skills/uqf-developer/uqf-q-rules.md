@@ -186,8 +186,8 @@ Each was measured on KDB-X; the reproductions and the nine TorQ invariants are
   `tests/q/run_examples.q` and `.qt.man.examples`. One that cannot run without a
   live process is listed in `.qt.man.examples.needs_live`, with the reason.
 
-Running tests, the hooks and the attestation are `uqf-testing-and-gates.md`; the
-workflow rules are `SKILL.md` W.
+Running tests, the hooks and CI are `uqf-testing-and-gates.md`; the workflow
+rules are `SKILL.md` W.
 
 ## Review checklist for a q diff
 

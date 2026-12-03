@@ -215,7 +215,6 @@ _FIXTURE = (
     "python/uqf_frontend/pyproject.toml",
     "python/uqf_frontend/.python-version",
     "python/uqf_airflow_provider/pyproject.toml",
-    "scripts/dev/kdbx_attestation.py",
     "README.md",
     "web/package.json",
     "web/README.md",

@@ -13,12 +13,10 @@ arguments (nothing for ALL, which is the runner without them).
     uv run python scripts/dev/q_test_impact.py --hook   # the q-tests hook's line
     uv run python scripts/dev/q_test_impact.py --coverage-hook   # the q-coverage hook's
 
-The q-tests hook and scripts/dev/kdbx_attestation.py run what `--hook` (plan())
-decides: the suites `origin/master...HEAD`, plus what is being committed,
-reaches - or the whole suite when this says ALL, cannot run, or
-UQF_Q_TESTS_FULL=1 or UQF_HOOKS_FULL=1 is set. An attestation records the
-subset by its digest, and CI's check makes the same selection to verify it
-(scripts/dev/kdbx_attestation.py).
+The q-tests hook runs what `--hook` (plan()) decides: the suites
+`origin/master...HEAD`, plus what is being committed, reaches - or the whole
+suite when this says ALL, cannot run, or UQF_Q_TESTS_FULL=1 or
+UQF_HOOKS_FULL=1 is set.
 
 Needs a qlinter with `qlinter analyze graph` - scripts/gates/qlint_graph.py
 says which and where it looks - and refuses without one rather than guess.
@@ -89,7 +87,6 @@ coverage_for for when.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import importlib.util
 import json
 import os
@@ -855,8 +852,8 @@ def uncommitted(root: Path = REPO) -> list[str]:
 # --------------------------------------------------------------------------
 # The q-tests gate (#1690 step 4)
 # --------------------------------------------------------------------------
-#: What the q-tests hook and scripts/dev/kdbx_attestation.py select against: the
-#: branch's whole change, as CI's KDB-X attestation check reads the PR.
+#: What the q-tests hook selects against: the branch's whole change, as a pull
+#: request would show it.
 BASE = "origin/master"
 #: `1` runs the whole q suite whatever changed.
 FULL_ENV = "UQF_Q_TESTS_FULL"
@@ -873,18 +870,12 @@ def full_requested() -> str | None:
     return None
 
 
-#: The decision kdbx_attestation.py made, handed to the hook it runs - one
-#: selection per attestation, the one its trailer records, not a second one
-#: worked out inside the hook.
-DECIDED_ENV = "UQF_Q_TESTS_SELECTION"
-
-
 @dataclass
 class Plan:
     """What the q-tests gate runs: `files` (bare suite file names, sorted),
     or None for the whole suite; `why` says which and why. `modules` are the
     production files the change reaches, for coverage_for: None when unknown
-    (a decision handed over, the whole suite)."""
+    (the whole suite)."""
 
     files: list[str] | None
     why: str
@@ -898,31 +889,6 @@ class Plan:
         if not self.files:
             return "NONE"
         return "-files " + ",".join(self.files)
-
-    @property
-    def record(self) -> str:
-        """What the attestation trailer records: `all`, or the subset's digest."""
-        return "all" if self.files is None else digest(self.files)
-
-
-def digest(files: Iterable[str]) -> str:
-    """sha256 of the sorted bare file names, one per line - the subset as the
-    attestation trailer records it, and as CI recomputes it."""
-    names = sorted({Path(f).name for f in files})
-    return hashlib.sha256("\n".join(names).encode()).hexdigest()
-
-
-def parse_line(line: str) -> Plan:
-    """The inverse of Plan.line, for a decision handed over in DECIDED_ENV."""
-    line = line.strip()
-    if line == "ALL":
-        return Plan(None, f"${DECIDED_ENV}=ALL")
-    if line == "NONE":
-        return Plan([], f"${DECIDED_ENV}=NONE")
-    if line.startswith("-files ") and line[7:].strip():
-        files = sorted({f for f in line[7:].strip().split(",") if f})
-        return Plan(files, f"${DECIDED_ENV} names {len(files)} suite files")
-    raise ValueError(f"${DECIDED_ENV} is {line!r}: want ALL, NONE or -files a.q,b.q")
 
 
 def plan_for(changed: Iterable[str], root: Path = REPO) -> Plan:
@@ -942,41 +908,26 @@ def plan_for(changed: Iterable[str], root: Path = REPO) -> Plan:
     return Plan(files, f"{len(files)} of {sel.total} suite files reach the change", sel.modules)
 
 
-def _changed(base: str, root: Path, with_uncommitted: bool) -> list[str]:
-    changed = changed_paths(base, root)
-    if with_uncommitted:
-        changed += uncommitted(root)
-    return changed
+def _changed(base: str, root: Path) -> list[str]:
+    return changed_paths(base, root) + uncommitted(root)
 
 
-def plan(base: str = BASE, root: Path = REPO, *, with_uncommitted: bool = True) -> Plan:
+def plan(base: str = BASE, root: Path = REPO) -> Plan:
     """What the q-tests gate runs here: the whole suite under FULL_ENV or
-    HOOKS_FULL_ENV, else what `base...HEAD` (and, in a hook, the commit being
-    made) reaches."""
+    HOOKS_FULL_ENV, else what `base...HEAD` and the commit being made reach -
+    falling back to the whole suite, never to nothing."""
     if name := full_requested():
         return Plan(None, f"${name}=1")
     try:
-        changed = _changed(base, root, with_uncommitted)
+        changed = _changed(base, root)
     except subprocess.CalledProcessError as e:
         return Plan(None, f"cannot diff against {base}: {(e.stderr or '').strip()}")
     return plan_for(changed, root)
 
 
-def hook_line(root: Path = REPO) -> Plan:
-    """The q-tests hook's decision: the one kdbx_attestation.py handed over, else
-    plan() - which falls back to the whole suite, never to nothing."""
-    decided = os.environ.get(DECIDED_ENV)
-    if decided is not None and not full_requested():
-        return parse_line(decided)
-    return plan(root=root)
-
-
 # --------------------------------------------------------------------------
 # The q-coverage gate (#1704)
 # --------------------------------------------------------------------------
-#: The decision kdbx_attestation.py made for q-coverage, handed to its hook.
-COVERAGE_DECIDED_ENV = "UQF_Q_COVERAGE_SELECTION"
-
 #: A change to one of these runs the whole coverage gate, whatever q-tests
 #: runs: what measures, what drives it and what it is judged against.
 COVERAGE_FULL = {
@@ -1023,21 +974,6 @@ class CoveragePlan:
         """What tests/qrun/test_q_coverage.py passes tests/q/run_coverage.q."""
         return [] if self.files is None else self.line.split()
 
-    @property
-    def record(self) -> str:
-        """What the attestation trailer records: `all`, or the subset's digest."""
-        if self.files is None or self.modules is None:
-            return "all"
-        return coverage_digest(self.files, self.modules)
-
-
-def coverage_digest(files: Iterable[str], modules: Iterable[str]) -> str:
-    """sha256 of the sorted bare suite file names, then the sorted module
-    paths - the coverage subset as the trailer records it and CI recomputes it."""
-    names = sorted({Path(f).name for f in files})
-    text = "\n".join(["suites", *names, "modules", *sorted(set(modules))])
-    return hashlib.sha256(text.encode()).hexdigest()
-
 
 #: Which suite files enter each function, from a whole coverage run (#1719):
 #: `module<TAB>function<TAB>a.q,b.q` lines, written by
@@ -1075,8 +1011,8 @@ def widen(
     """The suite files to add to `files` so that, for every function the
     `modules` define that the map says some suite enters, a suite that enters
     it runs (#1719). Greedy: the file entering the most functions still
-    without one first, then by name - deterministic, so CI recomputes the same
-    set. Only files that are suite files now (`suites`) are added: a stale map
+    without one first, then by name - deterministic, so a rerun picks the
+    same set. Only files that are suite files now (`suites`) are added: a stale map
     may name one since deleted."""
     have = {Path(f).name for f in files}
     exists = {Path(f).name for f in suites}
@@ -1106,9 +1042,8 @@ def suite_files(root: Path = REPO) -> list[str]:
 def coverage_for(plan_: Plan, changed: Iterable[str], root: Path = REPO) -> CoveragePlan:
     """What q-coverage runs, given q-tests' plan for the same change.
 
-    The suites are q-tests' own - its verdict is read from this run
-    (kdbx_attestation.py), so they must all run here - and, for each function the
-    reached modules define, one that enters it per the coverage map (widen).
+    The suites are q-tests' own and, for each function the reached modules
+    define, one that enters it per the coverage map (widen).
     The whole suite when q-tests runs it; when no suite reaches the change, or
     no production file - there is then nothing a subset could judge, and a
     test change can drop coverage anywhere; and when the change touches what
@@ -1134,41 +1069,14 @@ def coverage_for(plan_: Plan, changed: Iterable[str], root: Path = REPO) -> Cove
     )
 
 
-def coverage_plan_for(changed: Iterable[str], root: Path = REPO) -> CoveragePlan:
-    """coverage_for over plan_for: what CI's check recomputes."""
-    changed = list(changed)
-    return coverage_for(plan_for(changed, root), changed, root)
-
-
-def parse_coverage_line(line: str) -> CoveragePlan:
-    """The inverse of CoveragePlan.line, for a decision in COVERAGE_DECIDED_ENV."""
-    line = line.strip()
-    if line == "ALL":
-        return CoveragePlan(None, None, f"${COVERAGE_DECIDED_ENV}=ALL")
-    words = line.split()
-    if len(words) == 4 and words[0] == "-files" and words[2] == "-modules":
-        files = sorted({f for f in words[1].split(",") if f})
-        modules = sorted({m for m in words[3].split(",") if m})
-        if files and modules:
-            return CoveragePlan(
-                files, modules, f"${COVERAGE_DECIDED_ENV} names {len(files)} suite files"
-            )
-    raise ValueError(
-        f"${COVERAGE_DECIDED_ENV} is {line!r}: want ALL or -files a.q,b.q -modules src/x.q,..."
-    )
-
-
 def coverage_hook_line(root: Path = REPO) -> CoveragePlan:
-    """The q-coverage hook's decision: the one kdbx_attestation.py handed over,
-    else the whole suite under FULL_ENV or HOOKS_FULL_ENV, else coverage_for what `BASE...HEAD`
-    and the commit being made reach."""
-    decided = os.environ.get(COVERAGE_DECIDED_ENV)
-    if decided is not None and not full_requested():
-        return parse_coverage_line(decided)
+    """The q-coverage hook's decision: the whole suite under FULL_ENV or
+    HOOKS_FULL_ENV, else coverage_for what `BASE...HEAD` and the commit being
+    made reach."""
     if name := full_requested():
         return CoveragePlan(None, None, f"${name}=1")
     try:
-        changed = _changed(BASE, root, True)
+        changed = _changed(BASE, root)
     except subprocess.CalledProcessError as e:
         return CoveragePlan(None, None, f"cannot diff against {BASE}: {(e.stderr or '').strip()}")
     return coverage_for(plan_for(changed, root), changed, root)
@@ -1203,34 +1111,25 @@ def main(argv: list[str] | None = None) -> int:
         help=(
             f"the q-tests hook's line: ALL, NONE or `-files ...`, for {BASE}...HEAD and "
             f"what is uncommitted; ALL when ${FULL_ENV}=1 or ${HOOKS_FULL_ENV}=1, or the "
-            f"selector cannot run; "
-            f"${DECIDED_ENV} if set. Always exits 0 with a line"
+            "selector cannot run. Always exits 0 with a line"
         ),
     )
     ap.add_argument(
         "--coverage-hook",
         action="store_true",
         help=(
-            "the q-coverage hook's line: ALL or `-files ... -modules ...` (coverage_for); "
-            f"${COVERAGE_DECIDED_ENV} if set. Always exits 0 with a line"
+            "the q-coverage hook's line: ALL or `-files ... -modules ...` (coverage_for). "
+            "Always exits 0 with a line"
         ),
     )
     args = ap.parse_args(argv)
     if args.coverage_hook:
-        try:
-            cov = coverage_hook_line(args.root)
-        except ValueError as e:
-            print(f"q_test_impact: {e}", file=sys.stderr)
-            return 2
+        cov = coverage_hook_line(args.root)
         print(f"q_test_impact: q-coverage: {cov.why}", file=sys.stderr)
         print(cov.line)
         return 0
     if args.hook:
-        try:
-            decision = hook_line(args.root)
-        except ValueError as e:
-            print(f"q_test_impact: {e}", file=sys.stderr)
-            return 2
+        decision = plan(root=args.root)
         print(f"q_test_impact: q-tests: {decision.why}", file=sys.stderr)
         print(decision.line)
         return 0

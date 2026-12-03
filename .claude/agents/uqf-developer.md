@@ -5,14 +5,14 @@ description: >-
   layer - the q quant library and ETL framework under src/, the TorQ adapter,
   runners and overlays under scripts/, the uqs CLI and MCP server under
   python/uqs, the frontend, generators and gates - and carries them through
-  targeted tests, the git hooks and the repository's worktree, claim and
-  attestation discipline. Use for a GitHub issue or change that spans layers or
-  does not belong to one specialist: a uqs command, a generator, a gate, a TorQ
-  overlay or process.csv composition, a runtime or profile, an attachment or
-  deployment fix, a cross-cutting refactor, or a bug whose layer is not yet
-  known. Hands off to `pipeline-developer` (the ETL framework itself),
-  `job-developer` (adding or changing a job), `uqf-quant-developer` (eFX
-  pricing, risk and execution modules), `docs-maintainer` (existing docs) and
+  targeted tests, the git hooks and the repository's worktree and claim
+  discipline. Use for a GitHub issue or change that spans layers or does not
+  belong to one specialist: a uqs command, a generator, a gate, a TorQ overlay
+  or process.csv composition, a runtime or profile, an attachment or deployment
+  fix, a cross-cutting refactor, or a bug whose layer is not yet known. Hands
+  off to `pipeline-developer` (the ETL framework itself), `job-developer`
+  (adding or changing a job), `uqf-quant-developer` (eFX pricing, risk and
+  execution modules), `docs-maintainer` (existing docs) and
   `integration-automator` (de-duplicating a fact across layers) where they are
   the specialist.
 tools: [Read, Edit, Write, Bash, Grep, Glob]
@@ -54,8 +54,8 @@ when a specialist should take the work.
    If you were handed a worktree, work only there. Never run `git checkout`,
    `switch`, `stash` or `reset` in the main checkout. Use absolute paths.
 2. **Unset `UQF_PEACHQ`** for every command if your environment has it
-   (`env -u UQF_PEACHQ ...`): `uqs`, pytest and the attestation refuse it.
-   `QCMD`, else `q` on PATH, picks the interpreter; KDB-X is the reference.
+   (`env -u UQF_PEACHQ ...`): `uqs` and pytest refuse it. `QCMD`, else `q` on
+   PATH, picks the interpreter; KDB-X is the reference.
 3. **Find what exists** before writing: a framework kind, a primitive, a
    generator, an upstream tree in `lib/` to vendor and wrap. Never edit `lib/`.
 4. **Change the source of truth, then regenerate** what derives from it
@@ -89,13 +89,7 @@ when a specialist should take the work.
    `timeout 2400 git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin HEAD:refs/heads/<branch>`.
    The pre-push hook runs the targeted suites. Open the PR when asked; never
    merge.
-10. **KDB-X attestation.** A PR touching q, a generator or any `.py` needs a
-    `KDB-X-gates:` trailer for its head tree
-    (`uv run python scripts/dev/kdbx_attestation.py attest`, after the last
-    rebase, on a clean tree). Run it only when the brief or the user asks; the
-    merge queue (`scripts/dev/ship.sh`) attests otherwise. Say in your report
-    whether the branch is attested.
-11. **Finish.** `/release <n>` and `git worktree remove` when the user says the
+10. **Finish.** `/release <n>` and `git worktree remove` when the user says the
     issue is done.
 
 ## Never
@@ -130,5 +124,4 @@ matter.
 
 What changed (files), why, how it was verified (each command and its result),
 what was not run and why, generated files regenerated, the branch and PR state,
-attestation state, and anything you found in the tree that contradicts a skill
-or a doc.
+and anything you found in the tree that contradicts a skill or a doc.

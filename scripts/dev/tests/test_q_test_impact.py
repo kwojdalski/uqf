@@ -7,7 +7,6 @@ installed ($UQF_QLINTER or PATH), and is skipped elsewhere, saying so.
 
 from __future__ import annotations
 
-import hashlib
 import importlib.util
 import stat
 import subprocess
@@ -377,7 +376,7 @@ def test_the_cli_prints_the_runner_arguments(capsys):
     assert out.startswith("-files ") and "test_forwards.q" in out
 
 
-# --- the q-tests gate: what the hook and kdbx_attestation.py run (step 4) ---------
+# --- the q-tests gate: what the hook runs (step 4) ---------------------------
 
 
 def _git(root: Path, *args: str) -> str:
@@ -390,7 +389,6 @@ def _git(root: Path, *args: str) -> str:
 def small_repo(tmp_path, monkeypatch):
     """_SMALL as a git repository: (root, the base commit)."""
     monkeypatch.delenv(ti.FULL_ENV, raising=False)
-    monkeypatch.delenv(ti.DECIDED_ENV, raising=False)
     root = _tree(tmp_path, _SMALL)
     _git(root, "init", "-q", "-b", "master")
     _git(root, "config", "user.email", "t@example.com")
@@ -406,42 +404,21 @@ def _change(root: Path, rel: str, commit: bool = True) -> None:
         _git(root, "commit", "-q", "-am", f"change {rel}")
 
 
-def test_the_digest_is_of_the_sorted_bare_names():
-    a = ti.digest(["tests/q/test_b.q", "test_a.q"])
-    assert a == ti.digest(["test_a.q", "test_b.q", "test_b.q"])
-    assert a == hashlib.sha256(b"test_a.q\ntest_b.q").hexdigest()
-    assert ti.digest([]) == hashlib.sha256(b"").hexdigest()
-
-
 @pytest.mark.parametrize(
-    ("plan", "line", "record"),
+    ("plan", "line"),
     [
-        (ti.Plan(None, "x"), "ALL", "all"),
-        (ti.Plan([], "x"), "NONE", ti.digest([])),
-        (ti.Plan(["test_a.q", "test_b.q"], "x"), "-files test_a.q,test_b.q", None),
+        (ti.Plan(None, "x"), "ALL"),
+        (ti.Plan([], "x"), "NONE"),
+        (ti.Plan(["test_a.q", "test_b.q"], "x"), "-files test_a.q,test_b.q"),
     ],
 )
-def test_a_plan_is_one_hook_line_and_one_trailer_record(plan, line, record):
+def test_a_plan_is_one_hook_line(plan, line):
     assert plan.line == line
-    assert plan.record == (record or ti.digest(plan.files))
-    assert ti.parse_line(plan.line).files == plan.files
-
-
-def test_a_decision_that_is_not_a_line_is_refused():
-    with pytest.raises(ValueError, match="ALL, NONE or -files"):
-        ti.parse_line("-files ")
 
 
 def test_full_env_runs_the_whole_suite_without_reading_anything(monkeypatch, tmp_path):
     monkeypatch.setenv(ti.FULL_ENV, "1")
-    monkeypatch.setenv(ti.DECIDED_ENV, "-files test_a.q")
-    assert ti.hook_line(tmp_path).files is None
-
-
-def test_the_hook_runs_what_attest_decided(monkeypatch, tmp_path):
-    monkeypatch.delenv(ti.FULL_ENV, raising=False)
-    monkeypatch.setenv(ti.DECIDED_ENV, "-files test_b.q,test_a.q")
-    assert ti.hook_line(tmp_path).files == ["test_a.q", "test_b.q"]
+    assert ti.plan(root=tmp_path).files is None
 
 
 def test_no_graph_qlinter_runs_the_whole_suite_and_says_why(small_repo, monkeypatch, tmp_path):
@@ -486,7 +463,7 @@ def test_what_is_being_committed_counts_in_a_hook(small_repo):
     _change(root, "src/a.q", commit=False)
     _git(root, "add", "src/a.q")
     hook = ti.plan(base, root).files
-    committed = ti.plan(base, root, with_uncommitted=False).files
+    committed = ti.plan_for(ti.changed_paths(base, root), root).files
     assert set(committed) < set(hook) and "test_a.q" in hook
 
 
@@ -495,7 +472,7 @@ def test_a_change_the_selector_says_all_for_runs_everything(small_repo):
     root, base = small_repo
     _change(root, "src/init.q")
     plan = ti.plan(base, root)
-    assert plan.files is None and plan.line == "ALL" and plan.record == "all"
+    assert plan.files is None and plan.line == "ALL"
     assert "the library loader" in plan.why
 
 
@@ -505,35 +482,15 @@ COV_FILES = ["test_a.q", "test_b.q"]
 COV_MODULES = ["src/a.q", "src/b.q"]
 
 
-def test_the_coverage_digest_is_of_the_sorted_suites_then_the_sorted_modules():
-    d = ti.coverage_digest(["tests/q/test_b.q", "test_a.q"], ["src/b.q", "src/a.q"])
-    assert d == hashlib.sha256(b"suites\ntest_a.q\ntest_b.q\nmodules\nsrc/a.q\nsrc/b.q").hexdigest()
-    # the modules are part of what is recorded: same suites, other modules, other digest
-    assert d != ti.coverage_digest(COV_FILES, ["src/a.q"])
-
-
-def test_a_coverage_plan_is_one_hook_line_and_one_trailer_record():
+def test_a_coverage_plan_is_one_hook_line():
     sub = ti.CoveragePlan(COV_FILES, COV_MODULES, "x")
     assert sub.line == "-files test_a.q,test_b.q -modules src/a.q,src/b.q"
     assert sub.args == ["-files", "test_a.q,test_b.q", "-modules", "src/a.q,src/b.q"]
-    assert sub.record == ti.coverage_digest(COV_FILES, COV_MODULES)
-    back = ti.parse_coverage_line(sub.line)
-    assert (back.files, back.modules) == (COV_FILES, COV_MODULES)
     every = ti.CoveragePlan(None, None, "x")
-    assert (every.line, every.args, every.record) == ("ALL", [], "all")
-    assert ti.parse_coverage_line("ALL").files is None
-
-
-@pytest.mark.parametrize(
-    "line", ["NONE", "-files test_a.q", "-files test_a.q -modules", "-modules src/a.q -files t.q"]
-)
-def test_a_coverage_decision_that_is_not_a_line_is_refused(line):
-    with pytest.raises(ValueError, match="want ALL or -files"):
-        ti.parse_coverage_line(line)
+    assert (every.line, every.args) == ("ALL", [])
 
 
 def test_coverage_runs_q_tests_suites_and_judges_the_modules_the_change_reaches():
-    """q-tests' verdict is read from this run, so its suites are all here."""
     plan = ti.Plan(COV_FILES, "x", COV_MODULES)
     cov = ti.coverage_for(plan, ["src/a.q"])
     assert cov.files == plan.files and cov.modules == COV_MODULES
@@ -557,23 +514,18 @@ def test_coverage_runs_q_tests_suites_and_judges_the_modules_the_change_reaches(
 )
 def test_coverage_runs_the_whole_suite_as_before_when_a_subset_cannot_judge(plan, changed, why):
     cov = ti.coverage_for(plan, changed)
-    assert cov.files is None and cov.line == "ALL" and cov.record == "all"
+    assert cov.files is None and cov.line == "ALL"
     assert why in cov.why
 
 
-def test_the_coverage_hook_runs_what_attest_decided_unless_told_to_run_all(monkeypatch, tmp_path):
-    line = "-files test_b.q,test_a.q -modules src/a.q"
-    monkeypatch.delenv(ti.FULL_ENV, raising=False)
-    monkeypatch.setenv(ti.COVERAGE_DECIDED_ENV, line)
-    cov = ti.coverage_hook_line(tmp_path)
-    assert (cov.files, cov.modules) == (["test_a.q", "test_b.q"], ["src/a.q"])
+def test_the_coverage_hook_runs_the_whole_suite_when_told_to(monkeypatch, tmp_path):
     monkeypatch.setenv(ti.FULL_ENV, "1")
-    assert ti.coverage_hook_line(tmp_path).files is None
+    cov = ti.coverage_hook_line(tmp_path)
+    assert cov.files is None and cov.why == f"${ti.FULL_ENV}=1"
 
 
 def test_the_coverage_hook_cli_always_prints_a_line(small_repo, monkeypatch, tmp_path, capsys):
     root, _ = small_repo
-    monkeypatch.delenv(ti.COVERAGE_DECIDED_ENV, raising=False)
     monkeypatch.setenv("UQF_QLINTER", _fake_qlinter(tmp_path))
     assert ti.main(["--coverage-hook", "--root", str(root)]) == 0
     out = capsys.readouterr()
@@ -592,12 +544,12 @@ def test_the_modules_a_change_reaches_are_it_and_its_production_dependents(small
 
 
 @GRAPH
-def test_a_src_change_runs_a_coverage_subset_the_check_can_recompute(small_repo):
+def test_a_src_change_runs_a_coverage_subset_of_q_tests_suites(small_repo):
     root, base = small_repo
     _change(root, "src/a.q")
     changed = ti.changed_paths(base, root)
     plan = ti.plan(base, root)
-    cov = ti.coverage_plan_for(changed, root)
+    cov = ti.coverage_for(plan, changed, root)
     assert cov.files == plan.files and cov.modules == ["src/a.q", "src/b.q"]
     assert cov.line == f"-files {','.join(plan.files)} -modules src/a.q,src/b.q"
 
@@ -607,7 +559,7 @@ def test_a_test_only_change_runs_the_whole_coverage_suite(small_repo):
     """A test change can drop coverage in any module, so nothing narrower judges it."""
     root, base = small_repo
     _change(root, "tests/q/test_a.q")
-    cov = ti.coverage_plan_for(ti.changed_paths(base, root), root)
+    cov = ti.coverage_for(ti.plan(base, root), ti.changed_paths(base, root), root)
     assert cov.files is None and "no production .q file" in cov.why
 
 
@@ -663,8 +615,7 @@ def test_coverage_runs_the_map_s_suites_too_and_records_them(tmp_path):
     cov = ti.coverage_for(plan, ["src/a.q"], root)
     assert cov.files == ["test_a.q", "test_d.q"] and cov.added == ["test_d.q"]
     assert "1 q-tests suite files and 1 more" in cov.why
-    assert cov.record == ti.coverage_digest(["test_a.q", "test_d.q"], ["src/a.q"])
-    # without a map, q-tests' suites alone - what the check would then recompute
+    # without a map, q-tests' suites alone
     (root / ti.COVERAGE_MAP).unlink()
     assert ti.coverage_for(plan, ["src/a.q"], root).files == ["test_a.q"]
 
@@ -672,7 +623,7 @@ def test_coverage_runs_the_map_s_suites_too_and_records_them(tmp_path):
 def test_all_is_unchanged_by_the_map(tmp_path):
     root = _map_root(tmp_path)
     cov = ti.coverage_for(ti.Plan(None, "the selector says ALL: x"), ["src/a.q"], root)
-    assert cov.files is None and cov.line == "ALL" and cov.record == "all" and cov.added == []
+    assert cov.files is None and cov.line == "ALL" and cov.added == []
 
 
 # --- declaration directories, from the layering gate (#1794) ----------------

@@ -3,11 +3,12 @@ name: CI
 # The full, clean run (#1879): a Linux checkout with nothing left over, PeachQ
 # as its q. A commit's hooks are targeted (scripts/dev/hooks_full.py); this is
 # where every check runs in full - every job on master and nightly. A pull
-# request runs the author check, the hooks and static gates and, for a web/
-# change, "Browser application"; the test suites ("Docs links", "PeachQ q
-# tests", "PeachQ Python tests") are left to master and the nightly run (#2167)
-# - while the repository variable CI_PR_TESTS is unset or `lean`; `full` runs
-# each group the change reaches, as before.
+# request runs the author check, the hooks and static gates (the q generator
+# checks, the bundle load and the docs' q blocks among them, on PeachQ),
+# "PeachQ q tests" when its change reaches the q suite (#3132) and, for a web/
+# change, "Browser application"; "Docs links" and "PeachQ Python tests" are
+# left to master and the nightly run (#2167) - while the repository variable
+# CI_PR_TESTS is unset or `lean`; `full` runs each group the change reaches.
 # scripts/dev/ci_scope.py decides, in the "Scope" job, and says why in its
 # summary. Full mode runs every group: every push, the nightly schedule, a
 # `ci:full` label on the pull request, or workflow_dispatch with `full: true`.
@@ -170,21 +171,29 @@ jobs:
       # installed runs none of them; this is the run that holds the tree as
       # pushed. Under two minutes, and off the critical path.
       #
+      # The hooks that need a q run here on PeachQ (#3132), which the steps
+      # below provide as QCMD: contract-surface, q-facts, plant-schema,
+      # compression-config and bundle-load. What CI runs is the merge gate.
+      #
       # Skipped here, each because it runs elsewhere or does not apply:
       #   no-commit-to-branch, branch-naming-with-git-username - they govern
       #     local commits and branch names, not a detached PR merge ref;
-      #   q-docs-peachq - it would build PeachQ inside the hooks; the PeachQ
-      #     Python shards run the docs' q blocks on PeachQ
-      #     (tests/qrun/test_doc_blocks.py);
+      #   q-docs-peachq - it runs only in full mode; the "Run the docs' q
+      #     blocks on PeachQ" step below runs its tests directly;
       #   doc-links - the "Docs links" job runs it strictly, in parallel; here
       #     it was 37s of the hooks' 49s, and then ran a second time (#1689);
       #   rendered-diagrams - the "Check the rendered diagrams" step below runs
-      #     the same comparison with --require, which cannot skip (#2721).
+      #     the same comparison with --require, which cannot skip (#2721);
+      #   the hooks .pre-commit-config.yaml tags `# kdbx-only` (q-docs), added
+      #     by the "Skip the KDB-X-only hooks" step: PeachQ cannot stand in for
+      #     KDB-X there, and no hosted runner has KDB-X.
       #
       # The push hooks (python-tests, q-tests, q-coverage, peachq-push) are
       # not run here at all (#2721): the first and last run elsewhere - the
       # "PeachQ Python tests" shards and the "PeachQ q tests" job - and the
-      # other two need KDB-X, which no hosted runner has.
+      # other two need KDB-X: the q suite itself runs on PeachQ in "PeachQ q
+      # tests", and the documented and worked examples and the coverage gate
+      # run only on a machine with KDB-X (#3132).
       SKIP: no-commit-to-branch,branch-naming-with-git-username,q-docs-peachq,doc-links,rendered-diagrams
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -273,30 +282,48 @@ jobs:
         # one place it is written; the hook refuses any other version. Cached
         # and verified by the action (#2171).
         uses: ./.github/actions/install-qlinter
-      - name: Report q runtime coverage
+      - name: Restore PeachQ built from its pinned commit
+        # The hooks that need a q run on PeachQ (#3132). Same pin and cache
+        # as the PeachQ Python shards (scripts/peachq/pin.json).
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uqf/peachq
+          key: peachq-${{ hashFiles('scripts/peachq/pin.json') }}-${{ runner.os }}-${{ runner.arch }}
+      - name: Provide PeachQ for the hooks that need a q
+        # Builds the pinned commit on a cold cache (about 40s). Through QCMD
+        # only, as everywhere else: nothing is put on PATH, and uqs and the
+        # generators ask the binary which q it is.
         shell: bash
         run: |
-          # The same rule pytest's `kdbx` fixture applies, so CI skips exactly when
-          # the hook would have nothing to run: $QCMD, else q on PATH.
-          if command -v "${QCMD:-q}" >/dev/null; then
-            echo "A q interpreter is available; the KDB-X-only hooks will run." >> "$GITHUB_STEP_SUMMARY"
-          else
-            # the hooks .pre-commit-config.yaml tags `# kdbx-only`: one list, not a copy
-            echo "SKIP=$SKIP,$(python3 scripts/gates/check.py hook-scopes --kdbx-only)" >> "$GITHUB_ENV"
-            echo "::warning::No q interpreter on this runner. The full qUnit suite, the coverage gate and q-dependent Python IPC tests are not exercised here; static q checks still run, and the portable qUnit suites run on PeachQ further down."
-            echo "### Runtime coverage limitation" >> "$GITHUB_STEP_SUMMARY"
-            echo "No q interpreter is installed on this hosted runner. The KDB-X-only hooks (contract surface among them) are skipped, and Python tests requiring q skip through their existing fixtures. Static q checks and the remaining Python tests run. Run uv run pytest tests/qrun/test_q_suite.py and uv run pytest -m coverage tests/qrun/test_q_coverage.py locally with KDB-X before merging q changes." >> "$GITHUB_STEP_SUMMARY"
-          fi
+          set -euo pipefail
+          bin="$(python3 scripts/peachq/resolve.py)"
+          printf 'exit 0\n' > "$RUNNER_TEMP/peachq-smoke.q"
+          "$bin" "$RUNNER_TEMP/peachq-smoke.q" -q
+          echo "QCMD=$bin" >> "$GITHUB_ENV"
+          echo "PeachQ for the hooks: built from peachq-org/peachq@$(python3 scripts/peachq/resolve.py --commit)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Skip the KDB-X-only hooks
+        shell: bash
+        run: |
+          # the hooks .pre-commit-config.yaml tags `# kdbx-only`: one list, not a copy
+          kdbx_only="$(python3 scripts/gates/check.py hook-scopes --kdbx-only)"
+          echo "SKIP=$SKIP,$kdbx_only" >> "$GITHUB_ENV"
+          echo "KDB-X-only hooks, left to a machine with KDB-X: $kdbx_only" >> "$GITHUB_STEP_SUMMARY"
       - name: Run repository hooks
         run: uv tool run --from pre-commit==4.6.2 pre-commit run --all-files --show-diff-on-failure
       # The gates that used to follow here as steps of their own are hooks
       # now, run above by `pre-commit run --all-files` (#1879): the module
       # graph, the ETL layering, the q line budget, the registry enlist
       # idiom, the environment and declaration references, nested contexts,
-      # the diagram ports, the doc references and the operational docs. The
-      # contract surface needs KDB-X, which no hosted runner has: the
-      # contract-surface hook checks it, and the KDB-X attestation check
-      # holds a pull request to having run it.
+      # the diagram ports, the doc references and the operational docs - and,
+      # on PeachQ, the contract surface, the q facts, the plant schema, the
+      # compression config and the sidecar bundles' load (#3132).
+      - name: Run the docs' q blocks on PeachQ
+        # The q-docs-peachq hook's tests (tests/qrun/test_doc_blocks.py, the
+        # PeachQ half): the hook itself runs only in full mode. Seconds, so on
+        # every pull request rather than only where the PeachQ Python shards
+        # run (#3132). --require-q peachq fails a run that has no PeachQ.
+        if: ${{ !cancelled() }}
+        run: uv run pytest -q -n auto --dist loadgroup -m peachq --require-q peachq tests/qrun/test_doc_blocks.py
       - name: Check the rendered diagrams match their d2 sources
         # An .svg committed beside its .d2 is a derived artefact, and this
         # tree knows what happens to those without a gate - docs/man.q once
@@ -494,9 +521,8 @@ jobs:
       - name: Identify all documentation inputs
         id: docs-tree
         # The whole checkout, not just docs/: links may name any tracked file,
-        # and pre-render generates the API pages from staged q sources. Empty
-        # attestation commits change the SHA but preserve this tree. Tool pins
-        # and the checking workflow itself are tracked inputs too.
+        # and pre-render generates the API pages from staged q sources. Tool
+        # pins and the checking workflow itself are tracked inputs too.
         run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - name: Restore an identical validated site
         id: docs-cache
@@ -513,8 +539,8 @@ jobs:
         # a link must not turn this repository red without anyone choosing it.
         #
         # Installed rather than skipped, which is the whole point. The
-        # contract-surface gate skips here because a hosted runner cannot
-        # have KDB-X, and the cost of that skip is visible in this repository's
+        # contract-surface gate once skipped here because a hosted runner had
+        # no q, and the cost of that skip is visible in this repository's
         # history - the surface went stale and the doc-reference gate was
         # reading it. Quarto costs one step, so there is no reason to repeat
         # that shape of hole.

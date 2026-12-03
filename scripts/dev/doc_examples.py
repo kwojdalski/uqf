@@ -123,9 +123,8 @@ def marked_docs(root: Path = REPO) -> list[str]:
     """The documents with at least one q-example marker, as repository paths.
 
     What the q-docs hooks' `files:` scope must name - no more, no fewer -
-    so a docs edit that cannot change what q-docs runs does not ask for a
-    KDB-X attestation; scripts/gates/policy/hook_scopes.py holds the scope to
-    this list.
+    so a docs edit that cannot change what q-docs runs does not start it;
+    scripts/gates/policy/hook_scopes.py holds the scope to this list.
     """
     return [
         f.relative_to(root).as_posix()

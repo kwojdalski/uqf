@@ -265,7 +265,6 @@
  "scripts/dev/tests/test_bundle_suite.py": 0.1,
  "scripts/dev/tests/test_ci_scope.py": 13.15,
  "scripts/dev/tests/test_hooks_full.py": 0.06,
- "scripts/dev/tests/test_kdbx_attestation.py": 5.0,
  "scripts/dev/tests/test_master_coverage.py": 0.03,
  "scripts/dev/tests/test_pytest_shards.py": 17.84,
  "scripts/dev/tests/test_python_tests_hook.py": 0.05,

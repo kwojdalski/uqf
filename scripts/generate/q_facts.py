@@ -16,8 +16,8 @@ environment and does not depend on uqs, so it cannot import the first. `--check`
 memory and fails when the committed file differs - the same contract as every
 other derived artefact here (docs/man.q, the contract surface).
 
-KDB-X only, like the contract surface: the ETL tree does not load on PeachQ,
-and a hosted runner has no KDB-X, so the hook runs this locally.
+KDB-X or PeachQ, like the contract surface: the hook runs it locally, and
+CI's hooks job on PeachQ (#3132).
 
 It is derive.py's `q-facts` target; this module exports and renders, and
 derive.py compares or writes:

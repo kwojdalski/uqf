@@ -23,7 +23,6 @@ def _load(name: str, rel: str):
 
 
 mc = _load("master_coverage", "scripts/dev/master_coverage.py")
-attest = _load("kdbx_attestation_for_tests", "scripts/dev/kdbx_attestation.py")
 
 
 def _fake_lane(monkeypatch, code: int, failures: str = "", map_text: str | None = "m\n"):
@@ -39,7 +38,6 @@ def _fake_lane(monkeypatch, code: int, failures: str = "", map_text: str | None 
             Path(argv[argv.index("--q-coverage-map") + 1]).write_text(map_text)
         return subprocess.CompletedProcess(argv, code)
 
-    monkeypatch.setattr(mc, "_attest", lambda tree: attest)
     monkeypatch.setattr(mc.subprocess, "run", fake)
     return seen
 
@@ -65,6 +63,17 @@ def test_a_test_that_failed_in_the_run_fails_it(monkeypatch, tmp_path, capsys):
     _fake_lane(monkeypatch, 0, ".qt.a.test_one\tfail\tx")
     assert mc.run(tmp_path, tmp_path)[0] == 1
     assert "q-unit failed" in capsys.readouterr().err
+
+
+def test_a_run_that_recorded_no_outcome_is_no_verdict(tmp_path):
+    assert mc.unit_verdict(tmp_path) == "the q-coverage run recorded no test outcomes"
+
+
+def test_a_run_that_ran_no_test_is_no_verdict(tmp_path):
+    env = mc.outcome_env(tmp_path)
+    Path(env[mc.RESULTS_ENV]).write_text("")
+    Path(env[mc.FAILURES_ENV]).write_text("\n")
+    assert mc.unit_verdict(tmp_path) == "the q-coverage run ran no test"
 
 
 def test_a_ref_that_is_no_commit_is_refused(monkeypatch, tmp_path, capsys):
@@ -100,6 +109,13 @@ def test_the_status_line_reports_the_last_verdict_and_a_stale_map(monkeypatch, t
     assert "FAILED - see" in line and "fix master" in line and "in 4 line(s)" in line
 
 
+def test_status_prints_the_last_verdict_and_runs_nothing(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(mc, "state_dir", lambda root=REPO: tmp_path)
+    monkeypatch.setattr(mc, "run", lambda *a: (_ for _ in ()).throw(AssertionError("ran")))
+    assert mc.main(["--status"]) == 0
+    assert "has not run on this machine" in capsys.readouterr().out
+
+
 def test_if_new_skips_a_tip_already_judged(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(mc, "state_dir", lambda root=REPO: tmp_path)
     head = mc.git("rev-parse", "HEAD").stdout.strip()
@@ -114,10 +130,9 @@ def test_if_new_skips_a_tip_already_judged(monkeypatch, tmp_path, capsys):
 _BARE_PYTHON = re.compile(r"(?:^|[\s;&|(])python3?(?=\s)")
 
 
-def test_ship_runs_the_gates_and_coverage_on_the_project_interpreter():
-    """master_coverage.py and q_test_impact.py are 3.14 code (`except A, B:`); a
-    python3 from PATH may be 3.13, so the post-merge coverage run died and a
-    .q branch's gate_ok never passed (#2540)."""
+def test_ship_runs_coverage_on_the_project_interpreter():
+    """master_coverage.py is 3.14 code (`except A, B:`); a python3 from PATH may
+    be 3.13, so the post-merge coverage run died (#2540)."""
     code = [
         re.sub(r"uv run (?:--project \S+ )?python", "uv-run-python", line.split("#", 1)[0])
         for line in (REPO / "scripts/dev/ship.sh").read_text().splitlines()
