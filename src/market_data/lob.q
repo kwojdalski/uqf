@@ -45,13 +45,13 @@
 / p; z) - each level's book, price and size. A level that is not level_ok is
 / dropped (zero size); so is every level of a book whose side is ragged, or whose
 / usable levels are not best first.
-/ @param side bid or ask
+/ @param book_side bid or ask
 / @param prices one price ladder per book
 / @param sizes one size ladder per book
 / @return (rid;p;z)
 / @eg .qf.mkt.lob_levels[`ask;(1.1 0n 1.2;1.2 1.1);(1 1 1f;1 1f)]  ->  (0 0;1.1 1.2;1 1f)
 / @private
-.qf.mkt.lob_levels:{[side;prices;sizes]
+.qf.mkt.lob_levels:{[book_side;prices;sizes]
     shaped:((type each prices)>=0) and (type each sizes)>=0;
     ok:shaped and (count each prices)=count each sizes;
     cnt:?[ok;count each prices;0];
@@ -66,7 +66,7 @@
     later:1_p;
     earlier:(neg 1)_p;
     same_book:(1_rid)=(neg 1)_rid;
-    unordered:same_book and $[side=`ask; later<earlier; later>earlier];
+    unordered:same_book and $[book_side=`ask; later<earlier; later>earlier];
     keep:not rid in distinct rid 1+where unordered;
     (rid where keep;p where keep;z where keep)}
 
@@ -79,15 +79,15 @@
 / full_amount); and, per flattened level: rid (its book), p, z (price and size), cum
 / and notional (the size and size*price cumulated within its book). starts is the
 / index of each book's first level.
-/ @param side bid or ask: which way best first runs (bids fall, asks rise)
+/ @param book_side bid or ask: which way best first runs (bids fall, asks rise)
 / @param prices one price ladder per book, best level first
 / @param sizes one size ladder per book, aligned to prices
 / @param kind additive or full_amount: one for every book, or one per book
 / @return a dictionary, as described
-/ @throws error when side is not bid or ask, prices and sizes do not hold one ladder per book, or a kind is not additive or full_amount (a null kind is a ladder nobody declared)
+/ @throws error when book_side is not bid or ask, prices and sizes do not hold one ladder per book, or a kind is not additive or full_amount (a null kind is a ladder nobody declared)
 / @eg (.qf.mkt.lob_ladder[`ask;(1.1001 1.1002;1.1001 1.1002);(1e6 2e6;1e6 2e6);`additive`full_amount])`depth  ->  3e6 2e6
-.qf.mkt.lob_ladder:{[side;prices;sizes;kind]
-    if[not (-11h=type side) and side in `bid`ask; '"lob_ladder: side must be bid or ask"];
+.qf.mkt.lob_ladder:{[book_side;prices;sizes;kind]
+    if[not (-11h=type book_side) and book_side in `bid`ask; '"lob_ladder: book_side must be bid or ask"];
     n:count prices;
     if[not n=count sizes; '"lob_ladder: prices and sizes must hold one ladder per book, got ",string[n]," and ",string count sizes];
     kinds:$[-11h=type kind; n#kind; kind];
@@ -95,7 +95,7 @@
     bad:distinct kinds except .qf.mkt.lob_kinds;
     if[count bad; '"lob_ladder: kind must be additive or full_amount, got ",", " sv {$[null x; "null (an undeclared ladder)"; string x]} each bad];
     fa:kinds=`full_amount;
-    lv:$[n=0; (`long$();`float$();`float$()); .qf.mkt.lob_levels[side;prices;sizes]];
+    lv:$[n=0; (`long$();`float$();`float$()); .qf.mkt.lob_levels[book_side;prices;sizes]];
     rid:lv 0;
     p:lv 1;
     z:lv 2;
@@ -103,7 +103,7 @@
     by_book:starts cut z;
     top:0f|"f"$max each by_book;
     depth:?[fa;top;"f"$sum each by_book];
-    `side`n`fa`levels`top`depth`starts`rid`p`z`cum`notional!(side;n;fa;"j"$count each by_book;top;depth;starts;rid;p;z;
+    `side`n`fa`levels`top`depth`starts`rid`p`z`cum`notional!(book_side;n;fa;"j"$count each by_book;top;depth;starts;rid;p;z;
         "f"$raze sums each by_book;"f"$raze sums each starts cut z*p)}
 
 / Private: an additive sweep of every book, as (avg_price; filled; full; worst;

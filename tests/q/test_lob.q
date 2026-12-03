@@ -103,7 +103,7 @@
 .qt.qf.mkt.lob.test_a_bad_side_kind_or_shape_is_refused_by_name:{[t]
     p:enlist .qt.qf.mkt.lob.askp;
     z:enlist .qt.qf.mkt.lob.asks;
-    .qunit.assertThrows[{[x] .qf.mkt.lob_ladder[`mid;x 0;x 1;`additive]};(p;z);"lob_ladder: side must be bid or ask";"a side that is not bid or ask"];
+    .qunit.assertThrows[{[x] .qf.mkt.lob_ladder[`mid;x 0;x 1;`additive]};(p;z);"lob_ladder: book_side must be bid or ask";"a side that is not bid or ask"];
     .qunit.assertThrows[{[x] .qf.mkt.lob_ladder[`ask;x 0;();`additive]};(p;z);"lob_ladder: prices and sizes must hold one ladder per book, got 1 and 0";"prices and sizes of different books"];
     .qunit.assertThrows[{[x] .qf.mkt.lob_ladder[`ask;x 0;x 1;`]};(p;z);"lob_ladder: kind must be additive or full_amount, got null (an undeclared ladder)";"a null kind is a ladder nobody declared"];
     .qunit.assertThrows[{[x] .qf.mkt.lob_ladder[`ask;x 0;x 1;`partial]};(p;z);"lob_ladder: kind must be additive or full_amount, got partial";"a kind outside the vocabulary"];
