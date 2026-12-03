@@ -198,6 +198,7 @@
     ("src/execution/benchmarks.q";"100h=type @";"whether a registered benchmark's function exists; the library cannot call .qetl");
     ("src/namespaces.q";"100h=type";"which namespaces hold functions; the library cannot call .qetl");
     ("src/market_data/volatility.q";"100h=type @";"whether a registered measure's function exists; the library cannot call .qetl");
+    ("src/market_data/lob.q";"100h=type @";"whether a registered lob feature's function exists; the library cannot call .qetl");
     ("src/portfolio/allocation.q";"within 100 104h";"the library's matching methods; src/portfolio cannot call .qetl"))
 
 .qt.qetl.declared.test_no_declaration_spells_is_a_function_for_itself:{[t]

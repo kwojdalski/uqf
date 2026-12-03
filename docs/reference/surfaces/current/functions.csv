@@ -1578,6 +1578,8 @@ qf.demo,level,function,1,t
 qf.demo,level_size_unit,value,,
 qf.demo,levels_one,function,4,mid step dir levels
 qf.demo,levels_size,function,1,levels
+qf.demo,lob_span,dict,,
+qf.demo,lob_window,dict,,
 qf.demo,pairs,value,,
 qf.demo,phases,value,,
 qf.demo,pip,value,,
@@ -1758,9 +1760,58 @@ qf.mkt,large_trade_volume_share,function,2,tape q
 qf.mkt,leg_book_as_of,function,3,quotes sym as_of
 qf.mkt,leg_inverts,function,2,leg cross_sym
 qf.mkt,level_ok,function,2,price size
+qf.mkt,lob_agg,function,3,agg x dur
+qf.mkt,lob_aggs,value,,
+qf.mkt,lob_book,function,4,x tcol start end
+qf.mkt,lob_book_lambda,function,2,w p
+qf.mkt,lob_columns,value,,
+qf.mkt,lob_cover,function,2,w q
+qf.mkt,lob_crossed_share,function,2,w p
+qf.mkt,lob_depth_size,function,2,w p
+qf.mkt,lob_depth_within_bps,function,2,w p
+qf.mkt,lob_durations,function,2,w q
+qf.mkt,lob_impact_convexity,function,2,w p
+qf.mkt,lob_in_force,function,2,w q
 qf.mkt,lob_kinds,value,,
 qf.mkt,lob_ladder,function,4,book_side prices sizes kind
+qf.mkt,lob_levels_quoted,function,2,w p
+qf.mkt,lob_locked_share,function,2,w p
+qf.mkt,lob_marginal,function,1,ladder
+qf.mkt,lob_max_gap_s,function,2,w p
+qf.mkt,lob_measure,function,3,name w p
+qf.mkt,lob_measure_kinds,value,,
+qf.mkt,lob_measures,dict,,
+qf.mkt,lob_microprice_offset_bps,function,2,w p
+qf.mkt,lob_mid_last,function,2,w p
+qf.mkt,lob_mid_return_bps,function,2,w p
+qf.mkt,lob_obi,function,2,w p
+qf.mkt,lob_obi_decay,function,2,w p
+qf.mkt,lob_obi_l1,function,2,w p
+qf.mkt,lob_obi_within_bps,function,2,w p
+qf.mkt,lob_ofi_beta,function,2,w p
+qf.mkt,lob_ofi_norm,function,2,w p
+qf.mkt,lob_ofi_sum,function,2,w p
+qf.mkt,lob_one_sided_share,function,2,w p
+qf.mkt,lob_params,function,3,name w p
+qf.mkt,lob_rank,function,1,ladder
+qf.mkt,lob_reduce,function,4,name w v p
+qf.mkt,lob_register,function,1,spec
+qf.mkt,lob_row,function,2,fn_name name
+qf.mkt,lob_series,function,3,name w p
+qf.mkt,lob_size_at_cost,function,2,w p
+qf.mkt,lob_slope_asymmetry,function,2,w p
+qf.mkt,lob_slope_bps,function,2,w p
+qf.mkt,lob_spread_bps,function,2,w p
+qf.mkt,lob_stale_share,function,2,w p
 qf.mkt,lob_sweep,function,2,ladder q
+qf.mkt,lob_sweep_cost_bps,function,2,w p
+qf.mkt,lob_sweep_spread_bps,function,2,w p
+qf.mkt,lob_top_change_rate,function,2,w p
+qf.mkt,lob_top_lifetime_s,function,2,w p
+qf.mkt,lob_two_sided_coverage,function,2,w p
+qf.mkt,lob_unfillable_share,function,2,w p
+qf.mkt,lob_units,value,,
+qf.mkt,lob_window_defaults,dict,,
 qf.mkt,lookup,function,3,refs events spec
 qf.mkt,max_clock_lead,value,,
 qf.mkt,microprice,function,4,bid_prices bid_sizes ask_prices ask_sizes
