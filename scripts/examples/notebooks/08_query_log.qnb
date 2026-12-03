@@ -160,7 +160,7 @@
   {
    "kind": "markdown",
    "source": [
-    "That is form {{q: functional[`fields]`qsql_form}}: `select trade_id:trade_id,sym:sym from` the partition's directory, {{q: functional[`fields]`rows}} rows. The directory is a temporary one, so its path changes with every run.",
+    "That is form {{q: functional[`fields]`qsql_form}}: `select trade_id,sym from` the partition's directory, {{q: functional[`fields]`rows}} rows. The directory is a temporary one, so its path changes with every run.",
     "",
     "## When qSQL cannot carry a query: the tree",
     "",
@@ -322,7 +322,7 @@
     "    (\"it names where it ran and the rows: local, 4\";(`local~first_line[`fields]`target) and 4=first_line[`fields]`rows);",
     "    (\"it carries a request number and the milliseconds\";all `request`ms in key first_line`fields);",
     "    (\"the local source read is on the source channel, with its bounds as values, 3 rows\";(`source~local_line`channel) and (`local~local_line[`fields]`transport) and (3=local_line[`fields]`rows) and 0<count ss[local_line[`fields]`qsql;\"2026.09.17D10:00:02\"]);",
-    "    (\"the functional select is spelt as the qSQL it means\";(`qsql~functional[`fields]`qsql_form) and (functional[`fields][`qsql] like \"select trade_id:trade_id,sym:sym from `:*\") and 6=functional[`fields]`rows);",
+    "    (\"the functional select is spelt as the qSQL it means\";(`qsql~functional[`fields]`qsql_form) and (functional[`fields][`qsql] like \"select trade_id,sym from `:*\") and 6=functional[`fields]`rows);",
     "    (\"a symbol qSQL cannot spell falls back to the tree, symbol included\";(`tree~slashed[`fields]`qsql_form) and 0<count ss[slashed[`fields]`qsql;\"EUR/USD\"]);",
     "    (\"a query wider than the console falls back to the whole tree, uncut\";(`tree~long_query[`fields]`qsql_form) and (2000<count long_query[`fields]`qsql) and (not \"..\"~-2#long_query[`fields]`qsql) and 0<count ss[long_query[`fields]`qsql;\"S599\"]);",
     "    (\"a gateway request is described: getdata, transport gateway, target remote\";(`getdata~gateway[`fields]`qsql_form) and (`gateway~gateway[`fields]`transport) and (`remote~gateway[`fields]`target) and 0<count ss[gateway[`fields]`qsql;\"demo_deals\"]);",
