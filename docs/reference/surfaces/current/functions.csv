@@ -1753,6 +1753,9 @@ qf.mkt,large_trade_volume_share,function,2,tape q
 qf.mkt,leg_book_as_of,function,3,quotes sym as_of
 qf.mkt,leg_inverts,function,2,leg cross_sym
 qf.mkt,level_ok,function,2,price size
+qf.mkt,lob_kinds,value,,
+qf.mkt,lob_ladder,function,4,side prices sizes kind
+qf.mkt,lob_sweep,function,2,ladder q
 qf.mkt,lookup,function,3,refs events spec
 qf.mkt,max_clock_lead,value,,
 qf.mkt,microprice,function,4,bid_prices bid_sizes ask_prices ask_sizes
