@@ -34,16 +34,20 @@ def test_every_listed_test_exists_in_the_suite():
     """A test renamed or deleted would otherwise linger as an entry that can
     never pass - the lane reports it as NOW PASSES, but it is cheaper here.
 
-    A suite defines `.qt.<owner>.<suite>.test_x:` at the start of a line."""
+    A suite defines `.qt.<owner>.<suite>.test_x:` at the start of a line. A
+    sidecar bundle's tests count too: the lane runs them installed."""
     defined = set()
-    for path in (REPO / "tests" / "q").glob("test_*.q"):
+    files = [*(REPO / "tests" / "q").glob("test_*.q"), *(REPO / "sidecars").glob("*/test_*.q")]
+    for path in files:
         for line in path.read_text(errors="replace").splitlines():
             if line.startswith(".qt.") and ":" in line:
                 name = line.split(":", 1)[0]
                 if name.rpartition(".")[2].startswith("test_"):
                     defined.add(name)
     missing = sorted(set(fs.read_gaps()) - defined)
-    assert not missing, f"listed in {fs.GAPS.name} but not in tests/q: {missing}"
+    assert not missing, (
+        f"listed in {fs.GAPS.name} but not in tests/q or a sidecar bundle: {missing}"
+    )
 
 
 def test_an_entry_without_a_reason_is_refused(tmp_path):
