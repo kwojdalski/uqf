@@ -17,6 +17,12 @@
 / caller actually called, not this one, because that is the name a reader has
 / in front of them when the error lands. q gives a lambda no way to ask its
 / own name, so the caller passes it.
+/ .
+/ The param_ checks below are the one set every measure family shares (the
+/ volatility measures, the execution benchmarks): each reads one param of a
+/ merged parameter dictionary and refuses it as `<family>_<name>: param <k>
+/ ...`, the name of the function the caller called. They were written once per
+/ family before (#3125).
 
 \d .
 
@@ -110,5 +116,94 @@
 / @eg .qf.util.require_year_fraction[`df_simple;-0.5]  -> throws
 .qf.util.require_year_fraction:{[fn_name;t]
     if[any (t<0)&not null t; '(string fn_name),": t must be >= 0"]}
+
+/ Does a supplied param have the type its declared default has? A numeric default takes any numeric atom; a symbol,
+/ timespan or timestamp default takes only that type; a default that is not an atom (a general list, a dictionary)
+/ takes anything, so its own measure refuses it in its own words. The rule of a family whose params are scalars (the
+/ volatility measures); the benchmark family keeps its own, because its params may be one value per trade.
+/ @param declared the declared default
+/ @param supplied the supplied value
+/ @return 1b when it fits
+/ @eg .qf.util.param_type_ok[0n;5]  -> 1b
+/ @eg .qf.util.param_type_ok[0D00:00:01;1f]  -> 0b
+.qf.util.param_type_ok:{[declared;supplied]
+    t:type declared;
+    $[t>=0; 1b;
+      (abs t) in 5 6 7 8 9h; (type supplied) in -5 -6 -7 -8 -9h;
+      t=type supplied]};
+
+/ A positive number param, refused by name when unstated (null), not a number or not positive.
+/ @param family the family prefix, e.g. `vol or `bench
+/ @param name the measure, without the family prefix
+/ @param q its merged params
+/ @param k the param
+/ @return the value as a float
+/ @throws error when the param is null, not a number or not positive
+/ @eg .qf.util.param_positive[`vol;`ewma;enlist[`halflife]!enlist 30;`halflife]  -> 30f
+/ @eg .qf.util.param_positive[`vol;`ewma;enlist[`halflife]!enlist 0n;`halflife]  -> throws
+.qf.util.param_positive:{[family;name;q;k]
+    v:q k;
+    ok:$[(type v) in -5 -6 -7 -8 -9h; v>0f; 0b];
+    if[not ok; '(string[family],"_",string[name],": param ",string[k]," must be a positive number (a null is refused)")];
+    `float$v};
+
+/ A number param of at least `least`, refused by name when null, not a number or below it.
+/ @param family the family prefix
+/ @param name the measure, without the family prefix
+/ @param q its merged params
+/ @param k the param
+/ @param least the smallest value allowed
+/ @return the value
+/ @throws error when the param is null, not a number or below least
+/ @eg .qf.util.param_at_least[`vol;`kernel;enlist[`bandwidth]!enlist 3;`bandwidth;1]  -> 3
+.qf.util.param_at_least:{[family;name;q;k;least]
+    v:q k;
+    ok:$[(type v) in -5 -6 -7 -8 -9h; v>=least; 0b];
+    if[not ok; '(string[family],"_",string[name],": param ",string[k]," must be at least ",string least)];
+    v};
+
+/ A param that must be a whole number of at least `least` (an integral float counts).
+/ @param family the family prefix
+/ @param name the measure, without the family prefix
+/ @param q its merged params
+/ @param k the param
+/ @param least the smallest value allowed
+/ @return the value
+/ @throws error when the param is not a whole number of at least least
+/ @eg .qf.util.param_whole[`vol;`ewma;enlist[`horizon]!enlist 5;`horizon;1]  -> 5
+.qf.util.param_whole:{[family;name;q;k;least]
+    v:q k;
+    ok:$[(type v) in -5 -6 -7 -8 -9h; (v>=least) and v=floor v; 0b];
+    if[not ok; '(string[family],"_",string[name],": param ",string[k]," must be a whole number, at least ",string least)];
+    v};
+
+/ A param that must be a positive timespan.
+/ @param family the family prefix
+/ @param name the measure, without the family prefix
+/ @param q its merged params
+/ @param k the param
+/ @return the value
+/ @throws error when the param is not a positive timespan
+/ @eg .qf.util.param_span[`vol;`volvol;enlist[`sub]!enlist 0D00:00:10;`sub]  -> 0D00:00:10.000000000
+.qf.util.param_span:{[family;name;q;k]
+    v:q k;
+    ok:$[-16h=type v; v>0D; 0b];
+    if[not ok; '(string[family],"_",string[name],": param ",string[k]," must be a positive timespan")];
+    v};
+
+/ A param that must be one symbol of a closed list.
+/ @param family the family prefix
+/ @param name the measure, without the family prefix
+/ @param q its merged params
+/ @param k the param
+/ @param allowed the symbols it may be
+/ @return the value
+/ @throws error naming the param and the allowed values
+/ @eg .qf.util.param_choice[`vol;`ewma;enlist[`scale]!enlist `window;`scale;`forecast`window]  -> `window
+.qf.util.param_choice:{[family;name;q;k;allowed]
+    v:q k;
+    ok:$[-11h=type v; v in allowed; 0b];
+    if[not ok; '(string[family],"_",string[name],": param ",string[k]," must be one of ",", " sv string allowed)];
+    v};
 
 \d .

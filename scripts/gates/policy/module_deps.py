@@ -157,6 +157,7 @@ ALLOWED = frozenset(
         ("execution", "cross"),
         ("execution", "schema"),
         ("forwards", "book"),
+        ("lob", "book"),
         ("forwards", "ccy"),
         ("forwards", "rates"),
         ("forwards", "schema"),

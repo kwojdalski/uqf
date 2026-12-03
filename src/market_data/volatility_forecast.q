@@ -55,7 +55,7 @@
     step:`long$q`step;
     bucket:`long$q`bucket;
     if[not (bucket>=step) and 0=bucket mod step; '(label,": param bucket must be a whole number of steps, at least one")];
-    .qf.mkt.vol_whole[name;q;`weekly;1];
+    .qf.util.param_whole[`vol;name;q;`weekly;1];
     wk:q`weekly;
     mo:q`monthly;
     if[not (mo=floor mo) and mo>=wk; '(label,": param monthly must be a whole number, not below weekly (",string[wk],")")];
@@ -190,7 +190,7 @@
     own:`offset_share;
     given:$[99h=type p; p; ()!()];
     share:$[own in key given; given own; 1e-5];
-    .qf.mkt.vol_positive[`kalman_fit;enlist[own]!enlist share;own];
+    .qf.util.param_positive[`vol;`kalman_fit;enlist[own]!enlist share;own];
     rest:$[99h=type p; (key[p] except own)#p; p];
     qr:.qf.mkt.vol_fit_input[`kalman;history;rest;100];
     q:qr 0;

@@ -42,8 +42,9 @@ basket) throws, naming it, **whatever the window's length**.
 
 1. the window's columns and the parameter names and types (`vol_params`);
 2. every parameter's value: the return clock's (`vol_clock_params`), then the
-   measure's own through `vol_positive`, `vol_span`, `vol_at_least`, `vol_whole`
-   and `vol_choice`; labels a parameter names are looked up in the window;
+   measure's own through the shared `.qf.util.param_positive`, `param_span`,
+   `param_at_least`, `param_whole` and `param_choice`; labels a parameter names
+   are looked up in the window;
 3. only then the null: a window below `min_obs`, a series too short;
 4. the value leaves through `vol_finish`: one atom, cast to float.
 

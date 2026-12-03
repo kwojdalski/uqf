@@ -35,3 +35,32 @@
 .qt.qf.util.schema.test_a_keyed_tables_key_columns_count_as_present:{[t]
     .qunit.assertEquals[.qf.util.require_cols[`f;`book;([sym:enlist `EURUSD] qty:enlist 1.0);`sym`qty];(::);
         "cols on a keyed table includes its key"]};
+
+/ The shared param checks (#3125): every message names the family and the measure the caller called.
+.qt.qf.util.schema.test_the_param_checks_refuse_by_family_measure_and_param_name:{[t]
+    q:`n`s`c`t!(0n;`a;`x;5);
+    .qunit.assertEquals[.qf.util.param_positive[`vol;`m;enlist[`n]!enlist 2;`n];2f;"a positive number, as a float"];
+    .qunit.assertThrows[{[q] .qf.util.param_positive[`vol;`m;q;`n]};q;"vol_m: param n must be a positive number (a null is refused)";"a null"];
+    .qunit.assertThrows[{[q] .qf.util.param_positive[`vol;`m;q;`s]};q;"vol_m: param s must be a positive number (a null is refused)";"a symbol"];
+    .qunit.assertThrows[{[q] .qf.util.param_at_least[`vol;`m;q;`t;6]};q;"vol_m: param t must be at least 6";"below the least"];
+    .qunit.assertThrows[{[q] .qf.util.param_at_least[`vol;`m;q;`n;1]};q;"vol_m: param n must be at least 1";"a null is below every least"];
+    .qunit.assertThrows[{[q] .qf.util.param_whole[`vol;`m;enlist[`h]!enlist 1.5;`h;1]};q;"vol_m: param h must be a whole number, at least 1";"a fraction"];
+    .qunit.assertEquals[.qf.util.param_whole[`vol;`m;enlist[`h]!enlist 3f;`h;1];3f;"an integral float is whole"];
+    .qunit.assertThrows[{[q] .qf.util.param_span[`vol;`m;q;`t]};q;"vol_m: param t must be a positive timespan";"a number is not a timespan"];
+    .qunit.assertThrows[{[q] .qf.util.param_choice[`vol;`m;q;`c;`a`b]};q;"vol_m: param c must be one of a, b";"outside the closed list"];
+    .qunit.assertEquals[.qf.util.param_choice[`vol;`m;q;`s;`a`b];`a;"inside it"];
+    .qunit.assertThrows[{[q] .qf.util.param_choice[`bench;`m;q;`n;`a`b]};q;"bench_m: param n must be one of a, b";"a null is in no closed list, and the family prefix is the caller's"];
+    .qunit.assertThrows[{[q] .qf.util.param_choice[`vol;`m;enlist[`c]!enlist `a`b;`c;`a`b]};q;"vol_m: param c must be one of a, b";"a list of symbols is not one symbol"];
+    .qunit.assertThrows[{[q] .qf.util.param_span[`bench;`m;enlist[`t]!enlist 0D;`t]};q;"bench_m: param t must be a positive timespan";"zero is not positive"];
+    .qunit.assertEquals[.qf.util.param_positive[`bench;`m;enlist[`n]!enlist 3;`n];3f;"a benchmark's positive param is a float too"]};
+
+/ The type rule of a family whose params are scalars: a numeric default takes any numeric atom, a typed atom default
+/ only its own type, and a default that is not an atom anything, so the measure refuses it in its own words.
+.qt.qf.util.schema.test_param_type_ok_matches_the_type_of_the_default:{[t]
+    .qunit.assertTrue[.qf.util.param_type_ok[0n;5];"a long for a float default"];
+    .qunit.assertFalse[.qf.util.param_type_ok[0n;1 2f];"a vector is not a numeric atom"];
+    .qunit.assertFalse[.qf.util.param_type_ok[0D00:00:01;1f];"a number is not a timespan"];
+    .qunit.assertFalse[.qf.util.param_type_ok[`a;`a`b];"a symbol list is not a symbol"];
+    .qunit.assertTrue[.qf.util.param_type_ok[`a;`b];"a symbol for a symbol"];
+    .qunit.assertTrue[.qf.util.param_type_ok[()!();1 2f];"a dictionary default takes anything"];
+    .qunit.assertTrue[.qf.util.param_type_ok[();`x];"a general-list default takes anything"]};

@@ -226,7 +226,7 @@
 / @throws error when horizon is not a whole number of at least 1
 / @private
 .qf.mkt.vol_check_horizon:{[name;q]
-    .qf.mkt.vol_whole[name;q;`horizon;1];
+    .qf.util.param_whole[`vol;name;q;`horizon;1];
     1b};
 
 / The scale a conditional-variance measure answers on, and the horizon that goes with it: `forecast (the default) is the volatility of the
@@ -238,7 +238,7 @@
 / @throws error when scale is not forecast or window, when the horizon is not a whole number of at least 1, or when it is not 1 under window
 / @private
 .qf.mkt.vol_check_scale:{[name;q]
-    sc:.qf.mkt.vol_choice[name;q;`scale;`forecast`window];
+    sc:.qf.util.param_choice[`vol;name;q;`scale;`forecast`window];
     if[sc=`window; if[not 1=q`horizon; '("vol_",string[name],": param horizon applies to scale forecast only - under scale window it must be left at 1")]; :1b];
     .qf.mkt.vol_check_horizon[name;q]};
 
@@ -325,7 +325,7 @@
 / @eg .qf.mkt.vol_ewma[([] time:2026.09.17D10:00:00+1000000000*til 4;mid:100f*exp 0 0.002 -0.002 -0.001);enlist[`halflife]!enlist 1f]  -> 0.002390457
 .qf.mkt.vol_ewma:{[w;p]
     .qf.mkt.vol_model_run[`ewma;w;p;{[q]
-        .qf.mkt.vol_positive[`ewma;q;`halflife];
+        .qf.util.param_positive[`vol;`ewma;q;`halflife];
         .qf.mkt.vol_check_scale[`ewma;q]};{[r;q]
         lambda:0.5 xexp 1f%`float$q`halflife;
         if[`window=q`scale;

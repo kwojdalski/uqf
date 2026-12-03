@@ -1515,6 +1515,10 @@ qetl.variant,run,function,6,h targets read_from skew names max_age
 qetl.variant,slice,function,1,books
 qetl.venue,closed,dict,,
 qetl.venue,in_market,function,2,market venues
+qetl.venue,ladder_kinds,value,,
+qetl.venue,ladder_markets,dict,,
+qetl.venue,ladder_of,function,2,markets sources
+qetl.venue,ladder_sources,dict,,
 qetl.venue,market_of,function,1,venues
 qetl.venue,markets,value,,
 qetl.venue,open,value,,
@@ -1754,6 +1758,9 @@ qf.mkt,large_trade_volume_share,function,2,tape q
 qf.mkt,leg_book_as_of,function,3,quotes sym as_of
 qf.mkt,leg_inverts,function,2,leg cross_sym
 qf.mkt,level_ok,function,2,price size
+qf.mkt,lob_kinds,value,,
+qf.mkt,lob_ladder,function,4,side prices sizes kind
+qf.mkt,lob_sweep,function,2,ladder q
 qf.mkt,lookup,function,3,refs events spec
 qf.mkt,max_clock_lead,value,,
 qf.mkt,microprice,function,4,bid_prices bid_sizes ask_prices ask_sizes
@@ -1804,14 +1811,12 @@ qf.mkt,venue_tops,function,1,x
 qf.mkt,vol_abs_autocorr,function,2,w p
 qf.mkt,vol_amihud,function,2,w p
 qf.mkt,vol_annualise,function,3,x window year
-qf.mkt,vol_at_least,function,4,name q k least
 qf.mkt,vol_atr,function,2,w p
 qf.mkt,vol_bars,function,2,w width
 qf.mkt,vol_basket_vol,function,2,w p
 qf.mkt,vol_beta_residual,function,2,w p
 qf.mkt,vol_bipower,function,2,w p
 qf.mkt,vol_book,function,2,x tcol
-qf.mkt,vol_choice,function,4,name q k allowed
 qf.mkt,vol_clock_defaults,dict,,
 qf.mkt,vol_clock_params,function,3,name q clock
 qf.mkt,vol_columns,value,,
@@ -1855,7 +1860,6 @@ qf.mkt,vol_ofi_var,function,2,w p
 qf.mkt,vol_params,function,3,name w p
 qf.mkt,vol_parkinson,function,2,w p
 qf.mkt,vol_pi,value,,
-qf.mkt,vol_positive,function,3,name q k
 qf.mkt,vol_preavg,function,2,w p
 qf.mkt,vol_quarticity,function,2,w p
 qf.mkt,vol_quoted_spread,function,2,w p
@@ -1871,7 +1875,6 @@ qf.mkt,vol_rv,function,2,w p
 qf.mkt,vol_semivar_down,function,2,w p
 qf.mkt,vol_semivar_up,function,2,w p
 qf.mkt,vol_signature,function,2,w p
-qf.mkt,vol_span,function,3,name q k
 qf.mkt,vol_spread_vol,function,2,w p
 qf.mkt,vol_tick_balance,function,2,w p
 qf.mkt,vol_tick_intensity,function,2,w p
@@ -1887,7 +1890,6 @@ qf.mkt,vol_venue_crossing,function,2,w p
 qf.mkt,vol_venue_dispersion,function,2,w p
 qf.mkt,vol_volume_rv,function,2,w p
 qf.mkt,vol_volvol,function,2,w p
-qf.mkt,vol_whole,function,4,name q k least
 qf.mkt,vol_yang_zhang,function,2,w p
 qf.mkt,volume_buckets,function,2,tape bucket_volume
 qf.mkt,vpin,function,3,tape bucket_volume n_buckets
@@ -2018,6 +2020,12 @@ qf.util,full,function,1,v
 qf.util,functional,function,1,
 qf.util,is_namespace,function,1,v
 qf.util,owned,function,1,
+qf.util,param_at_least,function,5,family name q k least
+qf.util,param_choice,function,5,family name q k allowed
+qf.util,param_positive,function,4,family name q k
+qf.util,param_span,function,4,family name q k
+qf.util,param_type_ok,function,2,declared supplied
+qf.util,param_whole,function,5,family name q k least
 qf.util,prefix,value,,
 qf.util,profile,function,3,time_cols null_cols rules
 qf.util,quoted,function,1,s
@@ -3461,7 +3469,6 @@ qpipe.transform.book_liquidity,example_books,function,1,
 qpipe.transform.book_liquidity,from_levels,function,1,x
 qpipe.transform.book_liquidity,from_market_data,function,1,x
 qpipe.transform.book_liquidity,full_amount_categories,value,,
-qpipe.transform.book_liquidity,full_amount_sources,value,,
 qpipe.transform.book_liquidity,lateness,value,,
 qpipe.transform.book_liquidity,level_shape,table,,
 qpipe.transform.book_liquidity,market_data_shape,table,,
