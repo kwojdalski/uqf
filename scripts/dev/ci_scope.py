@@ -56,8 +56,8 @@ mode: "Docs links" and "PeachQ Python tests" are left to master and the
 nightly run (ON_MASTER), whatever the change reaches. Its hooks already ran
 the reached Python tests at push; the suites cost minutes on every pull
 request and found little those had not. "PeachQ q tests" runs on a pull
-request its change reaches (#3132): with no KDB-X attestation, it is the q
-suite's merge gate. What a pull request runs: the author check, "Hooks and
+request its change reaches (#3132): it is the q suite's merge gate. What a
+pull request runs: the author check, "Hooks and
 static gates" (which run the generator checks, the bundle load and the docs'
 q blocks on PeachQ), "PeachQ q tests" for a change it reaches and, for a web/
 change, "Browser application". Label it `ci:full` to run everything.

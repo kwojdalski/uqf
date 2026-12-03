@@ -18,7 +18,7 @@ src/etl/generated/plant_schema.json and docs/diagrams/*.svg.
               `regenerate-merged`): after the merge or rebase completes, it runs
               derive.py for each target a recorded path belongs to and leaves
               the result in the working tree, to commit. A target that cannot
-              run here (contract-surface and q-facts need KDB-X, diagrams the
+              run here (contract-surface and q-facts need a q, diagrams the
               pinned d2) is named with the command to run.
   install     registers the driver in this clone's git config. git reads merge
               drivers only from config, never from the tree, so each clone

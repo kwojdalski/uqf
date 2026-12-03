@@ -308,7 +308,7 @@ repos:
       # the hook rewrites the file and fails the commit, so you `git add` and
       # commit again with the regenerated artifact in the same change.
       #
-      # NOT the third one. contract_surface needs KDB-X to load the whole q
+      # NOT the third one. contract_surface needs a q to load the whole q
       # tree, so it is CHECKED rather than regenerated, and lives with the
       # other interpreter-bound hooks below.
       #

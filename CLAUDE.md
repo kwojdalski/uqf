@@ -68,26 +68,31 @@ spelling, fix it. For a public name, that is a rename with its call sites.
 
 ## Each check runs in one place
 
-Hooks are targeted; a pull request's CI runs the gates and attestation, and
-master and the nightly run run the full suites (#1879, #2167). A commit runs
-only the fast set - format, lint, static gates, the generated-file checks - and
-takes seconds. A push runs the test suites (#1965): `python-tests` only the
-Python tests the push reaches, `q-tests` and `q-coverage` only the q suites the
-branch reaches, and `peachq-push` the q test files the branch adds or changes on
-PeachQ - plus `test_docstring_examples.q` when an `@eg` line changes (#1978) -
-with `tests/q/peachq_known_gaps.txt` expected. That last is an early catch, not
-a second home: CI's PeachQ job still runs the whole suite and decides. A pull
-request's CI runs the author check, every hook and static gate, the KDB-X
-attestation check and, for a `web/` change, the browser application; the whole
-Python suite, the whole q suite on PeachQ and the docs render (with the docs' q
-blocks on PeachQ) run on every push to master and nightly
+Hooks are targeted; a pull request's CI runs the gates and the q suite on
+PeachQ, and master and the nightly run run the full suites (#1879, #2167). A
+commit runs only the fast set - format, lint, static gates, the generated-file
+checks - and takes seconds. A push runs the test suites (#1965): `python-tests`
+only the Python tests the push reaches, `q-tests` and `q-coverage` only the q
+suites the branch reaches, and `peachq-push` the q test files the branch adds or
+changes on PeachQ - plus `test_docstring_examples.q` when an `@eg` line changes
+(#1978) - with `tests/q/peachq_known_gaps.txt` expected. That last is an early
+catch, not a second home: CI's PeachQ job still runs the whole suite and
+decides. A pull request's CI runs the author check, every hook and static gate
+(the generator checks, the bundle load and the docs' q blocks on PeachQ), the
+whole q suite on PeachQ when the change reaches it and, for a `web/` change, the
+browser application; that is the merge gate (#3132). The whole Python suite and
+the docs render run on every push to master and nightly
 (`scripts/dev/ci_scope.py`), so a regression they catch surfaces on master
 within a run. That is a switch, not a removal: the repository variable
 `CI_PR_TESTS` (Settings -> Secrets and variables -> Actions -> Variables) unset
 or `lean` is the above, and `CI_PR_TESTS=full` has every pull request run each
 test group its change reaches again, as before #2167; tag
-`ci/full-pr-tests-baseline` is master's `ci.yml` from before the change. Full
-mode is one switch away: `UQF_HOOKS_FULL=1 git commit` or `git push`, or
+`ci/full-pr-tests-baseline` is master's `ci.yml` from before the change. The
+KDB-X-only checks - the KDB-X half of the docs' q blocks, the documented and
+worked examples, and the coverage gate - run in the local hooks on a machine
+with KDB-X, and `scripts/dev/master_coverage.py` runs the whole coverage gate on
+master's tip after each `ship.sh` merge. Full mode is one switch away:
+`UQF_HOOKS_FULL=1 git commit` or `git push`, or
 `python3 scripts/dev/hooks_full.py --all` for both stages without either
 (`UQF_Q_TESTS_FULL=1` still runs the whole q suite alone); in CI, the `ci:full`
 PR label, `gh workflow run ci.yml --ref <branch> -f full=true`, every push to
@@ -133,33 +138,9 @@ in the main checkout.
 4. When done: push the branch, open a PR, `/release <number>`, then
    `git worktree remove .claude/worktrees/issue-<number>`.
 
-   If the PR touches q (a `.q` file, `tests/q/`, a generator or what it
-   generates, any `.py`) and you have KDB-X, run
-   `uv run python scripts/dev/kdbx_attestation.py attest` after the LAST rebase
-   and push again. Hosted CI cannot run the KDB-X gates (q-tests, q-coverage,
-   q-docs, contract-surface, q-facts). This runs only the ones whose `files:`
-   scope the branch's diff from `origin/master` touches - each over the whole
-   tree - and records a `KDB-X-gates: <tree> hooks=<ids>` trailer, with
-   `q-tests=` and `q-coverage=` each a digest of the subset the change reaches
-   or `all`; `--all` runs every hook, and a branch that needs none records
-   nothing. A Python-only change needs only contract-surface, plus q-facts where
-   it touches what q-facts generates - seconds, not the q suite; a `.q` change
-   needs all of them; a doc needs q-docs only if it has a `q-example:` block.
-   CI's "KDB-X attestation" check works out the same set from the PR's merge
-   base and fails the PR unless its head tree carries trailers covering every
-   hook in it (#1014, #1543); a trailer without `hooks=` counts as all of them.
-   A rebase changes the tree, so it needs a fresh run. A head behind master
-   still passes while master's commits since the merge base touch no judged
-   path; the check names the path when one does, and only then must master be
-   merged in and the tree attested again (#1687). The only way past it is the
-   `kdbx-attestation-override` PR label, for a change no KDB-X run can judge
-   (docs-only, no KDB-X available): the check then passes with a warning that
-   names the label, so the override stays on the record.
-
    `scripts/dev/ship.sh <pr> issue-<number>` does the rest once a PR may merge:
-   it attests only when the check needs it, merges master in only for a conflict
-   or a judged change on master, waits for "Repository checks" to pass, and
-   merges, then starts the whole-suite coverage run on master.
+   it merges master in only for a conflict, waits for "Repository checks" to
+   pass, and merges, then starts the whole-suite coverage run on master.
 
 Only triage without edits (reading code, commenting, labelling) may stay in the
 main checkout.

@@ -9,7 +9,7 @@ page and the file disagree, the file wins.
   |                  | KDB-X                                                                                                                                        | PeachQ                                                                                                                                                                  |
   | ---              | ---                                                                                                                                          | ---                                                                                                                                                                     |
   | What it is       | KX's licensed q (`.z.K` 5, build 2026.07.23 on the maintainer's Mac)                                                                         | an MIT-licensed q reimplementation (`scripts/peachq/resolve.py:4-9`)                                                                                                    |
-  | Role             | what everything is verified against; the attestation runs on it                                                                              | CI's interpreter: master and nightly run the whole q suite on it                                                                                                        |
+  | Role             | what everything is verified against; the `# kdbx-only` hooks run on it, locally                                                              | CI's interpreter and the merge gate: the q suite, the generator checks, the bundle load and the docs' q blocks                                                          |
   | How it is chosen | `$QCMD`, else `q` on PATH; there is **no** `~/.kx/bin/q` fallback (`python/uqs/src/uqs/interpreter.py:46-53,158-168`; README "Requirements") | `--peachq PATH`, else `$QCMD` if it identifies as PeachQ, else the pinned build (`interpreter.py:285-300`, `conftest.py:331-346`)                                       |
   | Pin              | -                                                                                                                                            | `scripts/peachq/pin.json` (repo, commit, make target, per-platform flags); `UQF_PEACHQ_COMMIT=<40-hex>` overrides; built into `${XDG_CACHE_HOME:-~/.cache}/uqf/peachq/` |
   | Known gaps       | -                                                                                                                                            | `tests/q/peachq_known_gaps.txt` (q) and `python/peachq_known_gaps.txt` (pytest node ids)                                                                                |
@@ -19,9 +19,9 @@ page and the file disagree, the file wins.
 - **`UQF_PEACHQ` is no longer read; it is refused.** It sits in `REMOVED_ENV`
   (`interpreter.py:59-73`, mirrored in `scripts/peachq/resolve.py:72-80`). The
   root `conftest.py` raises a `pytest.UsageError` when it is set
-  (`conftest.py:202-208`), and `kdbx_attestation.py` refuses it too. Unset it
-  (`env -u UQF_PEACHQ ...`) if your shell exports it. `UQF_Q_IMPL` is refused
-  the same way. Only `UQF_PEACHQ_COMMIT` and `UQF_PEACHQ_STACK_TEST` are live.
+  (`conftest.py:202-208`). Unset it (`env -u UQF_PEACHQ ...`) if your shell
+  exports it. `UQF_Q_IMPL` is refused the same way. Only `UQF_PEACHQ_COMMIT` and
+  `UQF_PEACHQ_STACK_TEST` are live.
 - **Nested `\d` contexts.** kdb+ 4.0 cannot load `\d .a.b`; KDB-X can, and so
   can PeachQ since v0.92 (`interpreter.py:83-90`). The tree still keeps every
   `\d` to one level everywhere it is checked (`src`, `scripts`, `sidecars`,
@@ -289,9 +289,11 @@ source, then regenerate in the same commit; never hand-edit an output.
 
 `default_install_hook_types: [pre-commit, pre-push, post-merge, post-rewrite]`.
 Install all four with `pre-commit install` (`./install.sh --dev`). A hook that
-needs q carries `# kdbx-only` on the line under its `- id:`; that tag is the one
-list (`check.py hook-scopes --kdbx-only` prints it:
-`q-tests,q-docs,contract-surface,q-facts,plant-schema,compression-config,bundle-load,q-coverage`).
+needs KDB-X, which PeachQ cannot stand in for, carries `# kdbx-only` on the line
+under its `- id:`; that tag is the one list (`check.py hook-scopes --kdbx-only`
+prints it: `q-tests,q-docs,q-coverage`). The other hooks that need a q
+(`contract-surface`, `q-facts`, `plant-schema`, `compression-config`,
+`bundle-load`) run on KDB-X or PeachQ, and CI runs them on PeachQ (#3132).
 `bundle-load` installs each `sidecars/` bundle into a copy and loads the tree
 there, running no test (`scripts/dev/bundle_suite.py --load`, seconds), on a
 change to `src/etl/`, a bundle or the installer (#3025).
@@ -316,11 +318,8 @@ KDB-X), `no-commit-to-branch` (refuses master/main) and
   change).
 - `q-tests` (kdbx-only) - `scripts/dev/q_test_impact.py --hook` picks ALL, NONE
   or `-files ...` from the qlinter dependency graph, then runs the suite plus
-  the documented and worked examples. Skipped when the pushed commit's tree is
-  attested for it (`kdbx_attestation.py push-skip`): attest, then push, runs the
-  q suites once.
-- `q-coverage` (kdbx-only) - the coverage gate over the same reach; skipped the
-  same way.
+  the documented and worked examples.
+- `q-coverage` (kdbx-only) - the coverage gate over the same reach.
 - `peachq-push` - changed `tests/q` files and each changed module's namesake
   suite on PeachQ, held to the gaps file. `SKIP=peachq-push git push` is the one
   documented skip.
@@ -335,54 +334,40 @@ suite alone. Don't use it unless asked: it is the whole suite.
 your own initiative: skipping a hook broken on master is the user's decision -
 stop and report a hook you cannot pass.
 
-## 8. KDB-X attestation
+## 8. The merge gate and the KDB-X-only hooks
 
-Hosted CI has no KDB-X licence (`scripts/dev/kdbx_attestation.py:101-107`), so
-the seven kdbx-only hooks cannot run there. The developer runs them and records
-the result in the branch:
+Hosted CI has no KDB-X licence, so its PeachQ lanes are the merge gate (#3132):
+"Hooks and static gates" runs every hook on PeachQ except the `# kdbx-only`
+ones, plus the docs' q blocks on PeachQ, on every pull request; "PeachQ q tests"
+runs the whole q suite on PeachQ, held to `tests/q/peachq_known_gaps.txt`, when
+the change reaches it.
 
-```bash
-uv run python scripts/dev/kdbx_attestation.py attest          # after the LAST rebase, on a clean tree
-uv run python scripts/dev/kdbx_attestation.py attest --all    # every kdbx-only hook
-uv run python scripts/dev/kdbx_attestation.py check BASE HEAD # what CI runs (no q)
-```
-
-- `attest` runs only the hooks whose `files:` scope the diff from
-  `origin/master` touches, each over the whole tree; refuses a dirty tree
-  (untracked files included) and a non-KDB-X q; runs `q-coverage` first and lets
-  `q-tests` take its verdict from it. It records an empty commit with the
-  trailer
-  `KDB-X-gates: <tree> hooks=<ids> q-tests=<digest|all> q-coverage=<digest|all>`.
-  A branch that needs no hook records nothing.
-- A rebase changes the tree, so it needs a fresh attestation. A head behind
-  master still passes while master's commits since the merge base touch no
-  judged path (#1687).
-- CI's "KDB-X attestation" check (`.github/workflows/kdbx-attestation.yml`)
-  works out the same hook set and fails the PR unless the head tree carries a
-  trailer covering it. The only way past is the `kdbx-attestation-override` PR
-  label, which passes with a warning that names it.
-- `scripts/dev/ship.sh <pr> issue-<n>` attests only when the check needs it,
-  merges master in only on a conflict or a judged change, waits for "Repository
-  checks" and merges. It is the merge queue's tool; an agent does not run it,
-  merge, or attest unless the user asks.
-- `CLAUDE.md` lists five KDB-X gates; the tagged set is eight (it also has
-  `plant-schema`, `compression-config` and `bundle-load`).
-  `scripts/dev/attest_kdbx.py`, named in older checkouts' `CLAUDE.md`, no longer
-  exists.
+- What only KDB-X runs, in your local hooks: `q-docs` (the docs' q blocks on
+  KDB-X), the documented `@eg` examples and the worked examples (in `q-tests`;
+  `tests/q/run_examples.q` has problems on PeachQ and no gap list), and
+  `q-coverage` (its baseline, `tests/q/coverage_baseline.txt`, is KDB-X's; the
+  PeachQ known gaps would leave functions unentered). Run them when you have
+  KDB-X.
+- `scripts/dev/master_coverage.py` runs the whole coverage gate, and takes the
+  whole suite's q-unit verdict from the same run, on master's tip;
+  `scripts/dev/ship.sh` starts it after each merge and prints its last verdict
+  (`--status`) before each ship.
+- `scripts/dev/ship.sh <pr> issue-<n>` merges master in only on a conflict,
+  waits for "Repository checks" and merges. It is the merge queue's tool; an
+  agent does not run it or merge unless the user asks.
 
 ## 9. CI - `.github/workflows/`
 
-  | Workflow               | Does                                                                                                                                                                                                                                                                                                                                                     |
-  | ---                    | ---                                                                                                                                                                                                                                                                                                                                                      |
-  | `ci.yml`               | `author` (fails a PR not by `kwojdalski`); `scope` (`scripts/dev/ci_scope.py`); `checks` ("Hooks and static gates": `pre-commit run --all-files`, skipping the kdbx-only hooks with no q); `peachq-q` (whole q suite on PeachQ); `peachq-python` (4 shards); `doc-links` (Quarto render, q-api on PeachQ); `web`; `repository-checks` (the required job) |
-  | `kdbx-attestation.yml` | the attestation check, on PR open/sync/label                                                                                                                                                                                                                                                                                                             |
-  | `docs.yml`             | publishes the site rendered by a green master run                                                                                                                                                                                                                                                                                                        |
-  | `release.yml`          | on `v*` tags: the plain and the `--q-version 4.0` artifacts                                                                                                                                                                                                                                                                                              |
+  | Workflow               | Does                                                                                                                                                                                                                                                                                                                                                                                                    |
+  | ---                    | ---                                                                                                                                                                                                                                                                                                                                                                                                     |
+  | `ci.yml`               | `author` (fails a PR not by `kwojdalski`); `scope` (`scripts/dev/ci_scope.py`); `checks` ("Hooks and static gates": `pre-commit run --all-files` with PeachQ as `QCMD`, skipping the kdbx-only hooks, then the docs' q blocks on PeachQ); `peachq-q` (whole q suite on PeachQ); `peachq-python` (4 shards); `doc-links` (Quarto render, q-api on PeachQ); `web`; `repository-checks` (the required job) |
+  | `docs.yml`             | publishes the site rendered by a green master run                                                                                                                                                                                                                                                                                                                                                       |
+  | `release.yml`          | on `v*` tags: the plain and the `--q-version 4.0` artifacts                                                                                                                                                                                                                                                                                                                                             |
 
-A PR runs lean by default: author, hooks and static gates, the attestation, and
-`web/` when touched; the whole Python suite, the whole q suite on PeachQ and the
-docs render run on every push to master and nightly. `CI_PR_TESTS=full` (a
-repository variable), the `ci:full` label or
+A PR runs lean by default: author, hooks and static gates, the whole q suite on
+PeachQ when the change reaches it, and `web/` when touched; the whole Python
+suite and the docs render run on every push to master and nightly.
+`CI_PR_TESTS=full` (a repository variable), the `ci:full` label or
 `gh workflow run ci.yml --ref <branch> -f full=true` gives a PR the full run.
 Only PRs authored by `kwojdalski` merge (`CONTRIBUTING.md`).
 
@@ -399,4 +384,4 @@ Only PRs authored by `kwojdalski` merge (`CONTRIBUTING.md`).
   | `doc_examples.py`                                                                                           | finds docs q blocks marked `<!-- q-example: run|transcript -->`                                    |
   | `odbc_rosetta.sh`                                                                                           | q ODBC on Apple silicon, through x86_64 Rosetta                                                    |
   | `make_databento_duckdb.py`, `make_fx_deals_duckdb.py`                                                       | local DuckDB fixtures for the ODBC sources                                                         |
-  | `merge_generated.py`, `hooks_full.py`, `checkout_guard.py`, `ci_scope.py`, `kdbx_attestation.py`, `ship.sh` | above                                                                                              |
+  | `merge_generated.py`, `hooks_full.py`, `checkout_guard.py`, `ci_scope.py`, `ship.sh`                        | above                                                                                              |
