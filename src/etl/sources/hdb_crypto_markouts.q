@@ -161,8 +161,18 @@
 / @eg key .qpipe.source.hdb_crypto_markouts.fixture[]  ->  `executions`market_data
 .qpipe.source.hdb_crypto_markouts.fixture:{[] `executions`market_data!(.qpipe.source.hdb_crypto_markouts.raw_executions[];.qpipe.source.hdb_crypto_markouts.raw_market_data[])}
 
+/ How much more than its window a read of this source reaches: the reference lookback before the window
+/ (the spec's max_age plus the furthest look-back horizon) plus the horizon reach after it. What
+/ `-max_read_span` adds to a window's width.
+/ @return a timespan
+/ @eg .qpipe.source.hdb_crypto_markouts.read_margin[] >= 0D  ->  1b
+.qpipe.source.hdb_crypto_markouts.read_margin:{[]
+    spec:.qpipe.transform.crypto_markout_outputs.job_spec;
+    lb:.qetl.source.reference_lookback[.qpipe.source.hdb_crypto_markouts.source_name;spec`max_age;.qpipe.transform.crypto_markout_outputs.lookback[]];
+    lb+.qpipe.transform.markout_core.reach spec}
+
 .qetl.source.define[.qpipe.source.hdb_crypto_markouts.source_name;
-    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`supporting`reference_read`complete_through`ready!
-    (.qpipe.source.hdb_crypto_markouts.source_name;`executions;.qpipe.source.hdb_crypto_markouts.time_column;.qpipe.source.hdb_crypto_markouts.row_key;.qpipe.source.hdb_crypto_markouts.columns;.qpipe.source.hdb_crypto_markouts.types;.qpipe.source.hdb_crypto_markouts.query;.qpipe.source.hdb_crypto_markouts.fixture;.qpipe.source.hdb_crypto_markouts.tz;.qpipe.source.hdb_crypto_markouts.supporting;.qpipe.source.hdb_crypto_markouts.reference_read;.qpipe.source.hdb_crypto_markouts.complete_through;.qpipe.source.hdb_crypto_markouts.ready)];
+    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`supporting`reference_read`complete_through`ready`read_margin!
+    (.qpipe.source.hdb_crypto_markouts.source_name;`executions;.qpipe.source.hdb_crypto_markouts.time_column;.qpipe.source.hdb_crypto_markouts.row_key;.qpipe.source.hdb_crypto_markouts.columns;.qpipe.source.hdb_crypto_markouts.types;.qpipe.source.hdb_crypto_markouts.query;.qpipe.source.hdb_crypto_markouts.fixture;.qpipe.source.hdb_crypto_markouts.tz;.qpipe.source.hdb_crypto_markouts.supporting;.qpipe.source.hdb_crypto_markouts.reference_read;.qpipe.source.hdb_crypto_markouts.complete_through;.qpipe.source.hdb_crypto_markouts.ready;.qpipe.source.hdb_crypto_markouts.read_margin)];
 
 \d .

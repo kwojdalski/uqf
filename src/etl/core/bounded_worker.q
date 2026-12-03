@@ -721,7 +721,7 @@
 
     if[null run_spec`source_version;
         '"init: source_version must be set - coverage under one source release says nothing about another"];
-    .qetl.coverage.require_interval[run_spec`range_from;run_spec`range_to]; .qetl.job.bounded.runtime.require_aligned[worker;cfg;run_spec`range_from;run_spec`range_to];
+    .qetl.coverage.require_interval[run_spec`range_from;run_spec`range_to]; .qetl.job.bounded.runtime.require_aligned[worker;cfg;run_spec`range_from;run_spec`range_to]; .qetl.job.bounded.require_read_span[worker;cfg;run_spec];
 
     .qetl.job.bounded.state.register[worker;cfg`ns];
 

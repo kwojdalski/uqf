@@ -196,6 +196,37 @@ def test_on_conflict_reaches_the_process_as_a_flag():
     assert flags[-2:] == ["-on_conflict", "replace"]
 
 
+def test_max_read_span_reaches_the_process_as_a_q_timespan_flag():
+    flags = backfill.backfill_flags(
+        "demo_deals_backfill", "v1", FROM, TO, max_read_span="0D12:00:00"
+    )
+    assert flags[flags.index("-max_read_span") + 1] == "0D12:00:00"
+    assert "-max_read_span" not in backfill.backfill_flags("demo_deals_backfill", "v1", FROM, TO)
+
+
+def test_the_cli_turns_a_duration_into_the_q_timespan_the_worker_reads(monkeypatch):
+    seen = {}
+
+    def fake(*args, **kwargs):
+        seen.update(kwargs)
+        return type("Completed", (), {"returncode": 0})()
+
+    monkeypatch.setattr(backfill, "start", fake)
+    argv = ["job", "backfill", "demo_deals_backfill", "--source-version", "v2"]
+    argv += ["--from", "2026-09-13", "--to", "2026-09-15", "--max-read-span", "36h"]
+    result = runner.invoke(cli.app, argv)
+    assert result.exit_code == 0, result.output
+    assert seen["max_read_span"] == "1D12:00:00"
+
+
+def test_max_read_span_is_refused_with_an_attachment(log_text):
+    argv = ["job", "backfill", "demo_deals_backfill", "--attachment", "x", "--source-version", "v1"]
+    argv += ["--from", "2026-09-13", "--to", "2026-09-15", "--max-read-span", "1h"]
+    result = runner.invoke(cli.app, argv)
+    assert result.exit_code != 0
+    assert "--max-read-span is for a backfill run in this stack" in log_text() + result.output
+
+
 def test_no_on_conflict_leaves_the_worker_its_own():
     assert "-on_conflict" not in backfill.backfill_flags("demo_deals_backfill", "v1", FROM, TO)
 

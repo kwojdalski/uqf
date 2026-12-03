@@ -83,6 +83,34 @@
         '"backfill: missing -version - ",string[worker]," declares no default source_version, so a run must say which release of the source it records coverage under"];
     dv}
 
+/ What one window of a worker reads, at most: the widest window the run cuts (the worker's
+/ width, or the whole range when that is narrower) plus its source's read_margin - the
+/ reference lookback before it and the horizon reach after it.
+/ @param cfg the worker's declaration
+/ @param range_from inclusive lower bound of the run
+/ @param range_to exclusive upper bound of the run
+/ @return a timespan
+/ @eg .qetl.job.bounded.read_span[.qetl.job.bounded.def `demo_deals_backfill;2026.09.13D00:00;2026.09.14D00:00]  ->  0D01:00:00.000000000
+.qetl.job.bounded.read_span:{[cfg;range_from;range_to] ((cfg`width)&range_to-range_from)+.qetl.source.read_margin cfg`source}
+
+/ Refuse a run whose window would read more than -max_read_span allows. Never clips: a window
+/ narrowed to fit would be a different run, covered under the same name.
+/ @param worker the worker's name
+/ @param cfg the worker's declaration
+/ @param run_spec the run specification; max_read_span is optional in it
+/ @return the run_spec
+/ @throws error stating the span, its parts and the cap
+/ @eg .qetl.job.bounded.require_read_span[`demo_deals_backfill;.qetl.job.bounded.def `demo_deals_backfill;`range_from`range_to!(2026.09.13D00:00;2026.09.14D00:00)]  ->  `range_from`range_to!(2026.09.13D00:00:00.000000000;2026.09.14D00:00:00.000000000)
+.qetl.job.bounded.require_read_span:{[worker;cfg;run_spec]
+    if[not `max_read_span in key run_spec; :run_spec];
+    cap:run_spec`max_read_span;
+    span:.qetl.job.bounded.read_span[cfg;run_spec`range_from;run_spec`range_to];
+    if[span>cap;
+        '"max_read_span: ",string[worker],"'s widest window reads ",string[span]," (the window ",string[(cfg`width)&run_spec[`range_to]-run_spec`range_from],
+         " plus the source's read margin ",string[.qetl.source.read_margin cfg`source],"), over -max_read_span ",string[cap],
+         " - not clipped: narrow the range or the worker's width, or raise the cap"];
+    run_spec}
+
 / The worker and run specification a command line names, parsed and typed.
 / An empty or reversed range is refused here, before anything is started,
 / rather than at the worker's own validation after init.
@@ -97,5 +125,18 @@
     if[null to_ts;   '"backfill: -to is not a timestamp: ",f`to];
     if[to_ts<=from_ts; '"backfill: -from is not before -to"];
     worker:`$f`worker;
-    `worker`spec!(worker;
-        `source_version`range_from`range_to!(.qetl.job.bounded.version_from_flags[opts;worker];from_ts;to_ts))}
+    spec:`source_version`range_from`range_to!(.qetl.job.bounded.version_from_flags[opts;worker];from_ts;to_ts);
+    `worker`spec!(worker;spec,.qetl.job.bounded.max_read_span_from_flags opts)}
+
+/ The -max_read_span flag as a spec entry: the cap on what one window may read, a q timespan
+/ (`0D12:00:00`). Absent when not given; given with no value, or not a timespan, is refused.
+/ @param opts the parsed command line, as .Q.opt returns it
+/ @return `max_read_span!enlist the cap, or an empty dict
+/ @throws error when -max_read_span has no value, is not a timespan, or is not positive
+/ @eg .qetl.job.bounded.max_read_span_from_flags .Q.opt ("-max_read_span";"0D12:00:00")  ->  (enlist `max_read_span)!enlist 0D12:00:00.000000000
+.qetl.job.bounded.max_read_span_from_flags:{[opts]
+    if[not `max_read_span in key opts; :()!()];
+    t:$[count opts`max_read_span; "N"$first opts`max_read_span; 0Nn];
+    if[(null t) or t<=0D;
+        '"backfill: -max_read_span must be a positive q timespan such as 0D12:00:00, got ",$[count opts`max_read_span; first opts`max_read_span; "nothing"]];
+    (enlist `max_read_span)!enlist t}

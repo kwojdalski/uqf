@@ -11,7 +11,7 @@ from typing import Annotated
 
 import typer
 
-from uqs.cli.common.vocabulary import duration
+from uqs.cli.common.vocabulary import duration, q_timespan
 from uqs.timerange import BOUND_FORMS, DAY_FORMS
 
 #: A time range, the one way every command takes it (#1735): --from/--to,
@@ -38,6 +38,19 @@ LastOpt = Annotated[
     duration(
         "--last",
         help="Up to now, a DURATION - the same as --from now-DURATION --to now",
+    ),
+]
+
+#: A cap on what one window of a bounded run reads: the window, the source's
+#: reference lookback and the horizon reach together. A window over it is
+#: refused, never clipped.
+MaxReadSpanOpt = Annotated[
+    str | None,
+    q_timespan(
+        "--max-read-span",
+        help="Refuse the run when its widest window would read more than this DURATION: the "
+        "window plus the source's reference lookback and horizon reach. Never clips the "
+        "window - narrow the range or raise the cap. For a smoke run's size",
     ),
 ]
 

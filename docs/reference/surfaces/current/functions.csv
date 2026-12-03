@@ -360,6 +360,7 @@ qetl.job.bounded,inherited_methods,value,,
 qetl.job.bounded,init,function,2,worker run_spec
 qetl.job.bounded,init_body,function,2,worker run_spec
 qetl.job.bounded,initial_state,dict,,
+qetl.job.bounded,max_read_span_from_flags,function,1,opts
 qetl.job.bounded,namespace,function,1,worker
 qetl.job.bounded,no_failures,function,1,
 qetl.job.bounded,on_conflict,function,1,worker
@@ -375,11 +376,13 @@ qetl.job.bounded,process_worker,value,,
 qetl.job.bounded,publish,function,2,worker batch
 qetl.job.bounded,publish_last_batch,function,2,worker unused
 qetl.job.bounded,read_instrument_column,function,1,d
+qetl.job.bounded,read_span,function,3,cfg range_from range_to
 qetl.job.bounded,read_time_column,function,1,d
 qetl.job.bounded,require_flags,function,1,opts
 qetl.job.bounded,require_hooks,function,2,worker given
 qetl.job.bounded,require_outputs,function,2,worker given
 qetl.job.bounded,require_pin,function,2,worker given
+qetl.job.bounded,require_read_span,function,3,worker cfg run_spec
 qetl.job.bounded,require_version,function,2,who v
 qetl.job.bounded,required_cfg,value,,
 qetl.job.bounded,required_flags,value,,
@@ -1376,6 +1379,7 @@ qetl.source,mock_seed,function,1,cred
 qetl.source,optional_declarations,dict,,
 qetl.source,preflight,function,1,source
 qetl.source,primary,function,2,source fetched
+qetl.source,read_margin,function,1,source
 qetl.source,read_settings,function,1,path
 qetl.source,reference_lookback,function,3,source max_age horizon_lookback
 qetl.source,reference_read,function,1,source
@@ -3263,6 +3267,7 @@ qpipe.source.hdb_crypto_markouts,fixture,function,1,
 qpipe.source.hdb_crypto_markouts,query,function,3,h range_from range_to
 qpipe.source.hdb_crypto_markouts,raw_executions,function,1,
 qpipe.source.hdb_crypto_markouts,raw_market_data,function,1,
+qpipe.source.hdb_crypto_markouts,read_margin,function,1,
 qpipe.source.hdb_crypto_markouts,ready,function,3,batch range_from range_to
 qpipe.source.hdb_crypto_markouts,reference_read,dict,,
 qpipe.source.hdb_crypto_markouts,reference_symbols,function,2,spec rows
@@ -3278,6 +3283,7 @@ qpipe.source.hdb_crypto_trade_markouts,fixture,function,1,
 qpipe.source.hdb_crypto_trade_markouts,query,function,3,h range_from range_to
 qpipe.source.hdb_crypto_trade_markouts,raw_market_data,function,1,
 qpipe.source.hdb_crypto_trade_markouts,raw_trades,function,1,
+qpipe.source.hdb_crypto_trade_markouts,read_margin,function,1,
 qpipe.source.hdb_crypto_trade_markouts,ready,function,3,batch range_from range_to
 qpipe.source.hdb_crypto_trade_markouts,reference_read,dict,,
 qpipe.source.hdb_crypto_trade_markouts,reference_symbols,function,2,spec rows
@@ -3309,6 +3315,7 @@ qpipe.source.hdb_eq_markouts,fixture,function,1,
 qpipe.source.hdb_eq_markouts,query,function,3,h range_from range_to
 qpipe.source.hdb_eq_markouts,raw_executions,function,1,
 qpipe.source.hdb_eq_markouts,raw_market_data,function,1,
+qpipe.source.hdb_eq_markouts,read_margin,function,1,
 qpipe.source.hdb_eq_markouts,ready,function,3,batch range_from range_to
 qpipe.source.hdb_eq_markouts,reference_read,dict,,
 qpipe.source.hdb_eq_markouts,reference_symbols,function,2,spec rows
@@ -3407,6 +3414,7 @@ qpipe.source.hdb_fx_markouts,read_batch,function,4,h range_from range_to syms
 qpipe.source.hdb_fx_markouts,read_books,function,4,h deals range_from only
 qpipe.source.hdb_fx_markouts,read_executions,function,3,h range_from range_to
 qpipe.source.hdb_fx_markouts,read_from,function,1,range_from
+qpipe.source.hdb_fx_markouts,read_margin,function,1,
 qpipe.source.hdb_fx_markouts,ready,function,3,batch range_from range_to
 qpipe.source.hdb_fx_markouts,reference_read,dict,,
 qpipe.source.hdb_fx_markouts,reference_symbols,function,2,spec rows

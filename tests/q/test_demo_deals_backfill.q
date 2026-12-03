@@ -484,6 +484,24 @@
         "ddbftest_sv3_worker's source_version v1;2 holds \";\", which a source_version may not*";
         "a version the launcher would refuse is refused where it is declared"]};
 
+/ -max_read_span (#3129): a window's read span is capped, never clipped.
+.qt.qpipe.job.demo_deals_backfill.test_a_command_line_may_cap_the_read_span:{[t]
+    base:("-worker";"demo_deals_backfill";"-version";"v1";"-from";"2026.09.13";"-to";"2026.09.14";"-max_read_span");
+    .qunit.assertEquals[(.qetl.job.bounded.spec_from_flags .Q.opt base,enlist "0D12:00:00")[`spec]`max_read_span;0D12:00:00;"parsed to a timespan"];
+    .qunit.assertThrows[.qetl.job.bounded.spec_from_flags;.Q.opt base,enlist "soon";"backfill: -max_read_span must be a positive q timespan such as 0D12:00:00, got soon";"a cap that is no timespan"];
+    .qunit.assertThrows[.qetl.job.bounded.spec_from_flags;.Q.opt base;"backfill: -max_read_span must be a positive q timespan such as 0D12:00:00, got nothing";"given with no value"];
+    .qunit.assertThrows[.qetl.job.bounded.spec_from_flags;.Q.opt base,enlist "0D";"backfill: -max_read_span must be a positive q timespan such as 0D12:00:00, got 0D";"a zero cap"]};
+
+.qt.qpipe.job.demo_deals_backfill.test_a_window_reading_more_than_the_cap_is_refused_not_clipped:{[t]
+    cfg:.qetl.job.bounded.def `demo_deals_backfill;
+    spec:`range_from`range_to!(2026.09.13D00:00;2026.09.20D00:00);
+    .qunit.assertEquals[.qetl.job.bounded.read_span[cfg;spec`range_from;spec`range_to];1D;"the width is the widest window of a longer range, and demo_deals reads no more"];
+    .qunit.assertEquals[.qetl.job.bounded.require_read_span[`demo_deals_backfill;cfg;spec,enlist[`max_read_span]!enlist 1D];spec,enlist[`max_read_span]!enlist 1D;"at the cap is allowed"];
+    .qunit.assertThrows[{.qetl.job.bounded.require_read_span[`demo_deals_backfill;.qetl.job.bounded.def `demo_deals_backfill;x]};spec,enlist[`max_read_span]!enlist 0D12:00;
+        "max_read_span: demo_deals_backfill's widest window reads 1D00:00:00.000000000 (the window 1D00:00:00.000000000 plus the source's read margin 0D00:00:00.000000000), over -max_read_span 0D12:00:00.000000000 - not clipped*";
+        "the span, its parts and the cap are stated"];
+    .qunit.assertThrows[{.qetl.job.bounded.validate[`demo_deals_backfill;x]};(enlist[`source_version]!enlist `v1),spec,enlist[`max_read_span]!enlist 0D12:00;"*over -max_read_span*";"refused by validate too, before anything is opened"]};
+
 .qt.qpipe.job.demo_deals_backfill.test_define_refuses_a_source_version_that_is_not_a_symbol:{[t]
     d:@[.qt.support.declaration `demo_deals_backfill;`outputs`source_version;:;(enlist `ddbftest_sv2;"v1")];
     .qunit.assertThrows[{.qetl.job.bounded.define[`ddbftest_sv2_worker;x]};(`ns`procname`note`twin_of`twin_calculation) _ d;
