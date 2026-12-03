@@ -1,0 +1,1 @@
+lob_measure:([]time:`timestamp$(); sym:`g#`symbol$(); venue:`symbol$(); window:`timespan$(); as_of:`timestamp$(); measure:`symbol$(); variant:`symbol$(); agg:`symbol$(); val:`float$(); cover:`float$(); n_books:`long$())

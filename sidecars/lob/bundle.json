@@ -1,0 +1,1 @@
+{"name": "lob", "version": "0.1.0", "description": "The order-book features (.qf.mkt.lob_) published to one long table, lob_measure: lob_measure1 (live, rolling over market_data) and hdb_lob_measure_backfill1 (its twin over the HDB), both through one transform"}

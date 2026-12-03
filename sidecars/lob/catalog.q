@@ -1,0 +1,4 @@
+.qcat.describe[`lob_measure]:
+    "The order-book features of one sym on one venue over the last 30 seconds, 5 minutes or hour ending at as_of: one row per window, as_of, measure, variant and agg. val is the .qf.mkt.lob_measures feature in the unit the registry declares; variant names the feature's non-default params (null for its defaults) and agg how its value per book was reduced (none for a feature that is one number per window); cover is the share of the window with a fresh two-sided book and n_books the books in force. A value a window cannot support has no row.";
+.qcat.unbounded[`lob_measure]:
+    "about 45 rows per sym, venue and window every 30 seconds while lob_measure1 runs (the hour only every 5 minutes): thousands to hundreds of thousands of rows an hour for a handful of venues, and nothing when no job is running";
