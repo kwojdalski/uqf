@@ -27,6 +27,17 @@
 / added to the HDB partitions by scripts/hdb/fill.q - and
 / this file's `market_of` is then the rule that stamps it and fills the history.
 / .
+/ LADDER KIND (#3125). A book's ladder is ADDITIVE (an exchange book: each
+/ level is a slice, and a size Q sweeps the levels in turn) or FULL_AMOUNT (an
+/ FX LP ladder: each level is a price for its WHOLE size, so Q takes the first
+/ level that covers it and depth is the largest level, never a sum). market_data
+/ mixes both, and its rows cannot say which, so the source's kind is declared
+/ here, next to its market - a fact of the source, as its market is. A computation
+/ that depends on it asks ladder_of, which refuses a source nobody declared
+/ rather than guess "additive". The open market declares one kind for every
+/ venue it has (a crypto venue is an exchange); a closed market names each
+/ source. The arithmetic of both kinds is .qf.mkt.lob_sweep.
+/ .
 / Loaded by src/etl/init.q ahead of every declaration; touches nothing else.
 
 \d .
@@ -68,5 +79,35 @@
     if[market~.qetl.venue.open; '"venue: ",string[market]," is open: it is every venue the closed markets do not claim, and has no list"];
     if[not market in key .qetl.venue.closed; '"venue: no market ",string[market],"; the markets are ",", " sv string .qetl.venue.markets];
     .qetl.venue.closed market}
+
+/ The ladder kinds a source may declare (.qf.mkt.lob_kinds, the sweep's own vocabulary).
+.qetl.venue.ladder_kinds:.qf.mkt.lob_kinds
+
+/ The ladder kind of each named market_data source. UQFFX (the synthetic top-of-book
+/ quote), UQFDEPTH (the synthetic depth feed) and XNAS (the equity exchange book)
+/ are additive. A site adds its own
+/ sources here: an LP ladder from fx_source_adapters' book levels (only its
+/ FULL_AMOUNT levels reach market_data) is `full_amount.
+.qetl.venue.ladder_sources:`UQFFX`UQFDEPTH`XNAS!`additive`additive`additive
+
+/ The ladder kind of every source of a market, for a market whose sources are all
+/ one kind: the open crypto market, whose venues are exchanges.
+.qetl.venue.ladder_markets:(enlist `crypto)!enlist `additive
+
+/ The ladder kind of each book, by its source, else its market; a source neither
+/ declares is refused by name, never taken for additive.
+/ @param markets a symbol list of markets, one per book (null where the caller does not know it: only the source's own declaration then counts)
+/ @param sources a symbol list of market_data sources, one per book
+/ @return a symbol list of ladder kinds, additive or full_amount
+/ @throws error naming every source with no declared ladder kind
+/ @eg .qetl.venue.ladder_of[`fx`crypto;`UQFDEPTH`binance_spot]  ->  `additive`additive
+/ @eg .qetl.venue.ladder_of[enlist `fx;enlist `LP_X]  ->  throws
+.qetl.venue.ladder_of:{[markets;sources]
+    if[not (count markets)=count sources; '"venue: ladder_of needs one market per source, got ",string[count markets]," and ",string count sources];
+    / a source's own declaration wins over its market's
+    kinds:(.qetl.venue.ladder_markets markets)^.qetl.venue.ladder_sources sources;
+    missing:distinct sources where null kinds;
+    if[count missing; '"venue: no ladder kind declared for source ",(", " sv string missing)," - declare it additive or full_amount in .qetl.venue.ladder_sources"];
+    kinds}
 
 \d .

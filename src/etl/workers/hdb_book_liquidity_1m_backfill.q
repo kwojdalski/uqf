@@ -60,7 +60,7 @@
     enlist `inputs`expected!(
         enlist[`books]!enlist 5#.qpipe.source.hdb_market_data.fixture[];
         ([] time:(3#2026.10.09D10:01:00),3#2026.10.09D10:02:00;
-            sym:6#`EURUSD; source:6#`LP_A; settlement:6#`unspecified; category:6#`unspecified;
+            sym:6#`EURUSD; source:6#`UQFDEPTH; settlement:6#`unspecified; category:6#`unspecified;
             req_size:1e6 5e6 10e6 1e6 5e6 10e6;
             bar_start:(3#2026.10.09D10:00:00),3#2026.10.09D10:01:00;
             snapshots:2 2 2 1 1 1; bid_obs:2 2 2 1 1 1; ask_obs:2 2 2 1 1 1;

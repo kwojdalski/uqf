@@ -80,13 +80,13 @@
 / for a minute that has its row, a book for a minute that is still open and one that
 / amends it, and a second provider.
 .qt.qpipe.replay_equivalence.liquidity_script:{[]
-    (.qt.qpipe.replay_equivalence.ev[.qt.qpipe.replay_equivalence.t0+0D00:00:10;`market_data;.qt.qpipe.replay_equivalence.lbook[.qt.qpipe.replay_equivalence.t0+0D00:00:10;.qt.qpipe.replay_equivalence.t0+0D00:00:10;`LP_A;1.1000]];
-     .qt.qpipe.replay_equivalence.ev[.qt.qpipe.replay_equivalence.t0+0D00:00:40;`market_data;.qt.qpipe.replay_equivalence.lbook[.qt.qpipe.replay_equivalence.t0+0D00:00:35;.qt.qpipe.replay_equivalence.t0+0D00:00:40;`LP_A;1.1002]];
+    (.qt.qpipe.replay_equivalence.ev[.qt.qpipe.replay_equivalence.t0+0D00:00:10;`market_data;.qt.qpipe.replay_equivalence.lbook[.qt.qpipe.replay_equivalence.t0+0D00:00:10;.qt.qpipe.replay_equivalence.t0+0D00:00:10;`UQFDEPTH;1.1000]];
+     .qt.qpipe.replay_equivalence.ev[.qt.qpipe.replay_equivalence.t0+0D00:00:40;`market_data;.qt.qpipe.replay_equivalence.lbook[.qt.qpipe.replay_equivalence.t0+0D00:00:35;.qt.qpipe.replay_equivalence.t0+0D00:00:40;`UQFDEPTH;1.1002]];
      .qt.qpipe.replay_equivalence.ev[.qt.qpipe.replay_equivalence.t0+0D00:01:10;`tick;()];
-     .qt.qpipe.replay_equivalence.ev[.qt.qpipe.replay_equivalence.t0+0D00:05:00;`market_data;.qt.qpipe.replay_equivalence.lbook[.qt.qpipe.replay_equivalence.t0+0D00:00:30;.qt.qpipe.replay_equivalence.t0+0D00:05:00;`LP_A;1.1003]];
-     .qt.qpipe.replay_equivalence.ev[.qt.qpipe.replay_equivalence.t0+0D00:05:00;`market_data;.qt.qpipe.replay_equivalence.lbook[.qt.qpipe.replay_equivalence.t0+0D00:03:30;.qt.qpipe.replay_equivalence.t0+0D00:05:00;`LP_B;1.2000]];
-     .qt.qpipe.replay_equivalence.ev[.qt.qpipe.replay_equivalence.t0+0D00:05:10;`market_data;.qt.qpipe.replay_equivalence.lbook[.qt.qpipe.replay_equivalence.t0+0D00:05:10;.qt.qpipe.replay_equivalence.t0+0D00:05:10;`LP_A;1.1004]];
-     .qt.qpipe.replay_equivalence.ev[.qt.qpipe.replay_equivalence.t0+0D00:05:50;`market_data;.qt.qpipe.replay_equivalence.lbook[.qt.qpipe.replay_equivalence.t0+0D00:05:20;.qt.qpipe.replay_equivalence.t0+0D00:05:50;`LP_A;1.1005]];
+     .qt.qpipe.replay_equivalence.ev[.qt.qpipe.replay_equivalence.t0+0D00:05:00;`market_data;.qt.qpipe.replay_equivalence.lbook[.qt.qpipe.replay_equivalence.t0+0D00:00:30;.qt.qpipe.replay_equivalence.t0+0D00:05:00;`UQFDEPTH;1.1003]];
+     .qt.qpipe.replay_equivalence.ev[.qt.qpipe.replay_equivalence.t0+0D00:05:00;`market_data;.qt.qpipe.replay_equivalence.lbook[.qt.qpipe.replay_equivalence.t0+0D00:03:30;.qt.qpipe.replay_equivalence.t0+0D00:05:00;`UQFFX;1.2000]];
+     .qt.qpipe.replay_equivalence.ev[.qt.qpipe.replay_equivalence.t0+0D00:05:10;`market_data;.qt.qpipe.replay_equivalence.lbook[.qt.qpipe.replay_equivalence.t0+0D00:05:10;.qt.qpipe.replay_equivalence.t0+0D00:05:10;`UQFDEPTH;1.1004]];
+     .qt.qpipe.replay_equivalence.ev[.qt.qpipe.replay_equivalence.t0+0D00:05:50;`market_data;.qt.qpipe.replay_equivalence.lbook[.qt.qpipe.replay_equivalence.t0+0D00:05:20;.qt.qpipe.replay_equivalence.t0+0D00:05:50;`UQFDEPTH;1.1005]];
      .qt.qpipe.replay_equivalence.ev[.qt.qpipe.replay_equivalence.t0+0D00:06:10;`tick;()];
      .qt.qpipe.replay_equivalence.ev[.qt.qpipe.replay_equivalence.t0+0D00:07:00;`tick;()])}
 

@@ -29,13 +29,15 @@
 /   units        base-currency units, requested sizes in the same units.
 /   depth        quantity is what the sweep actually filled, <= the request. A
 /                partial sweep is never full.
-/   full amount  a FULL_AMOUNT ladder (full_amount_categories, full_amount_sources)
-/                is not additive: a request is priced at the best level whose
-/                size covers it, else not full with the largest level as depth.
+/   full amount  a FULL_AMOUNT ladder (full_amount_categories, or a market_data
+/                source declared so in .qetl.venue.ladder_of) is not additive: a
+/                request is priced at the best level whose size covers it, else
+/                not full with the largest level as depth. The sweep of both
+/                kinds is .qf.mkt.lob_sweep.
 /   withdrawal   an empty ladder is a side with nothing: null price, zero
 /                quantity, not full - and the book is still a snapshot.
 /   invalid      null, non-positive or infinite price or size are skipped by
-/                .qf.mkt.level_ok (inside .qf.mkt.sweep_price).
+/                .qf.mkt.level_ok (inside .qf.mkt.lob_ladder).
 /   duplicates   rows with one (sym, source, settlement, category, source_time)
 /                are one observation; distinct requested sizes are used once.
 /   average      the minute is the mean over snapshots, each weighing the same -
@@ -82,78 +84,39 @@
 / The categories whose ladder is FULL_AMOUNT: each level is an alternative price
 / for its WHOLE size, not a slice to add to the levels above it (#3102). The
 / liquidity_book's `category` is where a levels feed says so
-/ (liquidity_book_from_levels carries it through); a market_data source that
-/ cannot say it (its category is `unspecified) is named in full_amount_sources.
+/ (liquidity_book_from_levels carries it through); every other category a levels
+/ feed sends is additive. A book from market_data cannot say (its category is
+/ `unspecified), so its source's declared kind decides: .qetl.venue.ladder_of,
+/ which refuses a source nobody declared (#3125).
 .qpipe.transform.book_liquidity.full_amount_categories:enlist `FULL_AMOUNT
-.qpipe.transform.book_liquidity.full_amount_sources:`symbol$()
 
-/ Private: the index of the first flagged level of each of n rows, null for a
-/ row with none. rid is the ascending row id of each level.
+/ Private: the ladder kind of each book - from a levels feed's category, else from
+/ the source's declaration.
 / @private
-.qpipe.transform.book_liquidity.first_flagged:{[rid;flag;n] w:where flag; w (rid w)?til n}
+.qpipe.transform.book_liquidity.ladder_kinds:{[books]
+    cat:books`category;
+    kinds:?[cat in .qpipe.transform.book_liquidity.full_amount_categories;`full_amount;`additive];
+    declared:where cat=.qpipe.transform.book_liquidity.unspecified;
+    if[count declared;
+        / only an eligible market's book reaches here, but which one is not carried: the source's own declaration decides
+        kinds[declared]:.qetl.venue.ladder_of[(count declared)#`;books[`source] declared]];
+    kinds}
 
-/ Private: (price; quantity; full), each a float or boolean vector over the books,
-/ for one side at every requested size. The sweep is done once per side: ladders
-/ are cast and validated once, flattened with a row id, and cumulated once; every
-/ size is then a handful of vector operations. A side that is not a pair of
-/ equal-length lists, or whose usable levels are not best-first, is an empty side
-/ - (null; 0; 0b), never an error and never a guess. Additive ladders blend the
-/ levels a sweep consumes, as .qf.mkt.sweep_price does; a full-amount ladder (fa
-/ is 1b for the book) takes the best level whose size covers the request, or,
-/ when no level does, is not full and reports the largest level.
+/ Private: (price; quantity; full) of one side of every book at each requested
+/ size, through the one sweep (.qf.mkt.lob_ladder, built once per side, and
+/ .qf.mkt.lob_sweep): price is the average of what filled, present for a partial
+/ fill too.
 / @private
-.qpipe.transform.book_liquidity.side_sweep:{[dir;ps;zs;fa;sizes]
-    n:count ps;
-    shaped:((type each ps)>=0) and (type each zs)>=0;
-    ok:shaped and (count each ps)=count each zs;
-    cnt:?[ok;count each ps;0];
-    p:"f"$raze ps where ok;
-    z:"f"$raze zs where ok;
-    rid:where cnt;
-    valid:.qf.mkt.level_ok[p;z];
-    rid:rid where valid;
-    p:p where valid;
-    z:z where valid;
-    if[1<count p;
-        later:1_p;
-        earlier:(neg 1)_p;
-        unordered:((1_rid)=(neg 1)_rid) and $[dir>0; later<earlier; later>earlier];
-        bad:distinct rid 1+where unordered;
-        if[count bad; live:not rid in bad; rid:rid where live; p:p where live; z:z where live]];
-    starts:rid binr til n;
-    cum:raze sums each starts cut z;
-    top:$[count z; (max each starts cut z) | 0f; n#0f];
-    ctx:`fa`n`rid`starts`p`z`cum`before`top!(fa;n;rid;starts;p;z;cum;cum-z;top);
-    .qpipe.transform.book_liquidity.sweep_at[ctx;] each sizes}
-
-/ Private: (price; quantity; full) of one side at one requested size, from the
-/ flattened ladders side_sweep prepared.
-/ @private
-.qpipe.transform.book_liquidity.sweep_at:{[ctx;t]
-    n:ctx`n;
-    fa:ctx`fa;
-    z:ctx`z;
-    starts:ctx`starts;
-    add:(n#0n;n#0f;n#0b);
-    full:add;
-    if[not all fa;
-        c:0f|((t&ctx`cum)-ctx`before);
-        f:"f"$sum each starts cut c;
-        add:(?[f>0;("f"$sum each starts cut c*ctx`p)%f;0n];f;f>=t)];
-    if[any fa;
-        first_fit:.qpipe.transform.book_liquidity.first_flagged[ctx`rid;z>=t;n];
-        fits:not null first_fit;
-        biggest:.qpipe.transform.book_liquidity.first_flagged[ctx`rid;z=(ctx`top) ctx`rid;n];
-        full:(?[fits;(ctx`p) first_fit;(ctx`p) biggest];?[fits;n#t;ctx`top];fits)];
-    (?[fa;full 0;add 0];?[fa;full 1;add 1];?[fa;full 2;add 2])}
+.qpipe.transform.book_liquidity.side_sweep:{[side;ps;zs;kinds;sizes]
+    ladder:.qf.mkt.lob_ladder[side;ps;zs;kinds];
+    {[ladder;t] r:.qf.mkt.lob_sweep[ladder;t]; (r`avg_price;r`filled;r`full)}[ladder] each sizes}
 
 / Private: one side of every book, as three columns per requested size.
 / @private
 .qpipe.transform.book_liquidity.snapshot_columns:{[books;sizes]
-    cat:books`category;
-    fa:(cat in .qpipe.transform.book_liquidity.full_amount_categories) or (books`source) in .qpipe.transform.book_liquidity.full_amount_sources;
-    bid:.qpipe.transform.book_liquidity.side_sweep[-1;books`bid_prices;books`bid_sizes;fa;sizes];
-    ask:.qpipe.transform.book_liquidity.side_sweep[1;books`ask_prices;books`ask_sizes;fa;sizes];
+    kinds:.qpipe.transform.book_liquidity.ladder_kinds books;
+    bid:.qpipe.transform.book_liquidity.side_sweep[`bid;books`bid_prices;books`bid_sizes;kinds;sizes];
+    ask:.qpipe.transform.book_liquidity.side_sweep[`ask;books`ask_prices;books`ask_sizes;kinds;sizes];
     n:count books;
     raze {[books;n;bid;ask;j;t]
         ([] source_time:books`source_time; sym:books`sym; source:books`source;

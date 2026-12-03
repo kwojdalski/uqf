@@ -48,14 +48,14 @@
             where date within (-1 1)+`date$(from_ts;to_ts-1), source_time>=from_ts, source_time<to_ts
       };range_from;range_to]}
 
-/ The fixture's books: the liquidity example of book_liquidity_1m.q (LP_A twice in
+/ The fixture's books: the liquidity example of book_liquidity_1m.q (UQFDEPTH twice in
 / the 10:00 minute and once on 10:01:00, a crypto book and a malformed LP_B book),
-/ plus one LP_A book in the 11:00 hour, so two one-hour windows each own books.
+/ plus one UQFDEPTH book in the 11:00 hour, so two one-hour windows each own books.
 / @return books on 2026.10.09
 / @eg count .qpipe.source.hdb_market_data.fixture[]  ->  6
 .qpipe.source.hdb_market_data.fixture:{[]
     ([] source_time:2026.10.09D10:00:10 2026.10.09D10:00:20 2026.10.09D10:00:40 2026.10.09D10:00:50 2026.10.09D10:01:00 2026.10.09D11:00:30;
-        sym:`EURUSD`BTCUSD`EURUSD`EURUSD`EURUSD`EURUSD; source:`LP_A`binance`LP_A`LP_B`LP_A`LP_A;
+        sym:`EURUSD`BTCUSD`EURUSD`EURUSD`EURUSD`EURUSD; source:`UQFDEPTH`binance`UQFDEPTH`LP_B`UQFDEPTH`UQFDEPTH;
         market:`fx`crypto`fx`fx`fx`fx;
         bid_prices:(1.1000 1.0999;enlist 61999f;1.1002 1.1001;1.1 1.09;enlist 1.2;enlist 1.3);
         bid_sizes:(2e6 4e6;enlist 1f;1e6 6e6;enlist 1e6;enlist 1e6;enlist 1e6);

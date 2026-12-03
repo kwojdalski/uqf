@@ -26,7 +26,7 @@
     enlist[`books]!enlist .qpipe.job.book_liquidity_1m.book_rows;
     .qetl.plant.published `book_liquidity_1m;
     .qpipe.transform.book_liquidity_1m.bars;
-    / LP_A's EURUSD book at 10:00:10 (2m at 1.1000, 4m at 1.0999 bid; 2m at 1.1001,
+    / UQFDEPTH's EURUSD book at 10:00:10 (2m at 1.1000, 4m at 1.0999 bid; 2m at 1.1001,
     / 4m at 1.1003 ask: 6m deep) and at 10:00:40 (1m at 1.1002 then 6m at 1.1001; 1m
     / at 1.1004 then 6m at 1.1005: 7m deep), priced at 1m, 5m and 10m. 10m is more
     / than either book holds, so it is never full: 6m and 7m, averaging 6.5m. A
@@ -35,14 +35,14 @@
     / opens the next minute, where 1m depth fills only the 1m request.
     enlist `inputs`expected!(
         enlist[`books]!enlist ([] source_time:2026.10.09D10:00:10 2026.10.09D10:00:20 2026.10.09D10:00:40 2026.10.09D10:00:50 2026.10.09D10:01:00;
-            sym:`EURUSD`BTCUSD`EURUSD`EURUSD`EURUSD; source:`LP_A`binance`LP_A`LP_B`LP_A;
+            sym:`EURUSD`BTCUSD`EURUSD`EURUSD`EURUSD; source:`UQFDEPTH`binance`UQFDEPTH`LP_B`UQFDEPTH;
             market:`fx`crypto`fx`fx`fx;
             bid_prices:(1.1000 1.0999;enlist 61999f;1.1002 1.1001;1.1 1.09;enlist 1.2);
             bid_sizes:(2e6 4e6;enlist 1f;1e6 6e6;enlist 1e6;enlist 1e6);
             ask_prices:(1.1001 1.1003;enlist 62001f;1.1004 1.1005;1.2 1.21;enlist 1.2001);
             ask_sizes:(2e6 4e6;enlist 1f;1e6 6e6;1e6 1e6;enlist 1e6);
             bar_start:(4#2026.10.09D10:00:00),2026.10.09D10:01:00);
-        ([] sym:6#`EURUSD; source:6#`LP_A; settlement:6#`unspecified; category:6#`unspecified;
+        ([] sym:6#`EURUSD; source:6#`UQFDEPTH; settlement:6#`unspecified; category:6#`unspecified;
             req_size:1e6 5e6 10e6 1e6 5e6 10e6;
             bar_start:(3#2026.10.09D10:00:00),3#2026.10.09D10:01:00;
             snapshots:2 2 2 1 1 1; bid_obs:2 2 2 1 1 1; ask_obs:2 2 2 1 1 1;

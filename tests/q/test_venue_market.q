@@ -48,3 +48,23 @@
     .qunit.assertEquals[plan where plan like "*eq_*";();"crypto_markout1's load list"];
     plan:.qetl.load.procs `hdb_crypto_markout_backfill1;
     .qunit.assertEquals[plan where plan like "*eq_*";();"hdb_crypto_markout_backfill1's load list"]};
+
+/ The ladder kind of a market_data source (#3125): its own declaration, else its market's, else refused by name.
+.qt.qetl.venue.test_a_sources_ladder_kind_is_its_own_declaration_then_its_markets:{[tc]
+    .qunit.assertEquals[.qetl.venue.ladder_of[`fx`fx`crypto`equity;`UQFFX`UQFDEPTH`binance_spot`XNAS];4#`additive;"the declared sources, and a crypto venue by its market"];
+    .qunit.assertEquals[.qetl.venue.ladder_of[`symbol$();`symbol$()];`symbol$();"no books, no kinds"];
+    .qunit.assertEquals[.qetl.venue.ladder_kinds;.qf.mkt.lob_kinds;"the sweep's own vocabulary"]};
+
+.qt.qetl.venue.test_a_source_declaration_wins_over_its_market:{[tc]
+    found:.qetl.venue.ladder_sources;
+    .qetl.venue.ladder_sources,:enlist[`otc_desk]!enlist `full_amount;
+    got:@[.qetl.venue.ladder_of[`crypto`crypto;];`otc_desk`binance_spot;{x}];
+    .qetl.venue.ladder_sources:found;
+    .qunit.assertEquals[got;`full_amount`additive;"a named source is not its market's kind"]};
+
+.qt.qetl.venue.test_an_undeclared_source_is_refused_by_name_never_taken_for_additive:{[tc]
+    .qunit.assertThrows[.qetl.venue.ladder_of[`fx`fx`fx;];`LP_X`UQFFX`LP_Y;
+        "venue: no ladder kind declared for source LP_X, LP_Y - declare it additive or full_amount in .qetl.venue.ladder_sources";"an FX source no one declared"];
+    .qunit.assertThrows[.qetl.venue.ladder_of[``;];`binance_spot`UQFFX;
+        "venue: no ladder kind declared for source binance_spot*";"a market the caller does not know leaves only the source's own declaration"];
+    .qunit.assertThrows[.qetl.venue.ladder_of[enlist `fx;];`UQFFX`UQFDEPTH;"venue: ladder_of needs one market per source, got 1 and 2";"one market per source"]};

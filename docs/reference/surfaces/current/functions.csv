@@ -1514,6 +1514,10 @@ qetl.variant,run,function,6,h targets read_from skew names max_age
 qetl.variant,slice,function,1,books
 qetl.venue,closed,dict,,
 qetl.venue,in_market,function,2,market venues
+qetl.venue,ladder_kinds,value,,
+qetl.venue,ladder_markets,dict,,
+qetl.venue,ladder_of,function,2,markets sources
+qetl.venue,ladder_sources,dict,,
 qetl.venue,market_of,function,1,venues
 qetl.venue,markets,value,,
 qetl.venue,open,value,,
@@ -3464,7 +3468,6 @@ qpipe.transform.book_liquidity,example_books,function,1,
 qpipe.transform.book_liquidity,from_levels,function,1,x
 qpipe.transform.book_liquidity,from_market_data,function,1,x
 qpipe.transform.book_liquidity,full_amount_categories,value,,
-qpipe.transform.book_liquidity,full_amount_sources,value,,
 qpipe.transform.book_liquidity,lateness,value,,
 qpipe.transform.book_liquidity,level_shape,table,,
 qpipe.transform.book_liquidity,market_data_shape,table,,
