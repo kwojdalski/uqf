@@ -263,18 +263,18 @@
 
 / Refuse a spec the core cannot honour, naming the first problem, and complete it.
 / .
-/ The core's keys are checked here and the domain's by its own validate. A
-/ conversion sym the domain's convert refuses is a spec error, so a misspelt
-/ pair fails at declaration instead of becoming `no_rate on every row.
+/ The core's keys are checked here and the domain's by its own validate; the domain's
+/ methods by key and arity. A conversion sym its convert refuses is a spec error,
+/ so a misspelt pair fails at declaration instead of becoming `no_rate on every row.
 / @param domain the domain dictionary
 / @param spec dict horizons, report_ccy, rate_timing and optionally max_age, rates and the domain's keys
 / @return the spec with the defaults filled in
 / @throws error naming what is wrong
 / @eg .qpipe.transform.markout_core.validate[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec]`report_ccy  ->  `USD
 .qpipe.transform.markout_core.validate:{[domain;spec]
-    if[not 99h=type spec; '"markout_core: spec must be a dictionary"];
-    if[not (99h=type domain) and all `resolve`convert`keys in key domain;
-        '"markout_core: a domain must carry resolve, convert and keys"];
+    if[not 99h=type spec; '"markout_core: spec must be a dictionary"]; if[not (99h=type domain) and `keys in key domain; '"markout_core: a domain must carry keys"];
+    ms:`resolve`convert`resolve_at`validate`available`attribute!2 3 3 1 2 4; / the arity the core calls each method with
+    .qetl.declared.require_methods["markout_core: a domain";domain;k!ms k:(key ms) where (key ms) in `resolve`convert,key domain];
     miss:.qpipe.transform.markout_core.required_keys except key spec;
     if[count miss; '"markout_core: spec is missing ",", " sv string miss];
     extra:(key spec) except .qpipe.transform.markout_core.core_keys,domain`keys;

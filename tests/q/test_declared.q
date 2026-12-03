@@ -37,6 +37,16 @@
     .qunit.assertThrows[.qetl.declared.require_callable["define: x";`on_batch;;"a function of the rows"];(::);
         "define: x's on_batch must be a function of the rows"; "(::) is not a function"]};
 
+.qt.qetl.declared.test_methods_are_checked_for_keys_and_arity:{[t]
+    d:`f`g!({[a] a};{[a;b] a});
+    .qunit.assertEquals[.qetl.declared.require_methods["x";d;`f`g!1 2];d;"the right keys and arities pass, and d comes back"];
+    .qunit.assertThrows[.qetl.declared.require_methods["x";d;];`f`g`h`i!1 2 3 4;"x is missing h, i";"every missing key at once"];
+    .qunit.assertThrows[.qetl.declared.require_methods["x";d;];`f`g!1 1;"x's g takes 2 parameter(s) - it must take 1";"a wrong arity names the key and both counts"];
+    .qunit.assertThrows[.qetl.declared.require_methods["x";`f`g!({[a] a};5);];`f`g!1 1;"x's g must be a function";"a non-function names the key"];
+    add1:{[a;b] a+b}[1];
+    p:(enlist `f)!enlist add1;
+    .qunit.assertEquals[.qetl.declared.require_methods["x";p;enlist[`f]!enlist 3];p;"a projection passes: q cannot read its parameters"]};
+
 / --- GATE: every define refuses a misspelled key -----------------------------
 
 / Every `define` entry point, found by scanning the namespaces that hold
