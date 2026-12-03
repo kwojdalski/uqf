@@ -1579,7 +1579,7 @@ qf.demo,level_size_unit,value,,
 qf.demo,levels_one,function,4,mid step dir levels
 qf.demo,levels_size,function,1,levels
 qf.demo,lob_span,dict,,
-qf.demo,lob_window,function,1,kind
+qf.demo,lob_window,dict,,
 qf.demo,pairs,value,,
 qf.demo,phases,value,,
 qf.demo,pip,value,,

@@ -43,8 +43,9 @@
 / .
 / Over .qf.demo.lob_span, 10:00:00 to 10:00:10, each is in force 3, 3, 2 and 2
 / seconds, none older than the 5s max_age.
-/ @param kind the ladder kind of every book, additive or full_amount
-/ @return the window, as .qf.mkt.lob_book builds it
+/ A constant keyed by ladder kind (additive or full_amount): each value is the
+/ window, as .qf.mkt.lob_book builds it, with every book of that kind. A
+/ constant, not a function: src/init.q loads only .qf.demo's data.
 / @eg count .qf.demo.lob_window`additive  -> 4
 .qf.demo.lob_window:{[kind]
     books:([] source_time:2026.09.17D09:59:58 2026.09.17D10:00:03 2026.09.17D10:00:06 2026.09.17D10:00:08;
@@ -53,7 +54,7 @@
         ask_prices:(100.01 100.02 100.03;100.02 100.04;`float$();99.96 99.97);
         ask_sizes:(1e6 2e6 3e6;1e6 4e6;`float$();3e6 1e6);
         ladder:4#kind);
-    .qf.mkt.lob_book[books;`source_time;2026.09.17D10:00:00;2026.09.17D10:00:10]};
+    .qf.mkt.lob_book[books;`source_time;2026.09.17D10:00:00;2026.09.17D10:00:10]} each `additive`full_amount!`additive`full_amount;
 
 / The bounds of .qf.demo.lob_window, as a lob_ feature's params.
 .qf.demo.lob_span:`start`end!2026.09.17D10:00:00 2026.09.17D10:00:10;
