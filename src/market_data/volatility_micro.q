@@ -95,7 +95,7 @@
 / @eg .qf.mkt.vol_imbalance_vol[([] time:2026.09.17D10:00:00+1000000000*til 4;bid_sizes:(enlist 3f;enlist 1f;enlist 3f;enlist 1f);ask_sizes:(enlist 1f;enlist 3f;enlist 1f;enlist 3f));enlist[`levels]!enlist 1]  -> 0.5773503
 .qf.mkt.vol_imbalance_vol:{[w;p]
     q:.qf.mkt.vol_params[`imbalance_vol;w;p];
-    .qf.mkt.vol_at_least[`imbalance_vol;q;`levels;1];
+    .qf.util.param_at_least[`vol;`imbalance_vol;q;`levels;1];
     if[.qf.mkt.vol_thin[`imbalance_vol;w]; :0n];
     .qf.mkt.vol_finish[`imbalance_vol;.qf.mkt.vol_sample_dev .qf.mkt.order_book_imbalance[w`bid_sizes;w`ask_sizes;`long$q`levels]]};
 
@@ -154,7 +154,7 @@
 / @eg .qf.mkt.vol_amihud[([] time:2026.09.17D10:00:00+30000000000*til 4;price:100 101 101 100f;size:5 5 4 6f);::]  -> 0.0009950331
 .qf.mkt.vol_amihud:{[w;p]
     q:.qf.mkt.vol_params[`amihud;w;p];
-    step:.qf.mkt.vol_span[`amihud;q;`step];
+    step:.qf.util.param_span[`vol;`amihud;q;`step];
     if[.qf.mkt.vol_thin[`amihud;w]; :0n];
     px:`float$w`price;
     sz:`float$w`size;

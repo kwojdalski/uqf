@@ -43,8 +43,8 @@ whatever the number of trades and whether or not the market holds anything.
    columns of an `m` table are required once the parameters are known, and only
    of the tables the parameters leave read (`fixing` and `next_open` with
    `source` `mid` need the book's columns, with `trade` the tape's);
-2. every parameter's value is checked (`bench_positive`, `bench_span`,
-   `bench_choice` and the benchmark's own rules);
+2. every parameter's value is checked (`.qf.util.param_positive`, `param_span`,
+   `param_choice` and the benchmark's own rules);
 3. only then the null: no input, nothing in the window, a level the row does not
    carry;
 4. the value leaves through `bench_finish`, one float per row of `t`.

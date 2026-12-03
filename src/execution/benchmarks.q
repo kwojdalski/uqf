@@ -338,18 +338,6 @@
 / @private
 .qf.exec.bench_book_defaults:`lag`max_age!(0D;.qf.mkt.reference_max_age)
 
-/ A positive atom param, refused by name when unstated (null) or not positive.
-/ @param name the benchmark
-/ @param q its merged params
-/ @param k the param
-/ @return the value as a float
-/ @throws error when the param is null or not positive
-/ @private
-.qf.exec.bench_positive:{[name;q;k]
-    v:q k;
-    if[not ((type v) in -5 -6 -7 -8 -9h) and v>0f; '("bench_",string[name],": param ",string[k]," must be a positive number (a null is refused)")];
-    v};
-
 / A positive param as one value per trade: an atom is the same for every trade, a vector must hold one value per
 / trade. A null or non-positive element leaves its trade null; an atom that is not positive is refused.
 / @param name the benchmark
@@ -361,33 +349,10 @@
 / @private
 .qf.exec.bench_per_trade:{[name;q;k;n]
     v:q k;
-    if[0>type v; :n#.qf.exec.bench_positive[name;q;k]];
+    if[0>type v; :n#.qf.util.param_positive[`bench;name;q;k]];
     if[not n=count v; '("bench_",string[name],": param ",string[k]," must be one number or one per trade (",string[n],"), got ",string count v)];
     v:`float$v;
     ?[v>0f;v;0n]};
-
-/ A param that must be one of a closed list.
-/ @param name the benchmark
-/ @param q its merged params
-/ @param k the param
-/ @param allowed the symbols it may be
-/ @return the value
-/ @throws error naming the param and the allowed values
-/ @private
-.qf.exec.bench_choice:{[name;q;k;allowed]
-    if[not (q k) in allowed; '("bench_",string[name],": param ",string[k]," must be one of ",", " sv string allowed)];
-    q k};
-
-/ A param that must be a positive timespan.
-/ @param name the benchmark
-/ @param q its merged params
-/ @param k the param
-/ @return the value
-/ @throws error when the param is not a positive timespan
-/ @private
-.qf.exec.bench_span:{[name;q;k]
-    if[not (-16h=type q k) and (q k)>0D; '("bench_",string[name],": param ",string[k]," must be a positive timespan")];
-    q k};
 
 / The params of a benchmark that reads a book at the trade, checked: lag a non-negative timespan, max_age a positive one.
 / @param name the benchmark
@@ -397,7 +362,7 @@
 / @private
 .qf.exec.bench_book_params:{[name;q]
     if[not (-16h=type q`lag) and (q`lag)>=0D; '("bench_",string[name],": param lag must be a timespan, zero or more")];
-    .qf.exec.bench_span[name;q;`max_age];
+    .qf.util.param_span[`bench;name;q;`max_age];
     };
 
 / The latest row of a reference table at or before an instant for each trade, no older than max_age: the shared as-of
