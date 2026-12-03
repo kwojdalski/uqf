@@ -201,13 +201,33 @@
     uses:0<count txt ss .qetl.source.secret_placeholder;
     if[uses and null r`secret_env; 'who,": its setting has {secret}, but secret_env names no variable"];
     if[(not uses) and not null r`secret_env; 'who,": secret_env is set, but its setting has no {secret} to put it in"];
-    if[not uses; :txt];
+    if[not uses; :.qetl.source.require_form[source;txt]];
     v:getenv r`secret_env;
     if[0=count v; 'who,": its secret_env, ",(string r`secret_env),", is not set"];
     / An ODBC secret holding ; { or } goes in as a braced value, } doubled.
     / Raw, PWD=fake;Encrypt=no became a password and a setting (#2336).
     if[(`odbc~tr) and any v in ";{}"; v:"{",ssr[v;"}";"}}"],"}"];
-    ssr[txt;.qetl.source.secret_placeholder;v]}
+    .qetl.source.require_form[source;ssr[txt;.qetl.source.secret_placeholder;v]]}
+
+/ Refuse a credential of the wrong form for its source's transport, before a
+/ driver sees it. A transport may declare `accepts` (.qetl.source.transport_accepts):
+/ a function of the credential returning "" when its form is acceptable, else what
+/ it looks like. An ODBC source handed a directory used to reach the driver, which
+/ answered with a misleading DSN error. The value is never in the message - it may
+/ be a secret - only the source, the transport and what the value looks like.
+/ @param source a registered source
+/ @param cred the credential as it will be handed to the transport, a string
+/ @return cred
+/ @throws error naming the source, what the credential looks like and what the transport expects
+/ @eg .qetl.source.require_form[`demo_deals;"localhost:5010"]  ->  "localhost:5010"
+.qetl.source.require_form:{[source;cred]
+    tr:(.qetl.source.def source)`transport;
+    seen:$[tr in key .qetl.source.transport_accepts; .qetl.source.transport_accepts[tr] cred; ""];
+    if[count seen;
+        want:(.qetl.source.transport_def[tr])`expects;
+        'string[source]," credential is ",seen,", but transport ",string[tr]," expects ",want,
+         "; a path suits transport local - declare the source with transport local to read an HDB directory"];
+    cred}
 
 / Read a source's credential, or refuse.
 / .
@@ -227,7 +247,7 @@
     origin:.qetl.source.credential_origin[source];
     / Where it came from - never the value, which may be a credential.
     .[{.qetl.log.ch.dbg[`source;y;(enlist[`source]!enlist x),z]};(source;"credential lookup";`var`present`origin!(env_var;0<count v;origin));::];
-    if[`env~origin; :v];
+    if[`env~origin; :.qetl.source.require_form[source;v]];
     if[`settings~origin; :.qetl.source.resolve_setting[source]];
     '"require_credentials: ",string[source]," has no credential - set ",env_var,
      ", or give it a row in sources.csv. Nothing secret lives in this repository"}

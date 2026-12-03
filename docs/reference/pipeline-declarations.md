@@ -115,7 +115,10 @@ Its columns are exactly `source,transport,setting,secret_env`:
 
 - `transport` must match the source's declaration.
 - `setting` is the string the transport's `open` takes. That's a directory for
-  `local`, `host:port` for `ipc`, or a connection string for `odbc`.
+  `local`, `host:port` for `ipc`, or a connection string for `odbc`. A transport
+  may refuse a setting's form (`.qetl.source.transport_accepts`): an `odbc`
+  credential, from this file or `UQF_SOURCE_CRED_<SOURCE>`, that is a filesystem
+  path is refused naming the source, and points to transport `local`.
 - A setting may use `${UQF_ROOT}`, `${TORQDATA}`, `${KDBHDB}` and `${KDBWDB}`
   (`.qtorq.source_settings_path_vars`).
 - A secret is never written in the file. The setting says `{secret}`, and

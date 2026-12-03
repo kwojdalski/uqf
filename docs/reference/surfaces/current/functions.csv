@@ -1390,6 +1390,7 @@ qetl.source,refuse_fixture,function,2,who source
 qetl.source,refuse_fixture_writes,function,2,who source
 qetl.source,register_transport,function,2,name decl
 qetl.source,require_credentials,function,1,source
+qetl.source,require_form,function,2,source cred
 qetl.source,require_zone_table,function,1,tz
 qetl.source,required_declarations,value,,
 qetl.source,resolve_setting,function,1,source
@@ -1402,6 +1403,7 @@ qetl.source,settings_path_vars,value,,
 qetl.source,settings_stub,value,,
 qetl.source,sources,dict,,
 qetl.source,transport,dict,,
+qetl.source,transport_accepts,dict,,
 qetl.source,transport_def,function,1,name
 qetl.source,transport_fields,value,,
 qetl.source,transport_functions,value,,
