@@ -85,23 +85,23 @@
     i:.qpipe.transform.wide_markout.example_inputs[];
     r:.qpipe.transform.wide_markout.markouts[i`crypto_book;i`books_context];
     setenv[`UQF_WIDE_MARKOUT_STRICT;""];
-    .qunit.assertEquals[count .qpipe.job.wide_markout_backfill.quality_check r;0;"lenient: a stale row is published with its status"];
+    .qunit.assertEquals[count .qpipe.transform.wide_markout.quality_check r;0;"lenient: a stale row is published with its status"];
     setenv[`UQF_WIDE_MARKOUT_STRICT;enlist "1"];
-    d:first (.qpipe.job.wide_markout_backfill.quality_check r)`detail;
+    d:first (.qpipe.transform.wide_markout.quality_check r)`detail;
     / two checks, not one "prefix*mid*" pattern: KDB-X refuses that like ('nyi).
     .qunit.assertTrue[(d like "strict mode: 175 markout(s)*") and d like "*unpriced 174*";"strict: the unpriced grid points fail it"];
     r:select from r where status<>`unpriced;
-    f:.qpipe.job.wide_markout_backfill.quality_check r;
+    f:.qpipe.transform.wide_markout.quality_check r;
     .qunit.assertEquals[f`check;enlist `market_data_found;"strict: the window fails"];
     .qunit.assertEquals[first f`detail;"strict mode: 1 markout(s) found no market data (stale 1); first: synth-V-X-2026.09.22D10:01:00.000000000 at 0D00:01:00.000000000 (stale)";"naming the markout"];
-    .qunit.assertEquals[count .qpipe.job.wide_markout_backfill.quality_check select from r where status=`ok;0;"strict, and every markout found its book: it passes"];
+    .qunit.assertEquals[count .qpipe.transform.wide_markout.quality_check select from r where status=`ok;0;"strict, and every markout found its book: it passes"];
     setenv[`UQF_WIDE_MARKOUT_STRICT;""]};
 
 .qt.qpipe.job.wide_markout_backfill.test_the_quality_check_refuses_rows_the_transform_cannot_have_made:{[t]
     setenv[`UQF_WIDE_MARKOUT_STRICT;""];
     i:.qpipe.transform.wide_markout.example_inputs[];
     r:.qpipe.transform.wide_markout.markouts[i`crypto_book;i`books_context];
-    f:{[r] first (.qpipe.job.wide_markout_backfill.quality_check r)`check};
+    f:{[r] first (.qpipe.transform.wide_markout.quality_check r)`check};
     .qunit.assertEquals[f update side:0 from r;`consistent_rows;"a side that is neither buy nor sell"];
     .qunit.assertEquals[f update markout_bps:0n from r;`consistent_rows;"an ok row with no markout"];
     .qunit.assertEquals[f update markout_bps:1f from r;`consistent_rows;"a stale row with one"];
@@ -125,6 +125,32 @@
     delete crypto_book from `.;
     .qunit.assertEquals[.qpipe.source.hdb_wide_book.complete_through[{0Np}];-0Wp;"an HDB with no book is complete through nothing"]};
 
+/ ------------------------------------------------------------------------------------------------------------------------- the nested layout
+
+/ Books with a three-level side, a one-level side and an empty ask side, so the two reads of level 0 are compared where they could differ.
+.qt.qpipe.job.wide_markout_backfill.mixed_books:{[]
+    b:.qpipe.transform.wide_markout.books[2026.09.22D10:00:00;0D00:00:01;6;`X;`V;0];
+    update ask_prices:@[ask_prices;4;:;0#0f], ask_sizes:@[ask_sizes;4;:;0#0f], bid_prices:@[bid_prices;2;:;100 99.9 99.8], bid_sizes:@[bid_sizes;2;:;1 2 3f] from b}
+
+.qt.qpipe.job.wide_markout_backfill.test_both_layouts_read_the_same_level_zero_quotes:{[t]
+    b:.qt.qpipe.job.wide_markout_backfill.mixed_books[];
+    w:.qpipe.transform.wide_markout.top_of_wide b;
+    n:.qpipe.transform.wide_markout.top_of_nested b;
+    .qunit.assertEquals[n;w;"the first item of each list is the level-0 column"];
+    .qunit.assertTrue[null (n`ask) 4;"an empty side is a null either way"];
+    .qunit.assertEquals[(n`bid) 2;100f;"a deeper book's level 0"]};
+
+.qt.qpipe.job.wide_markout_backfill.test_the_nested_markouts_are_the_ones_worked_by_hand:{[t]
+    i:.qpipe.transform.wide_markout.example_inputs[];
+    .qunit.assertEquals[.qpipe.transform.wide_markout.nested_markouts[i`crypto_book;i`books_context];.qpipe.transform.wide_markout.example_expected[];"the same rows as the wide read"]};
+
+.qt.qpipe.job.wide_markout_backfill.test_both_layouts_give_the_same_markouts_over_the_fixtures_hour:{[t]
+    f:.qpipe.source.hdb_wide_book.fixture[];
+    w:.qpipe.transform.wide_markout.markouts[f`crypto_book;f`books_context];
+    n:.qpipe.transform.wide_markout.nested_markouts[f`crypto_book;f`books_context];
+    .qunit.assertEquals[count w;360;"a real hour: two pairs, sixty fills each, three horizons"];
+    .qunit.assertEquals[n;w;"row for row"]};
+
 / ------------------------------------------------------------------------------------------------------------------------- the worker
 
 .qt.qpipe.job.wide_markout_backfill.beforeNamespace_isolate:{[]
@@ -141,21 +167,28 @@
     .qetl.cfg.set_layers[(enlist `on_conflict)!enlist "replace";()!();()!()];
     setenv[`UQF_DRY_RUN;""];
     setenv[`UQF_SOURCE_CRED_HDB_WIDE_BOOK;""];
-    .qetl.job.bounded.state.release_lock `wide_markout_backfill;
-    .qetl.job.bounded.state.clear_checkpoint `wide_markout_backfill;
+    {[w] .qetl.job.bounded.state.release_lock w; .qetl.job.bounded.state.clear_checkpoint w} each `wide_markout_backfill`nested_markout_backfill;
     `wide_book_marks set 0#.qetl.plant.shape `wide_book_marks;
+    `nested_book_marks set 0#.qetl.plant.shape `nested_book_marks;
     }
 
 .qt.qpipe.job.wide_markout_backfill.tearDown_release:{[]
     .qpipe.job.wide_markout_backfill.cleanup[];
+    .qpipe.job.nested_markout_backfill.cleanup[];
     setenv[`UQF_WIDE_MARKOUT_STRICT;.qt.qpipe.job.wide_markout_backfill.strict_was];
     }
 
-/ The worker over the fixture's hour, and what it wrote.
+/ The wide worker over the fixture's hour, and what it wrote.
 .qt.qpipe.job.wide_markout_backfill.run_hour:{[]
     .qpipe.job.wide_markout_backfill.init[.qt.qpipe.job.wide_markout_backfill.spec_for[2026.09.22D10:00;2026.09.22D11:00]];
     r:.qpipe.job.wide_markout_backfill.run[];
     (r;get `wide_book_marks)}
+
+/ The nested worker over the fixture's hour, and what it wrote.
+.qt.qpipe.job.wide_markout_backfill.run_nested_hour:{[]
+    .qpipe.job.nested_markout_backfill.init[.qt.qpipe.job.wide_markout_backfill.spec_for[2026.09.22D10:00;2026.09.22D11:00]];
+    r:.qpipe.job.nested_markout_backfill.run[];
+    (r;get `nested_book_marks)}
 
 .qt.qpipe.job.wide_markout_backfill.test_lenient_the_worker_publishes_every_markout_with_its_status:{[t]
     o:.qt.qpipe.job.wide_markout_backfill.run_hour[];
@@ -172,5 +205,18 @@
 .qt.qpipe.job.wide_markout_backfill.test_strict_the_worker_fails_a_window_with_missing_market_data_and_writes_nothing:{[t]
     setenv[`UQF_WIDE_MARKOUT_STRICT;enlist "1"];
     o:.qt.qpipe.job.wide_markout_backfill.run_hour[];
+    .qunit.assertTrue[not `completed~(o 0)`state;"the window fails"];
+    .qunit.assertEquals[count o 1;0;"and publishes nothing"]};
+
+.qt.qpipe.job.wide_markout_backfill.test_the_nested_worker_writes_the_wide_workers_rows:{[t]
+    w:.qt.qpipe.job.wide_markout_backfill.run_hour[];
+    n:.qt.qpipe.job.wide_markout_backfill.run_nested_hour[];
+    .qunit.assertEquals[(n 0)`state;`completed;"the nested worker ran"];
+    .qunit.assertEquals[count n 1;360;"its hour"];
+    .qunit.assertEquals[n 1;w 1;"and wrote the same rows as the wide one"]};
+
+.qt.qpipe.job.wide_markout_backfill.test_strict_the_nested_worker_fails_the_same_window:{[t]
+    setenv[`UQF_WIDE_MARKOUT_STRICT;enlist "1"];
+    o:.qt.qpipe.job.wide_markout_backfill.run_nested_hour[];
     .qunit.assertTrue[not `completed~(o 0)`state;"the window fails"];
     .qunit.assertEquals[count o 1;0;"and publishes nothing"]};

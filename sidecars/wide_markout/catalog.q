@@ -2,3 +2,7 @@
     "Markouts of synthetic crypto fills against the HDB's books in their wide layout: one row per fill and horizon (1s, 10s, 1m), the fill's side and price, the level-0 bid, ask and mid of the book in force at the horizon, and markout_bps, positive in the fill's favour. status is ok, or stale or one_sided where no market data was found, with a null markout_bps.";
 .qcat.unbounded[`wide_book_marks]:
     "three rows per (sym, venue) per minute of books the worker is run over: about 4,300 a day for one pair on one venue, so a day's select is small; nothing is written unless wide_markout_backfill1 is run";
+.qcat.describe[`nested_book_marks]:
+    "The same markouts as wide_book_marks, computed from crypto_book's level lists as stored instead of the widened columns: one row per synthetic fill and horizon (1s, 10s, 1m), with the same columns and statuses. For one window the two tables hold the same rows.";
+.qcat.unbounded[`nested_book_marks]:
+    "three rows per (sym, venue) per minute of books the worker is run over: about 4,300 a day for one pair on one venue, so a day's select is small; nothing is written unless nested_markout_backfill1 is run";

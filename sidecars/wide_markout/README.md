@@ -6,20 +6,35 @@ Markouts of synthetic crypto fills against the HDB's `crypto_book`, read in its
 `bid_prices_<n-1>`. Kept apart from the in-tree `crypto_markout` so it can be
 checked on its own (#3131).
 
+Two jobs compute the same markouts from the two input layouts, so each can be
+checked against the other:
+
+- `wide_markout_backfill` widens the books and reads
+  `bid_prices_0`/`ask_prices_0`, into `wide_book_marks`;
+- `nested_markout_backfill` reads the first item of each
+  `bid_prices`/`ask_prices` list as stored, into `nested_book_marks`.
+
+Everything after the level-0 read is shared, so for the same window the two
+tables must hold the same rows. The test holds them to it, and a run over
+`output/uqs/hdb` (2026.09.22 10:00 and 2026.09.21 18:00) gave 720 identical
+rows.
+
 ## Install and run
 
 ```bash
 uqs job install sidecars/wide_markout --dry-run      # the plan (an install needs an instance, see docs/guides/sidecar-bundles.md)
 export UQF_SOURCE_CRED_HDB_WIDE_BOOK=localhost:<hdb1's port>
 uqs job backfill wide_markout_backfill --source-version v1 --from 2026-09-22T10:00 --to 2026-09-22T11:00
+uqs job backfill nested_markout_backfill --source-version v1 --from 2026-09-22T10:00 --to 2026-09-22T11:00
 UQF_WIDE_MARKOUT_STRICT=1 uqs job backfill wide_markout_backfill --source-version v1 --from 2026-09-22T10:00 --to 2026-09-22T11:00
 ```
 
 Without a credential the worker runs on the fixture in `hdb_wide_book.q`.
 
-  | Job                                              | Kind     | Reads                                                | Writes            |
-  | ---                                              | ---      | ---                                                  | ---               |
-  | `wide_markout_backfill` (wide_markout_backfill1) | backfill | the `hdb_wide_book` source (the HDB's `crypto_book`) | `wide_book_marks` |
+  | Job                                                  | Kind     | Reads                                                | Writes              |
+  | ---                                                  | ---      | ---                                                  | ---                 |
+  | `wide_markout_backfill` (wide_markout_backfill1)     | backfill | the `hdb_wide_book` source (the HDB's `crypto_book`) | `wide_book_marks`   |
+  | `nested_markout_backfill` (nested_markout_backfill1) | backfill | the `hdb_wide_book` source (the HDB's `crypto_book`) | `nested_book_marks` |
 
 ## What a run does
 

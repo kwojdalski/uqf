@@ -12,9 +12,11 @@
 / fills are synthetic, so there is no venue stamp to honour. COMPLETE THROUGH the newest book the HDB holds less the longest horizon: a window
 / whose last fill would be marked against books that have not arrived yet is not run, rather than run and recorded as "no market data".
 / .
-/ THE TRANSFORM (.qpipe.transform.wide_markout.markouts):
-/   1. widens the books: each list column becomes one float column per level - bid_prices_0 .. bid_prices_<n-1>, and the same for bid_sizes,
-/      ask_prices and ask_sizes - with n the deepest book in the batch and a shallower book's missing levels null (widen);
+/ THE TRANSFORMS, one per input layout: wide_markout (.qpipe.transform.wide_markout.markouts) and nested_markout (nested_markouts):
+/   1. reads each book's level-0 bid and ask. wide_markout first widens the books - each list column becomes one float column per level,
+/      bid_prices_0 .. bid_prices_<n-1> and the same for bid_sizes, ask_prices and ask_sizes, with n the deepest book in the batch and a
+/      shallower book's missing levels null (widen) - and reads bid_prices_0 and ask_prices_0; nested_markout reads the first item of each
+/      list as stored. Nothing after this step differs, so the two give the same rows;
 /   2. places a SYNTHETIC fill for every (sym, venue) at every grid point of the window (every fill_every from its start), priced from the
 /      book in force there, which must be at most max_age old and two-sided at level 0; a grid point without one is published UNPRICED (a
 /      null price, reference and markout) rather than skipped, because a minute with no market data is exactly what strict mode exists to
@@ -95,15 +97,15 @@
 / The synthetic fills of one window: for each (sym, venue) with a book in the window, one at every grid point, priced where the book in
 / force there is fresh and two-sided and with a null price where it is not. The k-th grid point of the j-th pair is a buy when j+k is even
 / and a sell when it is odd.
-/ @param wide the widened books, the window's and its context, sorted by sym, venue and time
+/ @param top the level-0 quotes of the window's books and their context (top_of_wide or top_of_nested), sorted by sym, venue and time
 / @param ws the window's start
 / @param pairs the (sym; venue) pairs with a book in the window, as a table
 / @return fills: time, sym, venue, side, price, size, fill_id
-.qpipe.transform.wide_markout.fills:{[wide;ws;pairs]
+.qpipe.transform.wide_markout.fills:{[top;ws;pairs]
     g:ws+(.qpipe.transform.wide_markout.fill_every*til `long$.qpipe.transform.wide_markout.width%.qpipe.transform.wide_markout.fill_every);
     np:count pairs; ng:count g;
     c:([] sym:raze ng#'pairs`sym; venue:raze ng#'pairs`venue; time:(np*ng)#g; side:raze {[ng;j] 1 -1 (j+til ng) mod 2}[ng] each til np);
-    b:select sym, venue, time, book_time:time, bid:bid_prices_0, ask:ask_prices_0 from wide;
+    b:select sym, venue, time, book_time:time, bid, ask from top;
     c:aj[`sym`venue`time;c;b];
     priced:(not null c`book_time)&(.qpipe.transform.wide_markout.max_age>=c[`time]-c`book_time)&.qpipe.transform.wide_markout.two_sided[c`bid;c`ask];
     c:update price:?[priced;?[side=1;ask;bid];0n], size:count[i]#.qpipe.transform.wide_markout.fill_size from c;
@@ -112,12 +114,12 @@
 
 / Every fill marked at every horizon against the level-0 mid of the book in force at fill_time+horizon, with the status that says whether
 / that book was there to read. An unpriced fill is `unpriced at every horizon, with no reference.
-/ @param wide the widened books, sorted by sym, venue and time
+/ @param top the level-0 quotes, sorted by sym, venue and time
 / @param fl the fills
 / @return rows in wide_book_marks' columns
-.qpipe.transform.wide_markout.score:{[wide;fl]
+.qpipe.transform.wide_markout.score:{[top;fl]
     x:raze {[fl;h] update horizon:h, fill_time:time, time:time+h from fl}[fl] each .qpipe.transform.wide_markout.horizons;
-    r:select sym, venue, time, ref_time:time, ref_bid:bid_prices_0, ref_ask:ask_prices_0 from wide;
+    r:select sym, venue, time, ref_time:time, ref_bid:bid, ref_ask:ask from top;
     x:aj[`sym`venue`time;x;r];
     x:update status:?[(null ref_time) or .qpipe.transform.wide_markout.max_age<time-ref_time;`stale;?[.qpipe.transform.wide_markout.two_sided[ref_bid;ref_ask];`ok;`one_sided]] from x;
     x:update status:`unpriced, ref_time:0Np, ref_bid:0n, ref_ask:0n from x where null price;
@@ -126,16 +128,58 @@
     x:`sym`venue`fill_time`horizon xasc update time:fill_time from x;
     (cols .qpipe.transform.wide_markout.empty[]) xcols cols[.qpipe.transform.wide_markout.empty[]]#x}
 
-/ The markouts of one window: its books and their context widened, the window's fills placed, and each marked at every horizon.
+/ THE TWO INPUT LAYOUTS. Fills and marks read only each book's level-0 bid and ask, as a `top` table (sym, venue, time, bid, ask). Each
+/ layout has its own way to it, and nothing after it differs, so the two jobs' markouts must be identical row for row - which is what the
+/ test and a run over the HDB check:
+/   top_of_wide     widens the books (one column per level) and reads bid_prices_0 and ask_prices_0 - wide_markout_backfill
+/   top_of_nested   reads the first item of each book's bid_prices and ask_prices lists as they are - nested_markout_backfill
+
+/ The level-0 quotes of books read through the wide layout.
+/ @param books crypto_book rows, sorted by sym, venue and time
+/ @return sym, venue, time, bid and ask
+/ @eg exec ask from .qpipe.transform.wide_markout.top_of_wide[([] sym:`X`X; venue:`V`V; time:2026.09.22D10 2026.09.22D10:00:01; bid_prices:(1 0.9;enlist 1f); bid_sizes:(1 1f;enlist 1f); ask_prices:(1.1 1.2;0#0f); ask_sizes:(1 1f;0#0f))]  ->  1.1 0n
+.qpipe.transform.wide_markout.top_of_wide:{[books]
+    select sym, venue, time, bid:bid_prices_0, ask:ask_prices_0 from .qpipe.transform.wide_markout.widen books}
+
+/ The first item of each level list, as a float: null for an empty list.
+/ @param lists a list of level lists
+/ @return a float per list
+/ @eg .qpipe.transform.wide_markout.level0 (1.5 1.4;0#0f;enlist 2f)  ->  1.5 0n 2
+.qpipe.transform.wide_markout.level0:{[lists] {[v] $[count v; `float$first v; 0n]} each lists}
+
+/ The level-0 quotes of books read in their nested layout, as stored: no widening.
+/ @param books crypto_book rows, sorted by sym, venue and time
+/ @return sym, venue, time, bid and ask
+/ @eg exec ask from .qpipe.transform.wide_markout.top_of_nested[([] sym:`X`X; venue:`V`V; time:2026.09.22D10 2026.09.22D10:00:01; bid_prices:(1 0.9;enlist 1f); bid_sizes:(1 1f;enlist 1f); ask_prices:(1.1 1.2;0#0f); ask_sizes:(1 1f;0#0f))]  ->  1.1 0n
+.qpipe.transform.wide_markout.top_of_nested:{[books]
+    select sym, venue, time, bid:.qpipe.transform.wide_markout.level0 bid_prices, ask:.qpipe.transform.wide_markout.level0 ask_prices from books}
+
+/ The markouts of one window from the level-0 quotes `top` reads off its books and their context: the window's fills placed, and each
+/ marked at every horizon.
+/ @param top top_of_wide or top_of_nested
+/ @param crypto_book the window's books
+/ @param books_context the books just before and just after it
+/ @return rows in wide_book_marks' columns, one per fill and horizon
+.qpipe.transform.wide_markout.markouts_from:{[top;crypto_book;books_context]
+    if[0=count crypto_book; :.qpipe.transform.wide_markout.empty[]];
+    t:top `sym`venue`time xasc crypto_book,books_context;
+    pairs:distinct select sym, venue from crypto_book;
+    fl:.qpipe.transform.wide_markout.fills[t;.qpipe.transform.wide_markout.window_start crypto_book`time;pairs];
+    .qpipe.transform.wide_markout.score[t;fl]}
+
+/ The markouts of one window, read through the wide layout.
 / @param crypto_book the window's books
 / @param books_context the books just before and just after it
 / @return rows in wide_book_marks' columns, one per fill and horizon
 .qpipe.transform.wide_markout.markouts:{[crypto_book;books_context]
-    if[0=count crypto_book; :.qpipe.transform.wide_markout.empty[]];
-    wide:.qpipe.transform.wide_markout.widen `sym`venue`time xasc crypto_book,books_context;
-    pairs:distinct select sym, venue from crypto_book;
-    fl:.qpipe.transform.wide_markout.fills[wide;.qpipe.transform.wide_markout.window_start crypto_book`time;pairs];
-    .qpipe.transform.wide_markout.score[wide;fl]}
+    .qpipe.transform.wide_markout.markouts_from[.qpipe.transform.wide_markout.top_of_wide;crypto_book;books_context]}
+
+/ The markouts of one window, read in the nested layout.
+/ @param crypto_book the window's books
+/ @param books_context the books just before and just after it
+/ @return rows in nested_book_marks' columns (wide_book_marks'), one per fill and horizon
+.qpipe.transform.wide_markout.nested_markouts:{[crypto_book;books_context]
+    .qpipe.transform.wide_markout.markouts_from[.qpipe.transform.wide_markout.top_of_nested;crypto_book;books_context]}
 
 / Whether strict mode is on: UQF_WIDE_MARKOUT_STRICT set to 1, true, yes or on, in the process that runs the worker.
 / @return a boolean
@@ -226,6 +270,28 @@
         ref_time:174#0Np; ref_bid:174#0n; ref_ask:174#0n; ref_mid:174#0n; markout_bps:174#0n; status:174#`unpriced);
     priced,unpriced}
 
+/ The rows of a batch that must not be published, for both workers. Always: a side other than +1 or -1, a priced row whose price is not
+/ positive or an unpriced row with a price, an `ok row with no markout or a row of any other status with one. In strict mode
+/ (UQF_WIDE_MARKOUT_STRICT), also every markout that found no market data.
+/ @param batch the transformed rows
+/ @return no failures, or one row per offence: check, status and detail
+.qpipe.transform.wide_markout.quality_check:{[batch]
+    if[0=count batch; :.qetl.job.bounded.no_failures[]];
+    bad:count select from batch where (not side in -1 1) or ((status=`unpriced)=not null price) or ((status<>`unpriced)&not price>0) or (status=`ok)=null markout_bps;
+    f:$[bad;
+        ([] check:enlist `consistent_rows; status:enlist `fail; detail:enlist string[bad]," row(s) the transform cannot have made");
+        .qetl.job.bounded.no_failures[]];
+    if[not .qpipe.transform.wide_markout.strict[]; :f];
+    d:.qpipe.transform.wide_markout.describe_missing batch;
+    $[count d; f,([] check:enlist `market_data_found; status:enlist `fail; detail:enlist "strict mode: ",d); f]}
+
+/ What a run records about its window, for both workers.
+/ @param batch the transformed rows
+/ @return the fills, the markouts and how many found their market data
+.qpipe.transform.wide_markout.facts:{[batch]
+    if[0=count batch; :(enlist `window)!enlist "empty window"];
+    `fills`markouts`ok`missing!(count distinct batch`fill_id;count batch;sum `ok=batch`status;sum `ok<>batch`status)}
+
 / ------------------------------------------------------------------------------------------------------------------------------ the source
 
 .qpipe.source.hdb_wide_book.source_name:`hdb_wide_book
@@ -307,6 +373,13 @@
     `crypto_book`books_context!(2#enlist .qetl.plant.columns[`crypto_book;.qpipe.source.hdb_wide_book.columns]);
     .qetl.plant.shape `wide_book_marks;
     {[crypto_book;books_context] .qpipe.transform.wide_markout.markouts[crypto_book;books_context]};
+    enlist `inputs`expected!(.qpipe.transform.wide_markout.example_inputs[];.qpipe.transform.wide_markout.example_expected[]))];
+
+/ The same markouts, read in the nested layout: the same hand-worked example, because nothing after the level-0 read differs.
+.qetl.transform.define[`nested_markout;`inputs`output`fn`examples!(
+    `crypto_book`books_context!(2#enlist .qetl.plant.columns[`crypto_book;.qpipe.source.hdb_wide_book.columns]);
+    .qetl.plant.shape `nested_book_marks;
+    {[crypto_book;books_context] .qpipe.transform.wide_markout.nested_markouts[crypto_book;books_context]};
     enlist `inputs`expected!(.qpipe.transform.wide_markout.example_inputs[];.qpipe.transform.wide_markout.example_expected[]))];
 
 \d .
