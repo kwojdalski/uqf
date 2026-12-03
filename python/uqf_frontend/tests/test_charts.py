@@ -49,7 +49,8 @@ def write_status_file(directory, instance: str, **fields) -> None:
     payload = {
         "worker": instance, "instance_id": instance, "state": "completed",
         "source_version": "v1", "range_from": "", "range_to": "", "cursor": "",
-        "rows_published": 1, "windows_completed": 1, "reactions_owed": 0, "error": "",
+        "rows_published": 1, "rows_fetched": 1, "windows_completed": 1,
+        "reactions_owed": 0, "error": "",
         "updated_at": "2026-11-03T18:00:00.000000000",
         "pid": os.getpid(), "host": socket.gethostname().lower(), "run_id": "",
         **fields,

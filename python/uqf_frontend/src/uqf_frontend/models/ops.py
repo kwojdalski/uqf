@@ -99,6 +99,7 @@ class WorkerStatusOut(BaseModel):
     range_to: AwareInstant
     cursor: AwareInstant | None = None
     rows_published: int
+    rows_fetched: int
     windows_completed: int
     reactions_owed: int = Field(
         description="reactions to this run's publications that have not succeeded"
