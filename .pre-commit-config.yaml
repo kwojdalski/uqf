@@ -3,10 +3,11 @@
 # The Python packages under python/ get ruff and pytest hooks over every .py
 # file outside lib/.
 #
-# A hook that needs a q, which hosted CI has none of, carries `# kdbx-only` on
-# the line under its `- id:` (#2170). That tag is the one place the set is
-# written: ci.yml's SKIP list reads it
-# (scripts/gates/check.py hook-scopes --kdbx-only).
+# A hook that needs KDB-X, which hosted CI has none of and PeachQ cannot stand
+# in for, carries `# kdbx-only` on the line under its `- id:` (#2170). That tag
+# is the one place the set is written: ci.yml's SKIP list reads it
+# (scripts/gates/check.py hook-scopes --kdbx-only). A hook that needs a q but
+# runs on either is untagged, and CI runs it on PeachQ (#3132).
 repos:
   # Basic file hygiene
   #
@@ -413,8 +414,8 @@ repos:
       # The same doc blocks again, on PeachQ. Both interpreters are REQUIRED
       # for now: until the two are compatible enough for one to stand for
       # both, neither run vouches for the other. The PeachQ half runs in CI, on
-      # every pull request (the PeachQ Python shards run tests/qrun/), so at
-      # commit it runs only in full mode, UQF_HOOKS_FULL=1 (#1879). PeachQ is
+      # every pull request (a step of the hooks job, #3132), so at commit it
+      # runs only in full mode, UQF_HOOKS_FULL=1 (#1879). PeachQ is
       # $QCMD when it is PeachQ, else the pinned build from
       # scripts/peachq/pin.json, built into ~/.cache/uqf/peachq on first use; when
       # neither can be had this fails, rather than skipping.
@@ -445,14 +446,12 @@ repos:
         pass_filenames: false
         files: '^docs/.*\.(md|qmd)$|^docs/_quarto\.yml$|^docs/man\.q$|^scripts/gates/check_doc_links\.py$|^scripts/generate/(q_api_docs\.py|export_q_api_docs\.q)$'
       - id: contract-surface
-        # kdbx-only
         name: Check the committed contract surface matches the tree
         # docs/reference/surfaces/current/ used to be checked in CI alone,
-        # and hosted CI has no KDB-X, so that check skipped on every run:
+        # and hosted CI had no q, so that check skipped on every run:
         # nothing verified the surface at all. Here it runs wherever the
         # q tests run, and like them it FAILS without an interpreter rather
-        # than skipping - CI opts out explicitly, through SKIP, with a
-        # warning. `check`, not `export`: the check compares contracts, so an
+        # than skipping; CI runs it on PeachQ (#3132). `check`, not `export`: the check compares contracts, so an
         # interpreter upgrade that changes nothing public changes nothing.
         # To accept an intended change:
         #   uv run python scripts/generate/derive.py contract-surface
@@ -465,16 +464,15 @@ repos:
         files: '\.(q|py)$|^scripts/processes/|^docs/reference/surfaces/'
 
       - id: q-facts
-        # kdbx-only
         name: Check the generated q facts match the q tree
         # uqs runs without q, so the q values it needs (conflict strategies,
         # run modes, log levels, ledger columns, the status file's states and
         # name) are generated into python/uqs/src/uqs/generated/q_facts.py
         # from the loaded tree - not hand-copied and regex-pinned one by one
         # (#818). The status facts also go to the Airflow provider's
-        # q_facts.py, which cannot import uqs (#1362). KDB-X only, like the
-        # contract surface: it FAILS without an interpreter rather than
-        # skipping. To accept an intended change:
+        # q_facts.py, which cannot import uqs (#1362). KDB-X or PeachQ, like
+        # the contract surface (CI runs it on PeachQ): it FAILS without an
+        # interpreter rather than skipping. To accept an intended change:
         #   uv run python scripts/generate/derive.py q-facts
         entry: uv run python scripts/generate/derive.py q-facts --check
         language: system
@@ -482,14 +480,14 @@ repos:
         files: '\.q$|^python/uqs/src/uqs/generated/|^python/uqf_airflow_provider/src/uqf_airflow_provider/q_facts\.py$|^scripts/generate/(derive\.py|q_facts\.py|export_q_facts\.q)$'
 
       - id: plant-schema
-        # kdbx-only
         name: Check the plant schema metadata matches what q evaluates
         # uqs reads the plant tables' columns, types, attributes, nested element
         # types and sort rules from src/etl/generated/plant_schema.json, which
         # q exports from plant_tables.q - never by matching the q text, which
         # lost `name: ([]...)` (#1781). Every read checks the file's fingerprint
-        # without q; this checks its CONTENT against q. KDB-X or PeachQ: the
-        # exporter loads plant_tables.q and plant_registry.q alone. FAILS without an interpreter.
+        # without q; this checks its CONTENT against q. KDB-X or PeachQ (CI runs
+        # it on PeachQ): the exporter loads plant_tables.q and plant_registry.q
+        # alone. FAILS without an interpreter.
         # To accept an intended change:
         #   uv run python scripts/generate/derive.py plant-schema
         entry: uv run python scripts/generate/derive.py plant-schema --check
@@ -547,12 +545,11 @@ repos:
         files: '^docs/reference/environment(\.md|/[a-z]+\.csv)$|^scripts/generate/(derive|environment_tables)\.py$|^scripts/gates/policy/env_reference\.py$'
 
       - id: compression-config
-        # kdbx-only
         name: Check TorQ's compressionconfig.csv matches the declared compression policy
         # scripts/torqconfig/compressionconfig.csv is generated (#2152) from
         # src/etl/compression_policy.q, validated by core/compression.q: a
         # hand-written CSV would be a second copy of facts that belong to the
-        # datasets. KDB-X only, like q-facts: it FAILS without an interpreter.
+        # datasets. KDB-X or PeachQ, like q-facts: it FAILS without an interpreter.
         # To accept an intended change:
         #   uv run python scripts/generate/derive.py compression-config
         entry: uv run python scripts/generate/derive.py compression-config --check
@@ -561,13 +558,12 @@ repos:
         files: '^src/etl/(compression_policy\.q|core/compression\.q|plant_(tables|registry)\.q)$|^scripts/torqconfig/compressionconfig\.csv$|^scripts/generate/(derive\.py|compression_config\.py|export_compression_config\.q)$'
 
       - id: bundle-load
-        # kdbx-only
         name: Check every sidecar bundle still loads against the tree
         # Each bundle under sidecars/ installed alone into a copy of the
         # checkout, and the tree loaded there in one q process, the bundle's
         # declarations among the tree's - which checks every transform example
         # and declaration as it is defined. No test runs: about a second a
-        # bundle (#3025). Without it a plant change could break a bundle unseen
+        # bundle (#3025). KDB-X or PeachQ: CI runs it on PeachQ (#3132). Without it a plant change could break a bundle unseen
         # until master's PeachQ lane installed it: #3000 added a market_data
         # column the databento bundle's example lacked. Scoped to what a
         # bundle's load reads from the tree - the plant tables, the define

@@ -269,15 +269,15 @@ def _run_main(monkeypatch, tmp_path, changes, *args):
 EVERYWHERE = [("M", "src/pricing/forwards.q"), ("M", "web/src/App.tsx"), ("M", "conftest.py")]
 
 
-def test_a_pull_request_leaves_the_test_suites_to_master(monkeypatch, tmp_path):
-    """#2167: whatever it reaches, a pull request runs no Python, q or docs
-    suite - those are master's and the nightly run's - while the browser
-    application still runs for a web/ change."""
+def test_a_pull_request_leaves_the_docs_and_python_suites_to_master(monkeypatch, tmp_path):
+    """#2167: whatever it reaches, a pull request runs no Python or docs suite -
+    those are master's and the nightly run's - while the q suite (#3132, the
+    merge gate for q) and the browser application run when reached."""
     out = _run_main(monkeypatch, tmp_path, EVERYWHERE, "--event", "pull_request")
-    assert out == {"full": "false", "docs": "false", "q": "false", "frontend": "true",
+    assert out == {"full": "false", "docs": "false", "q": "true", "frontend": "true",
                    "python": "false"}  # fmt: skip
     out = _run_main(monkeypatch, tmp_path / "py", [("M", "README.md")], "--event", "pull_request")
-    assert (out["python"], out["frontend"]) == ("false", "false")
+    assert (out["python"], out["q"], out["frontend"]) == ("false", "false", "false")
 
 
 def test_a_pull_request_says_why_a_reached_suite_did_not_run():
@@ -291,7 +291,7 @@ def test_a_pull_request_says_why_a_reached_suite_did_not_run():
             "to run it here, or set CI_PR_TESTS=full for every pull request); "
             f"the change reaches it through {counts[group]} path(s)"
         ]
-    assert s.frontend
+    assert s.frontend and s.q
 
 
 @pytest.mark.parametrize(
@@ -313,9 +313,10 @@ def test_ci_full_a_push_the_nightly_run_and_a_full_dispatch_run_everything(
 @pytest.mark.parametrize(
     "mode", [(), ("--pr-tests", ""), ("--pr-tests", "lean"), ("--pr-tests", "LEAN")]
 )
-def test_ci_pr_tests_unset_or_lean_skips_the_suites(monkeypatch, tmp_path, mode):
+def test_ci_pr_tests_unset_or_lean_skips_the_docs_and_python_suites(monkeypatch, tmp_path, mode):
     out = _run_main(monkeypatch, tmp_path, EVERYWHERE, "--event", "pull_request", *mode)
-    assert (out["docs"], out["q"], out["python"], out["full"]) == ("false",) * 4
+    assert (out["docs"], out["python"], out["full"]) == ("false",) * 3
+    assert out["q"] == "true"
 
 
 def test_ci_pr_tests_full_runs_each_group_the_change_reaches_as_before(monkeypatch, tmp_path):

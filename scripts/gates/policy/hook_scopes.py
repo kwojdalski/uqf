@@ -33,7 +33,7 @@ Run standalone to audit, or as a pre-commit hook to enforce:
     python3 scripts/gates/check.py hook-scopes
 
 `--kdbx-only` prints, instead, the ids of the hooks tagged `# kdbx-only`,
-comma-joined, for ci.yml's no-q SKIP list.
+comma-joined, for ci.yml's SKIP list.
 """
 
 from __future__ import annotations
@@ -143,7 +143,8 @@ KDBX_ONLY_TAG = "# kdbx-only"
 
 def kdbx_only_hooks(config_text: str) -> list[str]:
     """The ids of the hooks tagged `# kdbx-only`, in file order - the hooks
-    that need a q and so run on a contributor's machine, not on hosted CI."""
+    that need KDB-X, which PeachQ cannot stand in for, and so run on a
+    contributor's machine, not on hosted CI."""
     ids: list[str] = []
     current: str | None = None
     for line in config_text.splitlines():

@@ -9,7 +9,8 @@ in full on a clean Linux checkout. Each check runs in one place:
 * q-tests and q-coverage, at push, run only the q suites the branch reaches
   (scripts/dev/q_test_impact.py);
 * doc-links (the Quarto render) and q-docs-peachq (the docs' q blocks on
-  PeachQ) do not run at all: CI runs both on master and nightly (#2167).
+  PeachQ) do not run at all: CI runs the render on master and nightly
+  (#2167), and the docs' q blocks on PeachQ on every pull request (#3132).
 
 UQF_HOOKS_FULL=1 turns all of that back into the full set the hooks ran
 before: the whole Python suite, the whole q suite and its whole coverage
