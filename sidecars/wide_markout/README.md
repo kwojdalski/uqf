@@ -21,8 +21,9 @@ rows.
 
 A third job, `book_marks_by_fill_backfill`, writes the same markouts one row per
 fill instead of one row per fill and horizon: `book_marks_by_fill` has
-`ref_time_<h>`, `ref_mid_<h>`, `markout_bps_<h>` and `status_<h>` for each
-horizon `h` of `1s`, `10s` and `1m`.
+`ref_time_<h>`, `ref_mid_<h>`, `markout_<h>` (bps) and `status_<h>` for each
+horizon `h` in milliseconds: `neg_500` (500 ms before the fill), `1000`, `10000`
+and `60000`.
 
 ## Install and run
 
@@ -55,9 +56,10 @@ For each aligned hour:
    the book in force, which must be at most 5 seconds old
    (`.qf.mkt.reference_max_age`) and two-sided. They are synthetic because the
    HDB has no real fill on a day that also has books.
-3. **Mark each fill** at 1s, 10s and 1m against the level-0 mid of the book in
-   force then: `markout_bps = 1e4 * side * (ref_mid - price) / price`, positive
-   when the market moved in the fill's favor.
+3. **Mark each fill** at −500 ms (before the fill), 1s, 10s and 1m against the
+   level-0 mid of the book in force then:
+   `markout_bps = 1e4 * side * (ref_mid - price) / price`, positive when the
+   market moved in the fill's favor.
 
 The clock is the plant's `time` on both sides: `crypto_book.source_time` is null
 for Binance, and the fills are synthetic.

@@ -41,12 +41,13 @@
 .qt.qpipe.job.wide_markout_backfill.test_the_markouts_are_the_ones_worked_by_hand:{[t]
     i:.qpipe.transform.wide_markout.example_inputs[];
     r:.qpipe.transform.wide_markout.markouts[i`crypto_book;i`books_context];
-    .qunit.assertEquals[r;.qpipe.transform.wide_markout.example_expected[];"two priced fills, three horizons each, one stale; 58 unpriced grid points"];
-    .qunit.assertEquals[6#r`side;1 1 1 -1 -1 -1;"the grid's fills alternate buy and sell"];
-    .qunit.assertEquals[r[`markout_bps] 0;1e4*(100.0-100.1)%100.1;"a buy at the ask, marked a second later against an unchanged mid, has lost half the spread"];
-    .qunit.assertEquals[6#r`status;`ok`ok`ok`ok`ok`stale;"the last mark lands 52 seconds after the newest book"];
-    .qunit.assertTrue[null r[`markout_bps] 5;"and has no markout"];
-    .qunit.assertEquals[r[`ref_time] 5;2026.09.22D10:01:08;"but names the stale book it found"]};
+    .qunit.assertEquals[r;.qpipe.transform.wide_markout.example_expected[];"two priced fills, four horizons each, two stale; 58 unpriced grid points"];
+    .qunit.assertEquals[8#r`side;1 1 1 1 -1 -1 -1 -1;"the grid's fills alternate buy and sell"];
+    .qunit.assertEquals[r[`markout_bps] 1;1e4*(100.0-100.1)%100.1;"a buy at the ask, marked a second later against an unchanged mid, has lost half the spread"];
+    .qunit.assertEquals[r[`horizon] 0;-0D00:00:00.5;"the first mark is the pre-trade one"];
+    .qunit.assertEquals[8#r`status;`ok`ok`ok`ok`stale`ok`ok`stale;"the sell's pre-trade mark finds a 29.5s old book, its minute mark a 52s old one"];
+    .qunit.assertTrue[all null r[`markout_bps] 4 7;"neither has a markout"];
+    .qunit.assertEquals[r[`ref_time] 4 7;2026.09.22D10:00:30 2026.09.22D10:01:08;"but each names the stale book it found"]};
 
 .qt.qpipe.job.wide_markout_backfill.test_a_grid_point_without_a_fresh_book_is_published_unpriced:{[t]
     i:.qpipe.transform.wide_markout.example_inputs[];
@@ -75,9 +76,9 @@
 .qt.qpipe.job.wide_markout_backfill.test_require_market_data_names_what_it_did_not_find:{[t]
     i:.qpipe.transform.wide_markout.example_inputs[];
     r:.qpipe.transform.wide_markout.markouts[i`crypto_book;i`books_context];
-    .qunit.assertThrows[.qpipe.transform.wide_markout.require_market_data;r;"wide_markout: 175 markout(s) found no market data (stale 1, unpriced 174); first: *";"the unpriced grid points count too"];
+    .qunit.assertThrows[.qpipe.transform.wide_markout.require_market_data;r;"wide_markout: 234 markout(s) found no market data (stale 2, unpriced 232); first: *";"the unpriced grid points count too"];
     r:select from r where status<>`unpriced;
-    .qunit.assertThrows[.qpipe.transform.wide_markout.require_market_data;r;"wide_markout: 1 markout(s) found no market data (stale 1); first: synth-V-X-2026.09.22D10:01:00.000000000 at 0D00:01:00.000000000 (stale)";"one stale markout, named"];
+    .qunit.assertThrows[.qpipe.transform.wide_markout.require_market_data;r;"wide_markout: 2 markout(s) found no market data (stale 2); first: synth-V-X-2026.09.22D10:01:00.000000000 at -0D00:00:00.500000000 (stale), synth-V-X-2026.09.22D10:01:00.000000000 at 0D00:01:00.000000000 (stale)";"both stale markouts, named"];
     ok:select from r where status=`ok;
     .qunit.assertEquals[.qpipe.transform.wide_markout.require_market_data ok;ok;"every markout found its book: the rows come back"]};
 
@@ -89,11 +90,11 @@
     setenv[`UQF_WIDE_MARKOUT_STRICT;enlist "1"];
     d:first (.qpipe.transform.wide_markout.quality_check r)`detail;
     / two checks, not one "prefix*mid*" pattern: KDB-X refuses that like ('nyi).
-    .qunit.assertTrue[(d like "strict mode: 175 markout(s)*") and d like "*unpriced 174*";"strict: the unpriced grid points fail it"];
+    .qunit.assertTrue[(d like "strict mode: 234 markout(s)*") and d like "*unpriced 232*";"strict: the unpriced grid points fail it"];
     r:select from r where status<>`unpriced;
     f:.qpipe.transform.wide_markout.quality_check r;
     .qunit.assertEquals[f`check;enlist `market_data_found;"strict: the window fails"];
-    .qunit.assertEquals[first f`detail;"strict mode: 1 markout(s) found no market data (stale 1); first: synth-V-X-2026.09.22D10:01:00.000000000 at 0D00:01:00.000000000 (stale)";"naming the markout"];
+    .qunit.assertEquals[first f`detail;"strict mode: 2 markout(s) found no market data (stale 2); first: synth-V-X-2026.09.22D10:01:00.000000000 at -0D00:00:00.500000000 (stale), synth-V-X-2026.09.22D10:01:00.000000000 at 0D00:01:00.000000000 (stale)";"naming the markout"];
     .qunit.assertEquals[count .qpipe.transform.wide_markout.quality_check select from r where status=`ok;0;"strict, and every markout found its book: it passes"];
     setenv[`UQF_WIDE_MARKOUT_STRICT;""]};
 
@@ -120,7 +121,7 @@
     .qunit.assertEquals[key q;`crypto_book`books_context;"the window and its context"];
     .qunit.assertEquals[cols q`crypto_book;.qpipe.source.hdb_wide_book.columns;"the declared columns, without the partition's date"];
     .qunit.assertEquals[q`crypto_book;select from b where time>=lo, time<hi;"the window's books, half-open"];
-    .qunit.assertEquals[q`books_context;select from b where ((time>=lo-0D00:00:05)&time<lo) or (time>=hi)&time<hi+0D00:01;"max_age before it and the longest horizon after it"];
+    .qunit.assertEquals[q`books_context;select from b where ((time>=lo-0D00:00:05.5)&time<lo) or (time>=hi)&time<hi+0D00:01;"max_age past the pre-trade horizon before it, the longest horizon after it"];
     .qunit.assertEquals[.qpipe.source.hdb_wide_book.complete_through[{value x}];(max b`time)-0D00:01;"the newest book less the longest horizon"];
     delete crypto_book from `.;
     .qunit.assertEquals[.qpipe.source.hdb_wide_book.complete_through[{0Np}];-0Wp;"an HDB with no book is complete through nothing"]};
@@ -148,7 +149,7 @@
     f:.qpipe.source.hdb_wide_book.fixture[];
     w:.qpipe.transform.wide_markout.markouts[f`crypto_book;f`books_context];
     n:.qpipe.transform.wide_markout.nested_markouts[f`crypto_book;f`books_context];
-    .qunit.assertEquals[count w;360;"a real hour: two pairs, sixty fills each, three horizons"];
+    .qunit.assertEquals[count w;480;"a real hour: two pairs, sixty fills each, four horizons"];
     .qunit.assertEquals[n;w;"row for row"]};
 
 / ------------------------------------------------------------------------------------------------------------------------- the worker
@@ -195,11 +196,12 @@
     .qunit.assertEquals[(o 0)`state;`completed;"the worker ran"];
     w:o 1;
     .qunit.assertEquals[count distinct w`fill_id;120;"a fill every minute for each pair"];
-    .qunit.assertEquals[count w;360;"three horizons per fill"];
+    .qunit.assertEquals[count w;480;"four horizons per fill"];
     .qunit.assertEquals[exec distinct fill_time from w where status=`unpriced;2026.09.22D10:31 2026.09.22D10:32;"Y's grid points whose newest book is 10:29:59's are unpriced"];
     .qunit.assertEquals[exec distinct sym from w where status<>`ok;enlist `Y;"only Y's markouts run into its silence"];
-    .qunit.assertEquals[exec horizon from w where status=`stale;0D00:00:10 0D00:01;"Y's 10:30 fill, priced off the 10:29:59 book: its 1s mark finds that book 2s old, its 10s and 1m marks find it 11s and 61s old"];
-    .qunit.assertEquals[exec distinct fill_time from w where status=`stale;enlist 2026.09.22D10:30;"and no other fill"];
+    .qunit.assertEquals[exec horizon from w where fill_time=2026.09.22D10:30, status=`stale;0D00:00:10 0D00:01;"Y's 10:30 fill, priced off the 10:29:59 book: its 1s mark finds that book 2s old, its 10s and 1m marks 11s and 61s old"];
+    .qunit.assertEquals[exec horizon from w where fill_time=2026.09.22D10:33, status=`stale;enlist -0D00:00:00.5;"Y's 10:33 fill, the first after the silence: 500ms before it the newest book is 10:29:59's"];
+    .qunit.assertEquals[exec distinct fill_time from w where status=`stale;2026.09.22D10:30 2026.09.22D10:33;"and no other fill"];
     .qunit.assertTrue[all not null exec markout_bps from w where status=`ok;"every ok row has a markout"]};
 
 .qt.qpipe.job.wide_markout_backfill.test_strict_the_worker_fails_a_window_with_missing_market_data_and_writes_nothing:{[t]
@@ -212,7 +214,7 @@
     w:.qt.qpipe.job.wide_markout_backfill.run_hour[];
     n:.qt.qpipe.job.wide_markout_backfill.run_nested_hour[];
     .qunit.assertEquals[(n 0)`state;`completed;"the nested worker ran"];
-    .qunit.assertEquals[count n 1;360;"its hour"];
+    .qunit.assertEquals[count n 1;480;"its hour"];
     .qunit.assertEquals[n 1;w 1;"and wrote the same rows as the wide one"]};
 
 .qt.qpipe.job.wide_markout_backfill.test_strict_the_nested_worker_fails_the_same_window:{[t]
@@ -228,19 +230,21 @@
     w:.qpipe.transform.wide_markout.by_fill_markouts[i`crypto_book;i`books_context];
     .qunit.assertEquals[count w;60;"every grid point of the hour, once"];
     .qunit.assertEquals[cols w;cols .qetl.plant.shape `book_marks_by_fill;"the declared columns"];
-    .qunit.assertEquals[w[`markout_bps_1s] 0;1e4*((0.5*(99.9+100.1))-100.1)%100.1;"the 10:00 buy, a second later"];
-    .qunit.assertEquals[w[`ref_time_10s] 0;2026.09.22D10:00:05;"its 10 second reference book"];
-    .qunit.assertEquals[w[`status_1m] 1;`stale;"the 10:01 sell's minute mark is stale"];
-    .qunit.assertTrue[null w[`markout_bps_1m] 1;"with no markout"];
-    .qunit.assertEquals[distinct raze w[2+til 58]`status_1s`status_10s`status_1m;enlist `unpriced;"the grid points without a fresh book"]};
+    .qunit.assertEquals[w[`markout_1000] 0;1e4*((0.5*(99.9+100.1))-100.1)%100.1;"the 10:00 buy, a second later, in bps"];
+    .qunit.assertEquals[w[`ref_time_10000] 0;2026.09.22D10:00:05;"its 10 second reference book"];
+    .qunit.assertEquals[w[`ref_time_neg_500] 0;2026.09.22D09:59:58;"its pre-trade reference book"];
+    .qunit.assertEquals[(w 1)`status_neg_500`status_60000;`stale`stale;"the 10:01 sell's pre-trade and minute marks are stale"];
+    .qunit.assertTrue[all null (w 1)`markout_neg_500`markout_60000;"with no markout"];
+    .qunit.assertEquals[distinct raze w[2+til 58]`status_neg_500`status_1000`status_10000`status_60000;enlist `unpriced;"the grid points without a fresh book"]};
 
 .qt.qpipe.job.wide_markout_backfill.test_by_fill_holds_the_long_rows_values:{[t]
     f:.qpipe.source.hdb_wide_book.fixture[];
     lng:.qpipe.transform.wide_markout.markouts[f`crypto_book;f`books_context];
     w:.qpipe.transform.wide_markout.by_fill .qpipe.transform.wide_markout.markouts[f`crypto_book;f`books_context];
     .qunit.assertEquals[count w;120;"one row per fill"];
-    .qunit.assertEquals[exec markout_bps from lng where horizon=0D00:01;w`markout_bps_1m;"the minute column is the long rows' minute markouts"];
-    .qunit.assertEquals[exec status from lng where horizon=0D00:00:10;w`status_10s;"and the statuses"]};
+    .qunit.assertEquals[exec markout_bps from lng where horizon=0D00:01;w`markout_60000;"the minute column is the long rows' minute markouts"];
+    .qunit.assertEquals[exec markout_bps from lng where horizon=-0D00:00:00.5;w`markout_neg_500;"and the pre-trade column theirs"];
+    .qunit.assertEquals[exec status from lng where horizon=0D00:00:10;w`status_10000;"and the statuses"]};
 
 .qt.qpipe.job.wide_markout_backfill.test_by_fill_strict_names_what_it_did_not_find:{[t]
     i:.qpipe.transform.wide_markout.example_inputs[];
@@ -248,9 +252,9 @@
     setenv[`UQF_WIDE_MARKOUT_STRICT;""];
     .qunit.assertEquals[count .qpipe.transform.wide_markout.by_fill_quality_check w;0;"lenient: published"];
     setenv[`UQF_WIDE_MARKOUT_STRICT;enlist "1"];
-    .qunit.assertEquals[first (.qpipe.transform.wide_markout.by_fill_quality_check w)`detail;"strict mode: 1 markout(s) found no market data (stale 1); first: synth-V-X-2026.09.22D10:01:00.000000000 at 0D00:01:00.000000000 (stale)";"the same message as the long layout's"];
+    .qunit.assertEquals[first (.qpipe.transform.wide_markout.by_fill_quality_check w)`detail;"strict mode: 2 markout(s) found no market data (stale 2); first: synth-V-X-2026.09.22D10:01:00.000000000 at -0D00:00:00.500000000 (stale), synth-V-X-2026.09.22D10:01:00.000000000 at 0D00:01:00.000000000 (stale)";"the same message as the long layout's"];
     setenv[`UQF_WIDE_MARKOUT_STRICT;""];
-    .qunit.assertEquals[first (.qpipe.transform.wide_markout.by_fill_quality_check update markout_bps_1m:1f from w)`check;`consistent_rows;"a stale horizon with a markout"]};
+    .qunit.assertEquals[first (.qpipe.transform.wide_markout.by_fill_quality_check update markout_60000:1f from w)`check;`consistent_rows;"a stale horizon with a markout"]};
 
 .qt.qpipe.job.wide_markout_backfill.test_the_by_fill_worker_writes_the_long_workers_markouts_by_fill:{[t]
     `book_marks_by_fill set 0#.qetl.plant.shape `book_marks_by_fill;

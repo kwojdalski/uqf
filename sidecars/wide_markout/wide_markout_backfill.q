@@ -3,7 +3,7 @@
 / .
 / For each aligned hour the hdb_wide_book source reads the HDB's crypto_book books of the hour and the books around it, and the wide_markout
 / transform (hdb_wide_book.q) widens them to one column per level, places a synthetic fill per (sym, venue) every minute and marks each at
-/ 1s, 10s and 1m against the level-0 mid, into `wide_book_marks`.
+/ -500ms, 1s, 10s and 1m against the level-0 mid, into `wide_book_marks`.
 / .
 / STRICT MODE. With UQF_WIDE_MARKOUT_STRICT=1 in the worker's environment, a window in which ANY markout found no market data (status
 / `unpriced, `stale or `one_sided - a null markout_bps) fails its quality check: it publishes nothing, records no coverage, and the failure

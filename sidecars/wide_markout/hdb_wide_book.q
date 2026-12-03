@@ -5,7 +5,8 @@
 / around it as context:
 / .
 /   `crypto_book     the window's books, [range_from; range_to) on `time` - the primary input
-/   `books_context   the books in [range_from - max_age; range_from), which price a fill at the window's first grid point, and in
+/   `books_context   the books in [range_from - before[]; range_from), which price a fill at the window's first grid point and mark it 500ms
+/                    before, and in
 /                    [range_to; range_to + the longest horizon), which a fill near the window's end is marked against - a supporting input
 / .
 / THE CLOCK IS `time`, the plant's receipt stamp, on both sides, because crypto_book's source_time is null for Binance (plant_tables.q) and the
@@ -45,7 +46,8 @@
 / fill (the stack's one staleness policy), and the size of a synthetic fill.
 .qpipe.transform.wide_markout.width:0D01
 .qpipe.transform.wide_markout.fill_every:0D00:01
-.qpipe.transform.wide_markout.horizons:0D00:00:01 0D00:00:10 0D00:01
+/ A negative horizon is a PRE-TRADE mark: the mid that long before the fill, against the fill's price - the drift into the fill.
+.qpipe.transform.wide_markout.horizons:-0D00:00:00.5 0D00:00:01 0D00:00:10 0D00:01
 .qpipe.transform.wide_markout.max_age:.qf.mkt.reference_max_age
 .qpipe.transform.wide_markout.fill_size:0.01
 
@@ -184,13 +186,22 @@
 / THE BY-FILL LAYOUT (book_marks_by_fill_backfill): the long rows pivoted to one row per fill, each horizon's reference, markout and status
 / in columns of its own, suffixed by the horizon's label.
 
+/ A horizon's column suffix: its length in milliseconds, a negative one prefixed neg_ rather than signed, so every column is a name q can
+/ write (markout_neg_500, markout_1000).
+/ @param h a timespan
+/ @return a string
+/ @eg .qpipe.transform.wide_markout.label each -0D00:00:00.5 0D00:01  ->  ("neg_500";"60000")
+.qpipe.transform.wide_markout.label:{[h] ms:`long$h%0D00:00:00.001; $[ms<0; "neg_",string neg ms; string ms]}
+
 / The column suffix of each horizon, in .qpipe.transform.wide_markout.horizons' order.
-.qpipe.transform.wide_markout.labels:("1s";"10s";"1m")
+/ @return strings
+/ @eg .qpipe.transform.wide_markout.labels[]  ->  ("neg_500";"1000";"10000";"60000")
+.qpipe.transform.wide_markout.labels:{[] .qpipe.transform.wide_markout.label each .qpipe.transform.wide_markout.horizons}
 
-/ The columns each horizon contributes to a by-fill row.
-.qpipe.transform.wide_markout.per_horizon:`ref_time`ref_mid`markout_bps`status
+/ The columns each horizon contributes to a by-fill row, from the long row's: markout_<h> is markout_bps, in basis points.
+.qpipe.transform.wide_markout.per_horizon:`ref_time`ref_mid`markout`status!`ref_time`ref_mid`markout_bps`status
 
-/ The long rows of one window pivoted to one row per fill: the fill's columns, then ref_time_<h>, ref_mid_<h>, markout_bps_<h> and status_<h>
+/ The long rows of one window pivoted to one row per fill: the fill's columns, then ref_time_<h>, ref_mid_<h>, markout_<h> (bps) and status_<h>
 / for each horizon h. Every fill has a row at every horizon and the long rows are sorted by fill and then horizon, so each horizon's rows
 / line up with the fills.
 / @param long rows in wide_book_marks' columns
@@ -201,8 +212,8 @@
     hs:.qpipe.transform.wide_markout.horizons;
     base:select time, fill_time, venue, sym, fill_id, side, price, size from long where horizon=first hs;
     part:{[long;h;lab]
-        x:?[long;enlist (=;`horizon;h);0b;{x!x} .qpipe.transform.wide_markout.per_horizon];
-        (`$string[cols x],\:"_",lab) xcol x}[long]'[hs;.qpipe.transform.wide_markout.labels];
+        x:?[long;enlist (=;`horizon;h);0b;.qpipe.transform.wide_markout.per_horizon];
+        (`$string[cols x],\:"_",lab) xcol x}[long]'[hs;.qpipe.transform.wide_markout.labels[]];
     if[not all (count base)=count each part; '"by_fill: a fill without a row at every horizon"];
     (cols .qetl.plant.shape `book_marks_by_fill) xcols base,'/part}
 
@@ -218,7 +229,7 @@
 / @return fill_id, horizon and status, one row per fill and horizon
 / @private
 .qpipe.transform.wide_markout.by_fill_statuses:{[rows]
-    x:raze {[rows;h;lab] ([] fill_time:rows`fill_time; fill_id:rows`fill_id; horizon:(count rows)#h; status:rows`$"status_",lab)}[rows]'[.qpipe.transform.wide_markout.horizons;.qpipe.transform.wide_markout.labels];
+    x:raze {[rows;h;lab] ([] fill_time:rows`fill_time; fill_id:rows`fill_id; horizon:(count rows)#h; status:rows`$"status_",lab)}[rows]'[.qpipe.transform.wide_markout.horizons;.qpipe.transform.wide_markout.labels[]];
     delete fill_time from `fill_time`horizon xasc x}
 
 / The by-fill worker's quality check: a side other than +1 or -1, or a horizon whose markout is null exactly when its status is `ok, is a
@@ -227,8 +238,8 @@
 / @return no failures, or one row per offence: check, status and detail
 .qpipe.transform.wide_markout.by_fill_quality_check:{[batch]
     if[0=count batch; :.qetl.job.bounded.no_failures[]];
-    labs:.qpipe.transform.wide_markout.labels;
-    incon:any {[b;lab] (`ok=b`$"status_",lab)=null b`$"markout_bps_",lab}[batch] each labs;
+    labs:.qpipe.transform.wide_markout.labels[];
+    incon:any {[b;lab] (`ok=b`$"status_",lab)=null b`$"markout_",lab}[batch] each labs;
     bad:sum incon or not batch[`side] in -1 1;
     f:$[bad;
         ([] check:enlist `consistent_rows; status:enlist `fail; detail:enlist string[bad]," row(s) the transform cannot have made");
@@ -299,31 +310,31 @@
     w:e[2026.09.22D10:00:05;100.0;100.2],e[2026.09.22D10:00:30;100.4;100.6],e[2026.09.22D10:01:00;100.1;100.3],e[2026.09.22D10:01:08;100.2;100.4];
     `crypto_book`books_context!(w;e[2026.09.22D09:59:58;99.9;100.1])}
 
-/ The example's markouts, worked by hand from its books. Two grid points have a fresh book: 10:00 (the 09:59:58 book, a buy at its ask
-/ 100.1) and 10:01 (the 10:01:00 book, a sell at its bid 100.1); from 10:02 the newest book is 52 seconds old or older, so the 58 grid
-/ points 10:02 to 10:59 are unpriced, alternating sides from a buy at 10:02, every horizon `unpriced with nothing else but the side. The
-/ 10:00:30 book is never in force at a horizon. The sell's 60 second mark lands at 10:02:00, where the newest book (10:01:08) is 52 seconds
-/ old: `stale, with a null markout and the stale book's prices beside it.
+/ The example's markouts, worked by hand from its books, at -500ms, 1s, 10s and 1m. Two grid points have a fresh book: 10:00 (the 09:59:58
+/ book, a buy at its ask 100.1) and 10:01 (the 10:01:00 book, a sell at its bid 100.1); from 10:02 the newest book is 52 seconds old or
+/ older, so the 58 grid points 10:02 to 10:59 are unpriced, alternating sides from a buy at 10:02, every horizon `unpriced with nothing else
+/ but the side. The buy's -500ms mark (09:59:59.5) reads the book that priced it. The sell's -500ms mark (10:00:59.5) finds the 10:00:30
+/ book, 29.5 seconds old, and its 1m mark (10:02:00) the 10:01:08 one, 52 seconds old: both `stale, with a null markout and the stale
+/ book's prices beside them.
 / @return rows in wide_book_marks' columns
 / @private
 .qpipe.transform.wide_markout.example_expected:{[]
     f0:2026.09.22D10:00:00; f1:2026.09.22D10:01:00;
-    ft:f0,f0,f0,f1,f1,f1;
-    side:1 1 1 -1 -1 -1;
-    rt:2026.09.22D09:59:58 2026.09.22D10:00:05 2026.09.22D10:01:00 2026.09.22D10:01:00 2026.09.22D10:01:08 2026.09.22D10:01:08;
-    rb:99.9 100.0 100.1 100.1 100.2 100.2;
-    ra:100.1 100.2 100.3 100.3 100.4 100.4;
+    ft:(4#f0),4#f1;
+    side:1 1 1 1 -1 -1 -1 -1;
+    rt:2026.09.22D09:59:58 2026.09.22D09:59:58 2026.09.22D10:00:05 2026.09.22D10:01:00 2026.09.22D10:00:30 2026.09.22D10:01:00 2026.09.22D10:01:08 2026.09.22D10:01:08;
+    rb:99.9 99.9 100.0 100.1 100.4 100.1 100.2 100.2;
+    ra:100.1 100.1 100.2 100.3 100.6 100.3 100.4 100.4;
     mid:0.5*(rb+ra);
-    st:`ok`ok`ok`ok`ok`stale;
-    priced:([] time:ft; fill_time:ft; venue:6#`V; sym:6#`X;
-        fill_id:("synth-V-X-",string f0;"synth-V-X-",string f0;"synth-V-X-",string f0;"synth-V-X-",string f1;"synth-V-X-",string f1;"synth-V-X-",string f1);
-        side:side; price:6#100.1; size:6#0.01; horizon:6#.qpipe.transform.wide_markout.horizons; ref_time:rt; ref_bid:rb; ref_ask:ra; ref_mid:mid;
+    st:`ok`ok`ok`ok`stale`ok`ok`stale;
+    priced:([] time:ft; fill_time:ft; venue:8#`V; sym:8#`X; fill_id:{"synth-V-X-",string x} each ft;
+        side:side; price:8#100.1; size:8#0.01; horizon:8#.qpipe.transform.wide_markout.horizons; ref_time:rt; ref_bid:rb; ref_ask:ra; ref_mid:mid;
         markout_bps:?[st=`ok;1e4*side*(mid-100.1)%100.1;0n]; status:st);
     g:2026.09.22D10:02+(0D00:01*til 58);
-    ug:raze 3#'g;
-    unpriced:([] time:ug; fill_time:ug; venue:174#`V; sym:174#`X; fill_id:{"synth-V-X-",string x} each ug;
-        side:raze 3#'58#1 -1; price:174#0n; size:174#0.01; horizon:174#.qpipe.transform.wide_markout.horizons;
-        ref_time:174#0Np; ref_bid:174#0n; ref_ask:174#0n; ref_mid:174#0n; markout_bps:174#0n; status:174#`unpriced);
+    ug:raze 4#'g;
+    unpriced:([] time:ug; fill_time:ug; venue:232#`V; sym:232#`X; fill_id:{"synth-V-X-",string x} each ug;
+        side:raze 4#'58#1 -1; price:232#0n; size:232#0.01; horizon:232#.qpipe.transform.wide_markout.horizons;
+        ref_time:232#0Np; ref_bid:232#0n; ref_ask:232#0n; ref_mid:232#0n; markout_bps:232#0n; status:232#`unpriced);
     priced,unpriced}
 
 / The rows of a batch that must not be published, for both workers. Always: a side other than +1 or -1, a priced row whose price is not
@@ -370,6 +381,12 @@
 / The supporting input: the books around the window, read by the transform as `books_context`.
 .qpipe.source.hdb_wide_book.supporting:enlist[`books_context]!enlist .qetl.plant.columns[`crypto_book;.qpipe.source.hdb_wide_book.columns]
 
+/ How far before a window its books are read: max_age, for the book that prices the first grid point, past the longest pre-trade
+/ horizon, for the book that marks it.
+/ @return a timespan
+/ @eg .qpipe.source.hdb_wide_book.before[]  ->  0D00:00:05.500000000
+.qpipe.source.hdb_wide_book.before:{[] .qpipe.transform.wide_markout.max_age+0D|neg min .qpipe.transform.wide_markout.horizons}
+
 / How far after a window its books are read: the longest horizon, which the last grid point's last mark reaches.
 / @return a timespan
 / @eg .qpipe.source.hdb_wide_book.after[]  ->  0D00:01:00.000000000
@@ -386,14 +403,14 @@
         where date within `date$(from_ts;to_ts-1), time>=from_ts, time<to_ts;
     flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r}
 
-/ The window's books, and the books around it. One read of [range_from - max_age; range_to + the longest horizon), split at the window's
+/ The window's books, and the books around it. One read of [range_from - before[]; range_to + the longest horizon), split at the window's
 / bounds. `time` is the partition's clock, so the date constraint needs no margin.
 / @param h an open handle to the HDB
 / @param range_from inclusive lower bound
 / @param range_to exclusive upper bound
 / @return `crypto_book`books_context!(the window's books; the books around it)
 .qpipe.source.hdb_wide_book.query:{[h;range_from;range_to]
-    r:.qetl.source.ipc[h;.qpipe.source.hdb_wide_book.rows;range_from-.qpipe.transform.wide_markout.max_age;range_to+.qpipe.source.hdb_wide_book.after[]];
+    r:.qetl.source.ipc[h;.qpipe.source.hdb_wide_book.rows;range_from-.qpipe.source.hdb_wide_book.before[];range_to+.qpipe.source.hdb_wide_book.after[]];
     inside:(r[`time]>=range_from)&r[`time]<range_to;
     `crypto_book`books_context!(r where inside;r where not inside)}
 
