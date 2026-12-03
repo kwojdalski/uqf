@@ -54,7 +54,7 @@
 / @param v the version, a symbol
 / @return v, when it is allowed
 / @throws error naming the version, the first character outside the set and the set
-/ @eg .qetl.job.bounded.require_version["-version";`v1.2@rc+3]  ->  `v1.2@rc+3
+/ @eg .qetl.job.bounded.require_version["-version";`$"v1.2@rc+3"]  ->  `$"v1.2@rc+3"
 .qetl.job.bounded.require_version:{[who;v]
     s:string v;
     bad:s where not s in .qetl.job.bounded.version_chars;
@@ -90,7 +90,7 @@
 / @param range_from inclusive lower bound of the run
 / @param range_to exclusive upper bound of the run
 / @return a timespan
-/ @eg .qetl.job.bounded.read_span[.qetl.job.bounded.def `demo_deals_backfill;2026.09.13D00:00;2026.09.14D00:00]  ->  0D01:00:00.000000000
+/ @eg .qetl.job.bounded.read_span[.qetl.job.bounded.def `demo_deals_backfill;2026.09.13D00:00;2026.09.13D01:00]  ->  0D01:00:00.000000000
 .qetl.job.bounded.read_span:{[cfg;range_from;range_to] ((cfg`width)&range_to-range_from)+.qetl.source.read_margin cfg`source}
 
 / Refuse a run whose window would read more than -max_read_span allows. Never clips: a window
