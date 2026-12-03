@@ -181,6 +181,62 @@
 .qpipe.transform.wide_markout.nested_markouts:{[crypto_book;books_context]
     .qpipe.transform.wide_markout.markouts_from[.qpipe.transform.wide_markout.top_of_nested;crypto_book;books_context]}
 
+/ THE BY-FILL LAYOUT (book_marks_by_fill_backfill): the long rows pivoted to one row per fill, each horizon's reference, markout and status
+/ in columns of its own, suffixed by the horizon's label.
+
+/ The column suffix of each horizon, in .qpipe.transform.wide_markout.horizons' order.
+.qpipe.transform.wide_markout.labels:("1s";"10s";"1m")
+
+/ The columns each horizon contributes to a by-fill row.
+.qpipe.transform.wide_markout.per_horizon:`ref_time`ref_mid`markout_bps`status
+
+/ The long rows of one window pivoted to one row per fill: the fill's columns, then ref_time_<h>, ref_mid_<h>, markout_bps_<h> and status_<h>
+/ for each horizon h. Every fill has a row at every horizon and the long rows are sorted by fill and then horizon, so each horizon's rows
+/ line up with the fills.
+/ @param long rows in wide_book_marks' columns
+/ @return rows in book_marks_by_fill's columns
+/ @eg count .qpipe.transform.wide_markout.by_fill .qpipe.transform.wide_markout.example_expected[]  ->  60
+.qpipe.transform.wide_markout.by_fill:{[long]
+    if[0=count long; :0#.qetl.plant.shape `book_marks_by_fill];
+    hs:.qpipe.transform.wide_markout.horizons;
+    base:select time, fill_time, venue, sym, fill_id, side, price, size from long where horizon=first hs;
+    part:{[long;h;lab]
+        x:?[long;enlist (=;`horizon;h);0b;{x!x} .qpipe.transform.wide_markout.per_horizon];
+        (`$string[cols x],\:"_",lab) xcol x}[long]'[hs;.qpipe.transform.wide_markout.labels];
+    if[not all (count base)=count each part; '"by_fill: a fill without a row at every horizon"];
+    (cols .qetl.plant.shape `book_marks_by_fill) xcols base,'/part}
+
+/ The by-fill markouts of one window, read through the wide layout.
+/ @param crypto_book the window's books
+/ @param books_context the books just before and just after it
+/ @return rows in book_marks_by_fill's columns, one per fill
+.qpipe.transform.wide_markout.by_fill_markouts:{[crypto_book;books_context]
+    .qpipe.transform.wide_markout.by_fill .qpipe.transform.wide_markout.markouts[crypto_book;books_context]}
+
+/ By-fill rows back to (fill_id; horizon; status) per fill and horizon, in fill order: what strict mode's message reads.
+/ @param rows rows in book_marks_by_fill's columns
+/ @return fill_id, horizon and status, one row per fill and horizon
+/ @private
+.qpipe.transform.wide_markout.by_fill_statuses:{[rows]
+    x:raze {[rows;h;lab] ([] fill_time:rows`fill_time; fill_id:rows`fill_id; horizon:(count rows)#h; status:rows`$"status_",lab)}[rows]'[.qpipe.transform.wide_markout.horizons;.qpipe.transform.wide_markout.labels];
+    delete fill_time from `fill_time`horizon xasc x}
+
+/ The by-fill worker's quality check: a side other than +1 or -1, or a horizon whose markout is null exactly when its status is `ok, is a
+/ row the transform cannot have made; in strict mode every horizon that found no market data fails the window too.
+/ @param batch rows in book_marks_by_fill's columns
+/ @return no failures, or one row per offence: check, status and detail
+.qpipe.transform.wide_markout.by_fill_quality_check:{[batch]
+    if[0=count batch; :.qetl.job.bounded.no_failures[]];
+    labs:.qpipe.transform.wide_markout.labels;
+    incon:any {[b;lab] (`ok=b`$"status_",lab)=null b`$"markout_bps_",lab}[batch] each labs;
+    bad:sum incon or not batch[`side] in -1 1;
+    f:$[bad;
+        ([] check:enlist `consistent_rows; status:enlist `fail; detail:enlist string[bad]," row(s) the transform cannot have made");
+        .qetl.job.bounded.no_failures[]];
+    if[not .qpipe.transform.wide_markout.strict[]; :f];
+    d:.qpipe.transform.wide_markout.describe_missing .qpipe.transform.wide_markout.by_fill_statuses batch;
+    $[count d; f,([] check:enlist `market_data_found; status:enlist `fail; detail:enlist "strict mode: ",d); f]}
+
 / Whether strict mode is on: UQF_WIDE_MARKOUT_STRICT set to 1, true, yes or on, in the process that runs the worker.
 / @return a boolean
 .qpipe.transform.wide_markout.strict:{[] (`$lower getenv `UQF_WIDE_MARKOUT_STRICT) in `1`true`yes`on}
@@ -374,6 +430,13 @@
     .qetl.plant.shape `wide_book_marks;
     {[crypto_book;books_context] .qpipe.transform.wide_markout.markouts[crypto_book;books_context]};
     enlist `inputs`expected!(.qpipe.transform.wide_markout.example_inputs[];.qpipe.transform.wide_markout.example_expected[]))];
+
+/ The same markouts as wide_markout, one row per fill: the hand-worked example pivoted.
+.qetl.transform.define[`book_marks_by_fill;`inputs`output`fn`examples!(
+    `crypto_book`books_context!(2#enlist .qetl.plant.columns[`crypto_book;.qpipe.source.hdb_wide_book.columns]);
+    .qetl.plant.shape `book_marks_by_fill;
+    {[crypto_book;books_context] .qpipe.transform.wide_markout.by_fill_markouts[crypto_book;books_context]};
+    enlist `inputs`expected!(.qpipe.transform.wide_markout.example_inputs[];.qpipe.transform.wide_markout.by_fill .qpipe.transform.wide_markout.example_expected[]))];
 
 / The same markouts, read in the nested layout: the same hand-worked example, because nothing after the level-0 read differs.
 .qetl.transform.define[`nested_markout;`inputs`output`fn`examples!(

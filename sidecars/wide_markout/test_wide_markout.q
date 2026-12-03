@@ -220,3 +220,44 @@
     o:.qt.qpipe.job.wide_markout_backfill.run_nested_hour[];
     .qunit.assertTrue[not `completed~(o 0)`state;"the window fails"];
     .qunit.assertEquals[count o 1;0;"and publishes nothing"]};
+
+/ ------------------------------------------------------------------------------------------------------------------------- one row per fill
+
+.qt.qpipe.job.wide_markout_backfill.test_by_fill_has_one_row_per_fill_and_each_horizons_columns:{[t]
+    i:.qpipe.transform.wide_markout.example_inputs[];
+    w:.qpipe.transform.wide_markout.by_fill_markouts[i`crypto_book;i`books_context];
+    .qunit.assertEquals[count w;60;"every grid point of the hour, once"];
+    .qunit.assertEquals[cols w;cols .qetl.plant.shape `book_marks_by_fill;"the declared columns"];
+    .qunit.assertEquals[w[`markout_bps_1s] 0;1e4*((0.5*(99.9+100.1))-100.1)%100.1;"the 10:00 buy, a second later"];
+    .qunit.assertEquals[w[`ref_time_10s] 0;2026.09.22D10:00:05;"its 10 second reference book"];
+    .qunit.assertEquals[w[`status_1m] 1;`stale;"the 10:01 sell's minute mark is stale"];
+    .qunit.assertTrue[null w[`markout_bps_1m] 1;"with no markout"];
+    .qunit.assertEquals[distinct raze w[2+til 58]`status_1s`status_10s`status_1m;enlist `unpriced;"the grid points without a fresh book"]};
+
+.qt.qpipe.job.wide_markout_backfill.test_by_fill_holds_the_long_rows_values:{[t]
+    f:.qpipe.source.hdb_wide_book.fixture[];
+    lng:.qpipe.transform.wide_markout.markouts[f`crypto_book;f`books_context];
+    w:.qpipe.transform.wide_markout.by_fill .qpipe.transform.wide_markout.markouts[f`crypto_book;f`books_context];
+    .qunit.assertEquals[count w;120;"one row per fill"];
+    .qunit.assertEquals[exec markout_bps from lng where horizon=0D00:01;w`markout_bps_1m;"the minute column is the long rows' minute markouts"];
+    .qunit.assertEquals[exec status from lng where horizon=0D00:00:10;w`status_10s;"and the statuses"]};
+
+.qt.qpipe.job.wide_markout_backfill.test_by_fill_strict_names_what_it_did_not_find:{[t]
+    i:.qpipe.transform.wide_markout.example_inputs[];
+    w:2#.qpipe.transform.wide_markout.by_fill_markouts[i`crypto_book;i`books_context];
+    setenv[`UQF_WIDE_MARKOUT_STRICT;""];
+    .qunit.assertEquals[count .qpipe.transform.wide_markout.by_fill_quality_check w;0;"lenient: published"];
+    setenv[`UQF_WIDE_MARKOUT_STRICT;enlist "1"];
+    .qunit.assertEquals[first (.qpipe.transform.wide_markout.by_fill_quality_check w)`detail;"strict mode: 1 markout(s) found no market data (stale 1); first: synth-V-X-2026.09.22D10:01:00.000000000 at 0D00:01:00.000000000 (stale)";"the same message as the long layout's"];
+    setenv[`UQF_WIDE_MARKOUT_STRICT;""];
+    .qunit.assertEquals[first (.qpipe.transform.wide_markout.by_fill_quality_check update markout_bps_1m:1f from w)`check;`consistent_rows;"a stale horizon with a markout"]};
+
+.qt.qpipe.job.wide_markout_backfill.test_the_by_fill_worker_writes_the_long_workers_markouts_by_fill:{[t]
+    `book_marks_by_fill set 0#.qetl.plant.shape `book_marks_by_fill;
+    {[w] .qetl.job.bounded.state.release_lock w; .qetl.job.bounded.state.clear_checkpoint w} `book_marks_by_fill_backfill;
+    lng:.qt.qpipe.job.wide_markout_backfill.run_hour[];
+    .qpipe.job.book_marks_by_fill_backfill.init[.qt.qpipe.job.wide_markout_backfill.spec_for[2026.09.22D10:00;2026.09.22D11:00]];
+    r:.qpipe.job.book_marks_by_fill_backfill.run[];
+    .qpipe.job.book_marks_by_fill_backfill.cleanup[];
+    .qunit.assertEquals[r`state;`completed;"the by-fill worker ran"];
+    .qunit.assertEquals[get `book_marks_by_fill;.qpipe.transform.wide_markout.by_fill lng 1;"one row per fill of the long worker's rows"]};

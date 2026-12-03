@@ -19,6 +19,11 @@ tables must hold the same rows. The test holds them to it, and a run over
 `output/uqs/hdb` (2026.09.22 10:00 and 2026.09.21 18:00) gave 720 identical
 rows.
 
+A third job, `book_marks_by_fill_backfill`, writes the same markouts one row per
+fill instead of one row per fill and horizon: `book_marks_by_fill` has
+`ref_time_<h>`, `ref_mid_<h>`, `markout_bps_<h>` and `status_<h>` for each
+horizon `h` of `1s`, `10s` and `1m`.
+
 ## Install and run
 
 ```bash
@@ -31,10 +36,11 @@ UQF_WIDE_MARKOUT_STRICT=1 uqs job backfill wide_markout_backfill --source-versio
 
 Without a credential the worker runs on the fixture in `hdb_wide_book.q`.
 
-  | Job                                                  | Kind     | Reads                                                | Writes              |
-  | ---                                                  | ---      | ---                                                  | ---                 |
-  | `wide_markout_backfill` (wide_markout_backfill1)     | backfill | the `hdb_wide_book` source (the HDB's `crypto_book`) | `wide_book_marks`   |
-  | `nested_markout_backfill` (nested_markout_backfill1) | backfill | the `hdb_wide_book` source (the HDB's `crypto_book`) | `nested_book_marks` |
+  | Job                                                          | Kind     | Reads                                                | Writes               |
+  | ---                                                          | ---      | ---                                                  | ---                  |
+  | `wide_markout_backfill` (wide_markout_backfill1)             | backfill | the `hdb_wide_book` source (the HDB's `crypto_book`) | `wide_book_marks`    |
+  | `nested_markout_backfill` (nested_markout_backfill1)         | backfill | the `hdb_wide_book` source (the HDB's `crypto_book`) | `nested_book_marks`  |
+  | `book_marks_by_fill_backfill` (book_marks_by_fill_backfill1) | backfill | the `hdb_wide_book` source (the HDB's `crypto_book`) | `book_marks_by_fill` |
 
 ## What a run does
 
