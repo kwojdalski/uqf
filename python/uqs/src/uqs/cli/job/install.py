@@ -31,6 +31,7 @@ from uqs.cli.common.shared import (
 from uqs.cli.job import install_bundle
 from uqs.cli.job.create_plant import plant_tables as _plant_tables
 from uqs.cli.job.regenerate import report_regeneration
+from uqs.logger import get_logger
 from uqs.model.declarations import (
     Declaration,
     declaration_calls,
@@ -42,6 +43,8 @@ from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import bundles
 from uqs.stack import install as stack_install
 from uqs.stack.install import Item, Kind, Mode, Status
+
+log = get_logger()
 
 _STATUS_STYLE = {
     Status.NEW: "green",
@@ -274,6 +277,8 @@ def install_jobs(
             "tree files that differ are replaced",
         ),
     ] = False,
+    override: safety.OverrideOpt = None,
+    reason: safety.ReasonOpt = None,
 ) -> None:
     """Install sources, workers and streaming jobs from a folder outside the tree.
 
@@ -294,14 +299,34 @@ def install_jobs(
 
         uqs job install ../piggybank-bundle --yes
 
+    A bundle's reinstall is refused while a file it installed has been edited
+    since (`edited since install: <path>`); `--override bundle-edited-files
+    --reason TEXT` replaces the edit.
+
     `uqs runtime prepare` installs every bundle a runtime declares the same way.
     """
     mode = None if link is None else (Mode.SYMLINK if link else Mode.COPY)
     repo_root = _paths().repo_root
     sidecar = sidecar.resolve()
     if bundles.is_bundle(sidecar):
+        try:
+            waived = safety.given("job install", override, reason)
+        except UqsError as exc:
+            _die(exc)
+        if bundles.EVEN_IF_EDITED in waived:
+            log.warning(
+                "uqs job install: --override {} ({})",
+                bundles.EVEN_IF_EDITED,
+                waived[bundles.EVEN_IF_EDITED],
+            )
         install_bundle.install(
-            sidecar, repo_root, mode=mode, dry_run=dry_run, yes=yes, runtime=_paths().runtime
+            sidecar,
+            repo_root,
+            mode=mode,
+            dry_run=dry_run,
+            yes=yes,
+            runtime=_paths().runtime,
+            allow_edited=bundles.EVEN_IF_EDITED in waived,
         )
         return
     try:

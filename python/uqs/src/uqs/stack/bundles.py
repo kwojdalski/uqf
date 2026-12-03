@@ -45,6 +45,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from uqs.guardrails import Guardrail
 from uqs.model import q_support, registry
 from uqs.model.declarations import read_declarations, read_file
 from uqs.model.pipeline import PipelineKind
@@ -155,13 +156,59 @@ class Plan:
     connectors: list[Path] = field(default_factory=list)
 
 
+#: The one refusal `uqs job install <bundle>` may be told past (#3129): the install
+#: would overwrite a file the bundle owns that someone has edited since.
+EVEN_IF_EDITED = "bundle-edited-files"
+GUARDRAILS = (
+    Guardrail(
+        EVEN_IF_EDITED,
+        ("job install",),
+        "install a bundle over files it installed that have been edited since, replacing "
+        "those edits with the bundle's own text",
+        risk="the edits are overwritten and are in no ledger: only git, if anything, has them",
+        action="copy or commit the edited files first; carry the edits into the bundle's folder",
+    ),
+)
+
+
+def refuse_edited(
+    root: Path, entry: dict, destinations: list[Path], allow_edited: bool = False
+) -> list[Path]:
+    """The files this install would replace that the bundle's ledger entry owns
+    and whose text is no longer what was installed (its recorded sha256).
+
+    Raised, naming each, as `edited since install: <path>` unless `allow_edited`
+    (`--override bundle-edited-files --reason TEXT`); returned, for the caller
+    to report, when it is. An entry still `pending` - an install stopped part-way
+    - recorded the NEW text before writing it, so its hashes prove nothing about
+    what is on disk and nothing is refused for it. A file that is gone is not
+    edited."""
+    if entry.get("pending"):
+        return []
+    recorded = entry.get("files", {})
+    edited = [
+        d
+        for d in destinations
+        if d.is_file() and (want := recorded.get(str(d.relative_to(root)))) and _sha256(d) != want
+    ]
+    if edited and not allow_edited:
+        raise BundleError(
+            "; ".join(f"edited since install: {d.relative_to(root)}" for d in edited)
+            + " - installing would overwrite the edit; carry it into the bundle's folder, "
+            f"or pass --override {EVEN_IF_EDITED} --reason TEXT to replace it"
+        )
+    return edited
+
+
 def _owned(root: Path, ledger: dict[str, dict], name: str) -> set[Path]:
     return {root / rel for rel in ledger.get(name, {}).get("files", {})}
 
 
-def plan(bundle: Bundle, root: Path) -> Plan:
+def plan(bundle: Bundle, root: Path, allow_edited: bool = False) -> Plan:
     """Everything installing `bundle` into the tree at `root` would do, with
-    every refusal raised here - before a single file is written."""
+    every refusal raised here - before a single file is written. A file the
+    bundle installed and someone edited since is one (refuse_edited), unless
+    `allow_edited`."""
     ledger = read_ledger(root)
     mine = _owned(root, ledger, bundle.name)
     others = {p for name in ledger if name != bundle.name for p in _owned(root, ledger, name)}
@@ -182,6 +229,12 @@ def plan(bundle: Bundle, root: Path) -> Plan:
                 f"bundle {bundle.name} - remove it or rename the bundle's file"
             )
         items.append(item)
+    refuse_edited(
+        root,
+        ledger.get(bundle.name, {}),
+        [i.destination for i in items if i.status is Status.CONFLICT and i.destination],
+        allow_edited,
+    )
     if not items:
         raise BundleError(f"bundle {bundle.name} declares no source, worker or streaming job")
 

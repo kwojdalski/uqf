@@ -59,11 +59,12 @@ def install(
     dry_run: bool,
     yes: bool,
     runtime: str | None = None,
+    allow_edited: bool = False,
 ) -> None:
     if mode is Mode.SYMLINK:
         _die(bundles.BundleError("a bundle installs as copies only - drop --link"))
     try:
-        plan = bundles.plan(bundles.read_bundle(folder), root)
+        plan = bundles.plan(bundles.read_bundle(folder), root, allow_edited)
     except bundles.BundleError as exc:
         _die(exc)
     console.print(_summary(plan, root))
