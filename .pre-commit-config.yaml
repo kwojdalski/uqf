@@ -5,7 +5,7 @@
 #
 # A hook that needs a q, which hosted CI has none of, carries `# kdbx-only` on
 # the line under its `- id:` (#2170). That tag is the one place the set is
-# written: kdbx_attestation.HOOKS and ci.yml's no-q SKIP list read it
+# written: ci.yml's SKIP list reads it
 # (scripts/gates/check.py hook-scopes --kdbx-only).
 repos:
   # Basic file hygiene
@@ -181,8 +181,8 @@ repos:
 
       # A tool version written in several files - uv, pre-commit, Quarto,
       # Python, ruff, Node - is held equal across them (#1838): a bump that
-      # missed one copy left CI, install.sh and kdbx_attestation.py running
-      # different tools. always_run because the copies are listed once, in
+      # missed one copy left CI and install.sh running different
+      # tools. always_run because the copies are listed once, in
       # scripts/gates/policy/tool_pins.py; a `files:` scope here would be a
       # second list of them, free to drift from the first.
       - id: tool-pins
@@ -339,8 +339,7 @@ repos:
 
       # At `git push`, not at commit (#1965), with q-coverage and
       # python-tests: the three that run test suites made a commit take 10-30
-      # minutes under load. kdbx_attestation.py attest runs them by id, at their stage;
-      # at push, q-tests and q-coverage skip a tree it attested (push-skip, #3018).
+      # minutes under load.
       - id: q-tests
         # kdbx-only
         name: Run qUnit tests for uqf
@@ -361,20 +360,13 @@ repos:
             #
             # Only the suites the change reaches (#1690): q_test_impact.py reads
             # q-lint's dependency graph and selects for origin/master...HEAD
-            # plus what is being committed - the branch's whole change, as the
-            # KDB-X attestation check reads the PR, not just this commit. It
+            # plus what is being committed - the branch's whole change, not
+            # just this commit. It
             # prints ALL - and the whole suite runs - when it says so, when it
             # cannot run (no graph-capable qlinter; see .qlinter-version),
-            # or when UQF_Q_TESTS_FULL=1 or UQF_HOOKS_FULL=1. kdbx_attestation.py attest hands its own
-            # decision over in UQF_Q_TESTS_SELECTION, so the run is the one
-            # its trailer records. The selection reaches tests/run_tests.q as
-            # --q-files. The full suite still runs on master.
-            #
-            # In an attestation the suite runs ONCE (#1704): kdbx_attestation.py attest
-            # runs q-coverage first, which executes every test, reads the
-            # outcomes it records, and fails q-tests itself on any test that
-            # did not pass. It then sets UQF_Q_UNIT_FROM_COVERAGE=1 and only
-            # the rest of this hook runs. A commit never sets it.
+            # or when UQF_Q_TESTS_FULL=1 or UQF_HOOKS_FULL=1. The selection
+            # reaches tests/run_tests.q as --q-files. The full suite still
+            # runs on master, on PeachQ in CI.
             #
             # The rest: every documented @eg (tests/q/run_examples.q) and the
             # worked examples under scripts/examples/, each run as a script -
@@ -387,22 +379,14 @@ repos:
             # plant_tables.q about `quotes` being usable by cross_book_at
             # unreshaped.
             #
-            # Not again at push for an attested tree (#3018): when the pushed
-            # commit carries a KDB-X-gates trailer for its own tree that ran
-            # q-tests, `attest` has just run all of this there.
-            if uv run python scripts/dev/kdbx_attestation.py push-skip q-tests; then exit 0; fi
             suite=()
-            if [ "${UQF_Q_UNIT_FROM_COVERAGE:-}" = 1 ]; then
-              echo "== q-unit: verdict taken from the q-coverage run (kdbx_attestation.py attest) =="
-            else
-              selection=$(uv run python scripts/dev/q_test_impact.py --hook)
-              case "$selection" in
-                ALL) suite=(tests/qrun/test_q_suite.py::test_the_q_suite_passes) ;;
-                NONE) echo "== q-unit: no suite reaches this change - none run ==" ;;
-                -files\ *) suite=(tests/qrun/test_q_suite.py::test_the_q_suite_passes --q-files "${selection#-files }") ;;
-                *) echo "q-tests: unexpected selection: $selection" >&2; exit 1 ;;
-              esac
-            fi
+            selection=$(uv run python scripts/dev/q_test_impact.py --hook)
+            case "$selection" in
+              ALL) suite=(tests/qrun/test_q_suite.py::test_the_q_suite_passes) ;;
+              NONE) echo "== q-unit: no suite reaches this change - none run ==" ;;
+              -files\ *) suite=(tests/qrun/test_q_suite.py::test_the_q_suite_passes --q-files "${selection#-files }") ;;
+              *) echo "q-tests: unexpected selection: $selection" >&2; exit 1 ;;
+            esac
             uv run pytest -q -n auto --dist loadgroup --require-q kdbx ${suite[@]+"${suite[@]}"} tests/qrun/test_documented_examples.py tests/qrun/test_worked_examples.py
         files: '\.q(nb)?$|^tests/qrun/(qrun_support|test_q_suite|test_documented_examples|test_worked_examples)\.py$'
         pass_filenames: false
@@ -413,8 +397,8 @@ repos:
       # only for this lane - and only a doc that HAS a marked block: the scope
       # names those documents, and `scripts/gates/check.py hook-scopes` fails
       # when it names one more or one fewer than scripts/dev/doc_examples.py
-      # finds. Every other .md cannot change what q-docs runs, so it needs no
-      # KDB-X attestation (scripts/dev/kdbx_attestation.py).
+      # finds. Every other .md cannot change what q-docs runs, so an edit to
+      # one does not start it.
       - id: q-docs
         # kdbx-only
         name: Run the q blocks in docs/ on KDB-X
@@ -605,10 +589,8 @@ repos:
           - -c
           - |
             set -euo pipefail
-            # Runs the suite again at commit, under .cov's in-memory
-            # instrumentation (in an attestation, the only time:
-            # kdbx_attestation.py attest takes q-tests' q-unit verdict from this run's
-            # outcomes, #1704), and fails when the set of functions nothing
+            # Runs the suite again at push, under .cov's in-memory
+            # instrumentation, and fails when the set of functions nothing
             # enters differs from tests/q/coverage_baseline.txt - in either
             # direction. A new blind spot is a failure; so is a baseline
             # entry whose gap has been closed, because a list that only grows
@@ -618,8 +600,7 @@ repos:
             # suite that enters each judged function per
             # tests/q/coverage_map.txt, judging the functions of the
             # production files the change reaches, as
-            # scripts/dev/q_test_impact.py --coverage-hook says (kdbx_attestation.py attest
-            # hands its own decision over in UQF_Q_COVERAGE_SELECTION). ALL
+            # scripts/dev/q_test_impact.py --coverage-hook says. ALL
             # is the whole suite judging every function, as before. A subset
             # that finds a function never entered hands its verdict to a
             # whole run; the rest of the tree is judged by the whole run on
@@ -634,9 +615,6 @@ repos:
             # commit took 10-30 minutes, so it runs at `git push` (#1965)
             # rather than being dropped: the check is cheap compared to
             # noticing months later that nothing calls a function.
-            #
-            # Not again at push for an attested tree (#3018), as q-tests.
-            if uv run python scripts/dev/kdbx_attestation.py push-skip q-coverage; then exit 0; fi
             selection=$(uv run python scripts/dev/q_test_impact.py --coverage-hook)
             case "$selection" in
               ALL) subset=() ;;

@@ -15,7 +15,7 @@
 / and the same two claims for a book's DEPTH read through its rid.
 / .
 / Needs a q that can map a partitioned HDB: KDB-X. PeachQ cannot (it has no .Q.pv/.Q.pd), so there the suite only
-/ says so; the claims are KDB-X's, as the merge queue's attestation runs them.
+/ says so; the claims are KDB-X's, as the local q-tests hook runs them.
 / .
 / UQF_HEAP_ROWS sets the smaller partition's rows per day (default 200,000; the larger is ten times it). A deployment-scale run is
 /   UQF_HEAP_ROWS=10000000 scripts/test.py q-unit ...   (100 million rows in the larger partition)

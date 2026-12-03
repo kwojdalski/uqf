@@ -117,7 +117,7 @@ def test_a_doc_scope_naming_exactly_the_marked_documents_passes():
 
 
 def test_a_marked_document_outside_the_doc_scope_is_reported():
-    """Its block would go unrun on a docs edit, and unattested in CI."""
+    """Its block would go unrun on a docs edit."""
     problems = chs.doc_scope_drift(_doc_hooks(r"\.q$|^docs/a\.md$"), DOCS, MARKED)
     assert problems == [
         f"{hook}: docs/b.md has a q-example block its scope does not take" for hook in chs.DOC_HOOKS
@@ -125,7 +125,7 @@ def test_a_marked_document_outside_the_doc_scope_is_reported():
 
 
 def test_a_doc_scope_taking_an_unmarked_document_is_reported():
-    """An edit to it would ask for a KDB-X attestation that judges nothing."""
+    """An edit to it would start a q lane that judges nothing new."""
     problems = chs.doc_scope_drift(_doc_hooks(r"\.(q|md)$"), DOCS, MARKED)
     assert "q-docs: its scope takes docs/plain.md, which has no q-example block" in problems
     assert "q-docs: its scope takes README.md, which has no q-example block" in problems

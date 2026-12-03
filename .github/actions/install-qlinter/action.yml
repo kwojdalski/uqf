@@ -2,8 +2,7 @@ name: Install the pinned qlinter
 description: >-
   Installs the q-lint release .qlinter-version pins to /usr/local/bin/qlinter,
   from the Actions cache when it holds that release and from GitHub otherwise
-  (#2171). The one copy of this install: ci.yml's jobs and the KDB-X
-  attestation workflow all use it.
+  (#2171). The one copy of this install: ci.yml's jobs all use it.
 
 # Why it is shaped like this (#2171):
 #   - Cached, keyed by the pinned version: a warm run makes no network fetch,

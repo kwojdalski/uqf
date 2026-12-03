@@ -53,7 +53,6 @@ def test_no_workflow_downloads_qlinter_itself():
         if step.get("uses") == ACTION_PATH
     }
     assert {("ci.yml", "checks"), ("ci.yml", "peachq-python"), ("ci.yml", "scope")} <= users
-    assert ("kdbx-attestation.yml", "kdbx-attestation") in users
 
 
 def test_qlinter_is_cached_by_its_pin_and_saved_straight_after_a_miss():

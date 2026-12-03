@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Run the whole q suite under coverage on master's tip, on KDB-X (#1719).
 
-An attestation runs q-coverage over a SUBSET when the change reaches one
+The q-coverage push hook runs over a SUBSET when the change reaches one
 (scripts/dev/q_test_impact.py's coverage_for): q-tests' suites and a suite that
 enters each judged function, judging only the production files the change
 reaches. What that gives up - a function in a module the change does not
-reach that went uncovered, a baseline entry only an outside suite now enters,
-a test outside the selection that fails - is what a whole run catches. Hosted
-CI has no KDB-X, so nothing runs it on master by itself: this is that run.
+reach that went uncovered, a baseline entry only an outside suite now enters -
+is what a whole run catches. Hosted CI runs the q suite on PeachQ but not the
+coverage gate, which is held to a KDB-X baseline (#3132): this is that run.
 
 WHERE IT RUNS. scripts/dev/ship.sh starts it in the background after every
 merge it makes (`--if-new`, so a tip already judged is not run again, and a
@@ -16,12 +16,12 @@ nightly on a machine with KDB-X:
 
     0 3 * * * cd ~/github_projects/uqf && uv run python scripts/dev/master_coverage.py --if-new
 
-and every attestation that runs a subset prints its last verdict
-(status_line), so a failing or missing run is seen where subsets are made.
+and ship.sh prints its last verdict (`--status`) before every ship, so a
+failing or missing run is seen by whoever merges next.
 
 It checks `--ref` (default origin/master, fetched first) out into a
 throwaway detached worktree, so it never touches a checkout in use, and runs
-there what an attestation runs when the selector says ALL:
+there what the q-coverage hook runs when the selector says ALL:
 
     pytest -m coverage tests/qrun/test_q_coverage.py --q-coverage-map ...
                                      every function judged against
@@ -39,6 +39,7 @@ output says which - and 2 when the ref cannot be checked out.
 
     uv run python scripts/dev/master_coverage.py [--ref REF] [--no-fetch]
                                                  [--if-new] [--write-map PATH]
+    uv run python scripts/dev/master_coverage.py --status   # the last verdict
 """
 
 from __future__ import annotations
@@ -136,25 +137,48 @@ def map_drift(fresh: Path, committed: Path) -> int:
     return len(rows(fresh) ^ rows(committed))
 
 
-def _attest(tree: Path):
-    """The tree's own kdbx_attestation.py - outcome_env and unit_verdict."""
-    spec = importlib.util.spec_from_file_location(
-        "kdbx_attestation_for_master", tree / "scripts/dev/kdbx_attestation.py"
-    )
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+#: tests/run_tests.q's outcome files (tests/lib/support.q writes both), which
+#: tests/q/run_coverage.q writes too: every test the run ran, and those that
+#: did not pass.
+RESULTS_ENV = "UQF_TEST_RESULTS"
+FAILURES_ENV = "UQF_TEST_FAILURES"
+
+
+def outcome_env(outcomes: Path) -> dict[str, str]:
+    """What makes the coverage run record its tests in `outcomes`."""
+    return {
+        RESULTS_ENV: str(outcomes / "results.tsv"),
+        FAILURES_ENV: str(outcomes / "failures.tsv"),
+    }
+
+
+def unit_verdict(outcomes: Path) -> str | None:
+    """Why the q suite, as the coverage run ran it, did not pass - or None.
+
+    The instrumented run executes every test, so its outcomes are the whole
+    suite's q-unit verdict on master's tip (#1704). A run that recorded
+    nothing - no outcome files, or no test - is no verdict, and is refused
+    rather than read as a pass."""
+    env = outcome_env(outcomes)
+    results, failures = Path(env[RESULTS_ENV]), Path(env[FAILURES_ENV])
+    if not results.is_file() or not failures.is_file():
+        return "the q-coverage run recorded no test outcomes"
+    if not [line for line in results.read_text().splitlines() if line.strip()]:
+        return "the q-coverage run ran no test"
+    bad = [line for line in failures.read_text().splitlines() if line.strip()]
+    if not bad:
+        return None
+    shown = "\n  ".join(bad[:20]) + (f"\n  and {len(bad) - 20} more" if len(bad) > 20 else "")
+    return f"{len(bad)} test(s) did not pass in the q-coverage run:\n  {shown}"
 
 
 def run(tree: Path, scratch: Path) -> tuple[int, Path]:
     """The whole-suite coverage gate in `tree`, and q-unit's verdict from it:
     (0 or 1, where the run wrote the coverage map)."""
-    attest = _attest(tree)
     outcomes = scratch / "outcomes"
     outcomes.mkdir()
     fresh = scratch / "coverage_map.txt"
-    env = {**os.environ, **attest.outcome_env(outcomes)}
+    env = {**os.environ, **outcome_env(outcomes)}
     cov = subprocess.run(
         [
             sys.executable,
@@ -175,7 +199,7 @@ def run(tree: Path, scratch: Path) -> tuple[int, Path]:
         env=env,
         check=False,
     )
-    why = attest.unit_verdict(outcomes)
+    why = unit_verdict(outcomes)
     if why:
         print(f"master_coverage: q-unit failed: {why}", file=sys.stderr)
     if cov.returncode:
@@ -206,7 +230,13 @@ def main(argv: list[str] | None = None) -> int:
         "--if-new", action="store_true", help="skip a commit the last run already judged"
     )
     parser.add_argument("--write-map", metavar="PATH", help="save the coverage map the run wrote")
+    parser.add_argument(
+        "--status", action="store_true", help="print the last run's verdict, and run nothing"
+    )
     args = parser.parse_args(argv)
+    if args.status:
+        print(status_line())
+        return 0
     state = state_dir()
     with _lock(state) as held:
         if held is None:
