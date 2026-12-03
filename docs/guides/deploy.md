@@ -174,7 +174,9 @@ uqs deploy status --ssh uqf-server --dest /opt/uqf          # a server no target
 
 It reports the current release, the last deployment (failed or not), whether the
 current processes answer, the streaming jobs whose batches are failing, and who
-holds the deploy lock. It is read-only, so it is safe during a push. It exits 1
+holds the deploy lock. It also hashes the current release's files against the
+release manifest and lists any that differ (`EDITED`; `current.modified_files`
+under `--json`), so a file edited in place on the server shows. It is read-only, so it is safe during a push. It exits 1
 when the health check fails. `--no-health` skips that check.
 
 ## Rolling back

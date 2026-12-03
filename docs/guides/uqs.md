@@ -223,6 +223,29 @@ uqs logs <procname> -f
 
 Commit what `git status` shows afterwards, derived files included.
 
+### Capping what a run reads (`--max-read-span`)
+
+A window reads its own span, plus its source's reference lookback before it and
+the horizon reach after it. `--max-read-span DURATION` refuses a run whose
+widest window would read more than that, and says the span, its parts and the
+cap. It never clips the window: narrow the range or the worker's width, or
+raise the cap. A source states what it reads beyond its window as `read_margin`
+(see the declaration reference); one that declares none reads its window only.
+It runs in this stack, not with `--attachment`.
+
+```bash
+uqs job backfill hdb_eq_markout_backfill --from 2026-11-01 --to 2026-11-02 \
+  --source-version v1 --max-read-span 6h
+```
+
+### A run that fetched nothing
+
+A run whose every completed window fetched 0 rows is still `completed`, since an
+empty window is positive evidence the range held nothing. It logs a WARNING and
+the reason is the status `error` that `--wait` prints, so a wrong range or an
+unloaded source does not pass as work done. The status file and `--json` carry
+`rows_fetched` beside `rows_published`.
+
 ### Patching a window's gaps (`--on-conflict fill`)
 
 A markout window computed while books were still missing holds `unavailable`

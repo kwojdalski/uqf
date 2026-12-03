@@ -130,6 +130,28 @@
     r:.qpipe.job.demo_deals_backfill.run[];
     .qunit.assertEquals[(r`rows_published;count value `demo_deals);(3;3);"three rows for three days of a five-row fixture - not the fixture three times"]};
 
+/ #3129: an empty run says so. rows_fetched is what the source returned, beside rows_published.
+.qt.qpipe.job.demo_deals_backfill.test_a_run_counts_the_rows_it_fetched_beside_the_rows_it_published:{[t]
+    .qpipe.job.demo_deals_backfill.init[.qt.qpipe.job.demo_deals_backfill.spec_for[`v1;1;4]];
+    r:.qpipe.job.demo_deals_backfill.run[];
+    .qunit.assertEquals[(r`rows_fetched;r`rows_published);3 3;"three rows fetched and published"];
+    st:.j.k raze read0 .qt.qpipe.job.demo_deals_backfill.status_path .qetl.job.bounded.instance `demo_deals_backfill;
+    .qunit.assertEquals[(st`rows_fetched;st`error);(3f;"");"the status file carries it, and a run that fetched rows has nothing to warn of"]};
+
+.qt.qpipe.job.demo_deals_backfill.test_a_run_whose_every_window_fetched_nothing_warns_and_says_why:{[t]
+    .qpipe.job.demo_deals_backfill.init[.qt.qpipe.job.demo_deals_backfill.spec_for[`v1;20;22]];
+    lines:.qt.support.captured_log[0b;{`.qt.qpipe.job.demo_deals_backfill.empty set .qpipe.job.demo_deals_backfill.run[]}];
+    r:.qt.qpipe.job.demo_deals_backfill.empty;
+    .qunit.assertEquals[(r`state;r`windows_completed;r`rows_fetched);(`completed;2;0);"a zero-row window stays legitimate: the run still completes"];
+    why:"all 2 completed window(s) fetched 0 rows - the source held nothing for this range at this source_version; coverage is recorded, so check the range and the source before trusting it";
+    .qunit.assertTrue[any why~/:lines[;2];"a warning with the reason is logged"];
+    st:.j.k raze read0 .qt.qpipe.job.demo_deals_backfill.status_path .qetl.job.bounded.instance `demo_deals_backfill;
+    .qunit.assertEquals[(st`state;st`error);("completed";why);"and it is the status file's error, which --wait prints"]};
+
+.qt.qpipe.job.demo_deals_backfill.test_a_run_that_completed_no_window_is_not_called_empty:{[t]
+    .qunit.assertEquals[.qetl.job.bounded.empty.why[`demo_deals_backfill;`windows_completed`rows_fetched!(0;0)];();"nothing completed: idle, not empty"];
+    .qunit.assertEquals[.qetl.job.bounded.empty.why[`demo_deals_backfill;`windows_completed`rows_fetched!(2;1)];();"one row fetched is not empty"]};
+
 .qt.qpipe.job.demo_deals_backfill.test_a_full_run_leaves_the_range_covered:{[t]
     .qpipe.job.demo_deals_backfill.init[.qt.qpipe.job.demo_deals_backfill.spec_for[`v1;1;4]];
     .qpipe.job.demo_deals_backfill.run[];

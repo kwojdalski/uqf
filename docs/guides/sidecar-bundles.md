@@ -171,7 +171,10 @@ into the ignored `python/uqs/bundle_overrides.csv`; host settings stay in
 `src/etl/installed_bundles.json` records what each bundle installed: its job
 `files`, `tables`, `overrides` and `connectors`. The commit hook refuses staging
 any of them. Reinstalling is idempotent, and an upgrade replaces only the
-bundle's own files. A conflict with the tree or another bundle is refused before
+bundle's own files. It never replaces one that has been edited since: the ledger
+holds each file's sha256 as installed, and a file whose text differs is refused
+(`edited since install: <path>`). Carry the edit into the bundle's folder, or
+replace it deliberately with `--override bundle-edited-files --reason TEXT`. A conflict with the tree or another bundle is refused before
 anything is written. That includes a source or transform the tree already
 registers (q would silently keep one of the two) and a table named like one of
 the TorQ starter pack's own (`quote`, `trade`).

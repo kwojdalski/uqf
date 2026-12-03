@@ -131,6 +131,7 @@ if[not ()~key `:lib/unparse/unparse.q; system "l lib/unparse/unparse.q"];
 \l src/etl/core/bounded_batching.q
 \l src/etl/core/bounded_batch_read.q
 \l src/etl/core/bounded_flags.q
+\l src/etl/core/bounded_empty.q
 \l src/etl/core/once.q
 \l src/etl/core/bounded_once.q
 \l src/etl/core/stream_health.q

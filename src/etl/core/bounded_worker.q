@@ -112,7 +112,7 @@
 
 / Private: a run's progress before it has made any.
 / @private
-.qetl.job.bounded.no_progress:`windows_planned`windows_completed`windows_failed`rows_published`cursor`reactions_owed!(0;0;0;0;0Np;0)
+.qetl.job.bounded.no_progress:`windows_planned`windows_completed`windows_failed`rows_published`rows_fetched`cursor`reactions_owed!(0;0;0;0;0;0Np;0)
 
 / The globals every worker starts with. The first three are the contract's
 / contract; `handle` is the live connection or 0Ni on the fixture; `progress`
@@ -594,10 +594,10 @@
 / Private: the progress fields the status file carries, zero before the run
 / has made any.
 / @param worker the worker's name
-/ @return dict of cursor, rows_published, windows_completed and reactions_owed
+/ @return dict of cursor, rows_published, rows_fetched, windows_completed and reactions_owed
 / @private
 .qetl.job.bounded.progress_now:{[worker]
-    d:`cursor`rows_published`windows_completed`reactions_owed!(0Np;0;0;0);
+    d:`cursor`rows_published`rows_fetched`windows_completed`reactions_owed!(0Np;0;0;0;0);
     p:@[.qetl.job.bounded.read_state[worker;];`progress;{[e] ()!()}];
     $[99h=type p; d,(key[d] inter key p)#p; d]}
 
@@ -1077,8 +1077,8 @@
         .qetl.job.bounded.write_state[worker;`progress;@[.qetl.job.bounded.read_state[worker;`progress];`cursor`reactions_owed;:;(cursor;count owed)]];
         / The phase REACHED, which is `failed if the run ledger refused it.
         ended:.qetl.job.bounded.advance_phase[worker;$[count owed; `partial; `idle];$[count owed; .qetl.job.bounded.owed_error owed; ""]];
-        :`state`windows_completed`windows_failed`rows_published`cursor`reactions_owed!
-            (ended;0;0;0;cursor;count owed)];
+        :`state`windows_completed`windows_failed`rows_published`rows_fetched`cursor`reactions_owed!
+            (ended;0;0;0;0;cursor;count owed)];
     stopped:.qetl.job.bounded.run_windows[worker;windows]; / stops BETWEEN windows when asked (bounded_stop.q)
     / The io manager's end-of-run step, after the LAST window and whatever
     / its outcome: a window that failed wrote nothing, but the ones that
@@ -1095,9 +1095,9 @@
     owed:.qetl.job.bounded.owed_reactions worker;
     .qetl.job.bounded.write_state[worker;`progress;@[.qetl.job.bounded.read_state[worker;`progress];`reactions_owed;:;count owed]];
     p:.qetl.job.bounded.read_state[worker;`progress];
-    result:`state`windows_completed`windows_failed`rows_published`cursor`reactions_owed!
+    result:`state`windows_completed`windows_failed`rows_published`rows_fetched`cursor`reactions_owed!
         ($[stopped;`stopped;$[(p[`windows_failed]>0) or 0<count owed;`partial;`completed]];
-         p`windows_completed;p`windows_failed;p`rows_published;p`cursor;count owed);
+         p`windows_completed;p`windows_failed;p`rows_published;p`rows_fetched;p`cursor;count owed);
     / one summary line per run at INFO - the aggregate a fleet view wants,
     / without the per-window noise that stays at DEBUG.
     .qetl.log.ch.info[`lifecycle;"run finished";(enlist[`worker]!enlist worker),result];
@@ -1108,7 +1108,7 @@
     why:$[stopped; enlist .qetl.job.bounded.stop.why[p;count windows]; ()];
     if[p[`windows_failed]>0;
         why,:enlist string[p`windows_failed]," of ",string[count windows]," window(s) failed - they stay uncovered, so a re-run retries them"];
-    if[count owed; why,:enlist .qetl.job.bounded.owed_error owed];
+    why,:.qetl.job.bounded.empty.why[worker;p],$[count owed; enlist .qetl.job.bounded.owed_error owed; ()];
     / Report the phase reached, not the one asked for: a run whose ledger
     / close failed ends `failed (#675), and its result and exit code say so.
     result[`state]:.qetl.job.bounded.advance_phase[worker;result`state;$[count why; "; " sv why; ""]];
@@ -1318,7 +1318,7 @@
           (cfg`dataset;cfg`partition;(.qetl.job.bounded.spec worker)`source_version;w`range_from;w`range_to;.qetl.job.bounded.read_state[worker;`last_batch];.qetl.io.for_cfg cfg);
           {[e] (::)}]];
     .qetl.job.bounded.write_state[worker;`progress;
-        @[@[@[.qetl.job.bounded.read_state[worker;`progress];`windows_completed;+;1];`rows_published;+;r`rows_published];
+        @[@[@[@[.qetl.job.bounded.read_state[worker;`progress];`windows_completed;+;1];`rows_published;+;r`rows_published];`rows_fetched;+;s`fetched];
           `cursor;.qetl.job.bounded.advanced_to[worker];w`range_to]];
     / FINISH WHAT IS BEHIND THIS WINDOW. Windows run in order, so a store can
     / finish whatever lies wholly before this one's end now rather than at
@@ -1359,7 +1359,7 @@
     f:.qetl.job.bounded.own[worker;`fetch][w`range_from;w`range_to];
     if[`failed~f`state;
         :.qetl.job.bounded.failed_with[s;"window failed";`kind`attempts`error!(f`kind;f`attempts;f`error)]];
-    @[s;`batch;:;f`result]}
+    @[s;`batch`fetched;:;(f`result;count .qetl.source.primary[(s`cfg)`source;f`result])]}
 
 / Private: TRANSFORM, between fetch and the quality gate, so the gate judges
 / the rows that will actually be published. A throwing transform fails the
