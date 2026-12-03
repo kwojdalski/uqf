@@ -228,10 +228,10 @@ Commit what `git status` shows afterwards, derived files included.
 A window reads its own span, plus its source's reference lookback before it and
 the horizon reach after it. `--max-read-span DURATION` refuses a run whose
 widest window would read more than that, and says the span, its parts and the
-cap. It never clips the window: narrow the range or the worker's width, or
-raise the cap. A source states what it reads beyond its window as `read_margin`
-(see the declaration reference); one that declares none reads its window only.
-It runs in this stack, not with `--attachment`.
+cap. It never clips the window: narrow the range or the worker's width, or raise
+the cap. A source states what it reads beyond its window as `read_margin` (see
+the declaration reference); one that declares none reads its window only. It
+runs in this stack, not with `--attachment`.
 
 ```bash
 uqs job backfill hdb_eq_markout_backfill --from 2026-11-01 --to 2026-11-02 \
