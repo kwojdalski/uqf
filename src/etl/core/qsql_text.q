@@ -109,7 +109,8 @@
     if[t=99h; :$[0h=type value x; (key x)!.z.s[m] each value x; x]];
     if[t<>0h; :x];
     r:.z.s[m] each x;
-    $[r~x; x; r]}
+    / elementwise: each narrows an all-symbol general list (exec's column list) to a symbol vector, which ~ then calls different
+    $[all r~'x; x; r]}
 
 / Private: a lambda's parameter names and its body text.
 / @param f a lambda
@@ -183,8 +184,44 @@
     if[.qetl.qsql.available[];
         text:@[.qetl.qsql.wide[.unparse.unparse];q;{[e] ""}];
         if[(0<count text) and @[{x~parse y}[q];text;{[e] 0b}];
+            text:.qetl.qsql.tidy[q;text];
             :($[text like "[?!][[]*"; `call; `qsql]; text)]];
     (`tree; .qetl.qsql.full tree)}
+
+/ Private: a comparison unparse spells as a call - >=[a;b], <=[a;b], <>[a;b], one whose two arguments hold no bracket or ; - written
+/ infix, a>=b. Applied to every such call in the text.
+/ @param text a rendering
+/ @return the text, its simple comparison calls infix
+/ @private
+.qetl.qsql.infix:{[text]
+    one:{[text;op]
+        i:first ss[text;op,"[[]"];
+        if[null i; :text];
+        rest:(i+3) _ text;
+        j:rest?"]";
+        inner:j#rest;
+        if[(j=count rest) or (1<>sum inner=";") or any inner in "[]"; :text];
+        k:inner?";";
+        (i#text),(k#inner),op,((k+1)_inner),(j+1)_rest};
+    {[one;t] {[one;t;op] one[t;op]}[one]/[t;(">=";"<=";"<>")]}[one]/[text]}
+
+/ Private: a checked rendering made easier to read, each change kept only when the text still parses back to the tree: a simple
+/ comparison written infix (time>=x, not >=[time;x]), `exec` spelt `select` where q reads the two the same - a select by with
+/ named columns parses to the very tree unparse spells as exec ... by - and a column selected under its own name written once
+/ (time, not time:time).
+/ @param q the tree the text was checked against
+/ @param text a rendering that parses back to q
+/ @return the text, tidied where the tidy form parses back to q
+/ @private
+.qetl.qsql.tidy:{[q;text]
+    same:{[q;t] @[{x~parse y}[q];t;{[e] 0b}]};
+    t1:.qetl.qsql.infix text;
+    if[same[q;t1]; text:t1];
+    t2:ssr[text;"exec ";"select "];
+    if[same[q;t2]; text:t2];
+    / a column selected under its own name: time:time is time
+    t3:{[t;n] n:string n; ssr[ssr[t;n,":",n,",";n,","];n,":",n," ";n," "]}/[text;.qetl.qsql.names q];
+    $[same[q;t3]; t3; text]}
 
 / A source's query as readable text, with its arguments resolved.
 / .
@@ -204,11 +241,17 @@
 / where the query ran on a value (#3029). A parameter the body never uses
 / costs nothing.
 / .
-/ A body that is not one expression is returned as the lambda's text and its
-/ arguments, in full, form `lambda: one that will not parse, and one of
-/ several statements (`t:read[..]; select from t`), whose tree unparse would
-/ spell as the call ";"[..] - which parses back, but is no query to paste. A
-/ body of one `:x` return is rendered as its x.
+/ A body of several statements (`r:select ..; flip r`) is not one query to
+/ paste - unparse would spell it as the call ";"[..] - so its QUERIES are
+/ rendered instead (#3140): every outermost select/exec/update/delete in it,
+/ with the arguments substituted and the constant parts folded (`fold`), each
+/ checked by `render` and joined by "; ". The form says the text is a part of
+/ the program, not the program: `lambda_qsql when every query rendered as
+/ qSQL and names no local the body assigns, `lambda_partial when one names
+/ such a local (kept as written - its value is the far side's) or fell back
+/ to its tree. A body with no query in it, or one that will not parse, is
+/ the lambda's text and its arguments, in full, form `lambda. A body of one
+/ `:x` return is rendered as its x.
 / .
 / REPLAY. A `tree or `lambda text is complete but cannot be pasted, and a table
 / argument has no literal at all. For those two forms a third item, `replay`,
@@ -218,13 +261,13 @@
 / their text is the query.
 / @param f the lambda or projection the source sends
 / @param args its arguments, a list
-/ @return (form; text) for `qsql and `call; (form; text; replay) for `tree and `lambda, replay being a string that `value` turns back into args
+/ @return (form; text) for `qsql and `call; (form; text; replay) for `tree, `lambda, `lambda_qsql and `lambda_partial, replay being a string that `value` turns back into args
 / @eg .qetl.qsql.of_call[{[s;t] select from trade where sym=s, time>t};(`EURUSD;2026.10.09D10:00:00.000000000)]  ->  (`qsql;"select from trade where sym=`EURUSD,time>2026.10.09D10:00:00.000000000")
 / @eg first .qetl.qsql.of_call[{[s] select from trade where sym in s};enlist `symbol$()]  ->  `tree
 / @eg value last .qetl.qsql.of_call[{[s] select from trade where sym in s};enlist ([] x:1 2)]  ->  enlist ([] x:1 2)
 .qetl.qsql.of_call:{[f;args]
     r:.qetl.qsql.of_call0[f;args];
-    $[(first r) in `tree`lambda; r,enlist .qetl.qsql.replay args; r]}
+    $[(first r) in `tree`lambda`lambda_qsql`lambda_partial; r,enlist .qetl.qsql.replay args; r]}
 
 / Private: the arguments of a call as text that `value` turns back into them.
 / @param args the call's arguments
@@ -243,18 +286,114 @@
     tree:@[parse;pb 1;{[e] (::)}];
     if[(::)~tree; :(`lambda; .qetl.qsql.full b)];
     if[(count pb 0)<>count vals; :(`lambda; .qetl.qsql.full b)];
-    if[.qetl.qsql.statements tree; :(`lambda; .qetl.qsql.full b)];
+    if[.qetl.qsql.statements tree; :.qetl.qsql.of_statements[b;pb 0;vals;tree]];
     if[.qetl.qsql.returns tree; tree:last tree];
+    r:.qetl.qsql.resolve[pb 0;vals;tree];
+    $[`tree~first r; (`tree; .qetl.qsql.full last r); .qetl.qsql.render last r]}
+
+/ Private: a tree with the call's values put in for the parameters, then the
+/ constant parts folded. A value with a literal spelling goes in as the
+/ literal; one without (an empty vector, a table) goes in as the value
+/ itself, and then the tree can only be shown, not rendered.
+/ @param ps the parameter names
+/ @param vals the values, in parameter order
+/ @param tree a parse tree
+/ @return (`ok; resolved tree), or (`tree; tree with the values in) when a value has no literal and the tree uses it
+/ @private
+.qetl.qsql.resolve:{[ps;vals;tree]
     e:.qetl.qsql.embed each vals;
     / A literal only where it evaluates back to the value it stands for.
     ok:{[v;x] $[(::)~x; 0b; @[{[v;x] v~eval x}[v];x;{[e] 0b}]]}'[vals;e];
-    m:(pb[0] where ok)!e where ok;
-    t1:.qetl.qsql.subst[m;tree];
+    t1:.qetl.qsql.fold .qetl.qsql.subst[(ps where ok)!e where ok;tree];
     bad:where not ok;
     if[count bad;
-        t2:.qetl.qsql.subst[(pb[0] bad)!vals bad;t1];
-        if[not t2~t1; :(`tree; .qetl.qsql.full t2)]];
-    .qetl.qsql.render t1}
+        t2:.qetl.qsql.subst[(ps bad)!vals bad;t1];
+        if[not t2~t1; :(`tree;t2)]];
+    (`ok;t1)}
+
+/ Private: a multi-statement body's queries, each resolved and rendered.
+/ @param b (lambda; its arguments)
+/ @param ps the parameter names
+/ @param vals the values, in parameter order
+/ @param tree the body's tree, (";";statement;..)
+/ @return (form; text): `lambda_qsql, `lambda_partial, or `lambda when the body holds no query
+/ @private
+.qetl.qsql.of_statements:{[b;ps;vals;tree]
+    qs:.qetl.qsql.queries tree;
+    if[0=count qs; :(`lambda; .qetl.qsql.full b)];
+    locals:.qetl.qsql.locals tree;
+    one:{[ps;vals;locals;q]
+        r:.qetl.qsql.resolve[ps;vals;q];
+        if[`tree~first r; :(0b; .qetl.qsql.full last r)];
+        rd:.qetl.qsql.render last r;
+        clean:(first[rd] in `qsql`call) and not any locals in .qetl.qsql.names last r;
+        (clean; last rd)}[ps;vals;locals] each qs;
+    ($[all one[;0]; `lambda_qsql; `lambda_partial]; "; " sv one[;1])}
+
+/ Private: is a parse tree a select, exec, update or delete - (?;t;c;b;a),
+/ (?;t;c;b;a;n) or (!;t;c;b;a) with a table, a table's name or another query
+/ as t? A functional call qualifies: `quote` turns it into the qSQL form.
+/ @private
+.qetl.qsql.is_query:{[x]
+    if[not (0h=type x) and (count x) in 5 6; :0b];
+    if[not any (first x)~/:(?;!); :0b];
+    (type x 1) in -11 11 0 98h}
+
+/ Private: every outermost query in a tree, in the order they are written; a
+/ query inside another is part of it.
+/ @private
+.qetl.qsql.queries:{[x]
+    if[.qetl.qsql.is_query x; :enlist x];
+    if[not 0h=type x; :()];
+    raze .z.s each x}
+
+/ Private: the names a body assigns - `r:..` in any statement, at any depth.
+/ @private
+.qetl.qsql.locals:{[x]
+    if[not 0h=type x; :`symbol$()];
+    own:$[(3=count x) and ((:)~first x) and -11h=type x 1; enlist x 1; `symbol$()];
+    distinct own,raze .z.s each x}
+
+/ Private: every bare symbol in a tree - a column's, a local's or a global's
+/ name. A quoted symbol is a vector, so it is not one.
+/ @private
+.qetl.qsql.names:{[x]
+    t:type x;
+    $[t=-11h; enlist x; t=0h; distinct raze .z.s each x; t=99h; distinct raze .z.s each value x; `symbol$()]}
+
+/ ------------------------------------------------------------------ FOLDING
+
+/ The primitives a constant part may be made of: casts, arithmetic, enlist.
+/ Nothing here reads a table, a global or a handle, so folding can run on any
+/ tree without touching the query's data.
+.qetl.qsql.pure:($;+;-;*;%;neg;enlist)
+
+/ Private: is a tree node a literal - a value, not a name? A bare symbol is a
+/ name; a symbol vector is a quoted symbol; a function is not a value here.
+/ @private
+.qetl.qsql.literal:{[x] t:type x; ((t<0h) and t<>-11h) or t within 1 19h}
+
+/ Every part of a tree made only of literals and .qetl.qsql.pure primitives,
+/ replaced by its value - the cast in `date$(2026.09.22D10:00;..) becomes the
+/ dates it means. A part whose value has no literal spelling, or that does not
+/ evaluate, is left as written; so is everything that names a column, a local
+/ or a global.
+/ @param x a parse tree
+/ @return the tree, its constant parts folded
+/ @eg .qetl.qsql.fold parse "x within `date$(2026.09.22D10:00;2026.09.22D11:00-1)"  ->  (within;`x;2026.09.22 2026.09.22)
+.qetl.qsql.fold:{[x]
+    if[not (0h=type x) and 0<count x; :x];
+    r:.z.s each x;
+    / each narrows an all-symbol general list (a column list) to a symbol vector, a QUOTED symbol in a tree: a list nothing folded in is
+    / returned as it came, compared element by element (as subst does), since ~ calls the narrowed list different
+    if[all r~'x; r:x];
+    if[not any (first r)~/:.qetl.qsql.pure; :r];
+    if[not all .qetl.qsql.literal each 1_r; :r];
+    v:@[{(1b;eval x)};r;{[e] (0b;e)}];
+    if[not first v; :r];
+    e:.qetl.qsql.embed last v;
+    if[(::)~e; :r];
+    $[(last v)~@[eval;e;{[x] (::)}]; e; r]}
 
 / Private: is a parse tree several statements - `a; b` parses to (";";a;b)?
 / @private
