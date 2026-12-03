@@ -373,6 +373,12 @@ When more than one applies, the first in the order `unavailable`,
 `clock_mismatch`, `no_rate`, `ok` wins. A residual row takes `reconciled` or
 `unreconciled` when it is priced, and `unavailable` when it is not.
 
+A bounded markout worker records `status_counts` among its run facts for every
+window: the rows under each status, from
+`.qpipe.transform.config_markout.status_counts`. The vocabulary above is
+unchanged; the count only makes a window that priced nothing read as all
+`unavailable` rather than as a row count alone.
+
 ### Wide statuses
 
 A wide row adds `partial`: the markout is priced but a component is not. Its

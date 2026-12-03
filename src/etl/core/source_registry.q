@@ -68,7 +68,7 @@
 / the declaration it always did.
 .qetl.source.sources:([name:`symbol$()] source:`symbol$(); table_name:`symbol$();
     time_column:`symbol$(); row_key:(); columns:(); types:(); query:(); fixture:();
-    tz:`symbol$(); transport:`symbol$(); credential_example:(); supporting:(); raw:(); complete_through:(); ready:(); reference_read:(); batch_read:())
+    tz:`symbol$(); transport:`symbol$(); credential_example:(); supporting:(); raw:(); complete_through:(); ready:(); reference_read:(); batch_read:(); read_margin:())
 
 / ------------------------------------------------------- COMPLETE THROUGH
 / .
@@ -182,6 +182,34 @@
     if[count bad; 'who,"has malformed ",", " sv bad];
     }
 
+/ How much more than its window one read of a source reaches: its declared read_margin.
+/ .
+/ A window reads its own span, the reference lookback before it and the horizon reach
+/ after it. The first is the worker's width; the other two depend on the source's
+/ spec and transform, so the source declares their sum.
+/ @param source a registered source name
+/ @return a timespan of zero or more: 0D for a source that declares none
+/ @throws error naming the source when its read_margin is not a niladic lambda returning a timespan of zero or more
+/ @eg .qetl.source.read_margin `demo_deals  ->  0D00:00:00.000000000
+.qetl.source.read_margin:{[source]
+    rm:(.qetl.source.def source)`read_margin;
+    if[()~rm; :0D];
+    m:@[rm;::;{[s;e] '"read_margin: ",string[s]," failed: ",e}[source]];
+    if[not (-16h=type m) and (m>=0D) and m<0Wn;
+        '"read_margin: ",string[source],"'s read_margin must return a finite timespan of zero or more, not type ",string type m];
+    m}
+
+/ Private: refuse a read_margin that is not a niladic function, naming the source.
+/ @private
+.qetl.source.check_read_margin:{[source;rm]
+    if[not .qetl.declared.callable rm;
+        '"define: ",string[source],"'s read_margin must be a niladic function returning a timespan - how much more than its window a read of the source reaches"];
+    / a niladic lambda reports one null parameter (see complete_through)
+    params:$[.qetl.declared.lambda rm; (value rm) 1; ()];
+    if[not (0=count params) or (1=count params) and null first params;
+        '"define: ",string[source],"'s read_margin must take no arguments"];
+    }
+
 / Register an external source table.
 / .
 / Registration VALIDATES immediately, unlike .qetl.job.bounded.state.register which
@@ -225,6 +253,12 @@
 /   batch_read - window, needs, read, keys and sort: how the source reads its
 /     supporting inputs a batch at a time, for a worker that batches (see
 /     source_batch_read.q, #1921)
+/   read_margin - a niladic lambda returning how much MORE than its window one
+/     read of this source reaches, a timespan: the reference lookback before the
+/     window plus the reach after it, which only the source and its transform
+/     know. `-max_read_span` adds it to a window's width to say what a window
+/     reads (see .qetl.source.read_margin). The default, {[] 0D}, is a source
+/     that reads its window and no more.
 /   reference_read - date_skew, lookback_cap and symbols, how much of its
 /     supporting inputs the source reads as reference (see REFERENCE READ). Needs
 /     supporting inputs to describe.
@@ -353,6 +387,7 @@
     / A declaration read back from the registry carries the default, (): not declared (see source_batch_read.q).
     if[(`batch_read in key decl) and not ()~decl`batch_read;
         .qetl.source.check_batch_read[source;decl`batch_read;decl]];
+    if[(`read_margin in key decl) and not ()~decl`read_margin; .qetl.source.check_read_margin[source;decl`read_margin]];
     tr:$[`transport in key decl; decl`transport; .qetl.source.default_transport];
     if[not tr in .qetl.source.transports[];
         '"define: ",string[source],"'s transport must be one of ",(", " sv string .qetl.source.transports[])];

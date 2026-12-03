@@ -13,6 +13,8 @@ says comes from what the server itself recorded:
   health       `current`'s own verifier, with a short deadline: which
                processes answer. Plus the streaming jobs whose batches are
                failing (stream_health, #832), read by the release's own code;
+  edited       the files of `current` whose sha256 no longer matches its
+               manifest's: someone edited the release in place (#3129);
   lock         held or not, and the owner line the push wrote.
 
 Release ids begin with their UTC build time, so their names sort in the order
@@ -77,8 +79,40 @@ def _json_file(dep: Deployment, release: str, name: str) -> dict | None:
     return found if isinstance(found, dict) else None
 
 
-def _release(dep: Deployment, release: str | None, kept: list[str]) -> dict | None:
-    """What a release's manifest says it is, or None for no release."""
+#: Checks a release's files against its manifest, listing those that differ:
+#: `sha256sum -c` (or `shasum -a 256 -c` where there is none) reads `<hash>  <name>`
+#: lines from stdin, and says `<name>: FAILED` for a file whose hash differs.
+#: A file that is gone says `FAILED open or read` and is not an edit.
+_HASH_CHECK = """\
+cd {release} || exit 0
+check="shasum -a 256 -c -"
+if command -v sha256sum >/dev/null 2>&1; then check="sha256sum -c -"; fi
+$check 2>&1 <<'{eof}' | sed -n 's/: FAILED$//p' || true
+{lines}
+{eof}
+"""
+
+
+def _modified(dep: Deployment, release: str, files: dict) -> list[str]:
+    """The files of `release` whose text differs from the sha256 its manifest
+    recorded at build time, sorted; [] when the manifest lists none (#3129)."""
+    if not files:
+        return []
+    eof = "UQS_MANIFEST_EOF"
+    lines = "\n".join(f"{digest}  {name}" for name, digest in sorted(files.items()))
+    out = dep.run(
+        "status",
+        f"hashing release {release}'s files against its manifest",
+        _HASH_CHECK.format(release=f"{q(dep.releases)}/{q(release)}", eof=eof, lines=lines),
+    )
+    return sorted(line for line in out.splitlines() if line.strip() and line in files)
+
+
+def _release(
+    dep: Deployment, release: str | None, kept: list[str], hash_files: bool = False
+) -> dict | None:
+    """What a release's manifest says it is, or None for no release. With
+    `hash_files`, also `modified_files`: the files hashed against that manifest."""
     if not release:
         return None
     if release not in kept:
@@ -93,6 +127,7 @@ def _release(dep: Deployment, release: str | None, kept: list[str]) -> dict | No
         "runtime": m.get("runtime"),
         "q": (m.get("target") or {}).get("q"),
         "bundles": m.get("bundles") or {},
+        **({"modified_files": _modified(dep, release, m.get("files") or {})} if hash_files else {}),
     }
 
 
@@ -164,7 +199,7 @@ def status(cfg: Config, remote: Transport, *, health: bool = True) -> dict:
         "format": FORMAT,
         "ssh": cfg.ssh,
         "dest": cfg.dest,
-        "current": _release(dep, current, kept),
+        "current": _release(dep, current, kept, hash_files=True),
         "previous": _release(dep, previous, kept),
         "releases": {"kept": len(kept), "others": len(set(kept) - named), "names": kept},
         "last_deployment": _last(dep, ids[-1]) if ids else None,
@@ -190,6 +225,10 @@ def render(s: dict) -> str:
         lines.append("  current   none")
     else:
         lines.append(f"  current   {_describe(cur)}")
+    if cur and cur.get("modified_files"):
+        names = cur["modified_files"]
+        lines.append(f"  EDITED    {len(names)} file(s) of current differ from its manifest:")
+        lines += [f"            {n}" for n in names]
     if s["previous"]:
         lines.append(f"  previous  {_describe(s['previous'])}")
     r = s["releases"]

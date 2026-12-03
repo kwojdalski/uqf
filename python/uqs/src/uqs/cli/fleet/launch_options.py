@@ -133,3 +133,14 @@ def once_refusal(*, once: bool, once_timeout: float | None, follow: bool) -> Uqs
             "nothing to stay on - `uqs logs <process>` reads its log"
         )
     return None
+
+
+def read_span_refusal(max_read_span: str | None, attachment: str | None) -> UqsUsageError | None:
+    """`--max-read-span` caps a worker run in this stack: an attached backfill is run by
+    another launcher, which does not read it, so a cap there would be silently ignored."""
+    if max_read_span is not None and attachment is not None:
+        return UqsUsageError(
+            "--max-read-span is for a backfill run in this stack: --attachment's runner does "
+            "not read it, so the cap would not apply"
+        )
+    return None

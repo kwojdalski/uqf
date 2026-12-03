@@ -257,6 +257,7 @@ state            | `completed
 windows_completed| 5
 windows_failed   | 0
 rows_published   | 5
+rows_fetched     | 5
 cursor           | 2026.09.16D00:00:00.000000000
 reactions_owed   | 0
 ```

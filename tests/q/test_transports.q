@@ -191,3 +191,40 @@
 .qt.qetl.source.transport.test_a_source_on_another_transport_has_nothing_to_refuse:{[t]
     r:.qt.qetl.source.transport.with_native[0b;{.qetl.source.preflight `demo_deals}];
     .qunit.assertEquals[r;1b;"an ipc source needs no shared library"]};
+
+/ ------------------------------------------------------------ the credential's form (accepts)
+
+/ Run f with an odbc source pf_dict declared, the environment credential `cred` and no loaded rows, and put it all back.
+.qt.qetl.source.transport.with_odbc_credential:{[cred;f]
+    .qetl.source.define[`pf_dict;.qt.qetl.source.transport.dict_source[]];
+    setenv[`UQF_SOURCE_CRED_PF_DICT;cred];
+    r:@[f;::;{(`threw;x)}];
+    setenv[`UQF_SOURCE_CRED_PF_DICT;""];
+    .qetl.source.clear_settings[];
+    .qt.support.drop_rows[`.qetl.source.sources;`pf_dict];
+    r}
+
+.qt.qetl.source.transport.test_an_odbc_credential_that_is_a_path_is_refused_pointing_to_local:{[t]
+    want:"pf_dict credential is a filesystem path, but transport odbc expects an ODBC connection string; a path suits transport local - declare the source with transport local to read an HDB directory";
+    r:.qt.qetl.source.transport.with_odbc_credential["/data/secret/hdb";{.qetl.source.require_credentials `pf_dict}];
+    .qunit.assertEquals[r;(`threw;want);"names the source and the transport, says it is a path and where a path belongs, and never quotes the value"];
+    d:first system "mktemp -d";
+    r2:.qt.qetl.source.transport.with_odbc_credential[d;{.qetl.source.require_credentials `pf_dict}];
+    .qunit.assertEquals[r2;(`threw;want);"a bare name that is an existing directory is a path too"];
+    ok:.qt.qetl.source.transport.with_odbc_credential["DRIVER=test;Database=/tmp/x.db";{.qetl.source.require_credentials `pf_dict}];
+    .qunit.assertEquals[ok;"DRIVER=test;Database=/tmp/x.db";"a connection string, even one naming a path, goes through"]};
+
+.qt.qetl.source.transport.test_a_settings_row_that_is_a_path_is_refused_for_odbc:{[t]
+    .qetl.source.define[`pf_dict;.qt.qetl.source.transport.dict_source[]];
+    f:hsym `$(first system "mktemp -d"),"/sources.csv";
+    f 0: ("source,transport,setting,secret_env";"pf_dict,odbc,/data/hdb,");
+    .qetl.source.load_settings[f;`symbol$()];
+    r:@[{.qetl.source.resolve_setting `pf_dict};::;{(`threw;x)}];
+    .qetl.source.clear_settings[];
+    .qt.support.drop_rows[`.qetl.source.sources;`pf_dict];
+    .qunit.assertTrue[(first r)~`threw;"resolve_setting refuses it"];
+    .qunit.assertTrue[(last r) like "pf_dict credential is a filesystem path, but transport odbc expects*";"with the same words, naming the source"]};
+
+.qt.qetl.source.transport.test_a_transport_without_accepts_takes_any_credential:{[t]
+    .qunit.assertEquals[.qetl.source.require_form[`demo_deals;"/a/path"];"/a/path";"ipc declares no accepts: the check is optional per transport"];
+    .qunit.assertEquals[key .qetl.source.transport_accepts;enlist `odbc;"only odbc declares one"]};

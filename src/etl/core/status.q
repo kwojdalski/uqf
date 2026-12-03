@@ -155,10 +155,12 @@
 / pid is gone knows a `running file is abandoned rather than slow - the
 / heartbeat dies with the process, and nothing else would ever say so.
 / run_id is the .qetl.run execution, "" before it opens and on a rehearsal.
+/ rows_fetched: the rows the source returned over the run's completed windows, before any transform -
+/ with rows_published, what tells an empty run (0 fetched) from a deduplicating one (#3129).
 / reactions_owed: what a derived dataset is still waiting for - a run that
 / leaves any is `partial, so `failed here, and this says why (#632).
 .qetl.status.fields:`worker`instance_id`state`source_version`range_from`range_to,
-    `cursor`rows_published`windows_completed`reactions_owed`error`updated_at,
+    `cursor`rows_published`rows_fetched`windows_completed`reactions_owed`error`updated_at,
     `pid`host`run_id
 
 / The path of an instance's status file.
@@ -241,7 +243,7 @@
     / one value per .qetl.status.fields, in its order
     values_:(worker;instance_id;state;spec`source_version;
              spec`range_from;spec`range_to;
-             progress`cursor;progress`rows_published;progress`windows_completed;
+             progress`cursor;progress`rows_published;$[`rows_fetched in key progress; progress`rows_fetched; 0];progress`windows_completed;
              $[`reactions_owed in key progress; progress`reactions_owed; 0];
              err;.z.p;.z.i;string .z.h;$[null run; ""; string run]);
     target:.qetl.status.file_path[instance_id];

@@ -33,6 +33,7 @@ STATUS_FIELDS: tuple[str, ...] = (
     "range_to",
     "cursor",
     "rows_published",
+    "rows_fetched",
     "windows_completed",
     "reactions_owed",
     "error",

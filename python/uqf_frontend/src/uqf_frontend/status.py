@@ -76,6 +76,8 @@ class WorkerStatus:
     range_to: str
     cursor: str | None
     rows_published: int
+    #: Rows the source returned: 0 across a finished run is an empty run.
+    rows_fetched: int
     windows_completed: int
     #: Reactions to this run's publications that have not succeeded: a dataset
     #: derived from it is stale, and the run reads `failed` (q's `partial`).
@@ -207,6 +209,7 @@ def _parse(text: str) -> WorkerStatus:
         range_to=_instant(raw["range_to"]),
         cursor=_instant_or_none(raw["cursor"]),
         rows_published=int(raw["rows_published"]),
+        rows_fetched=int(raw["rows_fetched"]),
         windows_completed=int(raw["windows_completed"]),
         reactions_owed=int(raw["reactions_owed"]),
         error=_or_none(raw["error"]),

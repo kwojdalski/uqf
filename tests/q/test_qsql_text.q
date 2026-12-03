@@ -181,6 +181,20 @@
     .qunit.assertEquals[r[0;1];"(?;`trades;,,(in;`sym;`symbol$());0b;())";"so the empty vector reads as itself"];
     .qunit.assertEquals[r[1;1] like "*`long$()*";1b;"whatever its type"]};
 
+.qt.qetl.qsql.test_a_tree_or_lambda_carries_a_replay_that_values_back_to_the_arguments:{[t]
+    tbl:([] sym:`a`b; px:1.5 2.5);
+    r:.qetl.qsql.of_call[{[t;lo] select from t where px>lo};(tbl;2f)];
+    .qunit.assertEquals[r 0;`tree;"a table argument has no literal, so the whole tree"];
+    .qunit.assertEquals[count r;3;"and a replay beside the form and the text"];
+    .qunit.assertEquals[value r 2;(tbl;2f);"value of the replay is the arguments, the table included"];
+    .qunit.assertEquals[(r 2) like "-9!0x*";1b;"spelt as the serialized bytes"];
+    f:{[lo] x:select from trades where x>lo; select from x where y<1};
+    lam:.qetl.qsql.of_call[f;enlist 5];
+    .qunit.assertEquals[(lam 0;value lam 2);(`lambda;enlist 5);"a lambda is replayable too"];
+    g:.qetl.qsql.of_call[{[s] select from trades where sym in s};enlist `symbol$()];
+    .qunit.assertEquals[value g 2;enlist `symbol$();"an empty typed vector keeps its type"];
+    .qunit.assertEquals[count .qetl.qsql.of_call[{[a;b] select from t where x>a, y<b};1 2];2;"qSQL needs no replay: its text is the query"]};
+
 .qt.qetl.qsql.test_a_literal_that_does_not_parse_back_is_the_whole_tree:{[t]
     r:.qetl.qsql.of_call[{[g] select from trades where id=g};enlist 0Ng];
     .qunit.assertEquals[r 0;`tree;"a guid's text is no literal q reads back, so the parse-back check refuses it"]};

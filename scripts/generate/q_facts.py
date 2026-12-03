@@ -104,6 +104,9 @@ FACTS = {
     "SOURCE_CREDENTIAL_PREFIX": (
         "what a source's credential variable starts with - .qetl.source.credential_prefix"
     ),
+    "VERSION_CHARS": (
+        "the characters a source_version may hold - .qetl.job.bounded.version_chars (#3129)"
+    ),
     "FIXTURE_TAG": "what a fixture run's release ends with - .qetl.source.fixture_tag",
     "REVISION_TAG": (
         "what precedes a worker's output revision in a release - "

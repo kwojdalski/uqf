@@ -98,7 +98,7 @@
 
 .qt.qpipe.job.hdb_crypto_markout_backfill.test_the_facts_count_executions_horizons_the_unpriced_and_the_wrong_clock:{[t]
     r:.qt.qpipe.job.hdb_crypto_markout_backfill.scored[.qpipe.source.hdb_crypto_markouts.fixture[]];
-    .qunit.assertEquals[.qpipe.job.hdb_crypto_markout_backfill.facts r;`executions`horizons`unpriced`clock_mismatch`config_id!(3;2;0;2;enlist .qpipe.transform.crypto_markout_outputs.config_id);
+    .qunit.assertEquals[.qpipe.job.hdb_crypto_markout_backfill.facts r;`executions`horizons`unpriced`clock_mismatch`config_id`status_counts!(3;2;0;2;enlist .qpipe.transform.crypto_markout_outputs.config_id;`ok`clock_mismatch!8 4);
         "three executions at two horizons; f3's two totals are on the wrong clock, none merely unpriced; one configuration"];
     .qunit.assertEquals[.qpipe.job.hdb_crypto_markout_backfill.facts 0#r;(enlist `span)!enlist "empty window";"and an empty window says so"]};
 

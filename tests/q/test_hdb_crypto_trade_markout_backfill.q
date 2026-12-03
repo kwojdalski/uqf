@@ -83,7 +83,7 @@
 
 .qt.qpipe.job.hdb_crypto_trade_markout_backfill.test_the_facts_count_trades_horizons_and_the_unsigned:{[t]
     r:.qt.qpipe.job.hdb_crypto_trade_markout_backfill.scored .qpipe.source.hdb_crypto_trade_markouts.fixture[];
-    .qunit.assertEquals[.qpipe.job.hdb_crypto_trade_markout_backfill.facts r;`trades`horizons`unpriced`clock_mismatch`unknown_side`config_id!(4;2;0;0;2;enlist .qpipe.transform.crypto_markout_outputs.config_id);
+    .qunit.assertEquals[.qpipe.job.hdb_crypto_trade_markout_backfill.facts r;`trades`horizons`unpriced`clock_mismatch`unknown_side`config_id`status_counts!(4;2;0;0;2;enlist .qpipe.transform.crypto_markout_outputs.config_id;`ok`unknown_side!12 4);
         "four trades at two horizons; t3's two totals have no aggressor; one configuration"];
     .qunit.assertEquals[.qpipe.job.hdb_crypto_trade_markout_backfill.facts 0#r;(enlist `span)!enlist "empty window";"and an empty window says so"]};
 

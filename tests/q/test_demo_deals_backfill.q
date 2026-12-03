@@ -130,6 +130,28 @@
     r:.qpipe.job.demo_deals_backfill.run[];
     .qunit.assertEquals[(r`rows_published;count value `demo_deals);(3;3);"three rows for three days of a five-row fixture - not the fixture three times"]};
 
+/ #3129: an empty run says so. rows_fetched is what the source returned, beside rows_published.
+.qt.qpipe.job.demo_deals_backfill.test_a_run_counts_the_rows_it_fetched_beside_the_rows_it_published:{[t]
+    .qpipe.job.demo_deals_backfill.init[.qt.qpipe.job.demo_deals_backfill.spec_for[`v1;1;4]];
+    r:.qpipe.job.demo_deals_backfill.run[];
+    .qunit.assertEquals[(r`rows_fetched;r`rows_published);3 3;"three rows fetched and published"];
+    st:.j.k raze read0 .qt.qpipe.job.demo_deals_backfill.status_path .qetl.job.bounded.instance `demo_deals_backfill;
+    .qunit.assertEquals[(st`rows_fetched;st`error);(3f;"");"the status file carries it, and a run that fetched rows has nothing to warn of"]};
+
+.qt.qpipe.job.demo_deals_backfill.test_a_run_whose_every_window_fetched_nothing_warns_and_says_why:{[t]
+    .qpipe.job.demo_deals_backfill.init[.qt.qpipe.job.demo_deals_backfill.spec_for[`v1;20;22]];
+    lines:.qt.support.captured_log[0b;{`.qt.qpipe.job.demo_deals_backfill.empty set .qpipe.job.demo_deals_backfill.run[]}];
+    r:.qt.qpipe.job.demo_deals_backfill.empty;
+    .qunit.assertEquals[(r`state;r`windows_completed;r`rows_fetched);(`completed;2;0);"a zero-row window stays legitimate: the run still completes"];
+    why:"all 2 completed window(s) fetched 0 rows - the source held nothing for this range at this source_version; coverage is recorded, so check the range and the source before trusting it";
+    .qunit.assertTrue[any why~/:lines[;2];"a warning with the reason is logged"];
+    st:.j.k raze read0 .qt.qpipe.job.demo_deals_backfill.status_path .qetl.job.bounded.instance `demo_deals_backfill;
+    .qunit.assertEquals[(st`state;st`error);("completed";why);"and it is the status file's error, which --wait prints"]};
+
+.qt.qpipe.job.demo_deals_backfill.test_a_run_that_completed_no_window_is_not_called_empty:{[t]
+    .qunit.assertEquals[.qetl.job.bounded.empty.why[`demo_deals_backfill;`windows_completed`rows_fetched!(0;0)];();"nothing completed: idle, not empty"];
+    .qunit.assertEquals[.qetl.job.bounded.empty.why[`demo_deals_backfill;`windows_completed`rows_fetched!(2;1)];();"one row fetched is not empty"]};
+
 .qt.qpipe.job.demo_deals_backfill.test_a_full_run_leaves_the_range_covered:{[t]
     .qpipe.job.demo_deals_backfill.init[.qt.qpipe.job.demo_deals_backfill.spec_for[`v1;1;4]];
     .qpipe.job.demo_deals_backfill.run[];
@@ -466,6 +488,41 @@
         .qt.qpipe.job.demo_deals_backfill.flags[`demo_deals_backfill;"v1";"yesterday";"2026.09.14"];
         "*-from is not a timestamp: yesterday*";
         "and a bound that is not a q timestamp says which"]};
+
+/ One character set for a version (#3129): q records only what the launcher would accept.
+.qt.qpipe.job.demo_deals_backfill.test_a_version_with_at_and_plus_is_accepted_on_the_command_line:{[t]
+    s:.qetl.job.bounded.spec_from_flags .qt.qpipe.job.demo_deals_backfill.flags[`demo_deals_backfill;"v1.2@rc+3";"2026.09.13";"2026.09.14"];
+    .qunit.assertEquals[s[`spec]`source_version;`$"v1.2@rc+3";"@ and + are in the set"]};
+
+.qt.qpipe.job.demo_deals_backfill.test_a_version_outside_the_set_is_refused_naming_it_the_character_and_the_set:{[t]
+    .qunit.assertThrows[.qetl.job.bounded.spec_from_flags;
+        .qt.qpipe.job.demo_deals_backfill.flags[`demo_deals_backfill;"v1 x";"2026.09.13";"2026.09.14"];
+        "-version v1 x holds \" \", which a source_version may not*.:-@+";
+        "the version, the bad character and the allowed set"]};
+
+.qt.qpipe.job.demo_deals_backfill.test_define_refuses_a_default_version_outside_the_set:{[t]
+    d:@[.qt.support.declaration `demo_deals_backfill;`outputs`source_version;:;(enlist `ddbftest_sv3;`$"v1;2")];
+    .qunit.assertThrows[{.qetl.job.bounded.define[`ddbftest_sv3_worker;x]};(`ns`procname`note`twin_of`twin_calculation) _ d;
+        "ddbftest_sv3_worker's source_version v1;2 holds \";\", which a source_version may not*";
+        "a version the launcher would refuse is refused where it is declared"]};
+
+/ -max_read_span (#3129): a window's read span is capped, never clipped.
+.qt.qpipe.job.demo_deals_backfill.test_a_command_line_may_cap_the_read_span:{[t]
+    base:("-worker";"demo_deals_backfill";"-version";"v1";"-from";"2026.09.13";"-to";"2026.09.14";"-max_read_span");
+    .qunit.assertEquals[(.qetl.job.bounded.spec_from_flags .Q.opt base,enlist "0D12:00:00")[`spec]`max_read_span;0D12:00:00;"parsed to a timespan"];
+    .qunit.assertThrows[.qetl.job.bounded.spec_from_flags;.Q.opt base,enlist "soon";"backfill: -max_read_span must be a positive q timespan such as 0D12:00:00, got soon";"a cap that is no timespan"];
+    .qunit.assertThrows[.qetl.job.bounded.spec_from_flags;.Q.opt base;"backfill: -max_read_span must be a positive q timespan such as 0D12:00:00, got nothing";"given with no value"];
+    .qunit.assertThrows[.qetl.job.bounded.spec_from_flags;.Q.opt base,enlist "0D";"backfill: -max_read_span must be a positive q timespan such as 0D12:00:00, got 0D";"a zero cap"]};
+
+.qt.qpipe.job.demo_deals_backfill.test_a_window_reading_more_than_the_cap_is_refused_not_clipped:{[t]
+    cfg:.qetl.job.bounded.def `demo_deals_backfill;
+    spec:`range_from`range_to!(2026.09.13D00:00;2026.09.20D00:00);
+    .qunit.assertEquals[.qetl.job.bounded.read_span[cfg;spec`range_from;spec`range_to];1D;"the width is the widest window of a longer range, and demo_deals reads no more"];
+    .qunit.assertEquals[.qetl.job.bounded.require_read_span[`demo_deals_backfill;cfg;spec,enlist[`max_read_span]!enlist 1D];spec,enlist[`max_read_span]!enlist 1D;"at the cap is allowed"];
+    .qunit.assertThrows[{.qetl.job.bounded.require_read_span[`demo_deals_backfill;.qetl.job.bounded.def `demo_deals_backfill;x]};spec,enlist[`max_read_span]!enlist 0D12:00;
+        "max_read_span: demo_deals_backfill's widest window reads 1D00:00:00.000000000 (the window 1D00:00:00.000000000 plus the source's read margin 0D00:00:00.000000000), over -max_read_span 0D12:00:00.000000000 - not clipped*";
+        "the span, its parts and the cap are stated"];
+    .qunit.assertThrows[{.qetl.job.bounded.validate[`demo_deals_backfill;x]};(enlist[`source_version]!enlist `v1),spec,enlist[`max_read_span]!enlist 0D12:00;"*over -max_read_span*";"refused by validate too, before anything is opened"]};
 
 .qt.qpipe.job.demo_deals_backfill.test_define_refuses_a_source_version_that_is_not_a_symbol:{[t]
     d:@[.qt.support.declaration `demo_deals_backfill;`outputs`source_version;:;(enlist `ddbftest_sv2;"v1")];

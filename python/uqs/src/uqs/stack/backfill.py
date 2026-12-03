@@ -27,10 +27,12 @@ from uqs.stack import capabilities, rehearsal, runs, runtime
 from uqs.stack import no_lock as no_lock_run
 from uqs.stack.run_modes import MODES, REHEARSAL_MODES
 
-#: What a flag value may contain. torq.sh builds the start line into a string
-#: and `eval`s it, so anything a shell would interpret - a space, a `;`, a
-#: `$(...)` - would run as shell rather than reach q as one word.
-_SAFE_VALUE = re.compile(r"[A-Za-z0-9_.:-]+")
+#: What a flag value may contain, read from q (.qetl.job.bounded.version_chars)
+#: so the launcher and the worker cannot disagree about which versions are
+#: valid. torq.sh builds the start line into a string and `eval`s it, so
+#: anything a shell would interpret - a space, a `;`, a `$(...)` - would run as
+#: shell rather than reach q as one word; the set holds none of that.
+_SAFE_VALUE = re.compile(f"[{re.escape(q_facts.VERSION_CHARS)}]+")
 
 #: torq.sh finds its own `-csv` and `-extras` flags by grepping every argument
 #: for those words, so a VALUE containing either is mistaken for the flag and
@@ -89,6 +91,7 @@ def backfill_flags(
     verbose: bool = False,
     trace: bool = False,
     on_conflict: str | None = None,
+    max_read_span: str | None = None,
     mode: str | None = None,
     fixture: bool = False,
     once: bool = False,
@@ -101,9 +104,11 @@ def backfill_flags(
     `on_conflict` adds `-on_conflict`, this run's strategy for a row already
     there, over the worker's own. `mode` adds `-mode`, spelled as q spells it
     (dry-run becomes dry_run); left out, the process runs for real.
-    `fixture` adds `-fixture`: a source with no credential may write its
-    fixture, which is refused otherwise (#1082). `no_lock` adds `-no_lock`, and its reason
-    as `-lock_reason` (stack/no_lock.py): this run alone goes without its locks.
+    `max_read_span` adds `-max_read_span`, a q timespan: q refuses the run, before
+    any window, when one would read more than it. `fixture` adds `-fixture`: a
+    source with no credential may write its fixture, which is refused otherwise
+    (#1082). `no_lock` adds `-no_lock`, and its reason as `-lock_reason`
+    (stack/no_lock.py): this run alone goes without its locks.
     """
     if mode is not None and mode not in MODES:
         raise UqsError(f"--mode {mode!r} is not one of {', '.join(MODES)}")
@@ -128,12 +133,16 @@ def backfill_flags(
     ]
     for name, value in (("worker", worker), ("version", source_version)):
         if not _SAFE_VALUE.fullmatch(value):
+            bad = next(c for c in value if c not in q_facts.VERSION_CHARS)
             raise UqsError(
-                f"{name} {value!r} may contain only letters, digits and . _ : - "
-                "(torq.sh runs the start line through a shell)"
+                f"{name} {value!r} holds {bad!r}, which is not allowed; the characters "
+                f"allowed are {q_facts.VERSION_CHARS} (torq.sh runs the start line "
+                "through a shell)"
             )
     if on_conflict is not None:
         flags += ["-on_conflict", on_conflict]
+    if max_read_span is not None:
+        flags += ["-max_read_span", max_read_span]
     if mode is not None:
         flags += ["-mode", mode.replace("-", "_")]
     return [
@@ -157,6 +166,7 @@ def start(
     verbose: bool = False,
     trace: bool = False,
     on_conflict: str | None = None,
+    max_read_span: str | None = None,
     mode: str | None = None,
     fixture: bool = False,
     capture: bool = False,
@@ -185,6 +195,7 @@ def start(
         verbose=verbose,
         trace=trace,
         on_conflict=on_conflict,
+        max_read_span=max_read_span,
         mode=mode,
         fixture=fixture,
         once=once,
