@@ -209,12 +209,33 @@
 / several statements (`t:read[..]; select from t`), whose tree unparse would
 / spell as the call ";"[..] - which parses back, but is no query to paste. A
 / body of one `:x` return is rendered as its x.
+/ .
+/ REPLAY. A `tree or `lambda text is complete but cannot be pasted, and a table
+/ argument has no literal at all. For those two forms a third item, `replay`,
+/ is the call's arguments as text q reads back to the very value: "-9!0x"
+/ and the bytes of -8! of the arguments, so `value replay` is `args`, a table,
+/ an empty typed vector and a guid included. `qsql and `call forms need none:
+/ their text is the query.
 / @param f the lambda or projection the source sends
 / @param args its arguments, a list
-/ @return (form; text): form is `qsql, `call, `tree or `lambda
+/ @return (form; text) for `qsql and `call; (form; text; replay) for `tree and `lambda, replay being a string that `value` turns back into args
 / @eg .qetl.qsql.of_call[{[s;t] select from trade where sym=s, time>t};(`EURUSD;2026.10.09D10:00:00.000000000)]  ->  (`qsql;"select from trade where sym=`EURUSD,time>2026.10.09D10:00:00.000000000")
 / @eg first .qetl.qsql.of_call[{[s] select from trade where sym in s};enlist `symbol$()]  ->  `tree
+/ @eg value last .qetl.qsql.of_call[{[s] select from trade where sym in s};enlist ([] x:1 2)]  ->  enlist ([] x:1 2)
 .qetl.qsql.of_call:{[f;args]
+    r:.qetl.qsql.of_call0[f;args];
+    $[(first r) in `tree`lambda; r,enlist .qetl.qsql.replay args; r]}
+
+/ Private: the arguments of a call as text that `value` turns back into them.
+/ @param args the call's arguments
+/ @return "-9!0x" and the serialized bytes of args, in hex
+/ @eg value .qetl.qsql.replay (1;`a)  ->  (1;`a)
+/ @private
+.qetl.qsql.replay:{[args] "-9!0x",raze string -8!args}
+
+/ Private: of_call before the replay text is added.
+/ @private
+.qetl.qsql.of_call0:{[f;args]
     b:.qetl.qsql.bind[f;args];
     if[(::)~b; :(`lambda; .qetl.qsql.full (f;args))];
     pb:.qetl.qsql.body b 0;
