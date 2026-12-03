@@ -8,7 +8,8 @@
 //             microstructure_tape.q microstructure_venues.q volatility.q
 //             volatility_realised.q volatility_range.q volatility_ticks.q volatility_micro.q
 //             volatility_cross.q volatility_tails.q volatility_models.q
-//             volatility_forecast.q dqchecks.q asof.q lob.q
+//             volatility_forecast.q dqchecks.q asof.q lob.q lob_features_price.q
+//             lob_features_depth.q lob_features_flow.q lob_features_quality.q
 //   .qf.exec  execution quality and allocation - execution.q
 //             execution_attribution.q allocation.q markout_curve.q
 //             benchmarks.q benchmarks_market.q benchmarks_venues.q
@@ -69,7 +70,6 @@
 \l src/foundation/calendar.q
 \l src/foundation/rates.q
 \l src/market_data/book.q
-\l src/market_data/lob.q
 \l src/pricing/cross.q
 \l src/pricing/attribution_routes.q
 \l src/pricing/forwards.q
@@ -104,6 +104,11 @@
 \l src/market_data/volatility_tails.q
 \l src/market_data/volatility_models.q
 \l src/market_data/volatility_forecast.q
+\l src/market_data/lob.q
+\l src/market_data/lob_features_price.q
+\l src/market_data/lob_features_depth.q
+\l src/market_data/lob_features_flow.q
+\l src/market_data/lob_features_quality.q
 \l src/market_data/dqchecks.q
 \l src/examples/example_defaults.q
 

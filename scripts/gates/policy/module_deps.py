@@ -116,6 +116,10 @@ GROUPS = {
     "volatility_micro": "volatility",
     "volatility_cross": "volatility",
     "volatility_tails": "volatility",
+    "lob_features_price": "lob",
+    "lob_features_depth": "lob",
+    "lob_features_flow": "lob",
+    "lob_features_quality": "lob",
 }
 
 #: Foundation: depends on nothing above it.
@@ -158,6 +162,10 @@ ALLOWED = frozenset(
         ("execution", "schema"),
         ("forwards", "book"),
         ("lob", "book"),
+        ("lob", "microstructure"),
+        ("lob", "schema"),
+        ("lob", "volatility"),
+        ("example_defaults", "lob"),
         ("forwards", "ccy"),
         ("forwards", "rates"),
         ("forwards", "schema"),
