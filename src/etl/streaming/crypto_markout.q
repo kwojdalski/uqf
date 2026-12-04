@@ -36,7 +36,7 @@
 /   by `sym, retain_by `sym`source
 /                               readiness waits on a pair; eviction keeps each venue's
 /                               last book of it, as the best-across-venues reference needs
-/   identity (venue; fill_id)   a redelivery before scoring replaces the pending fill;
+/   identity (venue; sym; fill_id) a redelivery before scoring replaces the pending fill;
 /                               one scored within `remember` is dropped
 /   lateness                how late a fill may arrive and still find its books: a polled
 /                               feed trails the venue by up to a poll interval

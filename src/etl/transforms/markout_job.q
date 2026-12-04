@@ -7,7 +7,7 @@
 / a job states only what differs, and the constants every markout job shares are written once.
 / .
 / SHARED: the 1s timer, source-stamped event and reference times, readiness
-/ on both, the per-symbol history keyed by symbol and source, the (venue; fill_id) identity, the pinned-config
+/ on both, the per-symbol history keyed by symbol and source, the (venue; sym; fill_id) identity, the pinned-config
 / check, `hold on failure, and the shared reference buffer. A job that needs one of them different is not
 / declaring a markout job of this shape, and says so by calling at_horizons directly.
 / .
@@ -23,8 +23,8 @@
 .qpipe.transform.markout_job.own:`procname`events`reference`transform`outputs`horizon`legs`lookback`max_age`remember`lateness`expire_after`keep`note`ephemeral`on_start
 
 / The keys a markout job MAY state, replacing what the shared declaration says: the identity of an event. A job over
-/ events that are not fills (a public trade is (venue; trade_id), #3013) states it; every other job leaves it to the shared
-/ (venue; fill_id).
+/ events that are not fills (a public trade is (venue; sym; trade_id), #3013) states it; every other job leaves it to the shared
+/ (venue; sym; fill_id) - with sym, as the core's last-delivery rule has it: a venue may number per symbol (#3149).
 .qpipe.transform.markout_job.optional:enlist `identity
 
 / The keys of the declaration a markout job produces, in the order the jobs always declared them.
@@ -35,7 +35,7 @@
 / @eg key .qpipe.transform.markout_job.shared[]  ->  `period`event_time`reference_time`ready_on`by`retain_by`identity`check`on_fail`shared_reference
 .qpipe.transform.markout_job.shared:{[]
     `period`event_time`reference_time`ready_on`by`retain_by`identity`check`on_fail`shared_reference!(
-        0D00:00:01;`source_time;`source_time;`both;`sym;`sym`source;`venue`fill_id;
+        0D00:00:01;`source_time;`source_time;`both;`sym;`sym`source;`venue`sym`fill_id;
         .qpipe.transform.config_markout.check_pinned;`hold;1b)}
 
 / The horizon declaration of a markout job: what the job states, named, plus what every markout job shares.

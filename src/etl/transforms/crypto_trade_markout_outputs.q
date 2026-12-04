@@ -93,13 +93,14 @@
 / @eg count .qpipe.transform.crypto_trade_markout_outputs.rows[0#.qpipe.transform.crypto_trade_markout_outputs.trades_in;0#.qpipe.transform.crypto_markout_outputs.market_data_in]  ->  0
 .qpipe.transform.crypto_trade_markout_outputs.rows:{[trades;md]
     trades:select from trades where .qetl.venue.in_market[`crypto;venue];
-    ident:{`$(string x),'"|",'y};
-    / a redelivered identity (venue; trade_id) is its last delivery, whether or not that one carries the aggressor (#3147)
-    if[count trades; trades:trades asc last each value group ident[trades`venue;trades`trade_id]];
+    ident:{[v;s;i] `$(string v),'"|",'(string s),'"|",'i};
+    / a redelivered identity (venue; sym; trade_id) - a venue numbers its trades per symbol (#3149) - is its last
+    / delivery, whether or not that one carries the aggressor (#3147)
+    if[count trades; trades:trades asc last each value group ident[trades`venue;trades`sym;trades`trade_id]];
     / as_executions maps side 0 to +1, so signed and unsigned trades go through the core in ONE run (#3102), and the
     / unsigned trades' rows are then stripped of the sign
     r:.qpipe.transform.crypto_trade_markout_outputs.scored[trades;md];
-    u:(ident[r`venue;r`fill_id]) in ident[trades`venue;trades`trade_id] where not (trades`side) in 1 -1;
+    u:(ident[r`venue;r`sym;r`fill_id]) in ident[trades`venue;trades`sym;trades`trade_id] where not (trades`side) in 1 -1;
     (cols .qetl.plant.shape `crypto_trade_markout)#(r where not u),.qpipe.transform.crypto_trade_markout_outputs.unsigned r where u}
 
 / The live job's scoring: the rows without `time`, which the plant stamps on publication.

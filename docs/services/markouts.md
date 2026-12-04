@@ -50,8 +50,10 @@ A fill with no live book at a horizon keeps its row, with a null `ref_t1` and
 The bounded twin, `hdb_crypto_markout_backfill1`, scores the HDB's `executions`
 and `market_data` with the same transform and writes the same table under the
 key `(venue, fill_id, horizon, kind, step)`, replacing what the live job wrote
-for the window: the fills it never saw. The live row and the refilled row are
-the same row.
+for the window: the fills it never saw. For a fill delivered once, on time and
+with its books in order, the live row and the refilled row are the same row;
+[Where live and a refill differ](fx-markout.md#where-live-and-a-refill-differ)
+lists the rest, which every horizon job shares.
 
 It does not start with the stack. `uqs start --profile crypto` starts it with
 `cryptomock1`, `executions1` and `marketdata1`; next to cryptorust's real
@@ -97,8 +99,10 @@ market.
 `hdb_crypto_trade_markout_backfill1` is the bounded twin: it scores a window of
 the HDB's `crypto_public_trades` and `market_data` with the same transform and
 writes the same table, replacing what the live job wrote, so the trades
-`crypto_trade_markout1` never saw are marked out too. The live and the refilled
-row for one trade are identical (`tests/q/test_crypto_trade_markout.q`).
+`crypto_trade_markout1` never saw are marked out too. Under clean delivery the
+live and the refilled row for one trade are identical
+(`tests/q/test_crypto_trade_markout.q`); a trade is `(venue; sym; trade_id)`,
+since a venue numbers its public trades per symbol.
 
 ### Crossing and grouping quotes (both crypto datasets)
 
@@ -186,12 +190,13 @@ lands a drop's fills in the HDB. `hdb_eq_markout_backfill1` is the bounded twin
 and, until a live fills feed exists, the job that does the work. It scores the
 HDB's equity-venue `executions` against its `market_data` with the same
 transform and writes the same table under the key
-`(venue, fill_id, horizon, kind, step)`, so a live row and a refilled one are
-the same row (`tests/q/test_eq_markout.q`). The window is ready only once the
-equity books have landed past its end plus the furthest horizon, and the equity
-fills past its end (`complete_through`): the fills arrive by their own road, so
-books alone do not vouch for them. The equity venue list is part of the spec's
-reference (`eq_venues_best_top`), so it is part of every row's `config_id`.
+`(venue, fill_id, horizon, kind, step)`, so under clean delivery a live row and
+a refilled one are the same row (`tests/q/test_eq_markout.q`). The window is
+ready only once the equity books have landed past its end plus the furthest
+horizon, and the equity fills past its end (`complete_through`): the fills
+arrive by their own road, so books alone do not vouch for them. The equity venue
+list is part of the spec's reference (`eq_venues_best_top`), so it is part of
+every row's `config_id`.
 
 ```
 uqs job backfill hdb_eq_markout_backfill --source-version v1 --from 2026-02-25 --to 2026-02-26

@@ -119,7 +119,7 @@ the reference *before* the execution, so the job's `lookback` is
 `0D | -min(horizons)` and its wait is `max(max(horizons), settle)`. Zero gives
 `ref_h = ref_0`: the markout is the execution residual and the legs are zero.
 
-**Identity.** `(venue; fill_id)`. Within one call the last delivery wins.
+**Identity.** `(venue; sym; fill_id)`. Within one call the last delivery wins.
 Executions that cannot be scored (no route for the instrument, a null identity
 or time, a side other than +1/-1, a price that is not positive and finite) are
 excluded, and `.qpipe.transform.fx_markout.unscoreable` names them with the
@@ -175,8 +175,8 @@ deduplication and expiry are the horizon kind's. Neither is in a start profile
   | `legs`                         | the route of each execution              | readiness waits on exactly the legs scoring prices                                                                |
   | `horizon`, `lookback`          | 10s, 1s                                  | the furthest horizon; the -1s horizon reaches one second back                                                     |
   | `by`, `retain_by`              | `sym`, `sym` + `source`                  | readiness waits on a leg; eviction keeps each source's last book of a leg                                         |
-  | `identity`, `remember`         | `venue` + `fill_id`, 1 day               | a redelivery before scoring replaces the pending execution; one scored within a day is dropped                    |
-  | `lateness`                     | 30s                                      | how late an execution may arrive and still find its books; bounds the history (the kind's default is a day)       |
+  | `identity`, `remember`         | `venue` + `sym` + `fill_id`, 1 hour      | a redelivery before scoring replaces the pending execution; one scored within an hour is dropped                  |
+  | `lateness`                     | 30s                                      | how late an execution may arrive and still find its books; bounds the history; a later one is expired on arrival  |
   | `expire_after`                 | 5m10s                                    | an execution whose books never cover it is given up on, with the reason, in `.qpipe.job.<name>.expired`           |
 
 The horizons are `-1s, 0, +1s, +10s` (`job_spec` in
@@ -189,11 +189,13 @@ A book covers an instant only once a row at or after it has arrived: a book not
 yet delivered could still be the one that supersedes the last, and scoring
 against the last would be a guess. So an execution on a leg that goes quiet is
 not scored until that leg next updates, and is given up on at `expire_after` if
-it never does, with the reason `reference has not reached ...` (or
-`no reference for ...` if a leg has never been quoted). This is the horizon
-kind's existing `reference` readiness, kept; the wall condition added by `both`
-stops an execution being scored early, it does not let one be scored without
-coverage.
+it never does, with the reason `reference has not reached the horizon for ...`
+(or `no reference for ...` if a leg has never been quoted). A book stamped
+exactly at the horizon covers it only from `lateness` after the horizon: a
+second update stamped the same instant may still be in flight, and the refill's
+as-of takes the last of them. This is the horizon kind's existing `reference`
+readiness, kept; the wall condition added by `both` stops an execution being
+scored early, it does not let one be scored without coverage.
 
 Coverage is per source: every source with a book within `max_age` of the
 furthest horizon must have advanced to it, not just the first to pass it. The
@@ -202,11 +204,32 @@ source wait and the reach back to the most negative horizon each last only until
 that start inside the lookback, leave those horizons `unavailable` as a refill
 does, rather than holding or dropping the execution.
 
-Under the same rule a live job and a refill can differ in one place only: an
-execution whose books never cover it is **not scored** live (and sits in
-`expired`), and is scored with status `unavailable` by a refill. For executions
-that are covered, the live row and the refill's are identical, and a test holds
-them to that.
+## Where live and a refill differ
+
+For executions delivered once, on time and with each source's books in order,
+the live row and the refill's are identical, and a test holds them to that.
+Under messier delivery they can differ, and each case leaves a trace:
+
+- **An execution received later than `lateness`** after its `source_time` may
+  find its books evicted, so the live job gives up on it on arrival (reason
+  `later_than_lateness` in `expired`, and a warning); the refill scores it.
+- **A correction after scoring.** A redelivery of a scored identity is dropped,
+  and logged: the rows already published cannot be withdrawn from the plant, and
+  a second set would leave a reader two answers. The live row is the first
+  delivery's; the refill, which sees every delivery, scores the last.
+- **A book that arrives out of order within one source**, after the execution
+  was already scored, is not seen live; the refill's as-of uses it.
+- **An execution given up on at `expire_after`** is still scored live on the
+  books held, so a horizon its books never covered is `unavailable`, as the
+  refill publishes it; the event and the reason are in `expired`.
+- **An event that makes the calculation throw** while others score is expired
+  alone (reason `transform threw`); rows the plant contract refuses are expired
+  alone (`plant contract refused its rows`); a batch the configuration check
+  holds stays queued and is retried each tick until `expire_after` records it
+  (`publish withheld by the job's check`).
+
+`expired` keeps its newest 10,000 rows
+(`.qetl.job.stream.horizons.expired_keep`); every expiry is also logged.
 
 ## Recovery
 
@@ -216,18 +239,19 @@ rows, not a book of record. Executions waiting for their horizons at a restart
 are not scored by the restarted job. `hdb_fx_markouts_backfill1` and
 `hdb_fx_markout_wide_backfill1` re-derive any window from the HDB with the same
 calculation and `replace` the rows under the same key, so a gap is a refill, not
-a loss. A failure in the calculation or in publishing leaves the eligible
-executions queued for the next tick (the horizon kind publishes before it
-evicts); a test forces each.
+a loss. A calculation that fails for every eligible execution, or a publish that
+throws, leaves them queued for the next tick (the horizon kind publishes before
+it evicts); one execution the calculation fails on is expired alone (see above).
+A test forces each.
 
 ## Deduplication has a bound
 
-Execution identity is `(venue; fill_id)`. A redelivery **before** scoring
-replaces the pending execution (the last delivery wins, within a batch too). A
-redelivery **after** scoring is dropped while the identity is remembered, which
-is `remember` (a day, on the plant clock). Past that, a redelivery is a new
-execution and is scored and published again; the bounded twin's key makes that
-an idempotent replace in the HDB.
+Execution identity is `(venue; sym; fill_id)`: a venue may number per symbol. A
+redelivery **before** scoring replaces the pending execution (the last delivery
+wins, within a batch too). A redelivery **after** scoring is dropped while the
+identity is remembered, which is `remember` (an hour, on the plant clock), and
+logged. Past that, a redelivery is a new execution and is scored and published
+again; the bounded twin's key makes that an idempotent replace in the HDB.
 
 ## History before the contract's columns
 

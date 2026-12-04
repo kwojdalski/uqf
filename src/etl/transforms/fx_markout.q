@@ -59,7 +59,7 @@
 /               missing horizon.
 /   horizons    declared timespans, signed, zero allowed. Negative looks back
 /               from the execution (the reference at ref_h is then BEFORE it).
-/   identity    (venue; fill_id). Within one call the last delivery of an
+/   identity    (venue; sym; fill_id). Within one call the last delivery of an
 /               identity wins. Rows that cannot be scored are excluded, with
 /               unscoreable naming them; the horizon job's keep drops the same
 /               rows, so a queue never holds one that would poison every tick.

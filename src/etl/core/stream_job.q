@@ -559,6 +559,7 @@
     .[{.qetl.log.ch.err[`transform;y;(enlist[`job]!enlist x),z]};(job;$[msg like "check *"; "publish check withheld rows"; "plant contract withheld rows"];
         `table`rows`withheld`failures`reason!(t;.qetl.job.stream.row_count[t;x];n;$[.Q.qt f;300 sublist .Q.s1 5 sublist f;""];300 sublist msg));::];
     .qetl.job.stream.withheld_n::.qetl.job.stream.withheld_n+1;
+    .qetl.job.stream.withheld_last::`job`table`rows`withheld`reason!(job;t;.qetl.job.stream.row_count[t;x];n;msg);
     ::}
 
 / The stub every job's `publish` starts as.

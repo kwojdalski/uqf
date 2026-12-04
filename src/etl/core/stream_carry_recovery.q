@@ -37,6 +37,11 @@
 / `snapshot` reads this to tell a withheld snapshot from a published one.
 .qetl.job.stream.withheld_n:0
 
+/ The batch the publish seam withheld last: its job, table, rows, how many of them were withheld and the
+/ reason. A caller that saw withheld_n move reads it to tell a whole batch withheld from a part a `drop check
+/ withheld, and a plant contract refusal (the rows themselves) from a check's (#3149).
+.qetl.job.stream.withheld_last:`job`table`rows`withheld`reason!(`;`;0;0;"")
+
 / At the end of a day, record that a carrying job carried across it (#1072) -
 / but only once its snapshot was published (#1307). A failed or withheld
 / snapshot leaves the marker where it was, so a restart catches up from the

@@ -49,7 +49,7 @@
 .qt.qpipe.job.exec_benchmark_trades.test_the_job_reads_public_prints_and_books_and_publishes_its_own_table:{[tc]
     d:.qetl.job.stream.horizons.def `exec_benchmark_trades;
     .qunit.assertEquals[(d`events;d`reference;d`outputs);(`crypto_public_trades;`market_data;enlist `exec_benchmark);"prints and books in, the benchmark table out"];
-    .qunit.assertEquals[(d`identity;d`event_time;d`ready_on);(`venue`trade_id;`source_time;`both);"a print is (venue; trade_id), on the venue's clock"];
+    .qunit.assertEquals[(d`identity;d`event_time;d`ready_on);(`venue`sym`trade_id;`source_time;`both);"a print is (venue; sym; trade_id), on the venue's clock"];
     .qunit.assertEquals[d`horizon;(max ((.qf.exec.bench_measures `reversion)`defaults)`horizons)+0D00:00:01;"the reversion's furthest horizon, and a settling second"];
     j:.qetl.job.stream.def `exec_benchmark_trades;
     .qunit.assertEquals[(j`procname;j`start_with_all);(`exec_benchmark_trades1;0b);"on demand, its own process"];

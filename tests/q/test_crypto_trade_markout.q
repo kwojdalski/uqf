@@ -133,7 +133,7 @@
     .qunit.assertEquals[(d`events;d`reference;d`outputs);(`crypto_public_trades;`market_data;enlist `crypto_trade_markout);"public trades and books in, its own table out"];
     .qunit.assertFalse[any (d`outputs) in `executions`crypto_markout;"never our own fills' tables"];
     .qunit.assertFalse[`executions in (d`events;d`reference);"and it reads no fill"];
-    .qunit.assertEquals[(d`identity;d`event_time;d`ready_on);(`venue`trade_id;`source_time;`both);"a trade is (venue; trade_id), on the venue's clock"];
+    .qunit.assertEquals[(d`identity;d`event_time;d`ready_on);(`venue`sym`trade_id;`source_time;`both);"a trade is (venue; sym; trade_id), on the venue's clock"];
     .qunit.assertEquals[d`horizon;.qpipe.transform.crypto_markout_outputs.wait[];"the furthest horizon of crypto_markout's spec"];
     .qunit.assertEquals[d`procname;`crypto_trade_markout1;"its own process"]};
 
@@ -217,3 +217,10 @@
     .qunit.assertEquals[distinct exec status from r where fill_id~\:"t2";enlist `unavailable;"no book: unavailable, as the signed trade beside it is"];
     .qunit.assertEquals[distinct exec side from r where fill_id~\:"t2";enlist 0;"still unsigned"];
     .qunit.assertEquals[distinct exec status from .qpipe.transform.crypto_trade_markout_outputs.rows[tr;books] where fill_id~\:"t2";enlist `unknown_side;"and with its books, priced but unsigned"]};
+
+/ #3149: a venue numbers its public trades per symbol, so trade 4242 on two pairs is two trades
+.qt.qpipe.job.crypto_trade_markout.test_one_trade_id_on_two_pairs_is_two_trades:{[tc]
+    one:update trade_id:enlist "4242" from 1#.qt.qpipe.job.crypto_trade_markout.worked[];
+    two:one,update sym:`$"ETH-USDT", price:3000f from one;
+    .qt.qpipe.job.crypto_trade_markout.feed[`crypto_public_trades;two];
+    .qunit.assertEquals[.qpipe.job.crypto_trade_markout.pending`sym;two`sym;"neither replaces the other in the queue"]};
