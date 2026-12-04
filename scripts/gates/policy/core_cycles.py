@@ -1,0 +1,247 @@
+"""Hold src/etl/core's dependency cycles to what they are today, and let them only shrink (#3155).
+
+module-deps keeps the quant library's module graph acyclic (#626); nothing
+watched src/etl/core. Its files depend on each other in one strongly connected
+component of 68 - log.q calls run.q, which logs; lock_wait.q and
+backfill_state.q call each other - so a change to any of them can reach all of
+them, and nothing stopped a new edge from pulling another file in. Untangling it
+is its own work; this only stops it growing.
+
+A file is IN A CYCLE when it can reach itself through the files it depends on,
+as `qlinter analyze graph` draws them (the edges module-deps reads, over
+src/etl/core alone). Three rules, each a failure on its own:
+
+* **No new file joins a cycle.** A file outside IN_CYCLE that is now in one
+  fails, naming it: break the edge that closed the loop (call through a
+  registry or a hook, or move the shared function down), or, when the cycle is
+  the design - a namespace spanning a few files - add it to IN_CYCLE with the
+  change, where a reviewer sees it.
+* **IN_CYCLE only ratchets down.** A listed file no longer in a cycle (or gone)
+  fails until it is removed, so a list that only grows cannot hide a fix.
+* **The largest cycle may not grow** past LARGEST, and a smaller one must lower
+  it: two cycles of listed files merged into one is a new tangle even though
+  no new file joined.
+
+    python3 scripts/gates/check.py core-cycles
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+
+#: This checkout: scripts/gates/policy/<this file>.
+REPO = Path(__file__).resolve().parents[3]
+
+#: The directory held, relative to the repository root.
+CORE = "src/etl/core"
+
+
+def _load_qlint_graph():
+    """scripts/gates/qlint_graph.py, which module_deps.py shares."""
+    spec = importlib.util.spec_from_file_location(
+        "qlint_graph", Path(__file__).resolve().parents[1] / "qlint_graph.py"
+    )
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules.setdefault("qlint_graph", module)
+    spec.loader.exec_module(module)
+    return module
+
+
+qlint_graph = _load_qlint_graph()
+
+#: Files of the largest cycle today: the cap, which can only come down.
+LARGEST = 68
+
+#: Every file under src/etl/core in a dependency cycle today, relative to it.
+IN_CYCLE: frozenset[str] = frozenset(
+    {
+        "backfill_state.q",
+        "bars.q",
+        "bounded_batch_read.q",
+        "bounded_batching.q",
+        "bounded_connect.q",
+        "bounded_empty.q",
+        "bounded_flags.q",
+        "bounded_once.q",
+        "bounded_pin.q",
+        "bounded_ready.q",
+        "bounded_stop.q",
+        "bounded_worker.q",
+        "compression.q",
+        "config_audit.q",
+        "continuous_state.q",
+        "dag.q",
+        "heartbeat.q",
+        "horizon.q",
+        "horizon_reference.q",
+        "horizon_shared.q",
+        "io_hdb.q",
+        "io_hdb_claims.q",
+        "io_hdb_eod.q",
+        "io_hdb_scoped.q",
+        "io_hdb_window.q",
+        "io_manager.q",
+        "io_remote.q",
+        "io_remote_chunks.q",
+        "io_remote_contract.q",
+        "job_facts.q",
+        "kafka_diagnostics.q",
+        "kafka_ingest.q",
+        "lock_wait.q",
+        "log.q",
+        "mapped_books.q",
+        "mapped_pointers.q",
+        "materialisation.q",
+        "materialisation_versions.q",
+        "normalizer.q",
+        "once.q",
+        "qsql_text.q",
+        "query_log.q",
+        "react.q",
+        "react_replay.q",
+        "reference_consolidated.q",
+        "reference_library.q",
+        "reference_variant.q",
+        "retention.q",
+        "rolling.q",
+        "run.q",
+        "segment_market.q",
+        "segment_registry.q",
+        "singlestore_odbc.q",
+        "source_batch_read.q",
+        "source_credentials.q",
+        "source_csv.q",
+        "source_fetch.q",
+        "source_local_hdb.q",
+        "source_registry.q",
+        "source_transports.q",
+        "source_validation.q",
+        "source_zones.q",
+        "status.q",
+        "stream_carry.q",
+        "stream_carry_recovery.q",
+        "stream_delivery.q",
+        "stream_health.q",
+        "stream_job.q",
+        "stream_poll.q",
+        "stream_replay_guard.q",
+        "transform.q",
+        "twin.q",
+        "uptime.q",
+        "variant_run.q",
+        "verify_behaviour.q",
+        "verify_behaviour_bounded.q",
+        "verify_schema.q",
+        "worker_dependencies.q",
+        "worker_runtime.q",
+    }
+)
+
+
+def cycles(graph: dict[str, list[str]]) -> list[list[str]]:
+    """The strongly connected components of `graph` with more than one file, each sorted.
+
+    Iterative Tarjan: a recursive one would hit Python's recursion limit on a
+    long dependency chain.
+    """
+    index: dict[str, int] = {}
+    low: dict[str, int] = {}
+    stack: list[str] = []
+    on: set[str] = set()
+    found: list[list[str]] = []
+    counter = 0
+    for start in sorted(graph):
+        if start in index:
+            continue
+        work = [(start, iter(graph[start]))]
+        index[start] = low[start] = counter
+        counter += 1
+        stack.append(start)
+        on.add(start)
+        while work:
+            node, deps = work[-1]
+            advanced = False
+            for dep in deps:
+                if dep not in index:
+                    index[dep] = low[dep] = counter
+                    counter += 1
+                    stack.append(dep)
+                    on.add(dep)
+                    work.append((dep, iter(graph[dep])))
+                    advanced = True
+                    break
+                if dep in on:
+                    low[node] = min(low[node], index[dep])
+            if advanced:
+                continue
+            work.pop()
+            if work:
+                low[work[-1][0]] = min(low[work[-1][0]], low[node])
+            if low[node] == index[node]:
+                comp = []
+                while True:
+                    top = stack.pop()
+                    on.discard(top)
+                    comp.append(top)
+                    if top == node:
+                        break
+                if len(comp) > 1:
+                    found.append(sorted(comp))
+    return found
+
+
+def core_graph(root: Path = REPO, qlinter: str | None = None) -> dict[str, list[str]]:
+    """Each src/etl/core file (relative to it) -> the core files it depends on."""
+    base = root / CORE
+    files = sorted(p.relative_to(root).as_posix() for p in base.rglob("*.q"))
+    if not files:
+        return {}
+    g = qlint_graph.graph(files, cwd=root, qlinter=qlinter)
+    keep = set(files)
+    prefix = CORE + "/"
+    return {
+        f.removeprefix(prefix): sorted(
+            d.removeprefix(prefix) for d in g.get(f, []) if d in keep and d != f
+        )
+        for f in files
+    }
+
+
+def problems(
+    root: Path = REPO,
+    in_cycle: frozenset[str] = IN_CYCLE,
+    largest: int = LARGEST,
+    graph: dict[str, list[str]] | None = None,
+) -> list[str]:
+    """Every breach of the ratchet, one message each."""
+    g = core_graph(root) if graph is None else graph
+    comps = cycles(g)
+    now = {f for c in comps for f in c}
+    out: list[str] = []
+    for f in sorted(now - in_cycle):
+        comp = next(c for c in comps if f in c)
+        out.append(
+            f"{CORE}/{f}: joined a dependency cycle of {len(comp)} files - break the edge that "
+            "closed it, or add it to IN_CYCLE in scripts/gates/policy/core_cycles.py "
+            "with the reason"
+        )
+    for f in sorted(in_cycle - now):
+        out.append(
+            f"{CORE}/{f}: is no longer in a dependency cycle - remove it from IN_CYCLE in "
+            "scripts/gates/policy/core_cycles.py"
+        )
+    big = max((len(c) for c in comps), default=0)
+    if big > largest:
+        out.append(
+            f"{CORE}: the largest dependency cycle is {big} files, over LARGEST={largest} - "
+            "two cycles merged; break the new edge between them"
+        )
+    elif big < largest:
+        out.append(
+            f"{CORE}: the largest dependency cycle is {big} files, under LARGEST={largest} - "
+            f"lower LARGEST to {big}"
+        )
+    return out

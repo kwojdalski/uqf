@@ -161,6 +161,7 @@ qetl.dag,register_pipelines,function,1,
 qetl.dag,registry,function,1,
 qetl.dag,required_spec,value,,
 qetl.dag,reset,function,1,
+qetl.dag,resolve_local_inputs,function,1,
 qetl.dag,sinks,function,1,
 qetl.dag,to_json,function,1,
 qetl.dag,topological,function,1,
@@ -745,15 +746,18 @@ qetl.livecheck,check,function,2,source window
 qetl.livecheck,redact,function,2,text cred
 qetl.livecheck,tls_off,dict,,
 qetl.load,add_vendored,function,1,files
+qetl.load,after,dict,,
 qetl.load,declarations,function,1,dirs
 qetl.load,declares,dict,,
 qetl.load,dir_files,function,1,dir
 qetl.load,files,function,1,names
 qetl.load,jobs,dict,,
+qetl.load,needs,function,1,f
 qetl.load,one,function,1,f
 qetl.load,order,value,,
 qetl.load,procs,dict,,
 qetl.load,selected,function,1,dirs
+qetl.load,sort,function,1,files
 qetl.load,source_files,function,1,names
 qetl.load,sources,dict,,
 qetl.load,topics,dict,,

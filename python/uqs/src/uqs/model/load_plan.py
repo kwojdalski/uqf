@@ -39,7 +39,10 @@ tree.
 
 The order is init.q's: sources, transforms, workers, streaming, reactions,
 each alphabetical - so a selected load is the full load with files left out,
-and every within-directory rule init.q states still holds.
+and every within-directory rule init.q states still holds: init.q's own
+.qetl.load.sort puts a file after the peers .qetl.load.after says it reads at
+load time, for both loads (#3155), and those peers are references here, so the
+closure always holds them.
 
 scripts/generate/operational_docs.py writes this down as
 src/etl/generated/load_plan.q, which init.q reads; CI holds the two equal.
