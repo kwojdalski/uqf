@@ -586,6 +586,20 @@
 //                 meets the tree's own tables, not a fixture left behind.
 //                 One that existed before the test is left alone: a test
 //                 that changes a shared table restores it itself.
+//   .qetl         the whole framework namespace: every registry (the stream
+//                 jobs, the dag, the sources, the bounded workers' config and
+//                 state), every switch, every function a test replaced, and
+//                 no name a test added (#3156). Tests used to put these back
+//                 by hand - `saved:x; ...; x:saved` - and a test that threw
+//                 between the two never reached the second line, so the
+//                 change leaked into every later suite. Taken whole, by
+//                 reference: q copies a dictionary only when it is written
+//                 while shared, so the snapshot costs microseconds, and the
+//                 restore writes only when the namespace differs.
+//   guarded       the GUARDED SWITCHES below, which are under .qetl but are
+//                 not put back quietly: a test that leaves one changed is
+//                 failed by name, and the switch is put back through its
+//                 setter (which keeps TorQ's .lg.outmap in step).
 
 // Private: the names in `files`' `setenv[`NAME;...]` calls.
 // @private
@@ -602,9 +616,18 @@
     surface:exec name from (enlist "S";enlist ",") 0: `:docs/reference/surfaces/current/variables.csv;
     asc distinct surface,.qt.support.setenv_names .qt.support.q_files["tests/q"],.qt.support.q_files["src"]}[]
 
-// What the harness restores after each test: the environment, the timer, and
-// which root tables exist.
-.qt.support.snapshot:{[] `env`timer`tables!(.qt.support.env_names!getenv each .qt.support.env_names;system"t";tables `.)}
+// The namespaces put back whole after each test - see ISOLATION above. Only
+// the framework's: the quant modules hold no state a test changes.
+.qt.support.isolated_namespaces:enlist `.qetl
+
+// What the harness restores after each test: the environment, the timer,
+// which root tables exist, the isolated namespaces and the guarded switches.
+.qt.support.snapshot:{[]
+    `env`timer`tables`namespaces`switches!(.qt.support.env_names!getenv each .qt.support.env_names;
+        system"t";tables `.;
+        / behind (::): namespaces share keys, so a list of them alone collapses into a table
+        (::),get each .qt.support.isolated_namespaces;
+        .qt.support.switches[])}
 
 // Put back the variables `env` held: only what changed is written.
 // @param env a dictionary of variable names to values, as snapshot takes it
@@ -621,6 +644,7 @@
     if[not (s`timer)=system"t"; system"t ",string s`timer];
     made:(tables `.) except s`tables;
     if[count made; ![`.;();0b;made]];
+    {[n;v] if[not v~get n; n set v]}'[.qt.support.isolated_namespaces;1_s`namespaces];
     }
 
 // The runner's own runTest, kept once: loading this file twice must not wrap
@@ -629,10 +653,14 @@ if[not `run_test_unisolated in key `.qt.support; .qt.support.run_test_unisolated
 
 // Private: one test, isolated - see ISOLATION above.
 // @private
+// A test that leaves a guarded switch changed fails by name, after its own
+// assertions: the switch is put back either way.
 .qt.support.isolated_run_test:{[fn]
     s:.qt.support.snapshot[];
-    r:@[.qt.support.run_test_unisolated;fn;{[s;e] .qt.support.restore s; 'e}[s]];
+    r:@[.qt.support.run_test_unisolated;fn;{[s;e] .qt.support.switches_left s`switches; .qt.support.restore s; 'e}[s]];
+    left:.qt.support.switches_left s`switches;
     .qt.support.restore s;
+    if[count left; r:.qt.support.switches_test_failure[r;left]];
     r}
 
 .qunit.runTest:.qt.support.isolated_run_test;
@@ -672,7 +700,9 @@ if[not `run_test_unisolated in key `.qt.support; .qt.support.run_test_unisolated
 // how (#3031). With TRACE on, a query logs a sent/returned pair instead of
 // one line, so a leaked switch fails some LATER suite, in the whole-suite run
 // only, and points at the wrong one. #3031 suspected exactly that and had no
-// way to tell; this answers it in the run itself.
+// way to tell; this answers it in the run itself. Each TEST is held to the
+// same rule by the per-test wrapper (#3156), so a test that leaves a switch
+// changed fails under its own name; the suite check is left for its hooks.
 // .
 // The list is short on purpose: a global belongs here when leaving it changed
 // changes what LATER suites observe. Global name -> its setter, which also
@@ -704,6 +734,18 @@ if[not `run_test_unisolated in key `.qt.support; .qt.support.run_test_unisolated
     ([] status:enlist `fail; name:enlist `$string[ns],".leaves_switches_as_found";
         msg:enlist "suite ",string[ns]," left ",what,": a test or hook in it changed the switch and did not put it back - save it and restore it (#3031)";
         namespace:enlist ns)}
+
+// Private: a test's result, failed for the switches it left changed.
+// @private
+// @param r the result .qunit.runTest returned
+// @param left what .qt.support.switches_left returned, not empty
+// @return r, failed, its message naming each switch
+.qt.support.switches_test_failure:{[r;left]
+    what:"; " sv {[s;f;n] string[s]," ",(-3!n)," (found ",(-3!f),")"}'[left`switch;left`found;left`left];
+    m:"left ",what,": the test changed the switch and did not put it back - save it and restore it (#3031)";
+    if[`pass~r`status; r[`status]:`fail];
+    r[`msg]:$[10h=type r`msg; m,$[count r`msg; "; ",r`msg; ""]; m];
+    r}
 
 // Private: one suite, isolated - see SUITE ISOLATION and GUARDED SWITCHES above.
 // @private
