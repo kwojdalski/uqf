@@ -2,6 +2,56 @@
 
 Daily stable snapshots of this repository. Newest first.
 
+## stable/2026-12-04
+
+**Overview.** This release:
+
+- retires the local KDB-X attestation: master merges on hosted CI, and the q
+  gates it ran now run on PeachQ in CI;
+- adds the `lob_` order-book feature library (30 features) and its opt-in `lob`
+  sidecar;
+- closes gaps found deploying and running markout jobs, from edited bundle files
+  to empty windows;
+- adds a wide/nested-book crypto markout sidecar, `--no-lock` backfills, and
+  rendered queries inside query lambdas.
+
+**Changes by area**
+
+- **CI and merging (#3132):**
+  - The KDB-X attestation, its workflow and its trailer are removed; the master
+    ruleset requires only "Repository checks".
+  - CI's hooks job runs the contract-surface, q-facts, plant-schema,
+    compression-config and bundle-load gates on PeachQ; the PeachQ q suite runs
+    on q PRs again.
+  - A loadpassword test no longer depends on the console width (`string`, not
+    `-3!`).
+- **Order-book features (#3125):**
+  - Framework: rolling jobs take a `lookback`; shared `.qf.util.param_*` checks;
+    one sweep for additive and full-amount ladders, with the ladder kind
+    declared per source (#3126).
+  - Library: `.qf.mkt.lob_*` registry, time weighting and 30 features (#3127).
+  - Sidecar `sidecars/lob/`: `lob_measure` published live and by an HDB twin
+    over the same transform (#3128).
+- **Markout deploys and runs (#3129):**
+  - Deploy and `job attachment show` report bundle files edited since install,
+    and refuse to overwrite them without a flag.
+  - `--source-version` uses one validator when recorded and reused;
+    `--max-read-span` bounds the book span; sources declare `read_margin`.
+  - A run whose every window fetched 0 events warns; `rows_fetched` reaches the
+    status API and frontend.
+  - A credential of the wrong form for its transport is refused by name; job
+    files are checked against a shared file's declared methods at load.
+- **Sidecar `wide_markout` (#3131):** markouts of synthetic crypto fills from
+  wide and nested `crypto_book` layouts, one row per fill-horizon or one per
+  fill, with a strict no-market-data mode.
+- **Backfills:** `uqs job backfill --no-lock [--reason]` lifts locking for one
+  run, also over MCP (#3123).
+- **Query log:** each select inside a multi-statement query lambda is rendered
+  with its arguments substituted (#3140).
+
+**Files changed:** 217 files changed, 7058 insertions(+), 3453 deletions(-),
+over 57 commits.
+
 ## stable/2026-12-02
 
 **Overview.** This release:
