@@ -46,7 +46,8 @@
 /                   is refused, because enumerating its dates is not done here.
 /   ledger_rows     rows of etl_coverage (only WITHDRAWN ones: a current claim
 /                   is never a candidate, whatever its age) or etl_runs
-/                   (only runs that have ended), older than the horizon.
+/                   (only runs that have ended), older than the horizon. A
+/                   pruned run's etl_run_meta rows are removed with it.
 /   uptime_sessions sessions of etl_stream_uptime whose last_seen is older than
 /                   the horizon, except those this process still beats. After
 /                   pruning, .qetl.uptime.gaps reports the pruned span as a
@@ -161,7 +162,7 @@
 .qetl.retention.claims_over:{[ds;from_ts;to_ts]
     .qetl.coverage.init_ledger[];
     t:$[()~key hsym `$.qetl.coverage.ledger_path[]; .qetl.coverage.ledger[];
-        .qetl.job.bounded.state.durable_get .qetl.coverage.ledger_path[]];
+        .qetl.coverage.read_disk[]];
     cur:.qetl.coverage.still_current;
     select partition, source_version, range_from, range_to from t
         where dataset=ds, superseded_at=cur, range_from<to_ts, from_ts<range_to}
@@ -348,7 +349,12 @@
         .qetl.run.under_lock[{[cutoff]
             .qetl.run.reload[];
             before:count .qetl.run.runs[];
+            gone:exec run_id from .qetl.run.runs[] where ended_at<cutoff;
             `etl_runs set delete from .qetl.run.runs[] where ended_at<cutoff;
+            / a pruned run's facts go with it: etl_run_meta is keyed by run_id
+            / and had no retention of its own, so it grew without bound (#3150)
+            .qetl.run.init_meta[];
+            `etl_run_meta set delete from .qetl.run.meta_table[] where run_id in gone;
             .qetl.run.persist[];
             before-count .qetl.run.runs[]};enlist cutoff]];
     .qetl.retention.record[id;update rows:n from p;0]}

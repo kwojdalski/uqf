@@ -93,8 +93,9 @@
 / Bounded backoff, config-driven. Defaults are deliberately small:
 / this is an in-attempt blip, not a scheduling policy - a worker sitting in
 / backoff for minutes is Airflow's job to time out, not this file's job to
-/ wait through.
+/ wait through. The ceiling is the most configuration may ask for; beyond it is refused (#3152).
 .qetl.job.bounded.runtime.default_policy:`max_attempts`base_delay_ms`max_delay_ms!(3j;250j;8000j)
+.qetl.job.bounded.runtime.policy_ceiling:`max_attempts`max_delay_ms!(100j;600000j)
 
 / Resolve the policy from configuration, falling back to the defaults when a
 / setting is absent; a malformed one is noted in .qetl.cfg.errors (#2654).
@@ -109,6 +110,8 @@
     / under one attempt no fetch ran, and every window read as a transport outage (#2599)
     if[pol[`max_attempts]<1; '"retry: ",.qetl.cfg.env_name[`retry_max_attempts]," must be at least 1, not ",string pol`max_attempts];
     if[any 0>pol`base_delay_ms`max_delay_ms; '"retry: the retry delays must not be negative"];
+    {[pol;c;k] if[pol[k]>c k; '"retry: ",.qetl.cfg.env_name[`$"retry_",string k]," must be at most ",string[c k],", not ",string pol k]}[pol;
+        .qetl.job.bounded.runtime.policy_ceiling] each `max_attempts`max_delay_ms;
     pol}
 
 / Refuse to start on a malformed setting (#2654): the typed getters note a bad value and return
@@ -120,11 +123,9 @@
     .qetl.cfg.reset[]; .qetl.job.bounded.runtime.policy[];
     .qetl.cfg.require_valid[]}
 
-/ Exponential backoff for attempt n (1-based), capped.
+/ Exponential backoff for attempt n (1-based), capped as a float before the cast: a late attempt's raw delay overflows a long.
 / @eg .qetl.job.bounded.runtime.backoff_ms[.qetl.job.bounded.runtime.default_policy;3]  ->  1000
-.qetl.job.bounded.runtime.backoff_ms:{[pol;attempt]
-    raw:"j"$(pol`base_delay_ms)*(2 xexp attempt-1);
-    (pol`max_delay_ms) & raw}
+.qetl.job.bounded.runtime.backoff_ms:{[pol;attempt] "j"$(pol`max_delay_ms)&(pol`base_delay_ms)*2 xexp (attempt-1)}
 
 / Private: wait, in milliseconds. Zero and negative waits do nothing, which
 / is what lets a test set base_delay_ms to 0 and run at full speed rather
@@ -468,12 +469,11 @@
 / Complete one window: publish rows, record coverage, save the checkpoint -
 / in that order, and all three behind the dry-run gate.
 / .
-/ The ORDER is the requirement, not an implementation detail. Coverage is
-/ staged only after the publication it describes has happened, and the
-/ checkpoint only after coverage, so every possible interruption point leaves
-/ an under-claim rather than an over-claim: a re-run redoes work, which
-/ retry-safe publication tolerates, instead of skipping work the ledger
-/ wrongly believes is done.
+/ The ORDER is the requirement: coverage only after the publication it
+/ describes, the checkpoint only after coverage, so any interruption leaves an
+/ under-claim - a re-run redoes work rather than skipping work not done. A
+/ checkpoint that then fails does not fail the window (#3150): it is covered,
+/ and a re-run plans from coverage - the checkpoint is only a resume hint.
 / @param worker the worker's name
 / @param ds the dataset
 / @param part the partition this worker fills, or ` for none
@@ -481,7 +481,7 @@
 / @param from_ts window start
 / @param to_ts window end, exclusive
 / @param publish a niladic function publishing the window, returning a row count
-/ @return dict of the three effects' outcomes plus the row count
+/ @return dict of the three effects' outcomes, a checkpoint not written as (`failed;`write_checkpoint;error), and the row count
 .qetl.job.bounded.runtime.finish_window:{[worker;ds;part;spec;from_ts;to_ts;publish]
     dry:.qetl.job.bounded.runtime.is_dry_run[];
     seen:count .qetl.io.touched;
@@ -494,8 +494,8 @@
         (ds;part;spec`source_version;from_ts;to_ts;rows;wrote)];
     / written; queryable now, or when the deployment says so (#1094)
     if[`done~first covered; .qetl.coverage.note_written[ds;part;spec`source_version; .qetl.io.defers_ready .qetl.io.for_cfg $[worker in .qetl.job.bounded.defined[]; .qetl.job.bounded.def worker; ()!()]]];
-    checkpointed:.qetl.job.bounded.runtime.commit[dry;`write_checkpoint;.qetl.job.bounded.state.save_checkpoint;
-        (worker;spec;to_ts)];
+    checkpointed:@[.qetl.job.bounded.runtime.commit[dry;`write_checkpoint;.qetl.job.bounded.state.save_checkpoint;];(worker;spec;to_ts);
+        {[w;c;e] .[{.qetl.log.ch.warn[x;y;z]};(`lifecycle;"checkpoint not saved - the window is covered, so a re-run still skips it";`worker`cursor`error!(w;c;e));::]; (`failed;`write_checkpoint;e)}[worker;to_ts]];
     .[{.qetl.log.ch.dbg[`lifecycle;y;(enlist[`worker]!enlist x),z]};(worker;"window finished";
         `range_from`range_to`rows`dry_run!(from_ts;to_ts;rows;dry));::];
     `dry_run`rows_published`published`covered`checkpointed!

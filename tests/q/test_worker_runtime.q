@@ -261,6 +261,21 @@
         (7;1;.qt.qetl.job.bounded.runtime.d[2]);
         "rows, one coverage row, and a cursor at the window's end"]};
 
+/ #3150: a checkpoint that failed after coverage was staged failed the window,
+/ and the run said a re-run would retry it - but the window was covered, so
+/ the re-run was idle. The window is complete; the failed checkpoint is noted.
+.qt.qetl.job.bounded.runtime.test_a_failed_checkpoint_after_coverage_does_not_fail_the_window:{[t]
+    spec:`source_version`range_from`range_to!(`v1;.qt.qetl.job.bounded.runtime.d[1];.qt.qetl.job.bounded.runtime.d[2]);
+    saved:.qetl.job.bounded.state.save_checkpoint;
+    .qetl.job.bounded.state.save_checkpoint:{[w;s;c] '"No space left on device"};
+    r:@[.qetl.job.bounded.runtime.finish_window .;
+        (`ckptworker;`markouts;`;spec;.qt.qetl.job.bounded.runtime.d[1];.qt.qetl.job.bounded.runtime.d[2];{7});
+        {[e] e}];
+    .qetl.job.bounded.state.save_checkpoint:saved;
+    .qunit.assertEquals[99h;type r;"finish_window returns, it does not throw"];
+    .qunit.assertEquals[(r`rows_published;first r`covered;r`checkpointed);(7;`done;(`failed;`write_checkpoint;"No space left on device"));
+        "rows and coverage done, and the checkpoint reported as not written"]};
+
 / --- coverage skipping -------------------------------------------
 
 .qt.qetl.job.bounded.runtime.test_an_uncovered_window_needs_fetching:{[t]
@@ -417,3 +432,26 @@
     .qetl.job.bounded.runtime.connected_override:`tickerplant`hdb`rdb;
     lines:.qt.support.captured_log[0b;{.qetl.log.debug[1b]; .qetl.job.bounded.runtime.require_dependencies[`w]; .qetl.log.debug[0b]}];
     .qunit.assertEquals[(lines[;1];lines[;2]);(enlist `ipc;enlist "dependencies");"which connections it needs is an ipc line"]};
+
+/ --- the policy is bounded (#3152) ---------------------------------------
+
+.qt.qetl.job.bounded.runtime.test_an_infinite_retry_setting_is_refused:{[t]
+    .qetl.cfg.set_layers[()!();()!();`retry_max_attempts`retry_max_delay_ms!("0W";"0W")];
+    / PeachQ reads "0W" as null (not an integer), KDB-X as 0W (not finite): refused either way
+    e:@[.qetl.job.bounded.runtime.require_valid_config;::;{[e] ssr[e;"not an integer";"not a finite integer"]}];
+    .qunit.assertEquals[e;
+        "worker config invalid (2 problem(s)): setting retry_max_delay_ms (UQF_RETRY_MAX_DELAY_MS) is not a finite integer: 0W; setting retry_max_attempts (UQF_RETRY_MAX_ATTEMPTS) is not a finite integer: 0W";
+        "0W used to mean retry forever with no cap on the wait"]};
+
+.qt.qetl.job.bounded.runtime.test_a_policy_past_its_ceiling_is_refused:{[t]
+    .qetl.cfg.set_layers[()!();()!();(enlist `retry_max_attempts)!enlist "101"];
+    .qunit.assertThrows[.qetl.job.bounded.runtime.policy;::;"retry: UQF_RETRY_MAX_ATTEMPTS must be at most 100, not 101";"too many attempts"];
+    .qetl.cfg.set_layers[()!();()!();(enlist `retry_max_delay_ms)!enlist "600001"];
+    .qunit.assertThrows[.qetl.job.bounded.runtime.policy;::;"retry: UQF_RETRY_MAX_DELAY_MS must be at most 600000, not 600001";"too long a wait"];
+    .qetl.cfg.set_layers[()!();()!();`retry_max_attempts`retry_max_delay_ms!("100";"600000")];
+    .qunit.assertEquals[.qetl.job.bounded.runtime.policy[]`max_attempts`max_delay_ms;100 600000j;"the ceiling itself is allowed"]};
+
+/ The raw delay of a late attempt is past the range of a long; it is capped before the cast.
+.qt.qetl.job.bounded.runtime.test_a_late_attempts_backoff_is_still_the_cap:{[t]
+    pol:`max_attempts`base_delay_ms`max_delay_ms!(100j;250j;600000j);
+    .qunit.assertEquals[.qetl.job.bounded.runtime.backoff_ms[pol] each 40 70 100;3#600000j;"the cap, not an overflow"]};

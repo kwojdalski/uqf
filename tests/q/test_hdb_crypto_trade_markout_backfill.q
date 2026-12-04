@@ -83,8 +83,8 @@
 
 .qt.qpipe.job.hdb_crypto_trade_markout_backfill.test_the_facts_count_trades_horizons_and_the_unsigned:{[t]
     r:.qt.qpipe.job.hdb_crypto_trade_markout_backfill.scored .qpipe.source.hdb_crypto_trade_markouts.fixture[];
-    .qunit.assertEquals[.qpipe.job.hdb_crypto_trade_markout_backfill.facts r;`trades`horizons`unpriced`clock_mismatch`unknown_side`config_id`status_counts!(4;2;0;0;2;enlist .qpipe.transform.crypto_markout_outputs.config_id;`ok`unknown_side!12 4);
-        "four trades at two horizons; t3's two totals have no aggressor; one configuration"];
+    .qunit.assertEquals[.qpipe.job.hdb_crypto_trade_markout_backfill.facts r;`trades`horizons`unpriced`clock_mismatch`unknown_side`config_id`status_counts!(4;2;0;0;1;enlist .qpipe.transform.crypto_markout_outputs.config_id;`ok`unknown_side!12 4);
+        "four trades at two horizons; one trade, t3, has no aggressor (its two totals count once, #3147); one configuration"];
     .qunit.assertEquals[.qpipe.job.hdb_crypto_trade_markout_backfill.facts 0#r;(enlist `span)!enlist "empty window";"and an empty window says so"]};
 
 / --- a run ----------------------------------------------------------------------------------
@@ -163,3 +163,13 @@
 .qt.qpipe.job.hdb_crypto_trade_markout_backfill.test_complete_through_is_the_latest_crypto_book_less_the_furthest_horizon:{[t]
     r:.qt.qpipe.job.hdb_crypto_trade_markout_backfill.with_hdb {.qpipe.source.hdb_crypto_trade_markouts.complete_through[.qt.qpipe.job.hdb_crypto_trade_markout_backfill.hdb]};
     .qunit.assertEquals[r;2026.09.17D10:00:30-0D00:00:10;"the last book is at 10:00:30 and the furthest horizon is 10s"]};
+
+/ #3147 HDB-1: the books of the next day have landed and its public trades have not
+.qt.qpipe.job.hdb_crypto_trade_markout_backfill.test_complete_through_stops_at_the_newest_trade:{[t]
+    f:{`market_data set .qt.support.stand_in_market_data (update market:`crypto from .qpipe.source.hdb_crypto_trade_markouts.raw_market_data[]),
+            ([] source_time:enlist 2026.09.18D10:00:00; sym:enlist `$"BTC-USDT"; source:enlist `a; market:enlist `crypto;
+                bid:enlist 62000f; ask:enlist 62010f; clock:enlist `venue);
+        .qpipe.source.hdb_crypto_trade_markouts.complete_through[.qt.qpipe.job.hdb_crypto_trade_markout_backfill.hdb]};
+    `.qt.qpipe.job.hdb_crypto_trade_markout_backfill.trades_late set f;
+    r:.qt.qpipe.job.hdb_crypto_trade_markout_backfill.with_hdb {.qt.qpipe.job.hdb_crypto_trade_markout_backfill.trades_late[]};
+    .qunit.assertEquals[r;2026.09.17D10:00:22;"no further than the newest trade: the next day is not planned before its trades land"]};

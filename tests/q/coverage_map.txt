@@ -2025,7 +2025,7 @@ src/etl/workers/upstream_trades_backfill.q	.qpipe.job.upstream_trades_backfill.q
 src/execution/execution.q	.qf.exec.cross_impact_at_horizons	test_docstring_examples.q,test_forwards.q
 src/execution/execution.q	.qf.exec.cross_markout_at_horizons	test_docstring_examples.q,test_execution.q,test_forwards.q
 src/execution/execution.q	.qf.exec.cross_markout_decomp	test_forwards.q
-src/execution/execution.q	.qf.exec.decomp_legs	test_attribution.q,test_docstring_examples.q,test_forwards.q,test_fx_markout_calc.q
+src/execution/execution_attribution.q	.qf.exec.decomp_legs	test_attribution.q,test_docstring_examples.q,test_forwards.q,test_fx_markout_calc.q
 src/execution/execution.q	.qf.exec.eff_spread	test_docstring_examples.q,test_execution.q
 src/execution/execution.q	.qf.exec.fill_outcome	test_docstring_examples.q,test_execution.q
 src/execution/execution.q	.qf.exec.fill_outcome_rows	test_docstring_examples.q,test_execution.q

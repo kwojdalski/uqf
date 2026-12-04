@@ -22,6 +22,7 @@ import os
 import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -161,3 +162,55 @@ def test_the_pid_space_is_read_from_proc_or_is_empty():
         assert space.count("/pid:[") == 1, space
     else:
         assert space == "", "no /proc (macOS): the host alone names the machine"
+
+
+# ------------------------------------------------------------- zombies (#3151)
+
+
+def test_a_zombie_is_dead_to_every_liveness_check():
+    """A crashed worker its parent has not reaped is a zombie: exited, yet
+    signal 0 and `ps -p` still find it. q's lock rule called it alive, so its
+    stale lock was never broken, while `uqs stop` called it gone - three checks,
+    two answers (#3151). The zombie here is a `sleep 0` whose parent execs into
+    a `sleep` that never reaps it, so it is no child of this process."""
+    from uqs.interpreter import q_interpreter
+    from uqs.process_stop import pid_running
+
+    parent = subprocess.Popen(
+        ["sh", "-c", "sleep 0 & echo $!; exec sleep 30"], stdout=subprocess.PIPE, text=True
+    )
+    try:
+        assert parent.stdout is not None
+        zombie = int(parent.stdout.readline())
+        for _ in range(200):  # until the child has exited and only waits to be reaped
+            if liveness.process_state(zombie).startswith("Z"):
+                break
+            time.sleep(0.05)
+        if not liveness.process_state(zombie).startswith("Z"):
+            # a loaded CI runner has failed to show the zombie within 2.5s; the
+            # rule under test needs one, so this is no evidence either way
+            pytest.skip("the probe made no zombie within 10s on this runner")
+        answers = {
+            "uqs.liveness.pid_alive": liveness.pid_alive(zombie),
+            "airflow provider's pid_alive": provider_liveness.pid_alive(zombie),
+            "uqs.process_stop.pid_running": pid_running(zombie),
+        }
+        q = q_interpreter(os.environ)
+        if q is not None:
+            root = Path(__file__).resolve().parents[3]
+            out = subprocess.run(
+                [str(q), "-q"],
+                input="\\l src/init.q\n\\l src/etl/core/backfill_state.q\n"
+                f"-1 string .qetl.job.bounded.state.pid_alive {zombie};\nexit 0\n",
+                capture_output=True,
+                text=True,
+                cwd=root,
+                timeout=60,
+                check=False,
+            ).stdout
+            assert out.strip() in ("0", "1"), f"q answered {out!r}"
+            answers["q's pid_alive"] = out.strip() == "1"
+        assert answers == dict.fromkeys(answers, False), answers
+    finally:
+        parent.kill()
+        parent.wait()

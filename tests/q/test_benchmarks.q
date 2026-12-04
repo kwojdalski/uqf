@@ -23,7 +23,8 @@
     ([] time:.qt.qf.exec.benchmarks.at secs; sym:(count secs)#`EURUSD; mid:mids; bid:mids-0.00005; ask:mids+0.00005)}
 
 / A richer market every benchmark can run on: 20 public trades a second apart, books of two venues every 5 seconds,
-/ one trade on the next day, and a segment for every public trade.
+/ one trade on the next day, and a segment for every public trade, stamped when the trade is (a segment stamped
+/ later is not known to a trade judged before it, #3145).
 .qt.qf.exec.benchmarks.rich_market:{[]
     n:20;
     steps:(til n) mod 5;
@@ -32,7 +33,7 @@
     secs:0 5 10 15 20 25;
     book:raze {[secs;v] ([] time:.qt.qf.exec.benchmarks.at secs; sym:(count secs)#`EURUSD; venue:(count secs)#v; mid:1.1+0.0001*(til count secs) mod 3; bid:(count secs)#0n; ask:(count secs)#0n; bid_size:(count secs)#100f; ask_size:(count secs)#300f)}[secs] each `a`b;
     book:update bid:mid-0.00005, ask:mid+0.00005 from book;
-    segments:([] time:(count tape)#2026.09.17D12:00:00.000000000; sym:(count tape)#`EURUSD; venue:(count tape)#`a; fill_id:tape`fill_id; segment:(count tape)#1 2);
+    segments:([] time:tape`time; sym:(count tape)#`EURUSD; venue:(count tape)#`a; fill_id:tape`fill_id; segment:(count tape)#1 2);
     parents:([] parent_id:enlist `p1; side:enlist 1; decision_time:enlist .qt.qf.exec.benchmarks.at 0; start_time:enlist .qt.qf.exec.benchmarks.at 5; end_time:enlist .qt.qf.exec.benchmarks.at 15; total_qty:enlist 5e6; limit_price:enlist 1.2);
     `book`trades`segments`parents!(book;tape;segments;parents)}
 

@@ -262,3 +262,26 @@
     got:.qt.qetl.hdb_crash.read[root;`hcrash];
     .qunit.assertEquals[count got;2*.qt.qetl.hdb_crash.n;"both writes are in the partition"];
     .qunit.assertEquals[asc distinct got`sym;asc distinct (.qt.qetl.hdb_crash.rows[]`sym),more`sym;"the symbols decode to what was written"]};
+
+/ --- #3151: one staging area per root, however the root is spelled ----------
+
+.qt.qetl.hdb_crash.test_every_spelling_of_a_root_shares_one_staging_area:{[t]
+    s:1_string .qt.qetl.hdb_crash.root[];
+    spellings:hsym `$(s,"/hdb";s,"/hdb/";s,"/./hdb";s,"/x/../hdb");
+    .qunit.assertEquals[count distinct .qetl.io.staging each spellings;1;"one staging area, as there is one lock"];
+    .qunit.assertEquals[first .qetl.io.staging each spellings;(-11_.qetl.io.hdb_lock first spellings),".staging";
+        "beside the root's lock, never inside the root"]};
+
+/ A writer killed between the swap's renames under one spelling; the next writer under another must
+/ still find and restore what it left in staging/old - not write the date afresh over it.
+.qt.qetl.hdb_crash.test_a_write_under_another_spelling_keeps_the_retired_rows:{[t]
+    s:1_string .qt.qetl.hdb_crash.root[];
+    system"mkdir -p ",s,"/hdb";
+    plain:hsym `$s,"/hdb"; slashed:hsym `$s,"/hdb/";
+    o:`on_conflict`row_key`time_column`range_from`range_to!(`upsert;`sym`id;`time;2026.01.02D00:00:00.000000000;2026.01.03D00:00:00.000000000);
+    m:.qetl.io.hdb[plain;`time];
+    m[`write_keyed][`hspell;.qt.qetl.hdb_crash.keyed_rows[1 2];o];
+    fired:.qt.qetl.hdb_crash.kill_at[`live_retired;{[m;o;u] m[`write_keyed][`hspell;.qt.qetl.hdb_crash.keyed_rows[1 2 3];o]}[m;o]];
+    .qetl.io.hdb[slashed;`time][`write_keyed][`hspell;.qt.qetl.hdb_crash.keyed_rows[enlist 4];o];
+    .qunit.assertEquals[(fired;asc .qt.qetl.hdb_crash.read[plain;`hspell]`id);(1b;1 2 4);
+        "the retired rows are back, with the new key"]};

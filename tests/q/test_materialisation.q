@@ -567,17 +567,65 @@
     .qunit.assertEquals[first exec superseded_at from .qetl.coverage.history[`ds1;`;`v1];0Wp;
         "an unsuperseded claim carries infinity, so the as-of test needs no null case"]};
 
-/ A crash mid-write used to leave an etl_coverage file `get` refuses with
-/ 'parse, and every worker then failed at init until someone repaired it.
-/ Written durably, the ledger falls back to its previous generation: the
-/ last claim is lost, which is an under-claim - that window is done again.
-.qt.qetl.coverage.test_a_corrupted_ledger_file_reloads_its_previous_generation:{[t]
+/ #3150: the ledger used to fall back to its .bak when the file would not
+/ read, on the reasoning that losing the last write is an under-claim. It is
+/ not when the last write WITHDREW a claim: the .bak brings the claim back as
+/ current, and the next write persists it. An unreadable ledger is refused.
+.qt.qetl.coverage.test_a_corrupted_ledger_file_is_refused_not_read_from_its_bak:{[t]
     .qetl.coverage.stage_completion[`ds_crash;`;`v1;.qt.qetl.coverage.d[1];.qt.qetl.coverage.d[2];10];
     .qetl.coverage.stage_completion[`ds_crash;`;`v1;.qt.qetl.coverage.d[2];.qt.qetl.coverage.d[3];20];
     system"printf 'garbage' > ",.qetl.coverage.ledger_path[];
-    .qetl.coverage.reload[];
-    .qunit.assertEquals[exec rows_published from .qetl.coverage.history[`ds_crash;`;`v1];enlist 10j;
-        "the ledger as it stood before the last write, not an error"]};
+    .qunit.assertThrows[.qetl.coverage.reload;::;"etl_coverage: unreadable, and its .bak is not used*";
+        "a worker stops rather than reloads an older generation"];
+    .qt.support.reset_coverage_ledger[]};
+
+.qt.qetl.coverage.test_a_superseded_claim_never_comes_back_from_the_bak:{[t]
+    f:.qt.qetl.coverage.d[1]; e:.qt.qetl.coverage.d[2];
+    .qetl.coverage.stage_completion[`ds_bak;`;`v1;f;e;5];
+    .qetl.coverage.supersede[`ds_bak;`;`v1;f;e];
+    / the .bak is the generation before the supersede, holding the claim current
+    (hsym `$.qetl.coverage.ledger_path[]) 1: 0x00010203;
+    .qunit.assertThrows[{.qetl.coverage.claims[`ds_bak;`;`v1;.z.p]};::;"etl_coverage: unreadable*";
+        "a reader is refused, not told the withdrawn range is covered"];
+    .qunit.assertThrows[{.qetl.coverage.stage_completion[`ds_other;`;`v1;.qt.qetl.coverage.d[1];.qt.qetl.coverage.d[2];1]};::;
+        "etl_coverage: unreadable*";"and no writer persists the old generation over the file"];
+    .qunit.assertEquals[read1 hsym `$.qetl.coverage.ledger_path[];0x00010203;
+        "the file is left for the operator to restore, not replaced from the .bak"];
+    .qt.support.reset_coverage_ledger[]};
+
+/ #3150: require_schema guarded only reload. The readers that never load the
+/ ledger - claims for the gateway's /coverage and `uqs job gaps`, ready_claims,
+/ partitions_of, unreleased - read a ledger with an extra row-distinguishing
+/ column and aggregated across it.
+.qt.qetl.coverage.test_every_disk_reader_refuses_a_ledger_of_another_shape:{[t]
+    led:update venue:`XLON from .qetl.coverage.empty_ledger[];
+    led:led upsert (`ds7;`;`v1;.qt.qetl.coverage.d[1];.qt.qetl.coverage.d[2];5j;.z.p;0Wp;0Ng;enlist `date$();`XLON);
+    .qetl.job.bounded.state.durable_set[.qetl.coverage.ledger_path[];led];
+    m:"require_schema: etl_coverage has unexpected column(s) venue*";
+    .qunit.assertThrows[{.qetl.coverage.claims[`ds7;`;`v1;.z.p]};::;m;"claims"];
+    .qunit.assertThrows[{.qetl.coverage.ready_claims[`ds7;`;`v1;.z.p]};::;m;"ready_claims"];
+    .qunit.assertThrows[.qetl.coverage.partitions_of;`ds7;m;"partitions_of"];
+    .qunit.assertThrows[.qetl.coverage.unreleased;.z.p;m;"unreleased"];
+    .qunit.assertThrows[.qetl.coverage.reload;::;m;"and reload, as before"];
+    .qt.support.reset_coverage_ledger[]};
+
+/ #3150: an overwrite withdrew another version's whole claim, so a 1-day v2
+/ upsert erased six days of v1 coverage over rows v2 never touched. The claim
+/ is cut: what lies outside the overwritten window stays v1's.
+.qt.qetl.coverage.test_an_overwrite_cuts_another_versions_claim_to_the_window:{[t]
+    d:.qt.qetl.coverage.d;
+    .qetl.coverage.stage_written[`ds8;`;`v1;d 1;d 8;700;(`date$d 1)+til 7];
+    .qetl.coverage.stage_overwriting[`ds8;`;`v2;d 3;d 4;100;enlist `date$d 3];
+    .qunit.assertEquals[.qetl.coverage.intervals[`ds8;`;`v1;.z.p];([] range_from:d 1 4; range_to:d 3 8);
+        "v1 keeps the days either side of the window v2 overwrote"];
+    .qunit.assertEquals[.qetl.coverage.intervals[`ds8;`;`v2;.z.p];([] range_from:enlist d 3; range_to:enlist d 4);
+        "and v2 holds the window"];
+    h:select from .qetl.coverage.history[`ds8;`;`v1] where superseded_at=0Wp;
+    .qunit.assertEquals[exec touched from `range_from xasc h;((`date$d 1)+til 2;(`date$d 4)+til 4);
+        "each remainder keeps only the touched dates inside it"];
+    at:exec first recorded_at from .qetl.coverage.history[`ds8;`;`v1];
+    .qunit.assertEquals[.qetl.coverage.intervals[`ds8;`;`v1;at];([] range_from:enlist d 1; range_to:enlist d 8);
+        "and an as-of before the overwrite reads as it did"]};
 
 / #1081: a reader that is not a worker - gateway1, for the frontend's
 / /coverage - reads the claims from the ledger FILE the workers persist, not

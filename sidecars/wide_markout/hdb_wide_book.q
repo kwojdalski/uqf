@@ -19,19 +19,20 @@
 /      shallower book's missing levels null (widen) - and reads bid_prices_0 and ask_prices_0; nested_markout reads the first item of each
 /      list as stored. Nothing after this step differs, so the two give the same rows;
 /   2. places a SYNTHETIC fill for every (sym, venue) at every grid point of the window (every fill_every from its start), priced from the
-/      book in force there, which must be at most max_age old and two-sided at level 0; a grid point without one is published UNPRICED (a
-/      null price, reference and markout) rather than skipped, because a minute with no market data is exactly what strict mode exists to
-/      catch. Buys and sells alternate. A buy pays the
-/      level-0 ask, a sell receives the level-0 bid, so a fill crosses the spread. Synthetic, because the HDB has no real fill on a day that
-/      also has books (#3131);
+/      book in force there, which must be at most max_age old, two-sided and not crossed at level 0; a grid point without one is published
+/      UNPRICED (a null price, reference and markout) rather than skipped, because a minute with no market data is exactly what strict mode
+/      exists to catch. Buys and sells alternate along the grid, the same for every pair - a fill's side depends on its grid point alone, so
+/      the same fill_id has the same side whichever other pairs the window holds. A buy pays the level-0 ask, a sell receives the level-0
+/      bid, so a fill crosses the spread. Synthetic, because the HDB has no real fill on a day that also has books (#3131);
 /   3. marks every fill out at every horizon against the level-0 mid of the book in force at fill_time+horizon, in basis points, positive when
 /      the market moved in the fill's favour: markout_bps = 1e4*side*(ref_mid-price)%price.
 / .
 / A MARKOUT WITH NO MARKET DATA is published with a null markout_bps and a status naming why, never dropped and never filled from another
 / book. "No market data" is one of:
-/   `unpriced    the grid point itself had no fresh two-sided book, so there is no fill to mark: price and reference are null too
-/   `stale       the newest book at or before the horizon is older than max_age
+/   `unpriced    the grid point itself had no fresh, two-sided, uncrossed book, so there is no fill to mark: price and reference are null too
+/   `stale       the newest book at or before the horizon is older than max_age, or there is no book at or before it at all (a null ref_time)
 /   `one_sided   the book there has no level-0 bid or ask (a null, a zero or an infinity)
+/   `crossed     the book there is two-sided but its level-0 bid is above its ask, so its mid is no price
 / In STRICT mode (UQF_WIDE_MARKOUT_STRICT=1) any such row fails the window's quality check, so the window publishes nothing and records no
 / coverage. require_market_data signals the same refusal on demand.
 / .
@@ -96,9 +97,16 @@
 / @eg .qpipe.transform.wide_markout.two_sided[1 0n 1 1f;2 2 0w 2f]  ->  1001b
 .qpipe.transform.wide_markout.two_sided:{[bid;ask] (bid>0)&(ask>0)&(bid<0w)&ask<0w}
 
+/ Whether a level-0 price pair is crossed: the bid above the ask. A locked pair (bid equal to ask) is not crossed.
+/ @param bid the level-0 bids
+/ @param ask the level-0 asks
+/ @return a boolean per pair
+/ @eg .qpipe.transform.wide_markout.crossed[100.5 100 100f;100 100.2 100f]  ->  100b
+.qpipe.transform.wide_markout.crossed:{[bid;ask] bid>ask}
+
 / The synthetic fills of one window: for each (sym, venue) with a book in the window, one at every grid point, priced where the book in
-/ force there is fresh and two-sided and with a null price where it is not. The k-th grid point of the j-th pair is a buy when j+k is even
-/ and a sell when it is odd.
+/ force there is fresh, two-sided and not crossed, and with a null price where it is not. The k-th grid point is a buy when k is even and
+/ a sell when it is odd, for every pair: a fill's side depends on nothing but its own grid point, never on which other pairs have books.
 / @param top the level-0 quotes of the window's books and their context (top_of_wide or top_of_nested), sorted by sym, venue and time
 / @param ws the window's start
 / @param pairs the (sym; venue) pairs with a book in the window, as a table
@@ -106,16 +114,17 @@
 .qpipe.transform.wide_markout.fills:{[top;ws;pairs]
     g:ws+(.qpipe.transform.wide_markout.fill_every*til `long$.qpipe.transform.wide_markout.width%.qpipe.transform.wide_markout.fill_every);
     np:count pairs; ng:count g;
-    c:([] sym:raze ng#'pairs`sym; venue:raze ng#'pairs`venue; time:(np*ng)#g; side:raze {[ng;j] 1 -1 (j+til ng) mod 2}[ng] each til np);
+    c:([] sym:raze ng#'pairs`sym; venue:raze ng#'pairs`venue; time:(np*ng)#g; side:(np*ng)#1 -1 (til ng) mod 2);
     b:select sym, venue, time, book_time:time, bid, ask from top;
     c:aj[`sym`venue`time;c;b];
     priced:(not null c`book_time)&(.qpipe.transform.wide_markout.max_age>=c[`time]-c`book_time)&.qpipe.transform.wide_markout.two_sided[c`bid;c`ask];
+    priced&:not .qpipe.transform.wide_markout.crossed[c`bid;c`ask];
     c:update price:?[priced;?[side=1;ask;bid];0n], size:count[i]#.qpipe.transform.wide_markout.fill_size from c;
     c:update fill_id:{[v;s;t] "synth-",string[v],"-",string[s],"-",string t}'[venue;sym;time] from c;
     select time, sym, venue, side, price, size, fill_id from c}
 
 / Every fill marked at every horizon against the level-0 mid of the book in force at fill_time+horizon, with the status that says whether
-/ that book was there to read. An unpriced fill is `unpriced at every horizon, with no reference.
+/ that book was there to read and could be priced from. An unpriced fill is `unpriced at every horizon, with no reference.
 / @param top the level-0 quotes, sorted by sym, venue and time
 / @param fl the fills
 / @return rows in wide_book_marks' columns
@@ -123,7 +132,9 @@
     x:raze {[fl;h] update horizon:h, fill_time:time, time:time+h from fl}[fl] each .qpipe.transform.wide_markout.horizons;
     r:select sym, venue, time, ref_time:time, ref_bid:bid, ref_ask:ask from top;
     x:aj[`sym`venue`time;x;r];
-    x:update status:?[(null ref_time) or .qpipe.transform.wide_markout.max_age<time-ref_time;`stale;?[.qpipe.transform.wide_markout.two_sided[ref_bid;ref_ask];`ok;`one_sided]] from x;
+    x:update status:?[(null ref_time) or .qpipe.transform.wide_markout.max_age<time-ref_time;`stale;
+        ?[not .qpipe.transform.wide_markout.two_sided[ref_bid;ref_ask];`one_sided;
+        ?[.qpipe.transform.wide_markout.crossed[ref_bid;ref_ask];`crossed;`ok]]] from x;
     x:update status:`unpriced, ref_time:0Np, ref_bid:0n, ref_ask:0n from x where null price;
     x:update ref_mid:0.5*(ref_bid+ref_ask) from x;
     x:update markout_bps:?[status=`ok;1e4*side*(ref_mid-price)%price;0n] from x;
@@ -393,15 +404,22 @@
 .qpipe.source.hdb_wide_book.after:{[] max .qpipe.transform.wide_markout.horizons}
 
 / The books of [from_ts; to_ts), from the HDB; the enumerated symbols are decoded there, so the rows arrive as plain symbols however the handle
-/ carries an enumeration. What runs on the HDB: `query` sends it through .qetl.source.ipc.
+/ carries an enumeration. What runs on the HDB: `query` sends it through .qetl.source.ipc. Each date the window touches is selected by its
+/ date alone - the shape that keeps a partitioned select memory-mapped - and only the window's rows are then indexed out of it.
 / @param from_ts inclusive lower bound
 / @param to_ts exclusive upper bound
 / @return the books, by time
 / @private
 .qpipe.source.hdb_wide_book.rows:{[from_ts;to_ts]
-    r:`time xasc select time, venue, sym, bid_prices, bid_sizes, ask_prices, ask_sizes from `crypto_book
-        where date within `date$(from_ts;to_ts-1), time>=from_ts, time<to_ts;
-    flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r}
+    d0:`date$from_ts;
+    / every date the window touches, held or not: a date the HDB lacks selects no row, and listing the partitions would touch them all
+    ds:d0+til 1+(`date$to_ts-1)-d0;
+    e:([] time:`timestamp$(); venue:`symbol$(); sym:`symbol$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:());
+    one:{[f;t;d]
+        b:select time, venue, sym, bid_prices, bid_sizes, ask_prices, ask_sizes from `crypto_book where date=d;
+        b:b where (b[`time]>=f)&b[`time]<t;
+        flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip b}[from_ts;to_ts];
+    `time xasc e,raze one each ds}
 
 / The window's books, and the books around it. One read of [range_from - before[]; range_to + the longest horizon), split at the window's
 / bounds. `time` is the partition's clock, so the date constraint needs no margin.
@@ -415,14 +433,14 @@
     `crypto_book`books_context!(r where inside;r where not inside)}
 
 / The instant through which a window's markouts can be computed: the newest book the HDB holds, less the longest horizon - a fill marked
-/ beyond the newest book would be marked against books that have not arrived. -0Wp when the HDB holds no book.
+/ beyond the newest book would be marked against books that have not arrived. -0Wp when the HDB holds no book. The newest book is read by
+/ .qetl.mapped.newest_stamp, the newest partition holding a book first, so the read does not grow with the history the HDB holds.
 / @param h an open handle to the HDB
 / @return the exclusive instant
 / @eg .qpipe.source.hdb_wide_book.complete_through[{2026.09.22D10:30:00}]  ->  2026.09.22D10:29:00.000000000
 .qpipe.source.hdb_wide_book.complete_through:{[h]
-    / select, not exec: KDB-X refuses an exec over a partitioned table ('nyi).
-    t:.qetl.source.ipc_call[h;{[x] first exec t from select t:max time from `crypto_book};enlist (::)];
-    $[null t; -0Wp; t-.qpipe.source.hdb_wide_book.after[]]}
+    t:.qetl.source.ipc_call[h;{[a] .qetl.mapped.newest_stamp[a;`time]};enlist `crypto_book];
+    $[(null t) or t=-0Wp; -0Wp; t-.qpipe.source.hdb_wide_book.after[]]}
 
 / The fixture: the hour from 10:00 on 2026.09.22, X on binance_spot a book every second throughout, Y on bybit_spot a book every second but
 / silent from 10:30 to 10:33 - so some of Y's markouts find no fresh book and are `stale - and the books around the hour.

@@ -19,8 +19,13 @@
 /              row; it stays in crypto_public_trades and out of this dataset
 /   side 0     the venue did not report the aggressor. The trade is NOT given a direction. Its rows exist -
 /              one per horizon and component, like any trade's, so a count of trades is a count of
-/              trades - but carry side 0, status `unknown_side, and null move, amounts and bps. The
-/              references stay: the mid at the trade and at each horizon is true whatever the aggressor was
+/              trades - but carry side 0 and null move, amounts and bps. A row the core priced takes status
+/              `unknown_side; one it could not price keeps the core's status (`unavailable, `clock_mismatch),
+/              which says the reference is missing, not just the sign (#3147). The references stay: the mid at
+/              the trade and at each horizon is true whatever the aggressor was
+/   redelivery a trade delivered more than once - with and without an aggressor among them - is scored as its LAST
+/              delivery, as the core scores a redelivered fill: one identity (venue; trade_id) is one set of rows,
+/              never a signed and an unsigned set that contradict each other under one key (#3147)
 / .
 / THE ID. A public trade's id is a string (#3010) and so is the output's fill_id: the core takes the
 / executions' fill_id as it comes and nothing here converts it.
@@ -72,12 +77,13 @@
 .qpipe.transform.crypto_trade_markout_outputs.scored:{[trades;md]
     .qpipe.transform.crypto_markout.score[.qpipe.transform.crypto_markout_outputs.job_spec;.qpipe.transform.crypto_trade_markout_outputs.as_executions trades;md]}
 
-/ Private: scored rows of trades with no aggressor, stripped of everything the sign decided.
+/ Private: scored rows of trades with no aggressor, stripped of everything the sign decided. A row the core could not
+/ price keeps its status: `unknown_side would read as priced but unsigned (#3147).
 / @private
 .qpipe.transform.crypto_trade_markout_outputs.unsigned:{[r]
     if[0=count r; :r];
     update side:0, move:0n, quote_amount:0n, report_amount:0n, markout_bps:0n, markout_net_bps:0n,
-        status:.qpipe.transform.crypto_trade_markout_outputs.unknown_status from r}
+        status:?[status=`ok;.qpipe.transform.crypto_trade_markout_outputs.unknown_status;status] from r}
 
 / The plant table's rows for some public trades and the books around them: the core's rows and the crypto
 / measures, with the core's own `time`. Trades of another market's venue are not scored.
@@ -87,24 +93,14 @@
 / @eg count .qpipe.transform.crypto_trade_markout_outputs.rows[0#.qpipe.transform.crypto_trade_markout_outputs.trades_in;0#.qpipe.transform.crypto_markout_outputs.market_data_in]  ->  0
 .qpipe.transform.crypto_trade_markout_outputs.rows:{[trades;md]
     trades:select from trades where .qetl.venue.in_market[`crypto;venue];
-    signed:(trades`side) in 1 -1;
     ident:{`$(string x),'"|",'y};
-    / as_executions already maps side 0 to +1, so signed and unsigned trades go through the core in ONE run; the unsigned
-    / rows are then stripped as before. Two runs are kept for the one input where one would differ: an identity (venue;
-    / trade_id) delivered both with and without an aggressor, which the core's last-delivery rule would collapse (#3102)
-    both:(any signed) and any not signed;
-    split:both and any (ident[trades`venue;trades`trade_id] where signed) in ident[trades`venue;trades`trade_id] where not signed;
-    if[both and not split;
-        r:.qpipe.transform.crypto_trade_markout_outputs.scored[trades;md];
-        u:(ident[r`venue;r`fill_id]) in ident[trades`venue;trades`trade_id] where not signed;
-        a:r where not u;
-        b:.qpipe.transform.crypto_trade_markout_outputs.unsigned r where u;
-        :(cols .qetl.plant.shape `crypto_trade_markout)#a,b];
-    a:.qpipe.transform.crypto_trade_markout_outputs.scored[trades where signed;md];
-    b:$[any not signed;
-        .qpipe.transform.crypto_trade_markout_outputs.unsigned .qpipe.transform.crypto_trade_markout_outputs.scored[trades where not signed;md];
-        0#a];
-    (cols .qetl.plant.shape `crypto_trade_markout)#a,b}
+    / a redelivered identity (venue; trade_id) is its last delivery, whether or not that one carries the aggressor (#3147)
+    if[count trades; trades:trades asc last each value group ident[trades`venue;trades`trade_id]];
+    / as_executions maps side 0 to +1, so signed and unsigned trades go through the core in ONE run (#3102), and the
+    / unsigned trades' rows are then stripped of the sign
+    r:.qpipe.transform.crypto_trade_markout_outputs.scored[trades;md];
+    u:(ident[r`venue;r`fill_id]) in ident[trades`venue;trades`trade_id] where not (trades`side) in 1 -1;
+    (cols .qetl.plant.shape `crypto_trade_markout)#(r where not u),.qpipe.transform.crypto_trade_markout_outputs.unsigned r where u}
 
 / The live job's scoring: the rows without `time`, which the plant stamps on publication.
 / @param trades crypto_public_trades, as trades_in

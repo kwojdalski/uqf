@@ -481,7 +481,7 @@
     dom:.qpipe.transform.markout_core.table_domain[([] sym:enlist `EURUSD; quote_ccy:enlist `USD; legs:enlist enlist `EURUSD; invert:enlist enlist 0b);0#([] quote_ccy:`symbol$(); report_ccy:`symbol$(); leg:`symbol$(); invert:`boolean$())];
     spec:`horizons`report_ccy`rate_timing`max_age`reference!(enlist 0D00:00:01;`USD;`execution;0D00:00:05;`median_top);
     md:([] source_time:3#t; sym:3#`EURUSD; source:`a`b`c; bid:1.0 0n 1.2; ask:1.1 1.15 1.3; clock:3#`venue);
-    exe:([] source_time:enlist t+0D00:00:00.5; venue:enlist `v; sym:enlist `EURUSD; side:enlist 1; size:enlist 1e6; price:enlist 1.10; fill_id:enlist `f1; clock:enlist `venue);
+    exe:([] source_time:enlist t+0D00:00:00.5; venue:enlist `v; sym:enlist `EURUSD; side:enlist 1; size:enlist 1e6; price:enlist 1.10; fill_id:enlist "f1"; clock:enlist `venue);
     .qpipe.transform.markout_core.score[dom;spec;exe;md]}
 
 .qt.qpipe.transform.markout_core.test_a_median_reference_skips_the_venues_with_no_side_and_flips_no_sign:{[tc]
@@ -560,3 +560,172 @@
     .qunit.assertThrows[v[;sp];`resolve _ d;"markout_core: a domain is missing resolve";"a domain without resolve"];
     .qunit.assertThrows[v[;sp];@[d;`convert;:;{[a;b] a}];"markout_core: a domain's convert takes 2 parameter(s) - it must take 3";"convert at the wrong arity"];
     .qunit.assertThrows[v[;sp];@[d;`validate;:;{[a;b] a}];"markout_core: a domain's validate takes 2 parameter(s) - it must take 1";"an optional method is held to its arity too"]};
+
+/ --- input hygiene, dedup and readiness (#3143) -------------------------------------------
+
+/ The fixture USDJPY scored against a t0 book of the given sides and a locked 150.05 at +9s.
+.qt.qpipe.transform.markout_core.usdjpy_at:{[bid;ask]
+    t:.qt.qpipe.transform.markout_core.t;
+    m:.qt.qpipe.transform.markout_core.bk[t-0D00:00:01;`USDJPY;`a;`venue;bid;ask],.qt.qpipe.transform.markout_core.bk[t+0D00:00:09;`USDJPY;`a;`venue;150.05;150.05];
+    .qt.qpipe.transform.markout_core.calc[.qt.qpipe.transform.markout_core.sp[()!()];.qt.qpipe.transform.markout_core.fill[`USDJPY;1;1e6;150f;`f1;`venue];m]}
+
+.qt.qpipe.transform.markout_core.test_a_zero_or_negative_side_is_not_a_quote:{[tc]
+    / a vendor's empty bid written as 0 (or a -1 sentinel) once gave ref_t0 75 (or 74.5) and a 1%0 = 0w rate, all `ok
+    {[bid]
+        r:.qt.qpipe.transform.markout_core.usdjpy_at[bid;150f];
+        .qunit.assertEquals[exec status from r where kind=`execution;enlist `unavailable;"no reference at the execution with bid ",string bid];
+        .qunit.assertTrue[all null r`ref_t0;"ref_t0 is null, not the midpoint of ",string[bid]," and 150"];
+        / the same book is the JPY conversion at the execution: it sets no rate either
+        .qunit.assertTrue[all null r`rate;"no 0w or negative rate"];
+        .qunit.assertEquals[exec status from r where kind=`total;enlist `no_rate;"the markout keeps its move but has no rate"];
+        .qunit.assertTrue[.qt.qpipe.transform.markout_core.near[exec move from r where kind=`total;enlist 150.05-150f];"the horizon still prices the move"]
+      } each 0 -1f;
+    / a null side (a one-sided book) was already unpriced, and stays so
+    .qunit.assertEquals[exec status from .qt.qpipe.transform.markout_core.usdjpy_at[0n;150f] where kind=`execution;enlist `unavailable;"a null side is unpriced too"]};
+
+.qt.qpipe.transform.markout_core.test_a_refused_redelivery_excludes_the_identity_it_does_not_revive_the_old_one:{[tc]
+    t:.qt.qpipe.transform.markout_core.t;
+    m:.qt.qpipe.transform.markout_core.bk[t-0D00:00:01;`USDJPY;`a;`venue;150f;150f],.qt.qpipe.transform.markout_core.bk[t+0D00:00:09;`USDJPY;`a;`venue;150.05;150.05];
+    f:.qt.qpipe.transform.markout_core.fill;
+    dom:.qt.qpipe.transform.markout_core.domain[];
+    sp:.qt.qpipe.transform.markout_core.sp[()!()];
+    / the venue replaces f1 with a delivery the core refuses: f1 is not scored at its old price, and is excluded once
+    e:f[`USDJPY;1;1e6;150f;`f1;`venue],f[`USDJPY;1;1e6;0f;`f1;`venue];
+    .qunit.assertEquals[count .qt.qpipe.transform.markout_core.calc[sp;e;m];0;"the replaced delivery is not scored"];
+    u:.qpipe.transform.markout_core.unscoreable[dom;sp;e];
+    .qunit.assertEquals[(u`fill_id;u`reason);(enlist "f1";enlist `bad_price);"excluded for its last delivery's reason, once"];
+    / the other way round: a refused delivery replaced by a good one is scored and not counted as excluded
+    g:f[`USDJPY;1;1e6;0f;`f2;`venue],f[`USDJPY;1;1e6;150f;`f2;`venue];
+    .qunit.assertEquals[exec distinct price from .qt.qpipe.transform.markout_core.calc[sp;g;m];enlist 150f;"the good last delivery is scored"];
+    .qunit.assertEquals[count .qpipe.transform.markout_core.unscoreable[dom;sp;g];0;"and nothing is excluded"]};
+
+.qt.qpipe.transform.markout_core.test_a_size_that_is_not_positive_and_finite_is_excluded_as_bad_size:{[tc]
+    dom:.qt.qpipe.transform.markout_core.domain[];
+    sp:.qt.qpipe.transform.markout_core.sp[()!()];
+    f:.qt.qpipe.transform.markout_core.fill;
+    / a signed-quantity tape: side -1 AND size -1e6 once double-negated the money; the side carries the sign
+    e:f[`USDJPY;-1;-1e6;150f;`n1;`venue],f[`USDJPY;1;0f;150f;`n2;`venue],f[`USDJPY;1;0w;150f;`n3;`venue],f[`USDJPY;1;1e6;150f;`n4;`venue];
+    u:.qpipe.transform.markout_core.unscoreable[dom;sp;e];
+    .qunit.assertEquals[(u`fill_id;u`reason);(("n1";"n2";"n3");3#`bad_size);"negative, zero and infinite sizes are bad_size"]};
+
+.qt.qpipe.transform.markout_core.test_a_fill_id_that_is_not_a_non_empty_string_has_no_identity:{[tc]
+    dom:.qt.qpipe.transform.markout_core.domain[];
+    sp:.qt.qpipe.transform.markout_core.sp[()!()];
+    e:.qt.qpipe.transform.markout_core.fill[`USDJPY;1;1e6;150f;`ok1;`venue];
+    / a null symbol (count 1, so not "empty") and a one-character id built as a char atom
+    bad:(update fill_id:enlist ` from e),update fill_id:enlist "c" from e;
+    .qunit.assertEquals[type each bad`fill_id;-11 -10h;"the two ids are a symbol and a char atom"];
+    u:.qpipe.transform.markout_core.unscoreable[dom;sp;bad];
+    .qunit.assertEquals[u`reason;2#`no_identity;"neither is a string id"];
+    .qunit.assertEquals[count .qpipe.transform.markout_core.unscoreable[dom;sp;update fill_id:enlist enlist "c" from e];0;"a one-character string is"]};
+
+/ BTC-USDT whose USDT rate is read from source a's USDTUSD book, as a bounded window holds it.
+.qt.qpipe.transform.markout_core.usdt_domain:{[]
+    .qpipe.transform.markout_core.table_domain[([] sym:enlist `$"BTC-USDT"; quote_ccy:enlist `USDT; legs:enlist enlist `$"BTC-USDT"; invert:enlist enlist 0b);
+        ([] quote_ccy:enlist `USDT; report_ccy:enlist `USD; leg:enlist `USDTUSD; invert:enlist 0b)]}
+.qt.qpipe.transform.markout_core.usdt_spec:{[] `horizons`report_ccy`rate_timing`rates!(enlist 0D00:00:10;`USD;`execution;(enlist `USDT)!enlist `a`USDTUSD)}
+.qt.qpipe.transform.markout_core.usdt_fill:{[] update sym:`$"BTC-USDT" from .qt.qpipe.transform.markout_core.fill[`USDJPY;1;1f;100f;`u1;`venue]}
+
+.qt.qpipe.transform.markout_core.test_readiness_needs_a_book_of_an_instrument_leg_not_only_the_conversion:{[tc]
+    t:.qt.qpipe.transform.markout_core.t;
+    bk:.qt.qpipe.transform.markout_core.bk;
+    un:.qpipe.transform.markout_core.unmet[.qt.qpipe.transform.markout_core.usdt_domain[];.qt.qpipe.transform.markout_core.usdt_spec[];.qt.qpipe.transform.markout_core.usdt_fill[]];
+    / only the USDTUSD rate book landed: every row would be `unavailable and the window covered for good
+    .qunit.assertEquals[un bk[t-0D00:00:01;`USDTUSD;`a;`venue;1f;1f];enlist "market_data holds no book for any of the 1 instrument leg(s) the window's 1 execution(s) are priced from";"a conversion book alone is not the window's data"];
+    .qunit.assertEquals[un bk[t-0D00:00:01;`USDTUSD;`a;`venue;1f;1f],bk[t-0D00:00:01;`$"BTC-USDT";`a;`venue;99f;101f];();"with the instrument's book the window is ready"]};
+
+.qt.qpipe.transform.markout_core.test_readiness_needs_the_conversion_book_on_the_executions_clock:{[tc]
+    t:.qt.qpipe.transform.markout_core.t;
+    bk:.qt.qpipe.transform.markout_core.bk;
+    un:.qpipe.transform.markout_core.unmet[.qt.qpipe.transform.markout_core.usdt_domain[];.qt.qpipe.transform.markout_core.usdt_spec[];.qt.qpipe.transform.markout_core.usdt_fill[]];
+    inst:bk[t-0D00:00:01;`$"BTC-USDT";`a;`venue;99f;101f];
+    / a receipt-clock rate book can never price a venue-clock execution (rate_same_clock): every row would be `no_rate
+    .qunit.assertEquals[un inst,bk[t-0D00:00:01;`USDTUSD;`a;`receipt;1f;1f];enlist "market_data holds no book of a for conversion pair USDTUSD (the rate of USDT) on the venue clock";"the clock is named"];
+    .qunit.assertEquals[un inst,bk[t-0D00:00:01;`USDTUSD;`a;`venue;1f;1f];();"on the execution's clock it is held"]};
+
+.qt.qpipe.transform.markout_core.test_resolve_at_keys_each_pair_by_the_pair_not_a_joined_string:{[tc]
+    d:`resolve`resolve_at`convert`keys!(
+        {[spec;syms] ([] sym:syms; ok:(count syms)#1b; quote_ccy:(count syms)#`USD; legs:enlist each syms; invert:(count syms)#enlist enlist 0b)};
+        {[spec;syms;venues] ([] sym:syms; venue:venues; ok:(count syms)#1b; quote_ccy:(count syms)#`USD; legs:enlist each syms; invert:(count syms)#enlist enlist 0b)};
+        {[spec;qs;rep] ([] ok:(count qs)#0b; leg:(count qs)#`; invert:(count qs)#0b)};
+        `symbol$());
+    / (A|B; C) and (A; B|C) both joined to "A|B|C": the second was priced from the first's legs
+    r:.qpipe.transform.markout_routes.resolution_rows[d;()!();([] sym:`$("A|B";"A"); venue:`$("C";"B|C"))];
+    .qunit.assertEquals[r`legs;(enlist `$"A|B";enlist `A);"each pair keeps its own resolution"]};
+
+.qt.qpipe.transform.markout_core.test_a_rate_for_the_reporting_currency_is_refused:{[tc]
+    v:.qpipe.transform.markout_core.validate[.qt.qpipe.transform.markout_core.domain[];];
+    .qunit.assertThrows[v;.qt.qpipe.transform.markout_core.sp[enlist[`rates]!enlist `JPY`USDT`USD!(`a`USDJPY;1f;2f)];"markout_core: rates must not hold the reporting currency USD*";"an ignored entry is refused, naming the currency"]};
+
+/ --- routes: the reference does not move when a route or a rate goes quiet (#3144) ----------------
+
+/ ETH-USDC priced from its own book and from ETH-USDT converted through USDT, whose rate is source a's USDT-USD book;
+/ USDC is a declared 1 USD.
+.qt.qpipe.transform.markout_core.routed_domain:{[]
+    eu:`$"ETH-USDC"; et:`$"ETH-USDT"; uu:`$"USDT-USD";
+    `resolve`convert`keys!(
+        {[eu;et;spec;syms] n:count syms; ([] sym:syms; ok:n#1b; quote_ccy:n#`USDC; legs:n#enlist eu,et; invert:n#enlist 00b;
+            routes:n#enlist (enlist eu;enlist et); route_invert:n#enlist (enlist 0b;enlist 0b); route_unit:n#enlist ``USDT)}[eu;et];
+        {[uu;spec;qs;rep] ([] ok:qs=`USDT; leg:?[qs=`USDT;uu;`]; invert:(count qs)#0b)}[uu];
+        `symbol$())}
+.qt.qpipe.transform.markout_core.routed_spec:{[rates] `horizons`report_ccy`rate_timing`rates!(enlist 0D00:00:10;`USD;`execution;rates)}
+.qt.qpipe.transform.markout_core.routed_rates:{[] `USDC`USDT!(1f;`a,`$"USDT-USD")}
+
+/ Score an ETH-USDC buy of 1 at 100 against (offset; sym; bid; ask; clock) books, all from source a.
+.qt.qpipe.transform.markout_core.routed:{[rates;books]
+    t:.qt.qpipe.transform.markout_core.t;
+    md:raze {[t;b] .qt.qpipe.transform.markout_core.bk[t+b 0;b 1;`a;b 4;b 2;b 3]}[t] each books;
+    e:update sym:`$"ETH-USDC" from .qt.qpipe.transform.markout_core.fill[`USDJPY;1;1f;100f;`r1;`venue];
+    .qpipe.transform.markout_core.score[.qt.qpipe.transform.markout_core.routed_domain[];.qt.qpipe.transform.markout_core.routed_spec rates;e;md]}
+
+/ native ETH-USDC 99/101 and ETH-USDT 100/102 at USDT 1: best bid 100, best ask 101, mid 100.5 - at t-1s and at +9s
+.qt.qpipe.transform.markout_core.routed_books:{[]
+    ((-0D00:00:01;`$"ETH-USDC";99f;101f;`venue);(0D00:00:09;`$"ETH-USDC";99f;101f;`venue);
+     (-0D00:00:01;`$"ETH-USDT";100f;102f;`venue);(0D00:00:09;`$"ETH-USDT";100f;102f;`venue);
+     (-0D00:00:01;`$"USDT-USD";1f;1f;`venue);(0D00:00:09;`$"USDT-USD";1f;1f;`venue))}
+
+.qt.qpipe.transform.markout_core.test_a_routed_reference_on_an_unchanged_market_does_not_move:{[tc]
+    r:.qt.qpipe.transform.markout_core.routed[.qt.qpipe.transform.markout_core.routed_rates[];.qt.qpipe.transform.markout_core.routed_books[]];
+    at:.qt.qpipe.transform.markout_core.at[r;;.qt.qpipe.transform.markout_core.ten_s;];
+    .qunit.assertTrue[.qt.qpipe.transform.markout_core.near[(at[`total;`ref_t0];at[`total;`ref_t1];at[`total;`move]);100.5 100.5 0.5];"100.5 at both instants: the move is the fill's own 0.5"];
+    .qunit.assertEquals[r`status;`ok`ok;"priced"]};
+
+.qt.qpipe.transform.markout_core.test_a_missing_route_unit_rate_at_the_horizon_is_unavailable_not_a_move:{[tc]
+    / the USDT-USD book is quiet at +10s: ETH-USDT cannot be converted then. It once fell out, and the native route alone
+    / (mid 100) priced the horizon: a fake move of -0.5 with status ok
+    md:.qt.qpipe.transform.markout_core.routed_books[] except enlist (0D00:00:09;`$"USDT-USD";1f;1f;`venue);
+    r:.qt.qpipe.transform.markout_core.routed[.qt.qpipe.transform.markout_core.routed_rates[];md];
+    at:.qt.qpipe.transform.markout_core.at[r;;.qt.qpipe.transform.markout_core.ten_s;];
+    .qunit.assertEquals[at[`total;`status];`unavailable;"the horizon reference is void"];
+    .qunit.assertTrue[null at[`total;`ref_t1];"no ref_t1 from the native route alone"];
+    .qunit.assertEquals[at[`execution;`status];`ok;"the execution, priced over both routes, is unaffected"];
+    .qunit.assertTrue[.qt.qpipe.transform.markout_core.near[enlist at[`execution;`ref_t0];enlist 100.5];"at 100.5"]};
+
+.qt.qpipe.transform.markout_core.test_a_route_that_goes_quiet_at_the_horizon_is_unavailable_not_a_move:{[tc]
+    / ETH-USDT's last book is the one at t-1s, older than max_age at +10s: the native route alone would say 100
+    md:.qt.qpipe.transform.markout_core.routed_books[] except enlist (0D00:00:09;`$"ETH-USDT";100f;102f;`venue);
+    r:.qt.qpipe.transform.markout_core.routed[.qt.qpipe.transform.markout_core.routed_rates[];md];
+    .qunit.assertEquals[.qt.qpipe.transform.markout_core.at[r;`total;.qt.qpipe.transform.markout_core.ten_s;`status];`unavailable;"a route that set ref_t0 has no book at the horizon"]};
+
+.qt.qpipe.transform.markout_core.test_a_route_that_starts_quoting_after_the_execution_does_not_join_the_horizon:{[tc]
+    / ETH-USDT quotes only at +9s (100.4/100.6): t0 is the native route alone, 100, and so is t1 - not 100.5
+    md:(.qt.qpipe.transform.markout_core.routed_books[] except ((-0D00:00:01;`$"ETH-USDT";100f;102f;`venue);(0D00:00:09;`$"ETH-USDT";100f;102f;`venue))),
+        enlist (0D00:00:09;`$"ETH-USDT";100.4;100.6;`venue);
+    r:.qt.qpipe.transform.markout_core.routed[.qt.qpipe.transform.markout_core.routed_rates[];md];
+    at:.qt.qpipe.transform.markout_core.at[r;;.qt.qpipe.transform.markout_core.ten_s;];
+    .qunit.assertTrue[.qt.qpipe.transform.markout_core.near[(at[`total;`ref_t0];at[`total;`ref_t1]);100 100f];"both instants over the native route"];
+    .qunit.assertEquals[at[`total;`status];`ok;"priced"]};
+
+.qt.qpipe.transform.markout_core.test_a_route_that_cannot_be_converted_to_the_quote_currency_voids_the_reference:{[tc]
+    / no rate for USDC, the instrument's quote: ETH-USDT quotes but cannot be brought to USDC. It once dropped out, so the
+    / reference (and the `no_rate row's move) depended on whether a reporting rate was declared
+    r:.qt.qpipe.transform.markout_core.routed[(enlist `USDT)!enlist `a,`$"USDT-USD";.qt.qpipe.transform.markout_core.routed_books[]];
+    .qunit.assertEquals[r`status;`unavailable`unavailable;"unpriced, not re-priced from the native route"];
+    .qunit.assertTrue[all null r`ref_t0;"no reference from the native route alone"]};
+
+.qt.qpipe.transform.markout_core.test_a_route_unit_rate_only_on_another_clock_is_a_clock_mismatch:{[tc]
+    / ETH-USDT on the venue clock, its USDT-USD rate only on receipt, no native book: the cause is the clock, and is named
+    md:((-0D00:00:01;`$"ETH-USDT";100f;102f;`venue);(0D00:00:09;`$"ETH-USDT";100f;102f;`venue);
+        (-0D00:00:01;`$"USDT-USD";1f;1f;`receipt);(0D00:00:09;`$"USDT-USD";1f;1f;`receipt));
+    r:.qt.qpipe.transform.markout_core.routed[.qt.qpipe.transform.markout_core.routed_rates[];md];
+    .qunit.assertEquals[r`status;`clock_mismatch`clock_mismatch;"clock_mismatch, not unavailable"]};
