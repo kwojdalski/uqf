@@ -52,5 +52,6 @@
 
 .qt.qtorq.loadpassword.test_without_site_auth_uqfs_loader_is_the_one_defined:{[t]
     .qunit.assertEquals[.servers.siteauth[];0b;"UQF_SITE_AUTH unset: not the site's"];
-    .qunit.assertTrue[(-3!.servers.loadpassword) like "*passwordfiles*";
+    / string, not -3!: -3! cuts at the console width (\c), so this passed only where an earlier suite widened it
+    .qunit.assertTrue[(string .servers.loadpassword) like "*passwordfiles*";
         "the base-first loader this file defines is the one in place"]};
