@@ -76,12 +76,13 @@
         .qpipe.job.vol_measure.example_expected[]))];
 
 / Every 30 seconds, over the last 30 seconds, 5 minutes and hour, on the book's source stamp.
-.qetl.job.stream.at_rolling[`vol_measure;`procname`events`event_time`transform`outputs`windows`lateness`period`start_with_all`note!(
+.qetl.job.stream.at_rolling[`vol_measure;`procname`events`event_time`transform`outputs`owns`windows`lateness`period`start_with_all`note!(
     `vol_measure1;
     `market_data;
     `source_time;
     `vol_measure;
     enlist `vol_measure;
+    (enlist `feed)!enlist `book;
     .qpipe.transform.vol_measure.windows;
     .qpipe.transform.vol_measure.lateness;
     .qpipe.transform.vol_measure.period;

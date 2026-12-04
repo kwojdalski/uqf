@@ -52,10 +52,12 @@ For each aligned hour:
    levels are null. `.qpipe.transform.wide_markout.widen` does this for any
    table with the four list columns.
 2. **Place synthetic fills**: one per `(sym, venue)` per minute, alternating buy
-   and sell. A buy pays the level-0 ask and a sell receives the level-0 bid of
+   and sell along the hour's grid. The side depends only on the minute, so a
+   fill keeps its side (and its `fill_id` its markout) whichever other pairs the
+   hour holds. A buy pays the level-0 ask and a sell receives the level-0 bid of
    the book in force, which must be at most 5 seconds old
-   (`.qf.mkt.reference_max_age`) and two-sided. They are synthetic because the
-   HDB has no real fill on a day that also has books.
+   (`.qf.mkt.reference_max_age`), two-sided and not crossed. They are synthetic
+   because the HDB has no real fill on a day that also has books.
 3. **Mark each fill** at −500 ms (before the fill), 1s, 10s and 1m against the
    level-0 mid of the book in force then:
    `markout_bps = 1e4 * side * (ref_mid - price) / price`, positive when the
@@ -69,12 +71,13 @@ for Binance, and the fills are synthetic.
 A markout is never dropped and never borrowed from another book. It is published
 with a null `markout_bps` and a `status`:
 
-  | status      | meaning                                                                                   |
-  | ---         | ---                                                                                       |
-  | `ok`        | the markout is there                                                                      |
-  | `unpriced`  | the minute had no fresh two-sided book, so there is no fill: price and reference are null |
-  | `stale`     | the newest book at the horizon is more than 5 seconds old                                 |
-  | `one_sided` | the book at the horizon has no level-0 bid or ask                                         |
+  | status      | meaning                                                                                               |
+  | ---         | ---                                                                                                   |
+  | `ok`        | the markout is there                                                                                  |
+  | `unpriced`  | the minute had no fresh, two-sided, uncrossed book, so there is no fill: price and reference are null |
+  | `stale`     | the newest book at the horizon is more than 5 seconds old, or there is none (a null `ref_time`)       |
+  | `one_sided` | the book at the horizon has no level-0 bid or ask                                                     |
+  | `crossed`   | the book at the horizon has its level-0 bid above its ask, so its mid is no price                     |
 
 **Strict mode**: with `UQF_WIDE_MARKOUT_STRICT=1` in the worker's environment,
 any row that is not `ok` fails the window's quality check. The window publishes
@@ -91,7 +94,10 @@ same refusal on any batch.
 
 A window is not run until the HDB holds books through its end plus the longest
 horizon (`complete_through`), so a fill near the newest data is not reported as
-missing market data that has simply not arrived yet.
+missing market data that has simply not arrived yet. The newest book is read
+from the newest partition that holds one (`.qetl.mapped.newest_stamp`), and a
+window's books are selected one partition at a time by date alone, so neither
+read grows with the history the HDB holds.
 
 ## Tested
 

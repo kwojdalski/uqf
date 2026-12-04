@@ -523,3 +523,9 @@
     .qetl.segment.prepare_with[`public_trade_curve;fit;wf+0D00:30;wf+0D00:30;tape];
     .qunit.assertEquals[((first .qetl.segment.prepared) 2);wf+0D00:30;"a window at another instant is prepared afresh and replaces the entry"];
     `.qetl.segment.prepared set ()}
+
+/ #3152: the dry-run test is not trapped - a mode that cannot be read fails the check, never defaults to a write.
+.qt.qetl.segment.test_the_guard_fails_on_a_mode_it_cannot_read:{[t]
+    r:.qetl.segment.demo[];
+    setenv[`UQF_MODE;"plna"];
+    .qunit.assertThrows[.qetl.segment.check_rows;r`rows;"mode: plna is not one of validate, plan, dry_run, run";"a typo for plan is not a run"]};

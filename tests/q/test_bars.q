@@ -470,3 +470,64 @@
     .qt.qetl.job.stream.bars.feed[ok;.qt.qetl.job.stream.bars.fill[.qt.qetl.job.stream.bars.t0+0D00:00:30;`EURUSD;2f;1.1]];
     .qt.qetl.job.stream.bars.ns[ok;`close_ready][.qt.qetl.job.stream.bars.t0+0D00:02:00];
     .qunit.assertEquals[count .qt.qetl.job.stream.bars.sent;1;"a passing check lets the bar through"]};
+
+/ --- an output table shared with another job (#3153) ------------------------
+
+/ #3153 STREAM-6: TorQ replays a day table by table, and when the bars' own log
+/ came before the events', every replayed event of a closed window was recorded as
+/ a late drop. It was in that bar: left out, and not counted late.
+.qt.qetl.job.stream.bars.test_a_replay_of_the_output_log_first_records_no_late_rows:{[t]
+    f:.qt.qetl.job.stream.bars.fill[.qt.qetl.job.stream.bars.t0+0D00:00:30;`EURUSD;1f;1.10];
+    nm:.qt.qetl.job.stream.bars.job`bt_order;
+    .qt.qetl.job.stream.bars.feed[nm;f];
+    `.qt.qetl.job.stream.bars.clock set .qt.qetl.job.stream.bars.t0+0D00:01:05;
+    .qt.qetl.job.stream.bars.ns[nm;`close_ready][.qt.qetl.job.stream.bars.clock];
+    bar:update time:.qt.qetl.job.stream.bars.clock from .qt.qetl.job.stream.bars.published[];
+    nm:.qt.qetl.job.stream.bars.job`bt_order;
+    `.qetl.job.stream.replaying set 1b;
+    r:@[{[nm;bar;f] (.qt.qetl.job.stream.bars.ns[nm;`on_batch])[`bt_bar;bar]; .qt.qetl.job.stream.bars.feed[nm;f]; 1b}[nm;bar];f;{x}];
+    `.qetl.job.stream.replaying set 0b;
+    .qunit.assertEquals[r;1b;"the replay ran"];
+    .qunit.assertEquals[count .qt.qetl.job.stream.bars.ns[nm;`pending];0;"the row of the published bar is not buffered again"];
+    .qunit.assertEquals[count .qt.qetl.job.stream.bars.ns[nm;`dropped];0;"nor recorded as late"]};
+
+/ #3153 STREAM-1: order_latency_events and order_latency_orders publish onto one
+/ table, and each read the other's bars - echoed by the plant - as its own: an
+/ echo evicted the other's open window and marked it closed, so its bar was never
+/ published. Each reads back only the rows its `owns` names.
+.qt.qetl.job.stream.bars.test_a_bar_of_a_job_sharing_the_output_does_not_close_this_ones_window:{[t]
+    js:`order_latency_orders`order_latency_events;
+    was:{get ` sv (.qetl.job.stream.namespace x),`now} each js;
+    .qetl.job.stream.reset each js;
+    .qetl.job.stream.wire[;{[t;x] .qt.qetl.job.stream.bars.sent,:enlist (t;x); count x}] each js;
+    `.qt.qetl.job.stream.bars.sent set ();
+    {[j] (` sv (.qetl.job.stream.namespace j),`now) set {[] 2026.10.09D11:00:06}} each js;
+    o:([] time:enlist 2026.10.09D10:30:00; venue:`xsim; final_status:`filled; created_time:2026.10.09D10:00:00.000; ack_time:2026.10.09D10:00:00.002; first_fill_time:2026.10.09D10:00:00.052);
+    .qpipe.job.order_latency_orders.on_batch[`order_lifecycle;o];
+    e:([] time:enlist 2026.10.09D10:31:00; venue:`xsim; source_time:2026.10.09D10:30:59.990; sending_time:2026.10.09D10:30:59.995);
+    .qpipe.job.order_latency_events.on_batch[`order_events;e];
+    .qpipe.job.order_latency_events.on_timer[::];
+    echo:update time:2026.10.09D11:00:06 from raze last each .qt.qetl.job.stream.bars.sent;
+    .qpipe.job.order_latency_orders.on_batch[`order_latency;echo];
+    held:count .qpipe.job.order_latency_orders.pending;
+    `.qt.qetl.job.stream.bars.sent set ();
+    .qpipe.job.order_latency_orders.on_timer[::];
+    out:raze last each .qt.qetl.job.stream.bars.sent;
+    {[j;f] (` sv (.qetl.job.stream.namespace j),`now) set f}'[js;was];
+    .qetl.job.stream.reset each js;
+    .qunit.assertEquals[held;1;"the other job's bars leave this one's window open"];
+    .qunit.assertEquals[asc distinct out`metric;`ack_to_first_fill`submit_to_ack;"and its timer publishes its own bar"]};
+
+/ A bars job publishing onto a plant table another job publishes onto must say
+/ which rows are its own, and not the rows another job says are its.
+.qt.qetl.job.stream.bars.test_a_job_sharing_a_plant_output_without_owns_is_refused:{[t]
+    d:`procname`events`by`transform`outputs`width`lateness`period!(
+        `bt_share1;`order_events;`venue;`order_latency_events;enlist `order_latency;0D01;0D00:00:05;0D00:00:10);
+    .qunit.assertThrows[.qetl.job.stream.at_bars[`bt_share;];d;
+        "*bt_share publishes onto order_latency, which order_latency_events, order_latency_orders also publish - it reads that table back as its own output, so declare owns*";
+        "the jobs sharing the table named"];
+    .qunit.assertThrows[.qetl.job.stream.at_bars[`bt_share;];d,enlist[`owns]!enlist (enlist `source)!enlist `order_events;
+        "*bt_share declares the same owns as order_latency_events, which also publishes onto order_latency*";
+        "rows that could not be told apart"];
+    .qunit.assertThrows[.qetl.job.stream.at_bars[`bt_share;];d,enlist[`owns]!enlist (enlist `nosuch)!enlist `x;
+        "*bt_share's owns names nosuch, which its output does not carry*";"a column the rows lack"]};

@@ -49,7 +49,8 @@
 / the same quotes agreed. The caller now reads the clock once.
 / .
 / A pair that cannot be priced - no chain of quoted legs yet, or a leg with
-/ no quote before as_of - is left out, as it always was. The batch handler
+/ no quote before as_of - is left out, as it always was; any other error the
+/ pricer throws is raised, never read as an unpriced pair (#3153). The batch handler
 / logs which pairs are missing; the reason is not carried out, because a
 / transform has no log to write it to.
 / @param quotes the quote mirror, as this job keeps it
@@ -68,7 +69,10 @@
         `sym`time xasc select time, sym, bid_prices, bid_sizes, ask_prices, ask_sizes from quotes where time<=as_of];
     if[0=count q; :.qpipe.job.cross.cross_quotes];
     rows:{[q;as_of;pair]
-        r:.[.qf.mkt.cross_book_at;(q;pair;as_of;enlist .qf.demo.size_unit;`bid`ask`mid);{[e] ()}];
+        / only a pair that cannot be priced yet is left out; any other error is a defect,
+        / raised for on_batch to count and log rather than read as an unpriced pair (#3153)
+        r:.[.qf.mkt.cross_book_at;(q;pair;as_of;enlist .qf.demo.size_unit;`bid`ask`mid);
+            {[e] $[(e like "cross_book_at: no chain of available pairs*") or e like "leg_book_as_of: no quote for *"; (); 'e]}];
         $[0=count r; .qpipe.job.cross.cross_quotes;
             ([] time:enlist as_of; sym:enlist pair; bid:r`bid; ask:r`ask; mid:r`mid)]
       }[q;as_of] each .qpipe.job.cross.cross_pairs;

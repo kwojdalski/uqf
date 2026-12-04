@@ -20,7 +20,8 @@
 / .
 / WHAT IS NEVER DONE. A subscriber's own timers are not run, so no pending event-time state is
 / flushed to finish: what the job holds when the timeout ends it, it still holds, and the next
-/ run's replay rebuilds it as any restart does. A batch that arrives during the replay is
+/ run's replay rebuilds it as any restart does. So the run never marks the day it ran on for a job
+/ that restores from its output (#3153): the next start replays the same missed days again. A batch that arrives during the replay is
 / replayed state, not input, and does not count. A batch for a table the job only reads to
 / restore itself (restore_from, a carry's snapshot) is not input either.
 / .
@@ -39,6 +40,12 @@
 
 / The rows the job's publish carried to the transport during this run.
 .qetl.job.stream.once.rows:0
+
+/ 1b while a one-unit run is starting its job. `start` then leaves the day marker of a job that
+/ restores from its output (bars, rolling) where it was (#3153): the run replays the days it was
+/ down across into its windows but never runs the timer that publishes them, so marking today
+/ would make the next real start skip those days, and their windows would never be published.
+.qetl.job.stream.once.active:0b
 
 / What the run is, for the timeout and the batch wrapper: the context, the deadline, and whether
 / a unit has run. One run per process, so one global.
@@ -154,7 +161,9 @@
     `.qetl.job.stream.once.state set `ctx`seen`deadline`timeout!(ctx;0b;.z.p+timeout;timeout);
     .qetl.log.ch.info[`lifecycle;"once: running one unit";`job`kind`unit!(job;kind;.qetl.once.kinds[kind]`unit)];
     t:.qetl.job.stream.once.transport[job;tr;kind];
+    `.qetl.job.stream.once.active set 1b;
     r:.[{[job;t] .qetl.job.stream.start[job;t]; (1b;::)};(job;t);{[e] (0b;e)}];
+    `.qetl.job.stream.once.active set 0b;
     if[not first r; :.qetl.once.conclude[ctx;`failed;"start failed: ",last r;0;0;""]];
     if[kind~`subscriber;
         tr[`timer][`$string[job],"_once_wait";0D00:00:01;{[job;unused] .qetl.job.stream.once.expire[job;unused]}[job]];

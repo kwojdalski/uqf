@@ -128,3 +128,15 @@
     .qetl.cfg.set_layers[()!();()!();(enlist `n)!enlist "thre"];
     .qetl.cfg.get_long[`n;3j];
     .qunit.assertThrows[.qetl.cfg.require_valid;::;"worker config invalid (1 problem(s)): setting n (UQF_N) is not an integer: thre";"refusing to start beats starting with the default silently substituted"]};
+
+/ #3152: "J"$"0W" is 0W, not null, so an infinity read as a real setting -
+/ UQF_RETRY_MAX_ATTEMPTS=0W meant retry forever.
+.qt.qetl.cfg.test_an_infinite_long_is_malformed:{[t]
+    / PeachQ reads "0W" as null (not an integer), KDB-X as 0W (not finite): refused either way.
+    / The largest long's spelling is 0W on both.
+    .qetl.cfg.set_layers[()!();()!();`a`b`c!("0W";"-0W";"9223372036854775807")];
+    .qunit.assertEquals[.qetl.cfg.get_long[;3j] each `a`b`c;3 3 3j;"an infinity is not a count: the default is returned"];
+    e:@[.qetl.cfg.require_valid;::;{[e] ssr[e;"not an integer";"not a finite integer"]}];
+    .qunit.assertEquals[e;
+        "worker config invalid (3 problem(s)): setting a (UQF_A) is not a finite integer: 0W; setting b (UQF_B) is not a finite integer: -0W; setting c (UQF_C) is not a finite integer: 9223372036854775807";
+        "and the start is refused, naming each"]};

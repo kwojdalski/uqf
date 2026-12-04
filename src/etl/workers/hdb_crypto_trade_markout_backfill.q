@@ -39,11 +39,10 @@
 / @eg .qpipe.job.hdb_crypto_trade_markout_backfill.facts[0#.qetl.plant.shape `crypto_trade_markout]  ->  (enlist `span)!enlist "empty window"
 .qpipe.job.hdb_crypto_trade_markout_backfill.facts:{[batch]
     if[0=count batch; :(enlist `span)!enlist "empty window"];
-    tot:batch[`kind]=`total;
     `trades`horizons`unpriced`clock_mismatch`unknown_side`config_id`status_counts!(count distinct flip batch`venue`fill_id;count distinct batch`horizon;
-        "j"$sum tot & batch[`status]=`unavailable;
-        "j"$sum tot & batch[`status]=`clock_mismatch;
-        "j"$sum tot & batch[`status]=`unknown_side;distinct batch`config_id;.qpipe.transform.config_markout.status_counts batch)}
+        .qpipe.transform.config_markout.executions_with[batch;`unavailable];
+        .qpipe.transform.config_markout.executions_with[batch;`clock_mismatch];
+        .qpipe.transform.config_markout.executions_with[batch;`unknown_side];distinct batch`config_id;.qpipe.transform.config_markout.status_counts batch)}
 
 \d .
 

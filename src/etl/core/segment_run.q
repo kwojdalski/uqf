@@ -427,7 +427,8 @@
     if[0=count batch; :.qetl.job.bounded.no_failures[]];
     bad:`unlabelled`unconfident!(sum null batch`label;sum null batch`confidence);
     names:where 0<bad;
-    dry:@[.qetl.job.bounded.runtime.is_dry_run;::;{[e] 0b}];
+    / unprotected (#3152): a mode that cannot be read fails the check, never defaults to a write
+    dry:.qetl.job.bounded.runtime.is_dry_run[];
     r:$[dry; (1b;::); @[{[b] .qetl.segment.pin_models distinct b`model_id; .qetl.snapshot.require_pinned (distinct b`config_id),distinct b`model_id; (1b;::)};batch;{[e] (0b;e)}]];
     pinned:$[first r; .qetl.job.bounded.no_failures[]; ([] check:enlist `snapshot_unpinned; status:enlist `fail; detail:enlist last r)];
     $[0=count names; pinned;

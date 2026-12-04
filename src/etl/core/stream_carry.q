@@ -35,6 +35,9 @@
 / .
 / What a recording holds is capped (`cap` rows, default 100000), because a
 / log with no snapshot - an empty book yesterday - is recorded to its end.
+/ Only the batches of the tables the state folds are recorded - the carry's
+/ `inputs`, every subscribed table when it names none (#3153): a book's market
+/ data marks its fills but never changes it, and recorded it filled the cap.
 / A snapshot that arrives after the cap was hit is logged as an error: the
 / rows dropped are missing from the restored state, and that is never silent.
 
@@ -64,7 +67,11 @@
     if[not -11h=type c`state; 'who,"'s state must be the name of a variable in the job's namespace"];
     if[not (c`table) in (),decl`outputs; 'who,"'s table ",string[c`table]," must be one the job publishes"];
     if[not replays; 'who," needs replay 1b - the snapshot is read back by a replay"];
-    .qetl.declared.refuse_unknown[who;"a carry";c;`state`table`cap];
+    .qetl.declared.refuse_unknown[who;"a carry";c;`state`table`cap`inputs];
+    if[`inputs in key c;
+        if[not $[11h=abs type c`inputs; 0<count c`inputs; 0b]; 'who,"'s inputs must be a symbol list: the tables whose batches change ",string[c`state]];
+        if[count stray:((),c`inputs) except (),decl`subscribe_to;
+            'who,"'s inputs names ",(", " sv string stray),", which the job does not subscribe to"]];
     if[$[`cap in key c; not (-7h=type c`cap) and 0<c`cap; 0b]; 'who,"'s cap must be a positive long, the rows a replay may hold"];
     / as `state` is checked: a name that is not there fails every end of day's snapshot (#2859)
     if[not (c`state) in key decl`ns; 'who,"'s state names ",string[c`state],", which ",string[decl`ns]," does not define"];
@@ -97,8 +104,22 @@
         :()];
     h[t;x];
     if[(`time in cols x) and count x; .qetl.job.stream.carried_to[job]:max (.qetl.job.stream.carried_to job;max x`time)];
-    if[.qetl.job.stream.replaying; .qetl.job.stream.record[job;t;x]];
+    / only a table the carried state folds: another one's rows are already applied, and
+    / recorded they spent the cap the state's own batches need (#3153)
+    if[.qetl.job.stream.replaying and t in .qetl.job.stream.carry_inputs[job;t]; .qetl.job.stream.record[job;t;x]];
     }
+
+/ The tables whose batches change a job's carried state (#3153): its carry's
+/ `inputs`, or when it declares none every table but the snapshot's. A replay
+/ records only their batches for the snapshot to re-apply, and a catch-up reads
+/ only their logs (and the snapshot's) of the days the job missed.
+/ @param job the job's name
+/ @param tbls the tables in question
+/ @return those of tbls the carried state folds
+/ @eg .qetl.job.stream.carry_inputs[`posbook;`executions`market_data]  ->  ,`executions
+.qetl.job.stream.carry_inputs:{[job;tbls]
+    c:.qetl.job.stream.def[job]`carry;
+    $[`inputs in key c; ((),tbls) inter (),c`inputs; ((),tbls) except c`table]}
 
 / Private: how many rows a job's carry may hold during a replay.
 / @private
