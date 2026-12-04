@@ -261,3 +261,21 @@
     .qunit.assertEquals[.qpipe.transform.vol_measure.model_params[`garch;fit];`step`params!(0D00:00:01;fit);"the step it shares, and the fit under params"];
     odd:`step`params!(0D00:00:01;1f);
     .qunit.assertEquals[.qpipe.transform.vol_measure.model_params[`garch;odd];`step`params!(0D00:00:01;odd);"a fit holding params is nested, not merged"]};
+
+/ --- an output table shared with another job (#3153) ------------------------
+
+/ #3153 STREAM-2: vol_measure and vol_measure_trades publish onto one table, and
+/ each read the other's rows - echoed by the plant - as its own publication: the
+/ other's grid point advanced its last_as_of, so it skipped that point entirely.
+/ Each reads back only the rows its `owns` names (feed `book or `trade).
+.qt.qpipe.job.vol_measure.test_a_row_of_a_job_sharing_the_output_does_not_spend_this_ones_grid_point:{[t]
+    .qetl.job.stream.reset `vol_measure;
+    at:2026.09.17D10:00:30;
+    row:{[at;f] ([] time:enlist at; sym:`BTCUSD; venue:`xsim; window:0D00:00:30; as_of:at; measure:`rv; val:1f; model_id:`; feed:f)}[at];
+    .qpipe.job.vol_measure.on_batch[`vol_measure;row `trade];
+    other:.qpipe.job.vol_measure.last_as_of;
+    .qpipe.job.vol_measure.on_batch[`vol_measure;row `book];
+    own:.qpipe.job.vol_measure.last_as_of;
+    .qetl.job.stream.reset `vol_measure;
+    .qunit.assertTrue[null other;"the trades job's row leaves the grid point unspent"];
+    .qunit.assertEquals[own;at;"its own row spends it"]};
