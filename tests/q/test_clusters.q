@@ -113,8 +113,28 @@
     / the boundaries: 0.8 is kept to be informed, 0.5 is not yet fast_reverting
     .qunit.assertEquals[label 1 5 4f;`informed;"exactly 0.8 of the peak is informed"];
     .qunit.assertEquals[label 1 4 2f;`mixed;"exactly 0.5 is not fast_reverting"];
-    .qunit.assertEquals[label 0.5 0.4 0.3;`mixed;"exactly the floor is not noise"];
-    .qunit.assertEquals[label 0.49 0.4 0.3;`noise;"and below it is"]};
+    / #3145: noise is "no horizon moves MORE than the floor", so a peak exactly at it is noise
+    .qunit.assertEquals[label 0.5 0.4 0.3;`noise;"exactly the floor is noise"];
+    .qunit.assertEquals[label 0.51 0.4 0.3;`mixed;"and above it is not"]};
+
+.qt.qf.exec.markout_curve.test_a_flat_curve_is_noise_not_fast_reverting:{[t]
+    / #3145: a flat zero curve has a null retain, which compared below revert_max and was called fast_reverting
+    .qunit.assertEquals[.qf.exec.curve_label[0f;0.8;0.5;1 5 30;0 0 0f];`noise;"a curve that never moves is noise, even with a zero floor"];
+    .qunit.assertTrue[null (.qf.exec.curve_shape[1 5 30;0 0 0f])`retain;"its retain is null"]};
+
+.qt.qf.exec.markout_curve.test_a_pre_trade_horizon_does_not_set_the_peak:{[t]
+    / #3145: the move before the trade is not one the trade earned or gave back
+    s:.qf.exec.curve_shape[-0.5 1 5 30;3 1 1 1f];
+    .qunit.assertEquals[s`peak;1f;"the peak is over the horizons at or after the trade"];
+    .qunit.assertEquals[s`peak_at;1f;"and occurs at one of them"];
+    .qunit.assertEquals[.qf.exec.curve_label[0.5;0.8;0.5;-0.5 1 5 30;3 1 1 1f];`informed;"labelled as the same curve without the pre-trade horizon"];
+    .qunit.assertEquals[.qf.exec.curve_shape[(neg 0D00:00:01),0D00:00:01 0D00:00:05;3 1 1f]`peak;1f;"timespan horizons too"];
+    .qunit.assertThrows[{[x] .qf.exec.curve_shape[x;3 1f]};-2 -1;"curve_shape: no horizon is at or after the trade*";"a curve entirely before the trade"]};
+
+.qt.qf.exec.markout_curve.test_horizons_that_do_not_ascend_are_refused:{[t]
+    .qunit.assertThrows[{[x] .qf.exec.curve_shape[x;1 2 3f]};30 5 1;"curve_shape: horizons must be strictly ascending*";"descending"];
+    .qunit.assertThrows[{[x] .qf.exec.curve_shape[x;1 2 3f]};1 5 5;"curve_shape: horizons must be strictly ascending*";"a repeated horizon"];
+    .qunit.assertEquals[(.qf.exec.curve_shape[enlist 5;enlist 2f])`retain;1f;"one horizon is ascending"]};
 
 .qt.qf.exec.markout_curve.test_a_rule_that_would_overlap_is_refused:{[t]
     .qunit.assertThrows[.qf.exec.curve_label[0.5;0.4;0.6;1 5 30];1 2 3f;"curve_label: revert_max 0.6 exceeds retain_min 0.4";"a curve could be both"];

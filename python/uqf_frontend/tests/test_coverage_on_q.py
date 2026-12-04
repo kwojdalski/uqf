@@ -45,7 +45,8 @@ setenv[`UQF_STATUS_DIR;"{status}"];
 / The ledger a worker would have persisted: the 13th and the 14th, v1.
 row:{{[f;t] ([] dataset:enlist `trades; partition:enlist `; source_version:enlist `v1;
     range_from:enlist f; range_to:enlist t; rows_published:enlist 1;
-    recorded_at:enlist 2026.09.01D00:00; superseded_at:enlist 0Wp; run_id:enlist 0Ng)}};
+    recorded_at:enlist 2026.09.01D00:00; superseded_at:enlist 0Wp; run_id:enlist 0Ng;
+    touched:enlist `date$())}};
 .qetl.job.bounded.state.durable_set[.qetl.coverage.ledger_path[];
     row[2026.09.13D00:00;2026.09.14D00:00],row[2026.09.14D00:00;2026.09.15D00:00]];
 """
