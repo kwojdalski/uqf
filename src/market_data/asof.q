@@ -17,6 +17,37 @@
 
 \d .
 
+/ The oldest a reference row may be and still set a reference price: one
+/ policy for every job that prices against the market - crypto_markout's
+/ markouts and posbook's crypto marks (#886) - and for the .qf markout and
+/ cross-reference primitives (markout_at_horizons, cross_ref_price_at and the
+/ cross markouts, #3145), which read it when called. Five seconds, superbook's
+/ expiry window for FX. Defined here, beside the as-of rule, because pricing
+/ and execution read it and must not depend on microstructure.
+.qf.mkt.reference_max_age:0D00:00:05
+
+/ Private: refuse a max_age that is not a non-negative timespan atom (0Nn or
+/ 0Wn for no limit).
+/ @param who the caller's name, for the refusal
+/ @param max_age the oldest a reference may be
+/ @throws error naming who when max_age is not a timespan atom, or is negative
+/ @private
+.qf.mkt.require_max_age:{[who;max_age]
+    if[not -16h=type max_age; '(string who),": max_age must be a timespan, e.g. 0D00:00:05 (0Wn for no limit), got type ",string type max_age];
+    if[(not null max_age) and max_age<0D; '(string who),": max_age must not be negative"];
+    }
+
+/ Private: is a reference read at ref_time young enough to price an instant
+/ at event_time? Null ref_time (no reference) is not; a null max_age is no
+/ limit.
+/ @param ref_time when each reference row was stamped
+/ @param event_time the instant each is read at
+/ @param max_age the oldest a reference may be
+/ @return a boolean per row
+/ @private
+.qf.mkt.fresh:{[ref_time;event_time;max_age]
+    (not null ref_time) and $[null max_age; 1b; (event_time-ref_time)<=max_age]}
+
 / The two columns a lookup adds after the attached ones.
 .qf.mkt.result_cols:`staleness`status
 

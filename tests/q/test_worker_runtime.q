@@ -261,6 +261,21 @@
         (7;1;.qt.qetl.job.bounded.runtime.d[2]);
         "rows, one coverage row, and a cursor at the window's end"]};
 
+/ #3150: a checkpoint that failed after coverage was staged failed the window,
+/ and the run said a re-run would retry it - but the window was covered, so
+/ the re-run was idle. The window is complete; the failed checkpoint is noted.
+.qt.qetl.job.bounded.runtime.test_a_failed_checkpoint_after_coverage_does_not_fail_the_window:{[t]
+    spec:`source_version`range_from`range_to!(`v1;.qt.qetl.job.bounded.runtime.d[1];.qt.qetl.job.bounded.runtime.d[2]);
+    saved:.qetl.job.bounded.state.save_checkpoint;
+    .qetl.job.bounded.state.save_checkpoint:{[w;s;c] '"No space left on device"};
+    r:@[.qetl.job.bounded.runtime.finish_window .;
+        (`ckptworker;`markouts;`;spec;.qt.qetl.job.bounded.runtime.d[1];.qt.qetl.job.bounded.runtime.d[2];{7});
+        {[e] e}];
+    .qetl.job.bounded.state.save_checkpoint:saved;
+    .qunit.assertEquals[99h;type r;"finish_window returns, it does not throw"];
+    .qunit.assertEquals[(r`rows_published;first r`covered;r`checkpointed);(7;`done;(`failed;`write_checkpoint;"No space left on device"));
+        "rows and coverage done, and the checkpoint reported as not written"]};
+
 / --- coverage skipping -------------------------------------------
 
 .qt.qetl.job.bounded.runtime.test_an_uncovered_window_needs_fetching:{[t]

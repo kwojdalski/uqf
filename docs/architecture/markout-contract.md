@@ -181,7 +181,7 @@ what it had. `tests/q/test_markout_schema.q` checks exactly this.
 
   | #   | Column          | Type        | Meaning                                                                                                         |
   | -:  | ---             | ---         | ---                                                                                                             |
-  |   1 | `time`          | `timestamp` | the plant's stamp; a backfill writes `source_time + max horizons`                                               |
+  |   1 | `time`          | `timestamp` | the plant's stamp; a backfill writes `source_time + max(0, furthest horizon)`                                   |
   |   2 | `source_time`   | `timestamp` | the execution's time, on its clock                                                                              |
   |   3 | `clock`         | `symbol`    | `venue` or `receipt`; the execution's, and so every reference's                                                 |
   |   4 | `venue`         | `symbol`    | identity, with `fill_id`                                                                                        |
@@ -313,7 +313,21 @@ exist. A resolution may also carry `routes`, `route_invert` and `route_unit`
 each is priced in. The core prices every route, converts a route in another
 quote currency to the instrument's own through the report currency, and takes
 the best bid and best ask across the routes that have one. `legs` is then the
-union of every route's syms. The crypto domain uses both (`cross_quote`,
+union of every route's syms. So that a route going quiet, or a missing rate,
+never reads as a market move (#3144):
+
+- a route that quotes but cannot be converted - no rate for its unit, or for the
+  instrument's quote currency - leaves the reference at that instant null
+  (`unavailable`, or `clock_mismatch` when the rate exists only on another
+  clock); it is never dropped so the other routes re-price the instrument;
+- the horizon is priced over the routes that priced the execution, and only
+  those: one of them with no book or no rate at the horizon leaves the horizon
+  null, and a route that starts quoting after the execution does not join it.
+  Where no route priced the execution, the horizon is priced over the routes
+  that have a book then.
+
+Best bid and best ask are taken independently, so the synthetic book can be
+crossed; its mid is used as it is. The crypto domain uses both (`cross_quote`,
 `cross_listed`, `quote_group`; see [markouts](../services/markouts.md)).
 
 **For conversion** the resolver gives the rate's leg, a `market_data` sym, and
@@ -332,6 +346,9 @@ which books exist, which is what lets readiness and scoring agree.
 book per source at or before the instant; the best bid and ask across sources no
 older than `max_age`; each leg oriented by `invert`, then chained; the mid of
 the chain. A single leg with no inversion is the plain best mid across sources.
+A leg whose bid, ask or mid is present but not positive and finite - a vendor's
+empty side written as `0`, a `-1` sentinel - is a leg with no book, and so is a
+conversion book with such a side: it sets no reference and no rate (#3143).
 
 A reference variant's price is its combine's declared `mid` (#3004). Where that
 is the midpoint of bid and ask (`best`), the chain is the midpoint of the
@@ -363,11 +380,17 @@ references](#reading-references) and [Readiness](#readiness)).
   | Status           | Meaning                                                                                                                               |
   | ---              | ---                                                                                                                                   |
   | `ok`             | priced and converted                                                                                                                  |
-  | `unavailable`    | a leg has no book within `max_age` at the execution or the horizon, or the domain marked it unpriced. `move` and the amounts are null |
+  | `unavailable`    | a leg has no book within `max_age` at the instant the row needs, or the domain marked it unpriced. `move` and the amounts are null    |
   | `clock_mismatch` | a leg's only book within `max_age` is on another clock than the execution's. Unpriced, like `unavailable`, but naming the cause       |
   | `no_rate`        | priced, but no conversion rate. `move`, `quote_amount` and the domain measures are kept; `report_amount` is null                      |
   | `reconciled`     | FX `residual` rows only: the residual is within `tolerance`                                                                           |
   | `unreconciled`   | FX `residual` rows only: the residual is outside `tolerance`                                                                          |
+
+The instant a row needs is its component's: the `execution` row reads the
+reference at the execution, and the `total` row, `side * (ref_t1 - price)`,
+reads it at the horizon only, so a fill before the first book is a priced
+markout with an `unavailable` execution row (#3143). A domain's attributed rows
+take the `total` row's cause.
 
 When more than one applies, the first in the order `unavailable`,
 `clock_mismatch`, `no_rate`, `ok` wins. A residual row takes `reconciled` or
@@ -385,9 +408,12 @@ row count alone.
 
 ### Wide statuses
 
-A wide row adds `partial`: the markout is priced but a component is not. Its
-statuses are `ok`, `partial`, `unavailable` and `unreconciled`, plus
-`clock_mismatch` and `no_rate` under the same precedence.
+FX's wide row (`fx_markout_outputs.wide`) adds `partial`: the markout is priced
+but a component is not. Its statuses are `ok`, `partial`, `unavailable` and
+`unreconciled`, plus `clock_mismatch` and `no_rate` under the same precedence.
+The generic wide layout (`markout_layouts.wide`, used by crypto and equity)
+carries the `total` row's status as it is, with each component's own status in
+its prefixed column (`execution_status`); it does not compute `partial` (#3143).
 
 ### Exclusion reasons
 
@@ -396,17 +422,24 @@ exclusions. A bounded run does not count them yet: its facts are computed from
 the rows it produced, and an exclusion produces none, so an HDB markout twin's
 `executions` fact is the executions it scored, not those it read (#3147).
 
-  | Reason        | Meaning                                  |
-  | ------------- | ---------------------------------------- |
-  | `no_route`    | the resolver cannot price the instrument |
-  | `no_identity` | `venue` is null or `fill_id` is empty    |
-  | `no_time`     | `source_time` is null                    |
-  | `bad_side`    | `side` is not `1` or `-1`                |
-  | `bad_price`   | `price` is not positive and finite       |
-  | `no_clock`    | `clock` is null or `unknown`             |
+  | Reason        | Meaning                                                       |
+  | ------------- | ----------------------------------------                      |
+  | `no_route`    | the resolver cannot price the instrument                      |
+  | `no_identity` | `venue` is null, or `fill_id` is not a non-empty string       |
+  | `no_time`     | `source_time` is null                                         |
+  | `bad_side`    | `side` is not `1` or `-1`                                     |
+  | `bad_price`   | `price` is not positive and finite                            |
+  | `bad_size`    | `size` is zero, negative or infinite: `side` carries the sign |
+  | `no_clock`    | `clock` is null or `unknown`                                  |
 
-`bad_size` (a null `size`) is off by default, so FX keeps scoring a null size as
-it always has; `markout_core.exclude_bad_size` turns it on.
+A null `size` is `bad_size` only when `markout_core.exclude_bad_size` is on; it
+is off by default, so FX keeps scoring a null size as it always has.
+
+Identity is (`venue`, `fill_id`), and the **last delivery decides**: the core
+keeps the last delivery of each identity first and only then excludes, so a
+venue's correction the core refuses excludes the identity rather than letting
+the delivery it replaced be scored, and the identity is counted once, for that
+last delivery's reason (#3143).
 
 ## Spec keys
 
@@ -420,7 +453,7 @@ declares is refused (`markout_core.refuse_undeclared`), so a misspelled
   | `horizons`     | core   | a non-empty list of timespans, none null, all distinct; signed                                                                                                                                                                                                                                          | none: a job declares it                                                      |
   | `max_age`      | core   | a positive timespan; `0Wn` means however old                                                                                                                                                                                                                                                            | `.qf.mkt.reference_max_age`, 5s                                              |
   | `report_ccy`   | core   | a non-null symbol                                                                                                                                                                                                                                                                                       | none                                                                         |
-  | `rates`        | core   | a dictionary from quote currency to rate source. A rate source is either `` `source`sym `` (two non-null symbols) or `` `fixed `` (a positive, finite float). A quote currency equal to `report_ccy` needs no entry. Each `sym` must be accepted by the resolver's conversion                           | empty                                                                        |
+  | `rates`        | core   | a dictionary from quote currency to rate source. A rate source is either `` `source`sym `` (two non-null symbols) or `` `fixed `` (a positive, finite float). `report_ccy` itself takes no entry (its rate is 1; an entry is refused). Each `sym` must be accepted by the resolver's conversion         | empty                                                                        |
   | `rate_timing`  | core   | `` `execution `` or `` `horizon ``                                                                                                                                                                                                                                                                      | none                                                                         |
   | `convention`   | FX     | a `.qf.mkt` attribution convention with `version`, `currencies`, `direct` and `exceptions`                                                                                                                                                                                                              | `.qf.mkt.attribution_convention`                                             |
   | `cross_quote`  | crypto | optional: a dictionary from venue to that venue's stable quote currency, which prices a BASE-QUOTE fill whose quote is not the stable as BASE-Q over QUOTE-Q (#3052). Needs `cross_listed`                                                                                                              | not stated: single pair                                                      |
@@ -434,7 +467,9 @@ existed keeps its `config_id`.
 
 A quote currency with no entry in `rates` is not a spec error. It is `no_rate`
 for that execution, so a new quote currency is visible in the data instead of
-stopping the job.
+stopping the job. For a routed instrument whose reference needs that rate to
+convert a route, the reference itself cannot be built while the route quotes, so
+the row is `unavailable` (see [Resolver contract](#resolver-contract)).
 
 ## Reading references
 
@@ -472,9 +507,12 @@ two cases:
 The readiness legs of the [resolver contract](#resolver-contract) feed the
 `ready` stage of a bounded worker, which judges the whole window between fetch
 and transform. It refuses a window that has executions but no `market_data` for
-those legs over `[window start - lookback, window end + furthest horizon)`, and
-a window whose end plus the furthest horizon lies beyond what `market_data`
-holds: the reference's `complete_through`
+those legs over `[window start - lookback, window end + furthest horizon)`; a
+window whose `market_data` holds a book of none of its executions' instrument
+legs (only a conversion book, say); a window missing the declared book of a
+conversion pair, on each clock its executions are on, since a rate is read on
+the execution's own clock (#3143); and a window whose end plus the furthest
+horizon lies beyond what `market_data` holds: the reference's `complete_through`
 ([`pipeline-declarations.md`](../reference/pipeline-declarations.md#source-----qetlsourcedefine))
 or the HDB's latest `market_data` time. An HDB twin's `complete_through` also
 stops at its primary input's newest row (the market's executions, or the public

@@ -71,6 +71,8 @@
 / currency through the report currency (rate of its unit over rate of the quote currency,
 / each the spec's own - fixed, or a live book); and the reference is the best bid and best
 / ask across the routes that have one: a route with no book simply does not set the price.
+/ The horizon is priced over the routes that priced the execution, and a route that quotes
+/ but cannot be converted voids the instant (markout_routes.q, #3144).
 / Without these columns the one route is legs, exactly as before.
 / .
 / THE RESULT. One long table, one row per (execution, horizon, component), with
@@ -301,6 +303,8 @@
             '"markout_core: ",string[rf],": stale ",string[var_stale]," is longer than the spec's max_age ",string[spec`max_age]," - the job reads no book older than the spec's limit, so raise the spec's max_age or lower the variant's stale"]];
     rt:spec`rates;
     if[not (99h=type rt) and (11h=type key rt) or 0=count rt; '"markout_core: rates must be a dictionary from quote currency to rate source"];
+    / the reporting currency is worth 1 of itself: an entry for it would be ignored, so it is refused (#3143)
+    if[spec[`report_ccy] in key rt; '"markout_core: rates must not hold the reporting currency ",string[spec`report_ccy],": its rate is 1 - check report_ccy"];
     kinds:.qpipe.transform.markout_core.rate_kind each value rt;
     bad:where null kinds;
     if[count bad; '"markout_core: rates[",string[(key rt) first bad],"] must be `source`sym or a positive, finite float"];
@@ -369,13 +373,15 @@
 / What a window still lacks before it can be scored, for a source's `ready` hook
 / (#1927): a list of strings, () when ready.
 / .
-/ A route leg with no book is a legitimate `unavailable row, so the route legs are
-/ held to the existing rule only: scoreable executions and NO books at all is
-/ unmet. A conversion pair is held to more. With no book of the declared source
-/ for the pair, every row quoted in that currency would be `no_rate, and a
-/ window claimed as covered would keep them for good; so each rate book the
-/ window needs must exist (open question 11: the gate asks for the book, not that
-/ it reaches the horizon).
+/ A route leg with no book is a legitimate `unavailable row, so one leg is not
+/ held to anything: but a window whose books hold NONE of its executions'
+/ instrument legs (only a conversion book, say) is unmet (#3143). A conversion
+/ pair is held to more. With no book of the declared source for the pair, every
+/ row quoted in that currency would be `no_rate, and a window claimed as covered
+/ would keep them for good; so each rate book the window needs must exist - on
+/ every clock its executions are on, when rate_same_clock, since a book on
+/ another clock sets no rate (open question 11: the gate asks for the book, not
+/ that it reaches the horizon).
 / @param domain the domain dictionary
 / @param spec the spec
 / @param exe the window's executions
@@ -384,21 +390,31 @@
 / @eg .qpipe.transform.markout_core.unmet[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec;0#.qpipe.transform.markout_core.executions_in;0#.qpipe.transform.markout_core.market_data_in]  ->  ()
 .qpipe.transform.markout_core.unmet:{[domain;spec;exe;md]
     spec:.qpipe.transform.markout_core.validate[domain;spec];
-    exe:exe where null .qpipe.transform.markout_core.why[domain;spec;exe];
+    exe:.qpipe.transform.markout_core.scoreable[domain;spec;exe];
     if[0=count exe; :()];
     legs:distinct raze .qpipe.transform.markout_core.legs_of[domain;spec;exe];
-    if[0=count md; :enlist "market_data holds no books for the ",string[count legs]," pair(s) the window's ",string[count exe]," execution(s) are scored against"];
+    nomd:enlist "market_data holds no books for the ",string[count legs]," pair(s) the window's ",string[count exe]," execution(s) are scored against";
+    if[0=count md; :nomd];
+    r:.qpipe.transform.markout_routes.resolution_rows[domain;spec;exe];
+    inst:`symbol$distinct raze r`legs;
+    if[not any md[`sym] in inst; :enlist "market_data holds no book for any of the ",string[count inst]," instrument leg(s) the window's ",string[count exe]," execution(s) are priced from"];
     cp:.qpipe.transform.markout_core.conversion_pairs[domain;spec;exe];
     if[0=count cp; :()];
-    held:{[md;src;sy] any (md[`source]=src) and md[`sym]=sy}[md]'[cp`source;cp`sym];
-    gone:cp where not held;
-    {[g] "market_data holds no book of ",string[g`source]," for conversion pair ",string[g`sym]," (the rate of ",string[g`quote_ccy],")"} each gone}
+    / the clocks each pair must be held on: those of the executions that need its rate, or any clock
+    needs:.qpipe.transform.markout_routes.needed_quotes r;
+    clk:{[exe;needs;q] $[.qpipe.transform.markout_core.rate_same_clock; distinct (exe`clock) where q in/: needs; enlist `]}[exe;needs] each cp`quote_ccy;
+    gone:raze {[md;g;cs]
+        held:{[md;g;c] any (md[`source]=g`source) and (md[`sym]=g`sym) and $[null c; count[md]#1b; md[`clock]=c]}[md;g] each cs;
+        {[g;c] "market_data holds no book of ",string[g`source]," for conversion pair ",string[g`sym]," (the rate of ",string[g`quote_ccy],")",$[null c; ""; " on the ",string[c]," clock"]}[g] each cs where not held}[md]'[cp;clk];
+    gone}
 
 / ------------------------------------------------------------- SCORING
 
 / Why each execution cannot be scored, or null where it can: no route (the
-/ resolver cannot price it), no identity, no time, no clock, a side other than
-/ 1 or -1, a price that is not positive and finite, and optionally a null size.
+/ resolver cannot price it), no identity (a null venue, or a fill_id that is not a
+/ non-empty string), no time, no clock, a side other than 1 or -1, a price that is
+/ not positive and finite, a size that is zero, negative or infinite (the side
+/ carries the sign), and optionally a null size.
 / @param domain the domain dictionary
 / @param spec the validated spec
 / @param exe executions
@@ -410,17 +426,30 @@
     / the reasons, last to first, so the earliest that applies is the one left
     masks:(
         (`no_route; not routable);
-        (`no_identity; (0=count each exe`fill_id) or null exe`venue);
+        (`no_identity; (not 10h=type each exe`fill_id) or (0=count each exe`fill_id) or null exe`venue);
         (`no_time; null exe`source_time);
         (`no_clock; not (exe`clock) in .qpipe.transform.markout_core.clocks);
         (`bad_side; not (exe`side) in 1 -1);
         (`bad_price; not (exe[`price]>0f) and exe[`price]<0w);
-        (`bad_size; .qpipe.transform.markout_core.exclude_bad_size and null exe`size));
+        (`bad_size; .qpipe.transform.markout_core.not_price[exe`size] or .qpipe.transform.markout_core.exclude_bad_size and null exe`size));
     f:{[why;m] @[why;where m 1;:;m 0]};
     f/[n#`;reverse masks]}
 
+/ The executions scoring keeps: the LAST delivery of each identity, and only when that delivery can be scored. Dedup
+/ comes first (#3143): a venue's correction that is refused excludes the identity, it never lets the delivery it
+/ replaced be scored. What a domain reads to pick the same deliveries the core scored (crypto's fees).
+/ @param domain the domain dictionary
+/ @param spec the validated spec
+/ @param exe executions
+/ @return executions, one per scored identity, in the order their last deliveries arrived
+/ @eg count .qpipe.transform.markout_core.scoreable[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec;([] source_time:2#2026.09.17D10:00:00; venue:`a`a; sym:`USDJPY`USDJPY; side:1 1; size:2#1f; price:150 0f; fill_id:(enlist "x";enlist "x"); clock:2#`venue)]  ->  0
+.qpipe.transform.markout_core.scoreable:{[domain;spec;exe]
+    d:.qpipe.transform.markout_core.last_delivery[exe];
+    d where null .qpipe.transform.markout_core.why[domain;spec;d]}
+
 / The executions scoring would exclude, with the reason, so a bounded run can
-/ count them and a live one can log them.
+/ count them and a live one can log them: the last delivery of each identity
+/ that cannot be scored (a superseded delivery is neither scored nor counted).
 / @param domain the domain dictionary
 / @param spec the spec
 / @param exe executions
@@ -428,6 +457,7 @@
 / @eg .qpipe.transform.markout_core.unscoreable[.qpipe.transform.markout_core.fixture_domain;.qpipe.transform.markout_core.fixture_spec;([] source_time:enlist 2026.09.17D10:00:00; venue:`a; sym:`NOPE; side:1; size:1f; price:150f; fill_id:enlist enlist "x"; clock:`venue)]  ->  ([] fill_id:enlist enlist "x"; venue:enlist `a; reason:enlist `no_route)
 .qpipe.transform.markout_core.unscoreable:{[domain;spec;exe]
     spec:.qpipe.transform.markout_core.validate[domain;spec];
+    exe:.qpipe.transform.markout_core.last_delivery[exe];
     w:.qpipe.transform.markout_core.why[domain;spec;exe];
     bad:where not null w;
     ([] fill_id:(exe`fill_id) bad; venue:(exe`venue) bad; reason:w bad)}
@@ -446,13 +476,20 @@
 / ask where the declared mid IS the midpoint of the variant's bid and ask (best, so the chain keeps the midpoint of the
 / chain's synthetic bid and ask), and the oriented declared mid on both sides where it is not (the median, say), so the
 / reference is the mid the variant declared and the leg row reports - 1%mid on an inverted leg.
+/ .
+/ A price that is not positive and finite is not a quote (#3143): a vendor's empty side written as 0, or a -1 sentinel,
+/ would otherwise set a mid of half the market and a 1%0 rate. Such a leg is priced as one with no book.
 / @param syms the leg per row, null where the route has no such leg
 / @param inverted whether the route inverts that leg, per row
 / @param r the variant's price per row: table bid, ask, mid
 / @return table bid, ask (oriented), cbid, cask (what the chain multiplies) and mid (the leg's own, un-oriented)
 / @eg .qpipe.transform.markout_core.orient[enlist `EURUSD;enlist 1b;([] bid:enlist 1.25; ask:enlist 1.5; mid:enlist 1.375)]`bid  ->  enlist 0.6666666666666666
+/ @eg .qpipe.transform.markout_core.orient[enlist `EURUSD;enlist 0b;([] bid:enlist 0f; ask:enlist 1.5; mid:enlist 0.75)]`mid  ->  enlist 0n
 .qpipe.transform.markout_core.orient:{[syms;inverted;r]
     live:not null syms;
+    / a side or mid that is present but not a price voids the leg's book: every one of its prices is null
+    bad:live & .qpipe.transform.markout_core.not_price[r`bid] or .qpipe.transform.markout_core.not_price[r`ask] or .qpipe.transform.markout_core.not_price[r`mid];
+    r:update bid:?[bad;0n;bid], ask:?[bad;0n;ask], mid:?[bad;0n;mid] from r;
     ob:?[live;?[inverted;1f%r`ask;r`bid];1f];
     oa:?[live;?[inverted;1f%r`bid;r`ask];1f];
     / the declared mid, oriented; where it is not the midpoint of the variant's own bid and ask both chain sides are it
@@ -460,6 +497,12 @@
     midpoint:0.5*((r`bid)+r`ask);
     declared:live & not (r`mid)=midpoint;
     ([] bid:ob; ask:oa; cbid:?[declared;om;ob]; cask:?[declared;om;oa]; mid:?[live;r`mid;0n])}
+
+/ Whether each value is present but not a price - zero, negative or infinite. A null is absent, not this.
+/ @param x floats
+/ @return a boolean per value
+/ @eg .qpipe.transform.markout_core.not_price[0 -1 0w 0n 1.5]  ->  11100b
+.qpipe.transform.markout_core.not_price:{[x] (not null x) & not (x>0f) & x<0w}
 
 / The mid of a chain of oriented legs: half the sum of the products of their chain sides, cbid and cask where a leg has
 / them (orient: a variant whose mid is not the midpoint of its bid and ask is chained at that mid), else bid and ask.
@@ -492,59 +535,6 @@
         r:pr[syms;times;clk];
         `same`any!(.qpipe.transform.markout_core.orient[syms;flips;r`same];.qpipe.transform.markout_core.orient[syms;flips;r`any])}[pr;lg;times;clk] each til count lg`legs;
     `same`any!(per[;`same];per[;`any])}
-
-/ Private: apply one patch - the rows, rates, sources, syms and times a group
-/ of rows found - to the rate columns.
-/ @private
-.qpipe.transform.markout_core.patch:{[b;p]
-    ix:p 0;
-    `rate`rate_source`rate_sym`rate_time!(@[b`rate;ix;:;p 1];@[b`rate_source;ix;:;p 2];@[b`rate_sym;ix;:;p 3];@[b`rate_time;ix;:;p 4])}
-
-/ Private: the patches for the rows whose quote currency is c: a declared fixed
-/ rate is one patch; a market rate is one per clock group, from the mid of the
-/ oriented conversion book of the declared source at the group's instants.
-/ @private
-.qpipe.transform.markout_core.rate_patches:{[domain;spec;tob;q;clk;times;c]
-    rt:spec`rates;
-    idx:where q=c;
-    kind:$[c in key rt; .qpipe.transform.markout_core.rate_kind[rt c]; `];
-    k:count idx;
-    if[kind=`fixed; :enlist (idx;k#`float$rt c;k#.qpipe.transform.markout_core.fixed_source;k#`;k#0Np)];
-    if[not kind=`market; :()];
-    cv:domain[`convert][spec;enlist c;spec`report_ccy];
-    if[not first cv`ok; :()];
-    gs:$[.qpipe.transform.markout_core.rate_same_clock; value group clk idx; enlist til k];
-    .qpipe.transform.markout_core.market_patch[spec;tob;((rt c) 0;(rt c) 1;first cv`invert);clk;times;idx] each gs}
-
-/ Private: one clock group's market rate patch.
-/ @private
-.qpipe.transform.markout_core.market_patch:{[spec;tob;def;clk;times;idx;g]
-    src:def 0;
-    sy:def 1;
-    inverted:def 2;
-    ix:idx g;
-    clocks:$[.qpipe.transform.markout_core.rate_same_clock; (count ix)#clk first ix; ()];
-    b:.qetl.reference.book_at[tob;.qpipe.transform.markout_core.rate_max_age[spec];src;sy;times ix;clocks];
-    live:b`live;
-    ob:?[inverted;1f%b`ask;b`bid];
-    oa:?[inverted;1f%b`bid;b`ask];
-    mid:0.5*(ob+oa);
-    (ix where live;mid where live;(sum live)#src;(sum live)#sy;(b`quoted) where live)}
-
-/ Private: the conversion rate of each row at the given instants, with where it
-/ came from. A quote currency equal to the reporting one has rate 1; a declared
-/ fixed rate is itself; a market rate is the mid of the oriented conversion
-/ book of the declared source, on the execution's clock when rate_same_clock.
-/ @private
-.qpipe.transform.markout_core.rates_at:{[domain;spec;tob;q;clk;times]
-    n:count q;
-    b:`rate`rate_source`rate_sym`rate_time!(n#0n;n#`;n#`;n#0Np);
-    own:where q=spec`report_ccy;
-    k:count own;
-    b:.qpipe.transform.markout_core.patch[b;(own;k#1f;k#.qpipe.transform.markout_core.fixed_source;k#`;k#0Np)];
-    us:distinct q where not q=spec`report_ccy;
-    ps:raze .qpipe.transform.markout_core.rate_patches[domain;spec;tob;q;clk;times;] each us;
-    .qpipe.transform.markout_core.patch/[b;ps]}
 
 / Private: one row per (execution, horizon), execution-major: the execution, its
 / resolution, the horizon and the two instants.
@@ -610,7 +600,7 @@
 .qpipe.transform.markout_core.prepare:{[domain;spec;exe;md]
     .qf.util.require_cols[`markout_core;`executions;exe;cols .qpipe.transform.markout_core.executions_in];
     .qf.util.require_cols[`markout_core;`market_data;md;cols .qpipe.transform.markout_core.market_data_in];
-    exe:.qpipe.transform.markout_core.last_delivery[exe where null .qpipe.transform.markout_core.why[domain;spec;exe]];
+    exe:.qpipe.transform.markout_core.scoreable[domain;spec;exe];
     if[0=count exe; :enlist[`exe]!enlist exe];
     fr:.qpipe.transform.markout_core.frame[domain;spec;exe];
     lg:.qpipe.transform.markout_routes.chain_legs[fr];
@@ -618,8 +608,8 @@
     tob:.qetl.mapped.require_arranged[`markout_core;.qetl.mapped.market_order[];md];
     / execution-major, m rows each: the first row of each execution, and each row's execution
     m:(count fr) div count exe; i:m*til count exe; ex:(til count fr) div m;
-    rt:$[spec[`rate_timing]=`execution; .qpipe.transform.markout_routes.expand[ex;] .qpipe.transform.markout_core.rates_at[domain;spec;tob;fr[`quote_ccy] i;fr[`clock] i;fr[`t0] i];
-        .qpipe.transform.markout_core.rates_at[domain;spec;tob;fr`quote_ccy;fr`clock;fr`t1]];
+    rt:$[spec[`rate_timing]=`execution; .qpipe.transform.markout_routes.expand[ex;] .qpipe.transform.markout_rates.rates_at[domain;spec;tob;fr[`quote_ccy] i;fr[`clock] i;fr[`t0] i];
+        .qpipe.transform.markout_rates.rates_at[domain;spec;tob;fr`quote_ccy;fr`clock;fr`t1]];
     `exe`fr`lg`tob`rt!(exe;fr;lg;tob;rt)}
 
 / Private: a prepared calculation scored under one validated spec (one variant), inside calc's checking scope.

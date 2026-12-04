@@ -523,21 +523,29 @@
 
 / Private: cross_ref_price_at for many times, the checks done and the chain
 / resolved by the caller: ONE as-of join per leg over every time, then the
-/ same pricing per time. A time at which some leg has no quote yet is null.
+/ same pricing per time. A time is null when some leg has no quote at or
+/ before it, or only one older than max_age (#3145), or when the synthetic
+/ book at ref_size is not a usable reference: a side empty or not positive,
+/ an infinite price, or crossed (bid above ask, which a crossed leg makes).
 / @private
-.qf.mkt.cross_ref_prices_on_path:{[quotes;cross_sym;path;times;ref_size]
+.qf.mkt.cross_ref_prices_on_path:{[quotes;cross_sym;path;times;ref_size;max_age]
     if[not $[(type ref_size) within -9 -5h; ref_size>0; 0b];
         '"cross_ref_price_at: ref_size must be a positive number, got ",.Q.s1 ref_size];
+    .qf.mkt.require_max_age[`cross_ref_price_at;max_age];
     n:count times;
     rt:([] sym:quotes`sym; time:quotes`time; row:til count quotes);
     rows:{[rt;times;leg] (aj[`sym`time;([] sym:(count times)#leg; time:times);rt])`row}[rt;times;] each path;
-    ok:all not null rows;
+    / a leg whose latest book is older than max_age prices nothing: a day-old
+    / leg would set a confident, wrong cross (#3145)
+    fresh:{[quotes;times;max_age;r] .qf.mkt.fresh[(quotes`time) r;times;max_age]}[quotes;times;max_age;] each rows;
+    ok:all fresh;
     out:n#0n;
     if[any ok;
         i:where ok;
         out[i]:{[quotes;cross_sym;path;ref_size;r]
             books:{[quotes;r] `bid_prices`bid_sizes`ask_prices`ask_sizes#quotes r}[quotes;] each r;
-            first (.qf.mkt.price_leg_books[cross_sym;path;books;enlist ref_size;enlist `mid])`mid
+            b:first .qf.mkt.price_leg_books[cross_sym;path;books;enlist ref_size;`bid`ask`mid];
+            $[(b[`bid]>0f) and (b[`ask]<0w) and b[`bid]<=b`ask; b`mid; 0n]
             }[quotes;cross_sym;path;ref_size;] each flip rows[;i]];
     out}
 
@@ -545,16 +553,32 @@
 / time, the quotes checked and the leg chain found ONCE and one as-of join per
 / leg for all the times, where a call per time re-sorts the quotes, searches
 / the graph and joins each time (#3102 item 28). Identical to calling
-/ cross_ref_price_at per time, null where a leg has no quote yet.
+/ cross_ref_price_at per time, null where it is null. Every leg's book must be
+/ at most .qf.mkt.reference_max_age old, read when called (#3145);
+/ cross_ref_prices_within takes the limit as an argument.
 / @param quotes table `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes, sorted `sym`time xasc
 / @param sym the pair, any format normalize_ccy_pair accepts
 / @param times the instants to price at
 / @param ref_size a positive size in the pair's base currency
-/ @return a float per time, null where a leg has no quote at or before it
+/ @return a float per time, null where a leg has no quote at or before it, or
+/   none within .qf.mkt.reference_max_age, or the synthetic book is crossed or not positive
 / @throws error when ref_size is not a positive number, quotes is unsorted, or no chain connects sym's currencies
 / @eg .qf.mkt.cross_ref_prices_at[quotes;`AUDPLN;t0+0D00:00:01*0 1 2;1]
 .qf.mkt.cross_ref_prices_at:{[quotes;sym;times;ref_size]
-    .qf.mkt.cross_ref_prices_on_path[quotes;.qf.px.normalize_ccy_pair sym;.qf.mkt.cross_path[`cross_book_at;quotes;sym];times,();ref_size]}
+    .qf.mkt.cross_ref_prices_within[quotes;sym;times;ref_size;.qf.mkt.reference_max_age]}
+
+/ cross_ref_prices_at with the staleness limit as an argument: a leg whose
+/ latest book at or before a time is older than max_age leaves that time null.
+/ @param quotes table `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes, sorted `sym`time xasc
+/ @param sym the pair, any format normalize_ccy_pair accepts
+/ @param times the instants to price at
+/ @param ref_size a positive size in the pair's base currency
+/ @param max_age the oldest a leg's book may be, a timespan; 0Wn for no limit
+/ @return a float per time, null where cross_ref_prices_at's rules say so under this max_age
+/ @throws error when ref_size is not a positive number, max_age is not a non-negative timespan, quotes is unsorted, or no chain connects sym's currencies
+/ @eg .qf.mkt.cross_ref_prices_within[quotes;`AUDPLN;t0+0D00:00:01*0 1 2;1;0D00:00:01]
+.qf.mkt.cross_ref_prices_within:{[quotes;sym;times;ref_size;max_age]
+    .qf.mkt.cross_ref_prices_on_path[quotes;.qf.px.normalize_ccy_pair sym;.qf.mkt.cross_path[`cross_book_at;quotes;sym];times,();ref_size;max_age]}
 
 / Private: true if sweeping `size` on `book_side` over already-fetched leg
 / books still lands at an average price at least as good as price_limit, and
@@ -629,20 +653,36 @@
 / Cross_book_at's mid for sym at as_of, at a caller-chosen
 / (typically negligible, top-of-book-ish) size - used wherever a "price
 / at a point in time" is needed for a synthetic pair with no quoted mid
-/ of its own. Nulls out rather than throwing if no quote exists yet for
-/ some required leg at or before as_of, so a caller sweeping many timestamps
-/ (cross_markout_at_horizons, cross_markout_decomp) can null one bad
-/ lookup instead of failing the whole batch. That is the ONLY null: any
-/ other failure is re-raised, and a ref_size that is not a positive number
-/ is refused up front - a size of 0 used to come back as a column of nulls
-/ that read as "no quotes at those times" (#1034).
-/ @throws error if ref_size is not a positive number, or anything
-/   cross_book_at throws other than leg_book_as_of's no-quote refusal
+/ of its own. Nulls out rather than throwing when it has no reference, so a
+/ caller sweeping many timestamps (cross_markout_at_horizons,
+/ cross_markout_decomp) can null one bad lookup instead of failing the whole
+/ batch. No reference is: some required leg has no quote at or before as_of,
+/ or only one older than .qf.mkt.reference_max_age (read when called, #3145;
+/ cross_ref_price_within takes the limit as an argument), or the synthetic
+/ book is crossed, has a side that is empty or not positive, or an infinite
+/ price. Any other failure is raised, and a ref_size that is not a positive
+/ number is refused up front - a size of 0 used to come back as a column of
+/ nulls that read as "no quotes at those times" (#1034).
+/ @param quotes table `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes, sorted `sym`time xasc
+/ @param sym the pair, any format normalize_ccy_pair accepts
+/ @param as_of the instant to price at
+/ @param ref_size a positive size in the pair's base currency
+/ @return the mid, a float; null when there is no reference as above
+/ @throws error if ref_size is not a positive number, quotes is unsorted, or no chain connects sym's currencies
+/ @eg .qf.mkt.cross_ref_price_at[quotes;`AUDPLN;t0;1]
 .qf.mkt.cross_ref_price_at:{[quotes;sym;as_of;ref_size]
-    if[not $[(type ref_size) within -9 -5h; ref_size>0; 0b];
-        '"cross_ref_price_at: ref_size must be a positive number, got ",.Q.s1 ref_size];
-    @[{[quotes;sym;ref_size;as_of] first .qf.mkt.cross_book_at[quotes;sym;as_of;enlist ref_size;enlist `mid]`mid}[quotes;sym;ref_size;];
-        as_of;
-        {[e] $[e like "leg_book_as_of: no quote for *"; 0n; 'e]}]};
+    .qf.mkt.cross_ref_price_within[quotes;sym;as_of;ref_size;.qf.mkt.reference_max_age]}
+
+/ cross_ref_price_at with the staleness limit as an argument.
+/ @param quotes table `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes, sorted `sym`time xasc
+/ @param sym the pair, any format normalize_ccy_pair accepts
+/ @param as_of the instant to price at
+/ @param ref_size a positive size in the pair's base currency
+/ @param max_age the oldest a leg's book may be, a timespan; 0Wn for no limit
+/ @return the mid, a float; null when there is no reference under this max_age
+/ @throws error as cross_ref_price_at, or when max_age is not a non-negative timespan
+/ @eg .qf.mkt.cross_ref_price_within[quotes;`AUDPLN;t0;1;0Wn]
+.qf.mkt.cross_ref_price_within:{[quotes;sym;as_of;ref_size;max_age]
+    first .qf.mkt.cross_ref_prices_within[quotes;sym;enlist as_of;ref_size;max_age]}
 
 \d .

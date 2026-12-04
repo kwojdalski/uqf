@@ -49,6 +49,19 @@
 
 / --- identity ---------------------------------------------------------------
 
+/ #3150: begin in a fresh process - no etl_run_meta in memory and no file -
+/ wrote etl_runs with its running row, then threw on etl_run_meta, so the run
+/ was never current and its row could never be closed. Its own @eg did this.
+.qt.qetl.run.test_begin_in_a_fresh_process_leaves_a_run_it_can_finish:{[t]
+    ![`.;();0b;`etl_runs`etl_run_meta];
+    id:.qetl.run.begin[`fresh_worker;`dataset`range_from`range_to`width!(`ds;.qt.qetl.run.d 1;.qt.qetl.run.d 2;1D)];
+    .qunit.assertEquals[.qetl.run.current[];id;"the run it began is current"];
+    .qetl.run.finish[`completed;()!()];
+    ![`.;();0b;`etl_runs`etl_run_meta];
+    .qetl.run.reload[];
+    .qunit.assertEquals[exec status from .qetl.run.runs[] where run_id=id;enlist `completed;
+        "and the row on disk is closed, not left running"]};
+
 / The bug this file exists to prevent. `first 1?0Ng` is the obvious way to
 / mint a guid and q seeds its random state identically at every process
 / start, so it returns the SAME value in every fresh process. Run ids stamp a

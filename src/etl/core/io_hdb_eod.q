@@ -109,8 +109,12 @@
     dates except .qetl.io.eod_waiting[root;dates]}
 
 / The days of a range that TorQ's end of day has not yet handed over to the
-/ HDB a worker writes into (#2186). None when its io manager does not know
-/ (memory, discard, an HDB with no wdb registered).
+/ HDB a worker writes into (#2186) - and, for every HDB, today and later,
+/ which no end of day has handed over yet (#3151). The writer refuses a
+/ window with rows dated today, but an empty one went through and was
+/ covered, so rows arriving later that day were never fetched; clipped at the
+/ plan, today stays uncovered until it is history. None when the io manager
+/ does not know (memory, discard).
 / @param cfg the worker's configuration dictionary
 / @param range_from the inclusive start
 / @param range_to the exclusive end
@@ -122,7 +126,8 @@
     / The manager's own day calendar when it has one (a scoped root's, #2193).
     f:$[`days_of in key m; m`days_of; {`date$x}];
     d:f range_from;
-    m[`eod_waiting] d+til 0|1+(f range_to-1)-d}
+    ds:d+til 0|1+(f range_to-1)-d;
+    asc distinct (m[`eod_waiting] ds),ds where ds>=.z.d}
 
 / Private: the first instant in [lo; hi) that the day calendar f names `day`
 / or later, or hi when none does. f must never decrease; a bisection, because
@@ -155,8 +160,10 @@
 .qetl.io.clip_to_eod:{[worker;cfg;range_from;range_to]
     w:.qetl.io.eod_waiting_for[cfg;range_from;range_to];
     if[0=count w; :range_to];
-    .qetl.log.ch.warn[`eod;"range clipped to the last day end of day has handed over - the rest stays uncovered for the next run";
-        `worker`waiting_for_eod`requested_to!(worker;w;range_to)];
+    / today's own clip is every live plan's, not news: a WARN only for a day end of day is late with
+    msg:"range clipped to the last day end of day has handed over - the rest stays uncovered for the next run";
+    fs:`worker`waiting_for_eod`requested_to!(worker;w;range_to);
+    $[.z.d>first w; .qetl.log.ch.warn[`eod;msg;fs]; .qetl.log.ch.info[`eod;msg;fs]];
     m:.qetl.io.for_cfg cfg;
     f:$[`days_of in key m; m`days_of; {`date$x}];
     day:first w;

@@ -19,6 +19,36 @@
 
 \d .
 
+/ Private: the waterfall behind cross_markout_decomp (execution.q) and
+/ cross_markout_attribution - revalue the legs of path one at a time, in
+/ order, from their t0 books to their t1 books, and return each step's change
+/ in the cross mid (price units, not pips).
+/ @param path the leg pair symbols, in order
+/ @return dict `price_t0`price_t1`contribution, one value per leg; contribution
+/   is all null if any leg's t0 or t1 mid is unavailable
+/ @private
+.qf.exec.decomp_legs:{[quotes;cross_sym;path;t0;t1;ref_size]
+    n:count path;
+    price_t0:.qf.mkt.cross_ref_price_at[quotes;;t0;ref_size] each path;
+    price_t1:.qf.mkt.cross_ref_price_at[quotes;;t1;ref_size] each path;
+    contributions:n#0n;
+    if[not any null price_t0,price_t1;
+        price_books:{[cross_sym;path;ref_size;books]
+            $[1=count path;
+                (.qf.mkt.single_leg_at_one_size[cross_sym;books 0;.qf.mkt.leg_inverts[path 0;cross_sym];ref_size])`mid;
+                (.qf.mkt.cross_book_chain_at_one_size[path;books;ref_size])`mid]};
+        running:.qf.mkt.leg_book_as_of[quotes;;t0] each path;
+        end_books:.qf.mkt.leg_book_as_of[quotes;;t1] each path;
+        before:price_books[cross_sym;path;ref_size;running];
+        i:0;
+        while[i<n;
+            running[i]:end_books i;
+            after:price_books[cross_sym;path;ref_size;running];
+            contributions[i]:after-before;
+            before:after;
+            i+:1]];
+    `price_t0`price_t1`contribution!(price_t0;price_t1;contributions)};
+
 / Attribute a signed cross markout between two times to the legs of the
 / convention route, with an explicit residual.
 / @param conv a convention dict, e.g. .qf.mkt.attribution_convention
@@ -31,7 +61,8 @@
 / @param ref_size the size swept for every price
 / @return table `time`sym`kind`step`leg`invert`price_t0`price_t1`pips`status`version.
 /   time is t1. kind `leg rows follow the route: pips is that leg's signed
-/   allocation, status `ok or `unavailable (null pips for every leg if any leg
+/   allocation, status `ok or `unavailable (a leg whose own latest book at t0 or t1
+/   is older than .qf.mkt.reference_max_age is unavailable; null pips for every leg if any leg
 /   is unavailable, or if the pair has no total: the total's path is chosen from
 /   all books, so a direct book with no quote yet at t0 leaves it null while
 /   the route legs still price). One kind `residual row (pips = total less allocations,
@@ -54,9 +85,15 @@
     spelled:(.qf.px.normalize_ccy_pair each us)!us:distinct quotes`sym;
     quote_legs:{[spelled;leg] $[leg in key spelled;spelled leg;leg]}[spelled;] each route`leg;
     / a leg is available only if ITS OWN book exists at both times: cross_ref_price_at
-    / would happily price a missing leg by another path, which is the very thing refused here
-    has_book:{[quotes;t;leg] 0<count select from quotes where sym=leg,time<=t};
-    leg_books:(has_book[quotes;t0;] each quote_legs) and has_book[quotes;t1;] each quote_legs;
+    / would happily price a missing leg by another path, which is the very thing refused here.
+    / Its own book must also be young enough to be a reference at each time: the latest
+    / row at or before t at most .qf.mkt.reference_max_age old, the age cross_ref_price_at
+    / allows - a day-old leg is unavailable, not ok/reconciled (#3145)
+    max_age:.qf.mkt.reference_max_age;
+    has_book:{[quotes;max_age;t;leg]
+        last_time:exec last time from quotes where sym=leg,time<=t;
+        first .qf.mkt.fresh[enlist last_time;enlist t;max_age]};
+    leg_books:(has_book[quotes;max_age;t0;] each quote_legs) and has_book[quotes;max_age;t1;] each quote_legs;
     leg_price:{[quotes;ref_size;t;leg;ok] $[ok;.qf.mkt.cross_ref_price_at[quotes;leg;t;ref_size];0n]};
     d:$[all leg_books;
         .qf.exec.decomp_legs[quotes;cross_sym;quote_legs;t0;t1;ref_size];

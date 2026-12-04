@@ -57,10 +57,8 @@
 / ------------------------------------------- A REFERENCE PRICE ACROSS VENUES
 
 / The oldest a venue's top of book may be and still set a cross-venue
-/ reference price: one policy for every job that prices against the market
-/ rather than one venue - crypto_markout's markouts and posbook's crypto
-/ marks (#886). Five seconds, superbook's expiry window for FX.
-.qf.mkt.reference_max_age:0D00:00:05
+/ reference price is .qf.mkt.reference_max_age, defined in asof.q beside the
+/ as-of rule, so pricing and execution, which this module depends on, read it too.
 
 / How far a source's clock may lead this host's and its book still count as
 / current: market_data's publish check refuses a book dated further ahead

@@ -594,7 +594,7 @@
 .qt.qf.px.forwards.test_cross_impact_at_horizons_reports_its_baseline_as_trade_price:{[t]
     quotes:.qt.qf.px.forwards.mk_ts_quotes_table[::];
     trade_time:2026.01.01D00:00:00.500;
-    r:.qf.exec.cross_impact_at_horizons[quotes;`EURPLN;`AUDUSD;trade_time;1;10000;0D00:00:00 0D00:00:00.5;1];
+    r:.qf.exec.cross_impact_at_horizons[quotes;`AUDPLN;`AUDUSD;trade_time;1;10000;0D00:00:00 0D00:00:00.5;1];
     baseline:.qf.mkt.cross_ref_price_at[quotes;`AUDUSD;trade_time;1];
     .qunit.assertEquals[r`trade_price;2#baseline;"trade_price is the impact pair's own price at trade_time"];
     .qunit.assertEquals[r`trade_time;2#trade_time;"and trade_time is the traded pair's trade"]};
@@ -690,7 +690,7 @@
     .qunit.assertError[wrapper;quotes;"no chain of available pairs connects AUD and JPY"]};
 
 .qt.qf.px.forwards.test_cross_impact_at_horizons_reports_a_different_pairs_own_drift:{[t]
-    / EURPLN is the "traded" pair (context only, never priced); AUDUSD is
+    / AUDPLN is the "traded" pair (never priced; it shares AUD with the impact pair); AUDUSD is
     / the impact pair and genuinely drifts up 10 pips between t0 and t1
     / in mk_ts_quotes_table - a buy (side=1) should show that drift as a
     / positive markout, matching cross_markout_at_horizons' own sign
@@ -698,7 +698,7 @@
     quotes:.qt.qf.px.forwards.mk_ts_quotes_table[::];
     t0:2026.01.01D00:00:00.000000000;
     trade_time:t0+0D00:00:00.500;
-    r:.qf.exec.cross_impact_at_horizons[quotes;`EURPLN;`AUDUSD;trade_time;1;10000;0D00:00:00.001*-500 0 500;1];
+    r:.qf.exec.cross_impact_at_horizons[quotes;`AUDPLN;`AUDUSD;trade_time;1;10000;0D00:00:00.001*-500 0 500;1];
     .qunit.assertEquals[count r;3;"one row per horizon"];
     .qt.support.assertApprox[r[0]`markout_pips;0f;1e-6;"no drift yet at/before the trade's own baseline time"];
     .qt.support.assertApprox[r[2]`markout_pips;10f;1e-6;"AUDUSD's genuine 10-pip drift by t1 shows up as +10 for a buy"]};
@@ -707,8 +707,8 @@
     quotes:.qt.qf.px.forwards.mk_ts_quotes_table[::];
     t0:2026.01.01D00:00:00.000000000;
     trade_time:t0+0D00:00:00.500;
-    buy_r:.qf.exec.cross_impact_at_horizons[quotes;`EURPLN;`AUDUSD;trade_time;1;10000;enlist 0D00:00:00.5;1];
-    sell_r:.qf.exec.cross_impact_at_horizons[quotes;`EURPLN;`AUDUSD;trade_time;-1;10000;enlist 0D00:00:00.5;1];
+    buy_r:.qf.exec.cross_impact_at_horizons[quotes;`AUDPLN;`AUDUSD;trade_time;1;10000;enlist 0D00:00:00.5;1];
+    sell_r:.qf.exec.cross_impact_at_horizons[quotes;`AUDPLN;`AUDUSD;trade_time;-1;10000;enlist 0D00:00:00.5;1];
     .qt.support.assertApprox[first buy_r`markout_pips;neg first sell_r`markout_pips;1e-6;"selling reports the same drift with the opposite sign"]};
 
 .qt.qf.px.forwards.test_cross_impact_at_horizons_rejects_same_pair:{[t]
@@ -729,7 +729,7 @@
     quotes:.qt.qf.px.forwards.mk_ts_quotes_table[::];
     t0:2026.01.01D00:00:00.000000000;
     trade_time:t0+0D00:00:00.500;
-    r:.qf.exec.cross_impact_at_horizons[quotes;`EURPLN;`AUDUSD;trade_time;1;10000;enlist 0D00:00:00;1];
+    r:.qf.exec.cross_impact_at_horizons[quotes;`AUDPLN;`AUDUSD;trade_time;1;10000;enlist 0D00:00:00;1];
     .qunit.assertEquals[first r`sym;`AUDUSD;"the sym column reports the impact pair, not the traded one"]};
 
 .qt.qf.px.forwards.test_cross_book_at_rejects_quotes_missing_a_column:{[t]
@@ -1058,3 +1058,51 @@
     .qunit.assertThrows[.qf.px.fwd_cont[1.10;0.05;0.02;];-1f;"fwd_cont: t must be >= 0";"fwd_cont"];
     .qunit.assertThrows[.qf.px.implied_foreign_rate[1.10;1.132353;0.05;];-1f;"implied_foreign_rate: t must be >= 0";"implied_foreign_rate"];
     .qunit.assertThrows[.qf.px.implied_domestic_rate[1.10;1.132353;0.02;];-1f;"implied_domestic_rate: t must be >= 0";"implied_domestic_rate"]};
+
+/ --- #3145: a cross reference needs fresh, sane legs -------------------------
+
+/ One-level depth quotes for the (sym;time;bid;ask) rows given, sorted `sym`time.
+.qt.qf.px.forwards.mk_top_quotes:{[rows]
+    `sym`time xasc flip `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes!flip {[r] (r 1;r 0;enlist r 2;enlist 1e9;enlist r 3;enlist 1e9)} each rows};
+
+.qt.qf.px.forwards.test_cross_ref_price_at_nulls_a_leg_older_than_reference_max_age:{[t]
+    t0:2026.09.17D10:00:00.000000000;
+    / EURUSD a day old: USDJPY came out 157.14 off a stale leg instead of no price
+    q:.qt.qf.px.forwards.mk_top_quotes ((`EURUSD;t0-1D;1.0500;1.0502);(`EURJPY;t0;165.00;165.03));
+    .qunit.assertTrue[null .qf.mkt.cross_ref_price_at[q;`USDJPY;t0;1];"a stale leg prices nothing"];
+    .qunit.assertTrue[all null .qf.mkt.cross_ref_prices_at[q;`USDJPY;t0+0D00:00:01*0 1;1];"nor over many times"];
+    .qunit.assertTrue[null first .qf.exec.cross_markout_at_horizons[q;`USDJPY;t0;1;150f;100;enlist 0D;1]`markout_pips;"nor a cross markout"];
+    .qt.support.assertApprox[.qf.mkt.cross_ref_price_within[q;`USDJPY;t0;1;0Wn];0.5*(165.00%1.0502)+165.03%1.0500;1e-9;"with no limit the old leg is read, as asked"];
+    .qunit.assertEquals[.qf.mkt.cross_ref_prices_within[q;`USDJPY;enlist t0;1;0Wn];enlist .qf.mkt.cross_ref_price_within[q;`USDJPY;t0;1;0Wn];"the vector form agrees"];
+    fresh:.qt.qf.px.forwards.mk_top_quotes ((`EURUSD;t0-0D00:00:05;1.1000;1.1002);(`EURJPY;t0;165.00;165.03));
+    .qunit.assertFalse[null .qf.mkt.cross_ref_price_at[fresh;`USDJPY;t0;1];"a leg exactly reference_max_age old still prices"];
+    .qunit.assertThrows[{[x] .qf.mkt.cross_ref_price_within[x;`USDJPY;2026.09.17D10;1;5]};q;"cross_ref_price_at: max_age must be a timespan*";"a bare number is refused"]};
+
+.qt.qf.px.forwards.test_cross_ref_price_at_nulls_a_crossed_or_non_positive_book:{[t]
+    t0:2026.09.17D10:00:00.000000000;
+    crossed:.qt.qf.px.forwards.mk_top_quotes ((`EURUSD;t0;1.1010;1.1000);(`EURJPY;t0;165.00;165.03));
+    .qunit.assertTrue[null .qf.mkt.cross_ref_price_at[crossed;`USDJPY;t0;1];"a crossed leg makes a crossed synthetic book: no reference"];
+    zero:.qt.qf.px.forwards.mk_top_quotes ((`EURUSD;t0;0f;1.1002);(`EURJPY;t0;165.00;165.03));
+    .qunit.assertTrue[null .qf.mkt.cross_ref_price_at[zero;`USDJPY;t0;1];"a zero bid on a leg is no reference"];
+    direct:.qt.qf.px.forwards.mk_top_quotes enlist (`EURUSD;t0;1.1010;1.1000);
+    .qunit.assertTrue[null .qf.mkt.cross_ref_price_at[direct;`EURUSD;t0;1];"nor a crossed direct book"];
+    locked:.qt.qf.px.forwards.mk_top_quotes enlist (`EURUSD;t0;1.1000;1.1000);
+    .qunit.assertEquals[.qf.mkt.cross_ref_price_at[locked;`EURUSD;t0;1];1.1;"a locked book is not crossed"]};
+
+.qt.qf.px.forwards.test_cross_impact_sign_follows_the_shared_currency_not_the_quoting:{[t]
+    t0:2026.09.17D10:00:00.000000000;
+    t1:t0+0D00:00:01;
+    / EUR strengthens against USD after a buy of EURPLN: EURUSD 1.1000 -> 1.1010
+    q:.qt.qf.px.forwards.mk_top_quotes ((`EURUSD;t0;1.0999;1.1001);(`EURUSD;t1;1.1009;1.1011);(`EURPLN;t0;4.2999;4.3001));
+    via:.qf.exec.cross_impact_at_horizons[q;`EURPLN;`EURUSD;t0;1;10000;enlist 0D00:00:01;1];
+    inverted:.qf.exec.cross_impact_at_horizons[q;`EURPLN;`USDEUR;t0;1;10000;enlist 0D00:00:01;1];
+    .qt.support.assertApprox[first via`markout_pips;10f;1e-6;"EUR up through EURUSD is +10"];
+    .qunit.assertTrue[0<first inverted`markout_pips;"and positive through USDEUR too"];
+    / the shared currency is impact_sym's quote: a buy of USDPLN should lift USD, so EURUSD falling would be the
+    / spillover, and EURUSD rising (USD weakening) is against it
+    usd:.qf.exec.cross_impact_at_horizons[q;`USDPLN;`EURUSD;t0;1;10000;enlist 0D00:00:01;1];
+    .qt.support.assertApprox[first usd`markout_pips;-10f;1e-6;"USD weakening after a buy of USD is -10"];
+    / the shared currency is the traded pair's quote: a buy of PLNEUR sells EUR, so EUR rising is against it
+    eur:.qf.exec.cross_impact_at_horizons[q;`PLNEUR;`EURUSD;t0;1;10000;enlist 0D00:00:01;1];
+    .qt.support.assertApprox[first eur`markout_pips;-10f;1e-6;"EUR rising after a sale of EUR is -10"];
+    .qunit.assertThrows[{[x] .qf.exec.cross_impact_at_horizons[x;`GBPJPY;`EURUSD;2026.09.17D10;1;10000;enlist 0D00:00:01;1]};q;"cross_impact_at_horizons: impact_sym shares no currency with traded_sym*";"pairs that share no currency are refused"]};
