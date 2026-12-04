@@ -51,6 +51,11 @@
 /     behind than max_age still has books stamped inside it in flight. A source
 /     that has stopped is held only until the grace, and only while retain keeps
 /     a book of it
+/   - a book stamped exactly at the horizon covers it only from the grace on: a
+/     second update stamped the same instant may still be in flight, and the
+/     backfill's as-of takes the last of them (#3149)
+/ Each reason is a fixed text and the keys - never a timestamp - so the
+/ expired ledger it is stored in as a symbol interns no symbol per event (#3149).
 / @private
 .qetl.job.stream.horizons.not_ready:{[d;r;et;legs;now]
     lo:r`lo; hi:r`hi; ser:r`ser;
@@ -60,11 +65,13 @@
         if[count absent; :"no reference for ",", " sv string absent];
         grace:now>=t+d[`horizon]+d`lateness;
         early:$[grace; `symbol$(); ks where lo[ks]>t-d`lookback];
-        if[count early; :"no ",string[d`reference_time]," at or before ",string[t-d`lookback]," for ",", " sv string early];
-        short:ks where hi[ks]<t+d`horizon;
-        if[count short; :"reference has not reached ",string[t+d`horizon]," for ",", " sv string short];
-        behind:$[grace; `symbol$(); ks where {[h;s] any s<h}[t+d`horizon] each ser ks];
-        if[count behind; :"a source has not reached ",string[t+d`horizon]," for ",", " sv string behind];
+        if[count early; :"no ",string[d`reference_time]," at or before the lookback for ",", " sv string early];
+        / a book stamped exactly at the horizon may not be the last one stamped then: until the grace it does not cover it
+        h:t+d`horizon;
+        short:ks where $[grace; hi[ks]<h; hi[ks]<=h];
+        if[count short; :"reference has not reached the horizon for ",", " sv string short];
+        behind:$[grace; `symbol$(); ks where {[h;s] any s<=h}[h] each ser ks];
+        if[count behind; :"a source has not reached the horizon for ",", " sv string behind];
         ""}[d;lo;hi;ser;now]'[et;legs]}
 
 / Private: why each pending event is not ready under the job's rule - "" when

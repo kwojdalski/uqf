@@ -86,7 +86,7 @@
     d:.qetl.job.stream.horizons.def `crypto_markout;
     .qunit.assertEquals[(d`events;d`reference;first d`outputs);(`executions;`market_data;`crypto_markout);"the two canonical tables in, the dataset out - never crypto_trades or crypto_book"];
     .qunit.assertEquals[(d`event_time;d`reference_time;d`ready_on);(`source_time;`source_time;`both);"source_time on both clocks, wall and reference readiness"];
-    .qunit.assertEquals[(d`identity;d`retain_by;d`by);(`venue`fill_id;`sym`source;enlist `sym);"identity, per-venue retention, readiness keyed by pair"];
+    .qunit.assertEquals[(d`identity;d`retain_by;d`by);(`venue`sym`fill_id;`sym`source;enlist `sym);"identity, per-venue retention, readiness keyed by pair"];
     .qunit.assertEquals[(d`horizon;d`lookback;d`max_age);(0D00:00:10;0D;.qf.mkt.reference_max_age);"the furthest horizon, no reach back, the library's staleness limit"];
     .qunit.assertEquals[d`procname;`crypto_markout1;"the process keeps its name"];
     .qunit.assertTrue[d[`expire_after]>d`horizon;"and a fill is given up on afterwards"]};
@@ -148,7 +148,7 @@
 .qt.qpipe.job.crypto_markout.test_maturity_is_the_venue_time_not_the_plant_receipt_time:{[tc]
     / received an hour late: still due 10s after the venue printed it
     .qt.qpipe.job.crypto_markout.feed[`market_data;.qt.qpipe.job.crypto_markout.covered[]];
-    .qt.qpipe.job.crypto_markout.feed[`executions;update time:time+0D01 from .qt.qpipe.job.crypto_markout.buy[]];
+    .qt.qpipe.job.crypto_markout.feed[`executions;update time:source_time+.qpipe.transform.crypto_markout_outputs.lateness from .qt.qpipe.job.crypto_markout.buy[]];
     .qt.qpipe.job.crypto_markout.tick[.qt.qpipe.job.crypto_markout.t+0D00:00:10];
     .qunit.assertEquals[count .qt.qpipe.job.crypto_markout.published[];4;"due at source_time + 10s, not at receipt + 10s"]};
 
@@ -159,8 +159,11 @@
     .qunit.assertEquals[(count .qt.qpipe.job.crypto_markout.sent;count .qpipe.job.crypto_markout.pending);0 1;"waiting: never scored with its pair unquoted"];
     .qt.qpipe.job.crypto_markout.tick[.qt.qpipe.job.crypto_markout.t+0D00:06];
     gone:.qpipe.job.crypto_markout.expired;
-    .qunit.assertEquals[(count gone;count .qpipe.job.crypto_markout.pending;count .qt.qpipe.job.crypto_markout.sent);1 0 0;"given up on after expire_after, nothing published"];
-    .qunit.assertEquals[first gone`reason;`$"no reference for SOL-USDT";"and the diagnostic names the pair"]};
+    .qunit.assertEquals[(count gone;count .qpipe.job.crypto_markout.pending);1 0;"given up on after expire_after"];
+    .qunit.assertEquals[first gone`reason;`$"no reference for SOL-USDT";"and the diagnostic names the pair"];
+    / #3149: still scored, as the backfill scores it - unavailable for want of the pair's books, not dropped
+    pubd:.qt.qpipe.job.crypto_markout.published[];
+    .qunit.assertEquals[(0<count pubd;distinct pubd`status);(1b;enlist `unavailable);"published unavailable, as the backfill publishes it"]};
 
 .qt.qpipe.job.crypto_markout.test_an_fx_execution_never_enters_the_queue:{[tc]
     .qt.qpipe.job.crypto_markout.feed[`executions;.qt.qpipe.job.crypto_markout.ex[.qt.qpipe.job.crypto_markout.t;.qt.qpipe.job.crypto_markout.t;`fx;`EURUSD;1;1.1;`x1;`receipt]];

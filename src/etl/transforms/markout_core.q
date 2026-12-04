@@ -462,12 +462,13 @@
     bad:where not null w;
     ([] fill_id:(exe`fill_id) bad; venue:(exe`venue) bad; reason:w bad)}
 
-/ The last delivery of each identity, in the order those deliveries arrived.
+/ The last delivery of each identity, in the order those deliveries arrived. An identity is (venue; sym; fill_id): a
+/ venue may number its trades per symbol (a public trade id is), so the same id on two symbols is two events (#3149).
 / @param exe executions
-/ @return executions, one per (venue; fill_id)
-/ @eg count .qpipe.transform.markout_core.last_delivery[([] venue:`a`a`b; fill_id:(enlist "x";enlist "x";enlist "x"))]  ->  2
+/ @return executions, one per (venue; sym; fill_id)
+/ @eg count .qpipe.transform.markout_core.last_delivery[([] venue:`a`a`b`a; sym:`x`x`x`y; fill_id:(enlist "x";enlist "x";enlist "x";enlist "x"))]  ->  3
 .qpipe.transform.markout_core.last_delivery:{[exe]
-    $[0=count exe; exe; exe asc last each value group flip exe`venue`fill_id]}
+    $[0=count exe; exe; exe asc last each value group flip exe`venue`sym`fill_id]}
 
 / One leg's price at each instant, oriented: the reference variant's answer for the leg's sym, flipped when the
 / route inverts it. An absent leg (a route shorter than the longest) is the identity: bid and ask 1, no mid.

@@ -90,7 +90,7 @@
     d:.qetl.job.stream.horizons.def `fx_markout;
     .qunit.assertEquals[(d`events;d`reference);`executions`market_data;"the two canonical tables, no source's"];
     .qunit.assertEquals[(d`event_time;d`reference_time;d`ready_on);(`source_time;`source_time;`both);"source_time on both clocks, wall and reference readiness"];
-    .qunit.assertEquals[(d`identity;d`retain_by;d`by);(`venue`fill_id;`sym`source;enlist `sym);"identity, per-source retention, readiness keyed by leg"];
+    .qunit.assertEquals[(d`identity;d`retain_by;d`by);(`venue`sym`fill_id;`sym`source;enlist `sym);"identity, per-source retention, readiness keyed by leg"];
     .qunit.assertEquals[d`lookback;0D00:00:01;"the one second the -1s horizon reaches back"];
     .qunit.assertEquals[d`horizon;0D00:00:10;"the furthest horizon"];
     .qunit.assertTrue[d[`expire_after]>d`horizon;"and an execution is given up on afterwards"]};
@@ -130,9 +130,19 @@
 .qt.qpipe.job.fx_markout.test_maturity_is_the_source_time_not_the_plant_receipt_time:{[tc]
     / received an hour late: still due 10s after it HAPPENED
     .qt.qpipe.job.fx_markout.feed[`fx_markout;`market_data;.qt.qpipe.job.fx_markout.covered[]];
-    .qt.qpipe.job.fx_markout.feed[`fx_markout;`executions;.qt.qpipe.job.fx_markout.ex[.qt.qpipe.job.fx_markout.t;.qt.qpipe.job.fx_markout.t+0D01;`EURUSD;1;1.1001;`x1]];
+    .qt.qpipe.job.fx_markout.feed[`fx_markout;`executions;.qt.qpipe.job.fx_markout.ex[.qt.qpipe.job.fx_markout.t;.qt.qpipe.job.fx_markout.t+.qpipe.transform.fx_markout_outputs.lateness;`EURUSD;1;1.1001;`x1]];
     .qt.qpipe.job.fx_markout.tick[`fx_markout;.qt.qpipe.job.fx_markout.t+0D00:00:10];
     .qunit.assertEquals[count .qt.qpipe.job.fx_markout.published `fx_markout;16;"due at source_time + 10s, not at receipt + 10s"]};
+
+/ #3149: an execution received later than lateness after it happened may find its books evicted, so it is given up on
+/ at once with that reason - as the declaration's docstring promises - rather than published unavailable
+.qt.qpipe.job.fx_markout.test_an_execution_later_than_lateness_is_expired_with_the_reason:{[tc]
+    .qt.qpipe.job.fx_markout.feed[`fx_markout;`market_data;.qt.qpipe.job.fx_markout.covered[]];
+    .qt.qpipe.job.fx_markout.feed[`fx_markout;`executions;.qt.qpipe.job.fx_markout.ex[.qt.qpipe.job.fx_markout.t;.qt.qpipe.job.fx_markout.t+0D01;`EURUSD;1;1.1001;`x1]];
+    gone:.qt.qpipe.job.fx_markout.state[`fx_markout;`expired];
+    .qunit.assertEquals[(count .qt.qpipe.job.fx_markout.state[`fx_markout;`pending];gone`reason);(0;enlist `later_than_lateness);"never queued, and the reason recorded"];
+    .qt.qpipe.job.fx_markout.tick[`fx_markout;.qt.qpipe.job.fx_markout.t+0D00:00:10];
+    .qunit.assertEquals[count .qt.qpipe.job.fx_markout.sent;0;"nothing published for it"]};
 
 / --- missing legs and expiry ----------------------------------------------------------
 
@@ -144,8 +154,11 @@
     .qunit.assertEquals[(count .qt.qpipe.job.fx_markout.sent;count .qt.qpipe.job.fx_markout.state[`fx_markout;`pending]);0 1;"waiting: never scored with a leg missing"];
     .qt.qpipe.job.fx_markout.tick[`fx_markout;.qt.qpipe.job.fx_markout.t+0D00:06];
     gone:.qt.qpipe.job.fx_markout.state[`fx_markout;`expired];
-    .qunit.assertEquals[(count gone;count .qt.qpipe.job.fx_markout.state[`fx_markout;`pending];count .qt.qpipe.job.fx_markout.sent);1 0 0;"given up on after expire_after, nothing published"];
-    .qunit.assertEquals[first gone`reason;`$"no reference for EURPLN";"and the diagnostic names the leg"]};
+    .qunit.assertEquals[(count gone;count .qt.qpipe.job.fx_markout.state[`fx_markout;`pending]);1 0;"given up on after expire_after"];
+    .qunit.assertEquals[first gone`reason;`$"no reference for EURPLN";"and the diagnostic names the leg"];
+    / #3149: still scored, as the backfill scores it - every horizon unavailable for want of the leg, not dropped
+    pubd:.qt.qpipe.job.fx_markout.published `fx_markout;
+    .qunit.assertEquals[(0<count pubd;distinct pubd`status);(1b;enlist `unavailable);"published unavailable, as the backfill publishes it"]};
 
 .qt.qpipe.job.fx_markout.test_the_legs_readiness_waits_on_are_the_legs_scoring_prices:{[tc]
     sp:.qpipe.transform.fx_markout_outputs.job_spec;

@@ -350,7 +350,8 @@
     (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:03;
     .qunit.assertEquals[count .qt.qetl.job.stream.horizons.ns[nm;`pending];1;"leg b has no reference, so it waits"];
     (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:06;
-    .qunit.assertEquals[count .qt.qetl.job.stream.horizons.sent;0;"never scored with a leg missing"];
+    / #3149: given up on, it is still scored on what is held, as the backfill publishes it - the leg it lacks unavailable
+    .qunit.assertEquals[count .qt.qetl.job.stream.horizons.sent;1;"scored at expiry, not dropped"];
     gone:.qt.qetl.job.stream.horizons.ns[nm;`expired];
     .qunit.assertEquals[(count gone;count .qt.qetl.job.stream.horizons.ns[nm;`pending]);1 0;"given up on after expire_after"];
     .qunit.assertEquals[first gone`reason;`$"no reference for b";"and the diagnostic names the leg"]};
@@ -717,24 +718,27 @@
 .qt.qetl.job.stream.horizons.test_readiness_needs_every_source_to_reach_the_horizon:{[t]
     / a at T+11 has passed the horizon; b's last book, T+8, is inside max_age of it and has not
     rows:((`a;-3);(`b;-3);(`a;11);(`b;8));
-    .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[rows;12];"a source has not reached 2026.10.09D10:00:10.000000000 for a";"b is behind, whatever a has reached"];
-    .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[rows,enlist (`b;10);12];"";"ready once b has reached the horizon too"];
+    .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[rows;12];"a source has not reached the horizon for a";"b is behind, whatever a has reached"];
+    .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[rows,enlist (`b;11);12];"";"ready once b has passed the horizon too"];
+    / #3149: a book stamped exactly at the horizon may have a second one stamped the same instant in flight
+    .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[rows,enlist (`b;10);12];"a source has not reached the horizon for a";"a book exactly at the horizon covers it only from the grace"];
+    .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[rows,enlist (`b;10);40];"";"and does at the grace"];
     / #2455: b's last book, T+4, is older than max_age at the horizon - but a feed lagging that far
     / still has its books from T+5 on in flight, so it is waited for too, until the grace
     lag:((`a;-3);(`b;-3);(`a;11);(`b;4));
-    .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[lag;12];"a source has not reached 2026.10.09D10:00:10.000000000 for a";"a source further behind than max_age is waited for"];
+    .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[lag;12];"a source has not reached the horizon for a";"a source further behind than max_age is waited for"];
     .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[lag;40];"";"and only until horizon + lateness"]};
 
 .qt.qetl.job.stream.horizons.test_the_grace_after_lateness_waives_a_silent_source_and_the_lookback_reach:{[t]
     behind:((`a;-3);(`b;-3);(`a;11);(`b;8));
-    .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[behind;39];"a source has not reached 2026.10.09D10:00:10.000000000 for a";"a second short of horizon + lateness"];
+    .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[behind;39];"a source has not reached the horizon for a";"a second short of horizon + lateness"];
     .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[behind;40];"";"at horizon + lateness a book stamped earlier cannot still arrive"];
     / no book at or before T-2s, one at T-0.5s: the lookback reach alone
     start:((`a;-0.5);(`a;11));
-    .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[start;12];"no time at or before 2026.10.09D09:59:58.000000000 for a";"an older book could still arrive"];
+    .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[start;12];"no time at or before the lookback for a";"an older book could still arrive"];
     .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[start;40];"";"waived at the grace"];
     .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[enlist (`a;11);40];"";"past the grace no anchor at all is needed: an event before the first book is scored, unavailable where no book answers, as the backfill does (#3015)"];
-    .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[enlist (`a;11);12];"no time at or before 2026.10.09D09:59:58.000000000 for a";"before the grace an older book could still arrive"]};
+    .qunit.assertEquals[.qt.qetl.job.stream.horizons.why[enlist (`a;11);12];"no time at or before the lookback for a";"before the grace an older book could still arrive"]};
 
 / --- jobs of one process share one reference buffer (#2288) ------------------------------------------------
 
@@ -839,7 +843,7 @@
     .qunit.assertEquals[count .qetl.job.stream.horizons.why_not_ready[d;junk;0#p;inside];0;"nothing pending is nothing asked"];
     h:.qt.qetl.job.stream.horizons.rf[`a;t0+-0D00:00:01 0D00:00:00.5;1 2f];
     mixed:.qetl.job.stream.horizons.why_not_ready[d;h;p;t0+0D00:00:05];
-    .qunit.assertEquals[(mixed 0;mixed 1);(("reference has not reached ",(string t0+d`horizon)," for a");"horizon has not elapsed");"the event past the wall is explained by coverage, the other by the wall"]};
+    .qunit.assertEquals[(mixed 0;mixed 1);("reference has not reached the horizon for a";"horizon has not elapsed");"the event past the wall is explained by coverage, the other by the wall"]};
 
 / #3102: a redelivery replaces the held event whose identity it repeats, found without hashing the whole queue
 .qt.qetl.job.stream.horizons.test_candidates_are_the_held_rows_matching_the_batch_on_every_identity_column:{[t]
@@ -856,3 +860,110 @@
     (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;update px:7f from .qt.qetl.job.stream.horizons.sev[`a;.qt.qetl.job.stream.horizons.t0;`x]];
     p:.qt.qetl.job.stream.horizons.ns[nm;`pending];
     .qunit.assertEquals[(p`sym;p`id;p`px);(`a`b`a;`y`x`x;1 1 7f);"the redelivered a/x replaced the held one, the others stay in order"]};
+
+/ --- no event lost without a reason, none holding the others back (#3149) -------------------------------
+
+/ The source-stamped transform, except that it throws on any event with a negative px: a poison event.
+.qt.qetl.job.stream.horizons.define_poison_transform:{[]
+    if[`horizontest_poison in .qetl.transform.defined[]; :()];
+    .qetl.transform.define[`horizontest_poison;`inputs`output`fn`examples!(
+        `events`refs!(.qt.qetl.job.stream.horizons.sevents;.qt.qetl.job.stream.horizons.refs);
+        .qt.qetl.job.stream.horizons.spriced;
+        {[e;r] if[any 0>e`px; '"poisoned event"]; .qt.qetl.job.stream.horizons.sprice[e;r]};
+        enlist `inputs`expected!(
+            `events`refs!(([] time:enlist .qt.qetl.job.stream.horizons.t0+0D00:00:30; source_time:enlist .qt.qetl.job.stream.horizons.t0;
+                    sym:enlist `a; id:enlist `e1; px:enlist 1f);
+                ([] time:.qt.qetl.job.stream.horizons.t0+0D00:00:00.5 0D00:00:05; sym:`a`a; mid:1.5 9f));
+            ([] sym:enlist `a; id:enlist `e1; px:enlist 1f; ref:enlist 1.5)))];
+    }
+
+/ A source-stamped job on the poison transform.
+.qt.qetl.job.stream.horizons.pjob:{[nm;extra]
+    .qt.qetl.job.stream.horizons.define_poison_transform[];
+    .qt.qetl.job.stream.horizons.sjob[nm;(enlist[`transform]!enlist `horizontest_poison),extra]}
+
+/ an event with its own px
+.qt.qetl.job.stream.horizons.pev:{[i;p] update px:p from .qt.qetl.job.stream.horizons.sev[`a;.qt.qetl.job.stream.horizons.t0;i]}
+
+.qt.qetl.job.stream.horizons.test_an_event_the_transform_throws_on_fails_alone:{[t]
+    nm:.qt.qetl.job.stream.horizons.pjob[`hz_poison1;`event_time`identity!(`source_time;`id)];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_refs;.qt.qetl.job.stream.horizons.rf[`a;.qt.qetl.job.stream.horizons.t0+0D00:00:00 0D00:00:02;1 2f]];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;.qt.qetl.job.stream.horizons.pev[`good;1f],.qt.qetl.job.stream.horizons.pev[`bad;-1f]];
+    (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:02;
+    .qunit.assertEquals[(raze .qt.qetl.job.stream.horizons.sent[;1])`id;enlist `good;"the good event is published"];
+    gone:.qt.qetl.job.stream.horizons.ns[nm;`expired];
+    .qunit.assertEquals[(gone`id;gone`reason);(enlist `bad;enlist `$"transform threw");"the poison one is expired with the reason"];
+    .qunit.assertEquals[(count .qt.qetl.job.stream.horizons.ns[nm;`pending];count .qt.qetl.job.stream.horizons.ns[nm;`completed]);0 1;"nothing left to block the queue; only the published one remembered"]};
+
+.qt.qetl.job.stream.horizons.test_a_transform_throwing_on_every_event_keeps_them_until_expiry:{[t]
+    nm:.qt.qetl.job.stream.horizons.pjob[`hz_poison2;`event_time`expire_after!(`source_time;0D00:00:05)];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_refs;.qt.qetl.job.stream.horizons.rf[`a;.qt.qetl.job.stream.horizons.t0+0D00:00:00 0D00:00:02;1 2f]];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;.qt.qetl.job.stream.horizons.pev[`bad;-1f]];
+    .qunit.assertThrows[.qt.qetl.job.stream.horizons.ns[nm;`score_ready];.qt.qetl.job.stream.horizons.t0+0D00:00:02;"poisoned event";"a transform down for every event surfaces"];
+    .qunit.assertEquals[count .qt.qetl.job.stream.horizons.ns[nm;`pending];1;"and leaves it queued for a retry"];
+    (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:06;
+    .qunit.assertEquals[(count .qt.qetl.job.stream.horizons.ns[nm;`pending];(.qt.qetl.job.stream.horizons.ns[nm;`expired])`reason);(0;enlist `$"transform threw");
+        "expire_after gives up on it, with the reason, and the job goes on"]};
+
+/ A check the test switches: it fails the whole batch while flagged.
+.qt.qetl.job.stream.horizons.flagged:1b
+.qt.qetl.job.stream.horizons.switched:{[x] .qt.qetl.job.stream.horizons.gate[.qt.qetl.job.stream.horizons.flagged;x]}
+
+.qt.qetl.job.stream.horizons.test_a_publish_a_check_holds_keeps_the_events_queued:{[t]
+    `.qt.qetl.job.stream.horizons.flagged set 1b;
+    nm:.qt.qetl.job.stream.horizons.sjob[`hz_held;`event_time`identity`check`on_fail!(`source_time;`id;.qt.qetl.job.stream.horizons.switched;`hold)];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_refs;.qt.qetl.job.stream.horizons.rf[`a;.qt.qetl.job.stream.horizons.t0+0D00:00:00 0D00:00:02;1 2f]];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;.qt.qetl.job.stream.horizons.sev[`a;.qt.qetl.job.stream.horizons.t0;`e1]];
+    (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:02;
+    .qunit.assertEquals[(count .qt.qetl.job.stream.horizons.sent;count .qt.qetl.job.stream.horizons.ns[nm;`pending];count .qt.qetl.job.stream.horizons.ns[nm;`completed]);0 1 0;
+        "withheld, so still queued and not remembered as scored"];
+    `.qt.qetl.job.stream.horizons.flagged set 0b;
+    (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:03;
+    .qunit.assertEquals[(count .qt.qetl.job.stream.horizons.sent;count .qt.qetl.job.stream.horizons.ns[nm;`pending]);1 0;"published once the check passes"]};
+
+.qt.qetl.job.stream.horizons.test_a_publish_held_until_expiry_is_recorded_with_the_reason:{[t]
+    `.qt.qetl.job.stream.horizons.flagged set 1b;
+    nm:.qt.qetl.job.stream.horizons.sjob[`hz_held2;`event_time`expire_after`check`on_fail!(`source_time;0D00:00:05;.qt.qetl.job.stream.horizons.switched;`hold)];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_refs;.qt.qetl.job.stream.horizons.rf[`a;.qt.qetl.job.stream.horizons.t0+0D00:00:00 0D00:00:02;1 2f]];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;.qt.qetl.job.stream.horizons.sev[`a;.qt.qetl.job.stream.horizons.t0;`e1]];
+    (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:02;
+    (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:06;
+    `.qt.qetl.job.stream.horizons.flagged set 0b;
+    .qunit.assertEquals[(count .qt.qetl.job.stream.horizons.ns[nm;`pending];(.qt.qetl.job.stream.horizons.ns[nm;`expired])`reason);(0;enlist `$"publish withheld by the job's check");
+        "given up on with the reason, never silently"]};
+
+.qt.qetl.job.stream.horizons.test_rows_the_plant_contract_refuses_fail_alone:{[t]
+    nm:.qt.qetl.job.stream.horizons.sjob[`hz_refused;`event_time`identity!(`source_time;`id)];
+    / a publisher standing in for the plant's contract: it refuses any batch holding a negative px, as a returning withhold
+    .qetl.job.stream.wire[nm;{[t;x] $[any 0>x`px;
+        .qetl.job.stream.withhold[`hz_refused;t;x;"plant contract: px must not be negative";();count x];
+        [.qt.qetl.job.stream.horizons.sent,:enlist (t;x); count x]]}];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_refs;.qt.qetl.job.stream.horizons.rf[`a;.qt.qetl.job.stream.horizons.t0+0D00:00:00 0D00:00:02;1 2f]];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;.qt.qetl.job.stream.horizons.pev[`good;1f],.qt.qetl.job.stream.horizons.pev[`bad;-1f]];
+    (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:02;
+    .qunit.assertEquals[(raze .qt.qetl.job.stream.horizons.sent[;1])`id;enlist `good;"the row the contract takes is published"];
+    gone:.qt.qetl.job.stream.horizons.ns[nm;`expired];
+    .qunit.assertEquals[(gone`id;gone`reason);(enlist `bad;enlist `$"plant contract refused its rows");"the refused one is expired at once, with the reason"];
+    .qunit.assertEquals[(count .qt.qetl.job.stream.horizons.ns[nm;`pending];count .qt.qetl.job.stream.horizons.ns[nm;`completed]);0 1;"only the published one is remembered"]};
+
+.qt.qetl.job.stream.horizons.test_an_event_later_than_lateness_is_expired_on_arrival:{[t]
+    / sev is received 30s after it happened: later than a 10s lateness
+    nm:.qt.qetl.job.stream.horizons.sjob[`hz_late;`event_time`lateness!(`source_time;0D00:00:10)];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;.qt.qetl.job.stream.horizons.sev[`a;.qt.qetl.job.stream.horizons.t0;`e1]];
+    .qunit.assertEquals[(count .qt.qetl.job.stream.horizons.ns[nm;`pending];(.qt.qetl.job.stream.horizons.ns[nm;`expired])`reason);(0;enlist `later_than_lateness);
+        "its reference may be evicted: given up on with the reason, not scored unavailable"];
+    ok:.qt.qetl.job.stream.horizons.sjob[`hz_late_ok;`event_time`lateness!(`source_time;0D00:00:30)];
+    (.qt.qetl.job.stream.horizons.ns[ok;`on_batch])[`hz_events;.qt.qetl.job.stream.horizons.sev[`a;.qt.qetl.job.stream.horizons.t0;`e1]];
+    .qunit.assertEquals[count .qt.qetl.job.stream.horizons.ns[ok;`pending];1;"exactly lateness late is still on time"]};
+
+.qt.qetl.job.stream.horizons.test_expired_reasons_name_no_instant_and_the_ledger_is_bounded:{[t]
+    keep0:.qetl.job.stream.horizons.expired_keep;
+    `.qetl.job.stream.horizons.expired_keep set 3;
+    nm:.qt.qetl.job.stream.horizons.sjob[`hz_bound;`event_time`ready_on`expire_after!(`source_time;`reference;0D00:00:05)];
+    / a's reference never reaches any event's horizon
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_refs;.qt.qetl.job.stream.horizons.rf[`a;enlist .qt.qetl.job.stream.horizons.t0-0D00:00:01;enlist 1f]];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;raze {[i] .qt.qetl.job.stream.horizons.sev[`a;.qt.qetl.job.stream.horizons.t0+i*0D00:00:00.1;`$"e",string i]} each til 5];
+    r:@[{[nm] (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:10; .qt.qetl.job.stream.horizons.ns[nm;`expired]};nm;{[e] e}];
+    `.qetl.job.stream.horizons.expired_keep set keep0;
+    .qunit.assertEquals[count r;3;"only the newest expired_keep rows are kept"];
+    .qunit.assertEquals[distinct r`reason;enlist `$"reference has not reached the horizon for a";"one reason for all five - no instant interned per event"]};

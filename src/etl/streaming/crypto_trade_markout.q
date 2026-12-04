@@ -17,8 +17,9 @@
 / .
 / WHAT THE DECLARATION SAYS differs from crypto_markout's (the rest is the shared markout job's):
 /   events, outputs   crypto_public_trades, crypto_trade_markout
-/   identity          (venue; trade_id): a redelivery before scoring replaces the pending trade; one scored
-/                     within `remember` is dropped. A trade id is a string, so this is a key of a symbol and a string
+/   identity          (venue; sym; trade_id): a redelivery before scoring replaces the pending trade; one scored
+/                     within `remember` is dropped. A venue numbers its public trades per symbol, so sym is part of
+/                     it (#3149). A trade id is a string, so this is a key of symbols and a string
 /   keep              only trades the core can score and only books of pairs it prices from
 / .
 / Loaded by src/etl/init.q in any q process: nothing here touches TorQ.
@@ -56,5 +57,5 @@
     (`keep;.qpipe.job.crypto_trade_markout.keep);
     (`note;"markouts on public crypto trades, in bps against the best mid across venues with the aggressor as the side and no fee, from crypto_public_trades and market_data. Not started with the stack: its inputs come from cryptorust's recorder (with trades_table set) or from cryptomock1 in its place, neither of which starts by default - `uqs start --profile crypto` brings it up with the mock");
     (`ephemeral;"trades waiting for their horizons at a restart are not scored, and the venue-book history is rebuilt from the next books; the job publishes scores, it holds no book of record - hdb_crypto_trade_markout_backfill re-derives any window from the HDB");
-    (`identity;`venue`trade_id);
+    (`identity;`venue`sym`trade_id);
     (`on_start;{[] .qpipe.transform.crypto_markout_outputs.pin[]; (::)}))]];
