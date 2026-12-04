@@ -161,9 +161,9 @@
     w:.qetl.io.eod_waiting_for[cfg;range_from;range_to];
     if[0=count w; :range_to];
     / today's own clip is every live plan's, not news: a WARN only for a day end of day is late with
-    say:$[.z.d>first w; .qetl.log.ch.warn; .qetl.log.ch.info];
-    say[`eod;"range clipped to the last day end of day has handed over - the rest stays uncovered for the next run";
-        `worker`waiting_for_eod`requested_to!(worker;w;range_to)];
+    msg:"range clipped to the last day end of day has handed over - the rest stays uncovered for the next run";
+    fs:`worker`waiting_for_eod`requested_to!(worker;w;range_to);
+    $[.z.d>first w; .qetl.log.ch.warn[`eod;msg;fs]; .qetl.log.ch.info[`eod;msg;fs]];
     m:.qetl.io.for_cfg cfg;
     f:$[`days_of in key m; m`days_of; {`date$x}];
     day:first w;
