@@ -231,6 +231,8 @@ never through a pipe (`cmd | tail` reports `tail`'s status).
   | `nested-contexts`       | no `\d` deeper than one level                                                                                                              |
   | `module-deps`           | the quant library's module graph matches `ALLOWED` in `module_deps.py`, is acyclic, and each name is defined once per namespace            |
   | `q-module-size`         | each `src/` q module within its line budget                                                                                                |
+  | `core-cycles`           | no `src/etl/core` file joins a dependency cycle (`IN_CYCLE` in `core_cycles.py`), and the largest cycle does not grow (#3155)              |
+  | `coverage-map`          | every public q function is in `tests/q/coverage_map.txt`, the coverage baseline, or the shrinking `coverage_map_gaps.txt` (#3155)          |
   | `registry-enlist`       | registry writes under `src/` store enlisted values                                                                                         |
   | `symbol-ids`            | no plant column named like an id (`*_id`) is declared a symbol unless allowlisted with a reason (#3010)                                    |
   | `markout-mapped`        | a markout path selects `market_data` by date only and reads no depth (#2288)                                                               |

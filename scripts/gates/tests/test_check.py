@@ -34,7 +34,7 @@ NAMES = sorted(check.CHECKS)
 #: The checks that run the pinned qlinter. Without one they fail, naming the
 #: install - correctly, but not what these tests are about - so they skip
 #: here, as their own tests do; CI's Python jobs install the pin.
-_NEEDS_QLINTER = {"q-traps", "module-deps"}
+_NEEDS_QLINTER = {"q-traps", "module-deps", "core-cycles"}
 _HAS_QLINTER = bool(os.environ.get("QLINTER") or shutil.which("qlinter"))
 RUNNABLE = [
     pytest.param(
@@ -228,6 +228,10 @@ _FIXTURE = (
     # doc-references: the surface the docs are held to (and docs/, .claude/).
     "docs/reference/surfaces/current/functions.csv",
     ".claude/skills",
+    # coverage-map: the map, the baseline and the known gaps the surface is held to.
+    "tests/q/coverage_map.txt",
+    "tests/q/coverage_baseline.txt",
+    "tests/q/coverage_map_gaps.txt",
 )
 
 

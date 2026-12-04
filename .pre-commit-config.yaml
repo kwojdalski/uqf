@@ -230,6 +230,21 @@ repos:
         pass_filenames: false
         files: '\.q$|^scripts/gates/(check|qlint_graph|policy/module_deps)\.py$'
 
+      - id: core-cycles
+        name: Check no src/etl/core file joins a dependency cycle
+        entry: uv run python scripts/gates/check.py core-cycles
+        language: system
+        pass_filenames: false
+        files: '^src/etl/core/.*\.q$|^scripts/gates/(check|qlint_graph|policy/core_cycles)\.py$'
+
+      - id: coverage-map
+        name: Check every public q function is in the coverage map or a listed gap
+        entry: uv run python scripts/gates/check.py coverage-map
+        language: system
+        pass_filenames: false
+        # the surface changes with every public q name, and contract-surface holds it current
+        files: '^docs/reference/surfaces/current/functions\.csv$|^tests/q/coverage_(map|baseline|map_gaps)\.txt$|^scripts/gates/(check|policy/coverage_map)\.py$'
+
       - id: q-module-size
         name: Check q modules stay under their line budget
         entry: uv run python scripts/gates/check.py q-module-size

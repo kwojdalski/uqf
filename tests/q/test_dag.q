@@ -293,6 +293,26 @@
     .qunit.assertTrue[0<count .qetl.dag.topological[];
         "the whole shipped job graph orders, so it is genuinely a DAG"]};
 
+.qt.qetl.dag.test_a_worker_reading_a_table_the_graph_writes_is_linked_to_its_writer:{[t]
+    / #3155 (ETLCORE-4): a worker's input was always "table@source", so a worker reading what another job wrote
+    / matched no producer and the chain had no edge. Resolved once every registry is in.
+    .qetl.dag.register[`w_up;`kind`inputs`outputs!(`bounded;`$"raw@far";`mid)];
+    .qetl.dag.register[`w_down;`kind`inputs`outputs!(`bounded;`$"mid@near";`top)];
+    .qetl.dag.register[`w_self;`kind`inputs`outputs!(`bounded;`$"top@back";`top)];
+    .qunit.assertEquals[.qetl.dag.resolve_local_inputs[];enlist `w_down;"only the worker whose table another job writes"];
+    .qunit.assertEquals[(.qetl.dag.def `w_down)`inputs;enlist `mid;"its input is the bare dataset"];
+    .qunit.assertEquals[(.qetl.dag.def `w_up)`inputs;enlist `$"raw@far";"nothing here writes raw: still external"];
+    .qunit.assertEquals[(.qetl.dag.def `w_self)`inputs;enlist `$"top@back";"a worker that writes the table it reads stays qualified, not a self-loop"];
+    .qunit.assertEquals[.qetl.dag.job_edges[];([] upstream:enlist `w_up; downstream:enlist `w_down);"w_up feeds w_down, and nothing feeds w_self"]};
+
+.qt.qetl.dag.test_the_real_graph_links_a_worker_chain:{[t]
+    / #3155: hdb_flow_segment_stats_backfill reads the flow_segment hdb_flow_segment_backfill writes; both sat in layer 0
+    .qetl.dag.adopt_all[];
+    e:.qetl.dag.job_edges[];
+    .qunit.assertTrue[0<count select from e where upstream=`hdb_flow_segment_backfill, downstream=`hdb_flow_segment_stats_backfill;
+        "the stats worker runs after the segmentation it summarises"];
+    .qunit.assertTrue[0<count .qetl.dag.topological[];"and the graph still orders"]};
+
 .qt.qetl.dag.test_the_real_graph_has_every_declaring_registry_in_it:{[t]
     r:.qetl.dag.adopt_all[];
     .qunit.assertTrue[(0<count r`workers) and 0<count r`streams;

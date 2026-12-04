@@ -454,8 +454,34 @@
 / the graph's own layering readable.
 .qetl.dag.adopt_all:{[]
     .qetl.dag.reset[];
-    `workers`feeders`streams`pipelines`reactions!
-        (.qetl.dag.adopt_workers[]; .qetl.dag.adopt_feeders[]; .qetl.dag.adopt_streams[]; .qetl.dag.adopt_pipelines[]; .qetl.dag.adopt_reactions[])}
+    r:`workers`feeders`streams`pipelines`reactions!
+        (.qetl.dag.adopt_workers[]; .qetl.dag.adopt_feeders[]; .qetl.dag.adopt_streams[]; .qetl.dag.adopt_pipelines[]; .qetl.dag.adopt_reactions[]);
+    .qetl.dag.resolve_local_inputs[];
+    r}
+
+/ Link every bounded worker that reads a table this graph produces to its producers (#3155).
+/ .
+/ adopt_workers names a worker's input "table@source", so a worker that reads its own
+/ dataset back from a remote of the same name is no cycle (external_ref). But most
+/ workers read the LOCAL HDB - hdb_flow_segment_stats reads the flow_segment that
+/ hdb_flow_segment_backfill writes - and as "flow_segment@hdb_flow_segment_stats" that
+/ input matched no producer: some twenty worker chains had no edge, so the order and
+/ the cycle check never saw them. Once every registry is in, an input whose table
+/ another job writes, and the worker itself does not, is that table: the bare dataset,
+/ with an edge from each producer. One the worker writes itself stays qualified, for
+/ the reason external_ref gives; one nothing here writes is a true external input.
+/ @return the workers whose input was resolved
+/ @eg .qetl.dag.resolve_local_inputs[]
+.qetl.dag.resolve_local_inputs:{[]
+    ws:exec name from 0!.qetl.dag.jobs where kind=`bounded;
+    raze {[w]
+        d:.qetl.dag.def w;
+        ins:d`inputs; outs:d`outputs;
+        bare:{`$first "@" vs string x} each ins;
+        local:{[w;outs;t] (not t in outs) and 0<count .qetl.dag.producers[t] except w}[w;outs] each bare;
+        if[not any local; :`symbol$()];
+        .qetl.dag.register[w;`kind`inputs`outputs!(`bounded;?[local;bare;ins];outs)];
+        enlist w} each ws}
 
 / Refuse a cyclic graph, leaving the registry as it was found.
 / .

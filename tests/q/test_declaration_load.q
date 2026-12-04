@@ -78,3 +78,39 @@
     r:@[.qetl.load.declarations;("src/etl/sources";"src/etl/workers");{x}];
     delete only from `.qetl.load;
     .qunit.assertEquals[r;();"the infrastructure-only selection loads nothing"]};
+
+/ `f` applied to `x` with .qetl.load.after set to `after` for the call, and put back however `f` ends; what it returned,
+/ or the error text it threw.
+.qt.qetl.load.with_after:{[after;f;x]
+    keep:.qetl.load.after;
+    .qetl.load.after:after;
+    r:@[f;x;{"ERR|",x}];
+    .qetl.load.after:keep;
+    r}
+
+.qt.qetl.load.test_a_file_loads_after_the_peers_it_declares:{[t]
+    / #3155: a.q reads z.q at load, so the declared order must beat the alphabet
+    d:"src/etl/transforms/";
+    r:.qt.qetl.load.with_after[(enlist `$d,"a.q")!enlist enlist `$d,"z.q";.qetl.load.sort;(d,"m.q";d,"a.q";d,"z.q")];
+    .qunit.assertEquals[r;(d,"m.q";d,"z.q";d,"a.q");"a.q after z.q, the rest alphabetical"]};
+
+.qt.qetl.load.test_a_declared_cycle_is_refused_by_name:{[t]
+    d:"src/etl/transforms/";
+    r:.qt.qetl.load.with_after[(`$d,/:("a.q";"b.q"))!enlist each `$d,/:("b.q";"a.q");.qetl.load.sort;(d,"a.q";d,"b.q")];
+    / two asserts: KDB-X refuses a `like` pattern with three wildcards as nyi
+    .qunit.assertEquals[r;"ERR|etl load: .qetl.load.after orders ",d,"a.q, ",d,"b.q in a cycle - none of them can load first";
+        "a cycle names its files, not a hang or a silent order"]};
+
+.qt.qetl.load.test_a_peer_outside_the_files_does_not_hold_a_file_back:{[t]
+    / a selected load may leave the peer out; the plan's closure is what brings it in
+    d:"src/etl/transforms/";
+    r:.qt.qetl.load.with_after[(enlist `$d,"a.q")!enlist enlist `$d,"gone.q";.qetl.load.sort;(d,"b.q";d,"a.q")];
+    .qunit.assertEquals[r;(d,"a.q";d,"b.q");"alphabetical"]};
+
+.qt.qetl.load.test_the_tree_loads_with_every_tie_broken_in_reverse:{[t]
+    / #3155: seven transforms read a peer at load time, and only the alphabet held them in order - loading each
+    / directory in reverse failed on markout_variants.q. A child q loads the tree with .qetl.load.reverse set, so a
+    / load-time read of a peer that .qetl.load.after (src/etl/init.q) does not declare fails here.
+    out:system "env ",.qt.support.q_interpreter[]," tests/q/run_declaration_load_order.q -q < /dev/null 2>&1";
+    r:out where out like "RESULT|*";
+    .qunit.assertEquals[r;enlist "RESULT|ok";"the reverse-order load: ",$[count r; last r; last out]]};

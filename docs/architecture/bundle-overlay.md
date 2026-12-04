@@ -58,8 +58,9 @@ What would have to change, found by what reads the files an install writes.
   `.qetl.load.declarations`. For a full load it globs each directory with
   `.qetl.load.dir_files` (`src/etl/core/declaration_load.q`). For a selective
   one, in a process that names what it runs, it filters `.qetl.load.order` from
-  `load_plan.q`. Installed jobs are found only because they sit in those
-  directories.
+  `load_plan.q`. Either way `.qetl.load.sort` then puts each file after the
+  peers `.qetl.load.after` (set in `src/etl/init.q`) says it needs. Installed
+  jobs are found only because they sit in those directories.
 - gateway1 loads `uqs_catalog.q` because `stack/procs.py`
   (`VENDORED_LOAD_OVERLAY`) appends it to the vendored row's `load` column. The
   bundle's catalog entries arrive inside that file.

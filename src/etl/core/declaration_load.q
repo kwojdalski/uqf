@@ -76,9 +76,46 @@
 / @return the files' paths, in init.q's load order
 .qetl.load.selected:{[dirs]
     sel:`only`only_sources inter key `.qetl.load;
-    if[0=count sel; :raze .qetl.load.dir_files each dirs];
+    if[0=count sel; :raze .qetl.load.sort each .qetl.load.dir_files each dirs];
     want:$[`only in sel; .qetl.load.files[.qetl.load.only]; ()],$[`only_sources in sel; .qetl.load.source_files[.qetl.load.only_sources]; ()];
-    .qetl.load.order where .qetl.load.order in want}
+    files:.qetl.load.order where .qetl.load.order in want;
+    / one directory at a time, in the order the plan lists them: only a directory's own files are reordered
+    raze .qetl.load.sort each files value group {(last where x="/")#x} each files}
+
+/ The peers each declaration file needs loaded BEFORE it, inside its own
+/ directory (#3155): repository-relative path to the paths it needs, both as
+/ symbols. init.q sets it before it loads the declarations. A file that reads a
+/ peer's namespace at load time - markout_core.q builds its fixture domain
+/ through config_markout.q's table_revision - is listed here, so the order is
+/ declared rather than an accident of the alphabet: renaming either file can no
+/ longer break the load. tests/q/run_declaration_load_order.q loads the tree
+/ with every tie broken in REVERSE, so a dependency missing from this map fails
+/ the suite instead of waiting for a rename.
+.qetl.load.after:(`symbol$())!()
+
+/ `files`, one directory's declarations, in their load order: each after the
+/ peers .qetl.load.after names for it, and otherwise alphabetically - or in
+/ reverse when .qetl.load.reverse is 1b, which only the order gate sets.
+/ @param files the files' paths, relative to the repository root, as strings
+/ @return the same paths, ordered
+/ @throws error naming the files when .qetl.load.after orders them in a cycle
+/ @eg .qetl.load.sort ("src/etl/transforms/b.q";"src/etl/transforms/a.q")  ->  ("src/etl/transforms/a.q";"src/etl/transforms/b.q")
+.qetl.load.sort:{[files]
+    rev:$[`reverse in key `.qetl.load; .qetl.load.reverse~1b; 0b];
+    todo:$[rev; desc; asc] files;
+    out:();
+    while[count todo;
+        free:todo where {[todo;f] not any .qetl.load.needs[f] in todo}[todo] each todo;
+        if[0=count free; '"etl load: .qetl.load.after orders ",(", " sv todo)," in a cycle - none of them can load first"];
+        out,:1#free;
+        todo:todo except 1#free];
+    out}
+
+/ The peers .qetl.load.after says `f` needs loaded before it.
+/ @param f a file's path, relative to the repository root, as a string
+/ @return the peers' paths, as strings; empty when it names none
+/ @eg .qetl.load.needs "src/etl/sources/nosuch.q"  ->  ()
+.qetl.load.needs:{[f] k:`$f; $[k in key .qetl.load.after; string (),.qetl.load.after k; ()]}
 
 / Load what a process selected, or every declaration when it selected none.
 / @param dirs the declaration directories, in load order, for the full load

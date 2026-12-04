@@ -11,6 +11,9 @@
 /   source_zones.q        the zone table, utc_to_local, local_to_utc
 /   source_local_hdb.q    the local transport: an HDB read from its files
 /   source_fetch.q        ipc and mock, fetch_window, zone bounds, fixture windowing
+/   source_csv.q          the csv transport: a source that is a delimited text file
+/   source_fills.q        the declared, generic fills source (.qetl.source.fills)
+/   source_batch_read.q   a source that reads a window's references a batch at a time
 / .
 / There is no shared row-coercion step here: an adapter converts its own rows to the
 / declared types (see .qetl.coerce for the helpers it can call), because a

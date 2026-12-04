@@ -240,6 +240,25 @@ def _module_deps(deps: ModuleType, root: Path) -> int:
     )
 
 
+def _core_cycles(cycles: ModuleType, root: Path) -> int:
+    """src/etl/core's dependency cycles only shrink (#3155)."""
+    return report(
+        "core-cycles",
+        cycles.problems(root),
+        f"{len(cycles.IN_CYCLE)} src/etl/core files in cycles, the largest {cycles.LARGEST} "
+        "(qlinter analyze graph); none joined",
+    )
+
+
+def _coverage_map(cmap: ModuleType, root: Path) -> int:
+    """Every public q function is in the coverage map, the baseline or the known gaps (#3155)."""
+    return report(
+        "coverage-map",
+        cmap.problems(root),
+        f"every public q function mapped or baselined, {len(cmap.gaps(root))} known gaps",
+    )
+
+
 def _q_traps(traps: ModuleType, root: Path) -> int:
     """No q file, nor q embedded in Python, sets one of the silent traps (#965).
     Each finding carries its own reason, so the rule reports them itself."""
@@ -372,6 +391,18 @@ CHECKS: dict[str, Check] = {
             "the q library's module graph is reviewed and acyclic, and each name is defined once",
             "module_deps",
             _module_deps,
+        ),
+        Check(
+            "core-cycles",
+            "no src/etl/core file joins a dependency cycle, and the largest cycle does not grow",
+            "core_cycles",
+            _core_cycles,
+        ),
+        Check(
+            "coverage-map",
+            "every public q function is in the coverage map, the baseline or the known gaps",
+            "coverage_map",
+            _coverage_map,
         ),
         Check(
             "q-traps",

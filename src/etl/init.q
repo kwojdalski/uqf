@@ -203,8 +203,10 @@ if[not ()~key `:lib/unparse/unparse.q; system "l lib/unparse/unparse.q"];
 / define time, so a worker whose source has not loaded aborts with a bare
 / `.qpipe.source.<name> from inside a declaration that looks fine.
 / .
-/ Within a directory the order is alphabetical, and nothing in a directory
-/ may depend on another file in it at load time. A declaration that needs a
+/ Within a directory the order is alphabetical, and a file that depends on
+/ another in it at load time must say so in .qetl.load.after below (#3155) -
+/ the shared markout transforms do; a gate loads the tree with every other
+/ tie broken in reverse, so leaning on the alphabet instead fails. A declaration that needs a
 / table's schema takes it from .qetl.plant, which loaded above - never from a
 / peer job's namespace. superbook.q and cross_arbitrage.q once read
 / .qpipe.job.market_data and .qpipe.job.superbook here, which made this
@@ -222,6 +224,22 @@ if[not ()~key `:lib/unparse/unparse.q; system "l lib/unparse/unparse.q"];
 / at all - a tree need have no reactions, and `uqs job remove` of the last one
 / leaves the directory empty - so it is loaded only when there is something to
 / load, rather than throwing the way an empty sources/ rightly does.
+/ .
+/ The few files that DO read a peer at load time say so here (#3155), rather
+/ than leaning on the alphabet: each file, then the peers in its own
+/ directory that must load before it. .qetl.load.sort honours this and breaks
+/ every other tie alphabetically; tests/q/run_declaration_load_order.q breaks
+/ them in reverse, so a load-time read of a peer missing here fails the suite.
+/ (Documented where it is declared: src/etl/core/declaration_load.q.)
+
+.qetl.load.after:{[pairs] d:"src/etl/transforms/"; (`$d,/:pairs[;0])!{[d;p] `$d,/:p}[d] each pairs[;1]} (
+    ("markout_core.q";enlist "config_markout.q");
+    ("markout_variants.q";enlist "markout_core.q");
+    ("fx_markout.q";("config_markout.q";"fx_domain.q"));
+    ("fx_markout_outputs.q";enlist "fx_markout.q");
+    ("eq_markout_outputs.q";("config_markout.q";"eq_domain.q"));
+    ("crypto_markout_outputs.q";("config_markout.q";"crypto_markout.q"));
+    ("crypto_trade_markout_outputs.q";enlist "crypto_markout_outputs.q"));
 .qetl.load.declarations "src/etl/",/:("sources";"transforms";"workers";"streaming";"reactions");
 / .
 / Then the graph those declarations form must be acyclic (#1090): the check is
