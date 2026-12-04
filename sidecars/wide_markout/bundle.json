@@ -1,0 +1,1 @@
+{"name": "wide_markout", "version": "0.1.0", "description": "Markouts of synthetic crypto fills against the HDB's crypto_book in its wide layout (one column per level), with a strict mode that fails a window in which any markout found no market data"}
