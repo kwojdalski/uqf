@@ -82,6 +82,7 @@
 / @param range_to exclusive upper bound
 / @return `executions`market_data!(the window's executions; the books they need)
 .qpipe.source.hdb_eq_markouts.query:{[h;range_from;range_to]
+    .qetl.mapped.require_probed_reference[.qpipe.source.hdb_eq_markouts.source_name;.qpipe.transform.eq_markout_outputs.job_spec];
     rr:.qetl.source.reference_read .qpipe.source.hdb_eq_markouts.source_name;
     skew:rr`date_skew;
     ven:.qetl.venue.venues_of `equity;
@@ -97,18 +98,22 @@
     probes:.qetl.mapped.probes[legs;deals`source_time;.qpipe.transform.markout_core.horizons_of spec];
     `executions`market_data!(deals;.qetl.mapped.read_books[h;probes;range_from-lb;skew;ven])}
 
-/ How far the HDB's equity books reach, less the furthest horizon: a window ending at or
-/ before this has every book its executions are scored against (#1927). The latest book is
-/ read from the newest partition only, and only equity's: an FX or crypto book newer than the
-/ last equity one would overstate it. A feed that has not landed any gives -0Wp, and a -0Wp bound
-/ means nothing is complete yet, so no window is planned.
+/ How far the HDB holds both inputs: the equity books' reach less the furthest horizon, and no
+/ further than the newest equity execution (#3147). A window ending at or before this has every
+/ book its executions are scored against (#1927) and every execution it owns: the fills reach the
+/ HDB by their own road (eq_fills_backfill), so a day whose books have landed and whose fills have
+/ not would otherwise be planned, read empty and covered for good. The latest book is read from the
+/ newest partition holding equity's, and the latest execution from the newest holding an equity
+/ venue's: an FX or crypto row newer than the last equity one would overstate either. A feed that
+/ has not landed any gives -0Wp, and a -0Wp bound means nothing is complete yet, so no window is planned.
 / @param h an open handle to the HDB
-/ @return the exclusive instant through which the books the scoring needs are present
+/ @return the exclusive instant through which the books the scoring needs, and the executions, are present
 / @eg .qpipe.source.hdb_eq_markouts.complete_through[{2026.02.25D15:02:00}]  ->  2026.02.25D15:01:00.000000000
 .qpipe.source.hdb_eq_markouts.complete_through:{[h]
     latest:.qetl.source.ipc_call[h;{[a] .qetl.mapped.newest a};enlist `order`market!(.qetl.mapped.market_order[];`equity)];
+    deals:.qetl.source.ipc_call[h;{[t;c;w] .qetl.mapped.newest_stamp_where[t;c;w]};(`executions;`source_time;enlist (in;`venue;enlist .qetl.venue.venues_of `equity))];
     / max of no rows is -0Wp, and arithmetic on it wraps to a far-future instant
-    $[latest<=-0Wp; -0Wp; latest-.qpipe.transform.markout_core.reach .qpipe.transform.eq_markout_outputs.job_spec]}
+    $[(latest<=-0Wp) or deals<=-0Wp; -0Wp; deals&latest-.qpipe.transform.markout_core.reach .qpipe.transform.eq_markout_outputs.job_spec]}
 
 / Can this window be scored, or are its books absent? An execution with no book for its symbol is a
 / legitimate unavailable row and is ready; a window that has equity executions and NO books at all is
