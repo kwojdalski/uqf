@@ -81,8 +81,21 @@
 
 .qt.qpipe.job.hdb_fx_markouts_backfill.test_the_facts_count_executions_horizons_and_the_unpriced:{[t]
     r:.qt.qpipe.job.hdb_fx_markouts_backfill.scored[.qpipe.source.hdb_fx_markouts.fixture[]];
-    .qunit.assertEquals[.qpipe.job.hdb_fx_markouts_backfill.facts r;`executions`horizons`unpriced`config_id`status_counts!(2;4;0;enlist .qpipe.transform.fx_markout_outputs.config_id;`ok`reconciled`no_rate!12 4 20);"two executions at four horizons, all priced, under one configuration"];
+    .qunit.assertEquals[.qpipe.job.hdb_fx_markouts_backfill.facts r;`executions`horizons`unpriced`clock_mismatch`config_id`status_counts!(2;4;0;0;enlist .qpipe.transform.fx_markout_outputs.config_id;`ok`reconciled`no_rate!12 4 20);"two executions at four horizons, all priced, under one configuration"];
     .qunit.assertEquals[.qpipe.job.hdb_fx_markouts_backfill.facts 0#r;(enlist `span)!enlist "empty window";"and an empty window says so"]};
+
+/ #3147 HDB-5: unpriced counted (execution, horizon) pairs while executions counted executions, and a fill on the wrong clock was not counted at all
+.qt.qpipe.job.hdb_fx_markouts_backfill.test_the_facts_count_unpriced_and_wrong_clock_executions_once_each:{[t]
+    f:.qpipe.source.hdb_fx_markouts.fixture[];
+    / x1 has no EURUSD book young enough at any horizon; rc is on the receipt clock, against venue books
+    e:(f`executions),([] source_time:enlist 2026.09.17D10:00:30; venue:enlist `a; sym:enlist `EURUSD; side:enlist 1; size:enlist 1e6; price:enlist 1.1; fill_id:enlist "rc"; clock:enlist `receipt);
+    md:(select from f`market_data where sym<>`EURUSD),([] source_time:enlist 2026.09.17D10:00:29; sym:enlist `EURUSD; source:enlist `a; bid:enlist 1.1; ask:enlist 1.1002; clock:enlist `venue);
+    r:.qt.qpipe.job.hdb_fx_markouts_backfill.scored[`executions`market_data!(e;md)];
+    got:.qpipe.job.hdb_fx_markouts_backfill.facts r;
+    .qunit.assertEquals[got`executions;3;"x1, y1 and rc are scored"];
+    .qunit.assertEquals[got`unpriced;exec count distinct fill_id from r where kind=`total, status=`unavailable;"each unpriced execution once, not once per horizon"];
+    .qunit.assertTrue[(got`unpriced)<exec count i from r where kind=`total, status=`unavailable;"which is fewer than its unpriced total rows"];
+    .qunit.assertEquals[got`clock_mismatch;1;"and the fill on the receipt clock is counted"]};
 
 / --- a run ----------------------------------------------------------------------------------
 
@@ -314,6 +327,16 @@
     r:.qt.qpipe.job.hdb_fx_markouts_backfill.with_hdb {.qpipe.source.hdb_fx_markouts.complete_through[.qt.qpipe.job.hdb_fx_markouts_backfill.hdb]};
     .qunit.assertEquals[r;2026.09.17D10:00:25-0D00:00:10;"the last book is at 10:00:25 and the furthest horizon is 10s"]};
 
+/ #3147 HDB-1: the books of the next day have landed and its fills have not
+.qt.qpipe.job.hdb_fx_markouts_backfill.test_complete_through_stops_at_the_newest_execution:{[t]
+    f:{`market_data set .qt.support.stand_in_market_data (update market:`fx from .qpipe.source.hdb_fx_markouts.raw_market_data[]),
+            ([] source_time:enlist 2026.09.18D10:00:00; sym:enlist `EURUSD; source:enlist `a; market:enlist `fx;
+                bid:enlist 1.1; ask:enlist 1.1002; clock:enlist `venue);
+        .qpipe.source.hdb_fx_markouts.complete_through[.qt.qpipe.job.hdb_fx_markouts_backfill.hdb]};
+    `.qt.qpipe.job.hdb_fx_markouts_backfill.fills_late set f;
+    r:.qt.qpipe.job.hdb_fx_markouts_backfill.with_hdb {.qt.qpipe.job.hdb_fx_markouts_backfill.fills_late[]};
+    .qunit.assertEquals[r;2026.09.17D10:00:21;"no further than the newest execution: the next day is not planned before its fills land"]};
+
 .qt.qpipe.job.hdb_fx_markouts_backfill.test_complete_through_reads_only_the_fx_books:{[t]
     / the FX feed stopped at 10:00:25 while the crypto recorder kept landing until 14:00 (#2416)
     f:{`market_data set .qt.support.stand_in_market_data ([] source_time:2026.09.17D10:00:25 2026.09.17D14:00:00;
@@ -329,3 +352,14 @@
     `.qt.qpipe.job.hdb_fx_markouts_backfill.empty set f;
     r:.qt.qpipe.job.hdb_fx_markouts_backfill.with_hdb {.qt.qpipe.job.hdb_fx_markouts_backfill.empty[]};
     .qunit.assertEquals[r;-0Wp;"no book yet: nothing is complete, not a wrapped far-future instant"]};
+
+/ #3147 HDB-3: a spec whose reference the twin cannot read fails the window rather than replacing the live rows with unavailable ones
+.qt.qpipe.job.hdb_fx_markouts_backfill.test_a_reference_with_an_offset_fails_the_query:{[t]
+    .qetl.reference.register[`qt_fx_twin_offset;`venues`stale`offset`transform`combine!(`all;`spec;0D00:00:02;`top;`best)];
+    was:.qpipe.transform.fx_markout_outputs.job_spec;
+    `.qpipe.transform.fx_markout_outputs.job_spec set was,enlist[`reference]!enlist `qt_fx_twin_offset;
+    r:.qt.qpipe.job.hdb_fx_markouts_backfill.with_hdb {@[{.qpipe.source.hdb_fx_markouts.query[.qt.qpipe.job.hdb_fx_markouts_backfill.hdb;2026.09.17D00:00;2026.09.18D00:00]};::;{[e] (`refused;e)}]};
+    `.qpipe.transform.fx_markout_outputs.job_spec set was;
+    .qetl.reference.variants:(enlist `qt_fx_twin_offset) _ .qetl.reference.variants;
+    .qunit.assertEquals[first r;`refused;"the query refuses"];
+    .qunit.assertTrue[(last r) like "hdb_fx_markouts: the HDB twin reads the latest top of book at each instant it probes, so it cannot price reference qt_fx_twin_offset - its offset*";"naming the reference and why"]};

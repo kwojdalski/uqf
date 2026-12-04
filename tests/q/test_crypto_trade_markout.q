@@ -191,7 +191,7 @@
     d:.qetl.job.bounded.def `hdb_crypto_trade_markout_backfill;
     .qunit.assertEquals[(d`window_column;d`on_conflict;d`dataset);(`source_time;`replace;`crypto_trade_markout);"replaced on the trade's time, into the live job's table"]};
 
-/ #3102: signed and unsigned trades are scored in one core run; the rows are the two-run composition's, and an identity delivered both with and without an aggressor keeps its two runs
+/ #3102: signed and unsigned trades are scored in one core run; the rows are the two-run composition's. #3147: an identity delivered both with and without an aggressor is its last delivery
 .qt.qpipe.job.crypto_trade_markout.test_one_run_gives_the_rows_of_scoring_signed_and_unsigned_apart:{[t]
     books:.qpipe.transform.crypto_markout_outputs.sample_books[];
     tr:.qpipe.transform.crypto_trade_markout_outputs.sample_trades[];
@@ -202,7 +202,21 @@
     .qunit.assertEquals[.qpipe.transform.crypto_trade_markout_outputs.rows[mix;books];apart;"one run: the rows of two runs, signed first"];
     dup:tr,([] source_time:enlist 2026.09.17D10:00:00; venue:enlist `a; sym:enlist `$"BTC-USDT"; side:enlist -1; price:enlist 62000f; size:enlist 0.1; trade_id:enlist "t2");
     both:.qpipe.transform.crypto_trade_markout_outputs.rows[dup;books];
-    .qunit.assertEquals[count select from both where fill_id~\:"t2";8;"t2 delivered signed and unsigned keeps both runs: four rows each way"]};
+    t2:select from both where fill_id~\:"t2";
+    .qunit.assertEquals[count t2;4;"t2 delivered unsigned then signed is one set of rows: one per horizon and component, not two that contradict each other under one key"];
+    .qunit.assertEquals[(distinct t2`side;distinct t2`size);(enlist -1;enlist 0.1);"the last delivery's: the signed sell"];
+    .qunit.assertEquals[count distinct `fill_id`horizon`kind`step#both;count both;"no key appears twice"];
+    back:.qpipe.transform.crypto_trade_markout_outputs.rows[(-1#dup),tr;books];
+    .qunit.assertEquals[distinct exec side from back where fill_id~\:"t2";enlist 0;"and delivered signed then unsigned, it is the unsigned one"]};
+
+/ #3147 HDB-9: a trade with no aggressor and no book is unpriced, and says so - unknown_side would read as priced but unsigned
+.qt.qpipe.job.crypto_trade_markout.test_an_unsigned_trade_with_no_book_is_unavailable_not_unknown_side:{[t]
+    books:.qpipe.transform.crypto_markout_outputs.sample_books[];
+    tr:.qpipe.transform.crypto_trade_markout_outputs.sample_trades[];
+    r:.qpipe.transform.crypto_trade_markout_outputs.rows[tr;0#books];
+    .qunit.assertEquals[distinct exec status from r where fill_id~\:"t2";enlist `unavailable;"no book: unavailable, as the signed trade beside it is"];
+    .qunit.assertEquals[distinct exec side from r where fill_id~\:"t2";enlist 0;"still unsigned"];
+    .qunit.assertEquals[distinct exec status from .qpipe.transform.crypto_trade_markout_outputs.rows[tr;books] where fill_id~\:"t2";enlist `unknown_side;"and with its books, priced but unsigned"]};
 
 / #3149: a venue numbers its public trades per symbol, so trade 4242 on two pairs is two trades
 .qt.qpipe.job.crypto_trade_markout.test_one_trade_id_on_two_pairs_is_two_trades:{[tc]

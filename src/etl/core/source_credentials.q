@@ -262,10 +262,20 @@
 / the declared way to run on the fixture into a refusal: a server meant to
 / read real data must never publish synthetic rows, or record their windows
 / as covered, because one credential was not provisioned.
-/ Compared as a symbol: getenv returns a string, and "1" is a char atom.
-/ @return 1b when UQF_LIVE_SOURCES_REQUIRED is 1, else 0b
+/ .
+/ Read through .qetl.cfg.get_flag like every other flag, so true/yes/on/1
+/ require it and false/no/off/0 do not (#3152). It used to accept "1" alone,
+/ so "true" - the spelling every other flag takes - silently allowed the
+/ fixture. Any other value is REFUSED rather than read as false: this is a
+/ safety flag, and a typo must not be how a live server reads synthetic data.
+/ @return 1b when UQF_LIVE_SOURCES_REQUIRED is set true, else 0b
+/ @throws error naming the variable and the value, when it is not a boolean
 / @eg .qetl.source.live_required[]  ->  0b
-.qetl.source.live_required:{[] `1~`$getenv `UQF_LIVE_SOURCES_REQUIRED}
+.qetl.source.live_required:{[]
+    v:lower .qetl.cfg.raw `live_sources_required;
+    if[count v; if[not any v~/:.qetl.cfg.truthy,.qetl.cfg.falsy;
+        '"live_required: UQF_LIVE_SOURCES_REQUIRED is not a boolean: ",v," - set it to 1 (or true/yes/on), or unset it"]];
+    .qetl.cfg.get_flag `live_sources_required}
 
 / Refuse to read `source`'s fixture when every source must be live; return
 / quietly otherwise. Called where a missing credential would select the

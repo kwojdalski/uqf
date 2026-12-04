@@ -99,6 +99,7 @@
 
 / #2934: outputs naming a plant table the transform's rows do not fit is refused at declaration.
 .qt.qetl.job.stream.rolling.test_outputs_naming_a_plant_table_the_rows_do_not_fit_is_refused:{[t]
+    .qt.qetl.job.stream.rolling.define_transform[];
     .qunit.assertThrows[.qetl.job.stream.at_rolling[`rt_mism;];@[.qt.qetl.job.stream.rolling.decl[];`outputs`procname;:;(enlist `quote;`rtmism1)];
         "*rolling job rt_mism publishes onto plant table quote but its output does not fit it: quote has columns*";
         "the table and the columns that differ are named"]};
@@ -626,7 +627,7 @@
     .qunit.assertEquals[(.qt.qetl.job.stream.rolling.cell[p;`a;0D00:05])`nb;0;"5m: nothing older than 5m is offered"];
     .qunit.assertEquals[(.qt.qetl.job.stream.rolling.cell[p;`a;0D00:01])`nb`open_v;(1;9f);"1m: only the rows of the longest window, as before"];
     .qunit.assertEquals[(.qetl.job.stream.rolling.def[`rt_l0])`lookback;0D;"the default is 0D"];
-    .qunit.assertEquals[(.qetl.job.stream.rolling.def[`rt_a])`lookback;0D;"a job that never declared one has 0D"]};
+    .qunit.assertEquals[(.qetl.job.stream.rolling.def[.qt.qetl.job.stream.rolling.job`rt_a])`lookback;0D;"a job that never declared one has 0D"]};
 
 .qt.qetl.job.stream.rolling.test_eviction_keeps_the_rows_the_lookback_offers:{[t]
     as_of:.qt.qetl.job.stream.rolling.t0+0D00:12:00;

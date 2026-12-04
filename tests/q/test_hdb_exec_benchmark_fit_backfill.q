@@ -201,3 +201,9 @@
     r:.qpipe.job.hdb_exec_benchmark_fit_backfill.fits[f`executions;f`history_before;f`fill_orders;f`market_data;f`declared];
     .qunit.assertEquals[.qpipe.job.hdb_exec_benchmark_fit_backfill.facts r;`fits`syms`fills!(1;1;600);"one fit of one sym on six hundred fills"];
     .qunit.assertEquals[.qpipe.job.hdb_exec_benchmark_fit_backfill.facts 0#r;(enlist `span)!enlist "empty window";"and an empty window says so"]};
+
+/ #3152: the dry-run test is not trapped - a mode that cannot be read fails the check, never defaults to a write.
+.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.test_the_check_fails_on_a_mode_it_cannot_read:{[t]
+    bad:([] time:enlist 2026.09.17D00:00:00; sym:enlist `X; fit_from:enlist 2026.09.16D00:00:00; fit_to:enlist 2026.09.18D00:00:00; n_obs:enlist 10; rmse:enlist 1f; r2:enlist 0.5; model_id:enlist `exec_cost_model_0000000000000000);
+    setenv[`UQF_MODE;"plna"];
+    .qunit.assertThrows[.qpipe.job.hdb_exec_benchmark_fit_backfill.check;bad;"mode: plna is not one of validate, plan, dry_run, run";"a typo for plan is not a run"]};

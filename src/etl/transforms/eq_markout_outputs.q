@@ -18,8 +18,11 @@
 / (src/etl/core/venue_market.q, #2650) says which market a venue is, and owns the
 / equity list (a fill's `venue` and a book's `source`), so everything else is left to
 / the other datasets without any of them naming this one. A site that adds a venue
-/ adds it there, and the spec's digest is not affected: the venues select inputs,
-/ they are not a calculation.
+/ adds it there. The venues are ALSO a calculation: the reference is the best bid and
+/ ask across the books of every venue in the list, so a second venue moves the mid. So
+/ the spec's reference is a variant naming them (`reference` below), and a changed list
+/ is a changed config_id (#3147): two results priced against different venue sets can
+/ never share one.
 / .
 / THE SPEC, each choice and why:
 /   horizons      5s, 30s and 1min: an equity touch moves in hundreds of milliseconds
@@ -191,6 +194,12 @@
 / calendar-extending availability rule above. Everything else about it is the domain's own.
 .qpipe.transform.eq_markout_outputs.scoring_domain:@[.qpipe.transform.eq_domain.domain;`available;:;.qpipe.transform.eq_markout_outputs.available]
 
+/ The reference variant the spec names: variant #1's rule (the latest top of book no older than max_age, the best bid
+/ and ask across venues, their mid) over the equity venues' books alone, so the venue list is recorded in full in the
+/ configuration snapshot and every row's config_id names it (#3147). Before it the spec used variant #1, which records
+/ no venues, so the rows scored then name another config_id than the rows scored since.
+.qpipe.transform.eq_markout_outputs.reference:.qetl.reference.register[`eq_venues_best_top;`venues`stale`offset`transform`combine!(.qetl.venue.venues_of `equity;`spec;0D;`top;`best)]
+
 / The grid and policy the live job and its twin score with - one definition. COMPLETE: it carries
 / every key the core and the domain default (rates, and eq_domain's quote_ccy, quote_ccys, benchmark
 / and halts), so the snapshot id below is a function of the spec as it stands, as the other markout
@@ -201,6 +210,7 @@
     `execution;
     0D00:01:00;
     (`symbol$())!()))
+  ,(enlist[`reference]!enlist .qpipe.transform.eq_markout_outputs.reference)
   ,.qpipe.transform.eq_domain.defaults
   ,enlist[`sessions]!enlist .qpipe.transform.eq_markout_outputs.regular_sessions[.qpipe.transform.eq_markout_outputs.calendar_from;.qpipe.transform.eq_markout_outputs.calendar_to]
 
