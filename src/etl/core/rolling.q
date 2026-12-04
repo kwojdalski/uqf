@@ -114,6 +114,7 @@
 .qetl.job.stream.rolling.registry:(`symbol$())!();
 
 .qetl.job.stream.registries:distinct .qetl.job.stream.registries,`.qetl.job.stream.rolling.registry;
+.qetl.job.stream.owning_registries:distinct .qetl.job.stream.owning_registries,`.qetl.job.stream.rolling.registry;
 
 / job -> the transport's plant_roll (#2191), ENLISTED: a niladic function giving
 / the UTC instant the plant's log began, or null. Recorded by .qetl.job.stream.start.
@@ -128,7 +129,9 @@
 
 / What it may declare besides: the grouping columns (default `sym) and the
 / column the window is read from (default `time), and the look-back (default 0D).
-.qetl.job.stream.rolling.optional_keys:`procname`by`event_time`lookback,.qetl.job.stream.passthrough_keys
+/ `owns` (column -> value) marks the job's own rows on an output table it shares
+/ with another job, and is required then (#3153): the shell reads that table back as its own.
+.qetl.job.stream.rolling.optional_keys:`procname`by`event_time`owns`lookback,.qetl.job.stream.passthrough_keys
 
 / The columns the shell adds to the transform's input, with their types.
 .qetl.job.stream.rolling.shell_columns:`window`as_of`inside!"npb"
@@ -149,6 +152,7 @@
 /   by (grouping columns, default `sym), event_time (default `time), lookback
 /   (a timespan of zero or more, default 0D: how far before the longest window
 /   the "before" rows reach),
+/   owns (column -> value marking its own rows on an output shared with another job, #3153),
 /   the passthrough options of .qetl.job.stream.define (start_with_all, note,
 /   on_start, check with on_fail)
 / @return the name
@@ -178,6 +182,7 @@
     t:.qetl.transform.require[who;decl`transform];
     if[1<>count t`inputs; 'who,"'s transform takes ",string[count t`inputs]," inputs - it takes one: the events plus window, as_of and inside"];
     .qetl.job.stream.refuse_output_mismatch[who;decl`outputs;t`output];
+    .qetl.job.stream.refuse_shared_output[who;name;decl;t`output];
     if[not $[`lookback in key decl; $[-16h=type decl`lookback; 0D<=decl`lookback; 0b]; 1b];
         'who,"'s lookback must be a timespan of zero or more, 0D for none"];
     if[`by in key decl; .qetl.declared.require_symbols[who;`by;decl`by;"the grouping columns"]];
@@ -327,7 +332,8 @@
 .qetl.job.stream.rolling.on_batch:{[name;t;x]
     d:.qetl.job.stream.rolling.def[name];
     ns:.qetl.job.stream.namespace name;
-    if[t=first d`outputs; :.qetl.job.stream.rolling.mark_published[ns;x]];
+    / only the job's own rows: a table shared with another job holds its grid points too (#3153)
+    if[t=first d`outputs; :.qetl.job.stream.rolling.mark_published[ns;.qetl.job.stream.own_rows[d;x]]];
     if[(t<>d`events) or 0=count x; :()];
     pq:` sv ns,`pending;
     now:(get ` sv ns,`now)[];

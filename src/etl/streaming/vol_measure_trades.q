@@ -44,12 +44,13 @@
         enlist[`prints]!enlist .qpipe.job.vol_measure_trades.example_rows[];
         .qpipe.job.vol_measure_trades.example_expected[]))];
 
-.qetl.job.stream.at_rolling[`vol_measure_trades;`procname`events`event_time`transform`outputs`windows`lateness`period`start_with_all`note!(
+.qetl.job.stream.at_rolling[`vol_measure_trades;`procname`events`event_time`transform`outputs`owns`windows`lateness`period`start_with_all`note!(
     `vol_measure_trades1;
     `crypto_public_trades;
     `source_time;
     `vol_measure_trades;
     enlist `vol_measure;
+    (enlist `feed)!enlist `trade;
     .qpipe.transform.vol_measure.windows;
     .qpipe.transform.vol_measure.lateness;
     .qpipe.transform.vol_measure.period;
