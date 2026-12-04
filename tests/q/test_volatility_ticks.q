@@ -49,9 +49,9 @@
     .qunit.assertTrue[null .qf.mkt.vol_tick_run[.qt.qf.mkt.volatility.book 100 100 100f;::];"never moves"]};
 
 .qt.qf.mkt.volatility_ticks.test_trade_rate_is_trades_per_second_over_the_span_or_the_stated_window:{[t]
-    / 4 trades from 10:00:00 to 10:00:03: 4 / 3 s
+    / 4 trades from 10:00:00 to 10:00:03: 3 gaps over 3 s (#3154: was 4 / 3)
     w:([] time:2026.09.17D10:00:00.000000000+1000000000*0 1 2 3;price:100 100 100 100f);
-    .qt.support.assertApprox[enlist .qf.mkt.vol_trade_rate[w;::];enlist 4f%3f;1e-15;"over the span"];
+    .qt.support.assertApprox[enlist .qf.mkt.vol_trade_rate[w;::];enlist 1f;1e-15;"over the span"];
     / over a stated window of 8 seconds: 4 / 8
     .qunit.assertEquals[.qf.mkt.vol_trade_rate[w;enlist[`window]!enlist 0D00:00:08];0.5;"over the window"];
     .qunit.assertTrue[null .qf.mkt.vol_trade_rate[([] time:2#2026.09.17D10:00:00.000000000;price:100 100f);::];"two trades at one instant: no span"]};
@@ -74,3 +74,10 @@
     .qunit.assertThrows[rate;trades;"vol_trade_rate: param window must be a positive timespan";"a zero window, forty trades (was null)"];
     .qunit.assertThrows[{[w] .qf.mkt.vol_trade_rate[w;enlist[`window]!enlist -0D00:00:10]};trades;"vol_trade_rate: param window must be a positive timespan";"a negative window"];
     .qunit.assertEquals[.qf.mkt.vol_trade_rate[trades;enlist[`window]!enlist 0D00:00:40];1f;"a stated window of the span's length counts the same seconds"]};
+
+/ #3154: the measure read n/span and trade_arrival_rate (n-1)/span, 1.5 and 1.0
+/ for the same three trades a second apart. One rule, span_arrival_rate.
+.qt.qf.mkt.volatility_ticks.test_trade_rate_over_the_span_is_trade_arrival_rate:{[t]
+    tape:([] time:2026.09.17D10:00:00 2026.09.17D10:00:01 2026.09.17D10:00:02; sym:3#`EURUSD; action:3#`trade; side:1 1 1; size:3#1f; price:3#100f);
+    .qunit.assertEquals[.qf.mkt.vol_trade_rate[select time, price from tape;::];.qf.mkt.trade_arrival_rate tape;"the same rate"];
+    .qunit.assertEquals[.qf.mkt.trade_arrival_rate tape;1f;"two gaps of a second"]};

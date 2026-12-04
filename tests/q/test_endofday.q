@@ -234,7 +234,7 @@
 
 .qt.qetl.job.stream.endofday.test_a_carry_takes_only_state_table_and_a_positive_cap:{[t]
     d:`procname`subscribe_to`outputs`on_batch`replay`carry!(`eodcar1;enlist `executions;enlist `eodx_open;{[t;x]};1b;`state`table`window!(`book;`eodx_open;0D00:01));
-    .qunit.assertThrows[.qetl.job.stream.define[`eod_car;];d;"*declares window, which a carry does not take - the keys are state, table, cap";"the old time window is gone"];
+    .qunit.assertThrows[.qetl.job.stream.define[`eod_car;];d;"*declares window, which a carry does not take - the keys are state, table, cap, inputs";"the old time window is gone"];
     d[`carry]:`state`table`cap!(`book;`eodx_open;0);
     .qunit.assertThrows[.qetl.job.stream.define[`eod_car;];d;"*cap must be a positive long*";"a cap that holds nothing"]};
 
@@ -683,3 +683,69 @@
     .qunit.assertEquals[r 1;2;"rows are counted"];
     .qunit.assertEquals[raze {(x 1)`v} each r 2;0 1f;"batches are kept, in arrival order"];
     .qunit.assertEquals[r 3;0Np;"and nothing was dropped, so no latest"]};
+
+/ --- what a catch-up reads, and what it cannot (#3153) ---------------------
+
+/ #3153 STREAM-8: a plant that cannot say which day it is on used to be given the
+/ host's .z.D, which east of the plant's roll zone is its tomorrow: today's log was
+/ replayed as a missed day and then again. A null day replays nothing and says so.
+.qt.qetl.job.stream.endofday.test_a_plant_that_cannot_say_its_day_replays_nothing_and_says_so:{[t]
+    r:.qt.qetl.job.stream.endofday.plant_on[.z.D-3;0Nd];
+    .qunit.assertEquals[r 1;();"no earlier day is guessed at"];
+    .qunit.assertTrue[r[0;0;2] like "the plant cannot say which day it is on*";"catch_up says why it replayed nothing"];
+    .qunit.assertTrue[r[0;1;2] like "*the plant cannot say which day it is on*";"and missed_end_of_day that the state may be missing"]};
+
+/ #3153 STREAM-11: a missed day's log that could not be read was swallowed - the
+/ catch-up replayed nothing, called the job caught up, and nothing reported the loss.
+.qt.qetl.job.stream.endofday.test_a_missed_days_log_that_cannot_be_read_is_reported_lost:{[t]
+    .qt.qetl.job.stream.endofday.missed_logs .z.D-3;
+    .qetl.job.stream.reset `fx_positions;
+    tr:.qt.qetl.job.stream.endofday.gap_transport[];
+    tr[`earlier_days]:{[tbls;a;b] '"replay: the log's messages do not fit its recorded schema"};
+    tr[`has_log]:{[dt] 1b};
+    tr[`subscribe]:{[tbls;h;replay] };
+    e:.qt.qetl.job.stream.endofday.errors[.qt.support.captured_log[0b] {[tr;unused] .qetl.job.stream.start[`fx_positions;tr]}[tr]];
+    system "rm -f ",.qetl.job.stream.carry_marker_path `fx_positions;
+    .qetl.tick.reset[];
+    .qunit.assertEquals[count e;2;"the unread days, and the state they leave missing"];
+    .qunit.assertTrue[e[0;2] like "the logs of the days it was down across could not be read*";"catch_up names the failure"];
+    .qunit.assertTrue[(e[0;3]`error) like "*do not fit its recorded schema*";"with the reason"];
+    .qunit.assertTrue[e[1;2] like "replayed with no carried snapshot*";"and the job is not called caught up"]};
+
+/ #3153 STREAM-13: a catch-up read every table the job subscribes to, so posbook
+/ loaded every missed day of market_data into memory - which never changes its book.
+.qt.qetl.job.stream.endofday.test_posbook_catches_up_only_the_tables_its_book_folds:{[t]
+    p:.qetl.job.stream.carry_marker_path `posbook;
+    system "mkdir -p ",.qetl.job.bounded.state.lock_dir[];
+    .qetl.job.bounded.state.durable_set[p;([] last_end_of_day:enlist .z.D-3)];
+    `.qt.qetl.job.stream.endofday.asked set ();
+    tr:`plant_day`earlier_days!({[unused] .z.D};{[tbls;a;b] `.qt.qetl.job.stream.endofday.asked set tbls; ()});
+    .qetl.job.stream.catch_up[`posbook;tr;.qetl.job.stream.subscriptions `posbook;{[t;x]}];
+    system "rm -f ",p,"*";
+    .qetl.job.stream.reset `posbook;
+    .qunit.assertEquals[asc .qt.qetl.job.stream.endofday.asked;`executions`position_open;"its fills and its snapshot, not market_data"]};
+
+/ #3153 STREAM-7: every replayed batch of every table counted against the carry's
+/ recording cap, so an hour of market_data ahead of the snapshot filled it and the
+/ fills logged before the snapshot were lost from the restored book.
+.qt.qetl.job.stream.endofday.test_market_data_does_not_spend_posbooks_carry_cap:{[t]
+    .qt.qetl.job.stream.endofday.record[`posbook];
+    f:.qt.qetl.job.stream.endofday.fill[`EURUSD;1;1e6;1.1;`london;`spot];
+    m:.qetl.plant.shape `market_data;
+    n:1+.qetl.job.stream.carry_cap `posbook;
+    books:flip (cols m)!{[n;x] $[0h=type x; n#enlist `float$(); n#first x]}[n] each value flip m;
+    books:update time:.qt.qetl.job.stream.endofday.t1, sym:`EURUSD, source:`LP, market:`fx, source_time:.qt.qetl.job.stream.endofday.t1, clock:`receipt from books;
+    snap:([] time:enlist .qt.qetl.job.stream.endofday.t1+0D00:00:01; sym:enlist `GBPUSD; qty:enlist 5e5; avg_price:enlist 1.3; realized_pnl:enlist 0f; carried_to:enlist .qt.qetl.job.stream.endofday.t1-1D);
+    `.qpipe.job.posbook.book set 1!.qpipe.job.posbook.position_book;
+    e:.qt.qetl.job.stream.endofday.errors[.qt.support.captured_log[0b] {[f;books;snap;unused]
+        .qt.qetl.job.stream.endofday.replay[`posbook;((`executions;f);(`market_data;books);(`position_open;snap))]}[f;books;snap]];
+    .qunit.assertEquals[count e;0;"the cap is not hit"];
+    .qunit.assertEquals[exec sym!qty from .qpipe.job.posbook.book;`GBPUSD`EURUSD!5e5 1e6;"the fill logged ahead of the snapshot is in the restored book"]};
+
+/ A carry's inputs must be tables the job subscribes to.
+.qt.qetl.job.stream.endofday.test_a_carry_naming_inputs_it_does_not_subscribe_to_is_refused:{[t]
+    `.qpipe.job.eod_inputs.book set ([] sym:`symbol$(); qty:`float$());
+    d:`procname`subscribe_to`outputs`on_batch`replay`carry`state!(`eod_inputs1;enlist `executions;enlist `position_open;{[t;x]};1b;
+        `state`table`inputs!(`book;`position_open;enlist `market_data);enlist `book);
+    .qunit.assertThrows[.qetl.job.stream.define[`eod_inputs;];d;
+        "*eod_inputs's carry's inputs names market_data, which the job does not subscribe to*";"refused where it is declared"]};

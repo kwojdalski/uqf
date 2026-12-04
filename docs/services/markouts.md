@@ -78,9 +78,12 @@ What differs from a fill:
 - **A trade with no reported aggressor is not signed.** The venue says `unknown`
   as `side` 0, and the trade is never given a direction. Its rows exist - one
   per horizon and component, like any trade's - but carry `side` 0, status
-  `unknown_side` and a null move, amount and bps. The references (`ref_t0`,
+  `unknown_side` and a null move, amount and bps. A row with no reference to
+  price keeps its own status (`unavailable`, `clock_mismatch`), so an unsigned
+  trade never reads as priced when it was not. The references (`ref_t0`,
   `ref_t1`) stay, because the mid at the trade is true whatever the aggressor
-  was.
+  was. A trade delivered more than once is scored as its last delivery, signed
+  or not: one key, one set of rows.
 - **Only trades with a venue time are scored.** The books are on the venue's
   clock, and a trade without a `source_time` could only be a `clock_mismatch`
   row; it stays in `crypto_public_trades` and out of this dataset.
@@ -185,8 +188,10 @@ HDB's equity-venue `executions` against its `market_data` with the same
 transform and writes the same table under the key
 `(venue, fill_id, horizon, kind, step)`, so a live row and a refilled one are
 the same row (`tests/q/test_eq_markout.q`). The window is ready only once the
-equity books have landed past its end plus the furthest horizon
-(`complete_through`).
+equity books have landed past its end plus the furthest horizon, and the equity
+fills past its end (`complete_through`): the fills arrive by their own road, so
+books alone do not vouch for them. The equity venue list is part of the spec's
+reference (`eq_venues_best_top`), so it is part of every row's `config_id`.
 
 ```
 uqs job backfill hdb_eq_markout_backfill --source-version v1 --from 2026-02-25 --to 2026-02-26

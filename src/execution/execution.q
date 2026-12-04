@@ -504,7 +504,7 @@
     / Orders that existed at as_of. A later order is not censored, it is
     / not there yet.
     existing:select from orders where submit_time<=as_of;
-    .qf.exec.fill_probability_require_consistent[existing];
+    .qf.exec.fill_probability_require_consistent[existing;as_of];
     / One row per (order, horizon), order-major.
     n:count existing;
     m:count hs;
@@ -607,11 +607,16 @@
 / Refused rather than scored, because each of these is a data bug upstream
 / and any estimate built over it would be quietly wrong: a fill before its
 / order existed, or a full fill with no first fill.
+/ .
+/ Only what was known at as_of is judged: an event after as_of is not there
+/ yet, so it is read as null, as the scoring reads it. Judging it threw on a
+/ contradiction among future events the estimate never sees (#3154).
 / @private
-.qf.exec.fill_probability_require_consistent:{[orders]
+.qf.exec.fill_probability_require_consistent:{[orders;as_of]
     s:orders`submit_time;
     if[any null s; '"fill_probability_by: every order needs a submit_time"];
     event_cols:1_.qf.exec.fill_order_time_cols;
+    orders:![orders;();0b;event_cols!{[as_of;c] (?;(>;c;as_of);0Np;c)}[as_of] each event_cols];
     early:{[s;e] (not null e) and e<s}[s] each orders event_cols;
     bad:event_cols where any each early;
     if[count bad;

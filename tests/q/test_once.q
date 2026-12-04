@@ -376,3 +376,26 @@
     r:.qt.qetl.once.child[3];
     .qunit.assertEquals[r 0;6;"no page: exit 6, distinct from done and from failed"];
     .qunit.assertEquals[((r 1)`outcome;(r 1)`reason);("no_work";"no_new_data");"and says why"]};
+
+/ #3153 STREAM-4: a one-unit run of a job that restores from its output (bars,
+/ rolling) replayed the days it was down across into its windows, then marked
+/ today as the day it ran on - without ever running the timer that publishes
+/ those windows. The next real start caught nothing up, and they were lost.
+.qt.qetl.once.test_a_once_run_of_a_restoring_job_leaves_its_day_marker:{[t]
+    d:2026.10.09;
+    p:.qetl.job.stream.day_marker_path `exec_bars;
+    system "mkdir -p ",.qetl.job.bounded.state.lock_dir[];
+    .qetl.job.stream.mark_day_ran[`exec_bars;d-2];
+    .qetl.job.stream.reset `exec_bars;
+    fill:([] time:enlist (d-2)+10:00:30.000; source_time:enlist (d-2)+10:00:30.000; sym:enlist `EURUSD; size:enlist 1e6; price:enlist 1.1);
+    tr:.qt.qetl.once.transport[],`earlier_days`plant_day`has_log!({[f;tbls;a;b] enlist (`executions;f)}[fill];{[unused] 2026.10.09};{[day] 1b});
+    r:.qetl.job.stream.once.run[`exec_bars;tr;0D00:00:30];
+    marker:.qetl.job.stream.last_day_ran `exec_bars;
+    held:count .qpipe.job.exec_bars.pending;
+    system "rm -f ",p,"*";
+    .qetl.job.stream.reset `exec_bars;
+    `.qetl.job.stream.running set .qetl.job.stream.running except `exec_bars;
+    .qunit.assertEquals[r;`waiting;"the run is armed"];
+    .qunit.assertEquals[held;1;"the missed day's window was replayed, and not published"];
+    .qunit.assertEquals[marker;d-2;"so the day marker stays, and the next start replays that day again"];
+    .qunit.assertFalse[.qetl.job.stream.once.active;"and only the one-unit start is told apart"]};

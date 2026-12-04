@@ -550,5 +550,42 @@
     hooks:.qtorq.plant_hooks[{[unused] '"no .stplg.dldir"};enlist `pos];
     r:(hooks[`earlier_days][`pos;2026.10.08;2026.10.08]; hooks[`plant_day][]; hooks[`has_log] 2026.10.08);
     `.qetl.log.ch.warn set saved;
-    .qunit.assertEquals[r;(();.z.D;0b);"no earlier days, the job's own clock, no log"];
+    .qunit.assertEquals[r;(();0Nd;0b);"no earlier days, no day (never the host's clock, #3153), no log"];
     .qunit.assertEquals[count .qt.qtorq.pipeline.warned;3;"each costing a warning"]}
+
+/ #3153: plant_day fell back to the host's .z.D when the plant could not answer,
+/ which east of the plant's roll zone is the plant's tomorrow - catch_up then
+/ replayed today's log as a missed day, and the subscription replayed it again.
+.qt.qtorq.pipeline.test_a_plant_that_cannot_say_its_day_gives_no_day_not_the_hosts_clock:{[t]
+    saved:.qetl.log.ch.warn;
+    `.qetl.log.ch.warn set {[c;m;d]};
+    hooks:.qtorq.plant_hooks[{[unused] '"plant busy"};enlist `pos];
+    d:hooks[`plant_day][];
+    `.qetl.log.ch.warn set saved;
+    .qunit.assertEquals[d;0Nd;"a null day, which the catch-ups refuse to guess past"]};
+
+/ #3153: earlier_days degraded EVERY failure to an empty list, so a missed day's
+/ log that could not be read looked like a plant that had nothing - while has_log
+/ said the day was there, so catch_up called the job caught up. Only the plant's
+/ silence degrades now; a log it names that cannot be read throws.
+.qt.qtorq.pipeline.test_a_missed_days_log_that_cannot_be_read_is_an_error_not_an_empty_day:{[t]
+    s:([] time:`timestamp$(); sym:`symbol$(); qty:`float$());
+    root:.qt.qtorq.pipeline.one_log_root[s;(enlist 2026.10.08D01:00:00;enlist `EURUSD);1b];
+    hooks:.qtorq.plant_hooks[.qt.qtorq.pipeline.ask[root;` sv root,`stp1_2026.10.09];enlist `pos];
+    .qunit.assertEquals[hooks[`has_log] 2026.10.08;1b;"the day's log is there"];
+    .qunit.assertThrows[{[h;unused] h[`earlier_days][enlist `pos;2026.10.08;2026.10.08]}[hooks];::;
+        "*recorded 3 columns for pos (time, sym, qty) but its messages hold 2*";
+        "reading it fails loudly, for catch_up to report the day lost"]};
+
+/ #3153: a message was named by the first recorded schema whose column TYPES
+/ fit it, so two logs whose schemas differ only in the order of same-typed
+/ columns (bid and ask swapped by a redeploy) swapped the values silently.
+.qt.qtorq.pipeline.test_schemas_that_fit_a_message_but_name_its_columns_differently_are_refused:{[t]
+    old:([] time:`timestamp$(); sym:`symbol$(); bid:`float$(); ask:`float$());
+    new:([] time:`timestamp$(); sym:`symbol$(); ask:`float$(); bid:`float$());
+    msg:(enlist 2026.10.09D12:00:00;enlist `EURUSD;enlist 1.2;enlist 1.1);
+    .qunit.assertThrows[.qtorq.name_columns[(old;new);0;];msg;
+        "*2 schemas recorded with the day's logs fit this message by type but name its columns differently*";
+        "which log wrote it cannot be told, so it is not named"];
+    r:.qtorq.name_columns[(old;old);0;msg];
+    .qunit.assertEquals[first (r 1)`bid;1.2;"the same schema recorded by two logs is no ambiguity"]};

@@ -96,10 +96,13 @@
     ivs:{[price;s;k;rd;rf;tt] .qf.px.implied_vol[price;s;k;rd;rf;tt;1b]}'[prices;spots;ks;rds;rfs;tts];
     .qt.support.assertApprox[ivs;sigmas;1e-4;"implied vol recovers sigma across several ITM/OTM scenarios"]};
 
+/ The strike was 2.00 here, whose premium underflows to exactly 0 - and a zero
+/ premium has no implied vol (#3154). At 1.40 it is ~1e-100, with a vega to
+/ match, and the vol still comes back.
 .qt.qf.px.options.test_implied_vol_robust_for_tiny_vega:{[t]
-    deep_otm_price:.qf.px.gk_call[1.10;2.00;0.045;0.02;0.05;0.05];
-    iv:.qf.px.implied_vol[deep_otm_price;1.10;2.00;0.045;0.02;0.05;1b];
-    .qunit.assertTrue[iv>0;"implied_vol does not error or return a nonsensical value when vega collapses"]};
+    deep_otm_price:.qf.px.gk_call[1.10;1.40;0.045;0.02;0.05;0.05];
+    iv:.qf.px.implied_vol[deep_otm_price;1.10;1.40;0.045;0.02;0.05;1b];
+    .qt.support.assertApprox[iv;0.05;1e-6;"implied_vol does not error or return a nonsensical value when vega collapses"]};
 
 / Vanna and volga are second cross-derivatives, so the honest test is a
 / finite difference against functions implemented independently of them -
@@ -244,3 +247,22 @@
 .qt.qf.px.options.test_implied_vol_negative_t_refused_but_expiry_is_still_null:{[t]
     .qunit.assertThrows[.qf.px.implied_vol[0.01;1.10;1.10;0.045;0.02;;1b];-0.5;"implied_vol: t must be >= 0";"negative t refused by name"];
     .qunit.assertTrue[null .qf.px.implied_vol[0.01;1.10;1.10;0.045;0.02;0f;1b];"t=0 is expiry: no vol is implied"]};
+
+/ ---- the left tail of ncdf, and a zero premium (#3154) ----
+/ ncdf formed 1-erfc and subtracted it from 1, so N(x) read 0 below about -8:
+/ a call deep out of the money priced 0 at every vol up to 8.8%, and the
+/ implied vol of a zero premium came back as 8.8%.
+.qt.qf.px.options.test_a_zero_premium_has_no_implied_vol:{[t]
+    .qunit.assertTrue[null .qf.px.implied_vol[0f;1.10;1.60;0.045;0.02;0.25;1b];"no positive vol prices a call at zero"];
+    .qunit.assertTrue[null .qf.px.implied_vol[-1e-6;1.10;1.60;0.045;0.02;0.25;0b];"nor a negative premium"]};
+
+.qt.qf.px.options.test_a_deep_out_of_the_money_premium_recovers_its_vol:{[t]
+    c:.qf.px.gk_call[1.10;1.60;0.045;0.02;;0.25] each 0.03 0.05 0.08;
+    .qunit.assertTrue[all c>0;"a positive vol prices above zero"];
+    .qt.support.assertApprox[.qf.px.implied_vol[;1.10;1.60;0.045;0.02;0.25;1b] each c;0.03 0.05 0.08;1e-6;"and the vol comes back"]};
+
+.qt.qf.px.options.test_ncdf_left_tail_is_not_flushed_to_zero:{[t]
+    .qunit.assertTrue[all 0<.qf.math.ncdf -9 -10 -20 -30f;"a tail probability is positive"];
+    .qunit.assertTrue[0.05>abs -1+(.qf.math.ncdf -10f)%7.6198530241604696e-24;"N(-10) within the approximation's few percent"];
+    .qunit.assertEquals[.qf.math.ncdf 0f;0.5;"exactly a half at zero"];
+    .qt.support.assertApprox[.qf.math.ncdf[1.5 3f]+.qf.math.ncdf -1.5 -3f;1 1f;1e-15;"symmetric"]};

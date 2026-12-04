@@ -78,10 +78,11 @@
     r:.qf.mkt.microprice[enlist enlist 1.1000;enlist enlist 100;enlist enlist 1.1002;enlist enlist 300];
     .qt.support.assertApprox[first r;1.10005;1e-9;"size-weighted toward the heavier (ask) side"]};
 
-.qt.qf.mkt.microstructure.test_microprice_falls_back_to_mid_when_both_l0_sizes_zero:{[t]
+/ Both L0 sizes 0 used to fall back to the mid; a withdrawn side is absent by
+/ top_sides' rule, so two of them are no book and no microprice (#3154).
+.qt.qf.mkt.microstructure.test_microprice_is_null_when_both_l0_sizes_zero:{[t]
     r:.qf.mkt.microprice[enlist enlist 1.1000;enlist enlist 0;enlist enlist 1.1002;enlist enlist 0];
-    expected_mid:first .qf.mkt.mid_price[enlist enlist 1.1000;enlist enlist 1.1002];
-    .qt.support.assertApprox[first r;expected_mid;1e-9;"both L0 sizes 0 -> exactly mid_price"]};
+    .qunit.assertTrue[null first r;"both L0 sizes 0 -> both sides withdrawn -> null"]};
 
 .qt.qf.mkt.microstructure.test_microprice_divergence_known_value:{[t]
     r:.qf.mkt.microprice_divergence[enlist enlist 1.1000;enlist enlist 100;enlist enlist 1.1002;enlist enlist 300];
@@ -910,3 +911,27 @@
     b:.qf.mkt.stream_update[a`state;enlist[`quotes]!enlist 2_q;cfg];
     .qunit.assertEquals[(a[`quotes]`ofi),b[`quotes]`ofi;.qf.mkt.ofi[q;`EURUSD];
         "the state holds the withdrawn ask as the rule reads it"]};
+
+/ #3154: the streaming return_variance built its mid from the raw level 0, so a
+/ zero bid gave a return the batch reference (mid_price) nulls, and the
+/ promised equality broke.
+.qt.qf.mkt.microstructure.test_stream_return_variance_equals_batch_over_a_bad_level_zero:{[t]
+    n:8;
+    bp:1.1 1.1001 1.1002 0 1.1001 1.1003 1.1002 1.1004;
+    q:([] time:2026.01.02D10:00:00+1000000000*til n; sym:n#`EURUSD; bid_prices:enlist each bp; bid_sizes:n#enlist enlist 1e6;
+        ask_prices:enlist each bp+0.0002; ask_sizes:n#enlist enlist 1e6);
+    cfg:enlist[`window]!enlist 3;
+    s:.qf.mkt.stream_update[.qf.mkt.stream_init[`return_variance;cfg];(enlist `quotes)!enlist q;cfg];
+    .qunit.assertEquals[s[`quotes;`return_variance];.qf.mkt.rolling_return_variance[q;`EURUSD;3];"stream equals batch"]};
+
+/ #3154: microprice read a zero-size (withdrawn) level 0 as a price - the
+/ microprice of a book with no bid was that bid - where top_sides, vol_book
+/ and crossed_top call the side absent. One rule now: top_sides'.
+.qt.qf.mkt.microstructure.test_microprice_takes_level_zero_by_top_sides:{[t]
+    bids:(1.1 1.09;enlist 1.1;enlist 1.1); bsz:(0 1e6;enlist 0f;enlist 1e6);
+    asks:(1.2 1.21;enlist 1.1002;enlist 1.1002); asz:(1e6 1e6;enlist 0f;enlist 0w);
+    tops:.qf.mkt.top_sides ([] bid_prices:bids; bid_sizes:bsz; ask_prices:asks; ask_sizes:asz);
+    .qunit.assertEquals[null tops`bid;110b;"top_sides calls a zero-size level 0 absent"];
+    .qunit.assertEquals[null .qf.mkt.microprice[bids;bsz;asks;asz];111b;"and so does microprice: a withdrawn or infinite side nulls it"];
+    price_tops:.qf.mkt.top_sides ([] bid_prices:bids; ask_prices:asks);
+    .qunit.assertEquals[.qf.mkt.mid_price[bids;asks];0.5*(price_tops`bid)+price_tops`ask;"mid_price is top_sides' mid, on prices alone"]};

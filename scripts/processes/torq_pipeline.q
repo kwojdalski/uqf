@@ -319,18 +319,25 @@ has_log:{[root;plant;want;day]
 / the file. The candidates are in the order the plant opened the logs, a
 / schema changes only forward in time, so the search starts at the one the
 / previous message matched: `start_at`. A schema fits a message with the same
-/ number of columns whose types agree, column for column.
+/ number of columns whose types agree, column for column. Two that fit and name
+/ the columns differently (a reorder of same-typed columns) are refused: which
+/ log wrote the message cannot be told, and either guess may swap values (#3153).
 / @param cands the recorded schemas of one table, oldest log first (empty tables)
 / @param start_at the index to start from - the candidate the last message matched
 / @param x the message: a list of column vectors
 / @return (index of the matching schema; the message as a table)
-/ @throws error when no candidate from `start_at` on fits the message
+/ @throws error when no candidate from `start_at` on fits the message, or several fit with different column names
 / @eg .qtorq.name_columns[enlist ([] time:`timestamp$(); sym:`symbol$());0;(enlist 2026.11.06D00:00:00;enlist `EURUSD)]  / (0;table of time,sym)
 name_columns:{[cands;start_at;x]
     ty:type each x;
     fits:{[ty;s] $[(count cols s)=count ty; ty~type each value flip s; 0b]}[ty] each cands;
-    idx:first where fits and (til count cands)>=start_at;
-    if[null idx; '"qtorq.name_columns: no schema recorded with the day's logs fits a message of ",(string count x)," columns (types ",(" " sv string ty),") - ",string count cands," recorded"];
+    fit:where fits and (til count cands)>=start_at;
+    if[0=count fit; '"qtorq.name_columns: no schema recorded with the day's logs fits a message of ",(string count x)," columns (types ",(" " sv string ty),") - ",string count cands," recorded"];
+    / two schemas that differ only in the order of same-typed columns both fit: naming the
+    / message by the first swapped the values of a reordered column silently (#3153)
+    if[1<count names:distinct cols each cands fit;
+        '"qtorq.name_columns: ",string[count names]," schemas recorded with the day's logs fit this message by type but name its columns differently (",("; " sv {", " sv string x} each names),") - which log wrote it cannot be told, so it is not named"];
+    idx:first fit;
     (idx;flip (cols cands idx)!x)}
 
 / Private: the wanted messages of ONE log, as (day;seq;time;table;rows).
@@ -379,6 +386,8 @@ log_messages:{[want;day;seq;path;schema]
 / @eg .qtorq.earlier_days[`:/nonexistent;`stp1;enlist `trade;2026.10.08;2026.10.09]  / ()
 earlier_days:{[root;plant;want;first_day;last_day]
     want:(),want;
+    / emptied first too: a log that threw part way left the last call's messages here (#3153)
+    `.qtorq.got set ();
     {[root;plant;want;day]
         logs:day_logs[day_dir[root;plant;day];want];
         `.qtorq.got set .qtorq.got,raze log_messages[want;day]'[logs`seq;logs`logname;logs`schema];
@@ -421,7 +430,9 @@ plant_try:{[id;ask;what;degraded;f]
 / procname, and the directory of the day it is on) on the first use of a
 / hook, which is after the transport has connected, and the answer is kept.
 / A plant that cannot answer costs that call a warning and the degraded
-/ value (no earlier days, the job's own clock, no log), not the job its start.
+/ value (no earlier days, a null day, no log), not the job its start. A log the
+/ plant names that cannot be read is an error from earlier_days, not a degraded
+/ empty list (#3153): the catch-up reports that day lost.
 / @param ask a niladic function returning (log root; plant procname; current day directory)
 / @param want the tables the job subscribes to
 / @return a dictionary of `earlier_days`plant_day`has_log to functions
@@ -431,9 +442,14 @@ plant_hooks:{[ask;want]
     `.qtorq.plant_hook_seq set id;
     `earlier_days`plant_day`has_log!(
         {[id;ask;tbls;first_day;last_day]
-            plant_try[id;ask;"earlier_days found nothing to replay";();{[tbls;a;b;loc] earlier_days[loc 0;loc 1;tbls;a;b]}[tbls;first_day;last_day]]}[id;ask];
+            / only the plant's silence degrades: a log it names that cannot be read throws,
+            / so the catch-up says the day is lost rather than call it replayed (#3153)
+            loc:plant_try[id;ask;"earlier_days found nothing to replay";`;{[loc] loc}];
+            $[loc~`; (); earlier_days[loc 0;loc 1;tbls;first_day;last_day]]}[id;ask];
         {[id;ask;unused]  / called as plant_day[]: the generic null fills `unused`
-            plant_try[id;ask;"plant_day fell back to the job's own clock";.z.D;{[loc] dir_day loc 2}]}[id;ask];
+            / null, never the host's .z.D: east of the plant's roll zone that is the plant's
+            / tomorrow, and today's log was replayed as a missed day and again (#3153)
+            plant_try[id;ask;"plant_day cannot say which day the plant is on";0Nd;{[loc] dir_day loc 2}]}[id;ask];
         {[id;ask;want;day]
             plant_try[id;ask;"has_log says no log";0b;{[want;day;loc] has_log[loc 0;loc 1;want;day]}[want;day]]}[id;ask;want])}
 
