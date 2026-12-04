@@ -250,3 +250,18 @@
         .qetl.io.sym_locked[r;{x};enlist `done]}[r];enlist g];
     .qunit.assertEquals[got;`done;"the enumeration is not held off by the root lock"];
     .qetl.job.bounded.state.rm_lock g};
+
+/ --- the pid space (#3151) ----------------------------------------------------------------------------
+
+.qt.qetl.io.claims.test_a_claim_of_this_pid_in_another_pid_space_is_not_this_processs:{[t]
+    .qt.qetl.io.claims.clear[];
+    r:.qt.qetl.io.claims.root;
+    was:.qetl.job.bounded.state.pid_space;
+    / another container sharing this hostname, whose holder has this process's pid number
+    .qetl.job.bounded.state.pid_space:"boot-b/pid:[2]";
+    e:.qetl.io.claim_record[.qetl.io.hdb_claims r;(`$"trade/*");.z.i];
+    .qetl.job.bounded.state.pid_space:"boot-a/pid:[1]";
+    blockers:@[.qetl.io.claim_blockers[r;;.z.i];enlist `$"trade/*";{[e] `error}];
+    .qetl.job.bounded.state.pid_space:was;
+    .qunit.assertEquals[blockers;enlist e;"the other container's live claim blocks this process"];
+    system"rm -rf ",e};
