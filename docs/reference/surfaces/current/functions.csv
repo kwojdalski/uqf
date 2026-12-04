@@ -538,6 +538,7 @@ qetl.job.stream,at_rolling,function,2,name decl
 qetl.job.stream,bars,dict,,
 qetl.job.stream,carried_to,dict,,
 qetl.job.stream,carry_end_of_day,function,2,dt j
+qetl.job.stream,carry_inputs,function,2,job tbls
 qetl.job.stream,carry_log,dict,,
 qetl.job.stream,carry_marker_path,function,1,job
 qetl.job.stream,catch_up,function,4,job tr tbls h
@@ -576,6 +577,8 @@ qetl.job.stream,normalizer,dict,,
 qetl.job.stream,once,dict,,
 qetl.job.stream,optional_declarations,value,,
 qetl.job.stream,optional_defaults,dict,,
+qetl.job.stream,own_rows,function,2,d x
+qetl.job.stream,owning_registries,value,,
 qetl.job.stream,passthrough,function,1,decl
 qetl.job.stream,passthrough_keys,value,,
 qetl.job.stream,plant_today,function,1,tr
@@ -585,6 +588,7 @@ qetl.job.stream,preview_recent,function,3,job n span
 qetl.job.stream,preview_window,function,4,job n window_start window_end
 qetl.job.stream,procnames,dict,,
 qetl.job.stream,quarantine,function,5,job t position err rows
+qetl.job.stream,quarantine_cap,value,,
 qetl.job.stream,quarantined,table,,
 qetl.job.stream,recovery_keys,value,,
 qetl.job.stream,registries,value,,
@@ -655,6 +659,7 @@ qetl.job.stream.normalizer,defined,function,1,
 qetl.job.stream.normalizer,normalize,function,3,name src batch
 qetl.job.stream.normalizer,registry,dict,,
 qetl.job.stream.normalizer,required_keys,value,,
+qetl.job.stream.once,active,value,,
 qetl.job.stream.once,expire,function,2,job unused
 qetl.job.stream.once,rows,value,,
 qetl.job.stream.once,run,function,3,job tr timeout

@@ -163,6 +163,8 @@
 .qt.qetl.job.consistency.test_a_kind_without_a_procname_runs_as_the_job_name_plus_1:{[t]
     .qt.qetl.job.consistency.fresh[];
     d:`procname`on_start`check`on_fail _ .qt.qetl.job.consistency.clone[`bars;`cs_b1];
+    / onto a table of its own: the shipped job's plant table is shared only by declaring owns (#3153)
+    d[`outputs]:enlist `cs_b1_out;
     .qetl.job.stream.at_bars[`cs_b1;d];
     .qunit.assertEquals[(.qetl.job.stream.def `cs_b1)`procname;`cs_b11;"bars"]}
 

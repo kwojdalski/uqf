@@ -4,7 +4,8 @@
 / procname, the TorQ process that runs a job: a symbol defaulting to <job>1,
 / held by at most one declared job across the bounded and streaming registries,
 / checked at declaration. lateness, how late a row may arrive in an event-time
-/ kind (bars, rolling, horizon): one name, one default rule.
+/ kind (bars, rolling, horizon): one name, one default rule. owns, which rows of a
+/ shared output plant table are a kind's own (bars, rolling, #3153).
 / .
 / Loaded before bounded_worker.q, which calls the procname functions at
 / define time; they read the two registries only when called, so neither
@@ -103,3 +104,62 @@
     et:$[`event_time in key decl; decl`event_time; `time];
     if[(not `lateness in key decl) and et~`time; decl:decl,enlist[`lateness]!enlist 0D];
     decl}
+
+/ The registries of the kinds that read their output back as their own (bars,
+/ rolling): each appends its registry here, as to .qetl.job.stream.registries.
+/ refuse_shared_output reads a peer's `owns` from them (#3153).
+.qetl.job.stream.owning_registries:`symbol$()
+
+/ Private: refuse a job of a kind that reads its own output back (bars, rolling)
+/ when it shares that table with another job and the rows cannot be told apart
+/ (#3153). Such a job takes every row on its output table - replayed, or the
+/ plant's live echo - for one it published: two jobs on one table each read the
+/ other's rows as their own, so a bars job evicted its open windows and a
+/ rolling job skipped a grid point it never published. `owns` names the columns
+/ and values that mark the job's own rows; a job sharing its output - a plant
+/ table, the one a deployed job reads back - must declare it, as must a peer of
+/ an owning kind, and no two alike.
+/ @param who the error prefix, e.g. "define: bars job order_latency_events"
+/ @param job the job's name
+/ @param decl its declaration
+/ @param schema an empty table of what the job publishes
+/ @return nothing - it throws naming the table, the jobs sharing it and the fix
+/ @private
+.qetl.job.stream.refuse_shared_output:{[who;job;decl;schema]
+    if[`owns in key decl;
+        o:decl`owns;
+        if[not $[99h=type o; $[11h=type key o; $[count o; all 0>type each value o; 0b]; 0b]; 0b];
+            'who,"'s owns must be a dictionary of column -> atom, the values that mark its rows, e.g. (enlist `source)!enlist `my_input"];
+        if[count lacks:(key o) except cols schema;
+            'who,"'s owns names ",(", " sv string lacks),", which its output does not carry"]];
+    js:.qetl.job.stream.defined[] except job;
+    / a plant table: what a deployed job publishes onto and reads back from the plant
+    outs:o where (o:(),decl`outputs) in .qetl.plant.names[];
+    if[0=count outs; :()];
+    js:js where {[outs;j] any outs in (),.qetl.job.stream.def[j]`outputs}[outs] each js;
+    if[0=count js; :()];
+    t:first outs inter raze {(),.qetl.job.stream.def[x]`outputs} each js;
+    if[not `owns in key decl;
+        'who," publishes onto ",string[t],", which ",(", " sv string js)," also publish",$[1=count js;"es";""],
+            " - it reads that table back as its own output, so declare owns: the column values that mark its rows"];
+    {[who;t;o;j]
+        r:.qetl.job.stream.owning_registries where {[j;r] j in key get r}[j] each .qetl.job.stream.owning_registries;
+        if[0=count r; :()];
+        p:first (get first r) j;
+        if[not `owns in key p;
+            'who," shares ",string[t]," with ",string[j],", which declares no owns - declare it there too, so neither reads the other's rows as its own"];
+        if[o~p`owns; 'who," declares the same owns as ",string[j],", which also publishes onto ",string[t]," - their rows could not be told apart"]}[who;t;decl`owns] each js;
+    }
+
+/ The rows of a batch on a job's output table that are its own: those matching
+/ every column -> value its kind declaration names in `owns` (#3153), or every
+/ row when it declares none. A batch lacking an owns column holds none of them.
+/ @param d the job's kind declaration (bars or rolling)
+/ @param x the rows, a table
+/ @return the rows of x the job published
+/ @eg count .qetl.job.stream.own_rows[(enlist `owns)!enlist (enlist `source)!enlist `a;([] source:`a`b`a)]  ->  2
+.qetl.job.stream.own_rows:{[d;x]
+    if[not `owns in key d; :x];
+    o:d`owns;
+    if[not all (key o) in cols x; :0#x];
+    x where all {[x;c;v] v=x c}[x]'[key o;value o]}

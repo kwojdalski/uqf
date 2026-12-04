@@ -2132,9 +2132,21 @@
     .qt.qetl.job.stream.ob_publish[`fx_orderbook;@[.qt.qetl.job.stream.ob[];0;:;`EURUSD`GBPUSD]];
     .qunit.assertEquals[count .qt.qetl.job.stream.published;0;"nor can columns of different lengths be rows"]};
 
-.qt.qetl.job.stream.test_a_table_the_plant_does_not_carry_passes_unchecked:{[t]
+/ #3153: a table outside outputs that the plant does not carry - a typo of the
+/ output's name, say - passed unchecked, and a TorQ plant drops a table it does
+/ not carry without a word. It is withheld by name, counted as failed.
+.qt.qetl.job.stream.test_a_table_outside_outputs_the_plant_does_not_carry_is_withheld_by_name:{[t]
+    before:.qetl.stream_health.of[`fx_orderbook_feed]`failed;
     .qt.qetl.job.stream.ob_publish[`sjtest_local;([] anything:1 2)];
-    .qunit.assertEquals[count .qt.qetl.job.stream.published;1;"a job's own table is its business"]};
+    h:.qetl.stream_health.of`fx_orderbook_feed;
+    .qunit.assertEquals[count .qt.qetl.job.stream.published;0;"nothing reaches the plant"];
+    .qunit.assertEquals[h`failed;before+1;"the batch is counted as failed"];
+    .qunit.assertTrue[(string h`last_error) like "*sjtest_local is not in the job's outputs*";"naming the table and the fix"]};
+
+/ A table the plant does not carry that the job declares in outputs is its own business.
+.qt.qetl.job.stream.test_a_declared_table_the_plant_does_not_carry_passes_unchecked:{[t]
+    n:.qetl.job.stream.contracted[`sj_local;enlist `sjtest_local;.qetl.plant.names[];{[t;x] count x};`sjtest_local;([] anything:1 2)];
+    .qunit.assertEquals[n;2;"handed to the publisher as it is"]};
 
 / #2897: a plant table the job did not list in outputs skipped the contract,
 / so a quote with bid and ask swapped reached the plant, stored positionally.
@@ -2246,3 +2258,34 @@
     `.qetl.job.stream.procnames set (key[.qetl.job.stream.procnames] where `sj_unk=value .qetl.job.stream.procnames) _ .qetl.job.stream.procnames;
     `.qetl.job.stream.jobs set (enlist `sj_unk) _ .qetl.job.stream.jobs;
     `.qetl.job.stream.initial set (enlist `sj_unk) _ .qetl.job.stream.initial};
+
+/ #3153 ARCH-4: every error the cross pricer threw became a pair left out - no
+/ error, no log - so a structural defect read as a pair whose legs are unquoted.
+/ Only "no chain yet" and "no quote yet" leave a pair out; anything else is raised.
+.qt.qetl.job.stream.test_cross_reprice_raises_a_pricer_error_that_is_not_an_unpriced_pair:{[t]
+    q:.qt.qetl.job.stream.quote_row;
+    d:.qt.qetl.job.stream.d;
+    book:(q[d 0;`GBPUSD;1.3;1.3002]),q[d 0;`USDJPY;150f;150.02];
+    .qunit.assertEquals[count .qpipe.job.cross.reprice_crosses[book;d 2];1;"the quoted cross is priced, the others left out"];
+    saved:.qf.mkt.cross_book_at;
+    .qf.mkt.cross_book_at:{[a;b;c;d;e] '"price_leg_books: a defect"};
+    r:@[{(1b;.qpipe.job.cross.reprice_crosses[x;y])}[book];d 2;{(0b;x)}];
+    .qf.mkt.cross_book_at:saved;
+    .qunit.assertEquals[r;(0b;"price_leg_books: a defect");"raised for on_batch to count and log, not read as no price"]};
+
+/ #3153 STREAM-9: under on_fail `drop the rows a check named were dropped and the
+/ rest published only for an unkeyed table; a keyed table, a dict of columns or a
+/ list of columns - shapes the seam takes - was withheld whole.
+.qt.qetl.job.stream.test_a_drop_check_publishes_the_clean_rows_of_every_batch_shape:{[t]
+    .qt.support.save_stream_jobs[`.qt.qetl.job.stream];
+    .qetl.job.stream.define[`sj_shapes;`procname`subscribe_to`outputs`on_batch`check`on_fail!(`sj_shapes1;`symbol$();enlist `sj_shapes_out;{[t;x]};
+        {[x] r:0!$[.Q.qt x; x; 99h=type x; flip x; flip `k`v!x];
+            ([] check:enlist `neg; status:enlist `fail; detail:enlist "v<0"; row:enlist first where 0>r`v)};`drop)];
+    .qt.qetl.job.stream.shapes_sent:();
+    .qetl.job.stream.wire[`sj_shapes;{[t;x] .qt.qetl.job.stream.shapes_sent,:enlist x; count x}];
+    b:([] k:`a`b`c; v:-1 2 3);
+    {[b] .qpipe.job.sj_shapes.publish[`sj_shapes_out;b]} each (b;1!b;flip b;value flip b);
+    s:.qt.qetl.job.stream.shapes_sent;
+    .qt.support.restore_stream_jobs[`.qt.qetl.job.stream];
+    .qunit.assertEquals[count s;4;"every shape publishes its clean rows"];
+    .qunit.assertEquals[s;(1_b;1!1_b;flip 1_b;value flip 1_b);"each in its own shape, the bad row out"]};

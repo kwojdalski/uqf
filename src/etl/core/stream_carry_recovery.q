@@ -80,11 +80,41 @@
 / The plant owns that fact; the job's own clock can disagree with it (another
 / host or zone, or a restart after midnight but before the plant's timer rolls
 / the log), and the logs replayed before and by `subscribe` must not overlap.
-/ A transport with no `plant_day` falls back to the job's clock.
+/ A transport with no `plant_day` falls back to the job's clock. A plant_day
+/ that cannot say gives 0Nd, and the catch-ups then replay nothing and say so
+/ (#3153): a guess at the plant's day replayed today's log twice.
 / @param tr the transport
 / @return a date
 / @eg .qetl.job.stream.plant_today ()!()  / no plant_day: the job's own clock
 .qetl.job.stream.plant_today:{[tr] $[`plant_day in key tr; tr[`plant_day][]; .z.D]}
+
+/ Private: a catch-up whose plant cannot say which day it is on replays nothing
+/ (#3153): a guess at it (the host's .z.D) once replayed today's log twice.
+/ @param job the job's name
+/ @param lost what is lost, for the message
+/ @return 0, the messages replayed
+/ @private
+.qetl.job.stream.no_plant_day:{[job;lost]
+    .qetl.log.ch.err[`eod;"the plant cannot say which day it is on - the logs of the days this job was down across are not replayed, ",lost;enlist[`job]!enlist job];
+    0}
+
+/ Private: the transport's earlier_days, trapped (#3153). A log that cannot be
+/ read is an ERROR naming the days and what is lost, never an empty replay: the
+/ catch-ups then say the days are gone rather than call the job caught up.
+/ @param job the job's name
+/ @param tr the transport
+/ @param tbls the tables to read
+/ @param a the first day
+/ @param b the last day
+/ @param lost what is lost, for the message
+/ @return (1b;messages), or (0b;error) after logging it
+/ @private
+.qetl.job.stream.read_earlier:{[job;tr;tbls;a;b;lost]
+    r:.[{[tr;tbls;a;b] (1b;tr[`earlier_days][tbls;a;b])};(tr;tbls;a;b);{[e] (0b;e)}];
+    if[not first r;
+        .qetl.log.ch.err[`eod;"the logs of the days it was down across could not be read - ",lost;
+            (enlist[`job]!enlist job),`first_day`through`error!(a;b;last r)]];
+    r}
 
 / Before a carrying job replays today's log, rebuild what an end of day it
 / was down for left out (#1072). The snapshot is written by a job RUNNING at
@@ -113,9 +143,18 @@
     / an unreadable marker leaves nothing to replay from: missed_end_of_day reports it (#2310)
     last_eod:@[.qetl.job.stream.last_end_seen;job;{[e] 0Nd}];
     today:.qetl.job.stream.plant_today[tr];
-    if[(null last_eod) or last_eod>=today-1; :0];
+    if[null last_eod; :0];
+    / a plant that cannot say its day: no guess, which once replayed today twice (#3153)
+    if[null today; .qetl.job.stream.caught_up[job]:0b; :.qetl.job.stream.no_plant_day[job;"so the state it carried may lack them"]];
+    if[last_eod>=today-1; :0];
     if[not `earlier_days in key tr; :0];
-    msgs:tr[`earlier_days][tbls;last_eod+1;today-1];
+    / only what the carried state folds, and its snapshot: a missed day's other
+    / tables (a book's market data) would be read into memory for nothing (#3153)
+    tbls:distinct .qetl.job.stream.carry_inputs[job;tbls],(.qetl.job.stream.def[job]`carry)`table;
+    / a log that cannot be read loses its day, and says so: never caught up (#3153)
+    r:.qetl.job.stream.read_earlier[job;tr;tbls;last_eod+1;today-1;"none is replayed, and the state it carried lacks them"];
+    if[not first r; .qetl.job.stream.caught_up[job]:0b; :0];
+    msgs:last r;
     if[`has_log in key tr;
         days:(last_eod+1)+til today-1+last_eod;
         missing:days where not tr[`has_log] each days;
@@ -152,6 +191,10 @@
         :1b];
     if[(first $[job in key .qetl.job.stream.carry_log; .qetl.job.stream.carry_log job; enlist `none]) in `restored`restored_full; :0b];
     if[job in key .qetl.job.stream.caught_up; if[.qetl.job.stream.caught_up job; :0b]];
+    if[null today;
+        .qetl.log.ch.err[`eod;"replayed with no carried snapshot, and the plant cannot say which day it is on - whether an end of day was missed cannot be told, so the state carried from before today may be missing";
+            (enlist[`job]!enlist job),enlist[`table]!enlist .qetl.job.stream.def[job][`carry]`table];
+        :1b];
     r:@[{(1b;.qetl.job.stream.last_end_seen[x])};job;{(0b;x)}];
     if[not first r;
         .qetl.log.ch.err[`eod;"replayed with no carried snapshot, and the marker of the last end of day this job saw cannot be read - whether it missed one cannot be told, so the state carried from before today may be missing";
@@ -236,7 +279,9 @@
             (enlist[`job]!enlist job),`error`today!(last r;today)];
         :0];
     last_day:last r;
-    if[(null last_day) or last_day>=today; :0];
+    if[null last_day; :0];
+    if[null today; :.qetl.job.stream.no_plant_day[job;"so windows of an earlier day may never be published"]];
+    if[last_day>=today; :0];
     if[not `earlier_days in key tr;
         .qetl.log.ch.err[`eod;"down across an end of day, and this transport cannot replay earlier days - what the job held open of those days is never published";
             (enlist[`job]!enlist job),`last_day_ran`today!(last_day;today)];
@@ -246,8 +291,8 @@
         if[count missing:days where not tr[`has_log] each days;
             .qetl.log.ch.err[`eod;"no log for some of the days it was down across - what it held open of them is never published";
                 (enlist[`job]!enlist job),`last_day_ran`through`missing!(last_day;today-1;missing)]]];
-    msgs:tr[`earlier_days][tbls;last_day;today-1];
-    {[h;m] h . m}[h] each msgs;
+    if[not first r:.qetl.job.stream.read_earlier[job;tr;tbls;last_day;today-1;"what it held open of them is never published"]; :0];
+    {[h;m] h . m}[h] each msgs:last r;
     .qetl.log.ch.info[`eod;"replayed the logs of the days it was down across, to rebuild what it held open";
         (enlist[`job]!enlist job),`last_day_ran`through`messages!(last_day;today-1;count msgs)];
     count msgs}

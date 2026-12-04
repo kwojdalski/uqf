@@ -42,6 +42,8 @@
 / by then. A row is late if the log already holds the window's bar, or if the
 / window had closed by the row's own receipt time (its `time` stamp, when that
 / is not the event time), as it had when the row arrived live (#993).
+/ A replayed row of a window whose bar the log holds is left out but not recorded
+/ as late, whichever log TorQ replays first (#3153): it was in that bar.
 / .
 / PUBLISH BEFORE EVICT. The runner's safe timer swallows an error, so a
 / publish that throws leaves the windows buffered for the next tick.
@@ -55,6 +57,7 @@
 .qetl.job.stream.bars.registry:(`symbol$())!();
 
 .qetl.job.stream.registries:distinct .qetl.job.stream.registries,`.qetl.job.stream.bars.registry;
+.qetl.job.stream.owning_registries:distinct .qetl.job.stream.owning_registries,`.qetl.job.stream.bars.registry;
 
 / What every bars job declares.
 .qetl.job.stream.bars.required_keys:`events`transform`outputs`width`lateness`period
@@ -62,7 +65,9 @@
 / What it may declare besides: the grouping columns (default `sym) and the
 / column the window is read from (default `time), and when end of day closes (default `close, every window of
 / the day that ended; `lateness keeps a window open until its end plus the lateness, for a job whose rows land after the roll).
-.qetl.job.stream.bars.optional_keys:`procname`by`event_time`end_of_day,.qetl.job.stream.passthrough_keys
+/ `owns` (column -> value) marks the job's own rows on an output table it shares
+/ with another job, and is required then (#3153): the shell reads that table back as its own.
+.qetl.job.stream.bars.optional_keys:`procname`by`event_time`owns`end_of_day,.qetl.job.stream.passthrough_keys
 
 / What define installs in .qpipe.job.<name>: pending (rows of windows still
 / open), closed (windows published, until their lateness has passed on the log clock),
@@ -88,7 +93,8 @@
 /   input, the events plus bar_start), outputs (a one-table symbol list: the bar table), width (dividing
 /   a day) and lateness (timespans, lateness may be 0D), period (the timer, how often
 /   closed windows are looked for); optionally procname (default `<name>1), by (grouping columns, default
-/   `sym), event_time (default `time), and the passthrough options of
+/   `sym), event_time (default `time), owns (column -> value marking its own rows
+/   on an output shared with another job, #3153), and the passthrough options of
 /   .qetl.job.stream.define (start_with_all, note, on_start, check with on_fail)
 / @return the name
 / @throws error naming the first problem found
@@ -133,6 +139,8 @@
     .qetl.job.stream.require_timestamp[who;`event_time;d`event_time;first value t`inputs;"the transform's input"];
     if[count lacks:(d[`by],`bar_start) except cols t`output;
         'who,"'s transform output carries no ",(", " sv string lacks)," - they name the window the bar closes"];
+    / last of the checks, so a malformed key is named before a shared output is refused
+    .qetl.job.stream.refuse_shared_output[who;name;decl;t`output];
     d[`input]:first key t`inputs;
     ns:.qetl.job.stream.namespace name;
     ev0:0#first value t`inputs;
@@ -196,7 +204,8 @@
     d:.qetl.job.stream.bars.def[name];
     ns:.qetl.job.stream.namespace name;
     ck:d[`by],`bar_start;
-    if[t=first d`outputs; :.qetl.job.stream.bars.mark_published[ns;ck;x]];
+    / only the job's own bars: a table shared with another job holds its bars too (#3153)
+    if[t=first d`outputs; :.qetl.job.stream.bars.mark_published[ns;ck;.qetl.job.stream.own_rows[d;x]]];
     if[(t<>d`events) or 0=count x; :()];
     pq:` sv ns,`pending;
     now:(get ` sv ns,`now)[];
@@ -210,8 +219,12 @@
     x:(cols get pq)#x;
     stale:(x[`bar_start]+(d`width)+.qetl.job.stream.bars.refuse_after[d])<=rcv;
     out:stale | .qetl.job.stream.bars.wkey[ck;x] in .qetl.job.stream.bars.wkey[ck;get ` sv ns,`closed];
-    if[any out;
-        gone:x where out;
+    / replaying, a row of a window whose bar the log already holds is in that bar, not late:
+    / TorQ replays a day table by table, the output's log before the input's (#3153), and
+    / in the other order the bar evicts the row without a word
+    late:$[.qetl.job.stream.replaying; stale; out];
+    if[any late;
+        gone:x where late;
         (` sv ns,`dropped) set -1000 sublist (get ` sv ns,`dropped),update reason:`late from gone;
         .qetl.log.ch.warn[`transform;"late row dropped - its bar is already out";(enlist[`transform]!enlist name),`rows`first_window!(count gone;min gone`bar_start)]];
     pq insert x where not out;
