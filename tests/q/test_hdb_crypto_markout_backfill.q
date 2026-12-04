@@ -98,8 +98,8 @@
 
 .qt.qpipe.job.hdb_crypto_markout_backfill.test_the_facts_count_executions_horizons_the_unpriced_and_the_wrong_clock:{[t]
     r:.qt.qpipe.job.hdb_crypto_markout_backfill.scored[.qpipe.source.hdb_crypto_markouts.fixture[]];
-    .qunit.assertEquals[.qpipe.job.hdb_crypto_markout_backfill.facts r;`executions`horizons`unpriced`clock_mismatch`config_id`status_counts!(3;2;0;2;enlist .qpipe.transform.crypto_markout_outputs.config_id;`ok`clock_mismatch!8 4);
-        "three executions at two horizons; f3's two totals are on the wrong clock, none merely unpriced; one configuration"];
+    .qunit.assertEquals[.qpipe.job.hdb_crypto_markout_backfill.facts r;`executions`horizons`unpriced`clock_mismatch`config_id`status_counts!(3;2;0;1;enlist .qpipe.transform.crypto_markout_outputs.config_id;`ok`clock_mismatch!8 4);
+        "three executions at two horizons; one execution, f3, is on the wrong clock (its two totals count once, #3147), none merely unpriced; one configuration"];
     .qunit.assertEquals[.qpipe.job.hdb_crypto_markout_backfill.facts 0#r;(enlist `span)!enlist "empty window";"and an empty window says so"]};
 
 / --- a run ----------------------------------------------------------------------------------
@@ -262,6 +262,18 @@
 .qt.qpipe.job.hdb_crypto_markout_backfill.test_complete_through_is_the_latest_crypto_book_less_the_furthest_horizon:{[t]
     r:.qt.qpipe.job.hdb_crypto_markout_backfill.with_hdb {.qpipe.source.hdb_crypto_markouts.complete_through[.qt.qpipe.job.hdb_crypto_markout_backfill.hdb]};
     .qunit.assertEquals[r;2026.09.17D10:00:30-0D00:00:10;"the last book is at 10:00:30 and the furthest horizon is 10s"]};
+
+/ #3147 HDB-1: the books of the next day have landed and its crypto fills have not, and an FX venue's fill of that day says nothing about them
+.qt.qpipe.job.hdb_crypto_markout_backfill.test_complete_through_stops_at_the_newest_crypto_execution:{[t]
+    f:{`market_data set .qt.support.stand_in_market_data (update market:`crypto from .qpipe.source.hdb_crypto_markouts.raw_market_data[]),
+            ([] source_time:enlist 2026.09.18D10:00:00; sym:enlist `$"BTC-USDT"; source:enlist `a; market:enlist `crypto;
+                bid:enlist 62000f; ask:enlist 62010f; clock:enlist `venue);
+        `executions set (get `executions),update date:`date$source_time from ([] source_time:enlist 2026.09.18D10:00:00; venue:enlist `fx; sym:enlist `EURUSD;
+            side:enlist 1; size:enlist 1e6; price:enlist 1.1; fee:enlist 0f; fee_ccy:enlist `USD; fill_id:enlist "fx"; clock:enlist `venue);
+        .qpipe.source.hdb_crypto_markouts.complete_through[.qt.qpipe.job.hdb_crypto_markout_backfill.hdb]};
+    `.qt.qpipe.job.hdb_crypto_markout_backfill.fills_late set f;
+    r:.qt.qpipe.job.hdb_crypto_markout_backfill.with_hdb {.qt.qpipe.job.hdb_crypto_markout_backfill.fills_late[]};
+    .qunit.assertEquals[r;2026.09.17D10:00:22;"no further than f4, the newest fill of a crypto venue: the next day is not planned before its fills land"]};
 
 .qt.qpipe.job.hdb_crypto_markout_backfill.test_a_newer_fx_book_does_not_vouch_for_crypto:{[t]
     f:{`market_data set .qt.support.stand_in_market_data (update market:`crypto from .qpipe.source.hdb_crypto_markouts.raw_market_data[]),

@@ -804,6 +804,7 @@ qetl.mapped,market_order,function,1,
 qetl.mapped,nested,value,,
 qetl.mapped,newest,function,1,arg
 qetl.mapped,newest_stamp,function,2,tbl col
+qetl.mapped,newest_stamp_where,function,3,tbl col conditions
 qetl.mapped,order_of,function,1,x
 qetl.mapped,plain,function,1,x
 qetl.mapped,pointer,function,2,keycols ok
@@ -812,6 +813,7 @@ qetl.mapped,probes,function,3,legs t0 horizons
 qetl.mapped,read_books,function,5,h probes read_from skew venues
 qetl.mapped,require_arranged,function,3,who order tob
 qetl.mapped,require_match,function,5,who order types conditions match
+qetl.mapped,require_probed_reference,function,2,who spec
 qetl.mapped,roles,value,,
 qetl.mapped,runs,function,3,order tob firsts
 qetl.mapped,sample_pairs,value,,
@@ -3561,6 +3563,7 @@ qpipe.transform.config_markout,contract_version,value,,
 qpipe.transform.config_markout,default_name,value,,
 qpipe.transform.config_markout,default_revision,value,,
 qpipe.transform.config_markout,enrich,function,1,rows
+qpipe.transform.config_markout,executions_with,function,2,batch wanted
 qpipe.transform.config_markout,id,function,2,domain spec
 qpipe.transform.config_markout,kind,value,,
 qpipe.transform.config_markout,legacy_content,function,4,dataset cv rt rc
@@ -3649,6 +3652,7 @@ qpipe.transform.eq_markout_outputs,measures,function,1,rows
 qpipe.transform.eq_markout_outputs,nyse_ad_hoc_closures,value,,
 qpipe.transform.eq_markout_outputs,out,table,,
 qpipe.transform.eq_markout_outputs,pin,function,1,
+qpipe.transform.eq_markout_outputs,reference,value,,
 qpipe.transform.eq_markout_outputs,regular_sessions,function,2,from_d to_d
 qpipe.transform.eq_markout_outputs,remember,value,,
 qpipe.transform.eq_markout_outputs,rows,function,2,exe md

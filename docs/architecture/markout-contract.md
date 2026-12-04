@@ -375,9 +375,13 @@ When more than one applies, the first in the order `unavailable`,
 
 A bounded markout worker records `status_counts` among its run facts for every
 window: the rows under each status, from
-`.qpipe.transform.config_markout.status_counts`. The vocabulary above is
-unchanged; the count only makes a window that priced nothing read as all
-`unavailable` rather than as a row count alone.
+`.qpipe.transform.config_markout.status_counts`. Its `unpriced` and
+`clock_mismatch` facts (and the public-trade twin's `unknown_side`) count
+EXECUTIONS, each once however many of its horizons are in that status, from
+`.qpipe.transform.config_markout.executions_with`, so they read in the unit of
+the `executions` fact (#3147). The vocabulary above is unchanged; the count only
+makes a window that priced nothing read as all `unavailable` rather than as a
+row count alone.
 
 ### Wide statuses
 
@@ -387,8 +391,10 @@ statuses are `ok`, `partial`, `unavailable` and `unreconciled`, plus
 
 ### Exclusion reasons
 
-Not row statuses: an excluded execution produces no rows. A bounded run counts
-the exclusions and a live job logs them.
+Not row statuses: an excluded execution produces no rows. A live job logs the
+exclusions. A bounded run does not count them yet: its facts are computed from
+the rows it produced, and an exclusion produces none, so an HDB markout twin's
+`executions` fact is the executions it scored, not those it read (#3147).
 
   | Reason        | Meaning                                  |
   | ------------- | ---------------------------------------- |
@@ -470,7 +476,18 @@ those legs over `[window start - lookback, window end + furthest horizon)`, and
 a window whose end plus the furthest horizon lies beyond what `market_data`
 holds: the reference's `complete_through`
 ([`pipeline-declarations.md`](../reference/pipeline-declarations.md#source-----qetlsourcedefine))
-or the HDB's latest `market_data` time.
+or the HDB's latest `market_data` time. An HDB twin's `complete_through` also
+stops at its primary input's newest row (the market's executions, or the public
+trades), so a day whose books landed before its fills is not planned early
+(#3147). The books' reach is the market's newest book, not each leg's: a pair
+whose recorder lags the rest is still scored `unavailable` and covered.
+
+An HDB twin reads, for each probe, the latest top of book at or before the
+instant. A spec whose reference needs anything else - an `offset`, a `match`, a
+transform reading columns beyond the flat top, a ladder combine, or a reference
+policy - is refused by the twin's query
+(`.qetl.mapped.require_probed_reference`) rather than scored `unavailable` over
+the live job's rows.
 
 The live job needs no such hook. Its `ready_on` `both` waits for each leg to
 cover the horizon, and an execution whose legs never do is expired, not
