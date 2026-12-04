@@ -129,19 +129,17 @@
 / Is a process with this id running on this host?
 / .
 / `ps -p` rather than `kill -0`: kill reports EPERM for a live process owned
-/ by another user, which arrives here looking exactly like "no such process"
-/ and would break a lock held by a running worker under a different account.
-/ .
-/ ANYTHING UNREADABLE COUNTS AS ALIVE. The two errors are not symmetric -
-/ failing to break a stale lock costs one `rm -rf` by hand, while breaking a
-/ live one costs two instances advancing the same private checkpoint, which
-/ is the exact outcome the lock exists to prevent.
+/ by another user, which arrives here looking exactly like "no such process".
+/ ANYTHING UNREADABLE COUNTS AS ALIVE - breaking a live lock lets two instances
+/ advance one checkpoint, failing to break a stale one costs an `rm -rf` - so
+/ only `ps`'s own exit 1 is dead, never a shell's 127 for no `ps` (#3151). A
+/ zombie (state Z) has exited, only unreaped, so it is dead, as in uqs.liveness.
 / @param pid the process id
-/ @return 1b when a process with that id exists here
+/ @return 1b when a process with that id runs here
 / @eg .qetl.job.bounded.state.pid_alive .z.i  ->  1b
 .qetl.job.bounded.state.pid_alive:{[pid]
-    out:@[system;"ps -p ",string["j"$pid]," > /dev/null 2>&1; echo $?";{[e] ""}];
-    $[0=count out; 1b; "0"=first first out]}
+    out:@[system;"(ps -o stat= -p ",string["j"$pid]," 2>/dev/null; echo $?)";{[e] ()}];  / one subshell: q reads only the last command's output
+    $[0=count out; 1b; (enlist "1")~last out; 0b; not (enlist "0")~last out; 1b; not "Z"=first (trim first out),"?"]}
 
 / The space this machine's pids are numbered in: its boot id and pid namespace,
 / `<boot id>/pid:[<inode>]`, read from Linux's /proc once, at load - or "" where
@@ -219,12 +217,9 @@
     $[null local; 0Np; gtime local]}
 
 / Private: does a lock owner name a live pid on this host that started AFTER
-/ the owner was recorded? That process is a newcomer given the dead holder's
-/ number - after a container restart, a sibling worker or anything else
-/ (#2692). `held_by_predecessor` is the same test where the newcomer is the
-/ process asking; this one reads the newcomer's start from `ps`, as
-/ `uqs.liveness.process_gone` does. Either time unreadable: not judged, so
-/ the holder stays live.
+/ the owner was recorded? A newcomer given the dead holder's number (#2692) -
+/ `held_by_predecessor` where it is another process, read from `ps` as
+/ `uqs.liveness.process_gone` does. Either time unreadable: live.
 / @private
 .qetl.job.bounded.state.held_by_newcomer:{[o]
     if[not `started in key o; :0b];
@@ -232,6 +227,13 @@
     if[null recorded; :0b];
     began:.qetl.job.bounded.state.pid_started[o`pid];
     $[null began; 0b; began>recorded]}
+
+/ Private: does an owner record name `pid` here - this host AND pid space? A
+/ container sharing the hostname numbers its own pids (#3151).
+/ @private
+.qetl.job.bounded.state.owned_by:{[o;pid]
+    $[()~o; 0b; not all `pid`host in key o; 0b;
+      (("j"$pid)="j"$o`pid) and (lower[o`host]~lower string .z.h) and .qetl.job.bounded.state.same_pid_space o]}
 
 / Is this lock left behind by a process that is gone?
 / .
@@ -489,10 +491,7 @@
 / @eg .qetl.job.bounded.state.release_lock_at["/tmp/uqf_eg_nonexistent.lock";.z.i]  ->  0b
 .qetl.job.bounded.state.release_lock_at:{[path;pid]
     if[()~key hsym `$path; :0b];
-    o:.qetl.job.bounded.state.read_owner[path];
-    mine:$[()~o; 0b; not all `pid`host in key o; 0b;
-        (("j"$o`pid)=pid) and lower[o`host]~lower string .z.h];
-    if[not mine;
+    if[not .qetl.job.bounded.state.owned_by[.qetl.job.bounded.state.read_owner path;pid];
         '"release_lock_at: the lock at ",path," is held by ",(.qetl.job.bounded.state.owner_desc[path]),
          ", not pid ",string["j"$pid]," on ",string[.z.h]," - left in place"];
     .qetl.job.bounded.state.rm_lock[path];

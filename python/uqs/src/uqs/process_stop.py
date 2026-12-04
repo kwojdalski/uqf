@@ -32,13 +32,11 @@ from __future__ import annotations
 
 import os
 import signal
-import subprocess
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from pathlib import Path
 
-from uqs.liveness import process_started
+from uqs.liveness import process_started, process_state
 
 #: How long a SIGTERMed process has to exit before it is reported still
 #: running, or - with `kill` - sent SIGKILL.
@@ -70,26 +68,6 @@ class Stopped:
         return "killed" if self.killed else "stopped"
 
 
-def _state(pid: int) -> str:
-    """`pid`'s state letter ("Z" for a zombie): Linux's /proc, else ps."""
-    try:
-        stat = (Path("/proc") / str(pid) / "stat").read_text()
-        fields = stat[stat.rfind(")") + 1 :].split()
-        return fields[0] if fields else ""
-    except OSError:
-        pass
-    try:
-        return subprocess.run(  # noqa: S603
-            ["ps", "-o", "stat=", "-p", str(pid)],  # noqa: S607
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=5,
-        ).stdout.strip()
-    except OSError, subprocess.SubprocessError:
-        return ""
-
-
 def pid_running(pid: int) -> bool:
     """Whether `pid` still runs on this machine.
 
@@ -110,7 +88,7 @@ def pid_running(pid: int) -> bool:
         return False
     except PermissionError:
         return True
-    return not _state(pid).startswith("Z")
+    return not process_state(pid).startswith("Z")
 
 
 def stop_pids(

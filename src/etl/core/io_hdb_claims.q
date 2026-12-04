@@ -123,8 +123,7 @@
 .qetl.io.claim_blockers:{[root;res;pid]
     es:.qetl.io.claim_entries .qetl.io.hdb_claims root;
     es:es where not .qetl.job.bounded.state.remove_if_stale each es;
-    mine:{[pid;e] o:.qetl.job.bounded.state.read_owner e;
-        $[()~o; 0b; not all `pid`host in key o; 0b; (pid="j"$o`pid) and lower[o`host]~lower string .z.h]}[pid] each es;
+    mine:{[pid;e] .qetl.job.bounded.state.owned_by[.qetl.job.bounded.state.read_owner e;pid]}[pid] each es;
     es:es where not mine;
     es where {[res;e] .qetl.io.claims_overlap[res;.qetl.io.claim_resources e]}[res] each es}
 
@@ -308,7 +307,7 @@
     if[(`$gate) in .qetl.io.holding; :gate];
     if[holder<>.qetl.io.parent_pid[]; '"hdb hold: pid ",string[holder]," is not this process's parent, so it cannot hold ",gate," for it"];
     o:.qetl.job.bounded.state.read_owner gate;
-    mine:$[()~o; 0b; not all `pid`host in key o; 0b; (holder="j"$o`pid) and lower[o`host]~lower string .z.h];
+    mine:.qetl.job.bounded.state.owned_by[o;holder];
     if[not mine; '"hdb hold: ",gate," is not held by pid ",string[holder]," on ",string[.z.h],": ",.qetl.job.bounded.state.owner_desc gate];
     .qetl.io.holding,:`$gate;
     gate}
