@@ -8,9 +8,6 @@
 \d .
 
 / Outright forward rate under simple-interest CIRP: F = S*(1+rd*t)/(1+rf*t)
-/ @param spot spot rate, BASE/QUOTE
-/ @param rd domestic (quote currency) decimal annual rate
-/ @param rf foreign (base currency) decimal annual rate
 / .
 / One t serves both currencies, which is right only when they share a day
 / count. Where they do not - GBPUSD accrues GBP on ACT/365 and USD on ACT/360 -
