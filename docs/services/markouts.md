@@ -126,7 +126,12 @@ single-pair behaviour above, and the shipped spec's `config_id` is unchanged.
   currency nor in `rates` is refused when the spec is validated: the equivalence
   is never assumed to be 1. The best bid and ask are then taken across the
   group, and the reference stays in the fill's own quote currency, so `move` and
-  the money are what they were. A member with no book does not set the price.
+  the money are what they were. A member with no book does not set the price,
+  but the horizon is priced over the members that priced the execution: one of
+  them gone quiet at the horizon, or a member that quotes while its conversion
+  rate is missing, leaves the row `unavailable` rather than moving the reference
+  ([markout contract](../architecture/markout-contract.md#resolver-contract),
+  #3144).
 
 Both are exercised by `tests/q/test_crypto_markout_routes.q` and section 9 of
 the notebook `scripts/examples/notebooks/04_markouts.qnb`. The keys are set in

@@ -13,12 +13,22 @@
 / what that broke: v1's claim was answering for v2's data.
 / .
 / So such a publish withdraws every OTHER version's current claim that
-/ overlaps its window, before it records its own. Overlap, as supersede: a
-/ claim reaching past the window is withdrawn whole, an under-claim the next
-/ run at that version refills. Withdrawn first and recorded second, so an
-/ interruption between the two also leaves an under-claim, never an
-/ over-claim. append, ignore and fail leave what other versions wrote in
-/ place, so their claims stand.
+/ overlaps its window, before it records its own. A claim reaching past the
+/ window is CUT, not withdrawn whole: the days the publish never touched still
+/ hold that version's rows, so its claim over them is re-recorded beside the
+/ withdrawal, in the same ledger write (#3150). Withdrawing it whole made a
+/ 1-day v2 publish erase a week of v1's coverage - and retention and
+/ retire_fixture_claims already cut, so this was the one withdrawer that did
+/ not. Withdrawn first and recorded second, so an interruption between the
+/ two leaves an under-claim, never an over-claim. append, ignore and fail
+/ leave what other versions wrote in place, so their claims stand.
+/ .
+/ A remainder keeps its parent's recorded_at and run_id - it was believed
+/ from then, so every earlier as-of reads as it did and the key's readiness
+/ watermark still admits it - with rows_published 0, as retention's
+/ remainders, since how many of the parent's rows it holds is not known. A
+/ reaction that succeeded over the parent is not carried over: a run at that
+/ version re-fires it over the remainder, more work but no wrong claim.
 
 \d .
 
@@ -42,10 +52,12 @@
         .qetl.coverage.reload[];
         / a local copy of still_current: see supersede_locked
         cur:.qetl.coverage.still_current;
-        others:exec distinct source_version from .qetl.coverage.ledger[]
+        hit:select from .qetl.coverage.ledger[]
             where dataset=ds, partition=part, not source_version=version,
                   superseded_at=cur, range_from<to_ts, from_ts<range_to;
-        n:sum "j"$.qetl.coverage.supersede_locked[ds;part;;from_ts;to_ts] each others;
+        rest:raze .qetl.coverage.remainders[from_ts;to_ts] each hit;
+        n:sum "j"$.qetl.coverage.supersede_locked[ds;part;;from_ts;to_ts] each distinct hit`source_version;
+        if[count rest; `etl_coverage upsert rest];
         if[n>0; .qetl.coverage.persist[]];
         n};
         (ds;part;version;from_ts;to_ts)];
@@ -53,6 +65,15 @@
         .[{.qetl.log.ch.info[x;y;z]};(`coverage;"withdrew other source versions' claims over a window this one overwrote";
             `dataset`partition`source_version`range_from`range_to`withdrawn!(ds;part;version;from_ts;to_ts;n));::]];
     n}
+
+/ Private: what is left of claim `c` outside [from_ts;to_ts) - none, one or
+/ two claims - each current, with no rows counted and only the touched dates
+/ inside it.
+/ @private
+.qetl.coverage.remainders:{[from_ts;to_ts;c]
+    w:$[c[`range_from]<from_ts; enlist (c`range_from;from_ts); ()],$[to_ts<c`range_to; enlist (to_ts;c`range_to); ()];
+    {[c;w] d:`date$c`touched;
+        c,`range_from`range_to`rows_published`touched!(w 0;w 1;0j;d where (w[0]<`timestamp$d+1) and w[1]>`timestamp$d)}[c] each w}
 
 / stage_written for a window whose publish OVERWROTE it (upsert, replace):
 / the other versions' claims over it are withdrawn first.

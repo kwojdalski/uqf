@@ -32,7 +32,7 @@
 .qt.qpipe.transform.config_markout.inputs:{[dt;id]
     e:.qpipe.transform.fx_markout_outputs.sample_executions[];
     m:.qpipe.transform.fx_markout_outputs.sample_books[];
-    (update source_time:source_time+dt, fill_id:id from e;update source_time:source_time+dt from m)}
+    (update source_time:source_time+dt, fill_id:(count i)#enlist string id from e;update source_time:source_time+dt from m)}
 
 / --- the calculation is pure ----------------------------------------------------------
 

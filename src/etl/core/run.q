@@ -222,8 +222,15 @@
 / q binary via `set`, like .qetl.coverage.persist: the run ledger carries a guid, an
 / int pid and three timestamps including the 0Wp not_ended sentinel, and a
 / sentinel that came back as a null would make every unfinished[] read wrong.
+/ .
+/ Both tables are made first if absent. `begin` in a fresh process had made
+/ only etl_runs, so etl_runs was written with the new running row and then
+/ etl_run_meta threw - leaving a row on disk no `finish` could close, as the
+/ run was never made current (#3150).
 / @return the two paths written
 .qetl.run.persist:{[]
+    .qetl.run.init_runs[];
+    .qetl.run.init_meta[];
     .qetl.job.bounded.state.durable_set[.qetl.run.table_path[`etl_runs];.qetl.run.runs[]];
     .qetl.job.bounded.state.durable_set[.qetl.run.table_path[`etl_run_meta];.qetl.run.meta_table[]];
     (.qetl.run.table_path[`etl_runs]; .qetl.run.table_path[`etl_run_meta])}

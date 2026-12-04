@@ -7,15 +7,20 @@
 / A DEFINITION names an instrument, a time zone and a RULE TABLE. Each instant falls under exactly one rule; the rule says how
 / the price is computed and when it is produced:
 / .
-/   rule_id    optional; a symbol unique in the definition (default r1, r2 ... by row)
+/   rule_id    a symbol unique in the definition. Required when there are two rules or more: it labels every row and is part of
+/              the config_id, so a default by position would change both when the rules were merely reordered. A definition of
+/              one rule may leave it out (r1)
 /   days       `all, `weekdays, or a list of days (`mon ... `sun)
 /   from, to   half-open time of day [from, to) IN THE DEFINITION'S ZONE; 24:00 is the end of the day
 /   venues     `all, or the sources whose books may set the price - no other source can
 /   method     a registered reference variant (reference_variant.q): the price AT the instant - or a window method
 /              (twap_mid, median_mid, ewma_mid; mapped_windows.q): the price over the trailing window [t-window, t]
 /   window     0D for a variant; above zero for a window method. Trailing only: a window never extends past its instant
-/   every      0D: every book change on the rule's venues (events). A duration: a grid of that interval, aligned to the
-/              clock - multiples of the interval from midnight in the zone (a DST day has its own midnight to midnight)
+/   every      0D: every book change on the rule's venues (events) - and a change on a FALLBACK venue only where the rule's own
+/              venues give no price at it, so a fallback that ticks while the venues set the price adds no row. A duration: a
+/              grid of that interval, aligned to the clock - multiples of the interval from the start of each local day in the zone
+/              (a DST day runs from its start to the next one's; a day starts at the first instant whose local date is that date,
+/              which is after 00:00 where the clocks spring forward at midnight)
 /   throttle   optional, 0D by default. Above zero (with every 0D): events thinned to the LAST one in each interval of the
 /              same aligned grid - on change, at most one row per interval
 /   stale      optional, 0D00:00:10 by default: how old a venue's latest book may be at the instant
@@ -23,7 +28,12 @@
 /   combine    optional, `median by default: how a window method's per-venue prices are folded (any registered combine)
 /   params     optional: a dictionary - a variant's parameters, or `halflife (a timespan, default window%2) for ewma_mid
 / .
-/ THE SPEC. `sym`rules, and `tz (a zone of the loaded zone table, default `UTC):
+/ THE SPEC. `sym`rules, `tz (a zone of the loaded zone table, default `UTC) and `clock (default `venue):
+/ .
+/ THE CLOCK. market_data's source_time is the venue's own stamp (clock `venue) or this stack's receipt time (`receipt) - a feed
+/ with no exchange stamp has only the second. A definition reads books on ONE clock, its `clock: its events, its windows and its
+/ variants alike, and the clock is part of its config_id. Books of the instrument that are all on another clock are refused, by
+/ name, rather than priced as null at every instant.
 / .
 /   .qetl.refprice.define[`btc_ref;`sym`tz`rules!(`BTC-USDT;`UTC;([]
 /       days:(`sat`sun;`weekdays); from:(00:00;00:00); to:(24:00;24:00); venues:(enlist `binance_spot;`all);
@@ -45,13 +55,14 @@
 / again to their mids, so a median of mids is a median of mids.
 / .
 / OUTPUT. source_time (the instant), sym, definition, bid, ask, mid, rule (the rule that produced the row) and config_id: the
-/ definition's content-addressed version (the snapshot id of its rules and what they price with), so a changed rule set never
-/ shares an id with the old one. History under a new definition is recomputed by a backfill.
+/ definition's content-addressed version (the snapshot id of its rules, its clock and what they price with), so a changed rule set
+/ never shares an id with the old one. History under a new definition is recomputed by a backfill.
 / .
 / THE READER. The core asks the market three things - the book changes in a range, the window prices at instants, the variants at
 / instants - through a READER, a dictionary of three functions. `memory` reads a bounded buffer of books (the live job, and tests);
 / `hdb` reads memory-mapped partitions where they are mapped (the backfill), through the primitives of mapped_books.q and
-/ mapped_windows.q. The core is the same for both, so the two produce the same rows from the same books.
+/ mapped_windows.q. The core is the same for both, so the two produce the same rows from the same books - and the live job keeps
+/ as much of the past as the rules read (reach: window, staleness, throttle and the variants' offsets), so it produces them too.
 
 \d .
 
@@ -66,8 +77,8 @@
 .qetl.refprice.stale_default:0D00:00:10
 .qetl.refprice.combine_default:`median
 
-/ The clock books are read on: the venue's own.
-.qetl.refprice.clock:`venue
+/ The clock a definition reads books on when its spec names none: the venue's own.
+.qetl.refprice.clock_default:`venue
 
 / How many window rows a read of a mapped partition holds at a time.
 .qetl.refprice.cap:1000000
@@ -77,7 +88,8 @@
 
 / The version of the content a definition's config_id covers: bump it with the rules' meaning.
 / 2: the effective variants are digested in full - at 1 they were cut at the console width, so two variants differing past it shared an id.
-.qetl.refprice.version:2
+/ 3: the definition's clock is part of the content (#3146): every config_id changes, so rows stored under version 2 are re-keyed.
+.qetl.refprice.version:3
 
 / The registered definitions: name -> a dictionary, enlisted so the dictionary stays general.
 .qetl.refprice.defs:(`symbol$())!()
@@ -96,14 +108,29 @@
 / @eg .qetl.refprice.local[`UTC;2026.09.17D10:00:00]  ->  2026.09.17D10:00:00.000000000
 .qetl.refprice.local:{[tz;ts] $[tz=`UTC; ts; .qetl.source.utc_to_local[tz;ts]]}
 
-/ The UTC instants of the midnights that begin some local dates.
+/ The UTC instants that begin some local dates: the FIRST instant whose wall clock in the zone reads that date. That is local
+/ 00:00 on most days; where the clocks spring forward at midnight (America/Havana, America/Santiago) 00:00 never happens and the
+/ day begins at the transition; where they fall back at midnight 00:00 happens twice and the day begins at the first.
 / @param tz `UTC, or a zone of the loaded zone table
 / @param dates local dates
 / @return the UTC instant at which each local date begins
-/ @throws error when a midnight does not exist or is ambiguous in the zone
+/ @throws error when the zone is not loaded
 / @eg .qetl.refprice.midnights[`UTC;enlist 2026.09.17]  ->  enlist 2026.09.17D00:00:00.000000000
 .qetl.refprice.midnights:{[tz;dates]
-    $[tz=`UTC; `timestamp$dates; .qetl.source.local_to_utc[tz;`timestamp$dates]]}
+    m:`timestamp$dates;
+    if[tz=`UTC; :m];
+    / every offset in force a day either side gives a candidate; a candidate is real when its wall clock reads 00:00 back
+    off:{[tz;u] (.qetl.source.utc_to_local[tz;u])-u}[tz];
+    c1:m-off m-1D;
+    c2:m-off m+1D;
+    v1:m=.qetl.source.utc_to_local[tz;c1];
+    v2:m=.qetl.source.utc_to_local[tz;c2];
+    first_real:?[v1&v2; c1&c2; ?[v1; c1; c2]];
+    gap:where not v1|v2;
+    if[0=count gap; :first_real];
+    / 00:00 fell in a spring-forward gap: the day begins at the transition, the zone's last change at or before the later candidate
+    tr:exec gmtDateTime from .qetl.source.zone_table where timezoneID=tz;
+    @[first_real;gap;:;tr (tr bin (c1|c2) gap)]}
 
 / The latest tick of a clock-aligned grid at or before each instant: the multiples of the interval from midnight in the zone.
 / @param tz the zone
@@ -224,25 +251,28 @@
 
 / Define a reference price: validate it, prove its rules cover every instant exactly once, and register it.
 / @param name the definition's name, a non-null symbol
-/ @param spec a dictionary: sym (the instrument), rules (a table, see the file header), and optionally tz (default `UTC)
+/ @param spec a dictionary: sym (the instrument), rules (a table, see the file header), and optionally tz (default `UTC) and clock (default `venue)
 / @return name
 / @throws error naming the rule and what is wrong with it - a gap or an overlap in the coverage of the week included, as the reference policy engine says it
 / @eg .qetl.refprice.define[`eg_ref;`sym`rules!(`BTC;([] days:enlist `all; from:enlist 00:00; to:enlist 24:00; venues:enlist `all; method:enlist `best_top; window:enlist 0D; every:enlist 0D))]  ->  `eg_ref
 .qetl.refprice.define:{[name;spec]
     if[not $[-11h=type name; not null name; 0b]; '"refprice: a definition's name must be a non-null symbol"];
-    if[not (99h=type spec) and 11h=type key spec; '"refprice: ",string[name],": the spec must be a dictionary of sym, rules and optionally tz"];
-    .qetl.declared.refuse_unknown["refprice: ",string name;"a definition";spec;`sym`tz`rules];
+    if[not (99h=type spec) and 11h=type key spec; '"refprice: ",string[name],": the spec must be a dictionary of sym, rules and optionally tz and clock"];
+    .qetl.declared.refuse_unknown["refprice: ",string name;"a definition";spec;`sym`tz`rules`clock];
     if[count miss:`sym`rules except key spec; .qetl.refprice.refuse[name;"the spec needs ",", " sv string miss]];
     sy:spec`sym;
     if[not $[-11h=type sy; not null sy; 0b]; .qetl.refprice.refuse[name;"sym must be one instrument, a non-null symbol"]];
     tz:$[`tz in key spec; spec`tz; `UTC];
     if[not $[-11h=type tz; not null tz; 0b]; .qetl.refprice.refuse[name;"tz must be a zone name, a symbol"]];
     if[tz<>`UTC; .qetl.source.require_zone_table tz];
+    ck:$[`clock in key spec; spec`clock; .qetl.refprice.clock_default];
+    if[not $[-11h=type ck; ck in .qetl.plant.clocks; 0b]; .qetl.refprice.refuse[name;"clock must be one of ",(", " sv string .qetl.plant.clocks),", not ",-3!ck]];
     t:spec`rules;
     if[not 98h=type t; .qetl.refprice.refuse[name;"rules must be a table"]];
     if[0=count t; .qetl.refprice.refuse[name;"a definition needs at least one rule"]];
     if[count miss:.qetl.refprice.required except cols t; .qetl.refprice.refuse[name;"rules lack the column ",", " sv string miss]];
     if[count extra:(cols t) except .qetl.refprice.required,.qetl.refprice.optional; .qetl.refprice.refuse[name;"rules has the column ",(", " sv string extra),", which a rule does not take - it takes ",", " sv string .qetl.refprice.required,.qetl.refprice.optional]];
+    if[(1<count t) and not `rule_id in cols t; .qetl.refprice.refuse[name;"a definition of ",string[count t]," rules names each one by rule_id: a default by position would change the rows' rule and the config_id when the rules were only reordered"]];
     rs:.qetl.refprice.rule_of[name;t] each til count t;
     / the rules as a table, one row each, however q has already turned the list of same-keyed dictionaries
     rs:$[98h=type rs; rs; flip (key first rs)!{[rs;c] rs@\:c}[rs] each key first rs];
@@ -265,7 +295,7 @@
     variants:(vr`rule_id)!`symbol$reg[name;;0b] each vr;
     vf:select from vr where 0<count each fallback;
     fbs:(vf`rule_id)!`symbol$reg[name;;1b] each vf;
-    d:`name`sym`tz`rules`policy`variants`fallbacks!(name;sy;tz;rs;pname;variants;fbs);
+    d:`name`sym`tz`clock`rules`policy`variants`fallbacks!(name;sy;tz;ck;rs;pname;variants;fbs);
     cid:.qetl.snapshot.id_of[`refprice;.qetl.refprice.content d];
     d[`config_id]:cid;
     .qetl.refprice.defs[name]:enlist d;
@@ -280,14 +310,14 @@
 
 / A registered definition, or a refusal naming it.
 / @param name a registered definition
-/ @return the definition's dictionary: name, sym, tz, rules (a list of dictionaries, one per rule, by rule_id), policy, variants, fallbacks, config_id
+/ @return the definition's dictionary: name, sym, tz, clock, rules (a list of dictionaries, one per rule, by rule_id), policy, variants, fallbacks, config_id
 / @throws error when nothing is registered under that name
 / @eg (.qetl.refprice.def .qetl.refprice.demo[])`sym  ->  `DEMO
 .qetl.refprice.def:{[name]
     if[not name in key .qetl.refprice.defs; '"refprice: ",string[name]," is not a defined reference price - defined: ",", " sv string key .qetl.refprice.defs];
     first .qetl.refprice.defs name}
 
-/ The content a definition's version is the digest of: its instrument and zone, the canonical rules and what each prices with
+/ The content a definition's version is the digest of: its instrument, zone and clock, the canonical rules and what each prices with
 / (the effective definition of its variant, fallback included), so a changed rule - or a changed variant under it - is a new id.
 / @param d a definition's dictionary, without config_id
 / @return a dictionary of symbol to value
@@ -298,7 +328,7 @@
     eff:{[d;r] $[r[`kind]=`variant; .qf.util.full .qetl.reference.def d[`variants] r`rule_id; ""]}[d] each rs;
     fb:{[d;r] $[r[`rule_id] in key d`fallbacks; .qf.util.full .qetl.reference.def d[`fallbacks] r`rule_id; ""]}[d] each rs;
     pol:(.qetl.reference.policy.def d`policy)`rules;
-    `kind`version`name`sym`tz`policy`rules`effective`fallback!(`refprice;.qetl.refprice.version;d`name;d`sym;d`tz;pol;rs;eff;fb)}
+    `kind`version`name`sym`tz`clock`policy`rules`effective`fallback!(`refprice;.qetl.refprice.version;d`name;d`sym;d`tz;d`clock;pol;rs;eff;fb)}
 
 / ---------------------------------------------------------------- the rule of an instant
 
@@ -316,17 +346,17 @@
 / A reader over a bounded buffer of books: the live job's, and the one a test builds. The buffer is arranged (mapped_books.q) and
 / carries sym, source, source_time, bid, ask and clock, and every column a variant of the definition declares.
 / @param buffer the arranged books
-/ @return a dictionary of three functions: events (syms; venues; from; to), windows (spec; syms; times) and variants (names; max_age; syms; times)
+/ @return a dictionary of three functions: events (syms; venues; clock; from; to), windows (spec; syms; times) and variants (names; max_age; syms; times; clock) - a clock the null symbol for books on any clock, and a window spec carrying its own
 / @eg key .qetl.refprice.memory .qetl.mapped.arrange[`sym`source`source_time;0#([] sym:`symbol$(); source:`symbol$(); source_time:`timestamp$(); bid:`float$(); ask:`float$(); clock:`symbol$())]  ->  `events`windows`variants
 .qetl.refprice.memory:{[buffer]
     o:.qetl.mapped.market_order[];
-    ev:{[o;buffer;syms;venues;f;t] .qetl.mapped.win.events`order`parts`syms`venues`from`to!(o;enlist buffer;syms;venues;f;t)}[o;buffer];
+    ev:{[o;buffer;syms;venues;clock;f;t] .qetl.mapped.win.events`order`parts`syms`venues`clock`from`to!(o;enlist buffer;syms;venues;clock;f;t)}[o;buffer];
     wi:{[o;buffer;spec;syms;times]
         .qetl.mapped.win.windows (`order`parts`syms`times`cap!(o;enlist buffer;syms;times;.qetl.refprice.cap)),spec}[o;buffer];
     / the buffer is arranged and numbered once per reader, not once per rule's variant call (#3102 item 48)
     id:.qetl.refprice.readers+:1;
-    va:{[id;buffer;names;max_age;syms;times]
-        .qetl.variant.live_with[.qetl.refprice.slice_of[id];names;buffer;max_age;syms;times;(count syms)#.qetl.refprice.clock]}[id;buffer];
+    va:{[id;buffer;names;max_age;syms;times;clock]
+        .qetl.variant.live_with[.qetl.refprice.slice_of[id];names;buffer;max_age;syms;times;(count syms)#clock]}[id;buffer];
     `events`windows`variants!(ev;wi;va)}
 
 / Private: how many memory readers were made, to tell one reader's remembered slice from another's.
@@ -355,16 +385,16 @@
 .qetl.refprice.hdb:{[h]
     o:.qetl.mapped.market_order[];
     sk:.qetl.refprice.skew;
-    ev:{[h;o;sk;syms;venues;f;t]
-        a:`order`syms`venues`from`to`skew!(o;syms;venues;f;t;sk);
+    ev:{[h;o;sk;syms;venues;clock;f;t]
+        a:`order`syms`venues`clock`from`to`skew!(o;syms;venues;clock;f;t;sk);
         .qetl.source.ipc_call[h;{[a] .qetl.mapped.win.market_events a};enlist a]}[h;o;sk];
     wi:{[h;o;sk;spec;syms;times]
         a:(`order`syms`times`cap`skew!(o;syms;times;.qetl.refprice.cap;sk)),spec;
         .qetl.source.ipc_call[h;{[a] .qetl.mapped.win.market a};enlist a]}[h;o;sk];
-    va:{[h;sk;names;max_age;syms;times]
+    va:{[h;sk;names;max_age;syms;times;clock]
         probes:distinct ([] sym:syms; time:times);
         r:.qetl.variant.read[h;probes;(min times)-max_age;sk;names;max_age];
-        .qetl.variant.evaluate[names;r`slice;max_age;syms;times;(count syms)#.qetl.refprice.clock]}[h;sk];
+        .qetl.variant.evaluate[names;r`slice;max_age;syms;times;(count syms)#clock]}[h;sk];
     `events`windows`variants!(ev;wi;va)}
 
 / The columns a live buffer must carry for a definition: market_data's order, the flat top and clock, and what the definition's
@@ -385,23 +415,35 @@
 / @private
 .qetl.refprice.nulls:{[n] ([] bid:n#0n; ask:n#0n; mid:n#0n)}
 
-/ Private: the price under a window method, over some venues.
+/ Private: refuse books of the instrument that are all on another clock than the definition's.
 / @private
-.qetl.refprice.window_price:{[reader;r;venues;syms;times]
+.qetl.refprice.off_clock:{[d;r]
+    .qetl.refprice.refuse[d`name;string[r`rule_id]," found books of ",string[d`sym]," on another clock but none on its clock ",string[d`clock],": a definition reads one clock - declare the books' clock in the spec (`clock), or name venues that are on it"]}
+
+/ Private: the price under a window method, over some venues, from books on the definition's clock. Where no venue gives a price,
+/ the window is read again on any clock, and a price there is refused rather than returned as null.
+/ @private
+.qetl.refprice.window_price:{[reader;d;r;venues;syms;times]
     n:count times;
-    spec:`method`window`tau`stale`venues!(r`method;r`window;r`tau;r`stale;venues);
+    spec:`method`window`tau`stale`venues`clock!(r`method;r`window;r`tau;r`stale;venues;d`clock);
     w:reader[`windows][spec;syms;times];
-    if[0=count w; :.qetl.refprice.nulls n];
+    if[0=count w;
+        if[n and count reader[`windows][@[spec;`clock;:;`];syms;times]; .qetl.refprice.off_clock[d;r]];
+        :.qetl.refprice.nulls n];
     comb:.qetl.reference.combines r`combine;
     sides:comb[w`tid;([] bid:w`bid; ask:w`ask);n];
     mids:comb[w`tid;([] bid:w`mid; ask:w`mid);n];
     ([] bid:sides`bid; ask:sides`ask; mid:mids`mid)}
 
-/ Private: the price under a variant, over the rule's venues or its fallback's.
+/ Private: the price under a variant, over the rule's venues or its fallback's, from books on the definition's clock. A variant
+/ answers twice - from books on that clock and from every book - so books only on another clock are told from a gap, and refused.
 / @private
 .qetl.refprice.variant_price:{[reader;d;r;fallback;syms;times]
     v:.qetl.refprice.variant_name[d`name;r`rule_id;fallback];
-    ((reader[`variants][enlist v;r`stale;syms;times]) v)`same}
+    a:(reader[`variants][enlist v;r`stale;syms;times;d`clock]) v;
+    p:a`same;
+    if[(all null p`mid) and any not null (a`any)`mid; .qetl.refprice.off_clock[d;r]];
+    p}
 
 / The price of a rule at instants: the method's, over the rule's venues; where that is null and the rule declares a fallback,
 / the fallback's over the fallback's venues - never another venue's.
@@ -416,7 +458,7 @@
     syms:n#d`sym;
     one:{[d;reader;r;syms;times;fallback]
         $[r[`kind]=`window;
-            .qetl.refprice.window_price[reader;r;$[fallback; r`fallback; r`venues];syms;times];
+            .qetl.refprice.window_price[reader;d;r;$[fallback; r`fallback; r`venues];syms;times];
             .qetl.refprice.variant_price[reader;d;r;fallback;syms;times]]};
     p:one[d;reader;r;syms;times;0b];
     miss:where null p`mid;
@@ -428,12 +470,25 @@
 
 / ---------------------------------------------------------------- instants
 
-/ Private: the book changes a rule's venues make in [from, to), as the distinct instants.
+/ Private: the book changes on the definition's clock in [from, to), as the distinct instants: every change of the rule's venues,
+/ and a change of a fallback venue only where the rule's venues give no price at it - while they set the price, a fallback's
+/ change changes nothing. Where there are none, the venues' changes on any clock are read, and books only on another clock refused.
 / @private
 .qetl.refprice.changes:{[d;reader;r;from_t;to_t]
+    ev:{[d;reader;f;t;v;clock] asc distinct (reader[`events][enlist d`sym;v;clock;f;t])`source_time}[d;reader;from_t;to_t];
     v:$[`all~r`venues; `all; distinct (r`venues),r`fallback];
-    e:reader[`events][enlist d`sym;v;from_t;to_t];
-    asc distinct e`source_time}
+    if[0=count ev[v;d`clock];
+        if[count ev[v;`]; .qetl.refprice.off_clock[d;r]];
+        :`timestamp$()];
+    if[(`all~r`venues) or 0=count r`fallback; :ev[v;d`clock]];
+    own:ev[r`venues;d`clock];
+    fb:(ev[r`fallback;d`clock]) except own;
+    if[0=count fb; :own];
+    n:count fb;
+    p:$[r[`kind]=`window;
+        .qetl.refprice.window_price[reader;d;r;r`venues;n#d`sym;fb];
+        .qetl.refprice.variant_price[reader;d;r;0b;n#d`sym;fb]];
+    asc own,fb where null p`mid}
 
 / The instants a rule produces a price for in [from, to): the rule's mode applied to the range, restricted to the instants that
 / fall under the rule.
@@ -498,13 +553,18 @@
 
 / ---------------------------------------------------------------- live
 
-/ How far back a definition's rules read the books: the longest window and staleness, and the throttle's interval, of any rule.
+/ How far back a definition's rules read the books: the longest window, staleness and throttle interval, and the offset of the
+/ rule's variant and its fallback's (a variant prices an instant from the books before it moved earlier by its offset), of any rule.
 / @param name a defined reference price
 / @return a timespan
 / @eg .qetl.refprice.reach .qetl.refprice.demo[]  ->  0D00:00:10
 .qetl.refprice.reach:{[name]
-    rs:(.qetl.refprice.def name)`rules;
-    max (rs`window)+(rs`stale)+rs`throttle}
+    d:.qetl.refprice.def name;
+    rs:d`rules;
+    / a rule's variant and its fallback's, each looked up by rule_id: the two dictionaries share their keys, so they are not joined
+    of_rule:{[d;rid] raze {[m;rid] $[rid in key m; enlist m rid; `symbol$()]}[;rid] each d`variants`fallbacks};
+    off:{[d;of_rule;rid] max 0D,{[v] (.qetl.reference.def v)`offset} each of_rule[d;rid]}[d;of_rule] each rs`rule_id;
+    max (rs`window)+(rs`stale)+(rs`throttle)+off}
 
 / The state of a live definition: an empty buffer, and the instant through which each rule's output is final.
 / @param name a defined reference price

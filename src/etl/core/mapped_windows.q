@@ -144,21 +144,33 @@
     drop:early & (((pid=next pid) & (next tm)<=t0 pid) | (t0[pid]-tm)>stale);
     r where not drop}
 
-/ The sources a set of syms has in a list of parts, restricted to some venues.
+/ The sources a set of syms has in a list of parts, restricted to some venues and, optionally, to one clock: a (sym; venue) is on one
+/ clock (mapped_books.q), so a run's clock is its first book's.
 / @param o the table's order
 / @param parts a list of arranged tables
 / @param syms the instruments
 / @param venues `all, or the sources that count
+/ @param clock a clock the books must be on (`venue, `receipt), or the null symbol for books on any clock
 / @return table of the order's equality keys, distinct
-/ @eg count .qetl.mapped.win.pairs[`sym`source`source_time;enlist .qetl.mapped.arrange[`sym`source`source_time;([] sym:enlist `a; source:enlist `x; source_time:enlist 2026.09.17D10:00:00; bid:enlist 1f; ask:enlist 2f)];enlist `a;`all]  ->  1
-.qetl.mapped.win.pairs:{[o;parts;syms;venues]
+/ @throws error when a clock is asked for and a part has no clock column
+/ @eg count .qetl.mapped.win.pairs[`sym`source`source_time;enlist .qetl.mapped.arrange[`sym`source`source_time;([] sym:enlist `a; source:enlist `x; source_time:enlist 2026.09.17D10:00:00; bid:enlist 1f; ask:enlist 2f)];enlist `a;`all;`]  ->  1
+.qetl.mapped.win.pairs:{[o;parts;syms;venues;clock]
     ks:-1_o;
-    p:distinct raze {[o;syms;part] .qetl.mapped.keys_for[o;part;syms]}[o;distinct syms] each parts;
+    one:{[o;ks;syms;clock;part]
+        r:.qetl.mapped.runs[o;part;syms];
+        if[null clock; :ks#r];
+        if[not `clock in cols part; '"mapped_windows: the books have no clock column, so none can be read on the clock ",string clock];
+        ks#r where clock=.qetl.mapped.plain (part`clock) r`lo};
+    p:distinct raze one[o;ks;distinct syms;clock] each parts;
     if[not `all~venues; p:p where (p ks 1) in venues];
     p}
 
+/ Private: the clock an argument dictionary asks for, the null symbol (any clock) when it names none.
+/ @private
+.qetl.mapped.win.clock_of:{[arg] $[`clock in key arg; arg`clock; `]}
+
 / The price of each instant under a window method, one row per (instant; venue) with a book in force.
-/ @param arg a dictionary: order (the declared sort), parts (arranged tables), syms (an instrument per instant), times (the instants), method, window, tau (ewma, nanoseconds), stale (a timespan), venues (`all or sources), cap (rows read at a time)
+/ @param arg a dictionary: order (the declared sort), parts (arranged tables), syms (an instrument per instant), times (the instants), method, window, tau (ewma, nanoseconds), stale (a timespan), venues (`all or sources), cap (rows read at a time), and optionally clock (only books on it count; any clock without it)
 / @return table tid (the instant's index), the order's venue column, bid, ask, mid - only (instant; venue) pairs whose latest book is no older than stale, and with a price
 / @throws error for a window method not in .qetl.mapped.win.methods, or a window that is not positive
 / @eg count .qetl.mapped.win.windows`order`parts`syms`times`method`window`tau`stale`venues`cap!(`sym`source`source_time;enlist .qetl.mapped.arrange[`sym`source`source_time;([] sym:enlist `a; source:enlist `x; source_time:enlist 2026.09.17D10:00:00; bid:enlist 1f; ask:enlist 2f)];enlist `a;enlist 2026.09.17D10:00:05;`twap_mid;0D00:00:10;0f;0D00:00:10;`all;1000)  ->  1
@@ -172,7 +184,7 @@
     times:arg`times;
     parts:arg`parts;
     stale:arg`stale;
-    pairs:.qetl.mapped.win.pairs[o;parts;syms;arg`venues];
+    pairs:.qetl.mapped.win.pairs[o;parts;syms;arg`venues;.qetl.mapped.win.clock_of arg];
     g:group pairs ks 0;
     sp:(key g)!{[v;i] v i}[pairs ks 1] each value g;
     f:ungroup update s:sp sym from select from ([] tid:til count syms; sym:syms; t1:times) where sym in key sp;
@@ -198,7 +210,7 @@
 
 / The books' own times in [from, to) of each (sym; venue) run - every change of a book - in each part, read by two bisections
 / per run and indexed.
-/ @param arg a dictionary: order, parts, syms, venues (`all or sources), from (inclusive), to (exclusive)
+/ @param arg a dictionary: order, parts, syms, venues (`all or sources), from (inclusive), to (exclusive), and optionally clock (only books on it count)
 / @return table sym, venue, source_time (under the order's column names): one row per book
 / @throws error when to is not after from
 / @eg count .qetl.mapped.win.events`order`parts`syms`venues`from`to!(`sym`source`source_time;enlist .qetl.mapped.arrange[`sym`source`source_time;([] sym:enlist `a; source:enlist `x; source_time:enlist 2026.09.17D10:00:00; bid:enlist 1f; ask:enlist 2f)];enlist `a;`all;2026.09.17D00:00:00;2026.09.18D00:00:00)  ->  1
@@ -210,7 +222,7 @@
     to_t:arg`to;
     if[not to_t>from_t; '"mapped_windows: events needs a window with an end after its start"];
     one:{[o;ks;ac;arg;tob]
-        p:.qetl.mapped.win.pairs[o;enlist tob;arg`syms;arg`venues];
+        p:.qetl.mapped.win.pairs[o;enlist tob;arg`syms;arg`venues;.qetl.mapped.win.clock_of arg];
         empty:flip (ks,ac)!({[tob;c] 0#.qetl.mapped.plain tob c}[tob] each ks,ac);
         if[(0=count p) or 0=count tob; :empty];
         r:.qetl.mapped.runs[o;tob;distinct p first ks];
@@ -226,11 +238,12 @@
     raze one each arg`parts}
 
 / Private: the date partitions of market_data in a range, as the arranged tables the search reads: one date-only select each, so
-/ every column stays memory-mapped. The order's own column names come back.
+/ every column stays memory-mapped. The order's own column names come back, with the flat top and the clock.
 / @private
 .qetl.mapped.win.market_parts:{[o;lo_d;hi_d]
     have:asc exec distinct date from select date from `market_data where date within (lo_d;hi_d);
-    sel:(o,`bid`ask)!o,`bid`ask;
+    c:o,`bid`ask,$[`clock in cols `market_data; enlist `clock; `symbol$()];
+    sel:c!c;
     {[sel;d] .qetl.query.local[`storage;{[sel;d] ?[`market_data;enlist (=;`date;d);0b;sel]};(sel;d)]}[sel] each have}
 
 / The window prices of instants, read from the global `market_data`: .qetl.mapped.win.windows over the partitions the windows can
