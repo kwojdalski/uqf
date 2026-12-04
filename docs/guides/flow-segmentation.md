@@ -188,9 +188,11 @@ segmentation overrides it - and a changed one is a new `config_id`.
   `margin/(margin + softness)`.
 - **Labels**: `curve_shape` names each centroid's curve in its own units
   ([`.qf.exec.curve_label`](../../src/execution/markout_curve.q)): *noise* if
-  nothing moves `noise_below`; *fast_reverting* if less than `revert_max` of the
-  peak is left at the last horizon; *informed* (or *uninformed*, by the sign) if
-  at least `retain_min` is; *mixed* otherwise.
+  nothing moves more than `noise_below` (a flat curve is always noise);
+  *fast_reverting* if less than `revert_max` of the peak is left at the last
+  horizon; *informed* (or *uninformed*, by the sign) if at least `retain_min`
+  is; *mixed* otherwise. The peak is taken over the horizons at or after the
+  trade, so a pre-trade horizon never sets it, and the horizons must ascend.
 
 ## Fit on the past, apply forward
 
