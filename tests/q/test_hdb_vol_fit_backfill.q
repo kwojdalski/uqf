@@ -147,3 +147,9 @@
     .qunit.assertEquals[w;want;"every move of the window"];
     .qunit.assertTrue[all (q`history_before)[`source_time]<lo;"the history ends where the window starts"];
     .qunit.assertTrue[0<count q`history_before;"and holds the day before"]};
+
+/ #3152: the dry-run test is not trapped - a mode that cannot be read fails the check, never defaults to a write.
+.qt.qpipe.job.hdb_vol_fit_backfill.test_the_check_fails_on_a_mode_it_cannot_read:{[t]
+    bad:([] time:enlist 2026.09.17D00:00:00; sym:enlist `X; venue:enlist `LP_A; measure:enlist `garch; fit_from:enlist 2026.09.16D00:00:00; fit_to:enlist 2026.09.18D00:00:00; n_obs:enlist 10; model_id:enlist `vol_model_0000000000000000);
+    setenv[`UQF_MODE;"plna"];
+    .qunit.assertThrows[.qpipe.job.hdb_vol_fit_backfill.check;bad;"mode: plna is not one of validate, plan, dry_run, run";"a typo for plan is not a run"]};

@@ -65,6 +65,35 @@
     .qunit.assertEquals[exec status from r where fill_time=2026.09.22D10:00,horizon=0D00:00:01;enlist `one_sided;"the book a second later has an empty ask side, widened to a null"];
     .qunit.assertTrue[all null exec markout_bps from r where status<>`ok;"no markout without a two-sided book"]};
 
+.qt.qpipe.job.wide_markout_backfill.test_a_crossed_book_neither_prices_a_fill_nor_marks_one:{[t]
+    bk:.qt.qpipe.job.wide_markout_backfill.book;
+    / crossed at 10:00 (bid 100.5 over ask 100.0), normal from 10:00:00.9, crossed again at 10:01:00.5
+    w:bk[2026.09.22D10:00:00;100.5;enlist 100.0],bk[2026.09.22D10:00:00.9;100.0;enlist 100.2],bk[2026.09.22D10:01:00;100.0;enlist 100.2],bk[2026.09.22D10:01:00.5;100.5;enlist 100.0];
+    r:.qpipe.transform.wide_markout.markouts[w;0#w];
+    .qunit.assertEquals[exec distinct status from r where fill_time=2026.09.22D10:00;enlist `unpriced;"the 10:00 grid point's book is crossed: no fill is priced off it"];
+    .qunit.assertTrue[all null exec price from r where fill_time=2026.09.22D10:00;"and it has no price"];
+    .qunit.assertEquals[exec status from r where fill_time=2026.09.22D10:01,horizon=0D00:00:01;enlist `crossed;"the 10:01 fill's 1s mark finds the crossed 10:01:00.5 book"];
+    .qunit.assertTrue[all null exec markout_bps from r where status=`crossed;"with no markout"];
+    .qunit.assertEquals[exec ref_bid from r where fill_time=2026.09.22D10:01,horizon=0D00:00:01;enlist 100.5;"but naming the book it found"];
+    .qunit.assertEquals[count .qpipe.transform.wide_markout.quality_check r;0;"lenient: a crossed row is a row the transform can make"];
+    .qunit.assertThrows[.qpipe.transform.wide_markout.require_market_data;select from r where status<>`unpriced;"wide_markout: 4 markout(s) found no market data (crossed 1, stale 3); first: *";"strict mode counts it as no market data"]};
+
+.qt.qpipe.job.wide_markout_backfill.test_a_horizon_with_no_book_at_or_before_it_is_stale_with_no_reference:{[t]
+    w:.qt.qpipe.job.wide_markout_backfill.book[2026.09.22D10:00:00;100.0;enlist 100.2];
+    r:.qpipe.transform.wide_markout.markouts[w;0#w];
+    x:select from r where fill_time=2026.09.22D10:00,horizon=-0D00:00:00.5;
+    .qunit.assertEquals[x`status;enlist `stale;"500ms before the only book there is none at all"];
+    .qunit.assertTrue[all raze null x`ref_time`ref_mid`markout_bps;"and nothing to name"]};
+
+.qt.qpipe.job.wide_markout_backfill.test_a_fills_side_depends_only_on_its_own_pair:{[t]
+    x:.qpipe.transform.wide_markout.books[2026.09.22D10:00:00.5;0D00:00:01;3600;`X;`binance_spot;0];
+    z:.qpipe.transform.wide_markout.books[2026.09.22D10:00:00.1;0D00:00:01;3600;`Z;`bybit_spot;0];
+    alone:.qpipe.transform.wide_markout.markouts[x;0#x];
+    both:.qpipe.transform.wide_markout.markouts[`time xasc x,z;0#x];
+    k:`fill_id`side`price`horizon`markout_bps`status;
+    .qunit.assertEquals[k#select from both where sym=`X;k#alone;"X's fills are the same rows whether or not Z, whose first book is earlier, is in the window"];
+    .qunit.assertEquals[exec side from both where sym=`Z,horizon=0D00:00:01;exec side from alone where horizon=0D00:00:01;"and every pair's k-th grid point has the same side"]};
+
 .qt.qpipe.job.wide_markout_backfill.test_a_fill_id_is_a_string_naming_its_venue_sym_and_time:{[t]
     i:.qpipe.transform.wide_markout.example_inputs[];
     r:.qpipe.transform.wide_markout.markouts[i`crypto_book;i`books_context];
@@ -123,8 +152,28 @@
     .qunit.assertEquals[q`crypto_book;select from b where time>=lo, time<hi;"the window's books, half-open"];
     .qunit.assertEquals[q`books_context;select from b where ((time>=lo-0D00:00:05.5)&time<lo) or (time>=hi)&time<hi+0D00:01;"max_age past the pre-trade horizon before it, the longest horizon after it"];
     .qunit.assertEquals[.qpipe.source.hdb_wide_book.complete_through[{value x}];(max b`time)-0D00:01;"the newest book less the longest horizon"];
+    `crypto_book set 0#update date:`date$time from b;
+    .qunit.assertEquals[.qpipe.source.hdb_wide_book.complete_through[{value x}];-0Wp;"an HDB with an empty crypto_book is complete through nothing"];
     delete crypto_book from `.;
     .qunit.assertEquals[.qpipe.source.hdb_wide_book.complete_through[{0Np}];-0Wp;"an HDB with no book is complete through nothing"]};
+
+.qt.qpipe.job.wide_markout_backfill.test_complete_through_reads_the_newest_partition_through_newest_stamp:{[t]
+    was:.qetl.mapped.newest_stamp;
+    `.qt.qpipe.job.wide_markout_backfill.asked set ();
+    .qetl.mapped.newest_stamp:{[tbl;col] `.qt.qpipe.job.wide_markout_backfill.asked set (tbl;col); 2026.09.22D10:30:00};
+    r:@[.qpipe.source.hdb_wide_book.complete_through;{value x};{[e] `threw,e}];
+    .qetl.mapped.newest_stamp:was;
+    .qunit.assertEquals[.qt.qpipe.job.wide_markout_backfill.asked;(`crypto_book;`time);"asks the newest partition holding a book, not max time over every partition"];
+    .qunit.assertEquals[r;2026.09.22D10:29:00;"less the longest horizon"]};
+
+.qt.qpipe.job.wide_markout_backfill.test_the_source_reads_a_window_across_midnight_one_partition_at_a_time:{[t]
+    b:.qpipe.transform.wide_markout.books[2026.09.21D23:59:00;0D00:00:01;120;`X;`binance_spot;0];
+    `crypto_book set update date:`date$time from b;
+    r:.qpipe.source.hdb_wide_book.rows[2026.09.21D23:59:30;2026.09.22D00:00:30];
+    .qunit.assertEquals[r;`time xasc select time, venue, sym, bid_prices, bid_sizes, ask_prices, ask_sizes from b where time>=2026.09.21D23:59:30, time<2026.09.22D00:00:30;"both days' books in the window, half-open"];
+    .qunit.assertEquals[count .qpipe.source.hdb_wide_book.rows[2026.09.23D10:00;2026.09.23D11:00];0;"a window on a day the HDB does not hold: no rows"];
+    .qunit.assertEquals[cols .qpipe.source.hdb_wide_book.rows[2026.09.23D10:00;2026.09.23D11:00];.qpipe.source.hdb_wide_book.columns;"but the declared columns"];
+    delete crypto_book from `.};
 
 / ------------------------------------------------------------------------------------------------------------------------- the nested layout
 

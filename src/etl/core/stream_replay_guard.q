@@ -35,6 +35,13 @@
 / (1 for the first message the handler was given).
 .qetl.job.stream.quarantined:([] job:`symbol$(); at:`timestamp$(); table:`symbol$(); position:`long$(); error:(); rows:())
 
+/ How many batches a job keeps the rows of, in memory and in its quarantine file
+/ (#3153). A systematic error fails every batch of a day: kept whole, and the
+/ file rewritten with every one, that was unbounded memory and quadratic I/O.
+/ A batch past the cap is still counted, logged and listed - its rows are not
+/ kept, and the file stays as it was at the cap, which says so once.
+.qetl.job.stream.quarantine_cap:1000
+
 / Messages given to the handlers since trapping began, per job.
 .qetl.job.stream.catchup_position:(`symbol$())!`long$()
 
@@ -47,15 +54,21 @@
 / @return the number of batches `job` has quarantined in this process
 / @eg .qetl.job.stream.quarantine[`eg_job;`fills;3;"bad qty";([] qty:enlist 0n)]  / 1
 .qetl.job.stream.quarantine:{[job;t;position;err;rows]
-    `.qetl.job.stream.quarantined insert (job;.z.p;t;position;err;rows);
+    n:job;
+    held:exec count i from .qetl.job.stream.quarantined where job=n;
+    full:held>=.qetl.job.stream.quarantine_cap;
+    `.qetl.job.stream.quarantined insert (job;.z.p;t;position;err;$[full; (); rows]);
     .[{.qetl.log.ch.err[`transform;y;(enlist[`job]!enlist x),z]};(job;"batch quarantined - replay continues";`table`position`error!(t;position;err));::];
+    if[full;
+        if[held=.qetl.job.stream.quarantine_cap;
+            .[{.qetl.log.ch.err[`transform;y;(enlist[`job]!enlist x),z]};(job;"quarantine full - later batches are counted and logged, their rows not kept";enlist[`cap]!enlist .qetl.job.stream.quarantine_cap);::]];
+        :held+1];
     / Never let keeping the evidence stop the catch-up it is evidence of.
     .[{[who] q:select from .qetl.job.stream.quarantined where job=who;
         / set makes the status directory if it is missing: no shell needed
         (hsym `$.qetl.status.status_dir[],"/stream_quarantine_",string who) set q};enlist job;
         {[job;e] .qetl.log.ch.warn[`storage;"could not write its quarantine file";(enlist[`job]!enlist job),enlist[`error]!enlist e];}[job]];
-    n:job;
-    exec count i from .qetl.job.stream.quarantined where job=n}
+    held+1}
 
 / The ordinal of the next message a catch-up delivers to `job`. A runner that
 / rejects a message before the handler sees it (torq_stream.q, naming its

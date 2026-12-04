@@ -115,8 +115,8 @@
 
 .qt.qpipe.job.hdb_eq_markout_backfill.test_the_facts_count_executions_horizons_the_unpriced_and_the_wrong_clock:{[t]
     r:.qt.qpipe.job.hdb_eq_markout_backfill.scored[.qpipe.source.hdb_eq_markouts.fixture[]];
-    .qunit.assertEquals[.qpipe.job.hdb_eq_markout_backfill.facts r;`executions`horizons`unpriced`clock_mismatch`config_id`status_counts!(3;3;2;3;enlist .qpipe.transform.eq_markout_outputs.config_id;`ok`clock_mismatch`unavailable!8 6 4);
-        "three executions at three horizons; e3's two totals across the close are unpriced; e2's three totals are on the wrong clock; one configuration"];
+    .qunit.assertEquals[.qpipe.job.hdb_eq_markout_backfill.facts r;`executions`horizons`unpriced`clock_mismatch`config_id`status_counts!(3;3;1;1;enlist .qpipe.transform.eq_markout_outputs.config_id;`ok`clock_mismatch`unavailable!8 6 4);
+        "three executions at three horizons; one execution, e3, is unpriced across the close and one, e2, is on the wrong clock - each counted once, not per horizon (#3147); one configuration"];
     .qunit.assertEquals[.qpipe.job.hdb_eq_markout_backfill.facts 0#r;(enlist `span)!enlist "empty window";"and an empty window says so"]};
 
 / --- a run ----------------------------------------------------------------------------------
@@ -260,6 +260,18 @@
     r:.qt.qpipe.job.hdb_eq_markout_backfill.with_hdb {.qpipe.source.hdb_eq_markouts.complete_through[.qt.qpipe.job.hdb_eq_markout_backfill.hdb]};
     .qunit.assertEquals[r;2026.02.25D21:00:20-0D00:01:00;"the last equity book is at 21:00:20 and the furthest horizon is a minute"]};
 
+/ #3147 HDB-1: the books of 02.26 have landed and its fills (eq_fills_backfill's road) have not, and an FX fill of 02.26 says nothing about them
+.qt.qpipe.job.hdb_eq_markout_backfill.test_complete_through_stops_at_the_newest_equity_execution:{[t]
+    f:{`market_data set .qt.support.stand_in_market_data (.qpipe.source.hdb_eq_markouts.raw_market_data[]),
+            ([] source_time:enlist 2026.02.26D20:00:00; sym:enlist `AAPL; source:enlist `XNAS; market:enlist `equity;
+                bid:enlist 271.; ask:enlist 271.5; clock:enlist `venue);
+        `executions set (get `executions),update date:`date$source_time from ([] source_time:enlist 2026.02.26D20:00:00; venue:enlist `a; sym:enlist `EURUSD;
+            side:enlist 1; size:enlist 1e6; price:enlist 1.1; fill_id:enlist "fx"; fee:enlist 0f; fee_ccy:enlist `USD; clock:enlist `venue);
+        .qpipe.source.hdb_eq_markouts.complete_through[.qt.qpipe.job.hdb_eq_markout_backfill.hdb]};
+    `.qt.qpipe.job.hdb_eq_markout_backfill.fills_late set f;
+    r:.qt.qpipe.job.hdb_eq_markout_backfill.with_hdb {.qt.qpipe.job.hdb_eq_markout_backfill.fills_late[]};
+    .qunit.assertEquals[r;2026.02.25D20:59:50;"no further than e3, the newest equity fill: 02.26 is not planned before its fills land"]};
+
 .qt.qpipe.job.hdb_eq_markout_backfill.test_a_newer_fx_book_does_not_vouch_for_equities:{[t]
     f:{`market_data set .qt.support.stand_in_market_data (.qpipe.source.hdb_eq_markouts.raw_market_data[]),
             ([] source_time:enlist 2026.02.25D23:00:00; market:enlist `fx; sym:enlist `EURUSD; source:enlist `a;
@@ -282,3 +294,15 @@
     r:.qpipe.job.hdb_eq_markout_backfill.run[];
     id:.qpipe.transform.eq_markout_outputs.config_id;
     .qunit.assertEquals[(r`state;distinct (get `eq_markout)`config_id;(.qetl.snapshot.list[`])`snapshot_id);(`completed;enlist id;enlist id);"the one snapshot, recorded by the run, named by every row"]};
+
+/ #3147 HDB-7: the equity venues decide which books form the reference, so they are part of the configuration: a second venue moves the mid,
+/ and must move the config_id with it
+.qt.qpipe.job.hdb_eq_markout_backfill.test_the_equity_venues_are_part_of_the_config_id:{[t]
+    spec:.qpipe.transform.eq_markout_outputs.job_spec;
+    c:.qpipe.transform.config_markout.content[.qpipe.transform.eq_domain.domain;spec];
+    .qunit.assertTrue[`reference in key c;"the snapshot records a reference"];
+    .qunit.assertEquals[c[`reference]`venues;.qetl.venue.venues_of `equity;"naming the equity venues"];
+    .qetl.reference.register[`qt_eq_two_venues;`venues`stale`offset`transform`combine!(`XNAS`XNYS;`spec;0D;`top;`best)];
+    other:.qpipe.transform.config_markout.id[.qpipe.transform.eq_domain.domain;@[spec;`reference;:;`qt_eq_two_venues]];
+    .qetl.reference.variants:(enlist `qt_eq_two_venues) _ .qetl.reference.variants;
+    .qunit.assertTrue[not other~.qpipe.transform.eq_markout_outputs.config_id;"another venue list, another config_id"]};

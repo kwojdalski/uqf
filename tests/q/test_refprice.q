@@ -30,7 +30,7 @@
     ps:`$"refprice.",/:string names;
     `.qetl.reference.policies set (key[.qetl.reference.policies] except ps)#.qetl.reference.policies;
     gone:key[.qetl.reference.variants] where string[key .qetl.reference.variants] like "refprice.*";
-    `.qetl.reference.variants set (key[.qetl.reference.variants] except gone,`consolidated_micro)#.qetl.reference.variants;}
+    `.qetl.reference.variants set (key[.qetl.reference.variants] except gone,`consolidated_micro`refprice_test_lagged)#.qetl.reference.variants;}
 
 .qt.qetl.refprice.order:`sym`source`source_time
 
@@ -281,8 +281,9 @@
 .qt.qetl.refprice.test_a_window_method_over_no_books_is_a_null_price_at_every_instant:{[t]
     / a reader whose windows read answers with no rows: the price is three nulls per instant, never a borrowed one
     reader:enlist[`windows]!enlist {[spec;syms;times] ([] tid:`long$(); bid:`float$(); ask:`float$(); mid:`float$())};
-    r:`method`window`tau`stale`combine!(`twap_mid;0D00:00:02;0f;0D00:00:10;`median);
-    .qunit.assertEquals[.qetl.refprice.window_price[reader;r;`all;2#`BTC;2#2026.09.17D10:00:00];([] bid:2#0n; ask:2#0n; mid:2#0n);"nulls, one row per instant"]}
+    r:`rule_id`method`window`tau`stale`combine!(`r1;`twap_mid;0D00:00:02;0f;0D00:00:10;`median);
+    d:`name`sym`clock!(`none;`BTC;`venue);
+    .qunit.assertEquals[.qetl.refprice.window_price[reader;d;r;`all;2#`BTC;2#2026.09.17D10:00:00];([] bid:2#0n; ask:2#0n; mid:2#0n);"nulls, one row per instant"]}
 
 / ---------------------------------------------------------------- time zones
 
@@ -428,3 +429,92 @@
     .qunit.assertEquals[c[`rows]`source_time;enlist .qt.qetl.refprice.at[f;24];"[20,30) now: its last change is 24"];
     d:.qetl.refprice.live.step[c`state;f+0D00:00:35];
     .qunit.assertEquals[count d`rows;0;"a step to an instant already reached produces nothing"]};
+
+/ ---------------------------------------------------------------- #3146
+
+/ REF-7: a variant with an offset prices an instant from the books before it moved earlier, so the live buffer must keep them: the
+/ reach is the offset more, and the live steps give the memory reader's rows.
+.qt.qetl.refprice.test_the_live_reach_holds_a_variants_offset_and_the_live_rows_are_the_backfills:{[t]
+    s:2026.09.17D10:00:00;
+    at:.qt.qetl.refprice.at[s];
+    .qetl.reference.register[`refprice_test_lagged;`venues`stale`offset`transform`combine!(`all;`spec;0D00:00:30;`top;`best)];
+    rule:.qt.qetl.refprice.rule[`venues`method`every`stale`fallback!(`x;`refprice_test_lagged;0D00:00:05;0D00:00:10;`y)];
+    .qetl.refprice.define[`lag;`sym`rules!(`BTC;rule)];
+    .qunit.assertEquals[.qetl.refprice.reach `lag;0D00:00:40;"the staleness and the offset of the variant (the fallback's included)"];
+    b:.qt.qetl.refprice.books ((`x;s;100f;102f);(`x;at 38;110f;112f));
+    mem:.qt.qetl.refprice.over[`lag;b;s;at 40];
+    cols_:.qetl.refprice.columns `lag;
+    st:.qetl.refprice.live.start[`lag;s;.qetl.mapped.arrange[.qt.qetl.refprice.order;0#cols_#b]];
+    st:.qetl.refprice.live.add[st;cols_#select from b where source_time<at 20];
+    o1:.qetl.refprice.live.step[st;at 20];
+    st:.qetl.refprice.live.add[o1`state;cols_#select from b where source_time>=at 20];
+    o2:.qetl.refprice.live.step[st;at 40];
+    .qunit.assertEquals[(mem`source_time) where not null mem`mid;at 30 35;"the book of 10:00:00 is in force 30 seconds later"];
+    .qunit.assertEquals[(o1`rows),o2`rows;mem;"and the live steps keep it, so they give the same rows"]}
+
+/ REF-8: a definition reads one clock, part of its config_id; books only on another clock are refused, not priced as null.
+.qt.qetl.refprice.test_a_definition_reads_one_clock_and_books_only_on_another_are_refused:{[t]
+    s:2026.09.17D10:00:00;
+    at:.qt.qetl.refprice.at[s];
+    b:update clock:`receipt from .qt.qetl.refprice.books ((`x;s;100f;102f);(`x;at 1;101f;103f));
+    rule:.qt.qetl.refprice.rule[()!()];
+    .qetl.refprice.define[`on_venue;`sym`rules!(`BTC;rule)];
+    msg:"refprice: on_venue: r1 found books of BTC on another clock but none on its clock venue*";
+    .qunit.assertThrows[.qt.qetl.refprice.over[`on_venue;b;s];at 5;msg;"events over receipt-clock books, on the venue clock"];
+    .qetl.refprice.define[`on_venue;`sym`rules!(`BTC;update every:0D00:00:01 from rule)];
+    .qunit.assertThrows[.qt.qetl.refprice.over[`on_venue;b;s];at 5;msg;"a grid of a variant"];
+    .qetl.refprice.define[`on_venue;`sym`rules!(`BTC;update every:0D00:00:01, method:`twap_mid, window:0D00:00:01 from rule)];
+    .qunit.assertThrows[.qt.qetl.refprice.over[`on_venue;b;s];at 5;msg;"and a grid of a window method"];
+    .qetl.refprice.define[`on_receipt;`sym`clock`rules!(`BTC;`receipt;rule)];
+    r:.qt.qetl.refprice.over[`on_receipt;b;s;at 5];
+    .qunit.assertEquals[r`mid;101 102f;"declared on the receipt clock, the same books are priced"];
+    .qetl.refprice.define[`clk;`sym`rules!(`BTC;rule)];
+    v:(.qetl.refprice.def `clk)`config_id;
+    .qetl.refprice.define[`clk;`sym`clock`rules!(`BTC;`receipt;rule)];
+    .qunit.assertTrue[v<>(.qetl.refprice.def `clk)`config_id;"the clock is part of the config_id"];
+    .qunit.assertThrows[.qetl.refprice.define[`clk];`sym`clock`rules!(`BTC;`unknown;rule);"refprice: clk: clock must be one of venue, receipt, not `unknown";"a clock that is not a plant clock"]}
+
+/ REF-9: a window rule reads only the books on the definition's clock: a venue on another clock never enters its window.
+.qt.qetl.refprice.test_a_window_rule_reads_only_books_on_the_definitions_clock:{[t]
+    s:2026.09.17D10:00:00;
+    at:.qt.qetl.refprice.at[s];
+    b:.qt.qetl.refprice.books ((`x;s;100f;102f);(`y;s;200f;202f));
+    b:update clock:`receipt from b where source=`y;
+    rule:.qt.qetl.refprice.rule[`method`window`every!(`twap_mid;0D00:00:01;0D00:00:01)];
+    .qetl.refprice.define[`win_clock;`sym`rules!(`BTC;rule)];
+    .qunit.assertEquals[(.qt.qetl.refprice.over[`win_clock;b;s;at 2])`mid;101 101f;"venue x alone: y's receipt-clock book is not in the window"];
+    .qetl.refprice.define[`win_clock;`sym`clock`rules!(`BTC;`receipt;rule)];
+    .qunit.assertEquals[(.qt.qetl.refprice.over[`win_clock;b;s;at 2])`mid;201 201f;"and on the receipt clock, y alone"]}
+
+/ REF-10: where the clocks spring forward at midnight (America/Havana, 2026.03.08 00:00 -> 01:00) local 00:00 never happens; the
+/ day begins at the first instant of its date, and where they fall back at midnight (2026.11.01 01:00 -> 00:00), at the first 00:00.
+.qt.qetl.refprice.test_a_day_begins_at_the_first_instant_of_its_date_when_the_clocks_change_at_midnight:{[t]
+    .qt.qetl.refprice.with_zones[{[x]
+        h:`$"America/Havana";
+        .qunit.assertEquals[.qetl.refprice.midnights[h;2026.03.07 2026.03.08 2026.03.09 2026.11.01 2026.11.02];
+            2026.03.07D05:00:00 2026.03.08D05:00:00 2026.03.09D04:00:00 2026.11.01D04:00:00 2026.11.02D05:00:00;
+            "2026.03.08 begins at the transition (local 01:00), 2026.11.01 at its first 00:00 (UTC-4)"];
+        .qunit.assertEquals[.qetl.refprice.ticks[h;0D06;2026.03.07D12:00:00;2026.03.09D06:00:00];
+            2026.03.07D17:00:00 2026.03.07D23:00:00 2026.03.08D05:00:00 2026.03.08D11:00:00 2026.03.08D17:00:00 2026.03.08D23:00:00 2026.03.09D04:00:00;
+            "the day before and the 23-hour day each run to the next one's start"];
+        .qunit.assertEquals[.qetl.refprice.floor_tick[h;0D01;enlist 2026.03.08D16:30:00];enlist 2026.03.08D16:00:00;"an instant on the day of the change"];
+        .qetl.refprice.define[`hav;`sym`tz`rules!(`BTC;h;.qt.qetl.refprice.rule[enlist[`every]!enlist 0D01])];
+        r:.qt.qetl.refprice.over[`hav;.qt.qetl.refprice.books enlist (`x;2026.03.08D12:00:00;100f;102f);2026.03.08D12:00:00;2026.03.08D18:00:00];
+        .qunit.assertEquals[count r;6;"a definition in the zone produces its grid over the day"]};::]}
+
+/ REF-11: on every book change, a fallback venue's change is an instant only where the rule's own venues give no price.
+.qt.qetl.refprice.test_a_fallbacks_change_is_an_event_only_where_the_venues_give_no_price:{[t]
+    s:2026.09.17D10:00:00;
+    at:.qt.qetl.refprice.at[s];
+    b:.qt.qetl.refprice.books ((`x;s;100f;102f);(`y;at 1;200f;202f);(`y;at 2;201f;203f);(`y;at 12;202f;204f));
+    .qetl.refprice.define[`fb;`sym`rules!(`BTC;.qt.qetl.refprice.rule[`venues`stale`fallback!(`x;0D00:00:10;`y)])];
+    r:.qt.qetl.refprice.over[`fb;b;s;at 20];
+    .qunit.assertEquals[r`source_time;at 0 12;"x's change, and y's at 10:00:12 when x is stale - not y's while x set the price"];
+    .qunit.assertEquals[r`mid;101 203f;"each priced by the rule"]}
+
+/ REF-12: two rules or more name each one: a default rule_id by position would follow the order the rules were written in.
+.qt.qetl.refprice.test_two_rules_or_more_need_a_rule_id:{[t]
+    two:delete rule_id from .qt.qetl.refprice.switch_rules[];
+    .qunit.assertThrows[.qetl.refprice.define[`unnamed];`sym`rules!(`BTC;two);"refprice: unnamed: a definition of 2 rules names each one by rule_id*";"two rules without rule_id"];
+    .qetl.refprice.define[`one;`sym`rules!(`BTC;delete rule_id from .qt.qetl.refprice.rule[()!()])];
+    .qunit.assertEquals[((.qetl.refprice.def `one)`rules)`rule_id;enlist `r1;"one rule may leave it out"]}

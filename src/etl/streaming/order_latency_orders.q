@@ -44,12 +44,13 @@
 
 / An hourly bar, closed 5 seconds after its hour ends, looked for every 10 seconds. A window is cut on the plant's
 / receipt `time` of the lifecycle row, so a row is refused only when its hour is already out.
-.qetl.job.stream.at_bars[`order_latency_orders;`procname`events`by`transform`outputs`width`lateness`period`start_with_all`note!(
+.qetl.job.stream.at_bars[`order_latency_orders;`procname`events`by`transform`outputs`owns`width`lateness`period`start_with_all`note!(
     `order_latency_orders1;
     `order_lifecycle;
     `venue;
     `order_latency_orders;
     enlist `order_latency;
+    (enlist `source)!enlist `order_lifecycle;
     .qpipe.transform.order_latency.width;
     .qpipe.transform.order_latency.lateness;
     0D00:00:10;

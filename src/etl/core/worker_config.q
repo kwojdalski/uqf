@@ -185,6 +185,9 @@
 / (so require_valid refuses the start, naming the key) and the default is
 / returned so the caller can finish reading the rest of the settings and
 / report every problem at once. "thre" used to read as the default, silently.
+/ .
+/ An infinity is malformed too (#3152): "J"$"0W" is 0W, which is not null, so
+/ UQF_RETRY_MAX_ATTEMPTS=0W used to mean retry forever.
 / @param k the config key
 / @param default the long returned when the setting is absent or malformed
 / @return the configured long, or the default
@@ -193,6 +196,7 @@
     v:.qetl.cfg.raw[k];
     $[0=count v; default;
       null j:"J"$v; .qetl.cfg.note["setting ",string[k]," (",.qetl.cfg.env_name[k],") is not an integer: ",v;default];
+      0W=abs j; .qetl.cfg.note["setting ",string[k]," (",.qetl.cfg.env_name[k],") is not a finite integer: ",v;default];
       j]}
 
 / The accepted spellings. Note `enlist "1"`, not `"1"`: a single character is

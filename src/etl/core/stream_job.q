@@ -444,16 +444,20 @@
 / two same-typed columns swapped, or a string where a symbol list belongs, is
 / stored wrong and never refused: this refuses it before it is sent. A
 / refused batch is withheld whole - logged, and counted in stream_health -
-/ like one a job's own check fails. A table the plant does not carry is the
-/ job's own business and passes as it is. A plant table the job does not
-/ declare in `outputs` is withheld whole, naming it (#2897): check_publishable
+/ like one a job's own check fails. A table the plant does not carry, declared
+/ in `outputs`, is the job's own business and passes as it is. Any table the job
+/ does not declare in `outputs` is withheld whole, naming it (#2897, #3153): check_publishable
 / and the job graph read outputs only, so the batch would reach a table nothing
 / had checked the job may write - and it used to skip the contract too.
 / @private
 .qetl.job.stream.contracted:{[job;outs;plant;publisher;t;x]
-    if[not t in plant; :publisher[t;x]];
+    / any table outside outputs, plant or not: a name the plant does not carry (a typo)
+    / is dropped by .u.upd without a word, so it is withheld here, named (#3153)
     if[not t in outs;
-        :.qetl.job.stream.withhold[job;t;x;string[t]," is a plant table the job does not declare in outputs - add it there, so its contract, check_publishable and the job graph hold it";();.qetl.job.stream.row_count[t;x]]];
+        :.qetl.job.stream.withhold[job;t;x;$[t in plant;
+            string[t]," is a plant table the job does not declare in outputs - add it there, so its contract, check_publishable and the job graph hold it";
+            string[t]," is not in the job's outputs - a plant drops a table it does not carry without a word; fix the name, or add it to outputs"];();.qetl.job.stream.row_count[t;x]]];
+    if[not t in plant; :publisher[t;x]];
     if[count f:.qetl.job.stream.contract_problems[t;x];
         :.qetl.job.stream.withhold[job;t;x;"plant contract: ","; " sv f;();.qetl.job.stream.row_count[t;x]]];
     publisher[t;x]}
@@ -511,11 +515,11 @@
     if[not .Q.qt f;
         :.qetl.job.stream.withhold[job;t;x;"check returned something other than a table of failures";();.qetl.job.stream.row_count[t;x]]];
     if[0=count f; :publisher[t;x]];
-    / Only a table has rows a check can name by index and a publisher can be
-    / handed a subset of. A dict row or a list of column vectors that fails is
-    / withheld whole, under drop as under hold: no clean subset is rebuilt in
-    / a shape the check never indexed.
-    tbl:98h=type x;
+    / Every shape a publisher takes has rows a check can name by index (#3153): a
+    / keyed table, a dict and a list of column vectors are cut as an unkeyed table
+    / is, and handed on in their own shape. Only a ragged one, which has no rows,
+    / is withheld whole under drop as under hold.
+    tbl:.qetl.job.stream.has_rows x;
     n:.qetl.job.stream.row_count[t;x];
     / `row is read only once it is known to be there: `and evaluates both
     / sides, and indexing a missing column throws on PeachQ
@@ -525,9 +529,27 @@
     / told, so the whole batch is withheld, as for a failure naming none (#2860)
     outside:$[named; any not rows within (0;n-1); 0b];
     if[outside; rows:til n];
-    clean:$[tbl; x where not (til n) in rows; ()];
+    clean:$[tbl; .qetl.job.stream.keep_rows[x;where not (til n) in rows]; ()];
     .qetl.job.stream.withhold[job;t;x;"check failed: ",string[count f]," failure(s)",$[outside;", naming a row outside the batch - withheld whole";""];f;count rows];
-    $[tbl and count clean; publisher[t;clean]; ::]}
+    $[tbl and n>count rows; publisher[t;clean]; ::]}
+
+/ Private: can this batch be cut by row - a table, keyed or not, a dict of
+/ atoms (one row) or of equal-length vectors, or a list of equal-length column
+/ vectors? A ragged one cannot (#3153).
+/ @private
+.qetl.job.stream.has_rows:{[x]
+    $[.Q.qt x; 1b;
+      99h=type x; $[all 0>type each value x; 1b; 1=count distinct count each value x];
+      0h=type x; $[count x; 1=count distinct count each x; 0b];
+      0b]}
+
+/ Private: the rows `w` of a batch, in the batch's own shape (#3153).
+/ @private
+.qetl.job.stream.keep_rows:{[x;w]
+    $[98h=type x; x w;
+      .Q.qt x; (keys x) xkey (0!x) w;
+      99h=type x; $[all 0>type each value x; x; flip (flip x) w];
+      x@\:w]}
 
 / Private: log and count a batch the check withheld, in whole or part.
 / @private
@@ -538,49 +560,6 @@
         `table`rows`withheld`failures`reason!(t;.qetl.job.stream.row_count[t;x];n;$[.Q.qt f;300 sublist .Q.s1 5 sublist f;""];300 sublist msg));::];
     .qetl.job.stream.withheld_n::.qetl.job.stream.withheld_n+1;
     ::}
-
-/ ------------------------------------------------------------ THE BUFFER
-
-/ Take every row matching mask out of a buffer table and return it, leaving
-/ the rest behind - the queue block's drain step. mask is evaluated ONCE by
-/ the caller and used for both the read and the delete, so a row arriving
-/ between the two cannot be dropped unscored; hand-written drain code that
-/ recomputes its cutoff in the delete clause has exactly that race.
-/ .
-/ Lived in scripts/processes/torq_pipeline.q until the jobs moved into src/, where
-/ nothing may call .qtorq. It belongs here anyway: buffering is the
-/ job's own business, not TorQ's.
-/ @param table_name the buffer table's fully-qualified name, e.g. `.qpipe.job.crypto_markout.pending
-/ @param mask a boolean vector over that table, as long as it is
-/ @return the drained rows, in their original order
-/ @eg `.qetl.job.stream.eg_buffer set ([] a:1 2 3); .qetl.job.stream.drain[`.qetl.job.stream.eg_buffer;101b]  ->  ([] a:1 3)
-/ @see .qetl.job.stream.evict - use that instead when a failed publish should retry
-/   the batch rather than lose it (drain is at-most-once, evict at-least-once)
-.qetl.job.stream.drain:{[table_name;mask]
-    buffer:get table_name;
-    if[0=count buffer; :buffer];
-    ready:buffer where mask;
-    table_name set buffer where not mask;
-    ready}
-
-/ Remove every row matching mask from a buffer table, keeping the rest, and
-/ return how many went - the eviction step of a read-then-confirm flow:
-/ compute the mask once, read the batch with it, publish it, and only then
-/ evict. Use this rather than `drain` whenever losing a batch matters,
-/ because the runner's timer wrapper swallows a publish failure: with
-/ `drain` the rows are already gone and the batch is lost (at-most-once);
-/ with `evict` they are still buffered and the next tick retries them
-/ (at-least-once). Pass the SAME mask to the read and to evict - a
-/ recomputed cutoff between the two is the race both helpers prevent.
-/ @param table_name the buffer table's fully-qualified name
-/ @param mask the boolean vector already used to read the batch
-/ @return the number of rows removed
-/ @eg `.qetl.job.stream.eg_buffer set ([] a:1 2 3); .qetl.job.stream.evict[`.qetl.job.stream.eg_buffer;101b]  ->  2i
-.qetl.job.stream.evict:{[table_name;mask]
-    buffer:get table_name;
-    if[0=count buffer; :0];
-    table_name set buffer where not mask;
-    sum mask}
 
 / The stub every job's `publish` starts as.
 / .
@@ -743,7 +722,9 @@
         if[replay and `carry in key d; .qetl.job.stream.missed_end_of_day[job;today]];
         .qetl.job.stream.replayed[job];
         if[not first r; 'last r];
-        if[.qetl.job.stream.restores job; .qetl.job.stream.mark_day_ran[job;today]];
+        / not a --once run: it never runs the timer that publishes the windows it replayed,
+        / so the next start must replay those days again (#3153)
+        if[(.qetl.job.stream.restores job) and not .qetl.job.stream.once.active; .qetl.job.stream.mark_day_ran[job;today]];
         if[`on_replayed in key d; (d`on_replayed)[]]];
     / Protected: a record that cannot be written must never stop the job
     / it records. Logged, so a missing session is explained. Every job, not
