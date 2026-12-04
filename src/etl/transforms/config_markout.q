@@ -232,6 +232,19 @@
     g:group batch`status;
     (key g)!"j"$count each value g}
 
+/ How many executions a window holds whose markout is in one of some statuses: each execution once, however many
+/ horizons it has (#3147), so a fact counted with it is in the unit of the window's `executions` fact. The long layouts
+/ are read on their `total rows; the wide layout, which has one row per execution and horizon, on every row.
+/ @param batch a markout dataset's rows, with venue, fill_id and status, and kind in a long layout
+/ @param wanted a status, or a list of them
+/ @return the number of distinct (venue; fill_id) with a row in one of them
+/ @throws error when venue, fill_id or status is not a column of the rows
+/ @eg .qpipe.transform.config_markout.executions_with[([] venue:`a`a`a; fill_id:("x";"x";"y"); status:`unavailable`unavailable`ok);`unavailable]  ->  1
+.qpipe.transform.config_markout.executions_with:{[batch;wanted]
+    .qf.util.require_cols[`config_markout;`rows;batch;`venue`fill_id`status];
+    if[`kind in cols batch; batch:select from batch where kind=`total];
+    "j"$count distinct select venue, fill_id from batch where status in wanted}
+
 / Refuse rows written under another contract version (a consumer pins one).
 / .
 / The version is the snapshot's, so the check resolves every distinct config_id the

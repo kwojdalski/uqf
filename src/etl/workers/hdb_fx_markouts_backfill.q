@@ -44,12 +44,13 @@
 
 / What a run records about its window.
 / @param batch the transformed rows
-/ @return executions scored, horizons, and those whose markout could not be priced, and the rows by status
+/ @return executions scored, horizons, the executions a horizon of which could not be priced and those on another clock than the books (each counted once, #3147), and the rows by status
 / @eg .qpipe.job.hdb_fx_markouts_backfill.facts[0#.qetl.plant.shape `fx_markout]  ->  (enlist `span)!enlist "empty window"
 .qpipe.job.hdb_fx_markouts_backfill.facts:{[batch]
     if[0=count batch; :(enlist `span)!enlist "empty window"];
-    `executions`horizons`unpriced`config_id`status_counts!(count distinct `venue`fill_id#batch;count distinct batch`horizon;
-        "j"$sum (batch[`kind]=`total) & batch[`status]=`unavailable;distinct batch`config_id;.qpipe.transform.config_markout.status_counts batch)}
+    `executions`horizons`unpriced`clock_mismatch`config_id`status_counts!(count distinct `venue`fill_id#batch;count distinct batch`horizon;
+        .qpipe.transform.config_markout.executions_with[batch;`unavailable];.qpipe.transform.config_markout.executions_with[batch;`clock_mismatch];
+        distinct batch`config_id;.qpipe.transform.config_markout.status_counts batch)}
 
 \d .
 

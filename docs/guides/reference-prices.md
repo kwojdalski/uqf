@@ -9,8 +9,8 @@ runs everything below in one scratch q process.
 
 ## A definition
 
-A definition is an instrument, a time zone (`UTC` unless said) and a rule table.
-Each instant falls under exactly one rule.
+A definition is an instrument, a time zone (`UTC` unless said), a clock (`venue`
+unless said) and a rule table. Each instant falls under exactly one rule.
 
 ```q
 / the weekday price is the micro-price of the consolidated book (every venue's ladders merged)
@@ -30,9 +30,20 @@ A variant that reads depth, like `consolidated_micro`, needs the books' ladders;
 the live job's buffer keeps them for exactly the definitions that need them. A
 crossed touch (two venues' stale quotes) is priced null, never guessed.
 
+**The clock.** A book's `source_time` is the venue's own stamp (clock `venue`)
+or this stack's receipt time (`receipt`), which is all a feed with no exchange
+stamp has. A definition reads books on one clock, its spec's `clock`, for its
+events, windows and variants alike, and the clock is part of its `config_id`.
+Books of the instrument that are all on another clock are refused by name, not
+priced as null at every instant:
+
+```q
+.qetl.refprice.define[`eur_ref;`sym`clock`rules!(`EURUSD;`receipt;rules)]
+```
+
   | Column      | Meaning                                                                                                                             |
   | ---         | ---                                                                                                                                 |
-  | `rule_id`   | optional, unique; `r1`, `r2` ... by row                                                                                             |
+  | `rule_id`   | unique; required with two rules or more (a default by position would change with the order). One rule may leave it out: `r1`        |
   | `days`      | `` `all``, `` `weekdays``, or a list of days                                                                                        |
   | `from`,`to` | half-open time of day `[from, to)` on the zone's wall clock; `24:00` is the end of the day                                          |
   | `venues`    | `` `all``, or the sources whose books may set the price - no other can                                                              |
@@ -62,11 +73,15 @@ instant prices all of it.
 
 ## When a row is produced
 
-- **events** (`every` `0D`): at every book change on the rule's venues;
+- **events** (`every` `0D`): at every book change on the rule's venues, and at a
+  change on a `fallback` venue only where the rule's own venues give no price at
+  it;
 - **grid** (`every` a duration): at multiples of it from midnight in the zone,
   each priced by the state at or before the tick, **null** when stale. Each
-  local day restarts the grid at its own midnight, so on a 23- or 25-hour day
-  the spacing is kept;
+  local day restarts the grid at its own start, so on a 23- or 25-hour day the
+  spacing is kept. A day starts at the first instant whose local date is that
+  date: after 00:00 where the clocks spring forward at midnight
+  (`America/Havana`), at the first of two 00:00s where they fall back;
 - **throttled** (`throttle`): on change, the last change in each interval.
 
 ## Output
@@ -97,7 +112,13 @@ out in full. Before `.qetl.refprice.version` 2 that text was cut at the console
 width, so two definitions whose variants differed only past the cut shared an
 id. Every definition's `config_id` is now a different value from the one
 recorded under version 1: rows already stored keep their old id, and a backfill
-over the range stamps the new one.
+over the range stamps the new one. Version 3 adds the definition's clock to the
+content, so every `config_id` changed again: rows stored under version 2 keep
+their old id until a backfill re-keys them.
+
+The live job keeps as much of the past as its rules read - the longest window,
+staleness and throttle interval, plus the offset of a rule's variant and its
+fallback's (`.qetl.refprice.reach`) - so its rows are the backfill's.
 
 A window costs the rows in it - two bisections over the declared sort and an
 indexed read, never a `where` beyond the date - so a backfill's memory follows

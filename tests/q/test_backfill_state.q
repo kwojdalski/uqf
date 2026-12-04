@@ -727,3 +727,59 @@
     .qetl.job.bounded.state.durable_remove:original;
     .qunit.assertEquals[r`status;`cleared;"cleared"];
     .qunit.assertTrue[()~key hsym `$p,".old";"the extra generation went with it"]};
+
+/ --- pid liveness and ownership (#3151) -------------------------------------------------------------
+
+/ `f x` with no `ps` on the PATH, as in a slim container image without procps, restoring it after.
+.qt.qetl.job.bounded.state.without_ps:{[f;x]
+    was:getenv`PATH;
+    empty:first system"mktemp -d";
+    `PATH setenv empty;
+    r:@[f;x;{[was;e] `PATH setenv was; 'e}[was]];
+    `PATH setenv was;
+    r}
+
+.qt.qetl.job.bounded.state.test_a_live_pid_is_alive_when_ps_cannot_be_run:{[t]
+    / the shell answers 127, which once read as "no such process" and broke every live lock
+    .qunit.assertTrue[.qt.qetl.job.bounded.state.without_ps[.qetl.job.bounded.state.pid_alive;.z.i];
+        "with no ps, a pid cannot be proven dead, so it counts as alive"];
+    path:.qt.qetl.job.bounded.state.plant_lock[`lock_nops;.z.i;string .z.h];
+    .qunit.assertFalse[.qt.qetl.job.bounded.state.without_ps[.qetl.job.bounded.state.break_stale;path];
+        "and a live holder's lock is not broken"];
+    .qunit.assertTrue[.qetl.job.bounded.state.lock_held`lock_nops;"it is still there"];
+    .qetl.job.bounded.state.release_lock[`lock_nops]};
+
+/ A zombie: a `sleep 0` whose parent execs into a `sleep` that never reaps it. Its pid, once it is one.
+.qt.qetl.job.bounded.state.zombie:{[]
+    f:(first system"mktemp -d"),"/pid";
+    system"sh -c 'sleep 0 & echo $! > ",f,"; exec sleep 5' > /dev/null 2>&1 &";
+    pid:0N;
+    do[100; if[null pid; pid:@[{"J"$first read0 hsym `$x};f;{[e] 0N}]];
+        if[not null pid; if["Z"=first trim first @[system;"ps -o stat= -p ",string pid;{[e] enlist " "}],"?"; :pid]];
+        system"sleep 0.05"];
+    '"the probe made no zombie"}
+
+.qt.qetl.job.bounded.state.test_a_zombie_is_not_alive_and_its_lock_is_broken:{[t]
+    / a crashed worker its parent has not reaped: ps still lists it, with state Z
+    z:.qt.qetl.job.bounded.state.zombie[];
+    .qunit.assertFalse[.qetl.job.bounded.state.pid_alive z;"a zombie has exited: it runs nothing and holds nothing"];
+    .qt.qetl.job.bounded.state.plant_lock[`lock_zombie;z;string .z.h];
+    .qunit.assertTrue[0<count .qetl.job.bounded.state.acquire_lock`lock_zombie;"so the lock it left is broken and retaken"];
+    .qetl.job.bounded.state.release_lock`lock_zombie};
+
+.qt.qetl.job.bounded.state.test_release_lock_at_leaves_a_lock_of_this_pid_in_another_pid_space:{[t]
+    / another container on this hostname whose worker has this process's pid number
+    path:.qt.qetl.job.bounded.state.plant_spaced[`lock_twin;.z.i;"boot-b/pid:[2]"];
+    .qunit.assertThrows[.qt.qetl.job.bounded.state.in_space["boot-a/pid:[1]";.qetl.job.bounded.state.release_lock_at[;.z.i]];path;
+        "*in another pid space (boot-b*";"its lock is not this process's to remove"];
+    .qunit.assertTrue[not ()~key hsym `$path;"and it is left in place"];
+    .qetl.job.bounded.state.rm_lock path};
+
+.qt.qetl.job.bounded.state.test_owned_by_needs_the_pid_the_host_and_the_pid_space:{[t]
+    o:`pid`host`pid_space!(.z.i;string .z.h;"boot-a/pid:[1]");
+    own:.qt.qetl.job.bounded.state.in_space["boot-a/pid:[1]";.qetl.job.bounded.state.owned_by[;.z.i]];
+    .qunit.assertTrue[own o;"this pid, here, in this pid space"];
+    .qunit.assertFalse[own @[o;`pid_space;:;"boot-b/pid:[2]"];"not in another pid space"];
+    .qunit.assertTrue[own `pid`host#o;"an owner recording no pid space is judged by host alone"];
+    .qunit.assertFalse[own @[o;`host;:;"elsewhere.example"];"not on another host"];
+    .qunit.assertFalse[own ();"not an unrecorded holder"]};
