@@ -62,8 +62,8 @@
 
 .qt.qf.exec.benchmarks_venues.test_segment_flow_is_the_vwap_of_the_recent_trades_of_the_same_segment:{[t]
     tape:([] time:.qt.qf.exec.benchmarks.at 1 2 3 4; sym:4#`EURUSD; venue:4#`a; price:1.0 2.0 9.0 5.0; size:1e6 3e6 1e6 1e6; fill_id:`t1`t2`t3`t4);
-    / t1 and t2 are segment 1, t3 segment 2, t4 (the trade judged) segment 1
-    segments:([] time:4#.qt.qf.exec.benchmarks.at 100; sym:4#`EURUSD; venue:4#`a; fill_id:`t1`t2`t3`t4; segment:1 1 2 1);
+    / t1 and t2 are segment 1, t3 segment 2, t4 (the trade judged) segment 1, each stamped when it traded
+    segments:([] time:.qt.qf.exec.benchmarks.at 1 2 3 4; sym:4#`EURUSD; venue:4#`a; fill_id:`t1`t2`t3`t4; segment:1 1 2 1);
     m:`trades`segments!(tape;segments);
     judged:update fill_id:enlist `t4 from .qt.qf.exec.benchmarks.trade[4;5.0;1e6;1];
     p:`min_peers`window!(2;0D00:01);
@@ -78,6 +78,21 @@
     / a trade the segmentation did not label has none
     unlabelled:update fill_id:enlist `unknown from judged;
     .qunit.assertTrue[null first .qf.exec.bench_segment_flow[unlabelled;m;p];"a trade with no segment row"]};
+
+.qt.qf.exec.benchmarks_venues.test_segment_flow_reads_each_peers_segment_as_known_at_the_judged_trade:{[t]
+    / #3145: the segments come from post-trade curves, so a segment row stamped after the judged trade - or a
+    / re-segmentation later - is information the trade could not be judged against
+    tape:([] time:.qt.qf.exec.benchmarks.at 1 2 3; sym:3#`EURUSD; venue:3#`a; price:1.0 2.0 9.0; size:3#1e6; fill_id:`t1`t2`t3);
+    judged:update fill_id:enlist `t4 from .qt.qf.exec.benchmarks.trade[10;1.1;1e6;1];
+    p:`min_peers`window!(2;0D00:01);
+    later:([] time:4#.qt.qf.exec.benchmarks.at 3600; sym:4#`EURUSD; venue:4#`a; fill_id:`t1`t2`t3`t4; segment:1 1 2 1);
+    .qunit.assertTrue[null first .qf.exec.bench_segment_flow[judged;`trades`segments!(tape;later);p];"peers segmented an hour after the trade are not its peers"];
+    known:([] time:.qt.qf.exec.benchmarks.at 5 5 5 20; sym:4#`EURUSD; venue:4#`a; fill_id:`t1`t2`t3`t4; segment:1 1 2 1);
+    .qunit.assertEquals[.qf.exec.bench_segment_flow[judged;`trades`segments!(tape;known);p];enlist 1.5;"peers segmented before it count: t1 and t2"];
+    / the next day t2 is re-segmented to 2: the trade judged at second 10 keeps the benchmark it had
+    resegmented:known,([] time:enlist .qt.qf.exec.benchmarks.at 86400; sym:enlist `EURUSD; venue:enlist `a; fill_id:enlist `t2; segment:enlist 2);
+    p1:`min_peers`window!(1;0D00:01);
+    .qunit.assertEquals[.qf.exec.bench_segment_flow[judged;`trades`segments!(tape;resegmented);p1];.qf.exec.bench_segment_flow[judged;`trades`segments!(tape;known);p1];"a later re-segmentation does not rewrite the past"]};
 
 .qt.qf.exec.benchmarks_venues.test_a_fill_that_was_reassigned_counts_in_its_latest_segment:{[t]
     / t1 was segment 2 at 09:00 and segment 1 at 10:00 (the live job republishes); the latest row wins

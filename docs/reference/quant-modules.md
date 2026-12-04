@@ -116,6 +116,14 @@ they are one calculation:
 (`tests/q/test_execution.q`) fails on a flipped sign or a drift in the result's
 columns or types.
 
+They also agree on what a reference is. A quote, or a synthetic pair's leg,
+older than `.qf.mkt.reference_max_age` at the instant it is read prices nothing,
+and neither does a mid that is not positive or a crossed synthetic book: the
+row's `ref_price` and `markout_pips` are null. The limit is read when the
+function is called; `markout_at_horizons_within`,
+`.qf.mkt.cross_ref_price_within` and `cross_ref_prices_within` take it as an
+argument.
+
 ### What depends on what
 
 The library modules (files) form an acyclic graph, held to it by
