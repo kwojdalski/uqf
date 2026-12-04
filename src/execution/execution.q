@@ -40,7 +40,8 @@
 / against its mid. A trade/horizon pair with no quote at or before the
 / target time gets a null ref_price and a null markout_pips - filter with
 / `where not null markout_pips` if you want to drop those rather than see
-/ them.
+/ them. A quote older than .qf.mkt.reference_max_age at the target time, or
+/ a mid that is not positive, is no reference and gives nulls too (#3145).
 / @param quotes table with columns `sym`time`mid - need not be
 /   pre-sorted, this sorts its own copy before joining
 / @param trades table with columns `sym`time`side`trade_price`pip_factor
@@ -63,7 +64,19 @@
 /   as nanoseconds without complaint), or a side is not 1 or -1
 / @eg .qf.exec.markout_at_horizons[mid_quotes;markout_trades;0D00:00:01 0D00:00:10]
 .qf.exec.markout_at_horizons:{[quotes;trades;horizons]
+    .qf.exec.markout_at_horizons_within[quotes;trades;horizons;.qf.mkt.reference_max_age]};
+
+/ markout_at_horizons with the staleness limit as an argument.
+/ @param quotes table with columns `sym`time`mid, in any order
+/ @param trades table with columns `sym`time`side`trade_price`pip_factor
+/ @param horizons a timespan, or list of timespans
+/ @param max_age the oldest a quote may be at the target time, a timespan; 0Wn for no limit
+/ @return the table markout_at_horizons returns
+/ @throws error as markout_at_horizons does, or when max_age is not a non-negative timespan
+/ @eg .qf.exec.markout_at_horizons_within[mid_quotes;markout_trades;0D00:00:01 0D00:00:10;0D00:01]
+.qf.exec.markout_at_horizons_within:{[quotes;trades;horizons;max_age]
     .qf.exec.require_horizons[`markout_at_horizons;horizons];
+    .qf.mkt.require_max_age[`markout_at_horizons;max_age];
     .qf.util.require_cols[`markout_at_horizons;`trades;trades;`sym`time`side`trade_price`pip_factor];
     .qf.util.require_cols[`markout_at_horizons;`quotes;quotes;`sym`time`mid];
     / require_cols reads a keyed table's key columns too, but indexing one by
@@ -83,9 +96,10 @@
     target_time:exp_trades[`time]+exp_horizons;
     lookup_tbl:([] sym:exp_trades`sym; time:target_time);
     / The prevailing quote at each target time: the shared as-of rule (.qf.mkt,
-    / #1223) with no tolerance, sorting its own copy of quotes.
-    joined:.qf.mkt.lookup[quotes;lookup_tbl;`keys`ref_time`event_time`attach`tolerance!(enlist `sym;`time;`time;enlist[`mid]!enlist `mid;0Nn)];
+    / #1223), sorting its own copy of quotes; stale, missing or non-positive is none.
+    joined:.qf.mkt.lookup[quotes;lookup_tbl;`keys`ref_time`event_time`attach`tolerance!(enlist `sym;`time;`time;enlist[`mid]!enlist `mid;max_age)];
     ref_price:joined`mid;
+    ref_price:@[ref_price;where not (`ok=joined`status) and ref_price>0;:;first 0#ref_price];
     markout_pips:.qf.exec.markout[exp_trades`side;exp_trades`trade_price;ref_price;exp_trades`pip_factor];
     base:flip .qf.exec.markout_cols!(target_time;exp_trades`sym;exp_trades`time;exp_horizons;exp_trades`trade_price;ref_price;markout_pips);
     extra_cols:(cols trades) except `sym`time`side`trade_price`pip_factor,.qf.exec.markout_cols;
@@ -133,8 +147,8 @@
 /   call is, not looked up directly
 / @return a table, one row per horizon, in markout_at_horizons' shape:
 /   `time`sym`trade_time`horizon`trade_price`ref_price`markout_pips  -
-/   ref_price/markout_pips are null for a horizon with no quote yet for
-/   some required leg, rather than throwing
+/   ref_price/markout_pips are null, rather than throwing, for a horizon at
+/   which cross_ref_price_at has no reference (a leg with no quote yet or a stale one, #3145)
 / @throws error if horizons is not a timespan or list of timespans (a bare
 /   long would add nanoseconds to trade_time without complaint), if quotes
 /   is missing a required column, isn't sorted
@@ -158,40 +172,10 @@
         legs:.qf.px.ccy_pair_legs cross_sym;
         '"cross_markout_at_horizons: no chain of available pairs in quotes connects ",string[legs`base]," and ",string legs`quote];
     target_time:trade_time+horizons;
-    ref_price:.qf.mkt.cross_ref_prices_on_path[quotes;cross_sym;path;target_time;ref_size];
+    ref_price:.qf.mkt.cross_ref_prices_on_path[quotes;cross_sym;path;target_time;ref_size;.qf.mkt.reference_max_age];
     markout_pips:.qf.exec.markout[side;trade_price;ref_price;pip_factor];
     n:count horizons;
     flip .qf.exec.markout_cols!(target_time;n#cross_sym;n#trade_time;horizons;n#trade_price;ref_price;markout_pips)};
-
-/ Private: the waterfall behind cross_markout_decomp and
-/ cross_markout_attribution - revalue the legs of path one at a time, in
-/ order, from their t0 books to their t1 books, and return each step's change
-/ in the cross mid (price units, not pips).
-/ @param path the leg pair symbols, in order
-/ @return dict `price_t0`price_t1`contribution, one value per leg; contribution
-/   is all null if any leg's t0 or t1 mid is unavailable
-/ @private
-.qf.exec.decomp_legs:{[quotes;cross_sym;path;t0;t1;ref_size]
-    n:count path;
-    price_t0:.qf.mkt.cross_ref_price_at[quotes;;t0;ref_size] each path;
-    price_t1:.qf.mkt.cross_ref_price_at[quotes;;t1;ref_size] each path;
-    contributions:n#0n;
-    if[not any null price_t0,price_t1;
-        price_books:{[cross_sym;path;ref_size;books]
-            $[1=count path;
-                (.qf.mkt.single_leg_at_one_size[cross_sym;books 0;.qf.mkt.leg_inverts[path 0;cross_sym];ref_size])`mid;
-                (.qf.mkt.cross_book_chain_at_one_size[path;books;ref_size])`mid]};
-        running:.qf.mkt.leg_book_as_of[quotes;;t0] each path;
-        end_books:.qf.mkt.leg_book_as_of[quotes;;t1] each path;
-        before:price_books[cross_sym;path;ref_size;running];
-        i:0;
-        while[i<n;
-            running[i]:end_books i;
-            after:price_books[cross_sym;path;ref_size;running];
-            contributions[i]:after-before;
-            before:after;
-            i+:1]];
-    `price_t0`price_t1`contribution!(price_t0;price_t1;contributions)};
 
 / Decompose a synthetic cross pair's price move between two times into
 / exact per-leg contributions, by revaluing one leg at a time - in the
@@ -240,19 +224,20 @@
 / move in a DIFFERENT, related pair (impact_sym) around the same time?
 / Unlike cross_markout_at_horizons (which measures the traded pair's own
 / price drift after its own trade), this measures a sibling pair's price
-/ drift instead - signed using the traded pair's own side, so a positive
-/ markout_pips means impact_sym moved the way you'd expect if the traded
-/ pair's flow spilled over into it (e.g. buying EURPLN lifts EUR; a
-/ positive number here means EURUSD moved the same way, i.e. EUR
-/ strengthened against USD too). There's no real trade in impact_sym, so
+/ drift instead - signed so a positive markout_pips means impact_sym moved
+/ the way you'd expect if the traded pair's flow spilled over into it
+/ (e.g. buying EURPLN lifts EUR; a positive number here means EURUSD moved
+/ the same way, i.e. EUR strengthened against USD too). The sign follows the
+/ currency the pairs share, not impact_sym's quoting (#3145): EURUSD and
+/ USDEUR report EUR strengthening alike. There's no real trade in impact_sym, so
 / its "trade_price" is its own reference price at trade_time
 / (cross_ref_price_at), not a supplied execution price - this is a thin
 / wrapper around cross_markout_at_horizons using that as the baseline.
 / @param quotes table `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes, sorted `sym`time xasc
-/ @param traded_sym the pair actually traded, any format ccy.q's normalize_ccy_pair accepts - context only, not priced
+/ @param traded_sym the pair actually traded, any format ccy.q's normalize_ccy_pair accepts - sets the direction, not priced
 / @param impact_sym the different pair to check for impact, same format rules
 / @param trade_time the traded pair's own trade timestamp
-/ @param side 1 for a buy, -1 for a sell of traded_sym - reused as impact_sym's markout sign convention
+/ @param side 1 for a buy, -1 for a sell of traded_sym - with the shared currency's place in each pair, sets impact_sym's markout sign
 / @param pip_factor 10000 for most pairs, 100 for JPY crosses - applies to impact_sym
 / @param horizons a timespan, or list of timespans, offset from
 /   trade_time - negative looks backward, 0D00:00:00 is at trade_time itself,
@@ -267,19 +252,24 @@
 /   comes from cross_ref_price_at, which returns 0n rather than throwing.
 /   ref_price is still filled for each horizon that has a quote
 / @throws error if impact_sym is the same pair as traded_sym, or its inverse
-/   (EURUSD vs USDEUR - same two currencies, so nothing to compare against), or for cross_markout_at_horizons' own
+/   (EURUSD vs USDEUR - same two currencies), if they share none (no direction), or for cross_markout_at_horizons' own
 /   checks on impact_sym: horizons not timespans, quotes missing a required column, quotes not
 /   sorted `sym`time xasc, or no chain of pairs in quotes connecting
 /   impact_sym's two currencies
 / @eg .qf.exec.cross_impact_at_horizons[quotes;`EURPLN;`EURUSD;trade_time;1;10000;0D00:00:00.001*-500 -300 0 100 300;1]
 / @eg .qf.exec.cross_impact_at_horizons[quotes;`EURPLN;`EURUSD;trade_time;-1;10000;0D00:00:00.3;1]  -> a sell reports the impact pair's own drift with the opposite sign
 .qf.exec.cross_impact_at_horizons:{[quotes;traded_sym;impact_sym;trade_time;side;pip_factor;horizons;ref_size]
-    traded_legs:asc value .qf.px.ccy_pair_legs traded_sym;
-    impact_legs:asc value .qf.px.ccy_pair_legs impact_sym;
-    if[traded_legs~impact_legs;
+    traded_legs:.qf.px.ccy_pair_legs traded_sym;
+    impact_legs:.qf.px.ccy_pair_legs impact_sym;
+    if[(asc value traded_legs)~asc value impact_legs;
         '"cross_impact_at_horizons: impact_sym must be different from traded_sym"];
+    if[null ccy:first (value traded_legs) inter value impact_legs;
+        '"cross_impact_at_horizons: impact_sym shares no currency with traded_sym, so the trade's flow gives it no direction"];
+    / a buy lifts the traded base; impact_sym rises with the shared currency when it is impact_sym's base
+    direction:$[ccy=traded_legs`base;1;-1]*$[ccy=impact_legs`base;1;-1];
+    .qf.util.require_sides[`cross_impact_at_horizons;side];
     baseline:.qf.mkt.cross_ref_price_at[quotes;impact_sym;trade_time;ref_size];
-    .qf.exec.cross_markout_at_horizons[quotes;impact_sym;trade_time;side;baseline;pip_factor;horizons;ref_size]};
+    .qf.exec.cross_markout_at_horizons[quotes;impact_sym;trade_time;direction*side;baseline;pip_factor;horizons;ref_size]};
 
 / Effective spread paid/received relative to the prevailing mid at the
 / moment of execution, in pips. Positive = cost to the side that traded.
