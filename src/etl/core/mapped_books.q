@@ -546,11 +546,23 @@
 / @param col the timestamp column to take the newest of, a symbol
 / @return the newest value, or -0Wp when no partition holds a row
 / @eg .qetl.mapped.newest_stamp[`executions;`source_time]
-.qetl.mapped.newest_stamp:{[tbl;col]
+.qetl.mapped.newest_stamp:{[tbl;col] .qetl.mapped.newest_stamp_where[tbl;col;()]}
+
+/ newest_stamp over the rows that meet some conditions: the newest stamp of one market's executions, when the table holds every
+/ market's (#3147). A partition holding rows but none that meet the conditions is passed over like an empty one. Not for
+/ market_data, whose where must stay the date alone (the header): its newest is `.qetl.mapped.newest`.
+/ Run in the process that maps the table.
+/ @param tbl the partitioned table's name, a symbol
+/ @param col the timestamp column to take the newest of, a symbol
+/ @param conditions a list of functional where conditions on the table's own columns, () for none
+/ @return the newest value among the rows that meet the conditions, or -0Wp when no partition holds one
+/ @eg .qetl.mapped.newest_stamp_where[`market_data;`source_time;enlist (=;`sym;enlist `X)]  ->  throws
+.qetl.mapped.newest_stamp_where:{[tbl;col;conditions]
+    if[(tbl~`market_data) and 0<count conditions; '"mapped: newest_stamp_where would select market_data with a where beyond the date - use .qetl.mapped.newest"];
     ds:desc exec date from .qetl.query.local[`storage;{[t] ?[t;();1b;enlist[`date]!enlist `date]};enlist tbl];
     n:-0Wp;
     while[(n=-0Wp) and count ds;
-        r:.qetl.query.local[`storage;{[t;c;d] ?[t;enlist (=;`date;d);0b;enlist[`m]!enlist (max;c)]};(tbl;col;first ds)];
+        r:.qetl.query.local[`storage;{[t;c;w;d] ?[t;(enlist (=;`date;d)),w;0b;enlist[`m]!enlist (max;c)]};(tbl;col;conditions;first ds)];
         if[not null m:first r`m; n:m];
         ds:1_ds];
     n}
@@ -579,6 +591,28 @@
     if[0=count per; :([] sym:`symbol$(); time:`timestamp$())];
     steps:(enlist 0D),horizons;
     distinct ungroup `sym`time#update time:{[t;h] t+\:h}[t0;steps] from per}
+
+/ Refuse a spec whose reference the twin's probes cannot price (#3147). The twin reads, for each probe, the latest top of
+/ book at or before the instant and nothing else (probes, read_books): a variant that shifts the instant (offset), that may
+/ pass over the latest book for an older one meeting a condition (match), whose transform reads a column the read does not
+/ return, or whose combine reads ladders, would find its books absent, score every row unavailable, and replace the live
+/ job's priced rows under the same key. A reference policy chooses such a variant per instant, so it is refused too. Every
+/ other variant - any venue set, any staleness, a plain combine over the flat top - is priced exactly as the live job prices it.
+/ @param who the source refusing, for the message
+/ @param spec the job's spec; a spec without `reference uses .qetl.reference.default
+/ @return spec
+/ @throws error naming the reference and what about it the twin cannot read
+/ @eg (.qetl.mapped.require_probed_reference[`eg;enlist[`reference]!enlist `best_top])`reference  ->  `best_top
+.qetl.mapped.require_probed_reference:{[who;spec]
+    rf:$[`reference in key spec; spec`reference; .qetl.reference.default];
+    pre:string[who],": the HDB twin reads the latest top of book at each instant it probes, so it cannot price reference ",string[rf]," - ";
+    if[.qetl.reference.policy.is rf; '(pre,"a reference policy chooses its variant per instant")];
+    d:.qetl.reference.def rf;
+    if[0D<d`offset; '(pre,"its offset of ",string[d`offset]," reads a book from before the instant")];
+    if[count d`match; '(pre,"its match on ",(", " sv string key d`match)," may take an older book than the latest")];
+    if[count bad:(d`needs) except .qetl.mapped.columns; '(pre,"its transform reads ",(", " sv string bad),", which the twin does not read")];
+    if[(d`combine) in key .qetl.reference.ladder_combines; '(pre,"its combine reads the ladders")];
+    spec}
 
 / The books a window's probes are priced against, read where the market is mapped (the HDB, over `h`) by tob_at, and
 / returned as the top-of-book table the core takes: sym, source, source_time, bid, ask and clock, arranged. rid

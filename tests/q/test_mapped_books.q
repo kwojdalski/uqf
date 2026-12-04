@@ -297,3 +297,15 @@
     used:(system "ts .qetl.mapped.runs[`market_data;.qt.qetl.mapped.big;enlist `EURUSD]") 1;
     .qt.qetl.mapped.big:();
     .qunit.assertTrue[used<100000;"one runs call allocated ",string[used]," bytes on ",string[n]," rows - it must not decode a key column whole"]};
+
+/ #3147 HDB-3: the twin probes the latest top of book at each instant, so a reference that reads another book is refused, not scored unavailable over the live rows
+.qt.qetl.mapped.test_the_twin_refuses_a_reference_its_probes_cannot_price:{[t]
+    .qetl.reference.register[`qt_twin_offset;`venues`stale`offset`transform`combine!(`all;`spec;0D00:00:02;`top;`best)];
+    .qetl.reference.register[`qt_twin_match;`venues`stale`offset`transform`combine`match!(`all;`spec;0D;`top;`best;enlist[`two_sided]!enlist 1b)];
+    .qetl.reference.register[`qt_twin_venues;`venues`stale`offset`transform`combine!(`a`b;0D00:00:01;0D;`top;`best)];
+    spec:{[rf] enlist[`reference]!enlist rf};
+    .qunit.assertEquals[.qetl.mapped.require_probed_reference[`src;spec `qt_twin_venues];spec `qt_twin_venues;"a venue set and a staleness of its own are priced as the live job prices them"];
+    .qunit.assertEquals[.qetl.mapped.require_probed_reference[`src;()!()];()!();"a spec without a reference uses variant #1"];
+    .qunit.assertThrows[.qetl.mapped.require_probed_reference[`src];spec `qt_twin_offset;"src: the HDB twin reads the latest top of book at each instant it probes, so it cannot price reference qt_twin_offset - its offset of *";"an offset reads a book from before the instant"];
+    .qunit.assertThrows[.qetl.mapped.require_probed_reference[`src];spec `qt_twin_match;"src: the HDB twin reads the latest top of book at each instant it probes, so it cannot price reference qt_twin_match - its match on two_sided may take an older book than the latest";"a match may pass over the latest book"];
+    .qetl.reference.variants:`qt_twin_offset`qt_twin_match`qt_twin_venues _ .qetl.reference.variants};

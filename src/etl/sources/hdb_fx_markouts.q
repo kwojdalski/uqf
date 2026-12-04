@@ -129,7 +129,7 @@
 / @param only the syms to read books for, or ` for every one the executions need
 / @return the top-of-book table: sym, source, source_time, bid, ask and clock, arranged
 .qpipe.source.hdb_fx_markouts.read_books:{[h;deals;range_from;only]
-    spec:.qpipe.transform.fx_markout_outputs.job_spec;
+    spec:.qetl.mapped.require_probed_reference[.qpipe.source.hdb_fx_markouts.source_name;.qpipe.transform.fx_markout_outputs.job_spec];
     rr:.qetl.source.reference_read .qpipe.source.hdb_fx_markouts.source_name;
     legs:.qpipe.transform.markout_core.legs_of[.qpipe.transform.fx_domain.domain;spec;deals];
     probes:.qetl.mapped.probes[legs;deals`source_time;.qpipe.transform.markout_core.horizons_of spec];
@@ -180,18 +180,22 @@
 / How the source reads a window a batch at a time (.qetl.source BATCH READ, source_batch_read.q).
 .qpipe.source.hdb_fx_markouts.batch_read:`window`needs`read`keys`sort!(.qpipe.source.hdb_fx_markouts.window;.qpipe.source.hdb_fx_markouts.needs;.qpipe.source.hdb_fx_markouts.read_batch;enlist[`market_data]!enlist `sym;enlist[`market_data]!enlist `source_time)
 
-/ How far the HDB's FX books reach, less the furthest horizon: a window ending at or before
-/ this has every book its executions are scored against (#1927). The latest book is read
-/ from the newest partition only, and only FX's (#2416): a crypto or equity book newer than
-/ the last FX one would overstate it. A recorder that has not landed any gives -0Wp, and a
-/ -0Wp bound means nothing is complete yet, so no window is planned.
+/ How far the HDB holds both inputs: the FX books' reach less the furthest horizon, and no
+/ further than the newest execution (#3147). A window ending at or before this has every book
+/ its executions are scored against (#1927) and every execution it owns: a day whose books have
+/ landed and whose fills have not would otherwise be planned, read empty and covered for good.
+/ The latest book is read from the newest partition holding FX's only (#2416): a crypto or
+/ equity book newer than the last FX one would overstate it. The executions are read as the
+/ query reads them, every venue's. A recorder that has not landed any gives -0Wp, and a -0Wp
+/ bound means nothing is complete yet, so no window is planned.
 / @param h an open handle to the HDB
-/ @return the exclusive instant through which the books the scoring needs are present
+/ @return the exclusive instant through which the books the scoring needs, and the executions, are present
 / @eg .qpipe.source.hdb_fx_markouts.complete_through[{2026.09.17D10:00:25}]  ->  2026.09.17D10:00:15.000000000
 .qpipe.source.hdb_fx_markouts.complete_through:{[h]
     latest:.qetl.source.ipc_call[h;{[a] .qetl.mapped.newest a};enlist `order`market!(.qetl.mapped.market_order[];`fx)];
+    deals:.qetl.source.ipc_call[h;{[a] .qetl.mapped.newest_stamp[a;`source_time]};enlist `executions];
     / max of no rows is -0Wp, and arithmetic on it wraps to a far-future instant
-    $[latest<=-0Wp; -0Wp; latest-.qpipe.transform.markout_core.reach .qpipe.transform.fx_markout_outputs.job_spec]}
+    $[(latest<=-0Wp) or deals<=-0Wp; -0Wp; deals&latest-.qpipe.transform.markout_core.reach .qpipe.transform.fx_markout_outputs.job_spec]}
 
 / Can this window be scored, or are its books absent? The core's gate (markout_core.unmet,
 / #1927): an execution with no book for one of its route's legs is a legitimate
