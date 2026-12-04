@@ -33,7 +33,7 @@ Run standalone to audit, or as a pre-commit hook to enforce:
     python3 scripts/gates/check.py hook-scopes
 
 `--kdbx-only` prints, instead, the ids of the hooks tagged `# kdbx-only`,
-comma-joined, for ci.yml's no-q SKIP list.
+comma-joined, for ci.yml's SKIP list.
 """
 
 from __future__ import annotations
@@ -70,8 +70,8 @@ TYPE_HOOKS = ("ty",)
 #: Hook ids that run the q blocks in docs/. Each one's scope must take
 #: exactly the documents that carry a `q-example:` marker among the files
 #: scripts/dev/doc_examples.py reads - a narrower scope would leave a marked
-#: block unrun on a docs edit, a wider one asks a KDB-X attestation of a docs
-#: edit that cannot change what runs (scripts/dev/kdbx_attestation.py).
+#: block unrun on a docs edit, a wider one starts the q lane on a docs edit
+#: that cannot change what runs.
 DOC_HOOKS = ("q-docs", "q-docs-peachq")
 
 #: Path prefixes exempt from needing lint coverage, each with its reason.
@@ -119,8 +119,8 @@ def doc_scope_drift(
 ) -> list[str]:
     """What is wrong with each DOC_HOOKS scope, one line per problem.
 
-    A hook is judged only when the config has it; a q-docs hook dropped from
-    the config is `kdbx_attestation.py check`'s to refuse, not this.
+    A hook is judged only when the config has it: dropping a q-docs hook
+    from the config is a decision, not a scope drifting.
     """
     problems: list[str] = []
     for hook_id, pattern, exclude in hooks:
@@ -136,14 +136,15 @@ def doc_scope_drift(
 
 
 #: The comment that marks a KDB-X-only hook: on the line right under its
-#: `- id:`. The one place the set is written (#2170): kdbx_attestation.HOOKS, CI's
-#: no-q SKIP list and their tests all read it from here.
+#: `- id:`. The one place the set is written (#2170): CI's SKIP list and its
+#: tests read it from here.
 KDBX_ONLY_TAG = "# kdbx-only"
 
 
 def kdbx_only_hooks(config_text: str) -> list[str]:
     """The ids of the hooks tagged `# kdbx-only`, in file order - the hooks
-    that need a q and so run on a contributor's machine, not on hosted CI."""
+    that need KDB-X, which PeachQ cannot stand in for, and so run on a
+    contributor's machine, not on hosted CI."""
     ids: list[str] = []
     current: str | None = None
     for line in config_text.splitlines():

@@ -115,7 +115,7 @@
 
 .qt.qpipe.job.hdb_eq_markout_backfill.test_the_facts_count_executions_horizons_the_unpriced_and_the_wrong_clock:{[t]
     r:.qt.qpipe.job.hdb_eq_markout_backfill.scored[.qpipe.source.hdb_eq_markouts.fixture[]];
-    .qunit.assertEquals[.qpipe.job.hdb_eq_markout_backfill.facts r;`executions`horizons`unpriced`clock_mismatch`config_id!(3;3;2;3;enlist .qpipe.transform.eq_markout_outputs.config_id);
+    .qunit.assertEquals[.qpipe.job.hdb_eq_markout_backfill.facts r;`executions`horizons`unpriced`clock_mismatch`config_id`status_counts!(3;3;2;3;enlist .qpipe.transform.eq_markout_outputs.config_id;`ok`clock_mismatch`unavailable!8 6 4);
         "three executions at three horizons; e3's two totals across the close are unpriced; e2's three totals are on the wrong clock; one configuration"];
     .qunit.assertEquals[.qpipe.job.hdb_eq_markout_backfill.facts 0#r;(enlist `span)!enlist "empty window";"and an empty window says so"]};
 

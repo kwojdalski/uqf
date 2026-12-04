@@ -53,9 +53,9 @@ in either direction.
 
 Each check runs in one place: **commit** hooks are fast and static, **push**
 hooks run the targeted Python and q suites the branch reaches, a pull request's
-CI runs the gates and the KDB-X attestation, and master's CI (every push, and
-nightly) is the full run on PeachQ. `scripts/dev/ci_scope.py` says in the
-"Scope" job's summary which groups ran and why.
+CI runs the gates and the q suite on PeachQ - the merge gate - and master's CI
+(every push, and nightly) is the full run on PeachQ. `scripts/dev/ci_scope.py`
+says in the "Scope" job's summary which groups ran and why.
 
 Once per clone (`./install.sh --dev` does both):
 
@@ -77,6 +77,5 @@ python3 scripts/dev/hooks_full.py --all       # both over the whole tree
 gh pr edit <n> --add-label ci:full            # CI: every job on this pull request
 ```
 
-The KDB-X gates, which hosted CI cannot run, are attested locally with
-`uv run python scripts/dev/kdbx_attestation.py attest`; CI checks the trailer it
-records.
+The KDB-X-only hooks (tagged `# kdbx-only` in `.pre-commit-config.yaml`), which
+hosted CI cannot run, run in your push hooks when you have KDB-X.

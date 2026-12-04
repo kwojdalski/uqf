@@ -92,6 +92,28 @@
     if[not .qetl.declared.callable v;
         'who,"'s ",string[name]," must be ",shape]}
 
+/ Refuse a dictionary of functions that lacks a key, holds a non-function under
+/ one, or holds a lambda of the wrong arity: the one check of a declared set of
+/ methods (a stream job's hooks, a transform's fn, a markout domain). Every
+/ missing key is named at once. q reads the parameter list of a lambda only, so a
+/ projection or composition passes on trust, as in require_callable; a niladic
+/ lambda counts as one parameter.
+/ @param who the message prefix, e.g. "markout_core: a domain"
+/ @param d the dictionary of functions
+/ @param spec a dictionary from each required key to the parameter count it must take
+/ @return d
+/ @throws error naming the missing keys, the key that is not a function, or the key and its parameter count
+/ @eg .qetl.declared.require_methods["x";`f`g!({[a] a};{[a;b] a});`f`g!1 2]  ->  `f`g!({[a] a};{[a;b] a})
+.qetl.declared.require_methods:{[who;d;spec]
+    miss:(key spec) except key d;
+    if[count miss; 'who," is missing ",", " sv string miss];
+    {[who;d;k;n]
+        f:d k;
+        .qetl.declared.require_callable[who;k;f;"a function"];
+        if[.qetl.declared.lambda f;
+            if[n<>got:count (value f) 1; 'who,"'s ",string[k]," takes ",string[got]," parameter(s) - it must take ",string n]]}[who;d]'[key spec;value spec];
+    d}
+
 / The interpreters a `q` term may name (#2747).
 .qetl.declared.q_impls:("kdbx";"peachq")
 

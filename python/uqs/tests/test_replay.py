@@ -254,7 +254,7 @@ def test_named_tables_are_each_their_own_word():
 @pytest.mark.parametrize("bad", ["/data/$(id)", "/data/a;rm -rf x"])
 def test_a_path_a_shell_would_interpret_is_refused(bad):
     """torq.sh builds the start line into a string and `eval`s it."""
-    with pytest.raises(UqsError, match="may contain only letters"):
+    with pytest.raises(UqsError, match="may contain only "):
         replay.replay_flags(Path(bad), Path(HDB), Path(SCHEMA))
 
 

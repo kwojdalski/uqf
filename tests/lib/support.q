@@ -334,8 +334,8 @@
 //   UQF_TEST_FAILURES  every test that did not pass: name, status and why,
 //                      tab-separated; one empty line when all passed. Read by
 //                      scripts/peachq/full_suite.py (PeachQ) and by
-//                      scripts/dev/kdbx_attestation.py, which takes q-tests'
-//                      verdict from the coverage run (#1704).
+//                      scripts/dev/master_coverage.py, which takes master's
+//                      q-unit verdict from the coverage run (#1704).
 // Each is written only when its variable names a file.
 .qt.support.write_outcomes:{[res]
     if[count getenv `UQF_TEST_RESULTS;

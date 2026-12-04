@@ -5,12 +5,12 @@ description: >-
   quant library and ETL framework under src/, the TorQ adapter and overlays
   under scripts/, the uqs CLI and MCP under python/uqs, the frontend, sidecar
   bundles, the vendored lib/), how uqf sits on TorQ, the generated files and
-  their generators, testing and gates (qUnit, pytest, qlinter, git hooks, KDB-X
-  attestation, PeachQ), the repository workflow (a worktree per issue, claim and
-  release, no shims), and debugging a running stack. Anything the framework
-  declares - a job, table, source, transform, reaction or process - starts from
-  `uqs job new`. TRIGGER when: adding a job, feed, backfill, table or pipeline
-  stage; doing development work anywhere in this repository - orienting in an
+  their generators, testing and gates (qUnit, pytest, qlinter, git hooks, PeachQ
+  in CI), the repository workflow (a worktree per issue, claim and release, no
+  shims), and debugging a running stack. Anything the framework declares - a
+  job, table, source, transform, reaction or process - starts from `uqs job
+  new`. TRIGGER when: adding a job, feed, backfill, table or pipeline stage;
+  doing development work anywhere in this repository - orienting in an
   unfamiliar area, changing code in any layer, writing or reviewing q under src/
   or scripts/, running or adding tests, a hook, gate or CI failure, a stale
   generated file, a uqs command, process.csv or process overrides, runtimes,
@@ -114,12 +114,11 @@ Specialist agents (hand work to them where they are the specialist):
   unless asked; `-n 2` at most (several sessions share 11 cores). Before
   pushing: `pre-commit run --from-ref origin/master --to-ref HEAD`, then the
   same with `--hook-stage pre-push`.
-- **W6** KDB-X attestation: `CLAUDE.md` requires
-  `uv run python scripts/dev/kdbx_attestation.py attest` after the **last**
-  rebase of a PR that touches q, a generator or any `.py` (hosted CI has no
-  KDB-X licence), then a push. A rebase invalidates it. When you were delegated
-  a task, attest only if your brief says to; the merge queue
-  (`scripts/dev/ship.sh`) attests otherwise. Never merge unless asked; only PRs
+- **W6** The merge gate is hosted CI's "Repository checks": the q generator
+  checks, the bundle load and the docs' q blocks run there on PeachQ, and the
+  whole q suite on PeachQ when the change reaches it. The KDB-X-only hooks
+  (`# kdbx-only`) run only in your local hooks, so run them when you have KDB-X.
+  `scripts/dev/ship.sh` merges on green. Never merge unless asked; only PRs
   authored by `kwojdalski` merge (`CONTRIBUTING.md`).
 - **W7** When done with an issue: push, open the PR, `/release <n>`, then
   `git worktree remove .claude/worktrees/issue-<n>`.
@@ -139,8 +138,8 @@ Specialist agents (hand work to them where they are the specialist):
   (`demo_deals`). Credentials never go in a file in the tree.
 - **W12** Every filed issue gets a kind label and one rank label (`severity:*`
   for a defect, `priority:*` for an idea) (`CLAUDE.md`).
-- **W13** `UQF_PEACHQ` is refused by `uqs`, pytest and the attestation; if your
-  shell exports it, run with `env -u UQF_PEACHQ`. `QCMD` alone picks the q.
+- **W13** `UQF_PEACHQ` is refused by `uqs` and pytest; if your shell exports it,
+  run with `env -u UQF_PEACHQ`. `QCMD` alone picks the q.
 
 ## Layers (L) - the full rules are `uqf-q-rules.md` L1-L6
 
@@ -286,7 +285,7 @@ declared in `python/uqs/src/uqs/model/kinds.py` (`SCAFFOLD_KINDS`).
    it and commit again. Commit messages follow the repository's attribution
    lines when the session supplies them.
 
-8. **Push and PR** when asked (W3), attest if required (W6), `/release` (W7).
+8. **Push and PR** when asked (W3), CI is the merge gate (W6), `/release` (W7).
 
 --------------------------------------------------------------------------------
 
@@ -366,8 +365,8 @@ Read only when the task needs it; they are not auto-loaded.
   Python package map, the frontend and Airflow provider.
 - **`uqf-testing-and-gates.md`** - KDB-X vs PeachQ, the q runner and suite
   layout, qUnit, pytest markers and options, qlinter and the q-traps gate, every
-  `check.py` gate, every `derive.py` target, the hooks by stage, KDB-X
-  attestation, CI, the `scripts/dev` tools.
+  `check.py` gate, every `derive.py` target, the hooks by stage, the KDB-X-only
+  hooks, CI, the `scripts/dev` tools.
 - **`uqf-q-rules.md`** - the binding rules for q under `src/` and `scripts/` (L,
   J, N, K, G, Q, V), the review checklist for a q diff, and the two-stage gate
   for adding a job. Read before writing or reviewing q.

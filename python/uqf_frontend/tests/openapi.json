@@ -6901,6 +6901,10 @@
             "type": "integer",
             "title": "Rows Published"
           },
+          "rows_fetched": {
+            "type": "integer",
+            "title": "Rows Fetched"
+          },
           "windows_completed": {
             "type": "integer",
             "title": "Windows Completed"
@@ -6970,6 +6974,7 @@
           "range_from",
           "range_to",
           "rows_published",
+          "rows_fetched",
           "windows_completed",
           "reactions_owed",
           "updated_at",

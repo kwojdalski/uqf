@@ -93,6 +93,7 @@ facts:(!) . flip (
     (`CFG_OVERRIDE_LAYER;     .qetl.cfg.override_layer);
     (`CFG_ENV_PREFIX;         .qetl.cfg.env_prefix);
     (`SOURCE_CREDENTIAL_PREFIX; .qetl.source.credential_prefix);
+    (`VERSION_CHARS;          .qetl.job.bounded.version_chars);
     (`FIXTURE_TAG;            .qetl.source.fixture_tag);
     (`REVISION_TAG;           .qetl.job.bounded.runtime.revision_tag);
     / The rows a remote client puts in one chunk: the least an approval's max_rows may be (#2610).

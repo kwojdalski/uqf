@@ -81,7 +81,7 @@
 
 .qt.qpipe.job.hdb_fx_markouts_backfill.test_the_facts_count_executions_horizons_and_the_unpriced:{[t]
     r:.qt.qpipe.job.hdb_fx_markouts_backfill.scored[.qpipe.source.hdb_fx_markouts.fixture[]];
-    .qunit.assertEquals[.qpipe.job.hdb_fx_markouts_backfill.facts r;`executions`horizons`unpriced`config_id!(2;4;0;enlist .qpipe.transform.fx_markout_outputs.config_id);"two executions at four horizons, all priced, under one configuration"];
+    .qunit.assertEquals[.qpipe.job.hdb_fx_markouts_backfill.facts r;`executions`horizons`unpriced`config_id`status_counts!(2;4;0;enlist .qpipe.transform.fx_markout_outputs.config_id;`ok`reconciled`no_rate!12 4 20);"two executions at four horizons, all priced, under one configuration"];
     .qunit.assertEquals[.qpipe.job.hdb_fx_markouts_backfill.facts 0#r;(enlist `span)!enlist "empty window";"and an empty window says so"]};
 
 / --- a run ----------------------------------------------------------------------------------

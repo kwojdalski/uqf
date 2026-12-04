@@ -552,3 +552,11 @@
     .qunit.assertEquals[count r3;3*count r1;"three horizons give three times the rows"];
     .qunit.assertEquals[(cols[r1] except `config_id`time)#h;(cols[r1] except `config_id`time)#r1;"the 5s rows of three horizons are the rows of one horizon, t0 references included"];
     .qunit.assertEquals[count distinct select source_time,fill_id,ref_t0,rate from r3;count distinct select source_time,fill_id,ref_t0,rate from r1;"t0 carries one reference per execution"]};
+
+.qt.qpipe.transform.markout_core.test_a_domain_method_of_the_wrong_arity_is_refused_by_key:{[tc]
+    d:.qt.qpipe.transform.markout_core.domain[];
+    sp:.qpipe.transform.markout_core.fixture_spec;
+    v:.qpipe.transform.markout_core.validate;
+    .qunit.assertThrows[v[;sp];`resolve _ d;"markout_core: a domain is missing resolve";"a domain without resolve"];
+    .qunit.assertThrows[v[;sp];@[d;`convert;:;{[a;b] a}];"markout_core: a domain's convert takes 2 parameter(s) - it must take 3";"convert at the wrong arity"];
+    .qunit.assertThrows[v[;sp];@[d;`validate;:;{[a;b] a}];"markout_core: a domain's validate takes 2 parameter(s) - it must take 1";"an optional method is held to its arity too"]};

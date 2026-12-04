@@ -123,6 +123,20 @@
     "DRIVER=<driver>;<driver-specific settings>";
     "/ `h` is an ODBC handle from .qetl.io.odbc.open. Build the SELECT with every\n/ bound through .qetl.io.odbc.literal - never string concatenation of a raw\n/ value - run it with .qetl.io.odbc.run_sql, and return the declared columns\n/ and types (src/etl/sources/duckdb_deals.q's sql_for and adapt).")];
 
+/ What a transport refuses of a credential's FORM, by transport: a function of the
+/ credential returning "" when it is acceptable, else a few words on what it looks
+/ like (checked by .qetl.source.require_form, in the credential's one reading path).
+/ A transport with no entry accepts anything. The value itself is never quoted.
+/ odbc takes a connection string: an absolute or relative path, or a name that is an
+/ existing file or directory, was meant for transport local (or csv) and reached the
+/ driver as a bad DSN.
+/ @eg .qetl.source.transport_accepts[`odbc] "/data/hdb"  ->  "a filesystem path"
+.qetl.source.transport_accepts:(enlist `odbc)!enlist {[cred]
+    path:$[0=count cred; 0b; ("/"=first cred) or any (2#cred)~/:("./";"~/";"..")];
+    / a connection string has an = in it; a bare name that is on disk is a path
+    on_disk:$[path or "="in cred; 0b; not ()~@[key;hsym `$cred;{[e] ()}]];
+    $[path or on_disk; "a filesystem path"; ""]}
+
 .qetl.source.register_transport[`local;.qetl.source.transport_fields!(
     {[cred] .qetl.source.local_root cred};
     {[h] (::)};
@@ -165,7 +179,8 @@
 / complete_through's default is a source over CLOSED data: complete forever.
 / reference_read's default is no declaration: the source's query owns what it reads.
 / batch_read's default is no declaration: a window is read whole (source_batch_read.q).
+/ read_margin's default is no declaration: a read reaches its window and no further (.qetl.source.read_margin).
 / ready's default has no requirement a window can fail (see READINESS in source_registry.q).
-.qetl.source.optional_declarations:`transport`credential_example`supporting`raw`complete_through`ready`reference_read`batch_read!(.qetl.source.default_transport;"";()!();()!();{[h] 0Wp};{[batch;range_from;range_to] ()};();())
+.qetl.source.optional_declarations:`transport`credential_example`supporting`raw`complete_through`ready`reference_read`batch_read`read_margin!(.qetl.source.default_transport;"";()!();()!();{[h] 0Wp};{[batch;range_from;range_to] ()};();();())
 
 \d .

@@ -90,9 +90,12 @@ it took:
 `qsql_form` says how it was spelt: `qsql` pastes into q and runs; `call` is the
 same as a functional `?[...]`; `tree` is the parse tree, for a query qSQL cannot
 express; `lambda` is the function's text and arguments; a gateway request is
-described rather than rendered. The text is never cut, and the target is a
-process name, never a handle, host, user or password. A query that throws logs
-`query failed` and still throws. With the switch off no query is rendered.
+described rather than rendered. For `tree` and `lambda`, `.qetl.qsql.of_call`
+also returns a replay string, `-9!0x...`, that `value` turns back into the
+call's exact arguments (a table included); the log line carries only the text.
+The text is never cut, and the target is a process name, never a handle, host,
+user or password. A query that throws logs `query failed` and still throws. With
+the switch off no query is rendered.
 
 ### 3. Fix the cause, then re-run the same command
 

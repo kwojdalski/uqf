@@ -339,6 +339,24 @@
     .qetl.refprice.define[`cfg2;`sym`rules!(`BTC;base)];
     .qunit.assertTrue[((.qetl.refprice.def `cfg2)`config_id)<>id;"and the name is part of it: two definitions never share an id"]};
 
+/ The effective variant is recorded as text: -3! cut it at the console width, so a change past the cut-off kept the id.
+/ The default width is set while the ids are made, and the process's put back.
+.qt.qetl.refprice.test_a_variant_changed_past_the_console_width_is_another_config_id:{[t]
+    .qetl.refprice.define[`wide;`sym`rules!(`BTC;.qt.qetl.refprice.switch_rules[])];
+    d:.qetl.refprice.def `wide;
+    id:{.qetl.snapshot.id_of[`refprice;.qetl.refprice.content x]};
+    v:d[`variants] `weekday;
+    full:.qetl.reference.def v;
+    cw:system "c";
+    system "c 25 80";
+    before:id d;
+    same:(-3!full)~-3!@[full;`needs;:;`never`seen`column];
+    .qetl.reference.variants[v]:enlist @[full;`needs;:;`never`seen`column];
+    after:id d;
+    system "c ",.Q.s1[cw 0]," ",.Q.s1 cw 1;
+    .qunit.assertTrue[same;"-3! reads the two variants alike at the default width: they differ only past its cut"];
+    .qunit.assertTrue[after<>before;"the effective variant is digested in full, so the changed one is another id"]};
+
 / ---------------------------------------------------------------- live and backfill
 
 / Run f . args with `market_data` standing in for the mapped table, and put the root back.

@@ -54,7 +54,7 @@ def test_the_cache_ignores_empty_commits_but_invalidates_for_every_tracked_input
         return output.read_text().strip()
 
     previous = key()
-    _git(tmp_path, "commit", "--allow-empty", "-m", "attestation")
+    _git(tmp_path, "commit", "--allow-empty", "-m", "empty")
     assert key() == previous, "a proof commit must reuse the checked tree"
     for file in ("page.md", "source.q", "linked.csv", "workflow.yml"):
         (tmp_path / file).write_text("changed\n")

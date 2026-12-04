@@ -15,6 +15,7 @@ export interface Worker {
   range_to: string;
   cursor: string | null;
   rows_published: number;
+  rows_fetched: number;
   windows_completed: number;
   /** reactions to this run's publications that have not succeeded: a derived dataset is stale (#632) */
   reactions_owed: number;

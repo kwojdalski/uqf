@@ -5,6 +5,7 @@ fake that records every script, as in test_deploy.py.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
@@ -254,3 +255,46 @@ def test_the_cli_prints_json_and_exits_1_only_when_health_fails(monkeypatch):
         assert json.loads(result.output)["health"]["passed"] is healthy
     result = CliRunner().invoke(cli.app, [*args[:-1], "--no-health"])
     assert result.exit_code == 0 and "health    not checked: --no-health" in result.output
+
+
+def test_a_release_file_edited_in_place_is_listed_and_in_the_json(tmp_path):
+    """The files are hashed on the server against the manifest (#3129): this runs
+    the real script over a real release directory."""
+    release = tmp_path / "releases" / NEW
+    release.mkdir(parents=True)
+    texts = {"src/a.q": "a:1\n", "src/b.q": "b:2\n", "deploy.env": "X=1\n"}
+    for name, text in texts.items():
+        (release / name).parent.mkdir(parents=True, exist_ok=True)
+        (release / name).write_text(text)
+    manifest = json.loads(_manifest("a" * 40))
+    manifest["files"] = {n: hashlib.sha256(t.encode()).hexdigest() for n, t in texts.items()}
+    (release / "src" / "b.q").write_text("b:3 / hand edit\n")
+
+    class Local(FakeRemote):
+        def run(self, script: str, timeout: int, stage: str, as_login: bool = False):
+            if "UQS_MANIFEST_EOF" in script:
+                self.scripts.append(script)
+                return subprocess.run(
+                    ["bash", "-c", script], capture_output=True, text=True, check=False
+                )
+            return super().run(script, timeout, stage, as_login)
+
+    cfg = make_config(artifact="", ssh="uqf-server", dest=str(tmp_path), profile="unused")
+    remote = Local(
+        {
+            "lock_owner=": _done(_facts(NEW, [NEW])),
+            f"releases/{NEW}/deploy-report.json": _done(_report(previous=None)),
+            f"releases/{NEW}/RELEASE_MANIFEST.json": _done(json.dumps(manifest)),
+            "uqs deploy verify --profile essential": _verified(True),
+            "stream_health.read": _done("{}\n"),
+        }
+    )
+    s = status.status(cfg, remote)
+    assert s["current"]["modified_files"] == ["src/b.q"]
+    assert "EDITED    1 file(s) of current differ from its manifest:" in status.render(s)
+    assert "src/b.q" in status.render(s)
+    json.dumps(s)
+    clean = json.loads(_manifest("a" * 40))
+    clean["files"] = {"deploy.env": manifest["files"]["deploy.env"]}
+    remote.rules[f"releases/{NEW}/RELEASE_MANIFEST.json"] = _done(json.dumps(clean))
+    assert status.status(cfg, remote)["current"]["modified_files"] == []

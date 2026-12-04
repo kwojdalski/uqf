@@ -892,6 +892,24 @@
     .qunit.assertThrows[{.qetl.source.define[`t;x]};@[d;`reference_read;:;@[rr;`symbols;:;{[x] x}]];"*symbols*";"a symbols lambda takes spec and rows"];
     .qunit.assertThrows[{.qetl.source.define[`t;x]};@[d;`reference_read;:;@[rr;`extra;:;1]];"*extra, which a reference_read does not take*";"an unknown key"]};
 
+/ --- read margin (#3129) ----------------------------------------------------
+
+.qt.qetl.source.test_a_source_declares_how_far_beyond_its_window_a_read_reaches:{[t]
+    .qetl.source.define[`t;.qt.qetl.source.decl2[]];
+    .qunit.assertEquals[.qetl.source.read_margin `t;0D;"a source that declares none reads its window and no more"];
+    .qetl.source.define[`t2;@[.qt.qetl.source.decl2[];`source`read_margin;:;(`t2;{[] 0D00:00:35})]];
+    .qunit.assertEquals[.qetl.source.read_margin `t2;0D00:00:35;"as declared"];
+    .qunit.assertEquals[.qetl.source.read_margin `hdb_eq_markouts;
+        .qetl.source.reference_lookback[`hdb_eq_markouts;.qpipe.transform.eq_markout_outputs.job_spec`max_age;.qpipe.transform.eq_markout_outputs.lookback[]]+.qpipe.transform.markout_core.reach .qpipe.transform.eq_markout_outputs.job_spec;
+        "a markout source's margin is its reference lookback plus the horizon reach"]};
+
+.qt.qetl.source.test_a_malformed_read_margin_is_refused:{[t]
+    d:.qt.qetl.source.decl2[];
+    .qunit.assertThrows[{.qetl.source.define[`t;x]};@[d;`read_margin;:;5];"*read_margin must be a niladic function*";"not a function"];
+    .qunit.assertThrows[{.qetl.source.define[`t;x]};@[d;`read_margin;:;{[a] 0D}];"*read_margin must take no arguments*";"a parameter"];
+    .qetl.source.define[`t3;@[d;`source`read_margin;:;(`t3;{[] -1D})]];
+    .qunit.assertThrows[{.qetl.source.read_margin `t3};();"*finite timespan of zero or more*";"a negative margin is refused when read"]};
+
 .qt.qetl.source.test_reference_read_needs_supporting_inputs:{[t]
     .qunit.assertThrows[{.qetl.source.define[`t;x]};@[.qt.qetl.source.decl[];`reference_read;:;.qt.qetl.source.rr[]];"*no supporting inputs*";"there is no reference to read"]};
 

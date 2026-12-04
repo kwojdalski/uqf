@@ -16,8 +16,8 @@ environment and does not depend on uqs, so it cannot import the first. `--check`
 memory and fails when the committed file differs - the same contract as every
 other derived artefact here (docs/man.q, the contract surface).
 
-KDB-X only, like the contract surface: the ETL tree does not load on PeachQ,
-and a hosted runner has no KDB-X, so the hook runs this locally.
+KDB-X or PeachQ, like the contract surface: the hook runs it locally, and
+CI's hooks job on PeachQ (#3132).
 
 It is derive.py's `q-facts` target; this module exports and renders, and
 derive.py compares or writes:
@@ -103,6 +103,9 @@ FACTS = {
     "CFG_ENV_PREFIX": "a worker-config key's environment variable prefix - .qetl.cfg.env_prefix",
     "SOURCE_CREDENTIAL_PREFIX": (
         "what a source's credential variable starts with - .qetl.source.credential_prefix"
+    ),
+    "VERSION_CHARS": (
+        "the characters a source_version may hold - .qetl.job.bounded.version_chars (#3129)"
     ),
     "FIXTURE_TAG": "what a fixture run's release ends with - .qetl.source.fixture_tag",
     "REVISION_TAG": (

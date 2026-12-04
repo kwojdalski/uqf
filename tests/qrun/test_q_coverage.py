@@ -22,20 +22,17 @@ selects it, with the subset scripts/dev/q_test_impact.py picks for a change:
       on a whole run, write tests/q/coverage_map.txt's content there
       (scripts/dev/master_coverage.py).
 
-What decided it - `subset`, or `all` when the whole suite ran - is written to
-the file UQF_Q_COVERAGE_RAN names, which scripts/dev/kdbx_attestation.py records as
-q-coverage=. UQF_TEST_RESULTS and UQF_TEST_FAILURES pass through to the run, so
-kdbx_attestation.py and master_coverage.py read every test's outcome from it.
+UQF_TEST_RESULTS and UQF_TEST_FAILURES pass through to the run, so
+scripts/dev/master_coverage.py reads every test's outcome from it.
 """
 
 from __future__ import annotations
 
-import os
 from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
-from q_coverage import COVERAGE_RAN_ENV, coverage_args, decide
+from q_coverage import coverage_args, decide
 from qrun_support import QRun, assert_passed, q_env, run_q
 
 REPO = Path(__file__).resolve().parents[2]
@@ -61,5 +58,3 @@ def test_every_function_a_test_should_reach_is_reached(
 
     ran, result = decide(run, subset, whole)
     assert_passed(result, f"{DRIVER} ({ran})")
-    if ran_path := os.environ.get(COVERAGE_RAN_ENV):
-        Path(ran_path).write_text(f"{ran}\n")

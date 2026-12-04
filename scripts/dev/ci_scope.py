@@ -5,7 +5,7 @@ CI is the full, clean run: a Linux checkout with nothing left over, PeachQ as
 its q. "Hooks and static gates" runs every hook over every file on every run.
 The four other groups are expensive and irrelevant to some changes, so a run
 that is not full runs each only when the change reaches what that group checks
-(and a pull request runs only the browser application of them, below), and
+(and a pull request leaves the docs and Python groups to master, below), and
 runs the group COMPLETE - CI never selects single tests (the commit hooks do):
 
 * "Docs links" (`docs`) renders docs/ with Quarto, writing the q API pages
@@ -51,14 +51,16 @@ A skipped group counts as passed for "Repository checks", the one required
 check, only when this said to skip it: a skip with no decision behind it - this
 failed, or the job did not run although this asked for it - fails that check.
 
-A PULL REQUEST RUNS NONE OF THE TEST SUITES (#2167), in the default `lean`
-mode: "Docs links", "PeachQ q tests" and "PeachQ Python tests" are left to
-master and the nightly run (ON_MASTER), whatever the change reaches. Its hooks
-already ran the reached tests at push, and its KDB-X attestation the q gates;
-the suites cost minutes on every pull request and found little those had not.
-What a pull request still runs: the author check, "Hooks and static gates"
-and, for a web/ change, "Browser application". Label it `ci:full` to run
-everything.
+A PULL REQUEST LEAVES TWO SUITES TO MASTER (#2167), in the default `lean`
+mode: "Docs links" and "PeachQ Python tests" are left to master and the
+nightly run (ON_MASTER), whatever the change reaches. Its hooks already ran
+the reached Python tests at push; the suites cost minutes on every pull
+request and found little those had not. "PeachQ q tests" runs on a pull
+request its change reaches (#3132): it is the q suite's merge gate. What a
+pull request runs: the author check, "Hooks and
+static gates" (which run the generator checks, the bundle load and the docs'
+q blocks on PeachQ), "PeachQ q tests" for a change it reaches and, for a web/
+change, "Browser application". Label it `ci:full` to run everything.
 
 The mode is a switch (PR_TESTS_MODES), the repository variable CI_PR_TESTS,
 which the Scope job passes as `--pr-tests`: unset or `lean` is the above, and
@@ -152,8 +154,9 @@ GROUPS = {
     "frontend": "Browser application",
     "python": "PeachQ Python tests",
 }
-#: The groups a pull request leaves to master and the nightly run (#2167).
-ON_MASTER = ("docs", "q", "python")
+#: The groups a pull request leaves to master and the nightly run (#2167) - not
+#: "PeachQ q tests", the q suite's merge gate (#3132).
+ON_MASTER = ("docs", "python")
 #: The repository variable CI_PR_TESTS: what a pull request's test groups do.
 #: An unset variable reaches here as "" and means the first, the default.
 PR_TESTS_MODES = ("lean", "full")

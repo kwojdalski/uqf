@@ -18,7 +18,7 @@ src/etl/generated/plant_schema.json and docs/diagrams/*.svg.
               `regenerate-merged`): after the merge or rebase completes, it runs
               derive.py for each target a recorded path belongs to and leaves
               the result in the working tree, to commit. A target that cannot
-              run here (contract-surface and q-facts need KDB-X, diagrams the
+              run here (contract-surface and q-facts need a q, diagrams the
               pinned d2) is named with the command to run.
   install     registers the driver in this clone's git config. git reads merge
               drivers only from config, never from the tree, so each clone
@@ -28,9 +28,8 @@ src/etl/generated/plant_schema.json and docs/diagrams/*.svg.
 
 Nothing stale reaches master unnoticed: the file the driver kept is checked
 by the gates that always checked it. operational-docs and rendered-diagrams
-run in CI on every file; contract-surface, q-facts and plant-schema are
-KDB-X gates whose scopes take the generated file, so a branch that changed one
-needs them in its attestation (scripts/dev/kdbx_attestation.py).
+run in CI on every file, and so do contract-surface, q-facts and
+plant-schema, on PeachQ (#3132).
 
     python3 scripts/dev/merge_generated.py install
     python3 scripts/dev/merge_generated.py regenerate [--dry-run]

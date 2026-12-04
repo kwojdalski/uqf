@@ -87,12 +87,13 @@ Q_EXPORTER = REPO / "scripts" / "generate" / "export_contract_surface.q"
 BASELINE = REPO / "docs" / "reference" / "surfaces" / "current"
 
 
-def _kdbx() -> tuple[str, dict[str, str]]:
-    """Locate KDB-X, or fail with the reason.
+def _q() -> tuple[str, dict[str, str]]:
+    """Locate the q $QCMD (else q on PATH) names, or fail with the reason.
 
-    No fallback interpreter. This tree targets KDB-X alone, and a surface
-    exported from anything else would be a quietly incomplete contract - the
-    worst kind for this purpose.
+    No fallback interpreter: a q found some other way would be one the tree
+    is not verified on. KDB-X or PeachQ - CI's hooks job checks the surface
+    on PeachQ (#3132), and `--check` compares contracts, so a PeachQ export
+    that missed a name would fail the check rather than pass it.
     """
     from uqs.interpreter import q_interpreter
 
@@ -110,7 +111,7 @@ def _kdbx() -> tuple[str, dict[str, str]]:
 
 def export_q_surface() -> dict[str, Any]:
     """Run the q exporter and parse its JSON."""
-    qbin, env = _kdbx()
+    qbin, env = _q()
     result = subprocess.run(
         [qbin, str(Q_EXPORTER.relative_to(REPO)), "-q"],
         cwd=REPO,

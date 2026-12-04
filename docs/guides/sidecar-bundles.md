@@ -139,9 +139,9 @@ uv run python scripts/dev/bundle_suite.py ../piggybank
 tree there in one q process, the bundle's declarations among the tree's. A
 transform example or declaration is checked when it is defined, so a plant table
 that gained a column a bundle's example lacks fails here, naming the bundle and
-q's message. The `bundle-load` hook runs it, KDB-X only and so in the
-attestation (`scripts/dev/kdbx_attestation.py`), on a change to `src/etl/`, to a
-bundle under `sidecars/` or to the installer.
+q's message. The `bundle-load` hook runs it on a change to `src/etl/`, to a
+bundle under `sidecars/` or to the installer, and CI's hooks job runs it on
+PeachQ for every pull request.
 
 Each bundle is installed into a temporary copy of the checkout, its `test_*.py`
 run with pytest against the installed connectors, its `test_*.q` files are added
@@ -171,10 +171,14 @@ into the ignored `python/uqs/bundle_overrides.csv`; host settings stay in
 `src/etl/installed_bundles.json` records what each bundle installed: its job
 `files`, `tables`, `overrides` and `connectors`. The commit hook refuses staging
 any of them. Reinstalling is idempotent, and an upgrade replaces only the
-bundle's own files. A conflict with the tree or another bundle is refused before
-anything is written. That includes a source or transform the tree already
-registers (q would silently keep one of the two) and a table named like one of
-the TorQ starter pack's own (`quote`, `trade`).
+bundle's own files. It never replaces one that has been edited since: the ledger
+holds each file's sha256 as installed, and a file whose text differs is refused
+(`edited since install: <path>`). Carry the edit into the bundle's folder, or
+replace it deliberately with `--override bundle-edited-files --reason TEXT`. A
+conflict with the tree or another bundle is refused before anything is written.
+That includes a source or transform the tree already registers (q would silently
+keep one of the two) and a table named like one of the TorQ starter pack's own
+(`quote`, `trade`).
 
 ## Bundles a runtime declares
 

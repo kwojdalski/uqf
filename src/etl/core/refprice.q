@@ -76,7 +76,8 @@
 .qetl.refprice.skew:1
 
 / The version of the content a definition's config_id covers: bump it with the rules' meaning.
-.qetl.refprice.version:1
+/ 2: the effective variants are digested in full - at 1 they were cut at the console width, so two variants differing past it shared an id.
+.qetl.refprice.version:2
 
 / The registered definitions: name -> a dictionary, enlisted so the dictionary stays general.
 .qetl.refprice.defs:(`symbol$())!()
@@ -293,9 +294,9 @@
 / @eg (.qetl.refprice.content .qetl.refprice.def .qetl.refprice.demo[])`kind  ->  `refprice
 .qetl.refprice.content:{[d]
     rs:d`rules;
-    / the variants as text: a list of same-keyed dictionaries would be a table
-    eff:{[d;r] $[r[`kind]=`variant; -3!.qetl.reference.def d[`variants] r`rule_id; ""]}[d] each rs;
-    fb:{[d;r] $[r[`rule_id] in key d`fallbacks; -3!.qetl.reference.def d[`fallbacks] r`rule_id; ""]}[d] each rs;
+    / the variants as text, IN FULL (-3! cuts at the console width, so two variants differing past it shared a config_id): a list of same-keyed dictionaries would be a table
+    eff:{[d;r] $[r[`kind]=`variant; .qf.util.full .qetl.reference.def d[`variants] r`rule_id; ""]}[d] each rs;
+    fb:{[d;r] $[r[`rule_id] in key d`fallbacks; .qf.util.full .qetl.reference.def d[`fallbacks] r`rule_id; ""]}[d] each rs;
     pol:(.qetl.reference.policy.def d`policy)`rules;
     `kind`version`name`sym`tz`policy`rules`effective`fallback!(`refprice;.qetl.refprice.version;d`name;d`sym;d`tz;pol;rs;eff;fb)}
 

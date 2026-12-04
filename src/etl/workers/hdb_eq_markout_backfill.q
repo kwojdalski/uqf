@@ -39,14 +39,14 @@
 
 / What a run records about its window.
 / @param batch the transformed rows
-/ @return executions scored, horizons, those whose markout could not be priced (no book, or a close or halt in the way), those refused for being on another clock than the books, and the configuration
+/ @return executions scored, horizons, those whose markout could not be priced (no book, or a close or halt in the way), those refused for being on another clock than the books, and the configuration, and the rows by status
 / @eg .qpipe.job.hdb_eq_markout_backfill.facts[0#.qetl.plant.shape `eq_markout]  ->  (enlist `span)!enlist "empty window"
 .qpipe.job.hdb_eq_markout_backfill.facts:{[batch]
     if[0=count batch; :(enlist `span)!enlist "empty window"];
     tot:batch[`kind]=`total;
-    `executions`horizons`unpriced`clock_mismatch`config_id!(count distinct `venue`fill_id#batch;count distinct batch`horizon;
+    `executions`horizons`unpriced`clock_mismatch`config_id`status_counts!(count distinct `venue`fill_id#batch;count distinct batch`horizon;
         "j"$sum tot & batch[`status]=`unavailable;
-        "j"$sum tot & batch[`status]=`clock_mismatch;distinct batch`config_id)}
+        "j"$sum tot & batch[`status]=`clock_mismatch;distinct batch`config_id;.qpipe.transform.config_markout.status_counts batch)}
 
 \d .
 

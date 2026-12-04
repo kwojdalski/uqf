@@ -40,8 +40,8 @@ arbitrary contract surfaces is an audit, not a generation step, and stays
 A repository build tool, not part of `uqs`: it runs over a checkout (or a
 staged release tree) and needs no runtime configuration, connectivity or
 credentials. Interpreter requirements are each target's own and unchanged -
-q-facts and contract-surface need KDB-X, plant-schema KDB-X or PeachQ,
-diagrams the pinned d2.
+q-facts, contract-surface, plant-schema and compression-config need a q -
+KDB-X or PeachQ, which CI runs them on (#3132) - and diagrams the pinned d2.
 """
 
 from __future__ import annotations
@@ -477,7 +477,7 @@ TARGETS: dict[str, Target] = {
         Target(
             "compression-config",
             "scripts/torqconfig/compressionconfig.csv, TorQ's compression policy, from the "
-            "declared policy (needs KDB-X)",
+            "declared policy (needs KDB-X or PeachQ)",
             _compression_config,
         ),
         Target(
@@ -507,13 +507,14 @@ TARGETS: dict[str, Target] = {
         ),
         Target(
             "contract-surface",
-            "docs/reference/surfaces/current/, this tree's public contract surface (needs KDB-X)",
+            "docs/reference/surfaces/current/, this tree's public contract surface "
+            "(needs KDB-X or PeachQ)",
             _contract_surface,
             _contract_surface_options,
         ),
         Target(
             "q-facts",
-            "the q facts uqs and the Airflow provider read without q (needs KDB-X)",
+            "the q facts uqs and the Airflow provider read without q (needs KDB-X or PeachQ)",
             _q_facts,
         ),
         Target(

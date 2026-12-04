@@ -49,6 +49,10 @@
 /             write does with a row whose row_key is already there, for this
 /             run only, over the worker's declared strategy.
 /             `uqs job backfill --on-conflict` passes it.
+/   -max_read_span  optional: a q timespan (0D12:00:00), the most one window may read - the
+/             window's width plus its source's read_margin (the reference lookback before
+/             it and the horizon reach after it). A run with a window over it is refused
+/             before any window, never clipped. `uqs job backfill --max-read-span` passes it.
 /   -no_lock  optional: run without the worker's instance lock and the HDB write locks, this run only
 /             (see .qetl.io.lift_locks); -lock_reason carries why, hex-encoded.
 /             `uqs job backfill --no-lock [--reason TEXT]` passes both.

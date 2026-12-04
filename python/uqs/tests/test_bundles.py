@@ -185,6 +185,50 @@ def test_a_file_the_bundle_did_not_install_is_a_conflict(bundle: Path, repo: Pat
         bundles.plan(bundles.read_bundle(bundle), repo)
 
 
+def test_a_reinstall_refuses_a_file_edited_since_install_and_the_override_replaces_it(
+    bundle: Path, repo: Path
+) -> None:
+    """The ledger's sha256 is what was installed; text that differs is someone's edit (#3129)."""
+    _install(bundle, repo)
+    edited = repo / STREAM_DIR / "piggy_spread.q"
+    edited.write_text(STREAM + "/ hand edit\n")
+    (bundle / "piggy_spread.q").write_text(STREAM + "/ v1.1\n")
+    with pytest.raises(
+        BundleError, match=r"edited since install: src/etl/streaming/piggy_spread\.q"
+    ):
+        bundles.plan(bundles.read_bundle(bundle), repo)
+    assert edited.read_text().endswith("/ hand edit\n")
+    plan = bundles.plan(bundles.read_bundle(bundle), repo, allow_edited=True)
+    bundles.install(plan, repo)
+    assert edited.read_text().endswith("/ v1.1\n")
+
+
+def test_a_reinstall_of_untouched_files_is_not_an_edit(bundle: Path, repo: Path) -> None:
+    _install(bundle, repo)
+    (bundle / "piggy_spread.q").write_text(STREAM + "/ v1.1\n")
+    _install(bundle, repo)
+    assert (repo / STREAM_DIR / "piggy_spread.q").read_text().endswith("/ v1.1\n")
+
+
+def test_the_cli_refuses_an_edited_file_and_takes_the_override_with_a_reason(
+    bundle: Path, cli_repo: Path, log_text
+) -> None:
+    assert _run(str(bundle), "--yes")[0] == 0
+    edited = cli_repo / STREAM_DIR / "piggy_spread.q"
+    edited.write_text(STREAM + "/ hand edit\n")
+    (bundle / "piggy_spread.q").write_text(STREAM + "/ v1.1\n")
+    code, out = _run(str(bundle), "--yes")
+    assert code == 1
+    assert "edited since install: src/etl/streaming/piggy_spread.q" in log_text()
+    code, out = _run(str(bundle), "--yes", "--override", "bundle-edited-files")
+    assert code != 0 and "needs --reason" in (out + log_text())
+    code, out = _run(
+        str(bundle), "--yes", "--override", "bundle-edited-files", "--reason", "carried upstream"
+    )
+    assert code == 0, out
+    assert edited.read_text().endswith("/ v1.1\n")
+
+
 def test_two_bundles_may_not_ship_one_job(bundle: Path, repo: Path, tmp_path: Path) -> None:
     _install(bundle, repo)
     other = make_bundle(tmp_path / "copycat", name="copycat")

@@ -29,9 +29,9 @@ among them. Declarations and transform examples are checked when they are
 defined, so a plant table that gained a column the bundle's example lacks, or
 a declaration the tree's define machinery now refuses, fails the load, named
 by the bundle and q's own message. No test runs: about a second a bundle, not
-the minutes of a whole suite. The `bundle-load` hook runs it (KDB-X only, so
-in the attestation: scripts/dev/kdbx_attestation.py) on a change to the plant
-tables, the ETL tree, the installer or sidecars/.
+the minutes of a whole suite. The `bundle-load` hook runs it on a change to
+the plant tables, the ETL tree, the installer or sidecars/, on KDB-X or PeachQ:
+CI's hooks job runs it on PeachQ (#3132).
 
 Run through `uv run pytest tests/qrun/test_bundle_suites.py -m release`, a test
 per bundle (#1808). --install-into is how CI's

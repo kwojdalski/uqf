@@ -47,8 +47,6 @@ FULL_ONLY = ("doc-links", "q-docs-peachq")
 def full(monkeypatch):
     monkeypatch.setenv(hf.ENV, "1")
     monkeypatch.delenv(ti.FULL_ENV, raising=False)
-    monkeypatch.delenv(ti.DECIDED_ENV, raising=False)
-    monkeypatch.delenv(ti.COVERAGE_DECIDED_ENV, raising=False)
 
 
 def test_the_test_selectors_read_the_same_variable():
@@ -57,16 +55,9 @@ def test_the_test_selectors_read_the_same_variable():
 
 def test_full_mode_runs_the_whole_q_suite_and_its_whole_coverage(full, tmp_path):
     assert ti.plan(root=tmp_path).files is None
-    assert ti.hook_line(tmp_path).line == "ALL"
+    assert ti.plan(root=tmp_path).line == "ALL"
     assert ti.coverage_hook_line(tmp_path).line == "ALL"
     assert "UQF_HOOKS_FULL=1" in ti.plan(root=tmp_path).why
-
-
-def test_full_mode_overrides_a_decision_handed_over(full, monkeypatch, tmp_path):
-    monkeypatch.setenv(ti.DECIDED_ENV, "-files test_a.q")
-    monkeypatch.setenv(ti.COVERAGE_DECIDED_ENV, "-files test_a.q -modules src/a.q")
-    assert ti.hook_line(tmp_path).files is None
-    assert ti.coverage_hook_line(tmp_path).files is None
 
 
 def test_the_old_q_switch_still_works_alone(monkeypatch, tmp_path):

@@ -18,7 +18,7 @@ It is derive.py's `compression-config` target:
     uv run python scripts/generate/derive.py compression-config           # write
     uv run python scripts/generate/derive.py compression-config --check   # fail if stale
 
-KDB-X only, like q-facts: the ETL tree does not load on PeachQ.
+KDB-X or PeachQ, like q-facts: CI's hooks job runs the check on PeachQ (#3132).
 """
 
 from __future__ import annotations

@@ -15,9 +15,6 @@ from qrun_support import QRun
 #: verdict, so the whole suite runs and decides (#1719).
 SUBSET_UNSURE = 3
 
-#: Where the run says what decided it: `subset` or `all`.
-COVERAGE_RAN_ENV = "UQF_Q_COVERAGE_RAN"
-
 
 def coverage_args(
     files: str | None, modules: str | None, map_path: str | None

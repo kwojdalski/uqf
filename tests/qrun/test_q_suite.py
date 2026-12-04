@@ -9,8 +9,7 @@ q-unit, q-order and q-unit-peachq lanes.
   test_the_q_suite_passes           the q-tests hook's run, on KDB-X. It takes
                                     `--q-files a.q,b.q`: the suites
                                     scripts/dev/q_test_impact.py selects for the
-                                    change, which the hook passes on and
-                                    kdbx_attestation.py records as q-tests=<digest>.
+                                    change, which the hook passes on.
                                     Without it, the whole suite.
   ..._in_reverse_order              the same suites in the opposite order, so a
                                     test that depends on running after another

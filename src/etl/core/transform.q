@@ -185,11 +185,7 @@
     clock:$[`as_of in key decl; decl`as_of; 0b];
     if[not -1h=type clock; 'who,"'s as_of must be a boolean"];
     fn:decl`fn;
-    .qetl.declared.require_callable[who;`fn;fn;"a function"];
-    arity:(count ins)+clock;
-    if[(.qetl.declared.lambda fn) and not arity=count (value fn) 1;
-        'who,"'s fn must take ",string[arity]," argument(s): ",
-         (", " sv string key ins),$[clock;", as_of";""]];
+    .qetl.declared.require_methods[who;decl;enlist[`fn]!enlist (count ins)+clock];
     exs:decl`examples;
     if[0=count exs; 'who," has no examples - a transform with no expected output asserts nothing"];
     .qetl.transform.check_example[name;ins;decl`output;clock] each exs;

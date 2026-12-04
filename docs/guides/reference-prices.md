@@ -92,6 +92,13 @@ A changed definition has a new `config_id`: its history is recomputed by running
 the backfill over the range. Definitions are declared in a q file loaded after
 `src/etl/init.q` in each process that runs the job.
 
+The content behind a `config_id` includes each rule's effective variant, written
+out in full. Before `.qetl.refprice.version` 2 that text was cut at the console
+width, so two definitions whose variants differed only past the cut shared an
+id. Every definition's `config_id` is now a different value from the one
+recorded under version 1: rows already stored keep their old id, and a backfill
+over the range stamps the new one.
+
 A window costs the rows in it - two bisections over the declared sort and an
 indexed read, never a `where` beyond the date - so a backfill's memory follows
 the instants it produces, not the market (`docs/architecture/markout-memory.md`,

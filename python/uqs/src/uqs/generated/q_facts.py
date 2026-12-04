@@ -113,6 +113,7 @@ STATUS_FIELDS: tuple[str, ...] = (
     "range_to",
     "cursor",
     "rows_published",
+    "rows_fetched",
     "windows_completed",
     "reactions_owed",
     "error",
@@ -286,6 +287,9 @@ CFG_ENV_PREFIX: str = "UQF_"
 
 #: what a source's credential variable starts with - .qetl.source.credential_prefix
 SOURCE_CREDENTIAL_PREFIX: str = "UQF_SOURCE_CRED_"
+
+#: the characters a source_version may hold - .qetl.job.bounded.version_chars (#3129)
+VERSION_CHARS: str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789.:-@+"
 
 #: what a fixture run's release ends with - .qetl.source.fixture_tag
 FIXTURE_TAG: str = "~fixture"

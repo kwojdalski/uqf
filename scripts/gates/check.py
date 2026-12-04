@@ -253,7 +253,7 @@ def _doc_references(refs: ModuleType, root: Path) -> int:
 
 def _hook_scopes(scopes: ModuleType, root: Path, args: argparse.Namespace) -> int:
     """No pre-commit scope is dead and no tracked Python is ungated - or, with
-    `--kdbx-only`, the ids of the hooks that need a q."""
+    `--kdbx-only`, the ids of the hooks that need KDB-X."""
     return scopes.run(root, kdbx_only=args.kdbx_only)
 
 

@@ -50,6 +50,7 @@ def _worker_status_out(s: status.WorkerStatus) -> WorkerStatusOut:
         range_to=s.range_to,
         cursor=s.cursor,
         rows_published=s.rows_published,
+        rows_fetched=s.rows_fetched,
         windows_completed=s.windows_completed,
         reactions_owed=s.reactions_owed,
         error=s.error,
