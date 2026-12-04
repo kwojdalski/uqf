@@ -675,6 +675,18 @@
     .qunit.assertThrows[.qt.qf.exec.execution.fill_call;@[.qt.qf.exec.execution.fill_args[];2;:;0D00:01];
         "fill_probability_by: group_cols must be a symbol*";"a timespan is named as a bad group_cols, not a bare 'type"]};
 
+/ #3154: the consistency check read events after as_of. A full fill at 12:30
+/ before a first fill at 13:00 contradicts itself, but as_of is 12:00 and
+/ neither is known yet - the estimate scores both as not-yet, so it must not
+/ throw on them. The same contradiction known at as_of still throws.
+.qt.qf.exec.execution.test_fill_probability_judges_only_events_known_at_as_of:{[t]
+    o:([] sym:`EURUSD`EURUSD; submit_time:2#2026.01.01D11:00:00; observed_until:2#0Np;
+        first_fill_time:2026.01.01D11:00:30 2026.01.01D13:00:00; full_fill_time:0N 2026.01.01D12:30:00p; cancel_time:2#0Np);
+    r:.qf.exec.fill_probability_by[o;0D00:01:00;`symbol$();2026.01.01D12:00:00;::];
+    .qunit.assertEquals[exec fill_probability from r;0.5 0;"future events are not judged: one order filled in a minute, none fully"];
+    .qunit.assertThrows[.qt.qf.exec.execution.fill_call;(o;0D00:01:00;`symbol$();2026.01.01D14:00:00;::);
+        "fill_probability_by: an order has a full_fill_time with no first_fill_time*";"known by as_of, the contradiction is refused"]};
+
 / ---- venue_quality: the abstract scorecard (#338) ---------------------------
 / .
 / The computation is not written yet, so these pin the CONTRACT: every

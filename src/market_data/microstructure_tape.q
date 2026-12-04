@@ -58,6 +58,21 @@
     if[n_bad:sum not $[(type sides) in 5 6 7 8 9h; (sides=1) or sides=-1; (count sides)#0b]; '"require_tape: ",string[n_bad]," trade(s) with a side other than 1 or -1 - signed flow and VPIN would book it to the wrong side"];
     1b}
 
+/ Private: refuse a tape whose trades span more than one sym, for a feature
+/ that pools volume. Adding EURUSD buys to USDJPY sells nets two instruments'
+/ notionals against each other: opposite flow cancelled, and VPIN read 0 for a
+/ tape whose every sym was entirely one-sided (#3154). Select one sym, or call
+/ the feature once per sym.
+/ @param fn_name symbol naming the calling function, for the message
+/ @param tape an event tape table
+/ @throws error naming the caller and the syms when trades span several syms
+/ @private
+.qf.mkt.require_one_sym:{[fn_name;tape]
+    syms:distinct exec sym from tape where action=`trade;
+    if[1<count syms;
+        '(string fn_name),": tape trades ",string[count syms]," syms (",(", " sv string syms),
+         ") - pooled volume nets one instrument against another; select one sym, or call it per sym"]}
+
 / Signed trade flow: the net direction of aggressive volume (ROADMAP #19).
 / .
 / Only `trade` events count - an add or a cancel moves no volume. `side` on
@@ -70,9 +85,11 @@
 / shape contract - a signed size column would make `sum size` meaningless.
 / @param tape an event tape table
 / @return the net signed volume: positive when buyers were the aggressors
+/ @throws error when the tape is malformed, or the trades span more than one sym
 / @eg .qf.mkt.signed_trade_flow[tape]  ->  -500000f
 .qf.mkt.signed_trade_flow:{[tape]
     .qf.mkt.require_tape tape;
+    .qf.mkt.require_one_sym[`signed_trade_flow;tape];
     sum exec side*size from tape where action=`trade}
 
 / Cumulative signed trade flow, one running total per trade event.
@@ -82,9 +99,12 @@
 / with their times, because a cumulative delta indexed against add and
 / cancel rows would repeat values at every non-trade row and invite a
 / reader to treat those repeats as observations.
+/ @param tape an event tape table, one sym
 / @return a table of time and cum_flow, one row per trade event
+/ @throws error when the tape is malformed, or the trades span more than one sym
 .qf.mkt.cumulative_trade_flow:{[tape]
     .qf.mkt.require_tape tape;
+    .qf.mkt.require_one_sym[`cumulative_trade_flow;tape];
     trades:select time, signed:side*size from tape where action=`trade;
     select time, cum_flow:sums signed from trades}
 
@@ -189,10 +209,11 @@
 / @param bucket_volume the volume each bucket holds
 / @return a table of bucket, end_time, buy_volume, sell_volume, imbalance
 /   (the absolute difference) - one row per COMPLETE bucket
-/ @throws error when bucket_volume is not positive
+/ @throws error when bucket_volume is not positive, or the trades span more than one sym
 / @eg .qf.mkt.volume_buckets[tape;1000000f]
 .qf.mkt.volume_buckets:{[tape;bucket_volume]
     .qf.mkt.require_tape tape;
+    .qf.mkt.require_one_sym[`volume_buckets;tape];
     if[not bucket_volume>0;
         '"volume_buckets: bucket_volume must be positive, got ",.Q.s1 bucket_volume];
     trades:select time, side, size from tape where action=`trade;
@@ -253,9 +274,11 @@
 / @param bucket_volume the volume each bucket holds
 / @param n_buckets how many trailing buckets each value averages over
 / @return a table of bucket, end_time and vpin
-/ @throws error when n_buckets is not positive
+/ @throws error when n_buckets is not positive, or the trades span more than one sym
 / @eg .qf.mkt.vpin[tape;1000000f;50]
 .qf.mkt.vpin:{[tape;bucket_volume;n_buckets]
+    .qf.mkt.require_tape tape;
+    .qf.mkt.require_one_sym[`vpin;tape];
     if[not n_buckets>0;
         '"vpin: n_buckets must be positive, got ",.Q.s1 n_buckets];
     buckets:.qf.mkt.volume_buckets[tape;bucket_volume];
@@ -276,6 +299,21 @@
         vpin_series[defined]:(n_buckets msum imb)[defined]%n_buckets*bucket_volume];
     ([] bucket:buckets`bucket; end_time:buckets`end_time; vpin:vpin_series)}
 
+/ Private: the arrival rate of events at the given times, per second over
+/ their span: (n-1)/span. n events over a span hold n-1 inter-arrival gaps,
+/ so the rate is the inverse of the mean gap; n/span counts one event the
+/ span never measured. The ONE rule for a rate over the events' own span -
+/ trade_arrival_rate and the trade_rate volatility measure both call it,
+/ where they had read 1.0 and 1.5 for the same three trades (#3154).
+/ @param times timestamps, ascending
+/ @return events per second, or 0n with fewer than two events or a zero span
+/ @eg .qf.mkt.span_arrival_rate 2026.09.17D10:00:00 2026.09.17D10:00:01 2026.09.17D10:00:02  ->  1f
+/ @private
+.qf.mkt.span_arrival_rate:{[times]
+    if[2>count times; :0n];
+    span:`float$(last[times]-first times)%1000000000;
+    $[span<=0; 0n; (count[times]-1)%span]}
+
 / Trade arrival rate: trades per second over the tape's span (ROADMAP #26).
 / .
 / Only `trade` events count - an add or a cancel is not an arrival in the
@@ -290,10 +328,7 @@
 / @eg .qf.mkt.trade_arrival_rate[tape]  ->  0.2
 .qf.mkt.trade_arrival_rate:{[tape]
     .qf.mkt.require_tape tape;
-    time:exec time from tape where action=`trade;
-    if[2>count time; :0n];
-    span:`float$(last[time]-first time)%1000000000;
-    $[span<=0; 0n; (count[time]-1)%span]}
+    .qf.mkt.span_arrival_rate exec time from tape where action=`trade}
 
 / Trade arrival rate per time bucket and grouping.
 / .
@@ -339,10 +374,12 @@
 / @param tape an event tape table
 / @param q the quantile in (0;1], e.g. 0.9 for the top decile
 / @return the size at that quantile, or 0n when the tape holds no trades
-/ @throws error when the tape is malformed, or q is outside (0;1]
+/ @throws error when the tape is malformed, q is outside (0;1], or the trades
+/   span more than one sym (a quantile of two instruments' clips is neither's)
 / @eg .qf.mkt.large_trade_threshold[tape;0.9]
 .qf.mkt.large_trade_threshold:{[tape;q]
     .qf.mkt.require_tape tape;
+    .qf.mkt.require_one_sym[`large_trade_threshold;tape];
     if[(not q>0) or q>1;
         '"large_trade_threshold: quantile must be in (0;1], got ",string q];
     sizes:asc exec size from tape where action=`trade;
@@ -441,11 +478,13 @@
 / @param tape an event tape table
 / @param threshold the size below which a trade is an odd lot, e.g. 1e6
 / @return (buy volume - sell volume) % total volume over odd lots, 0n with none
-/ @throws error when the tape is malformed, or threshold is not a positive number
+/ @throws error when the tape is malformed, threshold is not a positive number,
+/   or the trades span more than one sym
 / @eg .qf.mkt.odd_lot_imbalance[tape;1e6]
 .qf.mkt.odd_lot_imbalance:{[tape;threshold]
     .qf.mkt.require_odd_lot_threshold[`odd_lot_imbalance;threshold];
     .qf.mkt.require_tape[tape];
+    .qf.mkt.require_one_sym[`odd_lot_imbalance;tape];
     odd:select side, size from tape where action=`trade, size<threshold;
     total:sum odd`size;
     if[0=total; :0n];

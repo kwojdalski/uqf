@@ -106,20 +106,22 @@
     run_id:sums 1,(1_ s)<>(-1_ s);
     .qf.mkt.vol_finish[`tick_run;`float$max count each group run_id]};
 
-/ Trade arrival rate: trades per second over the window. Formula: n / seconds, the seconds being the span from the first
-/ trade to the last, or the `window` the caller states (a window quiet at its ends then counts those seconds).
+/ Trade arrival rate: trades per second over the window. Over the trades' own span (no `window`) it is (n-1) / seconds
+/ from the first trade to the last - .qf.mkt.span_arrival_rate, the rule trade_arrival_rate uses, since n trades hold
+/ n-1 gaps (#3154). Over a `window` the caller states it is n / window seconds: every trade arrived inside that window,
+/ and a window quiet at its ends counts those seconds.
 / @param w trades with time
 / @param p window (a positive timespan; null: the span of the trades themselves)
 / @throws error when window is set and is not a positive timespan
 / @return one float (trades per second), null when the span is not positive
-/ @eg .qf.mkt.vol_trade_rate[([] time:2026.09.17D10:00:00 2026.09.17D10:00:01 2026.09.17D10:00:02;price:100 100 100f);::]  -> 1.5
+/ @eg .qf.mkt.vol_trade_rate[([] time:2026.09.17D10:00:00 2026.09.17D10:00:01 2026.09.17D10:00:02;price:100 100 100f);::]  -> 1f
 .qf.mkt.vol_trade_rate:{[w;p]
     q:.qf.mkt.vol_params[`trade_rate;w;p];
     if[not null q`window; .qf.util.param_span[`vol;`trade_rate;q;`window]];
     if[.qf.mkt.vol_thin[`trade_rate;w]; :0n];
     t:w`time;
-    span:$[null q`window; (last t)-first t; q`window];
-    secs:(`float$span)%1e9;
+    if[null q`window; :.qf.mkt.vol_finish[`trade_rate;.qf.mkt.span_arrival_rate t]];
+    secs:(`float$q`window)%1e9;
     .qf.mkt.vol_finish[`trade_rate;$[secs>0f; (count t)%secs; 0n]]};
 
 / The registry rows of measures 21-27.

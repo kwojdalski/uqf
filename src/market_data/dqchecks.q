@@ -21,13 +21,14 @@
 / at the first. It still throws for genuinely malformed input (a quotes
 / table missing required columns), same as everywhere else.
 / .
-/ Requires microstructure.q (spread_bps, for check_market_data_quality) and
-/ forwards.q (require_depth_quotes) to be loaded first.
+/ Requires book.q (top_sides, for check_market_data_quality) and forwards.q
+/ (require_depth_quotes) to be loaded first.
 
 \d .
 
-/ Per-row market data sanity, built on microstructure.q's own spread_bps
-/ (no re-derivation of top-of-book/mid here) - a negative spread means the
+/ Per-row market data sanity, built on book.q's top_sides (the one top-of-book
+/ rule; the spread and mid of those tops are computed in grade_tops, which
+/ market_data's publish check shares) - a negative spread means the
 / book is crossed (bid strictly above the ask - a locked book, bid = ask,
 / is not - a genuine data error, not just a quality concern; the rule is
 / .qf.mkt.crossed_top's, shared with the backfill gates, #1176), a spread wider than max_spread_bps is flagged

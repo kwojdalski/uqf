@@ -8,14 +8,36 @@
 \d .
 
 / Outright forward rate under simple-interest CIRP: F = S*(1+rd*t)/(1+rf*t)
+/ .
+/ One t serves both currencies, which is right only when they share a day
+/ count. Where they do not - GBPUSD accrues GBP on ACT/365 and USD on ACT/360 -
+/ pass each currency's own year fraction to fwd_simple_dcf instead: one t
+/ mispriced a 1y GBPUSD outright by 8.4 pips (#3154).
 / @param spot spot rate, BASE/QUOTE
 / @param rd domestic (quote currency) decimal annual rate
 / @param rf foreign (base currency) decimal annual rate
-/ @param t year fraction to the forward date
+/ @param t year fraction to the forward date, both currencies
 / @return the outright forward rate
 / @throws error naming fwd_simple when t is negative
 / @eg .qf.px.fwd_simple[1.10;0.05;0.02;1]  -> 1.132353
-.qf.px.fwd_simple:{[spot;rd;rf;t] .qf.util.require_year_fraction[`fwd_simple;t]; spot*.qf.px.growth_simple[rd;t]%.qf.px.growth_simple[rf;t]};
+.qf.px.fwd_simple:{[spot;rd;rf;t] .qf.util.require_year_fraction[`fwd_simple;t]; .qf.px.fwd_simple_dcf[spot;rd;rf;t;t]};
+
+/ Outright forward rate under simple-interest CIRP with a year fraction per
+/ currency: F = S*(1+rd*td)/(1+rf*tf). Each rate accrues on its own
+/ currency's day count to the same value date - td on the quote currency's
+/ (ACT/360 for USD, EUR, JPY), tf on the base currency's (ACT/365 for GBP).
+/ @param spot spot rate, BASE/QUOTE
+/ @param rd domestic (quote currency) decimal annual rate
+/ @param rf foreign (base currency) decimal annual rate
+/ @param td year fraction to the forward date on the quote currency's day count
+/ @param tf year fraction to the forward date on the base currency's day count
+/ @return the outright forward rate
+/ @throws error naming fwd_simple_dcf when td or tf is negative
+/ @eg .qf.px.fwd_simple_dcf[1.27;0.05;0.05;365%360;1]  -> 1.27084
+.qf.px.fwd_simple_dcf:{[spot;rd;rf;td;tf]
+    .qf.util.require_year_fraction[`fwd_simple_dcf;td];
+    .qf.util.require_year_fraction[`fwd_simple_dcf;tf];
+    spot*.qf.px.growth_simple[rd;td]%.qf.px.growth_simple[rf;tf]};
 
 / Outright forward rate under continuous-compounding CIRP: F = S*exp((rd-rf)*t)
 / @param spot spot rate, BASE/QUOTE
@@ -56,9 +78,24 @@
 /   and documenting 0.02 overstated what the function returns)
 .qf.px.implied_foreign_rate:{[spot;fwd;rd;t]
     .qf.util.require_year_fraction[`implied_foreign_rate;t];
-    scaled_spot:spot*.qf.px.growth_simple[rd;t];
+    .qf.px.implied_foreign_rate_dcf[spot;fwd;rd;t;t]};
+
+/ implied_foreign_rate with a year fraction per currency, the inverse of
+/ fwd_simple_dcf: rf = (S*(1+rd*td)/F - 1)/tf.
+/ @param spot spot rate
+/ @param fwd observed outright forward rate
+/ @param rd domestic (quote currency) decimal annual rate
+/ @param td year fraction to the forward date on the quote currency's day count
+/ @param tf year fraction to the forward date on the base currency's day count
+/ @return the implied foreign (base currency) decimal annual rate
+/ @throws error naming implied_foreign_rate_dcf when td or tf is negative
+/ @eg .qf.px.implied_foreign_rate_dcf[1.27;.qf.px.fwd_simple_dcf[1.27;0.05;0.04;365%360;1];0.05;365%360;1]  -> 0.04
+.qf.px.implied_foreign_rate_dcf:{[spot;fwd;rd;td;tf]
+    .qf.util.require_year_fraction[`implied_foreign_rate_dcf;td];
+    .qf.util.require_year_fraction[`implied_foreign_rate_dcf;tf];
+    scaled_spot:spot*.qf.px.growth_simple[rd;td];
     ratio:scaled_spot%fwd;
-    (ratio-1)%t};
+    (ratio-1)%tf};
 
 / Back out the implied domestic (quote currency) rate from an observed
 / outright, given the foreign (base currency) rate - simple CIRP inverse.
@@ -72,8 +109,23 @@
 /   (0.05 to the eye - same rounding residual as implied_foreign_rate)
 .qf.px.implied_domestic_rate:{[spot;fwd;rf;t]
     .qf.util.require_year_fraction[`implied_domestic_rate;t];
-    ratio:(fwd%spot)*.qf.px.growth_simple[rf;t];
-    (ratio-1)%t};
+    .qf.px.implied_domestic_rate_dcf[spot;fwd;rf;t;t]};
+
+/ implied_domestic_rate with a year fraction per currency, the inverse of
+/ fwd_simple_dcf: rd = ((F/S)*(1+rf*tf) - 1)/td.
+/ @param spot spot rate
+/ @param fwd observed outright forward rate
+/ @param rf foreign (base currency) decimal annual rate
+/ @param td year fraction to the forward date on the quote currency's day count
+/ @param tf year fraction to the forward date on the base currency's day count
+/ @return the implied domestic (quote currency) decimal annual rate
+/ @throws error naming implied_domestic_rate_dcf when td or tf is negative
+/ @eg .qf.px.implied_domestic_rate_dcf[1.27;.qf.px.fwd_simple_dcf[1.27;0.05;0.04;365%360;1];0.04;365%360;1]  -> 0.05
+.qf.px.implied_domestic_rate_dcf:{[spot;fwd;rf;td;tf]
+    .qf.util.require_year_fraction[`implied_domestic_rate_dcf;td];
+    .qf.util.require_year_fraction[`implied_domestic_rate_dcf;tf];
+    ratio:(fwd%spot)*.qf.px.growth_simple[rf;tf];
+    (ratio-1)%td};
 
 / Triangulate a cross rate: A/B * B/C = A/C.
 / @param ab_rate rate for A/B
