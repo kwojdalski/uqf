@@ -78,12 +78,17 @@
 / .
 / A sign is accepted only at the start or after an exponent: "F"$"--1" is 1,
 / so the character test alone let a doubled sign through as a number.
+/ .
+/ An infinite result is null too (#3152): "F"$"1e400" is 0w, and an
+/ overflowing field passed downstream as a real value.
 / @param str the text to coerce
-/ @return the float, or 0n when the text is empty, not numeric, or ambiguous
+/ @return the float, or 0n when the text is empty, not numeric, ambiguous, or
+/ overflows to an infinity
 / @eg .qetl.coerce.to_float["1.0842"]  ->  1.0842
 / @eg .qetl.coerce.to_float["1,0842"]  ->  1.0842
 / @eg .qetl.coerce.to_float["1,234"]   ->  0n
 / @eg .qetl.coerce.to_float[""]        ->  0n
+/ @eg .qetl.coerce.to_float["1e400"]   ->  0n
 .qetl.coerce.to_float:{[str]
     trimmed:trim str;
     if[0=count trimmed; :0n];
@@ -98,7 +103,7 @@
     / "F"$ on garbage also gives 0n, so this is belt-and-braces rather than
     / the primary check - but it costs nothing and covers a form the
     / character test admits, e.g. "1.2.3".
-    v}
+    $[0w=abs v; 0n; v]}
 
 / Is every sign in this numeric text at the start, or right after an
 / exponent? "--1", "1-2" and "+-3" are not numbers, though every character is.
@@ -107,12 +112,20 @@
 .qetl.coerce.signs_placed:{[s] s:(),s; i:where s in "+-"; all (i=0) or (s i-1) in "eE"}
 
 / Coerce text to a long, mapping empty to null rather than zero.
+/ .
+/ An infinite result is null too (#3152): "J"$"9223372036854775807" is 0W,
+/ which is the overflow of a field, not a value.
+/ @param str the text to coerce
+/ @return the long, or 0Nj when the text is empty, not numeric, or infinite
+/ @eg .qetl.coerce.to_long["42"]                   ->  42
+/ @eg .qetl.coerce.to_long["9223372036854775807"]  ->  0N
 .qetl.coerce.to_long:{[str]
     trimmed:trim str;
     if[0=count trimmed; :0Nj];
     if[not all trimmed in .qetl.coerce.numeric_chars; :0Nj];
     if[not .qetl.coerce.signs_placed trimmed; :0Nj];
-    "J"$trimmed}
+    j:"J"$trimmed;
+    $[0W=abs j; 0Nj; j]}
 
 / ------------------------------------------------------------- TIMESTAMP
 

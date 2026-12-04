@@ -84,7 +84,8 @@
 / @eg count .qpipe.job.hdb_exec_benchmark_fit_backfill.check[0#.qetl.plant.shape `exec_benchmark_fit]  ->  0
 .qpipe.job.hdb_exec_benchmark_fit_backfill.check:{[batch]
     if[0=count batch; :.qetl.job.bounded.no_failures[]];
-    dry:@[.qetl.job.bounded.runtime.is_dry_run;::;{[e] 0b}];
+    / unprotected (#3152): a mode that cannot be read fails the check, never defaults to a write
+    dry:.qetl.job.bounded.runtime.is_dry_run[];
     r:$[dry; (1b;::); @[{[b] .qpipe.job.hdb_exec_benchmark_fit_backfill.pin distinct b`model_id; .qetl.snapshot.require_pinned distinct b`model_id; (1b;::)};batch;{[e] (0b;e)}]];
     $[first r; .qetl.job.bounded.no_failures[]; ([] check:enlist `snapshot_unpinned; status:enlist `fail; detail:enlist last r)]}
 

@@ -93,8 +93,9 @@
 / Bounded backoff, config-driven. Defaults are deliberately small:
 / this is an in-attempt blip, not a scheduling policy - a worker sitting in
 / backoff for minutes is Airflow's job to time out, not this file's job to
-/ wait through.
+/ wait through. The ceiling is the most configuration may ask for; beyond it is refused (#3152).
 .qetl.job.bounded.runtime.default_policy:`max_attempts`base_delay_ms`max_delay_ms!(3j;250j;8000j)
+.qetl.job.bounded.runtime.policy_ceiling:`max_attempts`max_delay_ms!(100j;600000j)
 
 / Resolve the policy from configuration, falling back to the defaults when a
 / setting is absent; a malformed one is noted in .qetl.cfg.errors (#2654).
@@ -109,6 +110,8 @@
     / under one attempt no fetch ran, and every window read as a transport outage (#2599)
     if[pol[`max_attempts]<1; '"retry: ",.qetl.cfg.env_name[`retry_max_attempts]," must be at least 1, not ",string pol`max_attempts];
     if[any 0>pol`base_delay_ms`max_delay_ms; '"retry: the retry delays must not be negative"];
+    {[pol;c;k] if[pol[k]>c k; '"retry: ",.qetl.cfg.env_name[`$"retry_",string k]," must be at most ",string[c k],", not ",string pol k]}[pol;
+        .qetl.job.bounded.runtime.policy_ceiling] each `max_attempts`max_delay_ms;
     pol}
 
 / Refuse to start on a malformed setting (#2654): the typed getters note a bad value and return
@@ -120,11 +123,9 @@
     .qetl.cfg.reset[]; .qetl.job.bounded.runtime.policy[];
     .qetl.cfg.require_valid[]}
 
-/ Exponential backoff for attempt n (1-based), capped.
+/ Exponential backoff for attempt n (1-based), capped as a float before the cast: a late attempt's raw delay overflows a long.
 / @eg .qetl.job.bounded.runtime.backoff_ms[.qetl.job.bounded.runtime.default_policy;3]  ->  1000
-.qetl.job.bounded.runtime.backoff_ms:{[pol;attempt]
-    raw:"j"$(pol`base_delay_ms)*(2 xexp attempt-1);
-    (pol`max_delay_ms) & raw}
+.qetl.job.bounded.runtime.backoff_ms:{[pol;attempt] "j"$(pol`max_delay_ms)&(pol`base_delay_ms)*2 xexp (attempt-1)}
 
 / Private: wait, in milliseconds. Zero and negative waits do nothing, which
 / is what lets a test set base_delay_ms to 0 and run at full speed rather

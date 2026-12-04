@@ -135,7 +135,7 @@
 .qpipe.transform.config_markout.check_pinned:{[batch]
     if[0=count batch; :.qetl.job.bounded.no_failures[]];
     / a dry run pins nothing and publishes nothing, so there is no result to explain
-    if[@[.qetl.job.bounded.runtime.is_dry_run;::;{[e] 0b}]; :.qetl.job.bounded.no_failures[]];
+    if[.qetl.job.bounded.runtime.is_dry_run[]; :.qetl.job.bounded.no_failures[]];
     r:@[{(1b;.qetl.snapshot.require_pinned x)};batch`config_id;{[e] (0b;e)}];
     $[first r; .qetl.job.bounded.no_failures[]; ([] check:enlist `config_unpinned; status:enlist `fail; detail:enlist last r)]}
 
