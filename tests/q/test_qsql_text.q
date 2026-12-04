@@ -74,9 +74,9 @@
         "exec m:max px from t where px>1.5";"update px:px*2 from t where px<2f";"delete px from t where sym=`GBPUSD");
     r:.qetl.qsql.render each parse each sql;
     .qunit.assertEquals[r[;0];5#`qsql;"select, exec, update and delete are all rendered"];
-    .qunit.assertEquals[r[;1];("select from t where sym=`EURUSD";"exec m:max[px] by s:sym from t where px>1.5";
+    .qunit.assertEquals[r[;1];("select from t where sym=`EURUSD";"select m:max[px] by s:sym from t where px>1.5";
         "exec m:max[px] from t where px>1.5";"update px:px*2 from t where px<2f";"delete px from t where sym=`GBPUSD");
-        "as unparse spells them: max[px] in prefix form, and select-by as exec-by (the same tree, the same result)"];
+        "max[px] in prefix form as unparse spells it; a select-by unparse spells as exec-by is written select, the same tree (#3140)"];
     .qunit.assertEquals[(parse each sql)~'parse each r[;1];11111b;"and parse of the text is the tree, form by form"]};
 
 .qt.qetl.qsql.test_a_functional_call_is_quoted_and_then_read_as_qsql:{[t]
@@ -109,7 +109,7 @@
     tree:.qt.qetl.qsql.wide_select 3000;
     r:.qetl.qsql.render tree;
     .qunit.assertEquals[r 0;`qsql;"3000 columns are still qSQL"];
-    .qunit.assertEquals[(2000<count r 1;"c2999:c2999 from t"~-18#r 1;0<count ss[r 1;".."]);(1b;1b;0b);
+    .qunit.assertEquals[(2000<count r 1;"c2999 from t"~-12#r 1;0<count ss[r 1;".."]);(1b;1b;0b);
         "far past the console's 2000 columns, ending at the last column and the table, with no cut marker"];
     .qunit.assertEquals[tree~parse r 1;1b;"and it parses back to the same tree"]};
 
@@ -141,7 +141,7 @@
 .qt.qetl.qsql.test_arguments_are_resolved_into_the_query:{[t]
     f:{[syms;from_ts;to_ts] select from trade where sym in syms, time>=from_ts, time<to_ts};
     r:.qetl.qsql.of_call[f[`EURUSD`GBPUSD];.qt.qetl.qsql.w];
-    .qunit.assertEquals[r;(`qsql;"select from trade where sym in `EURUSD`GBPUSD,>=[time;2026.10.09D10:00:00.000000000],time<2026.10.09D11:00:00.000000000");
+    .qunit.assertEquals[r;(`qsql;"select from trade where sym in `EURUSD`GBPUSD,time>=2026.10.09D10:00:00.000000000,time<2026.10.09D11:00:00.000000000");
         "the projection's pairs and the call's timestamps appear as values"];
     .qunit.assertEquals[0<count ss[r 1;"syms"],ss[r 1;"from_ts"],ss[r 1;"to_ts"];0b;"and none of the lambda's parameter names"];
     r1:.qetl.qsql.of_call[f[enlist`EURUSD];.qt.qetl.qsql.w];
@@ -161,11 +161,13 @@
     walk:{[x] $[-11h=type x; enlist x; 0h=type x; raze .z.s each x; 99h=type x; .z.s value x; `symbol$()]};
     ((value f) 1) inter walk tree}
 
-.qt.qetl.qsql.test_a_multi_statement_body_is_the_lambda_not_qsql:{[t]
+.qt.qetl.qsql.test_a_multi_statement_body_renders_its_queries_not_the_program:{[t]
     f:{[lo] t:select from trades where x>lo; select from t where y<1};
     r:.qetl.qsql.of_call[f;enlist 5];
-    .qunit.assertEquals[r 0;`lambda;"two statements are not one query to paste (#3029)"];
-    .qunit.assertEquals[r 1;.qetl.qsql.full (f;enlist 5);"so the lambda's text and its arguments, in full - never the \";\"[..] call unparse spells a statement list as"]};
+    .qunit.assertEquals[r 0;`lambda_partial;"two statements are not one query to paste (#3029), and the second reads a local the far side holds"];
+    .qunit.assertEquals[r 1;"select from trades where x>5; select from t where y<1";"so its queries, the argument in, the local kept as written - never the \";\"[..] call unparse spells a statement list as (#3140)"];
+    g:{[a] b:a+1; b*2};
+    .qunit.assertEquals[2#.qetl.qsql.of_call[g;enlist 5];(`lambda;.qetl.qsql.full (g;enlist 5));"a body with no query is the lambda's text and its arguments, in full"]};
 
 .qt.qetl.qsql.test_a_returned_expression_is_rendered_as_that_expression:{[t]
     r:.qetl.qsql.of_call[{[lo] :select from trades where x>lo};enlist 5];
@@ -190,7 +192,7 @@
     .qunit.assertEquals[(r 2) like "-9!0x*";1b;"spelt as the serialized bytes"];
     f:{[lo] x:select from trades where x>lo; select from x where y<1};
     lam:.qetl.qsql.of_call[f;enlist 5];
-    .qunit.assertEquals[(lam 0;value lam 2);(`lambda;enlist 5);"a lambda is replayable too"];
+    .qunit.assertEquals[(lam 0;value lam 2);(`lambda_partial;enlist 5);"a lambda's queries are replayable too"];
     g:.qetl.qsql.of_call[{[s] select from trades where sym in s};enlist `symbol$()];
     .qunit.assertEquals[value g 2;enlist `symbol$();"an empty typed vector keeps its type"];
     .qunit.assertEquals[count .qetl.qsql.of_call[{[a;b] select from t where x>a, y<b};1 2];2;"qSQL needs no replay: its text is the query"]};
@@ -273,3 +275,69 @@
     .qetl.qsql.of_call:keep;
     .qunit.assertEquals[.qt.qetl.qsql.r;([] sym:`EURUSD`GBPUSD);"the rows still come back"];
     .qunit.assertEquals[((first lines)[3])`qsql_form;`error;"and the trace says its rendering failed"]};
+
+/ ---------------------------------------------------------------- #3140: a lambda's queries, folded and tidied
+
+/ The shape most sources send: a read assigned to a local, then post-processing.
+.qt.qetl.qsql.source_read:{[from_ts;to_ts]
+    r:`time xasc select time, venue, sym, bid_prices, ask_prices from `crypto_book
+        where date within `date$(from_ts;to_ts-1), time>=from_ts, time<to_ts;
+    flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r}
+
+.qt.qetl.qsql.test_a_source_read_in_several_statements_renders_its_select_with_the_window_in:{[t]
+    r:.qetl.qsql.of_call[.qt.qetl.qsql.source_read;(2026.09.22D10:00;2026.09.22D11:01)];
+    .qunit.assertEquals[r 0;`lambda_qsql;"the query of a multi-statement body, every name resolved"];
+    .qunit.assertEquals[r 1;"select time,venue,sym,bid_prices,ask_prices from `crypto_book where date within 2026.09.22 2026.09.22,time>=2026.09.22D10:00:00.000000000,time<2026.09.22D11:01:00.000000000";
+        "the cast folded to the dates it means, the bounds as values, the comparison infix, the columns once"];
+    .qunit.assertEquals[0<count ss[r 1;"from_ts"],ss[r 1;"to_ts"];0b;"no parameter name in the text"];
+    .qunit.assertEquals[value r 2;(2026.09.22D10:00;2026.09.22D11:01);"and a replay, since the text is a part of the program"]};
+
+.qt.qetl.qsql.test_folding_evaluates_only_literals_and_pure_primitives:{[t]
+    .qunit.assertEquals[.qetl.qsql.fold parse "x within `date$(2026.09.22D10:00;2026.09.22D11:00-1)";(within;`x;2026.09.22 2026.09.22);"a cast of literals is its value"];
+    .qunit.assertEquals[.qetl.qsql.fold parse "x>y+1";parse "x>y+1";"a column is a name, so nothing around it folds"];
+    .qunit.assertEquals[.qetl.qsql.fold parse "x>count t";parse "x>count t";"count is not a pure primitive here: it could read a table"];
+    p:parse "exec a from t";
+    .qunit.assertEquals[.qetl.qsql.fold p;p;"a column list stays a list of names, not a quoted symbol"]};
+
+.qt.qetl.qsql.test_rendering_a_query_never_calls_the_handle:{[t]
+    `.qt.qetl.qsql.calls set 0;
+    h:{[msg] `.qt.qetl.qsql.calls set 1+.qt.qetl.qsql.calls; ()};
+    was:.qetl.log.queries_enabled;
+    `.qetl.log.queries_enabled set 1b;
+    r:@[{[h] (1b;.qetl.source.ipc[h;.qt.qetl.qsql.source_read;2026.09.22D10:00;2026.09.22D11:01])};h;{[e] (0b;e)}];
+    `.qetl.log.queries_enabled set was;
+    .qunit.assertEquals[first r;1b;"the query was sent and logged"];
+    .qunit.assertEquals[.qt.qetl.qsql.calls;1;"the handle was called once - to send the query; rendering it for the log never touches it"]};
+
+.qt.qetl.qsql.test_exec_is_spelt_exec_inside_an_expression:{[t]
+    r:.qetl.qsql.of_call[{[x] first exec t from select t:max time from `crypto_book};enlist (::)];
+    .qunit.assertEquals[r;(`qsql;"first[exec t from select t:max[time] from `crypto_book]");"exec, not ?[...] - its column list is no longer narrowed to a quoted symbol"]};
+
+.qt.qetl.qsql.test_a_tidy_spelling_is_kept_only_when_it_parses_back:{[t]
+    q:parse "select from t where (a+b)>=c";
+    .qunit.assertEquals[.qetl.qsql.tidy[q;.unparse.unparse q];.unparse.unparse q;"a+b>=c would read a+(b>=c), so >=[a+b;c] stays a call"];
+    .qunit.assertEquals[.qetl.qsql.infix "f[x;>=[a;b];<>[c;d]]";"f[x;a>=b;c<>d]";"every simple comparison call is written infix"]};
+
+/ Every ipc source's real query, captured by a handle that records what would be sent and runs nothing, then rendered.
+.qt.qetl.qsql.captured:()
+
+.qt.qetl.qsql.capture_queries:{[]
+    `.qt.qetl.qsql.captured set ();
+    h:{[msg] `.qt.qetl.qsql.captured set .qt.qetl.qsql.captured,enlist msg; '"captured, not run"};
+    ipc:exec name from (0!.qetl.source.sources) where transport=`ipc;
+    {[h;n] @[{[q;h] q[h;2026.09.22D10:00;2026.09.22D11:00]}[(.qetl.source.sources n)`query];h;{[e] ()}]}[h] each ipc;
+    .qt.qetl.qsql.captured}
+
+.qt.qetl.qsql.test_every_ipc_sources_query_renders_with_its_window_in:{[t]
+    cap:.qt.qetl.qsql.capture_queries[];
+    .qunit.assertTrue[20<count cap;"the tree's ipc sources each sent a query to the recording handle"];
+    / a query that calls a function on the far side ({[a] .qetl.mapped.win.market_events a}) holds no qSQL to render: only those that do count
+    cap:cap where {[m] b:.qetl.qsql.bind[first m;1_m]; 0<count .qetl.qsql.queries @[parse;last .qetl.qsql.body first b;{[e] ()}]} each cap;
+    .qunit.assertTrue[20<count cap;"most of them select, exec, update or delete"];
+    r:{[m] .qetl.qsql.of_call[first m;1_m]} each cap;
+    .qunit.assertTrue[all r[;0] in `qsql`call`lambda_qsql`lambda_partial;"none is left as the lambda's text and its arguments, or a bare tree"];
+    params:{[m] b:.qetl.qsql.bind[first m;1_m]; (value first b) 1} each cap;
+    / the names in the parsed text, not substrings of it: a parameter `ven` is not in `venue`
+    named:{[ps;txt] ps inter @[{.qetl.qsql.names parse x};txt;{[e] `symbol$()}]}'[params;r[;1]];
+    .qunit.assertEquals[distinct raze named;`symbol$();"no text names a parameter of its lambda: every one ran on a value, and the value is in the text"];
+    .qunit.assertTrue[all {[x] @[{parse x;1b};x;{[e] 0b}]} each r[;1] where r[;0] in `qsql`lambda_qsql;"and every fully resolved text parses"]};
