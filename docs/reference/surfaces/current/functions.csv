@@ -829,7 +829,7 @@ qetl.mapped.win,events,function,1,arg
 qetl.mapped.win,market,function,1,arg
 qetl.mapped.win,market_events,function,1,arg
 qetl.mapped.win,methods,value,,
-qetl.mapped.win,pairs,function,4,o parts syms venues
+qetl.mapped.win,pairs,function,5,o parts syms venues clock
 qetl.mapped.win,reduce,function,5,method tau rows t0 t1
 qetl.mapped.win,rows_read,value,,
 qetl.mapped.win,windows,function,1,arg
@@ -1090,7 +1090,7 @@ qetl.reference.policy,select,function,3,name syms times
 qetl.reference.policy,universe,function,1,name
 qetl.reference.policy,week,value,,
 qetl.refprice,cap,value,,
-qetl.refprice,clock,value,,
+qetl.refprice,clock_default,value,,
 qetl.refprice,columns,function,1,name
 qetl.refprice,combine_default,value,,
 qetl.refprice,content,function,1,d
