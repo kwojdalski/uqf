@@ -468,12 +468,11 @@
 / Complete one window: publish rows, record coverage, save the checkpoint -
 / in that order, and all three behind the dry-run gate.
 / .
-/ The ORDER is the requirement, not an implementation detail. Coverage is
-/ staged only after the publication it describes has happened, and the
-/ checkpoint only after coverage, so every possible interruption point leaves
-/ an under-claim rather than an over-claim: a re-run redoes work, which
-/ retry-safe publication tolerates, instead of skipping work the ledger
-/ wrongly believes is done.
+/ The ORDER is the requirement: coverage only after the publication it
+/ describes, the checkpoint only after coverage, so any interruption leaves an
+/ under-claim - a re-run redoes work rather than skipping work not done. A
+/ checkpoint that then fails does not fail the window (#3150): it is covered,
+/ and a re-run plans from coverage - the checkpoint is only a resume hint.
 / @param worker the worker's name
 / @param ds the dataset
 / @param part the partition this worker fills, or ` for none
@@ -481,7 +480,7 @@
 / @param from_ts window start
 / @param to_ts window end, exclusive
 / @param publish a niladic function publishing the window, returning a row count
-/ @return dict of the three effects' outcomes plus the row count
+/ @return dict of the three effects' outcomes, a checkpoint not written as (`failed;`write_checkpoint;error), and the row count
 .qetl.job.bounded.runtime.finish_window:{[worker;ds;part;spec;from_ts;to_ts;publish]
     dry:.qetl.job.bounded.runtime.is_dry_run[];
     seen:count .qetl.io.touched;
@@ -494,8 +493,8 @@
         (ds;part;spec`source_version;from_ts;to_ts;rows;wrote)];
     / written; queryable now, or when the deployment says so (#1094)
     if[`done~first covered; .qetl.coverage.note_written[ds;part;spec`source_version; .qetl.io.defers_ready .qetl.io.for_cfg $[worker in .qetl.job.bounded.defined[]; .qetl.job.bounded.def worker; ()!()]]];
-    checkpointed:.qetl.job.bounded.runtime.commit[dry;`write_checkpoint;.qetl.job.bounded.state.save_checkpoint;
-        (worker;spec;to_ts)];
+    checkpointed:@[.qetl.job.bounded.runtime.commit[dry;`write_checkpoint;.qetl.job.bounded.state.save_checkpoint;];(worker;spec;to_ts);
+        {[w;c;e] .[{.qetl.log.ch.warn[x;y;z]};(`lifecycle;"checkpoint not saved - the window is covered, so a re-run still skips it";`worker`cursor`error!(w;c;e));::]; (`failed;`write_checkpoint;e)}[worker;to_ts]];
     .[{.qetl.log.ch.dbg[`lifecycle;y;(enlist[`worker]!enlist x),z]};(worker;"window finished";
         `range_from`range_to`rows`dry_run!(from_ts;to_ts;rows;dry));::];
     `dry_run`rows_published`published`covered`checkpointed!

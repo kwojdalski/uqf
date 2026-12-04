@@ -371,6 +371,26 @@
     delete from `etl_runs where worker=`rtw;
     .qetl.run.persist[]};
 
+/ #3150: etl_run_meta had no retention, and pruning etl_runs left the pruned
+/ runs' facts behind, so the table every window rewrites only ever grew.
+.qt.qetl.retention.test_pruning_a_run_prunes_its_metadata_with_it:{[t]
+    .qetl.retention.define[`rt_runs_meta;`kind`table`horizon!(`ledger_rows;`etl_runs;30D)];
+    .qetl.run.init_runs[]; .qetl.run.init_meta[];
+    old:first 1?0Ng; new:first 1?0Ng;
+    ins:{[id;a;b] `etl_runs insert (id;`rtm;`p;`h;1i;a;b;`ok;`ds;`v1;a;b;0D;1j;1j;0j;1j)};
+    ins[old;2026.01.01D00:00:00.000000000;2026.01.01D01:00:00.000000000];
+    ins[new;2026.02.25D00:00:00.000000000;2026.02.25D01:00:00.000000000];
+    `etl_run_meta upsert ([] run_id:(old;new); dataset:`ds`ds; range_from:2#2026.01.01D00:00:00.000000000;
+        range_to:2#2026.01.02D00:00:00.000000000; label:`rows`rows; text:("1";"2"); recorded_at:2#.z.p);
+    .qetl.run.persist[];
+    .qetl.retention.run[`rt_runs_meta;.qt.qetl.retention.as_at;enlist[`apply]!enlist 1b];
+    .qetl.run.reload[];
+    .qunit.assertEquals[exec run_id from .qetl.run.meta_table[] where run_id in (old;new);enlist new;
+        "the pruned run's facts are gone, the kept run's stay"];
+    delete from `etl_runs where worker=`rtm;
+    delete from `etl_run_meta where run_id=new;
+    .qetl.run.persist[]};
+
 / #3088 item 20: the same declaration again passes (a reload), another under the name is refused.
 .qt.qetl.retention.test_a_retention_declared_again_passes_only_when_it_is_the_same:{[t]
     d:`kind`horizon!(`uptime_sessions;30D);

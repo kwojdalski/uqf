@@ -16,24 +16,31 @@
 \d .
 
 / The shape of one curve.
-/ @param horizons the horizons, ascending, as timespans or numbers
+/ @param horizons the horizons, strictly ascending, as timespans or numbers; a negative one is before the trade
 / @param curve the markout at each horizon, floats, the same length
-/ @return a dictionary: peak (the move furthest from zero), peak_at (the horizon it occurs at), end (the move at the
-/   last horizon) and retain (end divided by peak: 1 when the move is all still there, 0 when it is all given back,
-/   negative when it overshot to the other side; null when the curve is flat)
-/ @throws error when the curve and the horizons differ in length or there are none, or its last value is null
+/ @return a dictionary: peak (the move furthest from zero after the trade - over the horizons at or after it, so a
+/   pre-trade horizon never sets it), peak_at (the horizon it occurs at), end (the move at the last horizon) and
+/   retain (end divided by peak: 1 when the move is all still there, 0 when it is all given back, negative when it
+/   overshot to the other side; null when the curve is flat)
+/ @throws error when the curve and the horizons differ in length or there are none, the horizons are not strictly
+/   ascending, none is at or after the trade, or the last value is null
 / @eg (.qf.exec.curve_shape[1 5 30;1 2 3f])`retain  ->  1f
 .qf.exec.curve_shape:{[horizons;curve]
     if[(0=count curve) or not (count horizons)=count curve; '"curve_shape: need one value per horizon, and at least one"];
+    if[not all (1_ horizons)>-1_ horizons; '"curve_shape: horizons must be strictly ascending, got ",.Q.s1 horizons];
     if[null last curve; '"curve_shape: the markout at the last horizon is null (unavailable), so the curve has no end to keep a share of its peak at"];
-    i:first where (abs curve)=max abs curve;
+    / the peak is the move AFTER the trade: a pre-trade horizon (negative) is the market before it, not a
+    / move the trade earned or gave back (#3145). The horizons ascend, so those at or after it are a suffix.
+    post:where not horizons<0*horizons;
+    if[0=count post; '"curve_shape: no horizon is at or after the trade, so the curve has no post-trade move to peak at"];
+    i:post first where (abs curve post)=max abs curve post;
     pk:curve i;
     `peak`peak_at`end`retain!(pk;horizons i;last curve;$[0f=pk; 0n; (last curve)%pk])}
 
-/ The name a curve's shape earns under a rule: noise below noise_below, fast_reverting where more than 1 - revert_max of the
-/ peak has been given back, informed or uninformed (by the sign of the end) where at least retain_min of it remains, and
-/ mixed in between.
-/ @param noise_below a curve whose peak is smaller in size than this is noise
+/ The name a curve's shape earns under a rule: noise where no horizon moves more than noise_below (a flat curve - a peak
+/ of zero - is always noise), fast_reverting where more than 1 - revert_max of the peak has been given back, informed or
+/ uninformed (by the sign of the end) where at least retain_min of it remains, and mixed in between.
+/ @param noise_below a curve whose peak is no larger in size than this is noise
 / @param retain_min the share of the peak that must remain at the last horizon to be informed or uninformed
 / @param revert_max a curve that retains less than this of its peak is fast_reverting; at most retain_min
 / @param horizons the horizons, ascending
@@ -44,7 +51,8 @@
 .qf.exec.curve_label:{[noise_below;retain_min;revert_max;horizons;curve]
     if[revert_max>retain_min; '"curve_label: revert_max ",string[revert_max]," exceeds retain_min ",string retain_min];
     s:.qf.exec.curve_shape[horizons;curve];
-    $[(abs s`peak)<noise_below; `noise;
+    / a flat curve has a null retain, which compares below every threshold: noise, not fast_reverting (#3145)
+    $[((abs s`peak)<=noise_below) or null s`retain; `noise;
       (s`retain)<revert_max; `fast_reverting;
       (s`retain)>=retain_min; $[(s`end)>0; `informed; `uninformed];
       `mixed]}

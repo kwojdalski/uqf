@@ -111,45 +111,45 @@ The last column says whether a job publishes it: `prints` is
 benchmark the jobs do not publish (below says why). It is held to
 `.qpipe.transform.exec_benchmark.names` by a test, and the rows to the registry.
 
-  | Benchmark          | Level  | Kind  | Unit  | Jobs         | What it is                                                                                              |
-  | ---                | ---    | ---   | ---   | ---          | ---                                                                                                     |
-  | `prev_trade`       | market | price | price | -            | the last print before the trade, no older than `max_age`                                                |
-  | `mid_at_trade`     | market | price | price | prints fills | the mid of the latest book at or before the trade                                                       |
-  | `session_vwap`     | market | price | price | -            | the VWAP of the trade's session (to date, or the whole session)                                         |
-  | `bucket_vwap`      | market | price | price | -            | the VWAP of the volume bucket the trade falls in                                                        |
-  | `fixing`           | market | price | price | -            | the price at the fixing of the trade's day                                                              |
-  | `next_open`        | market | price | price | -            | the price at the next session's open                                                                    |
-  | `best_venue`       | market | price | price | prints fills | the best price across venues' books at the trade: the lowest ask for a buy, the highest bid for a sell  |
-  | `consolidated_mid` | market | price | price | prints fills | the mid of the best bid and best ask across venues                                                      |
-  | `peer_flow`        | market | price | price | -            | the VWAP of similar public trades (the same side and size bucket) in the window before                  |
-  | `segment_flow`     | market | price | price | -            | the VWAP of public trades of the same flow segment in the window before                                 |
-  | `reversion`        | market | cost  | bps   | prints fills | how far the mid came back, at the horizons 1s, 10s and 1m: the end, or the peak, of the markout curve   |
-  | `spread_capture`   | market | cost  | ratio | prints fills | the effective spread over the quoted one: 1 paid the whole spread, 0 the mid, below 0 better than it    |
-  | `sqrt_impact`      | market | cost  | bps   | -            | the square-root impact model's expected cost: a constant, the volatility and the share of volume        |
-  | `vol_norm_cost`    | market | cost  | sigma | -            | the cost to the mid, over the volatility                                                                |
-  | `pretrade_cost`    | fill   | cost  | bps   | fills        | the cost expected from a model fitted on our own fills: an intercept, the spread and the impact         |
-  | `queue_wait`       | fill   | cost  | ratio | -            | the time a passive fill waited over the time a queue like it is expected to take                        |
-  | `queue_drift`      | fill   | cost  | bps   | fills        | how far the mid moved between a passive order's placement and its fill, against the trader              |
-  | `arrival_mid`      | parent | price | price | fills        | the mid at the parent's start                                                                           |
-  | `decision_price`   | parent | price | price | fills        | the mid at the parent's decision                                                                        |
-  | `arrival_far`      | parent | price | price | fills        | the far touch at the start: the ask for a buy, the bid for a sell                                       |
-  | `arrival_near`     | parent | price | price | fills        | the near touch at the start: the bid for a buy, the ask for a sell                                      |
-  | `arrival_micro`    | parent | price | price | -            | the microprice at the start: the touch weighted by the other side's size                                |
-  | `end_mid`          | parent | price | price | fills        | the mid at the parent's end                                                                             |
-  | `interval_vwap`    | parent | price | price | -            | the market's VWAP over the parent's interval, both ends included                                        |
-  | `interval_median`  | parent | price | price | -            | the median print price over the interval                                                                |
-  | `interval_twap`    | parent | price | price | -            | the time-weighted mid over the interval                                                                 |
-  | `pov_price`        | parent | price | price | -            | the participation-weighted price at the caller's `rate`, a share of the market's volume                 |
-  | `delay_cost`       | parent | cost  | bps   | fills        | the cost of the market moving between the decision and the start                                        |
-  | `is_delay`         | parent | cost  | bps   | -            | the shortfall's delay part: the filled share's move from the decision to the arrival                    |
-  | `is_timing`        | parent | cost  | bps   | -            | the shortfall's timing part: from the arrival to the mid of the fills' moments                          |
-  | `is_impact`        | parent | cost  | bps   | -            | the shortfall's impact part: from the mid of the fills' moments to the price paid                       |
-  | `is_opportunity`   | parent | cost  | bps   | -            | the shortfall's opportunity part: the share never filled, at the end mid                                |
-  | `is_total`         | parent | cost  | bps   | -            | the implementation shortfall: the four parts, which add to it exactly                                   |
-  | `perm_impact`      | parent | cost  | bps   | -            | the permanent impact: the mid a horizon after the end against the arrival                               |
-  | `temp_impact`      | parent | cost  | bps   | -            | the temporary impact: the price paid against the mid a horizon after the end                            |
-  | `missed_fill`      | parent | cost  | bps   | -            | the opportunity cost of the quantity not filled, at the mid after the end                               |
-  | `ac_gap`           | parent | cost  | bps   | -            | the Almgren-Chriss trajectory gap: the realised trajectory against the model's                          |
+  | Benchmark          | Level  | Kind  | Unit  | Jobs         | What it is                                                                                                                                              |
+  | ---                | ---    | ---   | ---   | ---          | ---                                                                                                                                                     |
+  | `prev_trade`       | market | price | price | -            | the last print before the trade, no older than `max_age`                                                                                                |
+  | `mid_at_trade`     | market | price | price | prints fills | the mid of the latest book at or before the trade                                                                                                       |
+  | `session_vwap`     | market | price | price | -            | the VWAP of the trade's session (to date, or the whole session)                                                                                         |
+  | `bucket_vwap`      | market | price | price | -            | the VWAP of the volume bucket the trade falls in                                                                                                        |
+  | `fixing`           | market | price | price | -            | the price at the fixing of the trade's day                                                                                                              |
+  | `next_open`        | market | price | price | -            | the price at the next session's open                                                                                                                    |
+  | `best_venue`       | market | price | price | prints fills | the best price across venues' books at the trade: the lowest ask for a buy, the highest bid for a sell                                                  |
+  | `consolidated_mid` | market | price | price | prints fills | the mid of the best bid and best ask across venues                                                                                                      |
+  | `peer_flow`        | market | price | price | -            | the VWAP of similar public trades (the same side and size bucket) in the window before                                                                  |
+  | `segment_flow`     | market | price | price | -            | the VWAP of public trades of the same flow segment in the window before, each in the segment it had at the trade's time                                 |
+  | `reversion`        | market | cost  | bps   | prints fills | how far the mid came back, at the horizons 1s, 10s and 1m: the end, or the peak, of the markout curve                                                   |
+  | `spread_capture`   | market | cost  | ratio | prints fills | the effective spread over the quoted one: 1 paid the whole spread, 0 the mid, below 0 better than it                                                    |
+  | `sqrt_impact`      | market | cost  | bps   | -            | the square-root impact model's expected cost: a constant, the volatility and the share of volume                                                        |
+  | `vol_norm_cost`    | market | cost  | sigma | -            | the cost to the mid, over the volatility                                                                                                                |
+  | `pretrade_cost`    | fill   | cost  | bps   | fills        | the cost expected from a model fitted on our own fills: an intercept, the spread and the impact                                                         |
+  | `queue_wait`       | fill   | cost  | ratio | -            | the time a passive fill waited over the time a queue like it is expected to take                                                                        |
+  | `queue_drift`      | fill   | cost  | bps   | fills        | how far the mid moved between a passive order's placement and its fill, against the trader                                                              |
+  | `arrival_mid`      | parent | price | price | fills        | the mid at the parent's start                                                                                                                           |
+  | `decision_price`   | parent | price | price | fills        | the mid at the parent's decision                                                                                                                        |
+  | `arrival_far`      | parent | price | price | fills        | the far touch at the start: the ask for a buy, the bid for a sell                                                                                       |
+  | `arrival_near`     | parent | price | price | fills        | the near touch at the start: the bid for a buy, the ask for a sell                                                                                      |
+  | `arrival_micro`    | parent | price | price | -            | the microprice at the start: the touch weighted by the other side's size                                                                                |
+  | `end_mid`          | parent | price | price | fills        | the mid at the parent's end                                                                                                                             |
+  | `interval_vwap`    | parent | price | price | -            | the market's VWAP over the parent's interval, both ends included                                                                                        |
+  | `interval_median`  | parent | price | price | -            | the median print price over the interval                                                                                                                |
+  | `interval_twap`    | parent | price | price | -            | the time-weighted mid over the interval                                                                                                                 |
+  | `pov_price`        | parent | price | price | -            | the participation-weighted price at the caller's `rate`, a share of the market's volume                                                                 |
+  | `delay_cost`       | parent | cost  | bps   | fills        | the cost of the market moving between the decision and the start                                                                                        |
+  | `is_delay`         | parent | cost  | bps   | -            | the shortfall's delay part: the filled share's move from the decision to the arrival                                                                    |
+  | `is_timing`        | parent | cost  | bps   | -            | the shortfall's timing part: from the arrival to the mid of the fills' moments                                                                          |
+  | `is_impact`        | parent | cost  | bps   | -            | the shortfall's impact part: from the mid of the fills' moments to the price paid                                                                       |
+  | `is_opportunity`   | parent | cost  | bps   | -            | the shortfall's opportunity part: the share never filled, at the end mid                                                                                |
+  | `is_total`         | parent | cost  | bps   | -            | the implementation shortfall: the four parts, which add to it exactly                                                                                   |
+  | `perm_impact`      | parent | cost  | bps   | -            | the permanent impact: the mid a horizon after the end against the arrival                                                                               |
+  | `temp_impact`      | parent | cost  | bps   | -            | the temporary impact: the price paid against the mid a horizon after the end                                                                            |
+  | `missed_fill`      | parent | cost  | bps   | -            | the opportunity cost of the quantity not filled, at the mid after the end                                                                               |
+  | `ac_gap`           | parent | cost  | bps   | -            | the Almgren-Chriss trajectory gap: the realised trajectory against the model's                                                                          |
 
 ## The jobs
 
