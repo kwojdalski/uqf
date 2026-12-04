@@ -468,6 +468,17 @@
     e:.qunit.assertThrows[.qetl.job.bounded.state.durable_get;p;"durable_get: *";"no silent empty ledger"];
     .qunit.assertTrue[e like "*and so is its .bak*";"and it says the fallback failed too"]};
 
+/ #3150: for a file whose writes also withdraw, the .bak is not a safe
+/ fallback - durable_get_exact reads the newest generation or refuses.
+.qt.qetl.job.bounded.state.test_durable_get_exact_never_reads_the_bak:{[t]
+    p:.qt.qetl.job.bounded.state.durable_path["dur_exact"];
+    .qetl.job.bounded.state.durable_set[p;([] a:enlist 1)];
+    .qetl.job.bounded.state.durable_set[p;([] a:1 2)];
+    .qunit.assertEquals[.qetl.job.bounded.state.durable_get_exact["who";p];([] a:1 2);"the newest generation, when it reads"];
+    system"printf 'garbage' > ",p;
+    .qunit.assertThrows[.qetl.job.bounded.state.durable_get_exact["who";];p;"who: unreadable, and its .bak is not used*";
+        "an unreadable file is refused, not replaced by the generation before"]};
+
 .qt.qetl.job.bounded.state.test_durable_lines_keeps_text_and_the_previous_generation:{[t]
     p:.qt.qetl.job.bounded.state.durable_path["dur_lines"];
     .qetl.job.bounded.state.durable_remove p;
