@@ -545,15 +545,10 @@
 
 / Write `v` to `path` so that a crash at any moment leaves a readable file.
 / .
-/ `set` straight onto the ledger truncated it first, so a process killed
-/ mid-write left a file that `get` refuses with 'parse - and every worker then
-/ failed at init until someone repaired it by hand. Here the new value is
-/ written beside it, the current file is kept as `<path>.bak` (a hard link:
-/ the previous generation, at no copying cost), and a rename puts the new one
-/ in place. A rename replaces atomically, so `path` is always the old file or
-/ the new one, never half of either.
-/ .
-/ Call under the ledger's lock, as the writers already do.
+/ `set` straight onto a ledger truncated it first, so a kill mid-write left a
+/ file `get` refuses with 'parse. Here the new value is written beside it, the
+/ current file is kept as `<path>.bak` (a hard link), and an atomic rename puts
+/ the new one in place. Call under the ledger's lock, as the writers do.
 / @param path the file, as a string
 / @param v the value to write
 / @return path
@@ -569,9 +564,8 @@
 / @eg .qetl.job.bounded.state.durable_lines["/tmp/durable_lines_eg";enlist "{}"]
 .qetl.job.bounded.state.durable_lines:{[path;lines] .qetl.job.bounded.state.durable_replace[path;{[lines;tmp] (hsym `$tmp) 0: lines}[lines]]}
 
-/ Private: write through `write[tmp]` beside `path`, keep the current file as
-/ `<path>.bak`, then rename the new one into place - durable_set's protocol,
-/ whatever the file format.
+/ Private: durable_set's protocol, whatever the format: write through
+/ `write[tmp]`, keep the current file as `<path>.bak`, rename the new one in.
 / @private
 .qetl.job.bounded.state.durable_replace:{[path;write]
     tmp:path,".tmp";
@@ -583,35 +577,40 @@
     system bak,"mv -f ",w[tmp]," ",w path;
     path}
 
-/ Delete a durably written file AND its previous generation.
-/ .
-/ Removing only `path` is not a reset: the next write finds no file, so it
-/ does not refresh `.bak`, and if that write is then lost the reader falls
-/ back to the generation from before the reset.
+/ Delete a durably written file AND its previous generation: removing only
+/ `path` left a .bak from before the reset for a reader to fall back to.
 / @param path the file, as a string
 / @return path
 / @eg .qetl.job.bounded.state.durable_remove "/tmp/durable_remove_eg"
 .qetl.job.bounded.state.durable_remove:{[path] {if[not ()~key f:hsym `$x; hdel f]} each path,/:("";".bak";".tmp"); path}
 
-/ Read a file durable_set wrote, falling back to the previous generation.
-/ .
-/ A file that will not parse - a crash on a filesystem that did not honour
-/ the rename, a disk that filled, a hand edit - is replaced by `<path>.bak`,
-/ with a warning, rather than stopping every reader. The fallback loses at most
-/ the last write, and for a ledger of claims that is an under-claim: the window
-/ is simply done again. Neither readable is refused, naming both.
+/ Read a file durable_set wrote, falling back to the previous generation. A
+/ file that will not parse - a disk that filled, a hand edit - is replaced
+/ by `<path>.bak`, with a warning, losing at most the last write. Safe only for
+/ a file whose writes only add: a lost write that WITHDREW a claim would come
+/ back as true, so the coverage ledger uses durable_get_exact (#3150).
 / @param path the file, as a string
 / @return the value
 / @throws error when neither the file nor its .bak can be read
 / @eg .qetl.job.bounded.state.durable_get "/tmp/durable_eg"
 .qetl.job.bounded.state.durable_get:{[path] .qetl.job.bounded.state.durable_read["durable_get";path;{get hsym `$x}]}
 
+/ Read a file durable_set wrote - its newest generation only, never the .bak,
+/ which may hold a claim withdrawn since (#3150). Refusing stops readers until
+/ an operator restores the file: the price of never reporting it as covered.
+/ @param who the caller, prefixed to the refusal
+/ @param path the file, as a string
+/ @return the value read from `path`
+/ @throws error when `path` cannot be read, naming the .bak without reading it
+/ @eg .qetl.job.bounded.state.durable_get_exact["eg";"/tmp/durable_eg"]
+.qetl.job.bounded.state.durable_get_exact:{[who;path]
+    r:@[{(1b;get hsym `$x)};path;{(0b;x)}];
+    if[first r; :last r];
+    'who,": unreadable, and its .bak is not used as it may hold a withdrawn claim - restore ",path," (",(last r),")"}
+
 / durable_get for any format: `reader[path]` reads one generation, and throws
-/ when it cannot - a reader that returns a default instead hides exactly the
-/ crash this exists to survive.
-/ .
-/ Callers check for an absent `path` first and decide what "no file" means;
-/ here a missing file is just one more unreadable one.
+/ when it cannot (a default would hide the crash this exists to survive).
+/ Callers check for an absent `path` first; here it is one more unreadable.
 / @param who the caller, prefixed to the refusal
 / @param path the file, as a string
 / @param reader [path] -> the value, throwing when the file is not readable
