@@ -109,16 +109,84 @@
     latest:0!select last segment by segment_key from keyed;
     (latest`segment_key)!latest`segment};
 
+/ Private: every (judged trade; tape trade in its window) pair - the tape trades of the same sym at times in
+/ [time - window, time) - found by one binary search per judged trade on its sym's sorted times.
+/ @param tape the usable tape, sorted `sym`time xasc
+/ @param t the judged trades (time sym)
+/ @param judged the rows of t to pair
+/ @param window a positive timespan
+/ @return a list of two aligned long vectors: the judged row of t, the tape row
+/ @private
+.qf.exec.bench_window_pairs:{[tape;t;judged;window]
+    tg:group tape`sym;
+    pair_q:();
+    pair_j:();
+    jsyms:distinct t[`sym] judged;
+    k:0;
+    do[count jsyms;
+        s:jsyms k;
+        qi:judged where s=t[`sym] judged;
+        rows:$[s in key tg; tg s; `long$()];
+        if[count rows;
+            tt:tape[`time] rows;
+            hi:tt bin (t[`time] qi)-1;
+            lo:tt bin ((t[`time] qi)-window)-1;
+            cnt:0|hi-lo;
+            pair_q,:raze cnt#'qi;
+            pair_j,:raze rows lo+1+til each cnt];
+        k+:1];
+    ("j"$pair_q;"j"$pair_j)};
+
+/ Private: the VWAP and the number of the peers of the same segment before each judged trade, each peer's segment
+/ read AS IT WAS KNOWN AT THE JUDGED TRADE'S TIME (#3145): the latest segment row for the peer at or before that
+/ instant. A segment is assigned from a trade's post-trade markout curve, so a row stamped after the judged trade -
+/ or a later re-segmentation - is information the trade could not have been judged against, and is not used.
+/ @param tape the public trades (time sym venue price size fill_id)
+/ @param segments the flow-segment rows (time venue fill_id segment)
+/ @param t the judged trades (time sym)
+/ @param t_segment the segment of each judged trade, a long, null for none
+/ @param window a positive timespan: peers at times in [time - window, time)
+/ @return a table vwap, peers aligned to t; vwap is null with no peer
+/ @private
+.qf.exec.bench_segment_peers:{[tape;segments;t;t_segment;window]
+    n:count t;
+    vwap:n#0n;
+    peers:n#0;
+    usable:((not null tape`time) and (not null tape`price)) and (not null tape`size) and (`float$tape`size)>0f;
+    tape:tape where usable;
+    judged:where not null t_segment;
+    if[(0=count tape) or 0=count judged; :([] vwap:vwap; peers:peers)];
+    tape:`sym`time xasc tape;
+    pair_q:first pairs:.qf.exec.bench_window_pairs[tape;t;judged;window];
+    pair_j:last pairs;
+    if[0=count pair_q; :([] vwap:vwap; peers:peers)];
+    / each peer's segment as of its judged trade's time: the shared as-of rule, no tolerance
+    seg_refs:([] segment_key:.qf.exec.bench_group_key (segments`venue;segments`fill_id); time:segments`time; segment:segments`segment);
+    probe:([] segment_key:.qf.exec.bench_group_key (tape[`venue] pair_j;tape[`fill_id] pair_j); time:t[`time] pair_q);
+    known:.qf.mkt.lookup[seg_refs;probe;`keys`ref_time`event_time`attach`tolerance!(enlist `segment_key;`time;`time;enlist[`segment]!enlist `segment;0Nn)];
+    same:where (`ok=known`status) and (known`segment)=t_segment pair_q;
+    if[0=count same; :([] vwap:vwap; peers:peers)];
+    hit_j:pair_j same;
+    agg:0!select notional:sum px*sz, volume:sum sz, peers:count i by judged_row from ([] judged_row:pair_q same; px:`float$tape[`price] hit_j; sz:`float$tape[`size] hit_j);
+    qs:exec judged_row from agg;
+    vwap[qs]:exec notional%volume from agg;
+    peers[qs]:exec peers from agg;
+    ([] vwap:vwap; peers:peers)};
+
 / The same-flow-segment benchmark: the VWAP of the public trades of the same flow segment - the segment the flow
 / segmentation (#3014) assigned the trade, the same instrument - in the window before it. How flow of the same
-/ kind (informed, noise, fast-reverting, ...) was paying just ahead. A trade or a peer without a segment row is left
-/ out, and no segment rows at all is a null for every trade: the segments are an input that may not exist yet.
+/ kind (informed, noise, fast-reverting, ...) was paying just ahead. NO LOOK-AHEAD (#3145): a peer counts in the
+/ segment it had AS OF THE JUDGED TRADE'S TIME - the latest segment row for it stamped at or before that instant - so
+/ a peer segmented only afterwards, or re-segmented later, does not change the benchmark of a trade already past.
+/ The judged trade's own segment is the label being evaluated, and is its latest row. A trade or a peer without a
+/ segment row is left out, and no segment rows at all is a null for every trade: the segments are an input that may
+/ not exist yet.
 / @param t the trades judged: with fill_id, the id the segment rows carry
 / @param m the market: needs trades (time sym venue price size fill_id) and segments (time sym venue fill_id segment)
 / @param p window (how far back the peers reach, default 5 minutes); min_peers (the fewest peers, default 3)
 / @return the VWAP of the same segment's recent trades per trade, null with no segments or too few peers
 / @throws error when window is not positive or min_peers is below 1, or for a bad t, m or param
-/ @eg .qf.exec.bench_segment_flow[([] time:enlist 2026.09.17D10:00:10.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1; size:enlist 1e6; side:enlist 1; fill_id:enlist `t4);`trades`segments!(([] time:2026.09.17D10:00:01.000000000 2026.09.17D10:00:02.000000000 2026.09.17D10:00:03.000000000; sym:3#`EURUSD; venue:3#`a; price:1.0 2.0 9.0; size:3#1e6; fill_id:`t1`t2`t3);([] time:4#2026.09.17D11:00:00.000000000; sym:4#`EURUSD; venue:4#`a; fill_id:`t1`t2`t3`t4; segment:1 1 2 1));`min_peers`window!(2;0D00:01)]  -> ,1.5
+/ @eg .qf.exec.bench_segment_flow[([] time:enlist 2026.09.17D10:00:10.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1; size:enlist 1e6; side:enlist 1; fill_id:enlist `t4);`trades`segments!(([] time:2026.09.17D10:00:01.000000000 2026.09.17D10:00:02.000000000 2026.09.17D10:00:03.000000000; sym:3#`EURUSD; venue:3#`a; price:1.0 2.0 9.0; size:3#1e6; fill_id:`t1`t2`t3);([] time:2026.09.17D10:00:05.000000000 2026.09.17D10:00:05.000000000 2026.09.17D10:00:05.000000000 2026.09.17D10:00:20.000000000; sym:4#`EURUSD; venue:4#`a; fill_id:`t1`t2`t3`t4; segment:1 1 2 1));`min_peers`window!(2;0D00:01)]  -> ,1.5
 .qf.exec.bench_segment_flow:{[t;m;p]
     q:.qf.exec.bench_params[`segment_flow;t;m;p];
     window:.qf.util.param_span[`bench;`segment_flow;q;`window];
@@ -127,12 +195,8 @@
     segments:.qf.exec.bench_input[m;`segments];
     if[(0=count tape) or 0=count segments; :.qf.exec.bench_finish[`segment_flow;t;.qf.exec.bench_null t]];
     by_id:.qf.exec.bench_segment_map segments;
-    tape_segment:.qf.exec.bench_lookup[key by_id;value by_id;.qf.exec.bench_group_key (tape`venue;tape`fill_id)];
     t_segment:.qf.exec.bench_lookup[key by_id;value by_id;.qf.exec.bench_group_key (t`venue;t`fill_id)];
-    tape:tape where not null tape_segment;
-    tape_key:.qf.exec.bench_group_key (tape`sym;tape_segment where not null tape_segment);
-    t_key:.qf.exec.bench_group_key (t`sym;t_segment);
-    peers:.qf.exec.bench_peer_vwap[tape_key;tape;t_key;t`time;window];
+    peers:.qf.exec.bench_segment_peers[tape;segments;t;t_segment;window];
     .qf.exec.bench_finish[`segment_flow;t;?[((peers`peers)>=min_peers) and not null t_segment;peers`vwap;0n]]};
 
 \d .

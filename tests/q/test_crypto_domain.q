@@ -103,12 +103,14 @@
     .qunit.assertEquals[r;.qt.qpipe.transform.crypto_markout.score[1;0.00005;`BTC];
         "fee amount and currency come from the same selected delivery"]};
 
-.qt.qpipe.transform.crypto_markout.test_an_excluded_later_delivery_cannot_replace_the_fee:{[t]
+.qt.qpipe.transform.crypto_markout.test_an_excluded_later_delivery_excludes_the_fill_and_its_fee:{[t]
     good:.qt.qpipe.transform.crypto_markout.fill[1;3.1;`USDT];
     bad:update price:0f, fee:99f from good;
     r:.qpipe.transform.crypto_markout.score[.qt.qpipe.transform.crypto_markout.spec[];good,bad;.qt.qpipe.transform.crypto_markout.books[]];
-    .qunit.assertEquals[r;.qt.qpipe.transform.crypto_markout.score[1;3.1;`USDT];
-        "the core excludes the bad price, so the valid fill's fee still applies"]};
+    / the last delivery decides (#3143): the venue replaced the fill with one the core refuses, so nothing is scored
+    .qunit.assertEquals[count r;0;"the replaced delivery and its fee are not scored"];
+    .qunit.assertEquals[count .qpipe.transform.crypto_markout.score[.qt.qpipe.transform.crypto_markout.spec[];bad,good;.qt.qpipe.transform.crypto_markout.books[]];count .qt.qpipe.transform.crypto_markout.score[1;3.1;`USDT];
+        "a refused delivery replaced by a good one is scored"]};
 
 .qt.qpipe.transform.crypto_markout.test_fee_corrections_are_scoped_by_venue_and_fill_id:{[t]
     old:.qt.qpipe.transform.crypto_markout.fill[1;15.5;`USDT];

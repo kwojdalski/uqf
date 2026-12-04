@@ -208,18 +208,17 @@
 / know about, which is exactly why it is declared and filtered on rather than
 / tolerated.
 / .
-/ With #60 closed this is no longer a guard against an unknown canonical
-/ shape; it is a drift guard. The shape is decided (see the header), and this
-/ catches a ledger some other process built to a different one.
-/ .
-/ Call it from a worker's init when attaching to a ledger this process did
-/ not create - .qetl.job.bounded.init does, via attach. NOT called from init_ledger: a
-/ table this file just built trivially matches, so checking there would only
-/ ever confirm itself.
+/ A drift guard: it catches a ledger some other process built to another
+/ shape. Every read of the file applies it (read_disk); NOT init_ledger, whose
+/ table trivially matches.
 / @return 1b when the live shape matches
 / @throws error naming the difference, and what it would silently do
-.qetl.coverage.require_schema:{[]
-    live:exec c from 0!meta .qetl.coverage.ledger[];
+.qetl.coverage.require_schema:{[] .qetl.coverage.require_shape .qetl.coverage.ledger[]}
+
+/ Private: require_schema over any ledger table, as read_disk needs (#3150).
+/ @private
+.qetl.coverage.require_shape:{[t]
+    live:exec c from 0!meta t;
     missing:.qetl.coverage.schema where not .qetl.coverage.schema in live;
     extra:live where not live in .qetl.coverage.schema;
     / short: q truncates a thrown string at 255 bytes
@@ -237,7 +236,7 @@
          " - an extra column that distinguishes rows makes reads aggregate across it and report a gap-ridden range as complete"];
     / The same names with another type pass a names check and fail later, in
     / a timestamp comparison or a guid match far from here (#1101).
-    .qetl.job.bounded.state.require_types[`etl_coverage;.qetl.coverage.ledger[];.qetl.coverage.empty_ledger[]];
+    .qetl.job.bounded.state.require_types[`etl_coverage;t;.qetl.coverage.empty_ledger[]];
     1b}
 
 / -------------------------------------------------------------- INTERVALS
@@ -304,22 +303,29 @@
 / @return the ledger table name
 / @eg .qetl.coverage.reload[]
 .qetl.coverage.reload:{[]
-    p:hsym `$.qetl.coverage.ledger_path[];
-    if[()~key p; :.qetl.coverage.init_ledger[]];
-    `etl_coverage set .qetl.job.bounded.state.durable_get .qetl.coverage.ledger_path[];
-    .qetl.coverage.require_schema[];
+    if[()~key hsym `$.qetl.coverage.ledger_path[]; :.qetl.coverage.init_ledger[]];
+    `etl_coverage set .qetl.coverage.read_disk[];
     `etl_coverage}
+
+/ The persisted ledger, as every reader of the file reads it (#3150): the
+/ newest generation only, as its .bak may hold a claim withdrawn since, and held
+/ to require_schema's shape, as an extra column would aggregate a gap away.
+/ @return the ledger; empty, in its shape, when there is no file
+/ @throws error when the file is unreadable or not the ledger's shape
+/ @eg count .qetl.coverage.read_disk[]
+.qetl.coverage.read_disk:{[]
+    path:.qetl.coverage.ledger_path[];
+    if[()~key hsym `$path; :.qetl.coverage.empty_ledger[]];
+    t:.qetl.job.bounded.state.durable_get_exact["etl_coverage";path];
+    .qetl.coverage.require_shape t;
+    t}
 
 / The claims one dataset, partition and release holds at `as_of`, read from
 / the ledger the workers persist - for a reader that is not a worker (#1081).
 / .
-/ The ledger lives in one file, beside the checkpoints (ledger_path). It is
-/ not in any RDB or HDB: nothing replicates it there, and the frontend's
-/ /coverage, which used to select etl_coverage on both tiers, could not see
-/ a backfill every worker skipped as covered. gateway1 loads this file to
-/ answer it, as `uqs job gaps` reads the same file. Read without the ledger's
-/ lock: durable_set renames a whole file into place, so a read sees the old
-/ ledger or the new one, never half of either.
+/ The ledger is one file (ledger_path), in no RDB or HDB: gateway1 reads it
+/ for the frontend's /coverage, as `uqs job gaps` does. Read without the lock:
+/ durable_set renames a whole file into place.
 / .
 / The empty string's partition, the q null symbol, is the "no partition
 / dimension" sentinel and matches only rows recorded under it.
@@ -330,10 +336,7 @@
 / @return table range_from, range_to - for compose and gaps
 / @eg count .qetl.coverage.claims[`no_such_dataset;`;`v1;.z.p]  ->  0
 .qetl.coverage.claims:{[ds;part;version;as_of]
-    p:hsym `$.qetl.coverage.ledger_path[];
-    t:$[()~key p; 0#([] dataset:`symbol$(); partition:`symbol$(); source_version:`symbol$();
-          range_from:`timestamp$(); range_to:`timestamp$(); rows_published:`long$(); recorded_at:`timestamp$(); superseded_at:`timestamp$());
-        .qetl.job.bounded.state.durable_get .qetl.coverage.ledger_path[]];
+    t:.qetl.coverage.read_disk[];
     select range_from, range_to from t
         where dataset=ds, partition=part, source_version=version,
               recorded_at<=as_of, as_of<superseded_at, range_to>range_from}
@@ -347,8 +350,7 @@
 / @return a sorted symbol list, empty when only the unpartitioned dataset was claimed
 / @eg .qetl.coverage.partitions_of `no_such_dataset  ->  `symbol$()
 .qetl.coverage.partitions_of:{[ds]
-    p:hsym `$.qetl.coverage.ledger_path[];
-    disk:$[()~key p; `symbol$(); exec partition from .qetl.job.bounded.state.durable_get .qetl.coverage.ledger_path[] where dataset=ds];
+    disk:exec partition from .qetl.coverage.read_disk[] where dataset=ds;
     mem:$[`etl_coverage in tables `.; exec partition from .qetl.coverage.ledger[] where dataset=ds; `symbol$()];
     asc distinct (disk,mem) except `}
 
@@ -768,7 +770,7 @@
 .qetl.coverage.unreleased:{[at]
     out:([] dataset:`symbol$(); date:`date$());
     if[()~key hsym `$.qetl.coverage.ledger_path[]; :out];
-    t:.qetl.job.bounded.state.durable_get .qetl.coverage.ledger_path[];
+    t:.qetl.coverage.read_disk[];
     ks:distinct select dataset, partition, source_version from t;
     `dataset`date xasc distinct select dataset, date from .qetl.coverage.release_dates[ks;at]}
 
@@ -789,10 +791,7 @@
 / Private: the current claims with their recorded_at and touched - what claims reads, before it drops them. Named for what it adds, not "_at": that suffix is an as-of instant (valid_at) or a path (take_lock_at), and this takes an as_of like claims does.
 / @private
 .qetl.coverage.claims_recorded:{[ds;part;version;as_of]
-    p:hsym `$.qetl.coverage.ledger_path[];
-    t:$[()~key p; 0#([] dataset:`symbol$(); partition:`symbol$(); source_version:`symbol$();
-          range_from:`timestamp$(); range_to:`timestamp$(); rows_published:`long$(); recorded_at:`timestamp$(); superseded_at:`timestamp$(); touched:());
-        .qetl.job.bounded.state.durable_get .qetl.coverage.ledger_path[]];
+    t:.qetl.coverage.read_disk[];
     select range_from, range_to, rows_published, recorded_at, touched from t
         where dataset=ds, partition=part, source_version=version,
               recorded_at<=as_of, as_of<superseded_at, range_to>range_from}

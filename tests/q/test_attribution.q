@@ -357,3 +357,14 @@
     .qunit.assertTrue[not any `EURTRY`EURZAR`EURCNH`USDMXN`USDTRY in d;"designated directs and EM-via-USD pairs match the baseline"];
     pln_like:all_pairs where {[e] (e[`base] in `PLN`HUF`CZK`RON) or e[`quote] in `PLN`HUF`CZK`RON} each ends;
     .qunit.assertTrue[all d in pln_like;"every difference involves a EUR-bridged currency"]};
+
+.qt.qf.exec.attribution.test_a_leg_whose_book_is_older_than_reference_max_age_is_unavailable:{[t]
+    / #3145: a day-old EURUSD book used to price the USDPLN route's leg, status ok and reconciled
+    mk:{[tm;sym;mid] .qt.qf.exec.attribution.mk_row[tm;sym;mid]};
+    t0:.qt.qf.exec.attribution.tm_zero;
+    t1:.qt.qf.exec.attribution.tm_one;
+    q:`sym`time xasc flip flip (mk[t0-1D;`EURUSD;1.05];mk[t0;`EURPLN;4.30];mk[t1;`EURPLN;4.301]);
+    r:.qf.exec.cross_markout_attribution[q;`USDPLN;1;t0;t1;10000;1];
+    .qunit.assertEquals[exec status from r where leg=`EURUSD;enlist `unavailable;"the stale leg is unavailable"];
+    .qunit.assertEquals[exec status from r where kind=`total;enlist `unavailable;"and the pair has no total"];
+    .qunit.assertTrue[all null exec pips from r;"nothing is allocated"]};

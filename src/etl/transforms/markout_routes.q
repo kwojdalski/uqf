@@ -13,6 +13,18 @@
 /   route_sides       one route's sides at an instant, converted to the instrument's own quote currency
 /   route_refs        every route's sides combined: the best bid and best ask across the routes that have one
 / .
+/ THE REFERENCE IS A FUNCTION OF THE MARKET, NOT OF WHICH ROUTES SPOKE (#3144). Two rules keep a route going quiet,
+/ or a conversion rate going missing, from reading as a market move:
+/   - a route that quotes but whose unit cannot be converted (no rate for its unit, or for the instrument's quote
+/     currency) is not dropped: the reference at that instant is null, so the row is `unavailable, never re-priced
+/     from the other routes;
+/   - the reference at the horizon is taken over the routes that set it at the execution, and only those: one of
+/     them with no book (or no conversion) at the horizon leaves the horizon reference null, and a route that only
+/     starts quoting after the execution does not join it. Where no route priced the execution there is no set to
+/     keep, and the horizon is priced over the routes that have a book then.
+/ Best bid and best ask are still taken independently across the routes, so the synthetic book can be crossed and its
+/ mid is used as it is.
+/ .
 / Everything here is called by markout_core.q at run time, never at load, so the load order of the two files
 / does not matter.
 
@@ -31,8 +43,8 @@
         u:distinct syms;
         :.qpipe.transform.markout_core.resolution[domain;spec;u] u?syms];
     venues:$[`venue in cols exe; `symbol$.qetl.mapped.plain exe`venue; (count syms)#`];
-    / one key per (sym; venue), a symbol, so the pairs are found with a plain find
-    k:`$(string syms),'"|",'string venues;
+    / one key per (sym; venue): the pair itself, a table row, never a joined string a "|" in a name could collide (#3143)
+    k:([] s:syms; v:venues);
     i:(k?distinct k);
     r:domain[`resolve_at][spec;syms i;venues i];
     if[not (98h=type r) and all `sym`ok`quote_ccy`legs`invert in cols r; '"markout_core: resolve_at must return a table sym, ok, quote_ccy, legs, invert"];
@@ -86,9 +98,11 @@
     f0:fr i;
     pr:.qpipe.transform.markout_core.pricer[vr;tob;ma;f0`sym;f0`t0];
     r:$[`routes in cols f0;
-        .qpipe.transform.markout_routes.route_refs[domain;spec;tob;f0;pr;f0`t0];
+        .qpipe.transform.markout_routes.route_refs[domain;spec;tob;f0;pr;f0`t0;::];
         .qpipe.transform.markout_routes.single_t0[f0;(lg`legs)@\:i;(lg`invs)@\:i;pr]];
-    `i`ex`ref0`any0`bk0!(i;ex;((r`same)`mid) ex;((r`any)`mid) ex;.qpipe.transform.markout_routes.expand[ex;r`books])}
+    out:`i`ex`ref0`any0`bk0!(i;ex;((r`same)`mid) ex;((r`any)`mid) ex;.qpipe.transform.markout_routes.expand[ex;r`books]);
+    / a routed frame also carries which routes set each t0 reference, so the horizon is priced over the same ones
+    $[`used in key r; out,enlist[`used0]!enlist .qpipe.transform.markout_routes.expand[ex;r`used]; out]}
 
 / Private: one chain's sides at t0 in route_refs' shape: same and any (each a table with mid) and the leg books.
 / @private
@@ -106,42 +120,64 @@
 
 / Private: one route's two sides at an instant, `same` and `any`, in the instrument's own quote currency: the chain of
 / the route's legs, times the conversion of the route's unit to that quote currency (rate of the unit over rate of the
-/ quote currency, the spec's own, at this instant). A row without this route, or whose conversion has no rate, is null.
+/ quote currency, the spec's own, at this instant; `any` converts at rates on any clock, so a conversion book on another
+/ clock is told from none). A row without this route, or whose conversion has no rate, is null; `broken` marks a row
+/ whose route quotes but cannot be converted, per mode.
 / @private
-.qpipe.transform.markout_routes.route_sides:{[domain;spec;tob;fr;pr;times;rf;j]
+.qpipe.transform.markout_routes.route_sides:{[domain;spec;tob;fr;pr;times;rfs;j]
     has:j<count each fr`routes;
     pickj:{[j;fill;x] $[j<count x; x j; fill]};
     sub:([] legs:pickj[j;`symbol$()] each fr`routes; invs:pickj[j;`boolean$()] each fr`route_invert);
     unit:pickj[j;`] each fr`route_unit;
     none:([] bid:count[fr]#0n; ask:count[fr]#0n);
-    if[0=max count each sub`legs; :`same`any`books!(none;none;())];
+    if[0=max count each sub`legs; :`same`any`books`broken!(none;none;();`same`any!2#enlist count[fr]#0b)];
     lg:.qpipe.transform.markout_routes.chain_legs[sub];
     bk:.qpipe.transform.markout_core.leg_books[pr;lg;times;fr`clock];
     need:has and (not null unit) and not unit=fr`quote_ccy;
-    ru:(.qpipe.transform.markout_core.rates_at[domain;spec;tob;?[need;unit;spec`report_ccy];fr`clock;times])`rate;
-    fac:?[need;ru%rf;1f];
-    side:{[has;fac;b] ([] bid:?[has;fac*b`bid;0n]; ask:?[has;fac*b`ask;0n])}[has;fac];
-    `same`any`books!(side .qpipe.transform.markout_routes.chain_sides[bk`same];side .qpipe.transform.markout_routes.chain_sides[bk`any];bk`same)}
+    uq:?[need;unit;spec`report_ccy];
+    ru:{[domain;spec;tob;fr;times;uq;same] (.qpipe.transform.markout_rates.rates_on[domain;spec;tob;uq;fr`clock;times;same])`rate}[domain;spec;tob;fr;times;uq];
+    fs:?[need;ru[.qpipe.transform.markout_core.rate_same_clock]%rfs`same;1f];
+    fa:?[need;ru[0b]%rfs`any;1f];
+    side:{[has;fac;b] ([] bid:?[has;fac*b`bid;0n]; ask:?[has;fac*b`ask;0n])}[has];
+    cs:.qpipe.transform.markout_routes.chain_sides[bk`same];
+    ca:.qpipe.transform.markout_routes.chain_sides[bk`any];
+    broken:{[has;fac;c] has & (not null c`bid) & (not null c`ask) & null fac}[has];
+    `same`any`books`broken!(side[fs;cs];side[fa;ca];bk`same;`same`any!(broken[fs;cs];broken[fa;ca]))}
 
 / Private: the references of a domain with routes, at t0 or at t1: each route priced in the instrument's own quote
-/ currency (route_sides), then the best bid and the best ask across the routes that have one, and their mid. A route with no
-/ book does not set the price, as a venue gone quiet does not; where no route has a side that side, and the mid, is null.
+/ currency (route_sides), then the best bid and the best ask across the contributing routes, and their mid. At t0 (held0
+/ is ::) the routes that have a book contribute - a route with no book does not set the price. At t1, held0 is t0's
+/ `used`: exactly those routes contribute, and one of them with no priced book voids the instant (#3144); a row no
+/ route priced at t0 is priced over the routes that have a book at t1, as at t0. At either, a
+/ route that quotes but cannot be converted voids the instant. Best bid and best ask are taken independently, so the
+/ synthetic book may be crossed; its mid is still the reference.
+/ @return dict same, any (tables bid, ask, mid), books (the first route's leg books) and used (per mode, a boolean
+/ vector per route: the routes that set the reference)
 / @private
-.qpipe.transform.markout_routes.route_refs:{[domain;spec;tob;fr;pr;times]
-    rf:(.qpipe.transform.markout_core.rates_at[domain;spec;tob;fr`quote_ccy;fr`clock;times])`rate;
-    per:.qpipe.transform.markout_routes.route_sides[domain;spec;tob;fr;pr;times;rf] each til max count each fr`routes;
-    best:{[per;k]
+.qpipe.transform.markout_routes.route_refs:{[domain;spec;tob;fr;pr;times;held0]
+    rfs:`same`any!{[domain;spec;tob;fr;times;same]
+        (.qpipe.transform.markout_rates.rates_on[domain;spec;tob;fr`quote_ccy;fr`clock;times;same])`rate}[domain;spec;tob;fr;times] each (.qpipe.transform.markout_core.rate_same_clock;0b);
+    per:.qpipe.transform.markout_routes.route_sides[domain;spec;tob;fr;pr;times;rfs] each til max count each fr`routes;
+    best:{[per;held0;k]
         t:{[k;p] p k}[k] each per;
-        bid:max {x`bid} each t;
-        ask:min 0w^{x`ask} each t;
+        priced:{(not null x`bid) & not null x`ask} each t;
+        broken:{[k;p] (p`broken) k}[k] each per;
+        / a row no route priced at t0 has no set to keep: its horizon is priced over the routes that have a book then
+        kept:$[held0~(::); count[first priced]#0b; any held0 k];
+        void:(any broken) or $[held0~(::); kept; kept & any (held0 k) & not priced];
+        on:$[held0~(::); priced; {[kept;h;p] ?[kept;h;p]}[kept]'[held0 k;priced]];
+        bid:max ?'[on;{x`bid} each t;0n];
+        ask:min 0w^?'[on;{x`ask} each t;0n];
         ask:?[ask=0w;0n;ask];
-        ([] bid:bid; ask:ask; mid:?[(null bid) or null ask;0n;0.5*(bid+ask)])}[per];
-    `same`any`books!(best`same;best`any;(first per)`books)}
+        void:void or (null bid) or null ask;
+        `book`on!(([] bid:?[void;0n;bid]; ask:?[void;0n;ask]; mid:?[void;0n;0.5*(bid+ask)]);on)}[per;held0];
+    sm:best`same; an:best`any;
+    `same`any`books`used!(sm`book;an`book;(first per)`books;`same`any!(sm`on;an`on))}
 
 / Private: the references of a routed domain, in single_refs' shape: t1 priced here across the routes, t0 as t0_refs did.
 / @private
 .qpipe.transform.markout_routes.routed_refs:{[domain;spec;tob;fr;pr1;r0]
-    r1:.qpipe.transform.markout_routes.route_refs[domain;spec;tob;fr;pr1;fr`t1];
+    r1:.qpipe.transform.markout_routes.route_refs[domain;spec;tob;fr;pr1;fr`t1;r0`used0];
     `ref0`ref1`any0`any1`bk0`bk1!(r0`ref0;(r1`same)`mid;r0`any0;(r1`any)`mid;r0`bk0;r1`books)}
 
 \d .
