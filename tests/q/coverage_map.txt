@@ -652,6 +652,7 @@ src/etl/core/job_facts.q	.qetl.job.default_procname	test_bounded_batching.q,test
 src/etl/core/job_facts.q	.qetl.job.procname_of	test_bars.q,test_bounded_batching.q,test_complete_through.q,test_declared.q,test_demo_deals_backfill.q,test_docstring_examples.q,test_endofday.q,test_fx_source_adapters.q,test_half_open_windows.q,test_horizon.q,test_io_manager.q,test_job_output_contracts.q,test_job_shell_consistency.q,test_local_source.q,test_normalizer.q,test_once.q,test_partition_replace.q,test_react.q,test_rebuild_positions.q,test_registries.q,test_rolling.q,test_stream_delivery.q,test_stream_job.q,test_stream_poll.q,test_stream_replay_guard.q,test_transform.q,test_twin_contracts.q,test_verify_capture.q,test_verify_compare.q,test_verify_schema.q
 src/etl/core/job_facts.q	.qetl.job.refuse_name	test_bars.q,test_bounded_batching.q,test_complete_through.q,test_declared.q,test_demo_deals_backfill.q,test_docstring_examples.q,test_endofday.q,test_fx_source_adapters.q,test_half_open_windows.q,test_horizon.q,test_io_manager.q,test_job_output_contracts.q,test_job_shell_consistency.q,test_local_source.q,test_normalizer.q,test_once.q,test_partition_replace.q,test_react.q,test_rebuild_positions.q,test_registries.q,test_rolling.q,test_stream_delivery.q,test_stream_job.q,test_stream_poll.q,test_stream_replay_guard.q,test_transform.q,test_twin_contracts.q,test_verify_capture.q,test_verify_compare.q,test_verify_schema.q
 src/etl/core/job_facts.q	.qetl.job.stream.with_lateness	test_bars.q,test_declared.q,test_docstring_examples.q,test_horizon.q,test_job_shell_consistency.q,test_rolling.q,test_stream_job.q
+src/etl/core/job_facts.q	.qetl.job.stream.own_rows	test_bars.q,test_rolling.q
 src/etl/core/kafka_decoder.q	.qetl.kafka.decoder.check	test_kafka_decoder.q
 src/etl/core/kafka_decoder.q	.qetl.kafka.decoder.fresh	test_job_output_contracts.q,test_kafka_flow.q,test_kafka_provenance.q
 src/etl/core/kafka_decoder.q	.qetl.kafka.decoder.handle	test_job_output_contracts.q,test_kafka_flow.q,test_kafka_provenance.q
@@ -785,6 +786,8 @@ src/etl/core/mapped_books.q	.qetl.mapped.test	test_mapped_match.q,test_variant_c
 src/etl/core/mapped_books.q	.qetl.mapped.tob_at	test_bounded_batch_read.q,test_docstring_examples.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_fx_markouts_backfill.q,test_hdb_reference_price_backfill.q,test_mapped_books.q,test_query_log.q,test_reference_consolidated.q,test_refprice.q,test_variant_columns.q,test_variant_gather.q
 src/etl/core/mapped_books.q	.qetl.mapped.tob_search	test_bounded_batch_read.q,test_docstring_examples.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_fx_markouts_backfill.q,test_hdb_reference_price_backfill.q,test_mapped_books.q,test_query_log.q,test_reference_consolidated.q,test_refprice.q,test_variant_columns.q,test_variant_gather.q
 src/etl/core/mapped_books.q	.qetl.mapped.upper	test_bounded_batch_read.q,test_bounded_batching.q,test_config_markout.q,test_crypto_domain.q,test_crypto_markout.q,test_crypto_trade_markout.q,test_docstring_examples.q,test_eq_domain.q,test_eq_fills_backfill.q,test_eq_markout.q,test_every_worker_runs.q,test_fx_domain.q,test_fx_markout.q,test_fx_markout_calc.q,test_fx_markout_characterization.q,test_fx_source_adapters.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_fx_markout_wide_backfill.q,test_hdb_fx_markouts_backfill.q,test_hdb_reference_price_backfill.q,test_job_output_contracts.q,test_mapped_books.q,test_mapped_match.q,test_mapped_windows.q,test_markout_conversion.q,test_markout_core.q,test_markout_layouts.q,test_posbook_restart.q,test_query_log.q,test_reference_combines.q,test_reference_consolidated.q,test_reference_policy.q,test_reference_price.q,test_reference_starter.q,test_reference_variant.q,test_refprice.q,test_stream_job.q,test_transform.q,test_twins.q,test_variant_columns.q,test_variant_gather.q,test_variant_run.q
+src/etl/core/mapped_books.q	.qetl.mapped.newest_stamp_where	test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_mapped_books.q
+src/etl/core/mapped_books.q	.qetl.mapped.require_probed_reference	test_mapped_books.q
 src/etl/core/mapped_depth.q	.qetl.mapped.computable	test_docstring_examples.q,test_hdb_reference_price_backfill.q,test_job_output_contracts.q,test_reference_combines.q,test_reference_consolidated.q,test_reference_price.q,test_reference_starter.q,test_refprice.q,test_variant_columns.q,test_variant_run.q
 src/etl/core/mapped_depth.q	.qetl.mapped.condition_reads	test_docstring_examples.q,test_hdb_reference_price_backfill.q,test_job_output_contracts.q,test_reference_combines.q,test_reference_consolidated.q,test_reference_price.q,test_reference_starter.q,test_refprice.q,test_variant_columns.q,test_variant_run.q
 src/etl/core/mapped_depth.q	.qetl.mapped.depth_at	test_docstring_examples.q,test_mapped_books.q,test_reference_consolidated.q,test_refprice.q,test_variant_columns.q,test_variant_gather.q
@@ -1271,6 +1274,7 @@ src/etl/core/stream_carry.q	.qetl.job.stream.handler	test_bars.q,test_endofday.q
 src/etl/core/stream_carry.q	.qetl.job.stream.record	test_endofday.q,test_replay_equivalence.q,test_stream_job.q
 src/etl/core/stream_carry.q	.qetl.job.stream.restore	test_endofday.q
 src/etl/core/stream_carry.q	.qetl.job.stream.snapshot	test_endofday.q,test_job_output_contracts.q
+src/etl/core/stream_carry.q	.qetl.job.stream.carry_inputs	test_posbook_restart.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.carry_end_of_day	test_endofday.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.carry_marker_path	test_endofday.q,test_stream_job.q,test_torq_pipeline.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.catch_up	test_endofday.q,test_stream_job.q,test_torq_pipeline.q
@@ -1829,6 +1833,7 @@ src/etl/transforms/config_markout.q	.qpipe.transform.config_markout.pin	test_bou
 src/etl/transforms/config_markout.q	.qpipe.transform.config_markout.reference_rules	test_docstring_examples.q,test_reference_policy.q
 src/etl/transforms/config_markout.q	.qpipe.transform.config_markout.require_version	test_config_markout.q,test_docstring_examples.q
 src/etl/transforms/config_markout.q	.qpipe.transform.config_markout.table_revision	test_docstring_examples.q,test_markout_core.q,test_markout_layouts.q,test_reference_policy.q
+src/etl/transforms/config_markout.q	.qpipe.transform.config_markout.executions_with	test_hdb_crypto_markout_backfill.q,test_hdb_eq_markout_backfill.q,test_hdb_fx_markout_wide_backfill.q,test_hdb_fx_markouts_backfill.q
 src/etl/transforms/crypto_book_1s.q	.qpipe.transform.crypto_book_1s.snapshots	test_crypto_book_1s.q,test_docstring_examples.q,test_every_worker_runs.q,test_hdb_crypto_book_backfill.q,test_job_output_contracts.q,test_replay_equivalence.q,test_transform.q,test_twins.q
 src/etl/transforms/crypto_markout.q	.qpipe.transform.crypto_markout.convert	test_crypto_domain.q,test_docstring_examples.q
 src/etl/transforms/crypto_markout.q	.qpipe.transform.crypto_markout.fee_quote	test_crypto_domain.q,test_crypto_markout.q,test_crypto_trade_markout.q,test_docstring_examples.q,test_every_worker_runs.q,test_hdb_crypto_markout_backfill.q,test_hdb_crypto_trade_markout_backfill.q,test_job_output_contracts.q,test_stream_job.q,test_transform.q,test_twins.q
@@ -2335,6 +2340,9 @@ src/pricing/forwards.q	.qf.px.require_curve	test_docstring_examples.q,test_forwa
 src/pricing/forwards.q	.qf.px.require_swap	test_docstring_examples.q,test_forwards.q,test_options_contract.q
 src/pricing/forwards.q	.qf.px.swap_cashflows	test_docstring_examples.q,test_forwards.q
 src/pricing/forwards.q	.qf.px.swap_value	test_docstring_examples.q,test_forwards.q,test_options_contract.q
+src/pricing/forwards.q	.qf.px.fwd_simple_dcf	test_forwards.q
+src/pricing/forwards.q	.qf.px.implied_domestic_rate_dcf	test_forwards.q
+src/pricing/forwards.q	.qf.px.implied_foreign_rate_dcf	test_forwards.q
 src/pricing/options.q	.qf.px.bisect_vol	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.d1	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.d1_d2	test_docstring_examples.q,test_options.q

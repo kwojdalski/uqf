@@ -230,6 +230,8 @@ if[not ()~key `:lib/unparse/unparse.q; system "l lib/unparse/unparse.q"];
 / directory that must load before it. .qetl.load.sort honours this and breaks
 / every other tie alphabetically; tests/q/run_declaration_load_order.q breaks
 / them in reverse, so a load-time read of a peer missing here fails the suite.
+/ (Documented where it is declared: src/etl/core/declaration_load.q.)
+
 .qetl.load.after:{[pairs] d:"src/etl/transforms/"; (`$d,/:pairs[;0])!{[d;p] `$d,/:p}[d] each pairs[;1]} (
     ("markout_core.q";enlist "config_markout.q");
     ("markout_variants.q";enlist "markout_core.q");
