@@ -260,14 +260,18 @@
 / What the horizon kind keeps of a batch of either table: the equity venues' fills the core can
 / score, and the equity venues' books. Fills and books are told apart by `fill_id`, as the other
 / markout jobs do. The FX and crypto fills of the shared `executions` are not kept: the equity
-/ domain would price their symbols, and they belong to the datasets of their own domains.
+/ domain would price their symbols, and they belong to the datasets of their own domains. Nor is a
+/ fill stamped outside the session calendar (calendar_floor to calendar_horizon), which scoring refuses.
 / @param x a batch of executions or of market_data
 / @return a boolean per row
 / @eg .qpipe.transform.eq_markout_outputs.keep[([] sym:`AAPL`AAPL; source:`XNAS`a)]  ->  10b
 .qpipe.transform.eq_markout_outputs.keep:{[x]
     dom:.qpipe.transform.eq_domain.domain;
     spec:.qpipe.transform.markout_core.validate[dom;.qpipe.transform.eq_markout_outputs.job_spec];
-    if[`fill_id in cols x; :(null .qpipe.transform.markout_core.why[dom;spec;x]) and .qetl.venue.in_market[`equity;x`venue]];
+    / a fill outside the session calendar's floor and horizon makes `available` throw - q's zero timestamp, a
+    / venue stamp lost on the way, among them - so it is never queued (#3149)
+    if[`fill_id in cols x; :(null .qpipe.transform.markout_core.why[dom;spec;x]) and .qetl.venue.in_market[`equity;x`venue] and
+        (`date$x`source_time) within (.qpipe.transform.eq_markout_outputs.calendar_floor;.qpipe.transform.eq_markout_outputs.calendar_horizon)];
     .qetl.venue.in_market[`equity;x`source]}
 
 / Each pending fill's legs: the reference keys readiness waits on - its symbol, and the

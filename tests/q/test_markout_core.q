@@ -729,3 +729,9 @@
         (-0D00:00:01;`$"USDT-USD";1f;1f;`receipt);(0D00:00:09;`$"USDT-USD";1f;1f;`receipt));
     r:.qt.qpipe.transform.markout_core.routed[.qt.qpipe.transform.markout_core.routed_rates[];md];
     .qunit.assertEquals[r`status;`clock_mismatch`clock_mismatch;"clock_mismatch, not unavailable"]};
+
+/ #3149: a venue may number its trades per symbol (a public trade id is): the same id on two symbols is two events
+.qt.qpipe.transform.markout_core.test_the_same_id_on_two_symbols_is_two_identities:{[tc]
+    d:([] venue:`a`a`a; sym:`x`y`x; fill_id:("42";"42";"42"); price:1 2 3f);
+    kept:.qpipe.transform.markout_core.last_delivery d;
+    .qunit.assertEquals[(kept`sym;kept`price);(`y`x;2 3f);"one per (venue; sym; id): y's trade, and x's last delivery"]};

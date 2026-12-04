@@ -65,7 +65,7 @@
     .qpipe.transform.exec_benchmark.reach_before[];
     `sym;
     `sym`source;
-    `venue`trade_id;
+    `venue`sym`trade_id;
     .qpipe.transform.exec_benchmark.remember;
     .qpipe.transform.exec_benchmark.lateness;
     .qpipe.transform.exec_benchmark.horizon[]+.qpipe.transform.exec_benchmark.grace;

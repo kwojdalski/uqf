@@ -81,7 +81,7 @@
     d:.qetl.job.stream.horizons.def `eq_markout;
     .qunit.assertEquals[(d`events;d`reference;first d`outputs);(`executions;`market_data;`eq_markout);"the two canonical tables in, the dataset out"];
     .qunit.assertEquals[(d`event_time;d`reference_time;d`ready_on);(`source_time;`source_time;`both);"source_time on both clocks, wall and reference readiness"];
-    .qunit.assertEquals[(d`identity;d`retain_by;d`by);(`venue`fill_id;`sym`source;enlist `sym);"identity, per-source retention, readiness keyed by symbol"];
+    .qunit.assertEquals[(d`identity;d`retain_by;d`by);(`venue`sym`fill_id;`sym`source;enlist `sym);"identity, per-source retention, readiness keyed by symbol"];
     .qunit.assertEquals[(d`horizon;d`lookback;d`max_age);(0D00:01:00;0D;0D00:01:00);"the furthest horizon, no reach back, a minute of staleness"];
     .qunit.assertEquals[d`procname;`eq_markout1;"the process is named for the job"];
     .qunit.assertTrue[d[`expire_after]>d`horizon;"and a fill is given up on afterwards"]};
@@ -130,7 +130,7 @@
 .qt.qpipe.job.eq_markout.test_maturity_is_the_source_time_not_the_plant_receipt_time:{[tc]
     / received an hour late: still due a minute after the venue printed it
     .qt.qpipe.job.eq_markout.feed[`market_data;.qt.qpipe.job.eq_markout.covered[]];
-    .qt.qpipe.job.eq_markout.feed[`executions;update time:time+0D01 from .qt.qpipe.job.eq_markout.buy[]];
+    .qt.qpipe.job.eq_markout.feed[`executions;update time:source_time+.qpipe.transform.eq_markout_outputs.lateness from .qt.qpipe.job.eq_markout.buy[]];
     .qt.qpipe.job.eq_markout.tick[.qt.qpipe.job.eq_markout.t+0D00:01:00];
     .qunit.assertEquals[count .qt.qpipe.job.eq_markout.published[];6;"due at source_time + 1min, not at receipt + 1min"]};
 
@@ -141,8 +141,11 @@
     .qunit.assertEquals[(count .qt.qpipe.job.eq_markout.sent;count .qpipe.job.eq_markout.pending);0 1;"waiting: never scored with its symbol unquoted"];
     .qt.qpipe.job.eq_markout.tick[.qt.qpipe.job.eq_markout.t+0D00:08];
     gone:.qpipe.job.eq_markout.expired;
-    .qunit.assertEquals[(count gone;count .qpipe.job.eq_markout.pending;count .qt.qpipe.job.eq_markout.sent);1 0 0;"given up on after expire_after, nothing published"];
-    .qunit.assertEquals[first gone`reason;`$"no reference for MSFT";"and the diagnostic names the symbol"]};
+    .qunit.assertEquals[(count gone;count .qpipe.job.eq_markout.pending);1 0;"given up on after expire_after"];
+    .qunit.assertEquals[first gone`reason;`$"no reference for MSFT";"and the diagnostic names the symbol"];
+    / #3149: still scored, as the backfill scores it - unavailable for want of the symbol's books, not dropped
+    pubd:.qt.qpipe.job.eq_markout.published[];
+    .qunit.assertEquals[(0<count pubd;distinct pubd`status);(1b;enlist `unavailable);"published unavailable, as the backfill publishes it"]};
 
 .qt.qpipe.job.eq_markout.test_an_fx_execution_never_enters_the_queue:{[tc]
     .qt.qpipe.job.eq_markout.feed[`executions;.qt.qpipe.job.eq_markout.ex[.qt.qpipe.job.eq_markout.t;.qt.qpipe.job.eq_markout.t;`a;`EURUSD;1;1.1;`x1;`receipt]];

@@ -75,6 +75,28 @@
 / publish that throws must leave the events queued for the next tick rather
 / than lose them.
 / .
+/ NO EVENT IS LOST WITHOUT A REASON, AND NONE HOLDS THE OTHERS BACK (#3149). A
+/ publish seam withholds a batch by RETURNING, not throwing (a check, or the
+/ plant's contract), so publish_scored reads .qetl.job.stream.withheld_n to see
+/ it: a batch a check holds stays queued and is retried every tick, until
+/ expire_after records it as withheld; rows the plant contract refuses cannot
+/ pass on a later tick, so that event is expired at once. An event that makes
+/ the transform throw while others score is expired at once too, with the
+/ error logged; a transform that throws on every ready event is taken to be
+/ down, and they all stay queued (expire_after bounds how long). Either way
+/ the batch is scored one event at a time, so the event at fault is the only
+/ one that fails. Every reason stored in `expired` is one of a fixed
+/ set of texts - never a timestamp - so the ledger interns no symbol per
+/ event, and it keeps only its newest expired_keep rows.
+/ .
+/ A CORRECTION AFTER SCORING IS NOT REPUBLISHED. With identity, a redelivery
+/ that arrives while the event is pending replaces it - the last delivery
+/ wins, as the bounded twin's last-delivery rule does. One that arrives after
+/ the event was scored is dropped, and logged: the rows already published
+/ cannot be withdrawn from an append-only plant, and a second set for one
+/ identity would leave a reader two answers. The bounded twin, which sees
+/ every delivery, scores the last one (#3149).
+/ .
 / REGISTERED AS A STREAMING JOB: define performs .qetl.job.stream.define
 / itself, subscribing to the two tables and publishing the transform's
 / output, so an instance cannot declare its edges apart from its contract.
@@ -316,7 +338,9 @@
 / a batch too. A batch on any other table is dropped: the plant sends only
 / what was subscribed to, so that is a hand call or a test. An event with no
 / event_time has no horizon, so it is never buffered: it goes to `expired`
-/ with reason `no_event_time, and is logged, as rolling drops one (#2424).
+/ with reason `no_event_time, and is logged, as rolling drops one (#2424). An
+/ event that arrived later than lateness after its event_time goes there too,
+/ with reason `later_than_lateness (refuse_late).
 / @private
 .qetl.job.stream.horizons.on_batch:{[name;t;x]
     d:.qetl.job.stream.horizons.def[name];
@@ -328,12 +352,19 @@
     if[0=count x; :()];
     ns:.qetl.job.stream.namespace name;
     buffer:` sv ns,which;
+    / the plant's receipt stamp, read before the batch is cut to the buffer's columns: it judges lateness
+    arrived:$[`time in cols x; x`time; (count x)#0Np];
     x:(cols get buffer)#x;
-    if[which=`pending; x:.qetl.job.stream.horizons.refuse_untimed[name;d;ns;x]];
+    if[which=`pending;
+        timed:not null x d`event_time;
+        x:.qetl.job.stream.horizons.refuse_untimed[name;d;ns;x];
+        x:.qetl.job.stream.horizons.refuse_late[name;d;ns;x;arrived where timed]];
     if[0=count x; :()];
     if[(which=`pending) and `identity in key d;
         ids:.qetl.job.stream.horizons.ids_of[d;x];
-        keep:(not ids in (get ` sv ns,`completed)`id) & .qetl.io.last_seen ids;
+        scored:ids in (get ` sv ns,`completed)`id;
+        if[any scored; .qetl.log.ch.warn[`transform;"redelivery of an event already scored dropped - live publishes an event once; the bounded twin scores the last delivery";(enlist[`transform]!enlist name),enlist[`rows]!enlist sum scored]];
+        keep:(not scored) & .qetl.io.last_seen ids;
         x:x where keep;
         if[0=count x; :()];
         held:get buffer;
@@ -361,9 +392,36 @@
     untimed:null x d`event_time;
     if[not any untimed; :x];
     gone:x where untimed;
-    (` sv ns,`expired) insert update expired_at:(get ` sv ns,`now)[], reason:`no_event_time from gone;
+    .qetl.job.stream.horizons.record_expired[ns;update expired_at:(get ` sv ns,`now)[], reason:`no_event_time from gone];
     .qetl.log.ch.warn[`transform;"event dropped - it has no event time, so no horizon";(enlist[`transform]!enlist name),enlist[`rows]!enlist count gone];
     x where not untimed}
+
+/ Private: the events of a batch that arrived within lateness of their event_time; the rest go to `expired` with reason
+/ `later_than_lateness, logged once for the batch (#3149). Lateness is what the history is kept for: an event later than
+/ it may find the reference that prices it evicted, so it is given up on with its reason rather than published as
+/ unavailable, as the declarations' docstrings promise; the bounded twin re-derives it from the HDB. Its arrival is the
+/ plant's receipt stamp `time` (the log clock), so live and a replay judge it alike; a row without one - a hand call -
+/ is not judged.
+/ @private
+.qetl.job.stream.horizons.refuse_late:{[name;d;ns;x;arrived]
+    late:(not null arrived) & (arrived-x d`event_time)>d`lateness;
+    if[not any late; :x];
+    gone:x where late;
+    .qetl.job.stream.horizons.record_expired[ns;update expired_at:(get ` sv ns,`now)[], reason:`later_than_lateness from gone];
+    .qetl.log.ch.warn[`transform;"event dropped - it arrived later than the job's lateness, so its reference may be evicted";(enlist[`transform]!enlist name),`rows`lateness!(count gone;d`lateness)];
+    x where not late}
+
+/ How many rows a horizon job's `expired` ledger keeps: the newest, so a job whose events keep expiring holds a
+/ bounded diagnosis rather than every one it ever gave up on (#3149). Each is also logged when it expires.
+.qetl.job.stream.horizons.expired_keep:10000
+
+/ Private: append rows to a job's `expired` ledger, keeping its newest expired_keep.
+/ @private
+.qetl.job.stream.horizons.record_expired:{[ns;rows]
+    xq:` sv ns,`expired;
+    xq insert rows;
+    if[.qetl.job.stream.horizons.expired_keep<count get xq; xq set neg[.qetl.job.stream.horizons.expired_keep] sublist get xq];
+    }
 
 / Private: one guid per event, from its identity columns - so membership
 / and last-delivery-wins are vector operations on a fixed-width atom.
@@ -377,56 +435,121 @@
     if[0=count t; :`guid$()];
     0x0 sv/: md5 each "c"$-8!/:value each idc#t}
 
-/ Private: score the events on the reference held, publish the rows, and with identity remember them as completed. Publishing
-/ comes first, so a transform or a publish that throws leaves them queued.
+/ Private: the transform's rows for these events on the reference held - (1b;rows) - or what it threw - (0b;message).
 / @private
-.qetl.job.stream.horizons.publish_scored:{[name;d;ns;events;now]
+.qetl.job.stream.horizons.try_score:{[name;d;ns;events]
     ins:key .qetl.transform.require["horizon job ",string name;d`transform]`inputs;
-    out:.qetl.transform.apply[d`transform;ins!(events;.qetl.job.stream.horizons.reference_for[d;get ` sv ns,`history;events])];
-    / nothing for an empty score, as bars and rolling publish nothing (#2890)
-    if[count out; (get ` sv ns,`publish)[first d`outputs;out]];
+    hist:.qetl.job.stream.horizons.reference_for[d;get ` sv ns,`history;events];
+    @[{[tr;ins;hist;ev] (1b;.qetl.transform.apply[tr;ins!(ev;hist)])}[d`transform;ins;hist];events;{[e] (0b;e)}]}
+
+/ Private: publish one score and say what became of it. `published: sent - or only the rows a `drop check named were
+/ withheld, the job's declared loss. `refused: the plant contract withheld it whole - the rows themselves are wrong, so
+/ sending them again cannot help. `held: a check (or a table outside outputs) withheld it whole - it may pass on a later
+/ tick. The seam withholds by returning, not throwing, so withheld_n is what tells (#3149). A publisher that throws is
+/ not caught: the events stay queued for the next tick.
+/ @private
+.qetl.job.stream.horizons.send:{[d;ns;out]
+    if[0=count out; :`published];
+    w0:.qetl.job.stream.withheld_n;
+    (get ` sv ns,`publish)[first d`outputs;out];
+    if[w0=.qetl.job.stream.withheld_n; :`published];
+    w:.qetl.job.stream.withheld_last;
+    $[w[`withheld]<w`rows; `published; w[`reason] like "plant contract*"; `refused; `held]}
+
+/ Private: log an event the transform threw on: it is expired, and the others go on.
+/ @private
+.qetl.job.stream.horizons.log_failed:{[name;e]
+    .qetl.log.ch.warn[`transform;"an event's transform threw - it fails alone, the other events are scored";(enlist[`transform]!enlist name),enlist[`error]!enlist 300 sublist e]}
+
+/ Private: each event scored and published on its own; what became of each (see publish_scored).
+/ @private
+.qetl.job.stream.horizons.one_by_one:{[name;d;ns;events]
+    {[name;d;ns;events;i]
+        r:.qetl.job.stream.horizons.try_score[name;d;ns;events enlist i];
+        if[not first r; .qetl.job.stream.horizons.log_failed[name;last r]; :`failed];
+        .qetl.job.stream.horizons.send[d;ns;last r]}[name;d;ns;events] each til count events}
+
+/ Private: score the events on the reference held and publish the rows, saying per event what became of it:
+/ `published, `failed (the transform threw on it), `refused or `held (see send). One event that makes the transform throw,
+/ or whose rows the plant contract refuses, must not take the others with it (#3149): when the batch fails either way,
+/ each event is scored and published on its own, so only the event at fault fails. A check's hold is not split: it
+/ withholds the batch it judged. With `retry`, a transform that throws on EVERY event is taken for a transform that is
+/ down rather than for bad events: its error is raised, and the events stay queued for the next tick (until
+/ expire_after gives up on them). With identity, the published events are remembered as completed. Publishing comes
+/ first, so a publish that throws leaves them queued and unremembered.
+/ @private
+.qetl.job.stream.horizons.publish_scored:{[name;d;ns;events;now;retry]
+    r:.qetl.job.stream.horizons.try_score[name;d;ns;events];
+    s:$[first r; .qetl.job.stream.horizons.send[d;ns;last r]; `failed];
+    one:1=count events;
+    if[retry and one and not first r; 'last r];
+    if[one and not first r; .qetl.job.stream.horizons.log_failed[name;last r]];
+    st:$[one or not s in `failed`refused; (count events)#s; .qetl.job.stream.horizons.one_by_one[name;d;ns;events]];
+    if[retry and (s=`failed) and all st=`failed; 'last r];
     / only ids not yet held, so the ledger's `u# on id survives (an insert of a duplicate drops it)
     if[`identity in key d;
-        ids:distinct .qetl.job.stream.horizons.ids_of[d;events];
+        ids:distinct .qetl.job.stream.horizons.ids_of[d;events where st=`published];
         new:ids where not ids in (get ` sv ns,`completed)`id;
         (` sv ns,`completed) insert ([] id:new; at:(count new)#now)];
+    st}
+
+/ Private: the reason an event's publish outcome gives it in `expired` - "" for one that was published.
+/ @private
+.qetl.job.stream.horizons.outcome:{[st]
+    (`published`failed`refused`held!("";"transform threw";"plant contract refused its rows";"publish withheld by the job's check")) st}
+
+/ Private: which pending events are past the job's expire_after - none without one.
+/ @private
+.qetl.job.stream.horizons.lapsed:{[d;pending;now]
+    $[`expire_after in key d; (pending d`event_time)<=now-d`expire_after; (count pending)#0b]}
+
+/ Private: give up on events: into `expired` with their reasons, one warning per distinct reason.
+/ @private
+.qetl.job.stream.horizons.expire:{[name;ns;gone;now;reasons]
+    .qetl.job.stream.horizons.record_expired[ns;update expired_at:now, reason:`$reasons from gone];
+    {[name;r] .qetl.log.ch.warn[`transform;"event expired unresolved";(enlist[`transform]!enlist name),enlist[`reason]!enlist r]}[name] each distinct reasons;
     }
 
 / Private: score every event that is ready by `now`, publish the rows, then
 / evict them; give up on events past expire_after, with the reason; and,
 / every tick, drop the reference rows and remembered identities nothing
 / pending can still need. Scoring and publishing come BEFORE anything is
-/ evicted or remembered, so a transform or a publish that throws leaves
-/ every event queued for the next tick.
+/ evicted or remembered, so a transform that throws on every ready event, or
+/ a publish that throws, leaves them all queued for the next tick. An event
+/ the transform throws on while others score, or whose rows the plant
+/ contract refuses, is expired at once; one a check holds stays queued; and
+/ expire_after gives up on any of them, with the reason (#3149).
 / @private
 .qetl.job.stream.horizons.score_ready:{[name;now]
     d:.qetl.job.stream.horizons.def[name];
     ns:.qetl.job.stream.namespace name;
-    pq:` sv ns,`pending; hq:` sv ns,`history; cq:` sv ns,`completed; xq:` sv ns,`expired;
+    pq:` sv ns,`pending; hq:` sv ns,`history; cq:` sv ns,`completed;
     pending:get pq;
-    et:pending d`event_time;
     why:.qetl.job.stream.horizons.why_not_ready[d;get hq;pending;now];
-    mask:0=count each why;
+    / an event past expire_after is left to the expiry below, which scores it once and gives up on it whatever happens
+    mask:(0=count each why) & not .qetl.job.stream.horizons.lapsed[d;pending;now];
     if[any mask;
         ready:pending where mask;
-        .qetl.job.stream.horizons.publish_scored[name;d;ns;ready;now];
-        .qetl.job.stream.evict[pq;mask]];
+        st:.qetl.job.stream.horizons.publish_scored[name;d;ns;ready;now;1b];
+        bad:st in `failed`refused;
+        if[any bad; .qetl.job.stream.horizons.expire[name;ns;ready where bad;now;.qetl.job.stream.horizons.outcome st where bad]];
+        / a held event stays queued: the check may pass on a later tick
+        .qetl.job.stream.evict[pq;@[mask;where mask;:;not st=`held]]];
     if[`expire_after in key d;
         pending:get pq;
-        et:pending d`event_time;
-        lapsed:et<=now-d`expire_after;
+        lapsed:.qetl.job.stream.horizons.lapsed[d;pending;now];
         if[any lapsed;
             gone:pending where lapsed;
-            reasons:$[.qetl.job.stream.horizons.reads_reference[d`ready_on];
-                .qetl.job.stream.horizons.why_not_ready[d;get hq;gone;now];
-                (count gone)#enlist "horizon has not elapsed"];
-            / an event given up on is still scored on the reference held, as the backfill would: the horizons the books answer are
-            / published and the rest are marked unavailable by the transform. Only an event with no reference at all for a key is
-            / not scored - the transform has nothing to price it from (#3102)
-            answerable:not reasons like "no reference for*";
-            if[any answerable; .qetl.job.stream.horizons.publish_scored[name;d;ns;gone where answerable;now]];
-            xq insert update expired_at:now, reason:`$reasons from gone;
-            {[name;r] .qetl.log.ch.warn[`transform;"event expired unresolved";(enlist[`transform]!enlist name),enlist[`reason]!enlist r]}[name] each distinct reasons;
+            reasons:.qetl.job.stream.horizons.why_not_ready[d;get hq;gone;now];
+            / an event given up on is still scored on the reference held, as the backfill would: the horizons the books
+            / answer are published and the rest are marked unavailable by the transform (#3102) - a key with no reference at
+            / all included, as the backfill publishes it unavailable (#3149). One the transform throws on fails alone.
+            st:.qetl.job.stream.horizons.publish_scored[name;d;ns;gone;now;0b];
+            off:where not st=`published;
+            reasons:@[reasons;off;:;.qetl.job.stream.horizons.outcome st off];
+            / one that was ready, and is published now that its check passes, was not given up on
+            told:0<count each reasons;
+            if[any told; .qetl.job.stream.horizons.expire[name;ns;gone where told;now;reasons where told]];
             .qetl.job.stream.evict[pq;lapsed]]];
     / every tick, scoring or not: a job whose events stop arriving must not
     / keep every reference row it is sent

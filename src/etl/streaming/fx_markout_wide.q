@@ -24,7 +24,7 @@
 /   by `sym, retain_by `sym`source
 /                               readiness waits on a leg; eviction keeps each source's
 /                               last book of a leg, as the best-of-sources reference needs
-/   identity (venue; fill_id)   a redelivery before scoring replaces the pending
+/   identity (venue; sym; fill_id) a redelivery before scoring replaces the pending
 /                               execution; one scored within `remember` is dropped
 /   lateness                how late an execution may arrive and still find its books:
 /                               bounds the history instead of the kind's day-long default
