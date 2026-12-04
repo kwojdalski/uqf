@@ -337,8 +337,9 @@
 / @param is_call 1b for a call, 0b for a put
 / @return sigma such that gk_price[...;sigma;...;is_call] ~ price
 / @eg .qf.px.bisect_vol[0.03781082;1.10;1.12;0.045;0.02;0.75;1b]  -> 0.09999999
-/   (0.1 to the eye. The residual is the bisection's own tolerance, so the
-/   exact digits are a property of BISECT_VOL_TOL rather than of the option)
+/   (0.1 to the eye. The residual is the bisection's own stopping point - the
+/   bracket BISECT_VOL_LO/HI halved BISECT_VOL_MAX_ITER times - rather than
+/   a property of the option)
 / @private
 .qf.px.bisect_vol:{[price;s;k;rd;rf;t;is_call]
     lo:.qf.px.BISECT_VOL_LO; hi:.qf.px.BISECT_VOL_HI;
@@ -386,6 +387,7 @@
 /   where none does, including for any null input
 / @eg .qf.px.implied_vol[.qf.px.gk_call[1.10;1.12;0.045;0.02;0.12;0.75];1.10;1.12;0.045;0.02;0.75;1b]  -> 0.12
 / @eg .qf.px.implied_vol[0n;1.10;1.12;0.045;0.02;0.75;1b]  -> 0n
+/ @eg .qf.px.implied_vol[0f;1.10;1.60;0.045;0.02;0.25;1b]  -> 0n
 .qf.px.implied_vol:{[price;s;k;rd;rf;t;is_call]
     / A null diff passes the convergence test below (0n<tol is true in q),
     / which returned the initial guess as a vol for a missing quote (#2385).
@@ -394,6 +396,10 @@
     / At or past expiry the premium is intrinsic whatever the vol, so no vol
     / is implied - the first iteration matched and returned the guess (#2555).
     if[t<=0; :0n];
+    / Nor does a premium of zero or less: a positive vol prices every option
+    / above zero, so the search walked to whatever vol the price had flushed to
+    / 0 at - 8.8% for a deep out-of-the-money call (#3154).
+    if[price<=0; :0n];
     / Relative below a premium of 1: an absolute 1e-10 accepted the 0.20
     / guess for a 9e-11 premium that 0.40 prices (#2555).
     tol:.qf.px.IMPLIED_VOL_PRICE_TOL*1&price;

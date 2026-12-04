@@ -89,6 +89,12 @@ builds on), `trade_arrival_rate`, `large_trade_ratio`, `odd_lot_trade_ratio` and
 `odd_lot_imbalance` (the odd-lot size is a `threshold` argument), and `vpin`
 (volume-bucketed signed flow).
 
+The features that pool volume - `signed_trade_flow`, `cumulative_trade_flow`,
+`volume_buckets`, `vpin`, `large_trade_threshold` (and the ratios over it) and
+`odd_lot_imbalance` - refuse a tape whose trades span more than one sym: summing
+one instrument's buys against another's sells nets two notionals, so opposite
+flow cancelled. Select one sym, or call them per sym.
+
 **`order_count_imbalance` is NOT unblocked by this.** It needs resting-order
 **counts per level** (`bid_ct_NN` / `ask_ct_NN`) alongside `bid_sizes` and
 `ask_sizes` in `quotes` - a snapshot-schema change, not an event-tape one. It is

@@ -64,8 +64,8 @@
     w:([] time:rows`source_time; price:rows`price; size:rows`size; side:rows`side);
     direct:{[w;n] .qf.mkt.vol_measure[n;w;::]}[w] each five`measure;
     .qunit.assertEquals[five`val;direct;"each is the dispatcher's"];
-    / worked by hand: 40 trades over 39 seconds
-    .qt.support.assertApprox[first exec val from five where measure=`trade_rate;enlist 40f%39f;1e-12;"trades per second of the span"]};
+    / worked by hand: 40 trades over 39 seconds, 39 gaps (#3154)
+    .qt.support.assertApprox[first exec val from five where measure=`trade_rate;enlist 39f%39f;1e-12;"trades per second of the span"]};
 
 .qt.qpipe.job.vol_measure_trades.test_volume_rv_is_published_for_the_syms_with_a_declared_bucket:{[t]
     rows:.qt.qpipe.job.vol_measure_trades.trades[`X;`V1;40];

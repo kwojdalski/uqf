@@ -11,6 +11,7 @@ enough to try it. Start `q src/init.q`, then:
 ```q
 q).qf.px.gk_call[1.10;1.12;0.045;0.02;0.10;0.75]   / Garman-Kohlhagen call premium
 q).qf.px.fwd_simple[1.10;0.05;0.02;1]              / CIRP outright forward
+q).qf.px.fwd_simple_dcf[1.27;0.05;0.05;365%360;1]   / the same, a year fraction per currency (GBPUSD: USD ACT/360, GBP ACT/365)
 q).qf.exec.markout[1;1.1000;1.1010;10000]          / post-trade markout, in pips
 ```
 
@@ -152,8 +153,9 @@ the convention `version`. Generic shortest-path pricing is unchanged.
 
 **The default convention (`proposed_v1`) is PROPOSED and has not been approved
 by any desk.** Its rules, each with its rationale, are in the header of
-`src/pricing/attribution_routes.q`: the currency list orders each pair's base;
-G10 pairs are direct; PLN, HUF, CZK and RON bridge via EUR (Central-European EM
+`src/pricing/attribution_routes.q`: the currency list orders each pair's base,
+with JPY last, the quote currency against every other (NOKJPY, ZARJPY); G10
+pairs are direct; PLN, HUF, CZK and RON bridge via EUR (Central-European EM
 quotes against EUR) and the other EM currencies via USD; EURTRY, EURZAR and
 EURCNH are designated direct; `exceptions` override everything. To replace it,
 pass another convention dict (checked by `attribution_convention_check`) to

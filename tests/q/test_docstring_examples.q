@@ -18,7 +18,7 @@
 /      document q's own display, `,1.1001`.
 /   2. THREE overstated precision: implied_foreign_rate returns 0.01999995,
 /      not 0.02, and bisect_vol 0.09999999, not 0.1. The residuals are
-/      properties of the inputs' rounding and of BISECT_VOL_TOL, which is
+/      properties of the inputs' rounding and of the bisection's stop, which is
 /      worth knowing rather than rounding away.
 /   3. FIVE were notation or TYPE errors - `(`EURJPY;165;165.052)` documents
 /      a long where the function returns a float.

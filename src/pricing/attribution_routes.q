@@ -19,7 +19,11 @@
 / THE RULES (each is data in the convention, none is hard-coded below):
 /   1. currencies is ordered. The earlier of two currencies is the BASE of their
 /      pair (EURUSD, USDJPY, EURPLN), the market's usual quoting order, so
-/      orientation is derived, never listed per pair.
+/      orientation is derived, never listed per pair. JPY is LAST: it is the
+/      quote currency against every other one here (NOKJPY, ZARJPY, CNHJPY);
+/      ranked among the G10 it made 22 pairs no market quotes, JPYNOK to
+/      JPYCOP (#3154). PROPOSED: a few Asian markets quote per 100 JPY
+/      (JPYKRW, JPYIDR), which this one ordering cannot express.
 /   2. Each currency has a bridge: a G10 currency bridges to itself; an EM
 /      currency to the G10 currency its market quotes against. PROPOSED:
 /      PLN, HUF, CZK, RON quote against EUR (Central-European EM trades vs EUR);
@@ -42,9 +46,9 @@
 .qf.mkt.attribution_convention:`version`status`currencies`direct`exceptions!(
     `proposed_v1;
     `PROPOSED_UNAPPROVED;
-    ([] ccy:`EUR`GBP`AUD`NZD`USD`CAD`CHF`JPY`NOK`SEK`PLN`HUF`CZK`RON`TRY`ZAR`MXN`BRL`CNH`SGD`HKD`INR`KRW`THB`ILS`TWD`IDR`PHP`CLP`COP;
-        tier:(10#`G10),20#`EM;
-        bridge:`EUR`GBP`AUD`NZD`USD`CAD`CHF`JPY`NOK`SEK,(4#`EUR),16#`USD);
+    ([] ccy:`EUR`GBP`AUD`NZD`USD`CAD`CHF`NOK`SEK`PLN`HUF`CZK`RON`TRY`ZAR`MXN`BRL`CNH`SGD`HKD`INR`KRW`THB`ILS`TWD`IDR`PHP`CLP`COP`JPY;
+        tier:(9#`G10),(20#`EM),`G10;
+        bridge:`EUR`GBP`AUD`NZD`USD`CAD`CHF`NOK`SEK,(4#`EUR),(16#`USD),`JPY);
     `EURTRY`EURZAR`EURCNH;
     ([] pair:`symbol$(); legs:()));
 
