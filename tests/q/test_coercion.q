@@ -235,3 +235,12 @@
 .qt.qetl.coerce.test_a_clean_column_reports_no_failures:{[t]
     r:.qetl.coerce.coerce_column[.qetl.coerce.to_float;("1.0842";"1,2631")];
     .qunit.assertEquals[(r`failed;count r`values);(0;2);"a clean column costs nothing"]};
+
+/ --- infinities: an overflow is not a value (#3152) ------------------------
+
+/ "F"$"1e400" is 0w and "J"$"9223372036854775807" is 0W: an overflowing field
+/ used to pass downstream as a real number. It is a failed coercion, counted.
+.qt.qetl.coerce.test_an_overflow_to_infinity_is_null:{[t]
+    .qunit.assertEquals[.qetl.coerce.to_float each ("1e400";"-1e400");0n 0n;"an infinite float is a failure, not a price"];
+    .qunit.assertEquals[.qetl.coerce.to_long each ("9223372036854775807";"-9223372036854775807");0N 0N;"an infinite long is a failure, not a count"];
+    .qunit.assertEquals[(.qetl.coerce.to_float "1e3";.qetl.coerce.to_long "9223372036854775806");(1000f;9223372036854775806);"a finite value at the edge still reads"]};

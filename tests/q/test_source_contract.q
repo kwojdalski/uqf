@@ -324,9 +324,19 @@
     .qunit.assertEquals[.qetl.source.live_required[];0b;"unset, a missing credential still means the fixture"];
     .qunit.assertEquals[@[{.qetl.source.refuse_fixture["init";x]; 1b};`demo_deals;{0b}];1b;"and refusing the fixture is a no-op"]};
 
-.qt.qetl.source.test_only_1_requires_live:{[t]
-    setenv[`UQF_LIVE_SOURCES_REQUIRED;"yes"];
-    .qunit.assertEquals[.qetl.source.live_required[];0b;"the setting is 1, nothing looser"]};
+/ #3152: read as a flag, like every other. "1" alone used to count, so
+/ "true" - the spelling every other flag takes - silently allowed the fixture.
+.qt.qetl.source.test_live_required_takes_every_flag_spelling:{[t]
+    on:{setenv[`UQF_LIVE_SOURCES_REQUIRED;x]; .qetl.source.live_required[]} each (enlist "1";"true";"YES";"on";enlist "0";"false";"no";"off");
+    .qunit.assertEquals[on;11110000b;"true/yes/on/1 require live sources, false/no/off/0 do not"];
+    setenv[`UQF_LIVE_SOURCES_REQUIRED;"true"];
+    .qunit.assertThrows[.qetl.source.refuse_fixture["init"];`demo_deals;"init: demo_deals has no credential and UQF_LIVE_SOURCES_REQUIRED=1 - refusing its fixture*";"true refuses the fixture"]};
+
+/ A safety flag that cannot be read is refused, not read as false.
+.qt.qetl.source.test_an_unreadable_live_required_is_refused:{[t]
+    setenv[`UQF_LIVE_SOURCES_REQUIRED;"ture"];
+    .qunit.assertThrows[.qetl.source.live_required;::;"live_required: UQF_LIVE_SOURCES_REQUIRED is not a boolean: ture - set it to 1 (or true/yes/on), or unset it";"a typo"];
+    .qunit.assertThrows[.qetl.source.refuse_fixture["init"];`demo_deals;"live_required: UQF_LIVE_SOURCES_REQUIRED is not a boolean: ture*";"and the fixture is refused with it"]};
 
 .qt.qetl.source.test_a_required_live_source_refuses_its_fixture:{[t]
     / ,"1", a string: setenv refuses the char atom "1" with 'type on KDB-X.

@@ -187,3 +187,10 @@
     .qunit.assertEquals[sum .qpipe.transform.config_markout.status_counts r;count r;"and the counts decompose the rows"];
     .qunit.assertEquals[.qpipe.transform.config_markout.status_counts 0#r;(`symbol$())!`long$();"an empty batch counts nothing"];
     .qunit.assertThrows[.qpipe.transform.config_markout.status_counts;([] x:1 2);"*status*";"a batch without status is refused by name"]};
+
+/ #3152: the dry-run test is not trapped - a mode that cannot be read fails the check, never defaults to a write.
+.qt.qpipe.transform.config_markout.test_the_guard_fails_on_a_mode_it_cannot_read:{[t]
+    in_:.qt.qpipe.transform.config_markout.inputs[0D;`x1];
+    rows:.qpipe.transform.fx_markout.calc[.qt.qpipe.transform.config_markout.spec[()!()];in_ 0;in_ 1];
+    setenv[`UQF_MODE;"plna"];
+    .qunit.assertThrows[.qpipe.transform.config_markout.check_pinned;rows;"mode: plna is not one of validate, plan, dry_run, run";"a typo for plan is not a run"]};
