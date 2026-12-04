@@ -69,6 +69,28 @@
         (`pass),before,0b;
         "the leaky test passed, and its variable, timer and root table were put back"]};
 
+/ #3156: a test that changes the framework's registries and throws before its
+/ own hand-written restore. Not named test*: run only through runTest below.
+.qt.harness.seed.leaky_qetl:{[t]
+    .qetl.job.bounded.state.locks_lifted:1b;
+    .qetl.run.current_run:first 1?0Ng;
+    .qetl.source.zone_names:`seedtest_zone;
+    .qetl.job.stream.jobs[`seedtest_job]:enlist ()!();
+    .qetl.seedtest_added:1;
+    .qetl.source.require_zone_table:{[z] `replaced};
+    '"seedtest: thrown before the restore"}
+
+.qt.harness.seed.qetl_state:{[]
+    (.qetl.job.bounded.state.locks_lifted;.qetl.run.current_run;.qetl.source.zone_names;
+        `seedtest_job in key .qetl.job.stream.jobs;`seedtest_added in key `.qetl;.qetl.source.require_zone_table)}
+
+.qt.harness.seed.test_a_throwing_test_leaves_the_qetl_registries_as_found:{[t]
+    before:.qt.harness.seed.qetl_state[];
+    r:.qunit.runTest `.qt.harness.seed.leaky_qetl;
+    .qunit.assertEquals[r`status;`error;"the leaky test threw"];
+    .qunit.assertEquals[.qt.harness.seed.qetl_state[];before;
+        "locks_lifted, the open run, a zone, a stream job, a name it added and a function it replaced are all put back"]};
+
 .qt.harness.seed.test_every_test_runs_isolated:{[t]
     .qunit.assertEquals[.qunit.runTest;.qt.support.isolated_run_test;
         "the runner's per-test entry point is the isolating one"]};
@@ -132,12 +154,14 @@
 / every later suite's log looks like. The runner does not hide that: it puts
 / the switch back and fails the suite, by name.
 
-/ Two fixture suites: one test turns TRACE on and leaves it, the other turns it
-/ on and puts it back.
+/ Three fixture suites: one test turns TRACE on and leaves it, one suite's
+/ beforeNamespace hook does, and one test turns it on and puts it back.
 .qt.harness.seed.define_switch_suites:{[]
-    / a fresh pair each time: a test one case adds must not reach the next
+    / a fresh set each time: a test one case adds must not reach the next
     if[`switch_leak in key `.qt.fixture; ![`.qt.fixture;();0b;enlist `switch_leak]];
     `.qt.fixture.switch_leak.leaky.test_turns_trace_on set {[t] .qetl.log.trace 1b; .qunit.assertTrue[1b;"ran"]};
+    `.qt.fixture.switch_leak.hook.beforeNamespace_trace_on set {[] .qetl.log.trace 1b};
+    `.qt.fixture.switch_leak.hook.test_runs set {[t] .qunit.assertTrue[1b;"ran"]};
     `.qt.fixture.switch_leak.tidy.test_turns_trace_on_and_back set {[t]
         was:.qetl.log.trace_enabled; .qetl.log.trace 1b; .qetl.log.trace was; .qunit.assertTrue[1b;"ran"]};
     }
@@ -154,13 +178,23 @@
     .qetl.log.trace was;
     (r;after)}
 
-.qt.harness.seed.test_a_suite_that_leaves_trace_on_fails_by_name:{[t]
+.qt.harness.seed.test_a_test_that_leaves_trace_on_fails_by_name:{[t]
     before:@[.qt.support.switches[];`.qetl.log.trace_enabled;:;0b];
     / the nested run resets the runner's assertion state, so every assertion
     / here comes after it
     ra:.qt.harness.seed.run_with_trace_off `.qt.fixture.switch_leak.leaky;
     bad:select from ra[0] where status<>`pass;
-    .qunit.assertEquals[exec name from bad;enlist `.qt.fixture.switch_leak.leaky.leaves_switches_as_found;
+    .qunit.assertEquals[exec name from bad;enlist `.qt.fixture.switch_leak.leaky.test_turns_trace_on;
+        "one failing row, the test that left it (#3156), and no suite row after it"];
+    .qunit.assertTrue[(first bad`msg) like "*.qetl.log.trace_enabled 1b (found 0b)*";
+        "it names the switch, what it was left as and what it was found as"];
+    .qunit.assertEquals[ra 1;before;"and the switch is put back for the tests after it"]};
+
+.qt.harness.seed.test_a_suite_hook_that_leaves_trace_on_fails_by_name:{[t]
+    before:@[.qt.support.switches[];`.qetl.log.trace_enabled;:;0b];
+    ra:.qt.harness.seed.run_with_trace_off `.qt.fixture.switch_leak.hook;
+    bad:select from ra[0] where status<>`pass;
+    .qunit.assertEquals[exec name from bad;enlist `.qt.fixture.switch_leak.hook.leaves_switches_as_found;
         "one failing row, named after the suite"];
     .qunit.assertTrue[(first bad`msg) like "*.qetl.log.trace_enabled 1b (found 0b)*";
         "it names the switch, what it was left as and what it was found as"];
