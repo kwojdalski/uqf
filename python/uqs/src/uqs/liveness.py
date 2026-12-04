@@ -72,12 +72,37 @@ def on_this_host(host: str, pid_space: object = None) -> bool:
     return host.lower() == socket.gethostname().lower() and same_pid_space(pid_space)
 
 
+def process_state(pid: int) -> str:
+    """`pid`'s state letter ("Z" for a zombie), from Linux's /proc, else `ps` -
+    or "" when neither can say."""
+    try:
+        with open(f"/proc/{pid}/stat") as fh:
+            stat = fh.read()
+        fields = stat[stat.rfind(")") + 1 :].split()
+        return fields[0] if fields else ""
+    except OSError:
+        pass
+    try:
+        return subprocess.run(
+            ["ps", "-o", "stat=", "-p", str(pid)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=5,
+        ).stdout.strip()
+    except OSError, subprocess.SubprocessError:
+        return ""
+
+
 def pid_alive(pid: int) -> bool:
     """Is `pid` running on this machine? A process owned by another user
     raises PermissionError, and that one IS running - the reason
     `.qetl.job.bounded.state.pid_alive` uses `ps -p` rather than `kill -0`.
     0 and a negative pid name no process: `kill` reads them as process groups,
-    every one of this user's for -1, so they answer False (#2983)."""
+    every one of this user's for -1, so they answer False (#2983). A zombie
+    is not running either: it has exited and only waits for its parent to
+    reap it, yet signal 0 still finds it - so its state decides, as in q's
+    `pid_alive` and `uqs.process_stop.pid_running` (#3151)."""
     if pid <= 0:
         return False
     try:
@@ -85,8 +110,8 @@ def pid_alive(pid: int) -> bool:
     except ProcessLookupError:
         return False
     except PermissionError:
-        return True
-    return True
+        pass
+    return not process_state(pid).startswith("Z")
 
 
 def recorded_instant(value: object) -> datetime | None:

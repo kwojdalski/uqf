@@ -389,10 +389,11 @@
 / `old`, which the next recover restores, or the next write, flush, finish
 / or retire of that table, whichever comes first (restore_retired, #2496).
 
-/ Private: the staging area for `root`, as a path string.
+/ Private: the staging area for `root`, as a path string - beside its lock, so
+/ there is one however the root is spelled (#3151).
 / @param root the HDB root, a file symbol
 / @private
-.qetl.io.staging:{[root] (1_string root),".staging"}
+.qetl.io.staging:{[root] (neg[count ".write.lock"]_.qetl.io.hdb_lock root),".staging"}
 
 / Private: one (date; table) under the staging area's `new or `old.
 / @private

@@ -167,3 +167,21 @@
     `.qetl.io.native_day_fn set saved 2;
     .qunit.assertEquals[r;(`timestamp$D-1)+0D17:00;"the plan ends at the first instant the calendar files under D"];
     .qunit.assertEquals[{[D;r] `date$(r-1)+0D07:00}[D;r];D-1;"so its last planned instant is D-1's, which is handed over"]};
+
+/ Today belongs to the tickerplant until its end of day (#3151). The writer refused a window with rows
+/ dated today, but an empty one was written and covered, and rows arriving later that day were never
+/ fetched. The plan stops at today's first instant instead, with or without a wdb registered.
+.qt.qetl.io.hdb_eod.test_a_plan_into_an_hdb_stops_before_today:{[t]
+    .qt.qetl.io.hdb_eod.setUp_clean[];
+    cfg:enlist[`io]!enlist .qetl.io.hdb[hsym `$(first system"mktemp -d"),"/hdb";`time];
+    from:`timestamp$.z.d-2;
+    .qunit.assertEquals[.qetl.io.eod_waiting_for[cfg;from;.z.p];enlist .z.d;"today is waiting for end of day"];
+    .qunit.assertEquals[.qetl.io.clip_to_eod[`w;cfg;from;.z.p];`timestamp$.z.d;"so the plan ends where today begins"];
+    .qunit.assertEquals[.qetl.io.clip_to_eod[`w;cfg;`timestamp$.z.d;.z.p];`timestamp$.z.d;"and a plan of today alone is empty"];
+    .qunit.assertEquals[.qetl.io.clip_to_eod[`w;cfg;from;`timestamp$.z.d];`timestamp$.z.d;"a plan ending before today is whole"]};
+
+.qt.qetl.io.hdb_eod.test_today_s_clip_is_not_a_warning:{[t]
+    .qt.qetl.io.hdb_eod.setUp_clean[];
+    cfg:enlist[`io]!enlist .qetl.io.hdb[hsym `$(first system"mktemp -d"),"/hdb";`time];
+    lines:.qt.support.captured_log[0b;{[cfg;unused_x] .qetl.io.clip_to_eod[`w;cfg;`timestamp$.z.d-1;.z.p]}[cfg]];
+    .qunit.assertEquals[lines[;0];enlist `INFO;"every live plan clips today, so it is an INFO line, not a WARNING"]};
