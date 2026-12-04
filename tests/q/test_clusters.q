@@ -142,3 +142,9 @@
     .qunit.assertThrows[.qf.exec.curve_shape[1 5 30];1 2 0n;"*last horizon is null*";"a curve whose last horizon is unavailable has no end"];
     / 0n<revert_max is 1b, so a null end used to be labelled fast_reverting
     .qunit.assertThrows[.qf.exec.curve_label[0.5;0.8;0.5;1 5 30];1 2 0n;"*last horizon is null*";"and so earns no label rather than fast_reverting"]};
+
+/ #3154: med sorts nulls below every number, so a vector with nulls took one as
+/ its centre and its scale. Nulls are not observations.
+.qt.qf.math.clusters.test_robust_std_drops_nulls:{[t]
+    .qunit.assertEquals[.qf.math.robust_std 1 2 3 4 100 0n 0n 0n;.qf.math.robust_std 1 2 3 4 100f;"nulls are not observations"];
+    .qunit.assertTrue[null .qf.math.robust_std 3#0n;"all null is no observations"]};

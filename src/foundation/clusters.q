@@ -18,10 +18,14 @@
 .qf.math.MAD_SCALE:1.4826
 
 / A robust standard deviation: 1.4826 x the median absolute deviation, so a few wild markouts do not set the scale.
+/ Nulls are not observations and are dropped first: `med` sorts them below every number and took one as the centre
+/ (#3154).
 / @param x a float vector
 / @return the robust standard deviation, null for no observations
 / @eg .qf.math.robust_std 1 2 3 4 100f  ->  1.4826
+/ @eg .qf.math.robust_std 1 2 3 4 100 0n 0n 0n  ->  1.4826
 .qf.math.robust_std:{[x]
+    x:x where not null x;
     centre:med x;
     .qf.math.MAD_SCALE*med abs (x-centre)}
 

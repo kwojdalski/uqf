@@ -358,6 +358,15 @@
     pln_like:all_pairs where {[e] (e[`base] in `PLN`HUF`CZK`RON) or e[`quote] in `PLN`HUF`CZK`RON} each ends;
     .qunit.assertTrue[all d in pln_like;"every difference involves a EUR-bridged currency"]};
 
+/ #3154: JPY ranked among the G10 made it the base of 22 pairs no market quotes
+/ (JPYNOK, JPYZAR ...), whose routes were a leg with no book.
+.qt.qf.exec.attribution.test_jpy_is_the_quote_currency_of_every_pair:{[t]
+    p:.qf.mkt.attribution_pairs .qf.mkt.attribution_convention;
+    .qunit.assertEquals[p where (string p) like "JPY*";`symbol$();"no JPYxxx pair"];
+    .qunit.assertEquals[exec leg from .qf.mkt.attribution_route `NOKJPY;enlist `NOKJPY;"NOKJPY is quoted as such"];
+    .qunit.assertEquals[exec leg from .qf.mkt.attribution_route `ZARJPY;`USDZAR`USDJPY;"ZARJPY bridges through USD"];
+    .qunit.assertEquals[exec leg from .qf.mkt.attribution_route `USDJPY;enlist `USDJPY;"USDJPY unchanged"]};
+
 .qt.qf.exec.attribution.test_a_leg_whose_book_is_older_than_reference_max_age_is_unavailable:{[t]
     / #3145: a day-old EURUSD book used to price the USDPLN route's leg, status ok and reconciled
     mk:{[tm;sym;mid] .qt.qf.exec.attribution.mk_row[tm;sym;mid]};

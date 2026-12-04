@@ -65,19 +65,24 @@
     per_level:{[sizes;lens;l] ?[l<lens; .qf.mkt.level_at[sizes;l]; 0f]}[sizes;lens;] each til n_levels;
     sum per_level};
 
-/ Private: each row's level-0 price, null where level_ok's price half refuses
-/ it (null, non-positive or infinite): that side is absent, as top_sides
-/ reads it. A zero bid read as a price gave a 20000 bps spread (#2536).
+/ Private: each row's level-0 price, null where it is not a price (null,
+/ non-positive or infinite): that side is absent. A zero bid read as a price
+/ gave a 20000 bps spread (#2536).
+/ .
+/ top_sides (book.q) is the ONE rule for a book's top, and this calls it
+/ rather than restating it (#3154). Given prices alone, it judges the price
+/ half of level_ok; a caller that holds sizes passes them to top_sides, which
+/ then also refuses a level 0 of zero size - as microprice does here.
 / @param prices a vector of vectors, one level-0-first vector per row
 / @return a vector, one level-0 price per row
 / @private
 .qf.mkt.l0_price:{[prices]
-    px:.qf.mkt.level_at[prices;0];
-    @[px;where not .qf.mkt.level_ok[px;1f];:;0n]};
+    (.qf.mkt.top_sides ([] bid_prices:prices; ask_prices:prices))`bid};
 
 / L0 mid price, per row - the natural companion to forwards.q's
 / cross_ref_price_at "mid" concept, for a plain quotes column rather than
-/ a swept size.
+/ a swept size. Judged on prices alone (see l0_price): a caller holding
+/ sizes that wants a zero-size level 0 refused takes the mid of top_sides.
 / @param bid_prices a vector of vectors, one level-0-first vector per row
 / @param ask_prices a vector of vectors, one level-0-first vector per row
 / @return a vector, one mid price per row - null where either L0 is not a price (see l0_price)
@@ -119,9 +124,12 @@
     denom:total_bid+total_ask;
     ?[denom=0;0f;(total_bid-total_ask)%denom]};
 
-/ Size-weighted L0 microprice: (Vask0*Pbid0+Vbid0*Pask0)/(Vbid0+Vask0),
-/ falling back to mid_price when both L0 sizes are 0. Null where either L0
-/ is not a price (see l0_price).
+/ Size-weighted L0 microprice: (Vask0*Pbid0+Vbid0*Pask0)/(Vbid0+Vask0).
+/ Null where either side's level 0 is not a usable level by top_sides' rule
+/ (book.q, level_ok): a null, non-positive or infinite price OR SIZE. A
+/ withdrawn (zero-size) level 0 is absent here as it is in top_sides, vol_book
+/ and crossed_top: this read a zero-size bid as a price and returned it as the
+/ microprice, and fell back to the mid of two withdrawn sides (#3154).
 / @param bid_prices a vector of vectors, one level-0-first vector per row
 / @param bid_sizes a vector of vectors, one level-0-first vector per row
 / @param ask_prices a vector of vectors, one level-0-first vector per row
@@ -129,14 +137,12 @@
 / @return a vector, one microprice per row
 / @eg .qf.mkt.microprice[enlist enlist 1.1000;enlist enlist 100;enlist enlist 1.1002;enlist enlist 300]  -> ,1.10005
 .qf.mkt.microprice:{[bid_prices;bid_sizes;ask_prices;ask_sizes]
-    bid_px0:.qf.mkt.l0_price[bid_prices];
-    ask_px0:.qf.mkt.l0_price[ask_prices];
-    bid_sz0:.qf.mkt.level_at[bid_sizes;0];
-    ask_sz0:.qf.mkt.level_at[ask_sizes;0];
-    denom:bid_sz0+ask_sz0;
-    weighted:(ask_sz0*bid_px0)+(bid_sz0*ask_px0);
-    fallback_mid:0.5*(bid_px0+ask_px0);
-    ?[denom=0;fallback_mid;weighted%denom]};
+    tops:.qf.mkt.top_sides ([] bid_prices:bid_prices; bid_sizes:bid_sizes; ask_prices:ask_prices; ask_sizes:ask_sizes);
+    bid_sz0:"f"$.qf.mkt.level_at[bid_sizes;0];
+    ask_sz0:"f"$.qf.mkt.level_at[ask_sizes;0];
+    / both sides usable means both sizes are positive, so the denominator is too
+    weighted:(ask_sz0*tops`bid)+(bid_sz0*tops`ask);
+    weighted%(bid_sz0+ask_sz0)};
 
 / microprice minus mid_price - how far size-weighting pulls the "true"
 / price away from the naive top-of-book mid.
@@ -559,7 +565,10 @@
     if[0=st`rows; flow:@[flow;0;:;0n]];
     ofi_hist:(st`ofi_tail),flow;
     rolled:(neg n)#msum[window;ofi_hist];
-    mid:0.5*(bid_px+ask_px);
+    / the batch reference's mid (rolling_return_variance): a level 0 that is
+    / not a price is null there, so it is here - a raw zero bid gave a return
+    / the batch nulled, and the promised equality broke (#3154)
+    mid:.qf.mkt.mid_price[sub`bid_prices;sub`ask_prices];
     log_mid:log mid;
     prev_log_mid:(log st`mid),-1_log_mid;
     rets:log_mid-prev_log_mid;

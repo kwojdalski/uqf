@@ -2042,6 +2042,7 @@ qf.px,forward_date,function,5,spot_date tenor pair calendars conventions
 qf.px,fwd_cont,function,4,spot rd rf t
 qf.px,fwd_points,function,3,spot fwd pip_factor
 qf.px,fwd_simple,function,4,spot rd rf t
+qf.px,fwd_simple_dcf,function,5,spot rd rf td tf
 qf.px,gk_call,function,6,s k rd rf sigma t
 qf.px,gk_delta,function,7,s k rd rf sigma t is_call
 qf.px,gk_delta_call,function,6,s k rd rf sigma t
@@ -2061,7 +2062,9 @@ qf.px,gk_volga,function,6,s k rd rf sigma t
 qf.px,growth_cont,function,2,r t
 qf.px,growth_simple,function,2,r t
 qf.px,implied_domestic_rate,function,4,spot fwd rf t
+qf.px,implied_domestic_rate_dcf,function,5,spot fwd rf td tf
 qf.px,implied_foreign_rate,function,4,spot fwd rd t
+qf.px,implied_foreign_rate_dcf,function,5,spot fwd rd td tf
 qf.px,implied_vol,function,7,price s k rd rf t is_call
 qf.px,inverse_pair,function,1,pair
 qf.px,invert_rate,function,1,rate

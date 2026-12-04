@@ -32,17 +32,22 @@
 .qf.math.npdf:{[x] exp[-0.5*x*x] % sqrt 2*.qf.math.PI};
 
 / Standard normal cumulative distribution function N(x).
+/ .
+/ The tail beyond |x| is computed directly, as 0.5*erfc(|x|/sqrt 2), and the
+/ left tail returned as it is: forming 1-erfc first and subtracting it back
+/ from 1 cancelled every digit below 1e-16, so N(-10) read 0 and an option
+/ deep out of the money priced 0 at any vol up to 8.8% (#3154).
 / @param x point(s) to evaluate at (atom or vector)
 / @return P(Z is at most x) for a standard normal Z
 / @eg .qf.math.ncdf 1.96  -> 0.9750022
+/ @eg 0<.qf.math.ncdf -10f  -> 1b
 .qf.math.ncdf:{[x]
     coeffs:1.061405429 -1.453152027 1.421413741 -0.284496736 0.254829592 0f; / a5 a4 a3 a2 a1 0, highest degree first
-    s:signum x;
     z:(abs x)%sqrt 2f;
     t:1%(1+(0.3275911*z));
     poly:.qf.math.horner_eval[coeffs;t];
-    y:1-(poly*exp neg z*z);
-    0.5*(1+(s*y))};
+    tail:0.5*poly*exp neg z*z;
+    ?[x<0;tail;?[x=0;0.5;1-tail]]};
 
 / Inverse standard normal CDF (probit function).
 / @param p probability, strictly within (0,1); an atom or a list of atoms

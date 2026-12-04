@@ -1059,6 +1059,30 @@
     .qunit.assertThrows[.qf.px.implied_foreign_rate[1.10;1.132353;0.05;];-1f;"implied_foreign_rate: t must be >= 0";"implied_foreign_rate"];
     .qunit.assertThrows[.qf.px.implied_domestic_rate[1.10;1.132353;0.02;];-1f;"implied_domestic_rate: t must be >= 0";"implied_domestic_rate"]};
 
+/ ---- one year fraction per currency (#3154) ----
+/ GBPUSD accrues GBP on ACT/365 and USD on ACT/360. One t for both mispriced
+/ a 1y outright by 8.4 pips; fwd_simple_dcf takes each currency's own.
+.qt.qf.px.forwards.test_fwd_simple_dcf_accrues_each_currency_on_its_own_day_count:{[t]
+    d1:2026.09.22; d2:2027.09.22;
+    td:.qf.px.dcf_act_360[d1;d2]; tf:.qf.px.dcf_act_365[d1;d2];
+    fwd:.qf.px.fwd_simple_dcf[1.27;0.05;0.05;td;tf];
+    .qt.support.assertApprox[fwd;1.27*(1+0.05*365%360)%1+0.05;1e-12;"S*(1+rd*td)/(1+rf*tf)"];
+    .qunit.assertTrue[0.0008<fwd-.qf.px.fwd_simple[1.27;0.05;0.05;td];"8.4 pips away from the single-t forward at equal rates"];
+    .qunit.assertEquals[.qf.px.fwd_simple_dcf[1.10;0.05;0.02;1;1];.qf.px.fwd_simple[1.10;0.05;0.02;1];"one t for both is fwd_simple"]};
+
+.qt.qf.px.forwards.test_implied_rates_dcf_invert_fwd_simple_dcf:{[t]
+    td:365%360; tf:1f;
+    fwd:.qf.px.fwd_simple_dcf[1.27;0.05;0.04;td;tf];
+    .qt.support.assertApprox[.qf.px.implied_foreign_rate_dcf[1.27;fwd;0.05;td;tf];0.04;1e-12;"recovers rf"];
+    .qt.support.assertApprox[.qf.px.implied_domestic_rate_dcf[1.27;fwd;0.04;td;tf];0.05;1e-12;"recovers rd"];
+    .qunit.assertTrue[1e-4<abs 0.04-.qf.px.implied_foreign_rate[1.27;fwd;0.05;td];"one t misreads the base rate"]};
+
+.qt.qf.px.forwards.test_dcf_forms_refuse_a_negative_year_fraction:{[t]
+    .qunit.assertThrows[.qf.px.fwd_simple_dcf[1.10;0.05;0.02;1;];-1f;"fwd_simple_dcf: t must be >= 0";"tf"];
+    .qunit.assertThrows[.qf.px.fwd_simple_dcf[1.10;0.05;0.02;;1];-1f;"fwd_simple_dcf: t must be >= 0";"td"];
+    .qunit.assertThrows[.qf.px.implied_foreign_rate_dcf[1.10;1.13;0.05;1;];-1f;"implied_foreign_rate_dcf: t must be >= 0";"implied_foreign_rate_dcf"];
+    .qunit.assertThrows[.qf.px.implied_domestic_rate_dcf[1.10;1.13;0.02;;1];-1f;"implied_domestic_rate_dcf: t must be >= 0";"implied_domestic_rate_dcf"]};
+
 / --- #3145: a cross reference needs fresh, sane legs -------------------------
 
 / One-level depth quotes for the (sym;time;bid;ask) rows given, sorted `sym`time.

@@ -475,3 +475,20 @@
     .qunit.assertEquals[exec ratio from 0!r;1 1f;"one cancel per trade at each venue"];
     a:.qf.mkt.trade_arrival_rate_by[tp;0Nn;enlist `venue];
     .qunit.assertEquals[exec trades from 0!a;1 1;"one trade at each venue"]};
+
+/ #3154: the pooled features summed EURUSD buys and USDJPY sells into one
+/ flow - VPIN 0 for a tape whose every sym was entirely one-sided. They refuse
+/ a tape whose trades span syms, by name; one sym still computes.
+.qt.qpipe.event_tape.two_sym_tape:{[]
+    ([] time:2026.10.09D10:00:00+1000000000*til 4; sym:`EURUSD`USDJPY`EURUSD`USDJPY; action:4#`trade; side:1 -1 1 -1; size:4#1e6)}
+
+.qt.qpipe.event_tape.test_pooled_features_refuse_a_tape_of_several_syms:{[t]
+    tp:.qt.qpipe.event_tape.two_sym_tape[];
+    msg:"tape trades 2 syms (EURUSD, USDJPY)*";
+    .qunit.assertThrows[.qf.mkt.vpin[;2e6;1];tp;"vpin: ",msg;"vpin"];
+    .qunit.assertThrows[.qf.mkt.volume_buckets[;2e6];tp;"volume_buckets: ",msg;"volume_buckets"];
+    .qunit.assertThrows[.qf.mkt.signed_trade_flow;tp;"signed_trade_flow: ",msg;"signed_trade_flow"];
+    .qunit.assertThrows[.qf.mkt.cumulative_trade_flow;tp;"cumulative_trade_flow: ",msg;"cumulative_trade_flow"];
+    .qunit.assertThrows[.qf.mkt.large_trade_threshold[;0.9];tp;"large_trade_threshold: ",msg;"large_trade_threshold"];
+    .qunit.assertThrows[.qf.mkt.odd_lot_imbalance[;2e6];tp;"odd_lot_imbalance: ",msg;"odd_lot_imbalance"];
+    .qunit.assertEquals[exec vpin from .qf.mkt.vpin[select from tp where sym=`EURUSD;2e6;1];enlist 1f;"one sym: entirely one-sided"]};
