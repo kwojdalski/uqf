@@ -126,7 +126,6 @@
     t:.qetl.transform.require[who;decl`transform];
     if[1<>count t`inputs; 'who,"'s transform takes ",string[count t`inputs]," inputs - it takes one: the events plus bar_start"];
     .qetl.job.stream.refuse_output_mismatch[who;decl`outputs;t`output];
-    .qetl.job.stream.refuse_shared_output[who;name;decl;t`output];
     if[`by in key decl; .qetl.declared.require_symbols[who;`by;decl`by;"the grouping columns"]];
     d:`by`event_time`end_of_day!(enlist `sym;`time;`close);
     d:d,decl,enlist[`by]!enlist (),$[`by in key decl; decl`by; `sym];
@@ -140,6 +139,8 @@
     .qetl.job.stream.require_timestamp[who;`event_time;d`event_time;first value t`inputs;"the transform's input"];
     if[count lacks:(d[`by],`bar_start) except cols t`output;
         'who,"'s transform output carries no ",(", " sv string lacks)," - they name the window the bar closes"];
+    / last of the checks, so a malformed key is named before a shared output is refused
+    .qetl.job.stream.refuse_shared_output[who;name;decl;t`output];
     d[`input]:first key t`inputs;
     ns:.qetl.job.stream.namespace name;
     ev0:0#first value t`inputs;

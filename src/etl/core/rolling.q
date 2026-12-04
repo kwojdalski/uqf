@@ -182,7 +182,6 @@
     t:.qetl.transform.require[who;decl`transform];
     if[1<>count t`inputs; 'who,"'s transform takes ",string[count t`inputs]," inputs - it takes one: the events plus window, as_of and inside"];
     .qetl.job.stream.refuse_output_mismatch[who;decl`outputs;t`output];
-    .qetl.job.stream.refuse_shared_output[who;name;decl;t`output];
     if[not $[`lookback in key decl; $[-16h=type decl`lookback; 0D<=decl`lookback; 0b]; 1b];
         'who,"'s lookback must be a timespan of zero or more, 0D for none"];
     if[`by in key decl; .qetl.declared.require_symbols[who;`by;decl`by;"the grouping columns"]];
@@ -202,6 +201,8 @@
     .qetl.job.stream.require_timestamp[who;`event_time;d`event_time;ev0;"the transform's input"];
     if[count lacks:(d[`by],`window`as_of) except cols t`output;
         'who,"'s transform output carries no ",(", " sv string lacks)," - they name the window the row describes"];
+    / last of the checks, so a malformed key is named before a shared output is refused
+    .qetl.job.stream.refuse_shared_output[who;name;decl;t`output];
     d[`input]:first key t`inputs;
     d[`kept]:(cols ev0) except key .qetl.job.stream.rolling.shell_columns;
     ns:.qetl.job.stream.namespace name;
