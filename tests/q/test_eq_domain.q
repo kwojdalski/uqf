@@ -28,7 +28,7 @@
     ([] source_time:enlist tm; sym:enlist sym; source:enlist `XNAS; bid:enlist bid; ask:enlist ask; clock:enlist `venue)}
 
 .qt.qpipe.transform.eq_domain.fill:{[tm;sym;id]
-    ([] source_time:enlist tm; venue:enlist `n; sym:enlist sym; side:enlist -1; size:enlist 100f; price:enlist 50.5; fill_id:enlist id; clock:enlist `venue)}
+    ([] source_time:enlist tm; venue:enlist `n; sym:enlist sym; side:enlist -1; size:enlist 100f; price:enlist 50.5; fill_id:enlist string id; clock:enlist `venue)}
 
 / ACME's books around 19:59:50: 50.00 mid before the fill, 50.75 at 19:59:55 and an after-hours 50.50 at 20:00:19
 .qt.qpipe.transform.eq_domain.books:{[]
