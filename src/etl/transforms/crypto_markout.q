@@ -297,9 +297,9 @@
 .qpipe.transform.crypto_markout.score:{[spec;exe;md]
     spec:.qpipe.transform.markout_core.validate[.qpipe.transform.crypto_markout.domain;spec];
     r:.qpipe.transform.markout_core.score[.qpipe.transform.crypto_markout.domain;spec;exe;md];
-    / Match the core's chosen deliveries: an excluded later row cannot supply
-    / a fee, and a correction's fee must not come from its first delivery.
-    fees:.qpipe.transform.markout_core.last_delivery[exe where null .qpipe.transform.markout_core.why[.qpipe.transform.crypto_markout.domain;spec;exe]];
+    / Match the core's chosen deliveries: a correction's fee comes from its last delivery, and an
+    / identity whose last delivery is refused is not scored at all (#3143).
+    fees:.qpipe.transform.markout_core.scoreable[.qpipe.transform.crypto_markout.domain;spec;exe];
     .qpipe.transform.crypto_markout.measures[r;select venue, fill_id, fee, fee_ccy from fees]}
 
 / The crypto domain, as the core takes it (the way .qpipe.transform.fx_domain.domain

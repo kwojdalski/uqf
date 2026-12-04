@@ -416,14 +416,16 @@
     r:.qpipe.transform.fx_markout.calc[.qt.qpipe.transform.fx_markout.characterization.with_horizons[enlist 0D00:00:00];exe;.qt.qpipe.transform.fx_markout.characterization.signed_books[]];
     .qunit.assertEquals[exec distinct venue from r;`a`b;"both are scored"]};
 
-.qt.qpipe.transform.fx_markout.characterization.test_a_later_delivery_that_cannot_be_scored_does_not_displace_the_earlier_one:{[tc]
+.qt.qpipe.transform.fx_markout.characterization.test_a_later_delivery_that_cannot_be_scored_excludes_the_identity:{[tc]
     t:.qt.qpipe.transform.fx_markout.characterization.t;
     f:.qt.qpipe.transform.fx_markout.characterization.fill;
-    / ODDITY: unscoreable rows are dropped BEFORE the last delivery is chosen, so a bad redelivery
-    / (here a price of zero) leaves the earlier good one standing instead of replacing it.
+    / Was an ODDITY: unscoreable rows were dropped BEFORE the last delivery was chosen, so a bad redelivery
+    / (here a price of zero) left the earlier one standing. The last delivery now decides (#3143).
     exe:f[t;`EURUSD;1;1.1001;`x1],f[t;`EURUSD;1;0f;`x1];
     r:.qpipe.transform.fx_markout.calc[.qt.qpipe.transform.fx_markout.characterization.with_horizons[enlist 0D00:00:00];exe;.qt.qpipe.transform.fx_markout.characterization.signed_books[]];
-    .qunit.assertEquals[(count r;exec distinct price_t0 from r where kind=`total);(4;enlist 1.1001);"scored at the first delivery's price"]};
+    .qunit.assertEquals[count r;0;"the replaced delivery is not scored"];
+    u:.qpipe.transform.fx_markout.unscoreable[.qt.qpipe.transform.fx_markout.characterization.with_horizons[enlist 0D00:00:00];exe];
+    .qunit.assertEquals[(u`fill_id;u`reason);(enlist "x1";enlist `bad_price);"the identity is excluded once, for its last delivery's reason"]};
 
 .qt.qpipe.transform.fx_markout.characterization.test_identities_that_join_to_the_same_text_are_two_executions:{[tc]
     t:.qt.qpipe.transform.fx_markout.characterization.t;

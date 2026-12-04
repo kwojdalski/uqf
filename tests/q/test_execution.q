@@ -86,9 +86,9 @@
 .qt.qf.exec.execution.test_markout_at_horizons_finds_most_recent_quote_before_target:{[t]
     / no quote exactly at the target time - should use the last one before it
     trades:([] sym:enlist `USDJPY; time:enlist 2024.01.01D09:00:02.000000000; side:enlist -1; trade_price:enlist 150.00; pip_factor:enlist 100);
-    quotes:([] sym:`USDJPY`USDJPY`USDJPY; time:2024.01.01D09:00:00.000000000 2024.01.01D09:00:05.000000000 2024.01.01D09:01:02.000000000; mid:150.00 150.05 149.90);
+    quotes:([] sym:`USDJPY`USDJPY`USDJPY; time:2024.01.01D09:00:00.000000000 2024.01.01D09:00:09.000000000 2024.01.01D09:01:02.000000000; mid:150.00 150.05 149.90);
     r:.qf.exec.markout_at_horizons[quotes;trades;0D00:00:10];
-    / target = 09:00:12, latest quote before that is the 09:00:05 one (150.05)
+    / target = 09:00:12, latest quote before that is the 09:00:09 one (150.05), 3s old
     .qt.support.assertApprox[first r`ref_price;150.05;1e-9;"picks the last quote at or before the target time, not the nearest overall"];
     .qt.support.assertApprox[first r`markout_pips;-5f;1e-6;"sell side: price rose against the seller -> negative markout"]};
 
@@ -768,3 +768,27 @@
     r:.qf.exec.markout_at_horizons[qs;`fill_id xkey tr;0D00:00:01];
     .qunit.assertEquals[r`fill_id;(enlist "a";enlist "b");"keyed fills mark out, carrying the key"];
     .qunit.assertEquals[r;.qf.exec.markout_at_horizons[qs;tr;0D00:00:01];"the same rows as the unkeyed fills"]};
+
+/ --- #3145: a markout's reference must be fresh and positive -----------------
+
+.qt.qf.exec.execution.test_markout_at_horizons_nulls_a_quote_older_than_reference_max_age:{[t]
+    / a day-old mid used to set a -500 pip markout with full confidence
+    quotes:([] sym:`EURUSD`EURUSD; time:2026.09.16D10:00:00 2026.09.17D10:00:00; mid:1.0500 1.1000);
+    trades:([] sym:enlist `EURUSD; time:enlist 2026.09.17D09:59:59; side:enlist 1; trade_price:enlist 1.1000; pip_factor:enlist 10000);
+    r:.qf.exec.markout_at_horizons[quotes;trades;0D00:00:00.5 0D00:00:01];
+    .qunit.assertTrue[null first r`ref_price;"the only quote at 09:59:59.5 is a day old: no reference"];
+    .qunit.assertTrue[null first r`markout_pips;"and no markout"];
+    .qunit.assertEquals[last r`markout_pips;0f;"the fresh quote at 10:00:00 still prices"];
+    / the limit is .qf.mkt.reference_max_age; markout_at_horizons_within takes another
+    w:.qf.exec.markout_at_horizons_within[quotes;trades;0D00:00:00.5 0D00:00:01;0Wn];
+    .qt.support.assertApprox[first w`markout_pips;-500f;1e-6;"with no limit the old quote is read, as asked"];
+    .qunit.assertEquals[cols w;cols r;"the same shape"];
+    .qunit.assertThrows[{[x] .qf.exec.markout_at_horizons_within[x 0;x 1;0D00:00:01;5]};(quotes;trades);"markout_at_horizons: max_age must be a timespan*";"a bare number is refused"];
+    .qunit.assertThrows[{[x] .qf.exec.markout_at_horizons_within[x 0;x 1;0D00:00:01;neg 0D00:00:01]};(quotes;trades);"markout_at_horizons: max_age must not be negative";"a negative age is refused"]};
+
+.qt.qf.exec.execution.test_markout_at_horizons_nulls_a_mid_that_is_not_positive:{[t]
+    / a zero mid used to give -11000 pips
+    quotes:([] sym:`EURUSD`EURUSD`EURUSD; time:2026.09.17D10:00:00 2026.09.17D10:00:01 2026.09.17D10:00:02; mid:1.1 0 -1.1);
+    trades:([] sym:enlist `EURUSD; time:enlist 2026.09.17D10:00:00; side:enlist 1; trade_price:enlist 1.1000; pip_factor:enlist 10000);
+    r:.qf.exec.markout_at_horizons[quotes;trades;0D00:00:00 0D00:00:01 0D00:00:02];
+    .qunit.assertEquals[r`markout_pips;0 0n 0n;"a zero or negative mid is no reference"]};
