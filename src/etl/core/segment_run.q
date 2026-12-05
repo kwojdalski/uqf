@@ -308,13 +308,17 @@
 / @param x a float vector
 / @return x rounded to 12 significant digits; zeros, nulls and infinities as they were
 / @eg .qetl.segment.round_sig 1.2345678901234 0.000123456789012345 0 0n  ->  1.23456789012 0.000123456789012 0 0n
+/ @eg 0<.qetl.segment.round_sig enlist 1e-300  ->  enlist 1b
 .qetl.segment.round_sig:{[x]
     ok:(not null x) and (x<>0f) and 0w>abs x;
     e:floor 10 xlog abs ?[ok;x;1f];
     up:11-e;
-    scale:10f xexp abs up;
-    r:?[up>=0; (`float$`long$x*scale)%scale; (`float$`long$x%scale)*scale];
-    ?[ok;r;x]}
+    / below ~1e-297 the scale 10^up passes the largest float and the value rounded to 0 (#3197): there it is taken in two steps, 1e100 first
+    big:up>300;
+    scale:10f xexp abs up-(100*big);
+    y:?[big;x*1e100;x];
+    r:?[up>=0; (`float$`long$y*scale)%scale; (`float$`long$y%scale)*scale];
+    ?[ok;?[big;r%1e100;r];x]}
 
 / The model's figures that are derived from data, not declared: the ones whose last digits are arithmetic.
 .qetl.segment.derived_figures:`mean`scale`centroids`centroids_raw`silhouettes`silhouette`share`vol_anchor`fit_distance_p50`fit_distance_p90`fit_confidence
@@ -444,7 +448,7 @@
 / @param range_from the start of the window assigned, inclusive
 / @param range_to the end of it, exclusive
 / @return a dictionary: model_id, model, rows (the flow_segment rows of the window), prep (the window's prepared entities) and fit_prep
-/ @throws error when the window is empty or reversed, a fit row is not before it, the fit window is too small, or lib/ml is absent
+/ @throws error when the window is empty or reversed, a fit row is not in the fit_span before it, the fit window is too small, or lib/ml is absent
 / @eg count (.qetl.segment.demo[])`rows  ->  180
 .qetl.segment.run:{[name;fit_rows;apply_rows;range_from;range_to]
     .qetl.segment.market.refuse_without_tape[name;`run];
@@ -467,6 +471,10 @@
     .qf.util.require_cols[`segment;`apply_rows;apply_rows;.qetl.segment.trade_columns];
     late:$[count fit_rows; max fit_rows`source_time; 0Np];
     if[not null late; if[late>=range_from; '"segment: look-ahead - the fit window holds a trade at ",string[late]," and the window assigned starts at ",string range_from]];
+    / and its other end: the model records the window [range_from - fit_span; range_from) it was fitted on, so a fit row before that window
+    / would be a fit the model misreports (#3197) - the source reads exactly the fit_span before the window
+    early:$[count fit_rows; min fit_rows`source_time; 0Np];
+    if[not null early; if[early<range_from-spec`fit_span; '"segment: the fit window starts at ",string[range_from-spec`fit_span]," (",string[spec`fit_span]," before the window assigned) and holds a trade at ",string[early]," - fit rows are the fit_span before the window"]];
     / the other half of the same rule: a window is never assigned rows that are not its own - the fit's, or a later window's
     outside:sum not ((apply_rows`source_time)>=range_from) and (apply_rows`source_time)<range_to;
     if[outside; '"segment: ",string[outside]," of the rows to assign are not in the window [",string[range_from],"; ",string[range_to],") - a model is never applied to trades it was fitted on, or to another window's"];

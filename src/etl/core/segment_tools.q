@@ -96,7 +96,8 @@
 / @eg .qetl.segment.tools.require_window[2026.09.17D00:00:00;2026.09.18D00:00:00]
 .qetl.segment.tools.require_window:{[range_from;range_to]
     if[not all -12h=type each (range_from;range_to); '"segment: a window is two timestamps, from (inclusive) and to (exclusive)"];
-    if[any null range_from,range_to; '"segment: a window needs both ends - an unbounded read is refused"];
+    / an infinite end is no end either, and its span overflows past the max_span guard below (#3197)
+    if[any (null range_from,range_to) or (range_from,range_to) in -0W 0Wp; '"segment: a window needs both ends - an unbounded read is refused"];
     if[range_to<=range_from; '"segment: the window ends at ",string[range_to],", which is not after its start ",string range_from];
     if[(range_to-range_from)>.qetl.segment.tools.max_span;
         '"segment: the window is ",string[range_to-range_from]," long, more than the ",string[.qetl.segment.tools.max_span]," a statistics read may span - narrow it"];

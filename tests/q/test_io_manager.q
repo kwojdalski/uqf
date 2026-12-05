@@ -527,6 +527,11 @@
     .qunit.assertThrows[{.qetl.io.hdb[x;`deal_time]};`plain;
         "hdb: root must be a file symbol*";"a bare symbol is not a directory"]};
 
+/ A string root is refused by name, not with the bare 'type q gives when both sides of `and` are evaluated (#3197).
+.qt.qetl.io.test_hdb_refuses_a_string_root_by_name:{[t]
+    .qunit.assertThrows[{.qetl.io.hdb[x;`deal_time]};"/tmp/x";
+        "hdb: root must be a file symbol*";"a path string is not a file symbol"]};
+
 / --- on_conflict: what a write does with a row already there -------------
 
 / Two rows held, two arriving; id 2 is in both.

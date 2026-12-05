@@ -172,6 +172,13 @@
     .qunit.assertThrows[st[`public_trade_curve;2026.09.17D00:00:00;2026.09.18D00:00:00;20];"no stack";
         "segment: no tier holds a flow_segment_stats table*(no stack)";"no tier holds the table"]};
 
+/ An infinite end is no end: its span overflows to a negative one that passed the max_span guard (#3197).
+.qt.qetl.segment.tools.test_an_infinite_end_is_refused_as_unbounded:{[t]
+    w:.qetl.segment.tools.require_window;
+    .qunit.assertThrows[w[-0Wp];2026.01.01D00:00:00;"segment: a window needs both ends*";"from minus infinity"];
+    .qunit.assertThrows[w[2026.01.01D00:00:00];0Wp;"segment: a window needs both ends*";"to infinity"];
+    .qunit.assertThrows[w[-0Wp];0Wp;"segment: a window needs both ends*";"both"]};
+
 / --- across the tiers (#3061) ------------------------------------------------------------------------------------------------------------
 
 / A gateway standing in for the stack's: the HDB tier answers from `hdb_cells` (its newest partition 2026.09.17), the RDB tier runs the

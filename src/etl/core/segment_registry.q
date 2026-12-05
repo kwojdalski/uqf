@@ -300,6 +300,9 @@
     feats:(feats0 where not describing),named iasc (key .qetl.segment.features)?named[;0];
     win:.qetl.segment.part["window";.qetl.segment.windows;d`window];
     mdl:.qetl.segment.part["model";.qetl.segment.models;d`model];
+    / kmeans's k is a SET of candidates (its fit takes them distinct and ascending): one spelling of it, so one config_id however it was
+    / written - 3 and enlist 3, 3 5 and 5 3 3 - and a model stored under one spelling is found under any (#3197). Indexed, not asc: no s#.
+    if[`kmeans=mdl 0; mdl[2;`k]:{[k] k:distinct (),k; k:k iasc k; $[1=count k; first k; k]} mdl[2]`k];
     lab:.qetl.segment.part["label";.qetl.segment.labels;d`label];
     fnames:feats[;0];
     if[not (count fnames)=count distinct fnames; 'who,"names a feature twice"];

@@ -443,6 +443,12 @@
         "retention: rt_nods is missing dataset";
         "the claims to check cannot be guessed from the table's name"]};
 
+/ A string root is refused by name, not with a bare 'type (#3197).
+.qt.qetl.retention.test_an_hdb_root_must_be_a_file_symbol:{[t]
+    .qunit.assertThrows[{.qetl.retention.define[`rt_str;`kind`root`table`dataset`horizon!(`hdb_partitions;"/tmp/x";`rtdeals;`rtdeals_ds;30D)]};::;
+        "retention: rt_str: root must be a file symbol*";
+        "a path string is not a file symbol"]};
+
 .qt.qetl.retention.test_an_undeclared_dataset_is_not_pruned:{[t]
     root:.qt.qetl.retention.hdb[];
     .qunit.assertThrows[{.qetl.retention.run[`rt_never_declared;.qt.qetl.retention.as_at;enlist[`apply]!enlist 1b]};::;
