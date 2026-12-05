@@ -605,3 +605,18 @@ def test_a_progress_line_names_the_event_time_rows_and_lag(monkeypatch):
         f"  at 2026.11.17D00:00:02: {BOOK} 3, {TRADES} 2; max lag 7.2 ms",
         "  at 2026.11.17D00:00:02: none yet; max lag 7.2 ms",
     ]
+
+
+def test_the_script_takes_exactly_the_seventeen_arguments_its_header_lists(q, hdb, tmp_path):
+    """OPSSCR-5: the header lists seventeen arguments; one fewer (the password
+    variable dropped) or one more is refused by name, never run."""
+    full = engine._argv(req_for(hdb, None, port=free_port()), "plan")
+    assert len(full) == 17
+    for argv in (full[:-1], [*full, "extra"]):
+        out = subprocess.run(
+            [str(q[1]), str(ROOT / "scripts" / engine.SCRIPT), *argv, "-q"],
+            capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL,
+            check=False, cwd=ROOT,
+        )  # fmt: skip
+        assert out.returncode == 1, (len(argv), out.stdout + out.stderr)
+        assert "needs 17 arguments" in out.stderr, out.stderr
