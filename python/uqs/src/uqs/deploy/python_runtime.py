@@ -61,7 +61,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 
-from uqs.deploy.artifact import ARCH_ALIASES, ReleaseError, _sha256, checked_archive
+from uqs.deploy.artifact import ARCH_ALIASES, ReleaseError, _older, _sha256, checked_archive
 from uqs.deploy.payload import Runner
 from uqs.deploy.remote import q
 
@@ -148,6 +148,20 @@ class PythonRuntime:
                 f"the release's wheels are for Python {target['python']} on {target['os']} "
                 f"{want_arch} - build the runtime with that --arch and --python",
             )
+
+    def host_problems(self, facts: dict[str, str]) -> list[str]:
+        """Why the server's C library cannot run this interpreter - older than
+        the glibc it was built against; preflight's facts as artifact.compatible
+        reads them. The wheels' floor is compatible's; this is the runtime's."""
+        floor = self.manifest.get("glibc")
+        have = facts.get("glibc")
+        if not floor or (have and not _older(have, floor)):
+            return []
+        said = f"glibc {have}" if have else "not glibc"
+        return [
+            f"the server's C library is {said}, and the bundled Python {self.version} "
+            f"needs glibc {floor} or later"
+        ]
 
     def carried(self) -> dict:
         """The release manifest's record of a runtime it carries."""
