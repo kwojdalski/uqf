@@ -19,7 +19,8 @@ builtins, absolute names, and whatever is inside comments, strings and
 symbols. The nested `\\d` line becomes `\\d .`, so every line keeps its number.
 
 WHAT IS NOT REWRITTEN, AND WHY. A name looked up by symbol or string at run
-time - `get`/`set`/`value` of `` `x ``, `` `t insert ``, `@[`x;...]`,
+time - `get`/`set`/`value` of `` `x ``, `` `t insert ``, `insert[`t;...]`,
+`update ... from `t`, `` `c xasc `t ``, `@[`x;...]`, `![`t;...]`,
 `value "code"` - resolves against the working context current WHEN IT RUNS,
 not the one its lambda was defined in. After load that is the root either
 way, so such a lookup inside a function means the same before and after. It
@@ -34,9 +35,9 @@ reason:
 
   - load-time code in a nested context that looks a relative name up by
     symbol or string, directly or through a function it calls;
-  - load-time code that looks up a COMPUTED name (`get n`, `n set v`), whose
-    meaning depends on its value - `--allow-computed-names` turns these into
-    reported warnings instead;
+  - load-time code that looks up a COMPUTED name (`get n`, `value n`,
+    `n set v`), whose meaning depends on its value - `--allow-computed-names`
+    turns these into reported warnings instead;
   - a qSQL column phrase naming something its context also defines: a column
     if the table has one, else the context's global;
   - `\\l` or another system command inside a nested context, a context switch
@@ -123,6 +124,8 @@ QSQL_START = frozenset({"select", "exec", "update", "delete"})
 IMPLICIT = frozenset({"x", "y", "z"})
 #: Keywords that apply the function on their left.
 ITERATORS = frozenset({"each", "peach", "over", "scan", "prior"})
+#: Keywords that sort or key a table named by symbol in place: `c xasc `t.
+IN_PLACE = frozenset({"xasc", "xdesc", "xkey"})
 #: Single-character verbs that form a modified assignment: `a+:1`, `a,:x`.
 ASSIGN_OPS = frozenset("+-*%&|^=<>,#_~!?@.$")
 #: How a construct resolves a name at run time, least to most context-bound.
@@ -395,6 +398,11 @@ class Statement:
             self._refuse(stack[-1], "unbalanced", f"`{self.toks[stack[-1]].text}` is never closed")
         return match
 
+    def _only_space(self, lo: int, hi: int) -> bool:
+        """Nothing but whitespace and newlines between token lo and token hi:
+        q reads `{ [a] ...}` and `{` newline `[a] ...}` as a parameter list."""
+        return all(self.toks[i].kind in ("ws", "nl") for i in range(lo + 1, hi))
+
     def _at(self, pos: int) -> Tok | None:
         return self.toks[self.sig[pos]] if 0 <= pos < len(self.sig) else None
 
@@ -523,6 +531,19 @@ class Statement:
             elif name == "get" and (arg is None or arg.kind != "sym"):
                 if not self._absolute(self._operand(pos, 1)):
                     note(COMPUTED, "get of a computed name")
+            elif name == "value" and arg is not None and arg.kind == "name":
+                # `value n`: if n holds a symbol, value looks that name up.
+                if arg.text not in BUILTINS and not self._absolute(self._operand(pos, 1)):
+                    note(COMPUTED, "value of a computed name")
+        elif name in ("insert", "upsert") and nxt is not None and nxt.text == "[":
+            # insert[`t;rows] writes the table its first argument names.
+            if _relative_symbol(arg):
+                note(RELATIVE, f"{name}[{arg.text};...]")
+        elif name in IN_PLACE:
+            # `c xasc `t, xasc[`c;`t]: sorts or keys the named table in place.
+            table = self._bracket_arg(pos + 1, 1) if nxt is not None and nxt.text == "[" else nxt
+            if _relative_symbol(table):
+                note(RELATIVE, f"{name} {table.text}")
         elif name in ("set", "insert", "upsert"):
             if _relative_symbol(prev):
                 note(RELATIVE, f"{prev.text} {name}")
@@ -533,6 +554,23 @@ class Statement:
             cmd = arg.text[1:].lstrip()
             if cmd[:1] in ("d", "l") and (len(cmd) == 1 or not _name_char(cmd[1])):
                 note(RELATIVE, f"system {arg.text}")
+
+    def _bracket_arg(self, pos: int, n: int) -> Tok | None:
+        """The first token of argument n (from 0) of the bracket at pos."""
+        close = self._match.get(self.sig[pos])
+        depth, k, j = 0, 0, pos + 1
+        while j < len(self.sig) and self.sig[j] != close:
+            t = self.toks[self.sig[j]]
+            if depth == 0 and k == n and t.text != ";":
+                return t
+            if t.text in ("(", "[", "{"):
+                depth += 1
+            elif t.text in (")", "]", "}"):
+                depth -= 1
+            elif t.text == ";" and depth == 0:
+                k += 1
+            j += 1
+        return None
 
     def _walk(self) -> None:
         stack = [Frame("top", None, seg_start=True)]
@@ -563,6 +601,13 @@ class Statement:
             return
         if keyword is not None:
             f.qsql, f.seg_start = keyword, keyword != "from"
+            table = self._at(pos + 1)
+            if keyword == "from" and _relative_symbol(table):
+                # `update ... from `t` writes the table its symbol names, and
+                # `select from `t` reads it: both resolve while running.
+                self.lookups.append(
+                    Lookup(self.sig[pos + 1], f.lam, RELATIVE, f"from {table.text}")
+                )
             return
         if _relative(name) and "." in name:
             self._refuse(
@@ -586,7 +631,7 @@ class Statement:
             lam = Lambda(explicit=False, parent=f.lam, applied=self._called(self.sig.index(close)))
             lam.span = (idx, close)
             self.lambdas.append(lam)
-            if nxt is not None and nxt.text == "[" and self.sig[pos + 1] == idx + 1:
+            if nxt is not None and nxt.text == "[" and self._only_space(idx, self.sig[pos + 1]):
                 lam.explicit = True
                 close = self._match[self.sig[pos + 1]]
                 while self.sig[pos] != close:
@@ -617,7 +662,9 @@ class Statement:
         if text == "," and f.qsql in ("cols", "by", "where"):
             f.seg_start = True
             return pos
-        if text in ("@", ".") and nxt is not None and nxt.text == "[":
+        if text in ("@", ".", "!", "?") and nxt is not None and nxt.text == "[":
+            # @[`t;...], .[`t;...], ![`t;...] (functional update/delete) and
+            # ?[`t;...] (functional select) all resolve the symbol at run time.
             arg = self._at(pos + 2)
             if _relative_symbol(arg):
                 self.lookups.append(Lookup(idx, f.lam, RELATIVE, f"{text}[{arg.text};...]"))
@@ -663,11 +710,19 @@ def _decision(t: Tok, after: str, why: str) -> dict:
 
 def _context_of(cmd: str) -> str | None:
     """The context a `\\d` line switches to ("" for a bare `\\d`), or None
-    for any other command."""
+    for any other command. A trailing ` / comment` is q's comment, not part
+    of the name: q switches `\\d .a.b / note` to `.a.b`."""
     parts = cmd.split(None, 1)
     if parts[0] != "\\d":
         return None
-    return parts[1].strip() if len(parts) > 1 else ""
+    if len(parts) == 1:
+        return ""
+    rest = parts[1]
+    for i, c in enumerate(rest):
+        if c == "/" and i > 0 and rest[i - 1] in " \t":
+            rest = rest[:i]
+            break
+    return rest.strip()
 
 
 def _nested(ctx: str) -> bool:
@@ -1324,9 +1379,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     out = Path(args.out).resolve()
     files, held, problems = select_inputs(root, args.paths, args.include_vendored, args.exclude)
     inputs = [Path(p).resolve() for p in args.paths]
-    if any(out == i or out.is_relative_to(i) or i.is_relative_to(out) for i in [root, *inputs]):
+    # An --out under the root is the documented use (build/portable); it must
+    # not hold the root or sit inside, or hold, an input.
+    if root.is_relative_to(out) or any(
+        out == i or out.is_relative_to(i) or i.is_relative_to(out) for i in inputs
+    ):
         problems.append(f"--out {args.out} overlaps the root or the inputs")
-    elif out.exists() and any(out.iterdir()) and not args.force:
+    elif out.exists() and any(out.iterdir()) and not args.force and not args.dry_run:
         problems.append(f"--out {args.out} exists and is not empty; pass --force to replace it")
     if args.dry_run and args.report:
         problems.append("--dry-run writes nothing, so it takes no --report; read stdout")

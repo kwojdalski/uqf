@@ -53,6 +53,8 @@ KX_KDB_RAW="https://raw.githubusercontent.com/KxSystems/kdb/master"
 
 # The MAIN checkout's root, so a worktree shares one build.
 MAIN_ROOT="$(dirname "$(git -C "$(dirname "$0")" rev-parse --path-format=absolute --git-common-dir)")"
+# THIS checkout's root: the code a run executes, worktree or not (#3192).
+TREE_ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 PREFIX="$MAIN_ROOT/output/odbc-x86_64"
 QHOME_OVERLAY="$PREFIX/qhome"
 KX_HOME="${HOME}/.kx"
@@ -146,7 +148,10 @@ case "${1:-}" in
         fi
         worker="$1"
         shift
-        run_q "$MAIN_ROOT/scripts/jobs/run_backfill.q" -worker "$worker" "$@"
+        # run_backfill.q loads src/ relative to the working directory, so run
+        # this checkout's script from this checkout's root, never the main one's.
+        cd "$TREE_ROOT"
+        run_q "$TREE_ROOT/scripts/jobs/run_backfill.q" -worker "$worker" "$@"
         ;;
     databento)
         shift

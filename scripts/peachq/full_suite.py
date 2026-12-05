@@ -254,12 +254,18 @@ def run(
             merged = run_shards(q, shard_trees(work, shards), timeout, env)
             return 1 if merged is None else report(merged, gaps, recorded, here)
         failures = work / "failures.txt"
+        failures.unlink(missing_ok=True)  # a --keep tree's last run must not count (#3192)
         env = {**os.environ, "QCMD": q, "UQF_TEST_FAILURES": str(failures)}
-        r = subprocess.run(
-            [q, "tests/run_tests.q", "-q"], cwd=work / "tree", env=env, timeout=timeout, check=False
-        )
+        try:
+            r = subprocess.run(
+                [q, "tests/run_tests.q", "-q"],
+                cwd=work / "tree", env=env, timeout=timeout, check=False,
+            )  # fmt: skip
+            code: int | str = r.returncode
+        except subprocess.TimeoutExpired:
+            code = f"nothing: it timed out after {timeout:g}s"
         if not failures.exists():
-            print(f"the suite exited {r.returncode} without writing its failures - it did not "
+            print(f"the suite exited {code} without writing its failures - it did not "
                   "finish loading", file=sys.stderr)  # fmt: skip
             return 1
         failed = read_failures(failures)

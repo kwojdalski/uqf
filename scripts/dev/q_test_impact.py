@@ -222,15 +222,17 @@ def scan(text: str) -> tuple[list[str], list[str]]:
     """(code lines with comments and strings blanked, the string literals).
 
     Line-based, the way q reads a script: `/` at the start of a line or after
-    whitespace begins a comment, a line holding only `/` opens a block comment
-    that a line holding only a backslash closes, and a backslash alone outside
+    whitespace begins a comment, a line holding only `/` (in column 0) opens a
+    block comment that a line holding only a backslash closes, and a backslash alone outside
     one ends the script.
     """
     code: list[str] = []
     strings: list[str] = []
     in_block = False
     for line in text.splitlines():
-        stripped = line.strip()
+        # Only trailing space: an indented `/` is an ordinary comment, not a
+        # block opener - q defines the names after one (#3192).
+        stripped = line.rstrip()
         if in_block:
             if stripped == "\\":
                 in_block = False

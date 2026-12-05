@@ -386,6 +386,17 @@ def test_every_binding_survives_the_round_trip_through_5_0():
             2,
             "pass --allow-computed-names",
         ),
+        # By-symbol table writes while loading (#3192 DEVSCR-1): each would
+        # write the root's table once the context is gone.
+        ("\\d .a.b\nupdate c:10 from `t\n", "load-time-lookup", 2, "from `t runs while"),
+        ("\\d .a.b\ndelete from `t where c>1\n", "load-time-lookup", 2, "from `t runs while"),
+        ("\\d .a.b\n`c xdesc `t\n", "load-time-lookup", 2, "xdesc `t runs while"),
+        ("\\d .a.b\nxasc[`c;`t]\n", "load-time-lookup", 2, "xasc `t runs while"),
+        ("\\d .a.b\n`c xkey `t\n", "load-time-lookup", 2, "xkey `t runs while"),
+        ("\\d .a.b\nupsert[`t;([] c:1#7)]\n", "load-time-lookup", 2, "upsert[`t;...] runs"),
+        ("\\d .a.b\ninsert[`u;([] c:1#8)]\n", "load-time-lookup", 2, "insert[`u;...] runs"),
+        ("\\d .a.b\n![`t;();0b;(1#`c)!1#10]\n", "load-time-lookup", 2, "![`t;...] runs"),
+        ("\\d .a.b\nn:`t\nr:value n\n", "load-time-computed", 3, "value of a computed name"),
         ("\\d .a.b\n\\l other.q\n", "system-in-context", 2, "runs inside nested context .a.b"),
         ('f:{system "d .a.b"}\n', "context-in-string", 1, "switches to a nested context"),
         ("\\d .a.b\nf:{c.d+1}\n", "relative-dotted", 2, "`c.d` is a dotted name relative"),
@@ -410,6 +421,27 @@ def test_every_binding_survives_the_round_trip_through_5_0():
 def test_refusals_name_the_line_and_the_reason(src, code, line, says):
     found = refusals(src)
     assert any(c == code and ln == line and says in why for c, ln, why in found), found
+
+
+def test_a_by_symbol_write_inside_a_function_is_not_a_load_time_lookup():
+    # After load the working context is the root either way, so the function
+    # means the same; only a call while loading is refused.
+    assert not refusals("\\d .a.b\nbump:{update c:10 from `t}\n")
+    assert [c for c, _, _ in refusals("\\d .a.b\nbump:{update c:10 from `t}\nbump[]\n")] == [
+        "load-time-lookup"
+    ]
+
+
+def test_a_comment_on_a_context_line_is_not_part_of_the_name():
+    # q switches `\\d .a.b / note` to .a.b (#3192 DEVSCR-2).
+    assert converted("\\d .a.b / the inner context\nv:1\n\\d .\n") == "\\d .\n.a.b.v:1\n\\d .\n"
+
+
+@pytest.mark.parametrize("gap", [" ", "  ", "\n "])
+def test_parameters_after_a_space_stay_parameters(gap):
+    # q reads `{ [lim] ...}` as a parameter list (#3192 DEVSCR-3).
+    src = f"\\d .a.b\nk:1\nf:{{{gap}[lim] lim+k}}\n"
+    assert converted(src) == f"\\d .\n.a.b.k:1\n.a.b.f:{{{gap}[lim] lim+.a.b.k}}\n"
 
 
 def test_a_refused_file_has_no_output():
@@ -541,6 +573,21 @@ def test_an_existing_output_is_replaced_only_when_asked(tmp_path, capsys):
     assert (out / "keep.txt").read_text() == "mine"
     assert _run(src, "src", "--out", str(out), "--force", capsys=capsys)[0] == 0
     assert not (out / "keep.txt").exists() and (out / "src" / "m.q").exists()
+
+
+def test_the_documented_usage_is_accepted(tmp_path, capsys):
+    # --out under the root, beside the inputs, as the module docstring shows,
+    # and a dry run that ignores an earlier output (#3192 DEVSCR-4).
+    src = tmp_path / "repo"
+    _tree(src, GOOD)
+    out = str(src / "build" / "portable")
+    code, report = _run(src, "src", "--out", out, capsys=capsys)
+    assert (code, report["problems"]) == (0, [])
+    assert (src / "build" / "portable" / "src" / "m.q").exists()
+    code, report = _run(src, "src", "--out", out, "--dry-run", capsys=capsys)
+    assert (code, report["problems"]) == (0, [])
+    code, report = _run(src, "src", "--out", str(src), capsys=capsys)
+    assert code == 1 and "overlaps the root or the inputs" in report["problems"][0]
 
 
 def test_output_inside_the_inputs_is_refused(tmp_path, capsys):
