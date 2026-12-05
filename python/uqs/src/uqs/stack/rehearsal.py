@@ -81,7 +81,7 @@ def run_bootstrapped(
     What the started process itself writes - its log and its status file
     (src/etl/core/bounded_worker.q) - is the rehearsal's output, not set-up."""
     start_policy.refuse_start(paths, args, base_port)
-    args = start_policy.with_publisher_extras(paths, args)
+    args = start_policy.with_publisher_extras(paths, args, base_port)
     launcher = torq_launcher(paths)
     refuse_unbootstrapped(paths, args)
     cmd = [str(launcher), *args]

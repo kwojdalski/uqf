@@ -357,7 +357,7 @@ def refuse_unverified_start(paths: UqsPaths, procs: str, base_port: int | None) 
         live_check(pub.attachment)
 
 
-def publisher_extras(paths: UqsPaths, procs: str) -> list[str]:
+def publisher_extras(paths: UqsPaths, procs: str, base_port: int | None = None) -> list[str]:
     """The torq.sh `-extras` words that point a publisher at its stack's
     discovery when that stack is on another machine (#1651).
 
@@ -370,13 +370,23 @@ def publisher_extras(paths: UqsPaths, procs: str) -> list[str]:
     `procs` is `start_policy.started_procs`'s words. Such a publisher must be
     started on its own: `-extras` reaches every process of one torq.sh call,
     and no other process may be pointed at that discovery.
+
+    A publisher several attachments name is pointed at the discovery of the
+    one whose stack `base_port` starts (`_judged`, as refuse_unverified_start
+    judges it, #3172): an attachment of the same job to a remote stack does
+    not send a start under the local stack's base port to that remote one.
     """
     found, _ = scan()
-    remote = [pub for pub in found if pub.remote_discovery]
-    if not remote:
+    if not any(pub.remote_discovery for pub in found):
         return []
     wanted = _started_by(paths, set(procs.split()))
-    named = [pub for pub in remote if pub.procname in wanted]
+    effective = paths.runtime_declaration.resolve_base_port(base_port)
+    named = [
+        pub
+        for procname in sorted(wanted)
+        for pub in _judged(found, procname, effective)
+        if pub.remote_discovery
+    ]
     if not named:
         return []
     if len(wanted) > 1:
