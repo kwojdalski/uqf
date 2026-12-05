@@ -250,6 +250,16 @@ def test_the_option_means_the_same_on_every_launcher(path):
     assert q_facts.ONCE_EXIT_NO_WORK.__str__() in helps[" ".join(path)], "its help states the codes"
 
 
+def test_job_runs_help_names_only_options_it_takes():
+    """#3182: `job run --help` borrowed `uqs start`'s --trace and --dry-run, which
+    describe --follow, --level and a restart - options `job run` does not have."""
+    cmd = _command("job", "run")
+    named = {
+        m for p in cmd.params for m in re.findall(r"(?<![\w-])--[a-z][a-z0-9-]*", p.help or "")
+    }
+    assert named <= _options("job", "run"), sorted(named - _options("job", "run"))
+
+
 @pytest.mark.parametrize("verb", ["start", "restart"])
 def test_the_process_commands_take_no_once(verb):
     """--once is a job's unit: `start` and `restart` address processes and the fleet."""

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import tempfile
+from pathlib import Path
 from typing import Annotated
 
 import typer
@@ -21,7 +23,7 @@ from uqs.cli.common.shared import (
 from uqs.cli.data.hdb_scope import AttachOpt, HdbOpt, local_hdb, tables_given
 from uqs.paths import UqsError, UqsUsageError, paths_for_root
 from uqs.runtimes import RUNTIMES
-from uqs.stack import hdb_seed, runtime
+from uqs.stack import hdb_seed, hdb_types, runtime
 
 #: What `data seed --on-conflict` does with a table already there.
 SEED_CONFLICTS = ("ignore", "replace")
@@ -43,6 +45,21 @@ _NO_ATTACHMENT = (
 
 
 SeedJson = json_opt('{"ok", "from_runtime", "on_conflict", "applied", "report"}')
+
+
+def _copy(target, source, wanted, first, last_day, replace, dest) -> str:
+    """The copy: into this runtime's HDB, bootstrapped first; into `--hdb DIR`
+    against the declared schema in a temporary file - this runtime's own data
+    directory is neither bootstrapped nor written for an HDB it does not hold (#3182)."""
+    if dest is None:
+        runtime.bootstrap(target)
+        return hdb_seed.seed(target, source, wanted, first, last_day, replace, False)
+    with tempfile.TemporaryDirectory() as tmp:
+        schema = Path(tmp) / "database.q"
+        schema.write_text(hdb_types.declared_schema(target))
+        return hdb_seed.seed(
+            target, source, wanted, first, last_day, replace, False, hdb=dest, schema=schema
+        )
 
 
 @data_app.command("seed", cls=ConfirmsOnServer)
@@ -126,10 +143,7 @@ def seed(
                     f"Copy these {from_runtime} partitions into {into}, {what}?",
                     yes=False,
                 )
-            runtime.bootstrap(target)
-            report = hdb_seed.seed(
-                target, source, wanted, first, last_day, replace, False, hdb=dest
-            )
+            report = _copy(target, source, wanted, first, last_day, replace, dest)
     except UqsError as exc:
         _die(exc)
     if as_json:
