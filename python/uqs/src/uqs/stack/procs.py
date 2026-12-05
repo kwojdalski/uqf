@@ -254,10 +254,11 @@ def monitor_dropped_proctypes(paths: UqsPaths, selected: Iterable[str] | None = 
     """The proctypes monitor1 gives up under the connection budget, for the
     fleet `selected` brings up (as effective_process_rows, #1318) - [] when
     nothing is dropped, when monitor1 is not in that fleet, or when an override
-    of monitor1's own `extras` replaces the plan (it wins outright, as there).
+    of monitor1's own `extras` replaces the plan (it wins outright, as there),
+    or when the runtime has no overlays and so no budget (as there).
     """
     overrides = _read_overrides(paths)
-    if "extras" in overrides.get("monitor1", {}):
+    if "extras" in overrides.get("monitor1", {}) or not paths.runtime_declaration.overlays:
         return []
     rows = [{**row, **overrides.get(row["procname"], {})} for row in _composed_rows(paths)]
     return monitor_dropped(paths, rows, selected)
@@ -281,13 +282,7 @@ def _checked_overrides(paths: UqsPaths) -> dict[str, dict[str, str]]:
 
 
 def _write_overrides(paths: UqsPaths, overrides: dict[str, dict[str, str]]) -> None:
-    paths.orchestrator_dir.mkdir(parents=True, exist_ok=True)
-    with paths.overrides_path.open("w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=["procname", "field", "value"], lineterminator="\n")
-        writer.writeheader()
-        for procname, fields in overrides.items():
-            for field, value in fields.items():
-                writer.writerow({"procname": procname, "field": field, "value": value})
+    override_files.write_file(paths.overrides_path, overrides)
 
 
 def list_process_names(paths: UqsPaths) -> list[str]:
@@ -391,8 +386,9 @@ def set_process_config(
     )
     if dry_run:
         return
-    overrides = override_files.read_file(paths.overrides_path)
-    key = override_files.row_key(_read_overrides(paths), procname)
-    overrides.setdefault(key, {})[field] = value
-    _write_overrides(paths, overrides)
+    with override_files.locked(paths.overrides_path.parent):
+        overrides = override_files.read_file(paths.overrides_path)
+        key = override_files.row_key(_read_overrides(paths), procname)
+        overrides.setdefault(key, {})[field] = value
+        _write_overrides(paths, overrides)
     log.info("set {}.{} = {}", procname, field, value)

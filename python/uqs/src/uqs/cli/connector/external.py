@@ -198,6 +198,22 @@ def _start(
     as_json: bool = False,
 ) -> None:
     """Start feed `name` with the options given (refusing any not its own), or dry-run it."""
+    feed, given, origins, resolved = _checked(name, options)
+    if dry_run:
+        _would(name, f"{verb} {name} with {_settings(feed, given, origins)}", verb, as_json)
+        return
+    try:
+        pid = feed.start(_paths(), resolved)
+    except UqsError as exc:
+        _die(exc)
+    _done(name, verb, feed.started(pid), as_json, running=True, pid=pid)
+
+
+def _checked(
+    name: str, options: dict[str, Any]
+) -> tuple[ExternalFeed, dict[str, Any], dict[str, str], dict[str, Any]]:
+    """Feed `name` and its start options, refused (exiting) unless every option
+    is its own and binds - before anything is started or stopped."""
     feed = _feed(name)
     try:
         given, origins = _secrets_from_env(options)
@@ -210,17 +226,9 @@ def _start(
     try:
         # Bindings first (#1786), dry run or not: a topic or table that binds
         # to nothing is refused here, not left to the detached process's log.
-        resolved = feed.check_bindings(_paths(), given, origins)
+        return feed, given, origins, feed.check_bindings(_paths(), given, origins)
     except UqsError as exc:
         _die(exc)
-    if dry_run:
-        _would(name, f"{verb} {name} with {_settings(feed, given, origins)}", verb, as_json)
-        return
-    try:
-        pid = feed.start(_paths(), resolved)
-    except UqsError as exc:
-        _die(exc)
-    _done(name, verb, feed.started(pid), as_json, running=True, pid=pid)
 
 
 def _done(name: str, verb: str, message: str, as_json: bool, **state: Any) -> None:
@@ -317,10 +325,11 @@ def restart(name: str, dry_run: bool = False, as_json: bool = False, **options: 
     """Restart a connector with the options given here.
 
     Stops a connector if it is running, then starts it again - with exactly
-    `start`'s options, which are not remembered from the last start."""
-    feed = _feed(name)
+    `start`'s options, which are not remembered from the last start. They
+    are checked before the stop, so a refused option leaves it running."""
     if dry_run:
         return _start(name, options, dry_run=True, verb="restart", as_json=as_json)
+    feed = _checked(name, options)[0]
     try:
         if feed.status(_paths()).get("running") == "True":
             feed.stop(_paths())

@@ -10,7 +10,6 @@ read from the same status directory the running feed writes, and only read.
 
 from __future__ import annotations
 
-import os
 import re
 import subprocess
 import tempfile
@@ -22,6 +21,7 @@ from uqs.interpreter import q_interpreter
 from uqs.model.jobs import job_rows
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import runs
+from uqs.stack.env import with_interpreter
 from uqs.timerange import TimeRange
 
 #: A job name as q declares it - checked before it is spliced into q.
@@ -108,7 +108,8 @@ def preview(
     if job not in streaming_jobs(paths):
         # asked here, by name, before q: q's own refusal blamed a wiring bug (#1885)
         raise UqsError(f"no streaming job {job!r} - `uqs job list` names them")
-    q = q_interpreter()
+    env = with_interpreter(paths)
+    q = q_interpreter(env)
     if q is None:
         raise UqsError(
             "no q interpreter - set $QCMD, or put q on PATH; the preview runs the job in q"
@@ -131,7 +132,7 @@ def preview(
             result = subprocess.run(
                 [str(q), str(path), "-q"],
                 cwd=paths.repo_root,
-                env={**os.environ, "UQF_STATUS_DIR": str(runs.status_dir(paths))},
+                env={**env, "UQF_STATUS_DIR": str(runs.status_dir(paths))},
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,

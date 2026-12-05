@@ -48,6 +48,7 @@ from pathlib import Path
 from uqs.logger import get_logger
 from uqs.paths import UqsError
 from uqs.process_stop import stop_pids
+from uqs.stack.generated import file_lock
 
 log = get_logger()
 
@@ -59,6 +60,11 @@ _run = subprocess.run
 #: leaving its group takes a poll interval and a round trip; a restart that
 #: started the next one sooner would race the old one for the partitions.
 STOP_GRACE_SECONDS = 15.0
+
+#: How long a connector's start waits for it to stay up before calling it
+#: started: a configuration it refuses exits at once (#3007). Every connector
+#: passes it (#3176); `start` keeps 0 for callers that poll on their own.
+START_SETTLE_SECONDS = 2.0
 
 #: The locale and timezone every identity is read in, whoever asks (#1055).
 _PS_ENV = {"LC_ALL": "C", "TZ": "UTC0"}
@@ -257,8 +263,23 @@ class DetachedProcess:
 
         Refuses a second start while the first is alive: two consumers in
         one Kafka group split the partitions, and two recorders publish
-        every row twice - either looks like it worked.
+        every row twice - either looks like it worked. A lock beside the pid
+        file is held from that check to the pid's record, so two starts at
+        once cannot both pass it (#3176).
         """
+        lock = self.pid_path.with_name(f".{self.pid_path.name}.lock")
+        with file_lock(lock, None, f"another start of {self.label} holds {lock}"):
+            return self._start(cmd, cwd, env, new_session, settle_seconds)
+
+    def _start(
+        self,
+        cmd: Sequence[str],
+        cwd: Path,
+        env: dict[str, str] | None,
+        new_session: bool,
+        settle_seconds: float,
+    ) -> int:
+        """`start`, under its lock."""
         if self.running():
             raise UqsError(f"{self.label} is already running - stop it first")
         if (unconfirmed := self._unconfirmed()) is not None:
@@ -331,12 +352,9 @@ class DetachedProcess:
             self.pid_path.unlink(missing_ok=True)
             return None
         if self._unconfirmed() is not None:
-            # Maybe the feed, maybe not: neither signal it nor lose track of it.
-            error = self._refuse_unconfirmed(pid)
-            if not missing_ok:
-                raise error
-            log.warning("{}", error)
-            return None
+            # Maybe the feed, maybe not: neither signal it nor lose track of it -
+            # nor report "nothing ran", with missing_ok or not (#3176).
+            raise self._refuse_unconfirmed(pid)
         if self._alive(pid) and not self._ours():
             # The pid is held by a process we cannot show is the one we
             # started: never signal it (#1043).

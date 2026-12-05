@@ -100,7 +100,7 @@ def test_what_q_could_misread_is_refused_before_it_is_spliced(kw, said):
 
 def fake_q(monkeypatch, answer: dict) -> dict:
     sent: dict = {}
-    monkeypatch.setattr(data_diff, "q_interpreter", lambda: Path("/usr/bin/q"))
+    monkeypatch.setattr(data_diff, "q_interpreter", lambda env=None: Path("/usr/bin/q"))
 
     def run(cmd, **kw):
         sent["script"] = Path(cmd[1]).read_text()
@@ -161,10 +161,10 @@ def test_a_q_refusal_is_not_a_fault_of_the_run(monkeypatch):
 
 
 def test_no_interpreter_and_a_crashed_run_are_diff_not_run(monkeypatch):
-    monkeypatch.setattr(data_diff, "q_interpreter", lambda: None)
+    monkeypatch.setattr(data_diff, "q_interpreter", lambda env=None: None)
     with pytest.raises(data_diff.DiffNotRun, match="no q interpreter"):
         _compared()
-    monkeypatch.setattr(data_diff, "q_interpreter", lambda: Path("q"))
+    monkeypatch.setattr(data_diff, "q_interpreter", lambda env=None: Path("q"))
     monkeypatch.setattr(
         data_diff.subprocess,
         "run",
@@ -175,7 +175,7 @@ def test_no_interpreter_and_a_crashed_run_are_diff_not_run(monkeypatch):
 
 
 def test_a_run_past_its_timeout_is_diff_timed_out(monkeypatch):
-    monkeypatch.setattr(data_diff, "q_interpreter", lambda: Path("q"))
+    monkeypatch.setattr(data_diff, "q_interpreter", lambda env=None: Path("q"))
     seen = {}
 
     def run(cmd, **kw):

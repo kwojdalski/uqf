@@ -1753,14 +1753,17 @@ def test_connector_restart_stops_a_running_feed_then_starts_it_with_the_options(
     assert start.kwargs["venues"] == ("a", "b") and start.kwargs["base_port"] == 7000
 
 
-def test_connector_restart_refuses_another_feeds_option_before_stopping(monkeypatch):
+@pytest.mark.parametrize(
+    ("args", "code"), [(["--topics", "t"], 2), (["--tp-credential-env", "NO_SUCH_VAR_X"], 1)]
+)
+def test_connector_restart_refuses_a_bad_option_before_stopping(monkeypatch, args, code):
+    """#3176: refused after the stop, the connector was left down."""
+    monkeypatch.delenv("NO_SUCH_VAR_X", raising=False)
     _crypto_running(monkeypatch, True)
     start = _patch(monkeypatch, crypto, "start_crypto_recorder", result=7)
-    _patch(monkeypatch, crypto, "stop_crypto_recorder")
-    assert (
-        runner.invoke(cli.app, ["connector", "restart", "crypto", "--topics", "t"]).exit_code == 2
-    )
-    assert start.calls == []
+    stop = _patch(monkeypatch, crypto, "stop_crypto_recorder")
+    assert runner.invoke(cli.app, ["connector", "restart", "crypto", *args]).exit_code == code
+    assert stop.calls == [] and start.calls == []
 
 
 def test_connector_restart_and_start_take_one_option_set():

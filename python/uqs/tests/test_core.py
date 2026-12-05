@@ -3,8 +3,11 @@ import io
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
+import threading
+import time
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -31,6 +34,7 @@ from uqs.stack import clean as stack_clean
 from uqs.stack import deployment, hdb_types, listing, monitor_budget, process_unset, runtime
 from uqs.stack import logs as stack_logs
 from uqs.stack import multitail as stack_multitail
+from uqs.stack import overrides as override_files
 from uqs.stack import procs as stack_procs
 from uqs.stack.generated import lock_path as real_lock_path
 from uqs.stack.placeholders import resolve_process_config
@@ -473,6 +477,61 @@ def test_a_renamed_process_is_set_under_its_new_name(fake_paths: UqsPaths):
         stack_procs.set_process_config(fake_paths, "discovery1", "g", "0")
     process_unset.unset_process_config(fake_paths, "discovery9", ["g"])
     assert stack_procs.get_process_config(fake_paths, "discovery9", resolve=False)["g"] == "0"
+
+
+def test_two_config_sets_at_once_both_land(fake_paths: UqsPaths, monkeypatch):
+    """Each set reads, changes and rewrites the file under one lock: two at
+    once used to both read the old file, and the second write dropped the
+    first's change (#3173)."""
+    real = override_files.read_file
+
+    def slow(path: Path) -> dict[str, dict[str, str]]:
+        found = real(path)
+        if path == fake_paths.overrides_path:
+            time.sleep(0.2)  # the other set reads now, if nothing holds it off
+        return found
+
+    monkeypatch.setattr(override_files, "read_file", slow)
+    sets = [
+        threading.Thread(target=stack_procs.set_process_config, args=(fake_paths, p, "g", "1"))
+        for p in ("discovery1", "stp1")
+    ]
+    for t in sets:
+        t.start()
+    for t in sets:
+        t.join()
+    monkeypatch.undo()
+    assert override_files.read_file(fake_paths.overrides_path) == {
+        "discovery1": {"g": "1"},
+        "stp1": {"g": "1"},
+    }
+
+
+def test_unset_names_a_field_a_bundle_sets_and_takes_a_field_twice(fake_paths: UqsPaths):
+    """A field only a bundle sets is no host override, and the refusal says
+    where it is set instead of `overrides: none`; a field named twice is
+    removed once, not a KeyError (#3173)."""
+    bundled = fake_paths.repo_root / override_files.BUNDLE_FILE
+    bundled.parent.mkdir(parents=True, exist_ok=True)
+    bundled.write_text("procname,field,value\nstp1,extras,-x 1\n")
+    with pytest.raises(
+        UqsError, match=r"overrides: none\. extras is set by an installed bundle .*bundle_overrides"
+    ):
+        process_unset.unset_process_config(fake_paths, "stp1", ["extras"])
+    stack_procs.set_process_config(fake_paths, "discovery1", "g", "1")
+    process_unset.unset_process_config(fake_paths, "discovery1", ["g", "g"])
+    assert "g" not in override_files.read_file(fake_paths.overrides_path).get("discovery1", {})
+
+
+def test_a_half_seeded_data_dir_is_seeded_again(fake_paths: UqsPaths):
+    """The HDB and DQE samples are seeded each on its own: an HDB reset with
+    the DQE still there used to fail on the DQE copy, every bootstrap (#3173)."""
+    (fake_paths.torqapphome / "hdb" / "sym").write_text("sample")
+    runtime._seed_data_dir(fake_paths)
+    shutil.rmtree(fake_paths.hdb_dir)
+    runtime._seed_data_dir(fake_paths)
+    assert (fake_paths.hdb_dir / "sym").read_text() == "sample"
+    assert (fake_paths.torqdata / "dqe").is_dir()
 
 
 def test_set_process_config_persists_and_is_read_back(fake_paths: UqsPaths):
