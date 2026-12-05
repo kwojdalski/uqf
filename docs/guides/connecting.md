@@ -81,7 +81,11 @@ A local port is the remote port plus `--local-offset` (10000) unless
 `--local PROC:PORT` names one. The check reports the first layer that fails for
 each endpoint: `ssh`, `unreachable` (nothing listens on the remote port),
 `auth_refused`, `identity_mismatch` (another process answered), `not_ready` (a
-gateway has no active server) or `local_bind` (the local port is taken).
+gateway has no active server) or `local_bind` (the local port is taken, even by
+a tunnel to the same process on another target).
+
+On a target in inspection mode, each mapping's command is `uqs schema --tunnel`
+rather than `uqs query --tunnel`, which inspection mode refuses.
 
 Each endpoint that passes is recorded in `tunnel_checks.json`, beside
 `deploy_targets.toml`. The plan then marks each mapping `verified`, `stale`

@@ -10,8 +10,8 @@ dbmaint.q it loads and the two files of the HDB write lock it takes there
      stdin;
   2. that script makes a temporary directory, writes the files into it in
      the layout hdb/alter.q finds them by (scripts/hdb/, lib/kx-dbmaint/,
-     src/etl/core/), runs `$QCMD` (else `q`) on it, and removes the directory
-     on any exit.
+     src/etl/core/), runs the q `find_q` finds on it, and removes the
+     directory on any exit.
 
 Interrupting the local side (Ctrl-C, the timeout) ends the ssh client only:
 with no terminal, the q on the stack's host is not told and runs on, holding
@@ -55,6 +55,27 @@ def heredoc(target: str, data: bytes) -> str:
     return f"base64 -d > \"$tmp/{target}\" <<'UQF_EOF'\n" + "\n".join(lines) + "\nUQF_EOF\n"
 
 
+def find_q(configured: str | None, hint: str) -> list[str]:
+    """Shell lines that set `$q_cmd` on the remote host, or exit NO_Q saying
+    `hint`: `configured` (a target's q_cmd), else $QCMD, else `q` on PATH,
+    else $QHOME/<arch>/q. The one search both ssh runners make - this and
+    hdb_compression.py's report (STACK2-5, #3175)."""
+    return [
+        f"q_cmd={shlex.quote(configured or '')}",
+        '[ -n "$q_cmd" ] || q_cmd="${QCMD:-}"',
+        'if [ -z "$q_cmd" ] && command -v q >/dev/null 2>&1; then q_cmd=q; fi',
+        'if [ -z "$q_cmd" ] && [ -n "${QHOME:-}" ]; then',
+        "  for a in l64 l64arm m64 m64arm; do",
+        '    if [ -x "$QHOME/$a/q" ]; then q_cmd="$QHOME/$a/q"; break; fi',
+        "  done",
+        "fi",
+        'if [ -z "$q_cmd" ] || ! command -v "${q_cmd%% *}" >/dev/null 2>&1; then',
+        f'  echo "no q for $(id -un) on $(hostname): ${{q_cmd:-none}} is not runnable - '
+        f'{hint}" >&2; exit {NO_Q}',
+        "fi",
+    ]
+
+
 def remote_script(repo_root: Path, req: Request, *, apply: bool) -> str:
     """The bash script the stack's host runs: copy, run, clean up, and exit
     with the q script's own code."""
@@ -75,10 +96,7 @@ def remote_script(repo_root: Path, req: Request, *, apply: bool) -> str:
         "trap 'rm -rf \"$tmp\"' EXIT",
         'mkdir -p "$tmp/scripts/hdb" "$tmp/lib/kx-dbmaint" "$tmp/src/etl/core"',
         *(heredoc(target, data) for target, data in files.items()),
-        'q_cmd="${QCMD:-q}"',
-        'if ! command -v "${q_cmd%% *}" >/dev/null 2>&1; then',
-        '  echo "no q on this host: $q_cmd is not on PATH - set QCMD" >&2; exit ' + str(NO_Q),
-        "fi",
+        *find_q(None, "set QCMD or PATH in the account's login profile"),
         f'$q_cmd "$tmp/scripts/{SCRIPT.as_posix()}" {quoted} < /dev/null',
     ]
     return "\n".join(body) + "\n"

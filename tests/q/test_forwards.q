@@ -1130,3 +1130,19 @@
     eur:.qf.exec.cross_impact_at_horizons[q;`PLNEUR;`EURUSD;t0;1;10000;enlist 0D00:00:01;1];
     .qt.support.assertApprox[first eur`markout_pips;-10f;1e-6;"EUR rising after a sale of EUR is -10"];
     .qunit.assertThrows[{[x] .qf.exec.cross_impact_at_horizons[x;`GBPJPY;`EURUSD;2026.09.17D10;1;10000;enlist 0D00:00:01;1]};q;"cross_impact_at_horizons: impact_sym shares no currency with traded_sym*";"pairs that share no currency are refused"]};
+
+/ #3201: a pair crossed with its own inverse built EUREUR, and so did a chain cycling back to its start.
+.qt.qf.px.forwards.test_a_pair_crossed_with_its_inverse_is_refused:{[t]
+    .qunit.assertThrows[.qf.mkt.ccy_orient_cross[`EURUSD;];`USDEUR;
+        "ccy_orient_cross: EURUSD crossed with its inverse USDEUR - the cross would be one currency against itself";"a pair and its inverse"];
+    .qunit.assertThrows[.qf.mkt.ccy_orient_chain;`EURUSD`USDJPY`JPYEUR;
+        "ccy_orient_chain: leg 2: ccy_orient_cross: EURJPY crossed with its inverse JPYEUR*";"a chain back to EUR"]};
+
+/ #3201: a null price_limit compared below every price: the whole book sold, nothing bought.
+.qt.qf.px.forwards.test_cross_size_at_price_refuses_a_null_limit:{[t]
+    b:.qt.qf.px.forwards.mk_books[];
+    quotes:`sym`time xasc ([] time:enlist 2026.01.01D10:00; sym:enlist `EURUSD;
+        bid_prices:enlist (b`eurusd)`bid_prices; bid_sizes:enlist "f"$(b`eurusd)`bid_sizes;
+        ask_prices:enlist (b`eurusd)`ask_prices; ask_sizes:enlist "f"$(b`eurusd)`ask_sizes);
+    {[quotes;s] .qunit.assertThrows[.qf.mkt.cross_size_at_price[quotes;`EURUSD;2026.01.01D10:01;s;];0n;
+        "cross_size_at_price: price_limit must be a number, got 0n";"a null limit on the ",string s]}[quotes] each `bid`ask};

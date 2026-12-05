@@ -226,6 +226,12 @@ def test_the_empty_list_join_idiom_is_a_list_of_one():
     assert symbols("(), `a`b") == ("a", "b")
 
 
+@pytest.mark.parametrize("value", ["(`a;`b)", "`a,`b", "enlist[`a],`b", "(enlist `a),`b"])
+def test_every_spelling_of_a_symbol_list_reads_as_its_symbols(value):
+    """UQSREST-4: `(`a;`b)` read as `a;` and `b)`, `enlist[`a]` as `[` and `a]`."""
+    assert symbols(value) == ("a", "b")
+
+
 # ------------------------------------------------------------------- ports
 
 

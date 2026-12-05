@@ -127,8 +127,22 @@ def forest(
         below = sorted(adjacency.get(name, []), key=lambda pair: _order(pair[0]))
         return Node(name, tables, children=[grow(n, t, path | {name}) for n, t in below])
 
-    starts = [root] if root is not None else roots(processes, graph, direction)
-    return [grow(name, (), frozenset()) for name in starts]
+    if root is not None:
+        return [grow(root, (), frozenset())]
+    trees = [grow(name, (), frozenset()) for name in roots(processes, graph, direction)]
+    # A cycle nothing outside it feeds has no root, and vanished (UQSREST-18):
+    # each one still unreached is drawn from its first member.
+    reached = {n for tree in trees for n in _names(tree)}
+    for name in sorted(adjacency, key=_order):
+        if name not in reached:
+            trees.append(grow(name, (), frozenset()))
+            reached |= _names(trees[-1])
+    return trees
+
+
+def _names(tree: Node) -> set[str]:
+    """Every process drawn in `tree`."""
+    return {tree.name}.union(*(_names(child) for child in tree.children))
 
 
 def unconnected(trees: Sequence[Node]) -> tuple[list[Node], list[str]]:

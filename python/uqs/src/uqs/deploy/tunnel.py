@@ -26,7 +26,9 @@ from __future__ import annotations
 import json
 import socket
 import subprocess
+import threading
 import time
+from collections import deque
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from typing import Any
@@ -41,6 +43,9 @@ LOOPBACK = "127.0.0.1"
 LIST_TIMEOUT = 60
 #: How long the tunnel may take to accept, past ssh's ConnectTimeout.
 READY_GRACE = 5.0
+#: How many of ssh's last stderr lines are kept for its refusal: the pipe is
+#: drained for the tunnel's whole life, and only this tail is held.
+STDERR_TAIL = 50
 
 Runner = Callable[..., subprocess.CompletedProcess]
 #: subprocess.Popen, or a test's stand-in with its poll/terminate/wait.
@@ -127,10 +132,11 @@ def _parse_rows(r: control.Remote, out: str) -> list[dict[str, Any]]:
     bare list of `{procname, port}` an older release printed is refused
     (`_too_old`). `start_with_all` is carried so a target's fleet health can
     tell a process meant to be down from one that is not (#3185); a release
-    that does not print it is read as starting every process, as before."""
-    start = min((i for i in (out.find("{"), out.find("[")) if i >= 0), default=-1)
+    that does not print it is read as starting every process, as before.
+    The document is the first line opening one that parses to its end: a
+    login banner or notice before it - `[prod]` included - is skipped."""
     try:
-        doc = json.loads(out[start:]) if start >= 0 else {}
+        doc = _document(out)
         rows = doc["processes"] if isinstance(doc, dict) else None
         if rows is None:
             raise _too_old(r)
@@ -146,12 +152,26 @@ def _parse_rows(r: control.Remote, out: str) -> list[dict[str, Any]]:
     except ValueError, TypeError, KeyError, AttributeError:
         raise UqsError(
             f"target {r.name}: its release did not list its processes as JSON - "
-            f"`uqs --target {r.name} process list --json` shows what it printed; "
-            "a release older than `list --json` needs --port"
+            f"`uqs --target {r.name} process list --json` shows what it printed - "
+            "a login banner or notice after the document, or a release older than "
+            "`list --json`, which needs --port"
         ) from None
     if not found:
         raise UqsError(f"target {r.name}: its release declares no processes")
     return found
+
+
+def _document(out: str) -> Any:
+    """The JSON document that fills `out` from the start of one of its lines
+    to its end; ValueError when no line starts one."""
+    lines = out.splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith(("{", "[")):
+            try:
+                return json.loads("".join(lines[i:]))
+            except ValueError:
+                continue
+    raise ValueError("no JSON document")
 
 
 def remote_port(
@@ -252,11 +272,29 @@ def forwarded(
         )
     except OSError as exc:
         raise UqsError(f"could not run ssh: {exc}") from None
+    drain = _drain(proc)
     try:
-        _wait_ready(r, proc, forwards, ready, wait)
+        _wait_ready(r, proc, forwards, ready, wait, drain)
         yield
     finally:
         _stop(proc)
+
+
+#: ssh's stderr tail, and the thread filling it (None for a stand-in without one).
+Drain = tuple[deque[str], threading.Thread | None]
+
+
+def _drain(proc: subprocess.Popen) -> Drain:
+    """ssh's stderr, read for as long as it runs, keeping its last lines. An
+    undrained pipe fills at 64KiB of `channel N: open failed` notices and
+    blocks ssh's writes - freezing every forward of a long-lived tunnel."""
+    tail: deque[str] = deque(maxlen=STDERR_TAIL)
+    stream = getattr(proc, "stderr", None)
+    if stream is None:
+        return tail, None
+    thread = threading.Thread(target=tail.extend, args=(stream,), daemon=True)
+    thread.start()
+    return tail, thread
 
 
 def _wait_ready(
@@ -265,6 +303,7 @@ def _wait_ready(
     forwards: Sequence[tuple[int, int]],
     ready: Callable[[int], bool],
     wait: float | None,
+    drain: Drain,
 ) -> None:
     limit = time.monotonic() + (r.connect_timeout + READY_GRACE if wait is None else wait)
     ports = ", ".join(str(remote) for _local, remote in forwards)
@@ -273,7 +312,7 @@ def _wait_ready(
     while True:
         code = proc.poll()
         if code is not None:
-            said = _stderr(proc)
+            said = _stderr(proc, drain)
             raise UqsError(
                 f"could not open an ssh tunnel to target {r.name} ({r.host}) for {which} "
                 f"(ssh exit {code}){': ' + said if said else ''} - check that "
@@ -290,14 +329,17 @@ def _wait_ready(
         time.sleep(0.1)
 
 
-def _stderr(proc: subprocess.Popen) -> str:
+def _stderr(proc: subprocess.Popen, drain: Drain) -> str:
     """What ssh said - read through remote.diagnostic, so without its own
-    notices - at most a few lines. ssh has exited, so this does not wait."""
+    notices - at most a few lines. ssh has exited, so the drain ends soon."""
+    tail, thread = drain
+    if thread is not None:
+        thread.join(timeout=2)
     try:
-        _out, err = proc.communicate(timeout=2)
-    except OSError, ValueError, subprocess.TimeoutExpired:
+        err = "".join(list(tail))
+    except RuntimeError:  # still being drained after the join gave up
         err = ""
-    done = subprocess.CompletedProcess(proc.args, proc.returncode or 0, "", err or "")
+    done = subprocess.CompletedProcess(proc.args, proc.returncode or 0, "", err)
     return diagnostic(done, lines=5).replace("\n", "; ")
 
 

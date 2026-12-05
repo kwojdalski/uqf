@@ -104,7 +104,7 @@ def origin_repo(root: Path) -> str | None:
             ["git", "-C", str(root), "config", "--get", "remote.origin.url"],
             capture_output=True, text=True, check=False, timeout=10,
         ).stdout.strip()  # fmt: skip
-    except OSError:
+    except OSError, subprocess.TimeoutExpired:
         return None
     found = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?$", url)
     return found.group(1) if found else None

@@ -1,0 +1,75 @@
+"""What `uqs deploy build` refuses before it packages anything (#3182).
+
+Split from deploy/build.py so `deploy build --dry-run` runs the very checks a
+build makes - a bundle that does not resolve, a malformed --python, a dirty
+tree, a --python-component or --frontend that does not fit, a block another
+runtime owns - rather than naming the composition and checking none of them.
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from uqs.deploy import foreign_blocks, frontend, python_runtime
+from uqs.deploy.artifact import ReleaseError, Target
+from uqs.deploy.payload import Runner, default_python, revision, tracked_files
+
+_PYTHON = re.compile(r"3\.\d{1,2}")
+
+
+@dataclass(frozen=True)
+class Checked:
+    """What the checks read, which the build goes on with."""
+
+    members: list
+    rev: str
+    dirty: bool
+    target: Target
+    carried: python_runtime.PythonRuntime | None
+    front: frontend.Selected
+    files: list[str]
+
+
+def checked(
+    root: Path,
+    runtime: str,
+    bundles: Sequence[str] = (),
+    *,
+    arch: str = "x86_64",
+    python: str | None = None,
+    allow_dirty: bool = False,
+    q_target: str | None = None,
+    python_runtime_file: Path | str | None = None,
+    frontend_dist: Path | str | None = None,
+    runner: Runner = subprocess.run,
+) -> Checked:
+    """Every refusal a build makes before packaging, as a ReleaseError; nothing is written."""
+    members = composition_members(runtime, root, bundles)
+    if python is not None and not _PYTHON.fullmatch(python):
+        raise ReleaseError("arguments", f"--python {python!r} must be major.minor, e.g. 3.14")
+    rev, dirty = revision(root, runner)
+    if dirty and not allow_dirty:
+        why = "the tree has uncommitted changes - commit them, or --override allow-dirty --reason R"
+        raise ReleaseError("package", why)
+    target = Target(os="linux", arch=arch, python=python or default_python(root), q=q_target)
+    carried = python_runtime.for_release(python_runtime_file, target.as_dict())
+    front = frontend.select(frontend_dist)
+    files = tracked_files(root, runner)
+    foreign_blocks.refuse(root, files, runtime, {m.bundle.name for m in members})
+    return Checked(members, rev, dirty, target, carried, front, files)
+
+
+def composition_members(runtime: str, root: Path, bundles: Sequence[str] = ()) -> list:
+    """`runtime`'s bundles, declared and explicit, or the refusal as a
+    ReleaseError - before anything is copied or built."""
+    from uqs.stack import runtime_bundles
+    from uqs.stack.bundle_blocks import BundleError
+
+    try:
+        return runtime_bundles.resolve(runtime, root, [Path(b) for b in bundles])
+    except BundleError as exc:
+        raise ReleaseError("bundle", str(exc)) from None

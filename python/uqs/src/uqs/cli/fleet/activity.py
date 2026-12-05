@@ -310,5 +310,8 @@ def export_(
     if output is None:
         sys.stdout.write(body)
         return
-    output.write_text(body)
+    try:
+        output.write_text(body)
+    except OSError as exc:  # a missing directory or a read-only file: said, not a traceback
+        _die(UqsError(f"cannot write {output}: {exc.strerror or exc}"))
     console.print(f"wrote {len(events)} event(s) to {escape(str(output))}")

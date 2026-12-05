@@ -62,7 +62,7 @@ def state_root() -> Path:
 
 
 def directory(name: str, root: Path | None = None) -> Path:
-    if not NAME.match(name):
+    if not NAME.fullmatch(name):
         raise UqsError(
             f"{name!r} is not an attachment name - lowercase letters, digits and '-', "
             "starting with a letter"

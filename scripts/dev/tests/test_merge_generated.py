@@ -61,14 +61,46 @@ def test_with_the_driver_the_merge_completes_and_records_the_path(conflict: Path
     assert r.returncode == 0, r.stdout + r.stderr
     assert (conflict / PLAN).read_text() == "/ generated\n.plan:`a\n", "this side is kept"
     assert git(conflict, "status", "--porcelain").stdout == "", "the merge is committed"
-    assert mg.record_file(conflict).read_text() == f"{PLAN}\n"
+    head_before = git(conflict, "rev-parse", "HEAD^1").stdout.strip()
+    assert mg.record_file(conflict).read_text() == f"{PLAN}\t{head_before}\n"
 
 
-def test_a_rebase_does_not_stop_either(conflict: Path) -> None:
+def test_a_rebase_does_not_stop_either(conflict: Path, capsys) -> None:
     mg.install(cwd=conflict)
     r = git(conflict, "rebase", "-q", "b", check=False)
     assert r.returncode == 0, r.stdout + r.stderr
     assert PLAN in mg.record_file(conflict).read_text()
+    assert mg.regenerate(dry_run=True, cwd=conflict) == 0
+    assert "derive.py operational-docs" in capsys.readouterr().out, "the rebase's record counts"
+
+
+def test_a_record_left_by_an_aborted_merge_is_not_regenerated_later(conflict: Path, capsys) -> None:
+    # The driver keeps load_plan.q, then the merge stops on an ordinary file
+    # and is aborted: no hook runs, and the record stays (#3192 DEVSCR-19).
+    for side in ("a", "b"):
+        git(conflict, "checkout", "-q", side)
+        (conflict / "notes.txt").write_text(f"{side}\n")
+        git(conflict, "add", "notes.txt")
+        git(conflict, "commit", "-q", "-m", f"notes {side}")
+    git(conflict, "checkout", "-q", "a")
+    mg.install(cwd=conflict)
+    assert git(conflict, "merge", "-q", "--no-edit", "b", check=False).returncode != 0
+    git(conflict, "merge", "--abort")
+    assert PLAN in mg.record_file(conflict).read_text()
+    # Later, an unrelated merge that touches no generated file.
+    git(conflict, "checkout", "-q", "-b", "c", "a")
+    (conflict / "other.txt").write_text("c\n")
+    git(conflict, "add", "other.txt")
+    git(conflict, "commit", "-q", "-m", "c")
+    git(conflict, "checkout", "-q", "a")
+    (conflict / "more.txt").write_text("a\n")
+    git(conflict, "add", "more.txt")
+    git(conflict, "commit", "-q", "-m", "more")
+    git(conflict, "merge", "-q", "--no-edit", "c")
+    assert mg.regenerate(dry_run=True, cwd=conflict) == 0
+    out = capsys.readouterr().out
+    assert "derive.py" not in out, out
+    assert f"ignoring {PLAN}" in out
 
 
 def test_regenerate_names_the_target_and_clears_the_record(conflict: Path, capsys) -> None:

@@ -238,6 +238,8 @@ class Server:
                 "(--q-version), and this one ships its q as written",
             )
         problems = compatible(self.target, facts, accept_converted=accept)
+        if self.python_runtime is not None:
+            problems += self.python_runtime.host_problems(facts)
         if problems:
             raise DeployError(
                 "preflight", "the artifact cannot run on this server: " + "; ".join(problems)

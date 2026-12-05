@@ -221,6 +221,11 @@ def receiver_stop(
     running after SIGTERM and its grace keeps its ownership, is named, and the
     exit is 1 - unless `--kill` SIGKILLs it."""
     runs = backfill_receiver.stop_receivers(attach, dry_run=dry_run, kill=kill)
+    if not runs:
+        try:  # none running is an empty result - but a name that is no attachment is refused
+            config.load(attach)
+        except UqsError as exc:
+            _die(exc)
     stopped = [r for r in runs if dry_run or r["outcome"] != "still running"]
     running = [r for r in runs if r not in stopped]
     if as_json:

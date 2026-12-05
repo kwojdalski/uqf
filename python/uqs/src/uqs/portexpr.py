@@ -11,9 +11,11 @@ torq.q (`.rmvr.removeenvvar` then `value`, torq.q's readprocs) replaces each
     {NAME}-<digits>             that variable minus an offset
 
 `NAME` is any variable, not only KDBBASEPORT; the caller supplies the
-environment. Longer arithmetic is deliberately NOT accepted: bash reads
-`a-3+1` left to right and q right to left, so the two would disagree, and a
-reader that guessed would probe a port nothing listens on.
+environment. A number never starts with a zero (other than 0 itself): bash
+reads `{NAME}+010` as octal 8 and refuses `08080`, q reads both as decimal,
+so the two would start the process on different ports. Longer arithmetic
+is deliberately NOT accepted: bash reads `a-3+1` left to right and q right
+to left, so the two would disagree, and a reader that guessed would probe a port nothing listens on.
 
 A leaf: it imports nothing from `uqs`, because uqf_frontend's fleet-health
 poll imports it on every request and must not load the process-launch surface
@@ -27,9 +29,22 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 
-_PORT_CELL = re.compile(r"^(?:(?P<literal>[0-9]+)|\{(?P<name>\w+)\}(?P<offset>[+-][0-9]+)?)$")
-_INTEGER = re.compile(r"-?[0-9]+")
+#: A number bash and q read alike: no leading zero, so neither reads it as octal.
+_NUMBER = r"(?:0|[1-9][0-9]*)"
+_NAME = r"[A-Za-z_][A-Za-z0-9_]*"
+_PORT_CELL = re.compile(
+    rf"^(?:(?P<literal>{_NUMBER})|\{{(?P<name>{_NAME})\}}(?P<offset>[+-]{_NUMBER})?)$"
+)
+_INTEGER = re.compile(rf"-?{_NUMBER}")
 MAX_PORT = 65535
+
+
+def is_placeholder(raw: str | None) -> bool:
+    """Whether a cell is the grammar's `{NAME}` form, with or without an
+    offset, rather than a literal port - what stack/placeholders.py resolves
+    and stack/carriable.py lets through as a port, both by this grammar."""
+    match = _PORT_CELL.match((raw or "").strip())
+    return match is not None and match["name"] is not None
 
 
 def evaluate(raw: str | None, env: Mapping[str, str]) -> int | None:

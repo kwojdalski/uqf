@@ -12,6 +12,7 @@ from uqs import portexpr
 from uqs.paths import PACKAGE_DIR, UqsError, UqsPaths
 from uqs.stack import generated
 from uqs.stack.bundle_blocks import BundleError
+from uqs.stack.hosts import same_host
 
 HOST_FILE = PACKAGE_DIR / "process_overrides.csv"
 BUNDLE_FILE = PACKAGE_DIR / "bundle_overrides.csv"
@@ -85,7 +86,7 @@ def refuse_taken_port(
     for row in rows:
         if (
             row["procname"] != procname
-            and row.get("host") == host
+            and same_host(row.get("host"), host)
             and portexpr.evaluate(row.get("port"), env) == port
         ):
             raise UqsError(

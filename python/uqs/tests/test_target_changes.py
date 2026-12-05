@@ -222,6 +222,12 @@ def test_add_appends_a_block_and_a_remove_takes_it_away_again(declared):
             "no target 'nope' - `uqs target list` names them .*declares: prod, uat",
         ),
         (["unset", "prod", "jobs"], "target prod sets no jobs"),
+        # #3182: an empty --ssh or --dest was dropped, a repeated key last-won
+        (["add", "new", "--ssh", "", "--dest", "/d"], "--ssh is empty"),
+        (["add", "new", "--ssh", "h", "--dest", " "], "--dest is empty"),
+        (["add", "new", "--ssh", "h", "--dest", "/d", "--label", "a=1", "--label", "a=2"],
+         "--label a is given twice"),
+        (["set", "prod", "ssh=a", "ssh=b"], "ssh is given twice: give each key once"),
     ],
 )  # fmt: skip
 def test_a_refused_change_leaves_the_file_byte_identical(declared, argv, said, capfd):
@@ -406,6 +412,17 @@ def test_log_limit_takes_the_newest_n_and_refuses_less_than_one(declared):
     assert [c["number"] for c in json.loads(r.stdout)["changes"]] == [3, 2]
     for bad in ("0", "-1"):
         assert CliRunner().invoke(app, ["target", "log", "--limit", bad]).exit_code == 2
+
+
+@pytest.mark.parametrize(("title", "key"), [("#", "number"), ("when", "at"), ("Change", "kind")])
+def test_log_sorts_by_the_titles_its_table_shows(declared, title, key):
+    """#3182: `--sort when` was refused, naming only the JSON keys."""
+    assert uqs("target", "set", "prod", "dest=/srv/a").exit_code == 0
+    assert uqs("target", "unset", "prod", "remote_user").exit_code == 0
+    r = CliRunner().invoke(app, ["target", "log", "--sort", title, "--json"])
+    assert r.exit_code == 0, r.output
+    got = [c[key] for c in json.loads(r.stdout)["changes"]]
+    assert got == sorted(got)
 
 
 def test_revert_last_restores_the_previous_block_exactly(declared):

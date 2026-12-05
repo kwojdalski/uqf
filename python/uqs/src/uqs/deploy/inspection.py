@@ -39,7 +39,8 @@ THE SAME SERVER, SPELLED ANOTHER WAY (#2074). Both sides are compared by
   the local user) is not resolved here; ignoring the login entirely is the
   fail-closed reading, since any account on the server reaches the release.
 - the host is lower-cased, with any `ssh://` scheme, `:port`, `[...]` around
-  an IPv6 literal and trailing `.` removed.
+  an IPv6 literal and trailing `.` removed; an IP literal is compared in
+  its canonical spelling, so `0:0:0:0:0:0:0:1` is `::1`.
 - a bare name and a qualified one match on the first label: `prod` is
   `prod.example.com`. Two qualified names must be equal, and an IP literal
   matches only itself.
@@ -118,15 +119,22 @@ def _host_of(ssh: object) -> str | None:
     elif host.count(":") == 1:  # host:port; more colons is a bare IPv6 literal
         host = host.partition(":")[0]
     host = host.rstrip(".")
-    return host or None
+    return _canonical_ip(host) or host or None
+
+
+def _canonical_ip(host: str) -> str | None:
+    """An IP literal in its one spelling - `0:0::1` and `::1` are one host,
+    as is an IPv4-mapped `::ffff:10.0.0.1` and `10.0.0.1` - else None."""
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return None
+    mapped = getattr(ip, "ipv4_mapped", None)
+    return str(mapped or ip)
 
 
 def _is_ip(host: str) -> bool:
-    try:
-        ipaddress.ip_address(host)
-    except ValueError:
-        return False
-    return True
+    return _canonical_ip(host) is not None
 
 
 def _same_host(a: str, b: str) -> bool:

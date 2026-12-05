@@ -32,6 +32,8 @@ from uqs.cli.common.q_login import (
 )
 from uqs.cli.common.safety import Effect, marked
 from uqs.cli.common.shared import (
+    LOCAL_Q_HOSTS,
+    REMOTE_PROC,
     ExportOpt,
     ProcArg,
     QHostOpt,
@@ -75,10 +77,6 @@ def _exec_qcon(host: str, port: int, user: str, passwd: str) -> None:
         # `which` found it a moment ago, so this is a race or a broken binary -
         # either way a message beats a traceback.
         _die(UqsError(f"could not start {argv[0]}: {exc}"))
-
-
-#: The hosts PROC can resolve against: this machine's.
-_LOCAL_HOSTS = ("localhost", "127.0.0.1")
 
 
 def _proc_port(procname: str, base_port: int | None) -> int:
@@ -270,6 +268,10 @@ def query(
         proc = stack_gateway.DEFAULT_PROC
     raw = not gateway
     routed = proc == stack_gateway.DEFAULT_PROC and not raw
+    # by value, not by where it came from: uqs-mcp passes every default it states
+    if not routed and servers != stack_gateway.DEFAULT_SERVERS:
+        how = "--no-gateway" if raw else f"querying {proc or f'port {port}'} directly"
+        _die(UqsUsageError(f"--servers is the gateway's routing: it does not apply with {how}"))
     if target is not None:
         if getattr(ctx.get_parameter_source("host"), "name", None) != "DEFAULT":
             _die(
@@ -288,10 +290,10 @@ def query(
         except UqsError as exc:
             _die(exc)
         return
-    if proc is not None and host not in _LOCAL_HOSTS:
+    if proc is not None and host not in LOCAL_Q_HOSTS:
         # PROC reads this machine's registry and process list, so on another
         # host both the port and the up/down check would describe the wrong one.
-        _die(UqsError("PROC is looked up in this machine's stack - give --port for another host"))
+        _die(UqsError(REMOTE_PROC))
     if port is None:
         try:
             port = _proc_port(str(proc), base_port)

@@ -105,7 +105,8 @@ def _fields(line: str) -> list[str]:
     """One line's fields as q's `0:` reads them with `enlist ","` (#2914), as
     KDB-X does: a field is quoted only when it starts with `"`, and a comma then
     splits it only outside quotes; its first character, and its last if that is
-    a `"`, are dropped, and a doubled `""` stays as it is. Then each is trimmed."""
+    a `"`, are dropped, and a doubled `""` stays as it is. Then each is trimmed of
+    spaces, tabs and carriage returns, the characters KDB-X's `0:` trims."""
     out, at, n = [], 0, len(line)
     while True:
         if at < n and line[at] == '"':
@@ -119,7 +120,7 @@ def _fields(line: str) -> list[str]:
             end = line.find(",", at)
             end = n if end < 0 else end
             raw = line[at:end]
-        out.append(raw.strip(" "))
+        out.append(raw.strip(" \t\r"))
         if end >= n:
             return out
         at = end + 1

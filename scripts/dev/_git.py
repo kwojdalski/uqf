@@ -52,4 +52,16 @@ def changed(
     if not status:
         return [p for p in git(*args, cwd=cwd).stdout.splitlines() if p]
     words = [w for w in git(*args, "-z", cwd=cwd).stdout.split("\0") if w]
-    return [(words[i][0], words[i + 1]) for i in range(0, len(words) - 1, 2)]
+    out: list[tuple[str, str]] = []
+    i = 0
+    while i < len(words) - 1:
+        # A rename or copy record is `R100 old new`: three words, and the
+        # path it changes is the new one (#3192).
+        letter = words[i][0]
+        if letter in "RC":
+            out.append((letter, words[i + 2]))
+            i += 3
+        else:
+            out.append((letter, words[i + 1]))
+            i += 2
+    return out

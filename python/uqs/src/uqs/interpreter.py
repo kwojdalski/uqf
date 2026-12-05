@@ -135,16 +135,18 @@ def q_version(q: str, timeout: float = 30.0) -> str:
 
 def removed_variables_problem(env: Mapping[str, str] | None = None) -> str | None:
     """Why the environment cannot be used as it is - a variable REMOVED_ENV
-    names is set - or None. Each is named with what replaces it."""
+    or RENAMED_ENV names is set - or None. Each is named with what replaces
+    it; #1753 and deploy.env only when a REMOVED_ENV one is among them, since
+    a renamed variable carries its own issue and deploy.env never wrote it."""
     source = os.environ if env is None else env
     gone = {**REMOVED_ENV, **RENAMED_ENV}
     found = [name for name in gone if name in source]
     if not found:
         return None
-    return (
-        "; ".join(f"{name} is no longer read - {gone[name]}; unset it" for name in found)
-        + " (#1753). A deploy.env written before then sets them: redeploy the release."
-    )
+    said = "; ".join(f"{name} is no longer read - {gone[name]}; unset it" for name in found)
+    if any(name in REMOVED_ENV for name in found):
+        said += " (#1753). A deploy.env written before then sets them: redeploy the release."
+    return said
 
 
 def refuse_removed(env: Mapping[str, str] | None = None) -> None:

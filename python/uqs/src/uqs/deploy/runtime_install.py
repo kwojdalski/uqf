@@ -186,6 +186,8 @@ def install(dep, rt: Runtime, rid: str) -> str:
         f"  rm -f {q(archive)}; exit 1",
         "fi",
         f"rm -rf {q(partial)}",
+        # a failed step below (`set -e`) or a hang-up removes what it extracted
+        f"trap {q(f'rm -rf {q(partial)}')} EXIT",
         f"mkdir {q(partial)}",
         f"tar -xzf {q(archive)} -C {q(partial)}",
         f"rm -f {q(archive)}",
@@ -200,6 +202,7 @@ def install(dep, rt: Runtime, rid: str) -> str:
         f"  echo {q(f'{home} appeared during the install')} >&2; exit 1",
         "fi",
         f"python3 -c {q(REPLACE_PY)} {q(partial)} {q(home)}",
+        "trap - EXIT",
         'echo "$verdict"',
     )
     if "runtime=ok" not in out:
