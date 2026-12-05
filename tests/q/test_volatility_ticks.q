@@ -81,3 +81,24 @@
     tape:([] time:2026.09.17D10:00:00 2026.09.17D10:00:01 2026.09.17D10:00:02; sym:3#`EURUSD; action:3#`trade; side:1 1 1; size:3#1f; price:3#100f);
     .qunit.assertEquals[.qf.mkt.vol_trade_rate[select time, price from tape;::];.qf.mkt.trade_arrival_rate tape;"the same rate"];
     .qunit.assertEquals[.qf.mkt.trade_arrival_rate tape;1f;"two gaps of a second"]};
+
+.qt.qf.mkt.volatility_ticks.test_a_mid_that_is_not_a_price_is_left_out_of_the_tick_proxies:{[t]
+    / #3200: a zero mid (a withdrawn book's placeholder) was read as a price - a move to 0 and back, 668 ticks of 0.1
+    w:.qt.qf.mkt.volatility.book 100 100.1 0 100.2;
+    clean:.qt.qf.mkt.volatility.book 100 100.1 100.2;
+    .qt.support.assertApprox[enlist .qf.mkt.vol_tick_move[w;enlist[`tick]!enlist 0.1];enlist 1f;1e-9;"two moves of one tick, the zero left out"];
+    .qunit.assertEquals[.qf.mkt.vol_tick_reversal[w;::];.qf.mkt.vol_tick_reversal[clean;::];"no reversal through the zero"];
+    .qunit.assertEquals[.qf.mkt.vol_tick_balance[w;::];1f;"two up moves out of two"];
+    .qunit.assertEquals[.qf.mkt.vol_tick_levels[w;::];3f;"three levels, the zero not one of them"];
+    .qunit.assertEquals[.qf.mkt.vol_tick_run[w;::];2f;"one run of two"];
+    .qunit.assertEquals[.qf.mkt.vol_tick_levels[.qt.qf.mkt.volatility.book 100 0w -1 100;::];1f;"infinite and negative mids too"]};
+
+.qt.qf.mkt.volatility_ticks.test_trade_rate_over_a_stated_window_counts_one_trade_and_none:{[t]
+    / #3200: over a stated window the rate is n / window whatever n is - one trade in 60s is 1/60, none is 0 - where the
+    / two-row minimum nulled both
+    t0:2026.09.17D10:00:00.000000000;
+    win:enlist[`window]!enlist 0D00:01;
+    .qt.support.assertApprox[enlist .qf.mkt.vol_trade_rate[([] time:enlist t0;price:enlist 100f);win];enlist 1%60;1e-15;"one trade"];
+    .qunit.assertEquals[.qf.mkt.vol_trade_rate[([] time:`timestamp$();price:`float$());win];0f;"no trade"];
+    .qt.support.assertApprox[enlist .qf.mkt.vol_trade_rate[([] time:t0+0 1000000000;price:100 100f);win];enlist 2%60;1e-15;"two trades"];
+    .qunit.assertTrue[null .qf.mkt.vol_trade_rate[([] time:enlist t0;price:enlist 100f);::];"over the trades' own span one trade is still no span"]};

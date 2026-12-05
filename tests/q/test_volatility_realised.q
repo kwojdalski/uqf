@@ -95,8 +95,8 @@
     / nbar = (n-K+1)/K = (3-2+1)/2 = 1; bias = (nbar/n) rv = (1/3) 0.0006 = 0.0002; TSRV = 0.0005-0.0002 = 0.0003
     .qt.support.assertApprox[enlist .qf.mkt.vol_tsrv[.qt.qf.mkt.volatility_realised.three[];enlist[`k]!enlist 2];enlist sqrt 0.0003;1e-12;"0.0003"];
     .qunit.assertTrue[null .qf.mkt.vol_tsrv[.qt.qf.mkt.volatility_realised.three[];enlist[`k]!enlist 4];"fewer returns than the slow scale"];
-    / with K=1 the two scales coincide and the estimator is rv - rv = 0: nbar = n, so bias = rv exactly
-    .qunit.assertEquals[.qf.mkt.vol_tsrv[.qt.qf.mkt.volatility_realised.three[];enlist[`k]!enlist 1];0f;"K=1 cancels itself"]};
+    / with K=1 the two scales coincide and the estimator is rv - rv = 0 whatever the path: refused, not 0 (#3200)
+    .qunit.assertThrows[{[w] .qf.mkt.vol_tsrv[w;enlist[`k]!enlist 1]};.qt.qf.mkt.volatility_realised.three[];"vol_tsrv: param k must be at least 2";"K=1 cancels itself"]};
 
 .qt.qf.mkt.volatility_realised.test_preaveraged_rv_weights_the_returns_and_subtracts_the_noise_term:{[t]
     / returns 0.01 0.02 -0.01 0.01 (n=4), k_n=3: g(1/3)=g(2/3)=1/3; rbar_i = (r_(i+1)+r_(i+2))/3 for i=0..2 (n-k+2=3 terms)
@@ -157,8 +157,8 @@
     .qunit.assertThrows[kernel;short;"vol_kernel: param bandwidth must be at least 1";"bandwidth 0, one row"];
     .qunit.assertThrows[kernel;long;"vol_kernel: param bandwidth must be at least 1";"bandwidth 0, forty rows (was null)"];
     tsrv:{[w] .qf.mkt.vol_tsrv[w;enlist[`k]!enlist 0]};
-    .qunit.assertThrows[tsrv;short;"vol_tsrv: param k must be at least 1";"k 0, one row"];
-    .qunit.assertThrows[tsrv;long;"vol_tsrv: param k must be at least 1";"k 0, forty rows (was null)"];
+    .qunit.assertThrows[tsrv;short;"vol_tsrv: param k must be at least 2";"k 0, one row"];
+    .qunit.assertThrows[tsrv;long;"vol_tsrv: param k must be at least 2";"k 0, forty rows (was null)"];
     preavg:{[w] .qf.mkt.vol_preavg[w;enlist[`k_n]!enlist 1]};
     .qunit.assertThrows[preavg;short;"vol_preavg: param k_n must be at least 2";"k_n 1, one row"];
     .qunit.assertThrows[preavg;long;"vol_preavg: param k_n must be at least 2";"k_n 1, forty rows (was null)"];
