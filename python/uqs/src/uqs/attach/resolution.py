@@ -83,7 +83,9 @@ def differences(saved: Attachment, given: Given, root: Path) -> list[str]:
         differs("--discovery", f"{st.discovery_host}:{st.discovery_port}",
                 "{}:{}".format(*parse_discovery(given.discovery)))  # fmt: skip
     differs("--tickerplant", st.tickerplant, given.tickerplant)
-    differs("--consumer", st.consumers, tuple(given.consumers) or None)
+    if given.consumers and set(given.consumers) != set(st.consumers):
+        # the consumers are a set: naming them in another order changes nothing
+        out.append(f"--consumer: {st.consumers!r} -> {tuple(given.consumers)!r}")
     differs("--user", st.user, given.user)
     differs("--password-env", st.password_env, given.password_env)
     differs("--transient", saved.persist, "runtime-only" if given.runtime_only else None)
@@ -230,7 +232,7 @@ def carried(saved: Attachment, given: Given, root: Path, runtime: str = "") -> A
     pins = saved.storage
     if moved or att.stack.tickerplant != st.tickerplant:
         pins = replace(pins, tplogdir="", schema_file="")
-    if moved or att.stack.consumers != st.consumers:
+    if moved or set(att.stack.consumers) != set(st.consumers):
         pins = replace(pins, wdb_savedir="", hdb_dir="")
     if given.repin_storage:
         pins = Storage()

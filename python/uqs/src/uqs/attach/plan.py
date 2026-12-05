@@ -90,14 +90,26 @@ class Plan:
             )
             for c in obs.consumers:
                 made = self._state(c, spec.name) == "absent"
+                # a table the consumer holds unsubscribed gets a subscription detach takes
+                # back - through a tickerplant table that is ours (apply.py, #1459, #1527)
+                undone = (created or mine) and spec.name not in (c.probe or {}).get(
+                    "subscribed", []
+                )
+                before, after = (
+                    ("unsubscribe, drop empty table", "retained")
+                    if made
+                    else ("unsubscribe", "unsubscribe (the table and its rows stay)")
+                    if undone
+                    else ("n/a", "n/a (pre-existing)")
+                )
                 steps.append(
                     {
                         "process": c.procname,
                         "action": "subscribe" + (" and create table" if made else ""),
                         "table": spec.name,
                         "creates": made,
-                        "reversible_before": "unsubscribe, drop empty table" if made else "n/a",
-                        "reversible_after": "retained" if made else "n/a (pre-existing)",
+                        "reversible_before": before,
+                        "reversible_after": after,
                         "needs_restart": False,
                     }
                 )

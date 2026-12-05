@@ -180,8 +180,8 @@
     r:.qt.qpipe.job.eq_fills_backfill.scored[];
     at:.qt.qpipe.job.eq_fills_backfill.at[r];
     .qunit.assertEquals[at[`x0003;`total;0D00:00:05;`status];`ok;"+5s is 20:59:55, inside the session"];
-    .qunit.assertTrue[1e-9>abs at[`x0003;`total;0D00:00:05;`move]-0.1;"-(271.40 - 271.50)"];
-    .qunit.assertTrue[1e-9>abs at[`x0003;`total;0D00:00:05;`report_amount]-10;"times 100 shares"];
+    .qt.support.assertApprox[at[`x0003;`total;0D00:00:05;`move];0.1;1e-9;"-(271.40 - 271.50)"];
+    .qt.support.assertApprox[at[`x0003;`total;0D00:00:05;`report_amount];10f;1e-9;"times 100 shares"];
     .qunit.assertEquals[at[`x0003;`execution;0D00:00:05;`move];0f;"the execution's own move at the 271.50 mid"];
     .qunit.assertEquals[at[`x0003;`total;0D00:00:30;`status];`unavailable;"+30s is 21:00:20, after the close"];
     .qunit.assertTrue[null at[`x0003;`total;0D00:00:30;`move];"no move, although a book stamped 21:00:20 exists"]};

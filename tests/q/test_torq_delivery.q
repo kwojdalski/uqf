@@ -42,8 +42,8 @@
 / A plant in error mode answers a refused batch with the error text (#2192).
 .qt.qtorq.delivery.test_a_batch_the_plant_refused_is_a_failed_publish:{[t]
     refuser:{[msg] "length"};
-    .qunit.assertThrows[{[r] .qtorq.publish[r;`trades;([] sym:`a`b; px:1 2f)]};enlist refuser;
-        "qtorq.publish: the tickerplant refused a batch of 2 trades rows*length"]};
+    .qunit.assertThrows[{[r] .qtorq.publish[r;`trades;([] sym:`a`b; px:1 2f)]};refuser;
+        "qtorq.publish: the tickerplant refused a batch of 2 trades rows*length";"the refusal text is the error"]};
 
 / accept_fn runs on the plant; here it runs on stand-ins for TorQ's own
 / .stp.upd and .stplg.badmsg, put back afterwards.

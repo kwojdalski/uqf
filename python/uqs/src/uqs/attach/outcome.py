@@ -22,6 +22,8 @@ from uqs.attach.manifest import (
     REVERTED,
     SHARED,
     Manifest,
+    Op,
+    now,
 )
 from uqs.attach.remote import Ipc
 from uqs.attach.topology import Proc
@@ -92,11 +94,47 @@ def unresolved(
             op.ownership, op.note = SHARED, "outcome probed: joined as a user"
         else:
             op.ownership, op.note = EXISTING, "outcome probed: pre-existing, not ours"
+            if _subscribed_by(op, p):
+                # the table was the consumer's, the live subscription is this call's (#1459)
+                before = int(op.pre.get("subscribers_before", 0))
+                held = op.table in p.get("subtables", [])
+                subtables = held and not op.pre.get("subtables_before")
+                subscription(m, op, op.process, op.table, before, before + 1, subtables)
         if op.ownership and op.status == PENDING:
             op.status = DONE
     if save:
         m.save()
     return out
+
+
+def _subscribed_by(op: Op, probe: dict) -> bool:
+    """Whether a lost consumer_attach is what subscribed the consumer to its table: it
+    is subscribed now, and apply journalled that it was not before the call (a manifest
+    from before AD2-2 does not say, so it is not counted)."""
+    return (
+        op.op == "consumer_attach"
+        and op.pre.get("subscribed_before") is False
+        and op.table in probe.get("subscribed", [])
+    )
+
+
+def subscription(
+    m: Manifest, attach: Op, process: str, table: str, before: int, after: int, subtables: bool
+) -> None:
+    """Record, as this attachment's own, the subscription it added to a table the
+    consumer already held (#1459). The table stays `existing` and is never removed;
+    the subscription is `created`, so a rollback takes back exactly it
+    (consumer_unsubscribe.q) and the tickerplant's unregister counts its handle. Added
+    through a tickerplant table this attachment does not own, it cannot be taken back,
+    and detach refuses on it (drift.py) instead of claiming a rollback (#1527)."""
+    entry = m.find("consumer_subscribe", process, table)
+    if entry is None:
+        entry = Op(len(m.operations) + 1, "consumer_subscribe", process, table)
+        m.operations.append(entry)
+    entry.status, entry.ownership, entry.at = DONE, CREATED, now()
+    entry.depends_on, entry.pre = [attach.id], {"table_present": True}
+    entry.post = {"subscribers_before": before, "subscribers_after": after, "subtables": subtables}
+    entry.note = "subscription added to a pre-existing table"
 
 
 def unresolved_blocks(

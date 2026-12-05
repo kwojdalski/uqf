@@ -217,6 +217,12 @@
     rcv:.qetl.job.stream.clock_of[now;x];
     x:.qetl.job.stream.bars.assign[d`width;d`event_time;(cols[get pq] except `bar_start)#x];
     x:(cols get pq)#x;
+    / a row with no event time has no window: refused by that name, never called late (#3199)
+    blank:null x d`event_time;
+    if[any blank;
+        (` sv ns,`dropped) set -1000 sublist (get ` sv ns,`dropped),update reason:`no_event_time from x where blank;
+        .qetl.log.ch.warn[`transform;"row dropped - it has no event time to window it on";(enlist[`transform]!enlist name),`rows`event_time!("j"$sum blank;d`event_time)];
+        x:x where not blank; rcv:rcv where not blank];
     stale:(x[`bar_start]+(d`width)+.qetl.job.stream.bars.refuse_after[d])<=rcv;
     out:stale | .qetl.job.stream.bars.wkey[ck;x] in .qetl.job.stream.bars.wkey[ck;get ` sv ns,`closed];
     / replaying, a row of a window whose bar the log already holds is in that bar, not late:

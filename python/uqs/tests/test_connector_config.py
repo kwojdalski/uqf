@@ -455,6 +455,13 @@ def test_a_topic_no_decoder_declares_is_refused_naming_the_declared_ones(tmp_pat
     assert "The declared topics are uqf.client.flow" in text
 
 
+@pytest.mark.parametrize("topics", ["", ",", " , "])
+def test_a_topic_list_naming_no_topic_is_refused(tmp_path, topics):
+    """#3176: it read as a consumer of nothing, not as every declared topic."""
+    with pytest.raises(UqsError, match=f"kafka: topics {topics!r} names no topic"):
+        kafka_feed.check_topics(_paths(tmp_path), topics)
+
+
 def test_a_topic_mismatch_stops_start_and_dry_run_before_anything_runs(monkeypatch):
     errors = _recorded_refusals(monkeypatch)
     monkeypatch.setattr(kafka_feed, "start_kafka_feed", lambda *a, **k: pytest.fail("started"))

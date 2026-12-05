@@ -66,15 +66,33 @@
 
 / Is `d` a joint business day for `ccys`: not a weekend day, and a holiday
 / in none of them?
-/ @param d a date, or a list of dates
+/ A null date is no day at all, so not a business day: the weekday of a null
+/ is no weekend day and a null is no holiday, which called it one (#3201).
+/ @param d a date, or a list of dates - a timestamp counts as its date, as in
+/   weekday: `in` against the holiday dates was 'type for one (#3201)
 / @param ccys the currencies, e.g. `EUR`USD
 / @param calendars dict currency -> holiday dates
 / @param weekend the weekend days, e.g. `sat`sun
-/ @return 1b for a business day - one per date for a list
+/ @return 1b for a business day - one per date for a list, 0b for a null
 / @eg .qf.px.is_business_day[2026.09.21;`EUR`USD;`EUR`USD!(();());`sat`sun]  -> 1b
+/ @eg .qf.px.is_business_day[0Nd;`EUR`USD;`EUR`USD!(();());`sat`sun]  -> 0b
 .qf.px.is_business_day:{[d;ccys;calendars;weekend]
+    d:`date$d;
     off:.qf.px.holidays_of[ccys;calendars];
-    (not (.qf.px.weekday[d]) in weekend) and not d in off}
+    (not null d) and (not (.qf.px.weekday[d]) in weekend) and not d in off}
+
+/ Private: a date argument as a date - a timestamp counts as its date - refused
+/ by name when null: a null has no business day to find, and the ten-year search
+/ reported one as a calendar with none (#3201).
+/ @param fn the calling function's name, for the message
+/ @param d the date
+/ @return d as a date
+/ @throws error naming fn when d is null
+/ @private
+.qf.px.require_date:{[fn;d]
+    d:`date$d;
+    if[null d; '(string fn),": the date is null - a null has no business day"];
+    d}
 
 / Private: the first date at or after `d`, moving by `step` days, that `good`
 / accepts - refused by name rather than searched for forever (#2447). The
@@ -112,10 +130,11 @@
 / @param calendars dict currency -> holiday dates
 / @param weekend the weekend days, e.g. `sat`sun
 / @return the adjusted date
-/ @throws error naming an unknown roll, or the currencies when no business
-/   day lies within ten years (#2447)
+/ @throws error naming an unknown roll, a null date, or the currencies when
+/   no business day lies within ten years (#2447)
 / @eg .qf.px.adjust[2026.05.31;`modified_following;`EUR`USD;`EUR`USD!(();());`sat`sun]  -> 2026.05.29
 .qf.px.adjust:{[d;roll;ccys;calendars;weekend]
+    d:.qf.px.require_date[`adjust;d];
     if[not roll in .qf.px.rolls; '"adjust: roll must be one of ",(", " sv string .qf.px.rolls),", got ",string roll];
     if[roll=`none; :d];
     good:.qf.px.is_business_day[;ccys;calendars;weekend];
@@ -133,10 +152,11 @@
 / @param calendars dict currency -> holiday dates
 / @param weekend the weekend days
 / @return the date `n` business days after `d`
-/ @throws error naming the currencies when no business day lies within
-/   ten years (#2447)
+/ @throws error on a null date, or naming the currencies when no business
+/   day lies within ten years (#2447)
 / @eg .qf.px.add_business_days[2026.09.18;2;`EUR`USD;`EUR`USD!(();());`sat`sun]  -> 2026.09.22
 .qf.px.add_business_days:{[d;n;ccys;calendars;weekend]
+    d:.qf.px.require_date[`add_business_days;d];
     if[n<0; '"add_business_days: n must not be negative"];
     good:.qf.px.is_business_day[;ccys;calendars;weekend];
     left:n;
@@ -221,7 +241,7 @@
 / settle_via, so a cross (EURGBP) also needs the USD calendar (#1024). A T+0 trade dated on a weekend or a holiday settles on the next
 / business day, never before the trade. The result names the lag, the
 / calendars used and every non-business day skipped over on the way.
-/ @param trade_date the trade date
+/ @param trade_date the trade date - a timestamp counts as its date; a null is refused
 / @param pair the currency pair, e.g. `EURUSD
 / @param calendars dict currency -> holiday dates; both currencies, and settle_via's, required
 / @param conventions dict pair -> `spot_lag`roll`eom`weekend!(...), optionally `settle_via
@@ -229,9 +249,11 @@
 /   days passed over between the trade date and spot: non-business days on
 /   the counted currencies while counting the lag, then days that are not
 /   business days on `calendars` which spot rolled past
-/ @throws error naming a missing calendar, pair or convention
+/ @throws error naming a missing calendar, pair or convention, or a null trade date
 / @eg (.qf.px.spot_date[2026.09.18;`EURUSD;.qf.px.mock_calendars;.qf.px.mock_conventions])`date  -> 2026.09.22
+/ @eg (.qf.px.spot_date[2026.09.18D14:00;`EURUSD;.qf.px.mock_calendars;.qf.px.mock_conventions])`date  -> 2026.09.22
 .qf.px.spot_date:{[trade_date;pair;calendars;conventions]
+    trade_date:.qf.px.require_date[`spot_date;trade_date];
     c:.qf.px.pair_terms[pair;conventions];
     settle_ccys:c`settle_ccys;
     / count on count_ccys; settle_via matters only on the spot date itself

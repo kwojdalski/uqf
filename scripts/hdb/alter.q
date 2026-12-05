@@ -1,6 +1,7 @@
 / alter.q - check, fill or change ONE table across a partitioned HDB,
-/ touching only the partitions that hold it, with a plan first, a journal
-/ before the first write, an undo, and a final check (#1755).
+/ touching only the partitions that hold it (a fill: only those that lack it),
+/ with a plan first, a journal before the first write, an undo, and a final
+/ check (#1755).
 / .
 / Run as (KDB-X only):
 /   q scripts/hdb/alter.q -hdb DIR -table T [OPERATION] [-apply] [-json]
@@ -16,7 +17,11 @@
 /   -attr col:p|s|g|u|none the column's attribute (its header)
 /   -cast col:TYPE         the column's data, written to col.uqf-new beside it
 /                          and renamed over it; the original is hard-linked to
-/                          col.uqf-orig until a clean final check, then deleted
+/                          col.uqf-orig until a clean final check, then deleted.
+/                          A compressed column is written compressed as it was,
+/                          and its attribute is kept: the plan refuses a cast
+/                          whose values no longer satisfy it (u# on values the
+/                          cast makes equal), before any write
 / .
 / Without -apply nothing is written, not even the journal: the run prints the
 / plan and exits 0 when it is valid, 1 when it is refused. With -apply the
@@ -35,17 +40,23 @@
 / CONSISTENCY FIRST. Every partition holding the table must agree on its
 / columns, their order and their types (attributes aside), or the run is
 / refused before any write, naming each shape and the partitions holding it.
-/ A partition with a table directory but no .d is reported and never written.
+/ A partition with a table directory but no .d is reported and never written;
+/ a -fill, which could not leave it holding the table, is refused while one
+/ exists.
 / .
 / JOURNAL. Before the first write, <hdb>.uqf-alter/<stamp>-<table>.json
 / (beside the HDB: `\l` would try to load a directory inside it)
 / records the operation and each touched partition's .d and attributes. A run
 / that stops part way (killed, a full disk) leaves it "started": the next run
-/ of the SAME operation resumes it, skipping partitions already changed; any
+/ of the SAME operation resumes it, skipping partitions already changed and
+/ journalling any partition it changes that the first run did not; any
 / other operation on the table is refused until `-undo JOURNAL` reverses it.
 / -undo reverses a completed or an interrupted run, and is previewed unless
-/ -apply. A completed -cast is reversed by casting back to the journalled
-/ type: exact when the cast was lossless, which the plan reports per run.
+/ -apply; it is refused on any HDB but the one its journal names. A completed
+/ -cast is reversed by casting back to the journalled type: exact when the
+/ cast was lossless, which the plan reports per run. A -fill is reversed by
+/ removing the tables it wrote, each only while it is still empty and of the
+/ shape the fill gave it.
 / .
 / FINAL CHECK. After the last write every partition holding the table is read
 / again; the run exits 1 naming each that does not have the target shape.
@@ -58,7 +69,7 @@
 / as stale, and only then is its "started" journal resumed. TorQ's own end of
 / day takes no such lock: `uqs` checks for that before it runs this.
 / .
-/ NOT HERE: deleting columns or tables, re-enumerating symbols (a -cast to or
+/ NOT HERE: deleting columns or tables (bar a -fill's undo), re-enumerating symbols (a -cast to or
 / from symbol is refused), the end-of-day and backfill checks, and reloading
 / readers - the uqs front end does the last two.
 / .
@@ -131,7 +142,7 @@ chosen:operations inter key opts;
 if[1<count chosen; refuse "one operation per run, not ",", " sv "-",/:string chosen];
 op:$[count chosen; first chosen; `check];
 arg:$[op in `check`fill; ""; opt_text op];
-if[(op in `reorder`rename`attr`cast`undo) and 0=count arg; refuse "-",string[op]," needs a value"];
+if[(op in `reorder`rename`attr`cast`undo) and 0=count arg; refuse "a ",string[op]," needs a value"];
 
 / dbmaint.q, found from this script's own path, as hdb/fill.q finds
 / it: scripts/gates/ is two levels below the tree holding lib/ in a checkout, a
@@ -250,10 +261,14 @@ journals:{[]
 / not among them: casting to or from it changes the enumeration.
 cast_types:`boolean`guid`byte`short`int`long`real`float`char`timestamp`month`date`datetime`timespan`minute`second`time!"bgxhijefcpmdznuvt";
 
-/ A "name=value" or "name:value" pair.
+/ A "name=value" or "name:value" pair. Refusals name the operation, not a
+/ flag: `uqs data alter` spells its flags --cast, --attr, --rename.
+/ @param s the argument
+/ @param what the operation, for a refusal
+/ @return (name; value text)
 pair:{[s;what]
     i:first where s in "=:";
-    if[null i; refuse what," must be NAME=VALUE, not ",s];
+    if[null i; refuse "a ",what," takes COLUMN:VALUE, not ",s];
     (`$i#s;(1+i)_s)}
 
 journal:();
@@ -264,11 +279,15 @@ if[undoing;
     journal_path:hsym `$arg;
     if[()~key journal_path; refuse "no journal at ",arg];
     journal:read_json journal_path;
+    / the journal names the HDB its run changed: on any other - a copy, a
+    / restore - it would rewrite the wrong partitions and mark the real run undone
+    if[not hdb_text~journal`hdb;
+        refuse "the journal ",arg," is of the HDB ",journal[`hdb],", not ",hdb_text,": an undo is applied only to the HDB its run changed"];
     op:`$journal`operation;
     arg:journal`argument];
 
 tbl:$[undoing; `$journal`table; `$opt_text`table];
-if[null tbl; refuse "-table T is required"];
+if[null tbl; refuse "a table is required"];
 note[`table;string tbl];
 note[`operation;string op];
 note[`argument;arg];
@@ -281,18 +300,19 @@ new_value:`;
 reorder_to:`symbol$();
 if[op~`reorder; reorder_to:`$"," vs arg];
 if[op~`rename;
-    p:pair[arg;"-rename"]; target_col:p 0; new_value:`$p 1;
+    p:pair[arg;"rename"]; target_col:p 0; new_value:`$p 1;
     if[not validcolname new_value; refuse string[new_value]," is not a valid column name"]];
 if[op~`attr;
-    p:pair[arg;"-attr"]; target_col:p 0; new_value:`$p 1;
-    if[not new_value in `p`s`g`u`none; refuse "-attr takes p, s, g, u or none, not ",p 1];
+    p:pair[arg;"attr"]; target_col:p 0; new_value:`$p 1;
+    if[not new_value in `p`s`g`u`none; refuse "an attribute is p, s, g, u or none, not ",p 1];
     if[new_value~`none; new_value:`]];
 cast_to:" ";
 if[op~`cast;
-    p:pair[arg;"-cast"]; target_col:p 0;
+    p:pair[arg;"cast"]; target_col:p 0;
     cast_to:$[(1=count p 1) and (first p 1) in value cast_types; first p 1;
               (`$p 1) in key cast_types; cast_types `$p 1;
-              refuse "-cast cannot cast to ",p[1],": symbol changes the enumeration; give one of ",", " sv string key cast_types]];
+              refuse "cannot cast to ",p[1],": ",$[(p[1]~enlist "s") or (`$p 1)~`symbol;
+                  "symbol changes the enumeration"; "not a type"],"; give one of ",", " sv string key cast_types]];
 
 / ---------------------------------------------------------- where the table is
 
@@ -367,7 +387,61 @@ enumerated_empty:{[t]
       not ()~key sym_file; @[t;sc;{[c] `sym$c}];
       .Q.en[hdb;t]]}
 
+/ The journal path a new run writes: -journal when given (the front end passes
+/ the path its dry run showed, so the journal a person was told about is the
+/ one written), else a timestamped file beside the HDB.
+new_journal_path:{[]
+    $[count opt_text`journal; hsym `$opt_text`journal;
+      ` sv journal_dir,`$(ssr[;":";""] ssr[;".";""] 23#string .z.p),"-",string[tbl],".json"]}
+
+/ A journal document, status "started".
+/ @param src the source shape
+/ @param tgt the target shape
+/ @param ents each touched partition's entry
+started_journal:{[src;tgt;ents]
+    `version`hdb`table`operation`argument`status`created`source`target`partitions!(
+        1;hdb_text;string tbl;string op;arg;"started";string .z.p;shape_json src;shape_json tgt;ents)}
+
+/ The rows of the table in a table directory: 0 for an empty one.
+rows_of:{[d] c:get in_dir[d;`.d]; $[count c; count get in_dir[d;first c]; 0]}
+
+/ The undo of a fill: remove the tables it wrote, each only while it is
+/ still empty and of the shape the fill gave it - anything else is data a
+/ person put there since, and is never deleted.
+if[undoing and op~`fill;
+    gone:dirs where (part_sym each dirs) in `$journal[`partitions]`partition;
+    gone:gone where present each gone;
+    kept:gone where not {[d] $[has_d d; (source_shape~shape_of d) and 0=rows_of d; 0b]} each gone;
+    if[count kept;
+        refuse "the fill's table in ",(", " sv partition_of each kept)," is no longer the empty ",describe_shape[source_shape]," it wrote: an undo removes only that"];
+    note[`steps;{[d] `partition`actions!(partition_of d;enlist "remove the empty ",string tbl)} each gone];
+    note[`partitions_touched;partition_of each gone];
+    say "operation:  undo of fill";
+    {[d] say "  ",partition_of[d],": remove the empty ",string tbl} each gone;
+    note[`journal;1_string journal_path];
+    if[0=count gone; note[`status;"planned"]; say "nothing to do"; emit[]; exit 0];
+    if[not applying; note[`status;"planned"]; say "dry run: nothing written"; emit[]; exit 0];
+    journal[`status]:"undoing";
+    write_json[journal_path;journal];
+    .[{[ds] {[d] system "rm -rf ",shell_path d} each ds};enlist gone;{[e] fail "removing a filled table stopped: ",e}];
+    left:gone where present each gone;
+    note[`final_check;`clean`problems!(0=count left;partition_of each left)];
+    if[count left;
+        journal[`status]:"undo-failed"; write_json[journal_path;journal];
+        fail "final check: ",(", " sv partition_of each left)," still hold ",string tbl];
+    journal[`status]:"undone";
+    journal[`finished]:string .z.p;
+    write_json[journal_path;journal];
+    note[`status;"applied"];
+    say "undone in ",string[count gone]," partition(s); final check clean";
+    emit[];
+    exit 0];
+
 if[op~`fill;
+    / a directory named for the table with no .d is never written, so the fill
+    / could not leave every partition holding it: refused in the plan, not after
+    if[count strays;
+        refuse "a fill cannot leave ",(", " sv partition_of each strays)," holding ",string[tbl],": each has a directory named ",string[tbl]," with no .d, which is never written - move it aside first"];
     / an empty declared table counts 0 like no table at all: say which it is apart
     is_declared:0b;
     if[count schema_text:opt_text`schema;
@@ -391,16 +465,35 @@ if[op~`fill;
     note[`steps;{[d] `partition`actions!(partition_of d;enlist "write an empty ",string[tbl])} each lacking];
     {[d] say "  ",partition_of[d],": write an empty ",string tbl} each lacking;
     if[0=count lacking; say "nothing to do: every partition holds ",string tbl];
+    if[count lacking;
+        if[not resumed; journal_path:new_journal_path[]];
+        note[`journal;1_string journal_path];
+        say "journal:    ",1_string journal_path];
     if[not applying;
         note[`status;"planned"];
         if[count lacking; say "dry run: nothing written"];
         emit[]; exit 0];
+    / the journal, before the first write: the partitions this fill writes
+    fill_entry:{[cs;d] `partition`dir`d`attrs!(partition_of d;1_string d;string cs;(count cs)#enlist "")}[cols template];
+    if[count lacking;
+        $[resumed;
+            [new:lacking where not (part_sym each lacking) in `$journal[`partitions]`partition;
+             if[count new; journal[`partitions]:journal[`partitions],fill_entry each new]];
+            [system "mkdir -p ",shell_path journal_dir;
+             journal:started_journal[template_shape;template_shape;fill_entry each lacking]]];
+        write_json[journal_path;journal]];
     empty:enumerated_empty template;
     .[{[e;ds] {[e;d] (` sv d,`) set e} [e] each ds};(empty;lacking);{[e] fail "writing an empty table stopped: ",e}];
     found:{[s;d] $[not has_d d; partition_of[d],": no table"; (shape_of d)~s; ""; partition_of[d],": ",describe_shape shape_of d]}[template_shape] each table_dirs tbl;
     found:found where 0<count each found;
     note[`final_check;`clean`problems!(0=count found;found)];
-    if[count found; fail "final check: ",("; " sv found)];
+    if[count found;
+        if[count journal; journal[`status]:"failed"; write_json[journal_path;journal]];
+        fail "final check: ",("; " sv found)];
+    if[count journal;
+        journal[`status]:"completed";
+        journal[`finished]:string .z.p;
+        write_json[journal_path;journal]];
     note[`status;"applied"];
     say "filled ",string[count lacking]," partition(s); final check clean";
     emit[];
@@ -441,11 +534,11 @@ if[not undoing;
         if[not target_col in source_shape`cols; refuse "no column ",string[target_col]," in ",string tbl]];
     if[op~`reorder;
         if[not (asc reorder_to)~asc source_shape`cols;
-            refuse "-reorder must list exactly the columns of ",string[tbl],": ",", " sv string source_shape`cols]];
+            refuse "a reorder must list exactly the columns of ",string[tbl],": ",", " sv string source_shape`cols]];
     if[(op~`rename) and new_value in source_shape`cols; refuse string[new_value]," is already a column of ",string tbl];
     if[op~`cast;
         was:source_shape[`types] source_shape[`cols]?target_col;
-        if[was in "s*"; refuse "-cast cannot cast ",string[target_col],", a ",$[was="s"; "symbol column: that changes the enumeration"; "nested column"]];
+        if[was in "s*"; refuse "cannot cast ",string[target_col],", a ",$[was="s"; "symbol column: that changes the enumeration"; "nested column"]];
         if[was=cast_to; refuse string[target_col]," is already of type ",cast_to]]];
 
 states:state_of[target_shape] each holding;
@@ -500,9 +593,18 @@ if[(op~`cast) and not undoing;
     note[`bytes_rewritten;sum hcount each files];
     say "rewrites:   ",string[sum hcount each files]," bytes";
     back:source_shape[`types] source_shape[`cols]?target_col;
-    tried:{[to;back;f] v:get f; .[{[to;back;v] w:to$v; (v~back$w;1b)};(to;back;v);{[e] (0b;0b)}]}[cast_to;back] each files;
-    if[not all last each tried;
-        refuse string[target_col]," cannot be cast to ",cast_to," in ",", " sv partition_of each todo where not last each tried];
+    / (lossless; castable; keeps its attribute), as forward does it: the cast,
+    / then the column's attribute applied again
+    tried:{[to;back;f] v:get f;
+        r:.[{[to;back;v] w:to$v; (v~back$w;1b;w)};(to;back;v);{[e] (0b;0b;())}];
+        a:attr v;
+        r[2]:$[(not r 1) or null a; 1b; .[{[a;w] a#w; 1b};(a;r 2);{[e] 0b}]];
+        r}[cast_to;back] each files;
+    if[not all tried[;1];
+        refuse string[target_col]," cannot be cast to ",cast_to," in ",", " sv partition_of each todo where not tried[;1]];
+    if[count broke:where not tried[;2];
+        refuse "once cast to ",cast_to,", ",string[target_col]," no longer satisfies its attribute in ",
+            (", " sv {[f;p] p," (`",string[attr get f],"#)"}'[files broke;partition_of each todo broke]),": clear the attribute (attr none) first"];
     lossy:todo where not first each tried;
     note[`lossy;partition_of each lossy];
     if[count lossy;
@@ -520,12 +622,8 @@ if[0=count todo;
     emit[];
     exit 0];
 
-/ -journal names it: the front end passes the path its dry run showed, so the
-/ journal a person was told about is the one written.
 if[not undoing;
-    journal_path:$[resumed; journal_path;
-        count opt_text`journal; hsym `$opt_text`journal;
-        ` sv journal_dir,`$(ssr[;":";""] ssr[;".";""] 23#string .z.p),"-",string[tbl],".json"]];
+    journal_path:$[resumed; journal_path; new_journal_path[]]];
 note[`journal;1_string journal_path];
 say "journal:    ",1_string journal_path;
 
@@ -538,15 +636,21 @@ if[not applying;
 / -------------------------------------------------------------------- writing
 
 / The journal, written before the first write: each touched partition's .d
-/ and attributes, so -undo can put them back.
-if[not undoing or resumed;
-    if[not resumed;
-        system "mkdir -p ",shell_path journal_dir;
-        entry:{[d] c:get in_dir[d;`.d]; `partition`dir`d`attrs!(partition_of d;1_string d;string c;string col_attr[d] each c)};
-        journal:`version`hdb`table`operation`argument`status`created`source`target`partitions!(
-            1;hdb_text;string tbl;string op;arg;"started";string .z.p;
-            shape_json source_shape;shape_json target_shape;entry each todo);
-        write_json[journal_path;journal]]];
+/ and attributes, so -undo can put them back. A resumed run adds each
+/ partition it will change that the first run's journal does not name (one
+/ written since), or -undo would leave it changed.
+entry:{[d] c:get in_dir[d;`.d]; `partition`dir`d`attrs!(partition_of d;1_string d;string c;string col_attr[d] each c)};
+if[not undoing;
+    $[resumed;
+        [new:todo where not (part_sym each todo) in journal_parts;
+         if[count new;
+             journal[`partitions]:journal[`partitions],entry each new;
+             write_json[journal_path;journal];
+             journalled:journal`partitions;
+             journal_parts:`$journalled`partition]];
+        [system "mkdir -p ",shell_path journal_dir;
+         journal:started_journal[source_shape;target_shape;entry each todo];
+         write_json[journal_path;journal]]]];
 if[undoing;
     journal[`status]:"undoing";
     write_json[journal_path;journal]];
@@ -579,7 +683,9 @@ replace_col:{[d;c;v;keep]
     f:in_dir[d;c];
     fresh:in_dir[d;`$string[c],".uqf-new"];
     orig:in_dir[d;`$string[c],".uqf-orig"];
-    .[fresh;();:;v];
+    / compressed as the column was: -21! is empty for a file written plain
+    z:-21!f;
+    $[count z; (fresh;z`logicalBlockSize;z`algorithm;z`zipLevel) set v; .[fresh;();:;v]];
     if[keep;
         if[present orig; hdel orig];
         system "ln ",shell_path[f]," ",shell_path orig];
@@ -657,7 +763,8 @@ if[count found;
 
 / A clean forward -cast drops the originals it kept: the run is complete.
 if[(op~`cast) and not undoing;
-    origs:{[d] in_dir[d;`$string[target_col],".uqf-orig"]} each todo;
+    / and those the interrupted run changed before it stopped
+    origs:{[d] in_dir[d;`$string[target_col],".uqf-orig"]} each todo,skipped_done;
     hdel each origs where present each origs];
 
 journal[`status]:$[undoing; "undone"; "completed"];

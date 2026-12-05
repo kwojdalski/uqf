@@ -267,3 +267,16 @@
 
 .qt.qetl.compare.test_a_table_no_producer_keys_is_matched_whole:{[t]
     .qunit.assertEquals[.qetl.compare.basis[`compare_no_such_table];`key`basis!(`symbol$();`events);"every column, as events"]};
+
+/ #3195: a filter value went through q's raw casts - "J"$"--5" is 5, "F"$"1e400"
+/ 0w, "D"$"05/09/2026" a guessed day and "T"$"25:00:00" a time past midnight.
+.qt.qetl.compare.test_a_filter_value_is_coerced_not_cast:{[t]
+    ty:.qetl.compare.typed;
+    .qunit.assertThrows[ty["j"];"--5";"\"--5\" is not a long (j)";"a doubled sign"];
+    .qunit.assertThrows[ty["j"];"9223372036854775807";"\"9223372036854775807\" is not a long (j)";"an overflow to 0W"];
+    .qunit.assertThrows[ty["f"];"1e400";"\"1e400\" is not a float (f)";"an overflow to 0w"];
+    .qunit.assertThrows[ty["e"];"1e40";"\"1e40\" is not a real (e)";"a real's overflow"];
+    .qunit.assertThrows[ty["d"];"05/09/2026";"\"05/09/2026\" is not a date (d)";"a slashed date"];
+    .qunit.assertThrows[ty["t"];"25:00:00";"\"25:00:00\" is not a time (t)";"an hour past 23"];
+    .qunit.assertEquals[(ty["j";"-5"];ty["f";"-1.5"];ty["d";"2026-09-05"];ty["t";"23:59:59.999"]);(-5;-1.5;2026.09.05;23:59:59.999);
+        "values that are what they say still read"]};

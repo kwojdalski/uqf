@@ -189,7 +189,8 @@ asks every `up` process whether it can complete the kdb+ handshake within
   | `reset`    | it dropped the connection, as a process past its connection cap does to a new handle  |
   | `rejected` | it closed the connection without answering: it refused the credentials                |
   | `refused`  | nothing is listening on its port                                                      |
-  | `-`        | not probed: the process is down, or `status`'s own budget ran out                     |
+  | `unprobed` | up, but `status`'s own budget ran out before it was asked: listed as not answering    |
+  | `-`        | not probed: the process is down, or has no port                                       |
 
 ### Batches column
 

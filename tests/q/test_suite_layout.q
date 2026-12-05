@@ -165,14 +165,23 @@
     .qunit.assertEquals[.qt.support.declared_tests (".qt.support.test_names:1";".qt.fixture.x.test_a:1");`symbol$();
         "the harness and the fixtures are never suites, whatever they are called"]};
 
+.qt.harness.layout.test_a_test_in_a_block_comment_or_past_the_end_is_not_declared:{[t]
+    / q never loads these, so counting them made the layout check refuse the run
+    / for a test that "did not load" (#3193)
+    lines:(".qt.a.b.test_live:{[t] 1}";enlist "/";".qt.a.b.test_parked:{[t] 1}";enlist "\\";
+        ".qt.a.b.test_after_block:{[t] 1}";"/  ";".qt.a.b.test_parked_too:{[t] 1}";"\\ ";
+        enlist "\\";".qt.a.b.test_past_the_end:{[t] 1}");
+    .qunit.assertEquals[.qt.support.declared_tests lines;`.qt.a.b.test_live`.qt.a.b.test_after_block;
+        "a block comment is closed by a lone backslash; a lone backslash outside one ends the file"]};
+
 / --- running a suite that is not at the root --------------------------------
 
 .qt.harness.layout.test_a_nested_suite_runs_with_its_hooks_in_order:{[t]
     `.qt.fixture.layout_probe.nest.alpha.log set ();
     `.qt.fixture.layout_probe.nest.alpha.beforeNamespace_note set {`.qt.fixture.layout_probe.nest.alpha.log set .qt.fixture.layout_probe.nest.alpha.log,`before};
     `.qt.fixture.layout_probe.nest.alpha.setUp_note set {`.qt.fixture.layout_probe.nest.alpha.log set .qt.fixture.layout_probe.nest.alpha.log,`up};
-    `.qt.fixture.layout_probe.nest.alpha.test_first set {[t] `.qt.fixture.layout_probe.nest.alpha.log set .qt.fixture.layout_probe.nest.alpha.log,`first; 1};
-    `.qt.fixture.layout_probe.nest.alpha.test_second set {[t] `.qt.fixture.layout_probe.nest.alpha.log set .qt.fixture.layout_probe.nest.alpha.log,`second; 1};
+    `.qt.fixture.layout_probe.nest.alpha.test_first set {[t] `.qt.fixture.layout_probe.nest.alpha.log set .qt.fixture.layout_probe.nest.alpha.log,`first; .qunit.assertTrue[1b;"ran"]};
+    `.qt.fixture.layout_probe.nest.alpha.test_second set {[t] `.qt.fixture.layout_probe.nest.alpha.log set .qt.fixture.layout_probe.nest.alpha.log,`second; .qunit.assertTrue[1b;"ran"]};
     `.qt.fixture.layout_probe.nest.alpha.tearDown_note set {`.qt.fixture.layout_probe.nest.alpha.log set .qt.fixture.layout_probe.nest.alpha.log,`down};
     `.qt.fixture.layout_probe.nest.alpha.afterNamespace_note set {`.qt.fixture.layout_probe.nest.alpha.log set .qt.fixture.layout_probe.nest.alpha.log,`after};
     res:.qunit.runNsTests `.qt.fixture.layout_probe.nest.alpha;
@@ -236,6 +245,11 @@
     .qunit.assertEquals[.qt.support.files_option ("-files";"test_c.q";"test_a.q");
         "test_c.q,test_a.q";"or several"];
     .qunit.assertEquals[.qt.support.files_option ("-files";"");"";"given, empty"]};
+
+.qt.harness.layout.test_the_option_given_twice_keeps_both:{[t]
+    / .Q.opt keeps both under one key, and reading the key once kept only the first (#3193)
+    .qunit.assertEquals[.qt.support.files_option ("-files";"test_a.q";"-files";"test_b.q,test_c.q");
+        "test_a.q,test_b.q,test_c.q";"every occurrence, in order"]};
 
 .qt.harness.layout.test_a_selection_keeps_the_suite_order_and_takes_paths_or_names:{[t]
     f:`test_a.q`test_b.q`test_c.q;

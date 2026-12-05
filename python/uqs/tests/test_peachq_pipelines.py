@@ -150,6 +150,22 @@ def test_an_unchanged_source_reuses_the_tree_and_a_change_rebuilds_it(tmp_path):
     assert (paths.torqdata / qtree.TREE / "src" / "etl" / "init.q").read_text() == "/ changed\n"
 
 
+def test_a_different_interpreter_proves_the_tree_again(tmp_path):
+    """STACK-8 (#3174): the tree is proven on one q; a start on another is not
+    covered by that proof, so an unchanged source is probed again on it."""
+    root = _tree(tmp_path / "repo")
+    paths, fake = _paths(root), _interpreter(tmp_path)
+    other = tmp_path / "otherq"
+    shutil.copy(fake, other)
+    qtree.prepare(paths, str(fake), dict(os.environ))
+    qtree.prepare(paths, str(other), dict(os.environ))
+    assert _calls(tmp_path) == 2
+    report = json.loads((paths.torqdata / qtree.REPORT).read_text())
+    assert report["interpreter"] == str(other)
+    qtree.prepare(paths, str(other), dict(os.environ))
+    assert _calls(tmp_path) == 2, "the same q reuses its own proof"
+
+
 def test_a_load_that_exits_zero_without_the_sentinel_publishes_nothing(tmp_path):
     """q exits 0 whatever happened while it loaded: only the sentinel counts."""
     root = _tree(tmp_path / "repo")
@@ -654,8 +670,9 @@ def test_a_sidecar_runs_against_a_managed_schema_without_the_demo_tables(
     ok = subprocess.run(smoke, cwd=tree, env=env, capture_output=True, text=True, timeout=120)
     assert "DEPLOY_SMOKE_OK" in ok.stdout, ok.stdout + ok.stderr
     assert "synthfeed1" in ok.stdout
+    # marketdata1 loads market_data.q, which asks for quote at load time
     bad = subprocess.run(
-        [*smoke, "superbook1"], cwd=tree, env=env, capture_output=True, text=True, timeout=120
+        [*smoke, "marketdata1"], cwd=tree, env=env, capture_output=True, text=True, timeout=120
     )
     assert "DEPLOY_SMOKE_OK" not in bad.stdout
     assert "no table quote" in bad.stderr and str(schema) in bad.stderr, bad.stderr

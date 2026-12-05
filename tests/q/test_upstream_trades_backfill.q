@@ -22,3 +22,13 @@
 .qt.qpipe.job.upstream_trades_backfill.test_the_fixture_passes_the_quality_check:{[t]
     r:.qetl.transform.apply[`upstream_trades_to_local;enlist[`batch]!enlist .qpipe.source.upstream_trades.fixture[]];
     .qunit.assertEmpty[.qpipe.job.upstream_trades_backfill.quality_check r;"the upstream's own rows still import"]};
+
+/ Only a zero-size trade is dropped: a negative size reaches the check, which
+/ refuses the batch (#3199) - before, size>0 dropped it silently and the check
+/ never fired.
+.qt.qpipe.job.upstream_trades_backfill.test_a_negative_size_is_refused_by_the_check_not_dropped:{[t]
+    f:update size:0i from .qpipe.source.upstream_trades.fixture[] where sym=`AAPL;
+    f:update size:-5i from f where sym=`AIG;
+    r:.qetl.transform.apply[`upstream_trades_to_local;enlist[`batch]!enlist f];
+    .qunit.assertEquals[count r;(count f)-sum f[`size]=0i;"only the zero-size rows are dropped"];
+    .qunit.assertEquals[exec check from .qpipe.job.upstream_trades_backfill.quality_check r;enlist `positive_price_and_size;"the negative size fails the batch"]};

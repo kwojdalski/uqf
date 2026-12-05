@@ -29,7 +29,7 @@
     .qetl.reference.variants:(enlist nm) _ .qetl.reference.variants;
     `bid`ask`mid!first each (r`same)`bid`ask`mid}
 
-.qt.qetl.reference.combines.near:{[got;want] $[null want; null got; 1e-9>abs got-want]}
+.qt.qetl.reference.combines.near:{[got;want] .qt.support.approx[1e-9;got;want]}
 
 .qt.qetl.reference.combines.weights:{[] (`binance_spot`okx_spot`other)!0.7 0.2 0.1}
 

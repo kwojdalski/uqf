@@ -13,7 +13,7 @@ import subprocess
 from pathlib import Path
 
 from uqs.external import connection
-from uqs.external.lifecycle import DetachedProcess
+from uqs.external.lifecycle import START_SETTLE_SECONDS, DetachedProcess
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
 
@@ -42,9 +42,6 @@ CRYPTO_RECORDER_DEFAULT_VENUES = ("binance_spot",)
 CRYPTO_RECORDER_DEFAULT_SYMBOLS = ("BTC-USDT", "ETH-USDT")
 CRYPTO_RECORDER_DEFAULT_BOOK_DEPTH = 5
 CRYPTO_RECORDER_DEFAULT_INTERVAL_MS = 1000
-#: How long `start` waits for a recorder to stay up before it calls it started: a
-#: configuration the binary refuses (an unknown key) exits at once (#3007).
-START_SETTLE_SECONDS = 2.0
 
 
 def cryptorust_root(paths: UqsPaths) -> Path:

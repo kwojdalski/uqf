@@ -313,7 +313,7 @@ def persistence(att: Attachment, obs: Observation, facts: Facts) -> list[Finding
         )
     if not Path(path).is_file():
         return _unavailable(f"{path} does not exist on this machine")
-    if why := unreplaceable(Path(path)):
+    if why := unreplaceable(Path(path).resolve()):  # persist writes the link's target
         return _unavailable(why)
     text = Path(path).read_text(errors="replace")
     return _judge(att, tp, facts, path, text, "a marked block will be added")

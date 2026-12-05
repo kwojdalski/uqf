@@ -84,7 +84,7 @@
     .qunit.assertEquals[asc m`labels;asc `informed`fast_reverting`noise;"the model names its three segments so"];
     / the invariant, not a count: the fit's entities depend on the generated flow, which a seeded \S draws differently on another q
     .qunit.assertEquals[sum m`sizes;m`n_fit;"the fit's segment sizes add to its entities"];
-    .qunit.assertTrue[1e-9>abs 1f-sum m`share;"and its notional shares to one"]};
+    .qt.support.assertApprox[sum m`share;1f;1e-9;"and its notional shares to one"]};
 
 .qt.qetl.segment.test_the_centroid_curves_are_the_curves_the_flow_was_built_from:{[t]
     r:.qetl.segment.demo[];

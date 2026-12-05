@@ -826,6 +826,16 @@
         (`mkt_orderbook;11);
         "the wide row is folded into eleven-level vectors and published"]};
 
+/ mkt_orderbook carries price ladders and no sizes, as vectorize's header now says: it
+/ is not a book cross_book_at reads, and cross_book_at refuses it by name (#3199).
+.qt.qetl.job.stream.test_vectorize_publishes_prices_without_sizes_that_cross_book_at_refuses:{[t]
+    .qt.qetl.job.stream.reset[];
+    .qpipe.job.vectorize.on_batch[`wide_orderbook;.qt.qetl.job.stream.wide_row[]];
+    out:.qt.qetl.job.stream.last_rows[];
+    .qunit.assertFalse[any `bid_sizes`ask_sizes in cols out;"no size columns"];
+    .qunit.assertThrows[.qf.mkt.cross_book_at[;`EURUSD;.qt.qetl.job.stream.d 1;enlist 1e6;`bid`ask`mid];update time:.qt.qetl.job.stream.d 0 from out;
+        "cross_book_at: quotes is missing required column(s) bid_sizes, ask_sizes*";"a sweep needs sizes"]};
+
 .qt.qetl.job.stream.test_vectorize_keeps_no_state:{[t]
     / Two identical batches produce two identical publications: nothing
     / accumulates, which is why this job has no buffer to evict.
@@ -1115,6 +1125,22 @@
     .qt.support.assertApprox[first .qt.qetl.job.stream.last_rows[]`mark_price;61000f;1e-9;
         "no fresh venue: marked at the fill's own price, as an unquoted sym is"]};
 
+/ An unmarked fill is warned about for its own reason (#3199): a fill after a
+/ quiet venue's book is unmarked for staleness, not because it is older than the
+/ retained history - before, every one was blamed on retention.
+.qt.qetl.job.stream.test_posbook_names_why_a_held_syms_fill_is_unmarked:{[t]
+    .qt.qetl.job.stream.reset[];
+    .qt.qetl.job.stream.to_posbook[`market_data;.qetl.job.stream.normalizer.normalize[`market_data;`crypto_book;
+        .qt.qetl.job.stream.crypto_book_row[`$"BTC-USDT";62000 61999 61998f;62010 62011 62012f]]];
+    stale:.qetl.job.stream.normalizer.normalize[`executions;`crypto_trades;
+        update time:.qt.qetl.job.stream.d[10], source_time:.qt.qetl.job.stream.d[10] from .qt.qetl.job.stream.crypto_fill[`$"BTC-USDT";1;61000f;1f]];
+    early:update source_time:.qt.qetl.job.stream.d[-10], fill_id:enlist "early" from stale;
+    lines:.qt.support.captured_log[0b] {[x;unused] .qt.qetl.job.stream.to_posbook[`executions;x]}[stale,early];
+    warned:{x where x like "fills*marked at their own price"} lines[;2];
+    .qunit.assertEquals[asc warned;asc ("fills with no book fresh at their time were marked at their own price";"fills older than the retained mid history were marked at their own price");"one fill of each reason, each named"];
+    counts:(lines where lines[;2] like "fills*marked at their own price")[;3]@\:`fills;
+    .qunit.assertEquals[counts;1 1;"each counts its one fill, as a long"]};
+
 .qt.qetl.job.stream.test_posbook_ages_a_crypto_book_on_source_time_not_arrival:{[t]
     / #1049: a book the plant received ten seconds late was still quoted two
     / seconds before the fill, so it is fresh at the fill.
@@ -1195,6 +1221,12 @@
     / filter and still pass.
     .qunit.assertTrue[any not .qpipe.job.fx_orders_feed.statuses=.qpipe.job.executions.filled_status;
         "order flow carries cancels and rejects, not only fills"]};
+
+/ The header's claims about the flow (#3199): one row per order, in the status it ended
+/ in - never a separate new-order row - and half of the drawn statuses filled.
+.qt.qetl.job.stream.test_the_orders_feed_mix_is_half_filled_one_final_status_per_order:{[t]
+    .qunit.assertEquals[avg .qpipe.job.fx_orders_feed.statuses=.qpipe.job.executions.filled_status;0.5;"two of four statuses filled"];
+    .qunit.assertFalse[`new in .qpipe.job.fx_orders_feed.statuses;"no new-order status: the row is the order's end"]};
 
 / #2888: as the trades feed - the orders feed is the only source of desk
 / fills with a book, so one that only bought would make fx_positions' demo

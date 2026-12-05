@@ -456,7 +456,7 @@ def test_an_rdb_without_the_table_leaves_the_hdb_alone(gateway):
 
 def test_the_login_reaches_q_in_a_file_and_never_its_script(monkeypatch, tmp_path):
     sent: dict = {}
-    monkeypatch.setattr(segments, "q_interpreter", lambda: Path("/usr/bin/q"))
+    monkeypatch.setattr(segments, "q_interpreter", lambda env=None: Path("/usr/bin/q"))
 
     def run(cmd, **kw):
         sent["script"] = Path(cmd[1]).read_text()

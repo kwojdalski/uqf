@@ -135,16 +135,18 @@ def q_version(q: str, timeout: float = 30.0) -> str:
 
 def removed_variables_problem(env: Mapping[str, str] | None = None) -> str | None:
     """Why the environment cannot be used as it is - a variable REMOVED_ENV
-    names is set - or None. Each is named with what replaces it."""
+    or RENAMED_ENV names is set - or None. Each is named with what replaces
+    it; #1753 and deploy.env only when a REMOVED_ENV one is among them, since
+    a renamed variable carries its own issue and deploy.env never wrote it."""
     source = os.environ if env is None else env
     gone = {**REMOVED_ENV, **RENAMED_ENV}
     found = [name for name in gone if name in source]
     if not found:
         return None
-    return (
-        "; ".join(f"{name} is no longer read - {gone[name]}; unset it" for name in found)
-        + " (#1753). A deploy.env written before then sets them: redeploy the release."
-    )
+    said = "; ".join(f"{name} is no longer read - {gone[name]}; unset it" for name in found)
+    if any(name in REMOVED_ENV for name in found):
+        said += " (#1753). A deploy.env written before then sets them: redeploy the release."
+    return said
 
 
 def refuse_removed(env: Mapping[str, str] | None = None) -> None:
@@ -171,9 +173,19 @@ def q_interpreter(env: Mapping[str, str] | None = None) -> Path | None:
     A bare name resolves on the PATH of ``env`` (the process's own when env
     is None); a path must be an executable file. None is the caller's to
     handle: a test skips, a script refuses, the stack reports.
+
+    A `$QCMD` carrying arguments (`q -s 4`, `taskset -c 0 q`) is refused, by
+    name: torq.sh word-splits it, but every q uqs starts runs it as one
+    binary, so it found none - and `q_impl` then took it for KDB-X.
     """
     source = os.environ if env is None else env
-    found = shutil.which(q_command(source), path=source.get("PATH"))
+    command = q_command(source)
+    found = shutil.which(command, path=source.get("PATH"))
+    if found is None and len(command.split()) > 1 and not Path(command).exists():
+        raise UqsError(
+            f"{Q_INTERPRETER_ENV}={command!r} names a command with arguments; uqs runs "
+            f"{Q_INTERPRETER_ENV} as one binary - set it to the q binary alone"
+        )
     return Path(found) if found else None
 
 

@@ -272,3 +272,13 @@
     .qpipe.job.last_value.on_batch[`market_data;.qt.qpipe.job.last_value.cbook[enlist (eth;`binance;d 2;0n;0n)]];
     .qunit.assertEquals[count .qt.qetl.job.stream.published;1;"a sym whose only venue is withdrawn publishes nothing"];
     .qunit.assertEquals[eth in exec sym from .qt.qpipe.job.last_value.latest[];0b;"and holds no row for it"]};
+
+/ Two venues each sane on their own, one's bid above the other's ask: the cross-venue
+/ best is crossed, and is not published as the current price - the last one stands (#3199).
+.qt.qpipe.job.last_value.test_a_crossed_cross_venue_price_is_not_published:{[t]
+    .qt.qpipe.job.last_value.reset[];
+    s:`$"BTC-USDC";
+    .qpipe.job.last_value.on_batch[`market_data;.qt.qpipe.job.last_value.cbook[enlist (s;`binance;.qt.qpipe.job.last_value.d[0];62010.;62012.)]];
+    r:.qpipe.job.last_value.apply[.qpipe.job.last_value.state;.qpipe.job.last_value.tob;.qt.qpipe.job.last_value.cbook[enlist (s;`bybit;.qt.qpipe.job.last_value.d[0]+0D00:00:00.5;61990.;62000.)]];
+    .qunit.assertEquals[count r`changed;0;"bid 62010 over ask 62000 is no price"];
+    .qunit.assertEquals[(first 0!r`state)`bid`ask;62010 62012.;"binance's own price stands"]};

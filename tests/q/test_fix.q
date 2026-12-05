@@ -173,3 +173,39 @@
     .qunit.assertEquals[count lines;2;"each refusal is logged once"];
     .qunit.assertEquals[(first lines)0;`WARNING;"at WARNING"];
     .qunit.assertThrows[.qetl.fix.decode[`fix;sch;];bad;"fix: bad_checksum: *";"and the refusal is raised again for the ingest to dead-letter"]};
+
+/ --- what the raw casts let through (#3195) --------------------------------
+
+/ "N"$"25:00:00" is a day and an hour: the row rolled into the next day.
+.qt.qetl.fix.test_an_hour_past_23_is_refused:{[t]
+    f:.qetl.fix.timestamp[60];
+    .qunit.assertThrows[f;"20261001-25:00:00";"fix: bad_value: tag 60=20261001-25:00:00 is not a UTCTimestamp*";"hour 25"];
+    .qunit.assertThrows[f;"20261001-24:00:00";"fix: bad_value: tag 60=20261001-24:00:00 is not a UTCTimestamp*";"hour 24"];
+    .qunit.assertEquals[f "20261001-23:59:59.999";2026.10.01D23:59:59.999;"the last millisecond of a day reads"]};
+
+/ "J"$"--5" is 5, "F"$"0x10" 16: FIX numbers have no doubled sign, plus, exponent or hex.
+.qt.qetl.fix.test_a_number_is_read_by_the_fix_grammar_not_qs_casts:{[t]
+    j:.qetl.fix.value[.qetl.fix.dialect.get `fix;`order_qty;"j";38];
+    fl:.qetl.fix.value[.qetl.fix.dialect.get `fix;`price;"f";44];
+    .qunit.assertThrows[j;"--5";"fix: bad_value: tag 38=--5 is not a whole number";"a doubled sign"];
+    .qunit.assertThrows[j;"+-3";"fix: bad_value: tag 38=+-3 is not a whole number";"a plus"];
+    .qunit.assertThrows[j;"9223372036854775807";"fix: bad_value: tag 38=9223372036854775807 is not a whole number";"an overflow to 0W"];
+    .qunit.assertThrows[fl;"0x10";"fix: bad_value: tag 44=0x10 is not a finite number";"hex"];
+    .qunit.assertThrows[fl;"--5";"fix: bad_value: tag 44=--5 is not a finite number";"a doubled sign"];
+    .qunit.assertEquals[(j "-5";fl "-62000.5";fl "5.");(-5;-62000.5;5f);"FIX's own numbers read"]};
+
+/ An exec_type the dialect does not map was written as an empty tag 150.
+.qt.qetl.fix.test_encoding_a_value_the_dialect_does_not_map_is_refused:{[t]
+    .qunit.assertThrows[.qetl.fix.encode[`fix;"|"];`sym`side`exec_type!(`BTC;1j;`bogus);"fix: exec_type `bogus is not one of `new*";"an unmapped exec_type"]};
+
+/ A message cut right after its checksum's digits is not known to be whole.
+.qt.qetl.fix.test_a_message_must_end_with_its_separator:{[t]
+    m:.qt.qetl.fix.message[];
+    .qunit.assertThrows[.qetl.fix.parse;-1_m;"fix: malformed_field: the message does not end with its separator*";"no separator after 10="]};
+
+/ A parent_tag of 11 made parent_id a copy of cl_ord_id.
+.qt.qetl.fix.test_two_columns_on_one_tag_are_refused:{[t]
+    base:.qetl.fix.dialect.get `fix;
+    d:@[base;`tags;:;(key[base`tags] except `parent_id)#base`tags];
+    .qunit.assertThrows[{.qetl.fix.dialect.define[`fix_d;x]};@[d;`parent_tag;:;11];
+        "define: FIX dialect fix_d maps cl_ord_id, parent_id to tag 11 - each column needs its own tag";"parent_tag on cl_ord_id's tag"]};
