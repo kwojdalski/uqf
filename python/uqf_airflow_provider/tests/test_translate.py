@@ -5,6 +5,11 @@ Airflow-owned concept (retry count, queue position, timeout, concurrency).
 
 from __future__ import annotations
 
+import dataclasses
+
+import pytest
+
+from uqf_airflow_provider.q_facts import STATUS_FIELDS, STATUS_STATES
 from uqf_airflow_provider.status_reader import WorkerStatus
 from uqf_airflow_provider.translate import PokeOutcome, failure_reason, translate
 
@@ -45,12 +50,46 @@ def test_failed_is_failure():
 
 
 def test_failure_reason_carries_only_q_owned_fields():
+    """The whole message, not a blacklist of five words: anything beyond what q
+    wrote - an attempt count, a retry delay, a pool - is a difference (#3194)."""
     status = make_status("failed", error="source read failed: connection refused")
     reason = failure_reason(status)
-    assert "source read failed: connection refused" in reason
-    assert status.worker in reason and status.instance_id in reason
+    assert reason == (
+        "markout_backfill/crypto_markout1 reported state=failed: "
+        "source read failed: connection refused"
+    )
     for field in AIRFLOW_OWNED_FIELDS:
         assert field not in reason
+
+
+#: Each WorkerStatus field but `state`, and a second value for it.
+_OTHER_VALUES = {
+    "worker": "other_backfill",
+    "instance_id": "other1",
+    "error": "something",
+    "updated_at": "2000-01-01T00:00:00.000000000",
+    "source_version": "v9",
+    "range_from": "2000-01-01T00:00:00.000000000",
+    "range_to": "2000-01-02T00:00:00.000000000",
+    "pid": 1,
+    "host": "elsewhere",
+    "run_id": "0f1e2d3c-0000-0000-0000-000000000001",
+    "pid_space": "boot-b/pid:[2]",
+    "mode": "dry_run",
+}
+
+
+@pytest.mark.parametrize("state", STATUS_STATES)
+def test_the_outcome_is_the_state_alone(state):
+    """`translate` looks at `state` only: changing any other field of the file
+    changes nothing. A mapping that consulted the host or pid would be
+    inventing a fact the state does not carry (#3194)."""
+    base = make_status(state, error="boom")
+    others = {f.name for f in dataclasses.fields(WorkerStatus)} - {"state"}
+    assert others == set(_OTHER_VALUES), "a new WorkerStatus field needs a second value here"
+    for name, value in _OTHER_VALUES.items():
+        changed = dataclasses.replace(base, **{name: value})
+        assert translate(changed) is translate(base), f"{state}: {name} changed the outcome"
 
 
 def test_failure_reason_without_an_error_string_still_says_something():
@@ -66,3 +105,5 @@ def test_worker_status_dataclass_exposes_no_airflow_owned_field():
     """
     field_names = set(WorkerStatus.__dataclass_fields__)
     assert field_names.isdisjoint(AIRFLOW_OWNED_FIELDS)
+    # and positively: every field is a key q writes (`.qetl.status.fields`)
+    assert field_names <= set(STATUS_FIELDS), field_names - set(STATUS_FIELDS)

@@ -107,7 +107,7 @@ def wait_for_outcome(
                 code = q_facts.STOP_EXIT_CODE if state == "stopped" else 1
                 return state, code, str(status.get("error") or "")
             host, pid = str(status.get("host", "")), int(status["pid"])
-            if process_gone(host, pid, status.get("updated_at")):
+            if process_gone(host, pid, status.get("updated_at"), status.get("pid_space")):
                 return "abandoned", 1, "its process is gone and it never recorded an outcome"
         sleep(poll_seconds)
 
