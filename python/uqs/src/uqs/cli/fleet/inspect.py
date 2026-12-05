@@ -21,6 +21,8 @@ from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.q_login import DEFAULT_USER, QPasswordEnvOpt, QUserOpt, q_password
 from uqs.cli.common.safety import ReadOnly
 from uqs.cli.common.shared import (
+    LOCAL_Q_HOSTS,
+    REMOTE_PROC,
     ExportOpt,
     InteractiveOpt,
     QHostOpt,
@@ -128,6 +130,8 @@ def schema(
                     )  # fmt: skip
                 )
                 host, target = via_target.LOOPBACK, via.port
+            elif port is None and host not in LOCAL_Q_HOSTS:
+                raise UqsError(REMOTE_PROC)  # as `query` refuses it: the port is this machine's
             else:
                 target = (
                     port if port is not None else schema_view.resolve_port(paths, proc, base_port)
@@ -161,12 +165,14 @@ def schema(
             _die(exc)
         except Exception as exc:  # kola raises its own connect/query errors
             _die(UqsError(f"could not read the schema from {where} ({target}): {exc}"))
-        # --export writes what it always has: a TABLE's columns, without the table's name
-        exported = [{k: v for k, v in r.items() if k != "table"} for r in rows] if table else rows
+        # --export writes one TABLE's columns without the table's name, as it always has;
+        # a pattern's matches keep it, or the rows would not say whose columns they are
+        one = table and len(matched) == 1
+        exported = [{k: v for k, v in r.items() if k != "table"} for r in rows] if one else rows
         if as_json:
+            _export(exported, export)  # first: a failed export is then the only document
             emit({"process": proc if port is None else None, "port": target,
                   "columns" if table else "tables": rows})  # fmt: skip
-            _export(exported, export)
             return
 
         def column_table(name: str) -> Table:

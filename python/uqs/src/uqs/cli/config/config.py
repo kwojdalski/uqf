@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import Annotated
 
 import typer
+from rich.markup import escape
 from rich.table import Table
 
 from uqs.cli.common import completion
@@ -29,9 +30,10 @@ from uqs.cli.common.shared import (
     _paths,
     app,
     console,
+    log,
 )
 from uqs.paths import UqsError
-from uqs.stack import process_unset, site_fields
+from uqs.stack import process_unset, site_fields, table_export
 from uqs.stack import procs as stack_procs
 
 #: `uqs config show/set/unset/list`: process.csv rows, set in process_overrides.csv (#1855).
@@ -77,23 +79,45 @@ def config_get(
             value = site_fields.field_value(row, field)
         except UqsError as exc:
             _die(exc)
-    if as_json and field is not None:
-        emit({"process": procname, "field": field, "value": value})
-        return
+    rows = [{"field": k, "value": v} for k, v in row.items()]
+    if field is not None:
+        rows = [{"field": field, "value": value}]
     if as_json:
-        emit({"process": procname, "fields": [{"field": k, "value": v} for k, v in row.items()]})
-        _export([{"field": k, "value": v} for k, v in row.items()], export)
+        _export(rows, export)  # first: a failed export is then the only document
+        if field is not None:
+            emit({"process": procname, "field": field, "value": _typed(field, value)})
+        else:
+            emit({"process": procname, "fields": [
+                {"field": k, "value": _typed(k, v)} for k, v in row.items()
+            ]})  # fmt: skip
         return
     if field is not None:
+        if export is not None:
+            try:
+                table_export.export_table(rows, export)
+            except UqsError as exc:
+                _die(exc)
+            log.info("exported to {}", export)  # stderr: stdout is the value alone
         print(value)  # the value alone, as `$(uqs config show ...)` takes it
         return
-    table = Table(title=f"{procname} config")
+    table = Table(title=f"{escape(procname)} config")
     table.add_column("field")
     table.add_column("value")
     for k, v in row.items():
-        table.add_row(k, v)
+        table.add_row(escape(k), escape(v))  # a value is text, never markup
     console.print(table)
-    _export([{"field": k, "value": v} for k, v in row.items()], export)
+    _export(rows, export)
+
+
+def _typed(field: str, value: str) -> object:
+    """A process.csv value as --json carries it, typed as `uqs process list --json`
+    types the same fields: a port a number, startwithall a flag. A placeholder
+    --unresolved leaves (`{KDBBASEPORT}+1`) stays text."""
+    if field == "port" and value.strip().isdigit():
+        return int(value)
+    if field == "startwithall" and value.strip() in ("0", "1"):
+        return value.strip() == "1"
+    return value
 
 
 @config_app.command("set", cls=ChangesState)

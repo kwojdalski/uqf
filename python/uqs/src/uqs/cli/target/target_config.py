@@ -135,14 +135,15 @@ def history(
         }
         for p in answer["pushes"]
     ]
+    push_of = {id(row): push for row, push in zip(rows, answer["pushes"], strict=True)}
     try:
         rows = _sorted_items(rows, sort, reverse)
     except UqsError as exc:
         _die(exc)
     _export(rows, export)
-    if as_json:
-        emit({k: answer[k] for k in ("dest", "pushes", "total", "truncated", "pruned")}
-             | {"target": name})  # fmt: skip
+    if as_json:  # the pushes in the order --sort put the rows in
+        emit({k: answer[k] for k in ("dest", "total", "truncated", "pruned")}
+             | {"pushes": [push_of[id(row)] for row in rows], "target": name})  # fmt: skip
         return
     if not rows:
         console.print(f"no config pushes recorded on {escape(name)}")

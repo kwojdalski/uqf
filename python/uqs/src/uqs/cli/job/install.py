@@ -288,6 +288,9 @@ def install_jobs(
             reason=reason,
         )
         return
+    for option, given in {"--override": override, "--reason": reason}.items():
+        if given:  # a plain sidecar bypasses nothing: no check it makes takes an override
+            _die(UqsUsageError(f"{option} applies to a BUNDLE (a folder holding bundle.json)"))
     try:
         items = stack_install.plan(sidecar, repo_root)
     except (FileNotFoundError, UqsError) as exc:

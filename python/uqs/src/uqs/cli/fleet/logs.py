@@ -98,6 +98,7 @@ _LinesOpt = lines_opt("Lines per process log to show (history)")
 
 @app.command(cls=_LogsCommand)
 def logs(
+    ctx: typer.Context,
     procs: ProcsArg = None,
     follow: Annotated[
         bool, typer.Option("--follow", "-f", help="Keep streaming new lines (Ctrl-C to stop)")
@@ -196,6 +197,9 @@ def logs(
             "--subscribe": subscribe,
             "--channel": bool(channels),
             "--multitail": multitail,
+            "--stream": stream is not None,
+            "--pane-columns": pane_columns is not None,
+            "--show-command": print_only,
         }
         for option, used in clash.items():
             if used:
@@ -228,7 +232,10 @@ def logs(
             _die(exc)
         return
     if subscribe:
-        for option, used in {"--follow": follow, "--multitail": multitail}.items():
+        # --lines has a default, so only one typed is refused: --subscribe reads no history
+        typed = getattr(ctx.get_parameter_source("lines"), "name", None) == "COMMANDLINE"
+        live = {"--follow": follow, "--multitail": multitail, "--lines": typed}
+        for option, used in live.items():
             if used:
                 _die(
                     UqsUsageError(f"{option} does not apply with --subscribe, which is always live")
