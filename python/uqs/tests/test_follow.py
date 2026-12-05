@@ -11,10 +11,10 @@ import io
 import os
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
-from uqs.stack.follow import follow
+from uqs.stack.follow import follow, tail_lines
 
 
 def _repoint(link: Path, target: str) -> None:
@@ -126,6 +126,62 @@ def test_a_half_written_line_arrives_whole(tmp_path):
     pane.wait_for("half")
     pane.stop()
     assert pane.lines() == ["half"]
+
+
+def _scripted(path: Path, lines: int, steps: Mapping[int, Callable[[], object]]) -> list[str]:
+    """follow() on this thread: `steps[n]` runs on the n-th poll, and the 9th stops it.
+    The writes it made, one entry per write, so a line written in two pieces shows."""
+    writes: list[str] = []
+
+    class _Out(io.StringIO):
+        def write(self, text: str) -> int:
+            writes.append(text)
+            return len(text)
+
+    polls = [0]
+
+    def stop() -> bool:
+        polls[0] += 1
+        steps.get(polls[0], lambda: None)()
+        return polls[0] > 8
+
+    follow(path, lines, _Out(), stop=stop, poll=0.001)
+    return [w for w in writes if w]
+
+
+def test_a_half_written_last_line_at_open_arrives_in_one_piece(tmp_path):
+    """STACK2-1 (#3175): the opening tail wrote `half-wr`, and `itten` after it."""
+    log = tmp_path / "out_p.log"
+    log.write_text("one\ntwo\nhalf-wr")
+    assert _scripted(log, 5, {3: lambda: _append(log, "itten\nthree\n")}) == [
+        "one\n",
+        "two\n",
+        "half-written\n",
+        "three\n",
+    ]
+
+
+def test_truncation_does_not_join_a_half_line_to_the_new_content(tmp_path):
+    """STACK2-20 (#3175): a process killed mid-line, then a restart that
+    truncates its log, joined `mid-li` to the new run's first line."""
+    log = tmp_path / "out_p.log"
+    log.write_text("old 1\n")
+    steps = {
+        2: lambda: _append(log, "killed mid-li"),
+        4: lambda: log.write_text("new run\n"),
+    }
+    assert "".join(_scripted(log, 0, steps)).splitlines() == ["killed mid-li", "new run"]
+
+
+def test_tail_lines_reads_the_last_lines_back_from_the_end(tmp_path):
+    """STACK-20 (#3175): the one bounded tail, across block boundaries."""
+    log = tmp_path / "big.log"
+    log.write_text("".join(f"line {i}\n" for i in range(1000)) + "half")
+    assert tail_lines(log, 3, block=7) == ["line 998", "line 999", "half"]
+    assert tail_lines(log, 0) == []
+    assert tail_lines(log, 5000) == log.read_text().splitlines()
+    log.write_text("")
+    assert tail_lines(log, 3) == []
 
 
 def test_when_it_is_stopped_it_writes_what_the_file_still_holds(tmp_path):

@@ -196,6 +196,42 @@ def test_an_upgrade_keeps_the_old_version_and_a_rollback_returns_to_it(tmp_path,
     assert odbc_home.status(home)["previous"] == "testodbc-2.0", "and rolling back again undoes it"
 
 
+@pytest.mark.parametrize("given", ["symlink", "relative"])
+def test_an_upgrade_and_rollback_work_through_a_symlinked_or_relative_home(
+    tmp_path, qhome, monkeypatch, given
+):
+    """STACK-12 (#3175): `current` is resolved, so with a home given through a
+    symlink (/tmp on macOS) or relative, the second install and the rollback
+    raised ValueError after the new version was already in place."""
+    real = tmp_path / "real"
+    real.mkdir()
+    if given == "symlink":
+        home = tmp_path / "link"
+        home.symlink_to(real)
+    else:
+        monkeypatch.chdir(tmp_path)
+        home = Path("real")
+    old, new = _package(tmp_path, "1.0"), _package(tmp_path, "2.0")
+    _approve(home, old, new)
+    odbc_home.install(home, old, qhome)
+    odbc_home.install(home, new, qhome)
+    assert odbc_home.status(home)["previous"] == "testodbc-1.0"
+    assert odbc_home.rollback(home).name == "testodbc-1.0"
+    assert odbc_home.status(home)["current"] == "testodbc-1.0"
+
+
+def test_status_of_a_home_with_nothing_installed_is_empty(tmp_path):
+    """STACK-13 (#3175): it listed versions/ before asking whether it exists."""
+    home = tmp_path / "odbc"
+    home.mkdir()
+    assert odbc_home.status(home) == {
+        "home": str(home),
+        "current": None,
+        "previous": None,
+        "versions": [],
+    }
+
+
 def test_reinstalling_a_version_is_refused(tmp_path, qhome):
     home = tmp_path / "odbc"
     pkg = _package(tmp_path)

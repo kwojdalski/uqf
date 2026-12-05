@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from uqs.paths import paths_for_root, repo_root
-from uqs.stack import runtime, start_lines
+from uqs.stack import placeholders, runtime, start_lines
 
 needs_tools = pytest.mark.skipif(
     any(shutil.which(t) is None for t in ("bash", "envsubst")),
@@ -66,4 +66,13 @@ def test_the_composed_lines_are_torq_sh_print(paths, procs, port, trace):
 
 def test_envsubst_empties_an_unset_variable():
     env = {"A": "1"}
-    assert start_lines._envsubst("$A ${A} $B ${B}x $", env) == "1 1  x $"
+    assert placeholders.envsubst("$A ${A} $B ${B}x $", env) == "1 1  x $"
+
+
+def test_a_resolved_row_and_a_start_line_substitute_alike():
+    """STACK-10 (#3175): `uqs process show` resolved `$$` to `$` and kept an
+    unset variable as written, while the start line torq.sh runs empties it."""
+    row = {"procname": "rdb1", "load": "${UNSET_3175}/a.q", "extras": "$$ -x $A1"}
+    resolved = placeholders.resolve_process_config(row, {"A1": "v"})
+    assert resolved["load"] == "/a.q"
+    assert resolved["extras"] == "$$ -x v"

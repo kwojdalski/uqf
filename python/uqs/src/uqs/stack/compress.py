@@ -177,7 +177,9 @@ def _ask(paths: UqsPaths, sc: Scope, expr: str, timeout: int, query: Query | Non
     except Exception as exc:  # noqa: BLE001 - kola raises its own, untyped, errors
         text = str(exc)
         low = text.lower()
-        if "refused" in low or "connect" in low:
+        # A refusal is a process that is down; a connection it reset or dropped
+        # answered, and is reported as said, not as "start it" (STACK-16, #3175).
+        if "refused" in low or "failed to connect" in low:
             raise UqsError(
                 f"{PROCESS} (port {port}) is not answering: `uqs start {PROCESS}` - "
                 "TorQ's .cmp runs there"

@@ -14,6 +14,7 @@ from typing import Any
 from uqs.generated import q_facts
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths, UqsUsageError
+from uqs.stack.follow import tail_lines
 from uqs.stack.procs import list_process_names, unknown_processes
 from uqs.stack.trace_render import render_query_trace
 
@@ -293,7 +294,7 @@ def _recent_records(
     """The last *lines* parsed lines of each file, merged by timestamp."""
     records = []
     for f in files:
-        tail = f.read_text(errors="replace").splitlines()[-lines:] if lines else []
+        tail = tail_lines(f, lines)
         records.extend(rec for line in tail if (rec := parse_log_line(line)) is not None)
     records.sort(key=lambda r: r["time"])
 

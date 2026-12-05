@@ -70,10 +70,10 @@ def parse_dotenv(text: str) -> dict[str, str]:
     any whitespace) is allowed, and a value in matching single or double
     quotes is taken verbatim - what is between the quotes, with only
     whitespace or a `#` comment allowed after the closing one (#2395). An
-    unquoted value ends at ` #`, so a trailing comment is not part of it. A
-    line that is not an assignment is skipped rather than refused: this file
-    is read on every uqs command, and a stray line must not stop the fleet
-    being inspected.
+    unquoted value ends at whitespace then `#` (a tab too), so a trailing
+    comment is not part of it. A line that is not an assignment is skipped
+    rather than refused: this file is read on every uqs command, and a stray
+    line must not stop the fleet being inspected.
     """
     values: dict[str, str] = {}
     for raw in text.splitlines():
@@ -90,7 +90,7 @@ def parse_dotenv(text: str) -> dict[str, str]:
         if quoted:
             value = quoted.group("body")
         else:
-            value = value.split(" #", 1)[0].rstrip()
+            value = re.split(r"\s#", value, maxsplit=1)[0].rstrip()
         values[name] = value
     return values
 
