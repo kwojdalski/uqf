@@ -101,8 +101,6 @@ class EndpointCheck:
     reported_process: str | None = None
     #: A gateway's active server types.
     gateway_servers: list[str] | None = None
-    #: FINGERPRINT_EXPR's answer through the check's own tunnel, when it gave one.
-    fingerprint: str | None = None
     last_success: dict[str, Any] | None = None
 
     def fail(self, layer: str, category: str, error: str) -> None:
@@ -154,8 +152,16 @@ def names(answer: object) -> list[str]:
     return sorted(str(s) for s in items) if isinstance(items, (list, tuple)) else [str(items)]
 
 
-def _probe(e: EndpointCheck, port: int, query: Query, scrub: Callable[[str], str]) -> None:
-    """The q layers of `e`, through `port`: login, identity, readiness."""
+def _probe(
+    e: EndpointCheck,
+    port: int,
+    query: Query,
+    scrub: Callable[[str], str],
+    fingerprints: dict[str, str] | None = None,
+) -> None:
+    """The q layers of `e`, through `port`: login, identity, readiness - and,
+    into `fingerprints`, which process answered (FINGERPRINT_EXPR), for the
+    local layer to compare; never reported."""
     try:
         answer = str(query(verify.IDENTITY_EXPR, port))
     except Exception as exc:  # noqa: BLE001 - classified, never raised
@@ -175,9 +181,10 @@ def _probe(e: EndpointCheck, port: int, query: Query, scrub: Callable[[str], str
         return
     e.layers["identity"] = "ok"
     try:
-        e.fingerprint = str(query(FINGERPRINT_EXPR, port))
+        if fingerprints is not None:
+            fingerprints[e.process] = str(query(FINGERPRINT_EXPR, port))
     except Exception:  # noqa: BLE001 - only what the local layer compares with
-        e.fingerprint = None
+        pass
     if e.proctype != "gateway":
         e.layers["ready"] = "ok"
         return
@@ -193,8 +200,14 @@ def _probe(e: EndpointCheck, port: int, query: Query, scrub: Callable[[str], str
         e.fail("ready", "not_ready", f"{e.process} has no active server to route to")
 
 
-def _local(e: EndpointCheck, listening: Callable[[int], bool], query: Query) -> None:
+def _local(
+    e: EndpointCheck,
+    listening: Callable[[int], bool],
+    query: Query,
+    fingerprints: dict[str, str] | None = None,
+) -> None:
     """The plan's own local port: free, this process's tunnel, or held."""
+    fingerprint = (fingerprints or {}).get(e.process)
     if not listening(e.local_port):
         e.layers["local"] = "ok"
         return
@@ -202,8 +215,8 @@ def _local(e: EndpointCheck, listening: Callable[[int], bool], query: Query) -> 
         answer = str(query(verify.IDENTITY_EXPR, e.local_port))
     except Exception:  # noqa: BLE001 - classified, never raised
         answer = None
-    if answer == e.process and e.fingerprint is not None:
-        _same_process(e, query)
+    if answer == e.process and fingerprint is not None:
+        _same_process(e, query, fingerprint)
     elif answer == e.process and e.category is None:
         e.connected = True
         e.layers["local"] = "ok"
@@ -217,7 +230,7 @@ def _local(e: EndpointCheck, listening: Callable[[int], bool], query: Query) -> 
                f"or plan another port with --local {e.process}:PORT")  # fmt: skip
 
 
-def _same_process(e: EndpointCheck, query: Query) -> None:
+def _same_process(e: EndpointCheck, query: Query, fingerprint: str) -> None:
     """The local port answered as `e.process`: connected only when it is the
     very process the check's own tunnel reached - not the same name on
     another target, a tunnel `tunnel plan` launched for that one."""
@@ -225,13 +238,13 @@ def _same_process(e: EndpointCheck, query: Query) -> None:
         there = str(query(FINGERPRINT_EXPR, e.local_port))
     except Exception:  # noqa: BLE001 - classified, never raised
         there = None
-    if there == e.fingerprint:
+    if there == fingerprint:
         e.connected = True
         e.layers["local"] = "ok"
         return
     e.fail("local", "local_bind",
            f"local port {e.local_port} answers as {e.process} but on {there!r}, not "
-           f"{e.fingerprint!r} - a tunnel to another target's {e.process}? stop it, "
+           f"{fingerprint!r} - a tunnel to another target's {e.process}? stop it, "
            f"or plan another port with --local {e.process}:PORT")  # fmt: skip
 
 
@@ -317,18 +330,19 @@ def run(
             e.fail("destination", "unreachable",
                    f"nothing on {r.name} listens on port {e.remote_port} - is {e.process} "
                    f"running? `uqs --target {r.name} status` shows")  # fmt: skip
+    fingerprints: dict[str, str] = {}
     if reachable:
         pairs = [(tunnel.free_port(), e.remote_port) for e in reachable]
         try:
             with tunnel.forwarded(r, pairs, popen=popen):
                 for (port, _remote), e in zip(pairs, reachable, strict=True):
-                    _probe(e, port, q, scrub)
+                    _probe(e, port, q, scrub, fingerprints)
         except UqsError as exc:
             for e in reachable:
                 if e.layers["destination"] == "skipped":
                     e.fail("ssh", "ssh", scrub(str(exc)))
     for e in ends:
-        _local(e, listening, q)
+        _local(e, listening, q, fingerprints)
     at = report["checked_at"]
     if record:
         _record(root, r.name, {

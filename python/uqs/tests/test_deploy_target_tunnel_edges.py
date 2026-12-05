@@ -193,13 +193,15 @@ def test_a_local_port_held_by_another_targets_same_process_is_not_connected():
         return answers[port][1 if expr == tunnel_check.FINGERPRINT_EXPR else 0]
 
     e = tunnel_check.EndpointCheck("rdb1", "rdb", "prod:15102", f"127.0.0.1:{local}", 15102, local)
-    tunnel_check._probe(e, own, query, lambda s: s)
-    tunnel_check._local(e, listening=lambda _p: True, query=query)
+    seen: dict[str, str] = {}
+    tunnel_check._probe(e, own, query, lambda s: s, seen)
+    tunnel_check._local(e, lambda _p: True, query, seen)
     assert not e.connected and e.category == "local_bind"
     answers[local] = answers[own]
     e = tunnel_check.EndpointCheck("rdb1", "rdb", "prod:15102", f"127.0.0.1:{local}", 15102, local)
-    tunnel_check._probe(e, own, query, lambda s: s)
-    tunnel_check._local(e, listening=lambda _p: True, query=query)
+    seen: dict[str, str] = {}
+    tunnel_check._probe(e, own, query, lambda s: s, seen)
+    tunnel_check._local(e, lambda _p: True, query, seen)
     assert e.connected and e.category is None
 
 
