@@ -274,7 +274,7 @@ def launch(
         logs.mkdir(parents=True, exist_ok=True)
         log = logs / f"{worker}-{datetime.now(UTC).strftime(LOG_STAMP)}.log"
         # each waiver is on record, durably, before the runner exists to write (#1829)
-        command = backfill_audit.command_of(worker, attachment, plan, mode, version)
+        command = backfill_audit.command_of(worker, attachment, plan, mode, version, on_conflict)
         waivers = backfill_audit.entries(
             plan, run=log.stem, mode=mode, command=command, log_path=log
         )

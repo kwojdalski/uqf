@@ -2,8 +2,11 @@
 / .
 / Subscribes to `wide_orderbook` - twenty-two per-level columns, as a venue
 / publishes them - folds each row into one price vector per side, and
-/ publishes `mkt_orderbook`, the book shape book.q and .qf.mkt.cross_book_at
-/ read. It keeps no state: every batch is republished as it arrives.
+/ publishes `mkt_orderbook`: per row a best-first price ladder per side
+/ (.qf.mkt.book_from_wide_levels) and NO sizes, because the wide feed carries
+/ none. So it is not a book .qf.mkt.cross_book_at or a sweep can read - they
+/ need bid_sizes and ask_sizes, and refuse it (#3199). It keeps no state: every
+/ batch is republished as it arrives.
 / .
 / WHAT IS IN THIS FILE: the wide and folded schemas, the fold transform with
 / its examples, the batch handler, and the declaration the runner reads.

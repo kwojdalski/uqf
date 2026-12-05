@@ -18,10 +18,16 @@
 / .
 / Notional is price * size, in each pair's QUOTE currency, so it is one fact
 / per quote currency (notional_USD, notional_JPY, ...): a single sum added
-/ USDJPY's yen to the dollars of every other pair (#1339).
+/ USDJPY's yen to the dollars of every other pair (#1339). A sym that is not a
+/ currency pair (an equity the HDB also holds) has no quote currency to read:
+/ its notional is the one fact notional_unknown, never a throw that fails the
+/ window over a fact (#3199).
+/ @param batch the transformed rows
+/ @return a dictionary of facts
+/ @eg key .qpipe.job.hdb_transfer_backfill.facts ([] sym:`EURUSD`AAPL; notional:1e6 5e3)  ->  `rows`syms`notional_USD`notional_unknown
 .qpipe.job.hdb_transfer_backfill.facts:{[batch]
     if[0=count batch; :(enlist `window)!enlist "empty window"];
-    quote:{x!{(.qf.px.ccy_pair_legs x)`quote} each x} distinct batch`sym;
+    quote:{x!{@[{(.qf.px.ccy_pair_legs x)`quote};x;{[e] `unknown}]} each x} distinct batch`sym;
     / group, not exec ... by: PeachQ's exec-by returns a keyed table, not a dictionary
     n:sum each batch[`notional] group quote batch`sym;
     (`rows`syms,`$"notional_",/:string key n)!(count batch;count distinct batch`sym),value n}

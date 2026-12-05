@@ -252,16 +252,24 @@
     }
 
 / Warn about fills that took the fill-price fallback although their sym has
-/ history - a fill older than the retained history. A never-quoted sym is the
-/ ordinary fallback and is not warned about.
-/ @param trades the batch of fills
+/ history, each for its own reason (#3199): a fill stamped before the oldest
+/ book retained for its sym is older than the history, and any other is
+/ unmarked because no book was fresh at its time (a crypto venue quiet for
+/ longer than reference_max_age). A never-quoted sym is the ordinary fallback
+/ and is not warned about.
+/ @param trades the batch of fills, time being each fill's source_time
 / @param marks their mids, null for none
 / @return nothing
 / @private
 .qpipe.job.posbook.note_unmarked:{[trades;marks]
-    held:distinct (.qpipe.job.posbook.mid_history[`rows]`sym),.qpipe.job.posbook.crypto_tob[`rows]`sym;
-    n:sum (null marks) & trades[`sym] in held;
-    if[n>0; .qetl.log.ch.warn[`transform;"fills older than the retained mid history were marked at their own price";(enlist[`job]!enlist `posbook),`fills`retention!(n;.qpipe.job.posbook.history_retention)]];
+    held:(select sym, at:source_time from .qpipe.job.posbook.mid_history[`rows]),select sym, at:time from .qpipe.job.posbook.crypto_tob[`rows];
+    oldest:exec min at by sym from held;
+    unmarked:(null marks) & trades[`sym] in key oldest;
+    before:unmarked & trades[`time]<oldest trades`sym;
+    stale:unmarked & not before;
+    job:enlist[`job]!enlist `posbook;
+    if[any before; .qetl.log.ch.warn[`transform;"fills older than the retained mid history were marked at their own price";job,`fills`retention!("j"$sum before;.qpipe.job.posbook.history_retention)]];
+    if[any stale; .qetl.log.ch.warn[`transform;"fills with no book fresh at their time were marked at their own price";job,`fills`max_age!("j"$sum stale;.qpipe.job.posbook.reference_max_age)]];
     }
 
 / Executions: apply every fill in the batch in arrival order, mark each to the

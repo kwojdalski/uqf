@@ -113,6 +113,12 @@ def test_a_malformed_or_unsupported_contract_is_refused(exported, change, said):
         rc.parse(_body(exported, **change))
 
 
+def test_a_byte_column_is_a_concrete_type(exported):
+    """x is meta's byte, and q's receiver takes it (#3195): it was missing from both sides."""
+    body = _body(exported, columns=[*exported.body["columns"], ["flag", "x"], ["flags", "X"]])
+    assert rc.parse(body).columns[-2:] == [["flag", "x"], ["flags", "X"]]
+
+
 def test_a_contract_missing_a_key_is_refused(exported):
     body = _body(exported)
     del body["row_key"]

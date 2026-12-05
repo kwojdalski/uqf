@@ -166,7 +166,7 @@
     on:.qt.qpipe.job.vol_measure.published[rows;2026.09.17D10:01:00];
     .qunit.assertTrue[`tick_move in on`measure;"declared, it is published"];
     w:.qt.qpipe.job.vol_measure.window_of rows;
-    .qt.support.assertApprox[first exec val from on where window=0D00:05, measure=`tick_move;enlist .qf.mkt.vol_measure[`tick_move;w;enlist[`tick]!enlist 0.25];1e-12;"in the library's own ticks"] ;
+    .qt.support.assertApprox[exec val from on where window=0D00:05, measure=`tick_move;enlist .qf.mkt.vol_measure[`tick_move;w;enlist[`tick]!enlist 0.25];1e-12;"in the library's own ticks"] ;
     .qunit.assertEquals[(select from on where measure=`tick_move)`sym;(count select from on where measure=`tick_move)#`X;"for X only"]};
 
 .qt.qpipe.job.vol_measure.test_beta_residual_needs_the_reference_and_basket_vol_spans_the_syms:{[t]

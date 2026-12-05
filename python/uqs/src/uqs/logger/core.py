@@ -12,8 +12,6 @@ import os
 import re
 import sys
 from collections.abc import Callable
-from datetime import UTC, datetime
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, TextIO
 
 from loguru import logger
@@ -21,7 +19,7 @@ from loguru import logger
 from uqs.logger.floats import CutFloatsLogger
 from uqs.logger.highlight import highlight
 
-#: The variable that sets the log level - read by uqs's CLI and by trace_calls.
+#: The variable that sets the log level, read by the uqs CLI.
 LOG_LEVEL_ENV = "LOG_LEVEL"
 
 if TYPE_CHECKING:
@@ -34,18 +32,6 @@ if TYPE_CHECKING:
 # ---------------------------------------------------------------------------
 # Level-check helper (replaces logging.Logger.isEnabledFor)
 # ---------------------------------------------------------------------------
-
-
-def is_level_enabled(level: str) -> bool:
-    """Return True if messages at *level* would reach at least one handler."""
-    try:
-        # Deliberate private-API read: loguru exposes no public way to ask
-        # for the minimum enabled level, and the whole call is wrapped in a
-        # try/except that returns True if loguru's internals ever change
-        # shape. Narrow ignore rather than a rule-wide relaxation.
-        return logger.level(level).no >= logger._core.min_level  # ty: ignore[unresolved-attribute]
-    except Exception:
-        return True
 
 
 # ---------------------------------------------------------------------------
@@ -123,12 +109,9 @@ def json_requested(argv: list[str] | None = None) -> bool:
 
 def setup_logging(
     level: str = "INFO",
-    log_file: str | None = None,
     console_output: bool = True,
     colored_output: bool = True,
     structured_logging: bool = False,
-    max_file_size: int = 10 * 1024 * 1024,  # 10 MB
-    backup_count: int = 5,
     format_string: str | Callable[[dict], str] | None = None,
     log_regex: str | None = None,
     stream: TextIO | None = None,
@@ -180,18 +163,6 @@ def setup_logging(
             filter=_filter,
         )
 
-    if log_file:
-        log_path = Path(log_file)
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        logger.add(
-            log_file,
-            level=level.upper(),
-            rotation=max_file_size,
-            retention=backup_count,
-            serialize=structured_logging,
-            encoding="utf-8",
-        )
-
     # Silence noisy third-party stdlib loggers that don't use loguru
     logging.getLogger("asyncio").setLevel(logging.WARNING)
     logging.getLogger("selectors").setLevel(logging.WARNING)
@@ -210,21 +181,13 @@ def configure_logging(
     debug: bool = False,
     level: str = "INFO",
     simplified: bool = True,
-    log_dir: str | None = None,
     structured_logging: bool = False,
     include_console: bool = True,
     log_regex: str | None = None,
     stream: TextIO | None = None,
 ) -> Any:
-    """Configure logging for a named component (sets up its own log file if log_dir is given)."""
+    """Configure logging for a named component, to the console."""
     effective_level = "DEBUG" if debug else level
-
-    log_file = None
-    if log_dir:
-        log_dir_path = Path(log_dir)
-        log_dir_path.mkdir(parents=True, exist_ok=True)
-        timestamp = datetime.now(UTC).strftime("%Y%m%d")
-        log_file = log_dir_path / f"{component}_{timestamp}.log"
 
     if simplified:
         # The level, coloured, then the message. This used to be
@@ -246,7 +209,6 @@ def configure_logging(
 
     return setup_logging(
         level=effective_level,
-        log_file=str(log_file) if log_file else None,
         console_output=include_console,
         colored_output=not structured_logging,
         structured_logging=structured_logging,

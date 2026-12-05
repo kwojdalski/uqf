@@ -121,7 +121,8 @@
     if[any null names; '"contract: a column has no name"];
     if[not count[names]=count distinct names; '"contract: a column is named twice"];
     if[any types=" "; '"contract: every column needs a concrete type"];
-    if[not all (lower types) in "bghijefcspmdznuvt"; '"contract: a column's type is not one of meta's characters"];
+    / x is meta's byte (#3195): it was missing, so a sender's byte column was refused
+    if[not all (lower types) in "bxghijefcspmdznuvt"; '"contract: a column's type is not one of meta's characters"];
     (names;types)}
 
 / Refuse a contract a receiver cannot take, and return it in q's terms.

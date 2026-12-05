@@ -270,9 +270,22 @@ def test_the_start_flags_are_what_q_reads():
     assert once.flags() == ["-once"]
     assert once.flags(90) == ["-once", "-once_timeout", "90"]
     assert once.flags(1.5) == ["-once", "-once_timeout", "1.5"]
-    for bad in (0, -1, 3601, 1e-7):
+    for bad in (0, -1, 3601, 1e-10, float("nan"), float("inf")):
         with pytest.raises(UqsError):
             once.flags(bad)
+
+
+@pytest.mark.parametrize(
+    ("given", "text"), [(1e-5, "0.00001"), (1.23456789, "1.23456789"), (3600.5, None)]
+)
+def test_a_timeout_reaches_q_with_every_digit_and_no_exponent(given, text):
+    """STACK-15 (#3175): `:g` refused 1e-5 (written 1e-05), rounded 1.23456789
+    to 1.23457, and named 100000.5 as 100000 in its refusal."""
+    if text is None:
+        with pytest.raises(UqsError, match=r"--once-timeout 3600\.5s is past"):
+            once.flags(given)
+    else:
+        assert once.flags(given) == ["-once", "-once_timeout", text]
 
 
 # ------------------------------------------------------------------------- job run --once

@@ -70,7 +70,7 @@ _KEYS = (
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _PARTITION = re.compile(r"[A-Za-z0-9_.:-]*")
 #: meta's characters for a typed column; upper case is a nested column of that type
-_TYPES = frozenset("bghijefcspmdznuvt") | frozenset("BGHIJEFCSPMDZNUVT")
+_TYPES = frozenset("bxghijefcspmdznuvt") | frozenset("BXGHIJEFCSPMDZNUVT")
 _IDENTITY = re.compile(r"[0-9a-f]{16}")
 
 
@@ -155,7 +155,7 @@ def parse(doc: Any, *, require_identity: bool = True) -> Contract:
         if not (isinstance(pair, list) and len(pair) == 2):
             raise ContractError("contract: columns must be a non-empty array of [name, type] pairs")
         names.append(_name(pair[0], "a column's name"))
-        if pair[1] not in _TYPES:
+        if not isinstance(pair[1], str) or pair[1] not in _TYPES:
             raise ContractError(
                 f"contract: column {pair[0]}'s type {pair[1]!r} is not a concrete type of meta's"
             )
@@ -218,11 +218,14 @@ def export(paths: UqsPaths, worker: str) -> Contract:
     q = q_interpreter(os.environ)
     if q is None:
         raise UqsError("no q interpreter - set $QCMD, or put q on PATH; the contract is q's")
-    done = subprocess.run(
-        [str(q), str(paths.repo_root / SCRIPT), "-worker", worker, "-q"],
-        cwd=paths.repo_root, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-        timeout=120, check=False,
-    )  # fmt: skip
+    try:
+        done = subprocess.run(
+            [str(q), str(paths.repo_root / SCRIPT), "-worker", worker, "-q"],
+            cwd=paths.repo_root, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+            timeout=120, check=False,
+        )  # fmt: skip
+    except subprocess.TimeoutExpired as exc:
+        raise UqsError(f"cannot derive {worker}'s contract: q ran past {exc.timeout:g}s") from None
     lines = done.stdout.strip().splitlines()
     if done.returncode != 0 or not lines:
         said = (done.stderr.strip() or done.stdout.strip()).splitlines()
@@ -316,10 +319,17 @@ def records(attachment: str, attach_root: Path | None = None) -> list[dict[str, 
     found = []
     for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
         try:
-            found.append({**json.loads(path.read_text()), "path": str(path)})
+            record = json.loads(path.read_text())
         except ValueError:
             continue
-    return sorted(found, key=lambda r: str(r.get("binding", {}).get("approved_at", "")))
+        if isinstance(record, dict):  # a non-object is unreadable, as bad JSON is
+            found.append({**record, "path": str(path)})
+    return sorted(found, key=lambda r: str(_binding(r).get("approved_at", "")))
+
+
+def _binding(record: dict[str, Any]) -> dict[str, Any]:
+    binding = record.get("binding")
+    return binding if isinstance(binding, dict) else {}
 
 
 def approved(

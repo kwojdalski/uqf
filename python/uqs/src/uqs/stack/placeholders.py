@@ -2,37 +2,46 @@
 start the process with.
 
 process.csv has two placeholder styles: `${VAR}` / `$VAR` (shell parameter
-expansion, which torq.sh resolves with envsubst at runtime - handled here by
-string.Template, which uses the same syntax) inside e.g. `load`/`U`/`extras`;
+expansion, which torq.sh resolves with envsubst at runtime - `envsubst`
+below, the one reader start_lines.py shares) inside e.g. `load`/`U`/`extras`;
 and the `port` grammar (`{VAR}`, `{VAR}+N`, `{VAR}-N`, a literal), which
-uqs.portexpr owns and the occupancy check and the frontend share.
+uqs.portexpr owns and the occupancy check, carriable.py and the frontend share.
 """
 
 from __future__ import annotations
 
+import os
 import re
-from string import Template
+from collections.abc import Mapping
 
 from uqs import portexpr
 from uqs.paths import UqsError
 
-#: A `port` value in uqs.portexpr's grammar, rather than a `${VAR}` template.
-_BRACE_PLACEHOLDER = re.compile(r"^\{\w+\}(?:[+-]\d+)?$")
+#: envsubst's variable reference: `$NAME` or `${NAME}`.
+_VARIABLE = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
 
 
-def _resolve_value(value: str, env: dict[str, str]) -> str:
-    if _BRACE_PLACEHOLDER.match(value):
+def envsubst(value: str, env: Mapping[str, str]) -> str:
+    """`echo value | envsubst`: each variable its value, an unset one empty,
+    and every other `$` - `$$`, `${A:-x}` - left as written."""
+    return _VARIABLE.sub(lambda m: env.get(m.group(1) or m.group(2), ""), value)
+
+
+def _resolve_value(value: str, env: Mapping[str, str]) -> str:
+    if portexpr.is_placeholder(value):
         port = portexpr.resolve(value, env)
         # unknown/non-numeric var - leave the placeholder as-is
         return value if port is None else str(port)
-    return Template(value).safe_substitute(env)
+    return envsubst(value, env)
 
 
 def resolve_process_config(row: dict[str, str], env: dict[str, str]) -> dict[str, str]:
-    """The row as torq.sh would start it. Refuses a port the base port pushes
-    outside 1..65535: no process can listen there, and leaving the cell
-    unresolved would read as "unknown" rather than as the operator's mistake
-    (#2609)."""
+    """The row as torq.sh would start it: `env` (build_env's) over the
+    caller's own environment, which torq.sh's envsubst also sees. Refuses a
+    port the base port pushes outside 1..65535: no process can listen there,
+    and leaving the cell unresolved would read as "unknown" rather than as
+    the operator's mistake (#2609)."""
+    env = {**os.environ, **env}
     port = portexpr.evaluate(row.get("port"), env)
     if port is not None and not portexpr.in_range(port):
         raise UqsError(

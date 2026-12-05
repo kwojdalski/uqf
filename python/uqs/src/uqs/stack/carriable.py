@@ -30,6 +30,7 @@ from __future__ import annotations
 import re
 import string
 
+from uqs import portexpr
 from uqs.paths import UqsError
 
 UNCARRIABLE = ',"\n\r'
@@ -63,14 +64,22 @@ def refuse_shell_unsafe(procname: str, field: str, value: str) -> None:
 
 
 _WHOLE = re.compile(r"\d+")
-#: A port: a number, or the column's own `{NAME}` placeholder plus an offset.
-_PORT_EXPR = re.compile(r"\{[A-Za-z_][A-Za-z0-9_]*\}(\+\d+)?")
+
+
+def _port(value: str) -> bool:
+    """A port in uqs.portexpr's grammar: a `{NAME}`, `{NAME}+N` or `{NAME}-N`
+    placeholder, or a literal 1..65535."""
+    if portexpr.is_placeholder(value):
+        return True
+    return (port := portexpr.evaluate(value, {})) is not None and portexpr.in_range(port)
+
 
 #: Each field with a domain: (whether a value is in it, what the domain is).
 DOMAINS = {
     "port": (
-        lambda v: bool(_PORT_EXPR.fullmatch(v)) or (v.isdecimal() and 1 <= int(v) <= 65535),
-        "a TCP port 1-65535 or a {KDBBASEPORT}+N expression",
+        _port,
+        "a TCP port 1-65535 or a {KDBBASEPORT}+N or {KDBBASEPORT}-N expression, "
+        "with no leading zero",
     ),
     "startwithall": (lambda v: v in ("0", "1"), "0 or 1"),
     **{

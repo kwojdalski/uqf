@@ -21,10 +21,10 @@
 
 .qt.qpipe.transform.fx_domain.test_conversion_names_the_leg_that_gives_the_reporting_currency:{[tc]
     sp:.qt.qpipe.transform.fx_domain.spec;
-    .qunit.assertEquals[.qpipe.transform.fx_domain.conversion[sp;`USD;`USD];`ok`leg`invert!(1b;`;0b)];
-    .qunit.assertEquals[.qpipe.transform.fx_domain.conversion[sp;`JPY;`USD];`ok`leg`invert!(1b;`USDJPY;1b)];
-    .qunit.assertEquals[.qpipe.transform.fx_domain.conversion[sp;`EUR;`USD];`ok`leg`invert!(1b;`EURUSD;0b)];
-    .qunit.assertEquals[.qpipe.transform.fx_domain.conversion[sp;`PLN;`USD];`ok`leg`invert!(0b;`;0b)];
+    .qunit.assertEquals[.qpipe.transform.fx_domain.conversion[sp;`USD;`USD];`ok`leg`invert!(1b;`;0b);"the reporting currency itself needs no leg"];
+    .qunit.assertEquals[.qpipe.transform.fx_domain.conversion[sp;`JPY;`USD];`ok`leg`invert!(1b;`USDJPY;1b);"JPY reaches USD through USDJPY, inverted"];
+    .qunit.assertEquals[.qpipe.transform.fx_domain.conversion[sp;`EUR;`USD];`ok`leg`invert!(1b;`EURUSD;0b);"EUR reaches USD through EURUSD, as quoted"];
+    .qunit.assertEquals[.qpipe.transform.fx_domain.conversion[sp;`PLN;`USD];`ok`leg`invert!(0b;`;0b);"PLN has no declared leg to USD"];
     .qunit.assertEquals[(.qpipe.transform.fx_domain.conversion[sp;`BTC;`USD])`ok;0b;"an unknown currency has no conversion"]};
 
 .qt.qpipe.transform.fx_domain.test_pips_and_pip_value:{[tc]
@@ -35,7 +35,7 @@
     / the identity that makes it money: pips times pip value is the quote-currency amount of the move
     move:0.0005;
     pips:.qpipe.transform.fx_domain.pips[1;10000;move];
-    .qunit.assertTrue[1e-6>abs (pips*first .qpipe.transform.fx_domain.pip_value[enlist `EURUSD;enlist 1e6])-(1e6*move);"pips x pip value = size x price move"]};
+    .qt.support.assertApprox[pips*first .qpipe.transform.fx_domain.pip_value[enlist `EURUSD;enlist 1e6];1e6*move;1e-6;"pips x pip value = size x price move"]};
 
 .qt.qpipe.transform.fx_domain.test_attribution_decomposes_the_markout_with_a_residual:{[tc]
     / one sell, two legs: mids 4.0 -> 5.0 -> 5.5, a fill at 3.99, pip factor 10000

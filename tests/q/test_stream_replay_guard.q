@@ -84,7 +84,7 @@
     .qunit.assertEquals[.qetl.stream_health.of[`rpgw]`failed;0;"healthy"];
     .qunit.assertFalse[.qetl.job.stream.watch_subscription[`rpgw;enlist[`subscribed]!enlist {[] 0b}];"inactive subscription reported"];
     .qunit.assertEquals[(.qetl.stream_health.of[`rpgw]`failed;.qetl.stream_health.of[`rpgw]`last_error);
-        (1;`$"not subscribed: the tickerplant subscription is inactive");"counted as a failed beat, with the reason"];
+        (1;"not subscribed: the tickerplant subscription is inactive");"counted as a failed beat, with the reason"];
     .qunit.assertTrue[.qetl.job.stream.watch_subscription[`rpgw;()!()];"a transport that cannot say is taken as subscribed"]};
 
 / --- naming a logged message from the schema its log was written under ----

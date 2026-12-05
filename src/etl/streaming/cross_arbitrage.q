@@ -18,7 +18,9 @@
 / eligibility, no settlement-date matching, no execution. A route whose
 / legs cannot all carry the notional is reported with fully_filled=0b
 / rather than at a price nobody can trade, because an unfillable "profit"
-/ is the main way a detector like this lies.
+/ is the main way a detector like this lies: its gross_profit is null, never
+/ the notional times an edge only part of it can earn (#3199). It stays
+/ active - an opportunity, just not at this size.
 / .
 / STALENESS IS PART OF THE ANSWER. A synthetic price mixes legs quoted at
 / different moments, and superbook's own expiry does not stop a two-second
@@ -221,7 +223,9 @@
             filled:(direct_bid`fully_filled) and syn`ask_fully_filled;
             times:.qpipe.job.cross_arbitrage.leg_times[state;sym;route;size;`ask;`bid]]];
     fresh:(times`skew)<=.qpipe.job.cross_arbitrage.max_skew;
-    (sym;times`as_of;fresh;dir;route;direct_px;syn_px;size;edge;size*edge;filled;times`skew)}
+    / the notional cannot be worked through every leg: no profit at this size to claim
+    profit:$[filled; size*edge; 0n];
+    (sym;times`as_of;fresh;dir;route;direct_px;syn_px;size;edge;profit;filled;times`skew)}
 
 / Status for every pair that has both a direct book and a synthetic route.
 / @param state the keyed book state

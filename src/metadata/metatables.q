@@ -217,12 +217,14 @@
     `long$sum violations};
 
 / Build profiling aggregates usable by definition and the TorQ DQE adapter.
+/ A rule sees q's nulls, which compare below every number: bid>ask is true for a
+/ quote with a bid and no ask, so a crossed rule guards the null ask (#3201).
 / @param time_cols temporal columns to measure with min_ and max_ outputs
 / @param null_cols columns to measure with null_ counts using q null semantics
 / @param rules dictionary of rule names to boolean violation expressions (true means bad)
 / @return aggregate dictionary: rows, temporal bounds, null counts, bad_ rule counts
 / @throws unnamed or duplicate column/rule names, malformed lists or dictionary
-/ @eg .qf.util.profile[enlist`time;`bid`ask;enlist[`crossed]!enlist(>;`bid;`ask)]
+/ @eg .qf.util.profile[enlist`time;`bid`ask;enlist[`crossed]!enlist(&;(not;(null;`ask));(>;`bid;`ask))]
 .qf.util.profile:{[time_cols;null_cols;rules]
     if[not all 11h=type each (time_cols;null_cols);
         '"metatables: profile columns must be symbol vectors"];

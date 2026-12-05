@@ -212,17 +212,20 @@
     .qunit.assertFalse[`GBPJPY in distinct (r`market_data)`sym;"a pair no execution's route uses"]};
 
 .qt.qpipe.job.hdb_fx_markouts_backfill.test_an_execution_early_in_a_window_is_priced_by_the_book_before_it:{[t]
-    / the EURUSD book live at 10:00:03 was set at 09:50:00 - before the window
+    / the EURUSD book live at 10:00:01 was set at 09:59:58 - before the window. It was 09:50:00
+    / once, older than the reference lookback, so no book was read and nothing was priced - and
+    / the null-tolerant check this test made passed on the nulls (#3193).
     f:{
-        `executions set ([] date:enlist 2026.09.17; source_time:enlist 2026.09.17D10:00:03; venue:enlist `a; sym:enlist `EURUSD;
+        `executions set ([] date:enlist 2026.09.17; source_time:enlist 2026.09.17D10:00:01; venue:enlist `a; sym:enlist `EURUSD;
             side:enlist 1; size:enlist 1e6; price:enlist 1.1; fill_id:enlist "e1"; clock:enlist `venue);
-        `market_data set .qt.support.stand_in_market_data ([] source_time:2026.09.17D09:50:00 2026.09.17D11:30:00;
+        `market_data set .qt.support.stand_in_market_data ([] source_time:2026.09.17D09:59:58 2026.09.17D11:30:00;
             sym:2#`EURUSD; source:2#`a; bid:1.1 1.2; ask:1.1002 1.2002; clock:2#`venue);
         .qpipe.source.hdb_fx_markouts.query[.qt.qpipe.job.hdb_fx_markouts_backfill.hdb;2026.09.17D10:00:00;2026.09.17D11:00:00]};
     `.qt.qpipe.job.hdb_fx_markouts_backfill.early set f;
     r:.qt.qpipe.job.hdb_fx_markouts_backfill.with_hdb {.qt.qpipe.job.hdb_fx_markouts_backfill.early[]};
     s:select from .qt.qpipe.job.hdb_fx_markouts_backfill.scored r where kind=`execution;
-    .qunit.assertTrue[all 1e-9>=abs (s`price_t1)-1.1001;"priced against the 09:50 mid (1.1001), not null"]};
+    .qunit.assertEquals[count s;4;"one execution row per horizon"];
+    .qt.support.assertApprox[s`price_t1;4#1.1001;1e-9;"priced against the 09:59:58 mid (1.1001), not null"]};
 
 .qt.qpipe.job.hdb_fx_markouts_backfill.test_the_book_before_a_window_is_bounded_by_the_lookback:{[t]
     f:{

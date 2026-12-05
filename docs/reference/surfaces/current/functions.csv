@@ -348,6 +348,7 @@ qetl.job,procname_of,function,2,name decl
 qetl.job,refuse_name,function,2,who name
 qetl.job,stream,dict,,
 qetl.job.bounded,batching,dict,,
+qetl.job.bounded,bound_from_flag,function,2,flag text
 qetl.job.bounded,checkpoint,function,2,worker cursor
 qetl.job.bounded,cleanup,function,1,worker
 qetl.job.bounded,connect_error,function,2,source e
@@ -1062,6 +1063,7 @@ qetl.reference,require_slice,function,3,variant needs tob
 qetl.reference,require_span,function,3,who what x
 qetl.reference,require_trades_clock,function,2,who name
 qetl.reference,require_weights,function,2,who weights
+qetl.reference,skew,value,,
 qetl.reference,split_evaluate,function,7,names tob max_age syms times clocks lim
 qetl.reference,stored,value,,
 qetl.reference,tables,dict,,
@@ -1546,6 +1548,7 @@ qetl.variant,run,function,6,h targets read_from skew names max_age
 qetl.variant,slice,function,1,books
 qetl.venue,closed,dict,,
 qetl.venue,in_market,function,2,market venues
+qetl.venue,ladder_declared,function,2,markets sources
 qetl.venue,ladder_kinds,value,,
 qetl.venue,ladder_markets,dict,,
 qetl.venue,ladder_of,function,2,markets sources
@@ -2306,6 +2309,9 @@ qpipe.job.dropcopy_decoder,publish,value,,
 qpipe.job.dropcopy_decoder,topics,function,1,
 qpipe.job.dropcopy_file_feed,clock,value,,
 qpipe.job.dropcopy_file_feed,envelope,function,3,lines first_offset at
+qpipe.job.dropcopy_file_feed,head,value,,
+qpipe.job.dropcopy_file_feed,head_bytes,value,,
+qpipe.job.dropcopy_file_feed,line_end,function,2,path size
 qpipe.job.dropcopy_file_feed,now,function,1,
 qpipe.job.dropcopy_file_feed,offset,value,,
 qpipe.job.dropcopy_file_feed,on_start,function,1,
@@ -3333,6 +3339,7 @@ qpipe.source.hdb_dropcopy_message,query,function,3,h range_from range_to
 qpipe.source.hdb_dropcopy_message,row_key,value,,
 qpipe.source.hdb_dropcopy_message,source_name,value,,
 qpipe.source.hdb_dropcopy_message,time_column,value,,
+qpipe.source.hdb_dropcopy_message,topics,function,1,
 qpipe.source.hdb_dropcopy_message,types,value,,
 qpipe.source.hdb_dropcopy_message,tz,value,,
 qpipe.source.hdb_ended_orders,columns,value,,

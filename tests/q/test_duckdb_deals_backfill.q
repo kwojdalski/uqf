@@ -142,3 +142,9 @@
     .qunit.assertEquals[first r;`threw;"init refused"];
     .qunit.assertTrue[(last r) like "qetl.io.odbc: this q cannot load a shared library*";"naming the missing capability"];
     .qunit.assertEquals[key hsym `$.qetl.job.bounded.state.lock_path `duckdb_deals_backfill;();"and no lock directory was created"]};
+
+/ A side rebuild_positions cannot net is refused before the write (#3199).
+.qt.qpipe.job.duckdb_deals_backfill.test_the_check_refuses_a_side_other_than_buy_or_sell:{[t]
+    b:update side:`buy`SELL`buy`sell`buy from .qpipe.source.duckdb_deals.fixture[];
+    r:.qpipe.job.duckdb_deals_backfill.quality_check b;
+    .qunit.assertEquals[exec check from r;enlist `unknown_side;"the one SELL row"]};
