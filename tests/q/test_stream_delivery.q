@@ -217,18 +217,34 @@
 
 / A held batch returns normally, so only the tick can keep the cursor from
 / moving past rows that never reached the plant.
-.qt.qetl.job.stream.delivery.test_a_page_the_check_holds_keeps_its_cursor_and_marker:{[t]
+.qt.qetl.job.stream.delivery.test_a_page_the_check_holds_keeps_its_cursor_and_leaves_no_doubt:{[t]
     `.qt.qetl.job.stream.delivery.holding set 1b;
     .qt.qetl.job.stream.delivery.declare_held[];
     .qunit.assertThrows[{.qetl.job.stream.tick `sdt_feed};::;"tick: sdt_feed's page was held by its publish check*";
         "a hold is a failed tick, not a published one"];
     .qunit.assertEquals[(count .qt.qetl.job.stream.delivery.sent;null .qetl.job.continuous.load_cursor`sdt_feed;
-        (.qetl.job.stream.delivery.marker`sdt_feed)`to);(0;1b;.qt.qetl.job.stream.delivery.d[3]);
-        "nothing sent, the cursor where it was, the page still marked"];
+        .qetl.job.stream.delivery.marker`sdt_feed);(0;1b;::);
+        "nothing sent, the cursor where it was, and no marker: a page held whole reached the plant nowhere"];
     `.qt.qetl.job.stream.delivery.holding set 0b;
     .qetl.job.stream.tick `sdt_feed;
     .qunit.assertEquals[(exec id from .qt.qetl.job.stream.delivery.sent;.qetl.job.continuous.load_cursor`sdt_feed);
-        (`a`b`c;.qt.qetl.job.stream.delivery.d[3]);"once the check passes, the held page is published and the cursor moves"]};
+        (`a`b`c;.qt.qetl.job.stream.delivery.d[3]);"once the check passes, the held page is published and the cursor moves"];
+    .qunit.assertEquals[exec sum duplicated from .qetl.stream_health.doubts where job=`sdt_feed;0;
+        "and it is not counted possibly duplicated (#3197)"]};
+
+/ A page held while an earlier one is still in doubt keeps that doubt: the
+/ earlier page may have landed, and the hold says nothing about it.
+.qt.qetl.job.stream.delivery.test_a_held_page_keeps_an_earlier_doubt:{[t]
+    .qt.qetl.job.stream.delivery.declare_held[];
+    `.qt.qetl.job.stream.delivery.holding set 0b;
+    .qt.qetl.job.stream.delivery.leave_in_doubt[];
+    .qetl.job.stream.wire[`sdt_feed;.qt.qetl.job.stream.delivery.record];
+    `.qt.qetl.job.stream.delivery.holding set 1b;
+    .qunit.assertThrows[{.qetl.job.stream.tick `sdt_feed};::;"tick: sdt_feed's page was held by its publish check*";
+        "the second tick is held"];
+    `.qt.qetl.job.stream.delivery.holding set 0b;
+    .qunit.assertEquals[(.qetl.job.stream.delivery.marker`sdt_feed)`to;.qt.qetl.job.stream.delivery.d[3];
+        "the earlier page's marker is still there"]};
 
 / --- what define and wire refuse -------------------------------------------
 

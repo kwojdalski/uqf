@@ -250,6 +250,17 @@
     edge:update source_time:2026.09.17D00:00:00 from 1#fit_rows;
     .qunit.assertThrows[.qetl.segment.run[`public_trade_curve;fit_rows,edge;late;2026.09.17D00:00:00];2026.09.18D00:00:00;"segment: look-ahead*";"exactly at the start is the window's"]};
 
+/ The model records the window it was fitted on as the fit_span before the window assigned: a fit row older than that is refused, not
+/ fitted on under a window the model then misreports (#3197).
+.qt.qetl.segment.test_a_fit_row_before_the_fit_span_is_refused:{[t]
+    old:.qf.demo.flow_markouts[60;11;2026.08.01D00:00:00];
+    today:.qf.demo.flow_markouts[60;12;2026.09.17D00:00:00];
+    .qunit.assertThrows[.qetl.segment.run[`public_trade_curve;old;today;2026.09.17D00:00:00];2026.09.18D00:00:00;
+        "segment: the fit window starts at 2026.09.10D00:00:00.000000000 (7D00:00:00.000000000 before the window assigned) and holds a trade at 2026.08.01D*";
+        "a fit a month before the window is not a fit of the week before it"];
+    m:(.qetl.segment.demo[])`model;
+    .qunit.assertEquals[m`fit_from`fit_to;2026.09.10D00:00:00 2026.09.17D00:00:00;"rows within the fit_span fit as before"]};
+
 .qt.qetl.segment.test_a_trade_whose_curve_runs_into_the_window_is_not_fitted_on:{[t]
     / the last horizon is two minutes: a trade at 23:58:30 is marked out at 00:00:30, inside the window, and has to stay out of the fit
     base:.qetl.segment.eg_markouts[2026.09.16D00:00:00;36];

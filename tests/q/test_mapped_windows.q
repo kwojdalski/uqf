@@ -133,6 +133,14 @@
     w:(0.25-0.0625;0.5-0.25;1-0.5);
     .qt.support.assertApprox[ew`bid;((w[0]*1)+(w[1]*3)+w[2]*7)%sum w;1e-12;"ewma: each book weighted by e^-(t-u)/tau over the time it was in force"]};
 
+/ A run's null-time row sorts first and is no book: it must not start a window that has no book in force at its start (#3197).
+.qt.qetl.mapped.win.test_a_null_time_row_is_no_book_in_a_window:{[t]
+    rows:([] sym:3#`a; source:3#`x; source_time:0N,2026.09.17D10:00:00+0D00:00:05*0 1; bid:100 1 1f; ask:102 2 2f; clock:3#`venue);
+    one:{[rows;m] first .qetl.mapped.win.windows .qt.qetl.mapped.win.arg[enlist .qetl.mapped.arrange[.qt.qetl.mapped.win.order;rows];enlist 2026.09.17D10:00:10;m;0D00:00:20;0D00:01;0f;1000]};
+    tw:one[rows;`twap_mid];
+    .qunit.assertEquals[tw`bid`ask`mid;1 2 1.5;"twap: the null-time row carries no weight from the window's start"];
+    .qunit.assertEquals[tw;one[1_rows;`twap_mid];"the same window as without the row"]};
+
 / ---------------------------------------------------------------- the parts, the chunks
 
 .qt.qetl.mapped.win.test_a_window_across_two_parts_is_the_window_of_one_part_holding_both:{[t]

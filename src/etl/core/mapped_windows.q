@@ -54,6 +54,9 @@
     lo:0^run`lo;
     hi:0^run`hi;
     col:tob ac;
+    / a run's null times sort first and are no book: the run's books start after them, so neither the window's start nor its
+    / book in force at t0 can be one (#3197)
+    lo:.qetl.mapped.after[col;lo;hi;n#0Np];
     e:(.qetl.mapped.after[col;lo;hi;probes`t1])-1;
     s:(.qetl.mapped.after[col;lo;hi;probes`t0])-1;
     has:(hi>lo) & e>=lo;

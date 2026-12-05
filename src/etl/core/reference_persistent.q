@@ -184,7 +184,8 @@
     res:{[c;r;i] .qetl.reference.persist.unit[c`par;(c`at) r[`u] first i;r[`t] i;r[`bp] i;r[`bs] i;r[`ap] i;r[`as_] i]}[c;r] each value g;
     ([] u:key g; bid:res[;0]; ask:res[;1])}
 
-/ The rows of every probe's window in each registered partition: two bisections each, over the probes whose window touches the date.
+/ The rows of every probe's window in each registered partition: two bisections each, over the probes whose window touches the date
+/ or a date within .qetl.reference.skew of it.
 / @param o the table's declared sort
 / @param parts the registered partitions, date -> table
 / @param psy the sym of each probe
@@ -198,7 +199,8 @@
     (key parts)!{[o;parts;psy;pve;pat;w;d]
         tb:parts d;
         if[0<count tb; .qetl.mapped.require_arranged[`books;o;tb]];
-        hit:where ((`date$pat-w)<=d) & (`date$pat)>=d;
+        / a snapshot is stored by its receipt date: a window reads the partitions within the skew of the dates it touches (#3197)
+        hit:where ((`date$pat-w)<=d+.qetl.reference.skew) & (`date$pat)>=d-.qetl.reference.skew;
         pl:.qetl.reference.persist.plan[o;tb;psy hit;pve hit;pat hit;w];
         full:([] from_ix:(count pat)#0; rows:(count pat)#0);
         update from_ix:@[from_ix;hit;:;pl`from_ix], rows:@[rows;hit;:;pl`rows] from full}[o;parts;psy;pve;pat;w] each key parts}

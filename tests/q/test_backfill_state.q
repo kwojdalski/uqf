@@ -547,6 +547,20 @@
         "refused, never a quiet restart from the beginning"];
     .qunit.assertTrue[e like "*uqs job checkpoint remove ckpt_unreadable*";"and it says how to start over"]};
 
+/ A window refilled behind the cursor - a gap coverage planned - does not move the run's cursor back (#3197).
+.qt.qetl.job.bounded.state.test_a_checkpoint_never_moves_back_within_one_run:{[t]
+    w:`ckpt_monotone;
+    .qetl.job.bounded.state.clear_checkpoint w;
+    .qetl.job.bounded.state.save_checkpoint[w;.qt.qetl.job.bounded.state.ckpt_spec;2026.09.04D00:00:00.000000000];
+    .qetl.job.bounded.state.save_checkpoint[w;.qt.qetl.job.bounded.state.ckpt_spec;2026.09.02D00:00:00.000000000];
+    got:.qetl.job.bounded.state.load_checkpoint[w;.qt.qetl.job.bounded.state.ckpt_spec];
+    other:@[.qt.qetl.job.bounded.state.ckpt_spec;`source_version;:;`v2];
+    .qetl.job.bounded.state.save_checkpoint[w;other;2026.09.02D00:00:00.000000000];
+    fresh:.qetl.job.bounded.state.load_checkpoint[w;other];
+    .qetl.job.bounded.state.clear_checkpoint w;
+    .qunit.assertEquals[(got;fresh);2026.09.04D00:00:00.000000000 2026.09.02D00:00:00.000000000;
+        "the furthest window of the same run stands; another run's cursor is its own"]};
+
 .qt.qetl.job.bounded.state.test_clearing_a_checkpoint_removes_its_previous_generation:{[t]
     w:`ckpt_cleared;
     .qetl.job.bounded.state.save_checkpoint[w;.qt.qetl.job.bounded.state.ckpt_spec;2026.09.02D00:00:00.000000000];

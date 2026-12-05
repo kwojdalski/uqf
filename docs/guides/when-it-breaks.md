@@ -111,8 +111,10 @@ publish is fetched again.
 - A **lock left by a killed run** is broken by the next run when its pid is gone
   on the same host. A lock held by a live process, or by another host, is
   refused with the holder's name.
-- A **checkpoint** for a different range or version is ignored, and the run
-  starts from the beginning of its own range (`checkpoint is for another run`).
+- A **checkpoint** for a different range or version is ignored
+  (`checkpoint is for another run`). A checkpoint never decides what a run does:
+  coverage plans the windows, and the checkpoint's cursor is only the progress
+  the run reports.
 
 You need `uqs job checkpoint remove <worker>` only to restart a range from its
 beginning on purpose. It refuses while a run of that worker may still be live.
