@@ -402,11 +402,12 @@ def test_after_a_step_timed_out_on_this_side_the_lock_is_kept(tmp_path, log_text
 
 def test_every_step_ends_on_the_server_before_this_side_stops_waiting():
     remote = Remote("deploy@uqf-server", 10)
-    # 900 - connect 10 - KILL grace 10 - slack 5
-    assert remote.ssh_argv(timeout=900)[-1] == "timeout -k 10 875 bash -l -s"
+    # 900 - KILL grace 10 - slack 5; this side waits 900 + connect 10
+    assert remote.ssh_argv(timeout=900)[-1] == "timeout -k 10 885 bash -l -s"
+    assert remote.client_wait(900) == 910
     svc = Remote("deploy@uqf-server", 10, remote_user="svc")
-    assert svc.ssh_argv(timeout=900)[-1] == "sudo -n -iu svc timeout -k 10 875 bash -s"
-    assert svc.ssh_argv(as_login=True, timeout=900)[-1] == "timeout -k 10 875 bash -s"
+    assert svc.ssh_argv(timeout=900)[-1] == "sudo -n -iu svc timeout -k 10 885 bash -s"
+    assert svc.ssh_argv(as_login=True, timeout=900)[-1] == "timeout -k 10 885 bash -s"
     assert remote.server_limit(5) == 1, "never zero, which timeout reads as no limit"
 
 
@@ -418,12 +419,29 @@ def test_the_remote_runs_each_script_under_the_servers_limit():
         return subprocess.CompletedProcess(argv, 0, "", "")
 
     Remote("h", 10, runner=runner).run("true", 300, "lock")
-    assert seen[0][-1] == "timeout -k 10 275 bash -l -s"
+    assert seen[0][-1] == "timeout -k 10 285 bash -l -s"
+
+
+@pytest.mark.parametrize("connect", [10, 30, 60])
+def test_a_raised_connect_timeout_never_cuts_a_step_below_its_budget(connect):
+    """A smoke step's budget is its q timeout plus 30s: the server must let it
+    run past the q timeout whatever --connect-timeout is (#3179)."""
+    waits: list[int] = []
+
+    def runner(argv, **kwargs):
+        waits.append(kwargs["timeout"])
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    remote = Remote("h", connect, runner=runner)
+    smoke = 120
+    assert remote.server_limit(smoke + 30) > smoke
+    remote.run("true", smoke + 30, "smoke")
+    assert waits == [smoke + 30 + connect], "this side waits past the server's kill"
 
 
 def test_a_client_side_timeout_is_a_step_timed_out():
     def runner(*_, **kwargs):
         raise subprocess.TimeoutExpired("ssh", kwargs["timeout"])
 
-    with pytest.raises(StepTimedOut, match="within 30s"):
+    with pytest.raises(StepTimedOut, match="within 35s"):
         Remote("h", 5, runner=runner).run("true", 30, "prepare")

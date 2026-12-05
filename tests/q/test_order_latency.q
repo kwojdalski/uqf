@@ -267,10 +267,8 @@
     ord_rows:.qt.qpipe.transform.order_latency.live[`order_latency_orders;`order_lifecycle;done];
     a:.qt.qpipe.transform.order_latency.row[ord_rows;2026.10.09D09:00:00;`xsim;`submit_to_ack];
     .qunit.assertEquals[(a`n_valid)+(a`n_missing)+a`n_negative;count done;"every ended order is counted once"];
-    ack:asc (done`ack_time)-done`created_time;
-    ack:ack where not null ack;
-    .qunit.assertEquals[a`n_valid;count ack;"the orders with an ack are the valid ones"];
-    .qunit.assertEquals[a`max_latency;last ack;"and the longest wait is the longest"]};
+    / the synthetic source sends no pending_new: each order is first seen at its ack, so no submit is measured
+    .qunit.assertEquals[(a`n_valid;a`n_missing);(0;count done);"an order first seen at its ack has no submit stamp: missing, never 0"]};
 
 .qt.qpipe.job.order_latency_events.test_the_contract_driver_publishes_the_jobs_bars:{[t]
     .qt.fixture.dropcopy.ready `order_latency_events;
@@ -281,3 +279,9 @@
     .qt.fixture.dropcopy.ready `order_latency_orders;
     .qt.qpipe.job.order_latency_orders.contract_driver[];
     .qunit.assertEquals[count .qt.fixture.dropcopy.rows_of `order_latency;2;"the driver's batch is barred and published when the day ends"]};
+
+.qt.qpipe.transform.order_latency.test_an_order_first_seen_at_its_ack_has_no_submit_to_ack:{[t]
+    t0:2026.10.09D10:00:00;
+    x:([] venue:2#`xsim; final_status:2#`filled; created_time:(t0;t0); ack_time:(t0;t0+0D00:00:00.002); first_fill_time:2#t0+0D00:00:00.05; bar_start:2#t0);
+    a:.qt.qpipe.transform.order_latency.row[.qpipe.transform.order_latency.orders x;t0;`xsim;`submit_to_ack];
+    .qunit.assertEquals[(a`n_valid;a`n_missing;a`max_latency);(1;1;0D00:00:00.002);"created and acknowledged by one report is a missing submit, not a 0 latency"]};

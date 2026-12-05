@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from attach_support import FakeStack, make_bundle
+from attach_support import FakeStack, make_bundle, storage_on_disk
 from typer.testing import CliRunner
 
 from uqs import cli
@@ -68,6 +68,7 @@ def make_world(monkeypatch, tmp_path) -> World:
     schema.write_text("/ the stack's schema file\n")
     fake = World(6000, schema_file=str(schema))
     fake.schema = schema
+    storage_on_disk(fake, tmp_path)
     fake.state_dir = tmp_path / "attachments"
     fake.bundle = make_bundle(tmp_path / "piggybank")
     # the site's TorQ application, as TorQ lays one out: the process file in its

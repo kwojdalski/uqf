@@ -433,6 +433,48 @@ def test_a_par_txt_that_cannot_be_read_counts_as_publication(world, tmp_path):
     ]
 
 
+@pytest.mark.parametrize("where", ["hdb", "tplogs"])
+def test_a_recorded_directory_that_is_gone_counts_as_publication(world, tmp_path, where):
+    """#3177: an unmounted HDB or log volume globs as empty; read as "nothing
+    published", detach went on to delete the registration its rows need."""
+    fake, make, state, schema, log = world
+    att = make()
+    apply_(att, fake, state)
+    (tmp_path / where).rmdir()
+    result = detach_(att, fake, state)
+    assert result.outcome == "detached"
+    assert any(f"{tmp_path / where} does not exist" in u for u in result.evidence.unknown)
+    assert fake.named("stp1")["schemas"][TABLE], "so nothing was removed"
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a mode-000 directory")
+@pytest.mark.parametrize("where", ["hdb", "tplogs", "wdb"])
+def test_a_recorded_directory_that_cannot_be_listed_counts_as_publication(world, tmp_path, where):
+    """#3177: a directory this user cannot list hid every partition and log in it."""
+    fake, make, state, schema, log = world
+    att = make()
+    apply_(att, fake, state)
+    (tmp_path / where).chmod(0)
+    try:
+        result = detach_(att, fake, state)
+    finally:
+        (tmp_path / where).chmod(0o755)
+    assert result.outcome == "detached"
+    assert any(f"{tmp_path / where} cannot be read" in u for u in result.evidence.unknown)
+    assert fake.named("stp1")["schemas"][TABLE], "so nothing was removed"
+
+
+def test_a_wdb_save_directory_not_made_yet_hides_nothing(world, tmp_path):
+    """The wdb makes its save directory on its first save, so its absence alone
+    is not publication: a detach before that still rolls back."""
+    fake, make, state, schema, log = world
+    att = make()
+    apply_(att, fake, state)
+    (tmp_path / "wdb").rmdir()
+    result = detach_(att, fake, state)
+    assert result.outcome == "rolled_back", result.evidence
+
+
 @pytest.mark.parametrize(
     ("written", "published"), [(b"x" * 200, True), (b"x" * 8, False)], ids=["rows", "empty"]
 )
@@ -741,6 +783,49 @@ def test_a_user_on_another_stack_does_not_hold_the_creator_back(world):
     config.save(dataclasses.replace(b, stack=dataclasses.replace(b.stack, id=7000)), state)
     result = detach_(a, fake, state)
     assert result.outcome == "rolled_back", reasons(result)
+
+
+def test_a_user_of_the_same_stack_id_on_another_machine_does_not_hold_the_creator_back(world):
+    """#3177: the guard matched by stack id alone, so another machine's stack 6000
+    - another table of the same name - refused this one's detach. A host that
+    resolves elsewhere (192.0.2.77, TEST-NET) is known to be another machine."""
+    fake, make, state, schema, log = world
+    a, b = make("pb-a"), make("pb-b", runtime_only=True)
+    apply_(a, fake, state)
+    apply_(b, fake, state)
+    for proc in ("stp1", "rdb1", "wdb1"):  # forgotten everywhere, as after a restart
+        fake.named(proc)["owned"][TABLE].pop("users")
+    elsewhere = dataclasses.replace(b.stack, host="192.0.2.77", discovery_host="192.0.2.77")
+    config.save(dataclasses.replace(b, stack=elsewhere), state)
+    result = detach_(a, fake, state)
+    assert result.outcome == "rolled_back", reasons(result)
+
+
+def test_a_user_that_cannot_leave_a_down_consumer_s_ledger_is_not_recorded_as_left(world):
+    """#3177 (AD2-1): after publication, a leave on a consumer that was down was
+    skipped yet recorded done; the ledger kept the user, and the creator's
+    detach was refused for good. Now the detach stops, and a retry finishes it."""
+    fake, make, state, schema, log = world
+    a, b = make("pb-a"), make("pb-b", runtime_only=True)
+    apply_(a, fake, state)
+    apply_(b, fake, state)
+    fake.publish(TABLE, 3)
+    shared = [
+        o for o in Manifest.load("pb-b", state).operations
+        if o.ownership == "shared" and o.process == "rdb1" and o.op != "schema_uses"
+    ]  # fmt: skip
+    assert shared, "pb-b joined rdb1's users"
+    rdb1 = fake.named("rdb1")["port"]
+    fake.down.add(rdb1)
+    with pytest.raises(AttachmentError, match="rdb1 cannot be reached to leave the users"):
+        detach_(b, fake, state)
+    left = {o.id: o.status for o in Manifest.load("pb-b", state).operations}
+    assert all(left[o.id] == "done" for o in shared), "still a user: not recorded as left"
+    assert Manifest.load("pb-b", state).state != "detached"
+    fake.down.discard(rdb1)
+    assert detach_(b, fake, state).outcome == "detached"
+    left = {o.id: o.status for o in Manifest.load("pb-b", state).operations}
+    assert all(left[o.id] == "reverted" for o in shared)
 
 
 def test_a_one_character_user_is_a_list_of_one_after_a_restart(world, tmp_path, q_binary):

@@ -135,7 +135,13 @@ def dependencies(
         r = runner([*tool, str(lib)], capture_output=True, text=True, check=False)
     except OSError as exc:
         raise ReleaseError("kafka", f"could not run {tool[0]}: {exc}") from None
-    if r.returncode:
+    # otool reads only Mach-O: on the ELF libkfk.so a release ships it says "is not
+    # an object file" and exits 0, listing nothing - never "no dependencies" (#3179)
+    unread = platform == "darwin" and (
+        "is not an object file" in (r.stdout or "") + (r.stderr or "")
+        or len((r.stdout or "").strip().splitlines()) < 2
+    )
+    if r.returncode or unread:
         tail = (r.stderr or r.stdout or "").strip().splitlines()[-3:]
         raise ReleaseError(
             "kafka",

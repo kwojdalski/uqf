@@ -34,6 +34,9 @@ class Reader:
     port: int
     serves: bool
     detail: str = ""
+    #: why it could not be asked, when `readers_of(..., lenient=True)` kept it
+    #: instead of refusing: whether it serves the destination is unknown
+    unanswered: str = ""
 
 
 @dataclass
@@ -83,9 +86,17 @@ def _writers(att: Attachment, obs: Observation, dest: Destination) -> list[str]:
     return sorted(writers)
 
 
-def readers_of(att: Attachment, obs: Observation, hdb_dir: Path, ipc: Ipc) -> list[Reader]:
+def readers_of(
+    att: Attachment, obs: Observation, hdb_dir: Path, ipc: Ipc, *, lenient: bool = False
+) -> list[Reader]:
     """Every HDB process discovery lists, and whether it serves `hdb_dir`: the
-    reload targets of an attached backfill, and of `uqs data alter --attachment`."""
+    reload targets of an attached backfill, and of `uqs data alter --attachment`.
+
+    A reader that is up and cannot be asked - it does not answer, or refuses the
+    stack's credential - refuses, since whether it serves `hdb_dir` is unknown;
+    with `lenient` (after a write, when every other reader must still reload) it
+    is kept with `unanswered` saying why (#3177). Only a connection refused - no
+    process listening - is a reader that is not running."""
     out: list[Reader] = []
     for svc in obs.others:
         if svc["proctype"] != "hdb":
@@ -97,13 +108,17 @@ def readers_of(att: Attachment, obs: Observation, hdb_dir: Path, ipc: Ipc) -> li
         try:
             answer = ipc.call(Endpoint(who, host, port), "hdb_reader", {})
         except IpcError as exc:
-            if "refused" in exc.reason.lower():
+            if _not_listening(exc):
                 # Nothing listens: it serves nothing now and maps the partitions when it starts, as
                 # discovery's stale entries for processes never started do. Not a reload target.
                 out.append(Reader(who, host, port, False, "not running (connection refused)"))
                 continue
+            said = "refuses the stack's credential" if exc.refused else "does not answer"
+            if lenient:
+                out.append(Reader(who, host, port, False, f"{said}: {exc.reason}", exc.reason))
+                continue
             raise UqsError(
-                f"HDB reader {who} (port {port}) does not answer: {exc.reason} - whether it "
+                f"HDB reader {who} (port {port}) {said}: {exc.reason} - whether it "
                 "serves the destination cannot be established, so it cannot be left out of a reload"
             ) from None
         if answer.get("stackid") not in ("", str(att.stack.id)):
@@ -116,6 +131,14 @@ def readers_of(att: Attachment, obs: Observation, hdb_dir: Path, ipc: Ipc) -> li
             detail = f"{answer.get('partitions', '?')} partition(s) mapped"
             out.append(Reader(who, host, port, True, detail))
     return sorted(out, key=lambda r: r.procname)
+
+
+def _not_listening(exc: IpcError) -> bool:
+    """Did the connection find no process at all? A refused credential says
+    "refused" too, from a process that is up (AD2-4, #3177)."""
+    if exc.refused or exc.unresponsive:
+        return False
+    return "connection refused" in exc.reason.lower()
 
 
 def admit(

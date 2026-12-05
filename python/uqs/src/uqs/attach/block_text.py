@@ -84,6 +84,20 @@ def blocks(text: str) -> tuple[str, list[str]]:
     return "".join(kept), inside
 
 
+def unclosed(text: str) -> str:
+    """The name of a block in `text` whose BEGIN marker no END follows, or "".
+    `blocks` reads everything after such a marker as inside it - the stack's own
+    definitions too - so nothing may be written to a file that holds one (#3177)."""
+    closing, name = "", ""
+    for line in split_lines(text):
+        if closing:
+            if bare(line) == closing:
+                closing = ""
+        elif m := _ANY_BEGIN.match(line):
+            closing, name = end_marker(m.group(1)), m.group(1)
+    return name if closing else ""
+
+
 def outside_all(text: str) -> str:
     """`text` without any attachment's block: what the file holds that no
     attachment put there. Hashing THIS, not the text outside one block, is what

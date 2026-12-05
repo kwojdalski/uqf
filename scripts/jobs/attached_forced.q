@@ -18,14 +18,16 @@
 / table whole retyped the native rows too. The check reads the partition's column files and the batch,
 / so it runs before .Q.en (which would extend the sym file) and before the first column file is
 / touched. It reads types from the files themselves rather than `meta` of the directory, which not
-/ every interpreter accepts, and treats an enumerated column as the symbol column it is.
+/ every interpreter accepts, treats an enumerated column as the symbol column it is, and a mapped nested
+/ column - a string id (#3010) among them - as the general list it is.
 / @param base the partition's directory, without a trailing slash (.Q.par)
 / @param rows the date's rows
 / @return 1b when the partition is absent or agrees with the rows
 / @throws error listing every column with its native type and its batch type
 .qdev.attached.forced_require_types:{[base;rows]
     if[()~key ` sv base,`.d; :1b];
-    kind:{[v] t:type v; $[t within 20 76; 11h; t]};
+    / a nested column read off disk is mapped (77h on KDB-X, 77+its element type on PeachQ): the general list it is
+    kind:{[v] t:type v; $[t within 20 76; 11h; t within 77 97; 0h; t]};
     ncols:get ` sv base,`.d;
     native:ncols!{[b;kind;c] kind get ` sv b,c}[base;kind] each ncols;
     batch:(cols rows)!kind each value flip rows;

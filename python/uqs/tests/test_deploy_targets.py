@@ -338,3 +338,20 @@ def test_every_duration_push_takes_is_a_duration_in_the_file():
     push = root.commands["deploy"].commands["push"]
     spans = {p.name for p in push.params if getattr(p.type, "func", None) in vocabulary.PARSERS}
     assert spans == set(DURATIONS)
+
+
+def test_a_target_switching_a_mode_reads_as_push_merges_it(tmp_path, monkeypatch):
+    """read() (status, rollback, prune) drops the old mode's fields a target's
+    switch leaves below it, as push's layering does - or a target push accepts
+    is refused everywhere else (#3179)."""
+    monkeypatch.delenv(targets.DECLARATION_ENV, raising=False)
+    (tmp_path / targets.DECLARATION).write_text(
+        '[defaults]\nq_cmd = "/opt/kx/bin/q"\nq_home = "/opt/kx"\n\n'
+        '[targets.peach]\nssh = "deploy@peach"\ndest = "/srv/uqf"\nprofile = "essential"\n'
+        'q_mode = "bundled"\nq_component = "/tmp/q-runtime.tar.gz"\n'
+    )
+    (cfg,) = targets.configs("peach", "a.tgz", {}, True, tmp_path)
+    merged = targets.read(tmp_path)["peach"]
+    assert "q_cmd" not in merged and "q_home" not in merged, merged
+    again = make_config(artifact="", **targets.push_options("peach", merged))
+    assert (again.q_mode, cfg.q_mode) == ("bundled", "bundled")
