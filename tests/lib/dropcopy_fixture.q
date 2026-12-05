@@ -30,6 +30,12 @@
 // Put every drop-copy job back as it was found.
 .qt.fixture.dropcopy.restore:{[] .qetl.job.stream.reset each `dropcopy_synth`dropcopy_decoder`order_lifecycle;}
 
+// An id the synthetic source gives in the fixture's run: its session (the instant of the book's first update, when
+// the run's first parent opens) before the id a parent numbers - "V0-0" is the first parent's first child.
+// @param x the id as .qpipe.job.dropcopy_synth.parent writes it
+// @return the id as the run publishes it
+.qt.fixture.dropcopy.id:{[x] (.qpipe.job.dropcopy_synth.session_of 2026.10.09D09:00:00),x}
+
 // n book updates of one (venue, sym), a second apart from 2026.10.09D09:00:00, the bid rising a unit a second.
 // @param n the number of updates
 // @return crypto_book rows as the plant delivers them, `time` first

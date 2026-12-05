@@ -224,6 +224,19 @@ def test_a_macos_builder_lists_libraries_with_otool_leaving_the_system_out(tmp_p
     assert seen == [["otool", "-L", str(lib)]]
 
 
+@pytest.mark.parametrize("said", [": is not an object file\n", ":\n"])
+def test_a_macos_builder_that_cannot_read_the_elf_library_is_refused(tmp_path, said):
+    """otool reads only Mach-O: on an ELF libkfk.so it exits 0 listing nothing,
+    which is never "it needs no librdkafka" (#3179)."""
+    lib = tmp_path / "libkfk.so"
+
+    def runner(argv, **_):
+        return _done(f"{lib}{said}")
+
+    with pytest.raises(ReleaseError, match="otool could not list libkfk.so's libraries"):
+        kafka.dependencies(lib, runner, platform="darwin")
+
+
 # --- the Python connector's wheels ------------------------------------------------
 
 

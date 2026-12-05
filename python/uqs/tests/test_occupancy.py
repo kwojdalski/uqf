@@ -164,3 +164,27 @@ def test_another_runtime_under_uqs_data_root_is_named_by_its_runtime(monkeypatch
     )
     assert what == f"the torq runtime's stack (base port {TORQ})"
     assert "`uqs --runtime torq stop`" in how
+
+
+def test_start_all_does_not_need_the_port_of_a_process_it_does_not_start(stack, monkeypatch):
+    """#3172: `all` launches the startwithall=1 rows only, so whoever listens on
+    an optional process's port is no reason to refuse it - but naming that
+    process outright still is."""
+    paths, lines = stack
+
+    def rows(_paths, base):
+        return [
+            {"procname": "a1", "port": str(base), "startwithall": "1"},
+            {"procname": "opt1", "port": str(base + 2), "startwithall": "0"},
+        ]
+
+    monkeypatch.setattr(alive, "_process_rows", rows)
+    lines.append((4242, f"python -m http.server {TORQ + 2}"))
+    monkeypatch.setattr(
+        alive, "listeners", lambda ports, timeout=None: {p: [4242] for p in ports if p == TORQ + 2}
+    )
+    monkeypatch.setattr(alive, "instances", lambda *a, **k: {})
+    occupancy.refuse_if_taken(paths, None, "all")
+    occupancy.refuse_if_taken(paths, None)
+    with pytest.raises(UqsError, match=rf"port {TORQ + 2} \(opt1\) is held by pid 4242"):
+        occupancy.refuse_if_taken(paths, None, "opt1")

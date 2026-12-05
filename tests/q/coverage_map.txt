@@ -1719,6 +1719,8 @@ src/etl/streaming/demo_deals_feed.q	.qpipe.job.demo_deals_feed.fetch	test_demo_d
 src/etl/streaming/demo_deals_feed.q	.qpipe.job.demo_deals_feed.next_cursor	test_demo_deals_feed.q,test_docstring_examples.q,test_job_output_contracts.q,test_verify_behaviour.q,test_verify_capture.q,test_verify_compare.q,test_verify_report.q
 src/etl/streaming/demo_deals_feed.q	.qpipe.job.demo_deals_feed.normalize	test_demo_deals_feed.q,test_docstring_examples.q,test_job_output_contracts.q,test_verify_behaviour.q,test_verify_capture.q,test_verify_compare.q,test_verify_report.q
 src/etl/streaming/demo_deals_feed.q	.qpipe.job.demo_deals_feed.start_cursor	test_docstring_examples.q,test_verify_capture.q,test_verify_compare.q,test_verify_report.q
+src/etl/streaming/dropcopy_synth.q	.qpipe.job.dropcopy_synth.in_session	test_dropcopy_decoder.q,test_dropcopy_synth.q,test_order_lifecycle.q
+src/etl/streaming/dropcopy_synth.q	.qpipe.job.dropcopy_synth.session_of	test_dropcopy_decoder.q,test_dropcopy_synth.q,test_order_lifecycle.q
 src/etl/streaming/eq_markout.q	.qpipe.job.eq_markout.keep	test_crypto_markout.q,test_crypto_trade_markout.q,test_docstring_examples.q,test_eq_markout.q,test_fx_markout_characterization.q,test_job_output_contracts.q,test_stream_job.q
 src/etl/streaming/eq_markout.q	.qpipe.job.eq_markout.legs	test_docstring_examples.q,test_eq_markout.q,test_job_output_contracts.q,test_stream_job.q
 src/etl/streaming/executions.q	.qpipe.job.executions.check	test_docstring_examples.q,test_job_output_contracts.q,test_normalizer.q,test_stream_job.q

@@ -228,6 +228,9 @@ def _merge(data: dict, path: Path) -> dict[str, dict]:
     for name, declared in data[TARGETS].items():
         merged: dict = {}
         for _, settings in _layers(data, name, path):
+            # as _merged does: a layer switching a component's mode drops the
+            # old mode's fields below it (#3179), or read() disagrees with push
+            components.switch(merged, {}, settings)
             merged.update(settings)
         if ENVIRONMENT in declared:
             merged[ENVIRONMENT] = declared[ENVIRONMENT]
