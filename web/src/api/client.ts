@@ -5,6 +5,7 @@ import {
   LOCAL,
   TARGET_HEADER,
   currentWorkspace,
+  isNeutral,
   workspaceSignal,
 } from "../workspace";
 
@@ -108,7 +109,9 @@ export async function request<T>(
   // The workspace this request is for, fixed now: a switch while it is in
   // flight aborts it rather than letting its answer land under the new one.
   const target = currentWorkspace();
-  const switched = workspaceSignal();
+  // A neutral route reads no stack (workspaces.py): its answer is the same
+  // whatever the workspace, so a switch does not abort it (#3186).
+  const switched = isNeutral(path) ? undefined : workspaceSignal();
   const headers: Record<string, string> = {
     [TARGET_HEADER]: target,
     ...extra,
@@ -139,7 +142,7 @@ export async function request<T>(
     response = await fetch(path, {
       signal: AbortSignal.any([
         signal,
-        switched,
+        ...(switched ? [switched] : []),
         AbortSignal.timeout(requestTimeoutMs),
       ]),
       method: verb,
@@ -148,7 +151,7 @@ export async function request<T>(
     });
   } catch (error) {
     finished();
-    if (signal.aborted || switched.aborted) throw error;
+    if (signal.aborted || switched?.aborted) throw error;
     throw new ApiError(
       "The API is unavailable or the request timed out.",
       true,
@@ -162,7 +165,7 @@ export async function request<T>(
     throw new ApiError(
       `The answer came from ${label}, not ${target}; it was not shown.`,
     );
-  if (switched.aborted)
+  if (switched?.aborted)
     throw new DOMException("workspace changed", "AbortError");
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
@@ -200,13 +203,19 @@ export async function mutate<T>(
     JSON.stringify(body),
     method,
     token ? `Bearer ${token}` : undefined,
-    correlation
-      ? {
-          "X-UQF-Request-Id": correlation.requestId,
-          "X-UQF-Session-Id": correlation.sessionId,
-        }
-      : undefined,
+    correlation ? correlationHeaders(correlation) : undefined,
   );
+}
+/** The headers that carry a write's correlation: the server's audit row
+ *  records both, so the activity history finds the write under this tab's
+ *  session (#1954, #3186). */
+export function correlationHeaders(
+  correlation: Correlation,
+): Record<string, string> {
+  return {
+    "X-UQF-Request-Id": correlation.requestId,
+    "X-UQF-Session-Id": correlation.sessionId,
+  };
 }
 /** The ids a write carries so the server's audit row and the browser's
  *  activity events for it can be read together (#1954). */

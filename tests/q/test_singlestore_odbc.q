@@ -48,19 +48,15 @@
     .qunit.assertEquals[.qetl.io.odbc.literal["O'Brien"];"'O''Brien'";
         "a quote inside a value is escaped, not left to end the literal"]};
 
-.qt.qetl.io.odbc.test_a_backslash_is_escaped_too:{[t]
-    / SingleStore is MySQL-compatible, so backslash starts an escape
-    / sequence. Escaping only the quote is the classic half-fix: it leaves
-    / \' reading as an escaped quote, so the literal never ends.
-    .qunit.assertEquals[.qetl.io.odbc.literal["back\\slash"];"'back\\\\slash'";
-        "a backslash is escaped, or it would escape the quote that follows it"]};
-
-.qt.qetl.io.odbc.test_the_half_fix_is_actually_prevented:{[t]
-    / The value that defeats quote-only escaping. Rendered correctly, the
-    / backslash is doubled so it cannot consume the closing quote.
-    r:.qetl.io.odbc.literal["ends\\"];
-    .qunit.assertEquals[r;"'ends\\\\'";
-        "a value ending in a backslash cannot swallow its own closing quote"]};
+/ #3196: a backslash was doubled MySQL-style, but every ODBC source in this
+/ tree is DuckDB, where 'C:\\desk' holds two backslashes and matches nothing;
+/ left alone, SingleStore would read \' as an escaped quote. No rendering is
+/ right for both, so a backslash is refused.
+.qt.qetl.io.odbc.test_a_backslash_is_refused_as_the_dialects_disagree_on_it:{[t]
+    m:"literal: a backslash reads as an escape in MySQL-family SQL and as itself in standard SQL - refusing rather than guessing";
+    .qunit.assertThrows[.qetl.io.odbc.literal;"C:\\desk\\fx";m;"a backslash inside a string"];
+    .qunit.assertThrows[.qetl.io.odbc.literal;"ends\\";m;"one that would swallow the closing quote"];
+    .qunit.assertThrows[.qetl.io.odbc.literal;`$"a\\b";m;"and inside a symbol"]};
 
 .qt.qetl.io.odbc.test_a_timestamp_becomes_a_datetime_literal:{[t]
     / q renders 2026.09.11D09:00:00.000000000 - the dots and the D are q's

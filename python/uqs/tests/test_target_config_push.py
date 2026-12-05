@@ -149,3 +149,26 @@ def test_urllib_reads_an_error_answer_and_a_refused_connection_is_lost():
     assert reply.status == 409 and reply.payload["detail"] == "exists"
     with pytest.raises(portal_push.Lost):
         portal_push.urllib_send("PUT", url, {}, b"bytes", 5.0)
+
+
+@pytest.mark.parametrize(
+    ("status", "error", "outcome"),
+    [
+        (500, "InternalError", "unknown"),
+        (504, "UploadOutcomeUncertain", "unknown"),
+        (502, "UploadIncomplete", "failed"),
+        (409, "UploadExists", "refused"),
+    ],
+)
+def test_an_unforeseen_500_leaves_the_upload_unknown(tmp_path, status, error, outcome):
+    # A 500 is a failure the API did not foresee: it may have come after the
+    # write, and the server's audit records it `unknown` (#3186).
+    local = tmp_path / "a.csv"
+    local.write_bytes(b"x\n")
+    body = json.dumps({"error": error, "detail": "d", "transient": False}).encode()
+    portal = portal_push.Portal(
+        "http://api", "t", None, send=lambda *_: portal_push.Reply(status, body)
+    )
+    item = portal_push.Item(local, "a.csv", 2, path="shared/config/a.csv")
+    portal.upload("box", item, False, "20261205T120000000Z-0123abcd")
+    assert (item.outcome, item.http_status, item.error) == (outcome, status, error)

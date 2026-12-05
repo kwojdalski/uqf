@@ -95,7 +95,8 @@ $[not `hdb in key .Q.opt .z.x;
         ": its coverage ledger says which rows that HDB holds, and a run plans only what it lacks";
      exit 2];
   ::];
-system "mkdir -p ",getenv `UQF_STATUS_DIR;
+/ as one shell word: a status directory with a space made mkdir two directories (GH2-16)
+.qetl.job.bounded.state.ensure_dir getenv `UQF_STATUS_DIR;
 
 / Caught rather than thrown: a bad flag reaching q's own handler prints a
 / trace and exits 0, which is the worst of both - it looks like a clean run
@@ -114,6 +115,11 @@ if[`fixture in key .Q.opt .z.x; .qetl.cfg.set_override[`fixture_writes;"1"]];
     .Q.opt .z.x;{[e] -1 e; exit 2}];
 / A read-only mode stops here: nothing opened, nothing written.
 md:.qetl.job.bounded.runtime.mode[];
+/ -once asks for the first planned window, and a read-only mode runs none: refused, as torq_backfill.q
+/ refuses it, rather than ignored (GH2-9).
+if[(.qetl.once.requested .Q.opt .z.x) and md in .qetl.job.bounded.runtime.read_only_modes;
+    -1 "run_backfill: -once runs one window, and -mode ",string[md]," runs none";
+    exit 2];
 if[md in `validate`plan;
     / Caught like the flag refusals above (#1373): validate and plan_only throw
     / on their first refusal - an unaligned range, a bad source row - and an

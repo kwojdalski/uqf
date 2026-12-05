@@ -127,3 +127,22 @@
     .qunit.assertThrows[{[w] .qf.mkt.vol_basket_vol[w;enlist[`weights]!enlist (enlist `X)!enlist 1f]};one;"vol_basket_vol: param weights omit REF";"weights that omit the window's label, one row (was null)"];
     / the common grid's step
     .qunit.assertThrows[{[w] .qf.mkt.vol_venue_crossing[w;enlist[`step]!enlist 0D]};one;"vol_venue_crossing: param step must be a positive timespan";"a zero step, one row"]};
+
+.qt.qf.mkt.volatility_cross.test_a_venue_that_went_quiet_stops_counting_after_max_age:{[t]
+    / #3200: venue A quotes once at 10:00:00 and goes quiet; B quotes every second, drifting up 1% over ten minutes.
+    / A's one mid was carried to every instant, so the window read as two venues ever further apart (35 bps) and
+    / crossed 98% of the time. A quote older than max_age (5s) is not a quote: only the first five seconds have two
+    / venues, B at 100 + i/600 against A at 100.
+    n:600;
+    b:100f+(til n)%600;
+    w:`time xasc ([] time:2026.09.17D10:00:00.000000000,2026.09.17D10:00:00.000000000+1000000000*til n; mid:100f,b; venue:`A,n#`B);
+    w:update bid:mid-0.01, ask:mid+0.01 from w;
+    / instants 0..5: A is 0..5 seconds old; the dispersion of (100; 100 + i/600) is 1e4 * (i/600)/sqrt 2 / mean
+    i:til 6;
+    expected:avg 1e4*((i%600)%sqrt 2f)%100f+0.5*i%600;
+    .qt.support.assertApprox[enlist .qf.mkt.vol_venue_dispersion[w;::];enlist expected;1e-9;"only the instants A was fresh at"];
+    .qunit.assertEquals[.qf.mkt.vol_venue_crossing[w;::];0f;"never crossed while both quoted"];
+    / a max_age as long as the window carries A to the end, as before
+    .qunit.assertTrue[30f<.qf.mkt.vol_venue_dispersion[w;enlist[`max_age]!enlist 0D01];"an hour's max_age keeps A in"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_venue_dispersion[w;enlist[`max_age]!enlist 0D]};w;"vol_venue_dispersion: param max_age must be a positive timespan";"a zero max_age"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_venue_crossing[w;enlist[`max_age]!enlist 0D]};w;"vol_venue_crossing: param max_age must be a positive timespan";"a zero max_age"]};

@@ -347,7 +347,6 @@ SAMPLES: dict[tuple[str, str], dict] = {
     },
     ("POST", "/control/lifecycle/{action}"): {"json": {"procs": "rdb1", "confirmed": True}},
     ("PUT", "/control/processes/{process}/config"): {"json": {"field": "port", "value": "1"}},
-    ("PUT", "/control/worker/config"): {"json": {"key": "k", "value": "v"}},
     ("POST", "/control/backfill"): {
         "json": {
             "worker": "w",

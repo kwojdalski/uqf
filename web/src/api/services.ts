@@ -1,6 +1,13 @@
 // /services, /workspaces and a target's tunnels and files - models/services.py.
 
-import { ApiError, type Pollable, errorBody, writeToken } from "./client";
+import { correlation } from "../activity";
+import {
+  ApiError,
+  type Pollable,
+  correlationHeaders,
+  errorBody,
+  writeToken,
+} from "./client";
 import type { FileOutcome } from "./config_push";
 
 /** One deployment target - models.ServiceTargetOut, as `uqs target list
@@ -290,6 +297,10 @@ export function uploadRemoteFile(
     const token = writeToken.get();
     if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
     xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    for (const [name, value] of Object.entries(
+      correlationHeaders(correlation()),
+    ))
+      xhr.setRequestHeader(name, value);
     xhr.timeout = UPLOAD_TIMEOUT_MS;
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable && event.total > 0)
@@ -319,10 +330,13 @@ export function uploadRemoteFile(
       // reason reaches the operator too, not "Upload failed (422)." (#2106).
       const failure = errorBody(payload, xhr.status);
       // Only the server's word, or an answer it never gave, is uncertain; a
-      // refusal (4xx) and a failure it names as certain wrote nothing.
+      // refusal (4xx) and a failure it names as certain wrote nothing. A 500
+      // is a failure it did not foresee - it may have come after the write,
+      // and the server's audit records it `unknown` (#3186).
       const unsure =
         failure.error === "UploadOutcomeUncertain" ||
         payload === null ||
+        xhr.status === 500 ||
         xhr.status === 504;
       reject(new UploadFailed(failure.detail, xhr.status, unsure));
     };

@@ -18,8 +18,8 @@
 
 .qpipe.source.hdb_executions.source_name:`hdb_executions
 
-.qpipe.source.hdb_executions.columns:`source_time`sym`size`price
-.qpipe.source.hdb_executions.types:"psff"
+.qpipe.source.hdb_executions.columns:`source_time`sym`venue`fill_id`size`price
+.qpipe.source.hdb_executions.types:"pssCff"
 
 .qpipe.source.hdb_executions.time_column:`source_time
 
@@ -39,7 +39,7 @@
 / @return the fills, by source_time
 .qpipe.source.hdb_executions.query:{[h;range_from;range_to]
     .qetl.source.ipc[h;{[from_ts;to_ts]
-        `source_time xasc select source_time, sym, size, price from `executions
+        `source_time xasc select source_time, sym, venue, fill_id, size, price from `executions
             where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts
       };range_from;range_to]}
 
@@ -50,6 +50,8 @@
 .qpipe.source.hdb_executions.fixture:{[]
     ([] source_time:2026.10.09D10:00:05 2026.10.09D10:00:50 2026.10.09D10:00:20 2026.10.09D10:01:00 2026.10.09D10:00:30;
         sym:`EURUSD`EURUSD`EURUSD`EURUSD`USDJPY;
+        venue:5#`fx;
+        fill_id:("fx1";"fx2";"fx3";"fx4";"fx5");
         size:1e6 3e6 2e6 1e6 5e5;
         price:1.10 1.12 1.11 1.20 150.0)}
 

@@ -209,7 +209,7 @@
     priced:per where not null per@\:`total;
     .qunit.assertTrue[0<count priced;"some are priced"];
     .qunit.assertTrue[all .qt.qpipe.transform.fx_markout.near'[priced@\:`total;(priced@\:`parts)+priced@\:`res];"the four components sum to the markout"];
-    .qunit.assertTrue[all 1e-6>=abs priced@\:`res;"and the residual is rounding"];
+    .qt.support.assertApprox[priced@\:`res;(count priced)#0f;1e-6;"and the residual is rounding"];
     .qunit.assertEquals[distinct exec status from r where kind=`residual, not null pips;enlist `reconciled;"reconciled"]};
 
 / --- the reference policy ----------------------------------------------------
@@ -245,7 +245,8 @@
     / a quotes 1.0999/1.1001, then withdraws its bid; b has only an ask of 1.1005
     m:.qt.qpipe.transform.fx_markout.bk[.qt.qpipe.transform.fx_markout.t-0D00:00:02;`EURUSD;`a;1.0999;1.1001],.qt.qpipe.transform.fx_markout.bk_no_bid[.qt.qpipe.transform.fx_markout.t-0D00:00:01;`EURUSD;`a;1.1002],.qt.qpipe.transform.fx_markout.bk_no_bid[.qt.qpipe.transform.fx_markout.t-0D00:00:01;`EURUSD;`b;1.1005];
     r:.qt.qpipe.transform.fx_markout.calc[sp;.qt.qpipe.transform.fx_markout.fill[.qt.qpipe.transform.fx_markout.t;`EURUSD;1;1.1;`x];m];
-    .qunit.assertTrue[null first exec price_t1 from r where kind=`execution;"no live bid anywhere: no reference, not a stale one"];
+    / the column, not its first item: `first` of no rows is 0n too (#3193)
+    .qunit.assertEquals[exec price_t1 from r where kind=`execution;enlist 0n;"one execution row, and no live bid anywhere: no reference, not a stale one"];
     .qunit.assertEquals[first exec status from r where kind=`execution;`unavailable;"and it says so"]};
 
 .qt.qpipe.transform.fx_markout.test_a_zero_size_level_is_not_a_quote:{[tc]

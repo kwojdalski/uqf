@@ -10,7 +10,14 @@
 // `all` so it also works when actual/expected are equal-length vectors
 // (assertThat needs a single boolean, not a vector of them).
 // Null positions must match: q orders a null difference below any tolerance.
+// The SHAPES must match too (#3193): `all` over an empty list is 1b, and an
+// atom broadcasts against a vector, so an empty result was "approximately 5"
+// and three values were "approximately" one. An atom matches only an atom, a
+// list only a list of the same length, a dictionary only one with the same keys.
 .qt.support.approx:{[tol;a;b]
+    if[not (0>type a)=0>type b; :0b];
+    if[not (count a)=count b; :0b];
+    if[(99h=type a) or 99h=type b; if[not (key a)~key b; :0b]];
     missing_a:null a;
     missing_b:null b;
     matched_nulls:missing_a & missing_b;
@@ -19,6 +26,55 @@
 
 // assertThat wrapper for approximate numeric equality.
 .qt.support.assertApprox:{[actual;expected;tol;msg] .qunit.assertThat[actual;.qt.support.approx[tol];expected;msg]};
+
+// ---------------------------------------------------------------------------
+// STRICTER ASSERTIONS (#3193). qunit.q is vendored (LICENSING.md), so these
+// replace its functions at load, as runTest and runNsTests are replaced below.
+// ---------------------------------------------------------------------------
+// The vendored functions, kept once: loading this file twice must not wrap a wrapper.
+// Each is its own definition, read by its own name - not guarded by `key` of the whole
+// namespace, which scripts/dev/q_test_impact.py reads as a use of every .qt.support name,
+// so every suite calling an assertion looked as if it depended on the whole library. The
+// handler is a projection: a bare function there would be applied to the error text.
+.qt.support.assert_that_vendored:@[get;`.qt.support.assert_that_vendored;{[v;e] v}[.qunit.assertThat]];
+.qt.support.assert_throws_vendored:@[get;`.qt.support.assert_throws_vendored;{[v;e] v}[.qunit.assertThrows]];
+
+// How many assertions the running test has made. Every vendored assertion ends
+// in assertThat or assertThrows - assertTrue, assertFalse, assertEmpty,
+// assertNotEmpty and assertApprox call assertThat; assertError calls
+// assertThrows - and they call them by name, so counting in these two counts
+// them all. A test that passes having made none is failed (isolated_run_test).
+.qt.support.assertions:0
+
+// Private: set the count. The one function that writes it, so the assertions calling it
+// and the runner resetting it do not each look like its definer to the dependency graph
+// scripts/dev/q_test_impact.py reads.
+// @private
+// @param n the count
+.qt.support.set_assertions:{[n] .qt.support.assertions:n;}
+
+// Private: the vendored assertThat, counted.
+// @private
+.qt.support.counted_assert_that:{[actual;relation;expected;msg]
+    .qt.support.set_assertions 1+.qt.support.assertions;
+    .qt.support.assert_that_vendored[actual;relation;expected;msg]}
+
+// Private: the vendored assertThrows, counted.
+// @private
+.qt.support.counted_assert_throws:{[func;arg;exceptionLike;msg]
+    .qt.support.set_assertions 1+.qt.support.assertions;
+    .qt.support.assert_throws_vendored[func;arg;exceptionLike;msg]}
+
+// assertEquals is match, `~`, for every value. The vendored one compared two
+// tables loosely - the same column NAMES in any order and `all/[a=e]` - so a
+// long column equalled a float one, a boolean a long one, and columns in
+// another order passed (DEVSCR-5). `~` holds the types, the column order and
+// the nulls; a test that means "these columns, whatever their order" says so.
+.qt.support.strict_assert_equals:{[actual;expected;msg] .qunit.assertThat[actual;~;expected;msg]}
+
+.qunit.assertThat:.qt.support.counted_assert_that;
+.qunit.assertThrows:.qt.support.counted_assert_throws;
+.qunit.assertEquals:.qt.support.strict_assert_equals;
 
 // The top of book of some market_data rows (#2288), in the shape the markout core takes:
 // sym, source, source_time, bid, ask and clock, arranged - sorted by sym, source, source_time with
@@ -140,14 +196,16 @@
 // processes a suite starts - which load the suites themselves - do not
 // inherit it.
 
-// The `-files` option among command-line arguments.
+// The `-files` option among command-line arguments. Given more than once, every
+// occurrence counts: .Q.opt keeps each under the same key, and reading the key
+// returned the first alone, so `-files a.q -files b.q` silently ran a.q only.
 // @param args strings, as .z.x
 // @return the option's value as one string, or :: when it was not given
 .qt.support.files_option:{[args]
     o:.Q.opt args;
     if[not `files in key o; :(::)];
-    v:o`files;
-    $[10h=type v; v; "," sv v]}
+    v:(value o) where (key o)=`files;
+    "," sv {$[10h=type x; x; "," sv x]} each v}
 
 // The suite files a selection names, in suite order.
 // @param files symbols, every suite file (`test_a.q`test_b.q...)
@@ -654,13 +712,31 @@ if[not `run_test_unisolated in key `.qt.support; .qt.support.run_test_unisolated
 // Private: one test, isolated - see ISOLATION above.
 // @private
 // A test that leaves a guarded switch changed fails by name, after its own
-// assertions: the switch is put back either way.
+// assertions: the switch is put back either way. A test that passes having
+// made no assertion fails too (#3193): an assertion given too few arguments is
+// a projection that never runs, so a test whose every assertion was
+// under-applied passed while checking nothing. The count is the outer test's
+// again afterwards, so a test that runs a suite inside itself keeps its own.
 .qt.support.isolated_run_test:{[fn]
     s:.qt.support.snapshot[];
-    r:@[.qt.support.run_test_unisolated;fn;{[s;e] .qt.support.switches_left s`switches; .qt.support.restore s; 'e}[s]];
+    outer:.qt.support.assertions;
+    .qt.support.set_assertions 0;
+    r:@[.qt.support.run_test_unisolated;fn;{[s;outer;e] .qt.support.set_assertions outer; .qt.support.switches_left s`switches; .qt.support.restore s; 'e}[s;outer]];
+    made:.qt.support.assertions;
+    .qt.support.set_assertions outer;
     left:.qt.support.switches_left s`switches;
     .qt.support.restore s;
     if[count left; r:.qt.support.switches_test_failure[r;left]];
+    if[(99h=type r) and (0=made) and `pass~r`status; r:.qt.support.no_assertion_failure r];
+    r}
+
+// Private: a passing test's result, failed because it made no assertion.
+// @private
+// @param r the result .qunit.runTest returned
+// @return r, failed, its message saying why
+.qt.support.no_assertion_failure:{[r]
+    r[`status]:`fail;
+    r[`msg]:"the test made no assertion, so it proves nothing - an assertion given too few arguments is a projection that never runs (#3193)";
     r}
 
 .qunit.runTest:.qt.support.isolated_run_test;
@@ -678,15 +754,25 @@ if[not `run_test_unisolated in key `.qt.support; .qt.support.run_test_unisolated
 // passed, failed or threw. Tables and the timer are left to the per-test
 // restore: what a suite's beforeNamespace builds for its tests is its own to
 // tear down.
+// .
+// The isolated namespaces (.qetl) are put back after the suite as well
+// (#3193). The per-test restore puts each test back to what the hooks left,
+// which is right for the suite's own tests - but a fixture worker or source a
+// beforeNamespace hook registered then outlived the suite, and every suite
+// after it saw that registry.
 
-// What the harness restores after each suite: the environment and the cwd.
-.qt.support.suite_snapshot:{[] `env`cwd!(.qt.support.env_names!getenv each .qt.support.env_names;raze system"cd")}
+// What the harness restores after each suite: the environment, the cwd and
+// the isolated namespaces.
+.qt.support.suite_snapshot:{[]
+    `env`cwd`namespaces!(.qt.support.env_names!getenv each .qt.support.env_names;raze system"cd";
+        (::),get each .qt.support.isolated_namespaces)}
 
 // Put back what `suite_snapshot` took.
 // @param s a suite snapshot
 .qt.support.suite_restore:{[s]
     .qt.support.restore_env s`env;
     if[not (s`cwd)~raze system"cd"; system"cd ",s`cwd];
+    {[n;v] if[not v~get n; n set v]}'[.qt.support.isolated_namespaces;1_s`namespaces];
     }
 
 // ------------------------------------------------------- GUARDED SWITCHES
@@ -752,9 +838,10 @@ if[not `run_test_unisolated in key `.qt.support; .qt.support.run_test_unisolated
 .qt.support.isolated_run_ns_tests:{[ns]
     s:.qt.support.suite_snapshot[];
     w:.qt.support.switches[];
-    r:@[.qt.support.run_ns_tests;ns;{[s;w;e] .qt.support.suite_restore s; .qt.support.switches_left w; 'e}[s;w]];
-    .qt.support.suite_restore s;
+    / switches judged first: the suite restore puts .qetl back whole, the switches with it
+    r:@[.qt.support.run_ns_tests;ns;{[s;w;e] .qt.support.switches_left w; .qt.support.suite_restore s; 'e}[s;w]];
     left:.qt.support.switches_left w;
+    .qt.support.suite_restore s;
     if[not count left; :r];
     f:.qt.support.switches_failure[ns;left];
     $[98h=type r; r uj f; f]}

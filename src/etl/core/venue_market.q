@@ -94,6 +94,22 @@
 / one kind: the open crypto market, whose venues are exchanges.
 .qetl.venue.ladder_markets:(enlist `crypto)!enlist `additive
 
+/ Private: the declared ladder kind of each book, null where neither its source nor its market declares one.
+/ @private
+.qetl.venue.ladder_or_null:{[markets;sources]
+    if[not (count markets)=count sources; '"venue: ladder_of needs one market per source, got ",string[count markets]," and ",string count sources];
+    / a source's own declaration wins over its market's
+    (.qetl.venue.ladder_markets markets)^.qetl.venue.ladder_sources sources}
+
+/ Whether each book's ladder kind is declared, by its source or its market: what a
+/ streaming reader checks to set one undeclared book aside instead of refusing a
+/ whole batch through .qetl.venue.ladder_of.
+/ @param markets a symbol list of markets, one per book (null where the caller does not know it)
+/ @param sources a symbol list of market_data sources, one per book
+/ @return a boolean per book
+/ @eg .qetl.venue.ladder_declared[`fx`fx`crypto;`UQFDEPTH`LP_X`binance_spot]  ->  101b
+.qetl.venue.ladder_declared:{[markets;sources] not null .qetl.venue.ladder_or_null[markets;sources]}
+
 / The ladder kind of each book, by its source, else its market; a source neither
 / declares is refused by name, never taken for additive.
 / @param markets a symbol list of markets, one per book (null where the caller does not know it: only the source's own declaration then counts)
@@ -103,9 +119,7 @@
 / @eg .qetl.venue.ladder_of[`fx`crypto;`UQFDEPTH`binance_spot]  ->  `additive`additive
 / @eg .qetl.venue.ladder_of[enlist `fx;enlist `LP_X]  ->  throws
 .qetl.venue.ladder_of:{[markets;sources]
-    if[not (count markets)=count sources; '"venue: ladder_of needs one market per source, got ",string[count markets]," and ",string count sources];
-    / a source's own declaration wins over its market's
-    kinds:(.qetl.venue.ladder_markets markets)^.qetl.venue.ladder_sources sources;
+    kinds:.qetl.venue.ladder_or_null[markets;sources];
     missing:distinct sources where null kinds;
     if[count missing; '"venue: no ladder kind declared for source ",(", " sv string missing)," - declare it additive or full_amount in .qetl.venue.ladder_sources"];
     kinds}

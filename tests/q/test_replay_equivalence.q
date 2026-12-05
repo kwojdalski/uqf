@@ -25,7 +25,7 @@
 .qt.qpipe.replay_equivalence.wal:()
 
 / An executions row received at rcv, for the event at src.
-.qt.qpipe.replay_equivalence.fill:{[src;rcv;s;px] ([] time:enlist rcv; source_time:enlist src; sym:enlist s; size:enlist 1f; price:enlist px)}
+.qt.qpipe.replay_equivalence.fill:{[src;rcv;s;px] ([] time:enlist rcv; source_time:enlist src; sym:enlist s; venue:enlist `fx; fill_id:enlist ""; size:enlist 1f; price:enlist px)}
 
 / A market_data row: one level each side.
 .qt.qpipe.replay_equivalence.book:{[st;s;bid;ask]

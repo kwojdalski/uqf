@@ -36,8 +36,10 @@
 
 \d .
 
-/ Which settings are secrets is .qetl.source.secret_keys, the list sources.csv
-/ is validated with - not a copy here (#2334).
+/ Which settings are secrets, and how a diagnostic is masked, is
+/ .qetl.source.redact in source_credentials.q - the list sources.csv is
+/ validated with, not a copy here (#2334), and below the bounded worker, whose
+/ connect error it masks too (#3196).
 
 / Settings that turn certificate verification off, lower case: key -> the
 / values that do it. A credential carrying one is refused.
@@ -46,93 +48,35 @@
     (`ssl_verify;`0`false`no`off);
     (`sslverifyservercert;`0`false`no);
     (`trustservercertificate;`yes`true`1);
-    (`sslmode;`disable`allow`prefer);
+    / require encrypts but verifies no certificate: only verify-ca and verify-full do
+    (`sslmode;`disable`allow`prefer`require);
     (`tlsverify;`0`false`no);
     (`verifyservercertificate;`0`false`no))
-
-/ Private: a credential cut at every ";" outside ODBC {} quoting. A value
-/ that opens with { runs to its closing }: inside it ";" is data and "}}" an
-/ escaped "}" (#1270 - cut at every ";", a quoted password leaked its tail).
-/ @private
-.qetl.livecheck.split_parts:{[cred]
-    r:(); cur:""; quoted:0b; i:0;
-    while[i<count cred;
-        c:cred i;
-        $[quoted;
-            [cur,:c; if[c="}"; $["}"=cred i+1; [cur,:"}"; i+:1]; quoted:0b]]];
-          c=";"; [r,:enlist cur; cur:""];
-          [if[(c="{") and "="=last trim cur; quoted:1b]; cur,:c]];
-        i+:1];
-    r,enlist cur}
-
-/ Private: a value as the driver reads it - an ODBC {}-quoted one without its
-/ braces and with "}}" read as "}"; any other value as it is.
-/ @private
-.qetl.livecheck.unquote:{[v]
-    if[not "{"~first v; :v];
-    v:1_v;
-    if["}"~last v; v:-1_v];
-    ssr[v;"}}";"}"]}
-
-/ Private: a credential's `key=value` parts as lower-case key symbol -> value.
-/ Symbols, not strings: a dictionary looked up with a string indexes it by
-/ each character.
-/ @private
-.qetl.livecheck.settings:{[cred]
-    parts:{x where 0<count each x} .qetl.livecheck.split_parts[cred];
-    parts:parts where "=" in/: parts;
-    (`$lower {trim (x?"=")#x} each parts)!{.qetl.livecheck.unquote[trim (1+x?"=")_x]} each parts}
-
-/ Private: `s` as an ssr search string that matches only itself. ssr reads
-/ [ ? * as pattern syntax, so a password Xk[9]q!7 searched as it is matches
-/ Xk9q!7 and never its own text (#1270); each is bracketed to stand for itself.
-/ @private
-.qetl.livecheck.literal:{[s] raze {$[x in "[?*"; "[",x,"]"; enlist x]} each s}
 
 / Private: is `x` a trapped failure, (`error;message)?
 / @private
 .qetl.livecheck.failed:{[x] (0h=type x) and (2=count x) and `error~first x}
 
-/ Mask every secret value in the credential wherever `text` repeats it. The
-/ rest stays: a host, a path or a user name is what makes the message
-/ actionable, and is not a secret.
-/ @param text a diagnostic
-/ @param cred the credential, "" when none was read
-/ @return the text, safe to print or log
-/ @eg .qetl.livecheck.redact["login failed for DRIVER=x;PWD=hunter2";"DRIVER=x;PWD=hunter2"]  ->  "login failed for DRIVER=x;PWD=<redacted>"
-.qetl.livecheck.redact:{[text;cred]
-    if[0=count cred; :text];
-    s:.qetl.livecheck.settings[cred];
-    secrets:value[s] where key[s] in `$.qetl.source.secret_keys;
-    / a quoted secret also as it was written, }} and all
-    secrets,:{ssr[x;"}";"}}"]} each secrets;
-    / an ipc credential host:port:user:password: the password is everything after the third
-    / colon, since q accepts one that holds colons - not the last segment, which left its
-    / start in the message (#2330). An ODBC string can hold colons too (SERVER=tcp:h:1433),
-    / but its first segment carries an "=", which no ipc host does.
-    if[(3<=sum cred=":") and not "=" in (cred?":")#cred; secrets,:enlist (1+(where cred=":") 2)_cred];
-    hide:distinct secrets where 0<count each secrets;
-    / longest first, so one secret inside another is masked whole
-    hide:hide idesc count each hide;
-    {ssr[x;.qetl.livecheck.literal[y];"<redacted>"]}/[text;hide]}
-
 / Private: the first setting in `cred` that turns TLS verification off, or "".
 / @private
 .qetl.livecheck.tls_disabled:{[cred]
-    s:.qetl.livecheck.settings[cred];
+    s:.qetl.source.cred_settings[cred];
     / $[], not `and`: q's `and` evaluates both sides, and `s k` of a key the
     / credential lacks is not a string
     bad:{[s;k] $[k in key s; (`$lower s k) in .qetl.livecheck.tls_off k; 0b]}[s] each key .qetl.livecheck.tls_off;
     $[any bad; (string k),"=",s k:first key[.qetl.livecheck.tls_off] where bad; ""]}
 
 / Private: the (start;end) a window reads, end excluded: a timespan back from
-/ now, or the two timestamps of a past window (#2249).
+/ now, or the two timestamps of a past window (#2249). A timespan that is not
+/ positive is refused like an empty window (#3195): 0D read nothing and passed.
 / @private
 / @param window a timespan, or (start;end) timestamps
 / @return (start;end) timestamps
 / @eg .qetl.livecheck.bounds[(2026.09.13D00:00;2026.09.14D00:00)]  ->  2026.09.13D00:00:00.000000000 2026.09.14D00:00:00.000000000
 .qetl.livecheck.bounds:{[window]
-    if[-16h=type window; n:.z.p; :(n-window;n)];
+    if[-16h=type window;
+        if[not window>0D; '"livecheck: the window is empty - a timespan back from now must be positive, not ",string window];
+        n:.z.p; :(n-window;n)];
     if[not (12h=type window) and 2=count window;
         '"livecheck: window is a timespan or (start;end) timestamps, not type ",string type window];
     if[not window[0]<window 1; '"livecheck: the window is empty - its start is not before its end"];
@@ -168,11 +112,11 @@
     off:.qetl.livecheck.tls_disabled[cred];
     if[count off;
         :finish r,`stage`diagnostic!(`tls;"the credential turns certificate verification off (",
-            .qetl.livecheck.redact[off;cred],") - the live check refuses it; verify the server's certificate instead")];
+            .qetl.source.redact[off;cred],") - the live check refuses it; verify the server's certificate instead")];
     tr:.qetl.source.transport_def decl`transport;
     h:@[tr`open;cred;{(`error;x)}];
     if[.qetl.livecheck.failed[h];
-        :finish r,`stage`diagnostic!(`connect;.qetl.livecheck.redact[last h;cred])];
+        :finish r,`stage`diagnostic!(`connect;.qetl.source.redact[last h;cred])];
     / From here the handle is open: every path below closes it.
     outcome:@[{[source;window;h]
         .qetl.source.validate_live[source;h];
@@ -189,7 +133,7 @@
         why:$[stage=`schema; e;
             stage=`output; "the read of the ",.qetl.livecheck.said[window]," ran, but its rows break the adapter's declared output: ",e;
             "the bounded read of the ",.qetl.livecheck.said[window]," failed: ",e];
-        :finish r,`stage`diagnostic!(stage;.qetl.livecheck.redact[why;cred])];
+        :finish r,`stage`diagnostic!(stage;.qetl.source.redact[why;cred])];
     finish r,`status`stage`rows!($[0=last outcome; `empty; `ok];`done;last outcome)}
 
 \d .

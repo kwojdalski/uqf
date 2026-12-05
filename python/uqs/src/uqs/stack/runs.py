@@ -52,10 +52,15 @@ _SHOWN = "{[tbl] update ended_at:?[ended_at=.qetl.run.not_ended;0Np;ended_at] fr
 
 def status_dir(paths: UqsPaths, env: dict[str, str] | None = None) -> Path:
     """Where the fleet's processes keep the ledger: `$UQF_STATUS_DIR`, else
-    `$TORQDATA/status` - `.qetl.status.status_dir`'s own rule."""
+    `$TORQDATA/status` - `.qetl.status.status_dir`'s own rule.
+
+    A relative `$UQF_STATUS_DIR` is made absolute here, against the directory
+    uqs runs in, as any path an operator types is: the q processes uqs starts
+    run elsewhere (the repo root), and are handed this absolute path, so the
+    directory uqs checks and the one q reads are the same."""
     source = os.environ if env is None else env
     given = source.get("UQF_STATUS_DIR")
-    return Path(given) if given else paths.torqdata / "status"
+    return Path(given).absolute() if given else paths.torqdata / "status"
 
 
 def to_q_timestamp(moment: datetime) -> str:
@@ -88,7 +93,10 @@ def query(
     the q files the short-lived process reads first - the ledger's subset by
     default; a reader that needs the job declarations passes the tree.
     """
-    q = q_interpreter()
+    from uqs.stack.env import with_interpreter  # env imports this module
+
+    env = with_interpreter(paths)
+    q = q_interpreter(env)
     if q is None:
         raise UqsError(
             "no q interpreter - set $QCMD, or put q on PATH; the run ledger is read by q"
@@ -99,11 +107,18 @@ def query(
         # run has been recorded here yet, so a list is empty and a range was
         # never covered. q reads an empty directory, and whatever it creates
         # there goes with it.
-        return _query(paths, expr, where if where.is_dir() else Path(empty), attach, loads, q)
+        found = where if where.is_dir() else Path(empty)
+        return _query(paths, expr, found, attach, loads, q, env)
 
 
 def _query(
-    paths: UqsPaths, expr: str, where: Path, attach: bool, loads: tuple[str, ...], q: Path
+    paths: UqsPaths,
+    expr: str,
+    where: Path,
+    attach: bool,
+    loads: tuple[str, ...],
+    q: Path,
+    env: dict[str, str],
 ) -> list[dict]:
     # `attach` validates the ledger's shape, which is exactly what `migrate`
     # must not do first - it exists to fix a shape attach refuses.
@@ -127,7 +142,7 @@ def _query(
         result = subprocess.run(
             [str(q), str(path), "-q"],
             cwd=paths.repo_root,
-            env={**os.environ, "UQF_STATUS_DIR": str(where)},
+            env={**env, "UQF_STATUS_DIR": str(where)},
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,

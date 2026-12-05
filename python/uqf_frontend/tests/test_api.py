@@ -71,6 +71,25 @@ def test_health_reports_unreachable_as_not_ok(gw):
     assert body["gateway"] == "unreachable"
 
 
+@pytest.mark.parametrize(
+    ("raised", "state"),
+    [
+        (QueryRejected("the gateway rejected the query: access"), "refused"),
+        (QueryTimedOut("timeout"), "unreachable"),
+    ],
+)
+def test_health_answers_200_whatever_the_gateway_says(gw, raised, state):
+    """A refused or timed-out probe leaked as a non-transient 400/504, and
+    the browser stops polling a resource that fails non-transiently - so it
+    never learned the gateway came right (#3185). It is an answer about the
+    gateway, so it is a 200 that says what is wrong."""
+    gw.raises = raised
+    r = TestClient(create_app(gateway=gw)).get("/health")
+    assert r.status_code == 200, r.text
+    assert (r.json()["ok"], r.json()["gateway"]) == (False, state)
+    assert str(raised) in r.json()["detail"]
+
+
 def test_catalog_lists_tables_and_marks_vector_columns_unfilterable(client):
     body = client.get("/catalog").json()
     tables = {t["name"]: t for t in body["tables"]}
@@ -81,6 +100,13 @@ def test_catalog_lists_tables_and_marks_vector_columns_unfilterable(client):
     assert fx_orderbook["sym"]["filterable"] is True
     assert fx_orderbook["bid_prices"]["filterable"] is False
     assert fx_orderbook["bid_prices"]["type"] == "list"
+
+
+def test_catalog_serves_the_servers_row_cap(gw):
+    """The Desk bounds its row limit by the cap the server applies, which
+    UQF_FRONTEND_MAX_ROWS configures - never a copy of the default (#3186)."""
+    app = create_app(gateway=gw, settings=Settings(max_rows=50_000))
+    assert TestClient(app).get("/catalog").json()["max_rows"] == 50_000
 
 
 def test_catalog_publishes_the_decimal_places_each_column_is_shown_with(client):
@@ -694,3 +720,56 @@ def test_a_query_with_an_unknown_key_is_refused_rather_than_read_without_it(gw, 
     extra = [e for e in resp.json()["errors"] if e["type"] == "extra_forbidden"]
     assert [tuple(e["loc"]) for e in extra] == [("body", *loc)]
     assert gw.routed == [], "nothing reached the gateway"
+
+
+def test_a_vector_column_is_wired_item_by_item():
+    """A book's level vectors went to JSON as polars gave them: a timestamp
+    item stopped at the microsecond with no zone, an infinity became null
+    (#3185). Each item now goes as its scalar would."""
+    import polars as pl
+
+    from uqf_frontend.routes.common import _wire
+
+    ns = 1_767_225_600_000_001_234  # 2026-01-01T00:00:00.000001234Z
+    frame = pl.DataFrame(
+        {
+            "times": pl.Series([[ns], [], None]).cast(pl.List(pl.Datetime("ns"))),
+            "prices": pl.Series([[1.1, float("inf")], [], None]),
+            "spans": pl.Series([[1234], [], None]).cast(pl.List(pl.Duration("ns"))),
+        }
+    )
+    assert _wire(frame) == [
+        {"times": ["2026-01-01T00:00:00.000001234Z"], "prices": [1.1, "inf"], "spans": [1234]},
+        {"times": [], "prices": [], "spans": []},
+        {"times": None, "prices": None, "spans": None},
+    ]
+
+
+@pytest.mark.parametrize("bound", ["1677-01-01T00:00:00Z", "0001-01-01T00:00:00+14:00"])
+def test_a_coverage_bound_q_cannot_hold_is_named_as_the_bound(client, bound):
+    """It was refused as "column 'range_from' is a timestamp" - a column the
+    request never named (#3185)."""
+    r = client.get(
+        "/coverage",
+        params={
+            "dataset": "trades",
+            "slice": "",
+            "source_version": "v1",
+            "range_from": bound,
+            "range_to": "2026-01-01T00:00:00Z",
+        },
+    )
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"].startswith("range_from: ")
+    assert "column" not in r.json()["detail"]
+
+
+def test_the_blank_slice_is_not_described_as_the_whole_dataset():
+    """The blank slice is the no-slice-dimension slice: it matches only claims
+    recorded with no slice. The API described it as "the whole dataset",
+    which a sliced dataset's caller read as every slice (#3185)."""
+    from uqf_frontend.models.query import CoverageRequirement
+
+    said = " ".join(CoverageRequirement.model_json_schema()["description"].split())
+    assert "whole dataset" not in said
+    assert 'It is NOT "every slice"' in said

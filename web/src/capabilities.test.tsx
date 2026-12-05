@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import App from "./App";
 import type { Capabilities, Inspection } from "./api/access";
+import { writeToken } from "./api/client";
 import { configureActivity, queuedActivity, record } from "./activity";
 
 const ok = (body: unknown) => ({ ok: true, json: async () => body });
@@ -208,4 +209,82 @@ it("says inspection mode, not missing access, on the Control view", async () => 
   expect(
     screen.queryByText("Changes are not part of your access"),
   ).not.toBeInTheDocument();
+});
+
+it("offers the write token on the Services view in inspection mode, where target reads still need it (#3186)", async () => {
+  // Inspection mode grants no control:write or settings:write, so neither of
+  // those views offers the field - yet browsing a target is a read the
+  // server holds to the token. The Services view must take it.
+  writeToken.set("");
+  const fetcher = vi.fn(async (path: string, _options?: RequestInit) => {
+    if (path === "/health")
+      return ok({ ok: true, gateway: "up", poll_seconds: 5 });
+    if (path === "/me/capabilities")
+      return ok(
+        capabilities("dave", ["operators"], [["services", "read"]], {
+          ...NO_INSPECTION,
+          active: true,
+          q_login: "inspection",
+        }),
+      );
+    if (path === "/services")
+      return ok({
+        targets: [
+          {
+            target: "box",
+            ssh: "ops@box",
+            dest: "/srv/uqf",
+            remote_user: null,
+            environment: null,
+            labels: {},
+            inspection: true,
+            last_deployed: null,
+          },
+        ],
+        source: "deploy_targets.toml",
+        declared: true,
+        invalid: null,
+        writes_enabled: true,
+        poll_seconds: 60,
+      });
+    if (path.startsWith("/services/box/files"))
+      return ok({
+        target: "box",
+        dest: "/srv/uqf",
+        path: "",
+        parent: null,
+        entries: [],
+        total: 0,
+        truncated: false,
+        release: {
+          current: null,
+          release: null,
+          report: null,
+          report_error: null,
+        },
+      });
+    if (path.startsWith("/services/box/config/pushes"))
+      return ok({ target: "box", pushes: [], pruned: [] });
+    return ok({ poll_seconds: 60, rows: [] });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  render(<App />);
+  await waitFor(() => expect(navNames()).toEqual(["Services"]));
+  const field = await screen.findByLabelText("Write token");
+  fireEvent.change(field, { target: { value: "s3cret" } });
+  fireEvent.click(screen.getByRole("button", { name: "Browse box" }));
+  await waitFor(() =>
+    expect(
+      fetcher.mock.calls.find(([path]) =>
+        path.startsWith("/services/box/files"),
+      ),
+    ).toBeTruthy(),
+  );
+  const [, options] = fetcher.mock.calls.find(([path]) =>
+    path.startsWith("/services/box/files"),
+  )!;
+  expect((options!.headers as Record<string, string>).Authorization).toBe(
+    "Bearer s3cret",
+  );
+  writeToken.set("");
 });

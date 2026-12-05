@@ -80,17 +80,17 @@
     b0:.qt.qtorq.compress.bytes root;
     p:.qtorq.compress.plan[root;conf;365];
     / the two old partitions, six columns each; the 2-day-old one is younger than minage 10
-    .qunit.assertEquals[count p;12];
-    .qunit.assertEquals[asc distinct p`partition;asc .z.D-30 20];
-    .qunit.assertEquals[distinct p`action;enlist `compress];
-    .qunit.assertEquals[distinct p`table;enlist `trade];
+    .qunit.assertEquals[count p;12;"count p is 12"];
+    .qunit.assertEquals[asc distinct p`partition;asc .z.D-30 20;"asc distinct p`partition is asc .z.D-30 20"];
+    .qunit.assertEquals[distinct p`action;enlist `compress;"distinct p`action is enlist `compress"];
+    .qunit.assertEquals[distinct p`table;enlist `trade;"distinct p`table is enlist `trade"];
     / the per-column row wins for qty, the default for the rest
-    .qunit.assertEquals[exec distinct calgo from p where column=`qty;enlist 1j];
-    .qunit.assertEquals[exec distinct calgo from p where not column=`qty;enlist 2j];
+    .qunit.assertEquals[exec distinct calgo from p where column=`qty;enlist 1i;"the per-column row wins for qty: algorithm 1"];
+    .qunit.assertEquals[exec distinct calgo from p where not column=`qty;enlist 2i;"the default row for the rest: algorithm 2"];
     / nothing that is not a column: no .d, no hash files, no sym
-    .qunit.assertEquals[asc distinct p`column;asc `flag`sym`qty`sparse`px`tags];
+    .qunit.assertEquals[asc distinct p`column;asc `flag`sym`qty`sparse`px`tags;"asc distinct p`column is asc `flag`sym`qty`sparse`px`tags"];
     .qunit.assertTrue[not any (string p`fullpath) like "*#";"no hash files"];
-    .qunit.assertEquals[.qt.qtorq.compress.bytes root;b0];
+    .qunit.assertEquals[.qt.qtorq.compress.bytes root;b0;".qt.qtorq.compress.bytes root is b0"];
     ::}
 
 .qt.qtorq.compress.test_plan_of_nothing_old_enough_is_an_empty_typed_table_and_apply_changes_nothing:{[t]
@@ -122,21 +122,21 @@
     conf:.qt.qtorq.compress.conf[root;.qt.qtorq.compress.default_rows[]];
     v0:.qt.qtorq.compress.values each .qt.qtorq.compress.part[root;] each .qt.qtorq.compress.days[];
     r:.qtorq.compress.apply[root;conf;365];
-    .qunit.assertEquals[count r;12];
+    .qunit.assertEquals[count r;12;"count r is 12"];
     .qunit.assertTrue[all (r`bytes_after)<r`bytes_before;"every file got smaller"];
     / the algorithm is the one the config named, per column
     st:{[f] -21!f} each exec fullpath from r where column=`qty;
-    .qunit.assertEquals[st@\:`algorithm;2#1i];
+    .qunit.assertEquals[st@\:`algorithm;2#1i;"st@\\:`algorithm is 2#1i"];
     st:{[f] -21!f} each exec fullpath from r where column=`flag;
-    .qunit.assertEquals[st@\:`algorithm;2#2i];
-    .qunit.assertEquals[st@\:`logicalBlockSize;2#17i];
+    .qunit.assertEquals[st@\:`algorithm;2#2i;"st@\\:`algorithm is 2#2i"];
+    .qunit.assertEquals[st@\:`logicalBlockSize;2#17i;"st@\\:`logicalBlockSize is 2#17i"];
     / sensible ratios
     ratio:{[f] z:-21!f; z[`uncompressedLength]%z`compressedLength} each exec fullpath from r where column in `flag`sparse`px;
     .qunit.assertTrue[all ratio>50f;"constant and sparse columns shrink by orders of magnitude"];
     / the 2-day-old partition is untouched and every value everywhere is as it was
     young:` sv/:.qt.qtorq.compress.part[root;.z.D-2],/:`flag`qty;
-    .qunit.assertEquals[.qtorq.compress.is_compressed each young;00b];
-    .qunit.assertEquals[.qt.qtorq.compress.values each .qt.qtorq.compress.part[root;] each .qt.qtorq.compress.days[];v0];
+    .qunit.assertEquals[.qtorq.compress.is_compressed each young;00b;".qtorq.compress.is_compressed each young is 00b"];
+    .qunit.assertEquals[.qt.qtorq.compress.values each .qt.qtorq.compress.part[root;] each .qt.qtorq.compress.days[];v0;".qt.qtorq.compress.values each .qt.qtorq.compress.part[root;] each .qt.qtorq.compress.days[] is v0"];
     ::}
 
 .qt.qtorq.compress.test_apply_keeps_a_nested_columns_hash_files:{[t]
@@ -146,7 +146,7 @@
     h0:read1 each `$string[` sv p,`tags],/:("#";"##");
     .qtorq.compress.apply[root;conf;365];
     .qunit.assertTrue[.qtorq.compress.is_compressed ` sv p,`tags;"the nested column itself is compressed"];
-    .qunit.assertEquals[read1 each `$string[` sv p,`tags],/:("#";"##");h0];
+    .qunit.assertEquals[read1 each `$string[` sv p,`tags],/:("#";"##");h0;"read1 each `$string[` sv p,`tags],/:(\"#\";\"##\") is h0"];
     ::}
 
 .qt.qtorq.compress.test_applying_twice_changes_nothing:{[t]
@@ -155,8 +155,8 @@
     .qtorq.compress.apply[root;conf;365];
     b1:.qt.qtorq.compress.bytes root;
     r:.qtorq.compress.apply[root;conf;365];
-    .qunit.assertEquals[count r;0];
-    .qunit.assertEquals[.qt.qtorq.compress.bytes root;b1];
+    .qunit.assertEquals[count r;0;"count r is 0"];
+    .qunit.assertEquals[.qt.qtorq.compress.bytes root;b1;".qt.qtorq.compress.bytes root is b1"];
     ::}
 
 .qt.qtorq.compress.test_algo_zero_decompresses_to_the_original_bytes:{[t]
@@ -166,11 +166,13 @@
     .qtorq.compress.apply[root;conf;365];
     off:.qt.qtorq.compress.conf[root;enlist "default,10,default,0,17,0"];
     p:.qtorq.compress.plan[root;off;365];
-    .qunit.assertEquals[distinct p`action;enlist `decompress];
+    .qunit.assertEquals[distinct p`action;enlist `decompress;"distinct p`action is enlist `decompress"];
     r:.qtorq.compress.apply[root;off;365];
-    .qunit.assertEquals[count r;12];
-    .qunit.assertEquals[.qt.qtorq.compress.bytes root;b0];
-    .qunit.assertEquals[count .qtorq.compress.apply[root;off;365];0];
+    .qunit.assertEquals[count r;12;"count r is 12"];
+    / cfg.csv is not the HDB's: b0 was read before either config was written
+    data:{[cf;b] k!b k:k where not (k:key b)~\:cf}[1_string off];
+    .qunit.assertEquals[data .qt.qtorq.compress.bytes root;data b0;"every HDB file is back to its original bytes"];
+    .qunit.assertEquals[count .qtorq.compress.apply[root;off;365];0;"count .qtorq.compress.apply[root;off;365] is 0"];
     ::}
 
 / A file already compressed with another algorithm is skipped by TorQ, not recompressed.
@@ -178,7 +180,7 @@
     root:.qt.qtorq.compress.hdb[];
     .qtorq.compress.apply[root;.qt.qtorq.compress.conf[root;enlist "default,10,default,1,17,0"];365];
     p:.qtorq.compress.plan[root;.qt.qtorq.compress.conf[root;enlist "default,10,default,2,17,6"];365];
-    .qunit.assertEquals[distinct p`action;enlist `skip];
+    .qunit.assertEquals[distinct p`action;enlist `skip;"distinct p`action is enlist `skip"];
     ::}
 
 / --- an injected mismatch becomes a named error, and the original is kept ---
@@ -204,9 +206,9 @@
     `.cmp.compress set .qt.qtorq.compress.real_compress;
     .qunit.assertTrue[msg like "qtorq.compress: 2 file(s) were not brought to their target state*";"names the failure: ",msg];
     .qunit.assertTrue[0<count ss[msg;string qty];"lists the file: ",msg];
-    .qunit.assertEquals[read1 qty;orig];
-    .qunit.assertEquals[count -21! qty;0];
-    .qunit.assertEquals[key[old] where key[old] like "*_kdbtempzip";`symbol$()];
+    .qunit.assertEquals[read1 qty;orig;"read1 qty is orig"];
+    .qunit.assertEquals[count -21! qty;0;"count -21! qty is 0"];
+    .qunit.assertEquals[key[old] where key[old] like "*_kdbtempzip";`symbol$();"key[old] where key[old] like \"*_kdbtempzip\" is `symbol$()"];
     / the other columns were converted before the refusal and are still right
     .qunit.assertTrue[.qtorq.compress.is_compressed ` sv old,`flag;"TorQ swaps file by file"];
     ::}
@@ -227,10 +229,10 @@
     r2:.qtorq.compress.run[root;conf;365];
     n2:.qt.qtorq.compress.reloads;
     `.qtorq.reload_hdb set old;
-    .qunit.assertEquals[count r1;12];
-    .qunit.assertEquals[n1;1];
-    .qunit.assertEquals[count r2;0];
-    .qunit.assertEquals[n2;1]}
+    .qunit.assertEquals[count r1;12;"count r1 is 12"];
+    .qunit.assertEquals[n1;1;"n1 is 1"];
+    .qunit.assertEquals[count r2;0;"count r2 is 0"];
+    .qunit.assertEquals[n2;1;"n2 is 1"]}
 
 / --- report (#2149) ---------------------------------------------------------
 
@@ -254,7 +256,7 @@
 .qt.qtorq.compress.report_hdb:{[]
     root:`$":",first system"mktemp -d";
     days:.z.D-30 20 10 5;
-    {[root;d;s;a] (` sv root,`$string[d],"/trade/") set .Q.en[root;.qt.qtorq.compress.report_day[s;a]]}[root]'[days;1100b;1100b];
+    {[root;d;s;a] (` sv root,`$string[d],"/trade/") set .Q.en[root;.qt.qtorq.compress.report_day[s;a]]}[root]'[days;1101b;1100b];
     {[root;d;c;lvl] f:` sv root,(`$string d),`trade,c; v:get f; hdel f; (f;17;2;lvl) set v}[root]'[
         days 0 0 1 1;`px`qty`px`qty;6 1 6 1];
     root}
@@ -263,44 +265,53 @@
     root:.qt.qtorq.compress.report_hdb[];
     r:.qtorq.compress.report[root;.qt.qtorq.compress.sort_rows[];10];
     c:`column xkey r`columns;
-    .qunit.assertEquals[asc exec column from r`columns;`px`qty`sym`time];
-    .qunit.assertEquals[c[`px;`files];4];
-    .qunit.assertEquals[c[`px;`compressed];2];
-    .qunit.assertEquals[asc c[`px;`algos];0 2i];
-    .qunit.assertEquals[asc c[`qty;`algos];0 2i];
-    .qunit.assertEquals[c[`px;`blocksizes];enlist 17i];
+    .qunit.assertEquals[asc exec column from r`columns;`px`qty`sym`time;"asc exec column from r`columns is `px`qty`sym`time"];
+    .qunit.assertEquals[c[`px;`files];4;"c[`px;`files] is 4"];
+    .qunit.assertEquals[c[`px;`compressed];2i;"two of px's four files are compressed"];
+    .qunit.assertEquals[asc c[`px;`algos];0 2i;"asc c[`px;`algos] is 0 2i"];
+    .qunit.assertEquals[asc c[`qty;`algos];0 2i;"asc c[`qty;`algos] is 0 2i"];
+    .qunit.assertEquals[c[`px;`blocksizes];enlist 17i;"c[`px;`blocksizes] is enlist 17i"];
     .qunit.assertTrue[c[`px;`compressed_ratio]>50f;"a constant column shrinks by orders of magnitude"];
     / ratio is over every file, the uncompressed ones at 1x, so it sits below the compressed one
     .qunit.assertTrue[c[`px;`ratio]<c[`px;`compressed_ratio];"the whole column's ratio counts its plain files"];
-    .qunit.assertEquals[c[`sym;`compressed];0];
+    .qunit.assertEquals[c[`sym;`compressed];0i;"no sym file is compressed"];
     .qunit.assertTrue[null c[`sym;`compressed_ratio];"no compressed file, no compressed ratio"];
-    .qunit.assertEquals[c[`sym;`blocksizes];`int$()];
+    .qunit.assertEquals[c[`sym;`blocksizes];`int$();"c[`sym;`blocksizes] is `int$()"];
     / the walk is .cmp's: no .d, no root sym file among the columns
-    .qunit.assertEquals[count .qtorq.compress.files root;16];
+    .qunit.assertEquals[count .qtorq.compress.files root;16;"count .qtorq.compress.files root is 16"];
     ::}
+
+/ GH2-5: a par.txt naming its segments relatively is read against the root, as q reads it, not against the
+/ directory the process runs in - where the report found no file at all.
+.qt.qtorq.compress.test_files_reads_relative_segments_against_the_root:{[t]
+    root:`$":",first system"mktemp -d";
+    (` sv root,`par.txt) 0: ("s0";"s1");
+    (` sv root,`s1`2026.01.01`t`) set .Q.en[root] ([] sym:`a`b; px:1 2f);
+    (` sv root,`s0`2026.01.02`t`) set .Q.en[root] ([] sym:`a`b; px:1 2f);
+    .qunit.assertEquals[count .qtorq.compress.files root;4;"sym and px in each of the two segments"]};
 
 .qt.qtorq.compress.test_report_lists_the_largest_uncompressed_partitions_first:{[t]
     root:.qt.qtorq.compress.report_hdb[];
     big:(.qtorq.compress.report[root;.qt.qtorq.compress.sort_rows[];2])`largest_uncompressed;
-    .qunit.assertEquals[count big;2];
+    .qunit.assertEquals[count big;2;"count big is 2"];
     / the two young days hold four plain files each; the old ones two
-    .qunit.assertEquals[asc big`partition;.z.D-10 5];
-    .qunit.assertEquals[big`files;4 4];
+    .qunit.assertEquals[asc big`partition;.z.D-10 5;"asc big`partition is .z.D-10 5"];
+    .qunit.assertEquals[big`files;4 4;"big`files is 4 4"];
     .qunit.assertTrue[(>=) . big`bytes;"largest first"];
     all3:(.qtorq.compress.report[root;.qt.qtorq.compress.sort_rows[];10])`largest_uncompressed;
-    .qunit.assertEquals[count all3;4];
-    .qunit.assertEquals[all3`bytes;desc all3`bytes];
+    .qunit.assertEquals[count all3;4;"count all3 is 4"];
+    .qunit.assertEquals[all3`bytes;desc all3`bytes;"all3`bytes is desc all3`bytes"];
     ::}
 
 .qt.qtorq.compress.test_report_names_the_unsorted_partition_and_the_one_missing_its_attribute:{[t]
     root:.qt.qtorq.compress.report_hdb[];
     u:`partition xasc (.qtorq.compress.report[root;.qt.qtorq.compress.sort_rows[];10])`unsorted;
-    .qunit.assertEquals[u`partition;.z.D-10 5];
-    .qunit.assertEquals[u`sorted;01b];
-    .qunit.assertEquals[u`missing_attr;(enlist `sym;enlist `sym)];
-    .qunit.assertEquals[first u`sort_by;`sym`time];
-    .qunit.assertEquals[first u`declared_attr;(enlist `sym)!enlist `p];
-    .qunit.assertEquals[u`rows;2#.qt.qtorq.compress.n];
+    .qunit.assertEquals[u`partition;.z.D-10 5;"u`partition is .z.D-10 5"];
+    .qunit.assertEquals[u`sorted;01b;"u`sorted is 01b"];
+    .qunit.assertEquals[u`missing_attr;(enlist `sym;enlist `sym);"u`missing_attr is (enlist `sym;enlist `sym)"];
+    .qunit.assertEquals[first u`sort_by;`sym`time;"first u`sort_by is `sym`time"];
+    .qunit.assertEquals[first u`declared_attr;(enlist `sym)!enlist `p;"first u`declared_attr is (enlist `sym)!enlist `p"];
+    .qunit.assertEquals[u`rows;2#.qt.qtorq.compress.n;"u`rows is 2#.qt.qtorq.compress.n"];
     ::}
 
 .qt.qtorq.compress.test_report_judges_a_table_by_its_own_sort_rows_before_the_default:{[t]
@@ -308,20 +319,20 @@
     own:.qt.qtorq.compress.sort_rows[],([] tabname:enlist `trade; att:enlist `; column:enlist `qty; sort:enlist 1b);
     u:(.qtorq.compress.report[root;own;10])`unsorted;
     / trade's own row sorts by qty and declares no attribute: only the shuffled day fails
-    .qunit.assertEquals[u`partition;enlist .z.D-10];
-    .qunit.assertEquals[u`sort_by;enlist enlist `qty];
-    .qunit.assertEquals[u`missing_attr;enlist `symbol$()];
+    .qunit.assertEquals[u`partition;enlist .z.D-10;"u`partition is enlist .z.D-10"];
+    .qunit.assertEquals[u`sort_by;enlist enlist `qty;"u`sort_by is enlist enlist `qty"];
+    .qunit.assertEquals[u`missing_attr;enlist `symbol$();"u`missing_attr is enlist `symbol$()"];
     ::}
 
 .qt.qtorq.compress.test_report_writes_nothing_and_never_sorts:{[t]
     root:.qt.qtorq.compress.report_hdb[];
     b0:.qt.qtorq.compress.bytes root;
     .qtorq.compress.report[root;.qt.qtorq.compress.sort_rows[];10];
-    .qunit.assertEquals[.qt.qtorq.compress.bytes root;b0];
+    .qunit.assertEquals[.qt.qtorq.compress.bytes root;b0;".qt.qtorq.compress.bytes root is b0"];
     ::}
 
 .qt.qtorq.compress.test_report_on_an_hdb_with_no_tables_is_empty:{[t]
     root:`$":",first system"mktemp -d";
     r:.qtorq.compress.report[root;.qt.qtorq.compress.sort_rows[];10];
-    .qunit.assertEquals[count each r;`columns`largest_uncompressed`unsorted!0 0 0];
+    .qunit.assertEquals[count each r;`columns`largest_uncompressed`unsorted!0 0 0;"count each r is `columns`largest_uncompressed`unsorted!0 0 0"];
     ::}

@@ -186,16 +186,17 @@
 
 .qt.qpipe.event_tape.test_a_group_with_no_trades_is_null_not_infinity:{[t]
     r:.qf.mkt.cancel_to_trade_ratio_by[.qt.qpipe.event_tape.mixed_tape[];0Nn;enlist `sym];
-    quiet:first exec ratio from r where sym=`EURUSD;
-    .qunit.assertEquals[(null quiet;quiet=0w);(1b;0b);
-        "cancels with nothing trading is undefined, not infinite"];
+    / the whole column, not its first item: `first` of no rows is 0n too, so a
+    / missing EURUSD row passed as a null ratio (#3193)
+    .qunit.assertEquals[exec ratio from r where sym=`EURUSD;enlist 0n;
+        "one EURUSD row: cancels with nothing trading is undefined, not infinite"];
     .qunit.assertEquals[first exec ratio from r where sym=`GBPUSD;2f;
         "and the group that did trade keeps its ratio - the guard nulls a zero denominator, not every group"]};
 
 .qt.qpipe.event_tape.test_a_bucket_with_no_trades_is_null_not_infinity:{[t]
     r:0!.qf.mkt.cancel_to_trade_ratio_by[.qt.qpipe.event_tape.mixed_tape[];0D01:00:00;enlist `sym];
-    .qunit.assertTrue[null first exec ratio from r where sym=`EURUSD;
-        "the bucketed form guards too - a quiet bucket is the common case, which is why 0w here would poison an average over buckets"];
+    .qunit.assertEquals[exec ratio from r where sym=`EURUSD;enlist 0n;
+        "one EURUSD bucket: the bucketed form guards too - a quiet bucket is the common case, which is why 0w here would poison an average over buckets"];
     .qunit.assertEquals[first exec ratio from r where sym=`GBPUSD;2f;"the busy bucket is unaffected"]};
 
 .qt.qpipe.event_tape.test_the_grouped_and_scalar_forms_agree_on_a_cancel_only_tape:{[t]

@@ -49,7 +49,7 @@ describe[`crypto_sim_fills]:
 describe[`crypto_trades]:
     "Real confirmed exchange executions recorded from the OMS. source_time is the venue's own time for the fill (null for a row recorded before the column existed or by a recorder that predates it); time is when the plant received it";
 describe[`demo_deals]:
-    "Generic analogue of an external relational deal source, landed by the demo_deals_backfill bounded worker. Synthetic by design - the real source is bank-internal and out of scope for this repository";
+    "One dealt trade from the demo deal source: its id, the time it was dealt, the pair, the side, the notional and the rate - a row per deal. A generic analogue of an external relational deal source, landed by the demo_deals_backfill bounded worker. Synthetic by design - the real source is bank-internal and out of scope for this repository";
 describe[`etl_coverage]:
     "Append-only completeness ledger: which [range_from, range_to) window of which dataset is published, at which source_version. A window with rows_published=0 still counts as covered - that is what distinguishes 'ran, found nothing' from 'never ran'";
 describe[`event_tape]:
@@ -71,7 +71,7 @@ describe[`market_data]:
 describe[`mkt_orderbook]:
     "vectorize1's output: wide_orderbook folded into the vector-column shape every pricing and execution function in src/ expects, one row per (time, sym)";
 describe[`orders]:
-    "Order flow from fx_orders_feed: every order, most of which never becomes a fill. order_status is what fxpositions1 filters on; book and product are the dimensions a position is keyed on beyond sym. For the fills these became, see executions";
+    "Order flow from fx_orders_feed: every order in its final status, half of which never becomes a fill. order_status is what fxpositions1 filters on; book and product are the dimensions a position is keyed on beyond sym. For the fills these became, see executions";
 describe[`position]:
     "Running position book marked to the prevailing mid, with realised and unrealized P&L";
 describe[`fx_orderbook]:
@@ -217,8 +217,6 @@ surface:{[]
     "One component of one execution at one horizon, from the normalized FX markout calculation: the markout against the reference mid, the execution residual, each cross leg's allocation, or the reconciling residual (kind), in pips and in money (the quote currency, and the reporting currency where a rate is declared), with the prices behind it and whose clock they are on - a row per (venue, fill_id, horizon, kind, step)";
 .qcat.describe[`fx_markout_wide]:
     "One execution at one horizon, from the normalized FX markout calculation: the markout, the execution residual and the reconciling residual side by side, with up to three cross legs and their allocations - the wide layout of fx_markout, with the total's money, a row per (venue, fill_id, horizon)";
-.qcat.describe[`demo_deals]:
-    "One dealt trade from the demo deal source: its id, the time it was dealt, the pair, the side, the notional and the rate - a row per deal";
 .qcat.describe[`flow_segment]:
     "The segment a trade (or a venue or sym) was assigned by markout behaviour: informed, uninformed, fast_reverting, noise or mixed, with its distance to the segment's centroid, confidence, and the model and configuration that made it - a row per entity and window";
 .qcat.unbounded[`flow_segment]:

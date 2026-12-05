@@ -132,8 +132,8 @@ def _run(
 def _move_in(dst: Path, stage: Path, row: dict[str, Any]) -> None:
     """Move one staged table into the destination: a rename, or for a table
     being replaced an atomic exchange, the old one then removed."""
-    staged = stage / row["day"] / row["tbl"]
-    final = dst / row["day"] / row["tbl"]
+    staged = stage / row["partition"] / row["table"]
+    final = dst / row["partition"] / row["table"]
     final.parent.mkdir(exist_ok=True)
     if row["status"] == "replace":
         _exchange(staged, final)
@@ -211,7 +211,7 @@ def sample(
             moved.append(row)
     except UqsError as exc:
         if moved:
-            done = ", ".join(f"{r['tbl']} on {r['day']}" for r in moved)
+            done = ", ".join(f"{r['table']} on {r['partition']}" for r in moved)
             raise UqsError(f"{exc} - already moved in, each complete: {done}") from exc
         raise
     finally:
@@ -244,7 +244,9 @@ def render(doc: dict[str, Any]) -> str:
         "none": "the source has no partition that day: nothing written",
     }
     for row in doc["partitions"]:
-        out.append(f"  {row['day']}  {row['tbl']:<24} " + notes[row["status"]].format(**row))
+        out.append(
+            f"  {row['partition']}  {row['table']:<24} " + notes[row["status"]].format(**row)
+        )
     if doc["applied"]:
         out.append(f"moved in {len(doc['moved'])} table(s), {doc['copied_rows']:,} row(s)")
         for path in doc["recovered"]:

@@ -12,8 +12,8 @@
 
 .qpipe.source.hdb_vol_trades.source_name:`hdb_vol_trades
 
-.qpipe.source.hdb_vol_trades.columns:`source_time`venue`sym`side`price`size
-.qpipe.source.hdb_vol_trades.types:"pssjff"
+.qpipe.source.hdb_vol_trades.columns:`source_time`venue`sym`side`price`size`trade_id
+.qpipe.source.hdb_vol_trades.types:"pssjffC"
 
 .qpipe.source.hdb_vol_trades.time_column:`source_time
 
@@ -37,7 +37,7 @@
 / @return the trades, by source_time
 / @private
 .qpipe.source.hdb_vol_trades.rows:{[from_ts;to_ts]
-    r:`source_time xasc select source_time, venue, sym, side, price, size from `crypto_public_trades
+    r:`source_time xasc select source_time, venue, sym, side, price, size, trade_id from `crypto_public_trades
         where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts;
     flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip r}
 
@@ -62,8 +62,8 @@
 / @eg count .qpipe.source.hdb_vol_trades.fixture[]`crypto_public_trades  ->  40
 .qpipe.source.hdb_vol_trades.fixture:{[]
     px:100f+(0.25f*40#0 1 2 1 0 -1 0 1 3 2);
-    t:([] source_time:2026.09.17D10:00:00.000000000+(1000000000*til 40); venue:40#`V1; sym:40#`X; side:40#1 -1; price:px; size:40#1f);
-    before:([] source_time:enlist 2026.09.17D09:59:00; venue:enlist `V1; sym:enlist `X; side:enlist 1; price:enlist 100f; size:enlist 1f);
+    t:([] source_time:2026.09.17D10:00:00.000000000+(1000000000*til 40); venue:40#`V1; sym:40#`X; side:40#1 -1; price:px; size:40#1f; trade_id:string til 40);
+    before:([] source_time:enlist 2026.09.17D09:59:00; venue:enlist `V1; sym:enlist `X; side:enlist 1; price:enlist 100f; size:enlist 1f; trade_id:enlist "b0");
     `crypto_public_trades`trades_before!(t;before)}
 
 .qetl.source.define[.qpipe.source.hdb_vol_trades.source_name;

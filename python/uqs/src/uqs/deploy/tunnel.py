@@ -123,8 +123,11 @@ def _list(r: control.Remote, args: list[str], runner: Runner) -> subprocess.Comp
 
 def _parse_rows(r: control.Remote, out: str) -> list[dict[str, Any]]:
     """The document `uqs process list --json` prints, from where it starts:
-    `{"processes": [{process, proctype, port}]}` (#1882). The bare list of
-    `{procname, port}` an older release printed is refused (`_too_old`)."""
+    `{"processes": [{process, proctype, port, start_with_all}]}` (#1882). The
+    bare list of `{procname, port}` an older release printed is refused
+    (`_too_old`). `start_with_all` is carried so a target's fleet health can
+    tell a process meant to be down from one that is not (#3185); a release
+    that does not print it is read as starting every process, as before."""
     start = min((i for i in (out.find("{"), out.find("[")) if i >= 0), default=-1)
     try:
         doc = json.loads(out[start:]) if start >= 0 else {}
@@ -136,6 +139,7 @@ def _parse_rows(r: control.Remote, out: str) -> list[dict[str, Any]]:
                 "process": str(row["process"]),
                 "proctype": str(row.get("proctype") or ""),
                 "port": int(row["port"]),
+                "start_with_all": row.get("start_with_all", True) is not False,
             }
             for row in rows
         ]

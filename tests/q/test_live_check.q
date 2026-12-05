@@ -123,7 +123,10 @@
     .qunit.assertThrows[.qetl.livecheck.bounds;2026.09.13;"livecheck: window is a timespan or (start;end) timestamps*";
         "a date is not a window"];
     .qunit.assertThrows[.qetl.livecheck.bounds;2026.09.14D00:00 2026.09.13D00:00;"livecheck: the window is empty*";
-        "nor a reversed one"]};
+        "nor a reversed one"];
+    / #3195: a span back from now that is not positive read nothing and passed
+    .qunit.assertThrows[.qetl.livecheck.bounds;0D;"livecheck: the window is empty - a timespan back from now must be positive*";"a zero span"];
+    .qunit.assertThrows[.qetl.livecheck.bounds;neg 0D01;"livecheck: the window is empty - a timespan back from now must be positive*";"a negative span"]};
 
 / --- an adapter whose output is not its input (raw) ----------------------
 / .
@@ -265,53 +268,53 @@
 
 .qt.qetl.livecheck.test_redaction_masks_the_credential_and_every_secret_setting:{[t]
     cred:"DRIVER=x;SERVER=h;UID=me;PWD=p@ss;Token=abc123";
-    got:.qetl.livecheck.redact["failed: ",cred," and again p@ss, abc123";cred];
+    got:.qetl.source.redact["failed: ",cred," and again p@ss, abc123";cred];
     .qunit.assertEquals[got;"failed: DRIVER=x;SERVER=h;UID=me;PWD=<redacted>;Token=<redacted> and again <redacted>, <redacted>";
         "the password and the token, wherever they appear - and nothing else"]};
 
 .qt.qetl.livecheck.test_redaction_masks_an_ipc_password:{[t]
-    .qunit.assertEquals[.qetl.livecheck.redact["access denied for h:5010:me:s3cret (s3cret)";"h:5010:me:s3cret"];
+    .qunit.assertEquals[.qetl.source.redact["access denied for h:5010:me:s3cret (s3cret)";"h:5010:me:s3cret"];
         "access denied for h:5010:me:<redacted> (<redacted>)";"host:port:user:password keeps its password last"]};
 
 / #2330: q accepts a password holding colons, and only the last colon-separated part was masked,
 / so the start of the password stayed in the message.
 .qt.qetl.livecheck.test_redaction_masks_an_ipc_password_that_holds_colons_whole:{[t]
     cred:"host:1234:svc:fake:colon:password";
-    got:.qetl.livecheck.redact["login rejected fake:colon:password for svc";cred];
+    got:.qetl.source.redact["login rejected fake:colon:password for svc";cred];
     .qunit.assertEquals[got;"login rejected <redacted> for svc";"every part of the password, and the user name stays"];
     .qunit.assertEquals[any {[got;w] 0<count got ss w}[got] each ("fake";"colon";"password");0b;"no piece of it is left"]};
 
 .qt.qetl.livecheck.test_an_odbc_string_holding_colons_is_not_read_as_an_ipc_credential:{[t]
     cred:"DRIVER=x;SERVER=tcp:db.example:1433;UID=me;PWD=p@ss";
-    .qunit.assertEquals[.qetl.livecheck.redact["cannot reach tcp:db.example:1433 as me (PWD=p@ss)";cred];
+    .qunit.assertEquals[.qetl.source.redact["cannot reach tcp:db.example:1433 as me (PWD=p@ss)";cred];
         "cannot reach tcp:db.example:1433 as me (PWD=<redacted>)";"the host and port stay - they are what makes the message actionable"]};
 
 / #1270: ssr reads [ ? * in its search string as a pattern, so a secret
 / carrying one never matched its own text and was left in the message.
 .qt.qetl.livecheck.test_redaction_masks_a_password_with_pattern_characters:{[t]
-    .qunit.assertEquals[.qetl.livecheck.redact["login failed: PWD=Xk[9]q!7;UID=me";"DRIVER=x;PWD=Xk[9]q!7"];
+    .qunit.assertEquals[.qetl.source.redact["login failed: PWD=Xk[9]q!7;UID=me";"DRIVER=x;PWD=Xk[9]q!7"];
         "login failed: PWD=<redacted>;UID=me";"[ ] are the password's own characters, not a character class"];
-    .qunit.assertEquals[.qetl.livecheck.redact["bad a?b";"PWD=a?b"];"bad <redacted>";"? is not any-character"];
-    .qunit.assertEquals[.qetl.livecheck.redact["bad c*d";"PWD=c*d"];"bad <redacted>";"* is not a wildcard"]};
+    .qunit.assertEquals[.qetl.source.redact["bad a?b";"PWD=a?b"];"bad <redacted>";"? is not any-character"];
+    .qunit.assertEquals[.qetl.source.redact["bad c*d";"PWD=c*d"];"bad <redacted>";"* is not a wildcard"]};
 
 .qt.qetl.livecheck.test_redaction_masks_an_ipc_password_with_pattern_characters:{[t]
-    .qunit.assertEquals[.qetl.livecheck.redact["access denied for db.example:5010:app:Xk[9]q";"db.example:5010:app:Xk[9]q"];
+    .qunit.assertEquals[.qetl.source.redact["access denied for db.example:5010:app:Xk[9]q";"db.example:5010:app:Xk[9]q"];
         "access denied for db.example:5010:app:<redacted>";"host:port:user:password, brackets and all"]};
 
 / #1270: an ODBC {}-quoted value is one value - ; inside it is data and }}
 / is an escaped }. Split on every ; it leaked the tail of the password.
 .qt.qetl.livecheck.test_redaction_masks_an_odbc_quoted_password_whole:{[t]
-    .qunit.assertEquals[.qetl.livecheck.redact["login failed for DRIVER=x;PWD={s3;cret};UID=me";"DRIVER=x;PWD={s3;cret};UID=me"];
+    .qunit.assertEquals[.qetl.source.redact["login failed for DRIVER=x;PWD={s3;cret};UID=me";"DRIVER=x;PWD={s3;cret};UID=me"];
         "login failed for DRIVER=x;PWD={<redacted>};UID=me";"the ; inside the braces is part of the password"];
-    .qunit.assertEquals[.qetl.livecheck.redact["login failed for PWD={a}}b;c} and a}b;c";"DRIVER=x;PWD={a}}b;c};UID=me"];
+    .qunit.assertEquals[.qetl.source.redact["login failed for PWD={a}}b;c} and a}b;c";"DRIVER=x;PWD={a}}b;c};UID=me"];
         "login failed for PWD={<redacted>} and <redacted>";"quoted as given, and as the driver reads it"]};
 
 .qt.qetl.livecheck.test_an_odbc_quoted_value_is_read_as_one_setting:{[t]
-    s:.qetl.livecheck.settings "DRIVER={ODBC Driver 18};PWD={s3;cr}}et};SSLMode = disable";
+    s:.qetl.source.cred_settings "DRIVER={ODBC Driver 18};PWD={s3;cr}}et};SSLMode = disable";
     .qunit.assertEquals[s;`driver`pwd`sslmode!("ODBC Driver 18";"s3;cr}et";"disable");"unquoted, }} read as }"]};
 
 .qt.qetl.livecheck.test_a_credential_with_no_secret_is_shown_whole:{[t]
-    .qunit.assertEquals[.qetl.livecheck.redact["local: /data/hdb does not exist";"/data/hdb"];
+    .qunit.assertEquals[.qetl.source.redact["local: /data/hdb does not exist";"/data/hdb"];
         "local: /data/hdb does not exist";"a path is what makes the message actionable"]};
 
 / #2334: sources.csv validation and the live check each kept a list of secret
@@ -321,5 +324,19 @@
     ks:.qetl.source.secret_keys,("accesskey";"key");
     inline:{.qetl.source.inline_secret[`odbc;"DRIVER=x;",upper[x],"=fake_s3cret"]} each ks;
     .qunit.assertEquals[inline;(count ks)#1b;"each key's value is a secret sources.csv refuses inline"];
-    masked:{s:upper[x],"=fake_s3cret"; .qetl.livecheck.redact["login failed: ",s;"DRIVER=x;",s]} each ks;
+    masked:{s:upper[x],"=fake_s3cret"; .qetl.source.redact["login failed: ",s;"DRIVER=x;",s]} each ks;
     .qunit.assertEquals[masked;{"login failed: ",upper[x],"=<redacted>"} each ks;"and each key's value is masked in a diagnostic"]};
+
+/ #3196: secret keys matched exactly, so a driver's own spelling of a secret -
+/ Auth_AccessToken, client_secret, PRIV_KEY_FILE_PWD - reached a diagnostic whole.
+.qt.qetl.livecheck.test_a_key_holding_a_secret_name_is_masked_whatever_its_spelling:{[t]
+    c:"Driver=x;Host=h;Auth_AccessToken=fake_t0ken;client_secret=fake_cs;PRIV_KEY_FILE_PWD=fake_pk";
+    .qunit.assertEquals[.qetl.source.redact["login failed: ",c;c];
+        "login failed: Driver=x;Host=h;Auth_AccessToken=<redacted>;client_secret=<redacted>;PRIV_KEY_FILE_PWD=<redacted>";
+        "each secret is masked, and the host is kept"]};
+
+/ #3196: sslmode=require encrypts but verifies no certificate; only verify-ca
+/ and verify-full do.
+.qt.qetl.livecheck.test_sslmode_require_is_refused_as_verification_off:{[t]
+    .qunit.assertEquals[.qetl.livecheck.tls_disabled "Driver=pg;Server=s;sslmode=require";"sslmode=require";"require does not verify"];
+    .qunit.assertEquals[.qetl.livecheck.tls_disabled "Driver=pg;Server=s;sslmode=verify-full";"";"verify-full does"]};

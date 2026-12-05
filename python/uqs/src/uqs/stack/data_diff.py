@@ -22,6 +22,7 @@ from pathlib import Path
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import runs
+from uqs.stack.env import with_interpreter
 from uqs.timerange import TimeRange
 
 #: The outcomes, in the order q decides them (.qetl.compare.outcomes).
@@ -160,7 +161,8 @@ def compare(
     filter that is not COLUMN OP VALUE, an empty window. An endpoint that
     cannot be reached is not a refusal: it is an outcome.
     """
-    q = q_interpreter()
+    env = with_interpreter(paths)
+    q = q_interpreter(env)
     if q is None:
         raise DiffNotRun("no q interpreter - set $QCMD, or put q on PATH; the comparison runs in q")
     with tempfile.TemporaryDirectory() as tmp:
@@ -178,6 +180,7 @@ def compare(
             result = subprocess.run(
                 [str(q), str(path), "-q"],
                 cwd=paths.repo_root,
+                env=env,
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,

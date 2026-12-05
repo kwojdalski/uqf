@@ -32,12 +32,17 @@
 / .
 / STOP AND RESUME. A stop (file exists, or the stop time has come) is taken
 / between batches and only where the next event is in a LATER microsecond than the
-/ last one sent, so a run never stops inside a tie. The result then names
+/ last one sent, so a run never stops inside a tie, and only where that event's own
+/ date is the partition it is filed in: a --from reads from the partition of its date,
+/ so a stop at a row filed the day before (a source_time just past midnight) would
+/ lose it, and one filed the day after would send that day's earlier rows twice
+/ (GH2-7). A stop asked for there is taken at the next such boundary. The result then names
 / `resume_from`, the first event not sent rounded down to the microsecond (the finest
 / a --from can say): running again with --from resume_from
 / sends exactly the rest, nothing twice and nothing missed. A connection lost in
 / a send fails the run with the same resume point, and that batch may have been
-/ stored (reported, because it may then be sent twice): an under-claim.
+/ stored (reported, because it may then be sent twice): an under-claim. A failure where
+/ no --from resumes exactly names no resume point, and says why.
 / .
 / Output on stdout: PLAN|json (plan), PROGRESS|json every so often, RESULT|json.
 / A refusal goes to stderr, exit 1.
@@ -240,14 +245,22 @@
 / A stop is taken only where the next event is later than the last one sent.
 .qrph.step:{[c;d;ek;tb;rw;s;e]
     boundary:.qrph.lastek<.qrph.floor_us ek s;
+    / a --from resumes exactly only from an event filed in the partition of its own date (GH2-7)
+    own:d=`date$ek s;
+    stoppable:boundary and own;
     why:"";
-    if[boundary and .z.p>.qrph.nextcheck; why:.qrph.stop_reason c; .qrph.nextcheck:.z.p+.qrph.check_ns];
+    if[stoppable and .z.p>.qrph.nextcheck; why:.qrph.stop_reason c; .qrph.nextcheck:.z.p+.qrph.check_ns];
     if[null .qrph.w0; .qrph.e0:ek s; .qrph.w0:.z.p; .qrph.firstek:ek s];
     due:$[0<c`speed; .qrph.w0+(`long$(ek[s]-.qrph.e0)%c`speed); .z.p];
-    if[(0=count why) and boundary and 0<c`speed; why:.qrph.wait[c;due]];
+    / paced either way; only a boundary that can be resumed from is waited out with an eye on a stop
+    if[(0=count why) and boundary and 0<c`speed; why:.qrph.wait[$[own; c; @[c;`stopfile`stopat;:;("";0Np)]];due]];
     if[count why; .qrph.halt:`stopped; .qrph.reason:why; .qrph.resume:.qrph.floor_us ek s; :()];
     if[0<c`speed; .qrph.maxlag|:0|.z.p-due];
-    if[not .qrph.send[c;d;tb s;rw s+til e-s]; .qrph.halt:`failed; .qrph.resume:.qrph.floor_us ek s; :()];
+    if[not .qrph.send[c;d;tb s;rw s+til e-s];
+        .qrph.halt:`failed;
+        $[own; .qrph.resume:.qrph.floor_us ek s;
+            .qrph.reason,:"; no --from resumes it exactly: the next event, ",string[ek s],", is filed in partition ",string d];
+        :()];
     .qrph.lastek:ek e-1;
     .qrph.batches+:1;
     if[.z.p>.qrph.nextprogress; .qrph.progress[c;ek e-1]];}

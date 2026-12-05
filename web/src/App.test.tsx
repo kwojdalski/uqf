@@ -251,6 +251,7 @@ it("sends no row limit below 1, and none per keystroke (#2017)", async () => {
       ? ok({
           tables: [{ name: "trades", description: "", columns: [] }],
           operators: ["eq"],
+          max_rows: 10000,
         })
       : ok({
           table: "trades",
@@ -283,4 +284,70 @@ it("sends no row limit below 1, and none per keystroke (#2017)", async () => {
   fireEvent.change(field, { target: { value: "20000" } });
   await new Promise((done) => setTimeout(done, 800));
   expect(limits()).toEqual([100, 500]);
+});
+it("bounds the row limit by the server's own max_rows, as /catalog serves it (#3186)", async () => {
+  // UQF_FRONTEND_MAX_ROWS is configurable: a server set to 50000 takes
+  // 20000, which a copy of the default 10000 here used to refuse.
+  const fetcher = mockApi((path, options) =>
+    path === "/catalog"
+      ? ok({
+          tables: [{ name: "trades", description: "", columns: [] }],
+          operators: ["eq"],
+          max_rows: 50000,
+        })
+      : ok({
+          table: "trades",
+          tier: "rdb",
+          row_count: 0,
+          truncated: false,
+          rows: [],
+          poll_seconds: 10,
+          limit: JSON.parse(options.body as string).limit,
+        }),
+  );
+  const limits = () =>
+    fetcher.mock.calls
+      .filter(([path]) => path === "/query")
+      .map(([, options]) => JSON.parse(options.body as string).limit);
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: /Desk/ }));
+  await waitFor(() => expect(limits()).toEqual([100]));
+  const field = screen.getByLabelText("Row limit");
+  expect(field).toHaveAttribute("max", "50000");
+  fireEvent.change(field, { target: { value: "20000" } });
+  await waitFor(() => expect(limits()).toEqual([100, 20000]));
+  fireEvent.change(field, { target: { value: "50001" } });
+  await new Promise((done) => setTimeout(done, 600));
+  expect(limits()).toEqual([100, 20000]);
+  expect(field).toHaveAttribute("aria-invalid", "true");
+});
+it("says a blank slice is the unsliced rows only, not the whole dataset (#3186)", () => {
+  // the server's coverage read matches "" against the rows with no slice:
+  // a sliced dataset's rows are not in it
+  mockApi(() => ok({}));
+  render(<App />);
+  expect(
+    screen.getByLabelText("Slice (blank = unsliced rows only)"),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/whole dataset/)).not.toBeInTheDocument();
+});
+it("shows the server's own refusal when no status directory is configured (#3186)", async () => {
+  // /ops/backfill answers 422 then, never a body with no source, so the
+  // view's words are the server's, naming the variable to set
+  mockApi(() => ({
+    ok: false,
+    status: 422,
+    json: async () => ({
+      error: "ValidationFailed",
+      detail:
+        "backfill status needs UQF_FRONTEND_STACK_ROOT set to the stack whose workers write the status files",
+      transient: false,
+    }),
+  }));
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: /Backfills/ }));
+  expect(
+    await screen.findByText(/backfill status needs UQF_FRONTEND_STACK_ROOT/),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/No status directory configured/)).toBeNull();
 });

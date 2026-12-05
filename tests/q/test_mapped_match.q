@@ -195,8 +195,8 @@
 .qt.qetl.mapped.match.test_the_order_is_read_from_the_declared_sort_and_a_table_without_one_is_refused:{[t]
     .qunit.assertEquals[.qetl.mapped.market_order[];exec column from .qetl.plant.sort_rules where table=`market_data;"market_data's order is its declared sort"];
     .qunit.assertEquals[.qetl.mapped.market_order[];`sym`source`source_time;"unchanged from before it was read from the declaration"];
-    .qunit.assertThrows[{.qetl.mapped.order_of `no_such_table_declared};"mapped: no_such_table_declared declares no sort order*";"a table with no declared sort has no order"];
-    .qunit.assertThrows[{.qetl.mapped.order_of enlist `sym};"mapped: an order is two or more distinct columns*";"an order needs an equality key and an as-of column"]}
+    .qunit.assertThrows[{.qetl.mapped.order_of `no_such_table_declared};::;"mapped: no_such_table_declared declares no sort order*";"a table with no declared sort has no order"];
+    .qunit.assertThrows[{.qetl.mapped.order_of enlist `sym};::;"mapped: an order is two or more distinct columns*";"an order needs an equality key and an as-of column"]}
 
 / --- a match is refused by name unless it names an equality key or a declared condition -------------------
 

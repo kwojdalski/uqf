@@ -348,6 +348,7 @@ qetl.job,procname_of,function,2,name decl
 qetl.job,refuse_name,function,2,who name
 qetl.job,stream,dict,,
 qetl.job.bounded,batching,dict,,
+qetl.job.bounded,bound_from_flag,function,2,flag text
 qetl.job.bounded,checkpoint,function,2,worker cursor
 qetl.job.bounded,cleanup,function,1,worker
 qetl.job.bounded,connect_error,function,2,source e
@@ -742,6 +743,7 @@ qetl.kafka.diag,readiness,function,1,facts
 qetl.kafka.diag,report,function,2,code reason
 qetl.kafka.diag,report_topic,function,3,code reason topic
 qetl.kafka.diag,take_delivered,function,1,
+qetl.kafka.diag,topic_chars,value,,
 qetl.kafka.topic,claims,function,1,
 qetl.kafka.topic,def,function,1,topic
 qetl.kafka.topic,define,function,2,topic decl
@@ -753,7 +755,6 @@ qetl.kafka.topic,payload_schema,function,1,out
 qetl.kafka.topic,refine,function,2,out schema
 qetl.kafka.topic,registry,dict,,
 qetl.livecheck,check,function,2,source window
-qetl.livecheck,redact,function,2,text cred
 qetl.livecheck,tls_off,dict,,
 qetl.load,add_vendored,function,1,files
 qetl.load,after,dict,,
@@ -1382,6 +1383,7 @@ qetl.source,inline_secret,function,2,tr setting
 qetl.source,input_names,function,1,source
 qetl.source,ipc,function,4,h f range_from range_to
 qetl.source,ipc_call,function,3,h f args
+qetl.source,is_secret_key,function,1,k
 qetl.source,live_contracts,function,1,source
 qetl.source,live_required,function,1,
 qetl.source,load_settings,function,2,path path_vars
@@ -1402,6 +1404,7 @@ qetl.source,preflight,function,1,source
 qetl.source,primary,function,2,source fetched
 qetl.source,read_margin,function,1,source
 qetl.source,read_settings,function,1,path
+qetl.source,redact,function,2,text cred
 qetl.source,reference_lookback,function,3,source max_age horizon_lookback
 qetl.source,reference_read,function,1,source
 qetl.source,refuse_fixture,function,2,who source
@@ -1544,6 +1547,7 @@ qetl.variant,run,function,6,h targets read_from skew names max_age
 qetl.variant,slice,function,1,books
 qetl.venue,closed,dict,,
 qetl.venue,in_market,function,2,market venues
+qetl.venue,ladder_declared,function,2,markets sources
 qetl.venue,ladder_kinds,value,,
 qetl.venue,ladder_markets,dict,,
 qetl.venue,ladder_of,function,2,markets sources
@@ -2304,6 +2308,9 @@ qpipe.job.dropcopy_decoder,publish,value,,
 qpipe.job.dropcopy_decoder,topics,function,1,
 qpipe.job.dropcopy_file_feed,clock,value,,
 qpipe.job.dropcopy_file_feed,envelope,function,3,lines first_offset at
+qpipe.job.dropcopy_file_feed,head,value,,
+qpipe.job.dropcopy_file_feed,head_bytes,value,,
+qpipe.job.dropcopy_file_feed,line_end,function,2,path size
 qpipe.job.dropcopy_file_feed,now,function,1,
 qpipe.job.dropcopy_file_feed,offset,value,,
 qpipe.job.dropcopy_file_feed,on_start,function,1,
@@ -3331,6 +3338,7 @@ qpipe.source.hdb_dropcopy_message,query,function,3,h range_from range_to
 qpipe.source.hdb_dropcopy_message,row_key,value,,
 qpipe.source.hdb_dropcopy_message,source_name,value,,
 qpipe.source.hdb_dropcopy_message,time_column,value,,
+qpipe.source.hdb_dropcopy_message,topics,function,1,
 qpipe.source.hdb_dropcopy_message,types,value,,
 qpipe.source.hdb_dropcopy_message,tz,value,,
 qpipe.source.hdb_ended_orders,columns,value,,

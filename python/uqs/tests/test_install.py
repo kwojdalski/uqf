@@ -103,6 +103,17 @@ def test_plan_refuses_two_sidecar_files_with_one_name(sidecar: Path, repo: Path)
     assert "same filename" in items[1].reason
 
 
+def test_plan_refuses_two_sidecar_files_declaring_one_job(sidecar: Path, repo: Path) -> None:
+    """Two files, one job name: both planned new left a tree that will not
+    load. The second is skipped, naming the first (#3173)."""
+    (sidecar / "more").mkdir()
+    (sidecar / "more" / "acme_spread_two.q").write_text(STREAM)
+    items = _by_name(install.plan(sidecar, repo))
+    assert items["acme_spread.q"].status is Status.NEW
+    assert items["acme_spread_two.q"].status is Status.SKIPPED
+    assert items["acme_spread_two.q"].reason == "`acme_spread is also declared by acme_spread.q"
+
+
 def test_copy_then_same_then_conflict(sidecar: Path, repo: Path) -> None:
     item = _by_name(install.plan(sidecar, repo))["acme_spread.q"]
     install.install(item, Mode.COPY)

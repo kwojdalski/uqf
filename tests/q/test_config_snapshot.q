@@ -190,3 +190,17 @@
     .qunit.assertEquals[s`field;`snapshot_id`kind`digest`created_at`actor`reason`b`a`rates;"the record's fields, then the content's keys in order"];
     f:exec field!text from s;
     .qunit.assertEquals[(f`snapshot_id;f`actor;f`reason;f`b);("markout_a";"alice";"why not";enlist "2");"as text"]};
+
+/ #3196: an unreadable store fell back to its .bak, which lacks the latest
+/ snapshot - and the next record wrote that loss over the file for good. The
+/ store is read from its newest generation only, and refused when unreadable.
+.qt.qetl.snapshot.test_an_unreadable_store_is_refused_not_read_from_its_bak:{[t]
+    c:.qt.qetl.snapshot.content[];
+    .qetl.snapshot.record[`markout;c;"first"];
+    .qetl.snapshot.record[`markout;@[c;`b;:;3];"second"];
+    p:.qetl.snapshot.path[];
+    (hsym `$p) 1: 0x00010203;
+    `.qetl.snapshot.verified set `symbol$();
+    .qunit.assertThrows[.qetl.snapshot.record[`markout;@[c;`b;:;4];];"third";"etl_config_snapshots: unreadable, and its .bak is not used*";"a writer does not build on the previous generation"];
+    .qunit.assertThrows[.qetl.snapshot.reload;::;"etl_config_snapshots: unreadable, and its .bak is not used*";"nor does a reader"];
+    .qunit.assertEquals[exec snapshot_id from get hsym `$p,".bak";(`$()),.qetl.snapshot.id_of[`markout;c];"the .bak is left as it was, for the operator"]};

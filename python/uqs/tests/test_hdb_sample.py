@@ -163,7 +163,7 @@ def test_a_day_without_the_table_gets_an_empty_one_and_a_day_without_a_partition
 ):
     src, dst, q = hdbs
     doc = _sample(tmp_path, src, dst, days=(D19, D20, D21), apply=True)
-    status = {(r["day"], r["tbl"]): r["status"] for r in doc["partitions"]}
+    status = {(r["partition"], r["table"]): r["status"] for r in doc["partitions"]}
     assert status[("2026.11.20", "trade")] == "fill"
     assert status[("2026.11.21", "quote")] == status[("2026.11.21", "trade")] == "none"
     assert not (dst / "2026.11.21").exists()

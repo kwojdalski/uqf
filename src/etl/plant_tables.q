@@ -331,7 +331,7 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / not a rate of 0). A book with no order in the last hour has no row.
 .qetl.plant.order_quality:([]time:`timestamp$(); book:`g#`symbol$(); window:`timespan$(); as_of:`timestamp$(); n_orders:`long$(); n_filled:`long$(); n_rejected:`long$(); fill_ratio:`float$(); reject_ratio:`float$())
 
-/ fx_orders_feed's output: order flow, most of which never becomes a fill.
+/ fx_orders_feed's output: order flow, one row per order in its final status, half of which never becomes a fill.
 / Wider than `trades` because a position keyed on more than sym needs the
 / dimensions to arrive with the order. The executions normalizer keeps the
 / filled ones, by order_status.

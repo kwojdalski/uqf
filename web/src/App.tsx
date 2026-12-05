@@ -6,7 +6,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { mutate, type Row, writeToken } from "./api/client";
+import { mutate, type Row } from "./api/client";
 import type {
   BackfillStarted,
   BackfillBody,
@@ -16,8 +16,6 @@ import type {
   LifecycleBody,
   ProcessConfigBody,
   ProcessConfigResult,
-  WorkerConfigBody,
-  WorkerConfigResult,
 } from "./api/control";
 import type { Health } from "./api/health";
 import type { Backfill, OpsData } from "./api/ops";
@@ -41,6 +39,7 @@ import { FleetConnections, TunnelPanel } from "./TunnelPanel";
 import { TargetLabel, WorkspaceSelector } from "./WorkspaceSelector";
 import { useWorkspaceTarget } from "./workspace";
 import { useResource } from "./useResource";
+import { WriteTokenField } from "./WriteToken";
 import { ActivityView } from "./ActivityView";
 import {
   CapabilitiesProvider,
@@ -288,6 +287,9 @@ function ResourceStatus<T>({
                 : "Request failed"}
           </strong>
           <p>{resource.error.message}</p>
+          {resource.error.error === "WriteTokenRequired" && (
+            <p>Enter the write token in the Services view, then refresh.</p>
+          )}
           {resource.error.transient && !resource.paused && (
             <p>Retrying automatically.</p>
           )}
@@ -324,7 +326,9 @@ function RangeFields({
       {(
         [
           ["dataset", "Dataset"],
-          ["slice", "Slice (blank = whole dataset)"],
+          // Blank is the sentinel for the rows with no slice - not "every
+          // slice": a sliced dataset's rows do not match it (#3186, #185).
+          ["slice", "Slice (blank = unsliced rows only)"],
           ["source_version", "Source version"],
           ["range_from", "From (inclusive, timezone required)"],
           ["range_to", "To (exclusive, timezone required)"],
@@ -461,12 +465,10 @@ function BackfillView() {
           <Summary values={resource.data.summary} />
           <section className="panel">
             <h2>Worker runs</h2>
-            {!resource.data.source ? (
-              <p className="notice pending">
-                No status directory configured. Set UQF_FRONTEND_STACK_ROOT on
-                the API.
-              </p>
-            ) : (
+            {/* With no stack root the server refuses the read (422, naming
+                UQF_FRONTEND_STACK_ROOT) and ResourceStatus shows its words:
+                an answer always names the directory it read (#3186). */}
+            {resource.data.source && (
               <p className="note">Source: {resource.data.source}</p>
             )}
             <p className="note">
@@ -504,15 +506,19 @@ function BackfillView() {
     </>
   );
 }
-/** The Desk's row limit bounds, as its field declares them. */
-const MAX_ROW_LIMIT = 10000;
 /** How long the Row limit field must stay unchanged before it re-queries. */
 const LIMIT_SETTLE_MS = 400;
-/** The row limit `text` asks for, or null when it is not one to send. */
-function rowLimit(text: string): number | null {
+/** The row limit `text` asks for, or null when it is not one to send: a
+ *  whole number from 1 to `maxRows`, the server's own cap as /catalog serves
+ *  it (UQF_FRONTEND_MAX_ROWS) - never a copy of it here (#3186). Until the
+ *  catalog says, only the lower bound holds: the server cuts at its cap and
+ *  says so. */
+function rowLimit(text: string, maxRows?: number): number | null {
   if (!/^\s*\d+\s*$/.test(text)) return null;
   const value = Number(text);
-  return value >= 1 && value <= MAX_ROW_LIMIT ? value : null;
+  return value >= 1 && (maxRows === undefined || value <= maxRows)
+    ? value
+    : null;
 }
 function DeskView() {
   const catalog = useResource<Catalog>("/catalog", undefined, false);
@@ -524,7 +530,8 @@ function DeskView() {
   // not 0 while the field is cleared, not 5, 50 and 500 on the way to 5000
   // (#2017).
   const [limitText, setLimitText] = useState("100");
-  const typedLimit = rowLimit(limitText);
+  const maxRows = catalog.data?.max_rows;
+  const typedLimit = rowLimit(limitText, maxRows);
   useEffect(() => {
     if (typedLimit === null) return;
     const timer = setTimeout(() => setLimit(typedLimit), LIMIT_SETTLE_MS);
@@ -570,7 +577,7 @@ function DeskView() {
     try {
       if (typedLimit === null)
         throw new Error(
-          `The row limit must be a whole number from 1 to ${MAX_ROW_LIMIT}.`,
+          `The row limit must be a whole number from 1 to ${maxRows}.`,
         );
       const limit = typedLimit;
       setLimit(limit);
@@ -728,7 +735,7 @@ function DeskView() {
                     data-activity="desk.limit"
                     type="number"
                     min="1"
-                    max={MAX_ROW_LIMIT}
+                    max={maxRows}
                     required
                     value={limitText}
                     aria-invalid={typedLimit === null}
@@ -946,6 +953,16 @@ function ServicesView() {
             Listed from the file and this machine&apos;s deploy history - no
             server is contacted.
           </p>
+          {/* Browsing, tunnels and a target workspace reach the target over
+              ssh, which needs the token for a read too - in inspection mode
+              and without control:write as well, where the Control view
+              offers no field (#3186). */}
+          {data.writes_enabled && data.targets.length > 0 && (
+            <WriteTokenField
+              activity="services.token"
+              purpose="sent with every read and change that reaches a target over ssh"
+            />
+          )}
           {data.targets.length > 0 &&
             (data.writes_enabled ? (
               <div className="actions" aria-label="Browse files">
@@ -1152,7 +1169,12 @@ function ProcessPicker({
         <span className="muted">
           {" "}
           {count} selected
-          {mode === "all" ? " (torq.sh “all”: startwithall=1)" : ""}
+          {/* `uqs stop all` stops every process of the stack that is up,
+              manual ones too (#3033); start and restart take startwithall=1
+              only - so "selected" is what a start takes (#3186). */}
+          {mode === "all"
+            ? " to start (startwithall=1); stop takes every running process"
+            : ""}
         </span>
       </legend>
       <div className="picker-quick">
@@ -1265,7 +1287,7 @@ function ProcessPicker({
                     {!p.start_with_all && (
                       <span
                         className="muted"
-                        title="startwithall=0: not part of “all”"
+                        title="startwithall=0: not started by “all”, but stopped by it when running"
                       >
                         manual
                       </span>
@@ -1287,37 +1309,10 @@ function ProcessPicker({
  * off - discovering that by pressing "Stop all" and reading a 403 would mean
  * having already tried to stop the fleet.
  */
-/**
- * What setting a worker-config key achieved, in words. An override is not the
- * top layer: an environment variable outranks it, and the response used to
- * read as a success even then (#634). "Saved" is said only when the override
- * is what the process now reads.
- */
-export function workerConfigOutcome(r: WorkerConfigResult): string {
-  if (r.shadowed) {
-    return (
-      `Not in effect: ${r.key} was set, but ${r.env_var} in the environment wins ` +
-      `(${r.env_var}=${r.effective_value ?? ""}). The override applies only once that variable is unset.`
-    );
-  }
-  if (r.saved) {
-    return `Saved: ${r.key} = ${r.value}, and the process now reads it.`;
-  }
-  return (
-    `Set ${r.key}, but the process reports its value from ` +
-    `${r.effective_layer ?? "an answer this page does not recognise"}, not the override.`
-  );
-}
-
 /** Lifecycle actions that take something down: each asks to be confirmed,
  *  and the server refuses one sent without `confirmed: true`
  *  (models.CONFIRMED_LIFECYCLE, #2244). */
 const DESTRUCTIVE = new Set(["stop", "restart"]);
-
-/** The outcome a worker-config response supports (#634): set is not in effect. */
-function workerConfigSettled(r: WorkerConfigResult) {
-  return r.saved ? "succeeded" : r.shadowed ? "failed" : "unknown";
-}
 
 function ControlView() {
   const access = useCapabilities();
@@ -1362,14 +1357,12 @@ function ControlView() {
     : null;
   const procs = selectorFor(mode, picked);
   const [cfg, setCfg] = useState({ process: "", field: "", value: "" });
-  const [wcfg, setWcfg] = useState<WorkerConfigBody>({ key: "", value: "" });
   const [bf, setBf] = useState<BackfillBody>({
     worker: "",
     source_version: "",
     range_from: "",
     range_to: "",
   });
-  const [token, setToken] = useState(writeToken.get());
 
   function lifecycle(
     action: string,
@@ -1496,23 +1489,10 @@ function ControlView() {
       {result && <pre className="result">{result}</pre>}
 
       <div className="panel">
-        <label>
-          Write token
-          <input
-            data-activity="control.token"
-            type="password"
-            autoComplete="off"
-            value={token}
-            onChange={(e) => {
-              setToken(e.target.value);
-              writeToken.set(e.target.value);
-            }}
-          />
-        </label>
-        <p className="sidebar-note">
-          The server&rsquo;s <code>UQF_FRONTEND_WRITE_TOKEN</code>, sent with
-          every action below. Kept in this tab only.
-        </p>
+        <WriteTokenField
+          activity="control.token"
+          purpose="sent with every action below"
+        />
       </div>
 
       <form
@@ -1580,8 +1560,10 @@ function ControlView() {
             }}
           >
             <p>
-              {confirming} <code>{held.procs}</code>? Running processes will go
-              down.
+              {confirming} <code>{held.procs}</code>?{" "}
+              {confirming === "stop" && held.procs === "all"
+                ? "Every running process of the stack will go down, startwithall=0 ones too."
+                : "Running processes will go down."}
             </p>
             <button
               type="button"
@@ -1695,64 +1677,6 @@ function ControlView() {
         className="panel"
         onSubmit={(e) => {
           e.preventDefault();
-          run("worker-config", async () => {
-            const r = await tracked(
-              "submit",
-              "worker.config",
-              {
-                subject: wcfg.key,
-                trigger: triggerOf(),
-                detail: { key: wcfg.key },
-              },
-              (correlation) =>
-                mutate<WorkerConfigResult>(
-                  "/control/worker/config",
-                  wcfg,
-                  "PUT",
-                  correlation,
-                ),
-              workerConfigSettled,
-            );
-            return `${workerConfigOutcome(r)}\n\n${r.note}`;
-          });
-        }}
-      >
-        <h2>Worker config (live process)</h2>
-        <div className="fields">
-          <label>
-            Key
-            <input
-              data-activity="control.worker.key"
-              required
-              value={wcfg.key}
-              onChange={(e) => setWcfg({ ...wcfg, key: e.target.value })}
-            />
-          </label>
-          <label>
-            Value
-            <input
-              data-activity="control.worker.value"
-              value={wcfg.value}
-              onChange={(e) => setWcfg({ ...wcfg, value: e.target.value })}
-            />
-          </label>
-        </div>
-        <div className="form-footer">
-          <span>In memory only — lost when the process restarts.</span>
-          <button
-            className="primary"
-            data-activity="control.worker.set"
-            disabled={busy !== ""}
-          >
-            Set override
-          </button>
-        </div>
-      </form>
-
-      <form
-        className="panel"
-        onSubmit={(e) => {
-          e.preventDefault();
           run("backfill", async () => {
             const r = await tracked(
               "submit",
@@ -1846,9 +1770,11 @@ function Workspace() {
         ? "Connected"
         : health.data?.gateway === "unreachable"
           ? "Unreachable"
-          : health.data?.gateway === "wrong_process"
-            ? "Wrong process"
-            : "Connecting";
+          : health.data?.gateway === "refused"
+            ? "Refused"
+            : health.data?.gateway === "wrong_process"
+              ? "Wrong process"
+              : "Connecting";
   return (
     <div className="app">
       <header>

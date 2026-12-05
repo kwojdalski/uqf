@@ -188,7 +188,10 @@ which shows the same plan and asks once. `--yes` skips the question.
 operation again to resume it. `--undo JOURNAL` puts back the journalled `.d` or
 attribute, or renames the column back, and is a preview until you add `--apply`.
 A completed cast is undone by a cast back, which is exact only for a lossless
-cast.
+cast. A cast keeps the column's compression and attribute, and its plan refuses
+a cast whose values would no longer satisfy the attribute. `data check --apply`
+journals its fill the same way: undoing it removes the empty tables it wrote,
+each only while it is still empty. A journal undoes only the HDB it names.
 
 An applied run holds the HDB exclusively ([who waits for
 whom](#who-waits-for-whom)), on the host where it writes. While one run is
@@ -451,12 +454,15 @@ base port takes it.
 
 `--stop-file FILE` and `--stop-at TIME` end the run cleanly between batches,
 never inside a tie, and print the command to resume it: `--from` is the first
-event not sent, so the rest is sent exactly once. A lost connection ends the run
-the same way, but the batch in flight may have been stored and is then sent
-again. Order is exact within a date partition and partition order across them: a
-row belongs to the partition of its plant `time`, and a `source_time` just
-across midnight is not moved. It replays recorded data as it is: it adds no
-gaps, bursts or crossed books.
+event not sent, so the rest is sent exactly once. A stop waits for an event
+whose own date is the partition it is filed in, since `--from` reads from the
+partition of its date: a row filed just across midnight is sent before the run
+stops. A lost connection ends the run the same way, but the batch in flight may
+have been stored and is then sent again; a connection lost at a row filed across
+midnight names no resume point. Order is exact within a date partition and
+partition order across them: a row belongs to the partition of its plant `time`,
+and a `source_time` just across midnight is not moved. It replays recorded data
+as it is: it adds no gaps, bursts or crossed books.
 
 ## Checking a dataset's producers
 

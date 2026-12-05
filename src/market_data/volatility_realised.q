@@ -144,11 +144,12 @@
 / the noise puts in it, estimated from the one-lag realised variance. Formula: sqrt( (1/K) sum_{i=K..n}
 / (Y_i-Y_(i-K))^2 - (nbar/n) sum r_i^2 ), nbar = (n-K+1)/K, Y the log price (ZMA 2005).
 / @param w a window with time and mid
-/ @param p step, start, end and k (the slow scale in returns, 5)
+/ @param p step, start, end and k (the slow scale in returns, 5; at least 2 - at k=1 the slow scale is the fast one, and
+/   the noise correction cancels the whole variance, so it was 0 whatever the path, #3200)
 / @return one float, null with fewer than k returns
-/ @throws error when k is below 1 ("vol_tsrv: param k ...")
+/ @throws error when k is below 2 ("vol_tsrv: param k ...")
 / @eg .qf.mkt.vol_tsrv[([] time:2026.09.17D10:00:00+1000000000*til 4;mid:100f*exp 0 0.01 0.03 0.02);enlist[`k]!enlist 2]  -> 0.01732051
-.qf.mkt.vol_tsrv:{[w;p] .qf.mkt.vol_on_returns[`tsrv;w;p;`calendar;{[q] .qf.util.param_at_least[`vol;`tsrv;q;`k;1]};{[r;q]
+.qf.mkt.vol_tsrv:{[w;p] .qf.mkt.vol_on_returns[`tsrv;w;p;`calendar;{[q] .qf.util.param_at_least[`vol;`tsrv;q;`k;2]};{[r;q]
     n:count r;
     k:`long$q`k;
     if[n<k; :0n];

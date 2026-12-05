@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from fastapi.testclient import TestClient
 
 from uqf_frontend import health, ops
@@ -143,3 +145,49 @@ def test_endpoint_reports_a_missing_file_rather_than_crashing(tmp_path):
         )
     )
     assert c.get("/ops/processes").status_code == 422
+
+
+# --- a hung process costs the slowest probe, not the sum (#3185) ------------
+
+HANG = 0.4
+
+
+class _HungFleet(FakeFleet):
+    """Every probe takes HANG seconds and fails, as a hung process does."""
+
+    def probe(self, host, port, program, *args):
+        time.sleep(HANG)
+        return super().probe(host, port, program, *args)
+
+
+def test_fleet_health_probes_every_process_at_once():
+    """One probe after another took the SUM of the timeouts: two hung
+    processes at the 30 s default outlasted the browser's 45 s wait, and the
+    view failed over the processes it exists to name (#3185)."""
+    procs = [declared(f"p{i}", 7000 + i) for i in range(4)]
+    started = time.monotonic()
+    got = health.check(_HungFleet(), procs)
+    elapsed = time.monotonic() - started
+    assert [h.process for h in got] == ["p0", "p1", "p2", "p3"], "in declared order"
+    assert not any(h.up for h in got)
+    assert elapsed < 2 * HANG, f"{elapsed:.2f}s for 4 probes of {HANG}s each"
+
+
+def test_the_usage_fan_out_asks_every_process_at_once(monkeypatch):
+    from uqf_frontend import fleet as fleet_mod
+    from uqf_frontend import gateway
+    from uqf_frontend.stack import Process
+
+    def hung(self, program, *args):
+        time.sleep(HANG)
+        raise gateway.QueryTimedOut("timeout")
+
+    monkeypatch.setattr(gateway.KolaGateway, "call", hung)
+    procs = tuple(Process(f"p{i}", "127.0.0.1", 1) for i in range(4))
+    kola = fleet_mod.KolaFleet(Settings(processes=procs))
+    started = time.monotonic()
+    got = kola.per_process("x")
+    elapsed = time.monotonic() - started
+    assert [r.process for r in got] == ["p0", "p1", "p2", "p3"]
+    assert all(not r.ok and "timeout" in (r.error or "") for r in got)
+    assert elapsed < 2 * HANG, f"{elapsed:.2f}s for 4 processes of {HANG}s each"

@@ -154,3 +154,23 @@
     bare_open_tape:([] time:enlist 2026.09.18D00:00:30.000000000; sym:enlist `EURUSD);
     .qunit.assertEquals[.qf.exec.bench_next_open[judged;`book`trades!(open_book;bare_open_tape);enlist[`source]!enlist `mid];enlist 1.102;"next_open from the book, a bare tape left alone"];
     .qunit.assertThrows[{[a] .qf.exec.bench_next_open[a 0;`book`trades!(a 1;a 2);enlist[`source]!enlist `mid]};(judged;bare_book;open_tape);"bench_next_open: m.book is missing required column(s) mid";"source mid reads the book"]};
+
+.qt.qf.exec.benchmarks_market.test_the_session_vwap_reads_the_prints_every_vwap_reads:{[t]
+    / #3200: the hindsight session VWAP counted a -1e6 correction print (1.1*1e6 + 1.2*1e6 - 1.3*1e6) / 1e6 = 1.0, below
+    / every price on the tape, where the causal one, the interval VWAP and the bucket VWAP skip it: 1.15 each
+    tape:([] time:2026.09.17D10:00:10.000000000 2026.09.17D10:00:20.000000000 2026.09.17D10:00:30.000000000; sym:3#`EURUSD; venue:3#`a; price:1.10 1.20 1.30; size:1e6 1e6 -1e6; side:1 1 1);
+    judged:([] time:enlist 2026.09.17D10:01:00.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.15; size:enlist 1e6; side:enlist 1);
+    m:enlist[`trades]!enlist tape;
+    .qt.support.assertApprox[.qf.exec.bench_session_vwap[judged;m;::];enlist 1.15;1e-12;"hindsight: a print with no positive size is no print"];
+    .qt.support.assertApprox[.qf.exec.bench_session_vwap[judged;m;enlist[`causal]!enlist 1b];enlist 1.15;1e-12;"causal: the same rule"];
+    .qunit.assertTrue[null first .qf.exec.bench_session_vwap[judged;enlist[`trades]!enlist update size:0f from tape;::];"no positive size at all: no VWAP"]};
+
+.qt.qf.exec.benchmarks_market.test_next_open_of_a_friday_trade_is_the_next_session_that_traded:{[t]
+    / #3200: a session rolling at 17:00 - Friday's 10:00 trade belongs to the session ending Friday 17:00, and the next
+    / one (labelled Saturday) has no print; the first print after is Sunday 17:00:30, at the open of Monday's session
+    judged:([] time:enlist 2026.09.18D10:00:01.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1002; size:enlist 1e6; side:enlist 1);
+    tape:([] time:2026.09.20D17:00:30.000000000 2026.09.21D00:00:10.000000000; sym:2#`EURUSD; price:1.1010 1.1020);
+    m:enlist[`trades]!enlist tape;
+    .qunit.assertEquals[.qf.exec.bench_next_open[judged;m;enlist[`session_start]!enlist 0D17:00];enlist 1.101;"Monday's open, the weekend passed over"];
+    / a session that traded but opened late is still not an open: the first print after is that session's, 17 hours in
+    .qunit.assertTrue[null first .qf.exec.bench_next_open[judged;m;::];"midnight sessions: Sunday's traded at 17:00, no open"]};
