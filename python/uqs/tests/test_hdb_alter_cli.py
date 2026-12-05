@@ -153,7 +153,15 @@ def test_check_table_apply_adds_the_empty_table_only_where_missing(world):
     after = digest(hdb)
     assert {k: after[k] for k in before} == before, "partitions with rows, other and sym unchanged"
     added = sorted(set(after) - set(before))
-    assert added and all("/2026.01.01/pb/" in a or "/2026.01.02/pb/" in a for a in added)
+    # the fill's journal, beside the HDB as every alter journal is (#3190), and nothing else
+    journal = d["result"]["journal"]
+    assert journal == d["plan"]["journal"], "the journal the plan named is the one written"
+    assert journal.startswith(str(hdb.resolve()) + ".uqf-alter/")
+    assert json.loads(Path(journal).read_text())["status"] == "completed"
+    beside = f"{hdb.name}.uqf-alter/{Path(journal).name}"  # digest keys hdb as given, unresolved
+    tables = [a for a in added if not a.endswith(beside)]
+    assert len(tables) == len(added) - 1, "the journal is among the files written"
+    assert tables and all("/2026.01.01/pb/" in a or "/2026.01.02/pb/" in a for a in tables)
     template = (hdb / "2026.01.05" / "pb" / ".d").read_bytes()
     for day in ("2026.01.01", "2026.01.02"):
         assert (hdb / day / "pb" / ".d").read_bytes() == template, "the template's column order"
