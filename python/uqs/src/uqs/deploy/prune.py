@@ -53,6 +53,9 @@ RUNTIMES_ROOT = "shared/runtimes"
 #: A runtime, as prune names it: its component, then the sha256 of the
 #: archive it came from.
 RUNTIME_ID = re.compile(rf"({'|'.join(COMPONENTS)})/[0-9a-f]{{64}}")
+#: What an install that never finished left (runtime_install's `.<sha>.partial`):
+#: installs run only under the lock prune holds, so none is in progress.
+PARTIAL_ID = re.compile(rf"({'|'.join(COMPONENTS)})/\.[0-9a-f]{{64}}\.partial")
 
 #: Every release under argv[1], with `current` (argv[2]) resolved, and the
 #: runtimes under argv[3]'s component directories (argv[4:]): one JSON object.
@@ -208,7 +211,7 @@ def _runtimes(found: list[str], left: list[dict]) -> dict:
     for name in found:
         if name in users:
             kept.append({"runtime": name, "why": f"named by {', '.join(users[name])}"})
-        elif RUNTIME_ID.fullmatch(name):
+        elif RUNTIME_ID.fullmatch(name) or PARTIAL_ID.fullmatch(name):
             removed.append(name)
         else:
             kept.append({"runtime": name, "why": "not named like a runtime, so never removed"})

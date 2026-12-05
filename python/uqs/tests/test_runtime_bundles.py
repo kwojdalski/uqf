@@ -21,6 +21,7 @@ from uqs import paths as stack_paths
 from uqs.cli.config import runtime_prepare
 from uqs.cli.job.regenerate import _DERIVED
 from uqs.deploy import build as release_build
+from uqs.deploy import build_checks
 from uqs.model import runtime_members
 from uqs.paths import CATALOG_FILE, SOURCE_DIR, STREAM_DIR, TABLES_FILE, WORKER_DIR, UqsError
 from uqs.runtimes import RUNTIMES
@@ -301,7 +302,7 @@ def test_prepare_and_build_resolve_the_same_composition(repo: Path, tmp_path: Pa
     make_bundle(tmp_path / "mw", "mw")
     declare(repo, {"crypto": ["../pb"]})
     local = runtime_bundles.resolve("crypto", repo, [tmp_path / "mw"])
-    built = release_build.composition_members("crypto", repo, [str(tmp_path / "mw")])
+    built = build_checks.composition_members("crypto", repo, [str(tmp_path / "mw")])
     assert runtime_bundles.composition("crypto", local) == runtime_bundles.composition(
         "crypto", built
     )
@@ -319,9 +320,9 @@ def test_the_build_installs_for_its_runtime_and_records_it(
         return files, {"pb": {"version": "1.0.0", "jobs": []}}
 
     monkeypatch.setattr(release_build, "stage_bundles", fake_stage)
-    monkeypatch.setattr(release_build, "revision", lambda root, runner: ("0" * 40, False))
-    monkeypatch.setattr(release_build, "tracked_files", lambda root, runner: [])
-    monkeypatch.setattr(release_build, "default_python", lambda root: "3.14")
+    monkeypatch.setattr(build_checks, "revision", lambda root, runner: ("0" * 40, False))
+    monkeypatch.setattr(build_checks, "tracked_files", lambda root, runner: [])
+    monkeypatch.setattr(build_checks, "default_python", lambda root: "3.14")
 
     def fake_payload(root, into, target, runner, extras=(), packages=()):
         (into / "wheels").mkdir(parents=True)
@@ -342,9 +343,9 @@ def test_a_default_runtime_build_records_its_runtime_too(
     `runtime` out, so its meaning was whatever the deploying uqs assumed."""
     from uqs.runtimes import DEFAULT_RUNTIME
 
-    monkeypatch.setattr(release_build, "revision", lambda root, runner: ("0" * 40, False))
-    monkeypatch.setattr(release_build, "tracked_files", lambda root, runner: [])
-    monkeypatch.setattr(release_build, "default_python", lambda root: "3.14")
+    monkeypatch.setattr(build_checks, "revision", lambda root, runner: ("0" * 40, False))
+    monkeypatch.setattr(build_checks, "tracked_files", lambda root, runner: [])
+    monkeypatch.setattr(build_checks, "default_python", lambda root: "3.14")
 
     def fake_payload(root, into, target, runner, extras=(), packages=()):
         (into / "wheels").mkdir(parents=True)

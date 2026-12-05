@@ -172,19 +172,9 @@ def remote_script(paths: UqsPaths, hdb: str, top: int, sort: str | None, ssh: Ss
         'hdb=$(cd "$hdb" && pwd -P)',
         f"sort={shlex.quote(sort or NO_SORT)}",
         "case $sort in /*|" + NO_SORT + ') ;; *) sort="$PWD/$sort" ;; esac',
-        f"q_cmd={shlex.quote(ssh.q_cmd or '')}",
-        '[ -n "$q_cmd" ] || q_cmd="${QCMD:-}"',
-        'if [ -z "$q_cmd" ] && command -v q >/dev/null 2>&1; then q_cmd=q; fi',
-        'if [ -z "$q_cmd" ] && [ -n "${QHOME:-}" ]; then',
-        "  for a in l64 l64arm m64 m64arm; do",
-        '    if [ -x "$QHOME/$a/q" ]; then q_cmd="$QHOME/$a/q"; break; fi',
-        "  done",
-        "fi",
-        'if [ -z "$q_cmd" ] || ! command -v "${q_cmd%% *}" >/dev/null 2>&1; then',
-        '  echo "no q for $(id -un) on $(hostname): ${q_cmd:-none} is not runnable - set the '
-        "target's q_cmd, or QCMD or PATH in the account's login profile\" >&2; exit "
-        + str(hdb_remote.NO_Q),
-        "fi",
+        *hdb_remote.find_q(
+            ssh.q_cmd, "set the target's q_cmd, or QCMD or PATH in the account's login profile"
+        ),
         *([f"export QHOME={shlex.quote(ssh.q_home)}"] if ssh.q_home else []),
         'cd "$tmp" || exit ' + str(hdb_remote.NO_TEMP),
         f'$q_cmd scripts/{REPORT_SCRIPT.as_posix()} "$hdb" "$sort" {int(top)} "$tmp/torq" '

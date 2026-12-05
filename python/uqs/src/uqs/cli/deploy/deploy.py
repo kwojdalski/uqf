@@ -31,6 +31,7 @@ from uqs.cli.deploy import deploy_output as deploy_out
 from uqs.cli.deploy import deploy_policy as policy
 from uqs.deploy import build as release_build
 from uqs.deploy import (
+    build_checks,
     config,
     driver,
     frontend,
@@ -124,18 +125,23 @@ def build(
     except config.DeployError as exc:
         deploy_out.failed("uqs deploy build", exc.stage, exc)
         return
-    if dry_run:
+    if q_exclude and not q_target:  # ignored without a conversion, so refused (#3182)
+        why = "--q-exclude needs --q-version: it names what a conversion leaves as written"
+        deploy_out.failed("uqs deploy build", "arguments", RuntimeError(why))
+    if shutil.which("uv") is None:
+        deploy_out.failed("uqs deploy build", "prerequisites", RuntimeError("uv is not on PATH"))
+    if dry_run:  # the build's own refusals, then the composition (#3182)
         try:
-            members = release_build.composition_members(
-                runtime, repo_root(), [str(b) for b in bundle or ()]
-            )
+            ok = build_checks.checked(
+                repo_root(), runtime, [str(b) for b in bundle or ()], arch=arch, python=python,
+                allow_dirty=overrides.ALLOW_DIRTY in waived, q_target=q_target,
+                python_runtime_file=python_component, frontend_dist=frontend_dist,
+            )  # fmt: skip
         except ReleaseError as exc:
             deploy_out.failed("uqs deploy build", exc.stage, exc)
             return
-        dry.say_composition(runtime_bundles.composition(runtime, members))
+        dry.say_composition(runtime_bundles.composition(runtime, ok.members))
         return
-    if shutil.which("uv") is None:
-        deploy_out.failed("uqs deploy build", "prerequisites", RuntimeError("uv is not on PATH"))
     try:
         artifact = release_build.build(
             output,

@@ -1510,6 +1510,15 @@ def test_multitail_passes_its_options_to_core_and_execs(monkeypatch):
     assert run.args == (["multitail", "x"],)
 
 
+@pytest.mark.parametrize("n", ["0", "-1"])
+def test_multitail_refuses_fewer_than_one_pane_column(monkeypatch, n):
+    """#3182: --pane-columns 0 silently became 1."""
+    build = _patch(monkeypatch, stack_multitail, "multitail_command", result=["multitail"])
+    _patch(monkeypatch, stack_multitail, "run_multitail")
+    result = runner.invoke(cli.app, ["logs", "rdb1", "--multitail", "--pane-columns", n])
+    assert result.exit_code == 2 and not build.calls
+
+
 def test_multitail_print_shows_the_command_and_runs_nothing(monkeypatch):
     _patch(monkeypatch, stack_multitail, "multitail_command", result=["multitail", "-t", "a b"])
     run = _patch(monkeypatch, stack_multitail, "run_multitail")

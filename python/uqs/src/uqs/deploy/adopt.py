@@ -82,6 +82,8 @@ class Survey:
     env_source: str | None
     probes: list[Probe] = field(default_factory=list)
     release_name: str | None = None  # releases/<name> it would be linked as; None: already one
+    #: --release-dir, resolved on the server, when it was given; None otherwise
+    requested: str | None = None
 
     @property
     def in_place(self) -> bool:
@@ -133,6 +135,7 @@ else
   echo "current="; R=$rel
 fi
 echo "release_dir=$R"
+echo "requested=$(cd "$rel" 2>/dev/null && pwd -P || printf %s "$rel")"
 [ -d "$R" ] && echo exists=1 || echo exists=0
 [ -f "$R/{launch.SOURCE_DIR}/uqs/__main__.py" ] && echo is_uqf=1 || echo is_uqf=0
 [ -x "$R/.venv/bin/uqs" ] && [ -r "$R/{DEPLOY_ENV}" ] && echo pushed=1 || echo pushed=0
@@ -200,6 +203,7 @@ def survey(
         env_source=facts.get("env_source") or None,
         probes=probes,
         release_name=None if current else f"adopted-{stamp}",
+        requested=(facts.get("requested") or release) if release is not None else None,
     )
     if survey.in_place:
         survey.release_name = survey.release_dir.rstrip("/").rpartition("/")[2]
@@ -217,6 +221,13 @@ def _in_current(s: Survey, path: str) -> str:
 
 def problems(s: Survey) -> list[str]:
     """Why the release cannot be adopted as it stands; none when it can."""
+    if s.current is not None and s.requested not in (None, s.release_dir):
+        # current already names the release: a --release-dir elsewhere would
+        # be silently ignored, and the target adopted would not be the one asked
+        return [
+            f"--release-dir {s.requested} was given, but {s.dest}/current already links to "
+            f"{s.release_dir} - adopt that without --release-dir, or remove {s.dest}/current"
+        ]
     if not s.exists:
         return [f"{s.release_dir} does not exist on the server"]
     out = []

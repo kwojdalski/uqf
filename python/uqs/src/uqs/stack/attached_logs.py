@@ -134,7 +134,7 @@ def _history(chosen: RunLog, lines: int) -> list[dict[str, str]]:
     """The last `lines` lines of a run's log as records, in the file's own order and
     unfiltered: emit applies --level, and never to a line with none."""
     parse = parser(chosen)
-    tail = chosen.path.read_text(errors="replace").splitlines()[-lines:] if lines else []
+    tail = follower.tail_lines(chosen.path, lines)
     return [rec for line in tail if (rec := parse(line)) is not None]
 
 

@@ -232,6 +232,10 @@ ExportOpt = Annotated[
 #: The connection to one q process, shared by `query` and `schema` (#1738:
 #: every option states what it means, so one name cannot quietly mean two things).
 QHostOpt = Annotated[str, typer.Option("--host", help="Host the q process listens on")]
+#: The --host values a PROC looked up in this machine's stack describes: on any
+#: other, its port and its up/down check would be this machine's (`query`, `schema`).
+LOCAL_Q_HOSTS = ("localhost", "127.0.0.1")
+REMOTE_PROC = "PROC is looked up in this machine's stack - give --port for another host"
 
 
 InteractiveOpt = Annotated[

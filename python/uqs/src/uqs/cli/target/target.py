@@ -126,6 +126,8 @@ def _labels(label: list[str] | None) -> dict[str, str]:
         m = _LABEL.fullmatch(pair)
         if m is None:
             _die(UqsError(f"--label {pair!r}: give key=value"))
+        elif m.group(1) in labels:
+            _die(UqsError(f"--label {m.group(1)} is given twice: give each key once"))
         else:
             labels[m.group(1)] = m.group(2)
     return labels
@@ -158,6 +160,9 @@ def add(
     push registers its server itself; this is for one deployed some other way.
     Other settings: `uqs target set`."""
     labels = _labels(label)
+    for flag, value in (("--ssh", ssh), ("--dest", dest)):
+        if not value.strip():
+            _die(UqsError(f"{flag} is empty: a target needs both --ssh and --dest"))
     if remote_user is not None and not _ACCOUNT.fullmatch(remote_user):
         _die(UqsError(f"--remote-user {remote_user!r} is not an account name"))
     entry = {"ssh": ssh, "dest": dest, "remote_user": remote_user, "labels": labels or None}
@@ -206,6 +211,8 @@ def set_(
         m = _PAIR.fullmatch(pair)
         if m is None:
             _die(UqsError(f"{pair!r}: give KEY=VALUE, the key as the file spells it"))
+        if m.group(1) in changes:
+            _die(UqsError(f"{m.group(1)} is given twice: give each key once"))
         changes[m.group(1)] = target_file.parse_value(m.group(2))
     _change(
         lambda: target_changes.set_keys(

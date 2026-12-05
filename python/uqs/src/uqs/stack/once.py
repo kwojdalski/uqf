@@ -32,6 +32,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -79,9 +80,15 @@ def flags(timeout: float | None = None) -> list[str]:
     A value torq.sh could not carry through its shell is refused here, not passed on."""
     out = ["-once"]
     if timeout is not None:
-        text = f"{timeout:g}"
-        if timeout <= 0 or not _NUMBER.fullmatch(text):
-            raise UqsError(f"--once-timeout must be a positive number of seconds, got {timeout!r}")
+        # Every digit, never an exponent: `:g` wrote 1e-05 (refused below), rounded
+        # 1.23456789 and reported 100000.5 as 100000 (STACK-15, #3175).
+        text = format(Decimal(repr(timeout)).normalize(), "f")
+        # q waits in whole nanoseconds: less than one rounds to no wait at all.
+        if not _NUMBER.fullmatch(text) or Decimal(text) < Decimal("1e-9"):
+            raise UqsError(
+                f"--once-timeout must be a positive number of seconds (1e-9 at least), "
+                f"got {timeout!r}"
+            )
         if timeout > q_facts.ONCE_MAX_TIMEOUT_SECONDS:
             raise UqsError(
                 f"--once-timeout {text}s is past the longest wait, "
