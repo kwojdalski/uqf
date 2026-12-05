@@ -169,6 +169,9 @@ def test_a_spent_summary_budget_skips_the_probe_rather_than_overrunning_it(
     called = []
     monkeypatch.setattr(probe, "probe_all", lambda *a, **k: called.append(1) or {})
     rows = [_row("a", "up", "1", "reported")]
-    probe.attach_probe_column(rows, 0.5, time.monotonic() + deadline_in)
+    rows.append(_row("b", "down", "2", "reported"))
+    # STACK2-17 (#3174): an up process not probed is reported, not dropped
+    assert probe.attach_probe_column(rows, 0.5, time.monotonic() + deadline_in) == ["a"]
     assert called == []
-    assert rows[0]["Responds"] == "-"
+    assert rows[0]["Responds"] == "unprobed"
+    assert rows[1]["Responds"] == "-"

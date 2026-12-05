@@ -274,6 +274,41 @@ def test_a_target_held_by_a_writer_is_refused_with_nothing_written(hdbs):
     assert "seeded 2 table partition(s)" in hdb_seed.seed(dst, src)
 
 
+def test_a_q_error_is_reported_with_its_message_not_only_its_caret(hdbs):
+    """STACK2-13 (#3174): a corrupt source partition signals inside q; the
+    refusal carries q's message and where it was raised, not the `^` under it."""
+    src, dst, _ = hdbs
+    (src.torqdata / "hdb" / "2026.01.01" / "trade" / ".d").write_bytes(b"not a q file")
+    with pytest.raises(UqsError) as raised:
+        hdb_seed.seed(dst, src)
+    said = str(raised.value)
+    assert said.startswith("seeding failed (exit 1):"), said
+    assert said.splitlines()[-1].strip() != "^"
+    assert "seed.q" in said, said
+
+
+def test_the_seed_runs_on_the_runtimes_interpreter_with_stdin_closed(hdbs, monkeypatch):
+    """STACK2-12 and STACK2-10 (#3174): q's stdin is closed, so a signal while
+    loading cannot wait on an inherited terminal, and q is the runtime's own
+    (stack/env.with_interpreter), not whatever the shell's QCMD names."""
+    src, dst, q = hdbs
+    seen: dict = {}
+    real = subprocess.run
+
+    def run(argv, **kw):
+        seen.setdefault("argv", argv)
+        seen.setdefault("kw", kw)
+        return real(argv, **kw)
+
+    monkeypatch.setattr(hdb_seed.subprocess, "run", run)
+    monkeypatch.setattr("uqs.stack.env.interpreter_env", lambda paths: {"QCMD": str(q)})
+    monkeypatch.setenv("QCMD", "no-such-q-on-this-path")
+    hdb_seed.seed(dst, src)
+    assert seen["argv"][0] == str(q)
+    assert seen["kw"]["stdin"] is subprocess.DEVNULL
+    assert seen["kw"]["env"]["QCMD"] == str(q)
+
+
 def test_a_table_the_target_does_not_declare_is_refused(hdbs):
     src, dst, _ = hdbs
     with pytest.raises(UqsError, match="the target does not declare packets"):
