@@ -135,3 +135,37 @@ def test_an_io_timeout_is_still_a_timeout():
     from uqf_frontend.errors import QueryTimedOut
 
     assert isinstance(_classify(kola.KolaIOError("operation timed out")), QueryTimedOut)
+
+
+class _Refused:
+    """kola.Q whose connect is refused, as a wrong credential is."""
+
+    def __init__(self, *a, **k) -> None:
+        pass
+
+    def connect(self) -> None:
+        raise kola.KolaIOError("Wrong credential.")
+
+
+@pytest.mark.parametrize(
+    ("settings", "data", "variable"),
+    [
+        (Settings(user="admin", passwd="admin"), False, "UQF_FRONTEND_GATEWAY_USER"),
+        (
+            Settings(inspection_mode=True, inspection_user="reader", inspection_passwd="pw"),
+            False,
+            "UQF_FRONTEND_INSPECTION_USER",
+        ),
+        (Settings(data_user="browser", data_passwd="browser"), True, "UQF_FRONTEND_DATA_USER"),
+    ],
+)
+def test_a_refused_connection_names_the_login_it_used(monkeypatch, settings, data, variable):
+    """The hint always named UQF_FRONTEND_GATEWAY_USER - also for the
+    inspection login and the data login, which other variables set (#3185)."""
+    monkeypatch.setattr(kola, "Q", _Refused)
+    gw = KolaGateway(settings)
+    with pytest.raises(GatewayUnavailable) as raised:
+        gw.browse("trades", [], [], [], 1, ["rdb"]) if data else gw.call("1+1")
+    assert f"{variable} / _PASSWORD" in str(raised.value)
+    others = {"UQF_FRONTEND_GATEWAY_USER", "UQF_FRONTEND_INSPECTION_USER"} - {variable}
+    assert not any(o in str(raised.value) for o in others)

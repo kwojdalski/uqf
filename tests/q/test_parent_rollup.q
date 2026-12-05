@@ -24,13 +24,13 @@
 .qt.qf.exec.parent_rollup.test_each_parent_is_its_own_row:{[t]
     lc:.qt.qf.exec.parent_rollup.lifecycle 2;
     r:.qf.exec.parent_rollup lc;
-    .qunit.assertEquals[asc r`parent_id;("P00000000";"P00000001");"two parents"];
+    .qunit.assertEquals[asc r`parent_id;((.qt.fixture.dropcopy.id "P00000000");(.qt.fixture.dropcopy.id "P00000001"));"two parents"];
     .qunit.assertEquals[r`n_orders;2#4;"four children each"];
     .qunit.assertTrue[.qt.support.approx[1e-12;sum r`order_qty;0.4+0.5];"the quantities are each parent's own"]};
 
 .qt.qf.exec.parent_rollup.test_an_open_row_is_replaced_by_the_orders_end:{[t]
     lc:.qt.qf.exec.parent_rollup.lifecycle 1;
-    opened:update final_status:`open, done_time:0Np, filled_qty:0f, n_fills:0 from lc where cl_ord_id~\:"C0-0";
+    opened:update final_status:`open, done_time:0Np, filled_qty:0f, n_fills:0 from lc where cl_ord_id~\:(.qt.fixture.dropcopy.id "C0-0");
     mixed:opened,lc;
     r:.qf.exec.parent_rollup mixed;
     .qunit.assertEquals[(r`n_orders;r`n_open;r`n_filled);(enlist 4;enlist 0;enlist 2);"the order that was open and then filled is one order, filled"];

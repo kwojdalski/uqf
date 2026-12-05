@@ -19,6 +19,7 @@ good discovery, of the wrong stack.
 
 from __future__ import annotations
 
+import posixpath
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -75,6 +76,16 @@ class Observation:
         (hdb_where). An attachment made with `--consumer rdb1` learns its HDB from
         a wdb it does not manage, so that wdb moving must be noticed too."""
         return [p for p in [*self.consumers, *self.unmanaged] if p.up and p.proctype == "wdb"]
+
+
+def wdb_dir(probe: dict[str, Any], key: str) -> str:
+    """A wdb's directory (`savedir`, `hdbdir`) as a path on its host: hsym's colon
+    dropped, and a relative one - TorQ's default `:hdb` - joined to the process's
+    working directory, as q resolves it. Read as written it named a directory
+    relative to wherever uqs ran (#3177); hdb_where._dir reads it the same way."""
+    path = str(probe.get(key, "")).lstrip(":")
+    cwd = str(probe.get("cwd", ""))
+    return posixpath.normpath(posixpath.join(cwd, path)) if path and cwd else path
 
 
 def port_of(hpup: str) -> int | None:
@@ -151,7 +162,16 @@ def tickerplant(
         ]
     port = port_of(tps[0]["hpup"])
     if port is None:
-        return None, []
+        return None, [
+            Finding(
+                "blocker",
+                "TICKERPLANT_UNADDRESSABLE",
+                tps[0]["procname"],
+                f"discovery lists {TICKERPLANT} {tps[0]['procname']} at "
+                f"{tps[0]['hpup']!r}, which names no port: it cannot be asked anything",
+                "check the tickerplant's registration with discovery (its `hpup`)",
+            )
+        ]  # one tickerplant listed and unreachable is not "none listed" (#3177)
     host = host_of(tps[0]["hpup"], stack)
     return ask(ipc, host, tps[0]["procname"], TICKERPLANT, port, tables), []
 

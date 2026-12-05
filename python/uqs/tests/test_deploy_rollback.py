@@ -377,3 +377,61 @@ def test_a_rollback_and_its_restore_beat_between_steps():
     assert steps == sorted(steps)
     for a, b in zip(steps, steps[1:], strict=False):
         assert any(BEAT in s for _, s in remote.scripts[a + 1 : b]), remote.scripts[a][1]
+
+
+def _accepted(token: str = "t0k") -> dict:
+    """An exception a push records when it started its release under
+    --override accept-converted-release."""
+    return {"override": "accept-converted-release", "reason": "old q", "applied": True,
+            "requirement": "kdb+ 4.0", "observed": "unknown",
+            "record": {"attempt": token, "release": OLD}}  # fmt: skip
+
+
+def test_a_release_accepted_under_the_converted_override_is_started_with_its_token():
+    """`uqs start` honours the override only for the attempt whose token it is
+    given: a rollback to a release a push started under it passes that token, or
+    the start is refused (#3179)."""
+    from uqs.stack.converted import ATTEMPT_VAR
+
+    remote = _server()
+    old = json.loads(_report("fx", ["rdb1"], None, extra=["piggy1"]))
+    remote.rules[f"releases/{OLD}/deploy-report.json"] = _done(
+        json.dumps({**old, "exceptions": [_accepted()]})
+    )
+    code, result = _roll(remote)
+    assert code == 0, result
+    old_start = (f"cd /opt/uqf/releases/{OLD}\n", f"{ATTEMPT_VAR}=t0k ", "uqs start --profile fx")
+    assert remote.ran(*old_start)
+    assert not remote.ran(f"cd /opt/uqf/releases/{NEW}\n", ATTEMPT_VAR), "only that release's"
+
+
+def test_push_reads_the_previous_release_as_a_rollback_does():
+    """push's stop of the previous release: a report naming no verified
+    processes stops its profile resolved, never a bare `uqs stop` - which stops
+    everything; its extra processes are stopped too; and its start env carries
+    the converted override's token (#3179)."""
+    from uqs.deploy.selection import started_by
+    from uqs.deploy.stages import Deployment
+    from uqs.stack.converted import ATTEMPT_VAR
+
+    report = json.loads(_report("essential", [], None, extra=["piggy1"]))
+    report["exceptions"] = [_accepted()]
+    remote = FakeRemote({f"releases/{OLD}/deploy-report.json": _done(json.dumps(report))})
+    dep = Deployment(make_config(artifact="a", ssh="h", dest="/opt/uqf", profile="essential",
+                                 restart=True), remote)  # fmt: skip
+    profile, procs, extra, env = dep.previous_processes(OLD)
+    assert profile == "essential" and extra == ["piggy1"]
+    assert procs == [*started_by("essential", []), "piggy1"]
+    assert env == {ATTEMPT_VAR: "t0k"}
+
+
+def test_an_unknown_profile_is_a_failed_stage_not_an_interruption():
+    """started_by's refusal is a DeployError: a push files it as the stage that
+    failed, and a rollback's stop records it rather than escaping (#3179)."""
+    from uqs.deploy.selection import Selection, smoke_args, started_by
+
+    with pytest.raises(DeployError, match="no profile 'nosuch'") as err:
+        started_by("nosuch", [])
+    assert err.value.stage == "profile"
+    with pytest.raises(DeployError, match="no profile 'nosuch'"):
+        smoke_args("nosuch", Selection())

@@ -92,6 +92,12 @@
     c:`$string[f],/:("#";"##");
     c where not ()~/:key each c}
 
+/ Private: an md5 of each hash file a column has, in companions' order: what apply_plan holds to
+/ check .cmp left them as they were. A digest, not the bytes: holding every hash file of a whole
+/ plan at once grew the heap with the HDB (GH2-14); one file is read at a time.
+/ @private
+.qtorq.compress.digests:{[f] {[c] md5 "c"$read1 c} each .qtorq.compress.companions f}
+
 / Bring an HDB to the state TorQ's config asks for, with TorQ's own code, then check what
 / TorQ only logs. Files already in their target state are not touched. Nothing is
 / called when there is nothing to change.
@@ -123,13 +129,13 @@
     p:update action:?[calgo=0; ?[compressed;`decompress;`skip]; ?[compressed;`skip;`compress]] from p;
     todo:select from p where action<>`skip;
     if[0=count todo; :update bytes_before:`long$(), bytes_after:`long$() from out todo];
-    hashes:(todo`fullpath)!{[f] read1 each .qtorq.compress.companions f} each todo`fullpath;
+    hashes:(todo`fullpath)!.qtorq.compress.digests each todo`fullpath;
     before:.qtorq.compress.disk_bytes each todo`fullpath;
     .cmp.compressfromtable `fullpath`table`partition`column`age`compressage`calgo`cblocksize`clevel`currentsize#todo;
     .cmp.summarystats[];
     after:.qtorq.compress.disk_bytes each todo`fullpath;
     ok:(.qtorq.compress.is_compressed each todo`fullpath)=todo[`calgo]>0;
-    hashes_ok:{[f;h] (read1 each .qtorq.compress.companions f)~h}'[todo`fullpath;value hashes];
+    hashes_ok:{[f;h] .qtorq.compress.digests[f]~h}'[todo`fullpath;value hashes];
     bad:todo[`fullpath] where not ok & hashes_ok;
     leftover:`$string[todo`fullpath],\:"_kdbtempzip";
     left:leftover where not ()~/:key each leftover;
@@ -178,7 +184,8 @@
 .qtorq.compress.files:{[hdb]
     .qtorq.compress.require_cmp[];
     pt:` sv hdb,`par.txt;
-    roots:$[count key pt; hsym each `$read0 pt; enlist hdb];
+    / a relative segment is read against the root, as q reads it - never against this process's directory (GH2-5)
+    roots:$[count key pt; {[hdb;s] hsym `$$["/"=first s; s; (1_string hdb),"/",s]}[hdb] each l where 0<count each l:read0 pt; enlist hdb];
     t:select fullpath, table, partition, column from (raze .cmp.hdbstructure each roots) where not null table;
     st:$[count t; .qtorq.compress.file_state each t`fullpath;
         ([] compressed:`boolean$(); algo:`int$(); blocksize:`int$(); level:`int$(); bytes:`long$(); raw_bytes:`long$())];

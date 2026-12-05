@@ -113,13 +113,16 @@
 
 / The per-order metrics of a window of order_lifecycle rows: submit_to_ack (ack_time minus created_time) and
 / ack_to_first_fill (first_fill_time minus ack_time), over the orders that ENDED; an open row is left out. An order
-/ that was never acknowledged, or never filled, is a missing stamp for the metric that needs it.
+/ that was never acknowledged, or never filled, is a missing stamp for the metric that needs it. So is the submit of
+/ an order first seen at its ack: with no pending_new, the lifecycle stamps created_time and ack_time from the one
+/ report, so their equal stamps measure nothing and submit_to_ack counts it missing, never 0.
 / @param x order_lifecycle rows carrying venue, final_status, created_time, ack_time, first_fill_time and bar_start
 / @return order_latency's columns without time
 / @eg count .qpipe.transform.order_latency.orders ([] venue:2#`xsim; final_status:`filled`open; created_time:2#2026.10.09D10:00:00; ack_time:2#2026.10.09D10:00:01; first_fill_time:2#2026.10.09D10:00:02; bar_start:2#2026.10.09D10:00:00)  ->  2
 .qpipe.transform.order_latency.orders:{[x]
     x:select from x where not final_status=`open;
-    o:.qpipe.transform.order_latency.observe[x;`submit_to_ack;`order_lifecycle;`ack_time;`created_time];
+    submitted:update created_time:?[created_time=ack_time;0Np;created_time] from x;
+    o:.qpipe.transform.order_latency.observe[submitted;`submit_to_ack;`order_lifecycle;`ack_time;`created_time];
     o,:.qpipe.transform.order_latency.observe[x;`ack_to_first_fill;`order_lifecycle;`first_fill_time;`ack_time];
     .qpipe.transform.order_latency.summarize o}
 

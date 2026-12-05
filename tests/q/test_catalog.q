@@ -203,6 +203,15 @@
         `symbol$();
         "every described table has prose, not an empty string"]};
 
+/ OPSSCR-8: a table described twice keeps only the later prose, so the earlier is dead text that
+/ drifts. Read from the source, since the loaded dictionary has already kept one.
+.qt.qcat.test_no_table_is_described_twice:{[t]
+    src:read0 `:scripts/processes/uqs_catalog.q;
+    / a prefix compare: `like` reads "[" as a character class
+    src:src where {[l] ("describe[`"~10#l) or ".qcat.describe[`"~16#l} each src;
+    names:`${(x?"]")#x} each {(1+x?"`")_x} each src;
+    .qunit.assertEquals[names where 1<count each group[names] names;`symbol$();"each table has one description"]};
+
 .qt.qcat.test_surface_excludes_every_hidden_table:{[t]
     / What the frontend actually receives.
     .qunit.assertEquals[

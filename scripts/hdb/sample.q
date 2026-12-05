@@ -111,7 +111,8 @@ row_count:{[root;d;t]
 pick:{[n] k:limit&n; $[k=n; til n; `long$floor (til k)*n%k]}
 
 / Pass one: every (day;table) the sample covers, checked before any write.
-plan:([] day:`date$(); tbl:`symbol$(); status:`symbol$(); source_rows:`long$(); rows:`long$());
+/ named partition and table, as every other uqs --json document names them (CLI-7)
+plan:([] partition:`date$(); table:`symbol$(); status:`symbol$(); source_rows:`long$(); rows:`long$());
 {[t]
     present:days where holds[src;;t] each days;
     if[not count present;
@@ -139,14 +140,14 @@ plan:([] day:`date$(); tbl:`symbol$(); status:`symbol$(); source_rows:`long$(); 
 
 conflicts:select from plan where status=`conflict;
 if[count conflicts;
-    fail "the destination already holds ",(", " sv {string[x]," on ",string y}'[conflicts`tbl;conflicts`day]),
+    fail "the destination already holds ",(", " sv {string[x]," on ",string y}'[conflicts`table;conflicts`partition]),
         " - pass --on-conflict ignore to keep them or replace to sample over them; nothing was written"];
 
-/ The report, as JSON: one row per (day;table).
+/ The report, as JSON: one row per (partition;table).
 report:{[]
     `source`destination`limit`days`tables`partitions!(1_string src;1_string dst;limit;
         string days;string wanted;
-        update day:string day from plan)}
+        update partition:string partition from plan)}
 
 if[mode=`plan; -1 "PLAN|",.j.j report[]; exit 0];
 
@@ -203,7 +204,7 @@ w:where plan[`status] in `copy`replace`fill;
         fail string[t]," on ",string[d],": the staged ",(", " sv string c where not ok),
             " do not decode to the source's values - nothing was moved in"];
     `staged insert (d;t;st;row_count[src;d;t];count idx);
-    }'[plan[`day] w;plan[`tbl] w;plan[`status] w];
+    }'[plan[`partition] w;plan[`table] w;plan[`status] w];
 
--1 "STAGED|",.j.j `stage`staged!(1_string stage;update day:string day from staged);
+-1 "STAGED|",.j.j `stage`staged!(1_string stage;update partition:string partition from staged);
 exit 0

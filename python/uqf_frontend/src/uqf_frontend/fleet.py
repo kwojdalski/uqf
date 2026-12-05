@@ -13,11 +13,32 @@ names the tenth as unreachable.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
 from uqf_frontend.config import Settings
 from uqf_frontend.stack import Process
+
+#: At most this many processes are asked at once.
+MAX_CONCURRENT = 16
+
+
+def concurrently[In, Out](fn: Callable[[In], Out], items: Iterable[In]) -> list[Out]:
+    """`[fn(i) for i in items]`, every call at once, in the items' order.
+
+    A fan-out asked one process after another, so it took the SUM of their
+    answers: two hung processes at the 30 s timeout were a minute, past the
+    browser's 45 s wait, and the whole view failed over two processes the
+    design says must not blank it (#3185). At once, it takes the slowest one.
+    `fn` must not raise - each caller here turns a failure into a result.
+    """
+    todo = list(items)
+    if len(todo) <= 1:
+        return [fn(i) for i in todo]
+    with ThreadPoolExecutor(max_workers=min(len(todo), MAX_CONCURRENT)) as pool:
+        return list(pool.map(fn, todo))
 
 
 @dataclass(frozen=True)
@@ -98,7 +119,7 @@ class KolaFleet:
             return ProcessResult(process=process, ok=False, error=str(exc))
 
     def per_process(self, program: str, *args: Any) -> list[ProcessResult]:
-        return [self.one(name, program, *args) for name in self.processes]
+        return concurrently(lambda name: self.one(name, program, *args), self.processes)
 
     def probe(self, host: str, port: int, program: str, *args: Any) -> ProcessResult:
         from uqf_frontend.gateway import KolaGateway

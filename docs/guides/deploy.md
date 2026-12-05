@@ -270,8 +270,11 @@ be running it:
 Releases share one HDB. `push` refuses a release whose tables or columns are
 missing from older partitions. `--override fix-hdb --reason TEXT` writes each
 missing table empty and each missing column as its type's null. The fill takes
-no HDB lock, is not transactional, and does not reload a running HDB. A column
-whose type changed is always refused.
+no HDB lock, is not transactional, and does not reload a running HDB. It runs
+the release's `uqs data check --apply --additive`, which only adds: the previous
+release is still running. A column whose type changed is always refused, and so
+is a partition out of its declared sort order: rewriting it is a migration, so
+stop the stack and run `uqs data check --apply` on the server first.
 
 ## Driving a deployed release from your machine
 

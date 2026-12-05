@@ -223,8 +223,15 @@
         "quotes, backslashes, newlines and every control or high byte escaped as -3! does"]};
 
 .qt.qetl.log.test_a_long_list_field_gets_the_widest_console:{[t]
-    / not unlimited - q's widest console is 2000 - but far past 80
     .qunit.assertTrue[1000<count .qetl.log.value1 til 1000;"a 3,889-character list is not cut at 80"]};
+
+/ #3196: past q's widest console, 2000 columns, .Q.s1 still cut the field and
+/ ended it "..", which is not IN FULL. Each of these reads back as itself.
+.qt.qetl.log.test_a_field_past_2000_columns_is_rendered_whole:{[t]
+    samples:(`$"S",/:string til 600;til 3000;`a`b!(til 1000;"x");("short";til 900);700#2026.01.01D10:00:00.123456789);
+    r:.qetl.log.value1 each samples;
+    .qunit.assertTrue[all 2000<count each r;"each is past the console's width"];
+    .qunit.assertEquals[value each r;samples;"and nothing of it is cut"]};
 
 .qt.qetl.log.test_rendering_puts_the_console_width_back:{[t]
     c:system"c";
@@ -337,7 +344,7 @@
 / library); it must not drift from .qf.util's.
 .qt.qetl.log.test_the_log_renderer_matches_the_librarys:{[t]
     / `samples`, not `vs`: vs is a q builtin.
-    samples:(300#"a";til 500;`a`b!1 2;"tab\there";([] x:til 50);1.23456789 1.23456781;enlist "a");
+    samples:(300#"a";til 500;`a`b!1 2;"tab\there";([] x:til 50);1.23456789 1.23456781;enlist "a";til 3000;([] x:til 900));
     .qunit.assertEquals[.qetl.log.value1 each samples;.qf.util.full each samples;"value1 and .qf.util.full agree"]};
 
 

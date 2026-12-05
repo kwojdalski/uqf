@@ -242,7 +242,10 @@ Detach stops the publisher, including one the site's `torq.sh` started from the
 attachment's row in the process file. One started from any other process file is
 never signalled; the refusal names the `torq.sh stop PROC -csv FILE` that stops
 it. It then reads the stack for evidence that anything was published, and
-evidence that cannot be read counts as publication.
+evidence that cannot be read counts as publication. That includes a recorded HDB
+or log directory that is missing, such as an unmounted volume, or that cannot be
+listed. The wdb's save directory may be missing, because the wdb makes it on its
+first save.
 
 - Before any publication, the attachment is rolled back. What it created is
   removed in reverse order: the schema block, the consumers' table and
@@ -367,8 +370,9 @@ stack's machine.
   is refused.
 - The stack must reach the publisher back. Discovery connects to this machine's
   host name, saved in the attachment as `advertised_host`. The plan refuses a
-  loopback name and a name discovery cannot resolve. If discovery cannot open
-  the publisher's port after the start, the publisher is stopped.
+  loopback name or address, a name the stack's machine resolves to its own
+  loopback, and a name discovery cannot resolve. If discovery cannot open the
+  publisher's port after the start, the publisher is stopped.
 - Three credentials meet. The attachment's (`--user`, `--password-env`) lets
   `uqs` ask the stack. The publisher's own TorQ credential connects it to
   discovery and the tickerplant. The stack's lets discovery connect back.

@@ -129,6 +129,19 @@ def test_a_schema_file_label_without_a_block_is_asked(monkeypatch):
     assert fake.ops() == {"probe"}
 
 
+def test_a_block_the_manifest_records_and_the_schema_file_lacks_is_asked(monkeypatch, tmp_path):
+    """#3177: a CREATED table was judged restored from the manifest alone, so a
+    schema file restored or replaced since apply - no block in it - let every
+    start through without asking whether the table is still registered."""
+    att = verified("localhost", False)
+    schema = tmp_path / "database.q"
+    schema.write_text("quote:([] time:`timestamp$(); sym:`symbol$())\n")
+    blocked(Manifest.load(att.name), [t.name for t in att.tables], path=str(schema))
+    fake = stack_holding(att, monkeypatch)
+    start()
+    assert fake.ops() == {"probe"}, "the stack was asked"
+
+
 def test_without_the_check_loaded_a_start_is_refused(monkeypatch):
     verified("localhost", False)
     monkeypatch.setattr(attach_state, "live_check", None)

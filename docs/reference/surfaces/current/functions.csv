@@ -742,6 +742,7 @@ qetl.kafka.diag,readiness,function,1,facts
 qetl.kafka.diag,report,function,2,code reason
 qetl.kafka.diag,report_topic,function,3,code reason topic
 qetl.kafka.diag,take_delivered,function,1,
+qetl.kafka.diag,topic_chars,value,,
 qetl.kafka.topic,claims,function,1,
 qetl.kafka.topic,def,function,1,topic
 qetl.kafka.topic,define,function,2,topic decl
@@ -753,7 +754,6 @@ qetl.kafka.topic,payload_schema,function,1,out
 qetl.kafka.topic,refine,function,2,out schema
 qetl.kafka.topic,registry,dict,,
 qetl.livecheck,check,function,2,source window
-qetl.livecheck,redact,function,2,text cred
 qetl.livecheck,tls_off,dict,,
 qetl.load,add_vendored,function,1,files
 qetl.load,after,dict,,
@@ -1382,6 +1382,7 @@ qetl.source,inline_secret,function,2,tr setting
 qetl.source,input_names,function,1,source
 qetl.source,ipc,function,4,h f range_from range_to
 qetl.source,ipc_call,function,3,h f args
+qetl.source,is_secret_key,function,1,k
 qetl.source,live_contracts,function,1,source
 qetl.source,live_required,function,1,
 qetl.source,load_settings,function,2,path path_vars
@@ -1402,6 +1403,7 @@ qetl.source,preflight,function,1,source
 qetl.source,primary,function,2,source fetched
 qetl.source,read_margin,function,1,source
 qetl.source,read_settings,function,1,path
+qetl.source,redact,function,2,text cred
 qetl.source,reference_lookback,function,3,source max_age horizon_lookback
 qetl.source,reference_read,function,1,source
 qetl.source,refuse_fixture,function,2,who source
@@ -2321,6 +2323,7 @@ qpipe.job.dropcopy_synth,envelope,function,2,ev first_offset
 qpipe.job.dropcopy_synth,every,value,,
 qpipe.job.dropcopy_synth,fee_rate,value,,
 qpipe.job.dropcopy_synth,fills,function,1,ev
+qpipe.job.dropcopy_synth,in_session,function,2,session ev
 qpipe.job.dropcopy_synth,kinds,value,,
 qpipe.job.dropcopy_synth,messages,function,1,ev
 qpipe.job.dropcopy_synth,offset,value,,
@@ -2328,6 +2331,8 @@ qpipe.job.dropcopy_synth,on_batch,function,2,t x
 qpipe.job.dropcopy_synth,parent,function,6,venue sym t bid ask n
 qpipe.job.dropcopy_synth,parents,value,,
 qpipe.job.dropcopy_synth,publish,value,,
+qpipe.job.dropcopy_synth,session,value,,
+qpipe.job.dropcopy_synth,session_of,function,1,t
 qpipe.job.dropcopy_synth,tick_size,value,,
 qpipe.job.dropcopy_synth,ticks,dict,,
 qpipe.job.dropcopy_synth,topic,value,,
