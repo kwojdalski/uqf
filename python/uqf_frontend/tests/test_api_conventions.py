@@ -47,9 +47,7 @@ def _request_models() -> dict[str, type[pydantic.BaseModel]]:
 
 
 def test_the_scan_finds_the_request_models():
-    assert {"ProcessConfigRequest", "WorkerConfigRequest", "LifecycleRequest"} <= set(
-        _request_models()
-    )
+    assert {"ProcessConfigRequest", "LifecycleRequest"} <= set(_request_models())
 
 
 @pytest.mark.parametrize("name", sorted(_request_models()))
@@ -132,7 +130,6 @@ def test_a_collection_of_processes_is_plural_as_on_ops():
     [
         ("post", "/control/process/stop", "/control/lifecycle/{action}"),
         ("put", "/control/process/rdb1/config", "/control/processes/{process}/config"),
-        ("put", "/control/worker-config", "/control/worker/config"),
     ],
 )
 def test_a_renamed_route_is_gone_and_names_its_new_path(method, old, new):

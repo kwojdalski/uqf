@@ -71,6 +71,25 @@ def test_health_reports_unreachable_as_not_ok(gw):
     assert body["gateway"] == "unreachable"
 
 
+@pytest.mark.parametrize(
+    ("raised", "state"),
+    [
+        (QueryRejected("the gateway rejected the query: access"), "refused"),
+        (QueryTimedOut("timeout"), "unreachable"),
+    ],
+)
+def test_health_answers_200_whatever_the_gateway_says(gw, raised, state):
+    """A refused or timed-out probe leaked as a non-transient 400/504, and
+    the browser stops polling a resource that fails non-transiently - so it
+    never learned the gateway came right (#3185). It is an answer about the
+    gateway, so it is a 200 that says what is wrong."""
+    gw.raises = raised
+    r = TestClient(create_app(gateway=gw)).get("/health")
+    assert r.status_code == 200, r.text
+    assert (r.json()["ok"], r.json()["gateway"]) == (False, state)
+    assert str(raised) in r.json()["detail"]
+
+
 def test_catalog_lists_tables_and_marks_vector_columns_unfilterable(client):
     body = client.get("/catalog").json()
     tables = {t["name"]: t for t in body["tables"]}

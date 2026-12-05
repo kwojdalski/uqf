@@ -115,7 +115,7 @@ def test_an_allowed_host_matches_with_or_without_its_port(gw):
         assert r.status_code == 200, (host, r.text)
 
 
-@pytest.mark.parametrize("path", ["/control/worker/config", "/services/box/files"])
+@pytest.mark.parametrize("path", ["/control/processes/rdb1/config", "/services/box/files"])
 def test_a_root_path_prefix_does_not_take_a_route_out_of_the_token_check(gw, path):
     """Behind a reverse proxy the API is served under a prefix (`uvicorn
     --root-path /api`). The router strips it; the token check must judge the
@@ -123,8 +123,8 @@ def test_a_root_path_prefix_does_not_take_a_route_out_of_the_token_check(gw, pat
     runs without the token (#2018)."""
     c = TestClient(create_app(gateway=gw, settings=_writes_on()), root_path="/api")
     r = (
-        c.put(f"/api{path}", json={"key": "k", "value": "v"})
-        if "worker" in path
+        c.put(f"/api{path}", json={"field": "extras", "value": "v"})
+        if "control" in path
         else c.get(f"/api{path}")
     )
     assert r.status_code == 401, r.text
@@ -150,7 +150,6 @@ def test_with_writes_off_neither_check_applies(gw):
         ("post", "/control/lifecycle/stop", {"procs": "rdb1", "confirmed": True}),
         ("post", "/control/lifecycle/restart", {"procs": "all", "confirmed": True}),
         ("put", "/control/processes/rdb1/config", {"field": "startwithall", "value": "1"}),
-        ("put", "/control/worker/config", {"key": "dry_run", "value": "true"}),
         (
             "post",
             "/control/backfill",
@@ -289,7 +288,6 @@ def test_a_lifecycle_request_without_procs_is_refused_not_read_as_all(writeable,
     [
         ("post", "/control/lifecycle/stop", {"procs": "rdb1", "confirmed": True}),
         ("put", "/control/processes/rdb1/config", {"field": "startwithall", "value": "1"}),
-        ("put", "/control/worker/config", {"key": "dry_run", "value": "true"}),
         (
             "post",
             "/control/backfill",
@@ -612,59 +610,17 @@ def test_a_value_torq_sh_s_eval_would_act_on_is_refused_before_it_is_written(
 # ------------------------------------------------------- worker config
 
 
-def test_setting_a_worker_config_key_goes_through_the_gateway(writeable, gw):
-    # `.qetl.cfg.explain`'s own shape: (`overrides;"true") arrives as a pair.
-    gw._responses[control.SET_WORKER_CONFIG] = ["overrides", b"true"]
-    body = writeable.put("/control/worker/config", json={"key": "dry_run", "value": "true"}).json()
-    program, args, _tier = gw.routed[-1]
-    assert args == ("dry_run", "true")
-    assert body["explain"] == ["overrides", "true"]
-
-
-def test_an_override_in_effect_is_not_shadowed(writeable, gw):
-    gw._responses[control.SET_WORKER_CONFIG] = ["overrides", b"true"]
-    body = writeable.put("/control/worker/config", json={"key": "dry_run", "value": "true"}).json()
-    assert (body["effective_layer"], body["shadowed"], body["saved"], body["env_var"]) == (
-        "overrides",
-        False,
-        True,
-        None,
-    )
-
-
-def test_an_environment_variable_that_outranks_the_override_is_reported(writeable, gw):
-    """#634: UQF_DRY_RUN=false in the process's environment beats the override
-    just set, and the response used to read as a success regardless."""
-    gw._responses[control.SET_WORKER_CONFIG] = ["env", b"false"]
-    body = writeable.put("/control/worker/config", json={"key": "dry_run", "value": "true"}).json()
-    assert body["shadowed"] is True
-    assert body["saved"] is False
-    assert (body["effective_layer"], body["effective_value"], body["env_var"]) == (
-        "env",
-        "false",
-        "UQF_DRY_RUN",
-    )
-
-
-def test_an_answer_of_unknown_shape_claims_neither_saved_nor_shadowed(writeable, gw):
-    gw._responses[control.SET_WORKER_CONFIG] = {}
-    body = writeable.put("/control/worker/config", json={"key": "dry_run", "value": "true"}).json()
-    assert (body["effective_layer"], body["shadowed"]) == (None, False)
-
-
-def test_the_response_says_the_override_is_not_durable(writeable, gw):
-    """A `.qetl.cfg` override lives in the process's memory; a process.csv
-    override survives a restart. The two look identical from a UI and are
-    not, so the response says so rather than leaving it to be discovered."""
-    gw._responses[control.SET_WORKER_CONFIG] = {}
-    body = writeable.put("/control/worker/config", json={"key": "dry_run", "value": "true"}).json()
-    assert "lost when it restarts" in body["note"]
-
-
-def test_an_empty_key_is_refused(writeable):
-    assert (
-        writeable.put("/control/worker/config", json={"key": "", "value": "x"}).status_code == 422
-    )
+@pytest.mark.parametrize("path", ["/control/worker/config", "/control/worker-config"])
+def test_the_worker_config_route_is_gone_and_says_why(writeable, gw, path):
+    """It sent `.qetl.cfg.set_override` to the rdb, which never loads
+    `.qetl.cfg` - the only tiers the gateway routes to are the rdb and the
+    hdb, and neither holds worker config (#3185). 410, naming the reason,
+    and nothing is sent to q."""
+    r = writeable.put(path, json={"key": "dry_run", "value": "true"})
+    assert r.status_code == 410, r.text
+    assert r.json()["error"] == "Gone"
+    assert "no process the gateway can address loads `.qetl.cfg`" in r.json()["detail"]
+    assert gw.calls == [] and gw.routed == []
 
 
 # ----------------------------------------------------------- backfill

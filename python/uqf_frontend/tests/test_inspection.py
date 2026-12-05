@@ -146,13 +146,12 @@ def _is_inspection_refusal(resp) -> bool:
 
 def test_the_sweep_covers_every_kind_of_write_the_issue_names():
     """Lifecycle, backfills, uploads, deletes, config pushes and restores,
-    process and worker config: each is in the swept set."""
+    process config: each is in the swept set."""
     swept = set(WRITES)
     for route in (
         ("POST", "/control/lifecycle/{action}"),
         ("POST", "/control/backfill"),
         ("PUT", "/control/processes/{process}/config"),
-        ("PUT", "/control/worker/config"),
         ("PUT", "/services/{target}/files"),
         ("DELETE", "/services/{target}/files"),
         ("POST", "/services/{target}/config/pushes"),

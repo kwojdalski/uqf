@@ -362,19 +362,6 @@ def test_a_backfill_torq_sh_could_not_start_is_failed(tmp_path, monkeypatch):
     assert (row["outcome"], row["detail"]["error"]) == ("failed", "BackfillNotStarted")
 
 
-@pytest.mark.parametrize(
-    ("answer", "outcome"),
-    [(["overrides", b"1"], "succeeded"), (["env", b"0"], "failed"), ({}, "unknown")],
-)
-def test_a_worker_config_outcome_is_whether_it_took_effect(tmp_path, answer, outcome):
-    gw = FakeGateway()
-    gw._responses[control.SET_WORKER_CONFIG] = answer
-    c = _client(_settings(tmp_path), gw)
-    c.put("/control/worker/config", json={"key": "dry_run", "value": "1"})
-    (row,) = _history(c)
-    assert (row["action"], row["subject"], row["outcome"]) == ("worker.config", "dry_run", outcome)
-
-
 def test_a_row_left_pending_by_a_restart_is_settled_unknown(tmp_path):
     path = tmp_path / "a.sqlite3"
     store = ActivityStore(path, bounds=_uniform(30, 100))
@@ -419,15 +406,11 @@ def test_a_typed_config_value_is_never_stored(tmp_path, monkeypatch):
         set_process_config=lambda p, n, f, v, dry_run=False: None,
         get_process_config=lambda p, n, base_port=6050: {"procname": n},
     )
-    gw = FakeGateway()
-    gw._responses[control.SET_WORKER_CONFIG] = ["overrides", b"x"]
-    c = _client(_settings(tmp_path), gw)
+    c = _client(_settings(tmp_path))
     c.put("/control/processes/rdb1/config", json={"field": "extras", "value": "hunter2-secret"})
-    c.put("/control/worker/config", json={"key": "api_key", "value": "sk-live-PRIVATE"})
     dump = _dump(tmp_path / "activity.sqlite3")
-    assert "process.config" in dump and "worker.config" in dump
+    assert "process.config" in dump
     assert "hunter2-secret" not in dump
-    assert "sk-live-PRIVATE" not in dump
 
 
 @pytest.mark.parametrize(
@@ -646,14 +629,13 @@ def test_retention_is_applied_at_startup(tmp_path):
 # ------------------------------------------------------- the audit cannot be erased (#2019)
 
 
-def _audited_worker_config(tmp_path: Path, **kw: Any) -> tuple[Any, TestClient]:
+def _audited_action(tmp_path: Path, monkeypatch, **kw: Any) -> tuple[Any, TestClient]:
     """An app whose history holds one authorised action, and the operator's
     client: (app, client)."""
-    gw = FakeGateway()
-    gw._responses[control.SET_WORKER_CONFIG] = ["overrides", b"1"]
-    app = create_app(gateway=gw, settings=_settings(tmp_path, **kw))
+    _patch_core(monkeypatch, start=lambda *a, **k: _Done())
+    app = create_app(gateway=FakeGateway(), settings=_settings(tmp_path, **kw))
     op = TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"})
-    assert op.put("/control/worker/config", json={"key": "k", "value": "v"}).status_code == 200
+    assert op.post("/control/lifecycle/start", json={"procs": "rdb1"}).status_code == 200
     return app, op
 
 
@@ -666,14 +648,14 @@ def test_browser_events_without_the_token_cannot_evict_the_server_audit(tmp_path
     row cap with the server's audit, so anyone who reached the port could
     prune the record of a stop or a delete. Each now has its own cap."""
     monkeypatch.setattr(activity, "BROWSER_EVENT_BURST", 10_000)
-    app, op = _audited_worker_config(tmp_path, activity_max_kept=50)
+    app, op = _audited_action(tmp_path, monkeypatch, activity_max_kept=50)
     stranger = TestClient(app)
     for _ in range(3):
         events = [_event() for _ in range(100)]
         assert stranger.post("/activity/events", json={"events": events}).status_code == 200
     _store(app).prune()
     (row,) = _history(op, source="server")
-    assert row["action"] == "worker.config"
+    assert row["action"] == "process.start"
     assert _store(app).count() == 50 + 1, "the browser's own history is capped as before"
 
 
@@ -685,12 +667,14 @@ def test_browser_events_without_the_token_cannot_evict_the_server_audit(tmp_path
         ("http://testserver", {"Authorization": f"Bearer {TOKEN}"}, 404),  # unrouted
     ],
 )
-def test_refused_and_unrouted_requests_cannot_evict_the_audit(tmp_path, base_url, headers, status):
+def test_refused_and_unrouted_requests_cannot_evict_the_audit(
+    tmp_path, monkeypatch, base_url, headers, status
+):
     """A page in the operator's own browser can send no-cors text/plain
     POSTs: each was a server row, written before the Host and token checks,
     in the same bucket as the audit. They are still recorded - an attempt is
     worth seeing - but as `attempt` rows under their own, smaller cap."""
-    app, op = _audited_worker_config(tmp_path, activity_max_kept=50)
+    app, op = _audited_action(tmp_path, monkeypatch, activity_max_kept=50)
     evil = TestClient(app, base_url=base_url, headers=headers)
     path = "/x" if status == 404 else "/control/lifecycle/stop"
     for _ in range(250):
@@ -698,7 +682,7 @@ def test_refused_and_unrouted_requests_cannot_evict_the_audit(tmp_path, base_url
         assert r.status_code == status
     _store(app).prune()
     audit = _history(op, source="server", limit=1000)
-    assert [r["action"] for r in audit if r["kind"] == "request"] == ["worker.config"]
+    assert [r["action"] for r in audit if r["kind"] == "request"] == ["process.start"]
     attempts = [r for r in audit if r["kind"] == activity.ATTEMPT_KIND]
     assert len(attempts) == min(activity.MAX_ATTEMPT_ROWS, 50), "bounded"
     assert {(r["outcome"], r["status_code"]) for r in attempts} == {("refused", status)}

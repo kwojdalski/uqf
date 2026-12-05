@@ -16,8 +16,6 @@ import type {
   LifecycleBody,
   ProcessConfigBody,
   ProcessConfigResult,
-  WorkerConfigBody,
-  WorkerConfigResult,
 } from "./api/control";
 import type { Health } from "./api/health";
 import type { Backfill, OpsData } from "./api/ops";
@@ -1287,37 +1285,10 @@ function ProcessPicker({
  * off - discovering that by pressing "Stop all" and reading a 403 would mean
  * having already tried to stop the fleet.
  */
-/**
- * What setting a worker-config key achieved, in words. An override is not the
- * top layer: an environment variable outranks it, and the response used to
- * read as a success even then (#634). "Saved" is said only when the override
- * is what the process now reads.
- */
-export function workerConfigOutcome(r: WorkerConfigResult): string {
-  if (r.shadowed) {
-    return (
-      `Not in effect: ${r.key} was set, but ${r.env_var} in the environment wins ` +
-      `(${r.env_var}=${r.effective_value ?? ""}). The override applies only once that variable is unset.`
-    );
-  }
-  if (r.saved) {
-    return `Saved: ${r.key} = ${r.value}, and the process now reads it.`;
-  }
-  return (
-    `Set ${r.key}, but the process reports its value from ` +
-    `${r.effective_layer ?? "an answer this page does not recognise"}, not the override.`
-  );
-}
-
 /** Lifecycle actions that take something down: each asks to be confirmed,
  *  and the server refuses one sent without `confirmed: true`
  *  (models.CONFIRMED_LIFECYCLE, #2244). */
 const DESTRUCTIVE = new Set(["stop", "restart"]);
-
-/** The outcome a worker-config response supports (#634): set is not in effect. */
-function workerConfigSettled(r: WorkerConfigResult) {
-  return r.saved ? "succeeded" : r.shadowed ? "failed" : "unknown";
-}
 
 function ControlView() {
   const access = useCapabilities();
@@ -1362,7 +1333,6 @@ function ControlView() {
     : null;
   const procs = selectorFor(mode, picked);
   const [cfg, setCfg] = useState({ process: "", field: "", value: "" });
-  const [wcfg, setWcfg] = useState<WorkerConfigBody>({ key: "", value: "" });
   const [bf, setBf] = useState<BackfillBody>({
     worker: "",
     source_version: "",
@@ -1695,64 +1665,6 @@ function ControlView() {
         className="panel"
         onSubmit={(e) => {
           e.preventDefault();
-          run("worker-config", async () => {
-            const r = await tracked(
-              "submit",
-              "worker.config",
-              {
-                subject: wcfg.key,
-                trigger: triggerOf(),
-                detail: { key: wcfg.key },
-              },
-              (correlation) =>
-                mutate<WorkerConfigResult>(
-                  "/control/worker/config",
-                  wcfg,
-                  "PUT",
-                  correlation,
-                ),
-              workerConfigSettled,
-            );
-            return `${workerConfigOutcome(r)}\n\n${r.note}`;
-          });
-        }}
-      >
-        <h2>Worker config (live process)</h2>
-        <div className="fields">
-          <label>
-            Key
-            <input
-              data-activity="control.worker.key"
-              required
-              value={wcfg.key}
-              onChange={(e) => setWcfg({ ...wcfg, key: e.target.value })}
-            />
-          </label>
-          <label>
-            Value
-            <input
-              data-activity="control.worker.value"
-              value={wcfg.value}
-              onChange={(e) => setWcfg({ ...wcfg, value: e.target.value })}
-            />
-          </label>
-        </div>
-        <div className="form-footer">
-          <span>In memory only — lost when the process restarts.</span>
-          <button
-            className="primary"
-            data-activity="control.worker.set"
-            disabled={busy !== ""}
-          >
-            Set override
-          </button>
-        </div>
-      </form>
-
-      <form
-        className="panel"
-        onSubmit={(e) => {
-          e.preventDefault();
           run("backfill", async () => {
             const r = await tracked(
               "submit",
@@ -1846,9 +1758,11 @@ function Workspace() {
         ? "Connected"
         : health.data?.gateway === "unreachable"
           ? "Unreachable"
-          : health.data?.gateway === "wrong_process"
-            ? "Wrong process"
-            : "Connecting";
+          : health.data?.gateway === "refused"
+            ? "Refused"
+            : health.data?.gateway === "wrong_process"
+              ? "Wrong process"
+              : "Connecting";
   return (
     <div className="app">
       <header>

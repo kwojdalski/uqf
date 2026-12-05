@@ -35,8 +35,8 @@ is stored and shown under that name; when a trusted proxy names the user
 
 UNCERTAIN OUTCOMES ARE A STATE, NOT A GUESS. A server row starts `pending`
 and is settled when the response is known. A request that had begun to act
-and then failed - a torq.sh that timed out, a worker-config call whose answer
-was lost - is `unknown`, not `failed`: it may have done part of its work. A
+and then failed - a torq.sh that timed out, a call whose answer was lost -
+is `unknown`, not `failed`: it may have done part of its work. A
 detached backfill is `accepted`; whether it finished is /ops/backfill's to
 say. A row still `pending` when the API restarts is settled `unknown`.
 
@@ -396,7 +396,6 @@ SERVER_ACTIONS: dict[tuple[str, str], Callable[[Mapping[str, str]], str]] = {
         f"process.{p['action']}" if p.get("action") in LIFECYCLE_VERBS else "process"
     ),
     ("PUT", "/control/processes/{process}/config"): lambda _: "process.config",
-    ("PUT", "/control/worker/config"): lambda _: "worker.config",
     ("POST", "/control/backfill"): lambda _: "backfill.start",
     ("PUT", "/services/{target}/files"): lambda _: "files.upload",
     # config pushes (#2002): `config.push` is the summary row of a whole push,

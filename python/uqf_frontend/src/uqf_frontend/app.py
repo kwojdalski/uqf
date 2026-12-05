@@ -156,8 +156,6 @@ RENAMED_ROUTES: tuple[RenamedRoute, ...] = (
     RenamedRoute("PUT", re.compile(r"/control/process/[^/]+/config"),
                  "/control/process/{process}/config",
                  "PUT", "/control/processes/{process}/config", 2230),
-    RenamedRoute("PUT", re.compile(r"/control/worker-config"),
-                 "/control/worker-config", "PUT", "/control/worker/config", 2230),
     RenamedRoute("POST", re.compile(r"/services/[^/]+/files/delete"),
                  "/services/{target}/files/delete", "DELETE", "/services/{target}/files", 2248),
     RenamedRoute("PUT", re.compile(r"/services/[^/]+/files/content"),
@@ -165,12 +163,43 @@ RENAMED_ROUTES: tuple[RenamedRoute, ...] = (
 )  # fmt: skip
 
 
+class RemovedRoute(typing.NamedTuple):
+    """A route removed with nothing in its place, whose path answers 410
+    saying why - so a client learns the capability is gone rather than
+    meeting a bare 404 it might take for a typo."""
+
+    method: str
+    path: re.Pattern[str]
+    old: str
+    reason: str
+    issue: int
+
+
+#: The worker-config override went to the rdb - the only tier the gateway
+#: routes to besides the hdb - and neither loads `.qetl.cfg`: no process the
+#: gateway can address holds worker config, and a bounded worker reads its
+#: config once, at start, from the environment and its flags (#3185).
+_NO_WORKER_CONFIG = (
+    "no process the gateway can address loads `.qetl.cfg` - set a worker's "
+    "configuration in its environment or process.csv before it starts"
+)
+REMOVED_ROUTES: tuple[RemovedRoute, ...] = (
+    RemovedRoute("PUT", re.compile(r"/control/worker/config"),
+                 "/control/worker/config", _NO_WORKER_CONFIG, 3185),
+    RemovedRoute("PUT", re.compile(r"/control/worker-config"),
+                 "/control/worker-config", _NO_WORKER_CONFIG, 3185),
+)  # fmt: skip
+
+
 def renamed_route(method: str, path: str) -> str | None:
     """Why `method path` is gone and where it went, or None when it never
-    was a route (RENAMED_ROUTES)."""
+    was a route (RENAMED_ROUTES, REMOVED_ROUTES)."""
     for r in RENAMED_ROUTES:
         if method.upper() == r.method and r.old_path.fullmatch(path):
             return f"`{r.method} {r.old}` is `{r.new_method} {r.new}` (#{r.issue})"
+    for gone in REMOVED_ROUTES:
+        if method.upper() == gone.method and gone.path.fullmatch(path):
+            return f"`{gone.method} {gone.old}` was removed: {gone.reason} (#{gone.issue})"
     return None
 
 
@@ -461,7 +490,8 @@ def create_app(
         """Starlette's own refusals - 404 for no such route, 405 for a method
         the route does not take - named by their status (`NotFound`,
         `MethodNotAllowed`), keeping the headers they carry (405's `Allow`).
-        A route that was renamed or moved is 410 `Gone`, naming where it went."""
+        A route that was renamed or moved is 410 `Gone`, naming where it went;
+        one removed outright is 410 `Gone` saying why."""
         if exc.status_code in (404, 405) and (
             moved := renamed_route(request.method, write_guard.route_path(request.scope))
         ):

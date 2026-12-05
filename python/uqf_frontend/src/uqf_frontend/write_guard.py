@@ -1,7 +1,7 @@
 """Who may change the stack: a token, and the hosts a request may name (#631).
 
-The control routes stop and restart processes, rewrite process_overrides.csv,
-set live worker config and start backfills. Before this, the only gate was
+The control routes stop and restart processes, rewrite process_overrides.csv
+and start backfills. Before this, the only gate was
 `UQF_FRONTEND_ENABLE_WRITES`: once on, anyone who could reach the port could do
 all of it, and the identity header (authz.IDENTITY_HEADER) is claimed, not
 verified. authz.py argues - rightly - that per-user authorisation is not
