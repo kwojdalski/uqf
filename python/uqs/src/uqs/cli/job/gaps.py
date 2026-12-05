@@ -32,6 +32,22 @@ def _utc_today() -> date:
     return datetime.now(UTC).date()
 
 
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def until_now(bound_from: datetime, bound_to: datetime) -> tuple[datetime, datetime]:
+    """The range cut at now: a job cannot have been down in the future, so an end
+    past now is clipped, and a range starting after now is refused (#3182)."""
+    now = _utc_now()
+    if bound_from >= now:
+        raise UqsError(
+            f"the range starts at {bound_from.isoformat()}, in the future: "
+            "no uptime is recorded there yet"
+        )
+    return bound_from, min(bound_to, now)
+
+
 def refillable(holes: list[dict], today: date) -> tuple[list[dict], bool]:
     """The part of each gap a backfill can refill, and whether any was cut.
 
@@ -144,12 +160,14 @@ def gaps(
     what the job publishes (its "twin"); a job without one cannot be
     refilled from here.
 
+    An end past now is read up to now: the future is not an outage.
+
     The record is uptime, not output: a job that was up but received nothing
     shows no gap. Each session's end is its last beat, so a gap can be up to
     a minute wider than the real outage - never narrower.
     """
     try:
-        bound_from, bound_to = timerange.resolve(range_from, range_to, day, last).bounds
+        bound_from, bound_to = until_now(*timerange.resolve(range_from, range_to, day, last).bounds)
         holes, twins, sessions = stack_uptime.gaps(_paths(), job, bound_from, bound_to)
     except UqsError as exc:
         _die(exc)
