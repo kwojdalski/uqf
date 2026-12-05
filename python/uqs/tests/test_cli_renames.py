@@ -108,3 +108,5 @@ def test_a_renamed_environment_variable_is_refused_naming_its_new_name():
 
     said = removed_variables_problem({"UQS_REQUIRE_LIVE_SOURCES": "1"})
     assert said is not None and "UQF_LIVE_SOURCES_REQUIRED=1" in said
+    # UQSREST-15: a renamed variable is not one #1753 retired, nor one deploy.env wrote.
+    assert "#1753" not in said and "deploy.env" not in said

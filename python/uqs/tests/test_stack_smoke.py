@@ -108,12 +108,29 @@ def test_errors_are_counted_as_a_difference_not_a_total(tmp_path):
     log = tmp_path / "err_executions1.log"
     log.write_text("old failure\nanother old one\n")
     before = stack_smoke.error_log_sizes(tmp_path, {"executions1"})
-    assert before == {"executions1": 2}
+    assert before == {"executions1": (log.resolve(), 2)}
     assert stack_smoke.new_error_lines(tmp_path, before, {"executions1"}) == {}
 
     log.write_text("old failure\nanother old one\nsomething new\n")
     assert stack_smoke.new_error_lines(tmp_path, before, {"executions1"}) == {
         "executions1": ["something new"]
+    }
+
+
+def test_errors_written_across_a_log_roll_are_still_new(tmp_path):
+    """UQSREST-13: TorQ repoints the alias on a roll, and a count read against
+    the new, shorter file hid every error written to either file."""
+    old, new = tmp_path / "err_rdb1.2026.01.01.log", tmp_path / "err_rdb1.2026.01.02.log"
+    old.write_text("old 1\nold 2\nold 3\n")
+    alias = tmp_path / "err_rdb1.log"
+    alias.symlink_to(old.name)
+    before = stack_smoke.error_log_sizes(tmp_path, {"rdb1"})
+    old.write_text("old 1\nold 2\nold 3\nlate\n")
+    new.write_text("after the roll\n")
+    alias.unlink()
+    alias.symlink_to(new.name)
+    assert stack_smoke.new_error_lines(tmp_path, before, {"rdb1"}) == {
+        "rdb1": ["late", "after the roll"]
     }
 
 
@@ -123,7 +140,7 @@ def test_a_non_utf8_byte_in_an_error_log_is_reported_not_raised(tmp_path):
     log.write_bytes(b"old error\n")
     before = stack_smoke.error_log_sizes(tmp_path, {"rdb1"})
     log.write_bytes(b"old error\nnew \xff\xfe bad\n")
-    assert stack_smoke.error_log_sizes(tmp_path, {"rdb1"}) == {"rdb1": 2}
+    assert stack_smoke.error_log_sizes(tmp_path, {"rdb1"}) == {"rdb1": (log.resolve(), 2)}
     assert stack_smoke.new_error_lines(tmp_path, before, {"rdb1"}) == {
         "rdb1": ["new \ufffd\ufffd bad"]
     }
@@ -131,7 +148,8 @@ def test_a_non_utf8_byte_in_an_error_log_is_reported_not_raised(tmp_path):
 
 def test_a_process_with_no_error_log_yet_is_not_a_failure(tmp_path):
     """A process that has never written one is the healthy case."""
-    assert stack_smoke.error_log_sizes(tmp_path, {"never_ran1"}) == {"never_ran1": 0}
+    missing = (tmp_path / "err_never_ran1.log").resolve()
+    assert stack_smoke.error_log_sizes(tmp_path, {"never_ran1"}) == {"never_ran1": (missing, 0)}
     assert stack_smoke.new_error_lines(tmp_path, {}, {"never_ran1"}) == {}
 
 
