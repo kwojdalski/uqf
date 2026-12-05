@@ -104,6 +104,18 @@ SORT_DEFAULT = [
 ]
 
 
+def storage_on_disk(fake: FakeStack, root: Path) -> None:
+    """Point `fake`'s storage where this machine can read it. Its defaults name
+    /data/..., which is not there: a recorded HDB or log directory that is
+    missing is unknown to detach's evidence, so counts as publication (#3177)."""
+    for name in ("tplogs", "hdb"):
+        (root / name).mkdir(exist_ok=True)
+    fake.named("stp1")["tplogdir"] = str(root / "tplogs")
+    for proc in ("rdb1", "wdb1"):
+        fake.named(proc)["hdbdir"] = f":{root / 'hdb'}"
+    fake.named("wdb1")["savedir"] = f":{root / 'wdbhdb'}"
+
+
 def make_bundle(
     where: Path, ledger_q: str = LEDGER_Q, table: str = "piggybank_general_ledger"
 ) -> Path:

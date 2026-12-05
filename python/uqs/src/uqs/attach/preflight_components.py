@@ -12,7 +12,7 @@ from uqs.attach.facts import Facts
 from uqs.attach.findings import Finding
 from uqs.attach.manifest import EXISTING, SHARED
 from uqs.attach.schema import TableSpec, differences
-from uqs.attach.topology import Observation, Proc
+from uqs.attach.topology import Observation, Proc, wdb_dir
 
 SUPPORTED_LOGGING = ("tabperiod", "tabular")
 
@@ -235,8 +235,8 @@ def storage(att: Attachment, obs: Observation) -> list[Finding]:
         observed["schema_file"] = {tp.procname: (tp.probe or {}).get("schemafile", "")}
     for w in obs.hdb_wdbs():
         probe = w.probe or {}
-        observed["wdb_savedir"][w.procname] = probe.get("savedir", "").lstrip(":")
-        observed["hdb_dir"][w.procname] = probe.get("hdbdir", "").lstrip(":")
+        observed["wdb_savedir"][w.procname] = wdb_dir(probe, "savedir")
+        observed["hdb_dir"][w.procname] = wdb_dir(probe, "hdbdir")
     for key, want in pinned.__dict__.items():
         against = {
             who: have

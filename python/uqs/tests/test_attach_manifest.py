@@ -302,6 +302,16 @@ def test_half_a_block_is_refused_not_guessed_at(att):
         block_text.locate("x\n/ BEGIN uqs-attach pb-uat tok\nstuff\n", "pb-uat")
 
 
+def test_a_write_beside_another_attachments_half_block_is_refused(att, schema):
+    """#3177: an unclosed BEGIN read everything after it as inside that block -
+    the stack's own definitions too - and the write appended anyway."""
+    text = "/ BEGIN uqs-attach other deadbeef\nquote:([] time:`timestamp$())\n"
+    schema.write_text(text)
+    with pytest.raises(AttachmentError, match="BEGIN marker for other and no END: .* nothing is"):
+        persist.write(att, "tok123", SPECS, str(schema))
+    assert schema.read_text() == text, "nothing written"
+
+
 def test_a_relative_schema_path_is_refused(att):
     with pytest.raises(AttachmentError, match="not an absolute path"):
         persist.write(att, "tok", SPECS, "database.q")

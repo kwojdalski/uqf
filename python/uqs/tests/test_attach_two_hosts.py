@@ -259,13 +259,35 @@ def test_the_tickerplant_reads_the_stacks_disk_for_publication(hosts):
     (hosts.schema.parent / "hdb" / "2026.10.15" / "quote").mkdir(parents=True)
     root = hosts.schema.parent
     request = {"logdir": str(logs.parent), "plant": "stp1", "table": "quote",
-               "dirs": [str(root / "wdb"), str(root / "hdb")]}  # fmt: skip
+               "dirs": [str(root / "wdb"), str(root / "hdb")], "lazy": [True, False]}  # fmt: skip
     answer = hosts.ipc.call(hosts.stp, "disk_marks", request)
     assert answer == {
         "logs": [{"name": "stp1_quote20261015T00000", "size": 400}],
         "partitions": [False, True],
         "unread": [],
     }
+
+
+def test_the_tickerplant_names_a_stack_directory_that_is_gone_or_unreadable(hosts):
+    """#3177: an unmounted HDB or log volume, or one that cannot be listed, is
+    named in `unread` - never read as empty. Only a directory flagged `lazy`
+    (the wdb's save directory, made on its first save) may be missing."""
+    root = hosts.schema.parent
+    (root / "locked" / "2026.10.15").mkdir(parents=True)
+    (root / "locked").chmod(0)
+    request = {"logdir": str(root / "gone"), "plant": "stp1", "table": "quote",
+               "dirs": [str(root / "wdb"), str(root / "hdb"), str(root / "locked")],
+               "lazy": [True, False, False]}  # fmt: skip
+    try:
+        answer = hosts.ipc.call(hosts.stp, "disk_marks", request)
+    finally:
+        (root / "locked").chmod(0o755)
+    assert answer["partitions"] == [False, False, False]
+    assert sorted(answer["unread"]) == [
+        f"the directory {root / 'hdb'} does not exist",
+        f"the log directory {root / 'gone'} does not exist",
+        f"the par.txt in {root / 'locked'} cannot be read",  # its listing fails first
+    ]
 
 
 def test_the_tickerplant_reads_zipped_logs_and_a_segmented_hdb(hosts):
