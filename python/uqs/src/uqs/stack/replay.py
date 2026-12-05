@@ -148,27 +148,26 @@ def resolve_plant(
 
     `base_port` narrows the choice to the plants under that `-stackid`: two
     stacks on one machine both run an `stp1`, and the first one listed is not
-    the one the operator's `--base-port` names (#3172). `strict` (a base port
-    the operator gave) keeps only those; otherwise, with none under it, every
-    plant stays a candidate so `plan` can refuse naming the port to give.
+    the one `--base-port` names (#3172). `strict` (a port the operator gave)
+    keeps only those; otherwise, with none under it, every plant stays a
+    candidate so `plan` can refuse naming the port to give.
     """
     plants = running_plants(timeout)
     if base_port is not None:
         same = [p for p in plants if p.base_port == base_port]
         if same or strict:
             plants = same
+    where = f" under base port {base_port}" if strict and base_port is not None else ""
     if procname is not None:
         for plant in plants:
             if plant.procname == procname:
                 return plant
         running = ", ".join(p.procname for p in plants) or "none"
-        under = f" under base port {base_port}" if strict and base_port is not None else ""
         raise UqsError(
-            f"no tickerplant named {procname!r} is running with a log directory{under} "
+            f"no tickerplant named {procname!r} is running with a log directory{where} "
             f"(running plants: {running}) - `uqs status` shows the fleet"
         )
     if not plants:
-        where = f" under base port {base_port}" if strict and base_port is not None else ""
         raise UqsError(
             f"no tickerplant is running{where}, so there is nothing to take a log directory "
             "from - start one with `uqs start stp1`, or name the log yourself with "
@@ -317,9 +316,7 @@ def plan(
     (`base_port_given` False) must be the running plant's `-stackid`.
     """
     needs_plant = log_dir is None or schema_file is None or base_port is None or hdb_dir is None
-    plant = (
-        resolve_plant(procname, timeout, base_port, strict=base_port_given) if needs_plant else None
-    )
+    plant = resolve_plant(procname, timeout, base_port, base_port_given) if needs_plant else None
 
     if log_dir is not None and date is not None:
         raise UqsError(
