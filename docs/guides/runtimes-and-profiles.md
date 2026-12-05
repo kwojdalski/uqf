@@ -71,7 +71,10 @@ uqs --runtime peachq start --profile capture
 A new runtime's HDB holds only the starter pack's two sample partitions. To
 compare it with `uqf` on the same history, copy `uqf`'s partitions of the tables
 both declare. A partition the target already holds is skipped unless
-`--on-conflict replace`. A running HDB sees the new ones once restarted.
+`--on-conflict replace`. A running HDB sees the new ones once restarted. The
+seed holds the target's write lock while it runs, so it refuses while a backfill
+or another writer holds it. A segmented HDB (`par.txt`) on either side is
+refused.
 
 ```bash
 uqs --runtime torq data seed --from-runtime uqf             # the partitions it would copy

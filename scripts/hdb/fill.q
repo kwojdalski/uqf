@@ -210,14 +210,21 @@ table_dirs:{[root;table_name]
 / The declared default for one column: the empty typed list, which add1col
 / repeats to the partition's own row count, so it is the declared type's null
 / for every row. A symbol column must point into root/sym or the database
-/ cannot be mapped, so it is enumerated here.
+/ cannot be mapped, so it is enumerated here. A string id (#3010, id_text_cols)
+/ is declared a general list (`fill_id:()`), with no typed empty to repeat:
+/ () repeated is a column of empty general lists, which `like` and every string
+/ function refuse. Its null is the empty string, so that is its default. Any
+/ other general list keeps empty lists: database.q does not say what a nested
+/ column holds, and a string in a column of float ladders would be as wrong.
 / @param root the HDB root, whose sym file a symbol column enumerates against
 / @param table_name the table whose root-level value carries the declared shape
 / @param col the column
-/ @return an empty typed list, enumerated if symbol
+/ @return an empty typed list, enumerated if symbol; one empty string for a string id
 declared_default:{[root;table_name;col]
     empty:0#(value table_name)col;
-    $[11h=abs type empty; (.Q.en[root] flip enlist[`v]!enlist empty)`v; empty]}
+    $[11h=abs type empty; (.Q.en[root] flip enlist[`v]!enlist empty)`v;
+      (0h=type empty) and col in id_text_cols; enlist "";
+      empty]}
 
 / The history-fill rules for `clock` (#1925): one row per (table, market, name)
 / in scripts/hdb/clock_rules.csv, found from this script's own path. Read
