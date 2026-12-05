@@ -113,12 +113,14 @@
 /   status-ascending (`stale` sorts before `ok`). A sym with rows but no
 /   timed quote at or before as_of (all times null) is `stale`, with null
 /   last_ts and age (#1277)
-/ @throws error if quotes is missing a required column, or max_age is null
+/ @throws error if quotes is missing a required column, max_age is null, or as_of is null
 / @eg .qf.mkt.check_stale_quotes[quotes;.z.p;0D00:00:05]
 .qf.mkt.check_stale_quotes:{[quotes;as_of;max_age]
     .qf.util.require_depth_quotes[`check_stale_quotes;quotes];
     / as max_spread_bps above: a null max_age called every timed sym stale (#2625)
     if[any null max_age; '"check_stale_quotes: max_age is null - every sym would read `stale"];
+    / a null as_of is the smallest time: no quote is at or before it, so the report came back empty - an all-clear (#3200)
+    if[any null as_of; '"check_stale_quotes: as_of is null - no quote is at or before it, and an empty report reads as all clear"];
     / by before from, where after from - the canonical qSQL clause order,
     / kept because a reordered clause reads as a typo to anyone scanning it.
     / Compared through a local, never `where time<=as_of`: this tree's
@@ -156,15 +158,23 @@
 /   check_table must have a `status` column, whatever else it has is
 /   folded into detail as-is
 / @return a table check/status/detail, one row per non-`ok row across
-/   every check supplied, in the order given
+/   every check supplied, in the order given; detail is a list of strings
+/   whether or not any row needs attention, so a clean report and a dirty
+/   one append to the same log (an empty one used to carry a char-vector
+/   detail, and upserting a dirty report into it failed 'type, #3200)
+/ @throws error if named_checks is not a list of (symbol; table) pairs
 / @eg .qf.mkt.summarize_checks[((`stale;.qf.mkt.check_stale_quotes[quotes;.z.p;0D00:00:05]);(`spread;.qf.mkt.check_market_data_quality[quotes;5]))]
 .qf.mkt.summarize_checks:{[named_checks]
-    rows:raze {[pair]
+    / a single pair passed bare, not enlisted, read its name as a check table and failed with a bare 'stale
+    paired:$[0h=type named_checks; all {[pair] $[2=count pair; (-11h=type pair 0) and .Q.qt pair 1; 0b]} each named_checks; 0b];
+    if[not paired; '"summarize_checks: named_checks must be a list of (check_name;check_table) pairs - enlist a single pair"];
+    empty:([] check:`symbol$(); status:`symbol$(); detail:());
+    rows:empty,raze {[empty;pair]
         check_name:pair 0; t:pair 1;
         bad:select from t where status<>`ok;
-        if[0=count bad; :0#([] check:`symbol$(); status:`symbol$(); detail:`char$())];
+        if[0=count bad; :empty];
         ([] check:count[bad]#check_name; status:bad`status; detail:.qf.util.full each bad)
-    } each named_checks;
+    }[empty] each named_checks;
     rows};
 
 \d .

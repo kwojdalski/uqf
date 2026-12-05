@@ -692,7 +692,7 @@
 / @private
 .qetl.job.bounded.record_orphan:{[worker]
     id:.qetl.job.bounded.instance worker;
-    if[(.qetl.status.previous_state id) in `starting`running;
+    if[(.qetl.status.previous_state id) in `starting`running`unreadable;
         .qetl.status.write_status[worker;id;`failed;.qetl.job.bounded.spec worker;.qetl.job.bounded.progress_now worker;
             "the previous run never recorded an outcome - it was killed or crashed"]]}
 

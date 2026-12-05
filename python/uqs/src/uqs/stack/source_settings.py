@@ -98,10 +98,12 @@ def read(path: Path, transports: tuple[str, ...]) -> list[Row]:
     """Every row of a settings file, or an error naming the file, the line and
     what is wrong - the checks `.qetl.source.read_settings` makes."""
     who = f"source settings {path}"
-    lines = [ln for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    # Numbered before the blank lines go, so an error names the file's own line.
+    text = path.read_text(encoding="utf-8").splitlines()
+    lines = [(n, ln) for n, ln in enumerate(text, start=1) if ln.strip()]
     if not lines:
         raise UqsError(f"{who}: empty - it needs a header, {', '.join(COLUMNS)}")
-    header = tuple(h.strip() for h in next(csv.reader([lines[0]])))
+    header = tuple(h.strip() for h in next(csv.reader([lines[0][1]])))
     if missing := [c for c in COLUMNS if c not in header]:
         raise UqsError(f"{who}: its header lacks {', '.join(missing)}")
     if extra := [c for c in header if c not in COLUMNS]:
@@ -113,7 +115,8 @@ def read(path: Path, transports: tuple[str, ...]) -> list[Row]:
         raise UqsError(f"{who}: its columns must be in the order {', '.join(COLUMNS)}")
     rows: list[Row] = []
     seen: dict[str, int] = {}
-    for line, fields in enumerate(csv.reader(lines[1:]), start=2):
+    for line, raw in lines[1:]:
+        fields = next(csv.reader([raw]))
         fields += [""] * (len(COLUMNS) - len(fields))
         row = Row(*(f.strip() for f in fields[: len(COLUMNS)]), line=line)
         if not (row.source and row.transport and row.setting):

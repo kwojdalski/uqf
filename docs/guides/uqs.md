@@ -63,7 +63,9 @@ uqs connector stop kafka
 eval "$(uqs setup odbc env)"                       # this shell, on the private ODBC setup
 ```
 
-`uqs connector restart` does not remember the options `start` was given.
+`uqs connector restart` does not remember the options `start` was given. It
+checks the ones given before it stops anything, so a refused option leaves the
+connector running.
 
 Putting a release on a server is `uqs deploy`: see [Deploying to a
 server](deploy.md).

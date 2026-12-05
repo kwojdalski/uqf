@@ -15,7 +15,7 @@ import Form from "@rjsf/core";
 import type { IChangeEvent } from "@rjsf/core";
 import type { RJSFSchema } from "@rjsf/utils";
 import validator from "@rjsf/validator-ajv8";
-import { mutate, writeToken } from "./api/client";
+import { mutate } from "./api/client";
 import type {
   AccessChangeBody,
   FormData,
@@ -27,6 +27,7 @@ import type {
 import { INTERACTIVE, tracked, triggerOf } from "./activity";
 import { useCapabilities } from "./capabilities";
 import { useResource } from "./useResource";
+import { WriteTokenField } from "./WriteToken";
 
 /** A name the server keeps as an activity target (activity._TARGET). */
 const UNSAFE = /[^A-Za-z0-9_.:/@ ,+-]/g;
@@ -204,7 +205,6 @@ function SettingsForm({
 export default function SettingsView() {
   const access = useCapabilities();
   const settings = useResource<SettingsData>("/settings");
-  const [token, setToken] = useState(writeToken.get());
   const data = settings.data;
   if (settings.error && !data)
     return (
@@ -266,25 +266,10 @@ export default function SettingsView() {
           </p>
         )}
         {data.writes_enabled && mayWrite && (
-          <>
-            <label>
-              Write token
-              <input
-                data-activity="settings.token"
-                type="password"
-                autoComplete="off"
-                value={token}
-                onChange={(e) => {
-                  setToken(e.target.value);
-                  writeToken.set(e.target.value);
-                }}
-              />
-            </label>
-            <p className="sidebar-note">
-              The server&rsquo;s <code>UQF_FRONTEND_WRITE_TOKEN</code>, sent
-              with every change. Kept in this tab only.
-            </p>
-          </>
+          <WriteTokenField
+            activity="settings.token"
+            purpose="sent with every change"
+          />
         )}
       </section>
       <SettingsForm

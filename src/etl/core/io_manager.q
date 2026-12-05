@@ -230,14 +230,17 @@
          ") - replace clears a window, never a key across the table"];
     t:existing tcol;
     inside:(t>=opts`range_from) and t<opts`range_to;
-    / A key match outside the window is another window's row, kept: by key
-    / alone a key without time took the earlier windows' rows with it (#2595).
-    hit:hit and inside;
     / A partitioned worker clears its own rows only: the window holds its
     / siblings' rows too, and they are not this batch's to withdraw (#1476).
     / Absent for a dataset one worker fills, where the window is all its own.
+    / Before the key match is confined to the window, not after: a sibling's
+    / row sharing a key that omits the partition column was otherwise
+    / withdrawn as a key hit (#3196).
     if[(`partition_column in key opts) and not null opts`partition_column;
         inside:inside and (existing opts`partition_column)=opts`partition];
+    / A key match outside the window is another window's row, kept: by key
+    / alone a key without time took the earlier windows' rows with it (#2595).
+    hit:hit and inside;
     (existing where not hit or inside),fresh}
 
 / Private: one cell of a general column is null: an atom null, or an empty list.

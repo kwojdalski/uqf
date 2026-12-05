@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Iterator
 
@@ -164,9 +165,9 @@ def test_a_formatting_only_mismatch_keeps_the_pid_file_and_never_signals(proc, s
     either, and a second start is refused."""
     legacy = _ps_identity_under(stranger.pid, LC_ALL="C", TZ="Pacific/Kiritimati")
     proc.pid_path.write_text(f"{stranger.pid}\n{legacy}\n")
-    with pytest.raises(UqsError, match=rf"cannot confirm pid {stranger.pid} is the one it started"):
-        proc.stop(missing_ok=False)
-    assert proc.stop() is None
+    for missing_ok in (False, True):  # never "nothing was running" (#3176)
+        with pytest.raises(UqsError, match=rf"cannot confirm pid {stranger.pid} is the one"):
+            proc.stop(missing_ok=missing_ok)
     assert proc.pid_path.exists(), "the pid file of a possibly-live feed is kept"
     with pytest.raises(UqsError, match="cannot confirm pid"):
         proc.start(SLEEP, cwd=proc.pid_path.parent)
@@ -378,3 +379,38 @@ def test_a_connector_slow_to_exit_is_waited_for_and_then_forgotten(proc):
     pid = _start_ready(proc, SLOW)
     assert proc.stop() == pid
     assert not proc.pid_path.exists()
+
+
+def test_two_starts_at_once_spawn_one_process(proc, stranger, monkeypatch):
+    """#3176: both passed the running check before either recorded its pid, so
+    two consumers ran and the pid file tracked only one. The lock beside the pid
+    file serializes them: the second sees the first and is refused."""
+    spawned: list[int] = []
+
+    class SlowPopen:  # fork and exec take time; the race is in that window
+        def __init__(self, cmd, **kw):
+            time.sleep(0.2)
+            self.pid = stranger.pid  # a live pid that is safe to signal
+            spawned.append(self.pid)
+
+        def poll(self):
+            return None
+
+    monkeypatch.setattr(lifecycle.subprocess, "Popen", SlowPopen)
+    monkeypatch.setattr(lifecycle, "process_identity", lambda pid: "boot+1 fake")
+    monkeypatch.setattr(lifecycle, "_boot_ticks", lambda pid: "boot+1")
+    errors: list[str] = []
+
+    def go():
+        try:
+            proc.start(["feed"], cwd=proc.pid_path.parent)
+        except UqsError as exc:
+            errors.append(str(exc))
+
+    threads = [threading.Thread(target=go) for _ in range(2)]
+    try:
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+    finally:
+        proc.pid_path.unlink(missing_ok=True)  # Popen is still faked at teardown
+    assert len(spawned) == 1 and errors == ["the test feed is already running - stop it first"]

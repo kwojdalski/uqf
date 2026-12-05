@@ -51,3 +51,13 @@
 .qt.qf.exec.parent_rollup.test_no_lifecycle_rows_give_an_empty_rollup_of_the_same_shape:{[t]
     r:.qf.exec.parent_rollup 0#.qt.qf.exec.parent_rollup.lifecycle 1;
     .qunit.assertEquals[(count r;cols r);(0;.qf.exec.parent_rollup_cols);"empty, with its columns"]};
+
+.qt.qf.exec.parent_rollup.test_last_done_is_null_while_every_child_is_still_open:{[t]
+    / #3200: q's max of no done_time is -0Wp, which is not null - a parent with only open children read as done in 1707
+    lc:([] venue:`a`a; cl_ord_id:("c1";"c2"); parent_id:("P";"P"); order_qty:1 1f; filled_qty:0 0f; avg_px:0n 0n; n_fills:0 0;
+        final_status:`open`open; created_time:2#2026.10.09D10:00:00.000000000; done_time:2#0Np);
+    r:.qf.exec.parent_rollup lc;
+    .qunit.assertTrue[null first r`last_done;"no child ended: no last done time"];
+    .qunit.assertEquals[type r`last_done;12h;"still a timestamp column"];
+    ended:update final_status:`canceled`open, done_time:(2026.10.09D10:01:00.000000000;0Np) from lc;
+    .qunit.assertEquals[first (.qf.exec.parent_rollup ended)`last_done;2026.10.09D10:01:00.000000000;"the latest of the children that ended"]};

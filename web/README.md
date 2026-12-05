@@ -91,7 +91,9 @@ showing the local stack. The browser holds no target list and no credential.
   enabled. Processes are picked from the list the API serves, grouped by
   proctype, with `all` meaning torq.sh's own `all` (startwithall=1) rather
   than every name spelled out; processes `all` would not start are marked
-  `manual`, and each shows up/down when the Fleet view has a process.csv.
+  `manual` - though `stop all` stops every running process of the stack,
+  manual ones too (#3033), and the picker and its confirmation say so - and
+  each shows up/down when the Fleet view has a process.csv.
   Then start/stop/restart, a process.csv field override, a live worker-config
   value, or a backfill run.
   Stop and restart ask to be confirmed first; Escape or Cancel backs out.

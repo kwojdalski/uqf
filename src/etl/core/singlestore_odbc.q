@@ -115,16 +115,18 @@
 
 / Private: the one escape for a SQL string literal.
 / .
-/ SingleStore is MySQL-compatible, so BOTH the quote and the backslash are
-/ special: `'` ends the literal and `\` starts an escape sequence. Escaping
-/ only the quote is the classic half-fix - it leaves `\'` reading as an
-/ escaped quote, so the literal never ends and the next value is parsed as
-/ SQL.
-/ .
-/ Backslash FIRST, or escaping the quotes would then double the backslashes
-/ this very function adds.
+/ A quote is doubled: '' is an escaped quote in standard SQL and in
+/ MySQL-family SQL alike. A backslash is REFUSED, because the two disagree
+/ on it: MySQL-family (SingleStore) reads \ as an escape, standard SQL
+/ (DuckDB, which every ODBC source in this tree is) reads it as itself. So
+/ no one rendering is right for both: doubling it, as this did, made
+/ 'C:\\desk' match nothing in DuckDB, and leaving it lets \' swallow the
+/ closing quote in SingleStore (#3196).
 / @private
-.qetl.io.odbc.escape_text:{[s] ssr[ssr[s;"\\";"\\\\"];"'";"''"]}
+.qetl.io.odbc.escape_text:{[s]
+    if["\\" in s;
+        '"literal: a backslash reads as an escape in MySQL-family SQL and as itself in standard SQL - refusing rather than guessing"];
+    ssr[s;"'";"''"]}
 
 / Private: a timestamp as SingleStore DATETIME(6) text - to the microsecond,
 / ROUNDED UP (#954).

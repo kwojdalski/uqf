@@ -17,8 +17,9 @@ directory is the wrong way round.
 THE SAME MATCH torq.sh makes, so the two cannot disagree about what is up:
 its `findproc` is `pgrep -f "-stackid <base> -proctype <type> -procname
 <name> "`, trailing space included, and a process with several matches
-reports the newest pid. The output is torq.sh's `TIME | PROCESS | STATUS |
-PID | PORT` table too, so `listing.summary_rows` reads either.
+reports the newest pid (by start time, so a pid wrap cannot invert it).
+The output is torq.sh's `TIME | PROCESS | STATUS | PID | PORT` table too,
+so `listing.summary_rows` reads either.
 """
 
 from __future__ import annotations
@@ -83,11 +84,30 @@ def _process_rows(paths: UqsPaths, base_port: int | None) -> list[dict[str, str]
     return [resolve_process_config(row, env) for row in effective_process_rows(paths)]
 
 
+def _elapsed(etime: str) -> int:
+    """Seconds since start from ps's portable `etime`, `[[dd-]hh:]mm:ss`
+    (BSD ps has no `etimes`); -1 when it is not in that form."""
+    days, _, clock = etime.rpartition("-")
+    parts = clock.split(":")
+    if (
+        not all(p.isdigit() for p in parts)
+        or not 2 <= len(parts) <= 3
+        or not (days or "0").isdigit()
+    ):
+        return -1
+    seconds = 0
+    for part in parts:
+        seconds = seconds * 60 + int(part)
+    return int(days or 0) * 86400 + seconds
+
+
 def _command_lines(timeout: float | None) -> list[tuple[int, str]]:
-    """(pid, full command line) for every process on the machine, in pid order."""
+    """(pid, full command line) for every process on the machine, oldest
+    first - by start time, not pid: after the pid counter wraps, a newer
+    process can have the lower pid."""
     # -ww: no truncation, or a long start line loses its -procname.
     result = subprocess.run(
-        ["ps", "-eww", "-o", "pid=,args="],
+        ["ps", "-eww", "-o", "pid=,etime=,args="],
         capture_output=True,
         text=True,
         check=False,
@@ -95,12 +115,12 @@ def _command_lines(timeout: float | None) -> list[tuple[int, str]]:
     )
     if result.returncode != 0:
         raise UqsError(f"ps failed ({result.returncode}): {result.stderr.strip()[:200]}")
-    out = []
+    found = []
     for line in result.stdout.splitlines():
-        pid, _, args = line.strip().partition(" ")
+        pid, etime, args = ([*line.split(None, 2), "", ""])[:3]
         if pid.isdigit():
-            out.append((int(pid), args))
-    return sorted(out)
+            found.append((-_elapsed(etime), int(pid), args))
+    return [(pid, args) for _, pid, args in sorted(found)]
 
 
 def _lsof_listening(selector: list[str], timeout: float | None) -> dict[int, list[int]] | None:

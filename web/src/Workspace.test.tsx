@@ -21,6 +21,7 @@ import {
   LOCAL,
   TARGET_HEADER,
   currentWorkspace,
+  isNeutral,
   resetWorkspace,
   selectWorkspace,
 } from "./workspace";
@@ -161,6 +162,61 @@ describe("views follow the workspace", () => {
     expect(result.current.error?.message).toMatch(/prod-a is unavailable/);
     expect(result.current.data).toBeUndefined();
     expect(result.current.target).toBe("prod-a");
+  });
+});
+
+describe("neutral routes read no stack (#3186)", () => {
+  it("does not abort a neutral request in flight when the workspace changes", async () => {
+    let finish!: (value: unknown) => void;
+    let seen: AbortSignal | undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_path: string, init: RequestInit) =>
+          new Promise((resolve) => {
+            seen = init.signal!;
+            finish = resolve;
+          }),
+      ),
+    );
+    const pending = request<{ ok: number }>(
+      "/compare",
+      new AbortController().signal,
+      "{}",
+    );
+    selectWorkspace("prod-a");
+    expect(seen?.aborted).toBe(false);
+    finish(answer({ ok: 1 }));
+    await expect(pending).resolves.toEqual({ ok: 1 });
+  });
+
+  it("keeps a neutral result across a switch and does not ask again - /compare is not re-run", async () => {
+    const fetcher = vi.fn(async () => answer({ verdict: "equal" }));
+    vi.stubGlobal("fetch", fetcher);
+    const { result } = renderHook(() =>
+      useResource<{ verdict: string }>("/compare", '{"left":"a"}', false),
+    );
+    await waitFor(() => expect(result.current.data?.verdict).toBe("equal"));
+    act(() => selectWorkspace("prod-a"));
+    expect(result.current.data?.verdict).toBe("equal");
+    await new Promise((done) => setTimeout(done, 50));
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the routes workspaces.py names, and only those", () => {
+    for (const path of [
+      "/health",
+      "/workspaces",
+      "/charts",
+      "/compare",
+      "/services/box/files?path=x",
+      "/activity?limit=5",
+      "/me/capabilities",
+      "/settings",
+    ])
+      expect(isNeutral(path), path).toBe(true);
+    for (const path of ["/charts/markout", "/query", "/catalog", "/ops/queue"])
+      expect(isNeutral(path), path).toBe(false);
   });
 });
 

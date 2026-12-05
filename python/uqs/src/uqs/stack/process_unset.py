@@ -17,21 +17,47 @@ def unset_process_config(
 ) -> None:
     """Remove *procname*'s overrides of `fields` from process_overrides.csv,
     so process.csv's own values apply again (`uqs config unset`, #1858).
-    Refused, naming them, when a field has no override to remove."""
+    Refused, naming them, when a field has no override to remove - and, for
+    a field an installed bundle sets, saying so (#3173)."""
+    fields = list(dict.fromkeys(fields))
+    _checked(paths, procname, fields)  # unlocked: a refusal or dry run creates nothing
+    if dry_run:
+        return
+    with override_files.locked(paths.overrides_path.parent):
+        overrides, key, have = _checked(paths, procname, fields)
+        for field in fields:
+            del have[field]
+        if not have:
+            overrides.pop(key, None)
+        _write_overrides(paths, overrides)
+    log.info("unset {}.{}", procname, ",".join(fields))
+
+
+def _checked(
+    paths: UqsPaths, procname: str, fields: list[str]
+) -> tuple[dict[str, dict[str, str]], str, dict[str, str]]:
+    """The host overrides, *procname*'s row key and its fields, refused unless
+    every one of `fields` is among them."""
     overrides = override_files.read_file(paths.overrides_path)
     key = override_files.row_key(override_files.effective(paths), procname)
     have = overrides.get(key, {})
-    missing = [f for f in fields if f not in have]
-    if missing:
-        set_now = ", ".join(sorted(have)) or "none"
-        raise UqsError(
-            f"{procname} has no override of {', '.join(missing)} - it overrides: {set_now}"
+    if missing := [f for f in fields if f not in have]:
+        raise UqsError(_no_override(paths, procname, key, have, missing))
+    return overrides, key, have
+
+
+def _no_override(
+    paths: UqsPaths, procname: str, key: str, have: dict[str, str], missing: list[str]
+) -> str:
+    """The refusal for fields this host does not override, naming those a
+    bundle sets: `uqs config list` shows them, and `none` read as a lie."""
+    set_now = ", ".join(sorted(have)) or "none"
+    message = f"{procname} has no override of {', '.join(missing)} - it overrides: {set_now}"
+    bundled = override_files.read_file(paths.repo_root / override_files.BUNDLE_FILE).get(key, {})
+    if from_bundle := [f for f in missing if f in bundled]:
+        message += (
+            f". {', '.join(from_bundle)} is set by an installed bundle "
+            f"({override_files.BUNDLE_FILE}), which `uqs config unset` does not edit: "
+            "`uqs config set` overrides it, and removing the bundle takes it out"
         )
-    if dry_run:
-        return
-    for field in fields:
-        del have[field]
-    if not have:
-        overrides.pop(key, None)
-    _write_overrides(paths, overrides)
-    log.info("unset {}.{}", procname, ",".join(fields))
+    return message

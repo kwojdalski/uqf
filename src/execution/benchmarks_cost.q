@@ -86,28 +86,52 @@
     n:count t;
     coef:.qf.util.param_positive[`bench;`sqrt_impact;q;`coef];
     sigma:.qf.exec.bench_per_trade[`sqrt_impact;q;`sigma;n];
-    volume:.qf.exec.bench_period_volume[`sqrt_impact;t;m;q];
+    volume:.qf.exec.bench_period_volume[`sqrt_impact;t;m;q;::];
     share:(`float$t`size)%volume;
     root:sqrt share;
     impact:sigma*root;
     .qf.exec.bench_finish[`sqrt_impact;t;10000f*coef*impact]};
 
 / The volume of the period each trade is judged against: the volume param (an atom, or one per trade) when it is given,
-/ else the public volume of the session the trade sits in, read off the tape. The one rule every benchmark that sizes a
-/ trade against the market's volume uses (the square-root impact, the pre-trade cost estimate).
+/ else the public volume read off the tape. The one rule every benchmark that sizes a trade against the market's volume
+/ uses. With no cutoff ((::), the square-root impact) it is the whole session the trade sits in, a hindsight volume;
+/ with a cutoff per trade (the pre-trade cost estimate, at the placement) it is the volume the session the cutoff sits
+/ in had printed strictly before the cutoff - what was known then (#3200: the whole session read prints after it).
 / @param name the benchmark, for the message
 / @param t the trades
 / @param m the market: needs trades (time sym size) when volume is not given
 / @param q the merged params, holding volume and session_start
+/ @param cutoff (::) for the whole session, or a timestamp per trade to read the session's volume before
 / @return a float vector aligned to t, null where the volume is unknown or not positive
 / @throws error when session_start is not a time of day, or a volume vector is not one per trade
 / @private
-.qf.exec.bench_period_volume:{[name;t;m;q]
+.qf.exec.bench_period_volume:{[name;t;m;q;cutoff]
     start:.qf.exec.bench_session_start[name;q];
     given:$[0>type q`volume; not null q`volume; 1b];
-    $[given;
-        .qf.exec.bench_per_trade[name;q;`volume;count t];
-        .qf.exec.bench_session_volume[t;.qf.exec.bench_input[m;`trades];start]]};
+    tape:.qf.exec.bench_input[m;`trades];
+    $[given; .qf.exec.bench_per_trade[name;q;`volume;count t];
+        (::)~cutoff; .qf.exec.bench_session_volume[t;tape;start];
+        .qf.exec.bench_session_volume_before[t;tape;start;cutoff]]};
+
+/ The public volume each trade's session had printed before a cutoff: the tape's sizes of the instrument at times in
+/ [the open of the session the cutoff sits in, the cutoff). Read off the volume clock, so a print at or after the
+/ cutoff never counts.
+/ @param t the trades: sym
+/ @param tape the public trades: time, sym and size; may be empty
+/ @param start the time of day a session starts at
+/ @param cutoff the instant to read before, one per trade
+/ @return a float vector aligned to t, null where the cutoff is null or nothing printed before it in its session
+/ @private
+.qf.exec.bench_session_volume_before:{[t;tape;start;cutoff]
+    n:count t;
+    if[(0=n) or 0=count tape; :.qf.exec.bench_null t];
+    opens:.qf.exec.bench_session_open[.qf.exec.bench_session[cutoff;start];start];
+    timed:not null cutoff;
+    / a null cutoff is read at any instant and nulled after, so the clock is never asked at a null time
+    filler:2000.01.01D00:00:00.000000000;
+    clock:last .qf.exec.bench_volume_clock[tape;(t`sym),t`sym;(filler^cutoff),filler^opens];
+    volume:(n#clock)-n _ clock;
+    ?[timed and volume>0f;volume;0n]};
 
 / The public volume of the session each trade sits in: the sum of the tape's sizes per instrument and session.
 / @param t the trades

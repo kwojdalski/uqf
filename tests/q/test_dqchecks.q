@@ -208,3 +208,25 @@
     without:.qpipe.job.market_data.check delete bid, ask from md;
     .qunit.assertEquals[with;without;"flat or extracted tops, the same failures"];
     .qunit.assertEquals[`row xasc select check,row from with;([] check:`crossed_book`bad_level; row:0 4);"row 0 is crossed and row 4 has a level-0 price of zero; the empty bid is a withdrawal"]}
+
+.qt.qf.mkt.dqchecks.test_check_stale_quotes_refuses_a_null_as_of_rather_than_reporting_all_clear:{[t]
+    / #3200: no quote is at or before a null as_of, so the report came back empty - which summarize_checks reads as clear
+    t0:2026.01.01D00:00:00.000000000;
+    quotes:(enlist .qt.qf.mkt.dqchecks.mk_quotes_row[t0;`EURUSD;1.0999;1.1001]);
+    .qunit.assertThrows[.qf.mkt.check_stale_quotes[quotes;;0D00:00:05];0Np;"check_stale_quotes: as_of is null - no quote is at or before it, and an empty report reads as all clear";"a null as_of"];
+    .qunit.assertEquals[exec status from .qf.mkt.check_stale_quotes[quotes;t0+0D01;0D00:00:05];enlist `stale;"a real as_of reads the quote"]};
+
+.qt.qf.mkt.dqchecks.test_summarize_checks_clean_and_dirty_reports_append_to_one_log:{[t]
+    / #3200: a clean report carried a char-vector detail and a dirty one a list of strings, so upserting a dirty
+    / report into a log started from a clean one failed 'type
+    t0:2026.01.01D00:00:00.000000000;
+    quotes:(enlist .qt.qf.mkt.dqchecks.mk_quotes_row[t0;`EURUSD;1.0999;1.1001]);
+    clean:.qf.mkt.summarize_checks enlist (`stale;.qf.mkt.check_stale_quotes[quotes;t0+0D00:00:01;0D00:00:05]);
+    dirty:.qf.mkt.summarize_checks enlist (`stale;.qf.mkt.check_stale_quotes[quotes;t0+0D01;0D00:00:05]);
+    .qunit.assertEquals[(count clean;count dirty);0 1;"one clean, one dirty"];
+    log_rows:clean upsert dirty;
+    .qunit.assertEquals[count log_rows;1;"the dirty row appends to the clean log"];
+    .qunit.assertEquals[type first log_rows`detail;10h;"detail is a string"];
+    .qunit.assertEquals[count clean,dirty;1;"and the two join"];
+    / a single pair passed bare (not enlisted) is refused by name, not with a bare 'stale
+    .qunit.assertThrows[.qf.mkt.summarize_checks;(`stale;.qf.mkt.check_stale_quotes[quotes;t0+0D01;0D00:00:05]);"summarize_checks: named_checks must be a list of (check_name;check_table) pairs - enlist a single pair";"a bare pair"]};
