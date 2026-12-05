@@ -92,6 +92,15 @@ NETWORK_FILESYSTEMS = (
     "rclone",
     "s3fs",
     "gcsfuse",
+    # cluster filesystems: their locking is their own, not the local kernel's (#3177)
+    "lustre",
+    "ceph",
+    "cephfs",
+    "glusterfs",
+    "gpfs",
+    "beegfs",
+    "ocfs2",
+    "gfs2",
 )
 #: This machine, as the checks ask about it (a test replaces it).
 HOST = Host()

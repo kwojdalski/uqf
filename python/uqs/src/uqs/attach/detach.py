@@ -239,7 +239,7 @@ def _reverse(
     result.blockers = (
         unknown
         + drift(att, obs, m, ipc)
-        + forgotten_users(att, obs, m, state_dir)
+        + forgotten_users(att, obs, m, state_dir, host)
         + [Blocker(*b) for b in sorting.blockers(att, obs, ipc, m, state_dir, host)]
         + _dry_runs(ipc, m, procs, ours)
     )

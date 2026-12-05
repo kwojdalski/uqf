@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, request } from "./api/client";
 import { noteResource } from "./activity";
-import { useWorkspace } from "./workspace";
+import { isNeutral, useWorkspace } from "./workspace";
 
 export function useResource<T>(
   path: string | null,
@@ -18,8 +18,12 @@ export function useResource<T>(
   const lastCadence = useRef({ key: "", seconds: 5 });
   // The workspace is part of what is asked (#2029): a switch is a new key,
   // so what was shown for the old one is dropped, not kept as "last result".
-  const workspace = useWorkspace();
-  const key = `${workspace}\n${path}\n${body ?? ""}`;
+  // Not for a neutral route, which reads no stack: its answer stands, and a
+  // switch neither aborts nor re-asks it - /compare is not run again (#3186).
+  const current = useWorkspace();
+  const neutral = path !== null && isNeutral(path);
+  const workspace = neutral ? undefined : current;
+  const key = `${workspace ?? ""}\n${path}\n${body ?? ""}`;
   const [state, setState] = useState<{
     key?: string;
     data?: T;

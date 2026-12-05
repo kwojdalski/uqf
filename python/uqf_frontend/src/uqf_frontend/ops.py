@@ -39,7 +39,13 @@ SERVERS = "delete attributes from 0!.gw.servers"
 #: Gateway-only, which is the limitation `PROCESS_CLIENTS` below exists to
 #: lift: a process that connects to the tickerplant rather than the gateway
 #: does not appear here at all.
-CLIENTS = ".gw.clients"
+#:
+#: CURRENT, not historical (#3185). TorQ's gateway inserts a row into
+#: `.gw.clients` on every connection and never deletes one, so the bare table
+#: listed every client that had ever connected, and a handle q had since
+#: reused appeared once per past owner. Only the latest row per handle, and
+#: only handles still open (`.z.W`), are connected now.
+CLIENTS = "0!select by clienth from .gw.clients where clienth in key .z.W"
 
 #: Clients connected to ONE process, from TorQ's own per-process client table.
 #:
@@ -67,7 +73,10 @@ CLIENTS = ".gw.clients"
 #: Guarded on `.clients` existing, because a process without TorQ's
 #: trackclients handler loaded has no such table and an unguarded read would
 #: fail the whole fan-out over one process that simply does not track clients.
-PROCESS_CLIENTS = "$[`clients in key `.; delete w from 0!.clients.clients; ()]"
+#: `key `` lists the namespaces; `key `.` lists the ROOT namespace's names,
+#: where `clients` never is - so a guard on that was always false and this
+#: view was always empty (#3185).
+PROCESS_CLIENTS = "$[`clients in key `; delete w from 0!.clients.clients; ()]"
 
 #: This process's own query log, newest first, capped.
 #:
@@ -202,9 +211,11 @@ def merge_process_clients(
         for row in _wired_rows(result.value):
             rows.append({"source_process": result.process, **row})
 
-    # Busiest first: a client that has sent nothing is the least interesting
-    # row, and a recorder that has stopped sending is the most.
-    rows.sort(key=lambda r: r.get("lastp") or "", reverse=True)
+    # Least recently heard from first (#3185): a recorder that has stopped
+    # sending is the row an operator opens this view for, and sorting it last
+    # put it exactly where the route's limit cuts. A row with no `lastp` at all
+    # says nothing about staleness and goes after every row that does.
+    rows.sort(key=lambda r: (not r.get("lastp"), r.get("lastp") or ""))
     return rows, unreachable
 
 

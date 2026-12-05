@@ -440,7 +440,7 @@
     plain:.qetl.source.require_credentials `t;
     setenv[`SRCTEST_PWD;""];
     .qunit.assertEquals[got;"DRIVER=x;PWD={fake;Encrypt=no}}{x}";"braced, its } doubled"];
-    .qunit.assertEquals[.qetl.livecheck.settings got;`driver`pwd!(enlist "x";"fake;Encrypt=no}{x");"read back, the whole password is one value"];
+    .qunit.assertEquals[.qetl.source.cred_settings got;`driver`pwd!(enlist "x";"fake;Encrypt=no}{x");"read back, the whole password is one value"];
     .qunit.assertEquals[plain;"DRIVER=x;PWD=plain";"a secret with nothing to quote goes in as it is"]};
 
 / A configured source is live, so a row that cannot resolve fails the run

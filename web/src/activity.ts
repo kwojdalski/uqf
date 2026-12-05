@@ -50,7 +50,12 @@ import type {
   DetailValue,
   SessionLevel,
 } from "./api/activity";
-import { ApiError, observeRequests, type RequestNote } from "./api/client";
+import {
+  ApiError,
+  type Correlation,
+  observeRequests,
+  type RequestNote,
+} from "./api/client";
 
 /** Every level a tab can record at, least detail first. */
 export const LEVELS: readonly SessionLevel[] = [
@@ -86,6 +91,24 @@ export type Transport = (
   batchId: string | null,
 ) => Promise<void>;
 
+/** The longest `subject`, and the most `items`, the server's BrowserEventIn
+ *  takes: a longer one would have the whole batch refused (422). */
+const SUBJECT_MAX = 200;
+const ITEMS_MAX = 256;
+
+/** A subject cut to what the server takes, counted in code points as
+ *  Python's len() counts them. */
+function clipped(subject: string): string {
+  const points = [...subject];
+  return points.length > SUBJECT_MAX
+    ? points.slice(0, SUBJECT_MAX).join("")
+    : subject;
+}
+
+/** The server refused a batch (422): sending the same events again would be
+ *  refused again, so they are counted as `refused` drops, not retried. */
+export class BatchRefused extends Error {}
+
 /** POST the batch. A 422 is not retried: the same events would be refused again. */
 const httpTransport: Transport = async (events, lost, batchId) => {
   const response = await fetch("/activity/events", {
@@ -96,7 +119,9 @@ const httpTransport: Transport = async (events, lost, batchId) => {
     // Lets the last batch out as the tab closes.
     keepalive: true,
   });
-  if (!response.ok && response.status !== 422)
+  if (response.status === 422)
+    throw new BatchRefused("activity batch refused (422)");
+  if (!response.ok)
     throw new Error(`activity not recorded (${response.status})`);
 };
 
@@ -159,6 +184,13 @@ export function allowRecording(allowed: boolean): void {
 
 export function newId(): string {
   return crypto.randomUUID().replaceAll("-", "");
+}
+
+/** A fresh request id under this tab's session, for a write sent outside
+ *  `tracked`: the server's audit row carries both, so the history's "this
+ *  session" finds it (#3186). */
+export function correlation(): Correlation {
+  return { requestId: newId(), sessionId: sessionId() };
 }
 
 /** One id per tab, kept for its life: what "this session" means in the history. */
@@ -341,7 +373,7 @@ export function record(
     time: new Date().toISOString(),
     kind,
     action,
-    subject: options.subject || null,
+    subject: options.subject ? clipped(options.subject) : null,
     trigger: options.trigger ?? lastInput,
     request_id: options.requestId ?? null,
     outcome: options.outcome ?? null,
@@ -349,7 +381,9 @@ export function record(
       options.durationMs === undefined
         ? null
         : Math.max(0, Math.round(options.durationMs * 1000) / 1000),
-    items: options.items ?? [],
+    items: (options.items ?? [])
+      .slice(0, ITEMS_MAX)
+      .map((item) => ({ ...item, subject: clipped(item.subject) })),
     detail,
   };
   queue.push(event);
@@ -374,7 +408,16 @@ export async function flushActivity(): Promise<void> {
     try {
       await transport(batch, report?.drops ?? [], report?.id ?? null);
       unacknowledged = null;
-    } catch {
+    } catch (error) {
+      if (error instanceof BatchRefused) {
+        // Nothing of it was stored. Its events are counted, never sent
+        // again; its drop report, which this code builds and the server
+        // takes, goes again with the next batch - unless it was alone, when
+        // it is the refused part and is let go rather than sent for ever.
+        for (const lost of batch) countDrop(KIND_LEVEL[lost.kind], "refused");
+        if (!batch.length) unacknowledged = null;
+        continue;
+      }
       // record() may have refilled the queue while the send was in flight:
       // what no longer fits is counted, as record() counts it (#2408).
       const merged = [...batch, ...queue];

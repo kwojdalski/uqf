@@ -11,6 +11,27 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
+#: Names that mean "this machine" wherever they are resolved: Debian's and Red
+#: Hat's hosts files give the loopback these too (#3177).
+LOOPBACK_NAMES = ("localhost", "localhost.localdomain", "ip6-localhost", "ip6-loopback")
+
+
+def loopback(name: str) -> bool:
+    """Whether `name` means, to whichever machine resolves it, that machine: a
+    loopback name, a loopback address (an IPv4 one also as IPv6-mapped,
+    ::ffff:127.0.0.1), or the unspecified address (0.0.0.0, ::)."""
+    bare = name.strip().strip("[]").lower()
+    if bare in LOOPBACK_NAMES or bare.endswith(".localhost"):
+        return True
+    try:
+        ip = ipaddress.ip_address(bare)
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return ip.is_loopback or ip.is_unspecified
+
+
 #: The Linux mount table (a test replaces it).
 MOUNTS = Path("/proc/mounts")
 
@@ -58,6 +79,20 @@ class Host:
         elsewhere - a check that must not miss a clash on this machine treats
         an unknown host as possibly this one (#1686)."""
         return not self.is_local(name) and bool(_addresses(name.lower()))
+
+    def same_machine(self, a: str, b: str) -> bool:
+        """Whether host names `a` and `b` may be one machine. False only when that
+        is known: one is this machine and the other resolves elsewhere, or both
+        resolve and share no address. A name that cannot be told apart counts as
+        the same - the callers refuse on a match (#3177)."""
+        a, b = a.lower(), b.lower()
+        if a == b or _short_form(a, b):
+            return True
+        here_a, here_b = self.is_local(a), self.is_local(b)
+        if here_a or here_b:
+            return (here_a and here_b) or not self.is_elsewhere(b if here_a else a)
+        at_a, at_b = set(_addresses(a)), set(_addresses(b))
+        return not (at_a and at_b) or bool(at_a & at_b)
 
 
 def _short_form(a: str, b: str) -> bool:
@@ -138,7 +173,9 @@ class Facts:
 
 def filesystem_of(path: Path) -> str:
     """The type of the filesystem `path` is on, or "unknown" - best effort, from the
-    mount table, longest mount point first."""
+    mount table, longest mount point first. Of mounts stacked on one point the
+    last listed is the one in effect: an automounter's `autofs` sits under the
+    `nfs4` it mounts there (#3177)."""
     try:
         if MOUNTS.is_file():
             # The table writes a space, tab, newline or backslash in a mount point as an
@@ -155,7 +192,7 @@ def filesystem_of(path: Path) -> str:
         return "unknown"
     real = str(path.resolve())
     best = max(
-        (r for r in rows if real == r[0] or real.startswith(r[0].rstrip("/") + "/")),
+        (r for r in reversed(rows) if real == r[0] or real.startswith(r[0].rstrip("/") + "/")),
         key=lambda r: len(r[0]),
         default=None,
     )

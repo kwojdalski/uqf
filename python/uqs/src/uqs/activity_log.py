@@ -64,9 +64,10 @@ OUTCOMES = ("pending", "succeeded", "failed", "refused", "accepted", "unknown")
 
 #: Why an event is not in the history, each counted rather than lost quietly:
 #: the browser sampled it (debug's rate limit), the browser's queue overflowed
-#: while the API was unreachable, the level's row cap evicted it, or it aged
-#: past the level's retention.
-DROP_REASONS = ("sampled", "queue_overflow", "row_cap", "retention")
+#: while the API was unreachable, the server refused the batch it was sent in
+#: (a 422, so sending it again would only be refused again), the level's row
+#: cap evicted it, or it aged past the level's retention.
+DROP_REASONS = ("sampled", "queue_overflow", "refused", "row_cap", "retention")
 
 #: The formats `GET /activity/export` and `uqs activity export` write.
 EXPORT_FORMATS = ("jsonl", "csv", "text")

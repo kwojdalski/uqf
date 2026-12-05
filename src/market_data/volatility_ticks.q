@@ -1,6 +1,7 @@
 / volatility_ticks.q - the tick proxies, measures 21-27 of #3064 (.qf.mkt): volatility read off the SHAPE of the
 / price path - how often and how far the mid moves, whether it reverses - rather than off a sum of squared
-/ returns. They need no regular grid: each reads the mid of every row (a null mid is left out), the moves being
+/ returns. They need no regular grid: each reads the mid of every row (a mid that is not a price - null, zero, negative
+/ or infinite - is left out, #3200), the moves being
 / the differences of consecutive mids, a zero move one that did not happen. The contract is volatility.q's.
 / .
 / References: tick balance and reversal after Hasbrouck (1991), J. Finance 46 (the trade-by-trade sign of
@@ -9,12 +10,21 @@
 
 \d .
 
-/ The successive moves of a window's mid, nulls left out and zero moves kept.
+/ Which rows of a window carry a mid that is a price: not null, positive and finite. A zero mid (a withdrawn book's
+/ placeholder) read as a price was a move of the whole price to 0 and back (#3200).
 / @param w a window with mid
-/ @return the differences of the non-null mids, a float vector
+/ @return a boolean vector aligned to w
+/ @private
+.qf.mkt.vol_mid_priced:{[w]
+    m:`float$w`mid;
+    (not null m) and (m>0f) and m<0w};
+
+/ The successive moves of a window's mid, the mids that are not prices left out and zero moves kept.
+/ @param w a window with mid
+/ @return the differences of the priced mids, a float vector
 / @private
 .qf.mkt.vol_mid_moves:{[w]
-    m:(`float$w`mid) where not null w`mid;
+    m:(`float$w`mid) where .qf.mkt.vol_mid_priced w;
     1_ deltas m};
 
 / The tick size a measure needs, refused when it is missing: a null tick would read every move as zero ticks.
@@ -58,7 +68,7 @@
 / @eg .qf.mkt.vol_tick_intensity[([] time:2026.09.17D10:00:00 2026.09.17D10:00:01 2026.09.17D10:00:02;mid:100 101 101f);::]  -> 0.5
 .qf.mkt.vol_tick_intensity:{[w;p]
     if[.qf.mkt.vol_skip[`tick_intensity;w;p]; :0n];
-    t:(w`time) where not null w`mid;
+    t:(w`time) where .qf.mkt.vol_mid_priced w;
     d:.qf.mkt.vol_mid_moves w;
     span:(`float$(last t)-first t)%1e9;
     .qf.mkt.vol_finish[`tick_intensity;$[span>0f; (sum d<>0f)%span; 0n]]};
@@ -87,7 +97,7 @@
     q:.qf.mkt.vol_params[`tick_levels;w;p];
     if[not null q`tick; .qf.mkt.vol_need_tick[`tick_levels;q]];
     if[.qf.mkt.vol_thin[`tick_levels;w]; :0n];
-    m:(`float$w`mid) where not null w`mid;
+    m:(`float$w`mid) where .qf.mkt.vol_mid_priced w;
     if[0=count m; :0n];
     levels:$[(q`tick)>0f; `long$m%q`tick; m];
     .qf.mkt.vol_finish[`tick_levels;`float$count distinct levels]};
@@ -109,20 +119,21 @@
 / Trade arrival rate: trades per second over the window. Over the trades' own span (no `window`) it is (n-1) / seconds
 / from the first trade to the last - .qf.mkt.span_arrival_rate, the rule trade_arrival_rate uses, since n trades hold
 / n-1 gaps (#3154). Over a `window` the caller states it is n / window seconds: every trade arrived inside that window,
-/ and a window quiet at its ends counts those seconds.
+/ and a window quiet at its ends counts those seconds - so one trade is 1 / window and none is 0, not null: a stated
+/ window has a length whatever traded in it (#3200).
 / @param w trades with time
 / @param p window (a positive timespan; null: the span of the trades themselves)
 / @throws error when window is set and is not a positive timespan
-/ @return one float (trades per second), null when the span is not positive
+/ @return one float (trades per second), null when the trades' own span is not positive
 / @eg .qf.mkt.vol_trade_rate[([] time:2026.09.17D10:00:00 2026.09.17D10:00:01 2026.09.17D10:00:02;price:100 100 100f);::]  -> 1f
 .qf.mkt.vol_trade_rate:{[w;p]
     q:.qf.mkt.vol_params[`trade_rate;w;p];
-    if[not null q`window; .qf.util.param_span[`vol;`trade_rate;q;`window]];
-    if[.qf.mkt.vol_thin[`trade_rate;w]; :0n];
     t:w`time;
-    if[null q`window; :.qf.mkt.vol_finish[`trade_rate;.qf.mkt.span_arrival_rate t]];
-    secs:(`float$q`window)%1e9;
-    .qf.mkt.vol_finish[`trade_rate;$[secs>0f; (count t)%secs; 0n]]};
+    if[not null q`window;
+        .qf.util.param_span[`vol;`trade_rate;q;`window];
+        :.qf.mkt.vol_finish[`trade_rate;(sum not null t)%(`float$q`window)%1e9]];
+    if[.qf.mkt.vol_thin[`trade_rate;w]; :0n];
+    .qf.mkt.vol_finish[`trade_rate;.qf.mkt.span_arrival_rate t]};
 
 / The registry rows of measures 21-27.
 .qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind!(`tick_balance;`book;`time`mid;()!();2;`ratio;`proxy);

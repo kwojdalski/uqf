@@ -5,8 +5,10 @@ enough: the tickerplant's counters reset at end of day, a log rolls, the rdb
 and wdb are cleared into the HDB. So every place is read - counters, log sizes,
 buffered rows, the consumers' rows, earlier days' logs, the wdb's save directory
 and the HDB, with every segment its `par.txt` names - and anything that cannot
-be read counts as publication, because absence is unproven. An earlier day's
-log counts zipped as well as as written (#2913).
+be read counts as publication, because absence is unproven - a recorded
+directory that does not exist (an unmounted volume) or cannot be listed as
+much as a log that cannot be sized (#3177). An earlier day's log counts zipped
+as well as as written (#2913).
 
 The disk is read here when the stack is on this machine, and by the
 tickerplant (q/disk_marks.q) when it is on another (#1651): one stack, one
@@ -17,6 +19,7 @@ and the HDB. The paths are never looked for on this machine.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 from uqs.attach.config import Attachment
@@ -26,6 +29,12 @@ from uqs.attach.topology import Observation, Proc
 
 #: What the plant writes into a log when it opens it, before any message.
 EMPTY_LOG = 8
+
+#: The one recorded directory that may be missing without hiding anything: the
+#: wdb makes its save directory on its first save (TorQ's wdb.q checks `key
+#: savedir` before using it). Every other recorded directory that is missing -
+#: the HDB, the log directory - is unknown: an unmounted volume globs empty.
+LAZY = "wdb save directory"
 
 
 @dataclass
@@ -79,7 +88,7 @@ def _on_stack_disk(att: Attachment, table: str, tp: Proc | None, ipc: Ipc, ev: E
         )
         return
     request = {"logdir": st.tplogdir, "plant": tp.procname, "table": table,
-               "dirs": [st.wdb_savedir, st.hdb_dir]}  # fmt: skip
+               "dirs": [st.wdb_savedir, st.hdb_dir], "lazy": [True, False]}  # fmt: skip
     try:
         answer = ipc.call(tp.endpoint, "disk_marks", request)
     except IpcError as exc:
@@ -121,13 +130,53 @@ def _segments(root: Path) -> list[Path]:
     return [root, *(root / n for n in named)]
 
 
-def _on_disk(att: Attachment, table: str, plant: str, ev: Evidence) -> None:
-    """Earlier days' logs, the wdb's save directory and the HDB: what a published
-    row leaves that the processes' own counters no longer show."""
-    if att.storage.tplogdir:
-        name = f"{plant}_{table}" + "?" * 14
-        logs = Path(att.storage.tplogdir)
-        for log in [*logs.glob(f"*/{name}"), *logs.glob(f"*/{name}.gz")]:
+def _listing(folder: Path, what: str) -> list[Path]:
+    """The entries of `folder`. Raises OSError naming `what` when it does not
+    exist - an unmounted volume reads as an empty one to a glob - or cannot be
+    listed: either way absence is unproven (#3177)."""
+    try:
+        return list(folder.iterdir())
+    except FileNotFoundError:
+        raise OSError(f"the {what} {folder} does not exist") from None
+    except OSError as exc:
+        raise OSError(f"the {what} {folder} cannot be read: {exc.strerror or exc}") from None
+
+
+def _there(path: Path) -> bool:
+    """Is anything at `path`? Raises OSError when that cannot be told - a
+    partition that cannot be looked into - rather than answering no."""
+    try:
+        path.lstat()
+    except FileNotFoundError, NotADirectoryError:
+        return False
+    return True
+
+
+def _unmade(folder: Path) -> bool:
+    """Is `folder` provably not there yet? False when that cannot be told."""
+    try:
+        return not _there(folder)
+    except OSError:
+        return False
+
+
+def _logs(att: Attachment, table: str, plant: str, ev: Evidence) -> None:
+    """Earlier days' logs of `table`: <logdir>/<day>/<plant>_<table><14>[.gz]."""
+    name = f"{plant}_{table}" + "?" * 14
+    try:
+        days = [d for d in _listing(Path(att.storage.tplogdir), "log directory") if d.is_dir()]
+    except OSError as exc:
+        ev.unknown.append(f"{table}: {exc}")
+        return
+    for day in days:
+        try:
+            entries = _listing(day, "log directory")
+        except OSError as exc:
+            ev.unknown.append(f"{table}: {exc}")
+            continue
+        for log in entries:
+            if not (fnmatchcase(log.name, name) or fnmatchcase(log.name, f"{name}.gz")):
+                continue
             try:
                 size = _log_size(log)
             except OSError as exc:
@@ -135,6 +184,27 @@ def _on_disk(att: Attachment, table: str, plant: str, ev: Evidence) -> None:
                 continue
             if size > EMPTY_LOG:
                 ev.reasons.append(f"{table}: an earlier log {log.name} holds {size} bytes")
+
+
+def _held(segment: Path, table: str, label: str) -> bool:
+    """Does `segment` hold a partition of `table`? Raises OSError when that
+    cannot be established."""
+    held = False
+    for partition in _listing(segment, label):
+        try:
+            held = _there(partition / table) or held
+        except OSError as exc:
+            why = exc.strerror or exc
+            raise OSError(f"the partition {partition} cannot be read: {why}") from None
+    return held
+
+
+def _on_disk(att: Attachment, table: str, plant: str, ev: Evidence) -> None:
+    """Earlier days' logs, the wdb's save directory and the HDB: what a published
+    row leaves that the processes' own counters no longer show. A recorded
+    directory that is missing or cannot be read is unknown, never empty (#3177)."""
+    if att.storage.tplogdir:
+        _logs(att, table, plant, ev)
     else:
         ev.unknown.append(f"{table}: no tickerplant log directory was recorded")
     for label, root in (
@@ -149,5 +219,14 @@ def _on_disk(att: Attachment, table: str, plant: str, ev: Evidence) -> None:
         except OSError as exc:
             ev.unknown.append(f"{table}: the {label}'s par.txt cannot be read: {exc}")
             continue
-        if any(next(s.glob(f"*/{table}"), None) is not None for s in segments):
+        if label == LAZY and _unmade(Path(root)):
+            continue
+        what = label if label.endswith("directory") else f"{label} directory"
+        held = False
+        for segment in segments:
+            try:
+                held = _held(segment, table, what) or held
+            except OSError as exc:
+                ev.unknown.append(f"{table}: {exc}")
+        if held:
             ev.reasons.append(f"{table}: the {label} holds a partition of it")

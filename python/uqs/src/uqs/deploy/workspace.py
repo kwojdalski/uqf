@@ -42,6 +42,9 @@ class Endpoint:
     proctype: str
     remote_port: int
     local_port: int
+    #: Whether `start all` starts it on the target (its process.csv's
+    #: startwithall): one that does not is down by design, not a fault.
+    start_with_all: bool = True
 
     @property
     def local_host(self) -> str:
@@ -119,7 +122,9 @@ def open_connection(
         while port in used:
             port = free_port()
         used.add(port)
-        endpoints[row["process"]] = Endpoint(row["process"], row["proctype"], row["port"], port)
+        endpoints[row["process"]] = Endpoint(
+            row["process"], row["proctype"], row["port"], port, row.get("start_with_all", True)
+        )
     stack = ExitStack()
     forwards = [(e.local_port, e.remote_port) for e in endpoints.values()]
     try:

@@ -20,7 +20,7 @@ from attach_support import ListedHosts
 from typer.testing import CliRunner
 
 import uqs.cli.entry  # noqa: F401 - registers every command on the app
-from uqs.attach import backfill_owner, hdb_where, service
+from uqs.attach import backfill_admission, backfill_owner, hdb_where, service
 from uqs.attach import config as attach_config
 from uqs.attach.config import AttachmentError
 from uqs.attach.facts import Host
@@ -243,6 +243,58 @@ def test_a_reader_on_a_second_host_is_reloaded_where_discovery_lists_it(monkeypa
         ("hostb.example.com", "hdb_reader"),
         ("hostb.example.com", "hdb_reload"),
     ]
+
+
+def test_a_reader_that_does_not_answer_fails_its_row_and_the_others_still_reload(
+    monkeypatch, tmp_path
+):
+    """#3177: after an applied write, one hung reader raised, and every other
+    reader serving the HDB was never asked to reload."""
+    monkeypatch.setenv("UQS_ATTACH_DIR", str(tmp_path / "attachments"))
+    hdb = tmp_path / "hdb"
+    hdb.mkdir()
+    fake = ReloadingStack(hdb)
+    fake.add({**fake.named("hdb1"), "procname": "hdb2", "port": 6004})
+    fake.readers["hdb2"] = dict(fake.readers["hdb1"])
+    fake.refresh_discovery()
+    fake.hung.add(fake.named("hdb1")["port"])
+    save_attachment("pb", hdb)
+    where = hdb_where.resolve("pb", fake, writes=True)
+    rows = hdb_where.reload_readers(where, fake)
+    assert fake.reloaded == ["hdb2"]
+    assert [(r["process"], r["outcome"]) for r in rows] == [
+        ("hdb1", "failed"),
+        ("hdb2", "reloaded"),
+    ]
+    assert "does not answer" in rows[0]["detail"]
+
+
+def test_a_reader_that_refuses_the_credential_is_not_a_reader_that_is_down(monkeypatch, tmp_path):
+    """#3177 (AD2-4): "the credential ... was refused" said "refused" too, so a
+    running reader was counted not running and left out of the reload."""
+    monkeypatch.setenv("UQS_ATTACH_DIR", str(tmp_path / "attachments"))
+    hdb = tmp_path / "hdb"
+    hdb.mkdir()
+    fake = ReloadingStack(hdb)
+    fake.refuse.add(fake.named("hdb1")["port"])
+    save_attachment("pb", hdb)
+    where = hdb_where.resolve("pb", fake, writes=True)
+    assert where.observation is not None
+    with pytest.raises(UqsError, match="hdb1 .* refuses the stack's credential"):
+        backfill_admission.readers_of(where.att, where.observation, hdb, fake)
+    (row,) = hdb_where.reload_readers(where, fake)
+    assert row["outcome"] == "failed" and "refuses the stack's credential" in row["detail"]
+
+
+def test_a_managed_wdb_that_is_down_refuses_the_write(stack):
+    """#3177 (AD2-5): a down wdb was skipped - no clock, no reload state asked -
+    and the write went ahead, though a restart replays and writes down."""
+    fake, hdb = stack
+    save_attachment("pb", hdb)
+    fake.down.add(fake.named("wdb1")["port"])
+    where = hdb_where.resolve("pb", fake, writes=True)
+    with pytest.raises(AttachmentError, match="wdb1 does not answer .* nothing is written"):
+        hdb_where.refuse_running_writers(where, fake)
 
 
 # ------------------------------------------------------------------ ssh

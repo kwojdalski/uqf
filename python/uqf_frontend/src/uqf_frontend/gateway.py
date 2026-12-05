@@ -142,9 +142,17 @@ class KolaGateway:
         connect: Callable[[], Any] | None = None,
         *,
         login: tuple[str, str] | None = None,
+        login_variable: str | None = None,
     ) -> None:
         self._settings = settings
         self._login = login or settings.service_login
+        #: The variable that sets the login this client connects as, for the
+        #: hint a refused connection gives: the one actually used (#3185).
+        self._login_variable = login_variable or (
+            "UQF_FRONTEND_INSPECTION_USER"
+            if login is None and settings.uses_inspection_login
+            else "UQF_FRONTEND_GATEWAY_USER"
+        )
         self._connect = connect or self._kola_connect
         self._idle: list[Any] = []
         self._pool_address: tuple[str, int] | None = None
@@ -181,7 +189,12 @@ class KolaGateway:
         with self._lock:
             if self._data is None:
                 connect = None if self._connect == self._kola_connect else self._connect
-                self._data = type(self)(s, connect, login=(s.data_user, s.data_passwd))
+                self._data = type(self)(
+                    s,
+                    connect,
+                    login=(s.data_user, s.data_passwd),
+                    login_variable="UQF_FRONTEND_DATA_USER",
+                )
             data = self._data
         read = data._exec(queries.BROWSE, (table, columns, operators, values, limit, tiers))
         return Browsed(rows=read["rows"], cap=int(read["cap"]))
@@ -265,10 +278,18 @@ class KolaGateway:
             # guessing at a package they did not write.
             raise GatewayUnavailable(
                 f"gateway at {host}:{port} is not reachable: {exc} "
-                f"(set UQF_FRONTEND_STACK_ROOT and UQF_FRONTEND_GATEWAY_USER / _PASSWORD; "
-                f"against the local demo stack that is the checkout and admin/admin)"
+                f"(set UQF_FRONTEND_STACK_ROOT, and {self._login_variable} / _PASSWORD "
+                f"for the login this connection uses; the local demo stack's are "
+                f"{_DEMO_LOGINS.get(self._login_variable, 'its own')})"
             ) from exc
         return q
+
+
+#: The demo stack's credentials for each login, as a connect hint names them.
+_DEMO_LOGINS = {
+    "UQF_FRONTEND_GATEWAY_USER": "admin/admin",
+    "UQF_FRONTEND_DATA_USER": "browser/browser",
+}
 
 
 def _close(q: Any) -> None:

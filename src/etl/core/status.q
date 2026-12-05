@@ -106,6 +106,8 @@
 
 / Validate a transition, or throw naming what it would have hidden.
 / .
+/ `from` of `unreadable (a status file holding no state) permits only
+/ `starting and `failed, as those are legal from any state.
 / `from` of `` ` `` (no previous status) permits any state: a first write has
 / nothing to contradict, and a worker whose init failed before it could write
 / `starting` should still be able to record `failed`. Being strict at entry
@@ -118,6 +120,11 @@
 / was latent rather than broken; the linter's QF001 found it.
 .qetl.status.require_transition:{[from_state;to]
     if[null from_state; :1b];
+    / an unreadable file may hide any state, a failure among them: only the
+    / moves legal from every state - begin again, report a failure - are safe
+    if[`unreadable~from_state;
+        if[to in `starting`failed; :1b];
+        '"require_transition: the previous status is unreadable, so ",string[to]," could hide a recorded failure. Write `starting for a new run, or `failed"];
     if[not from_state in key .qetl.status.legal_transitions;
         '"require_transition: unknown previous state ",string from_state];
     allowed:.qetl.status.legal_transitions from_state;
@@ -136,11 +143,20 @@
 / none. Exists so write_status can validate a transition without the caller
 / having to remember what it last wrote - which it would get wrong precisely
 / when it matters, after a restart.
+/ .
+/ A file that is there but holds no readable state - torn, emptied, edited -
+/ is `unreadable, never `: read as no previous state, a recorded failure
+/ could be followed by `running (#3196).
+/ @param instance_id the instance
+/ @return its recorded state, ` when there is no file, `unreadable when the file holds none
+/ @eg null .qetl.status.previous_state `no_such_instance_eg  ->  1b
 .qetl.status.previous_state:{[instance_id]
-    raw:@[{first read0 hsym `$x};.qetl.status.file_path[instance_id];{""}];
-    if[0=count raw; :`];
-    saved:@[{.j.k x};raw;{()!()}];
-    $[`state in key saved; `$saved`state; `]}
+    p:hsym `$.qetl.status.file_path[instance_id];
+    if[()~key p; :`];
+    raw:@[{first read0 x};p;{[e] ""}];
+    saved:@[{.j.k x};raw;{[e] ()}];
+    st:$[99h=type saved; $[`state in key saved; saved`state; ()]; ()];
+    $[(10h=type st) and 0<count st; `$st; `unreadable]}
 
 / An instance's status file is <file_prefix><instance_id><file_suffix> in
 / status_dir. The instance id is in the name so two instances of one worker

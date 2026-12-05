@@ -27,7 +27,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from uqf_frontend import ops
-from uqf_frontend.fleet import Fleet
+from uqf_frontend.fleet import Fleet, concurrently
 from uqf_frontend.procfile import DeclaredProcess
 
 
@@ -62,64 +62,58 @@ def check(fleet: Fleet, declared: list[DeclaredProcess]) -> list[ProcessHealth]:
     unreachable or misbehaving process cannot blank the fleet view - the same
     rule the usage fan-out follows.
     """
-    out: list[ProcessHealth] = []
+    # Every process at once (fleet.concurrently): one after another, two
+    # hung processes at the probe timeout outlasted the browser's wait (#3185).
+    return concurrently(lambda proc: _check_one(fleet, proc), declared)
 
-    for proc in declared:
-        if proc.port is None:
-            out.append(
-                ProcessHealth(
-                    process=proc.procname,
-                    proctype=proc.proctype,
-                    host=proc.host,
-                    declared_port=None,
-                    start_with_all=proc.start_with_all,
-                    up=False,
-                    port_unresolved=True,
-                    error="port placeholder in process.csv could not be resolved",
-                )
-            )
-            continue
 
-        result = fleet.probe(proc.host, proc.port, ops.IDENTITY)
-        if not result.ok:
-            out.append(
-                ProcessHealth(
-                    process=proc.procname,
-                    proctype=proc.proctype,
-                    host=proc.host,
-                    declared_port=proc.port,
-                    start_with_all=proc.start_with_all,
-                    up=False,
-                    error=result.error,
-                )
-            )
-            continue
-
-        row = _first_row(result.value)
-        reported = str(row.get("procname")) if row.get("procname") is not None else None
-        mismatch = None
-        if reported and reported not in ("unknown", proc.procname):
-            mismatch = (
-                f"port {proc.port} is answering as {reported!r}, "
-                f"but process.csv declares {proc.procname!r} there"
-            )
-
-        out.append(
-            ProcessHealth(
-                process=proc.procname,
-                proctype=proc.proctype,
-                host=proc.host,
-                declared_port=proc.port,
-                start_with_all=proc.start_with_all,
-                up=True,
-                pid=_int(row.get("pid")),
-                reported_port=_int(row.get("port")),
-                reported_process=reported,
-                identity_mismatch=mismatch,
-            )
+def _check_one(fleet: Fleet, proc: DeclaredProcess) -> ProcessHealth:
+    """One declared process probed; never raises."""
+    if proc.port is None:
+        return ProcessHealth(
+            process=proc.procname,
+            proctype=proc.proctype,
+            host=proc.host,
+            declared_port=None,
+            start_with_all=proc.start_with_all,
+            up=False,
+            port_unresolved=True,
+            error="port placeholder in process.csv could not be resolved",
         )
 
-    return out
+    result = fleet.probe(proc.host, proc.port, ops.IDENTITY)
+    if not result.ok:
+        return ProcessHealth(
+            process=proc.procname,
+            proctype=proc.proctype,
+            host=proc.host,
+            declared_port=proc.port,
+            start_with_all=proc.start_with_all,
+            up=False,
+            error=result.error,
+        )
+
+    row = _first_row(result.value)
+    reported = str(row.get("procname")) if row.get("procname") is not None else None
+    mismatch = None
+    if reported and reported not in ("unknown", proc.procname):
+        mismatch = (
+            f"port {proc.port} is answering as {reported!r}, "
+            f"but process.csv declares {proc.procname!r} there"
+        )
+
+    return ProcessHealth(
+        process=proc.procname,
+        proctype=proc.proctype,
+        host=proc.host,
+        declared_port=proc.port,
+        start_with_all=proc.start_with_all,
+        up=True,
+        pid=_int(row.get("pid")),
+        reported_port=_int(row.get("port")),
+        reported_process=reported,
+        identity_mismatch=mismatch,
+    )
 
 
 def summarise(health: list[ProcessHealth]) -> dict[str, int]:
