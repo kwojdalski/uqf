@@ -144,6 +144,32 @@
     .qunit.assertEquals[(`long$j`pid;j`host;j`run_id);(`long$.z.i;string .z.h;"");
         "this process's pid and host; no run id before a run opens"]};
 
+/ Two containers sharing a hostname and this directory number their pids apart:
+/ the pid space is what tells a reader whose pid it is reading (#3194).
+.qt.qetl.status.test_the_file_names_the_writers_pid_space:{[t]
+    j:.j.k raze read0 hsym `$.qt.qetl.status.write[`starting;""];
+    .qunit.assertTrue[`pid_space in key j;"the key is written, even where its value is empty"];
+    .qunit.assertEquals[j`pid_space;.qetl.job.bounded.state.pid_space;"the boot id and pid namespace, or \"\" with no /proc"]};
+
+/ A rehearsal's `completed published nothing: a reader waiting for the run must
+/ be able to tell it from the run's own (#3194).
+.qt.qetl.status.test_the_file_names_the_runs_mode:{[t]
+    keep:.qetl.cfg.override_values;
+    .qetl.cfg.set_override[`mode;"dry_run"];
+    dry:.j.k raze read0 hsym `$.qt.qetl.status.write[`starting;""];
+    .qetl.cfg.set_override[`mode;"run"];
+    real:.j.k raze read0 hsym `$.qt.qetl.status.write[`running;""];
+    .qetl.cfg.override_values:keep;
+    .qunit.assertEquals[(dry`mode;real`mode);("dry_run";"run");"each run records the mode it ran in"]};
+
+.qt.qetl.status.test_a_mode_the_config_refuses_is_recorded_as_none:{[t]
+    keep:.qetl.cfg.override_values;
+    .qetl.cfg.set_override[`mode;"rehearse"];
+    j:.j.k raze read0 hsym `$.qt.qetl.status.write[`starting;""];
+    .qetl.cfg.override_values:keep;
+    .qunit.assertTrue[`mode in key j;"the key is written, even with no mode to give"];
+    .qunit.assertEquals[j`mode;"";"no mode to give, so none - never a guessed run"]};
+
 .qt.qetl.status.test_the_file_carries_the_open_runs_id:{[t]
     keep:.qetl.run.current_run;
     .qetl.run.current_run:id:first 1?0Ng;
