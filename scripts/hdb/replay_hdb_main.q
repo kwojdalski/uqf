@@ -14,7 +14,7 @@
 if[not `report in key `.qrph; system "l scripts/hdb/replay_hdb.q"];
 
 args:.z.x;
-if[16>count args; .qrph.refuse "needs 16 arguments - see the header"];
+if[17<>count args; .qrph.refuse "needs 17 arguments - see the header"];
 opt:{[a] $["none"~a; ""; a]};
 num:{[a;what] $[null n:"J"$a; .qrph.refuse what," is not a whole number: ",a; n]};
 flt:{[a;what] $[null n:"F"$a; .qrph.refuse what," is not a number: ",a; n]};

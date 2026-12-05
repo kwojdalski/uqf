@@ -272,6 +272,27 @@ exit 0
     assert os.path.exists(paths.generated_reporter_config)
 
 
+def test_a_warning_separates_the_checks_messages(q_binary, repo_root, tmp_path):
+    """OPSSCR-17: two messages from one check are joined with a separator in
+    the warning, never glued into one run-on sentence."""
+    q, env = q_binary
+    script = tmp_path / "alert.q"
+    script.write_text(
+        f"""
+.proc.cp:{{.z.P}};.lg.o:{{[x;y]}};.lg.w:{{[x;y] -1 "WARN|",y}};
+\\l {repo_root}/scripts/processes/uqs_reporter_config.q
+.rp.uqfalert[00:01;`name`procname`result!(`chk;`rdb1;([] messages:("first stale";"second stale")))];
+exit 0
+"""
+    )
+    out = subprocess.run(
+        [q, str(script)], capture_output=True, text=True, timeout=60,
+        env={**env, "TORQDATA": str(tmp_path)}, cwd=repo_root, stdin=subprocess.DEVNULL,
+    )  # fmt: skip
+    warns = [x for x in out.stdout.splitlines() if x.startswith("WARN|")]
+    assert warns == ["WARN|check chk on rdb1: first stale; second stale"], out.stdout + out.stderr
+
+
 # ---------------------------------------------- the plant's clock (#1247)
 
 

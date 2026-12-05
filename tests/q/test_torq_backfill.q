@@ -182,6 +182,24 @@
     .qunit.assertEquals[r 1;0;"a plain run completes"];
     .qunit.assertEquals[()~key hsym `$root,"/st/once_demo_deals_backfill.json";1b;"it writes no outcome file: nothing changes without --once"]}
 
+/ GH2-9: -once with a read-only mode is refused, as torq_backfill.q refuses it - not run as a plain plan.
+.qt.qproc.backfill.test_a_dev_run_refuses_once_with_a_read_only_mode:{[t]
+    r:.qt.qproc.backfill.run_dev["-mode plan -once";""];
+    .qunit.assertEquals[r 2;2;"refused, not run"];
+    .qunit.assertTrue[any (r 0) like\: "run_backfill: -once runs one window, and -mode plan runs none";"named, in the launcher's voice"];
+    .qunit.assertFalse[.qt.qproc.backfill.hdb_written r 1;"and wrote nothing"]}
+
+/ GH2-16: a status directory with a space in its name is made as one directory.
+.qt.qproc.backfill.test_a_dev_run_makes_a_status_directory_with_a_space_whole:{[t]
+    root:first system "mktemp -d";
+    cmd:"env -u UQF_MODE -u UQF_ON_CONFLICT 'UQF_STATUS_DIR=",root,"/st dir' ",
+        $[""~getenv `QCMD; "q"; getenv `QCMD],
+        " scripts/jobs/run_backfill.q -worker demo_deals_backfill -version v2 -from 2026.09.13D00:00:00.000000000 -to 2026.09.14D00:00:00.000000000 -fixture",
+        " -mode plan -hdb ",root,"/hdb < /dev/null > ",root,"/out.txt 2>&1; echo $?";
+    code:"J"$first system cmd;
+    .qunit.assertEquals[code;0;"the plan runs"];
+    .qunit.assertEquals[asc key hsym `$root;(`out.txt;`$"st dir");"one directory, named whole - not st and dir"]}
+
 / --- run_backfill.q's coverage belongs with its destination (#2844) -------------------------
 / A run with no -hdb keeps its rows in memory, gone at exit, yet recorded durable claims in
 / the shared ledger, so the real fill that followed planned nothing. And an -hdb run with no

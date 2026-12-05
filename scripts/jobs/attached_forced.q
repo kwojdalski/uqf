@@ -8,9 +8,10 @@
 \d .
 
 / -force: the process at -writer is the stack's own (a wdb) and runs nothing of ours, so what it
-/ does is sent with every call. These two lambdas are what it evaluates; they name only q and,
-/ for an _own_ root, the TorQ wdb's .wdb.hdbdir. They stay in the root context so they serialise
-/ as plain lambdas.
+/ does is sent with every call. These lambdas are what it evaluates; they name only q and,
+/ for an _own_ root, the TorQ wdb's .wdb.hdbdir - never a name of ours, which the writer does not
+/ have (forced_append carries its type check as a bound argument). They stay in the root context so
+/ they serialize as plain lambdas.
 
 / Evaluated BY THE WRITER, before anything is written: refuse rows whose columns or column types are not
 / the partition's own (#2194). upsert onto a splayed table appends column by column, so a batch with one
@@ -23,7 +24,8 @@
 / @param base the partition's directory, without a trailing slash (.Q.par)
 / @param rows the date's rows
 / @return 1b when the partition is absent or agrees with the rows
-/ @throws error listing every column with its native type and its batch type
+/ @throws error naming every column whose type differs or which only one side has, with both types
+/ @eg .qdev.attached.forced_require_types[`:/nonexistent/2026.09.01/fx;([] sym:enlist `EURUSD; px:enlist 1.1)] -> 1b
 .qdev.attached.forced_require_types:{[base;rows]
     if[()~key ` sv base,`.d; :1b];
     / a nested column read off disk is mapped (77h on KDB-X, 77+its element type on PeachQ): the general list it is
@@ -32,10 +34,15 @@
     native:ncols!{[b;kind;c] kind get ` sv b,c}[base;kind] each ncols;
     batch:(cols rows)!kind each value flip rows;
     if[(ncols~cols rows) and native~batch; :1b];
+    / only the columns that differ are named (OPSSCR-7): a wide table's agreeing columns would bury them
     names:distinct ncols,cols rows;
-    show1:{[n;b;c] string[c],": native ",$[c in key n; string .Q.t abs n c; "(absent)"],", batch ",$[c in key b; string .Q.t abs b c; "(absent)"]};
-    '"attached_forced: the batch does not match the native table ",string[base]," - nothing was written; ",
-      "; " sv show1[native;batch] each names}
+    names:names where {[n;b;c] not (c in key n) and (c in key b) and n[c]~b c}[native;batch] each names;
+    tname:{[d;c] $[not c in key d; "(absent)"; 0h=d c; "general list"; string .Q.t abs d c]};
+    show1:{[tname;n;b;c] string[c],": native ",tname[n;c],", batch ",tname[b;c]}[tname;native;batch];
+    why:$[count names; "; " sv show1 each names;
+        "the column order differs: native ",(" " sv string ncols),", batch "," " sv string cols rows];
+    / the table's path last: KDB-X cuts an error at 254 characters, and the columns are what the reader needs
+    '"attached_forced: the batch does not match the native table - nothing was written; ",why," (table ",(1_string base),")"}
 
 / Evaluated BY THE WRITER: append one date's rows to <root>/<date>/<target>/ and return how many.
 / `p# comes off sym first, as io_hdb.q's append does; forced_sort puts it back. Nothing is written
@@ -47,15 +54,17 @@
 / @param rows the date's rows, with a time column and no date column
 / @return the rows appended
 / @throws error when the batch's columns or types differ from the partition's
-.qdev.attached.forced_append:{[root;d;target;rows]
+/ The writer runs none of our code, so the type check travels with the call (GH2-11): forced_append is a
+/ projection that carries forced_require_types as its first argument, and serializes with it.
+.qdev.attached.forced_append:{[check;root;d;target;rows]
     db:$[null root; hsym .wdb.hdbdir; root];
     part:` sv .Q.par[db;d;target],`;
-    .qdev.attached.forced_require_types[.Q.par[db;d;target];rows];
+    check[.Q.par[db;d;target];rows];
     data:.Q.en[db;rows];
     have:key part;
     if[`sym in have; @[{@[x;`sym;`#]};part;::]];
     $[()~have; part set data; part upsert data];
-    count data}
+    count data}[.qdev.attached.forced_require_types]
 
 / Evaluated BY THE WRITER at the end: sort each date's partition by sym then time and put `p# on
 / sym (where the interpreter can), as a finished partition is left. Returns how many it sorted.
