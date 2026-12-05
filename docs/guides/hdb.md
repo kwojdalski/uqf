@@ -188,7 +188,10 @@ which shows the same plan and asks once. `--yes` skips the question.
 operation again to resume it. `--undo JOURNAL` puts back the journalled `.d` or
 attribute, or renames the column back, and is a preview until you add `--apply`.
 A completed cast is undone by a cast back, which is exact only for a lossless
-cast.
+cast. A cast keeps the column's compression and attribute, and its plan refuses
+a cast whose values would no longer satisfy the attribute. `data check --apply`
+journals its fill the same way: undoing it removes the empty tables it wrote,
+each only while it is still empty. A journal undoes only the HDB it names.
 
 An applied run holds the HDB exclusively ([who waits for
 whom](#who-waits-for-whom)), on the host where it writes. While one run is

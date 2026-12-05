@@ -215,6 +215,115 @@
         .qunit.assertEquals[.qt.qproc.hdbalter.status[root];"completed";"and the journal it resumed is completed"]
         } each ("-reorder n,amt,sym,time";"-rename amt=amount";"-cast n:long";"-attr sym:g")};
 
+/ --- plan, resume and undo agree with the write (#3190) ------------------------------
+
+/ Undo the newest journal of `root`, applied: (output lines; exit code).
+.qt.qproc.hdbalter.undo:{[root] .qt.qproc.hdbalter.run["-hdb ",root," -undo ",.qt.qproc.hdbalter.journal[root]," -apply"]}
+
+.qt.qproc.hdbalter.test_an_undo_is_refused_on_an_hdb_its_journal_does_not_name:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    .qt.qproc.hdbalter.on[root;"-reorder n,amt,sym,time -apply"];
+    jpath:.qt.qproc.hdbalter.journal[root];
+    / a copy of the changed HDB, as a restore or a test copy would be
+    copy:.qt.qproc.hdbalter.scratch[],"/copy";
+    system "command cp -R ",root," ",copy;
+    before:.qt.qproc.hdbalter.snapshot[copy];
+    r:.qt.qproc.hdbalter.run["-hdb ",copy," -undo ",jpath," -apply"];
+    .qunit.assertEquals[r 1;1;"refused"];
+    .qunit.assertTrue[.qt.qproc.hdbalter.says[r;"is of the HDB ",root];"naming the HDB the journal is of"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.snapshot[copy];before;"the copy is not touched"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.status[root];"completed";"and the real run can still be undone"]};
+
+.qt.qproc.hdbalter.test_a_resumed_run_journals_a_partition_written_since_so_undo_reverses_it:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    k:.qt.qproc.hdbalter.on[root;"-reorder n,amt,sym,time -apply -test_interrupt_after 2"];
+    .qunit.assertEquals[k 1;3;"stopped part way"];
+    / a partition of pb in the source shape, written after the interrupted run
+    r:hsym `$root;
+    (` sv r,`2026.01.06`pb`) set .Q.en[r] ([] time:2026.01.06D0 2026.01.06D01; sym:`x`a; amt:1.5 2.5; n:3 4i);
+    a:.qt.qproc.hdbalter.on[root;"-reorder n,amt,sym,time -apply"];
+    .qunit.assertEquals[a 1;0;"the resumed run completes"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.dcols[root;2026.01.06;`pb];`n`amt`sym`time;"changing the new partition too"];
+    u:.qt.qproc.hdbalter.undo[root];
+    .qunit.assertTrue[(0=u 1) and .qt.qproc.hdbalter.says[u;"final check clean"];"so its undo ends clean"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.dcols[root;2026.01.06;`pb];`time`sym`amt`n;"and puts the new partition back"]};
+
+.qt.qproc.hdbalter.test_a_resumed_cast_drops_the_originals_of_partitions_done_before_the_stop:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    .qt.qproc.hdbalter.on[root;"-cast n:long -apply -test_interrupt_after 1"];
+    a:.qt.qproc.hdbalter.on[root;"-cast n:long -apply"];
+    .qunit.assertEquals[a 1;0;"the resumed cast completes"];
+    .qunit.assertFalse[any (key .qt.qproc.hdbalter.snapshot root) like "*.uqf-*";"no partition keeps an n.uqf-orig"]};
+
+.qt.qproc.hdbalter.test_a_cast_the_attribute_cannot_survive_is_refused_before_any_write:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    / the last partition's amt is parted, but not once cast to long: 1.1 2.0 1.2 -> 1 2 1.
+    / p# set by @[dir;col;`p#], the form PeachQ's Linux build keeps (see peachq_known_gaps.txt)
+    d:hsym `$root,"/2026.01.05/pb";
+    (` sv d,`) set .Q.en[hsym `$root] ([] time:2026.01.05D0+0D01*til 3; sym:`x`a`b; amt:1.1 2.0 1.2; n:3 4 5i);
+    @[d;`amt;`p#];
+    before:.qt.qproc.hdbalter.snapshot[root];
+    r:.qt.qproc.hdbalter.on[root;"-cast amt:long -apply"];
+    .qunit.assertEquals[r 1;1;"refused"];
+    .qunit.assertTrue[.qt.qproc.hdbalter.says[r;"no longer satisfies its attribute in 2026.01.05 (`p#)"];"naming the partition and the attribute"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.snapshot[root];before;"before any partition is written"]};
+
+.qt.qproc.hdbalter.test_a_fill_is_refused_in_its_plan_over_a_table_directory_without_d:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    (hsym `$root,"/2026.01.01/pb/stray") set 1 2 3;
+    before:.qt.qproc.hdbalter.snapshot[root];
+    d:.qt.qproc.hdbalter.on[root;"-fill"];
+    .qunit.assertEquals[d 1;1;"the dry run is refused, as the write would fail"];
+    .qunit.assertTrue[.qt.qproc.hdbalter.says[d;"2026.01.01 holding pb"] and .qt.qproc.hdbalter.says[d;"no .d"];"saying which partition and why"];
+    a:.qt.qproc.hdbalter.on[root;"-fill -apply"];
+    .qunit.assertEquals[a 1;1;"so is the write"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.snapshot[root];before;"and nothing is written"]};
+
+.qt.qproc.hdbalter.test_a_fill_is_journalled_and_undone:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    before:.qt.qproc.hdbalter.snapshot[root];
+    a:.qt.qproc.hdbalter.on[root;"-fill -apply"];
+    .qunit.assertEquals[a 1;0;"the fill exits clean"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.status[root];"completed";"and leaves a completed journal"];
+    u:.qt.qproc.hdbalter.undo[root];
+    .qunit.assertTrue[(0=u 1) and .qt.qproc.hdbalter.says[u;"final check clean"];"its undo ends clean"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.snapshot[root];before;"removing exactly the tables it wrote"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.status[root];"undone";"and the journal says so"]};
+
+.qt.qproc.hdbalter.test_a_fills_undo_never_removes_a_table_that_gained_rows:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    .qt.qproc.hdbalter.on[root;"-fill -apply"];
+    r:hsym `$root;
+    (` sv r,`2026.01.01`pb`) set .Q.en[r] ([] time:1#2026.01.01D0; sym:1#`x; amt:1#1.5; n:1#3i);
+    before:.qt.qproc.hdbalter.snapshot[root];
+    u:.qt.qproc.hdbalter.undo[root];
+    .qunit.assertEquals[u 1;1;"refused"];
+    .qunit.assertTrue[.qt.qproc.hdbalter.says[u;"no longer the empty"];"saying the table is no longer the fill's"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.snapshot[root];before;"and nothing is removed"]};
+
+.qt.qproc.hdbalter.test_a_cast_keeps_a_compressed_column_compressed:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    files:{[root;d] hsym `$root,"/",string[d],"/pb/n"}[root] each .qt.qproc.hdbalter.pb_parts;
+    {[f] v:get f; hdel f; (f;17;2;6) set v} each files;
+    a:.qt.qproc.hdbalter.on[root;"-cast n:long -apply"];
+    .qunit.assertEquals[a 1;0;"the cast exits clean"];
+    .qunit.assertEquals[{[f] (-21!f)`algorithm} each files;3#2i;"every cast column is still gzip-compressed"];
+    .qunit.assertEquals[{[f] type get f} each files;3#7h;"and long"];
+    u:.qt.qproc.hdbalter.undo[root];
+    .qunit.assertEquals[u 1;0;"the undo exits clean"];
+    .qunit.assertEquals[{[f] (-21!f)`algorithm} each files;3#2i;"and the restored columns are compressed too"]};
+
+.qt.qproc.hdbalter.test_refusals_name_the_operation_not_a_single_dash_flag:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    cases:(("-cast n:decimal";"cannot cast to decimal: not a type");
+           ("-cast n";"a cast takes COLUMN:VALUE");
+           ("-attr sym:z";"an attribute is p, s, g, u or none");
+           ("-rename amt";"a rename takes COLUMN:VALUE"));
+    got:{[root;c] r:.qt.qproc.hdbalter.on[root;c 0];
+        refusal:raze r[0] where 0<count each r[0] ss\:"refused:";
+        (r 1;0<count refusal ss c 1;any 0<count each refusal ss/:("-cast";"-attr";"-rename";"symbol changes"))}[root] each cases;
+    .qunit.assertEquals[got;(count cases)#enlist (1;1b;0b);"each is refused for what it is, naming no q flag"]};
+
 / --- the write lock (#2740) ------------------------------------------------------
 
 / Take or give up an HDB root's write lock for a holder pid, through
