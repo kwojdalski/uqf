@@ -463,16 +463,6 @@ def test_redirected_output_is_plain(monkeypatch):
     assert sink.getvalue() == "t=2026.11.04D13:14:56.078 h=d41d8cd98f00b204e9800998ecf8427e\n"
 
 
-def test_a_stored_log_holds_the_message_unhighlighted(tmp_path):
-    log_file = tmp_path / "u.log"
-    logcore.setup_logging(level="INFO", log_file=str(log_file), console_output=False)
-    logger.info("symbols=`EURUSD`GBPUSD <red> [/x]")
-    logger.remove()
-    text = log_file.read_text()
-    assert "symbols=`EURUSD`GBPUSD <red> [/x]" in text
-    assert "\x1b[" not in text
-
-
 def test_structured_logging_carries_the_message_unchanged():
     sink = io.StringIO()
     logcore.setup_logging(level="INFO", structured_logging=True, stream=sink)

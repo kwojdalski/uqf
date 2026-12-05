@@ -26,6 +26,7 @@ from uqs.cli.common.q_login import DEFAULT_USER, q_password
 from uqs.cli.common.shared import _paths, console
 from uqs.cli.common.vocabulary import duration
 from uqs.cli.data.compress_offline import parse_stop_at
+from uqs.cli.data.hdb_scope import tables_given
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import replay_hdb as engine
 
@@ -173,8 +174,7 @@ class Args:
 
 
 def _local_tables(table: list[str] | None) -> tuple[str, ...]:
-    given = [t for v in table or () for t in v.split(",") if t.strip()]
-    return tuple(dict.fromkeys(given)) or engine.DEFAULT_TABLES
+    return tuple(dict.fromkeys(tables_given(table))) or engine.DEFAULT_TABLES
 
 
 def request(a: Args) -> engine.Request:

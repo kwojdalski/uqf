@@ -84,9 +84,16 @@ BEAT_EVERY = 60
 LOST_MARKER = "uqs-lock-lost:"
 LOST = 75
 
-#: The heartbeat as a number of seconds, in $hb - the directory's own age for
-#: a lock from before #867, which has none - or empty when neither is readable.
-HEARTBEAT = r"""hb=$(cat {lock}/heartbeat 2>/dev/null || stat -c %Y {lock} 2>/dev/null || true)"""
+#: The heartbeat in seconds, in $hb, or empty when nothing is readable. One
+#: that is no number - truncated by a beat's `date +%s >` not yet written, or
+#: whose write failed (a full disk) - is read as its file's time, that beat's;
+#: a lock from before #867, with none, as the directory's (BSD `stat -f %m`).
+HEARTBEAT = (
+    r"""hb=$(cat {lock}/heartbeat 2>/dev/null || true); case "$hb" in ''|*[!0-9]*) """
+    r"""hb=$(for f in {lock}/heartbeat {lock}; do [ -e "$f" ] && """
+    r"""{{ stat -c %Y "$f" 2>/dev/null || stat -f %m "$f" 2>/dev/null; }} && break; done """
+    r"""|| true);; esac"""
+)
 
 #: What a lock holds, as name=value lines, then `age` - seconds since its last
 #: beat on the server's clock (the directory's age for a lock without one).

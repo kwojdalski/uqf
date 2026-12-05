@@ -177,7 +177,8 @@ def enforce(policy: Policy, request: Request_) -> None:
     """Apply *policy*, raising :class:`Forbidden` when it refuses.
 
     One call site per route, so "was this request authorised" has exactly one
-    answer per request rather than being scattered through handlers.
+    answer per request rather than being scattered through handlers. That
+    site is routes/common.run_policy, which audits the refusal and re-raises it.
     """
     reason = policy(request)
     if reason is not None:

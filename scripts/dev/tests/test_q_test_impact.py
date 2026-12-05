@@ -45,6 +45,15 @@ def test_scan_skips_a_block_comment_and_stops_at_a_lone_backslash():
     assert [c for c in code if c] == ["a:1", "c:2"]
 
 
+def test_an_indented_slash_is_a_comment_not_a_block():
+    # q defines all three names: an indented `/` opens no block (#3192).
+    code, _ = ti.scan(".x.a:1\n  /\n.x.b:2\n  \\\n.x.c:3\n")
+    assert [c for c in code if c.strip() and c.strip() != "\\"] == [".x.a:1", ".x.b:2", ".x.c:3"]
+    # ...and an indented backslash does not close a block a column-0 `/` opened.
+    code, _ = ti.scan(".x.a:1\n/\n.x.b:2\n  \\\n.x.c:3\n\\\n.x.d:4\n")
+    assert [c for c in code if c] == [".x.a:1", ".x.d:4"]
+
+
 def test_path_literals_reads_strings_symbols_and_command_strings():
     text = (
         "f:read0 `:tests/run_tests.q\n"

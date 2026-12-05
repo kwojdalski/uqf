@@ -14,6 +14,8 @@ import importlib.util
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[3]
 
 _SPEC = importlib.util.spec_from_file_location(
@@ -318,3 +320,16 @@ def test_run_fails_on_a_uqs_variable_read_outside_uqs(monkeypatch):
 def test_run_fails_on_a_duration_without_its_unit(monkeypatch):
     rc, err = _verdict(monkeypatch, exact={"UQF_SYNTH_TIMEOUT"})
     assert rc == 1 and "does not say its unit" in err and "UQF_SYNTH_TIMEOUT" in err
+
+
+def test_a_row_split_by_an_unquoted_comma_is_refused_by_line(tmp_path):
+    """A description holding an unquoted comma used to lose everything after it
+    from the rendered table, silently (#3202)."""
+    table = Path("read.csv")
+    (tmp_path / table).write_text(
+        "variable,read_by,required,unset\n`A`,x,no,fine\n`B`,x,no,cut here, and this is lost\n"
+    )
+    with pytest.raises(ValueError, match=r"read\.csv:3: 4 columns expected"):
+        cer.declared_rows(tmp_path, table)
+    (tmp_path / table).write_text('variable,read_by,required,unset\n`B`,x,no,"kept, whole"\n')
+    assert cer.declared_rows(tmp_path, table)[0]["unset"] == "kept, whole"

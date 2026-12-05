@@ -8,31 +8,31 @@ page and the file disagree, the file wins.
 
   |                  | KDB-X                                                                                                                                        | PeachQ                                                                                                                                                                  |
   | ---              | ---                                                                                                                                          | ---                                                                                                                                                                     |
-  | What it is       | KX's licensed q (`.z.K` 5, build 2026.07.23 on the maintainer's Mac)                                                                         | an MIT-licensed q reimplementation (`scripts/peachq/resolve.py:4-9`)                                                                                                    |
+  | What it is       | KX's licensed q (`.z.K` 5, build 2026.07.23 on the maintainer's Mac)                                                                         | an MIT-licensed q reimplementation (`scripts/peachq/resolve.py`)                                                                                                        |
   | Role             | what everything is verified against; the `# kdbx-only` hooks run on it, locally                                                              | CI's interpreter and the merge gate: the q suite, the generator checks, the bundle load and the docs' q blocks                                                          |
-  | How it is chosen | `$QCMD`, else `q` on PATH; there is **no** `~/.kx/bin/q` fallback (`python/uqs/src/uqs/interpreter.py:46-53,158-168`; README "Requirements") | `--peachq PATH`, else `$QCMD` if it identifies as PeachQ, else the pinned build (`interpreter.py:285-300`, `conftest.py:331-346`)                                       |
+  | How it is chosen | `$QCMD`, else `q` on PATH; there is **no** `~/.kx/bin/q` fallback (`python/uqs/src/uqs/interpreter.py`; README "Requirements")               | `--peachq PATH`, else `$QCMD` if it identifies as PeachQ, else the pinned build (`interpreter.py`, `conftest.py`)                                                       |
   | Pin              | -                                                                                                                                            | `scripts/peachq/pin.json` (repo, commit, make target, per-platform flags); `UQF_PEACHQ_COMMIT=<40-hex>` overrides; built into `${XDG_CACHE_HOME:-~/.cache}/uqf/peachq/` |
   | Known gaps       | -                                                                                                                                            | `tests/q/peachq_known_gaps.txt` (q) and `python/peachq_known_gaps.txt` (pytest node ids)                                                                                |
 
 - The binary is **identified by asking it**, not by its name: `IDENTIFY_SCRIPT`
-  probes for `.pq.load_natives` (`interpreter.py:75-80`).
+  probes for `.pq.load_natives` (`interpreter.py`).
 - **`UQF_PEACHQ` is no longer read; it is refused.** It sits in `REMOVED_ENV`
-  (`interpreter.py:59-73`, mirrored in `scripts/peachq/resolve.py:72-80`). The
-  root `conftest.py` raises a `pytest.UsageError` when it is set
-  (`conftest.py:202-208`). Unset it (`env -u UQF_PEACHQ ...`) if your shell
-  exports it. `UQF_Q_IMPL` is refused the same way. Only `UQF_PEACHQ_COMMIT` and
-  `UQF_PEACHQ_STACK_TEST` are live.
+  (`interpreter.py`, mirrored in `scripts/peachq/resolve.py`). The root
+  `conftest.py` raises a `pytest.UsageError` when it is set (`conftest.py`).
+  Unset it (`env -u UQF_PEACHQ ...`) if your shell exports it. `UQF_Q_IMPL` is
+  refused the same way. Only `UQF_PEACHQ_COMMIT` and `UQF_PEACHQ_STACK_TEST` are
+  live.
 - **Nested `\d` contexts.** kdb+ 4.0 cannot load `\d .a.b`; KDB-X can, and so
-  can PeachQ since v0.92 (`interpreter.py:83-90`). The tree still keeps every
-  `\d` to one level everywhere it is checked (`src`, `scripts`, `sidecars`,
-  `tests`, `docs`, `README.md`, `python/uqs/README.md` -
-  `scripts/gates/policy/nested_contexts.py:31-39`), so define names fully
-  qualified from the root. `scripts/portable/flatten_contexts.py` rewrites
-  nested contexts for a kdb+ 4.0 deployment (`uqs deploy build --q-version 4.0`)
-  and is no longer used by any test lane.
+  can PeachQ since v0.92 (`interpreter.py`). The tree still keeps every `\d` to
+  one level everywhere it is checked (`src`, `scripts`, `sidecars`, `tests`,
+  `docs`, `README.md`, `python/uqs/README.md` -
+  `scripts/gates/policy/nested_contexts.py`), so define names fully qualified
+  from the root. `scripts/portable/flatten_contexts.py` rewrites nested contexts
+  for a kdb+ 4.0 deployment (`uqs deploy build --q-version 4.0`) and is no
+  longer used by any test lane.
 - Several gate docstrings still say "PeachQ cannot load a nested context"
-  (`nested_contexts.py:3-4`, `.pre-commit-config.yaml:162`,
-  `scripts/peachq/full_suite.py:4`). That was true before v0.92; the rule they
+  (`nested_contexts.py`, `.pre-commit-config.yaml`,
+  `scripts/peachq/full_suite.py`). That was true before v0.92; the rule they
   enforce stands regardless.
 - PeachQ v0.92 handles partitioned HDBs; the tree still carries older
   workarounds for it (`.qetl.io.on_peachq` and friends) - tracked in #2794.
@@ -59,14 +59,14 @@ page and the file disagree, the file wins.
 2. Loads qUnit, `support.q`, `src/init.q`, the integrations, `docs/man.q`, the
    TorQ process scripts, `src/etl/init.q`, the doubles, the reference worker and
    `scripts/dev/coverage.q` (lines 21-36).
-3. `.qt.support.load_suites[]` loads every `tests/q/test_*.q`
-   (`support.q:121-127`); `.qt.support.require_layout[]` refuses a bad layout.
+3. `.qt.support.load_suites[]` loads every `tests/q/test_*.q` (`support.q`);
+   `.qt.support.require_layout[]` refuses a bad layout.
 4. Finds the suites (`.qt.support.suites[]`), narrows them to `-files`, orders
    them (`UQF_TEST_ORDER` = unset, `reverse` or `shuffle`), runs
    `.qunit.runTests`, writes `UQF_TEST_RESULTS`/`UQF_TEST_FAILURES` if set, and
    exits 1 on any failure or error.
 
-### Suite layout - the `.qt` rules (`CLAUDE.md`; `tests/lib/discovery.q:1-50`)
+### Suite layout - the `.qt` rules (`CLAUDE.md`; `tests/lib/discovery.q`)
 
 - A suite is a namespace under `.qt` that **directly** holds at least one
   `test*` function: `.qt.<production-owner>[.<suite>]`, mirroring what it tests
@@ -78,7 +78,7 @@ page and the file disagree, the file wins.
 - `.qt.support` (shared helpers) and `.qt.fixture.*` (doubles, fixture workers)
   are reserved and are never suites. A namespace under `.qt` that holds
   functions but no test is refused at load, and so is a `test*` member that is
-  not a one-argument lambda (`discovery.q:107-131`).
+  not a one-argument lambda (`discovery.q`).
 - A job's suite is `.qt.qpipe.job.<job>` (`.qt.support.job_suite[job]`;
   `uqs job new` names it for you).
 - The cases live in `tests/q/test_suite_layout.q`.
@@ -90,10 +90,10 @@ q tests/run_tests.q -files test_coverage.q,test_dag.q        # every file LOADS;
 uv run pytest tests/qrun/test_q_suite.py::test_the_q_suite_passes --q-files test_coverage.q,test_dag.q
 ```
 
-An empty or unknown `-files` name is refused (`support.q:129-189`). README says
-pytest is "the one way to run every test" (#1808): every hook and CI lane
-reaches `run_tests.q` through `tests/qrun/test_q_suite.py`; running it bare is
-fine while iterating.
+An empty or unknown `-files` name is refused (`support.q`). README says pytest
+is "the one way to run every test" (#1808): every hook and CI lane reaches
+`run_tests.q` through `tests/qrun/test_q_suite.py`; running it bare is fine
+while iterating.
 
 ### qUnit: assert the message
 
@@ -135,13 +135,13 @@ Hooks are found by literal, case-sensitive prefix: `beforeNamespace*`,
 
 - `tests/q/peachq_known_gaps.txt`: `.suite.test_name  # reason`, plus one
   `platform: Linux-x86_64` line. A reason starts `peachq-lacks: ` or
-  `tree-bug: #N` - nothing else is accepted (`scripts/peachq/full_suite.py:62`,
+  `tree-bug: #N` - nothing else is accepted (`scripts/peachq/full_suite.py`,
   `:79-82`; the older `flattening:` reason is now refused). A reason that only
   repeats the test's message is refused. The list is held both ways: a listed
   test that passes fails the run. Off CI's platform the comparison is reported
   "not comparable".
 - `python/peachq_known_gaps.txt`: `nodeid  # reason`, free text; listed tests
-  become `xfail(strict=True)` on PeachQ (`conftest.py:298-323`).
+  become `xfail(strict=True)` on PeachQ (`conftest.py`).
 
 ## 3. Python tests
 
@@ -214,7 +214,7 @@ The push itself runs the same pre-push hooks.
   `tests/`. It also checks q embedded in `.py` files for reserved parameter
   names.
 - **It refuses a missing or a differently-versioned qlinter** (exit 1,
-  `q_traps.py:443-456`). `CLAUDE.md` calls q-lint "suggested, not required" for
+  `q_traps.py`). `CLAUDE.md` calls q-lint "suggested, not required" for
   building, testing and running; for committing it is required.
   `~/.local/bin/qlinter` may be a newer build than the pinned one in
   `~/.cargo/bin` - check `qlinter --version`.
@@ -257,17 +257,18 @@ not failed.
 
 `uv run python scripts/generate/derive.py TARGET [--check]`. Every output is
 rendered before any is written; `--check` never writes; exit 0 current, 1
-stale/refused, 2 usage (`derive.py:22-31`). There is no `all` target. Edit the
-source, then regenerate in the same commit; never hand-edit an output.
+stale/refused, 2 usage (`derive.py`). There is no `all` target. Edit the source,
+then regenerate in the same commit; never hand-edit an output.
 
   | Target                | Writes                                                                                                                                                                                                                                                | Stale when                                                                                                  | Needs                                                         | Commit hook                                                                                                      |
   | ---                   | ---                                                                                                                                                                                                                                                   | ---                                                                                                         | ---                                                           | ---                                                                                                              |
   | `operational-docs`    | `docs/reference/processes.md`, `src/etl/generated/pipeline_dag.q`, `src/etl/generated/load_plan.q`, `scripts/processes/process_ports.csv`, the profile table in `docs/guides/runtimes-and-profiles.md`                                                | a declaration (procname, edges, start_with_all, note), a reference a job makes, `python/uqs/src/uqs/model/` | no q                                                          | `operational-docs` **regenerates** (no `--check`): it rewrites, fails the commit, you `git add` and commit again |
-  | `contract-surface`    | `docs/reference/surfaces/current/{functions,table_columns,processes,variables,transports,meta}.csv`                                                                                                                                                   | any public q name, signature or table; the process registry; the env scan                                   | KDB-X                                                         | `contract-surface` (kdbx-only, `--check`, reports a contract diff)                                               |
-  | `q-facts`             | `python/uqs/src/uqs/generated/q_facts.py`, `python/uqs/src/uqs/generated/q_producers.py`, `python/uqf_airflow_provider/src/uqf_airflow_provider/q_facts.py`                                                                                           | the q facts Python mirrors (`scripts/generate/export_q_facts.q`)                                            | KDB-X                                                         | `q-facts` (kdbx-only)                                                                                            |
-  | `plant-schema`        | `src/etl/generated/plant_schema.json`                                                                                                                                                                                                                 | `src/etl/plant_tables.q`, `plant_registry.q` (fingerprinted)                                                | KDB-X, or PeachQ when stale                                   | `plant-schema` (kdbx-only)                                                                                       |
+  | `contract-surface`    | `docs/reference/surfaces/current/{functions,table_columns,processes,variables,transports,meta}.csv`                                                                                                                                                   | any public q name, signature or table; the process registry; the env scan                                   | KDB-X or PeachQ                                               | `contract-surface` (`--check`, reports a contract diff)                                                          |
+  | `q-facts`             | `python/uqs/src/uqs/generated/q_facts.py`, `python/uqs/src/uqs/generated/q_producers.py`, `python/uqf_airflow_provider/src/uqf_airflow_provider/q_facts.py`                                                                                           | the q facts Python mirrors (`scripts/generate/export_q_facts.q`)                                            | KDB-X or PeachQ                                               | `q-facts`                                                                                                        |
+  | `plant-schema`        | `src/etl/generated/plant_schema.json`                                                                                                                                                                                                                 | `src/etl/plant_tables.q`, `plant_registry.q` (fingerprinted)                                                | KDB-X, or PeachQ when stale                                   | `plant-schema`                                                                                                   |
   | `table-properties`    | `scripts/torqconfig/dataaccess/tableproperties.csv`                                                                                                                                                                                                   | plant tables, workers' datasets (via committed `q_facts.py`)                                                | no q                                                          | `table-properties`                                                                                               |
-  | `compression-config`  | `scripts/torqconfig/compressionconfig.csv`                                                                                                                                                                                                            | `src/etl/compression_policy.q`, `core/compression.q`, plant tables                                          | KDB-X                                                         | `compression-config` (kdbx-only)                                                                                 |
+  | `compression-config`  | `scripts/torqconfig/compressionconfig.csv`                                                                                                                                                                                                            | `src/etl/compression_policy.q`, `core/compression.q`, plant tables                                          | KDB-X or PeachQ                                               | `compression-config`                                                                                             |
+  | `sort-config`         | `scripts/torqconfig/sort.csv`                                                                                                                                                                                                                         | `src/etl/plant_tables.q`, `plant_registry.q` (via `plant_schema.json`)                                      | no q                                                          | `sort-config`                                                                                                    |
   | `housekeeping-config` | `scripts/torqconfig/housekeeping.csv`, `housekeeping_schedule.csv`                                                                                                                                                                                    | `python/uqs/src/uqs/stack/housekeeping.py`                                                                  | no q                                                          | `housekeeping-config`                                                                                            |
   | `environment-tables`  | the two tables in `docs/reference/environment.md`                                                                                                                                                                                                     | `docs/reference/environment/read.csv`, `produced.csv`                                                       | no q                                                          | `environment-tables`                                                                                             |
   | `diagrams`            | `docs/diagrams/*.svg`                                                                                                                                                                                                                                 | the `.d2` sources                                                                                           | the pinned d2 (`v0.9.0`); skips without it unless `--require` | `rendered-diagrams` (`--check`)                                                                                  |

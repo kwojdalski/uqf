@@ -183,6 +183,23 @@ def test_an_hdb_named_by_hdb_is_the_destination(hdbs, tmp_path):
     assert {r.split(",")[0] for r in _rows(moved, q, tmp_path)} >= {"2026.01.01", "2026.01.02"}
 
 
+def test_an_hdb_dir_seeds_against_the_schema_given_not_the_runtimes_own(hdbs, tmp_path):
+    """#3182: `--hdb DIR` hands the declared schema in a file of its own, so a
+    runtime never bootstrapped - no database.q in its data dir - still seeds DIR."""
+    src, dst, q = hdbs
+    other = tmp_path / "elsewhere" / "hdb"
+    other.parent.mkdir()
+    shutil.copytree(dst.torqdata / "hdb", other)
+    schema = tmp_path / "declared.q"
+    schema.write_text(SCHEMA)
+    dst.generated_schema.unlink()
+    before = _tree(dst.torqdata)
+    hdb_seed.seed(dst, src, hdb=other, schema=schema)
+    assert _tree(dst.torqdata) == before and not dst.generated_schema.exists()
+    moved = replace(dst, torqdata=other.parent)
+    assert {r.split(",")[0] for r in _rows(moved, q, tmp_path)} >= {"2026.01.01", "2026.01.02"}
+
+
 def test_an_hdb_that_is_not_a_directory_is_refused(hdbs, tmp_path):
     src, dst, _ = hdbs
     with pytest.raises(UqsError, match="--hdb .*: no such directory on this machine"):
@@ -342,7 +359,7 @@ def seeded(monkeypatch, tmp_path):
 
     monkeypatch.setattr(cli_seed, "_die", refuse)
 
-    def seed(target, source, tables, first, last, overwrite, dry_run=False, hdb=None):
+    def seed(target, source, tables, first, last, overwrite, dry_run=False, hdb=None, schema=None):
         seen.update(source=source.runtime, first=first, last=last, hdb=hdb)
         return "seeded"
 
@@ -403,8 +420,8 @@ def copying(monkeypatch, tmp_path):
     monkeypatch.setattr(cli_seed, "_paths", lambda: _paths(tmp_path, "torq"))
     monkeypatch.setattr(cli_seed.runtime, "bootstrap", lambda p: calls.append("bootstrap"))
 
-    def seed(target, source, tables, first, last, overwrite, dry_run=False, hdb=None):
-        calls.append("plan" if dry_run else "copy")
+    def seed(target, source, tables, first, last, overwrite, dry_run=False, hdb=None, schema=None):
+        calls.append("plan" if dry_run else ("copy", schema.read_text()) if schema else "copy")
         return "2026.09.01 trade"
 
     monkeypatch.setattr(cli_seed.hdb_seed, "seed", seed)
@@ -458,3 +475,16 @@ def test_json_without_yes_apply_is_refused(copying, terminal, monkeypatch):
     doc = json.loads(result.stdout)
     assert doc["ok"] is False and "cannot ask for confirmation: add --yes to seed" in doc["error"]
     assert "copy" not in copying
+
+
+def test_apply_into_an_hdb_dir_neither_bootstraps_nor_writes_this_runtime(
+    copying, monkeypatch, tmp_path
+):
+    """#3182: `data seed --hdb DIR --apply` bootstrapped this runtime - its data dir,
+    sample HDB and database.q - though DIR is the only HDB it writes."""
+    monkeypatch.setattr(cli_seed.hdb_types, "declared_schema", lambda p: SCHEMA)
+    dest = tmp_path / "elsewhere"
+    dest.mkdir()
+    assert _seed("--hdb", str(dest), "--apply", "--yes").exit_code == 0
+    assert copying == [("copy", SCHEMA)]
+    assert not (tmp_path / "output").exists()

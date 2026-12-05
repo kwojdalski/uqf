@@ -253,8 +253,8 @@ def summary(
     # a 20-process fleet is fine on PeachQ and wedged past the cap on KDB-X.
     status = interpreter_status(stack_env.with_interpreter(paths))
     if as_json:
+        _export(rows, export)  # first: a failed export is then the only document
         _json(rows, gathered, status)
-        _export(rows, export)
         raise typer.Exit(code=result.returncode)
     console.print(listing.interpreter_line(status), style="dim", markup=False)
     if status.problem:

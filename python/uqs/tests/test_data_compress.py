@@ -233,6 +233,17 @@ def test_a_process_that_is_down_is_named():
         stack_compress._ask(real_paths(), stack_compress.Scope(), "1", 1, down)
 
 
+def test_a_connection_reset_is_reported_as_said_not_as_a_process_that_is_down():
+    """STACK-16 (#3175): any error containing "connect" read as "not answering"."""
+
+    def reset(*a, **k):
+        raise ConnectionError("Connection reset by peer (os error 54)")
+
+    with pytest.raises(UqsError, match=r"^housekeeping1: Connection reset by peer") as caught:
+        stack_compress._ask(real_paths(), stack_compress.Scope(), "1", 1, reset)
+    assert "not answering" not in str(caught.value)
+
+
 @pytest.mark.parametrize("missing", [".qtorq.compress.survey", ".qtorq.hk.reload"])
 def test_a_process_started_before_the_wrapper_is_told_to_restart(missing):
     def old(*a, **k):

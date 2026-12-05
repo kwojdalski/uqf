@@ -13,6 +13,7 @@ import contextlib
 from typing import Annotated
 
 import typer
+from rich.text import Text
 
 from uqs.cli.common import safety
 from uqs.cli.common.concepts import job_arg
@@ -37,6 +38,17 @@ def _document(removal, dry_run: bool) -> dict:
             "edits": [str(p) for p in removal.rewrites], "notes": removal.notes,
             "references": [r.render() for r in removal.references], "dry_run": dry_run,
             "ok": True}  # fmt: skip
+
+
+class _Unregenerated(UqsError):
+    """A removal written whose tree no longer regenerates, with what regeneration said."""
+
+    def __init__(self, message: str, report: list[str]) -> None:
+        super().__init__(message)
+        self.report = report
+
+    def json_details(self) -> dict:
+        return {"regeneration": self.report}
 
 
 @job_app.command(
@@ -90,16 +102,18 @@ def remove_job(
         removal = plan_removal(repo_root, name, force=force)
     except UqsError as exc:
         _die(exc)
+    refused = strict and bool(removal.references)  # what the real run refuses on
     if as_json and dry_run:
-        return emit(_document(removal, dry_run))
+        # the real run's refusal, said: ok:true would read as "go ahead"
+        return emit(_document(removal, dry_run) | ({"ok": False} if refused else {}))
     if not as_json:
         console.print(removal.render())
     if dry_run:
-        if strict and removal.references:
+        if refused:
             console.print("[yellow]--strict would refuse: the lines above still name it[/]")
         console.print(dry_run_note())
         return
-    if strict and removal.references:
+    if refused:
         _die(
             UqsError(
                 f"--strict: {len(removal.references)} line(s) outside this removal still name "
@@ -114,15 +128,19 @@ def remove_job(
     removal.apply(repo_root)
     if not as_json:
         console.print(f"\n[green]removed {removal.name}[/]")
-    with console.capture() if as_json else contextlib.nullcontext():
+    with console.capture() if as_json else contextlib.nullcontext() as captured:
         regenerated = report_regeneration(repo_root)
     if not regenerated:
         # The removal is written, but what it left does not regenerate - a
         # tree that may no longer load must not read as success to a script (#2843).
+        # --json captured the report: the document carries it, as `regeneration`
+        report = [] if captured is None else Text.from_ansi(captured.get()).plain.split("\n")
         _die(
-            UqsError(
+            _Unregenerated(
                 f"removed {removal.name}, but the tree no longer regenerates - fix what is "
-                "reported above, or restore the removed files from git"
+                f"{'in `regeneration`' if as_json else 'reported above'}, or restore the "
+                "removed files from git",
+                [line for line in report if line.strip()],
             )
         )
     if as_json:

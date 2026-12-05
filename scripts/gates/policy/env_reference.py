@@ -294,9 +294,22 @@ def producer_consumers(root: Path, produced: set[str]) -> dict[str, list[str]]:
 
 def declared_rows(root: Path, table: Path) -> list[dict[str, str]]:
     """The rows of one declaration file, by column name: the one parser of the
-    format, which the table generator imports rather than repeats."""
+    format, which the table generator imports rather than repeats.
+
+    A row with more cells than the header is refused, naming its line: an
+    unquoted comma in a description split it, and DictReader would otherwise
+    drop the tail silently from the rendered table (#3202)."""
     with (root / table).open(newline="", encoding="utf-8") as handle:
-        return list(csv.DictReader(handle))
+        reader = csv.DictReader(handle)
+        rows = []
+        for row in reader:
+            if None in row or None in row.values():
+                raise ValueError(
+                    f"{table}:{reader.line_num}: {len(reader.fieldnames or [])} columns expected "
+                    "(quote a cell that holds a comma)"
+                )
+            rows.append(row)
+        return rows
 
 
 def documented(root: Path) -> tuple[set[str], set[str]]:

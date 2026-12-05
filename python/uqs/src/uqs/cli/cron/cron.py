@@ -19,6 +19,7 @@ from typing import Annotated, Any
 import typer
 from typer._click.exceptions import ClickException
 
+from uqs.cells import Shown
 from uqs.cli.common import safety
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.shared import _die, app, console
@@ -76,14 +77,14 @@ def parse_run(words: Sequence[str]) -> check.Parsed:
     )
 
 
-def _uqs() -> str:
-    """The absolute uqs to put on a crontab line: this one, else the one on PATH,
-    else this Python running the package."""
+def _uqs() -> list[str]:
+    """The absolute uqs to put on a crontab line, as words the line shell-quotes: this
+    one, else the one on PATH, else this Python running the package."""
     own = Path(sys.argv[0])
     if own.name == "uqs" and own.exists():
-        return str(own.absolute())
+        return [str(own.absolute())]
     found = shutil.which("uqs")
-    return str(Path(found).absolute()) if found else f"{sys.executable} -m uqs"
+    return [str(Path(found).absolute())] if found else [sys.executable, "-m", "uqs"]
 
 
 def _context(now: datetime) -> crontab.Context:
@@ -182,16 +183,20 @@ def _rows() -> list[dict[str, Any]]:
     out = []
     for e in entries.load().values():
         nexts = schedule.next_runs(e.parsed, e.tz, now, 3)
+        utc = [t.astimezone(UTC) for t in nexts]
+        # --json reads ISO 8601 instants; the table the readable text (#3181)
         out.append(
             {
                 "entry": e.name,
                 "cron": e.cron,
                 "tz": e.tz,
                 "run": e.run,
-                "next": ", ".join(t.strftime("%Y-%m-%d %H:%M %Z") for t in nexts),
-                "next_utc": ", ".join(t.astimezone(UTC).strftime("%Y-%m-%d %H:%M") for t in nexts),
+                "next": Shown([t.isoformat() for t in nexts],
+                              ", ".join(t.strftime("%Y-%m-%d %H:%M %Z") for t in nexts)),
+                "next_utc": Shown([t.isoformat() for t in utc],
+                                  ", ".join(t.strftime("%Y-%m-%d %H:%M") for t in utc)),
             }
-        )
+        )  # fmt: skip
     return out
 
 
@@ -238,8 +243,9 @@ def install(dry_run: safety.DryRunOpt = False, as_json: InstallJson = False) -> 
     current = _load()
     try:
         text = crontab.read()
-        planned = crontab.plan(text, current, _context(datetime.now(UTC)))
-        orphans = [f for f in crontab.findings(text, current) if f.kind == "orphan"]
+        ctx = _context(datetime.now(UTC))
+        planned = crontab.plan(text, current, ctx)
+        orphans = [f for f in crontab.findings(text, current, ctx) if f.kind == "orphan"]
         if planned.changed and not dry_run:
             crontab.write(planned.after)
     except UqsError as exc:
@@ -272,12 +278,16 @@ def run(name: EntryArg) -> None:
 
     A backfill gets --wait. On a crontab line that fires more often than the
     entry (another zone than the host's), a firing that is not the entry's
-    exits 0 at once and records nothing."""
+    exits 0 at once and records nothing. Typed by hand, it runs now."""
+    from uqs.cron import guard
+
     now = datetime.now(UTC)
     current = _load()
     e = _entry(name, current)
-    if schedule.guarded(e.parsed, e.tz, schedule.host_zone(), now) and not schedule.due(
-        e.parsed, e.tz, now
+    if (
+        guard.fired(name)
+        and schedule.guarded(e.parsed, e.tz, schedule.host_zone(), now)
+        and not schedule.due(e.parsed, e.tz, now)
     ):
         raise typer.Exit(code=0)
     try:
@@ -305,7 +315,7 @@ def status(as_json: StatusJson = False) -> None:
     now = datetime.now(UTC)
     rows = [runs.status(e, now) for e in current.values()]
     try:
-        found = crontab.findings(crontab.read(), current)
+        found = crontab.findings(crontab.read(), current, _context(now))
     except UqsError as exc:
         _die(exc)
     if as_json:

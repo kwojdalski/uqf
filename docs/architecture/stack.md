@@ -280,7 +280,7 @@ the process, so a fill it never saw goes unscored; the
 
 `cross_quotes` is drawn dashed because it never becomes a database table: it is
 `.qpipe.job.cross.crosses`, an in-memory table inside `cross1`, queryable only
-by connecting to it (`uqs query "select from cross_quotes" --port 6075`).
+by connecting to it (`uqs query cross1 "select from .qpipe.job.cross.crosses"`).
 `mkt_orderbook` is a full round trip: `vectorize1` folds `wide_orderbook` and
 republishes onto `stp1`, so it flows through `rdb1`/`wdb1`/`hdb` and survives
 `vectorize1` restarting.

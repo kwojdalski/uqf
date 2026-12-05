@@ -300,7 +300,8 @@ def bounded_worker(
             f"to go live, give {src} a row in sources.csv - `uqs config sources stub {src}` "
             f"adds one to fill in ({transports.get(transport).expects}); "
             f"{credential_var(src)} overrides it for one run. "
-            "With neither, the worker runs on the fixture, and warns that it is",
+            "With neither, a run is refused unless --fixture asks for the fixture "
+            "(a dry run reads it freely)",
         ]
     notes.append("the window is half-open [from;to): >= on the lower bound, < on the upper")
     if shared is not None:
