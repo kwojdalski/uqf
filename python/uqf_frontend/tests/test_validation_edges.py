@@ -282,11 +282,6 @@ def test_an_orchestrator_refusal_becomes_a_validation_error(monkeypatch):
         control.lifecycle(Settings(enable_writes=True), "start", "typo1")
 
 
-def test_a_worker_config_key_is_required():
-    with pytest.raises(ValidationFailed, match="key is required"):
-        control.set_worker_config(object(), Settings(enable_writes=True), "", "x")
-
-
 @pytest.mark.parametrize(
     ("field", "message"),
     [("worker", "worker name is required"), ("source_version", "says nothing about another")],
@@ -357,14 +352,6 @@ def test_an_unknown_worker_is_refused_before_torq_sh_runs(monkeypatch, tmp_path)
     with pytest.raises(ValidationFailed, match="no backfill process runs worker 'no_such_worker'"):
         control.start_backfill(Settings(enable_writes=True), **args)
     assert ran == [], "torq.sh must not be run for a worker nothing runs"
-
-
-@pytest.mark.parametrize(
-    ("raw", "plain"),
-    [(b"txt", "txt"), ({b"k": [b"v"]}, {"k": ["v"]}), ((b"a", 1), ["a", 1]), (3, 3)],
-)
-def test_q_replies_are_made_json_safe(raw, plain):
-    assert control._plain(raw) == plain
 
 
 # ----------------------------------------------------------------- health

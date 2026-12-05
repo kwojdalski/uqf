@@ -1375,45 +1375,6 @@
         }
       }
     },
-    "/control/worker/config": {
-      "put": {
-        "summary": "Control Worker Config",
-        "description": "Set a `.qetl.cfg` override in the live process the gateway addresses.",
-        "operationId": "control_worker_config_control_worker_config_put",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WorkerConfigRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkerConfigResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/control/backfill": {
       "post": {
         "summary": "Control Backfill",
@@ -4625,7 +4586,7 @@
           "range_to"
         ],
         "title": "CoverageRequirement",
-        "description": "An opt-in pre-check: refuse the query unless this range is published.\n\n``source_version`` is mandatory, not optional, because the framework requires\ncoverage consumers to filter on it - coverage under one source release\nsays nothing about another.\n\n``slice`` is mandatory for the same reason and is NOT ``min_length=1``:\nthe empty string is the legitimate \"this dataset has no slice\ndimension\" sentinel, which q records as the null symbol. Requiring the\nfield while allowing it to be empty is the distinction that matters - the\ncaller must say which slice they mean, and \"the whole dataset\" is one of\nthe things they can say, but silence is not (#185)."
+        "description": "An opt-in pre-check: refuse the query unless this range is published.\n\n``source_version`` is mandatory, not optional, because the framework requires\ncoverage consumers to filter on it - coverage under one source release\nsays nothing about another.\n\n``slice`` is mandatory for the same reason and is NOT ``min_length=1``:\nthe empty string is the legitimate \"this dataset has no slice\ndimension\" sentinel, which q records as the null symbol. Requiring the\nfield while allowing it to be empty is the distinction that matters - the\ncaller must say which slice they mean, and \"no slice dimension\" is one of\nthe things they can say, but silence is not (#185). It is NOT \"every\nslice\": \"\" matches only the claims recorded with no slice, so a sliced\ndataset checked with \"\" finds none of its slices' coverage (#3185)."
       },
       "CoverageResponse": {
         "properties": {
@@ -4819,6 +4780,7 @@
               "up",
               "reloading",
               "unreachable",
+              "refused",
               "wrong_process"
             ],
             "title": "Gateway"
@@ -5060,7 +5022,7 @@
           "value"
         ],
         "title": "ProcessConfigRequest",
-        "description": "One process.csv field override.\n\n`field` because it names a COLUMN of process.csv, one of\nControlStatusResponse.settable_fields; WorkerConfigRequest's `key` names a\n`.qetl.cfg` KEY in a live process. Two stores, two words (#2227)."
+        "description": "One process.csv field override.\n\n`field` because it names a COLUMN of process.csv, one of\nControlStatusResponse.settable_fields (#2227)."
       },
       "ProcessConfigResponse": {
         "properties": {
@@ -6756,101 +6718,6 @@
           "type"
         ],
         "title": "ValidationError"
-      },
-      "WorkerConfigRequest": {
-        "properties": {
-          "key": {
-            "type": "string",
-            "minLength": 1,
-            "title": "Key"
-          },
-          "value": {
-            "type": "string",
-            "title": "Value"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "key",
-          "value"
-        ],
-        "title": "WorkerConfigRequest",
-        "description": "One `.qetl.cfg` override, set in a live process. `key` is a\n`.qetl.cfg` key, not a process.csv column - ProcessConfigRequest's `field`."
-      },
-      "WorkerConfigResponse": {
-        "properties": {
-          "key": {
-            "type": "string",
-            "title": "Key"
-          },
-          "value": {
-            "type": "string",
-            "title": "Value"
-          },
-          "explain": {
-            "title": "Explain"
-          },
-          "effective_layer": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Effective Layer"
-          },
-          "effective_value": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Effective Value"
-          },
-          "shadowed": {
-            "type": "boolean",
-            "title": "Shadowed"
-          },
-          "saved": {
-            "type": "boolean",
-            "title": "Saved"
-          },
-          "env_var": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Env Var"
-          },
-          "note": {
-            "type": "string",
-            "title": "Note",
-            "default": "this override lives in the process's memory and is lost when it restarts; a process.csv override survives"
-          }
-        },
-        "type": "object",
-        "required": [
-          "key",
-          "value",
-          "explain",
-          "effective_layer",
-          "effective_value",
-          "shadowed",
-          "saved",
-          "env_var"
-        ],
-        "title": "WorkerConfigResponse",
-        "description": "Where the value now comes from.\n\n`explain` names the LAYER that answered, which is not always the override\njust written - a key also set in the environment reads from there. A\ncaller told only \"ok\" would believe a value that is not in effect."
       },
       "WorkerStatusOut": {
         "properties": {
