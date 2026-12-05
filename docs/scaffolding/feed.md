@@ -27,7 +27,7 @@ scaffold pulsefeed:
   note: describe pulse: replace its two SCAFFOLDED lines in scripts/processes/uqs_catalog.q - the description, and the .qcat.unbounded reason (or swap that for a querypolicy.csv row) - or, if the desk should not see it, delete both and add the table to .qcat.hidden with the reason
   note: implement .qpipe.job.pulsefeed.on_timer, then replace the scaffolded test
   note: describe pulsefeed1: replace its SCAFFOLDED card in docs/services/README.md and its SCAFFOLDED comment in docs/architecture/stack.md
-  note: add pulsefeed1 to a profile (--profile NAME), or exempt it with --unprofiled REASON - `uqs profile list` shows the sets and their connection budget
+  note: add pulsefeed1 to a profile: name it in a profile's tuple in python/uqs/src/uqs/model/profiles.py, or exempt it in python/uqs/src/uqs/model/unprofiled.py with the reason (before it is written, --profile NAME or --unprofiled REASON does either) - `uqs profile list` shows the sets and their connection budget
 ```
 
 ## What you get

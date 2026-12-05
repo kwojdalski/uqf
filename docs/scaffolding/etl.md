@@ -33,7 +33,7 @@ scaffold spreadmon:
   note: describe spread_bps: replace its two SCAFFOLDED lines in scripts/processes/uqs_catalog.q - the description, and the .qcat.unbounded reason (or swap that for a querypolicy.csv row) - or, if the desk should not see it, delete both and add the table to .qcat.hidden with the reason
   note: implement .qpipe.job.spreadmon.on_batch, then replace the scaffolded test
   note: describe spreadmon1: replace its SCAFFOLDED card in docs/services/README.md and its SCAFFOLDED comment in docs/architecture/stack.md
-  note: add spreadmon1 to a profile (--profile NAME), or exempt it with --unprofiled REASON - `uqs profile list` shows the sets and their connection budget
+  note: add spreadmon1 to a profile: name it in a profile's tuple in python/uqs/src/uqs/model/profiles.py, or exempt it in python/uqs/src/uqs/model/unprofiled.py with the reason (before it is written, --profile NAME or --unprofiled REASON does either) - `uqs profile list` shows the sets and their connection budget
   note: start it with its producers: fx_orderbook
 ```
 
@@ -95,6 +95,11 @@ an error, never forwarded), drops the plant's `time`, applies a
 `.qetl.transform` and publishes the result; an empty batch publishes nothing.
 The generated test file covers that routing, the empty batch and what reaches
 the published table, plus the `contract_driver`.
+
+The transform - its input and output shapes, its fixture and `derive` - goes in
+a file of its own, `src/etl/transforms/<name>.q` (`.qpipe.transform.<name>`),
+not in the job's: the tree loads transforms before workers, so a backfill made
+with `--twin-of <name>` can apply the same transform.
 
 - `passthrough` publishes the rows unchanged through
   `.qetl.transform.passthrough`, so it is refused unless both tables have the

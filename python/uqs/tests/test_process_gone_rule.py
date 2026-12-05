@@ -48,30 +48,56 @@ def _dead_pid() -> int:
 NOW = "2999-01-01T00:00:00.000000000"
 LONG_AGO = "2000-01-01T00:00:00.000000000"
 
+#: This machine's pid space in these cases, and another container's that shares
+#: its hostname (#2986): set on both liveness modules, so the cases read the
+#: same on Linux and on macOS, which has no /proc.
+HERE_SPACE = "boot-a/pid:[1]"
+OTHER_SPACE = "boot-b/pid:[2]"
+
 CASES = {
-    "dead pid, this host as recorded": (lambda: _dead_pid(), HOST, NOW, True),
-    "dead pid, host lower-cased as q's .z.h is": (lambda: _dead_pid(), HOST.lower(), NOW, True),
-    "dead pid, host upper-cased": (lambda: _dead_pid(), HOST.upper(), NOW, True),
-    "live pid, this host": (os.getpid, HOST.lower(), NOW, False),
-    "dead pid, another host": (lambda: _dead_pid(), "elsewhere.example", NOW, False),
+    "dead pid, this host as recorded": (lambda: _dead_pid(), HOST, NOW, "", True),
+    "dead pid, host lower-cased as q's .z.h is": (lambda: _dead_pid(), HOST.lower(), NOW, "", True),
+    "dead pid, host upper-cased": (lambda: _dead_pid(), HOST.upper(), NOW, "", True),
+    "live pid, this host": (os.getpid, HOST.lower(), NOW, "", False),
+    "dead pid, another host": (lambda: _dead_pid(), "elsewhere.example", NOW, "", False),
     # pid 1 again after a container restart: alive, but not the writer (#2652)
-    "live pid started after the file was written": (os.getpid, HOST.lower(), LONG_AGO, True),
-    "live pid recycled, another host": (os.getpid, "elsewhere.example", LONG_AGO, False),
+    "live pid started after the file was written": (os.getpid, HOST.lower(), LONG_AGO, "", True),
+    "live pid recycled, another host": (os.getpid, "elsewhere.example", LONG_AGO, "", False),
     # kill() reads these as process groups, so signal 0 "finds" them (#2983)
-    "pid 0, this host": (lambda: 0, HOST.lower(), NOW, True),
-    "pid -1, this host": (lambda: -1, HOST.lower(), NOW, True),
+    "pid 0, this host": (lambda: 0, HOST.lower(), NOW, "", True),
+    "pid -1, this host": (lambda: -1, HOST.lower(), NOW, "", True),
+    "dead pid, this host, this pid space": (
+        lambda: _dead_pid(),
+        HOST.lower(),
+        NOW,
+        HERE_SPACE,
+        True,
+    ),
+    # another container sharing the hostname: its pid numbers its own space, so
+    # a number dead here proves nothing - the sensor read it as gone (#3194)
+    "dead pid, this hostname, another pid space": (
+        lambda: _dead_pid(),
+        HOST.lower(),
+        NOW,
+        OTHER_SPACE,
+        False,
+    ),
 }
 
 
 @pytest.mark.parametrize("case", list(CASES))
-def test_every_reader_answers_alike(case):
-    make_pid, host, updated_at, gone = CASES[case]
+def test_every_reader_answers_alike(case, monkeypatch):
+    make_pid, host, updated_at, pid_space, gone = CASES[case]
+    for module in (liveness, provider_liveness):
+        monkeypatch.setattr(module, "local_pid_space", lambda: HERE_SPACE)
     pid = make_pid()
-    # Each reader reads only these four; each package's own status type has more.
-    status: Any = SimpleNamespace(terminal=False, pid=pid, host=host, updated_at=updated_at)
+    # Each reader reads only these five; each package's own status type has more.
+    status: Any = SimpleNamespace(
+        terminal=False, pid=pid, host=host, updated_at=updated_at, pid_space=pid_space
+    )
     answers = {
-        "uqs.liveness": liveness.process_gone(host, pid, updated_at),
-        "airflow provider's copy": provider_liveness.process_gone(host, pid, updated_at),
+        "uqs.liveness": liveness.process_gone(host, pid, updated_at, pid_space),
+        "airflow provider's copy": provider_liveness.process_gone(host, pid, updated_at, pid_space),
         "airflow sensor": sensor_gone(status),
         "frontend status": frontend_gone(status),
     }
@@ -80,9 +106,15 @@ def test_every_reader_answers_alike(case):
 
 def _functions(path: str) -> dict[str, str]:
     """Each top-level function in `path`, as its syntax tree without its
-    docstring - what it does, not how it is described."""
+    docstring - what it does, not how it is described - and each module-level
+    constant (`BOOT_ID`, `PID_NAMESPACE`), which the functions read: a copy
+    reading another /proc path is as drifted as one with another body (#3205)."""
     out = {}
     for node in ast.parse(Path(path).read_text()).body:
+        if isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                out[f"constant {ast.unparse(target)}"] = ast.dump(node.value) if node.value else ""
         if isinstance(node, ast.FunctionDef):
             body = node.body
             if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
@@ -101,6 +133,20 @@ def test_the_providers_copy_is_uqs_liveness():
     assert _functions(copy) == _functions(original), (
         f"{copy} has drifted from {original} - copy uqs.liveness's functions over"
     )
+
+
+def test_a_copy_whose_constant_drifted_is_caught(tmp_path):
+    """The drift check reads constants too: a copy reading another /proc file
+    for the boot id numbers every pid space differently, with identical
+    function bodies (#3205)."""
+    original = Path(liveness.__file__).read_text()
+    drifted = original.replace(
+        'BOOT_ID = "/proc/sys/kernel/random/boot_id"', 'BOOT_ID = "/proc/sys/kernel/random/uuid"'
+    )
+    assert drifted != original, "uqs.liveness no longer spells BOOT_ID the way this test reads it"
+    copy = tmp_path / "liveness.py"
+    copy.write_text(drifted)
+    assert _functions(str(copy)) != _functions(liveness.__file__)
 
 
 def test_importing_liveness_loads_no_other_uqs_module():

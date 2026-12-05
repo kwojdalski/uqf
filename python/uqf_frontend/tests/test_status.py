@@ -57,7 +57,9 @@ def write_status_file(directory: Path, instance: str, **overrides) -> Path:
         # this live process by default, so nothing reads as abandoned
         "pid": os.getpid(),
         "host": socket.gethostname().lower(),
+        "pid_space": "",
         "run_id": "",
+        "mode": "run",
     }
     payload.update(overrides)
     directory.mkdir(parents=True, exist_ok=True)

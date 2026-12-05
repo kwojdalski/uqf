@@ -66,8 +66,8 @@ def timestamp(value: Any, naive: Literal["local", "utc"] = "local") -> str | Non
     `.z.P`, a log line, TorQ's clock) or UTC (`.z.p`, a ledger's bounds). A
     fraction of a second keeps every digit it had: a nanosecond bound
     truncated to a datetime's microsecond would be a different bound. A time
-    of day alone is today's. Text that is not a time comes back unchanged, and
-    None stays None."""
+    of day alone is today's. Text that is not a time - an impossible one,
+    25:00:00 or month 13, among it - comes back unchanged, and None stays None."""
     if value is None or value == "":
         return None
     if isinstance(value, datetime):
@@ -76,14 +76,20 @@ def timestamp(value: Any, naive: Literal["local", "utc"] = "local") -> str | Non
     text = str(value).strip()
     if m := _CLOCK.fullmatch(text):
         today = datetime.now().astimezone() if naive == "local" else datetime.now(UTC)
-        moment = today.replace(hour=int(m[1]), minute=int(m[2]), second=int(m[3]), microsecond=0)
-        return moment.isoformat()
+        try:
+            moment = today.replace(hour=int(m[1]), minute=int(m[2]), second=int(m[3]))
+        except ValueError:
+            return text
+        return moment.replace(microsecond=0).isoformat()
     m = _STAMP.fullmatch(text)
     if m is None:
         return text
     year, month, day, hh, mm, ss, fraction, zone = m.groups()
-    if zone is None:
+    try:
         wall = datetime(int(year), int(month), int(day), int(hh), int(mm), int(ss))
+    except ValueError:
+        return text
+    if zone is None:
         zone = _offset(_naive(wall, naive))
     elif zone == "Z":
         zone = "+00:00"

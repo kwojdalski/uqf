@@ -135,7 +135,8 @@ def require_loaded_before_workers(repo_root: Path, twin_of: str, transform: str)
     the twin would stop the whole tree loading. Extracting it to
     src/etl/transforms/ is the author's move, not the scaffold's to guess.
     """
-    define = re.compile(rf"\.qetl\.transform\.define\[`{re.escape(transform)}\s*;")
+    # A passthrough registers through its own call (#3204).
+    define = re.compile(rf"\.qetl\.transform\.(?:define|passthrough)\[`{re.escape(transform)}\s*;")
     for directory in BEFORE_WORKERS:
         for path in sorted((repo_root / directory).glob("*.q")):
             if define.search(strip_q_comments(path.read_text())):

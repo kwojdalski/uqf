@@ -414,3 +414,20 @@ def test_the_ledger_is_read_on_the_runtimes_interpreter(tmp_path, monkeypatch):
     monkeypatch.setattr(runs.subprocess, "run", run)
     runs.query(paths_for_root(UQF_ROOT), "x", directory=tmp_path)
     assert (seen["argv"][0], seen["qcmd"]) == (str(fake), str(fake))
+
+
+@pytest.mark.parametrize(
+    ("recorded", "release"),
+    [
+        ("v1@r2~fixture", "v1"),
+        ("v1@r2", "v1"),
+        ("v1~fixture", "v1"),
+        ("v1.2@rc+3", "v1.2@rc+3"),
+        ("v1.2@rc+3~fixture", "v1.2@rc+3"),
+        ("v1.2@rc+3@r2~fixture", "v1.2@rc+3"),
+    ],
+)
+def test_untagged_strips_only_a_trailing_revision(recorded, release):
+    """`split("@r")` cut a release holding `@r` - `v1.2@rc+3` - to `v1.2`, so
+    `--wait` and the sensor never found the run they launched (#3194)."""
+    assert runs.untagged(recorded) == release

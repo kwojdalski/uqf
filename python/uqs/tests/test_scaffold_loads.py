@@ -129,10 +129,10 @@ check["reaction is the job-graph producer of what it writes";
     .qetl.dag.reaction_job[`smoke_hist;`smokerx] in .qetl.dag.producers `smoke_rx_out]
 got:()
 .qetl.job.stream.wire[`smokepass;{[t;x] `got set got,enlist (t;x)}]
-ticks:{[job] update time:2026.01.01D00:00:00.000000000 from (get ` sv `.qpipe.job,job,`fixture)[]}
+ticks:{[job] update time:2026.01.01D00:00:00 from (get ` sv `.qpipe.transform,job,`fixture)[]}
 check["passthrough forwards its input to its output";
     {.qpipe.job.smokepass.on_batch[`smoke_ticks;ticks `smokepass];
-     ((enlist `smoke_echo)~got[;0]) and .qpipe.job.smokepass.fixture[]~first got[;1]}[]]
+     ((enlist `smoke_echo)~got[;0]) and .qpipe.transform.smokepass.fixture[]~first got[;1]}[]]
 check["passthrough refuses a table it does not subscribe to";
     @[{.qpipe.job.smokepass.on_batch[`smoke_other;ticks `smokepass]; 0b};::;
         {[e] e like "*subscribes to*"}]]

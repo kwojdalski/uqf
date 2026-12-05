@@ -38,7 +38,7 @@ UNPROFILED_ANCHOR = "unprofiled"
 _PROFILE_PREFIX = "profile:"
 _LINE_LIMIT = 100
 #: The note membership() leaves when given neither answer; a bundle rewrites it.
-NO_CHOICE = re.compile(r"^add (\S+) to a profile \(--profile NAME\)")
+NO_CHOICE = re.compile(r"^add (\S+) to a profile:")
 
 
 def bundle_route(proc: str) -> str:
@@ -140,9 +140,13 @@ def membership(
         # `default` alone, from --start-with-all, is enough: the process is
         # reachable by a profile, so nothing is red without another.
         return actions, notes
+    # Not "--profile NAME" alone: once the job is written, `uqs job new`
+    # refuses it as existing - so the note names the edit to make (#3204).
     return [], [
-        f"add {proc} to a profile (--profile NAME), or exempt it with --unprofiled REASON - "
-        "`uqs profile list` shows the sets and their connection budget"
+        f"add {proc} to a profile: name it in a profile's tuple in {PROFILES_FILE}, or "
+        f"exempt it in {UNPROFILED_FILE} with the reason (before it is written, "
+        "--profile NAME or --unprofiled REASON does either) - `uqs profile list` shows the "
+        "sets and their connection budget"
     ]
 
 

@@ -132,12 +132,13 @@ def source_body(
     columns = symbol_list(names)
     types = "".join(type_char(literal) for _, literal in cols)
     types = f'enlist "{types}"' if len(types) == 1 else f'"{types}"'
-    # The fixture is a real empty table of the declared shape - see its comment.
+    # The fixture is one placeholder row of the declared shape - see its comment.
     samples = samples or {}
     fixture_cols = "; ".join(f"{c}:enlist {samples.get(c) or sample_value(lit)}" for c, lit in cols)
     return f"""/ {src}.q - SCAFFOLDED: <one line: what this source is> (.qpipe.source.{src}).
 / .
-/ SCAFFOLDED. `query` and `fixture` throw until they are written.
+/ SCAFFOLDED. `query` throws until it is written. `fixture` returns one
+/ placeholder row until it is - and a run with no credential publishes it.
 
 \\d .qpipe.source.{src}
 

@@ -59,6 +59,7 @@ def _snapshot(root: Path) -> dict[Path, str]:
         "src/etl/streaming",
         "src/etl/workers",
         "src/etl/sources",
+        "src/etl/transforms",
         "src/etl/reactions",
         "tests/q",
         "scripts/examples",
@@ -325,6 +326,27 @@ def test_a_source_another_worker_reads_is_kept(tree):
     removal = plan_removal(tree, "ledger")
     assert Path("src/etl/sources/ledger.q") not in removal.deletes
     assert any("kept table ledger" in n for n in removal.notes)
+
+
+def test_the_last_worker_on_a_shared_source_takes_the_table_its_source_reads(tree):
+    """#3204 UQS3-2: removing the source's first worker kept its table - the
+    source names it - and removing the last then deleted the source but left
+    the table behind, defined by a job that was gone."""
+    before = _snapshot(tree)
+    write.apply_plan(backfill.bounded_worker("ledger", "ledger", "amt:float"), tree)
+    write.apply_plan(
+        backfill.bounded_worker(
+            "ledger_two", "ledger_two", "amt:float", source="ledger", reuse_source=True
+        ),
+        tree,
+    )
+    _remove(tree, "ledger")
+    removal = plan_removal(tree, "ledger_two")
+    assert any("removed table ledger" in n for n in removal.notes), removal.notes
+    removal.apply(tree)
+    after = _snapshot(tree)
+    changed = sorted(str(p) for p in set(before) | set(after) if before.get(p) != after.get(p))
+    assert not changed, f"not restored: {changed}"
 
 
 def test_a_written_job_is_refused_without_force(tree):

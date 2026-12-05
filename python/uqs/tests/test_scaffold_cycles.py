@@ -81,3 +81,18 @@ def test_a_reaction_writing_the_trigger_of_a_reaction_to_its_own_dataset_is_refu
     cycle = "demo_deals~rx5 -> duckdb_deals -> duckdb_deals~rx6 -> demo_deals -> demo_deals~rx5"
     with pytest.raises(UqsError, match=cycle):
         refuse_cycles(tmp_path, second)
+
+
+def test_a_bounded_worker_closing_a_cycle_through_its_source_is_refused():
+    """#3204 UQS3-3: a worker reads its source's table, and q links that input
+    to the job publishing it (#3155). One on hdb_executions (executions)
+    writing trades, which the executions job reads, closed a cycle the check
+    did not see - and the tree stopped loading."""
+    from uqs.scaffold import worker  # noqa: PLC0415
+
+    plan = worker.bounded_worker(
+        "loopy", "trades", None, source="hdb_executions", reuse_source=True, define_table=False
+    )
+    cycle = "loopy_backfill -> trades -> executions -> executions -> loopy_backfill"
+    with pytest.raises(UqsError, match=cycle):
+        refuse_cycles(UQF_ROOT, plan)

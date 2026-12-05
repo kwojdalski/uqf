@@ -153,7 +153,7 @@ def test_a_failed_build_is_reported_with_cargo_s_output_and_spawns_nothing(paths
 
 def test_a_corrupt_pid_file_reads_as_not_running(paths):
     """A half-written pid file must not crash status or block a start."""
-    paths.orchestrator_dir.mkdir(parents=True)
+    paths.torqdata.mkdir(parents=True, exist_ok=True)
     paths.crypto_recorder_pid_path.write_text("not-a-pid")
     assert crypto.is_crypto_recorder_running(paths) is False
     assert crypto.crypto_recorder_status(paths)["pid"] == ""
@@ -248,6 +248,6 @@ def test_fills_status_when_never_started(paths):
 
 
 def test_a_corrupt_fills_pid_file_reads_as_not_running(paths):
-    paths.orchestrator_dir.mkdir(parents=True)
+    paths.torqdata.mkdir(parents=True, exist_ok=True)
     paths.crypto_fills_recorder_pid_path.write_text("garbage")
     assert crypto.is_crypto_fills_recorder_running(paths) is False

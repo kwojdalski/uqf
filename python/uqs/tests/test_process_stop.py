@@ -75,6 +75,26 @@ def test_with_kill_only_the_survivors_get_sigkill():
     assert [r.verdict for r in results] == ["stopped", "killed"]
 
 
+def test_a_pid_owned_by_another_user_is_still_running_and_the_rest_are_stopped():
+    """#3204 UQS3-8: PermissionError from the first pid's SIGTERM escaped,
+    so the pids after it were never signalled."""
+    alive = {11, 12}
+    sent: list[tuple[int, int]] = []
+
+    def send(pid, sig):
+        if pid == 11:
+            raise PermissionError
+        sent.append((pid, sig))
+        alive.discard(pid)
+
+    results = stop_pids(
+        [11, 12], kill=True, grace=3, running=lambda p: p in alive, send=send,
+        clock=iter(range(1000)).__next__, sleep=lambda _s: None, started=lambda _p: None,
+    )  # fmt: skip
+    assert sent == [(12, signal.SIGTERM)]
+    assert [r.verdict for r in results] == ["still running", "stopped"]
+
+
 def test_a_pid_already_gone_is_not_an_error():
     results, sent = _stop(set(), [11], kill=True, vanished={11})
     assert sent == [] and results == [Stopped(11, True)]

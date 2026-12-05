@@ -89,6 +89,11 @@ class WorkerStatus:
     host: str
     #: The .qetl.run execution; None before one opened, and on a rehearsal.
     run_id: str | None
+    #: The writer's pid space - boot id and pid namespace, "" with no /proc: a
+    #: container sharing this hostname numbers its pids apart (#2986, #3194).
+    pid_space: str = ""
+    #: The run's mode, `run` or `dry_run`; "" when the writer had none to give.
+    mode: str = ""
     #: Not terminal, and its process is provably gone: it will never record
     #: an outcome. Set by `read_dir`, which can check; see `_process_gone`.
     abandoned: bool = False
@@ -217,6 +222,8 @@ def _parse(text: str) -> WorkerStatus:
         pid=int(raw["pid"]),
         host=str(raw["host"]),
         run_id=_or_none(raw["run_id"]),
+        pid_space=str(raw["pid_space"] or ""),
+        mode=str(raw["mode"] or ""),
         warnings=warnings,
     )
 
@@ -227,9 +234,12 @@ def _process_gone(status: WorkerStatus) -> bool:
     The heartbeat dies with its process, so without this a killed run read
     as running forever. Whether the process is gone is uqs.liveness's rule,
     the one `uqs job backfill --wait` and the Airflow sensor apply too (#1362):
-    `updated_at` lets it see a recycled pid for what it is (#2652).
+    `updated_at` lets it see a recycled pid for what it is (#2652), and
+    `pid_space` another container sharing this hostname (#2986, #3194).
     """
-    return not status.terminal and process_gone(status.host, status.pid, status.updated_at)
+    return not status.terminal and process_gone(
+        status.host, status.pid, status.updated_at, status.pid_space
+    )
 
 
 def _instant(value: Any) -> str:
