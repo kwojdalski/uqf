@@ -120,6 +120,21 @@ system "l scripts/jobs/attached_lib.q";
     .qunit.assertTrue[.qt.qetl.attached_forced.has[err;"px: native f, batch j"];"px is listed"];
     .qunit.assertTrue[.qt.qetl.attached_forced.has[err;"qty: native j, batch f"];"and so is qty"]};
 
+/ #3189: a string id (#3010) is a nested column on disk, which q maps on read (77h on KDB-X, 87h on
+/ PeachQ); the batch holds it as a general list (0h). Both are the same general list, and are accepted.
+.qt.qetl.attached_forced.test_a_string_id_column_is_accepted_against_its_mapped_partition:{[t]
+    system "rm -rf build/test_attached_forced; mkdir -p build/test_attached_forced";
+    db:.qt.qetl.attached_forced.root;
+    native:([] sym:`EURUSD`GBPUSD; fill_id:("f1";"f2"); px:1.1 1.3);
+    (` sv .Q.par[db;2026.09.01;`ledger],`) set .Q.en[db;native];
+    rows:([] sym:enlist `USDJPY; fill_id:enlist "f3"; px:enlist 150.1);
+    .qunit.assertEquals[.qdev.attached.forced_require_types[.Q.par[db;2026.09.01;`ledger];rows];1b;
+        "a string column on disk agrees with a string column in the batch"];
+    bad:([] sym:enlist `USDJPY; fill_id:enlist `f3; px:enlist 150.1);
+    .qunit.assertThrows[.qdev.attached.forced_require_types[.Q.par[db;2026.09.01;`ledger];];bad;
+        "attached_forced: the batch does not match the native table*";
+        "a symbol id against the stored strings is still refused"]};
+
 / --- the stack's calendar (#2193) --------------------------------------------
 
 .qt.qetl.attached_forced.test_rows_go_to_the_partition_the_stack_files_them_in:{[t]

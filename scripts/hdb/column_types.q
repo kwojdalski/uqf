@@ -42,8 +42,10 @@ declared:tables[] except before_load;
 / The partition directories to read, one per line of the partitions file.
 parts:read0 parts_file;
 
-/ A type as its .Q.t letter; `enum` for an enumeration.
-letter:{[t] $[t within 20 76h; "enum"; t=0h; "list"; enlist .Q.t abs t]}
+/ A type as its .Q.t letter; `enum` for an enumeration; `list` for a general
+/ list, and for a nested column read off disk, which q maps (77h on KDB-X,
+/ 77h plus its element type on PeachQ) - the type no .Q.t letter names.
+letter:{[t] $[t within 20 76h; "enum"; (t=0h) or t within 77 97h; "list"; enlist .Q.t abs t]}
 
 / Does `found`, a type on disk, store `want`, a declared type?
 stores:{[found;want] $[want=0h; not (found=11h) or found within 20 76h; want=11h; (found=11h) or found within 20 76h; found=want]}
