@@ -52,3 +52,11 @@
     .qunit.assertEquals[f`notional_JPY;151.20*500000;"USDJPY's notional is its yen alone"];
     .qt.support.assertApprox[f`notional_USD;sum 1.0842 1.0851 1.2655*1000000 250000 750000;1e-6;
         "and the dollars are the three USD-quoted trades"]};
+
+/ A sym that is not a currency pair has no quote currency: its notional is one
+/ notional_unknown fact, not a throw that fails the window (#3199).
+.qt.qpipe.job.hdb_transfer_backfill.test_facts_put_a_non_fx_syms_notional_under_unknown:{[t]
+    b:.qpipe.job.hdb_transfer_backfill.with_notional update sym:`EURUSD`USDJPY`AAPL`GBPUSD from .qpipe.source.hdb_transfer.fixture[];
+    f:.qpipe.job.hdb_transfer_backfill.facts b;
+    .qunit.assertEquals[f`notional_unknown;exec sum notional from b where sym=`AAPL;"the equity's notional, on its own"];
+    .qunit.assertEquals[f`syms;4;"every sym is counted"]};

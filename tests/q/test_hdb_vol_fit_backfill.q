@@ -98,6 +98,22 @@
     .qunit.assertTrue[not oid=g`model_id;"the fit that ended later wins, not the one stored last"];
     .qunit.assertEquals[g`fit_to;d+1D;"it is the day's"]};
 
+/ A day fitted again (its books corrected) ties the first fit on fit_to: the fit recorded
+/ last is used, as vol_fit keeps the last write - not the larger md5 id (#3199). The
+/ later fit is given the SMALLER id, so the old tie-break would pick the superseded one.
+.qt.qpipe.job.hdb_vol_fit_backfill.test_a_refit_of_one_day_is_used_over_the_first_fit:{[t]
+    d:.qt.qpipe.job.hdb_vol_fit_backfill.day;
+    c1:`sym`venue`measure`fit_from`fit_to`n_obs`params!(`X;`LP_A;`garch;d-2D;d+1D;5000;`omega`alpha`beta!1e-6 0.05 0.90);
+    c2:@[c1;`params;:;`omega`alpha`beta!2e-6 0.08 0.85];
+    ids:.qetl.snapshot.id_of[`vol_model] each (c1;c2);
+    / record the larger id first, so the refit (recorded second) has the smaller id
+    order:idesc ids;
+    .qetl.snapshot.record_as[ids order 0;`vol_model;(c1;c2) order 0;`test;"the first fit"];
+    .qetl.snapshot.record_as[ids order 1;`vol_model;(c1;c2) order 1;`test;"the refit"];
+    .qpipe.transform.vol_measure.reload[];
+    g:(.qpipe.transform.vol_measure.fits_at d+2D) `X`LP_A`garch;
+    .qunit.assertEquals[g`model_id;ids order 1;"the fit recorded last is used"]};
+
 .qt.qpipe.job.hdb_vol_fit_backfill.test_rerunning_a_day_replaces_its_rows_and_stores_no_second_snapshot:{[t]
     .qt.qpipe.job.hdb_vol_fit_backfill.fit_day[];
     n:count get `vol_fit;

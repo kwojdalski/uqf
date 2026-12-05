@@ -271,3 +271,12 @@
     .qunit.assertThrows[{.qpipe.job.superbook.replace_books[.qt.qpipe.job.superbook.empty[];x;.qt.qpipe.job.superbook.d[0]]};
         update market:`crypto from .qt.qpipe.job.superbook.fixtures[];
         "*FX rows (market `fx)*";"a crypto row handed straight to the merge is refused"]};
+
+/ superbook checks a batch against the plant's market_data shape, not a peer job's global
+/ (#3199): with .qpipe.job.market_data.market_data gone it still replaces books.
+.qt.qpipe.job.superbook.test_replace_books_reads_no_peer_jobs_global:{[t]
+    had:.qpipe.job.market_data.market_data;
+    delete market_data from `.qpipe.job.market_data;
+    r:@[.qpipe.job.superbook.replace_books[.qt.qpipe.job.superbook.empty[];;.qt.qpipe.job.superbook.d[0]];.qt.qpipe.job.superbook.fixtures[];{[e] `threw,e}];
+    `.qpipe.job.market_data.market_data set had;
+    .qunit.assertEquals[count r;2;"both sources' books, without the market_data job's state"]};

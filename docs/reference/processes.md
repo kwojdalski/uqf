@@ -100,7 +100,7 @@ Derived from `uqs.model.pipelines.PIPELINES` and the vendored
 - **`events_backfill1`** — bounded: see deals_backfill1
 - **`cryptomock1`** — stands in for cryptorust's kdb recorders. startwithall:0: start it INSTEAD of them, never as well as - it publishes onto the same tables (crypto_book, crypto_trades and crypto_public_trades), and an invented ladder, fill or print must not interleave with a real one
 - **`executions1`** — every fill as one tape: trades, crypto_trades and filled orders -> executions
-- **`fxordersfeed1`** — synthetic order flow, most of which never becomes a fill - fxpositions1's input
+- **`fxordersfeed1`** — synthetic order flow, one row per order in its final status, half of which never becomes a fill - fxpositions1's input
 - **`fxpositions1`** — net exposure by (sym, book, product) with limit breaches. Runs here AND standalone under jobs/run_stream.q on stock kdb+ - a job is TorQ-free code and the runner decides the transport, so being runnable without TorQ is no reason not to be startable with it
 - **`upstream_backfill1`** — bounded: reads an upstream q process over IPC
 - **`marketdata1`** — every venue's book in one shape, with source identity and the source's own time: FX from quote and fx_orderbook, crypto from crypto_book. posbook1 marks positions to its level-0 mids, so it starts with the stack; superbook1 merges the FX books by pair for the arbitrage chain, which stays on demand (`uqs start --profile arbitrage`, #285)

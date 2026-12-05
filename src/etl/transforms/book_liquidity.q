@@ -256,7 +256,10 @@
 / source_time - the source's own stamp, never the plant's receipt time - and the
 / provider is `source`. settlement and category are `unspecified`: market_data
 / holds one population per (sym, source). Rows with a null time, sym or source,
-/ or a ladder side that is not an aligned pair of lists, are dropped.
+/ or a ladder side that is not an aligned pair of lists, are dropped. So is a
+/ book whose source has no declared ladder kind (.qetl.venue.ladder_declared),
+/ logged with the sources it names: the snapshot refuses such a book, and one
+/ undeclared provider must not stall every other provider's minute (#3199).
 / @param x rows of market_data_shape
 / @return rows of book_shape
 / @eg count .qpipe.transform.book_liquidity.from_market_data 0#.qpipe.transform.book_liquidity.market_data_shape  ->  0
@@ -266,7 +269,11 @@
     bids:.qpipe.transform.book_liquidity.aligned'[x`bid_prices;x`bid_sizes];
     asks:.qpipe.transform.book_liquidity.aligned'[x`ask_prices;x`ask_sizes];
     keep:(x[`market] in .qpipe.transform.book_liquidity.eligible_markets) and well_formed and bids and asks;
-    t:x where keep;
+    declared:.qetl.venue.ladder_declared[x`market;x`source];
+    unknown:keep and not declared;
+    if[any unknown;
+        .qetl.log.ch.warn[`transform;"book dropped - its source declares no ladder kind in .qetl.venue.ladder_sources";`sources`rows!(distinct x[`source] where unknown;"j"$sum unknown)]];
+    t:x where keep and declared;
     (cols .qpipe.transform.book_liquidity.book_shape) xcols ([] source_time:t`source_time; sym:t`sym; source:t`source;
         settlement:(count t)#.qpipe.transform.book_liquidity.unspecified; category:(count t)#.qpipe.transform.book_liquidity.unspecified;
         bid_prices:t`bid_prices; bid_sizes:t`bid_sizes; ask_prices:t`ask_prices; ask_sizes:t`ask_sizes)}
@@ -355,15 +362,15 @@
     enlist[`market_data]!enlist .qpipe.transform.book_liquidity.market_data_shape;
     .qpipe.transform.book_liquidity.book_shape;
     .qpipe.transform.book_liquidity.from_market_data;
-    / An FX book from LP_A passes with the source's own time and the unspecified
-    / dimensions; a crypto book is not about base-currency sizes; a book whose bid
-    / ladder is ragged is malformed and dropped.
+    / An FX book from UQFDEPTH (a declared additive source) passes with the source's
+    / own time and the unspecified dimensions; a crypto book is not about
+    / base-currency sizes; a book whose bid ladder is ragged is malformed and dropped.
     enlist `inputs`expected!(
         enlist[`market_data]!enlist ([] source_time:3#2026.10.09D10:00:00; sym:`EURUSD`BTCUSD`EURUSD;
-            source:`LP_A`binance`LP_B; market:`fx`crypto`fx;
+            source:`UQFDEPTH`binance`LP_B; market:`fx`crypto`fx;
             bid_prices:(1.0999 1.0998;enlist 61999f;1.0997 1.0996); bid_sizes:(1e6 2e6;enlist 1f;enlist 3e6);
             ask_prices:(1.1001 1.1002;enlist 62001f;1.1003 1.1004); ask_sizes:(1e6 2e6;enlist 1f;3e6 4e6));
-        ([] source_time:enlist 2026.10.09D10:00:00; sym:enlist `EURUSD; source:enlist `LP_A;
+        ([] source_time:enlist 2026.10.09D10:00:00; sym:enlist `EURUSD; source:enlist `UQFDEPTH;
             settlement:enlist `unspecified; category:enlist `unspecified;
             bid_prices:enlist 1.0999 1.0998; bid_sizes:enlist 1e6 2e6;
             ask_prices:enlist 1.1001 1.1002; ask_sizes:enlist 1e6 2e6)))];

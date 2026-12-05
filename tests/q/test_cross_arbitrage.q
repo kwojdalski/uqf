@@ -216,7 +216,8 @@
     r:.qt.qpipe.job.cross_arbitrage.eurjpy[.qpipe.job.cross_arbitrage.evaluate[state;1e6;.qt.qpipe.job.cross_arbitrage.t0]];
     .qunit.assertEquals[r`fully_filled;0b;
         "a profit that cannot be worked through every leg is reported as such"];
-    .qunit.assertEquals[r`active;1b;"still an opportunity, just not at this size"]};
+    .qunit.assertEquals[r`active;1b;"still an opportunity, just not at this size"];
+    .qunit.assertTrue[null r`gross_profit;"and no profit is claimed for a notional it cannot carry (#3199)"]};
 
 / --- the graph as a whole -------------------------------------------------
 

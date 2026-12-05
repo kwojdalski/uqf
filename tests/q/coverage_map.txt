@@ -2367,3 +2367,6 @@ src/pricing/options.q	.qf.px.gk_vanna	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_vega	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.gk_volga	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.implied_vol	test_docstring_examples.q,test_options.q
+src/etl/core/venue_market.q	.qetl.venue.ladder_declared	test_book_liquidity_1m.q,test_venue_market.q
+src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.line_end	test_dropcopy_file_feed.q
+src/etl/sources/hdb_dropcopy_message.q	.qpipe.source.hdb_dropcopy_message.topics	test_docstring_examples.q,test_hdb_order_events_backfill.q
