@@ -249,3 +249,17 @@
     r:.qf.px.spot_date[2026.09.03;`EURUSD;.qf.px.mock_calendars;.qf.px.mock_conventions];
     .qunit.assertEquals[r`date;2026.09.08;"Labor Day is no spot date"];
     .qunit.assertEquals[r`skipped;2026.09.05 2026.09.06 2026.09.07;"the weekend, then the spot date rolled past"]};
+
+/ #3201: a null date read as a business day (no weekend, no holiday), and a timestamp was 'type in is_business_day,
+/ adjust and spot_date though weekday took one.
+.qt.qf.px.calendar.test_a_null_date_is_not_a_business_day_and_is_refused_where_a_date_is_sought:{[t]
+    .qunit.assertFalse[.qf.px.is_business_day[0Nd;`EUR`USD;.qf.px.mock_calendars;`sat`sun];"a null is no day"];
+    .qunit.assertThrows[.qf.px.spot_date[;`EURUSD;.qf.px.mock_calendars;.qf.px.mock_conventions];0Nd;
+        "spot_date: the date is null - a null has no business day";"spot_date"];
+    .qunit.assertThrows[.qf.px.adjust[;`following;`EUR`USD;.qf.px.mock_calendars;`sat`sun];0Nd;
+        "adjust: the date is null - a null has no business day";"adjust"]};
+
+.qt.qf.px.calendar.test_a_timestamp_counts_as_its_date:{[t]
+    .qunit.assertFalse[.qf.px.is_business_day[2026.12.25D10:00;`EUR`USD;.qf.px.mock_calendars;`sat`sun];"Christmas, at 10am"];
+    .qunit.assertEquals[.qf.px.adjust[2026.12.25D10:00;`following;`EUR`USD;.qf.px.mock_calendars;`sat`sun];2026.12.28;"rolled as its date"];
+    .qunit.assertEquals[(.qf.px.spot_date[2026.09.18D14:00;`EURUSD;.qf.px.mock_calendars;.qf.px.mock_conventions])`date;2026.09.22;"spot from a timestamp"]};
