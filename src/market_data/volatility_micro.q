@@ -49,25 +49,36 @@
     .qf.mkt.vol_finish[`roll_spread;$[c<0f; 1e4*(2f*sqrt neg c)%avg px; 0n]]};
 
 / Quoted spread: the mean top-of-book spread in basis points of the mid, over the window's books. Formula:
-/ mean_t 10^4 (ask0_t - bid0_t) / mid_t, by microstructure.q's spread_bps; a row without a price at the touch is left out.
+/ mean_t 10^4 (ask0_t - bid0_t) / mid_t, by microstructure.q's spread_bps; a row without a price at the touch is left
+/ out, and so is a crossed one (bid above ask): its negative spread is a bad book, and averaged in it pulled the mean
+/ below every real spread (#3200). A locked book (spread 0) counts.
 / @param w a book with bid_prices and ask_prices
 / @param p (::)
-/ @return one float (bps), null when no row has a touch
+/ @return one float (bps), null when no row has an uncrossed touch
 / @eg .qf.mkt.vol_quoted_spread[([] time:2026.09.17D10:00:00+1000000000*til 2;bid_prices:(enlist 99.5;enlist 99f);ask_prices:(enlist 100.5;enlist 101f));::]  -> 150f
 .qf.mkt.vol_quoted_spread:{[w;p]
     if[.qf.mkt.vol_skip[`quoted_spread;w;p]; :0n];
-    s:.qf.mkt.vol_present .qf.mkt.spread_bps[w`bid_prices;w`ask_prices];
+    s:.qf.mkt.vol_uncrossed_spreads w;
     .qf.mkt.vol_finish[`quoted_spread;$[0=count s; 0n; avg s]]};
 
+/ The quoted spreads of a window's books in bps, the rows without a touch or with a crossed one left out.
+/ @param w a book with bid_prices and ask_prices
+/ @return a float vector
+/ @private
+.qf.mkt.vol_uncrossed_spreads:{[w]
+    s:.qf.mkt.vol_present .qf.mkt.spread_bps[w`bid_prices;w`ask_prices];
+    s where s>=0f};
+
 / Spread volatility: the sample standard deviation of the quoted spread across the window's books, in basis points -
-/ how unsteadily the market is quoted. Formula: sdev_t(spread_bps_t).
+/ how unsteadily the market is quoted. Formula: sdev_t(spread_bps_t), over the books with an uncrossed touch (as
+/ vol_quoted_spread).
 / @param w a book with bid_prices and ask_prices
 / @param p (::)
-/ @return one float (bps), null with fewer than two priced books
+/ @return one float (bps), null with fewer than two priced, uncrossed books
 / @eg .qf.mkt.vol_spread_vol[([] time:2026.09.17D10:00:00+1000000000*til 4;bid_prices:(enlist 99.5;enlist 99f;enlist 99.5;enlist 99f);ask_prices:(enlist 100.5;enlist 101f;enlist 100.5;enlist 101f));::]  -> 57.73503
 .qf.mkt.vol_spread_vol:{[w;p]
     if[.qf.mkt.vol_skip[`spread_vol;w;p]; :0n];
-    .qf.mkt.vol_finish[`spread_vol;.qf.mkt.vol_sample_dev .qf.mkt.spread_bps[w`bid_prices;w`ask_prices]]};
+    .qf.mkt.vol_finish[`spread_vol;.qf.mkt.vol_sample_dev .qf.mkt.vol_uncrossed_spreads w]};
 
 / Microprice volatility: the realised volatility of the size-weighted microprice, sampled on the same calendar grid
 / and with the same formula as vol_rv, so it compares directly with the mid's. Formula: sqrt(sum r_i^2), r_i the log
@@ -145,11 +156,14 @@
     .qf.mkt.vol_finish[`kyle_lambda;$[vq>0f; (cov[r;signed])%vq; 0n]]};
 
 / Amihud illiquidity: the average absolute return per unit traded, over the window's bars - how far a unit of
-/ volume moves the price (Amihud 2002, there with daily returns and dollar volume; here the window is cut into
-/ `step` bars and the volume is the traded size). Formula: mean_k |ln(last_k/first_k)| / V_k over the bars with V_k > 0.
+/ volume moves the price (Amihud 2002, there with daily close-to-close returns and dollar volume; here the window is
+/ cut into `step` bars and the volume is the traded size). The return of a bar is close to close: from the last price
+/ of the previous bar that traded to its own last price, as Amihud's daily return is. Formula: mean_k |ln(close_k /
+/ close_(k-1))| / V_k over the bars k after the first with V_k > 0. A bar's own first-to-last move missed every move
+/ between bars, so a price stepping 1% each bar on one trade a bar read as perfectly liquid (#3200).
 / @param w trades with time, price and size
 / @param p step (the bar width, 1 minute)
-/ @return one float (impact: log return per unit of size), null when no bar has volume
+/ @return one float (impact: log return per unit of size), null when fewer than two bars traded or none after the first has volume
 / @throws error when step is not a positive timespan
 / @eg .qf.mkt.vol_amihud[([] time:2026.09.17D10:00:00+30000000000*til 4;price:100 101 101 100f;size:5 5 4 6f);::]  -> 0.0009950331
 .qf.mkt.vol_amihud:{[w;p]
@@ -160,8 +174,9 @@
     sz:`float$w`size;
     ok:(not null px) and (px>0f) and (not null sz) and sz>=0f;
     d:([] time:(w`time) where ok; px:px where ok; sz:sz where ok);
-    b:0!select ret:log (last px)%first px, vol:sum sz by bar:step xbar time from d;
-    e:select from b where vol>0f;
+    b:`bar xasc 0!select close:last px, vol:sum sz by bar:step xbar time from d;
+    b:update ret:log close%prev close from b;
+    e:select from b where not null ret, vol>0f;
     .qf.mkt.vol_finish[`amihud;$[0=count e; 0n; avg (abs e`ret)%e`vol]]};
 
 / The registry rows of measures 28-36.

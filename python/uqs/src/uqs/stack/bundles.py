@@ -50,7 +50,7 @@ from uqs.model import q_support, registry
 from uqs.model.declarations import read_declarations, read_file
 from uqs.model.pipeline import PipelineKind
 from uqs.paths import BUNDLE_LEDGER, CATALOG_FILE, INSTALLED_CONNECTORS, TABLES_FILE, UqsError
-from uqs.stack import bundle_additions, bundle_connectors, bundle_shadowing
+from uqs.stack import bundle_additions, bundle_connectors, bundle_shadowing, generated
 from uqs.stack import install as stack_install
 from uqs.stack import overrides as override_files
 from uqs.stack.bundle_blocks import BundleError, with_block, without_block
@@ -180,16 +180,16 @@ def refuse_edited(
     Raised, naming each, as `edited since install: <path>` unless `allow_edited`
     (`--override bundle-edited-files --reason TEXT`); returned, for the caller
     to report, when it is. An entry still `pending` - an install stopped part-way
-    - recorded the NEW text before writing it, so its hashes prove nothing about
-    what is on disk and nothing is refused for it. A file that is gone is not
-    edited."""
-    if entry.get("pending"):
-        return []
-    recorded = entry.get("files", {})
+    - may have written some files' NEW text, recorded under `installing`: a file
+    holding either text is not edited, any other text is (#3173). A file that
+    is gone is not edited."""
+    recorded, installing = entry.get("files", {}), entry.get("installing", {})
     edited = [
         d
         for d in destinations
-        if d.is_file() and (want := recorded.get(str(d.relative_to(root)))) and _sha256(d) != want
+        if d.is_file()
+        and (want := recorded.get(rel := str(d.relative_to(root))))
+        and _sha256(d) not in {want, *installing.get(rel, [])}
     ]
     if edited and not allow_edited:
         raise BundleError(
@@ -327,7 +327,7 @@ def install(p: Plan, root: Path, runtime: str | None = None) -> dict:
     if runtime is not None or "runtimes" in previous:
         entry["runtimes"] = sorted({*previous.get("runtimes", []), *([runtime] if runtime else [])})
     ledger[p.bundle.name] = entry
-    (root / LEDGER).write_text(json.dumps(ledger, indent=2, sort_keys=True) + "\n")
+    generated.write_text(root / LEDGER, json.dumps(ledger, indent=2, sort_keys=True) + "\n")
     bundle_shadowing.evaluate_tables(root, p.bundle.name)
     return entry
 
@@ -346,17 +346,20 @@ def _claim(ledger: dict[str, dict], p: Plan, root: Path) -> None:
     }
     overrides = [list(row) for row in p.overrides]
     connectors = [str(INSTALLED_CONNECTORS / p.bundle.name / s.name) for s in p.connectors]
+    was = previous.get("installing", {})
     claimed = {
         **previous,
         "files": {**files, **previous.get("files", {})},
+        # the text each file may hold once this install writes it: refuse_edited's
+        # guard on a rerun, beside the previous install's hash kept in `files`
+        "installing": {rel: sorted({*was.get(rel, []), h}) for rel, h in files.items()},
         "overrides": previous.get("overrides", [])
         + [row for row in overrides if row not in previous.get("overrides", [])],
         "connectors": sorted({*previous.get("connectors", []), *connectors}),
         "pending": True,
     }
-    (root / LEDGER).write_text(
-        json.dumps({**ledger, p.bundle.name: claimed}, indent=2, sort_keys=True) + "\n"
-    )
+    claimed_ledger = {**ledger, p.bundle.name: claimed}
+    generated.write_text(root / LEDGER, json.dumps(claimed_ledger, indent=2, sort_keys=True) + "\n")
 
 
 def jobs(p: Plan) -> list[dict[str, str]]:

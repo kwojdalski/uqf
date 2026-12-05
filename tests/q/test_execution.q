@@ -792,3 +792,15 @@
     trades:([] sym:enlist `EURUSD; time:enlist 2026.09.17D10:00:00; side:enlist 1; trade_price:enlist 1.1000; pip_factor:enlist 10000);
     r:.qf.exec.markout_at_horizons[quotes;trades;0D00:00:00 0D00:00:01 0D00:00:02];
     .qunit.assertEquals[r`markout_pips;0 0n 0n;"a zero or negative mid is no reference"]};
+
+.qt.qf.exec.execution.test_fill_probability_reads_the_as_of_argument_not_an_as_of_column_of_the_orders:{[t]
+    / #3200: orders carrying their own as_of column (the decision snapshot's time) shadowed the parameter inside
+    / `where submit_time<=as_of`, so an order submitted an hour after the cutoff was counted, and censored.
+    cutoff:2026.01.01D12:00:00.000000000;
+    o:([] sym:`EURUSD`EURUSD; submit_time:(cutoff-0D00:10;cutoff+0D01:00); observed_until:2#0Np;
+        first_fill_time:(cutoff-0D00:09:30;cutoff+0D01:00:10); full_fill_time:2#0Np; cancel_time:2#0Np);
+    plain:.qf.exec.fill_probability_by[o;0D00:01;`symbol$();cutoff;::];
+    carried:.qf.exec.fill_probability_by[update as_of:submit_time from o;0D00:01;`symbol$();cutoff;::];
+    .qunit.assertEquals[exec order_count from carried;1 1;"one order existed at the cutoff, whatever columns it carries"];
+    .qunit.assertEquals[exec censored_count from carried;0 0;"the later order is not there yet, so not censored"];
+    .qunit.assertEquals[`horizon`target`order_count`fill_count`censored_count#carried;`horizon`target`order_count`fill_count`censored_count#plain;"the same as without the column"]};

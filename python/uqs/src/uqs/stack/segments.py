@@ -26,7 +26,6 @@ Part of flow segmentation, and removed with it (tests/qrun/test_segmentation_rem
 
 from __future__ import annotations
 
-import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -36,6 +35,7 @@ from uqs import qjson
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths, UqsUsageError
 from uqs.stack import data_diff, runs
+from uqs.stack.env import with_interpreter
 from uqs.timefmt import timestamp
 from uqs.timerange import TimeRange
 
@@ -135,7 +135,8 @@ def run(
 ) -> Any:
     """The answer to `call`, its times with their offset, or a UqsError carrying
     q's own refusal - a UqsUsageError where `checks` refused the command line."""
-    q = q_interpreter()
+    env = with_interpreter(paths)
+    q = q_interpreter(env)
     if q is None:
         raise UqsError("no q interpreter - set $QCMD, or put q on PATH; segmentation is read by q")
     status = runs.status_dir(paths)
@@ -153,7 +154,7 @@ def run(
             done = subprocess.run(
                 [str(q), str(path), "-q"],
                 cwd=paths.repo_root,
-                env={**os.environ, "UQF_STATUS_DIR": str(where)},
+                env={**env, "UQF_STATUS_DIR": str(where)},
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,

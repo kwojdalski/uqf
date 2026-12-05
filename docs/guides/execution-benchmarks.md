@@ -241,7 +241,9 @@ the fixture, as for any source (`UQF_SOURCE_CRED_HDB_EXEC_BENCHMARK_FILLS`).
 `pretrade_cost` is a model fitted on our own fills (an intercept, the spread at
 placement and a square-root impact term). `.qf.exec.bench_pretrade_cost_fit`
 estimates it by least squares and `.qf.exec.bench_pretrade_cost` refuses to run
-without the coefficients: a default can never stand in for a fit.
+without the coefficients: a default can never stand in for a fit. Both are
+pre-trade: when no `volume` is given, the impact term reads the volume the
+fill's session had printed before its placement, never the whole session.
 
 `hdb_exec_benchmark_fit_backfill1` fits it once a day, per sym, on the trailing
 history its source reads (three days of fills with a placement time and the book

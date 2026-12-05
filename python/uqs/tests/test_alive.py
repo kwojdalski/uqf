@@ -23,11 +23,11 @@ ROWS = [
 ]
 
 PS = """\
-  101 q torq.q -stackid 6050 -proctype rdb -procname rdb1 -U x
-  102 q torq.q -stackid 6100 -proctype hdb -procname hdb1 -U x
-  103 grep -stackid 6050 -proctype rdb -procname rdb1
-  104 q torq.q -stackid 6050 -proctype rdb -procname rdb1 -U x
-  105 q torq.q -stackid 6050 -proctype rdb -procname rdb10 -U x
+  101  1-02:00:00 q torq.q -stackid 6050 -proctype rdb -procname rdb1 -U x
+  102    01:00:00 q torq.q -stackid 6100 -proctype hdb -procname hdb1 -U x
+  103       20:00 grep -stackid 6050 -proctype rdb -procname rdb1
+  104       10:00 q torq.q -stackid 6050 -proctype rdb -procname rdb1 -U x
+  105       09:00 q torq.q -stackid 6050 -proctype rdb -procname rdb10 -U x
 """
 
 LSOF = "p104\nf5\nn*:6052\np105\nf6\nn127.0.0.1:6062\nf7\nn[::1]:6062\n"
@@ -149,3 +149,30 @@ def test_a_hostname_without_the_flags_adds_nothing(monkeypatch) -> None:
     monkeypatch.setattr(alive.subprocess, "run", run)
     assert alive._local_hosts() >= {"localhost", "127.0.0.1", "::1"}
     assert "" not in alive._local_hosts()
+
+
+def test_newest_is_by_start_time_not_pid(monkeypatch) -> None:
+    """STACK-17 (#3174): after the pid counter wraps, the newer process has the
+    lower pid; the newest is the one that started last."""
+    wrapped = (
+        "  312       00:10 q torq.q -stackid 6050 -proctype rdb -procname rdb1 -U x\n"
+        "99812  3-00:00:00 q torq.q -stackid 6050 -proctype rdb -procname rdb1 -U x\n"
+    )
+    monkeypatch.setattr(
+        alive.subprocess,
+        "run",
+        lambda cmd, **kw: subprocess.CompletedProcess(
+            cmd, 0, wrapped if cmd[0] == "ps" else "", ""
+        ),
+    )
+    monkeypatch.setattr(alive, "_process_rows", lambda paths, base_port: ROWS[:1])
+    monkeypatch.setattr(alive, "_hostname_words", lambda flag: set())
+    assert alive.instances(stack_paths.default_paths(), 6050) == {"rdb1": [99812, 312]}
+    assert "| rdb1 | up | 312 |" in alive.status_table(stack_paths.default_paths(), 6050)
+
+
+def test_etime_is_read_in_every_ps_form() -> None:
+    assert alive._elapsed("05:07") == 307
+    assert alive._elapsed("01:00:00") == 3600
+    assert alive._elapsed("2-00:00:01") == 172801
+    assert alive._elapsed("q") == -1

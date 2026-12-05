@@ -59,7 +59,7 @@
     rows:.qt.qpipe.job.vol_measure_trades.trades[`X;`V1;40];
     out:.qt.qpipe.job.vol_measure_trades.published[rows;2026.09.17D10:01:00];
     five:select from out where window=0D00:05;
-    .qunit.assertEquals[asc five`measure;asc `trade_rate`kyle_lambda`amihud;"the trade measures with a value: no roll_spread (the walk has no negative autocovariance), no volume_rv (no declared bucket)"];
+    .qunit.assertEquals[asc five`measure;asc `trade_rate`kyle_lambda;"the trade measures with a value: no roll_spread (the walk has no negative autocovariance), no volume_rv (no declared bucket), no amihud (39 seconds are one 1-minute bar, and a close-to-close return needs two, #3200)"];
     .qunit.assertEquals[(distinct five`feed;distinct five`venue;distinct five`model_id);(enlist `trade;enlist `V1;enlist `);"from the trade feed, per venue, no model"];
     w:([] time:rows`source_time; price:rows`price; size:rows`size; side:rows`side);
     direct:{[w;n] .qf.mkt.vol_measure[n;w;::]}[w] each five`measure;

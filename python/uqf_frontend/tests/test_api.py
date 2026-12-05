@@ -102,6 +102,13 @@ def test_catalog_lists_tables_and_marks_vector_columns_unfilterable(client):
     assert fx_orderbook["bid_prices"]["type"] == "list"
 
 
+def test_catalog_serves_the_servers_row_cap(gw):
+    """The Desk bounds its row limit by the cap the server applies, which
+    UQF_FRONTEND_MAX_ROWS configures - never a copy of the default (#3186)."""
+    app = create_app(gateway=gw, settings=Settings(max_rows=50_000))
+    assert TestClient(app).get("/catalog").json()["max_rows"] == 50_000
+
+
 def test_catalog_publishes_the_decimal_places_each_column_is_shown_with(client):
     """The UI formats what it renders; it must not carry its own idea of how
     many places a rate has, because that would be a second copy of a fact the
