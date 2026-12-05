@@ -8,8 +8,9 @@
 / .
 / The window is on `time`, the plant's receipt stamp the HDB is partitioned and sorted by, so the
 / partition is constrained first: the dates the window touches, no more. The query asks only for
-/ the topics the decoder owns (.qpipe.job.dropcopy_decoder.topics, every topic declared for it -
-/ a site's own venue topic too, whatever it is named, #3199), and the worker keeps those.
+/ the topics dropcopy_decoder claims (.qetl.kafka.topic.claims: the generated plan's claims and
+/ this process's own declarations - a site's own venue topic too, whatever it is named, #3199),
+/ read without loading the decoder job, so a source check stays job-free; the worker keeps those.
 / .
 / Live: export UQF_SOURCE_CRED_HDB_DROPCOPY_MESSAGE=localhost:<hdb1's port> in the shell
 / `uqs job backfill` runs from. Without it, the fixture below is used.
@@ -31,14 +32,19 @@
 / .u.upd stamps `time` in UTC.
 .qpipe.source.hdb_dropcopy_message.tz:`UTC
 
-/ The window's drop-copy records, from the HDB: the records of the topics the decoder owns.
+/ The topics dropcopy_decoder claims, from the topic registry and the generated plan - not from the job.
+/ @return a symbol vector
+/ @eg `uqf.dropcopy.synthetic in .qpipe.source.hdb_dropcopy_message.topics[]  ->  1b
+.qpipe.source.hdb_dropcopy_message.topics:{[] c:.qetl.kafka.topic.claims[]; where c=`dropcopy_decoder}
+
+/ The window's drop-copy records, from the HDB: the records of the topics the decoder claims.
 / Parameterised, half-open on `time`.
 / @param h an open handle to the HDB
 / @param range_from inclusive lower bound
 / @param range_to exclusive upper bound
 / @return the records, by time
 .qpipe.source.hdb_dropcopy_message.query:{[h;range_from;range_to]
-    owned:.qpipe.job.dropcopy_decoder.topics[];
+    owned:.qpipe.source.hdb_dropcopy_message.topics[];
     .qetl.source.ipc_call[h;{[from_ts;to_ts;owned]
         `time xasc select time, topic, partition, offset, broker_time, payload from `kafka_message
             where date within `date$(from_ts;to_ts), time>=from_ts, time<to_ts, topic in owned

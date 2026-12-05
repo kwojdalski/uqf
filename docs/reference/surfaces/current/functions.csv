@@ -3335,6 +3335,7 @@ qpipe.source.hdb_dropcopy_message,query,function,3,h range_from range_to
 qpipe.source.hdb_dropcopy_message,row_key,value,,
 qpipe.source.hdb_dropcopy_message,source_name,value,,
 qpipe.source.hdb_dropcopy_message,time_column,value,,
+qpipe.source.hdb_dropcopy_message,topics,function,1,
 qpipe.source.hdb_dropcopy_message,types,value,,
 qpipe.source.hdb_dropcopy_message,tz,value,,
 qpipe.source.hdb_ended_orders,columns,value,,

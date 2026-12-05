@@ -230,7 +230,7 @@
 .qetl.load.sources[`hdb_crypto_book]:enlist "src/etl/sources/hdb_crypto_book.q"
 .qetl.load.sources[`hdb_crypto_markouts]:("src/etl/sources/hdb_crypto_markouts.q";"src/etl/transforms/config_markout.q";"src/etl/transforms/crypto_markout.q";"src/etl/transforms/crypto_markout_outputs.q";"src/etl/transforms/markout_core.q";"src/etl/transforms/markout_rates.q";"src/etl/transforms/markout_routes.q")
 .qetl.load.sources[`hdb_crypto_trade_markouts]:("src/etl/sources/hdb_crypto_trade_markouts.q";"src/etl/transforms/config_markout.q";"src/etl/transforms/crypto_markout.q";"src/etl/transforms/crypto_markout_outputs.q";"src/etl/transforms/crypto_trade_markout_outputs.q";"src/etl/transforms/markout_core.q";"src/etl/transforms/markout_rates.q";"src/etl/transforms/markout_routes.q")
-.qetl.load.sources[`hdb_dropcopy_message]:("src/etl/sources/hdb_dropcopy_message.q";"src/etl/streaming/dropcopy_decoder.q")
+.qetl.load.sources[`hdb_dropcopy_message]:enlist "src/etl/sources/hdb_dropcopy_message.q"
 .qetl.load.sources[`hdb_ended_orders]:enlist "src/etl/sources/hdb_ended_orders.q"
 .qetl.load.sources[`hdb_eq_markouts]:("src/etl/sources/hdb_eq_markouts.q";"src/etl/transforms/config_markout.q";"src/etl/transforms/eq_domain.q";"src/etl/transforms/eq_markout_outputs.q";"src/etl/transforms/markout_core.q";"src/etl/transforms/markout_rates.q";"src/etl/transforms/markout_routes.q")
 .qetl.load.sources[`hdb_exec_benchmark_fills]:("src/etl/sources/hdb_exec_benchmark_fills.q";"src/etl/transforms/exec_benchmark.q")
