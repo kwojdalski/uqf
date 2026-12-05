@@ -31,7 +31,10 @@
     .qt.support.assertApprox[enlist .qf.mkt.vol_max_excursion[.qt.qf.mkt.volatility.book 100 99.5 99.2;::];enlist 80f;1e-9;"down 80 bps is the worst"];
     .qunit.assertEquals[.qf.mkt.vol_max_excursion[.qt.qf.mkt.volatility.book 100 100f;::];0f;"a still mid"];
     .qunit.assertEquals[.qf.mkt.vol_max_excursion[.qt.qf.mkt.volatility.book 0n 100 101f;::];100f;"a null mid is left out, the first mid present is the base"];
-    .qunit.assertTrue[null .qf.mkt.vol_max_excursion[.qt.qf.mkt.volatility.book 0 100 101f;::];"a zero base has no relative excursion"];
+    / #3200: a zero mid is not a price - left out, so the first priced mid is the base, and a zero later is no 10000 bps move
+    .qunit.assertEquals[.qf.mkt.vol_max_excursion[.qt.qf.mkt.volatility.book 0 100 101f;::];100f;"a zero mid is left out, not a base"];
+    .qunit.assertEquals[.qf.mkt.vol_max_excursion[.qt.qf.mkt.volatility.book 100 100.5 0 101f;::];100f;"a zero mid inside is left out"];
+    .qunit.assertTrue[null .qf.mkt.vol_max_excursion[.qt.qf.mkt.volatility.book 0 0f;::];"no priced mid"];
     .qunit.assertTrue[null .qf.mkt.vol_max_excursion[.qt.qf.mkt.volatility.book 0n 0n;::];"no mid at all"]};
 
 .qt.qf.mkt.volatility_tails.test_abs_autocorr_is_the_correlation_of_a_return_size_with_the_one_before:{[t]
@@ -85,3 +88,13 @@
     .qunit.assertThrows[{[w] .qf.mkt.vol_volvol[w;enlist[`step]!enlist 0D]};short;"vol_volvol: param step must be a positive timespan";"volvol step"];
     .qunit.assertThrows[{[w] .qf.mkt.vol_abs_autocorr[w;enlist[`step]!enlist 0D]};short;"vol_abs_autocorr: param step must be a positive timespan";"abs_autocorr step"];
     .qunit.assertThrows[{[w] .qf.mkt.vol_abs_autocorr[w;enlist[`lag]!enlist 0]};short;"vol_abs_autocorr: param lag must be at least 1";"lag 0, one row"]};
+
+.qt.qf.mkt.volatility_tails.test_volvol_leaves_out_a_trailing_partial_sub_window:{[t]
+    / #3200: a constant 3% a second path has no volatility of volatility. Eight returns in 2s sub-windows are four whole
+    / ones (0); seven returns are three whole ones and one of a single return, whose smaller realised vol read as a swing
+    / in volatility (0.0062). It is left out.
+    w:.qt.qf.mkt.volatility.book 100f*exp 0.03*til 9;
+    sub:enlist[`sub]!enlist 0D00:00:02;
+    .qt.support.assertApprox[enlist .qf.mkt.vol_volvol[w;sub];enlist 0f;1e-12;"four whole sub-windows"];
+    .qt.support.assertApprox[enlist .qf.mkt.vol_volvol[8#w;sub];enlist 0f;1e-12;"three whole, the trailing one left out"];
+    .qunit.assertTrue[null .qf.mkt.vol_volvol[6#w;sub];"five returns: two whole sub-windows are not enough"]};

@@ -307,7 +307,7 @@ export function TunnelPanel({
           <strong>Could not plan the tunnel</strong>
           <p>{plan.error.message}</p>
           {plan.error.status === 401 && (
-            <p>Enter the write token in the Control view, then refresh.</p>
+            <p>Enter the write token in the Services view, then refresh.</p>
           )}
         </div>
       )}

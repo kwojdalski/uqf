@@ -10,8 +10,11 @@
 
 / Private: vwmp_skew for a single row - execution.q's vwap over the level_ok levels among both sides' first n_levels (a rejected level used to be weighted, #2384)
 / minus the simple L0 mid, over the L0 spread. Null for a non-level_ok L0, or a locked/crossed L0 (spread <= 0): a division guard, not .qf.mkt.crossed_top's crossed test (a locked book is not crossed, #1176).
+/ Each ladder is cast to float first, so a withdrawn side that is a generic empty () reads as null levels, as a typed
+/ empty one does, where indexing it gave (::) and failed 'type for the whole vector (#3200).
 / @private
 .qf.mkt.vwmp_skew_one:{[bid_prices;bid_sizes;ask_prices;ask_sizes;n_levels]
+    bid_prices:"f"$bid_prices; bid_sizes:"f"$bid_sizes; ask_prices:"f"$ask_prices; ask_sizes:"f"$ask_sizes;
     idx:til n_levels;
     bi:where .qf.mkt.level_ok[bid_prices idx;bid_sizes idx];
     ai:where .qf.mkt.level_ok[ask_prices idx;ask_sizes idx];
@@ -39,9 +42,12 @@
         i+:1];
     result};
 
-/ Private: book_slope for a single row - (P0-P_last)/sum(sizes), over the
+/ Private: book_slope for a single row - |P0-P_last|/sum(sizes), over the
 / level_ok levels only (the #1021 rule): a null-padded ladder nulled the row
 / and a zero-padded one took P_last as 0, a slope ~5000x too steep (#2535).
+/ The distance is absolute, so a bid and an ask ladder of the same shape have
+/ the same slope (#3200): the ask's prices rise away from the touch, and
+/ P0-P_last gave it the opposite sign.
 / .
 / A row with fewer than two usable levels - a withdrawn book, every size
 / zero, among them - is null rather than 0w. See microstructure.q's
@@ -50,11 +56,12 @@
 / @private
 .qf.mkt.book_slope_one:{[prices;sizes]
     ok:where .qf.mkt.level_ok["f"$prices;"f"$sizes];
-    $[2>count ok;0n;(prices[first ok]-prices last ok)%sum sizes ok]};
+    $[2>count ok;0n;(abs prices[first ok]-prices last ok)%sum sizes ok]};
 
-/ Book slope: (P0-P_last)/sum(sizes), called once per side - pass
+/ Book slope: |P0-P_last|/sum(sizes), called once per side - pass
 / bid_prices/bid_sizes for the bid-side slope, ask_prices/ask_sizes for
-/ the ask-side slope. Argument shape deliberately mirrors execution.q's
+/ the ask-side slope. Positive on either side: how far the price walks per
+/ unit of size, a steeper (thinner) ladder a larger number. Argument shape deliberately mirrors execution.q's
 / sweep_price (prices;sizes) - there is no target_size here to validate,
 / so sweep_price's own validation isn't reused, just its argument order.
 / @param prices a vector of vectors, one level-0-first vector per row
@@ -63,6 +70,7 @@
 / @eg .qf.mkt.book_slope[enlist 1.1000 1.0998 1.0996;enlist 100 100 100]  -> ,1.333333e-06
 / @eg .qf.mkt.book_slope[enlist 1.1000 1.0998;enlist 0 0f]  -> ,0n
 / @eg .qf.mkt.book_slope[enlist 1.1 1.0998 0 0f;enlist 100 100 0 0f]  -> ,1e-06
+/ @eg .qf.mkt.book_slope[enlist 1.1002 1.1004 1.1006;enlist 100 100 100]  -> ,1.333333e-06
 .qf.mkt.book_slope:{[prices;sizes]
     n:count prices;
     result:n#0n;
@@ -136,10 +144,16 @@
 /   execution.q's markout ref_price
 / @return a vector, VAMP per row - null for a row with a side lacking a usable L0 (one-sided book),
 /   or a side too thin to fill the notional
+/ @throws error naming vamp when notional is not positive, or is a vector not one per row (sweep_price's own message
+/   named a function the caller never called, #3200)
 / @eg .qf.mkt.vamp[enlist 1.1000 1.0998;enlist 1000000 1000000;enlist 1.1002 1.1004;enlist 1000000 1000000;500000]  -> ,1.1001
 .qf.mkt.vamp:{[bid_prices;bid_sizes;ask_prices;ask_sizes;notional]
     n:count bid_prices;
+    if[(0<=type notional) and n<>count notional;
+        '"vamp: notional must be an atom or one per row - got ",string[count notional]," for ",string[n]," row(s)"];
     notional:$[0>type notional; n#notional; notional];
+    if[not all (type each notional) in -5 -6 -7 -8 -9h; '"vamp: notional must be a number"];
+    if[not all notional>0; '"vamp: notional must be positive"];
     result:n#0n;
     i:0;
     while[i<n;

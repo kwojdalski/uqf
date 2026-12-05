@@ -1,6 +1,7 @@
 // /services/{target}/config/pushes (#2002) - models/config_push.py.
 
-import { authorised, request } from "./client";
+import { correlation } from "../activity";
+import { authorised, correlationHeaders, request } from "./client";
 
 /** What happened to one file - models.FileOutcome, the one vocabulary every
  * per-file result uses (#2108): a delete, a restore step, a reported file. */
@@ -180,7 +181,8 @@ function readHistory<T>(path: string, signal?: AbortSignal): Promise<T> {
   );
 }
 
-/** A push-history write, sent once: never retried. */
+/** A push-history write, sent once: never retried. It carries this tab's
+ *  session, so the activity history finds it (#3186). */
 function writeHistory<T>(path: string, body: unknown): Promise<T> {
   return request<T>(
     path,
@@ -188,6 +190,7 @@ function writeHistory<T>(path: string, body: unknown): Promise<T> {
     JSON.stringify(body),
     "POST",
     authorised(),
+    correlationHeaders(correlation()),
   );
 }
 

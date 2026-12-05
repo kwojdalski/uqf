@@ -46,15 +46,16 @@
     $[(3>n) or rv=0f; 0n; (n*r4)%(rv*rv)]}]};
 
 / Maximum excursion: the furthest the mid gets from the window's first mid, in basis points - the one-sided worst
-/ case a position opened at the start would have seen, either way (a null mid is left out). Formula: 10^4 * max_t |mid_t / mid_0 - 1|.
+/ case a position opened at the start would have seen, either way (a mid that is not a price - null, zero, negative or
+/ infinite - is left out: a zero mid read as one was a 10000 bps excursion, #3200). Formula: 10^4 * max_t |mid_t / mid_0 - 1|.
 / @param w a window with time and mid
 / @param p (::)
-/ @return one float (bps), null with no mid or a non-positive first mid
+/ @return one float (bps), null with no priced mid
 / @eg .qf.mkt.vol_max_excursion[([] time:2026.09.17D10:00:00+1000000000*til 4;mid:100 101 99.5 100.2);::]  -> 100f
 .qf.mkt.vol_max_excursion:{[w;p]
     if[.qf.mkt.vol_skip[`max_excursion;w;p]; :0n];
-    m:(`float$w`mid) where not null w`mid;
-    if[(0=count m) or not (first m)>0f; :0n];
+    m:(`float$w`mid) where .qf.mkt.vol_mid_priced w;
+    if[0=count m; :0n];
     rel:(m%first m)-1f;
     .qf.mkt.vol_finish[`max_excursion;1e4*max abs rel]};
 
@@ -97,10 +98,13 @@
     .qf.mkt.vol_finish[`ratio_short_long;$[(0=count recent) or long_var=0f; 0n; sqrt (avg (recent`r)*recent`r)%long_var]]};
 
 / Volatility of volatility: the sample standard deviation of the realised volatilities of consecutive sub-windows of
-/ width `sub` (from the first return) - how unsteady the volatility itself is. Formula: sdev_k( sqrt(sum_{i in k} r_i^2) ).
+/ width `sub` (from the first return) - how unsteady the volatility itself is. Formula: sdev_k( sqrt(sum_{i in k} r_i^2) )
+/ over the WHOLE sub-windows k: a trailing one the window ends inside holds fewer returns, so its realised vol is
+/ smaller by construction and read as a swing in volatility - a constant 3% path came out at 0.6% (#3200). A
+/ sub-window [b, b+sub) is whole when the returns run to b+sub-step.
 / @param w a window with time and mid
 / @param p sub (the sub-window width, 10 seconds), step, start and end
-/ @return one float (vol), null with fewer than three sub-windows
+/ @return one float (vol), null with fewer than three whole sub-windows
 / @throws error when sub is not a positive timespan
 / @eg .qf.mkt.vol_volvol[([] time:2026.09.17D10:00:00+1000000000*til 7;mid:100f*exp 0 0.03 0.07 0.13 0.21 0.24 0.28);enlist[`sub]!enlist 0D00:00:02]  -> 0.02886751
 .qf.mkt.vol_volvol:{[w;p]
@@ -110,8 +114,11 @@
     if[.qf.mkt.vol_thin[`volvol;w]; :0n];
     tr:.qf.mkt.vol_timed_returns[w;q];
     if[0=count tr; :0n];
-    bucket:(q`sub) xbar (tr`time)-first tr`time;
-    vols:{[r;i] sqrt sum (r i)*r i}[tr`r] each value group bucket;
+    offset:(tr`time)-first tr`time;
+    bucket:(q`sub) xbar offset;
+    groups:value group bucket;
+    whole:groups where ((bucket first each groups)+q`sub)<=(last offset)+q`step;
+    vols:{[r;i] sqrt sum (r i)*r i}[tr`r] each whole;
     .qf.mkt.vol_finish[`volvol;$[3>count vols; 0n; sdev vols]]};
 
 / The registry rows of measures 47-50 and the two regime ratios.

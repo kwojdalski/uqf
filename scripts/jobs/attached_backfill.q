@@ -131,7 +131,7 @@ if[not `worker in key opts:.Q.opt .z.x;
 / @return the owner record's path
 .qdev.attached.claim:{[opts]
     path:first opts`owner;
-    system "mkdir -p ",(neg 1+count last "/" vs path)_path;
+    .qetl.job.bounded.state.ensure_dir (neg 1+count last "/" vs path)_path;
     r:`pid`host`worker`attachment`destination`started!(.z.i;string .z.h;first opts`worker;first opts`attachment;first opts`destid;string .z.p);
     (hsym `$path) 0: enlist .j.j r;
     path}
@@ -243,7 +243,8 @@ o:.Q.opt .z.x;
 / A refusal is one line and exit 2 (the launchers' convention), not a q trace.
 @[.qdev.attached.require_flags;o;{[e] -1 e; exit 2}];
 state:@[.qdev.attached.state_dir;first o`destid;{[e] -1 e; exit 2}];
-system "mkdir -p ",state;
+/ as one shell word, as the claim's directory above: a path with a space made two directories (GH2-16)
+.qetl.job.bounded.state.ensure_dir state;
 worker:`$first o`worker;
 s:@[.qetl.job.bounded.spec_from_flags;o;{[e] -1 "attached_backfill: ",e; exit 2}];
 decl:.qetl.job.bounded.def worker;

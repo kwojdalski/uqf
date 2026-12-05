@@ -158,7 +158,7 @@ export function FileBrowser({
           <strong>Could not list this directory</strong>
           <p>{state.error.message}</p>
           {state.error.status === 401 && (
-            <p>Enter the write token in the Control view, then refresh.</p>
+            <p>Enter the write token in the Services view, then refresh.</p>
           )}
         </div>
       )}
@@ -189,9 +189,12 @@ export function FileBrowser({
           key={`delete:${target}:${path}`}
           target={target}
           dest={data.dest}
-          paths={selected.map((name) =>
-            data.path ? `${data.path}/${name}` : name,
-          )}
+          // Only what the listing still shows: a selection whose entries
+          // are gone - the directory emptied, so the table that would report
+          // the change is not rendered - must not stay armed (#3186).
+          paths={selected
+            .filter((name) => data.entries.some((e) => e.name === name))
+            .map((name) => (data.path ? `${data.path}/${name}` : name))}
           disabled={state.loading || data.path !== path || Boolean(state.error)}
           onBusy={setDeleting}
           onRefresh={async () => {

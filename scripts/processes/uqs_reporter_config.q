@@ -18,7 +18,8 @@ inputcsv:hsym `$getenv[`TORQDATA],"/reporter.csv";
 uqfalerted:(`symbol$())!`timestamp$();
 
 / The generated rows' result handler: a check that returns messages logs them
-/ as one warning, at most once per `period` (a minute) per check.
+/ as one warning, at most once per `period` (a minute) per check. A check's
+/ several messages are joined with "; " (one message, a string, is as it is).
 / @param period minute   the least time between two warnings for one check
 / @param data   dict     reporter.q's result: name, procname, result, ...
 / @return ::
@@ -27,7 +28,7 @@ uqfalert:{[period;data]
   if[not count msgs; :(::)];
   if[(`timespan$period) > .proc.cp[] - 0p^uqfalerted data`name; :(::)];
   @[`.rp.uqfalerted;data`name;:;.proc.cp[]];
-  .lg.w[`reporter;"check ",string[data`name]," on ",string[data`procname],": ",raze msgs];
+  .lg.w[`reporter;"check ",string[data`name]," on ",string[data`procname],": ",$[10h=type msgs; msgs; "; " sv msgs]];
   };
 
 \d .

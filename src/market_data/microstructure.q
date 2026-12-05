@@ -248,9 +248,25 @@
 .qf.mkt.side_transition:{[sub;level;book_side]
     bid:book_side=`bid;
     px:.qf.mkt.level_at[sub $[bid;`bid_prices;`ask_prices];level];
-    if[not bid; px:0w^px];
-    sz:0^.qf.mkt.level_at[sub $[bid;`bid_sizes;`ask_sizes];level];
-    .qf.mkt.transition[book_side;px;sz;prev px;prev sz]};
+    sz:.qf.mkt.level_at[sub $[bid;`bid_sizes;`ask_sizes];level];
+    read:.qf.mkt.side_read[book_side;px;sz];
+    .qf.mkt.transition[book_side;read 0;read 1;prev read 0;prev read 1]};
+
+/ Private: one side's level as the flow rules read it - absent unless level_ok
+/ (book.q: a positive, finite price AND size). An absent level is size 0 at a
+/ null bid / 0w ask. A price-0 placeholder read as a price was an ask that
+/ IMPROVED to 0, so a withdrawn ask counted as new flow of size 0 (#3200);
+/ the same rule top_sides applies to the touch.
+/ @param book_side `bid or `ask
+/ @param px the level's prices, a float vector (null where the row lacks it)
+/ @param sz the level's sizes, aligned
+/ @return (prices; sizes) as the transition reads them
+/ @private
+.qf.mkt.side_read:{[book_side;px;sz]
+    gone:where not .qf.mkt.level_ok[px;sz];
+    px:@[px;gone;:;$[book_side=`bid;0n;0w]];
+    sz:@[sz;gone;:;0f];
+    (px;sz)};
 
 / Private: side_transition's rule on read prices/sizes and the prior row's; the stream's too (#1111).
 / @private
@@ -327,24 +343,40 @@
     raw:sum per_level;
     "f"$@[raw;til 1&count raw;:;0n]};
 
+/ Private: refuse a rolling window that is not a positive whole number of
+/ rows. msum over 0 rows is all zeros and mavg all nulls, and a negative or
+/ fractional window failed with a bare 'length, 'domain or 'type (#3200).
+/ @param fn_name the caller, for the message
+/ @param window the window
+/ @throws error naming the caller
+/ @private
+.qf.mkt.require_window:{[fn_name;window]
+    ok:$[(type window) in -5 -6 -7h; window>=1; 0b];
+    if[not ok; '(string[fn_name],": window must be a positive integer number of rows, got ",.Q.s1 window)];
+    };
+
 / Rolling (moving-window) sum of an OFI series - a thin wrapper around
 / kdb+'s builtin msum, not a hand-rolled moving sum.
 / @param ofi_series an OFI vector, e.g. from ofi or ofi_multilevel
-/ @param window the moving-window size, in number of rows
+/ @param window the moving-window size, in number of rows (a positive integer)
 / @return a vector, msum[window;ofi_series]
+/ @throws error if window is not a positive integer
 / @eg .qf.mkt.rolling_ofi[1 -1 2 0 -3;2]  -> 1 0 1 2 -3
-.qf.mkt.rolling_ofi:{[ofi_series;window] msum[window;ofi_series]};
+.qf.mkt.rolling_ofi:{[ofi_series;window]
+    .qf.mkt.require_window[`rolling_ofi;window];
+    msum[window;ofi_series]};
 
 / Ratio of the current quoted spread (spread_bps) to its own rolling mean
 / (kdb+'s builtin mavg, not hand-rolled) over window - >1 means the
 / spread is currently wider than its recent average.
 / @param quotes table `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes
 / @param sym the sym to compute spread_ratio for
-/ @param window the moving-window size, in number of rows
+/ @param window the moving-window size, in number of rows (a positive integer)
 / @return a vector, one spread_ratio value per quote row for sym, in time order
-/ @throws error if quotes is missing a required column
+/ @throws error if quotes is missing a required column, or window is not a positive integer
 / @eg .qf.mkt.spread_ratio[quotes;`EURUSD;5]
 .qf.mkt.spread_ratio:{[quotes;sym;window]
+    .qf.mkt.require_window[`spread_ratio;window];
     sub:.qf.mkt.quotes_for_sym[`spread_ratio;quotes;sym];
     spreads:.qf.mkt.spread_bps[sub`bid_prices;sub`ask_prices];
     spreads%mavg[window;spreads]};
@@ -468,11 +500,12 @@
 / row `window`: every row before it, and a window with a null return, is null.
 / @param quotes table `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes
 / @param sym the sym to compute for
-/ @param window the number of returns per window (positive)
+/ @param window the number of returns per window (a positive integer)
 / @return a vector, one variance per quote row for sym, in time order
-/ @throws error if quotes is missing a required column
+/ @throws error if quotes is missing a required column, or window is not a positive integer
 / @eg .qf.mkt.rolling_return_variance[quotes;`EURUSD;3]
 .qf.mkt.rolling_return_variance:{[quotes;sym;window]
+    .qf.mkt.require_window[`rolling_return_variance;window];
     sub:.qf.mkt.quotes_for_sym[`rolling_return_variance;quotes;sym];
     log_mid:log .qf.mkt.mid_price[sub`bid_prices;sub`ask_prices];
     rets:{@[x;til 1&count x;:;0n]} deltas log_mid;
@@ -554,10 +587,11 @@
 / @private
 .qf.mkt.stream_quotes_one:{[st;sub;window]
     n:count sub;
-    bid_px:.qf.mkt.level_at[sub`bid_prices;0];
-    ask_px:.qf.mkt.level_at[sub`ask_prices;0];
-    / read as side_transition reads them, the state too: a raw null ask nulled the flow (#1111)
-    bpx:bid_px; bsz:0^.qf.mkt.level_at[sub`bid_sizes;0]; apx:0w^ask_px; asz:0^.qf.mkt.level_at[sub`ask_sizes;0];
+    / read as side_transition reads them, the state too: a raw null ask nulled the flow (#1111), and a
+    / level that is not level_ok is absent here as there (#3200)
+    b:.qf.mkt.side_read[`bid;.qf.mkt.level_at[sub`bid_prices;0];.qf.mkt.level_at[sub`bid_sizes;0]];
+    a:.qf.mkt.side_read[`ask;.qf.mkt.level_at[sub`ask_prices;0];.qf.mkt.level_at[sub`ask_sizes;0]];
+    bpx:b 0; bsz:b 1; apx:a 0; asz:a 1;
     e_bid:.qf.mkt.side_flow[.qf.mkt.transition[`bid;bpx;bsz;(st`bid_px),-1_bpx;(st`bid_sz),-1_bsz]];
     e_ask:.qf.mkt.side_flow[.qf.mkt.transition[`ask;apx;asz;(st`ask_px),-1_apx;(st`ask_sz),-1_asz]];
     flow:e_bid-e_ask;

@@ -135,6 +135,42 @@ system "l scripts/jobs/attached_lib.q";
         "attached_forced: the batch does not match the native table*";
         "a symbol id against the stored strings is still refused"]};
 
+/ OPSSCR-7: a refusal names only the columns that differ, so a wide table's agreeing ones do not bury them.
+.qt.qetl.attached_forced.test_the_refusal_names_only_the_columns_that_differ:{[t]
+    db:.qt.qetl.attached_forced.native[];
+    rows:([] sym:enlist `USDJPY; time:enlist 2026.09.01D12:00:00.000000000; px:enlist 150.1; qty:enlist 5f);
+    err:.[.qdev.attached.forced_append;(db;2026.09.01;`fx;rows);{[e] e}];
+    .qunit.assertEquals[err;"attached_forced: the batch does not match the native table - nothing was written; qty: native j, batch f (table ",
+        (1_string .Q.par[db;2026.09.01;`fx]),")";"qty alone is named, before the path; sym, time and px agree"]};
+
+.qt.qetl.attached_forced.test_a_column_order_difference_is_named:{[t]
+    db:.qt.qetl.attached_forced.native[];
+    rows:([] time:enlist 2026.09.01D12:00:00.000000000; sym:enlist `USDJPY; px:enlist 150.1; qty:enlist 5);
+    .qunit.assertThrows[.qdev.attached.forced_require_types[.Q.par[db;2026.09.01;`fx];];rows;
+        "attached_forced: the batch does not match the native table - nothing was written; the column order differs: native sym time px qty, batch time sym px qty*";
+        "every type agrees, so the order is what is named - never an empty list"]};
+
+/ GH2-11: the writer is a wdb that loaded none of our code. The message the manager sends must run there,
+/ so it is evaluated in a fresh q started from this tree's root with nothing of uqf loaded.
+.qt.qetl.attached_forced.test_the_shipped_append_runs_in_a_q_with_no_uqf_code:{[t]
+    db:.qt.qetl.attached_forced.native[];
+    keep:{[m] `.qt.qetl.attached_forced.calls set .qt.qetl.attached_forced.calls,enlist m; 1};
+    `.qt.qetl.attached_forced.calls set ();
+    `.qdev.attached.forced_dates set `date$();
+    m:.qdev.attached.forced_manager[keep;db;`time;`max_date`destination!(2026.09.12;`dest_forced)];
+    m[`write][`fx;([] sym:enlist `USDJPY; time:enlist 2026.09.01D12:00:00.000000000; px:enlist 150.1; qty:enlist 5)];
+    .qunit.assertEquals[count .qt.qetl.attached_forced.calls;1;"one message was sent"];
+    `:build/test_attached_forced/msg 1: -8!first .qt.qetl.attached_forced.calls;
+    `:build/test_attached_forced/writer.q 0: (
+        "m:-9!read1 `:build/test_attached_forced/msg;";
+        "r:@[value;m;{[e] \"error: \",e}];";
+        "`:build/test_attached_forced/result set r;";
+        "exit 0");
+    system "env ",.qt.support.q_interpreter[]," build/test_attached_forced/writer.q -q < /dev/null > build/test_attached_forced/writer.out 2>&1; true";
+    r:@[get;`:build/test_attached_forced/result;{[e] "no result: ",e}];
+    .qunit.assertEquals[r;1;"the fresh q appended the row, with no name of ours to look up"];
+    .qunit.assertEquals[count get ` sv .Q.par[db;2026.09.01;`fx],`qty;3;"and it is on disk"]};
+
 / --- the stack's calendar (#2193) --------------------------------------------
 
 .qt.qetl.attached_forced.test_rows_go_to_the_partition_the_stack_files_them_in:{[t]

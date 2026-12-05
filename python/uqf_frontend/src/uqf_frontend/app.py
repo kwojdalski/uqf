@@ -520,7 +520,7 @@ def create_app(
 
     access_routes.install(app, settings=settings, policies=policies)
     health_routes.install(app, settings=settings, live=live, gateway=gateway)
-    catalog_routes.install(app)
+    catalog_routes.install(app, settings=settings)
     ops_routes.install(app, settings=settings)
     services_routes.install(app, settings=settings, _tunnel_gate=_tunnel_gate)
     query_routes.install(app, settings=settings)
