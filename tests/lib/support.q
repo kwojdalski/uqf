@@ -32,9 +32,12 @@
 // replace its functions at load, as runTest and runNsTests are replaced below.
 // ---------------------------------------------------------------------------
 // The vendored functions, kept once: loading this file twice must not wrap a wrapper.
-if[not `assert_that_vendored in key `.qt.support;
-    .qt.support.assert_that_vendored:.qunit.assertThat;
-    .qt.support.assert_throws_vendored:.qunit.assertThrows];
+// Each is its own definition, read by its own name - not guarded by `key` of the whole
+// namespace, which scripts/dev/q_test_impact.py reads as a use of every .qt.support name,
+// so every suite calling an assertion looked as if it depended on the whole library. The
+// handler is a projection: a bare function there would be applied to the error text.
+.qt.support.assert_that_vendored:@[get;`.qt.support.assert_that_vendored;{[v;e] v}[.qunit.assertThat]];
+.qt.support.assert_throws_vendored:@[get;`.qt.support.assert_throws_vendored;{[v;e] v}[.qunit.assertThrows]];
 
 // How many assertions the running test has made. Every vendored assertion ends
 // in assertThat or assertThrows - assertTrue, assertFalse, assertEmpty,
@@ -43,16 +46,23 @@ if[not `assert_that_vendored in key `.qt.support;
 // them all. A test that passes having made none is failed (isolated_run_test).
 .qt.support.assertions:0
 
+// Private: set the count. The one function that writes it, so the assertions calling it
+// and the runner resetting it do not each look like its definer to the dependency graph
+// scripts/dev/q_test_impact.py reads.
+// @private
+// @param n the count
+.qt.support.set_assertions:{[n] .qt.support.assertions:n;}
+
 // Private: the vendored assertThat, counted.
 // @private
 .qt.support.counted_assert_that:{[actual;relation;expected;msg]
-    .qt.support.assertions+:1;
+    .qt.support.set_assertions 1+.qt.support.assertions;
     .qt.support.assert_that_vendored[actual;relation;expected;msg]}
 
 // Private: the vendored assertThrows, counted.
 // @private
 .qt.support.counted_assert_throws:{[func;arg;exceptionLike;msg]
-    .qt.support.assertions+:1;
+    .qt.support.set_assertions 1+.qt.support.assertions;
     .qt.support.assert_throws_vendored[func;arg;exceptionLike;msg]}
 
 // assertEquals is match, `~`, for every value. The vendored one compared two
@@ -710,10 +720,10 @@ if[not `run_test_unisolated in key `.qt.support; .qt.support.run_test_unisolated
 .qt.support.isolated_run_test:{[fn]
     s:.qt.support.snapshot[];
     outer:.qt.support.assertions;
-    .qt.support.assertions:0;
-    r:@[.qt.support.run_test_unisolated;fn;{[s;outer;e] .qt.support.assertions:outer; .qt.support.switches_left s`switches; .qt.support.restore s; 'e}[s;outer]];
+    .qt.support.set_assertions 0;
+    r:@[.qt.support.run_test_unisolated;fn;{[s;outer;e] .qt.support.set_assertions outer; .qt.support.switches_left s`switches; .qt.support.restore s; 'e}[s;outer]];
     made:.qt.support.assertions;
-    .qt.support.assertions:outer;
+    .qt.support.set_assertions outer;
     left:.qt.support.switches_left s`switches;
     .qt.support.restore s;
     if[count left; r:.qt.support.switches_test_failure[r;left]];
