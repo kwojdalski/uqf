@@ -29,8 +29,8 @@ Runner = Callable[..., subprocess.CompletedProcess]
 
 #: Seconds between the server's TERM and its KILL of an overrunning step.
 KILL_AFTER = 10
-#: What the server's limit leaves of the client's, past the connection and
-#: the KILL grace: sshd starting the shell, sudo -i's login.
+#: What the server's limit leaves of the step's budget, past the KILL grace:
+#: sshd starting the shell, sudo -i's login.
 SLACK = 5
 
 
@@ -124,9 +124,17 @@ class Remote:
         self.runner = runner
 
     def server_limit(self, timeout: int) -> int:
-        """How long the server lets a step run that this side waits `timeout`
-        for: it is KILLed by then, however slow the connection was (#2979)."""
-        return max(1, timeout - self.connect_timeout - KILL_AFTER - SLACK)
+        """How long the server lets a step of budget `timeout` run: KILLed by the
+        end of the budget (#2979). The connection's time is never taken from it -
+        this side waits the budget plus connect_timeout instead (client_wait), so
+        a raised --connect-timeout cannot cut a step below its own inner timeout
+        (#3179)."""
+        return max(1, timeout - KILL_AFTER - SLACK)
+
+    def client_wait(self, timeout: int) -> int:
+        """How long this side waits for a step of budget `timeout`: past the
+        server's kill however slow the connection was."""
+        return timeout + self.connect_timeout
 
     def ssh_argv(self, as_login: bool = False, timeout: int | None = None) -> list[str]:
         """ssh's argv: the script as the service user, unless `as_login`, and
@@ -157,13 +165,14 @@ class Remote:
                 input=script,
                 capture_output=True,
                 text=True,
-                timeout=timeout,
+                timeout=self.client_wait(timeout),
                 check=False,
             )
         except subprocess.TimeoutExpired:
             raise StepTimedOut(
                 stage,
-                f"the remote step did not finish within {timeout}s (the server ends it after "
+                f"the remote step did not finish within {self.client_wait(timeout)}s (the "
+                "server ends it after "
                 f"{self.server_limit(timeout)}s)",
             ) from None
         except OSError as exc:

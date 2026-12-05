@@ -16,7 +16,9 @@ indistinguishable from the real thing.
 
 from __future__ import annotations
 
+import ipaddress
 import json
+import socket
 import subprocess
 import tempfile
 from collections.abc import Callable
@@ -110,8 +112,31 @@ def validate(req: Request) -> Request:
 
 
 def _local(host: str) -> bool:
+    """Whether `host` is this machine: a name torq.sh starts locally, or any
+    address it resolves to that is a loopback, the wildcard (`0.0.0.0`, `::`)
+    or one of this machine's own interfaces - which a socket can be bound to,
+    and another machine's address cannot (#3172). A LAN address or
+    `localhost.` used to pass as remote, and skip the own-stack refusal."""
     mine = {name.lower() for name in alive._local_hosts()}  # noqa: SLF001 - torq.sh's own rule
-    return host.lower() in mine
+    name = host.strip().lower().rstrip(".")
+    if not name or name in mine:
+        return True
+    try:
+        infos = socket.getaddrinfo(name, None, proto=socket.IPPROTO_TCP)
+    except OSError:
+        return False
+    for family, _type, _proto, _canon, addr in infos:
+        text = str(addr[0])
+        ip = ipaddress.ip_address(text.split("%", 1)[0])
+        if ip.is_loopback or ip.is_unspecified or text in mine:
+            return True
+        try:
+            with socket.socket(family, socket.SOCK_STREAM) as probe:
+                probe.bind((text, 0) if family == socket.AF_INET else (text, 0, 0, 0))
+        except OSError:
+            continue
+        return True
+    return False
 
 
 def stacks_reading(paths: UqsPaths, root: Path) -> set[int]:

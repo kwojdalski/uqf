@@ -433,6 +433,46 @@ def test_the_stack_whose_hdb_is_read_is_refused_as_a_target_by_its_declared_port
     engine.refuse_own_stack(paths, far)
 
 
+@pytest.mark.parametrize("host", ["0.0.0.0", "localhost.", "LocalHost", "127.0.0.2", "::"])
+def test_the_own_stack_is_refused_by_any_name_for_this_machine(tmp_path, host):
+    """#3172: the wildcard, a trailing-dot name, another loopback address - each
+    reaches this machine's tickerplant, and none may skip the refusal."""
+    paths = _paths(tmp_path)
+    paths.hdb_dir.mkdir(parents=True)
+    base = paths.runtime_declaration.resolve_base_port(None)
+    stp = next(r for r in alive._process_rows(paths, base) if r["procname"] == "stp1")  # noqa: SLF001
+    req = req_for(paths.hdb_dir, None, port=int(stp["port"]), host=host)
+    with pytest.raises(UqsError, match=rf"--port {stp['port']} is stp1, a process of the stack"):
+        engine.refuse_own_stack(paths, req)
+
+
+def test_an_address_of_this_machine_s_own_interface_is_local(monkeypatch):
+    """#3172: a LAN address of this machine is not in torq.sh's names, but a
+    socket binds to it - another machine's address it does not."""
+    monkeypatch.setattr(alive, "_local_hosts", lambda: {"localhost", "127.0.0.1"})
+    bound: list[str] = []
+
+    class Probe:
+        def __init__(self, family, kind):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def bind(self, addr):
+            bound.append(addr[0])
+            if addr[0] != "192.0.2.10":
+                raise OSError(49, "Can't assign requested address")
+
+    monkeypatch.setattr(engine.socket, "socket", Probe)
+    assert engine._local("192.0.2.10")  # noqa: SLF001
+    assert not engine._local("192.0.2.99")  # noqa: SLF001
+    assert bound == ["192.0.2.10", "192.0.2.99"]
+
+
 def test_whatever_listens_in_a_stack_that_holds_the_hdb_is_refused(tmp_path, monkeypatch):
     monkeypatch.setattr(alive, "listeners", REAL_LISTENERS)
     root = tmp_path / "other-hdb"

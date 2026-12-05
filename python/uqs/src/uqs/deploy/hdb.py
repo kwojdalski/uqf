@@ -10,9 +10,14 @@ prepare runs the release's own `uqs data check --json` against the shared
 HDB, once its .venv exists, so the release judges the HDB by its own schema:
 
   - a column whose type changed is always refused, naming each one;
+  - a partition out of its declared sort order is always refused: rewriting it
+    is a migration, which needs the stack stopped, and prepare runs while the
+    previous release still serves (#3179);
+  - so is a check that is not ok for a reason this gate does not name;
   - missing tables or columns are refused unless --override fix-hdb, which runs
-    `data check --apply --yes` (additive and idempotent: an empty copy of each missing
-    table, each missing column as its type's null) and checks again.
+    `data check --apply --additive --yes` (additive and idempotent: an empty copy of
+    each missing table, each missing column as its type's null - never the
+    migrating --apply) and checks again.
 
 A dry run cannot run the release's code - nothing of it is on the server yet -
 so the plan judges a listing of the HDB taken on the server (LIST_PY) against
@@ -92,7 +97,7 @@ def planned(dep: Deployment, manifest: dict) -> str:
 
 
 def _check(dep: Deployment, release: str, fix: bool) -> dict:
-    argv = "--apply --yes --json" if fix else "--json"
+    argv = "--apply --additive --yes --json" if fix else "--json"
     r = dep.remote.run(
         script(*dep.in_release(release, f".venv/bin/uqs data check {argv}")),
         dep.cfg.command_timeout,
@@ -107,12 +112,9 @@ def _check(dep: Deployment, release: str, fix: bool) -> dict:
         ) from None
 
 
-def check(dep: Deployment, release: str) -> dict:
-    """The release's data check against the shared HDB; refuses what a
-    deployment must not start on. Returns what the report records."""
-    found = _check(dep, release, fix=False)
-    if not found.get("present"):
-        return {"hdb": "absent"}
+def _refuse_migrations(found: dict) -> None:
+    """Refuse what only a migration with the stack stopped repairs: a changed type,
+    an unsorted partition, or a not-ok check this gate cannot name."""
     changed = found.get("type_changes") or []
     if changed:
         named = "; ".join(
@@ -124,6 +126,30 @@ def check(dep: Deployment, release: str) -> dict:
             "hdb",
             f"{len(changed)} HDB column(s) changed type - a migration, never filled: {named}",
         )
+    unsorted = found.get("unsorted") or []
+    if unsorted:
+        named = "; ".join(f"{u['partition']} {u['table']}: {u['why']}" for u in unsorted[:6])
+        raise DeployError(
+            "hdb",
+            f"{len(unsorted)} HDB partition(s) out of their declared sort order ({named}) - "
+            "rewriting them is a migration, never run beside a running stack: stop the stack "
+            "and run `uqs data check --apply` on the server, then push again",
+        )
+    gaps = found.get("missing_tables") or found.get("missing_columns")
+    if found.get("ok") is False and not gaps:
+        said = str(found)[:300]
+        raise DeployError(
+            "hdb", f"the release's data check is not ok for a reason deploy cannot name: {said}"
+        )
+
+
+def check(dep: Deployment, release: str) -> dict:
+    """The release's data check against the shared HDB; refuses what a
+    deployment must not start on. Returns what the report records."""
+    found = _check(dep, release, fix=False)
+    if not found.get("present"):
+        return {"hdb": "absent"}
+    _refuse_migrations(found)
     missing = {
         "tables": found.get("missing_tables", {}),
         "columns": found.get("missing_columns", {}),
@@ -141,5 +167,11 @@ def check(dep: Deployment, release: str) -> dict:
         )
     after = _check(dep, release, fix=True)
     if after.get("missing_tables") or after.get("missing_columns"):
-        raise DeployError("hdb", "data check --apply left tables or columns missing")
+        raise DeployError(
+            "hdb",
+            "data check --apply --additive left tables or columns missing - what only the "
+            "migration derives (config_id, say): stop the stack and run `uqs data check --apply` "
+            "on the server, then push again",
+        )
+    _refuse_migrations(after)
     return {**result, "hdb": "filled", "filled": missing}

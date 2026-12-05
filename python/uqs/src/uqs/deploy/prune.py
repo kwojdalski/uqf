@@ -141,9 +141,11 @@ def _listing(dep: Deployment) -> dict:
         raise DeployError("prune", "the release listing printed no result") from None
 
 
-def decide(listing: dict, keep: int) -> dict:
+def decide(listing: dict, keep: int, confirmed: dict | None = None) -> dict:
     """Which releases stay and why, and which go - pure, so it is tested
-    without a server. Releases are named by UTC time, so name order is age."""
+    without a server. Releases are named by UTC time, so name order is age.
+    `confirmed`, the decision an operator said yes to: nothing outside it goes,
+    though the listing taken after the answer is still obeyed (#3179)."""
     releases = {r["release"]: r for r in listing["releases"]}
     current = listing.get("current") or ""
     rollback_to = (releases.get(current) or {}).get("previous_release") or ""
@@ -165,6 +167,11 @@ def decide(listing: dict, keep: int) -> dict:
         reasons[rollback_to] = "a rollback would return to it"
     if current in releases:
         reasons[current] = "current"
+    if confirmed is not None:
+        for name in releases:
+            unconfirmed = name not in confirmed["removed"] and RELEASE_ID.fullmatch(name)
+            if name not in reasons and unconfirmed:
+                reasons[name] = "not in the set the operator confirmed"
     removed = [
         name for name in sorted(releases) if name not in reasons and RELEASE_ID.fullmatch(name)
     ]
@@ -178,6 +185,15 @@ def decide(listing: dict, keep: int) -> dict:
     }
     if listing.get("runtimes"):
         result["runtimes"] = _runtimes(listing["runtimes"], [releases[n] for n in reasons])
+        if confirmed is not None:
+            agreed = set((confirmed.get("runtimes") or {}).get("removed", []))
+            gone = result["runtimes"]["removed"]
+            result["runtimes"]["removed"] = [n for n in gone if n in agreed]
+            result["runtimes"]["kept"] += [
+                {"runtime": n, "why": "not in the set the operator confirmed"}
+                for n in gone
+                if n not in agreed
+            ]
     return result
 
 
@@ -199,13 +215,16 @@ def _runtimes(found: list[str], left: list[dict]) -> dict:
     return {"kept": kept, "removed": removed}
 
 
-def prune_locked(dep: Deployment, keep: int, dry_run: bool = False) -> dict:
+def prune_locked(
+    dep: Deployment, keep: int, dry_run: bool = False, confirmed: dict | None = None
+) -> dict:
     """Prune with the lock already held - by `prune`, or by a push after it
     activated - or, as a dry run that removes nothing, without it (#1902).
+    `confirmed` bounds what goes to what the operator said yes to (decide).
     Returns what stayed, what went and the bytes freed."""
     if keep < 0:
         raise DeployError("arguments", "--keep must be 0 or more")
-    result = decide(_listing(dep), keep)
+    result = decide(_listing(dep), keep, confirmed)
     if result["removed"] and not dry_run:
         dep.run(
             "prune",
@@ -259,7 +278,7 @@ def prune(
             # the background beater kept the lock alive through the wait;
             # this says whether it is still ours before anything goes (#2978)
             dep.beat()
-        result = prune_locked(dep, keep)
+        result = prune_locked(dep, keep, confirmed=planned if confirm is not None else None)
     finally:
         dep.release_lock()
     return 0, {"ok": True, **result}

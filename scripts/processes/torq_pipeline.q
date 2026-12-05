@@ -723,9 +723,12 @@ as_table:{[data]
             / invariant 2: unkey rather than letting a 99h through to a
             / tickerplant that will reject it.
             0!data;
-          all 0>type each value data;
+          all {(0>type x) or 10h=type x} each value data;
             / invariant 3: a dict of atoms is one row - enlist it into a
-            / table so every column is a 1-element vector.
+            / table so every column is a 1-element vector. A string is one
+            / row's value too (#3189): a string id (fill_id, #3010) is a
+            / nested column, and no plant table declares a char column, so
+            / flipping it published one row per character.
             enlist data;
             flip data];
         '"qtorq.publish: expected a table, keyed table or dict, got type ",string t]}

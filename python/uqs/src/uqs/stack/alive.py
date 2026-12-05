@@ -235,6 +235,32 @@ def stoppable(
     return ours, others
 
 
+def from_process_file(paths: UqsPaths, timeout: float | None = None) -> dict[str, list[int]]:
+    """procname -> pids of every local process started from THIS tree's
+    process.csv (`-procfile`), under ANY stack id.
+
+    `stoppable` asks under one base port, the default unless told another, so
+    a stack this tree started with `--base-port` is invisible to it; this is
+    what a command that touches the tree's own data directory asks instead,
+    because the data directory is the tree's whatever base port its stack
+    runs under (#3172). A start line with no `-procname` is keyed by pid."""
+    try:
+        commands = _command_lines(timeout)
+    except subprocess.TimeoutExpired as exc:
+        raise UqsError(f"listing processes did not finish within {timeout:g}s") from exc
+    mine = paths.generated_procs.resolve()
+    found: dict[str, list[int]] = defaultdict(list)
+    for pid, args in commands:
+        if _procfile(args) != mine:
+            continue
+        words = args.split()
+        name = next(
+            (v for f, v in zip(words, words[1:], strict=False) if f == "-procname"), f"pid {pid}"
+        )
+        found[name].append(pid)
+    return dict(found)
+
+
 def _procfile(args: str) -> Path | None:
     """The process.csv a start line names with `-procfile`, resolved; None without one."""
     words = args.split()

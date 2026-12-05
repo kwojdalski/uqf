@@ -196,3 +196,22 @@ def test_a_second_apply_changes_nothing(runtime, monkeypatch):
     )
     assert after == before
     assert (status / "etl_config_snapshots").read_bytes() == store
+
+
+def test_an_additive_apply_fills_the_gaps_and_migrates_nothing(
+    runtime, monkeypatch, q_binary, tmp_path
+):
+    """`--apply --additive` (deploy's --override fix-hdb, beside a running stack,
+    #3179) writes the missing tables but folds nothing: config_id stays missing,
+    the three old columns stay, and no snapshot is recorded."""
+    paths, status = runtime
+    code, doc = _uqs(monkeypatch, "data", "check", "--apply", "--additive", "--yes", "--json")
+    assert doc["missing_tables"] == {}, json.dumps(doc)
+    assert doc["missing_columns"] == {
+        "2026.01.01": {"crypto_markout": ["config_id"]},
+        "2026.01.02": {"crypto_markout": ["config_id"]},
+    }, "config_id comes only from the migration"
+    cols_only = READ.split('\n-1 "IDS=')[0] + "\nexit 0\n"
+    cols = _q(q_binary, cols_only, str(paths.hdb_dir), tmp=tmp_path).split("COLS=")[1]
+    assert all(c in cols for c in ("contract_version", "rate_timing", "report_ccy")), cols
+    assert not (status / "etl_config_snapshots").exists(), "no fold, so no snapshot"

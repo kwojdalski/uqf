@@ -218,6 +218,31 @@
     .qunit.assertEquals[count bids;3;"one entry per row"];
     .qunit.assertEquals[count each bids;0 0 0;"each entry an empty list - not a null, not a missing row"]};
 
+/ #3189: a string id (#3010) a partition predates is filled with empty strings, one per row - not
+/ empty general lists, which `like` and every string function refuse.
+.qt.qproc.fillhdb.test_a_missing_string_id_is_filled_with_empty_strings:{[t]
+    root:.qt.qproc.fillhdb.scratch[];
+    t0:2026.01.01D00:00:00.000000000;
+    .qt.qproc.fillhdb.put[root;2026.01.01;`ledger;([] time:3#t0; sym:`EUR`USD`GBP)];
+    r:.qt.qproc.fillhdb.run[root;"ledger:([] time:`timestamp$(); sym:`symbol$(); fill_id:())\n"];
+    .qunit.assertEquals[r 1;0;"clean"];
+    ids:get ` sv .qt.qproc.fillhdb.dir[root;2026.01.01;`ledger],`fill_id;
+    .qunit.assertEquals[ids;3#enlist "";"three empty strings"];
+    .qunit.assertEquals[ids like "F-*";000b;"which a string match reads"]};
+
+/ GH2-12: a nested column stored where the declaration has a typed one is reported as `list`, not a blank.
+.qt.qproc.fillhdb.test_a_stored_nested_column_is_reported_as_a_list:{[t]
+    root:.qt.qproc.fillhdb.scratch[];
+    t0:2026.01.01D00:00:00.000000000;
+    .qt.qproc.fillhdb.put[root;2026.01.01;`book;([] time:2#t0; sym:`EUR`USD; qty:("a";"bc"))];
+    schema:"book:([] time:`timestamp$(); sym:`symbol$(); qty:`float$())\n";
+    (hsym `$root,".database.q") 0: enlist schema;
+    (hsym `$root,".partitions") 0: enlist root,"/2026.01.01";
+    c:system "env ",.qt.support.q_interpreter[]," scripts/hdb/column_types.q ",root,
+        ".partitions ",root,".database.q -q < /dev/null";
+    .qunit.assertTrue[any c like "type_change|",root,"/2026.01.01|book|qty|list|f";
+        "stored as a list, declared f"]};
+
 .qt.qproc.fillhdb.test_a_filled_symbol_column_is_enumerated_against_the_hdb_sym_file:{[t]
     root:.qt.qproc.fillhdb.build[];
     before:read1 hsym `$root,"/sym";
