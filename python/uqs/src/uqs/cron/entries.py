@@ -67,7 +67,7 @@ def outcomes_path(name: str, root: Path | None = None) -> Path:
 
 
 def check_name(name: str) -> str:
-    if not NAME.match(name):
+    if not NAME.fullmatch(name):
         raise UqsError(
             f"{name!r} is not an entry name - lowercase letters, digits and '-', starting "
             "with a letter"
@@ -75,8 +75,23 @@ def check_name(name: str) -> str:
     return name
 
 
+def _refuse_control(name: str, what: str, text: str) -> None:
+    """A line break or other control character would end the crontab comment it is written
+    in, and what follows would be a live crontab line: refused, never escaped (#3181)."""
+    bad = next((c for c in text if ord(c) < 0x20 or ord(c) == 0x7F), None)
+    if bad is not None:
+        raise UqsError(
+            f"entry {name}: `{what}` holds the control character {bad!r} - one line only"
+        )
+
+
 def entry(name: str, cron: str, run: str, tz: str | None = None) -> Entry:
     """An entry, checked: its name, its five fields and its zone; `run` must say something."""
+    check_name(name)
+    for what, text in (("cron", cron), ("run", run), ("tz", tz or "")):
+        _refuse_control(name, what, text)
+    if tz is not None and not tz.strip():
+        raise UqsError(f"entry {name}: `tz` is empty - give an IANA zone, or leave it out for UTC")
     try:
         schedule.parse(cron)
         schedule.zone(tz or schedule.DEFAULT_TZ)
@@ -103,7 +118,13 @@ def load(root: Path | None = None) -> dict[str, Entry]:
             raise UqsError(
                 f"{file}: [{name}] takes `cron` and `run`, and optionally `tz` - nothing else"
             )
-        out[name] = entry(name, str(fields["cron"]), str(fields["run"]), fields.get("tz"))
+        wrong = [k for k, v in fields.items() if not isinstance(v, str)]
+        if wrong:
+            raise UqsError(
+                f"{file}: [{name}] {', '.join(f'`{k}`' for k in wrong)} must be a string, e.g. "
+                'run = "job backfill JOB --last 1d"'
+            )
+        out[name] = entry(name, fields["cron"], fields["run"], fields.get("tz"))
     return out
 
 

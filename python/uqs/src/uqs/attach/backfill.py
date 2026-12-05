@@ -34,12 +34,11 @@ from __future__ import annotations
 
 import hashlib
 import os
-import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from uqs.attach import config
+from uqs.attach import config, jobs
 from uqs.attach.config import Attachment, AttachmentError
 from uqs.attach.manifest import Manifest
 from uqs.attach.schema import (
@@ -66,7 +65,6 @@ _PIN = (
     " - re-run `uqs job attachment add {name}` while a wdb of the stack is up: it pins the HDB "
     "directory that wdb reports"
 )
-_TABLE_LINE = re.compile(r"^(?:\.qetl\.plant\.)?([a-z_][a-z0-9_]*):\(\[\]")
 
 
 @dataclass(frozen=True)
@@ -148,10 +146,9 @@ def _table_in(path: Path, table: str) -> TableSpec | None:
             found = parse_nested(line)
             if found and found[0] == table:
                 nested.update(found[1])
-        for line in lines:
-            match = _TABLE_LINE.match(line)
-            if match and match.group(1) == table:
-                return parse_definition(line, nested)
+        line = jobs.definitions("\n".join(lines)).get(table)
+        if line is not None:
+            return parse_definition(line, nested)
     except SchemaError as exc:
         raise AttachmentError(f"{path}: table {table}: {exc}") from None
     return None

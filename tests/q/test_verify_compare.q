@@ -98,12 +98,12 @@
 
 .qt.qetl.verify.compare.test_a_changed_value_fails_naming_the_column:{[t]
     r:.qt.qetl.verify.compare.against_rogue {[p] update rate:rate+0.5 from p where deal_id=2};
-    .qunit.assertEquals[(r`status;(r`findings)`kind;(r`findings)`rowkey);(`FAIL;enlist `changed;enlist "deal_id=2")];
+    .qunit.assertEquals[(r`status;(r`findings)`kind;(r`findings)`rowkey);(`FAIL;enlist `changed;enlist "deal_id=2");"one changed finding, keyed by deal 2"];
     .qunit.assertTrue[((first (r`findings)`detail) like "rate: 1.2631 -> 1.7631*");"the two values"]};
 
 .qt.qetl.verify.compare.test_a_duplicated_row_fails:{[t]
     r:.qt.qetl.verify.compare.against_rogue {[p] (1#p),p};
-    .qunit.assertEquals[(r`status;(r`findings)`kind;first (r`findings)`detail);(`FAIL;enlist `duplicated;"first producer 1 time(s), second 2")]};
+    .qunit.assertEquals[(r`status;(r`findings)`kind;first (r`findings)`detail);(`FAIL;enlist `duplicated;"first producer 1 time(s), second 2");"one duplicated finding, counting each side"]};
 
 .qt.qetl.verify.compare.test_an_empty_window_is_unverified_not_a_pass:{[t]
     c:.qetl.verify.capture[`demo_deals;2027.01.01D00:00:00;2027.01.02D00:00:00];

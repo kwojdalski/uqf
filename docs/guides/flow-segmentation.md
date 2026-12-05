@@ -206,6 +206,10 @@ A window is never segmented by a model that saw it, two ways:
      just before the boundary has markouts that read prices from inside the
      window.
 
+The fit window's other end is held too: a fit trade before the `fit_span` before
+the window is **refused** (`segment: the fit window starts at ...`), so the
+`fit_from` a model records is the window it was fitted on.
+
 Every row carries `period` (the window's start) and `fit_to` (the end of the
 window its model was fitted on), never after it. The model is the same whatever
 the assigned window holds, which a test proves by assigning different days and

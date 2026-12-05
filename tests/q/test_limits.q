@@ -247,3 +247,14 @@
     r:.qf.port.throttle[.qf.port.no_alerts[];0#.qt.qf.port.limits.mk_limits[];2026.01.01D09:00:00;0D00:05];
     .qunit.assertEmpty[r`alerts;"nothing breached, nothing to say"];
     .qunit.assertEquals[r`state;.qf.port.no_alerts[];"and no state to carry"]};
+
+/ #3201: identity rendered each value with .Q.s1, which cuts at the console
+/ width - two books sharing their first 80 characters had one identity, and
+/ the first one's alert silenced the second's.
+.qt.qf.port.limits.test_long_scope_names_keep_distinct_identities:{[t]
+    s:`$(90#"x"),/:("_desk_A";"_desk_B");
+    br:([] book:s; metric:2#`base_qty; observed:2#2e6; cap:2#1e6);
+    .qunit.assertEquals[count distinct .qf.port.identity select book, metric from br;2;"two books, two identities"];
+    r1:.qf.port.throttle[.qf.port.no_alerts[];1#br;2026.01.01D09:00;0D00:05];
+    r2:.qf.port.throttle[r1`state;1_br;2026.01.01D09:01;0D00:05];
+    .qunit.assertEquals[count r2`alerts;1;"desk B's first breach alerts although desk A's has just alerted"]};

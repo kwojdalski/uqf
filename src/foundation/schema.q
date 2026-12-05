@@ -132,19 +132,36 @@
       (abs t) in 5 6 7 8 9h; (type supplied) in -5 -6 -7 -8 -9h;
       t=type supplied]};
 
+/ Private: refuse an infinite number param by name (#3201). The param_* checks below compare, and an infinity passes a
+/ comparison: param_positive took 0w as a positive number, and param_whole took 0W as a whole one while refusing 0w.
+/ A measure handed one either computed a nonsense or failed inside with an error that named nothing ('limit).
+/ @param family the family prefix
+/ @param name the measure, without the family prefix
+/ @param k the param
+/ @param v its value, a numeric atom
+/ @return generic null when v is finite
+/ @throws error when v is an infinity of any numeric type
+/ @private
+.qf.util.param_finite:{[family;name;k;v]
+    t:abs type v;
+    inf:$[t in 8 9h; 0w; t=7h; 0W; t=6h; 0Wi; t=5h; 0Wh; ::];
+    if[$[(::)~inf; 0b; inf=abs v]; '(string[family],"_",string[name],": param ",string[k]," must be finite")]};
+
 / A positive number param, refused by name when unstated (null), not a number or not positive.
 / @param family the family prefix, e.g. `vol or `bench
 / @param name the measure, without the family prefix
 / @param q its merged params
 / @param k the param
 / @return the value as a float
-/ @throws error when the param is null, not a number or not positive
+/ @throws error when the param is null, not a number, not positive or infinite
 / @eg .qf.util.param_positive[`vol;`ewma;enlist[`halflife]!enlist 30;`halflife]  -> 30f
 / @eg .qf.util.param_positive[`vol;`ewma;enlist[`halflife]!enlist 0n;`halflife]  -> throws
+/ @eg .qf.util.param_positive[`vol;`ewma;enlist[`halflife]!enlist 0w;`halflife]  -> throws
 .qf.util.param_positive:{[family;name;q;k]
     v:q k;
     ok:$[(type v) in -5 -6 -7 -8 -9h; v>0f; 0b];
     if[not ok; '(string[family],"_",string[name],": param ",string[k]," must be a positive number (a null is refused)")];
+    .qf.util.param_finite[family;name;k;v];
     `float$v};
 
 / A number param of at least `least`, refused by name when null, not a number or below it.
@@ -154,12 +171,13 @@
 / @param k the param
 / @param least the smallest value allowed
 / @return the value
-/ @throws error when the param is null, not a number or below least
+/ @throws error when the param is null, not a number, below least or infinite
 / @eg .qf.util.param_at_least[`vol;`kernel;enlist[`bandwidth]!enlist 3;`bandwidth;1]  -> 3
 .qf.util.param_at_least:{[family;name;q;k;least]
     v:q k;
     ok:$[(type v) in -5 -6 -7 -8 -9h; v>=least; 0b];
     if[not ok; '(string[family],"_",string[name],": param ",string[k]," must be at least ",string least)];
+    .qf.util.param_finite[family;name;k;v];
     v};
 
 / A param that must be a whole number of at least `least` (an integral float counts).
@@ -169,10 +187,12 @@
 / @param k the param
 / @param least the smallest value allowed
 / @return the value
-/ @throws error when the param is not a whole number of at least least
+/ @throws error when the param is not a whole number of at least least, or is infinite
 / @eg .qf.util.param_whole[`vol;`ewma;enlist[`horizon]!enlist 5;`horizon;1]  -> 5
 .qf.util.param_whole:{[family;name;q;k;least]
     v:q k;
+    / before the whole-number test, which 0W passes and 0w fails
+    if[(type v) in -5 -6 -7 -8 -9h; .qf.util.param_finite[family;name;k;v]];
     ok:$[(type v) in -5 -6 -7 -8 -9h; (v>=least) and v=floor v; 0b];
     if[not ok; '(string[family],"_",string[name],": param ",string[k]," must be a whole number, at least ",string least)];
     v};

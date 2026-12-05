@@ -1,0 +1,121 @@
+"""Refuse a q test assertion given the wrong number of arguments (#3193).
+
+q applies a function to fewer arguments than it takes without complaint: the
+result is a PROJECTION, which a test statement builds and throws away. So
+`.qunit.assertEquals[count p;12]` - the message forgotten - checks nothing,
+and the test it sits in passes whatever `count p` is. Sixty-five assertions in
+seven suites were like that, one test of them with no working assertion at all.
+
+The harness now fails a test that makes no assertion (tests/lib/support.q),
+but that catches only a test whose EVERY assertion is under-applied. This
+catches each one, in the text: every call of a qUnit or `.qt.support`
+assertion under tests/ must be given exactly the arguments the function takes.
+Too many is refused as well - q throws 'rank there, but only when the line runs.
+
+A call is found by its full name followed by `[`, and its arguments are split
+on the semicolons at the bracket's own depth, outside strings. A call that is
+not applied with brackets (passed as a value, or applied with `.` or `@`) is
+not judged.
+
+    python3 scripts/gates/check.py assert-arity
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+#: Where the assertions are called.
+SCOPE = ("tests",)
+
+#: Each assertion's full name -> the arguments it takes. The vendored qUnit's
+#: (tests/lib/qunit.q) and the shared helpers' (tests/lib/support.q).
+ARITY: dict[str, int] = {
+    ".qunit.assertEquals": 3,
+    ".qunit.assertTrue": 2,
+    ".qunit.assertFalse": 2,
+    ".qunit.assertThrows": 4,
+    ".qunit.assertError": 3,
+    ".qunit.assertEmpty": 2,
+    ".qunit.assertNotEmpty": 2,
+    ".qunit.assertThat": 4,
+    ".qunit.assertKnown": 3,
+    ".qt.support.assertApprox": 4,
+}
+
+#: The files that define the assertions, not call them.
+DEFINERS = ("tests/lib/qunit.q",)
+
+_CALL = re.compile(
+    r"(?<![\w.])(" + "|".join(re.escape(n) for n in sorted(ARITY, key=len, reverse=True)) + r")\["
+)
+
+
+def arguments(text: str) -> list[str] | None:
+    """The arguments of a bracket call whose `[` ends just before `text`, or None
+    when the bracket is never closed. Semicolons inside nested brackets, braces,
+    parentheses or strings do not split; a ` /` comment runs to the line's end."""
+    depth = 0
+    out: list[str] = []
+    cur: list[str] = []
+    i = 0
+    in_string = False
+    while i < len(text):
+        c = text[i]
+        if in_string:
+            cur.append(c)
+            if c == "\\" and i + 1 < len(text):
+                cur.append(text[i + 1])
+                i += 1
+            elif c == '"':
+                in_string = False
+        elif c == '"':
+            in_string = True
+            cur.append(c)
+        elif c == "/" and (i == 0 or text[i - 1] in " \t\n"):
+            end = text.find("\n", i)
+            i = len(text) if end < 0 else end
+            continue
+        elif c in "([{":
+            depth += 1
+            cur.append(c)
+        elif c in ")]}":
+            if depth == 0:
+                out.append("".join(cur))
+                return out
+            depth -= 1
+            cur.append(c)
+        elif c == ";" and depth == 0:
+            out.append("".join(cur))
+            cur = []
+        else:
+            cur.append(c)
+        i += 1
+    return None
+
+
+def file_problems(rel: str, text: str) -> list[str]:
+    """Every assertion call in one file's text given the wrong number of arguments."""
+    out: list[str] = []
+    for m in _CALL.finditer(text):
+        name = m.group(1)
+        args = arguments(text[m.end() :])
+        if args is None or len(args) == ARITY[name]:
+            continue
+        line = text.count("\n", 0, m.start()) + 1
+        kind = "a projection that never runs" if len(args) < ARITY[name] else "'rank when it runs"
+        out.append(
+            f"{rel}:{line}: {name} given {len(args)} argument(s), takes {ARITY[name]} - {kind}"
+        )
+    return out
+
+
+def problems(root: Path) -> list[str]:
+    out: list[str] = []
+    for top in SCOPE:
+        for path in sorted((root / top).rglob("*.q")):
+            rel = path.relative_to(root).as_posix()
+            if rel in DEFINERS:
+                continue
+            out.extend(file_problems(rel, path.read_text()))
+    return out

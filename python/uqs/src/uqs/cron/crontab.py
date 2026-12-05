@@ -75,7 +75,9 @@ def in_words(e: Entry) -> str:
     if not (m.isdigit() and h.isdigit()):
         return f"{e.cron}, {e.tz}"
     days = []
-    if dow != "*":
+    if "/" in dow:  # a step's digits are a count, not days (#3181)
+        days.append(f"weekdays {dow}")
+    elif dow != "*":
         days.append(re.sub(r"\d", lambda d: _DAYS[int(d.group()) % 7], dow))
     if dom != "*":
         days.append(f"day {dom}")
@@ -89,7 +91,8 @@ class Context:
     """What every line names: the checkout, the uqs that runs, the files and the host's zone."""
 
     repo: Path
-    uqs: str
+    #: The uqs to run: one path, or the argv words (`python -m uqs`); shell-quoted on the line.
+    uqs: str | Sequence[str]
     schedules: Path
     log_dir: Path
     host_tz: str | None
@@ -108,7 +111,10 @@ def entry_lines(e: Entry, ctx: Context) -> list[str]:
         "sha": entry_sha(e),
     }
     annotation = ANNOTATION + " ".join(f"{k}={shlex.quote(v)}" for k, v in tag.items())
-    command = f"cd {shlex.quote(str(ctx.repo))} && {ENTRY_ENV}={e.name} {ctx.uqs} cron run {e.name}"
+    uqs = shlex.join([ctx.uqs] if isinstance(ctx.uqs, str) else ctx.uqs)
+    command = f"cd {shlex.quote(str(ctx.repo))} && {ENTRY_ENV}={e.name} {uqs} cron run {e.name}"
+    # cron reads a bare % as a newline, and a backslash before % or a backslash as an escape
+    command = command.replace("\\", "\\\\").replace("%", "\\%")
     guard = "" if fields == e.cron else f"; fires {fields} on this host, run checks the zone"
     return [
         annotation,
@@ -118,12 +124,35 @@ def entry_lines(e: Entry, ctx: Context) -> list[str]:
     ]
 
 
-def render(entries: dict[str, Entry], ctx: Context) -> list[str]:
-    """The whole block for `entries`, markers and hash included; none for no entries."""
-    if not entries:
-        return []
-    body = [line for name in sorted(entries) for line in entry_lines(entries[name], ctx)]
-    return [BEGIN, BLOCK_SHA + _lines_sha(body), *body, END]
+def render(
+    entries: dict[str, Entry], ctx: Context, kept: Sequence[Sequence[str]] = ()
+) -> list[str]:
+    """The whole block for `entries` and the `kept` entries' lines (another schedules
+    file's), in annotation order, markers and hash included; none for neither. A line break
+    inside a line would make what follows it a live crontab line: refused (#3181)."""
+    groups = [*kept, *(entry_lines(e, ctx) for e in entries.values())]
+    body = [line for g in sorted(groups, key=lambda g: g[0]) for line in g]
+    for line in body:
+        if any(ord(c) < 0x20 or ord(c) == 0x7F for c in line):
+            raise CrontabError(f"a crontab line would hold a control character: {line!r}")
+    return [BEGIN, BLOCK_SHA + _lines_sha(body), *body, END] if body else []
+
+
+def _ours(fields: dict[str, str], ctx: Context | None) -> bool:
+    """Whether an annotation is this schedules file's: another checkout's is left alone."""
+    return ctx is None or fields.get("schedules", str(ctx.schedules)) == str(ctx.schedules)
+
+
+def foreign(block: Sequence[str], ctx: Context) -> list[list[str]]:
+    """The block's lines for each of another schedules file's entries - another
+    checkout's - as they are: `install` keeps them, and replaces only its own (#3204)."""
+    groups: list[list[str]] = []
+    for line in block[2:-1]:
+        if line.startswith(ANNOTATION) or not groups:
+            groups.append([line])
+        else:
+            groups[-1].append(line)
+    return [g for g in groups for a in annotations_of(g[:1]) if not _ours(a.fields, ctx)]
 
 
 @dataclass(frozen=True)
@@ -193,15 +222,23 @@ class Finding:
     message: str
 
 
-def findings(text: str, entries: dict[str, Entry]) -> list[Finding]:
-    """What in the crontab does not match the entries; reported, never changed."""
+def findings(text: str, entries: dict[str, Entry], ctx: Context | None = None) -> list[Finding]:
+    """What in the crontab does not match the entries; reported, never changed. With `ctx`,
+    another schedules file's lines are not reported, and a line whose five fields are not
+    what this host's zone now needs is stale (#3181: the zone changed since install)."""
     parts = split(text)
     out = []
     if parts.block is not None:
         if edited(parts.block):
             out.append(Finding("edited", "", "", "the uqs cron block was edited by hand"))
-        for a in annotations_of(parts.block):
+        mine = [a for a in annotations_of(parts.block) if _ours(a.fields, ctx)]
+        host = ctx.host_tz if ctx else None
+        for a in mine:
             e = entries.get(a.entry)
+            wanted = (
+                None if e is None or ctx is None
+                else schedule.line_schedule(e.parsed, e.tz, ctx.host_tz, ctx.now)
+            )  # fmt: skip
             if e is None:
                 out.append(Finding("unknown", a.entry, a.line,
                                    f"the crontab runs {a.entry or '(no entry)'}, which is no "
@@ -210,7 +247,12 @@ def findings(text: str, entries: dict[str, Entry]) -> list[Finding]:
                 out.append(Finding("stale", a.entry, a.line,
                                    f"{a.entry} changed since it was installed: `uqs cron "
                                    "install` writes it again"))  # fmt: skip
-        named = {a.entry for a in annotations_of(parts.block)}
+            elif wanted is not None and a.line.split()[:5] != wanted.split():
+                out.append(Finding("stale", a.entry, a.line,
+                                   f"{a.entry}'s line fires on `{' '.join(a.line.split()[:5])}` "
+                                   f"but this host's zone ({host or 'unknown'}) needs "
+                                   f"`{wanted}`: `uqs cron install` writes it again"))  # fmt: skip
+        named = {a.entry for a in mine}
         out += [
             Finding("missing", n, "", f"{n} is not in the crontab: `uqs cron install` adds it")
             for n in sorted(set(entries) - named)
@@ -282,7 +324,7 @@ def plan(current: str, entries: dict[str, Entry], ctx: Context) -> Install:
             "block (from its `>>> uqs cron` line to its `<<< uqs cron` line) with "
             "`crontab -e` and run `uqs cron install` again"
         )
-    block = render(entries, ctx)
+    block = render(entries, ctx, foreign(parts.block, ctx) if parts.block else ())
     lines = [*parts.before, *block, *parts.after]
     after = "\n".join(lines) + "\n" if lines else ""
     if parts.block is None and not block:

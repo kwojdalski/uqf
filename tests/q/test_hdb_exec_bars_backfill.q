@@ -19,7 +19,7 @@
 / One fill at 10:59:30 (window 10:00) and one at 11:00:30 (window 11:00).
 .qt.qpipe.job.hdb_exec_bars_backfill.two_window_fills:{[]
     ([] source_time:2026.10.09D10:59:30 2026.10.09D11:00:30; sym:`EURUSD`EURUSD;
-        size:1e6 2e6; price:1.10 1.11)}
+        venue:`fx`fx; fill_id:("f1";"f2"); size:1e6 2e6; price:1.10 1.11)}
 
 .qt.qpipe.job.hdb_exec_bars_backfill.setUp_fresh:{[]
     .qt.support.reset_coverage_ledger[];
@@ -75,11 +75,44 @@
 .qt.qpipe.job.hdb_exec_bars_backfill.test_the_check_refuses_a_bar_with_no_volume:{[t]
     b:update volume:0 1e6 from .qt.qpipe.job.hdb_exec_bars_backfill.sound_bar[];
     .qunit.assertEquals[.qpipe.job.hdb_exec_bars_backfill.quality_check b;
-        ([] check:enlist `bar_range; status:enlist `fail; detail:enlist "1 bar(s) with no volume or a high below the low");
+        ([] check:enlist `bar_range; status:enlist `fail; detail:enlist "1 bar(s) with no volume, a high below the low, or a price that is not positive and finite");
         "a zero-volume bar is refused, and counted"]};
 
 .qt.qpipe.job.hdb_exec_bars_backfill.test_the_check_refuses_a_bar_whose_high_is_below_its_low:{[t]
     b:update high:low-0.01 from .qt.qpipe.job.hdb_exec_bars_backfill.sound_bar[];
     .qunit.assertEquals[.qpipe.job.hdb_exec_bars_backfill.quality_check b;
-        ([] check:enlist `bar_range; status:enlist `fail; detail:enlist "2 bar(s) with no volume or a high below the low");
+        ([] check:enlist `bar_range; status:enlist `fail; detail:enlist "2 bar(s) with no volume, a high below the low, or a price that is not positive and finite");
         "a high below the low is refused, with volume present"]};
+
+/ A bar priced at no market price - an infinite high or a non-positive low - is
+/ refused too (#3199): the check passed them before.
+.qt.qpipe.job.hdb_exec_bars_backfill.test_the_check_refuses_a_bar_priced_infinite_or_not_positive:{[t]
+    msg:"1 bar(s) with no volume, a high below the low, or a price that is not positive and finite";
+    b:update high:0w 1.11 from .qt.qpipe.job.hdb_exec_bars_backfill.sound_bar[];
+    .qunit.assertEquals[exec detail from .qpipe.job.hdb_exec_bars_backfill.quality_check b;enlist msg;"an infinite high"];
+    b:update low:-1.2 1.11 from .qt.qpipe.job.hdb_exec_bars_backfill.sound_bar[];
+    .qunit.assertEquals[exec detail from .qpipe.job.hdb_exec_bars_backfill.quality_check b;enlist msg;"a negative low"]};
+
+/ The shared aggregation (#3199): a fill priced infinite or not positive makes no
+/ bar, two fills tied on source_time give one open and close in any arrival order,
+/ and a fill delivered twice - one (venue; fill_id) - counts once.
+.qt.qpipe.job.hdb_exec_bars_backfill.fills:{[st;px;sz;ids]
+    n:count px;
+    ([] source_time:st; sym:n#`EURUSD; venue:n#`fx; fill_id:ids; size:sz; price:px)}
+
+.qt.qpipe.job.hdb_exec_bars_backfill.test_a_fill_priced_infinite_or_not_positive_makes_no_bar:{[t]
+    f:.qt.qpipe.job.hdb_exec_bars_backfill.fills[2026.10.09D10:00:05 2026.10.09D10:00:10 2026.10.09D10:00:20;1.10 0w -1.2;3#1e6;("a";"b";"c")];
+    b:.qpipe.job.hdb_exec_bars_backfill.bars f;
+    .qunit.assertEquals[(exec high from b;exec low from b;exec trades from b);(enlist 1.10;enlist 1.10;enlist 1);"only the priced fill is barred"]};
+
+.qt.qpipe.job.hdb_exec_bars_backfill.test_open_and_close_of_tied_fills_do_not_depend_on_arrival_order:{[t]
+    f:.qt.qpipe.job.hdb_exec_bars_backfill.fills[2#2026.10.09D10:00:05;1.10 1.20;2#1e6;("a";"b")];
+    one:select open, close from .qpipe.job.hdb_exec_bars_backfill.bars f;
+    .qunit.assertEquals[select open, close from .qpipe.job.hdb_exec_bars_backfill.bars reverse f;one;"either arrival order, one bar"]};
+
+.qt.qpipe.job.hdb_exec_bars_backfill.test_a_redelivered_fill_counts_once:{[t]
+    f:.qt.qpipe.job.hdb_exec_bars_backfill.fills[2026.10.09D10:00:05 2026.10.09D10:00:05 2026.10.09D10:00:06;1.10 1.10 1.11;3#1e6;("7";"7";"")];
+    b:.qpipe.job.hdb_exec_bars_backfill.bars f;
+    .qunit.assertEquals[(exec trades from b;exec volume from b);(enlist 2;enlist 2e6);"the repeat of fill 7 is dropped; an id-less fill is kept"];
+    g:update fill_id:(3#enlist "") from f;
+    .qunit.assertEquals[exec trades from .qpipe.job.hdb_exec_bars_backfill.bars g;enlist 3;"fills without an id are never repeats"]};

@@ -406,12 +406,14 @@
     .qunit.assertEquals[count bad;0;
         "every character of a node id is one d2 accepts"]};
 
+/ The feeder is registered here: no suite registers one, so the test used to
+/ skip on every run and prove nothing (#3193). The harness puts .qetl back.
 .qt.qetl.dag.test_adopted_feeders_are_roots:{[t]
+    .qetl.job.continuous.register_feeder[`dagtest_feeder;`dagtest_quotes];
     .qetl.dag.adopt_feeders[];
-    fs:key .qetl.job.continuous.feeds;
-    if[0=count fs; :.qunit.assertTrue[1b;"no feeders registered in this suite"]];
-    .qunit.assertEquals[count (.qetl.dag.def first fs)`inputs;0;
-        "a continuous feeder tails a live feed, so it declares no inputs"]};
+    d:.qetl.dag.def `dagtest_feeder;
+    .qunit.assertEquals[(d`kind;d`inputs;d`outputs);(`continuous;`symbol$();enlist `dagtest_quotes);
+        "a continuous feeder tails a live feed, so it declares no inputs, and outputs the dataset it feeds"]};
 
 / #3196: safe_id replaced every unsafe character with "_", so flow@src and
 / flow_src became one id and d2 drew two tables as one node.

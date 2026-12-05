@@ -57,15 +57,19 @@
 / @return dict `cross_sym`invert1`invert2 - cross_sym is the resulting pair
 /   symbol; invert1/invert2 say whether that leg's quote convention needs
 /   flipping (BASE/QUOTE -> QUOTE/BASE) before combining
-/ @throws error if sym1 and sym2 share no common currency
+/ @throws error if sym1 and sym2 share no common currency, or share both (the
+/   same pair, or a pair and its inverse - the cross would be EUREUR)
 / @eg .qf.mkt.ccy_orient_cross[`EURUSD;`USDJPY]  -> `cross_sym`invert1`invert2!(`EURJPY;0b;0b)
 / @private
 .qf.mkt.ccy_orient_cross:{[sym1;sym2]
     legs1:.qf.px.ccy_pair_legs sym1; base1:string legs1`base; quote1:string legs1`quote;
     legs2:.qf.px.ccy_pair_legs sym2; base2:string legs2`base; quote2:string legs2`quote;
     / The same pair twice shares BOTH currencies, and crossing it with itself
-    / made a pair of one currency (EUREUR).
+    / made a pair of one currency (EUREUR). So does crossing it with its
+    / inverse (EURUSD with USDEUR), which a chain that cycles back to its
+    / start currency reaches on its last leg (#3201).
     if[(base1,quote1)~base2,quote2; '"ccy_orient_cross: ",base1,quote1," crossed with itself"];
+    if[(base1,quote1)~quote2,base2; '"ccy_orient_cross: ",base1,quote1," crossed with its inverse ",base2,quote2," - the cross would be one currency against itself"];
     if[quote1~base2; :`cross_sym`invert1`invert2!(.qf.px.ccy_pair_symbol[base1;quote2];0b;0b)];
     if[quote1~quote2; :`cross_sym`invert1`invert2!(.qf.px.ccy_pair_symbol[base1;base2];0b;1b)];
     if[base1~base2; :`cross_sym`invert1`invert2!(.qf.px.ccy_pair_symbol[quote1;quote2];1b;0b)];
@@ -624,12 +628,17 @@
 / @param price_limit the price boundary
 / @return the largest size tradeable without the average price crossing
 /   price_limit; 0 if even a negligible size already breaches it
-/ @throws error if book_side isn't `bid or `ask, or anything cross_book_at itself throws
+/ @throws error if book_side isn't `bid or `ask, if price_limit is not a
+/   non-null number, or anything cross_book_at itself throws
 / @eg .qf.mkt.cross_size_at_price[quotes;`AUDPLN;.z.p;`bid;2.5650]
 / @eg .qf.mkt.cross_size_at_price[quotes;`AUDPLN;.z.p;`ask;2.5700]  -> the ask-side (buy) boundary at a different price limit
 .qf.mkt.cross_size_at_price:{[quotes;sym;as_of;book_side;price_limit]
     if[not $[-11h=type book_side; book_side in `bid`ask; 0b];
         '"cross_size_at_price: book_side must be `bid or `ask, got ",.Q.s1 book_side];
+    / A null limit compares below every price, so every bid cleared it and no
+    / ask did: the whole book sold, nothing bought (#3201).
+    if[not $[(type price_limit) within -9 -5h; not null price_limit; 0b];
+        '"cross_size_at_price: price_limit must be a number, got ",.Q.s1 price_limit];
     / the order check, the chain and the legs' books are the same for every
     / probe: found once, not per probe (#3102 item 28)
     path:.qf.mkt.cross_path[`cross_book_at;quotes;sym];

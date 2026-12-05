@@ -123,7 +123,10 @@
     .qunit.assertThrows[.qetl.livecheck.bounds;2026.09.13;"livecheck: window is a timespan or (start;end) timestamps*";
         "a date is not a window"];
     .qunit.assertThrows[.qetl.livecheck.bounds;2026.09.14D00:00 2026.09.13D00:00;"livecheck: the window is empty*";
-        "nor a reversed one"]};
+        "nor a reversed one"];
+    / #3195: a span back from now that is not positive read nothing and passed
+    .qunit.assertThrows[.qetl.livecheck.bounds;0D;"livecheck: the window is empty - a timespan back from now must be positive*";"a zero span"];
+    .qunit.assertThrows[.qetl.livecheck.bounds;neg 0D01;"livecheck: the window is empty - a timespan back from now must be positive*";"a negative span"]};
 
 / --- an adapter whose output is not its input (raw) ----------------------
 / .

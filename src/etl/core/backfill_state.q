@@ -659,15 +659,19 @@
 / Sep 5) run at source_version v1 says nothing about a [Sep 1; Sep 30) run
 / at v2, and resuming from it would skip most of the second run's range
 / while reporting progress.
+/ The cursor never moves back within one run (#3197): a window refilled behind
+/ it - a gap coverage planned - does not make the run less far on.
 / @param worker the worker's name
 / @param spec the run specification - source_version, range_from, range_to
-/ @param cursor how far the run has got: the EXCLUSIVE END of the last completed
-/   window, range_to of [from;to) - not the last event seen (#2055). A resume
-/   starts at it, so a row timed exactly at the cursor is the next window's
+/ @param cursor how far the run has got: the EXCLUSIVE END of the furthest completed
+/   window, range_to of [from;to) - not the last event seen (#2055). A row timed
+/   exactly at the cursor is the next window's
 / @return the path written
 .qetl.job.bounded.state.save_checkpoint:{[worker;spec;cursor]
     .qetl.job.bounded.state.ensure_dir .qetl.job.bounded.state.lock_dir[];
     path:.qetl.job.bounded.state.checkpoint_path[worker];
+    saved:$[()~key hsym `$path; ()!(); @[.qetl.job.bounded.state.read_json_dict;path;{[e] ()!()}]];
+    if[$[0=count saved; 0b; .qetl.job.bounded.state.same_run[saved;spec]]; cursor:cursor|"P"$saved`cursor];
     payload:`source_version`range_from`range_to`cursor`saved_at!
             (spec`source_version;spec`range_from;spec`range_to;cursor;.z.p);
     .qetl.job.bounded.state.durable_lines[path;enlist .j.j payload];
@@ -684,11 +688,11 @@
 / publication, whereas resuming from a foreign cursor silently skips data.
 / @param worker the worker's name
 / @param spec the CURRENT run specification
-/ @return the cursor to resume from, or 0Np to start from range_from
+/ @return the cursor the run has reached, or 0Np when there is none for this run
 .qetl.job.bounded.state.load_checkpoint:{[worker;spec]
     path:.qetl.job.bounded.state.checkpoint_path[worker];
     if[()~key hsym `$path;
-        .[{.qetl.log.ch.dbg[`coverage;y;(enlist[`worker]!enlist x),z]};(worker;"no checkpoint - starting from the beginning";enlist[`path]!enlist path);::];
+        .[{.qetl.log.ch.dbg[`coverage;y;(enlist[`worker]!enlist x),z]};(worker;"no checkpoint - no progress to report yet";enlist[`path]!enlist path);::];
         :0Np];
     / An unreadable checkpoint is NOT "no checkpoint". It falls back to the
     / previous generation - an earlier cursor of the same run, so a window is
@@ -696,26 +700,20 @@
     / how to start over, rather than quietly restarting from the beginning.
     saved:@[.qetl.job.bounded.state.durable_read["load_checkpoint";path;];.qetl.job.bounded.state.read_json_dict;
         {[w;e] 'e," - `uqs job checkpoint remove ",string[w],"` starts the run over"}[worker]];
-    / Compare PARSED values, not strings. .j.j writes a timestamp as ISO
-    / ("2026-09-13T00:00:00.000000000") while `string` on a q timestamp
-    / gives "2026.09.13D00:00:00.000000000" - so a string comparison fails
-    / even for an identical specification, and every resume silently
-    / restarted from the beginning while reporting success.
-    matches:all (
-        (`$saved`source_version) ~ spec`source_version;
-        ("P"$saved`range_from)   ~ spec`range_from;
-        ("P"$saved`range_to)     ~ spec`range_to);
-    / every element must match, not just the version: a narrowed or widened
-    / range is a different run, and resuming across one skips data.
-    / Said at INFO: a run that silently restarted from the beginning, because
-    / its range or version changed, looks exactly like one that lost its state.
-    if[not matches;
-        .[{.qetl.log.ch.info[`coverage;y;(enlist[`worker]!enlist x),z]};(worker;"checkpoint is for another run - starting from the beginning";
+    / At INFO, saying only what is true (#3197): the plan never reads the checkpoint
+    / (coverage decides, #1648), so the cursor is progress reported, not a start.
+    if[not .qetl.job.bounded.state.same_run[saved;spec];
+        .[{.qetl.log.ch.info[`coverage;y;(enlist[`worker]!enlist x),z]};(worker;"checkpoint is for another run - its cursor is not reported, and coverage plans the windows";
             `saved_version`saved_from`saved_to!(saved`source_version;saved`range_from;saved`range_to));::];
         :0Np];
     cursor:"P"$saved`cursor;
-    .[{.qetl.log.ch.info[`coverage;y;(enlist[`worker]!enlist x),z]};(worker;"resuming from checkpoint";enlist[`cursor]!enlist cursor);::];
+    .[{.qetl.log.ch.info[`coverage;y;(enlist[`worker]!enlist x),z]};(worker;"checkpoint found - progress reported from its cursor, and coverage plans the windows";enlist[`cursor]!enlist cursor);::];
     cursor}
+
+/ Private: is a parsed checkpoint for this run - version and both ends equal, compared PARSED (.j.j writes ISO
+/ timestamps, so strings never match), since a narrowed or widened range is another run?
+/ @private
+.qetl.job.bounded.state.same_run:{[saved;spec] all ((`$saved`source_version;"P"$saved`range_from;"P"$saved`range_to)~'spec`source_version`range_from`range_to)}
 
 / Remove a worker's checkpoint, for a deliberate restart from the beginning.
 .qetl.job.bounded.state.clear_checkpoint:{[worker] .qetl.job.bounded.state.durable_remove .qetl.job.bounded.state.checkpoint_path worker}

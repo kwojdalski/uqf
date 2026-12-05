@@ -30,8 +30,10 @@
 / Before this gate existed the ledger would have recorded a window of nulls
 / or of zero rates as complete, and read as published forever.
 / .
-/ The three conditions are deliberately ones no correct deal can meet, rather
-/ than statistical outlier detection: a non-positive rate or notional is
+/ The four conditions are deliberately ones no correct deal can meet, rather
+/ than statistical outlier detection: a side other than buy or sell is one
+/ rebuild_positions cannot net and refuses after the write (#3199), a
+/ non-positive rate or notional is
 / arithmetically impossible for a trade, and a null deal_id cannot be
 / reconciled against anything. A check that fires on merely UNUSUAL data
 / would train its reader to ignore it, and an ignored check is worse than
@@ -47,11 +49,13 @@
     bad_rate:select from batch where not rate>0;
     bad_notional:select from batch where not notional>0;
     bad_id:select from batch where null deal_id;
+    / the side vocabulary rebuild_positions nets: anything else would fail the reaction after the write (#3199)
+    bad_side:select from batch where not side in `buy`sell;
     raze {[nm;t]
         if[0=count t; :.qetl.job.bounded.no_failures[]];
         ([] check:count[t]#nm; status:count[t]#`breach; detail:.qf.util.full each t)
-      }'[`nonpositive_rate`nonpositive_notional`null_deal_id;
-         (bad_rate;bad_notional;bad_id)]}
+      }'[`nonpositive_rate`nonpositive_notional`null_deal_id`unknown_side;
+         (bad_rate;bad_notional;bad_id;bad_side)]}
 
 \d .
 
