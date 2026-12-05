@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from uqs.attach import preflight_components as components
 from uqs.attach.config import Attachment
-from uqs.attach.facts import LOCAL_HOSTS, Facts, Host, PublisherPort
+from uqs.attach.facts import Facts, Host, PublisherPort, loopback
 from uqs.attach.findings import Finding
 from uqs.attach.topology import Observation, Proc, host_of, port_of, refused
 from uqs.stack.attach_state import PUBLISHER_HOST
@@ -154,19 +154,22 @@ def advertised(att: Attachment, obs: Observation, facts: Facts) -> list[Finding]
     pub, name = att.publisher, att.publisher.advertised_host
     if not name or facts.host.is_local(att.stack.host):
         return []
-    if name.lower() in LOCAL_HOSTS or name.startswith("127."):
+    resolved = (obs.discovery.probe or {}).get("resolved")
+    if loopback(name) or (resolved and loopback(str(resolved))):
+        # by name, or by what the stack's machine resolves it to: a hosts file
+        # mapping this machine's name to 127.0.1.1 there is the same trap (#3177)
+        means = name if loopback(name) else f"{name} (it resolves to {resolved} there)"
         return [
             Finding(
                 "blocker",
                 "ADVERTISED_LOOPBACK",
                 pub.procname,
-                f"{pub.procname} would register as {name}, which on {att.stack.host} is that "
+                f"{pub.procname} would register as {means}, which on {att.stack.host} is that "
                 "machine, not this one",
                 "give this machine a host name the stack can resolve, then plan again",
                 {"advertised": name},
             )
         ]
-    resolved = (obs.discovery.probe or {}).get("resolved")
     if resolved == "":
         return [
             Finding(

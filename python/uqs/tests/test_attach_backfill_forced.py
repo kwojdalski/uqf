@@ -93,6 +93,17 @@ def test_forced_coverage_is_filed_apart_from_the_checked_destinations(world):
     assert forced.state_dir != checked.state_dir, "but a forced run's coverage is its own"
 
 
+def test_one_writer_spelled_in_another_case_keeps_one_ledger(world):
+    """#3177: the identity was the host as typed, so kdb1 and KDB1 were two
+    ledgers - and a range covered under one ran again under the other."""
+    save_attachment("pb-uat", world.hdb, state="applied", pin=False)
+    spelled = {
+        backfill_remote.forced_destination(world.paths, "pb-uat", WORKER, w).identity
+        for w in ("uat-box:6055", "UAT-BOX:6055", "uat-box.:6055")
+    }
+    assert len(spelled) == 1
+
+
 def test_a_forced_launch_passes_force_and_skips_verification(world, monkeypatch):
     save_attachment("pb-uat", world.hdb, state="applied", pin=False)
     run_, plan = _launch(world, monkeypatch, force=True)

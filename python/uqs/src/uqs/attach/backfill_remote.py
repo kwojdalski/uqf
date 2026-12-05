@@ -155,7 +155,9 @@ def forced_destination(
     att = config.load(attachment, attach_root)
     dataset = declaration(paths, worker).dataset
     where = Path(att.storage.hdb_dir or FORCED_HDB)
-    ident = identity_of(f"{FORCED_PREFIX}{host}", port, where)
+    # A host name is the same name in any case, and with DNS's root dot: one
+    # writer spelled kdb1 and KDB1 must not keep two coverage ledgers (#3177).
+    ident = identity_of(f"{FORCED_PREFIX}{host.lower().rstrip('.')}", port, where)
     return Destination(
         att.name, att.stack.id, host, where, dataset, ident, state_dir_for(paths, att.name, ident)
     )

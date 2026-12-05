@@ -118,6 +118,8 @@ class HdbStack(FakeStack):
     def call(self, endpoint: Endpoint, op: str, request: dict[str, Any]) -> dict[str, Any]:
         if op in ("hdb_reader", "writer_state"):
             self.calls.append((endpoint.port, op, request))
+            if endpoint.port in self.refuse:
+                raise IpcError(endpoint, op, "the credential of user 'admin' was refused", True)
             if endpoint.port in self.down:
                 raise IpcError(endpoint, op, "cannot connect: Connection refused")
             if endpoint.port in self.hung:
