@@ -83,7 +83,19 @@
 
 .qt.qpipe.job.hdb_order_events_backfill.test_the_worker_is_the_decoders_twin_keyed_by_the_records_coordinates:{[t]
     d:.qetl.job.bounded.def `hdb_order_events_backfill;
-    .qunit.assertEquals[(d`twin_of;d`dataset;d`target_key);(`dropcopy_decoder;`order_events;`topic`partition`offset);"declared as the decoder's twin, keyed by (topic;partition;offset)"]};
+    .qunit.assertEquals[(d`twin_of;d`dataset;d`target_key);(`dropcopy_decoder;`order_events;`topic`partition`offset`broker_time);"declared as the decoder's twin, keyed by (topic;partition;offset;broker_time)"]};
+
+/ A producer that restarted numbers its offsets from 0 again: the synthetic source before a restart (parent 0 at 10:00) and after it
+/ (parent 1 at 11:00). The decoder keeps both runs, told apart by the broker's time; so must the twin's key, and each row its own record's stamp.
+.qt.qpipe.job.hdb_order_events_backfill.test_a_restarted_producers_records_keep_their_own_rows_and_stamps:{[t]
+    run:{[t0;n] update time:broker_time+0D00:00:00.002 from .qpipe.job.dropcopy_synth.envelope[.qpipe.job.dropcopy_synth.parent[`xsim;`BTC;t0;62000f;62001f;n];0]};
+    km:select time, topic, partition, offset, broker_time, payload from run[2026.10.09D10:00;0],run[2026.10.09D11:00;1];
+    r:.qpipe.job.hdb_order_events_backfill.rebuild km;
+    .qunit.assertEquals[count r;count km;"every record is a row, the second run's offsets repeating the first's"];
+    k:(.qetl.job.bounded.def `hdb_order_events_backfill)`target_key;
+    w:.qetl.io.resolve[`upsert;0#r;r;`row_key`target!(k;`order_events)];
+    .qunit.assertEquals[count w;count km;"and the write's upsert by the twin's key keeps them all"];
+    .qunit.assertEquals[r`time;r[`broker_time]+0D00:00:00.002;"each row stamped with its own record's receipt time"]};
 
 / --- the source's query, against a stand-in HDB -----------------------------
 
