@@ -2168,6 +2168,7 @@
             "enum": [
               "sampled",
               "queue_overflow",
+              "refused",
               "row_cap",
               "retention"
             ],
@@ -2696,7 +2697,8 @@
             "type": "string",
             "enum": [
               "sampled",
-              "queue_overflow"
+              "queue_overflow",
+              "refused"
             ],
             "title": "Reason"
           },
@@ -2954,12 +2956,18 @@
             },
             "type": "array",
             "title": "Operators"
+          },
+          "max_rows": {
+            "type": "integer",
+            "title": "Max Rows",
+            "description": "the most rows a query returns, whatever its `limit` asks (UQF_FRONTEND_MAX_ROWS) - served so a form bounds its row limit by the server's cap rather than a copy of it"
           }
         },
         "type": "object",
         "required": [
           "tables",
-          "operators"
+          "operators",
+          "max_rows"
         ],
         "title": "CatalogResponse",
         "description": "The queryable surface, so a UI can build filter controls from the\nserver's own whitelist rather than hardcoding a copy that drifts."

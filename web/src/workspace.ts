@@ -9,7 +9,8 @@
  * about a target is held here: the list comes from GET /workspaces, the
  * connection and its credentials stay on the server.
  *
- * Switching aborts every request still in flight for the old workspace, and
+ * Switching aborts every request still in flight for the old workspace to a
+ * route that reads a stack (a neutral one - isNeutral - reads none), and
  * the views key their results by workspace, so nothing read from one target
  * is ever shown under another's name.
  */
@@ -59,6 +60,35 @@ export function selectWorkspace(name: string): void {
     new DOMException(`workspace changed to ${next}`, "AbortError"),
   );
   for (const listener of listeners) listener();
+}
+
+/** The routes that read no stack, and so mean the same whatever the
+ *  workspace - workspaces.py's NEUTRAL and NEUTRAL_PREFIXES, held equal to
+ *  them by test_workspaces_neutral_web.py. A switch neither aborts nor
+ *  re-asks one: /compare names both its sides in its body, and running it
+ *  again on a switch would only repeat the same comparison (#3186). */
+export const NEUTRAL: readonly string[] = [
+  "/health",
+  "/workspaces",
+  "/charts",
+  "/compare",
+];
+export const NEUTRAL_PREFIXES: readonly string[] = [
+  "/services",
+  "/activity",
+  "/me/",
+  "/settings",
+];
+
+/** Whether `path` (with any query string) is a neutral route. `/charts`
+ *  lists the charts and is neutral; `/charts/{name}` reads a stack and is
+ *  not, so the bare names match whole. */
+export function isNeutral(path: string): boolean {
+  const bare = path.split(/[?#]/)[0];
+  return (
+    NEUTRAL.includes(bare) ||
+    NEUTRAL_PREFIXES.some((prefix) => bare.startsWith(prefix))
+  );
 }
 
 export function subscribeWorkspace(listener: () => void): () => void {

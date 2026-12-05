@@ -126,8 +126,10 @@ export UQF_FRONTEND_WRITE_TOKEN=$(openssl rand -hex 32)
 
 Under `npm run dev`, the Vite proxy adds the header from the same variable on
 the server side, so the browser never holds the token. The built app served at
-`/ui/` has no proxy in front of it, so the Control view asks for the token once
-and keeps it in the tab's `sessionStorage`.
+`/ui/` has no proxy in front of it, so the browser asks for the token once and
+keeps it in the tab's `sessionStorage`: on the Control and Settings views for
+changes, and on the Services view for the reads that reach a deploy target over
+ssh, which need it in inspection mode too (#3186).
 
 Removing output is deliberately **not** exposed. It deletes logs, tplogs, wdb
 and the copied sample data --- the one orchestrator verb whose blast radius is
@@ -234,7 +236,8 @@ you confirm the destination. Each file has its own progress and its own outcome.
   `UploadOutcomeUncertain`, with `transient: false`. The file may or may not be
   there, and neither the API nor the browser retries: the queue shows "Outcome
   unknown", and you list the directory before uploading it again. Cancelling an
-  upload in flight is reported the same way.
+  upload in flight is reported the same way, and so is a 500 `InternalError`, a
+  failure the API did not foresee that may have come after the write.
 - **Audit.** Each upload is one `files.upload` row in the activity history
   (#1954). The row records the target, the file's path, size, sha256, and
   whether it was a create or an overwrite. It never records the file's bytes. An
@@ -314,8 +317,9 @@ watching the queue:
   after a failure or a Ctrl-C too - reporting each file that failed, was
   cancelled, is unknown or was invalid. Each outcome is read as the browser
   reads it: a refusal (409, 413, 422, 404) or a failure the server names as
-  certain wrote nothing; `UploadOutcomeUncertain`, a 504, an answer that is not
-  JSON, a lost connection or a Ctrl-C in flight is `unknown`.
+  certain wrote nothing; `UploadOutcomeUncertain`, a 504, an unforeseen 500 (it
+  may have come after the write), an answer that is not JSON, a lost connection
+  or a Ctrl-C in flight is `unknown`.
 - **Credentials.** The write token from `UQF_FRONTEND_WRITE_TOKEN`, as
   `Authorization: Bearer`. Every request carries its own `X-UQF-Request-Id` and
   the run's one `X-UQF-Session-Id`, and `x-uqf-user` names `--claimed-user`
@@ -821,14 +825,16 @@ requests can evict the audit of an authorised action (#2019).
 
 **Nothing is lost without a number.** What a level's row cap evicts (`row_cap`),
 what ages out (`retention`), what the browser's debug rate limit sampled away
-(`sampled`) and what overflowed its queue while the API was unreachable
-(`queue_overflow`) are counted by level in `activity_drops`, shown on
-`GET /activity` and the Activity view, and stated at the head of a text export.
-A batch of browser events is one transaction, and the file runs in WAL mode with
-`synchronous=NORMAL`: a power cut can lose the last writes, never the file.
-`test_activity_levels.py` holds a history written at click rate to its cap:
-10000 clicks against a cap of 2000 leave 2000 rows, the file stops growing after
-the first prune, and a batch of 100 costs about a millisecond.
+(`sampled`), what overflowed its queue while the API was unreachable
+(`queue_overflow`) and what was in a batch the server refused with a 422
+(`refused` - sending it again would only be refused again) are counted by level
+in `activity_drops`, shown on `GET /activity` and the Activity view, and stated
+at the head of a text export. A batch of browser events is one transaction, and
+the file runs in WAL mode with `synchronous=NORMAL`: a power cut can lose the
+last writes, never the file. `test_activity_levels.py` holds a history written
+at click rate to its cap: 10000 clicks against a cap of 2000 leave 2000 rows,
+the file stops growing after the first prune, and a batch of 100 costs about a
+millisecond.
 
 **When persistence fails.** A configured file that cannot be opened stops the
 API at startup. After that, a failed write never blocks the action it audits:

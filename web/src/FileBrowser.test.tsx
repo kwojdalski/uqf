@@ -190,7 +190,7 @@ it("points at the write token when the API asks for it", async () => {
   mockApi(true, () => failed(401, "control actions need the write token"));
   const panel = await openBrowser();
   expect(await within(panel).findByRole("alert")).toHaveTextContent(
-    "Enter the write token in the Control view",
+    "Enter the write token in the Services view",
   );
 });
 

@@ -158,3 +158,10 @@ class CatalogResponse(BaseModel):
 
     tables: list[TableInfo]
     operators: list[str]
+    max_rows: int = Field(
+        description=(
+            "the most rows a query returns, whatever its `limit` asks "
+            "(UQF_FRONTEND_MAX_ROWS) - served so a form bounds its row limit "
+            "by the server's cap rather than a copy of it"
+        )
+    )
