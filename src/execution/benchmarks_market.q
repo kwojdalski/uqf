@@ -47,7 +47,7 @@
     .qf.exec.bench_finish[`mid_at_trade;t;found`mid]};
 
 / The session VWAP: the size-weighted average price of every public trade of the instrument in the session the trade
-/ sits in (.qf.exec.vwap, so a trade without a price or a size drops out of both sums). A session is the calendar day,
+/ sits in (.qf.exec.vwap over the prints with a price and a positive size, the rule of every VWAP here). A session is the calendar day,
 / or the trading day that rolls at session_start. A hindsight benchmark - the whole session, before and after the trade
 / - unless causal, which reads only the trades before it (the VWAP so far).
 / @param t the trades judged
@@ -146,15 +146,19 @@
     .qf.exec.bench_finish[`fixing;t;found]};
 
 / The first value of a reference table at or after each target instant, per instrument, when it comes within late_limit
-/ of the target - an opening price is the first print of the session, and a print an hour late is not the open.
+/ of the open of the session it falls in - an opening price is the first print of a session, and a print an hour late
+/ is not the open. The session is the first print's own, not the target's: a session with no print at all (a weekend
+/ for a currency) is passed over to the next one that traded, where reading the target's session made every Friday's
+/ next open null (#3200).
 / @param t the trades, holding sym
 / @param refs the reference rows: time, sym and the value column
 / @param value_col the column to read
 / @param targets the instant to read from, one per trade
-/ @param late_limit how late the first row may be
+/ @param start the time of day a session starts at
+/ @param late_limit how late after its session's open the first row may be
 / @return a float vector aligned to t, null where there is none in time
 / @private
-.qf.exec.bench_first_after:{[t;refs;value_col;targets;late_limit]
+.qf.exec.bench_first_after:{[t;refs;value_col;targets;start;late_limit]
     out:(count t)#0n;
     if[(0=count t) or 0=count refs; :out];
     refs:refs where (not null refs`time) and not null refs value_col;
@@ -171,14 +175,16 @@
             target:targets qi;
             first_at:(tt bin target-1)+1;
             idx:first_at&(count tt)-1;
-            late:(tt idx)-target;
+            late:(tt idx)-.qf.exec.bench_session_open[.qf.exec.bench_session[tt idx;start];start];
             ok:((first_at<count tt) and not null target) and late<=late_limit;
             out[qi]:?[ok;vv idx;0n]];
         i+:1];
     out};
 
-/ The next open: the first price of the session AFTER the one the trade sits in - the first mid (source mid) or trade
-/ (source trade) at or after the next session's start, if it comes within open_within of it. A hindsight benchmark.
+/ The next open: the first price of the next session AFTER the one the trade sits in that traded - the first mid (source
+/ mid) or trade (source trade) at or after the next session's start, if it comes within open_within of the open of the
+/ session it falls in. A session with no data (a weekend) is passed over, so a Friday's next open is Monday's. A
+/ hindsight benchmark.
 / @param t the trades judged
 / @param m the market: needs book (time sym mid) for source mid, trades (time sym price) for source trade
 / @param p session_start (the time of day a session starts at, default 0D); source (trade or mid, default trade); open_within (how late the first price may be and still be the open, default 5 minutes)
@@ -192,8 +198,8 @@
     late_limit:.qf.util.param_span[`bench;`next_open;q;`open_within];
     opens:.qf.exec.bench_session_open[1+.qf.exec.bench_session[t`time;start];start];
     found:$[source=`mid;
-        .qf.exec.bench_first_after[t;.qf.exec.bench_input[m;`book];`mid;opens;late_limit];
-        .qf.exec.bench_first_after[t;.qf.exec.bench_input[m;`trades];`price;opens;late_limit]];
+        .qf.exec.bench_first_after[t;.qf.exec.bench_input[m;`book];`mid;opens;start;late_limit];
+        .qf.exec.bench_first_after[t;.qf.exec.bench_input[m;`trades];`price;opens;start;late_limit]];
     .qf.exec.bench_finish[`next_open;t;found]};
 
 \d .

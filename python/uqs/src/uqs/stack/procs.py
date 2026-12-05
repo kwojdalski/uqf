@@ -282,13 +282,7 @@ def _checked_overrides(paths: UqsPaths) -> dict[str, dict[str, str]]:
 
 
 def _write_overrides(paths: UqsPaths, overrides: dict[str, dict[str, str]]) -> None:
-    paths.orchestrator_dir.mkdir(parents=True, exist_ok=True)
-    with paths.overrides_path.open("w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=["procname", "field", "value"], lineterminator="\n")
-        writer.writeheader()
-        for procname, fields in overrides.items():
-            for field, value in fields.items():
-                writer.writerow({"procname": procname, "field": field, "value": value})
+    override_files.write_file(paths.overrides_path, overrides)
 
 
 def list_process_names(paths: UqsPaths) -> list[str]:
@@ -392,8 +386,9 @@ def set_process_config(
     )
     if dry_run:
         return
-    overrides = override_files.read_file(paths.overrides_path)
-    key = override_files.row_key(_read_overrides(paths), procname)
-    overrides.setdefault(key, {})[field] = value
-    _write_overrides(paths, overrides)
+    with override_files.locked(paths.overrides_path.parent):
+        overrides = override_files.read_file(paths.overrides_path)
+        key = override_files.row_key(_read_overrides(paths), procname)
+        overrides.setdefault(key, {})[field] = value
+        _write_overrides(paths, overrides)
     log.info("set {}.{} = {}", procname, field, value)

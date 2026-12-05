@@ -460,7 +460,10 @@
     ([] vwap:vwap; peers:peers)};
 
 / The VWAP of every tape trade of a key, read for each query of that key: the whole group, before and after the
-/ query alike (a benchmark of the period the trade sits in). Null for a key with no usable trade.
+/ query alike (a benchmark of the period the trade sits in). Null for a key with no usable trade. A usable trade is
+/ the one rule bench_peer_vwap reads (the causal VWAPs): a price and a positive size. A zero or negative size (a
+/ correction print) used to count here and not there, so the hindsight session VWAP of a tape with a -1e6 print fell
+/ outside every price on it (#3200).
 / @param tape_key the key of each tape trade
 / @param tape a table with price and size
 / @param q_key the key of each query
@@ -468,7 +471,10 @@
 / @private
 .qf.exec.bench_group_vwap:{[tape_key;tape;q_key]
     if[(0=count q_key) or 0=count tape; :(count q_key)#0n];
-    grouped:0!select group_vwap:.qf.exec.vwap[price;size] by group_key:tape_key from ([] tape_key:tape_key; price:`float$tape`price; size:`float$tape`size);
+    price:`float$tape`price;
+    size:`float$tape`size;
+    usable:where (not null price) and (not null size) and size>0f;
+    grouped:0!select group_vwap:.qf.exec.vwap[price;size] by group_key:tape_key from ([] tape_key:tape_key usable; price:price usable; size:size usable);
     .qf.exec.bench_lookup[grouped`group_key;grouped`group_vwap;q_key]};
 
 / The session (a date) each instant falls in, when a session starts at a time of day. A session is labelled by the

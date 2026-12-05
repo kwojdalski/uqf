@@ -120,6 +120,8 @@ docs/reference/q-api/
 # Host process settings (and bundle-installed rows), never repository defaults.
 /python/uqs/process_overrides.csv
 /python/uqs/bundle_overrides.csv
+# The lock a change to either takes turns on (uqs.stack.overrides.locked, #3173).
+/python/uqs/.process_overrides.lock
 
 # The python-tests hook's two records (scripts/dev/python_tests_hook.py):
 # pytest-testmon's, of the code each test runs, and python_test_reach.py's, of what
