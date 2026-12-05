@@ -51,7 +51,7 @@ exit 0
 """
 
 
-def _run(q_binary, script: Path, *args: Path) -> subprocess.CompletedProcess[str]:
+def _run(q_binary, script: Path, *args: Path | str) -> subprocess.CompletedProcess[str]:
     q, env = q_binary
     return subprocess.run(
         [q, str(script), *(str(arg) for arg in args)],
@@ -133,6 +133,21 @@ def test_the_dry_run_refuses_what_apply_would_refuse(hdb, renames, casts, said):
         hdb_migrate.migrate(hdb, "trade", DAY, renames, casts)
     assert _snapshot(live) == before
     assert sorted(p.name for p in hdb.hdb_dir.iterdir()) == ["2026.01.01", "sym"]
+
+
+def test_the_documented_eight_argument_form_stages_as_a_migrate(hdb, q_binary, tmp_path):
+    """OPSSCR-4: the mode is an optional ninth argument, so the eight the
+    header documents stage a migrate rather than refusing an unknown mode."""
+    schema = tmp_path / "database.q"
+    schema.write_text(SCHEMA)
+    stage = tmp_path / "stage"
+    script = ROOT / "scripts" / hdb_migrate.STAGE_SCRIPT
+    args = (hdb.hdb_dir, schema, "2026.01.01", "trade", stage, "px", "price", "price")
+    result = _run(q_binary, script, *args)
+    assert "unknown mode" not in result.stderr
+    assert any(line.startswith("STAGED|2|") for line in result.stdout.splitlines()), (
+        result.stdout + result.stderr
+    )
 
 
 def test_an_hdb_named_by_hdb_is_the_one_migrated_and_locked(hdb, tmp_path):

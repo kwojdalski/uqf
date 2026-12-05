@@ -29,6 +29,9 @@ export interface Column {
 export interface Catalog {
   tables: { name: string; description: string; columns: Column[] }[];
   operators: string[];
+  /** The most rows a query returns, whatever its limit asks
+   *  (UQF_FRONTEND_MAX_ROWS): what the Desk bounds its row limit by. */
+  max_rows: number;
 }
 export interface CoverageRequest {
   dataset: string;
@@ -166,11 +169,49 @@ export function qTimespan(value: string): number | undefined {
   const total = ns * 1_000_000_000n + BigInt((fraction ?? "").padEnd(9, "0"));
   return Number(sign ? -total : total);
 }
-export function validateTime(value: string) {
+/** An aware instant as the server's instants.py reads one: an ISO-8601 date
+ *  and time, a fraction of up to nine digits, and an offset - `Z` (upper
+ *  case: Python's fromisoformat refuses `z`), or ±HH, ±HHMM or ±HH:MM. */
+const AWARE =
+  /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:[.,](\d{1,9}))?(Z|[+-]\d{2}(?::?\d{2})?)$/;
+/** `value` as nanoseconds since 1970, exactly, or null for what the server
+ *  would refuse - including a day its month does not have (2026-02-30),
+ *  which Date.parse rolls into the next month (#3186). Exact: the server
+ *  takes nine fractional digits (#1371), and Date.parse stops at the
+ *  millisecond, so two bounds within one would read as an empty range. */
+function instant(value: string): bigint | null {
+  const parts = AWARE.exec(value);
+  if (!parts) return null;
+  const [, y, mo, d, h, mi, s, fraction, zone] = parts;
+  const [year, month, day] = [Number(y), Number(mo), Number(d)];
+  const [hours, minutes, seconds] = [Number(h), Number(mi), Number(s)];
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
   if (
-    !/T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ||
-    !Number.isFinite(Date.parse(value))
+    year < 1 ||
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day ||
+    hours > 23 ||
+    minutes > 59 ||
+    seconds > 59
   )
+    return null;
+  let offset = 0;
+  if (zone !== "Z") {
+    const digits = zone.slice(1).replace(":", "");
+    const [oh, om] = [Number(digits.slice(0, 2)), Number(digits.slice(2) || 0)];
+    if (oh > 23 || om > 59) return null;
+    offset = (zone.startsWith("-") ? -1 : 1) * (oh * 60 + om) * 60;
+  }
+  const whole =
+    date.getTime() / 1000 + hours * 3600 + minutes * 60 + seconds - offset;
+  return (
+    BigInt(whole) * 1_000_000_000n + BigInt((fraction ?? "").padEnd(9, "0"))
+  );
+}
+export function validateTime(value: string) {
+  if (instant(value) === null)
     throw new Error(
       "Use an ISO timestamp with a timezone, e.g. 2026-09-16T00:00:00Z.",
     );
@@ -180,15 +221,6 @@ export function validateRange(value: CoverageRequest) {
     throw new Error("Dataset and source version are required.");
   validateTime(value.range_from);
   validateTime(value.range_to);
-  if (instant(value.range_from) >= instant(value.range_to))
+  if (instant(value.range_from)! >= instant(value.range_to)!)
     throw new Error("Range end must be after range start.");
-}
-/** An ISO instant as nanoseconds since 1970, exact: the server takes nine
- *  fractional digits (#1371), and Date.parse stops at the millisecond, so
- *  two bounds within one would read as an empty range. */
-function instant(value: string): bigint {
-  const parts = /^(.*?\d{2}:\d{2}:\d{2})(?:[.,](\d+))?(.*)$/.exec(value);
-  const [, head, fraction, zone] = parts ?? [, value, "", ""];
-  const fine = BigInt((fraction ?? "").padEnd(9, "0").slice(0, 9));
-  return BigInt(Date.parse(head + zone)) * 1_000_000n + fine;
 }

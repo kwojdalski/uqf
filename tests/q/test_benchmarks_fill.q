@@ -82,9 +82,9 @@
     / the impact is the square root of the share: four times the size, twice the impact feature: 0.3 + 0.9090909 + 8
     big:update size:4e6 from fill_rows;
     .qt.support.assertApprox[.qf.exec.bench_pretrade_cost[big;book;p];enlist 9.209090909;1e-8;"the root of the share, not the share"];
-    / the volume read off the tape: 1e8 of the session's public volume, the same estimate
-    tape:enlist[`trades]!enlist ([] time:.qt.qf.exec.benchmarks.at 1 2; sym:2#`EURUSD; size:4e7 6e7);
-    .qt.support.assertApprox[.qf.exec.bench_pretrade_cost[fill_rows;book,tape;params,enlist[`sigma]!enlist 0.004];enlist 5.209090909;1e-8;"the session's tape volume"];
+    / the volume read off the tape: 1e8 the session printed before the placement (second 0), the same estimate
+    tape:enlist[`trades]!enlist ([] time:.qt.qf.exec.benchmarks.at -2 -1; sym:2#`EURUSD; size:4e7 6e7);
+    .qt.support.assertApprox[.qf.exec.bench_pretrade_cost[fill_rows;book,tape;params,enlist[`sigma]!enlist 0.004];enlist 5.209090909;1e-8;"the session's tape volume before the placement"];
     / a side does not change a cost estimate; a sigma per fill does
     sell:update side:-1 from fill_rows;
     .qt.support.assertApprox[.qf.exec.bench_pretrade_cost[sell;book;p];enlist 5.209090909;1e-8;"the estimate is the same for a seller"];
@@ -187,3 +187,24 @@
     .qunit.assertThrows[{[h] .qf.exec.bench_pretrade_cost_fit[h 0;enlist[`book]!enlist `time`sym xcols (`time`sym#(h 1)`book);h 2]};h;"bench_pretrade_cost_fit: m.book is missing required column(s)*";"a book lacking columns"];
     / the estimate keeps its own name
     .qunit.assertThrows[{[h] .qf.exec.bench_pretrade_cost[h 0;h 1;`sigma`params!(0.004;`a`b!1 2)]};h;"bench_pretrade_cost: param params lacks*";"bench_pretrade_cost"]};
+
+.qt.qf.exec.benchmarks_fill.test_the_estimate_and_its_fit_read_only_the_volume_printed_before_the_placement:{[t]
+    / #3200: the pre-trade estimate read the WHOLE session's volume, so a print five hours after the fill changed it.
+    / Placed at second 0: the tape before it is 1e8 (two prints at -60 and -1), so 1e6 of 1e8 is 4 bps, 5.2090909 in all;
+    / a print at the placement itself and one 5h after the fill are not known at the placement and change nothing.
+    book:enlist[`book]!enlist ([] time:enlist .qt.qf.exec.benchmarks.at 0; sym:enlist `EURUSD; mid:enlist 1.1; bid:enlist 1.0999; ask:enlist 1.1001);
+    fill_rows:.qt.qf.exec.benchmarks_fill.one`passive;
+    p:`params`sigma!(`intercept`spread`impact!0.3 0.5 1f;0.004);
+    before:([] time:.qt.qf.exec.benchmarks.at -60 -1; sym:2#`EURUSD; size:5e7 5e7);
+    later:before,([] time:.qt.qf.exec.benchmarks.at 0 18000; sym:2#`EURUSD; size:1e8 1e10);
+    .qt.support.assertApprox[.qf.exec.bench_pretrade_cost[fill_rows;book,enlist[`trades]!enlist before;p];enlist 5.209090909;1e-8;"the volume before the placement"];
+    .qt.support.assertApprox[.qf.exec.bench_pretrade_cost[fill_rows;book,enlist[`trades]!enlist later;p];enlist 5.209090909;1e-8;"prints at and after the placement are not known then"];
+    / the fit reads the same features: its impact feature is the same with or without the later prints
+    q:.qf.exec.bench_params[`pretrade_cost;fill_rows;book;p];
+    f_before:.qf.exec.bench_cost_features[`pretrade_cost_fit;fill_rows;book,enlist[`trades]!enlist before;q];
+    f_later:.qf.exec.bench_cost_features[`pretrade_cost_fit;fill_rows;book,enlist[`trades]!enlist later;q];
+    .qunit.assertEquals[f_later`impact_bps;f_before`impact_bps;"the fit's impact feature is pre-trade too"];
+    / nothing printed before the placement in its session: no volume, so no estimate
+    .qunit.assertTrue[null first .qf.exec.bench_pretrade_cost[fill_rows;book,enlist[`trades]!enlist ([] time:.qt.qf.exec.benchmarks.at 1 2; sym:2#`EURUSD; size:4e7 6e7);p];"only later prints: no volume known"];
+    / the session is the placement's: yesterday's prints are not today's volume
+    .qunit.assertTrue[null first .qf.exec.bench_pretrade_cost[fill_rows;book,enlist[`trades]!enlist ([] time:enlist (.qt.qf.exec.benchmarks.at 0)-1D; sym:enlist `EURUSD; size:enlist 1e8);p];"a print of the session before"]};

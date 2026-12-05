@@ -27,7 +27,7 @@ names:{[s] $[s~(),"-";`symbol$();`$"," vs s]};
 old_names:names args 5;
 new_names:names args 6;
 cast_names:names args 7;
-mode:$[8>count args;"migrate";args 8];
+mode:$[9>count args;"migrate";args 8];
 if[not mode in ("migrate";"check";"reset-check";"reset"); -2 "hdb_stage_migration: unknown mode ",mode; exit 2];
 
 fail:{[msg] -2 "hdb_stage_migration: ",msg; exit 1};

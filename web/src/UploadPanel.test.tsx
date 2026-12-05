@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { sessionId } from "./activity";
 import { ApiError, writeToken } from "./api/client";
 import type { ConfigPushReport, PushOps } from "./api/config_push";
 import {
@@ -544,6 +545,45 @@ it("treats a refusal as certain and a 504, a lost answer or a timeout as uncerta
     expect(failure).toBeInstanceOf(UploadFailed);
     expect((failure as UploadFailed).uncertain).toBe(uncertain);
   }
+});
+
+it("treats an unforeseen 500 as uncertain: it may have come after the write (#3186)", async () => {
+  // the server's audit records such an upload `unknown`; the browser must
+  // not tell the operator nothing was written
+  stubXhr(
+    500,
+    JSON.stringify({
+      error: "InternalError",
+      detail: "internal error",
+      transient: false,
+    }),
+  );
+  const failure = await uploadRemoteFile(
+    "prod-a",
+    "shared/config/x",
+    file("x"),
+    false,
+    () => {},
+    new AbortController().signal,
+    PUSH,
+  ).catch((error: unknown) => error);
+  expect(failure).toBeInstanceOf(UploadFailed);
+  expect((failure as UploadFailed).uncertain).toBe(true);
+});
+
+it("carries this tab's session id and a request id, so the activity history finds the upload (#3186)", async () => {
+  const sent = stubXhr(200, JSON.stringify(answer("shared/config/x")));
+  await uploadRemoteFile(
+    "prod-a",
+    "shared/config/x",
+    file("x"),
+    false,
+    () => {},
+    new AbortController().signal,
+    PUSH,
+  );
+  expect(sent[0].headers["X-UQF-Session-Id"]).toBe(sessionId());
+  expect(sent[0].headers["X-UQF-Request-Id"]).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
 });
 
 it("shows a validation refusal's reason, not just its status (#2106)", async () => {

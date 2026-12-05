@@ -110,7 +110,8 @@ stamp_sample_pairs:4096
 / only by sort_order.q and fill.q, never by the examples run, so python/uqs/tests/test_data_check_crypto_book_order.py holds it.
 stamp_order:{[sym;venue;st]
     n:count sym;
-    ix:$[n<=stamp_full_rows+1; til 0|n-1; asc stamp_sample_pairs?n-1];
+    / dealt, not drawn: drawing with replacement judged some pairs twice and fewer than stamp_sample_pairs in all (GH2-2)
+    ix:$[n<=stamp_full_rows+1; til 0|n-1; asc neg[stamp_sample_pairs]?n-1];
     if[0=count ix; :`rows`pairs`checked`null_pairs`backwards!(n;0;0;0;0)];
     same:((sym ix)=sym ix+1)&(venue ix)=venue ix+1;
     a:st ix;
@@ -155,6 +156,20 @@ derived_side:{[dir;px_col;sz_col]
     starts:top_chunk*til ceiling n%top_chunk;
     "f"$raze {[px;sz;n;s] i:s+til top_chunk&n-s; top_side'[px i;sz i]}[px;sz;n] each starts}
 
+/ The segments of a segmented HDB (par.txt) that hold a table's partition for a date, other than the one .Q.par names.
+/ q maps a partition from whichever segment holds it, but the staged rewrite (io_hdb's swap) writes only where .Q.par
+/ puts it (GH2-1). A relative segment is read against the root, as q reads it.
+/ @param root the HDB root, a file symbol
+/ @param dt the partition's date
+/ @param table_name the table
+/ @return the table directories found, as file symbols; empty for an HDB with no par.txt
+segment_copies:{[root;dt;table_name]
+    pt:` sv root,`par.txt;
+    if[()~key pt; :`$()];
+    segs:{[root;s] hsym `$$["/"=first s; s; (1_string root),"/",s]}[root] each l where 0<count each l:read0 pt;
+    dirs:{[dt;t;s] ` sv s,(`$string dt),t}[dt;table_name] each segs;
+    (dirs where {not ()~key ` sv x,`.d} each dirs) except .Q.par[root;dt;table_name]}
+
 / Bring one partition of a table to its declared order, attributes and row numbers, swapped in
 / whole. Needs src/etl loaded (load_etl): the staging area and the swap are io_hdb's own, so a
 / kill is recovered by the same sweep. A partition already as declared is left alone.
@@ -165,7 +180,12 @@ derived_side:{[dir;px_col;sz_col]
 / @return 1b when it rewrote the partition, 0b when it was already as declared
 sort_partition:{[root;dt;table_name;rule]
     dir:.Q.par[root;dt;table_name];
-    if[()~key ` sv dir,`.d; :0b];
+    if[()~key ` sv dir,`.d;
+        if[count elsewhere:segment_copies[root;dt;table_name];
+            / the paths last: KDB-X cuts an error at 254 characters
+            '"sort: ",string[table_name]," ",string[dt]," is not where .Q.par puts it, and the staged rewrite swaps in only there - move ",
+             (", " sv 1_'string elsewhere)," to ",1_string dir];
+        :0b];
     / enumerated columns are read against the HDB's own sym file
     `sym set get ` sv root,`sym;
     why:unsorted_reason[dir;table_name;rule];

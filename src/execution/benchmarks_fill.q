@@ -10,7 +10,8 @@
 /   cost = intercept + spread * spread_bps + impact * 10000 * sigma * sqrt(size / volume)
 / .
 / spread_bps is the quoted spread at placement in bps of the mid, and the last term is the square-root impact of the
-/ fill's share of the period's volume. The three coefficients are not chosen: bench_pretrade_cost_fit estimates them by
+/ fill's share of the period's volume - the volume its session had printed before the placement, unless the caller
+/ gives one, so the estimate reads nothing a trader placing the order could not have known. The three coefficients are not chosen: bench_pretrade_cost_fit estimates them by
 / ordinary least squares on our own history of fills (each one's realised cost against the same arrival mid), and
 / bench_pretrade_cost takes them as p`params and REFUSES to run without them. A model fitted on someone else's fills,
 / or never, is not our cost; a default can never stand in for a fit (the volatility library's fitted models, #3064,
@@ -45,7 +46,7 @@
 / cost is measured against. The one place a feature is computed, for the fit and for the estimate alike.
 / @param name the benchmark, for the message
 / @param t the fills: needs placed_time, size
-/ @param m the market: needs book (time sym mid bid ask), trades (time sym size) when volume is not given
+/ @param m the market: needs book (time sym mid bid ask), trades (time sym size) when volume is not given (read before each placement)
 / @param q the merged params: sigma, volume, session_start, lag, max_age
 / @return a table spread_bps, impact_bps, mid aligned to t; null where a fill's inputs are absent
 / @throws error when sigma is null or not positive, or a volume vector is not one per trade, or for a bad lag or max_age
@@ -54,8 +55,10 @@
     .qf.exec.bench_book_params[name;q];
     n:count t;
     sigma:.qf.exec.bench_per_trade[name;q;`sigma;n];
-    volume:.qf.exec.bench_period_volume[name;t;m;q];
-    found:.qf.exec.bench_asof[t;.qf.exec.bench_input[m;`book];enlist `sym;(.qf.exec.bench_column[t;`placed_time;0Np])-q`lag;`mid`bid`ask;q`max_age];
+    placed:.qf.exec.bench_column[t;`placed_time;0Np];
+    / the session's volume printed BEFORE the placement: the estimate is pre-trade, so a print after it is unknown (#3200)
+    volume:.qf.exec.bench_period_volume[name;t;m;q;placed];
+    found:.qf.exec.bench_asof[t;.qf.exec.bench_input[m;`book];enlist `sym;placed-q`lag;`mid`bid`ask;q`max_age];
     quoted:(found`ask)-found`bid;
     spread_bps:?[(quoted>0f) and (found`mid)>0f;10000f*quoted%found`mid;0n];
     share:(`float$t`size)%volume;
@@ -91,7 +94,7 @@
 / independently (a constant spread, say) cannot be fitted and is refused.
 / @param t the history of fills, level fill: the trade vocabulary with placed_time
 / @param m the market: book (time sym mid bid ask), and trades when volume is not given
-/ @param p sigma (the volatility over the horizon the cost is read at, a fraction; an atom or one per fill; required); volume (an atom or one per fill; default the session's tape volume); session_start; lag; max_age; a `params` key is ignored
+/ @param p sigma (the volatility over the horizon the cost is read at, a fraction; an atom or one per fill; required); volume (an atom or one per fill; default the session's tape volume printed before the placement); session_start; lag; max_age; a `params` key is ignored
 / @return a dictionary intercept, spread, impact (the coefficients), nobs (fills used), rmse and r2 (of the fit) - pass it as p`params of bench_pretrade_cost
 / @throws error when sigma is missing, there are too few usable fills, or the features are collinear
 / @eg .qf.exec.bench_pretrade_cost_fit[([] time:enlist 2026.09.17D10:00:05.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1; size:enlist 1e6; side:enlist 1; level:enlist `fill; placed_time:enlist 2026.09.17D10:00:00.000000000);::;enlist[`sigma]!enlist 0.004]  -> throws
@@ -127,7 +130,7 @@
 / benchmark refuses by name. Null for a fill with no placement time, no fresh book at it, or no volume.
 / @param t the fills judged, level fill: the trade vocabulary with placed_time
 / @param m the market: needs book (time sym mid bid ask), trades (time sym size) when volume is not given
-/ @param p params (required: the bench_pretrade_cost_fit dictionary); sigma (required, a fraction; an atom or one per fill); volume (default the session's tape volume); session_start; lag (read the book this long before the placement); max_age
+/ @param p params (required: the bench_pretrade_cost_fit dictionary); sigma (required, a fraction; an atom or one per fill); volume (default the session's tape volume printed before the placement); session_start; lag (read the book this long before the placement); max_age
 / @return the expected cost in bps per fill
 / @throws error when params is missing, incomplete or not finite, sigma is null or not positive, or for a bad t, m or param
 / @eg .qf.exec.bench_pretrade_cost[([] time:enlist 2026.09.17D10:00:05.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1; size:enlist 1e6; side:enlist 1; level:enlist `fill; placed_time:enlist 2026.09.17D10:00:00.000000000);enlist[`book]!enlist ([] time:enlist 2026.09.17D10:00:00.000000000; sym:enlist `EURUSD; mid:enlist 1.1; bid:enlist 1.0999; ask:enlist 1.1001);`params`sigma`volume!(`intercept`spread`impact!0.3 0.5 1.0;0.004;1e8)]  -> ,5.209091

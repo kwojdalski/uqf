@@ -281,6 +281,15 @@
     .qunit.assertEquals[count .qtorq.compress.files root;16;"count .qtorq.compress.files root is 16"];
     ::}
 
+/ GH2-5: a par.txt naming its segments relatively is read against the root, as q reads it, not against the
+/ directory the process runs in - where the report found no file at all.
+.qt.qtorq.compress.test_files_reads_relative_segments_against_the_root:{[t]
+    root:`$":",first system"mktemp -d";
+    (` sv root,`par.txt) 0: ("s0";"s1");
+    (` sv root,`s1`2026.01.01`t`) set .Q.en[root] ([] sym:`a`b; px:1 2f);
+    (` sv root,`s0`2026.01.02`t`) set .Q.en[root] ([] sym:`a`b; px:1 2f);
+    .qunit.assertEquals[count .qtorq.compress.files root;4;"sym and px in each of the two segments"]};
+
 .qt.qtorq.compress.test_report_lists_the_largest_uncompressed_partitions_first:{[t]
     root:.qt.qtorq.compress.report_hdb[];
     big:(.qtorq.compress.report[root;.qt.qtorq.compress.sort_rows[];2])`largest_uncompressed;

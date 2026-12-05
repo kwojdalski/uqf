@@ -33,9 +33,9 @@ BrowserKind = Literal[
 SessionLevel = Literal["off", "actions", "interactions", "debug"]
 #: What an event is recorded under.
 ActivityLevel = Literal["actions", "interactions", "debug"]
-ActivityDropReason = Literal["sampled", "queue_overflow", "row_cap", "retention"]
+ActivityDropReason = Literal["sampled", "queue_overflow", "refused", "row_cap", "retention"]
 #: The reasons the browser reports; the others are the server's own.
-BrowserDropReason = Literal["sampled", "queue_overflow"]
+BrowserDropReason = Literal["sampled", "queue_overflow", "refused"]
 ActivityExportFormat = Literal["jsonl", "csv", "text"]
 ActivityOutcome = Literal["pending", "succeeded", "failed", "refused", "accepted", "unknown"]
 ActivityTrigger = Literal["pointer", "keyboard", "programmatic", "unknown"]

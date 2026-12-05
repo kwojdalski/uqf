@@ -176,3 +176,23 @@
     .qunit.assertEquals[(reg`arrival_mid)`kind;`price;"a reference price is a price"];
     .qunit.assertEquals[(reg`is_total)`unit;`bps;"a shortfall is a cost in bps"];
     .qunit.assertEquals[(reg`pov_price)`defaults;enlist[`rate]!enlist 0n;"the participation rate is the caller's"]};
+
+.qt.qf.exec.benchmarks_parent.test_a_parent_with_a_null_start_or_end_is_null_not_the_whole_tape_and_not_refused:{[t]
+    / #3200: a null start_time is the smallest time, so the interval benchmarks read the whole tape (2.74, not null), and
+    / a null end_time was refused as a start after its end. The parent rule: a parent whose time is null is null.
+    rows:([] time:enlist 2026.09.17D10:00:30.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1002; size:enlist 1e6; side:enlist 1; level:enlist `parent; parent_id:enlist `p1);
+    tape:([] time:2026.09.17D10:00:10.000000000 2026.09.17D10:00:20.000000000 2026.09.17D10:05:00.000000000; sym:3#`EURUSD; price:1.1 1.2 9f; size:1e6 3e6 1e6);
+    book:([] time:2026.09.17D10:00:00.000000000 2026.09.17D10:00:40.000000000; sym:2#`EURUSD; mid:1.1 1.2);
+    no_start:([] parent_id:enlist `p1; side:enlist 1; start_time:enlist 0Np; end_time:enlist 2026.09.17D11:00:00.000000000; total_qty:enlist 1e6);
+    no_end:update start_time:2026.09.17D10:00:00.000000000, end_time:0Np from no_start;
+    rate:enlist[`rate]!enlist 0.25;
+    {[rows;tape;book;rate;par;what]
+        m:`trades`book`parents!(tape;book;par);
+        .qunit.assertTrue[null first .qf.exec.bench_interval_vwap[rows;m;::];"interval_vwap: ",what];
+        .qunit.assertTrue[null first .qf.exec.bench_interval_median[rows;m;::];"interval_median: ",what];
+        .qunit.assertTrue[null first .qf.exec.bench_pov_price[rows;m;rate];"pov_price: ",what];
+        .qunit.assertTrue[null first .qf.exec.bench_interval_twap[rows;m;::];"interval_twap: ",what]
+        }[rows;tape;book;rate]'[(no_start;no_end);("a null start";"a null end")];
+    / a start after its end is still refused
+    late:update start_time:2026.09.17D10:02:00.000000000, end_time:2026.09.17D10:01:00.000000000 from no_start;
+    .qunit.assertThrows[{[a] .qf.exec.bench_interval_vwap[a 0;`trades`parents!(a 1;a 2);::]};(rows;tape;late);"bench_interval_vwap: m.parents has 1 parent(s) whose start_time is after its end_time";"an inverted window"]};

@@ -102,8 +102,13 @@
     / 30s trades, 1 minute bars: bar 1 prices 100 101 sizes 5 5: |ln 1.01| / 10; bar 2 prices 101 100 sizes 4 6: |ln(100/101)| / 10; mean = ln(1.01)/10
     w:([] time:2026.09.17D10:00:00.000000000+30000000000*til 4;price:100 101 101 100f;size:5 5 4 6f);
     .qt.support.assertApprox[enlist .qf.mkt.vol_amihud[w;::];enlist (log 1.01)%10f;1e-12;"two bars of ten"];
-    / a bar with no volume is left out: a 5s bar of the same trades sees only single-trade bars, zero return: 0
-    .qunit.assertEquals[.qf.mkt.vol_amihud[w;enlist[`step]!enlist 0D00:00:05];0f;"one trade per bar does not move"];
+    / close to close (#3200): 5s bars of the same trades are single-trade bars, and each bar's return runs from the
+    / previous bar's close: ln(101/100)/5, ln(101/101)/4, ln(100/101)/6 - the first bar has no return
+    .qt.support.assertApprox[enlist .qf.mkt.vol_amihud[w;enlist[`step]!enlist 0D00:00:05];enlist ((log 1.01)*(1%5)+1%6)%3;1e-12;"one trade per bar still moves close to close"];
+    / a price stepping 1% a bar on one trade a bar is not perfectly liquid: |ln 1.01| / 1e6 each bar after the first
+    steps:([] time:2026.09.17D10:00:00.000000000+60000000000*til 10;price:100f*1.01 xexp til 10;size:10#1e6);
+    .qt.support.assertApprox[enlist .qf.mkt.vol_amihud[steps;::];enlist (log 1.01)%1e6;1e-15;"one trade a bar, 1% a bar"];
+    .qunit.assertTrue[null .qf.mkt.vol_amihud[1#steps;enlist[`step]!enlist 0D00:00:05];"one bar has no close-to-close return"];
     .qunit.assertTrue[null .qf.mkt.vol_amihud[update size:0f from w;::];"no volume, no illiquidity"];
     .qunit.assertThrows[{[w] .qf.mkt.vol_amihud[w;enlist[`step]!enlist 0D]};w;"vol_amihud: param step must be a positive timespan";"a zero step"]};
 
@@ -131,3 +136,12 @@
     .qunit.assertThrows[{[w] .qf.mkt.vol_microprice_vol[w;enlist[`step]!enlist 0D]};one;"vol_microprice_vol: param step must be a positive timespan";"named after the measure, not vol_grid"];
     trades:.qt.qf.mkt.volatility_micro.rich_tape[];
     .qunit.assertThrows[{[w] .qf.mkt.vol_amihud[w;enlist[`step]!enlist 0D]};1#trades;"vol_amihud: param step must be a positive timespan";"a zero step, one trade (was null)"]};
+
+.qt.qf.mkt.volatility_micro.test_quoted_spread_and_spread_vol_leave_out_a_crossed_book:{[t]
+    / #3200: a crossed book (bid 1.1005 above ask 1.1000) has a negative spread, a bad book, which averaged in pulled
+    / the mean spread negative. The uncrossed row alone: 1e4 * 0.0002 / 1.1002 = 1.817851 bps. A locked book counts, at 0.
+    w:([] time:2026.09.17D10:00:00.000000000+1000000000*til 2; bid_prices:(enlist 1.1001;enlist 1.1005); ask_prices:(enlist 1.1003;enlist 1.1000));
+    .qt.support.assertApprox[enlist .qf.mkt.vol_quoted_spread[w;::];enlist 1e4*0.0002%1.1002;1e-9;"the crossed row is left out"];
+    locked:([] time:2026.09.17D10:00:00.000000000+1000000000*til 2; bid_prices:(enlist 1.1001;enlist 1.1); ask_prices:(enlist 1.1003;enlist 1.1));
+    .qt.support.assertApprox[enlist .qf.mkt.vol_quoted_spread[locked;::];enlist 0.5*1e4*0.0002%1.1002;1e-9;"a locked book is a spread of 0"];
+    .qunit.assertTrue[null .qf.mkt.vol_spread_vol[w;::];"one uncrossed book has no deviation"]};
