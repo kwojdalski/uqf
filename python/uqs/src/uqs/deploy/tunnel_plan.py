@@ -44,7 +44,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from uqs.deploy import control, history, targets, tunnel
+from uqs.deploy import control, history, inspection, targets, tunnel
 from uqs.paths import UqsError
 
 #: The process types a plan forwards: what an operator reads data from.
@@ -121,9 +121,12 @@ def plan(
     local: Mapping[str, int] | None = None,
     offset: int = LOCAL_OFFSET,
     release: str | None = None,
+    inspection_only: bool = False,
 ) -> TunnelPlan:
     """The plan for `selected` (every process of a forwarded proctype when none
-    is named) among `declared`. Pure: refuses with a TunnelPlanError."""
+    is named) among `declared`. Pure: refuses with a TunnelPlanError. On an
+    inspection-only target, where `uqs query --tunnel` is refused, each
+    mapping's query_command is the read that still runs, `uqs schema --tunnel`."""
     local = dict(local or {})
     by_name = {d.process: d for d in declared}
     forwardable = sorted(d.process for d in declared if d.proctype in FORWARDED_PROCTYPES)
@@ -156,6 +159,7 @@ def plan(
             f"--local names {', '.join(stray)}, which the plan does not forward",
         )
     host = history.server_of(ssh)
+    reader = "schema" if inspection_only else "query"
     mappings = []
     for name in names:
         d = by_name[name]
@@ -176,7 +180,7 @@ def plan(
                 local_port=port,
                 production_endpoint=f"{host}:{d.port}",
                 local_endpoint=f"{tunnel.LOOPBACK}:{port}",
-                query_command=shlex.join(["uqs", "query", "--tunnel", target, name]),
+                query_command=shlex.join(["uqs", reader, "--tunnel", target, name]),
             )
         )
     _refuse_shared(mappings)
@@ -230,10 +234,20 @@ def for_target(
     runner: Runner = subprocess.run,
     runtime: str | None = None,
 ) -> TunnelPlan:
-    """The plan for target `name`: its declaration, its release's processes."""
+    """The plan for target `name`: its declaration, the release it runs, and
+    that release's processes."""
     r = control.remote_for(name, root)
+    try:
+        release = control.current_release(r, runner)
+    except UqsError as exc:
+        raise TunnelPlanError("discovery", str(exc)) from None
     return plan(r.name, r.host, r.connect_timeout, discover(r, runtime, runner),
-                selected, local, offset)  # fmt: skip
+                selected, local, offset, release, is_inspection(r.name, root))  # fmt: skip
+
+
+def is_inspection(name: str, root: Path) -> bool:
+    """Whether target `name` is - or is the same server as - one in inspection mode."""
+    return inspection.matching(inspection.declared_targets(root), name=name) is not None
 
 
 def parse_local(pairs: Sequence[str]) -> dict[str, int]:

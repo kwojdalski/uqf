@@ -11,6 +11,14 @@ from uqs.deploy.selection import Selection, smoke_args, verify_args
 from uqs.deploy.stages import Deployment
 
 
+def _torq_home(cfg: Config, dep: Deployment) -> str:
+    """The TorQ deploy.env names: the bundled runtime's, --torq-home, or the
+    copy the release vendors - as server.env_lines decides it."""
+    if dep.torq_runtime is not None:
+        return f"{dep.torq_runtime.homes(cfg.dest)[0]} (bundled)"
+    return cfg.torq_home or "(vendored)"
+
+
 def plan(
     cfg: Config,
     pkg: Artifact,
@@ -49,7 +57,7 @@ def plan(
             else "resolved and run once in preflight"
         ),
         "torq      "
-        + f"TORQHOME={cfg.torq_home or '(vendored)'}, launcher "
+        + f"TORQHOME={_torq_home(cfg, dep)}, launcher "
         + (cfg.torq_launcher or "$TORQHOME/torq.sh"),
         "lock      " + f"mkdir {dep.lock}",
         "transfer  "

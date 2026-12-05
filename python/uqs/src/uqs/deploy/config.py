@@ -58,8 +58,13 @@ _PROFILE = re.compile(r"[a-z][a-z0-9_]*")
 _JOB = re.compile(r"[a-z][a-z0-9_]*")
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 #: What deploy.env sets itself, so --launcher-env may not: TorQ's own core
-#: and generated configuration, q, and uqs's variables.
-_DEPLOY_OWNED = frozenset({"TORQHOME", "TORQAPPHOME", "SETENV", "TORQPROCESSES", "QCMD", "QHOME"})
+#: and generated configuration, q, uqs's variables, and every other name
+#: server.env_lines or kafka.env_lines exports - but TORQDATAHOME, which a
+#: site launcher may point at its own data directory.
+_DEPLOY_OWNED = frozenset({
+    "TORQHOME", "TORQAPPHOME", "SETENV", "TORQPROCESSES", "QCMD", "QHOME",
+    "UV_OFFLINE", "UQF_LIVE_SOURCES_REQUIRED", "UQF_PYTHON_RUNTIME", "UQF_KFK_HOME",
+})  # fmt: skip
 
 
 #: What a report or the verifier's output can fail to parse with, as named
@@ -233,12 +238,6 @@ def _process_fields(value: str) -> tuple[str, ...]:
         raise DeployError("arguments", str(exc)) from None
 
 
-def _required_absolute(name: str, value: str) -> str:
-    path = _absolute(name, value)
-    assert path is not None  # _absolute returns None only for None
-    return path
-
-
 def make_config(
     *,
     artifact: str,
@@ -344,9 +343,10 @@ def make_config(
         accepted = pins.reason("--override accept-converted-release", accept_converted_release)
     except ValueError as exc:
         raise DeployError("arguments", str(exc)) from None
-    path = _required_absolute("--dest", dest)
-    if path == "/":
+    if dest.startswith("/") and not dest.strip("/."):  # `/`, `/.`, `//`: all the root
         raise DeployError("arguments", "--dest must not be /")
+    path = _absolute("--dest", dest)
+    assert path is not None  # _absolute returns None only for None
     return Config(
         ssh=ssh,
         dest=path,
