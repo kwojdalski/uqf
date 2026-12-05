@@ -8,16 +8,18 @@
 / .
 / Two inputs, because an order's story starts before the window that ends it:
 / .
-/   `order_events         the window's reports, [range_from; range_to) on source_time, the venue's clock
-/                         the live job's days are cut on - the primary input, which owns the window
+/   `order_events         the window's reports, [range_from; range_to) on `time`, the plant's stamp: the
+/                         live job ends its day when the plant does, so a report the venue stamped
+/                         before midnight that reached the plant after it is the next day's, there as
+/                         here - the primary input, which owns the window
 /   `order_events_before  the reports of the days before it, so an order that opened earlier is
 /                         known when its fill arrives - a supporting input: context, never cut to the window
 / .
 / The reach is `reach`: an order still working longer than that before the window is not known to
 / the twin, and its later reports are recorded as unknown_order violations.
 / .
-/ The window is on source_time, not the plant's `time` the HDB is partitioned by, so the query reads one
-/ date either side of it.
+/ The window is on the plant's `time`, the column the HDB is partitioned by, so the query reads the
+/ window's dates and no other.
 / .
 / Live: export UQF_SOURCE_CRED_HDB_ORDER_EVENTS=localhost:<hdb1's port> in the shell `uqs job backfill`
 / runs from. Without it, the fixture below is used.
@@ -27,11 +29,11 @@
 .qpipe.source.hdb_order_events.source_name:`hdb_order_events
 
 / What the machine reads, and the coordinates that order two reports sent at the same instant.
-.qpipe.source.hdb_order_events.columns:`source_time`topic`partition`offset`venue`sym`order_id`cl_ord_id`orig_cl_ord_id`parent_id`exec_id`exec_type`ord_status`side`order_qty`price`last_qty`last_px`cum_qty`text
-.qpipe.source.hdb_order_events.types:"psjjssCCCCCssjfffffC"
+.qpipe.source.hdb_order_events.columns:`time`source_time`topic`partition`offset`venue`sym`order_id`cl_ord_id`orig_cl_ord_id`parent_id`exec_id`exec_type`ord_status`side`order_qty`price`last_qty`last_px`cum_qty`text
+.qpipe.source.hdb_order_events.types:"ppsjjssCCCCCssjfffffC"
 
-/ The column the window is taken on.
-.qpipe.source.hdb_order_events.time_column:`source_time
+/ The column the window is taken on: the plant's stamp, which cuts the live job's days.
+.qpipe.source.hdb_order_events.time_column:`time
 
 / A report is one Kafka record: its coordinates, with the broker's time for a partition that restarted, name it.
 .qpipe.source.hdb_order_events.row_key:`topic`partition`offset`exec_id
@@ -47,27 +49,29 @@
 / @eg .qpipe.source.hdb_order_events.reach[]  ->  7D
 .qpipe.source.hdb_order_events.reach:{[] 7D}
 
-/ The window's reports, and the reach's worth before it. The tables are date-partitioned, so the
-/ partition is constrained first, one date either side.
+/ The window's reports, and the reach's worth before it. The tables are date-partitioned on `time`, so the
+/ partition is constrained first.
 / @param h an open handle to the HDB
 / @param range_from inclusive lower bound
 / @param range_to exclusive upper bound
 / @return `order_events`order_events_before!(the window's reports; the reports before it)
 .qpipe.source.hdb_order_events.query:{[h;range_from;range_to]
     f:{[from_ts;to_ts]
-        `source_time xasc select source_time, topic, partition, offset, venue, sym, order_id, cl_ord_id, orig_cl_ord_id, parent_id, exec_id, exec_type, ord_status, side, order_qty, price, last_qty, last_px, cum_qty, text from `order_events
-            where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts};
+        `time xasc select time, source_time, topic, partition, offset, venue, sym, order_id, cl_ord_id, orig_cl_ord_id, parent_id, exec_id, exec_type, ord_status, side, order_qty, price, last_qty, last_px, cum_qty, text from `order_events
+            where date within `date$(from_ts;to_ts), time>=from_ts, time<to_ts};
     `order_events`order_events_before!(.qetl.source.ipc[h;f;range_from;range_to];
         .qetl.source.ipc[h;f;range_from-.qpipe.source.hdb_order_events.reach[];range_from])}
 
 / One order's reports from a few steps: its constants, then (ms offset; ClOrdID; OrigClOrdID; ExecID; exec type; status; last qty; last px; cum qty; text) a step.
+/ The plant stamps each report 3 ms after the venue did.
 / @param base dict of t0, venue, sym, order_id, parent_id, side, qty, px
 / @param steps a list of steps
 / @return order_events rows, in the columns this source declares
 / @private
 .qpipe.source.hdb_order_events.order:{[base;steps]
     n:count steps;
-    ([] source_time:base[`t0]+`timespan$(1000000*steps[;0]); topic:n#`uqf.dropcopy.synthetic; partition:n#0j; offset:n#0j;
+    st:base[`t0]+`timespan$(1000000*steps[;0]);
+    ([] time:st+0D00:00:00.003; source_time:st; topic:n#`uqf.dropcopy.synthetic; partition:n#0j; offset:n#0j;
         venue:n#base`venue; sym:n#base`sym; order_id:n#enlist base`order_id; cl_ord_id:steps[;1]; orig_cl_ord_id:steps[;2]; parent_id:n#enlist base`parent_id;
         exec_id:steps[;3]; exec_type:steps[;4]; ord_status:steps[;5]; side:n#base`side; order_qty:n#base`qty; price:n#base`px;
         last_qty:steps[;6]; last_px:steps[;7]; cum_qty:steps[;8]; text:steps[;9])}
@@ -93,7 +97,7 @@
         enlist (0;"CE";"";"E2";`partial_fill;`partially_filled;0.5;3000f;0.5;""));
     f:.qpipe.source.hdb_order_events.order[b[2026.10.09D09:50:00;"VF";"P2";`ETH;-1j;2f;3000f]](
         enlist (0;"CF";"";"F1";`new;`new;0n;0n;0f;""));
-    w:`source_time xasc a,bb,c,d,e2,f;
+    w:`time xasc a,bb,c,d,e2,f;
     `order_events`order_events_before!(update offset:i from w;update offset:i from e)}
 
 / Register on load, so the declaration and the implementation cannot drift.

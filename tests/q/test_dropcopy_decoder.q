@@ -16,10 +16,11 @@
     `.qetl.fix.counts set .qt.qpipe.job.dropcopy_decoder.counts_saved;
     .qt.fixture.dropcopy.restore[];}
 
-/ The reports the synthetic source wrote for n book updates, as it generated them before encoding.
+/ The reports the synthetic source wrote for n book updates, as it generated them before encoding: its ids in the run's session.
 .qt.qpipe.job.dropcopy_decoder.reference:{[n]
     b:update n:til count b from b:.qt.fixture.dropcopy.book n;
-    (,/) {.qpipe.job.dropcopy_synth.parent[`xsim;`BTC;x`source_time;first x`bid_prices;first x`ask_prices;x`n]} each b}
+    ev:(,/) {.qpipe.job.dropcopy_synth.parent[`xsim;`BTC;x`source_time;first x`bid_prices;first x`ask_prices;x`n]} each b;
+    .qpipe.job.dropcopy_synth.in_session[.qpipe.job.dropcopy_synth.session_of first b`source_time;ev]}
 
 / A table with its float columns rounded to a nanounit: a decimal written to ten places and read back is the nearest double, not always the one the arithmetic gave.
 .qt.qpipe.job.dropcopy_decoder.rounded:{[tbl]

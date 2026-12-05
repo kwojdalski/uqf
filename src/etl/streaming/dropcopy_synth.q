@@ -31,7 +31,11 @@
 / .
 / DETERMINISTIC. The same book rows give the same messages: no clock, no random number. A restart
 / starts its counters again, so a restarted process repeats offsets; the decoder reads that as
-/ a restarted partition (the broker time is newer), as it would a recreated topic.
+/ a restarted partition (the broker time is newer), as it would a recreated topic. It would repeat
+/ the parents' numbers too, and with them every ClOrdID and ExecID - which the lifecycle reads as
+/ reports of orders that already ended, dropping every order after a restart. So the ids of a run
+/ carry its SESSION: the instant of the run's first parent, in milliseconds, which a run started
+/ later cannot share and a run fed the same book rows again repeats.
 / .
 / Loaded by src/etl/init.q in any q process: nothing here touches TorQ.
 / `time` is not published - .u.upd stamps its own (invariant 1).
@@ -59,10 +63,27 @@
 / The courses a child can take, in the order the cycle visits them.
 .qpipe.job.dropcopy_synth.kinds:`fill`partial_cancel`replace`reject`cancel
 
-/ Book updates seen so far, by venue and sym; parents opened; messages published. Reset by a restart.
+/ Book updates seen so far, by venue and sym; parents opened; messages published; the run's session ("" until its
+/ first parent). Reset by a restart.
 .qpipe.job.dropcopy_synth.ticks:(`symbol$())!`long$()
 .qpipe.job.dropcopy_synth.parents:0
 .qpipe.job.dropcopy_synth.offset:0
+.qpipe.job.dropcopy_synth.session:""
+
+/ The session a run whose first parent is sent at `t` gives its ids: S, the instant in milliseconds, and a dot.
+/ @param t the instant of the run's first parent
+/ @return a string
+/ @eg .qpipe.job.dropcopy_synth.session_of 2026.10.09D10:00:00  ->  "S844855200000."
+.qpipe.job.dropcopy_synth.session_of:{[t] "S",string[(`long$t) div 1000000],"."}
+
+/ Reports with their ids in a session: the session before every order id, ClOrdID, OrigClOrdID, ExecID and parent id.
+/ @param session a session, as session_of gives it
+/ @param ev reports, as parent gives them
+/ @return ev, the ids prefixed
+/ @eg first (.qpipe.job.dropcopy_synth.in_session["S1.";.qpipe.job.dropcopy_synth.parent[`xsim;`BTC;2026.10.01D10:00:00;62000f;62001f;0]])`cl_ord_id  ->  "S1.C0-0"
+.qpipe.job.dropcopy_synth.in_session:{[session;ev]
+    pre:{[s;x] $[count x; s,x; x]}[session] each;
+    update order_id:pre order_id, cl_ord_id:pre cl_ord_id, orig_cl_ord_id:pre orig_cl_ord_id, exec_id:pre exec_id, parent_id:pre parent_id from ev}
 
 / Private: a number as text, zero padded.
 / @private
@@ -168,7 +189,8 @@
     n:.qpipe.job.dropcopy_synth.parents;
     .qpipe.job.dropcopy_synth.parents:n+1;
     at:$[not null r`source_time; r`source_time; `time in key r; r`time; r`source_time];
-    .qpipe.job.dropcopy_synth.parent[r`venue;r`sym;at;first r`bid_prices;first r`ask_prices;n]}
+    if[0=count .qpipe.job.dropcopy_synth.session; .qpipe.job.dropcopy_synth.session:.qpipe.job.dropcopy_synth.session_of at];
+    .qpipe.job.dropcopy_synth.in_session[.qpipe.job.dropcopy_synth.session;.qpipe.job.dropcopy_synth.parent[r`venue;r`sym;at;first r`bid_prices;first r`ask_prices;n]]}
 
 / Handle a batch of book updates: open the parents due, publish their reports as kafka_message.
 / @param t the table the batch arrived on (crypto_book)
@@ -195,5 +217,5 @@
     enlist `kafka_message;
     .qpipe.job.dropcopy_synth.on_batch;
     "a synthetic crypto drop copy: parent orders sliced into children, priced off crypto_book, each child filled, part-filled and canceled, replaced or rejected, written as FIX ExecutionReports onto kafka_message (topic uqf.dropcopy.synthetic) for dropcopy_decoder1. A fixture and demo source; not started with the stack, as it needs the book and the decoder beside it";
-    `ticks`parents`offset;
-    "the counters only number a demo's parents and messages; a restart starts them again, and the decoder reads the repeated offsets as a restarted partition")];
+    `ticks`parents`offset`session;
+    "the counters only number a demo's parents and messages; a restart starts them again, and the decoder reads the repeated offsets as a restarted partition; the session it starts with keeps its ids apart from the run before")];
