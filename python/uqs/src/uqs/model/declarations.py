@@ -140,24 +140,19 @@ def literal_fields(expr: str) -> dict[str, str] | None:
 
 
 def symbols(value: str) -> tuple[str, ...]:
-    """A symbol value: `` `a`b ``, `` enlist `a ``, `` (enlist `a) ``, `` (),`a ``,
-    or an empty `` `symbol$() ``.
+    """A symbol value: `` `a`b ``, `` enlist `a ``, `` enlist[`a] ``, `` (enlist `a) ``,
+    `` (),`a ``, `` (`a;`b) ``, `` `a,`b `` or an empty `` `symbol$() ``.
 
-    The parenthesised form is the one a single-source normalizer's
-    `(enlist `a)!enlist `xf` puts before its `!`; read without stripping them
-    it came back as `(enlist` and `a)`.
+    Each spelling q reads as the same symbol list reads as the same tuple: the
+    word `enlist` and the brackets, parentheses, `;` and `,` around the symbols
+    are punctuation, not part of a name. Read as text it once came back as
+    `(enlist` and `a)`, or as `a;` and `b)`.
     """
-    value = value.strip()
-    if value.startswith("()"):
-        # `(),`a` - the empty list joined to an atom, an idiom for a list of one.
-        value = value[2:].strip().removeprefix(",").strip()
-    if value.startswith("(") and value.endswith(")"):
-        value = value[1:-1].strip()
-    if value.startswith("enlist"):
-        value = value[len("enlist") :].strip()
     if "symbol$()" in value:
         return ()
-    return tuple(part.strip() for part in value.split("`") if part.strip())
+    bare = re.sub(r"(?<![`\w.])enlist\b", "", value)
+    bare = re.sub(r"[()\[\];,\s]", "", bare)
+    return tuple(part for part in bare.split("`") if part)
 
 
 #: The declaration keys `outputs` replaced (#2102), with the migration each one

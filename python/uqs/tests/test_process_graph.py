@@ -73,6 +73,13 @@ def test_a_cycle_is_cut():
     assert shape(x) == ("x", False, (("y", False, (("x", True, ()),)),))
 
 
+def test_a_cycle_nothing_feeds_is_still_drawn():
+    """UQSREST-18: x -> y -> x has no root, so it was in no tree at all."""
+    loop = [*EDGES, Edge("x", "y", ("t",)), Edge("y", "x", ("u",))]
+    trees = forest([*PROCS, "x", "y"], loop, "downstream")
+    assert shape(trees[-1]) == ("x", False, (("y", False, (("x", True, ()),)),))
+
+
 def test_without_collapse_every_path_is_drawn():
     edges = [*EDGES, Edge("c", "d", ("out",))]
     (feed, _) = forest([*PROCS, "d"], edges, "downstream", collapse=False)

@@ -208,8 +208,9 @@ already declares and any `test_*.q` are skipped, with the reason.
 `--link` keeps the sidecar the source of truth, so moving or deleting it breaks
 the tree; use it on a development checkout only. To ship jobs to a server, see
 [sidecar bundles](sidecar-bundles.md). A source that queries its handle directly
-(`h"select ..."`) is refused, because `--trace` could not show the query: send
-it through `.qetl.source.ipc_call`, `.qetl.source.ipc`, `.qetl.source.local` or
+(`h"select ..."`, under any name it holds the handle by) is refused, a bundle's
+as well as a loose folder's, because `--trace` could not show the query: send it
+through `.qetl.source.ipc_call`, `.qetl.source.ipc`, `.qetl.source.local` or
 `.qetl.io.odbc.run_sql`, or end the line with `/ untraced: <why>`.
 
 Installing regenerates the derived files. Then check the job runs:
