@@ -120,42 +120,54 @@ def error_log_path(logs_dir: Path, procname: str) -> Path:
     return logs_dir / f"{torq_log_stem(procname, 'err')}.log"
 
 
-def error_log_sizes(logs_dir: Path, procnames: set[str]) -> dict[str, int]:
-    """{procname: lines in its error log}, missing files counted as zero.
+def _lines(path: Path) -> list[str] | None:
+    """`path`'s lines, or None when it cannot be read. Read with
+    errors="replace": an error log can hold any byte a q error carried, and a
+    decode error would end the smoke run in a traceback (#2634)."""
+    try:
+        return path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return None
+
+
+def error_log_sizes(logs_dir: Path, procnames: set[str]) -> dict[str, tuple[Path, int]]:
+    """{procname: (the file its error log alias points at, lines in it)},
+    a missing file counted as zero lines.
 
     Lines rather than bytes: a partially written line would make a byte
-    count wobble on its own, and the thing being counted is errors. Read
-    with errors="replace": an error log can hold any byte a q error carried,
-    and a decode error would end the smoke run in a traceback (#2634).
+    count wobble on its own, and the thing being counted is errors. The FILE
+    as well, because TorQ repoints the alias when it rolls the log: a count
+    alone, read against the new and shorter file, hid every error written to
+    it until it grew past the old one (UQSREST-13).
     """
-    sizes: dict[str, int] = {}
+    sizes: dict[str, tuple[Path, int]] = {}
     for procname in sorted(procnames):
-        path = error_log_path(logs_dir, procname)
-        try:
-            sizes[procname] = len(path.read_text(encoding="utf-8", errors="replace").splitlines())
-        except OSError:
-            sizes[procname] = 0
+        path = error_log_path(logs_dir, procname).resolve()
+        sizes[procname] = (path, len(_lines(path) or []))
     return sizes
 
 
 def new_error_lines(
-    logs_dir: Path, before: dict[str, int], procnames: set[str]
+    logs_dir: Path, before: dict[str, tuple[Path, int]], procnames: set[str]
 ) -> dict[str, list[str]]:
     """{procname: the error lines it wrote since `before`}.
 
     A DIFFERENCE, not a total: a stack that has been up for a while has old
     errors in its logs, and failing on those would make this check useless
     on any machine that had ever run anything. What it asserts is that
-    nothing went wrong *while we were watching*.
+    nothing went wrong *while we were watching*. When the log rolled in that
+    time, what the old file gained and everything in the new one are new.
     """
     fresh: dict[str, list[str]] = {}
     for procname in sorted(procnames):
-        path = error_log_path(logs_dir, procname)
-        try:
-            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-        except OSError:
+        path = error_log_path(logs_dir, procname).resolve()
+        lines = _lines(path)
+        if lines is None:
             continue
-        added = lines[before.get(procname, 0) :]
+        was, seen = before.get(procname, (path, 0))
+        if was != path:
+            lines, seen = (_lines(was) or [])[seen:] + lines, 0
+        added = lines[seen:]
         if added:
             fresh[procname] = added
     return fresh

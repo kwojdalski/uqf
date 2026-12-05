@@ -251,7 +251,7 @@
                 tries+:1;
                 h:@[hopen;p;{[e] 0N}];
                 if[null h; system "sleep 0.1"]];
-            if[not null h; $[first (enlist token) in h".z.x"; r:`p`h!(p;h); hclose h]]]];
+            if[not null h; $[first (enlist token) in h".z.x"; r:`p`h!(p;h); hclose h]]]];  / untraced: asks a spawned child its argv, to tell it from a stranger on the port - not a source query
     if[r~(::); '"ipc: no free port answered"];
     r}
 

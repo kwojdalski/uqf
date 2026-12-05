@@ -17,6 +17,7 @@ import typer
 from rich.markup import escape
 from rich.table import Table
 
+from uqs.checks.traced_queries import untraced_lines
 from uqs.cli.common import safety
 from uqs.cli.common.safety import dry_run_note
 from uqs.cli.common.shared import _die, console, log
@@ -51,6 +52,39 @@ def _summary(plan: bundles.Plan, root: Path) -> Table:
     return table
 
 
+def refuse_untraced(sources: list[Path]) -> None:
+    """Refuse, naming each `file:line`, when a .q file among `sources` sends a
+    query `--trace` cannot see (uqs.checks.traced_queries).
+
+    Before anything is copied, and on a dry run too: a polling feed or a
+    backfill source whose query the trace cannot show is refused, not warned
+    about - the trace is needed exactly when it is too late to add it. A
+    bundle is held to it as a loose folder is (DOCS-14).
+    """
+    untraced = [
+        f"{source.name}:{number}  {line}"
+        for source in sources
+        if source.suffix == ".q"
+        for number, line in untraced_lines(source.read_text(errors="replace"))
+    ]
+    if not untraced:
+        return
+    console.print(
+        f"[red]✗ refused:[/] {len(untraced)} query line(s) send through the handle "
+        "directly, where `--trace` cannot see them:"
+    )
+    for where in untraced:
+        console.print(f"  {where}", markup=False, highlight=False)
+    console.print(
+        "Send each through .qetl.source.ipc_call[h;f;enlist cursor] (a polling feed), "
+        ".qetl.source.ipc[h;f;from;to] (a backfill source), .qetl.source.local or "
+        ".qetl.io.odbc.run_sql - or, where it must stay direct, end the line with "
+        "`/ untraced: <why>`.",
+        markup=False,
+    )
+    raise typer.Exit(code=1)
+
+
 def install(
     folder: Path,
     root: Path,
@@ -80,6 +114,7 @@ def install(
     except bundles.BundleError as exc:
         _die(exc)
     console.print(_summary(plan, root))
+    refuse_untraced([item.source for item in plan.jobs])
     if plan.tests:
         console.print(f"[dim]not installed (q tests): {', '.join(p.name for p in plan.tests)}[/]")
     if dry_run:

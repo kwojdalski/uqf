@@ -398,6 +398,15 @@ def test_cli_dry_run_writes_nothing(bundle: Path, cli_repo: Path) -> None:
     assert not (cli_repo / STREAM_DIR / "piggy_spread.q").exists()
 
 
+def test_cli_refuses_a_bundle_whose_query_trace_cannot_see(bundle: Path, cli_repo: Path) -> None:
+    """DOCS-14: the untraced-query refusal held a loose folder and skipped a bundle."""
+    (bundle / "piggy.q").write_text("query:{[h;a;b] h(`t;a;b)}\n" + SOURCE)
+    code, out = _run(str(bundle), "--dry-run")
+    assert code == 1, out
+    assert "refused" in out and "piggy.q:1" in out
+    assert not (cli_repo / LEDGER).exists()
+
+
 def test_cli_refuses_symlink_for_a_bundle(bundle: Path, cli_repo: Path) -> None:
     code, _out = _run(str(bundle), "--link", "--yes")
     assert code == 1
