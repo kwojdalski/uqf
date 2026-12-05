@@ -35,9 +35,9 @@ reason:
 
   - load-time code in a nested context that looks a relative name up by
     symbol or string, directly or through a function it calls;
-  - load-time code that looks up a COMPUTED name (`get n`, `value n`,
-    `n set v`), whose meaning depends on its value - `--allow-computed-names`
-    turns these into reported warnings instead;
+  - load-time code that looks up a COMPUTED name (`get n`, `n set v`),
+    whose meaning depends on its value - `--allow-computed-names` turns these
+    into reported warnings instead;
   - a qSQL column phrase naming something its context also defines: a column
     if the table has one, else the context's global;
   - `\\l` or another system command inside a nested context, a context switch
@@ -531,10 +531,6 @@ class Statement:
             elif name == "get" and (arg is None or arg.kind != "sym"):
                 if not self._absolute(self._operand(pos, 1)):
                     note(COMPUTED, "get of a computed name")
-            elif name == "value" and arg is not None and arg.kind == "name":
-                # `value n`: if n holds a symbol, value looks that name up.
-                if arg.text not in BUILTINS and not self._absolute(self._operand(pos, 1)):
-                    note(COMPUTED, "value of a computed name")
         elif name in ("insert", "upsert") and nxt is not None and nxt.text == "[":
             # insert[`t;rows] writes the table its first argument names.
             if _relative_symbol(arg):

@@ -396,7 +396,6 @@ def test_every_binding_survives_the_round_trip_through_5_0():
         ("\\d .a.b\nupsert[`t;([] c:1#7)]\n", "load-time-lookup", 2, "upsert[`t;...] runs"),
         ("\\d .a.b\ninsert[`u;([] c:1#8)]\n", "load-time-lookup", 2, "insert[`u;...] runs"),
         ("\\d .a.b\n![`t;();0b;(1#`c)!1#10]\n", "load-time-lookup", 2, "![`t;...] runs"),
-        ("\\d .a.b\nn:`t\nr:value n\n", "load-time-computed", 3, "value of a computed name"),
         ("\\d .a.b\n\\l other.q\n", "system-in-context", 2, "runs inside nested context .a.b"),
         ('f:{system "d .a.b"}\n', "context-in-string", 1, "switches to a nested context"),
         ("\\d .a.b\nf:{c.d+1}\n", "relative-dotted", 2, "`c.d` is a dotted name relative"),
@@ -430,6 +429,13 @@ def test_a_by_symbol_write_inside_a_function_is_not_a_load_time_lookup():
     assert [c for c, _, _ in refusals("\\d .a.b\nbump:{update c:10 from `t}\nbump[]\n")] == [
         "load-time-lookup"
     ]
+
+
+def test_value_of_a_variable_is_not_a_computed_lookup():
+    # `value cfg` is most often a dictionary's values, not a name lookup; a
+    # sidecar bundle's source definition reaches one through .qetl.source.define
+    # while loading, and refusing it refused the whole tree (#3192).
+    assert not refusals("\\d .a.b\ncfg:`a`b!1 2\nv:value cfg\n")
 
 
 def test_a_comment_on_a_context_line_is_not_part_of_the_name():
