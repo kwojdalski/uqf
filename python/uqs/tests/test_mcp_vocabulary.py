@@ -461,6 +461,7 @@ def test_clean_is_a_dry_run_unless_confirmed(tmp_path, monkeypatch):
     (data / "logs" / "rdb1.log").write_bytes(b"y" * 3)
     monkeypatch.setattr(cleanup, "_paths", lambda: _Paths(data))
     monkeypatch.setattr(alive, "stoppable", lambda *_a, **_k: ({}, {}))
+    monkeypatch.setattr(alive, "from_process_file", lambda *_a, **_k: {})
 
     dry = call("uqs_clean").structured_content
     assert dry == {"dry_run": True, "entries": [{"path": str(data), "bytes": 13}], "bytes": 13}
@@ -483,6 +484,7 @@ def test_clean_confirmed_is_refused_while_the_stack_runs(tmp_path, monkeypatch):
     (data / "tplogs" / "tp1.log").write_bytes(b"x" * 10)
     monkeypatch.setattr(cleanup, "_paths", lambda: _Paths(data))
     monkeypatch.setattr(alive, "stoppable", lambda *_a, **_k: ({"tp1": [4242]}, {}))
+    monkeypatch.setattr(alive, "from_process_file", lambda *_a, **_k: {})
 
     error = refused(call("uqs_clean", confirm=True))
     assert "the stack is running (tp1)" in error and "Stop it first (`uqs stop`)" in error

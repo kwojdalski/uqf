@@ -294,6 +294,28 @@ def test_a_defaulted_base_port_must_be_the_running_plants(fleet, logs, monkeypat
         replay.plan(base_port=torq, base_port_given=False)
 
 
+def test_a_given_base_port_picks_that_stack_s_plant_of_a_shared_name(fleet, tmp_path):
+    """#3172: two stacks on one machine both run an stp1. `--base-port 7000`
+    replays the 7000 stack's log under its schema into its HDB - not the first
+    stp1 `ps` lists, whose log would be written into another stack's HDB."""
+    for stack in ("a", "b"):
+        (tmp_path / stack / "tplogs" / "stp1_2026.09.24").mkdir(parents=True)
+    fleet(
+        STP1.replace(TPLOGS, str(tmp_path / "a" / "tplogs")),
+        STP1.replace("6050", "7000")
+        .replace(TPLOGS, str(tmp_path / "b" / "tplogs"))
+        .replace(SCHEMA, "/data/b/database.q"),
+        HDB1,
+        HDB1.replace("6050", "7000").replace(HDB, "/data/b/hdb"),
+    )
+    plan = replay.plan(procname="stp1", date="2026.09.24", base_port=7000, wdb_dir=tmp_path / "w")
+    assert plan.plant is not None and plan.plant.base_port == 7000
+    assert plan.log_dir == tmp_path / "b" / "tplogs" / "stp1_2026.09.24"
+    assert (plan.hdb_dir, plan.schema_file) == (Path("/data/b/hdb"), Path("/data/b/database.q"))
+    with pytest.raises(UqsError, match="no tickerplant named 'stp1' .* under base port 7100"):
+        replay.plan(procname="stp1", base_port=7100)
+
+
 def test_supplying_everything_consults_no_process_at_all(monkeypatch):
     """Which is what makes the command usable on a stack that has already
     been stopped."""

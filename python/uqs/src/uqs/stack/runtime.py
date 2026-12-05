@@ -198,7 +198,7 @@ def run_torq_sh(
     `before` runs once the lock is held; its non-zero exit is returned, unlaunched.
     """
     start_policy.refuse_start(paths, args, base_port, skips)
-    args = start_policy.with_publisher_extras(paths, args)
+    args = start_policy.with_publisher_extras(paths, args, base_port)
     # The launcher first: bootstrap writes the data directory, process.csv and setenv.sh,
     # and a launcher that is going to be refused must not have had that written for it.
     launcher = torq_launcher(paths)

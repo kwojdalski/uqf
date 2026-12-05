@@ -88,6 +88,24 @@ def test_only_a_stack_this_machine_is_not_named_as_is_told_its_discovery(
     ]
 
 
+def test_a_start_under_the_local_stack_is_not_sent_to_another_attachment_s_discovery():
+    """#3172: one job attached to a remote stack (6000) and to this machine's
+    stack. A start under this machine's base port is judged by the local
+    attachment, as the start gate judges it - so it carries no remote discovery;
+    a start under 6000 still does."""
+    attach("uat-stack", runtime_only=True)
+    local = default_paths().runtime_declaration.resolve_base_port(None)
+    att = service.create("ex-here", "executions", None, local, ROOT, host="localhost")
+    config.save(att)
+    assert start_policy.with_publisher_extras(default_paths(), ["start", PUBLISHER], local) == [
+        "start", PUBLISHER,
+    ]  # fmt: skip
+    assert start_policy.with_publisher_extras(default_paths(), ["start", PUBLISHER], 6000)[-2:] == [
+        "-.servers.DISCOVERY",
+        ":uat-stack:6001",
+    ]
+
+
 def test_other_processes_and_other_verbs_are_left_alone():
     attach("uat-stack", runtime_only=True)
     assert extras("start", "rdb1") == ["start", "rdb1"]

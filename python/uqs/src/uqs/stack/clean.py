@@ -115,8 +115,14 @@ def refuse_while_running(paths: UqsPaths) -> None:
     the tickerplant its log, which may be the only copy of today's data not
     yet in the HDB - so removing it under them loses data, and stopping first
     is the way to clean on purpose.
+
+    Under ANY base port, not only the default: a stack started with
+    `--base-port` writes this same data directory, so it is asked for by the
+    process file its start lines name (alive.from_process_file, #3172).
     """
     ours, _elsewhere = alive.stoppable(paths, timeout=10)
+    for name, pids in alive.from_process_file(paths, timeout=10).items():
+        ours[name] = sorted({*ours.get(name, []), *pids})
     up = sorted(name for name, pids in ours.items() if pids)
     if not up:
         return
