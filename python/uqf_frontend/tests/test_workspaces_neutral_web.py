@@ -26,4 +26,5 @@ def _ts_list(name: str) -> set[str]:
 
 def test_the_browsers_neutral_routes_are_the_servers():
     assert _ts_list("NEUTRAL") == set(workspaces.NEUTRAL)
-    assert _ts_list("NEUTRAL_PREFIXES") == set(workspaces.NEUTRAL_PREFIXES)
+    # written there without the leading slash isNeutral adds
+    assert {f"/{p}" for p in _ts_list("NEUTRAL_PREFIXES")} == set(workspaces.NEUTRAL_PREFIXES)

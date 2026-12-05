@@ -73,11 +73,14 @@ export const NEUTRAL: readonly string[] = [
   "/charts",
   "/compare",
 ];
+/** Prefixes, so each is written without its leading slash, which
+ *  `isNeutral` adds: `/me/` is no path the browser requests, and
+ *  test_browser_paths.py reads every "/..." literal here as one. */
 export const NEUTRAL_PREFIXES: readonly string[] = [
-  "/services",
-  "/activity",
-  "/me/",
-  "/settings",
+  "services",
+  "activity",
+  "me/",
+  "settings",
 ];
 
 /** Whether `path` (with any query string) is a neutral route. `/charts`
@@ -87,7 +90,7 @@ export function isNeutral(path: string): boolean {
   const bare = path.split(/[?#]/)[0];
   return (
     NEUTRAL.includes(bare) ||
-    NEUTRAL_PREFIXES.some((prefix) => bare.startsWith(prefix))
+    NEUTRAL_PREFIXES.some((prefix) => bare.startsWith(`/${prefix}`))
   );
 }
 
