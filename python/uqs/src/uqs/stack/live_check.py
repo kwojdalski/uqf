@@ -35,7 +35,7 @@ from pathlib import Path
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import source_settings
-from uqs.stack.env import build_env
+from uqs.stack.env import build_env, interpreter_env
 from uqs.stack.redact import redact
 from uqs.stack.runs import to_q_timestamp
 from uqs.timerange import TimeRange
@@ -112,16 +112,18 @@ def check(
     for source in sources:
         if not _SOURCE.fullmatch(source):
             raise UqsError(f"{source!r} is not a source name")
-    q = q_interpreter(os.environ)
-    if q is None:
-        raise UqsError("no q interpreter - set $QCMD, or put q on PATH")
     settings = source_settings.selected(paths)
+    # the runtime's interpreter last over build_env's QCMD, as a start applies it
     env = {
         **os.environ,
         **build_env(paths),
+        **interpreter_env(paths),
         **(odbc_env or {}),
         "UQF_LIVE_SOURCES_REQUIRED": "1",
     }
+    q = q_interpreter(env)
+    if q is None:
+        raise UqsError("no q interpreter - set $QCMD, or put q on PATH")
     if window is None:
         window = TimeRange(None, None, DEFAULT_LAST)
     deadline = clock() + timeout

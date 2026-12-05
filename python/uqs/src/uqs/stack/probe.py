@@ -48,7 +48,8 @@ _WORKERS = 32
 class ProbeResult:
     """How one process answered, or why it did not."""
 
-    #: ok, timeout, refused, reset, rejected or error - see `probe`.
+    #: ok, timeout, refused, reset, rejected or error - see `probe` - or
+    #: unprobed, when the command's budget ran out first.
     outcome: str
     #: Round trip for an `ok`, in milliseconds; None otherwise.
     millis: float | None = None
@@ -123,7 +124,9 @@ def attach_probe_column(
     that is still the port it was started on - skipping it would switch the
     "did not answer" alarm off without a word (#2393). The probe's timeout
     is also capped by what is left of the command's own budget, so it cannot
-    push `uqs status` past `--timeout`.
+    push `uqs status` past `--timeout`. A budget already spent probes nothing,
+    and every process it would have asked is `unprobed` and returned: not
+    asked is not answered, and the alarm must not switch off without a word.
     """
     targets = {
         row["Process"]: int(row["Port"])
@@ -132,7 +135,10 @@ def attach_probe_column(
     }
     if deadline is not None:
         timeout = min(timeout, max(0.0, deadline - time.monotonic()))
-    results = probe_all(targets, timeout=timeout) if timeout > 0 else {}
+    if timeout > 0:
+        results = probe_all(targets, timeout=timeout)
+    else:
+        results = dict.fromkeys(targets, ProbeResult("unprobed"))
     for row in rows:
         result = results.get(row["Process"])
         row["Responds"] = result.cell() if result else "-"

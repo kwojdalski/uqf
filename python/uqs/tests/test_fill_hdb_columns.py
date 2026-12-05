@@ -176,3 +176,28 @@ def test_the_wrapper_closes_stdin_and_survives_a_hang(tmp_path: Path, monkeypatc
     assert hdb_fill.fill_hdb_partitions(paths) is False
     assert seen["stdin"] is subprocess.DEVNULL
     assert seen["timeout"] == hdb_fill.FILL_HDB_TIMEOUT_S
+
+
+def test_the_filler_is_handed_the_status_directory_and_the_runtime_interpreter(
+    tmp_path: Path, monkeypatch
+):
+    """STACK2-8 (#3174): the env carrying UQF_STATUS_DIR (where the markout
+    migration keeps its snapshots) and the runtime's QCMD was built and never
+    passed, so q read the caller's shell instead."""
+    paths = _wrapper_paths(tmp_path)
+    seen: dict[str, object] = {}
+
+    def run(argv, **kwargs):
+        seen.update(kwargs)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.delenv("UQF_STATUS_DIR", raising=False)
+    monkeypatch.setattr(hdb_fill, "with_interpreter", lambda _paths: {"QCMD": "/opt/runtime/q"})
+    monkeypatch.setattr(hdb_fill, "q_interpreter", lambda _env: Path("/opt/runtime/q"))
+    monkeypatch.setattr(hdb_fill.subprocess, "run", run)
+
+    assert hdb_fill.fill_hdb_partitions(paths) is True
+    env = seen["env"]
+    assert isinstance(env, dict)
+    assert env["UQF_STATUS_DIR"] == str(paths.torqdata / "status")
+    assert env["QCMD"] == "/opt/runtime/q"

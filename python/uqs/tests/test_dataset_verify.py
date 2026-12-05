@@ -49,7 +49,7 @@ ALL_PASS = dict.fromkeys(("schema", "behaviour", "cross_mode", "completeness"), 
 
 def fake_q(monkeypatch, answer: dict) -> dict:
     sent: dict = {}
-    monkeypatch.setattr(dataset_verify, "q_interpreter", lambda: Path("/usr/bin/q"))
+    monkeypatch.setattr(dataset_verify, "q_interpreter", lambda env=None: Path("/usr/bin/q"))
 
     def run(cmd, **kw):
         sent["script"] = Path(cmd[1]).read_text()

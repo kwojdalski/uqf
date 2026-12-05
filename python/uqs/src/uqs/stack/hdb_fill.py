@@ -101,6 +101,7 @@ def fill_hdb_partitions(paths: UqsPaths, *, migrate: bool = False, hdb: Path | N
             text=True,
             check=False,
             cwd=paths.repo_root,
+            env=env,
             timeout=FILL_HDB_TIMEOUT_S,
         )
     except subprocess.TimeoutExpired:

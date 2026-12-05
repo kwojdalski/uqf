@@ -254,10 +254,11 @@ def monitor_dropped_proctypes(paths: UqsPaths, selected: Iterable[str] | None = 
     """The proctypes monitor1 gives up under the connection budget, for the
     fleet `selected` brings up (as effective_process_rows, #1318) - [] when
     nothing is dropped, when monitor1 is not in that fleet, or when an override
-    of monitor1's own `extras` replaces the plan (it wins outright, as there).
+    of monitor1's own `extras` replaces the plan (it wins outright, as there),
+    or when the runtime has no overlays and so no budget (as there).
     """
     overrides = _read_overrides(paths)
-    if "extras" in overrides.get("monitor1", {}):
+    if "extras" in overrides.get("monitor1", {}) or not paths.runtime_declaration.overlays:
         return []
     rows = [{**row, **overrides.get(row["procname"], {})} for row in _composed_rows(paths)]
     return monitor_dropped(paths, rows, selected)
