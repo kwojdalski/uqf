@@ -620,3 +620,37 @@ def test_the_script_takes_exactly_the_seventeen_arguments_its_header_lists(q, hd
         )  # fmt: skip
         assert out.returncode == 1, (len(argv), out.stdout + out.stderr)
         assert "needs 17 arguments" in out.stderr, out.stderr
+
+
+_MIDNIGHT = """
+r:hsym `$"{root}";
+(` sv .Q.par[r;2026.01.01;`t],`) set ([] time:2026.01.01D23:59:59.0 2026.01.01D23:59:59.99;
+    source_time:2026.01.01D23:59:59.0 2026.01.02D00:00:00.5; x:1 2);
+(` sv .Q.par[r;2026.01.02;`t],`) set ([] time:2026.01.02D00:00:01 2026.01.02D00:00:02;
+    source_time:2026.01.02D00:00:01 2026.01.02D00:00:02; x:3 4);
+system "l scripts/hdb/replay_hdb.q";
+.qrph.open "{root}";
+.qrph.check_ns:0;
+sent:(); arm:1b; stopf:"{stop}";
+.qrph.send:{{[c;d;ti;rws] r:.qrph.fetch[`t;d;rws;`source_time`x]; `sent set sent,r`x;
+    if[arm and 1=count sent; (hsym `$stopf) 0: enlist "stop"]; 1b}};
+base:`tabs`first`last`lo`hi`thr`speed`maxrows`stopfile`stopat`every!(enlist `t;2026.01.01;
+    2026.01.02;2026.01.01D00:00;0Wp;2026.01.01D00:00;0f;1;stopf;0Np;0f);
+o1:.qrph.apply base;
+arm:0b; hdel hsym `$stopf; s1:sent; sent:();
+res:"P"$o1`resume_from;
+o2:.qrph.apply base,`first`lo`thr!(`date$res;res;res);
+-1 "first=",(" " sv string s1),"|rest=",(" " sv string sent),"|state=",string o1`state;
+exit 0
+"""
+
+
+def test_a_stop_is_never_taken_where_the_named_from_would_lose_a_row(q, tmp_path):
+    """GH2-7: a row filed the day before its source_time (just past midnight)
+    is not where a --from reads from, so a stop asked for there is taken at
+    the next event filed on its own date: the resumed run sends exactly the rest."""
+    script = tmp_path / "midnight.q"
+    script.write_text(_MIDNIGHT.format(root=tmp_path / "hdb", stop=tmp_path / "stop"))
+    out = run_q(q[1], script, dict(os.environ))
+    line = next(ln for ln in out.splitlines() if ln.startswith("first="))
+    assert line == "first=1 2|rest=3 4|state=stopped", out
