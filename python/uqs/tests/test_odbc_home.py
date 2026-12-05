@@ -230,6 +230,8 @@ def test_status_of_a_home_with_nothing_installed_is_empty(tmp_path):
         "previous": None,
         "versions": [],
     }
+    with pytest.raises(FileNotFoundError, match="no such ODBC home"):
+        odbc_home.status(tmp_path / "missing")
 
 
 def test_reinstalling_a_version_is_refused(tmp_path, qhome):

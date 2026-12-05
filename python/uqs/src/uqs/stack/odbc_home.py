@@ -43,6 +43,7 @@ rollback swaps `current` and `previous`. Nothing is deleted.
 from __future__ import annotations
 
 import csv
+import errno
 import hashlib
 import json
 import os
@@ -274,7 +275,11 @@ def rollback(home: Path, dry_run: bool = False) -> Path:
 
 
 def status(home: Path) -> dict:
-    """What is installed, and which version is current and previous."""
+    """What is installed, and which version is current and previous. A home
+    that exists with nothing installed yet is an empty answer (STACK-13,
+    #3175); a home that does not exist is an OSError, as before."""
+    if not home.is_dir():
+        raise FileNotFoundError(errno.ENOENT, "no such ODBC home directory", str(home))
     versions = home / "versions"
     names = (
         sorted(p.name for p in versions.iterdir() if p.is_dir() and not p.name.startswith("."))
