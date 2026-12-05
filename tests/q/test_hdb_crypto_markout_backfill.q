@@ -65,12 +65,12 @@
     .qunit.assertEquals[asc exec distinct fill_id from r;("f1";"f2";"f3");"the EURUSD fill cannot be routed by the crypto domain"];
     .qunit.assertEquals[count r;12;"three executions, two horizons, a total and an execution component each"];
     t1:select from r where kind=`total;
-    .qt.support.assertApprox[exec markout_bps from t1 where fill_id~\:"f1",horizon=0D00:00:01;10000*6%62000;1e-9;"f1 at 1s: mid 62006 against 62000"];
-    .qt.support.assertApprox[exec markout_bps from t1 where fill_id~\:"f1",horizon=0D00:00:10;10000*15%62000;1e-9;"f1 at 10s: b has gone quiet, a's mid is 62015"];
-    .qt.support.assertApprox[exec markout_bps from t1 where fill_id~\:"f2",horizon=0D00:00:01;10000*2%3000;1e-9;"f2 is a SELL at 3000 into a mid of 2998: it gains"];
-    .qt.support.assertApprox[exec markout_bps from t1 where fill_id~\:"f2",horizon=0D00:00:10;10000*9%3000;1e-9;"and 9 at 10s, 30 bps"];
+    .qt.support.assertApprox[exec markout_bps from t1 where fill_id~\:"f1",horizon=0D00:00:01;enlist 10000*6%62000;1e-9;"f1 at 1s: mid 62006 against 62000"];
+    .qt.support.assertApprox[exec markout_bps from t1 where fill_id~\:"f1",horizon=0D00:00:10;enlist 10000*15%62000;1e-9;"f1 at 10s: b has gone quiet, a's mid is 62015"];
+    .qt.support.assertApprox[exec markout_bps from t1 where fill_id~\:"f2",horizon=0D00:00:01;enlist 10000*2%3000;1e-9;"f2 is a SELL at 3000 into a mid of 2998: it gains"];
+    .qt.support.assertApprox[exec markout_bps from t1 where fill_id~\:"f2",horizon=0D00:00:10;enlist 10000*9%3000;1e-9;"and 9 at 10s, 30 bps"];
     .qt.support.assertApprox[exec first fee_bps from t1 where fill_id~\:"f2";10f;1e-9;"0.002 ETH at 3000 is 6 USDT on a 6000 notional: 10 bps"];
-    .qt.support.assertApprox[exec markout_net_bps from t1 where fill_id~\:"f1",horizon=0D00:00:10;(10000*15%62000)-10;1e-9;"net of the 15.5 USDT fee"]};
+    .qt.support.assertApprox[exec markout_net_bps from t1 where fill_id~\:"f1",horizon=0D00:00:10;enlist (10000*15%62000)-10;1e-9;"net of the 15.5 USDT fee"]};
 
 .qt.qpipe.job.hdb_crypto_markout_backfill.test_a_fill_on_the_receipt_clock_is_refused_not_scored_against_venue_books:{[t]
     r:.qt.qpipe.job.hdb_crypto_markout_backfill.scored[.qpipe.source.hdb_crypto_markouts.fixture[]];

@@ -261,8 +261,8 @@
     / the legs and residual add up to the total in pips too
     pair_sums:exec s:sum total_pips by pair from r where kind in `leg`residual;
     totals:exec total_pips by pair from tot;
-    .qt.support.assertApprox[pair_sums`GBPPLN;totals`GBPPLN;1e-9;"GBPPLN: all of it is residual"];
-    .qt.support.assertApprox[pair_sums`USDPLN;totals`USDPLN;1e-6;"USDPLN reconciles"]};
+    .qt.support.assertApprox[pair_sums[`GBPPLN;`s];sum totals`GBPPLN;1e-9;"GBPPLN: all of it is residual"];
+    .qt.support.assertApprox[pair_sums[`USDPLN;`s];sum totals`USDPLN;1e-6;"USDPLN reconciles"]};
 
 .qt.qf.exec.attribution.test_review_counts_unavailable_legs_and_never_reroutes:{[t]
     r:.qt.qf.exec.attribution.review[];
