@@ -221,6 +221,31 @@ def test_prune_asks_with_what_would_go_and_removes_nothing_unless_told_yes(dest,
         assert code == 1 and result["prune"] == "declined" and _left(dest) == before
 
 
+def test_prune_removes_only_what_the_operator_confirmed(dest, monkeypatch):
+    """The set is decided again after the answer, so a release that was in use
+    when asked and has stopped since is not removed: it was never shown (#3179)."""
+    real = prune._listing
+    seen = {"n": 0}
+
+    def listing(dep):
+        found = real(dep)
+        seen["n"] += 1
+        if seen["n"] == 1:  # when asked, R5 still had a process running from it
+            for r in found["releases"]:
+                r["in_use"] = r["in_use"] or r["release"] == R5
+        return found
+
+    monkeypatch.setattr(prune, "_listing", listing)
+    cfg = make_config(artifact="", ssh="uqf-server", dest=str(dest), profile="prune")
+    asked: list[list[str]] = []
+    code, result = prune.prune(
+        cfg, LocalRemote(), keep=0, confirm=lambda p: asked.append(p["removed"]) or True
+    )
+    assert asked == [[R3]] and result["removed"] == [R3], result
+    assert _left(dest) == [R1, R2, R4, R5]
+    assert {"release": R5, "why": "not in the set the operator confirmed"} in result["kept"]
+
+
 def test_json_without_yes_is_refused_before_the_server_is_reached(dest, monkeypatch, terminal):
     """#2229: `deploy prune --json` asked on the terminal, in the middle of a
     --json run; it is refused, exit 1, as every --json command without --yes."""

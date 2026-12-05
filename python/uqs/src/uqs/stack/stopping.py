@@ -36,6 +36,7 @@ from __future__ import annotations
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from uqs.paths import UqsError, UqsPaths
@@ -177,3 +178,29 @@ def stop(
         sys.stdout.flush()
     code = 1 if survivors or left else 0
     return subprocess.CompletedProcess(["stop", procs], code, text if capture else None, "")
+
+
+def budgeted(
+    before: Callable[[], subprocess.CompletedProcess[str]],
+    timeout: float | None,
+    args: list[str],
+) -> tuple[subprocess.CompletedProcess[str], float | None]:
+    """`before()` - a restart's stop - and what is left of `timeout` after it.
+
+    ONE budget for the stop and the launcher together: the stop's time is not
+    given to the launcher again, so a restart cannot run past the deadline its
+    caller set - the frontend's, just inside the browser's own wait (#3185).
+    Refused when the stop took all of it: the processes are down, and the
+    caller is told so rather than given a launch with no time left.
+    """
+    started = time.monotonic()
+    first = before()
+    if first.returncode or timeout is None:
+        return first, timeout
+    left = timeout - (time.monotonic() - started)
+    if left <= 0:
+        raise UqsError(
+            f"torq.sh {' '.join(args)} was not run: the stop before it took the whole "
+            f"{timeout:g}s - the processes are stopped, start them again"
+        )
+    return first, left

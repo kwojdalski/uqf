@@ -68,7 +68,7 @@ def install(app: FastAPI, *, settings: Settings, _tunnel_gate: Callable[[str], N
         found = services.read(settings)
         local = WorkspaceOut(
             target=workspaces.LOCAL, kind="local", connection="direct",
-            access="read-write" if settings.enable_writes else "read-only",
+            access=workspaces.local_access(settings),
             environment=None, ssh=None, available=True, reason=None,
         )  # fmt: skip
         listed = [local]

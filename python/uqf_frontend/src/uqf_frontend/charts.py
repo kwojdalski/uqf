@@ -177,9 +177,14 @@ def _browse(
     _require(tbl, needs)
     columns, operators, values = queries.build_filters(tbl, filters)
     cap = sources.settings.max_rows
-    read = sources.gateway.browse(tbl.name, columns, operators, values, cap, TIERS[tier])
+    # One row past the cap, as /query asks (#2220): a table of exactly `cap`
+    # rows is whole, and only a row past it proves a cut (#3185). A policy
+    # maxrows below that (read.cap <= cap) cannot see past itself, so a read
+    # that filled it is reported cut, as /query reports it.
+    read = sources.gateway.browse(tbl.name, columns, operators, values, cap + 1, TIERS[tier])
     frame = _frame(read.rows)
-    return frame, frame.height >= read.cap
+    cut = frame.height > cap or (read.cap <= cap and frame.height >= read.cap)
+    return frame.head(cap), cut
 
 
 def _require(tbl: Table, needs: Sequence[str]) -> None:

@@ -29,7 +29,19 @@
 / column whose type differs from the declaration or that the declaration
 / does not have. A column the source lacks is not refused: the filler, run
 / straight after, adds it as nulls. A partition the target already holds a
-/ table for is skipped, unless overwrite is 1.
+/ table for is skipped, unless overwrite is 1. A declared general-list column
+/ (`fill_id:()`, a string id since #3010) takes a string column, or any other
+/ nested one: the declaration's " " matches any upper-case type, as sample.q's
+/ same_ty has it.
+/ .
+/ A segmented HDB (par.txt) on either side is refused, as sample.q refuses it:
+/ its partitions live in the segments, not under the root, so a seed that read
+/ the root found none and copied nothing while reporting success.
+/ .
+/ THE WRITE HOLD. The target is held exclusively for the whole run, as fill.q,
+/ alter.q and migrate hold theirs: the root lock, then the end of every live
+/ claim, then the sym mutex, waiting for nothing - a held root means something
+/ is still writing, and the operator is told who. Given up on every exit.
 
 args:.z.x;
 if[7>count args; -2 "hdb_seed: needs 7 arguments - see the header"; exit 2];
@@ -49,6 +61,20 @@ if[()~key src_root; fail "no source HDB at ",string src_root];
 if[()~key dst_root; fail "no target HDB at ",string dst_root];
 if[()~key schema_file; fail "no target schema at ",string schema_file];
 if[src_root~dst_root; fail "the source and the target are the same HDB"];
+if[not ()~key ` sv src_root,`par.txt; fail "the source is a segmented HDB (par.txt): not seeded yet - nothing was written"];
+if[not ()~key ` sv dst_root,`par.txt; fail "the target is a segmented HDB (par.txt): not seeded yet - nothing was written"];
+
+/ The target's exclusive hold, from the lock modules beside this script, so it
+/ is found from any working directory.
+script_dir:{[f] $[0=count i:where "/"=f; ""; (1+last i)#f]} string .z.f;
+lock_modules:hsym `$script_dir,/:"../../src/etl/core/",/:("backfill_state.q";"lock_wait.q";"io_hdb.q";"io_hdb_claims.q");
+if[count gone:lock_modules where ()~/:key each lock_modules; fail "no ",(1_string first gone)," - the write lock needs it"];
+{system"l ",1_string x} each lock_modules;
+taken:@[{[r] .qetl.io.exclusive_take[r;0D;.z.i]; 1b};dst_root;{[e] e}];
+/ One line: uqs reports the last line of a refusal.
+if[not 1b~taken; fail "the target's HDB write lock is held - ",taken,
+    "; stop the writers, or run it again once they have ended - nothing was written"];
+.z.exit:{[code] @[.qetl.io.exclusive_give[;.z.i];dst_root;{[e] -2 "hdb_seed: ",e}];};
 
 / The target's declared tables, loaded at root as the filler does.
 before_load:tables[];
@@ -86,13 +112,18 @@ read_table:{[root;part;table_name]
     raw:{[dir;c] get ` sv dir,c}[dir] each c;
     (c;decoded[root] each raw;attr each raw)}
 
+/ Does a source column of type character `b` store a declared type `a`? A
+/ declared general list (" ") takes any nested column - a string id among
+/ them - and a nested source column a declared general list: sample.q's rule.
+same_ty:{[a;b] (a=b) or ((a=" ") and b within "AZ") or (b=" ") and a within "AZ"}
+
 / Why `got`'s columns cannot be written as `table_name`, or "" if they can.
 mismatch:{[table_name;got]
     want:exec c!t from meta value table_name;
     have:(got 0)!{.Q.ty x} each got 1;
     if[count extra:(key have) except key want;
         :"column(s) ",(", " sv string extra)," that the target does not declare"];
-    bad:c where (want c)<>have c:key have;
+    bad:c where not same_ty'[want c;have c:key have];
     if[count bad;
         :"column ",string[first bad]," is ",(have first bad)," in the source but ",
             (want first bad)," in the target's declaration"];

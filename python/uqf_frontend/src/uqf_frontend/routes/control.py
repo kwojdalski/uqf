@@ -25,8 +25,6 @@ from uqf_frontend.models.control import (
     LifecycleRequest,
     ProcessConfigRequest,
     ProcessConfigResponse,
-    WorkerConfigRequest,
-    WorkerConfigResponse,
 )
 
 
@@ -108,24 +106,6 @@ def install(app: FastAPI, *, settings: Settings, gateway: Gateway) -> None:
             config=row,
             settable_fields=control.settable_fields(settings),
         )
-
-    @app.put("/control/worker/config", response_model=WorkerConfigResponse)
-    def control_worker_config(req: WorkerConfigRequest, request: Request) -> WorkerConfigResponse:
-        """Set a `.qetl.cfg` override in the live process the gateway addresses."""
-        audit = activity.audit_of(request)
-        audit.set_subject(req.key)
-        audit.note(key=req.key)
-        with control.reporting_acting(audit.begin):
-            out = control.set_worker_config(gateway, settings, req.key, req.value)
-        # Set is not in effect: an environment variable outranks the override,
-        # and an answer of unknown shape says nothing either way.
-        audit.settle("succeeded" if out["saved"] else "failed" if out["shadowed"] else "unknown")
-        audit.note(
-            saved=out["saved"],
-            shadowed=out["shadowed"],
-            effective_layer=out["effective_layer"],
-        )
-        return WorkerConfigResponse(**out)
 
     @app.post("/control/backfill", response_model=BackfillStartedResponse)
     def control_backfill(req: BackfillRequest, request: Request) -> BackfillStartedResponse:

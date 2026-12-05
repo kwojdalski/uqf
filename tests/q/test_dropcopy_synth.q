@@ -117,3 +117,22 @@
     st:d[`events]`source_time;
     .qunit.assertFalse[any null st;"each carries a TransactTime"];
     .qunit.assertTrue[(min st) in b`time;"counted from the books' receipt times"]};
+
+/ A restart starts the counters again, so the run after it numbers its parents from 0 again (#3198). Its ids must still be
+/ its own: the lifecycle reads a repeated ClOrdID as a report of an order that already ended, and would drop every order.
+.qt.qpipe.job.dropcopy_synth.test_a_restarted_run_issues_ids_of_its_own:{[t]
+    run:{[book]
+        .qt.fixture.dropcopy.ready `dropcopy_synth;
+        was:.qpipe.job.dropcopy_synth.every;
+        .qpipe.job.dropcopy_synth.every:1;
+        .qpipe.job.dropcopy_synth.on_batch[`crypto_book;book];
+        .qpipe.job.dropcopy_synth.every:was;
+        m:update time:broker_time+0D00:00:00.002 from .qt.fixture.dropcopy.rows_of `kafka_message;
+        .qt.fixture.dropcopy.arrived (.qt.fixture.dropcopy.decode m)`events};
+    before:run .qt.fixture.dropcopy.book 1;
+    after:run update time:time+0D02, source_time:source_time+0D02 from .qt.fixture.dropcopy.book 1;
+    .qunit.assertEquals[count (distinct before`cl_ord_id) inter distinct after`cl_ord_id;0;"no ClOrdID of the run before is issued again"];
+    .qunit.assertEquals[count (distinct before`exec_id) inter distinct after`exec_id;0;"nor an ExecID"];
+    r1:.qpipe.transform.order_lifecycle.apply[.qpipe.transform.order_lifecycle.fresh[];delete time from before];
+    r2:.qpipe.transform.order_lifecycle.apply[r1`state;delete time from after];
+    .qunit.assertEquals[(count r2`done;count r2`violations);(count r1`done;0);"the lifecycle ends the restarted run's orders as it ended the first run's"]};

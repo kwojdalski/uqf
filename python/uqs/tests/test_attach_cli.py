@@ -15,7 +15,14 @@ from pathlib import Path
 
 import pytest
 import typer
-from attach_support import LEDGER_Q, FakeStack, FaultIpc, make_bundle, registered_at_runtime
+from attach_support import (
+    LEDGER_Q,
+    FakeStack,
+    FaultIpc,
+    make_bundle,
+    registered_at_runtime,
+    storage_on_disk,
+)
 from typer.core import TyperGroup
 from typer.testing import CliRunner
 
@@ -794,7 +801,8 @@ def test_debug_does_not_turn_on_the_publishers_runtime_logging(world, monkeypatc
 # -------------------------------------------------------------------- detach
 
 
-def test_detach_before_publication_rolls_back_and_says_so(world):
+def test_detach_before_publication_rolls_back_and_says_so(world, tmp_path):
+    storage_on_disk(world, tmp_path)
     assert run("add", *new(world, "--yes")).exit_code == 0
     result = run("remove", "pb-uat", "--yes", "--json")
     assert result.exit_code == 0, result.output

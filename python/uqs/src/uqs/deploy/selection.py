@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from uqs.deploy.config import DeployError
 from uqs.deploy.remote import q
 from uqs.model import profiles
+from uqs.paths import UqsError
 
 
 @dataclass
@@ -85,8 +86,15 @@ def started_by(profile: str, extra: Sequence[str]) -> list[str]:
     what undoing that start must stop. Never `stop all`: a release older
     than #3033 reads `all` as the startwithall=1 rows only, which leaves most
     profiles' jobs and every extra process running (#1040), and a newer one
-    stops everything running, not just what this start brought up."""
-    procs = profiles.resolve(n for n in profile.split(",") if n)
+    stops everything running, not just what this start brought up.
+
+    An unknown profile is a DeployError, so a push files it as the failed stage
+    it is - never as an interruption - and a rollback's stop records it (#3179).
+    The profile is resolved by this machine's uqs, not the release's own."""
+    try:
+        procs = profiles.resolve(n for n in profile.split(",") if n)
+    except UqsError as exc:
+        raise DeployError("profile", str(exc)) from None
     return list(dict.fromkeys([*procs, *extra]))
 
 

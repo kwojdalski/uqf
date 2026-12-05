@@ -105,6 +105,27 @@ def sides(left: str, right: str) -> list[str]:
     return [s for s in (left, right) if s != LOCAL]
 
 
+#: `uqs data diff`'s flags, as the request's fields name them: uqs words its
+#: refusals for its command line, and a browser told to fix `--left` has no
+#: such box to fix (#3185).
+_FLAG_FIELDS = {
+    "left": "left",
+    "right": "right",
+    "source-version": "source_version",
+    "slice": "slice",
+    "limit": "limit",
+    "table": "tables",
+}
+_FLAG = re.compile(r"--(" + "|".join(_FLAG_FIELDS) + r")\b")
+
+
+def api_words(message: str) -> str:
+    """*message* from uqs with each `uqs data diff` flag named as the
+    request's field: `--left` as `left`, `--source-version` as `source_version`.
+    """
+    return _FLAG.sub(lambda m: _FLAG_FIELDS[m.group(1)], message)
+
+
 def run(settings: Settings, req: Any) -> dict[str, Any]:
     """`uqs data diff --json`'s document for `req` (a models.CompareRequest)."""
     from uqs import timerange
@@ -136,13 +157,13 @@ def run(settings: Settings, req: Any) -> dict[str, Any]:
             timeout=settings.lifecycle_timeout,
         )  # fmt: skip
     except UqsUsageError as exc:
-        raise ValidationFailed(str(exc)) from None
+        raise ValidationFailed(api_words(str(exc))) from None
     except DiffTimedOut as exc:
         raise CompareTimedOut(str(exc)) from None
     except DiffNotRun as exc:
         raise CompareFailed(str(exc)) from None
     except UqsError as exc:
-        raise CompareRefused(str(exc)) from None
+        raise CompareRefused(api_words(str(exc))) from None
     # The ledger's q column is `partition`; the API's word for it is `slice`,
     # mapped here at the boundary rather than renamed on disk (#2261).
     doc = {k: v for k, v in doc.items() if k != "partition"} | {"slice": doc.get("partition")}

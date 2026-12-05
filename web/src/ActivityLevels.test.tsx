@@ -54,7 +54,6 @@ const SECRETS = [
   "TOKEN-SHOULD-NOT-APPEAR",
   "FILTER-VALUE-SHOULD-NOT-APPEAR",
   "CONFIG-VALUE-SHOULD-NOT-APPEAR",
-  "WORKER-VALUE-SHOULD-NOT-APPEAR",
   "ACTIVITY-FILTER-SHOULD-NOT-APPEAR",
   "COPIED-TEXT-SHOULD-NOT-APPEAR",
 ];
@@ -91,9 +90,6 @@ async function script() {
   });
   fireEvent.change(screen.getAllByLabelText("Value")[0], {
     target: { value: "CONFIG-VALUE-SHOULD-NOT-APPEAR" },
-  });
-  fireEvent.change(screen.getAllByLabelText("Value")[1], {
-    target: { value: "WORKER-VALUE-SHOULD-NOT-APPEAR" },
   });
   fireEvent.click(screen.getByRole("button", { name: "stop" }), { detail: 1 });
   fireEvent.keyDown(screen.getByRole("button", { name: "Cancel" }), {

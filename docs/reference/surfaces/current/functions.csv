@@ -2323,6 +2323,7 @@ qpipe.job.dropcopy_synth,envelope,function,2,ev first_offset
 qpipe.job.dropcopy_synth,every,value,,
 qpipe.job.dropcopy_synth,fee_rate,value,,
 qpipe.job.dropcopy_synth,fills,function,1,ev
+qpipe.job.dropcopy_synth,in_session,function,2,session ev
 qpipe.job.dropcopy_synth,kinds,value,,
 qpipe.job.dropcopy_synth,messages,function,1,ev
 qpipe.job.dropcopy_synth,offset,value,,
@@ -2330,6 +2331,8 @@ qpipe.job.dropcopy_synth,on_batch,function,2,t x
 qpipe.job.dropcopy_synth,parent,function,6,venue sym t bid ask n
 qpipe.job.dropcopy_synth,parents,value,,
 qpipe.job.dropcopy_synth,publish,value,,
+qpipe.job.dropcopy_synth,session,value,,
+qpipe.job.dropcopy_synth,session_of,function,1,t
 qpipe.job.dropcopy_synth,tick_size,value,,
 qpipe.job.dropcopy_synth,ticks,dict,,
 qpipe.job.dropcopy_synth,topic,value,,
