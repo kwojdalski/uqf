@@ -84,11 +84,22 @@ def target_of(path: str) -> str | None:
     return next((t for t, rx in TARGETS if re.match(rx, path)), None)
 
 
+def operation(cwd: Path | None = None) -> str:
+    """The merge or rebase under way, as git's ORIG_HEAD: both write it when
+    they start, before any driver runs, and a later one rewrites it."""
+    r = subprocess.run(
+        ["git", "rev-parse", "-q", "--verify", "ORIG_HEAD"],
+        cwd=cwd, capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    return r.stdout.strip()
+
+
 def driver(ancestor: str, ours: str, theirs: str, path: str) -> int:
-    """Keep ours (git left it at %A), record `path`, never stop the merge."""
+    """Keep ours (git left it at %A), record `path` with the operation it was
+    kept in, never stop the merge."""
     del ancestor, ours, theirs  # %A already holds the side kept
     with record_file().open("a") as out:
-        out.write(path + "\n")
+        out.write(f"{path}\t{operation()}\n")
     print(
         f"{NAME}: kept this side of {path}; it is regenerated after the merge "
         f"(derive.py {target_of(path) or '?'})",
@@ -103,7 +114,19 @@ def regenerate(dry_run: bool = False, cwd: Path | None = None) -> int:
     record = record_file(cwd)
     if not record.is_file():
         return 0
-    paths = sorted({p for p in record.read_text().splitlines() if p})
+    # A merge the driver ran in that then stopped on another file and was
+    # aborted leaves its record behind, and no hook clears it; only what this
+    # operation kept is regenerated (#3192).
+    now = operation(cwd)
+    lines = [ln.partition("\t") for ln in record.read_text().splitlines() if ln]
+    paths = sorted({p for p, _, op in lines if op == now})
+    stale = sorted({p for p, _, op in lines if op != now} - set(paths))
+    if stale:
+        print(f"{NAME}: ignoring {', '.join(stale)}: kept by a merge or rebase that did not finish")
+    if not paths:
+        if not dry_run:
+            record.unlink()
+        return 0
     wanted = {target_of(p) for p in paths} - {None}
     targets = list(dict.fromkeys(t for t, _ in TARGETS if t in wanted))
     print(
