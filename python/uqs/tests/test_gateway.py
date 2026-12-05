@@ -31,6 +31,13 @@ from uqs.stack import gateway
         ),
         ('.gw.syncexec["select from t";`hdb]', '.gw.syncexec["select from t";`hdb]'),
         ("\\t 1", "\\t 1"),
+        # a column's name, a local and the identity are not assignments
+        (
+            "select n:count i by sym from trade",
+            '.gw.syncexec["select n:count i by sym from trade";`rdb]',
+        ),
+        ("{r:x+1;r}[2]", '.gw.syncexec["{r:x+1;r}[2]";`rdb]'),
+        ("@[f;::;0]", '.gw.syncexec["@[f;::;0]";`rdb]'),
     ],
 )
 def test_everything_is_routed_but_a_gateway_call_or_a_system_command(expr, sent):
@@ -53,6 +60,12 @@ def test_everything_is_routed_but_a_gateway_call_or_a_system_command(expr, sent)
         "![`trade;();0b;`sym]",
         "@[`trade;`price;0f*]",
         ".[`trade;(::;`price);0f*]",
+        # a plain assignment replaces or amends the table on every server (#3176)
+        "trade:0#trade",
+        "trade::0#trade",
+        "trade,:2#trade",
+        "count trade; trade:()",
+        "{trade::x}[0#trade]",
     ],
 )
 def test_an_in_place_change_is_refused(expr):

@@ -65,14 +65,14 @@
     direct:{[w;n] .qf.mkt.vol_measure[n;w;::]}[w] each five`measure;
     .qunit.assertEquals[five`val;direct;"each is the dispatcher's"];
     / worked by hand: 40 trades over 39 seconds, 39 gaps (#3154)
-    .qt.support.assertApprox[first exec val from five where measure=`trade_rate;enlist 39f%39f;1e-12;"trades per second of the span"]};
+    .qt.support.assertApprox[exec val from five where measure=`trade_rate;enlist 39f%39f;1e-12;"trades per second of the span"]};
 
 .qt.qpipe.job.vol_measure_trades.test_volume_rv_is_published_for_the_syms_with_a_declared_bucket:{[t]
     rows:.qt.qpipe.job.vol_measure_trades.trades[`X;`V1;40];
     `.qpipe.transform.vol_measure.buckets set enlist[`X]!enlist 2f;
     out:.qt.qpipe.job.vol_measure_trades.published[rows;2026.09.17D10:01:00];
     w:([] time:rows`source_time; price:rows`price; size:rows`size; side:rows`side);
-    .qt.support.assertApprox[first exec val from out where window=0D00:05, measure=`volume_rv;enlist .qf.mkt.vol_measure[`volume_rv;w;enlist[`bucket]!enlist 2f];1e-12;"in the library's own volume clock"]};
+    .qt.support.assertApprox[exec val from out where window=0D00:05, measure=`volume_rv;enlist .qf.mkt.vol_measure[`volume_rv;w;enlist[`bucket]!enlist 2f];1e-12;"in the library's own volume clock"]};
 
 .qt.qpipe.job.vol_measure_trades.test_a_venue_is_a_key_and_the_transforms_example_holds:{[t]
     a:.qt.qpipe.job.vol_measure_trades.trades[`X;`V1;40];
