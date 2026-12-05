@@ -59,3 +59,17 @@ def test_a_q_fence_in_a_document_is_read_and_prose_is_not(tmp_path):
 def test_a_path_outside_the_scope_is_not_read(tmp_path):
     root = _tree(tmp_path, {"lib/v.q": "\\d .a.b\n", "src/ok.q": "x:1\n"})
     assert cnc.problems(root, ("src",)) == []
+
+
+def test_prose_and_other_fences_that_would_match_are_not_read(tmp_path):
+    """The prose case above never matched the pattern, so it passed with prose
+    read as q (#3205, PYTEST-14): here every non-q line would fail on its own."""
+    doc = (
+        "\\d .a.b at the start of a prose line\n"
+        "```bash\n\\d .a.b\n```\n"
+        "```q\n\\d .a.b\n```\n"
+        "\\d .c.d after the fence closed\n"
+    )
+    root = _tree(tmp_path, {"docs/g.md": doc})
+    out = cnc.problems(root, ("docs",))
+    assert [o.split(" ")[0] for o in out] == ["docs/g.md:6:"]

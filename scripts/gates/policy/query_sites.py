@@ -27,8 +27,27 @@ Comments and strings are not code and are not scanned.
 
 from __future__ import annotations
 
+import importlib.util
 import re
+import sys
 from pathlib import Path
+
+
+def _load_q_source():
+    """scripts/gates/q_source.py: the q comment model every rule shares (#3187)."""
+    path = Path(__file__).resolve().parents[1] / "q_source.py"
+    loaded = sys.modules.get("q_source")
+    if loaded is not None and Path(getattr(loaded, "__file__", "") or "").resolve() == path:
+        return loaded
+    spec = importlib.util.spec_from_file_location("q_source", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["q_source"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+q_source = _load_q_source()
 
 #: The marker that keeps one site off the road, on purpose, with its reason.
 EXEMPT = "/ not a query:"
@@ -46,36 +65,11 @@ _REMOTE = re.compile(r"(?<![\w.])\.(?:gw|dataaccess)\.\w+")
 _FUNCTIONAL = re.compile(r"(?<![\w.)\]}\"`])[?!]\[")
 
 
-def _blank_strings(line: str) -> str:
-    """`line` with the inside of every "string" blanked, escapes honoured."""
-    out, inside, i = [], False, 0
-    while i < len(line):
-        ch = line[i]
-        if inside and ch == "\\":
-            out.append("  ")
-            i += 2
-            continue
-        if ch == '"':
-            inside = not inside
-            out.append(ch)
-        else:
-            out.append(" " if inside else ch)
-        i += 1
-    return "".join(out)
-
-
 def code(text: str) -> list[str]:
     """The lines of a q file with comments removed and strings blanked, so the
-    line numbers still match. A line starting `/` and a trailing ` /` are
-    comments; a line holding only `\\` ends the file's code, as q reads it."""
-    out = []
-    for line in text.splitlines():
-        if line.lstrip().startswith("/") or line.startswith("\\"):
-            out.append("")
-            continue
-        line = _blank_strings(line)
-        out.append(re.sub(r"(?<=\s)/(?=\s|$).*$", "", line))
-    return out
+    line numbers still match - q_source's model: a block comment, the text after
+    a lone `\\`, a line starting `/` and a trailing ` /` are all comments."""
+    return q_source.code_lines(text, blank_strings=True)
 
 
 def top_level_defs(lines: list[str]) -> list[tuple[int, int]]:

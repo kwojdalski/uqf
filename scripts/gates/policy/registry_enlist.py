@@ -1,4 +1,4 @@
-"""Hold every q registry under src/ to the enlist idiom (#1030).
+r"""Hold every q registry under src/ to the enlist idiom (#1030).
 
 A q dictionary of same-keyed dictionaries collapses into a keyed table on its
 first insert, and from then on an entry with other keys is refused with a bare
@@ -13,6 +13,7 @@ enlisted value, in each of the forms q adds one with (#1061):
 
 * `name[k]:enlist v`                       - indexed assignment
 * `@[`.ns.name;k;:;enlist v]`              - functional amend
+* `.[`.ns.name;enlist k;:;enlist v]`       - functional dot-amend, one-key path
 * `name,enlist[k]!enlist enlist v`         - a join, as `set` or `::` writes it
 * `name,:enlist[k]!enlist enlist v`        - append in place
 * `` `.ns.name upsert enlist[k]!enlist enlist v `` - upsert
@@ -34,8 +35,27 @@ additions and are not checked.
 
 from __future__ import annotations
 
+import importlib.util
 import re
+import sys
 from pathlib import Path
+
+
+def _load_q_source():
+    """scripts/gates/q_source.py: the q comment model every rule shares (#3187)."""
+    path = Path(__file__).resolve().parents[1] / "q_source.py"
+    loaded = sys.modules.get("q_source")
+    if loaded is not None and Path(getattr(loaded, "__file__", "") or "").resolve() == path:
+        return loaded
+    spec = importlib.util.spec_from_file_location("q_source", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["q_source"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+q_source = _load_q_source()
 
 #: (file from the repo root, registry name) -> why its values are not dicts.
 NOT_DICTS: dict[tuple[str, str], str] = {
@@ -54,30 +74,23 @@ NOT_DICTS: dict[tuple[str, str], str] = {
 DECLARED = re.compile(r"^\s*(?P<name>[.\w]+)\s*:\s*\(`symbol\$\(\)\)!\(\)")
 
 
-def _comment_free(line: str) -> str:
-    """The line with a trailing ` / comment` and a whole-line `/` comment cut."""
-    if line.lstrip().startswith("/"):
-        return ""
-    return re.split(r"\s/\s", line, maxsplit=1)[0]
-
-
 #: `\d .ns` - the namespace a bare declaration below it lives in.
 CONTEXT = re.compile(r"^\\d\s+(?P<ns>\.[\w.]*)\s*$")
 
 
 def registries(root: Path) -> dict[tuple[str, str], tuple[Path, str | None]]:
-    """(file, name) -> (its path, its fully qualified name, or None when it is
+    r"""(file, name) -> (its path, its fully qualified name, or None when it is
     declared bare outside any `\d` namespace) for every registry under src/."""
     found: dict[tuple[str, str], tuple[Path, str | None]] = {}
     for path in sorted((root / "src").rglob("*.q")):
         rel = path.relative_to(root).as_posix()
         ns = ""
-        for line in path.read_text().splitlines():
+        for line in q_source.code_lines(path.read_text()):
             ctx = CONTEXT.match(line.strip())
             if ctx:
                 ns = "" if ctx.group("ns") == "." else ctx.group("ns")
                 continue
-            m = DECLARED.match(_comment_free(line))
+            m = DECLARED.match(line)
             if m:
                 name = m.group("name")
                 qualified = name if name.startswith(".") else (f"{ns}.{name}" if ns else None)
@@ -105,6 +118,8 @@ def _writes(name: str, qualified: str | None = None) -> dict[str, re.Pattern[str
         "indexed": re.compile(rf"{ref}\s*{_KEY}\s*:(?!:)\s*(?P<rhs>.*)"),
         # @[`.ns.name;k;:;v]
         "amended": re.compile(rf"@\[\s*{sym}\s*;[^;]*;\s*:\s*;\s*(?P<rhs>.*)"),
+        # .[`.ns.name;enlist k;:;v] - a one-key path (a `;` in it reaches inside an entry)
+        "index-amended": re.compile(rf"(?<![\w.])\.\[\s*{sym}\s*;[^;]*;\s*:\s*;\s*(?P<rhs>.*)"),
         # name,enlist[k]!v  - a join, as `set` or `::` writes it
         "joined": re.compile(rf"{ref}\s*,\s*enlist\s*{_KEY}\s*!\s*(?P<rhs>.*)"),
         # name,:v  - append in place
@@ -115,7 +130,7 @@ def _writes(name: str, qualified: str | None = None) -> dict[str, re.Pattern[str
 
 
 #: Writes whose value is ONE entry's value: it must be `enlist v`.
-_ONE_VALUE = ("indexed", "amended")
+_ONE_VALUE = ("indexed", "amended", "index-amended")
 
 #: Writes whose value is a dictionary of entries: its values must be
 #: `enlist enlist v`, one enlist for the list of values and one per value.
@@ -157,8 +172,7 @@ def _file_problems(
     rel: str, path: Path, name: str, writes: dict[str, re.Pattern[str]]
 ) -> list[str]:
     out: list[str] = []
-    for no, raw in enumerate(path.read_text().splitlines(), 1):
-        line = _comment_free(raw)
+    for no, line in enumerate(q_source.code_lines(path.read_text()), 1):
         for form, pattern in writes.items():
             m = pattern.search(line)
             if not m:

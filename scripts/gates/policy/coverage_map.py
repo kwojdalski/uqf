@@ -20,7 +20,10 @@ current. Each of its functions must be:
   enters on purpose; or
 * in GAPS_FILE, the functions unmapped when this gate arrived. It only
   shrinks: a listed function that is now mapped, baselined or gone fails
-  until its line is removed, so the list cannot outlive the gap.
+  until its line is removed, so the list cannot outlive the gap; and the list
+  may hold no more than GAPS_CEILING functions, which must come down with it.
+  The stale-line checks alone let a NEW function be added to the list and
+  pass (#3188): the ceiling is what makes adding one fail.
 
     python3 scripts/gates/check.py coverage-map
 """
@@ -34,6 +37,10 @@ SURFACE = "docs/reference/surfaces/current/functions.csv"
 MAP_FILE = "tests/q/coverage_map.txt"
 BASELINE_FILE = "tests/q/coverage_baseline.txt"
 GAPS_FILE = "tests/q/coverage_map_gaps.txt"
+
+#: How many functions GAPS_FILE may list: the count today. Only ratchets down -
+#: a shorter list must lower it, so the room a fix frees cannot take a new gap.
+GAPS_CEILING = 715
 
 
 def surface_functions(root: Path) -> set[str]:
@@ -73,8 +80,9 @@ def gaps(root: Path) -> set[str]:
     return _names(root / GAPS_FILE)
 
 
-def problems(root: Path) -> list[str]:
-    """Every surface function nowhere, and every stale gap, one message each."""
+def problems(root: Path, ceiling: int = GAPS_CEILING) -> list[str]:
+    """Every surface function nowhere, every stale gap, and a gap list off its
+    ceiling, one message each."""
     surface = surface_functions(root)
     known = mapped(root) | baselined(root)
     listed = gaps(root)
@@ -90,4 +98,14 @@ def problems(root: Path) -> list[str]:
         )
     for fn in sorted(listed - surface):
         out.append(f"{GAPS_FILE}: {fn} is no longer a public function - remove its line")
+    if len(listed) > ceiling:
+        out.append(
+            f"{GAPS_FILE}: lists {len(listed)} functions, over GAPS_CEILING={ceiling} - it only "
+            "shrinks; map a new function instead of listing it"
+        )
+    elif len(listed) < ceiling:
+        out.append(
+            f"{GAPS_FILE}: lists {len(listed)} functions, under GAPS_CEILING={ceiling} - lower "
+            f"GAPS_CEILING in scripts/gates/policy/coverage_map.py to {len(listed)}"
+        )
     return out

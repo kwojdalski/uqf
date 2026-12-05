@@ -256,3 +256,52 @@ def test_a_comment_or_a_string_draws_no_edge(tmp_path):
         },
     )
     assert cmd.edges(root) == {}
+
+
+@needs_graph
+def test_allowed_itself_is_held_to_the_layers(tmp_path):
+    """ALLOWED's own policy - foundation depends only on foundation, and no
+    refused edge may be listed - was never exercised: emptying that loop passed
+    every test (#3205, PYTEST-13)."""
+    root = _tree(
+        tmp_path,
+        {
+            "src/foundation/stats.q": ".qf.math.f:{.qf.px.g x}\n",
+            "src/pricing/forwards.q": ".qf.px.g:{x}\n",
+            "src/execution/execution.q": ".qf.exec.f:{x}\n",
+            "src/pricing/cross.q": ".qf.mkt.g:{.qf.exec.f x}\n",
+        },
+    )
+    out = cmd.problems(root, frozenset({("stats", "forwards"), ("cross", "execution")}))
+    assert "ALLOWED lists stats -> forwards: foundation depends only on foundation" in out
+    assert (
+        "ALLOWED lists cross -> execution, which is refused - synthetic cross pricing does not "
+        "depend on execution (#626)"
+    ) in out
+
+
+def _fake_qlinter(tmp_path: Path, version: str) -> str:
+    """A qlinter that has `analyze graph` and draws no edge, at `version`."""
+    exe = tmp_path / "qlinter"
+    exe.write_text(
+        "#!/bin/sh\n"
+        f'case "$*" in\n  --version) echo "qlinter {version}";;\n'
+        '  *--help*) echo "usage: qlinter analyze graph [--direction D] PATHS";;\n'
+        '  *) echo "{}";;\nesac\n'
+    )
+    exe.chmod(0o755)
+    return str(exe)
+
+
+def test_a_qlinter_other_than_the_pin_is_refused(tmp_path, monkeypatch):
+    """module-deps and core-cycles took any qlinter with the subcommand, from
+    their own $UQF_QLINTER: a build whose graph drew no edge turned both green
+    (#3188, GH2-13). They read $QLINTER, as q-traps does, and need the pin."""
+    pinned = (REPO / ".qlinter-version").read_text().strip()
+    monkeypatch.setenv("QLINTER", _fake_qlinter(tmp_path, "0.0.1"))
+    assert cmd.qlint_graph.binary() == str(tmp_path / "qlinter")
+    with pytest.raises(cmd.qlint_graph.GraphUnavailable, match=f"pins {pinned}"):
+        cmd.problems(REPO)
+    (tmp_path / "pin").mkdir()
+    monkeypatch.setenv("QLINTER", _fake_qlinter(tmp_path / "pin", pinned.removeprefix("v")))
+    assert cmd.qlint_graph.require(root=REPO) == str(tmp_path / "pin" / "qlinter")

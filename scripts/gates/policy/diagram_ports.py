@@ -18,9 +18,11 @@ project environment: `uv run python scripts/gates/check.py diagram-ports`.
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 from pathlib import Path
+from unittest import mock
 
 #: This checkout: scripts/gates/policy/<this file>. Its uqs is the one read.
 REPO = Path(__file__).resolve().parents[3]
@@ -34,6 +36,13 @@ DIAGRAMS = Path("docs") / "diagrams"
 #: deliberately not matched.
 LABEL = re.compile(r"\b(?P<proc>[a-z][a-z0-9_]*) :(?P<port>\d{4,5})\b")
 
+#: The variables that make uqs compose another stack than the one the diagram
+#: draws: another runtime (UQS_RUNTIME), another TorQ or starter pack, another
+#: data root. The verdict read them, so one shell passed a diagram another
+#: failed (#3187). They are unset for the read: the diagram draws the default
+#: runtime over the vendored trees, as docs/reference/processes.md does.
+STACK_ENV = ("UQS_RUNTIME", "TORQHOME", "TORQAPPHOME", "UQS_DATA_ROOT")
+
 
 def authoritative_ports(root: Path = REPO) -> dict[str, int]:
     """procname -> port at the default base, for every process in `root`'s stack."""
@@ -44,7 +53,11 @@ def authoritative_ports(root: Path = REPO) -> dict[str, int]:
 
     env = {"KDBBASEPORT": str(DEFAULT_BASE_PORT)}
     ports: dict[str, int] = {}
-    for row in procs._composed_rows(paths_for_root(root)):
+    with mock.patch.dict(os.environ):
+        for name in STACK_ENV:
+            os.environ.pop(name, None)
+        rows = procs._composed_rows(paths_for_root(root))
+    for row in rows:
         port = portexpr.resolve(row.get("port"), env)
         if port is not None:
             ports[row["procname"]] = port

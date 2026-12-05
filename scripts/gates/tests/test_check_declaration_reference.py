@@ -88,3 +88,23 @@ def test_every_key_list_in_core_belongs_to_a_block():
     }
     assert found, "no key lists found - has the declaring code moved?"
     assert found <= covered, f"key lists no BLOCKS entry checks: {sorted(found - covered)}"
+
+
+def test_a_key_named_only_in_a_comment_does_not_keep_its_row(tmp_path):
+    """A row stayed while the key lived on in prose alone (#3187, GATES-17)."""
+    import shutil
+
+    core = tmp_path / "core"
+    shutil.copytree(CORE, core)
+    with (core / "horizon.q").open("a") as fh:
+        fh.write("/ `no_such_key was removed\n/\n.x:`no_such_key\n\\\n")
+    page = _section_edit(
+        "## Horizon job",
+        lambda s: s.replace(
+            "  | `procname` ", "  | `no_such_key` | no | x | y | z |\n  | `procname` ", 1
+        ),
+    )
+    assert any("describes `no_such_key`" in p for p in gate.check(page, core))
+    with (core / "horizon.q").open("a") as fh:
+        fh.write(".qetl.job.horizon.example:([] no_such_key:`symbol$())\n")
+    assert not any("no_such_key" in p for p in gate.check(page, core)), "a column is a mention"

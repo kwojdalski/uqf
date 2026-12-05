@@ -230,3 +230,36 @@ def test_private_names_follow_the_man_registry_rule(tmp_path):
         ".qyy.inner.five:{[] 5}\n"
     )
     assert cdr.private_names(tmp_path) == {"qzz": {"one", "two"}, "qyy.inner": {"five"}}
+
+
+def test_too_many_arguments_with_a_bracketed_argument_is_reported(scan):
+    """`[^\\[\\]]*` stopped at the inner bracket and the call was never counted
+    (#3187, GATES-8)."""
+    problems, _ = scan("call `.qetl.coverage.require_interval[a[0];b;c]`\n")
+    assert len(problems) == 1 and "shown with 3 argument(s)" in problems[0]
+    assert scan('call `.qetl.coverage.require_interval[a[0];"]"]`\n')[0] == []
+
+
+def test_a_quarto_document_is_checked(tmp_path, scan):
+    """docs/presentation/*.qmd was never read (#3187, GATES-7)."""
+    scan("nothing here\n")
+    (tmp_path / "docs" / "deck.qmd").write_text("see `.qetl.coverage.stage_coverage`\n")
+    problems, _ = cdr.check(tmp_path)
+    assert len(problems) == 1 and problems[0].startswith("docs/deck.qmd:1:")
+
+
+def test_run_fails_on_a_stale_reference_and_says_how_to_fix_it(tmp_path, scan, capsys):
+    """run()'s failing verdict, not only check()'s list (#3205)."""
+    scan("see `.qetl.coverage.stage_coverage`\n")
+    assert cdr.run(tmp_path) == 1
+    err = capsys.readouterr().err
+    assert "doc-references: 1 stale reference(s)" in err
+    assert "docs/doc.md:1: .qetl.coverage.stage_coverage does not exist" in err
+    assert "ALLOWED_MISSING" in err
+
+
+def test_run_passes_and_reports_what_it_could_not_verify(tmp_path, scan, capsys):
+    scan("see `.qnotours.thing`\n")
+    assert cdr.run(tmp_path) == 0
+    out = capsys.readouterr().out
+    assert "cite only functions that exist" in out and ".qnotours" in out

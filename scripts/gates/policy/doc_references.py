@@ -191,10 +191,37 @@ DECLARED_ROOT = "qpipe"
 #: reporting a function that does exist as missing.
 _REF = re.compile(r"\.q([a-z][a-z0-9]*(?:\.[a-z][a-z0-9_]*)*)\.([a-zA-Z_][a-zA-Z0-9_]*)")
 
-#: The same, followed by a bracketed argument list, for the arity check.
-_CALL = re.compile(
-    r"\.q([a-z][a-z0-9]*(?:\.[a-z][a-z0-9_]*)*)\.([a-zA-Z_][a-zA-Z0-9_]*)\[([^\[\]]*)\]"
-)
+#: The same, followed by the `[` that opens an argument list, for the arity
+#: check; `_bracketed` reads the list to its matching `]`. A pattern for the whole
+#: list allowed no bracket inside it, so `f[x[0];y;z]` was never counted (#3187).
+_CALL = re.compile(r"\.q([a-z][a-z0-9]*(?:\.[a-z][a-z0-9_]*)*)\.([a-zA-Z_][a-zA-Z0-9_]*)\[")
+
+#: The documents read: Markdown, and the Quarto documents the site renders.
+DOC_SUFFIXES = ("*.md", "*.qmd")
+
+
+def _bracketed(line: str, start: int) -> str | None:
+    """The text between the `[` before `start` and its matching `]`, or None
+    when the line does not close it. Brackets inside a string do not count."""
+    depth, in_string, escaped = 1, False, False
+    for i in range(start, len(line)):
+        ch = line[i]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+        elif ch == '"':
+            in_string = True
+        elif ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+            if depth == 0:
+                return line[start:i]
+    return None
 
 
 def load_surface(root: Path) -> dict[str, dict[str, dict]]:
@@ -267,7 +294,7 @@ def doc_files(root: Path) -> list[Path]:
     for docs in DOC_ROOTS:
         if not (root / docs).is_dir():
             continue
-        for path in sorted((root / docs).rglob("*.md")):
+        for path in sorted(p for suffix in DOC_SUFFIXES for p in (root / docs).rglob(suffix)):
             rel = path.relative_to(root)
             if EXCLUDED_DIRS & set(rel.parts):
                 continue
@@ -362,7 +389,9 @@ def check(root: Path) -> tuple[list[str], dict[str, int]]:
                     )
 
             for match in _CALL.finditer(line):
-                ns, name, inside = match.group(1), match.group(2), match.group(3)
+                ns, name, inside = match.group(1), match.group(2), _bracketed(line, match.end())
+                if inside is None:
+                    continue
                 ref = f".q{ns}.{name}"
                 if (rel, ref) in ALLOWED_MISSING or f"q{ns}" not in surface:
                     continue

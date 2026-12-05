@@ -129,8 +129,12 @@ def test_an_exemption_for_a_registry_that_is_gone_fails(tmp_path, monkeypatch):
             "define:{[n;d] `.qetl.kind.registry upsert enlist[n]!enlist d}\n",
             "define:{[n;d] `.qetl.kind.registry upsert enlist[n]!enlist enlist d}\n",
         ),
+        (
+            "define:{[n;d] .[`.qetl.kind.registry;enlist n;:;d]}\n",
+            "define:{[n;d] .[`.qetl.kind.registry;enlist n;:;enlist d]}\n",
+        ),
     ],
-    ids=["append-in-place", "functional-amend", "upsert"],
+    ids=["append-in-place", "functional-amend", "upsert", "dot-amend"],
 )
 def test_every_form_that_adds_an_entry_is_held_to_the_idiom(tmp_path, no_exemptions, bad, good):
     """#1061: `,:`, `@[...;:;...]` and `upsert` collapse a dict of dicts as
@@ -138,3 +142,22 @@ def test_every_form_that_adds_an_entry_is_held_to_the_idiom(tmp_path, no_exempti
     found = gate.problems(_tree(tmp_path / "bad", bad))
     assert len(found) == 1 and found[0].startswith("src/etl/core/kind.q:3: registry")
     assert gate.problems(_tree(tmp_path / "good", good)) == []
+
+
+def test_a_write_inside_a_block_comment_or_after_the_end_of_file_is_not_one(
+    tmp_path, no_exemptions
+):
+    """A block comment and the text after a lone `\\` are prose (#3187, GATES-16)."""
+    body = "/\ndefine:{[n;d] registry[n]:d}\n\\\nok:1\n\\\nlater:{[n;d] registry[n]:d}\n"
+    assert gate.problems(_tree(tmp_path, body)) == []
+
+
+def test_the_rule_compiles_without_an_invalid_escape_warning():
+    """`\\d` in a plain docstring is an invalid escape: a SyntaxWarning today,
+    an error in a later Python (#3187, GATES-20)."""
+    import warnings
+
+    source = (REPO / "scripts" / "gates" / "policy" / "registry_enlist.py").read_text()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        compile(source, "registry_enlist.py", "exec")

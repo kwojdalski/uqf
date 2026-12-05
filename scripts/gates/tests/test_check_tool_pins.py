@@ -176,3 +176,42 @@ def test_a_pin_without_a_release_tag_fails(tmp_path):
     root = _tree(tmp_path, {"scripts/peachq/pin.json": '{"commit": "abc"}'})
     assert len(tp.peachq_problems(root)) == 1
     assert 'no "release" tag' in tp.peachq_problems(root)[0]
+
+
+def test_a_setup_uv_step_that_loses_its_version_fails(tmp_path):
+    """Without `version:` setup-uv installs the newest uv; the step dropped out of
+    the comparison while another workflow still held a copy (#3188, GH2-8)."""
+    release = """\
+jobs:
+  build:
+    steps:
+      - uses: astral-sh/setup-uv@abc # v10
+        with:
+          python-version: "3.14"
+      - run: uv build
+"""
+    root = _tree(
+        tmp_path, {".github/workflows/ci.yml": CI, ".github/workflows/release.yml": release}
+    )
+    assert tp.problems(root, _pins("uv")) == [
+        ".github/workflows/release.yml:4: uv '(no pin)', but its authority "
+        ".github/workflows/ci.yml:6 pins '0.12.14' - bump every copy together"
+    ]
+    root = _tree(tmp_path / "ok", {".github/workflows/ci.yml": CI})
+    assert tp.problems(root, _pins("uv")) == []
+
+
+def test_a_python_version_file_with_a_patch_release_is_compared(tmp_path):
+    """`3.13.2` matched no pattern, so the optional site dropped out (#3187, GATES-5)."""
+    files = {
+        "pyproject.toml": 'requires-python = ">=3.14"\ntarget-version = "py314"\n',
+        "python/uqs/pyproject.toml": 'requires-python = ">=3.14"\n',
+        ".github/workflows/ci.yml": CI,
+    }
+    stale = _tree(tmp_path / "a", {**files, "python/uqs/.python-version": "3.13.2\n"})
+    assert tp.problems(stale, _pins("python")) == [
+        "python/uqs/.python-version:1: python '3.13.2', but its authority pyproject.toml:1 "
+        "pins '3.14' - bump every copy together"
+    ]
+    same = _tree(tmp_path / "b", {**files, "python/uqs/.python-version": "# pin\n3.14.1\n"})
+    assert tp.problems(same, _pins("python")) == []

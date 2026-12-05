@@ -63,10 +63,29 @@ suppressed rather than fixed - after which it protects nothing.
 
 from __future__ import annotations
 
+import functools
+import importlib.util
 import re
 import sys
 from collections.abc import Iterator
 from pathlib import Path
+
+
+def _load_q_source():
+    """scripts/gates/q_source.py: the q comment model every rule shares (#3187)."""
+    path = Path(__file__).resolve().parents[1] / "q_source.py"
+    loaded = sys.modules.get("q_source")
+    if loaded is not None and Path(getattr(loaded, "__file__", "") or "").resolve() == path:
+        return loaded
+    spec = importlib.util.spec_from_file_location("q_source", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["q_source"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+q_source = _load_q_source()
 
 #: This checkout: scripts/gates/policy/<this file>. The default for the
 #: helpers other scripts call as a library (declaring_dirs); a check run takes
@@ -153,6 +172,25 @@ TORQ_ENV_READS = {
 #: whatever it names: it moves every other relative path in the process.
 CWD_CALL_RE = re.compile(r'system\s*"\s*(l|cd)\s+([^"]*)"')
 
+#: The same two commands written as q script lines, `\l <file>` and `\cd <dir>`:
+#: a relative `\l` reads the working directory exactly as `system "l"` does, and
+#: the rule once looked only at the `system` form (#3187).
+CWD_LINE_RE = re.compile(r"^\\(l|cd)(?:\s+(.*?))?\s*$")
+
+#: The load plans: files whose `\l` lines name the tree from the repository root
+#: on purpose - that is what a plan is, and every loader here runs from the root
+#: (src/etl/init.q says so). Any other file's relative `\l` is judged like a
+#: `system "l"`. An entry that makes no `\l` any more is reported.
+LOAD_PLANS = {
+    "src/init.q": "the library's load plan: one `\\l` per module, in dependency order",
+    "src/etl/init.q": "the ETL tree's load plan, which names every core file from the root",
+    "src/etl/core/segment.q": (
+        "flow segmentation's sub-plan (#3042), loaded only from src/etl/init.q's own line: "
+        "its loads are a part of the plan kept in one file so the leaf feature comes out "
+        "with one deleted line"
+    ),
+}
+
 #: Relative loads and directory changes src/ makes on purpose: (file, command) ->
 #: why, the command spelt as it is written ("l odbc.k"). An entry nothing uses
 #: any more is reported, as with TORQ_ENV_READS.
@@ -184,18 +222,21 @@ def torq_namespaces(torq: Path = TORQ) -> frozenset[str]:
     return frozenset(found - NOT_TORQ.keys())
 
 
-#: What src/ may not read except through an owner: TorQ's namespaces, plus the
-#: owned ones in case the vendored tree is ever missing one of them.
-TORQ_NAMESPACES = torq_namespaces() | TORQ_OWNERS.keys()
+@functools.cache
+def torq_re(torq: Path = TORQ) -> re.Pattern[str]:
+    """A reference to a namespace src/ may not read except through an owner:
+    the ones the TorQ under `torq` defines, plus the owned ones in case that tree
+    is ever missing one. `.lg.l`, `` `.proc ``; not `.qetl.run.proc_name` or
+    `.foo.lg.x`, where the name is a segment of another namespace. Longest first,
+    so `.dqc` is not read as `.dq`. Read from the CHECKED tree's lib/torq, not
+    this checkout's, so `--root` judges that tree by its own TorQ (#3187)."""
+    names = torq_namespaces(torq) | TORQ_OWNERS.keys()
+    return re.compile(
+        r"(?<![\w.])("
+        + "|".join(re.escape(ns) for ns in sorted(names, key=lambda n: (-len(n), n)))
+        + r")\b"
+    )
 
-#: A reference to one of them: `.lg.l`, `` `.proc ``. Not `.qetl.run.proc_name`
-#: or `.foo.lg.x`, where the name is a segment of another namespace. Longest
-#: first, so `.dqc` is not read as `.dq`.
-TORQ_RE = re.compile(
-    r"(?<![\w.])("
-    + "|".join(re.escape(ns) for ns in sorted(TORQ_NAMESPACES, key=lambda n: (-len(n), n)))
-    + r")\b"
-)
 
 #: The one file under src/etl/ allowed to speak HTTP, and what speaking it looks like.
 HTTP_OWNER = "src/etl/core/webhook.q"
@@ -248,52 +289,23 @@ def core_reach(root: Path = REPO) -> list[str]:
 
 
 def strip_comments_and_strings(text: str) -> str:
-    """Blank out q comments and string literals, keeping line structure.
-
-    A whole-line comment starts with `/` at the start of a line (after
-    optional whitespace). Trailing comments are deliberately NOT stripped:
-    telling ` / ` apart from a `/` inside a string needs a real parser, and
-    getting it wrong would hide a genuine call rather than merely report an
-    extra one.
-    """
-    out_lines = []
-    for raw in text.splitlines():
-        if raw.lstrip().startswith("/"):
-            out_lines.append("")
-            continue
-        buf = []
-        in_string = False
-        i = 0
-        while i < len(raw):
-            ch = raw[i]
-            if ch == '"':
-                in_string = not in_string
-                buf.append(" ")
-                i += 1
-                continue
-            if in_string:
-                # A valid escape consumes both characters, so an escaped
-                # quote does not flip the state.
-                if ch == "\\" and i + 1 < len(raw):
-                    buf.append("  ")
-                    i += 2
-                    continue
-                buf.append(" ")
-                i += 1
-                continue
-            buf.append(ch)
-            i += 1
-        out_lines.append("".join(buf))
-    return "\n".join(out_lines)
+    """Blank out q comments and string literals, keeping line structure:
+    q_source's model, block comments, the text after a lone `\\` and trailing
+    ` /` comments included (#3187)."""
+    return q_source.code(text, blank_strings=True)
 
 
 def _torq_reads(root: Path) -> Iterator[tuple[str, int, str]]:
     """(file, line number, namespace) for every TorQ name in `root`'s src/ code."""
+    torq = root / "lib" / "torq"
+    # A crafted tree with no TorQ of its own is judged by this checkout's; run()
+    # refuses a --root whose lib/torq defines nothing before it gets here.
+    pattern = torq_re(torq if torq.is_dir() else TORQ)
     for path in sorted((root / "src").rglob("*.q")):
         rel = path.relative_to(root).as_posix()
         code = strip_comments_and_strings(path.read_text(encoding="utf-8"))
         for lineno, line in enumerate(code.splitlines(), 1):
-            for match in TORQ_RE.finditer(line):
+            for match in pattern.finditer(line):
                 yield rel, lineno, match.group(1)
 
 
@@ -338,23 +350,37 @@ def unused_env_reads(root: Path) -> list[str]:
 
 
 def _cwd_calls(root: Path) -> Iterator[tuple[str, int, str]]:
-    """(file, line number, command) for every cwd-relative `system "l"`/`"cd"` in `root`'s src/."""
+    """(file, line number, command) for every cwd-relative `system "l"`/`"cd"` in
+    `root`'s src/, and every `\\cd` and relative `\\l` line outside LOAD_PLANS."""
     for path in sorted((root / "src").rglob("*.q")):
         rel = path.relative_to(root).as_posix()
-        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if line.lstrip().startswith("/"):
-                continue
-            for match in CWD_CALL_RE.finditer(line):
-                verb, target = match.group(1), match.group(2).strip()
+        lines = q_source.code_lines(path.read_text(encoding="utf-8"))
+        for lineno, line in enumerate(lines, 1):
+            found = [(m.group(1), m.group(2).strip()) for m in CWD_CALL_RE.finditer(line)]
+            script = CWD_LINE_RE.match(line)
+            if script and not (script.group(1) == "l" and rel in LOAD_PLANS):
+                found.append((script.group(1), (script.group(2) or "").strip()))
+            for verb, target in found:
                 if verb == "l" and (not target or target[0] in "/~"):
                     continue
                 yield rel, lineno, f"{verb} {target}".strip()
 
 
+def unused_load_plans(root: Path) -> list[str]:
+    """Every LOAD_PLANS entry that is gone, or makes no `\\l` line any more."""
+    stale = []
+    for rel in sorted(LOAD_PLANS):
+        path = root / rel
+        lines = q_source.code_lines(path.read_text(encoding="utf-8")) if path.is_file() else []
+        if not any((m := CWD_LINE_RE.match(line)) and m.group(1) == "l" for line in lines):
+            stale.append(rel)
+    return stale
+
+
 def cwd_reach(root: Path) -> list[str]:
     """Every relative load or directory change in `root`'s src/ that CWD_CALLS does not allow."""
     return [
-        f'{rel}:{lineno}: system "{cmd}" depends on the working directory - '
+        f'{rel}:{lineno}: "{cmd}" depends on the working directory - '
         "load from the plan in src/etl/init.q, or name the path absolutely"
         for rel, lineno, cmd in _cwd_calls(root)
         if (rel, cmd) not in CWD_CALLS
@@ -477,15 +503,18 @@ def run(root: Path) -> int:
 
     cwd_hits = cwd_reach(root)
     stale_cwd = unused_cwd_calls(root)
-    if cwd_hits or stale_cwd:
+    stale_plans = unused_load_plans(root)
+    if cwd_hits or stale_cwd or stale_plans:
         print("src/ depends on the working directory (#2653):", file=sys.stderr)
         for v in cwd_hits:
             print(f"  {v}", file=sys.stderr)
         for v in stale_cwd:
             print(f"  CWD_CALLS entry no longer used: {v}", file=sys.stderr)
+        for v in stale_plans:
+            print(f"  LOAD_PLANS entry makes no \\l line: {v}", file=sys.stderr)
         print(
             "\nA relative load or cd breaks under any other cwd. Load from src/etl/init.q,"
-            "\nuse an absolute path, or add a reasoned CWD_CALLS entry.",
+            "\nuse an absolute path, or add a reasoned CWD_CALLS (or LOAD_PLANS) entry.",
             file=sys.stderr,
         )
         return 1

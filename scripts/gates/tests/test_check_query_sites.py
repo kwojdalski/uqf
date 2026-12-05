@@ -93,3 +93,15 @@ def test_an_unwired_file_is_skipped_and_a_missing_one_is_reported(tmp_path):
         {FILE: "later", "src/etl/core/gone.q": "later"},
     )
     assert len(found) == 1 and "gone.q" in found[0]
+
+
+def test_a_block_comment_and_the_text_after_a_lone_backslash_are_not_code(tmp_path):
+    """q reads neither: a `/` line opens a block a `\\` line closes, and a `\\`
+    line outside a block ends the file (#3187, GATES-16)."""
+    body = (
+        "/\nold:{[t] ?[t;();0b;`x`y!`x`y]}\n\\\n"
+        "live:{[t] ?[t;();0b;`x`y!`x`y]}\n"
+        "\\\nnotes:{[t] ?[t;();0b;`x`y!`x`y]}\n"
+    )
+    found = _problems(tmp_path, body)
+    assert len(found) == 1 and found[0].startswith(f"{FILE}:5:"), found
