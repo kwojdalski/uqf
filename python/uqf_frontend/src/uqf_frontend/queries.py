@@ -337,7 +337,15 @@ _Q_EPOCH = 946_684_800 * 10**9
 _STAMP_LIMITS = (-(2**63 - 1) + _Q_EPOCH, 2**63 - 1)
 
 
-def _utc(value: Any, column: str) -> pl.Series:
+def bound(name: str, raw: str) -> pl.Series:
+    """A route's own instant parameter as `_utc` reads a timestamp filter -
+    exact to the nanosecond, refused past what q can hold - with a refusal
+    that names the parameter, not a "column" the request never named (#3185).
+    """
+    return _utc(raw, name, said=f"{name}: ")
+
+
+def _utc(value: Any, column: str, said: str | None = None) -> pl.Series:
     """An ISO-8601 string (or an aware datetime) as the one-item timestamp
     vector kola sends as a q timestamp, exact to the nanosecond.
 
@@ -349,23 +357,20 @@ def _utc(value: Any, column: str) -> pl.Series:
     refused too. .uqf.browse unwraps the vector (browse_value), as it does a
     timespan's.
     """
+    said = said or f"column {column!r} is a timestamp; "
     if isinstance(value, dt.datetime):
         if value.tzinfo is None:
-            raise ValidationFailed(
-                f"column {column!r} is a timestamp; {value!r} needs an explicit timezone offset"
-            )
+            raise ValidationFailed(f"{said}{value!r} needs an explicit timezone offset")
         value = value.isoformat()
     if not isinstance(value, str):
-        raise ValidationFailed(f"column {column!r} is a timestamp; expected an ISO-8601 string")
+        raise ValidationFailed(f"{said}expected an ISO-8601 string")
     try:
         total = instants.nanoseconds(value)
     except instants.InstantRefused as exc:
-        raise ValidationFailed(f"column {column!r} is a timestamp; {exc}") from None
+        raise ValidationFailed(f"{said}{exc}") from None
     low, high = _STAMP_LIMITS
     if not low < total < high:
-        raise ValidationFailed(
-            f"column {column!r} is a timestamp; {value!r} is past what q can hold"
-        )
+        raise ValidationFailed(f"{said}{value!r} is past what q can hold")
     return pl.Series([total], dtype=pl.Int64).cast(pl.Datetime("ns", "UTC"))
 
 

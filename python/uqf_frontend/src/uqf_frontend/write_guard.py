@@ -108,13 +108,30 @@ def host_refusal(settings: Settings, host_header: str | None) -> str | None:
     )
 
 
-def token_refusal(settings: Settings, authorization: str | None) -> str | None:
+#: What needs the token, as a refusal names it: a change, or a read that
+#: reaches a deploy target over ssh - not every refusal is of a control
+#: action, and a read told it was one learns the wrong thing (#3185).
+CHANGES = "a change needs the write token"
+OVER_SSH = (
+    "a read that reaches a deploy target over ssh, with the server's own key, "
+    "needs the write token too"
+)
+
+
+def token_reason(method: str) -> str:
+    """What a refusal of this request says needs the token: CHANGES for a
+    method that changes something, OVER_SSH for a read."""
+    return OVER_SSH if method.upper() in _SAFE_METHODS else CHANGES
+
+
+def token_refusal(settings: Settings, authorization: str | None, why: str = CHANGES) -> str | None:
     """Why this request's credential is refused, or None when it carries the
-    token. Never echoes what was sent."""
+    token. Never echoes what was sent. *why* says what needs the token:
+    CHANGES or OVER_SSH."""
     scheme, _, presented = (authorization or "").partition(" ")
     if scheme.lower() != "bearer" or not presented:
         return (
-            "control actions need the write token: send `Authorization: Bearer <token>` "
+            f"{why}: send `Authorization: Bearer <token>` "
             "with the value of UQF_FRONTEND_WRITE_TOKEN"
         )
     if not hmac.compare_digest(presented.strip().encode(), settings.write_token.encode()):

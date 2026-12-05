@@ -4586,7 +4586,7 @@
           "range_to"
         ],
         "title": "CoverageRequirement",
-        "description": "An opt-in pre-check: refuse the query unless this range is published.\n\n``source_version`` is mandatory, not optional, because the framework requires\ncoverage consumers to filter on it - coverage under one source release\nsays nothing about another.\n\n``slice`` is mandatory for the same reason and is NOT ``min_length=1``:\nthe empty string is the legitimate \"this dataset has no slice\ndimension\" sentinel, which q records as the null symbol. Requiring the\nfield while allowing it to be empty is the distinction that matters - the\ncaller must say which slice they mean, and \"the whole dataset\" is one of\nthe things they can say, but silence is not (#185)."
+        "description": "An opt-in pre-check: refuse the query unless this range is published.\n\n``source_version`` is mandatory, not optional, because the framework requires\ncoverage consumers to filter on it - coverage under one source release\nsays nothing about another.\n\n``slice`` is mandatory for the same reason and is NOT ``min_length=1``:\nthe empty string is the legitimate \"this dataset has no slice\ndimension\" sentinel, which q records as the null symbol. Requiring the\nfield while allowing it to be empty is the distinction that matters - the\ncaller must say which slice they mean, and \"no slice dimension\" is one of\nthe things they can say, but silence is not (#185). It is NOT \"every\nslice\": \"\" matches only the claims recorded with no slice, so a sliced\ndataset checked with \"\" finds none of its slices' coverage (#3185)."
       },
       "CoverageResponse": {
         "properties": {

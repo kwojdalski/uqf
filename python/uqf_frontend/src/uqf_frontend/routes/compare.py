@@ -32,7 +32,9 @@ def install(app: FastAPI, *, settings: Settings, _tunnel_gate: Callable[[str], N
         the operator's key. The Host check ran in the middleware already."""
         targets = compare.sides(req.left, req.right)
         if targets and settings.enable_writes:
-            refused = write_guard.token_refusal(settings, request.headers.get("authorization"))
+            refused = write_guard.token_refusal(
+                settings, request.headers.get("authorization"), write_guard.OVER_SSH
+            )
             if refused is not None:
                 raise WriteTokenRequired(refused)
         for name in targets:

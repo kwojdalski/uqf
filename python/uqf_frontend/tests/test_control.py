@@ -808,3 +808,19 @@ def test_a_stack_root_without_the_tree_is_refused_naming_what_is_missing(tmp_pat
         ValidationFailed, match="does not look like the repository: it holds no src/etl"
     ):
         control._paths(Settings(stack_root=tmp_path))
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "said"),
+    [
+        ("get", "/services/box/files", "a read that reaches a deploy target over ssh"),
+        ("post", "/control/lifecycle/start", "a change needs the write token"),
+    ],
+)
+def test_a_token_refusal_names_what_needed_it(gw, method, path, said):
+    """Every 401 said "control actions need the write token", a read of a
+    target's files included (#3185). It says what this request is."""
+    r = getattr(TestClient(create_app(gateway=gw, settings=_writes_on())), method)(path)
+    assert r.status_code == 401, r.text
+    assert said in r.json()["detail"]
+    assert "control actions" not in r.json()["detail"]

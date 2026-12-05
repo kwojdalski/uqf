@@ -886,3 +886,68 @@ def test_a_history_cut_at_the_limit_says_so(tmp_path):
     assert (len(cut["events"]), cut["truncated"]) == (2, True)
     whole = c.get("/activity", params={"limit": 3}).json()
     assert (len(whole["events"]), whole["truncated"]) == (3, False)
+
+
+LEGIT_PATHS = [
+    "shared/config/sources (copy).csv",
+    "shared/config/zażółć.csv",
+    "shared/config/" + "/".join(["region_emea_overrides"] * 6) + "/sources.csv",
+]
+
+
+def test_a_file_operation_audits_the_paths_it_acted_on():
+    """A path the file routes accept - a parenthesis, a letter outside ASCII,
+    longer than a name - was stored as `(invalid)`, and a long `path` detail
+    dropped: the audit of a delete named nothing it deleted (#3185)."""
+    store = ActivityStore(None, bounds=_uniform(30, 100))
+    store.add(
+        source="server",
+        kind="request",
+        action="files.delete",
+        outcome="succeeded",
+        items=[{"subject": p, "outcome": "succeeded"} for p in LEGIT_PATHS],
+        detail={"path": LEGIT_PATHS[2], "file_count": 3},
+    )
+    (row,) = store.query(Query())
+    assert [i["subject"] for i in row["items"]] == LEGIT_PATHS
+    assert row["detail"]["path"] == LEGIT_PATHS[2]
+
+
+def test_a_browser_row_still_holds_its_subjects_to_names():
+    """Only the server's own rows take a path: a browser's row is what a page
+    sent, and free text there is still refused."""
+    store = ActivityStore(None, bounds=_uniform(30, 100))
+    store.add(
+        source="browser",
+        kind="submit",
+        action="files.delete",
+        items=[{"subject": LEGIT_PATHS[0], "outcome": "succeeded"}],
+        detail={"path": LEGIT_PATHS[2]},
+    )
+    (row,) = store.query(Query())
+    assert row["items"] == [{"subject": "(invalid)", "outcome": "succeeded"}]
+    assert "path" not in row["detail"]
+
+
+def test_a_control_character_is_never_a_path():
+    assert activity.clean_items([{"subject": "a\nb", "outcome": "succeeded"}], paths=True) == [
+        {"subject": "(invalid)", "outcome": "succeeded"}
+    ]
+
+
+def test_a_push_of_every_file_it_may_hold_is_audited_whole():
+    """A push may record 500 files (remote_helper.MAX_PUSH_FILES); its audit
+    kept the first 256 items with nothing counting the rest (#3185)."""
+    from uqf_frontend.remote_helper import MAX_PUSH_FILES
+
+    store = ActivityStore(None, bounds=_uniform(30, 100))
+    paths = [f"shared/config/f{i}.csv" for i in range(MAX_PUSH_FILES)]
+    store.add(
+        source="server",
+        kind="request",
+        action="config.push",
+        outcome="succeeded",
+        items=[{"subject": p, "outcome": "succeeded"} for p in paths],
+    )
+    (row,) = store.query(Query())
+    assert [i["subject"] for i in row["items"]] == paths

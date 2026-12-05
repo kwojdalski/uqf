@@ -551,3 +551,16 @@ def test_the_environment_turns_it_on(monkeypatch):
     monkeypatch.setenv("UQF_FRONTEND_INSPECTION_MODE", "fasle")
     with pytest.raises(ValueError, match="must be a boolean"):
         Settings.from_env()
+
+
+@pytest.mark.parametrize(("inspection", "access"), [(True, "read-only"), (False, "read-write")])
+def test_the_local_workspace_is_read_only_in_inspection_mode(
+    tmp_path, registry, inspection, access
+):
+    """Inspection mode refuses every write, yet the local workspace was
+    advertised read-write while writes were on (#3185)."""
+    c = _client(_settings(tmp_path, inspection_mode=inspection))
+    c.headers["Authorization"] = f"Bearer {TOKEN}"
+    listed = {w["target"]: w["access"] for w in c.get("/workspaces").json()["workspaces"]}
+    assert listed["local"] == access
+    assert c.get("/workspace").json()["access"] == access

@@ -97,7 +97,7 @@ from pathlib import Path
 from typing import Any
 
 from uqf_frontend.models.control import LifecycleAction
-from uqf_frontend.remote_helper import PUSH_ID
+from uqf_frontend.remote_helper import MAX_PUSH_FILES, PUSH_ID
 from uqf_frontend.workspaces import LOCAL as LOCAL_TARGET
 from uqs.activity_log import (
     DROP_REASONS,
@@ -158,6 +158,12 @@ _ACTION = re.compile(r"^[a-z][a-z0-9_.-]{0,63}$")
 #: subject too. Both name a thing, never free text: no quotes, braces, `=` or
 #: newlines.
 _NAMED = re.compile(r"^[A-Za-z0-9_.:/@ ,+-]{1,200}$")
+#: A file path the server's own file routes accepted (remote_helper.split_path
+#: refuses only a NUL): any printable text, no control character. Kept for
+#: SERVER rows alone - a path is what the operator acted on, and recorded as
+#: `(invalid)` the audit of an upload or a delete named nothing (#3185). A
+#: browser's own rows still hold to _NAMED.
+_PATH = re.compile(r"^[^\x00-\x1f\x7f-\x9f]{1,4096}$")
 _USER = re.compile(r"^[A-Za-z0-9_.@-]{1,64}$")
 _NAME = re.compile(r"^[A-Za-z0-9_.:/@ ,+-]{0,128}$")
 _INSTANT = re.compile(r"^[0-9T:.+Z -]{1,40}$")
@@ -166,6 +172,10 @@ _HEX = re.compile(r"^[0-9a-f]{64}$")
 
 def _is_name(value: object) -> bool:
     return isinstance(value, str) and bool(_NAME.match(value))
+
+
+def _is_path(value: object) -> bool:
+    return isinstance(value, str) and bool(_PATH.match(value))
 
 
 def _is_count(value: object) -> bool:
@@ -303,8 +313,12 @@ DETAIL_KEYS: dict[str, Callable[[object], bool]] = {
     "change_count": _is_count,
 }
 
-#: Bounds on what one event may carry.
+#: Bounds on what one event may carry: a browser's (models.ActivityEvent's
+#: own bound), and a server row's - the most files one config push records,
+#: so a push of 500 files is audited with 500 items, not cut at 256 with
+#: nothing saying so (#3185).
 MAX_ITEMS = 256
+MAX_SERVER_ITEMS = max(MAX_ITEMS, MAX_PUSH_FILES)
 
 #: Attempts kept at most - at most the level's `max_kept`, if that is smaller
 #: (#2019).
@@ -355,12 +369,15 @@ def clean_user(raw: str | None) -> str | None:
     return raw if _USER.match(raw) else "(invalid)"
 
 
-def clean_detail(raw: Mapping[str, object] | None) -> tuple[dict[str, object], int]:
-    """Only the allowlisted keys whose values fit, and how many were dropped."""
+def clean_detail(
+    raw: Mapping[str, object] | None, paths: bool = False
+) -> tuple[dict[str, object], int]:
+    """Only the allowlisted keys whose values fit, and how many were dropped.
+    With *paths* - a server row - `path` holds any path the routes accept."""
     kept: dict[str, object] = {}
     dropped = 0
     for key, value in (raw or {}).items():
-        check = DETAIL_KEYS.get(key)
+        check = _is_path if paths and key == "path" else DETAIL_KEYS.get(key)
         if check is not None and check(value):
             kept[key] = value
         else:
@@ -368,11 +385,16 @@ def clean_detail(raw: Mapping[str, object] | None) -> tuple[dict[str, object], i
     return kept, dropped
 
 
-def clean_items(raw: Iterable[Mapping[str, object]] | None) -> list[dict[str, str]]:
-    """Per-item outcomes: a subject and an outcome each, nothing else."""
+def clean_items(
+    raw: Iterable[Mapping[str, object]] | None, paths: bool = False
+) -> list[dict[str, str]]:
+    """Per-item outcomes: a subject and an outcome each, nothing else. With
+    *paths* - a server row - a subject may be any path the routes accept, and
+    there may be up to MAX_SERVER_ITEMS of them."""
     items: list[dict[str, str]] = []
-    for item in list(raw or [])[:MAX_ITEMS]:
-        subject = clean_named(str(item.get("subject") or ""))
+    for item in list(raw or [])[: MAX_SERVER_ITEMS if paths else MAX_ITEMS]:
+        given = str(item.get("subject") or "")
+        subject = given if paths and _PATH.match(given) else clean_named(given)
         outcome = item.get("outcome")
         if subject is not None and outcome in OUTCOMES:
             items.append({"subject": subject, "outcome": str(outcome)})
@@ -732,7 +754,8 @@ class ActivityStore:
             raise ValueError(f"unknown outcome {outcome!r}")
         if not _ACTION.match(action):
             raise ValueError(f"an action name must match {_ACTION.pattern}, got {action!r}")
-        kept, more = clean_detail(event.get("detail"))
+        server = source == "server"
+        kept, more = clean_detail(event.get("detail"), paths=server)
         trigger = event.get("trigger")
         return (
             clean_id(event.get("event_id")) or new_id(),
@@ -752,7 +775,7 @@ class ActivityStore:
             event.get("method"),
             event.get("status_code"),
             event.get("duration_ms"),
-            json.dumps(clean_items(event.get("items"))),
+            json.dumps(clean_items(event.get("items"), paths=server)),
             json.dumps(kept, sort_keys=True),
             more,
         )
@@ -855,11 +878,12 @@ class ActivityStore:
         for name in ("target", "subject"):
             if name in fields:
                 fields[name] = clean_named(fields[name])
+        # Only the server's own rows are settled after they are written.
         if "items" in fields:
-            fields["items"] = json.dumps(clean_items(fields["items"]))
+            fields["items"] = json.dumps(clean_items(fields["items"], paths=True))
         dropped = 0
         if "detail" in fields:
-            kept, dropped = clean_detail(fields["detail"])
+            kept, dropped = clean_detail(fields["detail"], paths=True)
             fields["detail"] = json.dumps(kept, sort_keys=True)
         if not fields:
             return True
@@ -1012,7 +1036,7 @@ class Audit:
 
     def item(self, subject: str, outcome: str) -> None:
         """Record one item's outcome, for an action over several things."""
-        self.items.extend(clean_items([{"subject": subject, "outcome": outcome}]))
+        self.items.extend(clean_items([{"subject": subject, "outcome": outcome}], paths=True))
 
     def note(self, **detail: object) -> None:
         """Add allowlisted detail; a key outside DETAIL_KEYS is dropped."""

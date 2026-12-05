@@ -313,7 +313,7 @@ def create_app(
             catalog=tables,
             settings=settings,
             connection="direct",
-            access="read-write" if settings.enable_writes else "read-only",
+            access=workspaces.local_access(settings),
         ),
         opener=workspace_opener or workspaces.open_with_uqs,
     )
@@ -545,11 +545,13 @@ def _guard_refusal(settings: Settings, request: Request) -> tuple[int, str, str]
     refusal = write_guard.host_refusal(settings, request.headers.get("host"))
     if refusal is not None:
         return 403, "HostNotAllowed", refusal
+    path = write_guard.route_path(request.scope)
     if settings.enable_writes and (
-        write_guard.needs_token(request.method, write_guard.route_path(request.scope))
-        or _reaches_target(request)
+        write_guard.needs_token(request.method, path) or _reaches_target(request)
     ):
-        refusal = write_guard.token_refusal(settings, request.headers.get("authorization"))
+        refusal = write_guard.token_refusal(
+            settings, request.headers.get("authorization"), write_guard.token_reason(request.method)
+        )
         if refusal is not None:
             return 401, "WriteTokenRequired", refusal
     return None

@@ -736,3 +736,33 @@ def test_a_vector_column_is_wired_item_by_item():
         {"times": [], "prices": [], "spans": []},
         {"times": None, "prices": None, "spans": None},
     ]
+
+
+@pytest.mark.parametrize("bound", ["1677-01-01T00:00:00Z", "0001-01-01T00:00:00+14:00"])
+def test_a_coverage_bound_q_cannot_hold_is_named_as_the_bound(client, bound):
+    """It was refused as "column 'range_from' is a timestamp" - a column the
+    request never named (#3185)."""
+    r = client.get(
+        "/coverage",
+        params={
+            "dataset": "trades",
+            "slice": "",
+            "source_version": "v1",
+            "range_from": bound,
+            "range_to": "2026-01-01T00:00:00Z",
+        },
+    )
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"].startswith("range_from: ")
+    assert "column" not in r.json()["detail"]
+
+
+def test_the_blank_slice_is_not_described_as_the_whole_dataset():
+    """The blank slice is the no-slice-dimension slice: it matches only claims
+    recorded with no slice. The API described it as "the whole dataset",
+    which a sliced dataset's caller read as every slice (#3185)."""
+    from uqf_frontend.models.query import CoverageRequirement
+
+    said = " ".join(CoverageRequirement.model_json_schema()["description"].split())
+    assert "whole dataset" not in said
+    assert 'It is NOT "every slice"' in said

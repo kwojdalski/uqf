@@ -151,6 +151,42 @@ def test_a_restart_launches_once_the_stop_is_confirmed(monkeypatch, tmp_path):
     assert done.returncode == 0 and launched == [["restart", "rdb1"]]
 
 
+def _timed_restart(monkeypatch, tmp_path, stop_takes: float, timeout: float) -> list:
+    """runtime.restart under `timeout`, its stop taking `stop_takes` seconds of
+    a fake clock: the timeout each launch was given."""
+    clock = [1000.0]
+
+    def stop(*_a, **_k):
+        clock[0] += stop_takes
+        return subprocess.CompletedProcess([], 0, "s", "")
+
+    given: list = []
+    monkeypatch.setattr(stopping.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(runtime, "torq_launcher", lambda _p: tmp_path / "torq.sh")
+    monkeypatch.setattr(runtime.start_policy, "refuse_start", lambda *_a: None)
+    monkeypatch.setattr(stopping, "stop", stop)
+    monkeypatch.setattr(
+        runtime,
+        "_bootstrap_and_run",
+        lambda paths, args, launcher, base_port, capture, timeout, selected: (
+            given.append(timeout) or subprocess.CompletedProcess(args, 0)
+        ),
+    )
+    runtime.restart(default_paths(), "rdb1", BASE, timeout=timeout)
+    return given
+
+
+def test_a_restarts_stop_comes_out_of_its_timeout(monkeypatch, tmp_path):
+    """The stop phase ran on top of the launcher's whole timeout, so a restart
+    could outlast the browser's wait the frontend sets it inside (#3185)."""
+    assert _timed_restart(monkeypatch, tmp_path, stop_takes=15, timeout=40) == [25]
+
+
+def test_a_stop_that_takes_the_whole_timeout_launches_nothing(monkeypatch, tmp_path):
+    with pytest.raises(UqsError, match="the stop before it took the whole 40s"):
+        _timed_restart(monkeypatch, tmp_path, stop_takes=41, timeout=40)
+
+
 def test_uqs_stop_kill_passes_the_escalation_down(monkeypatch):
     monkeypatch.setattr(lifecycle, "_reject_unknown", lambda names: None)
     seen = []

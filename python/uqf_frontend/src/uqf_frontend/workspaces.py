@@ -57,7 +57,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from uqf_frontend import catalog, procfile, remote_files
 from uqf_frontend.config import Settings
@@ -152,6 +152,14 @@ class Scope:
     declared: list[procfile.DeclaredProcess] | None = None
     source: str | None = None
     detail: dict[str, Any] = field(default_factory=dict)
+
+
+def local_access(settings: Settings) -> Literal["read-only", "read-write"]:
+    """What this server's own stack is to a caller: read-write only while
+    writes are on and inspection mode is off - inspection mode refuses every
+    write, so a workspace advertised read-write there promised what each
+    write then refused (#3185)."""
+    return "read-write" if settings.enable_writes and not settings.inspection_mode else "read-only"
 
 
 def requested(headers: Any) -> str:
