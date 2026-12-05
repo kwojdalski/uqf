@@ -48,12 +48,12 @@
 / @param as_of the latest source_time accepted
 / @return updated keyed snapshots, without mutating state
 / @throws when columns, identities, timestamps or level vectors are malformed
-/ @eg count .qpipe.job.superbook.replace_books[.qpipe.job.superbook.books;.qpipe.job.market_data.market_data;2026.09.19D10:00:00.000000000] -> 0
+/ @eg count .qpipe.job.superbook.replace_books[.qpipe.job.superbook.books;.qetl.plant.published `market_data;2026.09.19D10:00:00.000000000] -> 0
 .qpipe.job.superbook.replace_books:{[state;batch;as_of]
     wanted:cols 0!state;
     .qf.util.require_cols[`superbook;`batch;batch;wanted];
     rows:wanted#batch;
-    problems:.qetl.transform.problems[wanted#.qpipe.job.market_data.market_data;rows;1b];
+    problems:.qetl.transform.problems[wanted#.qetl.plant.published `market_data;rows;1b];
     if[count problems; '"superbook: ","; " sv problems];
     if[any null rows`source_time; '"superbook: source_time must not be null"];
     if[(any null rows`source) or not all `fx=rows`market;
@@ -80,7 +80,7 @@
 / @param side `bid or `ask
 / @return price, size, source and source_time sorted best-first
 / @throws error if side isn't `bid or `ask
-/ @eg count .qpipe.job.superbook.side_levels[.qpipe.job.market_data.market_data;`bid] -> 0
+/ @eg count .qpipe.job.superbook.side_levels[.qetl.plant.published `market_data;`bid] -> 0
 .qpipe.job.superbook.side_levels:{[rows;side]
     if[not $[-11h=type side; side in `bid`ask; 0b];
         '"side_levels: side must be `bid or `ask, got ",.Q.s1 side];
@@ -99,7 +99,7 @@
 / @param age maximum quote age, inclusive at the boundary
 / @param lead how far a source_time may be after as_of and still count
 / @return unkeyed superbook snapshots, one row per known pair
-/ @eg count .qpipe.job.superbook.snapshot[`sym`source xkey 0#.qpipe.job.market_data.market_data;2026.09.19D10:00:00.000000000;0D00:00:05;0D00:00:00.250] -> 0
+/ @eg count .qpipe.job.superbook.snapshot[`sym`source xkey .qetl.plant.published `market_data;2026.09.19D10:00:00.000000000;0D00:00:05;0D00:00:00.250] -> 0
 .qpipe.job.superbook.snapshot:{[state;as_of;age;lead]
     all_books:0!state;
     cutoff:as_of-age;

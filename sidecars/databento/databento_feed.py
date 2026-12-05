@@ -48,7 +48,7 @@ from typing import Any
 
 from uqs.external import connection
 from uqs.external.feeds import ExternalFeed, FeedOption
-from uqs.external.lifecycle import DetachedProcess
+from uqs.external.lifecycle import START_SETTLE_SECONDS, DetachedProcess
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
 
@@ -141,7 +141,7 @@ def start_databento_feed(
     # Both secrets in its environment, never its argv: ps and the pid file
     # would show them (#1853).
     env = connection.credential_env(tp_credential, {**os.environ, DATABENTO_API_KEY_ENV: key})
-    pid = proc.start(cmd, cwd=paths.repo_root, env=env)
+    pid = proc.start(cmd, cwd=paths.repo_root, env=env, settle_seconds=START_SETTLE_SECONDS)
     log.info(
         f"started the databento feed (pid {pid}), {dataset} "
         f"{','.join(symbols)} -> stp1:{port} {DATABENTO_RAW_TABLE} - "

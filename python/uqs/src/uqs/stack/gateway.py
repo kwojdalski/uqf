@@ -48,6 +48,33 @@ _IN_PLACE = re.compile(
 #: A q string literal, \-escapes and all: what the in-place search skips.
 _STRING = re.compile(r'"(?:[^"\\]|\\.)*"?')
 
+#: An assignment to a name: `trade:...`, `trade::...`, `trade,:...` - on a
+#: server a global, a table among them, so routed it would replace or amend
+#: live data on every server reached (#3176). Searched for at the start of each
+#: statement only: `select vwap:...` names a column, `{r:x}` sets a local.
+_ASSIGNS = re.compile(r"\s*\.?[A-Za-z][\w.]*\s*[-+*%&|^,#_!<>=~$?@.:]?:")
+#: `name::` sets a global wherever it is, inside a lambda too.
+_GLOBAL_SET = re.compile(r"(?<![\w.])\.?[A-Za-z][\w.]*\s*::")
+
+
+def _statements(expr: str) -> list[str]:
+    """`expr` split at its top-level `;`, not those inside () [] {}."""
+    parts, depth, start = [], 0, 0
+    for i, char in enumerate(expr):
+        depth += (char in "([{") - (char in ")]}")
+        if char == ";" and depth <= 0:
+            parts.append(expr[start:i])
+            start = i + 1
+    return [*parts, expr[start:]]
+
+
+def _in_place(expr: str) -> bool:
+    """Whether `expr`, its strings blanked, changes a table or global in place."""
+    bare = _STRING.sub('""', expr)
+    if _IN_PLACE.search(bare) or _GLOBAL_SET.search(bare):
+        return True
+    return any(_ASSIGNS.match(part) for part in _statements(bare))
+
 
 def expression(
     expr: str,
@@ -79,11 +106,11 @@ def expression(
         if carry:
             return qjson.carried(expr)
         return expr if render is None else stack_render.wrap(expr, render)
-    if _IN_PLACE.search(_STRING.sub('""', expr)):
+    if _in_place(expr):
         raise UqsError(
             "this changes a table in place (update or delete `from `table`, `table upsert, "
-            "![`table;...]) - routed through the gateway it would change live data; name the "
-            "process first: `uqs query rdb1 ...`"
+            "![`table;...], table: or table,:) - routed through the gateway it would change "
+            "live data; name the process first: `uqs query rdb1 ...`"
         )
     types = servers.split()
     bad = [t for t in types if not _PROCTYPE.match(t)]

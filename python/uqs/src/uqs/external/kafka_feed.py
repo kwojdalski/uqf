@@ -42,7 +42,7 @@ from typing import Any
 from uqs.external import connection
 from uqs.external.feeds import ExternalFeed, FeedOption, split
 from uqs.external.kafka_streamer import KAFKA_RAW_TABLE
-from uqs.external.lifecycle import DetachedProcess
+from uqs.external.lifecycle import START_SETTLE_SECONDS, DetachedProcess
 from uqs.logger import get_logger
 from uqs.model import load_plan
 from uqs.paths import UqsError, UqsPaths
@@ -90,7 +90,9 @@ def check_topics(paths: UqsPaths, topic: str | None) -> tuple[str, ...]:
         )
     if topic is None:
         return tuple(sorted(declared))
-    topics = split(topic)
+    if not (topics := split(topic)):
+        # "" or "," (an empty $UQF_KAFKA_TOPICS too) is no topic, not every one
+        raise UqsError(f"kafka: topics {topic!r} names no topic - give one, or none for every one")
     if bad := [t for t in topics if t not in declared]:
         raise UqsError(
             f"kafka: {', '.join(bad)} is declared by no decoder job - kafka_flow1 would "
@@ -161,7 +163,12 @@ def start_kafka_feed(
     proc = _process(paths)
     # The credential in its environment, never its argv: ps and the pid file
     # would show it (#1853).
-    pid = proc.start(cmd, cwd=paths.repo_root, env=connection.credential_env(tp_credential))
+    pid = proc.start(
+        cmd,
+        cwd=paths.repo_root,
+        env=connection.credential_env(tp_credential),
+        settle_seconds=START_SETTLE_SECONDS,
+    )
     log.info(
         f"started the kafka feed (pid {pid}), {topics} on {brokers} "
         f"-> stp1:{port} {KAFKA_RAW_TABLE} - logging to {proc.log_path}"
