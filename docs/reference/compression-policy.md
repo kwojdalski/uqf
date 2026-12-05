@@ -14,10 +14,11 @@ uv run python scripts/generate/derive.py compression-config           # write
 uv run python scripts/generate/derive.py compression-config --check   # exit 1 if stale
 ```
 
-The target needs KDB-X: it loads the tree, prints what q renders, and then runs
-TorQ's own `.cmp.checkcsv` (the vendored `lib/torq/code/common/compress.q`, read
-only, with `.lg` stubbed) over the result, so the file committed is one `.cmp`
-loads. The `compression-config` hook runs the check on commit.
+The target needs a q, KDB-X or PeachQ: it loads the tree, prints what q renders,
+and then runs TorQ's own `.cmp.checkcsv` (the vendored
+`lib/torq/code/common/compress.q`, read only, with `.lg` stubbed) over the
+result, so the file committed is one `.cmp` loads. The `compression-config` hook
+runs the check on commit.
 
 **TorQ's `.cmp` is the engine.** The library that applies a policy wraps
 `.cmp.showcomp` and `.cmp.compressmaxage`; the CSV is exactly the file `.cmp`
