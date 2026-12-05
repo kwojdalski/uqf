@@ -20,20 +20,30 @@ def unset_process_config(
     Refused, naming them, when a field has no override to remove - and, for
     a field an installed bundle sets, saying so (#3173)."""
     fields = list(dict.fromkeys(fields))
+    _checked(paths, procname, fields)  # unlocked: a refusal or dry run creates nothing
+    if dry_run:
+        return
     with override_files.locked(paths.overrides_path.parent):
-        overrides = override_files.read_file(paths.overrides_path)
-        key = override_files.row_key(override_files.effective(paths), procname)
-        have = overrides.get(key, {})
-        if missing := [f for f in fields if f not in have]:
-            raise UqsError(_no_override(paths, procname, key, have, missing))
-        if dry_run:
-            return
+        overrides, key, have = _checked(paths, procname, fields)
         for field in fields:
             del have[field]
         if not have:
             overrides.pop(key, None)
         _write_overrides(paths, overrides)
     log.info("unset {}.{}", procname, ",".join(fields))
+
+
+def _checked(
+    paths: UqsPaths, procname: str, fields: list[str]
+) -> tuple[dict[str, dict[str, str]], str, dict[str, str]]:
+    """The host overrides, *procname*'s row key and its fields, refused unless
+    every one of `fields` is among them."""
+    overrides = override_files.read_file(paths.overrides_path)
+    key = override_files.row_key(override_files.effective(paths), procname)
+    have = overrides.get(key, {})
+    if missing := [f for f in fields if f not in have]:
+        raise UqsError(_no_override(paths, procname, key, have, missing))
+    return overrides, key, have
 
 
 def _no_override(
