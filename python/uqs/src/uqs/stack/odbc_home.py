@@ -43,6 +43,7 @@ rollback swaps `current` and `previous`. Nothing is deleted.
 from __future__ import annotations
 
 import csv
+import errno
 import hashlib
 import json
 import os
@@ -183,11 +184,13 @@ def env_vars(version: Path, inherit: str | None = None) -> dict[str, str]:
 
 
 def _point(home: Path, name: str, target: Path) -> None:
-    """Move the `name` link to `target` in one rename."""
+    """Move the `name` link to `target` in one rename. Both are resolved
+    first: `current` hands back a resolved path, and a home given relative or
+    through a symlink (/tmp on macOS) would otherwise not contain it."""
     tmp = home / f".{name}.new"
     if tmp.is_symlink() or tmp.exists():
         tmp.unlink()
-    tmp.symlink_to(target.relative_to(home))
+    tmp.symlink_to(target.resolve().relative_to(home.resolve()))
     os.replace(tmp, home / name)
 
 
@@ -272,13 +275,21 @@ def rollback(home: Path, dry_run: bool = False) -> Path:
 
 
 def status(home: Path) -> dict:
-    """What is installed, and which version is current and previous."""
+    """What is installed, and which version is current and previous. A home
+    that exists with nothing installed yet is an empty answer (STACK-13,
+    #3175); a home that does not exist is an OSError, as before."""
+    if not home.is_dir():
+        raise FileNotFoundError(errno.ENOENT, "no such ODBC home directory", str(home))
     versions = home / "versions"
-    names = sorted(p.name for p in versions.iterdir() if p.is_dir() and not p.name.startswith("."))
+    names = (
+        sorted(p.name for p in versions.iterdir() if p.is_dir() and not p.name.startswith("."))
+        if versions.is_dir()
+        else []
+    )
     prev, now = home / "previous", current(home)
     return {
         "home": str(home),
         "current": now.name if now else None,
         "previous": prev.resolve().name if prev.is_symlink() else None,
-        "versions": names if versions.is_dir() else [],
+        "versions": names,
     }

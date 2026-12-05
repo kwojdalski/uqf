@@ -22,7 +22,6 @@ but its lines are TorQ's: a launcher is run, never read.
 from __future__ import annotations
 
 import os
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -31,13 +30,12 @@ from uqs.paths import UqsPaths
 from uqs.stack import attach_state, attached_publisher, deployment
 from uqs.stack.env import build_env, interpreter_env, with_interpreter
 from uqs.stack.launcher import torq_launcher
+from uqs.stack.placeholders import envsubst
 from uqs.stack.prerequisites import check_prerequisites
 from uqs.stack.procs import effective_process_rows
 
 #: torq.sh startline's `params`: the process.csv columns each line carries as `-name value`.
 _PARAMS = ("U", "localtime", "g", "T", "w", "load")
-#: envsubst's variable reference: `$NAME` or `${NAME}`.
-_VARIABLE = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
 
 
 @dataclass(frozen=True)
@@ -53,17 +51,12 @@ class StartLine:
         return f"Start line for {self.procname}:\nnohup {self.line} </dev/null >{self.log} 2>&1 &"
 
 
-def _envsubst(value: str, env: dict[str, str]) -> str:
-    """`echo value | envsubst`: each variable its value, an unset one empty."""
-    return _VARIABLE.sub(lambda m: env.get(m.group(1) or m.group(2), ""), value)
-
-
 def _names(procs: str, rows: list[dict[str, str]], env: dict[str, str]) -> list[str]:
     """torq.sh getprocs: `all` is every startwithall=1 row, in file order;
     anything else is the names given that are processes, in the order given."""
     words = procs.split()
     if words == ["all"]:
-        return [r["procname"] for r in rows if _envsubst(r.get("startwithall", ""), env) == "1"]
+        return [r["procname"] for r in rows if envsubst(r.get("startwithall", ""), env) == "1"]
     known = {r["procname"] for r in rows}
     return [w for w in words if w in known]
 
@@ -73,7 +66,7 @@ def _line(row: dict[str, str], env: dict[str, str], extras: Sequence[str]) -> st
     name = row["procname"]
 
     def field(column: str) -> str:
-        return _envsubst(row.get(column, ""), env)
+        return envsubst(row.get(column, ""), env)
 
     line = (
         f"{env.get('TORQHOME', '')}/torq.q -stackid {env.get('KDBBASEPORT', '')} "
