@@ -85,6 +85,15 @@ def _targets(sb: Sandbox) -> None:
     _uqs("target", "add", "t1", "--ssh", "u@h", "--dest", "/opt/x", "--label", "tier=uat")(sb)
 
 
+def _git_checkout(sb: Sandbox) -> None:
+    """The copy as a git checkout of one commit: a release names its revision (#3229)."""
+    import subprocess
+
+    ident = ["-c", "user.name=dry-run", "-c", "user.email=dry-run@example.invalid"]
+    for args in (["init", "-q"], ["add", "-A"], [*ident, "commit", "-q", "-m", "the copy"]):
+        subprocess.run(["git", *args], cwd=sb.repo, check=True, capture_output=True)
+
+
 def _target_nowhere(sb: Sandbox) -> None:
     """One target, t1, on a host that does not resolve: its commands get as far as ssh."""
     _uqs("target", "add", "t1", "--ssh", f"u@{NOWHERE}", "--dest", "/opt/x")(sb)
@@ -205,7 +214,7 @@ CASES = [
         ("--into-hdb", "/tmp/uqs-dry-run-2812", "--date", "2015-01-07", "--table", "quote"),
         _hdb("uqs"),
     ),
-    Case("deploy build", ()),
+    Case("deploy build", (), _git_checkout, own_copy=True),
     Case("deploy component build", ("torq",)),
     Case("deploy prune", ("--keep", "1", "--ssh", NOWHERE, "--dest", "/opt/x")),
     Case(
@@ -293,6 +302,7 @@ REFUSES: dict[str, str] = {
         "cannot read nosuch.json",
     "job receiver start --attachment nosuch --listen-port 7999 --contract c1":
         "no attachment 'nosuch'",
+    "job receiver stop --attachment nosuch": "no attachment 'nosuch'",
     "job runs stop demo_deals_backfill --attachment nosuch":
         "demo_deals_backfill has no running backfill into nosuch",
 }  # fmt: skip
