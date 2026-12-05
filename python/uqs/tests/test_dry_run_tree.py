@@ -11,8 +11,11 @@ So this walks every command that may change state and takes `--dry-run`, runs
 it in a copy of the repository against an empty data root and HOME
 (dry_run_support), and holds it to both promises: no file under any of the
 three is created, removed or modified, and a dry run that succeeds ends with
-`safety.dry_run_note()`. A refusal is fine - it changes nothing either - but
-the arguments are chosen to get as far into each dry run as a fixture can.
+`safety.dry_run_note()`. A refusal changes nothing either, but it proves
+nothing about the code past it - a write placed after an early refusal would
+pass - so the arguments are chosen to get as far into each dry run as a
+fixture can, and a case may refuse only as REFUSES says: with the reason it
+names, where nothing in a sandbox gets further (#3205).
 
 A new command that changes state and takes --dry-run fails
 `test_every_dry_run_is_walked` until it has a case here.
@@ -82,6 +85,32 @@ def _targets(sb: Sandbox) -> None:
     _uqs("target", "add", "t1", "--ssh", "u@h", "--dest", "/opt/x", "--label", "tier=uat")(sb)
 
 
+def _target_nowhere(sb: Sandbox) -> None:
+    """One target, t1, on a host that does not resolve: its commands get as far as ssh."""
+    _uqs("target", "add", "t1", "--ssh", f"u@{NOWHERE}", "--dest", "/opt/x")(sb)
+
+
+def _odbc_home(sb: Sandbox) -> None:
+    """A private ODBC home under HOME with two versions installed, the newer
+    current, and an approved package for this machine beside it."""
+    import hashlib
+
+    from uqs.stack import odbc_home
+
+    home = sb.home / "odbc"
+    for version in ("drv-1", "drv-2"):
+        (home / "versions" / version).mkdir(parents=True)
+    (home / "previous").symlink_to("versions/drv-1")
+    (home / "current").symlink_to("versions/drv-2")
+    package = sb.home / "drv-3.tar.gz"
+    package.write_bytes(b"an approved package")
+    digest = hashlib.sha256(package.read_bytes()).hexdigest()
+    (home / odbc_home.APPROVED).write_text(
+        f"name,version,platform,sha256\ndrv,3,{odbc_home.host_platform()},{digest}\n"
+    )
+    (sb.home / "qhome").mkdir()
+
+
 def _cron_entry(sb: Sandbox) -> None:
     """One saved `uqs cron` entry, under the sandbox's data root."""
     _uqs("cron", "add", "e1", "--cron", "0 6 * * *", "--", "job", "run", "demo_deals_feed",
@@ -98,6 +127,8 @@ class Case:
     own_copy: bool = False
     #: root options, before the command
     root: tuple[str, ...] = ()
+    #: after --dry-run: what follows a `--` the command passes on
+    after: tuple[str, ...] = ()
 
     @property
     def dry_by_default(self) -> bool:
@@ -107,7 +138,11 @@ class Case:
     @property
     def argv(self) -> list[str]:
         dry = [] if self.dry_by_default else ["--dry-run"]
-        return [*self.root, *self.command.split(), *self.args, *dry]
+        return [*self.root, *self.command.split(), *self.args, *dry, *self.after]
+
+    def argv_in(self, sb: Sandbox) -> list[str]:
+        """argv with `{home}` naming the sandbox's HOME, for a file a setup put there."""
+        return [a.replace("{home}", str(sb.home)) for a in self.argv]
 
 
 NOWHERE = "nosuchhost.invalid"
@@ -124,23 +159,46 @@ CASES = [
     Case("clean", ()),
     Case("clean", (), _hdb("uqs")),
     Case("config set", ("rdb1", "localtime=0")),
-    Case("config unset", ("rdb1", "localtime")),
+    Case(
+        "config unset",
+        ("rdb1", "localtime"),
+        _uqs("config", "set", "rdb1", "localtime=0"),
+        own_copy=True,
+    ),  # fmt: skip
     Case("config sources stub", ("demo_deals",)),
     # `--dry-run` lands after `--`, in the scheduled command, which add refuses
     Case(
         "cron add", ("e1", "--cron", "0 6 * * *", "--", "job", "run", "demo_deals_feed", "--once")
+    ),  # fmt: skip
+    # and before it, where it is add's own
+    Case(
+        "cron add",
+        ("e1", "--cron", "0 6 * * *"),
+        after=("--", "job", "run", "demo_deals_feed", "--once"),
     ),  # fmt: skip
     Case("cron install", (), _cron_entry),
     Case("cron remove", ("e1",), _cron_entry),
     Case("connector start", ("kafka",)),
     Case("connector stop", ("kafka",)),
     Case("connector restart", ("kafka",)),
-    Case("data migrate", ("quote", "--date", "2015-01-07", "--rename", "bid:bid2"), _hdb("uqs")),
+    Case("data migrate", ("quote", "--date", "2015-01-07", "--cast", "bid"), _hdb("uqs")),
     # the --apply commands' defaults (#2235): each a dry run
     Case("data check", (), _hdb("uqs")),
     Case("data alter", ("quote", "--rename", "bid:bid2"), _hdb("uqs")),
     Case("data compress", NO_STACK, _hdb("uqs")),
-    Case("data replay", ()),
+    # every input named, so no running plant is asked and the plan is printed
+    Case(
+        "data replay",
+        (
+            "--tplogdir",
+            "lib/torq/tests/merge/tplogreplay",
+            "--schema-file",
+            "lib/torq-finance-starter-pack/database.q",
+            "--hdb",
+            "lib/torq-finance-starter-pack/hdb",
+            *NO_STACK,
+        ),
+    ),  # fmt: skip
     Case("data seed", ("--from-runtime", "torq", "--date", "2015-01-07"), _hdb("uqs-torq")),
     Case(
         "data sample",
@@ -150,10 +208,13 @@ CASES = [
     Case("deploy build", ()),
     Case("deploy component build", ("torq",)),
     Case("deploy prune", ("--keep", "1", "--ssh", NOWHERE, "--dest", "/opt/x")),
-    Case("deploy push", ("nosuch.tar.gz", "--ssh", NOWHERE, "--dest", "/opt/x")),
+    Case(
+        "deploy push",
+        ("nosuch.tar.gz", "--ssh", NOWHERE, "--dest", "/opt/x", "--profile", "essential"),
+    ),  # fmt: skip
     Case("deploy rollback", ("--ssh", NOWHERE, "--dest", "/opt/x")),
     Case("job backfill", ("demo_deals_backfill", "--source-version", "v1", "--date", "2026-09-13")),
-    Case("job attachment add", ("nosuch",)),
+    Case("job attachment add", ("a1", "--job", "demo_deals_feed", *NO_STACK)),
     Case("job run", ("demo_deals_feed", "--once")),
     Case("job attachment remove", ("nosuch",)),
     Case("job attachment contract approve", ("nosuch.json", "--attachment", "nosuch")),
@@ -170,12 +231,26 @@ CASES = [
     Case("job runs stop", ("demo_deals_backfill", "--attachment", "nosuch")),
     Case("runtime prepare", ()),
     Case("runtime prepare", (), root=("--runtime", "crypto")),
-    Case("setup odbc install", ("nosuch", "--odbc-home", "/nonexistent/odbc")),
-    Case("setup odbc rollback", ("--odbc-home", "/nonexistent/odbc")),
+    Case(
+        "setup odbc install",
+        ("{home}/drv-3.tar.gz", "--odbc-home", "{home}/odbc", "--q-home", "{home}/qhome"),
+        _odbc_home,
+    ),  # fmt: skip
+    Case("setup odbc rollback", ("--odbc-home", "{home}/odbc"), _odbc_home),
     Case("target add", ("t1", "--ssh", "u@h", "--dest", "/opt/x")),
     Case("target adopt", ("t1", "--ssh", NOWHERE, "--dest", "/opt/x")),
-    Case("target config restore", ("t1", "20261104T000000000Z-00000000")),
-    Case("target config push", ("t1", "/nonexistent/x")),
+    Case(
+        "target config restore",
+        ("t1", "20261104T000000000Z-00000000"),
+        _target_nowhere,
+        own_copy=True,
+    ),  # fmt: skip
+    Case(
+        "target config push",
+        ("t1", "README.md", "--api", f"http://{NOWHERE}"),
+        _target_nowhere,
+        own_copy=True,
+    ),  # fmt: skip
     Case("target edit", ()),
     Case("target remove", ("t1",), _targets, own_copy=True),
     Case("target rename", ("t1", "t2"), _targets, own_copy=True),
@@ -185,8 +260,48 @@ CASES = [
 ]
 
 
+#: The cases that refuse, by id, each with text its refusal must carry. Every
+#: other case must succeed. Each is here because what lies past the refusal is
+#: something a sandbox cannot hold: a server over ssh, a running stack, a saved
+#: attachment, a built release.
+REFUSES: dict[str, str] = {
+    # --dry-run after `--` belongs to the scheduled command, which add refuses
+    "cron add e1 --cron 0 6 * * * -- job run demo_deals_feed --once":
+        "--dry-run is not for a scheduled command",
+    # a check exits 1 on what it finds: the sample HDB lacks this tree's tables
+    "data check": "partition(s) are missing declared tables",
+    # TorQ's .cmp runs in housekeeping1, which no sandbox runs
+    "data compress --base-port 39000": "housekeeping1 (port 39011) is not answering",
+    # past inspection.refuse_push (#2032): no release is built here
+    "deploy push nosuch.tar.gz --ssh nosuchhost.invalid --dest /opt/x --profile essential":
+        "FAILED at artifact: no artifact at nosuch.tar.gz",
+    # the deploy lock is read over ssh first
+    "deploy prune --keep 1 --ssh nosuchhost.invalid --dest /opt/x": "FAILED at lock",
+    "deploy rollback --ssh nosuchhost.invalid --dest /opt/x": "FAILED at lock",
+    "target adopt t1 --ssh nosuchhost.invalid --dest /opt/x": "could not reach target t1",
+    "target config restore t1 20261104T000000000Z-00000000": "could not reach target t1",
+    "target config push t1 README.md --api http://nosuchhost.invalid": "did not answer",
+    # a backfill rehearses against a bootstrapped, running fleet
+    "job backfill demo_deals_backfill --source-version v1 --date 2026-09-13":
+        "is not bootstrapped, and a rehearsal writes nothing to set it up",
+    # the whole plan is printed; the target stack's discovery does not answer
+    "job attachment add a1 --job demo_deals_feed --base-port 39000":
+        "blocked: attaching would refuse this stack",
+    # an attachment is saved only by an add that reached a running stack
+    "job attachment remove nosuch": "no attachment 'nosuch'",
+    "job attachment contract approve nosuch.json --attachment nosuch":
+        "cannot read nosuch.json",
+    "job receiver start --attachment nosuch --listen-port 7999 --contract c1":
+        "no attachment 'nosuch'",
+    "job runs stop demo_deals_backfill --attachment nosuch":
+        "demo_deals_backfill has no running backfill into nosuch",
+}  # fmt: skip
+
+
 def _id(case: Case) -> str:
-    return " ".join([*case.root, case.command, *case.args])
+    # --dry-run is named only where it is not last: two cases differ by its place
+    placed = ("--dry-run", *case.after) if case.after else ()
+    return " ".join([*case.root, case.command, *case.args, *placed])
 
 
 @cache
@@ -217,6 +332,10 @@ def test_every_dry_run_is_walked():
     assert not stale, f"no longer a changes-state command with --dry-run: {sorted(stale)}"
 
 
+def test_every_listed_refusal_is_a_case():
+    assert set(REFUSES) <= {_id(c) for c in CASES}, set(REFUSES) - {_id(c) for c in CASES}
+
+
 @pytest.fixture(scope="session")
 def shared_repo(tmp_path_factory) -> Path:
     return copy_repo(tmp_path_factory.mktemp("dry-run-repo") / "repo")
@@ -234,7 +353,7 @@ def _outcome(case: Case, shared: Path) -> tuple[int, str, str, list[str]]:
     if case.setup is not None:
         case.setup(sb)
     before = snapshot(*sb.roots)
-    done = sb.uqs(*case.argv)
+    done = sb.uqs(*case.argv_in(sb))
     found = changes(before, snapshot(*sb.roots))
     shutil.rmtree(root, ignore_errors=True)
     return done.returncode, done.stdout, done.stderr, found
@@ -253,8 +372,19 @@ def test_a_dry_run_changes_nothing(case, shared_repo):
 @pytest.mark.parametrize("case", CASES, ids=_id)
 def test_a_dry_run_ends_with_the_note(case, shared_repo):
     code, out, err, _ = _outcome(case, shared_repo)
+    refusal = REFUSES.get(_id(case))
     if code != 0:
-        pytest.skip(f"refused (exit {code}): the note is a successful dry run's last line")
+        # a refusal changes nothing, and so proves nothing about what lies past it
+        assert refusal is not None, (
+            f"`uqs {' '.join(case.argv)}` refused (exit {code}) - give it arguments that get "
+            f"further, or list it in REFUSES with why:\n--- stdout\n{out[-2000:]}\n"
+            f"--- stderr\n{err[-2000:]}"
+        )
+        assert refusal in out + err, (
+            f"refused, but not as REFUSES says:\n{out[-2000:]}{err[-2000:]}"
+        )
+        return
+    assert refusal is None, f"`uqs {' '.join(case.argv)}` no longer refuses: drop it from REFUSES"
     if case.command in JSON_REPORT:
         lines = [line.rstrip() for line in err.splitlines() if line.strip()]
         assert lines and lines[-1] == NOTE, f"stderr:\n{err}"

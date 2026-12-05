@@ -80,16 +80,26 @@ def test_a_missing_file_raises_with_the_path(tmp_path):
         read(tmp_path / "nope.csv", 6050)
 
 
-def test_the_real_generated_process_csv_parses():
+def test_the_real_generated_process_csv_parses(tmp_path):
     """Parse the file this repo actually generates, not just a fixture - a
     schema change upstream should fail here rather than in production.
-    """
-    from pathlib import Path
 
-    real = Path(__file__).resolve().parents[3] / "output" / "uqs" / "process.csv"
-    if not real.is_file():
-        pytest.skip(f"no generated process.csv at {real}; run uqs bootstrap")
-    procs = read(real, 6050)
+    Generated here, into tmp_path, by the code a start writes it with - not
+    read from a checkout's output/, which CI never has (#3205): a test that
+    always skipped there proved nothing.
+    """
+    import dataclasses
+
+    from uqs.paths import default_paths
+    from uqs.stack import generated
+    from uqs.stack.procs import effective_process_rows
+
+    paths = dataclasses.replace(
+        default_paths(), torqdata=tmp_path / "uqs", orchestrator_dir=tmp_path / "orchestrator"
+    )
+    paths.torqdata.mkdir(parents=True)
+    generated.write_process_csv(paths, effective_process_rows(paths, "q"))
+    procs = read(paths.generated_procs, 6050)
     assert len(procs) > 10
     assert all(p.procname for p in procs)
     assert {"metrics", "hdb"} <= {p.proctype for p in procs}

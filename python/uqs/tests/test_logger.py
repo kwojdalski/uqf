@@ -488,7 +488,13 @@ def test_a_line_below_the_minimum_level_is_not_emitted(capsys):
     rec = logs.parse_log_line(LINE_INF)
     assert rec is not None
     logs.emit(log, rec, "WARNING")
-    assert "started" not in capsys.readouterr().out
+    below = capsys.readouterr()
+    assert "started" not in below.out + below.err
+    # The control: the same line at a level it passes IS emitted, so the
+    # check above is looking where emit writes (stderr), not at an empty stream.
+    logs.emit(log, rec, "DEBUG")
+    passed = capsys.readouterr()
+    assert "started" in passed.out + passed.err
 
 
 def test_a_timestamp_without_a_fraction_is_left_alone():
