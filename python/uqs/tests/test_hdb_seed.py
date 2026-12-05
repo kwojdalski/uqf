@@ -8,6 +8,7 @@ seed script on whatever q is configured (QCMD), skipping when none is.
 from __future__ import annotations
 
 import hashlib
+import os
 import shutil
 import subprocess
 from dataclasses import replace
@@ -199,6 +200,78 @@ def test_a_column_whose_type_differs_is_refused_with_nothing_written(hdbs):
     with pytest.raises(UqsError, match="column price is f in the source but j in the target"):
         hdb_seed.seed(dst, src)
     assert not (dst.torqdata / "hdb" / "2026.01.01").exists()
+
+
+#: A source partition with a string id (#3010): a nested column on disk.
+MAKE_IDS = r"""
+src:hsym `$"SRC"
+sym:get ` sv src,`sym
+t:([]time:enlist 2026.01.04D10:00;sym:`sym$enlist`EURUSD;fill_id:enlist "F-1";size:enlist 5)
+dir:.Q.par[src;2026.01.04;`fills_log]
+{[dir;c;v] (` sv dir,c) set v}[dir]'[cols t;value flip t]
+(` sv dir,`.d) set cols t
+exit 0
+"""
+
+
+def test_a_string_id_column_is_seeded(hdbs, tmp_path):
+    """#3189: a declared general list (`fill_id:()`) takes the source's string column."""
+    src, dst, q = hdbs
+    dst.generated_schema.write_text(
+        SCHEMA + "fills_log:([]time:`timestamp$();sym:`symbol$();fill_id:();size:`long$())\n"
+    )
+    _run(q, MAKE_IDS.replace("SRC", str(src.torqdata / "hdb")), tmp_path)
+    said = hdb_seed.seed(dst, src, ["fills_log"])
+    assert "2026.01.04 fills_log: 1 row(s)" in said, said
+    ids = _run(
+        q,
+        'v:get hsym `$"DIR/fill_id"; -1 "ids:",raze v; exit 0\n'.replace(
+            "DIR", str(dst.torqdata / "hdb" / "2026.01.04" / "fills_log")
+        ),
+        tmp_path,
+    )
+    assert "ids:F-1" in ids
+
+
+def test_a_segmented_source_is_refused_with_nothing_written(hdbs, tmp_path):
+    """#3189: a par.txt source keeps its partitions in the segments; seeding it copied nothing."""
+    src, dst, _ = hdbs
+    seg = tmp_path / "segment"
+    seg.mkdir()
+    (src.torqdata / "hdb" / "par.txt").write_text(f"{seg}\n")
+    before = _tree(dst.torqdata / "hdb")
+    with pytest.raises(UqsError, match="the source is a segmented HDB"):
+        hdb_seed.seed(dst, src)
+    assert _tree(dst.torqdata / "hdb") == before
+
+
+def test_a_target_held_by_a_writer_is_refused_with_nothing_written(hdbs):
+    """#3189: the seed takes the target's root exclusively, as the filler does."""
+    src, dst, q = hdbs
+    root = str(dst.torqdata / "hdb")
+    lock = [str(q), str(ROOT / "scripts" / "hdb" / "lock.q")]
+
+    def held(action: str) -> None:
+        r = subprocess.run(
+            [*lock, action, root, str(os.getpid())],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+            cwd=ROOT,
+            stdin=subprocess.DEVNULL,
+        )
+        assert r.returncode == 0, r.stdout + r.stderr
+
+    held("acquire")
+    try:
+        before = _tree(dst.torqdata / "hdb")
+        with pytest.raises(UqsError, match="the target's HDB write lock is held"):
+            hdb_seed.seed(dst, src)
+        assert _tree(dst.torqdata / "hdb") == before
+    finally:
+        held("release")
+    assert "seeded 2 table partition(s)" in hdb_seed.seed(dst, src)
 
 
 def test_a_table_the_target_does_not_declare_is_refused(hdbs):

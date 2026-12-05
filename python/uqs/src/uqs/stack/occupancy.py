@@ -62,17 +62,28 @@ def _port_in(procfile: Path, procname: str, stackid: int) -> int | None:
     return portexpr.resolve(raw, {"KDBBASEPORT": str(stackid)})
 
 
+def _needed(row: dict[str, str], procs: str) -> bool:
+    """Whether a start of `procs` launches `row`'s process. `all` (or nothing
+    named, which torq.sh reads as `all`) launches the startwithall=1 rows
+    only, as attach_state._started_by expands it: an optional process's port
+    is not one `start all` needs, so whoever holds it is no reason to refuse
+    (#3172). A name given outright is launched whatever its startwithall."""
+    words = set(procs.split())
+    if row["procname"] in words:
+        return True
+    return (not words or "all" in words) and str(row.get("startwithall", "1")).strip() != "0"
+
+
 def holders(
     paths: UqsPaths, base_port: int | None, procs: str = "all", timeout: float | None = 10
 ) -> list[Holder]:
     """Processes of any OTHER stack on a port that `procs` of this one would
-    use (`all`: every process this runtime declares)."""
+    use (`all`: every startwithall=1 process this runtime declares)."""
     base = paths.runtime_declaration.resolve_base_port(base_port)
-    named = None if procs.strip() in ("", "all") else set(procs.split())
     ours = {
         int(row["port"]): row["procname"]
         for row in alive._process_rows(paths, base)
-        if str(row.get("port", "")).isdigit() and (named is None or row["procname"] in named)
+        if str(row.get("port", "")).isdigit() and _needed(row, procs)
     }
     found = []
     for pid, command in alive._command_lines(timeout):
@@ -107,13 +118,12 @@ def squatters(
     """Listeners on a port `procs` of this stack would use that are not this
     stack's own processes - another stack's, or anything else's (#2180)."""
     base = paths.runtime_declaration.resolve_base_port(base_port)
-    named = None if procs.strip() in ("", "all") else set(procs.split())
     local = alive._local_hosts()
     wanted = {
         int(row["port"]): row["procname"]
         for row in alive._process_rows(paths, base)
         if str(row.get("port", "")).isdigit()
-        and (named is None or row["procname"] in named)
+        and _needed(row, procs)
         and row.get("host", "localhost") in local
     }
     held = alive.listeners(wanted, timeout)

@@ -110,7 +110,7 @@ def plan(
     if attached := attached_publisher.publishers(args):
         how = attached_publisher.auth(paths, attached)
         rows, env = attached_publisher.with_auth(rows, attached, how), {**env, **how.env()}
-    extras = [*extras, *attach_state.publisher_extras(paths, procs)]
+    extras = [*extras, *attach_state.publisher_extras(paths, procs, base_port)]
     by_name = {r["procname"]: r for r in rows}
     return [
         StartLine(name, _line(by_name[name], env, extras), f"{env['KDBLOG']}/torq{name}.txt")
