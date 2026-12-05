@@ -8,10 +8,13 @@
     .qunit.assertEquals[count .qetl.load.files `symbol$();0;"the infrastructure-only selection"];
     }
 
+/ hdb_order_quality_backfill calls order_outcomes' normalizer and order_quality's rolling
+/ series. (superbook, the example before #3199, reads the plant's shape now, not market_data's.)
 .qt.qetl.load.test_a_process_takes_in_the_peer_job_it_calls:{[t]
-    .qunit.assertEquals[.qetl.load.files `superbook1;
-        ("src/etl/streaming/market_data.q";"src/etl/streaming/superbook.q");
-        "superbook calls market_data's helpers"];
+    f:.qetl.load.files `hdb_order_quality_backfill1;
+    .qunit.assertTrue[all ("src/etl/streaming/order_outcomes.q";"src/etl/streaming/order_quality.q") in f;
+        "the worker takes in the two streaming jobs it calls"];
+    .qunit.assertEquals[.qetl.load.files `superbook1;enlist "src/etl/streaming/superbook.q";"and a job that calls no peer takes in none"];
     }
 
 .qt.qetl.load.test_names_resolve_in_load_order_whatever_order_they_come_in:{[t]

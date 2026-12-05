@@ -49,10 +49,13 @@ def test_the_committed_plan_is_the_one_the_tree_declares(plan):
 
 
 def test_a_closure_takes_in_the_peer_job_whose_helpers_it_calls(plan):
-    assert plan.for_proc("superbook1") == [
-        "src/etl/streaming/market_data.q",
-        "src/etl/streaming/superbook.q",
-    ]
+    # hdb_order_quality_backfill calls order_outcomes' normalizer and
+    # order_quality's rolling series; superbook, the example before #3199,
+    # reads the plant's market_data shape now and calls no peer.
+    closure = plan.for_proc("hdb_order_quality_backfill1")
+    assert "src/etl/streaming/order_outcomes.q" in closure
+    assert "src/etl/streaming/order_quality.q" in closure
+    assert plan.for_proc("superbook1") == ["src/etl/streaming/superbook.q"]
 
 
 def test_a_closure_takes_in_sources_transforms_and_reactions(plan):

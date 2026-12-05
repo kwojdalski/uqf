@@ -387,7 +387,7 @@
     system "mkdir -p ",.qetl.job.bounded.state.lock_dir[];
     .qetl.job.stream.mark_day_ran[`exec_bars;d-2];
     .qetl.job.stream.reset `exec_bars;
-    fill:([] time:enlist (d-2)+10:00:30.000; source_time:enlist (d-2)+10:00:30.000; sym:enlist `EURUSD; size:enlist 1e6; price:enlist 1.1);
+    fill:([] time:enlist (d-2)+10:00:30.000; source_time:enlist (d-2)+10:00:30.000; sym:enlist `EURUSD; venue:enlist `fx; fill_id:enlist ""; size:enlist 1e6; price:enlist 1.1);
     tr:.qt.qetl.once.transport[],`earlier_days`plant_day`has_log!({[f;tbls;a;b] enlist (`executions;f)}[fill];{[unused] 2026.10.09};{[day] 1b});
     r:.qetl.job.stream.once.run[`exec_bars;tr;0D00:00:30];
     marker:.qetl.job.stream.last_day_ran `exec_bars;

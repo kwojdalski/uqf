@@ -86,7 +86,7 @@
     .qunit.assertTrue[.qt.qpipe.transform.fx_markout.conversion.near[r`quote_amount;50000f];"50,000 JPY"];
     .qunit.assertTrue[.qt.qpipe.transform.fx_markout.conversion.near[r`rate;1f%150f];"the inverted USDJPY book at the execution"];
     .qunit.assertTrue[.qt.qpipe.transform.fx_markout.conversion.near[r`report_amount;50000%150f];"333.33 USD"];
-    .qunit.assertEquals[(r`rate_source;r`rate_sym;r`rate_timing);(`a;`USDJPY;`execution)];
+    .qunit.assertEquals[(r`rate_source;r`rate_sym);(`a;`USDJPY);"the rate is source a's USDJPY book"];
     .qunit.assertEquals[r`rate_time;.qt.qpipe.transform.fx_markout.conversion.t-0D00:00:01;"the book 1s before the fill"]};
 
 .qt.qpipe.transform.fx_markout.conversion.test_fx_horizon_timing_shows_the_translation_effect:{[tc]

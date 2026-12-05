@@ -175,11 +175,26 @@
     p:i#ln;
     $[all p in .Q.an,"._"; `$p; `]}
 
+// The lines of source q loads as code: not those inside a block comment (a
+// line holding only `/` to one holding only `\`, trailing blanks allowed), and
+// none after a lone `\` outside one, which ends the script. A test parked in a
+// block comment was counted as declared, and the layout check then refused the
+// run saying it "did not load", which it never could (#3193).
+// @param lines a list of source lines
+// @return the lines q runs, in order
+.qt.support.code_lines:{[lines]
+    r:rtrim each lines;
+    opens:r~\:enlist "/";
+    closes:r~\:enlist "\\";
+    / state after each line: 0 code, 1 in a block comment, 2 past the script's end
+    st:{[s;o;c] $[s=2; 2; s=1; $[c; 0; 1]; o; 1; c; 2; 0]}\[0;opens;closes];
+    lines where (st=0) and not closes}
+
 // Every .qt path defined in some lines of source, in order, repeats kept.
 // @param lines a list of source lines
 // @return symbols
 .qt.support.defined_paths:{[lines]
-    p:.qt.support.defined_path each lines;
+    p:.qt.support.defined_path each .qt.support.code_lines lines;
     p where not null p}
 
 // The collisions among defined paths: a path defined twice (the later one wins,

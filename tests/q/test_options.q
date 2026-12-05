@@ -266,3 +266,31 @@
     .qunit.assertTrue[0.05>abs -1+(.qf.math.ncdf -10f)%7.6198530241604696e-24;"N(-10) within the approximation's few percent"];
     .qunit.assertEquals[.qf.math.ncdf 0f;0.5;"exactly a half at zero"];
     .qt.support.assertApprox[.qf.math.ncdf[1.5 3f]+.qf.math.ncdf -1.5 -3f;1 1f;1e-15;"symmetric"]};
+
+/ #3201: an in-the-money premium matched the guess within a tolerance set on the
+/ premium, not on the time value that carries the vol - a deep ITM call at 5%
+/ came back as 11%. Solved on the OTM side through parity it recovers the vol.
+.qt.qf.px.options.test_an_in_the_money_premium_recovers_its_vol:{[t]
+    c:.qf.px.gk_call[1.10;0.9;0.045;0.02;;0.25] each 0.08 0.1 0.2;
+    .qt.support.assertApprox[.qf.px.implied_vol[;1.10;0.9;0.045;0.02;0.25;1b] each c;0.08 0.1 0.2;1e-6;"a call struck under the forward"];
+    p:.qf.px.gk_put[1.10;1.3;0.045;0.02;;0.25] each 0.05 0.1 0.2;
+    .qt.support.assertApprox[.qf.px.implied_vol[;1.10;1.3;0.045;0.02;0.25;0b] each p;0.05 0.1 0.2;1e-6;"a put struck over the forward"]};
+
+.qt.qf.px.options.test_a_premium_with_no_resolvable_time_value_has_no_vol:{[t]
+    c:.qf.px.gk_call[1.10;0.8;0.045;0.02;0.05;0.25];
+    .qunit.assertTrue[null .qf.px.implied_vol[c;1.10;0.8;0.045;0.02;0.25;1b];
+        "a time value of 1e-41 on a 0.30 premium is rounding: null, not the 0.11 it used to fit"];
+    .qunit.assertTrue[null .qf.px.implied_vol[0.25;1.10;0.8;0.045;0.02;0.25;1b];"and a premium under intrinsic implies no vol"]};
+
+/ #3201: a negative sigma swapped d1 and d2's signs and priced the call as minus the +sigma put.
+.qt.qf.px.options.test_a_negative_vol_is_refused:{[t]
+    .qunit.assertThrows[.qf.px.gk_call[1.10;1.12;0.045;0.02;;0.75];-0.1;"options: sigma must be >= 0";"a call at -10% vol"];
+    .qunit.assertThrows[.qf.px.gk_put[1.10;1.12;0.045;0.02;;0.75];-0.1;"options: sigma must be >= 0";"a put at -10% vol"];
+    .qunit.assertTrue[null .qf.px.gk_call[1.10;1.12;0.045;0.02;0n;0.75];"a null vol still prices null"]};
+
+/ #3201: vanna changes sign where d2 does, at F*exp(-sigma^2 t/2) - just under the forward, not at it.
+.qt.qf.px.options.test_vanna_is_positive_just_under_the_forward:{[t]
+    f:.qf.px.fwd_cont[1.10;0.045;0.02;0.75];
+    k:f*exp neg 0.5*0.1*0.1*0.75;
+    .qunit.assertTrue[0<.qf.px.gk_vanna[1.10;0.5*k+f;0.045;0.02;0.10;0.75];"between the d2 root and the forward"];
+    .qunit.assertTrue[0>.qf.px.gk_vanna[1.10;k-0.001;0.045;0.02;0.10;0.75];"and negative below the d2 root"]};

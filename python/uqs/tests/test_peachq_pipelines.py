@@ -670,8 +670,9 @@ def test_a_sidecar_runs_against_a_managed_schema_without_the_demo_tables(
     ok = subprocess.run(smoke, cwd=tree, env=env, capture_output=True, text=True, timeout=120)
     assert "DEPLOY_SMOKE_OK" in ok.stdout, ok.stdout + ok.stderr
     assert "synthfeed1" in ok.stdout
+    # marketdata1 loads market_data.q, which asks for quote at load time
     bad = subprocess.run(
-        [*smoke, "superbook1"], cwd=tree, env=env, capture_output=True, text=True, timeout=120
+        [*smoke, "marketdata1"], cwd=tree, env=env, capture_output=True, text=True, timeout=120
     )
     assert "DEPLOY_SMOKE_OK" not in bad.stdout
     assert "no table quote" in bad.stderr and str(schema) in bad.stderr, bad.stderr

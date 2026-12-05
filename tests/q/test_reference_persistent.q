@@ -46,16 +46,20 @@
     .qetl.reference.variants:(enlist nm) _ .qetl.reference.variants;
     `bid`ask`mid!first each (r`same)`bid`ask`mid}
 
-.qt.qetl.reference.persistent.near:{[got;want] $[null want; null got; 1e-9>abs got-want]}
+.qt.qetl.reference.persistent.near:{[got;want] .qt.support.approx[1e-9;got;want]}
 
 / --- persistence ----------------------------------------------------------------------------------------
 
 .qt.qetl.reference.persistent.test_a_level_that_appears_and_vanishes_within_tau_gets_no_weight:{[t]
     / a rests the whole window: 100 bid 10, 101 ask 10. At 20s ago a 1000-lot bid at 120 appears, and at 10s ago it is gone.
+    / a trades 30s ago as well as 10s ago: priced 15s before t0, a venue with no trade yet has no weight, and the
+    / instant priced nothing - which the null-tolerant check this test once made passed (#3193).
+    tr:.qt.qetl.reference.persistent.trades enlist `a;
+    tr:(update source_time:.qt.qetl.reference.persistent.t0-0D00:00:30 from tr),tr;
     .qt.qetl.reference.persistent.load[.qt.qetl.reference.persistent.snaps (
         (`a;0D00:04:00;enlist 100f;enlist 10f;enlist 101f;enlist 10f);
         (`a;0D00:00:20;100 120f;10 1000f;enlist 101f;enlist 10f);
-        (`a;0D00:00:10;enlist 100f;enlist 10f;enlist 101f;enlist 10f));.qt.qetl.reference.persistent.trades enlist `a];
+        (`a;0D00:00:10;enlist 100f;enlist 10f;enlist 101f;enlist 10f));tr];
     gone:.qt.qetl.reference.persistent.price[enlist `a;()!();.qt.qetl.reference.persistent.t0];
     .qunit.assertTrue[.qt.qetl.reference.persistent.near[gone`bid;100f];"the 120 bid is not in the book in force at t0: no weight, the bid is the resting 100"];
     .qunit.assertTrue[.qt.qetl.reference.persistent.near[gone`mid;100.5];"and the mid is (100 + 101) / 2"];

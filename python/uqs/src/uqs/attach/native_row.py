@@ -180,7 +180,8 @@ def launcher_text(
         f'{shlex.join(gate)} --state-dir {shlex.quote(state)} --stack-id "$stackid" || exit $?',
         *(f"export {name}={shlex.quote(path)}" for name, path in sorted(env.items())),
         *([f". {shlex.quote(home + '/current/env.sh')}"] if home else []),
-        'exec "${QCMD:-q}" "$@"',
+        "# unquoted, as torq.sh runs it: QCMD may be a command and its words (rlwrap q)",
+        'exec ${QCMD:-q} "$@"',
     ]
     return "\n".join(lines) + "\n"
 

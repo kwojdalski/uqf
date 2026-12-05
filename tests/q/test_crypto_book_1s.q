@@ -135,6 +135,18 @@
     d:.qpipe.job.crypto_book_1s.dropped;
     .qunit.assertEquals[(count d;first d`reason);(1;`late);"the late update is in the dropped ledger"]};
 
+/ A book the recorder sent without a venue stamp has no second to snap to: it is set
+/ aside as no_event_time, never called late - before #3199 its null window read as one
+/ long out, and the log blamed lateness.
+.qt.qpipe.job.crypto_book_1s.test_an_update_without_a_venue_stamp_is_dropped_as_no_event_time_not_late:{[t]
+    .qt.qpipe.job.crypto_book_1s.fresh[];
+    .qt.qpipe.job.crypto_book_1s.feed[update source_time:0Np from .qt.qpipe.job.crypto_book_1s.upd[.qt.qpipe.job.crypto_book_1s.t0+0D00:00:00.200;`a;`BTC;62000f]];
+    .qt.qpipe.job.crypto_book_1s.feed[.qt.qpipe.job.crypto_book_1s.upd[.qt.qpipe.job.crypto_book_1s.t0+0D00:00:00.300;`a;`BTC;62001f]];
+    d:.qpipe.job.crypto_book_1s.dropped;
+    .qunit.assertEquals[(count d;first d`reason);(1;`no_event_time);"the unstamped update is dropped by its own reason"];
+    .qpipe.job.crypto_book_1s.close_ready .qt.qpipe.job.crypto_book_1s.t0+0D00:00:09;
+    .qunit.assertEquals[first first .qt.qpipe.job.crypto_book_1s.published[]`bid_prices;62001f;"the stamped update still makes its snapshot"]};
+
 .qt.qpipe.job.crypto_book_1s.test_the_pick_does_not_depend_on_arrival_order:{[t]
     / four updates, including two at one source_time: every arrival order gives the one snapshot
     rows:raze (.qt.qpipe.job.crypto_book_1s.upd[.qt.qpipe.job.crypto_book_1s.t0+0D00:00:00.200;`a;`BTC;62000f];.qt.qpipe.job.crypto_book_1s.upd[.qt.qpipe.job.crypto_book_1s.t0+0D00:00:00.800;`a;`BTC;62001f];
