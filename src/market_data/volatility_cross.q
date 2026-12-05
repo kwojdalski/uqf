@@ -28,10 +28,12 @@
 
 / Each series of a window as-of the one regular grid: label -> the value of column `col` in force at each instant (null
 / before the series' first row). The grid is the calendar grid of the params step, start and end, over the window's own
-/ span by default, the same for every label.
+/ span by default, the same for every label. When q holds a max_age, a value older than that at an instant is null
+/ there: a venue that went quiet no longer quotes, where carrying its last row forward held it in every comparison
+/ to the end of the window (#3200).
 / @param w a window with time, venue and the column col
 / @param col the column to read, by name
-/ @param q the measure's merged params, holding step, start and end
+/ @param q the measure's merged params, holding step, start and end, and max_age where the measure has one
 / @return a dictionary label -> float vector, the vectors the same length
 / @private
 .qf.mkt.vol_venue_grid:{[w;col;q]
@@ -39,12 +41,17 @@
     if[0=count t; :()!()];
     a:$[null q`start; min t; q`start];
     b:$[null q`end; max t; q`end];
-    one:{[w;col;a;b;step;l]
+    max_age:$[`max_age in key q; q`max_age; 0Nn];
+    one:{[w;col;a;b;step;max_age;l]
         keep:(w`venue)=l;
         s:([] time:(w`time) where keep; mid:(`float$w col) where keep);
-        (.qf.mkt.vol_grid_span[s;a;b;step])`mid};
+        g:.qf.mkt.vol_grid_span[s;a;b;step];
+        if[null max_age; :g`mid];
+        i:(s`time) bin g`time;
+        fresh:(i>=0) and ((g`time)-(s`time) 0|i)<=max_age;
+        @[g`mid;where not fresh;:;0n]};
     labels:asc distinct w`venue;
-    labels!one[w;col;a;b;q`step;] each labels};
+    labels!one[w;col;a;b;q`step;max_age;] each labels};
 
 / The log returns of several series on the instants where every one has a positive value: the grid instants without
 / all of them are left out and a return spans them, as vol_returns does for one series.
@@ -59,15 +66,17 @@
 
 / Cross-venue mid dispersion: how far apart the venues' mids are, in basis points of their mean, averaged over the
 / instants of the grid at which at least two venues have a mid. Formula: mean_t 10^4 * sdev_v(mid_vt) / mean_v(mid_vt)
-/ (sdev the sample standard deviation across venues).
+/ (sdev the sample standard deviation across venues). A venue whose latest mid is older than max_age at an instant
+/ is not quoting there.
 / @param w quotes with time, mid and venue
-/ @param p step, start and end (the common grid: 1 second, the window's own span)
+/ @param p step, start and end (the common grid: 1 second, the window's own span); max_age (the oldest a venue's mid may be and still count, 5 seconds)
 / @return one float (bps), null when no instant has two venues
-/ @throws error when venue is not a symbol column
+/ @throws error when venue is not a symbol column, or max_age is not a positive timespan
 / @eg .qf.mkt.vol_venue_dispersion[([] time:4#2026.09.17D10:00:00+1000000000*0 1;mid:99 99 101 101f;venue:`A`A`B`B);::]  -> 141.4214
 .qf.mkt.vol_venue_dispersion:{[w;p]
     q:.qf.mkt.vol_params[`venue_dispersion;w;p];
     .qf.mkt.vol_clock_params[`venue_dispersion;q;`calendar];
+    .qf.util.param_span[`vol;`venue_dispersion;q;`max_age];
     .qf.mkt.vol_venues[`venue_dispersion;w];
     if[.qf.mkt.vol_thin[`venue_dispersion;w]; :0n];
     g:.qf.mkt.vol_venue_grid[w;`mid;q];
@@ -90,15 +99,17 @@
 
 / Venue disagreement: the share of grid instants at which the venues are crossed - one venue's bid above another's
 / ask, an arbitrage-shaped disagreement - among the instants at which two venues quote both sides. Formula:
-/ #{t: exists v<>u, bid_vt > ask_ut} / #{t: at least two venues quote}.
+/ #{t: exists v<>u, bid_vt > ask_ut} / #{t: at least two venues quote}. A venue whose latest quote is older than
+/ max_age at an instant is not quoting there.
 / @param w quotes with time, bid, ask and venue
-/ @param p step, start and end (the common grid)
+/ @param p step, start and end (the common grid); max_age (the oldest a venue's quote may be and still count, 5 seconds)
 / @return one float (ratio in [0,1]), null when no instant has two quoting venues
-/ @throws error when venue is not a symbol column
+/ @throws error when venue is not a symbol column, or max_age is not a positive timespan
 / @eg .qf.mkt.vol_venue_crossing[([] time:4#2026.09.17D10:00:00+1000000000*0 1;bid:99.9 99.9 100.1 99.95;ask:100 100 100.2 100.05;venue:`A`A`B`B);::]  -> 0.5
 .qf.mkt.vol_venue_crossing:{[w;p]
     q:.qf.mkt.vol_params[`venue_crossing;w;p];
     .qf.mkt.vol_clock_params[`venue_crossing;q;`calendar];
+    .qf.util.param_span[`vol;`venue_crossing;q;`max_age];
     .qf.mkt.vol_venues[`venue_crossing;w];
     if[.qf.mkt.vol_thin[`venue_crossing;w]; :0n];
     bids:.qf.mkt.vol_venue_grid[w;`bid;q];
@@ -199,7 +210,7 @@
     .qf.mkt.vol_finish[`basket_vol;.qf.mkt.vol_root spread+own]};
 
 / The registry rows of measures 43-46.
-.qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind!(`venue_dispersion;`cross;`time`mid`venue;.qf.mkt.vol_grid_defaults;2;`bps;`proxy);
-.qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind!(`venue_crossing;`cross;`time`bid`ask`venue;.qf.mkt.vol_grid_defaults;2;`ratio;`proxy);
+.qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind!(`venue_dispersion;`cross;`time`mid`venue;.qf.mkt.vol_grid_defaults,enlist[`max_age]!enlist .qf.mkt.reference_max_age;2;`bps;`proxy);
+.qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind!(`venue_crossing;`cross;`time`bid`ask`venue;.qf.mkt.vol_grid_defaults,enlist[`max_age]!enlist .qf.mkt.reference_max_age;2;`ratio;`proxy);
 .qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind!(`beta_residual;`cross;`time`mid`venue;.qf.mkt.vol_grid_defaults,`reference`target!(`;`);8;`vol;`estimator);
 .qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind!(`basket_vol;`cross;`time`mid`venue;.qf.mkt.vol_grid_defaults,enlist[`weights]!enlist ()!();8;`vol;`estimator);

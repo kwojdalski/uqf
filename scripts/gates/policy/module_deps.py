@@ -185,6 +185,7 @@ ALLOWED = frozenset(
         ("risk", "schema"),
         ("rates", "schema"),
         ("risk", "stats"),
+        ("volatility", "asof"),
         ("volatility", "book"),
         ("volatility", "microstructure"),
         ("volatility", "schema"),

@@ -391,3 +391,23 @@ it("returns focus to the button that opened the confirmation (#2016)", async () 
   expect(await screen.findByText(/stop all: exit 0/)).toBeInTheDocument();
   await waitFor(() => expect(document.activeElement).toBe(stop));
 });
+
+it("says that stop all takes every running process, manual ones too (#3186)", async () => {
+  // `uqs stop all` stops whatever of the stack is up, not only the
+  // startwithall=1 rows a start takes (#3033): the picker and the
+  // confirmation must not promise tap1 is spared.
+  mockApi(true, () => command("stop", "all"));
+  await openControl();
+  const legend = await screen.findByText(/3 selected/);
+  expect(legend).toHaveTextContent(/stop takes every running process/);
+  fireEvent.click(screen.getByRole("button", { name: "stop" }));
+  expect(
+    screen.getByRole("alertdialog", { name: "Confirm stop" }),
+  ).toHaveTextContent(
+    /Every running process of the stack will go down, startwithall=0 ones too/,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.getByText("manual").getAttribute("title")).toMatch(
+    /stopped by it when running/,
+  );
+});

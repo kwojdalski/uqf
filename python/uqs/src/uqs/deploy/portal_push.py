@@ -18,9 +18,9 @@ it back like any other:
   upload   PUT /services/{target}/files?path=&overwrite=&push_id= per file,
            one at a time, the raw bytes, one attempt each. A 2xx with a body
            is `succeeded`; a refusal or a failure the server names as certain
-           wrote nothing; UploadOutcomeUncertain, a 504, an answer that is not
-           JSON, a lost connection or a Ctrl-C in flight is `unknown` - the
-           file may have been written - and is never retried.
+           wrote nothing; UploadOutcomeUncertain, a 504, an unforeseen 500, an
+           answer that is not JSON, a lost connection or a Ctrl-C in flight is
+           `unknown` - the file may have been written - and is never retried.
   close    POST .../config/pushes/{id}/close, always - after a failure or a
            Ctrl-C too - with what the server never recorded: the files that
            failed, were cancelled or are unknown, as the browser reports
@@ -289,8 +289,10 @@ class Portal:
             item.message = "replaced an existing file" if payload.get("replaced") else ""
             return
         item.error, item.message = _detail(reply)
-        # only the server's word, or an answer it never gave, is uncertain
-        unsure = item.error == UNCERTAIN or payload is None or reply.status == 504
+        # only the server's word, or an answer it never gave, is uncertain - and
+        # a 500, a failure it did not foresee, which may have come after the
+        # write: the server's audit records it `unknown` (#3186)
+        unsure = item.error == UNCERTAIN or payload is None or reply.status in (500, 504)
         item.outcome = ("unknown" if unsure else "refused" if reply.status < 500
                         else "failed")  # fmt: skip
 
