@@ -1017,3 +1017,12 @@
     .qunit.assertEquals[.qt.qetl.io.swaps;0;"neither day held a row of the window: appended"];
     r:{[root;d] select deal_time,notional from .qt.qetl.io.part[root;d;`iodeals]}[root] each 2026.01.02 2026.01.03;
     .qunit.assertEquals[(asc r[0]`notional;asc r[1]`notional);(1 7f;3 8f);"B repeated in the window folds to its last row; the seeds stay"]}
+
+/ #3196: in a partitioned replace whose row key omits the partition column, a
+/ sibling partition's row sharing the key was withdrawn as a key hit.
+.qt.qetl.io.test_a_partitioned_replace_keeps_a_siblings_row_sharing_its_key:{[t]
+    held:([] time:2026.09.15D10:00 2026.09.15D10:00; venue:`A`B; id:1 1; px:1 2f);
+    batch:([] time:enlist 2026.09.15D10:00; venue:enlist `B; id:enlist 1; px:enlist 9f);
+    o:`target`row_key`time_column`range_from`range_to`partition_column`partition!(`t;`id;`time;2026.09.15D00:00;2026.09.16D00:00;`venue;`B);
+    r:.qetl.io.resolve[`replace;held;batch;o];
+    .qunit.assertEquals[r;([] time:2026.09.15D10:00 2026.09.15D10:00; venue:`A`B; id:1 1; px:1 9f);"A's row stays, B's is replaced"]};

@@ -193,3 +193,16 @@
     r:.qetl.status.status_dir[];
     setenv[`UQF_STATUS_DIR;was_s]; setenv[`TORQDATA;was_t];
     .qunit.assertEquals[r;"/x/data/status";"TORQDATA still locates the directory under a TorQ process"]};
+
+/ #3196: a torn status file read as no previous state, so a recorded failure
+/ could be followed by `running. It is `unreadable now: begin again or report
+/ a failure, nothing that claims progress.
+.qt.qetl.status.test_a_torn_status_file_is_unreadable_not_absent:{[t]
+    .qt.qetl.status.write[`failed;"boom"];
+    p:.qetl.status.file_path`st1;
+    (hsym `$p) 0: enlist 20#first read0 hsym `$p;
+    .qunit.assertEquals[.qetl.status.previous_state `st1;`unreadable;"a file holding no state is not a missing file"];
+    .qunit.assertThrows[.qt.qetl.status.write[;""];`running;"require_transition: the previous status is unreadable, so running could hide a recorded failure*";"progress cannot follow an unreadable status"];
+    .qunit.assertEquals[0<count .qt.qetl.status.write[`failed;"again"];1b;"a failure can still be reported"];
+    (hsym `$p) 0: enlist "";
+    .qunit.assertEquals[0<count .qt.qetl.status.write[`starting;""];1b;"and a new run can begin"]};

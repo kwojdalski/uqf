@@ -52,17 +52,6 @@ if[not all `contract`attachment in key opts:.Q.opt .z.x;
 
 .qdev.receiver.required:`destid`hdb`max_date`deadline`readers`user`journal`writers
 
-/ The dates this receiver has committed rows for, for the dataset it serves: what its readers must be
-/ able to serve (#1773). The extractor's coverage ledger is not here, so the journal - which persists, and
-/ holds every committed window with its range - stands in for the claims being released. A window that
-/ committed no rows left no partition and is skipped; [from; to) is half-open, so a window ending at
-/ midnight does not name the next day.
-/ @return the dates, sorted
-.qdev.receiver.written_dates:{[]
-    j:select range_from, range_to from .qetl.io.remote.journal
-        where dataset=.qdev.attached.dataset, state=`committed, rows>0, not null range_from, not null range_to, range_to>range_from;
-    asc distinct raze {[f;t] d0:`date$f; d0+til 1+(`date$t-1)-d0}'[j`range_from;j`range_to]}
-
 / The receiver's on_ready: on a run's final call, ask every reader whatever is owed - an earlier
 / run's reload may have failed before this process restarted - and mid-run as .qetl.io.due says.
 / Throws on a final call that leaves a reader without the rows, so the extractor is told the rows

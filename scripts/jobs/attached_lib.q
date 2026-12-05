@@ -148,6 +148,19 @@
     reached:{not (x 1) like "cannot connect*"} each out;
     `registered`opened`reloaded`failed!(count rs;sum "j"$reached;sum "j"$ok;failed)}
 
+/ The dates the receiver (attached_receiver.q) has committed rows for, for the dataset it serves: what its
+/ readers must be able to serve (#1773). The extractor's coverage ledger is not there, so the journal - which
+/ persists, and holds every committed window with its range - stands in for the claims being released. A
+/ window that committed no rows left no partition and is skipped; [from; to) is half-open, so a window ending
+/ at midnight does not name the next day. The dates are the partitions the writer filed the rows in - the
+/ stack's calendar (.qetl.io.scoped_day_of), not UTC midnight (GH2-10): a stack that rolls at 17:00 New York
+/ files a 22:00 UTC row in the next day's partition. Here, beside the other reload helpers, so a test loads it.
+/ @return the dates, sorted
+.qdev.receiver.written_dates:{[]
+    j:select range_from, range_to from .qetl.io.remote.journal
+        where dataset=.qdev.attached.dataset, state=`committed, rows>0, not null range_from, not null range_to, range_to>range_from;
+    asc distinct raze {[f;t] d0:.qetl.io.scoped_day_of f; d0+til 1+(.qetl.io.scoped_day_of t-1)-d0}'[j`range_from;j`range_to]}
+
 / What has been finished and not yet reloaded, and when the last reload was.
 .qdev.attached.reload_state:`dirty`last!(0b;0Np)
 
