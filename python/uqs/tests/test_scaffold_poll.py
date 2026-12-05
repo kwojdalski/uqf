@@ -130,4 +130,4 @@ def test_the_cli_refuses_poll_on_other_kinds(flag):
         cli.app,
         ["job", "new", "fx", "--kind", "backfill", "--outputs", "fx", "--dry-run", *flag],
     )
-    assert result.exit_code == 1
+    assert result.exit_code == 2  # a usage error, as on every kind (#3182)

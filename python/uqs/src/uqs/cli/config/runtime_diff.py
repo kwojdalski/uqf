@@ -34,8 +34,8 @@ _NAMES = list(RUNTIMES)
 
 
 DiffJson = json_opt(
-    '{"<section>": {"only_<a>": [...], "only_<b>": [...]}} - one section each for '
-    "processes, tables, layers and commands"
+    '{"a", "b", "<section>": {"only_a": [...], "only_b": [...]}} - a and b the runtimes '
+    "compared, one section each for processes, tables, layers and commands"
 )
 
 
@@ -66,15 +66,15 @@ def runtime_diff(
     except UqsError as exc:
         _die(exc)
     if as_json:
-        emit(sections)
+        emit({"a": a, "b": b, **sections})
         return
     for section, sides in sections.items():
         if not any(sides.values()):
             console.print(f"[dim]{section}: the same[/]")
             continue
         table = Table(title=section)
-        for side in sides:
-            table.add_column(side.replace("_", " "))
+        for name in (a, b):
+            table.add_column(f"only {name}")
         left, right = sides.values()
         for i in range(max(len(left), len(right))):
             table.add_row(left[i] if i < len(left) else "", right[i] if i < len(right) else "")

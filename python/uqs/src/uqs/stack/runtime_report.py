@@ -100,7 +100,9 @@ DIFF_SECTIONS = {
 def diff(
     root: Path, a: str, b: str, pipelines_only: Collection[str] = ()
 ) -> dict[str, dict[str, list[str]]]:
-    """For each section, what `a` has that `b` does not, and the reverse.
+    """For each section, what `a` has that `b` does not (`only_a`), and the reverse
+    (`only_b`): keys of one spelling, whatever the runtimes are called - `only_peachq-etl`
+    was no snake_case key, and `fx fx` collapsed both sides into one (#3182).
     `pipelines_only` is the commands section's input, as `commands` takes it."""
     for name in (a, b):
         if name not in RUNTIMES:
@@ -111,7 +113,7 @@ def diff(
     for section, read in readers.items():
         left, right = read(pa), read(pb)
         out[section] = {
-            f"only_{a}": [x for x in left if x not in right],
-            f"only_{b}": [x for x in right if x not in left],
+            "only_a": [x for x in left if x not in right],
+            "only_b": [x for x in right if x not in left],
         }
     return out

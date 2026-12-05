@@ -23,6 +23,7 @@ wrong place is refused, never saved.
 
 from __future__ import annotations
 
+import datetime
 import re
 import tomllib
 from collections.abc import Mapping
@@ -290,11 +291,19 @@ def changed(before: str, after: str) -> list[dict]:
 def parse_value(text: str) -> object:
     """A value given on the command line: a TOML value when it is one
     (`20`, `true`, `["a", "b"]`, `"quoted"`), else the text itself, so
-    `ssh=deploy@prod` needs no quotes."""
+    `ssh=deploy@prod` needs no quotes. A spelling TOML would rewrite stays
+    text: a float (`1.10` is not 1.1), a date or time, an int not spelt in
+    plain digits (`0x1F`) - no setting takes those, and a label meant the
+    text; quote it to mean otherwise."""
     try:
-        return tomllib.loads(f"v = {text}")["v"]
+        value = tomllib.loads(f"v = {text}")["v"]
     except tomllib.TOMLDecodeError:
         return text
+    if isinstance(value, float | datetime.date | datetime.time):
+        return text
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value if re.fullmatch(r"[+-]?[0-9]+", text.strip()) else text
+    return value
 
 
 def text_of(path: Path) -> str:

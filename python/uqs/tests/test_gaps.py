@@ -99,14 +99,37 @@ def test_an_empty_range_is_refused():
         uptime.gaps(paths_for_root(UQF_ROOT), "fx_markout", DAY[1], DAY[0])
 
 
-def _gaps_cli(monkeypatch, holes, twins, sessions=1):
+def _gaps_cli(monkeypatch, holes, twins, sessions=1, seen=None):
     grains = twins if isinstance(twins, dict) else dict.fromkeys(twins)
-    monkeypatch.setattr(uptime, "gaps", lambda *a: (holes, grains, sessions))
+
+    def read(paths, job, start, end):
+        if seen is not None:
+            seen.append((start, end))
+        return holes, grains, sessions
+
+    monkeypatch.setattr(uptime, "gaps", read)
     return runner.invoke(
         cli.app,
         ["job", "gaps", "fx_markout", "--from", "2026-09-13", "--to", "2026-09-14"],
         env={"COLUMNS": "200"},
     )
+
+
+def test_a_range_past_now_is_read_only_up_to_now(monkeypatch):
+    """#3182: the future was reported as an outage, and as today's unrefillable part."""
+    now = datetime(2026, 9, 13, 12, 0, tzinfo=UTC)
+    monkeypatch.setattr(gaps_cli, "_utc_now", lambda: now)
+    seen: list = []
+    assert _gaps_cli(monkeypatch, [], [], seen=seen).exit_code == 0
+    assert seen == [(DAY[0], now)]
+
+
+def test_a_range_wholly_in_the_future_is_refused(monkeypatch, log_text):
+    monkeypatch.setattr(gaps_cli, "_utc_now", lambda: datetime(2026, 9, 12, tzinfo=UTC))
+    seen: list = []
+    result = _gaps_cli(monkeypatch, [], [], seen=seen)
+    assert result.exit_code == 1 and seen == []
+    assert "in the future: no uptime is recorded there yet" in log_text()
 
 
 _HOLE = {"range_from": "2026-09-13T10:00:00.000000000", "range_to": "2026-09-13T10:20:00.000000000"}

@@ -70,6 +70,10 @@ CATEGORIES = {
 LAYERS = ("ssh", "destination", "auth", "identity", "ready", "local")
 #: The servers a gateway would route to; empty when none is active.
 GATEWAY_READY_EXPR = "@[{distinct exec servertype from .gw.servers where active};::;`symbol$()]"
+#: Which q process this is, beyond its name: its host and pid. Asked through
+#: the check's own tunnel and through the plan's local port, so a local port
+#: held by a tunnel to the same-named process on ANOTHER target is told apart.
+FINGERPRINT_EXPR = '(string .z.h),":",string .z.i'
 #: Seconds one q probe may take.
 QUERY_TIMEOUT = 5
 
@@ -148,8 +152,16 @@ def names(answer: object) -> list[str]:
     return sorted(str(s) for s in items) if isinstance(items, (list, tuple)) else [str(items)]
 
 
-def _probe(e: EndpointCheck, port: int, query: Query, scrub: Callable[[str], str]) -> None:
-    """The q layers of `e`, through `port`: login, identity, readiness."""
+def _probe(
+    e: EndpointCheck,
+    port: int,
+    query: Query,
+    scrub: Callable[[str], str],
+    fingerprints: dict[str, str] | None = None,
+) -> None:
+    """The q layers of `e`, through `port`: login, identity, readiness - and,
+    into `fingerprints`, which process answered (FINGERPRINT_EXPR), for the
+    local layer to compare; never reported."""
     try:
         answer = str(query(verify.IDENTITY_EXPR, port))
     except Exception as exc:  # noqa: BLE001 - classified, never raised
@@ -168,6 +180,11 @@ def _probe(e: EndpointCheck, port: int, query: Query, scrub: Callable[[str], str
                f"port {e.remote_port} answered as {answer!r}, not {e.process}")  # fmt: skip
         return
     e.layers["identity"] = "ok"
+    try:
+        if fingerprints is not None:
+            fingerprints[e.process] = str(query(FINGERPRINT_EXPR, port))
+    except Exception:  # noqa: BLE001 - only what the local layer compares with
+        pass
     if e.proctype != "gateway":
         e.layers["ready"] = "ok"
         return
@@ -183,8 +200,14 @@ def _probe(e: EndpointCheck, port: int, query: Query, scrub: Callable[[str], str
         e.fail("ready", "not_ready", f"{e.process} has no active server to route to")
 
 
-def _local(e: EndpointCheck, listening: Callable[[int], bool], query: Query) -> None:
+def _local(
+    e: EndpointCheck,
+    listening: Callable[[int], bool],
+    query: Query,
+    fingerprints: dict[str, str] | None = None,
+) -> None:
     """The plan's own local port: free, this process's tunnel, or held."""
+    fingerprint = (fingerprints or {}).get(e.process)
     if not listening(e.local_port):
         e.layers["local"] = "ok"
         return
@@ -192,10 +215,12 @@ def _local(e: EndpointCheck, listening: Callable[[int], bool], query: Query) -> 
         answer = str(query(verify.IDENTITY_EXPR, e.local_port))
     except Exception:  # noqa: BLE001 - classified, never raised
         answer = None
-    if answer == e.process:
+    if answer == e.process and fingerprint is not None:
+        _same_process(e, query, fingerprint)
+    elif answer == e.process and e.category is None:
         e.connected = True
         e.layers["local"] = "ok"
-    elif answer is None and e.category is not None:
+    elif answer == e.process or (answer is None and e.category is not None):
         # a tunnel to a process that is down answers nothing either
         e.layers["local"] = "skipped"
     else:
@@ -203,6 +228,24 @@ def _local(e: EndpointCheck, listening: Callable[[int], bool], query: Query) -> 
         e.fail("local", "local_bind",
                f"local port {e.local_port} is held by something that {what} - stop it, "
                f"or plan another port with --local {e.process}:PORT")  # fmt: skip
+
+
+def _same_process(e: EndpointCheck, query: Query, fingerprint: str) -> None:
+    """The local port answered as `e.process`: connected only when it is the
+    very process the check's own tunnel reached - not the same name on
+    another target, a tunnel `tunnel plan` launched for that one."""
+    try:
+        there = str(query(FINGERPRINT_EXPR, e.local_port))
+    except Exception:  # noqa: BLE001 - classified, never raised
+        there = None
+    if there == fingerprint:
+        e.connected = True
+        e.layers["local"] = "ok"
+        return
+    e.fail("local", "local_bind",
+           f"local port {e.local_port} answers as {e.process} but on {there!r}, not "
+           f"{fingerprint!r} - a tunnel to another target's {e.process}? stop it, "
+           f"or plan another port with --local {e.process}:PORT")  # fmt: skip
 
 
 def _record(root: Path, target: str, succeeded: dict[str, dict[str, Any]]) -> None:
@@ -256,7 +299,8 @@ def run(
     try:
         p = tunnel_plan.plan(r.name, r.host, r.connect_timeout,
                              tunnel_plan.discover(r, runtime_name, runner),
-                             selected, local, offset)  # fmt: skip
+                             selected, local, offset, report["release"],
+                             tunnel_plan.is_inspection(r.name, root))  # fmt: skip
     except tunnel_plan.TunnelPlanError as exc:
         report.update(category=exc.kind, error=scrub(str(exc)))
         return report
@@ -286,18 +330,19 @@ def run(
             e.fail("destination", "unreachable",
                    f"nothing on {r.name} listens on port {e.remote_port} - is {e.process} "
                    f"running? `uqs --target {r.name} status` shows")  # fmt: skip
+    fingerprints: dict[str, str] = {}
     if reachable:
         pairs = [(tunnel.free_port(), e.remote_port) for e in reachable]
         try:
             with tunnel.forwarded(r, pairs, popen=popen):
                 for (port, _remote), e in zip(pairs, reachable, strict=True):
-                    _probe(e, port, q, scrub)
+                    _probe(e, port, q, scrub, fingerprints)
         except UqsError as exc:
             for e in reachable:
                 if e.layers["destination"] == "skipped":
                     e.fail("ssh", "ssh", scrub(str(exc)))
     for e in ends:
-        _local(e, listening, q)
+        _local(e, listening, q, fingerprints)
     at = report["checked_at"]
     if record:
         _record(root, r.name, {

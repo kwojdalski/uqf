@@ -114,7 +114,9 @@ def logs(
     stream: _StreamOpt = None,
     pane_columns: Annotated[
         int | None,
-        typer.Option("--pane-columns", help="With --multitail: lay the panes out in N columns"),
+        typer.Option(
+            "--pane-columns", min=1, help="With --multitail: lay the panes out in N columns"
+        ),
     ] = None,
     print_only: Annotated[
         bool,
