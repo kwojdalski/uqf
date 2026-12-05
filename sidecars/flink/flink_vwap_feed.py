@@ -16,7 +16,7 @@ from typing import Any
 
 from uqs.external import connection
 from uqs.external.feeds import ExternalFeed
-from uqs.external.lifecycle import DetachedProcess
+from uqs.external.lifecycle import START_SETTLE_SECONDS, DetachedProcess
 from uqs.paths import UqsPaths
 
 RAW_TABLE = "flink_vwap_raw"
@@ -53,7 +53,10 @@ def start(paths: UqsPaths, options: Mapping[str, Any]) -> int:
     ]
     # The credential in its environment, never its argv (#1853).
     return _process(paths).start(
-        cmd, cwd=paths.repo_root, env=connection.credential_env(credential)
+        cmd,
+        cwd=paths.repo_root,
+        env=connection.credential_env(credential),
+        settle_seconds=START_SETTLE_SECONDS,
     )
 
 

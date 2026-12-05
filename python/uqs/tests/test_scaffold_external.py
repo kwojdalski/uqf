@@ -14,7 +14,7 @@ import pytest
 from typer.testing import CliRunner
 
 from uqs import cli
-from uqs.external import feeds
+from uqs.external import feeds, lifecycle
 from uqs.external.kafka_streamer import ACCEPT_Q
 from uqs.model import dependencies
 from uqs.paths import CATALOG_FILE, STACK_TABLES_TEST, TABLES_FILE, UqsError
@@ -169,6 +169,26 @@ def test_the_feed_module_declares_itself_for_the_cli():
     assert 'produces={RAW_TABLE: "the external ws feed (`uqs connector start ws`)"}' in feed
 
 
+def test_the_generated_start_waits_for_its_streamer_to_stay_up(tmp_path):
+    """#3176: as cryptorust's recorders do, so a streamer that exits at once is
+    a failed start rather than a pid nothing runs under."""
+    feed: dict = {"__name__": "ws_feed", "__file__": str(tmp_path / "ws_feed.py")}
+    exec(compile(_body(_plan(), "ws_feed.py"), "ws_feed.py", "exec"), feed)
+    started: dict = {}
+    feed["connection"] = types.SimpleNamespace(
+        tickerplant_port=lambda paths, base: 5010,
+        tp_credential=lambda c: "u:p",
+        credential_env=lambda c: {},
+        TP_HOST="localhost",
+    )
+    feed["_process"] = lambda paths: types.SimpleNamespace(
+        start=lambda cmd, **kw: started.update(kw) or 7
+    )
+    paths = types.SimpleNamespace(repo_root=tmp_path)
+    assert feed["start"](paths, {"base_port": None, "tp_credential": None}) == 7
+    assert started["settle_seconds"] == lifecycle.START_SETTLE_SECONDS > 0
+
+
 @pytest.mark.parametrize(
     ("raw", "message"),
     [("quote", "already a plant table"), ("ws_quotes", "must differ")],
@@ -258,7 +278,7 @@ def test_a_scaffolded_feed_names_its_raw_table_where_the_stack_looks(tree):
 #: Run in a process of its own: the CLI builds `connector start` at import.
 _HELP_WITH_A_SCAFFOLDED_FEED = """
 import dataclasses, pkgutil, sys, types
-from uqs.external import feeds
+from uqs.external import feeds, lifecycle
 from uqs.external.kafka_streamer import ACCEPT_Q
 module = types.ModuleType("uqs.external.ws_feed")
 exec(compile(sys.stdin.read(), "ws_feed.py", "exec"), module.__dict__)
