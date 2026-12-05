@@ -1,12 +1,15 @@
 """The write surface: changing the stack, not just reading it.
 
-Everything else in this package reads. These four families change something,
+Everything else in this package reads. These three families change something,
 and each is a different kind of change with a different way of going wrong:
 
     process lifecycle   start/stop/restart - a subprocess, via torq.sh
     process config      a field override persisted to process_overrides.csv
-    worker config       a `.qetl.cfg` layer value, over IPC, in a live process
     backfill            a bounded worker run for a named range
+
+There is no live worker-config write (#3185): the gateway routes only to the
+rdb and the hdb, neither loads `.qetl.cfg`, and a bounded worker reads its
+configuration once, at start.
 
 WHY THIS PACKAGE NOW DEPENDS ON uqs, having deliberately not
 before. `procfile.py` states the old rule and its reason: resolving two forms
@@ -45,8 +48,6 @@ from uqf_frontend import instants
 from uqf_frontend.config import Settings
 from uqf_frontend.errors import FrontendError, StackBusy, ValidationFailed, WritesDisabled
 from uqf_frontend.models.control import LifecycleAction
-from uqs.generated.q_facts import CFG_ENV_LAYER, CFG_OVERRIDE_LAYER
-from uqs.model.qnames import config_env_var
 
 #: Called at the point past which an action may have changed something - the
 #: audit's `Audit.begin` (activity.py), so a failure after it is recorded as
@@ -388,76 +389,6 @@ def process_choices(settings: Settings) -> list[dict[str, Any]]:
         }
         for row in stack_procs.list_process_choices(_paths(settings))
     ]
-
-
-#: Set one `.qetl.cfg` override in a live process.
-#:
-#: One call to the q function that owns the layers, rather than a program that
-#: reaches into them. The version before this read three layers under names
-#: `.qetl.cfg` does not define, and no test could see it because the gateway is
-#: mocked. python/uqs/tests/test_q_names.py now checks every q name the Python
-#: code mentions against the names the q source defines.
-SET_WORKER_CONFIG = """{[k;v] .qetl.cfg.set_override[k;v]}"""
-
-
-def set_worker_config(gateway: Any, settings: Settings, key: str, value: str) -> dict[str, Any]:
-    """Set a worker-config override in the process the gateway addresses.
-
-    RETURNS `.qetl.cfg.explain`, which names the layer the value now comes from.
-    That matters because an override is not the only layer: a key also set in
-    the environment reads from there, and a caller told only "ok" would
-    believe a value that is not in effect.
-
-    The change lives in the process's memory and is lost when it restarts -
-    unlike a process.csv override, which survives. The two look similar from
-    a UI and are not, so the response says which layer answered.
-    """
-    require_writes(settings)
-    if not key:
-        raise ValidationFailed("a worker-config key is required")
-    from uqf_frontend.gateway import TIERS
-
-    _acting()
-    raw = gateway.route(SET_WORKER_CONFIG, (key, value), TIERS["rdb"])
-    explain = _plain(raw)
-    layer, effective = _layer_of(explain)
-    # Only the environment outranks an override (`.qetl.cfg.sources` puts it
-    # first), so "shadowed" means exactly that. The layer names are q's.
-    shadowed = layer == CFG_ENV_LAYER
-    return {
-        "key": key,
-        "value": value,
-        "explain": explain,
-        "effective_layer": layer,
-        "effective_value": effective,
-        "shadowed": shadowed,
-        "saved": layer == CFG_OVERRIDE_LAYER,
-        "env_var": config_env_var(key) if shadowed else None,
-    }
-
-
-def _layer_of(explain: Any) -> tuple[str | None, str | None]:
-    """The (layer, raw value) pair `.qetl.cfg.explain` returns, or Nones.
-
-    A q `(`env;"true")` arrives as a two-item list. Anything else is reported
-    as unknown rather than guessed at: the caller then shows neither "saved"
-    nor "shadowed", because it cannot honestly say which.
-    """
-    if isinstance(explain, (list, tuple)) and len(explain) == 2 and isinstance(explain[0], str):
-        effective = explain[1]
-        return explain[0], effective if isinstance(effective, str) else None
-    return None, None
-
-
-def _plain(value: Any) -> Any:
-    """kola hands back bytes for q char columns; make it JSON-able."""
-    if isinstance(value, bytes):
-        return value.decode("utf-8", errors="replace")
-    if isinstance(value, dict):
-        return {_plain(k): _plain(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_plain(v) for v in value]
-    return value
 
 
 def start_backfill(

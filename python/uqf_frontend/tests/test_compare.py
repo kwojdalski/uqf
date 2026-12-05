@@ -572,7 +572,7 @@ def test_a_target_side_needs_the_write_token(registry, asked):
     r = c.post("/compare", json=BODY)
     assert r.status_code == 401, r.text
     assert r.json()["error"] == "WriteTokenRequired"
-    assert "need the write token" in r.json()["detail"]
+    assert "over ssh" in r.json()["detail"]
     assert r.headers["www-authenticate"] == "Bearer"
     wrong = c.post("/compare", json=BODY, headers={"Authorization": "Bearer nope"})
     assert wrong.status_code == 401 and "does not match" in wrong.json()["detail"]
@@ -668,3 +668,78 @@ def test_the_tabs_workspace_does_not_move_a_comparison(registry, asked):
     )
     assert r.status_code == 200, r.text
     assert (calls[0]["left"], calls[0]["right"]) == ("local", "local")
+
+
+class _Tunnel:
+    """A workspace connection to a target, with no ssh behind it."""
+
+    def __init__(self, name: str) -> None:
+        self.target = name
+        self.host = f"ops@{name}.example"
+        self.endpoints: dict = {}
+
+    def gateway(self):
+        return type("Endpoint", (), {"local_port": 41001})()
+
+    def alive(self) -> bool:
+        return True
+
+    def close(self) -> None:
+        pass
+
+    def describe(self) -> dict:
+        return {"target": self.target}
+
+
+def test_two_targets_are_compared_while_this_stack_is_down(registry, asked, monkeypatch):
+    """Neither side was this stack, yet its catalog was asked - and with its
+    gateway down the comparison failed naming localhost (#3185). The left
+    target's catalog vets the tables; this stack's gateway is never asked."""
+    from uqf_frontend import workspaces
+    from uqf_frontend.errors import GatewayUnavailable
+
+    registry.write_text(
+        registry.read_text() + '[targets.box2]\nssh = "ops@box2.example"\ndest = "/srv/uqf"\n'
+    )
+    down = FakeGateway()
+    down.raises = GatewayUnavailable("gateway at localhost:15108 is not reachable")
+    opened: list[str] = []
+    monkeypatch.setattr(workspaces, "KolaGateway", lambda at: _gateway())
+    app = create_app(
+        gateway=down,
+        settings=Settings(enable_writes=True, write_token=TOKEN),
+        workspace_opener=lambda settings, name: opened.append(name) or _Tunnel(name),
+    )
+    c = TestClient(app, base_url="http://localhost", headers={"Authorization": f"Bearer {TOKEN}"})
+    r = c.post("/compare", json=BODY | {"left": "box", "right": "box2"})
+    assert r.status_code == 200, r.text
+    assert opened == ["box"], "the left target's catalog"
+    assert (asked[0][0]["left"], asked[0][0]["right"]) == ("box", "box2")
+    assert down.calls == []
+    unknown = c.post("/compare", json=BODY | {"left": "box", "right": "box2", "tables": ["x"]})
+    assert unknown.status_code == 422 and "unknown table 'x'" in unknown.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    ("raised", "status", "said"),
+    [
+        (
+            UqsUsageError("--left and --right both name box - compare two endpoints"),
+            422,
+            "left and right both name box",
+        ),
+        (
+            UqsError("--source-version 'a b': expected letters, digits, _ . : or -"),
+            422,
+            "source_version 'a b'",
+        ),
+    ],
+)
+def test_a_refusal_names_the_request_s_fields_not_cli_flags(registry, asked, raised, status, said):
+    """uqs words its refusals for `uqs data diff`'s command line; the browser
+    was told to fix `--left`, a box it does not have (#3185)."""
+    _, answer = asked
+    answer[0] = raised
+    r = _client().post("/compare", json=BODY)
+    assert r.status_code == status, r.text
+    assert said in r.json()["detail"] and "--" not in r.json()["detail"]

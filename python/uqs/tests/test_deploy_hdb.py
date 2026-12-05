@@ -78,7 +78,39 @@ def test_fix_hdb_fills_and_checks_again():
     remote = FakeRemote(SHORT, fixed=CLEAN)
     got = hdb.check(_dep(remote, fix_hdb=True), "/r")
     assert got["hdb"] == "filled" and got["filled"]["tables"] == {"2026.01.01": ["book"]}
-    assert "data check --apply --yes --json" in remote.scripts[-1]
+    assert "data check --apply --additive --yes --json" in remote.scripts[-1]
+
+
+UNSORTED = {**CLEAN, "ok": False, "unsorted": [
+    {"partition": "2026.01.02", "table": "market_data", "why": "not sorted by sym"}]}  # fmt: skip
+
+
+@pytest.mark.parametrize("fix_hdb", [False, True])
+def test_an_unsorted_partition_is_refused_and_never_rewritten(fix_hdb):
+    """Rewriting a partition is a migration; prepare runs beside the previous
+    release's stack, so the gate refuses and runs no --apply at all (#3179)."""
+    remote = FakeRemote({**UNSORTED, **SHORT, "ok": False}, fixed=CLEAN)
+    said = (
+        r"1 HDB partition\(s\) out of their declared sort order "
+        r"\(2026.01.02 market_data: not sorted by sym\) - rewriting them is a migration"
+    )
+    with pytest.raises(DeployError, match=said):
+        hdb.check(_dep(remote, fix_hdb=fix_hdb), "/r")
+    assert not any("--apply" in s for s in remote.scripts), "nothing is written"
+
+
+def test_a_check_not_ok_for_an_unnamed_reason_is_refused():
+    with pytest.raises(DeployError, match="not ok for a reason deploy cannot name"):
+        hdb.check(_dep(FakeRemote({**CLEAN, "ok": False})), "/r")
+
+
+def test_the_fill_runs_only_the_additive_apply():
+    """fix-hdb's pass is `--apply --additive`: the plain --apply folds and rewrites
+    partitions, which needs the stack stopped (#3179)."""
+    remote = FakeRemote(SHORT, fixed=CLEAN)
+    hdb.check(_dep(remote, fix_hdb=True), "/r")
+    applied = [s for s in remote.scripts if "--apply" in s]
+    assert len(applied) == 1 and "--apply --additive " in applied[0]
 
 
 def test_fix_hdb_that_leaves_a_gap_is_refused():

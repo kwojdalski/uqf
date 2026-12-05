@@ -412,3 +412,11 @@
     if[0=count fs; :.qunit.assertTrue[1b;"no feeders registered in this suite"]];
     .qunit.assertEquals[count (.qetl.dag.def first fs)`inputs;0;
         "a continuous feeder tails a live feed, so it declares no inputs"]};
+
+/ #3196: safe_id replaced every unsafe character with "_", so flow@src and
+/ flow_src became one id and d2 drew two tables as one node.
+.qt.qetl.dag.test_two_names_that_differ_only_in_unsafe_characters_get_two_ids:{[t]
+    ids:.qetl.dag.safe_id each `$("flow@src";"flow_src";"flow.src");
+    .qunit.assertEquals[count distinct ids;3;"three names, three ids"];
+    .qunit.assertEquals[ids 1;"flow_src";"a safe name keeps its own spelling"];
+    .qunit.assertTrue[all (raze ids) in .qetl.dag.id_chars;"and every id is still one d2 accepts"]};

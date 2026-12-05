@@ -233,7 +233,17 @@ def _wire(frame: pl.DataFrame) -> list[dict[str, Any]]:
     the whole response a 500 (#2037). A guid goes as its canonical text, the
     form a filter takes back, and 0Ng as null: kola hands one over as sixteen
     raw bytes, which JSON cannot carry (#2036).
+
+    A vector column - a book's level prices, its level times - goes item by
+    item by the same rules (#3185): it was handed to JSON as polars gave it,
+    a timestamp stopped at the microsecond with no zone and an infinity
+    became null.
     """
+    vectors = {
+        name: _wired_vector(frame.get_column(name))
+        for name, kind in frame.schema.items()
+        if isinstance(kind, pl.List)
+    }
     spans = [name for name, kind in frame.schema.items() if isinstance(kind, pl.Duration)]
     floats = [name for name, kind in frame.schema.items() if kind.is_float()]
     guids = [name for name, kind in frame.schema.items() if kind == pl.Binary]
@@ -281,4 +291,22 @@ def _wire(frame: pl.DataFrame) -> list[dict[str, Any]]:
             value = row[name]
             if value is not None and abs(value) in (math.inf, _SPAN_INFINITY):
                 row[name] = INFINITY[1 if value > 0 else -1]
+    for name, values in vectors.items():
+        for row, value in zip(rows, values, strict=True):
+            row[name] = value
     return rows
+
+
+def _wired_vector(column: pl.Series) -> list[list[Any] | None]:
+    """Each row's list, its items put through `_wire` - all of them in one
+    pass over the flattened column, then cut back into rows. `explode` gives
+    a null row and an empty one a single null item each, so a row's share of
+    the flat column is its length, or one when that is null or zero."""
+    lengths = column.list.len().to_list()
+    flat = [r[column.name] for r in _wire(column.explode().to_frame())]
+    out: list[list[Any] | None] = []
+    at = 0
+    for n in lengths:
+        out.append(None if n is None else flat[at : at + n])
+        at += n or 1
+    return out

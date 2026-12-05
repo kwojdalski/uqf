@@ -124,8 +124,8 @@ def test_the_q_source_is_read():
 
 def test_the_python_sources_are_read():
     names = {name for name, _, _ in mentions()}
-    assert "qetl.cfg.set_override" in names, (
-        "control.SET_WORKER_CONFIG should be among the mentions"
+    assert "qetl.coverage.claims" in names, (
+        "the frontend's coverage program should be among the mentions"
     )
 
 

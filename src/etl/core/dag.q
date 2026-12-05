@@ -226,8 +226,17 @@
 / reference to `b` nested inside `a`. So a job named with a dot would not
 / fail to render, it would render as a different graph - which is the worse
 / of the two failures, and the reason this allow-list is not relaxed.
+/ .
+/ A name the allow-list changes also takes the first 8 hex digits of its own
+/ md5: replacing alone mapped flow@src and flow_src to one id, and d2 drew
+/ the two as one node (#3196). A name that is already safe keeps its own
+/ spelling, so the common case still reads as the job is named.
 / @private
-.qetl.dag.safe_id:{[s] c:string s; @[c;where not c in .qetl.dag.id_chars;:;"_"]}
+.qetl.dag.safe_id:{[s]
+    c:string s;
+    bad:where not c in .qetl.dag.id_chars;
+    if[0=count bad; :c];
+    @[c;bad;:;"_"],"_",raze string 4#md5 c}
 
 / A d2 diagram of the whole graph, as a newline-joined string.
 / .

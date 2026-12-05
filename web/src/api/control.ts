@@ -26,11 +26,6 @@ export interface ProcessConfigBody {
   field: string;
   value: string;
 }
-/** PUT /control/worker/config - models.WorkerConfigRequest. */
-export interface WorkerConfigBody {
-  key: string;
-  value: string;
-}
 /** POST /control/backfill - models.BackfillRequest. */
 export interface BackfillBody {
   worker: string;
@@ -50,20 +45,6 @@ export interface ProcessConfigResult {
   process: string;
   config: Record<string, string>;
   settable_fields: string[];
-}
-export interface WorkerConfigResult {
-  key: string;
-  value: string;
-  explain: unknown;
-  /** The layer now answering for the key; "overrides" when the value just set is in effect. */
-  effective_layer: string | null;
-  effective_value: string | null;
-  /** An environment variable outranks the override, which has no effect until it is unset. */
-  shadowed: boolean;
-  /** The override is what the process now reads (the server compares q's layer name). */
-  saved: boolean;
-  env_var: string | null;
-  note: string;
 }
 export interface BackfillStarted {
   worker: string;

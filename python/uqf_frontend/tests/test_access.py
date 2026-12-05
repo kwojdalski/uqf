@@ -623,6 +623,25 @@ def test_a_broken_edit_keeps_the_last_good_policy(tmp_path, caplog):
     assert "not reloaded" in caplog.text
 
 
+def test_a_broken_version_is_parsed_once_not_on_every_check(tmp_path, monkeypatch):
+    """Every request re-read and re-parsed a policy file that would not load,
+    for as long as it stayed broken (#3185). The same version is refused once;
+    a changed file is read again, and a fixed one takes effect."""
+    path = tmp_path / "policy.csv"
+    path.write_text("p, *, *, *\n")
+    store = access.PolicyStore(path)
+    _touch_later(path, "p, *, *, *\nthis is not a rule\n")
+    parsed: list[str] = []
+    real = access.parse
+    monkeypatch.setattr(access, "parse", lambda *a, **k: parsed.append("x") or real(*a, **k))
+    for _ in range(50):
+        assert store.allowed(identity.Identity(), "desk", "read")
+    assert len(parsed) == 1 and "line 2" in (store.last_error or "")
+    _touch_later(path, "p, nobody, desk, read\n")
+    assert not store.allowed(identity.Identity(), "desk", "read"), "the fixed file is in force"
+    assert len(parsed) == 2 and store.last_error is None
+
+
 def test_parse_and_render_round_trip():
     policy = access.parse(POLICY)
     assert access.parse(access.render(policy)) == policy

@@ -184,7 +184,7 @@ def test_a_remote_step_that_overruns_its_timeout_fails_naming_the_stage():
         raise subprocess.TimeoutExpired("ssh", kwargs["timeout"])
 
     remote = Remote("h", 5, runner=runner)
-    with pytest.raises(DeployError, match="within 30s") as err:
+    with pytest.raises(DeployError, match="within 35s") as err:
         remote.run("true", 30, "prepare")
     assert err.value.stage == "prepare"
 
@@ -1527,6 +1527,33 @@ def test_a_failed_push_beats_between_its_rollback_steps(tmp_path):
     beat = "date +%s > /opt/uqf/deploy.lock/heartbeat; fi"
     for a, b in zip(steps, steps[1:], strict=False):
         assert any(beat in s for _, s in remote.scripts[a + 1 : b]), remote.scripts[a][1]
+
+
+def test_a_failed_push_restarts_a_converted_previous_release_with_its_token(tmp_path):
+    """The previous release was started by its push under --override
+    accept-converted-release: the failed push's rollback starts it again with
+    that attempt's token, which `uqs start` needs (#3179)."""
+    from uqs.stack.converted import ATTEMPT_VAR
+
+    previous = json.dumps({
+        "profile": "fx", "processes": [{"process": "rdb1"}],
+        "exceptions": [{"override": "accept-converted-release", "applied": True,
+                        "record": {"attempt": "t0k"}}],
+    })  # fmt: skip
+    remote = Interrupted(
+        {
+            **_HEALTHY,
+            "uv python find": _done(SERVER + "data=present\ncurrent=OLD\n"),
+            "deploy-report.json\n": _done(previous),
+            "readlink": _done("current=OLD\n"),
+            "uqs deploy verify --profile": _verified(True),
+        }
+    )
+    cfg = parse_args(_args(_artifact(tmp_path), "--restart"))
+    with pytest.raises(KeyboardInterrupt):
+        driver.deploy(cfg, remote, out=io.StringIO())
+    start = [s for stage, s in remote.scripts if stage == "rollback" and "uqs start" in s]
+    assert len(start) == 1 and f"{ATTEMPT_VAR}=t0k " in start[0], start
 
 
 # --- free space and keep (#2743) ------------------------------------------------

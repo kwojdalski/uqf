@@ -34,7 +34,10 @@ Every `every`-th book update opens a parent order, sliced into four children
 that take five courses between them: filled, part-filled then canceled, replaced
 then filled, rejected, canceled with nothing filled. Each report is a FIX
 message, and the fills' ExecIDs are what `crypto_trades.exchange_fill_id` would
-hold, so the two reconcile.
+hold, so the two reconcile. Every id of a run starts with its session (`S`, the
+instant of the run's first parent in milliseconds, and a dot), so a restarted
+process, which numbers its parents from 0 again, never reissues an id of the run
+before it.
 
 ## Reading it
 
@@ -45,7 +48,7 @@ message did not carry is null, never a default. `topic`, `partition` and
 jump is a lost message.
 
 ```q
-select time, exec_type, cum_qty, leaves_qty from order_events where cl_ord_id like "C0-2*"
+select time, exec_type, cum_qty, leaves_qty from order_events where cl_ord_id like "*C0-2*"
 ```
 
 `order_lifecycle` is one row per order, published when it ends and, at the end
@@ -56,7 +59,7 @@ order's first ClOrdID, whatever it was replaced by; `fill_ids` are the ExecIDs
 of its fills, comma joined.
 
 ```q
-select by venue, cl_ord_id from order_lifecycle where parent_id like "P0000*"
+select by venue, cl_ord_id from order_lifecycle where parent_id like "*P0000*"
 .qf.exec.parent_rollup select from order_lifecycle
 ```
 
@@ -72,9 +75,10 @@ message exactly as received. The next record is read.
 
 An illegal transition in an order's story is never repaired either. A fill after
 a cancel, CumQty going down, fills that do not add up to CumQty, a repeated
-ExecID: each is logged with the order and the report, counted by name in
-`.qpipe.job.order_lifecycle.violations`, and counted on the order's own row in
-`violations` when the order has not yet ended.
+ExecID, a replace reported twice: each is logged with the order and the report,
+counted by name in `.qpipe.job.order_lifecycle.violations`, and counted on the
+order's own row in `violations` when the order has not yet ended - a report the
+machine refuses as much as one it applies.
 
 ## Another venue's dialect
 
@@ -87,10 +91,15 @@ code changes (`src/etl/core/fix_dialect.q`).
 `uqs job gaps dropcopy_decoder --from .. --to ..` (and `order_lifecycle`) names
 the windows to refill, and the two twins above refill them. They are held to the
 live jobs row for row by `tests/q/test_hdb_order_events_backfill.q` and
-`tests/q/test_hdb_order_lifecycle_backfill.q`. The lifecycle twin is cut to
-whole days and is told its window by its reports, so a day with no report gets
-no open snapshot from it, where the live job would publish one; an order working
-for longer than seven days before the window is not known to it.
+`tests/q/test_hdb_order_lifecycle_backfill.q`. The `order_events` twin keys a
+row by `(topic, partition, offset, broker_time)`, as the decoder drops
+redeliveries, so a producer that restarted its offsets keeps both runs. The
+lifecycle twin is cut to whole days of the plant's `time`, the clock the live
+job's day ends on, and keys a row by `(venue, cl_ord_id, final_status)`, so its
+ended rows replace the live job's whatever their stamps. It is told its window
+by its reports, so a day with no report gets no open snapshot from it, where the
+live job would publish one; an order working for longer than seven days before
+the window is not known to it.
 
 ## Order latency
 
@@ -103,7 +112,7 @@ half-open, summing to `n_valid`). The metrics:
   | -------------------- | ------- | ---------------   | --------------------------------------------------------                |
   | `venue_to_receipt`   | report  | `order_events`    | receipt `time` minus `source_time` (FIX 60)                             |
   | `sending_to_receipt` | report  | `order_events`    | receipt `time` minus `sending_time` (FIX 52)                            |
-  | `submit_to_ack`      | order   | `order_lifecycle` | `ack_time` minus `created_time` (pending_new or first report, to `new`) |
+  | `submit_to_ack`      | order   | `order_lifecycle` | `ack_time` minus `created_time` (pending_new to `new`)                  |
   | `ack_to_first_fill`  | order   | `order_lifecycle` | `first_fill_time` minus `ack_time`                                      |
 
 A bar is cut on the plant's receipt `time`: a report belongs to the hour it was
@@ -111,10 +120,11 @@ received in, an order to the hour its ended row was. An order still working
 (`final_status` open) is counted once, when it ends.
 
 A stamp that is absent is counted in `n_missing` and never read as zero (a
-rejected order has no ack, a canceled one may have no fill). A latency below
-zero is a clock problem: counted in `n_negative`, kept out of the percentiles
-and the histogram. `n_valid + n_missing + n_negative` is every report or order
-the bar saw. The `source` column names the table a metric is measured from.
+rejected order has no ack, a canceled one may have no fill, and an order first
+seen at its ack, with no pending_new, has no submit). A latency below zero is a
+clock problem: counted in `n_negative`, kept out of the percentiles and the
+histogram. `n_valid + n_missing + n_negative` is every report or order the bar
+saw. The `source` column names the table a metric is measured from.
 
 Two jobs publish it, because a bars job reads one table: `order_latency_events1`
 (`order_events`) and `order_latency_orders1` (`order_lifecycle`). Their twins,

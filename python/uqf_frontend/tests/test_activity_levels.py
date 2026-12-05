@@ -32,7 +32,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from uqf_frontend import activity, control
+from uqf_frontend import activity
 from uqf_frontend.activity import ActivityStore, Bound
 from uqf_frontend.app import create_app
 from uqf_frontend.config import Settings
@@ -638,24 +638,3 @@ def test_storage_stops_growing_at_interactions(tmp_path):
         f"\nactivity volume: rows {rows}, file bytes {sizes}, "
         f"median batch of 100 {per_batch_ms:.2f} ms, evicted {drop['count']}"
     )
-
-
-def test_a_worker_config_change_is_still_audited_with_its_level(tmp_path):
-    gw = FakeGateway()
-    gw._responses[control.SET_WORKER_CONFIG] = ["overrides", b"1"]
-    c = TestClient(
-        create_app(
-            gateway=gw,
-            settings=Settings(
-                enable_writes=True,
-                write_token=TOKEN,
-                allowed_hosts=("testserver",),
-                activity_db=tmp_path / "a.sqlite3",
-                activity_level="off",
-            ),
-        ),
-        headers={"Authorization": f"Bearer {TOKEN}"},
-    )
-    c.put("/control/worker/config", json={"key": "dry_run", "value": "1"})
-    (row,) = c.get("/activity", params={"level": "actions"}).json()["events"]
-    assert (row["action"], row["level"]) == ("worker.config", "actions")
