@@ -25,7 +25,7 @@ from pathlib import Path
 
 from uqs.model.connectors import feed_names
 from uqs.runtimes import RUNTIMES
-from uqs.stack import bundles
+from uqs.stack import bundles, generated
 from uqs.stack.bundle_blocks import BundleError
 
 DECLARATION = "runtime_bundles.json"
@@ -144,7 +144,9 @@ def prepare(runtime: str, members: list[Member], root: Path) -> dict[str, dict]:
             entry["runtimes"] = [r for r in entry["runtimes"] if r != runtime]
             changed = True
     if changed:
-        (root / bundles.LEDGER).write_text(json.dumps(ledger, indent=2, sort_keys=True) + "\n")
+        generated.write_text(
+            root / bundles.LEDGER, json.dumps(ledger, indent=2, sort_keys=True) + "\n"
+        )
     return entries
 
 

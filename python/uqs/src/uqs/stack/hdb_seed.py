@@ -16,6 +16,7 @@ from pathlib import Path
 
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
+from uqs.stack.env import with_interpreter
 from uqs.stack.hdb_fill import fill_hdb_partitions
 
 #: The q that copies, relative to the scripts directory.
@@ -62,7 +63,8 @@ def seed(
         raise UqsError(f"--hdb {dst_hdb}: no such directory on this machine")
     if not (dst_hdb.is_dir() and target.generated_schema.is_file()):
         raise UqsError(f"the {target.runtime} runtime is not bootstrapped: no {dst_hdb}")
-    q = q_interpreter()
+    env = with_interpreter(target)
+    q = q_interpreter(env)
     if q is None:
         raise UqsError("seeding needs q, and no interpreter is runnable - set QCMD")
     argv = [
@@ -76,12 +78,34 @@ def seed(
         last.strftime("%Y.%m.%d") if last else "-",
         "1" if overwrite else "0",
     ]
-    result = subprocess.run(argv, capture_output=True, text=True, check=False, cwd=target.repo_root)
+    # stdin closed: a q whose script signals waits on stdin, so an inherited
+    # terminal hung the seed silently (#1513). No timeout: killing q mid-copy
+    # would leave the target's write lock held, which its .z.exit gives up.
+    result = subprocess.run(
+        argv,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+        cwd=target.repo_root,
+        env=env,
+    )
     if result.returncode != 0:
-        why = (result.stderr or result.stdout).strip().splitlines()
-        raise UqsError(why[-1] if why else f"seeding failed (exit {result.returncode})")
+        raise UqsError(_failure(result))
     fill_hdb_partitions(target, hdb=hdb)
     return result.stdout.strip()
+
+
+def _failure(result: subprocess.CompletedProcess) -> str:
+    """What a failed seed said: a refusal's one line as it is; a q error's
+    message and where it was raised, not only the caret under it."""
+    said = [line.rstrip() for line in (result.stderr or result.stdout).strip().splitlines()]
+    said = [line for line in said if line.strip() not in ("", "^")]
+    if not said:
+        return f"seeding failed (exit {result.returncode})"
+    if said[-1].startswith("hdb_seed: "):
+        return said[-1]
+    return f"seeding failed (exit {result.returncode}):\n" + "\n".join(said[:2] + said[2:][-6:])
 
 
 def _plan(src_hdb, tables: list[str] | None, first: date | None, last: date | None) -> str:

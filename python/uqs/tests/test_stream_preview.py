@@ -48,7 +48,7 @@ def _declared(monkeypatch):
 def fake_q(monkeypatch, answer: dict | None, *, stdout: str | None = None, returncode: int = 0):
     """Stand in for q; record the script it was given."""
     sent: dict = {}
-    monkeypatch.setattr(stream_preview, "q_interpreter", lambda: Path("/usr/bin/q"))
+    monkeypatch.setattr(stream_preview, "q_interpreter", lambda env=None: Path("/usr/bin/q"))
 
     def run(cmd, **kw):
         sent["script"] = Path(cmd[1]).read_text()
@@ -79,7 +79,7 @@ def test_a_name_that_is_not_a_job_is_refused_before_q():
 
 def test_a_job_the_tree_does_not_declare_is_refused_before_q(monkeypatch):
     """q's own refusal blamed "a wiring bug rather than a lookup miss" (#1885)."""
-    monkeypatch.setattr(stream_preview, "q_interpreter", lambda: pytest.fail("asked q"))
+    monkeypatch.setattr(stream_preview, "q_interpreter", lambda env=None: pytest.fail("asked q"))
     with pytest.raises(UqsError, match="no streaming job 'nosuchjob' - `uqs job list` names"):
         stream_preview.preview(default_paths(), "nosuchjob")
 
@@ -108,7 +108,7 @@ def test_a_q_that_never_answers_is_an_error(monkeypatch):
 
 
 def test_no_q_is_said_plainly(monkeypatch):
-    monkeypatch.setattr(stream_preview, "q_interpreter", lambda: None)
+    monkeypatch.setattr(stream_preview, "q_interpreter", lambda env=None: None)
     with pytest.raises(UqsError, match="no q interpreter"):
         stream_preview.preview(default_paths(), "vectorize2")
 
@@ -189,7 +189,7 @@ def test_a_failed_fetch_keeps_its_trace(monkeypatch):
 
 
 def test_a_fetch_that_hangs_shows_the_query_it_hung_on(monkeypatch):
-    monkeypatch.setattr(stream_preview, "q_interpreter", lambda: Path("/usr/bin/q"))
+    monkeypatch.setattr(stream_preview, "q_interpreter", lambda env=None: Path("/usr/bin/q"))
 
     def run(cmd, **kw):
         raise subprocess.TimeoutExpired(cmd, kw["timeout"], output=f"loading...\n{SENT}\n")

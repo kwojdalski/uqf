@@ -13,7 +13,6 @@ process to reach; q refuses it as well, in any process named by TorQ.
 from __future__ import annotations
 
 import json
-import os
 import re
 import subprocess
 import tempfile
@@ -22,6 +21,7 @@ from pathlib import Path
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import runs
+from uqs.stack.env import with_interpreter
 from uqs.timerange import TimeRange
 
 #: A dataset or column as q declares it - checked before it is spliced into q.
@@ -108,7 +108,8 @@ def verify(
     """
     if not _NAME.fullmatch(dataset):
         raise UqsError(f"{dataset!r} is not a dataset name")
-    q = q_interpreter()
+    env = with_interpreter(paths)
+    q = q_interpreter(env)
     if q is None:
         raise UqsError("no q interpreter - set $QCMD, or put q on PATH; verification runs in q")
     text = script(dataset, scope, window, behaviours, gateway)
@@ -119,7 +120,7 @@ def verify(
             result = subprocess.run(
                 [str(q), str(path), "-q"],
                 cwd=paths.repo_root,
-                env={**os.environ, "UQF_STATUS_DIR": str(runs.status_dir(paths))},
+                env={**env, "UQF_STATUS_DIR": str(runs.status_dir(paths))},
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,

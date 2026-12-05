@@ -17,6 +17,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -31,6 +32,7 @@ from uqs.interpreter import (
     peachq_binary,
     q_command,
     q_impl,
+    q_interpreter,
 )
 from uqs.paths import UqsError
 from uqs.stack import listing
@@ -119,6 +121,24 @@ def test_a_bare_q_on_path_that_answers_peachq_is_peachq(tmp_path, warnings):
 
 def test_with_no_q_at_all_the_target_is_kdbx(tmp_path):
     assert q_impl({"PATH": str(tmp_path), "QCMD": "no-such-q"}) == "kdbx"
+
+
+def test_a_qcmd_with_arguments_is_refused_not_taken_for_kdbx(tmp_path):
+    """UQSREST-6 (#3174): `QCMD="q -s 4"` resolved to no binary, and q_impl
+    then answered kdbx for whatever q that was. It is refused by name."""
+    q = _fake_q(tmp_path, "peachq")
+    for qcmd in (f"{q} -s 4", f"taskset -c 0 {q}"):
+        with pytest.raises(UqsError, match="names a command with arguments"):
+            q_interpreter({"PATH": str(tmp_path), "QCMD": qcmd})
+        with pytest.raises(UqsError, match="names a command with arguments"):
+            q_impl({"PATH": str(tmp_path), "QCMD": qcmd})
+
+
+def test_a_q_path_with_a_space_in_it_is_still_a_binary(tmp_path):
+    folder = tmp_path / "my apps"
+    folder.mkdir()
+    q = _fake_q(folder, "kdbx")
+    assert q_interpreter({"PATH": str(tmp_path), "QCMD": str(q)}) == q
 
 
 def test_the_binary_is_asked_once_per_process(tmp_path):
@@ -407,3 +427,21 @@ def test_neither_a_flattened_tree_nor_a_peachq_runtime_is_asked(tmp_path, monkey
     qtree.refuse_unloadable(_start_paths(monkeypatch, "flattened"), _env(QCMD=str(old)))
     peachq = _fake_q(tmp_path, "4.0", impl="peachq")
     qtree.refuse_unloadable(_start_paths(monkeypatch, "source"), _env(QCMD=str(peachq)))
+
+
+#: The stack module that still resolves q from the shell alone, and why: the
+#: end-of-day fence (#2196) is asked about a running plant found by its port,
+#: and no runtime's paths reach it - replay.py names hdb/wdb directories only.
+_SHELL_Q = {"replay_fence.py"}
+
+
+def test_every_stack_module_resolves_q_from_the_runtime_environment():
+    """STACK2-10 (#3174): a module that starts q resolves it from the runtime's
+    environment (stack/env.with_interpreter), as the HDB filler does - a bare
+    `q_interpreter()` ran the shell's q, not the runtime's PeachQ."""
+    stack = Path(interpreter.__file__).parent / "stack"
+    bare = re.compile(r"q_interpreter\((\)|os\.environ\))")
+    found = sorted(
+        f.name for f in stack.glob("*.py") if bare.search(f.read_text()) and f.name not in _SHELL_Q
+    )
+    assert found == []

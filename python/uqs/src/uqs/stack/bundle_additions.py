@@ -19,7 +19,9 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from uqs.paths import UqsError
 from uqs.stack.bundle_blocks import BundleError
+from uqs.stack.carriable import refuse_unsafe_override
 
 if TYPE_CHECKING:
     from uqs.stack.bundles import Bundle
@@ -125,7 +127,8 @@ def catalog_lines(bundle: Bundle, tables: list[str], described: set[str]) -> lis
 
 
 def override_rows(bundle: Bundle, procnames: set[str]) -> list[tuple[str, str, str]]:
-    """process_overrides.csv's rows: the bundle's OWN processes only."""
+    """process_overrides.csv's rows: the bundle's OWN processes only, each
+    refused here as bootstrap would refuse it once installed."""
     from uqs.model.pipelines import PROCESS_CSV_FIELDS
 
     path = bundle.addition(OVERRIDES)
@@ -146,6 +149,10 @@ def override_rows(bundle: Bundle, procnames: set[str]) -> list[tuple[str, str, s
             raise BundleError(f"{where}: torq.sh reads process.csv unquoted - no comma in {fld}")
         if (proc, fld) in rows:
             raise BundleError(f"{where}: {proc} {fld} is set twice")
+        try:  # the check every later bootstrap makes of the file (#3173)
+            refuse_unsafe_override(proc, fld, value)
+        except UqsError as e:
+            raise BundleError(f"{where}: {e}") from e
         rows[(proc, fld)] = value
     return [(p, f, v) for (p, f), v in rows.items()]
 

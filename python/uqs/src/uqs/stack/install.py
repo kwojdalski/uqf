@@ -137,6 +137,7 @@ def plan(sidecar: Path, repo_root: Path) -> list[Item]:
         raise FileNotFoundError(f"{sidecar} is not a directory")
     in_tree = _declared_in_tree(repo_root)
     claimed: dict[Path, Path] = {}  # destination -> the sidecar file taking it
+    taken: dict[str, Path] = {}  # job name -> the sidecar file declaring it
     items: list[Item] = []
     for path in sorted(sidecar.rglob("*.q")):
         if _TEST_FILE.match(path.name):
@@ -168,11 +169,17 @@ def plan(sidecar: Path, repo_root: Path) -> list[Item]:
             items.append(Item(path, kind, names, None, Status.SKIPPED, reason))
             continue
         clash = next((n for n in names if n in in_tree and in_tree[n] != destination), None)
+        twin = next((n for n in names if n in taken), None)
+        reason = None
         if clash is not None:
             reason = f"`{clash} is already declared by {in_tree[clash].relative_to(repo_root)}"
+        elif twin is not None:
+            reason = f"`{twin} is also declared by {taken[twin].relative_to(sidecar)}"
+        if reason is not None:
             items.append(Item(path, kind, names, None, Status.SKIPPED, reason))
             continue
         claimed[destination] = path
+        taken.update(dict.fromkeys(names, path))
         items.append(Item(path, kind, names, destination, _status(path, destination)))
     return items
 
