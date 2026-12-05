@@ -389,7 +389,30 @@ def test_no_streamer_takes_the_credential_as_an_argument():
     texts = [p.read_text() for p in streamers]
     texts.append(scaffold_external._streamer("zz", "zz_raw", {"a": "f"}))
     for text in texts:
-        assert '"--credential"' not in text and "credential_from_env" in text
+        assert "credential_from_env" in text
+        # Any spelling of the option, not only the exact "--credential": a
+        # "--tp-credential" or "--password" leaks the same secret into ps.
+        leaking = _SECRET_OPTION.findall(text)
+        assert not leaking, f"a streamer takes a secret as an argument: {leaking}"
+
+
+#: A command-line option whose name says it carries a secret.
+_SECRET_OPTION = re.compile(
+    r"""["']--?[\w-]*(?:credential|password|passwd|secret|token)[\w-]*["']""", re.I
+)
+
+
+def test_the_secret_option_pattern_sees_every_spelling():
+    for leaking in (
+        '"--credential"',
+        '"--tp-credential"',
+        "'--password'",
+        '"--api-token"',
+        '"-secret"',
+    ):
+        assert _SECRET_OPTION.search(f"parser.add_argument({leaking})"), leaking
+    for harmless in ('"--host"', '"--repo-root"', '"--table"'):
+        assert not _SECRET_OPTION.search(f"parser.add_argument({harmless})"), harmless
 
 
 def test_the_fills_recorder_reads_its_credential_from_an_owner_only_file(tmp_path, monkeypatch):

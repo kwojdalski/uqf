@@ -814,12 +814,16 @@ def test_a_repeated_column_is_not_rendered_twice(monkeypatch):
     assert summary_columns.resolve_columns("Process,process,Process") == ["Process"]
 
 
-def test_an_unknown_column_is_refused_with_the_available_ones(monkeypatch):
+def test_an_unknown_column_is_refused_with_the_available_ones(monkeypatch, log_text):
     """A typo in a column name must not silently render a narrower table -
     the reader would conclude the data is missing, not the column name wrong."""
     _summary_ok(monkeypatch, rows=[_row()])
     result = runner.invoke(cli.app, ["status", "--columns", "Process,Bogus"])
     assert result.exit_code == 1
+    said = log_text()
+    assert "Bogus" in said, said
+    for available in summary_columns.SUMMARY_PRESETS["all"]:
+        assert available in said, f"{available} not offered: {said}"
 
 
 def test_a_graph_cell_breaks_between_entries_not_inside_a_name(monkeypatch):
@@ -1084,7 +1088,9 @@ def test_a_down_process_with_no_heartbeat_is_not_reported_as_unheard(monkeypatch
 def test_every_heartbeat_state_renders(monkeypatch, state):
     _summary_ok(monkeypatch, rows=[_row(Heartbeat=state)])
     result = runner.invoke(cli.app, ["status"])
-    assert result.exit_code == 0
+    assert result.exit_code == 0, result.output
+    rdb1 = [line for line in result.stdout.splitlines() if "rdb1" in line]
+    assert rdb1 and state in rdb1[0], f"heartbeat {state!r} not shown: {result.stdout}"
 
 
 # ----------------------------------------------------------------- export
@@ -1219,12 +1225,14 @@ def test_schema_with_a_table_describes_its_columns(monkeypatch):
     assert "sym" in result.stdout
 
 
-def test_a_pattern_matching_nothing_exits_one_and_names_what_exists(monkeypatch):
+def test_a_pattern_matching_nothing_exits_one_and_names_what_exists(monkeypatch, log_text):
     _patch(monkeypatch, schema_view, "resolve_port", result=6052)
     _patch(monkeypatch, schema_view, "match_tables", result=[])
     _patch(monkeypatch, schema_view, "table_names", result=["quotes", "trades"])
     result = runner.invoke(cli.app, ["schema", "nope*"])
     assert result.exit_code == 1
+    said = log_text()
+    assert "'nope*'" in said and "it has: quotes, trades" in said, said
 
 
 def test_an_unknown_process_exits_one(monkeypatch):
@@ -1429,13 +1437,15 @@ def test_sorting_an_empty_listing_does_not_look_up_columns():
     assert sorting._sorted_items([], "anything", reverse=False) == []
 
 
-def test_an_unsortable_column_names_the_real_ones(monkeypatch):
+def test_an_unsortable_column_names_the_real_ones(monkeypatch, log_text):
     """The columns differ per kind, so there is no fixed set to check
     against - a typo has to be answered with the columns this listing
     actually produced."""
     _patch(monkeypatch, listing, "list_items", result=_procs())
     result = runner.invoke(cli.app, ["process", "list", "--sort", "bogus"])
     assert result.exit_code == 2, "a command line wrong as given (#1885, #2523)"
+    said = log_text()
+    assert "'bogus'" in said and "Available: port, procname" in said, said
 
 
 def test_the_sorted_order_reaches_the_export(monkeypatch):

@@ -77,15 +77,41 @@ def _modules() -> dict[str, tuple[Path, ast.Module]]:
     return found
 
 
-def _aliases(tree: ast.Module) -> dict[str, str]:
+def _from_module(rel: str, node: ast.ImportFrom) -> str:
+    """The absolute module an import-from names, a relative one included:
+    `from .tunnel import forwarded` in uqs/deploy/status.py is uqs.deploy.tunnel.
+    Read literally it would name no helper, and its calls would pass the gate."""
+    if not node.level:
+        return node.module or ""
+    package = rel.removesuffix(".py").split("/")[:-1]
+    base = package[: len(package) - (node.level - 1)]
+    return ".".join([*base, *([node.module] if node.module else [])])
+
+
+def test_a_relative_import_resolves_to_the_module_it_names():
+    def first(text: str) -> ast.ImportFrom:
+        node = ast.parse(text).body[0]
+        assert isinstance(node, ast.ImportFrom)
+        return node
+
+    assert (
+        _from_module("uqs/deploy/status.py", first("from .tunnel import forwarded"))
+        == "uqs.deploy.tunnel"
+    )
+    assert _from_module("uqs/deploy/status.py", first("from . import tunnel")) == "uqs.deploy"
+    assert _from_module("uqs/cli/fleet/q.py", first("from ...deploy import tunnel")) == "uqs.deploy"
+    assert _from_module("uqs/x.py", first("from uqs.deploy import tunnel")) == "uqs.deploy"
+
+
+def _aliases(rel: str, tree: ast.Module) -> dict[str, str]:
     """Each local name bound to a helper's module: `from uqs.deploy import
     query_target as via_target` binds via_target to uqs.deploy.query_target."""
     modules = {m for m, _ in HELPERS}
     bound = {}
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module:
+        if isinstance(node, ast.ImportFrom):
             for a in node.names:
-                full = f"{node.module}.{a.name}"
+                full = f"{_from_module(rel, node)}.{a.name}"
                 if full in modules:
                     bound[a.asname or a.name] = full
         elif isinstance(node, ast.Import):
@@ -112,7 +138,7 @@ def _call_sites() -> list[tuple[str, str, ast.Call, ast.AST]]:
     for rel, (_path, tree) in _modules().items():
         if rel in IMPLEMENTATION:
             continue
-        bound = _aliases(tree)
+        bound = _aliases(rel, tree)
         for fn in ast.walk(tree):
             if not isinstance(fn, ast.FunctionDef | ast.AsyncFunctionDef):
                 continue
@@ -136,10 +162,11 @@ def test_no_helper_is_imported_by_its_bare_name():
     named = {f"{m}.{n}" for m, n in HELPERS}
     for rel, (_path, tree) in _modules().items():
         for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and node.module:
+            if isinstance(node, ast.ImportFrom):
+                module = _from_module(rel, node)
                 for a in node.names:
-                    assert f"{node.module}.{a.name}" not in named, (
-                        f"{rel} imports {a.name} from {node.module}: import the module, "
+                    assert f"{module}.{a.name}" not in named, (
+                        f"{rel} imports {a.name} from {module}: import the module, "
                         "so the inspection gate sees the call"
                     )
 

@@ -22,11 +22,50 @@ def test_every_declared_input_has_a_named_source():
     nothing else in the tree would say so - the subscription itself
     succeeds, because the table is defined on the plant either way.
     """
-    for row in dependencies.dependency_rows():
+    # Checked against the declarations themselves, not only against the
+    # derived listing: a listing that dropped the unfed rows would pass a
+    # check made only on what it kept.
+    producers = dependencies.producers_by_table()
+    external = dependencies.external_producers(Path(__file__).resolve().parents[3])
+    needs = {
+        (process, table)
+        for process, tables in dependencies.inputs_by_process().items()
+        for table in tables
+    }
+    assert needs, "no process declares an input, so this proves nothing"
+    for process, table in sorted(needs):
+        assert producers.get(table) or table in external, (
+            f"{process} subscribes to {table!r}, which nothing "
+            "publishes and no external source claims"
+        )
+    rows = dependencies.dependency_rows()
+    assert {(row["process"], row["needs"]) for row in rows} == needs, (
+        "the listing behind `uqs graph --upstream --offline` must show every "
+        "declared input, the unfed ones included"
+    )
+    for row in rows:
         assert row["published_by"].value, (
             f"{row['process']} subscribes to {row['needs']!r}, which nothing "
             "publishes and no external source claims"
         )
+
+
+def test_an_unfed_input_is_listed_rather_than_dropped():
+    """The listing is what an operator reads to find a dead end, so an input
+    nothing publishes must appear in it - as "nothing declares" - and not be
+    left out. The tree has no such input today, which is why the check above
+    cannot see a listing that drops one: this one invents it."""
+    orphan = replace(
+        BY_NAME["cross1"],
+        procname="orphan1",
+        subscribe_to=("no_such_table_anywhere",),
+        publishes=(),
+    )
+    rows = dependencies.dependency_rows([*PIPELINES, orphan])
+    mine = [row for row in rows if row["process"] == "orphan1"]
+    assert [row["needs"] for row in mine] == ["no_such_table_anywhere"]
+    assert mine[0]["published_by"].value == []
+    assert str(mine[0]["published_by"]) == dependencies.NOTHING_DECLARES
 
 
 def test_every_produced_table_is_one_the_tree_or_a_bundle_defines():
