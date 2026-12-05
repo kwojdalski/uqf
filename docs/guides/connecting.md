@@ -41,8 +41,10 @@ routed:
 - An in-place change is refused, because routed it would change the RDB's live
   data. That is an `update` or `delete` from a table named with a backtick,
   `` `trade upsert ... `` (or `insert`, `set`) and the functional
-  `` ![`trade;...] ``. The copy form, `update ... from trade`, is routed. To
-  change a table, name its process (`uqs query rdb1 ...`).
+  `` ![`trade;...] ``, and an assignment at the start of a statement -
+  `trade:...`, `trade,:...` - or a `trade::...` anywhere. The copy form,
+  `update ... from trade`, a column's name in a select and a local inside a
+  lambda are routed. To change a table, name its process (`uqs query rdb1 ...`).
 - With `--no-gateway`, the gateway gets exactly what you typed.
 
 ## A deployed target, from here

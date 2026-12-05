@@ -276,7 +276,7 @@ from typing import Any
 
 from uqs.external import connection
 from uqs.external.feeds import ExternalFeed
-from uqs.external.lifecycle import DetachedProcess
+from uqs.external.lifecycle import START_SETTLE_SECONDS, DetachedProcess
 from uqs.paths import UqsPaths
 
 RAW_TABLE = "{raw_table}"
@@ -318,7 +318,10 @@ def start(paths: UqsPaths, options: Mapping[str, Any]) -> int:
         RAW_TABLE,
     ]
     env = connection.credential_env(credential)
-    return _process(paths).start(cmd, cwd=paths.repo_root, env=env)
+    # Waits for it to stay up: a streamer that exits at once is a failed start.
+    return _process(paths).start(
+        cmd, cwd=paths.repo_root, env=env, settle_seconds=START_SETTLE_SECONDS
+    )
 
 
 def stop(paths: UqsPaths, *, kill: bool = False) -> int | None:
