@@ -83,6 +83,25 @@ def test_enforce_raises_forbidden_with_the_reason():
         enforce(deny_paths({"/query"}), Request_(identity="bob", path="/query"))
 
 
+def test_routes_apply_the_policy_through_enforce(monkeypatch):
+    """enforce is the one implementation of "a policy's answer becomes a
+    refusal" (#3205): the routes call it rather than keep a copy of it, so
+    the test above is a test of what a route does."""
+    seen: list[Request_] = []
+    real = authz.enforce
+
+    def spy(policy, request):  # noqa: ANN001, ANN202
+        seen.append(request)
+        return real(policy, request)
+
+    monkeypatch.setattr(authz, "enforce", spy)
+    c, _ = client(policy=deny_tables({"trades"}))
+    resp = c.post("/query", json={"table": "trades", "filters": []})
+    assert resp.status_code == 403
+    assert "trades" in resp.json()["detail"]
+    assert [(r.path, r.table) for r in seen if r.table] == [("/query", "trades")]
+
+
 def test_forbidden_is_403_not_401():
     """There is no authentication to have failed, so "unauthenticated" would
     be the wrong claim. The request was understood and declined.

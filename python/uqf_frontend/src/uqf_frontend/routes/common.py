@@ -106,16 +106,18 @@ def run_policy(request: Request, table: str | None = None) -> None:
     """Run the app's table/path policy (authz.Policy) for this request, as
     the identity identity.py vouches for - never the claimed header."""
     who = identity_of(request)
-    reason = request.app.state.policy(
-        Request_(
-            identity=who.user,
-            path=write_guard.route_path(request.scope),
-            table=table,
-            groups=who.groups,
-        )
+    asked = Request_(
+        identity=who.user,
+        path=write_guard.route_path(request.scope),
+        table=table,
+        groups=who.groups,
     )
-    if reason is not None:
-        _refuse(request, reason, f"table:{table}" if table is not None else "path")
+    # authz.enforce is the one place a policy's answer becomes a refusal; this
+    # adds the audit row a refusal owes, then refuses with the same reason.
+    try:
+        authz.enforce(request.app.state.policy, asked)
+    except Forbidden as refused:
+        _refuse(request, str(refused), f"table:{table}" if table is not None else "path")
 
 
 def scope_of(request: Request) -> Iterator[workspaces.Scope]:
