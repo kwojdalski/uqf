@@ -68,3 +68,9 @@
     .qunit.assertThrows[.qetl.venue.ladder_of[``;];`binance_spot`UQFFX;
         "venue: no ladder kind declared for source binance_spot*";"a market the caller does not know leaves only the source's own declaration"];
     .qunit.assertThrows[.qetl.venue.ladder_of[enlist `fx;];`UQFFX`UQFDEPTH;"venue: ladder_of needs one market per source, got 1 and 2";"one market per source"]};
+
+/ Whether a book's ladder kind is declared, without refusing (#3199): what a streaming
+/ reader uses to set one undeclared book aside.
+.qt.qetl.venue.test_ladder_declared_says_which_books_have_a_kind_without_refusing:{[tc]
+    .qunit.assertEquals[.qetl.venue.ladder_declared[`fx`fx`crypto;`UQFDEPTH`LP_X`binance_spot];101b;"a declared source, an undeclared one, a crypto venue by its market"];
+    .qunit.assertEquals[.qetl.venue.ladder_declared[`symbol$();`symbol$()];`boolean$();"no books, no answers"]};

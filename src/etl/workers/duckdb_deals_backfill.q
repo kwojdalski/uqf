@@ -15,8 +15,8 @@
 \d .
 
 / Refuse a batch that is shaped correctly but cannot be true: a
-/ non-positive rate or notional, or a null deal_id - conditions no correct
-/ deal can meet, as in demo_deals_backfill.
+/ non-positive rate or notional, a null deal_id, or a side other than buy or
+/ sell (#3199) - conditions no correct deal can meet, as in demo_deals_backfill.
 / @param batch the transformed rows of one window
 / @return a table check/status/detail, one row per offending deal; empty when the batch passes
 / @eg .qpipe.job.duckdb_deals_backfill.quality_check[.qpipe.source.duckdb_deals.fixture[]]  ->  an empty table
@@ -25,11 +25,13 @@
     bad_rate:select from batch where not rate>0;
     bad_notional:select from batch where not notional>0;
     bad_id:select from batch where null deal_id;
+    / the side vocabulary rebuild_positions nets: anything else would fail the reaction after the write (#3199)
+    bad_side:select from batch where not side in `buy`sell;
     raze {[nm;t]
         if[0=count t; :.qetl.job.bounded.no_failures[]];
         ([] check:count[t]#nm; status:count[t]#`breach; detail:.qf.util.full each t)
-      }'[`nonpositive_rate`nonpositive_notional`null_deal_id;
-         (bad_rate;bad_notional;bad_id)]}
+      }'[`nonpositive_rate`nonpositive_notional`null_deal_id`unknown_side;
+         (bad_rate;bad_notional;bad_id;bad_side)]}
 
 / What a window SAW beyond its row count: how many deals, over how many
 / pairs, and the first and last deal time. Every aggregate survives an
