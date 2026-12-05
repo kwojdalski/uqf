@@ -25,10 +25,11 @@ from __future__ import annotations
 
 from uqs.attach import preflight_components as components
 from uqs.attach.config import Attachment
-from uqs.attach.facts import Facts, Host, PublisherPort, loopback
+from uqs.attach.facts import Facts, Host, PublisherPort
 from uqs.attach.findings import Finding
 from uqs.attach.topology import Observation, Proc, host_of, port_of, refused
 from uqs.stack.attach_state import PUBLISHER_HOST
+from uqs.stack.hosts import loopback
 
 __all__ = ["SUPPORTED_TORQ", "Facts", "Host", "PublisherPort", "check"]
 

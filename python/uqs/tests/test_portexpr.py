@@ -31,6 +31,12 @@ CELLS = [
     ("{KDBBASEPORT}-6050", None),
     ("{KDBBASEPORT}-7000", None),
     ("{KDBBASEPORT}+60000", None),
+    # UQSREST-14 (#3175): bash reads a leading zero as octal, q as decimal
+    ("{KDBBASEPORT}+010", None),
+    ("{KDBBASEPORT}-08", None),
+    ("08080", None),
+    # STACK-11 (#3175): a cell is read stripped, by every consumer
+    (" {KDBBASEPORT}+9 ", 6059),
 ]
 
 

@@ -42,7 +42,6 @@ from __future__ import annotations
 import io
 import json
 import os
-import re
 import shutil
 import subprocess
 import tarfile
@@ -52,7 +51,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
-from uqs.deploy import foreign_blocks, frontend, kafka, portable, python_runtime
+from uqs.deploy import build_checks, frontend, kafka, portable, python_runtime
 from uqs.deploy.artifact import (
     FORMAT,
     HOST_TOOLS,
@@ -70,11 +69,9 @@ from uqs.deploy.artifact import (
 from uqs.deploy.payload import (
     ALLOWLIST,
     Runner,
-    default_python,
     is_excluded,
     python_payload,
     release_id,
-    revision,
     tracked_files,
 )
 from uqs.logger import get_logger
@@ -88,9 +85,6 @@ BUNDLE_LEDGER = "src/etl/installed_bundles.json"
 GENERATOR = ("scripts/generate/derive.py", "operational-docs")
 #: Tracked beyond the allowlist, staged for the generator, never packaged.
 STAGED_EXTRA = ("docs",)
-
-_PYTHON = re.compile(r"3\.\d{1,2}")
-
 
 # ---------------------------------------------------------------- bundles
 
@@ -300,23 +294,17 @@ def build(
 
     Its bundles are `runtime`'s composition (#852): the bundles
     runtime_bundles.json declares for it, plus `bundles` - resolved by the same
-    stack.runtime_bundles.resolve as `uqs runtime prepare`."""
+    stack.runtime_bundles.resolve as `uqs runtime prepare`. Refused first by
+    build_checks.checked, which `deploy build --dry-run` runs alone (#3182)."""
     root = root or repo_root()
     runtime = runtime or DEFAULT_RUNTIME
-    members = composition_members(runtime, root, bundles)
+    ok = build_checks.checked(root, runtime, bundles, arch=arch, python=python,
+                              allow_dirty=allow_dirty, q_target=q_target, runner=runner,
+                              python_runtime_file=python_runtime_file,
+                              frontend_dist=frontend_dist)  # fmt: skip
     output = Path(output) if output is not None else root / DEFAULT_OUTPUT
-    if python is not None and not _PYTHON.fullmatch(python):
-        raise ReleaseError("arguments", f"--python {python!r} must be major.minor, e.g. 3.14")
-    rev, dirty = revision(root, runner)
-    if dirty and not allow_dirty:
-        why = "the tree has uncommitted changes - commit them, or --override allow-dirty --reason R"
-        raise ReleaseError("package", why)
-    target = Target(os="linux", arch=arch, python=python or default_python(root), q=q_target)
-    carried = python_runtime.for_release(python_runtime_file, target.as_dict())
-    front = frontend.select(frontend_dist)
-    rid = release_id(rev)
-    files = tracked_files(root, runner)
-    foreign_blocks.refuse(root, files, runtime, {m.bundle.name for m in members})
+    members, rev, dirty, target, files = ok.members, ok.rev, ok.dirty, ok.target, ok.files
+    carried, front, rid = ok.carried, ok.front, release_id(rev)
     with tempfile.TemporaryDirectory() as tmp:
         kafka_sel = kafka.select(kafka_home, kafka_connector, arch, Path(tmp) / "kafka", runner)
         tree, record = root, None
@@ -382,15 +370,3 @@ def declared_shape(
     except (ReleaseError, ValueError) as exc:
         log.warning("the manifest records no hdb_shape: {}", exc)
         return None
-
-
-def composition_members(runtime: str, root: Path, bundles: Sequence[str] = ()) -> list:
-    """`runtime`'s bundles, declared and explicit, or the refusal as a
-    ReleaseError - before anything is copied or built."""
-    from uqs.stack import runtime_bundles
-    from uqs.stack.bundle_blocks import BundleError
-
-    try:
-        return runtime_bundles.resolve(runtime, root, [Path(b) for b in bundles])
-    except BundleError as exc:
-        raise ReleaseError("bundle", str(exc)) from None

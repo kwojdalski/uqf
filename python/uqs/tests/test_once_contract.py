@@ -250,6 +250,16 @@ def test_the_option_means_the_same_on_every_launcher(path):
     assert q_facts.ONCE_EXIT_NO_WORK.__str__() in helps[" ".join(path)], "its help states the codes"
 
 
+def test_job_runs_help_names_only_options_it_takes():
+    """#3182: `job run --help` borrowed `uqs start`'s --trace and --dry-run, which
+    describe --follow, --level and a restart - options `job run` does not have."""
+    cmd = _command("job", "run")
+    named = {
+        m for p in cmd.params for m in re.findall(r"(?<![\w-])--[a-z][a-z0-9-]*", p.help or "")
+    }
+    assert named <= _options("job", "run"), sorted(named - _options("job", "run"))
+
+
 @pytest.mark.parametrize("verb", ["start", "restart"])
 def test_the_process_commands_take_no_once(verb):
     """--once is a job's unit: `start` and `restart` address processes and the fleet."""
@@ -260,9 +270,22 @@ def test_the_start_flags_are_what_q_reads():
     assert once.flags() == ["-once"]
     assert once.flags(90) == ["-once", "-once_timeout", "90"]
     assert once.flags(1.5) == ["-once", "-once_timeout", "1.5"]
-    for bad in (0, -1, 3601, 1e-7):
+    for bad in (0, -1, 3601, 1e-10, float("nan"), float("inf")):
         with pytest.raises(UqsError):
             once.flags(bad)
+
+
+@pytest.mark.parametrize(
+    ("given", "text"), [(1e-5, "0.00001"), (1.23456789, "1.23456789"), (3600.5, None)]
+)
+def test_a_timeout_reaches_q_with_every_digit_and_no_exponent(given, text):
+    """STACK-15 (#3175): `:g` refused 1e-5 (written 1e-05), rounded 1.23456789
+    to 1.23457, and named 100000.5 as 100000 in its refusal."""
+    if text is None:
+        with pytest.raises(UqsError, match=r"--once-timeout 3600\.5s is past"):
+            once.flags(given)
+    else:
+        assert once.flags(given) == ["-once", "-once_timeout", text]
 
 
 # ------------------------------------------------------------------------- job run --once

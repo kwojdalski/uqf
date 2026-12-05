@@ -288,7 +288,11 @@ def target_rows(root: Path) -> list[dict[str, Any]]:
                 "ssh": str(t.get("ssh", "")),
                 "dest": str(t.get("dest", "")),
                 "remote_user": str(t.get("remote_user") or ""),
-                "labels": {str(k): str(v) for k, v in (t.get("labels") or {}).items()},
+                # as the file spells it: true, not Python's True (#3182)
+                "labels": {
+                    str(k): v if isinstance(v, str) else json.dumps(v)
+                    for k, v in (t.get("labels") or {}).items()
+                },
                 # {release, at} in a document; "release (at)" in the table (uqs.cells)
                 "last_deployed": Shown(
                     {"release": last["release"], "at": last["at"]},

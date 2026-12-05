@@ -28,6 +28,7 @@ from uqs.logger import get_logger
 from uqs.model import infra
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import alive
+from uqs.stack.follow import tail_lines
 
 log = get_logger()
 
@@ -158,8 +159,7 @@ def log_tail(
         except OSError:
             continue
         if stat.st_size and stat.st_mtime >= since:
-            with path.open(errors="replace") as handle:
-                return path, tuple(handle.read().splitlines()[-TAIL_LINES:])
+            return path, tuple(tail_lines(path, TAIL_LINES))
     return None, ()
 
 

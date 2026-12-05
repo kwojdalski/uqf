@@ -32,6 +32,7 @@ def seed(
     overwrite: bool = False,
     dry_run: bool = False,
     hdb: Path | None = None,
+    schema: Path | None = None,
 ) -> str:
     """Copy `source`'s HDB partitions of `tables` (every table the target
     declares when None), dated `first`..`last` inclusive, into `target`'s.
@@ -44,6 +45,9 @@ def seed(
     is written: the schema comparison is the copy's own, and is not run.
     `hdb` is the destination, `--hdb DIR`, filled and re-enumerated against
     the target runtime's schema; None, the target runtime's own HDB (#2237).
+    `schema` is the database.q to copy against, None the target's bootstrapped
+    one: `--hdb DIR` passes the declared schema, so this runtime's own data
+    directory is neither bootstrapped nor written (#3182).
     """
     if target.runtime == source.runtime:
         raise UqsError(
@@ -61,7 +65,8 @@ def seed(
         return _plan(src_hdb, tables, first, last)
     if hdb is not None and not dst_hdb.is_dir():
         raise UqsError(f"--hdb {dst_hdb}: no such directory on this machine")
-    if not (dst_hdb.is_dir() and target.generated_schema.is_file()):
+    schema = schema if schema is not None else target.generated_schema
+    if not (dst_hdb.is_dir() and schema.is_file()):
         raise UqsError(f"the {target.runtime} runtime is not bootstrapped: no {dst_hdb}")
     env = with_interpreter(target)
     q = q_interpreter(env)
@@ -72,7 +77,7 @@ def seed(
         str(target.scripts_dir / SEED_SCRIPT),
         str(src_hdb),
         str(dst_hdb),
-        str(target.generated_schema),
+        str(schema),
         ",".join(tables) if tables else "-",
         first.strftime("%Y.%m.%d") if first else "-",
         last.strftime("%Y.%m.%d") if last else "-",
@@ -92,7 +97,7 @@ def seed(
     )
     if result.returncode != 0:
         raise UqsError(_failure(result))
-    fill_hdb_partitions(target, hdb=hdb)
+    fill_hdb_partitions(target, hdb=hdb, schema=schema)
     return result.stdout.strip()
 
 
