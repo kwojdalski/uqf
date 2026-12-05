@@ -268,7 +268,8 @@ def query(
         proc = stack_gateway.DEFAULT_PROC
     raw = not gateway
     routed = proc == stack_gateway.DEFAULT_PROC and not raw
-    if not routed and getattr(ctx.get_parameter_source("servers"), "name", None) != "DEFAULT":
+    # by value, not by where it came from: uqs-mcp passes every default it states
+    if not routed and servers != stack_gateway.DEFAULT_SERVERS:
         how = "--no-gateway" if raw else f"querying {proc or f'port {port}'} directly"
         _die(UqsUsageError(f"--servers is the gateway's routing: it does not apply with {how}"))
     if target is not None:
