@@ -421,6 +421,9 @@ class PolicyStore:
         #: The last reload's failure, as its type name and line - never the
         #: file's content - or None.
         self.last_error: str | None = None
+        #: The stamp of a version that failed to load: that same version is
+        #: not parsed again on every check (#3185), only a changed file is.
+        self._failed: tuple[int, int] | None = None
         if path is None:
             policy = default_policy()
             self._loaded = Loaded(policy, enforcer(policy), None)
@@ -459,15 +462,17 @@ class PolicyStore:
         except OSError as exc:
             self._reload_failed(exc)
             return loaded
-        if stamp == loaded.stamp:
+        if stamp in (loaded.stamp, self._failed):
             return loaded
         with self._lock:
-            if self._loaded.stamp != stamp:
+            if stamp not in (self._loaded.stamp, self._failed):
                 try:
                     self._loaded = self._read(self.path)
+                    self._failed = None
                     self.last_error = None
                     log.info("access policy reloaded from %s", self.path)
                 except (OSError, ValueError) as exc:
+                    self._failed = stamp
                     self._reload_failed(exc)
             return self._loaded
 

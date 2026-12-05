@@ -713,3 +713,26 @@ def test_a_query_with_an_unknown_key_is_refused_rather_than_read_without_it(gw, 
     extra = [e for e in resp.json()["errors"] if e["type"] == "extra_forbidden"]
     assert [tuple(e["loc"]) for e in extra] == [("body", *loc)]
     assert gw.routed == [], "nothing reached the gateway"
+
+
+def test_a_vector_column_is_wired_item_by_item():
+    """A book's level vectors went to JSON as polars gave them: a timestamp
+    item stopped at the microsecond with no zone, an infinity became null
+    (#3185). Each item now goes as its scalar would."""
+    import polars as pl
+
+    from uqf_frontend.routes.common import _wire
+
+    ns = 1_767_225_600_000_001_234  # 2026-01-01T00:00:00.000001234Z
+    frame = pl.DataFrame(
+        {
+            "times": pl.Series([[ns], [], None]).cast(pl.List(pl.Datetime("ns"))),
+            "prices": pl.Series([[1.1, float("inf")], [], None]),
+            "spans": pl.Series([[1234], [], None]).cast(pl.List(pl.Duration("ns"))),
+        }
+    )
+    assert _wire(frame) == [
+        {"times": ["2026-01-01T00:00:00.000001234Z"], "prices": [1.1, "inf"], "spans": [1234]},
+        {"times": [], "prices": [], "spans": []},
+        {"times": None, "prices": None, "spans": None},
+    ]

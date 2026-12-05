@@ -37,11 +37,15 @@ def install(app: FastAPI, *, settings: Settings, _tunnel_gate: Callable[[str], N
                 raise WriteTokenRequired(refused)
         for name in targets:
             require_target_access(request, f"target {name}")
-        # The catalog first, as /query does (#2524): a comparison reads only
-        # what the browser may browse, and an unknown table is a 422.
-        local = request.app.state.workspaces.local
-        for table in req.tables:
-            run_policy(request, table=local.catalog.table(table).name)
         if targets:
             _tunnel_gate("a comparison with a target")
+        # The catalog first, as /query does (#2524): a comparison reads only
+        # what the browser may browse, and an unknown table is a 422. This
+        # stack's catalog when it is a side; otherwise the left target's -
+        # a comparison of two targets never needed this stack's gateway, and
+        # failed naming it when it was down (#3185).
+        side = compare.LOCAL if len(targets) < 2 else req.left
+        with request.app.state.workspaces.lease(side) as scope:
+            for table in req.tables:
+                run_policy(request, table=scope.catalog.table(table).name)
         return CompareResponse(**compare.run(settings, req))

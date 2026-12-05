@@ -303,7 +303,10 @@ class Workspaces:
                     proctype=e.proctype or "unknown",
                     host=LOOPBACK,
                     port=e.local_port,
-                    start_with_all=True,
+                    # The target's own startwithall, as uqs lists it: a
+                    # process it does not start is not down unexpectedly
+                    # (#3185).
+                    start_with_all=e.start_with_all,
                 )
                 for e in endpoints
             ],
