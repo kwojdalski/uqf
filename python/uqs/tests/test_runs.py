@@ -373,3 +373,44 @@ def test_a_count_is_read_back_exactly_however_large(tmp_path, paths):
     counts = [row[c] for c in ("windows_planned", "windows_completed", "rows_published")]
     assert counts == [12345678, 987654321, 9007199254740993]
     assert all(type(c) is int for c in counts), "a count is an int, as the ledger holds it"
+
+
+def test_a_relative_status_dir_is_the_one_q_reads(tmp_path, monkeypatch):
+    """STACK2-16 (#3174): a relative UQF_STATUS_DIR was checked against the
+    shell's directory and handed to a q running in the repo root, which read
+    another directory. It is made absolute once, so both see the same one."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("UQF_STATUS_DIR", "mystatus")
+    (tmp_path / "mystatus").mkdir()
+    seen = {}
+
+    def run(argv, **kw):
+        seen.update(cwd=kw["cwd"], status=kw["env"]["UQF_STATUS_DIR"])
+        return subprocess.CompletedProcess(argv, 0, "[]\n", "")
+
+    monkeypatch.setattr(runs, "q_interpreter", lambda env=None: Path("/bin/true"))
+    monkeypatch.setattr(runs.subprocess, "run", run)
+    p = paths_for_root(UQF_ROOT)
+    assert runs.status_dir(p) == tmp_path / "mystatus"
+    runs.query(p, "x")
+    assert seen["cwd"] == p.repo_root != tmp_path
+    assert Path(seen["status"]) == tmp_path / "mystatus"
+
+
+def test_the_ledger_is_read_on_the_runtimes_interpreter(tmp_path, monkeypatch):
+    """STACK2-10 (#3174): q is resolved from the runtime's environment
+    (stack/env.with_interpreter), as the HDB filler resolves it, not the shell's."""
+    fake = tmp_path / "runtimeq"
+    fake.write_text("#!/bin/sh\nexit 0\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr("uqs.stack.env.interpreter_env", lambda paths: {"QCMD": str(fake)})
+    monkeypatch.setenv("QCMD", "no-such-q-on-this-path")
+    seen = {}
+
+    def run(argv, **kw):
+        seen.update(argv=argv, qcmd=kw["env"]["QCMD"])
+        return subprocess.CompletedProcess(argv, 0, "[]\n", "")
+
+    monkeypatch.setattr(runs.subprocess, "run", run)
+    runs.query(paths_for_root(UQF_ROOT), "x", directory=tmp_path)
+    assert (seen["argv"][0], seen["qcmd"]) == (str(fake), str(fake))

@@ -266,14 +266,17 @@ def _write(
             (staging / entry.name).symlink_to(entry)
 
 
-def _published(paths: UqsPaths, fp: str) -> bool:
+def _published(paths: UqsPaths, fp: str, qcmd: str | None = None) -> bool:
+    """Whether the published tree is built from `fp` - and, given `qcmd`, was
+    proven on that interpreter: a tree loaded on another q is not proof."""
     report = paths.torqdata / REPORT
     if not tree_dir(paths).is_dir() or not report.is_file():
         return False
     try:
-        return json.loads(report.read_text()).get("fingerprint") == fp
+        said = json.loads(report.read_text())
     except ValueError:
         return False
+    return said.get("fingerprint") == fp and (qcmd is None or said.get("interpreter") == qcmd)
 
 
 def is_current(paths: UqsPaths) -> bool:
@@ -290,7 +293,7 @@ def prepare(paths: UqsPaths, qcmd: str, env: Mapping[str, str]) -> Path:
     files = sources(root)
     fp = fingerprint(root, files)
     tree = tree_dir(paths)
-    if _published(paths, fp):
+    if _published(paths, fp, qcmd):
         return tree
     paths.torqdata.mkdir(parents=True, exist_ok=True)
     failed = paths.torqdata / FAILED

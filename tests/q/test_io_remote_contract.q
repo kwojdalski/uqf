@@ -65,6 +65,10 @@
     .qunit.assertThrows[.qetl.io.remote.contract.require;c;
         "contract: version 2 is not supported*";"a version this receiver does not read"]};
 
+/ x is meta's byte (#3195): a sender's byte column was refused as not a type.
+.qt.qetl.io.remote.contract.test_a_byte_column_is_a_concrete_type:{[t]
+    .qunit.assertEquals[.qetl.io.remote.contract.columns (("time";"p");("flag";"x"));(`time`flag;"px");"a byte column is taken"]};
+
 .qt.qetl.io.remote.contract.test_a_malformed_contract_is_refused:{[t]
     c:.qt.qetl.io.remote.contract.json[];
     .qunit.assertThrows[.qetl.io.remote.contract.require;@[c;`format;:;"other"];

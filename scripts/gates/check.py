@@ -134,6 +134,16 @@ def _registry_enlist(enlist: ModuleType, root: Path) -> int:
     )
 
 
+def _assert_arity(arity: ModuleType, root: Path) -> int:
+    """Every q test assertion is given exactly the arguments it takes (#3193)."""
+    return report(
+        "assert-arity",
+        arity.problems(root),
+        f"every call of the {len(arity.ARITY)} assertions under {', '.join(arity.SCOPE)}/ "
+        "is fully applied",
+    )
+
+
 def _symbol_ids(ids: ModuleType, root: Path) -> int:
     """No plant column named like an id is declared a symbol, but the listed few (#3010)."""
     return report(
@@ -319,6 +329,12 @@ CHECKS: dict[str, Check] = {
             "every write that adds to a q registry under src/ stores its value enlisted",
             "registry_enlist",
             _registry_enlist,
+        ),
+        Check(
+            "assert-arity",
+            "every q test assertion is given exactly the arguments it takes (#3193)",
+            "assert_arity",
+            _assert_arity,
         ),
         Check(
             "symbol-ids",

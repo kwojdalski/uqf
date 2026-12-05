@@ -23,7 +23,7 @@ from test_deploy import _HEALTHY, ARGS, FakeRemote, _done, _verified, parse_args
 from uqs.deploy import artifact, kafka
 from uqs.deploy import build as release_build
 from uqs.deploy.artifact import ReleaseError
-from uqs.external import connection, kafka_feed
+from uqs.external import connection, kafka_feed, lifecycle
 from uqs.paths import UqsError
 from uqs.stack import kafka_extra
 
@@ -437,8 +437,8 @@ def test_the_connector_runs_in_the_interpreter_that_was_checked(tmp_path, monkey
     class Proc:
         log_path = tmp_path / "kafka_feed.log"
 
-        def start(self, cmd, cwd, env=None):
-            started["cmd"] = cmd
+        def start(self, cmd, cwd, env=None, settle_seconds=0.0):
+            started["cmd"], started["settle"] = cmd, settle_seconds
             return 42
 
     monkeypatch.setattr(kafka_feed, "_process", lambda paths: Proc())
@@ -450,3 +450,5 @@ def test_the_connector_runs_in_the_interpreter_that_was_checked(tmp_path, monkey
     import sys
 
     assert started["cmd"][0] == sys.executable and "uv" not in started["cmd"][:2]
+    # #3176: a consumer that exits at once is a failed start, not a pid
+    assert started["settle"] == lifecycle.START_SETTLE_SECONDS > 0

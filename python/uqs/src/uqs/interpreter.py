@@ -173,9 +173,19 @@ def q_interpreter(env: Mapping[str, str] | None = None) -> Path | None:
     A bare name resolves on the PATH of ``env`` (the process's own when env
     is None); a path must be an executable file. None is the caller's to
     handle: a test skips, a script refuses, the stack reports.
+
+    A `$QCMD` carrying arguments (`q -s 4`, `taskset -c 0 q`) is refused, by
+    name: torq.sh word-splits it, but every q uqs starts runs it as one
+    binary, so it found none - and `q_impl` then took it for KDB-X.
     """
     source = os.environ if env is None else env
-    found = shutil.which(q_command(source), path=source.get("PATH"))
+    command = q_command(source)
+    found = shutil.which(command, path=source.get("PATH"))
+    if found is None and len(command.split()) > 1 and not Path(command).exists():
+        raise UqsError(
+            f"{Q_INTERPRETER_ENV}={command!r} names a command with arguments; uqs runs "
+            f"{Q_INTERPRETER_ENV} as one binary - set it to the q binary alone"
+        )
     return Path(found) if found else None
 
 

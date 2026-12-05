@@ -232,3 +232,16 @@
     .qunit.assertEquals[exec amount from 0!e where sym=`EURUSD;1e6 -1085000f;"EURUSD's two legs"];
     both:.qf.port.desk_ccy_exposure[bk;`sym`book];
     .qunit.assertEquals[exec amount from 0!both where sym=`EURGBP;-4e5 3.4e5;"EURGBP's two legs, per book too"]};
+
+/ #3201: netting sym away summed base_qty across EUR and GBP, and quote_qty
+/ across USD and GBP - a number in no currency. Such a sum is null now.
+.qt.qf.port.desk_positions.test_rollup_does_not_add_currencies:{[t]
+    b:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym`book`product];.qt.qf.port.desk_positions.mk_fills[]];
+    r:.qf.port.rollup[b;enlist `book];
+    .qunit.assertTrue[null r[`london]`quote_qty;"london's EURUSD and EURGBP quote legs are USD and GBP: no one total"];
+    .qt.support.assertApprox[r[`newyork]`quote_qty;-299000000f;1e-6;"newyork holds one pair, so its JPY still sums"];
+    w:.qf.port.rollup[b;()];
+    .qunit.assertTrue[null first w`base_qty;"the whole desk's base legs are EUR and USD"];
+    .qunit.assertEquals[first w`fill_count;4;"a count of fills is in no currency, and still sums"];
+    .qunit.assertThrows[.qf.port.evaluate[.qf.port.measure[r;`quote_qty]];([] book:enlist `london; metric:enlist `quote_qty; cap:enlist 1e6);
+        "evaluate: 1 limited scope(s) have a null observed value*";"a cap on a total across currencies is refused, not policed"]};

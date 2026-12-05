@@ -244,3 +244,22 @@
     .qunit.assertEquals[.qetl.coerce.to_float each ("1e400";"-1e400");0n 0n;"an infinite float is a failure, not a price"];
     .qunit.assertEquals[.qetl.coerce.to_long each ("9223372036854775807";"-9223372036854775807");0N 0N;"an infinite long is a failure, not a count"];
     .qunit.assertEquals[(.qetl.coerce.to_float "1e3";.qetl.coerce.to_long "9223372036854775806");(1000f;9223372036854775806);"a finite value at the edge still reads"]};
+
+/ --- what "P"$ and "D"$ drop without refusing (#3195) ----------------------
+
+/ "P"$ stops at the first character it does not expect and keeps what it read:
+/ "09:30:00 EST" was 09:30 UTC, the zone name dropped, and an ISO decimal comma
+/ lost its fraction. A zone NAME is refused; the comma reads as the point it means.
+.qt.qetl.coerce.test_a_zone_name_is_refused_and_a_decimal_comma_read:{[t]
+    .qunit.assertEquals[.qetl.coerce.to_timestamp each ("2026-09-15T09:30:00 EST";"2026-09-15T09:30:00EST";"2026-09-15 09:30:00 UTC");3#0Np;
+        "a zone name is not an offset, and never silently UTC"];
+    .qunit.assertEquals[.qetl.coerce.to_timestamp "2026-09-15T09:30:00,5";2026.09.15D09:30:00.5;"an ISO comma fraction keeps its half second"];
+    .qunit.assertEquals[.qetl.coerce.to_timestamp "2026-09-15T09:30:00.5,5";0Np;"two decimal signs are not a clock"];
+    .qunit.assertEquals[.qetl.coerce.to_timestamp "2026-09-15 09:30:00 +02:00";2026.09.15D07:30;"a spaced offset still applies"]};
+
+/ "D"$ reads a dashed day- or month-first date month-first: "05-02-2026" was
+/ 2 May and "25-02-2026" null, so the day read depended on the day of the month.
+.qt.qetl.coerce.test_a_date_as_midnight_must_open_with_its_year:{[t]
+    .qunit.assertEquals[.qetl.coerce.to_date_as_midnight each ("05-02-2026";"25-02-2026";"05.02.2026";"20260915");4#0Np;
+        "not year-first, so refused"];
+    .qunit.assertEquals[.qetl.coerce.to_date_as_midnight each ("2026-09-15";"2026.09.15");2#2026.09.15D00:00;"a year-first date still reads"]};

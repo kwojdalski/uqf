@@ -14,6 +14,7 @@ the part that has to stay right when the fleet grows again.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import cast
 
 from uqs.model.pipeline import PipelineKind
@@ -139,8 +140,9 @@ def _fleet(monkeypatch, rows, overrides=None, connections=("rdb", "metrics", "so
 
 
 _MONITOR = {"procname": "monitor1", "proctype": "monitor", "startwithall": "1"}
-#: `_fleet` stubs every reader of paths, so none is needed.
-_NO_PATHS = cast("UqsPaths", None)
+#: `_fleet` stubs every reader of paths but the runtime's overlays: a runtime
+#: with overlays, which is the one that budgets monitor1's subscriptions.
+_NO_PATHS = cast("UqsPaths", SimpleNamespace(runtime_declaration=SimpleNamespace(overlays=("x",))))
 
 
 def test_an_over_budget_fleet_names_what_monitor1_gives_up(monkeypatch):
@@ -169,6 +171,15 @@ def test_an_operator_override_of_monitor1s_extras_replaces_the_plan(monkeypatch)
     rows = [_MONITOR, *_rows(rdb=ALLOWANCE, feed=4)]
     _fleet(monkeypatch, rows, overrides={"monitor1": {"extras": "-.servers.CONNECTIONS rdb"}})
     assert procs.monitor_dropped_proctypes(_NO_PATHS) == []
+
+
+def test_a_runtime_without_overlays_has_no_budget_and_reports_nothing(monkeypatch):
+    """STACK-9 (#3174): effective_process_rows applies no budget to monitor1 on
+    a runtime without overlays, so nothing is dropped - and nothing reported."""
+    _fleet(monkeypatch, [_MONITOR, *_rows(rdb=ALLOWANCE - 1, feed=4)])
+    bare = cast("UqsPaths", SimpleNamespace(runtime_declaration=SimpleNamespace(overlays=())))
+    assert procs.monitor_dropped_proctypes(_NO_PATHS) == ["feed"]
+    assert procs.monitor_dropped_proctypes(bare) == []
 
 
 def test_a_monitor1_that_does_not_start_reports_nothing(monkeypatch):

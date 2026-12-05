@@ -506,13 +506,32 @@
         "ddbftest_sv3_worker's source_version v1;2 holds \";\", which a source_version may not*";
         "a version the launcher would refuse is refused where it is declared"]};
 
+/ -from/-to (#3195): "P"$ read a compact 20260915 as 10:09:15 on a day in 2000,
+/ dropped a +02:00 offset and rolled an hour of 25 into the next day - and the
+/ window it made was published and recorded as covered. A bound is a year-first
+/ date or timestamp, its offset applied, or it is refused.
+.qt.qpipe.job.demo_deals_backfill.test_a_range_bound_is_coerced_not_cast:{[t]
+    fl:.qt.qpipe.job.demo_deals_backfill.flags[`demo_deals_backfill;"v1"];
+    .qunit.assertThrows[.qetl.job.bounded.spec_from_flags;fl["20260915";"20260916"];
+        "backfill: -from is not a timestamp: 20260915 - give a year-first date or timestamp*";"a compact date"];
+    .qunit.assertThrows[.qetl.job.bounded.spec_from_flags;fl["2026.09.15D00:00:00";"2026.09.15D25:00:00"];
+        "backfill: -to is not a timestamp: 2026.09.15D25:00:00*";"an hour of 25"];
+    .qunit.assertThrows[.qetl.job.bounded.spec_from_flags;fl["1772029800000";"1772116200000"];
+        "backfill: -from is not a timestamp: 1772029800000*";"epoch milliseconds"];
+    s:.qetl.job.bounded.spec_from_flags fl["2026-09-15T00:00:00+02:00";"2026-09-16"];
+    .qunit.assertEquals[s[`spec]`range_from`range_to;2026.09.14D22:00 2026.09.16D00:00;"an offset applied, a date its midnight"];
+    s:.qetl.job.bounded.spec_from_flags fl["2026.09.13D00:00:00.000000000";"2026.09.13D06:00:00.000000000"];
+    .qunit.assertEquals[s[`spec]`range_from`range_to;2026.09.13D00:00 2026.09.13D06:00;"the form uqs job backfill writes"]};
+
 / -max_read_span (#3129): a window's read span is capped, never clipped.
 .qt.qpipe.job.demo_deals_backfill.test_a_command_line_may_cap_the_read_span:{[t]
     base:("-worker";"demo_deals_backfill";"-version";"v1";"-from";"2026.09.13";"-to";"2026.09.14";"-max_read_span");
     .qunit.assertEquals[(.qetl.job.bounded.spec_from_flags .Q.opt base,enlist "0D12:00:00")[`spec]`max_read_span;0D12:00:00;"parsed to a timespan"];
     .qunit.assertThrows[.qetl.job.bounded.spec_from_flags;.Q.opt base,enlist "soon";"backfill: -max_read_span must be a positive q timespan such as 0D12:00:00, got soon";"a cap that is no timespan"];
     .qunit.assertThrows[.qetl.job.bounded.spec_from_flags;.Q.opt base;"backfill: -max_read_span must be a positive q timespan such as 0D12:00:00, got nothing";"given with no value"];
-    .qunit.assertThrows[.qetl.job.bounded.spec_from_flags;.Q.opt base,enlist "0D";"backfill: -max_read_span must be a positive q timespan such as 0D12:00:00, got 0D";"a zero cap"]};
+    .qunit.assertThrows[.qetl.job.bounded.spec_from_flags;.Q.opt base,enlist "0D";"backfill: -max_read_span must be a positive q timespan such as 0D12:00:00, got 0D";"a zero cap"];
+    .qunit.assertThrows[.qetl.job.bounded.spec_from_flags;.Q.opt base,enlist "3600";"backfill: -max_read_span must be a positive q timespan such as 0D12:00:00, got 3600";
+        "digits alone, which \"N\"$ reads as 36 hours (#3195)"]};
 
 .qt.qpipe.job.demo_deals_backfill.test_a_window_reading_more_than_the_cap_is_refused_not_clipped:{[t]
     cfg:.qetl.job.bounded.def `demo_deals_backfill;
@@ -1557,3 +1576,10 @@
     r:.qpipe.job.demo_deals_backfill.run[];
     .qunit.assertTrue[0<r`rows_published;"setup: the range holds rows"];
     .qunit.assertEquals[would;r`rows_published;"the dry run's rows are the rows the run publishes"]};
+
+/ A side rebuild_positions cannot net is refused before the write, not after it by the
+/ reaction (#3199): SELL and a null side are breaches.
+.qt.qpipe.job.demo_deals_backfill.test_the_check_refuses_a_side_other_than_buy_or_sell:{[t]
+    b:update side:`buy`SELL`buy`sell`buy from .qpipe.source.demo_deals.fixture[];
+    r:.qpipe.job.demo_deals_backfill.quality_check b;
+    .qunit.assertEquals[exec check from r;enlist `unknown_side;"the one SELL row"]};

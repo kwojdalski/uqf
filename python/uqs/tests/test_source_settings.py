@@ -96,6 +96,9 @@ def test_a_row_is_read_with_its_line(tmp_path):
         (HEADER + "a,odbc,DRIVER=x;PWD=hunter2,\n", "secret inline"),
         (HEADER + "a,ipc,db1:5010:svc:hunter2,\n", "secret inline"),
         (HEADER + "a,odbc,DRIVER=x;ACCESSKEY=fake,\n", "secret inline"),  # #2334
+        # the file's own line, blank lines counted, as the q reader names it (#3173)
+        (HEADER + "\nok,local,x,\n\nb,odbc,DSN=b;PWD=fake,\n", "line 5 holds a secret inline"),
+        (HEADER + "\na,ipc,h:1,\n\na,ipc,h:2,\n", "a has more than one row - lines 3, 5"),
     ],
 )
 def test_a_malformed_file_is_refused_naming_what_is_wrong(tmp_path, text, complaint):

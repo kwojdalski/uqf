@@ -108,7 +108,10 @@
 / is applied ("P"$ drops or refuses it); a char is exactly one character; a
 / boolean is true, false, 1 or 0 and a byte two hex digits (#2872): "B"$ reads
 / "true" as 0b and "X"$ reads "zz" as 0x00, and neither type has a null to
-/ refuse them by.
+/ refuse them by. A number goes through .qetl.coerce.to_long or to_float and a
+/ date through to_date_as_midnight, so "--5", an overflow to infinity and a
+/ slashed date are refused, not read as 5, 0w and a guessed day; a time of day
+/ past 23:59 is refused, where "T"$"25:00:00" reads it (#3195).
 / @param ty the column's meta type character
 / @param v the value's text
 / @return the typed atom
@@ -129,9 +132,15 @@
         ty="c"; first v;
         ty="b"; (lower v) in ("true";enlist "1");
         ty="p"; .qetl.coerce.to_timestamp v;
+        ty="d"; "d"$.qetl.coerce.to_date_as_midnight v;
         (ty="n") and (0<count d) and all d in .Q.n; "n"$"J"$v;
+        (ty in "hij") and null .qetl.coerce.to_long v; 0N;
+        (ty in "ef") and null .qetl.coerce.to_float v; 0n;
         (upper ty)$v];
     if[(not ty in "sc") and null a; '"\"",v,"\" is not a ",.qetl.verify.type_name ty];
+    / $[], not `and`: q's `and` evaluates both sides, and abs of a date is 'type
+    if[$[ty in "ef"; 0w=abs a; ty in "uvt"; not a within (0;-1+`long$ty$1D); 0b];
+        '"\"",v,"\" is not a ",.qetl.verify.type_name ty];
     a}
 
 / The filters as .uqf.browse takes them, each value typed by its column.
