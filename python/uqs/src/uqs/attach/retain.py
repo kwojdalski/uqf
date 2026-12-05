@@ -54,6 +54,7 @@ def retain(
     `+uses` block, which only says this attachment still depends on a table - and
     say which of them a tickerplant restart drops (#2766)."""
     result.outcome = "detached"
+    unleft: list[str] = []
     lost = restart_loss(att, ipc, procs, m, obs)
     result.restart_loss = list(lost.values())
     for op in m.operations:
@@ -71,11 +72,20 @@ def retain(
                 except (AttachmentError, OSError) as exc:
                     result.retained.append(f"{op.op} {op.process}: {op.table} ({exc})")
                 continue
-            leave(ipc, procs, m, op)
+            try:
+                leave(ipc, procs, m, op)
+            except AttachmentError as exc:
+                unleft.append(str(exc))  # still a user: left DONE, for a retry
+                continue
             m.finish(op, REVERTED, note="no longer a user of the table")
             result.steps.append(
                 Step("ledger_leave", op.process, op.table, "left", "left the users")
             )
+    if unleft:
+        # Recorded as left, the table's creator would see a user the ledger still
+        # lists and refuse its own detach for good (AD2-1, #3177): stop here, so a
+        # retry once the process is up finishes it.
+        raise AttachmentError("; ".join(unleft))
     if not result.dry_run:
         m.set_state("detached", "; ".join(result.evidence.reasons + result.evidence.unknown))
     return result
@@ -130,6 +140,13 @@ def unblock(att: Attachment, m: Manifest, op: Op, ipc: Ipc, procs: dict[str, Pro
 
 
 def leave(ipc: Ipc, procs: dict[str, Proc], m: Manifest, op: Op) -> None:
+    """Take this attachment out of `op.table`'s users ledger on `op.process`.
+    Raises AttachmentError when the process is not up: its ledger still lists
+    the attachment, so the leave is not done (AD2-1, #3177)."""
     proc = procs.get(op.process)
-    if proc is not None and proc.up:
-        ipc.call(proc.endpoint, "ledger_leave", {"table": op.table, "attachment": m.attachment})
+    if proc is None or not proc.up:
+        raise AttachmentError(
+            f"{op.process} cannot be reached to leave the users of {op.table}: it still "
+            "lists this attachment, and the table's creator cannot detach until it does"
+        )
+    ipc.call(proc.endpoint, "ledger_leave", {"table": op.table, "attachment": m.attachment})

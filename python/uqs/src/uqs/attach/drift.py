@@ -11,6 +11,7 @@ from pathlib import Path
 
 from uqs.attach import config, live, persist, schema_files, sorting
 from uqs.attach.config import Attachment, AttachmentError
+from uqs.attach.facts import Host
 from uqs.attach.manifest import CREATED, DONE, PENDING, SHARED, Manifest, Op
 from uqs.attach.outcome import BLOCKS, CONSUMER_OPS
 from uqs.attach.remote import Ipc
@@ -125,7 +126,11 @@ def _table_state(att: Attachment, m: Manifest, op: Op, proc: Proc, ours: set[str
 
 
 def forgotten_users(
-    att: Attachment, obs: Observation, m: Manifest, state_dir: Path | None
+    att: Attachment,
+    obs: Observation,
+    m: Manifest,
+    state_dir: Path | None,
+    host: Host | None = None,
 ) -> list[Blocker]:
     """Other attachments saved beside this one, on the same stack, that still use a
     table this one created - a done SHARED `stp_register` of it on the same
@@ -136,7 +141,9 @@ def forgotten_users(
     block, and only a user's `+uses` block puts the user back - which a --transient
     user does not write. So this machine's own manifests are asked as well, and a
     rollback that would drop the table under such a user is refused. Scoped to the
-    stack id: another stack's table of the same name is another table. A user on
+    stack - its id on the same machine (`Host.same_machine`, #3177): another stack's
+    table of the same name is another table, and so is one on another host's stack
+    6000. A user on
     another machine, or saved under another attach directory, is not seen here; its
     start gate refuses it once its use is forgotten (live.forgotten)."""
     tp = obs.tickerplant
@@ -150,12 +157,13 @@ def forgotten_users(
     }  # fmt: skip
     if not mine:
         return []
-    probe, found = tp.probe or {}, []
+    probe, found, here = tp.probe or {}, [], host or Host()
     for other in config.names(state_dir):
         if other == att.name or not Manifest.exists(other, state_dir):
             continue
         try:
-            if config.load(other, state_dir).stack.id != att.stack.id:
+            theirs = config.load(other, state_dir).stack
+            if theirs.id != att.stack.id or not here.same_machine(theirs.host, att.stack.host):
                 continue
             om = Manifest.load(other, state_dir)
         except AttachmentError as exc:  # unreadable: whether it uses the table is unknown

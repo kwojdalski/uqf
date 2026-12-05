@@ -484,6 +484,46 @@ def test_an_install_stopped_part_way_can_be_rerun_after_the_bundle_changes(
     assert "piggy_spread1,startwithall,1" in (repo / OVERRIDES_FILE).read_text()
 
 
+def test_an_interrupted_upgrade_still_refuses_a_file_edited_since_install(
+    bundle: Path, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A pending entry keeps the previous install's hash and records the new
+    text under `installing`: a rerun accepts either, and refuses any other text
+    as an edit - it used to accept everything once pending (#3173)."""
+    _install(bundle, repo)
+    monkeypatch.setattr(bundles.stack_install, "install", lambda *_a, **_k: None)
+    (bundle / "piggy_spread.q").write_text(STREAM + "/ v1.1\n")
+    (bundle / "piggy.q").write_text(SOURCE + "/ v1.1\n")
+    monkeypatch.setattr(bundles, "with_block", lambda *_a, **_k: (_ for _ in ()).throw(OSError()))
+    with pytest.raises(OSError):
+        _install(bundle, repo)
+    monkeypatch.undo()
+    assert json.loads((repo / LEDGER).read_text())["piggybank"]["pending"] is True
+    (repo / SOURCE_DIR / "piggy.q").write_text(SOURCE + "/ v1.1\n")  # written before the stop
+    edited = repo / STREAM_DIR / "piggy_spread.q"
+    edited.write_text(STREAM + "/ hand edit\n")
+    with pytest.raises(
+        BundleError, match=r"^edited since install: src/etl/streaming/piggy_spread\.q - "
+    ):
+        bundles.plan(bundles.read_bundle(bundle), repo)
+    assert edited.read_text().endswith("/ hand edit\n")
+
+
+def test_a_bundle_override_bootstrap_would_refuse_is_refused_at_install(
+    bundle: Path, repo: Path
+) -> None:
+    """Held to bootstrap's own check: one it refuses, installed, made every
+    later command fail on the file (#3173)."""
+    (bundle / "process_overrides.csv").write_text(
+        "procname,field,value\npiggy_spread1,extras,-d $(id)\n"
+    )
+    with pytest.raises(
+        BundleError,
+        match=r"process_overrides\.csv:2: piggy_spread1\.extras .* shell metacharacters",
+    ):
+        bundles.plan(bundles.read_bundle(bundle), repo)
+
+
 # ----------------------------------------------- shadowing (#1545)
 
 TRANSFORM = ".qetl.transform.define[`{name};`inputs`output`fn`examples!()]\n"

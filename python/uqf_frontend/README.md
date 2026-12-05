@@ -45,24 +45,24 @@ The q details this rests on, verified against a live KDB-X process:
 
 ## Endpoints
 
-  |                        |                                                                                                                                           |
-  | ---                    | ---                                                                                                                                       |
-  | `GET /health`          | BFF liveness plus gateway reachability. An EOD reload reports `ok: true, gateway: "reloading"` — a known transient state, not a failure   |
-  | `GET /catalog`         | The queryable surface, so a UI builds filter controls from the server's whitelist instead of a hardcoded copy that drifts                 |
-  | `GET /coverage`        | Composed coverage intervals and any gaps, for one dataset at one source release                                                           |
-  | `GET /ops/queue`       | Pending and running gateway queries                                                                                                       |
-  | `GET /ops/connections` | Registered backend handles and connected clients                                                                                          |
-  | `GET /ops/usage`       | Fleet-wide query log, assembled here because q has none                                                                                   |
-  | `GET /ops/processes`   | Fleet health for every process `process.csv` declares                                                                                     |
-  | `GET /ops/backfill`    | Backfill and Airflow task status, read from the files q writes                                                                            |
-  | `GET /services`        | The deployment targets `uqs target list --json` lists, read from `deploy_targets.toml` with no ssh, and whether remote operations are on  |
-  | `POST /query`          | Validated, parameterised table query, tier-routed                                                                                         |
-  | `GET /charts`          | The prepared charts, each with its parameters' JSON Schema and its point limit                                                            |
-  | `POST /charts/{name}`  | One prepared chart's plotly.py figure, with its point limit and whether it was downsampled or truncated                                   |
-  | `POST /compare`        | Tables on two endpoints (this stack, `local`, or a registered target) over an explicit window: `uqs data diff --json`, delegated whole    |
-  | `GET /me/capabilities` | Who the caller is (as a trusted proxy vouches), their groups, and every feature and action the access policy grants them                  |
-  | `GET /workspaces`      | Every workspace a request may name: `local` and each target the uqs registry declares, with its connection and access mode - no ssh       |
-  | `GET /workspace`       | The workspace the request names, reached now: for a target, the connection uqs holds open and each process's forward                      |
+  |                        |                                                                                                                                                                                                           |
+  | ---                    | ---                                                                                                                                                                                                       |
+  | `GET /health`          | BFF liveness plus gateway reachability. An EOD reload reports `ok: true, gateway: "reloading"` — a known transient state, not a failure. A probe the gateway refuses is `gateway: "refused"`, still a 200 |
+  | `GET /catalog`         | The queryable surface, so a UI builds filter controls from the server's whitelist instead of a hardcoded copy that drifts                                                                                 |
+  | `GET /coverage`        | Composed coverage intervals and any gaps, for one dataset at one source release                                                                                                                           |
+  | `GET /ops/queue`       | Pending and running gateway queries                                                                                                                                                                       |
+  | `GET /ops/connections` | Registered backend handles and connected clients                                                                                                                                                          |
+  | `GET /ops/usage`       | Fleet-wide query log, assembled here because q has none                                                                                                                                                   |
+  | `GET /ops/processes`   | Fleet health for every process `process.csv` declares                                                                                                                                                     |
+  | `GET /ops/backfill`    | Backfill and Airflow task status, read from the files q writes                                                                                                                                            |
+  | `GET /services`        | The deployment targets `uqs target list --json` lists, read from `deploy_targets.toml` with no ssh, and whether remote operations are on                                                                  |
+  | `POST /query`          | Validated, parameterised table query, tier-routed                                                                                                                                                         |
+  | `GET /charts`          | The prepared charts, each with its parameters' JSON Schema and its point limit                                                                                                                            |
+  | `POST /charts/{name}`  | One prepared chart's plotly.py figure, with its point limit and whether it was downsampled or truncated                                                                                                   |
+  | `POST /compare`        | Tables on two endpoints (this stack, `local`, or a registered target) over an explicit window: `uqs data diff --json`, delegated whole                                                                    |
+  | `GET /me/capabilities` | Who the caller is (as a trusted proxy vouches), their groups, and every feature and action the access policy grants them                                                                                  |
+  | `GET /workspaces`      | Every workspace a request may name: `local` and each target the uqs registry declares, with its connection and access mode - no ssh                                                                       |
+  | `GET /workspace`       | The workspace the request names, reached now: for a target, the connection uqs holds open and each process's forward                                                                                      |
 
 ### Control routes --- these CHANGE things
 
@@ -71,7 +71,6 @@ The q details this rests on, verified against a live KDB-X process:
   | `GET /control`                                   | Whether writes are on, what can be set, and (with writes on) every process a selector may name — `process`, `proctype`, and whether `all` starts it — from the orchestrator's effective `process.csv`. Not itself gated: a UI needs this to decide whether to render controls, and finding out by provoking a 403 on a lifecycle route means having already stopped the fleet                                                                                                                                |
   | `POST /control/lifecycle/{start\|stop\|restart}` | Lifecycle for a process selector — a name, several separated by spaces, or `all`, passed to `torq.sh` unreinterpreted                                                                                                                                                                                                                                                                                                                                                                                        |
   | `PUT /control/processes/{process}/config`        | One `process.csv` field override, persisted to `process_overrides.csv` and applied on the next start. Returns the effective row. `qcmd` and `host` are refused: they choose what program runs and where, so only `uqs config set` on the host sets them                                                                                                                                                                                                                                                      |
-  | `PUT /control/worker/config`                     | One `.qetl.cfg` override in the live process the gateway addresses, lost when it restarts. Returns `.qetl.cfg.explain`, and `shadowed` with the `UQF_<KEY>` variable when the environment outranks the override                                                                                                                                                                                                                                                                                              |
   | `POST /control/backfill`                         | Launch a bounded worker over a range. **Detached** — watch `/ops/backfill` for the outcome                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 Every request body is held to its model: a key the model does not know is a 422,
@@ -127,8 +126,10 @@ export UQF_FRONTEND_WRITE_TOKEN=$(openssl rand -hex 32)
 
 Under `npm run dev`, the Vite proxy adds the header from the same variable on
 the server side, so the browser never holds the token. The built app served at
-`/ui/` has no proxy in front of it, so the Control view asks for the token once
-and keeps it in the tab's `sessionStorage`.
+`/ui/` has no proxy in front of it, so the browser asks for the token once and
+keeps it in the tab's `sessionStorage`: on the Control and Settings views for
+changes, and on the Services view for the reads that reach a deploy target over
+ssh, which need it in inspection mode too (#3186).
 
 Removing output is deliberately **not** exposed. It deletes logs, tplogs, wdb
 and the copied sample data --- the one orchestrator verb whose blast radius is
@@ -235,7 +236,8 @@ you confirm the destination. Each file has its own progress and its own outcome.
   `UploadOutcomeUncertain`, with `transient: false`. The file may or may not be
   there, and neither the API nor the browser retries: the queue shows "Outcome
   unknown", and you list the directory before uploading it again. Cancelling an
-  upload in flight is reported the same way.
+  upload in flight is reported the same way, and so is a 500 `InternalError`, a
+  failure the API did not foresee that may have come after the write.
 - **Audit.** Each upload is one `files.upload` row in the activity history
   (#1954). The row records the target, the file's path, size, sha256, and
   whether it was a create or an overwrite. It never records the file's bytes. An
@@ -315,8 +317,9 @@ watching the queue:
   after a failure or a Ctrl-C too - reporting each file that failed, was
   cancelled, is unknown or was invalid. Each outcome is read as the browser
   reads it: a refusal (409, 413, 422, 404) or a failure the server names as
-  certain wrote nothing; `UploadOutcomeUncertain`, a 504, an answer that is not
-  JSON, a lost connection or a Ctrl-C in flight is `unknown`.
+  certain wrote nothing; `UploadOutcomeUncertain`, a 504, an unforeseen 500 (it
+  may have come after the write), an answer that is not JSON, a lost connection
+  or a Ctrl-C in flight is `unknown`.
 - **Credentials.** The write token from `UQF_FRONTEND_WRITE_TOKEN`, as
   `Authorization: Bearer`. Every request carries its own `X-UQF-Request-Id` and
   the run's one `X-UQF-Session-Id`, and `x-uqf-user` names `--claimed-user`
@@ -782,12 +785,10 @@ opens it; `uqs activity` refuses one it has not yet opened.
 `refused` (nothing was acted on: 401, 403, a 422 before acting), `accepted` (a
 detached backfill: whether it finished is `/ops/backfill`'s to say) and
 `unknown` --- the request had begun to act and then failed, so part of it may
-have happened (a `torq.sh` that timed out, a worker-config answer that never
-came back, any 5xx). `torq.sh` reports one exit code for a whole selector, so a
-failed `stop rdb1 rdb2` marks each item `unknown` rather than guessing which one
-failed. A worker-config override shadowed by the environment is `failed`: set,
-but not in effect. A row still `pending` when the API restarts is settled
-`unknown`. One API process per history file.
+have happened (a `torq.sh` that timed out, any 5xx). `torq.sh` reports one exit
+code for a whole selector, so a failed `stop rdb1 rdb2` marks each item
+`unknown` rather than guessing which one failed. A row still `pending` when the
+API restarts is settled `unknown`. One API process per history file.
 
 **What is never recorded.** Fields are allowlisted, not filtered: a `detail` key
 outside `activity.DETAIL_KEYS` is dropped and counted, and each allowed key is
@@ -824,14 +825,16 @@ requests can evict the audit of an authorised action (#2019).
 
 **Nothing is lost without a number.** What a level's row cap evicts (`row_cap`),
 what ages out (`retention`), what the browser's debug rate limit sampled away
-(`sampled`) and what overflowed its queue while the API was unreachable
-(`queue_overflow`) are counted by level in `activity_drops`, shown on
-`GET /activity` and the Activity view, and stated at the head of a text export.
-A batch of browser events is one transaction, and the file runs in WAL mode with
-`synchronous=NORMAL`: a power cut can lose the last writes, never the file.
-`test_activity_levels.py` holds a history written at click rate to its cap:
-10000 clicks against a cap of 2000 leave 2000 rows, the file stops growing after
-the first prune, and a batch of 100 costs about a millisecond.
+(`sampled`), what overflowed its queue while the API was unreachable
+(`queue_overflow`) and what was in a batch the server refused with a 422
+(`refused` - sending it again would only be refused again) are counted by level
+in `activity_drops`, shown on `GET /activity` and the Activity view, and stated
+at the head of a text export. A batch of browser events is one transaction, and
+the file runs in WAL mode with `synchronous=NORMAL`: a power cut can lose the
+last writes, never the file. `test_activity_levels.py` holds a history written
+at click rate to its cap: 10000 clicks against a cap of 2000 leave 2000 rows,
+the file stops growing after the first prune, and a batch of 100 costs about a
+millisecond.
 
 **When persistence fails.** A configured file that cannot be opened stops the
 API at startup. After that, a failed write never blocks the action it audits:
@@ -981,10 +984,10 @@ policy of the server, enforced in `app.guard` (`inspection.py`, #2032):
 - **Writes are refused.** Every route that `access.ROUTE_PERMISSIONS` maps to a
   `write` action is a 403 `InspectionMode`, whoever asks and whatever the access
   policy grants them. That covers lifecycle start, stop and restart, backfills,
-  process and worker config writes, uploads, deletes, and config pushes and
-  restores. A write route added later is mapped before it can be reached at all,
-  so it is refused without a list of its own here. The refusal is audited like
-  every refusal: the write's own audit row settles `refused`, with
+  process config writes, uploads, deletes, and config pushes and restores. A
+  write route added later is mapped before it can be reached at all, so it is
+  refused without a list of its own here. The refusal is audited like every
+  refusal: the write's own audit row settles `refused`, with
   `permission: inspection` and `error: InspectionMode`.
 - **Reads stay available.** That includes `/query`, the ops views, Services, the
   config push history and a restore's plan.
@@ -1042,10 +1045,10 @@ the UI claims otherwise.
 
 The frontend connects to q with two logins:
 
-  | Login                                                     | Used for                                                                                     | Read-only?                                                                                                                                                  |
-  | --------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | data, `UQF_FRONTEND_DATA_USER` / `_PASSWORD`              | `/query` table reads, through `.uqf.browse`                                                  | yes, already: the `browser` role (`scripts/torqconfig/permissions/gateway.q`) may run `.uqf.browse` and `.checkinputs.querypolicyfor` and nothing else      |
-  | service, `UQF_FRONTEND_GATEWAY_USER` / `_PASSWORD`        | the catalog, coverage, the ops views, health, the per-process fan-out, and worker config     | no: `admin` on the demo stack, the TorQ `administrator` role                                                                                                |
+  | Login                                                     | Used for                                                                                      | Read-only?                                                                                                                                                  |
+  | --------------------------------------------------------- | --------------------------------------------------------------------------------------------  | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | data, `UQF_FRONTEND_DATA_USER` / `_PASSWORD`              | `/query` table reads, through `.uqf.browse`                                                   | yes, already: the `browser` role (`scripts/torqconfig/permissions/gateway.q`) may run `.uqf.browse` and `.checkinputs.querypolicyfor` and nothing else      |
+  | service, `UQF_FRONTEND_GATEWAY_USER` / `_PASSWORD`        | the catalog, coverage, the ops views, health, the per-process fan-out                         | no: `admin` on the demo stack, the TorQ `administrator` role                                                                                                |
 
 In inspection mode, `UQF_FRONTEND_INSPECTION_USER` / `_PASSWORD` replaces the
 service login for the gateway and for the per-process fan-out.

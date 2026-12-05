@@ -1,6 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
+import { sessionId } from "./activity";
+import { pushOps } from "./api/config_push";
 import { FileDelete } from "./FileDelete";
 
 function mount(refresh = vi.fn().mockResolvedValue(undefined)) {
@@ -78,4 +80,33 @@ it("does not retry or refresh when the deletion outcome is unknown", async () =>
   ).toBeInTheDocument();
   expect(refresh).not.toHaveBeenCalled();
   expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it("sends a deletion, and a push's open and close, under this tab's session, so the activity history finds them (#3186)", async () => {
+  vi.stubGlobal("confirm", () => true);
+  const fetcher = vi.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({ target: "box", dest: "/srv/uqf", results: [] }),
+  });
+  vi.stubGlobal("fetch", fetcher);
+  mount();
+  await userEvent.click(
+    screen.getByRole("button", { name: "Delete selected (2)" }),
+  );
+  await pushOps.open("box", {
+    confirmed: true,
+    config_dir: "shared/config",
+    file_count: 1,
+    total_bytes: 1,
+  });
+  await pushOps.close("box", "20261205T120000000Z-0123abcd", []);
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  const ids = new Set<string>();
+  for (const [, options] of fetcher.mock.calls) {
+    const headers = options.headers as Record<string, string>;
+    expect(headers["X-UQF-Session-Id"]).toBe(sessionId());
+    ids.add(headers["X-UQF-Request-Id"]);
+  }
+  // a fresh request id each, as the server's audit keys them
+  expect(ids.size).toBe(3);
 });

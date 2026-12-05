@@ -480,6 +480,18 @@ def test_a_shared_log_logging_mode_is_refused_with_why(bundle):
     assert "LOGGING_MODE" not in codes(run(attachment(bundle), fake).findings)
 
 
+def test_a_tickerplant_discovery_lists_without_a_port_is_refused(bundle):
+    """#3177: it was dropped silently, and the plan came out ok with nothing
+    to publish to."""
+    fake = FakeStack()
+    for svc in fake.named("discovery1")["services"]:
+        if svc["procname"] == "stp1":
+            svc["hpup"] = ":testhost:"
+    p = run(attachment(bundle), fake)
+    assert not p.ok
+    assert codes(p.findings, "blocker") == {"TICKERPLANT_UNADDRESSABLE"}
+
+
 def test_a_tickerplant_that_writes_no_logs_or_is_chained_is_refused(bundle):
     fake = FakeStack(6000)
     fake.named("stp1")["createlogs"] = False
@@ -554,6 +566,21 @@ def test_a_plan_pins_what_it_observed_and_a_later_move_is_refused(bundle, tmp_pa
     fake.named("stp1")["tplogdir"] = "/uqf-default/tplogs"
     again = run(kept, fake)
     assert "STORAGE_MISMATCH" in codes(again.findings, "blocker")
+
+
+def test_a_relative_wdb_directory_is_pinned_where_the_wdb_resolves_it(bundle, tmp_path):
+    """#3177: TorQ's default `:hdb` was pinned as `hdb` - relative to wherever uqs
+    runs, not the wdb's working directory - so every check read the wrong place."""
+    fake = FakeStack(6000)
+    fake.named("wdb1").update(hdbdir=":hdb", savedir=":wdbhdb", cwd="/srv/stack")
+    planned = run(attachment(bundle), fake)
+    service.save_planned(attachment(bundle), planned, tmp_path)
+    kept = config.load("pb-uat", tmp_path)
+    assert (kept.storage.hdb_dir, kept.storage.wdb_savedir) == (
+        "/srv/stack/hdb",
+        "/srv/stack/wdbhdb",
+    )
+    assert "STORAGE_MISMATCH" not in codes(run(kept, fake).findings)
 
 
 # ------------------------------------------------------------ persistence

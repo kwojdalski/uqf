@@ -73,6 +73,86 @@
 / the other had).
 .qetl.source.secret_keys:("pwd";"password";"passwd";"secret";"token";"apikey";"api_key";"accesskey";"access_key";"key")
 
+/ Is a setting's key a secret one - does it hold any of secret_keys anywhere,
+/ ignoring case? Not only an exact match: drivers name their secrets
+/ Auth_AccessToken, client_secret or PRIV_KEY_FILE_PWD, and an exact match let
+/ each one reach a diagnostic unmasked. Masking a value that was not secret
+/ costs a less specific message; missing one leaks it.
+/ @param k the key, a string
+/ @return 1b when its value is to be treated as a secret
+/ @eg .qetl.source.is_secret_key "Auth_AccessToken"  ->  1b
+/ @eg .qetl.source.is_secret_key "Server"  ->  0b
+.qetl.source.is_secret_key:{[k] any lower[k] like/: {"*",x,"*"} each .qetl.source.secret_keys}
+
+/ ------------------------------------------------------------- REDACTION
+/ Masking a credential's secrets in a diagnostic: the live check's and the
+/ bounded worker's connect error alike (#840, #3196). Here, beside the list of
+/ secret keys, rather than in live_check.q, which the worker cannot call
+/ without joining a dependency cycle.
+
+/ Private: a credential cut at every ";" outside ODBC {} quoting. A value
+/ that opens with { runs to its closing }: inside it ";" is data and "}}" an
+/ escaped "}" (#1270 - cut at every ";", a quoted password leaked its tail).
+/ @private
+.qetl.source.cred_parts:{[cred]
+    r:(); cur:""; quoted:0b; i:0;
+    while[i<count cred;
+        c:cred i;
+        $[quoted;
+            [cur,:c; if[c="}"; $["}"=cred i+1; [cur,:"}"; i+:1]; quoted:0b]]];
+          c=";"; [r,:enlist cur; cur:""];
+          [if[(c="{") and "="=last trim cur; quoted:1b]; cur,:c]];
+        i+:1];
+    r,enlist cur}
+
+/ Private: a value as the driver reads it - an ODBC {}-quoted one without its
+/ braces and with "}}" read as "}"; any other value as it is.
+/ @private
+.qetl.source.cred_unquote:{[v]
+    if[not "{"~first v; :v];
+    v:1_v;
+    if["}"~last v; v:-1_v];
+    ssr[v;"}}";"}"]}
+
+/ Private: a credential's `key=value` parts as lower-case key symbol -> value.
+/ Symbols, not strings: a dictionary looked up with a string indexes it by
+/ each character.
+/ @private
+.qetl.source.cred_settings:{[cred]
+    parts:{x where 0<count each x} .qetl.source.cred_parts[cred];
+    parts:parts where "=" in/: parts;
+    (`$lower {trim (x?"=")#x} each parts)!{.qetl.source.cred_unquote[trim (1+x?"=")_x]} each parts}
+
+/ Private: `s` as an ssr search string that matches only itself. ssr reads
+/ [ ? * as pattern syntax, so a password Xk[9]q!7 searched as it is matches
+/ Xk9q!7 and never its own text (#1270); each is bracketed to stand for itself.
+/ @private
+.qetl.source.ssr_literal:{[s] raze {$[x in "[?*"; "[",x,"]"; enlist x]} each s}
+
+/ Mask every secret value in the credential wherever `text` repeats it. The
+/ rest stays: a host, a path or a user name is what makes the message
+/ actionable, and is not a secret.
+/ @param text a diagnostic
+/ @param cred the credential, "" when none was read
+/ @return the text, safe to print or log
+/ @eg .qetl.source.redact["login failed for DRIVER=x;PWD=hunter2";"DRIVER=x;PWD=hunter2"]  ->  "login failed for DRIVER=x;PWD=<redacted>"
+.qetl.source.redact:{[text;cred]
+    if[0=count cred; :text];
+    s:.qetl.source.cred_settings[cred];
+    / any key holding a secret name, not only one spelled exactly as it is
+    secrets:value[s] where .qetl.source.is_secret_key each string key s;
+    / a quoted secret also as it was written, }} and all
+    secrets,:{ssr[x;"}";"}}"]} each secrets;
+    / an ipc credential host:port:user:password: the password is everything after the third
+    / colon, since q accepts one that holds colons - not the last segment, which left its
+    / start in the message (#2330). An ODBC string can hold colons too (SERVER=tcp:h:1433),
+    / but its first segment carries an "=", which no ipc host does.
+    if[(3<=sum cred=":") and not "=" in (cred?":")#cred; secrets,:enlist (1+(where cred=":") 2)_cred];
+    hide:distinct secrets where 0<count each secrets;
+    / longest first, so one secret inside another is masked whole
+    hide:hide idesc count each hide;
+    {ssr[x;.qetl.source.ssr_literal[y];"<redacted>"]}/[text;hide]}
+
 / Does a setting carry a secret inline? A key=value pair (an ODBC string)
 / whose key is one of secret_keys and whose value is not {secret}, or an IPC
 / host:port:user:password whose password is not.

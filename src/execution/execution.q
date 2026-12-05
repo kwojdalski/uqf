@@ -502,8 +502,11 @@
     o:.qf.exec.fill_probability_opts[opts];
     orders:0!orders;
     / Orders that existed at as_of. A later order is not censored, it is
-    / not there yet.
-    existing:select from orders where submit_time<=as_of;
+    / not there yet. Compared by index, never `where submit_time<=as_of`: an
+    / orders table carrying its own as_of column (a decision snapshot's time)
+    / shadows the parameter inside a where clause, so each order was compared
+    / with its own as_of instead of the cutoff (#3200).
+    existing:orders where (orders`submit_time)<=as_of;
     .qf.exec.fill_probability_require_consistent[existing;as_of];
     / One row per (order, horizon), order-major.
     n:count existing;

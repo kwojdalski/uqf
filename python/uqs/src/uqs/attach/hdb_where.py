@@ -207,6 +207,18 @@ def refuse_running_writers(
             "its end of day cannot be checked, so nothing is written",
             command,
         )
+    for proc in where.observation.consumers:
+        if proc.proctype == "wdb" and not proc.up:
+            # The attachment's own wdb writes this HDB; down, it cannot say it is
+            # not about to (a restart replays and writes down), and "down" is not
+            # "idle" (AD2-5, #3177).
+            raise policy.HdbWriteRefused(
+                policy.WRITER_UNREACHABLE,
+                f"{proc.procname} does not answer ({proc.error or 'down'}): whether it is "
+                "merging into the HDB cannot be established, so nothing is written",
+                command,
+                accepted,
+            )
     for proc in where.observation.hdb_wdbs():
         if not _same(_dir(proc.probe or {}), where.hdb, where.ssh):
             continue
@@ -249,12 +261,16 @@ def refuse_running_writers(
 def reload_readers(where: AttachedHdb, ipc: Ipc) -> list[dict[str, Any]]:
     """Ask each HDB reader serving the directory to reload; one row per reader
     discovery lists: `ok` whether it reloaded, `outcome` "reloaded", "failed"
-    or "skipped" (serves something else)."""
+    or "skipped" (serves something else). Called after the write: a reader that
+    cannot be asked is a failed row, and every other one is still reloaded (#3177)."""
     if where.observation is None or not where.observation.discovery.up:
         return [reader_row("?", "failed", "the stack does not answer")]
     out = []
     hdb = canonical(where.hdb) if where.ssh is None else Path(where.hdb)
-    for r in readers_of(where.att, where.observation, hdb, ipc):
+    for r in readers_of(where.att, where.observation, hdb, ipc, lenient=True):
+        if r.unanswered:
+            out.append(reader_row(r.procname, "failed", r.detail))
+            continue
         if not r.serves:
             out.append(reader_row(r.procname, "skipped", r.detail))
             continue

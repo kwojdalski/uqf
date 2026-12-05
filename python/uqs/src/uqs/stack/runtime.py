@@ -1,9 +1,8 @@
 """Bootstrapping, the env bridge, and driving lib/torq/torq.sh.
 
 bootstrap() is idempotent and regenerates the overlay config on every call
-from the vendored inputs plus uqf's own additions (never hand-edit
-vendored configuration, and never depend on a previously generated file
-still being correct)."""
+from the vendored inputs plus uqf's own additions (never hand-edit vendored
+configuration, never depend on a previously generated file still being correct)."""
 
 from __future__ import annotations
 
@@ -128,14 +127,15 @@ def bootstrap_publisher(
 
 
 def _seed_data_dir(paths: UqsPaths) -> None:
-    """A first run's data directory: the starter pack's sample HDB and DQE
-    data, and the directories the stack writes into."""
-    if not paths.hdb_dir.is_dir():
-        log.info("Bootstrapping {} (first run) - copying sample hdb/dqe data...", paths.torqdata)
-        paths.torqdata.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(paths.torqapphome / "hdb", paths.hdb_dir)
-        shutil.copytree(paths.torqapphome / "dqe", paths.torqdata / "dqe")
-
+    """A first run's data directory: the sample HDB and DQE, each copied whole then
+    renamed in, so one reset or cut short is seeded again; and the stack's own dirs."""
+    for name, dest in (("hdb", paths.hdb_dir), ("dqe", paths.torqdata / "dqe")):
+        if not dest.is_dir():
+            log.info("Seeding {} with the starter pack's sample {} data...", dest, name)
+            partial = dest.with_name(f".{dest.name}.seeding")
+            shutil.rmtree(partial, ignore_errors=True)
+            shutil.copytree(paths.torqapphome / name, partial)
+            partial.rename(dest)
     for sub in ("logs", "tplogs", "wdbhdb"):
         (paths.torqdata / sub).mkdir(parents=True, exist_ok=True)
 
@@ -195,7 +195,7 @@ def run_torq_sh(
     (stack/generated.py, #2028), so two commands on one stack - `uqs` and the
     frontend, or two tabs - cannot interleave. `lock_wait` is how long to wait
     for another holder: None waits as long as it takes, 0 refuses at once.
-    `before` runs once the lock is held; its non-zero exit is returned, unlaunched.
+    `before` runs in the lock, out of `timeout` (stopping.budgeted); a non-zero exit is returned.
     """
     start_policy.refuse_start(paths, args, base_port, skips)
     args = start_policy.with_publisher_extras(paths, args, base_port)
@@ -203,8 +203,10 @@ def run_torq_sh(
     # and a launcher that is going to be refused must not have had that written for it.
     launcher = torq_launcher(paths)
     with generated.lifecycle_lock(paths, wait=lock_wait):
-        if before is not None and (first := before()).returncode:
-            return first  # `before` failed - restart's stop left one running
+        if before is not None:
+            first, timeout = stopping.budgeted(before, timeout, args)
+            if first.returncode:
+                return first  # `before` failed - restart's stop left one running
         return _bootstrap_and_run(paths, args, launcher, base_port, capture, timeout, selected)
 
 
@@ -246,10 +248,8 @@ def _bootstrap_and_run(
             timeout=timeout,
         )
     except subprocess.TimeoutExpired as exc:
-        # subprocess.run kills the child before re-raising, so there is no
-        # orphan left behind. Reported as a refusal rather than a traceback,
-        # and named as a timeout rather than a failure: torq.sh did not say
-        # no, it did not say anything.
+        # subprocess.run kills the child before re-raising: no orphan. A refusal, not a
+        # traceback, named a timeout, not a failure: torq.sh did not say no, nor anything.
         raise UqsError(
             f"torq.sh {' '.join(args)} did not finish within {timeout:g}s. "
             "It is still bootstrapping, or a process it queries is not "

@@ -164,7 +164,7 @@ def test_no_parameter_reaches_query_text():
     assert browsed == [
         (
             queries.BROWSE,
-            ("fx_markout", ["kind", "sym"], ["eq", "eq"], ["total", hostile], 5000),
+            ("fx_markout", ["kind", "sym"], ["eq", "eq"], ["total", hostile], 5001),
         )
     ]
 
@@ -248,6 +248,23 @@ def test_a_read_cut_at_the_row_cap_says_so():
     body = client(gw, max_rows=5).post("/charts/markout_curve", json={}).json()
     assert body["truncated"] is True
     assert "row cap (5 rows)" in body["notes"][0]
+
+
+def test_a_table_of_exactly_the_row_cap_is_not_called_cut():
+    """The read asked for `max_rows` rows and called any full answer cut, so
+    a table of exactly that many rows was flagged truncated. One row past the
+    cap is asked for, as /query asks (#2220, #3185)."""
+    frame = markout_fixture()
+    gw = TableGateway({"fx_markout": frame})
+    body = client(gw, max_rows=frame.height).post("/charts/markout_curve", json={}).json()
+    assert body["truncated"] is False, body["notes"]
+    assert gw.routed[-1][1][4] == frame.height + 1, "one row past the cap"
+
+
+def test_a_policy_cap_below_the_row_cap_is_still_called_cut():
+    gw = TableGateway({"fx_markout": markout_fixture()})
+    gw.policy_maxrows = 4
+    assert client(gw).post("/charts/markout_curve", json={}).json()["truncated"] is True
 
 
 # --------------------------------------------------------- backfill coverage

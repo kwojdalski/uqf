@@ -9,7 +9,7 @@ import polars as pl
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 
-from uqf_frontend import catalog, ops, queries
+from uqf_frontend import ops, queries
 from uqf_frontend.config import Settings
 from uqf_frontend.errors import CoverageIncomplete
 from uqf_frontend.gateway import TIERS, Gateway
@@ -92,8 +92,8 @@ def _coverage(
     requested = None
     missing: list[dict[str, Any]] = []
     if range_from is not None and range_to is not None:
-        start = queries.coerce(range_from, catalog.QType.TIMESTAMP, "range_from", as_list=False)
-        end = queries.coerce(range_to, catalog.QType.TIMESTAMP, "range_to", as_list=False)
+        start = queries.bound("range_from", range_from)
+        end = queries.bound("range_to", range_to)
         requested = _wire(pl.DataFrame({"range_from": start, "range_to": end}))[0]
         if not (end > start).item():
             from uqf_frontend.errors import ValidationFailed

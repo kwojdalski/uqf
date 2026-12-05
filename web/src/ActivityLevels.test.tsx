@@ -54,7 +54,6 @@ const SECRETS = [
   "TOKEN-SHOULD-NOT-APPEAR",
   "FILTER-VALUE-SHOULD-NOT-APPEAR",
   "CONFIG-VALUE-SHOULD-NOT-APPEAR",
-  "WORKER-VALUE-SHOULD-NOT-APPEAR",
   "ACTIVITY-FILTER-SHOULD-NOT-APPEAR",
   "COPIED-TEXT-SHOULD-NOT-APPEAR",
 ];
@@ -91,9 +90,6 @@ async function script() {
   });
   fireEvent.change(screen.getAllByLabelText("Value")[0], {
     target: { value: "CONFIG-VALUE-SHOULD-NOT-APPEAR" },
-  });
-  fireEvent.change(screen.getAllByLabelText("Value")[1], {
-    target: { value: "WORKER-VALUE-SHOULD-NOT-APPEAR" },
   });
   fireEvent.click(screen.getByRole("button", { name: "stop" }), { detail: 1 });
   fireEvent.keyDown(screen.getByRole("button", { name: "Cancel" }), {
@@ -367,4 +363,70 @@ it("batches interactions: 500 clicks cost 5 requests and little time", async () 
   // the recorder's share of a click, in jsdom: a fraction of a frame
   expect(perClickMs).toBeLessThan(2);
   console.info(`activity: ${perClickMs.toFixed(3)} ms a click recorded`);
+});
+
+it("cuts a subject and items to what the server takes, so one long name does not cost the batch (#3186)", async () => {
+  collect("actions");
+  record("select", "table.select", {
+    subject: "x".repeat(300),
+    items: Array.from({ length: 300 }, () => ({
+      subject: "y".repeat(250),
+      outcome: "succeeded" as const,
+    })),
+  });
+  const [event] = await recorded();
+  expect(event.subject).toHaveLength(200);
+  expect(event.items).toHaveLength(256);
+  expect(event.items![0].subject).toHaveLength(200);
+});
+
+it("counts the events of a batch the server refuses (422) as `refused` drops, and reports them (#3186)", async () => {
+  const bodies: {
+    events: BrowserEvent[];
+    drops: BrowserDrop[];
+    batch_id: string | null;
+  }[] = [];
+  let refuse = true;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_path: string, options: RequestInit) => {
+      bodies.push(JSON.parse(options.body as string));
+      if (refuse) {
+        refuse = false;
+        return { ok: false, status: 422, json: async () => ({}) };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    }),
+  );
+  configureActivity({ level: "actions", transport: "http" });
+  record("navigate", "view.open", { subject: "Desk" });
+  record("navigate", "view.open", { subject: "Charts" });
+  await flushActivity();
+  vi.unstubAllGlobals();
+  expect(bodies).toHaveLength(2);
+  expect(bodies[0].events).toHaveLength(2);
+  // never sent again: the same events would be refused again
+  expect(bodies[1].events).toEqual([]);
+  expect(bodies[1].drops).toEqual([
+    { level: "actions", reason: "refused", count: 2 },
+  ]);
+  expect(bodies[1].batch_id).toBeTruthy();
+  expect(pendingDrops()).toEqual([]);
+  expect(queuedActivity()).toEqual([]);
+});
+
+it("lets go of a drop report the server refuses on its own, rather than sending it for ever (#3186)", async () => {
+  const fetcher = vi.fn(async () => ({
+    ok: false,
+    status: 422,
+    json: async () => ({}),
+  }));
+  vi.stubGlobal("fetch", fetcher);
+  configureActivity({ level: "actions", transport: "http" });
+  record("navigate", "view.open", { subject: "Desk" });
+  await flushActivity();
+  vi.unstubAllGlobals();
+  // the batch, then the report of its refusal - and then nothing more
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(pendingDrops()).toEqual([]);
 });

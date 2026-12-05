@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import subprocess
 
 import polars as pl
 import pytest
@@ -13,6 +14,7 @@ from uqf_frontend.app import create_app
 from uqf_frontend.config import Settings
 from uqf_frontend.fleet import FakeFleet, ProcessResult
 from uqf_frontend.gateway import FakeGateway
+from uqs.interpreter import q_interpreter
 
 
 def client_with(gw=None, fleet=None) -> TestClient:
@@ -168,19 +170,20 @@ def _stamped(column: str) -> pl.DataFrame:
 
 
 @pytest.mark.parametrize(
-    ("merge", "column"),
-    [(ops.merge_usage, "time"), (ops.merge_process_clients, "lastp")],
+    ("merge", "column", "newest_first"),
+    [(ops.merge_usage, "time", True), (ops.merge_process_clients, "lastp", False)],
 )
-def test_a_merged_fleet_row_is_wired_as_every_other_q_row(merge, column):
+def test_a_merged_fleet_row_is_wired_as_every_other_q_row(merge, column, newest_first):
     """/ops/usage and /ops/clients send a timestamp as UTC text to the
     nanosecond and an infinity as "inf", as _rows does (#2470) - not a
     naive datetime cut to the microsecond, or null."""
     rows, _ = merge([ProcessResult(process="rdb1", ok=True, value=_stamped(column))])
+    step = 1 if newest_first else -1
     assert [r[column] for r in rows] == [
         "2026-11-09T10:00:00.123456999Z",
         "2026-11-09T10:00:00.123456789Z",
-    ]
-    assert [r["lat"] for r in rows] == ["inf", 1.5]
+    ][::step]
+    assert [r["lat"] for r in rows] == ["inf", 1.5][::step]
 
 
 def test_merge_usage_tolerates_a_row_without_a_timestamp():
@@ -219,9 +222,10 @@ def test_a_client_row_is_tagged_with_the_process_it_connected_to():
     assert unreachable == []
 
 
-def test_busiest_clients_sort_first():
-    """A recorder that has stopped sending is the most interesting row, and a
-    client that has never sent anything the least.
+def test_the_stalest_client_sorts_first_so_the_limit_cannot_cut_it():
+    """A recorder that has stopped sending is the row this view is opened for.
+    Sorted newest first it was the LAST row, the one the route's limit cuts
+    (#3185).
     """
     rows, _ = ops.merge_process_clients(
         [
@@ -233,7 +237,62 @@ def test_busiest_clients_sort_first():
             ),
         ]
     )
-    assert [r["u"] for r in rows] == ["busy", "quiet"]
+    assert [r["u"] for r in rows] == ["quiet", "busy"]
+
+
+def test_a_stalled_recorder_survives_the_limit():
+    rows = [{"u": f"c{i}", "lastp": dt.datetime(2026, 9, 16, 9 + i)} for i in range(6)]
+    c = TestClient(
+        create_app(
+            gateway=FakeGateway(), settings=Settings(max_rows=10), fleet=FakeFleet({"stp1": rows})
+        )
+    )
+    assert [r["u"] for r in c.get("/ops/clients", params={"limit": 2}).json()["rows"]] == [
+        "c0",
+        "c1",
+    ]
+
+
+def _q_answers(tmp_path, setup: str, program: str) -> str:
+    """What *program* prints after *setup* on a real q, in a fresh process
+    that opens no port."""
+    script = tmp_path / "p.q"
+    script.write_text(f"{setup}\n-1 .Q.s1 {program};\nexit 0\n")
+    return subprocess.run(
+        [str(q_interpreter()), str(script), "-q"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        stdin=subprocess.DEVNULL,
+    ).stdout.strip()
+
+
+@pytest.mark.skipif(q_interpreter() is None, reason="no q interpreter")
+def test_process_clients_reads_the_table_when_the_namespace_exists(tmp_path):
+    """The guard was `clients in key `.`, which lists the root namespace's
+    names, never `.clients`: the view was always empty (#3185)."""
+    out = _q_answers(tmp_path, ".clients.clients:([] w:1 2i; u:`a`b)", ops.PROCESS_CLIENTS)
+    assert out == "+(,`u)!,`a`b", out
+
+
+@pytest.mark.skipif(q_interpreter() is None, reason="no q interpreter")
+def test_process_clients_is_empty_without_trackclients(tmp_path):
+    assert _q_answers(tmp_path, "", ops.PROCESS_CLIENTS) == "()"
+
+
+@pytest.mark.skipif(q_interpreter() is None, reason="no q interpreter")
+def test_gateway_clients_are_the_open_handles_only(tmp_path):
+    """TorQ inserts a `.gw.clients` row per connection and deletes none: the
+    view listed every past connection (#3185). A script opens no handle, so
+    `W` stands in for `.z.W` with handle 5 open: 5's latest owner is listed,
+    its earlier one and closed handle 7 are not."""
+    setup = (
+        ".gw.clients:([] time:3#.z.p; clienth:5 5 7i; user:`old`now`gone; "
+        "ip:3#0i; host:3#`h); W:(enlist 5i)!enlist 0"
+    )
+    assert ".z.W" in ops.CLIENTS
+    out = _q_answers(tmp_path, setup, "exec user from " + ops.CLIENTS.replace(".z.W", "W"))
+    assert out == ",`now", out
 
 
 def test_an_unreachable_process_is_named_not_silently_dropped():

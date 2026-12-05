@@ -587,7 +587,8 @@
 / file that will not parse - a disk that filled, a hand edit - is replaced
 / by `<path>.bak`, with a warning, losing at most the last write. Safe only for
 / a file whose writes only add: a lost write that WITHDREW a claim would come
-/ back as true, so the coverage ledger uses durable_get_exact (#3150).
+/ back as true, so the coverage ledger uses durable_get_exact (#3150) - and a
+/ write-once store too, whose next write would make the lost one permanent.
 / @param path the file, as a string
 / @return the value
 / @throws error when neither the file nor its .bak can be read
@@ -595,7 +596,8 @@
 .qetl.job.bounded.state.durable_get:{[path] .qetl.job.bounded.state.durable_read["durable_get";path;{get hsym `$x}]}
 
 / Read a file durable_set wrote - its newest generation only, never the .bak,
-/ which may hold a claim withdrawn since (#3150). Refusing stops readers until
+/ which may hold a claim withdrawn since (#3150), or lack a record written
+/ since that the next write would then lose for good (#3196). Refusing stops readers until
 / an operator restores the file: the price of never reporting it as covered.
 / @param who the caller, prefixed to the refusal
 / @param path the file, as a string
@@ -605,7 +607,7 @@
 .qetl.job.bounded.state.durable_get_exact:{[who;path]
     r:@[{(1b;get hsym `$x)};path;{(0b;x)}];
     if[first r; :last r];
-    'who,": unreadable, and its .bak is not used as it may hold a withdrawn claim - restore ",path," (",(last r),")"}
+    'who,": unreadable, and its .bak is not used as it may lack a later write or hold a withdrawn claim - restore ",path," (",(last r),")"}
 
 / durable_get for any format: `reader[path]` reads one generation, and throws
 / when it cannot (a default would hide the crash this exists to survive).

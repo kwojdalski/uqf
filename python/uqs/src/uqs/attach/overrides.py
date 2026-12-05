@@ -183,6 +183,9 @@ POLICY: dict[str, Policy] = {
     ),
     "NO_TICKERPLANT": Policy(False, "there is nothing to publish to"),
     "AMBIGUOUS_TICKERPLANT": Policy(False, "name the tickerplant with --tickerplant"),
+    "TICKERPLANT_UNADDRESSABLE": Policy(
+        False, "a tickerplant discovery lists with no port cannot be asked or published to"
+    ),
     "NO_CONSUMER": Policy(False, "nothing would receive and persist the table"),
     "UNKNOWN_CONSUMER": Policy(False, "the named consumer does not exist"),
     "SORT_DECLARATION": Policy(False, "the declared sort rule is one TorQ cannot apply"),

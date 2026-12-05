@@ -163,3 +163,13 @@
     .qunit.assertEquals[.qetl.kafka.diag.kind_of[30;"Broker: not authorized"];.qetl.kafka.diag.kind_of[30i;"Broker: not authorized"];"a long code reads as its int"];
     .qunit.assertEquals[.qetl.kafka.diag.kind_of[-187;"1/1 brokers down"];.qetl.kafka.diag.kind_of[-187i;"1/1 brokers down"];"including a negative one"];
     .qunit.assertEquals[.qetl.kafka.diag.kind_of[30;"Broker: not authorized"];`group_auth;"the reference value"]};
+
+/ #3196: a topic was "named" by any substring, so fx.quotes was blamed for
+/ fx.quotes.dlq's authorisation failure - and fx.quotes delivering then
+/ cleared a failure that was not its own.
+.qt.qetl.kafka.diag.test_a_consume_failure_is_pinned_on_the_whole_topic_name:{[t]
+    `.qetl.kafka.diag.context set `bootstrap`group`topics!(enlist "localhost:9092";"uqf-example-g1";`fx.quotes`fx.quotes.dlq);
+    .qetl.kafka.diag.report[`TOPIC_AUTHORIZATION_FAILED;"Subscribed topic not available: fx.quotes.dlq: Broker: Topic authorization failed"];
+    .qunit.assertEquals[exec subject from .qetl.kafka.diag.causes;enlist `fx.quotes.dlq;"the topic the text names, not one inside it"];
+    .qetl.kafka.diag.clear_delivered enlist `fx.quotes;
+    .qunit.assertEquals[count .qetl.kafka.diag.causes;1;"so another topic's delivery does not clear it"]};

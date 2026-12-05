@@ -228,3 +228,13 @@
 .qt.qetl.source.transport.test_a_transport_without_accepts_takes_any_credential:{[t]
     .qunit.assertEquals[.qetl.source.require_form[`demo_deals;"/a/path"];"/a/path";"ipc declares no accepts: the check is optional per transport"];
     .qunit.assertEquals[key .qetl.source.transport_accepts;enlist `odbc;"only odbc declares one"]};
+
+/ #3196: a driver's login error quoted the connection string, and connect
+/ threw it as it came - the password with it. It is redacted as the live
+/ check redacts.
+.qt.qetl.source.transport.test_a_connect_error_is_thrown_with_its_secrets_masked:{[t]
+    setenv[`$.qetl.source.credential_var `demo_deals;"DRIVER=x;Auth_AccessToken=fake_t0ken"];
+    r:.qt.qetl.source.transport.with_field[`ipc;`open;{[cred] '"login failed for ",cred};{@[.qetl.job.bounded.connect;`demo_deals_backfill;{x}]}];
+    setenv[`$.qetl.source.credential_var `demo_deals;""];
+    .qunit.assertTrue[r like "login failed for DRIVER=x;Auth_AccessToken=<redacted> - connect: demo_deals unreachable*";"the error keeps its text"];
+    .qunit.assertFalse[r like "*fake_t0ken*";"but not the secret"]};

@@ -605,13 +605,32 @@ def test_an_older_releases_bare_process_list_is_refused_with_the_redeploy():
 
     remote = control.Remote("t", "h", "/srv/t")
     new = json.dumps({"processes": [{"process": "rdb1", "proctype": "rdb", "port": 6052}]})
-    assert tunnel._parse_rows(remote, new) == [{"process": "rdb1", "proctype": "rdb", "port": 6052}]
+    assert tunnel._parse_rows(remote, new) == [
+        {"process": "rdb1", "proctype": "rdb", "port": 6052, "start_with_all": True}
+    ]
     old = json.dumps([{"procname": "rdb1", "port": "6052"}])
     with pytest.raises(UqsError, match=r"target t: .*before #1882 \(`procname`, not `process`\)"):
         tunnel._parse_rows(remote, old)
     keyed = json.dumps({"processes": [{"procname": "rdb1", "port": 6052}]})
     with pytest.raises(UqsError, match="did not list its processes as JSON"):
         tunnel._parse_rows(remote, keyed)
+
+
+def test_a_targets_process_list_carries_its_startwithall():
+    """A target's fleet health counted a process its release does not start
+    as down unexpectedly, because the row lost `start_with_all` (#3185)."""
+    from uqs.deploy import control, tunnel
+
+    remote = control.Remote("t", "h", "/srv/t")
+    doc = json.dumps(
+        {
+            "processes": [
+                {"process": "rdb1", "proctype": "rdb", "port": 6052, "start_with_all": True},
+                {"process": "tap1", "proctype": "tap", "port": 6060, "start_with_all": False},
+            ]
+        }
+    )
+    assert [r["start_with_all"] for r in tunnel._parse_rows(remote, doc)] == [True, False]
 
 
 def test_status_json_says_all_its_interpreter_line_says(monkeypatch):

@@ -19,7 +19,9 @@
     transport:(.qetl.source.def source)`transport;
     .qetl.log.ch.dbg[`ipc;"connecting to the source";`worker`source`transport!(worker;source;transport)];
     opener:(.qetl.source.transport_def transport)`open;
-    @[opener;cred;{[source;e] '.qetl.job.bounded.connect_error[source;e]}[source]]}
+    / redacted as the live check redacts: a driver's login error often quotes
+    / the connection string it was given, secret and all
+    @[opener;cred;{[source;cred;e] '.qetl.job.bounded.connect_error[source;.qetl.source.redact[e;cred]]}[source;cred]]}
 
 / The error connect throws when it cannot reach a source.
 / .

@@ -11,7 +11,8 @@ block, which defines nothing - so over a creator that attached with
 So this is the one place that answers the question, from evidence the
 attachment has rather than from its label:
 
-  * a table it CREATED: a done `schema_block` of its own covers it;
+  * a table it CREATED: a done `schema_block` of its own covers it - and, when
+    the schema file could be read, that block is still in it (#3177);
   * a table it SHARES: its `+uses` block records it AND a block in the schema
     file the tickerplant reads defines it - the creator's (`block_text.defined_by`).
     The creator's `.uqfattach.owned` record is no evidence: it says `persisted`
@@ -64,6 +65,9 @@ class Evidence:
     owners: dict[str, str] = field(default_factory=dict)
     #: the schema file the tickerplant reads at start; None when it was not read
     text: str | None = None
+    #: the blocks are ones apply recorded writing, so `text` must hold them; a
+    #: plan's are blocks apply would write, not in the file yet
+    applied: bool = False
 
 
 @dataclass(frozen=True)
@@ -91,9 +95,16 @@ def _judge(att: Attachment, ev: Evidence, spec: TableSpec) -> tuple[bool, str]:
     table, kind = spec.name, ev.ownership.get(spec.name, "")
     unread = f"{table}: the schema file was not read here"
     if kind == CREATED:
-        if table in ev.blocks:
-            return True, ""
-        return False, f"{table}: no block of {att.name}'s defines it"
+        if table not in ev.blocks:
+            return False, f"{table}: no block of {att.name}'s defines it"
+        if ev.applied and ev.text is not None and block_text.defined_by(ev.text, table) != att.name:
+            # Recorded is not there: the file was restored, edited or replaced since
+            # apply, and a restart reads the file, not the manifest (#3177).
+            return False, (
+                f"{table}: {att.name}'s block that defines it is no longer in the schema "
+                "file the tickerplant reads at start"
+            )
+        return True, ""
     if kind == EXISTING:
         if att.persist not in DURABLE:
             return False, f"{table}: {att.name} is runtime-only"
@@ -160,7 +171,7 @@ def from_manifest(att: Attachment, m: Manifest, text: str | None) -> list[Verdic
             blocks |= set(op.table.split(","))
         elif op.op == "schema_uses":
             uses |= set(op.table.split(","))
-    ev = Evidence(ownership, frozenset(blocks), frozenset(uses), owners, text)
+    ev = Evidence(ownership, frozenset(blocks), frozenset(uses), owners, text, applied=True)
     return restart_restores(att, ev)
 
 

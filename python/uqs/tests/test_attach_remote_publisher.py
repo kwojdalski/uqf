@@ -70,6 +70,23 @@ def test_a_loopback_name_is_refused_for_a_remote_stack(bundle):
     assert [f.code for f in found] == ["ADVERTISED_LOOPBACK"]
 
 
+@pytest.mark.parametrize(
+    "name", ["localhost.localdomain", "ip6-localhost", "0.0.0.0", "::ffff:127.0.0.1", "LOCALHOST"]
+)
+def test_every_loopback_spelling_is_refused_for_a_remote_stack(bundle, name):
+    """#3177: only localhost, 127.x and ::1 were caught."""
+    found = preflight.advertised(_remote(bundle, name), _observed("10.0.0.5"), HERE)
+    assert [f.code for f in found] == ["ADVERTISED_LOOPBACK"]
+
+
+def test_a_name_the_stack_resolves_to_its_own_loopback_is_refused(bundle):
+    """#3177: a hosts file on the stack's machine mapping the name to 127.0.1.1
+    sends discovery back to itself, as a loopback name would."""
+    found = preflight.advertised(_remote(bundle, "laptop.corp"), _observed("127.0.1.1"), HERE)
+    assert [f.code for f in found] == ["ADVERTISED_LOOPBACK"]
+    assert "resolves to 127.0.1.1 there" in found[0].message
+
+
 def test_a_name_the_stack_cannot_resolve_is_refused(bundle):
     found = preflight.advertised(_remote(bundle, "laptop.local"), _observed(""), HERE)
     assert [f.code for f in found] == ["ADVERTISED_UNRESOLVABLE"]

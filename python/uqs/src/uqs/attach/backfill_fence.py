@@ -15,6 +15,17 @@ from typing import Any
 from uqs.attach import writer_calendar, writer_clock
 from uqs.attach.backfill_policy import blocker
 from uqs.attach.findings import Finding
+from uqs.paths import UqsError
+
+
+def _reading(text: Any) -> datetime | None:
+    """A writer's clock reading, or None when it sent none or one that is not a
+    moment (`0W`, the string of an infinite `0Wp`): a clock nobody typed is
+    unknown, never a usage error about typing a bound (#3177)."""
+    try:
+        return writer_clock.moment(text) if isinstance(text, str) else None
+    except UqsError:
+        return None
 
 
 def fence(
@@ -49,19 +60,28 @@ def fence(
             )
         )
     active = min(held) if held and not unreadable else None
-    now, roll = (
-        writer_clock.moment(state.get("now", "")),
-        writer_clock.moment(state.get("next_roll", "")),
-    )
+    now, roll = _reading(state.get("now", "")), _reading(state.get("next_roll", ""))
     cal = writer_calendar.of(state)
-    if cal is None or cal.data_adj_ns:
+    if cal is None:
         blockers.append(
             blocker(
                 "native-calendar",
                 who,
-                f"{who} stamps `time` in a data zone other than UTC "
-                f"({cal.describe if cal else 'unreadable calendar'}): a backfill stamps no zone, "
-                "so its rows would sit hours away from the live rows of the same table",
+                f"{who} reports a calendar that cannot be read (rolltimeoffset "
+                f"{state.get('rolltimeoffset')!r}, rolltz_adj {state.get('rolltz_adj')!r}, "
+                f"datatz_adj {state.get('datatz_adj')!r}): whether it stamps `time` in UTC, "
+                "as a backfill does, cannot be established",
+                datatz_adj=state.get("datatz_adj"),
+            )
+        )
+    elif cal.data_adj_ns:
+        blockers.append(
+            blocker(
+                "native-calendar",
+                who,
+                f"{who} stamps `time` in a data zone other than UTC ({cal.describe}): a "
+                "backfill stamps no zone, so its rows would sit hours away from the live rows "
+                "of the same table",
                 datatz_adj=state.get("datatz_adj"),
             )
         )
