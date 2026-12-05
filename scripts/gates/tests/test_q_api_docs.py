@@ -154,6 +154,24 @@ def test_regeneration_removes_only_its_own_obsolete_pages(tmp_path):
     assert (tmp_path / "src" / "pricing" / "cross.md").is_file(), "nothing changed on refusal"
 
 
+def test_an_output_directory_s_other_files_are_refused_not_deleted(tmp_path):
+    """`--out DIR` deleted every file there that was not Markdown (#3187, GATES-13)."""
+    pages = q_api_docs.render(q_api_docs.modules_from(TWO_CROSSES, SOURCES))
+    (tmp_path / "keep.csv").write_text("a,b\n")
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "logo.png").write_bytes(b"png")
+    with pytest.raises(GenerationError, match="did not write: assets/logo.png, keep.csv"):
+        q_api_docs.sync(pages, tmp_path)
+    assert (tmp_path / "keep.csv").is_file() and (tmp_path / "assets" / "logo.png").is_file()
+    assert not (tmp_path / "index.md").exists(), "nothing written on refusal"
+
+    clean = tmp_path / "clean"
+    q_api_docs.sync(pages, clean)
+    (clean / "index_files").mkdir()
+    (clean / "index_files" / "x.js").write_text("left by a render")
+    assert q_api_docs.sync(pages, clean) == (0, 1), "a render's _files/ beside a page goes"
+
+
 def test_the_output_directory_is_not_committed():
     out = q_api_docs.OUT.relative_to(REPO) / "index.md"
     result = subprocess.run(["git", "check-ignore", "-q", str(out)], cwd=REPO, check=False)

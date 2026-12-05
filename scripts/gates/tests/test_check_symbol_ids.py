@@ -140,3 +140,18 @@ def _load_check():
     sys.modules["gates_check_ids"] = module
     spec.loader.exec_module(module)
     return module
+
+
+def test_the_short_symbol_cast_and_a_keyed_table_s_key_are_read():
+    """`` `$() `` is an empty symbol column too, and a keyed table's key columns
+    sit inside its brackets; neither was read (#3187, GATES-14)."""
+    text = (
+        ".qetl.plant.alpha:([] time:`timestamp$(); fill_id:`$())\n"
+        ".qetl.plant.beta:([order_id:`symbol$()] px:`float$(); request_id:`g#`symbol$())\n"
+        "/ .qetl.plant.gamma:([] fill_id:`$())\n"
+    )
+    assert gate.symbol_ids(text) == [
+        ("alpha", 1, "fill_id"),
+        ("beta", 2, "order_id"),
+        ("beta", 2, "request_id"),
+    ]

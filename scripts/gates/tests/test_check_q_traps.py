@@ -752,3 +752,18 @@ def test_unparseable_python_is_not_this_rule_s_problem():
     # ruff already reports a syntax error; this rule returning findings for
     # one would be noise attached to the wrong tool.
     assert _py_rule("def (\n") == []
+
+
+def test_a_path_with_a_space_and_a_deleted_tracked_file_are_handled(tmp_path, monkeypatch):
+    """`ls-files` split on whitespace made two paths of `a b.q`, and a tracked
+    file deleted in the working tree was read and crashed the hook (#3187, GATES-18)."""
+    for name in [n for n in os.environ if n.startswith("GIT_")]:
+        monkeypatch.delenv(name)
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    for name in ("a b.q", "gone.q", "kept.py"):
+        (tmp_path / name).write_text("x:1\n")
+    subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True)
+    (tmp_path / "gone.q").unlink()
+    (tmp_path / "new one.q").write_text("y:2\n")
+    assert sorted(p.name for p in cqt._tracked_q_files(tmp_path)) == ["a b.q", "new one.q"]
+    assert [p.name for p in cqt._python_files(tmp_path)] == ["kept.py"]

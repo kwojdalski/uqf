@@ -78,3 +78,18 @@ def test_no_labels_at_all_is_an_error(tmp_path):
 
 def test_no_sources_is_an_error(tmp_path):
     assert "no .d2 sources" in cdp.problems(tmp_path, PORTS)[0]
+
+
+def test_the_verdict_does_not_depend_on_the_shell_s_runtime(monkeypatch):
+    """UQS_RUNTIME=torq composed the stack without this tree's pipelines, so
+    the same diagram passed in one shell and failed in another (#3187, GATES-11)."""
+    for name in cdp.STACK_ENV:
+        monkeypatch.delenv(name, raising=False)
+    default = cdp.authoritative_ports(cdp.REPO)
+    monkeypatch.setenv("UQS_RUNTIME", "torq")
+    assert cdp.authoritative_ports(cdp.REPO) == default
+    assert cdp.run(cdp.REPO) == 0
+    import os
+
+    runtime_var = cdp.STACK_ENV[0]  # by reference: a literal read here is one env-reference counts
+    assert os.environ[runtime_var] == "torq", "the caller's environment is left as it was"

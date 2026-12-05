@@ -6,10 +6,17 @@ or loads it by a literal path - read without running anything. Two callers:
 scripts/gates/policy/module_deps.py (the library's module edges) and
 scripts/dev/q_test_impact.py (which q tests a change reaches).
 
-WHICH BINARY. `$UQF_QLINTER` if set, else `qlinter` on PATH. Not `$QLINTER`:
-that one is the q-traps hook's, which refuses any release but the one pinned
-in .qlinter-version, while the graph needs the release that added it - until
-the pin moves past it, the two can be different binaries.
+WHICH BINARY. `$QLINTER` if set, else `qlinter` on PATH - the same lookup as
+the q-traps hook, so the gates that lint and the gates that draw the graph ask
+one binary. It once read its own `$UQF_QLINTER`, from when the graph needed a
+newer release than the pin; the pin has long passed it, and two variables let
+a commit's hooks lint with one q-lint and draw edges with another (#3188).
+
+WHICH RELEASE. A gate passes `root`, and is then refused unless the binary is
+the release `.qlinter-version` pins under it: a build whose graph draws other
+edges (or none) would otherwise turn module-deps and core-cycles green over a
+tree that breaks them (#3188). q_test_impact.py, which picks tests rather than
+gating, passes no root.
 
 NO SILENT FALL-BACK. A binary without the subcommand raises GraphUnavailable,
 naming the binary and the q-lint it needs. 0.14.14 reads `analyze` as a path
@@ -26,13 +33,19 @@ import shutil
 import subprocess
 from pathlib import Path
 
+#: This checkout: scripts/gates/<this file>.
+REPO = Path(__file__).resolve().parents[2]
+
 #: Where the graph's binary is named, ahead of PATH.
-ENV = "UQF_QLINTER"
+ENV = "QLINTER"
+
+#: The one place the qlinter release is pinned, under the root (q_traps.py reads it too).
+VERSION_FILE = Path(".qlinter-version")
 
 #: What a binary has to be to draw the graph - said in every refusal.
 NEEDED = (
-    "q-lint v0.14.15 or later, the release with `qlinter analyze graph` - the pin in "
-    f".qlinter-version (install it, or point ${ENV} at a build of it)"
+    "the q-lint release pinned in .qlinter-version, which has `qlinter analyze graph` "
+    f"(v0.14.15 or later; install it, or point ${ENV} at a build of it)"
 )
 
 
@@ -41,7 +54,7 @@ class GraphUnavailable(RuntimeError):
 
 
 def binary() -> str:
-    """The qlinter to ask: `$UQF_QLINTER`, else the one on PATH."""
+    """The qlinter to ask: `$QLINTER`, else the one on PATH."""
     explicit = os.environ.get(ENV)
     if explicit:
         if not Path(explicit).is_file():
@@ -70,11 +83,37 @@ def available(qlinter: str | None = None) -> bool:
     return result.returncode == 0 and "--direction" in result.stdout
 
 
-def require(qlinter: str | None = None) -> str:
-    """The binary, or GraphUnavailable saying which q-lint is needed."""
+def installed_version(qlinter: str) -> str:
+    """`v<release>` from `qlinter --version`, or "unknown" when it does not say."""
+    try:
+        out = subprocess.run([qlinter, "--version"], capture_output=True, text=True, timeout=60)
+    except OSError:
+        return "unknown"
+    words = out.stdout.split()
+    return f"v{words[-1]}" if out.returncode == 0 and words else "unknown"
+
+
+def require(qlinter: str | None = None, *, root: Path | None = None) -> str:
+    """The binary, or GraphUnavailable saying which q-lint is needed.
+
+    With `root`, the binary must also be the release `root/.qlinter-version`
+    pins - this checkout's pin when that tree has none (a test's crafted tree).
+    """
     qlinter = qlinter or binary()
     if not available(qlinter):
         raise GraphUnavailable(f"{qlinter} has no `qlinter analyze graph`. Needed: {NEEDED}")
+    if root is not None:
+        pin = root / VERSION_FILE
+        if not pin.is_file():
+            pin = REPO / VERSION_FILE
+        pinned = pin.read_text(encoding="utf-8").strip()
+        installed = installed_version(qlinter)
+        if installed != pinned:
+            raise GraphUnavailable(
+                f"{qlinter} is qlinter {installed}, but {VERSION_FILE} pins {pinned}: another "
+                "release draws other edges, so this gate would judge a different graph. "
+                f"Install the pin, or point ${ENV} at a build of it."
+            )
     return qlinter
 
 
@@ -86,13 +125,15 @@ def graph(
     detail: bool = False,
     symbols: bool = False,
     qlinter: str | None = None,
+    root: Path | None = None,
 ) -> dict:
     """`qlinter analyze graph` over `paths`, run in `cwd`, as parsed JSON.
 
     Paths in the result are relative to `cwd`. Raises GraphUnavailable when
-    the binary cannot draw the graph, and RuntimeError when it fails on input.
+    the binary cannot draw the graph (or, given `root`, is not the release pinned
+    there), and RuntimeError when it fails on input.
     """
-    qlinter = require(qlinter)
+    qlinter = require(qlinter, root=root)
     cmd = [qlinter, "analyze", "graph", "--direction", direction]
     if detail:
         cmd.append("--detail")

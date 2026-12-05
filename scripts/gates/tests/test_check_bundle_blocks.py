@@ -183,3 +183,67 @@ def test_check_py_runs_it_over_the_root_s_index(tmp_path, capsys):
     )
     assert r.returncode == 1
     assert "/ BEGIN bundle pb" in r.stderr
+
+
+# ---------------------------------------- derived files and an unreadable ledger
+
+
+def _commit(root: Path, files: dict[str, str]) -> None:
+    for rel, text in files.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text)
+    subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
+    subprocess.run(
+        ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"],
+        check=True,
+    )
+
+
+SORT = "scripts/torqconfig/sort.csv"
+
+
+def test_a_derived_file_regenerated_with_a_bundles_table_is_refused(tmp_path, capsys):
+    """prepare regenerates plant_schema.json and sort.csv with the bundle's tables
+    in them; neither is a bundle file nor carries a marker (#3188, GH2-15)."""
+    root = _repo(tmp_path)
+    _commit(root, {SORT: "tabname,att,column,sort\ntrade,p,sym,1\n"})
+    ledger = {"fx": {"files": {}, "tables": ["fxq"]}}
+    (root / gate.LEDGER).write_text(json.dumps(ledger) + "\n")
+    (root / SORT).write_text("tabname,att,column,sort\ntrade,p,sym,1\nfxq,p,sym,1\n")
+    subprocess.run(["git", "-C", str(root), "add", SORT], check=True)
+    assert gate.run(root) == 1
+    assert f"{SORT}:3 (bundle fx's table fxq)" in capsys.readouterr().err
+
+
+def test_a_table_defined_only_in_the_working_tree_block_counts(tmp_path, capsys):
+    """An install stopped part-way has written the block, not yet the entry's tables."""
+    root = _repo(tmp_path)
+    _commit(root, {SORT: "tabname,att,column,sort\n"})
+    _install(root, "pb")
+    (root / gate.LEDGER).write_text(json.dumps({"pb": {"files": {}, "pending": True}}) + "\n")
+    (root / SORT).write_text("tabname,att,column,sort\npbt,p,sym,1\n")
+    subprocess.run(["git", "-C", str(root), "add", SORT], check=True)
+    assert gate.run(root) == 1
+    assert f"{SORT}:2 (bundle pb's table pbt)" in capsys.readouterr().err
+
+
+def test_a_derived_file_without_a_bundle_table_still_commits(tmp_path):
+    root = _repo(tmp_path)
+    _commit(root, {SORT: "tabname,att,column,sort\n"})
+    (root / gate.LEDGER).write_text(json.dumps({"fx": {"files": {}, "tables": ["fxq"]}}) + "\n")
+    (root / SORT).write_text("tabname,att,column,sort\nfxquote,p,sym,1\n")
+    subprocess.run(["git", "-C", str(root), "add", SORT], check=True)
+    assert gate.run(root) == 0
+
+
+def test_an_unreadable_ledger_is_refused_not_read_as_empty(tmp_path):
+    """Read as {}, it owned nothing and every bundle file passed (#3187, GATES-6)."""
+    root = _repo(tmp_path)
+    _install_files(root, "pb")
+    (root / gate.LEDGER).write_text('{"pb": {"files": {"src/etl/sources/pb.q": "0"}}')
+    subprocess.run(["git", "-C", str(root), "add", "src/etl/sources/pb.q"], check=True)
+    with pytest.raises(SystemExit, match="installed_bundles.json cannot be read"):
+        gate.run(root)
+    (root / gate.LEDGER).write_text("[1, 2]\n")
+    with pytest.raises(SystemExit, match="is not a"):
+        gate.run(root)

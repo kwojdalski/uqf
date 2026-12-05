@@ -240,6 +240,88 @@ def test_every_duration_variable_in_the_tree_names_its_unit():
     assert cer.unitless_durations(reads) == []
 
 
+def test_a_constant_named_plain_ENV_is_a_read(tmp_path):
+    """`ENV = "NAME"` is as much a declared read as `X_ENV = "NAME"`: the pattern
+    wanted a prefix, so scripts/gates/qlint_graph.py's variable was undocumented
+    and the gate passed (#3187, GATES-1)."""
+    tool = tmp_path / "scripts" / "tool.py"
+    tool.parent.mkdir(parents=True)
+    tool.write_text('ENV = "UQF_SYNTH_KNOB"\nNOT_ENVELOPE = "UQF_SYNTH_OTHER"\n')
+    assert set(cer.read_names(tmp_path)) == {"UQF_SYNTH_KNOB"}
+
+
+def test_a_q_read_in_a_block_or_trailing_comment_is_not_a_read(tmp_path):
+    """q_source's comment model, shared by the rules (#3187, GATES-16)."""
+    q = tmp_path / "src" / "a.q"
+    q.parent.mkdir(parents=True)
+    g = "get" + "env"  # spelt apart: this file is under scripts/, which the gate scans
+    q.write_text(f"a:{g}`UQF_SYNTH_LIVE / {g}`UQF_SYNTH_TRAIL\n/\n{g}`UQF_SYNTH_BLOCK\n\\\n")
+    assert set(cer.read_names(tmp_path)) == {"UQF_SYNTH_LIVE"}
+
+
+def _verdict(monkeypatch, *, reads=None, produced=(), exact=(), consumers=None):
+    """run() over this checkout's page with what the code reads replaced: (rc, stderr).
+
+    Every input run() judges is stubbed, so each case moves exactly one of them
+    off agreement and the failing verdict is run()'s own, not a helper's (#3205).
+    """
+    import io
+    from contextlib import redirect_stderr, redirect_stdout
+
+    reads = reads if reads is not None else {n: ["src/a.q"] for n in exact}
+    monkeypatch.setattr(cer, "read_names", lambda root: dict(reads))
+    monkeypatch.setattr(cer, "produced_names", lambda root: set(produced))
+    monkeypatch.setattr(cer, "documented", lambda root: (set(exact), set()))
+    monkeypatch.setattr(
+        cer,
+        "producer_consumers",
+        lambda root, names: consumers if consumers is not None else {n: ["lib/x"] for n in names},
+    )
+    monkeypatch.setattr(cer, "dotenv_read_names", lambda root: set())
+    monkeypatch.setattr(cer, "env_example_keys", lambda root: set())
+    err = io.StringIO()
+    with redirect_stderr(err), redirect_stdout(io.StringIO()):
+        rc = cer.run(REPO)
+    return rc, err.getvalue()
+
+
+def test_run_passes_when_page_and_code_agree(monkeypatch):
+    assert _verdict(monkeypatch, exact={"UQF_SYNTH_A"}) == (0, "")
+
+
+def test_run_fails_on_a_read_the_page_does_not_list(monkeypatch):
+    rc, err = _verdict(monkeypatch, reads={"UQF_SYNTH_NEW": ["src/a.q"]})
+    assert rc == 1
+    assert "absent from docs/reference/environment/read.csv" in err and "UQF_SYNTH_NEW" in err
+
+
+def test_run_fails_on_a_row_nothing_reads(monkeypatch):
+    rc, err = _verdict(monkeypatch, reads={}, exact={"UQF_SYNTH_GONE"})
+    assert rc == 1 and "read by nothing" in err and "UQF_SYNTH_GONE" in err
+
+
+def test_run_fails_on_a_produced_variable_the_page_does_not_list(monkeypatch):
+    rc, err = _verdict(monkeypatch, reads={}, produced={"KDBSYNTH"})
+    assert rc == 1 and "Produced by build_env, absent" in err and "KDBSYNTH" in err
+
+
+def test_run_fails_on_a_produced_variable_nothing_consumes(monkeypatch):
+    rc, err = _verdict(
+        monkeypatch, reads={}, produced={"KDBSYNTH"}, exact={"KDBSYNTH"}, consumers={"KDBSYNTH": []}
+    )
+    assert rc == 1 and "consumed by nothing" in err and "KDBSYNTH" in err
+
+
+def test_run_fails_on_a_uqs_variable_read_outside_uqs(monkeypatch):
+    rc, err = _verdict(monkeypatch, reads={"UQS_SYNTH": ["src/a.q"]}, exact={"UQS_SYNTH"})
+    assert rc == 1 and "UQS_ variable read outside" in err and "UQS_SYNTH" in err
+
+
+def test_run_fails_on_a_duration_without_its_unit(monkeypatch):
+    rc, err = _verdict(monkeypatch, exact={"UQF_SYNTH_TIMEOUT"})
+    assert rc == 1 and "does not say its unit" in err and "UQF_SYNTH_TIMEOUT" in err
+
+
 def test_a_row_split_by_an_unquoted_comma_is_refused_by_line(tmp_path):
     """A description holding an unquoted comma used to lose everything after it
     from the rendered table, silently (#3202)."""

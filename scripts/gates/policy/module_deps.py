@@ -255,7 +255,7 @@ def graph_edges(
     or a test also defines does not draw an edge out of the library.
     """
     lib = {str(p.relative_to(root)): p for p in files(root)}
-    g = qlint_graph.graph(sorted(lib), cwd=root, qlinter=qlinter)
+    g = qlint_graph.graph(sorted(lib), cwd=root, qlinter=qlinter, root=root)
     found: dict[tuple[str, str], str] = {}
     for src in sorted(g):
         if src not in lib:

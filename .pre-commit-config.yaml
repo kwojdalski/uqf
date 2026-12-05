@@ -221,7 +221,7 @@ repos:
         entry: uv run python scripts/gates/check.py etl-layering
         language: system
         pass_filenames: false
-        files: '\.q$|^scripts/gates/(check|policy/etl_layering)\.py$'
+        files: '\.q$|^scripts/gates/(check|q_source|policy/etl_layering)\.py$'
 
       - id: module-deps
         name: Check the q library's module graph is acyclic and reviewed
@@ -257,28 +257,28 @@ repos:
         entry: uv run python scripts/gates/check.py markout-mapped
         language: system
         pass_filenames: false
-        files: '^src/etl/.*\.q$|^scripts/gates/(check|policy/markout_mapped)\.py$'
+        files: '^src/etl/.*\.q$|^scripts/gates/(check|q_source|policy/markout_mapped)\.py$'
 
       - id: query-sites
         name: Check every query src/etl runs goes through the one road that logs it
         entry: uv run python scripts/gates/check.py query-sites
         language: system
         pass_filenames: false
-        files: '^src/etl/.*\.q$|^scripts/gates/(check|policy/query_sites)\.py$'
+        files: '^src/etl/.*\.q$|^scripts/gates/(check|q_source|policy/query_sites)\.py$'
 
       - id: variant-gather
         name: Check the reference-variant gather reads the deduped rids once and nothing else
         entry: uv run python scripts/gates/check.py variant-gather
         language: system
         pass_filenames: false
-        files: '^src/etl/.*\.q$|^scripts/gates/(check|policy/variant_gather)\.py$'
+        files: '^src/etl/.*\.q$|^scripts/gates/(check|q_source|policy/variant_gather)\.py$'
 
       - id: registry-enlist
         name: Check every q registry stores its values enlisted
         entry: uv run python scripts/gates/check.py registry-enlist
         language: system
         pass_filenames: false
-        files: '\.q$|^scripts/gates/(check|policy/registry_enlist)\.py$'
+        files: '\.q$|^scripts/gates/(check|q_source|policy/registry_enlist)\.py$'
 
       - id: assert-arity
         name: Check every q test assertion is given all its arguments
@@ -292,7 +292,7 @@ repos:
         entry: uv run python scripts/gates/check.py symbol-ids
         language: system
         pass_filenames: false
-        files: '^src/etl/plant_tables\.q$|^scripts/gates/(check|policy/symbol_ids)\.py$'
+        files: '^src/etl/plant_tables\.q$|^scripts/gates/(check|q_source|policy/symbol_ids)\.py$'
 
       # Reads every file under src/, scripts/, sidecars/, web/, python/,
       # lib/ and tests/ for a variable read or produced, and the page itself.
@@ -308,7 +308,7 @@ repos:
         entry: uv run python scripts/gates/check.py declaration-reference
         language: system
         pass_filenames: false
-        files: '\.q$|^docs/reference/pipeline-declarations\.md$|^scripts/gates/(check|policy/declaration_reference)\.py$'
+        files: '\.q$|^docs/reference/pipeline-declarations\.md$|^scripts/gates/(check|q_source|policy/declaration_reference)\.py$'
 
       - id: doc-references
         name: Check the docs cite functions that exist

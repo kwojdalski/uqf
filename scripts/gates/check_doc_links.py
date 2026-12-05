@@ -117,10 +117,22 @@ def findings(lines: list[str]) -> list[tuple[str, str]]:
 #: (#1336), so a renamed heading broke every in-page link to it silently.
 ANCHOR_LINK = re.compile(r"\]\((?!https?:)([^)\s#]*)#([^)\s]+)\)")
 
-#: Setext and ATX headings. Fenced code is stripped first, so a "# comment"
-#: inside a q block is not mistaken for one.
-HEADING = re.compile(r"^#{1,6}\s+(.*?)\s*#*$", re.MULTILINE)
+#: An ATX heading, and a setext heading's underline - the text line above it is
+#: the heading. Fenced code and front matter are stripped first, so a
+#: "# comment" inside a q block, or a `---` closing the YAML, is not one. The
+#: setext form was claimed here and never matched, so a link to one failed (#3187).
+HEADING = re.compile(r"^#{1,6}\s+(.*?)\s*#*$")
+SETEXT = re.compile(r"^(?:=+|-+)\s*$")
 FENCE = re.compile(r"^```.*?^```", re.DOTALL | re.MULTILINE)
+FRONT_MATTER = re.compile(r"\A---\n.*?\n---\n", re.DOTALL)
+
+#: What a setext underline's text line may not be: a list item, a quote or a
+#: table row, after which `---` is a rule; or an indented code line.
+_NOT_SETEXT_TEXT = re.compile(r"^(?:\s{4,}|\s*(?:[-*+>|]|\d+[.)])\s?)")
+
+#: The documents whose links and headings are read: Markdown, and the Quarto
+#: documents the site renders - a .qmd was never checked (#3187).
+DOC_SUFFIXES = (".md", ".qmd")
 
 #: An explicit id, as Quarto and Pandoc write it: "## Title {#sec-thing}".
 EXPLICIT_ID = re.compile(r"\{#([^}\s]+)[^}]*\}\s*$")
@@ -149,17 +161,37 @@ def slug(heading: str) -> str:
     return text.replace(" ", "-")
 
 
+def headings(text: str) -> list[str]:
+    """Every heading's text, ATX or setext, in document order."""
+    lines = FENCE.sub("", FRONT_MATTER.sub("", text)).splitlines()
+    out: list[str] = []
+    for i, line in enumerate(lines):
+        if atx := HEADING.match(line):
+            out.append(atx.group(1))
+        elif (
+            i
+            and SETEXT.match(line)
+            and lines[i - 1].strip()
+            and not HEADING.match(lines[i - 1])
+            and not SETEXT.match(lines[i - 1])
+            and not _NOT_SETEXT_TEXT.match(lines[i - 1])
+        ):
+            out.append(lines[i - 1].strip())
+    return out
+
+
 def anchors_in(path: Path) -> set[str]:
-    """Every anchor a page's headings give it: an explicit `{#id}`, and the
-    GitHub slug - numbered `-1`, `-2` for a repeat, in document order."""
-    body = FENCE.sub("", path.read_text(encoding="utf-8"))
+    """Every anchor a page's headings give it: an explicit `{#id}` - which
+    REPLACES the slug, as Quarto and Pandoc give it (GitHub, which shows the
+    `{#id}` as text, gives neither the slug nor the id) - and otherwise the
+    GitHub slug, numbered `-1`, `-2` for a repeat, in document order."""
     found: set[str] = set()
     slugs: set[str] = set()
-    for raw in HEADING.findall(body):
+    for raw in headings(path.read_text(encoding="utf-8")):
         explicit = EXPLICIT_ID.search(raw)
         if explicit:
             found.add(explicit.group(1))
-            raw = EXPLICIT_ID.sub("", raw).strip()
+            continue
         base = anchor = slug(raw)
         n = 0
         while anchor in slugs:
@@ -176,12 +208,12 @@ def broken_anchors(docs: Path = DOCS) -> list[tuple[str, str]]:
     link."""
     out: list[tuple[str, str]] = []
     cache: dict[Path, set[str]] = {}
-    for doc in sorted(docs.rglob("*.md")):
+    for doc in sorted(p for p in docs.rglob("*") if p.suffix in DOC_SUFFIXES):
         if "_site" in doc.parts:
             continue
         for target, anchor in ANCHOR_LINK.findall(doc.read_text(encoding="utf-8")):
             dest = (doc.parent / target).resolve() if target else doc.resolve()
-            if dest.suffix != ".md" or not dest.is_file():
+            if dest.suffix not in DOC_SUFFIXES or not dest.is_file():
                 continue  # a missing FILE is Quarto's finding, not this one
             if dest not in cache:
                 cache[dest] = anchors_in(dest)

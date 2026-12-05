@@ -85,6 +85,11 @@ dev = [
     # same `~=` series `databento` itself pins, so the test records and the
     # live ones are one version.
     "databento-dbn~=0.73.0",
+    # scripts/gates/policy/hook_scopes.py reads .pre-commit-config.yaml as YAML
+    # (#3187) - a hand parser kept trailing comments in a pattern and never saw
+    # `stages:` - and the workflow tests parse the CI files. Named here rather
+    # than left to arrive through fastmcp, which could drop it.
+    "pyyaml>=6.0",
 ]
 
 # ---------------------------------------------------------------- ty

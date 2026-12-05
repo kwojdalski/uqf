@@ -7,8 +7,11 @@ block's key table:
 
 * every key the q file LISTS - its required keys, and the optional ones
   `.qetl.job.bounded` and the horizon, bars and rolling kinds list - has a row;
-* every row names a key the q file mentions as a symbol (`` `key ``), so a
-  renamed or removed key cannot live on in the page.
+* every row names a key the q file's CODE mentions - as a symbol
+  (`` `key ``), or as a column of a table literal (`key:`, as
+  `.qetl.job.bounded.worker_cfg` declares every worker key) - so a renamed or
+  removed key cannot live on in the page. A comment is not a mention: a key
+  named only in prose kept a stale row alive (#3187).
 
 Optional keys that no list names (`procname`, `note`, `start_with_all`, `transport`,
 `as_of`, the stream handlers) are held by the second direction only: the page
@@ -21,8 +24,27 @@ that forwards `.qetl.job.stream.passthrough` accepts stream_job.q's
 
 from __future__ import annotations
 
+import importlib.util
 import re
+import sys
 from pathlib import Path
+
+
+def _load_q_source():
+    """scripts/gates/q_source.py: the q comment model every rule shares (#3187)."""
+    path = Path(__file__).resolve().parents[1] / "q_source.py"
+    loaded = sys.modules.get("q_source")
+    if loaded is not None and Path(getattr(loaded, "__file__", "") or "").resolve() == path:
+        return loaded
+    spec = importlib.util.spec_from_file_location("q_source", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["q_source"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+q_source = _load_q_source()
 
 #: Both relative to the repository root, which scripts/gates/check.py
 #: resolves and passes in.
@@ -95,11 +117,12 @@ def check(page: str, core: Path) -> list[str]:
         source = "\n".join(f.read_text() for f in sorted(core.glob(file)))
         forwarded = passthrough if ".qetl.job.stream.passthrough" in source else set()
         rows = section_keys(page, heading)
-        listed = {k for name in lists for k in q_list(source, name)} - derived
+        code = q_source.code(source)
+        listed = {k for name in lists for k in q_list(code, name)} - derived
         for k in sorted(listed - set(rows)):
             problems.append(f"{heading[3:]}: {file} declares `{k}` but the page has no row for it")
         for k in rows:
-            if k not in forwarded and not re.search(rf"`{k}\b", source):
+            if k not in forwarded and not re.search(rf"`{k}\b|(?<![\w.`]){k}:(?!:)", code):
                 problems.append(
                     f"{heading[3:]}: the page describes `{k}`, which {file} never mentions"
                 )

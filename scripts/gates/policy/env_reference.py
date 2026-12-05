@@ -31,9 +31,27 @@ keys to prove the precedence order, and demanding rows for ``UQF_X`` and
 from __future__ import annotations
 
 import csv
+import importlib.util
 import re
 import sys
 from pathlib import Path
+
+
+def _load_q_source():
+    """scripts/gates/q_source.py: the q comment model every rule shares (#3187)."""
+    path = Path(__file__).resolve().parents[1] / "q_source.py"
+    loaded = sys.modules.get("q_source")
+    if loaded is not None and Path(getattr(loaded, "__file__", "") or "").resolve() == path:
+        return loaded
+    spec = importlib.util.spec_from_file_location("q_source", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["q_source"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+q_source = _load_q_source()
 
 #: Every path below is relative to the repository root, which
 #: scripts/gates/check.py resolves and passes in.
@@ -78,7 +96,7 @@ LITERAL_READS = (
     # is a gate that will one day not be.
     re.compile(r"_[a-z]+_env\s*\(\s*[\"']([A-Z][A-Z0-9_]*)[\"']"),
     # A module constant naming a variable, e.g. CRYPTORUST_ROOT_ENV = "..."
-    re.compile(r"^[A-Z][A-Z0-9_]*_ENV\s*=\s*[\"']([A-Z][A-Z0-9_]*)[\"']", re.MULTILINE),
+    re.compile(r"^(?:[A-Z][A-Z0-9_]*_)?ENV\s*=\s*[\"']([A-Z][A-Z0-9_]*)[\"']", re.MULTILINE),
     # A q process DECLARING the variables it requires as a symbol vector, then
     # reading them through a loop: `required_env:`A`B`C` with `getenv nm`.
     # The read itself carries no literal, so without this the names look
@@ -111,16 +129,12 @@ DOTENV_READ = LITERAL_READS[-1]
 
 ENV_EXAMPLE = Path(".env.example")
 
-#: A whole-line q comment. `worker_config.q`'s own `@eg` line reads
+#: q comments are not reads: `worker_config.q`'s own `@eg` line reads
 #: `.qetl.cfg.explain[`backfill_from]`, which made the first run of this gate
 #: demand a row for UQF_BACKFILL_FROM - a variable nothing sets, illustrating
 #: the mechanical mapping rather than configuring anything. Documentation is
-#: not a call site. Trailing comments are deliberately left alone: a `/`
-#: inside a string literal is indistinguishable from one starting a comment
-#: without parsing q properly, and stripping them wrongly would hide a real
-#: read.
-Q_COMMENT_LINE = re.compile(r"^\s*/.*$", re.MULTILINE)
-
+#: not a call site. q_source decides what is a comment, string-aware, so a
+#: trailing ` /` comment and a block comment are stripped too (#3187).
 #: `.qetl.cfg` maps a config key to UQF_ plus the upper-cased key, so a
 #: production read of `dry_run` means UQF_DRY_RUN is live with that string
 #: appearing in no file. This is the one case grep cannot answer and the
@@ -214,7 +228,7 @@ def read_names(root: Path) -> dict[str, list[str]]:
     for path in scanned_files(root):
         text = path.read_text(encoding="utf-8", errors="replace")
         if path.suffix == ".q":
-            text = Q_COMMENT_LINE.sub("", text)
+            text = q_source.code(text)
         rel = str(path.relative_to(root))
         names = set()
         for pattern in LITERAL_READS:
@@ -325,7 +339,7 @@ def dotenv_read_names(root: Path) -> set[str]:
     for path in scanned_files(root):
         if path.suffix != ".q":
             continue
-        text = Q_COMMENT_LINE.sub("", path.read_text(encoding="utf-8", errors="replace"))
+        text = q_source.code(path.read_text(encoding="utf-8", errors="replace"))
         names.update(DOTENV_READ.findall(text))
     return names
 
