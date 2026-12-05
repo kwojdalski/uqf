@@ -1576,8 +1576,10 @@ def data_dir(tmp_path, monkeypatch):
 
 
 def _stack_running(monkeypatch, **pids: list[int]) -> None:
-    """alive.stoppable answering with these of the stack's processes up: none by default."""
+    """alive.stoppable answering with these of the stack's processes up: none by
+    default - and none started from this tree's process file under another port."""
     monkeypatch.setattr(alive, "stoppable", lambda *_a, **_k: (dict(pids), {}))
+    monkeypatch.setattr(alive, "from_process_file", lambda *_a, **_k: {})
 
 
 def test_clean_while_the_stack_runs_is_refused_before_it_asks(

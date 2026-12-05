@@ -134,26 +134,43 @@ def running_plants(timeout: float | None = None) -> list[RunningPlant]:
     return sorted(plants, key=lambda p: p.procname)
 
 
-def resolve_plant(procname: str | None = None, timeout: float | None = None) -> RunningPlant:
+def resolve_plant(
+    procname: str | None = None,
+    timeout: float | None = None,
+    base_port: int | None = None,
+    strict: bool = False,
+) -> RunningPlant:
     """The plant to replay from: the one that is up, or the named one.
 
     Refuses rather than guesses when several are up and none was named. Two
     plants write two different logs, and picking one by sort order would
     replay the wrong day's trades into the HDB as readily as the right one.
+
+    `base_port` narrows the choice to the plants under that `-stackid`: two
+    stacks on one machine both run an `stp1`, and the first one listed is not
+    the one the operator's `--base-port` names (#3172). `strict` (a base port
+    the operator gave) keeps only those; otherwise, with none under it, every
+    plant stays a candidate so `plan` can refuse naming the port to give.
     """
     plants = running_plants(timeout)
+    if base_port is not None:
+        same = [p for p in plants if p.base_port == base_port]
+        if same or strict:
+            plants = same
     if procname is not None:
         for plant in plants:
             if plant.procname == procname:
                 return plant
         running = ", ".join(p.procname for p in plants) or "none"
+        under = f" under base port {base_port}" if strict and base_port is not None else ""
         raise UqsError(
-            f"no tickerplant named {procname!r} is running with a log directory "
+            f"no tickerplant named {procname!r} is running with a log directory{under} "
             f"(running plants: {running}) - `uqs status` shows the fleet"
         )
     if not plants:
+        where = f" under base port {base_port}" if strict and base_port is not None else ""
         raise UqsError(
-            "no tickerplant is running, so there is nothing to take a log directory "
+            f"no tickerplant is running{where}, so there is nothing to take a log directory "
             "from - start one with `uqs start stp1`, or name the log yourself with "
             "`uqs data replay --tplogdir <path>`"
         )
@@ -300,7 +317,9 @@ def plan(
     (`base_port_given` False) must be the running plant's `-stackid`.
     """
     needs_plant = log_dir is None or schema_file is None or base_port is None or hdb_dir is None
-    plant = resolve_plant(procname, timeout) if needs_plant else None
+    plant = (
+        resolve_plant(procname, timeout, base_port, strict=base_port_given) if needs_plant else None
+    )
 
     if log_dir is not None and date is not None:
         raise UqsError(

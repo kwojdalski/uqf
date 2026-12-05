@@ -114,7 +114,9 @@ def refuse_unsupported(paths: UqsPaths, procs: str, env: Mapping[str, str]) -> N
         )
 
 
-def with_publisher_extras(paths: UqsPaths, args: Sequence[str]) -> list[str]:
+def with_publisher_extras(
+    paths: UqsPaths, args: Sequence[str], base_port: int | None = None
+) -> list[str]:
     """`args`, plus the `-extras` an attachment's publisher needs to find a
     stack on another machine (attach_state.publisher_extras). Only a starting
     verb is changed: torq.sh's `debug` builds its line as `start` does, so the
@@ -122,7 +124,7 @@ def with_publisher_extras(paths: UqsPaths, args: Sequence[str]) -> list[str]:
     args = list(args)
     if not args or args[0] not in STARTING_VERBS:
         return args
-    extras = attach_state.publisher_extras(paths, started_procs(args))
+    extras = attach_state.publisher_extras(paths, started_procs(args), base_port)
     if not extras:
         return args
     return [*args, *extras] if "-extras" in args else [*args, "-extras", *extras]

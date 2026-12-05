@@ -271,6 +271,29 @@ def test_clean_is_refused_while_the_stack_runs(fake_paths: UqsPaths, monkeypatch
     assert (fake_paths.torqdata / "tplogs" / "tp1.log").exists()
 
 
+def test_clean_is_refused_while_the_stack_runs_under_another_base_port(fake_paths, monkeypatch):
+    """#3172: a stack started with `--base-port` writes this same data directory.
+    `stoppable` asks under the default port only, so the start lines naming
+    this tree's process file are what clean asks, whatever their -stackid."""
+    from uqs.stack import alive
+
+    _tree(fake_paths.torqdata)
+    _stack_up(monkeypatch)
+    procfile = fake_paths.generated_procs
+    monkeypatch.setattr(
+        alive,
+        "_command_lines",
+        lambda timeout=None: [
+            (4242, f"q torq.q -stackid 7000 -proctype segmentedtickerplant -procname stp1 "
+                   f"-procfile {procfile}"),
+            (4343, "q torq.q -stackid 7000 -proctype rdb -procname rdb1 -procfile /other/p.csv"),
+        ],
+    )  # fmt: skip
+    with pytest.raises(UqsError, match=r"the stack is running \(stp1\)"):
+        stack_clean.clean(fake_paths)
+    assert (fake_paths.torqdata / "tplogs" / "tp1.log").exists()
+
+
 def test_a_dry_run_still_lists_while_the_stack_runs(fake_paths: UqsPaths, monkeypatch):
     _tree(fake_paths.torqdata)
     _stack_up(monkeypatch, tp1=[4242])

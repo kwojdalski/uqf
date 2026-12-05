@@ -20,9 +20,12 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from uqs.interpreter import q_interpreter
+from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import alive, hdb_migrate
 from uqs.stack.env import with_interpreter
+
+log = get_logger()
 
 #: What the hold records as its operation, for a writer that waits behind it.
 OPERATION = "uqs data replay"
@@ -48,6 +51,24 @@ def held(paths: UqsPaths, hdb_dir: Path) -> Iterator[None]:
 
 
 def wait_until_gone(paths: UqsPaths, procname: str, base_port: int) -> None:
-    """Return once no `procname` runs under `base_port`."""
+    """Return once no `procname` runs under `base_port`.
+
+    A Ctrl-C does not end the wait while `procname` still runs (#3172): the
+    hold would be released under a replay still writing the HDB, and the next
+    writer would take the root beside it. It is reported - with how to end
+    the replay itself - and the wait goes on; once the process has gone, the
+    interrupt is raised so the command still ends as interrupted."""
+    interrupted = False
     while alive.instances(paths, base_port).get(procname):
-        time.sleep(POLL_S)
+        try:
+            time.sleep(POLL_S)
+        except KeyboardInterrupt:
+            interrupted = True
+            log.warning(
+                "{} is still writing the HDB, so its root stays held until it exits - "
+                "`uqs stop {}` ends the replay",
+                procname,
+                procname,
+            )
+    if interrupted:
+        raise KeyboardInterrupt
