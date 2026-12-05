@@ -22,7 +22,8 @@
 \d .
 
 / Refuse a parents table that cannot be read as one row per parent: a repeated parent_id, a side that is not 1 or -1, a
-/ start_time after its end_time.
+/ start_time after its end_time. A null start_time or end_time is not "after" anything: that parent is null by the parent
+/ rule, not refused (q orders a null below every time, so `start>end` read a null end as an inverted window, #3200).
 / @param label the benchmark's label, for the message
 / @param tbl the parents table
 / @return null
@@ -35,7 +36,7 @@
         if[count repeated; '(label,": m.parents must have one row per parent_id, got several for ",", " sv string repeated)]];
     if[`side in cols tbl; .qf.util.require_sides[`$label,": m.parents";tbl`side]];
     if[all `start_time`end_time in cols tbl;
-        late:(tbl`start_time)>tbl`end_time;
+        late:((not null tbl`start_time) and not null tbl`end_time) and (tbl`start_time)>tbl`end_time;
         if[any late; '(label,": m.parents has ",string[sum late]," parent(s) whose start_time is after its end_time")]];
     };
 
@@ -111,13 +112,16 @@
     pack:{[tape;rows;s] r:rows where ((tape`sym) rows)=s; ((tape`time) r;`float$(tape`price) r;`float$(tape`size) r)}[tape;rows] each syms;
     syms!pack};
 
-/ The trades of one instrument's tape inside [lo, hi], both ends included: the first position and how many.
+/ The trades of one instrument's tape inside [lo, hi], both ends included: the first position and how many. A window
+/ with a null end holds nothing: a null start is the smallest time, and read as one it opened the window at the
+/ first trade of the tape (#3200).
 / @param times the instrument's trade times, ascending
 / @param lo the window's start
 / @param hi the window's end
 / @return a pair: the position of the first trade in the window and the number of trades in it
 / @private
 .qf.exec.bench_window_span:{[times;lo;hi]
+    if[(null lo) or null hi; :(0;0)];
     first_in:1+times bin lo-1;
     last_in:times bin hi;
     (first_in;0|1+last_in-first_in)};
@@ -314,6 +318,8 @@
     v:.qf.exec.bench_per_parent[.qf.exec.bench_parent_ids t;{[by_sym;max_age;pr;syms;rows]
         {[by_sym;max_age;ok;s;lo;hi]
             if[not ok and s in key by_sym; :0n];
+            / a window with a null end is no window: the end-before-start test below would read the mid at the start (#3200)
+            if[(null lo) or null hi; :0n];
             series:by_sym s;
             j:(series 0) bin lo;
             if[(j<0) or (lo-(series 0) j)>max_age; :0n];

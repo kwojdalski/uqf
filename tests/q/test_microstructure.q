@@ -149,11 +149,12 @@
 
 / ---- book_slope ----
 
-.qt.qf.mkt.microstructure.test_book_slope_opposite_signs_for_bid_vs_ask:{[t]
+.qt.qf.mkt.microstructure.test_book_slope_same_sign_for_bid_and_ask:{[t]
+    / #3200: a bid and an ask ladder of the same shape have the same slope - the ask read negative before
     bid_slope:first .qf.mkt.book_slope[enlist 1.1000 1.0998 1.0996;enlist 100 100 100];
     ask_slope:first .qf.mkt.book_slope[enlist 1.1002 1.1004 1.1006;enlist 100 100 100];
-    .qt.support.assertApprox[bid_slope;0.0004%300;1e-9;"bid ladder: (P0-Plast)/sum(sizes), P0 highest"];
-    .qt.support.assertApprox[ask_slope;-0.0004%300;1e-9;"ask ladder: (P0-Plast)/sum(sizes), P0 lowest -> negative"]};
+    .qt.support.assertApprox[bid_slope;0.0004%300;1e-9;"bid ladder: |P0-Plast|/sum(sizes)"];
+    .qt.support.assertApprox[ask_slope;0.0004%300;1e-9;"ask ladder: |P0-Plast|/sum(sizes), positive as the bid's"]};
 
 / ---- book_convexity ----
 
@@ -935,3 +936,50 @@
     .qunit.assertEquals[null .qf.mkt.microprice[bids;bsz;asks;asz];111b;"and so does microprice: a withdrawn or infinite side nulls it"];
     price_tops:.qf.mkt.top_sides ([] bid_prices:bids; ask_prices:asks);
     .qunit.assertEquals[.qf.mkt.mid_price[bids;asks];0.5*(price_tops`bid)+price_tops`ask;"mid_price is top_sides' mid, on prices alone"]};
+
+/ ---- #3200 ----
+
+/ Two snapshots of EURUSD: the bid holds 1.1 x 5; the ask is 1.2 x 4, then `ap` x `as`.
+.qt.qf.mkt.microstructure.ask_withdrawn:{[ap;as]
+    ([] time:2026.09.17D10:00:00.000000000+1000000000*til 2; sym:`EURUSD`EURUSD; bid_prices:2#enlist enlist 1.1; bid_sizes:2#enlist enlist 5f;
+        ask_prices:(enlist 1.2;ap); ask_sizes:(enlist 4f;as))}
+
+.qt.qf.mkt.microstructure.test_a_level_that_is_not_level_ok_is_absent_to_the_flow_features:{[t]
+    / #3200: a price-0 placeholder read as a price was an ask that IMPROVED to 0 with size 0 - e_ask 0, ofi 0 - where a
+    / withdrawn ask is gone: e_ask = -4, ofi = 4. Every way of withdrawing it reads the same now.
+    mk:.qt.qf.mkt.microstructure.ask_withdrawn;
+    .qunit.assertEquals[.qf.mkt.ofi[mk[`float$();`float$()];`EURUSD];0n 4;"an empty ask"];
+    .qunit.assertEquals[.qf.mkt.ofi[mk[enlist 0f;enlist 0f];`EURUSD];0n 4;"a price-0 placeholder"];
+    .qunit.assertEquals[.qf.mkt.ofi[mk[enlist 0n;enlist 0n];`EURUSD];0n 4;"a null placeholder"];
+    .qunit.assertEquals[.qf.mkt.ofi_multilevel[mk[enlist 0f;enlist 0f];`EURUSD;1];0n 4;"ofi_multilevel reads the same rule"];
+    / the queue at the touch is gone, all of it
+    .qunit.assertEquals[.qf.mkt.queue_depletion_rate[mk[enlist 0f;enlist 0f];`EURUSD;`ask];0n 1;"queue depletion: a price-0 ask worsened"];
+    / and the stream agrees with the batch
+    s:.qf.mkt.stream_init[`ofi;(::)];
+    r:.qf.mkt.stream_update[s;enlist[`quotes]!enlist mk[enlist 0f;enlist 0f];::];
+    .qunit.assertEquals[r[`quotes;`ofi];0n 4;"the stream reads it as the batch does"]};
+
+.qt.qf.mkt.microstructure.test_the_batch_rolling_functions_refuse_a_window_that_is_not_a_positive_integer:{[t]
+    / #3200: window 0 gave msum zeros and mavg nulls, and -2 / 1.5 bare 'domain / 'type
+    q:([] time:2026.01.01D10:00:00.000000000+1000000000*til 5; sym:5#`A; bid_prices:enlist each 1.1 1.101 1.102 1.101 1.1; bid_sizes:5#enlist enlist 1f;
+        ask_prices:enlist each 1.1002 1.1012 1.1022 1.1012 1.1002; ask_sizes:5#enlist enlist 1f);
+    {[q;w]
+        msg:{[fn;w] fn,": window must be a positive integer number of rows, got ",.Q.s1 w};
+        .qunit.assertThrows[{[a] .qf.mkt.rolling_ofi[1 2 3f;a]};w;msg["rolling_ofi";w];"rolling_ofi ",.Q.s1 w];
+        .qunit.assertThrows[{[a] .qf.mkt.rolling_return_variance[a 0;`A;a 1]};(q;w);msg["rolling_return_variance";w];"rolling_return_variance ",.Q.s1 w];
+        .qunit.assertThrows[{[a] .qf.mkt.spread_ratio[a 0;`A;a 1]};(q;w);msg["spread_ratio";w];"spread_ratio ",.Q.s1 w]
+        }[q] each (0;-2;1.5;0N);
+    .qunit.assertEquals[.qf.mkt.rolling_ofi[1 -1 2 0 -3f;2];1 0 1 2 -3f;"a positive window still rolls"]};
+
+.qt.qf.mkt.microstructure.test_the_ladder_shape_features_read_a_generic_empty_side_as_withdrawn_and_vamp_refuses_by_its_own_name:{[t]
+    / #3200: a withdrawn side that is a generic () made vwmp_skew fail 'type for the whole vector; it is null for that row
+    .qunit.assertEquals[.qf.mkt.vwmp_skew[(1.1 1.0998;());(100 100f;());(1.1002 1.1004;1.1002 1.1004);(100 100f;100 100f);2];0 0n;"generic empty"];
+    .qunit.assertEquals[.qf.mkt.vwmp_skew[(1.1 1.0998;`float$());(100 100f;`float$());(1.1002 1.1004;1.1002 1.1004);(100 100f;100 100f);2];0 0n;"typed empty, the same"];
+    / vamp refused a bad notional as sweep_price, a function the caller never called
+    bp:(1.1 1.0998;1.1 1.0998); bs:2#enlist 1e6 1e6; ap:(1.1002 1.1004;1.1002 1.1004); as:2#enlist 1e6 1e6;
+    run:{[bp;bs;ap;as;n] .qf.mkt.vamp[bp;bs;ap;as;n]}[bp;bs;ap;as];
+    .qunit.assertThrows[run;enlist 5e5;"vamp: notional must be an atom or one per row - got 1 for 2 row(s)";"a notional vector too short"];
+    .qunit.assertThrows[run;0;"vamp: notional must be positive";"a zero notional"];
+    .qunit.assertThrows[run;5e5 0n;"vamp: notional must be positive";"a null notional"];
+    .qunit.assertThrows[run;`a;"vamp: notional must be a number";"a symbol"];
+    .qt.support.assertApprox[run 5e5;1.1001 1.1001;1e-12;"an atom broadcasts"]};
