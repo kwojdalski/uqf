@@ -255,7 +255,7 @@
     .qunit.assertEquals[exposure;([] ccy:`symbol$(); amount:`float$());"no rows, the same columns and types a filled book gives"];
     quotes:([] time:`timestamp$(); sym:`symbol$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:());
     revalued:.qf.port.ccy_exposure_in[.qf.port.empty_book[];quotes;`USD;.z.p];
-    .qunit.assertEquals[revalued;([] ccy:`symbol$(); amount:`float$(); reporting_amount:`float$());"the revalued report of an empty book is empty and float-typed too"]};
+    .qunit.assertEquals[revalued;([] ccy:`symbol$(); amount:`float$(); reporting_amount:`float$(); quote_time:`timestamp$(); fully_filled:`boolean$());"the revalued report of an empty book is empty and typed too"]};
 
 .qt.qf.port.positions.test_ccy_exposure_agrees_with_the_desk_book_on_the_same_fills:{[t]
     / Two books, one question: the average-cost book here and .qf.port's netted
@@ -356,3 +356,25 @@
 .qt.qf.port.positions.test_a_real_position_below_one_unit_is_not_called_flat:{[t]
     b:.qf.port.apply_fill[.qf.port.empty_book[];`BTCUSD;1e-6;60000f;1];
     .qunit.assertEquals[(b`BTCUSD)`qty; 1e-6; "1e-6 is above the flat tolerance"]};
+
+/ #3201: a zero-size fill on a flat book set an average price on a flat row.
+.qt.qf.port.positions.test_a_zero_size_fill_on_a_flat_book_sets_no_average_price:{[t]
+    r:.qf.port.apply_fill[.qf.port.empty_book[];`EURUSD;0;1.10;1];
+    .qunit.assertEquals[r[`EURUSD]`qty;0f;"still flat"];
+    .qunit.assertEquals[r[`EURUSD]`avg_price;0f;"and a flat row carries no average price"]};
+
+/ #3201: the revaluation used the latest quote however old, and a mid swept past
+/ the book's depth, and said neither. Each row now carries both.
+.qt.qf.port.positions.test_ccy_exposure_in_reports_quote_age_and_partial_sweeps:{[t]
+    quotes:`sym`time xasc ([] time:2026.01.01D10:00 2026.01.01D09:00; sym:`EURUSD`USDJPY;
+        bid_prices:(enlist 1.10;enlist 150f); bid_sizes:(enlist 1e7;enlist 1e6);
+        ask_prices:(enlist 1.1002;enlist 150.02); ask_sizes:(enlist 1e7;enlist 1e6));
+    b:.qf.port.apply_fill[.qf.port.empty_book[];`EURJPY;5e6;160f;1];
+    r:`ccy xkey .qf.port.ccy_exposure_in[b;quotes;`USD;2027.01.01D10:00];
+    .qunit.assertEquals[r[`EUR]`quote_time;2026.01.01D10:00;"the EUR rate came from a year-old quote, and says so"];
+    .qunit.assertTrue[r[`EUR]`fully_filled;"5mm EUR fills on a 10mm book"];
+    .qunit.assertEquals[r[`JPY]`quote_time;2026.01.01D09:00;"the JPY leg's own quote time"];
+    .qunit.assertFalse[r[`JPY]`fully_filled;"800mm JPY swept a 1mm USDJPY book: a partial mid, flagged"];
+    u:`ccy xkey .qf.port.ccy_exposure_in[b;quotes;`EUR;2027.01.01D10:00];
+    .qunit.assertTrue[null u[`EUR]`quote_time;"the reporting currency converts at 1, from no quote"];
+    .qunit.assertTrue[u[`EUR]`fully_filled;"and nothing to fill"]};

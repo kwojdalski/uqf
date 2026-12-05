@@ -272,8 +272,18 @@
 .qt.man.examples.matches:{[actual;txt]
     shown:-3! actual;
     if[shown~txt; :1b];
-    ev:@[{(1b;value x)};txt;{(0b;x)}];
+    ev:.qt.man.examples.parse txt;
     $[ev 0; actual~ev 1; 0b]}
+
+/ Private: (1b;value) for expected text that is a q value, else (0b;error).
+/ A leading comma is how q DISPLAYS a one-item list - `,2026.10.09D10:00:00` -
+/ and is not something `value` parses, so such an expectation was scored as
+/ prose and never checked: a wrong date there passed (#3193). It is the item,
+/ enlisted.
+.qt.man.examples.parse:{[txt]
+    ev:@[{(1b;value x)};txt;{(0b;x)}];
+    if[(not ev 0) and (1<count txt) and ","=first txt; ev:@[{(1b;enlist value x)};1_txt;{(0b;x)}]];
+    ev}
 
 / Private: `pass, `mismatch, `prose or `error for one assertion.
 .qt.man.examples.classify:{[r]
@@ -287,7 +297,7 @@
     if[any .qt.man.examples.matches[ev 1] each forms; :`pass];
     / Not a value at all: neither form parses, so this is prose after the
     / arrow rather than a claim that can be checked.
-    parses:{[t] first @[{(1b;value x)};t;{(0b;x)}]} each forms;
+    parses:{[t] first .qt.man.examples.parse t} each forms;
     $[any parses; `mismatch; `prose]}
 
 .qt.man.examples.results:{[] .qt.man.examples.bind_fixtures[]; .qt.man.examples.classify each .qt.man.examples.assertions[]}
@@ -301,6 +311,11 @@
     bad:rows where st=`mismatch;
     .qunit.assertEquals[count bad;0;
         "every @eg that states a value states the value the code returns"]};
+
+.qt.man.examples.test_a_one_item_list_as_q_displays_it_is_checked_not_prose:{[t]
+    e:"(.qetl.job.stream.bars.assign[0D00:01;`t;([] t:enlist 2026.10.09D10:00:59)])`bar_start";
+    .qunit.assertEquals[.qt.man.examples.classify ("f";1;e;",2026.10.09D10:00:00");`pass;"the documented value, as q shows a one-item list"];
+    .qunit.assertEquals[.qt.man.examples.classify ("f";1;e;",1999.01.01D00:00:00");`mismatch;"a wrong one is a mismatch, not prose (#3193)"]};
 
 .qt.man.examples.test_the_wrong_ones_are_named_not_merely_counted:{[t]
     / If this ever fails, the message has to say WHICH example - a count

@@ -30,7 +30,10 @@
 / source_time follows arrival order, as superbook's does. Prices are level 0
 / of the book, and a book with an empty or non-positive side is dropped, not
 / marked at null: an empty ladder is that source withdrawing, and the last
-/ price is the better answer than none (posbook's rule too).
+/ price is the better answer than none (posbook's rule too). A CROSSED price -
+/ a best bid above the best ask, as two venues each sane on its own give when
+/ one's bid is over the other's ask - is dropped and logged the same way
+/ (#3199): it is no one price a consumer can read as the current one.
 / .
 / Loaded by src/etl/init.q in any q process: nothing here touches TorQ.
 / `time` is not published - .u.upd stamps its own (invariant 1).
@@ -79,6 +82,10 @@
     venues:select from ([] sym:at`sym; market:mk at`sym; source:`venues; source_time:at`time;
         bid:best`bid; ask:best`ask; mid:best`mid) where not null mid;
     t:t,venues;
+    crossed:t[`bid]>t`ask;
+    if[any crossed;
+        .qetl.log.ch.warn[`transform;"crossed prices dropped - a best bid above the best ask is not a current price";(enlist[`job]!enlist `last_value),`syms`rows!(distinct t[`sym] where crossed;"j"$sum crossed)];
+        t:t where not crossed];
     t:.qf.mkt.newer_by_sym[exec sym!source_time from 0!state;t];
     `state`tob`changed!(state upsert t;tob;cols[.qpipe.job.last_value.last_value]#t)}
 

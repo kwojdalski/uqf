@@ -40,7 +40,7 @@
 .qt.qetl.verify.complete.test_a_repeated_record_is_a_duplicate_for_an_events_dataset:{[t]
     d:.qt.qetl.verify.complete.fixture[];
     r:.qt.qetl.verify.complete.run d,select from d where deal_id=1;
-    .qunit.assertEquals[(r`status;(r`findings)`kind;first (r`findings)`detail);(`FAIL;enlist `duplicated;"source 1 time(s), destination 2")]};
+    .qunit.assertEquals[(r`status;(r`findings)`kind;first (r`findings)`detail);(`FAIL;enlist `duplicated;"source 1 time(s), destination 2");"one duplicated finding, counting each side"]};
 
 .qt.qetl.verify.complete.test_no_scope_is_unverified:{[t]
     r:.qetl.verify.completeness[`demo_deals;()!();.qt.qetl.verify.complete.from;.qt.qetl.verify.complete.to;{[d;f;t] 1}];

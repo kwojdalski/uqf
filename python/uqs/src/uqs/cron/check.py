@@ -37,8 +37,11 @@ NOT_SCHEDULED = {
     "--follow": "cron has no terminal to follow on: `uqs cron run` waits and logs",
     "--json": "`uqs cron run` keeps the command's own output in the entry's log",
 }
-#: How many of an entry's next runs are held to the fence: two weeks of a daily entry.
-FENCE_HORIZON = 14
+#: How far ahead an entry's runs are held to the fence: two weeks, whatever its
+#: frequency - a count of firings would cover a sub-daily entry's day only (#3204).
+FENCE_HORIZON = timedelta(days=14)
+#: How far a clock change can move a roll kept in a local zone (#3181).
+_DST_SHIFT = timedelta(hours=1)
 
 
 @dataclass(frozen=True)
@@ -122,7 +125,11 @@ def run_plan(e: Entry, parsed: Parsed, runner: Runner) -> dict[str, Any] | None:
 
 def refuse_in_fence(e: Entry, plan: dict[str, Any], now: datetime) -> None:
     """Refuse an entry whose next runs fall within the attachment's end-of-day fence:
-    `eod_guard_minutes` either side of its writers' daily roll, as the plan reports it."""
+    `eod_guard_minutes` either side of its writers' daily roll, as the plan reports it.
+
+    A roll kept on a local calendar (the plan's `calendar` is not empty) can move an
+    hour with a clock change, and the plan names no zone to say when: a later day's
+    roll is held to the fence at its time and an hour either side."""
     co = plan.get("plan", plan).get("coordination") or {}
     roll_text, guard_min = co.get("next_roll"), co.get("eod_guard_minutes")
     if not roll_text or guard_min is None:
@@ -132,9 +139,13 @@ def refuse_in_fence(e: Entry, plan: dict[str, Any], now: datetime) -> None:
         )
     roll = datetime.fromisoformat(str(roll_text).replace("Z", "+00:00"))
     guard = timedelta(minutes=int(guard_min))
-    for run in schedule.next_runs(e.parsed, e.tz, now, FENCE_HORIZON):
+    local = bool(co.get("calendar"))
+    runs = schedule.next_runs(e.parsed, e.tz, now, 1 << 30, until=now + FENCE_HORIZON)
+    for run in runs:
         days = round((run - roll).total_seconds() / 86_400)
-        nearest = roll + timedelta(days=days)
+        shifts = (-_DST_SHIFT, timedelta(0), _DST_SHIFT) if local and days else (timedelta(0),)
+        near = [roll + timedelta(days=days) + s for s in shifts]
+        nearest = min(near, key=lambda r: abs(run - r))
         if abs(run - nearest) < guard:
             raise UqsError(
                 f"{e.name} runs at {run.isoformat()}, within {int(guard_min)} minutes of its "

@@ -113,7 +113,7 @@ def revision(root: Path, runner: Runner = subprocess.run) -> tuple[str, bool]:
         ["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True, check=False
     )
     status = runner(
-        ["git", "-C", str(root), "status", "--porcelain", "--", *ALLOWLIST],
+        ["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no", "--", *ALLOWLIST],
         capture_output=True,
         text=True,
         check=False,

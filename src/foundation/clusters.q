@@ -80,28 +80,43 @@
 / distance is the Euclidean distance to the nearest centroid, margin how much nearer it is than the second nearest,
 / and confidence is 1 - nearest/second: 1 for a point on its centroid, 0 for a point equally far from two. With
 / one centroid there is no second, the margin is null and the confidence 1.
+/ .
+/ A null is not a coordinate (#3201). A point with a null feature has no distance to anything, so its row is null
+/ throughout - segment 0N, not centroid 0 with confidence 1. A centroid with a null coordinate is refused: it is
+/ no distance from every point, and q's min and asc rank that null below every real distance.
 / @param centroids k centroids, each a d-vector
 / @param z the points: a list of d float vectors, each n long
-/ @return a table of segment (the centroid's index), distance, margin and confidence, one row per point
-/ @throws error when there are no centroids, or their width is not the points'
+/ @return a table of segment (the centroid's index), distance, margin and confidence, one row per point - empty
+/   for no points, and null in every column for a point with a null feature
+/ @throws error when there are no centroids, a centroid has a null coordinate, or their width is not the points'
 / @eg .qf.math.nearest[(0 0f;10 10f);(1 9f;1 9f)]`segment  ->  0 1
+/ @eg .qf.math.nearest[(0 0f;10 10f);(1 0n;1 9f)]`segment  ->  0 0N
 .qf.math.nearest:{[centroids;z]
     if[0=count centroids; '"nearest: no centroids"];
     if[not (count z)=count first centroids; '"nearest: the points have ",string[count z]," features and the centroids ",string count first centroids];
+    if[any any each null centroids; '"nearest: a centroid has a null coordinate"];
     n:count first z;
+    / no points: flip of k empty distance lists is not a table of rows, and asc each of it 'typed
+    if[0=n; :([] segment:`long$(); distance:`float$(); margin:`float$(); confidence:`float$())];
     dist:{[z;c] sqrt sum (z-c)*(z-c)}[z] each centroids;
     by_point:flip dist;
     d1:min dist;
     second:$[1<count centroids; (asc each by_point)[;1]; n#0n];
     conf:$[1<count centroids; ?[second>0;1f-(d1%(second+(second=0)));1f]; n#1f];
-    ([] segment:by_point?'d1; distance:d1; margin:second-d1; confidence:conf)}
+    / a point with a null feature is null at every centroid, so d1 is null
+    seen:not null d1;
+    ([] segment:?[seen;by_point?'d1;0N]; distance:d1; margin:second-d1; confidence:?[seen;conf;0n])}
 
 / The burstiness of an arrival process: (s - m)/(s + m) of its gaps, -1 for a metronome, 0 for a Poisson process,
 / toward 1 for clusters separated by silences.
+/ Nulls are not gaps and are dropped first (#3201): `dev` and `avg` skip them but `count` did not, so one gap and three
+/ nulls passed the two-gap test and came back as a metronome.
 / @param gaps the times between successive events, floats
-/ @return the burstiness in [-1,1], null for fewer than two gaps or no spread to measure
+/ @return the burstiness in [-1,1], null for fewer than two non-null gaps or no spread to measure
 / @eg .qf.math.burstiness 5 5 5 5f  ->  -1f
+/ @eg .qf.math.burstiness 1 0n 0n 0n  ->  0n
 .qf.math.burstiness:{[gaps]
+    gaps:gaps where not null gaps;
     if[2>count gaps; :0n];
     s:dev gaps;
     m:avg gaps;

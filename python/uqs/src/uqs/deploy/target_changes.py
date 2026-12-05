@@ -85,7 +85,10 @@ def locked(root: Path, wait: float = LOCK_WAIT) -> Iterator[None]:
 
 
 def write_atomically(path: Path, text: str) -> None:
-    """Replace `path` with `text` in one rename, keeping its permissions."""
+    """Replace `path` with `text` in one rename, keeping its permissions. A
+    symlinked `path` (a worktree's file pointing at a shared one) has the file
+    it points at replaced, so the link - and every reader of it - survives."""
+    path = Path(os.path.realpath(path))
     path.parent.mkdir(parents=True, exist_ok=True)
     mode = path.stat().st_mode & 0o777 if path.exists() else 0o644
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)

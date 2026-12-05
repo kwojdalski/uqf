@@ -111,25 +111,43 @@
          " - not clipped: narrow the range or the worker's width, or raise the cap"];
     run_spec}
 
+/ One bound of a run's range, from its flag's text: a timestamp through
+/ .qetl.coerce.to_timestamp, so a Z or +hh:mm offset is applied, or a date
+/ alone through .qetl.coerce.to_date_as_midnight, its midnight (#3195).
+/ "P"$ read a compact 20260915 as 10:09:15 on a day in 2000, dropped an offset
+/ and rolled an hour of 25 into the next day - a window nobody asked for,
+/ published and recorded as covered. Text neither reads is refused by name.
+/ @param flag the flag's name, for the refusal: `from or `to
+/ @param text the flag's value
+/ @return the bound, a timestamp in UTC
+/ @throws error naming the flag and its text when it is not a year-first date or timestamp
+/ @eg .qetl.job.bounded.bound_from_flag[`from;"2026.09.13"]  ->  2026.09.13D00:00:00.000000000
+/ @eg .qetl.job.bounded.bound_from_flag[`to;"2026-09-13T02:00:00+02:00"]  ->  2026.09.13D00:00:00.000000000
+.qetl.job.bounded.bound_from_flag:{[flag;text]
+    p:$[.qetl.coerce.is_date_only text; .qetl.coerce.to_date_as_midnight text; .qetl.coerce.to_timestamp text];
+    if[null p;
+        '"backfill: -",string[flag]," is not a timestamp: ",text,
+         " - give a year-first date or timestamp, e.g. 2026.09.13, 2026.09.13D06:00:00 or 2026-09-13T06:00:00Z"];
+    p}
+
 / The worker and run specification a command line names, parsed and typed.
 / An empty or reversed range is refused here, before anything is started,
 / rather than at the worker's own validation after init.
 / @param opts the parsed command line, as .Q.opt returns it
 / @return a dict of worker and spec (source_version, range_from, range_to)
-/ @throws error when a flag is missing, a bound is not a q timestamp, or -from is not before -to
+/ @throws error when a flag is missing, a bound is not a year-first date or timestamp, or -from is not before -to
 .qetl.job.bounded.spec_from_flags:{[opts]
     f:.qetl.job.bounded.require_flags opts;
-    from_ts:"P"$f`from;
-    to_ts:"P"$f`to;
-    if[null from_ts; '"backfill: -from is not a timestamp: ",f`from];
-    if[null to_ts;   '"backfill: -to is not a timestamp: ",f`to];
+    from_ts:.qetl.job.bounded.bound_from_flag[`from;f`from];
+    to_ts:.qetl.job.bounded.bound_from_flag[`to;f`to];
     if[to_ts<=from_ts; '"backfill: -from is not before -to"];
     worker:`$f`worker;
     spec:`source_version`range_from`range_to!(.qetl.job.bounded.version_from_flags[opts;worker];from_ts;to_ts);
     `worker`spec!(worker;spec,.qetl.job.bounded.max_read_span_from_flags opts)}
 
 / The -max_read_span flag as a spec entry: the cap on what one window may read, a q timespan
-/ (`0D12:00:00`). Absent when not given; given with no value, or not a timespan, is refused.
+/ (`0D12:00:00`). Absent when not given; given with no value, or not a timespan, is refused -
+/ digits alone too (#3195): "N"$"3600" is 36 hours, not 3600 seconds.
 / @param opts the parsed command line, as .Q.opt returns it
 / @return `max_read_span!enlist the cap, or an empty dict
 / @throws error when -max_read_span has no value, is not a timespan, or is not positive
@@ -137,6 +155,7 @@
 .qetl.job.bounded.max_read_span_from_flags:{[opts]
     if[not `max_read_span in key opts; :()!()];
     t:$[count opts`max_read_span; "N"$first opts`max_read_span; 0Nn];
+    if[all (first opts`max_read_span) in .Q.n; t:0Nn];
     if[(null t) or t<=0D;
         '"backfill: -max_read_span must be a positive q timespan such as 0D12:00:00, got ",$[count opts`max_read_span; first opts`max_read_span; "nothing"]];
     (enlist `max_read_span)!enlist t}

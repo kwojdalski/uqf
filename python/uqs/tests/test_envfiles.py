@@ -61,6 +61,11 @@ def test_a_quoted_value_with_a_trailing_comment_is_the_text_between_the_quotes()
     assert parse_dotenv(text) == {"A": "secret", "B": "x y", "C": "1", "D": "a # b"}
 
 
+def test_a_comment_after_a_tab_is_not_part_of_an_unquoted_value():
+    """STACK-18 (#3175): only ` #` ended a value, so `A=1<TAB># c` kept the comment."""
+    assert parse_dotenv("A=1\t# c\nB=x#y") == {"A": "1", "B": "x#y"}
+
+
 def test_dotenv_sets_what_the_environment_lacks(tmp_path: Path):
     (tmp_path / ".env").write_text("FROM_FILE=1\n")
     environ: dict[str, str] = {}

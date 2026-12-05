@@ -122,6 +122,18 @@
     .qpipe.job.book_liquidity_1m.close_ready .qt.qpipe.job.book_liquidity_1m.t0+0D00:01:05;
     .qunit.assertEquals[count .qt.qpipe.job.book_liquidity_1m.published[];0;"neither is an eligible FX book"]};
 
+/ A book from a source with no declared ladder kind is set aside, not refused for the
+/ whole batch: before #3199 its refusal held every provider's minute open forever.
+.qt.qpipe.job.book_liquidity_1m.test_an_undeclared_source_does_not_stall_the_declared_providers:{[t]
+    .qt.qpipe.job.book_liquidity_1m.fresh[];
+    .qt.qpipe.job.book_liquidity_1m.feed[.qt.qpipe.job.book_liquidity_1m.lp_a[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:10]];
+    .qt.qpipe.job.book_liquidity_1m.feed[.qt.qpipe.job.book_liquidity_1m.upd[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:20;`LP_UNDECLARED;`fx;enlist 1.1000;enlist 9e6;enlist 1.1001;enlist 9e6]];
+    .qpipe.job.book_liquidity_1m.close_ready .qt.qpipe.job.book_liquidity_1m.t0+0D00:01:05;
+    b:.qt.qpipe.job.book_liquidity_1m.published[];
+    .qunit.assertEquals[distinct b`source;enlist `UQFDEPTH;"the declared provider's minute is published"];
+    .qunit.assertEquals[count b;3;"one row per size, none for the undeclared source"];
+    .qunit.assertEquals[count get `.qpipe.job.book_liquidity_1m.pending;0;"nothing is left held"]};
+
 .qt.qpipe.job.book_liquidity_1m.test_two_providers_in_one_minute_are_two_rows_per_size:{[t]
     .qt.qpipe.job.book_liquidity_1m.fresh[];
     .qt.qpipe.job.book_liquidity_1m.feed[.qt.qpipe.job.book_liquidity_1m.lp_a[.qt.qpipe.job.book_liquidity_1m.t0+0D00:00:10]];

@@ -17,8 +17,10 @@
 
 .qt.qetl.job.stream.bars.sent:()
 
-/ Fills in the executions shape the job projects: source_time sym size price.
-.qt.qetl.job.stream.bars.fill:{[tm;s;sz;px] ([] time:enlist tm; source_time:enlist tm; sym:enlist s; size:enlist sz; price:enlist px)}
+/ Fills in the executions shape the job projects: source_time sym venue fill_id size
+/ price. The fill_id is empty - a fill with no venue id is never a redelivery - so
+/ each call is a fill of its own.
+.qt.qetl.job.stream.bars.fill:{[tm;s;sz;px] ([] time:enlist tm; source_time:enlist tm; sym:enlist s; venue:enlist `fx; fill_id:enlist ""; size:enlist sz; price:enlist px)}
 
 / A job named nm over the real transform, state emptied and publish recorded.
 .qt.qetl.job.stream.bars.job:{[nm]
@@ -420,6 +422,7 @@
     nm:.qt.qetl.job.stream.bars.job`bt_j;
     rows:([] source_time:.qt.qetl.job.stream.bars.t0+(0D00:00:01*7 33 59 60 61 119 130 185);
         sym:`EURUSD`USDJPY`EURUSD`EURUSD`USDJPY`EURUSD`EURUSD`USDJPY;
+        venue:8#`fx; fill_id:8#enlist "";
         size:1 2 3 4 5 6 7 8f; price:1.1 150 1.2 1.15 151 1.3 1.25 149);
     .qt.qetl.job.stream.bars.feed[nm;update time:source_time from rows];
     .qt.qetl.job.stream.bars.ns[nm;`close_ready][.qt.qetl.job.stream.bars.t0+0D00:10:00];
@@ -436,7 +439,7 @@
     nm:.qt.qetl.job.stream.bars.job`bt_bad;
     t0:.qt.qetl.job.stream.bars.t0;
     rows:([] source_time:t0+0D00:00:01*10 20 30 70 80 90 100;
-        sym:`EURUSD`EURUSD`EURUSD`EURUSD`EURUSD`EURUSD`EURUSD;
+        sym:`EURUSD`EURUSD`EURUSD`EURUSD`EURUSD`EURUSD`EURUSD; venue:7#`fx; fill_id:7#enlist "";
         size:1e6 -1e6 1e6 0 0 0n 1e6; price:1.1 5.0 1.2 1.1 1.2 9.9 0n);
     saved:.qetl.log.ch.warn;
     `.qetl.log.ch.warn set {[channel;text;fields] `.qt.qetl.job.stream.bars.warned set (channel;text;fields);};

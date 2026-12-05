@@ -89,7 +89,31 @@
     r:.qt.fixture.dropcopy.rows_of `kafka_message;
     .qunit.assertEquals[last r`payload;"new";"the shorter file is read from the top"];
     .qunit.assertEquals[last r`offset;2j;"and the offsets go on, so a decoder never sees one twice"];
-    .qunit.assertTrue[any (lines[;0]=`WARNING) and lines[;2] like "drop-copy log is shorter*";"the rotation is said out loud"]};
+    .qunit.assertTrue[any (lines[;0]=`WARNING) and lines[;2] like "drop-copy log was rotated*";"the rotation is said out loud"]};
+
+/ A rotated log already longer than the old read position is caught by its first bytes,
+/ not missed by its size: before #3199 its first lines were skipped for good.
+.qt.qpipe.job.dropcopy_file_feed.test_a_rotated_log_longer_than_the_old_one_is_read_from_its_start:{[t]
+    .qt.qpipe.job.dropcopy_file_feed.ready[];
+    .qt.qpipe.job.dropcopy_file_feed.put "old one\n";
+    .qpipe.job.dropcopy_file_feed.poll[];
+    .qt.qpipe.job.dropcopy_file_feed.put "new one\nnew two\nnew three\n";
+    .qpipe.job.dropcopy_file_feed.poll[];
+    .qunit.assertEquals[(.qt.fixture.dropcopy.rows_of `kafka_message)`payload;("old one";"new one";"new two";"new three");"every line of the new file, its first included"]};
+
+/ Started at the end while the venue is half-way through a line, the line is read whole
+/ once it ends - never its tail alone as a record (#3199).
+.qt.qpipe.job.dropcopy_file_feed.test_starting_at_the_end_mid_line_publishes_the_line_whole:{[t]
+    .qt.qpipe.job.dropcopy_file_feed.ready[];
+    .qt.qpipe.job.dropcopy_file_feed.put "done\nhalf";
+    setenv[`UQF_DROPCOPY_FILE;.qt.qpipe.job.dropcopy_file_feed.path[]];
+    setenv[`UQF_DROPCOPY_FROM;"end"];
+    .qpipe.job.dropcopy_file_feed.on_start[];
+    setenv[`UQF_DROPCOPY_FROM;""];
+    .qunit.assertEquals[.qpipe.job.dropcopy_file_feed.pos;5;"the end of the last complete line"];
+    .qt.qpipe.job.dropcopy_file_feed.put "done\nhalf way\n";
+    .qpipe.job.dropcopy_file_feed.poll[];
+    .qunit.assertEquals[(.qt.fixture.dropcopy.rows_of `kafka_message)`payload;enlist "half way";"the line being written at start, whole"]};
 
 .qt.qpipe.job.dropcopy_file_feed.test_on_start_reads_the_environment_and_refuses_what_is_wrong:{[t]
     .qt.qpipe.job.dropcopy_file_feed.ready[];

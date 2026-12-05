@@ -826,6 +826,16 @@
         (`mkt_orderbook;11);
         "the wide row is folded into eleven-level vectors and published"]};
 
+/ mkt_orderbook carries price ladders and no sizes, as vectorize's header now says: it
+/ is not a book cross_book_at reads, and cross_book_at refuses it by name (#3199).
+.qt.qetl.job.stream.test_vectorize_publishes_prices_without_sizes_that_cross_book_at_refuses:{[t]
+    .qt.qetl.job.stream.reset[];
+    .qpipe.job.vectorize.on_batch[`wide_orderbook;.qt.qetl.job.stream.wide_row[]];
+    out:.qt.qetl.job.stream.last_rows[];
+    .qunit.assertFalse[any `bid_sizes`ask_sizes in cols out;"no size columns"];
+    .qunit.assertThrows[.qf.mkt.cross_book_at[;`EURUSD;.qt.qetl.job.stream.d 1;enlist 1e6;`bid`ask`mid];update time:.qt.qetl.job.stream.d 0 from out;
+        "cross_book_at: quotes is missing required column(s) bid_sizes, ask_sizes*";"a sweep needs sizes"]};
+
 .qt.qetl.job.stream.test_vectorize_keeps_no_state:{[t]
     / Two identical batches produce two identical publications: nothing
     / accumulates, which is why this job has no buffer to evict.
@@ -1115,6 +1125,22 @@
     .qt.support.assertApprox[first .qt.qetl.job.stream.last_rows[]`mark_price;61000f;1e-9;
         "no fresh venue: marked at the fill's own price, as an unquoted sym is"]};
 
+/ An unmarked fill is warned about for its own reason (#3199): a fill after a
+/ quiet venue's book is unmarked for staleness, not because it is older than the
+/ retained history - before, every one was blamed on retention.
+.qt.qetl.job.stream.test_posbook_names_why_a_held_syms_fill_is_unmarked:{[t]
+    .qt.qetl.job.stream.reset[];
+    .qt.qetl.job.stream.to_posbook[`market_data;.qetl.job.stream.normalizer.normalize[`market_data;`crypto_book;
+        .qt.qetl.job.stream.crypto_book_row[`$"BTC-USDT";62000 61999 61998f;62010 62011 62012f]]];
+    stale:.qetl.job.stream.normalizer.normalize[`executions;`crypto_trades;
+        update time:.qt.qetl.job.stream.d[10], source_time:.qt.qetl.job.stream.d[10] from .qt.qetl.job.stream.crypto_fill[`$"BTC-USDT";1;61000f;1f]];
+    early:update source_time:.qt.qetl.job.stream.d[-10], fill_id:enlist "early" from stale;
+    lines:.qt.support.captured_log[0b] {[x;unused] .qt.qetl.job.stream.to_posbook[`executions;x]}[stale,early];
+    warned:{x where x like "fills*marked at their own price"} lines[;2];
+    .qunit.assertEquals[asc warned;asc ("fills with no book fresh at their time were marked at their own price";"fills older than the retained mid history were marked at their own price");"one fill of each reason, each named"];
+    counts:(lines where lines[;2] like "fills*marked at their own price")[;3]@\:`fills;
+    .qunit.assertEquals[counts;1 1;"each counts its one fill, as a long"]};
+
 .qt.qetl.job.stream.test_posbook_ages_a_crypto_book_on_source_time_not_arrival:{[t]
     / #1049: a book the plant received ten seconds late was still quoted two
     / seconds before the fill, so it is fresh at the fill.
@@ -1195,6 +1221,12 @@
     / filter and still pass.
     .qunit.assertTrue[any not .qpipe.job.fx_orders_feed.statuses=.qpipe.job.executions.filled_status;
         "order flow carries cancels and rejects, not only fills"]};
+
+/ The header's claims about the flow (#3199): one row per order, in the status it ended
+/ in - never a separate new-order row - and half of the drawn statuses filled.
+.qt.qetl.job.stream.test_the_orders_feed_mix_is_half_filled_one_final_status_per_order:{[t]
+    .qunit.assertEquals[avg .qpipe.job.fx_orders_feed.statuses=.qpipe.job.executions.filled_status;0.5;"two of four statuses filled"];
+    .qunit.assertFalse[`new in .qpipe.job.fx_orders_feed.statuses;"no new-order status: the row is the order's end"]};
 
 / #2888: as the trades feed - the orders feed is the only source of desk
 / fills with a book, so one that only bought would make fx_positions' demo
@@ -1709,7 +1741,7 @@
     .qt.support.restore_stream_jobs[`.qt.qetl.job.stream.feedhealth];
     .qunit.assertTrue[`sj_feed_health_uptime in key .qt.qetl.job.stream.timers;"the job's uptime is beaten"];
     .qunit.assertEquals[tick;"upstream 500";"a tick that throws still throws, for the runner to log"];
-    .qunit.assertEquals[(h`failed;h`last_error);(before+1;`$"upstream 500");"and is counted, with why"];
+    .qunit.assertEquals[(h`failed;h`last_error);(before+1;"upstream 500");"and is counted, with why"];
     .qunit.assertEquals[got`failing;1b;"so the health file uqs status reads says failing"]};
 
 .qt.qetl.job.stream.test_a_transport_missing_a_step_is_refused:{[t]
@@ -1779,7 +1811,7 @@
     .qunit.assertEquals[first first exec rows from .qt.qetl.job.stream.published;([] v:1 3);"only the clean rows went out"];
     h:.qetl.stream_health.of`sj_check_drop;
     .qunit.assertEquals[h`failed;1;"the batch is counted as failed, so the job reads failing"];
-    .qunit.assertEquals[h`last_error;`$"check failed: 2 failure(s)";"and the reason is kept"]};
+    .qunit.assertEquals[h`last_error;"check failed: 2 failure(s)";"and the reason is kept"]};
 
 / A check that numbers rows from 1, or from another table, names a row the
 / batch does not have: drop published every row, the bad one among them,
@@ -1791,7 +1823,7 @@
     fields:last first lines where "publish check withheld rows"~/:lines[;1];
     .qunit.assertEquals[count .qt.qetl.job.stream.published;0;"no row is published: which one the check meant cannot be told"];
     .qunit.assertEquals[fields`withheld;3;"and the log says all three were withheld"];
-    .qunit.assertTrue[(string (.qetl.stream_health.of`sj_check_range)`last_error) like "*outside the batch*";"saying why the whole batch was"]};
+    .qunit.assertTrue[((.qetl.stream_health.of`sj_check_range)`last_error) like "*outside the batch*";"saying why the whole batch was"]};
 
 .qt.qetl.job.stream.test_hold_withholds_the_whole_batch:{[t]
     pub:.qt.qetl.job.stream.check_probe[`sj_check_hold;`sjcheckhold1;`hold;.qt.qetl.job.stream.neg_check];
@@ -1850,7 +1882,7 @@
     .qunit.assertEquals[count .qt.qetl.job.stream.published;0;"rows nobody could vouch for are not published, even under drop"];
     h:.qetl.stream_health.of`sj_check_throw;
     .qunit.assertEquals[h`failed;1;"counted as failed"];
-    .qunit.assertEquals[h`last_error;`$"check threw: boom";"with the check's own error"]};
+    .qunit.assertEquals[h`last_error;"check threw: boom";"with the check's own error"]};
 
 .qt.qetl.job.stream.test_a_check_must_declare_what_failure_does:{[t]
     base:`procname`subscribe_to`outputs`on_batch!(`sjcheckbad1;enlist `quote;enlist `sj_check_out;{[t;x]});
@@ -2102,7 +2134,7 @@
     .qt.qetl.job.stream.ob_publish[`fx_orderbook;@[.qt.qetl.job.stream.ob[];2;:;enlist 1 2]];
     h:.qetl.stream_health.of`fx_orderbook_feed;
     .qunit.assertEquals[(count .qt.qetl.job.stream.published;h[`failed]-before);0 1;"nothing sent, and the job reads failing"];
-    .qunit.assertTrue[(string h`last_error) like "plant contract: fx_orderbook.bid_sizes row 0 holds a value of type 7h*";
+    .qunit.assertTrue[(h`last_error) like "plant contract: fx_orderbook.bid_sizes row 0 holds a value of type 7h*";
         "naming the table, column and row"]};
 
 .qt.qetl.job.stream.test_the_withheld_log_line_says_why_and_which_gate:{[t]
@@ -2124,7 +2156,7 @@
     book_rows:flip `sym`bid_prices`bid_sizes`ask_prices`ask_sizes!.qt.qetl.job.stream.ob[];
     .qt.qetl.job.stream.ob_publish[`fx_orderbook;`sym`ask_prices`ask_sizes`bid_prices`bid_sizes xcols book_rows];
     .qunit.assertEquals[count .qt.qetl.job.stream.published;0;"a tickerplant would have stored the asks as bids"];
-    .qunit.assertTrue[(string (.qetl.stream_health.of`fx_orderbook_feed)`last_error) like "*fx_orderbook has columns sym ask_prices*";
+    .qunit.assertTrue[((.qetl.stream_health.of`fx_orderbook_feed)`last_error) like "*fx_orderbook has columns sym ask_prices*";
         "and the columns are named"]};
 
 / Every publisher drops a `time` the job sent - the plant stamps its own - so
@@ -2149,7 +2181,7 @@
     h:.qetl.stream_health.of`fx_orderbook_feed;
     .qunit.assertEquals[count .qt.qetl.job.stream.published;0;"nothing reaches the plant"];
     .qunit.assertEquals[h`failed;before+1;"the batch is counted as failed"];
-    .qunit.assertTrue[(string h`last_error) like "*sjtest_local is not in the job's outputs*";"naming the table and the fix"]};
+    .qunit.assertTrue[(h`last_error) like "*sjtest_local is not in the job's outputs*";"naming the table and the fix"]};
 
 / A table the plant does not carry that the job declares in outputs is its own business.
 .qt.qetl.job.stream.test_a_declared_table_the_plant_does_not_carry_passes_unchecked:{[t]
@@ -2168,7 +2200,7 @@
     h:.qetl.stream_health.of`fx_orderbook_feed;
     .qunit.assertEquals[count .qt.qetl.job.stream.published;0;"nothing reaches the plant"];
     .qunit.assertEquals[h`failed;before+1;"the batch is counted as failed"];
-    .qunit.assertTrue[(string h`last_error) like "*quote is a plant table the job does not declare in outputs*";"naming the table and the fix"]};
+    .qunit.assertTrue[(h`last_error) like "*quote is a plant table the job does not declare in outputs*";"naming the table and the fix"]};
 
 / #1073: state says how it survives a restart - rebuilt by replay, or
 / declared ephemeral with the reason - or the job is refused where it is
