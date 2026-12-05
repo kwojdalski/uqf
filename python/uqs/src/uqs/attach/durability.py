@@ -224,11 +224,15 @@ def schema_file(att: Attachment, m: Manifest) -> tuple[str, str] | None:
 
 def local_text(att: Attachment, m: Manifest) -> str | None:
     """The schema file as it reads now on THIS machine - None when apply recorded
-    none, or it is the tickerplant's own (read only by asking it: schema_files.file_of)."""
+    none, it is the tickerplant's own (read only by asking it: schema_files.file_of),
+    or it cannot be read here: a file that cannot be read restores nothing it can show."""
     where = schema_file(att, m)
     if where is None or where[1]:
         return None
-    return LocalFile(where[0]).read()
+    try:
+        return LocalFile(where[0]).read()
+    except OSError:
+        return None
 
 
 def read_text(att: Attachment, m: Manifest, ipc: Ipc, procs: dict[str, Proc]) -> str | None:

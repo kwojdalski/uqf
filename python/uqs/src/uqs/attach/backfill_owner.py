@@ -115,6 +115,8 @@ def active(attachment: str, root: Path | None = None) -> list[dict[str, Any]]:
             record = json.loads(path.read_text())
         except OSError, ValueError:
             record = {}
+        if not isinstance(record, dict):
+            record = {}  # JSON null or a list: unreadable, so not provably dead
         if _live(record):
             found.append({**record, "file": str(path)})
     return found
