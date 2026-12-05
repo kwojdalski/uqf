@@ -27,7 +27,7 @@ from __future__ import annotations
 import json
 
 from uqs.deploy.artifact import MANIFEST
-from uqs.deploy.config import REPORT, Config, DeployError
+from uqs.deploy.config import REPORT, SHARED_CONFIG, Config, DeployError
 from uqs.deploy.prune import RELEASE_ID
 from uqs.deploy.remote import Transport, q
 from uqs.deploy.selection import Selection
@@ -82,11 +82,14 @@ def _json_file(dep: Deployment, release: str, name: str) -> dict | None:
 #: Checks a release's files against its manifest, listing those that differ:
 #: `sha256sum -c` (or `shasum -a 256 -c` where there is none) reads `<hash>  <name>`
 #: lines from stdin, and says `<name>: FAILED` for a file whose hash differs.
-#: A file that is gone says `FAILED open or read` and is not an edit.
+#: A file that is gone says `FAILED open or read` and is not an edit. A
+#: SHARED_CONFIG file prepare replaced by a link to shared/config/ is the
+#: site's own and not the release's (#3179): its line is dropped before the check.
 _HASH_CHECK = """\
 cd {release} || exit 0
 check="shasum -a 256 -c -"
 if command -v sha256sum >/dev/null 2>&1; then check="sha256sum -c -"; fi
+for f in {linked}; do [ -L "$f" ] && echo "LINKED $f"; done
 $check 2>&1 <<'{eof}' | sed -n 's/: FAILED$//p' || true
 {lines}
 {eof}
@@ -103,9 +106,16 @@ def _modified(dep: Deployment, release: str, files: dict) -> list[str]:
     out = dep.run(
         "status",
         f"hashing release {release}'s files against its manifest",
-        _HASH_CHECK.format(release=f"{q(dep.releases)}/{q(release)}", eof=eof, lines=lines),
+        _HASH_CHECK.format(
+            release=f"{q(dep.releases)}/{q(release)}",
+            eof=eof,
+            lines=lines,
+            linked=" ".join(q(name) for name in SHARED_CONFIG),
+        ),
     )
-    return sorted(line for line in out.splitlines() if line.strip() and line in files)
+    found = out.splitlines()
+    linked = {line.removeprefix("LINKED ") for line in found if line.startswith("LINKED ")}
+    return sorted(line for line in found if line in files and line not in linked)
 
 
 def _release(
