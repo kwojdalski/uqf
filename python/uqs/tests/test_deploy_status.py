@@ -298,3 +298,38 @@ def test_a_release_file_edited_in_place_is_listed_and_in_the_json(tmp_path):
     clean["files"] = {"deploy.env": manifest["files"]["deploy.env"]}
     remote.rules[f"releases/{NEW}/RELEASE_MANIFEST.json"] = _done(json.dumps(clean))
     assert status.status(cfg, remote)["current"]["modified_files"] == []
+
+
+def test_a_shared_config_file_prepare_linked_is_not_an_edit(tmp_path):
+    """prepare replaces a SHARED_CONFIG file with a link to shared/config/: the
+    site's own file, never an edit of the release (#3179). The same file edited in
+    place, not linked, still is."""
+    from uqs.deploy.config import SHARED_CONFIG
+
+    release = tmp_path / "releases" / NEW
+    name = SHARED_CONFIG[1]
+    shipped = release / name
+    shipped.parent.mkdir(parents=True)
+    shipped.write_text("source,transport\nshipped,odbc\n")
+    files = {name: hashlib.sha256(shipped.read_bytes()).hexdigest()}
+    site = tmp_path / "shared" / "config" / name
+    site.parent.mkdir(parents=True)
+    site.write_text("source,transport\nsite_own,odbc\n")
+    shipped.unlink()
+    shipped.symlink_to(site)
+
+    class Local:
+        def run(self, script: str, timeout: int, stage: str, as_login: bool = False):
+            return subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+
+        def put(self, local, remote_path: str, timeout: int, stage: str) -> None:
+            raise AssertionError("status copies nothing")
+
+    from uqs.deploy.stages import Deployment
+
+    cfg = make_config(artifact="", ssh="uqf-server", dest=str(tmp_path), profile="unused")
+    dep = Deployment(cfg, Local())
+    assert status._modified(dep, NEW, files) == []
+    shipped.unlink()
+    shipped.write_text("source,transport\nhand_edit,odbc\n")
+    assert status._modified(dep, NEW, files) == [name]

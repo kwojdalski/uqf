@@ -154,6 +154,7 @@ def _run(
     outage = 0.0
     prev_procs: list[str] = []
     prev_extra: list[str] = []
+    prev_env: dict[str, str] = {}
     stopped_previous = False
     started = False
     activated = False
@@ -188,7 +189,7 @@ def _run(
         # will not remove and status reports as a push in progress (#1664).
         dep.write_report(release, report)
         if previous:
-            prev_profile, prev_procs, prev_extra = dep.previous_processes(previous)
+            prev_profile, prev_procs, prev_extra, prev_env = dep.previous_processes(previous)
             log.info("stopping release {}'s processes", previous)
             # Set before the stop, not after: a stop that fails part-way has
             # still taken some of them down, and rollback must start them.
@@ -268,7 +269,7 @@ def _run(
         report.error = str(exc)
         log.error("FAILED at {}: {}", exc.stage, redact(str(exc)))
         report.rollback = _rollback(
-            dep, release, started, stopped_previous, previous, (prev_profile, prev_extra)
+            dep, release, started, stopped_previous, previous, (prev_profile, prev_extra, prev_env)
         )
     except BaseException as exc:
         if activated:
@@ -281,7 +282,7 @@ def _run(
         report.error = _describe(exc)
         log.error("INTERRUPTED: {}", redact(report.error))
         report.rollback = _rollback(
-            dep, release, started, stopped_previous, previous, (prev_profile, prev_extra)
+            dep, release, started, stopped_previous, previous, (prev_profile, prev_extra, prev_env)
         )
         raise
     finally:
@@ -343,7 +344,7 @@ def _rollback(dep, release, started, stopped_previous, previous, prev) -> str:
 
 
 def _rolling_back(dep, release, started, stopped_previous, previous, prev, notes) -> None:
-    prev_profile, prev_extra = prev
+    prev_profile, prev_extra, prev_env = prev
     if started and release:
         try:
             dep.uqs(release, "rollback", "stopping the new processes", "stop",
@@ -365,6 +366,7 @@ def _rolling_back(dep, release, started, stopped_previous, previous, prev, notes
                 "--profile",
                 prev_profile,
                 *prev_extra,
+                env=prev_env,  # the token of an override it was accepted under (#3179)
             )
         except LockLost:
             raise

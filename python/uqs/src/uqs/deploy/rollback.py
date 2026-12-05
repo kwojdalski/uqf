@@ -55,6 +55,7 @@ def _report(dep: Deployment, release: str) -> dict:
             "profile": report["profile"],
             "processes": [p["process"] for p in report["processes"]],
             "extra_processes": list(report.get("extra_processes", [])),
+            "start_env": deploy_report.start_env(report),
         }
     except UNREADABLE_REPORT:
         raise DeployError(
@@ -86,7 +87,7 @@ def _start_and_verify(dep: Deployment, release: str, report: dict, what: str) ->
     try:
         dep.uqs(
             path, "rollback", f"starting {what}", "start", "--profile", report["profile"],
-            *report["extra_processes"],
+            *report["extra_processes"], env=report["start_env"],
         )  # fmt: skip
         dep.beat()
         return dep.verify(
