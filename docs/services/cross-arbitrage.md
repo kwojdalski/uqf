@@ -70,7 +70,7 @@ select from latest where active
   | `route`                            | the legs the synthetic price was built from, in traversal order                                |
   | `direct_price` / `synthetic_price` | the two sides being compared, at `size`                                                        |
   | `gross_edge`                       | their difference, in the quote currency per base unit                                          |
-  | `gross_profit`                     | `size × gross_edge`                                                                            |
+  | `gross_profit`                     | `size × gross_edge`; null when `fully_filled` is false                                         |
   | `fully_filled`                     | whether the notional can be worked through **every** leg                                       |
   | `skew`                             | how far apart the direct book and the route's legs were quoted                                 |
   | `as_of`                            | the **oldest** book's timestamp, direct or leg — an opportunity is as old as its stalest price |
@@ -80,8 +80,10 @@ select from latest where active
 **`fully_filled`.** A route is only as deep as its thinnest leg. If EURUSD can
 fill 1mm EUR but USDJPY can only absorb 100k of the ~1.1mm USD that produces,
 the edge is real at some smaller size and not at this one. It is reported with
-`fully_filled=0b` rather than silently priced at a level nobody can trade --- an
-unfillable "profit" is the main way a detector like this lies.
+`fully_filled=0b` rather than silently priced at a level nobody can trade, and
+its `gross_profit` is null rather than the notional times an edge only part of
+it can earn --- an unfillable "profit" is the main way a detector like this
+lies.
 
 **`skew`.** A synthetic price multiplies legs quoted at different moments.
 `superbook`'s own expiry does not prevent a two-second-old EURUSD being combined

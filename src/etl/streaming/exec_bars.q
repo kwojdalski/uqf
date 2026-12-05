@@ -11,8 +11,9 @@
 
 \d .
 
-/ The fills the aggregation reads, with the window the kind cuts for it.
-.qpipe.job.exec_bars.fill_rows:update bar_start:`timestamp$() from .qetl.plant.columns[`executions;`source_time`sym`size`price]
+/ The fills the aggregation reads, with the window the kind cuts for it; venue and
+/ fill_id are a fill's identity, so a redelivery counts once.
+.qpipe.job.exec_bars.fill_rows:update bar_start:`timestamp$() from .qetl.plant.columns[`executions;`source_time`sym`venue`fill_id`size`price]
 
 \d .
 
@@ -23,13 +24,16 @@
     / EURUSD: three fills in the 10:00 minute, arriving out of order (open is
     / the earliest by source_time, not the first to arrive); a fill AT 10:01:00
     / opens the next window (half-open); USDJPY has one fill. 10:02 has none,
-    / so it has no bar. vwap = (1e6*1.10 + 2e6*1.11 + 3e6*1.12) / 6e6.
+    / so it has no bar. vwap = (1e6*1.10 + 2e6*1.11 + 3e6*1.12) / 6e6. The last
+    / row redelivers fill fx2 and counts once.
     enlist `inputs`expected!(
-        enlist[`tape]!enlist ([] source_time:2026.10.09D10:00:05 2026.10.09D10:00:50 2026.10.09D10:00:20 2026.10.09D10:01:00 2026.10.09D10:00:30;
-            sym:`EURUSD`EURUSD`EURUSD`EURUSD`USDJPY;
-            size:1e6 3e6 2e6 1e6 5e5;
-            price:1.10 1.12 1.11 1.20 150.0;
-            bar_start:2026.10.09D10:00:00 2026.10.09D10:00:00 2026.10.09D10:00:00 2026.10.09D10:01:00 2026.10.09D10:00:00);
+        enlist[`tape]!enlist ([] source_time:2026.10.09D10:00:05 2026.10.09D10:00:50 2026.10.09D10:00:20 2026.10.09D10:01:00 2026.10.09D10:00:30 2026.10.09D10:00:50;
+            sym:`EURUSD`EURUSD`EURUSD`EURUSD`USDJPY`EURUSD;
+            venue:6#`fx;
+            fill_id:("fx1";"fx2";"fx3";"fx4";"fx5";"fx2");
+            size:1e6 3e6 2e6 1e6 5e5 3e6;
+            price:1.10 1.12 1.11 1.20 150.0 1.12;
+            bar_start:2026.10.09D10:00:00 2026.10.09D10:00:00 2026.10.09D10:00:00 2026.10.09D10:01:00 2026.10.09D10:00:00 2026.10.09D10:00:00);
         ([] sym:`EURUSD`EURUSD`USDJPY; bar_start:2026.10.09D10:00:00 2026.10.09D10:01:00 2026.10.09D10:00:00;
             open:1.10 1.20 150.0; high:1.12 1.20 150.0; low:1.10 1.20 150.0; close:1.12 1.20 150.0;
             volume:6e6 1e6 5e5; vwap:(6.68%6;1.20;150.0); trades:3 1 1)))];

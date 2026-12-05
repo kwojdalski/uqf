@@ -1557,3 +1557,10 @@
     r:.qpipe.job.demo_deals_backfill.run[];
     .qunit.assertTrue[0<r`rows_published;"setup: the range holds rows"];
     .qunit.assertEquals[would;r`rows_published;"the dry run's rows are the rows the run publishes"]};
+
+/ A side rebuild_positions cannot net is refused before the write, not after it by the
+/ reaction (#3199): SELL and a null side are breaches.
+.qt.qpipe.job.demo_deals_backfill.test_the_check_refuses_a_side_other_than_buy_or_sell:{[t]
+    b:update side:`buy`SELL`buy`sell`buy from .qpipe.source.demo_deals.fixture[];
+    r:.qpipe.job.demo_deals_backfill.quality_check b;
+    .qunit.assertEquals[exec check from r;enlist `unknown_side;"the one SELL row"]};

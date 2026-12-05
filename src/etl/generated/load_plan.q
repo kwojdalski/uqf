@@ -144,7 +144,7 @@
 .qetl.load.jobs[`order_quality]:("src/etl/transforms/order_outcome.q";"src/etl/transforms/order_quality.q";"src/etl/streaming/order_quality.q")
 .qetl.load.jobs[`posbook]:enlist "src/etl/streaming/posbook.q"
 .qetl.load.jobs[`reference_price]:enlist "src/etl/streaming/reference_price.q"
-.qetl.load.jobs[`superbook]:("src/etl/streaming/market_data.q";"src/etl/streaming/superbook.q")
+.qetl.load.jobs[`superbook]:enlist "src/etl/streaming/superbook.q"
 .qetl.load.jobs[`upstream_trades_backfill]:("src/etl/sources/upstream_trades.q";"src/etl/workers/upstream_trades_backfill.q")
 .qetl.load.jobs[`vectorize]:enlist "src/etl/streaming/vectorize.q"
 .qetl.load.jobs[`vol_measure]:("src/etl/transforms/vol_measure.q";"src/etl/streaming/vol_measure.q")
@@ -216,7 +216,7 @@
 .qetl.load.procs[`order_quality1]:("src/etl/transforms/order_outcome.q";"src/etl/transforms/order_quality.q";"src/etl/streaming/order_quality.q")
 .qetl.load.procs[`posbook1]:enlist "src/etl/streaming/posbook.q"
 .qetl.load.procs[`reference_price1]:enlist "src/etl/streaming/reference_price.q"
-.qetl.load.procs[`superbook1]:("src/etl/streaming/market_data.q";"src/etl/streaming/superbook.q")
+.qetl.load.procs[`superbook1]:enlist "src/etl/streaming/superbook.q"
 .qetl.load.procs[`upstream_backfill1]:("src/etl/sources/upstream_trades.q";"src/etl/workers/upstream_trades_backfill.q")
 .qetl.load.procs[`vectorize1]:enlist "src/etl/streaming/vectorize.q"
 .qetl.load.procs[`vol_measure1]:("src/etl/transforms/vol_measure.q";"src/etl/streaming/vol_measure.q")
@@ -230,7 +230,7 @@
 .qetl.load.sources[`hdb_crypto_book]:enlist "src/etl/sources/hdb_crypto_book.q"
 .qetl.load.sources[`hdb_crypto_markouts]:("src/etl/sources/hdb_crypto_markouts.q";"src/etl/transforms/config_markout.q";"src/etl/transforms/crypto_markout.q";"src/etl/transforms/crypto_markout_outputs.q";"src/etl/transforms/markout_core.q";"src/etl/transforms/markout_rates.q";"src/etl/transforms/markout_routes.q")
 .qetl.load.sources[`hdb_crypto_trade_markouts]:("src/etl/sources/hdb_crypto_trade_markouts.q";"src/etl/transforms/config_markout.q";"src/etl/transforms/crypto_markout.q";"src/etl/transforms/crypto_markout_outputs.q";"src/etl/transforms/crypto_trade_markout_outputs.q";"src/etl/transforms/markout_core.q";"src/etl/transforms/markout_rates.q";"src/etl/transforms/markout_routes.q")
-.qetl.load.sources[`hdb_dropcopy_message]:enlist "src/etl/sources/hdb_dropcopy_message.q"
+.qetl.load.sources[`hdb_dropcopy_message]:("src/etl/sources/hdb_dropcopy_message.q";"src/etl/streaming/dropcopy_decoder.q")
 .qetl.load.sources[`hdb_ended_orders]:enlist "src/etl/sources/hdb_ended_orders.q"
 .qetl.load.sources[`hdb_eq_markouts]:("src/etl/sources/hdb_eq_markouts.q";"src/etl/transforms/config_markout.q";"src/etl/transforms/eq_domain.q";"src/etl/transforms/eq_markout_outputs.q";"src/etl/transforms/markout_core.q";"src/etl/transforms/markout_rates.q";"src/etl/transforms/markout_routes.q")
 .qetl.load.sources[`hdb_exec_benchmark_fills]:("src/etl/sources/hdb_exec_benchmark_fills.q";"src/etl/transforms/exec_benchmark.q")

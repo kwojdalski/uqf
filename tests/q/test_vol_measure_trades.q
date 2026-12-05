@@ -15,7 +15,7 @@
 / n trades of one sym on one venue, a second apart from 10:00:00, the price walking the library tests' steps.
 .qt.qpipe.job.vol_measure_trades.trades:{[sym;venue;n]
     ([] source_time:2026.09.17D10:00:00.000000000+1000000000*til n; venue:n#venue; sym:n#sym; side:n#1 -1;
-        price:100f+0.25f*n#0 1 2 1 0 -1 0 1 3 2; size:n#1f)}
+        price:100f+0.25f*n#0 1 2 1 0 -1 0 1 3 2; size:n#1f; trade_id:string til n)}
 
 / What the job published at as_of for these trades, its clock moved and put back, its publication captured.
 .qt.qpipe.job.vol_measure_trades.published:{[rows;as_of]
@@ -86,3 +86,12 @@
     want:.qpipe.job.vol_measure_trades.example_expected[];
     .qunit.assertTrue[0<count want;"the example has rows"];
     .qunit.assertEquals[.qpipe.transform.vol_measure.trade_stats .qpipe.job.vol_measure_trades.example_rows[];want;"the transform gives them"]};
+
+/ A print delivered twice - one (venue; trade_id) - counts once (#3199): before, the
+/ trade rate doubled and the impact measures halved.
+.qt.qpipe.job.vol_measure_trades.test_a_redelivered_print_counts_once:{[t]
+    r:.qpipe.job.vol_measure_trades.example_rows[];
+    once:.qpipe.transform.vol_measure.trade_stats r;
+    .qunit.assertEquals[.qpipe.transform.vol_measure.trade_stats r,r;once;"the window's measures are those of the trades delivered once"];
+    anon:update trade_id:(count r)#enlist "" from r;
+    .qunit.assertFalse[(.qpipe.transform.vol_measure.trade_stats anon,anon)~once;"prints without an id are never repeats"]};

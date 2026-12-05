@@ -11,8 +11,9 @@
 
 \d .
 
-/ The trades the trade feed reads, with the columns the kind adds.
-.qpipe.job.vol_measure_trades.trade_rows:update window:`timespan$(), as_of:`timestamp$(), inside:`boolean$() from .qetl.plant.columns[`crypto_public_trades;`source_time`venue`sym`side`price`size]
+/ The trades the trade feed reads, with the columns the kind adds; venue and
+/ trade_id are a print's identity, so a redelivery counts once.
+.qpipe.job.vol_measure_trades.trade_rows:update window:`timespan$(), as_of:`timestamp$(), inside:`boolean$() from .qetl.plant.columns[`crypto_public_trades;`source_time`venue`sym`side`price`size`trade_id]
 
 / The example's trades: 40 trades a second apart on sym X, venue V1, the same price walk, alternating aggressor.
 / @return crypto_public_trades rows with window, as_of and inside
@@ -20,7 +21,7 @@
 .qpipe.job.vol_measure_trades.example_rows:{[]
     px:100f+(0.25f*40#0 1 2 1 0 -1 0 1 3 2);
     update window:0D00:05, as_of:2026.09.17D10:00:40, inside:1b from ([] source_time:2026.09.17D10:00:00.000000000+(1000000000*til 40);
-        venue:40#`V1; sym:40#`X; side:40#1 -1; price:px; size:40#1f)}
+        venue:40#`V1; sym:40#`X; side:40#1 -1; price:px; size:40#1f; trade_id:string til 40)}
 
 / The example's expected trade rows: each trade measure on the window of the example's trades, through the dispatcher.
 / @return the rows of vol_measure, less time

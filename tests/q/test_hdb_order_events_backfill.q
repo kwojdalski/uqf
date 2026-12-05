@@ -121,8 +121,18 @@
     .qunit.assertFalse[`uqf.client.flow in r`topic;"and only drop-copy topics"];
     .qunit.assertEquals[cols r;.qpipe.source.hdb_dropcopy_message.columns;"the columns the source declares"]};
 
+/ A site's own drop-copy topic, declared for the decoder under any name, is read too: the
+/ query asks for the topics the decoder owns, not a uqf.dropcopy.* prefix (#3199).
+.qt.qpipe.job.hdb_order_events_backfill.test_a_topic_declared_for_the_decoder_is_read_whatever_its_name:{[t]
+    reg:.qetl.kafka.topic.registry;
+    .qetl.kafka.topic.define[`venue.xsim.execreports;`mapping`output`format`job!(`dropcopy_fix_map;`order_events;`fix;`dropcopy_decoder)];
+    fx:update topic:`venue.xsim.execreports from 1#.qpipe.source.hdb_dropcopy_message.fixture[];
+    r:.qt.qpipe.job.hdb_order_events_backfill.with_kafka_message[update date:`date$time, msg_key:count[fx]#enlist "" from fx;{.qpipe.source.hdb_dropcopy_message.query[.qt.qpipe.job.hdb_order_events_backfill.hdb;2026.10.09D00:00;2026.10.10D00:00]}];
+    `.qetl.kafka.topic.registry set reg;
+    .qunit.assertEquals[r`topic;enlist `venue.xsim.execreports;"the venue's topic is in the window"]};
+
 .qt.qpipe.job.hdb_order_events_backfill.test_the_live_inputs_satisfy_the_contract_as_the_fixture_does:{[t]
     fx:.qpipe.source.hdb_dropcopy_message.fixture[];
     r:.qt.qpipe.job.hdb_order_events_backfill.with_kafka_message[update date:`date$time, msg_key:count[fx]#enlist "" from fx;{.qpipe.source.hdb_dropcopy_message.query[.qt.qpipe.job.hdb_order_events_backfill.hdb;2026.10.09D00:00;2026.10.10D00:00]}];
     .qunit.assertTrue[.qetl.source.validate[`hdb_dropcopy_message;r];"the query's rows are the source's declared columns and types"];
-    .qunit.assertEquals[r;fx;"and, over the fixture's day, the fixture"]};
+    .qunit.assertEquals[r;select from fx where topic in .qpipe.job.dropcopy_decoder.topics[];"and, over the fixture's day, the fixture's records of the topics the decoder owns"]};

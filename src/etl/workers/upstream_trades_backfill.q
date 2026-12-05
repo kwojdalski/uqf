@@ -76,7 +76,9 @@
 / starts emitting nonsense, and a rule that tolerated zero would not. So the
 / transform - which is where the upstream's data becomes ours - is where
 / they go, and the example below carries a zero-size row so that the drop
-/ is a tested claim.
+/ is a tested claim. ONLY zero is dropped: a negative or null size is a source
+/ emitting nonsense, and reaches the check, which refuses the batch (#3199) -
+/ before, `size>0` dropped those too and the check never saw one.
 .qetl.transform.define[`upstream_trades_to_local;`inputs`output`fn`examples!(
     enlist[`batch]!enlist ([] time:`timestamp$(); sym:`symbol$(); ex:`char$();
                               price:`float$(); size:`int$(); side:`symbol$());
@@ -93,7 +95,7 @@
     {[batch]
         sg:.qpipe.job.upstream_trades_backfill.side_sign;
         select time, sym, venue:`$string ex, price, size:`long$size,
-               side:sg side from batch where size>0};
+               side:sg side from batch where not size=0};
     enlist `inputs`expected!(
         enlist[`batch]!enlist .qpipe.source.upstream_trades.fixture[],
             ([] time:enlist 2015.01.07D00:00:09.000000000; sym:enlist `MSFT; ex:enlist "N";
