@@ -286,7 +286,7 @@ RESHAPED = "{name} -> {publishes}"
 def _process(paths: UqsPaths) -> DetachedProcess:
     return DetachedProcess(
         "the {name} feed",
-        paths.orchestrator_dir / "{name}_feed.pid",
+        paths.torqdata / "{name}_feed.pid",
         paths.log_dir / "{name}_feed.log",
     )
 

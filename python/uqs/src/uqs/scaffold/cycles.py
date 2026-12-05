@@ -7,9 +7,11 @@ outputs are new, never the edges themselves - so a cycle was found only after
 the files were written. This reads the tree's streaming declarations and the
 plan's own, joins them on the tables between them, and refuses before writing.
 
-Only jobs that read tables can close a cycle here: a bounded worker reads its
-source's remote table, which the q graph keys apart from the local one of the
-same name, so it only ever writes into the graph. A reaction reads the dataset
+A bounded worker reads its source's table and writes its dataset. q keys that
+input apart from the local table of the same name - except when another job
+writes the table and the worker does not, when .qetl.dag.resolve_local_inputs
+links it to that producer (#3155) - so a worker chain closes a cycle too, and
+is read here the same way. A reaction reads the dataset
 it is triggered by and writes what `on_writing` claims - q registers it as the
 job `<dataset>~<name>` - so two reactions writing each other's trigger close
 one (#2826).
@@ -17,12 +19,21 @@ one (#2826).
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from uqs.model.declarations import reaction_calls, read_declarations, read_file_text
+from uqs.model.declarations import (
+    Declaration,
+    dictionary_fields,
+    reaction_calls,
+    read_declarations,
+    read_file_text,
+)
+from uqs.model.pipeline import PipelineKind
 from uqs.model.producers import reaction_job
-from uqs.paths import REACTION_DIR, UqsError
+from uqs.model.q_source import call_body, split_top_level, strip_q_comments
+from uqs.paths import REACTION_DIR, SOURCE_DIR, UqsError
 from uqs.scaffold.plan import ScaffoldPlan
 
 
@@ -35,26 +46,60 @@ class Node:
     publishes: tuple[str, ...]
 
 
+def source_table(text: str) -> str:
+    """The table a source file's `.qetl.source.define` reads, "" when its text
+    does not say: a literal symbol, or the file's own `table_name` variable."""
+    text = strip_q_comments(text)
+    at = text.find(".qetl.source.define[")
+    if at < 0:
+        return ""
+    args = split_top_level(call_body(text, text.index("[", at)))
+    value = dictionary_fields(args[1]).get("table_name", "") if len(args) == 2 else ""
+    if m := re.fullmatch(r"(\.qpipe\.source\.\w+\.table_name)", value):
+        found = re.search(rf"^{re.escape(m.group(1))}:(`\w+)", text, re.M)
+        value = found.group(1) if found else ""
+    return value[1:] if re.fullmatch(r"`\w+", value) else ""
+
+
+def _node(d: Declaration, tables: dict[str, str]) -> Node:
+    """`d` as a node; a bounded worker reads its source's table unless it writes it."""
+    if d.kind is not PipelineKind.BACKFILL:
+        return Node(d.name, d.subscribe_to, d.publishes)
+    table = tables.get(d.source, "")
+    reads = (table,) if table and table != d.dataset else ()
+    return Node(d.name, reads, (d.dataset,) if d.dataset else ())
+
+
+def _source_tables(root: Path, plan: ScaffoldPlan | None = None) -> dict[str, str]:
+    """{source: the table it reads} for the tree's sources and the plan's own."""
+    texts = {p.stem: p.read_text() for p in sorted((root / SOURCE_DIR).glob("*.q"))}
+    for action in plan.actions if plan else ():
+        if action.path.parent == SOURCE_DIR and action.path.suffix == ".q":
+            texts[action.path.stem] = action.body
+    return {name: source_table(text) for name, text in texts.items()}
+
+
 def _reaction_nodes(source: str) -> list[Node]:
     return [Node(reaction_job(r.dataset, r.name), (r.dataset,), r.outputs)
             for r in reaction_calls(source)]  # fmt: skip
 
 
-def planned_declarations(plan: ScaffoldPlan) -> list[Node]:
+def planned_declarations(plan: ScaffoldPlan, root: Path | None = None) -> list[Node]:
     """The jobs and reactions the plan's q files declare, read as the tree
-    would read them."""
+    at `root` (its sources) would read them."""
+    tables = _source_tables(root, plan) if root else {}
     found: list[Node] = []
     for action in plan.actions:
         if action.path.suffix == ".q":
-            found += [Node(d.name, d.subscribe_to, d.publishes)
-                      for d in read_file_text(action.body, action.path)]  # fmt: skip
+            found += [_node(d, tables) for d in read_file_text(action.body, action.path)]
             found += _reaction_nodes(action.body)
     return found
 
 
 def tree_nodes(root: Path) -> list[Node]:
     """Every job and reaction the tree at `root` declares."""
-    found = [Node(d.name, d.subscribe_to, d.publishes) for d in read_declarations(root)]
+    tables = _source_tables(root)
+    found = [_node(d, tables) for d in read_declarations(root)]
     for path in sorted((root / REACTION_DIR).glob("*.q")):
         found += _reaction_nodes(path.read_text())
     return found
@@ -113,7 +158,7 @@ def _with_tables(
 
 def refuse_cycles(root: Path, plan: ScaffoldPlan) -> None:
     """Raise when the tree plus `plan` would no longer load as an acyclic graph."""
-    new = planned_declarations(plan)
+    new = planned_declarations(plan, root)
     names = {d.name for d in new}
     for d in new:
         overlap = sorted(set(d.subscribe_to) & set(d.publishes))

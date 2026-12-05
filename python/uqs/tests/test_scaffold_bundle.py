@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -93,6 +94,25 @@ def test_a_streaming_job_may_subscribe_to_a_bundle_table(tmp_path, monkeypatch, 
     assert "mock_mids:([]" in (folder / "tables.q").read_text()
 
 
+def test_a_transform_mode_job_carries_its_transform_in_its_own_bundle_file(
+    tmp_path, monkeypatch, tree_files
+):
+    """#3204: a tree scaffold writes the transform to src/etl/transforms/, which
+    a bundle has no place for - so the bundle's job file holds it."""
+    folder = tmp_path / "mockups"
+    feed = ["mock_ticks", "--outputs", "mock_ticks", "--schema", "sym:symbol, bid:float"]
+    _job_new([*feed, "--bundle", str(folder)], monkeypatch)
+    echo = ["mock_echo", "--subscribe-to", "mock_ticks", "--outputs", "mock_echo",
+            "--schema-from", "mock_ticks", "--transform", "passthrough",
+            "--bundle", str(folder)]  # fmt: skip
+    _out, refused = _job_new(echo, monkeypatch)
+    assert refused == []
+    job = (folder / "mock_echo.q").read_text()
+    assert "on_batch" in job and ".qetl.transform.passthrough[`mock_echo_passthrough;" in job
+    assert "\\d .qpipe" not in job, "written fully qualified"
+    bundles.read_bundle(folder)
+
+
 def test_a_bundle_job_passes_the_nested_contexts_gate(tmp_path, monkeypatch, tree_files):
     """#2502: a bundle's job file is written fully qualified, as a tree one is:
     the nested-contexts gate scans sidecars/, and installing copies it to src/."""
@@ -138,6 +158,28 @@ def test_a_bundle_job_is_told_how_it_joins_a_stack_not_to_pick_a_profile(
     notes = [line for line in out.splitlines() if "note:" in line]
     assert not [n for n in notes if "--profile" in n or "--unprofiled" in n], notes
     assert any("runtime_bundles.json" in n and "uqs deploy push --jobs" in n for n in notes)
+
+
+def test_the_test_command_a_bundle_scaffold_names_runs_that_bundle():
+    """#3204 UQS3-12: the note named test_bundle_suites.py, which runs only
+    the bundles under sidecars/ - never one scaffolded anywhere else."""
+    out = bundle_mod.into_bundle(ScaffoldPlan("x", [], []), Path("elsewhere/mockups"))
+    assert "uv run python scripts/dev/bundle_suite.py elsewhere/mockups" in out.notes[-1]
+    assert "test_bundle_suites" not in out.notes[-1]
+
+
+def test_every_sidecar_readme_names_its_bundle_by_a_path_bundle_suite_reads():
+    """#3204 UQS3-13: bundle_suite.py takes a bundle FOLDER, and a README
+    that gave the bare name had it refused."""
+    commands = [
+        (readme, arg)
+        for readme in sorted((UQF_ROOT / "sidecars").glob("*/README.md"))
+        for arg in re.findall(r"scripts/dev/bundle_suite\.py ([\w./-]+)", readme.read_text())
+        if not arg.startswith("-")
+    ]
+    assert commands, "the READMEs no longer name bundle_suite.py - rewrite this test"
+    for readme, arg in commands:
+        assert bundles.is_bundle(UQF_ROOT / arg), f"{readme}: bundle_suite.py {arg}"
 
 
 def test_a_folder_that_cannot_name_a_bundle_is_refused(tmp_path):

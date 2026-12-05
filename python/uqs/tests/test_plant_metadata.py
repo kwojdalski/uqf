@@ -561,3 +561,15 @@ def test_a_rewrite_keeps_the_files_mode(tmp_path, monkeypatch):
     monkeypatch.setattr(plant_metadata_gen, "generate", lambda _root: "new\n")
     assert plant_metadata_gen.write(tmp_path)
     assert (path.read_text(), path.stat().st_mode & 0o777) == ("new\n", 0o644)
+
+
+def test_q_code_reads_a_string_spanning_lines_as_code_as_q_does():
+    """#3204 UQS3-14: plant_metadata kept a second comment stripper, which
+    read ` / ...` inside a string continued onto the next line as a comment -
+    disagreeing with q_source.strip_q_comments, which every other reader uses."""
+    from uqs.model.plant_metadata import q_code  # noqa: PLC0415
+    from uqs.model.q_source import strip_q_comments  # noqa: PLC0415
+
+    text = 'note:"first line\n / still the string";\n/ a comment\nx:1 / trailing\n'
+    assert q_code(text) == 'note:"first line\n / still the string";\nx:1'
+    assert q_code(text) == strip_q_comments(text).replace("\n\n", "\n").strip()

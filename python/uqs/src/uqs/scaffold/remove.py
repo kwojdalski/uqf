@@ -15,7 +15,8 @@ else in the tree mentions it, so a table another job reads is never taken, and
 only when this scaffold defined it (its comment opens "/ <process>'s"), so a
 table it merely publishes onto stays (#1585) - unless the job that defined it
 is gone and the definition is still unwritten, when the last job on it - writer
-or reader - takes it (#2842, #2924).
+or reader, a worker reading it through the source it takes - takes it (#2842,
+#2924, #3204).
 A reaction is only its file and its test: it has no process, so no table,
 profile or port.
 An external feed (#715) also loses its Python publisher, its feed module and
@@ -67,6 +68,7 @@ from uqs.paths import (
     WORKER_DIR,
     UqsError,
 )
+from uqs.scaffold.cycles import source_table
 from uqs.scaffold.docs import SHOWCASE_PAGE, STACK_PAGE, without_stubs
 from uqs.scaffold.example import GENERATED_BY, example_path
 from uqs.scaffold.profile import PROFILES_FILE, UNPROFILED_FILE
@@ -83,6 +85,7 @@ from uqs.scaffold.remove_policy import (
     refuse_bundled,
     refuse_dependents,
     refuse_written,
+    transform_file,
     user_of,
 )
 
@@ -162,6 +165,8 @@ def plan_removal(repo_root: Path, name: str, *, force: bool = False) -> Removal:
     # What stays, by name. A feed is usually named after its table, and when
     # that table is kept, every mention of the name is a use of the table.
     kept: set[str] = set()
+    # The table a source this takes reads: once the source goes, nothing names it.
+    source_reads: tuple[str, ...] = ()
 
     if fn == BOUNDED:
         tables = list(declared_outputs(fields, job)[:1])
@@ -179,6 +184,8 @@ def plan_removal(repo_root: Path, name: str, *, force: bool = False) -> Removal:
             # worker, or a streaming feed through .qetl.source.for_source (#2833).
             reader = user_of(repo_root, source[0], gone | {src_file})
             if reader is None and (repo_root / src_file).is_file():
+                read = source_table((repo_root / src_file).read_text())
+                source_reads = (read,) if read else ()
                 removal.deletes.append(src_file)
                 gone.add(src_file)
                 names.add(source[0])
@@ -193,6 +200,9 @@ def plan_removal(repo_root: Path, name: str, *, force: bool = False) -> Removal:
     else:
         tables = list(declared_outputs(fields, job))
         generated_test(job, fields, exact)
+        own = transform_file(repo_root, job, fields)
+        removal.deletes += own
+        gone |= set(own)
         # An external feed (#715): its Python publisher, the feed module the CLI
         # discovers, their test - and the raw table the publisher writes, which
         # is the job's subscription. What the feed produces goes with its module
@@ -220,7 +230,8 @@ def plan_removal(repo_root: Path, name: str, *, force: bool = False) -> Removal:
         names.add(table)
         drop_table(removal, repo_root, table)
     # A table it only reads, when it is the last user of a scaffold whose job is gone (#2924).
-    for table in orphaned_inputs(repo_root, job_file, text, tables, gone, living):
+    orphans = orphaned_inputs(repo_root, job_file, text, tables, gone, living, source_reads)
+    for table in orphans:
         removal.notes.append(f"removed table {table}: its job is gone, and this read it last")
         names.add(table)
         drop_table(removal, repo_root, table)

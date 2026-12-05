@@ -12,7 +12,7 @@ import sys
 
 import pytest
 
-from uqs.timefmt import finer_than_a_microsecond
+from uqs.timefmt import finer_than_a_microsecond, timestamp
 
 
 def test_importing_timefmt_loads_no_other_uqs_module():
@@ -40,3 +40,16 @@ def test_importing_timefmt_loads_no_other_uqs_module():
 )
 def test_finer_than_a_microsecond(text, finer):
     assert finer_than_a_microsecond(text) is finer
+
+
+@pytest.mark.parametrize(
+    "text", ["25:00:00", "2026-13-01T10:00:00", "2026.02.30D10:00:00", "2026-13-01T10:00:00Z"]
+)
+def test_an_impossible_time_is_not_a_time_and_comes_back_unchanged(text):
+    """#3204 UQS3-9: a clock of 25:00:00 or a zone-less month 13 raised
+    ValueError, and month 13 with a zone came back as if it were ISO-8601."""
+    assert timestamp(text) == text
+
+
+def test_a_possible_time_is_still_stamped():
+    assert timestamp("2026-02-28T10:00:00Z") == "2026-02-28T10:00:00+00:00"
