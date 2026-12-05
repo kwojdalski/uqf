@@ -53,7 +53,9 @@ class JobSpec:
     origin: dict
 
 
-def _definitions(text: str) -> dict[str, str]:
+def definitions(text: str) -> dict[str, str]:
+    """{table: its `name:([]...)` line} of a tables.q's text. A table defined twice keeps
+    its LAST line, as q's load of the file does; attach and backfill both read this."""
     return {m.group(1): line for line in text.splitlines() if (m := _TABLE_LINE.match(line))}
 
 
@@ -123,7 +125,7 @@ def from_bundle(job: str, folder: Path) -> JobSpec:
     tables_q = folder / bundle_additions.TABLES
     where = f"bundle {bundle.name}/{bundle_additions.TABLES}"
     text = tables_q.read_text() if tables_q.is_file() else ""
-    defined, nested, sorting = _definitions(text), _nested(text, where), _sorting(text, where)
+    defined, nested, sorting = definitions(text), _nested(text, where), _sorting(text, where)
     return _build(
         decl,
         set(defined),

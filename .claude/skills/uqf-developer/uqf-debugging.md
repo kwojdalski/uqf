@@ -37,10 +37,9 @@ Most problems stop at rung 1 or 2.
    | `no credential - running on the source's fixture`                           | a backfill publishes its fixture; add the `sources.csv` row or `UQF_SOURCE_CRED_<SOURCE>` |
    | `idle - every window in the range is already covered`                       | nothing to do at this `--source-version`                                                  |
 
-   (`scripts/processes/torq_pipeline.q:173-207`,
-   `src/etl/core/stream_job.q:562`; the full table is `docs/guides/logs.md`
-   "Where a process stopped".) Logs live in `<data>/logs/out_<proc>.log` and
-   `err_<proc>.log`.
+   (`scripts/processes/torq_pipeline.q`, `src/etl/core/stream_job.q`; the full
+   table is `docs/guides/logs.md` "Where a process stopped".) Logs live in
+   `<data>/logs/out_<proc>.log` and `err_<proc>.log`.
 
 3. **DEBUG or TRACE for that one process:**
    `uqs query PROC ".qetl.log.debug 1b"`; `uqs query PROC ".qetl.log.trace 1b"`
@@ -157,7 +156,7 @@ each process that died or does not own its port, with a 10-line log tail.
    `@` is unary (`.[f;(x;y);h]` for several arguments); lambdas don't close over
    enclosing locals; a `parse` error at load aborts the rest of the file with no
    line number; `-9!-8!` of a splayed table on KDB-X is not a copy and drops the
-   sym enumeration (`src/etl/core/io_hdb.q:300`: copy by indexing every column).
+   sym enumeration (`src/etl/core/io_hdb.q`: copy by indexing every column).
 
 3. Reproduce with real values in a session; compare against a reference value or
    identity, not "it didn't throw".
@@ -169,7 +168,7 @@ each process that died or does not own its port, with a 10-line log tail.
   `uv run python scripts/generate/derive.py TARGET --check`) and read its exit
   code, never through a pipe.
 - `operational-docs` rewrote a file and failed: `git add` it and commit again.
-- A kdbx-only generator is stale (`contract-surface`, `q-facts`, `plant-schema`,
+- A q-backed generator is stale (`contract-surface`, `q-facts`, `plant-schema`,
   `compression-config`): run it without `--check`, review the diff, commit it.
 - `q-traps` says the qlinter version differs: install the tag in
   `.qlinter-version`; check which binary is first on PATH.

@@ -157,10 +157,10 @@ rows:raze {[root;cand]
     base:$[`none=counter; 0Nj; (run_child[root;`none;1b]) 2];
     {[root;cand;base;s]
         rs:{[a] run_child . a} each reps#enlist (root;s;0b);
-        ms:min {x 0} each rs;
+        ms:.qdev.cbench.fastest {x 0} each rs;
         err:first {x 3} each rs where 0<count each {x 3} each rs;
         if[count err; `unavailable set unavailable,enlist (`$string[cand`name],":",string s;err)];
-        reads:$[`none=counter; 0Nj; 0|(run_child[root;s;1b] 2)-base];
+        reads:$[`none=counter; 0Nj; .qdev.cbench.net_reads[run_child[root;s;1b] 2;base]];
         `setting`shape`ms`reads!(cand`name;s;ms;reads)}[root;cand;base] each shapes}'[roots;cands];
 sizes:([] setting:{x`name} each cands; bytes:{sum x`bytes} each cb);
 sizes:update ratio:.qdev.cbench.ratio[sum logical_src`logical] each bytes from sizes;

@@ -61,11 +61,11 @@ whatever namespace is current when the timer fires, so it is refused.
 
 Watching today (`.qetl.cfg.audit.watched` holds the live list):
 
-  | job               | variables                                                                                                                                           |
-  | ---               | ---                                                                                                                                                 |
-  | `superbook`       | `max_age` — the expiry window that decides which liquidity counts as live; `.qf.mkt.max_clock_lead` — how far a source's clock may lead this host's |
-  | `cross_arbitrage` | `notional`, `max_skew` — the size every edge is quoted at, and how far apart a route's legs may be                                                  |
-  | `fx_positions`    | `limits` — the desk's position limits                                                                                                               |
+  | job               | variables                                                                                                                                                                                                                      |
+  | ---               | ---                                                                                                                                                                                                                            |
+  | `superbook`       | `max_age` — the expiry window that decides which liquidity counts as live; `max_clock_lead` — how far a source's clock may lead this host's: the job's own copy, taken from `.qf.mkt.max_clock_lead` at load, so set the job's |
+  | `cross_arbitrage` | `notional`, `max_skew` — the size every edge is quoted at, and how far apart a route's legs may be                                                                                                                             |
+  | `fx_positions`    | `limits` — the desk's position limits                                                                                                                                                                                          |
 
 A job that watches anything must also declare `config_change` among its
 `outputs`, because the audit publishes through the job's own seam. A test holds

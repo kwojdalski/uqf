@@ -43,6 +43,9 @@ def _about(entry: dict, name: str) -> bool:
     )
 
 
+#: The table's titles, as --sort takes them, and the key each shows (#3182).
+_TITLES = {"#": "number", "when": "at", "who": "user", "change": "kind"}
+
 _LogLimitOpt = limit_opt("The most recent N changes")
 
 
@@ -99,7 +102,9 @@ def log_(
         for n, e in found[len(found) - limit :][::-1]
     ]
     try:
-        changes = _sorted_items(changes, sort, reverse)
+        changes = _sorted_items(
+            changes, _TITLES.get((sort or "").strip().casefold(), sort), reverse
+        )
     except UqsError as exc:
         _die(exc)
     _export([{k: v for k, v in c.items() if k not in ("tables", "diff")} for c in changes], export)
@@ -114,7 +119,7 @@ def log_(
     if not changes:
         console.print(f"no changes recorded in {target_changelog.log_path(root)}")
         return
-    table = Table("#", "when", "who", "change", "target", "what")
+    table = Table(*_TITLES, "target", "what")
     for e in changes:
         n = e["number"]
         what = "; ".join(

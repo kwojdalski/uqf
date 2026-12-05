@@ -160,7 +160,7 @@ The next `uqs` command picks up any of them.
   | connections | found out at runtime                 | every profile is checked against the licence's budget (16 − 2 = 14 on the community licence; set `UQS_LICENCE_CONNECTIONS` for a larger one)                                               |
   | watch       | tail the log files                   | `uqs start -f`: starts the processes and streams every log to the console; Ctrl-C ends the stream                                                                                          |
   | inspect     | `torq.sh summary`                    | `uqs status` · `logs` · `query --proc`                                                                                                                                                     |
-  | config      | edit the csv                         | `uqs config set <proc> <key> <value>`, persisted and regenerated                                                                                                                           |
+  | config      | edit the csv                         | `uqs config set <proc> <key>=<value>`, persisted and regenerated                                                                                                                           |
   | logging     | `.lg`: ERROR / ERR / WARN / INF      | `.qetl.log` on top of it: adds DEBUG and TRACE, key=value fields, and one vocabulary                                                                                                       |
 
   : {tbl-colwidths="[12,33,55]"}
@@ -214,7 +214,7 @@ Generated files live in `TORQDATA`, outside the vendored tree. The vendored
   | launcher       | `torq.sh start / stop / summary`                   | `uqs start / up / stop / summary`, which run `torq.sh` under a generated environment                         |
   | process.csv    | hand-edited, ports chosen by hand                  | composed on every command: vendored rows, overlays, one row per declared job, then `process_overrides.csv`   |
   | ports          | per row                                            | `{KDBBASEPORT}+N`, N from `scripts/processes/process_ports.csv`; each runtime has its own base port          |
-  | operator edits | edit the csv                                       | `uqs config set <proc> <field> <value>`, persisted in `process_overrides.csv`                                |
+  | operator edits | edit the csv                                       | `uqs config set <proc> <field>=<value>`, persisted in `process_overrides.csv`                                |
   | site columns   | none beyond the csv's own                          | `UQS_PROCESS_FIELDS` declares extra columns (e.g. `taskset_no`), empty unless an override sets one           |
   | site launcher  | `torq.sh`                                          | `UQS_TORQ_LAUNCHER` names a site's own script, run under the same generated environment                      |
   | start sets     | `start all`, or names                              | **profiles**: leaves, closed over the job graph, checked against the licence's connection budget             |

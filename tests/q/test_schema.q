@@ -64,3 +64,11 @@
     .qunit.assertTrue[.qf.util.param_type_ok[`a;`b];"a symbol for a symbol"];
     .qunit.assertTrue[.qf.util.param_type_ok[()!();1 2f];"a dictionary default takes anything"];
     .qunit.assertTrue[.qf.util.param_type_ok[();`x];"a general-list default takes anything"]};
+
+/ #3201: an infinity passes a comparison, so param_positive and param_at_least took 0w and param_whole took 0W while
+/ refusing 0w. Every one refuses an infinity of any numeric type, by name.
+.qt.qf.util.schema.test_the_param_checks_refuse_an_infinity:{[t]
+    {[v] .qunit.assertThrows[{[v] .qf.util.param_positive[`vol;`m;enlist[`n]!enlist v;`n]};v;"vol_m: param n must be finite";"param_positive ",.Q.s1 v]} each (0w;0W;0Wi;0we);
+    {[v] .qunit.assertThrows[{[v] .qf.util.param_at_least[`vol;`m;enlist[`n]!enlist v;`n;1]};v;"vol_m: param n must be finite";"param_at_least ",.Q.s1 v]} each (0w;0W);
+    {[v] .qunit.assertThrows[{[v] .qf.util.param_whole[`lob;`obi;enlist[`levels]!enlist v;`levels;1]};v;"lob_obi: param levels must be finite";"param_whole ",.Q.s1 v]} each (0w;0W;0Wi);
+    .qunit.assertEquals[.qf.util.param_whole[`lob;`obi;enlist[`levels]!enlist 3;`levels;1];3;"a finite whole number still passes"]};

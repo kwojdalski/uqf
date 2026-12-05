@@ -314,14 +314,33 @@ def copy(tmp_path: Path) -> Path:
     return root.resolve()
 
 
-def test_nothing_outside_the_vol_jobs_names_them():
-    """The drill's scan, over the checkout: the feature is a leaf while only its files name it."""
-    assert mentions(REPO, feature_paths(REPO) | _hooked(REPO)) == []
+def test_nothing_outside_the_vol_jobs_names_them(tmp_path):
+    """The drill's scan, over the checkout: the feature is a leaf while only its files name it.
+
+    A shared file a hook cuts is scanned as the hooks leave it, not skipped whole: a mention
+    outside its hook is a dependency on the feature, which removing the hook would break."""
+    hooked = {h.path for h in HOOKS}
+    assert mentions(REPO, feature_paths(REPO) | hooked) == []
+    assert _left_after_the_hooks(REPO, tmp_path) == []
 
 
-def _hooked(root: Path) -> set[str]:
-    """The shared files whose only mentions are the hooks: the scan allows what the hooks cut."""
-    return {h.path for h in HOOKS}
+def _left_after_the_hooks(root: Path, scratch: Path) -> list[str]:
+    """`path:line: text` for every mention a hooked shared file keeps once every hook is cut
+    from a copy of it under `scratch` (line numbers are the cut copy's)."""
+    hooked = sorted({h.path for h in HOOKS})
+    for rel in hooked:
+        (scratch / rel).parent.mkdir(parents=True, exist_ok=True)
+        (scratch / rel).write_text((root / rel).read_text())
+    for hook in HOOKS:
+        apply_hook(scratch, hook)
+    found = []
+    for rel in hooked:
+        if Path(rel).suffix not in SCANNED_SUFFIXES or rel in GENERATED:
+            continue
+        for n, line in enumerate((scratch / rel).read_text().splitlines(), start=1):
+            if NAMES.search(line):
+                found.append(f"{rel}:{n}: {line.strip()[:160]}")
+    return found
 
 
 def test_the_drills_manifest_matches_the_tree():

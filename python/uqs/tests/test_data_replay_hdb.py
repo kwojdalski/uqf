@@ -654,3 +654,12 @@ def test_a_stop_is_never_taken_where_the_named_from_would_lose_a_row(q, tmp_path
     out = run_q(q[1], script, dict(os.environ))
     line = next(ln for ln in out.splitlines() if ln.startswith("first="))
     assert line == "first=1 2|rest=3 4|state=stopped", out
+
+
+@pytest.mark.parametrize("given", [["trade, quote"], ["trade", " quote "], ["trade,,quote,"]])
+def test_a_table_list_is_stripped_of_its_spaces(given):
+    """#3182: `--table "trade, quote"` named " quote", which no HDB holds."""
+    from uqs.cli.data.hdb_scope import tables_given
+
+    assert tables_given(given) == ["trade", "quote"]
+    assert cli_replay._local_tables(given) == ("trade", "quote")

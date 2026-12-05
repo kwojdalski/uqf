@@ -284,9 +284,9 @@ def new_job(
             dry_run=dry_run,
         )
         return
-    # Options that shape one kind only are refused on the others, not ignored.
+    # Options shaping one kind only are refused on the others: exit 2, as on a reaction (#3182).
     if refusal := misplaced(kind, used):
-        _die(UqsError(refusal))
+        _die(UqsUsageError(refusal))
     # One flag, what the job type does with it differing: a streaming job publishes
     # them, a backfill fills the one (#2102).
     publishes = outputs

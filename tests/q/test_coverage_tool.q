@@ -32,6 +32,12 @@
 / Calls a NEIGHBOUR by its unqualified name - the case that breaks if an
 / instrumented function is re-evaluated at root.
 .qt.fixture.cov.caller:{[x] .qt.fixture.cov.add[x;1]};
+/ A string over two lines: q reads it as one string (#3192).
+.qt.fixture.cov.twoline:{[x] s:"line1
+ line2"; count s};
+/ Defined from the root, so its bare `qtcovroot` is the ROOT's global, not
+/ .qt.fixture.cov.qtcovroot - the tree defines every name this way (#3192).
+.qt.fixture.cov.rooted:{[x] x+qtcovroot};
 
 / Private: the commonest settings dictionary - instrument exactly one
 / function. Defined INSIDE .qt.cov: an earlier draft put it after a `\d .`
@@ -118,6 +124,31 @@
     r:.cov.run[.qt.fixture.cov.stringy;enlist 1;.qt.cov.only[`.qt.fixture.cov.stringy]];
     .qunit.assertEquals[count first r`lines;1;"one statement, not two"];
     .qunit.assertEquals[.qt.fixture.cov.stringy[1];"a;b]";"and the string is unchanged"]};
+
+.qt.cov.test_a_lone_slash_line_opens_a_block_comment:{[t]
+    src:"a:1\n/\nb c\n\\\nd:2";
+    k:exec kind from .cov.tokens src where not kind in `ws`nl;
+    .qunit.assertEquals[k;`name`other`other`comment`name`other`other;
+        "a:1, the block from / to \\ as one comment, then d:2 - not b and c as names"]};
+
+.qt.cov.test_a_string_over_two_lines_is_one_string:{[t]
+    k:exec kind from .cov.tokens "s:\"a\n b\"" where not kind in `ws`nl;
+    .qunit.assertEquals[k;`name`other`string;"one string token, not an unterminated one"];
+    r:.cov.run[.qt.fixture.cov.twoline;enlist 0;.qt.cov.only[`.qt.fixture.cov.twoline]];
+    .qunit.assertEquals[first r`iterations;1;"the function is instrumented and runs"]};
+
+.qt.cov.test_an_instrumented_function_keeps_its_defining_context:{[t]
+    / Re-evaluated in the namespace its NAME lives in, `qtcovroot` would
+    / rebind to .qt.fixture.cov.qtcovroot and the call would see 100.
+    `qtcovroot set 1;
+    .qt.fixture.cov.qtcovroot:100;
+    call:{[a] `.qt.fixture.cov.seen set .qt.fixture.cov.rooted a};
+    r:@[{[f] .cov.run[f;enlist 0;.qt.cov.only[`.qt.fixture.cov.rooted]]};call;{x}];
+    seen:.qt.fixture.cov.seen;
+    ![`.;();0b;enlist `qtcovroot];
+    ![`.qt.fixture.cov;();0b;`qtcovroot`seen];
+    .qunit.assertEquals[first r`iterations;1;"the instrumented function ran"];
+    .qunit.assertEquals[seen;1;"and read the root's global, as the original does"]};
 
 / --- selection -------------------------------------------------------------
 

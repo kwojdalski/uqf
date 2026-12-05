@@ -128,6 +128,11 @@ class _Answering(FakeGateway):
     def __init__(self, name: str) -> None:
         super().__init__()
         self.name = name
+        self.closed = False
+
+    def close(self) -> None:
+        """KolaGateway.close's shape: the pooled q handles through the forward."""
+        self.closed = True
 
     def browse(self, table, columns, operators, values, limit, tiers):  # noqa: ANN001, ANN201
         read = super().browse(table, columns, operators, values, limit, tiers)
@@ -518,6 +523,8 @@ def test_a_connection_in_use_is_never_reaped(declared, targets, local_gw):
     now[0] += workspaces.IDLE_SECONDS + 1
     ws.reap()
     assert ws.open_targets() == [] and targets.opened[0].closed
+    # The q handles through the forward go with it, not only the ssh tunnel.
+    assert targets.gateways[PORTS["prod-a"]].closed
 
 
 def test_a_held_lease_survives_a_reap(declared, targets, local_gw):
@@ -543,6 +550,7 @@ def test_shutdown_closes_every_target_connection(declared, targets, local_gw):
         assert app.state.workspaces.open_targets() == ["prod-a", "uat-b"]
     assert app.state.workspaces.open_targets() == []
     assert [conn.closed for conn in targets.opened] == [True, True]
+    assert [targets.gateways[PORTS[t]].closed for t in ("prod-a", "uat-b")] == [True, True]
 
 
 # ------------------------------------------------------------- the registry

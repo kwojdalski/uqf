@@ -67,13 +67,16 @@
     $[any bad; (string k),"=",s k:first key[.qetl.livecheck.tls_off] where bad; ""]}
 
 / Private: the (start;end) a window reads, end excluded: a timespan back from
-/ now, or the two timestamps of a past window (#2249).
+/ now, or the two timestamps of a past window (#2249). A timespan that is not
+/ positive is refused like an empty window (#3195): 0D read nothing and passed.
 / @private
 / @param window a timespan, or (start;end) timestamps
 / @return (start;end) timestamps
 / @eg .qetl.livecheck.bounds[(2026.09.13D00:00;2026.09.14D00:00)]  ->  2026.09.13D00:00:00.000000000 2026.09.14D00:00:00.000000000
 .qetl.livecheck.bounds:{[window]
-    if[-16h=type window; n:.z.p; :(n-window;n)];
+    if[-16h=type window;
+        if[not window>0D; '"livecheck: the window is empty - a timespan back from now must be positive, not ",string window];
+        n:.z.p; :(n-window;n)];
     if[not (12h=type window) and 2=count window;
         '"livecheck: window is a timespan or (start;end) timestamps, not type ",string type window];
     if[not window[0]<window 1; '"livecheck: the window is empty - its start is not before its end"];

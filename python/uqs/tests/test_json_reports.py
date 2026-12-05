@@ -206,8 +206,8 @@ def test_config_get_prints_fields_or_one_field(monkeypatch):
     monkeypatch.setattr(stack_procs, "get_process_config", lambda *_a, **_k: row)
     doc = _doc(["config", "show", "rdb1"])
     assert doc["fields"] == [{"field": "procname", "value": "rdb1"},
-                             {"field": "port", "value": "6002"}]  # fmt: skip
-    assert _doc(["config", "show", "rdb1", "port"])["value"] == "6002"
+                             {"field": "port", "value": 6002}]  # fmt: skip
+    assert _doc(["config", "show", "rdb1", "port"])["value"] == 6002
 
 
 def test_logs_prints_the_lines(monkeypatch):

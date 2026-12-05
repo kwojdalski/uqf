@@ -259,7 +259,7 @@ def _housekeeping_config(args: argparse.Namespace) -> int:
 def _compression_config(args: argparse.Namespace) -> int:
     """scripts/torqconfig/compressionconfig.csv (#2152): TorQ's .cmp policy file,
     rendered by q from the compression policy declared in
-    src/etl/compression_policy.q. KDB-X only. It refuses, naming the rows, a
+    src/etl/compression_policy.q. KDB-X or PeachQ. It refuses, naming the rows, a
     policy the vendored .cmp would reject on load."""
     _uqs()
     config = load("compression_config")
@@ -354,7 +354,7 @@ def _contract_surface_options(parser: argparse.ArgumentParser) -> None:
 
 def _contract_surface(args: argparse.Namespace) -> int:
     """docs/reference/surfaces/current/: every public function, table, process,
-    variable and transport, from the tree q loads under KDB-X (contract_surface).
+    variable and transport, from the tree q loads under KDB-X or PeachQ (contract_surface).
 
     --check is not a byte comparison: it reads the committed surface back and
     reports the CONTRACT difference - "is_covered gained an argument" is
@@ -411,8 +411,8 @@ def _contract_surface_check(contract: ModuleType) -> int:
 
 def _q_facts(args: argparse.Namespace) -> int:
     """python/uqs/src/uqs/generated/q_facts.py and the Airflow provider's copy:
-    the q values uqs reads without q, printed by the tree loaded under KDB-X
-    (q_facts). No fallback interpreter - it refuses without one."""
+    the q values uqs reads without q, printed by the tree loaded under KDB-X or
+    PeachQ (q_facts). No fallback interpreter - it refuses without one."""
     _uqs()
     q_facts = load("q_facts")
     facts = q_facts.export()

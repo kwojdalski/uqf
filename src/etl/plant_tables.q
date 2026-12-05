@@ -390,8 +390,8 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 .qetl.plant.predictions:([]time:`timestamp$(); sym:`g#`symbol$(); horizon_ms:`long$(); model:`symbol$(); predicted_mid:`float$(); confidence:`float$())
 
 / Net exposure per currency at an instant, revalued into one reporting
-/ currency - .qf.port.ccy_exposure_in's output shape, with the time and the
-/ reporting currency it was computed against.
+/ currency - .qf.port.ccy_exposure_in's ccy, amount and reporting_amount, with
+/ the time and the reporting currency it was computed against.
 .qetl.plant.ccy_exposure:([]time:`timestamp$(); ccy:`g#`symbol$(); amount:`float$(); reporting_ccy:`symbol$(); reporting_amount:`float$())
 
 / Static instrument reference, one row per pair. base_ccy/quote_ccy are

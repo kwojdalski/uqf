@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from rich.markup import escape
 from rich.table import Table
 
 from uqs import timerange
@@ -36,6 +37,7 @@ from uqs.cli.common.shared import (
     job_app,
 )
 from uqs.cli.common.sorting import ReverseOpt, SortOpt, _sorted_items
+from uqs.generated import q_facts
 from uqs.paths import UqsError
 from uqs.stack import runs as stack_runs
 
@@ -133,8 +135,8 @@ def _found(run_id: str, attach: str | None) -> tuple[list[dict], list[dict], Pat
 
 def _cell(value: object) -> str:
     """A ledger value for display: a null - a run that never finished has no
-    counts - as blank."""
-    return "" if value is None else str(value)
+    counts - as blank. Text, never markup: a fact may hold `[/mnt/src]`."""
+    return "" if value is None else escape(str(value))
 
 
 def _print(
@@ -194,7 +196,7 @@ def list_runs(
         if any(v is not None for v in (range_from, range_to, day, last)):
             window = timerange.resolve(range_from, range_to, day, last, open_ended=True)
             rows = [r for r in rows if _overlaps(r, window)]
-        rows = _sorted_items(rows, sort, reverse)
+        rows = _sorted_items(rows, sort, reverse, _RUN_COLUMNS)
     except UqsError as exc:
         _die(exc)
     _export([_record(r, _RUN_COLUMNS) for r in rows], export)
@@ -297,13 +299,14 @@ def _print_next_steps(run: dict, attach: str | None = None, state: Path | None =
     logs = stack_runs.log_files(paths, run)
     if attach and state:
         console.print(
-            f"\n[bold]logs[/]   {state / 'logs'}  (attached run; `uqs job attachment status`)"
+            f"\n[bold]logs[/]   {escape(str(state / 'logs'))}  "
+            "(attached run; `uqs job attachment status`)"
         )
     elif logs:
-        console.print(f"\n[bold]logs[/]   uqs logs {run['process']} --level ERROR")
+        console.print(f"\n[bold]logs[/]   uqs logs {escape(str(run['process']))} --level ERROR")
         for path in logs:
             note = "" if path.is_file() else "  [dim](not found)[/]"
-            console.print(f"         {path}{note}", soft_wrap=True)
+            console.print(f"         {escape(str(path))}{note}", soft_wrap=True)
     else:
         console.print(
             "\n[bold]logs[/]   this run recorded no TorQ process - plain q logs to its console"
@@ -311,7 +314,7 @@ def _print_next_steps(run: dict, attach: str | None = None, state: Path | None =
     command = stack_runs.rerun_command(run, attach, _writer(state, run))
     if command:
         # Re-running IS the resume: coverage skips every window already covered.
-        console.print(f"[bold]re-run[/] {command}", soft_wrap=True)
+        console.print(f"[bold]re-run[/] {escape(command)}", soft_wrap=True)
         console.print(
             "         [dim]covered windows are skipped, so this resumes rather than repeats[/]"
         )
@@ -341,6 +344,10 @@ def audit(
     try:
         window = timerange.resolve(range_from, range_to, day, last)
         rows = stack_runs.audit(_paths(), dataset, *window.bounds)
+        if not rows and dataset not in q_facts.BOUNDED_DATASET_TIME_COLUMNS:
+            # a misspelled dataset has no facts either: said, not shown as an empty window
+            known = ", ".join(sorted(q_facts.BOUNDED_DATASET_TIME_COLUMNS))
+            raise UqsError(f"no bounded worker fills {dataset!r} - the datasets are: {known}")
     except UqsError as exc:
         _die(exc)
     if as_json:

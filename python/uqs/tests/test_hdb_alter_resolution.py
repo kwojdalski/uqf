@@ -326,8 +326,27 @@ def test_the_remote_script_carries_its_files_and_cleans_up():
     ):
         assert f'> "$tmp/{f}"' in script, f
     assert "trap 'rm -rf \"$tmp\"' EXIT" in script
-    assert "${QCMD:-q}" in script
+    assert "${QCMD:-}" in script
     assert "-hdb /d/hdb -table pb -json -q" in script
+
+
+def test_both_ssh_runners_find_q_alike_including_under_qhome(tmp_path):
+    """STACK2-5 (#3175): hdb/alter.q's runner tried only $QCMD and `q` on PATH,
+    while the compression report also looked under $QHOME/<arch>/q."""
+    qhome = tmp_path / "qhome"
+    (qhome / "m64").mkdir(parents=True)
+    (qhome / "m64" / "q").write_text("#!/bin/sh\n")
+    (qhome / "m64" / "q").chmod(0o755)
+    finder = "\n".join(hdb_remote.find_q(None, "set QCMD")) + '\necho "$q_cmd"\n'
+    env = {"PATH": "/usr/bin:/bin", "QHOME": str(qhome)}
+    found = subprocess.run(["bash", "-c", finder], env=env, capture_output=True, text=True)
+    assert found.stdout.strip() == f"{qhome}/m64/q", found.stderr
+    script = hdb_remote.remote_script(UQF_ROOT, Request("/d/hdb", "pb", "check"), apply=False)
+    hint = "set QCMD or PATH in the account's login profile"
+    assert "\n".join(hdb_remote.find_q(None, hint)) in script, "remote_script runs this search"
+    del env["QHOME"]
+    none = subprocess.run(["bash", "-c", finder], env=env, capture_output=True, text=True)
+    assert none.returncode == hdb_remote.NO_Q and "set QCMD" in none.stderr
 
 
 @pytest.mark.parametrize(

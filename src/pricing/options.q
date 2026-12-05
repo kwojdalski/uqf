@@ -19,6 +19,8 @@
 / @param t year fraction to expiry
 / @return (d1;d2)
 / @throws options: t must be >= 0 - when any year fraction is negative
+/ @throws options: sigma must be >= 0 - when any volatility is negative: a
+/   negative sigma priced the call as minus the put at +sigma
 / @eg .qf.px.d1_d2[1.10;1.12;0.045;0.02;0.10;0.75]  -> 0.05174784 -0.0348547
 / Zero variance (sigma*sqrt t = 0): d1 is +/-infinity off the forward, which
 / makes the price intrinsic. Exactly at the forward the numerator is 0 too,
@@ -29,6 +31,10 @@
 / @private
 .qf.px.d1_d2:{[s;k;rd;rf;sigma;t]
     .qf.util.require_year_fraction[`options;t];
+    / sigma enters d1 squared and as sigma*sqrt t: a negative one swapped the
+    / signs of d1 and d2 and priced the call as minus the +sigma put. A null
+    / is left to price null, as every other null input does.
+    if[any (sigma<0)&not null sigma; '"options: sigma must be >= 0"];
     log_moneyness:log[s%k];
     variance_adj:0.5*sigma*sigma;
     drift_rate:(rd-rf)+variance_adj;
@@ -186,8 +192,11 @@
 / method needs alongside volga.
 / .
 / Sign: opposite to d2, since vanna is -df*npdf[d1]*d2/sigma and both the
-/ discount factor and the density are positive. So vanna is negative for
-/ strikes below the forward and positive above it.
+/ discount factor and the density are positive. d2 changes sign at the strike
+/ F*exp(-sigma^2*t/2), a little BELOW the forward F, not at the forward: so
+/ vanna is negative for strikes below that and positive above it - including
+/ the strikes just under the forward, such as 1.12 against a forward of
+/ 1.1208 in the example below.
 / @param s spot rate
 / @param k strike
 / @param rd domestic (quote currency) decimal annual rate
@@ -375,7 +384,9 @@
 .qf.px.IMPLIED_VOL_SIGMA_FLOOR:0.0001;
 
 / Implied volatility via Newton-Raphson (vega as derivative), falling back
-/ to bisection if vega collapses.
+/ to bisection if vega collapses. An in-the-money premium is solved as the
+/ out-of-the-money option on the other side of put-call parity, so the vol is
+/ fitted to the time value rather than lost under the intrinsic value.
 / @param price observed option premium
 / @param s spot rate
 / @param k strike
@@ -388,6 +399,7 @@
 / @eg .qf.px.implied_vol[.qf.px.gk_call[1.10;1.12;0.045;0.02;0.12;0.75];1.10;1.12;0.045;0.02;0.75;1b]  -> 0.12
 / @eg .qf.px.implied_vol[0n;1.10;1.12;0.045;0.02;0.75;1b]  -> 0n
 / @eg .qf.px.implied_vol[0f;1.10;1.60;0.045;0.02;0.25;1b]  -> 0n
+/ @eg .qf.px.implied_vol[.qf.px.gk_call[1.10;0.90;0.045;0.02;0.10;0.25];1.10;0.90;0.045;0.02;0.25;1b]  -> 0.1
 .qf.px.implied_vol:{[price;s;k;rd;rf;t;is_call]
     / A null diff passes the convergence test below (0n<tol is true in q),
     / which returned the initial guess as a vol for a missing quote (#2385).
@@ -396,6 +408,23 @@
     / At or past expiry the premium is intrinsic whatever the vol, so no vol
     / is implied - the first iteration matched and returned the guess (#2555).
     if[t<=0; :0n];
+    / Solve on the out-of-the-money side. An in-the-money premium is mostly
+    / intrinsic, and the tolerance below is relative to the premium, not to
+    / the time value that carries the vol: a 0.30 call holding 1e-13 of time
+    / value matched at a vol of 0.11 for one priced at 0.05 (#3201). Put-call
+    / parity, C - P = S*DFf - K*DFd, turns the premium into the other option's,
+    / whose whole premium is time value. The call is in the money when that
+    / parity value is positive (the forward above the strike), the put when it
+    / is negative.
+    parity:(s*.qf.px.df_cont[rf;t])-(k*.qf.px.df_cont[rd;t]);
+    if[$[is_call; parity>0; parity<0];
+        otm:$[is_call; price-parity; price+parity];
+        / Time value under 1e-13 of the premium is below what a float premium
+        / resolves - the difference of two nearly equal numbers is rounding,
+        / not a price - so no vol is implied rather than one fitted to noise.
+        if[otm<price*1e-13; :0n];
+        price:otm;
+        is_call:not is_call];
     / Nor does a premium of zero or less: a positive vol prices every option
     / above zero, so the search walked to whatever vol the price had flushed to
     / 0 at - 8.8% for a deep out-of-the-money call (#3154).

@@ -613,6 +613,19 @@ def test_a_name_given_twice_is_refused_as_a_repeat(argv, said, monkeypatch):
 
 
 @pytest.mark.parametrize(
+    ("subs", "pubs", "said"),
+    [([], "s1,s1", "--outputs names s1"), (["quote", "quote"], "s2", "--subscribe-to names quote")],
+)
+def test_the_planner_itself_refuses_a_repeat(subs, pubs, said):
+    """UQSREST-19: only `uqs job new` refused one; a caller of streaming_job
+    had `s1` written into its declaration twice."""
+    from uqs.scaffold import jobs
+
+    with pytest.raises(UqsError, match=f"^{said} more than once"):
+        jobs.streaming_job("job_a", subs, pubs, "px:float")
+
+
+@pytest.mark.parametrize(
     ("old", "new"), [("--partition", "`--slice`"), ("--partition-column", "`--slice-column`")]
 )
 def test_the_old_partition_spellings_are_refused_naming_slice(old, new):

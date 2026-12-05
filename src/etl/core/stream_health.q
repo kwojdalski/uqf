@@ -25,9 +25,10 @@
 
 \d .
 
-/ Per job, in this process. last_error is a symbol: one value per row, and
-/ the message is shown, never parsed.
-.qetl.stream_health.batches:([job:`symbol$()] ok:`long$(); failed:`long$(); last_error:`symbol$(); last_failure_at:`timestamp$())
+/ Per job, in this process. last_error is a string, never a symbol: a
+/ message carries counts and names that differ batch to batch, and every
+/ symbol is interned for the life of the process (#3197).
+.qetl.stream_health.batches:([job:`symbol$()] ok:`long$(); failed:`long$(); last_error:(); last_failure_at:`timestamp$())
 
 / What `job`'s batches have done in this process.
 / @param job the streaming job's name
@@ -36,7 +37,7 @@
 .qetl.stream_health.of:{[job]
     $[job in exec job from .qetl.stream_health.batches;
       .qetl.stream_health.batches job;
-      `ok`failed`last_error`last_failure_at!(0;0;`;0Np)]}
+      `ok`failed`last_error`last_failure_at!(0;0;"";0Np)]}
 
 / Per job, the polling pages fetched while the previous page was in doubt
 / (#1651, stream_delivery.q): republished whole as possibly duplicated, or
@@ -76,7 +77,7 @@
 / @return the job's counts after this batch
 .qetl.stream_health.record:{[job;ok;err]
     h:.qetl.stream_health.of[job];
-    h:$[ok; @[h;`ok;+;1]; h,`failed`last_error`last_failure_at!(1+h`failed;`$err;.z.p)];
+    h:$[ok; @[h;`ok;+;1]; h,`failed`last_error`last_failure_at!(1+h`failed;(),err;.z.p)];
     `.qetl.stream_health.batches upsert (enlist[`job]!enlist job),h;
     h}
 
@@ -92,7 +93,7 @@
     .qetl.job.bounded.state.ensure_dir dir;
     payload:`job`process`pid`host`at`ok`failed`failing`last_error`last_failure_at!(
         job;.qetl.run.proc_name[];.z.i;string .z.h;.z.p;h`ok;h`failed;failing;
-        string h`last_error;$[null h`last_failure_at; ""; string h`last_failure_at]);
+        h`last_error;$[null h`last_failure_at; ""; string h`last_failure_at]);
     payload,:`possibly_duplicated_pages`possibly_duplicated_rows!dup`duplicated`duplicated_rows;
     target:dir,"/stream_health_",string[job],".txt";
     tmp:target,".tmp";

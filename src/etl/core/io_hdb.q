@@ -130,7 +130,7 @@
 / @throws error when root is not a file symbol or partition_column not a symbol
 / @eg .qetl.io.hdb[`:/tmp/qio_eg_hdb;`deal_time]
 .qetl.io.hdb:{[root;partition_column]
-    if[not (-11h=type root) and ":"=first string root;
+    if[not $[-11h=type root; ":"=first string root; 0b]; / nested: `and` evaluates both sides, a list for a string root (#3197)
         '"hdb: root must be a file symbol, e.g. `:/data/hdb"];
     if[not -11h=type partition_column;
         '"hdb: partition_column must be a symbol naming a timestamp column"];
