@@ -70,7 +70,7 @@ _KEYS = (
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _PARTITION = re.compile(r"[A-Za-z0-9_.:-]*")
 #: meta's characters for a typed column; upper case is a nested column of that type
-_TYPES = frozenset("bghijefcspmdznuvt") | frozenset("BGHIJEFCSPMDZNUVT")
+_TYPES = frozenset("bxghijefcspmdznuvt") | frozenset("BXGHIJEFCSPMDZNUVT")
 _IDENTITY = re.compile(r"[0-9a-f]{16}")
 
 

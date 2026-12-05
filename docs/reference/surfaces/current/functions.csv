@@ -348,6 +348,7 @@ qetl.job,procname_of,function,2,name decl
 qetl.job,refuse_name,function,2,who name
 qetl.job,stream,dict,,
 qetl.job.bounded,batching,dict,,
+qetl.job.bounded,bound_from_flag,function,2,flag text
 qetl.job.bounded,checkpoint,function,2,worker cursor
 qetl.job.bounded,cleanup,function,1,worker
 qetl.job.bounded,connect_error,function,2,source e
