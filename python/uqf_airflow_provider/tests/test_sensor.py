@@ -102,7 +102,9 @@ def write_status(
         "range_to": "2026-09-14T00:00:00.000000000",
         "pid": os.getpid() if pid is None else pid,
         "host": socket.gethostname().lower() if host is None else host,
+        "pid_space": "",
         "run_id": "",
+        "mode": "run",
     }
     payload.update(spec)
     path.write_text(json.dumps(payload))
@@ -199,6 +201,34 @@ def test_untagged_strips_what_the_q_runtime_appends():
     assert _untagged("v1") == "v1"
 
 
+@pytest.mark.parametrize(
+    ("recorded", "release"),
+    [
+        ("v1.2@rc+3", "v1.2@rc+3"),
+        ("v1.2@rc+3~fixture", "v1.2@rc+3"),
+        ("v1.2@rc+3@r2~fixture", "v1.2@rc+3"),
+        ("v1@r2", "v1"),
+        ("v1@release", "v1@release"),
+    ],
+)
+def test_a_release_that_holds_the_revision_tag_is_kept_whole(tmp_path, recorded, release):
+    """Only a trailing `@r<digits>` is q's revision: `split("@r")` cut
+    `v1.2@rc+3` to `v1.2`, no file matched the release the DAG named, and the
+    sensor stayed PENDING until Airflow's timeout (#3194)."""
+    assert _untagged(recorded) == release
+    write_status(tmp_path, state="completed", source_version=recorded)
+    expect = ExpectedRun(release, EXPECT.range_from, EXPECT.range_to)
+    assert poke_worker_status(tmp_path, WORKER, INSTANCE, expect) is PokeOutcome.SUCCESS
+
+
+def test_both_copies_of_the_untagging_rule_agree():
+    """uqs.stack.runs.untagged is the operator's side of the same rule."""
+    from uqs.stack.runs import untagged
+
+    for version in ("v1", "v1~fixture", "v1@r2~fixture", "v1.2@rc+3", "v1.2@rc+3@r12~fixture"):
+        assert _untagged(version) == untagged(version), version
+
+
 def test_a_retry_of_the_same_range_ignores_a_file_written_before_it(tmp_path):
     """The spec cannot tell a retry from the run it retries; not_before can."""
     write_status(tmp_path, state="failed", error="the first attempt's error")
@@ -257,6 +287,42 @@ def test_a_run_whose_process_is_gone_fails_rather_than_waiting_out_the_timeout(t
 def test_another_hosts_pid_proves_nothing_so_the_sensor_keeps_waiting(tmp_path):
     write_status(tmp_path, state="running", pid=_dead_pid(), host="some-other-host")
     assert poke_worker_status(tmp_path, WORKER, INSTANCE, EXPECT) is PokeOutcome.PENDING
+
+
+def test_a_dead_pid_in_another_pid_space_proves_nothing(tmp_path, monkeypatch):
+    """A container sharing this hostname and the status directory numbers its
+    pids apart: its live worker's pid, dead here, is not gone. The file names
+    its writer's pid space, and the sensor reads it (#2986, #3194)."""
+    from uqf_airflow_provider import liveness
+
+    monkeypatch.setattr(liveness, "local_pid_space", lambda: "boot-a/pid:[1]")
+    write_status(
+        tmp_path,
+        state="running",
+        pid=_dead_pid(),
+        updated_at=written_now(),
+        pid_space="boot-b/pid:[2]",
+    )
+    assert poke_worker_status(tmp_path, WORKER, INSTANCE, EXPECT) is PokeOutcome.PENDING
+    write_status(tmp_path, state="running", pid=_dead_pid(), pid_space="boot-a/pid:[1]")
+    assert poke_worker_status(tmp_path, WORKER, INSTANCE, EXPECT) is PokeOutcome.FAILURE
+
+
+@pytest.mark.parametrize("state", ["completed", "idle", "failed"])
+def test_a_rehearsals_outcome_is_not_the_runs(tmp_path, state):
+    """A `dry_run` that completed published nothing: the task waiting for the
+    run must not succeed on it - nor fail on its error (#3194)."""
+    write_status(tmp_path, state=state, error="rehearsal", mode="dry_run")
+    assert poke_worker_status(tmp_path, WORKER, INSTANCE, EXPECT) is PokeOutcome.PENDING
+    rehearsal = ExpectedRun("v1", EXPECT.range_from, EXPECT.range_to, mode="dry_run")
+    assert poke_worker_status(tmp_path, WORKER, INSTANCE, rehearsal) is not PokeOutcome.PENDING
+
+
+def test_a_file_that_records_no_mode_is_judged_on_the_rest(tmp_path):
+    """A writer with no mode to give (not a bounded run) records "": the sensor
+    matches it as before rather than waiting forever."""
+    write_status(tmp_path, state="completed", mode="")
+    assert poke_worker_status(tmp_path, WORKER, INSTANCE, EXPECT) is PokeOutcome.SUCCESS
 
 
 def test_a_finished_run_is_its_outcome_even_after_its_process_exits(tmp_path):

@@ -18,6 +18,7 @@ from uqf_airflow_provider.status_reader import (
     FIELDS,
     FILENAME_PREFIX,
     FILENAME_SUFFIX,
+    OPTIONAL_FIELDS,
     STATES,
     TERMINAL_STATES,
     MalformedStatusFile,
@@ -46,7 +47,9 @@ def write_status_file(directory: Path, instance: str, **overrides) -> Path:
         "updated_at": "2026-09-15T18:41:14.475818000",
         "pid": 4242,
         "host": "qhost",
+        "pid_space": "",
         "run_id": "",
+        "mode": "run",
     }
     payload.update(overrides)
     directory.mkdir(parents=True, exist_ok=True)
@@ -145,6 +148,49 @@ def test_unrecognised_state_is_reported(tmp_path):
     write_status_file(tmp_path, "new1", state="paused")
     with pytest.raises(MalformedStatusFile, match="unrecognised state"):
         read_status_file(status_file_path(tmp_path, "new1"))
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "says"),
+    [
+        ("pid", None, "pid must be an integer"),
+        ("pid", "abc", "pid must be an integer"),
+        ("pid", True, "pid must be an integer"),
+        ("range_from", "", "range_from must be an ISO-8601 instant"),
+        ("range_to", None, "range_to must be an ISO-8601 instant"),
+        ("updated_at", "garbage", "updated_at must be an ISO-8601 instant"),
+    ],
+)
+def test_a_value_of_the_wrong_shape_is_a_malformed_file(tmp_path, key, value, says):
+    """The documented refusal, not a bare TypeError or ValueError from int() or
+    from the sensor's comparisons later (#3194)."""
+    write_status_file(tmp_path, "shape1", **{key: value})
+    with pytest.raises(MalformedStatusFile, match=says):
+        read_status_file(status_file_path(tmp_path, "shape1"))
+
+
+def test_a_null_run_id_is_none_not_the_word(tmp_path):
+    """`str(None)` is "None", which named an execution that does not exist."""
+    write_status_file(tmp_path, "null1", run_id=None)
+    assert read_status_file(status_file_path(tmp_path, "null1")).run_id is None
+
+
+def test_pid_space_and_mode_are_read_and_optional(tmp_path):
+    """Read when q wrote them; "" - unknown - from a file written before it did."""
+    write_status_file(tmp_path, "new1", pid_space="boot-a/pid:[1]", mode="dry_run")
+    status = read_status_file(status_file_path(tmp_path, "new1"))
+    assert (status.pid_space, status.mode) == ("boot-a/pid:[1]", "dry_run")
+    path = write_status_file(tmp_path, "old1")
+    raw = json.loads(path.read_text())
+    for key in OPTIONAL_FIELDS:
+        del raw[key]
+    path.write_text(json.dumps(raw))
+    status = read_status_file(path)
+    assert (status.pid_space, status.mode) == ("", "")
+
+
+def test_every_optional_field_is_one_q_writes():
+    assert set(OPTIONAL_FIELDS) <= set(q_facts.STATUS_FIELDS)
 
 
 def test_non_json_body_is_reported_not_raised_as_a_bare_jsondecodeerror(tmp_path):

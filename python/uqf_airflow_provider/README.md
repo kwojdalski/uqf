@@ -42,12 +42,21 @@ ignored. Give it when the task that launched the worker started, never
 launch - a worker that finished first, or a sensor retry after it finished,
 would leave its final file older than `not_before` and pending forever.
 
+The file also records the run's `mode`. The sensor waits for `mode="run"` unless
+it is given another, so a rehearsal (`mode="dry_run"`) that completed having
+published nothing does not succeed the task waiting for the real run. Pass
+`mode="dry_run"` to wait for a rehearsal. A file that records no mode (the
+writer had none to give) is judged on the rest.
+
 A `starting` or `running` file whose process is gone **fails** the task, saying
 so and naming `uqs logs <instance_id>`. The file records the writer's `pid` and
 `host`; the heartbeat dies with the process, so nothing else would ever record
 an outcome, and the sensor would otherwise wait until Airflow's own timeout. A
 process is judged gone only on the host that ran it. On another host the sensor
-keeps waiting.
+keeps waiting. The file records the writer's `pid_space` (boot id and pid
+namespace) too, because two containers can share a hostname and a status
+directory: a pid recorded in another pid space is judged by when it was written,
+never by whether this machine has that pid.
 
 ## What this package refuses to do
 

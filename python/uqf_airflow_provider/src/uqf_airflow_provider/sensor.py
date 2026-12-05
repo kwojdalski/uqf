@@ -13,8 +13,9 @@ without Airflow) rather than one this package should paper over.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -26,13 +27,18 @@ from uqf_airflow_provider.status_reader import (
     read_status_file,
     status_file_path,
 )
+from uqf_airflow_provider.status_reader import utc_instant as _utc
 from uqf_airflow_provider.translate import PokeOutcome, failure_reason, translate
 
 
 def _untagged(version: str) -> str:
     """A status file's `source_version` without the tags the runtime appends:
-    `v1@r2~fixture` -> `v1`, the release the DAG named (#1315)."""
-    return version.removesuffix(FIXTURE_TAG).split(REVISION_TAG)[0]
+    `v1@r2~fixture` -> `v1`, the release the DAG named (#1315). Only a
+    trailing `@r<digits>`, as `.qetl.job.bounded.runtime.run_version` appends
+    it: `v1.2@rc+3` is a release of its own, kept whole (#3194). The same rule
+    as `uqs.stack.runs.untagged`."""
+    bare = version.removesuffix(FIXTURE_TAG)
+    return re.sub(rf"{re.escape(REVISION_TAG)}\d+$", "", bare)
 
 
 @dataclass(frozen=True)
@@ -56,33 +62,26 @@ class ExpectedRun:
     `{{ dag_run.get_task_instance('<launch task>').start_date }}`. Never the
     sensor's own `{{ ti.start_date }}`: the sensor starts after the launch, so
     a worker that finished first would be pending until Airflow's timeout.
+
+    `mode` is the mode the DAG launched it in, `run` unless it asked for a
+    rehearsal (`dry_run`). A file recording another mode is another run's: a
+    rehearsal that `completed` published nothing, and must not succeed the
+    task that waits for the run (#3194). A file that records no mode - its
+    writer could not resolve one - is judged on the rest, as before.
     """
 
     source_version: str
     range_from: datetime
     range_to: datetime
     not_before: datetime | None = None
-
-
-def _utc(value: str | datetime) -> datetime:
-    """An ISO-8601 string or datetime as an aware UTC datetime. q writes
-    nanoseconds, which datetime cannot hold, so the fraction is cut to six
-    digits; a value with no offset is UTC, as q's always is."""
-    if isinstance(value, str):
-        date, _, frac = value.partition(".")
-        tail = ""
-        for sign in ("+", "-", "Z"):
-            if sign in frac:
-                cut = frac.index(sign)
-                frac, tail = frac[:cut], frac[cut:]
-                break
-        value = datetime.fromisoformat(f"{date}.{frac[:6]}{tail}" if frac else date + tail)
-    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+    mode: str = "run"
 
 
 def is_expected_run(status: WorkerStatus, expect: ExpectedRun) -> bool:
     """Was this file written by the run `expect` describes?"""
     if _untagged(status.source_version) != expect.source_version:
+        return False
+    if status.mode and status.mode != expect.mode:
         return False
     if _utc(status.range_from) != _utc(expect.range_from):
         return False
@@ -97,9 +96,12 @@ def process_gone(status: WorkerStatus) -> bool:
     Only provable on the host that ran it: another host's pid says nothing
     here, so that is not gone - the sensor keeps waiting, as before. The rule
     is `liveness.process_gone`, a copy of uqs.liveness held equal to it; the
-    file's `updated_at` lets it tell a recycled pid from the writer (#2652).
+    file's `updated_at` lets it tell a recycled pid from the writer (#2652),
+    and its `pid_space` another container sharing this hostname (#2986, #3194).
     """
-    return not status.terminal and liveness.process_gone(status.host, status.pid, status.updated_at)
+    return not status.terminal and liveness.process_gone(
+        status.host, status.pid, status.updated_at, status.pid_space
+    )
 
 
 def poke_worker_status(
@@ -166,7 +168,7 @@ def build_sensor_class() -> type[Any]:
 
         #: Rendered by Airflow before poke, so a DAG passes the range as
         #: "{{ data_interval_start }}" rather than computing it.
-        template_fields = ("source_version", "range_from", "range_to", "not_before")
+        template_fields = ("source_version", "range_from", "range_to", "not_before", "mode")
 
         def __init__(
             self,
@@ -178,6 +180,7 @@ def build_sensor_class() -> type[Any]:
             range_from: str | datetime,
             range_to: str | datetime,
             not_before: str | datetime | None = None,
+            mode: str = "run",
             **kwargs: Any,
         ) -> None:
             super().__init__(**kwargs)
@@ -188,6 +191,7 @@ def build_sensor_class() -> type[Any]:
             self.range_from = range_from
             self.range_to = range_to
             self.not_before = not_before
+            self.mode = mode
 
         def poke(self, context: Any) -> bool:
             expect = ExpectedRun(
@@ -195,6 +199,7 @@ def build_sensor_class() -> type[Any]:
                 range_from=_utc(self.range_from),
                 range_to=_utc(self.range_to),
                 not_before=None if self.not_before in (None, "") else _utc(self.not_before),
+                mode=self.mode,
             )
             outcome = poke_worker_status(self.status_dir, self.worker, self.instance_id, expect)
             if outcome is PokeOutcome.FAILURE:

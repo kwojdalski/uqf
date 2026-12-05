@@ -249,8 +249,14 @@ def untagged(version: str) -> str:
     """A run's recorded release without the tags `run_version` appends:
     `v1@r2~fixture` -> `v1`. The release an operator names (`--source-version`, the
     sensor's `source_version`) is the untagged one; what the worker writes to
-    its ledger and status file is the tagged one (#1315)."""
-    return version.removesuffix(FIXTURE_TAG).split(REVISION_TAG)[0]
+    its ledger and status file is the tagged one (#1315).
+
+    Only a TRAILING revision tag, `@r` and digits as `run_version` writes it, is
+    stripped: a release that itself holds `@r` (`v1.2@rc+3`) is kept whole, or a
+    sensor waiting for it would never see its run (#3194). The sensor's copy is
+    `uqf_airflow_provider.sensor._untagged`."""
+    bare = version.removesuffix(FIXTURE_TAG)
+    return re.sub(rf"{re.escape(REVISION_TAG)}\d+$", "", bare)
 
 
 def rerun_command(run: dict, attach: str | None = None, writer: dict | None = None) -> str | None:

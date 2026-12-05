@@ -16,14 +16,16 @@ narrower reader than uqf_frontend's, on purpose: the authority split says q
 owns run/window counts and coverage too, but Airflow's poke contract has no
 use for them. What it does need: the state and error; the run specification
 (source_version and range), to tell the run it is waiting for from the last
-one that wrote the same file; and the writer's pid and host, to tell a run
-that is slow from one whose process is gone.
+one that wrote the same file, and its mode, to tell a rehearsal (`dry_run`)
+from the run a DAG launched (#3194); and the writer's pid, host and pid space,
+to tell a run that is slow from one whose process is gone.
 """
 
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -56,6 +58,11 @@ FIELDS = (
     "host",
     "run_id",
 )
+
+#: Keys q writes that this reader takes when present and reads as "" when not:
+#: a file written before q recorded them (#2986, #3194) says nothing about its
+#: pid space or mode, which `liveness` and the sensor read as "unknown".
+OPTIONAL_FIELDS = ("pid_space", "mode")
 
 #: A run in one of these states will not change again -
 #: `.qetl.status.terminal_states`.
@@ -90,10 +97,39 @@ class WorkerStatus:
     host: str
     #: The .qetl.run execution, or None before one opened (and on a rehearsal).
     run_id: str | None
+    #: The writer's pid space (`.qetl.job.bounded.state.pid_space`), "" where it
+    #: has none: two containers sharing a hostname do not share it (#2986).
+    pid_space: str = ""
+    #: The run's mode (`.qetl.job.bounded.runtime.modes`: `run`, `dry_run`), ""
+    #: when the writer could not say - so a rehearsal is not the run (#3194).
+    mode: str = ""
 
     @property
     def terminal(self) -> bool:
         return self.state in TERMINAL_STATES
+
+
+def utc_instant(value: str | datetime) -> datetime:
+    """An ISO-8601 string or datetime as an aware UTC datetime. q writes
+    nanoseconds, which datetime cannot hold, so the fraction is cut to six
+    digits; a value with no offset is UTC, as q's always is. Raises ValueError
+    on a string that is no instant."""
+    if isinstance(value, str):
+        date, _, frac = value.partition(".")
+        tail = ""
+        for sign in ("+", "-", "Z"):
+            if sign in frac:
+                cut = frac.index(sign)
+                frac, tail = frac[:cut], frac[cut:]
+                break
+        value = datetime.fromisoformat(f"{date}.{frac[:6]}{tail}" if frac else date + tail)
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+def _text_or_none(value: Any) -> str | None:
+    """A string field q writes "" for when it has none: a JSON null is none too,
+    never the four characters "None"."""
+    return None if value is None else (str(value).strip() or None)
 
 
 def read_status_file(path: Path) -> WorkerStatus:
@@ -128,8 +164,21 @@ def read_status_file(path: Path) -> WorkerStatus:
     # This is about a file that did not come from it - hand-edited, or
     # written by a future producer - where the right reading of "no error" is
     # no error, not the word None.
-    raw_error = raw["error"]
-    error = None if raw_error is None else (str(raw_error).strip() or None)
+    error = _text_or_none(raw["error"])
+
+    # A value of the wrong shape is the same contract break as a missing key:
+    # refused as MalformedStatusFile, never left to surface later as a bare
+    # TypeError or ValueError from the sensor's comparisons (#3194).
+    pid = raw["pid"]
+    if isinstance(pid, bool) or not isinstance(pid, int):
+        raise MalformedStatusFile(f"{path}: pid must be an integer, got {pid!r}")
+    for key in ("updated_at", "range_from", "range_to"):
+        try:
+            utc_instant(str(raw[key]))
+        except ValueError as exc:
+            raise MalformedStatusFile(
+                f"{path}: {key} must be an ISO-8601 instant, got {raw[key]!r}"
+            ) from exc
     return WorkerStatus(
         worker=str(raw["worker"]),
         instance_id=str(raw["instance_id"]),
@@ -139,9 +188,11 @@ def read_status_file(path: Path) -> WorkerStatus:
         source_version=str(raw["source_version"]),
         range_from=str(raw["range_from"]),
         range_to=str(raw["range_to"]),
-        pid=int(raw["pid"]),
+        pid=pid,
         host=str(raw["host"]),
-        run_id=str(raw["run_id"]) or None,
+        run_id=_text_or_none(raw["run_id"]),
+        pid_space=_text_or_none(raw.get("pid_space")) or "",
+        mode=_text_or_none(raw.get("mode")) or "",
     )
 
 
