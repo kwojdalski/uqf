@@ -126,7 +126,9 @@ pos_unrealized:{[book;mark_rates;sym] .qf.port.unrealized_pnl[book;sym;mark_rate
 quotes_for_exposure:`sym`time xasc select time,sym,bid_prices,bid_sizes,ask_prices,ask_sizes from market_data;
 .qetl.log.ch.dbg[`lifecycle;"running: .qf.port.ccy_exposure_in[book;quotes;`USD;snap_time]";enlist[`example]!enlist `seed];
 exposure:.qf.port.ccy_exposure_in[book;quotes_for_exposure;`USD;snap_time];
-`ccy_exposure insert update time:snap_time, reporting_ccy:`USD from exposure;
+/ The plant table keeps the rate's amounts; quote_time and fully_filled say
+/ how the rate was built and are read here, not stored.
+`ccy_exposure insert select time:snap_time, ccy, amount, reporting_ccy:`USD, reporting_amount from exposure;
 .qetl.log.ch.info[`lifecycle;"ccy_exposure - ",.Q.s1[count exposure]," currencies, reporting in USD";enlist[`example]!enlist `seed];
 
 / ==== predictions: the signal that motivated the EURUSD trade ====

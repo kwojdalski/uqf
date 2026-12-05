@@ -6,14 +6,15 @@
 / that pair's level.
 / .
 / WHY THIS IS NOT fx_trades_feed. That feed publishes FILLS - every row
-/ already happened. This one publishes ORDER FLOW, most of which did not:
-/ a new order, then a fill or a cancel or a reject. The positions service
+/ already happened. This one publishes ORDER FLOW, half of which did not:
+/ ONE row per order, carrying the status it ended in - filled, cancelled or
+/ rejected (no separate new-order row, #3199). The positions service
 / downstream exists partly to get that filter right, and a feed that only
 / ever emitted fills would let it be written without one and pass.
 / .
-/ The mix is roughly two-thirds filled, which is high for a real desk and
-/ deliberate: a demo that has to run for ten minutes before a position
-/ moves is a demo nobody watches.
+/ The mix is half filled (statuses: two filled, one cancelled, one
+/ rejected), which is high for a real desk and deliberate: a demo that has
+/ to run for ten minutes before a position moves is a demo nobody watches.
 / .
 / WHAT IS IN THIS FILE: the books and products it invents, the row
 / builder, the draw, and the declaration the runner reads.
@@ -70,8 +71,8 @@
 / spot they leave behind (#2561).
 .qpipe.job.fx_orders_feed.spot:.qf.demo.spot
 
-/ One order's rows, for a given pair index, book, product, side, size,
-/ status and slippage in pips.
+/ One order's row, for a given pair index, book, product, side, size,
+/ status and slippage in pips: its eight columns, one value each.
 / .
 / Every column is a ONE-ELEMENT VECTOR, never a bare atom - the plant
 / takes its row count from column length, so an atom makes a one-row batch
@@ -84,7 +85,7 @@
 / @param size the order size
 / @param status one of statuses
 / @param slip_pips how far from the pair's level it printed, in pips
-/ @return one order's rows: order_id, sym, book, product, side, size, price, order_status
+/ @return one order's row as eight one-element columns: order_id, sym, book, product, side, size, price, order_status
 / @eg count .qpipe.job.fx_orders_feed.order_rows[1;0;`london;`spot;1;1e6;`filled;0] -> 8
 .qpipe.job.fx_orders_feed.order_rows:{[id;i;bk;pr;side;size;status;slip_pips]
     price:.qpipe.job.fx_orders_feed.spot[i]+(slip_pips%.qpipe.job.fx_orders_feed.pip_factor[i]);
@@ -124,4 +125,4 @@
     0D00:00:01.000;
     .qpipe.job.fx_orders_feed.on_timer;
     1b;
-    "synthetic order flow, most of which never becomes a fill - fxpositions1's input")];
+    "synthetic order flow, one row per order in its final status, half of which never becomes a fill - fxpositions1's input")];

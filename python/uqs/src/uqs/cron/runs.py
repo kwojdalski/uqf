@@ -74,12 +74,22 @@ def run(e: Entry, path: tuple[str, ...], repo: Path, root: Path | None = None) -
     return code
 
 
+#: How much of the end of an outcomes file `last_outcome` reads: the file only grows (#3181).
+TAIL_BYTES = 64 * 1024
+
+
 def last_outcome(name: str, root: Path | None = None) -> dict[str, Any] | None:
-    """The entry's last outcome record, or None when it never ran (or it is unreadable)."""
+    """The entry's last outcome record, or None when it never ran (or it is unreadable).
+    Only the file's last TAIL_BYTES are read, so status costs the same at any age."""
     try:
-        lines = entries.outcomes_path(name, root).read_text().splitlines()
+        with entries.outcomes_path(name, root).open("rb") as f:
+            size = f.seek(0, os.SEEK_END)
+            f.seek(max(0, size - TAIL_BYTES))
+            lines = f.read().decode(errors="replace").splitlines()
     except OSError:
         return None
+    if size > TAIL_BYTES:
+        lines = lines[1:]  # the first is cut part-way
     for line in reversed(lines):
         try:
             return json.loads(line)

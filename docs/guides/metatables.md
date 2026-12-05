@@ -79,7 +79,7 @@ standalone `definition`/`collect`/`refresh` API and the DQE adapter:
 / A rule is a per-row boolean expression: true marks a violation.
 / Exclude nulls explicitly when a separate null count owns that policy.
 rules:`crossed`nonpositive_bid!
-    ((>;`bid;`ask);(&;(not;(null;`bid));(<=;`bid;0f)));
+    ((&;(not;(null;`ask));(>;`bid;`ask));(&;(not;(null;`bid));(<=;`bid;0f)));
 measurements:.qf.util.profile[enlist`time;`time`bid`ask;rules];
 spec:.qf.util.definition[`quote;`date;`sym`venue;measurements];
 
@@ -110,10 +110,11 @@ allowed-value sets and custom predicates can express feed-specific checks
 without adding framework code.
 
 Q treats numeric nulls as less than ordinary numbers. A rule such as `bid <= 0`
-therefore counts null bids too; the example explicitly excludes them. Likewise,
-decide whether crossed-quote rules should exclude missing prices. Null counts
-remain separate, and rule violations can overlap; do not add them together as a
-count of distinct bad rows.
+therefore counts null bids too, and `bid > ask` counts every one-sided quote
+with a bid and no ask as crossed; the example excludes the null in both. (A null
+bid is already below any ask, so the crossed rule only needs the ask guard.)
+Null counts remain separate, and rule violations can overlap; do not add them
+together as a count of distinct bad rows.
 
 Counts are long integers; compute rates with `rows` as the denominator. Zero
 rows mean no observations, not a 100% quality score. No pass/fail thresholds,

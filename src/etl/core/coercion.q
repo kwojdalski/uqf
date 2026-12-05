@@ -172,16 +172,37 @@
     / The date-only test above ran with the zone suffix still on, so "2026-09-15Z"
     / passed it. Run it again on the text the suffix was stripped from, and refuse
     / a T/D/space with no digit after it: that is a date, not a clock.
-    if[.qetl.coerce.is_date_only[first zoned]; :0Np];
-    if[not .qetl.coerce.has_clock first zoned; :0Np];
-    if[not .qetl.coerce.is_year_first first zoned; :0Np];
+    local:.qetl.coerce.iso_clock trim first zoned;
+    if[0=count local; :0Np];
+    if[.qetl.coerce.is_date_only[local]; :0Np];
+    if[not .qetl.coerce.has_clock local; :0Np];
+    if[not .qetl.coerce.is_year_first local; :0Np];
     / ISO uses "-" between date parts and "T" before the time; q uses "." and
     / "D". Normalise the separators rather than branching on format, so a
     / mixed source does not need two code paths.
-    normalised:ssr[ssr[first zoned;"T";"D"];"-";"."];
+    normalised:ssr[ssr[local;"T";"D"];"-";"."];
     parsed:"P"$normalised;
     if[not .qetl.coerce.clock_in_range normalised; :0Np];
     parsed - last zoned}
+
+/ The clock of timestamp text checked character by character, with an ISO
+/ decimal comma read as the point it means (#3195). "P"$ stops at the first
+/ character it does not expect and keeps what it read, so "09:30:00 EST" was
+/ 09:30 UTC - the zone NAME silently dropped - and "09:30:00,5" lost its half
+/ second. A clock is digits, colons and at most one decimal sign; anything
+/ else after the T, D or space - a zone name, a word - refuses the text.
+/ @param str timestamp text, zone suffix already stripped and trimmed
+/ @return the text with a decimal comma made a point, or "" when its clock
+/ holds anything else
+/ @eg .qetl.coerce.iso_clock each ("2026-09-15T09:30:00,5";"2026-09-15T09:30:00 EST")  ->  ("2026-09-15T09:30:00.5";"")
+/ @private
+.qetl.coerce.iso_clock:{[str]
+    at:first where str in "TD ";
+    if[null at; :str];
+    clock:(at+1)_str;
+    if[not all clock in .Q.n,":.,"; :""];
+    if[1<sum clock in ".,"; :""];
+    ((at+1)#str),ssr[clock;",";"."]}
 
 / Does this timestamp text open with a four-digit year and a "-" or ".", and
 / carry a T, D or space before its clock? Epoch digits and a day- or
@@ -261,12 +282,17 @@
 / gave 0000.00.00, which is not null, and its cast -0Wp - a minus-infinity
 / timestamp that every null check let through to publish.
 / A slashed date is refused as ambiguous (day-first or month-first), as in to_timestamp.
+/ So is one that does not open with a four-digit year and a "-" or "." (#3195):
+/ "D"$ reads a dashed "05-02-2026" month-first as 2 May, and "25-02-2026" as null.
+/ @eg .qetl.coerce.to_date_as_midnight["2026-09-15"]  ->  2026.09.15D00:00:00.000000000
 / @eg .qetl.coerce.to_date_as_midnight["2026-09-15T12:00:00"]  ->  0Np
 / @eg .qetl.coerce.to_date_as_midnight["05/09/2026"]  ->  0Np
+/ @eg .qetl.coerce.to_date_as_midnight["05-02-2026"]  ->  0Np
 .qetl.coerce.to_date_as_midnight:{[str]
     trimmed:trim str;
     if[not .qetl.coerce.is_date_only trimmed; :0Np];
     if[any trimmed="/"; :0Np];
+    if[not (5<=count trimmed) and (all (4#trimmed) in .Q.n) and (trimmed 4) in "-."; :0Np];
     d:"D"$ssr[trimmed;"-";"."];
     if[null d; :0Np];
     p:`timestamp$d;

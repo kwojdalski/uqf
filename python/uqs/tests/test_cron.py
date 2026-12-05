@@ -343,9 +343,10 @@ def test_cli_add_refuses_a_reaction_and_saves_nothing(cron_dir, monkeypatch):
 # ------------------------------------------------------------------ run and status
 
 
-def test_the_guard_says_not_due_only_for_a_guarded_entry_off_its_time(cron_dir):
+def test_the_guard_says_not_due_only_for_a_guarded_entry_off_its_time(cron_dir, monkeypatch):
     e = entries.entry("ldn", "10 6 * * *", "job run x --once", LONDON)
     entries.save({e.name: e})
+    monkeypatch.setenv("UQS_CRON_ENTRY", "ldn")  # the crontab's firing, not a hand run
     assert guard.not_due("ldn", at("2026-11-27T07:10"), host="UTC")
     assert not guard.not_due("ldn", at("2026-11-27T06:10"), host="UTC")  # 06:10 London, winter
     assert not guard.not_due("ldn", at("2026-11-27T07:10"), host=LONDON)  # cron decided

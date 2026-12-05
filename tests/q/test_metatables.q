@@ -197,3 +197,14 @@
     .qunit.assertError[.qf.util.collect[.qt.qf.util.metatables.spec[`symbol$();metrics];];enlist 2026.09.01;"rule must be boolean"];
     metrics:.qf.util.profile[`symbol$();`symbol$();enlist[`short]!enlist(enlist;1b)];
     .qunit.assertError[.qf.util.collect[.qt.qf.util.metatables.spec[`symbol$();metrics];];enlist 2026.09.01;"one boolean per row required"]};
+
+/ #3201: q's null compares below every number, so the guide's crossed rule bid>ask counted a quote with a bid and no
+/ ask as crossed. The documented rule guards the null ask.
+.qt.qf.util.metatables.test_the_documented_crossed_rule_does_not_count_a_one_sided_quote:{[t]
+    .qt.qf.util.metatables.quotes::([] date:3#2026.09.01; sym:`a`b`c; time:3#2026.09.01D10:00;
+        bid:1.1 1.1 1.2; ask:1.1002 0n 1.1);
+    rules:enlist[`crossed]!enlist (&;(not;(null;`ask));(>;`bid;`ask));
+    spec:.qf.util.definition[`.qt.qf.util.metatables.quotes;`date;enlist `sym;.qf.util.profile[enlist`time;`bid`ask;rules]];
+    r:.qf.util.collect[spec;enlist 2026.09.01];
+    .qunit.assertEquals[exec bad_crossed from r;0 0 1j;"only c is crossed; b has no ask, which null_ask counts"];
+    .qunit.assertEquals[exec null_ask from r;0 1 0j;"the missing ask is counted where it belongs"]};

@@ -299,3 +299,11 @@
     tb:select time:source_time, sym, venue:source, bid, ask from b;
     .qunit.assertEquals[ta;tb;"no bid, an ask of 1.1012, from both"];
     .qunit.assertTrue[null first ta`bid;"and the missing bid is null, not a price"]};
+
+/ A best bid level delivered twice is one level, as book_liquidity's levels adapter
+/ reads it - not two of one price summed into a ladder (#3199).
+.qt.qpipe.transform.fx_source_adapters.test_a_repeated_level_is_one_level:{[tc]
+    lv:.qt.qpipe.transform.fx_source_adapters.lvl[.qt.qpipe.transform.fx_source_adapters.t;.qt.qpipe.transform.fx_source_adapters.eurusd;`LPA;`FULL_AMOUNT;`SP];
+    b:raze (lv[`bid;0;(1.0999;1e6)];lv[`bid;0;(1.0999;1e6)];lv[`ask;0;(1.1001;1e6)]);
+    r:first .qt.qpipe.transform.fx_source_adapters.from_levels[b];
+    .qunit.assertEquals[(r`bid_prices;r`bid_sizes);(enlist 1.0999;enlist 1e6);"one level, its quantity once"]};

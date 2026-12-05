@@ -18,7 +18,7 @@
     `bid`ask`mid!first each r`bid`ask`mid}
 
 / Equal to within rounding, nulls being equal to nulls.
-.qt.qetl.reference.starter.near:{[got;want] $[null want; null got; 1e-9>abs got-want]}
+.qt.qetl.reference.starter.near:{[got;want] .qt.support.approx[1e-9;got;want]}
 
 .qt.qetl.reference.starter.test_the_micro_price_leans_toward_the_thinner_side_and_the_median_is_taken_across_venues:{[t]
     / a: (1.0 x 100 + 2.0 x 100) / 200 = 1.5; b: (1.2 x 100 + 2.2 x 300) / 400 = 780 / 400 = 1.95; median of 1.5 and 1.95 = 1.725

@@ -294,7 +294,7 @@
     .qunit.assertTrue[(any not null was`bps) and any null was`bps;"the fixture has both priced rows and rows no venue was live for"];
     .qunit.assertEquals[null got`bps;null was`bps;"unpriced where the retired job was"];
     priced:not null was`bps;
-    .qunit.assertTrue[all 1e-9>=abs ((got`bps) where priced)-(was`bps) where priced;"the same bps wherever it was priced"];
+    .qt.support.assertApprox[(got`bps) where priced;(was`bps) where priced;1e-9;"the same bps wherever it was priced"];
     .qunit.assertEquals[got`ref;was`ref;"from the same reference mid"]};
 
 .qt.qpipe.job.crypto_markout.test_the_fixtures_dead_venue_would_have_changed_the_figure:{[tc]

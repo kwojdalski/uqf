@@ -23,7 +23,7 @@
 / Bars for a window of fills with the shared aggregation. Kept: `time`, the
 / bar's end, which the live job leaves for the plant to stamp; a backfill has
 / no receipt time.
-/ @param fill_rows rows of the HDB's executions: source_time sym size price
+/ @param fill_rows rows of the HDB's executions: source_time sym venue fill_id size price
 / @return one row per sym per bar, in exec_bar's columns
 / @eg count .qpipe.job.hdb_exec_bars_backfill.bars .qpipe.source.hdb_executions.fixture[]  ->  3
 .qpipe.job.hdb_exec_bars_backfill.bars:{[fill_rows]
@@ -31,23 +31,25 @@
     b:.qpipe.transform.exec_bars.bars windowed;
     (cols .qetl.plant.shape `exec_bar) xcols update time:bar_start+.qpipe.transform.exec_bars.width from b}
 
-/ A bar has a positive volume and a high no lower than its low; anything else
-/ means a fill was mis-keyed.
+/ A bar has a positive volume, a high no lower than its low, and prices a market
+/ trades at - a positive, finite low and high (#3199); anything else means a fill
+/ was mis-keyed.
 / @param batch the transformed bars
 / @return no failures, or the offending bars
+/ @eg count .qpipe.job.hdb_exec_bars_backfill.quality_check ([] volume:enlist 1f; high:enlist 0w; low:enlist 1.1)  ->  1
 .qpipe.job.hdb_exec_bars_backfill.quality_check:{[batch]
     if[0=count batch; :.qetl.job.bounded.no_failures[]];
-    bad:select from batch where not (volume>0) and high>=low;
+    bad:select from batch where not (volume>0) and (high>=low) and (low>0) and high<0w;
     $[0=count bad;
       .qetl.job.bounded.no_failures[];
       ([] check:enlist `bar_range; status:enlist `fail;
-          detail:enlist string[count bad]," bar(s) with no volume or a high below the low")]}
+          detail:enlist string[count bad]," bar(s) with no volume, a high below the low, or a price that is not positive and finite")]}
 
 \d .
 
 / The same bars as the live transform's example, from fills with no bar_start.
 .qetl.transform.define[`hdb_exec_bars;`inputs`output`fn`examples!(
-    enlist[`executions]!enlist ([] source_time:`timestamp$(); sym:`symbol$(); size:`float$(); price:`float$());
+    enlist[`executions]!enlist ([] source_time:`timestamp$(); sym:`symbol$(); venue:`symbol$(); fill_id:(); size:`float$(); price:`float$());
     .qetl.plant.shape `exec_bar;
     .qpipe.job.hdb_exec_bars_backfill.bars;
     enlist `inputs`expected!(

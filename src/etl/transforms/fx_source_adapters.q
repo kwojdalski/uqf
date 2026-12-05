@@ -129,9 +129,12 @@
 / price and quantity ladders. One sort and one grouped select over the whole
 / batch, then each snapshot is looked up by its key; a snapshot with no level on
 / the side gets an empty ladder. (A select per snapshot is quadratic in the batch.)
+/ One level per price: a repeated price is a redelivery, the last row wins, never
+/ summed or listed twice - book_liquidity's levels adapter's rule (#3199).
 / @private
 .qpipe.transform.fx_source_adapters.ladders:{[levels;snaps;want]
     rows:select sym:pair, source:feed, source_time:ts, px, qty from levels where side=want;
+    rows:0!select last qty by sym, source, source_time, px from rows;
     rows:$[want=`bid; `px xdesc rows; `px xasc rows];
     g:0!select px, qty by sym, source, source_time from rows;
     at:(`sym`source`source_time#g)?`sym`source`source_time#snaps;
@@ -146,7 +149,8 @@
 / documents, never a price. Levels of another category or settlement, and
 / instruments that are not a currency pair, are dropped; a snapshot all of whose
 / levels were dropped is not published. A priced level of zero quantity is a
-/ withdrawn one and is dropped, never the best level. A level with a price that is not positive
+/ withdrawn one and is dropped, never the best level. A price listed twice on a side is one level,
+/ the last row's quantity (a redelivery, #3199). A level with a price that is not positive
 / and finite (a null price with a null or zero quantity is the emptied-side marker),
 / a price with no quantity, a negative quantity or an unknown side is refused.
 / @param batch a book_levels batch, whole snapshots

@@ -122,15 +122,15 @@
 
 / Every fitted volatility model in the snapshot store, as a table: its key, the span it was fitted on and its id. The parameters stay
 / in the store (read by id), because a column of dictionaries is not one q keeps.
-/ @return sym, venue, measure, fit_from, fit_to, model_id; one row per snapshot of kind vol_model whose digest holds
-/ @eg cols .qpipe.transform.vol_measure.stored[]  ->  `sym`venue`measure`fit_from`fit_to`model_id
+/ @return sym, venue, measure, fit_from, fit_to, model_id and recorded (when the snapshot was stored); one row per snapshot of kind vol_model whose digest holds
+/ @eg cols .qpipe.transform.vol_measure.stored[]  ->  `sym`venue`measure`fit_from`fit_to`model_id`recorded
 .qpipe.transform.vol_measure.stored:{[]
     / a process with no status directory has no snapshot store, so no fits - the transform's examples run in one
-    if[0=count @[.qetl.status.status_dir;::;{[e] ""}]; :([] sym:`symbol$(); venue:`symbol$(); measure:`symbol$(); fit_from:`timestamp$(); fit_to:`timestamp$(); model_id:`symbol$())];
+    if[0=count @[.qetl.status.status_dir;::;{[e] ""}]; :([] sym:`symbol$(); venue:`symbol$(); measure:`symbol$(); fit_from:`timestamp$(); fit_to:`timestamp$(); model_id:`symbol$(); recorded:`timestamp$())];
     a:.qetl.snapshot.audit[];
-    a:select snapshot_id, content from a where kind=.qpipe.transform.vol_measure.model_kind, digest_ok;
+    a:select snapshot_id, content, created_at from a where kind=.qpipe.transform.vol_measure.model_kind, digest_ok;
     c:.qetl.snapshot.decode each a`content;
-    ([] sym:{x`sym} each c; venue:{x`venue} each c; measure:{x`measure} each c; fit_from:{x`fit_from} each c; fit_to:{x`fit_to} each c; model_id:a`snapshot_id)}
+    ([] sym:{x`sym} each c; venue:{x`venue} each c; measure:{x`measure} each c; fit_from:{x`fit_from} each c; fit_to:{x`fit_to} each c; model_id:a`snapshot_id; recorded:a`created_at)}
 
 / Read the snapshot store now, whatever the cache holds.
 / @return the number of fits stored
@@ -140,8 +140,10 @@
     `.qpipe.transform.vol_measure.cached_at set .z.p;
     count .qpipe.transform.vol_measure.cache}
 
-/ The fits a window ending at as_of may use: per (sym; venue; measure), the one with the newest fit_to at or before as_of; a tie on
-/ fit_to goes to the larger id, so the choice never depends on the order of the store.
+/ The fits a window ending at as_of may use: per (sym; venue; measure), the one with the newest fit_to at or before as_of. A tie on
+/ fit_to is a day fitted again (the books corrected): the one recorded last wins, as vol_fit's replace on (sym; venue; measure; fit_to)
+/ keeps the last write (#3199) - never the larger md5 id, which picked the superseded fit half the time. Only a tie on both goes to
+/ the larger id, so the choice never depends on the order of the store.
 / @param as_of the instant the window ends at
 / @return a table keyed by sym, venue, measure, holding fit_from, fit_to and model_id
 / @eg count .qpipe.transform.vol_measure.fits_at 2026.09.17D10:00:00  ->  0
@@ -150,7 +152,7 @@
     if[stale; .qpipe.transform.vol_measure.reload[]];
     t:.qpipe.transform.vol_measure.cache;
     t:select from t where fit_to<=as_of;
-    t:`fit_to`model_id xasc t;
+    t:`fit_to`recorded`model_id xasc t;
     select last fit_from, last fit_to, last model_id by sym, venue, measure from t}
 
 / The params a fitted measure is called with: what the fit returned, under `params`, and the sampling keys the measure shares with it
@@ -313,7 +315,10 @@
     r:`source_time xasc rows;
     ([] time:r`source_time; price:r`price; size:r`size; side:r`side)}
 
-/ The trade feed's measures of one window length, per (sym; venue).
+/ The trade feed's measures of one window length, per (sym; venue). A print
+/ repeating the (venue; trade_id) of an earlier one in the window is the same
+/ trade delivered again and counts once (#3199); a print with an empty trade_id,
+/ or rows without the column, have no identity and are all kept.
 / @param rows the inside rows of this window length
 / @param win the window length
 / @param as_of the instant it ends at
@@ -321,6 +326,9 @@
 / @private
 .qpipe.transform.vol_measure.trade_window:{[rows;win;as_of]
     names:.qpipe.transform.vol_measure.measures `trade;
+    if[`trade_id in cols rows;
+        ids:flip (rows`venue;rows`trade_id);
+        rows:rows where not (0<count each rows`trade_id) and not (til count rows)=ids?ids];
     ks:0!select n:count i by sym, venue from rows;
     per_key:{[rows;win;as_of;names;k]
         r:select from rows where sym=k`sym, venue=k`venue;

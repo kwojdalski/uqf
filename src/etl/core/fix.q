@@ -24,7 +24,8 @@
 / THE REFUSALS (the text after "fix: ", up to the next colon):
 /   not_text         the message is not a string
 /   empty_message    nothing to parse
-/   malformed_field  a field with no `=`, an empty tag or a tag that is not a number
+/   malformed_field  a field with no `=`, an empty tag or a tag that is not a number,
+/                    or a message whose last field is not ended by its separator
 /   duplicate_tag    a tag twice
 /   missing_tag      8, 9 or 10 is not where it belongs, or 35 is absent
 /   bad_body_length  9 is not the message's byte count
@@ -110,6 +111,15 @@
         '.qetl.fix.refusal[`duplicate_tag;"tag ",string[first where 1<count each group tags]," appears more than once - repeating groups are not read"]];
     `tags`vals`parts`body!(tags;(eq+1)_'parts;parts;body)}
 
+/ Private: refuse a message whose last field is not CheckSum (10), or whose
+/ CheckSum is not ended by the separator (#3195) - a message cut right after its
+/ checksum's digits is not known to be whole.
+/ @private
+.qetl.fix.trailer:{[tags;msg;sep]
+    if[not 10=last tags; '.qetl.fix.refusal[`missing_tag;"CheckSum (10) must be the last field"]];
+    if[not sep=last msg; '.qetl.fix.refusal[`malformed_field;"the message does not end with its separator - every field, CheckSum (10) too, is ended by one"]];
+    }
+
 / Parse and check a FIX message.
 / @param msg the message, SOH or pipe separated
 / @return a dict of tag (long) to its text, 8, 9 and 10 included
@@ -125,7 +135,7 @@
     parts:f`parts;
     if[not 8=first tags; '.qetl.fix.refusal[`missing_tag;"BeginString (8) must be the first field"]];
     if[not (2<=count tags) and 9=tags 1; '.qetl.fix.refusal[`missing_tag;"BodyLength (9) must be the second field"]];
-    if[not 10=last tags; '.qetl.fix.refusal[`missing_tag;"CheckSum (10) must be the last field"]];
+    .qetl.fix.trailer[tags;msg;sep];
     if[not 35 in tags; '.qetl.fix.refusal[`missing_tag;"MsgType (35) is absent"]];
     d:tags!f`vals;
     start:(count[parts 0]+1)+count[parts 1]+1;

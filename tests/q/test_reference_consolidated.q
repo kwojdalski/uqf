@@ -82,7 +82,7 @@
     (sell;buy;$[(null sell) or null buy; 0n; 0.5*sell+buy])}
 
 / Two floats are the same price, or both null.
-.qt.qetl.consolidated.same:{[a;b] $[(null a) and null b; 1b; (null a) or null b; 0b; 1e-9>abs a-b]}
+.qt.qetl.consolidated.same:{[a;b] .qt.support.approx[1e-9;a;b]}
 
 / Random books of n venues at one instant, on a coarse price grid so ties at the touch and crossings happen.
 .qt.qetl.consolidated.random_books:{[seed;n]
@@ -105,7 +105,7 @@
     b:.qt.qetl.consolidated.book[`BTCUSDT;`vb;t0;enlist 98f;enlist 5f;100.1 100.6;2 2f];
     .qt.qetl.consolidated.reg[`cv3;`consolidated_vwap;enlist[`params]!enlist enlist[`qty]!enlist 3f];
     r:.qt.qetl.consolidated.one_target[`cv3;.qt.qetl.consolidated.slice (a;b);0D00:01:00];
-    .qunit.assertTrue[1e-9>abs 100.06666666666667-first ((r`cv3)`same)`ask;"buying 3 off the merged asks: 1@100.0 + 2@100.1 = 100.067"];
+    .qt.support.assertApprox[first ((r`cv3)`same)`ask;100.06666666666667;1e-9;"buying 3 off the merged asks: 1@100.0 + 2@100.1 = 100.067"];
     per_a:.qetl.reference.fill_price[3f;100 100.5;1 2f];
     .qunit.assertTrue[(per_a>100.3) or null per_a;"one venue alone cannot fill 3 at that price: its VWAP is 100.333 or null"];
     / the micro example: A bid 100 x9, ask 100.2 x1; B offers 100.1 x3 (and bids far lower)
@@ -115,7 +115,7 @@
     s:.qt.qetl.consolidated.slice (ma;mb);
     c:(.qt.qetl.consolidated.one_target[`cm;s;0D00:01:00]`cm)`same;
     own_a:((100f*1f)+100.2*9f)%10f;
-    .qunit.assertTrue[1e-9>abs 100.075-first c`mid;"consolidated micro 100.075"];
+    .qt.support.assertApprox[first c`mid;100.075;1e-9;"consolidated micro 100.075"];
     .qunit.assertTrue[own_a>100.1;"venue A's own micro, 100.18, lies outside the touch B offers (ask 100.1)"];
     .qunit.assertTrue[(first c`mid)<=100.1;"the consolidated micro is inside the consolidated touch"];
     .qt.qetl.consolidated.forget `cv3`cm};
@@ -154,7 +154,7 @@
     .qt.qetl.consolidated.reg[`cm;`consolidated_micro;()];
     c:((.qt.qetl.consolidated.one_target[`cm;.qt.qetl.consolidated.slice (a;b);0D00:01:00])`cm)`same;
     / bid 100 x(2+6), ask 101 x(3+1): (100*4 + 101*8)/12
-    .qunit.assertTrue[1e-9>abs (first c`mid)-((100f*4f)+101f*8f)%12f;"the sizes at the tied price are summed across venues"];
+    .qt.support.assertApprox[first c`mid;((100f*4f)+101f*8f)%12f;1e-9;"the sizes at the tied price are summed across venues"];
     .qt.qetl.consolidated.forget enlist `cm};
 
 .qt.qetl.consolidated.test_a_crossed_touch_is_null_by_default_and_priced_when_declared:{[t]
@@ -166,7 +166,7 @@
     .qt.qetl.consolidated.reg[`cm_a;`consolidated_micro;enlist[`params]!enlist enlist[`crossed]!enlist `as_is];
     r:.qt.qetl.consolidated.one_target[`cm_n`cm_a;s;0D00:01:00];
     .qunit.assertTrue[null first ((r`cm_n)`same)`mid;"crossed (bid 101 above ask 100): null by default"];
-    .qunit.assertTrue[1e-9>abs 100.5-first ((r`cm_a)`same)`mid;"as_is prices the crossed touch"];
+    .qt.support.assertApprox[first ((r`cm_a)`same)`mid;100.5;1e-9;"as_is prices the crossed touch"];
     why:.qetl.reference.reasons[`cm_n;s;0D00:01:00;enlist `BTCUSDT;enlist t0+0D00:00:01;enlist `venue];
     .qunit.assertEquals[why;enlist `crossed;"and says why"];
     .qunit.assertThrows[.qetl.reference.register[`cm_bad;];`venues`stale`offset`transform`combine`params!(`all;`spec;0D;`ladders;`consolidated_micro;enlist[`crossed]!enlist `guess);"reference: cm_bad's crossed must be one of*";"an unknown policy is refused by name"];
@@ -180,7 +180,7 @@
     .qt.qetl.consolidated.reg[`cv;`consolidated_vwap;enlist[`params]!enlist enlist[`qty]!enlist 3f];
     .qt.qetl.consolidated.reg[`cv4;`consolidated_vwap;enlist[`params]!enlist enlist[`qty]!enlist 4f];
     r:.qt.qetl.consolidated.one_target[`cv`cv4;s;0D00:01:00];
-    .qunit.assertTrue[1e-9>abs ((101f+102f+103f)%3f)-first ((r`cv)`same)`ask;"three fits the three asks"];
+    .qt.support.assertApprox[first ((r`cv)`same)`ask;(101f+102f+103f)%3f;1e-9;"three fits the three asks"];
     .qunit.assertTrue[null first ((r`cv4)`same)`ask;"four does not: null"];
     .qunit.assertEquals[.qetl.reference.reasons[`cv4;s;0D00:01:00;enlist `BTCUSDT;enlist t0+0D00:00:01;enlist `venue];enlist `insufficient_depth;"with its reason"];
     .qt.qetl.consolidated.forget `cv`cv4};
@@ -223,8 +223,8 @@
     .qt.qetl.consolidated.reg[`cv_pln;`consolidated_vwap;enlist[`params]!enlist enlist[`qty]!enlist 1f];
     got:((.qt.qetl.consolidated.one_target[enlist `cv_inv;s;0D00:01:00])`cv_inv)`same;
     want:((.qt.qetl.consolidated.one_target[enlist `cv_pln;.qt.qetl.consolidated.slice (ia;ib);0D00:01:00])`cv_pln)`same;
-    .qunit.assertTrue[all 1e-12>abs (got`bid)-want`bid;"inverting the ladders inside the combine is inverting the books beforehand: bid"];
-    .qunit.assertTrue[all 1e-12>abs (got`ask)-want`ask;"ask"];
+    .qt.support.assertApprox[got`bid;want`bid;1e-12;"inverting the ladders inside the combine is inverting the books beforehand: bid"];
+    .qt.support.assertApprox[got`ask;want`ask;1e-12;"ask"];
     .qunit.assertTrue[(first got`bid)<first got`ask;"and the inverted bid is below the inverted ask"];
     .qt.qetl.consolidated.forget `cv_inv`cv_pln};
 

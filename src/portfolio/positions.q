@@ -74,7 +74,9 @@
             / opening or adding: weighted-average price, nothing realized yet
             `qty`avg_price`realized_pnl!(
                 new_qty;
-                $[old_qty=0f; price; ((old_qty*old_avg)+(fill_qty*price))%new_qty];
+                / a zero-size fill on a flat book opens nothing, so it
+                / sets no average price: flat rows carry 0f (#3201)
+                $[new_qty=0f; 0f; old_qty=0f; price; ((old_qty*old_avg)+(fill_qty*price))%new_qty];
                 old`realized_pnl);
         same_dir;
             / partial reduce, same direction: realize P&L on the closed
@@ -276,30 +278,47 @@
 / pricing a single pair) still resolves, using whatever pairs are
 / actually available in quotes. Uses mid, not bid/ask, since this is an
 / exposure report, not an executable price.
+/ .
+/ WHAT THE RATE WAS BUILT FROM IS REPORTED, not hidden (#3201). The latest
+/ quote at or before as_of is used however old it is, and the mid is swept at
+/ the exposure's size, so a book too thin for it prices only what it holds.
+/ Each row says so: quote_time is the oldest leg quote the rate came from, and
+/ fully_filled whether both sides of every leg filled the whole amount. A
+/ report that wants a freshness limit compares quote_time with as_of; one that
+/ must not mark at a partial sweep filters on fully_filled.
 / @param pos a position book (see empty_book)
 / @param quotes a depth-aware quotes table - forwards.q's own
 /   `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes shape (require_depth_quotes),
 /   sorted `sym`time xasc
 / @param reporting_ccy the currency to convert every leg into, e.g. `USD
 / @param as_of only consider quotes at or before this time
-/ @return a table `ccy`amount`reporting_amount - amount is the raw
-/   currency-unit exposure (see ccy_exposure), reporting_amount is that
-/   same exposure converted into reporting_ccy at the chain's mid price
-/   (reporting_ccy's own row converts at 1, trivially)
+/ @return a table `ccy`amount`reporting_amount`quote_time`fully_filled -
+/   amount is the raw currency-unit exposure (see ccy_exposure),
+/   reporting_amount is that same exposure converted into reporting_ccy at the
+/   chain's mid price, quote_time the time of the oldest leg quote behind that
+/   mid and fully_filled whether the sweep at abs amount filled on both sides.
+/   reporting_ccy's own row, and a flat row, convert without a quote: they
+/   carry a null quote_time and fully_filled 1b
 / @throws error (from cross_book_at) if some currency has no chain of
 /   available pairs connecting it to reporting_ccy in quotes
 / @eg .qf.port.ccy_exposure_in[b;quotes;`USD;.z.p]
 .qf.port.ccy_exposure_in:{[pos;quotes;reporting_ccy;as_of]
     exposure:.qf.port.ccy_exposure[pos];
     convert_one:{[quotes;reporting_ccy;as_of;ccy;amount]
-        if[ccy=reporting_ccy; :amount];
+        if[ccy=reporting_ccy; :(amount;0Np;1b)];
         / Nothing to convert, and nothing to sweep: a book that closed a
         / position keeps the flat row, and pricing it at size 0 threw.
-        if[0=amount; :0f];
+        if[0=amount; :(0f;0Np;1b)];
         pair:.qf.px.ccy_pair_symbol[ccy;reporting_ccy];
-        mid:first exec mid from .qf.mkt.cross_book_at[quotes;pair;as_of;enlist abs amount;enlist `mid];
-        amount*mid};
-    / `float$: each over an empty book's no rows gives an untyped empty list.
-    update reporting_amount:`float$convert_one[quotes;reporting_ccy;as_of]'[ccy;amount] from exposure};
+        r:first .qf.mkt.cross_book_at[quotes;pair;as_of;enlist abs amount;`bid`ask`mid];
+        / the legs cross_book_at chained: the quotes' own syms, so each one's
+        / latest row at or before as_of is the row it priced from
+        legs:.qf.mkt.cross_decomp[distinct quotes`sym;pair];
+        oldest:min {[quotes;as_of;leg] exec last time from quotes where sym=leg, time<=as_of}[quotes;as_of] each legs;
+        (amount*r`mid;oldest;r[`bid_fully_filled] and r`ask_fully_filled)};
+    / `float$ / `timestamp$ / `boolean$: each over an empty book's no rows
+    / gives an untyped empty list.
+    conv:convert_one[quotes;reporting_ccy;as_of]'[exposure`ccy;exposure`amount];
+    exposure,'([] reporting_amount:`float$conv[;0]; quote_time:`timestamp$conv[;1]; fully_filled:`boolean$conv[;2])};
 
 \d .
