@@ -148,3 +148,20 @@
 .qt.qf.math.clusters.test_robust_std_drops_nulls:{[t]
     .qunit.assertEquals[.qf.math.robust_std 1 2 3 4 100 0n 0n 0n;.qf.math.robust_std 1 2 3 4 100f;"nulls are not observations"];
     .qunit.assertTrue[null .qf.math.robust_std 3#0n;"all null is no observations"]};
+
+/ #3201: a null feature was read as data - the point got centroid 0 with confidence 1 - and nulls among the gaps
+/ passed the two-gap test and read as a metronome.
+.qt.qf.math.clusters.test_a_point_with_a_null_feature_is_null_throughout:{[t]
+    r:.qf.math.nearest[(0 0f;10 10f);(1 0n 9f;1 9 9f)];
+    .qunit.assertEquals[r`segment;0 0N 1;"the null point has no segment"];
+    .qunit.assertTrue[all null (r 1)`distance`margin`confidence;"nor a distance, margin or confidence"];
+    .qunit.assertThrows[.qf.math.nearest[;enlist[1f],enlist 1f];(0 0f;0n 1f);"nearest: a centroid has a null coordinate";"a centroid is refused"]};
+
+.qt.qf.math.clusters.test_burstiness_drops_null_gaps:{[t]
+    .qunit.assertTrue[null .qf.math.burstiness 1 0n 0n 0n;"one gap is fewer than two"];
+    .qunit.assertEquals[.qf.math.burstiness 5 0n 5 5f;-1f;"the gaps that are there still measure"]};
+
+/ #3201: no points with two centroids 'typed in asc each.
+.qt.qf.math.clusters.test_nearest_of_no_points_is_an_empty_table:{[t]
+    r:.qf.math.nearest[(0 0f;1 1f);(`float$();`float$())];
+    .qunit.assertEquals[r;([] segment:`long$(); distance:`float$(); margin:`float$(); confidence:`float$());"empty, typed"]};

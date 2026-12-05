@@ -200,11 +200,22 @@
 / .
 / Nets away the dimensions not asked for, rather than filtering to them -
 / a desk-level figure is the sum over the desk's products, not one of
-/ them. The result is keyed on what was asked for, so it is a book of the
-/ same kind and every function here still applies to it.
+/ them. The result is keyed on what was asked for, so measure, evaluate and
+/ break_even still apply to it; desk_ccy_exposure needs the sym dimension, so
+/ keep sym to use it.
+/ .
+/ A SUM ACROSS CURRENCIES IS NOT A QUANTITY (#3201). base_qty is in each
+/ pair's base currency and quote_qty in its quote currency, so netting sym
+/ away adds EUR to GBP whenever a group spans pairs that differ in that leg.
+/ Such a group's base_qty (or quote_qty) is null rather than a number in no
+/ currency; the leg the pairs share still sums - EURUSD and EURGBP net to one
+/ EUR base_qty and a null quote_qty. evaluate refuses a limit on a null
+/ measurement, so a cap across currencies is refused rather than policed
+/ against a meaningless total. desk_ccy_exposure nets across pairs properly.
 / @param book a book from apply_desk_fills
 / @param group_cols the dimensions to keep - a subset of the book's own
-/ @return a book keyed on group_cols
+/ @return a book keyed on group_cols, base_qty/quote_qty null in a group
+/   whose pairs differ in that currency
 / @throws error when a requested column is not one of the book's dimensions
 / @eg .qf.port.dimensions .qf.port.rollup[.qf.port.empty_desk_book[`sym`book];enlist `book] -> enlist `book
 .qf.port.rollup:{[book;group_cols]
@@ -213,7 +224,17 @@
     if[count unknown;
         '"rollup: ",(", " sv string unknown)," is not a dimension of this book - it is keyed on ",
          ", " sv string .qf.port.dimensions book];
-    g xkey ?[0!book; (); {x!x} g;
-        `base_qty`quote_qty`fill_count!((sum;`base_qty);(sum;`quote_qty);(sum;`fill_count))]}
+    rows:0!book;
+    / by nothing is 0b, not an empty dict: PeachQ refuses ()!() as a by
+    grouping:$[count g; {x!x} g; 0b];
+    aggs:`base_qty`quote_qty`fill_count!((sum;`base_qty);(sum;`quote_qty);(sum;`fill_count));
+    / Keeping sym (or a book with no sym to net away) sums within one pair.
+    if[(`sym in g) or not `sym in .qf.port.dimensions book; :g xkey ?[rows; (); grouping; aggs]];
+    legs:$[count rows; .qf.px.ccy_pair_legs each rows`sym; ([] base:`symbol$(); quote:`symbol$())];
+    rows:update base_ccy:legs`base, quote_ccy:legs`quote from rows;
+    mixed:`base_mixed`quote_mixed!((>;(count;(distinct;`base_ccy));1);(>;(count;(distinct;`quote_ccy));1));
+    r:?[rows; (); grouping; aggs,mixed];
+    r:update base_qty:?[base_mixed;0n;base_qty], quote_qty:?[quote_mixed;0n;quote_qty] from r;
+    g xkey delete base_mixed, quote_mixed from 0!r}
 
 \d .

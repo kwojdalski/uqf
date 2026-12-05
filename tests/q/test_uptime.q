@@ -142,7 +142,7 @@
     r:@[g[.qt.qetl.uptime.throws;`tbl];til 3;{x}];
     h:.qetl.stream_health.of `uptimetest_job;
     .qunit.assertEquals[r;"stale shape";"the failure still reaches the caller"];
-    .qunit.assertEquals[(h`ok;h`failed;h`last_error);(1;1;`$"stale shape");
+    .qunit.assertEquals[(h`ok;h`failed;h`last_error);(1;1;"stale shape");
         "one handled, one failed, and why"];
     .qunit.assertFalse[null h`last_failure_at;"and when"]};
 
@@ -192,6 +192,15 @@
     s:select from .qetl.uptime.sessions[] where job=`crypto_markout;
     .qunit.assertEquals[count s;1;"one row, moved on each beat - not one per failed beat"];
     .qunit.assertEquals[exec first last_seen=started_at from s;1b;"and it claims no time up"]};
+
+/ A failure's message differs batch to batch (counts, names): kept as a string, it interns no symbol, so a job that fails for a day does
+/ not grow the process's symbol pool by a message a batch (#3197).
+.qt.qetl.uptime.test_a_failure_message_interns_no_symbol:{[t]
+    s0:.Q.w[]`syms;
+    {.qetl.stream_health.record[`uptimetest_syms;0b;"publish of ",string[x]," row(s) was not acknowledged"]} each til 200;
+    grew:(.Q.w[]`syms)-s0;
+    .qunit.assertTrue[grew<10;"200 distinct messages interned ",string[grew]," symbols"];
+    .qunit.assertEquals[(.qetl.stream_health.of`uptimetest_syms)`last_error;"publish of 199 row(s) was not acknowledged";"the last one is kept, as text"]};
 
 .qt.qetl.uptime.test_each_beat_writes_whether_the_job_is_failing:{[t]
     .qetl.uptime.begin `crypto_markout;

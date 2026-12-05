@@ -52,7 +52,8 @@
 / Forward points = (F-S) scaled into pips.
 / @param spot spot rate
 / @param fwd outright forward rate
-/ @param pip_factor 10000 for most pairs, 100 for JPY crosses
+/ @param pip_factor the pair's pips per unit of price - .qf.px.pip_factor pair
+/   (10000 for EURUSD, 100 for USDJPY, 1000 for EURCZK, 1 for USDIDR)
 / @return the forward points, in pips
 / @eg .qf.px.fwd_points[1.10;1.132353;10000]  -> 323.53
 .qf.px.fwd_points:{[spot;fwd;pip_factor] pip_factor*(fwd-spot)};
@@ -60,7 +61,8 @@
 / Recover the outright from spot plus forward points.
 / @param spot spot rate
 / @param points forward points, in pips
-/ @param pip_factor 10000 for most pairs, 100 for JPY crosses
+/ @param pip_factor the pair's pips per unit of price - .qf.px.pip_factor pair
+/   (10000 for EURUSD, 100 for USDJPY, 1000 for EURCZK, 1 for USDIDR)
 / @return the outright forward rate
 / @eg .qf.px.points_to_outright[1.10;323.53;10000]  -> 1.132353
 .qf.px.points_to_outright:{[spot;points;pip_factor] spot+(points%pip_factor)};
@@ -192,7 +194,8 @@
 / @param spot the spot rate, BASE/QUOTE
 / @param curve table value_date (sorted, distinct), forward_points (pips)
 / @param value_date the date to price
-/ @param pip_factor 10000 for most pairs, 100 for JPY quotes
+/ @param pip_factor the pair's pips per unit of price - .qf.px.pip_factor pair
+/   (10000 for EURUSD, 100 for USDJPY, 1000 for EURCZK, 1 for USDIDR)
 / @param opts (::) for the defaults, or a dict with `extrapolation, one of
 /   `none`flat`linear (default `none); an unknown key is refused
 / @return dict value_date, points, outright, lower, upper (the bracketing
@@ -300,7 +303,8 @@
 / @param market dict near_fwd, far_fwd (mark outrights for the two dates)
 /   and near_df, far_df (quote-currency discount factors to them)
 / @param valuation_date the date the swap is valued on
-/ @param pip_factor 10000 for most pairs, 100 for JPY quotes
+/ @param pip_factor the pair's pips per unit of price - .qf.px.pip_factor pair
+/   (10000 for EURUSD, 100 for USDJPY, 1000 for EURCZK, 1 for USDIDR)
 / @param opts (::) for the defaults, or a dict with bump_pips (default 1); an
 /   unknown key is refused
 / @return dict near_pv, far_pv, pv (quote currency), market_points,

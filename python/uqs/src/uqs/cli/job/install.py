@@ -17,7 +17,6 @@ from rich.console import Group
 from rich.panel import Panel
 from rich.table import Table
 
-from uqs.checks.traced_queries import untraced_lines
 from uqs.cli.common import safety
 from uqs.cli.common.safety import ChangesState, dry_run_note
 from uqs.cli.common.shared import (
@@ -117,17 +116,6 @@ def _report_undefined_tables(items: list[Item], declarations: list[Declaration])
                 f"[yellow]![/] {name} {verb} {', '.join(missing)}, which the plant does not "
                 "define: add it to src/etl/plant_tables.q"
             )
-
-
-def _untraced(items: list[Item]) -> list[str]:
-    """`file:line  the line` for every query a sidecar file would send that
-    `--trace` cannot see (uqs.checks.traced_queries)."""
-    return [
-        f"{item.source.name}:{number}  {line}"
-        for item in items
-        if item.source.suffix == ".q"
-        for number, line in untraced_lines(item.source.read_text(errors="replace"))
-    ]
 
 
 def _err_log() -> str:
@@ -318,21 +306,7 @@ def install_jobs(
     # Before anything is copied, and on a dry run too: a polling feed or a
     # backfill source whose query `--trace` cannot see is refused, not warned
     # about - the trace is needed exactly when it is too late to add it.
-    if untraced := _untraced(todo):
-        console.print(
-            f"[red]✗ refused:[/] {len(untraced)} query line(s) send through the handle "
-            "directly, where `--trace` cannot see them:"
-        )
-        for where in untraced:
-            console.print(f"  {where}", markup=False, highlight=False)
-        console.print(
-            "Send each through .qetl.source.ipc_call[h;f;enlist cursor] (a polling feed), "
-            ".qetl.source.ipc[h;f;from;to] (a backfill source), .qetl.source.local or "
-            ".qetl.io.odbc.run_sql - or, where it must stay direct, end the line with "
-            "`/ untraced: <why>`.",
-            markup=False,
-        )
-        raise typer.Exit(code=1)
+    install_bundle.refuse_untraced([i.source for i in todo])
     if dry_run:
         console.print(dry_run_note())
         return

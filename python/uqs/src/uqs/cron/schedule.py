@@ -153,14 +153,17 @@ def due(cron: Cron, tz: str, now: datetime) -> bool:
     return cron.matches(now.astimezone(zone(tz)))
 
 
-def next_runs(cron: Cron, tz: str, after: datetime, count: int = 3) -> list[datetime]:
-    """The next `count` times the entry fires after `after`, as aware times in its zone.
+def next_runs(
+    cron: Cron, tz: str, after: datetime, count: int = 3, until: datetime | None = None
+) -> list[datetime]:
+    """The next `count` times the entry fires after `after` (and before `until`, when
+    given), as aware times in its zone.
 
     Stepped in real (UTC) minutes, so a clock change is crossed as it happens; an hour
     or a day the expression cannot match is skipped whole, never past its end."""
     where = zone(tz)
     t = after.astimezone(UTC).replace(second=0, microsecond=0) + timedelta(minutes=1)
-    end = t + _HORIZON
+    end = t + _HORIZON if until is None else min(t + _HORIZON, until.astimezone(UTC))
     out: list[datetime] = []
     while len(out) < count and t < end:
         local = t.astimezone(where)

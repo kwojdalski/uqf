@@ -126,7 +126,7 @@
             '"retention: ",string[name],": table must be one of ",(", " sv string key .qetl.retention.ledger_age),
              " - the retention record itself is never pruned"]];
     if[decl[`kind]=`hdb_partitions;
-        if[not (-11h=type decl`root) and ":"=first string decl`root;
+        if[not $[-11h=type decl`root; ":"=first string decl`root; 0b];
             '"retention: ",string[name],": root must be a file symbol, e.g. `:/data/hdb"]];
     `.qetl.retention.decls set .qetl.retention.decls,enlist[name]!enlist enlist decl;
     name}

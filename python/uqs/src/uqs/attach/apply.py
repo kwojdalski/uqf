@@ -29,7 +29,8 @@ from uqs.attach.apply_schema import block, unblock
 from uqs.attach.config import Attachment, AttachmentError
 from uqs.attach.facts import Facts
 from uqs.attach.findings import Finding, blockers
-from uqs.attach.manifest import CREATED, DONE, EXISTING, FAILED, SHARED, Manifest, Op
+from uqs.attach.manifest import CREATED, DONE, EXISTING, FAILED, SHARED, Manifest
+from uqs.attach.outcome import subscription
 from uqs.attach.remote import Ipc, IpcError
 from uqs.attach.schema import TableSpec
 from uqs.attach.topology import Proc
@@ -210,10 +211,14 @@ def _attach(m, ipc, att, c: Proc, spec: TableSpec, tp: Proc, depends: list[int])
     before = _subscribers(ipc, tp, spec.name)
     earlier = m.find("consumer_attach", c.procname, spec.name)
     was = earlier.ownership if earlier is not None else ""
+    probe = c.probe or {}
     op = m.begin(
         "consumer_attach", c.procname, spec.name,
-        {"table_present": bool((c.probe or {}).get("schemas", {}).get(spec.name)),
-         "subscribers_before": before}, depends,
+        {"table_present": bool(probe.get("schemas", {}).get(spec.name)),
+         "subscribers_before": before,
+         # what a lost answer is settled against (outcome.unresolved, AD2-2)
+         "subscribed_before": spec.name in probe.get("subscribed", []),
+         "subtables_before": spec.name in probe.get("subtables", [])}, depends,
     )  # fmt: skip
     try:
         answer = ipc.call(c.endpoint, "consumer_attach", _request(m, att, spec))
@@ -228,7 +233,7 @@ def _attach(m, ipc, att, c: Proc, spec: TableSpec, tp: Proc, depends: list[int])
         # Saved with the consumer_attach step, in one write, so the subscription is never
         # left unrecorded (#1459) - through a tickerplant table that is not ours too, so
         # detach's drift guard refuses rather than reporting a rollback it did not do (#1527).
-        _subscription(m, op, answer, c.procname, spec.name, before, after)
+        subscription(m, op, c.procname, spec.name, before, after, bool(answer.get("subtables")))
     step = _interpret(m, op, answer, c.procname, spec.name)
     if op.ownership == EXISTING and rebuilt:
         # The tickerplant's table is ours, and the consumer's copy did not exist before
@@ -241,28 +246,6 @@ def _attach(m, ipc, att, c: Proc, spec: TableSpec, tp: Proc, depends: list[int])
     op.post = {**op.post, "subscribers_before": before, "subscribers_after": after}
     m.save()
     return step
-
-
-def _subscription(m: Manifest, attach: Op, answer: dict, process: str, table: str,
-                  before: int, after: int) -> None:  # fmt: skip
-    """Record, as this attachment's own, the subscription it added to a table the
-    consumer already held (#1459). The table stays `existing` and is never removed;
-    the subscription is `created`, so a rollback takes back exactly it
-    (consumer_unsubscribe.q) and the tickerplant's unregister counts its handle. Added
-    through a tickerplant table this attachment does not own, it cannot be taken back,
-    and detach refuses on it (drift.py) instead of claiming a rollback (#1527)."""
-    entry = m.find("consumer_subscribe", process, table)
-    if entry is None:
-        entry = Op(len(m.operations) + 1, "consumer_subscribe", process, table)
-        m.operations.append(entry)
-    entry.status, entry.ownership, entry.at = DONE, CREATED, manifest.now()
-    entry.depends_on, entry.pre = [attach.id], {"table_present": True}
-    entry.post = {
-        "subscribers_before": before,
-        "subscribers_after": after,
-        "subtables": bool(answer.get("subtables")),
-    }
-    entry.note = "subscription added to a pre-existing table"
 
 
 def _subscribers(ipc: Ipc, tp: Proc, table: str) -> int:
