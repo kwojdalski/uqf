@@ -75,7 +75,9 @@ tokens:{[src]
           c in " \t\r";
             [j:i; while[(j<n) and src[j] in " \t\r"; j+:1];
              kinds,:`ws; starts,:i; lens,:j-i; i:j];
-          lineStart and (c="/") and "/"~trim rest_of_line[src;i];
+          / (1#"/"), not "/": rest_of_line gives a list, and an atom never
+          / matches one, so a lone `/` never opened a block (#3192).
+          lineStart and (c="/") and (1#"/")~trim rest_of_line[src;i];
             [j:skip_block[src;i]; kinds,:`comment; starts,:i; lens,:j-i; i:j; lineStart:1b];
           lineStart and c="\\";
             [r:rest_of_line[src;i]; kinds,:`system; starts,:i; lens,:count r; i+:count r];
@@ -103,15 +105,15 @@ rest_of_line:{[src;i]
     k:r?"\n";
     $[k=count r; r; k#r]}
 
-/ Private: index just past a string literal. A raw newline inside one is not
-/ legal q, so hitting one is a malformed source rather than a long string.
+/ Private: index just past a string literal. A string may run over several
+/ lines - q reads `s:"line1` newline ` line2"` as one string (#3192) - so
+/ only the end of the source leaves one unterminated.
 end_string:{[src;i]
     n:count src; j:i+1;
     while[j<n;
         c:src j;
         $[c="\\"; j+:2;
           c="\""; [j+:1; :j];
-          c="\n"; '"cov.tokens: unterminated string";
           j+:1]];
     '"cov.tokens: unterminated string"}
 
@@ -128,7 +130,7 @@ skip_block:{[src;i]
     while[j<n;
         r:rest_of_line[src;j];
         j+:1+count r;
-        if["\\"~trim r; :j]];
+        if[(1#"\\")~trim r; :j]];
     n}
 
 \d .
@@ -339,17 +341,17 @@ targets:{[settings]
     if[count ig; fns:fns except raze ns_lambdas each ig];
     distinct fns where {[nm] 100h=type @[value;nm;{[e] (::)}]} each fns}
 
-/ Private: the namespace a fully-qualified name lives in.
-namespace_of:{[nm]
-    s:string nm;
-    d:where s=".";
-    $[0=count d; `.;
-      1=count d; `.;
-      `$(last d)#s]}
+/ Private: the context a function was defined in - where its bare globals
+/ bind - which need not be the namespace its name lives in: the tree defines
+/ `.a.b.f:{g x}` from the root, so its `g` is the root's (#3192).
+context_of:{[f]
+    c:first (value f) 3;
+    $[null c; `.; `$".",string c]}
 
-/ Private: define a function from source text, in its own namespace.
+/ Private: define a function from source text, in the context the function
+/ now held by the name was defined in.
 set_in:{[nm;txt]
-    ns:namespace_of nm;
+    ns:context_of get nm;
     cur:system"d";
     system"d ",string ns;
     r:@[value;txt;{[e] `set_in_error`msg!(1b;e)}];

@@ -18,6 +18,7 @@ from __future__ import annotations
 from typing import Annotated
 
 import typer
+from rich.markup import escape
 from rich.table import Table
 
 from uqs.cli.common import completion
@@ -75,6 +76,10 @@ def _record(row: dict) -> dict:
     }
 
 
+#: A listing's columns, which --sort is checked against when no snapshot is recorded.
+_COLUMNS = ("id", "kind", "datasets", "digest", "created_at", "actor", "reason", "digest_ok")
+
+
 @snapshot_app.command("list", cls=needs_pipelines(_STORE, ReadOnly))
 def list_snapshots(
     interactive: InteractiveOpt = False,
@@ -103,7 +108,7 @@ def list_snapshots(
     """
     try:
         rows = _sorted_items(
-            [_record(r) for r in snapshots.listing(_paths(), dataset)], sort, reverse
+            [_record(r) for r in snapshots.listing(_paths(), dataset)], sort, reverse, _COLUMNS
         )
     except UqsError as exc:
         _die(exc)
@@ -126,9 +131,8 @@ def _print_list(rows: list[dict], bad: list[str], interactive: bool) -> None:
         table.add_column(col, no_wrap=col == "id")
     for r in rows:
         ok = "yes" if r["digest_ok"] else "[bold red]NO[/]"
-        table.add_row(
-            r["id"], ", ".join(r["datasets"]), r["created_at"] or "", r["actor"], r["reason"], ok
-        )
+        cells = (r["id"], ", ".join(r["datasets"]), r["created_at"] or "", r["actor"], r["reason"])
+        table.add_row(*(escape(str(c)) for c in cells), ok)  # stored text, never markup
     _show(table, interactive)
     if bad:
         console.print(
@@ -164,12 +168,12 @@ def show(
     if as_json:
         emit({"snapshot": record, "parameters": parameters})
         return
-    table = Table(title=f"snapshot {snapshot_id}")
+    table = Table(title=f"snapshot {escape(snapshot_id)}")
     table.add_column("field")
     table.add_column("value", overflow="fold")
     for key in ("id", "kind", "datasets", "digest", "created_at", "actor", "reason"):
         value = record[key]
-        table.add_row(key, ", ".join(value) if isinstance(value, list) else str(value))
+        table.add_row(key, escape(", ".join(value) if isinstance(value, list) else str(value)))
     for name, text in parameters.items():
-        table.add_row(name, text)
+        table.add_row(escape(name), escape(str(text)))  # stored text, never markup
     console.print(table)

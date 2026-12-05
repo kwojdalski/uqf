@@ -18,7 +18,7 @@ import pytest
 from typer.main import get_group
 
 from uqs.cli.deploy.deploy import deploy_app
-from uqs.deploy import artifact, payload
+from uqs.deploy import artifact, build_checks, payload
 from uqs.deploy import build as release_build
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -227,6 +227,45 @@ def test_uncommitted_changes_are_refused_unless_allowed(tmp_path):
         tmp_path, "--override", "allow-dirty", "--reason", "a test", dirty=" M src/init.q"
     )
     assert art.manifest["dirty"] is True
+
+
+def test_a_dry_run_makes_the_builds_refusals_and_writes_nothing(tmp_path):
+    """#3182: `deploy build --dry-run` named the composition and checked none of
+    what the build refuses - a dirty tree, a malformed --python."""
+    root = tmp_path / "tree"
+    files = _tree(root)
+    dirty, _ = _tools(files, dirty=" M src/init.q")
+    with pytest.raises(artifact.ReleaseError, match="uncommitted"):
+        build_checks.checked(root, "uqf", runner=dirty)
+    clean, calls = _tools(files)
+    with pytest.raises(artifact.ReleaseError, match="must be major.minor"):
+        build_checks.checked(root, "uqf", python="3", runner=clean)
+    assert "src/init.q" in build_checks.checked(root, "uqf", runner=clean).files
+    assert not [c for c in calls if "download" in c or "build" in c]
+
+
+def test_the_dry_run_command_goes_through_the_build_and_its_refusals(monkeypatch):
+    from typer.testing import CliRunner
+
+    from uqs import cli
+
+    def refuse(*a, **k):
+        raise artifact.ReleaseError("package", "the tree has uncommitted changes")
+
+    monkeypatch.setattr(build_checks, "checked", refuse)
+    monkeypatch.setattr(release_build, "build", lambda *a, **k: pytest.fail("built"))
+    assert CliRunner().invoke(cli.app, ["deploy", "build", "--dry-run"]).exit_code == 1
+
+
+def test_q_exclude_without_q_version_is_refused_as_a_usage_error(tmp_path, monkeypatch):
+    """#3182: --q-exclude without --q-version was accepted and ignored."""
+    from typer.testing import CliRunner
+
+    from uqs import cli
+
+    monkeypatch.setattr(release_build, "build", lambda *a, **k: pytest.fail("built"))
+    r = CliRunner().invoke(cli.app, ["deploy", "build", "--q-exclude", "src/x.q"])
+    assert r.exit_code == 2
 
 
 # --- the artifact ------------------------------------------------------------

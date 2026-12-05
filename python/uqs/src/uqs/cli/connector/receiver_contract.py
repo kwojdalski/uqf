@@ -83,7 +83,10 @@ def export(
     if output is None:
         typer.echo(contract.text(), nl=False)
     else:
-        output.write_text(contract.text())
+        try:
+            output.write_text(contract.text())
+        except OSError as exc:  # a missing directory or a read-only file: said, not a traceback
+            _die(UqsError(f"cannot write {output}: {exc.strerror or exc}"))
         said = f"contract {contract.identity} for {contract.dataset} -> {output}"
         console.print(said, markup=False)
 

@@ -213,9 +213,15 @@
     .qetl.job.stream.delivery.send[job;out];
     / A page the publish check holds returns :: and no error, as the carry
     / snapshot found (#1307): saving now would skip rows never published. Under
-    / `hold the cursor and the marker stay and the page is fetched again; what
+    / `hold the cursor stays and the page is fetched again; what
     / `drop withholds is the job's declared loss (#2312).
     if[(n0<>.qetl.job.stream.withheld_n) and `hold~d`on_fail;
+        / A page held WHOLE - every table withheld - reached the plant nowhere, so this
+        / tick's marker would make the next tick count it possibly duplicated (#3197):
+        / the marker goes back to what it was before this tick (none, or the earlier
+        / page's doubt). A page only partly held keeps it: some of it did land.
+        if[(count out)=.qetl.job.stream.withheld_n-n0;
+            $[doubt~(::); .qetl.job.stream.delivery.unmark name; .qetl.job.stream.delivery.mark[name;doubt`from;doubt`to;doubt`rows]]];
         '"tick: ",string[job],"'s page was held by its publish check - the cursor stays at ",(-3!current),
          " and the page is fetched again"];
     ops[`save][name;proposed];

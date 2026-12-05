@@ -9,21 +9,33 @@ It may only ever say "not due". When the entry cannot be found here - the
 directory `.env` would move is not yet loaded - it says nothing, and the
 command's own check, after `.env`, decides. `now` is taken as the process
 starts, so a slow start does not slip the firing into the next minute.
+
+Only a firing is checked: the crontab line sets `UQS_CRON_ENTRY` to the entry,
+and a `uqs cron run ENTRY` typed by hand, without it, runs the entry now (#3181).
 """
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime
 
 from uqs.cron import entries, schedule
+from uqs.cron.crontab import ENTRY_ENV
 
 #: `not_due`'s host zone when none is given: this machine's, looked up.
 LOCAL = "local"
 
 
+def fired(name: str, environ: dict[str, str] | None = None) -> bool:
+    """Whether this `uqs cron run NAME` is the crontab's firing, not one typed by hand."""
+    return (os.environ if environ is None else environ).get(ENTRY_ENV) == name
+
+
 def not_due(name: str, now: datetime | None = None, host: str | None = LOCAL) -> bool:
     """Whether entry `name` is certainly not due now: a guarded line firing off its time."""
     now = now or datetime.now(UTC)
+    if not fired(name):
+        return False  # by hand: run it now
     try:
         e = entries.load().get(name)
     except Exception:  # anything odd: let the command say what is wrong

@@ -37,7 +37,13 @@ FILL_HDB_TIMEOUT_S = 600
 MIGRATE_ARG = "migrate"
 
 
-def fill_hdb_partitions(paths: UqsPaths, *, migrate: bool = False, hdb: Path | None = None) -> bool:
+def fill_hdb_partitions(
+    paths: UqsPaths,
+    *,
+    migrate: bool = False,
+    hdb: Path | None = None,
+    schema: Path | None = None,
+) -> bool:
     """Write an empty copy of every declared table into every partition
     that lacks one, and every declared column into every table that lacks
     one. Returns whether the filler ran at all.
@@ -61,7 +67,8 @@ def fill_hdb_partitions(paths: UqsPaths, *, migrate: bool = False, hdb: Path | N
     leaves an existing partition as it was.
 
     `hdb` is another HDB root to fill from this runtime's schema (`data seed
-    --hdb DIR`, #2237); None, this runtime's own.
+    --hdb DIR`, #2237); None, this runtime's own. `schema` is the database.q to
+    fill from; None, this runtime's bootstrapped one.
 
     NEVER FAILS A BOOTSTRAP. Every `uqs` command bootstraps, so a
     problem here - no q on the path, an HDB mid-write, a permissions
@@ -93,7 +100,7 @@ def fill_hdb_partitions(paths: UqsPaths, *, migrate: bool = False, hdb: Path | N
                 str(q),
                 str(script),
                 str(hdb_root),
-                str(paths.generated_schema),
+                str(schema if schema is not None else paths.generated_schema),
                 *([MIGRATE_ARG] if migrate else []),
             ],
             stdin=subprocess.DEVNULL,

@@ -364,8 +364,14 @@ def test_a_held_local_port_is_a_bind_conflict_and_our_own_tunnel_is_connected(ro
 # ------------------------------------------------------------------ the CLI
 
 
-def test_plan_json_is_the_annotated_plan(root, monkeypatch):
+def _offline(monkeypatch):
+    """The target's answers without ssh: its release, and what it declares."""
     monkeypatch.setattr(tunnel_plan, "discover", lambda r, runtime=None, runner=None: DECLARED)
+    monkeypatch.setattr(tunnel_plan.control, "current_release", lambda r, runner=None: "r7")
+
+
+def test_plan_json_is_the_annotated_plan(root, monkeypatch):
+    _offline(monkeypatch)
     run = CliRunner().invoke(app, ["target", "tunnel", "plan", "prod", "rdb1", "--json"])
     assert run.exit_code == 0, run.output
     doc = json.loads(run.stdout)
@@ -378,7 +384,7 @@ def test_plan_and_check_key_a_process_and_its_type_as_uqs_json_does(root, server
     """A forward is `{process, proctype}`, the keys `process list --json`
     gives (#1882) and the frontend's /workspace uses - never `role`, which
     means a component role in `uqs attach`, or `procname` (#2109)."""
-    monkeypatch.setattr(tunnel_plan, "discover", lambda r, runtime=None, runner=None: DECLARED)
+    _offline(monkeypatch)
     run = CliRunner().invoke(app, ["target", "tunnel", "plan", "prod", "rdb1", "--json"])
     assert run.exit_code == 0, run.output
     rows = json.loads(run.stdout)["mappings"] + _check(root, server)["endpoints"]
@@ -390,7 +396,7 @@ def test_plan_and_check_key_a_process_and_its_type_as_uqs_json_does(root, server
 
 
 def test_plan_refusal_json_names_its_kind(root, monkeypatch):
-    monkeypatch.setattr(tunnel_plan, "discover", lambda r, runtime=None, runner=None: DECLARED)
+    _offline(monkeypatch)
     monkeypatch.setattr(shared, "json_requested", lambda: True)
     run = CliRunner().invoke(
         app, ["target", "tunnel", "plan", "prod", "rdb1", "--local", "rdb1:80", "--json"]
@@ -401,7 +407,7 @@ def test_plan_refusal_json_names_its_kind(root, monkeypatch):
 
 
 def test_plan_refuses_a_local_port_in_non_ascii_digits(root, monkeypatch):
-    monkeypatch.setattr(tunnel_plan, "discover", lambda r, runtime=None, runner=None: DECLARED)
+    _offline(monkeypatch)
     monkeypatch.setattr(shared, "json_requested", lambda: True)
     run = CliRunner().invoke(
         app, ["target", "tunnel", "plan", "prod", "rdb1", "--local", "rdb1:\u00b2", "--json"]
@@ -425,7 +431,7 @@ MALFORMED_CHECKS = {
 
 def _plan_cli(root, monkeypatch, targets_doc):
     tunnel_plan.checks_path(root).write_text(json.dumps({"targets": targets_doc}))
-    monkeypatch.setattr(tunnel_plan, "discover", lambda r, runtime=None, runner=None: DECLARED)
+    _offline(monkeypatch)
     run = CliRunner().invoke(app, ["target", "tunnel", "plan", "prod", "rdb1", "--json"])
     assert run.exit_code == 0, run.output
     return json.loads(run.stdout)["mappings"][0]

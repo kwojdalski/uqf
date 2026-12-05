@@ -22,10 +22,10 @@ from typing import Annotated
 
 import typer
 
-from uqs.cli.common import completion, safety
+from uqs.cli.common import completion, safety, shared
 from uqs.cli.common.json_out import Verbatim, emit, json_opt
 from uqs.cli.common.safety import ConfirmsOnServer
-from uqs.cli.common.shared import _die, _paths, console, data_app
+from uqs.cli.common.shared import EXIT_REFUSED, _die, _paths, console, data_app
 from uqs.cli.data.hdb_scope import (
     ApplyOpt,
     AttachOpt,
@@ -126,14 +126,16 @@ def hdb_check(
             handle = resolve(attach, hdb, writes=apply, command="data check", waived=waived)
             schema = hdb_types.declared_schema(handle.paths)
             declared = hdb_shape.declared_tables(handle.paths)
-            for name in tables or [_table(handle, None)]:
-                with hdb_alter.declaration(schema, name, declared) as decl:
-                    day = f"{parse_day('--template', template):%Y.%m.%d}" if template else None
-                    req = Request(handle.hdb, name, "fill", schema=decl, template=day)
-                    what = f"Write an empty {name} into each partition lacking it"
-                    run_scoped(handle, req, apply=apply, yes=yes, as_json=as_json, what=what)
+            day = f"{parse_day('--template', template):%Y.%m.%d}" if template else None
+            names: list[str] = tables or [_table(handle, None) or ""]
         except UqsError as exc:
             _die(exc)
+        # each table checked, a refusal of one not stopping the rest (#3182)
+        failed = [
+            n for n in names if not _one(handle, schema, declared, n, day, apply, yes, as_json)
+        ]
+        if failed:
+            _die(UqsError(f"data check: {', '.join(failed)} refused or failed - see above"))
         return
     if waived:
         try:
@@ -141,6 +143,25 @@ def hdb_check(
         except UqsError as exc:
             _die(exc)
     _whole_runtime(apply=apply, yes=yes, as_json=as_json, additive=additive)
+
+
+def _one(handle, schema, declared, name, day, apply, yes, as_json) -> bool:
+    """One --table's check, and whether it was neither refused nor failed."""
+    try:
+        with hdb_alter.declaration(schema, name, declared) as decl:
+            req = Request(handle.hdb, name, "fill", schema=decl, template=day)
+            what = f"Write an empty {name} into each partition lacking it"
+            run_scoped(handle, req, apply=apply, yes=yes, as_json=as_json, what=what)
+    except UqsError as exc:
+        if as_json:  # one table: its refusal is the document
+            _die(exc)
+        shared.log.error("{}", exc)
+        return False
+    except typer.Exit as exc:
+        if exc.exit_code != EXIT_REFUSED:
+            raise
+        return False
+    return True
 
 
 #: What --apply asks before it writes: the migrating pass, and --additive's fill alone.

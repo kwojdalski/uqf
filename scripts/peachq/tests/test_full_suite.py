@@ -205,3 +205,28 @@ def test_shards_merge_their_failures_and_a_shard_that_never_loaded_fails_the_lan
     assert merged == {".qt.a.test_x": "fail: why"}
     silent = fake_q("exit 1")
     assert fs.run_shards(silent, trees, 30, {}) is None
+
+
+def _single_run(tmp_path, monkeypatch, q: str, timeout: float = 30) -> int:
+    """run() in one process on an empty kept tree, as CI's platform."""
+    (tmp_path / "tree").mkdir(exist_ok=True)
+    monkeypatch.setattr(fs, "build_tree", lambda into, bundles=False: None)
+    monkeypatch.setattr(fs, "this_platform", fs.read_platform)
+    return fs.run(q, timeout, keep=tmp_path)
+
+
+def test_a_kept_trees_old_failures_are_not_this_runs_verdict(tmp_path, monkeypatch, capsys):
+    # A previous run's failures file, exactly the known gaps, would pass the
+    # lane although this run's q died before writing anything (#3192 DEVSCR-10).
+    (tmp_path / "failures.txt").write_text("".join(f"{name}\tfail\tx\n" for name in fs.read_gaps()))
+    assert _single_run(tmp_path, monkeypatch, "/usr/bin/false") == 1
+    assert "without writing its failures" in capsys.readouterr().err
+
+
+def test_a_single_process_timeout_is_reported_not_raised(tmp_path, monkeypatch, capsys):
+    # (#3192 DEVSCR-11) a timed-out suite fails the lane with a message.
+    slow = tmp_path / "slowq"
+    slow.write_text("#!/bin/sh\nsleep 5\n")
+    slow.chmod(0o755)
+    assert _single_run(tmp_path, monkeypatch, str(slow), timeout=0.5) == 1
+    assert "timed out after 0.5s" in capsys.readouterr().err

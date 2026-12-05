@@ -67,12 +67,12 @@ def test_running_counts_only_this_runtimes_processes(monkeypatch):
 
 def test_the_diff_says_what_uqf_adds_to_the_starter_pack():
     d = runtime_report.diff(ROOT, "uqf", "torq", pipelines_only())
-    assert all(not side["only_torq"] for side in d.values()), "torq adds nothing of its own"
-    assert "fx_orderbook" in d["tables"]["only_uqf"]
-    assert "fxfeed1" in d["processes"]["only_uqf"]
-    assert d["layers"]["only_uqf"] == ["uqf service layer"]
-    assert d["commands"]["only_uqf"] == sorted(pipelines_only())
-    assert "job backfill" in d["commands"]["only_uqf"]
+    assert all(not side["only_b"] for side in d.values()), "torq adds nothing of its own"
+    assert "fx_orderbook" in d["tables"]["only_a"]
+    assert "fxfeed1" in d["processes"]["only_a"]
+    assert d["layers"]["only_a"] == ["uqf service layer"]
+    assert d["commands"]["only_a"] == sorted(pipelines_only())
+    assert "job backfill" in d["commands"]["only_a"]
 
 
 def test_a_runtime_diffed_with_itself_differs_in_nothing():
@@ -92,4 +92,13 @@ def test_both_commands_print_json(monkeypatch):
     assert [r["runtime"] for r in json.loads(listed.stdout)["runtimes"]] == list(RUNTIMES)
     diffed = runner.invoke(cli.app, ["runtime", "diff", "uqf", "torq", "--json"])
     assert diffed.exit_code == 0, diffed.output
-    assert set(json.loads(diffed.stdout)) == set(runtime_report.DIFF_SECTIONS)
+    doc = json.loads(diffed.stdout)
+    assert set(doc) == {"a", "b", *runtime_report.DIFF_SECTIONS}
+    assert (doc["a"], doc["b"]) == ("uqf", "torq")
+
+
+@pytest.mark.parametrize(("a", "b"), [("fx", "fx"), ("uqf", "peachq-etl")])
+def test_the_diffs_keys_are_one_snake_case_pair_whatever_the_runtimes(a, b):
+    """#3182: keys were only_<runtime> - only_peachq-etl, and one key for `fx fx`."""
+    d = runtime_report.diff(ROOT, a, b)
+    assert all(list(side) == ["only_a", "only_b"] for side in d.values())

@@ -34,8 +34,8 @@ Every guard in this area exists because of that:
 - the `bundle-blocks` pre-commit hook (#881, #926,
   `scripts/gates/policy/bundle_blocks.py`) refuses staged blocks, the ledger and
   the files it lists;
-- `deploy/foreign_blocks.py` (called at `deploy/build.py`) refuses a release
-  built from a tree carrying another runtime's blocks;
+- `deploy/foreign_blocks.py` (called at `deploy/build_checks.py`) refuses a
+  release built from a tree carrying another runtime's blocks;
 - `q_api_docs.snapshot_files` (`scripts/generate/q_api_docs.py`) refuses to
   publish installed files as the tree's API;
 - the getdata and stack-table tests exempt ledger tables, so that the committed

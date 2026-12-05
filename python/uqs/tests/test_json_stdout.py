@@ -121,7 +121,11 @@ CASES: dict[str, tuple[list[str], str]] = {
         ["job", "receiver", "start", "--attachment", "nosuch"],
         "--listen-port is required",
     ),
-    "job receiver stop": (["job", "receiver", "stop", "--attachment", "nosuch", "-n"], "stopped"),
+    # #3183: none running under a name that is no attachment is refused, not "stopped"
+    "job receiver stop": (
+        ["job", "receiver", "stop", "--attachment", "nosuch", "-n"],
+        "no attachment 'nosuch'",
+    ),
     # #2695: the planned start lines, and a refusal - both offline, neither starts anything
     "start": (["start", "-n"], "start_lines"),
     "restart": (["restart", "nosuchproc1", "-n"], "no process 'nosuchproc1'"),

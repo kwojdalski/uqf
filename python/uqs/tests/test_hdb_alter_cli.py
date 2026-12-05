@@ -112,6 +112,16 @@ def test_a_dry_run_writes_nothing_and_creates_no_journal(world):
     assert not (hdb.parent / "hdb.uqf-alter").exists(), "and no journal was created"
 
 
+def test_check_goes_on_past_a_refused_table_to_the_next(world):
+    """#3182: `data check --table A --table B` stopped at A's refusal, B unchecked."""
+    hdb = world.build()
+    result = run_uqs("data", "check", "--hdb", str(hdb), "--table", "nosuch", "--table", "pb")
+    assert result.exit_code == 1, result.output
+    assert "2026.01.01" in result.output, "pb's plan is still shown"
+    assert len(world.errors) == 2, world.errors  # nosuch's own refusal, then the summary
+    assert world.errors[-1] == "data check: nosuch refused or failed - see above"
+
+
 def test_the_plan_names_the_hdb_its_source_and_the_partitions(world):
     hdb = world.build()
     result = run_uqs("data", "alter", "pb", "--hdb", str(hdb), "--reorder", "n,amt,sym,time",

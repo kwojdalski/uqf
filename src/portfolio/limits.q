@@ -232,8 +232,11 @@
 / .Q.s1 per value rather than `string`, so that a symbol and a string
 / spelling of it do not collide, and so a null scope value renders as
 / something rather than as an empty string indistinguishable from another
-/ column's.
+/ column's. A symbol is rendered as .Q.s1 renders it - a backtick and its
+/ name - but by hand: .Q.s1 cuts its output at the console width, so two
+/ books whose names shared their first 80 characters had one identity, and
+/ one's alert silenced the other's (#3201).
 / @private
-.qf.port.identity:{[scopes] `$ {"|" sv .Q.s1 each value x} each scopes}
+.qf.port.identity:{[scopes] `$ {"|" sv {$[-11h=type x; "`",string x; .Q.s1 x]} each value x} each scopes}
 
 \d .

@@ -184,8 +184,9 @@ def local_hdb(attach: str | None, hdb: Path | None, *, command: str, why: str) -
 
 def tables_given(values: list[str] | None) -> list[str]:
     """The tables a repeatable `--table` names (#1856): each value, or a
-    comma-separated list in one - one way to choose tables on every command."""
-    return [t for v in values or () for t in v.split(",") if t.strip()]
+    comma-separated list in one - one way to choose tables on every command.
+    Each name is stripped: `"trade, quote"` names quote, not " quote" (#3182)."""
+    return [t.strip() for v in values or () for t in v.split(",") if t.strip()]
 
 
 def _table(handle: Handle, given: str | None, *, required: bool = True) -> str | None:

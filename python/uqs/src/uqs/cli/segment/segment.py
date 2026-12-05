@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import typer
+from rich.markup import escape
 from rich.table import Table
 from typer.models import TyperPath
 
@@ -138,13 +139,14 @@ def _table(title: str, rows: list[dict], columns: tuple[str, ...]) -> Table:
 
 
 def _cell(value: Any) -> str:
+    """A value as its table cell: text, never markup - a label may hold `[x]`."""
     if value is None:
         return ""
     if isinstance(value, float):
         return f"{value:.4g}"
     if isinstance(value, list):
-        return ", ".join(str(v) for v in value)
-    return str(value)
+        return escape(", ".join(str(v) for v in value))
+    return escape(str(value))
 
 
 @segment_app.command("list", cls=ReadOnly)

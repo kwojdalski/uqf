@@ -194,7 +194,7 @@ def history(paths: UqsPaths, **kw) -> list[dict]:
 
 def show(paths: UqsPaths, run_id: str, **kw) -> tuple[list[dict], list[dict]]:
     """One run's row, and every fact it recorded."""
-    if not _GUID.match(run_id):
+    if not _GUID.fullmatch(run_id):
         raise UqsError(
             f"{run_id!r} is not a run id - they look like 0a1b2c3d-...; see `uqs job runs list`"
         )
@@ -299,7 +299,7 @@ def audit(
 ) -> list[dict]:
     """Every fact recorded about one window of `dataset`, across all runs - the
     cross-run view that says whether two materialisations of it agree."""
-    if not _NAME.match(dataset):
+    if not _NAME.fullmatch(dataset):
         raise UqsError(f"{dataset!r} is not a dataset name")
     expr = (
         f".qetl.run.facts_about[`{dataset};{to_q_timestamp(range_from)};{to_q_timestamp(range_to)}]"
