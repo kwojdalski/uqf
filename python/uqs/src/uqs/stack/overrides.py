@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import csv
 import io
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
 
 from uqs import portexpr
 from uqs.paths import PACKAGE_DIR, UqsError, UqsPaths
+from uqs.stack import generated
 from uqs.stack.bundle_blocks import BundleError
 
 HOST_FILE = PACKAGE_DIR / "process_overrides.csv"
@@ -23,6 +25,21 @@ def read_file(path: Path) -> dict[str, dict[str, str]]:
         for row in csv.DictReader(f):
             overrides.setdefault(row["procname"], {})[row["field"]] = row["value"]
     return overrides
+
+
+@contextmanager
+def locked(directory: Path) -> Iterator[None]:
+    """Hold the lock every read-modify-write of the override files in
+    *directory* takes, so two commands changing them at once queue instead
+    of one writing over the other's change (#3173)."""
+    busy = f"another command is changing the process overrides in {directory}"
+    with generated.file_lock(directory / ".process_overrides.lock", None, busy):
+        yield
+
+
+def write_file(path: Path, overrides: dict[str, dict[str, str]]) -> None:
+    """Write *overrides* as procname,field,value rows, in one rename."""
+    _write_rows(path, {(p, f): v for p, fields in overrides.items() for f, v in fields.items()})
 
 
 def effective(paths: UqsPaths) -> dict[str, dict[str, str]]:
@@ -91,7 +108,7 @@ def _write_rows(path: Path, rows: dict[tuple[str, str], str]) -> None:
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(["procname", "field", "value"])
     writer.writerows([proc, fld, value] for (proc, fld), value in rows.items())
-    path.write_text(out.getvalue())
+    generated.write_text(path, out.getvalue())
 
 
 def merge_bundle(
@@ -101,6 +118,13 @@ def merge_bundle(
     name: str,
 ) -> None:
     """Replace this bundle's rows, preserving other bundles and host choices."""
+    with locked((root / HOST_FILE).parent):
+        _merge_bundle(root, new_rows, previous, name)
+
+
+def _merge_bundle(
+    root: Path, new_rows: list[tuple[str, str, str]], previous: list[list[str]], name: str
+) -> None:
     path = root / BUNDLE_FILE
     host_path = root / HOST_FILE
     rows = _rows(path)

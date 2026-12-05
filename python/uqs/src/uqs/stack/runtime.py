@@ -1,9 +1,8 @@
 """Bootstrapping, the env bridge, and driving lib/torq/torq.sh.
 
 bootstrap() is idempotent and regenerates the overlay config on every call
-from the vendored inputs plus uqf's own additions (never hand-edit
-vendored configuration, and never depend on a previously generated file
-still being correct)."""
+from the vendored inputs plus uqf's own additions (never hand-edit vendored
+configuration, never depend on a previously generated file still being correct)."""
 
 from __future__ import annotations
 
@@ -128,14 +127,15 @@ def bootstrap_publisher(
 
 
 def _seed_data_dir(paths: UqsPaths) -> None:
-    """A first run's data directory: the starter pack's sample HDB and DQE
-    data, and the directories the stack writes into."""
-    if not paths.hdb_dir.is_dir():
-        log.info("Bootstrapping {} (first run) - copying sample hdb/dqe data...", paths.torqdata)
-        paths.torqdata.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(paths.torqapphome / "hdb", paths.hdb_dir)
-        shutil.copytree(paths.torqapphome / "dqe", paths.torqdata / "dqe")
-
+    """A first run's data directory: the sample HDB and DQE, each copied whole then
+    renamed in, so one reset or cut short is seeded again; and the stack's own dirs."""
+    for name, dest in (("hdb", paths.hdb_dir), ("dqe", paths.torqdata / "dqe")):
+        if not dest.is_dir():
+            log.info("Seeding {} with the starter pack's sample {} data...", dest, name)
+            partial = dest.with_name(f".{dest.name}.seeding")
+            shutil.rmtree(partial, ignore_errors=True)
+            shutil.copytree(paths.torqapphome / name, partial)
+            partial.rename(dest)
     for sub in ("logs", "tplogs", "wdbhdb"):
         (paths.torqdata / sub).mkdir(parents=True, exist_ok=True)
 
