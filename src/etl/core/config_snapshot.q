@@ -198,7 +198,9 @@
 .qetl.snapshot.audit:{[]
     p:hsym `$.qetl.snapshot.path[];
     if[()~key p; :update digest_ok:`boolean$() from .qetl.snapshot.empty[]];
-    t:.qetl.snapshot.require_shape .qetl.job.bounded.state.durable_get .qetl.snapshot.path[];
+    / the newest generation only: its .bak lacks the latest snapshot, and the
+    / next record would write that loss over the file for good (#3196)
+    t:.qetl.snapshot.require_shape .qetl.job.bounded.state.durable_get_exact["etl_config_snapshots";.qetl.snapshot.path[]];
     update digest_ok:.qetl.snapshot.digest_ok t from t}
 
 / Replace the in-memory store with what is on disk, verifying every digest.
