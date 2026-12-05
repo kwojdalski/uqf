@@ -104,7 +104,8 @@ def parse_sorting(line: str) -> tuple[str, tuple[tuple[str, str], ...]] | None:
     table, body = m.group(1), m.group(2)
     left, sep, right = body.partition("!")
     cols = re.findall(r"`([a-z][a-zA-Z0-9_]*)", left)
-    atts = re.sub(r"enlist|[()\s]", "", right)
+    # a q general list `(`p;`)` spells the same symbols as `p`: drop its punctuation
+    atts = re.sub(r"enlist|[()\s;]", "", right)
     if not sep or not atts.startswith("`") or not cols:
         raise SchemaError(
             f"{table}: cannot read the sorting[] line {line.strip()[:80]!r} - an attachment "
