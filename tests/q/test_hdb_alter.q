@@ -257,15 +257,15 @@
 
 .qt.qproc.hdbalter.test_a_cast_the_attribute_cannot_survive_is_refused_before_any_write:{[t]
     root:.qt.qproc.hdbalter.build[];
-    / the last partition's amt is parted, but not once cast to long: 1.1 2.0 1.2 -> 1 2 1.
-    / p# set by @[dir;col;`p#], the form PeachQ's Linux build keeps (see peachq_known_gaps.txt)
+    / the last partition's amt is sorted, but not once cast to boolean: -1 0 1 -> 101b.
+    / s# set by @[dir;col;`s#], which PeachQ keeps on disk as KDB-X does
     d:hsym `$root,"/2026.01.05/pb";
-    (` sv d,`) set .Q.en[hsym `$root] ([] time:2026.01.05D0+0D01*til 3; sym:`x`a`b; amt:1.1 2.0 1.2; n:3 4 5i);
-    @[d;`amt;`p#];
+    (` sv d,`) set .Q.en[hsym `$root] ([] time:2026.01.05D0+0D01*til 3; sym:`x`a`b; amt:-1 0 1f; n:3 4 5i);
+    @[d;`amt;`s#];
     before:.qt.qproc.hdbalter.snapshot[root];
-    r:.qt.qproc.hdbalter.on[root;"-cast amt:long -apply"];
+    r:.qt.qproc.hdbalter.on[root;"-cast amt:boolean -apply"];
     .qunit.assertEquals[r 1;1;"refused"];
-    .qunit.assertTrue[.qt.qproc.hdbalter.says[r;"no longer satisfies its attribute in 2026.01.05 (`p#)"];"naming the partition and the attribute"];
+    .qunit.assertTrue[.qt.qproc.hdbalter.says[r;"no longer satisfies its attribute in 2026.01.05 (`s#)"];"naming the partition and the attribute"];
     .qunit.assertEquals[.qt.qproc.hdbalter.snapshot[root];before;"before any partition is written"]};
 
 .qt.qproc.hdbalter.test_a_fill_is_refused_in_its_plan_over_a_table_directory_without_d:{[t]
