@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { ApiError, request, writeToken } from "./api/client";
+import { correlation } from "./activity";
+import {
+  ApiError,
+  correlationHeaders,
+  request,
+  writeToken,
+} from "./api/client";
 import type { RemoteDeleteResponse } from "./api/services";
 
 export function FileDelete({
@@ -44,6 +50,8 @@ export function FileDelete({
           JSON.stringify({ paths: chosen, confirmed: true }),
           "DELETE",
           token ? `Bearer ${token}` : undefined,
+          // this tab's session, so the activity history finds it (#3186)
+          correlationHeaders(correlation()),
         );
       } catch (failure) {
         setError(
