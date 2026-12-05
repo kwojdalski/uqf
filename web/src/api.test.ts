@@ -9,6 +9,7 @@ import {
 import {
   filterValue,
   validateRange,
+  validateTime,
   type Column,
   type ColumnType,
 } from "./api/query";
@@ -164,4 +165,40 @@ it("reads every error in the one shape the API answers (#2106)", () => {
   expect(errorBody({ detail: ["x"] }, 422).detail).toBe(
     "Request failed (422).",
   );
+});
+it("takes the instants the server takes and refuses the ones it refuses (#3186)", () => {
+  // instants.py reads with Python's fromisoformat: `z` and a day the month
+  // does not have are refused there, ±HHMM and ±HH are taken - and Date.parse
+  // said the opposite of each, rolling 2026-02-30 into March.
+  for (const refused of [
+    "2026-01-01T00:00:00z",
+    "2026-02-30T00:00:00Z",
+    "2025-02-29T00:00:00Z",
+    "2026-13-01T00:00:00Z",
+    "2026-01-01T00:00:60Z",
+    "2026-01-01T00:00:00+24:00",
+    "2026-01-01T00:00:00",
+  ])
+    expect(() => validateTime(refused), refused).toThrow(/timezone/);
+  for (const taken of [
+    "2026-01-01T00:00:00Z",
+    "2028-02-29T00:00:00Z",
+    "2026-01-01T05:30:00+0530",
+    "2026-01-01T05:00:00+05",
+    "2026-01-01T00:00:00,5Z",
+    "2026-01-01T00:00:00.123456789-00:00",
+  ])
+    expect(() => validateTime(taken), taken).not.toThrow();
+  // +0530 is read as the offset it is, not dropped: these are one instant
+  const range = {
+    dataset: "trades",
+    slice: "",
+    source_version: "v1",
+    range_from: "2026-01-01T00:00:00Z",
+    range_to: "2026-01-01T05:30:00+0530",
+  };
+  expect(() => validateRange(range)).toThrow(/after/);
+  expect(() =>
+    validateRange({ ...range, range_to: "2026-01-01T05:30:00.000000001+0530" }),
+  ).not.toThrow();
 });

@@ -30,8 +30,8 @@ export type SessionLevel = "off" | "actions" | "interactions" | "debug";
 /** What an event is recorded under. */
 export type ActivityLevel = "actions" | "interactions" | "debug";
 export type ActivityDropReason =
-  "sampled" | "queue_overflow" | "row_cap" | "retention";
-export type BrowserDropReason = "sampled" | "queue_overflow";
+  "sampled" | "queue_overflow" | "refused" | "row_cap" | "retention";
+export type BrowserDropReason = "sampled" | "queue_overflow" | "refused";
 export type ActivityExportFormat = "jsonl" | "csv" | "text";
 export type ActivityOutcome =
   "pending" | "succeeded" | "failed" | "refused" | "accepted" | "unknown";
