@@ -93,16 +93,16 @@
     .qunit.assertEquals[r`direction;`buy_direct;"buy the cheap direct, sell the route"];
     .qunit.assertEquals[r`synthetic_price;165.0;"1.1000 * 150.00, by hand"];
     .qunit.assertEquals[r`direct_price;164.90;"the direct ask being lifted"];
-    .qunit.assertTrue[1e-9>abs (r`gross_edge)-0.10;"165.00 - 164.90"];
-    .qunit.assertTrue[1e-3>abs (r`gross_profit)-100000f;"1e6 * 0.10, in JPY"]};
+    .qt.support.assertApprox[r`gross_edge;0.10;1e-9;"165.00 - 164.90"];
+    .qt.support.assertApprox[r`gross_profit;100000f;1e-3;"1e6 * 0.10, in JPY"]};
 
 .qt.qpipe.job.cross_arbitrage.test_a_direct_bid_above_the_synthetic_ask_is_buy_synthetic:{[t]
     / synthetic ask is 165.052004; a direct bid of 165.20 is 0.147996 rich
     state:.qt.qpipe.job.cross_arbitrage.with_direct[165.20;165.30];
     r:.qt.qpipe.job.cross_arbitrage.eurjpy[.qpipe.job.cross_arbitrage.evaluate[state;1e6;.qt.qpipe.job.cross_arbitrage.t0]];
     .qunit.assertEquals[r`direction;`buy_synthetic;"buy the route, sell the rich direct"];
-    .qunit.assertTrue[1e-9>abs (r`synthetic_price)-165.052004;"1.1002 * 150.02, by hand"];
-    .qunit.assertTrue[1e-9>abs (r`gross_edge)-(165.20-165.052004);"the direct bid over the synthetic ask"]};
+    .qt.support.assertApprox[r`synthetic_price;165.052004;1e-9;"1.1002 * 150.02, by hand"];
+    .qt.support.assertApprox[r`gross_edge;165.20-165.052004;1e-9;"the direct bid over the synthetic ask"]};
 
 .qt.qpipe.job.cross_arbitrage.test_an_uncrossed_market_is_reported_inactive_not_dropped:{[t]
     / direct 164.95/165.04 sits INSIDE the synthetic 165.0/165.052004, so

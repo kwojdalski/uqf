@@ -280,6 +280,13 @@ repos:
         pass_filenames: false
         files: '\.q$|^scripts/gates/(check|policy/registry_enlist)\.py$'
 
+      - id: assert-arity
+        name: Check every q test assertion is given all its arguments
+        entry: uv run python scripts/gates/check.py assert-arity
+        language: system
+        pass_filenames: false
+        files: '^tests/.*\.q$|^scripts/gates/(check|policy/assert_arity)\.py$'
+
       - id: symbol-ids
         name: Check no plant column named like an id is declared a symbol
         entry: uv run python scripts/gates/check.py symbol-ids

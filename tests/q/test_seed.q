@@ -149,6 +149,44 @@
         (`pass`pass;before;before);
         "the runner's per-suite entry point is the isolating one: a suite run through .qunit.runTests leaves no variable or cwd to the next"]};
 
+/ --- a suite's hooks cannot leave .qetl behind (#3193) ----------------------
+/ The per-test restore puts each test back to what the suite's beforeNamespace
+/ left, so a fixture a hook registered under .qetl used to outlive the suite.
+
+/ Two fixture suites: the first registers a name under .qetl in its
+/ beforeNamespace and leaves it; the second records whether it sees it.
+.qt.harness.seed.define_qetl_suites:{[]
+    if[`suite_qetl in key `.qt.fixture; ![`.qt.fixture;();0b;enlist `suite_qetl]];
+    `.qt.fixture.suite_qetl.leaky.beforeNamespace_register set {[] .qetl.seedtest_suite_added:1};
+    `.qt.fixture.suite_qetl.leaky.test_sees_its_hook set {[t] .qunit.assertTrue[`seedtest_suite_added in key `.qetl;"its own test sees what its hook registered"]};
+    `.qt.fixture.suite_qetl.later.seen set 0b;
+    `.qt.fixture.suite_qetl.later.test_records set {[t] `.qt.fixture.suite_qetl.later.seen set `seedtest_suite_added in key `.qetl; .qunit.assertTrue[1b;"ran"]};
+    }
+
+.qt.harness.seed.test_what_a_suite_hook_registers_under_qetl_does_not_reach_a_later_suite:{[t]
+    .qt.harness.seed.define_qetl_suites[];
+    r:raze .qunit.runNsTests each `.qt.fixture.suite_qetl.leaky`.qt.fixture.suite_qetl.later;
+    .qunit.assertEquals[(r`status;.qt.fixture.suite_qetl.later.seen;`seedtest_suite_added in key `.qetl);
+        (`pass`pass;0b;0b);
+        "the leaky suite's test saw its fixture, the later suite did not, and neither does this test"]};
+
+/ --- a test that asserts nothing fails (#3193) ------------------------------
+/ An assertion given too few arguments is a projection: it is built and never
+/ run. A test whose every assertion was one passed while checking nothing.
+
+.qt.harness.seed.define_quiet_suite:{[]
+    if[`quiet in key `.qt.fixture; ![`.qt.fixture;();0b;enlist `quiet]];
+    `.qt.fixture.quiet.suite.test_asserts set {[t] .qunit.assertTrue[1b;"ran"]};
+    `.qt.fixture.quiet.suite.test_asserts_nothing set {[t] 1};
+    `.qt.fixture.quiet.suite.test_under_applied set {[t] .qunit.assertEquals . (1;2)};
+    }
+
+.qt.harness.seed.test_a_test_that_makes_no_assertion_fails:{[t]
+    .qt.harness.seed.define_quiet_suite[];
+    r:.qunit.runNsTests `.qt.fixture.quiet.suite;
+    .qunit.assertEquals[r`status;`pass`fail`fail;"a test that asserts passes; one that asserts nothing, or only under-applied, fails"];
+    .qunit.assertTrue[all (1_r`msg) like\: "*made no assertion*";"and says why"]};
+
 / --- guarded switches (#3031) ------------------------------------------------
 / A suite that leaves TRACE, DEBUG or query logging switched on changes what
 / every later suite's log looks like. The runner does not hide that: it puts

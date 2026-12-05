@@ -120,10 +120,14 @@
 / libzstd on q's loader path (docs/reference/environment.md#peachq-and-file-compression). Without
 / it the case is skipped the way this tree skips a case its interpreter cannot run (an early
 / return), but visibly: it logs SKIPPED with the loader's message, and its result is that
-/ message, so the run's listing shows it. Once zstd loads, a wrong round-trip fails.
+/ message, so the run's listing shows it. Once zstd loads, a wrong round-trip fails. The skip
+/ still asserts what it can - that the write was refused for the missing library and nothing
+/ else - since a test that asserts nothing fails (#3193).
 .qt.qetl.compression.write.test_a_write_table_is_compressed_with_zstd_at_save_and_reads_back_equal:{[t]
     why:.qt.qetl.compression.write.zstd_unavailable[];
-    if[count why; .qunit.lg "SKIPPED -> zstd: ",why; -2 "SKIPPED ",string[.qunit.currentTestBeingTested],": ",why; :"SKIPPED: ",why];
+    if[count why;
+        .qunit.assertTrue[why like "zstd libs required*";"skipped only because q cannot load libzstd: ",why];
+        .qunit.lg "SKIPPED -> zstd: ",why; -2 "SKIPPED ",string[.qunit.currentTestBeingTested],": ",why; :"SKIPPED: ",why];
     .qt.qetl.compression.write.sandboxed {[]
         .qetl.compression.declare[`wt_zstd;`algo`blocksize`level`mode!(5;17;3;`write)];
         root:.qt.qetl.compression.write.root[];
