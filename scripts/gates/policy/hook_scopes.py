@@ -157,12 +157,56 @@ def kdbx_only_hooks(config_text: str) -> list[str]:
     return ids
 
 
-def scoped_hooks(config_text: str) -> list[tuple[str, str, str | None]]:
-    """Every (hook id, files pattern, exclude pattern) triple, in file order.
+#: The stages at which a hook stops a change on its way in: a commit, a merge
+#: commit and a push (python-tests runs at the push), under pre-commit's names
+#: and the legacy spellings it still accepts. `manual` runs only when asked, and
+#: post-merge/post-rewrite run after the fact: neither gates anything.
+GATING_STAGES = frozenset(
+    {"pre-commit", "commit", "pre-merge-commit", "merge-commit", "pre-push", "push"}
+)
 
-    Parsed with a regex rather than a YAML library so this script has no
-    dependencies and can run as a plain system hook. The config's shape is
-    stable and this only needs three fields.
+
+def _hooks(config_text: str) -> list[tuple[str, str | None, str | None, bool]]:
+    """Every hook as (id, files, exclude, gates), in file order.
+
+    Read with a YAML parser (#3187). The regex this replaced kept a trailing
+    `# comment` as part of the pattern, read a block scalar's `|` as the
+    pattern itself, and never looked at `stages:` - so a hook moved to
+    `stages: [manual]` still counted as a gate.
+
+    `files` is None for a hook that has none - it takes every file its types
+    allow. A column-0 `files:`/`exclude:` is pre-commit's global filter,
+    applied to every hook as well as its own (#2539): both files patterns must
+    match, and either exclude drops a file. A hook gates when its `stages:` -
+    or, without one, the top-level `default_stages:` - includes one of
+    GATING_STAGES; with neither it runs at every stage.
+    """
+    # Imported here: the hook runs under `uv run`, while --kdbx-only, which CI
+    # runs under a bare python3, never parses the YAML.
+    import yaml
+
+    config = yaml.safe_load(config_text) or {}
+    top_files, top_exclude = config.get("files"), config.get("exclude")
+    default_stages = config.get("default_stages")
+    hooks: list[tuple[str, str | None, str | None, bool]] = []
+    for repo in config.get("repos") or []:
+        for hook in repo.get("hooks") or []:
+            files = hook.get("files")
+            if files is not None and top_files:
+                # both must search-match: the global one as a lookahead from the start
+                files = f"^(?=.*?(?:{top_files})).*?(?:{files})"
+            excludes = [x for x in (top_exclude, hook.get("exclude")) if x]
+            if len(excludes) > 1:
+                excludes = ["|".join(f"(?:{x})" for x in excludes)]
+            stages = hook.get("stages", default_stages)
+            gates = stages is None or bool(GATING_STAGES & set(stages))
+            hooks.append((str(hook["id"]), files, next(iter(excludes), None), gates))
+    return hooks
+
+
+def scoped_hooks(config_text: str) -> list[tuple[str, str, str | None]]:
+    """Every (hook id, files pattern, exclude pattern) of a hook with a `files:`,
+    at any stage, in file order: the scopes that can be dead.
 
     `exclude` is read as well as `files`, and both halves of the check apply
     it. The per-hook diagnostic once counted the 5 vendored files under `lib/`
@@ -170,41 +214,15 @@ def scoped_hooks(config_text: str) -> list[tuple[str, str, str | None]]:
     on 49. The coverage half ignored it for longer, and that was not cosmetic:
     an exclude widened to `^(lib|python)/` took nearly all Python out of the
     lint, test and type gates while coverage still read 396/396 (#1335).
-
-    A hook's keys are collected until the next `- id:`, in whatever order
-    they are written, and a column-0 `files:`/`exclude:` is pre-commit's
-    global filter, applied to every hook as well as its own: an exclude
-    written before its `files:`, or one written once at the top, took Python
-    out of the gates while coverage still read full (#2539).
     """
-    keys: list[tuple[str, dict[str, str]]] = []
-    top: dict[str, str] = {}
-    for line in config_text.splitlines():
-        id_match = re.match(r"\s*-\s*id:\s*(\S+)", line)
-        if id_match:
-            keys.append((id_match.group(1), {}))
-            continue
-        key_match = re.match(r"""(\s*)(files|exclude):\s*['"]?(.+?)['"]?\s*$""", line)
-        if key_match is None:
-            continue
-        indent, key, value = key_match.groups()
-        if not indent:
-            top[key] = value
-        elif keys:
-            keys[-1][1][key] = value
-    hooks: list[tuple[str, str, str | None]] = []
-    for hook_id, own in keys:
-        if "files" not in own:
-            continue
-        files = own["files"]
-        if "files" in top:
-            # both must search-match: the global one as a lookahead from the start
-            files = f"^(?=.*?(?:{top['files']})).*?(?:{files})"
-        excludes = [x for x in (top.get("exclude"), own.get("exclude")) if x]
-        if len(excludes) > 1:
-            excludes = ["|".join(f"(?:{x})" for x in excludes)]
-        hooks.append((hook_id, files, next(iter(excludes), None)))
-    return hooks
+    return [(h, f, x) for h, f, x, _ in _hooks(config_text) if f is not None]
+
+
+def gating_hooks(config_text: str) -> list[tuple[str, str, str | None]]:
+    """(hook id, files pattern, exclude pattern) of every hook that runs on a
+    commit or a push - a hook with no `files:` as the pattern that takes every
+    file. The coverage half's input: a manual hook gates nothing."""
+    return [(h, f or "", x) for h, f, x, gates in _hooks(config_text) if gates]
 
 
 def run(root: Path, kdbx_only: bool = False) -> int:
@@ -222,6 +240,7 @@ def run(root: Path, kdbx_only: bool = False) -> int:
 
     files = tracked_files(root)
     hooks = scoped_hooks(config.read_text())
+    gating = gating_hooks(config.read_text())
     if not hooks:
         # A regex that matches nothing would make this check pass vacuously -
         # the exact failure mode it exists to prevent.
@@ -278,12 +297,12 @@ def run(root: Path, kdbx_only: bool = False) -> int:
         # (#1335) - a narrowed scope, the very thing this half exists to see.
         scopes = [
             (re.compile(p), re.compile(x) if x else None)
-            for hook_id, p, x in hooks
+            for hook_id, p, x in gating
             if hook_id in gate_hooks
         ]
         if not scopes:
             print(
-                f"  NO {gate_name.upper()} GATE  none of {gate_hooks} is configured",
+                f"  NO {gate_name.upper()} GATE  none of {gate_hooks} runs on a commit or push",
                 file=sys.stderr,
             )
             ungated.extend(py_files)

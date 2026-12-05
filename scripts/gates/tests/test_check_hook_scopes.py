@@ -181,3 +181,68 @@ def test_kdbx_only_prints_the_tagged_hooks_and_checks_nothing(tmp_path, monkeypa
     monkeypatch.setattr(chs, "tracked_files", lambda root: pytest.fail("read the tree"))
     assert chs.run(tmp_path, kdbx_only=True) == 0
     assert capsys.readouterr().out == "a,c\n"
+
+
+def test_a_manual_only_gate_hook_gates_nothing(run):
+    """`stages: [manual]` runs only when asked; the gate counted it (#3187, GATES-3)."""
+    manual = _config("^lib/").replace(
+        "      - id: ruff\n        files: '\\.py$'\n        exclude: '^lib/'\n",
+        "      - id: ruff\n        files: '\\.py$'\n        exclude: '^lib/'\n"
+        "        stages: [manual]\n",
+    )
+    assert "stages: [manual]" in manual
+    code, out = run(manual)
+    assert code == 0, out  # ruff-format still lints every file
+    code, out = run(
+        manual.replace("id: ruff-format\n", "id: ruff-format\n        stages: [manual]\n")
+    )
+    assert code == 1
+    assert "NO LINT GATE  none of ('ruff', 'ruff-format') runs on a commit or push" in out
+
+
+def test_default_stages_apply_to_a_hook_without_its_own(run):
+    code, out = run("default_stages: [manual]\n" + _config("^lib/"))
+    assert code == 1 and "NO TEST GATE" in out
+    code, out = run("default_stages: [pre-push]\n" + _config("^lib/"))
+    assert code == 0, out
+
+
+def test_a_trailing_comment_and_a_block_scalar_are_yaml_not_pattern():
+    """The hand parser kept `  # note` in the pattern and read a block scalar
+    as the pattern `|` (#3187, GATES-4)."""
+    config = (
+        "repos:\n  - repo: local\n    hooks:\n"
+        "      - id: a\n        files: '\\.py$'\n        exclude: '^python/'  # generated\n"
+        "      - id: b\n        files: |\n          (?x)^(\n            tool\\.py\n          )$\n"
+    )
+    [(_, files_a, exclude_a), (_, files_b, _)] = chs.scoped_hooks(config)
+    assert exclude_a == "^python/"
+    assert files_b != "|" and re.search(files_b, "tool.py") and not re.search(files_b, "x.py")
+
+
+def test_a_gate_hook_with_no_files_takes_every_file(run):
+    config = _config("^lib/").replace(
+        "      - id: ruff\n        files: '\\.py$'\n        exclude: '^lib/'\n",
+        "      - id: ruff\n        types: [python]\n",
+    )
+    assert [h for h, _, _ in chs.gating_hooks(config)][0] == "ruff"
+    code, out = run(config)
+    assert code == 0, out
+
+
+def test_run_fails_when_the_config_holds_no_scoped_hook(run):
+    """A config with no `files:` anywhere would make every check vacuous (#3205)."""
+    code, out = run("repos:\n  - repo: local\n    hooks:\n      - id: ruff\n")
+    assert code == 1 and "parsed no scoped hooks" in out
+
+
+def test_run_fails_on_a_dead_scope_naming_it(run):
+    code, out = run(_config("^lib/") + "      - id: gone\n        files: '^nowhere/'\n")
+    assert code == 1
+    assert "gone" in out and "MATCHES NOTHING" in out
+    assert "match no tracked file:\n  - gone: ^nowhere/" in out
+
+
+def test_run_fails_on_an_invalid_pattern(run):
+    code, out = run(_config("^lib/") + "      - id: broken\n        files: '(['\n")
+    assert code == 1 and "INVALID REGEX" in out and "- broken: ([" in out

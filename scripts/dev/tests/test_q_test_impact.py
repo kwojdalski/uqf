@@ -2,7 +2,7 @@
 
 The reading of q text is tested on its own. What needs the graph - a tree
 built and walked - runs only where a qlinter with `qlinter analyze graph` is
-installed ($UQF_QLINTER or PATH), and is skipped elsewhere, saying so.
+installed ($QLINTER or PATH), and is skipped elsewhere, saying so.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ _SPEC.loader.exec_module(ti)
 
 GRAPH = pytest.mark.skipif(
     not ti.qlint_graph.available(),
-    reason="no qlinter with `analyze graph` ($UQF_QLINTER or PATH): scripts/gates/qlint_graph.py",
+    reason="no qlinter with `analyze graph` ($QLINTER or PATH): scripts/gates/qlint_graph.py",
 )
 
 
@@ -134,7 +134,7 @@ def _fake_qlinter(tmp_path: Path) -> str:
 def test_a_qlinter_without_the_graph_is_refused_naming_what_is_needed(
     tmp_path, monkeypatch, capsys
 ):
-    monkeypatch.setenv("UQF_QLINTER", _fake_qlinter(tmp_path))
+    monkeypatch.setenv("QLINTER", _fake_qlinter(tmp_path))
     assert not ti.qlint_graph.available()
     with pytest.raises(ti.qlint_graph.GraphUnavailable, match="analyze graph"):
         ti.build(REPO)
@@ -144,7 +144,7 @@ def test_a_qlinter_without_the_graph_is_refused_naming_what_is_needed(
 
 
 def test_a_missing_binary_is_refused(tmp_path, monkeypatch):
-    monkeypatch.setenv("UQF_QLINTER", str(tmp_path / "nowhere"))
+    monkeypatch.setenv("QLINTER", str(tmp_path / "nowhere"))
     with pytest.raises(ti.qlint_graph.GraphUnavailable, match="not a file"):
         ti.qlint_graph.binary()
 
@@ -424,7 +424,7 @@ def test_full_env_runs_the_whole_suite_without_reading_anything(monkeypatch, tmp
 def test_no_graph_qlinter_runs_the_whole_suite_and_says_why(small_repo, monkeypatch, tmp_path):
     root, base = small_repo
     _change(root, "src/c.q")
-    monkeypatch.setenv("UQF_QLINTER", _fake_qlinter(tmp_path))
+    monkeypatch.setenv("QLINTER", _fake_qlinter(tmp_path))
     plan = ti.plan(base, root)
     assert plan.files is None and plan.line == "ALL"
     assert "the selector cannot run" in plan.why and ".qlinter-version" in plan.why
@@ -438,7 +438,7 @@ def test_an_unreadable_base_runs_the_whole_suite(small_repo):
 
 def test_the_hook_cli_always_prints_a_line(small_repo, monkeypatch, tmp_path, capsys):
     root, _ = small_repo
-    monkeypatch.setenv("UQF_QLINTER", _fake_qlinter(tmp_path))
+    monkeypatch.setenv("QLINTER", _fake_qlinter(tmp_path))
     assert ti.main(["--hook", "--root", str(root)]) == 0
     out = capsys.readouterr()
     assert out.out.strip() == "ALL" and "q-tests:" in out.err
@@ -526,7 +526,7 @@ def test_the_coverage_hook_runs_the_whole_suite_when_told_to(monkeypatch, tmp_pa
 
 def test_the_coverage_hook_cli_always_prints_a_line(small_repo, monkeypatch, tmp_path, capsys):
     root, _ = small_repo
-    monkeypatch.setenv("UQF_QLINTER", _fake_qlinter(tmp_path))
+    monkeypatch.setenv("QLINTER", _fake_qlinter(tmp_path))
     assert ti.main(["--coverage-hook", "--root", str(root)]) == 0
     out = capsys.readouterr()
     assert out.out.strip() == "ALL" and "q-coverage:" in out.err

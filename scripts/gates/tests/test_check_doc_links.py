@@ -57,6 +57,46 @@ def test_an_absolute_url_is_not_ours_to_check(tmp_path):
     assert links.broken_anchors(docs) == []
 
 
+def test_a_quarto_document_is_read_and_linked_to(tmp_path):
+    """A .qmd's links were never checked, nor a link into one (#3187, GATES-7)."""
+    docs = _docs(
+        tmp_path,
+        {
+            "deck.qmd": "---\ntitle: x\n---\n## Only heading\n\n[a](page.md#gone) [b](#nope)\n",
+            "page.md": "## Here\n\n[c](deck.qmd#only-heading) [d](deck.qmd#missing)\n",
+        },
+    )
+    assert links.broken_anchors(docs) == [
+        ("deck.qmd", "page.md#gone"),
+        ("deck.qmd", "#nope"),
+        ("page.md", "deck.qmd#missing"),
+    ]
+
+
+def test_an_explicit_id_replaces_the_text_slug(tmp_path):
+    """`## Run {#sec-run}` is `#sec-run` under Quarto; `#run` resolves in neither
+    Quarto nor GitHub (#3187, GATES-9)."""
+    docs = _docs(
+        tmp_path, {"page.md": "## Run the stack {#sec-run}\n\n[a](#sec-run) [b](#run-the-stack)\n"}
+    )
+    assert links.broken_anchors(docs) == [("page.md", "#run-the-stack")]
+
+
+def test_a_setext_heading_is_a_heading(tmp_path):
+    """The comment claimed setext headings; only ATX ones were read (#3187, GATES-10)."""
+    text = (
+        "---\ntitle: front matter\n---\n"
+        "Setext Title\n============\n\nSecond one\n----------\n\n"
+        "- a list item\n---\n\n"
+        "[a](#setext-title) [b](#second-one) [c](#a-list-item) [d](#title-front-matter)\n"
+    )
+    docs = _docs(tmp_path, {"page.md": text})
+    assert links.broken_anchors(docs) == [
+        ("page.md", "#a-list-item"),
+        ("page.md", "#title-front-matter"),
+    ]
+
+
 @pytest.mark.parametrize(
     ("heading", "anchor"),
     [

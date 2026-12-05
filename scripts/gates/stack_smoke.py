@@ -50,6 +50,25 @@ def _stack(*args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+def _restart(base_port: int) -> str | None:
+    """Stop, then start, the stack on `base_port`; None, or why it failed.
+
+    The base port goes to both: `--port` once reached only the probes, so the
+    stop and start acted on the default stack while the watch read another,
+    and a failed stop or start was not looked at - the smoke then judged
+    whatever happened to be running (#3187)."""
+    for verb in ("stop", "start"):
+        print(f"{verb} the stack on base port {base_port} ...")
+        result = _stack(verb, "--base-port", str(base_port))
+        if result.returncode:
+            detail = (result.stderr or result.stdout).strip().splitlines()[-5:]
+            return (
+                f"`uqs {verb} --base-port {base_port}` exited {result.returncode}: "
+                + " / ".join(detail)
+            )
+    return None
+
+
 def _running(paths, base_port: int) -> set[str]:
     """The processes torq.sh reports as up, by the same parse `summary` uses."""
     result = runtime.summary(paths, base_port=base_port)
@@ -95,10 +114,10 @@ def main() -> int:
     logs_dir = paths.torqdata / "logs"
 
     if not args.no_restart:
-        print("stopping the stack ...")
-        _stack("stop")
-        print("starting the stack ...")
-        _stack("start")
+        failed = _restart(args.port)
+        if failed:
+            print(f"FAILED: {failed}")
+            return 1
         # The plant has to be up before anything else can subscribe, and
         # torq.sh returns before that is true.
         time.sleep(5)

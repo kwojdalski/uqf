@@ -19,8 +19,12 @@ src/etl/core alone). Three rules, each a failure on its own:
 * **IN_CYCLE only ratchets down.** A listed file no longer in a cycle (or gone)
   fails until it is removed, so a list that only grows cannot hide a fix.
 * **The largest cycle may not grow** past LARGEST, and a smaller one must lower
-  it: two cycles of listed files merged into one is a new tangle even though
-  no new file joined.
+  it.
+* **No two cycles merge.** SEPARATE lists the smaller cycles of today, each
+  apart from the rest (the largest is IN_CYCLE less them): a cycle holding
+  files of two of them is a new tangle even though no new file joined and the
+  largest did not grow - capping only the largest let three small cycles fuse
+  into one of seven (#3188).
 
     python3 scripts/gates/check.py core-cycles
 """
@@ -54,6 +58,15 @@ qlint_graph = _load_qlint_graph()
 
 #: Files of the largest cycle today: the cap, which can only come down.
 LARGEST = 76
+
+#: The cycles of today other than the largest, each a set of files apart from
+#: every other cycle. A cycle may shrink or split; it may not take in a file of
+#: another one. Every file here is also in IN_CYCLE.
+SEPARATE: tuple[frozenset[str], ...] = (
+    frozenset({"io_remote.q", "io_remote_chunks.q", "io_remote_contract.q"}),
+    frozenset({"kafka_diagnostics.q", "kafka_ingest.q"}),
+    frozenset({"segment_market.q", "segment_registry.q"}),
+)
 
 #: Every file under src/etl/core in a dependency cycle today, relative to it.
 IN_CYCLE: frozenset[str] = frozenset(
@@ -205,7 +218,7 @@ def core_graph(root: Path = REPO, qlinter: str | None = None) -> dict[str, list[
     files = sorted(p.relative_to(root).as_posix() for p in base.rglob("*.q"))
     if not files:
         return {}
-    g = qlint_graph.graph(files, cwd=root, qlinter=qlinter)
+    g = qlint_graph.graph(files, cwd=root, qlinter=qlinter, root=root)
     keep = set(files)
     prefix = CORE + "/"
     return {
@@ -221,6 +234,7 @@ def problems(
     in_cycle: frozenset[str] = IN_CYCLE,
     largest: int = LARGEST,
     graph: dict[str, list[str]] | None = None,
+    separate: tuple[frozenset[str], ...] = SEPARATE,
 ) -> list[str]:
     """Every breach of the ratchet, one message each."""
     g = core_graph(root) if graph is None else graph
@@ -239,6 +253,16 @@ def problems(
             f"{CORE}/{f}: is no longer in a dependency cycle - remove it from IN_CYCLE in "
             "scripts/gates/policy/core_cycles.py"
         )
+    apart = [*separate, in_cycle - frozenset().union(*separate)]
+    for comp in comps:
+        known = set(comp) & in_cycle
+        if known and not any(known <= cycle for cycle in apart):
+            fused = sorted(min(cycle & known) for cycle in apart if cycle & known)
+            out.append(
+                f"{CORE}: one dependency cycle of {len(comp)} files now holds files of "
+                f"{len(fused)} separate ones ({', '.join(fused)}, ...) - break the new edge "
+                "between them"
+            )
     big = max((len(c) for c in comps), default=0)
     if big > largest:
         out.append(

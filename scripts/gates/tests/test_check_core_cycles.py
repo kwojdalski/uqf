@@ -74,6 +74,29 @@ def test_two_listed_cycles_merging_is_a_new_tangle():
     ]
 
 
+def test_small_cycles_merging_under_the_cap_is_a_new_tangle():
+    """Three small cycles fused into one of seven while the largest (76) stayed
+    put, and only the largest was capped (#3188, GH2-4)."""
+    big = {f"x{i}.q": [f"x{(i + 1) % 8}.q"] for i in range(8)}
+    small = {"a.q": ["b.q"], "b.q": ["a.q"], "c.q": ["d.q"], "d.q": ["c.q"]}
+    listed = frozenset({*big, *small})
+    separate = (frozenset({"a.q", "b.q"}), frozenset({"c.q", "d.q"}))
+    assert gate.problems(REPO, listed, 8, graph={**big, **small}, separate=separate) == []
+    merged = {**big, **small, "b.q": ["a.q", "c.q"], "d.q": ["c.q", "a.q"]}
+    assert gate.problems(REPO, listed, 8, graph=merged, separate=separate) == [
+        "src/etl/core: one dependency cycle of 4 files now holds files of 2 separate ones "
+        "(a.q, c.q, ...) - break the new edge between them"
+    ]
+    into_big = {**big, **small, "a.q": ["b.q", "x0.q"], "x0.q": ["x1.q", "a.q"]}
+    (out,) = gate.problems(REPO, listed, 10, graph=into_big, separate=separate)
+    assert "cycle of 10 files now holds files of 2 separate ones (a.q, x0.q, ...)" in out
+
+
+def test_every_separate_cycle_is_listed_and_apart():
+    files = [f for cycle in gate.SEPARATE for f in cycle]
+    assert len(files) == len(set(files)) and set(files) <= gate.IN_CYCLE
+
+
 def test_a_smaller_largest_cycle_lowers_the_cap():
     g = {"a.q": ["b.q"], "b.q": ["a.q"]}
     out = gate.problems(REPO, frozenset({"a.q", "b.q"}), 3, graph=g)

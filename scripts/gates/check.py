@@ -40,11 +40,13 @@ No check takes a file list - each reads the whole tree, so a rule added today
 flags a file touched last month - and none needs pre-commit's.
 
 Every check is read-only and needs no q, no configuration and no
-credentials. All but three need only the standard library: diagram-ports
-reads the stack's ports through uqs, so its hook runs it under `uv run`;
-q-traps and module-deps run the qlinter `.qlinter-version` pins, and fail,
-naming the install, without it. bundle-blocks reads the root's git index,
-not its working tree; hook-scopes and q-traps read what git tracks there.
+credentials. Most need only the standard library: diagram-ports reads the
+stack's ports through uqs, so its hook runs it under `uv run`, as hook-scopes'
+does for PyYAML (its `--kdbx-only`, which CI runs under a bare python3, parses
+no YAML); q-traps, module-deps and core-cycles run the qlinter
+`.qlinter-version` pins, and fail, naming the install, without it.
+bundle-blocks reads the root's git index, not its working tree; hook-scopes
+and q-traps read what git tracks there.
 Not every gate under scripts/gates/ is one - the HDB utilities there operate
 on data. The doc-links gate (check_doc_links.py) is not one either: it renders
 the docs site with Quarto, which writes into docs/ and leaves the site CI

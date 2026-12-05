@@ -436,27 +436,44 @@ def is_generated(path: Path) -> bool:
         return any(line.rstrip("\n") == MARKER for _, line in zip(range(10), fh, strict=False))
 
 
+def _rendered_from(rel: str) -> str | None:
+    """The page a Quarto render left `rel` beside: `x.html` and `x_files/...`
+    come from `x.md`. None for any other file."""
+    parts = rel.split("/")
+    for i, part in enumerate(parts[:-1]):
+        if part.endswith("_files"):
+            return "/".join([*parts[:i], part.removesuffix("_files") + ".md"])
+    return rel.removesuffix(".html") + ".md" if rel.endswith(".html") else None
+
+
 def sync(pages: dict[str, str], out: Path) -> tuple[int, int]:
-    """Write `pages` under `out` and remove whatever else is there: a page the
-    set no longer has, or what an interrupted render left beside one (Quarto
-    writes its .html and *_files/ next to the source before moving them).
-    A Markdown page this script did not write is refused, not deleted -
-    someone authored it. Nothing outside `out` is touched.
-    Returns (written, removed)."""
+    """Write `pages` under `out` and remove what is this script's there: a page
+    the set no longer has, and what an interrupted render left beside one
+    (Quarto writes its .html and *_files/ next to the source before moving
+    them). Anything else is refused, not deleted: a Markdown page this script
+    did not write was authored, and with `--out DIR` any other file is
+    someone's - every non-Markdown file there was once deleted (#3187).
+    Nothing outside `out` is touched. Returns (written, removed)."""
     out.mkdir(parents=True, exist_ok=True)
     authored = []
     stale = []
-    for path in sorted(p for p in out.rglob("*") if p.is_file()):
+    files = sorted(p for p in out.rglob("*") if p.is_file())
+    ours = set(pages) | {
+        p.relative_to(out).as_posix()
+        for p in files
+        if p.suffix in (".md", ".qmd") and is_generated(p)
+    }
+    for path in files:
         rel = path.relative_to(out).as_posix()
         if rel in pages:
             continue
-        if path.suffix in (".md", ".qmd") and not is_generated(path):
-            authored.append(rel)
-        else:
+        if rel in ours or _rendered_from(rel) in ours:
             stale.append(path)
+        else:
+            authored.append(rel)
     if authored:
         raise GenerationError(
-            f"{out} is this script's output directory, but holds pages it did not write: "
+            f"{out} is this script's output directory, but holds files it did not write: "
             + ", ".join(authored[:10])
             + " - move them out; nothing was changed"
         )

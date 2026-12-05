@@ -134,7 +134,8 @@ def test_a_relative_load_or_a_cd_is_flagged(tmp_path, line):
         'system "l ",path\n',
         'p:system "cd"\n',
         '/ system "l lib/thing.q"\n',
-        "\\l src/etl/core/thing.q\n",
+        '/\nsystem "l lib/thing.q"\n\\\n',
+        "\\l /abs/path/thing.q\n",
     ],
 )
 def test_an_absolute_or_built_load_a_pwd_and_a_comment_are_not_flagged(tmp_path, text):
@@ -256,6 +257,43 @@ def test_both_ways_torq_defines_a_namespace_are_found(tmp_path):
     assert layering.torq_namespaces(torq) == {".alpha", ".beta", ".epsilon"}
 
 
+def test_a_relative_backslash_load_outside_a_load_plan_is_flagged(tmp_path):
+    """`\\l x.q` reads the working directory exactly as `system "l x.q"` does;
+    the rule looked only at the `system` form (#3187, GATES-2)."""
+    root = _tree(tmp_path, {"src/etl/core/other.q": "\\l src/etl/core/thing.q\n\\cd /tmp\n"})
+    hits = layering.cwd_reach(root)
+    assert [h.split(" depends")[0] for h in hits] == [
+        'src/etl/core/other.q:1: "l src/etl/core/thing.q"',
+        'src/etl/core/other.q:2: "cd /tmp"',
+    ]
+
+
+def test_a_load_plan_may_load_from_the_root_and_must_still_load_something(tmp_path):
+    plans = {rel: "\\l src/etl/core/thing.q\n" for rel in layering.LOAD_PLANS}
+    assert layering.cwd_reach(_tree(tmp_path / "a", plans)) == []
+    assert layering.unused_load_plans(_tree(tmp_path / "a", plans)) == []
+    root = _tree(tmp_path / "b", {rel: "x:1\n" for rel in layering.LOAD_PLANS})
+    assert layering.unused_load_plans(root) == sorted(layering.LOAD_PLANS)
+
+
+def test_the_real_tree_uses_every_load_plan():
+    assert layering.unused_load_plans(layering.REPO) == []
+
+
+def test_a_root_is_judged_by_its_own_torq(tmp_path):
+    """`--root DIR` read this checkout's lib/torq: a namespace DIR's TorQ adds
+    was never refused (#3187, GATES-19)."""
+    root = _tree(
+        tmp_path,
+        {
+            "lib/torq/code/new.q": ".newns.helper:{x}\n",
+            "src/etl/core/x.q": ".qetl.x.f:{.newns.helper 1}\n",
+        },
+    )
+    (hit,) = layering.torq_reach(root)
+    assert hit.startswith("src/etl/core/x.q:1: reads .newns")
+
+
 @pytest.mark.parametrize("ns", AUDITED)
 @pytest.mark.parametrize("spelling", ["{ns}.thing[]", "@[value;`{ns}.thing;`]", "`{ns} in key `"])
 def test_src_reading_a_torq_namespace_it_has_no_owner_for_is_refused(tmp_path, ns, spelling):
@@ -291,3 +329,29 @@ def test_an_allowance_nothing_uses_any_more_is_reported(tmp_path):
     (path, ns), _ = next(iter(layering.TORQ_REMOTE_CALLS.items()))
     root = _tree(tmp_path, {path: "x:1\n"})
     assert f"{path}: {ns}" in layering.unused_remote_calls(root)
+
+
+@pytest.mark.parametrize(
+    ("rule", "hit", "says"),
+    [
+        ("torq_reach", "src/etl/core/x.q:1: reads .hk", "outside the file that owns it"),
+        ("unused_remote_calls", "src/etl/core/x.q: .wdb", "allows calls src/ no longer makes"),
+        ("torq_env_reach", "src/etl/core/x.q:1: reads $TORQHOME", "TorQ's environment contract"),
+        ("cwd_reach", 'src/etl/core/x.q:1: "l a.q" depends', "depends on the working directory"),
+        ("unused_load_plans", "src/etl/core/segment.q", "LOAD_PLANS entry makes no"),
+        ("http_reach", "src/etl/core/x.q:1: speaks HTTP via .Q.hp", "speaks HTTP outside"),
+        ("core_reach", "src/etl/core/x.q:1: core reaches into .qpipe.job.y", "must not depend"),
+    ],
+)
+def test_run_fails_on_each_rule_s_finding(monkeypatch, capsys, rule, hit, says):
+    """run()'s failing verdicts, each reached with the real tree and one rule's
+    finding planted - the rules were tested, run() was not (#3205, PYTEST-10)."""
+    monkeypatch.setattr(layering, rule, lambda root: [hit])
+    assert layering.run(layering.REPO) == 1
+    err = capsys.readouterr().err
+    assert says in err and hit in err
+
+
+def test_run_passes_over_the_real_tree(capsys):
+    assert layering.run(layering.REPO) == 0
+    assert "etl-layering:" in capsys.readouterr().out

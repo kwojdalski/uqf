@@ -29,8 +29,27 @@ rule.
 
 from __future__ import annotations
 
+import importlib.util
 import re
+import sys
 from pathlib import Path
+
+
+def _load_q_source():
+    """scripts/gates/q_source.py: the q comment model every rule shares (#3187)."""
+    path = Path(__file__).resolve().parents[1] / "q_source.py"
+    loaded = sys.modules.get("q_source")
+    if loaded is not None and Path(getattr(loaded, "__file__", "") or "").resolve() == path:
+        return loaded
+    spec = importlib.util.spec_from_file_location("q_source", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["q_source"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+q_source = _load_q_source()
 
 #: The markout's path: every file that reads market_data for a markout, or scores it.
 PATH = (
@@ -91,17 +110,9 @@ _CLOSERS = {"(": ")", "[": "]", "{": "}"}
 
 
 def code(text: str) -> list[tuple[int, str]]:
-    """The (line number, text) pairs of a q file with its comments removed: a line
-    that starts with `/`, and a trailing ` /` comment."""
-    out = []
-    for n, line in enumerate(text.splitlines(), 1):
-        if line.lstrip().startswith("/"):
-            line = ""
-        else:
-            line = re.sub(r"(?<=\s)/(?=\s|$).*$", "", line)
-            # a `/` after text on the line: only a comment when it follows whitespace
-        out.append((n, line))
-    return out
+    """The (line number, text) pairs of a q file with its comments removed, by
+    q_source's model: block comments and the text after a lone `\\` too."""
+    return list(enumerate(q_source.code_lines(text), 1))
 
 
 def _where_items(rest: str) -> list[str] | None:

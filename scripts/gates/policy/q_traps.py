@@ -125,18 +125,32 @@ def _tracked_q_files(root: Path = REPO) -> list[Path]:
     `--others --exclude-standard` adds untracked files while still honouring
     .gitignore, so build output and vendored trees stay out.
     """
-    tracked = subprocess.run(
-        ["git", "ls-files", "*.q"], cwd=root, capture_output=True, text=True, check=True
-    ).stdout.split()
-    untracked = subprocess.run(
-        ["git", "ls-files", "--others", "--exclude-standard", "*.q"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.split()
-    paths = dict.fromkeys(tracked + untracked)
-    return [root / p for p in paths if not p.startswith(EXCLUDED_PREFIXES)]
+    return _git_files(root, "*.q")
+
+
+def _git_files(root: Path, pattern: str) -> list[Path]:
+    """Every file matching `pattern` git knows about, tracked or not yet added,
+    that is on disk - outside EXCLUDED_PREFIXES.
+
+    NUL-separated (`-z`), so a path with a space is one path, not two; and a
+    tracked file deleted in the working tree is skipped rather than read - the
+    whitespace split and the read of a deleted file each crashed the hook (#3187).
+    """
+    found: list[str] = []
+    for extra in ([], ["--others", "--exclude-standard"]):
+        out = subprocess.run(
+            ["git", "ls-files", "-z", *extra, pattern],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        found += [p for p in out.split("\0") if p]
+    return [
+        root / p
+        for p in dict.fromkeys(found)
+        if not p.startswith(EXCLUDED_PREFIXES) and (root / p).is_file()
+    ]
 
 
 def _python_files(root: Path = REPO) -> list[Path]:
@@ -146,18 +160,7 @@ def _python_files(root: Path = REPO) -> list[Path]:
     collision is most likely and it is unstaged the whole time it is being
     written.
     """
-    tracked = subprocess.run(
-        ["git", "ls-files", "*.py"], cwd=root, capture_output=True, text=True, check=True
-    ).stdout.split()
-    untracked = subprocess.run(
-        ["git", "ls-files", "--others", "--exclude-standard", "*.py"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.split()
-    paths = dict.fromkeys(tracked + untracked)
-    return [root / q for q in paths if not q.startswith(EXCLUDED_PREFIXES)]
+    return _git_files(root, "*.py")
 
 
 #: A q table literal opens with `([` - `([]` unkeyed, `([k:...]` keyed.

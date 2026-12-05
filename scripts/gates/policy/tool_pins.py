@@ -64,11 +64,19 @@ def _indent(line: str) -> int:
     return len(line) - len(line.lstrip())
 
 
-def _in_block(anchor: str, key: str) -> Callable[[str], Found]:
+#: What `_in_block(..., every=True)` reports for an item that lost its key: no
+#: version compares equal to it, so the item is named rather than skipped.
+ABSENT = "(no pin)"
+
+
+def _in_block(anchor: str, key: str, *, every: bool = False) -> Callable[[str], Found]:
     """`key`'s value inside each YAML list item whose line matches `anchor`:
     the setup-uv step's `version:`, a pre-commit repo's `rev:`. The item ends
     at the next line indented no deeper than its dash, so a key belonging to
-    the following step is never taken for this one's."""
+    the following step is never taken for this one's. With `every`, an item
+    without the key is a copy too - ABSENT, at the anchor's line: a setup-uv
+    step that lost its `version:` installs whatever uv is newest, and dropping
+    out of the comparison let the rule pass it (#3188)."""
     head, value = re.compile(anchor), re.compile(rf'^\s*{key}:\s*"?([^"\s#]+)"?')
 
     def read(text: str) -> Found:
@@ -86,6 +94,8 @@ def _in_block(anchor: str, key: str) -> Callable[[str], Found]:
                 if m := value.match(body):
                     out.append((n + 1, m.group(1)))
                     break
+            if every and (not out or out[-1][0] <= i):
+                out.append((i + 1, ABSENT))
         return out
 
     return read
@@ -101,6 +111,23 @@ def _short_range(value: str) -> str:
     """`^22.13.0 || ^24.0.0` and the table cell `^22.13 \\|\\| ^24` alike, as `^22.13 || ^24`."""
     terms = value.replace("\\|", "|").split("||")
     return " || ".join(re.sub(r"(\.0)+$", "", t.strip()) for t in terms)
+
+
+def _python_version_file(text: str) -> Found:
+    """A .python-version's version, at its line: the first line that is not
+    blank or a comment, whatever it says. `3.13.2` once matched no pattern and
+    the optional site dropped out silently (#3187); reading the line whole means
+    a file that names any version is compared."""
+    for n, line in enumerate(text.splitlines(), 1):
+        if line.strip() and not line.lstrip().startswith("#"):
+            return [(n, line.strip())]
+    return []
+
+
+def _minor(value: str) -> str:
+    """`3.13.2` as `3.13`; anything else as written, so it disagrees."""
+    m = re.match(r"(3\.\d+)(?:\.\d+)*$", value)
+    return m.group(1) if m else value
 
 
 def _py_target(value: str) -> str:
@@ -137,8 +164,8 @@ PINS: tuple[Pin, ...] = (
     Pin(
         "uv",
         (
-            Site(CI, _in_block(_SETUP_UV, "version")),
-            Site(WORKFLOWS, _in_block(_SETUP_UV, "version")),
+            Site(CI, _in_block(_SETUP_UV, "version", every=True)),
+            Site(WORKFLOWS, _in_block(_SETUP_UV, "version", every=True)),
         ),
     ),
     Pin(
@@ -156,7 +183,7 @@ PINS: tuple[Pin, ...] = (
         (
             Site("pyproject.toml", _regex(r'^requires-python\s*=\s*">=\s*(3\.\d+)')),
             Site("python/*/pyproject.toml", _regex(r'^requires-python\s*=\s*">=\s*(3\.\d+)')),
-            Site("python/*/.python-version", _regex(r"^(3\.\d+)\s*$"), required=False),
+            Site("python/*/.python-version", _python_version_file, _minor, required=False),
             Site("pyproject.toml", _regex(r'^target-version\s*=\s*"py3(\d+)"'), _py_target),
             Site(WORKFLOWS, _in_block(_SETUP_UV, "python-version")),
             Site(WORKFLOWS, _regex(r"uv run [^\n]*--python (3\.\d+)"), required=False),

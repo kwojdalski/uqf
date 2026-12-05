@@ -19,6 +19,17 @@ working tree is what says which files are a bundle's: a commit staging the
 ledger, or any file it lists, is refused too. The process overrides file is
 host state and may also hold bundle rows; staging any of it is refused.
 
+An install also regenerates derived files - src/etl/generated/plant_schema.json,
+scripts/torqconfig/sort.csv - and those then describe the bundle's tables
+too. They carry no marker and the ledger does not list them, so a staged line
+that ADDS one of a bundle's tables is refused, in whatever file (#3188). A
+bundle's tables are the ones its ledger entry records, and the ones its block
+in the working tree's src/etl/plant_tables.q defines - the block is written
+before the entry is finished, so an install stopped part-way is covered too.
+
+A ledger that cannot be read is refused rather than read as empty: an empty
+ledger owns nothing, and every bundle file would then pass (#3187).
+
 Run through the pre-commit hook, or directly (`--root` names whose index):
 
     python3 scripts/gates/check.py bundle-blocks
@@ -27,6 +38,7 @@ Run through the pre-commit hook, or directly (`--root` names whose index):
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -73,10 +85,7 @@ def staged_bundle_files(root: Path) -> list[str]:
         if LEDGER in staged:
             found.append(f"{LEDGER} (the bundle ledger)")
         return found
-    try:
-        ledger = json.loads(ledger_path.read_text())
-    except ValueError:
-        ledger = {}
+    ledger = _ledger(ledger_path)
     # A bundle's job files, and its connectors' copies (#1776), are both the
     # bundle's: neither may become repository content.
     owners = {
@@ -85,8 +94,71 @@ def staged_bundle_files(root: Path) -> list[str]:
         for f in [*entry.get("files", {}), *entry.get("connectors", [])]
     }
     found += [f"{f} (bundle {owners[f]})" for f in sorted(staged) if f in owners]
+    found += _staged_bundle_tables(root, ledger, staged - set(owners) - {LEDGER})
     if LEDGER in staged:
         found.append(f"{LEDGER} (the bundle ledger)")
+    return found
+
+
+def _ledger(path: Path) -> dict[str, dict]:
+    """The ledger as {bundle: entry}, or SystemExit naming why it cannot be read."""
+    try:
+        ledger = json.loads(path.read_text())
+    except (OSError, ValueError) as exc:
+        raise SystemExit(
+            f"bundle-blocks: {LEDGER} cannot be read ({exc}) - fix or remove it: until "
+            "then nothing tells a bundle's files apart from the tree's"
+        ) from None
+    if not isinstance(ledger, dict) or not all(isinstance(e, dict) for e in ledger.values()):
+        raise SystemExit(
+            f"bundle-blocks: {LEDGER} is not a {{bundle: entry}} object - fix or remove it"
+        )
+    return ledger
+
+
+#: The q file whose bundle blocks define a bundle's tables (uqs.stack.bundles.TABLES_FILE).
+TABLES_FILE = "src/etl/plant_tables.q"
+_BLOCK = re.compile(r"^/ BEGIN bundle (\S+)\s*$(.*?)^/ END bundle \1\s*$", re.M | re.S)
+_DEFINED = re.compile(r"^([A-Za-z]\w*)\s*:", re.M)
+
+
+def _block_tables(root: Path) -> dict[str, str]:
+    """{table: bundle} for each name a bundle block in the working tree's
+    TABLES_FILE defines."""
+    path = root / TABLES_FILE
+    text = path.read_text() if path.is_file() else ""
+    return {t: m.group(1) for m in _BLOCK.finditer(text) for t in _DEFINED.findall(m.group(2))}
+
+
+def _staged_bundle_tables(root: Path, ledger: dict[str, dict], staged: set[str]) -> list[str]:
+    """`path:line (bundle b's table t)` for each staged line that adds a table
+    the ledger records for a bundle - a derived file regenerated with the
+    bundle installed."""
+    tables = {t: name for name, entry in ledger.items() for t in entry.get("tables", [])}
+    tables |= _block_tables(root)
+    if not tables or not staged:
+        return []
+    r = subprocess.run(
+        ["git", "diff", "--cached", "-U0", "--no-color", "--", *sorted(staged)],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if r.returncode:
+        raise SystemExit(f"bundle-blocks: git diff failed: {r.stderr.strip()}")
+    word = re.compile(r"(?<![\w.])(" + "|".join(map(re.escape, sorted(tables))) + r")(?![\w])")
+    found: list[str] = []
+    path, line = "", 0
+    for text in r.stdout.splitlines():
+        if text.startswith("+++ "):
+            path = text[6:] if text.startswith("+++ b/") else ""
+        elif hunk := re.match(r"@@ -\S+ \+(\d+)", text):
+            line = int(hunk.group(1))
+        elif text.startswith("+") and path:
+            for t in dict.fromkeys(word.findall(text[1:])):
+                found.append(f"{path}:{line} (bundle {tables[t]}'s table {t})")
+            line += 1
     return found
 
 

@@ -1,0 +1,54 @@
+"""`scripts/gates/stack_smoke.py`'s restart: the base port reaches the stop and
+the start, and a failed one stops the smoke (#3187, GATES-12).
+
+No stack is started: `_stack`, the one call that runs `uqs`, is replaced.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import subprocess
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[3]
+_SPEC = importlib.util.spec_from_file_location(
+    "stack_smoke_script", REPO / "scripts" / "gates" / "stack_smoke.py"
+)
+assert _SPEC and _SPEC.loader
+smoke = importlib.util.module_from_spec(_SPEC)
+sys.modules["stack_smoke_script"] = smoke
+_SPEC.loader.exec_module(smoke)
+
+
+def _fake(monkeypatch, rcs: dict[str, int]) -> list[tuple[str, ...]]:
+    calls: list[tuple[str, ...]] = []
+
+    def stack(*args: str) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        return subprocess.CompletedProcess(args, rcs.get(args[0], 0), "", f"{args[0]} broke\n")
+
+    monkeypatch.setattr(smoke, "_stack", stack)
+    return calls
+
+
+def test_the_base_port_reaches_the_stop_and_the_start(monkeypatch):
+    calls = _fake(monkeypatch, {})
+    assert smoke._restart(6150) is None
+    assert calls == [("stop", "--base-port", "6150"), ("start", "--base-port", "6150")]
+
+
+def test_a_failed_stop_is_reported_and_nothing_is_started(monkeypatch):
+    calls = _fake(monkeypatch, {"stop": 1})
+    assert smoke._restart(6150) == "`uqs stop --base-port 6150` exited 1: stop broke"
+    assert [c[0] for c in calls] == ["stop"]
+
+
+def test_a_failed_start_fails_the_smoke_before_it_watches(monkeypatch, capsys):
+    _fake(monkeypatch, {"start": 2})
+    monkeypatch.setattr(
+        smoke, "_running", lambda *a: (_ for _ in ()).throw(AssertionError("probed"))
+    )
+    monkeypatch.setattr(sys, "argv", ["stack_smoke.py", "--port", "6150"])
+    assert smoke.main() == 1
+    assert "FAILED: `uqs start --base-port 6150` exited 2: start broke" in capsys.readouterr().out

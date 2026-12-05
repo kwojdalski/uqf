@@ -30,8 +30,27 @@ being declared a symbol.
 
 from __future__ import annotations
 
+import importlib.util
 import re
+import sys
 from pathlib import Path
+
+
+def _load_q_source():
+    """scripts/gates/q_source.py: the q comment model every rule shares (#3187)."""
+    path = Path(__file__).resolve().parents[1] / "q_source.py"
+    loaded = sys.modules.get("q_source")
+    if loaded is not None and Path(getattr(loaded, "__file__", "") or "").resolve() == path:
+        return loaded
+    spec = importlib.util.spec_from_file_location("q_source", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["q_source"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+q_source = _load_q_source()
 
 #: The declarations the rule reads.
 DECLARATIONS = "src/etl/plant_tables.q"
@@ -96,8 +115,11 @@ WORDS = frozenset(
     "frigid insipid lucid tepid torrid turbid".split()
 )
 
-_TABLE = re.compile(r"^\.qetl\.plant\.(?P<table>\w+)\s*:\s*\(\s*\[\s*\]")
-_SYMBOL = re.compile(r"`symbol\$\(\)")
+#: A plant table declaration, keyed (`([k:...] v:...)`) or not (`([] v:...)`).
+_TABLE = re.compile(r"^\.qetl\.plant\.(?P<table>\w+)\s*:\s*\(\s*\[")
+#: An empty symbol column, by either spelling q has for one: `symbol$() or `$()
+#: - the shorter one, and a keyed table's key columns, were not read (#3187).
+_SYMBOL = re.compile(r"`(?:symbol)?\$\(\)")
 
 
 def is_id_name(name: str) -> bool:
@@ -131,6 +153,19 @@ def _body(text: str, start: int) -> str:
     return text[start + 1 :]
 
 
+def _close(text: str, start: int) -> int:
+    """Where the bracket that opens at `start` closes; the end of `text` if never."""
+    depth = 0
+    for i in range(start, len(text)):
+        if text[i] in "([{":
+            depth += 1
+        elif text[i] in ")]}":
+            depth -= 1
+            if depth == 0:
+                return i
+    return len(text)
+
+
 def _split(body: str) -> list[str]:
     """`body` cut at the semicolons that are not inside brackets."""
     parts, depth, cur = [], 0, []
@@ -151,18 +186,19 @@ def _split(body: str) -> list[str]:
 def columns(text: str) -> list[tuple[str, int, str, str]]:
     """(table, line, column, declaration) for every column of every plant table in `text`.
 
-    A declaration is one line, as plant_tables.q writes them; a comment line is skipped.
+    A declaration is one line, as plant_tables.q writes them; comments are not
+    read (q_source's model). A keyed table's key columns count as columns.
     """
     found: list[tuple[str, int, str, str]] = []
-    for number, line in enumerate(text.splitlines(), 1):
+    for number, line in enumerate(q_source.code_lines(text), 1):
         m = _TABLE.match(line)
         if not m:
             continue
         open_at = line.index("(", m.start())
-        inner = _body(line, open_at)
-        # `[]` then the columns
-        cols = inner.split("]", 1)[1] if "]" in inner else inner
-        for part in _split(cols):
+        inner = _body(line, open_at).lstrip()
+        # `[keys]` then the value columns
+        keys_end = _close(inner, 0)
+        for part in [*_split(inner[1:keys_end]), *_split(inner[keys_end + 1 :])]:
             name, sep, decl = part.strip().partition(":")
             if sep and re.fullmatch(r"\w+", name.strip()):
                 found.append((m.group("table"), number, name.strip(), decl.strip()))
