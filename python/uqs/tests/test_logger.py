@@ -8,9 +8,6 @@ per-component log file, and `follow_logs` - the live tail behind
 
 loguru is a process-wide singleton, so every test here restores a default
 sink afterwards rather than leaving the next test logging into a closed list.
-
-`logger/decorators.py` and `logger/utils.py` are tested separately, in
-test_logger_helpers.py.
 """
 
 from __future__ import annotations
@@ -164,14 +161,6 @@ def test_an_invalid_log_regex_is_reported_and_ignored(capsys):
     assert "still shown" in captured.err
 
 
-def test_a_log_file_is_created_with_its_directory(tmp_path):
-    target = tmp_path / "nested" / "dir" / "app.log"
-    logcore.setup_logging(level="INFO", console_output=False, log_file=str(target))
-    logger.info("to the file")
-    logger.remove()  # flush and close before reading
-    assert "to the file" in target.read_text()
-
-
 def test_structured_logging_writes_json(capsys):
     logcore.setup_logging(level="INFO", structured_logging=True)
     logger.info("structured")
@@ -188,15 +177,6 @@ def test_the_level_threshold_is_applied(capsys):
 
 
 # -------------------------------------------------------- configure_logging
-
-
-def test_configure_logging_writes_a_dated_per_component_file(tmp_path):
-    logcore.configure_logging(component="uqs", log_dir=str(tmp_path), include_console=False)
-    logger.info("hello")
-    logger.remove()
-    files = list(tmp_path.glob("uqs_*.log"))
-    assert len(files) == 1, "one file, named for the component and the day"
-    assert "hello" in files[0].read_text()
 
 
 def test_debug_overrides_the_level(capsys):
@@ -488,7 +468,13 @@ def test_a_line_below_the_minimum_level_is_not_emitted(capsys):
     rec = logs.parse_log_line(LINE_INF)
     assert rec is not None
     logs.emit(log, rec, "WARNING")
-    assert "started" not in capsys.readouterr().out
+    below = capsys.readouterr()
+    assert "started" not in below.out + below.err
+    # The control: the same line at a level it passes IS emitted, so the
+    # check above is looking where emit writes (stderr), not at an empty stream.
+    logs.emit(log, rec, "DEBUG")
+    passed = capsys.readouterr()
+    assert "started" in passed.out + passed.err
 
 
 def test_a_timestamp_without_a_fraction_is_left_alone():

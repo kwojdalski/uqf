@@ -424,11 +424,13 @@ def test_get_process_config_resolve_false_leaves_placeholders_literal(
     assert row["port"] == "{KDBBASEPORT}"
 
 
-def test_resolve_process_config_leaves_unknown_var_literal():
+def test_resolve_process_config_empties_an_unset_variable_as_envsubst_does():
+    # The port cell is uqs.portexpr's and stays undetermined; `${VAR}` is
+    # torq.sh's envsubst, which empties an unset variable (STACK-10, #3175).
     row = {"port": "{NOT_A_REAL_VAR}", "load": "${ALSO_NOT_REAL}/x.q"}
     resolved = resolve_process_config(row, {"KDBBASEPORT": "6010"})
     assert resolved["port"] == "{NOT_A_REAL_VAR}"
-    assert resolved["load"] == "${ALSO_NOT_REAL}/x.q"
+    assert resolved["load"] == "/x.q"
 
 
 def test_set_process_config_unknown_field_raises(fake_paths: UqsPaths):
@@ -464,6 +466,17 @@ def test_a_port_on_another_host_is_not_taken(fake_paths: UqsPaths):
     stack_procs.set_process_config(fake_paths, "discovery1", "host", "remote.example.com")
     taken = stack_procs.get_process_config(fake_paths, "fxfeed1")["port"]
     stack_procs.set_process_config(fake_paths, "discovery1", "port", taken)
+
+
+def test_a_port_on_the_same_host_by_another_name_is_taken(fake_paths: UqsPaths):
+    """STACK-19 (#3175): hosts were compared as text, so a process moved to
+    127.0.0.1 could take a port a localhost process already listens on."""
+    host = stack_procs.get_process_config(fake_paths, "fxfeed1")["host"]
+    assert host == "localhost"
+    stack_procs.set_process_config(fake_paths, "discovery1", "host", "127.0.0.1")
+    taken = stack_procs.get_process_config(fake_paths, "fxfeed1")["port"]
+    with pytest.raises(UqsError, match=r"discovery1\.port cannot be .*fxfeed1 already"):
+        stack_procs.set_process_config(fake_paths, "discovery1", "port", taken)
 
 
 def test_a_renamed_process_is_set_under_its_new_name(fake_paths: UqsPaths):
@@ -552,6 +565,8 @@ def test_set_process_config_persists_and_is_read_back(fake_paths: UqsPaths):
         ("port", "0"),
         ("port", "abc"),
         ("port", "{KDBBASEPORT}+x"),
+        ("port", "08080"),  # UQSREST-14 (#3175): bash's octal, q's decimal
+        ("port", "{KDBBASEPORT}+010"),
         ("T", "abc"),
         ("w", "-1"),
         ("g", "1.5"),
@@ -572,8 +587,8 @@ def test_set_process_config_refuses_a_value_its_field_cannot_hold(
 
 @pytest.mark.parametrize(
     ("field", "value"),
-    [("port", "6061"), ("port", "{KDBBASEPORT}"), ("T", "60"), ("T", ""), ("w", "4096"),
-     ("g", "1"), ("localtime", "0"), ("startwithall", "1")],
+    [("port", "6061"), ("port", "{KDBBASEPORT}"), ("port", "{KDBBASEPORT}-1"), ("T", "60"),
+     ("T", ""), ("w", "4096"), ("g", "1"), ("localtime", "0"), ("startwithall", "1")],
 )  # fmt: skip
 def test_set_process_config_accepts_a_value_in_its_fields_domain(
     fake_paths: UqsPaths, field, value

@@ -24,26 +24,26 @@ under `src/` knows TorQ exists; the one namespace that does is `.qtorq`
 Precondition: `src/init.q` is loaded and the process runs from the repository
 root.
 
-1. The core, as explicit `\l` lines (`init.q:47-156`): status, state, logging,
-   coercion and `declared.q` first; then coverage (`intervals.q`,
-   `materialisation.q`), mapped books and reference variants, run identity, the
-   IO managers, ODBC, heartbeat, the job graph (`dag.q`, then the generated
-   `pipeline_dag.q`), `declaration_load.q` and the generated `load_plan.q`; the
-   `core/variants/` directory; worker config, runtime and dependencies; the
-   source modules; the fetch path; the bounded-worker modules and `twin.q`, then
-   the `--once` contract (`once.q`, `bounded_once.q`; `stream_once.q` follows
+1. The core, as explicit `\l` lines: status, state, logging, coercion and
+   `declared.q` first; then coverage (`intervals.q`, `materialisation.q`),
+   mapped books and reference variants, run identity, the IO managers, ODBC,
+   heartbeat, the job graph (`dag.q`, then the generated `pipeline_dag.q`),
+   `declaration_load.q` and the generated `load_plan.q`; the `core/variants/`
+   directory; worker config, runtime and dependencies; the source modules; the
+   fetch path; the bounded-worker modules and `twin.q`, then the `--once`
+   contract (`once.q`, `bounded_once.q`; `stream_once.q` follows
    `stream_poll.q`); stream health, uptime, retention; the streaming modules
    (`stream_job.q`, `stream_poll.q`, ...), the normalizer, Kafka, horizon, bars,
    rolling, `tick.q`; the `verify_*.q` modules and `compare.q`. Order that is
-   load-bearing is explained in the header (`init.q:16-24`).
+   load-bearing is explained in the file's header.
 2. `plant_registry.q`, then `plant_tables.q`, `compression_policy.q`, and
-   `synthetic_market.q` (a job filters on `.qf.demo.pairs`) (`init.q:159-167`).
+   `synthetic_market.q` (a job filters on `.qf.demo.pairs`).
 3. The declarations, globbed in this directory order: `sources`, `transforms`,
-   `workers`, `streaming`, `reactions` (`init.q:203`). Sources come before
-   workers because `.qetl.job.bounded.define` resolves its source at define
-   time. Within a directory files load alphabetically and **no file may depend
-   on a peer at load time**: a table's schema comes from `.qetl.plant`, never
-   another job's namespace (`test_no_job_reads_a_peer_job_at_load`).
+   `workers`, `streaming`, `reactions`. Sources come before workers because
+   `.qetl.job.bounded.define` resolves its source at define time. Within a
+   directory files load alphabetically and **no file may depend on a peer at
+   load time**: a table's schema comes from `.qetl.plant`, never another job's
+   namespace (`test_no_job_reads_a_peer_job_at_load`).
 4. `.qetl.dag.check_acyclic[]`, and on a full load
    `.qetl.twin.require_resolved[]`.
 
@@ -74,15 +74,15 @@ function (`src/etl/core/declared.q`).
 
   | Kind (`uqs job list`) | Verb                                           | File                         | Required keys                                                                                  | Scaffold                                                                 |
   | ---                   | ---                                            | ---                          | ---                                                                                            | ---                                                                      |
-  | streaming             | `.qetl.job.stream.define[job;decl]`            | `core/stream_job.q:212`      | `subscribe_to`, `outputs` (+ `on_batch` if it subscribes; `on_batch` or `on_timer`)            | `--kind streaming` (default); a **feed** is one with no `--subscribe-to` |
-  | normalizer            | `.qetl.job.stream.normalize[name;decl]`        | `core/normalizer.q:165`      | `output`, `input` (source table -> transform name)                                             | `--kind normalizer`                                                      |
-  | horizon               | `.qetl.job.stream.at_horizons[name;decl]`      | `core/horizon.q:401`         | `events`, `reference`, `transform`, `outputs`, `horizon`, `lateness`, `period`                 | `--kind horizon`                                                         |
-  | streaming (bars)      | `.qetl.job.stream.at_bars[name;decl]`          | `core/bars.q:269`            | `events`, `transform`, `outputs`, `width`, `lateness`, `period`                                | none - write it by hand after a scaffold                                 |
-  | streaming (rolling)   | `.qetl.job.stream.at_rolling[name;decl]`       | `core/rolling.q:419`         | `events`, `transform`, `outputs`, `windows`, `lateness`, `period`                              | none                                                                     |
-  | backfill              | `.qetl.job.bounded.define[worker;decl]`        | `core/bounded_worker.q:216`  | `source`, `outputs` (one dataset), `width`, `transform`                                        | `--kind backfill`                                                        |
-  | reaction              | `.qetl.reaction.on`, `on_writing`, `on_worker` | `core/react.q:119,148,186`   | dataset, name, handler (and outputs for `on_writing`)                                          | `--triggered-by DATASET`                                                 |
-  | -                     | `.qetl.source.define[source;decl]`             | `core/source_registry.q:231` | `source`, `table_name`, `time_column`, `row_key`, `columns`, `types`, `query`, `fixture`, `tz` | written with `--kind backfill`                                           |
-  | -                     | `.qetl.transform.define[name;decl]`            | `core/transform.q:163`       | `inputs`, `output`, `fn`, `examples` (optional `as_of`)                                        | `--transform derive`                                                     |
+  | streaming             | `.qetl.job.stream.define[job;decl]`            | `core/stream_job.q`          | `subscribe_to`, `outputs` (+ `on_batch` if it subscribes; `on_batch` or `on_timer`)            | `--kind streaming` (default); a **feed** is one with no `--subscribe-to` |
+  | normalizer            | `.qetl.job.stream.normalize[name;decl]`        | `core/normalizer.q`          | `output`, `input` (source table -> transform name)                                             | `--kind normalizer`                                                      |
+  | horizon               | `.qetl.job.stream.at_horizons[name;decl]`      | `core/horizon.q`             | `events`, `reference`, `transform`, `outputs`, `horizon`, `lateness`, `period`                 | `--kind horizon`                                                         |
+  | streaming (bars)      | `.qetl.job.stream.at_bars[name;decl]`          | `core/bars.q`                | `events`, `transform`, `outputs`, `width`, `lateness`, `period`                                | none - write it by hand after a scaffold                                 |
+  | streaming (rolling)   | `.qetl.job.stream.at_rolling[name;decl]`       | `core/rolling.q`             | `events`, `transform`, `outputs`, `windows`, `lateness`, `period`                              | none                                                                     |
+  | backfill              | `.qetl.job.bounded.define[worker;decl]`        | `core/bounded_worker.q`      | `source`, `outputs` (one dataset), `width`, `transform`                                        | `--kind backfill`                                                        |
+  | reaction              | `.qetl.reaction.on`, `on_writing`, `on_worker` | `core/react.q`               | dataset, name, handler (and outputs for `on_writing`)                                          | `--triggered-by DATASET`                                                 |
+  | -                     | `.qetl.source.define[source;decl]`             | `core/source_registry.q`     | `source`, `table_name`, `time_column`, `row_key`, `columns`, `types`, `query`, `fixture`, `tz` | written with `--kind backfill`                                           |
+  | -                     | `.qetl.transform.define[name;decl]`            | `core/transform.q`           | `inputs`, `output`, `fn`, `examples` (optional `as_of`)                                        | `--transform derive`                                                     |
 
 `--kind connector` scaffolds a Python publisher outside q plus the q job that
 reshapes what it publishes. The authority for the verbs and the kinds is
@@ -130,20 +130,15 @@ Optional keys: `procname` (default `<job>1`), `on_batch`, `on_timer` with
 
 - `carry:`state`table!(...)` (optional `cap`) declares state carried across days
   and restarts; the table must be in `outputs` and `replay 1b` is required
-  (`stream_job.q:705-718`). `state` needs `replay 1b` or `ephemeral "<why>"`.
+  (`stream_job.q`). `state` needs `replay 1b` or `ephemeral "<why>"`.
 - `poll` (a polling feed) needs `fetch`, `normalize`, `next_cursor`; it needs
-  `period` and refuses `on_timer` and `subscribe_to` (`stream_poll.q:86-127`).
+  `period` and refuses `on_timer` and `subscribe_to` (`stream_poll.q`).
   `uqs job preview JOB` runs one page without publishing.
 - `publish` starts as `.qetl.job.stream.unwired`, which throws. A runner wires
   it to `.qtorq.publish`; a test wires it with
   `.qetl.job.stream.wire[job;recorder]`.
 
-Instances today (q, full load): 29 streaming declarations; normalizers
-`executions`, `market_data`, `order_outcomes`; horizons `crypto_markout`,
-`eq_markout`, `fx_markout`, `fx_markout_wide`; bars `book_liquidity_1m`,
-`crypto_book_1s`, `exec_bars`; rolling `order_quality`; 14 bounded workers; 13
-sources; one reaction (`src/etl/reactions/rebuild_positions.q`, on
-`demo_deals`).
+`uqs job list` prints the instances and their kinds.
 
 ### Bounded worker lifecycle (`core/bounded_worker.q`, `core/worker_runtime.q`)
 
@@ -157,9 +152,9 @@ sources; one reaction (`src/etl/reactions/rebuild_positions.q`, on
   A run pins config, recovers unfinished work, replays owed reactions, loads the
   checkpoint, plans windows, runs each window (fetch, ready, transform, check,
   publish), finishes the store.
-- **`finish_window` (`worker_runtime.q:485`) is the order that is the
-  requirement:** publish the rows, then record coverage, then write the
-  checkpoint. Every interruption leaves an under-claim. Each step goes through
+- **`finish_window` (`worker_runtime.q`) is the order that is the requirement:**
+  publish the rows, then record coverage, then write the checkpoint. Every
+  interruption leaves an under-claim. Each step goes through
   `runtime.commit[dry;...]`, so a dry run suppresses all three.
 - Windows are half-open `[range_from;range_to)`; `source_version` is required,
   never an optional filter. A window covered at this version is skipped; at a
@@ -173,8 +168,8 @@ sources; one reaction (`src/etl/reactions/rebuild_positions.q`, on
 ### Sources (`core/source_*.q`)
 
 - Transports registered: `ipc` (default), `odbc`, `local`, `mock`, `csv`
-  (`source_transports.q:108-149`; `.qetl.source.transports[]`). Some in-code
-  comments still list only four.
+  (`source_transports.q`; `.qetl.source.transports[]`). Some in-code comments
+  still list only four.
 - Optional keys with defaults: `transport`, `credential_example`, `supporting`,
   `raw` (physical table -> the columns the adapter reads, when it returns other
   columns than it reads), `complete_through`, `ready`, `reference_read`,
@@ -184,11 +179,12 @@ sources; one reaction (`src/etl/reactions/rebuild_positions.q`, on
   `.qetl.io.odbc.literal`. `fixture` is niladic and deterministic, and must pass
   the same contract (`.qetl.source.validate_fixture`).
 - Credentials: `UQF_SOURCE_CRED_<SOURCE>`, else the source's row in
-  `sources.csv` (which names only the variable a secret lives in). Neither: the
-  worker runs on its fixture and warns. A live check never reads a fixture. TLS
-  verification stays on. Check one with `uqs config sources check SOURCE`
-  (stages credential -> tls -> connect -> schema -> read -> output,
-  `core/live_check.q`).
+  `sources.csv` (which names only the variable a secret lives in). Neither: a
+  run is refused unless `--fixture` (`UQF_FIXTURE_WRITES=1`) asks for the
+  fixture, which it then runs on, warning; a dry run reads it freely. A live
+  check never reads a fixture. TLS verification stays on. Check one with
+  `uqs config sources check SOURCE` (stages credential -> tls -> connect ->
+  schema -> read -> output, `core/live_check.q`).
 
 ### Transforms (`core/transform.q`)
 

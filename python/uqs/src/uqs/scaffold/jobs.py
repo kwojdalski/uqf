@@ -212,6 +212,11 @@ def streaming_job(
     pubs = [p.strip() for p in (publishes or "").split(",") if p.strip()]
     for table in pubs:
         _check_name(table, "published table")
+    # The planner refuses a repeat itself, not only `uqs job new` (#2946): one
+    # written twice is declared twice, and its table defined twice (UQSREST-19).
+    for flag, listed in (("--subscribe-to", subscribe_to), ("--outputs", pubs)):
+        if twice := sorted({t for t in listed if listed.count(t) > 1}):
+            raise UqsError(f"{flag} names {', '.join(twice)} more than once - give each once")
     if known_tables is not None:
         unknown = [t for t in subscribe_to if t not in known_tables]
         if unknown:

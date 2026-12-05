@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from rich.markup import escape
 from rich.table import Table
 
 from uqs.cli.common.safety import ChangesState, dry_run_note
@@ -84,6 +85,13 @@ def prepare(
             f"{converted['transformed']} rewritten; `start` builds and checks the tree[/]"
         )
     if dry_run:
+        try:
+            bundles.refuse_development_checkout(paths.repo_root)
+        except BundleError as exc:
+            # --dry-run works anywhere; the run it previews does not, as `job install` says
+            console.print(f"[yellow]the real run would be refused here:[/] {escape(str(exc))}")
+            console.print("[dim]dry run: nothing was changed.[/]")
+            return
         console.print(dry_run_note())
         return
     try:

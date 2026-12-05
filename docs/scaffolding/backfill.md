@@ -82,7 +82,7 @@ scaffold fxprobe_backfill:
   note: write .qpipe.source.fxprobe.fixture - deterministic, same contract as the live source
   note: declared columns: time, sym, mid
   note: row_key is guessed as `time`sym: rows sharing it are folded into one when written - set .qpipe.source.fxprobe.row_key to what identifies a row
-  note: to go live, give fxprobe a row in sources.csv - `uqs config sources stub fxprobe` adds one to fill in (host:port, or host:port:user:password); UQF_SOURCE_CRED_FXPROBE overrides it for one run. With neither, the worker runs on the fixture, and warns that it is
+  note: to go live, give fxprobe a row in sources.csv - `uqs config sources stub fxprobe` adds one to fill in (host:port, or host:port:user:password); UQF_SOURCE_CRED_FXPROBE overrides it for one run. With neither, a run is refused unless --fixture asks for the fixture (a dry run reads it freely)
   note: the window is half-open [from;to): >= on the lower bound, < on the upper
   note: optional: a quality check that fails a window on bad rows - write .qpipe.job.fxprobe_backfill.quality_check and declare it as the worker's `check`, as src/etl/workers/demo_deals_backfill.q does, or `uqs job remove fxprobe` and scaffold again with --check
   note: see it run: q scripts/examples/fxprobe_example.q - on the fixture, no stack

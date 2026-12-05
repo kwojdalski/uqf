@@ -243,8 +243,13 @@
         '"reference: ",string[who]," prices on the clock ",string[clock]," and reads the ",noun," on the same clock, but ",string[name]," is sorted by ",(", " sv string o)," - declare it sorted (sym, venue, ",string[clock],")"];
     o}
 
+/ How many days either side of a time's date a row may be stored (#3197). A partition is the plant's RECEIPT date and a window is cut on
+/ the source's clock, so a trade at 23:59:58 by the venue's clock received after midnight sits in the next date's partition: a window
+/ reads every registered partition within this many days of the dates it touches. Only the dates it touches must be registered.
+.qetl.reference.skew:1
+
 / The decayed volume that traded on each (sym, venue) in the window ending at each instant, over the trades' date partitions: each
-/ date a window touches is read as one partition (partition_volume) and the volumes add. A window whose dates are not ALL registered
+/ registered date within .qetl.reference.skew of a date the window touches is read as one partition (partition_volume) and the volumes add. A window whose dates are not ALL registered
 / is not priced - its volume is null, never the part of it that is held: a window cut by midnight must not look like a quiet venue.
 / @param who the variant, for the message
 / @param name the trades table's name
@@ -271,7 +276,7 @@
 .qetl.reference.day_volume:{[c;d]
     tb:(c`parts) d;
     if[not `size in cols tb; '"reference: the trades need a size column, and the partition of ",string[d]," has none"];
-    i:where (c`held) & ((c`first_day)<=d) & (c`last_day)>=d;
+    i:where (c`held) & ((c`first_day)<=d+.qetl.reference.skew) & (c`last_day)>=d-.qetl.reference.skew;
     if[0<count tb; .qetl.mapped.require_arranged[`trades;c`o;tb]];
     (i;.qetl.reference.partition_volume[tb;c`o;c`window;c`half_life;(c`sy) i;(c`venue) i;(c`at) i])}
 

@@ -304,7 +304,8 @@ deployment.
 A tree copied by hand with `scp` or `rsync` has no `current` link.
 `uqs target adopt` reports what driving it needs. `--apply` then moves the tree
 under `<dest>/releases/`, links `current` and saves the target. `prune` never
-removes an adopted release.
+removes an adopted release. When `current` already links to a release, that is
+the one adopted, and a `--release-dir` naming another is refused.
 
 ```bash
 uqs target adopt lvc --ssh svc@lvc.example --dest /srv/uqf                # a dry run (-n says so)
@@ -376,7 +377,9 @@ When the site keeps its own TorQ launcher apart from the core, add
 names the core, and then needs only `torq.q`. The launcher must be an absolute
 path to an executable file. `TORQDATAHOME` is set to the runtime data directory.
 Pass anything else the launcher reads as a repeatable
-`--launcher-env NAME=VALUE`, such as `--launcher-env KDBDB_ORG=uqf`. Nothing in
+`--launcher-env NAME=VALUE`, such as `--launcher-env KDBDB_ORG=uqf`. It may
+point `TORQDATAHOME` elsewhere, but not override another name `deploy.env` sets
+itself, such as `QHOME`, `UV_OFFLINE` or `UQF_LIVE_SOURCES_REQUIRED`. Nothing in
 the TorQ installation changes.
 
 ### Columns the site launcher reads

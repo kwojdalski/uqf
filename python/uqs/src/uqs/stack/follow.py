@@ -60,7 +60,8 @@ def follow(
                 continue
             identity = _identity(os.fstat(handle.fileno()))
             if first:
-                out.writelines(deque(handle, maxlen=lines))
+                whole, pending = _last_lines(handle, lines)
+                out.writelines(whole)
                 out.flush()
                 first = False
         chunk = handle.readline()
@@ -87,9 +88,45 @@ def follow(
             handle = None
             continue
         if current.st_size < handle.tell():
-            handle.seek(0)  # truncated in place
+            # Truncated in place: the half line the old content ended on is
+            # its own, never the start of the new content's first.
+            if pending:
+                out.write(pending + "\n")
+                out.flush()
+                pending = ""
+            handle.seek(0)
         time.sleep(poll)
     _drain(path, handle, pending, lines if first else None, out)
+
+
+def _last_lines(handle: TextIO, lines: int) -> tuple[list[str], str]:
+    """The last `lines` whole lines of what `handle` holds, and the half line
+    after them that the process is still writing: written now, it would
+    arrive in two pieces (STACK2-1, #3175)."""
+    kept = deque(handle, maxlen=lines + 1)
+    pending = kept.pop() if kept and not kept[-1].endswith("\n") else ""
+    if len(kept) > lines:
+        kept.popleft()
+    return list(kept), pending
+
+
+def tail_lines(path: Path, count: int, block: int = 1 << 16) -> list[str]:
+    """`path`'s last `count` lines, read back from its end a block at a time:
+    a log that has grown for weeks is never read whole to show its last few
+    (STACK-20, #3175). The one tail logs.py, attached_logs.py and
+    start_check.py read through."""
+    if count <= 0:
+        return []
+    with path.open("rb") as handle:
+        start = handle.seek(0, os.SEEK_END)
+        data = b""
+        # count+1 newlines: the bytes before the first may be part of a line
+        while start > 0 and data.count(b"\n") <= count:
+            step = min(block, start)
+            start -= step
+            handle.seek(start)
+            data = handle.read(step) + data
+    return data.decode(errors="replace").splitlines()[-count:]
 
 
 def _drain(path: Path, handle: TextIO | None, pending: str, lines: int | None, out: TextIO) -> None:
@@ -102,7 +139,8 @@ def _drain(path: Path, handle: TextIO | None, pending: str, lines: int | None, o
         except FileNotFoundError:
             return
         if lines is not None:
-            out.writelines(deque(handle, maxlen=lines))
+            whole, pending = _last_lines(handle, lines)
+            out.writelines(whole)
     rest = pending + handle.read()
     out.write(rest if not rest or rest.endswith("\n") else rest + "\n")
     out.flush()

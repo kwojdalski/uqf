@@ -1653,6 +1653,17 @@ def test_job_new_refuses_a_misplaced_option_it_was_never_told_about(monkeypatch)
     assert refused == ["--outputs does not apply to --kind normalizer"]
 
 
+@pytest.mark.parametrize(
+    "extra", [["--kind", "normalizer", "--outputs", "t"], ["--triggered-by", "d", "--poll"]]
+)
+def test_job_new_refuses_a_misplaced_option_as_a_usage_error_whatever_the_kind(extra):
+    """#3182: a misplaced option exited 1 on a kind, 2 on a reaction."""
+    from typer.testing import CliRunner
+
+    result = CliRunner().invoke(app, ["job", "new", "x", *extra, "--dry-run"])
+    assert result.exit_code == 2, result.output
+
+
 def test_status_presets_are_one_table():
     """#1893: `status --columns`'s presets - resolved, completed, refused and
     described - are summary_columns.SUMMARY_PRESETS, so the help says what each shows."""

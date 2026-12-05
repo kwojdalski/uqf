@@ -129,7 +129,7 @@ def test_a_job_with_a_dead_subscription_is_reported_failing_at_its_next_beat(tmp
             150,
             "a failed beat for the dead subscription",
         )
-        assert "not subscribed" in str(q("string .qetl.stream_health.of[`executions]`last_error"))
+        assert "not subscribed" in str(q(".qetl.stream_health.of[`executions]`last_error"))
         st.start("stp1")
         _until(lambda: q("all exec active from .sub.SUBSCRIPTIONS"), 90, "resubscription")
         # the outage is a gap in the job's uptime, which `uqs job gaps` reports

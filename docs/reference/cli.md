@@ -299,7 +299,7 @@ These rules hold for every document:
   `uqs query --export x.csv` writes the same values, with an empty cell only for
   a null.
 - A log line is one record, `{time, level, message}`, plus what the command
-  adds: `logs` adds `host`, `process`, `proctype` and `id`.
+  adds: `logs` adds `host`, `process`, `proctype` and `channel`.
 - Under `--json`, `deploy push`, `prune` and `rollback` print their dry-run note
   on stderr, after the document on stdout.
 

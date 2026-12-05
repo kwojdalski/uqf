@@ -462,6 +462,21 @@
 / @return a long, or null
 .qdev.cbench.parse_reads:{[counter;lines] $[`strace=counter; .qdev.cbench.parse_strace[lines]; .qdev.cbench.parse_dtruss[lines]]}
 
+/ The fastest of a setting's timed runs; null when every run failed. `min` of nulls alone is
+/ 0w, which the report would round to a huge time (#3192).
+/ @param ms float list, one per run, null where the run failed
+/ @return a float, or 0n
+/ @eg .qdev.cbench.fastest 3 2 0n  ->  2f
+.qdev.cbench.fastest:{[ms] $[all null ms; 0n; min ms]}
+
+/ Read syscalls a traced run made beyond an idle run's; null when either was not counted.
+/ `0|` alone turns an uncounted run into 0 reads, which reads as a measurement (#3192).
+/ @param traced long, the traced run's reads, null when the tracer gave no summary
+/ @param idle long, the idle run's reads, null when not counted
+/ @return a long, or 0Nj
+/ @eg .qdev.cbench.net_reads[120;20]  ->  100
+.qdev.cbench.net_reads:{[traced;idle] $[null[traced] or null idle; 0Nj; 0|traced-idle]}
+
 / The environment a child needs passed explicitly: the loader paths snappy, lz4 and zstd are
 / found on. macOS strips DYLD_* from anything /bin/sh starts, so they are re-set on the line.
 / @param vars dict name -> value, empty values skipped

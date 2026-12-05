@@ -387,6 +387,19 @@ def test_a_fresh_scaffold_leaves_nothing_naming_it(tree):
     assert plan_removal(tree, "pulse").references == []
 
 
+@pytest.mark.parametrize(
+    "rel",
+    ["output/uqs/logs/pulse1.log.txt", "python/uqs/src/uqs/generated/q_producers.py"],
+)
+def test_run_output_and_a_regenerated_file_are_not_references(tree, rel):
+    # UQSREST-8: the stack's gitignored output/ was searched; UQS3-1: so was
+    # q_producers.py, which regeneration rewrites - either made --strict refuse.
+    write.apply_plan(jobs.streaming_job("pulse", [], "pulse", "px:float"), tree)
+    (tree / rel).parent.mkdir(parents=True, exist_ok=True)
+    (tree / rel).write_text('"pulse": ("pulse",),\n')
+    assert plan_removal(tree, "pulse").references == []
+
+
 def test_an_example_and_a_docs_page_naming_it_are_listed(tree):
     """The acceptance case: hdb_transfer has an example script and a docs page,
     which --even-if-edited would otherwise have left stale."""
@@ -505,6 +518,48 @@ def test_a_feed_with_a_list_column_round_trips_with_its_nested_declaration(tree)
     after = _snapshot(tree)
     changed = sorted(str(p) for p in set(before) | set(after) if before.get(p) != after.get(p))
     assert not changed, f"not restored: {changed}"
+
+
+def test_a_copied_sort_rule_goes_with_its_table_and_the_plant_still_loads(tree, q_binary):
+    # UQSREST-3: a --schema-from scaffold writes a `.qetl.plant.sorting` line;
+    # removal dropped the definition but kept that line, and plant_tables.q
+    # then refused to load: "plant: no table sortbook".
+    import subprocess
+
+    from uqs.scaffold.columns import Shape
+
+    shape = Shape(
+        (("time", "`timestamp$()"), ("sym", "`g#`symbol$()"), ("px", "`float$()")),
+        (),
+        (("sym", "p"), ("time", "")),
+    )
+    before = _snapshot(tree)
+    write.apply_plan(
+        jobs.streaming_job(
+            "sortbook",
+            [],
+            "sortbook",
+            shape,
+            unprofiled="a demo feed, started by hand",
+            known_profiles=("crypto",),
+        ),
+        tree,
+    )
+    assert ".qetl.plant.sorting[`sortbook;" in (tree / TABLES_FILE).read_text()
+    _remove(tree, "sortbook")
+    assert ".qetl.plant.sorting[`sortbook;" not in (tree / TABLES_FILE).read_text()
+    after = _snapshot(tree)
+    changed = sorted(str(p) for p in set(before) | set(after) if before.get(p) != after.get(p))
+    assert not changed, f"not restored: {changed}"
+    q, env = q_binary
+    boot = tree / "load_plant.q"
+    boot.write_text(
+        '\\l src/etl/plant_registry.q\n\\l src/etl/plant_tables.q\n-1 "loaded";\nexit 0\n'
+    )
+    run = subprocess.run(
+        [q, str(boot), "-q"], cwd=tree, env=env, capture_output=True, text=True, timeout=60
+    )
+    assert run.stdout.strip() == "loaded", run.stdout + run.stderr
 
 
 def _literal(text: str, name: str):

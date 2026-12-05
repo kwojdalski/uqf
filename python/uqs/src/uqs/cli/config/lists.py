@@ -95,13 +95,16 @@ def _print(kind, base_port, export, sort, reverse, interactive, as_json, rows=No
         _export(shown, export)  # first: a failed export is then the only document
         emit({JSON_KEY.get(kind, kind): records(items)})
         return
+    if not items:  # a table with no columns prints a blank line, which says nothing
+        console.print(f"no {kind}", markup=False)
+        _export(shown, export)
+        return
     table = Table(title=f"{kind} ({len(items)})")
-    if items:
-        for col in items[0]:
-            table.add_column(col)
-        for item in shown:
-            # a cell is text, never markup: Rich read `vol_measure [book]` as a tag
-            table.add_row(*(escape(v) for v in item.values()))
+    for col in items[0]:
+        table.add_column(col)
+    for item in shown:
+        # a cell is text, never markup: Rich read `vol_measure [book]` as a tag
+        table.add_row(*(escape(v) for v in item.values()))
     _show(table, interactive)
     _export(shown, export)
 

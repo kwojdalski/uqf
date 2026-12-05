@@ -175,8 +175,8 @@ Specialist agents (hand work to them where they are the specialist):
 - **D1** `scripts/generate/derive.py TARGET [--check]`: `operational-docs`
   (processes.md, `pipeline_dag.q`, `load_plan.q`, `process_ports.csv`, the
   profile table), `contract-surface`, `q-facts`, `plant-schema`,
-  `compression-config` (these four need KDB-X), `table-properties`,
-  `housekeeping-config`, `environment-tables`, `diagrams`.
+  `compression-config` (these four need a q, KDB-X or PeachQ), `sort-config`,
+  `table-properties`, `housekeeping-config`, `environment-tables`, `diagrams`.
 - **D2** `process.csv`, `database.q` and the TorQ config CSVs under `$TORQDATA`
   are generated at bootstrap; overrides go through `uqs config set`, never an
   edit (`uqf-on-torq.md`).

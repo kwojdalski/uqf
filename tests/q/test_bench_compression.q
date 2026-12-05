@@ -223,6 +223,14 @@ system "l scripts/bench/compression_lib.q";
     .qunit.assertEquals[.qdev.cbench.parse_reads[`dtruss;s];53j;"the summary, not the trace above it"];
     .qunit.assertEquals[.qdev.cbench.parse_dtruss enlist "dtrace: failed to initialize dtrace: DTrace requires additional privileges";0Nj;"no summary"]}
 
+.qt.qdev.cbench.test_a_failed_measurement_stays_null:{[t]
+    .qunit.assertEquals[.qdev.cbench.fastest 3 2 0n;2f;"the fastest run that finished"];
+    .qunit.assertTrue[null .qdev.cbench.fastest 0n 0n;"every run failed: no time, not 0w"];
+    .qunit.assertEquals[.qdev.cbench.net_reads[120;20];100;"less the idle run"];
+    .qunit.assertEquals[.qdev.cbench.net_reads[10;20];0;"never below zero"];
+    .qunit.assertTrue[null .qdev.cbench.net_reads[0Nj;0Nj];"uncounted: no reads, not 0"];
+    .qunit.assertTrue[null .qdev.cbench.net_reads[50;0Nj];"no idle run to subtract"]}
+
 .qt.qdev.cbench.test_the_command_puts_the_environment_before_the_tracer:{[t]
     .qunit.assertEquals[.qdev.cbench.command["A='1' ";`none;"/o";"q x.q"];"A='1' q x.q";"untraced"];
     .qunit.assertEquals[.qdev.cbench.command["A='1' ";`strace;"/o";"q x.q"];"A='1' strace -f -c -e trace=read,pread64,readv,preadv,preadv2 -o '/o' q x.q";"strace writes its summary to the file"];

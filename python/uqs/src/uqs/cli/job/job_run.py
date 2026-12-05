@@ -24,8 +24,7 @@ from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, dry_run_note
 from uqs.cli.common.shared import JOB_OPERATIONS_PANEL, BasePortOpt, _die, _paths, console, job_app
 from uqs.cli.fleet import launch_options
-from uqs.cli.fleet.launch_options import OnceOpt, OnceTimeoutOpt, TraceOpt
-from uqs.cli.fleet.lifecycle import DryRunOpt
+from uqs.cli.fleet.launch_options import OnceOpt, OnceTimeoutOpt
 from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import once as stack_once
 from uqs.stack import runtime, start_lines
@@ -34,6 +33,20 @@ JsonOpt = json_opt(
     '{"once", "process", "job", "outcome", "exit_code", ...}',
     "With --dry-run, the start line",
 )
+
+# This command's own help for flags `uqs start` also takes: its help names --follow, --level
+# and a restart, none of which `job run` has (#3182). --once is shared: it means one thing.
+TraceOpt = Annotated[
+    bool,
+    typer.Option(
+        "--trace",
+        help="Log at TRACE inside the process this starts, from before its first source "
+        "request: every query the source is sent, and the rows and time it took",
+    ),
+]
+DryRunOpt = Annotated[
+    bool, typer.Option("--dry-run", "-n", help="Show the start line, -once and all; run nothing")
+]
 
 #: What each outcome is called and coloured in a person's output.
 _STYLE = {"done": "green", "no_work": "yellow", "failed": "red", "stopped": "red"}

@@ -331,7 +331,7 @@
     e:.qt.qetl.job.stream.endofday.errors[.qt.support.captured_log[0b] {[tr;unused] .qetl.job.stream.start[`eod_shape;tr]}[tr]];
     h:.qetl.stream_health.of`eod_shape;
     .qunit.assertEquals[h`failed;before+1;"the snapshot that could not be restored is counted, so the job reads failing"];
-    .qunit.assertTrue[(string h`last_error) like "*lacks avg_px*";"naming the column the snapshot lacks"];
+    .qunit.assertTrue[(h`last_error) like "*lacks avg_px*";"naming the column the snapshot lacks"];
     .qunit.assertTrue[any e[;2] like "*snapshot was replayed but could not be restored*";"and the restart says the carried state is missing"]};
 
 .qt.qetl.job.stream.endofday.test_a_snapshot_after_the_cap_is_logged_as_an_error:{[t]

@@ -581,6 +581,18 @@ def test_dry_runs_of_add_and_remove_check_and_write_nothing(server):
     assert declared.read_text() == before
 
 
+def test_a_label_that_is_not_text_is_listed_as_the_file_spells_it(server):
+    """#3182: `labels = { live = true }` was listed as Python's "True"."""
+    declared = Path(os.environ[targets.DECLARATION_ENV])
+    declared.write_text(
+        declared.read_text() + '\n[targets.prod]\nssh = "p"\ndest = "/srv/p"\n'
+        "labels = { live = true, tier = 2, cost = 1.5 }\n"
+    )
+    result = CliRunner().invoke(app, ["target", "list", "--json"])
+    rows = {r["target"]: r for r in json.loads(result.output)["targets"]}
+    assert rows["prod"]["labels"] == {"live": "true", "tier": "2", "cost": "1.5"}
+
+
 def test_list_targets_refuses_labels_that_are_not_a_table(server, log_text):
     """#2026: `labels = "prod"` was accepted, then the listing crashed with
     AttributeError. It is refused now, naming the file and its line."""

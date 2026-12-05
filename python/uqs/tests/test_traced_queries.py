@@ -25,6 +25,11 @@ POLL = (
         ("h@({[c] c};cursor)", True),
         ('h"select from t"', True),
         ('h["select from t"]', True),
+        ("(neg h)({[c] c};cursor)", True),
+        ('neg[h] "select from t"', True),
+        (".[h;({[c] c};cursor)]", True),
+        ("h . ({[c] c};cursor)", True),
+        ("@[h;({[c] c};cursor)]", True),
         (".qetl.source.ipc_call[h;{[c] select from t where time>c};enlist cursor]", False),
         ("h({[c] c};cursor)  / untraced: the source logs its own queries", False),
     ],
@@ -49,6 +54,16 @@ def test_a_backfill_source_is_checked_too():
     assert untraced_lines(source) == [(1, "query:{[h;a;b] h({[x;y] x};a;b)}")]
     traced = source.replace("h({[x;y] x};a;b)", ".qetl.source.ipc[h;{[x;y] x};a;b]")
     assert untraced_lines(traced) == []
+
+
+def test_a_handle_under_another_name_is_checked_too():
+    """UQSREST-5: only a handle called `h` was matched."""
+    source = (
+        "query:{[conn;a;b] conn({[x;y] x};a;b)}\n.qetl.source.define[`s;`query!enlist query];\n"
+    )
+    assert untraced_lines(source) == [(1, "query:{[conn;a;b] conn({[x;y] x};a;b)}")]
+    opened = POLL.format(name="fetch", body='up:hopen 5000; up"select from t"')
+    assert len(untraced_lines(opened)) == 1
 
 
 def test_the_line_is_named():
