@@ -50,8 +50,8 @@ starts its process verbose), `--runtime NAME` (or `UQS_RUNTIME`),
   | `activity`                                      | the frontend's activity history: `list`, `export`                                                                                                                                                                                                                                                               |
   | `process list`, `profile list`, `override list` | what the stack declares; the named start sets; every bypassable check                                                                                                                                                                                                                                           |
 
-`uqs override list` names every guardrail a command can bypass (19 today:
-`q-version-check`, `profile-budget-check`, `eod-fence`, `even-if-edited`,
+`uqs override list` names every guardrail a command can bypass
+(`q-version-check`, `profile-budget-check`, `eod-fence`, `even-if-edited`,
 deploy's `accept-*`/`allow-*`, attachment findings, ...).
 
 ## 3. The conventions (`docs/reference/cli.md`)
@@ -125,7 +125,8 @@ deploy's `accept-*`/`allow-*`, attachment findings, ...).
    command runs for real and prints exactly one document);
    `test_dry_run_tree.py` `CASES` (every `--dry-run` runs in a copied repo and
    must touch no file); `test_cli_conventions.py` `PROMPTING_MODULES` /
-   `JSON_WITHOUT_YES` where they apply; an MCP tool if it should be exposed.
+   `JSON_WITHOUT_YES` where they apply; an `EXCLUDED` entry in `mcp.py`, with
+   its reason, if it must not be an MCP tool.
 7. Update `docs/reference/cli.md` only for a convention change, and the guide
    that describes the task (via the `docs-maintainer` agent for an existing
    page). Never copy `--help` into a doc.
@@ -139,14 +140,15 @@ the PR that adds the command.
 ## 5. MCP - `uqs-mcp`
 
 `uv run uqs-mcp` starts a FastMCP stdio server (`python/uqs/src/uqs/mcp.py`,
-`mcp_server.py`). Each tool mirrors one CLI command (`@tool("config show")` ->
-`uqs_config_show`) and fails at import if the CLI lacks it. Tools include
-`uqs_start`, `uqs_stop`, `uqs_restart`, `uqs_status`, `uqs_clean` (dry unless
-`confirm=true`), `uqs_query`, `uqs_config_show`, `uqs_config_set`, one list tool
-per noun, `uqs_logs`, `uqs_connector_start|stop|status`. Every failure is
-`{"ok": false, "error"}`. Retired tool and parameter names are refused, not
-aliased. The CLI, MCP and the frontend's `/control` share
-`stack/start_policy.py`'s refusals.
+`mcp_server.py`). The tools are derived, not written: every visible CLI leaf is
+one tool named after it (`uqs job backfill` -> `uqs_job_backfill`), with that
+command's parameters, run with `--json` where it has one. Nothing to register
+for a new command; `test_mcp_vocabulary.py` holds every leaf to "mirrored, or
+excluded with its reason" (`EXCLUDED`, `TERMINAL_ONLY`, `REQUIRED` in `mcp.py`).
+A command that asks first, or changes a server (`PREVIEW_FIRST`), is a preview
+unless `confirm=true`. Every failure is `{"ok": false, "error"}`. Retired tool
+and parameter names are refused, not aliased. The CLI, MCP and the frontend's
+`/control` share `stack/start_policy.py`'s refusals.
 
 ## 6. Where the code lives
 

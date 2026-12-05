@@ -141,5 +141,5 @@ is the same job with `.qpipe.transform.order_latency.width` set to `1D`, rebuilt
 from the HDB.
 
 ```
-uqs query "select from order_latency where metric=`submit_to_ack"
+uqs query 'select from order_latency where metric=`submit_to_ack'
 ```

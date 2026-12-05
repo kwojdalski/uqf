@@ -105,9 +105,9 @@ publish is fetched again.
 
 - A **wrong credential** is reported by name. The error names the `sources.csv`
   file and row, or the `UQF_SOURCE_CRED_<SOURCE>` variable, that configured it.
-  A source with neither runs on its fixture, with a WARNING saying so.
-  `uqs config sources` shows which file the stack reads and what each row still
-  lacks.
+  A backfill whose source has neither is refused unless `--fixture` asks for its
+  fixture; it then runs on it, with a WARNING saying so. `uqs config sources`
+  shows which file the stack reads and what each row still lacks.
 - A **lock left by a killed run** is broken by the next run when its pid is gone
   on the same host. A lock held by a live process, or by another host, is
   refused with the holder's name.

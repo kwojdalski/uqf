@@ -116,8 +116,8 @@ because torq.sh's awk breaks on `\r`, under the flock on
    `metrics` proctype);
 4. `process_overrides.csv` last, field by field.
 
-`process_ports.csv` holds only uqf's own processes (52 rows); the vendored ports
-are the starter pack's. It is an append-only lock written by
+`process_ports.csv` holds only uqf's own processes; the vendored ports are the
+starter pack's. It is an append-only lock written by
 `derive.py operational-docs`: never renumber a row.
 
 `process.csv` and `database.q` are rewritten whenever a command bootstraps -
@@ -126,7 +126,7 @@ start, restart, debug, `exec`, `job backfill`, `data replay`, `data seed`.
 
 ### Process overrides
 
-`uqs config set PROC FIELD VALUE` writes `python/uqs/process_overrides.csv`
+`uqs config set PROC FIELD=VALUE...` writes `python/uqs/process_overrides.csv`
 (gitignored, `procname,field,value`, one file shared by every runtime);
 `uqs config unset`, `config show`, `config list`, `config field list` read and
 undo it. Unknown fields and unsafe values are refused. A bundle's own overrides
@@ -280,8 +280,8 @@ Each is encoded in a comment at the cited line; `uqf-q-traps.md` has the nine
   the tickerplant logs "Bad message received, error: length" at **INFO** and
   drops it. When a table stays empty with no client error, grep stp1's out log.
 - `.[f;();h]` fires `h` even when a niladic `f` succeeds; use `@[f;::;h]`
-  (`torq_pipeline.q:35-46`). `.[f;enlist ::;h]` throws an uncatchable `'type`
-  (`src/etl/core/log.q:347-350`).
+  (`torq_pipeline.q`). `.[f;enlist ::;h]` throws an uncatchable `'type`
+  (`src/etl/core/log.q`).
 - A timer function that throws is deactivated by `.timer` - always trap it
   (`.qtorq.safe_timer`).
 - torq.sh exits 0 on an unknown process name, so `uqs` validates names first

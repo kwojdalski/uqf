@@ -103,7 +103,7 @@ HDB, spread evenly over the day. It keeps column order, types and attributes.
 uqs data sample --hdb /prod/hdb --into-hdb /tmp/hdb-rehearsal --date 2026-11-19 \
   --table quote --table trade --rows 1000                               # the plan; writes nothing
 uqs data sample ... --apply --quiesced                                  # after asking
-uqs data alter quote --hdb /tmp/hdb-rehearsal --rename bid=bid_px --apply   # the rehearsal
+uqs data alter quote --hdb /tmp/hdb-rehearsal --rename bid:bid_px --apply   # the rehearsal
 ```
 
 Symbols are decoded against the source's `sym` file and enumerated into the
