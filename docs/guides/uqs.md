@@ -208,8 +208,9 @@ already declares and any `test_*.q` are skipped, with the reason.
 `--link` keeps the sidecar the source of truth, so moving or deleting it breaks
 the tree; use it on a development checkout only. To ship jobs to a server, see
 [sidecar bundles](sidecar-bundles.md). A source that queries its handle directly
-(`h"select ..."`) is refused, because `--trace` could not show the query: send
-it through `.qetl.source.ipc_call`, `.qetl.source.ipc`, `.qetl.source.local` or
+(`h"select ..."`, under any name it holds the handle by) is refused, a bundle's
+as well as a loose folder's, because `--trace` could not show the query: send it
+through `.qetl.source.ipc_call`, `.qetl.source.ipc`, `.qetl.source.local` or
 `.qetl.io.odbc.run_sql`, or end the line with `/ untraced: <why>`.
 
 Installing regenerates the derived files. Then check the job runs:
@@ -308,8 +309,13 @@ schedule line looks like:
   change with `uqs cron`, or delete the block with `crontab -e` and install
   again.
 - `status` reports a line no entry owns (unknown), one whose entry changed since
-  install (stale), an entry missing from the block, and any `uqs cron run` line
-  outside the block (an orphan, which uqs never changes).
+  install or whose fields no longer suit the host's zone (stale), an entry
+  missing from the block, and any `uqs cron run` line outside the block (an
+  orphan, which uqs never changes).
+- Each line names its schedules file. `install` replaces only its own file's
+  lines, so checkouts with different schedules files share one crontab.
+- An entry is one line: `add` refuses a line break or other control character in
+  its command, and the line quotes the uqs path and escapes `%`.
 
 Every entry has an explicit zone. cron runs lines in the host's zone, and not
 every cron reads `CRON_TZ` (macOS's does not). In the host's zone the line is
@@ -317,7 +323,10 @@ written as given. In any other zone the line fires every hour at the entry's
 minute, or every minute for a zone a fraction of an hour away, and
 `uqs cron run` checks the five fields in the entry's zone. A firing that is not
 due exits 0 before `.env` or the command line loads, and records nothing, so a
-daylight-saving change needs no crontab rewrite.
+daylight-saving change needs no crontab rewrite. Only the crontab's firing is
+checked, which it marks with `UQS_CRON_ENTRY`. A `uqs cron run ENTRY` you type
+yourself runs the entry now. If the host's zone changes, `status` reports the
+line as stale until you run `install` again.
 
 Retries, alerting and dependencies between entries are left to an orchestrator.
 

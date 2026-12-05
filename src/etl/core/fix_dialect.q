@@ -44,7 +44,7 @@
 / @param name the dialect's name, a symbol; also the `format` a topic names
 / @param decl dict of tags (column -> tag), parent_tag, msg_type, required, exec_types, statuses and sides
 / @return the name
-/ @throws error naming a missing or unknown key, a tag that is not a positive long, or a required column with no tag
+/ @throws error naming a missing or unknown key, a tag that is not a positive long, two columns on one tag, or a required column with no tag
 / @eg .qetl.fix.dialect.define[`fix;.qetl.fix.dialect.get `fix]
 .qetl.fix.dialect.define:{[name;decl]
     who:"define: FIX dialect ",string name;
@@ -58,6 +58,11 @@
     d:decl;
     d[`tags]:(decl`tags),(enlist `parent_id)!enlist decl`parent_tag;
     if[0>=min value d`tags; 'who,"'s tags must be positive"];
+    / Two columns on one tag would read the same text into both (#3195): a parent_tag
+    / of 11 made parent_id a copy of cl_ord_id, with nothing refused.
+    g:group d`tags;
+    if[count shared:where 1<count each g;
+        'who," maps ",(", " sv string g first shared)," to tag ",(string first shared)," - each column needs its own tag"];
     if[count lost:(decl`required) except key d`tags; 'who," requires ",(", " sv string lost),", which have no tag"];
     .qetl.fix.dialects[name]:enlist d;
     .qetl.kafka.decoders[name]:.qetl.fix.decode[name];
@@ -86,13 +91,29 @@
 / @param raw the text
 / @return a timestamp
 / @throws bad_value when it is not a UTCTimestamp
+/ An hour of 24 or more is refused (#3195): "N"$"25:00:00" is a day and an hour,
+/ which rolled the row into the next day with nothing refused.
 / @eg .qetl.fix.timestamp[60;"20261001-10:00:00.123"]  ->  2026.10.01D10:00:00.123000000
 .qetl.fix.timestamp:{[tag;raw]
     ok:(count[raw] in 17 21 24 27) and ("-"=raw 8) and all (8#raw) in "0123456789";
     d:$[ok; "D"$8#raw; 0Nd];
     t:$[ok; "N"$9_raw; 0Nn];
-    if[(null d) or null t; .qetl.fix.bad_value[tag;raw;"is not a UTCTimestamp (YYYYMMDD-HH:MM:SS[.fff])"]];
+    if[(null d) or (null t) or not t within 0D,0D23:59:59.999999999;
+        .qetl.fix.bad_value[tag;raw;"is not a UTCTimestamp (YYYYMMDD-HH:MM:SS[.fff])"]];
     (`timestamp$d)+t}
+
+/ Is this text a FIX Int (an optional "-", then digits) or, with a point allowed,
+/ a FIX Float? "J"$ and "F"$ read "--5" as 5, "+-3" as -3 and "0x10" as 16 (#3195);
+/ FIX has no "+", no exponent and no hex, so none of them is a number on the wire.
+/ @param point 1b to allow one decimal point (a Float), 0b for an Int
+/ @param raw the text
+/ @return 1b when it is one
+/ @eg .qetl.fix.is_number[1b;] each ("-1.5";"--5";"0x10";"5.")  ->  1001b
+/ @private
+.qetl.fix.is_number:{[point;raw]
+    s:$["-"=first raw; 1_raw; raw];
+    digits:s except ".";
+    (0<count digits) and (all digits in .Q.n) and $[point; 1>=sum s="."; not "." in s]}
 
 / Private: one column's cell, from its tag's text.
 / @private
@@ -105,8 +126,8 @@
     if[t="C"; :raw];
     if[t="s"; :`$raw];
     if[t="p"; :.qetl.fix.timestamp[tag;raw]];
-    if[t="j"; v:"J"$raw; if[null v; .qetl.fix.bad_value[tag;raw;"is not a whole number"]]; :v];
-    if[t="f"; v:"F"$raw; if[(null v) or 0w=abs v; .qetl.fix.bad_value[tag;raw;"is not a finite number"]]; :v];
+    if[t="j"; v:$[.qetl.fix.is_number[0b;raw]; "J"$raw; 0Nj]; if[(null v) or 0W=abs v; .qetl.fix.bad_value[tag;raw;"is not a whole number"]]; :v];
+    if[t="f"; v:$[.qetl.fix.is_number[1b;raw]; "F"$raw; 0n]; if[(null v) or 0w=abs v; .qetl.fix.bad_value[tag;raw;"is not a finite number"]]; :v];
     '"fix: column ",string[col]," has the type ",(string t)," which a FIX field cannot be read as"}
 
 / The text of a tag in a parsed message, empty when absent.
@@ -169,11 +190,13 @@
 / @private
 .qetl.fix.empty:{[v] $[10h=type v; 0=count v; null v]}
 
-/ Private: the text of one cell, the inverse of .qetl.fix.value.
+/ Private: the text of one cell, the inverse of .qetl.fix.value. A value the
+/ column's map does not hold is refused (#3195): it was written as an empty tag.
 / @private
 .qetl.fix.render:{[spec;col;v]
     if[col in key .qetl.fix.dialect.mapped;
         m:spec .qetl.fix.dialect.mapped col;
+        if[not v in value m; '"fix: ",string[col]," ",(.Q.s1 v)," is not one of ",", " sv .Q.s1 each distinct value m];
         :string first key[m] where value[m]=v];
     if[-12h=type v; :(ssr[string `date$v;".";""]),"-",string `time$v];
     if[-9h=type v; :.qetl.fix.number v];

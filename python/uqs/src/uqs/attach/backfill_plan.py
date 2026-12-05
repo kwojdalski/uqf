@@ -69,16 +69,19 @@ def evaluate(
     flags = stack_backfill.backfill_flags(
         worker, version, range_from, range_to, on_conflict=on_conflict, mode="plan"
     )
-    result = subprocess.run(
-        [str(q), str(paths.repo_root / PLAN_SCRIPT), *flags, "-q"],
-        cwd=paths.repo_root,
-        env={**os.environ, "UQF_STATUS_DIR": str(dest.state_dir)},
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        timeout=120,
-        check=False,
-    )
+    try:
+        result = subprocess.run(
+            [str(q), str(paths.repo_root / PLAN_SCRIPT), *flags, "-q"],
+            cwd=paths.repo_root,
+            env={**os.environ, "UQF_STATUS_DIR": str(dest.state_dir)},
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise UqsError(f"the plan could not be evaluated: q ran past {exc.timeout:g}s") from None
     lines = [line for line in result.stdout.splitlines() if line.startswith("{")]
     if not lines:
         raise UqsError(

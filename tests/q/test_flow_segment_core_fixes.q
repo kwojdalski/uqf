@@ -344,6 +344,20 @@
     curve:@[d;`label;:;`curve_shape];
     .qunit.assertEquals[.qetl.segment.define[`cf_curve;curve];`cf_curve;"a label that takes whatever count the model makes"]};
 
+/ kmeans's k is a set of candidates: every spelling of one set is one config_id, so a model stored under one is found under any (#3197).
+/ A value below ~1e-297 kept its 12 significant digits instead of rounding to zero: the scale passed the largest float (#3197).
+.qt.qetl.segment.core_fixes.test_round_sig_keeps_a_tiny_value:{[t]
+    x:1e-300 -2.5e-299 1.234567890123e-290 1e-200;
+    .qunit.assertTrue[all 1e-11>abs 1-(.qetl.segment.round_sig x)%x;"each within 12 significant digits of itself, none zero"];
+    .qunit.assertEquals[.qetl.segment.round_sig 1.2345678901234 0n 0 -0w;1.23456789012 0n 0 -0w;"an ordinary value as before"]};
+
+.qt.qetl.segment.core_fixes.test_one_set_of_kmeans_candidates_is_one_config_id:{[t]
+    d:`entity`features`window`model`label`input!(`trade;`markout_curve`size;`single;`kmeans;`curve_shape;`crypto_markout);
+    id:{[d;k] .qetl.segment.define[`cf_kspell;@[d;`model;:;`name`params!(`kmeans;enlist[`k]!enlist k)]]; .qetl.segment.config_id`cf_kspell}[d];
+    .qunit.assertEquals[count distinct id each (3;enlist 3);1;"3 and a list of the one candidate 3"];
+    .qunit.assertEquals[count distinct id each (3 5;5 3;3 3 5);1;"3 5, 5 3 and 3 3 5"];
+    .qunit.assertEquals[id 3;.qetl.segment.config_id .qetl.segment.define[`cf_kdefault;d];"the default k keeps its id"]};
+
 .qt.qetl.segment.core_fixes.test_features_given_as_one_name_are_a_list_of_one:{[t]
     d:`entity`window`model`label`input!(`trade;`single;`name`params!(`tiers;`column`edges!(`size_log;enlist 0f));`name`params!(`named;enlist[`names]!enlist `s`l);`x);
     .qetl.segment.define[`cf_atom;d,enlist[`features]!enlist `size];
