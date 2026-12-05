@@ -31,6 +31,7 @@ from uqs.paths import (
     STREAM_DIR,
     TABLES_FILE,
     TEST_DIR,
+    TRANSFORM_DIR,
     UqsError,
 )
 from uqs.scaffold import poll as poll_steps
@@ -269,13 +270,13 @@ def streaming_job(
         written = ("fetch", "normalize") if fields else ("fetch", "normalize", "next_cursor")
         handlers = [(h, "") for h in written]
         scaffolded = ""
-    after_ns = ""
+    own_file = ""
     if transform is not None:
         check_streaming(name, transform, subscribe_to, pubs, poll=poll, period=period)
         in_cols, out_cols = _transform_shapes(subscribe_to[0], pubs[0], columns, definitions)
         if transform == "passthrough":
             check_passthrough_shapes(subscribe_to[0], pubs[0], in_cols, out_cols)
-        stubs, after_ns, xf = streaming_transform(
+        stubs, own_file, xf = streaming_transform(
             name, transform, subscribe_to[0], pubs[0], in_cols
         )
         # Declared, so a twin refilling the table applies the same rows (#1571).
@@ -303,7 +304,7 @@ publish:.qetl.job.stream.unwired `{name};
 {scaffolded}{stubs}
 
 \\d .
-{after_ns}
+
 / The process registry is read from this declaration: `procname` is the
 / process that runs it, and `start_with_all` whether `uqs start all` starts it
 / (absent: on demand, until the connection budget has room).
@@ -314,6 +315,8 @@ publish:.qetl.job.stream.unwired `{name};
     "SCAFFOLDED: say why this exists, and why it does or does not start with the stack")];
 """
     actions.append(FileAction(STREAM_DIR / f"{name}.q", body))
+    if own_file:
+        actions.append(FileAction(TRANSFORM_DIR / f"{name}.q", own_file))
 
     # --schema shapes ONE new table. A table that already exists is published
     # onto as it is; two new ones would need two column specs this option
@@ -365,7 +368,7 @@ publish:.qetl.job.stream.unwired `{name};
         )
     elif transform == "derive":
         notes.append(
-            f"write .qpipe.job.{name}.derive and the expected rows of {xf}'s example - "
+            f"write .qpipe.transform.{name}.derive and the expected rows of {xf}'s example - "
             "the generated tests fail until both are"
         )
     else:

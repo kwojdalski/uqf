@@ -29,6 +29,7 @@ ETL_DIR = Path("src/etl")
 STREAM_DIR = ETL_DIR / "streaming"
 SOURCE_DIR = ETL_DIR / "sources"
 WORKER_DIR = ETL_DIR / "workers"
+TRANSFORM_DIR = ETL_DIR / "transforms"
 #: Reactions: handlers a bounded worker's published window fires. Not jobs
 #: with a process of their own - they run inside whichever process publishes.
 REACTION_DIR = ETL_DIR / "reactions"
@@ -189,7 +190,10 @@ class UqsPaths:
 
     @property
     def crypto_recorder_pid_path(self) -> Path:
-        return self.orchestrator_dir / "crypto_recorder.pid"
+        """Under the runtime's data, beside its log: a pid file in the
+        checkout was every runtime's, so starting one runtime's connector
+        refused while another's ran, and stop took the wrong one (#3204)."""
+        return self.torqdata / "crypto_recorder.pid"
 
     @property
     def crypto_recorder_config_path(self) -> Path:
@@ -202,7 +206,7 @@ class UqsPaths:
 
     @property
     def crypto_fills_recorder_pid_path(self) -> Path:
-        return self.orchestrator_dir / "crypto_fills_recorder.pid"
+        return self.torqdata / "crypto_fills_recorder.pid"
 
     @property
     def kafka_feed_pid_path(self) -> Path:
@@ -210,9 +214,9 @@ class UqsPaths:
 
         Beside the crypto recorders', and for the same reason: an external
         publisher this repository starts, which torq.sh knows nothing about
-        and so cannot stop.
+        and so cannot stop. Per runtime, as they are.
         """
-        return self.orchestrator_dir / "kafka_feed.pid"
+        return self.torqdata / "kafka_feed.pid"
 
 
 #: Directories that together identify this repository's root and nothing else.

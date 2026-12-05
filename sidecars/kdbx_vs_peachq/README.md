@@ -14,7 +14,7 @@ Never install the bundle into a development checkout (see CLAUDE.md). Test it in
 a throwaway copy, and install it only into an instance or a runtime:
 
 ```bash
-uv run python scripts/dev/bundle_suite.py kdbx_vs_peachq
+uv run python scripts/dev/bundle_suite.py sidecars/kdbx_vs_peachq
 ```
 
 In an instance with the bundle installed, the credential is the default size in

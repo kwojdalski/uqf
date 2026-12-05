@@ -34,6 +34,7 @@ from uqs.paths import (
     STACK_TABLES_TEST,
     TABLES_FILE,
     TEST_DIR,
+    TRANSFORM_DIR,
     WORKER_DIR,
     UqsError,
 )
@@ -201,6 +202,17 @@ def generated_test(job: str, fields: dict[str, str], exact: dict[Path, str]) -> 
         )
 
 
+def transform_file(repo_root: Path, job: str, fields: dict[str, str]) -> list[Path]:
+    """The transform file a `--transform` scaffold of `job` wrote beside it
+    (#3204): src/etl/transforms/<job>.q, registering the `<job>_<mode>` the
+    job declares. Any other file there is someone else's."""
+    path = TRANSFORM_DIR / f"{job}.q"
+    xf = symbols(fields.get("transform", ""))[:1]
+    if not any(xf == (f"{job}_{m}",) for m in MODES) or not (repo_root / path).is_file():
+        return []
+    return [path] if f"[`{xf[0]};" in (repo_root / path).read_text() else []
+
+
 def _workers(repo_root: Path, job_file: Path) -> list[tuple[Path, str, dict[str, str]]]:
     """(file, worker, fields) for every bounded worker but `job_file`'s."""
     return [
@@ -292,15 +304,17 @@ def orphaned_inputs(
     decided: list[str],
     gone: set[Path],
     living: set[str],
+    source_reads: tuple[str, ...] = (),
 ) -> list[str]:
     """The tables the job in `job_file` (source `text`) only reads that go with
     it: none of `decided` (its outputs, already ruled on), nothing outside
     `gone` names them, and their definition is a scaffold of a job no longer
     in the tree. #2842's rule for the last writer, applied to the last reader:
     the producer went first, while this one still read the table, and nobody
-    else is left to take it (#2924)."""
+    else is left to take it (#2924). A bounded worker reads `source_reads`,
+    the table of the source it takes with it (#3204)."""
     declared = read_file_text(text, repo_root / job_file)
-    reads = declared[0].subscribe_to if declared else ()
+    reads = (declared[0].subscribe_to if declared else ()) + source_reads
     return [
         t
         for t in reads

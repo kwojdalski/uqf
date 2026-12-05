@@ -1949,7 +1949,7 @@ def test_crypto_recorder_status_when_never_started(fake_paths: UqsPaths):
 
 
 def test_is_crypto_recorder_running_reflects_live_pid(fake_paths: UqsPaths):
-    fake_paths.orchestrator_dir.mkdir(parents=True, exist_ok=True)
+    fake_paths.torqdata.mkdir(parents=True, exist_ok=True)
     fake_paths.crypto_recorder_pid_path.write_text(
         f"{os.getpid()}\n{process_identity(os.getpid())}\n"
     )
@@ -1957,7 +1957,7 @@ def test_is_crypto_recorder_running_reflects_live_pid(fake_paths: UqsPaths):
 
 
 def test_is_crypto_recorder_running_false_for_dead_pid(fake_paths: UqsPaths):
-    fake_paths.orchestrator_dir.mkdir(parents=True, exist_ok=True)
+    fake_paths.torqdata.mkdir(parents=True, exist_ok=True)
     # a pid essentially guaranteed not to be a running process
     fake_paths.crypto_recorder_pid_path.write_text("999999")
     assert crypto.is_crypto_recorder_running(fake_paths) is False

@@ -51,6 +51,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from uqs.generated.q_facts import Q_ATTRIBUTES, Q_TYPE_NAMES
+from uqs.model.q_source import strip_q_comments
 from uqs.paths import (
     DERIVE_SCRIPT,
     ETL_DIR,
@@ -146,42 +147,13 @@ def _combine(*parts: str) -> str:
     return hashlib.sha256("\0".join(parts).encode()).hexdigest()
 
 
-def _uncommented(line: str) -> str:
-    """`line` without a trailing q comment: a `/` after whitespace, outside a
-    string literal."""
-    quoted = escaped = False
-    for i, c in enumerate(line):
-        if quoted:
-            escaped, quoted = (not escaped and c == "\\"), quoted and (escaped or c != '"')
-        elif c == '"':
-            quoted = True
-        elif c == "/" and i and line[i - 1] in " \t":
-            return line[:i]
-    return line
-
-
 def q_code(text: str) -> str:
-    """q source with its comments gone, as q reads them: `/` line comments, a
-    line of only `/` opening a block comment to a line of only `\\`, a line of
-    only `\\` ending the script, and trailing ` /` comments. Blank lines and
-    trailing spaces go too. For FRESHNESS ONLY - a comment edit leaves the
-    metadata current; it never decides what a table is (q does)."""
-    out, block = [], False
-    for raw in text.splitlines():
-        line = raw.rstrip()
-        if block:
-            block = line != "\\"
-            continue
-        if line == "/":
-            block = True
-            continue
-        if line == "\\":
-            break
-        if line.startswith("/"):
-            continue
-        if code := _uncommented(line).rstrip():
-            out.append(code)
-    return "\n".join(out)
+    """q source with its comments gone, as q reads them - q_source's
+    strip_q_comments, the one reader every uqs module shares (#2605), so a
+    string spanning lines is code here too (#3204) - and its blank lines and
+    trailing spaces. For FRESHNESS ONLY - a comment edit leaves the metadata
+    current; it never decides what a table is (q does)."""
+    return "\n".join(c.rstrip() for c in strip_q_comments(text).splitlines() if c.strip())
 
 
 def _code_sha(path: Path) -> str:

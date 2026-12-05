@@ -172,13 +172,15 @@ def test_a_streaming_job_keeps_its_custom_handler_without_transform():
 
 def test_a_passthrough_writes_the_whole_handler_and_tests_that_pass():
     plan = _stream("echo", "passthrough")
-    body = _body(plan, "echo.q")
-    assert "not implemented" not in body
+    body, own = _body(plan, "streaming/echo.q"), _body(plan, "transforms/echo.q")
+    assert "not implemented" not in body + own
     assert "if[not t=`ticks;" in body
-    assert "(cols .qpipe.job.echo.input)#x" in body
+    assert "(cols .qpipe.transform.echo.input)#x" in body
     assert ".qpipe.job.echo.publish[`out;rows]" in body
-    assert ".qetl.transform.passthrough[`echo_passthrough;`batch;.qpipe.job.echo.input;" in body
-    assert "fixture:{[] ([] sym:enlist `SCAFFOLD; px:enlist 1.0)}" in body
+    assert (
+        ".qetl.transform.passthrough[`echo_passthrough;`batch;.qpipe.transform.echo.input;" in own
+    )
+    assert "fixture:{[] ([] sym:enlist `SCAFFOLD; px:enlist 1.0)}" in own
     test = _body(plan, "test_echo.q")
     for name in (
         "test_another_table_is_refused_not_forwarded",
@@ -192,11 +194,11 @@ def test_a_passthrough_writes_the_whole_handler_and_tests_that_pass():
 
 def test_a_derive_writes_the_handler_and_leaves_only_the_transform():
     plan = _stream("notional", "derive", columns="sym:symbol, notional:float")
-    body = _body(plan, "notional.q")
-    assert "derive:{[batch]" in body
+    body, own = _body(plan, "streaming/notional.q"), _body(plan, "transforms/notional.q")
+    assert "derive:{[batch]" in own
     assert ".qetl.transform.apply[`notional_derive;" in body
-    assert ".qetl.transform.define[`notional_derive;" in body
-    assert "/ SCAFFOLDED: the rows derive returns" in body
+    assert ".qetl.transform.define[`notional_derive;" in own
+    assert "/ SCAFFOLDED: the rows derive returns" in own
     test = _body(plan, "test_notional.q")
     assert "test_the_transform_returns_its_example" in test
     assert "test_derived_rows_reach_out" in test
@@ -206,7 +208,7 @@ def test_a_derive_s_fixture_can_tell_a_formula_from_a_constant():
     """#2891: one row of 1s and `SCAFFOLD, unmarked - `price*size`, `price`,
     `price%size` and the constant 1f all matched one expected row of 1f."""
     plan = _stream("notional", "derive", columns="sym:symbol, notional:float")
-    body = _body(plan, "notional.q")
+    body = _body(plan, "transforms/notional.q")
     fixture = body[body.index("fixture:{[] ") :].split("\n", 1)[0]
     assert fixture == "fixture:{[] ([] sym:`SCAFFOLD_A`SCAFFOLD_B; px:2.0 3.0)}", fixture
     claim = body[: body.index("fixture:{[] ")].rsplit("\n\n", 1)[1]
@@ -298,3 +300,18 @@ def test_a_transform_mode_job_declares_its_transform_for_a_twin(mode, tmp_path):
         "notional",
         f"notional_{mode}",
     )
+
+
+@pytest.mark.parametrize("mode", ["passthrough", "derive"])
+def test_a_transform_mode_job_can_be_twinned(mode, tmp_path):
+    """#3204 UQS3-6: the transform was registered in the streaming job's own
+    file, which loads after workers - so --twin-of refused every such job as
+    registered too late. It is written into src/etl/transforms/ instead."""
+    from uqs.cli.job import create_backfill
+
+    plan = _stream("notional", mode, columns="sym:symbol, px:float")
+    for action in plan.actions:
+        if action.path.parts[:2] == ("src", "etl"):
+            (tmp_path / action.path).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / action.path).write_text(action.body)
+    create_backfill.require_loaded_before_workers(tmp_path, "notional", f"notional_{mode}")

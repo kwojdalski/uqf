@@ -267,6 +267,20 @@ def test_a_profile_takes_the_process_and_the_module_still_compiles():
     assert '"crypto": (\n' + "".join(f'        "{m}",\n' for m in members) + "    )," in applied
 
 
+def test_with_neither_answer_the_note_names_a_fix_that_still_works():
+    """#3204 UQS3-10: the note said "--profile NAME", an option of the
+    `uqs job new` that had just written the job - and refuses a job that
+    exists. It names the files to edit instead."""
+    actions, notes = profile.membership(
+        "pulse1", profile=None, unprofiled=None, start_with_all=False, known_profiles=KNOWN
+    )
+    assert actions == [] and len(notes) == 1
+    assert "before it is written, --profile NAME" in notes[0], notes
+    assert str(profile.PROFILES_FILE) in notes[0] and str(profile.UNPROFILED_FILE) in notes[0]
+    matched = profile.NO_CHOICE.match(notes[0])
+    assert matched is not None and matched[1] == "pulse1", "a bundle still rewrites it"
+
+
 def test_start_with_all_puts_it_in_default_and_says_what_else_to_check():
     actions, notes = profile.membership(
         "pulse1", profile=None, unprofiled=None, start_with_all=True, known_profiles=KNOWN
@@ -364,14 +378,6 @@ def test_an_exemption_is_written_as_ruff_format_leaves_it(reason):
         cwd=UQF_ROOT,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-
-
-def test_no_choice_leaves_a_note_and_writes_nothing():
-    actions, notes = profile.membership(
-        "p1", profile=None, unprofiled=None, start_with_all=False, known_profiles=KNOWN
-    )
-    assert not actions
-    assert any("--profile" in n and "--unprofiled" in n for n in notes)
 
 
 @pytest.mark.parametrize(

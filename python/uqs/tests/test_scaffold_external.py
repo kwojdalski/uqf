@@ -327,3 +327,23 @@ def test_a_feed_can_publish_onto_an_existing_canonical_table():
     tables = "".join(a.body for a in plan.actions if a.path == TABLES_FILE)
     assert ".qetl.plant.ws_raw:" in tables, "the raw table is still defined"
     assert ".qetl.plant.quote:" not in tables, "the existing output is not redefined"
+
+
+def test_every_connector_pid_file_is_its_runtimes_like_its_log(tmp_path):
+    """#3204 UQS3-5: the pid files sat in the checkout, shared by every
+    runtime, while each runtime's log was its own - so one runtime's start
+    refused while another's connector ran, and its stop stopped that one."""
+    from uqs.paths import paths_for_root  # noqa: PLC0415
+
+    module = types.ModuleType("ws_feed")
+    exec(compile(_body(_plan(), "ws_feed.py"), "ws_feed.py", "exec"), module.__dict__)  # noqa: S102
+    one, two = (paths_for_root(tmp_path, runtime) for runtime in ("uqf", "crypto"))
+    for paths in (one, two):
+        pids = [
+            module._process(paths).pid_path,
+            paths.crypto_recorder_pid_path,
+            paths.crypto_fills_recorder_pid_path,
+            paths.kafka_feed_pid_path,
+        ]
+        assert {p.parent for p in pids} == {paths.log_dir.parent}, pids
+    assert module._process(one).pid_path != module._process(two).pid_path

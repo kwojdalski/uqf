@@ -215,9 +215,16 @@ def check_passthrough_shapes(
 def streaming_transform(
     name: str, mode: str, sub: str, pub: str, in_cols: list[tuple[str, str]]
 ) -> tuple[str, str, str]:
-    """The q a transform-mode streaming job carries: (inside its namespace,
-    after it, transform name). `in_cols` is `sub`'s columns without `time`."""
+    """A transform-mode streaming job's q: (its handler, inside the job's
+    namespace; the transform's own file, src/etl/transforms/<name>.q;
+    transform name). `in_cols` is `sub`'s columns without `time`.
+
+    The transform has a file of its own because the tree loads transforms,
+    then workers, then streaming jobs: defined in the job's file, it was not
+    registered yet when a twin's worker, which applies it, was defined - so
+    `--twin-of` refused every such job (#3204)."""
     xf = f"{name}_{mode}"
+    ns = f".qpipe.transform.{name}"
     derive = (
         f"""
 / SCAFFOLDED. A batch of {sub} rows, shaped as `input`, into rows of {pub},
@@ -244,16 +251,10 @@ fixture:{{[] {fixture_rows(in_cols)}}}"""
 / generated tests drive the handler with.
 / @return a one-row table of input's shape
 fixture:{{[] {fixture_row(in_cols)}}}"""
-    inside = f"""/ The shapes the handler moves rows between: what {sub} carries and what
-/ {pub} takes, both without `time` - the plant stamps its own (invariant 1).
-input:.qetl.plant.published `{sub}
-output:.qetl.plant.published `{pub}
-
-{fixture}
-{derive}
-/ Route one batch. Only {sub} is accepted - another table is refused rather
-/ than forwarded - and an empty batch publishes nothing. The plant's `time`
-/ is dropped on the way in; .u.upd stamps the published rows' own.
+    handler = f"""/ Route one batch through {xf} ({ns}). Only {sub} is accepted -
+/ another table is refused rather than forwarded - and an empty batch
+/ publishes nothing. The plant's `time` is dropped on the way in; .u.upd
+/ stamps the published rows' own.
 / @param t the table the batch arrived on
 / @param x the rows, as a table
 / @return nothing
@@ -262,29 +263,48 @@ on_batch:{{[t;x]
     if[not t=`{sub};
         '"{name}.on_batch: subscribes to `{sub}, not `",string t];
     if[0=count x; :()];
-    rows:.qetl.transform.apply[`{xf};(enlist `batch)!enlist (cols .qpipe.job.{name}.input)#x];
+    rows:.qetl.transform.apply[`{xf};(enlist `batch)!enlist (cols {ns}.input)#x];
     if[count rows; .qpipe.job.{name}.publish[`{pub};rows]];
     }}"""
     if mode == "passthrough":
-        after = f"""
+        register = f"""
 / {sub}'s rows, published unchanged. The example is the fixture.
-.qetl.transform.passthrough[`{xf};`batch;.qpipe.job.{name}.input;.qpipe.job.{name}.fixture[]];
+.qetl.transform.passthrough[`{xf};`batch;{ns}.input;{ns}.fixture[]];
 """
     else:
-        after = f"""
+        register = f"""
 / The transform the handler applies. Its example's expected output is
 / SCAFFOLDED - an empty {pub}, which no real derivation of the fixture
 / returns - so .qetl.transform.verify fails it until the rows are written.
 .qetl.transform.define[`{xf};`inputs`output`fn`examples!(
-    (enlist `batch)!enlist .qpipe.job.{name}.input;
-    .qpipe.job.{name}.output;
-    .qpipe.job.{name}.derive;
+    (enlist `batch)!enlist {ns}.input;
+    {ns}.output;
+    {ns}.derive;
     enlist `inputs`expected!(
-        (enlist `batch)!enlist .qpipe.job.{name}.fixture[];
+        (enlist `batch)!enlist {ns}.fixture[];
         / SCAFFOLDED: the rows derive returns for the fixture above
-        .qpipe.job.{name}.output))];
+        {ns}.output))];
 """
-    return inside, after, xf
+    own_file = f"""/ {name}.q - SCAFFOLDED: <one line: what {xf} does> ({ns}).
+/ .
+/ The transform the {name} streaming job applies.
+/ .
+/ Its own file, not src/etl/streaming/{name}.q: the tree loads transforms
+/ before workers, so a twin's worker (`uqs job new NAME --kind backfill
+/ --twin-of {name}`) can apply it too.
+
+\\d {ns}
+
+/ The shapes the handler moves rows between: what {sub} carries and what
+/ {pub} takes, both without `time` - the plant stamps its own (invariant 1).
+input:.qetl.plant.published `{sub}
+output:.qetl.plant.published `{pub}
+
+{fixture}
+{derive}
+\\d .
+{register}"""
+    return handler, own_file, xf
 
 
 def streaming_test(name: str, namespace: str, mode: str, sub: str, pub: str) -> str:
@@ -304,7 +324,7 @@ def streaming_test(name: str, namespace: str, mode: str, sub: str, pub: str) -> 
     {ns}.wired[];
     .qpipe.job.{name}.on_batch[`{sub};{ns}.batch[]];
     .qunit.assertEquals[{ns}.recorded[;0];enlist `{pub};"one batch, published to {pub}"];
-    .qunit.assertEquals[first {ns}.recorded[;1];.qpipe.job.{name}.fixture[];
+    .qunit.assertEquals[first {ns}.recorded[;1];.qpipe.transform.{name}.fixture[];
         "the rows unchanged, without time"]}};
 """
     else:
@@ -314,7 +334,7 @@ def streaming_test(name: str, namespace: str, mode: str, sub: str, pub: str) -> 
 {ns}.test_the_transform_returns_its_example:{{[t]
     r:select from .qetl.transform.verify `{xf} where not passed;
     .qunit.assertTrue[0=count r;
-        "write .qpipe.job.{name}.derive and its example's expected rows - ",
+        "write .qpipe.transform.{name}.derive and its example's expected rows - ",
         $[count r;first r`detail;""]]}};
 
 {ns}.test_derived_rows_reach_{pub}:{{[t]
@@ -341,7 +361,7 @@ def streaming_test(name: str, namespace: str, mode: str, sub: str, pub: str) -> 
     .qetl.job.stream.wire[`{name};{{[t;x] `{ns}.recorded set {ns}.recorded,enlist (t;x)}}];}}
 
 / A {sub} batch as the plant delivers it: the fixture, stamped with `time`.
-{ns}.batch:{{[] update time:2026.01.01D00:00:00.000000000 from .qpipe.job.{name}.fixture[]}}
+{ns}.batch:{{[] update time:2026.01.01D00:00:00.000000000 from .qpipe.transform.{name}.fixture[]}}
 
 {ns}.test_another_table_is_refused_not_forwarded:{{[t]
     {ns}.wired[];

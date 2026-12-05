@@ -112,7 +112,8 @@ def stop_pids(
     `kill`, each pid's `started` time is read before the SIGTERM, and a
     survivor whose time has since changed is a newcomer on a recycled pid: the
     one SIGTERMed is gone, and the newcomer is not SIGKILLed. A time that
-    cannot be read either side changes nothing."""
+    cannot be read either side changes nothing. A pid the signal is not
+    permitted to reach is reported still running, not raised."""
     targets = list(dict.fromkeys(pids))
     if refused := [pid for pid in targets if pid <= 0]:
         raise ValueError(
@@ -120,10 +121,12 @@ def stop_pids(
             "groups, not one process"
         )
     born = {pid: started(pid) for pid in targets} if kill else {}
-    for pid in targets:
-        _signal(send, pid, signal.SIGTERM)
-    _wait(targets, grace, running, clock, sleep)
-    survivors = [pid for pid in targets if running(pid)]
+    # A pid another user owns cannot be signalled: it is reported still
+    # running, and the rest are stopped as asked (#3204).
+    denied = {pid for pid in targets if not _signal(send, pid, signal.SIGTERM)}
+    asked = [pid for pid in targets if pid not in denied]
+    _wait(asked, grace, running, clock, sleep)
+    survivors = [pid for pid in asked if running(pid)]
     recycled = {pid for pid in survivors if kill and _recycled(born[pid], started(pid))}
     survivors = [pid for pid in survivors if pid not in recycled]
     if kill and survivors:
@@ -131,7 +134,11 @@ def stop_pids(
             _signal(send, pid, signal.SIGKILL)
         _wait(survivors, kill_wait, running, clock, sleep)
     return [
-        Stopped(pid, gone=pid in recycled or not running(pid), killed=kill and pid in survivors)
+        Stopped(
+            pid,
+            gone=pid not in denied and (pid in recycled or not running(pid)),
+            killed=kill and pid in survivors,
+        )
         for pid in targets
     ]
 
@@ -142,11 +149,15 @@ def _recycled(before: object, now: object) -> bool:
     return before is not None and now is not None and before != now
 
 
-def _signal(send: Callable[[int, int], None], pid: int, sig: int) -> None:
+def _signal(send: Callable[[int, int], None], pid: int, sig: int) -> bool:
+    """Send `sig` to `pid`; False when the pid is not this user's to signal."""
     try:
         send(pid, sig)
     except ProcessLookupError:
         pass  # exited before the signal - which is the goal
+    except PermissionError:
+        return False
+    return True
 
 
 def _wait(

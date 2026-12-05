@@ -17,8 +17,9 @@ files, their tests, the table and the catalog entry - and drops the ones that
 register a job with the TREE: test_stack_tables.q, the process docs,
 profiles, the example script. Those describe the tree's own
 jobs, and installing a bundle never writes them. The bundle's tests run
-through `uv run pytest tests/qrun/test_bundle_suites.py -m release`, which
-installs each bundle into a throwaway copy of the tree.
+through `uv run python scripts/dev/bundle_suite.py DIR`, which installs that
+bundle into a throwaway copy of the tree - wherever its folder is, where
+tests/qrun/test_bundle_suites.py runs only those under sidecars/.
 """
 
 from __future__ import annotations
@@ -40,6 +41,7 @@ from uqs.paths import (
     STREAM_DIR,
     TABLES_FILE,
     TEST_DIR,
+    TRANSFORM_DIR,
     WORKER_DIR,
     UqsError,
     repo_root,
@@ -52,6 +54,8 @@ from uqs.stack import bundle_additions, bundles
 
 #: Tree folders whose new files are a bundle's job files.
 _JOB_DIRS = (SOURCE_DIR, WORKER_DIR, STREAM_DIR, REACTION_DIR)
+#: ...and the q a bundle job carries: a streaming job's own transform joins its file.
+_Q_DIRS = (*_JOB_DIRS, TRANSFORM_DIR)
 #: The version a bundle's manifest starts at.
 FIRST_VERSION = "0.1.0"
 
@@ -148,7 +152,7 @@ def into_bundle(plan: ScaffoldPlan, bundle_dir: Path) -> ScaffoldPlan:
             # test runs beside the installed copies (scripts/dev/bundle_suite.py),
             # where the streamer is a top-level module, not uqs.external's.
             action = FileAction(action.path, connector_text(action.body), action.mode)
-        elif target is not None and action.path.parent in _JOB_DIRS and action.path.suffix == ".q":
+        elif target is not None and action.path.parent in _Q_DIRS and action.path.suffix == ".q":
             # Written fully qualified, as apply_plan writes it into src/: the
             # bundle's path no longer says src/, and installing copies it there
             # verbatim, so `\d .qpipe.job.<name>` would fail nested-contexts
@@ -158,9 +162,13 @@ def into_bundle(plan: ScaffoldPlan, bundle_dir: Path) -> ScaffoldPlan:
             dropped.append(action.path)
             continue
         created = {a.path: i for i, a in enumerate(actions) if a.mode is WriteMode.CREATE}
-        if action.mode is WriteMode.APPEND and target in created:
+        if (action.mode is WriteMode.APPEND or action.path.parent == TRANSFORM_DIR) and (
+            target in created
+        ):
             # A later append to a file this plan creates joins that create:
-            # two creates of one path would leave only the second (#1569).
+            # two creates of one path would leave only the second (#1569). So
+            # does a streaming job's own transform file: a bundle holds job
+            # files only, and installs them before the tree's workers (#3204).
             first = actions[created[target]]
             body = first.body.rstrip("\n") + "\n" + action.body
             actions[created[target]] = FileAction(target, body)
@@ -194,7 +202,7 @@ def into_bundle(plan: ScaffoldPlan, bundle_dir: Path) -> ScaffoldPlan:
         )
     notes.append(
         f"see what installing it would do: uqs job install {bundle_dir} --dry-run; "
-        "its tests run with: uv run pytest tests/qrun/test_bundle_suites.py -m release"
+        f"its tests run with: uv run python scripts/dev/bundle_suite.py {bundle_dir}"
     )
     return ScaffoldPlan(plan.name, actions, notes)
 
@@ -211,7 +219,7 @@ def _destination(action: FileAction, bundle_dir: Path) -> Path | None:
     path = action.path
     if path.suffix == ".py" and str(path.parent) in (EXTERNAL_DIR, PY_TEST_DIR):
         return bundle_dir / path.name
-    if action.mode is WriteMode.CREATE and (path.parent in _JOB_DIRS or path.parent == TEST_DIR):
+    if action.mode is WriteMode.CREATE and path.parent in (*_Q_DIRS, TEST_DIR):
         return bundle_dir / path.name
     if path == TABLES_FILE:
         return bundle_dir / bundle_additions.TABLES

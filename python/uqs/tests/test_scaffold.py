@@ -765,3 +765,16 @@ def test_a_trailing_newline_does_not_pass_as_part_of_a_name():
 def test_a_period_refuses_a_trailing_newline():
     with pytest.raises(UqsError, match="or a q timespan"):
         jobs.check_period("0D00:00:01\n")
+
+
+def test_the_source_header_says_what_its_fixture_does():
+    """#3204 UQS3-11: the header said `fixture` throws until written, but it
+    returns a placeholder row - which a run with no credential publishes."""
+    from uqs.scaffold.templates import source_body  # noqa: PLC0415
+
+    text = source_body("ledger", "ledger", parse_columns("amt:float"))
+    header = text.split("\n\n", 1)[0]
+    assert "`fixture` throw" not in header and "and `fixture`" not in header, header
+    assert "placeholder row" in header and "publishes it" in header
+    fixture = text[text.index("\nfixture:") :].split("\n\n", 1)[0]
+    assert "'" not in fixture, "the fixture never throws"
