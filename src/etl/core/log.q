@@ -182,6 +182,8 @@
 / anything else is rendered with the console widened to its 2000-column
 / maximum and floats at 15 significant digits (\P 15, #2623; .qf.util.full
 / says why 15) for the one call, both put back even if rendering throws.
+/ What is longer than even 2000 columns is rendered in pieces (uncut), so
+/ "IN FULL" holds for every value, not just the ones that fit.
 / @param v any value
 / @return its q literal, as .Q.s1 spells it
 / @private
@@ -192,9 +194,34 @@
     if[(2<>count c) and 1<>count p; :.Q.s1 v];
     if[2=count c; @[system;"c ",string[c 0]," 2000";::]];
     if[1=count p; @[system;"P 15";::]];
-    r:@[.Q.s1;v;{[e] "'",e}];
+    w:$[2=count c; last @[system;"c";{[e] 0 0}]; 0];
+    r:$[w>0; @[.qetl.log.uncut[w];v;{[e] "'",e}]; @[.Q.s1;v;{[e] "'",e}]];
     if[2=count c; @[system;"c "," " sv string c;::]];
     if[1=count p; @[system;"P ",string first p;::]];
+    r}
+
+/ Private: `v` as .Q.s1 spells it under a console `w` columns wide, without
+/ its cut. .Q.s1 stops a longer rendering at w-1 characters ending "..", so
+/ such a value is rendered in parts that each fit and joined as q joins
+/ them: a simple list as its halves, (a),(b); a general list item by item;
+/ a dictionary as its key and value; a table as its column dictionary; a
+/ string escaped, and a lambda as its own text, neither with any limit (#3196).
+/ @param w the console width .Q.s1 renders at
+/ @param v any value
+/ @return its q text, whole
+/ @private
+.qetl.log.uncut:{[w;v]
+    r:.Q.s1 v;
+    if[not (".."~-2#r) and (w-1)<=count r; :r];
+    ty:type v;
+    if[ty=10h; :.qetl.log.quoted v];
+    if[ty=100h; :string v];
+    if[(ty within 1 76h) and 1<count v;
+        h:(count v) div 2;
+        :"(",.qetl.log.uncut[w;h#v],"),(",.qetl.log.uncut[w;h _ v],")"];
+    if[(0h=ty) and 1<count v; :"(",(";" sv .qetl.log.uncut[w] each v),")"];
+    if[99h=ty; :"(",.qetl.log.uncut[w;key v],")!(",.qetl.log.uncut[w;value v],")"];
+    if[98h=ty; :"flip ",.qetl.log.uncut[w;flip v]];
     r}
 
 / Private: a string as a q string literal - quoted, with \ " newline,
