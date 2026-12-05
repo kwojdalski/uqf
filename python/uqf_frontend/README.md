@@ -45,24 +45,24 @@ The q details this rests on, verified against a live KDB-X process:
 
 ## Endpoints
 
-  |                        |                                                                                                                                           |
-  | ---                    | ---                                                                                                                                       |
-  | `GET /health`          | BFF liveness plus gateway reachability. An EOD reload reports `ok: true, gateway: "reloading"` — a known transient state, not a failure   |
-  | `GET /catalog`         | The queryable surface, so a UI builds filter controls from the server's whitelist instead of a hardcoded copy that drifts                 |
-  | `GET /coverage`        | Composed coverage intervals and any gaps, for one dataset at one source release                                                           |
-  | `GET /ops/queue`       | Pending and running gateway queries                                                                                                       |
-  | `GET /ops/connections` | Registered backend handles and connected clients                                                                                          |
-  | `GET /ops/usage`       | Fleet-wide query log, assembled here because q has none                                                                                   |
-  | `GET /ops/processes`   | Fleet health for every process `process.csv` declares                                                                                     |
-  | `GET /ops/backfill`    | Backfill and Airflow task status, read from the files q writes                                                                            |
-  | `GET /services`        | The deployment targets `uqs target list --json` lists, read from `deploy_targets.toml` with no ssh, and whether remote operations are on  |
-  | `POST /query`          | Validated, parameterised table query, tier-routed                                                                                         |
-  | `GET /charts`          | The prepared charts, each with its parameters' JSON Schema and its point limit                                                            |
-  | `POST /charts/{name}`  | One prepared chart's plotly.py figure, with its point limit and whether it was downsampled or truncated                                   |
-  | `POST /compare`        | Tables on two endpoints (this stack, `local`, or a registered target) over an explicit window: `uqs data diff --json`, delegated whole    |
-  | `GET /me/capabilities` | Who the caller is (as a trusted proxy vouches), their groups, and every feature and action the access policy grants them                  |
-  | `GET /workspaces`      | Every workspace a request may name: `local` and each target the uqs registry declares, with its connection and access mode - no ssh       |
-  | `GET /workspace`       | The workspace the request names, reached now: for a target, the connection uqs holds open and each process's forward                      |
+  |                        |                                                                                                                                                                                                           |
+  | ---                    | ---                                                                                                                                                                                                       |
+  | `GET /health`          | BFF liveness plus gateway reachability. An EOD reload reports `ok: true, gateway: "reloading"` — a known transient state, not a failure. A probe the gateway refuses is `gateway: "refused"`, still a 200 |
+  | `GET /catalog`         | The queryable surface, so a UI builds filter controls from the server's whitelist instead of a hardcoded copy that drifts                                                                                 |
+  | `GET /coverage`        | Composed coverage intervals and any gaps, for one dataset at one source release                                                                                                                           |
+  | `GET /ops/queue`       | Pending and running gateway queries                                                                                                                                                                       |
+  | `GET /ops/connections` | Registered backend handles and connected clients                                                                                                                                                          |
+  | `GET /ops/usage`       | Fleet-wide query log, assembled here because q has none                                                                                                                                                   |
+  | `GET /ops/processes`   | Fleet health for every process `process.csv` declares                                                                                                                                                     |
+  | `GET /ops/backfill`    | Backfill and Airflow task status, read from the files q writes                                                                                                                                            |
+  | `GET /services`        | The deployment targets `uqs target list --json` lists, read from `deploy_targets.toml` with no ssh, and whether remote operations are on                                                                  |
+  | `POST /query`          | Validated, parameterised table query, tier-routed                                                                                                                                                         |
+  | `GET /charts`          | The prepared charts, each with its parameters' JSON Schema and its point limit                                                                                                                            |
+  | `POST /charts/{name}`  | One prepared chart's plotly.py figure, with its point limit and whether it was downsampled or truncated                                                                                                   |
+  | `POST /compare`        | Tables on two endpoints (this stack, `local`, or a registered target) over an explicit window: `uqs data diff --json`, delegated whole                                                                    |
+  | `GET /me/capabilities` | Who the caller is (as a trusted proxy vouches), their groups, and every feature and action the access policy grants them                                                                                  |
+  | `GET /workspaces`      | Every workspace a request may name: `local` and each target the uqs registry declares, with its connection and access mode - no ssh                                                                       |
+  | `GET /workspace`       | The workspace the request names, reached now: for a target, the connection uqs holds open and each process's forward                                                                                      |
 
 ### Control routes --- these CHANGE things
 
