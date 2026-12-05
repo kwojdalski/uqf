@@ -20,8 +20,8 @@
 / rendering throws. At the default \P 7, 1.23456789 and 1.23456781 both read
 / 1.234568 (#2623). 15, not \P 0's 17: 15 is the most digits every decimal
 / written with that many reads back as, so 1.2631 stays 1.2631, where 17 spell
-/ the binary noise - 1.2630999999999999. Past 2000 columns a non-string still
-/ ends in "..", which is q's own limit.
+/ the binary noise - 1.2630999999999999. What is longer than even 2000 columns
+/ is rendered in pieces that each fit (uncut), so nothing ends in ".." (#3196).
 / @param v any value
 / @return its q literal, as .Q.s1 spells it
 / @eg count .qf.util.full 300#"a"  ->  302
@@ -32,9 +32,34 @@
     if[(2<>count c) and 1<>count p; :.Q.s1 v];
     if[2=count c; @[system;"c ",string[c 0]," 2000";::]];
     if[1=count p; @[system;"P 15";::]];
-    r:@[.Q.s1;v;{[e] "'",e}];
+    w:$[2=count c; last @[system;"c";{[e] 0 0}]; 0];
+    r:$[w>0; @[.qf.util.uncut[w];v;{[e] "'",e}]; @[.Q.s1;v;{[e] "'",e}]];
     if[2=count c; @[system;"c "," " sv string c;::]];
     if[1=count p; @[system;"P ",string first p;::]];
+    r}
+
+/ Private: `v` as .Q.s1 spells it under a console `w` columns wide, without
+/ its cut. .Q.s1 stops a longer rendering at w-1 characters ending "..", so
+/ such a value is rendered in parts that each fit and joined as q joins
+/ them: a simple list as its halves, (a),(b); a general list item by item;
+/ a dictionary as its key and value; a table as its column dictionary; a
+/ string escaped, and a lambda as its own text, neither with any limit (#3196).
+/ @param w the console width .Q.s1 renders at
+/ @param v any value
+/ @return its q text, whole
+/ @private
+.qf.util.uncut:{[w;v]
+    r:.Q.s1 v;
+    if[not (".."~-2#r) and (w-1)<=count r; :r];
+    ty:type v;
+    if[ty=10h; :.qf.util.quoted v];
+    if[ty=100h; :string v];
+    if[(ty within 1 76h) and 1<count v;
+        h:(count v) div 2;
+        :"(",.qf.util.uncut[w;h#v],"),(",.qf.util.uncut[w;h _ v],")"];
+    if[(0h=ty) and 1<count v; :"(",(";" sv .qf.util.uncut[w] each v),")"];
+    if[99h=ty; :"(",.qf.util.uncut[w;key v],")!(",.qf.util.uncut[w;value v],")"];
+    if[98h=ty; :"flip ",.qf.util.uncut[w;flip v]];
     r}
 
 / A string as a q string literal: \ " newline, carriage return and tab
