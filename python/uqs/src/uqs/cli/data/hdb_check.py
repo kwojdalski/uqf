@@ -77,6 +77,15 @@ def hdb_check(
     attach: AttachOpt = None,
     hdb: HdbOpt = None,
     apply: ApplyOpt = False,
+    additive: Annotated[
+        bool,
+        typer.Option(
+            "--additive",
+            help="With --apply on the whole runtime: write only the missing tables and columns, "
+            "never fold or rewrite a partition - safe beside a running stack (what deploy's "
+            "--override fix-hdb runs)",
+        ),
+    ] = False,
     yes: YesOpt = False,
     override: safety.OverrideOpt = None,
     reason: safety.ReasonOpt = None,
@@ -94,7 +103,10 @@ def hdb_check(
     against every table it declares. With one: that table alone, in the HDB
     they name (`uqs --target TARGET data check` is a release's own). --apply
     shows the plan, asks, and writes only what is missing - additive: a table
-    directory or column file that exists is never touched. With --attachment,
+    directory or column file that exists is never touched. On the whole runtime,
+    --apply also migrates - folds the markout configuration columns and rewrites a
+    partition out of its declared sort order - so stop the stack first; --apply
+    --additive writes only what is missing and migrates nothing. With --attachment,
     --apply needs the attachment verified and pinning its HDB, as an attached
     backfill does; the plan alone writes nothing and takes any attachment.
     Before writing an attachment's HDB, no attached backfill may own it and no
@@ -128,11 +140,22 @@ def hdb_check(
             resolve(None, None, writes=apply, command="data check", waived=waived)
         except UqsError as exc:
             _die(exc)
-    _whole_runtime(apply=apply, yes=yes, as_json=as_json)
+    _whole_runtime(apply=apply, yes=yes, as_json=as_json, additive=additive)
 
 
-def _whole_runtime(*, apply: bool, yes: bool, as_json: bool) -> None:
-    """Every declared table, in this runtime's own HDB."""
+#: What --apply asks before it writes: the migrating pass, and --additive's fill alone.
+MIGRATING = ("Write every missing declared table and column, fold the markout "
+             "configuration columns (contract_version, rate_timing, report_ccy) into "
+             "configuration snapshots, dropping them, and REWRITE each partition of a table "
+             "with a declared sort order (market_data: sym, source, source_time, p# on sym) "
+             "that is not in it, numbering its rows (rid) - stop the stack first")  # fmt: skip
+ADDITIVE = ("Write every missing declared table (empty) and column (its type's null); "
+            "no partition is folded or rewritten")  # fmt: skip
+
+
+def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = False) -> None:
+    """Every declared table, in this runtime's own HDB. `additive` (#3179): --apply
+    writes only what is missing - never the migration, which needs the stack stopped."""
     paths = _paths()
     hdb_root = paths.hdb_dir
     if not hdb_root.is_dir():
@@ -150,18 +173,13 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool) -> None:
     if apply:
         try:
             handle = resolve(None, None, writes=True)
-            confirm(handle, "Write every missing declared table and column, fold the markout "
-                    "configuration columns (contract_version, rate_timing, report_ccy) into "
-                    "configuration snapshots, dropping them, and REWRITE each partition of a table "
-                    "with a declared sort order (market_data: sym, source, source_time, p# on sym) "
-                    "that is not in it, numbering its rows (rid) - stop the stack first",
-                    yes=yes, as_json=as_json)  # fmt: skip
+            confirm(handle, ADDITIVE if additive else MIGRATING, yes=yes, as_json=as_json)
         except UqsError as exc:
             _die(exc)
         # what bootstrap writes, so the filler fills from THIS release's schema
         paths.generated_schema.parent.mkdir(parents=True, exist_ok=True)
         paths.generated_schema.write_text(schema)
-        hdb_fill.fill_hdb_partitions(paths, migrate=True)
+        hdb_fill.fill_hdb_partitions(paths, migrate=not additive)
         try:
             layout = hdb_layout.inspect(paths, hdb_root)
         except UqsError as exc:

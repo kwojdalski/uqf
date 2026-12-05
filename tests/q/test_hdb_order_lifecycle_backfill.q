@@ -52,7 +52,7 @@
     .qunit.assertEquals[.qt.qpipe.job.hdb_order_lifecycle_backfill.same_rows batch;.qt.qpipe.job.hdb_order_lifecycle_backfill.same_rows live;"the same rows, ended and open"]};
 
 .qt.qpipe.job.hdb_order_lifecycle_backfill.test_the_batch_counts_the_same_violations_the_live_job_does:{[t]
-    ev:.qt.qpipe.job.order_lifecycle.of[.qt.fixture.dropcopy.events 1;"V0-0"];
+    ev:.qt.qpipe.job.order_lifecycle.of[.qt.fixture.dropcopy.events 1;(.qt.fixture.dropcopy.id "V0-0")];
     ev:update cum_qty:0.01 from ev where exec_type=`fill;
     live:.qt.qpipe.job.hdb_order_lifecycle_backfill.live[0#ev;ev];
     batch:.qpipe.job.hdb_order_lifecycle_backfill.rebuild[ev;0#ev];
@@ -71,6 +71,50 @@
     .qunit.assertEquals[(r`check;r`status);(enlist `lifecycle_shape;enlist `fail);"an ended order with no end"];
     excess:update filled_qty:order_qty+1 from rows where final_status=`canceled;
     .qunit.assertEquals[count .qpipe.job.hdb_order_lifecycle_backfill.quality_check excess;1;"more filled than ordered"]};
+
+/ --- the twin over the live job's rows, and the plant's day (#3198) ----------
+
+/ One report of order C1 of xsim, with the changes given; `time` is the plant's stamp.
+.qt.qpipe.job.hdb_order_lifecycle_backfill.report:{[d]
+    base:`time`source_time`topic`partition`offset`venue`sym`order_id`cl_ord_id`orig_cl_ord_id`parent_id`exec_id`exec_type`ord_status`side`order_qty`price`last_qty`last_px`cum_qty`text!(
+        0Np;0Np;`t;0j;0j;`xsim;`BTC;"V1";"C1";"";"P1";"E";`new;`new;1j;0n;0n;0n;0n;0n;"");
+    base,d}
+.qt.qpipe.job.hdb_order_lifecycle_backfill.reports:{[ds] (0#.qpipe.source.hdb_order_events.supporting`order_events_before) upsert .qt.qpipe.job.hdb_order_lifecycle_backfill.report each ds}
+
+.qt.qpipe.job.hdb_order_lifecycle_backfill.test_writing_the_twin_over_the_live_days_rows_replaces_its_ended_rows:{[t]
+    fx:.qpipe.source.hdb_order_events.fixture[];
+    live:.qt.qpipe.job.hdb_order_lifecycle_backfill.live[fx`order_events_before;fx`order_events];
+    / the plant stamps a row when it receives it: an ended row a moment after its order ended
+    live:(cols .qetl.plant.shape `order_lifecycle) xcols update time:done_time+0D00:00:00.005 from select from live where final_status<>`open;
+    twin:.qpipe.job.hdb_order_lifecycle_backfill.rebuild[fx`order_events;fx`order_events_before];
+    k:(.qetl.job.bounded.def `hdb_order_lifecycle_backfill)`target_key;
+    after:.qetl.io.resolve[`upsert;live;twin;`row_key`target!(k;`order_lifecycle)];
+    .qunit.assertEquals[count after;count twin;"each order once: the twin's ended rows replace the live job's, whose `time` is the plant's"]};
+
+.qt.qpipe.job.hdb_order_lifecycle_backfill.test_the_check_passes_an_overfill_the_machine_records:{[t]
+    t0:2026.10.09D10:00:00;
+    ev:.qt.qpipe.job.hdb_order_lifecycle_backfill.reports (
+        `time`source_time`exec_id`exec_type`ord_status`order_qty`price!(t0;t0;"E0";`new;`new;1f;100f);
+        `time`source_time`offset`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty!(t0+1;t0+1;1;"E1";`partial_fill;`partially_filled;0.6;100f;0.6);
+        `time`source_time`offset`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty!(t0+2;t0+2;2;"E2";`fill;`filled;0.6;100f;1.2));
+    rows:.qpipe.job.hdb_order_lifecycle_backfill.rebuild[ev;0#ev];
+    .qunit.assertEquals[(first rows`filled_qty;first rows`violations);(1.2;1j);"the venue overfilled, and the machine applied and counted it"];
+    .qunit.assertEquals[count .qpipe.job.hdb_order_lifecycle_backfill.quality_check rows;0;"so the day is not failed for recording it"]};
+
+.qt.qpipe.job.hdb_order_lifecycle_backfill.test_the_days_are_the_plants_as_the_live_jobs_are:{[t]
+    d:2026.10.09;
+    a:.qt.qpipe.job.hdb_order_lifecycle_backfill.reports enlist `time`source_time`exec_id`exec_type`ord_status`order_qty`price!(d+23:00:00.003;d+23:00:00.000;"E0";`new;`new;1f;100f);
+    / the venue stamps the fill a millisecond before midnight; it reaches the plant after the roll
+    b:.qt.qpipe.job.hdb_order_lifecycle_backfill.reports enlist `time`source_time`offset`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty!((d+1)+00:00:00.002;d+23:59:59.999;1;"E1";`fill;`filled;1f;100f;1f);
+    day:.qpipe.job.hdb_order_lifecycle_backfill.rebuild[a;0#a];
+    .qunit.assertEquals[exec final_status from day;enlist `open;"on its own day the order is still working at the plant's end of day, as live"];
+    later:.qpipe.job.hdb_order_lifecycle_backfill.rebuild[b;a];
+    .qunit.assertEquals[(exec final_status from later;exec done_time from later);(enlist `filled;enlist d+23:59:59.999);"it ends on the next day, at the venue's done_time"];
+    .qunit.assertEquals[`date$exec time from later;enlist d+1;"its row stamped inside the day it ended on"]};
+
+.qt.qpipe.job.hdb_order_lifecycle_backfill.test_a_replay_without_the_plants_stamp_is_refused:{[t]
+    ev:delete time from .qpipe.source.hdb_order_events.fixture[]`order_events;
+    .qunit.assertThrows[.qpipe.transform.order_lifecycle.replay[;2026.10.09];ev;"order_lifecycle.replay: the events carry no `time`*";"the days are cut on it"]};
 
 / --- the worker, on its fixture ------------------------------------------
 
@@ -121,9 +165,9 @@
 .qt.qpipe.job.hdb_order_lifecycle_backfill.test_a_window_reads_its_day_and_the_reach_before_it:{[t]
     fx:.qpipe.source.hdb_order_events.fixture[];
     all_:fx[`order_events_before],fx`order_events;
-    far:update source_time:source_time-10D from 1#fx`order_events_before;
-    after:update source_time:source_time+1D from 1#fx`order_events;
-    tbl:update date:`date$source_time from far,all_,after;
+    far:update time:time-10D, source_time:source_time-10D from 1#fx`order_events_before;
+    after:update time:time+1D, source_time:source_time+1D from 1#fx`order_events;
+    tbl:update date:`date$time from far,all_,after;
     r:.qt.qpipe.job.hdb_order_lifecycle_backfill.with_order_events[tbl;{.qpipe.source.hdb_order_events.query[.qt.qpipe.job.hdb_order_lifecycle_backfill.hdb;2026.10.09D00:00;2026.10.10D00:00]}];
     .qunit.assertEquals[key r;`order_events`order_events_before;"the window and its context"];
     .qunit.assertEquals[r`order_events;fx`order_events;"the day's reports, the day after and the day before excluded"];

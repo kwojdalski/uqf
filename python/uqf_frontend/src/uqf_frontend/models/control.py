@@ -105,8 +105,7 @@ class ProcessConfigRequest(BaseModel):
     """One process.csv field override.
 
     `field` because it names a COLUMN of process.csv, one of
-    ControlStatusResponse.settable_fields; WorkerConfigRequest's `key` names a
-    `.qetl.cfg` KEY in a live process. Two stores, two words (#2227).
+    ControlStatusResponse.settable_fields (#2227).
     """
 
     model_config = STRICT_REQUEST
@@ -134,47 +133,6 @@ class ProcessConfigResponse(BaseModel):
     process: str
     config: dict[str, str]
     settable_fields: list[str]
-
-
-class WorkerConfigRequest(BaseModel):
-    """One `.qetl.cfg` override, set in a live process. `key` is a
-    `.qetl.cfg` key, not a process.csv column - ProcessConfigRequest's `field`."""
-
-    model_config = STRICT_REQUEST
-
-    key: str = Field(min_length=1)
-    value: str
-
-
-class WorkerConfigResponse(BaseModel):
-    """Where the value now comes from.
-
-    `explain` names the LAYER that answered, which is not always the override
-    just written - a key also set in the environment reads from there. A
-    caller told only "ok" would believe a value that is not in effect.
-    """
-
-    key: str
-    value: str
-    explain: Any
-    #: The layer now answering for the key, from `explain`: `overrides` when
-    #: the value just set is in effect, None when the answer had an unknown shape.
-    effective_layer: str | None
-    #: The raw value that layer holds - the one the process now reads.
-    effective_value: str | None
-    #: True when an environment variable outranks the override just set, so
-    #: the override has no effect until that variable is unset (#634).
-    shadowed: bool
-    #: True when the override layer is what the process now reads. The server
-    #: says so because the layer's name is q's (`.qetl.cfg.override_layer`),
-    #: not something the browser should retype.
-    saved: bool
-    #: The variable that wins, e.g. UQF_DRY_RUN, when shadowed.
-    env_var: str | None
-    note: str = (
-        "this override lives in the process's memory and is lost when it restarts; "
-        "a process.csv override survives"
-    )
 
 
 class BackfillRequest(BaseModel):

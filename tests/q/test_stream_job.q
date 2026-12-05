@@ -886,6 +886,14 @@
     .qunit.assertThrows[.qtorq.publish[.qt.qetl.job.stream.fake_handle;`trades;];(`EURUSD;1);
         "*expected a table*";"a bare list of atoms is refused by name"]};
 
+/ #3189: a string id (fill_id, #3010) in a one-row dict is that row's value, not one row per character.
+.qt.qetl.job.stream.test_a_dict_with_a_string_id_is_one_row:{[t]
+    `.qt.qetl.job.stream.sent set ();
+    n:.qtorq.publish[.qt.qetl.job.stream.fake_handle;`executions;`sym`fill_id`size!(`EURUSD;"F-123";1e6)];
+    .qunit.assertEquals[n;1;"one row, not five"];
+    .qunit.assertEquals[.qt.qetl.job.stream.sent[0;2];(enlist `EURUSD;enlist "F-123";enlist 1e6);
+        "the string is one cell of a one-element column"]};
+
 .qt.qetl.job.stream.test_the_adapter_publishes_nothing_for_empty_columns:{[t]
     `.qt.qetl.job.stream.sent set ();
     .qunit.assertEquals[.qtorq.publish[.qt.qetl.job.stream.fake_handle;`trades;(`symbol$();`long$())];0;

@@ -56,6 +56,8 @@ are reachable through the dataclass and no longer have a source.
 from __future__ import annotations
 
 import logging
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING
@@ -232,14 +234,24 @@ class Catalog:
     than moving it - the same argument uqs's own `schema` command makes, that
     a catalogue of declarations is confidently wrong exactly when it matters.
 
-    Cached after the first answer. Nothing invalidates it yet: a table added
-    to a running stack needs a restart to be browsable, which is the same
-    restart the stack needs to publish into it.
+    Cached after the first COMPLETE answer: every described table found in
+    `meta` (or skipped by name). A table added to a running stack needs a
+    restart to be browsable, which is the same restart the stack needs to
+    publish into it. A partial answer - an rdb asked before it had
+    subscribed holds only some of the described tables - is served, and
+    asked again once PARTIAL_RETRY_SECONDS have passed (#3185): cached, it
+    made every table the rdb did not yet hold a 422 until the API restarted.
     """
 
-    def __init__(self, gateway: Gateway) -> None:
+    #: How long a partial answer is served before the stack is asked again.
+    PARTIAL_RETRY_SECONDS = 30.0
+
+    def __init__(self, gateway: Gateway, clock: Callable[[], float] = time.monotonic) -> None:
         self._gateway = gateway
+        self._clock = clock
         self._tables: dict[str, Table] | None = None
+        #: When a partial answer was built; None once an answer is complete.
+        self._partial_at: float | None = None
         #: `table -> why`, for each described table left out because a
         #: column's type is not one this layer knows. Filled by `tables()`.
         self.skipped: dict[str, str] = {}
@@ -252,7 +264,11 @@ class Catalog:
         gateway-backed view already fails, rather than serving an empty
         whitelist, which would read to a caller as "there is no such table".
         """
-        if self._tables is None:
+        stale = (
+            self._partial_at is not None
+            and self._clock() - self._partial_at >= self.PARTIAL_RETRY_SECONDS
+        )
+        if self._tables is None or stale:
             self._tables = self._build()
         return self._tables
 
@@ -278,6 +294,8 @@ class Catalog:
         columns, self.skipped = self._columns(set(described))
         for name, why in sorted(self.skipped.items()):
             log.warning("table %s is not browsable: %s", name, why)
+        absent = set(described) - set(columns) - set(self.skipped)
+        self._partial_at = self._clock() if absent else None
         return {
             name: Table(
                 name=name,

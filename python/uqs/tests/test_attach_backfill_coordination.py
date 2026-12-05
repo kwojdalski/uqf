@@ -363,6 +363,27 @@ def test_a_network_fuse_filesystem_is_refused(world, monkeypatch, kind):
         plan_with(world, facts_of())
 
 
+@pytest.mark.parametrize("kind", ["lustre", "ceph", "glusterfs", "fuse.glusterfs", "gpfs"])
+def test_a_cluster_filesystem_is_refused(world, monkeypatch, kind):
+    """#3177: a cluster filesystem was admitted as local."""
+    monkeypatch.setattr(coordination, "filesystem_of", lambda path: kind)
+    with pytest.raises(UqsError, match=f"is on a {kind} filesystem: .* local file locking"):
+        plan_with(world, facts_of())
+
+
+def test_of_mounts_stacked_on_one_point_the_top_one_counts(tmp_path, monkeypatch):
+    """#3177: an automounter's autofs lies under the nfs4 it mounts on the same
+    point; the bottom one won, so the NFS refusal never fired."""
+    root = tmp_path.resolve()
+    table = tmp_path / "mounts"
+    table.write_text(
+        f"/dev/sda1 / ext4 rw 0 0\nauto.data {root} autofs rw,fd=5 0 0\n"
+        f"srv:/export/data {root} nfs4 rw,vers=4.1 0 0\n"
+    )
+    monkeypatch.setattr(facts, "MOUNTS", table)
+    assert filesystem_of(root / "hdb") == "nfs4"
+
+
 def test_the_filesystem_of_a_real_path_is_found(tmp_path):
     assert filesystem_of(tmp_path) not in coordination.NETWORK_FILESYSTEMS
 
@@ -665,6 +686,25 @@ def test_a_window_inside_the_active_native_day_is_fenced_though_its_utc_date_is_
     # the issue's reproduction: UTC 2026-11-05 is "yesterday" but 17:00-24:00 of it is the
     # partition the wdb is writing now
     assert "active-date" in _fence_codes(ROLL_17, [date(2026, 11, 5)])
+
+
+@pytest.mark.parametrize("now", ["0W", "not-a-time", "0Np"])
+def test_a_clock_that_is_not_a_moment_is_an_unknown_clock(now):
+    """#3177: a malformed reading (`0W`, the string of an infinite `0Wp`) raised a
+    usage error about typing a bound, though nobody typed it."""
+    found: list = []
+    backfill_fence.fence(ROLL_17 | {"now": now}, [date(2026, 11, 4)], timedelta(hours=1), found)
+    assert [f.code for f in found] == ["clock-unknown"]
+
+
+def test_an_unreadable_calendar_is_said_as_that_not_as_another_zone():
+    """#3177: it was reported as a data zone other than UTC."""
+    found: list = []
+    state = ROLL_17 | {"rolltimeoffset": "0D17:00"}
+    backfill_fence.fence(state, [date(2026, 11, 4)], timedelta(hours=1), found)
+    (calendar,) = [f for f in found if f.code == "native-calendar"]
+    assert "reports a calendar that cannot be read" in calendar.message
+    assert "data zone other than UTC" not in calendar.message
 
 
 def test_a_window_wholly_before_the_active_native_day_is_admitted():

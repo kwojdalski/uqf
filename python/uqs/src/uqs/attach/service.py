@@ -17,7 +17,7 @@ from uqs.attach.config import Attachment, AttachmentError, Publisher, Stack, Sto
 from uqs.attach.facts import Facts, Host
 from uqs.attach.manifest import Manifest
 from uqs.attach.remote import Bounded, Ipc, KolaIpc
-from uqs.attach.topology import Observation
+from uqs.attach.topology import Observation, wdb_dir
 from uqs.paths import paths_for_root
 
 #: How long a call may wait for its answer. kola's timeout bounds the connect
@@ -160,14 +160,16 @@ def observed_storage(att: Attachment, obs: Observation) -> Storage:
     hears when it moves. Wdbs that disagree pin nothing.
     """
     tp = (obs.tickerplant.probe or {}) if obs.tickerplant else {}
-    wdbs = [w.probe or {} for w in obs.hdb_wdbs()]
-    dirs = {(w.get("savedir", ""), w.get("hdbdir", "")) for w in wdbs}
-    wdb = wdbs[0] if len(dirs) == 1 else {}
+    dirs = {
+        (wdb_dir(w, "savedir"), wdb_dir(w, "hdbdir"))
+        for w in (p.probe or {} for p in obs.hdb_wdbs())
+    }
+    savedir, hdbdir = next(iter(dirs)) if len(dirs) == 1 else ("", "")
     seen = {
         "tplogdir": tp.get("tplogdir", ""),
         "schema_file": tp.get("schemafile", ""),
-        "wdb_savedir": wdb.get("savedir", "").lstrip(":"),
-        "hdb_dir": wdb.get("hdbdir", "").lstrip(":"),
+        "wdb_savedir": savedir,
+        "hdb_dir": hdbdir,
     }
     return Storage(**{k: getattr(att.storage, k) or v for k, v in seen.items()})
 

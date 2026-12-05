@@ -15,7 +15,8 @@ class HealthResponse(BaseModel):
     #: served so the client does not keep its own copy (#1370).
     request_timeout_seconds: int
     ok: bool
-    gateway: Literal["up", "reloading", "unreachable", "wrong_process"]
+    #: `refused`: the gateway answered, but refused the identity probe (#3185).
+    gateway: Literal["up", "reloading", "unreachable", "refused", "wrong_process"]
     detail: str | None = None
     #: The level a browser session records its activity at until its operator
     #: picks another (Settings.activity_level, #2000) - served here, beside

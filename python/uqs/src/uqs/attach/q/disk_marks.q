@@ -10,22 +10,31 @@
 /     dir's par.txt names, where TorQ's wdb moves a partition (.Q.par, #2913).
 / A dir is listed with its segments as (enlist root),segs: root,segs would
 / splice root's characters in, each then a "root" of its own (#3018).
-/ A directory that does not exist holds nothing, as a glob of it finds nothing.
-/ What exists and cannot be read is named in `unread`: evidence counts it as
-/ publication, because absence is unproven.
+/ What cannot be read, or is not there, is named in `unread`: a directory the
+/ attachment recorded that does not exist (an unmounted volume) or cannot be
+/ listed, a partition that cannot be looked into, a log that cannot be sized.
+/ Evidence counts each as publication, because absence is unproven (#3177).
 / It changes nothing on the process.
 / .
-/ @param req JSON {"logdir", "plant", "table", "dirs": ["path", ...]}
+/ A dir flagged in `lazy` may be missing: the wdb makes its save directory on
+/ its first save (TorQ's wdb.q checks `key savedir` before using it).
+/ @param req JSON {"logdir", "plant", "table", "dirs": ["path", ...],
+/   "lazy": [true|false per dir]}
 / @return JSON {"logs": [{"name", "size"}], "partitions": [true|false per dir],
 /   "unread": ["what could not be read", ...]}
 {[req]
  r:.j.k $[10h=type req;req;string req];
  t:r`table;
- ls:{[d] $[d~"";();@[{(key hsym`$x) except `};d;()]]};
+ look:{[d] k:@[key;hsym`$d;`unreadable];
+  $[`unreadable~k;`unreadable;0h=type k;`missing;11h=type k;k except `;`file]};
+ said:{[what;d;k] what," ",d,$[`missing~k;" does not exist";`file~k;" is not a directory";" cannot be read"]};
  pat:r[`plant],"_",t,14#"?";
- days:$[count r`logdir;string ls r`logdir;()];
- files:raze {[ls;d;p;day] dir:d,"/",day;f:string ls dir;
-  (dir,"/"),/:f where (f like p) or f like p,".gz"}[ls;r`logdir;pat] each days;
+ top:$[count r`logdir;look r`logdir;`symbol$()];
+ days:$[11h=type top;string top;()];
+ dirs:(r[`logdir],"/"),/:days;
+ ks:look each dirs;
+ listed:11h=type each ks;
+ files:raze {[p;dir;k] f:string k;(dir,"/"),/:f where (f like p) or f like p,".gz"}[pat]'[dirs where listed;ks where listed];
  written:{[f] h:hsym`$f;c:hcount h;
   $[not f like "*.gz";c;c<4;'"truncated";0x0 sv 0x00000000,reverse read1(h;c-4;4)]};
  sizes:{[written;f] @[written;f;-1]}[written] each files;
@@ -37,9 +46,17 @@
   named:named where 0<count each named;
   (enlist root),{[root;s] $["/"=first s;s;root,"/",s]}[root] each named};
  roots:{[segs;d] $[d~"";enlist d;@[segs;d;`unreadable]]}[segs] each (),r`dirs;
- has:{[t;ls;root] any {[t;root;p] not ()~key hsym`$root,"/",p,"/",t}[t;root] each string ls root}[t;ls];
+ seek:{[look;said;t;s] k:look s;
+  if[-11h=type k;:(0b;enlist said["the directory";s;k])];
+  m:{[t;s;p] @[key;hsym`$s,"/",p,"/",t;`unreadable]}[t;s] each string k;
+  bad:`unreadable~/:m;
+  (any not (()~/:m) or bad;("the partition ",/:(s,"/"),/:(string k) where bad),\:" cannot be read")}[look;said;t];
  bad:-11h=type each roots;
- held:{[has;bad;rs] $[bad;0b;any has each rs]}[has]'[bad;roots];
- unread:("the earlier log ",/:(files where not ok),\:" cannot be read"),
+ lazy:$[`lazy in key r;`boolean$(),r`lazy;count[(),r`dirs]#0b];
+ marks:{[seek;look;d;bad;lz;rs] $[(d~"") or bad;(0b;());lz and `missing~look d;(0b;());[s:seek each rs;(any s[;0];raze s[;1])]]}[seek;look]'[(),r`dirs;bad;lazy;roots];
+ unread:($[(-11h=type top) and count r`logdir;enlist said["the log directory";r`logdir;top];()]),
+  (said["the log directory";;`unreadable] each (dirs where `unreadable~/:ks)),
+  ("the earlier log ",/:(files where not ok),\:" cannot be read"),
   ("the par.txt in ",/:((),r`dirs) where bad),\:" cannot be read";
- .j.j `logs`partitions`unread!(logs;held;unread)}
+ unread,:raze {x 1} each marks;
+ .j.j `logs`partitions`unread!(logs;`boolean${x 0} each marks;unread)}

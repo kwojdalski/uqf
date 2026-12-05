@@ -170,14 +170,28 @@
     cause:`$"|" sv (string stage;string kind;ep;string $[null code; `; code]),$[null subject; (); enlist string subject];
     `stage`kind`endpoint`node`code`detail`hint`subject`cause!(stage;kind;ep;p`node;code;reason;hint;subject;cause)}
 
+/ Characters a Kafka topic name may hold.
+.qetl.kafka.diag.topic_chars:.Q.an,".-"
+
 / Private: the topic a consume report is about - the one it came with, else a subscribed topic its text names.
+/ A topic is named only as a whole name: fx.quotes is not named inside
+/ fx.quotes.dlq, whose failure was otherwise pinned on it and then cleared
+/ by its delivery (#3196).
 / @private
 .qetl.kafka.diag.subject_of:{[topic;reason]
     if[(-11h=type topic) and not null topic; :topic];
     ctx:.qetl.kafka.diag.context;
     topics:$[`topics in key ctx; (),ctx`topics; `symbol$()];
-    named:topics where {[r;t] 0<count ss[r;string t]}[reason] each topics;
+    named:topics where .qetl.kafka.diag.names_topic[reason] each topics;
     $[count named; first named; `]}
+
+/ Private: does `reason` name topic `tp` whole - not as part of a longer name?
+/ @private
+.qetl.kafka.diag.names_topic:{[reason;tp]
+    s:string tp;
+    i:reason ss s;
+    tc:.qetl.kafka.diag.topic_chars;
+    any (not reason[i-1] in tc) and not reason[i+count s] in tc}
 
 / Private: log, and never throw.
 / @private

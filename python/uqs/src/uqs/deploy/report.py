@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from uqs.deploy.config import redact
+from uqs.stack.converted import ATTEMPT_VAR
 
 
 @dataclass
@@ -74,6 +75,32 @@ def read(data: dict) -> dict:
     if _OLD_SSH in data and "ssh" not in data:
         data = {("ssh" if k == _OLD_SSH else k): v for k, v in data.items()}
     return data
+
+
+def started(data: dict) -> list[str]:
+    """What a release's start ran, as a read report says: its verified processes -
+    or, in a report that names none, its profile resolved - and its extra
+    processes (#1040). Push's stop of the previous release and a rollback's
+    both take it from here (#3179): an empty list would be a bare `uqs stop`,
+    which stops everything."""
+    from uqs.deploy.selection import started_by
+
+    procs = [p["process"] for p in data.get("processes") or []] or started_by(data["profile"], [])
+    return list(dict.fromkeys([*procs, *data.get("extra_processes", [])]))
+
+
+def start_env(data: dict) -> dict[str, str]:
+    """The environment a start of the release a read report describes needs: the
+    attempt token of the --override accept-converted-release its push started it
+    under, so a rollback can start again what that push accepted (#3179); {} for
+    a release started without one."""
+    from uqs.deploy.overrides import ACCEPT_CONVERTED
+
+    for e in data.get("exceptions") or []:
+        record = e.get("record") or {}
+        if e.get("override") == ACCEPT_CONVERTED and e.get("applied") and record.get("attempt"):
+            return {ATTEMPT_VAR: str(record["attempt"])}
+    return {}
 
 
 def render(r: dict) -> str:

@@ -208,6 +208,11 @@ def _write(name: str, token: str, rendered: Callable[[bool], str], file: File) -
     text = file.read()
     if text is None:
         raise AttachmentError(f"{file.label} does not exist")
+    if half := block_text.unclosed(text):
+        raise AttachmentError(
+            f"{file.label} has a BEGIN marker for {half} and no END: everything after it "
+            "would read as inside that block, so nothing is written - restore the file first"
+        )
     span = block_text.locate(text, name)
     if span is not None:
         record = _as_written(name, rendered, file, text, span)

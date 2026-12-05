@@ -7,6 +7,7 @@ import json
 import time
 
 from uqs.deploy import preflight as checks
+from uqs.deploy import report as deploy_report
 from uqs.deploy.artifact import compatible
 from uqs.deploy.config import (
     REPORT,
@@ -275,16 +276,20 @@ class Server:
             )
         return facts
 
-    def previous_processes(self, previous: str) -> tuple[str, list[str], list[str]]:
+    def previous_processes(self, previous: str) -> tuple[str, list[str], list[str], dict[str, str]]:
+        """(profile, what its start ran, its extra processes, the env its start
+        needs), from the previous release's report - what to stop, as a rollback
+        reads it too (report.started), and what to start it again with (#3179)."""
         out = self.run(
             "restart",
             "reading the previous deployment's report",
             f"cat {q(self.releases)}/{q(previous)}/{REPORT}",
         )
         try:
-            prev = json.loads(out)
-            procs = [p["process"] for p in prev["processes"]]
-            return prev["profile"], procs, list(prev.get("extra_processes", []))
+            prev = deploy_report.read(json.loads(out))
+            extra = list(prev.get("extra_processes", []))
+            env = deploy_report.start_env(prev)
+            return prev["profile"], deploy_report.started(prev), extra, env
         except UNREADABLE_REPORT:
             raise DeployError(
                 "restart", f"release {previous} has no readable {REPORT} to say what it runs"

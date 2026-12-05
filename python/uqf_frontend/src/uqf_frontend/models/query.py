@@ -41,8 +41,10 @@ class CoverageRequirement(BaseModel):
     the empty string is the legitimate "this dataset has no slice
     dimension" sentinel, which q records as the null symbol. Requiring the
     field while allowing it to be empty is the distinction that matters - the
-    caller must say which slice they mean, and "the whole dataset" is one of
-    the things they can say, but silence is not (#185).
+    caller must say which slice they mean, and "no slice dimension" is one of
+    the things they can say, but silence is not (#185). It is NOT "every
+    slice": "" matches only the claims recorded with no slice, so a sliced
+    dataset checked with "" finds none of its slices' coverage (#3185).
     """
 
     model_config = STRICT_REQUEST

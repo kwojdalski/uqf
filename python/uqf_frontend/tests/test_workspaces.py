@@ -55,6 +55,7 @@ class _Endpoint:
     proctype: str
     remote_port: int
     local_port: int
+    start_with_all: bool = True
 
 
 @dataclass
@@ -236,6 +237,26 @@ def test_fleet_and_connections_read_the_target(declared, targets, local_gw):
     assert sorted(p["process"] for p in body["processes"]) == ["gateway1", "rdb1"]
     assert "target prod-a" in body["source"]
     assert fleet.headers[HEADER] == "prod-a"
+
+
+def test_a_target_process_it_does_not_start_is_not_down_unexpectedly(
+    declared, targets, local_gw, monkeypatch
+):
+    """Every target endpoint was declared start_with_all, so a process the
+    target's release never starts counted as down unexpectedly (#3185)."""
+    from dataclasses import replace
+
+    opener = targets.opener
+
+    def optional_rdb(settings, name):
+        conn = opener(settings, name)
+        conn.endpoints["rdb1"] = replace(conn.endpoints["rdb1"], start_with_all=False)
+        return conn
+
+    monkeypatch.setattr(targets, "opener", optional_rdb)
+    body = _client(_app(targets, local_gw)).get("/ops/processes", headers={HEADER: "prod-a"})
+    summary = body.json()["summary"]
+    assert (summary["down"], summary["down_unexpected"]) == (2, 1), summary
 
 
 def test_the_catalog_is_the_target_s(declared, targets, local_gw):

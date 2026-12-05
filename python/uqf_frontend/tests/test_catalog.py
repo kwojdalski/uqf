@@ -191,6 +191,29 @@ def test_the_stack_is_asked_once_and_the_answer_cached():
     assert len(gw.routed) == 1
 
 
+def test_a_partial_answer_is_asked_again_not_cached_forever():
+    """An rdb asked before it had subscribed held only some described
+    tables, and that answer was cached until the API restarted: every other
+    table was a 422 (#3185). A partial answer is served, and asked again once
+    PARTIAL_RETRY_SECONDS have passed; a complete one is then cached."""
+    from uqf_frontend.gateway import FAKE_SCHEMA
+
+    now = [0.0]
+    gw = FakeGateway()
+    gw._responses[queries.SCHEMA] = [r for r in FAKE_SCHEMA if r["table"] == "position"]
+    cat = Catalog(gw, clock=lambda: now[0])
+    assert "trades" not in cat.tables()
+    gw._responses[queries.SCHEMA] = FAKE_SCHEMA
+    now[0] = Catalog.PARTIAL_RETRY_SECONDS - 1
+    assert "trades" not in cat.tables(), "not asked again inside the retry"
+    now[0] = Catalog.PARTIAL_RETRY_SECONDS
+    assert cat.table("trades").name == "trades"
+    asked = len(gw.routed)
+    now[0] = 10 * Catalog.PARTIAL_RETRY_SECONDS
+    cat.tables()
+    assert len(gw.routed) == asked, "a complete answer is cached"
+
+
 def test_the_catalog_asks_the_gateway_for_prose_and_a_tier_for_meta():
     """Each question goes to the process that can answer it: `.qcat` is
     loaded on the gateway, and only a data tier has the tables."""
