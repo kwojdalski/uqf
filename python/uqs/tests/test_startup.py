@@ -53,6 +53,20 @@ def test_a_complete_start_is_timed_from_the_first_line_to_the_closing_banner(tmp
     assert got.note == ""
 
 
+def test_a_start_whose_log_housekeeping_has_gzipped_is_still_read(tmp_path):
+    """STACKB-11: once housekeeping gzipped the start's file, a process up for
+    ten days was reported "never started"; the daily roll after it is skipped."""
+    import gzip
+
+    stamp = "out_rdb1_2026_09_24_08_00_00_000.log"
+    with gzip.open(tmp_path / f"{stamp}.gz", "wt") as f:
+        f.write("\n".join(_full_start()) + "\n")
+    _write(tmp_path, "out_rdb1_2026_09_25_00_00_00_000.log", [*_banner()])
+    got = startup.read_startup(tmp_path, "rdb1")
+    assert got.seconds == pytest.approx(3.25)
+    assert got.note == ""
+
+
 def test_a_start_with_no_closing_banner_is_reported_as_still_loading(tmp_path):
     _write(tmp_path, "out_rdb1_2026_09_24_08_00_00_000.log", _full_start()[:7])
     got = startup.read_startup(tmp_path, "rdb1")

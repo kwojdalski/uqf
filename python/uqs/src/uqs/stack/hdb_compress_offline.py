@@ -91,8 +91,10 @@ def validate(req: Request) -> Request:
         )
     if req.blocksize not in BLOCKSIZES:
         raise UqsError(f"--blocksize {req.blocksize}: a power of two from 12 to 20 (16 is 64 KB)")
-    if req.level not in LEVELS or (req.algo != "gzip" and req.level):
-        raise UqsError("--gzip-level is gzip's, 0 to 9: it means nothing to " + req.algo)
+    if req.level not in LEVELS:
+        raise UqsError(f"--gzip-level {req.level}: gzip's level is 0 to 9")
+    if req.algo != "gzip" and req.level:
+        raise UqsError(f"--gzip-level is gzip's: it means nothing to --algo {req.algo}")
     if req.reserve_bytes < 0:
         raise UqsError("--reserve-bytes cannot be negative")
     if req.tmp_dir is None:

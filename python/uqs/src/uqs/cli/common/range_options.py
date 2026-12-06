@@ -37,6 +37,7 @@ LastOpt = Annotated[
     float | None,
     duration(
         "--last",
+        positive=True,
         help="Up to now, a DURATION - the same as --from now-DURATION --to now",
     ),
 ]
@@ -76,6 +77,7 @@ DayLastOpt = Annotated[
     float | None,
     duration(
         "--last",
+        positive=True,
         help="Up to now, a DURATION in whole days - --last 3d is the three days before "
         "today; "
         "today, the live day, is never in it",

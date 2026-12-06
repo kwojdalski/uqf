@@ -60,6 +60,7 @@ ReplayLastOpt = Annotated[
     float | None,
     duration(
         "--last",
+        positive=True,
         help="Up to now, a DURATION. A log takes whole days: --last 3d is the three days "
         "before today and today, the live day, is never in it; with --from-hdb it is "
         "exactly that long before now",
