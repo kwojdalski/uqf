@@ -53,7 +53,7 @@ def write_status_file(directory, instance: str, **fields) -> None:
         "reactions_owed": 0, "error": "",
         "updated_at": "2026-11-03T18:00:00.000000000",
         "pid": os.getpid(), "host": socket.gethostname().lower(), "pid_space": "",
-        "run_id": "", "mode": "run",
+        "run_id": "", "mode": "run", "clipped_to": "",
         **fields,
     }  # fmt: skip
     assert set(payload) == set(status.FIELDS)
@@ -329,6 +329,29 @@ def test_coverage_never_draws_a_dry_run_as_covered(tmp_path, tmp_path_factory, m
     body = c.post("/charts/backfill_coverage", json={"days": 4, "end": "2026-11-03"}).json()
     assert body["figure"]["data"][0]["y"] == []
     assert any("dry run" in n for n in body["notes"])
+
+
+def test_coverage_draws_a_clipped_run_only_to_where_it_covered(
+    tmp_path, tmp_path_factory, monkeypatch
+):
+    """The source was not complete after clipped_to, so the run's range past it
+    holds no data: it is not drawn as covered (#3317)."""
+    monkeypatch.setenv("UQF_STATUS_DIR", str(tmp_path))
+    write_status_file(
+        tmp_path, "fx1", worker="fxmarkout1", state="completed",
+        range_from="2026-11-01T00:00:00.000000000", range_to="2026-11-04T00:00:00.000000000",
+        clipped_to="2026-11-02T00:00:00.000000000",
+    )  # fmt: skip
+    write_status_file(
+        tmp_path, "cr1", worker="cryptomarkout1", state="idle",
+        range_from="2026-11-01T00:00:00.000000000", range_to="2026-11-04T00:00:00.000000000",
+        clipped_to="2026-11-01T00:00:00.000000000",
+    )  # fmt: skip
+    c = client(stack_root=_unbootstrapped_root(tmp_path_factory))
+    body = c.post("/charts/backfill_coverage", json={"days": 4, "end": "2026-11-03"}).json()
+    heat = body["figure"]["data"][0]
+    assert heat["y"] == ["fxmarkout1"]
+    assert heat["text"] == [["not covered", "completed", "not covered", "not covered"]]
 
 
 def test_coverage_leaves_out_workers_past_the_point_limit(tmp_path, tmp_path_factory, monkeypatch):

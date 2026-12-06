@@ -6847,6 +6847,18 @@
             "description": "`dry_run` for a rehearsal that wrote nothing - its completed is not coverage; `run` for real work; empty when the writer gave none",
             "default": ""
           },
+          "clipped_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clipped To",
+            "description": "where the plan cut the range short because the source is not complete after it - an idle or completed run with it before range_to left the rest uncovered"
+          },
           "abandoned": {
             "type": "boolean",
             "title": "Abandoned",

@@ -480,7 +480,13 @@ function BackfillView() {
                   : worker.run_mode === "dry_run" &&
                       (worker.state === "idle" || worker.state === "completed")
                     ? "Dry run · rehearsed, nothing written"
-                    : worker.state === "idle"
+                    : (worker.state === "idle" ||
+                          worker.state === "completed") &&
+                        !!worker.clipped_to &&
+                        Date.parse(worker.clipped_to) <
+                          Date.parse(worker.range_to)
+                      ? `Incomplete · source not complete after ${worker.clipped_to}, the rest of the range is not covered`
+                      : worker.state === "idle"
                       ? "Success · no work"
                       : worker.state === "completed"
                         ? "Success · work completed"
