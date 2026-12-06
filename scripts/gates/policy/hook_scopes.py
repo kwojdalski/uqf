@@ -162,8 +162,15 @@ def _q_test_impact():
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
+    loaded = set(sys.modules)
     sys.modules[name] = module
     spec.loader.exec_module(module)
+    # It loads the etl_layering rule for itself: left registered, this check
+    # would read as importing another check's rule (test_check.py).
+    for other in set(sys.modules) - loaded - {name}:
+        source = getattr(sys.modules[other], "__file__", None) or ""
+        if Path(source).resolve().is_relative_to(REPO / "scripts"):
+            del sys.modules[other]
     return module
 
 
