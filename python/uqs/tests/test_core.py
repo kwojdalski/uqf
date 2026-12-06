@@ -520,6 +520,91 @@ def test_two_config_sets_at_once_both_land(fake_paths: UqsPaths, monkeypatch):
     }
 
 
+@pytest.mark.parametrize("name", ["segmentedtickerplant", "localhost", "1", "host", "q"])
+def test_a_name_torq_sh_cannot_tell_from_another_cell_is_refused(fake_paths: UqsPaths, name):
+    """#3244 (STACKB-8): torq.sh finds a row with awk '/,NAME,/', so a process
+    named after a proctype, host, flag or column matched several lines."""
+    with pytest.raises(UqsError, match=rf"discovery1\.procname cannot be {name}: .*between commas"):
+        stack_procs.set_process_config(fake_paths, "discovery1", "procname", name)
+    assert not fake_paths.overrides_path.exists()
+
+
+def test_a_port_placeholder_the_stack_cannot_resolve_is_refused(fake_paths: UqsPaths):
+    """#3244 (ERRMSG-6): only its shape was checked, so an unset variable or a
+    sum past 65535 was accepted and the process listened nowhere."""
+    with pytest.raises(UqsError, match="its variable is not set to a whole number"):
+        stack_procs.set_process_config(fake_paths, "discovery1", "port", "{NO_SUCH_PORT_VAR}+1")
+    with pytest.raises(UqsError, match=r"that is \d+, not a port 1-65535"):
+        stack_procs.set_process_config(fake_paths, "discovery1", "port", "{KDBBASEPORT}+70000")
+    assert not fake_paths.overrides_path.exists()
+
+
+def test_two_config_sets_of_one_port_cannot_both_pass(fake_paths: UqsPaths, monkeypatch):
+    """#3244 (RACES-17): the port check ran before the lock, so two sets of one
+    free port both passed it and both wrote."""
+    real = stack_procs.effective_process_rows
+
+    def slow(paths):
+        rows = real(paths)
+        time.sleep(0.2)  # the other set checks now, if nothing holds it off
+        return rows
+
+    monkeypatch.setattr(stack_procs, "effective_process_rows", slow)
+    errors: list[Exception] = []
+
+    def set_port(procname: str) -> None:
+        try:
+            stack_procs.set_process_config(fake_paths, procname, "port", "39999")
+        except UqsError as e:
+            errors.append(e)
+
+    sets = [threading.Thread(target=set_port, args=(p,)) for p in ("discovery1", "stp1")]
+    for t in sets:
+        t.start()
+    for t in sets:
+        t.join()
+    monkeypatch.undo()
+    assert len(errors) == 1 and "already listens on" in str(errors[0])
+
+
+def test_config_set_writes_through_a_shared_overrides_symlink(fake_paths: UqsPaths, tmp_path):
+    """#3244 (STACK3-6): the rename replaced a process_overrides.csv a deploy
+    shares through a symlink with this checkout's own file, lost at the next
+    deploy. The lock follows the real file too."""
+    shared = tmp_path / "shared" / "process_overrides.csv"
+    shared.parent.mkdir()
+    shared.write_text("procname,field,value\nstp1,g,1\n")
+    link = fake_paths.overrides_path
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(shared)
+    stack_procs.set_process_config(fake_paths, "discovery1", "g", "1")
+    assert link.is_symlink()
+    assert override_files.read_file(shared) == {"stp1": {"g": "1"}, "discovery1": {"g": "1"}}
+    assert (shared.parent / ".process_overrides.lock").exists()
+
+
+@pytest.mark.parametrize(
+    ("text", "complaint"),
+    [
+        (
+            "procname,field,value\nstp1,g\n",
+            r"process_overrides\.csv:2: expected procname,field,value",
+        ),
+        ("name,field,value\n", r"process_overrides\.csv:1: the header must be"),
+    ],
+)
+def test_a_malformed_overrides_file_is_refused_by_file_and_line(fake_paths, text, complaint):
+    """#3244 (STACKB-13): a hand edit's short row crashed every command with a
+    KeyError or a None value; a byte-order mark is read past."""
+    path = fake_paths.overrides_path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    with pytest.raises(UqsError, match=complaint):
+        override_files.read_file(path)
+    path.write_bytes(b"\xef\xbb\xbfprocname,field,value\nstp1,g,1\n")
+    assert override_files.read_file(path) == {"stp1": {"g": "1"}}
+
+
 def test_unset_names_a_field_a_bundle_sets_and_takes_a_field_twice(fake_paths: UqsPaths):
     """A field only a bundle sets is no host override, and the refusal says
     where it is set instead of `overrides: none`; a field named twice is
