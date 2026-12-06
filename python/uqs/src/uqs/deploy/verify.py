@@ -78,6 +78,13 @@ PLANT = "stp1"
 
 Query = Callable[[str, int], object]
 
+#: A process that answered and refused the check's IPC login - TorQ's default
+#: credentials, the stack's own - is failed at once, never waited on as silent.
+AUTH_REFUSED = (
+    "refused the check's IPC login (TorQ's default admin user) - this process "
+    "accepts other credentials, so the check cannot judge it"
+)
+
 
 @dataclass
 class ProcessCheck:
@@ -189,9 +196,21 @@ def verify(
     end = clock() + deadline_s
     while pending:
         for name in sorted(pending):
+            # before each process, not each pass: every one that hangs costs
+            # its query timeout, and a pass begun near the deadline would
+            # overrun it past the server's limit on the step (#3252)
+            if clock() >= end:
+                checks[name].error = checks[name].error or "not reached before the deadline"
+                continue
             try:
                 check_process(checks[name], query, live)
             except Exception as exc:  # noqa: BLE001 - not answering yet; retried until the deadline
+                if type(exc).__name__ == "KolaAuthError":
+                    # it answered, and refused the login: waiting changes nothing
+                    checks[name].ok = False
+                    checks[name].error = AUTH_REFUSED
+                    pending.discard(name)
+                    continue
                 checks[name].error = f"no answer: {type(exc).__name__}"
                 continue
             pending.discard(name)

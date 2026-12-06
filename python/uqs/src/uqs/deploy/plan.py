@@ -11,12 +11,14 @@ from uqs.deploy.selection import Selection, smoke_args, verify_args
 from uqs.deploy.stages import Deployment
 
 
-def _torq_home(cfg: Config, dep: Deployment) -> str:
-    """The TorQ deploy.env names: the bundled runtime's, --torq-home, or the
-    copy the release vendors - as server.env_lines decides it."""
+def _torq_home(cfg: Config, dep: Deployment, facts: dict[str, str]) -> str:
+    """The TorQ the release runs: the bundled runtime's, --torq-home, or the
+    server account's TORQHOME, which preflight found (a release ships none)."""
     if dep.torq_runtime is not None:
         return f"{dep.torq_runtime.homes(cfg.dest)[0]} (bundled)"
-    return cfg.torq_home or "(vendored)"
+    if cfg.torq_home:
+        return cfg.torq_home
+    return f"{facts['torqhome']} (the server's TORQHOME)" if facts.get("torqhome") else "?"
 
 
 def plan(
@@ -57,7 +59,7 @@ def plan(
             else "resolved and run once in preflight"
         ),
         "torq      "
-        + f"TORQHOME={_torq_home(cfg, dep)}, launcher "
+        + f"TORQHOME={_torq_home(cfg, dep, facts)}, launcher "
         + (cfg.torq_launcher or "$TORQHOME/torq.sh"),
         "lock      " + f"mkdir {dep.lock}",
         "transfer  "

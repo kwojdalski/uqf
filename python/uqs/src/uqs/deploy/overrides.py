@@ -350,6 +350,14 @@ def for_flags(cfg: Config, dirty: bool) -> list[dict]:
     return out
 
 
+def settle(exceptions: list[dict], override: str, applied: bool, observed: str) -> None:
+    """What a requested fix-hdb or break-lock turned out to do, on the server:
+    its entry in `exceptions` says so, rather than "requested" (#3252)."""
+    for e in exceptions:
+        if e["override"] == override:
+            e.update(applied=applied, observed=observed)
+
+
 def converted(record: dict) -> dict:
     """--override accept-converted-release's record (deploy/converted_override.py), as one
     exception."""
