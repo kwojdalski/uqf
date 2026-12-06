@@ -15,10 +15,13 @@ noticed, because prose cannot fail.
 from __future__ import annotations
 
 import importlib.util
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 REPO = Path(__file__).resolve().parents[3]
 DERIVE = REPO / "scripts" / "generate" / "derive.py"
@@ -58,6 +61,20 @@ def test_the_committed_document_matches_the_registry():
         cwd=REPO,
     )
     assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [("UQS_RUNTIME", "torq"), ("UQS_RUNTIME", "no-such-runtime"), ("TORQAPPHOME", "/no/such")],
+)
+def test_the_document_does_not_depend_on_the_shell_s_stack(monkeypatch, name, value):
+    """processes.md read the vendored rows through UQS_RUNTIME, TORQHOME,
+    TORQAPPHOME and UQS_DATA_ROOT, so one shell's --check passed what another's
+    failed (GATES-19). Every one is unset for the render."""
+    expected = gen.render()
+    monkeypatch.setenv(name, value)
+    assert gen.render() == expected
+    assert os.environ[name] == value, "the caller's environment is restored"
 
 
 def test_check_fails_on_a_stale_document(monkeypatch, capsys):

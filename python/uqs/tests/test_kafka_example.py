@@ -180,6 +180,29 @@ def test_group_and_topic_refusals_are_different_stages_by_code_and_by_text() -> 
     assert diagnose.classify(None, "something new").kind == "other"
 
 
+#: The case table q's classify is held to as well (tests/q/test_kafka_diagnostics.q, #3262).
+CASES = Path(__file__).resolve().parents[3] / "tests" / "lib" / "kafka_classify_cases.tsv"
+
+
+def _cases() -> list[dict[str, str]]:
+    head, *rows = CASES.read_text(encoding="utf-8").rstrip("\n").split("\n")
+    names = head.split("\t")
+    return [dict(zip(names, row.split("\t"), strict=True)) for row in rows]
+
+
+def _code(text: str) -> int | str | None:
+    if not text:
+        return None
+    return int(text) if text.lstrip("-").isdigit() else text
+
+
+@pytest.mark.parametrize("case", _cases(), ids=lambda c: c["reason"][:40])
+def test_classify_agrees_with_q_on_the_shared_case_table(case: dict[str, str]) -> None:
+    boot = (case["bootstrap"],) if case["bootstrap"] else ()
+    d = diagnose.classify(_code(case["code"]), case["reason"], bootstrap=boot)
+    assert (d.stage, d.kind, d.endpoint) == (case["stage"], case["kind"], case["endpoint"])
+
+
 def test_probing_names_whether_it_was_the_resolver_or_the_connection() -> None:
     assert "cannot resolve" in (diagnose.probe_endpoint("broker-unresolvable.invalid", 9) or "")
     with socket.socket() as closed:

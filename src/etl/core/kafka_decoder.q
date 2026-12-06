@@ -131,7 +131,10 @@
 / @private
 .qetl.kafka.decoder.fresh:{[job;rows]
     rows:.qetl.kafka.envelope_columns#rows;
-    back:.qetl.kafka.restarted[.qetl.kafka.decoder.var[job;`marks];rows];
+    before:.qetl.kafka.decoder.var[job;`marks];
+    back:.qetl.kafka.restarted[before;rows];
+    / the old generation's redelivered tail of a restarted partition is not new (#3262)
+    rows:rows where not .qetl.kafka.redelivered[before;back;rows];
     if[count back;
         .qetl.log.ch.warn[`source;"partition offsets went backwards - its mark is reset and the new records are decoded";(enlist[`job]!enlist job),enlist[`partitions]!enlist count back];
         .qetl.kafka.decoder.put[job;`marks;.qetl.kafka.forget[.qetl.kafka.decoder.var[job;`marks];back]];
