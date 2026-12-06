@@ -103,8 +103,10 @@ _IGNORED_DIRS = {
     ".ruff_cache",
     "node_modules",
     "output",
-    ".claude",
 }
+#: Leading components never charged: other checkouts nested in this one. The
+#: rest of .claude/ - skills, agents, settings - is tree a test reads (#3268).
+_IGNORED_PREFIXES = ((".claude", "worktrees"),)
 _IGNORED_SUFFIXES = (".py", ".pyc", ".pyi", ".so")
 _IGNORED_NAMES = {".testmondata", ".testmondata-wal", ".testmondata-shm"}
 
@@ -186,6 +188,8 @@ def _rel(path: object, base: str | None = None) -> str | None:
     rel = full[len(root) + 1 :]
     parts = rel.split(os.sep)
     if _IGNORED_DIRS.intersection(parts) or parts[-1] in _IGNORED_NAMES:
+        return None
+    if any(tuple(parts[: len(p)]) == p for p in _IGNORED_PREFIXES):
         return None
     return "/".join(parts)
 

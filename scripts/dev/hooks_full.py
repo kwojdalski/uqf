@@ -43,6 +43,12 @@ ENV = "UQF_HOOKS_FULL"
 #: The pre-commit `--all` runs the hooks with: CI's, held equal to it by
 #: `scripts/gates/check.py tool-pins`.
 PRE_COMMIT = "pre-commit==4.6.2"
+#: Where CI runs each full-only hook, for the line a skipped one prints; it
+#: said "on master and nightly" of hooks CI runs on pull requests (#3268).
+CI_RUNS = {
+    "q-docs-peachq": "on every pull request (the hooks job)",
+    "doc-links": "on every pull request touching what it renders (the Docs links job)",
+}
 
 
 def full(environ: Mapping[str, str] = os.environ) -> bool:
@@ -66,7 +72,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     name, cmd = args[1], args[3:]
     if not full():
-        print(f"{name}: not run at commit - CI runs it on master and nightly; {ENV}=1 runs it here")
+        where = CI_RUNS.get(name, "")
+        print(
+            f"{name}: not run here - CI runs it{' ' + where if where else ''}; {ENV}=1 runs it here"
+        )
         return 0
     return subprocess.run(cmd, check=False).returncode
 

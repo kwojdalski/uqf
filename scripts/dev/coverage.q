@@ -76,8 +76,10 @@ tokens:{[src]
             [j:i; while[(j<n) and src[j] in " \t\r"; j+:1];
              kinds,:`ws; starts,:i; lens,:j-i; i:j];
           / (1#"/"), not "/": rest_of_line gives a list, and an atom never
-          / matches one, so a lone `/` never opened a block (#3192).
-          lineStart and (c="/") and (1#"/")~trim rest_of_line[src;i];
+          / matches one, so a lone `/` never opened a block (#3192). Only in
+          / column 0: an indented lone `/` continues the line above, where it
+          / is a comment to the end of its own line, as q reads it (#3268).
+          (c="/") and $[i=0; 1b; "\n"=src i-1] and (1#"/")~trim rest_of_line[src;i];
             [j:skip_block[src;i]; kinds,:`comment; starts,:i; lens,:j-i; i:j; lineStart:1b];
           lineStart and c="\\";
             [r:rest_of_line[src;i]; kinds,:`system; starts,:i; lens,:count r; i+:count r];
@@ -419,21 +421,23 @@ swap_value:{[from_;to_;v;d]
 / @param to_ what to put in their place, positionally
 / @return the number of globals rewritten
 reseed:{[from_;to_]
-    n:0;
     nss:(key `) except reseed_skip;
-    {[from_;to_;nm]
+    / Each global answers whether it was rewritten; the count is their sum. A
+    / counter bumped from the inner lambda with `n+::1` wrote the global .cov.n
+    / rather than this local, so reseed always said 0 (#3268).
+    sum raze {[from_;to_;nm]
         ns:`$".",string nm;
         d:@[value;ns;{[e] (::)}];
-        if[not 99h=type d; :(::)];
+        if[not 99h=type d; :`boolean$()];
         {[from_;to_;ns;g]
             full:` sv ns,g;
             v:@[value;full;{[e] (::)}];
-            if[not (type v) in 0 99h; :(::)];
+            / A table at a two-level name (.ns.t) holds captures too (#3268).
+            if[not (type v) in 0 98 99h; :0b];
             nv:swap_value[from_;to_;v;0];
-            if[not nv~v; [full set nv; n+::1]];
-         }[from_;to_;ns] each key d;
-     }[from_;to_] each nss;
-    n}
+            if[nv~v; :0b];
+            full set nv;
+            1b}[from_;to_;ns] each key d}[from_;to_] each nss}
 
 / ----------------------------------------------------------------- RUNNING
 

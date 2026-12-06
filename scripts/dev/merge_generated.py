@@ -13,7 +13,10 @@ src/etl/generated/plant_schema.json and docs/diagrams/*.svg.
               regenerate there - the tree is half merged, and the generators
               read the whole tree - so it keeps this side's file (%A, already
               in place), records the path, and exits 0: the merge does not
-              stop.
+              stop. Only in a merge, pull or rebase, which a hook below
+              follows: in a cherry-pick, revert, `git am` or stash apply
+              nothing regenerates, so it text-merges and conflicts as git
+              would (#3268).
   regenerate  the post-merge and post-rewrite hook (.pre-commit-config.yaml,
               `regenerate-merged`): after the merge or rebase completes, it runs
               derive.py for each target a recorded path belongs to and leaves
@@ -42,6 +45,7 @@ as `uv run python` (#2449).
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -94,9 +98,38 @@ def operation(cwd: Path | None = None) -> str:
     return r.stdout.strip()
 
 
+def regenerated_after(cwd: Path | None = None, environ: dict[str, str] | None = None) -> bool:
+    """Is the operation running the driver one a hook regenerates after: a
+    merge or pull (post-merge; git names it in GIT_REFLOG_ACTION) or a rebase
+    (post-rewrite; its state directory exists)? A cherry-pick, revert, `git am`
+    or stash apply runs no such hook, so a side kept there is never
+    regenerated and the other side's change is silently lost (#3268)."""
+    env = os.environ if environ is None else environ
+    if env.get("GIT_REFLOG_ACTION", "").split(" ", 1)[0] in ("merge", "pull"):
+        return True
+    for state in ("rebase-merge", "rebase-apply"):
+        path = Path(git("rev-parse", "--git-path", state, cwd=cwd))
+        path = path if path.is_absolute() else (cwd or Path.cwd()) / path
+        # rebase-apply/applying marks `git am`, which runs no post-rewrite.
+        if path.is_dir() and not (path / "applying").exists():
+            return True
+    return False
+
+
 def driver(ancestor: str, ours: str, theirs: str, path: str) -> int:
     """Keep ours (git left it at %A), record `path` with the operation it was
-    kept in, never stop the merge."""
+    kept in, never stop the merge - when a hook regenerates afterwards. Else
+    git's own text merge, conflict and all, as without the driver."""
+    if not regenerated_after():
+        labels = ["-L", "ours", "-L", "base", "-L", "theirs"]
+        r = subprocess.run(["git", "merge-file", *labels, ours, ancestor, theirs], check=False)
+        if r.returncode:
+            print(
+                f"{NAME}: {path} conflicts outside a merge or rebase, where nothing "
+                "regenerates it: resolve it, or regenerate it with scripts/generate/derive.py",
+                file=sys.stderr,
+            )
+        return 1 if r.returncode else 0
     del ancestor, ours, theirs  # %A already holds the side kept
     with record_file().open("a") as out:
         out.write(f"{path}\t{operation()}\n")

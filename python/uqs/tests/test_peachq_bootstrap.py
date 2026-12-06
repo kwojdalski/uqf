@@ -385,3 +385,18 @@ def test_nothing_here_touches_qcmd_or_path(tmp_path, monkeypatch):
     before = (os.environ.get("QCMD"), os.environ.get("PATH"))
     Fake().resolve(tmp_path)
     assert (os.environ.get("QCMD"), os.environ.get("PATH")) == before
+
+
+def test_a_cc_with_arguments_or_a_wrapper_is_read_as_a_command_line(tmp_path):
+    """$CC is a command line: `gcc -m64` needs gcc, `ccache gcc` needs both
+    (#3268); it was looked up whole and refused as missing."""
+    for tool in ("git", "make", "gcc", "ccache"):
+        exe = tmp_path / tool
+        exe.write_text("#!/bin/sh\n")
+        exe.chmod(0o755)
+    env = {"PATH": str(tmp_path)}
+    missing = peachq.missing_prerequisites
+    assert missing({**env, "CC": "gcc -m64"}) == []
+    assert missing({**env, "CC": "ccache gcc"}) == []
+    assert missing({**env, "CC": "ccache clang-99"}) == ["clang-99"]
+    assert missing({**env, "CC": "absent-cc -O2"}) == ["absent-cc"]
