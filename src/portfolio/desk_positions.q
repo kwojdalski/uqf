@@ -95,12 +95,19 @@
 / @param batch the fills: a table with sym, side, size, price and every
 /   dimension (`batch`, because `fills` is a q builtin)
 / @return the updated book
-/ @throws error naming any missing column, or counting fills with a null side, size or price, a side that is not 1 or -1, or a negative size
+/ @throws error naming any missing column, or counting fills with a null side, size or price, a side that is not 1 or -1, or a negative size;
+/   or when the book is not keyed on sym - it would add one pair's currency to another's (#3266)
 / @eg exec base_qty from .qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];([] sym:`EURUSD`EURUSD; side:1 -1; size:1000000 400000f; price:1.085 1.086)] -> enlist 600000f
 .qf.port.apply_desk_fills:{[book;batch]
     dims:.qf.port.dimensions[book];
     if[not 98h=type batch; '"apply_desk_fills: fills must be a table"];
     .qf.util.require_cols[`apply_desk_fills;`fills;batch;distinct .qf.port.required_cols,dims];
+    / base_qty is in each pair's base currency: a book that does not keep the
+    / pairs apart netted a EURUSD buy and a GBPUSD buy into one figure in no
+    / currency (#3266). rollup nets sym away and nulls such a sum; the book
+    / itself cannot, since it no longer knows which pairs went in.
+    if[not `sym in dims;
+        '"apply_desk_fills: the book is keyed on ",(", " sv string dims)," without sym - fills in different pairs would add one currency to another; key the book on sym and rollup to report without it"];
     if[0=count batch; :book];
     / sum skips a null, so a null price would net into base_qty and not
     / quote_qty (a null size into neither, yet still count) - a book missing
@@ -115,17 +122,25 @@
     n_size:sum 0>batch`size;
     if[n_size;
         '"apply_desk_fills: ",string[n_size]," fill(s) have a negative size - size is unsigned, side carries the direction"];
+    / gross: how much base was netted into each key, the scale float rounding
+    / grows with - the book's own base_qty stands for what it netted before.
     netted:?[batch; (); {x!x} dims;
-        `base_qty`quote_qty`fill_count!(
+        `base_qty`quote_qty`fill_count`gross!(
             (sum;(*;`side;`size));
             (sum;(*;(neg;`side);(*;`size;`price)));
-            (count;`i))];
+            (count;`i);
+            (sum;($;"f";`size)))];
     / Re-aggregate the union rather than plus-joining onto the book: pj
     / drops any key the LEFT table does not already have, so a fill in a
     / product the book has never seen would be silently discarded - and a
     / first fill in a new product is the most ordinary event there is.
-    dims xkey ?[(0!book),0!netted; (); {x!x} dims;
-        `base_qty`quote_qty`fill_count!((sum;`base_qty);(sum;`quote_qty);(sum;`fill_count))]}
+    merged:?[(update gross:abs base_qty from 0!book),0!netted; (); {x!x} dims;
+        `base_qty`quote_qty`fill_count`gross!((sum;`base_qty);(sum;`quote_qty);(sum;`fill_count);(sum;`gross))];
+    / A base_qty that is float residue of the netting is flat, snapped to 0f:
+    / 100000000.1+200000000.2-300000000.3 left -6e-8, over flat_tolerance,
+    / and break_even divided the book's cash by it (#811, #3266).
+    merged:update base_qty:?[.qf.port.is_flat_netted[base_qty;gross];0f;base_qty] from merged;
+    dims xkey delete gross from merged}
 
 / The rate at which a book has neither made nor lost: the quote cash it
 / has taken in, per unit of base it is holding.
@@ -175,6 +190,8 @@
 / @param book a book from apply_desk_fills
 / @param group_cols the dimensions to report within, e.g. `book, or () for the whole desk
 / @return a table of group_cols plus ccy and amount
+/ @throws error when a book that holds rows is not keyed on sym - without the
+/   pair there is no currency to report (#3266)
 / @eg exec amount from .qf.port.desk_ccy_exposure[.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];([] sym:enlist `EURUSD; side:enlist 1; size:enlist 1000000f; price:enlist 1.085)];()] -> 1000000 -1085000f
 .qf.port.desk_ccy_exposure:{[book;group_cols]
     g:(),group_cols;
@@ -186,6 +203,8 @@
     / over two empty tables, which PeachQ returns as () - this suite is in the
     / PeachQ-portable set.
     if[0=count rows; :(g,`ccy) xkey flip (g,`ccy`amount)!(rows g),(`symbol$();`float$())];
+    if[not `sym in cols rows;
+        '"desk_ccy_exposure: the book is not keyed on sym, so its quantities are in no one currency - report exposure from the book keyed on sym, before rollup nets sym away"];
     legs:.qf.px.ccy_pair_legs each rows`sym;
     / Two rows out of every one in - the base leg and the quote leg - so
     / the group columns are taken twice, in the same order the amounts are.

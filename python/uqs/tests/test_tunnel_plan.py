@@ -25,7 +25,7 @@ from typer.testing import CliRunner
 from uqs import runtimes
 from uqs.cli import app
 from uqs.cli.common import shared
-from uqs.deploy import targets, tunnel, tunnel_check, tunnel_plan
+from uqs.deploy import targets, tunnel, tunnel_check, tunnel_plan, tunnel_record
 from uqs.deploy.tunnel_plan import Declared, TunnelPlanError
 
 DECLARED = [
@@ -251,7 +251,7 @@ def root(tmp_path, monkeypatch):
     declared = tmp_path / "deploy_targets.toml"
     declared.write_text('[targets.prod]\nssh = "svc@prod.example"\ndest = "/srv/uqf"\n')
     monkeypatch.setenv(targets.DECLARATION_ENV, str(declared))
-    monkeypatch.delenv(tunnel_plan.CHECKS_ENV, raising=False)
+    monkeypatch.delenv(tunnel_record.CHECKS_ENV, raising=False)
     monkeypatch.delenv(runtimes.RUNTIME_ENV, raising=False)
     return tmp_path
 
@@ -283,7 +283,7 @@ def test_every_endpoint_passing_is_recorded_with_its_identity(root, server):
     assert ends["rdb1"]["reported_process"] == "rdb1"
     assert set(ends["rdb1"]["layers"].values()) == {"ok"}
     assert ends["rdb1"]["last_success"]["at"] == report["checked_at"]
-    assert tunnel_plan.read_checks(root)["prod"]["rdb1"]["reported_process"] == "rdb1"
+    assert tunnel_record.read_checks(root)["prod"]["rdb1"]["reported_process"] == "rdb1"
 
 
 def test_the_check_still_runs_on_an_inspection_target(root, server):
@@ -430,7 +430,7 @@ MALFORMED_CHECKS = {
 
 
 def _plan_cli(root, monkeypatch, targets_doc):
-    tunnel_plan.checks_path(root).write_text(json.dumps({"targets": targets_doc}))
+    tunnel_record.checks_path(root).write_text(json.dumps({"targets": targets_doc}))
     _offline(monkeypatch)
     run = CliRunner().invoke(app, ["target", "tunnel", "plan", "prod", "rdb1", "--json"])
     assert run.exit_code == 0, run.output
@@ -459,7 +459,7 @@ def test_annotate_reads_a_malformed_record_as_unverified(last):
 
 @pytest.mark.parametrize("targets_doc", MALFORMED_CHECKS.values(), ids=list(MALFORMED_CHECKS))
 def test_the_check_survives_a_malformed_record_beside_its_own(root, server, targets_doc):
-    tunnel_plan.checks_path(root).write_text(json.dumps({"targets": targets_doc}))
+    tunnel_record.checks_path(root).write_text(json.dumps({"targets": targets_doc}))
     report = _check(root, server)
     assert report["ok"] is True
     assert _by_process(report)["rdb1"]["last_success"]["reported_process"] == "rdb1"
@@ -495,20 +495,20 @@ def test_concurrent_checks_keep_every_targets_record(root, monkeypatch):
     """Two checks at once - the frontend's thread pool and `uqs target tunnel
     check` beside it - each record their successes; neither loses the other's
     (#2063). The read is slowed so every writer would interleave unlocked."""
-    read = tunnel_plan.read_checks
+    read = tunnel_record.read_checks
 
     def slow_read(r):
         found = read(r)
         time.sleep(0.05)
         return found
 
-    monkeypatch.setattr(tunnel_plan, "read_checks", slow_read)
+    monkeypatch.setattr(tunnel_record, "read_checks", slow_read)
     names = [f"target{i}" for i in range(8)]
     errors: list[BaseException] = []
 
     def record(name):
         try:
-            tunnel_plan.record_checks(root, name, {"rdb1": {"at": "x", "remote_port": 6002}})
+            tunnel_record.record_checks(root, name, {"rdb1": {"at": "x", "remote_port": 6002}})
         except BaseException as exc:  # noqa: BLE001 - every failure is the finding
             errors.append(exc)
 
@@ -519,23 +519,23 @@ def test_concurrent_checks_keep_every_targets_record(root, monkeypatch):
         t.join()
     assert errors == []
     assert sorted(read(root)) == names
-    path = tunnel_plan.checks_path(root)
+    path = tunnel_record.checks_path(root)
     assert sorted(p.name for p in path.parent.iterdir() if path.stem in p.name) == [
         "tunnel_checks.json", "tunnel_checks.json.lock",
     ]  # fmt: skip
 
 
 def test_a_record_that_cannot_be_written_raises_and_leaves_no_temp_file(root, monkeypatch):
-    tunnel_plan.record_checks(root, "prod", {"rdb1": {"at": "first"}})
-    path = tunnel_plan.checks_path(root)
+    tunnel_record.record_checks(root, "prod", {"rdb1": {"at": "first"}})
+    path = tunnel_record.checks_path(root)
     before = path.read_text()
 
     def refuse(src, dst):
         raise OSError(28, "No space left on device")
 
-    monkeypatch.setattr(tunnel_plan.os, "replace", refuse)
+    monkeypatch.setattr(tunnel_record.os, "replace", refuse)
     with pytest.raises(OSError, match="No space left on device"):
-        tunnel_plan.record_checks(root, "uat", {"rdb1": {"at": "second"}})
+        tunnel_record.record_checks(root, "uat", {"rdb1": {"at": "second"}})
     assert path.read_text() == before
     assert sorted(p.name for p in path.parent.iterdir() if path.stem in p.name) == [
         "tunnel_checks.json", "tunnel_checks.json.lock",
@@ -549,7 +549,7 @@ def test_the_check_document_round_trips(root, server, monkeypatch):
     assert set(report["categories"]) >= {
         "ssh", "discovery", "unreachable", "auth_refused", "identity_mismatch", "local_bind",
     }  # fmt: skip
-    assert Path(tunnel_plan.checks_path(root)).name == "tunnel_checks.json"
+    assert Path(tunnel_record.checks_path(root)).name == "tunnel_checks.json"
 
 
 def test_an_unknown_target_is_a_refusal_not_a_finding(root, server):
@@ -563,5 +563,5 @@ def test_a_check_recorded_before_2236_is_not_read(root):
     `uqs target tunnel check` records it anew."""
     doc = {"prod": {"rdb1": {"at": "2026-01-01T00:00:00+00:00", "identity": "rdb1",
                              "remote_port": 6002, "local_port": 16002}}}  # fmt: skip
-    tunnel_plan.checks_path(root).write_text(json.dumps({"targets": doc}))
-    assert tunnel_plan.read_checks(root) == {"prod": {}}
+    tunnel_record.checks_path(root).write_text(json.dumps({"targets": doc}))
+    assert tunnel_record.read_checks(root) == {"prod": {}}

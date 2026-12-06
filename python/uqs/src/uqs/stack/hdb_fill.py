@@ -10,7 +10,8 @@ from pathlib import Path
 
 from uqs.interpreter import q_command, q_interpreter
 from uqs.logger import get_logger
-from uqs.paths import UqsPaths
+from uqs.paths import UqsError, UqsPaths
+from uqs.qsaid import said as q_said
 from uqs.stack import runs
 from uqs.stack.env import with_interpreter
 
@@ -43,6 +44,7 @@ def fill_hdb_partitions(
     migrate: bool = False,
     hdb: Path | None = None,
     schema: Path | None = None,
+    strict: bool = False,
 ) -> bool:
     """Write an empty copy of every declared table into every partition
     that lacks one, and every declared column into every table that lacks
@@ -75,9 +77,15 @@ def fill_hdb_partitions(
     fault - must not stop an operator stopping the stack or reading a log.
     It is reported and stepped over; `uqs data check` says the same
     thing on demand, and the smoke lane says it about a running stack.
+
+    `strict` is an operator's explicit write (`data check --apply`, `data seed`):
+    no time limit - killing q mid-migration leaves the HDB half-written with its
+    write lock held - and a failure raises UqsError instead of a warning (STACK3-5).
     """
-    hdb_root = hdb if hdb is not None else paths.hdb_dir
+    hdb_root = (hdb if hdb is not None else paths.hdb_dir).absolute()
     if not hdb_root.is_dir():
+        if strict:
+            raise UqsError(f"no HDB directory at {hdb_root} to fill")
         return False
     script = paths.scripts_dir / FILL_HDB_SCRIPT
     if not script.is_file():  # pragma: no cover - a broken checkout
@@ -86,6 +94,8 @@ def fill_hdb_partitions(
     # the snapshot store lives in the status directory, which the filler reads from here
     env = {**with_interpreter(paths), "UQF_STATUS_DIR": str(runs.status_dir(paths))}
     q = q_interpreter(env)
+    if q is None and strict:
+        raise UqsError("filling the HDB needs q, and no interpreter is runnable - set QCMD")
     if q is None:
         log.warning(
             "HDB partition filler skipped: no q interpreter ({!r} is not runnable)",
@@ -100,7 +110,7 @@ def fill_hdb_partitions(
                 str(q),
                 str(script),
                 str(hdb_root),
-                str(schema if schema is not None else paths.generated_schema),
+                str((schema if schema is not None else paths.generated_schema).absolute()),
                 *([MIGRATE_ARG] if migrate else []),
             ],
             stdin=subprocess.DEVNULL,
@@ -109,7 +119,7 @@ def fill_hdb_partitions(
             check=False,
             cwd=paths.repo_root,
             env=env,
-            timeout=FILL_HDB_TIMEOUT_S,
+            timeout=None if strict else FILL_HDB_TIMEOUT_S,
         )
     except subprocess.TimeoutExpired:
         log.warning(
@@ -118,6 +128,9 @@ def fill_hdb_partitions(
             FILL_HDB_TIMEOUT_S,
         )
         return False
+    if result.returncode != 0 and strict:
+        said = q_said(result.stderr or result.stdout)
+        raise UqsError(f"filling the HDB failed (exit {result.returncode}): {said}")
     if result.returncode != 0:
         log.warning(
             "could not fill HDB partitions ({}) - a query spanning every table "

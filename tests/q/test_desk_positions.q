@@ -136,10 +136,14 @@
 .qt.qf.port.desk_positions.test_a_position_flat_but_for_float_residue_has_no_break_even_rate:{[t]
     / 0.1 + 0.2 - 0.3 nets to 5.6e-17, not 0 - and was divided into the
     / quote cash, publishing -7.2e17 for a closed position (#811).
+    / apply_desk_fills now snaps that residue to 0f (#3266), so break_even's
+    / own tolerance is tested on a book that still carries it.
     b:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];
         ([] sym:3#`BTCUSD; side:1 1 -1; size:0.1 0.2 0.3; price:60000 60100 60200f)];
-    .qunit.assertTrue[0f<>(b`BTCUSD)`base_qty;"the residue this test is about is really there"];
-    .qunit.assertTrue[null (.qf.port.break_even[b])[`BTCUSD]`break_even;"a book flat to within float error has no rate"]};
+    .qunit.assertEquals[(b`BTCUSD)`base_qty;0f;"the netting leaves no residue"];
+    residue:`sym xkey ([] sym:enlist `BTCUSD; base_qty:enlist (0.1+0.2)-0.3; quote_qty:enlist -10f; fill_count:enlist 3);
+    .qunit.assertTrue[0f<>(residue`BTCUSD)`base_qty;"the residue this test is about is really there"];
+    .qunit.assertTrue[null (.qf.port.break_even[residue])[`BTCUSD]`break_even;"a book flat to within float error has no rate"]};
 
 .qt.qf.port.desk_positions.test_a_small_real_position_still_has_a_break_even_rate:{[t]
     / The tolerance is below any tradeable size, so a genuine millionth is held.
@@ -245,3 +249,21 @@
     .qunit.assertEquals[first w`fill_count;4;"a count of fills is in no currency, and still sums"];
     .qunit.assertThrows[.qf.port.evaluate[.qf.port.measure[r;`quote_qty]];([] book:enlist `london; metric:enlist `quote_qty; cap:enlist 1e6);
         "evaluate: 1 limited scope(s) have a null observed value*";"a cap on a total across currencies is refused, not policed"]};
+
+/ #3266 (#811): netting desk-size fractional fills left -6e-8 of base, over the
+/ absolute floor, and break_even divided the cash by it: -8.4e13.
+.qt.qf.port.desk_positions.test_a_book_closed_at_desk_size_is_flat:{[t]
+    f:([] sym:3#`EURUSD; side:1 1 -1; size:100000000.1 200000000.2 300000000.3; price:1.1 1.2 1.15);
+    b:.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym];f];
+    .qunit.assertEquals[exec base_qty from b;enlist 0f;"the residue of the netting is snapped flat"];
+    .qunit.assertTrue[all null exec break_even from .qf.port.break_even b;"a flat book has no break-even rate"];
+    .qunit.assertEquals[exec base_qty from .qf.port.apply_desk_fills[b;1#f];enlist 100000000.1;"and later fills net from a clean zero"]};
+
+/ #3266: a book keyed without sym added a EURUSD buy's EUR to a GBPUSD buy's GBP.
+.qt.qf.port.desk_positions.test_a_book_not_keyed_on_sym_is_refused:{[t]
+    f:([] book:`b1`b1; sym:`EURUSD`GBPUSD; side:1 1; size:1e6 1e6; price:1.10 1.30);
+    .qunit.assertThrows[.qf.port.apply_desk_fills[.qf.port.empty_desk_book enlist `book;];f;
+        "apply_desk_fills: the book is keyed on book without sym*";"a book that cannot keep pairs apart takes no fills"];
+    r:.qf.port.rollup[.qf.port.apply_desk_fills[.qf.port.empty_desk_book[`sym`book];f];enlist `book];
+    .qunit.assertThrows[.qf.port.desk_ccy_exposure[;()];r;
+        "desk_ccy_exposure: the book is not keyed on sym*";"exposure of a book rolled past sym is refused by name, not a bare 'type"]};

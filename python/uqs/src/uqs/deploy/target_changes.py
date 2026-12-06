@@ -60,12 +60,20 @@ class Conflict(DeployError):
     edit`): saving would lose the other change."""
 
 
+def lock_beside(path: Path) -> Path:
+    """The lock file for a read-modify-write of `path`: beside the file a
+    write lands in, so worktrees whose `path` is a symlink to one shared file
+    take one lock, not one each beside their own link (#3251)."""
+    real = Path(os.path.realpath(path))
+    real.parent.mkdir(parents=True, exist_ok=True)
+    return real.with_name(real.name + ".lock")
+
+
 @contextmanager
 def locked(root: Path, wait: float = LOCK_WAIT) -> Iterator[None]:
     """Hold the file's lock, waiting up to `wait` seconds for another change."""
     path = targets.declaration_path(root)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    lock = path.with_name(path.name + ".lock")
+    lock = lock_beside(path)
     with open(lock, "a") as handle:
         deadline = time.monotonic() + wait
         while True:
@@ -131,12 +139,14 @@ def change(
     *,
     check: Callable[[dict, str | None], None] | None = None,
     dry_run: bool = False,
-    then: Callable[[], None] | None = None,
+    first: Callable[[], None] | None = None,
 ) -> Result:
     """Make one change to the file as a transaction (the module's steps).
     `edit` gets the current text and its data and returns the Edit; `check`
     gets every target, merged, and the one changed, and raises to refuse;
-    `then` runs after the write, still under the lock (rename's history)."""
+    `first` runs just before the write, under the lock: a rename's history,
+    which an interruption then leaves ahead of the file, where re-running the
+    rename finishes it - never behind it, where nothing could (#3251)."""
     path = targets.declaration_path(root)
     # a dry run writes nothing, not even the lock file
     with nullcontext() if dry_run else locked(root):
@@ -161,7 +171,10 @@ def change(
                 f"could not make this change to {path}'s text without disturbing the rest "
                 "of it - make it with `uqs target edit`"
             )
-        merged = targets.validate(after, path)
+        try:
+            merged = targets.validate(after, path)
+        except DeployError as exc:
+            raise _proposed(exc, path) from None
         if after == before:
             return Result(path, None, False, outside)
         if check is not None:
@@ -169,11 +182,23 @@ def change(
         entry = changelog.entry(kind, command, planned.target, before, after, path)
         if dry_run:
             return Result(path, entry, False, outside)
+        if first is not None:
+            first()
         write_atomically(path, after)
         changelog.append(root, [e for e in (outside, entry) if e is not None])
-        if then is not None:
-            then()
         return Result(path, entry, True, outside)
+
+
+def _proposed(exc: DeployError, path: Path) -> DeployError:
+    """A refusal of the changed text: its line is the change's, not the file's
+    on disk - so it says so (#3251)."""
+    said = str(exc)
+    for head in (f"{path}, line ", f"{path}: "):
+        if said.startswith(head):
+            said = f"{path} as this change would write it{head.removeprefix(str(path))}"
+            said += str(exc).removeprefix(head)
+            break
+    return type(exc)(exc.stage, said)
 
 
 # ------------------------------------------------------------------ the changes
@@ -248,15 +273,14 @@ def set_keys(root: Path, name: str, changes: Mapping[str, object], command: str,
                 if not isinstance(node.get(part, {}), dict):
                     raise _refuse(f"target {name}: {part} is not a table, so {dotted} is not a key")
                 if part not in node and value is UNSET:
-                    break
+                    raise _refuse(f"target {name} sets no {'.'.join(outer)}, so no {dotted}")
                 node = node.setdefault(part, {})
+            if value is UNSET:
+                if last not in node:
+                    raise _refuse(f"target {name} sets no {dotted}")
+                del node[last]
             else:
-                if value is UNSET:
-                    if last not in node:
-                        raise _refuse(f"target {name} sets no {dotted}")
-                    del node[last]
-                else:
-                    node[last] = value
+                node[last] = value
         new = target_file.set_values(text, _target(name), changes)
         return Edit(new, name, lambda d: _with(d, _target(name), table))
 
@@ -272,14 +296,13 @@ def remove(root: Path, name: str, command: str, **kw) -> Result:
             target_file.remove(text, _target(name)), name, lambda d: _with(d, _target(name), None)
         )
 
-    return change(root, "remove", command, edit, **kw)
+    return change(root, "remove", command, edit, first=lambda: _follow(root, name, None), **kw)
 
 
 def rename(root: Path, old: str, new: str, command: str, **kw) -> Result:
     """[targets.OLD] renamed NEW in place; the deployments recorded under
-    OLD are recorded under NEW too (deploy/history.py)."""
-    from uqs.deploy import history  # history imports this module
-
+    OLD are recorded under NEW too (deploy/history.py), and so are its tunnel
+    checks (deploy/tunnel_record.py)."""
     path = targets.declaration_path(root)
 
     def edit(text: str, data: dict) -> Edit:
@@ -293,9 +316,19 @@ def rename(root: Path, old: str, new: str, command: str, **kw) -> Result:
 
         return Edit(target_file.rename(text, _target(old), _target(new)), new, expected)
 
-    return change(
-        root, "rename", command, edit, then=lambda: history.rename_target(root, old, new), **kw
-    )
+    return change(root, "rename", command, edit, first=lambda: _follow(root, old, new), **kw)
+
+
+def _follow(root: Path, old: str, new: str | None) -> None:
+    """What is recorded under target `old` moved to `new` - its deployments
+    and its tunnel checks - or, with None, its tunnel checks dropped: a name
+    reused later inherits no "verified" (#3251). Its deployments stay: the
+    history is the record of what was pushed."""
+    from uqs.deploy import history, tunnel_record  # both import this module
+
+    if new is not None:
+        history.rename_target(root, old, new)
+    tunnel_record.move_checks(root, old, new)
 
 
 def replace_file(root: Path, text: str, expected_before: str, command: str, **kw) -> Result:
@@ -352,14 +385,12 @@ def revert(root: Path, ref: str | None, command: str, **kw) -> Result:
         names = [t["table"].split(".", 1)[1] for t in tables if t["table"].startswith("targets.")]
         return Edit(new, ",".join(names) or None, lambda d: expected)
 
-    then = None
+    first = None
     if entry.get("kind") == "rename":
-        from uqs.deploy import history  # history imports this module
-
         # the history followed the rename to NEW, so it follows the revert back (#2582)
         gone = [t["table"] for t in tables if t["before"] and not t["after"]]
         made = [t["table"] for t in tables if t["after"] and not t["before"]]
         if len(gone) == len(made) == 1:
             old, new = (t.split(".", 1)[1] for t in (gone[0], made[0]))
-            then = lambda: history.rename_target(root, new, old)  # noqa: E731
-    return change(root, "revert", f"{command} (change {number})", edit, then=then, **kw)
+            first = lambda: _follow(root, new, old)  # noqa: E731
+    return change(root, "revert", f"{command} (change {number})", edit, first=first, **kw)

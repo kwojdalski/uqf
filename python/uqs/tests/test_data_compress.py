@@ -575,3 +575,24 @@ def test_the_scope_names_its_range_as_every_document_does(cli):
         "2026-10-20T00:00:00+00:00", "2026-10-22T00:00:00+00:00",
     )  # fmt: skip
     assert "days" not in scope
+
+
+def test_a_tables_row_counts_only_the_partitions_it_lists():
+    """STACKA-10: an "act" partition with nothing to change is not listed, yet its
+    bytes and already-compressed columns were added to the table's row."""
+    parts = [
+        {"table": "trade", "partition": "2026.01.01", "status": "act", "compress": ["price"],
+         "decompress": [], "compressed": [], "bytes_now": 1000, "bytes_after": 200},
+        {"table": "trade", "partition": "2026.01.02", "status": "act", "compress": [],
+         "decompress": [], "compressed": ["price"], "bytes_now": 5000, "bytes_after": 5000},
+    ]  # fmt: skip
+    (row,) = stack_compress.by_table(parts)
+    assert row["partitions"] == ["2026.01.01"]
+    assert (row["bytes_now"], row["bytes_after"], row["compressed"]) == (1000, 200, [])
+
+
+def test_a_reader_reset_is_not_a_process_that_is_down():
+    """STACKA-5: one test of "nothing listens", shared with the reader reload."""
+    assert stack_compress.refused(ConnectionRefusedError(61, "Connection refused"))
+    assert stack_compress.refused(OSError("failed to connect to localhost:5012"))
+    assert not stack_compress.refused(ConnectionResetError(54, "Connection reset by peer"))

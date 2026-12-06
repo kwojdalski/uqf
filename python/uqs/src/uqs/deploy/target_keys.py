@@ -77,3 +77,39 @@ def read_durations(layer: str, settings: dict, at: Callable[[str], str]) -> None
                 settings[option] = duration.whole_seconds(settings[option])
             except duration.DurationError as exc:
                 raise DeployError("arguments", f"{at(option)}{layer}: {option} {exc}") from None
+
+
+#: make_config's counts a file sets as a TOML integer: `keep = true` is no
+#: number of releases, though Python's True compares as 1 (#3251).
+COUNTS = ("keep",)
+#: The one push option a file lists rather than writes as one string: each
+#: item is a NAME=VALUE, as --launcher-env takes one per flag.
+LISTED = "launcher_env"
+
+
+def check_types(layer: str, settings: dict, at: Callable[[str], str]) -> None:
+    """A deploy_targets.toml layer's values of the types push's flags give
+    make_config, refused - naming the key, its line by `at` - where TOML
+    would let a wrong one through: a quoted "false" or "no" for a flag, which
+    reads as true; `keep = true`; one string for `launcher_env`, which was
+    read a character at a time; and a `runtime` no runtime is named (#3251)."""
+    import inspect
+
+    from uqs.deploy.config import DeployError, make_config
+    from uqs.runtimes import RUNTIMES
+
+    flags = {n for n, p in inspect.signature(make_config).parameters.items() if p.default is False}
+    for key, value in settings.items():
+        problem = None
+        if key in flags and not isinstance(value, bool):
+            problem = f"must be true or false, got {value!r}"
+        elif key in COUNTS and (isinstance(value, bool) or not isinstance(value, int)):
+            problem = f"must be a whole number, got {value!r}"
+        elif key == LISTED and not (
+            isinstance(value, list) and all(isinstance(v, str) for v in value)
+        ):
+            problem = f'must be a list of "NAME=VALUE" strings, e.g. {key} = ["SITE_REGION=ldn"]'
+        elif key == "runtime" and (not isinstance(value, str) or value not in RUNTIMES):
+            problem = f"{value!r} is not a runtime - one of: {', '.join(RUNTIMES)}"
+        if problem:
+            raise DeployError("target", f"{at(key)}{layer}: {key} {problem}")
