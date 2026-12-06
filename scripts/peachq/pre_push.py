@@ -8,7 +8,8 @@ five pull requests (#1941, #1944, #1948, #1959, #1961) bounced off that job
 for exactly this, each costing an hour or more and a merge-queue cycle, and
 each reproduced on PeachQ locally in about a minute.
 
-What runs: the tests/q/test_*.q files `origin/master...HEAD` adds or changes,
+What runs: the tests/q/test_*.q files `origin/master...HEAD` adds or changes
+(in the hook, `origin/master...` the commit being pushed, PRE_COMMIT_TO_REF),
 plus, for each production .q it changes, the suite named after it
 (src/pricing/forwards.q -> tests/q/test_forwards.q) when one exists, plus
 the documented-examples suite, tests/q/test_docstring_examples.q, when the
@@ -72,15 +73,24 @@ def _load(name: str, rel: str):
 _git = _load("_git", "scripts/dev/_git.py")
 
 
-def changed(base: str) -> list[str]:
-    """Paths `base...HEAD` adds, modifies or renames into (not deletes)."""
-    return _git.changed(f"{base}...HEAD", cwd=REPO, status=False, renames=True, diff_filter="AMR")
+def pushed_head(environ: dict[str, str] | None = None) -> str:
+    """The commit the diff ends at: in a pre-push hook the one being pushed
+    (PRE_COMMIT_TO_REF), which need not be HEAD (`git push origin other:other`,
+    a detached HEAD) - as q_test_impact._changed reads it (#3268, #3316) -
+    else HEAD."""
+    env = os.environ if environ is None else environ
+    return env.get("PRE_COMMIT_TO_REF") or "HEAD"
 
 
-def q_diff(base: str) -> str:
-    """The zero-context diff of the .q files `base...HEAD` adds or changes."""
+def changed(base: str, head: str = "HEAD") -> list[str]:
+    """Paths `base...head` adds, modifies or renames into (not deletes)."""
+    return _git.changed(f"{base}...{head}", cwd=REPO, status=False, renames=True, diff_filter="AMR")
+
+
+def q_diff(base: str, head: str = "HEAD") -> str:
+    """The zero-context diff of the .q files `base...head` adds or changes."""
     return subprocess.run(
-        ["git", "diff", "-U0", "--diff-filter=AMR", f"{base}...HEAD", "--", "*.q"],
+        ["git", "diff", "-U0", "--diff-filter=AMR", f"{base}...{head}", "--", "*.q"],
         cwd=REPO,
         capture_output=True,
         text=True,
@@ -138,18 +148,19 @@ def read_results(path: Path) -> set[str]:
 
 
 def run(base: str) -> int:
+    head = pushed_head()
     try:
-        paths = changed(base)
+        paths = changed(base, head)
     except subprocess.CalledProcessError as e:
         print(f"peachq-push: cannot diff against {base}: {e.stderr.strip()} - not run")
         return 0
     try:
-        examples = touches_eg(q_diff(base))
+        examples = touches_eg(q_diff(base, head))
     except subprocess.CalledProcessError:
         examples = False
     files = select(paths, examples=examples)
     if not files:
-        print(f"peachq-push: no q test file reached in {base}...HEAD - nothing to run on PeachQ")
+        print(f"peachq-push: no q test file reached in {base}...{head} - nothing to run on PeachQ")
         return 0
     suite = _load("full_suite", "scripts/peachq/full_suite.py")
     try:
