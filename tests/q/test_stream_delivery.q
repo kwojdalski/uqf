@@ -270,3 +270,11 @@
 .qt.qetl.job.stream.delivery.test_wire_refuses_a_hook_it_does_not_know:{[t]
     .qunit.assertThrows[{.qetl.job.stream.delivery.wire[`sdt_feed;enlist[`confirm]!enlist {x}]};::;
         "delivery.wire: sdt_feed declares confirm, which a delivery hook set does not take - the keys are *";"named"]};
+
+/ #3261: last_range was a symbol built from each page's cursors, so every in-doubt page interned one for the life of
+/ the process. It is text, as last_error is (#3197).
+.qt.qetl.job.stream.delivery.test_the_last_in_doubt_range_is_text_not_a_symbol:{[t]
+    .qetl.stream_health.record_doubt[`sdt_range;0b;5;`from`to!(2026.10.09D10:00:00;2026.10.09D10:00:01)];
+    r:(.qetl.stream_health.doubts_of`sdt_range)`last_range;
+    delete from `.qetl.stream_health.doubts where job=`sdt_range;
+    .qunit.assertEquals[r;"2026.10.09D10:00:00.000000000 -> 2026.10.09D10:00:01.000000000";"the range, as a string"]};
