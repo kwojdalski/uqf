@@ -341,3 +341,16 @@
     named:{[ps;txt] ps inter @[{.qetl.qsql.names parse x};txt;{[e] `symbol$()}]}'[params;r[;1]];
     .qunit.assertEquals[distinct raze named;`symbol$();"no text names a parameter of its lambda: every one ran on a value, and the value is in the text"];
     .qunit.assertTrue[all {[x] @[{parse x;1b};x;{[e] 0b}]} each r[;1] where r[;0] in `qsql`lambda_qsql;"and every fully resolved text parses"]};
+
+/ #3260 COREB-12: a projection with a gap BEFORE a fixed argument. The gap is q's elided value, which
+/ handed to a function of two makes a projection: the arguments came back as a list of them.
+.qt.qetl.qsql.test_a_projection_with_a_leading_gap_binds_in_q_order:{[t]
+    p:{[a;b;c] (a;b;c)}[;1.5;];
+    .qunit.assertEquals[last .qetl.qsql.bind[p;(0.5;`EURUSD)];(0.5;1.5;`EURUSD);"the gaps filled in order, as q applies it"];
+    .qunit.assertEquals[last .qetl.qsql.bind[{[a;b;c] (a;b;c)}[;1.5];(0.5;`EURUSD)];(0.5;1.5;`EURUSD);"and a call past the last gap appends"];
+    r:.qetl.qsql.of_call[{[a;b;c] select from trade where px within (a;b), sym=c}[;1.5];(0.5;`EURUSD)];
+    .qunit.assertEquals[r;(`qsql;"select from trade where px within 0.5 1.5,sym=`EURUSD");"rendered as the query that runs"]};
+
+/ A fixed unary primitive is no gap, though it is of the same type.
+.qt.qetl.qsql.test_a_fixed_primitive_argument_is_not_taken_for_a_gap:{[t]
+    .qunit.assertEquals[last .qetl.qsql.bind[{[a;f;c] (a;f;c)}[;neg;];(1;2)];(1;neg;2);"neg stays where it was fixed"]};

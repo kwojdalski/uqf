@@ -269,3 +269,26 @@
     " FROM deals",
     " WHERE deal_time>=",.qetl.io.odbc.literal[2026.09.11D00:00:00.000000000],
     " AND deal_time<",.qetl.io.odbc.literal[2026.09.12D00:00:00.000000000]};
+
+/ #3260 COREB-5: with the queries switch on and TRACE off, a statement is logged as every other query is.
+.qt.qetl.io.odbc.test_run_sql_shows_under_the_queries_switch:{[t]
+    .qetl.log.queries 1b;
+    r:@[{(1b;.qt.support.captured_log[0b;x])};{.qt.qetl.io.odbc.with_fake_driver[{.qetl.io.odbc.run_sql[7;"select 1"]}]};{[e] (0b;e)}];
+    .qetl.log.queries 0b;
+    lines:last r;
+    .qunit.assertEquals[(count lines;lines[0;1];lines[0;2]);(1;`source;"query");"one query line on the source channel"];
+    .qunit.assertEquals[lines[0;3]`transport`qsql_form`qsql`rows;(`odbc;`sql;"select 1";1);"the statement as sent, and its rows"]};
+
+/ #3260 COREB-11: a null or infinite number, date or timestamp has no literal - string made "" or '0W' of it.
+.qt.qetl.io.odbc.test_a_null_or_infinite_value_has_no_literal:{[t]
+    .qunit.assertThrows[.qetl.io.odbc.literal;0N;"literal: a null long has no SQL rendering*";"a null long rendered as nothing"];
+    .qunit.assertThrows[.qetl.io.odbc.literal;0W;"literal: an infinite long has no SQL rendering*";"an infinite long as 0W"];
+    .qunit.assertThrows[.qetl.io.odbc.literal;0Ni;"literal: a null int has no SQL rendering*";"a null int"];
+    .qunit.assertThrows[.qetl.io.odbc.literal;0Nd;"literal: a null date has no SQL rendering*";"a null date rendered as ''"];
+    .qunit.assertThrows[.qetl.io.odbc.literal;-0Wd;"literal: an infinite date has no SQL rendering*";"an infinite date"];
+    .qunit.assertThrows[.qetl.io.odbc.literal;0Wp;"literal: an infinite timestamp has no SQL rendering*";"0Wp printed as a run of 0W"]};
+
+.qt.qetl.io.odbc.test_duckdb_refuses_an_infinite_timestamp_rather_than_overflow:{[t]
+    .qunit.assertThrows[.qetl.io.odbc.duckdb_timestamp;0Wp;"literal: an infinite timestamp has no SQL rendering*";
+        "0Wp less the epoch overflowed to an instant in 1707"];
+    .qunit.assertThrows[.qetl.io.odbc.duckdb_timestamp;0Np;"literal: a null timestamp has no SQL literal*";"and make_timestamp_ns() of a null"]};

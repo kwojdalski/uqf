@@ -7,6 +7,8 @@
 / adapters, which are two lines each; on its own it is reviewed as what it is.
 / io_manager.q keeps the contract, the write strategies and the dispatch.
 / Loaded straight after io_manager.q (src/etl/init.q), so load order is as it was.
+/ The staging area - stage, swap, retire and the repairs a killed write needs -
+/ is io_hdb_staging.q (#3260), loaded straight after this file.
 
 \d .
 
@@ -127,13 +129,21 @@
 / @param partition_column the timestamp column that becomes `time`, and so picks
 /   the partition, for a batch that has no `time` of its own, e.g. `deal_time
 / @return a manager carrying write and finish
-/ @throws error when root is not a file symbol or partition_column not a symbol
+/ @throws error when root is not a file symbol, partition_column not a symbol,
+/   or root is a segmented HDB (par.txt)
 / @eg .qetl.io.hdb[`:/tmp/qio_eg_hdb;`deal_time]
 .qetl.io.hdb:{[root;partition_column]
     if[not $[-11h=type root; ":"=first string root; 0b]; / nested: `and` evaluates both sides, a list for a string root (#3197)
         '"hdb: root must be a file symbol, e.g. `:/data/hdb"];
     if[not -11h=type partition_column;
         '"hdb: partition_column must be a symbol naming a timestamp column"];
+    / A SEGMENTED root is refused (#3260 COREB-4), as retention and `uqs attach`
+    / refuse one: the staging area is beside the root, so a swap into a segment
+    / on another filesystem is a copy a kill can cut short, and the end-of-day
+    / guard reads the root's own dates, of which a segmented root has none.
+    if[not ()~key hsym `$(1_string root),"/par.txt";
+        '"hdb: ",(1_string root)," is a segmented HDB (par.txt) - the writer stages beside the root and cannot swap",
+         " into a segment safely; write to an unsegmented root"];
     / A write claims its table, every date, and takes the sym mutex to enumerate (io_hdb_claims.q, #3076);
     / flush, finish and recover take the root
     / exclusively, as every call did before (#1083). Lambdas over
@@ -156,11 +166,19 @@
 / Private: is `target` present on each date `batch`'s rows fall on? What a
 / remote receiver asks before it answers a re-sent batch `duplicate (#2845): a
 / partition retention or retire removed holds none of the rows it journalled.
+/ An EMPTY table is no copy either (#3260 COREB-2): retire leaves one behind
+/ on a date that holds other tables, and .Q.chk fills one in.
 / @return one boolean per distinct date of the batch
 / @private
 .qetl.io.holds_hdb:{[root;partition_column;target;batch]
     tc:$[.qetl.plant.time_column in cols batch; .qetl.plant.time_column; partition_column];
-    {[root;target;d] not ()~key hsym `$.qetl.io.part_path[root;d;target]}[root;target] each distinct .qetl.io.days_of[root;batch tc]}
+    {[root;target;d] .qetl.io.part_rows[root;d;target]>0}[root;target] each distinct .qetl.io.days_of[root;batch tc]}
+
+/ Private: how many rows a date's table holds; 0 when it has none or is not there.
+/ @private
+.qetl.io.part_rows:{[root;d;t]
+    p:hsym `$.qetl.io.part_path[root;d;t],"/";
+    $[()~key hsym `$.qetl.io.part_path[root;d;t],"/.d"; 0; count get p]}
 
 / The partition date of each time: the calendar date, except in a root a scoped manager was made
 / for, where it is the native stack's own (.qetl.io.scoped_day_of, #2193).
@@ -198,7 +216,10 @@
         / keyed one (#2185): a bare `set` writes .d and then the column files one
         / by one, so a kill left a partition the HDB could not read and recover
         / threw on. Staged, it appears whole or not at all.
-        $[()~existing; [.qetl.io.stage[root;d;target;rows]; .qetl.io.swap[root;d;target]];
+        / An EMPTY table - retire's, or the one .Q.chk fills in - is replaced the
+        / same way (#3260 COREB-3): its general columns (a string's, emptied, is
+        / ()) refused every later append's typed one.
+        $[(()~existing) or 0=.qetl.io.part_rows[root;d;target]; [.qetl.io.stage[root;d;target;rows]; .qetl.io.swap[root;d;target]];
           part upsert rows];
         `.qetl.io.touched upsert (root;d;target);
         }[root;target;data;days] each distinct days;
@@ -218,6 +239,8 @@
 / @private
 .qetl.io.require_part_types:{[part;rows]
     if[()~key part; :1b];
+    / an empty table is written as a first write is, whatever its types (#3260 COREB-3)
+    if[0=count get part; :1b];
     native:exec c!t from meta get part;
     batch:exec c!t from meta rows;
     k:key native;
@@ -235,6 +258,10 @@
     if[not any (tc;partition_column) in cols batch;
         '"hdb: ",string[target],"'s batch has neither time nor ",string[partition_column]," to partition by"];
     data:$[tc in cols batch; batch; tc xcols ![batch;();0b;enlist[tc]!enlist partition_column]];  / not a query: drops a column from the batch being written
+    / judged on the times, not their dates: PeachQ casts 0Wp to a date in 2292, not 0Wd (#3260 TIME-7)
+    if[any (data tc) in 0W -0Wp;
+        '"hdb: ",string[target]," has rows with an infinite time (0Wp or -0Wp) - no date partition can hold them;",
+         " give those rows a real time, or drop them, before the write"];
     days:.qetl.io.days_of[root;data tc];
     if[any null days;
         '"hdb: ",string[target]," has rows with a null time - no partition to put them in"];
@@ -263,6 +290,8 @@
 / column - with time in the key, a later partition cannot hold the same
 / key - and never in today's partition, which is the tickerplant's: a
 / refill of yesterday cannot reach a row still on its way to end-of-day.
+/ Under `upsert too (#3260 ETLSRC-3): an upsert's key is one row, and the
+/ live copy filed after midnight was otherwise kept beside the twin.
 / @private
 .qetl.io.write_hdb_keyed:{[root;partition_column;target;batch;opts]
     strategy:.qetl.io.require_strategy opts`on_conflict;
@@ -297,7 +326,9 @@
             if[not (exec t from meta rows)~exec t from meta get part; :0b];
             / the partition's existing keys: a logged query (.qetl.query.local), so the switch shows it
             not any (kc#rows) in .qetl.query.local[`storage;{[part;kc] ?[part;();0b;kc!kc]};(part;kc)]}[root;target;kc]'[folds;dates];
-        if[all clean; .qetl.io.write_hdb[root;partition_column;target;fold]; :count fold]];
+        / ...and the next day owes it no late-filed twin (#3260 ETLSRC-3): that is the full path's
+        if[(all clean) and not count .qetl.io.spill_steps[root;target;data;opts;dates;strategy];
+            .qetl.io.write_hdb[root;partition_column;target;fold]; :count fold]];
     if[`replace=strategy;
         span:{[f;t] f+til 1+t-f}[.qetl.io.days_of[root;opts`range_from];.qetl.io.days_of[root;opts[`range_to]-1]];
         dates:distinct dates,span where (span<.z.d) and
@@ -315,7 +346,7 @@
     if[`replace=strategy;
         fold:.qetl.io.window_append[root;target;data;days;dates;o];
         / a key without time may also owe the next day's late-filed twins: that is the full path's
-        spills:$[any (`time,opts`time_column) in (),opts`row_key; 0b; not 0b~fold; count .qetl.io.spill[root;target;data;opts;dates]; 0b];
+        spills:$[0b~fold; 0b; count .qetl.io.spill_steps[root;target;data;opts;dates;strategy]];
         if[(not 0b~fold) and not spills; .qetl.io.write_hdb[root;partition_column;target;fold]; :count fold]];
     plan:{[root;target;data;days;strategy;o;d]
         part:hsym `$(string .Q.par[root;d;target]),"/";
@@ -334,8 +365,7 @@
         }[root;target;data;days;strategy;o] each dates;
     / the rows written, not the batch: a repeated key folds (#2870)
     n:sum "j"$plan[;3];
-    if[(`replace=strategy) and not any (`time,opts`time_column) in (),opts`row_key;
-        plan,:.qetl.io.spill[root;target;data;opts;dates]];
+    plan,:.qetl.io.spill_steps[root;target;data;opts;dates;strategy];
     / STAGED, THEN SWAPPED. Writing `set` straight onto the live partition
     / rewrote it column by column while the HDB had it mapped: a kill part way
     / left columns of different lengths, and a reload in between mapped a
@@ -346,16 +376,33 @@
     {[root;target;step] .qetl.io.swap[root;step 1;target]; `.qetl.io.touched upsert (root;step 1;target);}[root;target] each plan;
     n}
 
-/ Private: the partition after a `replace window, without the window's late-filed twins:
-/ rows whose key the window wrote AND whose time column lies inside the window.
+/ Private: the spill steps a keyed write owes (#884): spill's, under `replace
+/ or `upsert with a key that leaves out both `time and the window column, and
+/ with a window to judge by; () otherwise.
+/ @private
+.qetl.io.spill_steps:{[root;target;data;opts;dates;strategy]
+    if[not strategy in `replace`upsert; :()];
+    if[not all `row_key`time_column`range_from`range_to in key opts; :()];
+    if[any (`time,opts`time_column) in (),opts`row_key; :()];
+    .qetl.io.spill[root;target;data;opts;dates]}
+
+/ Private: the partition after a keyed window, without the window's late-filed twins:
+/ rows whose key the window wrote AND that are the window's own - their time
+/ column lies inside the window, or their key holds an event date or
+/ timestamp, which no other day's row can share (#3260 ETLSRC-3: a decoder's
+/ row keyed by its broker time, stamped just after midnight). A partitioned
+/ worker's twins are its own partition's only (#3260 COREB-1): a sibling's
+/ row sharing a key that omits the partition column is not this window's.
 / .
 / Empty when there is nothing to do: the window ends at midnight on a day
 / already planned, on today or later, on a day with no such partition, or
-/ on one holding none of the keys.
+/ on one holding none of the keys. Only the key, window and partition
+/ columns are read until a twin is found.
 / @param root the HDB root
 / @param target the table
 / @param data the window's rows, enumerated
-/ @param opts the write's options: row_key and range_to
+/ @param opts the write's options: row_key, time_column, range_from, range_to,
+/   and partition_column and partition for a partitioned worker
 / @param dates the dates already planned
 / @return () or one (part;date;rows) step, as write_hdb_keyed plans them
 / @private
@@ -364,250 +411,24 @@
     part:hsym `$(string .Q.par[root;d;target]),"/";
     if[(d in dates) or (d>=.z.d) or ()~key part; :()];
     kc:(),opts`row_key;
-    existing:flip {x til count x} each flip select from get part;
-    / A twin is a row of the window filed late: its own time column still lies
-    / inside [range_from, range_to). A key alone proves nothing - the next
-    / day's row of the same account is a different row (#2197).
-    t:existing opts`time_column;
-    twin:(t>=opts`range_from) and t<opts`range_to;
-    hit:twin and (kc#existing) in kc#data;
-    keep:existing where not hit;
-    $[count[keep]<count existing; enlist (part;d;.qetl.io.plain keep); ()]}
-
-/ ------------------------------------------------------------ STAGING
-/ .
-/ A sibling of the HDB root, so every rename is within one filesystem and so
-/ the HDB, which loads every directory under its root, never sees a staged or
-/ retired table. `new/<date>/<table>` holds what is about to be swapped in,
-/ `old/<date>/<table>` what was just swapped out. Both are empty between
-/ writes; whatever a killed run left there is put right by sweep_staging.
-/ .
-/ The swap is two renames, not one: rename(2) cannot replace a non-empty
-/ directory, and the call that exchanges two (renameat2) is Linux-only. So a
-/ reader can, for an instant, find the table absent from that date - never
-/ half-written - and a kill between the two renames leaves the old copy in
-/ `old`, which the next recover restores, or the next write, flush, finish
-/ or retire of that table, whichever comes first (restore_retired, #2496).
-
-/ Private: the staging area for `root`, as a path string - beside its lock, so
-/ there is one however the root is spelled (#3151).
-/ @param root the HDB root, a file symbol
-/ @private
-.qetl.io.staging:{[root] (neg[count ".write.lock"]_.qetl.io.hdb_lock root),".staging"}
-
-/ Private: one (date; table) under the staging area's `new or `old.
-/ @private
-.qetl.io.staged:{[root;kind;d;t] (.qetl.io.staging[root]),"/",string[kind],"/",string[d],"/",string t}
-
-/ Private: a partition's table directory, as a path string - through .Q.par,
-/ so a segmented HDB's par.txt is honoured.
-/ @private
-.qetl.io.part_path:{[root;d;t] 1_string .Q.par[root;d;t]}
-
-/ Private: a path as one shell word (#2187). An HDB root may hold a space, and
-/ an unquoted path split into several words made rm -rf delete a sibling.
-/ @private
-.qetl.io.sh:{[cmd;paths]
-    paths:$[10h=type paths; enlist paths; paths];
-    system cmd," "," " sv .qetl.job.bounded.state.shell_word each paths}
-
-/ Private: the step marker of the stage-and-swap protocol. A no-op; the kill
-/ tests replace it with a function that throws, which leaves the disk exactly
-/ as a kill at that step would, because no cleanup follows a throw.
-/ @param name the step just completed
-/ @private
-.qetl.io.step:{[name] (::)}
-
-/ Private: write one date's resolved table into the staging area.
-/ @return the staged path
-/ @private
-.qetl.io.stage:{[root;d;t;rows]
-    p:.qetl.io.staged[root;`new;d;t];
-    .qetl.io.sh["rm -rf";p];
-    .qetl.io.sh["mkdir -p";p];
-    .qetl.io.step`staged_dir;
-    (hsym `$p,"/") set rows;
-    .qetl.io.step`staged;
-    p}
-
-/ Private: stage a COPY of the live partition, for finish to sort and attribute
-/ there (#2184). The copy is of the files as they are, so enumerations,
-/ attributes and compression carry over.
-/ @return the staged path
-/ @private
-.qetl.io.stage_copy:{[root;d;t]
-    p:.qetl.io.staged[root;`new;d;t];
-    .qetl.io.sh["rm -rf";p];
-    .qetl.io.sh["mkdir -p";p];
-    .qetl.io.sh["cp -R";(.qetl.io.part_path[root;d;t],"/.";p)];
-    .qetl.io.step`staged;
-    p}
-
-/ Private: rename a staged table into its partition, retiring the old one.
-/ @private
-.qetl.io.swap:{[root;d;t]
-    live:.qetl.io.part_path[root;d;t];
-    old:.qetl.io.staged[root;`old;d;t];
-    / A retired copy whose live table is missing is the only copy of the
-    / partition (#2496): a writer killed between the renames left it.
-    / Refused, never deleted - restore_retired puts it back first.
-    if[(()~key hsym `$live) and not ()~key hsym `$old;
-        '"hdb: ",string[t]," on ",string[d]," is only in ",old," - a killed write left it there; ",
-         "refusing to delete it (run recover)"];
-    .qetl.io.sh["rm -rf";old];
-    .qetl.io.sh["mkdir -p";(.qetl.io.staging[root]),"/old/",string d];
-    / The date directory, whatever its segment: the live path less its table.
-    .qetl.io.sh["mkdir -p";(neg 1+count string t)_live];
-    if[not ()~key hsym `$live; .qetl.io.sh["mv";(live;old)]];
-    .qetl.io.step`live_retired;
-    .qetl.io.sh["mv";(.qetl.io.staged[root;`new;d;t];live)];
-    .qetl.io.step`swapped_in;
-    .qetl.io.sh["rm -rf";old];
-    }
-
-/ Remove one date's table from the HDB, through the staging area.
-/ .
-/ The live directory is renamed into `old` and only then deleted, so a reader
-/ sees the table whole or absent - never a half-removed one - and a kill
-/ between the rename and the delete leaves it in `old`, which sweep_staging
-/ puts back (the partition reads as it did, and retention, which supersedes
-/ coverage BEFORE it removes, simply removes it again). A date directory left
-/ with no table at all is removed too: the HDB loads every directory under its
-/ root and an empty one fails a reload. For the same reason a date that still
-/ holds OTHER tables keeps this one, emptied (#2871): an HDB needs every table
-/ in every date, and a missing one throws on any query across dates. The
-/ empty splay is staged and swapped in like any write, so it replaces the
-/ rows in one rename.
-/ .
-/ Does not tell a running HDB to reload; that needs the stack (see on_ready).
-/ @param root the HDB root, a file symbol
-/ @param d the date
-/ @param t the table
-/ @return 1b when a table was removed, 0b when there was none
-/ @eg .qetl.io.retire[`:/tmp/qio_eg_hdb;2026.01.02;`iodeals]
-.qetl.io.retire:{[root;d;t]
-    .qetl.io.restore_retired[root;t];
-    live:.qetl.io.part_path[root;d;t];
-    if[()~key hsym `$live; :0b];
-    datedir:(neg 1+count string t)_live;
-    / emptied, its symbols re-enumerated against root: the mapped enumeration's domain is not loaded here
-    if[1<count key hsym `$datedir;
-        .qetl.io.stage[root;d;t;.Q.en[root;] .qetl.io.plain flip {$[(type x) within 20 76h; `symbol$(); 0#x]} each flip select from get hsym `$live,"/"];
-        .qetl.io.swap[root;d;t];
-        :1b];
-    old:.qetl.io.staged[root;`old;d;t];
-    .qetl.io.sh["rm -rf";old];
-    .qetl.io.sh["mkdir -p";(.qetl.io.staging[root]),"/old/",string d];
-    .qetl.io.sh["mv";(live;old)];
-    .qetl.io.sh["rm -rf";old];
-    if[0=count key hsym `$datedir; .qetl.io.sh["rmdir";datedir]];
-    1b}
-
-/ Private: put right what a run killed mid-write left in the staging area,
-/ for one table.
-/ .
-/ An `old` table whose partition is missing was swapped out and its
-/ replacement never swapped in: it is put back, so the partition reads as it
-/ did before the write began - the window was never covered, so the next run
-/ writes it again. An `old` table whose partition is present was replaced
-/ and only its removal was lost. A `new` table is a write that never reached
-/ its swap, and goes.
-/ .
-/ ONE TABLE, because several backfills may write one HDB at once, each its
-/ own table: sweeping another process's staging would restore or delete a
-/ write it is in the middle of.
-/ @param root the HDB root
-/ @param target the table to sweep
-/ @return how many tables were restored
-/ @private
-.qetl.io.sweep_staging:{[root;target]
-    s:.qetl.io.staging[root];
-    if[()~key hsym `$s; :0];
-    under:{[s;kind] $[()~key hsym `$s,"/",kind; `symbol$(); key hsym `$s,"/",kind]}[s];
-    {[s;target;d] .qetl.io.sh["rm -rf";s,"/new/",string[d],"/",string target]}[s;target] each under "new";
-    dates:under "old";
-    pairs:{[target;d] (d;target)}[target] each dates where
-        {[s;target;d] not ()~key hsym `$s,"/old/",string[d],"/",string target}[s;target] each dates;
-    restored:{[root;pr]
-        d:"D"$string pr 0;
-        live:.qetl.io.part_path[root;d;pr 1];
-        old:.qetl.io.staged[root;`old;d;pr 1];
-        $[()~key hsym `$live;
-            [.qetl.io.sh["mkdir -p";(neg 1+count string pr 1)_live]; .qetl.io.sh["mv";(old;live)]; 1];
-            [.qetl.io.sh["rm -rf";old]; 0]]}[root] each pairs;
-    / "j"$ before sum: with nothing to restore, `each` over no pairs gives a
-    / general empty list, `sum` leaves it `()`, and recover's `restored>0`
-    / threw 'type - every recover of a table with no old staging failed.
-    sum "j"$restored}
-
-/ Private: sweep_staging for one table at the start of a write, flush, finish
-/ or retire, not only at a run's start (#2496).
-/ .
-/ Every writer holds its table's claim (or the root exclusively) for the whole call, so anything in
-/ staging for this table now was left by a writer that died. A kill between a swap's
-/ two renames leaves the date without the table and every row of it in `old`.
-/ A sibling worker already mid-run, whose own recover ran before the kill, read
-/ that date as empty, staged only its window, and its swap deleted the `old`
-/ copy: the rest of the partition was gone for good.
-/ @return how many tables were restored
-/ @private
-.qetl.io.restore_retired:{[root;target]
-    restored:.qetl.io.sweep_staging[root;target];
-    if[restored>0;
-        @[{.qetl.log.ch.warn[`storage;"restored a partition a killed write left in staging";x]};
-          `table`restored!(target;restored);{[e] (::)}]];
-    restored}
-
-/ Private: restore_retired for every table under the staging area's `old`,
-/ not only the caller's. Only under the root's lock, where anything left there
-/ was left by a writer that died, and only before a .Q.chk (#2866).
-/ @return how many tables were restored
-/ @private
-.qetl.io.restore_every_retired:{[root]
-    s:(.qetl.io.staging root),"/old";
-    if[()~key hsym `$s; :0];
-    ts:distinct raze {[s;d] key hsym `$s,"/",string d}[s] each key hsym `$s;
-    sum "j"$.qetl.io.restore_retired[root;] each ts}
-
-/ Private: set aside a table whose .d lists a column that has no file (#2185).
-/ .
-/ That is a first write a kill cut short (before the first write was staged) or
-/ a .Q.chk fill a kill cut short: the rows it held were never covered, so the
-/ next run writes them again. The directory is MOVED to the staging area's
-/ quarantine, not deleted - whatever else is in it stays inspectable - and the
-/ date then reads as absent, which an HDB can load.
-/ @return 1b when it set a table aside
-/ @private
-.qetl.io.quarantine_incomplete:{[root;d;t]
-    base:.qetl.io.part_path[root;d;t];
-    if[()~key hsym `$base,"/.d"; :0b];
-    c:get hsym `$base,"/.d";
-    if[all {[base;c] not ()~key hsym `$base,"/",string c}[base] each c; :0b];
-    q:(.qetl.io.staging[root]),"/quarantine/",string[d],"/",string t;
-    .qetl.io.sh["rm -rf";q];
-    .qetl.io.sh["mkdir -p";(.qetl.io.staging[root]),"/quarantine/",string d];
-    .qetl.io.sh["mv";(base;q)];
-    1b}
-
-/ Private: trim a partition whose columns have different lengths back to the
-/ shortest, the state a kill part way through an APPEND leaves (write_hdb
-/ upserts column by column). Every column ends at the same row again, so the
-/ partition can be read; the rows dropped belonged to a window that was
-/ never covered, which the next run writes again. recover then queues it for
-/ finishing. A table with a column file missing is set aside instead
-/ (quarantine_incomplete), and is not "repaired": there is nothing left to finish.
-/ @return 1b when it repaired something
-/ @private
-.qetl.io.repair_torn:{[root;d;t]
-    base:.qetl.io.part_path[root;d;t];
-    if[()~key hsym `$base,"/.d"; :0b];
-    if[.qetl.io.quarantine_incomplete[root;d;t]; :0b];
-    c:get hsym `$base,"/.d";
-    n:{[base;c] count get hsym `$base,"/",string c}[base] each c;
-    if[1=count distinct n; :0b];
-    m:min n;
-    {[base;m;c] f:hsym `$base,"/",string c; f set m#get f}[base;m] each c where n>m;
-    1b}
+    tc:opts`time_column;
+    pc:$[(`partition_column in key opts) and not null opts`partition_column; opts`partition_column; `];
+    have:cols tbl:get part;
+    if[not all (kc,tc) in have; :()];
+    rc:distinct kc,tc,$[null pc; `symbol$(); pc];
+    if[not all rc in have; :()];
+    / a logged query (.qetl.query.local), as the fast path's key check is
+    sel:.qetl.query.local[`storage;{[part;rc] ?[part;();0b;rc!rc]};(part;rc)];
+    / A key alone proves nothing - the next day's row of the same account is a
+    / different row (#2197) - unless the key itself is an event time.
+    t:sel tc;
+    own:(t>=opts`range_from) and t<opts`range_to;
+    if[any (type each data kc) in 12 14 15h; own:count[sel]#1b];
+    if[not null pc; own:own and (sel pc)=opts`partition];
+    hit:own and (kc#sel) in kc#data;
+    if[not any hit; :()];
+    existing:flip {x til count x} each flip select from tbl;
+    enlist (part;d;.qetl.io.plain existing where not hit)}
 
 / Private: the declared sort rule of `tbl` as column -> attribute in sort order
 / (` for none), or the empty dictionary when the table declares none (#1861).

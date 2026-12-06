@@ -1364,6 +1364,7 @@ qetl.source,credential_prefix,value,,
 qetl.source,credential_var,function,1,source
 qetl.source,csv,function,4,h f range_from range_to
 qetl.source,csv_header,function,1,h
+qetl.source,csv_lines,value,,
 qetl.source,csv_meta,function,1,h
 qetl.source,csv_path,function,1,cred
 qetl.source,csv_rows,function,1,h

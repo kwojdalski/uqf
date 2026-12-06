@@ -116,7 +116,9 @@
         '"contract: columns must be a non-empty array of [name, type] pairs"];
     names:.qetl.io.remote.contract.sym[`columns] each first each cs;
     types:{[p] (),last p} each cs;
-    if[not all 1=count each types; '"contract: a column's type is one of meta's characters"];
+    / the fault named, not the rule restated (#3260 ERRMSG-12)
+    if[count bad:where not 1=count each types;
+        '"contract: column ",string[names first bad],"'s type \"",(types first bad),"\" is not one character - a type is one of meta's characters"];
     types:raze types;
     if[any null names; '"contract: a column has no name"];
     if[not count[names]=count distinct names; '"contract: a column is named twice"];

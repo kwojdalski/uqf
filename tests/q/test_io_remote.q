@@ -468,3 +468,21 @@
 
 .qt.qetl.io.remote.test_the_gate_admits_a_chunk:{[t]
     .qunit.assertTrue[.qetl.io.remote.permitted (`.qetl.io.remote.submit_chunk;.qt.qetl.io.remote.chunk[`append;0;1;.qt.qetl.io.remote.batch[]]);"a chunk"]};
+
+/ --- #3260 ---------------------------------------------------------------------------------
+
+/ COREB-16: ` means in-process to every grant; a remote connection with no user was handed on as `.
+.qt.qetl.io.remote.test_a_remote_connection_with_no_user_is_refused:{[t]
+    .qunit.assertEquals[(.qetl.io.remote.caller[0i;`];.qetl.io.remote.caller[5i;`alice]);(`;`alice);
+        "in-process is `, a connection is its user"];
+    .qunit.assertThrows[{.qetl.io.remote.caller[5i;x]};`;
+        "remote: a connection with no user may not write*";"no user is no writer, not an in-process call"]};
+
+/ GROWTH-9: one reload outcome per grant is kept - status reads only the last.
+.qt.qetl.io.remote.test_reloads_keep_the_last_outcome_per_grant:{[t]
+    .qt.qetl.io.remote.reset[];
+    m:.qetl.io.memory,enlist[`on_ready]!enlist {[s] 1b};
+    {[m;i] .qetl.io.remote.reload[`uat;`deals;m;`finished`pending`final!(i;0;1b)]}[m] each 1 2 3;
+    .qetl.io.remote.reload[`uat;`other;m;`finished`pending`final!(9;0;1b)];
+    .qunit.assertEquals[select dataset, finished from .qetl.io.remote.reloads;([] dataset:`deals`other; finished:3 9);
+        "the last of each, not a row per reload"]};

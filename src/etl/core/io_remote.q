@@ -119,7 +119,9 @@
 / Where the journal persists; null keeps it in memory only (tests).
 .qetl.io.remote.journal_file:`
 
-/ Every reader-reload outcome, apart from the durable writes it follows.
+/ The last reader-reload outcome of each (attachment; dataset), apart from the
+/ durable writes it follows. One row each: status reads only the last, and a
+/ row per reload grew without bound (#3260 GROWTH-9).
 .qetl.io.remote.reloads:([] attachment:`symbol$(); dataset:`symbol$(); at:`timestamp$(); final:`boolean$();
     finished:`long$(); outcome:`symbol$(); error:())
 
@@ -357,7 +359,22 @@
 / The entry point a client's message names: accept, as this connection's user.
 / @param req the request
 / @return as accept
-.qetl.io.remote.submit:{[req] .qetl.io.remote.accept[req;$[0=.z.w; `; .z.u]]}
+.qetl.io.remote.submit:{[req] .qetl.io.remote.accept[req;.qetl.io.remote.caller[.z.w;.z.u]]}
+
+/ Private: the user a message is taken as - ` for a call from inside this
+/ process (handle 0), which every grant admits, and the connection's user
+/ otherwise. A connection with NO user is refused (#3260 COREB-16): it was
+/ handed on as `, so it passed every grant's writers check as in-process.
+/ @param w the message's handle, .z.w
+/ @param u the connection's user, .z.u
+/ @return a symbol
+/ @throws error for a remote connection with no user
+/ @eg .qetl.io.remote.caller[0i;`]  ->  `
+/ @private
+.qetl.io.remote.caller:{[w;u]
+    if[0=w; :`];
+    if[null u; '"remote: a connection with no user may not write - the deployment's gate must name every writer"];
+    u}
 
 / Forget a batch the journal holds, so it may be sent again - the operator's
 / way out of an in-doubt append, once they have checked the target.
@@ -385,7 +402,10 @@
     / shown the readers nothing, and a client must not take its silence for a reload
     r:$[not `on_ready in key mgr; (`none;"");
         @[{[f;s] $[1b~f s; (`reloaded;""); (`none;"")]}[mgr`on_ready];status;{[e] (`failed;e)}]];
-    `.qetl.io.remote.reloads insert ([] attachment:enlist attachment; dataset:enlist dataset; at:enlist .z.p;
+    / renamed: inside the query the columns would shadow the arguments
+    att:attachment; ds:dataset;
+    kept:delete from .qetl.io.remote.reloads where attachment=att, dataset=ds;
+    `.qetl.io.remote.reloads set kept,([] attachment:enlist attachment; dataset:enlist dataset; at:enlist .z.p;
         final:enlist status`final; finished:enlist `long$status`finished; outcome:enlist first r; error:enlist last r);
     `outcome`error!r}
 
