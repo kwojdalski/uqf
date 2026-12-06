@@ -52,17 +52,20 @@
 
 / Apply a batch of order_events: publish the orders that ended in it, keep the rest.
 / .
-/ Publishes before it moves the state: a publish that throws leaves the state as it was, so the
-/ batch's orders are rebuilt from the log on a restart rather than skipped.
+/ Moves the state BEFORE it publishes, as posbook and fx_positions do (#3263): a batch is not
+/ delivered again, so a publish that threw used to leave the state without the batch's reports,
+/ and the next batch was applied to orders that had missed them - every later report of those
+/ orders an unknown_order or out of step. A failed publish now loses only the rows of that one
+/ publish; the orders it ended are still held, and still end-of-day's to drop.
 / @param t the table the batch arrived on (order_events)
 / @param x the order_events rows, in arrival order
 / @return nothing
 .qpipe.job.order_lifecycle.on_batch:{[t;x]
     if[(0=count x) or not t=`order_events; :()];
     r:.qpipe.transform.order_lifecycle.apply[.qpipe.job.order_lifecycle.open;x];
-    if[count r`done; .qpipe.job.order_lifecycle.publish[`order_lifecycle;r`done]];
     .qpipe.job.order_lifecycle.open:r`state;
     .qpipe.job.order_lifecycle.note_violations r`violations;
+    if[count r`done; .qpipe.job.order_lifecycle.publish[`order_lifecycle;r`done]];
     }
 
 / End of day: publish each order still working as open, then drop the orders that ended.

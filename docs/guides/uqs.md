@@ -205,13 +205,17 @@ declares nothing, a file that declares more than one kind, a name the tree
 already declares and any `test_*.q` are skipped, with the reason.
 
 `--copy` takes a snapshot the tree owns: edit the sidecar and install again.
-`--link` keeps the sidecar the source of truth, so moving or deleting it breaks
-the tree; use it on a development checkout only. To ship jobs to a server, see
-[sidecar bundles](sidecar-bundles.md). A source that queries its handle directly
-(`h"select ..."`, under any name it holds the handle by) is refused, a bundle's
-as well as a loose folder's, because `--trace` could not show the query: send it
-through `.qetl.source.ipc_call`, `.qetl.source.ipc`, `.qetl.source.local` or
-`.qetl.io.odbc.run_sql`, or end the line with `/ untraced: <why>`.
+Given over a file installed the other way, `--copy` or `--link` treats it as a
+conflict and replaces it. A file that defines a source, transform or job the
+tree already defines under another filename is refused before anything is
+copied. `--link` keeps the sidecar the source of truth, so moving or deleting it
+breaks the tree; use it on a development checkout only. To ship jobs to a
+server, see [sidecar bundles](sidecar-bundles.md). A source that queries its
+handle directly (`h"select ..."`, under any name it holds the handle by) is
+refused, a bundle's as well as a loose folder's, because `--trace` could not
+show the query: send it through `.qetl.source.ipc_call`, `.qetl.source.ipc`,
+`.qetl.source.local` or `.qetl.io.odbc.run_sql`, or end the line with
+`/ untraced: <why>`.
 
 Installing regenerates the derived files. Then check the job runs:
 
@@ -292,7 +296,10 @@ Entries are kept per machine in `cron/cron.toml`, beside the attachments
 directory, with each entry's log (`<entry>.log`) and one outcome record per run
 (`<entry>.outcomes.jsonl`). The crontab calls `uqs cron run ENTRY`, which adds
 `--wait` to a backfill, logs the command's output and exits with its code. The
-environment comes from `.env` and `.envrc`, which uqs loads itself.
+environment comes from `.env` and `.envrc`, which uqs loads itself. An entry
+records the runtime `add` checked it on (`uqs --runtime fx cron add ...`), and
+its command runs on that runtime. One run of an entry happens at a time: a
+firing while the last run is still going logs that it was skipped and exits 0.
 
 `install` writes one managed block and leaves every other line as it was. A
 schedule line looks like:
@@ -310,23 +317,36 @@ schedule line looks like:
   again.
 - `status` reports a line no entry owns (unknown), one whose entry changed since
   install or whose fields no longer suit the host's zone (stale), an entry
-  missing from the block, and any `uqs cron run` line outside the block (an
-  orphan, which uqs never changes).
+  missing from the block, a line whose checkout is gone (dead), and any
+  `uqs cron run` line outside the block (an orphan, which uqs never changes).
 - Each line names its schedules file. `install` replaces only its own file's
-  lines, so checkouts with different schedules files share one crontab.
+  lines, so checkouts with different schedules files share one crontab. A line
+  whose checkout was moved or deleted can never run, and `install` removes it.
+- `install` refuses to write if the crontab changed after it read it, such as a
+  `crontab -e` saved meanwhile. Run it again.
 - An entry is one line: `add` refuses a line break or other control character in
-  its command, and the line quotes the uqs path and escapes `%`.
+  its command, and the line quotes the uqs path and escapes `%`. cron reads `\%`
+  as `%` and leaves every other backslash alone, so a path with a backslash
+  right before a `%` is refused.
 
-Every entry has an explicit zone. cron runs lines in the host's zone, and not
-every cron reads `CRON_TZ` (macOS's does not). In the host's zone the line is
-written as given. In any other zone the line fires every hour at the entry's
-minute, or every minute for a zone a fraction of an hour away, and
-`uqs cron run` checks the five fields in the entry's zone. A firing that is not
-due exits 0 before `.env` or the command line loads, and records nothing, so a
-daylight-saving change needs no crontab rewrite. Only the crontab's firing is
-checked, which it marks with `UQS_CRON_ENTRY`. A `uqs cron run ENTRY` you type
-yourself runs the entry now. If the host's zone changes, `status` reports the
-line as stale until you run `install` again.
+Every entry has an explicit zone, spelled as the zone database spells it
+(`europe/london` is saved as `Europe/London`). cron runs lines in the system's
+zone, the one `/etc/localtime` names, not the `TZ` of your shell. Not every cron
+reads `CRON_TZ` (macOS's does not). In the host's zone the line is written as
+given. In any other zone the line fires every hour at the entry's minute, or
+every minute for a zone a fraction of an hour away, and `uqs cron run` checks
+the five fields in the entry's zone. A firing that is not due exits 0 before
+`.env` or the command line loads, and records nothing, so a daylight-saving
+change needs no crontab rewrite. Only the crontab's firing is checked, which it
+marks with `UQS_CRON_ENTRY`. A `uqs cron run ENTRY` you type yourself runs the
+entry now. If the host's zone changes, `status` reports the line as stale until
+you run `install` again.
+
+`uqs cron run` and `status` handle a clock change the way cron does. An entry at
+a fixed time, with neither its minute nor its hour a `*`, runs once on the day
+the clocks skip its wall time, at that minute after the jump. When the clocks
+repeat its wall time, it runs only the first time. An entry whose minute or hour
+is a `*` fires at every wall time the clock shows.
 
 Retries, alerting and dependencies between entries are left to an orchestrator.
 

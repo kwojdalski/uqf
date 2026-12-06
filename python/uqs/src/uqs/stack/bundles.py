@@ -154,6 +154,9 @@ class Plan:
     stale: list[Path] = field(default_factory=list)
     #: the bundle's connector files (stack/bundle_connectors.py), copied on install
     connectors: list[Path] = field(default_factory=list)
+    #: tree files the bundle ships an identical copy of and never installed: the
+    #: tree's, so neither written nor recorded as the bundle's (#3241)
+    shared: list[Path] = field(default_factory=list)
 
 
 #: The one refusal `uqs job install <bundle>` may be told past (#3129): the install
@@ -212,8 +215,8 @@ def plan(bundle: Bundle, root: Path, allow_edited: bool = False) -> Plan:
     ledger = read_ledger(root)
     mine = _owned(root, ledger, bundle.name)
     others = {p for name in ledger if name != bundle.name for p in _owned(root, ledger, name)}
-    items, tests = [], []
-    for item in stack_install.plan(bundle.root, root):
+    items, tests, shared = [], [], []
+    for item in stack_install.plan(bundle.root, root, Mode.COPY, frozenset(mine)):
         if item.source.parent == bundle.root and item.source.name in bundle_additions.ADDITIONS:
             continue
         if item.reason.startswith("a q test"):
@@ -228,6 +231,12 @@ def plan(bundle: Bundle, root: Path, allow_edited: bool = False) -> Plan:
                 f"{item.destination.relative_to(root)} exists, differs, and was not installed by "
                 f"bundle {bundle.name} - remove it or rename the bundle's file"
             )
+        if item.status is Status.SAME and item.destination not in mine:
+            # The tree's own file, which the bundle happens to carry a copy of.
+            # Recorded as the bundle's, the next version that stopped carrying
+            # it listed it stale and deleted the tree's file (#3241).
+            shared.append(item.destination)
+            continue
         items.append(item)
     refuse_edited(
         root,
@@ -261,31 +270,8 @@ def plan(bundle: Bundle, root: Path, allow_edited: bool = False) -> Plan:
     stale = sorted(p for p in mine if p not in {i.destination for i in items} and p.suffix == ".q")
     bundle_shadowing.refuse(root, items, stale)
     feeds = bundle_connectors.check(bundle.name, bundle.root, root, tables)
-    return Plan(bundle, items, tests, tables, table_body, catalog_body, overrides, stale, feeds)
-
-
-#: An untracked file at the root of a separate clone that declares it an
-#: instance bundles may be installed into (#2732).
-INSTANCE_MARKER = ".uqf-instance"
-
-
-def refuse_development_checkout(root: Path) -> None:
-    """Refuse to install into a git checkout of this repository (#2732).
-
-    An install writes tracked files, so the checkout drifts from master and
-    every session sharing it inherits the bundle. A linked worktree (`.git`
-    is a file) is never an instance; a separate clone is one only when it
-    holds INSTANCE_MARKER. A tree with no `.git` - a staged build, CI's
-    throwaway copies - is not a checkout and is never refused."""
-    git = root / ".git"
-    if not git.exists() or (git.is_dir() and (root / INSTANCE_MARKER).is_file()):
-        return
-    raise BundleError(
-        f"{root} is a development checkout: installing a bundle writes tracked files "
-        "and every session sharing the checkout inherits it. Test a bundle with "
-        "`uv run python scripts/dev/bundle_suite.py <bundle>`, ship one with "
-        "`uqs deploy build --bundle <bundle>`, or run one from a separate clone "
-        f"(`git clone <repo> <dir> && touch <dir>/{INSTANCE_MARKER}`)"
+    return Plan(
+        bundle, items, tests, tables, table_body, catalog_body, overrides, stale, feeds, shared
     )
 
 
@@ -295,7 +281,17 @@ def install(p: Plan, root: Path, runtime: str | None = None) -> dict:
     `runtime` joins the runtimes the bundle belongs to (#852): its jobs and
     tables are in those runtimes' stacks and in no other's
     (model/runtime_members.py). An entry without `runtimes`, from before,
-    belongs to every runtime that has all of this tree's pipelines."""
+    belongs to every runtime that has all of this tree's pipelines.
+
+    Under the tree's write lock (generated.tree_lock): two installs at once
+    each read the ledger and wrote back what they had read plus their own
+    entry, and one bundle's entry was gone (#3241). A caller that planned
+    should hold the lock from the plan on, so the plan cannot go stale."""
+    with generated.tree_lock(root):
+        return _install(p, root, runtime)
+
+
+def _install(p: Plan, root: Path, runtime: str | None) -> dict:
     ledger = read_ledger(root)
     previous = ledger.get(p.bundle.name, {})
     _claim(ledger, p, root)

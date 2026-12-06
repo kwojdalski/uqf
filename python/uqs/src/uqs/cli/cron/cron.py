@@ -26,7 +26,7 @@ from uqs.cli.common.shared import _die, app, console
 from uqs.cli.common.target_confirm import root_command, subcommands
 from uqs.cron import check, crontab, entries, runs, schedule
 from uqs.cron.entries import Entry
-from uqs.paths import UqsError, repo_root
+from uqs.paths import UqsError, repo_root, runtime_from_env
 
 cron_app = typer.Typer(
     no_args_is_help=True,
@@ -155,10 +155,10 @@ def add(
 
     now = datetime.now(UTC)
     try:
-        current = entries.load()
-        if name in current:
+        if name in entries.load():
             raise UqsError(f"{name} is an entry already: `uqs cron remove {name}` first")
-        e = entries.entry(name, cron, shlex.join(words), tz)
+        # the runtime this check runs on is the one the entry will run on (#3253)
+        e = entries.entry(name, cron, shlex.join(words), tz, runtime_from_env())
         if not schedule.next_runs(e.parsed, e.tz, now, 1):
             raise UqsError(f"{e.cron} never fires")
         parsed = parse_run(e.args)
@@ -171,7 +171,11 @@ def add(
             console.print(f"{name}: {e.cron} {e.tz} - uqs {e.run} (next {nexts[0].isoformat()})")
             console.print(safety.dry_run_note())
             return
-        file = entries.save({**current, name: e})
+        with entries.locked():  # read again: another add may have saved since (#3253)
+            current = entries.load()
+            if name in current:
+                raise UqsError(f"{name} is an entry already: `uqs cron remove {name}` first")
+            file = entries.save({**current, name: e})
     except UqsError as exc:
         _die(exc)
     console.print(f"saved {name} in {file}: next run {nexts[0].isoformat()}")
@@ -217,14 +221,16 @@ cron_app.command("list", cls=safety.ReadOnly)(_list_command())
 @cron_app.command("remove", cls=safety.ChangesState)
 def remove(name: EntryArg, dry_run: safety.DryRunOpt = False) -> None:
     """Remove an entry; `uqs cron install` then takes it out of the crontab."""
-    current = _load()
-    _entry(name, current)
+    _entry(name, _load())
     if dry_run:
         console.print(f"would remove {name}")
         console.print(safety.dry_run_note())
         return
     try:
-        entries.save({k: v for k, v in current.items() if k != name})
+        with entries.locked():  # read again: another change may have saved since (#3253)
+            current = entries.load()
+            _entry(name, current)
+            entries.save({k: v for k, v in current.items() if k != name})
     except UqsError as exc:
         _die(exc)
     console.print(f"removed {name}: `uqs cron install` takes it out of the crontab")
@@ -239,15 +245,18 @@ def install(dry_run: safety.DryRunOpt = False, as_json: InstallJson = False) -> 
 
     Reads `crontab -l` and writes `crontab -`; every line outside the block is
     written back as it was. An unchanged block writes nothing. A block edited
-    by hand is refused, with the edit shown. `--dry-run` prints the diff."""
+    by hand is refused, with the edit shown, and so is a crontab that changed
+    while this ran. Another checkout's lines are kept unless that checkout is
+    gone. `--dry-run` prints the diff."""
     current = _load()
     try:
-        text = crontab.read()
-        ctx = _context(datetime.now(UTC))
-        planned = crontab.plan(text, current, ctx)
-        orphans = [f for f in crontab.findings(text, current, ctx) if f.kind == "orphan"]
-        if planned.changed and not dry_run:
-            crontab.write(planned.after)
+        with crontab.locked():
+            text = crontab.read()
+            ctx = _context(datetime.now(UTC))
+            planned = crontab.plan(text, current, ctx)
+            orphans = [f for f in crontab.findings(text, current, ctx) if f.kind == "orphan"]
+            if planned.changed and not dry_run:
+                crontab.write_over(text, planned.after)
     except UqsError as exc:
         _die(exc)
     if as_json:
@@ -308,9 +317,10 @@ def status(as_json: StatusJson = False) -> None:
     """Show each entry's last outcome, and crontab lines that do not match the entries.
 
     An entry is ok, failing, overdue or never run. A line in the block is
-    reported when no entry owns it (unknown) or its entry changed since it was
-    installed (stale); an entry not in the block is missing; a line outside the
-    block that calls `uqs cron run` is an orphan, which uqs never changes."""
+    reported when no entry owns it (unknown), its entry changed since it was
+    installed (stale) or its checkout is gone (dead); an entry not in the block
+    is missing; a line outside the block that calls `uqs cron run` is an orphan,
+    which uqs never changes."""
     current = _load()
     now = datetime.now(UTC)
     rows = [runs.status(e, now) for e in current.values()]

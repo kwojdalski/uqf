@@ -94,12 +94,12 @@ def test_schema_refuses_a_process_name_on_another_host(monkeypatch, log_text):
 def test_runtime_prepare_dry_run_says_the_real_run_is_refused(monkeypatch):
     """CLI2-9: --dry-run said nothing of the development-checkout refusal, as
     `job install BUNDLE --dry-run` does (#2948)."""
-    from uqs.stack import bundles
+    from uqs.stack import bundle_instance, bundles
 
     def refuse(root):
         raise bundles.BundleError(f"{root} is a development checkout")
 
-    monkeypatch.setattr(bundles, "refuse_development_checkout", refuse)
+    monkeypatch.setattr(bundle_instance, "refuse_development_checkout", refuse)
     result = _run(monkeypatch, "runtime", "prepare", "--dry-run")
     assert result.exit_code == 0, result.output
     assert "the real run would be refused here" in result.output

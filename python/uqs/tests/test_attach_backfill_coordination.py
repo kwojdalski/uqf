@@ -863,3 +863,118 @@ def test_skip_eod_fence_does_not_waive_the_active_partition(world):
         waived=waived,
     )
     assert plan["coordination"]["eod_fence_bypassed"] is True
+
+
+# --- the roll zone, not today's offset (#3249) -------------------------------------------------
+# A wdb rolling at 17:00 America/New_York. US daylight saving began 2026-03-08 at 02:00 local:
+# the roll on the 7th was 22:00Z (EST), the next on the 8th is 21:00Z (EDT) - 23 hours apart.
+
+NEW_YORK_DST = {
+    "procname": "wdb1",
+    "proctype": "wdb",
+    "partition": "2026.03.08",
+    "native_day": "2026.03.08",
+    "now": "2026.03.07D22:30:00.000000000",
+    "next_roll": "2026.03.08D21:00:00.000000000",
+    "reloadcomplete": True,
+    "rolltimeoffset": str(-7 * 3600 * 10**9),
+    "rolltz_adj": str(-4 * 3600 * 10**9),
+    "datatz_adj": "0",
+    "rolltimezone": "America/New_York",
+}
+
+
+def test_the_last_end_of_day_is_one_native_day_back_not_24_hours_on_a_dst_day():
+    """ATTACH-11: 30 minutes after the 7th's roll, the fence took the previous roll for
+    21:00Z on the 7th - 24 hours before the next - and admitted the run."""
+    found: list = []
+    backfill_fence.fence(NEW_YORK_DST, [], timedelta(hours=1), found)
+    (after,) = [f for f in found if f.code == "eod-fence"]
+    assert after.facts["window"] == "after-roll"
+    assert after.facts["minutes_since_roll"] == "30"
+
+
+def test_the_runner_is_told_the_roll_zone_so_each_date_gets_its_own_offset():
+    """TIME-2: the adjustment writer_state reports is today's; the runner was given only it, and
+    applied it to every date it wrote."""
+    from uqs.attach import writer_calendar
+
+    cal = writer_calendar.of(NEW_YORK_DST)
+    assert cal is not None
+    assert cal.runner_text == "off=-25200000000000,adj=-14400000000000,zone=America/New_York"
+    july, january = (
+        datetime(2026, 7, 15, 21, 30, tzinfo=UTC),
+        datetime(2026, 1, 15, 22, 30, tzinfo=UTC),
+    )
+    assert (cal.day_of(july), cal.day_of(january)) == (date(2026, 7, 16), date(2026, 1, 16))
+    assert writer_calendar.of_runner_text(cal.runner_text) == dataclasses.replace(cal, data_zone="")
+
+
+def test_a_roll_zone_with_daylight_saving_is_a_calendar_even_at_zero_offset_today():
+    from uqs.attach import writer_calendar
+
+    london = {"rolltimeoffset": "0", "rolltz_adj": "0", "rolltimezone": "Europe/London"}
+    cal = writer_calendar.of(london)
+    assert cal is not None and not cal.is_utc
+    assert cal.runner_text == "off=0,adj=0,zone=Europe/London"
+    gmt = writer_calendar.of({**london, "rolltimezone": "GMT"})
+    assert gmt is not None and gmt.runner_text == ""
+
+
+def test_a_roll_zone_this_machine_cannot_read_is_an_unreadable_calendar():
+    found: list = []
+    state = NEW_YORK_DST | {"rolltimezone": "Nowhere/Atlantis"}
+    backfill_fence.fence(state, [], timedelta(hours=1), found)
+    (calendar,) = [f for f in found if f.code == "native-calendar"]
+    assert "reports a calendar that cannot be read" in calendar.message
+    assert "'Nowhere/Atlantis'" in calendar.message
+
+
+def test_a_named_data_zone_is_refused_even_while_it_is_at_utc():
+    """Europe/London stamps `time` at UTC in winter only: its 0 today says nothing of July."""
+    state = ROLL_17 | {"datatimezone": "Europe/London"}
+    assert "native-calendar" in _fence_codes(state, [date(2026, 11, 4)])
+
+
+def test_a_calendar_west_of_utc_is_described_with_a_sign():
+    """ATTACH-18: timedelta printed -4h as '-1 day, 20:00:00'."""
+    from uqs.attach import writer_calendar
+
+    cal = writer_calendar.of(NEW_YORK_DST)
+    assert cal is not None
+    text = cal.describe
+    assert "rolltimeoffset -7:00:00" in text and "America/New_York -4:00:00 from UTC" in text
+    assert "day" not in text
+
+
+def test_the_plan_lists_the_partitions_the_stack_files_the_window_in(world):
+    """ATTACH-1: [22:00Z on the 24th, 22:00Z on the 25th) is one Toronto native day, the 25th;
+    the plan listed the UTC dates, the 24th and the 25th."""
+    _toronto(world)
+    facts = _window(AT_ROLL, range_from="2026.11.24D22:00:00.000000000",
+                    dates=("2026.11.24", "2026.11.25"))  # fmt: skip
+    listed = plan_with(world, facts)["native_partitions"]
+    assert [p["date"] for p in listed] == ["2026-11-25"]
+
+
+def test_a_backfill_is_refused_while_the_attachments_own_wdb_is_down(world):
+    """ATTACH-19 (AD2-5 incomplete): a down wdb is in no writer list, so it was never asked and
+    the backfill was admitted on another wdb writing the same HDB."""
+    w1 = world.stack.named("wdb1")
+    world.stack.add({**w1, "procname": "wdb2", "port": 6006, "owned": {}})
+    world.stack.refresh_discovery()
+    world.stack.down.add(w1["port"])
+    with pytest.raises(UqsError) as info:
+        plan_with(world, facts_of())
+    assert "wdb1 does not answer" in str(info.value)
+    assert "what it writes into the HDB, and when, cannot be established" in str(info.value)
+
+
+def test_a_relative_hdbdir_is_the_writers_own_not_one_under_the_uqs_cwd(world):
+    """ATTACH-2 (ATTACH-14 incomplete): TorQ's default `:hdb` is relative to the wdb's working
+    directory, and pinning joins it there; admission read it against wherever uqs ran, called
+    every default-layout stack ambiguous, and --repin pinned the same path again."""
+    for name in ("wdb1", "rdb1"):
+        world.stack.named(name).update(hdbdir=":hdb", cwd=str(world.tmp))
+    world.stack.refresh_discovery()
+    assert plan_with(world, facts_of())["writers"] == ["rdb1", "wdb1"]

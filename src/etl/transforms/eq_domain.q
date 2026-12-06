@@ -189,7 +189,9 @@
     o:r`open_time;
     c:r`close_time;
     ins:$[0=count o; (count lo)#0b;
-        all (1_ c)<=-1_ o; [ix:o bin lo; (ix>=0) & hi<c 0|ix];
+        / disjoint: each session closes by the next one's open (it read (1_ c)<=-1_ o, which a real calendar never
+        / meets, so every call took the pairwise path, #3263)
+        all (-1_ c)<=1_ o; [ix:o bin lo; (ix>=0) & hi<c 0|ix];
         any (o<=\:lo) & c>\:hi];
     h:.qpipe.transform.eq_domain.rows_for[spec`halts;s];
     hf:h`halt_from;

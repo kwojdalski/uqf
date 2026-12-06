@@ -59,6 +59,9 @@ def check(name: str, folder: Path, root: Path, tables: list[str]) -> list[Path]:
         for feed in names:
             if feed in taken:
                 raise BundleError(f"{where}: connector {feed!r} is already {taken[feed]}'s")
+        # the bundle's own other feed modules too: two declaring one feed passed
+        # here, and the second was refused only when the connector ran (#3241)
+        taken |= dict.fromkeys(names, where)
         if strays := sorted(set(produced) - set(tables)):
             raise BundleError(
                 f"{where}: produces {', '.join(strays)}, which the bundle's tables.q does not "

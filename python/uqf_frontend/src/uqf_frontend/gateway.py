@@ -18,6 +18,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from uqf_frontend.config import Settings
 from uqf_frontend.errors import (
+    GatewayLoginUnusable,
     GatewayReloading,
     GatewayUnavailable,
     QueryRejected,
@@ -182,7 +183,7 @@ class KolaGateway:
 
         s = self._settings
         if not s.data_user:
-            raise GatewayUnavailable(
+            raise GatewayLoginUnusable(
                 "table reads go through the gateway's query policy as their own login (#889) - "
                 "set UQF_FRONTEND_DATA_USER / _PASSWORD (browser/browser on the demo stack)"
             )
@@ -275,8 +276,10 @@ class KolaGateway:
             # wrong port and an unset credential, and both arrive as one
             # opaque line from the driver ("Wrong credential.") that says
             # nothing about where the setting lives - so the reader is left
-            # guessing at a package they did not write.
-            raise GatewayUnavailable(
+            # guessing at a package they did not write. A refused login is
+            # configuration, not an outage: no retry fixes it (FRONTPY-3).
+            refused = any(m in str(exc).lower() for m in _LOGIN_REFUSED_MARKERS)
+            raise (GatewayLoginUnusable if refused else GatewayUnavailable)(
                 f"gateway at {host}:{port} is not reachable: {exc} "
                 f"(set UQF_FRONTEND_STACK_ROOT, and {self._login_variable} / _PASSWORD "
                 f"for the login this connection uses; the local demo stack's are "
@@ -284,6 +287,10 @@ class KolaGateway:
             ) from exc
         return q
 
+
+#: What the driver says when the gateway refuses the login: kola's
+#: "Wrong credential.", q's own `access`.
+_LOGIN_REFUSED_MARKERS = ("credential", "access")
 
 #: The demo stack's credentials for each login, as a connect hint names them.
 _DEMO_LOGINS = {
