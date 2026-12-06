@@ -180,6 +180,74 @@ def test_a_written_test_left_behind_is_refused_without_the_override(tree):
     assert plan_removal(tree, "half", force=True).deletes == [Path("tests/q/test_half.q")]
 
 
+@pytest.mark.parametrize(
+    ("name", "refusal"),
+    [
+        (
+            "crossarb",
+            r"crossarb1 is declared by job cross_arbitrage .*uqs job remove cross_arbitrage",
+        ),
+        ("tap", r"tap1 is a process the stack runs that no job declares"),
+    ],
+)
+def test_a_name_another_process_answers_to_is_refused_not_stripped(tree, name, refusal):
+    """MODSCAF3-1: with no job file named NAME, the leftovers path took NAME1
+    for the scaffold's process and dropped it from the profiles - crossarb1,
+    cross_arbitrage's live process, and tap1, which has its own script - and
+    reported success."""
+    before = _snapshot(tree)
+    for force in (False, True):
+        with pytest.raises(UqsError, match=refusal):
+            plan_removal(tree, name, force=force)
+    assert _snapshot(tree) == before
+
+
+def test_a_shorthand_for_a_living_stream_job_named_like_a_backfill_is_refused(tree):
+    """MODSCAF3-1: `remove zq_lag` read a streaming job zq_lag_backfill as a
+    backfill's leftovers, and planned to delete its test and doc stubs while
+    its job file stayed."""
+    write.apply_plan(
+        jobs.streaming_job("zq_lag_backfill", [], "zq_lag_out", _FEED, unprofiled="x"), tree
+    )
+    with pytest.raises(UqsError, match="zq_lag_backfill is declared by job zq_lag_backfill"):
+        plan_removal(tree, "zq_lag")
+    assert Path("tests/q/test_zq_lag_backfill.q") in plan_removal(tree, "zq_lag_backfill").deletes
+
+
+def test_a_written_test_that_kept_the_generated_header_is_refused(tree):
+    """MODSCAF3-16: the stub's header says SCAFFOLDED, and a test written first
+    - as the stub asks - that kept it was deleted as a scaffold. A test is
+    proven unwritten by the regenerated stub, not by its markers."""
+    write.apply_plan(
+        jobs.streaming_job("zq_m", ["trades"], "zq_m_out", _FEED, unprofiled="x"), tree
+    )
+    test = tree / "tests/q/test_zq_m.q"
+    header = "\n".join(test.read_text().splitlines()[:5])
+    test.write_text(
+        header + '\n\n.qt.qpipe.job.zq_m.test_real:{[t] .qunit.assertEquals[1;1;"real"]}\n'
+    )
+    with pytest.raises(UqsError, match="tests/q/test_zq_m.q no longer read as the scaffold"):
+        plan_removal(tree, "zq_m")
+    assert Path("tests/q/test_zq_m.q") in plan_removal(tree, "zq_m", force=True).deletes
+
+
+def test_a_config_key_spelling_a_source_is_not_a_reader(tree):
+    """MODSCAF3-4: a dictionary key in another suite that spelled the source's
+    name kept the source, and through it the table, catalog and expected
+    entries. Only a reference that resolves to the source reads it."""
+    before = _snapshot(tree)
+    write.apply_plan(
+        backfill.bounded_worker("zq_rates", "zq_rates_tbl", "sym:symbol, mid:float"), tree
+    )
+    other = tree / "tests/q/test_zq_config.q"
+    other.write_text("x:id s[enlist[`zq_rates]!enlist enlist[`PLN]!enlist 0.25];\n")
+    removal = plan_removal(tree, "zq_rates")
+    assert Path("src/etl/sources/zq_rates.q") in removal.deletes, removal.notes
+    removal.apply(tree)
+    other.unlink()
+    assert _snapshot(tree) == before
+
+
 _FEED = "sym:symbol, px:float"
 _FEED_TABLE = table_definition("rt_ticks", parse_columns(_FEED))
 _REF_TABLE = table_definition("rt_ref", parse_columns(_FEED))
@@ -921,7 +989,7 @@ def _install_bundle(tree: Path, where: Path) -> None:
     (where / "zq_bjob.q").write_text(
         ".qetl.job.stream.define[`zq_bjob;`procname`outputs!(`zq_bjob1;enlist `zq_btab)];\n"
     )
-    (where / "tables.q").write_text("/ zqbundle's table\nzq_btab:([]time:`timestamp$();px:())\n")
+    (where / "tables.q").write_text("/ zq_bjob1's table\nzq_btab:([]time:`timestamp$();px:())\n")
     (where / "catalog.q").write_text('.qcat.describe[`zq_btab]:\n    "one zqbundle print";\n')
     bundles.install(bundles.plan(bundles.read_bundle(where), tree), tree)
 
@@ -944,6 +1012,18 @@ def test_a_job_a_bundle_installed_is_refused_naming_the_bundle(tree, tmp_path):
         with pytest.raises(UqsError, match=refusal):
             plan_removal(tree, "zq_bjob", force=force)
     assert job.is_file() and _snapshot(tree) == before
+
+
+def test_a_bundle_job_whose_file_is_gone_is_still_refused_naming_the_bundle(tree, tmp_path):
+    """MODSCAF3-15: with the job file deleted by hand, the leftovers path cut
+    its table out of the bundle's block while the ledger still claimed it."""
+    _install_bundle(tree, tmp_path / "zqbundle")
+    (tree / "src/etl/streaming/zq_bjob.q").unlink()
+    before = _snapshot(tree)
+    for force in (False, True):
+        with pytest.raises(UqsError, match=r"zq_bjob was installed by bundle zqbundle .*install"):
+            plan_removal(tree, "zq_bjob", force=force)
+    assert _snapshot(tree) == before
 
 
 #: The files the removal regenerates, each as a scaffold leaves it naming the job.
