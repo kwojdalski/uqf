@@ -134,6 +134,22 @@ def test_a_process_that_dies_at_startup_fails_the_start_by_name(stack, monkeypat
     assert "torq_stream.q: not in the load plan" in out  # the tail of its log
 
 
+def test_a_log_whose_mtime_reads_just_before_the_launch_is_still_its_own(tmp_path, monkeypatch):
+    """A filesystem's coarse mtime clock can stamp a log written just after the
+    launch began a few milliseconds before it: that log is this start's."""
+    import os
+
+    monkeypatch.setattr(UqsPaths, "log_dir", property(lambda _s: tmp_path))
+    paths = stack_paths.default_paths()
+    log = paths.torq_log("rdb1", "err")
+    log.write_text("the error that killed it\n")
+    since = time.time()
+    os.utime(log, (since - 0.004, since - 0.004))
+    assert start_check.log_tail(paths, "rdb1", since) == (log, ("the error that killed it",))
+    os.utime(log, (since - 60, since - 60))
+    assert start_check.log_tail(paths, "rdb1", since) == (None, ())
+
+
 def test_a_port_another_process_answers_fails_the_start_naming_its_pid(stack, monkeypatch):
     """The port case after the fact: rdb1 is alive, but what listens on its
     port is someone else - the start must not call that up."""

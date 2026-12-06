@@ -38,6 +38,11 @@ DEFAULT_GRACE = 3.0
 POLL_S = 0.5
 #: How much of a failed process's log the refusal shows.
 TAIL_LINES = 10
+#: Seconds a log's mtime may read earlier than the launch that wrote it. A
+#: filesystem stamps mtime from a coarse clock - Linux's lags time.time() by
+#: up to a tick, and some filesystems keep whole seconds - so a log written
+#: just after the launch began could look older than it and go unshown.
+MTIME_SLACK_S = 1.0
 
 
 @dataclass(frozen=True)
@@ -158,7 +163,7 @@ def log_tail(
             stat = path.stat()
         except OSError:
             continue
-        if stat.st_size and stat.st_mtime >= since:
+        if stat.st_size and stat.st_mtime >= since - MTIME_SLACK_S:
             return path, tuple(tail_lines(path, TAIL_LINES))
     return None, ()
 
