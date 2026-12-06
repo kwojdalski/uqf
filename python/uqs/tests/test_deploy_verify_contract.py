@@ -63,10 +63,21 @@ SCENARIOS = [
         ".qetl.transform.verify_all:{[] 1b}",
         "failed: verify_all answered type -1, not a table",
     ),
+    # #3313: a selectively loaded process registers no transform, and
+    # verify_all's raze over nothing is an empty general list - nothing to
+    # verify, which passes. An empty table passes through `all`; an empty
+    # list of another type is still a wrong shape.
+    ("empty", ".qetl.transform.verify_all:{[] ([] passed:`boolean$())}", "ok"),
+    ("untyped_empty", ".qetl.transform.verify_all:{[] ()}", "ok"),
     (
-        "empty",
-        ".qetl.transform.verify_all:{[] ([] passed:`boolean$())}",
-        "failed: verify_all verified no transform",
+        "symbol_empty",
+        ".qetl.transform.verify_all:{[] `symbol$()}",
+        "failed: verify_all answered type 11, not a table",
+    ),
+    (
+        "empty_no_passed",
+        ".qetl.transform.verify_all:{[] ([] ok:`boolean$())}",
+        "failed: verify_all answered no passed column",
     ),
     ("well_formed", ".qetl.transform.verify_all:{[] ([] passed:11b)}", "ok"),
 ]
@@ -113,6 +124,53 @@ def q_answers(tmp_path_factory: pytest.TempPathFactory) -> dict[str, object]:
 @pytest.mark.parametrize(("label", "verdict"), [(s[0], s[2]) for s in SCENARIOS])
 def test_qs_answer_reaches_the_verdict_it_means(q_answers, label, verdict):
     assert verify.etl_verdict(q_answers[label]) == verdict
+
+
+#: Processes whose own selective load registers no transform (#3313) and one
+#: whose load registers some: a deploy check must pass each of them.
+SELECTIVE = ("fxfeed1", "last_value1", "cross1")
+
+
+@pytest.fixture(scope="module")
+def selective_answers(tmp_path_factory: pytest.TempPathFactory) -> dict[str, object]:
+    """{process: ETL_EXPR's answer} with only that process's jobs loaded, the
+    way .qtorq.load_uqf loads a streaming process - one q per process, as the
+    load cannot be undone."""
+    qbin, env = _kdbx()
+    tmp = tmp_path_factory.mktemp("verify_selective")
+    expr = tmp / "etl_expr.txt"
+    expr.write_text(verify.ETL_EXPR + "\n")
+    answers: dict[str, object] = {}
+    for proc in SELECTIVE:
+        script = tmp / f"{proc}.q"
+        script.write_text(
+            "\\l src/init.q\n"
+            f".qetl.load.only:(),`{proc};\n"
+            "\\l src/etl/init.q\n"
+            f'-1 "{proc}\\t",.j.j value first read0 `$":{expr}";\n'
+            "exit 0\n"
+        )
+        result = subprocess.run(
+            [qbin, str(script), "-q"],
+            cwd=UQF_ROOT,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=TIMEOUT_SECONDS,
+        )
+        out = result.stdout.decode(errors="replace")
+        assert result.returncode == 0, f"{out}\n{result.stderr.decode(errors='replace')}"
+        line = next(x for x in out.splitlines() if x.startswith(f"{proc}\t"))
+        answers[proc] = json.loads(line.split("\t", 1)[1])
+    return answers
+
+
+@pytest.mark.parametrize("proc", SELECTIVE)
+def test_a_selectively_loaded_pipeline_process_passes_the_etl_check(selective_answers, proc):
+    """#3313: fxfeed1 and last_value1 load only their own jobs and register no
+    transform; the check read that as failed, so no push of the fx profile
+    could verify."""
+    assert verify.etl_verdict(selective_answers[proc]) == "ok"
 
 
 # --- what kola hands Python, without q ------------------------------------------

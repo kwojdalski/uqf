@@ -179,8 +179,10 @@ current processes answer, the streaming jobs whose batches are failing, and who
 holds the deploy lock. It also hashes the current release's files against the
 release manifest and lists any that differ (`EDITED`; `current.modified_files`
 under `--json`), so a file edited in place on the server shows. It is read-only,
-so it is safe during a push. It exits 1 when the health check fails.
-`--no-health` skips that check.
+so it is safe during a push. It exits 1 when the health check fails, and also
+when it cannot be run: `current` names a release that is gone, or one with no
+readable report naming its profile (`UNVERIFIABLE`). `--no-health` skips that
+check.
 
 ## Rolling back
 
@@ -238,7 +240,8 @@ Each stage stops the deployment if it fails:
 An unsuccessful deployment exits 1. With `--json`, stdout is one document and
 everything else goes to stderr. `--soak SECONDS` waits after verification and
 fails the deployment, before `current` moves, if a streaming job reports
-`failing` or wrote no health record. Make it longer than the jobs' `period`.
+`failing` or wrote no health record. A job writes that record once a minute
+(`.qetl.uptime.period`), so a soak shorter than 90 seconds is refused.
 
 ### When a push fails
 
