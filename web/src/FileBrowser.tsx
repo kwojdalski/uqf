@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ConfigHistory } from "./ConfigHistory";
 import { FileDelete } from "./FileDelete";
 import { FileTable } from "./FileTable";
@@ -91,6 +91,12 @@ export function FileBrowser({
   }, [target, path, revision]);
 
   const data = state.data;
+  // The last directory listed. The upload panel is kept on it while a
+  // listing fails rather than unmounted, which would abort an upload in
+  // flight and drop its queue (WEB-8): its destination is pinned where the
+  // files were queued, not to the directory now open.
+  const listed = useRef<{ dest: string; path: string } | null>(null);
+  if (data) listed.current = { dest: data.dest, path: data.path };
   const crumbs = path ? path.split("/") : [];
   const release = data?.release;
   return (
@@ -250,11 +256,11 @@ export function FileBrowser({
         Browsing uses ssh with the release&apos;s own Python. Deletion requires
         confirmation. Links and special files are not followed.
       </p>
-      {data && (
+      {listed.current && (
         <UploadPanel
           target={target}
-          dest={data.dest}
-          directory={data.path}
+          dest={listed.current.dest}
+          directory={listed.current.path}
           onUploaded={() => setRevision((r) => r + 1)}
           uploader={uploader}
           pushes={pushes}

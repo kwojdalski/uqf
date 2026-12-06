@@ -27,11 +27,14 @@ from uqs.model.declarations import (
     symbols,
 )
 from uqs.model.pipeline import PipelineKind
+from uqs.model.schemas import definitions_in
 from uqs.paths import (
     BUNDLE_LEDGER,
     CATALOG_FILE,
     REACTION_DIR,
+    SOURCE_DIR,
     STACK_TABLES_TEST,
+    STREAM_DIR,
     TABLES_FILE,
     TEST_DIR,
     TRANSFORM_DIR,
@@ -41,9 +44,16 @@ from uqs.paths import (
 from uqs.scaffold.external import EXTERNAL_DIR, connector_mark, external_files, feed_module
 from uqs.scaffold.jobs import test_namespace
 from uqs.scaffold.profile import PROFILES_FILE
-from uqs.scaffold.transform import MODES, streaming_test
+from uqs.scaffold.transform import MODES, streaming_handler, streaming_test
 
 MARKER = "SCAFFOLDED"
+#: The markers a WRITTEN file keeps: a one-line description and a note are
+#: prose left to fill in, not code, so a file whose only markers are these
+#: has been written - the handler done, the header not (MODSCAF-3).
+_PROSE = re.compile(r"SCAFFOLDED: (?:<one line|say why|bounded - say what|why losing)")
+#: A generated stub, and the comment the scaffold writes beside it.
+_STUB = 'not implemented"'
+_THROWS = re.compile(r"[Tt]hrows until (?:it is )?written")
 #: What every scaffolded table definition's comment says until it is written:
 #: with it, the definition is still the scaffold's, whoever's job is gone.
 _ROW_PLACEHOLDER = "<one line: what a row means>"
@@ -96,18 +106,60 @@ def refuse_bundled(repo_root: Path, job_file: Path) -> None:
         )
 
 
+def still_scaffold(text: str, path: Path | None = None) -> bool:
+    """Whether the q file `path` still reads as the scaffold left it: a MARKER
+    other than the prose ones remains, and its stub is not written - in a
+    directory where every scaffold writes one (a job, a source, a reaction),
+    it is still there; elsewhere none is gone from beside the comment saying it
+    throws. Any MARKER at all was the rule, so a job whose handler was written,
+    its header and note not, was deleted as a scaffold (MODSCAF-3)."""
+    lines = text.splitlines()
+    if not any(MARKER in line and not _PROSE.search(line) for line in lines):
+        return False
+    if path is not None and path.parent in (STREAM_DIR, SOURCE_DIR, REACTION_DIR):
+        return _STUB in text
+    return _STUB in text or not any(_THROWS.search(line) for line in lines)
+
+
+def transform_untouched(
+    repo_root: Path, job: str, fields: dict[str, str], paths: list[Path]
+) -> set[Path]:
+    """The files of a `--transform` scaffold of `job` that still hold what it
+    wrote: the job file its generated handler, and a passthrough's transform
+    file its registration. Neither carries a MARKER but the prose ones, so the
+    text is the proof (MODSCAF-3)."""
+    xf = symbols(fields.get("transform", ""))[:1]
+    sub, pub = symbols(fields.get("subscribe_to", ""))[:1], declared_outputs(fields, job)[:1]
+    modes = [m for m in MODES if xf == (f"{job}_{m}",)]
+    if not (modes and sub and pub):
+        return set()
+    ns = f".qpipe.transform.{job}"
+    # The handler's code, from its lambda on: the writer qualifies the name it is bound to.
+    handler = streaming_handler(job, modes[0], sub[0], pub[0]).split("on_batch:", 1)[1]
+    register = f".qetl.transform.passthrough[`{xf[0]};`batch;{ns}.input;{ns}.fixture[]];"
+    # A derive's transform file still says SCAFFOLDED beside its stub, so it needs no proof.
+    proof = {p: register if p.parent == TRANSFORM_DIR else handler for p in paths}
+    if modes[0] != "passthrough":
+        proof = {p: t for p, t in proof.items() if p.parent != TRANSFORM_DIR}
+    return {
+        p
+        for p, t in proof.items()
+        if (repo_root / p).is_file() and t in (repo_root / p).read_text()
+    }
+
+
 def refuse_written(
     deletes: list[Path], repo_root: Path, force: bool, proven: set[Path], exact: dict[Path, str]
 ) -> None:
     """Refuse, without `force`, to delete a file the scaffold wrote and someone
-    has since written: its MARKER gone, or its text no longer `exact`'s (#2832)."""
+    has since written: no longer `still_scaffold`, nor `exact`'s text (#2832)."""
     if force:
         return
     written = [
         str(p)
         for p in deletes
         if p not in proven
-        and MARKER not in (text := (repo_root / p).read_text())
+        and not still_scaffold(text := (repo_root / p).read_text(), p)
         and text != exact.get(p)
     ]
     if written:
@@ -240,21 +292,42 @@ def connector_files(
             f"kept {', '.join(str(p) for p in present)}: no connector scaffold of {job} wrote them"
         )
         return []
-    raw, out = symbols(fields.get("subscribe_to", ""))[:1], declared_outputs(fields, job)[:1]
+    raw, out = symbols(fields.get("subscribe_to", ""))[:1], declared_outputs(fields, job)
     if raw and out:
-        exact[feed] = feed_module(job, raw[0], out[0])
+        exact[feed] = feed_module(job, raw[0], ",".join(out))
     return present
 
 
+#: A symbol, or a run of them, not itself indexing something: `t`bps` reads column bps of t.
+_SYMBOLS = re.compile(r"(?<![\w)\]`])((?:`[\w.]*)+)")
+
+
+def _names(text: str, name: str, tables: set[str]) -> bool:
+    """Whether `text` names `name` as a table or a source: a symbol on its own,
+    or in a list beside a plant table. A column index (`t`bps`) and a list of
+    other names (`id`venue`bps) are columns, and kept every scaffolded table
+    whose name a column shared (MODSCAF-4)."""
+    for found in _SYMBOLS.finditer(text):
+        syms = found.group(1).split("`")[1:]
+        if name in syms:
+            others = [s for s in syms if s != name]
+            if not others or any(s in tables for s in others):
+                return True
+    return False
+
+
 def user_of(repo_root: Path, name: str, gone: set[Path]) -> Path | None:
-    """The first q file that stays and names `name` (a table or a source) as a symbol."""
+    """The first q file that stays and names `name` (a table or a source) - see `_names`."""
     pattern = re.compile(rf"`{re.escape(name)}\b")
+    plant = repo_root / TABLES_FILE
+    tables = set(definitions_in(plant.read_text())) if plant.is_file() else set()
     for directory in ("src", "scripts", "tests"):
         for path in sorted((repo_root / directory).rglob("*.q")):
             rel = path.relative_to(repo_root)
             if rel in gone or rel in _BOOKKEEPING:
                 continue
-            if pattern.search(path.read_text(errors="replace")):
+            text = path.read_text(errors="replace")
+            if pattern.search(text) and _names(text, name, tables):
                 return rel
     return None
 

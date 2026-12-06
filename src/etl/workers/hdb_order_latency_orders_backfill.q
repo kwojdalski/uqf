@@ -37,9 +37,9 @@
             lt_100us:0 0j; lt_1ms:0 0j; lt_10ms:0 2j; lt_100ms:1 0j; lt_1s:1 0j; lt_10s:0 0j; lt_60s:0 0j; ge_60s:0 0j)))];
 
 .qetl.job.bounded.define[`hdb_order_latency_orders_backfill;
-    `source`outputs`width`transform`check`procname`note`target_key`window_column`align`twin_of`partition`partition_column!
+    `source`outputs`width`transform`check`procname`note`target_key`window_column`align`twin_of`partition`partition_column`on_conflict!
     (`hdb_ended_orders;enlist `order_latency;1D;`hdb_order_latency_orders;
      .qpipe.transform.order_latency.check;
      `hdb_order_latency_orders_backfill1;
      "bounded: rebuilds the per-order latency bars from the HDB's order_lifecycle with the aggregation order_latency_orders1 applies live; partitioned by source, as its sibling writes other metrics of the same bars";
-     `bar_start`venue`metric;`bar_start;.qpipe.transform.order_latency.width;`order_latency_orders;`order_lifecycle;`source)];
+     `bar_start`venue`metric;`bar_start;.qpipe.transform.order_latency.width;`order_latency_orders;`order_lifecycle;`source;`replace)];

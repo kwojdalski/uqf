@@ -65,6 +65,7 @@ from uqs.paths import (
     SOURCE_DIR,
     STREAM_DIR,
     TEST_DIR,
+    TRANSFORM_DIR,
     WORKER_DIR,
     UqsError,
 )
@@ -85,7 +86,9 @@ from uqs.scaffold.remove_policy import (
     refuse_bundled,
     refuse_dependents,
     refuse_written,
+    still_scaffold,
     transform_file,
+    transform_untouched,
     user_of,
 )
 
@@ -138,21 +141,24 @@ def plan_removal(repo_root: Path, name: str, *, force: bool = False) -> Removal:
     job_file = _job_file(repo_root, name)
     refuse_bundled(repo_root, job_file)
     text = (repo_root / job_file).read_text()
-    if MARKER not in text and not force:
+    is_reaction = job_file.parent == REACTION_DIR
+    fn, job, fields = ("", name, {}) if is_reaction else _declaration(job_file, text)
+    # Files already shown to be the scaffold's - a `--transform` job's by the
+    # text it was written with - and files whose unedited text is known
+    # exactly; every other delete must still read as a scaffold.
+    proven = transform_untouched(repo_root, job, fields, [job_file, TRANSFORM_DIR / f"{job}.q"])
+    if job_file not in proven and not still_scaffold(text, job_file) and not force:
         raise UqsError(
-            f"{job_file} has no {MARKER} marker left - it has been written, and uqs job remove "
-            "only undoes a scaffold. Pass --override even-if-edited --reason REASON to remove it "
-            "anyway"
+            f"{job_file} has no {MARKER} marker left but its description and note, or a stub "
+            "of it is written - it has been written, and uqs job remove only undoes a scaffold. "
+            "Pass --override even-if-edited --reason REASON to remove it anyway"
         )
-    # Files already shown to be the scaffold's, and files whose unedited text
-    # is known exactly - every other delete must still carry MARKER.
-    proven = {job_file}
+    proven.add(job_file)
     exact: dict[Path, str] = {}
-    if job_file.parent == REACTION_DIR:
+    if is_reaction:
         removal = _reaction_removal(repo_root, name, job_file)
         refuse_written(removal.deletes, repo_root, force, proven, exact)
         return _with_references(removal, repo_root, {name})
-    fn, job, fields = _declaration(job_file, text)
     refuse_dependents(repo_root, job_file, fn, job, fields)
     proc = (symbols(fields.get("procname", "")) or (f"{job}1",))[0]
     removal = Removal(job)

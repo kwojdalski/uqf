@@ -254,7 +254,7 @@ def backfill(
         _die(UqsUsageError(why))
     if dry_run:
         if mode is not None:
-            _die(UqsError(f"--dry-run is a mode of its own: not with --mode {mode}"))
+            _die(UqsUsageError(f"--dry-run is a mode of its own: not with --mode {mode}"))
         mode = "dry-run"
     if force and writer is None:
         _die(
@@ -282,8 +282,8 @@ def backfill(
     if refused is not None:
         _die(refused)
     if once and (attach is not None or mode in run_modes.READ_ONLY_MODES):
-        _die(UqsError("--once runs one window of a run in this stack: not with --attachment, "
-                      "--mode validate or --mode plan, which run none"))  # fmt: skip
+        _die(UqsUsageError("--once runs one window of a run in this stack: not with "
+                           "--attachment, --mode validate or plan, which run none"))  # fmt: skip
     if follow and attach is None:
         _die(
             UqsUsageError(
@@ -294,9 +294,9 @@ def backfill(
     if follow and as_json:  # stdout is one JSON document (#1685); a stream is not one
         _die(UqsUsageError(f"{launch_options.FOLLOW_NOT_WITH_JSON}: use --wait --json"))
     if follow and mode in run_modes.READ_ONLY_MODES:
-        _die(UqsError(f"--follow has nothing to follow with --mode {mode}: it starts no run"))
+        _die(UqsUsageError(f"--follow has nothing to follow with --mode {mode}: it starts no run"))
     if wait and mode in run_modes.READ_ONLY_MODES:
-        _die(UqsError(f"--wait has nothing to wait for with --mode {mode}: it writes no status"))
+        _die(UqsUsageError(f"--wait has nothing to wait for with --mode {mode}: no status"))
     try:
         bound_from, bound_to = timerange.resolve(range_from, range_to, day, last).bounds
     except UqsError as exc:

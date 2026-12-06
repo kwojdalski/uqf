@@ -35,7 +35,7 @@ Target = target_arg(f"{TARGET_HELP}; for one neither knows, give --ssh and --des
 #: --ssh and --dest - and never guessed from whichever was deployed last (#2243).
 NamedTarget = target_arg(f"{TARGET_HELP}; or give --ssh and --dest instead", flags=True)
 #: `--ssh`, as `uqs target add` names it; `--host` until #1768, where every
-#: other command's --host is a q host. The old spelling parses for one release.
+#: other command's --host is a q host.
 Ssh = Annotated[
     str | None,
     typer.Option(

@@ -249,11 +249,16 @@ def from_release(release: Path, manifest: dict, out_dir: Path) -> PythonRuntime 
     return rt
 
 
+def check_version(python: str) -> None:
+    """Refuse a --python that is not major.minor, as a fetch would - before one."""
+    if not re.fullmatch(r"3\.\d{1,2}", python):
+        raise ReleaseError("arguments", f"--python {python!r} must be major.minor, e.g. 3.14")
+
+
 def fetch(python: str, arch: str, runner: Runner = subprocess.run) -> Path:
     """The CPython uv installs for linux `arch`, Python `python` (X.Y): its
     installation directory under `uv python dir`. Nothing is put on PATH."""
-    if not re.fullmatch(r"3\.\d{1,2}", python):
-        raise ReleaseError("arguments", f"--python {python!r} must be major.minor, e.g. 3.14")
+    check_version(python)
     key = f"cpython-{python}-linux-{arch}-gnu"
     steps = {
         "installing": ["uv", "python", "install", "--no-bin", "--no-registry", key],

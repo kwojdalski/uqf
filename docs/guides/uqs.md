@@ -228,7 +228,7 @@ uqs process list                      # the registry sees the new processes
 uqs start --dry-run <procname>        # the exact start line
 uqs start <procname>                  # streaming jobs
 uqs job backfill <worker> --source-version v1 --from 2026-09-01 --to 2026-09-02 --mode plan
-uqs status --columns status           # up, and Responds: yes
+uqs status --columns status           # up, and Responds shows a round trip in ms
 uqs logs <procname> -f
 ```
 

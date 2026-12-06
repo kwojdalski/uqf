@@ -32,7 +32,7 @@ from dataclasses import replace
 from itertools import pairwise
 from pathlib import Path
 
-from uqs.model.declarations import Declaration, read_declarations
+from uqs.model.declarations import Declaration, reaction_calls, read_declarations
 from uqs.model.pipeline import (
     BACKFILL_RUNNER_SCRIPT,
     FROM_DECLARATION,
@@ -40,7 +40,7 @@ from uqs.model.pipeline import (
     Pipeline,
     PipelineKind,
 )
-from uqs.paths import PROCESS_PORTS_FILE, UqsError, repo_root
+from uqs.paths import PROCESS_PORTS_FILE, REACTION_DIR, UqsError, repo_root
 from uqs.runtimes import DEFAULT_RUNTIME, RUNTIMES
 
 #: The default runtime's base port. Every other default is that runtime's
@@ -91,6 +91,10 @@ def refuse_taken(new: Iterable[Declaration], existing: Iterable[Declaration], ro
     port: one whose offset would leave this runtime's span is refused (#2949).
     """
     names = {d.name: d.kind.value for d in existing}
+    # A reaction is `.qpipe.job.<name>` too, with no declaration of its own
+    # kind: a streaming job or worker named like one replaced its handler (MODSCAF-13).
+    for path in sorted((root / REACTION_DIR).glob("*.q")):
+        names |= {r.name: "reaction" for r in reaction_calls(path.read_text())}
     vendored = vendored_procnames(root)
     taken = {p: f"the vendored TorQ stack ({VENDORED_PROCESSES})" for p in vendored}
     taken |= {p.procname: p.procname for p in NON_JOB_PIPELINES}

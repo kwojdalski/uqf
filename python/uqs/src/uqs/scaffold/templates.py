@@ -16,9 +16,10 @@ from __future__ import annotations
 
 from uqs.model import transports
 from uqs.model.qnames import credential_var
-from uqs.scaffold.columns import TIME_COLUMN, sample_value, type_char
+from uqs.scaffold.columns import TIME_COLUMN, type_char
 from uqs.scaffold.poll import symbol_list
 from uqs.scaffold.raw_columns import raw_contract
+from uqs.scaffold.samples import Nested, sample_value
 from uqs.scaffold.transform import worker_transform
 
 
@@ -114,11 +115,13 @@ def source_body(
     transport: str | None = None,
     raw: tuple[str, list[tuple[str, str]]] | None = None,
     samples: dict[str, str] | None = None,
+    nested: Nested | None = None,
 ) -> str:
     """The source file. `raw` is (physical table, its columns) for an adapter
     whose output is not its input: declared, not guessed, since only the
     author knows the mapping. `samples` is {column: q value} where the
-    fixture's row must hold a given value: a slice's, in its column (#2830)."""
+    fixture's row must hold a given value: a slice's, in its column (#2830).
+    `nested` is what each list column holds, so its sample is of that type."""
     transport = transport or transports.default()
     names = [c for c, _ in cols]
     extra_decls, extra_keys, extra_values = _transport_block(src, transport)
@@ -134,7 +137,9 @@ def source_body(
     types = f'enlist "{types}"' if len(types) == 1 else f'"{types}"'
     # The fixture is one placeholder row of the declared shape - see its comment.
     samples = samples or {}
-    fixture_cols = "; ".join(f"{c}:enlist {samples.get(c) or sample_value(lit)}" for c, lit in cols)
+    fixture_cols = "; ".join(
+        f"{c}:enlist {samples.get(c) or sample_value(c, lit, nested)}" for c, lit in cols
+    )
     return f"""/ {src}.q - SCAFFOLDED: <one line: what this source is> (.qpipe.source.{src}).
 / .
 / SCAFFOLDED. `query` throws until it is written. `fixture` returns one

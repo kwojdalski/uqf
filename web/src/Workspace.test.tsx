@@ -293,3 +293,54 @@ describe("the selector", () => {
     ).toBe(true);
   });
 });
+
+describe("what reads the local stack only says so under a target", () => {
+  it("labels the header's gateway as the local one under a target (WEB-3)", async () => {
+    mockWholeApi();
+    render(<App />);
+    const status = await screen.findByText(/^Gateway/);
+    expect(status).toBeInTheDocument();
+    act(() => selectWorkspace("prod-a"));
+    expect(await screen.findByText(/^Local gateway/)).toBeInTheDocument();
+  });
+
+  it("does not retry Control's 409 under a target, and says to switch (WEB-18)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      selectWorkspace("prod-a");
+      const whole = mockWholeApi();
+      const fallback = whole.getMockImplementation()!;
+      const fetcher = vi.fn(async (path: string) =>
+        path === "/control"
+          ? answer(
+              {
+                error: "TargetNotScoped",
+                detail:
+                  "GET /control reads this server's own stack only, so it is not available in workspace prod-a - switch to local for it",
+                transient: false,
+              },
+              409,
+            )
+          : fallback(path),
+      );
+      vi.stubGlobal("fetch", fetcher);
+      render(<App />);
+      fireEvent.click(await screen.findByRole("button", { name: /Control/ }));
+      expect(
+        await screen.findByText(/reads this server's own stack only/),
+      ).toBeInTheDocument();
+      const asked = () =>
+        fetcher.mock.calls.filter(([path]) => path === "/control").length;
+      const before = asked();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(16_000);
+      });
+      expect(asked()).toBe(before);
+      expect(
+        screen.getByText(/Not retried: switch to the local workspace/),
+      ).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

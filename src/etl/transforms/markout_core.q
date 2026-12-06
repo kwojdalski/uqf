@@ -79,7 +79,7 @@
 / the contract's core columns in the contract's order (result below) and kind and
 / step after horizon. The core's own components are `total` (side*(ref_t1-price))
 / and `execution` (side*(ref_t0-price)); a domain adds more through attribute.
-/ (venue; fill_id; horizon; kind; step) is the key, with no nulls in it.
+/ (venue; sym; fill_id; horizon; kind; step) is the key, with no nulls in it.
 / .
 / CLOCKS. An execution is scored only against references on its own clock; there
 / is no override. A leg whose only book within max_age is on another clock makes

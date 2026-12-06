@@ -276,11 +276,12 @@ Publishes `crypto_book_1s`; the backfill rebuilds it from the HDB. Profile
 **`hdb_fx_markouts_backfill1` · FX markouts from the HDB** --- re-derives
 `fx_markout` for a window of the HDB's `executions` against its `market_data`,
 with the calculation `fxmarkout1` applies live, replacing its rows under (venue;
-fill_id; horizon; kind; step). [Details](fx-markout.md)
+sym; fill_id; horizon; kind; step). [Details](fx-markout.md)
 
 **`hdb_fx_markout_wide_backfill1` · FX markouts from the HDB, wide** --- the
-same, into `fx_markout_wide` under (venue; fill_id; horizon). Worked example of
-both: `q scripts/examples/hdb_fx_markouts_example.q`. [Details](fx-markout.md)
+same, into `fx_markout_wide` under (venue; sym; fill_id; horizon). Worked
+example of both: `q scripts/examples/hdb_fx_markouts_example.q`.
+[Details](fx-markout.md)
 
 **`hdb_order_quality_backfill1` · the rolling order-quality series, from the
 HDB** --- the bounded twin of `order_quality1`: recomputes `order_quality` from

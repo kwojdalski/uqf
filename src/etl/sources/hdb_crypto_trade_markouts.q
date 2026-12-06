@@ -29,8 +29,8 @@
 
 .qpipe.source.hdb_crypto_trade_markouts.time_column:`source_time
 
-/ A trade is (venue; trade_id); the worker writes by its own target_key.
-.qpipe.source.hdb_crypto_trade_markouts.row_key:`venue`trade_id
+/ A trade is (venue; sym; trade_id): a venue numbers its public trades per symbol (#3149); the worker writes by its own target_key.
+.qpipe.source.hdb_crypto_trade_markouts.row_key:`venue`sym`trade_id
 
 / The supporting input: the books, read by the transform as `market_data`.
 .qpipe.source.hdb_crypto_trade_markouts.supporting:enlist[`market_data]!enlist .qetl.plant.columns[`market_data;`source_time`sym`source`bid`ask`clock]
