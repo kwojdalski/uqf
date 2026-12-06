@@ -151,6 +151,16 @@
     .qunit.assertTrue[.qt.qproc.hdbalter.says[r;"date is the HDB's partition column"];"naming why"];
     .qunit.assertEquals[.qt.qproc.hdbalter.snapshot[root];before;"before any write"]};
 
+/ #3305: the column-name rule a scaffold and an attachment apply
+/ (uqs.model.qnames.column_name_reason) and this script's -rename are held to one
+/ case table, which python/uqs/tests/test_twin_cases.py reads too. A dry run each:
+/ a name the table allows plans (exit 0), one it does not is refused (exit 1).
+.qt.qproc.hdbalter.test_rename_answers_the_shared_column_name_cases:{[t]
+    c:.qt.support.cases "column_name_cases.tsv";
+    root:.qt.qproc.hdbalter.build[];
+    codes:{[root;nm] last .qt.qproc.hdbalter.on[root;"-rename amt=",nm]}[root] each c`name;
+    .qunit.assertEquals[c[`name]!codes;c[`name]!`long$not "1"=first each c`allowed;"each name, as the table says"]};
+
 .qt.qproc.hdbalter.test_reorder_changes_only_the_d_of_partitions_holding_the_table:{[t]
     root:.qt.qproc.hdbalter.build[];
     before:.qt.qproc.hdbalter.snapshot[root];

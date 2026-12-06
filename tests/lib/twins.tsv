@@ -1,0 +1,9 @@
+pair	a	b	cases	a_test	b_test
+kafka_classify	.qetl.kafka.diag.classify	uqs.external.kafka_example.diagnose.classify	kafka_classify_cases.tsv	tests/q/test_kafka_diagnostics.q	python/uqs/tests/test_kafka_example.py
+inline_secret	.qetl.source.inline_secret	uqs.stack.source_settings.inline_secret	inline_secret_cases.tsv	tests/q/test_twin_cases.q	python/uqs/tests/test_twin_cases.py
+redaction	.qetl.source.redact	uqs.stack.redact.redact	redaction_cases.tsv	tests/q/test_twin_cases.q	python/uqs/tests/test_twin_cases.py
+sources_csv	.qetl.source.read_settings	uqs.stack.source_settings.read	sources_csv_cases.tsv	tests/q/test_twin_cases.q	python/uqs/tests/test_twin_cases.py
+run_version	.qetl.job.bounded.runtime.run_version	uqs.stack.runs.untagged	run_version_cases.tsv	tests/q/test_twin_cases.q	python/uqs/tests/test_twin_cases.py
+column_name	scripts/hdb/alter.q -rename	uqs.model.qnames.column_name_reason	column_name_cases.tsv	tests/q/test_hdb_alter.q	python/uqs/tests/test_twin_cases.py
+time_fraction	uqs.timefmt.finer_than_a_microsecond	uqf_frontend.instants.to_datetime	time_fraction_cases.tsv	python/uqs/tests/test_twin_cases.py	python/uqs/tests/test_twin_cases.py
+nested_column	uqs.stack.hdb_shape.column_names	uqs.deploy.hdb.LIST_PY	nested_column_cases.tsv	python/uqs/tests/test_twin_cases.py	python/uqs/tests/test_twin_cases.py
