@@ -71,8 +71,10 @@ def test_process_config_refuses_the_old_spelling_by_name():
 
 
 def _routes() -> list[APIRoute]:
+    """The API's own routes: not the OpenAPI document and its viewers, which
+    keep FastAPI's names (`/openapi.json`) and are left out of the document."""
     app = create_app(gateway=FakeGateway({}), settings=Settings(), fleet=FakeFleet())
-    return [r for r in app.routes if isinstance(r, APIRoute)]
+    return [r for r in app.routes if isinstance(r, APIRoute) and r.include_in_schema]
 
 
 def _segments(path: str) -> list[str]:

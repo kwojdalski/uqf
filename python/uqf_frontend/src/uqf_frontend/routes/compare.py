@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 
 from fastapi import FastAPI, Request
 
-from uqf_frontend import compare, write_guard
+from uqf_frontend import compare, queries, write_guard
+from uqf_frontend.catalog import QType
 from uqf_frontend.config import Settings
 from uqf_frontend.errors import WriteTokenRequired
 from uqf_frontend.models.compare import CompareRequest, CompareResponse
@@ -46,8 +48,18 @@ def install(app: FastAPI, *, settings: Settings, _tunnel_gate: Callable[[str], N
         # stack's catalog when it is a side; otherwise the left target's -
         # a comparison of two targets never needed this stack's gateway, and
         # failed naming it when it was down (#3185).
+        # Each filter is held to /query's validators on every table it is
+        # applied to (TWINS-11): q's text parser typed some values /query
+        # refuses - 0Wi, a timestamp with a lowercase z - and read others
+        # another way. Its types then render each value as q reads it alike.
         side = compare.LOCAL if len(targets) < 2 else req.left
+        filters: list[tuple[str, str, Any]] = [(f.column, f.op, f.value) for f in req.filters]
+        types: dict[str, QType] = {}
         with request.app.state.workspaces.lease(side) as scope:
             for table in req.tables:
-                run_policy(request, table=scope.catalog.table(table).name)
-        return CompareResponse(**compare.run(settings, req))
+                tbl = scope.catalog.table(table)
+                run_policy(request, table=tbl.name)
+                queries.build_filters(tbl, filters)
+                for column, _, _ in filters:
+                    types.setdefault(column, tbl.columns[column])
+        return CompareResponse(**compare.run(settings, req, types))

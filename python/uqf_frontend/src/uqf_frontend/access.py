@@ -109,6 +109,11 @@ ADMIN = ("settings", "write")
 #: A HEAD is asked as its GET. See the module docstring.
 ROUTE_PERMISSIONS: dict[tuple[str, str], tuple[str, str]] = {
     ("GET", "/coverage"): ("coverage", "read"),
+    # the API's own document and its viewers (FRONTPY-20): every route's
+    # shape, so the administrators' read - not served to a closed policy
+    ("GET", "/openapi.json"): ("settings", "read"),
+    ("GET", "/docs"): ("settings", "read"),
+    ("GET", "/redoc"): ("settings", "read"),
     ("GET", "/ops/backfill"): ("backfills", "read"),
     ("POST", "/query"): ("desk", "read"),
     # prepared charts (#2051): the POST runs a chart over the caller's
