@@ -16,8 +16,8 @@
     mixed:enlist[`book]!enlist (update time:.qt.qf.exec.benchmarks.at 8 from 1#two),1_ two;
     late:.qt.qf.exec.benchmarks.rows[10 10;1.1 1.1;1e6 1e6;1 -1];
     .qunit.assertEquals[.qf.exec.bench_best_venue[late;mixed;::];1.1003 1.0999;"a venue older than max_age sets no price: venue a's only"];
-    .qunit.assertTrue[all null .qf.exec.bench_best_venue[judged;::;::];"no book, no best price"];
-    .qunit.assertTrue[all null .qf.exec.bench_best_venue[judged;m;enlist[`lag]!enlist 0D00:00:05];"nothing before the lagged instant"]};
+    .qunit.assertEquals[.qf.exec.bench_best_venue[judged;::;::];(count judged)#0n;"no book, no best price"];
+    .qunit.assertEquals[.qf.exec.bench_best_venue[judged;m;enlist[`lag]!enlist 0D00:00:05];(count judged)#0n;"nothing before the lagged instant"]};
 
 .qt.qf.exec.benchmarks_venues.test_consolidated_mid_is_the_middle_of_the_best_bid_and_best_ask:{[t]
     m:enlist[`book]!enlist .qt.qf.exec.benchmarks_venues.two_venues[];

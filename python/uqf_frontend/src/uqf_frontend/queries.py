@@ -50,7 +50,7 @@ from typing import Any
 import polars as pl
 
 from uqf_frontend import instants
-from uqf_frontend.catalog import LIST_OPERATORS, OPERATORS, QType, Table
+from uqf_frontend.catalog import GUID_OPERATORS, LIST_OPERATORS, OPERATORS, QType, Table
 from uqf_frontend.errors import ValidationFailed
 
 #: Every table a data tier holds, with each column's `meta` type character.
@@ -399,6 +399,14 @@ def build_filters(
         if operator not in OPERATORS:
             known = ", ".join(sorted(OPERATORS))
             raise ValidationFailed(f"unknown operator {operator!r}; supported: {known}")
+        if tbl.columns[column] is QType.GUID and operator not in GUID_OPERATORS:
+            # An id has no order a caller means (FRONTPY-15): `run_id < x`
+            # compares the bytes, and answered rows that look like a range.
+            known = ", ".join(sorted(GUID_OPERATORS))
+            raise ValidationFailed(
+                f"column {column!r} is a guid, matched exactly; operator {operator!r} is "
+                f"refused - use one of: {known}"
+            )
 
         columns.append(column)
         operators.append(operator)

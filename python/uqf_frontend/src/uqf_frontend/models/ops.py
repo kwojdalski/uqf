@@ -111,6 +111,11 @@ class WorkerStatusOut(BaseModel):
     pid: int
     host: str
     run_id: str | None = None
+    run_mode: str = Field(
+        default="",
+        description="`dry_run` for a rehearsal that wrote nothing - its completed is not "
+        "coverage; `run` for real work; empty when the writer gave none",
+    )
     abandoned: bool = Field(
         description="not terminal, and its process is gone - it will never record an outcome"
     )

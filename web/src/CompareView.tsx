@@ -463,6 +463,7 @@ export function CompareView() {
             <p className="note mono">
               [{doc.range_from}, {doc.range_to}) · at most{" "}
               {doc.limit.toLocaleString()} rows per side
+              {doc.limited_by === "max_rows" && " (the server's row cap)"}
               {doc.filters.length > 0 &&
                 ` · ${doc.filters.map((f) => `${f.column} ${f.op} ${JSON.stringify(f.value)}`).join(" and ")}`}
               {doc.source_version !== null &&

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 
 from rich.table import Table
 
@@ -54,16 +54,22 @@ def refillable(holes: list[dict], today: date) -> tuple[list[dict], bool]:
     A backfill writes through the HDB writer, which refuses a row dated today
     or later: today belongs to the tickerplant and end of day (#770). So each
     gap is clipped to today's UTC midnight, and one lying wholly in today is
-    dropped. The ledger's timestamps are ISO strings of one width, so they
-    order as strings.
+    dropped. Each bound is compared as the moment it is, never as a string: q
+    spells the ledger's timestamps with a `T` on KDB-X and a `D` on PeachQ, and
+    `D` sorts before `T`, so today's gap read as before midnight there.
     """
-    midnight = f"{today.isoformat()}T00:00:00.000000000"
+    midnight = datetime.combine(today, time(), UTC)
+    stamp = f"{today.isoformat()}T00:00:00.000000000"
+
+    def past(hole: dict) -> bool:
+        return stack_runs.ledger_moment(str(hole["range_to"]), upper=True) > midnight
+
     kept = [
-        {**hole, "range_to": min(str(hole["range_to"]), midnight)}
+        {**hole, "range_to": stamp if past(hole) else hole["range_to"]}
         for hole in holes
-        if str(hole["range_from"]) < midnight
+        if stack_runs.ledger_moment(str(hole["range_from"])) < midnight
     ]
-    cut = len(kept) < len(holes) or any(str(h["range_to"]) > midnight for h in holes)
+    cut = len(kept) < len(holes) or any(past(h) for h in holes)
     return kept, cut
 
 
@@ -98,7 +104,7 @@ def widen_to_grain(ledger_value: str, align_ns: int | None, *, upper: bool = Fal
 
 GapsJson = json_opt(
     '{"job", "gaps": [{range_from, range_to}], "sessions", "refillable": bool, '
-    '"refills": [{job, range_from, range_to, source_version, command}], '
+    '"refills": [{worker, range_from, range_to, source_version, command}], '
     '"today_not_refillable": bool} - source_version is null where the twin declares '
     "no default: its command then omits --source-version, which the operator must add"
 )

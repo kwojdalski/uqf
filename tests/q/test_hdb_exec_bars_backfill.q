@@ -116,3 +116,9 @@
     .qunit.assertEquals[(exec trades from b;exec volume from b);(enlist 2;enlist 2e6);"the repeat of fill 7 is dropped; an id-less fill is kept"];
     g:update fill_id:(3#enlist "") from f;
     .qunit.assertEquals[exec trades from .qpipe.job.hdb_exec_bars_backfill.bars g;enlist 3;"fills without an id are never repeats"]};
+
+/ The bar twins' headers promise that a window replaces what the live job wrote for it, and so they declare `replace rather than leave it
+/ to an operator's override: under the default upsert a bar the live job wrote and the twin no longer produces would survive (#3264 ETLSRC-12).
+.qt.qpipe.job.hdb_exec_bars_backfill.test_the_bar_twins_declare_replace:{[t]
+    ws:`hdb_exec_bars_backfill`hdb_crypto_book_backfill`hdb_book_liquidity_1m_backfill`hdb_order_latency_events_backfill`hdb_order_latency_orders_backfill;
+    .qunit.assertEquals[{(.qetl.job.bounded.def x)`on_conflict} each ws;5#`replace;"each declares replace"]};

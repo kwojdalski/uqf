@@ -35,7 +35,8 @@
 / The column the window is taken on: the plant's stamp, which cuts the live job's days.
 .qpipe.source.hdb_order_events.time_column:`time
 
-/ A report is one Kafka record: its coordinates, with the broker's time for a partition that restarted, name it.
+/ A report is one Kafka record: its coordinates and its exec_id name it. broker_time, which tells a restarted partition's records apart in
+/ hdb_dropcopy_message's key, is not a column read here; the exec_id, the venue's own id of the report, does that work (#3264).
 .qpipe.source.hdb_order_events.row_key:`topic`partition`offset`exec_id
 
 / The venue's stamps are UTC.

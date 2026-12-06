@@ -137,7 +137,9 @@ def history(
     ]
     push_of = {id(row): push for row, push in zip(rows, answer["pushes"], strict=True)}
     try:
-        rows = _sorted_items(rows, sort, reverse)
+        rows = _sorted_items(
+            rows, sort, reverse, titles={"push": "push_id", "when": "created", "who": "user"}
+        )
     except UqsError as exc:
         _die(exc)
     _export(rows, export)

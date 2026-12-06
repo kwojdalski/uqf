@@ -336,6 +336,22 @@ def _api_routes() -> list[APIRoute]:
     return [r for r in app.routes if isinstance(r, APIRoute)]
 
 
+def test_no_route_is_served_outside_the_guard():
+    """FastAPI's own /openapi.json, /docs and /redoc were plain routes the
+    app's dependencies never reached, served to everyone whatever the policy
+    said (FRONTPY-20). Every route the app builds is an APIRoute now, under
+    `guard` - only the static web app is mounted beside them."""
+    from starlette.routing import Mount
+
+    app = create_app(gateway=FakeGateway({}), settings=Settings(), fleet=FakeFleet())
+    outside = [
+        getattr(r, "path", r)
+        for r in app.routes
+        if not isinstance(r, APIRoute) and not isinstance(r, Mount)
+    ]
+    assert outside == []
+
+
 def test_every_guarded_route_maps_to_a_feature_and_no_stale_entry_remains():
     """A route added without a mapping is refused to everyone at runtime;
     this names it in CI first. A mapping left behind for a removed route

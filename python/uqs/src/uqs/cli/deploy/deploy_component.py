@@ -98,6 +98,16 @@ def _build(
             "arguments",
             ValueError(f"no {component} component - one of {', '.join(COMPONENTS)}"),
         )
+    if component != "python" and (python is not None or arch != DEFAULT_ARCH):
+        # TorQ and PeachQ are built as vendored and pinned: neither option reaches them
+        deploy_out.failed(
+            command, "arguments", ValueError(f"--python and --arch are for python, not {component}")
+        )
+    if python is not None:
+        try:
+            python_runtime.check_version(python)
+        except ReleaseError as exc:
+            deploy_out.failed(command, exc.stage, exc)
     root = repo_root()
     out = output or root / DEFAULT_OUTPUT
     if dry_run:

@@ -24,6 +24,7 @@ from uqs.cli.common.shared import EXIT_REFUSED, _die, _paths, console, log
 from uqs.cli.fleet import start_follow
 from uqs.paths import UqsError
 from uqs.stack import runtime, start_check, start_lines
+from uqs.stack import stopping as stop_policy
 
 JsonOpt = json_opt(
     '{"started", "already_running", "untraced", "warnings", ...}',
@@ -37,7 +38,11 @@ def dry_run(
     """`--dry-run --json`: each start line, composed and never bootstrapped
     (stack/start_lines.py, #1880), and what a restart would stop."""
     try:
-        stopping = start_follow.procnames_started_by(names, port) if verb == "restart" else []
+        stopping = (  # what is running of it, as the restart's stop will find it
+            stop_policy.would_stop(_paths(), names, port, running=False)
+            if verb == "restart"
+            else []
+        )
         extras = runtime.TRACE_EXTRAS if trace else ()
         lines = start_lines.plan(_paths(), names, port, selected, extras=extras)
     except UqsError as exc:

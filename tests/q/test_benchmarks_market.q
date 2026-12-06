@@ -51,8 +51,8 @@
     / a print without a price drops out of both sums: (1.1+1.2)/2 = 1.15
     holed:([] time:.qt.qf.exec.benchmarks.at 0 1 2; sym:3#`EURUSD; price:1.1 0n 1.2; size:1e6 5e6 1e6);
     .qt.support.assertApprox[.qf.exec.bench_session_vwap[judged;enlist[`trades]!enlist holed;::];2#1.15;1e-12;"a null price takes its size with it"];
-    .qunit.assertTrue[all null .qf.exec.bench_session_vwap[judged;enlist[`trades]!enlist 0#tape;::];"no tape, no benchmark"];
-    .qunit.assertTrue[all null .qf.exec.bench_session_vwap[update sym:`USDJPY from judged;m;::];"an instrument with no prints"]};
+    .qunit.assertEquals[.qf.exec.bench_session_vwap[judged;enlist[`trades]!enlist 0#tape;::];(count judged)#0n;"no tape, no benchmark"];
+    .qunit.assertEquals[.qf.exec.bench_session_vwap[update sym:`USDJPY from judged;m;::];(count judged)#0n;"an instrument with no prints"]};
 
 .qt.qf.exec.benchmarks_market.test_session_vwap_can_be_causal_and_can_roll_at_a_session_start:{[t]
     tape:([] time:2026.09.17D09:00:00.000000000 2026.09.17D11:00:00.000000000; sym:2#`EURUSD; price:1.1 1.2; size:1e6 3e6);
@@ -80,9 +80,9 @@
     .qunit.assertEquals[.qf.exec.bench_bucket_vwap[judged;m;p];1.75 1.75 3.5 3.5 0n;"each trade in the VWAP of its volume bucket"];
     .qunit.assertThrows[{[x] .qf.exec.bench_bucket_vwap[x;::;::]};judged;"bench_bucket_vwap: param bucket must be a positive number (a null is refused)";"the bucket is required"];
     .qunit.assertThrows[{[x] .qf.exec.bench_bucket_vwap[x;::;enlist[`bucket]!enlist -1f]};judged;"bench_bucket_vwap: param bucket must be a positive number*";"and positive"];
-    .qunit.assertTrue[all null .qf.exec.bench_bucket_vwap[judged;::;p];"no tape, no bucket"];
+    .qunit.assertEquals[.qf.exec.bench_bucket_vwap[judged;::;p];(count judged)#0n;"no tape, no bucket"];
     other:update sym:`GBPUSD from judged;
-    .qunit.assertTrue[all null .qf.exec.bench_bucket_vwap[other;m;p];"an instrument that never traded"]};
+    .qunit.assertEquals[.qf.exec.bench_bucket_vwap[other;m;p];(count other)#0n;"an instrument that never traded"]};
 
 .qt.qf.exec.benchmarks_market.test_bucket_vwap_keeps_instruments_apart:{[t]
     tape:([] time:.qt.qf.exec.benchmarks.at 0 1 2 3; sym:`EURUSD`GBPUSD`EURUSD`GBPUSD; price:1.0 5.0 2.0 7.0; size:4#1f);
@@ -129,7 +129,7 @@
     p:`session_start`source!(0D17:00;`mid);
     / the trade at 16:00: next session opens 09-17 17:00, first mid 17:00:10 = 1.5; the trade at 18:00 is in the session opened at 17:00; the next opens 09-18 17:00: 1.6
     .qunit.assertEquals[.qf.exec.bench_next_open[judged;enlist[`book]!enlist book;p];1.5 1.6;"the opens of a rolling session"];
-    .qunit.assertTrue[all null .qf.exec.bench_next_open[judged;::;p];"no data, no open"];
+    .qunit.assertEquals[.qf.exec.bench_next_open[judged;::;p];(count judged)#0n;"no data, no open"];
     .qunit.assertThrows[{[x] .qf.exec.bench_next_open[x;::;enlist[`source]!enlist `vwap]};judged;"bench_next_open: param source must be one of mid, trade";"an unknown source"];
     .qunit.assertThrows[{[x] .qf.exec.bench_next_open[x;::;enlist[`open_within]!enlist 0D]};judged;"bench_next_open: param open_within must be a positive timespan";"a zero tolerance"]};
 

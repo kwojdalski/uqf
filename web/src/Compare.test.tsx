@@ -49,6 +49,7 @@ function result(tables: CompareTable[]): CompareResult {
     range_from: "2026-09-11T00:00:00.000000000+00:00",
     range_to: "2026-09-16T00:00:00.000000000+00:00",
     limit: 50,
+    limited_by: "limit",
     filters: [{ column: "sym", op: "eq", value: "EURUSD" }],
     source_version: null,
     slice: null,

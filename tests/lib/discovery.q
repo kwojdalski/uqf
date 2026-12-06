@@ -146,7 +146,9 @@
 // Reorder suites for the runner: UQF_TEST_ORDER=reverse or shuffle runs the
 // same suites in another order, so a test that quietly depends on running
 // after another one fails there (tests/qrun/test_q_suite.py, -m release). Shuffle draws from
-// the seed the runner set, so a shuffled run can be repeated.
+// the seed the runner set, so a shuffled run can be repeated. run_ns_tests orders the
+// tests inside each suite the same way (#3270): reordering suites alone left every
+// intra-suite dependency in the order it had always run in.
 // @param suites namespace symbols
 // @param order "", "reverse" or "shuffle"
 // @return the suites, reordered
@@ -292,7 +294,7 @@
         if[count pVals; .qunit.lg "parameter = ",-3!pVals idx];
         @[ns;`parameter;:;pVals idx];
         .qunit.run each ff "beforeNamespace*";
-        testList: ff "test*";
+        testList:.qt.support.ordered[ff "test*";getenv `UQF_TEST_ORDER];
         runRes: .qunit.runTest each testList;
         runRes:update parameter:(count testList)#enlist pVals idx from runRes;
         c,:runRes;

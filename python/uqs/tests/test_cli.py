@@ -1996,7 +1996,7 @@ def test_logs_refuses_options_for_the_other_viewer(monkeypatch, argv, message):
     errors = _error_log(monkeypatch)
     _patch(monkeypatch, stack_multitail, "run_multitail")
     _patch(monkeypatch, stack_logs, "print_recent_logs")
-    assert runner.invoke(cli.app, ["logs", *argv]).exit_code == 1
+    assert runner.invoke(cli.app, ["logs", *argv]).exit_code == 2, "a usage error (#3248)"
     assert any(message in m for m in errors.messages), errors.messages
 
 
@@ -2044,7 +2044,7 @@ def test_logs_refuses_subscribe_options_out_of_place(monkeypatch, argv, message)
 def test_multitail_reads_files_itself_so_a_channel_does_not_apply(monkeypatch):
     errors = _error_log(monkeypatch)
     result = runner.invoke(cli.app, ["logs", "--multitail", "--channel", "source"])
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert any("--channel does not apply with --multitail" in m for m in errors.messages)
 
 
@@ -3082,3 +3082,58 @@ def test_summary_refuses_an_unknown_sort_column_before_doing_any_work(monkeypatc
     assert len(said) == 1 and str(said[0]).startswith("cannot sort by 'nope'")
     assert isinstance(said[0], UqsUsageError), "a command line wrong as given (#2523)"
     assert "Process" in str(said[0]), "the error names the columns that exist"
+
+
+# ------------------------------------------- #3248: launch flags and dry runs
+
+
+def test_start_profile_json_prints_one_document(monkeypatch):
+    """#3248 CLIB-5: the profile's summary line went to stdout ahead of the JSON."""
+    from uqs.stack import start_lines
+
+    monkeypatch.setattr(
+        lifecycle.start_policy, "resolve_profiles", lambda *a, **kw: (("rdb1",), "profile fx")
+    )
+    monkeypatch.setattr(start_lines, "plan", lambda *a, **kw: [])
+    result = runner.invoke(cli.app, ["start", "--profile", "fx", "--dry-run", "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["dry_run"] is True
+    assert "plant slots" not in result.stdout
+
+
+@pytest.mark.parametrize("verb", ["start", "restart"])
+def test_grace_is_refused_with_follow_rather_than_ignored(monkeypatch, log_text, verb):
+    """#3248 CLIB-19: --follow never waited on --grace, and took it without a word."""
+    rec = _patch(monkeypatch, runtime, verb, result=Completed())
+    result = runner.invoke(cli.app, [verb, "rdb1", "-f", "--grace", "5"])
+    assert result.exit_code == 2, result.output
+    assert "--grace does not apply with --follow" in log_text()
+    assert rec.calls == []
+
+
+def test_restart_dry_run_names_only_what_is_running(monkeypatch):
+    """#3248 CLIB-16: what a restart would stop listed a process that is down."""
+    _stack_running(monkeypatch, rdb1=[4242], stp1=[])
+    _patch(monkeypatch, runtime, "print_procs", result=Completed(stdout="line\n"))
+    result = runner.invoke(cli.app, ["restart", "rdb1", "stp1", "--dry-run"])
+    assert result.exit_code == 0, result.output
+    assert "would stop: rdb1\n" in result.output
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        (["schema", "--tunnel", "uat", "--host", "h2"], "give --tunnel or --host, not both"),
+        (
+            ["job", "backfill", "demo_deals_backfill", "--dry-run", "--mode", "plan"],
+            "--dry-run is a mode of its own",
+        ),
+    ],
+)
+def test_a_usage_refusal_exits_two(monkeypatch, log_text, argv, message):
+    """#3248 CLIB-14: these refused the command line with 1, where every other does 2."""
+    for verb in ("start", "restart"):
+        _patch(monkeypatch, runtime, verb, result=Completed())
+    result = runner.invoke(cli.app, argv)
+    assert result.exit_code == 2, result.output
+    assert message in log_text()

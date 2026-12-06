@@ -189,10 +189,10 @@
 .qt.qf.exec.benchmarks_shortfall.test_the_trajectory_gap_is_null_unless_the_order_completed_inside_its_window:{[t]
     m:.qt.qf.exec.benchmarks_shortfall.ac_market[];
     p:`risk_aversion`sigma`eta`slices!(1000f;0.004;0.002;2);
-    .qunit.assertTrue[all null .qf.exec.bench_ac_gap[.qt.qf.exec.benchmarks_shortfall.ac_rows[25 75;4e5 4e5];m;p];"8e5 of 1e6 filled: not a complete schedule"];
-    .qunit.assertTrue[all null .qf.exec.bench_ac_gap[.qt.qf.exec.benchmarks_shortfall.ac_rows[25 105;5e5 5e5];m;p];"a fill after the end"];
-    .qunit.assertTrue[all null .qf.exec.bench_ac_gap[.qt.qf.exec.benchmarks_shortfall.ac_rows[25 75;5e5 5e5];enlist[`parents]!enlist ([] parent_id:enlist `ac; start_time:enlist .qt.qf.exec.benchmarks.at 100; end_time:enlist .qt.qf.exec.benchmarks.at 100; total_qty:enlist 1e6);p];"a window of no length has no schedule"];
-    .qunit.assertTrue[all null .qf.exec.bench_ac_gap[.qt.qf.exec.benchmarks_shortfall.ac_rows[25 75;5e5 5e5];::;p];"no parent"];
+    .qunit.assertEquals[.qf.exec.bench_ac_gap[.qt.qf.exec.benchmarks_shortfall.ac_rows[25 75;4e5 4e5];m;p];2#0n;"8e5 of 1e6 filled: not a complete schedule"];
+    .qunit.assertEquals[.qf.exec.bench_ac_gap[.qt.qf.exec.benchmarks_shortfall.ac_rows[25 105;5e5 5e5];m;p];2#0n;"a fill after the end"];
+    .qunit.assertEquals[.qf.exec.bench_ac_gap[.qt.qf.exec.benchmarks_shortfall.ac_rows[25 75;5e5 5e5];enlist[`parents]!enlist ([] parent_id:enlist `ac; start_time:enlist .qt.qf.exec.benchmarks.at 100; end_time:enlist .qt.qf.exec.benchmarks.at 100; total_qty:enlist 1e6);p];2#0n;"a window of no length has no schedule"];
+    .qunit.assertEquals[.qf.exec.bench_ac_gap[.qt.qf.exec.benchmarks_shortfall.ac_rows[25 75;5e5 5e5];::;p];2#0n;"no parent"];
     .qunit.assertFalse[any null .qf.exec.bench_ac_gap[.qt.qf.exec.benchmarks_shortfall.ac_rows[0 100;5e5 5e5];m;p];"both ends of the window count"]};
 
 .qt.qf.exec.benchmarks_shortfall.test_the_trajectory_gap_refuses_parameters_it_cannot_use:{[t]
