@@ -314,3 +314,21 @@
     after:.qetl.plant.names[];
     .qunit.assertEquals[added;before,`zz_names_probe;"a new table is listed"];
     .qunit.assertEquals[after;before;"and a dropped one is not"]};
+
+/ TorQ's end-of-day sort falls back to its `default` rule (sym with p#, then time) for a table sort.csv does not name, and that rule fails on a
+/ table with no sym column: every plant table without one declares a sorting of its own (#3264 ETLSRC-14).
+.qt.qetl.plant.test_every_table_without_a_sym_declares_its_sorting:{[t]
+    / the tables plant_tables.q itself declares, read from the file: the whole suite loads every suite file, and a suite may register a
+    / scratch table of its own that no sort.csv will ever hold
+    / and outside an installed sidecar bundle's block (/ BEGIN bundle ... / END bundle ...): a bundle's tables are its own, and CI's
+    / PeachQ lane installs every bundle before the suite
+    ls:read0 `:src/etl/plant_tables.q;
+    b:ls like "/ BEGIN bundle *";
+    e:ls like "/ END bundle *";
+    ls:ls where not e or 0<sums b-e;
+    ls:ls where (ls like ".qetl.plant.*") and 0<count each ls ss\: ":(";
+    pt:(`$12_/:{(x?":")#x} each ls) inter .qetl.plant.names[];
+    nos:pt where not `sym in/: cols each .qetl.plant.shape each pt;
+    .qunit.assertTrue[0<count nos;"there are such tables"];
+    missing:nos except exec distinct table from .qetl.plant.sort_rules;
+    .qunit.assertEquals[missing;`symbol$();"each declares a sorting; missing: ",-3!missing]};

@@ -113,6 +113,10 @@ FACTS = {
         ".qetl.job.bounded.runtime.revision_tag"
     ),
     "REMOTE_CHUNK_ROWS": "the least a grant's max_rows may be - .qetl.io.remote.chunk_rows",
+    "HORIZON_INSTALLED": (
+        "what a horizon job's define installs in .qpipe.job.<name> - "
+        ".qetl.job.stream.horizons.installed"
+    ),
     "Q_TYPE_NAMES": "q's type characters (`meta`'s `t`) -> the names a cast takes (#1785)",
     "Q_TYPE_CHARS": "the names a q cast takes -> q's type characters (#1785)",
     "Q_ATTRIBUTES": "q's column attributes, as `attr` and `meta`'s `a` report them (#1785)",

@@ -132,7 +132,8 @@
 // coverage ledger the store is persisted, so emptying the table alone is not a reset.
 .qt.support.reset_snapshots:{[]
     @[{![`.;();0b;enlist `etl_config_snapshots]};::;{[e] (::)}];
-    @[{system"rm -rf ",x,"*"};.qetl.snapshot.path[];{[e] (::)}];
+    // quoted, the glob outside the quotes: a status dir with a space deleted its sibling (#3270)
+    @[{system"rm -rf ",.qetl.job.bounded.state.shell_word[x],"*"};.qetl.snapshot.path[];{[e] (::)}];
     `.qetl.snapshot.verified set `symbol$();
     .qetl.snapshot.attach[]};
 
@@ -151,9 +152,9 @@
     // the last suite left on disk. Remove the file too, or tests leak rows
     // into each other in run order - which is the same silent cross-test
     // dependency this helper was written to prevent.
-    @[{system"rm -f ",x};.qetl.coverage.ledger_path[];{[e] (::)}];
+    @[{system"rm -f ",.qetl.job.bounded.state.shell_word x};.qetl.coverage.ledger_path[];{[e] (::)}];
     // and its readiness (#1094): the watermarks, and this process's state
-    @[{system"rm -f ",x};.qetl.coverage.ready_path[];{[e] (::)}];
+    @[{system"rm -f ",.qetl.job.bounded.state.shell_word x};.qetl.coverage.ready_path[];{[e] (::)}];
     `.qetl.coverage.unready set 0#.qetl.coverage.unready;
     .qetl.coverage.init_ledger[];
     value `etl_coverage};
@@ -678,14 +679,20 @@
 // the framework's: the quant modules hold no state a test changes.
 .qt.support.isolated_namespaces:enlist `.qetl
 
+// The seed the runner set before loading this file (`\S` in run_tests.q), read once: every
+// suite starts from it (isolated_run_ns_tests), so a suite draws the same numbers in a
+// `-files` run as in the whole run, whichever suites ran before it (#3270).
+.qt.support.seed:@[get;`.qt.support.seed;{[e] system"S"}];
+
 // What the harness restores after each test: the environment, the timer,
-// which root tables exist, the isolated namespaces and the guarded switches.
+// which root tables exist, the isolated namespaces, the guarded switches, and
+// the seed, display precision and console size a test may set (#3270).
 .qt.support.snapshot:{[]
-    `env`timer`tables`namespaces`switches!(.qt.support.env_names!getenv each .qt.support.env_names;
+    `env`timer`tables`namespaces`switches`seed`precision`console!(.qt.support.env_names!getenv each .qt.support.env_names;
         system"t";tables `.;
         / behind (::): namespaces share keys, so a list of them alone collapses into a table
         (::),get each .qt.support.isolated_namespaces;
-        .qt.support.switches[])}
+        .qt.support.switches[];system"S";system"P";system"c")}
 
 // Put back the variables `env` held: only what changed is written.
 // @param env a dictionary of variable names to values, as snapshot takes it
@@ -703,6 +710,9 @@
     made:(tables `.) except s`tables;
     if[count made; ![`.;();0b;made]];
     {[n;v] if[not v~get n; n set v]}'[.qt.support.isolated_namespaces;1_s`namespaces];
+    if[not (s`seed)~system"S"; system"S ",string s`seed];
+    if[not (s`precision)~system"P"; system"P ",string s`precision];
+    if[not (s`console)~system"c"; system"c "," " sv string s`console];
     }
 
 // The runner's own runTest, kept once: loading this file twice must not wrap
@@ -740,6 +750,22 @@ if[not `run_test_unisolated in key `.qt.support; .qt.support.run_test_unisolated
     r}
 
 .qunit.runTest:.qt.support.isolated_run_test;
+
+// The runner's own hook runner, kept once, as runTest is.
+.qt.support.run_hook_vendored:@[get;`.qt.support.run_hook_vendored;{[v;e] v}[.qunit.run]];
+
+// Private: run one hook - setUp*, tearDown*, beforeNamespace* - its assertions not
+// counted: a test whose setUp asserted and whose body asserted nothing passed the
+// no-assertion gate (#3270). A hook's failing assertion still fails the test.
+// @private
+// @param f the hook's name
+.qt.support.uncounted_run:{[f]
+    n:.qt.support.assertions;
+    r:@[.qt.support.run_hook_vendored;f;{[n;e] .qt.support.set_assertions n; 'e}[n]];
+    .qt.support.set_assertions n;
+    r}
+
+.qunit.run:.qt.support.uncounted_run;
 
 // ------------------------------------------------------ SUITE ISOLATION
 //
@@ -836,6 +862,7 @@ if[not `run_test_unisolated in key `.qt.support; .qt.support.run_test_unisolated
 // Private: one suite, isolated - see SUITE ISOLATION and GUARDED SWITCHES above.
 // @private
 .qt.support.isolated_run_ns_tests:{[ns]
+    system"S ",string .qt.support.seed;
     s:.qt.support.suite_snapshot[];
     w:.qt.support.switches[];
     / switches judged first: the suite restore puts .qetl back whole, the switches with it

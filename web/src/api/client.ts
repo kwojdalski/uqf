@@ -167,7 +167,7 @@ export async function request<T>(
     );
   if (switched?.aborted)
     throw new DOMException("workspace changed", "AbortError");
-  const payload = await response.json().catch(() => null);
+  const payload = await readJson(response).catch(() => null);
   if (!response.ok) {
     const failure = errorBody(payload, response.status);
     throw new ApiError(
@@ -181,6 +181,32 @@ export async function request<T>(
     throw new ApiError("The API returned an invalid response.", true);
   if (path === "/health") adoptRequestTimeout(payload.request_timeout_seconds);
   return payload as T;
+}
+
+/** JSON as the server wrote it, except that a whole number past 2^53 is
+ *  kept as its own digits, a string, rather than rounded to the nearest
+ *  double: a q long like 1789516800123456789 would be shown, and filtered on,
+ *  as 1789516800123456800 (WEB-4). Uses the reviver's `source`; a browser
+ *  without it parses as JSON.parse always has. */
+export function parseJson(text: string): unknown {
+  const exact = (
+    _key: string,
+    value: unknown,
+    context?: { source?: string },
+  ): unknown =>
+    typeof value === "number" &&
+    !Number.isSafeInteger(value) &&
+    typeof context?.source === "string" &&
+    /^-?\d+$/.test(context.source)
+      ? context.source
+      : value;
+  return JSON.parse(text, exact as Parameters<typeof JSON.parse>[1]);
+}
+/** A response's body, read by parseJson. A stand-in response without a
+ *  text() - a test's - is read by its json(). */
+async function readJson(response: Response): Promise<any> {
+  if (typeof response.text !== "function") return response.json();
+  return parseJson(await response.text());
 }
 
 /** A one-shot write. Separate from `useResource`, which polls.

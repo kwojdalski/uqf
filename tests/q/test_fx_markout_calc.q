@@ -254,7 +254,8 @@
     m:([] source_time:enlist .qt.qpipe.transform.fx_markout.t-0D00:00:01; sym:enlist `EURUSD; source:enlist `a;
         bid_prices:enlist enlist 1.1000; bid_sizes:enlist enlist 0f; ask_prices:enlist enlist 1.1002; ask_sizes:enlist enlist 1e6; clock:enlist `venue);
     r:.qt.qpipe.transform.fx_markout.calc[sp;.qt.qpipe.transform.fx_markout.fill[.qt.qpipe.transform.fx_markout.t;`EURUSD;1;1.1;`x];m];
-    .qunit.assertTrue[null first exec price_t1 from r where kind=`execution;"level_ok refuses a level nobody can deal at"]};
+    / the column, not its first item: `first` of no rows is 0n too (#3270)
+    .qunit.assertEquals[exec price_t1 from r where kind=`execution;enlist 0n;"level_ok refuses a level nobody can deal at"]};
 
 .qt.qpipe.transform.fx_markout.test_only_level_zero_sets_the_reference:{[tc]
     sp:.qt.qpipe.transform.fx_markout.spec_of[`horizons`tolerance!(enlist .qt.qpipe.transform.fx_markout.one_s;1e-6)];
@@ -363,7 +364,9 @@
     sp:.qt.qpipe.transform.fx_markout.spec_of[`horizons`tolerance!(enlist .qt.qpipe.transform.fx_markout.one_s;1e-6)];
     .qunit.assertEquals[.qt.qpipe.transform.fx_markout.calc[sp;0#.qt.qpipe.transform.fx_markout.fill[.qt.qpipe.transform.fx_markout.t;`EURUSD;1;1.1;`x];.qt.support.flat_books .qt.qpipe.transform.fx_markout.direct_books[]];0#.qpipe.transform.fx_markout.result;"no executions"];
     r:.qt.qpipe.transform.fx_markout.calc[sp;.qt.qpipe.transform.fx_markout.fill[.qt.qpipe.transform.fx_markout.t;`EURUSD;1;1.1;`x];0#.qt.support.flat_books .qt.qpipe.transform.fx_markout.direct_books[]];
-    .qunit.assertTrue[all null exec pips from r;"no books: every component is null, none is dropped"]};
+    / the rows, then their values: `all` over no rows is 1b (#3270)
+    .qunit.assertEquals[exec kind from r;`total`execution`leg`residual;"no books: none of the components is dropped"];
+    .qunit.assertEquals[exec pips from r;4#0n;"and every one of them is null"]};
 
 .qt.qpipe.transform.fx_markout.test_a_malformed_input_or_spec_is_refused_by_name:{[tc]
     sp:.qt.qpipe.transform.fx_markout.spec_of[()!()];

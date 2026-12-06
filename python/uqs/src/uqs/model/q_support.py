@@ -101,11 +101,15 @@ def supports(terms: Iterable[Term], impl: str, version: str) -> bool:
 
 
 def described(impl: str, version: str) -> str:
-    """A q as a message names it: `KDB-X 4.1`, `PeachQ`, `KDB-X of an unknown
-    version`."""
+    """A q as a message names it: `KDB-X 5.0`, `kdb+ 4.1`, `PeachQ`, `KDB-X of
+    an unknown version`. The `kdbx` implementation is any kdb+, and below 5 it
+    is not KDB-X: a refusal calling 4.1 "KDB-X 4.1" named a q nobody ran (MODSCAF-17)."""
     name = NAMES.get(impl, impl)
     if impl == PEACHQ:
         return name
+    major = re.match(r"\s*([0-9]+)", version)
+    if impl == KDBX and major and int(major.group(1)) < 5:
+        name = "kdb+"
     return f"{name} {version}" if version.strip() else f"{name} of an unknown version"
 
 

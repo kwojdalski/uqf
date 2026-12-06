@@ -113,8 +113,17 @@
     .qunit.assertTrue[all 100h=type each value a;"all functions"]};
 
 .qt.qpipe.job.kafka_feed.test_on_error_logs_and_never_throws:{[t]
-    .qpipe.job.kafka_feed.on_error[7i;-195i;"broker transport failure"];
-    .qunit.assertTrue[1b;"a client error callback that threw would be swallowed by librdkafka's thread, not logged"]};
+    / The log line is what is asserted (#3270): a callback that logged nothing passed before.
+    .qt.qpipe.job.kafka_feed.with_log {
+        .qpipe.job.kafka_feed.on_error[7i;-195i;"broker transport failure"];
+        .qpipe.job.kafka_feed.on_error[7i;-195i;"broker transport failure"];
+        .qunit.assertEquals[count .qt.qpipe.job.kafka_feed.lines;1;"a client error is logged, once per cause"];
+        .qunit.assertTrue[(last first .qt.qpipe.job.kafka_feed.lines) like "*stage failed*";"as the stage that failed"]};
+    report:.qetl.kafka.diag.report;
+    `.qetl.kafka.diag.report set {[code;reason] '"diagnostics broke"};
+    r:@[{.qpipe.job.kafka_feed.on_error[7i;-195i;"broker transport failure"]; `returned};::;{[e] `$e}];
+    `.qetl.kafka.diag.report set report;
+    .qunit.assertEquals[r;`returned;"a client error callback that threw would be swallowed by librdkafka's thread, not logged"]};
 
 .qt.qpipe.job.kafka_feed.test_open_subscribes_and_chains_the_exit_handler:{[t]
     `.qpipe.job.kafka_feed.api set .qt.qpipe.job.kafka_feed.fake[];
@@ -225,7 +234,8 @@
 .qt.qpipe.job.kafka_feed.with_stub_kfk:{[f]
     home:getenv `UQF_KFK_HOME;
     api:.qpipe.job.kafka_feed.api;
-    dir:"/tmp/uqf_test_kfk_",string first 1?0Ng;
+    / mktemp, not a guid: `1?0Ng` is seeded, so every run used the same path and two at once collided (#3270)
+    dir:first system "mktemp -d /tmp/uqf_test_kfk_XXXXXX";
     (hsym `$dir,"/kfk.q") 0: ("\\d .kfk";"logcb:{[level;fac;buf] show -3!(level;fac;buf);}";"consumetopic:(enlist `)!enlist {[msg]}";"consumecb:{[msg] $[(t:msg`topic) in key consumetopic; consumetopic t; consumetopic`] msg}";"libfile:`:libkfk";"libfile:`:libkfk";"\\d .");
     `UQF_KFK_HOME setenv dir;
     r:@[{[f] .qpipe.job.kafka_feed.load_library[]; `.qpipe.job.kafka_feed.api set .qt.qpipe.job.kafka_feed.fake[]; f[]};f;{[e] (`failed;e)}];
@@ -235,6 +245,15 @@
     hdel hsym `$dir,"/kfk.q"; hdel hsym `$dir;
     if[(2=count r) and `failed~first r; 'last r];
     r}
+
+.qt.qpipe.job.kafka_feed.test_each_stub_kfk_gets_its_own_directory:{[t]
+    / from the same seed, as two fresh runs start: a seeded guid named the same directory both times (#3270)
+    system"S ",string .qt.support.seed;
+    a:.qt.qpipe.job.kafka_feed.with_stub_kfk {getenv `UQF_KFK_HOME};
+    system"S ",string .qt.support.seed;
+    b:.qt.qpipe.job.kafka_feed.with_stub_kfk {getenv `UQF_KFK_HOME};
+    .qunit.assertFalse[a~b;"two runs from one seed do not share a stub directory"];
+    .qunit.assertEquals[(key hsym `$a;key hsym `$b);(();());"and each is removed after"]};
 
 / kfk.q's own log callback `show`s every librdkafka log line, so against an
 / unresolvable advertised host the real feed's stdout log got ten "FAIL" lines

@@ -3,6 +3,7 @@ import {
   DEFAULT_REQUEST_TIMEOUT_MS,
   adoptRequestTimeout,
   errorBody,
+  parseJson,
   request,
   requestTimeout,
 } from "./api/client";
@@ -201,4 +202,34 @@ it("takes the instants the server takes and refuses the ones it refuses (#3186)"
   expect(() =>
     validateRange({ ...range, range_to: "2026-01-01T05:30:00.000000001+0530" }),
   ).not.toThrow();
+});
+
+it("refuses a malformed in-list in words, not JSON.parse's SyntaxError (WEB-5)", () => {
+  for (const raw of ["EURUSD,GBPUSD", "[", "[]", "{}"])
+    expect(() => filterValue(raw, column("symbol"), "in"), raw).toThrow(
+      'Use a non-empty JSON list, e.g. ["EURUSD", "GBPUSD"].',
+    );
+});
+
+it("sends a long past 2^53 with the digits typed, in a filter and an in-list (WEB-4)", () => {
+  const big = "1789516800123456789";
+  expect(
+    JSON.stringify({ value: filterValue(big, column("long"), "eq") }),
+  ).toBe(`{"value":${big}}`);
+  expect(
+    JSON.stringify({ value: filterValue(`[${big}, 5]`, column("long"), "in") }),
+  ).toBe(`{"value":[${big},5]}`);
+  // an int or a short has no such value: still refused
+  expect(() => filterValue(big, column("int"), "eq")).toThrow("whole number");
+  expect(() => filterValue("1.5", column("long"), "eq")).toThrow(
+    "whole number",
+  );
+});
+
+it("parses a whole number past 2^53 as its own digits (WEB-4)", () => {
+  expect(parseJson('{"seq":1789516800123456789,"n":5,"x":1e300}')).toEqual({
+    seq: "1789516800123456789",
+    n: 5,
+    x: 1e300,
+  });
 });

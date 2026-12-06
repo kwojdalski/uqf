@@ -16,6 +16,7 @@ import {
   uploadRemoteFile,
 } from "./api/services";
 import { size } from "./FileTable";
+import { inspectionRefusal, useCapabilities } from "./capabilities";
 
 /** A file the operator picked, with its path relative to the destination:
  * its name, or - from a folder or a drop - the folder path above it. */
@@ -51,6 +52,32 @@ const STATUS: Record<Status, string> = {
   unknown: "Outcome unknown",
   cancelled: "Cancelled - not sent",
 };
+
+/** Why a file is held back while another of the same path is queued. */
+const DUPLICATE = "already queued";
+
+/** The queue once a file is removed: a file held back as a duplicate of it
+ *  is queued in its place, checked as it would have been had it been first
+ *  (WEB-9) - not left unuploadable for a file no longer there. */
+function withoutItem(items: Item[], id: number, base: string): Item[] {
+  const kept = items.filter((item) => item.id !== id);
+  const queuedPaths = new Set(
+    kept.filter((item) => item.status === "queued").map((i) => i.relative),
+  );
+  return kept.map((item) => {
+    if (
+      item.status !== "invalid" ||
+      item.message !== DUPLICATE ||
+      queuedPaths.has(item.relative)
+    )
+      return item;
+    queuedPaths.add(item.relative);
+    const problem = uploadPathProblem(`${base}/${item.relative}`);
+    return problem
+      ? { ...item, message: problem }
+      : { ...item, status: "queued", message: "" };
+  });
+}
 
 /** Is `directory` (relative to the deployment root) one uploads may go to? */
 export function uploadable(directory: string): boolean {
@@ -120,6 +147,7 @@ export function UploadPanel({
   /** Injectable for tests; the real ones POST to /config/pushes. */
   pushes?: PushOps;
 }) {
+  const refused = inspectionRefusal(useCapabilities().inspection, target);
   const [items, setShown] = useState<Item[]>([]);
   // The queue and its destination as they are now, not as the last render
   // saw them: a dropped folder is added when its read finishes, which can be
@@ -204,7 +232,7 @@ export function UploadPanel({
         file.size > UPLOAD_MAX_BYTES
           ? `larger than the ${size(UPLOAD_MAX_BYTES)} limit`
           : seen.has(relative)
-            ? "already queued"
+            ? DUPLICATE
             : uploadPathProblem(`${base}/${relative}`);
       seen.add(relative);
       return {
@@ -453,8 +481,12 @@ export function UploadPanel({
                           data-activity="files.upload.remove"
                           aria-label={`Remove ${item.relative}`}
                           onClick={() =>
-                            setItems((current) =>
-                              current.filter((other) => other.id !== item.id),
+                            setItems((all) =>
+                              withoutItem(
+                                all,
+                                item.id,
+                                current.current.destination ?? directory,
+                              ),
                             )
                           }
                         >
@@ -501,7 +533,8 @@ export function UploadPanel({
           <button
             type="button"
             data-activity="files.upload.review"
-            disabled={queued.length === 0 || !canUpload}
+            disabled={queued.length === 0 || !canUpload || Boolean(refused)}
+            title={refused || undefined}
             onClick={() => setConfirming(true)}
           >
             Upload {queued.length} {queued.length === 1 ? "file" : "files"}…
@@ -526,7 +559,8 @@ export function UploadPanel({
           </button>
         )}
       </div>
-      {confirming && !running && (
+      {refused && <p className="note">{refused}</p>}
+      {confirming && !running && !refused && (
         <div className="notice" role="group" aria-label="Confirm upload">
           <p>
             Upload {queued.length} {queued.length === 1 ? "file" : "files"} (

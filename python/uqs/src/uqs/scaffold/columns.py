@@ -99,7 +99,8 @@ def is_known(literal: str) -> bool:
     return literal.removeprefix(GROUP) in _BY_LITERAL
 
 
-def _type_of(literal: str) -> ColumnType:
+def type_of(literal: str) -> ColumnType:
+    """The type a column's literal - grouped or not - is, or an error naming the ones there are."""
     found = _BY_LITERAL.get(literal.removeprefix(GROUP))
     if found is None:
         raise UqsError(
@@ -111,12 +112,7 @@ def _type_of(literal: str) -> ColumnType:
 
 def type_char(literal: str) -> str:
     """The `meta` character for a column's literal; an attribute changes nothing."""
-    return _type_of(literal).char
-
-
-def sample_value(literal: str) -> str:
-    """The fixture value for a column's literal."""
-    return _type_of(literal).sample
+    return type_of(literal).char
 
 
 def parse_columns(spec: str) -> list[tuple[str, str]]:
@@ -258,7 +254,7 @@ def columns_spec(columns: list[tuple[str, str]]) -> str:
     """
     parts = []
     for col, literal in columns:
-        ctype = _type_of(literal)
+        ctype = type_of(literal)
         grouped = literal.startswith(GROUP)
         if col in GROUPED_BY_DEFAULT and ctype.name == "symbol" and not grouped:
             # Refused rather than written as `sym:symbol`, which would parse
@@ -291,7 +287,7 @@ def table_columns(definition: str) -> list[tuple[str, str]]:
     write a source it cannot declare types for."""
     cols = definition_columns(definition, keep_groups=True)
     for _, literal in cols:
-        _type_of(literal)
+        type_of(literal)
     return cols
 
 
@@ -334,7 +330,7 @@ def nested_declaration(table: str, shape: Columns) -> str:
     A `Shape` copied with `--schema-from` carries its source's element types,
     and they are written as they are. Any list column without one - every one
     given by `--schema` - is declared "F", float vectors (what the scaffold's
-    own sample `1 2 3f` holds), and only then is the line marked SCAFFOLDED:
+    own sample holds, scaffold/samples.py), and only then is the line marked SCAFFOLDED:
     it may hold strings ("C") or symbols ("S") instead.
     """
     known = dict(shape.nested) if isinstance(shape, Shape) else {}

@@ -9,6 +9,8 @@ note is prose and prose contains `;` and `/`.
 
 from __future__ import annotations
 
+import re
+
 from uqs.paths import UqsError
 
 _OPEN = "([{"
@@ -127,3 +129,18 @@ def call_body(source: str, open_at: int) -> str:
                 return source[open_at + 1 : i]
         i += 1
     raise UqsError("unterminated declaration call")
+
+
+def string_literal(value: str, where: str, key: str = "note") -> str:
+    """The text of the q string literal `value` (a declaration's `key`, in `where`)."""
+    if not (len(value) >= 2 and value.startswith('"') and value.endswith('"')):
+        raise UqsError(f"{where}: {key} must be a q string literal, not {value!r}")
+    # q's whole escape set: \n \t \r, \\ and \", and \NNN, a character by its
+    # octal code - \r and \012 were read as `r` and `012` (MODSCAF-9).
+    escapes = {"n": "\n", "t": "\t", "r": "\r"}
+
+    def unescape(m: re.Match[str]) -> str:
+        code = m.group(1)
+        return chr(int(code, 8)) if len(code) == 3 else escapes.get(code, code)
+
+    return re.sub(r"\\([0-7]{3}|.)", unescape, value[1:-1], flags=re.DOTALL)

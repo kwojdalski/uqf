@@ -9,8 +9,7 @@ running when it began are left running - if `status` cannot say which those
 were, everything the command was asked for is stopped.
 
 This was `uqs up`, a command of its own with its own option set (#1734). It is
-a flag now, so `start`, `restart` and their `--follow` take one set of options;
-`uqs up` stays a hidden alias for a release (cli/fleet/lifecycle.py).
+a flag now, so `start`, `restart` and their `--follow` take one set of options.
 
 Its options are cli/fleet/launch_options.py's (#2687). Split from cli/fleet/lifecycle.py,
 which holds its modules to 400 lines.
