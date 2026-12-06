@@ -1611,6 +1611,7 @@ qetl.webhook,check,function,1,raw
 qetl.webhook,exchange,function,2,target body
 qetl.webhook,post,function,2,target body
 qetl.webhook,request,function,4,host path cred body
+qetl.webhook,split_url,function,1,url
 qetl.webhook,status_of,function,1,raw
 qetl.webhook,wire_parts,function,1,u
 qf.demo,cycles,value,,
