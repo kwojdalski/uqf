@@ -255,3 +255,10 @@
     / policy basis then joins into a mangled general list (#2594).
     .qunit.assertEquals[(key u) where 10h<>type each value u;`symbol$();
         "each reason is one string"]};
+
+/ deal_positions is written by .qetl.reaction.write, which REPLACES a window's rows under (sym; window): the catalog must not tell a reader a
+/ re-published window adds its rows again (#3264 ETLSRC-13).
+.qt.qcat.test_deal_positions_is_described_as_replaced_per_window:{[t]
+    d:.qcat.describe`deal_positions;
+    .qunit.assertTrue[0<count d ss "replaces its rows";"a re-published window replaces its rows"];
+    .qunit.assertEquals[count d ss "Appended";0;"and is not said to be appended"]};

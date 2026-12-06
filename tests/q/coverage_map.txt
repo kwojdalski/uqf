@@ -1636,6 +1636,7 @@ src/etl/sources/hdb_eq_markouts.q	.qpipe.source.hdb_eq_markouts.raw_executions	t
 src/etl/sources/hdb_eq_markouts.q	.qpipe.source.hdb_eq_markouts.raw_market_data	test_docstring_examples.q,test_eq_markout.q,test_every_worker_runs.q,test_hdb_eq_markout_backfill.q
 src/etl/sources/hdb_eq_markouts.q	.qpipe.source.hdb_eq_markouts.ready	test_docstring_examples.q,test_every_worker_runs.q,test_hdb_eq_markout_backfill.q
 src/etl/sources/hdb_eq_markouts.q	.qpipe.source.hdb_eq_markouts.reference_symbols	test_docstring_examples.q
+src/etl/sources/hdb_exec_benchmark_history.q	.qpipe.source.hdb_exec_benchmark_history.ready	test_docstring_examples.q,test_every_worker_runs.q,test_hdb_exec_benchmark_fit_backfill.q
 src/etl/sources/hdb_executions.q	.qpipe.source.hdb_executions.fixture	test_docstring_examples.q,test_every_worker_runs.q,test_half_open_windows.q
 src/etl/sources/hdb_executions.q	.qpipe.source.hdb_executions.query	test_half_open_windows.q
 src/etl/sources/hdb_flow_segment.q	.qpipe.source.hdb_flow_segment.complete_through	test_docstring_examples.q,test_hdb_flow_segment_backfill.q
@@ -1666,6 +1667,7 @@ src/etl/sources/hdb_orders.q	.qpipe.source.hdb_orders.reach	test_docstring_examp
 src/etl/sources/hdb_reference_price.q	.qpipe.source.hdb_reference_price.complete_through	test_docstring_examples.q,test_hdb_reference_price_backfill.q
 src/etl/sources/hdb_reference_price.q	.qpipe.source.hdb_reference_price.fixture	test_docstring_examples.q,test_every_worker_runs.q,test_hdb_reference_price_backfill.q
 src/etl/sources/hdb_reference_price.q	.qpipe.source.hdb_reference_price.query	test_docstring_examples.q,test_hdb_reference_price_backfill.q
+src/etl/sources/hdb_reference_price.q	.qpipe.source.hdb_reference_price.ready	test_docstring_examples.q,test_every_worker_runs.q,test_hdb_reference_price_backfill.q
 src/etl/sources/hdb_transfer.q	.qpipe.source.hdb_transfer.complete_through	test_hdb_transfer_backfill.q
 src/etl/sources/hdb_transfer.q	.qpipe.source.hdb_transfer.fixture	test_every_worker_runs.q,test_hdb_transfer_backfill.q
 src/etl/sources/hdb_transfer.q	.qpipe.source.hdb_transfer.query	test_hdb_transfer_backfill.q
@@ -2014,6 +2016,7 @@ src/etl/workers/hdb_eq_markout_backfill.q	.qpipe.job.hdb_eq_markout_backfill.fac
 src/etl/workers/hdb_eq_markout_backfill.q	.qpipe.job.hdb_eq_markout_backfill.quality_check	test_docstring_examples.q,test_every_worker_runs.q,test_hdb_eq_markout_backfill.q
 src/etl/workers/hdb_exec_bars_backfill.q	.qpipe.job.hdb_exec_bars_backfill.bars	test_bars.q,test_docstring_examples.q,test_every_worker_runs.q,test_hdb_exec_bars_backfill.q,test_transform.q,test_twins.q
 src/etl/workers/hdb_exec_bars_backfill.q	.qpipe.job.hdb_exec_bars_backfill.quality_check	test_bars.q,test_every_worker_runs.q,test_hdb_exec_bars_backfill.q
+src/etl/workers/hdb_exec_benchmark_fit_backfill.q	.qpipe.job.hdb_exec_benchmark_fit_backfill.refuses_history	test_docstring_examples.q,test_hdb_exec_benchmark_fit_backfill.q
 src/etl/workers/hdb_flow_segment_backfill.q	.qpipe.job.hdb_flow_segment_backfill.example_inputs	test_docstring_examples.q
 src/etl/workers/hdb_flow_segment_backfill.q	.qpipe.job.hdb_flow_segment_backfill.example_rows	test_docstring_examples.q
 src/etl/workers/hdb_flow_segment_backfill.q	.qpipe.job.hdb_flow_segment_backfill.facts	test_docstring_examples.q,test_every_worker_runs.q,test_hdb_flow_segment_backfill.q
@@ -2036,6 +2039,7 @@ src/etl/workers/hdb_reference_price_backfill.q	.qpipe.job.hdb_reference_price_ba
 src/etl/workers/hdb_reference_price_backfill.q	.qpipe.job.hdb_reference_price_backfill.quality_check	test_docstring_examples.q,test_every_worker_runs.q,test_hdb_reference_price_backfill.q
 src/etl/workers/hdb_transfer_backfill.q	.qpipe.job.hdb_transfer_backfill.facts	test_every_worker_runs.q,test_hdb_transfer_backfill.q
 src/etl/workers/hdb_transfer_backfill.q	.qpipe.job.hdb_transfer_backfill.with_notional	test_every_worker_runs.q,test_hdb_transfer_backfill.q,test_transform.q
+src/etl/workers/hdb_vol_fit_backfill.q	.qpipe.job.hdb_vol_fit_backfill.refuses_history	test_docstring_examples.q,test_hdb_vol_fit_backfill.q
 src/etl/workers/upstream_trades_backfill.q	.qpipe.job.upstream_trades_backfill.facts	test_docstring_examples.q,test_every_worker_runs.q
 src/etl/workers/upstream_trades_backfill.q	.qpipe.job.upstream_trades_backfill.quality_check	test_docstring_examples.q,test_every_worker_runs.q,test_upstream_trades_backfill.q
 src/execution/execution.q	.qf.exec.cross_impact_at_horizons	test_docstring_examples.q,test_forwards.q

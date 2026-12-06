@@ -19,7 +19,8 @@
 .qpipe.job.hdb_reference_price_backfill.quality_check:{[batch]
     if[0=count batch; :.qetl.job.bounded.no_failures[]];
     inf:sum (batch[`bid] in -0w 0w) or (batch[`ask] in -0w 0w) or batch[`mid] in -0w 0w;
-    dup:(count batch)-count distinct batch`definition`sym`source_time;
+    / distinct over the keyed columns as a table counts rows; over batch`definition`sym`source_time it would count the three columns
+    dup:(count batch)-count distinct `definition`sym`source_time#batch;
     bad:`infinite_price`repeated_instant!(inf;dup);
     names:where 0<bad;
     $[0=count names;
