@@ -50,7 +50,50 @@ is_lambda:{[v] 100h=type v}
 / `value` on a lambda returns a list whose second element is the parameter
 / symbols. A niladic lambda reports `x` in some q versions, so an explicit
 / [] is distinguished by the source text rather than trusted from here.
-param_names:{[v] $[is_lambda v; (value v)1; `$()]}
+param_names:{[v] $[is_lambda v; (value v)1; is_projection v; residual_params v; `$()]}
+
+/ Private: is this value a projection? 104h - a handler such as
+/ `.qpipe.job.x.publish`, bound to a table by applying a shared function to
+/ it. It is called with arguments like any function, so its arity is a
+/ contract too (GATES-7): 103 handlers were exported as a bare "value".
+is_projection:{[v] 104h=type v}
+
+/ Private: which positions of a projection's base function are still open.
+/ .
+/ `value` on a projection is the base function followed by the arguments
+/ bound so far; an elided one (`f[1;;3]`) is the identity, see `elided`. PeachQ
+/ flattens a projection of a projection into one, KDB-X keeps the inner one
+/ as the base: the recursion through `open_slots` reads both. A boolean per
+/ parameter of the innermost base; the empty list when that base is not a
+/ lambda (a primitive or a composition, whose parameters have no names).
+open_slots:{[v]
+    parts:value v;
+    b:first parts;
+    a:1_parts;
+    slots:$[100h=type b; (count (value b)1)#1b; 104h=type b; open_slots b; :0#0b];
+    if[count[a]>sum slots; :0#0b];
+    filled:(where slots) til count a;
+    slots[filled]:elided each a;
+    slots}
+
+/ Private: is this bound argument of a projection an elided one?
+/ .
+/ The identity, (::), told apart from a bound unary primitive by its text. On
+/ PeachQ an elided argument stays elided wherever it is passed: applying
+/ anything to it - `~`, `-3!` - builds a projection, which is the tell there.
+elided:{[a] $[101h<>type a; 0b; 104h=type t:-3!a; 1b; "::"~t]}
+
+/ Private: a projection's residual rank - how many arguments it still takes -
+/ or null when its innermost base is not a lambda.
+residual_rank:{[v] s:open_slots v; $[count s; sum s; 0N]}
+
+/ Private: the parameter names of a projection's base still open, in order.
+residual_params:{[v]
+    s:open_slots v;
+    if[not count s; :`$()];
+    b:first value v;
+    while[104h=type b; b:first value b];
+    ((value b)1) where s}
 
 / Every exported name in one namespace, with what can be said about it.
 / .
@@ -69,8 +112,8 @@ namespace_surface:{[ns]
         ps:param_names v;
         `name`kind`rank`params!(
             string nm;
-            $[is_lambda v; "function"; 98h=type v; "table"; 99h=type v; "dict"; "value"];
-            $[is_lambda v; count ps; 0N];
+            $[is_lambda v; "function"; is_projection v; "projection"; 98h=type v; "table"; 99h=type v; "dict"; "value"];
+            $[is_lambda v; count ps; is_projection v; residual_rank v; 0N];
             string ps)
       }[full] each names}
 

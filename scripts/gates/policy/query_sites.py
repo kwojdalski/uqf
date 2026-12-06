@@ -106,7 +106,9 @@ def sites(lines: list[str]) -> list[tuple[int, str]]:
     joined = "\n".join(lines)
     found = []
     for m in _FUNCTIONAL.finditer(joined):
-        if _top_level_semicolons(joined, m.end() - 1) == 3:
+        # rank 4 (`?[t;c;b;a]`, `![t;c;b;a]`), and the rank-5/6 selects that take a row
+        # count and a sort (`?[t;c;b;a;n]`, `?[t;c;b;a;n;(g;cn)]`) - GATES-11
+        if 3 <= _top_level_semicolons(joined, m.end() - 1) <= 5:
             found.append((joined.count("\n", 0, m.start()), f"functional `{m.group(0)}`"))
     for m in _REMOTE.finditer(joined):
         found.append((joined.count("\n", 0, m.start()), f"request `{m.group(0)}`"))

@@ -10,7 +10,10 @@ sixteen core files entirely, and nothing reported it.
 
 The surface is docs/reference/surfaces/current/functions.csv, which
 `scripts/generate/contract_surface.py export` writes and its own gate holds
-current. Each of its functions must be:
+current. A `projection` row (a handler bound to a shared function, kind
+104h) is not judged here: it has no body of its own for the coverage run to
+enter, and the function it projects is a surface row of its own. Each of its
+functions must be:
 
 * in the coverage map, as `module<TAB>function<TAB>suite files` - a whole
   run with `q tests/q/run_coverage.q -map tests/q/coverage_map.txt` writes

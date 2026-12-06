@@ -119,7 +119,9 @@ def _ledger(path: Path) -> dict[str, dict]:
 #: The q file whose bundle blocks define a bundle's tables (uqs.stack.bundles.TABLES_FILE).
 TABLES_FILE = "src/etl/plant_tables.q"
 _BLOCK = re.compile(r"^/ BEGIN bundle (\S+)\s*$(.*?)^/ END bundle \1\s*$", re.M | re.S)
-_DEFINED = re.compile(r"^([A-Za-z]\w*)\s*:", re.M)
+#: A name a block defines, bare or as `.qetl.plant.<name>` - the form plant_tables.q
+#: declares its tables in, which the bare-only pattern never read (GATES-12).
+_DEFINED = re.compile(r"^(?:\.qetl\.plant\.)?([A-Za-z]\w*)\s*:", re.M)
 
 
 def _block_tables(root: Path) -> dict[str, str]:
