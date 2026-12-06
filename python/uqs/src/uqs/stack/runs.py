@@ -85,13 +85,16 @@ def query(
     directory: Path | None = None,
     attach: bool = True,
     loads: tuple[str, ...] = _LOADS,
+    lines: tuple[str, ...] = (),
 ) -> list[dict]:
     """The rows q expression `expr` returns, evaluated against the ledger.
 
     `expr` is built by its callers' own functions from validated parts,
     never from caller text, so no argument reaches q unchecked. `loads` is
     the q files the short-lived process reads first - the ledger's subset by
-    default; a reader that needs the job declarations passes the tree.
+    default. A reader that needs job declarations passes `lines` instead:
+    q lines run after `loads`, such as load_plan_q.selected_tree's, which loads
+    only the declarations it asks about (#3324).
     """
     from uqs.stack.env import with_interpreter  # env imports this module
 
@@ -108,7 +111,7 @@ def query(
         # never covered. q reads an empty directory, and whatever it creates
         # there goes with it.
         found = where if where.is_dir() else Path(empty)
-        return _query(paths, expr, found, attach, loads, q, env)
+        return _query(paths, expr, found, attach, loads, q, env, lines)
 
 
 def _query(
@@ -119,12 +122,14 @@ def _query(
     loads: tuple[str, ...],
     q: Path,
     env: dict[str, str],
+    extra: tuple[str, ...] = (),
 ) -> list[dict]:
     # `attach` validates the ledger's shape, which is exactly what `migrate`
     # must not do first - it exists to fix a shape attach refuses.
     script = "\n".join(
         [
             *(f"\\l {f}" for f in loads),
+            *extra,
             *([".qetl.run.attach[];"] if attach else []),
             # The table as it is: `.j.j` writes a long exactly and a null long
             # as null. Every integer column was cast to float for the null's

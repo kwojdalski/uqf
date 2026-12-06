@@ -50,11 +50,13 @@ etl scaffolding page](scaffolding/etl.md#rules).
 ## How do I add a job?
 
 `uqs job new`, then implement what it leaves failing. There is no list to add it
-to: `src/etl/init.q` loads every declaration file it finds, the process registry
-is read from the declarations, and the port is appended to
-`scripts/processes/process_ports.csv`. [Scaffolding](scaffolding/README.md) has
-one page per shape; [adding a pipeline](guides/new-pipeline.md) walks a bounded
-worker end to end; every key a declaration takes is in [the declaration
+to by hand: the process registry is read from the declarations, the load plan
+`src/etl/generated/load_plan.q` that tells each process which declaration files
+to load (its own jobs and what they reach) is generated from them, and the port
+is appended to `scripts/processes/process_ports.csv`.
+[Scaffolding](scaffolding/README.md) has one page per shape; [adding a
+pipeline](guides/new-pipeline.md) walks a bounded worker end to end; every key a
+declaration takes is in [the declaration
 reference](reference/pipeline-declarations.md).
 
 ## My process is `up` but its table stays empty. Why?
