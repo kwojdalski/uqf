@@ -25,6 +25,7 @@ from uqs.model.registry import PIPELINES
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import capabilities, rehearsal, runs, runtime
 from uqs.stack import no_lock as no_lock_run
+from uqs.stack.launcher import TORQ_SH_WORDS
 from uqs.stack.run_modes import MODES, REHEARSAL_MODES
 
 #: What a flag value may contain, read from q (.qetl.job.bounded.version_chars)
@@ -33,12 +34,6 @@ from uqs.stack.run_modes import MODES, REHEARSAL_MODES
 #: anything a shell would interpret - a space, a `;`, a `$(...)` - would run as
 #: shell rather than reach q as one word; the set holds none of that.
 _SAFE_VALUE = re.compile(f"[{re.escape(q_facts.VERSION_CHARS)}]+")
-
-#: torq.sh finds its own `-csv` and `-extras` flags by grepping every argument
-#: for those words, so a VALUE containing either is mistaken for the flag and
-#: the command line is misparsed. Only a start through torq.sh (`start`) is
-#: refused for it: an attached run starts its q directly, and takes either (#2931).
-_TORQ_SH_WORDS = ("csv", "extras")
 
 #: What a write may do with a row whose row_key is already there - the
 #: strategies .qetl.io.resolve knows, read from q (uqs.generated.q_facts). A
@@ -59,7 +54,11 @@ def resolve_version(worker: str, version: str | None) -> str:
     Refused rather than defaulted because a worker that declares no default is
     one whose source can be restated - guessing the release there files a
     restatement under the old one, and every window then reads as covered.
+
+    A worker no process runs is refused first, naming the known ones: told to
+    pass --source-version, the operator would fix the wrong thing (ERRMSG-2).
     """
+    procname_for(worker)
     if version:
         return version
     declared = {p.worker: p.default_version for p in PIPELINES if p.worker}
@@ -186,7 +185,7 @@ def start(
     # interpreter cannot run, rather than letting it fail mid-run.
     capabilities.refuse_unsupported(paths, worker, mode)
     procname = procname_for(worker)
-    _refuse_torq_sh_words(worker, source_version)
+    _refuse_torq_sh_words(worker, source_version, procname)
     flags = backfill_flags(
         worker,
         source_version,
@@ -207,17 +206,21 @@ def start(
     return runtime.run_torq_sh(paths, args, base_port=base_port, capture=capture)
 
 
-def _refuse_torq_sh_words(worker: str, source_version: str) -> None:
+def _refuse_torq_sh_words(worker: str, source_version: str, procname: str = "") -> None:
     """Refuse a value torq.sh would read as its own `-csv` or `-extras` flag - on the torq.sh
-    start alone: `--attachment` starts its runner without torq.sh and takes either (#2931)."""
+    start alone: `--attachment` starts its runner without torq.sh and takes either (#2931);
+    torq.sh greps every argument (launcher.TORQ_SH_WORDS), the process name among them
+    (STACK3-2): misparsed, it exits 0 having started nothing."""
     way_out = {
         "worker": "backfill with --attachment, which does not go through torq.sh, or give "
         "the job a name without either to run it in this stack",
         "version": "pass another --source-version, or backfill with --attachment, which does "
         "not go through torq.sh",
+        "process": "backfill with --attachment, which does not go through torq.sh, or give "
+        "the process a name without either (its `procname` declaration)",
     }
-    for name, value in (("worker", worker), ("version", source_version)):
-        if any(word in value for word in _TORQ_SH_WORDS):
+    for name, value in (("worker", worker), ("version", source_version), ("process", procname)):
+        if any(word in value for word in TORQ_SH_WORDS):
             raise UqsError(
                 f"{name} {value!r} contains 'csv' or 'extras', which torq.sh reads as its own "
                 f"flags wherever they appear: {way_out[name]}"

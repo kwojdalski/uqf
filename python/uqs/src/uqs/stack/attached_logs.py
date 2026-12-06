@@ -100,7 +100,7 @@ def select(
     if len(chosen) != 1:
         recent = ", ".join(r.path.name for r in mine[-5:])
         raise UqsError(
-            f"--run {run} names {'no' if not chosen else 'more than one'} run of "
+            f"--stamp {run} names {'no' if not chosen else 'more than one'} run of "
             f"{worker or attachment}: the latest are {recent}"
         )
     return chosen[0]
@@ -173,12 +173,15 @@ def show(
     chosen = select(paths, attachment, worker, run)
     parse = parser(chosen)
     files = [chosen.path]
-    history = _history(chosen, lines)
     if follow:
-        log_follow.follow_files(files, min_level, history=lambda: history, parse=parse)
+        # history read lazily, once the follower is attached, as `uqs logs -f` reads it: read
+        # before, a line written in between was in neither (STACKA-19)
+        log_follow.follow_files(
+            files, min_level, history=lambda: _history(chosen, lines), parse=parse
+        )
         return
     sink = logs.log_sink()
-    for rec in history:
+    for rec in _history(chosen, lines):
         logs.emit(sink, rec, min_level)
 
 
