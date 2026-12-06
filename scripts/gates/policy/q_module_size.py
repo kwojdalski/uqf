@@ -1,17 +1,18 @@
-"""Hold every q module under src/ to a line budget (#970).
+"""Hold every q module under src/ to a line budget (#970, #3307).
 
 Python has this in python/uqs/tests/test_module_split.py (400 lines); q had
 nothing, so `source_contract.q` grew to 1,640 lines and eleven concerns with no
 prompt to split it. A q module also cannot be reviewed in one read past a few
 hundred lines, and a namespace may span files (`.qetl.source` now does), so
-there is always somewhere to split to.
+there is usually somewhere to split to.
 
-Two rules, each a failure on its own:
-
-* **A file over LIMIT lines fails** unless it is in ALLOWED, with the reason.
-* **ALLOWED only ratchets down.** An allowlisted file may not grow past the cap
-  listed, and an entry whose file is now under LIMIT (or gone) fails, so a
-  split has to remove its exemption rather than leave it to be reused.
+The budget is an alarm, not a wall (scripts/gates/line_budget.py has the rule
+the three module-size gates share): a file over LIMIT fails unless EXEMPT
+records it with a cap, the reason it is one responsibility, and the issue or
+PR; an exempt file may not pass its cap, a cap more than SLACK lines above
+its file must be lowered, and an entry for a file now within LIMIT (or gone)
+must be removed. Split along a concern first; record an exemption only where
+a split would cut one responsibility in two.
 
 Generated files are not held to it: they are rewritten, never edited.
 
@@ -20,18 +21,39 @@ Generated files are not held to it: they are rewritten, never edited.
 
 from __future__ import annotations
 
+import importlib.util
+import sys
 from pathlib import Path
 
-#: Lines a q module may have without an entry in ALLOWED.
+
+def _load_line_budget():
+    """scripts/gates/line_budget.py: the rule the module-size gates share (#3307)."""
+    path = Path(__file__).resolve().parents[1] / "line_budget.py"
+    loaded = sys.modules.get("line_budget")
+    if loaded is not None and Path(getattr(loaded, "__file__", "") or "").resolve() == path:
+        return loaded
+    spec = importlib.util.spec_from_file_location("line_budget", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["line_budget"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+line_budget = _load_line_budget()
+Exemption = line_budget.Exemption
+
+#: Lines a q module may have without an entry in EXEMPT.
 LIMIT = 800
 
-#: path (from the repo root) -> (cap, why it is exempt). Today's size is the
-#: cap, so the allowlist can only shrink.
-ALLOWED: dict[str, tuple[int, str]] = {
-    "src/etl/core/bounded_worker.q": (
+#: path (from the repo root) -> the q modules allowed past LIMIT, each with
+#: its cap, why it is one piece, and the issue or PR that recorded it.
+EXEMPT: dict[str, Exemption] = {
+    "src/etl/core/bounded_worker.q": Exemption(
         1524,
         "the bounded-worker lifecycle (define, plan, run, retry, cleanup) in one namespace; "
-        "the next split after source_contract.q (#970), not yet done",
+        "the next split after source_contract.q, not yet done",
+        "#970",
     ),
 }
 
@@ -45,29 +67,11 @@ def line_count(path: Path) -> int:
 
 def problems(root: Path) -> list[str]:
     """Every breach of the budget under `root`/src, one message each."""
-    out: list[str] = []
-    seen: set[str] = set()
-    for path in sorted((root / "src").rglob("*.q")):
-        rel = path.relative_to(root).as_posix()
-        if rel.startswith(GENERATED):
-            continue
-        n = line_count(path)
-        seen.add(rel)
-        if rel in ALLOWED:
-            cap, _ = ALLOWED[rel]
-            if n <= LIMIT:
-                out.append(f"{rel}: {n} lines is under {LIMIT} - remove it from ALLOWED")
-            elif n > cap:
-                out.append(
-                    f"{rel}: {n} lines is over its cap of {cap} - split it, do not raise the cap"
-                )
-            elif n < cap:
-                out.append(f"{rel}: {n} lines is under its cap of {cap} - lower the cap to {n}")
-        elif n > LIMIT:
-            out.append(
-                f"{rel}: {n} lines is over {LIMIT} - split it along its concerns "
-                "(a namespace may span files), or add it to ALLOWED with the reason"
-            )
-    for rel in sorted(set(ALLOWED) - seen):
-        out.append(f"ALLOWED lists {rel}, which does not exist - remove it")
-    return out
+    sizes = {
+        path.relative_to(root).as_posix(): line_count(path)
+        for path in sorted((root / "src").rglob("*.q"))
+        if not path.relative_to(root).as_posix().startswith(GENERATED)
+    }
+    return line_budget.problems(
+        sizes, LIMIT, EXEMPT, "EXEMPT in scripts/gates/policy/q_module_size.py"
+    )

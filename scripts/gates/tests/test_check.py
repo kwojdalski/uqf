@@ -191,7 +191,7 @@ def test_findings_fail_with_each_one_on_stderr(capsys, tmp_path):
     (tmp_path / "src" / "big.q").write_text("x:1\n" * 801)
     rc, out, err = _main(capsys, "q-module-size", "--root", str(tmp_path))
     assert rc == 1
-    assert "src/big.q: 801 lines is over 800" in err
+    assert "src/big.q: 801 lines is over the default budget of 800" in err
     assert out == ""
 
 
