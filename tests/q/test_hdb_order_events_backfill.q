@@ -136,3 +136,9 @@
     r:.qt.qpipe.job.hdb_order_events_backfill.with_kafka_message[update date:`date$time, msg_key:count[fx]#enlist "" from fx;{.qpipe.source.hdb_dropcopy_message.query[.qt.qpipe.job.hdb_order_events_backfill.hdb;2026.10.09D00:00;2026.10.10D00:00]}];
     .qunit.assertTrue[.qetl.source.validate[`hdb_dropcopy_message;r];"the query's rows are the source's declared columns and types"];
     .qunit.assertEquals[r;select from fx where topic in .qpipe.job.dropcopy_decoder.topics[];"and, over the fixture's day, the fixture's records of the topics the decoder owns"]};
+
+/ The facts hook is handed the transformed rows only: it reports the rows a window became, as it says, and claims no count of records it
+/ never saw (#3264 ETLSRC-17).
+.qt.qpipe.job.hdb_order_events_backfill.test_the_facts_report_the_rows_the_window_became:{[t]
+    f:.qpipe.job.hdb_order_events_backfill.facts .qpipe.job.hdb_order_events_backfill.rebuild .qpipe.source.hdb_dropcopy_message.fixture[];
+    .qunit.assertEquals[f;(enlist `rows)!enlist 3;"three rows, from six records"]};
