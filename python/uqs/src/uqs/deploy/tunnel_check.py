@@ -332,7 +332,8 @@ def run(
                    f"running? `uqs --target {r.name} status` shows")  # fmt: skip
     fingerprints: dict[str, str] = {}
     if reachable:
-        pairs = [(tunnel.free_port(), e.remote_port) for e in reachable]
+        locals_ = tunnel.free_ports(len(reachable))
+        pairs = [(port, e.remote_port) for port, e in zip(locals_, reachable, strict=True)]
         try:
             with tunnel.forwarded(r, pairs, popen=popen):
                 for (port, _remote), e in zip(pairs, reachable, strict=True):
