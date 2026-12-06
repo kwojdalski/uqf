@@ -126,7 +126,10 @@ def test_host_zone_is_the_systems_never_the_shells_tz(tmp_path, monkeypatch):
     assert schedule.host_zone(localtime) == LONDON
     assert schedule.host_zone(tmp_path / "missing") is None
     monkeypatch.setattr(schedule, "LOCALTIME", localtime)
+    monkeypatch.setattr(schedule, "TIMEZONE_FILE", tmp_path / "no-timezone")
     assert schedule.host_zone() == LONDON
+    monkeypatch.setattr(schedule, "LOCALTIME", tmp_path / "missing")
+    assert schedule.host_zone() is None
 
 
 def test_a_copied_localtime_is_named_by_etc_timezone_or_its_bytes(tmp_path):

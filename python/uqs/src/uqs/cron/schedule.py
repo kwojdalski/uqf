@@ -273,18 +273,24 @@ def host_zone(localtime: Path | None = None, timezone_file: Path | None = None) 
     bytes it holds; else None (unknown - treated as differing from every entry's).
     Never `TZ`: that is the installing shell's, and cron, started by the system, does
     not see it - a TZ=UTC in a profile on a London machine wrote lines that fired an
-    hour off (#3253)."""
+    hour off (#3253). The system's /etc/timezone is read only beside the system's
+    /etc/localtime: a `localtime` given is answered from it and `timezone_file` alone."""
+    if timezone_file is None and localtime is None:
+        timezone_file = TIMEZONE_FILE
     localtime = localtime or LOCALTIME
     try:
+        if not localtime.exists():
+            return None
         target = str(localtime.resolve())
     except OSError:
         return None
     _, found, key = target.partition("zoneinfo/")
     if not (found and key):
         try:
-            key = (timezone_file or TIMEZONE_FILE).read_text().strip()
+            key = timezone_file.read_text().strip() if timezone_file else ""
         except OSError:
-            key = _zone_holding(localtime) or ""
+            key = ""
+        key = key or _zone_holding(localtime) or ""
     try:
         return canonical(key) if key else None
     except CronError:
