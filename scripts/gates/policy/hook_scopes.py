@@ -28,6 +28,11 @@ different directory. One bug that slipped past - a module shadowed by a
 same-named endpoint function - was caught by ruff within seconds of it
 finally being pointed at the code.
 
+A third, of the same kind: the q suite hooks (q-tests, q-coverage) must
+start for every data file a q file reads by path, since their selector walks
+one from its reader. Scoped to `.q` alone, a push changing only a CSV ran no
+q suite at all (#3316).
+
 Run standalone to audit, or as a pre-commit hook to enforce:
 
     python3 scripts/gates/check.py hook-scopes
@@ -73,6 +78,18 @@ TYPE_HOOKS = ("ty",)
 #: block unrun on a docs edit, a wider one starts the q lane on a docs edit
 #: that cannot change what runs.
 DOC_HOOKS = ("q-docs", "q-docs-peachq")
+
+#: Hook ids that run the q suites, selected by scripts/dev/q_test_impact.py.
+#: It walks a data file from the q file naming it by a path literal, so each
+#: scope must take every such file: one outside it never started the hook,
+#: and a push changing only that file passed with no suite run (#3316).
+Q_SUITE_HOOKS = ("q-tests", "q-coverage")
+
+#: The data files that rule holds the scopes to: what q reads by path. Not
+#: every file q_readers reports - a suite naming `scripts/` or `src/` as a
+#: directory would hold the q hooks to every Python file and document too,
+#: which the python-tests and docs hooks own.
+Q_DATA_SUFFIXES = (".csv", ".tsv", ".json", ".txt")
 
 #: Path prefixes exempt from needing lint coverage, each with its reason.
 #: Vendored trees only: this repository's standing rule is never to edit a
@@ -132,6 +149,44 @@ def doc_scope_drift(
             problems.append(f"{hook_id}: {doc} has a q-example block its scope does not take")
         for doc in sorted(taken - marked):
             problems.append(f"{hook_id}: its scope takes {doc}, which has no q-example block")
+    return problems
+
+
+def _q_test_impact():
+    import importlib.util
+
+    path = REPO / "scripts" / "dev" / "q_test_impact.py"
+    name = "q_test_impact"
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def q_data_files(root: Path, files: list[str]) -> set[str]:
+    """The tracked data files (Q_DATA_SUFFIXES, outside vendored lib/) some q
+    file under `root` names by a path literal."""
+    data = [f for f in files if f.endswith(Q_DATA_SUFFIXES) and not f.startswith("lib/")]
+    if not data:
+        return set()
+    return {f for f, readers in _q_test_impact().q_readers(data, root).items() if readers}
+
+
+def q_scope_drift(hooks: list[tuple[str, str, str | None]], data: set[str]) -> list[str]:
+    """Each data file q reads that a Q_SUITE_HOOKS scope does not take, one
+    line per (hook, file). A hook is judged only when the config has it."""
+    problems: list[str] = []
+    for hook_id, pattern, exclude in hooks:
+        if hook_id not in Q_SUITE_HOOKS:
+            continue
+        files, excl = re.compile(pattern), re.compile(exclude) if exclude else None
+        for path in sorted(data):
+            if not files.search(path) or (excl and excl.search(path)):
+                problems.append(f"{hook_id}: q reads {path}, which its scope does not take")
     return problems
 
 
@@ -386,6 +441,12 @@ def run(root: Path, kdbx_only: bool = False) -> int:
         for problem in drift:
             print(f"  DOC SCOPE  {problem}", file=sys.stderr)
 
+    q_drift: list[str] = []
+    if any(hook_id in Q_SUITE_HOOKS for hook_id, _, _ in hooks):
+        q_drift = q_scope_drift(hooks, q_data_files(root, files))
+        for problem in q_drift:
+            print(f"  Q SCOPE  {problem}", file=sys.stderr)
+
     if dead:
         print(file=sys.stderr)
         print(
@@ -407,6 +468,16 @@ def run(root: Path, kdbx_only: bool = False) -> int:
             f"The scopes of {DOC_HOOKS} must name exactly the documents with a "
             "`<!-- q-example: ... -->` block (scripts/dev/doc_examples.py). Edit the "
             "`docs/(...)\\.md$` alternation in .pre-commit-config.yaml to match.",
+            file=sys.stderr,
+        )
+        return 1
+
+    if q_drift:
+        print(file=sys.stderr)
+        print(
+            f"The scopes of {Q_SUITE_HOOKS} must take every data file a q file names: "
+            "scripts/dev/q_test_impact.py selects suites for it, and a hook its scope "
+            "skips never asks. Widen the `files:` of each in .pre-commit-config.yaml.",
             file=sys.stderr,
         )
         return 1

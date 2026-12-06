@@ -275,11 +275,12 @@ def pytest_collection_modifyitems(config, items):
 
 
 def _keep_selected(config, items) -> None:
-    """--select-tests FILE: keep only the tests FILE names."""
+    """--select-tests FILE: keep only the tests FILE names, one id per line.
+    Lines, not words: a parametrized id may hold spaces (#3316)."""
     path = config.getoption("--select-tests")
     if not path:
         return
-    wanted = set(Path(path).read_text().split())
+    wanted = {line.strip() for line in Path(path).read_text().splitlines() if line.strip()}
     test_id = _dev_module("python_test_reach").test_id
     keep = [i for i in items if test_id(i.nodeid, i.keywords) in wanted]
     dropped = [i for i in items if test_id(i.nodeid, i.keywords) not in wanted]

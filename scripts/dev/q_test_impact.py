@@ -138,6 +138,13 @@ CORE_DIR = "src/etl/core/"
 #: An entry point's last name segment: how a declaration registers. add_vendored
 #: is how a worker declares the vendored code a release must carry for it (#3064).
 ENTRY_POINT = re.compile(r"^(define|register\w*|declare\w*|watch|add_vendored)$")
+#: Registries outside CORE_DIR, {entry point: the shell defining it}: a module
+#: registers by a top-level call, and a suite drives it by the symbol it
+#: registered, which is no name the graph reads. The lob features register
+#: into .qf.mkt.lob_register and their suites reach them through
+#: `.qf.mkt.lob_measure[`depth_size;...]`, so without this a change to
+#: lob_features_depth.q never selected test_lob_features_depth.q (#3316).
+OTHER_REGISTRIES = {".qf.mkt.lob_register": "src/market_data/lob.q"}
 
 
 def declaration_dirs(root: Path) -> tuple[str, ...]:
@@ -606,7 +613,8 @@ def entry_points(tree: Tree) -> dict[str, str]:
     A function under src/etl/core/ whose last name segment is define,
     register*, declare* or watch - and every function there that calls one,
     since a wrapper (`.qetl.job.stream.at_bars` calling
-    `.qetl.job.stream.bars.define`) registers just the same.
+    `.qetl.job.stream.bars.define`) registers just the same - and each of
+    OTHER_REGISTRIES.
     """
     bodies: dict[str, tuple[str, str]] = {}
     for f in sorted(tree.texts):
@@ -615,6 +623,7 @@ def entry_points(tree: Tree) -> dict[str, str]:
                 if name.startswith("."):
                     bodies[name] = (f, text)
     out = {n: f for n, (f, _) in bodies.items() if ENTRY_POINT.match(n.rsplit(".", 1)[-1])}
+    out.update({n: f for n, f in OTHER_REGISTRIES.items() if f in tree.texts})
     grew = True
     while grew:
         grew = False
@@ -634,14 +643,18 @@ def _link_registries(tree: Tree) -> None:
     """Find each shell's declarations, and the suites that name what they register.
 
     A declaration is a file outside tests/ calling an entry point. What it
-    registers - the symbol its call starts with, `.qetl.transform.define[`fx_markout;...]`
+    registers - the symbol its call starts with, `.qetl.transform.define[`fx_markout;...]`,
+    or the `name of the spec it is given,
+    `.qf.mkt.lob_register`name`kind!(`depth_size;`state)`
     - is how a suite drives it through the shell (`.qetl.transform.apply[`fx_markout;...]`),
     and that symbol is no name the graph reads, so a suite naming it is linked
     to the declaration here.
     """
     tree.registries = entry_points(tree)
     for name, shell in tree.registries.items():
-        call = re.compile(re.escape(name) + r"(?![\w.])\s*\[\s*`([A-Za-z_]\w*)")
+        call = re.compile(
+            re.escape(name) + r"(?![\w.])\s*(?:\[\s*|`name(?:`\w+)*\s*!\s*\(\s*)`([A-Za-z_]\w*)"
+        )
         for f in sorted(set(tree.nodes.values())):
             if f == shell or f.startswith("tests/") or f not in tree.texts:
                 continue
