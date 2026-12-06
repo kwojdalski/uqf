@@ -9,11 +9,6 @@ workflow.execute; `--dry-run` stops after the plan and changes nothing.
 (attachment_show.py) is one attachment; the inventory is `uqs job attachment
 list` (stack/attach_inventory.py).
 
-`add` and `remove` were `uqs job attach` and `uqs job detach`, verbs whose
-noun was spelled three other ways (`list attachments`, `--attachment`, `job
-contract`); attachment is the noun now (#1737), and the old spellings stay for
-one release, hidden, each logging the new one.
-
 Every string printed here passes through `redact` first: the plan, the stage
 results, the errors and the debug detail, in tables and in `--json`.
 """
@@ -55,9 +50,6 @@ from uqs.guardrails import spelled
 from uqs.paths import UqsError, UqsUsageError
 
 NameArg = AttachmentArg
-#: Extra words are taken, not rejected by the parser, so the old `uqs job attach
-#: <stage> NAME` is refused with the command that replaced it.
-EXTRA_WORDS = {"allow_extra_args": True}
 JsonOpt = json_opt('{"plan", "stages", "verdict", ...}', "Executing needs --yes: it cannot ask")
 DryRunOpt = Annotated[
     bool, typer.Option("--dry-run", "-n", help="Run every check and show the plan; change nothing")
@@ -88,13 +80,7 @@ def waivers(override: list[str] | None, reason: str) -> list[str]:
     return list(safety.given("job attachment add", specs or None, reason or None))
 
 
-def _refuse_extra(out: Output, command: str, extra: list[str]) -> None:
-    """Refuse words after NAME: the command takes one attachment name."""
-    if extra:
-        out.fail(f"unexpected argument(s) {extra}: `uqs {command}` takes one attachment name")
-
-
-@attachment_app.command("add", context_settings=EXTRA_WORDS, cls=safety.ChangesState)
+@attachment_app.command("add", cls=safety.ChangesState)
 def attach(
     ctx: typer.Context,
     name: NameArg,
@@ -153,7 +139,6 @@ def attach(
     debug = _debug_requested(ctx)
     out = Output(as_json, debug)
     out.doc = {"attachment": name, "dry_run": dry_run}
-    _refuse_extra(out, "job attachment add", ctx.args)
     refused = attach_launch.refusal(
         start=start, follow=follow, level=level, stop_on_exit=stop_on_exit, trace=trace,
         as_json=as_json, dry_run=dry_run,
@@ -300,7 +285,7 @@ def _execute(
     out.detail(f"total {time.monotonic() - began:.3f}s")
     if outcome.ok:
         last = outcome.stages[-1]
-        out.text(f"[green]attached[/]: {name} is verified; {last.detail}")
+        out.text(f"[green]attached[/]: {escape(name)} is verified; {escape(last.detail)}")
         if not follow:
             nxt = attach_next.commands(resolved.att, attach_next.rdb_of(planned.observation))
             if not start:
@@ -310,7 +295,7 @@ def _execute(
                 out.text(escape(line))
         out.finish(ok=True, recovery=[])
     for line in outcome.recovery:
-        out.text(f"[yellow]->[/] {line}")
+        out.text(f"[yellow]->[/] {escape(line)}")
     failed = next(s for s in outcome.stages if s.status == "failed")
     message = redact(f"attach {name}: {failed.name} failed - {failed.detail}", out.secrets)
     shared.log.error("{}", message)
@@ -320,7 +305,7 @@ def _execute(
 # ---------------------------------------------------- uqs job attachment remove
 
 
-@attachment_app.command("remove", context_settings=EXTRA_WORDS, cls=safety.ChangesState)
+@attachment_app.command("remove", cls=safety.ChangesState)
 def detach(
     ctx: typer.Context,
     name: NameArg,
@@ -351,7 +336,6 @@ def detach(
     """
     out = Output(as_json, _debug_requested(ctx))
     out.doc = {"attachment": name, "dry_run": dry_run}
-    _refuse_extra(out, "job attachment remove", ctx.args)
     began = time.monotonic()
     try:
         att = config.load(name)
@@ -380,15 +364,17 @@ def detach(
     }
     steps_table(out, "Steps", redact(steps, out.secrets))
     for reason in result.evidence.reasons + result.evidence.unknown:
-        out.text(f"[yellow]published:[/] {reason}")
+        out.text(f"[yellow]published:[/] {escape(reason)}")
     for line in result.retained:
-        out.text(f"[cyan]kept:[/] {line}")
+        out.text(f"[cyan]kept:[/] {escape(line)}")
     for line in result.restart_loss:
-        out.text(f"[yellow]restart:[/] {line}")
+        out.text(f"[yellow]restart:[/] {escape(line)}")
     for b in result.blockers:
-        out.text(f"[red]refused[/] {b.component}: {b.reason}\n  -> {b.action}")
+        out.text(
+            f"[red]refused[/] {escape(b.component)}: {escape(b.reason)}\n  -> {escape(b.action)}"
+        )
     out.detail(f"total {time.monotonic() - began:.3f}s")
-    out.text(f"{name}: {result.outcome}")
+    out.text(escape(f"{name}: {result.outcome}"))
     if dry_run:
         out.text(safety.dry_run_note())
     out.finish(ok=result.outcome != "refused")

@@ -299,15 +299,16 @@ def stop(
 
     It is forgotten only once it has exited: one still running after SIGTERM
     and its grace is named, kept, and still refuses a second start - unless
-    `--kill` SIGKILLs it."""
+    `--kill` SIGKILLs it. One that was not running is said so, and exits 0."""
     if dry_run:
         _would(name, f"stop {name}", "stop", as_json)
         return
     try:
-        _feed(name).stop(_paths(), kill=kill)
+        pid = _feed(name).stop(_paths(), kill=kill)
     except UqsError as exc:
         _die(exc)
-    _done(name, "stop", f"{name} connector stopped", as_json, running=False)
+    said = f"{name} connector stopped" if pid else f"{name} connector was not running"
+    _done(name, "stop", said, as_json, running=False, pid=pid)
 
 
 def _takes_start_options(fn: Any) -> Any:

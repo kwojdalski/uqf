@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from rich.markup import escape
 from rich.table import Table
 
 from uqs import timerange
@@ -57,6 +58,7 @@ def sources_check(
         float | None,
         duration(
             "--last",
+            positive=True,
             help="Up to now, a DURATION - the same as --from now-DURATION --to now. With no "
             f"range given at all, the default: {DEFAULT_LAST}",
             show_default=False,
@@ -103,13 +105,13 @@ def sources_check(
         for col in ("Source", "Status", "Stage", "Rows", "ms", "Diagnostic"):
             table.add_column(col, overflow="fold" if col == "Diagnostic" else "ellipsis")
         for r in results:
-            table.add_row(
-                r["source"],
+            table.add_row(  # values escaped: a `[unixODBC]` diagnostic is text, not markup
+                escape(r["source"]),
                 _STATUS.get(r["status"], r["status"]),
                 "" if r["stage"] == "done" else str(r["stage"]),
                 "" if r.get("rows") is None else str(r["rows"]),
                 "" if r.get("elapsed_ms") is None else str(r["elapsed_ms"]),
-                r.get("diagnostic") or "",
+                escape(r.get("diagnostic") or ""),
             )
         console.print(table)
     raise typer.Exit(code=0 if ok else 1)

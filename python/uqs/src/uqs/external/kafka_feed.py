@@ -176,8 +176,8 @@ def start_kafka_feed(
     return pid
 
 
-def stop_kafka_feed(paths: UqsPaths, *, kill: bool = False) -> None:
-    """Stop it, and say so when there was nothing to stop.
+def stop_kafka_feed(paths: UqsPaths, *, kill: bool = False) -> int | None:
+    """Stop it, and say so when there was nothing to stop; the pid stopped, or None.
 
     SIGTERM rather than SIGKILL so the streamer's `finally` reaches
     `consumer.close()`, which commits nothing but does leave the group
@@ -186,6 +186,7 @@ def stop_kafka_feed(paths: UqsPaths, *, kill: bool = False) -> None:
     """
     pid = _process(paths).stop(kill=kill)
     log.info("no kafka feed running" if pid is None else f"stopped the kafka feed (pid {pid})")
+    return pid
 
 
 def kafka_feed_status(paths: UqsPaths) -> dict[str, str]:
