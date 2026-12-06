@@ -128,3 +128,66 @@
     f:.qetl.load.dir_files d;
     system"rm -rf ",d;
     .qunit.assertEquals[f;enlist d,"/a.q";"only the file a person wrote"]};
+
+/ `f` applied to `x` as if inside TorQ process `proc` - .qetl.run.proc_name, the one way the tree asks, answers it - and put
+/ back however `f` ends; what it returned, or the error text it threw.
+.qt.qetl.load.as_torq:{[proc;f;x]
+    keep:.qetl.run.proc_name;
+    .qetl.run.proc_name:{[p;u] p}[proc];
+    r:@[f;x;{"ERR|",x}];
+    .qetl.run.proc_name:keep;
+    r}
+
+/ #3324: an on_worker reaction refuses to register under TorQ, and the plan put it in its publisher's closure, so it
+/ stopped the publisher's process loading. A TorQ process leaves the files .qetl.load.plain_q lists out; plain q keeps them.
+.qt.qetl.load.test_a_torq_process_leaves_out_what_only_plain_q_may_load:{[t]
+    keep:.qetl.load.plain_q;
+    .qetl.load.plain_q:enlist "src/etl/reactions/zz_chain.q";
+    files:("src/etl/workers/demo_deals_backfill.q";"src/etl/reactions/zz_chain.q");
+    torq:.qt.qetl.load.as_torq[`deals_backfill1;.qetl.load.plain_q_only;files];
+    plain:.qetl.load.plain_q_only files;
+    .qetl.load.plain_q:keep;
+    .qunit.assertEquals[torq;enlist "src/etl/workers/demo_deals_backfill.q";"under TorQ the on_worker reaction's file is left out"];
+    .qunit.assertEquals[plain;files;"plain q loads it, and its reaction fires there"]};
+
+/ #3324: a typo got "regenerate the plan", the wrong fix, and named no job it might have meant.
+.qt.qetl.load.test_a_mistyped_name_is_told_the_near_names_not_to_regenerate:{[t]
+    .qunit.assertThrows[.qetl.load.files;`fx_markot;
+        "etl load: no declared process or job named fx_markot - not a job or process the plan knows (`uqs job list` names them) - did you mean fx_markout*";
+        "the near names, and no regenerate hint for a name no file declares"]};
+
+.qt.qetl.load.test_a_name_a_declaration_file_holds_but_the_plan_lacks_is_a_stale_plan:{[t]
+    keep:.qetl.load.jobs;
+    .qetl.load.jobs:(enlist `fx_markout) _ .qetl.load.jobs;
+    r:@[.qetl.load.files;`fx_markout;{x}];
+    .qetl.load.jobs:keep;
+    .qunit.assertEquals[r;
+        "etl load: no declared process or job named fx_markout - a declaration names it, so the load plan is stale: uv run python scripts/generate/derive.py operational-docs";
+        "the regenerate hint is for a name on disk the plan lacks"]};
+
+.qt.qetl.load.test_a_name_on_disk_is_a_whole_symbol:{[t]
+    .qunit.assertEquals[.qetl.load.on_disk each `fx_markout`fx_marko`no_such_job_anywhere;100b;
+        "a declared name is found, and neither a prefix of one nor a name nobody wrote"]};
+
+.qt.qetl.load.test_the_streaming_jobs_are_the_plans_not_what_loaded:{[t]
+    s:.qetl.load.streaming_jobs[];
+    .qunit.assertTrue[all `superbook`fx_markout`vectorize in s;"streaming jobs, loaded here or not"];
+    .qunit.assertFalse[`demo_deals_backfill in s;"and no bounded worker"]};
+
+/ #3324: a selective load that failed in a TorQ backfill or stream process was logged by TorQ's loader and the process
+/ sat idle with no exit code. tests/q/run_torq_load_failure.q stands in for that loader; the process must exit 1.
+.qt.qetl.load.test_a_torq_process_whose_load_fails_exits_1:{[t]
+    / one subshell: KDB-X's system redirects only the last command of a list, so the child's lines escaped it
+    run:{[script;flag]
+        out:system "(env UQF_ROOT=",(first system "pwd")," ",.qt.support.q_interpreter[],
+            " tests/q/run_torq_load_failure.q ",script," ",flag," -q < /dev/null 2>&1; echo EXIT=$?)";
+        (last out;out)};
+    b:run["scripts/processes/torq_backfill.q";"-worker demo_deals_backfil"];
+    .qunit.assertEquals[first b;"EXIT=1";"the backfill exits 1: ",-3!b 1];
+    .qunit.assertTrue[any (b 1) like "*torq_backfill: could not load the uqf tree: etl load: no declared process or job named demo_deals_backfil*";
+        "and says why"];
+    s:run["scripts/processes/torq_stream.q";"-job fx_markot"];
+    .qunit.assertEquals[first s;"EXIT=1";"the stream exits 1: ",-3!s 1];
+    / two patterns: KDB-X refuses a `like` pattern with three wildcards as nyi
+    .qunit.assertTrue[any (s 1) like "*no declared process or job named fx_markot*";"and says why"];
+    .qunit.assertTrue[any (s 1) like "*torq_stream: qtorq.load_uqf*";"in the stream's own words"]};

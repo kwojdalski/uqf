@@ -19,6 +19,7 @@ import tempfile
 from pathlib import Path
 
 from uqs.interpreter import q_interpreter
+from uqs.model import load_plan
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import runs
 from uqs.stack.env import with_interpreter
@@ -31,7 +32,6 @@ _VALUE = re.compile(r"[A-Za-z0-9_.]+")
 _ENDPOINT = re.compile(r"[A-Za-z0-9_.-]+:\d+")
 
 _MARK = "UQS_VERIFY "
-_TREE = ("src/init.q", "src/etl/init.q")
 
 
 def parse_scope(items: list[str]) -> dict[str, str]:
@@ -64,7 +64,12 @@ def _q_scope(scope: dict[str, str]) -> str:
 
 
 def script(
-    dataset: str, scope: dict[str, str], window: TimeRange, behaviours: bool, gateway: str | None
+    dataset: str,
+    scope: dict[str, str],
+    window: TimeRange,
+    behaviours: bool,
+    gateway: str | None,
+    producers: list[str],
 ) -> str:
     """The q the child runs: load the tree, call `.qetl.verify.run`, print the marked report."""
     if not _NAME.fullmatch(dataset):
@@ -81,7 +86,8 @@ def script(
     )
     return "\n".join(
         [
-            *(f"\\l {f}" for f in _TREE),
+            # only what writes the dataset, as their processes load (#3324)
+            *load_plan.selected_tree(producers),
             f"r:@[{{[x] {call}}};::;{{[e] enlist[`error]!enlist e}}];",
             f'-1 "{_MARK}",.j.j r;',
             "exit 0",
@@ -112,7 +118,8 @@ def verify(
     q = q_interpreter(env)
     if q is None:
         raise UqsError("no q interpreter - set $QCMD, or put q on PATH; verification runs in q")
-    text = script(dataset, scope, window, behaviours, gateway)
+    producers = load_plan.load_plan(paths.repo_root).producers(dataset)
+    text = script(dataset, scope, window, behaviours, gateway, producers)
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "verify.q"
         path.write_text(text)

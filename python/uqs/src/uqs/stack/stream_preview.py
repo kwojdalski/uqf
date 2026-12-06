@@ -1,7 +1,7 @@
 """`uqs job preview`: one page of a polling feed, with nothing published (#663).
 
 The preview runs in a short-lived q of its own, as `uqs job runs` reads the run
-ledger: the whole ETL tree loaded, nothing wired, and the job's
+ledger: the job's closure loaded (as its process loads it, #3324), nothing wired, and the job's
 `.qetl.job.stream.preview` called once. In that process the job's publish is
 the unwired stub, so a publish reached by any path throws rather than lands -
 and the running feed, in its own process, is never touched. The cursor is
@@ -18,6 +18,7 @@ from pathlib import Path
 
 from uqs import qjson
 from uqs.interpreter import q_interpreter
+from uqs.model import load_plan
 from uqs.model.jobs import job_rows
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import runs
@@ -30,7 +31,6 @@ _JOB = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 #: Marks the result line, so whatever the tree logs while loading is skipped.
 _MARK = "UQS_PREVIEW "
 
-_TREE = ("src/init.q", "src/etl/init.q")
 
 #: A line .qetl.log writes outside TorQ: time|level|id|message (log.q's emit).
 _LOG_LINE = re.compile(r"^[^|]+\|(TRACE|DEBUG|INFO|WARNING|ERROR)\|([^|]*)\|(.*)$")
@@ -132,7 +132,8 @@ def preview(
         )
     script = "\n".join(
         [
-            *(f"\\l {f}" for f in _TREE),
+            # only the job's closure, as its process loads (#3324)
+            *load_plan.selected_tree([job]),
             *([".qetl.log.trace 1b;", ".qetl.log.debug 1b;"] if trace else []),
             f"r:@[{{[x] {_call(job, sample, window)}}};::;{{[e] enlist[`error]!enlist e}}];",
             qjson.PRECISION,  # the sample's floats as the job would publish them (#2875)

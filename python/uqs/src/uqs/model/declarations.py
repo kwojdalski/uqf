@@ -386,11 +386,22 @@ def read_file(path: Path) -> list[Declaration]:
     return read_file_text(path.read_text(), path)
 
 
+def declaration_paths(directory: Path) -> list[Path]:
+    """The `.q` files under `directory` that q's full load reads, in filename
+    order: `.qetl.load.dir_files`'s rule (src/etl/core/declaration_load.q).
+    A name starting with "." or "#" is skipped - an editor's lock (`.#job.q`,
+    a dangling link) or a hidden copy - which pathlib's `*.q` matches and q
+    never loads: a lock crashed plan generation and a hidden copy made a job
+    "declared by both" (#3324). Every Python reader of the declaration
+    directories lists them through this, so it reads what q loads."""
+    return [p for p in sorted(directory.glob("*.q")) if p.name[0] not in ".#"]
+
+
 def read_declarations(repo_root: Path) -> list[Declaration]:
     """Every job and worker the tree declares, streaming jobs first, each
     directory in filename order - the order src/etl/init.q loads them in."""
     found: list[Declaration] = []
     for directory in (STREAM_DIR, WORKER_DIR):
-        for path in sorted((repo_root / directory).glob("*.q")):
+        for path in declaration_paths(repo_root / directory):
             found.extend(read_file(path))
     return found

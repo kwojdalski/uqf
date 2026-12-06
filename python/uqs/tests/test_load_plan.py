@@ -17,7 +17,7 @@ import pytest
 
 from uqs.deploy import verify
 from uqs.deploy.selection import Selection, smoke_args
-from uqs.interpreter import identify, q_interpreter
+from uqs.interpreter import q_interpreter
 from uqs.model import infra, load_plan
 from uqs.paths import UqsError
 from uqs.stack import qtree
@@ -87,6 +87,69 @@ def test_an_on_worker_reaction_loads_with_what_fills_its_dataset_and_its_worker(
     assert "src/etl/reactions/chain_events.q" in closure
     assert plan.jobs["demo_events_backfill"] in closure
     assert plan.jobs["demo_events_backfill"].startswith("src/etl/workers/")
+
+
+#: A reaction on a dataset a streaming job AND its bounded twin write: fxmarkout1
+#: publishes fx_markout live, hdb_fx_markouts_backfill refills it.
+ON_TWIN = {
+    "src/etl/reactions/zz_markout_summary.q": (
+        ".qpipe.job.zz_markout_summary.handler:{[ds;range_from;range_to] 0}\n"
+        ".qetl.reaction.on[`fx_markout;`zz_markout_summary;.qpipe.job.zz_markout_summary.handler];\n"
+    ),
+}
+
+
+def test_a_reaction_loads_with_the_worker_filling_its_dataset_never_a_live_job():
+    """Only a bounded worker's published window fires a reaction, and
+    registering one needs such a worker loaded. Pulled into the live job that
+    writes the same dataset, it refused there and stopped that job's process
+    loading, while every full-load test passed (#3324)."""
+    plan = load_plan.LoadPlan(load_plan.read_facts(REPO, ON_TWIN))
+    reaction = "src/etl/reactions/zz_markout_summary.q"
+    assert reaction in plan.for_proc("hdb_fx_markouts_backfill1")
+    assert reaction not in plan.for_proc("fxmarkout1")
+
+
+def test_an_on_worker_reaction_is_listed_for_plain_q_only():
+    """`on_worker` refuses inside TorQ, so the plan lists its file in
+    .qetl.load.plain_q, which a TorQ process leaves out of its load (#3324)."""
+    plan = load_plan.LoadPlan(load_plan.read_facts(REPO, ON_WORKER))
+    text = load_plan.render(plan)
+    assert '.qetl.load.plain_q:enlist "src/etl/reactions/chain_events.q"' in text
+    assert ".qetl.load.plain_q:()" in load_plan.render(load_plan.load_plan(REPO))
+
+
+def test_hidden_and_editor_lock_files_are_not_declarations(tmp_path):
+    """q's full load skips a name starting with "." or "#" (.qetl.load.dir_files):
+    an editor lock `.#job.q` is a dangling link and a hidden copy redeclares
+    its job. The plan read both - the lock crashed it, the copy made a job
+    "declared by both" (#3324)."""
+    streaming = tmp_path / "src" / "etl" / "streaming"
+    streaming.mkdir(parents=True)
+    job = streaming / "zz_side.q"
+    job.write_text(SIDECAR["src/etl/streaming/zz_side.q"])
+    (streaming / ".zz_side.q").write_text(job.read_text())
+    (streaming / ".#zz_side.q").symlink_to(tmp_path / "nonexistent")
+    (streaming / "#zz_side.q#").write_text("")
+    assert load_plan.declaration_files(tmp_path) == ["src/etl/streaming/zz_side.q"]
+    assert list(load_plan.load_plan(tmp_path).jobs) == ["zz_side"]
+
+
+def test_a_datasets_producers_are_the_jobs_writing_it(plan):
+    names = plan.producers("fx_markout")
+    assert "fx_markout" in names and "hdb_fx_markouts_backfill" in names
+    assert plan.producers("no_such_dataset") == []
+
+
+def test_a_selected_tree_sets_the_selection_between_the_two_loads():
+    assert load_plan.selected_tree(["vectorize"]) == (
+        "\\l src/init.q",
+        ".qetl.load.only:(),`vectorize;",
+        "\\l src/etl/init.q",
+    )
+    assert load_plan.selected_tree([])[1] == ".qetl.load.only:`symbol$();"
+    with pytest.raises(UqsError, match="not a job or process name"):
+        load_plan.selected_tree(["a;exit 1"])
 
 
 def test_a_reference_in_a_comment_or_example_pulls_nothing_in(plan):
@@ -260,11 +323,15 @@ def test_a_transform_namespace_beside_its_define_is_not_a_second_definition():
     )
 
 
-#: What .qtorq.load_uqf does for a process naming what it runs, then every
-#: transform that load registered run on its own examples - so a transform
-#: whose helpers, registration or normalizer the plan left out fails here.
+#: What .qtorq.load_uqf does for a process naming what it runs, under that
+#: process's TorQ name - a stubbed `.proc`, the one thing of TorQ's a load
+#: reads (.qetl.run.proc_name), so a declaration that refuses inside TorQ
+#: refuses here (#3324) - then every transform that load registered run on its
+#: own examples, so a transform whose helpers, registration or normalizer the
+#: plan left out fails here. No TorQ starts and no port opens.
 SELECTED_LOAD = """\
 .qetl.load.only:enlist `$.z.x 0;
+.proc.procname:`$.z.x 0;
 r:@[{system"l src/init.q"; system"l src/etl/init.q";
     bad:$[count .qetl.transform.defined[];
         select from .qetl.transform.verify_all[] where not passed; ()];
@@ -278,10 +345,13 @@ r:@[{system"l src/init.q"; system"l src/etl/init.q";
 def test_every_process_loads_its_plan_alone_and_its_transforms_run(plan, tmp_path):
     """Every process in the plan, loaded on its own as TorQ loads it (#2177):
     a dependency the plan drops fails only a selected load, never the full
-    load the rest of the suite does, so it reached production silently."""
+    load the rest of the suite does, so it reached production silently. Under
+    its procname, so a file the plan pulls in that refuses under TorQ - a
+    reaction whose worker the process lacks, an `on_worker` reaction - fails
+    here too, where the plain-q full load never sees it (#3324)."""
     q = q_interpreter(os.environ)
-    if q is None or identify(q) != "kdbx":
-        pytest.skip("needs KDB-X - set $QCMD to it")
+    if q is None:
+        pytest.skip("needs q - set $QCMD to it")
     script = tmp_path / "selected_load.q"
     script.write_text(SELECTED_LOAD)
     env = {k: v for k, v in os.environ.items() if not k.startswith("UQF_PEACHQ")}

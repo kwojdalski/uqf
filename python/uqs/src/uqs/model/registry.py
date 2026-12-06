@@ -32,7 +32,7 @@ from dataclasses import replace
 from itertools import pairwise
 from pathlib import Path
 
-from uqs.model.declarations import Declaration, reaction_calls, read_declarations
+from uqs.model.declarations import Declaration, declaration_paths, reaction_calls, read_declarations
 from uqs.model.pipeline import (
     BACKFILL_RUNNER_SCRIPT,
     FROM_DECLARATION,
@@ -93,7 +93,7 @@ def refuse_taken(new: Iterable[Declaration], existing: Iterable[Declaration], ro
     names = {d.name: d.kind.value for d in existing}
     # A reaction is `.qpipe.job.<name>` too, with no declaration of its own
     # kind: a streaming job or worker named like one replaced its handler (MODSCAF-13).
-    for path in sorted((root / REACTION_DIR).glob("*.q")):
+    for path in declaration_paths(root / REACTION_DIR):
         names |= {r.name: "reaction" for r in reaction_calls(path.read_text())}
     vendored = vendored_procnames(root)
     taken = {p: f"the vendored TorQ stack ({VENDORED_PROCESSES})" for p in vendored}

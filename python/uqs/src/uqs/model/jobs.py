@@ -20,6 +20,7 @@ from typing import Any
 from uqs.cells import Shown
 from uqs.model.declarations import (
     declaration_calls,
+    declaration_paths,
     declared_outputs,
     reaction_calls,
     read_file_text,
@@ -59,7 +60,7 @@ def job_rows(repo_root: Path) -> list[dict[str, Any]]:
     worker's table says "source x" and "dataset [partition]")."""
     rows = []
     for directory in (STREAM_DIR, WORKER_DIR):
-        for path in sorted((repo_root / directory).glob("*.q")):
+        for path in declaration_paths(repo_root / directory):
             text = path.read_text()
             rel = path.relative_to(repo_root)
             calls = declaration_calls(text)
@@ -88,7 +89,7 @@ def job_rows(repo_root: Path) -> list[dict[str, Any]]:
                     }
                 )
     producers = bounded_producers(repo_root)
-    for path in sorted((repo_root / REACTION_DIR).glob("*.q")):
+    for path in declaration_paths(repo_root / REACTION_DIR):
         text = path.read_text()
         for r in reaction_calls(text):
             rows.append(

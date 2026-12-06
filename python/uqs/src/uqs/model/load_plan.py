@@ -9,7 +9,11 @@ process from starting - a sidecar against a managed TorQ schema without
 So a process may name what it runs, and loads only that: its declarations,
 plus everything they reach - the sources and transforms they use, the peer
 jobs whose helpers they call (superbook calls market_data's), the reactions
-that run where they write - closed transitively. With no selection the whole
+on what their BOUNDED WORKERS fill (only a worker's published window fires
+one, and registering one needs that worker loaded; a streaming job writing the
+same dataset pulls in none, #3324) - closed transitively. A reaction file
+holding an `on_worker` reaction is listed in `.qetl.load.plain_q` too: it
+runs in plain q only, so a TorQ process leaves it out of its load. With no selection the whole
 tree still loads, which is what tests and the docs tooling want.
 
 READ AS TEXT, like the registry (model/declarations.py): resolving what a
@@ -64,11 +68,13 @@ from pathlib import Path
 
 from uqs.model.declarations import (
     declaration_calls,
+    declaration_paths,
     declared_outputs,
     reaction_calls,
     read_file_text,
     symbols,
 )
+from uqs.model.kinds import BOUNDED_DEFINE
 from uqs.model.q_source import strip_q_comments
 from uqs.paths import UqsError
 
@@ -133,13 +139,22 @@ class FileFacts:
     registers: frozenset[str] = frozenset()
     #: the workers it names under `upstream`, whose coverage a run reads (#3314)
     upstream: frozenset[str] = frozenset()
+    #: the datasets its BOUNDED WORKERS write: only a worker's published window
+    #: fires a reaction (.qetl.job.bounded.do_window), so only these pull a
+    #: reaction in - and registering one needs such a worker loaded (#3324)
+    fills: frozenset[str] = frozenset()
+    #: what its `on_writing` reactions declare they write
+    reaction_writes: frozenset[str] = frozenset()
+    #: it registers an `on_worker` reaction, which runs only in plain q: a TorQ
+    #: process leaves the file out of its load (.qetl.load.plain_q, #3324)
+    plain_q: bool = False
 
 
 def declaration_files(root: Path) -> list[str]:
     """Every declaration file, relative to `root`, in init.q's load order."""
     found = []
     for d in DIRS:
-        found += [p.relative_to(root).as_posix() for p in sorted((root / ETL / d).glob("*.q"))]
+        found += [p.relative_to(root).as_posix() for p in declaration_paths(root / ETL / d)]
     return found
 
 
@@ -164,12 +179,14 @@ def facts(rel: str, text: str) -> FileFacts:
     refers = {f"{_ns(k)}:{n}" for k, n in _QPIPE_REF.findall(code)}
     refers |= {f"transform:{n}" for n in _TRANSFORM_USE.findall(code)}
     refers |= {f"job:{n}" for n in _JOB_USE.findall(code)}
-    jobs, writes = [], set()
-    for _fn, name, fields in declaration_calls(text):
+    jobs, writes, fills = [], set(), set()
+    for fn, name, fields in declaration_calls(text):
         defines.add(f"job:{name}")
         for key, kind in (("source", "source"), ("transform", "transform")):
             refers |= {f"{kind}:{s}" for s in symbols(fields.get(key, ""))}
         writes |= set(declared_outputs(fields, name))
+        if fn.lstrip(".") == BOUNDED_DEFINE:
+            fills |= set(declared_outputs(fields, name))
     for d in read_file_text(text, Path(rel)):
         jobs.append((d.name, d.procname))
     reactions = reaction_calls(text)
@@ -190,6 +207,9 @@ def facts(rel: str, text: str) -> FileFacts:
         topics,
         frozenset(registers),
         frozenset(upstream - defines),
+        frozenset(fills),
+        frozenset(o for r in reactions for o in r.outputs),
+        any(r.worker for r in reactions),
     )
 
 
@@ -278,8 +298,12 @@ class LoadPlan:
         found = {self._definer[k] for k in f.refers if k in self._definer}
         if upstream:
             found |= {self._definer[k] for k in f.upstream if k in self._definer}
-        # A reaction runs inside whichever process writes what it watches.
-        found |= {r.path for r in self.files if r.watches & f.writes}
+        # A reaction runs inside the process of the bounded worker that fills
+        # what it watches - never a streaming job's, which fires none and lacks
+        # the worker its registration requires (.qetl.reaction.require_fillable):
+        # pulled into a live job writing a twin's dataset, it stopped that job
+        # loading (#3324).
+        found |= {r.path for r in self.files if r.watches & f.fills}
         return found - {f.path}
 
     def closure(self, paths: Iterable[str], upstream: bool = True) -> list[str]:
@@ -307,6 +331,20 @@ class LoadPlan:
     def for_proc(self, procname: str) -> list[str]:
         return self.closure(self.jobs[j] for j in self.procs[procname])
 
+    def producers(self, dataset: str) -> list[str]:
+        """The jobs that write `dataset` - each file writing it, every job that
+        file declares - and, for a reaction declaring it writes `dataset`, the
+        bounded workers filling what that reaction watches, whose closure loads
+        it. What a tool reading one dataset selects (#3324): over-including is
+        safe, and a dataset nothing writes selects no job at all."""
+        names: set[str] = set()
+        for f in self.files:
+            if dataset in f.writes:
+                names |= {n for n, _ in f.jobs}
+            if dataset in f.reaction_writes:
+                names |= {n for g in self.files if g.fills & f.watches for n, _ in g.jobs}
+        return sorted(names)
+
     def select(self, names: Iterable[str]) -> list[str]:
         """The files a process naming `names` (procnames or job names) loads;
         none for no names - the infrastructure-only selection."""
@@ -329,6 +367,26 @@ class LoadPlan:
 
 def load_plan(root: Path, extra: Mapping[str, str] | None = None) -> LoadPlan:
     return LoadPlan(read_facts(root, extra))
+
+
+_NAME = re.compile(r"[A-Za-z_]\w*")
+
+
+def selected_tree(names: Iterable[str]) -> tuple[str, ...]:
+    """The q lines that load the tree selectively, as a process does: src/init.q,
+    `.qetl.load.only` set to `names` (jobs or processes; none is the
+    infrastructure-only selection), then src/etl/init.q. A tool's child q
+    loading the whole tree died on any job whose table the site's schema lacks,
+    whatever it was asked about (#3324); it loads what it asks about instead.
+
+    @raise UqsError for a name q would read as something other than a symbol
+    """
+    names = list(names)
+    bad = [n for n in names if not _NAME.fullmatch(n)]
+    if bad:
+        raise UqsError(f"{bad[0]!r} is not a job or process name")
+    only = "(),`" + "`".join(names) if names else "`symbol$()"
+    return ("\\l src/init.q", f".qetl.load.only:{only};", "\\l src/etl/init.q")
 
 
 def _q_strings(paths: list[str]) -> str:
@@ -364,6 +422,8 @@ def render(plan: LoadPlan) -> str:
     lines.append(".qetl.load.sources:(`symbol$())!()")
     for name in sorted(plan.sources):
         lines.append(f".qetl.load.sources[`{name}]:{_q_strings(plan.for_source(name))}")
+    plain = [f.path for f in plan.files if f.plain_q]
+    lines.append(f".qetl.load.plain_q:{_q_strings(plain)}")
     lines.append(".qetl.load.topics:(`symbol$())!`symbol$()")
     for topic in sorted(plan.topics):
         lines.append(f'.qetl.load.topics[`$"{topic}"]:`{plan.topics[topic]}')
