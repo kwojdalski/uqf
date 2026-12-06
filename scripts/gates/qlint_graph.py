@@ -54,14 +54,20 @@ class GraphUnavailable(RuntimeError):
 
 
 def binary() -> str:
-    """The qlinter to ask: `$QLINTER`, else the one on PATH."""
+    """The qlinter to ask: `$QLINTER` - a path, or a command on PATH - else the
+    one on PATH. q_traps.py asks this too, so the two never resolve it apart
+    (GATES-20): it took a bare `$QLINTER` for a missing linter."""
     explicit = os.environ.get(ENV)
     if explicit:
-        if not Path(explicit).is_file():
+        if Path(explicit).is_file():
+            return explicit
+        found = shutil.which(explicit)
+        if not found:
             raise GraphUnavailable(
-                f"${ENV} names {explicit}, which is not a file. Needed: {NEEDED}"
+                f"${ENV} names {explicit}, which is neither a file nor a command on PATH. "
+                f"Needed: {NEEDED}"
             )
-        return explicit
+        return found
     found = shutil.which("qlinter")
     if not found:
         raise GraphUnavailable(f"no qlinter: ${ENV} is unset and none is on PATH. Needed: {NEEDED}")
@@ -81,6 +87,16 @@ def available(qlinter: str | None = None) -> bool:
     except OSError:
         return False
     return result.returncode == 0 and "--direction" in result.stdout
+
+
+def pinned_version(root: Path | None = None) -> str:
+    """The release `root/.qlinter-version` pins, e.g. `v0.14.15` - this
+    checkout's pin when that tree has none (a test's crafted tree, a
+    `--root` that is not a checkout)."""
+    pin = (root or REPO) / VERSION_FILE
+    if not pin.is_file():
+        pin = REPO / VERSION_FILE
+    return pin.read_text(encoding="utf-8").strip()
 
 
 def installed_version(qlinter: str) -> str:
@@ -103,10 +119,7 @@ def require(qlinter: str | None = None, *, root: Path | None = None) -> str:
     if not available(qlinter):
         raise GraphUnavailable(f"{qlinter} has no `qlinter analyze graph`. Needed: {NEEDED}")
     if root is not None:
-        pin = root / VERSION_FILE
-        if not pin.is_file():
-            pin = REPO / VERSION_FILE
-        pinned = pin.read_text(encoding="utf-8").strip()
+        pinned = pinned_version(root)
         installed = installed_version(qlinter)
         if installed != pinned:
             raise GraphUnavailable(

@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from uqf_frontend import access, queries
+from uqf_frontend import access, activity, queries
 from uqf_frontend.app import create_app
 from uqf_frontend.config import Settings
 from uqf_frontend.fleet import FakeFleet
@@ -195,6 +195,27 @@ def test_a_removal_is_audited_with_its_before(tmp_path):
     assert row["detail"]["changes"] == [
         {"field": "membership", "before": "g, bob, viewers", "after": None}
     ]
+
+
+def test_one_long_line_is_shortened_not_the_whole_diff_dropped(tmp_path):
+    """A legal membership past 200 characters failed the whole `changes`
+    key, so the audit row recorded none of the diff (FRONTPY-14). Only that
+    line is cut, with `...`; every other line is kept as it was."""
+    c = _client(_settings(tmp_path))
+    body = _current(c)["access"]
+    long_group = "org/" + "a" * 120
+    body["memberships"] = [
+        *body["memberships"],
+        {"member": "carol", "group": "viewers"},
+        {"member": "team:" + "b" * 100, "group": long_group},
+    ]
+    assert _put_access(c, body).status_code == 200
+    (row,) = [r for r in _audit(tmp_path / "activity.sqlite3") if r["action"] == "settings.access"]
+    changes = row["detail"]["changes"]
+    assert {"field": "membership", "before": None, "after": "g, carol, viewers"} in changes
+    (cut,) = [ch for ch in changes if "team:" in (ch["after"] or "")]
+    assert len(cut["after"]) == activity.MAX_CHANGE_SIDE and cut["after"].endswith("...")
+    assert row["detail"]["change_count"] == 2
 
 
 @pytest.mark.parametrize(

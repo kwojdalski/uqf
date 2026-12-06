@@ -211,6 +211,20 @@
     .qt.qpipe.job.kafka_flow.push_later[2#0j;0 1j];
     .qunit.assertEquals[count .qt.qpipe.job.kafka_flow.published;n;"a redelivery of the restarted run is dropped"]};
 
+/ #3262: the restart is detected for the partition, its mark reset - and the old tail redelivered in the same batch was decoded again.
+.qt.qpipe.job.kafka_flow.test_a_restart_batch_with_the_redelivered_old_tail_decodes_only_the_new_records:{[t]
+    .qt.qpipe.job.kafka_flow.drive_ready[];
+    first6:.qt.qpipe.job.kafka_flow.batch[6#0j;til 6];
+    .qpipe.job.kafka_flow.on_batch[`kafka_message;first6];
+    / a rebalance re-reads 2 3, wholly below the mark 5, and the restarted 0 1 2 follow
+    raw:.qt.qpipe.job.kafka_flow.batch_on[.qt.qpipe.job.kafka_flow.topic;5#0j;2 3 0 1 2j;.qt.qpipe.job.kafka_flow.payload each 2 3 6 7 8j];
+    bt:(first6[`broker_time] 2 3),(first6[`broker_time] 5)+0D01:00:00*1 2 3;
+    raw:update broker_time:bt from raw;
+    .qpipe.job.kafka_flow.on_batch[`kafka_message;raw];
+    r:.qt.qpipe.job.kafka_flow.all_rows[];
+    .qunit.assertEquals[r`trade_id;100 101 102 103 104 105 106 107 108j;"the old tail 2 3 is not decoded twice; the restarted 0 1 2 are"];
+    .qunit.assertEquals[.qt.qpipe.job.kafka_flow.mark[.qt.qpipe.job.kafka_flow.topic;0j];2j;"the mark is the restarted run's top"]};
+
 .qt.qpipe.job.kafka_flow.test_a_batch_straddling_the_mark_publishes_only_the_new_part:{[t]
     .qt.qpipe.job.kafka_flow.drive_ready[];
     .qt.qpipe.job.kafka_flow.push[0 0 0j;0 1 2j];

@@ -246,3 +246,60 @@ def test_run_fails_on_a_dead_scope_naming_it(run):
 def test_run_fails_on_an_invalid_pattern(run):
     code, out = run(_config("^lib/") + "      - id: broken\n        files: '(['\n")
     assert code == 1 and "INVALID REGEX" in out and "- broken: ([" in out
+
+
+def test_the_global_files_filter_scopes_a_hook_with_no_files_of_its_own(run):
+    """A gate hook without `files:` took every file, ignoring the global filter
+    that narrows it (GATES-15)."""
+    config = "files: '^scripts/'\n" + _config("^lib/").replace(
+        "      - id: ruff\n        files: '\\.py$'\n        exclude: '^lib/'\n",
+        "      - id: ruff\n",
+    )
+    code, out = run(config)
+    assert code == 1 and "UNGATED (lint)  python/uqs" in out, out
+
+
+@pytest.mark.parametrize(
+    "narrowing",
+    ["types: [markdown]", "types_or: [yaml, json]", "exclude_types: [python]", "types: [cython]"],
+)
+def test_a_hook_narrowed_to_another_type_is_no_gate_for_python(run, narrowing):
+    """`types:` was never read, so a hook narrowed to another type still counted
+    as the lint gate; a tag the rule cannot read counts for nothing (GATES-15)."""
+    config = (
+        _config("^lib/")
+        .replace(
+            "      - id: ruff\n        files: '\\.py$'\n        exclude: '^lib/'\n",
+            f"      - id: ruff\n        {narrowing}\n",
+        )
+        .replace(
+            "      - id: ruff-format\n        files: '\\.py$'\n        exclude: '^lib/'\n",
+            "",
+        )
+    )
+    code, out = run(config)
+    assert code == 1 and "UNGATED (lint)" in out, out
+
+
+def test_a_hook_typed_python_with_a_global_filter_still_gates_what_both_take(run):
+    config = "files: '^(python|scripts)/'\n" + _config("^lib/").replace(
+        "      - id: ruff\n        files: '\\.py$'\n        exclude: '^lib/'\n",
+        "      - id: ruff\n        types_or: [python, pyi]\n",
+    )
+    code, out = run(config)
+    assert code == 0, out
+
+
+@pytest.mark.parametrize(
+    ("hook", "path"),
+    [
+        ("variant-gather", "src/foundation/stats.q"),
+        ("module-deps", ".qlinter-version"),
+        ("core-cycles", ".qlinter-version"),
+    ],
+)
+def test_a_rule_s_hook_runs_on_what_the_rule_reads(hook, path):
+    """variant-gather reads all of src/ but ran on src/etl/ only; the graph rules
+    read the pinned qlinter's graph but did not run when the pin moved (GATES-18)."""
+    scopes = {h: f for h, f, _ in chs.scoped_hooks((REPO / chs.CONFIG).read_text())}
+    assert re.search(scopes[hook], path), (hook, scopes[hook])

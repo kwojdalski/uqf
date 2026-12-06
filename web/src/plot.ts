@@ -75,9 +75,11 @@ export function xValue(value: unknown, type: string): number | string | null {
  *  (#2220): the server's own cap, or the row limit asked for. */
 export function truncation(result: QueryResult): string {
   if (!result.truncated) return "";
-  return result.cut_by === "max_rows"
-    ? `Truncated: the server row cap was reached at ${result.row_count.toLocaleString()} rows`
-    : `Truncated: the first ${result.row_count.toLocaleString()} rows; more exist`;
+  if (result.cut_by === "max_rows")
+    return `Truncated: the server row cap was reached at ${result.row_count.toLocaleString()} rows`;
+  if (result.cut_by === "policy")
+    return `Truncated: the query policy's row limit was reached at ${result.row_count.toLocaleString()} rows`;
+  return `Truncated: the first ${result.row_count.toLocaleString()} rows; more exist`;
 }
 
 /** The figure for `x` against each of `ys`.

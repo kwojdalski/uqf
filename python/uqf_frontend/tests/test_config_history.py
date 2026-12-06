@@ -407,3 +407,64 @@ def test_no_file_bytes_reach_the_activity_store_or_any_export(served, tmp_path):
         assert needle not in dump, needle
         for text in exports:
             assert needle not in text, needle
+
+
+def test_every_push_history_call_waits_less_than_the_browser(served, tmp_path):
+    """A fixed 120 s let a history read or a restore outlast the browser's
+    45 s: the view said "unavailable" while it was still running, inviting a
+    second click (FRONTPY-11). Each call's ssh budget is inside the
+    browser's own wait."""
+    waits: list[int] = []
+
+    def timed(argv, **kwargs):
+        waits.append(kwargs["timeout"])
+        return Loopback()(argv, **kwargs)
+
+    c = _client(timed, tmp_path)
+    push = _open(c)
+    _upload(c, push, "shared/config/x", b"x")
+    del waits[1:]  # the upload's own budget is longer, and so is the browser's for it
+    c.post(f"/services/box/config/pushes/{push}/close", json={"reported": []})
+    c.get("/services/box/config/pushes")
+    c.get(f"/services/box/config/pushes/{push}")
+    c.get(f"/services/box/config/pushes/{push}/diff")
+    c.get(f"/services/box/config/pushes/{push}/restore")
+    budget = c.get("/health").json()["request_timeout_seconds"]
+    assert len(waits) == 6
+    assert max(waits) < budget, (waits, budget)
+
+
+@pytest.mark.parametrize("step", ["open", "close"])
+def test_a_lost_push_open_or_close_answer_is_uncertain_not_a_retryable_read(served, tmp_path, step):
+    """Opening prunes old pushes and closing writes the manifest, yet a lost
+    answer was a transient RemoteTimedOut the browser could retry
+    (FRONT3-11). It is PushOutcomeUncertain, never transient."""
+
+    def lost(argv, done):
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    c = _client(Loopback(), tmp_path)
+    if step == "open":
+        _use(c, Loopback(after=lost))
+        body = {"config_dir": "shared/config", "file_count": 1, "total_bytes": 1,
+                "confirmed": True}  # fmt: skip
+        resp = c.post("/services/box/config/pushes", json=body)
+    else:
+        push = _open(c)
+        _use(c, Loopback(after=lost))
+        resp = c.post(f"/services/box/config/pushes/{push}/close", json={"reported": []})
+    assert resp.status_code == 504, resp.text
+    assert resp.json()["error"] == "PushOutcomeUncertain"
+    assert resp.json()["transient"] is False
+
+
+def test_a_push_to_a_directory_outside_the_name_charset_is_audited_with_it(served, tmp_path):
+    """config_dir was held to the name charset, so a push to a directory with
+    `=` or `(` in it was audited with no config_dir at all (FRONT3-3)."""
+    c = _client(Loopback(), tmp_path)
+    body = {"config_dir": "shared/config/a=b (1)", "file_count": 1, "total_bytes": 1,
+            "confirmed": True}  # fmt: skip
+    resp = c.post("/services/box/config/pushes", json=body)
+    assert resp.status_code == 200, resp.text
+    (row,) = _by_action(c)["config.push.open"]
+    assert row["detail"]["config_dir"] == "shared/config/a=b (1)"

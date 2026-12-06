@@ -203,3 +203,18 @@ def test_the_tree_renders_on_the_q_at_hand(tmp_path):
     forwards = (tmp_path / "src" / "pricing" / "forwards.md").read_text()
     assert "{#qf.px.fwd_simple}" in forwards
     assert "**Examples**" in (tmp_path / "src" / "pricing" / "options.md").read_text()
+
+
+def test_a_users_index_html_and_empty_directories_in_out_are_kept(tmp_path):
+    """`--out DIR` still deleted an index.html, an index_files/ and empty directories
+    there, because the page about to be written counted as the render's source (GATES-6)."""
+    pages = q_api_docs.render(q_api_docs.modules_from(TWO_CROSSES, SOURCES))
+    (tmp_path / "index.html").write_text("<html>mine</html>")
+    with pytest.raises(GenerationError, match="did not write: index.html"):
+        q_api_docs.sync(pages, tmp_path)
+    assert (tmp_path / "index.html").is_file()
+
+    clean = tmp_path / "clean"
+    (clean / "drafts").mkdir(parents=True)
+    q_api_docs.sync(pages, clean)
+    assert (clean / "drafts").is_dir(), "an empty directory nothing emptied is kept"

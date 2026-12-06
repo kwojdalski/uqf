@@ -311,6 +311,22 @@ def test_a_diff_of_one_path_and_of_a_path_the_push_never_wrote(root):
     assert missing["error"] == "not_found"
 
 
+def test_a_path_spelled_another_way_names_the_file_the_upload_recorded(root):
+    """The diff's `path` and a close's report were compared raw against the
+    path an upload records normalised, so `shared/config//b` was "never
+    written" and a report of it duplicated a recorded file (FRONTPY-4)."""
+    push_id = _open(root)
+    _put(root, push_id, "shared/config/b", b"2\n")
+    for spelled in ("shared/config//b", "./shared/config/b"):
+        one = _ask(root, "history_diff", push_id=push_id, path=spelled)
+        assert [f["path"] for f in one["files"]] == ["shared/config/b"], one
+    closed = _ask(
+        root, "push_close", push_id=push_id,
+        reported=[{"path": "shared/config//b", "outcome": "failed"}],
+    )  # fmt: skip
+    assert closed["manifest"]["reported"] == []
+
+
 def test_a_diff_past_the_answer_cap_is_omitted_not_cut(root, monkeypatch):
     """One diff is 121 characters: the first fits a 150 cap, the second is
     omitted whole rather than cut short."""

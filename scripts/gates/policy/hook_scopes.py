@@ -166,18 +166,60 @@ GATING_STAGES = frozenset(
 )
 
 
-def _hooks(config_text: str) -> list[tuple[str, str | None, str | None, bool]]:
-    """Every hook as (id, files, exclude, gates), in file order.
+#: identify's file-type tags, as the file names that carry them - the tags this
+#: tree's config can use in `types:`, `types_or:` and `exclude_types:`. `file`
+#: and `text` take every file a gate counts. A tag not listed here makes the hook
+#: reach nothing, so a gate the rule cannot read is never counted as one.
+TYPE_PATTERNS: dict[str, str] = {
+    "file": r"",
+    "text": r"",
+    "python": r"\.pyi?$",
+    "pyi": r"\.pyi$",
+    "markdown": r"\.(?:md|markdown|mdx)$",
+    "yaml": r"\.ya?ml$",
+    "json": r"\.json$",
+    "toml": r"\.toml$",
+    "shell": r"\.(?:sh|bash)$",
+    "bash": r"\.(?:sh|bash)$",
+    "sh": r"\.sh$",
+}
+
+
+def _type_filter(hook: dict) -> str | None:
+    """A regex lookahead for a hook's `types:` (all must hold), `types_or:`
+    (one must) and `exclude_types:` (none may); None when it has none."""
+    types = hook.get("types") or []
+    types_or = hook.get("types_or") or []
+    exclude_types = hook.get("exclude_types") or []
+    if not (types or types_or or exclude_types):
+        return None
+    known = TYPE_PATTERNS
+    if any(t not in known for t in (*types, *types_or, *exclude_types)):
+        return "(?!)"
+    parts = [f"(?=.*?{known[t]})" for t in types]
+    if types_or:
+        parts.append("(?=" + "|".join(f".*?{known[t]}" for t in types_or) + ")")
+    parts += [f"(?!.*?{known[t]})" for t in exclude_types if known[t]]
+    parts += ["(?!)" for t in exclude_types if not known[t]]
+    return "^" + "".join(parts)
+
+
+def _hooks(config_text: str) -> list[tuple[str, str | None, str | None, bool, bool]]:
+    """Every hook as (id, files, exclude, gates, scoped), in file order.
 
     Read with a YAML parser (#3187). The regex this replaced kept a trailing
     `# comment` as part of the pattern, read a block scalar's `|` as the
     pattern itself, and never looked at `stages:` - so a hook moved to
     `stages: [manual]` still counted as a gate.
 
-    `files` is None for a hook that has none - it takes every file its types
-    allow. A column-0 `files:`/`exclude:` is pre-commit's global filter,
-    applied to every hook as well as its own (#2539): both files patterns must
-    match, and either exclude drops a file. A hook gates when its `stages:` -
+    `files` is None for a hook that has none and no filter narrows it - it
+    takes every file. A column-0 `files:`/`exclude:` is pre-commit's global
+    filter, applied to every hook as well as its own (#2539): both files
+    patterns must match, and either exclude drops a file - for a hook without
+    a `files:` too, which the global one alone then scopes. A hook's `types:`,
+    `types_or:` and `exclude_types:` narrow it the same way (GATES-15: both
+    were ignored, so a hook narrowed to another type still counted as a
+    gate). `scoped` is whether the hook has a `files:` of its own. A hook gates when its `stages:` -
     or, without one, the top-level `default_stages:` - includes one of
     GATING_STAGES; with neither it runs at every stage.
     """
@@ -188,19 +230,27 @@ def _hooks(config_text: str) -> list[tuple[str, str | None, str | None, bool]]:
     config = yaml.safe_load(config_text) or {}
     top_files, top_exclude = config.get("files"), config.get("exclude")
     default_stages = config.get("default_stages")
-    hooks: list[tuple[str, str | None, str | None, bool]] = []
+    hooks: list[tuple[str, str | None, str | None, bool, bool]] = []
     for repo in config.get("repos") or []:
         for hook in repo.get("hooks") or []:
-            files = hook.get("files")
+            own = hook.get("files")
+            files = own
             if files is not None and top_files:
                 # both must search-match: the global one as a lookahead from the start
                 files = f"^(?=.*?(?:{top_files})).*?(?:{files})"
+            elif top_files:
+                files = str(top_files)
+            type_filter = _type_filter(hook)
+            if type_filter is not None:
+                files = f"{type_filter}.*?(?:{files})" if files is not None else type_filter
             excludes = [x for x in (top_exclude, hook.get("exclude")) if x]
             if len(excludes) > 1:
                 excludes = ["|".join(f"(?:{x})" for x in excludes)]
             stages = hook.get("stages", default_stages)
             gates = stages is None or bool(GATING_STAGES & set(stages))
-            hooks.append((str(hook["id"]), files, next(iter(excludes), None), gates))
+            hooks.append(
+                (str(hook["id"]), files, next(iter(excludes), None), gates, own is not None)
+            )
     return hooks
 
 
@@ -215,14 +265,14 @@ def scoped_hooks(config_text: str) -> list[tuple[str, str, str | None]]:
     an exclude widened to `^(lib|python)/` took nearly all Python out of the
     lint, test and type gates while coverage still read 396/396 (#1335).
     """
-    return [(h, f, x) for h, f, x, _ in _hooks(config_text) if f is not None]
+    return [(h, f, x) for h, f, x, _, scoped in _hooks(config_text) if scoped and f is not None]
 
 
 def gating_hooks(config_text: str) -> list[tuple[str, str, str | None]]:
     """(hook id, files pattern, exclude pattern) of every hook that runs on a
     commit or a push - a hook with no `files:` as the pattern that takes every
     file. The coverage half's input: a manual hook gates nothing."""
-    return [(h, f or "", x) for h, f, x, gates in _hooks(config_text) if gates]
+    return [(h, f or "", x) for h, f, x, gates, _ in _hooks(config_text) if gates]
 
 
 def run(root: Path, kdbx_only: bool = False) -> int:

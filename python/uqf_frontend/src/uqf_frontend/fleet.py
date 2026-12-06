@@ -95,23 +95,34 @@ class KolaFleet:
     def processes(self) -> tuple[str, ...]:
         return tuple(self._by_name)
 
-    def one(self, process: str, program: str, *args: Any) -> ProcessResult:
-        from uqf_frontend.gateway import KolaGateway
+    def _client(self, host: str, port: int) -> Any:
+        """A connection to `host:port` as this server's service login, whose
+        refusal names the variable that sets it - the inspection login's in
+        inspection mode - and the process, not "gateway" (FRONTPY-6)."""
+        from uqf_frontend.gateway import KolaGateway, service_login_variable
 
-        proc = self._by_name.get(process)
-        if proc is None:
-            return ProcessResult(process=process, ok=False, error="not a configured process")
-        per_proc = Settings(
-            host=proc.host,
-            port=proc.port,
-            user=self._settings.service_login[0],
-            passwd=self._settings.service_login[1],
+        at = Settings(
+            host=host,
+            port=port,
             timeout=self._settings.timeout,
             max_rows=self._settings.max_rows,
         )
+        return KolaGateway(
+            at,
+            login=self._settings.service_login,
+            login_variable=service_login_variable(self._settings),
+            noun="process",
+        )
+
+    def one(self, process: str, program: str, *args: Any) -> ProcessResult:
+        proc = self._by_name.get(process)
+        if proc is None:
+            return ProcessResult(process=process, ok=False, error="not a configured process")
         try:
             return ProcessResult(
-                process=process, ok=True, value=KolaGateway(per_proc).call(program, *args)
+                process=process,
+                ok=True,
+                value=self._client(proc.host, proc.port).call(program, *args),
             )
         except Exception as exc:
             # Deliberately broad: any failure reaching one process is reported
@@ -122,19 +133,11 @@ class KolaFleet:
         return concurrently(lambda name: self.one(name, program, *args), self.processes)
 
     def probe(self, host: str, port: int, program: str, *args: Any) -> ProcessResult:
-        from uqf_frontend.gateway import KolaGateway
-
         label = f"{host}:{port}"
-        at = Settings(
-            host=host,
-            port=port,
-            user=self._settings.service_login[0],
-            passwd=self._settings.service_login[1],
-            timeout=self._settings.timeout,
-            max_rows=self._settings.max_rows,
-        )
         try:
-            return ProcessResult(process=label, ok=True, value=KolaGateway(at).call(program, *args))
+            return ProcessResult(
+                process=label, ok=True, value=self._client(host, port).call(program, *args)
+            )
         except Exception as exc:
             return ProcessResult(process=label, ok=False, error=str(exc))
 

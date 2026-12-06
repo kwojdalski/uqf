@@ -88,6 +88,11 @@ MAX_ANSWER = 8 * 1024 * 1024
 #: Seconds one upload may take, connection included: a whole MAX_UPLOAD file
 #: over a slow link. The browser waits longer (web/src/api/).
 UPLOAD_TIMEOUT = 120
+#: Seconds a push-history call may take when nothing is waiting on it but
+#: a terminal - `uqs target config`: a restore copies up to a push's files,
+#: and `history_show` hashes them as they are now. The API's routes pass
+#: their own budget instead, inside the browser's wait (FRONTPY-11).
+HISTORY_TIMEOUT = 120
 #: The fixed program an upload runs with `python -I -c`: read one decimal
 #: line N, then N bytes of the helper's source, run it, and hand it the rest
 #: of stdin - the file. One line, because `sudo -i` turns a newline in the
@@ -98,9 +103,6 @@ BOOTSTRAP = (
     "exec(compile(i.read(n),'remote_helper.py','exec'),g);"
     "sys.exit(g['main'](sys.argv,i))"
 )
-#: Seconds a push-history call may take: a restore copies up to a push's
-#: files, and `history_show` hashes them as they are now.
-HISTORY_TIMEOUT = 120
 #: Where the release's interpreter is, under the deployment root.
 PYTHON = "current/.venv/bin/python"
 #: ssh's own exit status when it, not the remote command, failed.
@@ -208,6 +210,15 @@ class RestoreConflict(FrontendError):
     """A file changed since the push a restore would undo - nothing written."""
 
     status_code = 409
+
+
+class PushOutcomeUncertain(FrontendError):
+    """ssh timed out, dropped, or the answer was lost while a push was opened
+    or closed: opening prunes old pushes and closing writes the manifest, so
+    either may have happened (FRONT3-11). Never transient - read the push
+    history before trying again."""
+
+    status_code = 504
 
 
 class RestoreOutcomeUncertain(FrontendError):
@@ -467,15 +478,27 @@ def open_push(
     via: str,
     max_kept: int,
     retention_days: int,
+    timeout: int,
     runner: Runner = subprocess.run,
 ) -> dict[str, Any]:
-    """Open a push on target `r`: its id, and the pushes retention pruned."""
+    """Open a push on target `r`: its id, and the pushes retention pruned.
+
+    `timeout` is the caller's, inside the browser's own wait (FRONTPY-11).
+    A lost answer is PushOutcomeUncertain, not a retryable read: opening
+    prunes (FRONT3-11)."""
     check_path(config_dir)
     payload = {"op": "push_open", "push_id": new_push_id(), "config_dir": config_dir,
                "file_count": file_count, "total_bytes": total_bytes, "user": user,
                "target": name, "via": via, "max_kept": max_kept,
                "retention_days": retention_days}  # fmt: skip
-    return _run(r, name, payload, runner, refusals=_HISTORY_REFUSALS)
+    return _run(
+        r, name, payload, runner, timeout=timeout, refusals=_HISTORY_REFUSALS,
+        uncertain=(
+            PushOutcomeUncertain,
+            "the push may have been opened, and old pushes pruned - read the push history "
+            "before opening another",
+        ),
+    )  # fmt: skip
 
 
 def close_push(
@@ -483,38 +506,70 @@ def close_push(
     name: str,
     push_id: str,
     reported: list[dict[str, str]],
+    *,
+    timeout: int,
     runner: Runner = subprocess.run,
 ) -> dict[str, Any]:
     """Close a push, with what the browser saw of files the server never
-    recorded; the closed manifest."""
+    recorded; the closed manifest. A lost answer is PushOutcomeUncertain:
+    closing writes the manifest (FRONT3-11)."""
     check_push_id(push_id)
     payload = {"op": "push_close", "push_id": push_id, "reported": reported}
-    return _run(r, name, payload, runner, refusals=_HISTORY_REFUSALS)
+    return _run(
+        r, name, payload, runner, timeout=timeout, refusals=_HISTORY_REFUSALS,
+        uncertain=(
+            PushOutcomeUncertain,
+            "the push may have been closed - read the push history before closing it again",
+        ),
+    )  # fmt: skip
+
+
+#: The push-history calls below take the caller's `timeout`: HISTORY_TIMEOUT
+#: for the CLI, and inside the browser's own wait from the API's routes
+#: (Settings.lifecycle_timeout). A fixed 120 s there outlasted the browser's
+#: 45 s: the view said "unavailable" while a restore was still running,
+#: inviting a second click (FRONTPY-11).
 
 
 def history_list(
-    r: Any, name: str, limit: int = remote_helper.MAX_HISTORY_LIST, runner: Runner = subprocess.run
+    r: Any,
+    name: str,
+    limit: int = remote_helper.MAX_HISTORY_LIST,
+    *,
+    timeout: int = HISTORY_TIMEOUT,
+    runner: Runner = subprocess.run,
 ) -> dict[str, Any]:
     payload = {"op": "history_list", "limit": limit}
-    return _run(r, name, payload, runner, timeout=HISTORY_TIMEOUT, refusals=_HISTORY_REFUSALS)
+    return _run(r, name, payload, runner, timeout=timeout, refusals=_HISTORY_REFUSALS)
 
 
 def history_show(
-    r: Any, name: str, push_id: str, runner: Runner = subprocess.run
+    r: Any,
+    name: str,
+    push_id: str,
+    *,
+    timeout: int = HISTORY_TIMEOUT,
+    runner: Runner = subprocess.run,
 ) -> dict[str, Any]:
     check_push_id(push_id)
     payload = {"op": "history_show", "push_id": push_id}
-    return _run(r, name, payload, runner, timeout=HISTORY_TIMEOUT, refusals=_HISTORY_REFUSALS)
+    return _run(r, name, payload, runner, timeout=timeout, refusals=_HISTORY_REFUSALS)
 
 
 def history_diff(
-    r: Any, name: str, push_id: str, path: str | None, runner: Runner = subprocess.run
+    r: Any,
+    name: str,
+    push_id: str,
+    path: str | None,
+    *,
+    timeout: int = HISTORY_TIMEOUT,
+    runner: Runner = subprocess.run,
 ) -> dict[str, Any]:
     check_push_id(push_id)
     if path is not None:
         check_upload_path(path)
     payload = {"op": "history_diff", "push_id": push_id, "path": path}
-    return _run(r, name, payload, runner, timeout=HISTORY_TIMEOUT, refusals=_HISTORY_REFUSALS)
+    return _run(r, name, payload, runner, timeout=timeout, refusals=_HISTORY_REFUSALS)
 
 
 def restore(
@@ -527,6 +582,7 @@ def restore(
     via: str,
     max_kept: int,
     retention_days: int,
+    timeout: int = HISTORY_TIMEOUT,
     runner: Runner = subprocess.run,
     on_begin: Callable[[], None] | None = None,
 ) -> dict[str, Any]:
@@ -539,7 +595,7 @@ def restore(
                "target": name, "via": via, "max_kept": max_kept,
                "retention_days": retention_days}  # fmt: skip
     return _run(
-        r, name, payload, runner, on_begin=on_begin, timeout=HISTORY_TIMEOUT,
+        r, name, payload, runner, on_begin=on_begin, timeout=timeout,
         refusals=_HISTORY_REFUSALS,
         uncertain=None if dry_run else (
             RestoreOutcomeUncertain,

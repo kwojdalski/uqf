@@ -112,7 +112,7 @@ def install(
             user=activity.clean_user(audit_user(request)),
             via="frontend", max_kept=live().config_history_max_kept,
             retention_days=live().config_history_retention_days,
-            runner=request.app.state.remote_runner,
+            timeout=settings.lifecycle_timeout, runner=request.app.state.remote_runner,
         )  # fmt: skip
         audit.note(push_id=answer["push_id"], pruned_count=len(answer["pruned"]))
         _audit_pruned(request, target, answer["pruned"])
@@ -135,7 +135,7 @@ def install(
         remote = _remote(target)
         answer = remote_files.close_push(
             remote, target, push_id, [r.model_dump() for r in req.reported],
-            runner=request.app.state.remote_runner,
+            timeout=settings.lifecycle_timeout, runner=request.app.state.remote_runner,
         )  # fmt: skip
         manifest = answer["manifest"]
         outcomes = [_file_outcome(entry) for entry in manifest["files"]]
@@ -162,8 +162,9 @@ def install(
     def list_config_pushes(request: Request, target: str) -> ConfigHistoryResponse:
         """A target's config pushes, newest first, from the server's history."""
         answer = remote_files.history_list(
-            _remote(target), target, runner=request.app.state.remote_runner
-        )
+            _remote(target), target, timeout=settings.lifecycle_timeout,
+            runner=request.app.state.remote_runner,
+        )  # fmt: skip
         return ConfigHistoryResponse(
             target=target, dest=answer["dest"], pushes=answer["pushes"],
             total=answer["total"], truncated=answer["truncated"], pruned=answer["pruned"],
@@ -173,8 +174,9 @@ def install(
     def show_config_push(request: Request, target: str, push_id: str) -> ConfigPushResponse:
         """One push: each file's action, hashes and what it is now."""
         answer = remote_files.history_show(
-            _remote(target), target, push_id, runner=request.app.state.remote_runner
-        )
+            _remote(target), target, push_id, timeout=settings.lifecycle_timeout,
+            runner=request.app.state.remote_runner,
+        )  # fmt: skip
         return _push_response(target, answer["dest"], answer["manifest"])
 
     @app.get("/services/{target}/config/pushes/{push_id}/diff", response_model=ConfigDiffResponse)
@@ -185,8 +187,9 @@ def install(
         text under the cap, sizes and hashes for anything else. Not audited -
         a read - and so its text never reaches the activity store."""
         answer = remote_files.history_diff(
-            _remote(target), target, push_id, path, runner=request.app.state.remote_runner
-        )
+            _remote(target), target, push_id, path, timeout=settings.lifecycle_timeout,
+            runner=request.app.state.remote_runner,
+        )  # fmt: skip
         return ConfigDiffResponse(
             target=target, dest=answer["dest"], push_id=push_id,
             diff_cap=answer["diff_cap"], files=answer["files"],
@@ -202,7 +205,7 @@ def install(
             _remote(target), target, push_id, dry_run=True, user=None, via="frontend",
             max_kept=live().config_history_max_kept,
             retention_days=live().config_history_retention_days,
-            runner=request.app.state.remote_runner,
+            timeout=settings.lifecycle_timeout, runner=request.app.state.remote_runner,
         )  # fmt: skip
         return _restore_response(target, answer)
 
@@ -226,6 +229,7 @@ def install(
                 user=activity.clean_user(audit_user(request)),
                 via="frontend", max_kept=live().config_history_max_kept,
                 retention_days=live().config_history_retention_days,
+                timeout=settings.lifecycle_timeout,
                 runner=request.app.state.remote_runner, on_begin=audit.begin,
             )  # fmt: skip
         except remote_files.RestoreOutcomeUncertain:
