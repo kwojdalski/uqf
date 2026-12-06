@@ -661,3 +661,41 @@ def test_a_new_declaring_directory_is_scanned_without_naming_it_here(tmp_path):
         literals={},
     )
     assert ti.unregistered_calls(tree) == ["src/etl/rollups/r.q:1: .qetl.rollup.add"]
+
+
+def _plain_repo(root: Path) -> str:
+    """A git repository at `root` with one commit; that commit."""
+    _git(root, "init", "-q")
+    _git(root, "config", "user.email", "t@t")
+    _git(root, "config", "user.name", "t")
+    (root / "base.q").write_text("a:1\n")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "base")
+    return _git(root, "rev-parse", "HEAD")
+
+
+def test_a_push_selects_for_the_commit_pushed_not_head_or_the_dirty_tree(tmp_path):
+    """`git push origin <commit>:<branch>` from a checkout that has moved on
+    (#3268): the pushed commit is the change, not HEAD and its edits."""
+    base = _plain_repo(tmp_path)
+    (tmp_path / "pushed.q").write_text("p:1\n")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-q", "-m", "pushed")
+    pushed = _git(tmp_path, "rev-parse", "HEAD")
+    (tmp_path / "later.q").write_text("l:1\n")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-q", "-m", "later")
+    (tmp_path / "base.q").write_text("a:2\n")
+    env = {"PRE_COMMIT_FROM_REF": base, "PRE_COMMIT_TO_REF": pushed}
+    assert ti._changed(base, tmp_path, env) == ["pushed.q"]
+    assert sorted(ti._changed(base, tmp_path, {})) == ["base.q", "later.q", "pushed.q"]
+
+
+def test_a_non_ascii_path_is_read_as_its_name(tmp_path):
+    base = _plain_repo(tmp_path)
+    (tmp_path / "test_é.q").write_text("b:1\n")
+    _git(tmp_path, "add", "-A")
+    assert ti.uncommitted(tmp_path) == ["test_é.q"]
+    _git(tmp_path, "commit", "-q", "-m", "accent")
+    assert ti.changed_paths(base, tmp_path) == ["test_é.q"]
+    assert "test_é.q" in ti.tracked(tmp_path)
