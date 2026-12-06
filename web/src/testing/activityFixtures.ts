@@ -160,7 +160,7 @@ export function answer(path: string, level: SessionLevel = "actions"): unknown {
     return {
       writes_enabled: true,
       lifecycle_actions: ["start", "stop", "restart"],
-      settable_fields: ["extras", "port"],
+      settable_fields: ["port", "startwithall"],
       processes: PROCESSES,
       poll_seconds: 5,
     };

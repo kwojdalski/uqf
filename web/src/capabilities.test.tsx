@@ -4,6 +4,9 @@ import App from "./App";
 import type { Capabilities, Inspection } from "./api/access";
 import { writeToken } from "./api/client";
 import { configureActivity, queuedActivity, record } from "./activity";
+import { CapabilitiesProvider, inspectionRefusal } from "./capabilities";
+import { FileDelete } from "./FileDelete";
+import { UploadPanel } from "./UploadPanel";
 
 const ok = (body: unknown) => ({ ok: true, json: async () => body });
 
@@ -287,4 +290,62 @@ it("offers the write token on the Services view in inspection mode, where target
     "Bearer s3cret",
   );
   writeToken.set("");
+});
+
+it("says why each write is refused under inspection mode, whole or one target's (WEB-14)", () => {
+  const target = { ...NO_INSPECTION, targets: ["prod-a"] };
+  expect(inspectionRefusal(null, "prod-a")).toBe("");
+  expect(inspectionRefusal(NO_INSPECTION, "prod-a")).toBe("");
+  expect(inspectionRefusal(target, "prod-b")).toBe("");
+  expect(inspectionRefusal(target)).toBe("");
+  expect(inspectionRefusal(target, "prod-a")).toMatch(
+    /prod-a is in inspection mode/,
+  );
+  expect(inspectionRefusal({ ...NO_INSPECTION, active: true })).toMatch(
+    /refuses every change/,
+  );
+  expect(
+    inspectionRefusal({ ...NO_INSPECTION, registry_error: "bad toml" }, "x"),
+  ).toMatch(/registry cannot be read/);
+});
+
+it("disables an upload and a delete to a target in inspection mode, and says why (WEB-14)", async () => {
+  serve(
+    capabilities("dave", ["operators"], [["services", "write"]], {
+      ...NO_INSPECTION,
+      targets: ["prod-a"],
+    }),
+  );
+  render(
+    <CapabilitiesProvider>
+      <UploadPanel
+        target="prod-a"
+        dest="/srv/uqf"
+        directory="shared/config"
+        onUploaded={() => {}}
+      />
+      <FileDelete
+        target="prod-a"
+        dest="/srv/uqf"
+        paths={["shared/config/a.csv"]}
+        disabled={false}
+        onBusy={() => {}}
+        onRefresh={async () => {}}
+      />
+    </CapabilitiesProvider>,
+  );
+  fireEvent.change(screen.getByLabelText(/Choose files/), {
+    target: { files: [new File(["x"], "a.csv")] },
+  });
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Upload 1 file…" }),
+    ).toBeDisabled(),
+  );
+  expect(
+    screen.getByRole("button", { name: "Delete selected (1)" }),
+  ).toBeDisabled();
+  expect(
+    screen.getAllByText(/prod-a is in inspection mode/).length,
+  ).toBeGreaterThanOrEqual(2);
 });

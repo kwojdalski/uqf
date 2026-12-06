@@ -383,6 +383,32 @@ def test_apply_stops_at_the_first_named_error(cli, monkeypatch):
     assert json.loads(row["items"]) == [{"subject": "2026-10-20", "outcome": "failed"}]
 
 
+def test_a_reload_that_fails_after_compressing_settles_the_run_and_names_it(cli, monkeypatch):
+    """The reload's lock or the reload itself failing after partitions were
+    compressed left the activity row `pending` forever and the run unreported
+    (#3246): the partitions done are reported, the run is settled, exit 1."""
+    run, _, _, history = cli
+
+    @contextlib.contextmanager
+    def lock(paths, **kw):
+        raise UqsError("the HDB write lock is held by another writer")
+        yield  # pragma: no cover - a generator, as the real one is
+
+    monkeypatch.setattr(data_compress.hdb_alter, "write_lock", lock)
+    monkeypatch.setattr(stack_compress, "summary", lambda part, rows: {
+        "partition": part, "files": 2, "bytes_before": 10, "bytes_after": 4})  # fmt: skip
+    done = run("--apply", "--yes", "--json")
+    assert done.exit_code == 1, done.output
+    doc = json.loads(done.stdout)
+    assert [p["partition"] for p in doc["result"]["partitions"]] == ["2026-10-20", "2026-10-21"]
+    failed = doc["result"]["failed"]
+    assert failed["partition"] == "HDB reload"
+    assert "write lock is held" in failed["error"]
+    assert "2 partition(s) compressed" in failed["error"]
+    (row,) = _audit(history)
+    assert row["outcome"] == "unknown", "settled, never left pending"
+
+
 def test_apply_is_refused_before_anything_when_the_disk_is_short(cli, monkeypatch):
     run, asked, _, history = cli
 

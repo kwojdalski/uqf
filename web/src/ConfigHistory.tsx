@@ -10,6 +10,7 @@ import {
   historyOps,
 } from "./api/config_push";
 import { size } from "./FileTable";
+import { inspectionRefusal, useCapabilities } from "./capabilities";
 
 const ACTION: Record<ConfigPushFile["action"], string> = {
   create: "created",
@@ -84,6 +85,7 @@ export function ConfigHistory({
   const [diffCap, setDiffCap] = useState(0);
   const [plan, setPlan] = useState<ConfigRestore>();
   const [restored, setRestored] = useState<ConfigRestore>();
+  const refused = inspectionRefusal(useCapabilities().inspection, target);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -244,6 +246,13 @@ export function ConfigHistory({
             </table>
           </div>
         ))}
+      {history?.truncated && (
+        // The server lists the newest pushes only (WEB-12).
+        <p className="notice pending" role="status">
+          Showing the newest {history.pushes.length.toLocaleString()} of{" "}
+          {history.total.toLocaleString()} pushes.
+        </p>
+      )}
       {history && history.pruned.length > 0 && (
         <p className="note" aria-label="Pruned pushes">
           Pruned:{" "}
@@ -325,12 +334,14 @@ export function ConfigHistory({
             <button
               type="button"
               data-activity="config.restore.review"
-              disabled={busy}
+              disabled={busy || Boolean(refused)}
+              title={refused || undefined}
               onClick={() => review(detail.push.push_id)}
             >
               Restore…
             </button>
           </div>
+          {refused && <p className="note">{refused}</p>}
         </section>
       )}
       {plan && (

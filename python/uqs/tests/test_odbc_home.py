@@ -362,6 +362,43 @@ def test_setup_odbc_env_without_a_version_names_the_new_install_command(tmp_path
     assert said == [f"{tmp_path / 'odbc'} has no current version - `uqs setup odbc install` first"]
 
 
+def test_setup_odbc_env_of_a_version_without_its_env_sh_is_refused_naming_the_way_out(
+    tmp_path, monkeypatch
+):
+    """A current version with no env.sh was a traceback (#3246): a refusal now,
+    naming the install and rollback that repair it."""
+    from typer.testing import CliRunner
+
+    from uqs import cli
+
+    said: list[str] = []
+
+    def die(exc):
+        said.append(str(exc))
+        raise SystemExit(1)
+
+    monkeypatch.setattr("uqs.cli.connector.odbc._die", die)
+    home = tmp_path / "odbc"
+    (home / "v1").mkdir(parents=True)
+    (home / "current").symlink_to("v1")
+    result = CliRunner().invoke(cli.app, ["setup", "odbc", "env", "--odbc-home", str(home)])
+    assert result.exit_code == 1 and not isinstance(result.exception, OSError)
+    (message,) = said
+    assert message.startswith(f"{home}'s current version v1 has no readable env.sh")
+    assert "`uqs setup odbc install`" in message and "`uqs setup odbc rollback`" in message
+
+
+def test_an_empty_odbc_home_is_refused_not_read_as_the_working_directory():
+    """`--odbc-home ""` was Path("."): the working directory read as the home (#3246)."""
+    from plain_cli import PlainRunner
+
+    from uqs import cli
+
+    result = PlainRunner().invoke(cli.app, ["setup", "odbc", "status", "--odbc-home", ""])
+    assert result.exit_code == 2
+    assert "is empty" in " ".join(result.output.replace("│", " ").split())
+
+
 def test_dry_runs_check_and_change_nothing(tmp_path, qhome):
     """`uqs setup odbc install/rollback --dry-run` (#1732)."""
     home = tmp_path / "odbc"
