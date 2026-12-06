@@ -148,7 +148,10 @@
         p:first (get first r) j;
         if[not `owns in key p;
             'who," shares ",string[t]," with ",string[j],", which declares no owns - declare it there too, so neither reads the other's rows as its own"];
-        if[o~p`owns; 'who," declares the same owns as ",string[j],", which also publishes onto ",string[t]," - their rows could not be told apart"]}[who;t;decl`owns] each js;
+        / Told apart only by a column both name, with different values: one owns a superset of the
+        / other's, the same in another order, or columns the other does not name, and a row can match both.
+        if[all o[c]~'(p`owns) c:(key o) inter key p`owns; / c, assigned first: the columns both name
+            'who,"'s owns overlaps ",string[j],"'s, which also publishes onto ",string[t]," - a row could match both; make them differ in a column both name"]}[who;t;decl`owns] each js;
     }
 
 / The rows of a batch on a job's output table that are its own: those matching

@@ -23,6 +23,7 @@ qetl.cfg,require_valid,function,1,
 qetl.cfg,reset,function,1,
 qetl.cfg,set_layers,function,3,overrides yaml defaults
 qetl.cfg,set_override,function,2,k v
+qetl.cfg,setting_name,function,1,k
 qetl.cfg,sources,value,,
 qetl.cfg,truthy,value,,
 qetl.cfg.audit,config_change,table,,
@@ -49,6 +50,7 @@ qetl.coerce,to_float,function,1,str
 qetl.coerce,to_long,function,1,str
 qetl.coerce,to_symbol,function,1,str
 qetl.coerce,to_symbol_cased,function,1,str
+qetl.coerce,to_timespan,function,1,str
 qetl.coerce,to_timestamp,function,1,str
 qetl.coerce,utc_offset,function,1,str
 qetl.compare,basis,function,1,tbl
@@ -154,9 +156,11 @@ qetl.dag,external_ref,function,2,source table_name
 qetl.dag,jobs,dict,,
 qetl.dag,kinds,value,,
 qetl.dag,layers,function,1,
+qetl.dag,local_transports,value,,
 qetl.dag,producers,function,1,table_name
 qetl.dag,reaction_edges,function,1,
 qetl.dag,reaction_job,function,2,dataset name
+qetl.dag,reads_local,function,1,input
 qetl.dag,register,function,2,job decl
 qetl.dag,register_pipelines,function,1,
 qetl.dag,registry,function,1,
@@ -370,6 +374,7 @@ qetl.job.bounded,namespace,function,1,worker
 qetl.job.bounded,no_failures,function,1,
 qetl.job.bounded,on_conflict,function,1,worker
 qetl.job.bounded,once,dict,,
+qetl.job.bounded,one_word,function,3,who opts k
 qetl.job.bounded,optional_cfg,value,,
 qetl.job.bounded,owed_reactions,function,1,worker
 qetl.job.bounded,partition_of,function,1,worker
@@ -456,6 +461,7 @@ qetl.job.bounded.runtime,revision_tag,value,,
 qetl.job.bounded.runtime,run_version,function,2,cfg v
 qetl.job.bounded.runtime,suppressed_in_dry_run,value,,
 qetl.job.bounded.runtime,transport_patterns,value,,
+qetl.job.bounded.runtime,transport_phrases,value,,
 qetl.job.bounded.runtime,use_mode,function,2,who opts
 qetl.job.bounded.runtime,use_on_conflict,function,2,who opts
 qetl.job.bounded.runtime,windows,function,3,from_ts to_ts width
@@ -1364,6 +1370,7 @@ qetl.source,credential_prefix,value,,
 qetl.source,credential_var,function,1,source
 qetl.source,csv,function,4,h f range_from range_to
 qetl.source,csv_header,function,1,h
+qetl.source,csv_lines,value,,
 qetl.source,csv_meta,function,1,h
 qetl.source,csv_path,function,1,cred
 qetl.source,csv_rows,function,1,h
@@ -1483,6 +1490,7 @@ qetl.tick,log_handle,value,,
 qetl.tick,log_name,value,,
 qetl.tick,log_path,value,,
 qetl.tick,msg_count,value,,
+qetl.tick,on_new_day,value,,
 qetl.tick,open_log,function,3,dir name dt
 qetl.tick,plant_day,function,1,
 qetl.tick,publish,function,2,t x
@@ -1495,6 +1503,7 @@ qetl.tick,schemas,dict,,
 qetl.tick,subscribe,function,2,want sink
 qetl.tick,subscribers,table,,
 qetl.tick,unsubscribe,function,1,sink
+qetl.tick,wanted,function,1,want
 qetl.transform,apply,function,2,name given
 qetl.transform,apply_as_of,function,3,name given as_of
 qetl.transform,def,function,1,name
@@ -1602,6 +1611,7 @@ qetl.webhook,exchange,function,2,target body
 qetl.webhook,post,function,2,target body
 qetl.webhook,request,function,4,host path cred body
 qetl.webhook,status_of,function,1,raw
+qetl.webhook,wire_parts,function,1,u
 qf.demo,cycles,value,,
 qf.demo,drift_one,function,1,s
 qf.demo,flow_horizons,value,,
@@ -1735,10 +1745,12 @@ qf.math,PI,value,,
 qf.math,burstiness,function,1,gaps
 qf.math,horner_eval,function,2,coeffs x
 qf.math,inv_ncdf,function,1,p
+qf.math,is_flat,function,1,x
 qf.math,ncdf,function,1,x
 qf.math,nearest,function,2,centroids z
 qf.math,npdf,function,1,x
 qf.math,robust_std,function,1,x
+qf.math,round_half_away,function,1,x
 qf.math,shrink,function,4,n k x baseline
 qf.math,zscore_apply,function,2,fit x
 qf.math,zscore_fit,function,2,x pool
@@ -1762,6 +1774,7 @@ qf.mkt,book_crossed,function,1,book
 qf.mkt,book_from_wide_levels,function,3,tbl level_groups sym_cols
 qf.mkt,book_pressure_at_level,function,3,bid_sizes ask_sizes level
 qf.mkt,book_slope,function,2,prices sizes
+qf.mkt,bucket_closes,function,3,cum bucket n
 qf.mkt,cancel_to_trade_ratio,function,1,tape
 qf.mkt,cancel_to_trade_ratio_by,function,3,tape bucket_size group_cols
 qf.mkt,candidate_symbol_columns,function,3,tbl allowlist cardinality_ratio
@@ -1770,6 +1783,7 @@ qf.mkt,ccy_shortest_path,function,3,avail_syms start_ccy goal_ccy
 qf.mkt,check_market_data_quality,function,2,quotes max_spread_bps
 qf.mkt,check_stale_quotes,function,3,quotes as_of max_age
 qf.mkt,combine_oriented_books,function,2,book_ab book_bc
+qf.mkt,complete_buckets,function,2,total bucket
 qf.mkt,cross_book,function,4,sym1 book1 sym2 book2
 qf.mkt,cross_book_at,function,5,quotes sym as_of sizes book_sides
 qf.mkt,cross_book_at_sizes,function,6,sym1 book1 sym2 book2 sizes book_sides
@@ -1925,6 +1939,7 @@ qf.mkt,vol_hawkes_fit,function,2,history p
 qf.mkt,vol_hl_range_bps,function,2,w p
 qf.mkt,vol_imbalance_vol,function,2,w p
 qf.mkt,vol_inputs,value,,
+qf.mkt,vol_is_price,function,1,px
 qf.mkt,vol_jump,function,2,w p
 qf.mkt,vol_kalman,function,2,w p
 qf.mkt,vol_kalman_fit,function,2,history p

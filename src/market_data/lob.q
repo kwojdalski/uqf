@@ -628,17 +628,15 @@
 / @private
 .qf.mkt.lob_touch:{[w] {enlist each x} each ("f"$w`bid;"f"$w`bid_size;"f"$w`ask;"f"$w`ask_size)};
 
-/ A size param of a feature: positive and finite, refused by name otherwise.
+/ A size param of a feature: positive and finite, refused by name otherwise - both by param_positive, which
+/ refuses an infinity itself (its own check here could never be reached, #3265).
 / @param name the feature
 / @param q its merged params
 / @param k the param
 / @return the size, a float
 / @throws error when the param is null, not a number, not positive or infinite
 / @private
-.qf.mkt.lob_size_param:{[name;q;k]
-    v:.qf.util.param_positive[`lob;name;q;k];
-    if[v=0w; '("lob_",string[name],": param ",string[k]," must be finite")];
-    v};
+.qf.mkt.lob_size_param:{[name;q;k] .qf.util.param_positive[`lob;name;q;k]};
 
 / The price of sweeping `size` on one side of every book: the VWAP to size, null
 / where the side cannot fill it (lob_sweep's price).

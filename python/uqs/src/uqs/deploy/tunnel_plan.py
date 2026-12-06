@@ -242,12 +242,15 @@ def for_target(
     except UqsError as exc:
         raise TunnelPlanError("discovery", str(exc)) from None
     return plan(r.name, r.host, r.connect_timeout, discover(r, runtime, runner),
-                selected, local, offset, release, is_inspection(r.name, root))  # fmt: skip
+                selected, local, offset, release, is_inspection(r, root))  # fmt: skip
 
 
-def is_inspection(name: str, root: Path) -> bool:
-    """Whether target `name` is - or is the same server as - one in inspection mode."""
-    return inspection.matching(inspection.declared_targets(root), name=name) is not None
+def is_inspection(r: control.Remote, root: Path) -> bool:
+    """Whether the target `r` is - or is the same server as - one in inspection
+    mode: by its name and by its (ssh, dest), so a server reached through its
+    history entry under another name is judged too (#3252)."""
+    declared = inspection.declared_targets(root)
+    return inspection.matching(declared, name=r.name, ssh=r.host, dest=r.dest) is not None
 
 
 def parse_local(pairs: Sequence[str]) -> dict[str, int]:
@@ -315,7 +318,12 @@ def record_checks(root: Path, target: str, succeeded: Mapping[str, dict[str, Any
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
             every = read_checks(root)
-            every.setdefault(target, {}).update(succeeded)
+            kept = every.setdefault(target, {})
+            for proc, rec in succeeded.items():
+                # the newest check, not the last to finish (#3252)
+                old, new = checked_at(kept.get(proc)), checked_at(rec)
+                if old is None or (new is not None and new >= old):
+                    kept[proc] = rec
             fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
             try:
                 with os.fdopen(fd, "w") as out:
@@ -350,7 +358,7 @@ def annotate(
     rows = []
     for m in p.mappings:
         last = checks.get(m.process)
-        if checked_at(last) is None:
+        if checked_at(last) is None or not same_server(last, p.ssh):
             last = None  # a record nobody can read is no record (#2064)
         rows.append(
             {
@@ -363,6 +371,12 @@ def annotate(
     doc = asdict(replace(p, mappings=[]))
     doc["mappings"] = rows
     return doc
+
+
+def same_server(last: object, ssh: str) -> bool:
+    """Whether the record `last` proved a mapping on the server `ssh` reaches: a name
+    reused for another server inherits no record of the old one (#3252)."""
+    return isinstance(last, Mapping) and last.get("ssh", ssh) == ssh  # none kept: stale in 1h
 
 
 def checked_at(last: object) -> datetime | None:

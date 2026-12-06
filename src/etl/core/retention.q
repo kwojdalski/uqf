@@ -188,9 +188,12 @@
     dts:asc dts where not null dts;
     dts:dts where (`timestamp$dts+1)<=cutoff;
     dts:dts where dts<.z.d;
-    / an empty table beside others is what retire leaves (#2871): nothing to prune
+    / an empty table beside others is what retire leaves (#2871): nothing to prune -
+    / unless every table of the date is empty, which retire now removes whole and
+    / an earlier one left behind for good (#3260 COREB-9)
     dts:dts where {[root;tbl;d] p:.qetl.io.part_path[root;d;tbl];
-        $[()~key hsym `$p; 0b; (0<.qetl.retention.part_rows[root;d;tbl]) or 1=count key hsym `$(neg 1+count string tbl)_p]}[root;tbl] each dts;
+        dd:hsym `$(neg 1+count string tbl)_p;
+        $[()~key hsym `$p; 0b; (0<.qetl.retention.part_rows[root;d;tbl]) or (1=count key dd) or .qetl.io.all_empty[root;d;key dd]]}[root;tbl] each dts;
     if[0=count dts; :.qetl.retention.no_plan[]];
     raze {[name;decl;root;tbl;d]
         f:`timestamp$d;

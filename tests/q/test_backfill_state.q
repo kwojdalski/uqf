@@ -379,7 +379,7 @@
 .qt.qetl.job.bounded.state.test_release_lock_at_leaves_another_holders_lock:{[t]
     p:.qetl.job.bounded.state.take_lock_at[.qt.qetl.job.bounded.state.held_for[`for_other];0D;1];
     .qunit.assertThrows[.qetl.job.bounded.state.release_lock_at[;.z.i];p;
-        "release_lock_at: the lock at*";"releasing for the wrong pid is refused"];
+        "release_lock_at: left in place - held by*";"releasing for the wrong pid is refused"];
     .qunit.assertTrue[not ()~key hsym `$p;"and the holder's lock is left in place"];
     .qetl.job.bounded.state.release_lock_at[p;1]};
 
@@ -415,7 +415,7 @@
     / the body outlives its lock: broken as stale, and taken by a live other
     other:"J"$first system"ps -o ppid= -p ",string .z.i;
     f:{[path;other;x] .qetl.job.bounded.state.rm_lock path; .qetl.job.bounded.state.take_lock_at[path;0D;other]; `done}[path;other];
-    .qunit.assertThrows[.qetl.job.bounded.state.with_lock_within[path;0D00:00:01;f;];enlist 0;"release_lock_at: the lock at*";"a lock lost under a finished body is an error of its own"];
+    .qunit.assertThrows[.qetl.job.bounded.state.with_lock_within[path;0D00:00:01;f;];enlist 0;"release_lock_at: left in place - held by*";"a lock lost under a finished body is an error of its own"];
     .qunit.assertTrue[not ()~key hsym `$path;"and the other process's lock is left in place"];
     .qetl.job.bounded.state.rm_lock path;
     / the body's own error comes first
@@ -476,7 +476,7 @@
     .qetl.job.bounded.state.durable_set[p;([] a:1 2)];
     .qunit.assertEquals[.qetl.job.bounded.state.durable_get_exact["who";p];([] a:1 2);"the newest generation, when it reads"];
     system"printf 'garbage' > ",p;
-    .qunit.assertThrows[.qetl.job.bounded.state.durable_get_exact["who";];p;"who: unreadable, and its .bak is not used*";
+    .qunit.assertThrows[.qetl.job.bounded.state.durable_get_exact["who";];p;"who: unreadable - restore it; its .bak is not used*";
         "an unreadable file is refused, not replaced by the generation before"]};
 
 .qt.qetl.job.bounded.state.test_durable_lines_keeps_text_and_the_previous_generation:{[t]
@@ -797,3 +797,27 @@
     .qunit.assertTrue[own `pid`host#o;"an owner recording no pid space is judged by host alone"];
     .qunit.assertFalse[own @[o;`host;:;"elsewhere.example"];"not on another host"];
     .qunit.assertFalse[own ();"not an unrecorded holder"]};
+
+/ --- #3259 ----------------------------------------------------------------
+
+/ A lock that cannot be made at all - its directory is not writable - was read as one
+/ that exists: reported as "already running" by an unrecorded holder, or waited on.
+.qt.qetl.job.bounded.state.test_a_lock_that_cannot_be_made_is_an_error_not_a_holder:{[t]
+    d:"build/test-status/readonly";
+    system"rm -rf ",d; system"mkdir -p ",d; system"chmod 555 ",d;
+    take:@[.qetl.job.bounded.state.take_lock_at[;0D00:00:01;.z.i];d,"/ro.lock";{[e] e}];
+    held:@[{setenv[`UQF_STATUS_DIR;x]; r:.qetl.job.bounded.state.clear_checkpoint_locked[`ro_worker;0b]; setenv[`UQF_STATUS_DIR;"build/test-status"]; r};
+        d;{[e] setenv[`UQF_STATUS_DIR;"build/test-status"]; e}];
+    system"chmod 755 ",d; system"rm -rf ",d;
+    .qunit.assertTrue[take like "lock: cannot create a lock - is its directory writable?*";"refused at once, by name, not after the wait"];
+    .qunit.assertTrue[(10h=type held) and held like "lock: cannot create a lock*";"and a clear is refused, not answered as held"]};
+
+/ q keeps 254 characters of a thrown string; a lock's path and holder came first and the
+/ hint after them was cut off. What to do comes before the path now.
+.qt.qetl.job.bounded.state.test_a_long_lock_refusal_keeps_its_hint:{[t]
+    w:`$"lock_long_",120#"x";
+    .qt.qetl.job.bounded.state.plant_lock[w;.z.i;string .z.h];
+    e:@[.qetl.job.bounded.state.acquire_lock;w;{[e] e}];
+    .qetl.job.bounded.state.rm_lock .qetl.job.bounded.state.lock_path w;
+    .qunit.assertTrue[e like "acquire_lock: *";"the refusal"];
+    .qunit.assertTrue[0<count e ss "refusing a second instance";"its hint survives the cut, though the worker's name is long"]};

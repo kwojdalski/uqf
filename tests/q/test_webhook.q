@@ -53,3 +53,10 @@
     .qunit.assertEquals[r;"webhook: answered 429";"post refuses what exchange returns when it is not 2xx"];
     .qunit.assertEquals[.qetl.webhook.status_of raw;429j;"while exchange hands the raw answer back to a caller that tells statuses apart"];
     .qunit.assertEquals[0<count raw ss "Retry-After: 7";1b;"headers included"]};
+
+/ #3259: .Q.hap leaves the userinfo percent-encoded and the #fragment on the path, so a
+/ password holding @ went out encoded (401), and the fragment into the request line.
+.qt.qetl.webhook.test_credentials_are_decoded_and_a_fragment_is_never_sent:{[t]
+    .qunit.assertEquals[.qetl.webhook.wire_parts ("http://";"bot:p%40ss";"hook.invalid:8080";"/t?x=1#frag");("/t?x=1";"bot:p@ss");"decoded, and the fragment dropped"];
+    .qunit.assertEquals[.qetl.webhook.wire_parts ("http://";"";"hook.invalid";"");("/";"");"no path is the root, no credentials none"];
+    .qunit.assertEquals[first .qetl.webhook.wire_parts ("http://";"";"hook.invalid";"#top");"/";"a fragment alone is the root"]};

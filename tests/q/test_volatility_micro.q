@@ -73,7 +73,7 @@
     / two levels: a second level of 1 on both sides every row shifts OBI to (3+1-1-1)/(3+1+1+1) = 2/6 and its mirror -2/6: sdev = sqrt(4*(1/9)/3)
     w2:update bid_sizes:(3 1f;1 1f;3 1f;1 1f),ask_sizes:(1 1f;3 1f;1 1f;3 1f) from w;
     .qt.support.assertApprox[enlist .qf.mkt.vol_imbalance_vol[w2;enlist[`levels]!enlist 2];enlist sqrt 4f%27f;1e-12;"two levels"];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_imbalance_vol[w;enlist[`levels]!enlist 0]};w;"vol_imbalance_vol: param levels must be at least 1";"zero levels"]};
+    .qunit.assertThrows[{[w] .qf.mkt.vol_imbalance_vol[w;enlist[`levels]!enlist 0]};w;"vol_imbalance_vol: param levels must be a whole number, at least 1";"zero levels"]};
 
 .qt.qf.mkt.volatility_micro.test_depth_depletion_is_the_mean_drained_share_of_the_top_queue:{[t]
     / bid sizes 10 5 5 at a held price: drained 0.5 then 0; ask sizes 10 10 0: drained 0 then 10/10 = 1; mean (0.5+0+0+1)/4
@@ -131,8 +131,8 @@
     ladder:.qt.qf.mkt.volatility_micro.rich_ladder[];
     one:1#ladder;
     levels:{[w] .qf.mkt.vol_imbalance_vol[w;enlist[`levels]!enlist 0]};
-    .qunit.assertThrows[levels;one;"vol_imbalance_vol: param levels must be at least 1";"levels 0, one book (was null)"];
-    .qunit.assertThrows[levels;ladder;"vol_imbalance_vol: param levels must be at least 1";"levels 0, the whole window"];
+    .qunit.assertThrows[levels;one;"vol_imbalance_vol: param levels must be a whole number, at least 1";"levels 0, one book (was null)"];
+    .qunit.assertThrows[levels;ladder;"vol_imbalance_vol: param levels must be a whole number, at least 1";"levels 0, the whole window"];
     .qunit.assertThrows[{[w] .qf.mkt.vol_microprice_vol[w;enlist[`step]!enlist 0D]};one;"vol_microprice_vol: param step must be a positive timespan";"named after the measure, not vol_grid"];
     trades:.qt.qf.mkt.volatility_micro.rich_tape[];
     .qunit.assertThrows[{[w] .qf.mkt.vol_amihud[w;enlist[`step]!enlist 0D]};1#trades;"vol_amihud: param step must be a positive timespan";"a zero step, one trade (was null)"]};
@@ -145,3 +145,17 @@
     locked:([] time:2026.09.17D10:00:00.000000000+1000000000*til 2; bid_prices:(enlist 1.1001;enlist 1.1); ask_prices:(enlist 1.1003;enlist 1.1));
     .qt.support.assertApprox[enlist .qf.mkt.vol_quoted_spread[locked;::];enlist 0.5*1e4*0.0002%1.1002;1e-9;"a locked book is a spread of 0"];
     .qunit.assertTrue[null .qf.mkt.vol_spread_vol[w;::];"one uncrossed book has no deviation"]};
+
+.qt.qf.mkt.volatility_micro.test_kyle_lambda_and_roll_spread_are_null_where_only_float_noise_varies:{[t]
+    / #3265: a constant signed flow has a variance of float noise, and lambda divided by it was -1e13 on PeachQ; a steady trend's
+    / serial covariance is zero up to noise, whose sign read as a Roll spread of 4e-8 bps. Both are null, on every interpreter.
+    tm:2026.09.17D10:00:00.000000000+1000000000*til 40;
+    .qunit.assertTrue[null .qf.mkt.vol_kyle_lambda[([] time:tm; price:100f*exp 0.001*sin til 40; size:40#0.1; side:40#1);::];"constant flow: no variation in signed volume"];
+    .qunit.assertTrue[null .qf.mkt.vol_kyle_lambda[([] time:tm; price:100f*exp 0.001*sin til 40; size:40#0.3; side:40#1);::];"another constant flow"];
+    .qunit.assertTrue[null .qf.mkt.vol_roll_spread[([] time:tm; price:1.1+0.0001*til 40);::];"a steady trend has no bounce"];
+    .qunit.assertTrue[null .qf.mkt.vol_roll_spread[([] time:tm; price:1.1+0.0003*til 40);::];"a steeper one neither"]};
+
+.qt.qf.mkt.volatility_micro.test_imbalance_vol_refuses_a_fraction_of_a_level:{[t]
+    / #3265: levels 1.5 was rounded to 2 and measured.
+    w:.qt.qf.mkt.volatility_micro.rich_ladder[];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_imbalance_vol[w;enlist[`levels]!enlist 1.5]};w;"vol_imbalance_vol: param levels must be a whole number, at least 1";"a fraction of a level"]};

@@ -1,7 +1,7 @@
 / book.q - reshape an incorrectly-ingested wide order book table (one
 / column per depth level, and identifier columns stored as strings
-/ instead of symbols) into the vector-column book dict shape forwards.q's
-/ cross_book/cross_book_at_sizes/sweep_price expect:
+/ instead of symbols) into the vector-column book dict shape cross.q's
+/ cross_book/cross_book_at_sizes and this file's sweep_price expect:
 / `bid_prices`bid_sizes`ask_prices`ask_sizes, each a level-0-first (best-
 / first) list per row.
 / .

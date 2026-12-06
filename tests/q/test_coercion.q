@@ -263,3 +263,11 @@
     .qunit.assertEquals[.qetl.coerce.to_date_as_midnight each ("05-02-2026";"25-02-2026";"05.02.2026";"20260915");4#0Np;
         "not year-first, so refused"];
     .qunit.assertEquals[.qetl.coerce.to_date_as_midnight each ("2026-09-15";"2026.09.15");2#2026.09.15D00:00;"a year-first date still reads"]};
+
+/ #3259: "N"$ read any number as SOME span - "3600.0" as 1D12:00, "90." as 3D18:00, "1.5" as an
+/ hour and half a second - and rolled "0D25:00:00" into 1D01:00. A span is read in its own spelling.
+.qt.qetl.coerce.test_a_timespan_is_read_only_in_its_own_spelling:{[t]
+    .qunit.assertEquals[null .qetl.coerce.to_timespan each ("3600";"3600.0";"90.";"1.5";"0D25:00:00";"12";"1e3";"12:60";"D12";"0D12:00:00.");10#1b;
+        "numbers, an hour of 25, a minute of 60 and a bare fraction point are not spans"];
+    .qunit.assertEquals[.qetl.coerce.to_timespan each ("0D12:00:00";"1D";"0D12";"12:30";"12:00:00.5";" 1D06:30 ");
+        0D12:00 1D00:00 0D12:00 0D12:30 0D12:00:00.5 1D06:30;"days, a clock, both, and a fraction of a second"]};

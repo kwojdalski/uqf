@@ -87,17 +87,20 @@
 / live venue is null, and so is the mid.
 / @param tob top of book rows: table time, sym, venue, bid, ask
 / @param targets table sym, time - the instants to price
-/ @param max_age the oldest a venue's book may be and still count
+/ @param max_age the oldest a venue's book may be and still count: a timespan, 0Nn (or 0Wn) for no limit, as for every other max_age
+/   (.qf.mkt.require_max_age). A null priced nothing, since every age compared above it, and a long was read as nanoseconds (#3265)
 / @return a table bid, ask, mid aligned with targets
+/ @throws error when max_age is not a timespan atom, or is negative
 / @eg .qf.mkt.best_across_venues[([] time:2026.09.17D10:00:00 2026.09.17D10:00:00; sym:2#`$"BTC-USDT"; venue:`a`b; bid:62000 62004f; ask:62010 62008f);([] sym:enlist `$"BTC-USDT"; time:enlist 2026.09.17D10:00:01);0D00:00:05]  ->  ([] bid:enlist 62004f; ask:enlist 62008f; mid:enlist 62006f)
 .qf.mkt.best_across_venues:{[tob;targets;max_age]
+    .qf.mkt.require_max_age[`best_across_venues;max_age];
     / nothing to price, or nothing to price from: no aj (PeachQ refuses one
     / with no targets against a non-empty book - #990)
     if[(0=count tob) or 0=count targets; :([] bid:(count targets)#0n; ask:(count targets)#0n; mid:(count targets)#0n)];
     tob:`sym`time xasc tob;
     per_venue:{[tob;targets;max_age;v]
         j:aj[`sym`time;targets;select sym, time, bid, ask, quoted:time from tob where venue=v];
-        live:(not null j`quoted) & max_age>=(j`time)-j`quoted;
+        live:.qf.mkt.fresh[j`quoted;j`time;max_age];
         (?[live;j`bid;0n];?[live;j`ask;0n])}[tob;targets;max_age] each distinct tob`venue;
     / null is the smallest float, so it never wins a max but always wins a
     / min: asks are filled high before taking the lowest, then put back

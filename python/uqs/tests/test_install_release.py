@@ -224,8 +224,9 @@ def carrying(release: Path, tmp_path: Path) -> tuple[Path, dict]:
     return release, rt.carried()
 
 
-def test_check_names_the_carried_python_and_unpacks_nothing(carrying, capsys):
+def test_check_names_the_carried_python_and_unpacks_nothing(carrying, capsys, monkeypatch):
     release, record = carrying
+    monkeypatch.setattr(installer.platform, "libc_ver", lambda *a, **k: ("glibc", "2.39"))
     assert installer.main(["--release", str(release), "--check"]) == 0
     assert "carries Python 3.14.9, unpacked and run by the install" in capsys.readouterr().out
     assert not (release / installer.RUNTIME_DIR).exists()
@@ -329,9 +330,12 @@ def test_every_release_names_the_tools_preflight_checks(tmp_path):
     assert tuple(loop.replace("\\\n", " ").split()) == artifact.HOST_TOOLS
 
 
-def test_no_env_file_and_no_kafka_write_no_deploy_env(release):
+def test_no_env_file_and_no_kafka_still_write_a_deploy_env(release):
+    """#3252: uqs --target and adopt launch a release by its deploy.env, so an
+    install with nothing to set still writes one, setting nothing."""
     assert _install(release) == 0
-    assert not (release / installer.ENV_FILE).exists()
+    lines = (release / installer.ENV_FILE).read_text().splitlines()
+    assert len(lines) == 1 and lines[0].startswith("#")
 
 
 def test_a_reinstall_without_an_env_file_drops_the_old_deploy_env(release, tmp_path):
@@ -343,7 +347,7 @@ def test_a_reinstall_without_an_env_file_drops_the_old_deploy_env(release, tmp_p
     shutil.rmtree(release / installer.VENV)  # "remove it to reinstall"
     assert _install(release) == 0
     assert json.loads((release / installer.INSTALLED).read_text())["env_file"] is None
-    assert not (release / installer.ENV_FILE).exists()
+    assert str(site) not in (release / installer.ENV_FILE).read_text()
 
 
 def test_a_release_carrying_kafka_names_its_own_copy_in_deploy_env(release, tmp_path):
@@ -375,3 +379,37 @@ def test_the_installer_puts_kafka_where_the_build_does():
 def test_a_relative_env_file_is_refused_before_the_venv_is_made(release, capsys):
     assert _install(release, "--env-file", "site.env") == 1
     assert not (release / installer.VENV).exists()
+
+
+def test_check_refuses_a_host_older_than_the_carried_python_needs(carrying, capsys, monkeypatch):
+    """#3252: the carried CPython has its own glibc floor, which --check and the
+    install refuse on before unpacking it, as the wheels' floor is."""
+    release, record = carrying
+    manifest = json.loads((release / installer.MANIFEST).read_text())
+    manifest["python"]["runtime"]["glibc"] = "2.38"
+    (release / installer.MANIFEST).write_text(json.dumps(manifest))
+    monkeypatch.setattr(installer.platform, "libc_ver", lambda *a, **k: ("glibc", "2.31"))
+    assert installer.main(["--release", str(release), "--check"]) == 1
+    assert "the carried Python 3.14.9 needs glibc 2.38 or later; this host has 2.31" in (
+        capsys.readouterr().err
+    )
+    assert not (release / installer.RUNTIME_DIR).exists()
+
+
+def test_a_relative_python_names_the_same_interpreter_inside_the_release(
+    release, tmp_path, monkeypatch
+):
+    """#3252: the install runs from inside the release, so a relative --python
+    that passed the check is absolutized rather than failing with a traceback."""
+    link = tmp_path / "bin" / "python3"
+    link.parent.mkdir()
+    link.symlink_to(sys.executable)
+    monkeypatch.chdir(tmp_path)
+    assert installer.main(["--release", str(release), "--python", "bin/python3"]) == 0
+    recorded = json.loads((release / installer.INSTALLED).read_text())
+    assert recorded["interpreter"] == str(link)
+
+
+def test_a_command_that_cannot_run_is_refused_not_a_traceback(tmp_path):
+    with pytest.raises(installer.Refused, match="creating .venv failed: "):
+        installer._run([str(tmp_path / "absent")], "creating .venv", tmp_path)

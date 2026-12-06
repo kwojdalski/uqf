@@ -146,8 +146,22 @@ def row_values(
     return values
 
 
+#: What torq.sh, which splits a row on commas and evals its fields unquoted,
+#: would split a path on.
+SHELL_UNSAFE = " ,\"'\\$`;&|<>()\n\t"
+
+
 def _written_out(value: str, env: dict[str, str]) -> str:
     for name, path in env.items():
+        if f"${{{name}}}" not in value:
+            continue
+        if any(c in path for c in SHELL_UNSAFE):
+            # written out into the row, it is evaluated unquoted (ATTACH2-8)
+            raise AttachmentError(
+                f"{name} is {path!r}, which holds a character torq.sh would split the "
+                "process file's row on (it evaluates the row unquoted): move the tree to "
+                "a plain path"
+            )
         value = value.replace(f"${{{name}}}", path)
     return value
 
@@ -192,7 +206,7 @@ def sha(data: str | bytes) -> str:
 
 def refuse_unsafe_path(path: Path) -> None:
     """The launcher's path goes into a row torq.sh splits on commas and evals."""
-    if any(c in str(path) for c in " ,\"'\\$`;&|<>()\n\t"):
+    if any(c in str(path) for c in SHELL_UNSAFE):
         raise AttachmentError(
             f"the attachment folder {path.parent} holds a character a process file or a "
             "shell would split on, so a row cannot name its launcher: set UQS_ATTACH_DIR "

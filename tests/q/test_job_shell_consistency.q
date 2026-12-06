@@ -66,6 +66,19 @@
         "define: cs_w1 is already declared as a worker with a different declaration*";"the second would replace the first, as a streaming job's is refused"];
     .qunit.assertEquals[(.qetl.job.bounded.def `cs_w1)`width;1D;"and the first is still what is registered"]};
 
+/ #3259: a hook not declared is stored as (::), a type 101 like a function, so a
+/ redeclaration that added or dropped a check or facts hook compared equal and replaced it.
+.qt.qetl.job.consistency.test_a_redeclaration_adding_or_dropping_a_hook_is_refused:{[t]
+    .qt.qetl.job.consistency.fresh[];
+    d:.qt.qetl.job.consistency.worker_decl[`cs_ds1];
+    .qetl.job.bounded.define[`cs_w1;d,enlist[`check]!enlist {[batch] ()}];
+    .qunit.assertThrows[.qetl.job.bounded.define[`cs_w1];d;
+        "define: cs_w1 is already declared as a worker with a different declaration*";"the check dropped"];
+    .qt.qetl.job.consistency.fresh[];
+    .qetl.job.bounded.define[`cs_w1;d];
+    .qunit.assertThrows[.qetl.job.bounded.define[`cs_w1];d,enlist[`facts]!enlist {[b] enlist[`n]!enlist count b};
+        "define: cs_w1 is already declared as a worker with a different declaration*";"a facts hook added"]};
+
 .qt.qetl.job.consistency.test_a_streaming_job_cannot_take_a_workers_procname:{[t]
     .qt.qetl.job.consistency.fresh[];
     .qetl.job.bounded.define[`cs_w1;@[.qt.qetl.job.consistency.worker_decl[`cs_ds1];`procname;:;`cs_shared]];

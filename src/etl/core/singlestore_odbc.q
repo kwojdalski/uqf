@@ -169,6 +169,25 @@
     system"P ",string p;
     r}
 
+/ Private: refuse a null or infinite short, int, long, date or timestamp atom
+/ (#3260 COREB-11). `string` rendered a null long as nothing at all, a null date
+/ as '', and 0Wp overflowed into a date years away: SQL that ran, on the wrong
+/ rows, or on none.
+/ @param v any value
+/ @return v
+/ @throws error naming the value when it is null or infinite
+/ @private
+.qetl.io.odbc.require_finite:{[v]
+    t:type v;
+    if[not t in -5 -6 -7 -12 -14h; :v];
+    nm:(-5 -6 -7 -12 -14h!("short";"int";"long";"timestamp";"date")) t;
+    if[(t=-12h) and null v; '"literal: a null timestamp has no SQL literal - a window bound must be an instant"];
+    if[null v; '"literal: a null ",nm," has no SQL rendering - refusing rather than guessing"];
+    inf:(-5 -6 -7 -12 -14h!(0Wh;0Wi;0W;0Wp;0Wd)) t;
+    / the value is not printed: PeachQ strings an infinity as a far date, not 0W
+    if[v in (inf;neg inf); '"literal: an infinite ",nm," has no SQL rendering - refusing rather than guessing"];
+    v}
+
 / A q value as a SQL literal.
 / .
 / Every value reaching a query goes through here - that is the question bank's "one
@@ -182,6 +201,7 @@
 / @eg .qetl.io.odbc.literal[`EURUSD]  ->  "'EURUSD'"
 .qetl.io.odbc.literal:{[v]
     t:abs type v;
+    .qetl.io.odbc.require_finite v;
     $[t=11h; "'",.qetl.io.odbc.escape_text[string v],"'";
       t=10h; "'",.qetl.io.odbc.escape_text[v],"'";
       t=12h; "'",.qetl.io.odbc.datetime6[v],"'";
@@ -203,7 +223,10 @@
 / @param ts a timestamp
 / @return SQL text for the same instant
 / @eg .qetl.io.odbc.duckdb_timestamp[2026.09.11D09:00:00.000000001]  ->  "make_timestamp_ns(1789117200000000001)"
-.qetl.io.odbc.duckdb_timestamp:{[ts] "make_timestamp_ns(",.qetl.io.odbc.literal["j"$ts-1970.01.01D00:00],")"}
+.qetl.io.odbc.duckdb_timestamp:{[ts]
+    / null or infinite has no instant: 0Wp less the epoch overflowed to a finite one (#3260 COREB-11)
+    .qetl.io.odbc.require_finite ts;
+    "make_timestamp_ns(",.qetl.io.odbc.literal["j"$ts-1970.01.01D00:00],")"}
 
 / ------------------------------------------------------- CONNECTING
 
@@ -283,12 +306,16 @@
 / The statement is logged at TRACE (.qetl.log.trace) before it is sent - so a
 / query that hangs is in the log - and again with the rows and milliseconds
 / when it returns. Every ODBC source sends through here, so this is the one
-/ place a backfill's SQL is visible.
+/ place a backfill's SQL is visible. Without TRACE it goes through
+/ .qetl.query.run (query_log.q), so the queries switch shows it as it shows
+/ every other query (#3260 COREB-5): qsql_form=`sql, the statement as qsql.
 .qetl.io.odbc.run_sql:{[h;sql]
     .qetl.io.odbc.require_available[];
     if[not .qetl.log.enabled`TRACE;
-        :.[{[hd;st] .odbc.eval[hd;st]};(h;sql);
-          {[sql;e] '"qetl.io.odbc.run_sql: ",e," - statement: ",sql}[sql]]];
+        send:{[h;sql;unused_u] .[{[hd;st] .odbc.eval[hd;st]};(h;sql);
+          {[sql;e] '"qetl.io.odbc.run_sql: ",e," - statement: ",sql}[sql]]}[h;sql];
+        if[not `run in key `.qetl.query; :send[::]];
+        :.qetl.query.run[`channel`transport`target`describe!(`source;`odbc;`odbc;{[sql] (`sql;sql)}[sql]);send]];
     t0:.z.p;
     / Numbered so sent, returned and failed share `request` - see
     / .qetl.source.ipc, which this mirrors for SQL.
