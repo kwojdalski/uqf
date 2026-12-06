@@ -524,6 +524,21 @@ def test_conflicting_options_for_a_saved_attachment_are_refused_unless_replaced(
     assert Manifest.load("pb-uat").state == "verified", "the ownership record is untouched"
 
 
+def test_a_detached_attachment_moved_by_a_replacement_is_told_a_way_that_works(world):
+    """ATTACH-16 (#3250): a detached attachment replaced onto another stack was
+    told to detach first, which only answers "already"."""
+    assert run("add", *new(world, "--yes", "--no-start")).exit_code == 0
+    world.publish(TABLE, 3)
+    assert run("remove", "pb-uat", "--yes").exit_code == 0
+    assert Manifest.load("pb-uat").state == "detached"
+    moved = new(world, "--yes")
+    moved[moved.index("6000")] = "6100"
+    assert run("add", *moved, "--replace").exit_code == 1
+    assert any("is detached from stack 6000" in m and "under another name" in m
+               for m in world.errors)  # fmt: skip
+    assert not any("detach it first" in m for m in world.errors)
+
+
 def test_a_replacement_keeps_every_option_it_does_not_give(world):
     """A transient attachment replaced with only --user given (#2762): it stays
     runtime-only - no block is written, the one thing --transient declined - and keeps

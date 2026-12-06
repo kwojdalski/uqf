@@ -49,6 +49,8 @@ OUTBOUND = "STACK_UNREACHABLE_FROM_PUBLISHER"
 OUTBOUND_REFUSED = "STACK_REFUSES_PUBLISHER_CREDENTIALS"
 #: The publisher listens but does not answer: its startup has not finished (#1684).
 UNRESPONSIVE = "PUBLISHER_UNRESPONSIVE"
+#: The publisher just started is not running: it died, nothing about the network is known.
+NOT_RUNNING = "PUBLISHER_NOT_RUNNING"
 #: What q's hopen signals for a credential the other side's -U or .z.pw refuses.
 ACCESS = "access"
 #: How long discovery waits for the handle: what TorQ's own .servers.HOPENTIMEOUT defaults to.
@@ -130,6 +132,22 @@ def outbound(att: Attachment, ipc: Ipc, port: int, tickerplant: Endpoint | None)
     return None
 
 
+def not_running(att: Attachment, port: int) -> Finding:
+    """The publisher just started is not running: it stopped (or never started),
+    which is its own failure - not the network's, so no firewall advice (ATTACH2-9)."""
+    pub = att.publisher.procname
+    return Finding(
+        "blocker",
+        NOT_RUNNING,
+        pub,
+        f"{pub} is not running on this machine (nothing listens on {port}): it stopped "
+        "after it was started, so whether it and the stack reach each other is not known",
+        f"find why {pub} stopped (its TorQ log), fix that, then run "
+        f"`uqs job attachment add {att.name}` again",
+        {"address": address(att, port)},
+    )
+
+
 def unresponsive(att: Attachment, port: int, reason: str) -> Finding:
     """The publisher listens on `port` and does not answer: its own startup is stuck,
     so nothing about the network between it and the stack is known yet."""
@@ -193,9 +211,7 @@ def after_start(
         if publisher.running(att):
             found = both(att, ipc, port, tickerplant)
         else:
-            found = unreachable(
-                att, address(att, port), f"{att.publisher.procname} is not listening on {port} here"
-            )
+            found = not_running(att, port)
         if found is None or clock() >= deadline:
             return found
         sleep(1.0)

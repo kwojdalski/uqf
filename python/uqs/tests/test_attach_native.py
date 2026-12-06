@@ -297,6 +297,18 @@ def test_a_row_for_the_publisher_the_attachment_did_not_write_is_refused(world):
     assert f"already has a row for {PROC} that this attachment did not write" in _refusal(world)
 
 
+def test_a_crlf_process_file_whose_last_column_is_qcmd_is_refused(world):
+    """ATTACH2-3: torq.sh keeps the carriage return on a CRLF file's last field,
+    so a header ending `qcmd` is read as `qcmd\\r`, never found, and a native
+    start runs plain q without the start gate. Refused, naming the fix."""
+    lines = SITE.split("\r\n")
+    no_site_column = [line.rsplit(",", 1)[0] for line in lines if line]
+    world.registry.write_bytes(("\r\n".join(no_site_column) + "\r\n").encode())
+    message = _refusal(world)
+    assert "has CRLF line endings and its last column is qcmd" in message
+    assert "Convert the file to LF line endings" in message
+
+
 def test_a_port_clash_is_refused(world):
     shown = run("add", *new(world), "--dry-run", "--json").output
     port = json.loads(shown)["plan"]["publisher_port"]
@@ -310,6 +322,22 @@ def test_an_ambiguous_tickerplant_is_refused(world):
     world.registry.write_bytes(SITE.encode() + second.encode())
     assert "lists 2 tickerplants (stp1, stp2)" in _refusal(world)
     assert "give --tickerplant" in _refusal(world)
+
+
+def test_rows_on_another_machine_neither_clash_nor_make_the_tickerplant_ambiguous(world):
+    """ATTACH2-7 (#3250): the process-file checks ignored the host column, so a
+    row on another machine holding the publisher's port, or a second tickerplant
+    there, refused the registration though preflight (#1686) did not."""
+    shown = run("add", *new(world), "--dry-run", "--json").output
+    port = json.loads(shown)["plan"]["publisher_port"]
+    elsewhere = (
+        f"192.0.2.10,{{KDBBASEPORT}}+{port - 6000},hdb,hdb9,,1,0,,,x,1,,q,\r\n"
+        "192.0.2.10,{KDBBASEPORT}+9,segmentedtickerplant,stp9,,1,0,,,x,1,,q,\r\n"
+    )
+    world.registry.write_bytes(SITE.encode() + elsewhere.encode())
+    result = run("add", *new(world), "--dry-run", "--json")
+    found = json.loads(result.output)["plan"]["findings"]
+    assert [f["message"] for f in found if f["code"] == native.CODE] == []
 
 
 def test_missing_credentials_for_the_publisher_are_refused(world, monkeypatch):
@@ -476,3 +504,62 @@ def test_no_secret_reaches_the_file_the_manifest_the_preview_or_json(world, monk
             assert SECRET.encode() not in path.read_bytes(), path
     launcher = (world.state_dir / "pb-uat" / "native_start.sh").read_text()
     assert "UQS_NATIVE_TEST_PW" not in launcher  # the gate reads it from the attachment
+
+
+def test_two_attachments_registering_in_one_process_file_keep_both_rows(tmp_path, monkeypatch):
+    """RACES-11: each registration held only its own attachment's lock, so one
+    that read the site file while another wrote it dropped the other's row on
+    its own write - while that one's manifest said done. Now the file's own
+    lock makes the second wait and read the file again."""
+    import threading
+    import time
+    from types import SimpleNamespace as NS
+    from typing import Any
+
+    from uqs.attach.registry import Registry
+
+    site = tmp_path / "process.csv"
+    site.write_text(
+        "host,port,proctype,procname,U,localtime,g,T,w,load,startwithall,extras,qcmd\n"
+        "localhost,{KDBBASEPORT}+1,tickerplant,tickerplant1,,1,0,,,tp.q,1,,q\n"
+    )
+
+    class Kept:
+        registrations: dict = {}
+
+        def save(self):
+            pass
+
+    monkeypatch.setattr(native, "Manifest", NS(load=lambda name, root=None: Kept()))
+    monkeypatch.setattr(native, "problems", lambda *a, **k: [])
+    monkeypatch.setattr(native, "_launcher_now", lambda path: "same")
+    monkeypatch.setattr(native.native_row, "sha", lambda text: "same")
+    b_done = threading.Event()
+
+    def target(att, root, port, state_dir):
+        reg = Registry.read(site)
+        if att.name == "a":
+            b = threading.Thread(
+                target=native.register, args=(attachment("b"), *rest), kwargs={"lost": []}
+            )
+            b.start()
+            time.sleep(0.3)  # B writes now unless the file's lock holds it
+            if not b.is_alive():
+                b_done.set()
+            threads.append(b)
+        proc = f"feed{att.name}1"
+        row = f"localhost,{{KDBBASEPORT}}+9,feed,{proc},,1,0,,,/x/{proc}.sh,1,,q"
+        return native.Target(reg, proc, "feed", 1, row, tmp_path / f"{proc}.sh", "")
+
+    def attachment(name) -> Any:
+        return NS(name=name, native=NS(start_with_all=True, process_file=str(site)))
+
+    threads: list[threading.Thread] = []
+    rest: tuple[Any, ...] = (tmp_path, None, None, tmp_path / "state")
+    monkeypatch.setattr(native, "target", target)
+    native.register(attachment("a"), *rest, lost=[])
+    for b in threads:
+        b.join(10)
+    assert not b_done.is_set(), "the second registration wrote while the first held the file"
+    procnames = [line.split(",")[3] for line in site.read_text().splitlines()[1:]]
+    assert sorted(procnames) == ["feeda1", "feedb1", "tickerplant1"]
