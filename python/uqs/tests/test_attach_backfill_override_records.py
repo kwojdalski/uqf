@@ -293,3 +293,39 @@ def test_attachment_show_lists_the_recorded_waivers(world, monkeypatch):
     flat = " ".join(human.output.split())
     assert "OVERRIDE eod-fence (needed; run)" in flat and "accepted: wdb1 eod-fence" in flat
     assert SENTINEL not in human.output and SENTINEL not in shown.output
+
+
+class _Unclaimed:
+    """A runner double that notes whether it was told to stop."""
+
+    pid = 999_999_998
+
+    def __init__(self) -> None:
+        self.stopped = False
+
+    def poll(self):
+        return 0 if self.stopped else None
+
+    def terminate(self):
+        self.stopped = True
+
+    def wait(self, timeout=None):
+        return 0
+
+    def kill(self):
+        self.stopped = True
+
+
+def test_an_interrupt_before_the_claim_stops_the_runner(world, monkeypatch):
+    """#3253: a Ctrl-C between the runner's start and its claim left it running in its
+    own session with nothing owning it, and the next backfill started a second one."""
+    started = _Unclaimed()
+    support.fake_popen(world.monkeypatch, lambda argv, **kw: started)
+
+    def interrupted(*a, **k):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(backfill_owner, "claim", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        _launch(world)
+    assert started.stopped, "the unclaimed runner was stopped, not orphaned"

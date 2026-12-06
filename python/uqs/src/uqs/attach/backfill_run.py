@@ -20,8 +20,8 @@ from __future__ import annotations
 import os
 import subprocess
 import time
-from collections.abc import Mapping
-from contextlib import nullcontext
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -91,6 +91,27 @@ class Launched:
             "destination": self.destination.as_dict(),
             "override_record": None if self.audit is None else str(self.audit),
         }
+
+
+#: How long a runner started but never claimed is given to exit before it is SIGKILLed.
+ABANDON_GRACE_SECONDS = 5.0
+
+
+@contextmanager
+def abandoned_unless_claimed(proc: Any) -> Iterator[None]:
+    """Stop the runner `proc` and re-raise when the block - its claim - is interrupted
+    (#3253): a Ctrl-C between its start and its claim left a runner in a new session
+    that nothing owned, and the next backfill ran a second one beside it."""
+    try:
+        yield
+    except BaseException:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=ABANDON_GRACE_SECONDS)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        raise
 
 
 def stop_file_for(state_dir: Path, worker: str, pid: int) -> Path:
@@ -310,12 +331,13 @@ def launch(
         except OSError as exc:
             backfill_audit.outcome(audit, log.stem, outcome="not-started", error=str(exc))
             raise UqsError(f"could not start the backfill runner: {exc}") from None
-        # a stop request an earlier process with this pid left would stop this run before its
-        # first window; nobody has this pid to ask a stop of until the claim below (#2930)
-        stop_file_for(dest.state_dir, worker, proc.pid).unlink(missing_ok=True)
-        # the process exists: record it before the lock is released, so no second run or detach
-        # can slip in between its start and its own claim
-        backfill_owner.claim(attachment, worker, proc.pid, dest.identity, attach_root)
+        with abandoned_unless_claimed(proc):
+            # a stop request an earlier process with this pid left would stop this run before
+            # its first window; nobody has this pid to ask a stop of until the claim (#2930)
+            stop_file_for(dest.state_dir, worker, proc.pid).unlink(missing_ok=True)
+            # the process exists: record it before the lock is released, so no second run or
+            # detach can slip in between its start and its own claim
+            backfill_owner.claim(attachment, worker, proc.pid, dest.identity, attach_root)
     return Launched(proc.pid, log, dest.state_dir, owner, dest, proc, audit, worker), plan
 
 

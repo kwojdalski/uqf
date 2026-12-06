@@ -414,3 +414,48 @@ def test_two_starts_at_once_spawn_one_process(proc, stranger, monkeypatch):
     finally:
         proc.pid_path.unlink(missing_ok=True)  # Popen is still faked at teardown
     assert len(spawned) == 1 and errors == ["the test feed is already running - stop it first"]
+
+
+def test_an_interrupt_before_the_pid_is_recorded_stops_the_process(proc, monkeypatch):
+    """#3253: a Ctrl-C between Popen and the pid file's write left a detached process
+    nothing tracked, and the next start ran a second one beside it."""
+    spawned: list[subprocess.Popen] = []
+    real = subprocess.Popen
+
+    def tracking_popen(*a, **kw):
+        spawned.append(real(*a, **kw))
+        return spawned[-1]
+
+    def interrupted(pid):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(lifecycle.subprocess, "Popen", tracking_popen)
+    monkeypatch.setattr(lifecycle, "process_identity", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        proc.start(SLEEP, cwd=proc.pid_path.parent)
+    assert not proc.pid_path.exists()
+    assert spawned and spawned[0].poll() is not None, "stopped, not left running"
+
+
+def test_stop_waits_for_a_start_in_progress(proc):
+    """#3253: stop took no lock, so one that read a pid file a start then replaced
+    deleted the new process's record. It now holds the start's lock."""
+    from uqs.stack.generated import file_lock
+
+    held, release = threading.Event(), threading.Event()
+
+    def starting():
+        with file_lock(proc.pid_path.with_name(f".{proc.pid_path.name}.lock"), None, "busy"):
+            held.set()
+            release.wait(5)
+
+    t = threading.Thread(target=starting)
+    t.start()
+    held.wait(5)
+    timer = threading.Timer(0.4, release.set)
+    timer.start()
+    began = time.monotonic()
+    proc.stop()
+    waited = time.monotonic() - began
+    t.join()
+    assert waited >= 0.3, f"stop returned after {waited:.2f}s, while a start held the lock"

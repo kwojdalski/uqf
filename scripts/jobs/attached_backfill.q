@@ -132,7 +132,7 @@ if[not `worker in key opts:.Q.opt .z.x;
 .qdev.attached.claim:{[opts]
     path:first opts`owner;
     .qetl.job.bounded.state.ensure_dir (neg 1+count last "/" vs path)_path;
-    r:`pid`host`worker`attachment`destination`started!(.z.i;string .z.h;first opts`worker;first opts`attachment;first opts`destid;string .z.p);
+    r:`pid`host`worker`attachment`destination`started!(.z.i;string .z.h;first opts`worker;first opts`attachment;first opts`destid;.qdev.attached.iso .z.p);
     (hsym `$path) 0: enlist .j.j r;
     path}
 

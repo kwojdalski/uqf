@@ -169,3 +169,19 @@ def test_a_refused_connection_names_the_login_it_used(monkeypatch, settings, dat
     assert f"{variable} / _PASSWORD" in str(raised.value)
     others = {"UQF_FRONTEND_GATEWAY_USER", "UQF_FRONTEND_INSPECTION_USER"} - {variable}
     assert not any(o in str(raised.value) for o in others)
+    # a refused login is configuration: no retry fixes it (FRONTPY-3)
+    assert raised.value.transient is False
+
+
+def test_an_unreachable_gateway_is_still_transient(monkeypatch):
+    """Only a refused LOGIN is non-transient: a gateway that is down may come
+    back, and the browser keeps polling it."""
+
+    class Down(_Refused):
+        def connect(self) -> None:
+            raise kola.KolaIOError("Connection refused (os error 61)")
+
+    monkeypatch.setattr(kola, "Q", Down)
+    with pytest.raises(GatewayUnavailable) as raised:
+        KolaGateway(Settings(user="admin", passwd="admin")).call("1+1")
+    assert raised.value.transient is True

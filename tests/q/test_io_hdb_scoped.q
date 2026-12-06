@@ -350,6 +350,31 @@ system "l scripts/jobs/attached_lib.q";
     .qunit.assertEquals[first got;last got;"and that is TorQ's own getday, row by row"];
     .qunit.assertEquals[.qetl.io.scoped_days[`time;b];4#2026.11.05;"with no calendar the UTC date is kept"]};
 
+/ #3249: a New York stack rolling at 17:00 filed July under July's adjustment (-4h) and January under
+/ January's (-5h). A backfill names the zone and each instant is looked up in it: adopting the -5h that
+/ writer_state reports in December put July's 17:30 EDT row (21:30 UTC) in that day's partition, an hour
+/ before the roll, where the live stack had filed it in the next.
+.qt.qetl.hdb_scoped.ny17:"off=",string[`long$neg 0D07:00],",adj=",string[`long$neg 0D05:00],",zone=America/New_York"
+
+.qt.qetl.hdb_scoped.test_a_named_roll_zone_files_each_date_by_its_own_dst_offset:{[t]
+    ts:2026.07.15D21:30:00.000000000 2026.07.15D20:30:00.000000000 2026.01.15D22:30:00.000000000 2026.01.15D21:30:00.000000000;
+    got:@[{.qetl.io.use_calendar x; (1b;.qetl.io.scoped_day_of y)}[.qt.qetl.hdb_scoped.ny17];ts;{[e] (0b;e)}];
+    .qetl.io.use_calendar "";
+    .qunit.assertEquals[got;(1b;2026.07.16 2026.07.15 2026.01.16 2026.01.15);
+        "17:30 local is after the roll in July (EDT) and in January (EST) alike; 16:30 is before it"]};
+
+.qt.qetl.hdb_scoped.test_a_zone_daylight_saving_moves_is_a_calendar_even_at_zero_today:{[t]
+    r:.qetl.io.use_calendar "off=0,adj=0,zone=Europe/London";
+    d:.qetl.io.scoped_day_of 2026.07.15D23:30:00.000000000 2026.01.15D23:30:00.000000000;
+    .qetl.io.use_calendar "";
+    .qunit.assertEquals[r;"off=0,adj=0,zone=Europe/London";"adopted, not read as UTC midnight"];
+    .qunit.assertEquals[d;2026.07.16 2026.01.15;"23:30 UTC is 00:30 BST in July, 23:30 GMT in January"]};
+
+.qt.qetl.hdb_scoped.test_a_roll_zone_torq_does_not_list_is_refused:{[t]
+    f:{[x] r:@[.qetl.io.use_calendar;x;{[e] .qetl.io.use_calendar ""; 'e}]; .qetl.io.use_calendar ""; r};
+    .qunit.assertThrows[f;"off=0,adj=0,zone=Nowhere/Atlantis";"calendar: roll zone Nowhere/Atlantis is not in lib/torq/config/tzinfo";
+        "an unknown zone is refused by name, never read as UTC"]};
+
 .qt.qetl.hdb_scoped.test_the_completed_history_bound_is_in_native_days:{[t]
     b:([] time:enlist 2026.11.05D17:30:00.000000000; sym:enlist `EURUSD; qty:enlist 1f);
     bounds:`max_date`destination!(2026.11.05;`dest_test);

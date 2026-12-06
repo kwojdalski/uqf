@@ -220,7 +220,7 @@ qetl.hb,stale,function,1,max_age
 qetl.io,acknowledged,function,2,state result
 qetl.io,adopt_hold,function,2,root holder
 qetl.io,calendar,value,,
-qetl.io,calendar_adopter,function,2,offset_ns adj_ns
+qetl.io,calendar_adopter,function,3,offset_ns adj_ns zone
 qetl.io,calendar_bound,function,1,opts
 qetl.io,claim_check,function,1,res
 qetl.io,claim_give,function,1,e

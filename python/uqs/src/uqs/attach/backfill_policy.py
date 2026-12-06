@@ -175,7 +175,8 @@ class Coordination:
     eod_fence_bypassed: bool = False
     #: the blockers a waiver lifted, at level `accepted` with their reason
     accepted: list[Finding] = field(default_factory=list)
-    #: the wdb's calendar for the q runner (`off=<ns>,adj=<ns>`); '' when it files by UTC midnight
+    #: the wdb's calendar for the q runner (`off=<ns>,adj=<ns>[,zone=<name>]`); '' when it
+    #: files by UTC midnight
     calendar: str = ""
 
     @property

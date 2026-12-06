@@ -583,6 +583,25 @@ def test_a_relative_wdb_directory_is_pinned_where_the_wdb_resolves_it(bundle, tm
     assert "STORAGE_MISMATCH" not in codes(run(kept, fake).findings)
 
 
+def test_a_relative_tickerplant_log_and_schema_file_are_pinned_where_it_resolves_them(
+    bundle, tmp_path
+):
+    """ATTACH-2: the wdb's directories were joined to its cwd (#3177) but the tickerplant's
+    `-tplogdir tplogs` and `-schemafile appconfig/database.q` were pinned as written."""
+    fake = FakeStack(6000)
+    fake.named("stp1").update(
+        tplogdir="tplogs", schemafile="appconfig/database.q", cwd="/srv/stack"
+    )
+    planned = run(attachment(bundle), fake)
+    service.save_planned(attachment(bundle), planned, tmp_path)
+    kept = config.load("pb-uat", tmp_path)
+    assert (kept.storage.tplogdir, kept.storage.schema_file) == (
+        "/srv/stack/tplogs",
+        "/srv/stack/appconfig/database.q",
+    )
+    assert "STORAGE_MISMATCH" not in codes(run(kept, fake).findings)
+
+
 # ------------------------------------------------------------ persistence
 
 
