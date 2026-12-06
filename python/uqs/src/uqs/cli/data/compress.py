@@ -244,6 +244,11 @@ def compress(
     --report says how the selection is compressed and what an interrupted run left.
     """
     try:
+        if limit != DEFAULT_LIMIT and (offline or not report):
+            raise UqsUsageError(
+                "--limit is for --report without --offline: how many of the largest "
+                "uncompressed partitions it lists"
+            )
         if offline:
             compress_offline.run(
                 compress_offline.Args(
@@ -281,9 +286,10 @@ def compress(
         plan_options = {
             "--apply": apply, "--table": table, "--older-than": older_than, "--date": day,
             "--from": range_from, "--to": range_to, "--last": last, "--algo": algo,
-            "--blocksize": blocksize, "--gzip-level": level,
+            "--blocksize": blocksize, "--gzip-level": level, "--base-port": base_port,
         }  # fmt: skip
-        if given := [f for f, v in plan_options.items() if v]:
+        # given is not None, never truthy: --gzip-level 0 is given (#3246)
+        if given := [f for f, v in plan_options.items() if v is not None and v is not False]:
             raise UqsUsageError(
                 f"--report reads the whole HDB and changes nothing: not with {', '.join(given)}"
             )
