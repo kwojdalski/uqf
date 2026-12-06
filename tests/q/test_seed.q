@@ -48,6 +48,67 @@
     first_load:first where src like "*.qt.support.load_suites*";
     .qunit.assertTrue[(not null seed_line) and seed_line<first_load;"run_tests.q seeds the generator before the first test suite loads"]};
 
+/ The seed the harness holds is the runner's own, the pinned one (#3270). The text check
+/ above passes against a runner seeded with any value, and the draws pinned above reseed
+/ inside the test, so neither would notice a runner seeded with something else.
+.qt.harness.seed.test_the_runner_seed_is_the_pinned_seed:{[t]
+    .qunit.assertEquals[.qt.support.seed;20260916i;"the seed the runner set before loading the harness"];
+    .qunit.assertEquals[sum (read0 `:tests/run_tests.q) like "\\S 20260916";1i;"set once, by run_tests.q's own line"]};
+
+/ Every suite starts from that seed (#3270): a suite drew different numbers in a -files
+/ run than in the whole run, so a failure in one could not be repeated in the other.
+.qt.harness.seed.define_drawing_suite:{[]
+    if[`drawing in key `.qt.fixture; ![`.qt.fixture;();0b;enlist `drawing]];
+    `.qt.fixture.drawing.seen set ();
+    `.qt.fixture.drawing.suite.test_draws set {[t] `.qt.fixture.drawing.seen set 5?1000; .qunit.assertTrue[1b;"ran"]};
+    }
+
+.qt.harness.seed.test_every_suite_starts_from_the_runner_seed:{[t]
+    system"S ",string .qt.support.seed;
+    want:5?1000;
+    / move the generator on, as the suites before this one do
+    1000?1000;
+    .qt.harness.seed.define_drawing_suite[];
+    r:.qunit.runNsTests `.qt.fixture.drawing.suite;
+    .qunit.assertEquals[(r`status;.qt.fixture.drawing.seen);(enlist `pass;want);"the suite's first draw is the seed's first draw"]};
+
+/ A test that changes the seed, the display precision or the console size leaves none of
+/ them to the next (#3270). Not named test*: run only through runTest below.
+.qt.harness.seed.leaky_settings:{[t]
+    system"S 1";
+    system"P 3";
+    system"c 10 20";
+    .qunit.assertTrue[1b;"ran"]}
+
+.qt.harness.seed.test_a_tests_seed_precision_and_console_do_not_outlive_it:{[t]
+    before:(system"S";system"P";system"c");
+    r:.qunit.runTest `.qt.harness.seed.leaky_settings;
+    .qunit.assertEquals[(r`status;system"S";system"P";system"c");(`pass),before;"each is put back"]};
+
+/ --- the reset helpers quote the status directory (#3270) -------------------
+/ Unquoted, `rm -rf <dir>/etl_config_snapshots*` under a status directory with a space
+/ in its name removed the directory beside it whose name is the part before the space.
+
+/ Run f under a status directory "<tmp>/status dir" beside a "<tmp>/status" holding a
+/ file, and say whether that file survived. The temporary tree is removed after.
+/ @param f the reset to run, a niladic function
+/ @return 1b when the neighbor's file is still there
+.qt.harness.seed.neighbor_survives:{[f]
+    root:first system "mktemp -d";
+    spaced:root,"/status dir";
+    neighbor:root,"/status";
+    system "mkdir -p ",.qetl.job.bounded.state.shell_word[spaced]," ",.qetl.job.bounded.state.shell_word neighbor;
+    (hsym `$neighbor,"/keep") 0: enlist "kept";
+    setenv[`UQF_STATUS_DIR;spaced];
+    r:@[{[f] f[]; `ran};f;{[e] `$"threw: ",e}];
+    kept:not ()~key hsym `$neighbor,"/keep";
+    system "rm -rf ",.qetl.job.bounded.state.shell_word root;
+    (r;kept)}
+
+.qt.harness.seed.test_the_reset_helpers_leave_a_neighboring_directory_alone:{[t]
+    .qunit.assertEquals[.qt.harness.seed.neighbor_survives .qt.support.reset_snapshots;(`ran;1b);"reset_snapshots removes only its own files"];
+    .qunit.assertEquals[.qt.harness.seed.neighbor_survives .qt.support.reset_coverage_ledger;(`ran;1b);"and so does reset_coverage_ledger"]};
+
 / --- isolation (#834) -------------------------------------------------------
 / Every suite shares one process, so the harness restores what a test changed
 / (.qt.support.isolated_run_test). These hold it to that.
@@ -181,7 +242,25 @@
     `.qt.fixture.quiet.suite.test_under_applied set {[t] .qunit.assertEquals . (1;2)};
     }
 
+/ #3270: an assertion in setUp is not one the test made.
+.qt.harness.seed.define_setup_suite:{[]
+    if[`setup_asserts in key `.qt.fixture; ![`.qt.fixture;();0b;enlist `setup_asserts]];
+    `.qt.fixture.setup_asserts.suite.setUp_check set {[] .qunit.assertTrue[1b;"fixture built"]};
+    `.qt.fixture.setup_asserts.suite.test_asserts set {[t] .qunit.assertTrue[1b;"ran"]};
+    `.qt.fixture.setup_asserts.suite.test_asserts_nothing set {[t] 1};
+    }
+
+.qt.harness.seed.test_an_assertion_in_setup_does_not_count_for_the_test:{[t]
+    / the default order for the nested run, whatever the outer run's UQF_TEST_ORDER (#3270)
+    setenv[`UQF_TEST_ORDER;""];
+    .qt.harness.seed.define_setup_suite[];
+    r:.qunit.runNsTests `.qt.fixture.setup_asserts.suite;
+    .qunit.assertEquals[r`status;`pass`fail;"the test that asserts passes; the one whose only assertion was its setUp's fails"];
+    .qunit.assertTrue[(last r`msg) like "*made no assertion*";"and says why"]};
+
 .qt.harness.seed.test_a_test_that_makes_no_assertion_fails:{[t]
+    / the default order for the nested run, whatever the outer run's UQF_TEST_ORDER (#3270)
+    setenv[`UQF_TEST_ORDER;""];
     .qt.harness.seed.define_quiet_suite[];
     r:.qunit.runNsTests `.qt.fixture.quiet.suite;
     .qunit.assertEquals[r`status;`pass`fail`fail;"a test that asserts passes; one that asserts nothing, or only under-applied, fails"];

@@ -183,7 +183,9 @@
     want:.qt.qetl.mapped.match.brute[tob;order;p;((tob`qty)>50f) & (tob`venue)=`x];
     .qunit.assertEquals[got`quoted;want;"a key condition and a declared condition, over three equality keys"];
     ix:where not null got`quoted;
-    .qunit.assertTrue[all (got`qty) ix >50f;"the declared extra column comes from the matched row, which passes"];
+    / q reads right to left: `(got`qty) ix >50f` indexed qty by booleans and never compared it (#3270)
+    .qunit.assertTrue[0<count ix;"some probes match"];
+    .qunit.assertTrue[all 50f<(got`qty) ix;"the declared extra column comes from the matched row, which passes"];
     / two columns: an equality key and an as-of column called time
     two:.qetl.mapped.arrange[`sym`time] select sym, time:ts, bid, ask, clock, qty from tob;
     two:@[two;`big_rid;:;.qetl.mapped.pointer[enlist two`sym;(two`qty)>50f]];
