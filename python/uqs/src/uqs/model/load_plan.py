@@ -31,6 +31,13 @@ avoid. A reference is any of
     `.qetl.kafka.topic.define[`topic;`mapping`output!(`transform;`table)]`
     (#1481): the job whose file holds it reaches the transform, so a decoder
     process that loads only its own closure has its topics' mappings;
+  - a declared `upstream`, `.qpipe.<kind>.<name>.upstream:`worker` (one
+    symbol or several, `` `a`b ``): the worker whose coverage a declaration
+    reads by name (#3314). A symbol is otherwise invisible here, so the twin
+    hdb_flow_segment_stats_backfill loaded without hdb_flow_segment_backfill
+    and its complete_through found nothing covered, every run. Followed for a
+    job's or a process's closure, not a source check's: the worker is a run's
+    need, and a source check runs no worker (#902);
 
 and it resolves to the file that defines that name. A reference nothing defines is
 someone else's (a library namespace) and is ignored. Over-including is safe;
@@ -89,6 +96,11 @@ _TRANSFORM_USE = re.compile(r"\.qetl\.transform\.\w+\[\s*`(\w+)")
 #: `.qetl.job.stream.rolling.series[`X;...]`): a bounded twin that computes
 #: through the live job's registration needs that job's declaration.
 _JOB_USE = re.compile(r"\.qetl\.job\.stream\.(?:normalizer|rolling)\.\w+\[\s*`(\w+)")
+#: A declaration naming, by symbol, a worker whose coverage it reads (#3314):
+#: `.qpipe.source.hdb_flow_segment_stats.upstream:`hdb_flow_segment_backfill`.
+_UPSTREAM = re.compile(
+    r"^\.qpipe\.(?:job|source|transform)\.\w+\.upstream\s*::?\s*((?:`\w+)+)", re.MULTILINE
+)
 _SOURCE_DEF = re.compile(r"\.qetl\.source\.define\[\s*`(\w+)")
 #: A topic declaration as the one shape the plan can read: a literal topic, and
 #: `mapping` the first key, so the first value is the transform it maps through.
@@ -119,6 +131,8 @@ class FileFacts:
     #: only `.qetl.transform.define` or `passthrough` puts a transform in the
     #: registry (#1545, #2177)
     registers: frozenset[str] = frozenset()
+    #: the workers it names under `upstream`, whose coverage a run reads (#3314)
+    upstream: frozenset[str] = frozenset()
 
 
 def declaration_files(root: Path) -> list[str]:
@@ -164,6 +178,7 @@ def facts(rel: str, text: str) -> FileFacts:
     # an on_worker reaction runs a worker another file declares (#2848)
     refers |= {f"job:{r.worker}" for r in reactions if r.worker}
     topics = _topics(rel, code, jobs)
+    upstream = {f"job:{n}" for m in _UPSTREAM.findall(code) for n in symbols(m)}
     refers |= {f"transform:{m.group('mapping')}" for m in _TOPIC_DEF.finditer(code)}
     return FileFacts(
         rel,
@@ -174,6 +189,7 @@ def facts(rel: str, text: str) -> FileFacts:
         frozenset(watches),
         topics,
         frozenset(registers),
+        frozenset(upstream - defines),
     )
 
 
@@ -258,14 +274,17 @@ class LoadPlan:
                     )
                 self.topics[topic] = f.jobs[0][0]
 
-    def _deps(self, f: FileFacts) -> set[str]:
+    def _deps(self, f: FileFacts, upstream: bool = True) -> set[str]:
         found = {self._definer[k] for k in f.refers if k in self._definer}
+        if upstream:
+            found |= {self._definer[k] for k in f.upstream if k in self._definer}
         # A reaction runs inside whichever process writes what it watches.
         found |= {r.path for r in self.files if r.watches & f.writes}
         return found - {f.path}
 
-    def closure(self, paths: Iterable[str]) -> list[str]:
-        """`paths` and everything they reach, in load order."""
+    def closure(self, paths: Iterable[str], upstream: bool = True) -> list[str]:
+        """`paths` and everything they reach, in load order; the workers named
+        under `upstream` too unless `upstream` is false."""
         by_path = {f.path: f for f in self.files}
         seen: set[str] = set()
         todo = list(paths)
@@ -274,7 +293,7 @@ class LoadPlan:
             if p in seen:
                 continue
             seen.add(p)
-            todo += sorted(self._deps(by_path[p]) - seen)
+            todo += sorted(self._deps(by_path[p], upstream) - seen)
         return sorted(seen, key=self._order.__getitem__)
 
     def for_job(self, name: str) -> list[str]:
@@ -283,7 +302,7 @@ class LoadPlan:
     def for_source(self, name: str) -> list[str]:
         """A source's file and what it reaches: all `uqs config sources check`
         loads, so an unrelated job whose plant table is absent cannot stop it."""
-        return self.closure([self.sources[name]])
+        return self.closure([self.sources[name]], upstream=False)
 
     def for_proc(self, procname: str) -> list[str]:
         return self.closure(self.jobs[j] for j in self.procs[procname])
