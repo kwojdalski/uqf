@@ -1047,3 +1047,29 @@
     o:.qf.mkt.stream_update[.qf.mkt.stream_init[`signed_trade_flow;(::)];enlist[`tape]!enlist tape;(::)];
     .qunit.assertEquals[exec cum_flow from .qf.mkt.cumulative_trade_flow tape;1 -1 2f;"a float"];
     .qunit.assertEquals[exec cum_flow from o`trades;exec cum_flow from .qf.mkt.cumulative_trade_flow tape;"equal to the stream's"]};
+
+.qt.qf.mkt.microstructure.test_mid_moves_reads_a_mid_one_ulp_away_as_no_move:{[t]
+    / #3340: bids 1.00002 1.00001 against asks 1.00004 1.00005 keep the mid at 1.00003, but 0.5*(bid+ask) lands 2.2e-16 apart
+    mids:0.5*1.00002 1.00001 1.00002+1.00004 1.00005 1.00004;
+    .qunit.assertTrue[0f<>(mids 1)-mids 0;"the raw mids differ by an ulp"];
+    .qunit.assertEquals[.qf.mkt.mid_moves mids;0 0f;"no move"];
+    / a real move is kept exactly as the difference; a null mid gives null moves, never zero ones
+    .qunit.assertEquals[.qf.mkt.mid_moves 100 101 0n 0n 101.5;(1f;0n;0n;0n);"a move, then nulls"];
+    .qunit.assertEquals[.qf.mkt.mid_moves `float$();`float$();"no mids, no moves"]};
+
+.qt.qf.mkt.microstructure.test_mid_price_velocity_is_zero_when_the_spread_widens_symmetrically:{[t]
+    / #3340: read +-2.2e-16 for a mid that never moved
+    q:([] time:2026.09.17D10:00:00+1000000000*til 4; sym:4#`X; bid_prices:enlist each 1.00002 1.00001 1.00002 1.00001;
+        bid_sizes:4#enlist enlist 1e6; ask_prices:enlist each 1.00004 1.00005 1.00004 1.00005; ask_sizes:4#enlist enlist 1e6);
+    .qunit.assertEquals[.qf.mkt.mid_price_velocity[q;`X];0n 0 0 0f;"null then zeros"]};
+
+.qt.qf.mkt.microstructure.test_price_ticks_rounds_a_half_tick_mid_away_from_zero:{[t]
+    / #3340: a one-pip spread on 5-dp prices puts the mid on a half tick. By hand: 1.100035 is 110003.5 ticks of 0.00001
+    / and 1.100045 is 110004.5, so half away from zero they are 110004 and 110005. Mids built from decimal-parsed prices
+    / land a hair either side of the half; every one of these 2000 must still round away.
+    .qunit.assertEquals[.qf.mkt.price_ticks[0.5*1.10003 1.10004+1.10004 1.10005;0.00001];110004 110005;"two adjacent levels"];
+    k:110000+til 2000;
+    b:{"F"$string x} each k%100000;
+    a:{"F"$string x} each (k+1)%100000;
+    .qunit.assertEquals[.qf.mkt.price_ticks[0.5*b+a;0.00001];k+1;"every half tick away from zero"];
+    .qunit.assertEquals[.qf.mkt.price_ticks[-2.5 0.5 1.4 1.6 -1.6;1f];-3 1 1 2 -2;"whole ticks, negative ones too"]};
