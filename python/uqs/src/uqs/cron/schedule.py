@@ -182,14 +182,16 @@ def _spelled_exactly(key: str) -> bool:
 def canonical(key: str) -> str:
     """`key` as the zone database spells it - `europe/london` is Europe/London - or a
     CronError (#3253). An entry's zone is compared by name with the host's, and a
-    spelling only a case-insensitive file system opens would be refused on Linux."""
-    zone(key)
+    spelling only a case-insensitive file system opens would be refused on Linux. The
+    spelling is matched without case against the database's names, never the disk's."""
     if key in _UTC_KEYS or _spelled_exactly(key):
+        zone(key)
         return key
     known = {k.casefold(): k for k in available_timezones()}
-    if key.casefold() in known:
-        return known[key.casefold()]
-    raise CronError(f"{key!r} is not a time zone: give an IANA name, e.g. UTC or Europe/London")
+    if key.casefold() not in known:
+        raise CronError(f"{key!r} is not a time zone: give an IANA name, e.g. UTC or Europe/London")
+    zone(known[key.casefold()])
+    return known[key.casefold()]
 
 
 def _skipped(local: datetime, where: ZoneInfo, instant: datetime) -> datetime | None:
@@ -261,24 +263,53 @@ def next_runs(
 
 #: Where the system's zone is set: what cron, started by the system, runs lines in.
 LOCALTIME = Path("/etc/localtime")
+#: Debian's and Ubuntu's name for the system zone, beside a copied /etc/localtime.
+TIMEZONE_FILE = Path("/etc/timezone")
 
 
-def host_zone(localtime: Path | None = None) -> str | None:
-    """The zone cron runs this machine's lines in: where /etc/localtime points, else
-    None (unknown - treated as differing from every entry's). Never `TZ`: that is the
-    installing shell's, and cron, started by the system, does not see it - a TZ=UTC
-    in a profile on a London machine wrote lines that fired an hour off (#3253)."""
+def host_zone(localtime: Path | None = None, timezone_file: Path | None = None) -> str | None:
+    """The zone cron runs this machine's lines in: where /etc/localtime points; where
+    it is a copy, not a link, the name /etc/timezone gives, else the zone file whose
+    bytes it holds; else None (unknown - treated as differing from every entry's).
+    Never `TZ`: that is the installing shell's, and cron, started by the system, does
+    not see it - a TZ=UTC in a profile on a London machine wrote lines that fired an
+    hour off (#3253)."""
+    localtime = localtime or LOCALTIME
     try:
-        target = str((localtime or LOCALTIME).resolve())
+        target = str(localtime.resolve())
     except OSError:
         return None
     _, found, key = target.partition("zoneinfo/")
     if not (found and key):
-        return None
+        try:
+            key = (timezone_file or TIMEZONE_FILE).read_text().strip()
+        except OSError:
+            key = _zone_holding(localtime) or ""
     try:
-        return canonical(key)
+        return canonical(key) if key else None
     except CronError:
         return None
+
+
+def _zone_holding(localtime: Path) -> str | None:
+    """The zone whose file on the zone path has `localtime`'s bytes: a copied
+    /etc/localtime names no zone of its own. The shortest such name, else None."""
+    try:
+        data = localtime.read_bytes()
+    except OSError:
+        return None
+    found = []
+    for root in TZPATH:
+        for key in available_timezones():
+            try:
+                if (Path(root) / key).read_bytes() == data:
+                    found.append(key)
+            except OSError:
+                continue
+        if found:
+            break
+    canonical_first = [k for k in found if not k.startswith(("posix/", "right/"))] or found
+    return min(canonical_first, key=lambda k: (len(k), k)) if canonical_first else None
 
 
 def _same(a: str, b: str) -> bool:

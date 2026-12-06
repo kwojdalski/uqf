@@ -129,6 +129,25 @@ def test_host_zone_is_the_systems_never_the_shells_tz(tmp_path, monkeypatch):
     assert schedule.host_zone() == LONDON
 
 
+def test_a_copied_localtime_is_named_by_etc_timezone_or_its_bytes(tmp_path):
+    """#3253: on Linux /etc/localtime may be a copy, not a link, and names no zone."""
+    copied = tmp_path / "localtime"
+    copied.write_bytes(b"not a zone file")
+    named = tmp_path / "timezone"
+    named.write_text("europe/london\n")
+    assert schedule.host_zone(copied, named) == LONDON
+    assert schedule.host_zone(copied, tmp_path / "absent") is None  # bytes match no zone
+    on_disk = [Path(r) / LONDON for r in schedule.TZPATH if (Path(r) / LONDON).is_file()]
+    if on_disk:  # a system zone database: the copy is named by the zone with its bytes
+        copied.write_bytes(on_disk[0].read_bytes())
+        key = schedule.host_zone(copied, tmp_path / "absent")
+        assert key is not None
+        for instant in (at("2026-01-15T12:00"), at("2026-07-15T12:00")):
+            assert instant.astimezone(ZoneInfo(key)).utcoffset() == (
+                instant.astimezone(ZoneInfo(LONDON)).utcoffset()
+            )
+
+
 def test_a_field_takes_ascii_digits_only():
     """#3253: str.isdigit takes any script's digits; cron reads only 0-9."""
     for text in ("\u0663 * * * *", "* \uff11 * * *", "*/\u0662 * * * *"):
