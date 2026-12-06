@@ -339,6 +339,17 @@
     k:$[pass; 2; 1];
     $[k<count args; trim (k _ args) 0; ""]}
 
+/ The output argument with a name followed to its definition in the same file: a source
+/ binds its output once (`.qpipe.transform.x.book:.qetl.plant.shape `x`) and declares
+/ the transform with that name. One step, the name a whole dotted identifier.
+/ @param ls the code lines of the file that declares it
+/ @param o the output argument's text, as output_arg returns it
+/ @return the definition's right-hand side, or o when it is not a name defined there
+.qt.qpipe.worker_runs.resolved_output:{[ls;o]
+    if[(0=count o) or not all o in .Q.an,"."; :o];
+    at:where ls like o,":*";
+    $[count at; trim (1+count o)_ls first at; o]}
+
 / The workers whose dataset is a plant table but whose transform's declared
 / OUTPUT does not ask .qetl.plant for a shape. Equal today is not derived: a
 / hand-written copy matches the plant until the day the plant moves, and the
@@ -355,7 +366,7 @@
         decl:"*`",string[cfg`transform],";*";
         at:{[decl;ls] where (ls like decl) and ((ls like "*define*") or ls like "*passthrough*")}[decl] each code;
         homes:where 0<count each at;
-        outs:{[code;at;f] .qt.qpipe.worker_runs.output_arg[code f;first at f]}[code;at] each homes;
+        outs:{[code;at;f] .qt.qpipe.worker_runs.resolved_output[code f;.qt.qpipe.worker_runs.output_arg[code f;first at f]]}[code;at] each homes;
         derives:{[o] (o like ".qetl.plant.shape*") or o like ".qetl.plant.published*"} each outs;
         $[(0=count homes) or all derives; ""; (string w),": ",string[cfg`transform]," is declared in ",(", " sv homes)," with output ",(" | " sv outs),", not .qetl.plant.shape or .qetl.plant.published"]}[code] each .qt.qpipe.worker_runs.workers[];
     r where 0<count each r}
@@ -370,7 +381,11 @@
         "    ())];");
     .qunit.assertEquals[.qt.qpipe.worker_runs.output_arg[copied;0];"([] sym:`symbol$(); price:`float$())";"define: the second item of the list"];
     passed:enlist ".qetl.transform.passthrough[`synthetic_pass;`batch;.qetl.plant.published `trades;.qt.fixture.rows[]];";
-    .qunit.assertEquals[.qt.qpipe.worker_runs.output_arg[passed;0];".qetl.plant.published `trades";"passthrough: the third argument"]};
+    .qunit.assertEquals[.qt.qpipe.worker_runs.output_arg[passed;0];".qetl.plant.published `trades";"passthrough: the third argument"];
+    / a sidecar bundle's source binds the output to a name first (#3270)
+    bound:(".qpipe.transform.synthetic.book:.qetl.plant.shape `trades";"x:1");
+    .qunit.assertEquals[.qt.qpipe.worker_runs.resolved_output[bound;".qpipe.transform.synthetic.book"];".qetl.plant.shape `trades";"a name is followed to its definition"];
+    .qunit.assertEquals[.qt.qpipe.worker_runs.resolved_output[bound;".qpipe.transform.other.book"];".qpipe.transform.other.book";"a name defined elsewhere is left as it is, and judged so"]};
 
 .qt.qpipe.worker_runs.test_a_plant_table_worker_derives_its_output_from_the_plant:{[t]
     .qunit.assertEquals[.qt.qpipe.worker_runs.underived[];();
