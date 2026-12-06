@@ -165,3 +165,10 @@
 .qt.qf.math.clusters.test_nearest_of_no_points_is_an_empty_table:{[t]
     r:.qf.math.nearest[(0 0f;1 1f);(`float$();`float$())];
     .qunit.assertEquals[r;([] segment:`long$(); distance:`float$(); margin:`float$(); confidence:`float$());"empty, typed"]};
+
+/ #3266: a point on two coincident centroids is equally far from both, yet read confidence 1.
+.qt.qf.math.clusters.test_a_tie_on_coincident_centroids_has_no_confidence:{[t]
+    r:.qf.math.nearest[(0 0f;0 0f;5 5f);(0 1f;0 0f)];
+    .qunit.assertEquals[r`margin;0 0f;"no margin over the second"];
+    .qunit.assertEquals[r`confidence;0 0f;"so no confidence, on the centroids or off them"];
+    .qunit.assertEquals[(.qf.math.nearest[(0 0f;10 10f);(enlist 0f;enlist 0f)])`confidence;enlist 1f;"on a centroid with a distinct second, still 1"]};

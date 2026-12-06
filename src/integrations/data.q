@@ -15,7 +15,7 @@
 / and one started under uqs read the same values (#2544): blank lines and `#`
 / comments are skipped, an `export` prefix is allowed, the key and value are
 / stripped, a value in matching quotes is what is between them, an unquoted
-/ value ends at ` #`, and a line that is not an assignment is skipped. A key
+/ value ends at whitespace then `#` (a space or a tab, #3266), and a line that is not an assignment is skipped. A key
 / written twice keeps its last value. Missing file -> empty dict, so this is
 / safe to call unconditionally at load time.
 / @param file the .env file to parse, e.g. `:.env`
@@ -51,8 +51,9 @@ parseEnvLine:{[line]
     (`$k;parseEnvValue[envStrip[(i+1)_line]])};
 
 / A stripped .env value: the text between matching quotes when only
-/ whitespace or a ` #` comment follows the closing one, else the text
-/ before ` #`.
+/ whitespace or a whitespace-then-`#` comment follows the closing one, else
+/ the text before the first `#` that follows whitespace - parse_dotenv's
+/ `\s#`, which a tab before the `#` meets too (#3266).
 / @param v the value as written, already stripped
 / @return the value as uqs reads it
 / @eg .qdata.parseEnvValue["\"/data/x\" # note"]
@@ -61,7 +62,7 @@ parseEnvValue:{[v]
         rests:{[v;e] (e+1)_v}[v] each ends:1+where first[v]=1_v;
         ok:{[r] s:envStrip[r]; (0=count s) or ("#"=first s) and r[0] in " \t\r\n"} each rests;
         if[any ok; :1_(ends first where ok)#v]];
-    comment:v ss " #";
+    comment:1+where ((1_v)="#") and (-1_v) in " \t\r\n";
     envStrip[$[count comment; first[comment]#v; v]]};
 
 / Parsed contents of the repo-root .env file, if present - see parseEnv.
@@ -72,7 +73,7 @@ env:parseEnv[`:.env];
 / @param k the variable name, e.g. `DATABENTO_DATA_DIR`
 / @param dflt fallback value, or generic null (::) to error if unset
 / @return the string value
-/ @throws configMissing if k isn't set anywhere and no default was given
+/ @throws error naming cfg and k when k isn't set anywhere and no default was given
 / @eg .qdata.cfg[`DATABENTO_DATA_DIR;::]
 cfg:{[k;dflt]
     osVal:getenv k;
@@ -84,7 +85,7 @@ cfg:{[k;dflt]
 / Root folder for locally-available Databento parquet dumps
 / (DATABENTO_DATA_DIR), one subfolder per symbol.
 / @return the configured folder path, as a string
-/ @throws configMissing if DATABENTO_DATA_DIR isn't set anywhere
+/ @throws error naming cfg and DATABENTO_DATA_DIR when it isn't set anywhere
 / @eg .qdata.databentoDir[]
 databentoDir:{[] cfg[`DATABENTO_DATA_DIR;::]};
 
@@ -123,7 +124,7 @@ pqModule:{[]
 / @param sym ticker symbol, e.g. `AAPL`
 / @param date a q date, e.g. 2026.02.25
 / @return a virtual table handle over the matching parquet file
-/ @throws fileNotFound if no file exists for that symbol/date
+/ @throws error naming getBySymbolDate, the symbol, the date and the path when no file exists for them
 / @eg .qdata.getBySymbolDate[`AAPL;2026.02.25]
 getBySymbolDate:{[sym;date]
     f:databentoFile[sym;date];
