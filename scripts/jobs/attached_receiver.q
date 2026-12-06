@@ -62,7 +62,7 @@ if[not all `contract`attachment in key opts:.Q.opt .z.x;
     s:.qdev.attached.reload_state;
     act:$[status`final; 1b; (.qetl.io.due[s;status;.z.p;.qdev.attached.reload_interval[]])`act];
     if[not act; `.qdev.attached.reload_state set @[s;`dirty;|;0<status`finished]; :0b];
-    r:.qdev.attached.reload_all[.qdev.receiver.written_dates[]];
+    r:.qdev.attached.reload_all[.qdev.receiver.written_dates root];
     `.qdev.attached.reload_state set .qetl.io.acknowledged[`dirty`last!(0b;.z.p);r];
     `.qdev.attached.last_failed set r`failed;
     if[.qdev.attached.reload_state`dirty;
@@ -94,7 +94,8 @@ if[not max_rows>=.qetl.io.remote.chunk_rows;
     -1 "attached_receiver: -max_rows ",string[max_rows]," is under ",string[.qetl.io.remote.chunk_rows],
      ", the rows an extractor puts in one chunk - no window larger than it could be written"; exit 2];
 / a window larger than one message arrives in chunks (io_remote_chunks.q): how many rows may wait
-if[`max_staged_rows in key o; .qetl.io.remote.max_staged_rows:"J"$first o`max_staged_rows];
+if[`max_staged_rows in key o;
+    .qetl.io.remote.max_staged_rows:@[.qdev.receiver.staged_limit;first o`max_staged_rows;{[e] -1 "attached_receiver: ",e; exit 2}]];
 .qetl.io.remote.open hsym `$first o`journal;
 .qetl.io.remote.serve[`$first o`attachment;contract`dataset;`mgr`target`schema`max_rows`users`contract!(
     mgr,enlist[`on_ready]!enlist .qdev.receiver.on_ready;contract`dataset;schema;max_rows;`$"," vs first o`writers;contract)];

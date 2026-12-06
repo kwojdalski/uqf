@@ -80,6 +80,13 @@ def test_a_path_is_recorded_relative_to_the_repository_and_tooling_is_not():
     assert reach._rel(3) is None
 
 
+def test_a_read_under_claude_is_recorded_but_a_nested_worktree_is_not():
+    """A skill or agent file a test reads must select that test (#3268)."""
+    skill = REPO / ".claude" / "skills" / "x" / "SKILL.md"
+    assert reach._rel(skill) == ".claude/skills/x/SKILL.md"
+    assert reach._rel(REPO / ".claude" / "worktrees" / "w" / "src" / "a.q") is None
+
+
 def test_a_glob_lists_from_its_fixed_prefix():
     assert reach._glob_prefix("src/etl/**/*.q") == "src/etl"
     assert reach._glob_prefix("*.md") == "."

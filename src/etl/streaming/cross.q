@@ -88,6 +88,22 @@
 / The quote mirror, grouped on sym for the as-of lookups the chain does.
 .qpipe.job.cross.fx_orderbook:update `g#sym from .qpipe.job.cross.fx_orderbook_in;
 
+/ The newest quote of each sym, in the mirror's shape: what a reprice reads (#3263). The
+/ reprice prices each leg from its latest quote, so reading the whole growing mirror on every
+/ batch (808 ms a batch at a million rows, #3102 item 30) bought nothing.
+.qpipe.job.cross.latest:.qpipe.job.cross.fx_orderbook_in;
+
+/ Take rows into the mirror and into the newest quote of each sym. Of two quotes of a sym,
+/ the later `time` is kept, whichever arrived last.
+/ @param x fx_orderbook rows, carrying `time`
+/ @return nothing
+/ @eg .qpipe.job.cross.take 0#.qpipe.job.cross.fx_orderbook_in
+.qpipe.job.cross.take:{[x]
+    `.qpipe.job.cross.fx_orderbook insert x;
+    both:`time xasc .qpipe.job.cross.latest,(cols .qpipe.job.cross.fx_orderbook_in)#x;
+    `.qpipe.job.cross.latest set select from both where i=(last;i) fby sym;
+    }
+
 / The repriced crosses, appended to on every batch.
 .qpipe.job.cross.crosses:.qpipe.job.cross.cross_quotes;
 
@@ -107,18 +123,18 @@
 / @return nothing
 .qpipe.job.cross.on_batch:{[t;x]
     if[not t=`fx_orderbook; :()];
-    `.qpipe.job.cross.fx_orderbook insert x;
+    .qpipe.job.cross.take x;
     .qpipe.job.cross.reprice[.qpipe.job.cross.now[]];
     }
 
-/ Reprice from the current mirror as of `now`, append, and log any pair that
+/ Reprice from the newest quote of each sym as of `now`, append, and log any pair that
 / could not be priced. Separate from on_batch, and taking the instant as an
 / argument, so a test can drive it without a clock.
 / @param now the instant to price as of
 / @return the rows appended
 .qpipe.job.cross.reprice:{[now]
-    if[0=count .qpipe.job.cross.fx_orderbook; :.qpipe.job.cross.cross_quotes];
-    out:.qetl.transform.apply_as_of[`cross_quotes;enlist[`fx_orderbook]!enlist .qpipe.job.cross.fx_orderbook;now];
+    if[0=count .qpipe.job.cross.latest; :.qpipe.job.cross.cross_quotes];
+    out:.qetl.transform.apply_as_of[`cross_quotes;enlist[`fx_orderbook]!enlist .qpipe.job.cross.latest;now];
     missing:.qpipe.job.cross.cross_pairs except out`sym;
     if[count missing;
         $[missing~.qpipe.job.cross.unpriced; .qetl.log.ch.dbg; .qetl.log.ch.warn][
@@ -174,5 +190,5 @@
     `symbol$();
     .qpipe.job.cross.on_batch;
     "keeps cross_quotes as private process state, publishes no table - so it is a leaf, and nothing downstream stalls while it is stopped. startwithall:0 to stay inside LICENCE_CONNECTION_LIMIT (#285); fxorderbookfeed1 runs by default, so `uqs start cross1` is enough";
-    `fx_orderbook`crosses`unpriced;
+    `fx_orderbook`latest`crosses`unpriced;
     "a mirror of fx_orderbook and the crosses priced from it: the next fx_orderbook snapshot rebuilds both, and it publishes nothing downstream to fall behind")];

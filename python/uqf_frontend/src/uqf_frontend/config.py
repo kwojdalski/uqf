@@ -58,6 +58,11 @@ DEFAULT_ACTIVITY_INTERACTIONS_RETENTION_DAYS = 7
 DEFAULT_ACTIVITY_INTERACTIONS_MAX_KEPT = 50_000
 DEFAULT_ACTIVITY_DEBUG_RETENTION_DAYS = 1
 DEFAULT_ACTIVITY_DEBUG_MAX_KEPT = 10_000
+#: The most each activity bound may be - the Settings view's form holds them
+#: to the same (models.settings.RuntimeSettingsBody), so a value the
+#: environment set is one GET /settings can serve (FRONTPY-1).
+MAX_ACTIVITY_RETENTION_DAYS = 3650
+MAX_ACTIVITY_MAX_KEPT = 10_000_000
 
 #: Seconds a gateway query may take before kola gives up (UQF_FRONTEND_TIMEOUT_SECONDS).
 DEFAULT_TIMEOUT = 30
@@ -227,6 +232,9 @@ class Settings:
                 f"got {self.activity_level!r}"
             )
         check_history_bound(self.config_history_max_kept, self.config_history_retention_days)
+        check_activity_bounds(self)
+        if self.max_rows < 1:
+            raise ValueError(f"UQF_FRONTEND_MAX_ROWS must be at least 1, got {self.max_rows}")
         check_identity(self)
         check_inspection(self)
 
@@ -253,9 +261,15 @@ class Settings:
         Not `data_user`: its `browser` role may call `.uqf.browse` and
         nothing else, and a comparison reads `meta` and rows through
         `.gw.syncexec`. What the query policy bounds for /query, the /compare
-        route bounds itself: catalog tables only, `max_rows` a side."""
+        route bounds itself: catalog tables only, `max_rows` a side.
+
+        Whenever a user is set, with its password even when that is empty: a
+        login with no password is one the gateway accepts and the gateway
+        connection uses, and leaving it out fell back to uqs's admin/admin -
+        a privileged login an inspection target was meant never to see
+        (FRONTPY-17)."""
         user, passwd = self.service_login
-        return UqsLogin(user=user, passwd=passwd) if user and passwd else UqsLogin()
+        return UqsLogin(user=user, passwd=passwd) if user else UqsLogin()
 
     @functools.cached_property
     def proxy_networks(self) -> tuple[identity.ProxyNetwork, ...]:
@@ -440,6 +454,20 @@ def refuse_renamed_env(env: Mapping[str, str] | None = None) -> None:
         raise ValueError(
             "; ".join(f"{name} is no longer read - {RENAMED_ENV[name]}; unset it" for name in found)
         )
+
+
+def check_activity_bounds(settings: Settings) -> None:
+    """Refuse an activity bound the Settings view could not serve or save,
+    naming its variable: one past it used to start the server and then fail
+    every GET /settings with a 500 (FRONTPY-1)."""
+    for level, (days, kept) in settings.activity_bounds().items():
+        stem = "UQF_FRONTEND_ACTIVITY" + ("" if level == "actions" else f"_{level.upper()}")
+        for name, value, most in (
+            (f"{stem}_RETENTION_DAYS", days, MAX_ACTIVITY_RETENTION_DAYS),
+            (f"{stem}_MAX_KEPT", kept, MAX_ACTIVITY_MAX_KEPT),
+        ):
+            if not 1 <= value <= most:
+                raise ValueError(f"{name} must be 1 to {most:,}, got {value}")
 
 
 def check_history_bound(keep: int, days: int) -> None:

@@ -63,6 +63,7 @@ from uqs.attach.backfill_run import (
     LOGS,
     RUNNER,
     Launched,
+    abandoned_unless_claimed,
     q_date,
     stop_file_for,
 )
@@ -243,7 +244,8 @@ def launch_remote(
             audit = backfill_audit.record(
                 dest.state_dir,
                 [_forced_entry(dest, worker, version, range_from, range_to, writer=writer,
-                               mode=mode, reason=reason, last=last, log_path=log)],
+                               mode=mode, reason=reason, last=last, log_path=log,
+                               on_conflict=on_conflict)],
             )  # fmt: skip
         try:
             with log.open("wb") as out:
@@ -255,10 +257,11 @@ def launch_remote(
         except OSError as exc:
             backfill_audit.outcome(audit, log.stem, outcome="not-started", error=str(exc))
             raise UqsError(f"could not start the backfill runner: {exc}") from None
-        # an earlier process's leftover stop request for this pid stops nothing new (#2930)
-        stop_file_for(dest.state_dir, worker, proc.pid).unlink(missing_ok=True)
-        note_writer(dest.state_dir, proc.pid, writer, forced=force)
-        backfill_owner.claim(attachment, worker, proc.pid, dest.identity, attach_root)
+        with abandoned_unless_claimed(proc):  # a Ctrl-C here orphaned the runner (#3253)
+            # an earlier process's leftover stop request for this pid stops nothing new (#2930)
+            stop_file_for(dest.state_dir, worker, proc.pid).unlink(missing_ok=True)
+            note_writer(dest.state_dir, proc.pid, writer, forced=force)
+            backfill_owner.claim(attachment, worker, proc.pid, dest.identity, attach_root)
     return Launched(proc.pid, log, dest.state_dir, owner, dest, proc, audit, worker), plan
 
 
@@ -315,13 +318,16 @@ def _forced_entry(
     reason: str,
     last: date,
     log_path: Path,
+    on_conflict: str | None = None,
 ) -> dict[str, Any]:
-    """The audit entry of a forced run, its command rebuilt from its own arguments."""
+    """The audit entry of a forced run, its command rebuilt from its own arguments: an
+    `--on-conflict` it was given is kept, as backfill_audit.command_of keeps it (#3249)."""
     how = "--dry-run" if mode == "dry-run" else f"--mode {mode}"
+    conflict = f" --on-conflict {on_conflict}" if on_conflict else ""
     command = (
         f"uqs job backfill {worker} --attachment {dest.attachment} --writer {writer} {how} "
         f"--from {range_from.isoformat()} --to {range_to.isoformat()} "
-        f"--source-version {version} --override {backfill_forced.ANY_WRITER}"
+        f"--source-version {version}{conflict} --override {backfill_forced.ANY_WRITER}"
     )
     return backfill_audit.forced_entry(
         run=log_path.stem, mode=mode, reason=reason,

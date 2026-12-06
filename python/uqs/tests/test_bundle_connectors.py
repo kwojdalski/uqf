@@ -212,3 +212,15 @@ def test_the_moved_connectors_produce_what_uqs_used_to_say(tmp_path):
     produced = dependencies.external_producers(root)
     assert {t: produced[t] for t in BEFORE} == BEFORE
     assert not BEFORE.keys() & dependencies.external_producers(tmp_path), "uninstalled: nothing"
+
+
+def test_two_feed_modules_of_one_bundle_declaring_one_feed_are_refused(repo, tmp_path):  # noqa: F811
+    """#3241: each module was checked against the tree and other bundles only,
+    so the second declaring the feed passed and was refused when it ran."""
+    folder = _bundle(tmp_path)
+    (folder / "piggy2_feed.py").write_text(FEED.format(name="piggy", note="v1", table="piggy_tape"))
+    with pytest.raises(
+        BundleError, match=r"piggybank/piggy_feed\.py: connector 'piggy' is already "
+        r"piggybank/piggy2_feed\.py's"
+    ):  # fmt: skip
+        bundles.plan(bundles.read_bundle(folder), repo)

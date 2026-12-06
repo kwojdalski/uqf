@@ -4,12 +4,19 @@
     cron = "10 6 * * 1-5"     # standard five-field cron
     tz   = "UTC"              # optional; UTC when absent
     run  = "job backfill demo_deals_backfill --last 3d --source-version v1"
+    runtime = "uqf"           # optional; the default runtime when absent
+
+`run` runs on the runtime `uqs cron add` was given (`uqs --runtime`), which
+the entry records: cron's environment names none, and an entry checked on one
+runtime must not run on another (#3253).
 
 `run` is exactly what one would type after `uqs`, split as a shell splits it.
 The file is per machine, not in the repository, because entries name
 attachments: it lives beside the attachments directory (uqs.stack.attach_state's
 rules - `$UQS_ATTACH_DIR`'s parent, else `$UQS_DATA_ROOT` or the checkout's
-`output/`), in `cron/`, with each entry's log and outcome records.
+`output/`), in `cron/`, with each entry's log and outcome records. A change
+holds the directory's lock from reading the file to writing it (`locked`), so
+two `uqs cron add`s at once cannot lose one another's entry (#3253).
 
 Imports only schedule.py and attach_state, both light, because guard.py reads
 an entry here before anything slow loads.
@@ -17,19 +24,27 @@ an entry here before anything slow loads.
 
 from __future__ import annotations
 
+import os
 import shlex
 import tomllib
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
 from uqs.cron import schedule
 from uqs.paths import UqsError
+from uqs.runtimes import DEFAULT_RUNTIME, RUNTIMES
 from uqs.stack import attach_state
 
 FILE = "cron.toml"
 #: An entry's name: the attachments' rule, so it is safe in a file name and a crontab comment.
 NAME = attach_state.NAME
-_KEYS = {"cron", "tz", "run"}
+_KEYS = {"cron", "tz", "run", "runtime"}
+#: The lock a change of the entries file holds, beside it.
+LOCK = ".cron.lock"
+#: How long a change waits for another to finish before it is refused.
+LOCK_WAIT_SECONDS = 30.0
 
 
 @dataclass(frozen=True)
@@ -38,6 +53,8 @@ class Entry:
     cron: str
     run: str
     tz: str = schedule.DEFAULT_TZ
+    #: The runtime `run` runs on: the one the entry was added and checked on.
+    runtime: str = DEFAULT_RUNTIME
 
     @property
     def args(self) -> list[str]:
@@ -85,8 +102,11 @@ def _refuse_control(name: str, what: str, text: str) -> None:
         )
 
 
-def entry(name: str, cron: str, run: str, tz: str | None = None) -> Entry:
-    """An entry, checked: its name, its five fields and its zone; `run` must say something."""
+def entry(
+    name: str, cron: str, run: str, tz: str | None = None, runtime: str | None = None
+) -> Entry:
+    """An entry, checked: its name, its five fields, its zone (spelled as the zone
+    database spells it) and its runtime; `run` must say something."""
     check_name(name)
     for what, text in (("cron", cron), ("run", run), ("tz", tz or "")):
         _refuse_control(name, what, text)
@@ -94,13 +114,20 @@ def entry(name: str, cron: str, run: str, tz: str | None = None) -> Entry:
         raise UqsError(f"entry {name}: `tz` is empty - give an IANA zone, or leave it out for UTC")
     try:
         schedule.parse(cron)
-        schedule.zone(tz or schedule.DEFAULT_TZ)
+        key = schedule.canonical(tz or schedule.DEFAULT_TZ)
         words = shlex.split(run)
     except (schedule.CronError, ValueError) as exc:
         raise UqsError(f"entry {name}: {exc}") from None
     if not words:
         raise UqsError(f"entry {name}: `run` is empty - give the uqs command to run")
-    return Entry(check_name(name), " ".join(cron.split()), shlex.join(words), tz or "UTC")
+    if runtime is not None and runtime not in RUNTIMES:
+        raise UqsError(
+            f"entry {name}: `runtime` {runtime!r} is not a runtime - one of {', '.join(RUNTIMES)}"
+        )
+    return Entry(
+        check_name(name), " ".join(cron.split()), shlex.join(words), key,
+        runtime or DEFAULT_RUNTIME,
+    )  # fmt: skip
 
 
 def load(root: Path | None = None) -> dict[str, Entry]:
@@ -116,7 +143,8 @@ def load(root: Path | None = None) -> dict[str, Entry]:
     for name, fields in data.items():
         if not isinstance(fields, dict) or not {"cron", "run"} <= set(fields) <= _KEYS:
             raise UqsError(
-                f"{file}: [{name}] takes `cron` and `run`, and optionally `tz` - nothing else"
+                f"{file}: [{name}] takes `cron` and `run`, and optionally `tz` and `runtime` - "
+                "nothing else"
             )
         wrong = [k for k, v in fields.items() if not isinstance(v, str)]
         if wrong:
@@ -124,12 +152,26 @@ def load(root: Path | None = None) -> dict[str, Entry]:
                 f"{file}: [{name}] {', '.join(f'`{k}`' for k in wrong)} must be a string, e.g. "
                 'run = "job backfill JOB --last 1d"'
             )
-        out[name] = entry(name, fields["cron"], fields["run"], fields.get("tz"))
+        out[name] = entry(
+            name, fields["cron"], fields["run"], fields.get("tz"), fields.get("runtime")
+        )
     return out
 
 
+@contextmanager
+def locked(root: Path | None = None) -> Iterator[None]:
+    """Hold the entries file's lock: a change reads the file and writes it inside, so
+    a concurrent one waits rather than writes over it (#3253)."""
+    from uqs.stack.generated import file_lock
+
+    lock = (root or directory()) / LOCK
+    with file_lock(lock, LOCK_WAIT_SECONDS, f"another `uqs cron` change holds {lock}"):
+        yield
+
+
 def save(entries: dict[str, Entry], root: Path | None = None) -> Path:
-    """Write every entry, in name order, through tomlkit; the zone is always written."""
+    """Write every entry, in name order, through tomlkit; the zone and the runtime are
+    always written. Through a file of this process's own, so two writers never share one."""
     import tomlkit
 
     doc = tomlkit.document()
@@ -140,10 +182,11 @@ def save(entries: dict[str, Entry], root: Path | None = None) -> Path:
         table.add("cron", e.cron)
         table.add("tz", e.tz)
         table.add("run", e.run)
+        table.add("runtime", e.runtime)
         doc.add(name, table)
     file = path(root)
     file.parent.mkdir(parents=True, exist_ok=True)
-    tmp = file.with_suffix(".tmp")
+    tmp = file.with_name(f".{file.name}.{os.getpid()}.tmp")
     tmp.write_text(tomlkit.dumps(doc))
     tmp.replace(file)
     return file

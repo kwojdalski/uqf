@@ -96,6 +96,8 @@
     base:(key p)!(count p)#enlist "";
     base:base,.qpipe.job.kafka_feed.defaults;
     given:(k where (k:key p) in key env)#env;
+    / a blank setting ("  ") is unset, not a group.id of spaces (#3263)
+    given:trim each given;
     given:(where 0<count each given)#given;
     vals:base,given;
     if[0=count vals`BROKERS; '"kafka_feed: UQF_KAFKA_BROKERS is not set - the bootstrap servers to connect to"];
@@ -119,7 +121,8 @@
 .qpipe.job.kafka_feed.topics_from:{[env]
     raw:$[`TOPICS in key env; env`TOPICS; ""];
     if[0=count trim raw; :.qetl.kafka.topic.known[]];
-    t:`$trim each "," vs raw;
+    / a trailing or doubled comma is no topic, and a topic named twice is subscribed once (#3263)
+    t:distinct `$p where 0<count each p:trim each "," vs raw;
     if[count bad:t except .qetl.kafka.topic.known[];
         '"kafka_feed: UQF_KAFKA_TOPICS names ",(", " sv string bad),", which no .qetl.kafka.topic.define declares"];
     t}
@@ -203,7 +206,10 @@
 
 / The consumer callback: hold the message until the next cycle polls it out.
 / @param m a kfk message dictionary
-.qpipe.job.kafka_feed.on_message:{[m] `.qpipe.job.kafka_feed.inbox set .qpipe.job.kafka_feed.inbox,enlist m;}
+/ .
+/ Appended in place: `set` of the inbox joined to the message copied the whole inbox on every
+/ message, so a poll of n messages cost n squared (#3263).
+.qpipe.job.kafka_feed.on_message:{[m] .qpipe.job.kafka_feed.inbox,:enlist m;}
 
 / The client's error callback: report once per cause, never throw (librdkafka reconnects on its own).
 / .

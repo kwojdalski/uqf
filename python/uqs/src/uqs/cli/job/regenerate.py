@@ -143,8 +143,9 @@ def refuse_a_table_without_q(plan: ScaffoldPlan) -> None:
         )
 
 
-#: The lock two `uqs job new` runs in one tree take turns on (#2919), at its root.
-TREE_LOCK = ".uqs-job.lock"
+#: The lock two `uqs job new` runs in one tree take turns on (#2919), at its
+#: root - the one every bundle install takes too (#3241).
+TREE_LOCK = generated.TREE_LOCK
 
 
 @contextmanager
@@ -160,10 +161,8 @@ def tree_lock(repo_root: Path) -> Iterator[None]:
     so, rather than refusing: what it found on the tree was still right.
     """
     lock = repo_root / TREE_LOCK
-    with generated.file_lock(
-        lock,
-        None,
-        f"another `uqs job` is writing this tree (it holds {lock})",
+    with generated.tree_lock(
+        repo_root,
         on_wait=lambda: console.print(
             f"[yellow]waiting[/] for another `uqs job` writing this tree (it holds {lock})"
         ),

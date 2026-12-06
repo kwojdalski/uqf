@@ -33,3 +33,16 @@ def test_a_rename_reports_its_new_path_and_keeps_the_records_after_it(tmp_path):
     found = g.changed("--cached", cwd=tmp_path, renames=True)
     assert found == [("R", "new.q"), ("M", "x.q")]
     assert g.changed("--cached", cwd=tmp_path) == [("A", "new.q"), ("D", "old.q"), ("M", "x.q")]
+
+
+def test_a_non_ascii_path_comes_back_as_its_name_not_git_s_quoting(tmp_path):
+    _run(tmp_path, "init", "-q")
+    _run(tmp_path, "config", "user.email", "t@t")
+    _run(tmp_path, "config", "user.name", "t")
+    (tmp_path / "base.q").write_text("a:1\n")
+    _run(tmp_path, "add", ".")
+    _run(tmp_path, "commit", "-q", "-m", "one")
+    (tmp_path / "test_\u00e9.q").write_text("b:1\n")
+    _run(tmp_path, "add", ".")
+    assert g.changed("--cached", cwd=tmp_path, status=False) == ["test_\u00e9.q"]
+    assert g.changed("--cached", cwd=tmp_path) == [("A", "test_\u00e9.q")]

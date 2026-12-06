@@ -176,7 +176,7 @@
 .qdev.cbench.inside:{[p;root]
     p:.qdev.cbench.path[p];
     r:.qdev.cbench.path[root];
-    (p~r) or (r,"/")~(1+count r)#p}
+    (p~r) or (r,"/")~(1+count r) sublist p}
 
 / A path made absolute against a directory, its . and .. segments resolved as text (symbolic
 / links are not followed: the path need not exist yet).

@@ -38,7 +38,8 @@ describe every table it defines, or hide it with
 `` .qcat.hidden[`table]:"reason" `` when it is the raw input to a fold. A bundle
 cannot add rows to `querypolicy.csv`, so a table of its own that the browser may
 read without a policy needs a `` .qcat.unbounded[`table]:"reason" `` line in
-`catalog.q`.
+`catalog.q`. An indented `catalog.q` line continues the entry above it, so it
+may hold only that entry's quoted text (`    "a description";`).
 
 Before it installs, a bundle's `tables.q` is only read as text, line by line,
 and never run: the line forms above are the whole grammar, and anything else is
@@ -178,7 +179,11 @@ replace it deliberately with `--override bundle-edited-files --reason TEXT`. A
 conflict with the tree or another bundle is refused before anything is written.
 That includes a source or transform the tree already registers (q would silently
 keep one of the two) and a table named like one of the TorQ starter pack's own
-(`quote`, `trade`).
+(`quote`, `trade`). A file identical to one the tree already has stays the
+tree's: it is left in place and not recorded, so a later version that drops it
+never removes it. An upgrade may rename its own job files. Installs into one
+tree take turns on its write lock (`.uqs-job.lock`, the one `uqs job new`
+takes), so two at once cannot lose each other's ledger entry.
 
 ## Bundles a runtime declares
 

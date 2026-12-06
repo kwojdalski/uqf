@@ -31,7 +31,7 @@ import argparse
 import random
 import subprocess
 import sys
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 # PEP 723 dependency, deliberately not in the workspace venv ty resolves against.
@@ -78,11 +78,26 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         default=repo_root() / "output" / "duckdb" / "fx_deals.duckdb",
         help="DuckDB database file to write",
     )
-    parser.add_argument("--start", default="2026-09-11", help="first day of generated deals, UTC")
+    parser.add_argument(
+        "--start",
+        type=_day,
+        default="2026-09-11",
+        help="first day of generated deals, UTC: a date (YYYY-MM-DD), never a time",
+    )
     parser.add_argument("--days", type=int, default=5, help="days of generated deals")
     parser.add_argument("--per-day", type=int, default=200, help="generated deals per day")
     parser.add_argument("--seed", type=int, default=20260911, help="generator seed")
     return parser.parse_args(argv)
+
+
+def _day(text: str) -> datetime:
+    """--start's midnight, UTC. A date only: a time or offset given here was
+    silently replaced by UTC midnight of its own calendar day (#3268)."""
+    try:
+        day = date.fromisoformat(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a date (YYYY-MM-DD): {text!r}") from None
+    return datetime(day.year, day.month, day.day, tzinfo=UTC)
 
 
 def generated(start: datetime, days: int, per_day: int, seed: int, first_id: int) -> list[tuple]:
@@ -132,7 +147,7 @@ def write(out: Path, rows: list[tuple]) -> None:
 
 def main(argv: list[str]) -> int:
     args = parse_args(argv)
-    start = datetime.fromisoformat(args.start).replace(tzinfo=UTC)
+    start = args.start
     fixture = [(i, t, 0, s, side, n, r) for i, t, s, side, n, r in FIXTURE]
     rows = fixture + generated(start, args.days, args.per_day, args.seed, len(FIXTURE) + 1)
     write(args.out, rows)

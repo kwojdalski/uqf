@@ -134,7 +134,13 @@ def spelled(param: Any) -> str:
 GLOBAL = ("runtime",)
 
 #: A click type's name -> the Python type a tool's parameter takes.
-_TYPES: dict[str, type] = {"int": int, "int range": int, "boolean": bool, "float": float}
+_TYPES: dict[str, type] = {
+    "int": int,
+    "int range": int,
+    "boolean": bool,
+    "float": float,
+    "float range": float,
+}
 
 
 # ------------------------------------------------------- reading the CLI tree
@@ -205,13 +211,13 @@ def _annotation(param: Any) -> Any:
 
 
 def _default(param: Any) -> Any:
-    """The parameter's default as a tool states it: the CLI's, where it is a
-    plain value, else None (the CLI's own default then applies)."""
+    """The parameter's default as a tool states it: a flag's own bool, which
+    `_argv` leaves out when the call matches it, else None - so an option the
+    client did not set is never sent, and the CLI's own default applies
+    (#3253). Stating the CLI's default would send it as an explicit flag:
+    `deploy push` then overrode a target's own settings with the defaults."""
     if getattr(param, "is_flag", False) and isinstance(param.default, bool):
         return param.default
-    default = param.default
-    if isinstance(default, (str, int, float, bool)) and not callable(default):
-        return default
     return None
 
 

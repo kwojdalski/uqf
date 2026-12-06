@@ -58,7 +58,6 @@ def read(settings: Settings) -> Registry:
     undeclared environment - is reported in `invalid` with uqs's own words,
     which name the line, rather than as a failed request: the operator needs
     the path and the reason to fix it, and a 4xx would hide both."""
-    from uqs.cells import Shown
     from uqs.deploy import history, targets
     from uqs.deploy.config import DeployError
     from uqs.paths import UqsError
@@ -69,32 +68,55 @@ def read(settings: Settings) -> Registry:
         return Registry(source=str(path))
     try:
         rows = history.target_rows(where)
+        out = [_target_out(row) for row in rows]
     except (DeployError, UqsError, OSError) as exc:
         return Registry(source=str(path), declared=True, invalid=str(exc))
-    except (ValueError, TypeError, AttributeError) as exc:
+    except (KeyError, ValueError, TypeError, AttributeError) as exc:
         # The backstop (#2026): whatever uqs did not turn into its own refusal
         # reading a hand-edited or corrupt file is still that file's problem,
-        # and one such file must not blank the view with a 500.
+        # and one such file must not blank the view with a 500 - nor a deploy
+        # history entry with no `at`, or a naive one, which did (FRONTPY-13).
+        # A KeyError's text is only the key, so its name is spelled out.
+        reason = f"no {exc}" if isinstance(exc, KeyError) else str(exc)
         return Registry(
             source=str(path),
             declared=True,
-            invalid=f"{path} or its deploy history could not be read: {exc}",
-        )
-    out = []
-    for row in rows:
-        last = row.get("last_deployed")
-        out.append(
-            {
-                "target": row["target"],
-                "ssh": row["ssh"],
-                "dest": row["dest"],
-                "remote_user": row["remote_user"] or None,
-                # The column appears only when some target names one.
-                "environment": row.get("environment") or None,
-                "labels": row["labels"],
-                # the column appears only when some target is in inspection mode
-                "inspection": row.get("inspection") is True,
-                "last_deployed": last.value if isinstance(last, Shown) else last,
-            }
+            invalid=f"{path} or its deploy history could not be read: {reason}",
         )
     return Registry(targets=out, source=str(path), declared=True)
+
+
+def _target_out(row: dict[str, Any]) -> dict[str, Any]:
+    """One `uqs target list --json` row as /services serves it. Its last
+    deployment is held to the response's own model here - `at` an aware
+    instant - so a history entry that model refuses is reported by `read`,
+    not raised as a 500 when the response is built (FRONTPY-13)."""
+    from pydantic import ValidationError
+
+    from uqf_frontend.models.services import DeployedOut
+    from uqs.cells import Shown
+
+    last = row.get("last_deployed")
+    last = last.value if isinstance(last, Shown) else last
+    if last is not None:
+        try:
+            DeployedOut.model_validate(last)
+        except ValidationError as exc:
+            problem = exc.errors()[0]
+            field = ".".join(str(p) for p in problem["loc"])
+            raise ValueError(
+                f"{row['target']}'s last deployment, {field}: "
+                f"{problem['msg'].removeprefix('Value error, ')}"
+            ) from None
+    return {
+        "target": row["target"],
+        "ssh": row["ssh"],
+        "dest": row["dest"],
+        "remote_user": row["remote_user"] or None,
+        # The column appears only when some target names one.
+        "environment": row.get("environment") or None,
+        "labels": row["labels"],
+        # the column appears only when some target is in inspection mode
+        "inspection": row.get("inspection") is True,
+        "last_deployed": last,
+    }

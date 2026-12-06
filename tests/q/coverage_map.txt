@@ -1689,6 +1689,7 @@ src/etl/streaming/cross.q	.qpipe.job.cross.now	test_stream_job.q
 src/etl/streaming/cross.q	.qpipe.job.cross.on_batch	test_stream_job.q
 src/etl/streaming/cross.q	.qpipe.job.cross.reprice	test_stream_job.q
 src/etl/streaming/cross.q	.qpipe.job.cross.reprice_crosses	test_stream_job.q,test_transform.q
+src/etl/streaming/cross.q	.qpipe.job.cross.take	test_stream_job.q,test_stream_job_inputs.q
 src/etl/streaming/cross_arbitrage.q	.qpipe.job.cross_arbitrage.chain_times	test_cross_arbitrage.q,test_job_output_contracts.q
 src/etl/streaming/cross_arbitrage.q	.qpipe.job.cross_arbitrage.cleared	test_cross_arbitrage.q,test_job_output_contracts.q
 src/etl/streaming/cross_arbitrage.q	.qpipe.job.cross_arbitrage.direct_side	test_cross_arbitrage.q,test_docstring_examples.q,test_job_output_contracts.q
@@ -2376,4 +2377,6 @@ src/pricing/options.q	.qf.px.gk_volga	test_docstring_examples.q,test_options.q
 src/pricing/options.q	.qf.px.implied_vol	test_docstring_examples.q,test_options.q
 src/etl/core/venue_market.q	.qetl.venue.ladder_declared	test_book_liquidity_1m.q,test_venue_market.q
 src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.line_end	test_dropcopy_file_feed.q
+src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.position_path	test_dropcopy_file_feed.q
+src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.saved_position	test_dropcopy_file_feed.q
 src/etl/sources/hdb_dropcopy_message.q	.qpipe.source.hdb_dropcopy_message.topics	test_docstring_examples.q,test_hdb_order_events_backfill.q

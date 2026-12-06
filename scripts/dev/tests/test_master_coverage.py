@@ -125,6 +125,35 @@ def test_if_new_skips_a_tip_already_judged(monkeypatch, tmp_path, capsys):
     assert "already judged: passed" in capsys.readouterr().out
 
 
+def test_a_run_that_recorded_no_outcome_is_no_verdict_not_a_failure(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        mc.subprocess, "run", lambda argv, cwd, env, check: subprocess.CompletedProcess(argv, 1)
+    )
+    assert mc.run(tmp_path, tmp_path)[0] == 2
+
+
+def test_if_new_runs_again_a_tip_that_got_no_verdict(monkeypatch, tmp_path, capsys):
+    """A run that died before recording any outcome said nothing about master;
+    --if-new must not keep it as a failure forever (#3268)."""
+    monkeypatch.setattr(mc, "state_dir", lambda root=REPO: tmp_path)
+    head = mc.git("rev-parse", "HEAD").stdout.strip()
+    (tmp_path / "last.json").write_text(json.dumps({"sha": head, "verdict": mc.NO_VERDICT}))
+    real_git = mc.git
+
+    def no_checkout(*args, **kw):
+        # Stop at the checkout it would run in: proof it was not skipped,
+        # without adding a worktree to this repository.
+        if args[0] == "worktree":
+            return subprocess.CompletedProcess(args, 1, "", "stopped by the test")
+        return real_git(*args, **kw)
+
+    monkeypatch.setattr(mc, "git", no_checkout)
+    assert mc.main(["--no-fetch", "--ref", head, "--if-new"]) == 2
+    out = capsys.readouterr()
+    assert "already judged" not in out.out and "stopped by the test" in out.err
+    assert "the next run tries again" in mc.status_line()
+
+
 # `python3` as a command word: at the start of a line, or after a shell
 # separator or `$(` - not inside `uv run python` or a comment's prose.
 _BARE_PYTHON = re.compile(r"(?:^|[\s;&|(])python3?(?=\s)")
