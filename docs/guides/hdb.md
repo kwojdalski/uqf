@@ -115,7 +115,9 @@ destination's. A copied symbol column would decode there to the wrong values.
 - A table the destination already holds on a sampled day is refused. Pass
   `--on-conflict ignore` to keep it, or `replace` to sample over it.
 - A day that has the source partition but lacks a table gets an empty table, so
-  the destination stays queryable.
+  the destination stays queryable. So does each table the destination already
+  holds and the run does not sample, in each partition the run adds, and each
+  sampled table new to the destination, in each partition it already has.
 - `--apply` needs `--quiesced` (the source's writers are stopped, and its write
   lock is not held) or `--point-in-time` (accept a copy of files that may change
   as they are read).
@@ -198,7 +200,9 @@ whom](#who-waits-for-whom)), on the host where it writes. While one run is
 alive, a second is refused, naming it. A run whose ssh session was interrupted
 can still be running on the stack's host. With `--attachment`, a run is refused
 within an hour of the stack's end of day. With `--hdb`, end of day is not
-checked, and the plan prints the reload command for you to run.
+checked, and the plan prints the reload command for you to run. On this
+runtime's own HDB, the HDB processes are asked to reload on the runtime's ports.
+For a stack started with `--base-port N`, pass the same `--base-port N`.
 
 ### Waiving a check on an attachment's HDB
 
