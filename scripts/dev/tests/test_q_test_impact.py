@@ -163,7 +163,9 @@ def test_a_qlinter_without_the_graph_is_refused_naming_what_is_needed(
 
 def test_a_missing_binary_is_refused(tmp_path, monkeypatch):
     monkeypatch.setenv("QLINTER", str(tmp_path / "nowhere"))
-    with pytest.raises(ti.qlint_graph.GraphUnavailable, match="not a file"):
+    with pytest.raises(
+        ti.qlint_graph.GraphUnavailable, match="neither a file nor a command on PATH"
+    ):
         ti.qlint_graph.binary()
 
 
