@@ -24,6 +24,7 @@ from uqs.attach import (
     backfill_run,
     block_text,
     config,
+    durability,
     facts,
     live,
     persist,
@@ -510,6 +511,69 @@ def test_after_detaching_a_published_attachment_applying_again_adopts_what_staye
     assert result.state == "applied" and {s.outcome for s in result.steps} == {"already"}
     assert Manifest.load("pb-uat", state).token == before, "the same token: the same ownership"
     assert verify.verify(att, fake, state).ok
+
+
+def test_a_detached_attachment_given_other_tables_is_told_a_way_that_works(world):
+    """ATTACH-16 (#3250): a detached attachment applied for other tables was told
+    "detach it first" - which returns "already" and changes nothing."""
+    fake, make, state, schema, log = world
+    att = make()
+    apply_(att, fake, state)
+    fake.publish(TABLE)
+    detach_(att, fake, state)
+    other = dataclasses.replace(att, tables=(dataclasses.replace(att.tables[0], name="pb_other"),))
+    with pytest.raises(AttachmentError, match="it is detached .* under another name") as caught:
+        apply_(other, fake, state)
+    assert "detach it first" not in str(caught.value)
+
+
+@pytest.mark.parametrize("status", ["shared", "owned"])
+def test_a_table_of_another_shape_answered_shared_or_owned_is_a_failed_step(world, status):
+    """ATTACH2-6 (#3250): stp_register answers `matches: false` for a table there
+    with another shape whatever its ledger says; only `existing` was refused, a
+    shared or owned one was recorded done and published into."""
+    fake, make, state, schema, log = world
+    a = make("pb-a")
+    fake._register = lambda p, req: {"status": status, "matches": False, "owner": "pb-x",
+                                     "users": [], "published": True}  # fmt: skip
+    with pytest.raises(AttachmentError, match="the table exists with another shape"):
+        apply_(a, fake, state)
+    op = Manifest.load("pb-a", state).find("stp_register", "stp1", TABLE)
+    assert op is not None and op.status == "failed"
+
+
+def test_a_registration_whose_undo_failed_is_journalled_unknown_and_named(world):
+    """ATTACH-17 (#3250): stp_register's `undo_failed` was dropped, the step
+    recorded failed (nothing happened) while part of it stayed on the
+    tickerplant; now it is pending, of unknown outcome, so detach probes it."""
+    fake, make, state, schema, log = world
+    a = make("pb-a")
+    fake._register = lambda p, req: {"status": "failed", "detail": "openlog: hop", "step": 4,
+                                     "undone": 4, "undo_failed": [2]}  # fmt: skip
+    with pytest.raises(AttachmentError, match=r"undoing it failed at step\(s\) 2"):
+        apply_(a, fake, state)
+    op = Manifest.load("pb-a", state).find("stp_register", "stp1", TABLE)
+    assert op is not None and (op.status, op.ownership) == ("pending", "")
+    assert "undo of step(s) [2] failed" in op.note
+
+
+def test_a_shared_table_whose_uses_block_left_the_schema_file_is_not_restart_safe(world):
+    """ATTACH2-5 (#3250): the creator's block was looked for in the file, a
+    user's +uses block was not; without it a restart does not make the user one
+    again, yet the table was judged restart-safe and the start gate skipped."""
+    fake, make, state, schema, log = world
+    a, b = make("pb-a"), make("pb-b")
+    apply_(a, fake, state)
+    apply_(b, fake, state)
+    text = schema.read_text()
+    span = block_text.locate(text, "pb-b+uses")
+    assert span is not None
+    schema.write_text(text[: span[0]] + text[span[1] :])  # restored from an older backup
+    m = Manifest.load("pb-b", state)
+    (verdict,) = durability.from_manifest(b, m, schema.read_text())
+    assert not verdict.restored
+    assert "pb-b's +uses block is no longer in the schema file" in verdict.why
+    assert live.needed(b, m, LOCAL), "the start gate asks the stack"
 
 
 def restart_without_the_table(fake: FakeStack) -> None:

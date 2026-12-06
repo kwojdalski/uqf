@@ -24,9 +24,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from uqs.attach.config import Attachment, Stack
-from uqs.attach.facts import LOCAL_HOSTS
 from uqs.attach.findings import Finding
 from uqs.attach.remote import Endpoint, Ipc, IpcError
+from uqs.stack.hosts import loopback
 
 TICKERPLANT = "segmentedtickerplant"
 CHAINED = "segmentedchainedtickerplant"
@@ -107,7 +107,7 @@ def host_of(hpup: str, stack: Stack) -> str:
     that the stack's loopback (or no host) is the stack's machine."""
     parts = hpup.split(":")
     named = parts[1] if len(parts) >= 3 else ""
-    if not named or named.lower() in LOCAL_HOSTS or named.startswith("127."):
+    if not named or loopback(named):  # the one loopback rule (ATTACH-20)
         return stack.host
     return named
 
@@ -155,7 +155,20 @@ def tickerplant(
     about `tables` - or None and the finding that says why there is not one."""
     tps = [s for s in services if s["proctype"] == TICKERPLANT]
     if stack.tickerplant:
-        tps = [s for s in services if s["procname"] == stack.tickerplant]
+        # a name of another kind of process is named as such, not taken as one (ATTACH-6)
+        named = [s for s in services if s["procname"] == stack.tickerplant]
+        if named and not any(s["proctype"] == TICKERPLANT for s in named):
+            kinds = ", ".join(sorted({s["proctype"] for s in named}))
+            return None, [
+                Finding(
+                    "blocker",
+                    "NOT_A_TICKERPLANT",
+                    stack.tickerplant,
+                    f"--tickerplant {stack.tickerplant} is a {kinds} process, not a {TICKERPLANT}",
+                    "name the stack's tickerplant with --tickerplant",
+                )
+            ]
+        tps = [s for s in named if s["proctype"] == TICKERPLANT]
     if len(tps) != 1:
         return None, [
             Finding(

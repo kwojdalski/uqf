@@ -164,10 +164,18 @@ def _drifted(path: Path | str, procname: str, how: str) -> str:
     )
 
 
+def _here(t: Target) -> list[dict[str, str]]:
+    """The process file's rows not known to be on another machine: torq.sh on this
+    one starts only those, and a port elsewhere never clashes (preflight's rule,
+    #1686; ATTACH2-7). A host that cannot be told counts as this one."""
+    host = Host()
+    return [r for r in t.registry.rows() if not host.is_elsewhere(r.get("host") or "localhost")]
+
+
 def _ports(t: Target, att: Attachment) -> list[str]:
     env = {**os.environ, "KDBBASEPORT": str(att.stack.id)}
     out = []
-    for row in t.registry.rows():
+    for row in _here(t):
         if row.get("procname") == t.procname:
             continue
         port = resolve(row.get("port"), env)
@@ -183,7 +191,7 @@ def _ports(t: Target, att: Attachment) -> list[str]:
 
 
 def _tickerplants(t: Target, att: Attachment, obs: Observation | None) -> list[str]:
-    tps = [r["procname"] for r in t.registry.rows() if r.get("proctype") == TICKERPLANT]
+    tps = [r["procname"] for r in _here(t) if r.get("proctype") == TICKERPLANT]
     chosen = att.stack.tickerplant or (obs.tickerplant.procname if obs and obs.tickerplant else "")
     if not tps:
         return [f"{t.registry.path} lists no {TICKERPLANT}: is it this stack's process file?"]

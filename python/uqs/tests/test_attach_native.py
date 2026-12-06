@@ -324,6 +324,22 @@ def test_an_ambiguous_tickerplant_is_refused(world):
     assert "give --tickerplant" in _refusal(world)
 
 
+def test_rows_on_another_machine_neither_clash_nor_make_the_tickerplant_ambiguous(world):
+    """ATTACH2-7 (#3250): the process-file checks ignored the host column, so a
+    row on another machine holding the publisher's port, or a second tickerplant
+    there, refused the registration though preflight (#1686) did not."""
+    shown = run("add", *new(world), "--dry-run", "--json").output
+    port = json.loads(shown)["plan"]["publisher_port"]
+    elsewhere = (
+        f"192.0.2.10,{{KDBBASEPORT}}+{port - 6000},hdb,hdb9,,1,0,,,x,1,,q,\r\n"
+        "192.0.2.10,{KDBBASEPORT}+9,segmentedtickerplant,stp9,,1,0,,,x,1,,q,\r\n"
+    )
+    world.registry.write_bytes(SITE.encode() + elsewhere.encode())
+    result = run("add", *new(world), "--dry-run", "--json")
+    found = json.loads(result.output)["plan"]["findings"]
+    assert [f["message"] for f in found if f["code"] == native.CODE] == []
+
+
 def test_missing_credentials_for_the_publisher_are_refused(world, monkeypatch):
     monkeypatch.delenv("UQS_NATIVE_TEST_PW", raising=False)
     message = _refusal(world, "--password-env", "UQS_NATIVE_TEST_PW")
