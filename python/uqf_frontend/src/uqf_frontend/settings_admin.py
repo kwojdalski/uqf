@@ -161,7 +161,7 @@ def _audited(request: Request, subject: str, changes: list[SettingChange]) -> No
     audit = activity.audit_of(request)
     audit.set_subject(subject)
     audit.note(
-        changes=[c.model_dump() for c in changes[: activity.MAX_CHANGES]],
+        changes=activity.fit_changes(c.model_dump() for c in changes),
         change_count=len(changes),
     )
 

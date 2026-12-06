@@ -81,6 +81,15 @@
     r:.qetl.verify.compare_rows[a;b;`k`s;`symbol$();`events];
     .qunit.assertEquals[(r`rowkey;r`detail);(enlist "k=1, s=`b";enlist "v: 2 -> 3");"the row keyed (1;b) changed"]};
 
+/ #3262: PeachQ's ij on a guid key misaligned the pairs - a reordered producer read as changed rows.
+.qt.qetl.verify.compare.test_guid_keys_in_another_order_pair_correctly:{[t]
+    g:"G"$("11111111-1111-1111-1111-111111111111";"22222222-2222-2222-2222-222222222222";"33333333-3333-3333-3333-333333333333");
+    a:([] k:g; v:1 2 3j);
+    r:.qetl.verify.compare_rows[a;([] k:g 2 0 1; v:30 1 2j);enlist `k;`symbol$();`events];
+    .qunit.assertEquals[(r`kind;r`detail);(enlist `changed;enlist "v: 3 -> 30");"only the third key changed"];
+    d:.qetl.verify.compare_rows[a;([] k:g 2 0 1 0; v:30 1 2 1j);enlist `k;`symbol$();`revisions];
+    .qunit.assertEquals[(d`kind;d`rowkey);(`duplicated`changed;("k=11111111-1111-1111-1111-111111111111";"k=33333333-3333-3333-3333-333333333333"));"only the first key is duplicated"]};
+
 / --- cross_mode over a capture -------------------------------------------
 
 .qt.qetl.verify.compare.test_the_demo_deals_pair_passes_on_the_same_window:{[t]
@@ -104,6 +113,14 @@
 .qt.qetl.verify.compare.test_a_duplicated_row_fails:{[t]
     r:.qt.qetl.verify.compare.against_rogue {[p] (1#p),p};
     .qunit.assertEquals[(r`status;(r`findings)`kind;first (r`findings)`detail);(`FAIL;enlist `duplicated;"first producer 1 time(s), second 2");"one duplicated finding, counting each side"]};
+
+/ #3262: a producer that declares no key was counted as one declaring a different key, so the pair was never compared.
+.qt.qetl.verify.compare.test_a_keyless_producer_does_not_disagree_with_a_keyed_one:{[t]
+    c:.qetl.verify.capture[`demo_deals;.qt.qetl.verify.compare.d 1;.qt.qetl.verify.compare.d 4];
+    p:c`producers;
+    c[`producers]:@[p;`key_cols;:;(1#p`key_cols),(-1+count p)#enlist `symbol$()];
+    r:.qetl.verify.cross_mode[`demo_deals;c];
+    .qunit.assertEquals[(r`status;r`reason);(`PASS;"");"compared on the one declared key"]};
 
 .qt.qetl.verify.compare.test_an_empty_window_is_unverified_not_a_pass:{[t]
     c:.qetl.verify.capture[`demo_deals;2027.01.01D00:00:00;2027.01.02D00:00:00];

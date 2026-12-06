@@ -170,6 +170,25 @@ def test_a_plan_uqs_refuses_is_a_422_with_its_words(registry, params, said):
     assert said in resp.json()["detail"]
 
 
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"process": ["rdb1", "hdb1"], "local": ["rdb1:7000", "hdb1:7000"]},
+        {"local": ["rdb1"]},
+        {"offset": 99999},
+        {"process": ["rdb1"], "local": ["hdb1:17000"]},
+    ],
+)
+def test_a_tunnel_refusal_names_the_query_parameters_not_cli_flags(registry, params):
+    """uqs's refusals said "--local PROC:PORT" and "--local-offset", flags no
+    HTTP caller has (FRONTPY-5): they name `local` and `offset`."""
+    resp = _client(Ssh()).get("/services/box/tunnel", params=params)
+    assert resp.status_code == 422, resp.text
+    detail = resp.json()["detail"]
+    assert "--" not in detail, detail
+    assert "local" in detail or "offset" in detail
+
+
 def test_a_local_port_in_non_ascii_digits_is_an_invalid_port_422(registry):
     """'²' passes str.isdigit and fails int() - a refusal, never a 500 (#2064)."""
     resp = _client(Ssh()).get("/services/box/tunnel", params={"local": ["rdb1:\u00b2"]})

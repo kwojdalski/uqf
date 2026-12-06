@@ -317,6 +317,20 @@ def test_coverage_heatmap_marks_each_workers_days_by_state(tmp_path, tmp_path_fa
     assert body["points"] == 8
 
 
+def test_coverage_never_draws_a_dry_run_as_covered(tmp_path, tmp_path_factory, monkeypatch):
+    """A dry run writes nothing, and its `completed` was a green cell for data
+    never published (FRONTPY-9). It is left out, and the notes say so."""
+    monkeypatch.setenv("UQF_STATUS_DIR", str(tmp_path))
+    write_status_file(
+        tmp_path, "dr1", worker="fxmarkout1", state="completed", mode="dry_run",
+        range_from="2026-11-01T00:00:00.000000000", range_to="2026-11-03T00:00:00.000000000",
+    )  # fmt: skip
+    c = client(stack_root=_unbootstrapped_root(tmp_path_factory))
+    body = c.post("/charts/backfill_coverage", json={"days": 4, "end": "2026-11-03"}).json()
+    assert body["figure"]["data"][0]["y"] == []
+    assert any("dry run" in n for n in body["notes"])
+
+
 def test_coverage_leaves_out_workers_past_the_point_limit(tmp_path, tmp_path_factory, monkeypatch):
     monkeypatch.setenv("UQF_STATUS_DIR", str(tmp_path))
     for i in range(50):

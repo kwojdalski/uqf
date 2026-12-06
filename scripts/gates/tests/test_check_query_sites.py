@@ -105,3 +105,10 @@ def test_a_block_comment_and_the_text_after_a_lone_backslash_are_not_code(tmp_pa
     )
     found = _problems(tmp_path, body)
     assert len(found) == 1 and found[0].startswith(f"{FILE}:5:"), found
+
+
+def test_the_rank_5_and_6_selects_are_query_sites_too(tmp_path):
+    """`?[t;c;b;a;n]` and `?[t;c;b;a;n;(g;cn)]` were not read as queries (GATES-11)."""
+    body = "head:{[t] ?[t;();0b;();10]}\nsorted:{[t] ?[t;();0b;();10;(idesc;`x)]}\n"
+    found = _problems(tmp_path, body)
+    assert [f.split(":")[1] for f in found] == ["2", "3"], found

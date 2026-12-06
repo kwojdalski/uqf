@@ -121,7 +121,8 @@ if[not `worker in key opts:.Q.opt .z.x;
 / @throws error when -deadline is not a timestamp: a null one would refuse every write, unexplained
 .qdev.attached.bounds:{[opts]
     text:first opts`deadline;
-    deadline:$["0Wp"~text; 0Wp; "P"$text];
+    / read by coercion.q, not "P"$: PeachQ's "P"$ reads "2099.01.01D00:00" as null (#3262)
+    deadline:$["0Wp"~text; 0Wp; .qetl.coerce.is_date_only text; .qetl.coerce.to_date_as_midnight text; .qetl.coerce.to_timestamp text];
     if[null deadline; '"-deadline ",text," is not a timestamp (0Wp for none)"];
     base:`max_date`deadline`destination!("D"$first opts`max_date;deadline;`$first opts`destid);
     base,.qetl.io.calendar_bound opts}

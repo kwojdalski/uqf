@@ -185,3 +185,18 @@ def test_an_unreachable_gateway_is_still_transient(monkeypatch):
     with pytest.raises(GatewayUnavailable) as raised:
         KolaGateway(Settings(user="admin", passwd="admin")).call("1+1")
     assert raised.value.transient is True
+
+
+def test_a_fleet_probe_names_the_inspection_login_and_the_process(monkeypatch):
+    """A fleet probe built its connection without inspection mode: a refused
+    inspection login named UQF_FRONTEND_GATEWAY_USER, and every process was
+    called "gateway" (FRONTPY-6)."""
+    from uqf_frontend.fleet import KolaFleet
+
+    monkeypatch.setattr(kola, "Q", _Refused)
+    settings = Settings(inspection_mode=True, inspection_user="reader", inspection_passwd="pw")
+    result = KolaFleet(settings).probe("127.0.0.1", 1, ".z.p")
+    assert not result.ok and result.error is not None
+    assert "UQF_FRONTEND_INSPECTION_USER / _PASSWORD" in result.error
+    assert "UQF_FRONTEND_GATEWAY_USER" not in result.error
+    assert result.error.startswith("process at 127.0.0.1:1"), result.error

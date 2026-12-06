@@ -52,3 +52,17 @@ def test_a_failed_start_fails_the_smoke_before_it_watches(monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["stack_smoke.py", "--port", "6150"])
     assert smoke.main() == 1
     assert "FAILED: `uqs start --base-port 6150` exited 2: start broke" in capsys.readouterr().out
+
+
+def test_the_default_base_port_is_the_runtime_s_whose_paths_are_watched(monkeypatch, capsys):
+    """`--port` defaulted to uqf's base port while the paths followed UQS_RUNTIME,
+    so another runtime's smoke restarted and probed the uqf stack (GATES-14)."""
+    from uqs.runtimes import RUNTIMES
+
+    other = next(name for name in RUNTIMES if name != next(iter(RUNTIMES)))
+    monkeypatch.setenv("UQS_RUNTIME", other)
+    calls = _fake(monkeypatch, {"start": 2})
+    monkeypatch.setattr(sys, "argv", ["stack_smoke.py"])
+    assert smoke.main() == 1
+    port = str(RUNTIMES[other].base_port)
+    assert calls[0] == ("stop", "--base-port", port), calls

@@ -396,7 +396,7 @@ def check(root: Path) -> tuple[list[str], dict[str, int]]:
                 if (rel, ref) in ALLOWED_MISSING or f"q{ns}" not in surface:
                     continue
                 entry = surface[f"q{ns}"].get(name)
-                if entry is None or entry.get("kind") != "function":
+                if entry is None or entry.get("kind") not in ("function", "projection"):
                     continue
                 rank = entry.get("rank")
                 if rank is None:

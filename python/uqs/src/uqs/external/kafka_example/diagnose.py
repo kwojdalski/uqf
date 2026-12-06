@@ -1,15 +1,14 @@
 """The verifier's reading of a Kafka client error: which stage, and what to do.
 
 This mirrors `.qetl.kafka.diag.classify` in src/etl/core/kafka_diagnostics.q,
-which is what the native feed uses. The two are deliberately the same small
-table: the q side is exercised against real broker text in
-tests/q/test_kafka_diagnostics.q and this side against the same text in
-python/uqs/tests/test_kafka_example.py, so a drift shows in one of them.
+which is what the native feed uses, rule for rule. The two are held to one case
+table, tests/lib/kafka_classify_cases.tsv, which tests/q/test_kafka_diagnostics.q
+and python/uqs/tests/test_kafka_example.py both read, so a drift fails one of
+them (#3262: the coordinator prefix and the transport-failure pattern had).
 """
 
 from __future__ import annotations
 
-import re
 import socket
 from dataclasses import dataclass
 
@@ -38,7 +37,13 @@ KIND_STAGE = {
     "all_down": "bootstrap",
     "other": "unclassified",
 }
-_CONNECT = ("failed to resolve", "connection refused", "connect to", "connection setup timed out")
+_CONNECT = (
+    "failed to resolve",
+    "connection refused",
+    "connect to",
+    "connection setup timed out",
+    "broker transport failure",
+)
 
 
 @dataclass(frozen=True)
@@ -53,15 +58,28 @@ class Diagnosis:
         return (self.stage, self.kind, self.endpoint)
 
 
+def _quoted(reason: str) -> str:
+    """The text between the first pair of single quotes, or empty."""
+    _, sep, rest = reason.partition("'")
+    inner, closed, _ = rest.partition("'")
+    return inner if sep and closed else ""
+
+
 def _endpoint(reason: str) -> tuple[str, str]:
-    """(host:port, node) from librdkafka's `host:port/node: text` prefix."""
-    quoted = re.search(r"'([^']+)'", reason)
+    """(host:port, node) from librdkafka's `host:port/node: text` prefix.
+
+    The group coordinator's thread names itself before the colon; what follows
+    its first colon is the prefix, as `.qetl.kafka.diag.prefix` reads it.
+    """
     lead = reason.split(": ", 1)[0] if ": " in reason else ""
+    coord = "coordinator" in lead.lower()
+    if coord:
+        lead = lead.split(":", 1)[1].strip() if ":" in lead else ""
     host, _, node = lead.partition("/")
-    endpoint = quoted.group(1) if quoted else host
+    endpoint = _quoted(reason) or host
     if " " in endpoint:
         endpoint = ""
-    return endpoint, ("coordinator" if "coordinator" in lead.lower() else node)
+    return endpoint, ("coordinator" if coord else node)
 
 
 def classify(code: int | str | None, reason: str, bootstrap: tuple[str, ...] = ()) -> Diagnosis:
@@ -79,7 +97,7 @@ def classify(code: int | str | None, reason: str, bootstrap: tuple[str, ...] = (
             kind = "sasl"
         elif "brokers are down" in low:
             kind = "all_down"
-        elif any(c in low for c in _CONNECT) or "transport failure" in low:
+        elif any(c in low for c in _CONNECT):
             kind = "connect"
         else:
             kind = "other"

@@ -81,15 +81,20 @@
 
 / ------------------------------------------------------------------ DIGEST
 
-/ Private: a float with enough digits to tell two declared values apart, whatever
-/ the console precision is. The previous precision is put back even on a throw.
+/ Private: a float or real (atom or list) as text at the console precision p, whatever
+/ the precision is now. The previous precision is put back even on a throw.
 / @private
-.qetl.snapshot.float_text:{[f]
+.qetl.snapshot.text_at:{[n;f]
     p:@[system;"P";{[e] 7}];
-    @[system;"P 17";::];
+    @[system;"P ",string n;::];
     r:@[{$[0>type x; string x; "," sv string x]};f;{[e] "?"}];
     @[system;"P ",string p;::];
     r}
+
+/ Private: a float with enough digits to tell two declared values apart, whatever
+/ the console precision is.
+/ @private
+.qetl.snapshot.float_text:{[f] .qetl.snapshot.text_at[17;f]}
 
 / Private: text that cannot run into what follows it - its length, a colon, then the
 / text - so no character inside a string or symbol can pass for the punctuation
@@ -106,17 +111,25 @@
 / list renders item by item; a float at full precision. Anything else (a function)
 / is not a configuration value.
 / @private
-.qetl.snapshot.render:{[v]
+.qetl.snapshot.render:{[v] .qetl.snapshot.render_by[.qetl.snapshot.float_text;v]}
+
+/ Private: render, with the text of a real given by rt. Today's is float_text, so
+/ a real's digest no longer depends on \P (#3262); a row recorded before then
+/ rendered its reals at the console precision, 7 unless changed (digest_ok).
+/ @private
+.qetl.snapshot.render_by:{[rt;v]
     t:type v;
     tag:(string t),":";
-    $[98h=t; tag,.qetl.snapshot.render flip v;
-      99h=t; $[98h=type key v; tag,"keyed",.qetl.snapshot.render 0!v;
-          tag,"{",(";" sv {[d;k] (.qetl.snapshot.render k),"=",.qetl.snapshot.render d k}[v;] each asc key v),"}"];
-      0h=t; tag,"(",(";" sv .qetl.snapshot.render each v),")";
+    r:.qetl.snapshot.render_by[rt];
+    $[98h=t; tag,r flip v;
+      99h=t; $[98h=type key v; tag,"keyed",r 0!v;
+          tag,"{",(";" sv {[r;d;k] (r k),"=",r d k}[r;v;] each asc key v),"}"];
+      0h=t; tag,"(",(";" sv r each v),")";
       10h=t; tag,.qetl.snapshot.counted v;
       -11h=t; tag,.qetl.snapshot.counted string v;
       11h=t; tag,(string count v),":","," sv .qetl.snapshot.counted each string v;
       t in -9 9h; tag,$[t<0; ""; (string count v),":"],.qetl.snapshot.float_text v;
+      t in -8 8h; tag,$[t<0; ""; (string count v),":"],rt v;
       (t within -19 19h) and t<>0h; $[t<0; tag,string v; tag,(string count v),":","," sv string v];
       '"render: a snapshot holds atoms, lists, dictionaries and tables, not a value of type ",string t]}
 
@@ -183,11 +196,13 @@
 
 / Private: a boolean per row, whether its stored digest is the digest of its stored
 / kind and content - under today's rendering, or for a row recorded before #2421,
-/ under the first one (render_v1). A row whose content cannot be rendered is not ok.
+/ under the first one (render_v1), or for one recorded before #3262, with its reals
+/ at the default precision 7. A row whose content cannot be rendered is not ok.
 / @private
 .qetl.snapshot.digest_ok:{[t]
     v1:{[k;c] `$raze string md5 (string k),"|",.qetl.snapshot.render_v1 c};
-    {[v1;k;b;d] d in @[{[v1;k;b] c:.qetl.snapshot.decode b; (.qetl.snapshot.digest[k;c];v1[k;c])}[v1;k;];b;{[e] `symbol$()}]}[v1]'[t`kind;t`content;t`digest]}
+    v2:{[k;c] `$raze string md5 (string k),"|",.qetl.snapshot.render_by[.qetl.snapshot.text_at[7];c]};
+    {[v1;v2;k;b;d] d in @[{[v1;v2;k;b] c:.qetl.snapshot.decode b; (.qetl.snapshot.digest[k;c];v1[k;c];v2[k;c])}[v1;v2;k;];b;{[e] `symbol$()}]}[v1;v2]'[t`kind;t`content;t`digest]}
 
 / Every snapshot in the file, with a digest_ok column, and no throw over a bad
 / digest: for a reader that must SHOW a damaged store (`uqs data snapshot list`),
@@ -343,7 +358,8 @@
     a:`created_at xasc a;
     k:kind;
     a:$[null k; a; select from a where kind=k];
-    a:update datasets:{[b] c:.qetl.snapshot.decode b; $[`datasets in key c; `symbol$c`datasets; `symbol$()]} each content from a;
+    / a damaged row is listed (digest_ok false, no datasets), not a crash of the whole listing (#3262)
+    a:update datasets:{[b] @[{[b] c:.qetl.snapshot.decode b; $[(99h=type c) and `datasets in key c; `symbol$c`datasets; `symbol$()]};b;{[e] `symbol$()}]} each content from a;
     `snapshot_id`kind`datasets`digest`created_at`actor`reason`digest_ok#a}
 
 / A snapshot as a reader shows it: one row per recorded field, then one per parameter.

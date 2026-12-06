@@ -451,8 +451,11 @@
     / `market_data, quoted: the coverage tool re-evaluates a function in its own namespace, where a bare name is not the global
     have:asc exec distinct date from select date from `market_data where date within (lo;hi);
     if[0=count have; :.qetl.mapped.declared[o;.qetl.mapped.arrange[co;empty]]];
-    / a partition older than a column the search reads fails here, naming the fix, and not as a bare `bid in a select
-    part:{[sel;x] .[{[sel;x] .qetl.query.local[`storage;{[sel;x] ?[`market_data;enlist (=;`date;x);0b;sel]};(sel;x)]};(sel;x);{[x;e] '"mapped: the partition of ",string[x]," lacks the column ",e,", which the search reads - run `uqs data check --apply`"}[x]]}[sel];
+    / a partition older than a column the search reads fails here, naming the fix, and not as a bare `bid in a select;
+    / any other read error is raised as itself, with its partition (#3262): it is not a missing column
+    part:{[sel;x] .[{[sel;x] .qetl.query.local[`storage;{[sel;x] ?[`market_data;enlist (=;`date;x);0b;sel]};(sel;x)]};(sel;x);
+        {[x;cs;e] $[(`$e) in cs; '"mapped: the partition of ",string[x]," lacks the column ",e,", which the search reads - run `uqs data check --apply`";
+            '"mapped: reading the partition of ",string[x]," failed: ",e]}[x;distinct value sel]]}[sel];
     pairs:distinct raze {[part;co;syms;d] .qetl.mapped.keys_for[co;part d;syms]}[part;co;distinct p`sym] each have;
     if[not `all~arg`venues; pairs:select from pairs where source in arg`venues];
     sp:exec source by sym from pairs;

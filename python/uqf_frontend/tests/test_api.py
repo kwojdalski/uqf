@@ -160,10 +160,12 @@ def _query_n_rows(gw, n: int, *, max_rows: int, limit: int) -> dict:
 def test_a_cut_made_by_the_gateway_policy_is_reported_as_truncated(gw):
     """#1255: the policy's maxrows (10000) under the frontend's cap (50000)
     cuts a 20000-row request to 10000. Comparing against the frontend's
-    own cap alone, that read as a complete result."""
+    own cap alone, that read as a complete result. And it is the policy's
+    cut, not max_rows' - the charts already said so (FRONTPY-18), /query
+    named the server's 50000 cap that never came into it."""
     gw.policy_maxrows = 10_000
     body = _query_n_rows(gw, 10_001, max_rows=50_000, limit=20_000)
-    assert (body["row_count"], body["truncated"], body["cut_by"]) == (10_000, True, "max_rows")
+    assert (body["row_count"], body["truncated"], body["cut_by"]) == (10_000, True, "policy")
 
 
 def test_a_cut_made_by_the_frontend_cap_is_reported_as_truncated(gw):
@@ -535,6 +537,16 @@ def test_coverage_requires_a_slice(client):
     resp = client.get("/coverage", params={"dataset": "trades", "source_version": "v1"})
     assert resp.status_code == 422
     assert any(d["loc"][-1] == "slice" for d in resp.json()["errors"])
+
+
+@pytest.mark.parametrize("empty", ["dataset", "source_version"])
+def test_coverage_refuses_an_empty_dataset_or_release(client, empty):
+    """/query's require_coverage holds both to min_length=1; GET /coverage
+    read "" and answered it as nothing covered (FRONTPY-19)."""
+    params = {"dataset": "trades", "slice": "", "source_version": "v1", empty: ""}
+    resp = client.get("/coverage", params=params)
+    assert resp.status_code == 422, resp.text
+    assert any(d["loc"][-1] == empty for d in resp.json()["errors"])
 
 
 @pytest.mark.parametrize("given", ["", "EURUSD"])

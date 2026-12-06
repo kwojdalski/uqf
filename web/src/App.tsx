@@ -480,17 +480,20 @@ function BackfillView() {
                 ...worker,
                 outcome: worker.abandoned
                   ? "Abandoned · process gone, no outcome recorded"
-                  : worker.state === "idle"
-                    ? "Success · no work"
-                    : worker.state === "completed"
-                      ? "Success · work completed"
-                      : worker.state === "failed"
-                        ? worker.reactions_owed > 0
-                          ? `Failure · ${worker.reactions_owed} reaction(s) owed, a derived dataset is stale`
-                          : "Failure"
-                        : worker.state === "stopped"
-                          ? "Stopped · on request, a re-run does the rest"
-                          : "In progress",
+                  : worker.run_mode === "dry_run" &&
+                      (worker.state === "idle" || worker.state === "completed")
+                    ? "Dry run · rehearsed, nothing written"
+                    : worker.state === "idle"
+                      ? "Success · no work"
+                      : worker.state === "completed"
+                        ? "Success · work completed"
+                        : worker.state === "failed"
+                          ? worker.reactions_owed > 0
+                            ? `Failure · ${worker.reactions_owed} reaction(s) owed, a derived dataset is stale`
+                            : "Failure"
+                          : worker.state === "stopped"
+                            ? "Stopped · on request, a re-run does the rest"
+                            : "In progress",
               }))}
               empty="No worker status files found."
             />
@@ -684,9 +687,11 @@ function DeskView() {
                     {resource.data.truncated &&
                       (resource.data.cut_by === "max_rows"
                         ? " · Server row cap reached; more rows exist"
-                        : " · Showing the first " +
-                          resource.data.row_count.toLocaleString() +
-                          "; more rows exist")}
+                        : resource.data.cut_by === "policy"
+                          ? " · The query policy's row limit was reached; more rows exist"
+                          : " · Showing the first " +
+                            resource.data.row_count.toLocaleString() +
+                            "; more rows exist")}
                   </p>
                   {display === "Plot" ? (
                     <PlotPanel
@@ -1102,6 +1107,42 @@ function OpsView({
         </>
       )}
       {view === "Fleet" && <FleetConnections />}
+      {view === "Connections" && <FleetClients />}
+    </>
+  );
+}
+
+/** Every process's own clients (/ops/clients): a process that connects to
+ *  the tickerplant rather than the gateway - a recorder that never listens -
+ *  is in no gateway's client list, only here. Nothing rendered it before
+ *  (FRONT3-8). */
+function FleetClients() {
+  const resource = useResource<OpsData>("/ops/clients");
+  const data = resource.data;
+  return (
+    <>
+      <ResourceStatus resource={resource} />
+      {data && (
+        <section className="panel">
+          <h2>Clients of every process</h2>
+          {data.truncated && data.rows && (
+            <p className="notice pending" role="status">
+              Showing the first {data.rows.length.toLocaleString()}; more rows
+              exist.
+            </p>
+          )}
+          <Table
+            rows={data.rows ?? []}
+            empty="No process reports a connected client."
+          />
+          {!!data.unreachable?.length && (
+            <>
+              <h3>Unreachable processes</h3>
+              <Table rows={data.unreachable} />
+            </>
+          )}
+        </section>
+      )}
     </>
   );
 }
