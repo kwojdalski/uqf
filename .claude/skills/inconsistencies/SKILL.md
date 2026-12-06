@@ -163,15 +163,17 @@ Work through the ranked list one item at a time. For each:
 - Explain concisely why this matters --- what goes wrong or what gets harder.
 - Show the proposed fix: which pattern to standardise on, and what needs to
   change.
-- Wait for user reply: `ok` to apply, `s`/`skip` to move on, `done` to stop, or
-  any text as a custom instruction.
+- Wait for user reply: `ok` to apply (in a worktree off `origin/master`,
+  uqf-developer W1), `s`/`skip` to move on, `done` to stop, or any text as a
+  custom instruction.
 
 ## After Review
 
 When the user types `done` or all items are reviewed: - Apply any pending edits. -
 Run `q tests/run_tests.q` (and real KDB-X if available) before committing. -
-Commit each changed file: `Fix: standardise <what> across <modules>` - Report:
-how many reviewed, how many fixed, which files changed.
+Commit in the worktree: `Fix: standardise <what> across <modules>`. - Push the
+branch and open one PR (uqf-developer W7). - Report: how many reviewed, how many
+fixed, the PR URL, which files changed.
 
 ## Important
 

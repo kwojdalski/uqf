@@ -791,3 +791,54 @@ def test_a_root_with_no_pin_reads_this_checkout_s(tmp_path):
     """`--root` at a tree with no .qlinter-version threw FileNotFoundError (GATES-20)."""
     assert cqt._pinned_version(tmp_path) == cqt._pinned_version()
     assert cqt._check_version(_fake_linter(tmp_path, cqt._pinned_version()[1:]), tmp_path) is None
+
+
+# ------------------------------------------------------------ .qlinter.toml
+
+
+REPO = cqt.REPO
+
+
+def _config(tmp_path: Path, extra: str) -> list:
+    """The real .qlinter.toml with `extra` appended, as config_findings reads it."""
+    (tmp_path / ".qlinter.toml").write_text((REPO / ".qlinter.toml").read_text() + extra)
+    return cqt.config_findings(tmp_path)
+
+
+def test_the_real_config_turns_off_no_gated_code():
+    assert cqt.config_findings(REPO) == []
+
+
+def test_a_per_file_ignore_of_a_gated_code_is_refused(tmp_path):
+    """qlinter reads per-file-ignores itself: one line dropped QF001 for a file
+    and q-traps called it clean (GATES3-5)."""
+    out = _config(tmp_path, '"src/a.q" = ["QF001"]\n')
+    assert [(f.rule, f.detail) for f in out] == [
+        ("per-file-ignores", "`QF001` for src/a.q is gated by q-traps")
+    ]
+    assert "OPTED_OUT" in out[0].why
+
+
+def test_a_global_ignore_of_a_gated_code_or_prefix_is_refused(tmp_path):
+    root = tmp_path
+    text = (REPO / ".qlinter.toml").read_text()
+    (root / ".qlinter.toml").write_text(
+        text.replace('ignore = ["QS001", "QS008", "QS010"]', 'ignore = ["QS001", "QF001", "QB"]')
+    )
+    out = cqt.config_findings(root)
+    assert [f.detail for f in out] == ["`QF001` is gated by q-traps", "`QB` is gated by q-traps"]
+
+
+def test_an_exclude_beyond_the_vendored_trees_is_refused(tmp_path):
+    text = (REPO / ".qlinter.toml").read_text()
+    (tmp_path / ".qlinter.toml").write_text(
+        text.replace('exclude = ["lib/**", ', 'exclude = ["lib/**", "src/a.q", ')
+    )
+    out = cqt.config_findings(tmp_path)
+    assert [(f.rule, f.detail) for f in out] == [
+        ("exclude", "`src/a.q` is excluded from the linter")
+    ]
+
+
+def test_a_test_exempt_code_under_tests_and_a_style_code_pass(tmp_path):
+    assert _config(tmp_path, '"tests/q/x.q" = ["QP002", "QS006"]\n') == []

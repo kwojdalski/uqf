@@ -18,6 +18,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from uqs.model.declaration_files import declaration_paths
 from uqs.model.declarations import symbols
 from uqs.model.pipeline import FROM_DECLARATION, STREAM_RUNNER_SCRIPT, PipelineKind
 from uqs.model.q_source import strip_q_comments
@@ -112,7 +113,7 @@ def _declared_stream_edges(repo_root: Path) -> dict[str, tuple[tuple[str, ...], 
     directory = repo_root / STREAM_DIR
     if not directory.is_dir():
         return edges
-    for path in sorted(directory.glob("*.q")):
+    for path in declaration_paths(directory):
         for declaration in read_file(path):
             edges[declaration.procname] = (declaration.subscribe_to, declaration.publishes)
     return edges

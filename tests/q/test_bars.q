@@ -599,3 +599,36 @@
         "*bt_share's owns overlaps order_latency_events's*";"no column in common"];
     .qunit.assertThrows[.qetl.job.stream.at_bars[`bt_share;];d,enlist[`owns]!enlist (enlist `nosuch)!enlist `x;
         "*bt_share's owns names nosuch, which its output does not carry*";"a column the rows lack"]};
+
+/ --- #3337 -------------------------------------------------------------------
+
+/ #3337: one window whose rows made the transform throw held every window of every key, and the buffer, for ever.
+.qt.qetl.job.stream.bars.test_a_window_that_throws_is_dropped_and_the_others_published:{[t]
+    if[not `bt_picky_bars in .qetl.transform.defined[];
+        x:.qetl.transform.def`exec_bars;
+        .qetl.transform.define[`bt_picky_bars;@[x;`fn;:;{[f;x] if[any 0>x`price; '"negative price in window"]; f x}[x`fn]]]];
+    if[not `bt_picky in .qetl.job.stream.bars.defined[];
+        .qetl.job.stream.at_bars[`bt_picky;@[.qt.qetl.job.stream.bars.decl[];`procname`transform;:;(`btpicky1;`bt_picky_bars)]]];
+    nm:.qt.qetl.job.stream.bars.job `bt_picky;
+    t0:.qt.qetl.job.stream.bars.t0;
+    .qt.qetl.job.stream.bars.feed[nm;.qt.qetl.job.stream.bars.fill[t0+0D00:00:10;`EURUSD;1f;1.1]];
+    .qt.qetl.job.stream.bars.feed[nm;.qt.qetl.job.stream.bars.fill[t0+0D00:00:20;`GBPUSD;1f;-1.0]];
+    `.qt.qetl.job.stream.bars.clock set t0+0D00:01:10;
+    .qt.support.captured_log[0b] {[nm;x] .qt.qetl.job.stream.bars.ns[nm;`on_timer] 0}[nm];
+    .qunit.assertEquals[exec sym from .qt.qetl.job.stream.bars.published[];enlist `EURUSD;"the good window is published"];
+    .qunit.assertEquals[(exec sym from .qt.qetl.job.stream.bars.ns[nm;`dropped] where reason=`transform_failed;count .qt.qetl.job.stream.bars.ns[nm;`pending]);
+        (enlist `GBPUSD;0);"the bad one is dropped by that name, and nothing is left pending"]};
+
+/ #3337: after end of day `close, a late row of the ended day opened a new bar for a window that had none - published
+/ in the next day's log - while one of a window that had a bar was refused.
+.qt.qetl.job.stream.bars.test_end_of_day_close_refuses_a_late_row_of_an_empty_window:{[t]
+    nm:.qt.qetl.job.stream.bars.job`bt_empty;
+    .qt.qetl.job.stream.bars.feed[nm;.qt.qetl.job.stream.bars.fill[2026.10.09D23:58:30;`EURUSD;1f;1.1]];
+    `.qt.qetl.job.stream.bars.clock set 2026.10.10D00:00:00.5;
+    .qt.qetl.job.stream.bars.ns[nm;`on_endofday][.qt.qetl.job.stream.bars.d1];
+    / stamped 00:00:01, inside the 5s lateness of the 23:59 window, which had no row
+    .qt.support.captured_log[0b] {[nm;x] .qt.qetl.job.stream.bars.feed[nm;update time:2026.10.10D00:00:01 from .qt.qetl.job.stream.bars.fill[2026.10.09D23:59:58;`EURUSD;7f;1.3]]}[nm];
+    .qunit.assertEquals[((.qt.qetl.job.stream.bars.ns[nm;`dropped])`reason;count .qt.qetl.job.stream.bars.ns[nm;`pending]);(enlist `late;0);
+        "refused as late, as a row of a window that had a bar is"];
+    .qt.qetl.job.stream.bars.ns[nm;`close_ready][2026.10.10D00:00:10];
+    .qunit.assertEquals[(.qt.qetl.job.stream.bars.published[])`bar_start;enlist 2026.10.09D23:58;"no day-old bar after end of day"]};

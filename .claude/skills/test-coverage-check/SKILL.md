@@ -118,18 +118,20 @@ number - Why it matters (what goes wrong if it is broken)
 
 ### 6. Wait for a command
 
-- `write <component>` --- generate a new qUnit test file (or append to an
-  existing one) for that component. Write real tests: known reference values or
-  provable identities where possible, edge cases (boundary, unsorted input,
-  missing columns), first-row conventions for rolling functions. Save to
+- `write <component>` --- in a worktree off `origin/master` (uqf-developer W1),
+  generate a new qUnit test file (or append to an existing one) for that
+  component. Write real tests: known reference values or provable identities
+  where possible, edge cases (boundary, unsorted input, missing columns),
+  first-row conventions for rolling functions. Save to
   `tests/q/test_<component>.q` (the runner loads every `tests/q/test_*.q` and
   finds the suites by their `test_*` functions, so there is no list to add a new
   file to), and add `\l src/<component>.q` to `src/init.q` if the module itself
   is somehow not yet loaded. Run `q tests/run_tests.q` (and real KDB-X if
-  available) and commit immediately after it passes:
+  available) and commit in the worktree after it passes:
   `Add tests for <component>`.
+- `done` --- push the branch, open one PR (uqf-developer W7), and print a final
+  summary of how many gaps remain
 - `skip` --- move to the next gap
-- `done` --- stop and print a final summary of how many gaps remain
 
 ## Writing Tests
 

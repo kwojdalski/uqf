@@ -33,14 +33,13 @@ from typing import Any
 
 from uqs import qjson
 from uqs.interpreter import q_interpreter
+from uqs.model import load_plan_q
 from uqs.paths import UqsError, UqsPaths, UqsUsageError
 from uqs.stack import data_diff, runs
 from uqs.stack.env import with_interpreter
 from uqs.timefmt import timestamp
 from uqs.timerange import TimeRange
 
-#: The tree the q loads: the segmentations register as it loads.
-_TREE = ("src/init.q", "src/etl/init.q")
 #: The line the answer is on.
 _MARK = "UQS_SEGMENT "
 #: Seconds a read may take before it is killed.
@@ -106,7 +105,8 @@ def script(
         reach = f'gw:.qetl.compare.open[{gateway.q()};first read0 hsym `$"{login_file}"];'
     return "\n".join(
         [
-            *(f"\\l {f}" for f in _TREE),
+            # the segmentations are core's and register as it loads; no job is needed (#3324)
+            *load_plan_q.selected_tree([]),
             qjson.PRECISION,
             reach,
             f'u:@[{{[x] {checks}; ""}};::;{{[e] e}}];',

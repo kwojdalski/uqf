@@ -989,3 +989,16 @@
     `.qetl.job.stream.horizons.expired_keep set keep0;
     .qunit.assertEquals[count r;3;"only the newest expired_keep rows are kept"];
     .qunit.assertEquals[distinct r`reason;enlist `$"reference has not reached the horizon for a";"one reason for all five - no instant interned per event"]};
+
+/ #3337: a correction of an event still pending, arriving later than lateness, was expired while the stale delivery it
+/ corrects was scored and published. The pending event holds its reference: the last delivery wins.
+.qt.qetl.job.stream.horizons.test_a_late_redelivery_of_a_pending_event_replaces_it:{[t]
+    / sev is received 30s after it happened: exactly the lateness; the correction 10s later still
+    nm:.qt.qetl.job.stream.horizons.sjob[`hz_late_fix;`event_time`identity`lateness!(`source_time;`id;0D00:00:30)];
+    e:.qt.qetl.job.stream.horizons.sev[`a;.qt.qetl.job.stream.horizons.t0;`e1];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;e];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;update px:5f, time:time+0D00:00:10 from e];
+    .qunit.assertEquals[(exec px from .qt.qetl.job.stream.horizons.ns[nm;`pending];count .qt.qetl.job.stream.horizons.ns[nm;`expired]);(enlist 5f;0);
+        "the correction replaced the pending event, and nothing expired"];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;update id:`e2, time:time+0D00:00:10 from e];
+    .qunit.assertEquals[(.qt.qetl.job.stream.horizons.ns[nm;`expired])`reason;enlist `later_than_lateness;"a late event with no pending twin is still expired"]};

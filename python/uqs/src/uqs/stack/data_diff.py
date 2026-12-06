@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from uqs.interpreter import q_interpreter
+from uqs.model import load_plan, load_plan_q
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import runs
 from uqs.stack.env import with_interpreter
@@ -56,7 +57,6 @@ _MARK = "UQS_DIFF "
 #: are dictionaries and tables, which PeachQ's .j.j does not serialise ('nyi),
 #: while each verdict on its own does.
 _TABLE_MARK = "UQS_DIFF_TABLE "
-_TREE = ("src/init.q", "src/etl/init.q")
 
 
 class DiffNotRun(UqsError):
@@ -112,8 +112,12 @@ def script(
     source_version: str | None,
     partition: str | None,
     login_file: str = "login",
+    producers: tuple[str, ...] = (),
 ) -> str:
-    """The q the child runs: load the tree, call `.qetl.compare.run`, print the marked report."""
+    """The q the child runs: load the tree, call `.qetl.compare.run`, print the marked report.
+
+    It loads only `producers` - the jobs writing the tables, whose declared row
+    keys the comparison matches rows by - as their processes load them (#3324)."""
     bad = [t for t in tables if not _NAME.fullmatch(t)]
     if bad or not tables:
         raise UqsError(f"{bad[0]!r} is not a table name" if bad else "name at least one --table")
@@ -130,7 +134,7 @@ def script(
     call = f".qetl.compare.run[{left.q()};{right.q()};{tabs};{req}]"
     return "\n".join(
         [
-            *(f"\\l {f}" for f in _TREE),
+            *load_plan_q.selected_tree(producers),
             f"r:@[{{[x] {call}}};::;{{[e] enlist[`error]!enlist e}}];",
             f'{{[r] -1 "{_MARK}",.j.j `tables _ r; '
             f'{{-1 "{_TABLE_MARK}",.j.j x}} each r`tables}} r;',
@@ -138,6 +142,12 @@ def script(
             "",
         ]
     )
+
+
+def _producers(paths: UqsPaths, tables: list[str]) -> tuple[str, ...]:
+    """The jobs that write any of `tables`, which the comparison's child loads."""
+    plan = load_plan.load_plan(paths.repo_root)
+    return tuple(sorted({j for t in tables for j in plan.producers(t)}))
 
 
 def compare(
@@ -174,7 +184,7 @@ def compare(
         secret.write_text(login)
         path.write_text(
             script(left, right, tables, window, filters or [], limit, source_version, partition,
-                   str(secret))
+                   str(secret), _producers(paths, tables))
         )  # fmt: skip
         try:
             result = subprocess.run(

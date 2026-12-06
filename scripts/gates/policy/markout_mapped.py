@@ -24,7 +24,7 @@ WHAT IS SCANNED is the single list PATH below: the markout core and its referenc
 three domains' transforms, the bounded sources and their workers, and the live jobs, the
 crypto trade markout's included.
 Comments are not code and are not scanned. Add a file to the list to bring it under the
-rule.
+rule; a file named for the markout (MARKOUT_GLOBS) that is not on it fails until it is.
 
     python3 scripts/gates/check.py markout-mapped
 """
@@ -64,6 +64,10 @@ PATH = (
     "src/etl/core/reference_variant.q",
     "src/etl/core/reference_policy.q",
     "src/etl/transforms/markout_core.q",
+    "src/etl/transforms/markout_job.q",
+    "src/etl/transforms/markout_layouts.q",
+    "src/etl/transforms/markout_rates.q",
+    "src/etl/transforms/markout_routes.q",
     "src/etl/transforms/config_markout.q",
     "src/etl/transforms/markout_variants.q",
     "src/etl/transforms/fx_markout.q",
@@ -88,6 +92,16 @@ PATH = (
     "src/etl/workers/hdb_crypto_trade_markout_backfill.q",
     "src/etl/transforms/crypto_trade_markout_outputs.q",
     "src/etl/streaming/crypto_trade_markout.q",
+)
+
+#: Where a file named for the markout lives: each must be on PATH. The four files split out of
+#: the markout core (its job, layouts, rates and routes) were not, and a depth read written in
+#: one of them was never judged (GATES3-6).
+MARKOUT_GLOBS = (
+    "src/etl/transforms/*markout*.q",
+    "src/etl/sources/*markout*.q",
+    "src/etl/workers/*markout*.q",
+    "src/etl/streaming/*markout*.q",
 )
 
 #: Names a markout-path file may not use.
@@ -210,8 +224,28 @@ def _lone_date_constraint(call: str) -> bool:
     return len(parts) == 3 and parts[0] == "=" and parts[1] == "`date"
 
 
-def problems(root: Path, path: tuple[str, ...] = PATH) -> list[str]:
+def unlisted(root: Path, path: tuple[str, ...] = PATH) -> list[str]:
+    """The files MARKOUT_GLOBS finds under `root` that `path` does not list."""
+    listed = set(path)
+    return sorted(
+        rel
+        for pattern in MARKOUT_GLOBS
+        for rel in (str(p.relative_to(root)) for p in root.glob(pattern))
+        if rel not in listed
+    )
+
+
+def problems(root: Path, path: tuple[str, ...] | None = None) -> list[str]:
+    """Every finding over `path` - PATH when not given, and then also every markout file
+    PATH does not list."""
     found: list[str] = []
+    if path is None:
+        path = PATH
+        found += [
+            f"{rel}: a markout file not in PATH - add it to PATH in "
+            "scripts/gates/policy/markout_mapped.py so its market_data reads are judged"
+            for rel in unlisted(root, path)
+        ]
     for rel in path:
         f = root / rel
         if not f.is_file():

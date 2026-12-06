@@ -103,3 +103,32 @@ def test_a_gather_that_stops_counting_what_it_reads_is_refused(tmp_path):
     _edit(root, vg.DEPTH_READER, "if[reads<>count books;", "if[0b;")
     out = vg.problems(root)
     assert any("depth_reads" in m for m in out), out
+
+
+def test_a_variant_calling_a_mapped_reader_is_refused(tmp_path):
+    """`.qetl.mapped.read_books` and `window_books` name market_data themselves, so a variant
+    calling one read the market once per variant and passed (GATES3-2)."""
+    root = _tree(tmp_path)
+    (root / "src/etl/core/variants/reader.q").write_text(
+        ".qetl.variant.starter.bad:{[arg] "
+        ".qetl.mapped.read_books[0Ni;arg`probes;arg`read_from;0D;`]}\n"
+        ".qetl.variant.starter.bad2:{[arg] .qetl.mapped.window_books arg}\n"
+    )
+    out = vg.problems(root)
+    assert len(out) == 2, out
+    assert all("reader.q" in o and "slice helpers" in o for o in out), out
+    assert ".qetl.mapped.read_books" in out[0] and ".qetl.mapped.window_books" in out[1], out
+
+
+def test_a_declaration_calling_the_gather_is_refused(tmp_path):
+    """Only variant_run.q sends the one gather per batch; a declaration would gather per variant."""
+    root = _tree(tmp_path)
+    (root / "src/etl/core/variants/greedy.q").write_text("x:{[a] .qetl.mapped.gather a};\n")
+    out = vg.problems(root)
+    assert len(out) == 1 and ".qetl.mapped.gather" in out[0], out
+
+
+def test_a_slice_helper_passes(tmp_path):
+    root = _tree(tmp_path)
+    (root / "src/etl/core/variants/fine.q").write_text("o:.qetl.mapped.market_order[];\n")
+    assert vg.problems(root) == []

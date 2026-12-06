@@ -248,9 +248,12 @@
 / Only .qetl.job.bounded.do_window announces a publication, so a reaction on
 / anything else - a table only streaming jobs write, or a typo - would load,
 / register, and never run: the silent failure this tree exists to prevent.
-/ Read from the worker registry when asked rather than stored, because
-/ src/etl/init.q loads every worker before any reaction, so the registry is
-/ complete by the time the first reaction registers.
+/ Read from the worker registry when asked rather than stored. init.q loads
+/ workers before reactions, but a process loads only its own closure
+/ (src/etl/generated/load_plan.q, #902), so the registry holds the workers
+/ THAT process loaded, not every worker: the load plan pulls a reaction only
+/ into the closure of a bounded worker filling what it watches (#3324), and a
+/ streaming process, which fires none, never loads one.
 / @return the datasets, empty when .qetl.job.bounded is not loaded
 / @eg `demo_deals in .qetl.reaction.fillable[]  ->  1b
 .qetl.reaction.fillable:{[]
