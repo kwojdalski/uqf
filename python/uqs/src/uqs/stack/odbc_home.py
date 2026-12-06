@@ -42,12 +42,15 @@ rollback swaps `current` and `previous`. Nothing is deleted.
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import errno
 import hashlib
 import json
 import os
 import platform
+import re
+import shlex
 import shutil
 import tarfile
 from pathlib import Path, PurePosixPath
@@ -60,6 +63,14 @@ ODBC_HOME_ENV = "UQS_ODBC_HOME"
 APPROVED = "approved_packages.csv"
 MANIFEST = "package.json"
 ENV_FILE = "env.sh"
+
+#: A package name or version: it names a directory under versions/ (#3244).
+_PLAIN = re.compile(r"[A-Za-z0-9_+-][A-Za-z0-9._+-]*")
+
+#: The pair `current` and `previous` should name, written whole before either
+#: link moves (#3244): an interrupt between the two renames left both naming
+#: one version, the other unreachable. `_settle` finishes such a change.
+PAIR_FILE = ".links.json"
 
 #: What `platform` calls this machine, in a package's spelling.
 _ARCH = {"x86_64": "x86_64", "amd64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"}
@@ -161,9 +172,11 @@ def _write_config(into: Path, version: Path, manifest: dict) -> None:
     (etc / "odbcinst.ini").write_text("\n".join(lines))
     (etc / "odbc.ini").write_text("")
     exports = env_vars(version, inherit="")
-    body = [f'export {k}="{v}"' for k, v in exports.items() if k != "LD_LIBRARY_PATH"]
+    # Single-quoted (#3244): sourced, a double-quoted path's $ or ` expanded.
+    body = [f"export {k}={shlex.quote(v)}" for k, v in exports.items() if k != "LD_LIBRARY_PATH"]
     body.append(
-        f'export LD_LIBRARY_PATH="{version / "lib"}${{LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}"'
+        f"export LD_LIBRARY_PATH={shlex.quote(str(version / 'lib'))}"
+        '"${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"'
     )
     (into / ENV_FILE).write_text(
         "# written by `uqs setup odbc install` - source it\n" + "\n".join(body) + "\n"
@@ -194,6 +207,33 @@ def _point(home: Path, name: str, target: Path) -> None:
     os.replace(tmp, home / name)
 
 
+def _set_pair(home: Path, now: Path, previous: Path | None) -> None:
+    """Make `now` current and `previous` previous: the pair first, in one
+    rename, then each link from it."""
+    pair = {
+        "current": now.resolve().name,
+        "previous": previous.resolve().name if previous else None,
+    }
+    tmp = home / f".{PAIR_FILE}.new"
+    tmp.write_text(json.dumps(pair))
+    os.replace(tmp, home / PAIR_FILE)
+    _settle(home)
+
+
+def _settle(home: Path) -> None:
+    """Point `current` and `previous` where the pair file says, finishing a
+    change an interrupt stopped between its two renames."""
+    try:
+        pair = json.loads((home / PAIR_FILE).read_text())
+    except OSError, ValueError:
+        return
+    for name in ("previous", "current"):
+        want = pair.get(name)
+        link = home / name
+        if want and (not link.is_symlink() or link.resolve().name != want):
+            _point(home, name, home / "versions" / want)
+
+
 def current(home: Path) -> Path | None:
     """The installed version `env.sh` users load, or None."""
     link = home / "current"
@@ -209,6 +249,8 @@ def install(home: Path, archive: Path, managed_qhome: Path, dry_run: bool = Fals
     the home's approved list, or its manifest disagrees with that list, with
     this machine's platform, or with its own files.
     """
+    if not dry_run:
+        _settle(home)
     if not archive.is_file():
         raise UqsError(f"no package at {archive}")
     if not managed_qhome.is_dir():
@@ -220,6 +262,12 @@ def install(home: Path, archive: Path, managed_qhome: Path, dry_run: bool = Fals
             f"{archive.name} (sha256 {digest}) is not in {home / APPROVED} - "
             "only an approved package is installed"
         )
+    for field in ("name", "version"):
+        if not _PLAIN.fullmatch(row[field]):
+            raise UqsError(
+                f"{home / APPROVED}: {field} {row[field]!r} must be letters, digits and "
+                "._+- (not starting with a dot) - it names the version's directory"
+            )
     if row["platform"] != host_platform():
         raise UqsError(
             f"{archive.name} is approved for {row['platform']}; this machine is {host_platform()}"
@@ -253,24 +301,22 @@ def install(home: Path, archive: Path, managed_qhome: Path, dry_run: bool = Fals
     except BaseException:
         shutil.rmtree(staged, ignore_errors=True)
         raise
-    was = current(home)
-    if was is not None:
-        _point(home, "previous", was)
-    _point(home, "current", target)
+    _set_pair(home, target, current(home))
     return target
 
 
 def rollback(home: Path, dry_run: bool = False) -> Path:
     """Make `previous` current again, and current previous; return it - with
     `dry_run`, only return it."""
+    if not dry_run:
+        _settle(home)
     prev, now = home / "previous", current(home)
     if not prev.is_symlink() or now is None:
         raise UqsError(f"{home} has no previous version to return to")
     back = prev.resolve()
     if dry_run:
         return back
-    _point(home, "previous", now)
-    _point(home, "current", back)
+    _set_pair(home, back, now)
     return back
 
 
@@ -280,6 +326,8 @@ def status(home: Path) -> dict:
     #3175); a home that does not exist is an OSError, as before."""
     if not home.is_dir():
         raise FileNotFoundError(errno.ENOENT, "no such ODBC home directory", str(home))
+    with contextlib.suppress(OSError):
+        _settle(home)
     versions = home / "versions"
     names = (
         sorted(p.name for p in versions.iterdir() if p.is_dir() and not p.name.startswith("."))

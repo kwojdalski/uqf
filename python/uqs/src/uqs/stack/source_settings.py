@@ -32,7 +32,7 @@ from pathlib import Path
 from uqs.generated import q_facts
 from uqs.model.qnames import credential_var
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import redact
+from uqs.stack import generated, redact
 from uqs.stack.env import build_env
 
 #: The file, in each config layer.
@@ -88,7 +88,7 @@ def inline_secret(transport: str, setting: str) -> bool:
         if "=" not in pair:
             continue
         key, _, value = pair.partition("=")
-        if key.strip().lower() in SECRET_KEYS and value.strip() != SECRET_PLACEHOLDER:
+        if redact.is_secret_key(key.strip()) and value.strip() != SECRET_PLACEHOLDER:
             return True
     parts = setting.split(":")
     return transport == "ipc" and len(parts) >= 4 and parts[-1] != SECRET_PLACEHOLDER
@@ -99,11 +99,13 @@ def read(path: Path, transports: tuple[str, ...]) -> list[Row]:
     what is wrong - the checks `.qetl.source.read_settings` makes."""
     who = f"source settings {path}"
     # Numbered before the blank lines go, so an error names the file's own line.
-    text = path.read_text(encoding="utf-8").splitlines()
-    lines = [(n, ln) for n, ln in enumerate(text, start=1) if ln.strip()]
+    # A byte-order mark is read past, as q's unbom does (#3244). Blank and
+    # trimmed mean of spaces, as q's trim does: a tab is text to both (#3244).
+    text = path.read_text(encoding="utf-8-sig").splitlines()
+    lines = [(n, ln) for n, ln in enumerate(text, start=1) if ln.strip(" ")]
     if not lines:
         raise UqsError(f"{who}: empty - it needs a header, {', '.join(COLUMNS)}")
-    header = tuple(h.strip() for h in next(csv.reader([lines[0][1]])))
+    header = tuple(h.strip(" ") for h in next(csv.reader([lines[0][1]])))
     if missing := [c for c in COLUMNS if c not in header]:
         raise UqsError(f"{who}: its header lacks {', '.join(missing)}")
     if extra := [c for c in header if c not in COLUMNS]:
@@ -116,9 +118,15 @@ def read(path: Path, transports: tuple[str, ...]) -> list[Row]:
     rows: list[Row] = []
     seen: dict[str, int] = {}
     for line, raw in lines[1:]:
-        fields = next(csv.reader([raw]))
+        try:
+            fields = next(csv.reader([raw], strict=True))
+        except csv.Error:
+            # q reads text after a closing quote into the value, quote and all.
+            raise UqsError(
+                f"{who}: line {line} has text after a quoted field's closing quote"
+            ) from None
         fields += [""] * (len(COLUMNS) - len(fields))
-        row = Row(*(f.strip() for f in fields[: len(COLUMNS)]), line=line)
+        row = Row(*(f.strip(" ") for f in fields[: len(COLUMNS)]), line=line)
         if not (row.source and row.transport and row.setting):
             raise UqsError(f"{who}: line {line} needs a source, a transport and a setting")
         if row.transport not in transports:
@@ -208,6 +216,24 @@ def add_stub(
     if transport not in transports:
         raise UqsError(f"--transport must be one of {', '.join(transports)}, not {transport!r}")
     app = layers(paths)[0]
+    if dry_run:
+        return _stub(paths, app, source, transport, transports, dry_run)
+    # Read and written under one lock, the file replaced whole (#3244): two
+    # stubs at once each wrote back what it read, and one row was lost.
+    busy = f"another command is adding a source to {app}"
+    with generated.file_lock(app.parent / f".{SETTINGS_FILE}.lock", None, busy):
+        return _stub(paths, app, source, transport, transports, dry_run)
+
+
+def _stub(
+    paths: UqsPaths,
+    app: Path,
+    source: str,
+    transport: str,
+    transports: tuple[str, ...],
+    dry_run: bool,
+) -> str:
+    """add_stub's read and write, its lock held when not `dry_run`."""
     current = selected(paths)
     rows = read(current, transports) if current else []
     if any(r.source == source for r in rows):
@@ -218,8 +244,7 @@ def add_stub(
     text = current.read_text(encoding="utf-8") if current else ",".join(COLUMNS) + "\n"
     if not text.endswith("\n"):
         text += "\n"
-    app.parent.mkdir(parents=True, exist_ok=True)
-    app.write_text(f"{text}{source},{transport},{STUB},\n", encoding="utf-8")
+    generated.write_text(app, f"{text}{source},{transport},{STUB},\n")
     return f"added a {STUB} row for {source} to {app}{copied}"
 
 

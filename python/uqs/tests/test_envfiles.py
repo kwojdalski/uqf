@@ -66,6 +66,13 @@ def test_a_comment_after_a_tab_is_not_part_of_an_unquoted_value():
     assert parse_dotenv("A=1\t# c\nB=x#y") == {"A": "1", "B": "x#y"}
 
 
+def test_a_comment_is_split_off_before_the_value_is_stripped():
+    """#3244: as a shell reads it - `A= # c` is empty, not "# c", and text glued
+    to a closing quote is part of the value."""
+    text = 'A= # set me\nB=\t# tab\nC="x"#c\nD=x#y\n'
+    assert parse_dotenv(text) == {"A": "", "B": "", "C": "x#c", "D": "x#y"}
+
+
 def test_dotenv_sets_what_the_environment_lacks(tmp_path: Path):
     (tmp_path / ".env").write_text("FROM_FILE=1\n")
     environ: dict[str, str] = {}
