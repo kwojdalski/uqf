@@ -123,7 +123,10 @@ ANCHOR_LINK = re.compile(r"\]\((?!https?:)([^)\s#]*)#([^)\s]+)\)")
 #: setext form was claimed here and never matched, so a link to one failed (#3187).
 HEADING = re.compile(r"^#{1,6}\s+(.*?)\s*#*$")
 SETEXT = re.compile(r"^(?:=+|-+)\s*$")
-FENCE = re.compile(r"^```.*?^```", re.DOTALL | re.MULTILINE)
+#: A fence's opening line: three or more backticks or tildes, indented up to three
+#: spaces. Its closer is the same character, at least as long, and nothing after
+#: it. A `~~~` fence was not known, so a heading inside one gave an anchor (GATES-17).
+FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 FRONT_MATTER = re.compile(r"\A---\n.*?\n---\n", re.DOTALL)
 
 #: What a setext underline's text line may not be: a list item, a quote or a
@@ -161,9 +164,37 @@ def slug(heading: str) -> str:
     return text.replace(" ", "-")
 
 
+def without_fences(text: str) -> str:
+    """`text` with every fenced code block - its fences too - blanked line for
+    line, by CommonMark's rule: a fence opened by backticks or tildes closes at
+    a line of the same character, at least as long; an unclosed one runs to
+    the end."""
+    out: list[str] = []
+    fence = ""
+    for line in text.split("\n"):
+        if fence:
+            stripped = line.strip()
+            if (
+                stripped.startswith(fence)
+                and set(stripped) == {fence[0]}
+                and len(line) - len(line.lstrip(" ")) <= 3
+            ):
+                fence = ""
+            out.append("")
+        elif m := FENCE_OPEN.match(line):
+            if m.group(1)[0] == "`" and "`" in line[m.end() :]:
+                out.append(line)  # backticks in a backtick info string: inline code
+                continue
+            fence = m.group(1)
+            out.append("")
+        else:
+            out.append(line)
+    return "\n".join(out)
+
+
 def headings(text: str) -> list[str]:
     """Every heading's text, ATX or setext, in document order."""
-    lines = FENCE.sub("", FRONT_MATTER.sub("", text)).splitlines()
+    lines = without_fences(FRONT_MATTER.sub("", text)).splitlines()
     out: list[str] = []
     for i, line in enumerate(lines):
         if atx := HEADING.match(line):
@@ -211,7 +242,8 @@ def broken_anchors(docs: Path = DOCS) -> list[tuple[str, str]]:
     for doc in sorted(p for p in docs.rglob("*") if p.suffix in DOC_SUFFIXES):
         if "_site" in doc.parts:
             continue
-        for target, anchor in ANCHOR_LINK.findall(doc.read_text(encoding="utf-8")):
+        # a link written inside a fence is code, not a link (GATES-17)
+        for target, anchor in ANCHOR_LINK.findall(without_fences(doc.read_text(encoding="utf-8"))):
             dest = (doc.parent / target).resolve() if target else doc.resolve()
             if dest.suffix not in DOC_SUFFIXES or not dest.is_file():
                 continue  # a missing FILE is Quarto's finding, not this one

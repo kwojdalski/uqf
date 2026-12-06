@@ -134,6 +134,19 @@ def test_a_link_github_would_not_resolve_is_reported(tmp_path):
     assert links.broken_anchors(docs) == [("page.md", "t.md#2-the-tickerplant")]
 
 
+def test_a_heading_inside_a_tilde_fence_gives_no_anchor(tmp_path):
+    """`~~~` fences were unknown, so a `# comment` in one was a heading (GATES-17)."""
+    page = "## Real\n\n~~~q\n# not a heading\n~~~\n\nSee [x](#not-a-heading).\n"
+    assert links.broken_anchors(_docs(tmp_path, {"page.md": page})) == [
+        ("page.md", "#not-a-heading")
+    ]
+
+
+def test_a_link_inside_a_fence_is_code_not_a_link(tmp_path):
+    page = "## Real\n\n```md\nSee [x](#gone).\n```\n\n~~~~\n```\n[y](#also-gone)\n~~~~\n"
+    assert links.broken_anchors(_docs(tmp_path, {"page.md": page})) == []
+
+
 def test_the_real_docs_resolve():
     assert links.broken_anchors() == []
 

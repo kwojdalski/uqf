@@ -204,3 +204,25 @@
     .qunit.assertThrows[.qetl.snapshot.record[`markout;@[c;`b;:;4];];"third";"etl_config_snapshots: unreadable - restore it; its .bak is not used*";"a writer does not build on the previous generation"];
     .qunit.assertThrows[.qetl.snapshot.reload;::;"etl_config_snapshots: unreadable - restore it; its .bak is not used*";"nor does a reader"];
     .qunit.assertEquals[exec snapshot_id from get hsym `$p,".bak";(`$()),.qetl.snapshot.id_of[`markout;c];"the .bak is left as it was, for the operator"]};
+
+/ #3262: one row whose content no longer decodes crashed the whole listing with 'badmsg.
+.qt.qetl.snapshot.test_list_shows_a_damaged_row_instead_of_crashing:{[t]
+    c:.qt.qetl.snapshot.content[];
+    a:.qetl.snapshot.record[`markout;c,enlist[`datasets]!enlist `fx_markout;"fine"];
+    b:.qetl.snapshot.record[`markout;@[c;`b;:;3];"to be damaged"];
+    s:.qetl.snapshot.store[];
+    s:update content:{[x] 0x0102} each content from s where snapshot_id=b;
+    .qetl.job.bounded.state.durable_set[.qetl.snapshot.path[];s];
+    lst:.qetl.snapshot.list[`];
+    .qunit.assertEquals[(lst`snapshot_id;lst`digest_ok);(a,b;10b);"both listed, the damaged one not ok"];
+    .qunit.assertEquals[(first first lst`datasets;count each lst`datasets);(`fx_markout;1 0);"and the damaged one names no datasets"]};
+
+/ #3262: a real was rendered at the console precision, so its digest depended on \P.
+.qt.qetl.snapshot.test_a_real_digest_does_not_depend_on_the_console_precision:{[t]
+    c:`a`b!(0.1e;1.1 2.2e);
+    p:system "P";
+    system "P 7"; d7:.qetl.snapshot.digest[`k;c];
+    system "P 15"; d15:.qetl.snapshot.digest[`k;c];
+    system "P ",string p;
+    .qunit.assertEquals[d7;d15;"one digest whatever \\P is"];
+    .qunit.assertEquals[.qetl.snapshot.render 0.1e;"-8:0.10000000149011612";"every digit of the real"]};

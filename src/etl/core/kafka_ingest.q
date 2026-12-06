@@ -488,6 +488,27 @@
     t:0!keyed;
     k xkey t where not .qetl.kafka.pair_key[t`topic;t`partition] in .qetl.kafka.pair_key[pairs`topic;pairs`partition]}
 
+/ Private: per row, whether it is a redelivery of the old generation of a partition that restarted: at or below the partition's old mark and not newer than the mark's record.
+/ .
+/ A batch can carry the old generation's redelivered tail AND the restarted
+/ records (#3262): restarted rightly names the partition, and its mark is
+/ forgotten so the new records are published - but the old tail would then be
+/ published again with them. Such a row is told apart by restarted's own time
+/ rule: it sits at or below the old mark and was written no later than the
+/ mark's record (both times known). Only the partitions in back are judged.
+/ @param marks the marks table BEFORE the restarted partitions were forgotten
+/ @param back the restarted partitions (a table of topic and partition)
+/ @param rows envelope rows
+/ @return a boolean per row, true for a redelivered row of a restarted partition
+/ @private
+.qetl.kafka.redelivered:{[marks;back;rows]
+    if[(0=count rows) or 0=count back; :(count rows)#0b];
+    bt:$[`broker_time in cols rows; rows`broker_time; (count rows)#0Np];
+    held:marks ([] topic:rows`topic; partition:rows`partition);
+    mbt:$[`broker_time in cols held; held`broker_time; (count rows)#0Np];
+    inback:.qetl.kafka.pair_key[rows`topic;rows`partition] in .qetl.kafka.pair_key[back`topic;back`partition];
+    inback and (rows[`offset]<=held`offset) and (not null bt) and (not null mbt) and bt<=mbt}
+
 / Private: forget the mark and the pending commit of a partition whose offsets have restarted (see restarted).
 / .
 / The pending commit goes too: it is a position in the OLD generation, and
@@ -512,8 +533,11 @@
 .qetl.kafka.publish_backlog:{[tr;st]
     b:st`backlog;
     if[0=count b; :st];
+    before:st`marks;
     st:.qetl.kafka.reset_restarted[st;b];
-    fresh:.qetl.kafka.admit[st`marks;b];
+    / the old generation's redelivered tail of a restarted partition is not new (#3262)
+    stale:.qetl.kafka.redelivered[before;.qetl.kafka.restarted[before;b];b];
+    fresh:.qetl.kafka.admit[st`marks;b where not stale];
     r:.qetl.kafka.try[{[tr;f] if[count f; tr[`publish][`kafka_message;f]]; count f};(tr;fresh)];
     if[not first r;
         .qetl.log.ch.err[`ipc;"publish failed - nothing will be committed";`rows`error!(count fresh;last r)];
@@ -533,7 +557,7 @@
 / @private
 .qetl.kafka.keep:{[keyed;mask] `topic`partition xkey (0!keyed) where mask}
 
-/ Private: forget what the consumer no longer holds.
+/ Private: drop the pending commits of the partitions the consumer no longer holds; their marks stay.
 / @private
 .qetl.kafka.revoke:{[tr;st]
     if[not `assigned in key tr; :st];
@@ -548,8 +572,9 @@
         .qetl.log.ch.warn[`source;"partitions revoked - their uncommitted offsets are dropped; the broker redelivers and the marks absorb it";enlist[`partitions]!enlist sum not mine];
         st[`pending]:.qetl.kafka.keep[st`pending;mine];
         st:.qetl.kafka.bump[st;`revoked;sum not mine]];
-    mk:0!st`marks;
-    st[`marks]:.qetl.kafka.keep[st`marks;.qetl.kafka.pair_key[mk`topic;mk`partition] in held];
+    / The marks are KEPT (#3262): a partition reassigned to this consumer is
+    / redelivered from its last commit, and only the mark tells those records
+    / apart from new ones. A new generation is still caught by restarted.
     st}
 
 / Private: commit one topic's pending offsets.

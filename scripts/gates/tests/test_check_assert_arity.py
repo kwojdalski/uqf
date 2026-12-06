@@ -58,3 +58,25 @@ def test_fully_applied_or_not_bracket_applied_calls_pass(src):
 
 def test_a_name_that_merely_ends_like_an_assertion_is_not_one():
     assert gate.file_problems("t.q", ".my.qunit.assertTrue[1b]") == []
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        ".qunit.assertEquals[1+1;3;]",
+        '.qunit.assertEquals[1+1;;"msg"]',
+        ".qunit.assertTrue[1b; ]",
+    ],
+)
+def test_an_elided_argument_is_missing_not_given(src):
+    found = gate.file_problems("t.q", src)
+    assert len(found) == 1 and "projection that never runs" in found[0], found
+
+
+def test_a_call_quoted_in_a_block_comment_or_after_the_end_is_not_judged():
+    src = (
+        '.qunit.assertTrue[1b;"ok"];\n'
+        "/\n.qunit.assertTrue[1b]\n\\\n"
+        "x:1\n\\\n.qunit.assertEquals[1;2]\n"
+    )
+    assert gate.file_problems("t.q", src) == []

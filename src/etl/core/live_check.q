@@ -48,8 +48,12 @@
     (`ssl_verify;`0`false`no`off);
     (`sslverifyservercert;`0`false`no);
     (`trustservercertificate;`yes`true`1);
-    / require encrypts but verifies no certificate: only verify-ca and verify-full do
-    (`sslmode;`disable`allow`prefer`require);
+    / require encrypts but verifies no certificate: only verify-ca and verify-full do;
+    / the past-tense spellings are other drivers' (#3262)
+    (`sslmode;`disable`disabled`allow`prefer`preferred`require`required);
+    (`ssl_mode;`disable`disabled`allow`prefer`preferred`require`required);
+    / SQL Server's Encrypt=no sends the session in the clear
+    (`encrypt;`0`false`no`off`optional);
     (`tlsverify;`0`false`no);
     (`verifyservercertificate;`0`false`no))
 
@@ -76,9 +80,12 @@
 .qetl.livecheck.bounds:{[window]
     if[-16h=type window;
         if[not window>0D; '"livecheck: the window is empty - a timespan back from now must be positive, not ",string window];
+        if[0Wn=window; '"livecheck: the window must be finite, not 0Wn"];
         n:.z.p; :(n-window;n)];
     if[not (12h=type window) and 2=count window;
         '"livecheck: window is a timespan or (start;end) timestamps, not type ",string type window];
+    / a null start compared below every end, and an infinite one read everything (#3262)
+    if[any (null window) or window in (-0Wp;0Wp); '"livecheck: the window's start and end must be finite timestamps"];
     if[not window[0]<window 1; '"livecheck: the window is empty - its start is not before its end"];
     window}
 
