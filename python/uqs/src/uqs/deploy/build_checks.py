@@ -59,6 +59,16 @@ def checked(
     carried = python_runtime.for_release(python_runtime_file, target.as_dict())
     front = frontend.select(frontend_dist)
     files = tracked_files(root, runner)
+    # a tracked file deleted but not committed (an allow-dirty build): refused
+    # here, before any wheel is fetched, not as a traceback when it is packed
+    gone = [f for f in files if not (root / f).exists() and not (root / f).is_symlink()]
+    if gone:
+        more = f" and {len(gone) - 5} more" if len(gone) > 5 else ""
+        raise ReleaseError(
+            "package",
+            f"tracked file(s) deleted from the working tree: {', '.join(gone[:5])}{more} - "
+            "commit the deletion or restore them",
+        )
     foreign_blocks.refuse(root, files, runtime, {m.bundle.name for m in members})
     return Checked(members, rev, dirty, target, carried, front, files)
 

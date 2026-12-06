@@ -23,7 +23,9 @@ Deploying is two commands, run separately:
   account's `$QHOME` and `$QCMD` on the server, or `q` on its PATH. `--q-cmd` is
   an executable name or an absolute path, so `rlwrap q` is refused.
 - TorQ at `--torq-home`, holding `torq.q` and `torq.sh`, and the starter pack at
-  `--torq-app-home`, holding `database.q` and `appconfig/process.csv`.
+  `--torq-app-home`, holding `database.q` and `appconfig/process.csv`. Without
+  them, `push` uses the deploying account's `$TORQHOME` and `$TORQAPPHOME` on
+  the server; with neither, preflight refuses, since a release ships no TorQ.
 - The tools in the minimum host contract below.
 - For live sources, their credentials and, for ODBC, a driver. See [credentials
   and ODBC](sidecar-bundles.md#credentials-and-odbc).
@@ -190,10 +192,12 @@ uqs deploy rollback prod-a
 This returns the server to the release the current one replaced, or to
 `--release RELEASE`. It stops the current release's processes, starts the
 earlier release's, and moves `current` once they verify. If they do not verify,
-it starts the current release again. Nothing is deleted. If you interrupt a
-rollback, read its log: when it says the current release was not restored,
-neither release may be running, and the lock is kept as for a push (see [When a
-push fails](#when-a-push-fails)).
+it starts the current release again. Nothing is deleted. Once `current` moves,
+the earlier release's report records the one rolled back from as the release it
+replaced, so `status` shows it as previous, `prune` keeps it, and a second
+rollback returns to it. If you interrupt a rollback, read its log: when it says
+the current release was not restored, neither release may be running, and the
+lock is kept as for a push (see [When a push fails](#when-a-push-fails)).
 
 ## Removing old releases
 
@@ -313,8 +317,9 @@ uqs target adopt lvc --ssh svc@lvc.example --dest /srv/uqf                # a dr
 
 A `uqs deploy build` artifact carries its own installer. Unpack the artifact
 into its own release directory and run the installer from inside it. It runs on
-`python3` 3.8 or later, creates `.venv` offline and writes nothing outside the
-release. Switching `current` and starting processes stay yours.
+`python3` 3.8 or later, creates `.venv` offline, always writes the `deploy.env`
+that `uqs --target` and `adopt` launch the release by, and writes nothing
+outside the release. Switching `current` and starting processes stay yours.
 
 ```bash
 python3 scripts/deploy/install_release.py --check              # verify only; writes nothing

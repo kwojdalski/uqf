@@ -398,3 +398,147 @@ def test_the_status_facts_script_stamps_each_release_by_its_report(tmp_path):
                                   lock=tmp_path / "deploy.lock", report=REPORT)  # fmt: skip
     out = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=True).stdout
     assert "pushed=r1 5000\n" in out and "pushed=r2 4000\n" in out
+
+
+# --- DEPLOY2-1 / DEPLOY2-6 / DEPLOY2-9 / DEPLOY2-14: refusals that say the right thing
+
+
+def test_a_bundled_python_refusal_names_the_key_a_target_spells(tmp_path):
+    from uqs.deploy import bundled
+    from uqs.deploy.config import DeployError
+    from uqs.deploy.target_keys import RENAMED
+
+    art = tmp_path / "uqf-x.tar.gz"
+    art.write_bytes(b"")
+    pkg = Artifact(art, "0" * 64, {"python": {}, "target": {}})
+    with pytest.raises(DeployError, match="needs python_component: ") as caught:
+        bundled._carried(pkg)
+    assert "python_runtime" not in str(caught.value)
+    assert RENAMED.get("python_runtime") == "python_component"
+
+
+def test_a_usage_refusal_from_a_current_release_is_not_called_too_old():
+    from uqs.deploy import control, tunnel
+    from uqs.paths import UqsError
+
+    said = "ERROR --runtime 'nosuch' is not a runtime - choose one of: uqf, crypto\n"
+
+    def runner(argv, **_kw):
+        return subprocess.CompletedProcess(argv, tunnel.USAGE_ERROR, "", said)
+
+    r = control.Remote("prod", "deploy@prod", "/srv/uqf")
+    with pytest.raises(UqsError, match="could not list its processes .*is not a runtime") as caught:
+        tunnel.remote_processes(r, "nosuch", None, runner)
+    assert "before #1882" not in str(caught.value)
+
+
+def test_a_tracked_file_deleted_from_the_tree_is_refused_before_any_wheel(tmp_path):
+    from uqs.deploy import build_checks
+    from uqs.deploy.artifact import ReleaseError
+
+    root = tmp_path / "repo"
+    (root / "src").mkdir(parents=True)
+    (root / "src" / "a.q").write_text("a:1\n")
+
+    def runner(argv, **_kw):
+        out = {"status": " D src/b.q\n", "rev-parse": "0" * 40 + "\n",
+               "ls-files": "src/a.q\0src/b.q\0"}  # fmt: skip
+        key = next((k for k in out if k in argv), None)
+        return subprocess.CompletedProcess(argv, 0, out.get(key or "", ""), "")
+
+    with pytest.raises(ReleaseError, match=r"deleted from the working tree: src/b.q - commit"):
+        build_checks.checked(root, "uqf", (), allow_dirty=True, python="3.14", runner=runner)
+
+
+def test_adopting_a_pushed_release_elsewhere_never_suggests_a_copy():
+    from uqs.deploy import adopt
+
+    s = adopt.Survey(dest="/srv/uqf", current=None, release_dir="/home/ops/uqf-rel", exists=True,
+                     is_uqf=True, pushed=True, env_file="/home/ops/uqf-rel/deploy.env",
+                     env_source="deploy.env")  # fmt: skip
+    said = " ".join(adopt.problems(s))
+    assert "would break if moved or copied" in said and "copy it" not in said
+
+
+# --- DEPLOY-16 / DEPLOY2-12 / RACES-14: the tunnel check record --------------------
+
+
+def _rec(at: str, release: str, ssh: str = "deploy@prod-ldn") -> dict:
+    return {"rdb1": {"at": at, "reported_process": "rdb1", "remote_port": 6011,
+                     "local_port": 16011, "release": release, "ssh": ssh}}  # fmt: skip
+
+
+def test_the_check_record_keeps_the_newest_check_not_the_last_to_finish(tmp_path, monkeypatch):
+    from uqs.deploy import tunnel_plan as tp
+
+    monkeypatch.setenv(tp.CHECKS_ENV, str(tmp_path / "tunnel_checks.json"))
+    tp.record_checks(tmp_path, "prod", _rec("2026-12-06T10:00:30+00:00", "r-new"))
+    tp.record_checks(tmp_path, "prod", _rec("2026-12-06T10:00:00+00:00", "r-old"))  # ends later
+    assert tp.read_checks(tmp_path)["prod"]["rdb1"]["release"] == "r-new"
+    tp.record_checks(tmp_path, "prod", _rec("2026-12-06T11:00:00+00:00", "r-next"))
+    assert tp.read_checks(tmp_path)["prod"]["rdb1"]["release"] == "r-next"
+
+
+def test_a_target_name_reused_for_another_server_inherits_no_verified_check():
+    from datetime import UTC, datetime
+
+    from uqs.deploy import tunnel_plan as tp
+
+    now = datetime.now(UTC)
+    declared = [tp.Declared("rdb1", "rdb", 6011)]
+    p = tp.plan("prod", "deploy@prod-nyc", 10, declared, offset=10000)
+    checks = _rec(now.isoformat(), "r1", ssh="deploy@prod-ldn")
+    doc = tp.annotate(p, checks, listening=lambda _: False, now=now)
+    assert (doc["mappings"][0]["state"], doc["mappings"][0]["last_success"]) == ("unverified", None)
+    same = tp.plan("prod", "deploy@prod-ldn", 10, declared, offset=10000)
+    doc = tp.annotate(same, checks, listening=lambda _: False, now=now)
+    assert doc["mappings"][0]["state"] == "verified"
+
+
+def test_inspection_mode_is_judged_by_the_server_not_only_the_name(tmp_path, monkeypatch):
+    from uqs.deploy import control, tunnel_plan
+
+    monkeypatch.delenv("UQS_DEPLOY_HISTORY", raising=False)
+    decl = tmp_path / "deploy_targets.toml"
+    decl.write_text(
+        '[targets.prod]\nssh = "deploy@srvhost"\ndest = "/srv/uqf"\ninspection = true\n'
+    )
+    monkeypatch.setenv("UQS_DEPLOY_TARGETS", str(decl))
+    other = control.Remote("srvhost-by-history", "deploy@srvhost", "/srv/uqf")
+    assert tunnel_plan.is_inspection(other, tmp_path) is True
+    elsewhere = control.Remote("lab", "deploy@labhost", "/srv/uqf")
+    assert tunnel_plan.is_inspection(elsewhere, tmp_path) is False
+
+
+# --- DEPLOY2-8 / DEPLOY2-13: rollback -----------------------------------------------
+
+
+def test_a_rollback_records_the_release_it_left_in_the_targets_report():
+    """It recorded nothing: status still named the target's own predecessor as
+    previous, prune could delete the release rolled back from, and a second
+    rollback went further back instead of returning to it."""
+    import json
+
+    from test_deploy_rollback import NEW, OLD, _roll, _server
+
+    remote = _server()
+    code, result = _roll(remote)
+    assert code == 0 and result["current"] == OLD
+    i = remote.index(f"/opt/uqf/releases/{OLD}/deploy-report.json.new <<'DEPLOYREPORT'")
+    assert i > remote.index(f"ln -sfn releases/{OLD}"), "only once current has moved"
+    script = remote.scripts[i][1]
+    body = json.loads(script.split("<<'DEPLOYREPORT'\n", 1)[1].split("\nDEPLOYREPORT", 1)[0])
+    assert body["previous_release"] == NEW and body["rolled_back_from"] == NEW
+    assert body["profile"] == "fx" and body["processes"] == [{"process": "rdb1"}]
+    assert "start_env" not in body
+
+
+def test_rollback_reads_what_a_start_ran_as_a_push_does():
+    from uqs.deploy import report as deploy_report
+    from uqs.deploy import rollback
+
+    for data in (
+        {"profile": "essential", "processes": [{"process": "rdb1"}], "extra_processes": ["p1"]},
+        {"profile": "essential", "processes": [], "extra_processes": []},
+    ):
+        assert rollback._started(data) == deploy_report.started(data)
