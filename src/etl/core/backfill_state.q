@@ -486,7 +486,7 @@
             if[.z.p>w 1; .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`timed_out;path;w);::];
                 .qetl.job.bounded.state.refuse[.qetl.job.bounded.state.lock_kind[path],": could not take the lock within ",string[wait],
                  $[stale; " - its holder is gone but it could not be broken (remove ",path,".break if left behind)";
-                     " - its holder is still running"],"; held by ",(.qetl.job.bounded.state.owner_desc[path])," at ",path]];
+                     " - its holder is still running: ",path],"; held by ",.qetl.job.bounded.state.owner_desc[path]]];
             w:.[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`waiting;path;w);w];
             system"sleep 0.01"]];
     .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`took;path;w);::];

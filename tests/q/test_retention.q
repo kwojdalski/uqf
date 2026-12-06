@@ -105,7 +105,7 @@
     r:@[{.qetl.retention.run[`rt_locked;.qt.qetl.retention.as_at;enlist[`apply]!enlist 1b]; `removed};::;{x}];
     `.qetl.io.hdb_lock_wait set saved;
     system"rm -rf ",held;
-    .qunit.assertTrue[r like "hdb root lock: could not take the lock at*";"refused while another writer holds the root"];
+    .qunit.assertTrue[r like "hdb root lock: could not take the lock within*";"refused while another writer holds the root"];
     .qunit.assertEquals[.qt.qetl.retention.held[root];2026.01.02 2026.01.03 2026.02.20;"and every partition is still on disk"];
     .qunit.assertEquals[count .qetl.retention.history[];0;"with nothing recorded as removed"]};
 
