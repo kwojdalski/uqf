@@ -1,0 +1,22 @@
+case	text	setting	outcome
+plain	source,transport,setting,secret_env\nmss,odbc,DRIVER=x;PWD={secret},MSS_PWD\n	DRIVER=x;PWD={secret}	accepted
+header only	source,transport,setting,secret_env\n		accepted
+a comma inside quotes	source,transport,setting,secret_env\nmss,odbc,"DRIVER=x;SERVER=db1,1433;PWD={secret}",MSS_PWD\n	DRIVER=x;SERVER=db1,1433;PWD={secret}	accepted
+crlf line ends	source,transport,setting,secret_env\r\nmss,odbc,DRIVER=x;PWD={secret},MSS_PWD\r\n	DRIVER=x;PWD={secret}	accepted
+doubled quotes inside quotes	source,transport,setting,secret_env\nmss,odbc,"DRIVER={ODBC Driver 18};APP=""uqf""",\n	DRIVER={ODBC Driver 18};APP="uqf"	accepted
+a quote inside an unquoted field	source,transport,setting,secret_env\nmss,odbc,a"b"c,\n	a"b"c	accepted
+spaces around fields	source,transport,setting,secret_env\n mss , odbc , DRIVER=x , \n	DRIVER=x	accepted
+a tab is text	source,transport,setting,secret_env\nmss,odbc,\tDRIVER=x,\n	\tDRIVER=x	accepted
+a quoted placeholder	source,transport,setting,secret_env\nmss,odbc,"DRIVER=x;PWD=""{secret}""",X\n		line 2 holds a secret inline - write {secret} and name its variable in secret_env
+ipc password with a trailing space	source,transport,setting,secret_env\nmss,ipc,host:5010:svc:hunter2 ,\n		line 2 holds a secret inline - write {secret} and name its variable in secret_env
+spaces around a quoted password	source,transport,setting,secret_env\nmss,odbc,"DRIVER=x;Pwd = hunter2",\n		line 2 holds a secret inline - write {secret} and name its variable in secret_env
+a key holding a secret name	source,transport,setting,secret_env\naz,odbc,DRIVER=x;client_secret=s3cr3t,\n		line 2 holds a secret inline - write {secret} and name its variable in secret_env
+a tab-only line	source,transport,setting,secret_env\n\t\nmss,odbc,DRIVER=x,\n		line 2 needs a source, a transport and a setting
+text after a closing quote	source,transport,setting,secret_env\nmss,odbc,"DRIVER=x;PWD={secret}"  ,MSS_PWD\n		line 2 has text after a quoted field's closing quote
+a letter after a closing quote	source,transport,setting,secret_env\nmss,odbc,"DRIVER=y"z,\n		line 2 has text after a quoted field's closing quote
+a blank line keeps line numbers	source,transport,setting,secret_env\n\nmss,bogus,x,\n		line 3's transport bogus is not one of
+a duplicated source	source,transport,setting,secret_env\na,odbc,x,\na,odbc,y,\n		a has more than one row - lines 2, 3
+an extra column	source,transport,setting,secret_env,password\n		password is not a column. A secret goes in an environment variable named by secret_env
+a missing column	source,transport,setting\n		its header lacks secret_env
+columns out of order	transport,source,setting,secret_env\n		its columns must be in the order source, transport, setting, secret_env
+an empty file	\n		empty - it needs a header, source, transport, setting, secret_env

@@ -1,0 +1,15 @@
+version	revision	fixture	tagged	allowed
+v1		0	v1	1
+v1	2	0	v1@r2	1
+v1	2	1	v1@r2~fixture	1
+v1		1	v1~fixture	1
+v1.2@rc+3		0	v1.2@rc+3	1
+v1.2@rc+3	4	0	v1.2@rc+3@r4	1
+v1@r	2	0	v1@r@r2	1
+v1@r12x		0	v1@r12x	1
+2026-09:build_7	1	1	2026-09:build_7@r1~fixture	1
+v1@r3		0		0
+v1@r0	2	0		0
+v1@r2@r3		0		0
+v1~fixture		0		0
+v1 2		0		0

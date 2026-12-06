@@ -154,22 +154,45 @@
     {ssr[x;.qetl.source.ssr_literal[y];"<redacted>"]}/[text;hide]}
 
 / Does a setting carry a secret inline? A key=value pair (an ODBC string)
-/ whose key is one of secret_keys and whose value is not {secret}, or an IPC
-/ host:port:user:password whose password is not.
+/ whose key holds a secret name (is_secret_key, the rule redaction masks by:
+/ client_secret and PRIV_KEY_FILE_PWD too, #3244) and whose value is not
+/ {secret}, or an IPC host:port:user:password whose password is not.
 / @param tr the row's transport
 / @param setting the row's setting
 / @return 1b when the setting holds a secret it should be referencing
 / @eg .qetl.source.inline_secret[`odbc;"DRIVER=x;PWD=hunter2"]  ->  1b
 / @eg .qetl.source.inline_secret[`odbc;"DRIVER=x;PWD={secret}"]  ->  0b
 / @eg .qetl.source.inline_secret[`ipc;"db1:5010:svc:hunter2"]  ->  1b
+/ @eg .qetl.source.inline_secret[`odbc;"DRIVER=x;client_secret=hunter2"]  ->  1b
 .qetl.source.inline_secret:{[tr;setting]
     pairs:{x where "="in/:x} ";" vs setting;
     ks:{lower trim (x?"=")#x} each pairs;
     vals:{trim (1+x?"=")_x} each pairs;
-    kv:any ({any .qetl.source.secret_keys~\:x} each ks) and not vals~\:.qetl.source.secret_placeholder;
+    kv:any (.qetl.source.is_secret_key each ks) and not vals~\:.qetl.source.secret_placeholder;
     parts:":" vs setting;
     ipc:(`ipc~tr) and (4<=count parts) and not .qetl.source.secret_placeholder~last parts;
     kv or ipc}
+
+/ Private: does a settings line hold text after a quoted field's closing
+/ quote, or a quote it never closes? The two interpreters read such a field
+/ differently - KDB-X keeps the quote and what follows in the value, PeachQ
+/ drops the quote - and uqs refuses it (#3305), so it is refused here too.
+/ A quote inside an unquoted field is data, as it is to both.
+/ @param line one line of the file
+/ @return 1b when the line is malformed so
+/ @private
+.qetl.source.after_quote:{[line]
+    / 0 a field's start, 1 an unquoted field, 2 inside quotes, 3 just after a quote in them
+    st:0; i:0;
+    while[i<count line;
+        ch:line i;
+        st:$[st=0; $[ch="\""; 2; ch=","; 0; 1];
+             st=1; $[ch=","; 0; 1];
+             st=2; $[ch="\""; 3; 2];
+             $[ch="\""; 2; ch=","; 0; -1]];
+        if[st<0; :1b];
+        i+:1];
+    st=2}
 
 / Read a settings file into the shape of `settings`, or refuse naming the
 / file, the line and what is wrong with it. Reads only: nothing is loaded.
@@ -177,7 +200,7 @@
 / @return a table keyed on source, one row per line of the file
 / @throws error on a missing header column, an extra one, a row missing its
 /   source, transport or setting, an unknown transport, a duplicated source,
-/   or a secret written inline
+/   a secret written inline, or text after a quoted field's closing quote
 .qetl.source.read_settings:{[path]
     p:hsym $[10h=type path; `$path; path];
     src_file:1_string p;
@@ -195,12 +218,14 @@
     if[count extra:hdr except .qetl.source.settings_cols;
         'who,": ",(", " sv string extra)," is not a column. A secret goes in an environment variable named by secret_env"];
     if[not hdr~.qetl.source.settings_cols; 'who,": its columns must be in the order ",", " sv string .qetl.source.settings_cols];
+    line_no:1+1_keep;
+    if[count bad:where .qetl.source.after_quote each 1_lines;
+        'who,": line ",(string line_no first bad)," has text after a quoted field's closing quote"];
     / Every field as text, then trimmed, so " ipc" is ipc - as uqs reads it.
     t:$[1=count lines; flip .qetl.source.settings_cols!(`symbol$();`symbol$();();`symbol$());
         [cells:("****";",") 0: 1 _ lines;
          flip .qetl.source.settings_cols!(`$trim each cells 0;`$trim each cells 1;trim each cells 2;`$trim each cells 3)]];
     t:update origin:(count t)#enlist src_file from t;
-    line_no:1+1_keep;
     if[count bad:where (null t`source) or (null t`transport) or 0=count each t`setting;
         'who,": line ",(string line_no first bad)," needs a source, a transport and a setting"];
     if[count bad:where not (t`transport) in .qetl.source.transports[];

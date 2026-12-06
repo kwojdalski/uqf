@@ -302,6 +302,11 @@ if[op~`reorder; reorder_to:`$"," vs arg];
 if[op~`rename;
     p:pair[arg;"rename"]; target_col:p 0; new_value:`$p 1;
     if[not validcolname new_value; refuse string[new_value]," is not a valid column name"];
+    / lower_snake_case, as a scaffold and an attachment require (uqs.model.qnames
+    / column_name_reason, tests/lib/column_name_cases.tsv): validcolname takes Px,
+    / and a renamed column would then be one no other path accepts (#3305)
+    if[not (first[string new_value] in .Q.a) and all string[new_value] in .Q.a,.Q.n,"_";
+        refuse string[new_value]," is not lower_snake_case: a column starts with a letter and holds only lower-case letters, digits and underscores"];
     / a partition name is the column q adds to every partitioned table: a stored
     / column of that name is shadowed by it (TWINS-8; uqs.model.qnames' rule)
     if[new_value in `date`month`year`int;
