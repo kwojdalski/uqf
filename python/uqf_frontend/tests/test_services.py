@@ -206,6 +206,39 @@ def test_a_history_uqs_cannot_read_is_reported_not_a_500(declared, tmp_path, his
     assert "deploy_history.json" in body["invalid"]
 
 
+@pytest.mark.parametrize(
+    ("entry", "said"),
+    [
+        ({"release": "r42"}, "no 'at'"),
+        (
+            {"release": "r42", "at": "2026-11-01T09:00:00"},
+            "prod-a's last deployment, at: '2026-11-01T09:00:00' needs an explicit timezone",
+        ),
+    ],
+)
+def test_one_malformed_history_entry_is_reported_not_a_500(declared, tmp_path, entry, said):
+    """A deployment with no `at`, or a naive one, took /services, /workspaces
+    and /me/capabilities down with a 500 (FRONTPY-13): uqs read it, and the
+    response model refused it. Reported in `invalid`, naming the history."""
+    declared.write_text(DECLARATION)
+    (tmp_path / "deploy_history.json").write_text(
+        json.dumps(
+            {
+                "deployments": [
+                    {"ssh": "deploy@prod-a", "dest": "/srv/uqf", "status": "deployed", **entry}
+                ]
+            }
+        )
+    )
+    client = _client()
+    for route in ("/services", "/workspaces", "/me/capabilities"):
+        resp = client.get(route)
+        assert resp.status_code == 200, (route, resp.text)
+    body = client.get("/services").json()
+    assert "deploy history could not be read" in body["invalid"]
+    assert said in body["invalid"]
+
+
 def test_any_registry_read_failure_is_reported_not_a_500(declared, monkeypatch):
     """The backstop: one malformed file cannot blank the Services view, whatever
     uqs raises reading it."""

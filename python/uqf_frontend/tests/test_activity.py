@@ -407,7 +407,7 @@ def test_a_typed_config_value_is_never_stored(tmp_path, monkeypatch):
         get_process_config=lambda p, n, base_port=6050: {"procname": n},
     )
     c = _client(_settings(tmp_path))
-    c.put("/control/processes/rdb1/config", json={"field": "extras", "value": "hunter2-secret"})
+    c.put("/control/processes/rdb1/config", json={"field": "port", "value": "hunter2-secret"})
     dump = _dump(tmp_path / "activity.sqlite3")
     assert "process.config" in dump
     assert "hunter2-secret" not in dump

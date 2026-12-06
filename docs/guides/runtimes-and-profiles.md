@@ -236,7 +236,10 @@ uqs config set fxfeed1 startwithall=0
 ```
 
 The fields are `process.csv`'s columns: `host`, `port`, `proctype`, `procname`,
-`U`, `localtime`, `g`, `T`, `w`, `load`, `startwithall`, `extras`, `qcmd`.
+`U`, `localtime`, `g`, `T`, `w`, `load`, `startwithall`, `extras`, `qcmd`. The
+frontend's write API sets only `port`, `startwithall`, `localtime`, `g`, `T` and
+`w`. The others choose what, how or where a process runs, so only
+`uqs config set` on the host sets them.
 
 A value with a comma, a double quote or a newline is refused. To pass a list,
 separate it with spaces. A column TorQ lacks, such as `taskset_no` for CPU

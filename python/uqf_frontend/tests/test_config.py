@@ -67,6 +67,47 @@ def test_a_malformed_numeric_setting_fails_loudly(monkeypatch):
         Settings.from_env()
 
 
+@pytest.mark.parametrize(
+    ("var", "raw", "said"),
+    [
+        ("UQF_FRONTEND_ACTIVITY_RETENTION_DAYS", "5000", "must be 1 to 3,650, got 5000"),
+        ("UQF_FRONTEND_ACTIVITY_MAX_KEPT", "0", "must be 1 to 10,000,000, got 0"),
+        (
+            "UQF_FRONTEND_ACTIVITY_INTERACTIONS_MAX_KEPT",
+            "20000000",
+            "must be 1 to 10,000,000, got 20000000",
+        ),
+        ("UQF_FRONTEND_ACTIVITY_DEBUG_RETENTION_DAYS", "-1", "must be 1 to 3,650, got -1"),
+        ("UQF_FRONTEND_MAX_ROWS", "0", "must be at least 1, got 0"),
+    ],
+)
+def test_a_bound_the_server_could_not_serve_refuses_to_start_naming_it(monkeypatch, var, raw, said):
+    """An activity bound past what the Settings view's form allows started the
+    server and then failed every GET /settings with a 500; max_rows=0 failed
+    building a route, naming no variable (FRONTPY-1). Refused at startup,
+    by name."""
+    monkeypatch.setenv(var, raw)
+    with pytest.raises(ValueError, match=f"{var} {said}"):
+        Settings.from_env()
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        {"inspection_mode": True, "inspection_user": "ro"},
+        {"user": "svc"},
+    ],
+)
+def test_a_login_without_a_password_still_reaches_uqs(kw):
+    """A login with no password is the one the gateway connection uses; uqs
+    used to get none, and so logged /compare and the tunnel check in as its
+    own admin/admin (FRONTPY-17)."""
+    settings = Settings(**kw)
+    user = kw.get("inspection_user") or kw["user"]
+    assert settings.uqs_login == {"user": user, "passwd": ""}
+    assert Settings().uqs_login == {}
+
+
 def test_empty_env_value_falls_back_to_the_default(monkeypatch):
     monkeypatch.setenv("UQF_FRONTEND_TIMEOUT_SECONDS", "")
     assert Settings.from_env().timeout == Settings().timeout

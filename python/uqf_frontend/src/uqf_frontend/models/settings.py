@@ -6,6 +6,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from uqf_frontend.config import MAX_ACTIVITY_MAX_KEPT, MAX_ACTIVITY_RETENTION_DAYS
 from uqf_frontend.models.activity import SessionLevel
 
 # The admin Settings view's forms are rendered in the browser by
@@ -91,16 +92,22 @@ class RuntimeSettingsBody(BaseModel):
         description="What a browser tab records unless its operator picks another; "
         "the server audits every change whatever this says",
     )
-    activity_retention_days: int = Field(title="Actions: days kept", ge=1, le=3650)
-    activity_max_kept: int = Field(title="Actions: most rows kept", ge=1, le=10_000_000)
+    activity_retention_days: int = Field(
+        title="Actions: days kept", ge=1, le=MAX_ACTIVITY_RETENTION_DAYS
+    )
+    activity_max_kept: int = Field(title="Actions: most rows kept", ge=1, le=MAX_ACTIVITY_MAX_KEPT)
     activity_interactions_retention_days: int = Field(
-        title="Interactions: days kept", ge=1, le=3650
+        title="Interactions: days kept", ge=1, le=MAX_ACTIVITY_RETENTION_DAYS
     )
     activity_interactions_max_kept: int = Field(
-        title="Interactions: most rows kept", ge=1, le=10_000_000
+        title="Interactions: most rows kept", ge=1, le=MAX_ACTIVITY_MAX_KEPT
     )
-    activity_debug_retention_days: int = Field(title="Debug: days kept", ge=1, le=3650)
-    activity_debug_max_kept: int = Field(title="Debug: most rows kept", ge=1, le=10_000_000)
+    activity_debug_retention_days: int = Field(
+        title="Debug: days kept", ge=1, le=MAX_ACTIVITY_RETENTION_DAYS
+    )
+    activity_debug_max_kept: int = Field(
+        title="Debug: most rows kept", ge=1, le=MAX_ACTIVITY_MAX_KEPT
+    )
     config_history_retention_days: int = Field(
         title="Config push history: days kept", ge=1, le=3650
     )

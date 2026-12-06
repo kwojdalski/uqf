@@ -36,7 +36,7 @@ SCHEMA = [
     for table, columns in {
         "fx_markout": "time:p source_time:p sym:s venue:s horizon:n kind:s pips:f",
         "crypto_markout": "time:p source_time:p sym:s venue:s horizon:n kind:s markout_bps:f",
-        "market_data": "time:p sym:s source:s bid_prices:F ask_prices:F",
+        "market_data": "time:p sym:s source:s bid_prices:F ask_prices:F bid:f ask:f",
         "executions": "time:p sym:s venue:s side:j price:f",
         "trades": "time:p sym:s side:j trade_price:f",
     }.items()
@@ -263,9 +263,22 @@ def test_a_table_of_exactly_the_row_cap_is_not_called_cut():
 
 
 def test_a_policy_cap_below_the_row_cap_is_still_called_cut():
+    """And called cut by the policy, at its row count: it was reported cut
+    "at the row cap (5,000 rows)" - max_rows, which it never reached
+    (FRONTPY-18)."""
     gw = TableGateway({"fx_markout": markout_fixture()})
     gw.policy_maxrows = 4
-    assert client(gw).post("/charts/markout_curve", json={}).json()["truncated"] is True
+    body = client(gw).post("/charts/markout_curve", json={}).json()
+    assert body["truncated"] is True
+    assert body["notes"] == ["fx_markout read cut at the query policy's row limit (4 rows)"]
+
+
+def test_a_read_past_the_row_cap_names_the_row_cap():
+    frame = markout_fixture()
+    gw = TableGateway({"fx_markout": frame})
+    body = client(gw, max_rows=frame.height - 1).post("/charts/markout_curve", json={}).json()
+    assert body["truncated"] is True
+    assert body["notes"][0] == f"fx_markout read cut at the row cap ({frame.height - 1:,} rows)"
 
 
 # --------------------------------------------------------- backfill coverage
@@ -375,6 +388,15 @@ def book_fixture(count: int) -> pl.DataFrame:
             "bid_prices": pl.Series(bids, dtype=pl.List(pl.Float64)),
             "ask_prices": pl.Series(asks, dtype=pl.List(pl.Float64)),
         }
+    ).pipe(with_flat)
+
+
+def with_flat(book: pl.DataFrame) -> pl.DataFrame:
+    """`bid` and `ask` as q writes them for a well-formed book: each ladder's
+    level 0, null for an empty side (.qetl.plant.with_flat)."""
+    return book.with_columns(
+        pl.col("bid_prices").list.first().alias("bid"),
+        pl.col("ask_prices").list.first().alias("ask"),
     )
 
 
@@ -429,6 +451,27 @@ def test_a_long_book_is_reduced_to_the_point_limit_and_says_so():
     assert None in mid["y"]  # and so is the gap
 
 
+def test_a_level_q_refuses_to_price_is_a_gap_not_a_mid():
+    """A ladder keeps a level .qf.mkt.level_ok refuses - a zero size, a zero
+    price - and q writes the flat bid null for it. The chart read the ladder
+    and drew a mid of (0 + ask) / 2 that nobody quoted (FRONTPY-16); it reads
+    the flat top q priced."""
+    book = (
+        book_fixture(4)
+        .head(3)
+        .with_columns(
+            pl.Series("bid_prices", [[1.10], [0.0], [1.10]], dtype=pl.List(pl.Float64)),
+            pl.Series("bid", [1.10, None, None], dtype=pl.Float64),  # row 3: size 0
+            pl.Series("ask", [1.12, 1.12, 1.12], dtype=pl.Float64),
+        )
+    )
+    gw = TableGateway({"market_data": book})
+    body = client(gw).post("/charts/mid_spread_fills", json={"sym": "EURUSD"}).json()
+    traces = {t["name"]: t for t in body["figure"]["data"]}
+    assert traces["mid · UQFDEPTH"]["y"] == [pytest.approx(1.11), None, None]
+    assert traces["spread · UQFDEPTH"]["y"] == [pytest.approx(0.02), None, None]
+
+
 def two_venue_book(count: int) -> pl.DataFrame:
     """Two venues' books for one sym, interleaved in time as market_data
     holds them: one row replaces the book for (sym, source) (#2077)."""
@@ -445,7 +488,7 @@ def two_venue_book(count: int) -> pl.DataFrame:
                 [[100.2] if s == "binance" else [110.4] for s in src], dtype=pl.List(pl.Float64)
             ),
         }
-    )
+    ).pipe(with_flat)
 
 
 def test_each_source_is_its_own_mid_and_spread_never_one_line_through_both():
