@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 
 from uqs.model import plant_metadata
+from uqs.model.declaration_files import declaration_paths
 from uqs.model.declarations import (
     declaration_calls,
     declared_outputs,
@@ -36,7 +37,7 @@ def workers_filling(repo_root: Path, dataset: str, partition: str | None = None)
     inside a declaration.
     """
     found = []
-    for path in sorted((repo_root / WORKER_DIR).glob("*.q")):
+    for path in declaration_paths(repo_root / WORKER_DIR):
         for fn, name, fields in declaration_calls(path.read_text()):
             if fn != "qetl.job.bounded.define":
                 continue
@@ -138,7 +139,7 @@ def require_loaded_before_workers(repo_root: Path, twin_of: str, transform: str)
     # A passthrough registers through its own call (#3204).
     define = re.compile(rf"\.qetl\.transform\.(?:define|passthrough)\[`{re.escape(transform)}\s*;")
     for directory in BEFORE_WORKERS:
-        for path in sorted((repo_root / directory).glob("*.q")):
+        for path in declaration_paths(repo_root / directory):
             if define.search(strip_q_comments(path.read_text())):
                 return
     raise UqsError(

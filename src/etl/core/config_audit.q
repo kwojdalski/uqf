@@ -29,9 +29,11 @@
 \d .
 
 / owner -> the fully-qualified globals watched on its behalf. Keyed by
-/ OWNER, not flat, because src/etl/init.q loads every job into every
-/ streaming process: a flat registry would make each process poll - and
-/ report on - the config of fourteen jobs it is not running.
+/ OWNER, not flat, because one process can hold jobs it does not run: a
+/ process loads its own jobs' closure from src/etl/generated/load_plan.q
+/ (#902) - peer jobs whose helpers they call among them - and a plain-q test
+/ or tool loads the whole tree. A flat registry would make each process poll -
+/ and report on - the config of jobs it is not running.
 .qetl.cfg.audit.watched:(`symbol$())!()
 
 / fully-qualified name -> its last observed VALUE. The whole memory of this

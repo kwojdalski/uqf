@@ -39,14 +39,16 @@ def direct(names: frozenset[str] = frozenset({"h"})) -> re.Pattern[str]:
     """A handle under one of `names` applied directly: `h(`, `h@`, `h[`, `h"`,
     `h . args`, `.[h;` or `@[h;`, sent async with `neg h`, juxtaposed with
     its argument (`h q`, `h each qs`, `h peach qs`), with an adverb (`h'`,
-    `h/:`, `h\\:`) or as `value(h;q)` - as a word, so not
-    `.qetl.source.ipc[h;`. Bracket application was missed (#2522), the rest
-    with any name but `h` (UQSREST-5), and juxtaposition, adverbs and `value`
-    (#3254). A name followed by an infix keyword (`h from t`) is not a call."""
+    `h/:`, `h\\:`), as `value(h;q)` or negated for an async send, `(-h)` -
+    as a word, so not `.qetl.source.ipc[h;`. Bracket application was missed
+    (#2522), the rest with any name but `h` (UQSREST-5), juxtaposition, adverbs
+    and `value` (#3254), and `(-h)` (UQSMISC3-6). A name followed by an infix
+    keyword (`h from t`) is not a call."""
     h = "(?:" + "|".join(map(re.escape, sorted(names))) + ")"
-    word = rf"(?<![\w.`]){h}"
+    word = rf"(?<![\w.`]){h}(?![\w.])"
     return re.compile(
-        rf"{word}\s*[(@\"\[]|{word}\s+\.\s|{word}\s+(?:each|peach)\b"
+        rf"\(\s*-\s*{h}\s*\)"
+        rf"|{word}\s*[(@\"\[]|{word}\s+\.\s|{word}\s+(?:each|peach)\b"
         rf"|{word}\s+(?!(?:{_INFIX})\b)[A-Za-z_.`(\"]|{word}(?:'|/:|\\:)"
         rf"|(?<![\w.])neg\s*\[?\s*{h}\b|(?<![\w])[.@]\[\s*{h}\s*;"
         rf"|(?<![\w.])value\s*\(\s*{h}\s*;"
@@ -56,9 +58,14 @@ def direct(names: frozenset[str] = frozenset({"h"})) -> re.Pattern[str]:
 #: A handle called `h`, applied directly - the name every source's `query` uses.
 DIRECT = direct()
 
-#: A name a handle is held by: one assigned from `hopen`, or a source query's
-#: first parameter.
-_HANDLE_NAMES = re.compile(r"(?<![\w.])(\w+)\s*:\s*hopen\b|\bquery\s*:\s*\{\s*\[\s*(\w+)")
+#: A name a handle is held by: one assigned from an expression that calls
+#: `hopen` - `h:hopen p`, `h:@[hopen;p;0Ni]`, `h:(hopen p)`, a namespaced
+#: `.feed.h:hopen p` (UQSMISC3-6: only the bare `h:hopen` was read) - or a
+#: source query's first parameter.
+_HANDLE_NAMES = re.compile(
+    r"(?<![\w.])(\.?[A-Za-z_][\w.]*)\s*:(?!:)[^;\n:{}]*?(?<![\w.])hopen\b"
+    r"|\bquery\s*:\s*\{\s*\[\s*(\w+)"
+)
 
 #: The marker that keeps one line direct, on purpose.
 EXEMPT = "/ untraced:"

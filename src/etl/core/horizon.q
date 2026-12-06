@@ -406,11 +406,16 @@
 / it may find the reference that prices it evicted, so it is given up on with its reason rather than published as
 / unavailable, as the declarations' docstrings promise; the bounded twin re-derives it from the HDB. Its arrival is the
 / plant's receipt stamp `time` (the log clock), so live and a replay judge it alike; a row without one - a hand call -
-/ is not judged.
+/ is not judged. A redelivery of an event still pending is not refused: the pending one holds its reference, and the
+/ last delivery wins (#3337).
 / @private
 .qetl.job.stream.horizons.refuse_late:{[name;d;ns;x;arrived]
     late:(not null arrived) & (arrived-x d`event_time)>d`lateness;
     if[not any late; :x];
+    if[`identity in key d;
+        held:get ` sv ns,`pending;
+        late&:not .qetl.job.stream.horizons.ids_of[d;x] in .qetl.job.stream.horizons.ids_of[d;held .qetl.job.stream.horizons.candidates[d;held;x]];
+        if[not any late; :x]];
     gone:x where late;
     .qetl.job.stream.horizons.record_expired[ns;update expired_at:(get ` sv ns,`now)[], reason:`later_than_lateness from gone];
     .qetl.log.ch.warn[`transform;"event dropped - it arrived later than the job's lateness, so its reference may be evicted";(enlist[`transform]!enlist name),`rows`lateness!(count gone;d`lateness)];

@@ -28,7 +28,12 @@
 / SOURCE: pull in uqf's own src/init.q and the ETL tree, which is where the
 / job declarations live - only this process's, the job `-job` names or the
 / ones its procname runs (#902), so a job it does not run cannot stop it.
-.qtorq.load_uqf $[`job in key o:.Q.opt .z.x; `$first o`job; .proc.procname];
+/ A load that fails exits 1 (#3324): TorQ's loadf0 only logs a script's error
+/ and carries on without -stop, which uqs never passes, so the process sat up
+/ running no job and nothing that started it saw a failure. load_uqf has put
+/ the working directory back before it throws.
+@[.qtorq.load_uqf;$[`job in key o:.Q.opt .z.x; `$first o`job; .proc.procname];
+    {[e] -2 string[.z.p]," | torq_stream: ",e," - exiting 1"; exit 1}];
 
 \d .
 
@@ -45,14 +50,27 @@
     if[count raw;
         job:`$raw;
         if[not job in .qetl.job.stream.defined[];
-            '"torq_stream: -job names ",raw,", which is not a registered streaming job - registered: ",", " sv string .qetl.job.stream.defined[]];
+            '"torq_stream: -job names ",raw,", which is not a streaming job",.qproc.stream.not_streaming[job]];
         .qetl.log.ch.info[`config;"job chosen by -job";enlist[`job]!enlist job];
         :job];
     if[()~key `.proc;
         '"torq_stream: not running under TorQ and no -job given - one of the two has to say which job this is"];
+    if[not .proc.procname in key .qetl.job.stream.procnames;
+        '"torq_stream: no streaming job runs as ",string[.proc.procname],.qproc.stream.not_streaming .proc.procname];
     job:.qetl.job.stream.for_procname .proc.procname;
     .qetl.log.ch.info[`config;"job chosen by procname";`procname`job!(.proc.procname;job)];
     job}
+
+/ Why `name` runs no streaming job here, as the tail of a refusal. This
+/ process loaded only what it names (#902), so the registry holds at most its
+/ own jobs: the streaming jobs it could have named come from the load plan,
+/ and a bounded worker is pointed at the script that runs one (#3324).
+/ @param name the -job given, or this process's procname
+/ @return the text, starting " - "
+.qproc.stream.not_streaming:{[name]
+    $[name in .qetl.job.bounded.defined[];
+        " - it is a bounded worker; scripts/processes/torq_backfill.q runs it, with -worker";
+        " - the streaming jobs are: ",", " sv string .qetl.load.streaming_jobs[]]}
 
 / The TorQ transport for .qetl.job.stream.start: the tickerplant through
 / .qtorq, TorQ's own timers, and the plant's table check.

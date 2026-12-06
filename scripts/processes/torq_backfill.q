@@ -303,18 +303,26 @@
 / repo-root-relative and torq.sh does not launch us from the repo root, so cd
 / there and back. system"cd" is q's builtin chdir, not a subshell, so it
 / sticks across the two calls.
+/ A load that fails - an unknown -worker, a stale plan, a declaration in the
+/ closure that throws - puts the directory back and exits 1 (#3324). It ran
+/ outside the trap around the run below, and TorQ's loadf0 only logs a
+/ script's error without -stop (which uqs never passes), so the process sat
+/ idle with no exit code for `uqs job backfill` or a scheduler to read.
 {[uqfroot]
   t0:.z.p;
   cwd:first system"pwd";
-  if[0=count uqfroot; '"torq_backfill: UQF_ROOT is unset - cannot find the uqf tree to load"];
-  -1 string[.z.p]," | torq_backfill: loading uqf tree from ",uqfroot;
-  system"cd ",uqfroot;
-  system"l src/init.q";
-  / Only -worker's declarations and what they reach (#902): a worker never
-  / loads, let alone backfills, another.
-  if[`worker in key o:.Q.opt .z.x; .qetl.load.only:`$o`worker];
-  system"l src/etl/init.q";
+  r:@[{[uqfroot]
+      if[0=count uqfroot; '"torq_backfill: UQF_ROOT is unset - cannot find the uqf tree to load"];
+      -1 string[.z.p]," | torq_backfill: loading uqf tree from ",uqfroot;
+      system"cd ",uqfroot;
+      system"l src/init.q";
+      / Only -worker's declarations and what they reach (#902): a worker never
+      / loads, let alone backfills, another.
+      if[`worker in key o:.Q.opt .z.x; .qetl.load.only:`$o`worker];
+      system"l src/etl/init.q";
+      ""};uqfroot;{[e] $[count e; e; "torq_backfill: the uqf tree did not load"]}];
   system"cd ",cwd;
+  if[count r; -2 string[.z.p]," | torq_backfill: could not load the uqf tree: ",r," - exiting 1"; exit 1];
   -1 string[.z.p]," | torq_backfill: uqf tree loaded in ",string[`long$(.z.p-t0)%1000000],"ms";
  }[getenv[`UQF_ROOT]];
 

@@ -372,3 +372,12 @@ def test_the_advised_exec_bars_refill_is_accepted_by_init(monkeypatch, status):
     )
     assert "must be multiples of it" not in result.stdout + result.stderr, result.stdout
     assert "INIT_OK" in result.stdout, result.stdout + result.stderr
+
+
+def test_the_child_loads_the_job_and_its_twins_only():
+    """.qetl.uptime.twins's rule, read from the declarations, so the child
+    loads what it asks about rather than the whole tree (#3324)."""
+    names = uptime.selection(paths_for_root(UQF_ROOT), "fx_markout")
+    assert names[0] == "fx_markout"
+    assert "hdb_fx_markouts_backfill" in names
+    assert "market_data" not in names

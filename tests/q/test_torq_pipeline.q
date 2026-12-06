@@ -595,3 +595,14 @@
         "which log wrote it cannot be told, so it is not named"];
     r:.qtorq.name_columns[(old;old);0;msg];
     .qunit.assertEquals[first (r 1)`bid;1.2;"the same schema recorded by two logs is no ambiguity"]};
+
+/ #3324: the process loads only what -job names, so the registry it listed for a wrong -job was empty or held only
+/ itself; a bounded worker named by -job loaded and was then told "registered: " and nothing.
+.qt.qtorq.pipeline.test_a_name_that_is_no_streaming_job_is_told_where_to_look:{[t]
+    .qt.qtorq.pipeline.load_stream_transport[];
+    .qunit.assertEquals[.qproc.stream.not_streaming `demo_deals_backfill;
+        " - it is a bounded worker; scripts/processes/torq_backfill.q runs it, with -worker";
+        "a worker is pointed at the script that runs one"];
+    r:.qproc.stream.not_streaming `zz_no_such_job;
+    .qunit.assertTrue[r like " - the streaming jobs are: *";"anything else is told the streaming jobs"];
+    .qunit.assertTrue[0<count r ss "superbook";"listed from the plan, loaded or not"]}

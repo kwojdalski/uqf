@@ -246,6 +246,44 @@
     .qunit.assertEquals[(.qetl.job.stream.delivery.marker`sdt_feed)`to;.qt.qetl.job.stream.delivery.d[3];
         "the earlier page's marker is still there"]};
 
+/ --- a page `drop withholds whole (#3337) -----------------------------------
+
+/ A check that throws while `holding` is set, as one whose limits file is not loaded.
+.qt.qetl.job.stream.delivery.throwing_check:{[x]
+    if[.qt.qetl.job.stream.delivery.holding; '"limits file not loaded"];
+    ([] check:`symbol$(); status:`symbol$(); detail:())}
+
+/ The feed under `drop, with the check `chk`.
+.qt.qetl.job.stream.delivery.declare_drop:{[chk]
+    .qetl.job.stream.define[`sdt_feed;`procname`subscribe_to`outputs`period`poll`check`on_fail!(
+        `sdt_feed1;`symbol$();enlist `sdt_out;0D00:00:01;
+        `fetch`normalize`next_cursor!(.qt.qetl.job.stream.delivery.after;{[page] select ts, id, v from page};{[page] last page`ts});
+        chk;`drop)];
+    .qetl.job.stream.wire[`sdt_feed;.qt.qetl.job.stream.delivery.record];
+    `sdt_feed}
+
+/ A check that throws withholds the page whole under `drop too: saving the cursor
+/ past it would lose rows nobody chose to drop.
+.qt.qetl.job.stream.delivery.test_a_page_drop_withholds_whole_keeps_its_cursor:{[t]
+    `.qt.qetl.job.stream.delivery.holding set 1b;
+    .qt.qetl.job.stream.delivery.declare_drop .qt.qetl.job.stream.delivery.throwing_check;
+    .qunit.assertThrows[{.qetl.job.stream.tick `sdt_feed};::;"tick: sdt_feed's page was held by its publish check*";
+        "a page withheld whole is a failed tick, not a published one"];
+    .qunit.assertEquals[(count .qt.qetl.job.stream.delivery.sent;null .qetl.job.continuous.load_cursor`sdt_feed);(0;1b);
+        "nothing sent and the cursor where it was"];
+    `.qt.qetl.job.stream.delivery.holding set 0b;
+    r:.qetl.job.stream.tick `sdt_feed;
+    .qunit.assertEquals[(r`rows;exec id from .qt.qetl.job.stream.delivery.sent);(3;`a`b`c);
+        "once the check works, the page is published"]};
+
+/ A `drop check that names a row withholds just that row - the job's declared
+/ loss - and the tick reports the rows it sent.
+.qt.qetl.job.stream.delivery.test_a_row_drop_withholds_is_not_counted_published:{[t]
+    .qt.qetl.job.stream.delivery.declare_drop {[x] ([] check:enlist `bad; status:enlist `bad; detail:enlist "bad"; row:enlist 1)};
+    r:.qetl.job.stream.tick `sdt_feed;
+    .qunit.assertEquals[(r`rows;exec id from .qt.qetl.job.stream.delivery.sent;.qetl.job.continuous.load_cursor`sdt_feed);
+        (2;`a`c;.qt.qetl.job.stream.delivery.d[3]);"two rows sent, the cursor moves past the dropped one"]};
+
 / --- what define and wire refuse -------------------------------------------
 
 .qt.qetl.job.stream.delivery.test_define_refuses_a_row_key_with_time:{[t]

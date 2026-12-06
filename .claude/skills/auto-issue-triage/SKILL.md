@@ -100,10 +100,9 @@ main checkout - Link related issues (dependencies, blockers)
 
 **Progress Tracking:** Update issue labels and status - `CONFIRMED` → Add label:
 `triaged-confirmed`, plus its `severity:*` label if it has none - `IN_PROGRESS`
-→ Use `/claim <number>` to claim the issue - `FIXED` → Use
-`/release <number> --status resolved` - `BLOCKED` → Use
-`/release <number> --status blocked` - `INVALID` → Use
-`/release <number> --status invalid`
+→ Use `/claim <number>` to claim the issue - `FIXED` (PR open) → Use
+`/release <number>` - `BLOCKED` → Use `/release <number> --status blocked` -
+`INVALID` → Use `/release <number> --status invalid`
 
 ## Workflow Output
 
@@ -120,11 +119,12 @@ For each issue, the skill generates:
 
 **Next Steps:**
 1. /claim <number>  # Claim the issue before starting work
-2. git worktree add .claude/worktrees/issue-<number> -b kwojdalski/issue-<number>-<slug> origin/master
-3. Implement fix inside that worktree and run `q tests/run_tests.q` (both interpreters if available)
-4. git push origin kwojdalski/issue-<number>-<slug>
-5. /release <number> --status resolved
-6. git worktree remove .claude/worktrees/issue-<number>
+2. git fetch origin && git worktree add .claude/worktrees/issue-<number> -b kwojdalski/issue-<number>-<slug> --no-track origin/master
+3. Implement fix inside that worktree and run the targeted tests (W5)
+4. git push origin HEAD:refs/heads/kwojdalski/issue-<number>-<slug>
+5. gh pr create --base master --body "Closes #<number>. ..."
+6. /release <number>  # removes in-progress; the merge closes the issue
+7. git worktree remove .claude/worktrees/issue-<number>
 ```
 
 ## Integration
