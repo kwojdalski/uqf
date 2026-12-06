@@ -317,3 +317,21 @@ def test_without_q_a_conventional_root_is_listed_and_a_segmented_one_refused(
     assert layout.dirs["2026.01.02"] == conv / "2026.01.02"
     with pytest.raises(UqsError, match="segmented HDB"):
         hdb_layout.inspect(_paths(fixtures, "seg", tmp_path, SCHEMA), fixtures / "seg" / "hdb")
+
+
+def test_a_failed_inspection_quotes_the_q_error_not_only_its_backtrace(tmp_path):
+    """ERRMSG-8: the refusal quoted the last three lines - the backtrace frames - and
+    dropped the one line naming the error."""
+    from uqs.qsaid import said
+
+    stderr = (
+        "'2026.12.06T08:20:02.233 type\n"
+        "  [4]  layout.q:20: f:{x+`a}\n                 ^\n"
+        "  [3]  layout.q:30: g 1\n             ^\n"
+        "  [2]  layout.q:40: h 1\n             ^\n"
+        "  [1]  layout.q:50: k 1\n             ^\n"
+    )
+    with pytest.raises(UqsError, match=r"did not finish: '2026\.12\.06T08:20:02\.233 type \[3\]"):
+        hdb_layout.parse("", stderr, tmp_path)
+    assert said(stderr, keep=1) == "'2026.12.06T08:20:02.233 type [1]  layout.q:50: k 1"
+    assert said("") == "" and said(None) == ""

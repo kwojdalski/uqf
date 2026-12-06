@@ -608,3 +608,17 @@ def test_stop_at_reads_a_time_as_every_to_does(text, utc):
     """#3088 item 48: --stop-at refused a time without an offset and q literals, which
     every --from/--to reads (a bare time UTC)."""
     assert compress_offline.parse_stop_at(text).isoformat() == utc
+
+
+def test_every_spelling_of_one_hdb_has_one_scratch_directory(tmp_path, monkeypatch):
+    """STACK3-3: the scratch directory was named after the root as given, so `hdb/`,
+    `./hdb` and the absolute path each had their own beside one write lock."""
+    (tmp_path / "hdb").mkdir()
+    monkeypatch.chdir(tmp_path)
+    names = {
+        engine.scratch_dir(
+            engine.Request(root=Path(r), tables=("t",), first=None, last=None, tmp_dir=tmp_path)
+        ).name
+        for r in ("hdb", "hdb/", "./hdb", str(tmp_path / "hdb"), f"{tmp_path}/x/../hdb")
+    }
+    assert len(names) == 1, names

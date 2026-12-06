@@ -17,7 +17,7 @@ import typer
 from uqs.cli.common import completion, safety
 from uqs.cli.common.json_out import json_opt
 from uqs.cli.common.safety import ConfirmsOnServer
-from uqs.cli.common.shared import _die, data_app
+from uqs.cli.common.shared import BasePortOpt, _die, data_app
 from uqs.cli.data.hdb_scope import ApplyOpt, AttachOpt, HdbOpt, YesOpt, _table, resolve, run_scoped
 from uqs.generated.q_facts import Q_ATTRIBUTES
 from uqs.paths import UqsError, UqsUsageError
@@ -46,6 +46,7 @@ def hdb_alter(
     ] = None,
     attach: AttachOpt = None,
     hdb: HdbOpt = None,
+    base_port: BasePortOpt = None,
     reorder: Annotated[
         str | None,
         typer.Option("--reorder", help="C1,C2,...: every existing column, in a new order"),
@@ -113,7 +114,9 @@ def hdb_alter(
                 + (f" (not {len(chosen)})" if chosen else "")
             )
         (op, value), *_ = chosen.items()
-        handle = resolve(attach, hdb, writes=True, command="data alter", waived=waived)
+        handle = resolve(
+            attach, hdb, writes=True, command="data alter", waived=waived, base_port=base_port
+        )
         name = _table(handle, table, required=op != "undo")
         req = Request(handle.hdb, name, op, value)
         what = f"Undo {value}" if op == "undo" else f"{op} {value} on {name}"

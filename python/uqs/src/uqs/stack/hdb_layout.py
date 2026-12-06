@@ -35,6 +35,7 @@ from pathlib import Path
 
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
+from uqs.qsaid import said as q_said
 from uqs.stack import hdb_shape
 from uqs.stack.env import with_interpreter
 
@@ -67,8 +68,8 @@ def parse(stdout: str, stderr: str, hdb_root: Path) -> Layout:
     lines = stdout.splitlines()
     found = [line for line in lines if line.startswith(PREFIX)]
     if DONE not in lines or not found:
-        said = (stderr or stdout).strip().splitlines()[-3:]
-        raise UqsError(f"the HDB layout inspection of {hdb_root} did not finish: {' '.join(said)}")
+        text = q_said(stderr or stdout)
+        raise UqsError(f"the HDB layout inspection of {hdb_root} did not finish: {text}")
     doc = json.loads(found[-1][len(PREFIX) :])
     if doc["problems"]:
         raise UqsError(
