@@ -163,15 +163,23 @@
 
 / ------------------------------------------------------------------ REPORT
 
-/ Private: one file's compression as -21! reads it. A file -21! says nothing of is
-/ uncompressed: algorithm 0, and its bytes on disk are its raw bytes.
+/ Private: one file's (bytes on disk; raw bytes) as -21! reads it; a file it says
+/ nothing of is uncompressed, both its size.
+/ @private
+.qtorq.compress.sizes:{[f] h:-21!f; $[count h; (h`compressedLength;h`uncompressedLength); 2#hcount f]}
+
+/ Private: one column's compression as -21! reads its file. A file -21! says nothing of is
+/ uncompressed: algorithm 0, and its bytes on disk are its raw bytes. The bytes count the
+/ column's hash files too (col#, col##): a nested column's values live in col#, its file
+/ holding only the offsets, and .cmp compresses and swaps the two together (OPSSCR-2).
 / @private
 .qtorq.compress.file_state:{[f]
     h:-21!f;
     k:`compressed`algo`blocksize`level`bytes`raw_bytes;
+    s:sum .qtorq.compress.sizes each f,.qtorq.compress.companions f;
     $[count h;
-        k!(1b;`int$h`algorithm;`int$h`logicalBlockSize;`int$h`zipLevel;h`compressedLength;h`uncompressedLength);
-        k!(0b;0i;0Ni;0Ni;b;b:hcount f)]}
+        k!(1b;`int$h`algorithm;`int$h`logicalBlockSize;`int$h`zipLevel;s 0;s 1);
+        k!(0b;0i;0Ni;0Ni;s 0;s 1)]}
 
 / Every column file under an HDB with its compression state, walked by TorQ's own
 / .cmp.hdbstructure (each par.txt segment, as .cmp.showcomp walks it), so the report

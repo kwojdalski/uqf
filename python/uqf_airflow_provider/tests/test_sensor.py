@@ -453,6 +453,28 @@ def test_poke_fails_the_task_with_the_error_q_recorded(fake_airflow, tmp_path):
     assert WORKER in str(exc.value)
 
 
+def test_the_failure_reason_is_the_file_that_was_judged_not_a_second_read(
+    fake_airflow, tmp_path, monkeypatch
+):
+    """OPSSCR-8: the reason was read from the file again, after the outcome was
+    decided - and a rewrite between the two reads (the next run starting) gave
+    the task another run's state and error."""
+    from uqf_airflow_provider import sensor as module
+
+    write_status(tmp_path, state="failed", error="source unreachable")
+    real = module.read_status_file
+
+    def read_then_rewrite(path):
+        status = real(path)
+        write_status(tmp_path, state="running", error="the next run's", updated_at=written_now())
+        return status
+
+    monkeypatch.setattr(module, "read_status_file", read_then_rewrite)
+    with pytest.raises(_FakeFailException) as exc:
+        _sensor(tmp_path).poke(context={})
+    assert "state=failed: source unreachable" in str(exc.value)
+
+
 def test_a_failure_with_no_error_string_still_names_the_worker(fake_airflow, tmp_path):
     """q may record `failed` with a null error. An empty exception message
     would leave the operator with nothing at all."""

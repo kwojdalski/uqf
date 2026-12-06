@@ -27,6 +27,13 @@ load_etl[script_dir,"../../src/etl/"];
 
 rules:sort_rules[];
 
+/ A partition directory that is not there is refused, never read as one holding
+/ no table: a relative segment once reached this as a path from the wrong
+/ directory, and every partition in it was skipped without a word (OPSSCR-1).
+parts:read0 parts_file;
+if[count gone:parts where ()~/:key each hsym each `$parts;
+    '"hdb_sort_order: no partition directory at ",", " sv gone];
+
 / Each partition directory's own table directories, judged against their rules.
 {[part]
     {[part;tbl]
@@ -36,6 +43,6 @@ rules:sort_rules[];
         if[count why; -1 "|" sv ("unsorted";part;string tbl;why)];
         / a report, never a finding: whether source_time ascends within each (sym, venue) run (#3006)
         r:stamp_report[dir;rules tbl];
-        if[count r; -1 "|" sv ("stamp";part;string tbl;"|" sv string r`checked`backwards`null_pairs)]}[part] each key rules} each read0 parts_file;
+        if[count r; -1 "|" sv ("stamp";part;string tbl;"|" sv string r`checked`backwards`null_pairs)]}[part] each key rules} each parts;
 -1 "DONE";
 exit 0

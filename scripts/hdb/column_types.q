@@ -34,9 +34,24 @@ schema_file:hsym `$.z.x 1;
 if[()~key parts_file; '"hdb_column_types: no partitions file at ",string parts_file];
 if[()~key schema_file; '"hdb_column_types: no schema at ",string schema_file];
 
+/ Load a q file. `\l` refuses a path holding a space ('nyi on KDB-X), even a
+/ relative one, so q changes into the file's directory, loads it by name and
+/ changes back (OPSSCR-3); only a file whose own name holds a space is refused.
+/ The same function as scripts/hdb/alter.q's: each script stands alone.
+/ @param f the file, a path string
+load_file:{[f]
+    i:last where "/"=f;
+    if[null i; :system "l ",f];
+    if[" " in name:(1+i)_f; '"cannot load ",f,": q's \\l refuses a file name holding a space"];
+    here:system "cd";
+    system "cd ",$[i=0; "/"; i#f];
+    r:@[{[n] system "l ",n; ""};name;{[e] e}];
+    system "cd ",here;
+    if[count r; 'r];}
+
 / The tables database.q defines: those that appear when it loads.
 before_load:tables[];
-system"l ",1_string schema_file;
+load_file 1_string schema_file;
 declared:tables[] except before_load;
 
 / The partition directories to read, one per line of the partitions file.
@@ -64,6 +79,11 @@ check_table:{[part;t]
     {[part;t;c;f;w] "|" sv ("type_change";part;string t;string c;letter f;letter w)}[part;t]'[
         bad;found present?bad;want bad]}
 
+/ A partition directory that is not there is refused, never read as one holding
+/ no table: a relative segment once reached this as a path from the wrong
+/ directory, and every partition in it was skipped without a word (OPSSCR-1).
+if[count gone:parts where ()~/:key each hsym each `$parts;
+    '"hdb_column_types: no partition directory at ",", " sv gone];
 {[part] -1 each raze check_table[part] each declared} each parts;
 -1 "DONE";
 exit 0

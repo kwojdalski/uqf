@@ -147,6 +147,21 @@
 / code) would be told a repair that never ran had succeeded.
 die:{[msg] -2 "hdb_fill: ",msg; exit 1}
 
+/ Load a q file. `\l` refuses a path holding a space ('nyi on KDB-X), even a
+/ relative one, so q changes into the file's directory, loads it by name and
+/ changes back (OPSSCR-3); only a file whose own name holds a space is refused.
+/ The same function as scripts/hdb/alter.q's: each script stands alone.
+/ @param f the file, a path string
+load_file:{[f]
+    i:last where "/"=f;
+    if[null i; :system "l ",f];
+    if[" " in name:(1+i)_f; '"cannot load ",f,": q's \\l refuses a file name holding a space"];
+    here:system "cd";
+    system "cd ",$[i=0; "/"; i#f];
+    r:@[{[n] system "l ",n; ""};name;{[e] e}];
+    system "cd ",here;
+    if[count r; 'r];}
+
 hdb_root:hsym `$first .z.x;
 schema_file:hsym `$.z.x 1;
 / the markout configuration migration (#1999) and the market_data one (#2288) run only when asked
@@ -163,13 +178,13 @@ if[()~key schema_file; die "no schema at ",string schema_file];
 script_dir:{[f] $[0=count i:where "/"=f; ""; (1+last i)#f]} string .z.f;
 dbmaint_file:hsym `$script_dir,"../../lib/kx-dbmaint/dbmaint.q";
 if[()~key dbmaint_file; die "no dbmaint.q at ",string[dbmaint_file]," - lib/kx-dbmaint ships with every release"];
-system"l ",1_string dbmaint_file;
+load_file 1_string dbmaint_file;
 
 / The sort migration's functions and what it reads of src/etl (the plant's sort rules and row-number
 / columns, the HDB writer's staging and swap). Only a migration needs them.
 sorted_tables:(`symbol$())!();
 if[migrate;
-    system"l ",script_dir,"sort_lib.q";
+    load_file script_dir,"sort_lib.q";
     load_etl[script_dir,"../../src/etl/"];
     sorted_tables:sort_rules[]];
 
@@ -181,7 +196,7 @@ if[migrate;
 / `tables[]` across the load names exactly what the file declares, with no
 / namespace to get lost in.
 before_load:tables[];
-system"l ",1_string schema_file;
+load_file 1_string schema_file;
 declared:tables[] except before_load;
 
 / A partition directory's name: a date, the only scheme this stack writes.
@@ -470,7 +485,9 @@ is_symbol_col:{[t] (t=11h) or t within 20 76h}
 / @param src the column file to move
 / @param dst the column file it replaces
 move_col:{[dir;src;dst]
-    mv:{[a;b] system "mv -f \"",(1_string a),"\" \"",(1_string b),"\""};
+    / each path one single-quoted shell word: in double quotes a $ or a backtick in it is expanded (OPSSCR-10)
+    word:{[p] "'",ssr[1_string p;"'";"'\\''"],"'"};
+    mv:{[word;a;b] system "mv -f ",word[a]," ",word b}[word];
     f:` sv dir,src; t:` sv dir,dst;
     if[not ()~key `$(string f),"#"; mv[`$(string f),"#";`$(string t),"#"]];
     mv[f;t]}
@@ -570,7 +587,7 @@ lock_modules:hsym `$script_dir,/:"../../src/etl/core/",/:("backfill_state.q";"lo
 take_root:{[]
     if[not `exclusive_take in key `.qetl.io;
         if[count gone:lock_modules where ()~/:key each lock_modules; die "no ",1_string first gone," - the write lock needs it"];
-        {system"l ",1_string x} each lock_modules];
+        {load_file 1_string x} each lock_modules];
     if[count h:.Q.opt[.z.x]`holder; :.qetl.io.adopt_hold[hdb_root;"J"$first h]];
     .qetl.io.exclusive_take[hdb_root;0D;.z.i];
     .qetl.io.holding,:g:`$.qetl.io.hdb_lock hdb_root;
