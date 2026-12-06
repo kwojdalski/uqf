@@ -18,7 +18,10 @@ status.
 ## Options
 
 - `--status <status>` --- Optional final status to report:
-  - `resolved` --- Issue was fixed (default)
+  - `pr-open` --- A PR whose body says `Closes #<number>` carries the fix
+    (default). The issue stays open; GitHub closes it when the PR merges, and it
+    stays open if the PR fails or is abandoned.
+  - `resolved` --- The fix is already on `master` (merged, or needed no PR)
   - `blocked` --- Issue is blocked by something else
   - `invalid` --- Issue turned out to be invalid
   - `needs-info` --- Waiting for more information
@@ -39,12 +42,11 @@ status.
    Session ID: <session_id>  # matches original claim
    ```
 
-3. **Close the issue** when status is `resolved` or `invalid`
+3. **Close the issue** only when status is `resolved` or `invalid`
    ```bash
    gh issue close <number> --comment "Resolved by session..."
    ```
-   This step is **mandatory** for `resolved` and `invalid` --- do not skip it.
-   For `blocked` or `needs-info`, leave the issue open.
+   For `pr-open`, `blocked` and `needs-info`, leave the issue open.
 
 ## Example
 
@@ -53,9 +55,7 @@ status.
 Releasing issue #87...
 Removed in-progress label
 Added release comment
-Closed issue (status: resolved)
-
-Issue #87 is now closed.
+Issue left open (status: pr-open); the PR's "Closes #87" closes it on merge.
 ```
 
 ## Session Matching
@@ -70,7 +70,7 @@ Session ID: a3f7b2c1
 
 # Release comment
 Released by Claude Code session
-Status: resolved
+Status: pr-open
 Session ID: a3f7b2c1
 ```
 
@@ -84,8 +84,8 @@ Session ID: a3f7b2c1
 Other skills should call this when done:
 
 ```bash
-# In auto-issue-triage or issue-triage
-/release <issue_number> --status resolved
+# In auto-issue-triage or issue-triage, after opening the PR
+/release <issue_number>
 ```
 
 ## Important
@@ -94,6 +94,5 @@ Other skills should call this when done:
 - If you can't find the original claim comment, generate a new session ID and
   note "session ID unknown"
 - Do not release an issue without removing the `in-progress` label
-- Only close issues that are actually resolved or invalid; use `blocked` or
-  `needs-info` for others
+- Close only when the fix is on `master` or the issue is invalid
 - Do not use emojis
