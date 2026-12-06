@@ -92,6 +92,13 @@ LIBRARY_DIRS = (
 #: they define shares its namespace with the modules above.
 NAMESPACE_ONLY_FILES = ("src/namespaces.q", "src/etl/synthetic_market.q")
 
+#: Where else a `.qf.*` name can be defined: every q file this tree writes. A
+#: fully qualified `.qf.<domain>.name:` loads into the library's namespace from
+#: wherever it sits (scripts/examples/lib/, src/etl/core/), and the rule saw only
+#: the library's own directories (GATES-16). Read for that form alone: a bare name
+#: under another file's `\d` is not the library's.
+QF_SCAN_DIRS = ("src", "scripts", "sidecars", "tests", "docs")
+
 #: File stem -> the module it belongs to, for a module split by concern under
 #: the size gate (#990). The split keeps the module's edges: every file's
 #: references are the module's.
@@ -228,13 +235,22 @@ def definitions(root: Path = REPO) -> dict[tuple[str, str], list[Path]]:
     """{(namespace, name): the files defining `name:` at column 0 inside it}.
 
     The same reading docs/man.q and the doc-references check make: a definition is
-    a fully qualified `.qf.<domain>.name:` at column 0, or (for the one module
-    that still opens a context, `.qdata`) `name:` at column 0 between a
+    a fully qualified `.qf.<domain>.name:` at column 0 - in a library file or in
+    any other q file of QF_SCAN_DIRS - or (for the one module that still opens a
+    context, `.qdata`) `name:` at column 0 of a library file between a
     `\\d .ns` line and the next `\\d` line.
     """
     found: dict[tuple[str, str], list[Path]] = {}
     paths = list(files(root))
     paths += [root / rel for rel in NAMESPACE_ONLY_FILES if (root / rel).is_file()]
+    seen = set(paths)
+    for d in QF_SCAN_DIRS:
+        for path in sorted((root / d).rglob("*.q")) if (root / d).is_dir() else []:
+            if path in seen:
+                continue
+            for line in path.read_text(errors="replace").splitlines():
+                if m := _QDEF.match(line):
+                    found.setdefault((m.group(1), m.group(2)), []).append(path)
     for path in paths:
         ns = ""
         for line in path.read_text(errors="replace").splitlines():

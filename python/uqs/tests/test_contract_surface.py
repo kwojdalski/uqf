@@ -367,3 +367,20 @@ def test_rank_and_params_agree_about_emptiness(baseline: dict) -> None:
         if (entry["rank"] is None) != (entry["params"] == [])
     ]
     assert not broken, f"rank/params disagree for: {broken}"
+
+
+def test_a_projection_handler_carries_its_residual_rank(baseline: dict) -> None:
+    """A handler bound by projection (`.qpipe.job.x.publish`, type 104h) is
+    called like any function, so its arity is contract. It was exported as a
+    bare "value" with no rank (GATES-7)."""
+    projections = [
+        e
+        for entries in baseline["functions"].values()
+        for e in entries
+        if e["kind"] == "projection"
+    ]
+    assert projections, "no projection on the surface - the exporter lost them"
+    unranked = [e["name"] for e in projections if e["rank"] is None]
+    assert not unranked, f"projections with no residual rank: {unranked[:5]}"
+    publish = {e["name"]: e for e in baseline["functions"]["qpipe.job.alert_sink"]}["publish"]
+    assert (publish["rank"], publish["params"]) == (2, ["t", "x"])

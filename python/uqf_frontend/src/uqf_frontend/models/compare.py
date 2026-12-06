@@ -136,7 +136,11 @@ class CompareResponse(BaseModel):
     right: str
     range_from: AwareInstant
     range_to: AwareInstant
-    limit: int
+    limit: int = Field(description="rows read per side, at most")
+    limited_by: Literal["limit", "max_rows"] = Field(
+        description="which bound set `limit`: the request's own, or the server's "
+        "UQF_FRONTEND_MAX_ROWS below it - a limit asked for past max_rows is cut to it"
+    )
     filters: list[Filter] = Field(description="the filters as they were sent")
     source_version: str | None = Field(description="null when no coverage was compared")
     slice: str | None = Field(

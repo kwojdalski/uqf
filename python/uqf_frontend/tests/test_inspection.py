@@ -478,6 +478,14 @@ def test_capabilities_without_inspection_mode_keep_the_writes(tmp_path, registry
     assert {"feature": "control", "action": "write"} in me["capabilities"]
 
 
+def test_capabilities_name_each_target_at_an_inspection_server(tmp_path, registry):
+    """A target at prod's server is refused on every write, yet only prod was
+    reported, so the banner showed the sibling writable (FRONT3-5)."""
+    registry.write_text(REGISTRY + ALIASES)
+    me = _capabilities(_client(_settings(tmp_path)))
+    assert me["inspection"]["targets"] == ["prod", "prod-rw", "prod-spelt"]
+
+
 def test_the_targets_are_not_told_to_a_caller_who_cannot_read_services(tmp_path, registry):
     policy = tmp_path / "policy.csv"
     policy.write_text("p, *, desk, read\n")
@@ -517,8 +525,8 @@ def test_the_fleet_logs_in_as_the_inspection_login(monkeypatch):
     seen: list[tuple[str, str]] = []
 
     class Spy:
-        def __init__(self, settings: Settings) -> None:
-            seen.append(settings.service_login)
+        def __init__(self, settings: Settings, *, login: tuple[str, str], **_: Any) -> None:
+            seen.append(login)
 
         def call(self, *_: Any) -> Any:
             return []

@@ -48,6 +48,7 @@ caller sent; 404 for a named thing that does not exist, path segment or not;
     GatewayLoginUnusable     503  the gateway login is unset or refused
     CompareTimedOut          504  the comparison's q ran past its budget
     DeleteOutcomeUncertain   504  a deletion may have happened in part
+    PushOutcomeUncertain     504  a push may have been opened or closed
     QueryTimedOut            504  the gateway's query timeout fired
     RemoteTimedOut           504  a remote read timed out
     RestoreOutcomeUncertain  504  a restore may have happened in part
