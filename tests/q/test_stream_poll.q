@@ -428,3 +428,11 @@
     decl:.qt.qetl.job.stream.poll.poll_decl[()!()];
     decl[`poll;`start_cursor]:`now;
     .qunit.assertThrows[{.qetl.job.stream.define[`spt_broken;x]};decl;"*start_cursor must be functions";"a step, like the others"]};
+
+/ #3261: two feeds on one cursor skip each other's pages - each advances it past what the other has not fetched.
+.qt.qetl.job.stream.poll.test_a_second_feed_on_the_same_cursor_is_refused:{[t]
+    .qunit.assertThrows[.qetl.job.stream.define[`spt_quote;];`procname`subscribe_to`outputs`period`poll!(
+        `spt_quote1;`symbol$();enlist `spt_quote_out;0D00:00:01;
+        `fetch`normalize`next_cursor`cursor!(.qt.qetl.job.stream.poll.after;{[page] page};{[page] last page`ts};`spt_feed));
+        "*poll cursor spt_feed is already advanced by spt_feed - give each feed a cursor of its own*";"the feed sharing it is named"];
+    .qunit.assertTrue[not `spt_quote in .qetl.job.stream.defined[];"and nothing was registered"]};
