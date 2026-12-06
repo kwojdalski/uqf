@@ -762,3 +762,65 @@ it("honours a cancel pressed while the push is being opened: nothing is sent, an
   expect(row("b.csv")).toHaveTextContent("Cancelled - not sent");
   expect(onUploaded).not.toHaveBeenCalled();
 });
+
+it("keeps an upload running when the listing of another directory fails (WEB-8)", async () => {
+  const listing = (path: string, names: string[]): RemoteFiles => ({
+    target: "prod-a",
+    dest: "/srv/uqf",
+    path,
+    parent: path ? path.split("/").slice(0, -1).join("/") : null,
+    entries: names.map((name) => ({
+      name,
+      kind: "dir",
+      size: null,
+      mtime: "1970-01-01T00:00:00.000000000Z",
+      blocked: false,
+      reason: null,
+    })),
+    total: names.length,
+    truncated: false,
+    release: { current: null, release: null, report: null, report_error: null },
+  });
+  const children: Record<string, string[]> = {
+    "": ["shared"],
+    shared: ["config"],
+    "shared/config": ["gone"],
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      const path = new URL(url, "http://x").searchParams.get("path") ?? "";
+      return path in children
+        ? { ok: true, json: async () => listing(path, children[path]) }
+        : {
+            ok: false,
+            status: 404,
+            json: async () => ({
+              error: "NotFound",
+              detail: "no such directory",
+              transient: false,
+            }),
+          };
+    }),
+  );
+  // an upload that stays in flight
+  const { uploader, calls } = fake(() => new Promise(() => {}));
+  render(
+    <FileBrowser
+      target="prod-a"
+      onClose={() => {}}
+      uploader={uploader}
+      pushes={fakePushes().pushes}
+    />,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "shared/" }));
+  fireEvent.click(await screen.findByRole("button", { name: "config/" }));
+  await screen.findByText("/srv/uqf/shared/config/");
+  choose([file("sources.csv")]);
+  await confirm();
+  await vi.waitFor(() => expect(calls).toHaveLength(1));
+  fireEvent.click(screen.getByRole("button", { name: "gone/" }));
+  expect(await screen.findByText("no such directory")).toBeInTheDocument();
+  expect(calls[0].signal.aborted).toBe(false);
+  expect(row("sources.csv")).toHaveTextContent("Uploading");
+});

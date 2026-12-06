@@ -94,8 +94,8 @@ showing the local stack. The browser holds no target list and no credential.
   `manual` - though `stop all` stops every running process of the stack,
   manual ones too (#3033), and the picker and its confirmation say so - and
   each shows up/down when the Fleet view has a process.csv.
-  Then start/stop/restart, a process.csv field override, a live worker-config
-  value, or a backfill run.
+  Then start/stop/restart, a process.csv field override (only the fields the
+  server lists as settable over HTTP), or a backfill run.
   Stop and restart ask to be confirmed first; Escape or Cancel backs out.
 - **Activity:** the history `GET /activity` serves - what operators did here
   and the server's audit of every write, whoever sent it - filtered by time,
@@ -104,7 +104,7 @@ showing the local stack. The browser holds no target list and no credential.
   history is in memory only or writes to it have failed, how much of each level
   is kept and what was not, and shows a claimed user as unverified. It sets the
   level this tab records at, and exports what the filters show as a timeline,
-  CSV or JSON Lines.
+  CSV or JSON Lines - saying when the server cut the file at its limit.
 - **Fleet, Queue, Connections, Usage:** the existing operational endpoints,
   including partial failures, identity mismatches, unresolved ports, optional
   processes and unconfigured usage collection.
@@ -134,7 +134,8 @@ unreachable; what the rate limit samples away or the queue overflows is counted
 and sent with the next batch. It never records a typed value, a file's name or
 contents, copied text or the write token at any level: a target names a view, a
 table, a process selector, a worker or a control, a request is recorded by its
-route alone, and `detail` carries only the keys the server allows. Every write carries `X-UQF-Request-Id` and `X-UQF-Session-Id`,
+route alone - a route that names a target or a process by its template, the
+name masked - and `detail` carries only the keys the server allows. Every write carries `X-UQF-Request-Id` and `X-UQF-Session-Id`,
 so its browser events and the server's audit row share an id.
 
 ## Refresh behaviour
