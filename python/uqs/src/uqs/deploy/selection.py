@@ -127,7 +127,12 @@ def verify_command(
     and a table `--table` on a release since #1856/#1857; one from before takes
     `--deadline`, `--procs` and `--tables`, so the release's own --help says
     which it is given, by the newest of them (`--table`) - the old spellings
-    stop parsing a release after they were renamed (cli/common/rename_expiry.py)."""
+    stop parsing a release after they were renamed (cli/common/rename_expiry.py).
+
+    The help is captured whole and matched with `case`, never piped to
+    `grep -q`: every remote script runs under `set -o pipefail`, and grep
+    leaving at its first match made uqs die on a broken pipe, which sent every
+    current release down the removed `--deadline` spelling (#3322)."""
 
     def argv(current: bool) -> str:
         wait = (
@@ -139,9 +144,9 @@ def verify_command(
         return " ".join(q(a) for a in words)
 
     return (
-        "if .venv/bin/uqs deploy check --help 2>/dev/null | grep -q -e '--table '; "
-        f"then .venv/bin/uqs deploy check {argv(True)}; "
-        "elif .venv/bin/uqs deploy check --help >/dev/null 2>&1; "
-        f"then .venv/bin/uqs deploy check {argv(False)}; "
+        "if uqs_help=$(.venv/bin/uqs deploy check --help 2>/dev/null); "
+        'then case "$uqs_help" in '
+        f"*'--table '*) .venv/bin/uqs deploy check {argv(True)} ;; "
+        f"*) .venv/bin/uqs deploy check {argv(False)} ;; esac; "
         f"else .venv/bin/uqs deploy verify {argv(False)}; fi"
     )
