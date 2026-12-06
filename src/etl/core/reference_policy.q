@@ -83,11 +83,12 @@
     .qetl.reference.policy.week where .qetl.reference.policy.week in named}
 
 / Private: a parameters cell as a symbol-keyed dictionary in key order; () or an empty dictionary is none.
+/ Sorted from a copy (indexing), so neither v nor the result carries `s# keys - a step dictionary on PeachQ (#3319).
 / @private
 .qetl.reference.policy.params_of:{[label;rid;v]
     if[(type[v] in 0 99h) and 0=count v; :(`symbol$())!()];
     if[not (99h=type v) and 11h=type key v; .qetl.reference.policy.refuse[label;rid;"parameters must be a dictionary of symbol to value, or ()"]];
-    (asc key v)#v}
+    (k iasc k:key[v] til count v)#v}
 
 / Private: one rule row, checked and in canonical form.
 / @private

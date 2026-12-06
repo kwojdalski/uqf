@@ -324,9 +324,10 @@
 / @eg (.qetl.refprice.content .qetl.refprice.def .qetl.refprice.demo[])`kind  ->  `refprice
 .qetl.refprice.content:{[d]
     rs:d`rules;
-    / the variants as text, IN FULL (-3! cuts at the console width, so two variants differing past it shared a config_id): a list of same-keyed dictionaries would be a table
-    eff:{[d;r] $[r[`kind]=`variant; .qf.util.full .qetl.reference.def d[`variants] r`rule_id; ""]}[d] each rs;
-    fb:{[d;r] $[r[`rule_id] in key d`fallbacks; .qf.util.full .qetl.reference.def d[`fallbacks] r`rule_id; ""]}[d] each rs;
+    / the variants as text, IN FULL (-3! cuts at the console width, so two variants differing past it shared a config_id): a list of same-keyed dictionaries would be a table.
+    / Without attributes (plain): the text would print an `s# that PeachQ's in-place asc leaves on a 0- or 1-key dictionary and KDB-X's does not, and the id would differ by interpreter (#3319)
+    eff:{[d;r] $[r[`kind]=`variant; .qf.util.full .qetl.snapshot.plain .qetl.reference.def d[`variants] r`rule_id; ""]}[d] each rs;
+    fb:{[d;r] $[r[`rule_id] in key d`fallbacks; .qf.util.full .qetl.snapshot.plain .qetl.reference.def d[`fallbacks] r`rule_id; ""]}[d] each rs;
     pol:(.qetl.reference.policy.def d`policy)`rules;
     `kind`version`name`sym`tz`clock`policy`rules`effective`fallback!(`refprice;.qetl.refprice.version;d`name;d`sym;d`tz;d`clock;pol;rs;eff;fb)}
 

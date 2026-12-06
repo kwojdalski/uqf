@@ -288,7 +288,8 @@
         '(string who),": match on ",(", " sv string bad),", which is neither a declared condition (",$[count conditions; ", " sv string conditions; "the table declares none"],") nor an equality key (",(", " sv string ks),") - declare it with .qetl.plant.condition so the writer stores its pointer"];
     if[count cs; if[not 1b~match first cs; '(string who),": match on condition ",string[first cs]," must be 1b: the latest book that passes it"]];
     if[count bad:other where not (abs types other)=abs type each match other; '(string who),": match on ",(", " sv string bad)," must hold a value of the key's own type"];
-    (asc key match)#match}
+    / sorted from a copy (indexing): asc sorts a short key vector in place on PeachQ, iasc marks a sorted one `s# on KDB-X, and `s# keys make a step dictionary on PeachQ (#3319)
+    (k iasc k:key[match] til count match)#match}
 
 / The as-of join of probes against ONE table in the order a declared sort gives, mapped or not: for each probe (its equality keys;
 / the as-of value), the latest row of that run at or before it - no where clause, no copy of a column - and, with a match, the
