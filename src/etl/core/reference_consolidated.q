@@ -156,8 +156,13 @@
 / @return name
 / @eg .qetl.reference.add_ladder_combine[`eg_ladder;{[nm;d] ::};{[tid;rows;n;params] ([] bid:n#0n; ask:n#0n; mid:n#0n; reason:n#`no_books)}]  ->  `eg_ladder
 .qetl.reference.add_ladder_combine:{[name;check;fn]
+    spec:`fn`check!(fn;check);
+    / a plain or parameterised combine of the name would be replaced (#3261)
+    if[(name in key .qetl.reference.combines) and not name in key .qetl.reference.ladder_combines;
+        '"reference: combine ",string[name]," is already registered - a variant naming it would change what it computes under the same id; register it under a new name"];
+    .qetl.reference.refuse_replace["combine";name;.qetl.reference.ladder_combines;spec];
     .qetl.reference.combines[name]:.qetl.reference.consolidated.stub name;
-    .qetl.reference.ladder_combines[name]:enlist `fn`check!(fn;check);
+    .qetl.reference.ladder_combines[name]:enlist spec;
     name}
 
 / The registration check of a consolidated combine: the transform, the parameters and the venue list.
