@@ -37,6 +37,10 @@ NOT_SCHEDULED = {
     "--follow": "cron has no terminal to follow on: `uqs cron run` waits and logs",
     "--json": "`uqs cron run` keeps the command's own output in the entry's log",
 }
+#: Flags a scheduled backfill may carry that `--mode plan` refuses: a plan writes no
+#: status to wait for, and runs no window for --once to pick (#3254). The rehearsal
+#: drops them; the scheduled command keeps them.
+_NOT_PLANNED = frozenset({"--wait", "--once"})
 #: How far ahead an entry's runs are held to the fence: two weeks, whatever its
 #: frequency - a count of firings would cover a sub-daily entry's day only (#3204).
 FENCE_HORIZON = timedelta(days=14)
@@ -97,10 +101,13 @@ Runner = Callable[[list[str]], tuple[int, str, str]]
 
 
 def plan_args(e: Entry, parsed: Parsed) -> list[str] | None:
-    """The command `add` runs once to check the entry: `--mode plan` where it has one."""
+    """The command `add` runs once to check the entry: `--mode plan` where it has one,
+    without the flags a plan refuses (`--wait`, `--once`) that the entry itself may
+    carry (#3254)."""
     if parsed.path != BACKFILL:
         return None
-    return [*e.args, "--mode", "plan", *(["--json"] if parsed.attachment else [])]
+    args = [a for a in e.args if a not in _NOT_PLANNED]
+    return [*args, "--mode", "plan", *(["--json"] if parsed.attachment else [])]
 
 
 def run_plan(e: Entry, parsed: Parsed, runner: Runner) -> dict[str, Any] | None:

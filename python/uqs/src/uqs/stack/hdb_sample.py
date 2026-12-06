@@ -40,6 +40,7 @@ from typing import Any
 from uqs.interpreter import q_interpreter
 from uqs.liveness import process_gone
 from uqs.paths import UqsError, UqsPaths
+from uqs.qsaid import said as q_said
 from uqs.stack.env import with_interpreter
 from uqs.stack.hdb_lock_path import write_lock
 from uqs.stack.hdb_migrate import _exchange, _write_lock
@@ -124,8 +125,8 @@ def _run(
     )
     lines = [line for line in result.stdout.splitlines() if line.startswith(tag)]
     if result.returncode != 0 or len(lines) != 1:
-        said = (result.stderr or result.stdout).strip().splitlines()[-3:]
-        raise UqsError(" ".join(said).removeprefix("hdb_sample: ") or "the sample failed")
+        text = q_said(result.stderr or result.stdout)
+        raise UqsError(text.removeprefix("hdb_sample: ") or "the sample failed")
     return json.loads(lines[0][len(tag) :])
 
 
@@ -238,7 +239,7 @@ def render(doc: dict[str, Any]) -> str:
     notes = {
         "copy": "{rows:,} of {source_rows:,} row(s)",
         "replace": "{rows:,} of {source_rows:,} row(s), replacing the table there",
-        "fill": "not in the source that day: an empty table, so the day stays queryable",
+        "fill": "an empty table, not sampled that day, so every partition holds every table",
         "ignore": "already there: kept (--on-conflict ignore)",
         "absent": "not in the source that day, already there: kept",
         "none": "the source has no partition that day: nothing written",

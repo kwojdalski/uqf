@@ -35,6 +35,7 @@ from uqs.attach.schema import (
 )
 from uqs.model import plant_metadata
 from uqs.model.declarations import Declaration, read_file
+from uqs.model.q_source import strip_q_comments
 from uqs.paths import TABLES_FILE, UqsError
 from uqs.stack import bundle_additions, bundles
 
@@ -54,9 +55,12 @@ class JobSpec:
 
 
 def definitions(text: str) -> dict[str, str]:
-    """{table: its `name:([]...)` line} of a tables.q's text. A table defined twice keeps
-    its LAST line, as q's load of the file does; attach and backfill both read this."""
-    return {m.group(1): line for line in text.splitlines() if (m := _TABLE_LINE.match(line))}
+    """{table: its `name:([]...)` line} of a tables.q's text, read as q loads it: a
+    line inside a block comment, or after a lone `\\`, defines nothing (ATTACH-4). A
+    table defined twice keeps its LAST line, as q's load of the file does; attach and
+    backfill both read this."""
+    code = strip_q_comments(text)
+    return {m.group(1): line for line in code.splitlines() if (m := _TABLE_LINE.match(line))}
 
 
 def _nested(text: str, where: str) -> dict[str, dict[str, str]]:
@@ -124,7 +128,7 @@ def from_bundle(job: str, folder: Path) -> JobSpec:
         raise AttachmentError(f"{job} publishes nothing, so there is nothing to attach")
     tables_q = folder / bundle_additions.TABLES
     where = f"bundle {bundle.name}/{bundle_additions.TABLES}"
-    text = tables_q.read_text() if tables_q.is_file() else ""
+    text = strip_q_comments(tables_q.read_text()) if tables_q.is_file() else ""
     defined, nested, sorting = definitions(text), _nested(text, where), _sorting(text, where)
     return _build(
         decl,

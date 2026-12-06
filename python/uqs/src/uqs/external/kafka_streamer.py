@@ -76,13 +76,27 @@ CONTRACT_Q = PLANT_TABLES_Q
 KAFKA_RAW_TABLE = "kafka_message"
 
 
-def contract_fields(repo_root: str) -> list[str]:
-    """The raw table's column order, read from its q declaration.
+#: The columns a Kafka record fills (`rows_from_messages`): its broker
+#: coordinates, key, payload and broker timestamp.
+ENVELOPE_FIELDS = frozenset({"topic", "partition", "offset", "msg_key", "payload", "broker_time"})
+
+
+def contract_fields(repo_root: str, table: str = KAFKA_RAW_TABLE) -> list[str]:
+    """`table`'s column order, read from its q declaration - the table the rows
+    are pushed onto, so `--table` changes the layout with the destination (#3254).
 
     `time` is dropped because the plant stamps it (rule 1). The parser is
     `plant_contract.plant_table_fields`, shared with the other streamers.
+    Refuses, by name, a table with a column a Kafka record does not fill: its
+    rows could only be refused by the plant, one record at a time.
     """
-    return plant_table_fields(repo_root, KAFKA_RAW_TABLE)
+    fields = plant_table_fields(repo_root, table)
+    if unfilled := [f for f in fields if f not in ENVELOPE_FIELDS]:
+        raise UqsError(
+            f"--table {table}: a Kafka record does not fill its column(s) "
+            f"{', '.join(unfilled)} - push onto an envelope table such as {KAFKA_RAW_TABLE}"
+        )
+    return fields
 
 
 def _carried(msg: Any, what: str, raw: bytes | None) -> bytes:
@@ -152,7 +166,7 @@ def rows_from_messages(messages: list[Any], fields: list[str]) -> dict[str, list
                     datetime.fromtimestamp(ts_ms / 1000, tz=UTC) if ts_type != 0 else None
                 )
             else:
-                raise KeyError(f"kafka_message has a column the consumer does not fill: {f}")
+                raise KeyError(f"the table has a column the consumer does not fill: {f}")
     return out
 
 
@@ -240,7 +254,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"missing dependency: {exc}. {missing('the Kafka streamer')}", file=sys.stderr)
         return 1
 
-    fields = contract_fields(args.repo_root)
+    try:
+        fields = contract_fields(args.repo_root, args.table)
+    except UqsError as exc:
+        print(exc, file=sys.stderr)
+        return 2
     # stp1's user:password from the environment its launcher gave it, never
     # an argument, where ps would show it (#1853).
     from uqs.external.connection import credential_from_env

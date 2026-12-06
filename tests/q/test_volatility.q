@@ -175,7 +175,7 @@
     .qt.support.assertApprox[.qf.mkt.vol_returns[w;enlist[`clock]!enlist `tick];log 101 102 103f%100 101 102f;1e-15;"every row"];
     .qt.support.assertApprox[.qf.mkt.vol_returns[w;`clock`every!(`tick;2)];enlist log 102%100;1e-15;"every second row: 100, 102"];
     .qt.support.assertApprox[.qf.mkt.vol_returns[w;`clock`start`end!(`tick;2026.09.17D10:00:05.000000000;2026.09.17D10:00:20.000000000)];enlist log 102%101;1e-15;"only the rows inside [start, end]"];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_returns[w;`clock`every!(`tick;0)]};w;"vol_returns: param every must be at least 1";"every of zero"]};
+    .qunit.assertThrows[{[w] .qf.mkt.vol_returns[w;`clock`every!(`tick;0)]};w;"vol_returns: param every must be a whole number, at least 1";"every of zero"]};
 
 .qt.qf.mkt.volatility.test_volume_returns_sample_the_price_where_each_complete_bucket_closes:{[t]
     / sizes 1 1 3 1 1 against a bucket of 2: running size 1 2 5 6 7; buckets close at 2 (row 1, price 101), 4 and 6 (first
@@ -231,7 +231,7 @@
 
 .qt.qf.mkt.volatility.test_the_clock_params_are_checked_by_the_measure_that_reads_them:{[t]
     w:.qt.qf.mkt.volatility.short_window `tick_rv;
-    .qunit.assertThrows[{[w] .qf.mkt.vol_tick_rv[w;enlist[`every]!enlist 0]};w;"vol_tick_rv: param every must be at least 1";"tick clock, short window"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_tick_rv[w;enlist[`every]!enlist 0]};w;"vol_tick_rv: param every must be a whole number, at least 1";"tick clock, short window"];
     v:.qt.qf.mkt.volatility.short_window `volume_rv;
     .qunit.assertThrows[{[w] .qf.mkt.vol_volume_rv[w;::]};v;"vol_volume_rv: param bucket must be a positive number (a null is refused)";"the volume clock's null bucket, short window"];
     .qunit.assertThrows[{[w] .qf.mkt.vol_volume_rv[w;enlist[`bucket]!enlist -1f]};v;"vol_volume_rv: param bucket must be a positive number*";"a negative bucket, short window"];
@@ -254,3 +254,38 @@
     `.qf.mkt.vol_measures upsert enlist old;
     .qunit.assertEquals[found;enlist "kind not allowed";"an unknown kind is a problem"];
     .qunit.assertEquals[.qf.mkt.vol_problems `rv;();"and the registry is restored"]};
+
+.qt.qf.mkt.volatility.test_a_window_out_of_time_order_or_with_a_null_time_is_refused:{[t]
+    / #3265: an unsorted window gave a plausible wrong volatility (the grid reads by bin, the tick clock by row), and one null time
+    / nulled the measure. Both are structural mistakes, refused by the measure's name.
+    w:([] time:2026.09.17D10:00:00.000000000+1000000000*til 6; mid:100 101 100.5 102 101 101.5);
+    u:w 0 3 1 4 2 5;
+    .qunit.assertThrows[{[w] .qf.mkt.vol_rv[w;::]};u;"vol_rv: column time must be ascending - a window is ordered by time";"rv"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_tick_balance[w;::]};u;"vol_tick_balance: column time must be ascending*";"tick_balance"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_rv[w;::]};update time:0Np from w where i=0;"vol_rv: column time must not hold a null*";"a null time"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_garch_fit[w;::]};u;"vol_garch_fit: column time must be ascending*";"a fit names itself"];
+    .qunit.assertTrue[not null .qf.mkt.vol_rv[w;::];"the sorted window measures"];
+    / a cross window interleaves its series: the order that matters is within each venue
+    x:([] time:4#2026.09.17D10:00:00.000000000+1000000000*0 1; mid:99 99 101 101f; venue:`A`A`B`B);
+    .qunit.assertTrue[not null .qf.mkt.vol_venue_dispersion[x;::];"times 0 1 0 1, ascending within each venue"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_venue_dispersion[w;::]};x 1 0 2 3;"vol_venue_dispersion: column time must be ascending within each venue*";"one venue backwards"]};
+
+.qt.qf.mkt.volatility.test_vol_annualise_refuses_a_window_or_year_that_is_not_a_timespan:{[t]
+    / #3265: a minute (00:15) or a long compared with 0D, passed, and was read as nanoseconds - 245000 times the factor.
+    .qunit.assertThrows[{[x] .qf.mkt.vol_annualise[0.001;x;365D]};00:15;"vol_annualise: window and year must be positive timespans";"a minute window"];
+    .qunit.assertThrows[{[x] .qf.mkt.vol_annualise[0.001;x;365D]};15;"vol_annualise: window and year must be positive timespans";"a long window"];
+    .qunit.assertThrows[{[x] .qf.mkt.vol_annualise[0.001;0D00:15;x]};365;"vol_annualise: window and year must be positive timespans";"a long year"];
+    .qt.support.assertApprox[.qf.mkt.vol_annualise[0.001;0D00:15;365D];0.1871897;1e-6;"a timespan pair as before"]};
+
+.qt.qf.mkt.volatility.test_the_volume_clock_counts_a_bucket_float_rounding_would_drop:{[t]
+    / #3265: six trades of 0.1 sum to 0.5999999999999999, which a plain floor read as five buckets of 0.1 - one return fewer than six
+    / trades of 1 in buckets of 1. microstructure_tape.q's rule, with its slack, counts six.
+    w:([] time:2026.09.17D10:00:00.000000000+1000000000*til 6; price:100 101 100 101 100 101f; size:6#0.1);
+    r:.qf.mkt.vol_returns[w;`clock`bucket!(`volume;0.1)];
+    .qunit.assertEquals[count r;5;"six buckets, five returns"];
+    .qunit.assertEquals[r;.qf.mkt.vol_returns[update size:1f from w;`clock`bucket!(`volume;1f)];"the same returns as the scaled tape"]};
+
+.qt.qf.mkt.volatility.test_vol_is_price_is_the_one_price_rule:{[t]
+    / #3265: the rule was written out in six places; null, zero, negative and infinite are not prices.
+    .qunit.assertEquals[.qf.mkt.vol_is_price 100 0 0n 0w -1 1.1;100001b;"only the finite positive values"];
+    .qunit.assertEquals[.qf.mkt.vol_is_price 100 0 5;101b;"a long vector too"]};

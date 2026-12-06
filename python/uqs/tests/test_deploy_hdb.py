@@ -161,6 +161,23 @@ def test_the_dry_run_of_a_complete_hdb_has_nothing_to_fill(tmp_path):
     assert line.startswith("every partition holds every declared table and column")
 
 
+def test_a_nested_columns_hash_file_alone_is_a_gap_here_and_on_the_server(tmp_path):
+    """TWINS-4: a table with `bid_prices#` but no `bid_prices` file was whole to the
+    local check (the `#` stripped) and short to deploy's: one rule now, both sides."""
+    from uqs.stack import hdb_shape
+
+    table = tmp_path / "hdb" / "2026.01.02" / "book"
+    table.mkdir(parents=True)
+    for f in (".d", "time", "ask_prices", "ask_prices#", "bid_prices#"):
+        (table / f).write_bytes(b"")
+    out = subprocess.run(
+        ["python3", "-c", hdb.LIST_PY, str(tmp_path / "hdb")],
+        capture_output=True, text=True, check=True,
+    )  # fmt: skip
+    server = set(json.loads(out.stdout)["2026.01.02"]["book"])
+    assert server == hdb_shape.table_columns(table) == {"time", "ask_prices"}
+
+
 def test_an_artifact_without_a_shape_is_not_judged_in_the_dry_run():
     assert "built before #870" in hdb.planned(_dep(LocalRemote()), {})
 

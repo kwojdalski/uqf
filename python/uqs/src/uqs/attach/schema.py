@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from uqs.generated.q_facts import Q_TYPE_CHARS, Q_TYPE_NAMES
 from uqs.model import plant_metadata
 from uqs.model.declarations import split_top_level
-from uqs.model.qnames import reserved_reason
+from uqs.model.qnames import column_name_reason, reserved_reason
 from uqs.paths import UqsError
 
 #: q's type names and the char `meta` reports for them, as q exports them
@@ -268,6 +268,8 @@ def check_publishable(spec: TableSpec) -> None:
             "tickerplant stamps it in front of the published columns"
         )
     for column, char in spec.columns:
+        if (why := column_name_reason(column)) is not None:
+            raise SchemaError(f"{spec.name}.{column}: cannot be a column name: it is {why}")
         if char == MIXED:
             raise SchemaError(_untyped(spec.name, column))
         if char not in NESTED_CHARS and char not in TYPE_CHARS.values():

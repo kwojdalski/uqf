@@ -27,6 +27,7 @@ from uqs.deploy import (
     history,
     inspection,
     lock,
+    lock_scripts,
     payload,
     prune,
     runtime_install,
@@ -258,7 +259,9 @@ def test_an_empty_heartbeat_reads_as_its_files_time_so_the_lock_can_be_broken(tm
     (path / "owner").write_text(lock.record("push", "R", 1000) + "\n")
     (path / "heartbeat").write_text("")
     os.utime(path / "heartbeat", (time.time() - 5000, time.time() - 5000))
-    body = lock.INFO.format(lock=q(str(path)), heartbeat=lock.HEARTBEAT.format(lock=q(str(path))))
+    body = lock_scripts.INFO.format(
+        lock=q(str(path)), heartbeat=lock_scripts.HEARTBEAT.format(lock=q(str(path)))
+    )
     info = dict(line.split("=", 1) for line in _bash(body).splitlines() if "=" in line)
     assert int(info["age"]) >= 5000
     assert lock.verdict({**info, "host": "elsewhere"}, "here", lambda _p: False, 1000)[0]

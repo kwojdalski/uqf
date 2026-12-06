@@ -195,3 +195,11 @@
     quotes:([] sym:3#`EURUSD; time:.qt.qetl.enrich.s[8 0 20]; mid:1.2 1.1005 1.3);
     r:.qf.exec.markout_at_horizons[quotes;trades;0D00:00:01 0D00:00:10];
     .qunit.assertEquals[r`ref_price;1.1005 1.2;"unsorted quotes: the 1s horizon reads the 0s quote, the 10s one the 8s quote - never the 20s one"]};
+
+.qt.qetl.enrich.test_lookup_refuses_a_tolerance_vector_by_name:{[t]
+    / #3265: a timespan vector passed the type test and failed later with a bare 'type.
+    r:([] sym:`a`a; time:2026.10.01D10:00:00 2026.10.01D10:00:05; mid:1 2f);
+    e:([] sym:enlist `a; time:enlist 2026.10.01D10:00:07);
+    spec:{[tol] `keys`ref_time`event_time`attach`tolerance!(enlist `sym;`time;`time;enlist[`mid]!enlist `mid;tol)};
+    .qunit.assertThrows[{[r;e;s] .qf.mkt.lookup[r;e;s]}[r;e];spec enlist 0D00:00:01;"asof.lookup: tolerance must be a timespan atom*";"a vector"];
+    .qunit.assertEquals[(.qf.mkt.lookup[r;e;spec 0D00:00:10])`status;enlist `ok;"an atom as before"]};

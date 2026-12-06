@@ -21,8 +21,8 @@
 / at the first. It still throws for genuinely malformed input (a quotes
 / table missing required columns), same as everywhere else.
 / .
-/ Requires book.q (top_sides, for check_market_data_quality) and forwards.q
-/ (require_depth_quotes) to be loaded first.
+/ Requires book.q (top_sides, for check_market_data_quality) and
+/ foundation/schema.q (.qf.util.require_depth_quotes) to be loaded first.
 
 \d .
 
@@ -46,7 +46,7 @@
 / so a quote with an ask and no bid read as a data error (#546). .qf.mkt.crossed_top
 / owns that guard now, for every path that decides a crossed book.
 / @param quotes table `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes
-/   (see forwards.q's require_depth_quotes) - any row order, needn't be sorted
+/   (see schema.q's .qf.util.require_depth_quotes) - any row order, needn't be sorted
 / @param max_spread_bps a spread at or below this many bps is `ok; above
 /   it (and non-negative) is `wide
 / @return a table time/sym/spread_bps/status (`ok`, `crossed`, `wide`, or
@@ -138,7 +138,9 @@
     / back with a null last_ts, which is `stale: no timed quote at or before
     / the cutoff. (Syms with only quotes after the cutoff stay absent.)
     latest:select last_ts:max time by sym from quotes where not null time, time<=cutoff;
-    untimed:exec distinct sym from quotes where null time;
+    / a sym is untimed only when EVERY row of it is: one untimed row beside a sym's quotes after the cutoff
+    / made that sym stale where it belongs absent (#3265)
+    untimed:exec sym from (select all_null:all null time by sym from quotes) where all_null;
     untimed:untimed except exec sym from latest;
     result:([] sym:(exec sym from latest),untimed; last_ts:(exec last_ts from latest),(count untimed)#0Np);
     result:update age:cutoff-last_ts from result;
@@ -170,7 +172,8 @@
     if[not paired; '"summarize_checks: named_checks must be a list of (check_name;check_table) pairs - enlist a single pair"];
     empty:([] check:`symbol$(); status:`symbol$(); detail:());
     rows:empty,raze {[empty;pair]
-        check_name:pair 0; t:pair 1;
+        / a keyed check table (a check by sym) is unkeyed first: its rows failed the select with 'length (#3265)
+        check_name:pair 0; t:0!pair 1;
         bad:select from t where status<>`ok;
         if[0=count bad; :empty];
         ([] check:count[bad]#check_name; status:bad`status; detail:.qf.util.full each bad)

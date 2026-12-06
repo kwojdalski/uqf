@@ -29,6 +29,7 @@ from pathlib import Path
 
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
+from uqs.qsaid import said as q_said
 from uqs.stack.env import with_interpreter
 from uqs.stack.hdb_types import declared_schema
 
@@ -166,7 +167,7 @@ def _write_lock(
     tag = "LOCKED|" if action == "acquire" else "RELEASED|"
     lines = [line for line in result.stdout.splitlines() if line.startswith(tag)]
     if result.returncode != 0 or len(lines) != 1:
-        said = " ".join((result.stderr or result.stdout).strip().splitlines()[-3:])
+        said = q_said(result.stderr or result.stdout)
         if action == "acquire":
             for kind, refusal in LOCK_REFUSALS:
                 if kind in said:
@@ -222,8 +223,7 @@ def _run_stage(
     tag = {"reset-check": "PLAN|", "check": "CHECKED|"}.get(mode, "STAGED|")
     lines = [line for line in result.stdout.splitlines() if line.startswith(tag)]
     if result.returncode != 0 or len(lines) != 1:
-        said = (result.stderr or result.stdout).strip().splitlines()[-3:]
-        raise UqsError(f"HDB migration stage failed: {' '.join(said)}")
+        raise UqsError(f"HDB migration stage failed: {q_said(result.stderr or result.stdout)}")
     if mode in ("reset-check", "check"):
         return lines[0].split("|", 1)[1]
     _, count, source = lines[0].split("|", 2)

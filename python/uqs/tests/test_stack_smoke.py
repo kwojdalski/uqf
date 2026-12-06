@@ -148,9 +148,18 @@ def test_a_non_utf8_byte_in_an_error_log_is_reported_not_raised(tmp_path):
 
 def test_a_process_with_no_error_log_yet_is_not_a_failure(tmp_path):
     """A process that has never written one is the healthy case."""
-    missing = (tmp_path / "err_never_ran1.log").resolve()
-    assert stack_smoke.error_log_sizes(tmp_path, {"never_ran1"}) == {"never_ran1": (missing, 0)}
+    assert stack_smoke.error_log_sizes(tmp_path, {"never_ran1"}) == {"never_ran1": (None, 0)}
     assert stack_smoke.new_error_lines(tmp_path, {}, {"never_ran1"}) == {}
+
+
+def test_a_first_error_log_opened_while_watching_is_counted_once(tmp_path):
+    """#3254: with no alias before, the alias's own path was the baseline, and read
+    through the alias TorQ then made it counted the first log's lines twice."""
+    before = stack_smoke.error_log_sizes(tmp_path, {"rdb1"})
+    dated = tmp_path / "err_rdb1_20261206T100000.log"
+    dated.write_text("ERROR one\n")
+    (tmp_path / "err_rdb1.log").symlink_to(dated.name)
+    assert stack_smoke.new_error_lines(tmp_path, before, {"rdb1"}) == {"rdb1": ["ERROR one"]}
 
 
 def test_an_unlisted_publisher_is_still_expected(monkeypatch: pytest.MonkeyPatch):

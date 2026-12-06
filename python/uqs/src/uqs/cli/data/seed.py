@@ -23,7 +23,7 @@ from uqs.cli.common.shared import (
 from uqs.cli.data.hdb_scope import AttachOpt, HdbOpt, local_hdb, tables_given
 from uqs.paths import UqsError, UqsUsageError, paths_for_root
 from uqs.runtimes import RUNTIMES
-from uqs.stack import hdb_seed, hdb_types, runtime
+from uqs.stack import generated, hdb_seed, hdb_types, runtime
 
 #: What `data seed --on-conflict` does with a table already there.
 SEED_CONFLICTS = ("ignore", "replace")
@@ -52,7 +52,10 @@ def _copy(target, source, wanted, first, last_day, replace, dest) -> str:
     against the declared schema in a temporary file - this runtime's own data
     directory is neither bootstrapped nor written for an HDB it does not hold (#3182)."""
     if dest is None:
-        runtime.bootstrap(target)
+        # under the lifecycle lock every start and stop holds over its bootstrap, so
+        # this one cannot rewrite process.csv or database.q mid-start (RACES-15)
+        with generated.lifecycle_lock(target, wait=0):
+            runtime.bootstrap(target)
         return hdb_seed.seed(target, source, wanted, first, last_day, replace, False)
     with tempfile.TemporaryDirectory() as tmp:
         schema = Path(tmp) / "database.q"

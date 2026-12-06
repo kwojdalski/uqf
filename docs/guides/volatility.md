@@ -35,7 +35,10 @@ measure's `min_obs`, a derived series too short for the formula, an all-null
 price: null. A structural mistake is never a null: a window that lacks a needed
 column, a parameter of the wrong type, an unknown name, a value out of range, or
 a label the window does not hold (a `reference`, a `target`, the `weights` of a
-basket) throws, naming it, **whatever the window's length**.
+basket) throws, naming it, **whatever the window's length**. So does a window
+whose `time` holds a null or runs backwards (within each venue, for a cross
+window): every measure reads its window as ordered by time, and an unsorted one
+gave a plausible wrong number.
 
 **The check order**, the same in every measure and in the execution benchmarks
 ([the benchmark guide](execution-benchmarks.md)):
@@ -188,9 +191,11 @@ fit, plus the fitted ones once a fit exists, less
 instrument and publish only for it: `tick_move`
 (`.qpipe.transform.vol_measure.ticks`: sym to tick size), `volume_rv`
 (`buckets`: sym to traded size per bucket) and `beta_residual` (`reference`: the
-reference sym). `basket_vol` is equal-weighted over the syms of the window. A
-range measure reads the window's mids cut into bars (`bar_width`: 5 seconds, 30
-seconds, 5 minutes by window).
+reference sym). `basket_vol` is equal-weighted over the syms of the window. The
+cross measures read each series as-of one grid and drop a series whose latest
+mid is older than `max_age` (5 seconds), so a series that went silent is not
+carried at its last mid to the window's end. A range measure reads the window's
+mids cut into bars (`bar_width`: 5 seconds, 30 seconds, 5 minutes by window).
 
 **Live equals batch.** The job and its twin call the same function, `book_stats`
 or `trade_stats`; `tests/q/test_hdb_vol_measure_backfill.q` requires the same

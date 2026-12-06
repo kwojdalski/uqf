@@ -690,3 +690,43 @@ def test_an_equivalent_respelling_of_our_row_is_refused_not_cut_from_another_row
     with pytest.raises(AttachmentError, match="an operator changed them"):
         sort_file.remove(post, "trade", tmp_path / "bak")
     assert csv.read_text() == edited
+
+
+def test_an_unreadable_sibling_manifest_is_its_own_blocker_not_an_error(tmp_path):
+    """ATTACH-10 (#3250): one sibling attachment's corrupt manifest raised out of
+    the sort-row check, stopping every detach with advice about the stack."""
+    for name in ("a", "b"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "attachment.json").write_text("{}")
+    (tmp_path / "b" / "manifest.json").write_text("{not json")
+    users, unread = sorting._needed_elsewhere("a", "/stack/config/sort.csv", "t", tmp_path)
+    assert users == []
+    assert [name for name, _ in unread] == ["b"]
+    assert "is not a readable manifest" in unread[0][1]
+
+
+def test_verifying_a_remote_stack_does_not_read_a_local_file_at_its_sort_csv_path(tmp_path):
+    """ATTACH-15 (#3250): verify read the file at the stack's sort.csv path on
+    THIS machine - another file - and judged the remote stack by it."""
+    from uqs.attach.topology import observe
+
+    fake = FakeStack()
+    table = "piggybank_general_ledger"
+    wdb = fake.named("wdb1")
+    wdb["cwd"] = str(tmp_path)
+    wdb["sortrows"] = [*wdb["sortrows"],
+                       {"tabname": table, "att": "p", "col": "sym", "sort": True},
+                       {"tabname": table, "att": "", "col": "time", "sort": True}]  # fmt: skip
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "sort.csv").write_text("tabname,att,column,sort\ndefault,p,sym,1\n")
+    att = service.create(
+        "a", "pb_general_ledger", make_bundle(tmp_path / "pb"), 6000, ROOT, host="testhost"
+    )
+    att = dataclasses.replace(
+        att, tables=(dataclasses.replace(att.tables[0], sort=(("sym", "p"), ("time", ""))),)
+    )
+    obs, _ = observe(att, fake)
+    remote = Host(port_open=lambda h, p: True, local_names=("localhost",))
+    found = sorting.checks(att, obs, fake, remote)
+    assert found and all(ok for _, ok, _ in found), found
+    assert not any(str(tmp_path) in name for name, _, _ in found)
