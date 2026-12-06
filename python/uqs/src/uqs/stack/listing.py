@@ -11,6 +11,7 @@ from uqs.cells import Shown
 from uqs.interpreter import InterpreterStatus, interpreter_status
 from uqs.logger import get_logger
 from uqs.model import profiles
+from uqs.model.declaration_files import declaration_paths
 from uqs.model.declarations import declaration_calls, declared_outputs, symbols
 from uqs.model.dependencies import dependency_rows, inputs_by_process, outputs_by_process
 from uqs.model.jobs import job_rows
@@ -42,7 +43,7 @@ def _worker_datasets(paths: UqsPaths) -> dict[str, str]:
     `uqs job new --outputs` gives it and its coverage is recorded under.
     """
     out: dict[str, str] = {}
-    for path in sorted((paths.repo_root / WORKER_DIR).glob("*.q")):
+    for path in declaration_paths(paths.repo_root / WORKER_DIR):
         for fn, name, fields in declaration_calls(path.read_text()):
             if fn != "qetl.job.bounded.define" or not (dataset := declared_outputs(fields, name)):
                 continue

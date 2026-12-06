@@ -60,6 +60,7 @@ sys.path.insert(0, str(REPO / "python" / "uqs" / "src"))
 
 from uqs.model import (  # noqa: E402
     load_plan,  # noqa: E402
+    load_plan_q,  # noqa: E402
     profiles,
     schemas,
 )
@@ -364,7 +365,7 @@ def outputs() -> tuple[tuple[Path, str], ...]:
     return (
         (OUT, render()),
         (DAG_OUT, render_dag()),
-        (PLAN_OUT, load_plan.render(load_plan.load_plan(REPO))),
+        (PLAN_OUT, load_plan_q.render(load_plan.load_plan(REPO))),
         (PORTS_OUT, ports),
         (GUIDE, render_guide()),
     )
