@@ -214,9 +214,9 @@ surface:{[]
 .qcat.describe[`last_value]:
     "One change to a pair's current price: the newest level-0 bid, ask and mid across sources, FX and crypto, with the source that quoted it and its own source_time. Appended only when a newer book replaces the held one, so read the latest row per sym (select by sym) for the one shared current price";
 .qcat.describe[`fx_markout]:
-    "One component of one execution at one horizon, from the normalized FX markout calculation: the markout against the reference mid, the execution residual, each cross leg's allocation, or the reconciling residual (kind), in pips and in money (the quote currency, and the reporting currency where a rate is declared), with the prices behind it and whose clock they are on - a row per (venue, fill_id, horizon, kind, step)";
+    "One component of one execution at one horizon, from the normalized FX markout calculation: the markout against the reference mid, the execution residual, each cross leg's allocation, or the reconciling residual (kind), in pips and in money (the quote currency, and the reporting currency where a rate is declared), with the prices behind it and whose clock they are on - a row per (venue, sym, fill_id, horizon, kind, step)";
 .qcat.describe[`fx_markout_wide]:
-    "One execution at one horizon, from the normalized FX markout calculation: the markout, the execution residual and the reconciling residual side by side, with up to three cross legs and their allocations - the wide layout of fx_markout, with the total's money, a row per (venue, fill_id, horizon)";
+    "One execution at one horizon, from the normalized FX markout calculation: the markout, the execution residual and the reconciling residual side by side, with up to three cross legs and their allocations - the wide layout of fx_markout, with the total's money, a row per (venue, sym, fill_id, horizon)";
 .qcat.describe[`flow_segment]:
     "The segment a trade (or a venue or sym) was assigned by markout behaviour: informed, uninformed, fast_reverting, noise or mixed, with its distance to the segment's centroid, confidence, and the model and configuration that made it - a row per entity and window";
 .qcat.unbounded[`flow_segment]:
@@ -226,7 +226,7 @@ surface:{[]
 .qcat.unbounded[`reference_price]:
     "one row per instant a definition's rules produce: at most one a second for a grid rule, one a book change for an events rule - a day of a few instruments is thousands to hundreds of thousands of rows";
 .qcat.describe[`flow_segment_live]:
-    "The segment a public trade has as its markouts arrive, by the newest stored flow model: flow_segment's row for a trade, published when its segment is first known (its first priced horizon is in, never before), when a later horizon or a newer model changes it, and when its curve completes. horizons says how many of the model's horizons the row used and complete whether that is all; distance, margin and confidence are over those horizons alone. Read the latest row per (venue, fill_id) for a trade's segment now; a complete row is the one flow_segment holds for it";
+    "The segment a public trade has as its markouts arrive, by the newest stored flow model: flow_segment's row for a trade, published when its segment is first known (its first priced horizon is in, never before), when a later horizon or a newer model changes it, and when its curve completes. horizons says how many of the model's horizons the row used and complete whether that is all; distance, margin and confidence are over those horizons alone. Read the latest row per (venue, sym, fill_id) for a trade's segment now; a complete row is the one flow_segment holds for it";
 .qcat.unbounded[`flow_segment_live]:
     "a row when a trade's segment is first known, again for each change and once at completion: at most a few a trade, and about one in the usual case of a trade whose markouts arrive together - a day of crypto markouts is a few hundred thousand trades";
 .qcat.describe[`flow_segment_drift]:

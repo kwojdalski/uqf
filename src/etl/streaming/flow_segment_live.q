@@ -9,7 +9,7 @@
 / reads is already scored - it has no reference and nothing to wait for. Not rolling or bars: nothing here is a statistic over a window of
 / trades or a bar. What it keeps is the other thing the framework has no kind for, a small table of things in flight that each batch
 / updates and eviction empties, so it is a custom handler. The horizon job's own pattern is borrowed where it applies: a trade is
-/ identified by the md5 of (venue; fill_id), not a symbol; completed trades are remembered for a while so a redelivery is not assigned
+/ identified by the md5 of (venue; sym; fill_id); completed trades are remembered for a while so a redelivery is not assigned
 / twice; and a trade that never completes expires.
 / .
 / WHAT A TRADE HOLDS is the horizons that have come in and their markouts in bps: a prefix of its curve, in the order the horizons elapse.
@@ -22,7 +22,7 @@
 /   changed       a later horizon, or a newer model, gives it another segment (a newer model alone, with the same segment, publishes nothing)
 /   complete      every horizon of the model is in: one last row with the whole curve's distance, margin and confidence, which for a
 /                 trade whose rows arrive together is the same row as its first
-/ A batch that adds a horizon without changing the segment publishes nothing. The latest row per (venue; fill_id) is the trade's segment now,
+/ A batch that adds a horizon without changing the segment publishes nothing. The latest row per (venue; sym; fill_id) is the trade's segment now,
 / and once it is complete it is the row flow_segment holds for the same trade, model and configuration.
 / .
 / THE MODEL. The newest `flow_model` snapshot of the segmentation's configuration (.qetl.segment.latest_model), looked for again every

@@ -25,7 +25,7 @@
 
 .qpipe.source.hdb_exec_benchmark_history.time_column:`source_time
 
-.qpipe.source.hdb_exec_benchmark_history.row_key:`venue`fill_id
+.qpipe.source.hdb_exec_benchmark_history.row_key:`venue`sym`fill_id
 
 / How many days a fit's history spans, the window's day included.
 .qpipe.source.hdb_exec_benchmark_history.days:3

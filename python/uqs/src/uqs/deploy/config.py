@@ -37,6 +37,12 @@ DEFAULT_CONNECT_TIMEOUT = 10
 DEFAULT_COMMAND_TIMEOUT = 900
 DEFAULT_VERIFY_TIMEOUT = 180
 
+#: The shortest --soak, in seconds. A job's stream_health record is written on
+#: each uptime beat, every `.qetl.uptime.period` (60s, src/etl/core/uptime.q),
+#: and a soak passes only a job that beat inside it: a shorter one rolled back
+#: every healthy push (#3322). One period, and half again for a late timer.
+SOAK_MIN = 90
+
 #: One-liners run with the server's python3: a file's sha256, and an atomic
 #: rename (os.replace) - portable where `mv -T` and `sha256sum` are not.
 SHA256_PY = "import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())"
@@ -256,8 +262,11 @@ def make_config(
             raise ValueError(f"--release-repo {release_repo!r} is not OWNER/NAME")
         if keep is not None and keep < 0:
             raise ValueError("--keep must be 0 or more")
-        if soak is not None and soak <= 0:
-            raise ValueError("--soak must be positive")
+        if soak is not None and soak < SOAK_MIN:
+            raise ValueError(
+                f"--soak must be at least {SOAK_MIN}s: a streaming job beats once a minute, "
+                "and a soak no job beat inside fails every push"
+            )
         modes = {"q": q_mode, "torq": torq_mode, "python": python_mode}
         pinned = pins.checked(
             expected_sha256=expected_sha256,

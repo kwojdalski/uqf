@@ -38,7 +38,7 @@
 .qpipe.transform.fx_markout_outputs.wide_legs:3
 
 / The identity of a (execution, horizon): what the long and wide rows are keyed on.
-.qpipe.transform.fx_markout_outputs.identity:`venue`fill_id`horizon
+.qpipe.transform.fx_markout_outputs.identity:`venue`sym`fill_id`horizon
 
 / The FX layout spec markout_layouts reads: which long column belongs to the execution,
 / to the (execution, horizon), or to a component, and the components in wide order.
@@ -48,11 +48,11 @@
     comps:`execution`leg`leg`leg`residual;
     steps:0 1 2 3 0;
     `columns`execution`horizon`shared`own`base`components`present`per_execution!(
-        cols .qpipe.transform.fx_markout.result;`venue`fill_id;`horizon;
-        `time`source_time`clock`sym`side`size`price`quote_ccy`ref_t0`ref_t1`pip_factor`pip_value`rate`rate_source`rate_sym`rate_time`config_id`version;
+        cols .qpipe.transform.fx_markout.result;`venue`sym`fill_id;`horizon;
+        `time`source_time`clock`side`size`price`quote_ccy`ref_t0`ref_t1`pip_factor`pip_value`rate`rate_source`rate_sym`rate_time`config_id`version;
         `leg`invert`price_t0`price_t1`move`pips`quote_amount`report_amount`status;`total;
         ([] kind:comps; step:steps);`status;
-        `time`source_time`clock`sym`side`size`price`quote_ccy`pip_factor`pip_value`config_id`version)}
+        `time`source_time`clock`side`size`price`quote_ccy`pip_factor`pip_value`config_id`version)}
 
 / The long layout of a calculation result.
 / @param res the calculation result

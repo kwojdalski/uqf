@@ -187,3 +187,20 @@
     .qunit.assertEquals[w`execution_move;(res where (res`kind)=`execution)`move;"the execution component is prefixed"];
     .qunit.assertEquals[.qpipe.transform.markout_layouts.long[sp;w];res;"and the core's rows come back identical"];
     .qunit.assertEquals[.qpipe.transform.markout_layouts.long[sp;.qpipe.transform.markout_layouts.unnest .qpipe.transform.markout_layouts.nested[sp;res]];res;"through nested-wide too"]};
+
+/ A venue numbers its fills per symbol (#3312): two same-id fills on different symbols
+/ are two executions, so the wide layout keys an execution on (venue; sym; fill_id).
+/ Before, the pair read as a duplicate (execution, horizon, kind, step) and the wide
+/ transform refused the whole tick.
+.qt.qpipe.transform.markout_layouts.test_same_id_fills_of_two_syms_are_two_executions:{[tc]
+    e:.qpipe.transform.fx_markout_outputs.sample_executions[];
+    m:.qpipe.transform.fx_markout_outputs.sample_books[];
+    e2:e,update sym:`GBPUSD, price:1.2701 from e;
+    m2:m,update sym:`GBPUSD, bid:bid+0.17, ask:ask+0.17 from m;
+    spec:.qpipe.transform.fx_markout_outputs.job_spec;
+    lng:.qpipe.transform.fx_markout_outputs.score_with[spec;`long;e2;m2];
+    w:.qpipe.transform.fx_markout_outputs.score_with[spec;`wide;e2;m2];
+    .qunit.assertEquals[asc exec distinct sym from w;`EURUSD`GBPUSD;"a wide row set per symbol"];
+    .qunit.assertEquals[count w;count distinct select sym, fill_id, horizon from lng;"one wide row per (venue; sym; fill_id; horizon)"];
+    sp:.qt.qpipe.transform.markout_layouts.fx_spec[];
+    .qunit.assertEquals[(sp`execution;.qpipe.transform.markout_layouts.core_spec[`venue`sym`fill_id`horizon`kind`step`move`status;0#([] kind:`symbol$(); step:`long$());`symbol$()]`execution);(`venue`sym`fill_id;`venue`sym`fill_id);"the FX and the core spec both key on sym"]};
