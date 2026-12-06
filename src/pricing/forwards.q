@@ -74,12 +74,14 @@
 / @param rd domestic (quote currency) decimal annual rate
 / @param t year fraction to the forward date
 / @return the implied foreign (base currency) decimal annual rate
-/ @throws error naming implied_foreign_rate when t is negative
+/ @throws error naming implied_foreign_rate when t is not positive - at t=0
+/   the forward is spot, implies no rate, and returned an infinity (#3266)
 / @eg .qf.px.implied_foreign_rate[1.10;1.132353;0.05;1]  -> 0.01999995
 /   (0.02 to the eye; the residual is the rounding in the 1.132353 input,
 /   and documenting 0.02 overstated what the function returns)
 .qf.px.implied_foreign_rate:{[spot;fwd;rd;t]
     .qf.util.require_year_fraction[`implied_foreign_rate;t];
+    if[any t=0; '"implied_foreign_rate: t must be positive - at t=0 the forward is spot and implies no rate"];
     .qf.px.implied_foreign_rate_dcf[spot;fwd;rd;t;t]};
 
 / implied_foreign_rate with a year fraction per currency, the inverse of
@@ -90,11 +92,13 @@
 / @param td year fraction to the forward date on the quote currency's day count
 / @param tf year fraction to the forward date on the base currency's day count
 / @return the implied foreign (base currency) decimal annual rate
-/ @throws error naming implied_foreign_rate_dcf when td or tf is negative
+/ @throws error naming implied_foreign_rate_dcf when td is negative or tf is
+/   not positive - the rate is divided by tf
 / @eg .qf.px.implied_foreign_rate_dcf[1.27;.qf.px.fwd_simple_dcf[1.27;0.05;0.04;365%360;1];0.05;365%360;1]  -> 0.04
 .qf.px.implied_foreign_rate_dcf:{[spot;fwd;rd;td;tf]
     .qf.util.require_year_fraction[`implied_foreign_rate_dcf;td];
     .qf.util.require_year_fraction[`implied_foreign_rate_dcf;tf];
+    if[any tf=0; '"implied_foreign_rate_dcf: tf must be positive - at t=0 the forward is spot and implies no rate"];
     scaled_spot:spot*.qf.px.growth_simple[rd;td];
     ratio:scaled_spot%fwd;
     (ratio-1)%tf};
@@ -106,11 +110,13 @@
 / @param rf foreign (base currency) decimal annual rate
 / @param t year fraction to the forward date
 / @return the implied domestic (quote currency) decimal annual rate
-/ @throws error naming implied_domestic_rate when t is negative
+/ @throws error naming implied_domestic_rate when t is not positive - at t=0
+/   the forward is spot, implies no rate, and returned an infinity (#3266)
 / @eg .qf.px.implied_domestic_rate[1.10;1.132353;0.02;1]  -> 0.05000005
 /   (0.05 to the eye - same rounding residual as implied_foreign_rate)
 .qf.px.implied_domestic_rate:{[spot;fwd;rf;t]
     .qf.util.require_year_fraction[`implied_domestic_rate;t];
+    if[any t=0; '"implied_domestic_rate: t must be positive - at t=0 the forward is spot and implies no rate"];
     .qf.px.implied_domestic_rate_dcf[spot;fwd;rf;t;t]};
 
 / implied_domestic_rate with a year fraction per currency, the inverse of
@@ -121,11 +127,13 @@
 / @param td year fraction to the forward date on the quote currency's day count
 / @param tf year fraction to the forward date on the base currency's day count
 / @return the implied domestic (quote currency) decimal annual rate
-/ @throws error naming implied_domestic_rate_dcf when td or tf is negative
+/ @throws error naming implied_domestic_rate_dcf when tf is negative or td is
+/   not positive - the rate is divided by td
 / @eg .qf.px.implied_domestic_rate_dcf[1.27;.qf.px.fwd_simple_dcf[1.27;0.05;0.04;365%360;1];0.04;365%360;1]  -> 0.05
 .qf.px.implied_domestic_rate_dcf:{[spot;fwd;rf;td;tf]
     .qf.util.require_year_fraction[`implied_domestic_rate_dcf;td];
     .qf.util.require_year_fraction[`implied_domestic_rate_dcf;tf];
+    if[any td=0; '"implied_domestic_rate_dcf: td must be positive - at t=0 the forward is spot and implies no rate"];
     ratio:(fwd%spot)*.qf.px.growth_simple[rf;tf];
     (ratio-1)%td};
 
@@ -178,6 +186,8 @@
         '"forward_at_date: curve is missing ",", " sv string missing];
     if[2>count curve; '"forward_at_date: curve needs at least two nodes"];
     dates:curve`value_date;
+    / a null sorts first, so it passed for the earliest node (#3266)
+    if[any null dates; '"forward_at_date: curve has a null value_date"];
     if[(count dates)<>count distinct dates; '"forward_at_date: curve has duplicate value dates"];
     if[not dates~asc dates; '"forward_at_date: curve must be sorted by value_date"];
     }
@@ -200,14 +210,17 @@
 /   `none`flat`linear (default `none); an unknown key is refused
 / @return dict value_date, points, outright, lower, upper (the bracketing
 /   node dates), lower_weight, upper_weight, extrapolated
-/ @throws error for a malformed curve, a duplicate date, an unknown option,
-/   or a date outside the curve under the `none policy
+/ @throws error for a malformed curve, a null or duplicate date, an unknown
+/   option, a null value_date, or a date outside the curve under the `none policy
 / @eg (.qf.px.forward_at_date[1.10;([] value_date:2026.10.01 2026.10.11; forward_points:10 30f);2026.10.06;10000;::])`outright  -> 1.102
 .qf.px.forward_at_date:{[spot;curve;value_date;pip_factor;opts]
     .qf.px.require_curve curve;
     policy:(.qf.util.resolve_opts[`forward_at_date;opts;.qf.px.forward_at_date_defaults])`extrapolation;
     if[not policy in .qf.px.extrapolations;
         '"forward_at_date: extrapolation must be one of ",(", " sv string .qf.px.extrapolations),", got ",string policy];
+    / a null date is below every node: it priced as the first node, flagged
+    / extrapolated, under every policy but `none (#3266)
+    if[null value_date; '"forward_at_date: value_date is null"];
     dates:curve`value_date;
     pts:`float$curve`forward_points;
     outside:(value_date<first dates) or value_date>last dates;
@@ -256,6 +269,9 @@
     if[count missing:.qf.px.swap_keys where not .qf.px.swap_keys in key swap;
         '"swap: terms are missing ",", " sv string missing];
     if[not (swap`near_side) in -1 1; '"swap: near_side must be 1 (buy base) or -1 (sell base)"];
+    / a null date is before every date: a null near leg passed as before
+    / far_date and was then "settled" and dropped from the PV (#3266)
+    if[any null swap`near_date`far_date; '"swap: near_date and far_date must not be null"];
     if[not (swap`far_date)>swap`near_date; '"swap: far_date must be after near_date"];
     if[not 0<swap`notional; '"swap: notional must be positive - direction is near_side's"];
     }
@@ -310,7 +326,8 @@
 / @return dict near_pv, far_pv, pv (quote currency), market_points,
 /   contract_points (pips), settled (legs), near_pv01, far_pv01 (PV change
 /   for bump_pips on that leg's mark)
-/ @throws error naming malformed terms, market data or an unknown option
+/ @throws error naming malformed terms, market data, an unknown option or a
+/   null valuation_date
 / @eg (.qf.px.swap_value[.qf.px.mock_swap;.qf.px.mock_swap_market;2026.09.18;10000;::])`pv  -> -1976.08
 .qf.px.swap_value:{[swap;market;valuation_date;pip_factor;opts]
     .qf.px.require_swap swap;
@@ -319,6 +336,8 @@
     if[count missing:need where not need in key market;
         '"swap_value: market is missing ",", " sv string missing];
     bump:(.qf.util.resolve_opts[`swap_value;opts;.qf.px.swap_value_defaults])`bump_pips;
+    / a null valuation date is before every leg, so a settled swap read live
+    if[null valuation_date; '"swap_value: valuation_date is null"];
     notional:`float$swap`notional;
     near_side:swap`near_side;
     far_side:neg near_side;

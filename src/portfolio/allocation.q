@@ -240,6 +240,10 @@
         99h=type opts; opts;
         '"allocate: opts must be (::) for the defaults, a dictionary of options, or a method name"];
     o:.qf.util.resolve_opts[`allocate;o;.qf.exec.default_opts];
+    / A null as_of compares below every time, so it truncated every trade away
+    / and the book read flat (#3266). (::), the default, is no truncation.
+    if[not (::)~o`as_of;
+        if[any null o`as_of; '"allocate: as_of is null - pass an instant, or leave it out for no truncation"]];
     / 100 104h rather than 100h alone: by_cols returns a PROJECTION, so the
     / filter a caller is most likely to pass is not a plain lambda.
     if[not all (type each o`universe`where) within 100 104h;
@@ -350,11 +354,12 @@
              lot`price; "f"$row`trade_price);
         qty-:take;
         / Float residue is not a position: a sliver left on either side of
-        / the match is flat, so it opens no lot and leaves none behind (#1278).
-        if[.qf.port.is_flat qty; qty:0f];
+        / the match is flat, so it opens no lot and leaves none behind (#1278) -
+        / judged against the sizes netted, since rounding grows with them (#3266).
+        if[.qf.port.is_flat_netted[qty;row`size]; qty:0f];
         / Indexed, not `lots _ ix`: dropping a row from a table by position
         / throws 'type on PeachQ, and the two agree on KDB-X.
-        lots:$[.qf.port.is_flat lot[`qty]-take; lots (til count lots) except ix; @[lots;`qty;@[;ix;-;take]]];
+        lots:$[.qf.port.is_flat_netted[lot[`qty]-take;lot`qty]; lots (til count lots) except ix; @[lots;`qty;@[;ix;-;take]]];
         ];
     if[0<qty;
         lots:(m`open)[lots;
@@ -429,8 +434,9 @@
 / @param opts an options dict (see default_opts), or a bare method name
 / @return a dict with `matches (the ledger, plus a pnl column) and `residual (unmatched open lots)
 / @throws error on a missing column, an unknown option, an unregistered method,
-/   a trade side that is not 1 or -1, a null size or trade_price (#2381), or a
-/   negative size (#2533)
+/   a trade side that is not 1 or -1, a null size or trade_price (#2381), a
+/   negative size (#2533), a null as_of, or an opening lot whose trade_id or
+/   time is typed unlike the trades' (#3266)
 / @eg count .qf.exec.run[([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`EURUSD; side:1 -1; size:2#1000000f; trade_price:1.0 2.0);`fifo]`matches -> 1
 .qf.exec.run:{[trades;opts]
     o:.qf.exec.normalized_opts[opts];
@@ -438,6 +444,15 @@
     bys:o`by;
     trades:.qf.exec.prepared[trades;bys];
     opening:.qf.exec.prepared_opening[o`opening;bys];
+    / A carried-in lot joins the trades' lot queue, so its id and time must
+    / be the trades' types: a symbol id beside the row-index ids was a bare
+    / 'type from the upsert that seeds the queue (#3266).
+    if[98h=type opening;
+        mistyped:{[o;t;c] $[c in cols o; not (type o c)=type t c; 0b]}[opening;trades] each lot_ids:`trade_id`time;
+        if[any mistyped;
+            c:first lot_ids where mistyped;
+            '"allocate: opening's ",(string c)," is type ",(.Q.s1 type opening c)," but the trades' is ",
+             (.Q.s1 type trades c)," - carry lots in with the trades' own ",(string c)," type"]];
     trades:(o`universe) trades;
     / A queue never crosses syms (#2530): a `by without sym buckets on
     / something else, so a USDJPY sell would close a EURUSD lot and book

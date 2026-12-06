@@ -54,11 +54,13 @@
 .qf.px.weekday:{[d] .qf.px.weekdays (`long$`date$d) mod 7}
 
 / Private: the holidays of `ccys`, refusing a currency the calendars lack.
-/ @param ccys the currencies, a symbol list
+/ @param ccys the currencies, a symbol list or one symbol - `ccys where` of an
+/   atom was a bare 'type (#3266)
 / @param calendars dict currency -> holiday dates
 / @return every holiday date of every currency, as one list
 / @private
 .qf.px.holidays_of:{[ccys;calendars]
+    ccys:(),ccys;
     if[not 99h=type calendars; '"calendar: calendars must be a dictionary of currency -> holiday dates"];
     if[count missing:ccys where not ccys in key calendars;
         '"calendar: no holiday calendar for ",(", " sv string missing)," - supply one, even an empty list, rather than assume none"];
@@ -147,16 +149,20 @@
 / Add `n` joint business days to `d`: each day after `d` that is a business
 / day counts one. `d` itself need not be a business day.
 / @param d the start date
-/ @param n business days to add, a non-negative integer
+/ @param n business days to add, a non-negative whole number - a fraction
+/   was rounded and a null read as negative (#3266)
 / @param ccys the currencies whose holidays count
 / @param calendars dict currency -> holiday dates
 / @param weekend the weekend days
 / @return the date `n` business days after `d`
-/ @throws error on a null date, or naming the currencies when no business
-/   day lies within ten years (#2447)
+/ @throws error on a null date, an n that is null, negative or not a whole
+/   number, or naming the currencies when no business day lies within ten
+/   years (#2447)
 / @eg .qf.px.add_business_days[2026.09.18;2;`EUR`USD;`EUR`USD!(();());`sat`sun]  -> 2026.09.22
 .qf.px.add_business_days:{[d;n;ccys;calendars;weekend]
     d:.qf.px.require_date[`add_business_days;d];
+    if[not $[(type n) within -9 -5h; (not null n) and n=floor n; 0b];
+        '"add_business_days: n must be a whole number of days, got ",.Q.s1 n];
     if[n<0; '"add_business_days: n must not be negative"];
     good:.qf.px.is_business_day[;ccys;calendars;weekend];
     left:n;
@@ -291,15 +297,19 @@
 / than a tenor is taken as an explicit value date and only rolled. Every
 / roll and month end is on the pair's settle_ccys, as spot_date's is, so a
 / cross's value date avoids a USD holiday too (#1023).
-/ @param spot_date the spot date the tenor runs from
+/ @param spot_date the spot date the tenor runs from - a timestamp counts as its date
 / @param tenor a tenor symbol (`1W`3M`1Y) or an explicit value date
 / @param pair the currency pair
 / @param calendars dict currency -> holiday dates; both currencies, and settle_via's
 / @param conventions dict pair -> `spot_lag`roll`eom`weekend!(...), optionally `settle_via
 / @return dict date, spot_date, tenor, unadjusted, roll, eom_applied, calendars
-/ @throws error naming a missing calendar, pair or convention, or a bad tenor
+/ @throws error naming a missing calendar, pair or convention, a bad tenor,
+/   or a null spot_date
 / @eg (.qf.px.forward_date[2026.09.22;`1M;`EURUSD;.qf.px.mock_calendars;.qf.px.mock_conventions])`date  -> 2026.10.22
 .qf.px.forward_date:{[spot_date;tenor;pair;calendars;conventions]
+    / As a date, not as given: a timestamp spot added a D or W tenor in
+    / nanoseconds, so 1W settled on the spot date itself (#3266).
+    spot_date:.qf.px.require_date[`forward_date;spot_date];
     c:.qf.px.pair_terms[pair;conventions];
     explicit:-14h=type tenor;
     parts:$[explicit; (0;"V"); .qf.px.tenor_parts[tenor]];

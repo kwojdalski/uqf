@@ -421,7 +421,7 @@
     .qunit.assertThrows[{[q] .qf.mkt.cross_book_at[q;`EURUSD;2026.01.01D10;enlist 1e6;enlist `mid]};q0;
         "cross_book_at: no chain of available pairs in quotes connects EUR and USD";"empty quotes -> named refusal"];
     .qunit.assertThrows[.qf.mkt.cross_ref_price_at[q0;`EURUSD;;1e6];2026.01.01D10;
-        "cross_book_at: no chain of available pairs in quotes connects EUR and USD*";"and cross_ref_price_at names it too"]};
+        "cross_ref_price_at: no chain of available pairs in quotes connects EUR and USD*";"and cross_ref_price_at names itself (#3266)"]};
 
 .qt.qf.px.forwards.test_cross_decomp_three_leg_chain:{[t]
     .qunit.assertEquals[.qf.mkt.cross_decomp[`AUDUSD`EURUSD`EURPLN;`AUDPLN];`AUDUSD`EURUSD`EURPLN;"AUDPLN decomposes into the 3 legs bridging AUD->USD->EUR->PLN"]};
@@ -780,7 +780,7 @@
     quotes:.qt.qf.px.forwards.mk_ts_quotes_table[::];
     trade_time:2026.01.01D00:00:00.000000000+0D00:00:00.500;
     wrapper:{[q;trade_time] .qf.exec.cross_markout_at_horizons[q;`AUDPLN;trade_time;1;2.5650;10000;enlist 0D00:00:00;0]}[;trade_time];
-    .qunit.assertThrows[wrapper;quotes;"cross_ref_price_at: ref_size must be a positive number, got 0";"ref_size 0 is refused by name, not nulled"]};
+    .qunit.assertThrows[wrapper;quotes;"cross_markout_at_horizons: ref_size must be a positive number, got 0";"ref_size 0 is refused by name - the caller's (#3266) - not nulled"]};
 
 .qt.qf.px.forwards.test_cross_ref_price_at_refuses_a_negative_or_non_numeric_ref_size:{[t]
     quotes:.qt.qf.px.forwards.mk_ts_quotes_table[::];
@@ -794,7 +794,7 @@
     before:(min quotes`time)-0D00:00:01;
     .qunit.assertTrue[null .qf.mkt.cross_ref_price_at[quotes;`AUDPLN;before;1];"no quote yet for a leg is still a null"];
     / anything else surfaces: unsorted quotes reach cross_book_at's own refusal
-    .qunit.assertThrows[{[q] .qf.mkt.cross_ref_price_at[q;`AUDPLN;2026.01.01D00:00:00.500000000;1]};reverse quotes;"cross_book_at: quotes must be sorted*";"a failure other than no-quote-yet is re-raised, not nulled"]};
+    .qunit.assertThrows[{[q] .qf.mkt.cross_ref_price_at[q;`AUDPLN;2026.01.01D00:00:00.500000000;1]};reverse quotes;"cross_ref_price_at: quotes must be sorted*";"a failure other than no-quote-yet is re-raised, not nulled"]};
 
 / #3102 item 28: one as-of join per leg for every time is the per-time answer, null included.
 .qt.qf.px.forwards.test_cross_ref_prices_at_equals_cross_ref_price_at_per_time:{[t]
@@ -804,8 +804,8 @@
     {[q;times;s] .qunit.assertEquals[.qf.mkt.cross_ref_prices_at[q;s;times;1];{[q;s;tm] .qf.mkt.cross_ref_price_at[q;s;tm;1]}[q;s;] each times;"same as a call per time"]}[quotes;times;] each `AUDPLN`AUDUSD;
     .qunit.assertTrue[null first .qf.mkt.cross_ref_prices_at[quotes;`AUDPLN;times;1];"a time before any quote is null"];
     .qunit.assertEquals[count .qf.mkt.cross_ref_prices_at[quotes;`AUDPLN;`timestamp$();1];0;"no times, no prices"];
-    .qunit.assertThrows[{[q] .qf.mkt.cross_ref_prices_at[q;`AUDPLN;enlist 2026.01.01D00;0]};quotes;"cross_ref_price_at: ref_size must be a positive number, got 0";"a zero ref_size is refused"];
-    .qunit.assertThrows[{[q] .qf.mkt.cross_ref_prices_at[q;`AUDPLN;enlist 2026.01.01D00;1]};reverse quotes;"cross_book_at: quotes must be sorted*";"unsorted quotes are refused"]};
+    .qunit.assertThrows[{[q] .qf.mkt.cross_ref_prices_at[q;`AUDPLN;enlist 2026.01.01D00;0]};quotes;"cross_ref_prices_at: ref_size must be a positive number, got 0";"a zero ref_size is refused"];
+    .qunit.assertThrows[{[q] .qf.mkt.cross_ref_prices_at[q;`AUDPLN;enlist 2026.01.01D00;1]};reverse quotes;"cross_ref_prices_at: quotes must be sorted*";"unsorted quotes are refused"]};
 
 .qt.qf.px.forwards.test_cross_markout_decomp_rejects_quotes_missing_a_column:{[t]
     quotes:.qt.qf.px.forwards.mk_ts_quotes_table[::];
@@ -1100,7 +1100,7 @@
     .qunit.assertEquals[.qf.mkt.cross_ref_prices_within[q;`USDJPY;enlist t0;1;0Wn];enlist .qf.mkt.cross_ref_price_within[q;`USDJPY;t0;1;0Wn];"the vector form agrees"];
     fresh:.qt.qf.px.forwards.mk_top_quotes ((`EURUSD;t0-0D00:00:05;1.1000;1.1002);(`EURJPY;t0;165.00;165.03));
     .qunit.assertFalse[null .qf.mkt.cross_ref_price_at[fresh;`USDJPY;t0;1];"a leg exactly reference_max_age old still prices"];
-    .qunit.assertThrows[{[x] .qf.mkt.cross_ref_price_within[x;`USDJPY;2026.09.17D10;1;5]};q;"cross_ref_price_at: max_age must be a timespan*";"a bare number is refused"]};
+    .qunit.assertThrows[{[x] .qf.mkt.cross_ref_price_within[x;`USDJPY;2026.09.17D10;1;5]};q;"cross_ref_price_within: max_age must be a timespan*";"a bare number is refused"]};
 
 .qt.qf.px.forwards.test_cross_ref_price_at_nulls_a_crossed_or_non_positive_book:{[t]
     t0:2026.09.17D10:00:00.000000000;
@@ -1146,3 +1146,48 @@
         ask_prices:enlist (b`eurusd)`ask_prices; ask_sizes:enlist "f"$(b`eurusd)`ask_sizes);
     {[quotes;s] .qunit.assertThrows[.qf.mkt.cross_size_at_price[quotes;`EURUSD;2026.01.01D10:01;s;];0n;
         "cross_size_at_price: price_limit must be a number, got 0n";"a null limit on the ",string s]}[quotes] each `bid`ask};
+
+/ #3266: a null date compared below every date - forward_at_date priced it as
+/ the first node, and a swap's null near leg passed as before far_date, was
+/ then "settled" and dropped from the PV.
+.qt.qf.px.forwards.test_null_dates_are_refused_not_read_as_earliest:{[t]
+    c:([] value_date:2026.10.01 2026.10.11; forward_points:10 30f);
+    .qunit.assertThrows[.qf.px.forward_at_date[1.10;c;;10000;enlist[`extrapolation]!enlist `flat];0Nd;
+        "forward_at_date: value_date is null";"a null value date, whatever the policy"];
+    .qunit.assertThrows[.qf.px.forward_at_date[1.10;;2026.10.06;10000;::];@[c;`value_date;:;0Nd,1_c`value_date];
+        "forward_at_date: curve has a null value_date";"a null curve node"];
+    s:@[.qf.px.mock_swap;`near_date;:;0Nd];
+    .qunit.assertThrows[.qf.px.swap_value[;.qf.px.mock_swap_market;2026.09.18;10000;::];s;
+        "swap: near_date and far_date must not be null";"a null near leg"];
+    .qunit.assertThrows[.qf.px.swap_cashflows;s;"swap: near_date and far_date must not be null";"and in the cash flows"];
+    .qunit.assertThrows[.qf.px.swap_value[.qf.px.mock_swap;.qf.px.mock_swap_market;;10000;::];0Nd;
+        "swap_value: valuation_date is null";"a null valuation date"]};
+
+/ #3266: at t=0 the forward is spot and implies no rate; the inverses returned +-0w.
+.qt.qf.px.forwards.test_implied_rates_refuse_a_zero_horizon:{[t]
+    .qunit.assertThrows[.qf.px.implied_foreign_rate[1.10;1.1001;0.05;];0f;"implied_foreign_rate: t must be positive*";"foreign"];
+    .qunit.assertThrows[.qf.px.implied_domestic_rate[1.10;1.1001;0.02;];0f;"implied_domestic_rate: t must be positive*";"domestic"];
+    .qunit.assertThrows[.qf.px.implied_foreign_rate_dcf[1.10;1.1001;0.05;0.5;];0f;"implied_foreign_rate_dcf: tf must be positive*";"foreign, per day count"];
+    .qunit.assertThrows[.qf.px.implied_domestic_rate_dcf[1.10;1.1001;0.02;;0.5];0f;"implied_domestic_rate_dcf: td must be positive*";"domestic, per day count"];
+    .qt.support.assertApprox[.qf.px.implied_domestic_rate[1.10;1.132353;0.02;1];0.05;1e-6;"a positive horizon still prices"]};
+
+/ #3266: a null-time quote prevailed in KDB-X's aj and not in PeachQ's, so the
+/ two priced the same quotes apart; a null time is no instant (#1251) and is dropped.
+.qt.qf.px.forwards.test_a_null_time_quote_is_never_the_latest:{[t]
+    q:([] time:0Np,2026.09.17D10:00:05; sym:`EURUSD`EURUSD; bid_prices:(enlist 1.1;enlist 1.2); bid_sizes:(enlist 1e6;enlist 1e6);
+        ask_prices:(enlist 1.1001;enlist 1.2001); ask_sizes:(enlist 1e6;enlist 1e6));
+    .qunit.assertThrows[.qf.mkt.leg_book_as_of[q;`EURUSD;];2026.09.17D10:00:01;"leg_book_as_of: no quote for EURUSD*";"before the first timed quote"];
+    .qunit.assertEquals[(.qf.mkt.leg_book_as_of[q;`EURUSD;2026.09.17D10:00:06])`bid_prices;enlist 1.2;"the timed quote, once it exists"];
+    .qunit.assertTrue[null .qf.mkt.cross_ref_price_within[q;`EURUSD;2026.09.17D10:00:01;1;0Wn];"nor does it set a reference price"]};
+
+/ #3266: the shared side check named cross_book_at_sizes whichever function was called.
+.qt.qf.px.forwards.test_a_bad_side_is_refused_in_the_callers_name:{[t]
+    b:`bid_prices`bid_sizes`ask_prices`ask_sizes!(1.1 1.09;1e6 1e6;1.1002 1.1004;1e6 1e6);
+    j:`bid_prices`bid_sizes`ask_prices`ask_sizes!(150 149f;1e6 1e6;150.1 150.2;1e6 1e6);
+    .qunit.assertThrows[.qf.mkt.cross_book_chain_at_sizes[`EURUSD`USDJPY;(b;j);enlist 1e6;];enlist `last;
+        "cross_book_chain_at_sizes: side must be one of*";"the chain names itself"];
+    q:([] time:enlist 2026.01.01D11; sym:enlist `EURUSD; bid_prices:enlist 1.1 1.09; bid_sizes:enlist 1e6 1e6; ask_prices:enlist 1.1002 1.1004; ask_sizes:enlist 1e6 1e6);
+    .qunit.assertThrows[.qf.mkt.cross_book_at[q;`EURUSD;2026.01.01D12;enlist 1e6;];enlist `last;
+        "cross_book_at: side must be one of*";"cross_book_at names itself"];
+    .qunit.assertThrows[.qf.mkt.cross_book_at[q;`EURUSD;2026.01.01D12;`float$();];enlist `last;
+        "cross_book_at: side must be one of*";"with no sizes too"]};

@@ -2012,8 +2012,10 @@ qf.port,empty_book,function,1,
 qf.port,empty_desk_book,function,1,group_cols
 qf.port,evaluate,function,2,measured limits
 qf.port,first_deliveries,function,3,seen batch keep
+qf.port,flat_relative,value,,
 qf.port,flat_tolerance,value,,
 qf.port,is_flat,function,1,qty
+qf.port,is_flat_netted,function,2,qty scale
 qf.port,measure,function,2,book metrics
 qf.port,no_alerts,function,1,
 qf.port,no_fills_applied,function,1,

@@ -79,7 +79,8 @@
 / .
 / distance is the Euclidean distance to the nearest centroid, margin how much nearer it is than the second nearest,
 / and confidence is 1 - nearest/second: 1 for a point on its centroid, 0 for a point equally far from two. With
-/ one centroid there is no second, the margin is null and the confidence 1.
+/ one centroid there is no second, the margin is null and the confidence 1. A point on two coincident centroids is
+/ equally far from both, so 0 too - it read 1, the surest answer for a tie (#3266).
 / .
 / A null is not a coordinate (#3201). A point with a null feature has no distance to anything, so its row is null
 / throughout - segment 0N, not centroid 0 with confidence 1. A centroid with a null coordinate is refused: it is
@@ -102,7 +103,8 @@
     by_point:flip dist;
     d1:min dist;
     second:$[1<count centroids; (asc each by_point)[;1]; n#0n];
-    conf:$[1<count centroids; ?[second>0;1f-(d1%(second+(second=0)));1f]; n#1f];
+    / second is 0 only when d1 is too: a tie at zero margin, no confidence at all
+    conf:$[1<count centroids; ?[second>0;1f-(d1%second);0f]; n#1f];
     / a point with a null feature is null at every centroid, so d1 is null
     seen:not null d1;
     ([] segment:?[seen;by_point?'d1;0N]; distance:d1; margin:second-d1; confidence:?[seen;conf;0n])}
