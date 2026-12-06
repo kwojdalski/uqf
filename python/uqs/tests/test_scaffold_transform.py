@@ -235,6 +235,60 @@ def test_a_passthrough_onto_an_existing_table_reads_its_shape_from_the_plant():
     assert ".qpipe.job.echo.publish[`copy;rows]" in _body(plan, "echo.q")
 
 
+#: A plant table with a list column declared to hold strings, as trades' fill_id is.
+FILLS = table_definition("fills", parse_columns("sym:symbol, fill_id:list, px:float"))
+
+
+def _fills(mode: str, columns, **kw):
+    return jobs.streaming_job(
+        "echo",
+        ["fills"],
+        kw.pop("publishes", "out"),
+        columns,
+        known_tables={"fills", *kw.pop("known", set())},
+        transform=mode,
+        definitions={"fills": FILLS, **kw.pop("defs", {})},
+        nested={"fills": {"fill_id": "C"}, **kw.pop("nested", {})},
+    )
+
+
+@pytest.mark.parametrize("mode", ["passthrough", "derive"])
+def test_a_list_column_s_fixture_holds_what_the_plant_declares(mode):
+    """MODSCAF-1: every list column's fixture was `1 2 3f`, so a passthrough
+    of a string column - the one `uqs job new --help` shows - published rows
+    the plant's contract withheld, and the generated test failed."""
+    own = _body(_fills(mode, "sym:symbol, fill_id:list, px:float"), "transforms/echo.q")
+    fixture = own[own.index("fixture:{[] ") :].split("\n", 1)[0]
+    assert (
+        'fill_id:enlist "ab"' if mode == "passthrough" else 'fill_id:("ab";reverse "ab")'
+    ) in fixture
+    assert "1 2 3f" not in own and "2.0 3.0;" not in fixture
+
+
+def test_a_passthrough_into_a_new_table_copies_what_its_list_columns_hold():
+    """MODSCAF-2: the new table's list column was guessed "F" - SCAFFOLDED -
+    while the source declares "C", so every live row was withheld."""
+    plan = _fills("passthrough", "sym:symbol, fill_id:list, px:float")
+    table = next(a.body for a in plan.actions if str(a.path).endswith("plant_tables.q"))
+    assert '.qetl.plant.nested[`out;(enlist `fill_id)!enlist "C"];\n' in table
+    assert "SCAFFOLDED: what each list column holds" not in table
+
+
+def test_a_passthrough_onto_a_table_holding_other_elements_is_refused():
+    """MODSCAF-2: the shape check compared `meta` characters only, so strings
+    into float vectors passed it - both are " "."""
+    with pytest.raises(UqsError, match=r"fills has sym:s, fill_id:list\(C\).*out has .*list\(F\)"):
+        _fills(
+            "passthrough",
+            None,
+            known={"out"},
+            defs={
+                "out": table_definition("out", parse_columns("sym:symbol, fill_id:list, px:float"))
+            },
+            nested={"out": {"fill_id": "F"}},
+        )
+
+
 @pytest.mark.parametrize(
     ("kw", "message"),
     [

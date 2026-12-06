@@ -70,7 +70,8 @@ def new_job(
         typer.Option(
             "--subscribe-to",
             metavar="TABLE,...",
-            help=f"Comma-separated tables it reads. Omit for a feed{for_kinds('--subscribe-to')}",
+            help="Comma-separated tables it reads: a streaming job's (omit for a feed), a "
+            "normalizer's sources, a horizon job's EVENTS,REFERENCE" + for_kinds("--subscribe-to"),
             autocompletion=completion.plant_tables,
         ),
     ] = None,
@@ -298,6 +299,8 @@ def new_job(
         """The plan, read against `root`: the tree, or the tree with --bundle installed."""
         shapes = plant_shapes(_paths(), root)
         definitions = {name: t.definition() for name, t in shapes.items()}
+        nested = {name: t.nested for name, t in shapes.items()}
+        inputs = {s: columns_mod.definition_columns(definitions[s]) for s in subs if s in shapes}
         known = set(shapes)
         shape = columns_mod.resolve_shape(columns, columns_from, shapes)
         if kind == "streaming":
@@ -316,6 +319,7 @@ def new_job(
                 cursor=cursor_fields,
                 transform=transform,
                 definitions=definitions if transform else None,
+                nested=nested,
             )
         if kind == "backfill":
             return backfill_plan(
@@ -347,12 +351,9 @@ def new_job(
                 name,
                 subs,
                 shape,
-                {
-                    s: columns_mod.definition_columns(definitions[s])
-                    for s in subs
-                    if s in definitions
-                },
+                inputs,
                 known_tables=known,
+                source_nested=nested,
                 procname=procname,
                 start_with_all=start_with_all,
                 profile=profile,
@@ -373,13 +374,10 @@ def new_job(
                 unprofiled=unprofiled,
             )
         if kind == "horizon":
-            inputs = {
-                s: columns_mod.definition_columns(definitions[s]) for s in subs if s in definitions
-            }
             return horizon_scaffold.horizon_job(
                 name, subs, shape or None, inputs, horizon, known_tables=known, publishes=publishes,
-                procname=procname, start_with_all=start_with_all, profile=profile,
-                unprofiled=unprofiled,
+                source_nested=nested, procname=procname, start_with_all=start_with_all,
+                profile=profile, unprofiled=unprofiled,
             )  # fmt: skip
         raise UqsUsageError(f"--kind must be one of {', '.join(SCAFFOLD_KINDS)}: {kind!r}")
 

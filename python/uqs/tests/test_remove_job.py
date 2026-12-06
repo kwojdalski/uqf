@@ -439,8 +439,26 @@ def test_a_name_inside_a_longer_one_is_not_a_reference(tree):
     (tree / "docs").mkdir(exist_ok=True)
     (tree / "docs" / "note.md").write_text("pulsed and pulse_extra are other things\n")
     assert plan_removal(tree, "pulse").references == []
-    (tree / "docs" / "note.md").write_text("see pulse1\n")
+    (tree / "docs" / "note.md").write_text("see `pulse1`\n")
     assert _referenced(plan_removal(tree, "pulse")) == {"docs/note.md"}, "its process is named"
+
+
+def test_prose_names_a_job_only_as_code(tree):
+    """MODSCAF-11: a job named for a common word was named by every sentence
+    holding the word, so --strict never passed for it. In prose a name counts
+    in a code span, a fenced block, a file name or a qualified q name."""
+    write.apply_plan(jobs.streaming_job("pulse", [], "pulse", "px:float"), tree)
+    (tree / "docs").mkdir(exist_ok=True)
+    note = tree / "docs" / "note.md"
+    note.write_text("a steady pulse of quotes\nthe pulse is the heartbeat\n")
+    assert plan_removal(tree, "pulse").references == []
+    for named in ("`uqs job new pulse`", "src/etl/streaming/pulse.q", ".qpipe.job.pulse.x"):
+        note.write_text(f"see {named} here\n")
+        assert _referenced(plan_removal(tree, "pulse")) == {"docs/note.md"}, named
+    note.write_text("```\nuqs start pulse1\n```\n")
+    assert [r.line for r in plan_removal(tree, "pulse").references] == [2]
+    (tree / "docs" / "note.q").write_text("/ pulse beats\n")
+    assert _referenced(plan_removal(tree, "pulse")) == {"docs/note.md", "docs/note.q"}, "q is code"
 
 
 def test_strict_refuses_and_dry_run_only_says_it_would(tree, monkeypatch):
@@ -451,7 +469,7 @@ def test_strict_refuses_and_dry_run_only_says_it_would(tree, monkeypatch):
 
     write.apply_plan(jobs.streaming_job("pulse", [], "pulse", "px:float"), tree)
     (tree / "docs").mkdir(exist_ok=True)
-    (tree / "docs" / "note.md").write_text("the pulse job\n")
+    (tree / "docs" / "note.md").write_text("the `pulse` job\n")
     monkeypatch.setattr(remove_cli, "_paths", lambda: type("P", (), {"repo_root": tree})())
     refused: list[str] = []
 
@@ -1013,3 +1031,74 @@ def test_json_without_yes_is_refused_and_removes_nothing(tree, monkeypatch, term
     doc = json.loads(done.stdout)
     assert done.exit_code == 0 and (doc["job"], doc["dry_run"], doc["ok"]) == ("pulse", False, True)
     assert not (tree / "src/etl/streaming/pulse.q").exists()
+
+
+def test_a_job_whose_handler_is_written_is_refused_though_its_header_says_scaffolded(tree):
+    """MODSCAF-3: any SCAFFOLDED marker kept a job a scaffold, and the header's
+    and the note's stay until someone describes the job - so a job whose
+    handler had been written was deleted with it."""
+    write.apply_plan(jobs.streaming_job("rt_feed", [], "rt_ticks", _FEED), tree)
+    write.apply_plan(_KINDS["etl handler"](), tree)
+    job = tree / "src/etl/streaming/rtetl.q"
+    text = job.read_text()
+    start = text.index("/ SCAFFOLDED. This throws")
+    end = text.index("not implemented", start)
+    end = text.index("}", end)
+    job.write_text(text[:start] + ".qpipe.job.rtetl.on_batch:{[t;x] ()" + text[end:])
+    assert "SCAFFOLDED: <one line" in job.read_text(), "the header still says SCAFFOLDED"
+    with pytest.raises(UqsError, match="rtetl.q has no SCAFFOLDED marker left but its"):
+        plan_removal(tree, "rtetl")
+    assert Path("src/etl/streaming/rtetl.q") in plan_removal(tree, "rtetl", force=True).deletes
+
+
+def test_a_source_whose_query_is_written_is_refused(tree):
+    """MODSCAF-3: a source keeps three SCAFFOLDED comments once its query is
+    written; the stub gone from beside "throws until it is written" is what says so."""
+    write.apply_plan(backfill.bounded_worker("rtbf", "rt_hist", _FEED), tree)
+    src = tree / "src/etl/sources/rtbf.q"
+    scaffolded = src.read_text()
+    src.write_text(scaffolded.replace('not implemented"', 'written"'))
+    with pytest.raises(UqsError, match="src/etl/sources/rtbf.q no longer read as the scaffold"):
+        plan_removal(tree, "rtbf")
+    # and with the comment saying it throws dropped too: two other markers remain
+    written = re.sub(r"/ SCAFFOLDED\. `query` throws[^\n]*\n", "", scaffolded)
+    src.write_text(written.replace('not implemented"', 'written"'))
+    assert "SCAFFOLDED" in src.read_text()
+    with pytest.raises(UqsError, match="src/etl/sources/rtbf.q no longer read as the scaffold"):
+        plan_removal(tree, "rtbf")
+
+
+def test_a_passthrough_whose_handler_is_edited_is_refused(tree):
+    """MODSCAF-3: a passthrough job carries no marker but its header and note,
+    so its generated handler is the proof it is still the scaffold's."""
+    write.apply_plan(jobs.streaming_job("rt_feed", [], "rt_ticks", _FEED), tree)
+    write.apply_plan(_KINDS["passthrough"](), tree)
+    job = tree / "src/etl/streaming/rtpass.q"
+    job.write_text(job.read_text().replace("if[0=count x; :()];", "if[0=count x; :0#x];"))
+    with pytest.raises(UqsError, match="rtpass.q has no SCAFFOLDED marker left"):
+        plan_removal(tree, "rtpass")
+
+
+@pytest.mark.parametrize("table", ["hz"])
+def test_a_table_named_like_a_column_the_tree_reads_still_goes(tree, table):
+    """MODSCAF-4: any `NAME symbol kept the table - `t`hz` and a column list
+    holding `hz` included - so a removal left the scaffold's table orphaned.
+    A lone symbol is still a use: `bps, a benchmark's unit, cannot be told
+    from a table by its text, and keeping a table is the safe mistake."""
+    assert re.search(rf"\w`{table}\b", (tree / "src/etl/core/segment_live.q").read_text())
+    before = _snapshot(tree)
+    write.apply_plan(jobs.streaming_job(f"{table}_feed", [], table, _FEED), tree)
+    removal = plan_removal(tree, f"{table}_feed")
+    assert not any("kept table" in n for n in removal.notes), removal.notes
+    removal.apply(tree)
+    assert _snapshot(tree) == before
+
+
+def test_a_table_listed_among_plant_tables_is_still_a_use(tree):
+    """A list of tables - a policy, a gateway list - names a table as a table."""
+    from uqs.scaffold.remove_policy import _names
+
+    assert _names("x:`trades`rt_new;", "rt_new", {"trades"})
+    assert _names("f `rt_new", "rt_new", set())
+    assert not _names("c:`id`venue`rt_new", "rt_new", {"trades"})
+    assert not _names("t`rt_new", "rt_new", {"trades"})
