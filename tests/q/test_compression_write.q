@@ -292,3 +292,36 @@
         .qetl.log.debug[0b];
         mine:lines where lines[;2]~\:"column compression applied";
         .qunit.assertEquals[(count mine;distinct mine[;1]);(1;enlist `storage);"the rewrite of a column is a storage line"]}};
+
+/ --- #3260 ------------------------------------------------------------------------------------
+
+/ PEACHQ-7: whether .z.zd is set is read from .z.zd, not from key `.z - PeachQ lists nothing there,
+/ so a value set before the write was taken for unset and deleted after it.
+.qt.qetl.compression.write.test_with_zd_puts_back_a_value_set_before_on_either_interpreter:{[t]
+    .z.zd:16 1 0;
+    inside:.qetl.compression.with_zd[17 2 6;{[x] .z.zd};enlist 0];
+    after:@[value;`.z.zd;{[e] `unset}];
+    system "x .z.zd";
+    .qunit.assertEquals[(inside;after);(17 2 6;16 1 0);"the triple inside, the operator's value after"]};
+
+/ COREB-10: a table of algorithm 0 whose column overrides it: the writer still has a triple to run
+/ under (0 0 0 writes uncompressed), so finish applies the overrides after.
+.qt.qetl.compression.write.test_an_algorithm_0_table_with_a_column_override_gets_a_triple:{[t]
+    .qt.qetl.compression.write.sandboxed {[]
+        .qetl.compression.declare[`wt_zero;`algo`mode!(0;`write)];
+        `.qetl.compression.column_policy upsert (`wt_zero;`px;2j;17j;6j);
+        .qunit.assertEquals[.qetl.compression.for_write[`wt_zero;`:/no/such/dir/];0 0 0j;"0 0 0, not the empty list"];
+        .qetl.compression.declare[`wt_none;`algo`mode!(0;`write)];
+        .qunit.assertEquals[.qetl.compression.for_write[`wt_none;`:/no/such/dir/];();"without an override, still nothing"]}};
+
+.qt.qetl.compression.write.test_an_algorithm_0_tables_column_override_is_applied_at_finish:{[t]
+    .qt.qetl.compression.write.sandboxed {[]
+        .qetl.compression.declare[`wt_zero;`algo`mode!(0;`write)];
+        `.qetl.compression.column_policy upsert (`wt_zero;`px;2j;17j;6j);
+        root:.qt.qetl.compression.write.root[];
+        mgr:.qetl.io.hdb[root;`time];
+        .qetl.io.write[mgr;`wt_zero;.qt.qetl.compression.write.batch[20000]];
+        .qetl.io.finish mgr;
+        base:.qetl.io.part_path[root;2026.01.02;`wt_zero];
+        z:{[b;c] .qetl.compression.is_compressed hsym `$b,"/",c}[base] each ("px";"flag");
+        .qunit.assertEquals[z;10b;"px is compressed by its override, flag is left as the table says"]}};

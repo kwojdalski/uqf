@@ -73,6 +73,7 @@
 \l src/etl/core/config_snapshot.q
 \l src/etl/core/io_manager.q
 \l src/etl/core/io_hdb.q
+\l src/etl/core/io_hdb_staging.q
 \l src/etl/core/io_hdb_window.q
 \l src/etl/core/io_hdb_claims.q
 \l src/etl/core/io_hdb_eod.q
