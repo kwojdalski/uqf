@@ -33,6 +33,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from uqs.model import q_support
+from uqs.model.declaration_files import declaration_paths
 from uqs.model.kinds import DECLARATION_VERBS
 from uqs.model.pipeline import PipelineKind
 from uqs.model.q_source import call_body, split_top_level, string_literal, strip_q_comments
@@ -384,17 +385,6 @@ def read_file_text(source: str, path: Path) -> list[Declaration]:
 def read_file(path: Path) -> list[Declaration]:
     """Every declaration one q file makes, in the order it makes them."""
     return read_file_text(path.read_text(), path)
-
-
-def declaration_paths(directory: Path) -> list[Path]:
-    """The `.q` files under `directory` that q's full load reads, in filename
-    order: `.qetl.load.dir_files`'s rule (src/etl/core/declaration_load.q).
-    A name starting with "." or "#" is skipped - an editor's lock (`.#job.q`,
-    a dangling link) or a hidden copy - which pathlib's `*.q` matches and q
-    never loads: a lock crashed plan generation and a hidden copy made a job
-    "declared by both" (#3324). Every Python reader of the declaration
-    directories lists them through this, so it reads what q loads."""
-    return [p for p in sorted(directory.glob("*.q")) if p.name[0] not in ".#"]
 
 
 def read_declarations(repo_root: Path) -> list[Declaration]:

@@ -66,9 +66,9 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from uqs.model.declaration_files import declaration_paths
 from uqs.model.declarations import (
     declaration_calls,
-    declaration_paths,
     declared_outputs,
     reaction_calls,
     read_file_text,

@@ -32,7 +32,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from uqs.model.declarations import declaration_paths, reaction_calls, read_declarations
+from uqs.model.declaration_files import declaration_paths
+from uqs.model.declarations import reaction_calls, read_declarations
 from uqs.model.pipeline import PipelineKind
 from uqs.paths import REACTION_DIR
 

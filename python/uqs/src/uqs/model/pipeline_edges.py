@@ -18,7 +18,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from uqs.model.declarations import declaration_paths, symbols
+from uqs.model.declaration_files import declaration_paths
+from uqs.model.declarations import symbols
 from uqs.model.pipeline import FROM_DECLARATION, STREAM_RUNNER_SCRIPT, PipelineKind
 from uqs.model.q_source import strip_q_comments
 

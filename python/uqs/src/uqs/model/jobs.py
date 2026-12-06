@@ -18,9 +18,9 @@ from pathlib import Path
 from typing import Any
 
 from uqs.cells import Shown
+from uqs.model.declaration_files import declaration_paths
 from uqs.model.declarations import (
     declaration_calls,
-    declaration_paths,
     declared_outputs,
     reaction_calls,
     read_file_text,

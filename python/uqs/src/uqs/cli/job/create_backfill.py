@@ -12,9 +12,9 @@ import re
 from pathlib import Path
 
 from uqs.model import plant_metadata
+from uqs.model.declaration_files import declaration_paths
 from uqs.model.declarations import (
     declaration_calls,
-    declaration_paths,
     declared_outputs,
     read_declarations,
     symbols,

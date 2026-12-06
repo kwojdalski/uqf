@@ -32,7 +32,8 @@ from dataclasses import replace
 from itertools import pairwise
 from pathlib import Path
 
-from uqs.model.declarations import Declaration, declaration_paths, reaction_calls, read_declarations
+from uqs.model.declaration_files import declaration_paths
+from uqs.model.declarations import Declaration, reaction_calls, read_declarations
 from uqs.model.pipeline import (
     BACKFILL_RUNNER_SCRIPT,
     FROM_DECLARATION,

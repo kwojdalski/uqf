@@ -17,9 +17,9 @@ import re
 from pathlib import Path
 
 from uqs.guardrails import Guardrail
+from uqs.model.declaration_files import declaration_paths
 from uqs.model.declarations import (
     declaration_calls,
-    declaration_paths,
     declared_outputs,
     reaction_calls,
     read_declarations,

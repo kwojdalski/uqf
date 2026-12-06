@@ -11,7 +11,8 @@ from uqs.cells import Shown
 from uqs.interpreter import InterpreterStatus, interpreter_status
 from uqs.logger import get_logger
 from uqs.model import profiles
-from uqs.model.declarations import declaration_calls, declaration_paths, declared_outputs, symbols
+from uqs.model.declaration_files import declaration_paths
+from uqs.model.declarations import declaration_calls, declared_outputs, symbols
 from uqs.model.dependencies import dependency_rows, inputs_by_process, outputs_by_process
 from uqs.model.jobs import job_rows
 from uqs.model.registry import PIPELINES

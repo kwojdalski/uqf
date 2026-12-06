@@ -23,9 +23,9 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from uqs.model.declaration_files import declaration_paths
 from uqs.model.declarations import (
     Declaration,
-    declaration_paths,
     dictionary_fields,
     reaction_calls,
     read_declarations,

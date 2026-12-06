@@ -35,9 +35,9 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
+from uqs.model.declaration_files import declaration_paths
 from uqs.model.declarations import (
     declaration_calls,
-    declaration_paths,
     reaction_calls,
     strip_q_comments,
 )
