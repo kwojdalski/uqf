@@ -2,7 +2,7 @@
 //
 //   q scripts/jobs/attached_receiver.q -p PORT -contract RECORD -attachment NAME -destid ID \
 //       -hdb /path/to/native/hdb -max_date 2026.10.15 -deadline 2026.10.16D23:00 \
-//       -readers name@host:port,... -user U -journal /path/to/journal -writers alice,bob [-max_rows N]
+//       -readers name@host:port,... -gateways name@host:port,... -user U -journal /path/to/journal -writers alice,bob [-max_rows N]
 //
 // Started on the stack's machine by `uqs job receive --contract ID --attach NAME`
 // (uqs.attach.backfill_remote), which has resolved the destination from the saved attachment and admitted
@@ -50,7 +50,7 @@ if[not all `contract`attachment in key opts:.Q.opt .z.x;
 
 \d .
 
-.qdev.receiver.required:`destid`hdb`max_date`deadline`readers`user`journal`writers
+.qdev.receiver.required:`destid`hdb`max_date`deadline`readers`gateways`user`journal`writers
 
 / The receiver's on_ready: on a run's final call, ask every reader whatever is owed - an earlier
 / run's reload may have failed before this process restarted - and mid-run as .qetl.io.due says.
@@ -82,6 +82,7 @@ bounds:(`max_date`deadline`destination!("D"$first o`max_date;"P"$first o`deadlin
 if[any null bounds`max_date`deadline; -1 "attached_receiver: bad -max_date or -deadline"; exit 2];
 mgr:.[.qetl.io.hdb_scoped;(root;col;bounds);{[e] -1 "attached_receiver: ",e; exit 2}];
 .qdev.attached.readers_named:.qdev.attached.readers o;
+.qdev.attached.gateways_named:.qdev.attached.gateways o;
 .qdev.attached.dataset:contract`dataset;
 .qdev.attached.reach_user:first o`user;
 / the batch a worker publishes, as the contract describes it

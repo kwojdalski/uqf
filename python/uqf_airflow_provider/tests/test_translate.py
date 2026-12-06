@@ -81,15 +81,32 @@ _OTHER_VALUES = {
 
 @pytest.mark.parametrize("state", STATUS_STATES)
 def test_the_outcome_is_the_state_alone(state):
-    """`translate` looks at `state` only: changing any other field of the file
-    changes nothing. A mapping that consulted the host or pid would be
-    inventing a fact the state does not carry (#3194)."""
+    """`translate` looks at `state` only - and, for a success, at whether its
+    plan was clipped short of the range (`clipped_to`, tested below, #3317):
+    changing any other field of the file changes nothing. A mapping that
+    consulted the host or pid would be inventing a fact the state does not
+    carry (#3194)."""
     base = make_status(state, error="boom")
-    others = {f.name for f in dataclasses.fields(WorkerStatus)} - {"state"}
+    others = {f.name for f in dataclasses.fields(WorkerStatus)} - {"state", "clipped_to"}
     assert others == set(_OTHER_VALUES), "a new WorkerStatus field needs a second value here"
     for name, value in _OTHER_VALUES.items():
         changed = dataclasses.replace(base, **{name: value})
         assert translate(changed) is translate(base), f"{state}: {name} changed the outcome"
+
+
+@pytest.mark.parametrize("state", STATUS_STATES)
+def test_a_clip_short_of_range_to_fails_a_success_and_changes_nothing_else(state):
+    """A success whose plan stopped before range_to left the tail uncovered
+    (#3317); a clip at range_to covers it, and any other state is its own."""
+    base = make_status(state, error="boom")
+    short = dataclasses.replace(base, clipped_to="2026-09-13T12:00:00.000000000")
+    at_end = dataclasses.replace(base, clipped_to=base.range_to)
+    assert translate(at_end) is translate(base)
+    if state in ("idle", "completed"):
+        assert translate(short) is PokeOutcome.FAILURE
+        assert "is not covered" in failure_reason(short)
+    else:
+        assert translate(short) is translate(base)
 
 
 def test_failure_reason_without_an_error_string_still_says_something():

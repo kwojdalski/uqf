@@ -628,3 +628,51 @@ def test_a_writing_command_refuses_a_detached_attachment_before_any_q(detached_c
     said = " ".join(detached_cli.errors)
     assert "attachment pb is detached, not verified: a write to its HDB needs" in said
     assert "a detached attachment's stack is not ours to write" in said
+
+
+def test_the_stacks_gateways_are_told_reloadstart_before_and_reloadend_after(monkeypatch, tmp_path):
+    """#3315: a native end of day tells each gateway reloadstart, reloads, then reloadend,
+    which makes it re-read the dates and tables it routes by. A data command told none."""
+    from uqs.attach.config import Attachment, Publisher, Stack, Storage
+    from uqs.attach.remote import Endpoint, IpcError
+    from uqs.attach.topology import Observation, Proc
+
+    class _Remote:
+        def __init__(self) -> None:
+            self.calls: list[tuple[str, str, str]] = []
+
+        def call(self, endpoint, op, request):
+            self.calls.append((endpoint.procname, op, request.get("message", "")))
+            if op == "hdb_reader":
+                return {"stackid": "6000", "hdbdir": "/var/kdb/hdb", "partitions": 3}
+            if endpoint.procname == "gw2" and request.get("message") == "reloadstart":
+                raise IpcError(endpoint, op, "cannot connect: Connection refused")
+            return {"status": "done" if op == "gateway_reload" else "reloaded", "detail": ""}
+
+    stack = Stack(6000, "kdb1.example.com", "kdb1.example.com", 6001, ssh="kdb@kdb1")
+    att = Attachment("a", stack, Publisher("j", "p"), (), Storage(hdb_dir="/var/kdb/hdb"))
+    obs = Observation(
+        Proc("discovery", "discovery", Endpoint("d", "kdb1", 6001), {}),
+        others=[
+            {"procname": "hdb1", "proctype": "hdb", "hpup": ":kdb1.example.com:6005"},
+            {"procname": "gw1", "proctype": "gateway", "hpup": ":kdb1.example.com:6007"},
+            {"procname": "gw2", "proctype": "gateway", "hpup": ":kdb1.example.com:6008"},
+        ],
+    )
+    where = hdb_where.AttachedHdb(att, "/var/kdb/hdb", "pinned", "kdb@kdb1", "ssh", obs)
+    ipc = _Remote()
+    rows = hdb_where.reload_readers(where, cast(Any, ipc))
+    assert ipc.calls == [
+        ("gw1", "gateway_reload", "reloadstart"),
+        ("gw2", "gateway_reload", "reloadstart"),
+        ("hdb1", "hdb_reader", ""),
+        ("hdb1", "hdb_reload", ""),
+        ("gw1", "gateway_reload", "reloadend"),
+        ("gw2", "gateway_reload", "reloadend"),
+    ], "reloadend goes to gw2 too, though its reloadstart failed"
+    assert [(r["process"], r["outcome"]) for r in rows] == [
+        ("hdb1", "reloaded"),
+        ("gw1", "reloaded"),
+        ("gw2", "failed"),
+    ]
+    assert rows[2]["detail"] == "reloadstart: cannot connect: Connection refused"

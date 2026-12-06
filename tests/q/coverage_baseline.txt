@@ -93,3 +93,7 @@
 # test_attached_readers.q, and the whole of it, on real q processes with a fake HDB reader, by
 # python/uqs/tests/test_attach_backfill_run.py and test_attach_backfill_remote.py.
 .qdev.attached.reload_one
+
+# inform_one tells a gateway reloadstart or reloadend over IPC (#3315): it needs a running gateway.
+# test_attached_readers.q replaces it to check the order and the counting around the readers.
+.qdev.attached.inform_one

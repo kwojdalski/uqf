@@ -38,26 +38,37 @@
 
 / With half-open intervals [Mon;Tue) and [Tue;Wed) are contiguous, so they
 / compose. This is the case a naive implementation gets right by accident.
+/ Each compose test compares the whole composed table with `~`: a count says
+/ nothing about the bounds, so a compose that kept one row with the wrong
+/ range_from passed every count check (#3318).
 .qt.qetl.coverage.test_boundary_adjacent_intervals_compose:{[t]
-    ivs:([] range_from:(.qt.qetl.coverage.d[1];.qt.qetl.coverage.d[2]); range_to:(.qt.qetl.coverage.d[2];.qt.qetl.coverage.d[3]));
-    .qunit.assertEquals[count .qetl.coverage.compose ivs;1;"[Mon,Tue) and [Tue,Wed) are contiguous and compose to one"]};
+    d:.qt.qetl.coverage.d;
+    ivs:([] range_from:d 1 2; range_to:d 2 3);
+    .qunit.assertEquals[.qetl.coverage.compose ivs;([] range_from:enlist d 1; range_to:enlist d 3);
+        "[Mon,Tue) and [Tue,Wed) are contiguous and compose to [Mon,Wed)"]};
 
 / ...and this is the case it gets WRONG: merging across a real gap silently
 / reports a missing day as covered.
 .qt.qetl.coverage.test_intervals_with_a_day_between_them_do_not_compose:{[t]
-    ivs:([] range_from:(.qt.qetl.coverage.d[1];.qt.qetl.coverage.d[3]); range_to:(.qt.qetl.coverage.d[2];.qt.qetl.coverage.d[4]));
-    .qunit.assertEquals[count .qetl.coverage.compose ivs;2;"a real gap must not be merged away"]};
+    d:.qt.qetl.coverage.d;
+    ivs:([] range_from:d 1 3; range_to:d 2 4);
+    .qunit.assertEquals[.qetl.coverage.compose ivs;ivs;"a real gap must not be merged away: both intervals, as they were"]};
 
 .qt.qetl.coverage.test_overlapping_intervals_compose_to_the_outer_bound:{[t]
-    ivs:([] range_from:(.qt.qetl.coverage.d[1];.qt.qetl.coverage.d[2]); range_to:(.qt.qetl.coverage.d[3];.qt.qetl.coverage.d[4]));
-    got:.qetl.coverage.compose ivs;
-    .qunit.assertEquals[count got;1;"overlapping intervals compose"];
-    .qunit.assertEquals[first got`range_to;.qt.qetl.coverage.d[4];"to the outer bound"]};
+    d:.qt.qetl.coverage.d;
+    ivs:([] range_from:d 1 2; range_to:d 3 4);
+    .qunit.assertEquals[.qetl.coverage.compose ivs;([] range_from:enlist d 1; range_to:enlist d 4);
+        "overlapping intervals compose to the outer bounds"]};
 
+/ Out of order, [d2,d3) then [d1,d2) composed without the sort to [d2,d3): one
+/ row, the count of the forward answer, with day 1's coverage lost (#3318).
 .qt.qetl.coverage.test_composition_is_order_independent:{[t]
-    fwd:([] range_from:(.qt.qetl.coverage.d[1];.qt.qetl.coverage.d[2]); range_to:(.qt.qetl.coverage.d[2];.qt.qetl.coverage.d[3]));
-    rev:([] range_from:(.qt.qetl.coverage.d[2];.qt.qetl.coverage.d[1]); range_to:(.qt.qetl.coverage.d[3];.qt.qetl.coverage.d[2]));
-    .qunit.assertEquals[count .qetl.coverage.compose fwd;count .qetl.coverage.compose rev;"composition does not depend on input order"]};
+    d:.qt.qetl.coverage.d;
+    fwd:([] range_from:d 1 2; range_to:d 2 3);
+    rev:([] range_from:d 2 1; range_to:d 3 2);
+    want:([] range_from:enlist d 1; range_to:enlist d 3);
+    .qunit.assertEquals[.qetl.coverage.compose fwd;want;"forward input composes to [d1,d3)"];
+    .qunit.assertEquals[.qetl.coverage.compose rev;want;"and so does the same input reversed"]};
 
 / --- recording ----------------------------------------------------
 
@@ -626,6 +637,29 @@
     at:exec first recorded_at from .qetl.coverage.history[`ds8;`;`v1];
     .qunit.assertEquals[.qetl.coverage.intervals[`ds8;`;`v1;at];([] range_from:enlist d 1; range_to:enlist d 8);
         "and an as-of before the overwrite reads as it did"]};
+
+/ #3318: the overwrite above is one partition, pinned by composed intervals. This
+/ one has two partitions and asserts the whole ledger, rows_published and
+/ partition included: the remainders count no rows (they published none), the
+/ other partition's claim is untouched, and a second overwrite under the same
+/ version withdraws nothing of its own.
+.qt.qetl.coverage.test_an_overwrite_in_one_partition_leaves_the_ledger_exact:{[t]
+    d:.qt.qetl.coverage.d;
+    .qetl.coverage.stage_written[`ds9;`EURUSD;`v1;d 1;d 5;400;`date$d 1 2 3 4];
+    .qetl.coverage.stage_written[`ds9;`USDJPY;`v1;d 1;d 5;400;`date$d 1 2 3 4];
+    .qetl.coverage.stage_overwriting[`ds9;`EURUSD;`v2;d 2;d 3;100;enlist `date$d 2];
+    .qetl.coverage.stage_overwriting[`ds9;`EURUSD;`v2;d 2;d 3;100;enlist `date$d 2];
+    got:`partition`source_version`range_from`current xasc
+        select partition, source_version, range_from, range_to, rows_published, touched, current:superseded_at=0Wp
+        from .qetl.coverage.ledger[] where dataset=`ds9;
+    want:([] partition:`EURUSD`EURUSD`EURUSD`EURUSD`EURUSD`USDJPY;
+        source_version:`v1`v1`v1`v2`v2`v1;
+        range_from:d 1 1 3 2 2 1;
+        range_to:d 5 2 5 3 3 5;
+        rows_published:400 0 0 100 100 400j;
+        touched:(`date$d 1 2 3 4;enlist `date$d 1;`date$d 3 4;enlist `date$d 2;enlist `date$d 2;`date$d 1 2 3 4);
+        current:011111b);
+    .qunit.assertEquals[got;want;"the ledger, row by row"]};
 
 / #1081: a reader that is not a worker - gateway1, for the frontend's
 / /coverage - reads the claims from the ledger FILE the workers persist, not

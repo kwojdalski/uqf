@@ -171,6 +171,17 @@ system "l scripts/jobs/attached_lib.q";
     .qunit.assertEquals[r;1;"the fresh q appended the row, with no name of ours to look up"];
     .qunit.assertEquals[count get ` sv .Q.par[db;2026.09.01;`fx],`qty;3;"and it is on disk"]};
 
+/ #3315: a date the writer's HDB has no partition for would hold only this table, and every native table
+/ spanning it would fail. The writer refuses it before anything is written.
+.qt.qetl.attached_forced.test_a_date_the_native_hdb_lacks_is_refused_on_the_writer:{[t]
+    db:.qt.qetl.attached_forced.native[];
+    before:.qt.qetl.attached_forced.fingerprint db;
+    rows:([] sym:enlist `USDJPY; time:enlist 2026.09.02D12:00:00.000000000; px:enlist 150.1);
+    .qunit.assertThrows[{[db;rows] .qdev.attached.forced_append[db;2026.09.02;`deals;rows]}[db];rows;
+        "hdb_scoped: deals would create 2026.09.02 in ",(1_string db),", which the stack has no partition for: fx would be missing there*";
+        "the native table it would break is named"];
+    .qunit.assertEquals[.qt.qetl.attached_forced.fingerprint db;before;"nothing was written"]};
+
 / --- the stack's calendar (#2193) --------------------------------------------
 
 .qt.qetl.attached_forced.test_rows_go_to_the_partition_the_stack_files_them_in:{[t]

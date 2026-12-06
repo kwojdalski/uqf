@@ -154,6 +154,45 @@ def test_the_wait_ends_on_every_terminal_state_with_qs_verdict(tmp_path, monkeyp
         assert outcome[:2] == (state, want)
 
 
+@pytest.mark.parametrize(
+    ("state", "clipped_to", "want"),
+    [
+        ("idle", "2026-09-13T00:00:00.000000000", 1),
+        ("completed", "2026-09-14T00:00:00.000000000", 1),
+        ("completed", "2026-09-15T00:00:00.000000000", 0),
+        ("completed", "", 0),
+    ],
+)
+def test_a_success_clipped_short_of_range_to_exits_non_zero(
+    tmp_path, monkeypatch, state, clipped_to, want
+):
+    """The plan stopped where the source stops vouching for its data: the tail
+    of the range is not covered, so the wait does not exit 0 on it - the
+    Airflow sensor's FAILURE (#3317)."""
+    monkeypatch.setenv("UQF_STATUS_DIR", str(tmp_path))
+    name = f"{q_facts.STATUS_FILE_PREFIX}w1{q_facts.STATUS_FILE_SUFFIX}"
+    (tmp_path / name).write_text(
+        json.dumps(
+            {
+                "state": state,
+                "source_version": "v1",
+                "range_from": "2026-09-13T00:00:00.000000000",
+                "range_to": "2026-09-15T00:00:00.000000000",
+                "updated_at": "2026-10-04T12:00:05.000000000",
+                "pid": 0,
+                "host": "elsewhere.example",
+                "error": "",
+                "clipped_to": clipped_to,
+            }
+        )
+    )
+    state_, code, error = backfill_wait.wait_for_outcome(
+        default_paths(), "w1", "v1", FROM, TO, LAUNCH, sleep=lambda _: None, now=lambda: LAUNCH
+    )
+    assert (state_, code) == (state, want)
+    assert ("the rest of the range is not covered" in error) is bool(want)
+
+
 def test_a_file_on_this_host_whose_process_is_gone_is_abandoned(tmp_path, monkeypatch):
     """The shared liveness rule, through the wait (host as q's `.z.h` writes it)."""
     proc = subprocess.Popen(["true"])

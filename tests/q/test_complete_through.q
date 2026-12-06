@@ -183,6 +183,37 @@
         "the whole range, composed from the two runs"];
     .qunit.assertEquals[count value `ct_out;48;"every hour of the two days exactly once, none refetched"]};
 
+/ --- the status file says how far the run covered (#3317) ---------------------
+
+/ The status file this worker's last move wrote, as a reader outside q sees it.
+.qt.qetl.source.complete_through.status_file:{[] .j.k first read0 hsym `$.qetl.status.file_path `ct_backfill}
+
+.qt.qetl.source.complete_through.test_a_clipped_run_records_where_coverage_stopped:{[t]
+    .qt.qetl.source.complete_through.bound:2026.09.01D12:00;
+    .qt.qetl.source.complete_through.init_live[];
+    .qpipe.job.ct_backfill.run[];
+    f:.qt.qetl.source.complete_through.status_file[];
+    .qunit.assertEquals[f`state;"completed";"the windows before the bound ran"];
+    .qunit.assertEquals["P"$f`clipped_to;2026.09.01D12:00;
+        "and the file says the range after the bound is not covered"]};
+
+.qt.qetl.source.complete_through.test_an_idle_clipped_run_records_where_coverage_stopped:{[t]
+    .qt.qetl.source.complete_through.bound:2026.08.31D00:00;
+    .qt.qetl.source.complete_through.init_live[];
+    .qpipe.job.ct_backfill.run[];
+    f:.qt.qetl.source.complete_through.status_file[];
+    .qunit.assertEquals[f`state;"idle";"nothing was planned"];
+    .qunit.assertEquals["P"$f`clipped_to;2026.08.31D00:00;
+        "and the file says where the source stops, before the range - idle is not 'all covered' here"]};
+
+.qt.qetl.source.complete_through.test_an_unclipped_run_records_no_clip:{[t]
+    .qt.qetl.source.complete_through.init_live[];
+    .qpipe.job.ct_backfill.run[];
+    f:.qt.qetl.source.complete_through.status_file[];
+    .qunit.assertEquals[f`state;"completed";"the whole range was planned"];
+    / KDB-X writes a null timestamp as "", PeachQ as null: either is "no clip"
+    .qunit.assertTrue[{$[10h=type x; 0=count x; null x]} f`clipped_to;"and the file records no clip"]};
+
 / --- plan mode agrees with the run (#1201) ------------------------------------
 
 / Run niladic `f` as a live worker would see it: a credential in the

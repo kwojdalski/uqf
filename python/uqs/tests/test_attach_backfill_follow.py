@@ -12,6 +12,7 @@ import pytest
 from test_attach_backfill_run import (  # noqa: F401 - the shared world, its fixtures and its PeachQ skip
     WORKER,
     _cli,
+    _native_partition,
     pytestmark,
     upstream,
     world,
@@ -107,6 +108,8 @@ def test_ctrl_c_ends_the_stream_and_leaves_the_run_running(world, monkeypatch): 
         return real_stream(path, worker, until=until)
 
     monkeypatch.setattr(attached_logs, "stream", interrupted)
+    # the range's last rows fall on 2015.01.08: the stack must hold that date too (#3315)
+    _native_partition(world.hdb, world.tmp, ("2015.01.08",))
     result = CliRunner().invoke(
         cli.app,
         [

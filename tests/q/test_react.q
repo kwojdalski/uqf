@@ -276,6 +276,60 @@
     .qunit.assertEquals[owed[f;to];0;"its own is"];
     .qetl.reaction.reset_outcomes[]};
 
+/ #3318: four of pending's filters - the window bounds, the outcome's recency,
+/ the partition of the claims and whether a claim is still current - were
+/ unguarded, because every test above has one window, one partition and no
+/ restatement. Each test below breaks one of those.
+
+/ The owed windows' start dates, for the reaction named.
+.qt.qetl.reaction.owed_days:{[part;nm;f;to] exec `date$range_from from .qetl.reaction.pending[`demo_deals;part;`v1;f;to] where name=nm}
+
+.qt.qetl.reaction.test_an_ok_over_one_window_settles_only_that_window:{[t]
+    .qetl.reaction.reset_outcomes[];
+    .qt.support.reset_coverage_ledger[];
+    d:.qt.qetl.reaction.d;
+    .qetl.reaction.on[`demo_deals;`r3318;{[ds;f;t] }];
+    .qetl.coverage.stage_completion[`demo_deals;`;`v1;d 1;d 2;10];
+    .qetl.coverage.stage_completion[`demo_deals;`;`v1;d 2;d 3;10];
+    .qunit.assertEquals[.qt.qetl.reaction.owed_days[`;`r3318;d 1;d 3];`date$d 1 2;"both windows are owed"];
+    .qetl.reaction.record[`dataset`partition`source_version`range_from`range_to`depth!(`demo_deals;`;`v1;d 1;d 2;0);`r3318;`ok;""];
+    .qunit.assertEquals[.qt.qetl.reaction.owed_days[`;`r3318;d 1;d 3];enlist `date$d 2;"day 1's success settles day 1, not day 2"];
+    .qetl.reaction.reset_outcomes[]};
+
+.qt.qetl.reaction.test_a_window_republished_after_its_ok_is_owed_again:{[t]
+    .qetl.reaction.reset_outcomes[];
+    .qt.support.reset_coverage_ledger[];
+    d:.qt.qetl.reaction.d;
+    .qetl.reaction.on[`demo_deals;`r3318;{[ds;f;t] }];
+    .qetl.coverage.stage_completion[`demo_deals;`;`v1;d 1;d 2;10];
+    .qetl.reaction.record[`dataset`partition`source_version`range_from`range_to`depth!(`demo_deals;`;`v1;d 1;d 2;0);`r3318;`ok;""];
+    .qunit.assertEquals[count .qt.qetl.reaction.owed_days[`;`r3318;d 1;d 2];0;"the reaction ran over the window"];
+    .qetl.coverage.supersede[`demo_deals;`;`v1;d 1;d 2];
+    .qetl.coverage.stage_completion[`demo_deals;`;`v1;d 1;d 2;12];
+    .qunit.assertEquals[.qt.qetl.reaction.owed_days[`;`r3318;d 1;d 2];enlist `date$d 1;
+        "restated and republished: the ok describes the old release, so the window is owed again"];
+    .qetl.reaction.reset_outcomes[]};
+
+.qt.qetl.reaction.test_a_partition_never_published_owes_nothing:{[t]
+    .qetl.reaction.reset_outcomes[];
+    .qt.support.reset_coverage_ledger[];
+    d:.qt.qetl.reaction.d;
+    .qetl.reaction.on[`demo_deals;`r3318;{[ds;f;t] }];
+    .qetl.coverage.stage_completion[`demo_deals;`EURUSD;`v1;d 1;d 2;10];
+    .qunit.assertEquals[.qt.qetl.reaction.owed_days[`EURUSD;`r3318;d 1;d 2];enlist `date$d 1;"EURUSD was published, so it owes"];
+    .qunit.assertEquals[count .qt.qetl.reaction.owed_days[`USDJPY;`r3318;d 1;d 2];0;"USDJPY was not, so it owes nothing"];
+    .qetl.reaction.reset_outcomes[]};
+
+.qt.qetl.reaction.test_a_withdrawn_window_owes_nothing:{[t]
+    .qetl.reaction.reset_outcomes[];
+    .qt.support.reset_coverage_ledger[];
+    d:.qt.qetl.reaction.d;
+    .qetl.reaction.on[`demo_deals;`r3318;{[ds;f;t] }];
+    .qetl.coverage.stage_completion[`demo_deals;`;`v1;d 1;d 2;10];
+    .qetl.coverage.supersede[`demo_deals;`;`v1;d 1;d 2];
+    .qunit.assertEquals[count .qt.qetl.reaction.owed_days[`;`r3318;d 1;d 2];0;"a superseded claim is no data to react to"];
+    .qetl.reaction.reset_outcomes[]};
+
 .qt.qetl.reaction.test_an_outcome_ledger_from_before_1099_reads_as_unknown_identity:{[t]
     .qetl.reaction.reset_outcomes[];
     old:([] dataset:enlist `ds; name:enlist `r; range_from:enlist 2026.09.11D00:00; range_to:enlist 2026.09.12D00:00;

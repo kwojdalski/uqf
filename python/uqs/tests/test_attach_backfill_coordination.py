@@ -511,7 +511,8 @@ def _fake_writer(tmp_path, body: str, procname: str):
 @pytest.fixture
 def fake_wdb(tmp_path):
     """A wdb as far as `writer_state` can tell, past an end of day it never restarted for:
-    .eodtime.d is the startup date (16 Oct), the maintained partition has advanced (17 Oct)."""
+    .eodtime.d is the startup date (16 Oct), the maintained partition has advanced (17 Oct),
+    and so has the roll - though TorQ's stored .eodtime.nextroll has not."""
     proc, writer = _fake_writer(
         tmp_path,
         ".proc.procname:`wdb1; .proc.proctype:`wdb;\n"
@@ -519,7 +520,10 @@ def fake_wdb(tmp_path):
         ".wdb.mode:`saveandsort;\n"
         ".wdb.writedownmode:`default; .wdb.getpartition:{2026.10.17}; .wdb.permitreload:1b;\n"
         ".wdb.reloadcomplete:1b; .eodtime.d:2026.10.16;\n"
-        ".eodtime.nextroll:2026.10.18D00:00:00.000000000;\n",
+        # TorQ's stored roll is the one after the wdb started, never advanced (#3315); the
+        # live one is getroll of the clock
+        ".eodtime.nextroll:2026.10.17D00:00:00.000000000;\n"
+        ".eodtime.getroll:{[p] 2026.10.18D00:00:00.000000000};\n",
         "wdb1",
     )
     yield writer
@@ -533,7 +537,7 @@ def _fake_rdb(tmp_path, partitions: str):
         ".proc.procname:`rdb1; .proc.proctype:`rdb;\n"
         '.rdb.hdbdir:hsym `$"HDB"; .rdb.savetables:0b; .rdb.reloadenabled:1b;\n'
         f"{partitions}\n"
-        ".eodtime.d:2026.10.16; .eodtime.nextroll:2026.10.18D00:00:00.000000000;\n",
+        ".eodtime.d:2026.10.16; .eodtime.getroll:{[p] 2026.10.18D00:00:00.000000000};\n",
         "rdb1",
     )
 
@@ -543,7 +547,7 @@ def test_writer_state_reports_what_the_wdb_will_write_and_when(fake_wdb):
     assert state["proctype"] == "wdb" and state["procname"] == "wdb1"
     assert state["partition"] == "2026.10.17", "the maintained partition, not .eodtime.d"
     assert "eod_date" not in state, ".eodtime.d is not evidence of the active date (#1914)"
-    assert state["next_roll"].startswith("2026.10.18D00:00:00")
+    assert state["next_roll"].startswith("2026.10.18D00:00:00"), "the live roll, not the stored one"
     assert state["hdbdir"] == f":{fake_wdb.hdb}" and state["reloadcomplete"] is True
     assert state["now"], "the wdb's own clock is part of the answer"
 

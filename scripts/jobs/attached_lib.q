@@ -86,10 +86,22 @@
 / @param opts the parsed command line
 / @return a table of name, host and port - an empty one for none, typed so `name` reads as
 /   a symbol list either way (an untyped () made the closing RESULT line throw)
-.qdev.attached.readers:{[opts]
-    v:first opts`readers;
+.qdev.attached.readers:{[opts] .qdev.attached.endpoints first opts`readers}
+
+/ The gateways named on the command line (-gateways): told `reloadstart` before the readers reload
+/ and `reloadend` after, as a native end of day tells them (#3315).
+/ @param opts the parsed command line
+/ @return a table of name, host and port, as readers returns
+.qdev.attached.gateways:{[opts] .qdev.attached.endpoints first opts`gateways}
+
+/ Private: name@host:port,... as a table of name, host and port; "_none_" for none.
+/ @private
+.qdev.attached.endpoints:{[v]
     if[v~"_none_"; :([] name:`symbol$(); host:`symbol$(); port:`long$())];
     {[s] p:"@" vs s; hp:":" vs p 1; `name`host`port!(`$p 0;`$hp 0;"J"$hp 1)} each "," vs v}
+
+/ The gateways to tell: set by the launcher (gateways).
+.qdev.attached.gateways_named:([] name:`symbol$(); host:`symbol$(); port:`long$())
 
 / The columns and types of the table a run writes, as a partition of it holds them: the
 / declared output (a bounded worker's transform, a receiver's contract) with `time` first, as
@@ -173,18 +185,43 @@
     @[hclose;h;{[e] (::)}];
     res}
 
-/ Ask every named reader, and say how it went.
+/ Tell one gateway `message`, as TorQ's wdb.q informgateway does: `(message;`)`.
+/ @param user the user to connect as
+/ @param pass its password
+/ @param message `reloadstart or `reloadend
+/ @param g the gateway: name, host, port
+/ @return (1b; "") when it took the message, else (0b; why)
+.qdev.attached.inform_one:{[user;pass;message;g]
+    addr:`$":",string[g`host],":",string[g`port],":",user,":",pass;
+    h:@[hopen;(addr;10000);{[e] e}];
+    if[10h=type h; :(0b;"cannot connect: ",h)];
+    res:.[{[h;m] h(m;`); (1b;"")};(h;message);{[m;e] (0b;string[m]," failed: ",e)}[message]];
+    @[hclose;h;{[e] (::)}];
+    res}
+
+/ Ask every named reader, and say how it went. The named gateways are told `reloadstart` first and
+/ `reloadend` after, as a native end of day tells them (#3315): reloadend makes a gateway re-read the
+/ dates and tables its servers hold, so until it is told a backfilled date cannot be routed. A gateway
+/ counts as one more process to reload: it reloaded when it took both messages. reloadend is sent even
+/ after a failed reloadstart, so no gateway is left holding its queries.
 / @param dates the dates every reader must be able to serve: those of the claims being released
 / @return dict: registered, opened (reached), reloaded, and failed as "name: why" strings
 .qdev.attached.reload_all:{[dates]
     rs:.qdev.attached.readers_named;
+    gs:.qdev.attached.gateways_named;
+    user:.qdev.attached.reach_user;
     pass:getenv `UQF_ATTACH_REACH_PASSWORD;
     need:(`dataset`dates!(.qdev.attached.dataset;asc distinct `date$dates)),.qdev.attached.shape;
-    out:.qdev.attached.reload_one[.qdev.attached.reach_user;pass;need] each rs;
+    started:.qdev.attached.inform_one[user;pass;`reloadstart] each gs;
+    out:.qdev.attached.reload_one[user;pass;need] each rs;
+    ended:.qdev.attached.inform_one[user;pass;`reloadend] each gs;
+    told:{[s;e] $[not first s; s; e]}'[started;ended];
+    names:(rs`name),gs`name;
+    out:out,told;
     ok:first each out;
-    failed:{[r;o] (string r`name),": ",o 1}'[rs where not ok;out where not ok];
+    failed:{[n;o] (string n),": ",o 1}'[names where not ok;out where not ok];
     reached:{not (x 1) like "cannot connect*"} each out;
-    `registered`opened`reloaded`failed!(count rs;sum "j"$reached;sum "j"$ok;failed)}
+    `registered`opened`reloaded`failed!(count out;sum "j"$reached;sum "j"$ok;failed)}
 
 / The dates the receiver (attached_receiver.q) has committed rows for, for the dataset it serves, whose
 / partition is still in the HDB: what its readers must be able to serve (#1773). The extractor's coverage

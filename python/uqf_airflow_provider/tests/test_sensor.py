@@ -45,10 +45,12 @@ from uqf_airflow_provider.sensor import (
     ExpectedRun,
     _untagged,
     build_sensor_class,
+    launched_at,
+    poke,
     poke_worker_status,
 )
 from uqf_airflow_provider.status_reader import MalformedStatusFile, status_file_path
-from uqf_airflow_provider.translate import PokeOutcome
+from uqf_airflow_provider.translate import PokeOutcome, failure_reason
 
 WORKER = "markout_backfill"
 INSTANCE = "crypto_markout1"
@@ -61,6 +63,7 @@ EXPECT = ExpectedRun(
     source_version="v1",
     range_from=datetime(2026, 9, 13, tzinfo=UTC),
     range_to=datetime(2026, 9, 14, tzinfo=UTC),
+    not_before=datetime(2026, 9, 14, tzinfo=UTC),
 )
 
 
@@ -105,6 +108,7 @@ def write_status(
         "pid_space": "",
         "run_id": "",
         "mode": "run",
+        "clipped_to": "",
     }
     payload.update(spec)
     path.write_text(json.dumps(payload))
@@ -217,7 +221,7 @@ def test_a_release_that_holds_the_revision_tag_is_kept_whole(tmp_path, recorded,
     sensor stayed PENDING until Airflow's timeout (#3194)."""
     assert _untagged(recorded) == release
     write_status(tmp_path, state="completed", source_version=recorded)
-    expect = ExpectedRun(release, EXPECT.range_from, EXPECT.range_to)
+    expect = ExpectedRun(release, EXPECT.range_from, EXPECT.range_to, EXPECT.not_before)
     assert poke_worker_status(tmp_path, WORKER, INSTANCE, expect) is PokeOutcome.SUCCESS
 
 
@@ -241,6 +245,69 @@ def test_a_retry_of_the_same_range_ignores_a_file_written_before_it(tmp_path):
     assert poke_worker_status(tmp_path, WORKER, INSTANCE, retry) is PokeOutcome.PENDING
     write_status(tmp_path, state="completed", updated_at="2026-09-15T19:05:00.000000000")
     assert poke_worker_status(tmp_path, WORKER, INSTANCE, retry) is PokeOutcome.SUCCESS
+
+
+def test_not_before_is_required_so_a_rerun_never_succeeds_on_the_last_runs_file(tmp_path):
+    """An Airflow clear of the same interval found the previous run's
+    `completed` file, which matches the spec, and succeeded before the new
+    worker wrote anything (#3317): not_before is no longer optional."""
+    with pytest.raises(TypeError, match="not_before"):
+        ExpectedRun("v1", EXPECT.range_from, EXPECT.range_to)  # ty: ignore[missing-argument]
+    write_status(tmp_path, state="completed", updated_at="2026-12-02T01:00:00.000000000")
+    rerun = ExpectedRun("v1", EXPECT.range_from, EXPECT.range_to, datetime(2026, 12, 3, tzinfo=UTC))
+    assert poke_worker_status(tmp_path, WORKER, INSTANCE, rerun) is PokeOutcome.PENDING
+
+
+@pytest.mark.parametrize("rendered", [None, "", "  "])
+def test_a_not_before_that_rendered_to_nothing_is_refused_by_name(rendered):
+    """A template naming the wrong task renders empty: read as "any time", it
+    would drop the one check that tells a re-run from the run before it."""
+    with pytest.raises(ValueError, match="not_before is required"):
+        launched_at(rendered)
+
+
+def test_not_before_reads_however_the_dag_spells_it():
+    assert launched_at("2026-09-14T09:00:00+02:00") == datetime(2026, 9, 14, 7, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("state", "clipped_to"),
+    [("idle", "2026-09-13T00:00:00.000000000"), ("completed", "2026-09-13T12:00:00.000000000")],
+)
+def test_a_success_whose_plan_was_clipped_short_of_range_to_fails(tmp_path, state, clipped_to):
+    """The source was not complete yet, so the plan stopped at clipped_to and
+    the run ended `idle` (nothing before it) or `completed` (the windows
+    before it). Downstream tasks must not run on [clipped_to, range_to),
+    which holds no data, and the exited worker will never rewrite the file -
+    so FAILURE, with the reason, not SUCCESS or a PENDING that waits out the
+    timeout (#3317)."""
+    write_status(tmp_path, state=state, clipped_to=clipped_to)
+    outcome, status = poke(tmp_path, WORKER, INSTANCE, EXPECT)
+    assert outcome is PokeOutcome.FAILURE
+    assert status is not None
+    reason = failure_reason(status)
+    assert f"stopped at {clipped_to}" in reason
+    assert "re-run the task once the source has caught up" in reason
+
+
+@pytest.mark.parametrize("clipped_to", ["", None])
+def test_a_success_that_was_not_clipped_succeeds(tmp_path, clipped_to):
+    write_status(tmp_path, state="completed", clipped_to=clipped_to)
+    assert poke_worker_status(tmp_path, WORKER, INSTANCE, EXPECT) is PokeOutcome.SUCCESS
+
+
+def test_a_file_written_before_q_recorded_the_clip_is_judged_by_its_state(tmp_path):
+    path = write_status(tmp_path, state="completed")
+    payload = json.loads(path.read_text())
+    del payload["clipped_to"]
+    path.write_text(json.dumps(payload))
+    assert poke_worker_status(tmp_path, WORKER, INSTANCE, EXPECT) is PokeOutcome.SUCCESS
+
+
+def test_a_clipped_to_that_is_no_instant_is_malformed(tmp_path):
+    write_status(tmp_path, state="completed", clipped_to="soon")
+    with pytest.raises(MalformedStatusFile, match="clipped_to"):
+        poke_worker_status(tmp_path, WORKER, INSTANCE, EXPECT)
 
 
 def test_a_worker_that_finished_before_the_sensor_started_is_success(tmp_path):
@@ -271,6 +338,7 @@ def test_the_range_matches_however_the_dag_spells_it(tmp_path):
         source_version="v1",
         range_from=datetime.fromisoformat("2026-09-13T02:00:00+02:00"),
         range_to=datetime.fromisoformat("2026-09-14T00:00:00Z"),
+        not_before=EXPECT.not_before,
     )
     assert poke_worker_status(tmp_path, WORKER, INSTANCE, spelled) is PokeOutcome.SUCCESS
 
@@ -314,7 +382,9 @@ def test_a_rehearsals_outcome_is_not_the_runs(tmp_path, state):
     run must not succeed on it - nor fail on its error (#3194)."""
     write_status(tmp_path, state=state, error="rehearsal", mode="dry_run")
     assert poke_worker_status(tmp_path, WORKER, INSTANCE, EXPECT) is PokeOutcome.PENDING
-    rehearsal = ExpectedRun("v1", EXPECT.range_from, EXPECT.range_to, mode="dry_run")
+    rehearsal = ExpectedRun(
+        "v1", EXPECT.range_from, EXPECT.range_to, EXPECT.not_before, mode="dry_run"
+    )
     assert poke_worker_status(tmp_path, WORKER, INSTANCE, rehearsal) is not PokeOutcome.PENDING
 
 
@@ -394,6 +464,7 @@ def test_the_sensor_keeps_its_own_arguments_and_passes_the_rest_to_airflow(fake_
         source_version="v1",
         range_from="2026-09-13T00:00:00Z",
         range_to="2026-09-14T00:00:00Z",
+        not_before="2026-09-14T00:00:00Z",
         task_id="wait",
         timeout=30,
     )
@@ -413,6 +484,7 @@ def test_a_string_status_dir_becomes_a_path(fake_airflow, tmp_path):
         source_version="v1",
         range_from="2026-09-13T00:00:00Z",
         range_to="2026-09-14T00:00:00Z",
+        not_before="2026-09-14T00:00:00Z",
         task_id="wait",
     )
     assert isinstance(sensor.status_dir, Path)
@@ -420,6 +492,7 @@ def test_a_string_status_dir_becomes_a_path(fake_airflow, tmp_path):
 
 def _sensor(tmp_path, **kw):
     """The range as a DAG's rendered template gives it: a string."""
+    kw.setdefault("not_before", "2026-09-14T00:00:00+00:00")
     return build_sensor_class()(
         status_dir=tmp_path,
         worker=WORKER,
@@ -498,11 +571,21 @@ def test_a_dead_process_fails_the_task_saying_so_and_where_its_log_is(fake_airfl
     assert f"uqs logs {INSTANCE}" in str(exc.value)
 
 
-def test_a_templated_not_before_is_parsed_and_an_empty_one_ignored(fake_airflow, tmp_path):
-    """Airflow renders an unset template as ""; that is no bound, not a parse error."""
+def test_a_templated_not_before_is_parsed_and_an_empty_one_refused(fake_airflow, tmp_path):
+    """A template that renders to "" is refused by name: read as no bound, a
+    re-run of the same range succeeded on the previous run's file (#3317)."""
     write_status(tmp_path, state="completed")
-    assert _sensor(tmp_path, not_before="").poke(context={}) is True
+    with pytest.raises(ValueError, match="not_before is required"):
+        _sensor(tmp_path, not_before="").poke(context={})
     assert _sensor(tmp_path, not_before="2026-09-16T00:00:00+00:00").poke(context={}) is False
+    assert _sensor(tmp_path, not_before="2026-09-15T00:00:00+00:00").poke(context={}) is True
+
+
+def test_a_clipped_run_fails_the_task_saying_the_range_is_not_covered(fake_airflow, tmp_path):
+    write_status(tmp_path, state="idle", clipped_to="2026-09-13T00:00:00.000000000")
+    with pytest.raises(_FakeFailException) as exc:
+        _sensor(tmp_path).poke(context={})
+    assert "the rest of the range is not covered" in str(exc.value)
 
 
 def test_a_run_that_finished_between_the_read_and_the_pid_check_succeeds(tmp_path, monkeypatch):

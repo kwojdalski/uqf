@@ -7,7 +7,10 @@
 / decides what that means.
 / .
 / now and next_roll are THIS process's clock and end-of-day roll (.eodtime), so the
-/ distance to end of day is measured where end of day runs. partition is the
+/ distance to end of day is measured where end of day runs. next_roll is .eodtime.getroll of
+/ the clock, asked now: the stored .eodtime.nextroll is computed once when eodtime.q loads,
+/ and TorQ's wdb and rdb never advance it (only tickerplants do), so after their first end of
+/ day it named a roll in the past and every fence read the writer as overdue (#3315). partition is the
 / date the wdb is currently filling (.wdb.getpartition), the one native end of
 / day will write (TorQ wdb.q: currentpartition, advanced by endofday and fixpartition).
 / An rdb reports partitions: every date it still holds, .rdb.getpartition[] (TorQ rdb.q:
@@ -31,7 +34,10 @@
  g:{@[value;x;y]};
  s:{[v] $[(null v) or 0=count v;"";string v]};
  pt:g[`.proc.proctype;`];
- base:`procname`proctype`now`next_roll!(string g[`.proc.procname;`];string pt;s .z.p;s g[`.eodtime.nextroll;0Np]);
+ / the live roll, not .eodtime.nextroll: TorQ sets that once at load and only tickerplants advance
+ / it, so a wdb or rdb past its first end of day reported a roll in the past (#3315)
+ nr:@[{.eodtime.getroll .z.p};::;{[e] 0Np}];
+ base:`procname`proctype`now`next_roll!(string g[`.proc.procname;`];string pt;s .z.p;s nr);
  cal:`rolltimeoffset`rolltz_adj`datatz_adj`native_day!(
   string "j"$g[`.eodtime.rolltimeoffset;0D];
   string "j"$@[{.eodtime.adjtime .z.p};::;{0D}];

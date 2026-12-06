@@ -21,6 +21,8 @@
 //   -owner       the run owner record to write while running and remove on the way out
 //   -readers     name@host:port,... - the HDB readers that serve the destination (verified by the
 //                launcher), the only processes told to reload; _none_ when there are none
+//   -gateways    name@host:port,... - the stack's gateways, told reloadstart and reloadend around each
+//                reload as a native end of day tells them (#3315); _none_ for none
 //   -user        the user the readers are reached as; its password is $UQF_ATTACH_REACH_PASSWORD
 //
 // Or, when the HDB is on another machine (#1650), in place of -hdb, -max_date, -deadline, -readers
@@ -84,7 +86,7 @@ if[not `worker in key opts:.Q.opt .z.x;
 
 / The flags every run takes; then the ones that name a destination this process writes itself,
 / or, with -writer, the receiver on the destination's machine that writes it (#1650).
-.qdev.attached.local_flags:`hdb`destid`attachment`max_date`deadline`owner`readers`user
+.qdev.attached.local_flags:`hdb`destid`attachment`max_date`deadline`owner`readers`gateways`user
 .qdev.attached.remote_flags:`destid`attachment`owner`writer`writer_user
 / -force adds the one bound it never waives
 .qdev.attached.forced_flags:`max_date
@@ -285,6 +287,7 @@ $[remote;
      mgr:.[.qetl.io.hdb_scoped;(root;col;bounds);{[e] -1 "attached_backfill: ",e; exit 2}];
      / written is not queryable: coverage is released to the readers only once each has reloaded (#1094)
      .qdev.attached.readers_named:.qdev.attached.readers o;
+     .qdev.attached.gateways_named:.qdev.attached.gateways o;
      .qdev.attached.reach_user:first o`user;
      .qetl.io.default:mgr,enlist[`on_ready]!enlist .qdev.attached.on_ready;
      .qetl.log.ch.info[`storage;"writing into an attached stack's HDB";

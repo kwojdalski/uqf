@@ -61,6 +61,14 @@ def mutating(fake: FakeStack) -> list[str]:
 # ---------------------------------------------------------------- the happy path
 
 
+def test_each_consumer_is_told_the_tickerplant_the_table_is_registered_on(bundle, state):
+    """#3315: without it a consumer of two plants subscribed through whichever came first."""
+    fake = FakeStack(6000)
+    go(attachment(bundle), fake, state)
+    asked = [req.get("tickerplant") for _, op, req in fake.calls if op == "consumer_attach"]
+    assert asked == ["stp1", "stp1"]
+
+
 def test_apply_registers_the_table_subscribes_every_consumer_and_journals_each_step(bundle, state):
     fake = FakeStack(6000)
     result = go(attachment(bundle), fake, state)

@@ -181,9 +181,13 @@
 / with rows_published, what tells an empty run (0 fetched) from a deduplicating one (#3129).
 / reactions_owed: what a derived dataset is still waiting for - a run that
 / leaves any is `partial, so `failed here, and this says why (#632).
+/ clipped_to: where the plan cut the range short because the source is not complete
+/ after it (.qetl.job.bounded.plan), "" when it did not. A run that ends `idle or
+/ `completed with it set left [clipped_to;range_to) uncovered, so a reader waiting
+/ for the range must not take that outcome for the range's (#3317).
 .qetl.status.fields:`worker`instance_id`state`source_version`range_from`range_to,
     `cursor`rows_published`rows_fetched`windows_completed`reactions_owed`error`updated_at,
-    `pid`host`pid_space`run_id`mode
+    `pid`host`pid_space`run_id`mode`clipped_to
 
 / The path of an instance's status file.
 / @param instance_id the process instance, e.g. `crypto_markout1
@@ -231,7 +235,7 @@
 /   says nothing about another)
 / @param progress dict with `cursor`rows_published`windows_completed, and
 /   optionally `reactions_owed - 0 when absent, as on a failure path that
-/   never got as far as counting them
+/   never got as far as counting them - and `clipped_to, 0Np when absent
 / @param err an error string, or "" when there is none
 / @return the path written
 / @throws error if state is unknown, if the range is empty or reversed, if
@@ -268,7 +272,8 @@
              progress`cursor;progress`rows_published;$[`rows_fetched in key progress; progress`rows_fetched; 0];progress`windows_completed;
              $[`reactions_owed in key progress; progress`reactions_owed; 0];
              err;.z.p;.z.i;string .z.h;.qetl.job.bounded.state.pid_space;$[null run; ""; string run];
-             @[{string .qetl.job.bounded.runtime.mode[]};::;{[e] ""}]);
+             @[{string .qetl.job.bounded.runtime.mode[]};::;{[e] ""}];
+             $[`clipped_to in key progress; progress`clipped_to; 0Np]);
     target:.qetl.status.file_path[instance_id];
     tmp:target,".tmp";
     (hsym `$tmp) 0: enlist .j.j .qetl.status.fields!values_;
