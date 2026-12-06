@@ -75,6 +75,16 @@ def test_the_script_calls_the_one_q_function_with_the_scope_and_window(monkeypat
     )
 
 
+def test_the_child_loads_only_what_writes_the_dataset(monkeypatch):
+    """A whole-tree load died on any job whose table the site's schema lacks,
+    whatever dataset was asked about (#3324): the child selects the producers."""
+    sent = fake_q(monkeypatch, report(ALL_PASS))
+    dataset_verify.verify(default_paths(), "demo_deals", {}, window(), behaviours=False)
+    only = next(line for line in sent["script"].splitlines() if line.startswith(".qetl.load.only:"))
+    assert "`demo_deals_backfill" in only and "`demo_deals_feed" in only
+    assert "`market_data" not in only
+
+
 def test_one_scope_column_is_a_one_entry_dictionary(monkeypatch):
     sent = fake_q(monkeypatch, report(ALL_PASS))
     dataset_verify.verify(default_paths(), "demo_deals", {"sym": "EURUSD"}, window())
