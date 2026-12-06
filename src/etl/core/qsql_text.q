@@ -132,9 +132,15 @@
     if[.qetl.declared.lambda f; :(f;args)];
     if[104h<>type f; :(::)];
     v:value f;
-    fill:{[st;x] $[(::)~x; (1_st 0; (st 1),enlist first st 0); (st 0; (st 1),enlist x)]};
-    st:fill/[(args;()); 1_v];
-    .z.s[first v; (st 1),st 0]}
+    r:1_v;
+    / A gap is q's elided-argument value, and handed to a function of two it
+    / makes a projection rather than a value: the fold over the fixed arguments
+    / that did that returned a list of projections (#3260 COREB-12). So the gaps
+    / are found by type and text - each a function of one - and filled by
+    / indexing, which applies nothing.
+    g:where (101h=type each r) and "::"~/:string each r;
+    pos:@[til count r;g;:;count[r]+til count g];
+    .z.s[first v; ((r,args) pos),(count g)_args]}
 
 / ------------------------------------------------------------------ RENDERING
 

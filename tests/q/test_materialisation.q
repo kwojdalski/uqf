@@ -575,7 +575,7 @@
     .qetl.coverage.stage_completion[`ds_crash;`;`v1;.qt.qetl.coverage.d[1];.qt.qetl.coverage.d[2];10];
     .qetl.coverage.stage_completion[`ds_crash;`;`v1;.qt.qetl.coverage.d[2];.qt.qetl.coverage.d[3];20];
     system"printf 'garbage' > ",.qetl.coverage.ledger_path[];
-    .qunit.assertThrows[.qetl.coverage.reload;::;"etl_coverage: unreadable, and its .bak is not used*";
+    .qunit.assertThrows[.qetl.coverage.reload;::;"etl_coverage: unreadable - restore it; its .bak is not used*";
         "a worker stops rather than reloads an older generation"];
     .qt.support.reset_coverage_ledger[]};
 

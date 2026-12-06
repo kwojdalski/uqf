@@ -374,3 +374,39 @@
     .qunit.assertEquals[.qetl.tick.plant_day[];0Nd;"a reset plant has no day"];
     .qunit.assertEquals[.qetl.tick.day_log 2026.01.01;`;"and no log file for the day it had"];
     .qunit.assertFalse[.qetl.tick.has_log 2026.01.01;"and holds no log for it"]};
+
+/ --- #3259 ----------------------------------------------------------------
+
+/ enlist ` subscribed to every table and replayed none: the replay read it as one table named `.
+.qt.qetl.tick.test_enlist_null_replays_every_table_as_it_subscribes_to_every_one:{[t]
+    .qt.qetl.tick.fresh_log[];
+    .qetl.tick.publish[`tt_trade;([] sym:`EURUSD`GBPUSD; px:1.085 1.265)];
+    r:.qetl.tick.replay_then_subscribe[enlist `;.qt.qetl.tick.recorder];
+    .qunit.assertEquals[count r;1;"the one message replayed"];
+    .qunit.assertEquals[exec tbl from .qetl.tick.subscribers;enlist `tt_trade;"and the table subscribed to"];
+    .qunit.assertEquals[.qetl.tick.wanted enlist `;.qetl.tick.wanted `;"the two spellings name the same tables"]};
+
+/ An unquoted mkdir -p made one directory per word of a spaced log directory.
+.qt.qetl.tick.test_a_log_directory_with_a_space_is_one_directory:{[t]
+    d:.qt.qetl.tick.log_dir[],"/with space";
+    .qt.qetl.tick.fresh_log[];
+    .qetl.tick.reset[];
+    .qetl.tick.open_log[d;`tt;2026.01.01];
+    .qunit.assertEquals[key hsym `$d;enlist `tt20260101;"the log is inside the spaced directory"];
+    .qunit.assertEquals[`with in key hsym `$.qt.qetl.tick.log_dir[];0b;"and no directory named for its first word"];
+    .qetl.tick.reset[]};
+
+/ Rows stamped just after local midnight went into yesterday's log until the timer rolled it.
+.qt.qetl.tick.test_a_batch_on_a_later_day_rolls_the_log_first_when_the_process_owns_its_day:{[t]
+    .qt.qetl.tick.fresh_log[];
+    .qetl.tick.reset[];
+    .qetl.tick.schema[`tt_trade;([] time:`timestamp$(); sym:`symbol$(); px:`float$())];
+    .qetl.tick.open_log[.qt.qetl.tick.log_dir[];`tt;.z.D-1];
+    saved:.qetl.tick.on_new_day;
+    `.qetl.tick.on_new_day set {[dt] .qetl.tick.roll dt};
+    r:@[.qetl.tick.publish[`tt_trade;];([] sym:enlist `EURUSD; px:enlist 1.085);{[e] e}];
+    `.qetl.tick.on_new_day set saved;
+    .qunit.assertEquals[r;1;"published"];
+    .qunit.assertEquals[.qetl.tick.log_date;.z.D;"into today's log, rolled first"];
+    .qunit.assertEquals[first -11!(-2;.qetl.tick.day_log .z.D-1);0;"and none into yesterday's"];
+    .qetl.tick.reset[]};

@@ -128,7 +128,7 @@
 / The entry point a client's chunk names: accept_chunk, as this connection's user.
 / @param req the chunk
 / @return as accept_chunk
-.qetl.io.remote.submit_chunk:{[req] .qetl.io.remote.accept_chunk[req;$[0=.z.w; `; .z.u]]}
+.qetl.io.remote.submit_chunk:{[req] .qetl.io.remote.accept_chunk[req;.qetl.io.remote.caller[.z.w;.z.u]]}
 
 .qetl.io.remote.entry_points[`.qetl.io.remote.submit_chunk]:1
 

@@ -414,8 +414,11 @@
 
 / What a writer applies to a table at save: .z.zd's (blocksize;algo;level), or
 / the empty list when it applies nothing - the table's mode is `age, its
-/ algorithm is 0, no stack default is declared (this process loads no policy),
-/ or the partition at `dir` is already compressed. A partition is compressed once.
+/ algorithm is 0 with no column override, no stack default is declared (this
+/ process loads no policy), or the partition at `dir` is already compressed. A
+/ partition is compressed once. A table of algorithm 0 whose columns override it
+/ gets 0 0 0 - .z.zd writing uncompressed - so the writer still applies the
+/ overrides after (#3260 COREB-10: they were never applied).
 / @param tbl the table, as a symbol
 / @param dir the table's directory in the partition, as a file symbol
 / @return a list of three longs, or the empty list
@@ -424,9 +427,9 @@
     if[()~.qetl.compression.stack_default; :()];
     r:.qetl.compression.resolve[tbl];
     if[(r`mode) in `age; :()];
-    if[0=r`algo; :()];
+    if[(0=r`algo) and 0=count .qetl.compression.column_triples tbl; :()];
     if[.qetl.compression.partition_compressed[dir]; :()];
-    (r`blocksize;r`algo;r`level)}
+    $[0=r`algo; 0 0 0j; (r`blocksize;r`algo;r`level)]}
 
 / The columns whose own compression differs from their table's, for a table a
 / writer compresses: column -> (blocksize;algo;level).
@@ -455,8 +458,10 @@
 / @eg .qetl.compression.with_zd[17 2 6;{[x] .z.zd};enlist 0]  ->  17 2 6
 .qetl.compression.with_zd:{[triple;f;args]
     if[0=count triple; :.[f;args]];
-    had:`zd in key `.z;
-    old:$[had; .z.zd; ()];
+    / read, not looked up in key `.z: PeachQ lists nothing there, so a set
+    / .z.zd read as unset and was deleted after the call (#3260 PEACHQ-7)
+    old:@[value;`.z.zd;{[e] (::)}];
+    had:not (::)~old;
     .z.zd:triple;
     r:.[{(1b;.[x;y])};(f;args);{(0b;x)}];
     $[had; [.z.zd:old]; system "x .z.zd"];

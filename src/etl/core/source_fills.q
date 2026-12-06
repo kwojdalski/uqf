@@ -234,10 +234,25 @@
 / Private: refuse, saying where the flagged rows were counted - "the file" for a check over
 / every row of a csv, which counted rows outside the window as in it (#2551).
 / @private
+/ `rows` gives each flagged row's name: a list of data row numbers, or a function
+/ of a row's index returning its text (a csv source's names its file line too).
 .qetl.source.fills.refuse_in:{[who;field;flags;rows;what;scope]
     bad:where flags;
-    if[count bad; '"fills: ",who," data row ",string[rows first bad]," ",what," (",string[field],"; ",string[count bad]," row(s) in ",scope,")"];
+    if[count bad;
+        r:rows first bad;
+        '"fills: ",who," ",$[10h=type r; r; "data row ",string r]," ",what," (",string[field],"; ",string[count bad]," row(s) in ",scope,")"];
     1b}
+
+/ Private: a csv row's name for a refusal: its data row, and its line in the file
+/ when a blank line above it makes the two differ (#3260 COREB-15, as csv_rows names
+/ a line, #2403).
+/ @param lines each data row's line in the file
+/ @param i the row's index in lines
+/ @return text, e.g. "data row 2 (line 5 of the file)"
+/ @eg .qetl.source.fills.csv_row_name[2 5;1]  ->  "data row 2 (line 5 of the file)"
+/ @private
+.qetl.source.fills.csv_row_name:{[lines;i]
+    "data row ",string[1+i],$[(lines i)=2+i; ""; " (line ",string[lines i]," of the file)"]}
 
 / Assemble a window from its typed fields: apply the side encoding, refuse what cannot be read,
 / stamp the clock and order the rows.
@@ -279,7 +294,8 @@
     mapped:{[m;f] f in key m}[m];
     fee:$[mapped `fee; .qetl.coerce.to_float each pick `fee; (count keep)#0n];
     if[mapped `fee;
-        .qetl.source.fills.refuse[string source;`fee;(null fee) & 0<count each .qetl.source.fills.texts pick `fee;1+keep;"has a fee that is not a number"]];
+        .qetl.source.fills.refuse[string source;`fee;(null fee) & 0<count each .qetl.source.fills.texts pick `fee;
+            $[count[raw]=count .qetl.source.csv_lines; {[keep;i] .qetl.source.fills.csv_row_name[.qetl.source.csv_lines;keep i]}[keep]; 1+keep];"has a fee that is not a number"]];
     `source_time`venue`fill_id`sym`side`size`price`fee`fee_ccy!(
         ts keep;
         .qetl.source.fills.symbols[1b;pick `venue];
@@ -326,13 +342,16 @@
     tc:raw m`source_time;
     pt:.qetl.source.fills.parse_times tc;
     ts:pt 0;
-    .qetl.source.fills.refuse_in[who;`source_time;null ts;1+til count ts;"has a time that is empty, date-only or malformed";"the file"];
+    / each row's line in the file, as csv_rows read it; a table made by hand has no blank lines
+    ln:$[count[raw]=count .qetl.source.csv_lines; .qetl.source.csv_lines; 2+til count raw];
+    every:.qetl.source.fills.csv_row_name[ln];
+    .qetl.source.fills.refuse_in[who;`source_time;null ts;every;"has a time that is empty, date-only or malformed";"the file"];
     off:pt 1;
-    .qetl.source.fills.refuse_in[who;`source_time;off<>0D;1+til count ts;"carries a UTC offset, but the source is declared UTC";"the file"];
+    .qetl.source.fills.refuse_in[who;`source_time;off<>0D;every;"carries a UTC offset, but the source is declared UTC";"the file"];
     keep:where (ts>=range_from) & ts<range_to;
     if[0=count keep; :.qetl.source.fills.empty[]];
     / a refusal names the row by its place in the file, not in the window
-    .qetl.source.fills.assemble[source;.qetl.source.fills.csv_fields[source;raw;ts;keep];1+keep]}
+    .qetl.source.fills.assemble[source;.qetl.source.fills.csv_fields[source;raw;ts;keep];{[name;keep;i] name keep i}[every;keep]]}
 
 / One window of a fills source, over its own transport: a csv file is sent through the traced
 / .qetl.source.csv, an ODBC handle through .qetl.io.odbc.run_sql.

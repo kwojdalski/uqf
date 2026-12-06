@@ -249,7 +249,7 @@
     @[.qetl.job.bounded.state.take_lock_at[.qetl.io.hdb_sym_lock root;;pid];0D|(w 1)-.z.p;
         {[g;p;sym;wait;e]
             .qetl.io.gate_give[g;p];
-            if[e like "hdb sym mutex: could not take the lock at*";
+            if[e like "hdb sym mutex: could not take the lock*";
                 e:"hdb sym mutex: could not take ",sym," within ",string[wait]," (shared with the root lock and the claims) - held by ",
                     .qetl.job.bounded.state.owner_desc sym];
             'e}[gate;pid;.qetl.io.hdb_sym_lock root;wait]];

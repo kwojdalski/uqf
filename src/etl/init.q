@@ -46,6 +46,7 @@
 
 \l src/etl/core/status.q
 \l src/etl/core/backfill_state.q
+\l src/etl/core/bounded_shell.q
 \l src/etl/core/lock_wait.q
 \l src/etl/core/bounded_contract.q
 \l src/etl/core/log.q
@@ -72,6 +73,7 @@
 \l src/etl/core/config_snapshot.q
 \l src/etl/core/io_manager.q
 \l src/etl/core/io_hdb.q
+\l src/etl/core/io_hdb_staging.q
 \l src/etl/core/io_hdb_window.q
 \l src/etl/core/io_hdb_claims.q
 \l src/etl/core/io_hdb_eod.q
@@ -99,6 +101,7 @@
 \l src/etl/core/segment.q
 \l src/etl/core/worker_config.q
 \l src/etl/core/worker_runtime.q
+\l src/etl/core/worker_authority.q
 \l src/etl/core/worker_dependencies.q
 \l src/etl/core/continuous_state.q
 \l src/etl/core/transform.q

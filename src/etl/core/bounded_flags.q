@@ -28,14 +28,33 @@
 / returns for an absent key depends on its value list's prototype.
 / @param opts the parsed command line, as .Q.opt returns it
 / @return flag -> its value, as a string
-/ @throws error naming every missing flag
+/ @throws error naming every missing flag, or a flag given more than one word
 / @eg .qetl.job.bounded.require_flags `worker`from`to!(enlist "demo";enlist "2026.09.13";enlist "2026.09.14")  ->  `worker`from`to!("demo";"2026.09.13";"2026.09.14")
 .qetl.job.bounded.require_flags:{[opts]
     missing:.qetl.job.bounded.required_flags where not (.qetl.job.bounded.required_flags in key opts) and 0<count each opts .qetl.job.bounded.required_flags;
     if[count missing;
         '"backfill: missing ",(", " sv "-",/:string missing),
          " - a backfill with no range would publish the wrong window and record it as covered"];
+    .qetl.job.bounded.one_word["backfill";opts] each .qetl.job.bounded.required_flags;
     .qetl.job.bounded.required_flags!first each opts .qetl.job.bounded.required_flags}
+
+/ A flag's one word, refusing a flag given none or several. .Q.opt splits a
+/ command line on spaces and keeps every word after a flag, and a reader that
+/ took the first dropped the rest: `-from 2026.09.13 06:00:00` ran from
+/ midnight, and `-version v1 rc2` recorded coverage under v1.
+/ @param who the refusal's prefix, e.g. "backfill"
+/ @param opts the parsed command line, as .Q.opt returns it
+/ @param k the flag, which must be in opts
+/ @return its value, a string
+/ @throws error when the flag has no value, or more than one word
+/ @eg .qetl.job.bounded.one_word["backfill";.Q.opt ("-mode";"plan");`mode]  ->  "plan"
+.qetl.job.bounded.one_word:{[who;opts;k]
+    v:opts k;
+    if[0=count v; 'who,": -",string[k]," is given with no value"];
+    if[1<count v;
+        'who,": -",string[k]," takes one word, not ",string[count v]," (",(" " sv v),
+         ") - the rest would be dropped; write it without spaces (a timestamp as 2026.09.13D06:00:00)"];
+    first v}
 
 / The characters a source_version may hold - ONE set, for every place a version
 / is recorded (a worker's declared default, -version) and every place one is
@@ -54,12 +73,20 @@
 / @param v the version, a symbol
 / @return v, when it is allowed
 / @throws error naming the version, the first character outside the set and the set
+/ A version ending in the revision tag and digits is refused too: run_version
+/ writes `v1@r2` for release v1 at revision 2, so uqs read a release named
+/ `v1@r2` back as v1 and re-ran it under the wrong name.
 / @eg .qetl.job.bounded.require_version["-version";`$"v1.2@rc+3"]  ->  `$"v1.2@rc+3"
 .qetl.job.bounded.require_version:{[who;v]
     s:string v;
     bad:s where not s in .qetl.job.bounded.version_chars;
     if[count bad;
         '"",who," ",s," holds ",(.Q.s1 first bad),", which a source_version may not - the characters allowed are ",.qetl.job.bounded.version_chars];
+    tag:.qetl.job.bounded.runtime.revision_tag;
+    rev:$[count i:s ss tag; (2+last i)_s; ""];
+    if[(0<count rev) and all rev in .Q.n;
+        '"",who," ",s," ends in ",tag,rev,", which is how a run records a worker's output revision - it would be read back as release ",
+         ((last i)#s)," - name the release without it"];
     v}
 
 / The source_version a run records coverage under: -version when given,
@@ -74,7 +101,7 @@
 / @throws error when neither is there, or -version is given with no value
 .qetl.job.bounded.version_from_flags:{[opts;worker]
     if[`version in key opts;
-        v:$[count opts`version; `$first opts`version; `];
+        v:$[count opts`version; `$.qetl.job.bounded.one_word["backfill";opts;`version]; `];
         if[null v;
             '"backfill: -version is given with no value - name the release of the source the run records coverage under, or leave -version out for the worker's default"];
         :.qetl.job.bounded.require_version["-version";v]];
@@ -147,15 +174,15 @@
 
 / The -max_read_span flag as a spec entry: the cap on what one window may read, a q timespan
 / (`0D12:00:00`). Absent when not given; given with no value, or not a timespan, is refused -
-/ digits alone too (#3195): "N"$"3600" is 36 hours, not 3600 seconds.
+/ digits alone too (#3195): "N"$"3600" is 36 hours, not 3600 seconds, and "N"$"3600.0" a day
+/ and a half, so only a timespan's own spelling is read (.qetl.coerce.to_timespan).
 / @param opts the parsed command line, as .Q.opt returns it
 / @return `max_read_span!enlist the cap, or an empty dict
 / @throws error when -max_read_span has no value, is not a timespan, or is not positive
 / @eg .qetl.job.bounded.max_read_span_from_flags .Q.opt ("-max_read_span";"0D12:00:00")  ->  (enlist `max_read_span)!enlist 0D12:00:00.000000000
 .qetl.job.bounded.max_read_span_from_flags:{[opts]
     if[not `max_read_span in key opts; :()!()];
-    t:$[count opts`max_read_span; "N"$first opts`max_read_span; 0Nn];
-    if[all (first opts`max_read_span) in .Q.n; t:0Nn];
+    t:$[1=count opts`max_read_span; .qetl.coerce.to_timespan first opts`max_read_span; 0Nn];
     if[(null t) or t<=0D;
-        '"backfill: -max_read_span must be a positive q timespan such as 0D12:00:00, got ",$[count opts`max_read_span; first opts`max_read_span; "nothing"]];
+        '"backfill: -max_read_span must be a positive q timespan such as 0D12:00:00, got ",$[count opts`max_read_span; " " sv opts`max_read_span; "nothing"]];
     (enlist `max_read_span)!enlist t}

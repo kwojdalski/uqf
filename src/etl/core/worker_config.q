@@ -96,6 +96,17 @@
 / @private
 .qetl.cfg.env_name:{[k] .qetl.cfg.env_prefix,upper string k}
 
+/ A key as a message names it, with where its value came from: its environment
+/ variable when that is what answers, else the layer that does. A refusal that
+/ named UQF_RETRY_MAX_ATTEMPTS for a value set in the overrides sent an operator
+/ to unset a variable that was never there.
+/ @param k the config key
+/ @return e.g. "retry_max_attempts (UQF_RETRY_MAX_ATTEMPTS)" or "retry_max_attempts (from the overrides layer)"
+/ @eg .qetl.cfg.setting_name `never_set_example  ->  "never_set_example (UQF_NEVER_SET_EXAMPLE)"
+.qetl.cfg.setting_name:{[k]
+    s:first .qetl.cfg.explain k;
+    string[k]," (",$[s in `env`none; .qetl.cfg.env_name k; "from the ",string[s]," layer"],")"}
+
 / Private: raw string value for a key from one named source, or "" when the
 / source does not carry it.
 / @private
@@ -178,6 +189,11 @@
 / @private
 .qetl.cfg.note:{[msg;null_value] .qetl.cfg.errors,:enlist msg; null_value}
 
+/ Private: is this text an integer as a person writes one - an optional sign,
+/ then digits? "J"$ reads "--5" as 5 and "3.7" as 3.
+/ @private
+.qetl.cfg.is_integer_text:{[v] v:trim v; d:$[(first v) in "+-"; 1_v; v]; (0<count d) and all d in .Q.n}
+
 / An optional long with a default, e.g. a retry count.
 / .
 / Absent means the default - that is what optional means. PRESENT but not an
@@ -195,8 +211,9 @@
 .qetl.cfg.get_long:{[k;default]
     v:.qetl.cfg.raw[k];
     $[0=count v; default;
-      null j:"J"$v; .qetl.cfg.note["setting ",string[k]," (",.qetl.cfg.env_name[k],") is not an integer: ",v;default];
-      0W=abs j; .qetl.cfg.note["setting ",string[k]," (",.qetl.cfg.env_name[k],") is not a finite integer: ",v;default];
+      not .qetl.cfg.is_integer_text v; .qetl.cfg.note["setting ",.qetl.cfg.setting_name[k]," is not an integer: ",v;default];
+      null j:"J"$v; .qetl.cfg.note["setting ",.qetl.cfg.setting_name[k]," is not an integer: ",v;default];
+      0W=abs j; .qetl.cfg.note["setting ",.qetl.cfg.setting_name[k]," is not a finite integer: ",v;default];
       j]}
 
 / The accepted spellings. Note `enlist "1"`, not `"1"`: a single character is

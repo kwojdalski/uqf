@@ -117,6 +117,12 @@
     .qunit.assertThrows[.qetl.once.timeout_from_flags;.Q.opt ("-once_timeout";"soon");"once: -once_timeout must be a number of seconds, got \"soon\"";"a word is not a wait"];
     .qunit.assertThrows[.qetl.once.timeout_from_flags;.Q.opt ("-once_timeout";"999999");"once: -once_timeout 999999 is past the longest wait, 3600 seconds";"and it has a ceiling"]};
 
+/ #3259: a wait under half a nanosecond rounded to none and was accepted, and words after the
+/ number were dropped.
+.qt.qetl.once.test_a_wait_that_rounds_to_nothing_or_has_several_words_is_refused:{[t]
+    .qunit.assertThrows[.qetl.once.timeout_from_flags;.Q.opt ("-once_timeout";"1e-12");"once: -once_timeout must be positive, got 1e-12";"rounds to 0D"];
+    .qunit.assertThrows[.qetl.once.timeout_from_flags;.Q.opt ("-once_timeout";"90";"sec");"once: -once_timeout must be a number of seconds, got \"90 sec\"";"two words"]};
+
 .qt.qetl.once.test_every_kind_names_a_runner_that_exists:{[t]
     .qunit.assertEquals[.qetl.once.unowned[];`symbol$();"each kind's termination is owned by a defined framework function"];
     .qunit.assertEquals[exec kind from .qetl.once.kinds;`poll`timer`subscriber`bounded`reaction;"the five units the contract names"];
