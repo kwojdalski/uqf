@@ -170,7 +170,11 @@ def test_without_a_data_login_a_table_read_says_what_to_set():
     from uqf_frontend.errors import GatewayUnavailable
     from uqf_frontend.gateway import KolaGateway
 
-    with pytest.raises(GatewayUnavailable, match="UQF_FRONTEND_DATA_USER"):
+    with pytest.raises(GatewayUnavailable, match="UQF_FRONTEND_DATA_USER") as raised:
         KolaGateway(Settings(user="admin", passwd="admin")).browse(
             "trades", [], [], [], 10, ["rdb"]
         )
+    # a missing login is configuration, not an outage the browser should poll
+    # through (FRONTPY-3)
+    assert raised.value.transient is False
+    assert raised.value.status_code == 503

@@ -529,7 +529,13 @@ class PolicyStore:
 def write_atomically(path: Path, text: str) -> None:
     """Replace *path* with *text* so a reader sees the old file or the new
     one, never half of either: a temporary file in the same directory,
-    flushed to disk, then renamed over it. Keeps the file's permissions."""
+    flushed to disk, then renamed over it. Keeps the file's permissions.
+
+    A symlink is followed, and the file it names is the one replaced, beside
+    it: a policy or settings file that configuration management links into
+    place stays linked, and a later change to its target is still read -
+    renaming over the link replaced it with a regular file (FRONT3-12)."""
+    path = Path(os.path.realpath(path))
     mode = path.stat().st_mode & 0o777 if path.exists() else 0o600
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:

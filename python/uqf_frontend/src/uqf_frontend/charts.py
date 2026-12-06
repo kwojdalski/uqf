@@ -168,10 +168,10 @@ def _browse(
     needs: Sequence[str],
     filters: list[tuple[str, str, Any]],
     tier: Tier,
-) -> tuple[pl.DataFrame, bool]:
+) -> tuple[pl.DataFrame, str | None]:
     """One table read through /query's own path: the catalog, the policy,
-    `build_filters`, `.uqf.browse`. Returns the rows and whether the row cap
-    cut them."""
+    `build_filters`, `.uqf.browse`. Returns the rows and, when a cap cut
+    them, the note saying which cap and where - else None."""
     tbl = sources.catalog.table(table)
     sources.authorize(tbl.name)
     _require(tbl, needs)
@@ -180,10 +180,17 @@ def _browse(
     # One row past the cap, as /query asks (#2220): a table of exactly `cap`
     # rows is whole, and only a row past it proves a cut (#3185). A policy
     # maxrows below that (read.cap <= cap) cannot see past itself, so a read
-    # that filled it is reported cut, as /query reports it.
+    # that filled it is reported cut, as /query reports it - and as cut by
+    # the policy, at ITS row count: "the row cap" named max_rows for a read
+    # the policy had cut far below it (FRONTPY-18).
     read = sources.gateway.browse(tbl.name, columns, operators, values, cap + 1, TIERS[tier])
     frame = _frame(read.rows)
-    cut = frame.height > cap or (read.cap <= cap and frame.height >= read.cap)
+    if read.cap <= cap and frame.height >= read.cap:
+        cut = f"{tbl.name} read cut at the query policy's row limit ({read.cap:,} rows)"
+    elif frame.height > cap:
+        cut = f"{tbl.name} read cut at the row cap ({cap:,} rows)"
+    else:
+        cut = None
     return frame.head(cap), cut
 
 
@@ -353,8 +360,7 @@ def _markout_read(sources: Sources, p: MarkoutParams) -> Read:
         filters + _time_filters(p.range_from, p.range_to, "source_time"),
         p.tier,
     )
-    notes = [f"read cut at the row cap ({sources.settings.max_rows:,} rows)"] if cut else []
-    return Read({"markout": frame}, truncated=cut, notes=notes)
+    return Read({"markout": frame}, truncated=cut is not None, notes=[cut] if cut else [])
 
 
 def _markout_build(read: Read, p: MarkoutParams, cap: int) -> Built:
@@ -584,7 +590,7 @@ class MidSpreadParams(ChartParams):
 
 #: Each fills table's price column.
 _FILL_PRICE = {"executions": "price", "trades": "trade_price"}
-#: The book a mid and spread are read from: its first level each side.
+#: The book a mid and spread are read from: its flat top, `bid` and `ask`.
 _BOOK = "market_data"
 
 
@@ -593,16 +599,16 @@ def _mid_spread_read(sources: Sources, p: MidSpreadParams) -> Read:
     # market_data holds one book per (sym, source) (src/etl/streaming/
     # market_data.q): each source's rows are its own book, never one market.
     on = [("source", "eq", p.source)] if p.source else []
-    book, book_cut = _browse(
-        sources, _BOOK, ["time", "source", "bid_prices", "ask_prices"], window + on, p.tier
-    )
+    # The flat bid and ask, never the ladders' first level: q writes them as
+    # the top it priced (.qf.mkt.top_sides), null for a level .qf.mkt.level_ok
+    # refuses - a zero size or a non-positive price - which a ladder still
+    # holds, and which drew a mid nobody quoted (FRONTPY-16).
+    book, book_cut = _browse(sources, _BOOK, ["time", "source", "bid", "ask"], window + on, p.tier)
     fills, fills_cut = _browse(
         sources, p.fills, ["time", "side", _FILL_PRICE[p.fills]], window, p.tier
     )
-    cap = f"{sources.settings.max_rows:,}"
-    notes = [f"{name} read cut at the row cap ({cap} rows)" for name, cut in
-             ((_BOOK, book_cut), (p.fills, fills_cut)) if cut]  # fmt: skip
-    return Read({"book": book, "fills": fills}, truncated=book_cut or fills_cut, notes=notes)
+    notes = [cut for cut in (book_cut, fills_cut) if cut]
+    return Read({"book": book, "fills": fills}, truncated=bool(notes), notes=notes)
 
 
 def _quoted(bid: Any, ask: Any, f: Callable[[float, float], float]) -> float | None:
@@ -628,8 +634,8 @@ def _mid_spread_build(read: Read, p: MidSpreadParams, cap: int) -> Built:
     if not book.is_empty():
         book = book.sort("time").with_columns(
             pl.col("source").cast(pl.String).fill_null(""),
-            pl.col("bid_prices").list.first().cast(pl.Float64).alias("bid"),
-            pl.col("ask_prices").list.first().cast(pl.Float64).alias("ask"),
+            pl.col("bid").cast(pl.Float64),
+            pl.col("ask").cast(pl.Float64),
         )
         # Busiest source first, so a cut drops the sources with least behind them.
         order = (
