@@ -272,18 +272,10 @@
     if[count out; (get ` sv ns,`publish)[first d`outputs;out]];
     / the seam withholds by returning: a check that held the bars whole (on_fail `hold) leaves their windows open for
     / the next tick, as horizon does - evicted and marked closed, they could never be published (#3261)
-    if[.qetl.job.stream.bars.held w0; :0];
+    if[.qetl.job.stream.withheld_whole w0; :0];
     (` sv ns,`closed) insert distinct ck#ready;
     .qetl.job.stream.evict[pq;mask];
     count out}
-
-/ Private: did the publish since withheld_n stood at `w0` withhold the batch whole, and for a reason a later tick can
-/ clear - a check, not the plant contract (whose rows are wrong however often they are sent)?
-/ @private
-.qetl.job.stream.bars.held:{[w0]
-    if[w0=.qetl.job.stream.withheld_n; :0b];
-    w:.qetl.job.stream.withheld_last;
-    $[w[`withheld]<w`rows; 0b; not w[`reason] like "plant contract*"]}
 
 / Private: the UTC instant the plant began the log of the day after `dt` - its own roll, asked of the transport's
 / plant_roll (#2191), never UTC midnight, which is not the roll of a plant in another zone. The hook names the log the

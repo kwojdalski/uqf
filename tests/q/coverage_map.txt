@@ -1293,6 +1293,7 @@ src/etl/core/stream_carry_recovery.q	.qetl.job.stream.plant_today	test_bars.q,te
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.replayed	test_bars.q,test_docstring_examples.q,test_endofday.q,test_kafka_flow.q,test_last_value.q,test_once.q,test_stream_job.q,test_stream_replay_guard.q,test_uptime.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.require_recovery	test_bars.q,test_endofday.q,test_kafka_flow.q,test_last_value.q,test_once.q,test_stream_job.q,test_stream_replay_guard.q,test_uptime.q
 src/etl/core/stream_carry_recovery.q	.qetl.job.stream.restores	test_bars.q,test_docstring_examples.q,test_endofday.q,test_kafka_flow.q,test_last_value.q,test_once.q,test_stream_job.q,test_stream_replay_guard.q,test_uptime.q
+src/etl/core/stream_carry_recovery.q	.qetl.job.stream.withheld_whole	test_bars.q,test_rolling.q
 src/etl/core/stream_defaults.q	.qetl.job.stream.with_defaults	test_bars.q,test_declared.q,test_docstring_examples.q,test_endofday.q,test_fx_source_adapters.q,test_half_open_windows.q,test_horizon.q,test_job_output_contracts.q,test_job_shell_consistency.q,test_normalizer.q,test_once.q,test_registries.q,test_rolling.q,test_stream_delivery.q,test_stream_job.q,test_stream_poll.q,test_stream_replay_guard.q,test_transform.q,test_twin_contracts.q,test_verify_capture.q,test_verify_compare.q,test_verify_schema.q
 src/etl/core/stream_delivery.q	.qetl.job.stream.delivery.absent	test_stream_delivery.q
 src/etl/core/stream_delivery.q	.qetl.job.stream.delivery.acked	test_stream_delivery.q

@@ -315,16 +315,21 @@
     outs:{[name;rows;a] .qetl.job.stream.rolling.compute[name;rows;a;0Np]}[name;rows] each as_ofs;
     $[count outs; raze outs; 0#t`output]}
 
-/ Private: how far the host's clock is ahead of UTC, to the minute. The plant
+/ Private: how far the host's clock is ahead of UTC at instant `ts`, to the minute. The plant
 / names and rolls its log by the local date (.z.D), so its day starts at local
-/ midnight. Read now, so on the two days a year the offset changes the start it
-/ gives can be an hour out. A seam: a test replaces it to be a zone of its own.
+/ midnight. Read at the instant asked about (ltime applies the zone's rules then), so
+/ the day the clocks change gets its own offset (#3261). A seam: a test replaces it to
+/ be a zone of its own.
 / @private
-.qetl.job.stream.rolling.zone_offset:{[] 0D00:01*"j"$(.z.P-.z.p)%0D00:01}  / noqa: QP003 the local offset is the point
+.qetl.job.stream.rolling.zone_offset:{[ts] 0D00:01*"j"$((ltime ts)-ts)%0D00:01}  / noqa: QP003 the local offset is the point
 
-/ Private: the start of the plant's day for an instant - local midnight, in UTC.
+/ Private: the start of the plant's day for an instant - local midnight, in UTC. The offset is the one in force AT
+/ that midnight, not at `ts`: on the day the clocks change they differ by an hour, and the midnight read at the later
+/ offset put the log's start an hour early, so a rolling job claimed coverage the log never held (#3261).
 / @private
-.qetl.job.stream.rolling.day_start:{[ts] o:.qetl.job.stream.rolling.zone_offset[]; (`timestamp$`date$ts+o)-o}
+.qetl.job.stream.rolling.day_start:{[ts]
+    m:`timestamp$`date$ts+.qetl.job.stream.rolling.zone_offset ts;
+    m-.qetl.job.stream.rolling.zone_offset m-.qetl.job.stream.rolling.zone_offset ts}
 
 / Private: buffer one batch of events - refuse the late and the unclocked, and
 / evict what no future window can hold - or, for the output table, record the
@@ -427,18 +432,45 @@
     if[$[null last_pub; 0b; as_of<=last_pub]; :0];
     .qetl.job.stream.rolling.mark_covered[name;ns;now];
     cf:get ` sv ns,`covered_from;
-    owed:$[null last_pub; enlist as_of; last_pub+((d`period)*(1+til "j"$(as_of-last_pub) div d`period))];
-    / one point at a time, publish before advance, so a throw resumes at the next
-    n:{[name;ns;d;cf;pt]
-        .qetl.job.stream.rolling.note_withheld[name;ns;pt;cf];
-        out:.qetl.job.stream.rolling.compute[name;get ` sv ns,`pending;pt;cf];
-        if[count out; (get ` sv ns,`publish)[first d`outputs;out]];
-        (` sv ns,`last_as_of) set pt;
-        count out}[name;ns;d;cf] each owed;
+    owed:.qetl.job.stream.rolling.owed[d`period;last_pub;as_of];
+    / one point at a time, publish before advance, so a throw resumes at the next; a check that holds a point
+    / (on_fail `hold) stops the catch-up there, and the next tick publishes from it (#3261)
+    n:0; i:0;
+    while[i<count owed;
+        r:.qetl.job.stream.rolling.publish_point[name;ns;d;cf;owed i];
+        if[null r; i:count owed];
+        if[not null r; n+:r; i+:1]];
     span:.qetl.job.stream.rolling.history_span[name]+d`lateness;
-    keep_from:as_of-span;
+    / from the first point still owed, not this tick's: a held point needs its rows on the next tick
+    keep_from:(as_of&.qetl.job.stream.rolling.next_owed[d`period;get lq])-span;
     .qetl.job.stream.evict[pq;((get pq) d`event_time)<=keep_from];
-    sum n}
+    n}
+
+/ Private: the grid points owed since `last_pub` up to `as_of` (on the grid), each a multiple of period: a last point
+/ published off the grid (a redeploy with a new period, whose replayed output says where the old one stopped) resumes
+/ at the next grid point after it, never stepping on from it off the grid for ever (#3261). Only `as_of` before
+/ anything is published.
+/ @private
+.qetl.job.stream.rolling.owed:{[period;last_pub;as_of]
+    if[null last_pub; :enlist as_of];
+    first_pt:.qetl.job.stream.rolling.next_owed[period;last_pub];
+    first_pt+period*til 1+"j"$(as_of-first_pt) div period}
+
+/ Private: the first grid point after `last_pub` - null when nothing is published.
+/ @private
+.qetl.job.stream.rolling.next_owed:{[period;last_pub] period+period xbar last_pub}
+
+/ Private: compute and publish the statistic as of one grid point, then record it published: its row count, or null
+/ when a check held the rows whole (on_fail `hold) - the point is still owed, and stays the last one tried.
+/ @private
+.qetl.job.stream.rolling.publish_point:{[name;ns;d;cf;pt]
+    .qetl.job.stream.rolling.note_withheld[name;ns;pt;cf];
+    out:.qetl.job.stream.rolling.compute[name;get ` sv ns,`pending;pt;cf];
+    w0:.qetl.job.stream.withheld_n;
+    if[count out; (get ` sv ns,`publish)[first d`outputs;out]];
+    if[.qetl.job.stream.withheld_whole w0; :0N];
+    (` sv ns,`last_as_of) set pt;
+    count out}
 
 / Private: log when the set of window lengths withheld for want of coverage
 / changes, so a restart's gap is said once and its end too.
