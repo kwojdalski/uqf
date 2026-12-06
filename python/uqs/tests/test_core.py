@@ -3020,3 +3020,24 @@ def test_no_pip_factor_literal_is_left_in_src():
         if re.search(r"\bpip_factor:\s*[0-9]", line) and not line.lstrip().startswith("/")
     ]
     assert hits == []
+
+
+def test_clean_of_a_symlinked_data_dir_is_refused_naming_the_target(tmp_path, monkeypatch):
+    """STACKA-18: removing the link removed none of the data, reported it cleaned, and
+    left it orphaned where the link pointed."""
+    target = tmp_path / "big" / "data"
+    _tree(target)
+    link = tmp_path / "output" / "uqs"
+    link.parent.mkdir()
+    link.symlink_to(target, target_is_directory=True)
+    paths = UqsPaths(
+        repo_root=tmp_path, torqhome=tmp_path / "torq", torqapphome=tmp_path / "app",
+        torqdata=link, scripts_dir=tmp_path / "scripts", orchestrator_dir=tmp_path / "orch",
+    )  # fmt: skip
+    monkeypatch.setattr(stack_clean, "refuse_while_running", lambda paths: None)
+    with pytest.raises(UqsError, match=rf"is a symlink to {re.escape(str(target.resolve()))}"):
+        stack_clean.clean(paths)
+    assert link.is_symlink() and (target / "hdb").is_dir(), "nothing was removed"
+    taken = [e.name for e, _s in stack_clean.clean(paths, ".")]  # tplogs only when named
+    assert taken == ["hdb", "logs"] and link.is_symlink()
+    assert [e.name for e in target.iterdir()] == ["tplogs"]

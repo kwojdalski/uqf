@@ -54,6 +54,7 @@ from uqs.scaffold.transform import (
     streaming_transform,
     without_time,
 )
+from uqs.stack.launcher import TORQ_SH_WORDS
 
 #: The layout comes from `paths`, which is the one place that knows it - see
 #: its own docstring. `scaffold` previously spelled all seven here, including
@@ -104,6 +105,9 @@ def _check_name(name: str, what: str) -> str:
             f"{what} {name!r} must be lower-case, start with a letter, and hold only "
             "letters, digits and underscores - it becomes a q namespace and a filename"
         )
+    if what == "procname" and any(word in name for word in TORQ_SH_WORDS):  # STACK3-2
+        raise UqsError(f"procname {name!r} contains 'csv' or 'extras', which torq.sh reads"
+                       " as its own flags anywhere - pass --proc without either")  # fmt: skip
     return name
 
 

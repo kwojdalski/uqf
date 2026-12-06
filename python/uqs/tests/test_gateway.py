@@ -66,6 +66,11 @@ def test_everything_is_routed_but_a_gateway_call_or_a_system_command(expr, sent)
         "trade,:2#trade",
         "count trade; trade:()",
         "{trade::x}[0#trade]",
+        # an indexed amend changes the global in place too (STACKA-8)
+        "trade[0;`price]:99f",
+        "trade[0]:first trade",
+        "trade[til 2;`price]+:1f",
+        "count trade; trade[f[0];`price]:0f",
     ],
 )
 def test_an_in_place_change_is_refused(expr):

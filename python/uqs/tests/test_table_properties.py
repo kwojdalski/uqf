@@ -147,3 +147,18 @@ def test_a_worker_dataset_is_passed_on_only_while_the_hdb_holds_it(tmp_path, mon
     (paths.hdb_dir / "2026.01.02" / "imported_trades").mkdir()
     assert "imported_trades" in _listed(paths)
     assert "demo_deals" in _listed(paths), "a plant table is listed whether or not the HDB holds it"
+
+
+def test_a_segmented_hdbs_newest_partition_is_read_across_its_segments(tmp_path, monkeypatch):
+    """STACKA-9: a segmented HDB's root holds par.txt and no partition, so every worker
+    dataset was dropped from the list."""
+    monkeypatch.setattr(gateway_access, "plant_tables", lambda r: None)
+    paths = _runtime_file(tmp_path)
+    first, second = tmp_path / "seg1", tmp_path / "seg2"
+    (first / "2026.01.01" / "trades").mkdir(parents=True)
+    (second / "2026.01.02" / "imported_trades").mkdir(parents=True)
+    (first / "2026.01.02" / "trades").mkdir(parents=True)
+    paths.hdb_dir.mkdir(parents=True)
+    (paths.hdb_dir / "par.txt").write_text(f"{first}\n{second}\n")
+    assert gateway_access.hdb_tables(paths) == {"trades", "imported_trades"}
+    assert "imported_trades" in _listed(paths)

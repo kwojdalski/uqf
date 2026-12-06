@@ -139,6 +139,10 @@ stop or restart is under way: the running stack is writing these files, and
 today's tickerplant log may be the only copy of data not yet in the HDB. Run
 `uqs stop` first. `--dry-run` still lists.
 
+When `output/uqs/` is a symlink, a full wipe is refused, naming where the link
+points: removing it would remove only the link and leave the data there.
+`--match .` removes what is under it and keeps the link.
+
 ## Listing things
 
 Each noun lists its own records: `uqs process list`, `profile list`, `job list`,
