@@ -114,7 +114,7 @@ docs/reference/q-api/
 /deploy_history.json
 /deploy_targets.log.jsonl
 /deploy_targets.toml.lock
-# The lock two `uqs job new` runs take turns on (uqs.cli.job.regenerate.TREE_LOCK, #2919).
+# The lock `uqs job new` runs and bundle installs take turns on (uqs.stack.generated.TREE_LOCK, #2919, #3241).
 /.uqs-job.lock
 
 # Host process settings (and bundle-installed rows), never repository defaults.

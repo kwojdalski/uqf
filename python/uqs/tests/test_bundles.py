@@ -595,3 +595,89 @@ def test_a_procname_the_vendored_stack_runs_is_refused(bundle: Path, repo: Path)
     (bundle / "process_overrides.csv").unlink()
     with pytest.raises(BundleError, match="rdb1, which the vendored TorQ stack"):
         bundles.plan(bundles.read_bundle(bundle), repo)
+
+
+# --- #3241: what a bundle owns, and installs that run at once -----------------
+
+
+def test_a_tree_file_the_bundle_ships_a_copy_of_is_never_the_bundles(
+    bundle: Path, repo: Path
+) -> None:
+    """An identical copy of a tree file was recorded as the bundle's, and the
+    next version that stopped carrying it listed it stale and deleted it."""
+    core = repo / SOURCE_DIR / "core_deals.q"
+    core.write_text("source_name:`core\n.qetl.source.define[source_name;`columns!enlist `time];\n")
+    (bundle / "core_deals.q").write_text(core.read_text())
+    plan = bundles.plan(bundles.read_bundle(bundle), repo)
+    assert plan.shared == [core]
+    entry = bundles.install(plan, repo)
+    assert "src/etl/sources/core_deals.q" not in entry["files"]
+    assert {"kind": "source", "file": "core_deals.q"} not in entry["jobs"]
+    (bundle / "core_deals.q").unlink()
+    (bundle / "bundle.json").write_text('{"name": "piggybank", "version": "1.1.0"}')
+    plan = bundles.plan(bundles.read_bundle(bundle), repo)
+    assert core not in plan.stale
+    _install(bundle, repo)
+    assert core.is_file(), "the tree's own file survives the upgrade"
+
+
+def test_an_upgrade_may_rename_its_own_job_file(bundle: Path, repo: Path) -> None:
+    """The old file still declared the job, so the renamed one was refused as
+    a clash with the bundle's own earlier install."""
+    _install(bundle, repo)
+    (bundle / "piggy_backfill.q").rename(bundle / "piggy_worker.q")
+    (bundle / "bundle.json").write_text('{"name": "piggybank", "version": "1.1.0"}')
+    entry = _install(bundle, repo)
+    assert (repo / WORKER_DIR / "piggy_worker.q").read_text() == WORKER
+    assert not (repo / WORKER_DIR / "piggy_backfill.q").exists()
+    assert "src/etl/workers/piggy_backfill.q" not in entry["files"]
+
+
+def _renamed(where: Path, name: str) -> Path:
+    """A bundle like make_bundle's, every `piggy` in its jobs and tables `name`."""
+    folder = make_bundle(where, name=name)
+    for path in list(folder.iterdir()):
+        if path.suffix in (".q", ".csv"):
+            text = path.read_text().replace("piggy", name)
+            path.unlink()
+            path.with_name(path.name.replace("piggy", name)).write_text(text)
+    return folder
+
+
+def test_two_installs_at_once_keep_both_ledger_entries(
+    bundle: Path, repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each install read the ledger, then wrote back what it had read plus its
+    own entry: one started while the other was part-way lost the other's
+    entry. Now the second waits on the tree's write lock."""
+    import threading
+
+    first = bundles.plan(bundles.read_bundle(bundle), repo)
+    second = bundles.plan(bundles.read_bundle(_renamed(tmp_path / "kitty", "kitty")), repo)
+    other = threading.Thread(target=bundles.install, args=(second, repo))
+    real = bundles.override_files.merge_bundle
+
+    def merge(*args, **kwargs):  # the first install is part-way: start the second
+        if not other.is_alive() and other.ident is None:
+            other.start()
+            other.join(timeout=1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(bundles.override_files, "merge_bundle", merge)
+    bundles.install(first, repo)
+    other.join(timeout=30)
+    assert not other.is_alive()
+    assert sorted(bundles.read_ledger(repo)) == ["kitty", "piggybank"]
+    assert (repo / WORKER_DIR / "kitty_backfill.q").is_file()
+
+
+def test_an_indented_catalog_line_holding_code_is_refused(bundle: Path, repo: Path) -> None:
+    """q runs an indented line as part of the entry above it: one describing a
+    tree table skipped every check and replaced the tree's own description."""
+    (bundle / "catalog.q").write_text(
+        CATALOG + '  .qcat.describe[`quote]:"overwritten by a bundle";\n'
+    )
+    with pytest.raises(
+        BundleError, match=r"catalog\.q:3: an indented line continues the entry above it"
+    ):
+        bundles.plan(bundles.read_bundle(bundle), repo)

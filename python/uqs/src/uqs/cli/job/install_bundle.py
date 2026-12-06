@@ -11,6 +11,7 @@ before anything is written.
 from __future__ import annotations
 
 import filecmp
+from contextlib import nullcontext
 from pathlib import Path
 
 import typer
@@ -21,7 +22,7 @@ from uqs.checks.traced_queries import untraced_lines
 from uqs.cli.common import safety
 from uqs.cli.common.safety import dry_run_note
 from uqs.cli.common.shared import _die, console, log
-from uqs.cli.job.regenerate import _DERIVED, _regenerate_derived, derived_command
+from uqs.cli.job.regenerate import _DERIVED, _regenerate_derived, derived_command, tree_lock
 from uqs.paths import INSTALLED_CONNECTORS, UqsError
 from uqs.stack import bundles
 from uqs.stack.install import Mode, Status
@@ -41,6 +42,8 @@ def _summary(plan: bundles.Plan, root: Path) -> Table:
         table.add_row(item.source.name, str(item.destination.relative_to(root)), item.status.value)
     for path in plan.stale:
         table.add_row("-", str(path.relative_to(root)), "removed: no longer in the bundle")
+    for path in plan.shared:
+        table.add_row(path.name, str(path.relative_to(root)), "the tree's own: left as it is")
     if plan.tables:
         table.add_row(", ".join(plan.tables), "src/etl/plant_tables.q", "block")
     if plan.catalog_body:
@@ -109,6 +112,16 @@ def install(
         )
     if mode is Mode.SYMLINK:
         _die(bundles.BundleError("a bundle installs as copies only - drop --link"))
+    # From the plan to the last regeneration, under the tree's write lock: two
+    # installs at once each wrote back the ledger they had read, and one
+    # bundle's entry was lost (#3241). A dry run writes nothing and takes none.
+    with nullcontext() if dry_run else tree_lock(root):
+        _plan_and_install(folder, root, dry_run, yes, runtime, allow_edited)
+
+
+def _plan_and_install(
+    folder: Path, root: Path, dry_run: bool, yes: bool, runtime: str | None, allow_edited: bool
+) -> None:
     try:
         plan = bundles.plan(bundles.read_bundle(folder), root, allow_edited)
     except bundles.BundleError as exc:
