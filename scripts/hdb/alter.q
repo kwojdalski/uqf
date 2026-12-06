@@ -379,7 +379,7 @@ if[not undoing;
         j:open 1;
         same:(op~`$j`operation) and arg~j`argument;
         if[(not same) or (j`status)~"undoing";
-            refuse "an interrupted run on ",string[tbl]," left ",(1_string open 0)," (",j[`operation]," ",j[`argument],", ",j[`status],"): finish it with the same operation, or undo it first (uqs data alter --undo ",(1_string open 0),")"];
+            refuse "an interrupted run on ",string[tbl]," left ",(1_string open 0)," (",j[`operation]," ",j[`argument],", ",j[`status],"): finish it with the same operation, or undo it first (uqs data alter --undo JOURNAL, the journal named here)"];
         resumed:1b; journal_path:open 0; journal:j]];
 note[`resumed;resumed];
 
@@ -758,7 +758,7 @@ backward:{[d]
     tick[];}
 
 .[{[ds;sts] $[undoing; backward each ds; forward'[ds;sts]]};(todo;todo_states);
-    {[e] fail "the run stopped part way (",e,"): the journal ",(1_string journal_path)," holds what an undo needs (uqs data alter --undo ",(1_string journal_path),")"}];
+    {[e] fail "the run stopped part way (",e,"): the journal ",(1_string journal_path)," holds what an undo needs (uqs data alter --undo JOURNAL)"}];
 
 / ---------------------------------------------------------------- final check
 

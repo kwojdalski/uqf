@@ -439,7 +439,8 @@
     o:.qt.qproc.hdbalter.on[root;"-rename amt=amount"];
     refusal:raze o[0] where 0<count each o[0] ss\:"refused:";
     .qunit.assertEquals[o 1;1;"another operation is refused"];
-    .qunit.assertTrue[0<count refusal ss "uqs data alter --undo ",.qt.qproc.hdbalter.journal[root];"naming the command and the journal"];
+    .qunit.assertTrue[0<count refusal ss "uqs data alter --undo JOURNAL";"naming the command"];
+    .qunit.assertTrue[0<count refusal ss .qt.qproc.hdbalter.journal[root];"and the journal"];
     .qunit.assertFalse[0<count refusal ss " -undo";"never the script's single-dash flag"]};
 
 / OPSSCR-3 and OPSSCR-10: an HDB and a declaration under a directory whose name holds a space
