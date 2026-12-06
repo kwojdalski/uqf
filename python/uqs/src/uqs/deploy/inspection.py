@@ -169,6 +169,15 @@ def same_server(host_a: object, dest_a: object, host_b: object, dest_b: object) 
     return da is None or db is None or da == db
 
 
+def same_release(host_a: object, dest_a: object, host_b: object, dest_b: object) -> bool:
+    """Whether two (ssh, dest) pairs are KNOWN to name one release: as
+    same_server, but a missing dest matches nothing. same_server's reading
+    fails closed, which suits a refusal; recording which target a push went
+    to, or which deployment a target last had, needs the dest (#3251)."""
+    da, db = _dest_of(dest_a), _dest_of(dest_b)
+    return da is not None and da == db and same_server(host_a, da, host_b, db)
+
+
 def matching(
     declared: dict[str, dict],
     *,
