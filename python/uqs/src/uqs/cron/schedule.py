@@ -293,7 +293,7 @@ def host_zone(localtime: Path | None = None, timezone_file: Path | None = None) 
 
 def _zone_holding(localtime: Path) -> str | None:
     """The zone whose file on the zone path has `localtime`'s bytes: a copied
-    /etc/localtime names no zone of its own. The shortest such name, else None."""
+    /etc/localtime names no zone of its own. None when no zone file matches."""
     try:
         data = localtime.read_bytes()
     except OSError:
@@ -308,8 +308,10 @@ def _zone_holding(localtime: Path) -> str | None:
                 continue
         if found:
             break
-    canonical_first = [k for k in found if not k.startswith(("posix/", "right/"))] or found
-    return min(canonical_first, key=lambda k: (len(k), k)) if canonical_first else None
+    # an Area/City name first (Europe/London, not its alias GB): any of them has the
+    # zone's rules, and a name that differs from the entry's only makes its line guarded
+    named = [k for k in found if "/" in k and not k.startswith(("posix/", "right/", "Etc/"))]
+    return min(named or found, key=lambda k: (len(k), k)) if found else None
 
 
 def _same(a: str, b: str) -> bool:
