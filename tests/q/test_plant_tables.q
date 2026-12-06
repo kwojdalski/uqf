@@ -318,7 +318,11 @@
 / TorQ's end-of-day sort falls back to its `default` rule (sym with p#, then time) for a table sort.csv does not name, and that rule fails on a
 / table with no sym column: every plant table without one declares a sorting of its own (#3264 ETLSRC-14).
 .qt.qetl.plant.test_every_table_without_a_sym_declares_its_sorting:{[t]
-    pt:.qetl.plant.names[];
+    / the tables plant_tables.q itself declares, read from the file: the whole suite loads every suite file, and a suite may register a
+    / scratch table of its own that no sort.csv will ever hold
+    ls:read0 `:src/etl/plant_tables.q;
+    ls:ls where (ls like ".qetl.plant.*") and 0<count each ls ss\: ":(";
+    pt:(`$12_/:{(x?":")#x} each ls) inter .qetl.plant.names[];
     nos:pt where not `sym in/: cols each .qetl.plant.shape each pt;
     .qunit.assertTrue[0<count nos;"there are such tables"];
     .qunit.assertEquals[nos except exec distinct table from .qetl.plant.sort_rules;`symbol$();"each declares a sorting"]};
