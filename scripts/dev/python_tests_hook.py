@@ -46,8 +46,10 @@ with `--wide`, the whole suite.
 Every run updates both records - the whole suite rewrites them - so a run
 leaves them current for the next. They are this worktree's own (#3018): kept
 at its root, and copied to SHARED/<worktree key> in git's common directory -
-the key a hash of the worktree's path - from which only the same worktree
-restores them. A worktree never starts from another's: a record written on
+the key a hash of the worktree's path and a token in its own git directory,
+so a worktree made again at a removed one's path starts afresh (#3268) -
+from which only the same worktree restores them; a removed worktree's copy
+is pruned. A worktree never starts from another's: a record written on
 another branch held reads of files this tree has not got (#2276), and two
 worktrees pushing at once overwrote each other's.
 
@@ -78,6 +80,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -272,9 +275,73 @@ def decide(
 # --- the records, one copy per worktree ---------------------------------------
 
 
+#: In each worktree's own git directory: a token made the first time the
+#: worktree is asked who it is. `git worktree remove` deletes that directory,
+#: so a worktree made again at the same path gets a new one.
+TOKEN = "uqf-worktree-id"
+
+
+def identity(root: Path = REPO, *, create: bool = True) -> str:
+    """Which worktree this is: its top-level path and its token, or "" when
+    it is no git worktree (or, with `create` off, has no token yet). A path
+    alone named a removed worktree's successor as the same one, which then
+    restored records from a branch it has not got (#3268)."""
+    top = Path(root).resolve()
+    try:
+        gitdir = subprocess.run(
+            ["git", "rev-parse", "--absolute-git-dir"],
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=top,
+        ).stdout.strip()
+    except subprocess.CalledProcessError, FileNotFoundError, NotADirectoryError:
+        return ""
+    token_file = Path(gitdir) / TOKEN
+    if not token_file.is_file():
+        if not create:
+            return ""
+        token_file.write_text(os.urandom(8).hex() + "\n")
+    return f"{top}\t{token_file.read_text().strip()}"
+
+
 def worktree_key(root: Path = REPO) -> str:
-    """This worktree's own name under SHARED: its top-level path, hashed."""
-    return hashlib.sha256(str(Path(root).resolve()).encode()).hexdigest()[:12]
+    """This worktree's own name under SHARED: its identity (its path, outside
+    git), hashed."""
+    name = identity(root) or str(Path(root).resolve())
+    return hashlib.sha256(name.encode()).hexdigest()[:12]
+
+
+#: The file in each SHARED/<key> naming the worktree that wrote it.
+OWNER = "owner"
+#: A record younger than this is never pruned: its worktree may be writing it.
+PRUNE_GRACE = 3600.0
+
+
+def prune(shared_root: Path, keep: Path | None = None, *, now: float | None = None) -> list[str]:
+    """Remove each SHARED/<key> whose worktree is gone - its owner file names a
+    path that is no longer that worktree, or it has none (written before
+    owners were) - and is older than PRUNE_GRACE; the names removed. Without
+    it every worktree ever made kept its records here for good (#3268)."""
+    if not shared_root.is_dir():
+        return []
+    moment = time.time() if now is None else now
+    removed = []
+    for entry in sorted(shared_root.iterdir()):
+        if not entry.is_dir() or (keep is not None and entry == keep):
+            continue
+        try:
+            if moment - entry.stat().st_mtime < PRUNE_GRACE:
+                continue
+            owner = (entry / OWNER).read_text().strip() if (entry / OWNER).is_file() else ""
+        except OSError:
+            continue
+        path = owner.split("\t", 1)[0]
+        if owner and Path(path).is_dir() and identity(Path(path), create=False) == owner:
+            continue
+        shutil.rmtree(entry, ignore_errors=True)
+        removed.append(entry.name)
+    return removed
 
 
 def shared_dir(root: Path = REPO) -> Path | None:
@@ -305,11 +372,13 @@ def seed(records: Iterable[Path], shared: Path | None) -> list[str]:
     return copied
 
 
-def publish(records: Iterable[Path], shared: Path | None) -> None:
+def publish(records: Iterable[Path], shared: Path | None, root: Path = REPO) -> None:
     """Write each record back to `shared`, whole: a reader never sees half of one."""
     if shared is None:
         return
     shared.mkdir(parents=True, exist_ok=True)
+    if owner := identity(root):
+        (shared / OWNER).write_text(owner + "\n")
     for local in records:
         if local.is_file():
             tmp = shared / f".{local.name}.{os.getpid()}"
@@ -438,6 +507,8 @@ def main() -> int:
     code = run(decision, dry_run=args.dry_run)
     if not args.dry_run:
         publish(records, shared)
+        if shared is not None and (gone := prune(shared.parent, keep=shared)):
+            print(f"python-tests: pruned the records of {len(gone)} removed worktree(s)")
     return code
 
 

@@ -13,6 +13,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -479,6 +480,48 @@ def test_records_absent_runs_only_those_modules_recording_nothing(tmp_path):
 
 
 # ------------------------------------------------ records per worktree (#3018)
+
+
+def _worktree_pair(tmp_path):
+    """A main checkout with one linked worktree: (main, worktree, git)."""
+
+    def sh(*a, cwd):
+        subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True)
+
+    main = tmp_path / "main"
+    main.mkdir()
+    sh("init", "-q", "-b", "master", cwd=main)
+    sh("-c", "user.email=t@e", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "x",
+       cwd=main)  # fmt: skip
+    sh("worktree", "add", "-q", str(tmp_path / "wt"), cwd=main)
+    return main, tmp_path / "wt", sh
+
+
+def test_a_worktree_made_again_at_the_same_path_does_not_inherit_records(tmp_path):
+    """#3268: the key was the path alone, so a new worktree where a removed one
+    stood restored that one's records, from a branch it has not got."""
+    main, wt, sh = _worktree_pair(tmp_path)
+    before = hook.worktree_key(wt)
+    sh("worktree", "remove", str(wt), cwd=main)
+    sh("worktree", "add", "-q", str(wt), cwd=main)
+    assert hook.worktree_key(wt) != before
+
+
+def test_the_records_of_a_removed_worktree_are_pruned(tmp_path):
+    main, wt, sh = _worktree_pair(tmp_path)
+    shared_root = tmp_path / "shared"
+    mine, gone, legacy = shared_root / "mine", shared_root / "gone", shared_root / "legacy"
+    for d, root in ((mine, main), (gone, wt)):
+        hook.publish([], d, root=root)
+    legacy.mkdir()
+    sh("worktree", "remove", str(wt), cwd=main)
+    later = time.time() + 2 * hook.PRUNE_GRACE
+    assert hook.prune(shared_root, now=time.time()) == [], "nothing younger than the grace"
+    assert hook.prune(shared_root, now=later) == ["gone", "legacy"]
+    assert sorted(p.name for p in shared_root.iterdir()) == ["mine"]
+    other = shared_root / "other"
+    hook.publish([], other, root=tmp_path / "nowhere")
+    assert hook.prune(shared_root, keep=other, now=later) == [], "the caller's own is kept"
 
 
 def test_each_worktree_keeps_its_records_under_its_own_key(tmp_path):
