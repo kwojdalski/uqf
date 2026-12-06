@@ -39,9 +39,9 @@ def old_q(monkeypatch, tmp_path):
     q.chmod(0o755)
     monkeypatch.setenv("QCMD", str(q))
     monkeypatch.setattr(occupancy, "refuse_if_taken", lambda *_a: None)
-    interpreter.q_version.cache_clear()
+    interpreter._q_version.cache_clear()
     yield paths
-    interpreter.q_version.cache_clear()
+    interpreter._q_version.cache_clear()
 
 
 def _record(paths) -> list[dict]:

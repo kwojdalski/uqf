@@ -17,7 +17,7 @@ a file the operator keeps outside the source - like runtime_bundles.json
     live = true
     live_check = ["deals_db"]
 
-Each key is a `uqs deploy push` option, spelt as its flag (`torq_home` for
+Each key is a `uqs deploy push` option, spelled as its flag (`torq_home` for
 --torq-home, `ssh` for --ssh) and as make_config's parameter and the Config's
 field - one name in every place (#2123). The values go through make_config
 like the flags', so a file is held to exactly the same checks. A flag given on the command line
@@ -49,7 +49,7 @@ from typing import Any
 
 from uqs.deploy import components, inspection, launch, overrides, target_file
 from uqs.deploy.config import Config, DeployError, make_config
-from uqs.deploy.target_keys import RENAMED, flag, read_durations, unknown_target
+from uqs.deploy.target_keys import RENAMED, check_types, flag, read_durations, unknown_target
 from uqs.paths import UqsError
 
 DECLARATION = "deploy_targets.toml"
@@ -129,6 +129,7 @@ def _tables(text: str, path: Path) -> dict:
     for layer, settings in layers:
         _old_keys(layer, settings, text, path)
         read_durations(layer, settings, partial(_at, text, path, layer))
+        check_types(layer, settings, partial(_at, text, path, layer))
         _labels(layer, settings, text, path)
         inspection.check_layer(layer, settings, partial(_at, text, path, layer, inspection.KEY))
     shared = layers[: 1 + len(envs)]
@@ -143,7 +144,7 @@ def _tables(text: str, path: Path) -> dict:
 
 
 def _old_keys(layer: str, settings: dict, text: str, path: Path) -> None:
-    """Refuse a key spelt as a setting's name before #1888, naming the key now."""
+    """Refuse a key spelled as a setting's name before #1888, naming the key now."""
     old = sorted(set(settings) & set(RENAMED))
     if old:
         raise DeployError(
@@ -313,7 +314,7 @@ def _options(layer: str, declared: dict, text: str = "", path: Path | None = Non
         raise DeployError(
             TARGET,
             f"{where}{layer}: unknown setting(s) {', '.join(unknown)} - the file sets push's "
-            "options, spelt as their flags (torq_home for --torq-home, ssh for --ssh)",
+            "options, spelled as their flags (torq_home for --torq-home, ssh for --ssh)",
         )
     options = {}
     for key, value in declared.items():

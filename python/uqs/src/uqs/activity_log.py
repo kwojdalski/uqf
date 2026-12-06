@@ -34,7 +34,9 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import shutil
 import sqlite3
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -247,8 +249,12 @@ def open_readonly(path: Path) -> sqlite3.Connection:
     refused, naming the fix, when an older frontend wrote it."""
     if not path.is_file():
         raise FileNotFoundError(f"no activity history at {path}")
-    conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
-    (version,) = conn.execute("PRAGMA user_version").fetchone()
+    try:
+        conn = _connect_ro(path)
+        (version,) = conn.execute("PRAGMA user_version").fetchone()
+    except sqlite3.OperationalError:
+        conn = _private_copy(path)
+        (version,) = conn.execute("PRAGMA user_version").fetchone()
     if version < SCHEMA_VERSION:
         conn.close()
         raise sqlite3.DatabaseError(
@@ -256,3 +262,32 @@ def open_readonly(path: Path) -> sqlite3.Connection:
             f"{SCHEMA_VERSION}) - start the frontend API once, which upgrades it"
         )
     return conn
+
+
+def _connect_ro(path: Path) -> sqlite3.Connection:
+    """`path` opened read-only, in place."""
+    return sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+
+
+def _private_copy(path: Path) -> sqlite3.Connection:
+    """The history file read from a private copy - it and any -wal beside it -
+    held in memory and closed to writes (`query_only`).
+
+    The frontend keeps the file in WAL mode, and a read-only open of a WAL
+    database whose -shm is gone (its state once the frontend closed cleanly)
+    cannot start where SQLite may not create that file: `uqs activity` then
+    could not read any history at all (#3254, as testmon's record in #3268)."""
+    with tempfile.TemporaryDirectory(prefix="uqs-activity-") as tmp:
+        copy = Path(tmp) / path.name
+        shutil.copyfile(path, copy)
+        wal = path.with_name(f"{path.name}-wal")
+        if wal.is_file():
+            shutil.copyfile(wal, copy.with_name(f"{copy.name}-wal"))
+        source = sqlite3.connect(copy)
+        memory = sqlite3.connect(":memory:")
+        try:
+            source.backup(memory)
+        finally:
+            source.close()
+    memory.execute("PRAGMA query_only = 1")
+    return memory

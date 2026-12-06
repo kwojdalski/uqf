@@ -68,6 +68,15 @@
         .qf.exec.bench_group_vwap[tape_key;tape;t_key]];
     .qf.exec.bench_finish[`session_vwap;t;v]};
 
+/ Which prints of the public tape count as volume: a time, a size, and a size that is not negative. A negative size is
+/ a correction, not a trade, and a null one is no volume. The one rule the session volume and the volume clock share, so
+/ the hindsight and the pre-trade volume of one session agree (#3266: the session sum counted a correction the clock
+/ dropped).
+/ @param tape the public trades: time and size
+/ @return a boolean per print
+/ @private
+.qf.exec.bench_volume_prints:{[tape] (not null tape`time) and (not null tape`size) and (`float$tape`size)>=0f};
+
 / The volume the tape had traded in each instrument before each instant: its cumulative size, counting only trades
 / strictly before. The volume clock the bucket VWAP reads.
 / @param tape the public trades: time, sym and size
@@ -78,7 +87,7 @@
 .qf.exec.bench_volume_clock:{[tape;q_sym;q_time]
     before_tape:(count tape)#0n;
     before_query:(count q_sym)#0n;
-    usable:(not null tape`time) and (not null tape`size) and (`float$tape`size)>=0f;
+    usable:.qf.exec.bench_volume_prints tape;
     order:iasc tape`time;
     order:order where usable order;
     / one grouping of the tape and of the queries, not a scan of each per instrument (#3102 item 29)

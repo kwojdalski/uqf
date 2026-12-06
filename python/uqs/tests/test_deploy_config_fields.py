@@ -56,7 +56,7 @@ SAMPLES: dict[str, Any] = {
     "live_check": "databento",
     "live_check_timeout": 7,
     "connect_timeout": 7,
-    "command_timeout": 7,
+    "command_timeout": 77,
     "smoke_timeout": 7,
     "verify_timeout": 7,
     "allow_dirty": "a hotfix rehearsal",

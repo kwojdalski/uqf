@@ -517,3 +517,25 @@
 .qt.qf.exec.allocation.test_a_trade_with_a_negative_size_is_refused:{[t]
     tr:([] time:2026.01.01D09:00:00 2026.01.01D10:00:00; sym:`EURUSD`EURUSD; side:1 -1; size:2#-1000000f; trade_price:1.0 1.2);
     .qunit.assertThrows[.qf.exec.run[;`fifo];tr;"allocate: 2 trade(s) have a negative size*";"a negative size is refused, not dropped"]};
+
+/ #3266 (#811): matching desk-size fractional lots left a 3e-8 sliver open.
+.qt.qf.exec.allocation.test_a_book_closed_at_desk_size_leaves_no_lot:{[t]
+    tr:([] time:2026.01.01D09:00:00 2026.01.01D09:01:00 2026.01.01D09:02:00; sym:3#`EURUSD; side:1 1 -1;
+        size:100000000.1 200000000.2 300000000.3; trade_price:1.1 1.2 1.15);
+    .qunit.assertEquals[count .qf.exec.residual[tr;`fifo];0;"no residue lot"]};
+
+/ #3266: opening lots with a symbol trade_id beside the trades' row-index ids
+/ were a bare 'type from the queue's upsert.
+.qt.qf.exec.allocation.test_an_opening_lot_typed_unlike_the_trades_is_refused_by_name:{[t]
+    tr:([] time:enlist 2026.01.02D10:00:00; sym:enlist `EURUSD; side:enlist -1; size:enlist 1000000f; trade_price:enlist 1.2);
+    op:([] sym:enlist `EURUSD; qty:enlist 1000000f; price:enlist 1.1; side:enlist 1; trade_id:enlist `y1; time:enlist 2026.01.01D10:00:00);
+    .qunit.assertThrows[.qf.exec.run[tr;];`method`opening!(`fifo;op);
+        "allocate: opening's trade_id is type 11h but the trades' is 7h*";"the column and both types are named"];
+    .qunit.assertEquals[count (.qf.exec.run[tr;`method`opening!(`fifo;delete trade_id from op)])`matches;1;"an opening lot with no id still matches"]};
+
+/ #3266: a null as_of compared below every time, so every trade was dropped
+/ and the book looked flat.
+.qt.qf.exec.allocation.test_a_null_as_of_is_refused:{[t]
+    tr:([] time:2026.01.01D09:00:00 2026.01.01D11:00:00; sym:2#`EURUSD; side:1 1; size:2#1000000f; trade_price:1.0 2.0);
+    .qunit.assertThrows[.qf.exec.position_at[tr;`fifo;];0Np;"allocate: as_of is null*";"position_at"];
+    .qunit.assertThrows[.qf.exec.allocate[tr;];`method`as_of!(`fifo;0Np);"allocate: as_of is null*";"allocate"]};

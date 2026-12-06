@@ -19,10 +19,13 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 #: The fraction of a second in either spelling - 06:00:00.123456789 in a q
-#: literal, 06:00:00.1234567Z or 06:00:00,1234567 in ISO-8601. Matched on the
-#: text, before parsing, because `datetime.fromisoformat` takes any number of
-#: digits here and keeps the first six without a word.
-_SECOND_FRACTION = re.compile(r"\d{2}:\d{2}:\d{2}[.,](\d+)")
+#: literal, 06:00:00.1234567Z or 06:00:00,1234567 in ISO-8601, and ISO's basic
+#: 060000.1234567, which `fromisoformat` reads too. Matched on the text, before
+#: parsing, because `datetime.fromisoformat` takes any number of digits here
+#: and keeps the first six without a word. The colons are optional as in
+#: uqf_frontend.instants `_FRACTION`: a basic-format bound finer than a
+#: microsecond was truncated here while the frontend refused it (#3254).
+_SECOND_FRACTION = re.compile(r"\d{2}:?\d{2}:?\d{2}[.,](\d+)")
 
 
 def finer_than_a_microsecond(text: str) -> bool:
@@ -75,12 +78,15 @@ def timestamp(value: Any, naive: Literal["local", "utc"] = "local") -> str | Non
         return moment.isoformat()
     text = str(value).strip()
     if m := _CLOCK.fullmatch(text):
-        today = datetime.now().astimezone() if naive == "local" else datetime.now(UTC)
+        # Today's wall clock, zoned only once the time is set: the offset is the
+        # one in force at THAT time, not now's - they differ on a clock-change
+        # day (#3254).
+        today = datetime.now() if naive == "local" else datetime.now(UTC).replace(tzinfo=None)
         try:
-            moment = today.replace(hour=int(m[1]), minute=int(m[2]), second=int(m[3]))
+            wall = today.replace(hour=int(m[1]), minute=int(m[2]), second=int(m[3]))
         except ValueError:
             return text
-        return moment.replace(microsecond=0).isoformat()
+        return _naive(wall.replace(microsecond=0), naive).isoformat()
     m = _STAMP.fullmatch(text)
     if m is None:
         return text
