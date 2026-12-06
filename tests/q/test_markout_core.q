@@ -133,14 +133,18 @@
     .qunit.assertEquals[at[`total;`rate];1f;"the quote currency is the reporting one"]};
 
 .qt.qpipe.transform.markout_core.test_a_ticker_in_another_currency_converts_through_a_market_rate:{[tc]
-    / ABCJ buy of 10 at 7500 JPY, mid 7500 -> 7600; USDJPY 150 at the execution: 1/150 USD per JPY
+    / ABCJ buy of 10 at 7500 JPY, mid 7500 -> 7600; USDJPY 149.5/150.5 at the execution. USD per JPY is the
+    / inverted book, bid 1/150.5 and ask 1/149.5, and the rate is its mid - not 1/150 (the mid inverted), not the
+    / bid, not 1/149.5 (#3318: a one-price book cannot tell these apart)
     t:.qt.qpipe.transform.markout_core.t;
     m:raze (.qt.qpipe.transform.markout_core.bk[t-0D00:00:01;`ABCJ;`q;`venue;7500f;7500f];.qt.qpipe.transform.markout_core.bk[t+0D00:00:09;`ABCJ;`q;`venue;7600f;7600f];
-        .qt.qpipe.transform.markout_core.bk[t-0D00:00:01;`USDJPY;`a;`venue;150f;150f]);
+        .qt.qpipe.transform.markout_core.bk[t-0D00:00:01;`USDJPY;`a;`venue;149.5;150.5]);
     r:.qt.qpipe.transform.markout_core.calc[.qt.qpipe.transform.markout_core.sp[()!()];.qt.qpipe.transform.markout_core.fill[`ABCJ;1;10f;7500f;`j1;`venue];m];
     at:.qt.qpipe.transform.markout_core.at[r;`total;.qt.qpipe.transform.markout_core.ten_s;];
+    rate:0.5*(1%150.5)+1%149.5;
     .qunit.assertTrue[.qt.qpipe.transform.markout_core.near[at`quote_amount;1000f];"10 * 100 JPY"];
-    .qunit.assertTrue[.qt.qpipe.transform.markout_core.near[at`report_amount;1000%150f];"6.67 USD"];
+    .qunit.assertTrue[.qt.qpipe.transform.markout_core.near[at`rate;rate];"the mid of 1/150.5 and 1/149.5"];
+    .qunit.assertTrue[1e-9>abs (at`report_amount)-1000*rate;"6.6667 USD, at that rate exactly"];
     .qunit.assertEquals[at`rate_sym;`USDJPY;"read from the conversion pair"]};
 
 / --- cross legs, horizons -----------------------------------------------------

@@ -316,9 +316,11 @@
     ([] time:r`source_time; price:r`price; size:r`size; side:r`side)}
 
 / The trade feed's measures of one window length, per (sym; venue). A print
-/ repeating the (venue; trade_id) of an earlier one in the window is the same
-/ trade delivered again and counts once (#3199); a print with an empty trade_id,
-/ or rows without the column, have no identity and are all kept.
+/ repeating the (venue; sym; trade_id) of an earlier one in the window is the
+/ same trade delivered again and counts once (#3199); another symbol's print
+/ with the same id is not, as a venue numbers its trades per symbol (#3312). A
+/ print with an empty trade_id, or rows without the column, have no identity
+/ and are all kept.
 / @param rows the inside rows of this window length
 / @param win the window length
 / @param as_of the instant it ends at
@@ -326,9 +328,7 @@
 / @private
 .qpipe.transform.vol_measure.trade_window:{[rows;win;as_of]
     names:.qpipe.transform.vol_measure.measures `trade;
-    if[`trade_id in cols rows;
-        ids:flip (rows`venue;rows`trade_id);
-        rows:rows where not (0<count each rows`trade_id) and not (til count rows)=ids?ids];
+    if[`trade_id in cols rows; rows:rows where not .qf.port.redelivered[rows;`venue`sym`trade_id]];
     ks:0!select n:count i by sym, venue from rows;
     per_key:{[rows;win;as_of;names;k]
         r:select from rows where sym=k`sym, venue=k`venue;

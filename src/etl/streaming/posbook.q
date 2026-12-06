@@ -150,8 +150,9 @@
 / through a computation that has expected tables.
 .qpipe.job.posbook.book:1!.qpipe.job.posbook.position_book;
 
-/ The fills the book has applied, by identity (#2878): a filled order
-/ delivered twice is one fill, as order_quality and the markouts count it,
+/ The fills the book has applied, by identity - (venue; sym; fill_id),
+/ .qf.port.fill_identity (#2878, #3312): a filled order delivered twice is
+/ one fill, as order_quality and the markouts count it,
 / so its repeat is dropped (.qf.port.first_deliveries). Rebuilt by a replay
 / from the fills it replays, and forgotten after `remember`.
 .qpipe.job.posbook.applied:.qf.port.no_fills_applied[];

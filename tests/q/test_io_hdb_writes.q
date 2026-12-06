@@ -125,6 +125,15 @@
         "hdb: tinf has rows with an infinite time*";"0Wp is not today and later"];
     .qunit.assertEquals[count key root;0;"no partition was made"]};
 
+/ #3318: a null time has no date, so no partition. Without the refusal the write went ahead and left a
+/ splayed table at the HDB root, beside the date directories, which corrupts the partitioned database.
+.qt.qetl.io.writes.test_a_null_time_is_refused_and_nothing_is_written:{[t]
+    root:.qt.qetl.io.writes.root[];
+    m:.qetl.io.hdb[root;`time];
+    .qunit.assertThrows[{[m;x] .qetl.io.write[m;`tnull;([] time:2026.01.02D10:00:00 0Np; sym:`a`b; x:1 2)]}[m];::;
+        "hdb: tnull has rows with a null time - no partition to put them in";"one null time among real ones"];
+    .qunit.assertEquals[count key root;0;"no partition and nothing at the root was made"]};
+
 / COREB-4: the staging area is beside the root, so a swap into a segment on another filesystem is unsafe.
 .qt.qetl.io.writes.test_a_segmented_root_is_refused:{[t]
     root:.qt.qetl.io.writes.root[];

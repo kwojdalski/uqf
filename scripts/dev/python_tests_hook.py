@@ -183,8 +183,11 @@ def _read_file_fp(data: Path, *, read_only: bool = True) -> set[str]:
 
 
 def _is_test_module(path: str) -> bool:
-    """A test file pytest collects: testmon runs a new or changed one itself."""
-    return Path(path).name.startswith("test_") and "/tests/" in f"/{path}"
+    """A test file pytest collects: testmon runs a new or changed one itself.
+    A Python one only: a tests/q/test_*.q suite handed to pytest is "not
+    found", exit 4 (#3316)."""
+    p = Path(path)
+    return p.suffix == ".py" and p.name.startswith("test_") and "/tests/" in f"/{path}"
 
 
 @dataclass
@@ -422,7 +425,8 @@ def commands(
 def run(decision: Decision, *, dry_run: bool = False) -> int:
     """Run what `decision` selects: the tests, then the record's judges against
     the record those tests have just rewritten. The worst exit status, with
-    pytest's "nothing selected" counted a pass."""
+    pytest's "nothing selected" counted a pass - unless the record's whole
+    selection ran nowhere (_nothing_selected_ran)."""
     with tempfile.TemporaryDirectory(prefix="python-tests-") as tmp:
         ids_file = Path(tmp) / "tests.txt"
         ids_file.write_text("\n".join(sorted(decision.tests)) + "\n")
@@ -435,7 +439,9 @@ def run(decision: Decision, *, dry_run: bool = False) -> int:
             ]:
                 print(" ".join(cmd))
             return 0
-        code = _run_all(commands(decision, ids_file, reach))
+        first = commands(decision, ids_file, reach)
+        codes = _run_each(first)
+        code = _worst(codes)
         if decision.full and reach.is_file():
             shutil.move(reach, REACH_DATA)
         judges = commands(decision, ids_file, REACH_DATA, judges=True)
@@ -449,9 +455,28 @@ def run(decision: Decision, *, dry_run: bool = False) -> int:
             stale_ids = Path(tmp) / "stale.txt"
             stale_ids.write_text("\n".join(sorted(stale)) + "\n")
             rescan = Decision("stale scans", tests=dict.fromkeys(stale, "stale"))
-            code = _run_all(commands(rescan, stale_ids, REACH_DATA)) or code
-        judged = _run_all(judges)
-    return code or judged
+            code = _worst(_run_each(commands(rescan, stale_ids, REACH_DATA))) or code
+        judged_codes = _run_each(judges)
+        judged = _worst(judged_codes)
+    return code or judged or _nothing_selected_ran(decision, first + judges, codes + judged_codes)
+
+
+def _nothing_selected_ran(decision: Decision, runs: list[list[str]], codes: list[int]) -> int:
+    """1 when the record selected tests and every run given that selection
+    found none to run, else 0. "Nothing selected" passes a run on its own - a
+    selection of judges only leaves the other run empty - but a whole
+    selection that ran nowhere is a misread ids file or a stale record, and
+    passing it reported green with the reached tests never run (#3316)."""
+    picked = [rc for cmd, rc in zip(runs, codes, strict=True) if "--select-tests" in cmd]
+    if not decision.tests or not picked or any(rc != NO_TESTS for rc in picked):
+        return 0
+    print(
+        f"python-tests: the record selected {len(decision.tests)} test(s) and none of them "
+        "was collected - a stale record, or an id the selection could not match. "
+        f"{hooks_full.ENV}=1 git push runs the whole suite and rewrites the record.",
+        file=sys.stderr,
+    )
+    return 1
 
 
 def _stale_scans() -> set[str]:
@@ -466,13 +491,14 @@ def _stale_scans() -> set[str]:
     )
 
 
-def _run_all(runs: list[list[str]]) -> int:
-    code = 0
-    for cmd in runs:
-        rc = subprocess.run(cmd, cwd=REPO, check=False).returncode
-        if rc not in (0, NO_TESTS) and code == 0:
-            code = rc
-    return code
+def _run_each(runs: list[list[str]]) -> list[int]:
+    """Each run's exit status, in order."""
+    return [subprocess.run(cmd, cwd=REPO, check=False).returncode for cmd in runs]
+
+
+def _worst(codes: list[int]) -> int:
+    """The first failing status, with "nothing selected" counted a pass."""
+    return next((rc for rc in codes if rc not in (0, NO_TESTS)), 0)
 
 
 def main() -> int:

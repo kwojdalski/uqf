@@ -110,6 +110,56 @@
     .qunit.assertTrue[null r`report_amount;"only the reporting amount is null"];
     .qunit.assertTrue[(null r`rate) and null r`rate_source;"and the row records that no rate was found"]};
 
+/ --- a conversion book with a spread (#3318) ---------------------------------------
+/ Every book above is one price, so mid, bid and 1/bid all give the same rate. These books have a spread.
+
+/ one source's two-sided book for one sym at one instant on the given clock
+.qt.qpipe.transform.fx_markout.conversion.bk2:{[tm;sym;src;clk;bid;ask]
+    ([] source_time:enlist tm; sym:enlist sym; source:enlist src; bid:enlist bid; ask:enlist ask; clock:enlist clk)}
+
+/ USDJPY 149.5/150.5 at the execution: USD per JPY is the inverted book, bid 1/150.5 and ask 1/149.5, and the rate is
+/ its mid. 50,000 JPY at that rate is 333.3370 USD; the bid would give 332.2259 and 1/bid 334.4482.
+.qt.qpipe.transform.fx_markout.conversion.test_an_inverted_conversion_book_converts_at_its_mid:{[tc]
+    t:.qt.qpipe.transform.fx_markout.conversion.t;
+    bk2:.qt.qpipe.transform.fx_markout.conversion.bk2;
+    m:bk2[t-0D00:00:01;`USDJPY;`a;`venue;149.5;150.5],bk2[t+0D00:00:09;`USDJPY;`a;`venue;149.55;150.55];
+    r:.qt.qpipe.transform.fx_markout.conversion.total[.qpipe.transform.markout_core.score[.qt.qpipe.transform.fx_markout.conversion.domain[];.qt.qpipe.transform.fx_markout.conversion.spec[()!()];.qt.qpipe.transform.fx_markout.conversion.fill[`USDJPY;150f];m]];
+    rate:0.5*(1%150.5)+1%149.5;
+    .qunit.assertTrue[.qt.qpipe.transform.fx_markout.conversion.near[r`quote_amount;50000f];"mid 150 to mid 150.05 on 1e6: 50,000 JPY"];
+    .qunit.assertTrue[1e-12>abs (r`rate)-rate;"the mid of 1/150.5 and 1/149.5, not the bid and not 1/bid"];
+    .qunit.assertTrue[1e-6>abs (r`report_amount)-50000*rate;"333.3370 USD"];
+    .qunit.assertEquals[r`status;`ok;"priced and converted"]};
+
+/ EURGBP reported in USD reads GBPUSD as it is quoted: 1.249/1.251, mid 1.25, not inverted.
+.qt.qpipe.transform.fx_markout.conversion.test_a_direct_conversion_book_converts_at_its_mid:{[tc]
+    t:.qt.qpipe.transform.fx_markout.conversion.t;
+    bk2:.qt.qpipe.transform.fx_markout.conversion.bk2;
+    m:raze (bk2[t-0D00:00:01;`EURGBP;`a;`venue;0.85;0.85];bk2[t+0D00:00:09;`EURGBP;`a;`venue;0.8505;0.8505];
+        bk2[t-0D00:00:01;`GBPUSD;`a;`venue;1.249;1.251]);
+    sp:.qt.qpipe.transform.fx_markout.conversion.spec[enlist[`rates]!enlist enlist[`GBP]!enlist `a`GBPUSD];
+    r:.qt.qpipe.transform.fx_markout.conversion.total[.qpipe.transform.markout_core.score[.qt.qpipe.transform.fx_markout.conversion.domain[];sp;.qt.qpipe.transform.fx_markout.conversion.fill[`EURGBP;0.85];m]];
+    .qunit.assertTrue[.qt.qpipe.transform.fx_markout.conversion.near[r`quote_amount;500f];"1e6 * 0.0005 GBP"];
+    .qunit.assertTrue[1e-12>abs (r`rate)-1.25;"the mid of 1.249 and 1.251, not the bid"];
+    .qunit.assertTrue[1e-6>abs (r`report_amount)-625f;"625 USD"]};
+
+/ A batch on two clocks, the receipt fill first: each row's rate is read on its own clock. The declared rate book is
+/ source a's, on the venue clock only; source q quotes the receipt clock. So the venue fill converts at a's mid and the
+/ receipt fill has no rate on its clock. Reading every row's rate on the first row's clock gave the venue fill no rate.
+.qt.qpipe.transform.fx_markout.conversion.test_a_mixed_clock_batch_reads_each_rows_rate_on_its_own_clock:{[tc]
+    t:.qt.qpipe.transform.fx_markout.conversion.t;
+    bk2:.qt.qpipe.transform.fx_markout.conversion.bk2;
+    m:raze (bk2[t-0D00:00:01;`USDJPY;`a;`venue;149.5;150.5];bk2[t+0D00:00:09;`USDJPY;`a;`venue;149.55;150.55];
+        bk2[t-0D00:00:01;`USDJPY;`q;`receipt;148.5;149.5];bk2[t+0D00:00:09;`USDJPY;`q;`receipt;148.55;149.55]);
+    e:([] source_time:2#t; venue:2#`a; sym:2#`USDJPY; side:1 1; size:2#1e6; price:149 150f; fill_id:("r1";"v1"); clock:`receipt`venue);
+    s:.qpipe.transform.markout_core.score[.qt.qpipe.transform.fx_markout.conversion.domain[];.qt.qpipe.transform.fx_markout.conversion.spec[()!()];e;m];
+    r:select fill_id, status, ref_t0, rate, rate_time from s where kind=`total;
+    .qunit.assertEquals[r`fill_id;("r1";"v1");"one total per fill, in the batch's order"];
+    .qunit.assertEquals[r`status;`no_rate`ok;"the receipt fill has no rate on its clock; the venue fill is converted"];
+    .qunit.assertTrue[.qt.qpipe.transform.fx_markout.conversion.near[r`ref_t0;149 150f];"each priced on its own clock's book"];
+    .qunit.assertTrue[null first r`rate;"no rate for the receipt fill"];
+    .qunit.assertTrue[1e-12>abs (last r`rate)-0.5*(1%150.5)+1%149.5;"the venue fill at the venue book's inverted mid"];
+    .qunit.assertEquals[last r`rate_time;t-0D00:00:01;"the book a second before it"]};
+
 / --- the conversion pairs and readiness --------------------------------------------------
 
 .qt.qpipe.transform.fx_markout.conversion.test_the_conversion_pairs_feed_the_readiness_legs_and_the_symbol_filter:{[tc]

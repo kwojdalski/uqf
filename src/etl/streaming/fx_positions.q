@@ -91,8 +91,9 @@
 / net_fills, which has expected tables.
 .qpipe.job.fx_positions.positions:`sym`book`product xkey .qpipe.job.fx_positions.desk_book;
 
-/ The fills the book has applied, by identity (#2878): a filled order
-/ delivered twice is one fill, as order_quality and the markouts count it,
+/ The fills the book has applied, by identity - (venue; sym; fill_id),
+/ .qf.port.fill_identity (#2878, #3312): a filled order delivered twice is
+/ one fill, as order_quality and the markouts count it,
 / so its repeat is dropped (.qf.port.first_deliveries). Rebuilt by a replay
 / from the fills it replays, and forgotten after `remember`.
 .qpipe.job.fx_positions.applied:.qf.port.no_fills_applied[];
