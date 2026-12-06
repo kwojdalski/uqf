@@ -1315,9 +1315,9 @@
 / `deals_backfill1` the worker file actually declares.
 / .
 / Nothing caught it for two reasons worth knowing: the test passes in
-/ isolation, and UQF_TEST_ORDER shuffles the NAMESPACE list rather than the
+/ isolation, and UQF_TEST_ORDER then shuffled the NAMESPACE list rather than the
 / tests inside a namespace, so reverse and shuffle both reproduced the same
-/ intra-suite order.
+/ intra-suite order. It orders the tests inside a suite too now (#3270).
 / .
 / Same shape as with_transform below, for the whole dictionary rather than one
 / field.

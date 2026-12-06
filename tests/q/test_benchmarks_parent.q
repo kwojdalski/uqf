@@ -31,9 +31,9 @@
     / a parent that started at second 20, ten seconds after the book at 10: stale at the default 5 seconds
     late:update start_time:.qt.qf.exec.benchmarks.at 20 20 from m`parents;
     stale:@[m;`parents;:;late];
-    .qunit.assertTrue[all null .qf.exec.bench_arrival_mid[rows;stale;::];"a book older than max_age is no arrival price"];
+    .qunit.assertEquals[.qf.exec.bench_arrival_mid[rows;stale;::];(count rows)#0n;"a book older than max_age is no arrival price"];
     .qunit.assertEquals[.qf.exec.bench_arrival_mid[rows;stale;enlist[`max_age]!enlist 0D00:00:15];3#1.1010;"unless max_age allows it"];
-    .qunit.assertTrue[all null .qf.exec.bench_arrival_mid[rows;enlist[`parents]!enlist m`parents;::];"no book"]};
+    .qunit.assertEquals[.qf.exec.bench_arrival_mid[rows;enlist[`parents]!enlist m`parents;::];(count rows)#0n;"no book"]};
 
 .qt.qf.exec.benchmarks_parent.test_the_interval_vwap_and_median_are_over_the_tape_inside_the_window_ends_included:{[t]
     m:.qt.qf.exec.benchmarks.parent_market[];
@@ -51,12 +51,12 @@
     / a window with no print is null, and so is a missing tape
     quiet:enlist[`trades]!enlist .qt.qf.exec.benchmarks.rows[1 2;1.0 2.0;1e6 3e6;1 1];
     qm:(enlist[`parents]!enlist m`parents),quiet;
-    .qunit.assertTrue[all null .qf.exec.bench_interval_vwap[rows;qm;::];"nothing traded in the window"];
-    .qunit.assertTrue[all null .qf.exec.bench_interval_median[rows;qm;::];"nothing traded in the window"];
-    .qunit.assertTrue[all null .qf.exec.bench_interval_vwap[rows;enlist[`parents]!enlist m`parents;::];"no tape"];
+    .qunit.assertEquals[.qf.exec.bench_interval_vwap[rows;qm;::];(count rows)#0n;"nothing traded in the window"];
+    .qunit.assertEquals[.qf.exec.bench_interval_median[rows;qm;::];(count rows)#0n;"nothing traded in the window"];
+    .qunit.assertEquals[.qf.exec.bench_interval_vwap[rows;enlist[`parents]!enlist m`parents;::];(count rows)#0n;"no tape"];
     / another instrument's prints are not this one's
     other:enlist[`trades]!enlist update sym:`GBPUSD from (m`trades);
-    .qunit.assertTrue[all null .qf.exec.bench_interval_vwap[rows;(enlist[`parents]!enlist m`parents),other;::];"the tape of another instrument"]};
+    .qunit.assertEquals[.qf.exec.bench_interval_vwap[rows;(enlist[`parents]!enlist m`parents),other;::];(count rows)#0n;"the tape of another instrument"]};
 
 .qt.qf.exec.benchmarks_parent.test_the_interval_twap_is_the_time_weighted_mid_of_the_step_function_of_the_books:{[t]
     m:.qt.qf.exec.benchmarks.parent_market[];
@@ -71,11 +71,11 @@
     .qt.support.assertApprox[.qf.exec.bench_interval_twap[rows;@[m;`parents;:;instant];::];3#1.1010;1e-12;"start = end: the mid then"];
     / a window opening before the first book, or on a book older than max_age, is not read
     early:update start_time:.qt.qf.exec.benchmarks.at -5 -5 from m`parents;
-    .qunit.assertTrue[all null .qf.exec.bench_interval_twap[rows;@[m;`parents;:;early];::];"before the first book"];
+    .qunit.assertEquals[.qf.exec.bench_interval_twap[rows;@[m;`parents;:;early];::];(count rows)#0n;"before the first book"];
     late:update start_time:.qt.qf.exec.benchmarks.at 25 25, end_time:.qt.qf.exec.benchmarks.at 60 60 from m`parents;
-    .qunit.assertTrue[all null .qf.exec.bench_interval_twap[rows;@[m;`parents;:;late];::];"the book at the start is 15 seconds old"];
+    .qunit.assertEquals[.qf.exec.bench_interval_twap[rows;@[m;`parents;:;late];::];(count rows)#0n;"the book at the start is 15 seconds old"];
     .qt.support.assertApprox[.qf.exec.bench_interval_twap[rows;@[m;`parents;:;late];enlist[`max_age]!enlist 0D00:00:20];3#(((5f*1.1010)+(20f*1.1020))+(10f*1.1030))%35f;1e-8;"unless max_age allows it: (5 + 20 + 10 seconds)"];
-    .qunit.assertTrue[all null .qf.exec.bench_interval_twap[rows;enlist[`parents]!enlist m`parents;::];"no book"]};
+    .qunit.assertEquals[.qf.exec.bench_interval_twap[rows;enlist[`parents]!enlist m`parents;::];(count rows)#0n;"no book"]};
 
 .qt.qf.exec.benchmarks_parent.test_the_participation_price_is_the_vwap_of_the_volume_a_participation_order_would_have_needed:{[t]
     m:.qt.qf.exec.benchmarks.parent_market[];
@@ -88,7 +88,7 @@
     .qt.support.assertApprox[first .qf.exec.bench_pov_price[rows;m;enlist[`rate]!enlist 0.2];1.1015;1e-12;"the last print counts for the part needed"];
     / at 10% p1 needs 1e7 and only 8e6 traded by the end of the window: the order would not have finished
     .qunit.assertTrue[null first .qf.exec.bench_pov_price[rows;m;enlist[`rate]!enlist 0.1];"the market did not trade that much"];
-    .qunit.assertTrue[all null .qf.exec.bench_pov_price[rows;enlist[`parents]!enlist m`parents;enlist[`rate]!enlist 0.25];"no tape"];
+    .qunit.assertEquals[.qf.exec.bench_pov_price[rows;enlist[`parents]!enlist m`parents;enlist[`rate]!enlist 0.25];(count rows)#0n;"no tape"];
     msg:"bench_pov_price: param rate must be a share of the market's volume in (0, 1] (a null is refused)";
     .qunit.assertThrows[{[x] .qf.exec.bench_pov_price[x;::;::]};rows;msg;"the rate is required"];
     .qunit.assertThrows[{[x] .qf.exec.bench_pov_price[x;::;enlist[`rate]!enlist 0f]};rows;msg;"a zero rate"];

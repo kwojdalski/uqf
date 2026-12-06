@@ -177,6 +177,8 @@
 / --- running a suite that is not at the root --------------------------------
 
 .qt.harness.layout.test_a_nested_suite_runs_with_its_hooks_in_order:{[t]
+    / the default order for the nested run, whatever the outer run's UQF_TEST_ORDER (#3270)
+    setenv[`UQF_TEST_ORDER;""];
     `.qt.fixture.layout_probe.nest.alpha.log set ();
     `.qt.fixture.layout_probe.nest.alpha.beforeNamespace_note set {`.qt.fixture.layout_probe.nest.alpha.log set .qt.fixture.layout_probe.nest.alpha.log,`before};
     `.qt.fixture.layout_probe.nest.alpha.setUp_note set {`.qt.fixture.layout_probe.nest.alpha.log set .qt.fixture.layout_probe.nest.alpha.log,`up};
@@ -222,6 +224,20 @@
     got:.qt.support.ordered[s;"shuffle"];
     .qunit.assertEquals[asc got;asc s;"the same suites, once each"];
     .qunit.assertFalse[got~s;"in another order"]};
+
+/ #3270: the order reaches the tests inside a suite, not only the suites.
+.qt.harness.layout.order_probe:{[order]
+    if[`order_probe in key `.qt.fixture; ![`.qt.fixture;();0b;enlist `order_probe]];
+    `.qt.fixture.order_probe.seen set `symbol$();
+    `.qt.fixture.order_probe.suite.test_a set {[t] `.qt.fixture.order_probe.seen set .qt.fixture.order_probe.seen,`a; .qunit.assertTrue[1b;"ran"]};
+    `.qt.fixture.order_probe.suite.test_b set {[t] `.qt.fixture.order_probe.seen set .qt.fixture.order_probe.seen,`b; .qunit.assertTrue[1b;"ran"]};
+    setenv[`UQF_TEST_ORDER;order];
+    r:.qunit.runNsTests `.qt.fixture.order_probe.suite;
+    (r`name;.qt.fixture.order_probe.seen)}
+
+.qt.harness.layout.test_reverse_reverses_the_tests_inside_a_suite:{[t]
+    .qunit.assertEquals[.qt.harness.layout.order_probe "";(`.qt.fixture.order_probe.suite.test_a`.qt.fixture.order_probe.suite.test_b;`a`b);"unset: alphabetical"];
+    .qunit.assertEquals[.qt.harness.layout.order_probe "reverse";(`.qt.fixture.order_probe.suite.test_b`.qt.fixture.order_probe.suite.test_a;`b`a);"reverse: the tests run, and are reported, in reverse"]};
 
 .qt.harness.layout.test_an_unknown_order_is_refused:{[t]
     .qunit.assertThrows[.qt.support.ordered[`.qt.a`.qt.b;];"sideways";

@@ -55,16 +55,19 @@ page and the file disagree, the file wins.
 
 ### What `run_tests.q` does (`tests/run_tests.q`)
 
-1. Seeds the RNG (`\S 20260916`, line 19; `test_seed.q` asserts it).
+1. Seeds the RNG (`\S 20260916`, line 19; `test_seed.q` asserts it). Every suite
+   starts again from that seed, so a suite draws the same numbers in a `-files`
+   run as in the whole run.
 2. Loads qUnit, `support.q`, `src/init.q`, the integrations, `docs/man.q`, the
    TorQ process scripts, `src/etl/init.q`, the doubles, the reference worker and
    `scripts/dev/coverage.q` (lines 21-36).
 3. `.qt.support.load_suites[]` loads every `tests/q/test_*.q` (`support.q`);
    `.qt.support.require_layout[]` refuses a bad layout.
 4. Finds the suites (`.qt.support.suites[]`), narrows them to `-files`, orders
-   them (`UQF_TEST_ORDER` = unset, `reverse` or `shuffle`), runs
-   `.qunit.runTests`, writes `UQF_TEST_RESULTS`/`UQF_TEST_FAILURES` if set, and
-   exits 1 on any failure or error.
+   them and the tests inside each (`UQF_TEST_ORDER` = unset, `reverse` or
+   `shuffle`), runs `.qunit.runTests`, writes
+   `UQF_TEST_RESULTS`/`UQF_TEST_FAILURES` if set, and exits 1 on any failure or
+   error.
 
 ### Suite layout - the `.qt` rules (`CLAUDE.md`; `tests/lib/discovery.q`)
 

@@ -123,7 +123,8 @@
 
 .qt.qetl.uptime.test_a_session_names_no_process_in_plain_q:{[t]
     id:.qt.support.with_procname[`;{.qetl.uptime.begin[`crypto_markout]}];
-    .qunit.assertEquals[exec first process from .qetl.uptime.sessions[] where session=id;`;
+    / the column, not its first item: `first` of no rows is ` too (#3270)
+    .qunit.assertEquals[exec process from .qetl.uptime.sessions[] where session=id;enlist `;
         "outside TorQ there is no process name to record"]};
 
 .qt.qetl.uptime.test_a_session_names_torqs_process_under_torq:{[t]
