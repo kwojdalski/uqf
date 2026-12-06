@@ -12,7 +12,9 @@ until a deadline:
               through .qtorq.load_uqf), a known forward comes back right;
   ETL       - where the ETL tree is loaded, every registered transform's own
               examples pass (.qetl.transform.verify_all) - a synthetic check
-              that reads and writes nothing.
+              that reads and writes nothing. A process that loads only its
+              own jobs and registers no transform has nothing to verify,
+              which passes (#3313).
 
 Every pipeline process must pass BOTH: it loads the library and the ETL tree
 (.qtorq.load_uqf), so one that answers "not loaded" for either is broken,
@@ -61,10 +63,14 @@ LIBRARY_EXPECTED = 1.1323529411764708
 #: verify_all that threw read as "not loaded", which a process outside the
 #: pipelines passes with. Only `passed` is read, so only its shape is checked;
 #: test_deploy_verify_contract.py runs this against the tree under KDB-X.
+#: A process that loads only its own jobs (.qtorq.load_uqf, #902) may register
+#: no transform at all; verify_all then answers an empty general list, and
+#: that is 1b - nothing to verify - not a failure (#3313). An empty table goes
+#: through the shape checks, and `all` of an empty boolean column is 1b too.
 ETL_EXPR = (
     "$[@[{100h=type get x};`.qetl.transform.verify_all;0b];"
     "@[{r:.qetl.transform.verify_all[];"
-    '$[0=count r;"verify_all verified no transform";'
+    "$[(0h=type r) and 0=count r;1b;"
     'not 98h=type r;"verify_all answered type ",string[type r],", not a table";'
     'not `passed in cols r;"verify_all answered no passed column";'
     'not 1h=type r`passed;"verify_all\'s passed is type ",string[type r`passed],", not boolean";'
@@ -175,6 +181,10 @@ def _is_null(value: object) -> bool:
         return False
 
 
+#: The error of a process the deadline ran out before it was asked.
+UNREACHED = "not reached before the deadline"
+
+
 def verify(
     expected: dict[str, int],
     pipelines: set[str],
@@ -193,6 +203,7 @@ def verify(
         for name, port in expected.items()
     }
     pending = set(checks)
+    asked: set[str] = set()
     end = clock() + deadline_s
     while pending:
         for name in sorted(pending):
@@ -200,8 +211,9 @@ def verify(
             # its query timeout, and a pass begun near the deadline would
             # overrun it past the server's limit on the step (#3252)
             if clock() >= end:
-                checks[name].error = checks[name].error or "not reached before the deadline"
+                checks[name].error = checks[name].error or UNREACHED
                 continue
+            asked.add(name)
             try:
                 check_process(checks[name], query, live)
             except Exception as exc:  # noqa: BLE001 - not answering yet; retried until the deadline
@@ -218,9 +230,18 @@ def verify(
             break
         sleep(poll_s)
     results = [checks[name] for name in expected]
-    unanswered = sorted(pending)
-    if unanswered:
-        return False, results, f"no answer within {deadline_s:g}s from {', '.join(unanswered)}"
+    # a process never asked did not fail to answer: it is named apart, with the
+    # ones that spent the deadline, never as "no answer" (#3322)
+    unanswered = sorted(pending & asked)
+    unreached = sorted(pending - asked)
+    if unanswered or unreached:
+        why = []
+        if unanswered:
+            why.append(f"no answer within {deadline_s:g}s from {', '.join(unanswered)}")
+        if unreached:
+            spent = f" (spent on {', '.join(unanswered)})" if unanswered else ""
+            why.append(f"not checked, the deadline ran out first{spent}: {', '.join(unreached)}")
+        return False, results, "; ".join(why)
     bad = [c for c in results if not c.ok]
     if bad:
         detail = "; ".join(f"{c.process}: {c.error}" for c in bad)

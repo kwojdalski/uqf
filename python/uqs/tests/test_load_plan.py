@@ -220,6 +220,34 @@ def test_a_twin_computing_through_a_live_job_loads_that_job(plan):
     assert "src/etl/streaming/order_quality.q" in files
 
 
+def test_a_declared_upstream_worker_loads_with_the_declaration_naming_it(plan):
+    """hdb_flow_segment_stats names the worker whose coverage it reads only by a
+    symbol, `.upstream:`hdb_flow_segment_backfill`; the closure follows it, or
+    the twin's complete_through cannot read that worker's ledger (#3314)."""
+    files = plan.for_proc("hdb_flow_segment_stats_backfill1")
+    assert "src/etl/workers/hdb_flow_segment_backfill.q" in files
+    # a source check runs no worker, so it loads none (#902)
+    assert "src/etl/workers/hdb_flow_segment_backfill.q" not in plan.for_source(
+        "hdb_flow_segment_stats"
+    )
+
+
+def test_an_upstream_of_several_workers_follows_each_and_a_comment_none():
+    side = load_plan.load_plan(
+        REPO,
+        {
+            "src/etl/sources/zz_up.q": (
+                ".qpipe.source.zz_up.upstream:`demo_deals_backfill`exec_bars\n"
+                "/ .qpipe.source.zz_up.upstream:`superbook\n"
+            ),
+        },
+    )
+    files = side.closure([side.sources["zz_up"]])
+    assert "src/etl/workers/demo_deals_backfill.q" in files
+    assert side.jobs["exec_bars"] in files
+    assert "src/etl/streaming/superbook.q" not in files
+
+
 def test_a_transform_namespace_beside_its_define_is_not_a_second_definition():
     """A shared transform's helpers live under .qpipe.transform.<name> in one
     file and the job registers the transform in another (book_liquidity_1m)."""

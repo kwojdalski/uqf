@@ -2018,6 +2018,7 @@ qf.port,dimensions,function,1,book
 qf.port,empty_book,function,1,
 qf.port,empty_desk_book,function,1,group_cols
 qf.port,evaluate,function,2,measured limits
+qf.port,fill_identity,value,,
 qf.port,first_deliveries,function,3,seen batch keep
 qf.port,flat_relative,value,,
 qf.port,flat_tolerance,value,,
@@ -2030,6 +2031,7 @@ qf.port,non_scope_cols,value,,
 qf.port,pip_value,function,2,notional pip_factor
 qf.port,pnl,function,4,notional entry_rate exit_rate side
 qf.port,reconcile_trades,function,4,reference_book trades qty_tol price_tol
+qf.port,redelivered,function,2,t ks
 qf.port,require_limits,function,1,limits
 qf.port,required_cols,value,,
 qf.port,required_limit_cols,value,,

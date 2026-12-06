@@ -1224,15 +1224,15 @@ def _soaked(tmp_path, monkeypatch, verdicts):
         "date +%s": _done("1800000000\n"),
         "stream_health.read": verdicts,
     }
-    code, remote, report = _run(tmp_path, rules, args=["--soak", "45"])
+    code, remote, report = _run(tmp_path, rules, args=["--soak", "120"])
     return code, remote, report, slept
 
 
 def test_a_healthy_soak_activates_and_records_its_verdict(tmp_path, monkeypatch):
     code, remote, report, slept = _soaked(tmp_path, monkeypatch, _verdicts(fxfeed1="ok"))
-    assert code == 0 and report["status"] == "deployed" and slept == [45]
+    assert code == 0 and report["status"] == "deployed" and slept == [120]
     jobs = {"fxfeed1": {"verdict": "ok", "detail": "fxfeed1 said so"}}
-    assert report["soak"] == {"seconds": 45, "passed": True, "jobs": jobs}
+    assert report["soak"] == {"seconds": 120, "passed": True, "jobs": jobs}
     stages = [stage for stage, _ in remote.scripts]
     assert stages.index("verify") < stages.index("soak") < stages.index("activate")
 
@@ -1257,9 +1257,13 @@ def test_without_soak_there_is_no_wait(tmp_path, monkeypatch):
     assert report["soak"] is None and not any(st == "soak" for st, _ in remote.scripts)
 
 
-def test_soak_must_be_positive():
-    with pytest.raises(DeployError, match="--soak must be positive"):
-        parse_args([*BASE, "--soak", "0"])
+@pytest.mark.parametrize("seconds", ["0", "30", "89"])
+def test_a_soak_shorter_than_a_beat_and_its_slack_is_refused(seconds):
+    """#3322: a job beats once a minute, so a 30s soak saw no beat from any
+    healthy job and rolled every push back."""
+    with pytest.raises(DeployError, match=r"--soak must be at least 90s: a streaming job beats"):
+        parse_args([*BASE, "--soak", seconds])
+    assert parse_args([*BASE, "--soak", "90"]).soak == 90
 
 
 # --- the lock's heartbeat (#867) --------------------------------------------------

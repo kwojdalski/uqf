@@ -1350,6 +1350,27 @@
     .qpipe.job.fx_positions.on_batch[`executions;update fill_id:(count i)#enlist "" from b];
     .qt.support.assertApprox[.qpipe.job.fx_positions.positions[`EURUSD`london`spot]`base_qty;3500000f;1e-9;"no fill_id, no identity: every row is netted"]};
 
+/ #3312: a venue numbers its fills per symbol, so a GBPUSD fill numbered like
+/ a EURUSD one is a fill of its own, not a redelivery: the identity is
+/ (venue; sym; fill_id). Before, the second symbol's fill was dropped.
+.qt.qetl.job.stream.same_id_two_syms:{[]
+    ([] time:.qt.qetl.job.stream.d each 0 1; source_time:.qt.qetl.job.stream.d each 0 1; sym:`EURUSD`GBPUSD; venue:2#`fx; side:1 1;
+        size:1000000 2000000f; price:1.1 1.3; fee:0 0f; fee_ccy:`USD`USD; fill_id:("123";"123"); book:2#`london; product:2#`spot; clock:`venue`venue)}
+
+.qt.qetl.job.stream.test_positions_keep_a_same_id_fill_of_another_sym:{[t]
+    .qt.qetl.job.stream.reset[];
+    .qpipe.job.fx_positions.on_batch[`executions;.qt.qetl.job.stream.same_id_two_syms[]];
+    .qt.support.assertApprox[.qpipe.job.fx_positions.positions[`GBPUSD`london`spot]`base_qty;2000000f;1e-9;"the GBPUSD fill is netted"];
+    .qt.support.assertApprox[.qpipe.job.fx_positions.positions[`EURUSD`london`spot]`base_qty;1000000f;1e-9;"beside the EURUSD one"]};
+
+.qt.qetl.job.stream.test_posbook_keeps_a_same_id_fill_of_another_sym:{[t]
+    .qt.qetl.job.stream.reset[];
+    .qpipe.job.posbook.on_batch[`executions;.qt.qetl.job.stream.same_id_two_syms[]];
+    .qunit.assertEquals[exec sym!qty from 0!.qpipe.job.posbook.book;`EURUSD`GBPUSD!1000000 2000000f;"both symbols' fills are applied"];
+    .qt.qetl.job.stream.reset[];
+    .qpipe.job.posbook.on_batch[`executions;] each enlist each .qt.qetl.job.stream.same_id_two_syms[];
+    .qunit.assertEquals[exec sym!qty from 0!.qpipe.job.posbook.book;`EURUSD`GBPUSD!1000000 2000000f;"in separate batches too"]};
+
 / #2533: apply_desk_fills now refuses a negative size, so net_fills drops
 / it as it drops a null rather than losing the whole batch.
 .qt.qetl.job.stream.test_positions_drop_a_negative_size_fill:{[t]

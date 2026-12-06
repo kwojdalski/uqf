@@ -33,6 +33,7 @@ from uqs.deploy.prune import RELEASE_ID
 from uqs.deploy.remote import Transport, q
 from uqs.deploy.selection import Selection
 from uqs.deploy.stages import Deployment
+from uqs.deploy.verify import UNREACHED
 
 #: Bumped when a key of status()'s result is renamed or removed.
 FORMAT = 1
@@ -58,15 +59,33 @@ fi
 #: Run from a release with its deploy.env: every streaming job's latest
 #: stream_health record, by the release's own reader. A release from before
 #: #832 has no reader, and says so rather than failing the whole status.
+#: A record is kept only while the pid that wrote it runs - stream_health.py's
+#: own rule, so a file left by an earlier run, or by a job this release no
+#: longer has, never names a job as failing (#3322). `kill -0` sends nothing.
 _STREAM_HEALTH = (
-    "import json\n"
+    "import json, os\n"
+    "def running(record):\n"
+    "    try:\n"
+    "        pid = int(record.get('pid'))\n"
+    "    except (TypeError, ValueError):\n"
+    "        return False\n"
+    "    if pid <= 0:\n"
+    "        return False\n"
+    "    try:\n"
+    "        os.kill(pid, 0)\n"
+    "    except PermissionError:\n"
+    "        return True\n"
+    "    except OSError:\n"
+    "        return False\n"
+    "    return True\n"
     "try:\n"
     "    from uqs.paths import default_paths\n"
     "    from uqs.stack import stream_health\n"
     "except ImportError:\n"
     "    print(json.dumps(None))\n"
     "else:\n"
-    "    print(json.dumps(stream_health.read(default_paths())))\n"
+    "    records = stream_health.read(default_paths())\n"
+    "    print(json.dumps({p: r for p, r in records.items() if running(r)}))\n"
 )
 
 
@@ -155,9 +174,20 @@ def _last(dep: Deployment, newest: str) -> dict:
     return {"release": newest, "report": True, **{k: report.get(k) for k in keys}}
 
 
-def _health(dep: Deployment, current: str, report: dict | None) -> dict:
+def _unverifiable(reason: str) -> dict:
+    """Health that could not be checked although there is a `current` to check:
+    not ok, so `deploy status` exits 1 and names why (#3322)."""
+    return {"checked": False, "ok": False, "reason": reason}
+
+
+def _health(dep: Deployment, current: str, report: dict | None, kept: bool = True) -> dict:
+    if not kept:
+        return _unverifiable(f"current names release {current}, which is not on the server")
     if not report or not report.get("profile"):
-        return {"checked": False, "reason": f"release {current} has no report naming its profile"}
+        return _unverifiable(
+            f"release {current} has no readable report naming its profile, "
+            "so its processes cannot be verified"
+        )
     release = f"{dep.releases}/{current}"
     sel = Selection(processes=list(report.get("extra_processes", [])))
     try:
@@ -228,7 +258,7 @@ def status(cfg: Config, remote: Transport, *, health: bool = True) -> dict:
         "health": (
             {"checked": False, "reason": "--no-health"}
             if not health
-            else _health(dep, current, report)
+            else _health(dep, current, report, kept=current in kept)
             if current
             else {"checked": False, "reason": "no current release"}
         ),
@@ -267,22 +297,29 @@ def render(s: dict) -> str:
                     lines.append(f"            error: {last['error']}")
                 lines.append(f"            rollback: {last.get('rollback')}")
     h = s["health"]
-    if not h["checked"]:
+    if not h["checked"] and h.get("ok") is False:
+        lines.append(f"  health    UNVERIFIABLE: {h['reason']}")
+    elif not h["checked"]:
         lines.append(f"  health    not checked: {h['reason']}")
     else:
         verdict = "ok" if h["passed"] else f"FAILING: {h['reason'] or 'verification failed'}"
         lines.append(f"  health    {verdict}")
-        # one that answered and failed a check is named with why, never "not answering"
+        # one that answered and failed a check is named with why, never "not answering";
+        # nor is one the deadline ran out before it was asked (#3322)
         down = [p for p in h["processes"] if not p.get("ok")]
-        silent = [
-            p for p in down if str(p.get("error", "")).startswith(("no answer", "not reached"))
-        ]
+        unreached = [p for p in down if p.get("error") == UNREACHED]
+        silent = [p for p in down if str(p.get("error", "")).startswith("no answer")]
         if silent:
             lines.append(
                 f"            not answering: {', '.join(str(p.get('process')) for p in silent)}"
             )
+        if unreached:
+            lines.append(
+                "            not checked (deadline spent): "
+                + ", ".join(str(p.get("process")) for p in unreached)
+            )
         lines += [f"            failing: {p.get('process')}: {p.get('error') or 'a check failed'}"
-                  for p in down if p not in silent]  # fmt: skip
+                  for p in down if p not in silent and p not in unreached]  # fmt: skip
         if h["failing_jobs"]:
             lines.append(f"            batches failing: {', '.join(h['failing_jobs'])}")
         elif h["failing_jobs"] is None:
