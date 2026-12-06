@@ -177,9 +177,8 @@
     if[not $[-11h=type name; not null name; 0b]; '"reference: a variant's name must be a non-null symbol"];
     if[not (99h=type def) and (asc (key def) except `params`match)~asc .qetl.reference.keys; '"reference: ",string[name]," must define exactly ",(", " sv string .qetl.reference.keys),", and optionally params and match"];
     if[not $[-11h=type def`venues; def[`venues]=`all; (11h=type def`venues) and 0<count def`venues]; '"reference: ",string[name],"'s venues must be `all or a list of sources"];
-    if[(11h=type def`venues) and any null def`venues; '"reference: ",string[name],"'s venues must not hold a null symbol"];
     / sorted and distinct, as a policy's sources are: a venue list is a set, so its order must not change the content id (#3261)
-    if[11h=type def`venues; def[`venues]:`#asc distinct def`venues];
+    if[11h=type def`venues; if[any null def`venues; '"reference: ",string[name],"'s venues must not hold a null symbol"]; def[`venues]:`#asc distinct def`venues];
     if[not $[-16h=type def`stale; def[`stale]>=0D; def[`stale]~`spec]; '"reference: ",string[name],"'s stale must be `spec or a timespan"];
     if[not $[-16h=type def`offset; def[`offset]>=0D; 0b]; '"reference: ",string[name],"'s offset must be a timespan of zero or more"];
     if[not (def`transform) in key .qetl.reference.transforms; '"reference: ",string[name],"'s transform ",string[def`transform]," is not registered"];

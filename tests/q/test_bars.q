@@ -357,7 +357,7 @@
     nm:.qt.qetl.job.stream.bars.job`bt_hold;
     `.qt.qetl.job.stream.bars.flagged set 1b;
     .qt.qetl.job.stream.bars.feed[nm;.qt.qetl.job.stream.bars.fill[.qt.qetl.job.stream.bars.t0+0D00:00:30;`EURUSD;1f;1.1]];
-    n:.qt.support.captured_log[0b] {[nm;x] .qt.qetl.job.stream.bars.ns[nm;`close_ready][.qt.qetl.job.stream.bars.t0+0D00:01:10]}[nm];
+    .qt.support.captured_log[0b] {[nm;x] .qt.qetl.job.stream.bars.ns[nm;`close_ready][.qt.qetl.job.stream.bars.t0+0D00:01:10]}[nm];
     .qunit.assertEquals[(count .qt.qetl.job.stream.bars.sent;count .qt.qetl.job.stream.bars.ns[nm;`pending];count .qt.qetl.job.stream.bars.ns[nm;`closed]);0 1 0;
         "held: nothing sent, the row kept, the window not closed"];
     `.qt.qetl.job.stream.bars.flagged set 0b;

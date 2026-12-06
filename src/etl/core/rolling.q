@@ -321,7 +321,7 @@
 / the day the clocks change gets its own offset (#3261). A seam: a test replaces it to
 / be a zone of its own.
 / @private
-.qetl.job.stream.rolling.zone_offset:{[ts] 0D00:01*"j"$((ltime ts)-ts)%0D00:01}  / noqa: QP003 the local offset is the point
+.qetl.job.stream.rolling.zone_offset:{[ts] 0D00:01*"j"$((ltime ts)-ts)%0D00:01}
 
 / Private: the start of the plant's day for an instant - local midnight, in UTC. The offset is the one in force AT
 / that midnight, not at `ts`: on the day the clocks change they differ by an hour, and the midnight read at the later
@@ -454,7 +454,8 @@
 .qetl.job.stream.rolling.owed:{[period;last_pub;as_of]
     if[null last_pub; :enlist as_of];
     first_pt:.qetl.job.stream.rolling.next_owed[period;last_pub];
-    first_pt+period*til 1+"j"$(as_of-first_pt) div period}
+    n:1+"j"$(as_of-first_pt) div period;
+    first_pt+(period*til n)}
 
 / Private: the first grid point after `last_pub` - null when nothing is published.
 / @private
