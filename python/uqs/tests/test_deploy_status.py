@@ -333,3 +333,63 @@ def test_a_shared_config_file_prepare_linked_is_not_an_edit(tmp_path):
     shipped.unlink()
     shipped.write_text("source,transport\nhand_edit,odbc\n")
     assert status._modified(dep, NEW, files) == [name]
+
+
+def test_a_current_that_names_a_missing_release_is_unverifiable_and_exits_1(monkeypatch):
+    """#3322: `current` dangling (its release removed by hand) used to read
+    `ok` and exit 0, blaming a missing report for a missing release."""
+    from uqs.cli.deploy import deploy_server
+
+    facts = _facts(FAILED, [OLD, NEW])
+    s = status.status(_cfg(), _server(facts=facts))
+    assert s["health"] == {
+        "checked": False,
+        "ok": False,
+        "reason": f"current names release {FAILED}, which is not on the server",
+    }
+    assert f"health    UNVERIFIABLE: current names release {FAILED}" in status.render(s)
+    monkeypatch.setattr(deploy_server, "Remote", lambda *a, **kw: _server(facts=facts))
+    args = ["deploy", "status", "--ssh", "uqf-server", "--dest", "/opt/uqf", "--json"]
+    result = CliRunner().invoke(cli.app, args)
+    assert result.exit_code == 1, result.output
+    assert json.loads(result.output)["ok"] is False
+
+
+def test_a_current_with_no_readable_report_is_unverifiable_and_exits_1(monkeypatch):
+    """#3322: an adopted release, or one whose report is gone or corrupt,
+    cannot be verified, which is not the same as healthy."""
+    from uqs.cli.deploy import deploy_server
+
+    def server():
+        remote = _server()
+        remote.rules[f"releases/{NEW}/deploy-report.json"] = _done("{not json")
+        return remote
+
+    s = status.status(_cfg(), server())
+    assert s["health"]["ok"] is False and not s["health"]["checked"]
+    assert "no readable report naming its profile" in s["health"]["reason"]
+    monkeypatch.setattr(deploy_server, "Remote", lambda *a, **kw: server())
+    args = ["deploy", "status", "--ssh", "uqf-server", "--dest", "/opt/uqf"]
+    result = CliRunner().invoke(cli.app, args)
+    assert result.exit_code == 1 and "UNVERIFIABLE" in result.output
+
+
+def test_a_stream_health_record_whose_pid_is_not_running_is_not_failing(tmp_path):
+    """#3322: the real reader script, run here: a record from a pid no process
+    has (an earlier run, or a job this release dropped) is not "failing"; one
+    from a running pid is."""
+    import os
+    import sys
+
+    stale = {"process": "oldjob1", "pid": 2**22 + 12345, "failing": True, "failed": 7}
+    live = {"process": "newjob1", "pid": os.getpid(), "failing": True, "failed": 1}
+    for record in (stale, live):
+        (tmp_path / f"stream_health_{record['process']}.txt").write_text(json.dumps(record))
+    out = subprocess.run(
+        [sys.executable, "-c", status._STREAM_HEALTH],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={**os.environ, "UQF_STATUS_DIR": str(tmp_path)},
+    ).stdout
+    assert set(json.loads(out.strip().splitlines()[-1])) == {"newjob1"}

@@ -88,7 +88,8 @@ def status_cmd(
     except config.DeployError as exc:
         deploy_out.failed("uqs deploy status", exc.stage, exc)
     h = result["health"]
-    failing = h["checked"] and not h["passed"]
+    # not checked is a failure too when there was a current to check (#3322)
+    failing = (h["checked"] and not h["passed"]) or h.get("ok") is False
     if as_json:
         emit({"ok": not failing, **result})
     else:

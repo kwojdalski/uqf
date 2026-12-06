@@ -175,6 +175,10 @@ def _is_null(value: object) -> bool:
         return False
 
 
+#: The error of a process the deadline ran out before it was asked.
+UNREACHED = "not reached before the deadline"
+
+
 def verify(
     expected: dict[str, int],
     pipelines: set[str],
@@ -193,6 +197,7 @@ def verify(
         for name, port in expected.items()
     }
     pending = set(checks)
+    asked: set[str] = set()
     end = clock() + deadline_s
     while pending:
         for name in sorted(pending):
@@ -200,8 +205,9 @@ def verify(
             # its query timeout, and a pass begun near the deadline would
             # overrun it past the server's limit on the step (#3252)
             if clock() >= end:
-                checks[name].error = checks[name].error or "not reached before the deadline"
+                checks[name].error = checks[name].error or UNREACHED
                 continue
+            asked.add(name)
             try:
                 check_process(checks[name], query, live)
             except Exception as exc:  # noqa: BLE001 - not answering yet; retried until the deadline
@@ -218,9 +224,18 @@ def verify(
             break
         sleep(poll_s)
     results = [checks[name] for name in expected]
-    unanswered = sorted(pending)
-    if unanswered:
-        return False, results, f"no answer within {deadline_s:g}s from {', '.join(unanswered)}"
+    # a process never asked did not fail to answer: it is named apart, with the
+    # ones that spent the deadline, never as "no answer" (#3322)
+    unanswered = sorted(pending & asked)
+    unreached = sorted(pending - asked)
+    if unanswered or unreached:
+        why = []
+        if unanswered:
+            why.append(f"no answer within {deadline_s:g}s from {', '.join(unanswered)}")
+        if unreached:
+            spent = f" (spent on {', '.join(unanswered)})" if unanswered else ""
+            why.append(f"not checked, the deadline ran out first{spent}: {', '.join(unreached)}")
+        return False, results, "; ".join(why)
     bad = [c for c in results if not c.ok]
     if bad:
         detail = "; ".join(f"{c.process}: {c.error}" for c in bad)

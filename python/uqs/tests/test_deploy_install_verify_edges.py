@@ -544,3 +544,36 @@ def test_rollback_reads_what_a_start_ran_as_a_push_does():
         {"profile": "essential", "processes": [], "extra_processes": []},
     ):
         assert rollback._started(data) == deploy_report.started(data)
+
+
+def test_a_process_the_deadline_never_reached_is_not_called_silent():
+    """#3322: two hung processes spend a 10s deadline; the two after them were
+    never asked, and are named as not checked, not as "no answer"."""
+    from uqs.deploy import status, verify
+
+    now = [0.0]
+    asked = []
+
+    def query(expr: str, port: int) -> object:
+        name = {1: "a_hung", 2: "b_hung", 3: "c_ok", 4: "d_ok"}[port]
+        asked.append(name)
+        now[0] += 5.0
+        raise TimeoutError("timed out")
+
+    procs = {"a_hung": 1, "b_hung": 2, "c_ok": 3, "d_ok": 4}
+    ok, results, why = verify.verify(procs, set(), query, 10, clock=lambda: now[0],
+                                     sleep=lambda s: now.__setitem__(0, now[0] + s))  # fmt: skip
+    assert not ok and sorted(set(asked)) == ["a_hung", "b_hung"]
+    assert why == (
+        "no answer within 10s from a_hung, b_hung; "
+        "not checked, the deadline ran out first (spent on a_hung, b_hung): c_ok, d_ok"
+    )
+    assert [r.error for r in results][2:] == [verify.UNREACHED] * 2
+    health = {"checked": True, "passed": False, "reason": why, "failing_jobs": [],
+              "processes": [{"process": r.process, "ok": r.ok, "error": r.error}
+                            for r in results]}  # fmt: skip
+    text = status.render({"ssh": "h", "dest": "/d", "lock": {"held": False}, "current": None,
+                          "previous": None, "releases": {"kept": 0, "others": 0},
+                          "last_deployment": None, "health": health})  # fmt: skip
+    assert "not answering: a_hung, b_hung" in text
+    assert "not checked (deadline spent): c_ok, d_ok" in text
