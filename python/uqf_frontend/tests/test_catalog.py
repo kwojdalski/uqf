@@ -214,6 +214,52 @@ def test_a_partial_answer_is_asked_again_not_cached_forever():
     assert len(gw.routed) == asked, "a complete answer is cached"
 
 
+def test_a_table_only_the_hdb_holds_is_browsable():
+    """A table only a bounded worker writes lives in the HDB alone: meta was
+    asked of the rdb only, so it was unbrowsable on every tier (FRONT3-6).
+    The HDB is asked for what the rdb lacks, and its columns are used."""
+    from uqf_frontend.errors import QueryRejected
+    from uqf_frontend.gateway import FAKE_CATALOG, FAKE_SCHEMA
+
+    described = FAKE_CATALOG + [{"table": "imported_trades", "description": "imported trades"}]
+    hdb = [
+        {"table": "imported_trades", "column": "date", "kind": "d"},
+        {"table": "imported_trades", "column": "sym", "kind": "s"},
+        {"table": "trades", "column": "date", "kind": "d"},
+        *[r for r in FAKE_SCHEMA if r["table"] == "trades"],
+    ]
+    gw = FakeGateway({queries.CATALOG: described, queries.SCHEMA: FAKE_SCHEMA})
+    gw.by_tier[(queries.SCHEMA, "hdb")] = hdb
+    cat = Catalog(gw)
+    assert cat.table("imported_trades").columns == {"date": QType.DATE, "sym": QType.SYMBOL}
+    assert "date" not in cat.table("trades").columns, "the rdb's columns win where both hold it"
+    assert [t for _, _, t in gw.routed] == [["rdb"], ["hdb"]]
+
+    # An HDB that refuses leaves its tables absent, and the rdb's tables up.
+    gw = FakeGateway({queries.CATALOG: described, queries.SCHEMA: FAKE_SCHEMA})
+    gw.by_tier[(queries.SCHEMA, "hdb")] = QueryRejected("no hdb")
+    tables = Catalog(gw).tables()
+    assert "trades" in tables and "imported_trades" not in tables
+
+
+def test_a_table_no_tier_holds_is_asked_after_a_growing_wait():
+    """A described table nothing has published into yet kept the answer
+    partial, and the whole catalog was rebuilt every 30 s for as long as the
+    API ran (FRONT3-6). Each partial answer in a row doubles the wait."""
+    from uqf_frontend.gateway import FAKE_CATALOG
+
+    now = [0.0]
+    described = FAKE_CATALOG + [{"table": "imported_trades", "description": "imported trades"}]
+    gw = FakeGateway({queries.CATALOG: described})
+    cat = Catalog(gw, clock=lambda: now[0])
+    for minute in range(60):
+        now[0] = minute * 60.0
+        cat.tables()
+    builds = sum(1 for p, _ in gw.calls if p == queries.CATALOG)
+    assert builds <= 8, f"{builds} catalog builds in an hour, where 30 s retries made 60"
+    assert cat.retry_seconds() == Catalog.PARTIAL_RETRY_MAX_SECONDS
+
+
 def test_the_catalog_asks_the_gateway_for_prose_and_a_tier_for_meta():
     """Each question goes to the process that can answer it: `.qcat` is
     loaded on the gateway, and only a data tier has the tables."""

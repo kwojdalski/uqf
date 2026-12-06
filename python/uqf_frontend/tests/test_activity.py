@@ -468,6 +468,31 @@ def test_a_naive_browser_timestamp_is_refused(tmp_path):
     assert r.status_code == 422
 
 
+def test_a_future_dated_browser_event_cannot_outrank_the_audit(tmp_path):
+    """The log is read newest first by `time`, and an unauthenticated batch
+    dated a year ahead sat above every audit row while it was retained
+    (FRONTPY-8). A browser's stamp is held to MAX_CLOCK_SKEW past the
+    server's clock; one inside it is kept as sent."""
+    now = dt.datetime.now(dt.UTC)
+    c = _client(_settings(tmp_path))
+    far, near = now + dt.timedelta(days=365), now + dt.timedelta(minutes=1)
+    r = c.post(
+        "/activity/events",
+        json={
+            "events": [
+                _event(action="nav.far", time=far.isoformat()),
+                _event(action="nav.near", time=near.isoformat()),
+            ]
+        },
+    )
+    assert r.status_code < 300, r.text
+    rows = {r["action"]: r for r in _history(c)}
+    held = dt.datetime.fromisoformat(rows["nav.far"]["time"][:26]).replace(tzinfo=dt.UTC)
+    assert held <= dt.datetime.now(dt.UTC) + activity.MAX_CLOCK_SKEW
+    kept = dt.datetime.fromisoformat(rows["nav.near"]["time"][:26])
+    assert abs(kept.replace(tzinfo=dt.UTC) - near) < dt.timedelta(milliseconds=1)
+
+
 #: Aware instants Python holds but cannot convert to UTC: astimezone raises
 #: OverflowError, which was a 500 (#2021).
 EDGE_INSTANTS = ["0001-01-01T00:00:00+01:00", "9999-12-31T23:59:59-01:00"]

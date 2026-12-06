@@ -298,3 +298,17 @@ def test_a_window_in_a_model_is_range_from_range_to():
         if {name, f.alias} & others
     ]
     assert found == []
+
+
+@pytest.mark.parametrize("raw", ["2026-09-15T09:30:00+05:30:00.5", "2026-09-15T09:30:00+05:30:15"])
+def test_an_offset_with_seconds_is_refused_not_read_a_second_out(raw):
+    """The fraction of an offset's seconds was taken for the instant's own,
+    moving it by up to a second, and q reads such an offset as null
+    (FRONTPY-10): an offset is whole minutes, or refused."""
+    with pytest.raises(instants.InstantRefused, match="offset with seconds"):
+        instants.nanoseconds(raw)
+
+
+def test_a_fraction_of_the_time_of_day_is_still_read():
+    assert instants.canonical("2026-09-15T09:30:00.123+02:00") == "2026-09-15T07:30:00.123000000Z"
+    assert instants.canonical("20260915T093000.5Z") == "2026-09-15T09:30:00.500000000Z"

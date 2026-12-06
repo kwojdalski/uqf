@@ -108,6 +108,13 @@ class WorkerStatus:
         return self.state in TERMINAL_STATES
 
     @property
+    def dry_run(self) -> bool:
+        """A rehearsal (#3194): it read its source and wrote nothing, so its
+        `completed` is not coverage and is never counted or charted as one
+        (FRONTPY-9)."""
+        return self.mode == "dry_run"
+
+    @property
     def ok(self) -> bool:
         """True unless the worker failed. `idle` counts as ok: it means the
         worker ran and correctly found nothing to do.
@@ -268,13 +275,26 @@ def summarise(statuses: list[WorkerStatus]) -> dict[str, int]:
     `failed` is separate from `not terminal` on purpose: a worker still
     running is not a problem, and counting it as one would make the headline
     number meaningless during a normal backfill.
+
+    Every worker is in exactly one of running, abandoned, completed, idle,
+    dry_run, failed and stopped, so they sum to `workers`; `with_warnings`
+    counts across them. A `stopped` run was counted nowhere (FRONT3-1), and
+    a dry run that finished was counted `completed` or `idle` beside real
+    work (FRONTPY-9): it is `dry_run` now. A dry run that failed or was
+    stopped is still `failed` or `stopped` - that outcome is as real.
     """
+
+    def finished(s: WorkerStatus, state: str) -> bool:
+        return s.state == state and not s.dry_run
+
     return {
         "workers": len(statuses),
         "running": sum(1 for s in statuses if not s.terminal and not s.abandoned),
         "abandoned": sum(1 for s in statuses if s.abandoned),
-        "completed": sum(1 for s in statuses if s.state == "completed"),
-        "idle": sum(1 for s in statuses if s.state == "idle"),
+        "completed": sum(1 for s in statuses if finished(s, "completed")),
+        "idle": sum(1 for s in statuses if finished(s, "idle")),
+        "dry_run": sum(1 for s in statuses if s.dry_run and s.state in ("completed", "idle")),
         "failed": sum(1 for s in statuses if s.state == "failed"),
+        "stopped": sum(1 for s in statuses if s.state == "stopped"),
         "with_warnings": sum(1 for s in statuses if s.warnings),
     }

@@ -164,7 +164,10 @@ def install(app: FastAPI, *, settings: Settings) -> None:
     def get_coverage(
         request: Request,
         scope: ScopeOf,
-        dataset: str,
+        # Non-empty, as /query's require_coverage holds them (FRONTPY-19):
+        # an empty dataset or release was read, and answered as "nothing
+        # covered" rather than refused.
+        dataset: Annotated[str, Query(min_length=1)],
         slice_: Annotated[
             str,
             Query(
@@ -172,7 +175,7 @@ def install(app: FastAPI, *, settings: Settings) -> None:
                 description='the coverage slice to read; "" for a dataset with no slice dimension',
             ),
         ],
-        source_version: str,
+        source_version: Annotated[str, Query(min_length=1)],
         range_from: AwareInstant | None = None,
         range_to: AwareInstant | None = None,
     ) -> CoverageResponse:
@@ -224,6 +227,18 @@ def install(app: FastAPI, *, settings: Settings) -> None:
         policy_cut = read.cap <= capped and len(rows) >= read.cap
         truncated = len(rows) > capped or policy_cut
         server_cap = min(settings.max_rows, read.cap)
+        # A policy maxrows BELOW the limit and max_rows cut it, not either of
+        # those: named `policy`, as the charts name it (FRONTPY-18), where it
+        # was reported as max_rows. At or above them, theirs is the cut.
+        cut_by = (
+            None
+            if not truncated
+            else "policy"
+            if policy_cut and read.cap < capped
+            else "limit"
+            if req.limit <= server_cap
+            else "max_rows"
+        )
         return QueryResponse(
             poll_seconds=ops.POLL_SECONDS["query"],
             table=tbl.name,
@@ -231,5 +246,5 @@ def install(app: FastAPI, *, settings: Settings) -> None:
             rows=rows[:capped],
             row_count=min(len(rows), capped),
             truncated=truncated,
-            cut_by=None if not truncated else "limit" if req.limit <= server_cap else "max_rows",
+            cut_by=cut_by,
         )
