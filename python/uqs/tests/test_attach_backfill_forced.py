@@ -213,9 +213,11 @@ def test_a_forced_launch_is_recorded_before_the_runner_starts(world, monkeypatch
     assert entry["reason"] == "approved by the desk"
     assert entry["run"] == run_.run_id and entry["log"] == str(run_.log)
     assert entry["writer"] == "uat-box:6055"
+    # the run's --on-conflict is part of the command: rerun without it, the run differs (#3249)
     assert entry["command"].endswith("--writer uat-box:6055 --mode run --from "
                                      f"{FROM.isoformat()} --to {TO.isoformat()} "
-                                     "--source-version v1 --override any-writer")  # fmt: skip
+                                     "--source-version v1 --on-conflict append "
+                                     "--override any-writer")  # fmt: skip
     assert entry["bounds"] == {
         "last_writable_date": "2026-09-13", "writes_stop_at": None, "eod_fence_bypassed": True,
     }  # fmt: skip

@@ -4,9 +4,13 @@ A TorQ stack names a row's partition `.eodtime.getday` of its UTC instant: shift
 zone's adjustment, less `rolltimeoffset`. A stack that rolls at 17:00 therefore files 17:30 under
 the NEXT day, and stamps `time` in its data zone. A backfill that partitions by the UTC date
 writes into a partition the stack has already finished (or is filling now). Nothing here
-reimplements `getday`: the runner loads TorQ's own `eodtime.q` over the adjustments reported
-here (`.qetl.io.use_calendar`); this only reads them, and works out where a day starts for the
-fence.
+reimplements `getday` for the write: the runner loads TorQ's own `eodtime.q` over the roll zone
+reported here (`.qetl.io.use_calendar`); this reads the calendar, names the partitions a span
+reaches for the plan (`days_of`), and works out where a day starts for the fence.
+
+The roll zone is named (#3249): an adjustment is the one in force NOW, and a zone with daylight
+saving has another one half the year. A writer that names no zone (an older `writer_state`) is
+read by its one adjustment, as before.
 """
 
 from __future__ import annotations
@@ -14,48 +18,113 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from uqs.attach import writer_clock
 
 _NS = 1_000
+#: zone names that are UTC by another spelling: a stack rolling at midnight there needs no calendar
+UTC_ZONES = frozenset({"", "GMT", "UTC", "Etc/UTC", "Etc/GMT"})
+
+
+def _signed(ns: int) -> str:
+    """A signed duration: `-4:00:00`, not timedelta's `-1 day, 20:00:00` (#3249)."""
+    span = timedelta(microseconds=abs(ns) // _NS)
+    return f"-{span}" if ns < 0 else str(span)
 
 
 @dataclass(frozen=True)
 class Calendar:
-    """rolltimeoffset, the roll zone's adjustment and the data zone's, in nanoseconds."""
+    """rolltimeoffset, the roll zone's adjustment and the data zone's, in nanoseconds, and the
+    roll and data zones' names ('' when the writer named none)."""
 
     roll_offset_ns: int = 0
     roll_adj_ns: int = 0
     data_adj_ns: int = 0
+    roll_zone: str = ""
+    data_zone: str = ""
+
+    @property
+    def zone(self) -> ZoneInfo | None:
+        """The roll zone, when it is named and not UTC: its adjustment changes with the date."""
+        return None if self.roll_zone in UTC_ZONES else ZoneInfo(self.roll_zone)
+
+    @property
+    def data_is_utc(self) -> bool:
+        """Does the stack stamp `time` in UTC on every date, not only today?"""
+        return not self.data_adj_ns and self.data_zone in UTC_ZONES
 
     @property
     def is_utc(self) -> bool:
-        return not (self.roll_offset_ns or self.roll_adj_ns or self.data_adj_ns)
+        return (
+            not (self.roll_offset_ns or self.roll_adj_ns) and self.zone is None and self.data_is_utc
+        )
 
     @property
     def runner_text(self) -> str:
         """The `-calendar` flag for the q runner ('' when UTC midnight, which needs none)."""
-        return "" if self.is_utc else f"off={self.roll_offset_ns},adj={self.roll_adj_ns}"
+        if self.is_utc:
+            return ""
+        zone = f",zone={self.roll_zone}" if self.zone is not None else ""
+        return f"off={self.roll_offset_ns},adj={self.roll_adj_ns}{zone}"
 
     @property
     def describe(self) -> str:
+        roll = f"roll zone {self.roll_zone} " if self.roll_zone else "roll zone "
+        data = f"data zone {self.data_zone} " if self.data_zone else "data zone "
         return (
-            f"rolltimeoffset {timedelta(microseconds=self.roll_offset_ns // _NS)}, roll zone "
-            f"{timedelta(microseconds=self.roll_adj_ns // _NS)} from UTC, data zone "
-            f"{timedelta(microseconds=self.data_adj_ns // _NS)} from UTC"
+            f"rolltimeoffset {_signed(self.roll_offset_ns)}, {roll}"
+            f"{_signed(self.roll_adj_ns)} from UTC, {data}"
+            f"{_signed(self.data_adj_ns)} from UTC"
         )
+
+    def adjustment_at(self, when: datetime) -> timedelta:
+        """The roll zone's offset from UTC at `when`: what the live stack used for a row then."""
+        zone = self.zone
+        if zone is None:
+            return timedelta(microseconds=self.roll_adj_ns // _NS)
+        return when.astimezone(zone).utcoffset() or timedelta(0)
+
+    def day_of(self, when: datetime) -> date:
+        """The native partition of a UTC instant: TorQ's getday, at that instant's adjustment."""
+        utc = when.astimezone(UTC).replace(tzinfo=None)
+        return (
+            utc + self.adjustment_at(when) - timedelta(microseconds=self.roll_offset_ns // _NS)
+        ).date()
+
+    def days_of(self, begin: datetime, end: datetime) -> list[date]:
+        """The native partitions the half-open span [begin, end) reaches, in order."""
+        if end <= begin:
+            return []
+        first, last = self.day_of(begin), self.day_of(end - timedelta(microseconds=1))
+        return [first + timedelta(days=i) for i in range((last - first).days + 1)]
+
+    def days_before(self, roll: datetime, days: int) -> datetime:
+        """The roll `days` native days before `roll`: the same wall time in the roll zone, so a
+        day that changed the clocks is 23 or 25 hours long, as it is for the stack."""
+        zone = self.zone
+        if zone is None:
+            return roll - timedelta(days=days)
+        return (roll.astimezone(zone) - timedelta(days=days)).astimezone(UTC)
 
 
 def of(state: dict[str, Any]) -> Calendar | None:
-    """The calendar a writer reported; UTC when it reported none; None when it is unreadable."""
+    """The calendar a writer reported; UTC when it reported none; None when it is unreadable
+    (an adjustment that is not an integer, or a zone this machine's tz database lacks)."""
     keys = ("rolltimeoffset", "rolltz_adj", "datatz_adj")
-    if not any(k in state for k in keys):
+    zones = ("rolltimezone", "datatimezone")
+    if not any(k in state for k in (*keys, *zones)):
         return Calendar()
     try:
         a, b, c = (int(state.get(k) or 0) for k in keys)
-    except TypeError, ValueError:
+        roll, data = (str(state.get(k) or "") for k in zones)
+        cal = Calendar(a, b, c, roll, data)
+        _ = cal.zone
+        if data not in UTC_ZONES:
+            ZoneInfo(data)
+    except TypeError, ValueError, ZoneInfoNotFoundError:
         return None
-    return Calendar(a, b, c)
+    return cal
 
 
 def native_day(state: dict[str, Any]) -> date | None:
@@ -63,17 +132,23 @@ def native_day(state: dict[str, Any]) -> date | None:
     return writer_clock.day(str(state.get("native_day") or ""))
 
 
+def previous_roll(state: dict[str, Any], roll: datetime) -> datetime:
+    """The roll before `roll`: one native day earlier in the roll zone - 23 or 25 hours on a
+    day the clocks change, not always 24 (#3249)."""
+    return (of(state) or Calendar()).days_before(roll, 1)
+
+
 def day_start(state: dict[str, Any], day: date, roll: datetime) -> datetime | None:
     """The UTC instant at which native day `day` begins, from the next roll and today's native day.
 
-    The roll closes today's native day, so today began one day before it; earlier days begin
-    one day apart (a DST change inside the span is not modelled: the fence only needs a
-    bound the active day cannot start before). None when the writer did not say its native
-    day, in which case the caller compares calendar dates as before."""
+    The roll closes today's native day, so today began one native day before it, and earlier
+    days one native day apart each (`Calendar.days_before`: a clock change in the roll zone
+    is kept). None when the writer did not say its native day, in which case the caller
+    compares calendar dates as before."""
     today = native_day(state)
     if today is None:
         return None
-    return roll - timedelta(days=1 + (today - day).days)
+    return (of(state) or Calendar()).days_before(roll, 1 + (today - day).days)
 
 
 def active_start(state: dict[str, Any], active: date, roll: datetime | None) -> datetime | None:
@@ -125,6 +200,14 @@ def touched_days(
             if any(min(b, _day_bounds(d)[1]) > start for a, b in spans if _meets(d, a, b))
         ]
     return [d for d in dates if _day_bounds(d)[1] > start]
+
+
+def of_runner_text(text: str) -> Calendar:
+    """The calendar a `runner_text` names ('' is UTC midnight): what a plan carries forward."""
+    if not text:
+        return Calendar()
+    fields = dict(part.split("=", 1) for part in text.split(","))
+    return Calendar(int(fields["off"]), int(fields["adj"]), roll_zone=fields.get("zone", ""))
 
 
 def runner_text_of(state: dict[str, Any]) -> str:
