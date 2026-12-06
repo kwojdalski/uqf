@@ -58,6 +58,9 @@ class Observation:
     consumers: list[Proc] = field(default_factory=list)
     #: running rdb/wdb processes the attachment does NOT manage
     unmanaged: list[Proc] = field(default_factory=list)
+    #: rdb/wdb processes discovery lists, the attachment does not manage, that are down:
+    #: a down wdb cannot say it is not writing the HDB (ATTACH2-1)
+    unmanaged_down: list[Proc] = field(default_factory=list)
     chained: list[Proc] = field(default_factory=list)
     #: proctypes and names of everything else discovery lists (hdb, sort, gateway ...)
     others: list[dict[str, str]] = field(default_factory=list)
@@ -226,8 +229,8 @@ def observe(att: Attachment, ipc: Ipc) -> tuple[Observation, list[Finding]]:
             proc = ask(ipc, host_of(svc["hpup"], stack), svc["procname"], kind, port, names)
             if not want or svc["procname"] in want:
                 obs.consumers.append(proc)
-            elif proc.up:
-                obs.unmanaged.append(proc)
+            else:
+                (obs.unmanaged if proc.up else obs.unmanaged_down).append(proc)
     for name in want - {p.procname for p in obs.consumers}:
         found.append(
             Finding(

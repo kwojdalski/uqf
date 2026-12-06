@@ -828,6 +828,51 @@ def test_a_user_that_cannot_leave_a_down_consumer_s_ledger_is_not_recorded_as_le
     assert all(left[o.id] == "reverted" for o in shared)
 
 
+def test_a_step_of_unknown_outcome_after_publication_refuses_the_detach(world):
+    """ATTACH-14: after publication a consumer step whose outcome apply never
+    learned was skipped, and the attachment marked detached while the down
+    consumer still listed it as a user. Now the detach refuses, naming it."""
+    fake, make, state, schema, log = world
+    a, b = make("pb-a"), make("pb-b")
+    apply_(a, fake, state)
+    apply_(b, fake, state)
+    m = Manifest.load("pb-b", state)
+    op = m.find("consumer_attach", "rdb1", TABLE)
+    assert op is not None
+    op.status, op.ownership, op.note = "pending", "", "outcome unknown: connection lost"
+    m.save()
+    fake.publish(TABLE, 3)
+    rdb1 = fake.named("rdb1")["port"]
+    fake.down.add(rdb1)
+    result = detach_(b, fake, state)
+    assert result.outcome == "refused"
+    assert "consumer_attach of piggybank_general_ledger on rdb1 has an unknown outcome" in (
+        reasons(result)
+    )
+    assert Manifest.load("pb-b", state).state != "detached"
+    assert fake.named("rdb1")["owned"][TABLE]["users"] == ["pb-b"]
+
+
+def test_a_uses_block_that_cannot_be_removed_after_publication_stops_the_detach(world):
+    """ATTACH2-2: after publication a +uses block that could not be removed was
+    only noted and the attachment marked detached; the block made it a user
+    again at the next tickerplant restart. Now the detach stops, like a leave."""
+    fake, make, state, schema, log = world
+    a, b = make("pb-a"), make("pb-b")
+    apply_(a, fake, state)
+    apply_(b, fake, state)
+    fake.publish(TABLE, 3)
+    lines = schema.read_text().splitlines(keepends=True)
+    i = max(n for n, x in enumerate(lines) if x.startswith("/ BEGIN uqs-attach pb-b+uses"))
+    lines[i + 1] = lines[i + 1].rstrip("\n") + " \n"  # an operator edits inside the block
+    schema.write_text("".join(lines))
+    with pytest.raises(AttachmentError, match="the \\+uses block for .* could not be removed"):
+        detach_(b, fake, state)
+    m = Manifest.load("pb-b", state)
+    assert m.state != "detached"
+    assert [o.status for o in m.operations if o.op == "schema_uses"] == ["done"]
+
+
 def test_a_one_character_user_is_a_list_of_one_after_a_restart(world, tmp_path, q_binary):
     """#2604: `enlist "b"` is a char atom made a string, so the users read back as
     "b" rather than ["b"], and the creator's detach could not name them."""
