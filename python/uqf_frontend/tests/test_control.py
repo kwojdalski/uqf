@@ -240,9 +240,11 @@ def test_start_calls_the_orchestrator_with_the_selector(writeable, monkeypatch):
     assert resp.status_code == 200
     assert seen["procs"] == "rdb1 hdb1", "the selector passes through unreinterpreted"
     assert seen["capture"] is True, "an HTTP caller cannot read the server's stdout"
-    assert seen["timeout"] == Settings().lifecycle_timeout, (
+    # what the look before left of the budget (FRONTPY-12): here it took ~0 s
+    assert seen["timeout"] == pytest.approx(Settings().lifecycle_timeout, abs=1), (
         "a lifecycle call is bounded just inside the browser's wait (#1370)"
     )
+    assert seen["timeout"] <= Settings().lifecycle_timeout
 
 
 @pytest.mark.parametrize("action", ["start", "stop", "restart"])
@@ -352,7 +354,7 @@ def _observed(monkeypatch, *states: dict[str, list[int]]) -> list[int]:
     asked: list[int] = []
     queue = list(states)
 
-    def observe(paths, base_port):
+    def observe(paths, base_port, timeout=None):
         asked.append(base_port)
         return queue.pop(0) if len(queue) > 1 else queue[0]
 
@@ -459,6 +461,84 @@ def test_a_start_is_success_only_once_the_process_is_up(tmp_path, monkeypatch, a
     assert "rdb1 is not running" in result.output
 
 
+def test_a_restart_that_leaves_the_same_process_running_is_not_success(tmp_path, monkeypatch):
+    """torq.sh can exit 0 from a restart that restarted nothing ("already
+    running"); the old pid still up is the old process, not a new one, and
+    used to pass the look after (FRONTPY-2)."""
+    from uqs.stack import runtime
+
+    root, _ = _stack_root(tmp_path, 6050)
+    settings = Settings(enable_writes=True, write_token=TOKEN, stack_root=root)
+    monkeypatch.setattr(
+        runtime, "restart", lambda *a, **k: FakeCompleted(stdout="rdb1 is already running")
+    )
+    monkeypatch.setattr(control, "VERIFY_SECONDS", 0.05)
+    _observed(monkeypatch, {"rdb1": [41]})
+    result = control.lifecycle(settings, "restart", "rdb1")
+    assert not result.ok
+    assert "rdb1 is still the process it was before (pid 41)" in result.output
+
+    _observed(monkeypatch, {"rdb1": [41]}, {"rdb1": [41]}, {"rdb1": [57]})
+    assert control.lifecycle(settings, "restart", "rdb1").ok
+
+
+def test_a_lifecycle_action_shares_one_budget_across_its_steps(tmp_path, monkeypatch):
+    """The look before, torq.sh and the look after share lifecycle_timeout:
+    torq.sh is given what the look before left, and no look is taken past the
+    deadline - each used to get its own allowance, so the action outlasted
+    the browser's wait (FRONTPY-12)."""
+    from uqs.stack import runtime
+
+    root, _ = _stack_root(tmp_path, 6050)
+    settings = Settings(enable_writes=True, write_token=TOKEN, stack_root=root, timeout=1)
+    clock = [1000.0]
+    monkeypatch.setattr(control.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(control.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    looks: list[float] = []
+
+    def observe(paths, base_port, timeout=None):
+        looks.append(clock[0])
+        clock[0] += 3  # each look at the process table takes 3 s
+        return {"rdb1": []}
+
+    given: dict[str, float] = {}
+
+    def start(paths, procs, timeout: float, **kw):
+        given["timeout"] = timeout
+        clock[0] += timeout  # torq.sh uses all it is given
+        return FakeCompleted()
+
+    monkeypatch.setattr(control, "_observe", observe)
+    monkeypatch.setattr(runtime, "start", start)
+    result = control.lifecycle(settings, "start", "rdb1")
+    budget = settings.lifecycle_timeout
+    assert given["timeout"] == pytest.approx(budget - 3)
+    assert all(t < 1000.0 + budget for t in looks), looks
+    assert not result.ok
+    assert "was not verified: its time budget ran out" in result.output
+
+
+def test_a_lifecycle_refusal_names_no_command_line_flag(writeable, monkeypatch):
+    """uqs words a torq.sh timeout for its command line ("raise --timeout");
+    the browser has no such flag, so the API names the setting that bounds
+    it (ERRMSG-16)."""
+    from uqs.paths import UqsError
+
+    def slow(*a, **k):
+        raise UqsError(
+            "torq.sh start rdb1 did not finish within 40s. It is still bootstrapping, "
+            "or a process it queries is not answering - raise --timeout if the stack "
+            "is simply slow to start"
+        )
+
+    _patch_core(monkeypatch, start=slow)
+    resp = writeable.post("/control/lifecycle/start", json={"procs": "rdb1"})
+    assert resp.status_code == 422, resp.text
+    detail = resp.json()["detail"]
+    assert "--timeout" not in detail
+    assert "raise UQF_FRONTEND_TIMEOUT_SECONDS on the server" in detail
+
+
 def test_a_process_this_host_cannot_see_is_not_judged(tmp_path, monkeypatch):
     """A process.csv row on another host has no local pid to look for:
     torq.sh's exit code is all there is, as before."""
@@ -526,28 +606,36 @@ def test_setting_a_field_returns_the_effective_row(writeable, monkeypatch):
     assert body["config"]["startwithall"] == "1"
 
 
-def test_an_unknown_field_is_refused_by_the_orchestrator_whitelist(writeable, monkeypatch):
-    """The whitelist lives in the orchestrator and is not re-implemented
-    here - one authority, so the two cannot drift."""
-    from uqs.paths import UqsError
-
-    def refuse(*a, **k):
-        raise UqsError("unknown process.csv field 'nope'")
-
-    _patch_core(monkeypatch, set_process_config=refuse)
-    resp = writeable.put("/control/processes/rdb1/config", json={"field": "nope", "value": "1"})
+@pytest.mark.parametrize("field", ["nope", "taskset_no"])
+def test_a_field_off_the_http_allowlist_is_refused_before_the_orchestrator(
+    writeable, monkeypatch, field
+):
+    """An unknown column, and a site column `UQS_PROCESS_FIELDS` declares
+    (which uqs itself would accept), are both off the allowlist (FRONT3-4):
+    refused by name, with the orchestrator never reached."""
+    called: list[Any] = []
+    _patch_core(
+        monkeypatch,
+        list_process_names=lambda p: ["rdb1"],
+        set_process_config=lambda *a, **k: called.append(a),
+    )
+    resp = writeable.put("/control/processes/rdb1/config", json={"field": field, "value": "1"})
     assert resp.status_code == 422
-    assert "nope" in resp.json()["detail"]
+    assert f"{field!r} cannot be set over HTTP" in resp.json()["detail"]
+    assert called == []
 
 
-@pytest.mark.parametrize("field", ["qcmd", "host"])
+@pytest.mark.parametrize("field", ["qcmd", "host", "load", "extras", "U", "proctype", "procname"])
 def test_a_field_that_chooses_what_or_where_the_stack_runs_is_refused(
     writeable, monkeypatch, field
 ):
     """#1658: torq.sh evals `$qcmd ...` on the next start, so a qcmd made only
     of whitelisted characters still names the program the host runs, and the
-    same token can start it. HTTP refuses it before the orchestrator is
-    reached; `uqs config set` on the host still may."""
+    same token can start it. `load` names the script it runs, `extras` can add
+    TorQ's `-load`, `U` the access list, `proctype`/`procname` the code and
+    config TorQ loads - the old denylist let all of those through (FRONT3-4).
+    HTTP refuses them before the orchestrator is reached; `uqs config set` on
+    the host still may."""
     written: list[Any] = []
     _patch_core(
         monkeypatch,
@@ -558,16 +646,18 @@ def test_a_field_that_chooses_what_or_where_the_stack_runs_is_refused(
         "/control/processes/rdb1/config", json={"field": field, "value": "touch x"}
     )
     assert resp.status_code == 422, resp.text
+    assert f"{field!r} cannot be set over HTTP" in resp.json()["detail"]
     assert "uqs config set" in resp.json()["detail"]
     assert written == []
 
 
-def test_the_fields_offered_over_http_exclude_the_cli_only_ones(writeable, monkeypatch):
+def test_the_fields_offered_over_http_are_the_allowlist(writeable, monkeypatch):
+    """An allowlist (FRONT3-4): only fields whose values uqs holds to a numeric
+    domain, so a column added to process.csv is not settable over HTTP until
+    someone decides it is safe."""
     _patch_core(monkeypatch, list_process_choices=lambda paths: [])
     fields = writeable.get("/control").json()["settable_fields"]
-    assert "qcmd" not in fields
-    assert "host" not in fields
-    assert "extras" in fields
+    assert fields == ["T", "g", "localtime", "port", "startwithall", "w"]
 
 
 def test_a_value_torq_sh_would_split_is_refused_before_it_is_written(writeable, monkeypatch):
@@ -580,7 +670,7 @@ def test_a_value_torq_sh_would_split_is_refused_before_it_is_written(writeable, 
     )
     resp = writeable.put(
         "/control/processes/fxfeed1/config",
-        json={"field": "extras", "value": "-pairs EURUSD,USDJPY"},
+        json={"field": "port", "value": "-pairs EURUSD,USDJPY"},
     )
     assert resp.status_code == 422
     assert "contains a comma, quote or newline" in resp.json()["detail"]
@@ -600,7 +690,7 @@ def test_a_value_torq_sh_s_eval_would_act_on_is_refused_before_it_is_written(
         _write_overrides=lambda p, o: written.append(o),
     )
     resp = writeable.put(
-        "/control/processes/fxfeed1/config", json={"field": "extras", "value": f"-note a{ch}b"}
+        "/control/processes/fxfeed1/config", json={"field": "port", "value": f"-note a{ch}b"}
     )
     assert resp.status_code == 422
     assert f"shell metacharacters {ch!r}" in resp.json()["detail"]
@@ -680,6 +770,30 @@ def test_a_launcher_failure_is_a_502_naming_the_process(writeable, monkeypatch):
     r = writeable.post("/control/backfill", json=_backfill_body())
     assert r.status_code == 502, r.text
     assert "uqs logs deals_backfill1" in r.text
+
+
+def test_a_backfill_refusal_names_no_command_line_flag(writeable, monkeypatch):
+    """The PeachQ capability refusal points at `--mode validate`, a flag the
+    HTTP backfill does not have; the API says what a backfill started here
+    does instead (ERRMSG-16)."""
+    from uqs.paths import UqsError
+    from uqs.stack import capabilities
+
+    _patch_torq_sh(monkeypatch)
+
+    def refuse(paths, worker, mode=None):
+        raise UqsError(
+            f"{worker} cannot run on the peachq runtime: q lacks\n  - x: y\n"
+            "Nothing was started. `--mode validate` and `plan` open no source; a "
+            "PeachQ build that can load shared libraries runs it"
+        )
+
+    monkeypatch.setattr(capabilities, "refuse_unsupported", refuse)
+    resp = writeable.post("/control/backfill", json=_backfill_body())
+    assert resp.status_code == 422, resp.text
+    detail = resp.json()["detail"]
+    assert "--mode" not in detail
+    assert "a backfill started here always runs for real" in detail
 
 
 def test_a_backfill_value_a_shell_would_interpret_is_refused(writeable, monkeypatch):

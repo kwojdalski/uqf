@@ -341,3 +341,40 @@ def test_cli_next_steps_leave_out_a_process_already_exempt(
     code, out = _run(str(sidecar), "--copy", "--yes")
     assert code == 0, out
     assert "Put acme_spread1 in a profile" not in " ".join(out.split())
+
+
+# --- #3241 -------------------------------------------------------------------
+
+
+def test_copy_over_a_symlink_is_a_conflict_and_replaces_it(sidecar: Path, repo: Path) -> None:
+    """A link left by --link was "already installed" to --copy and kept, so
+    the tree stayed live on the sidecar after the operator asked for a snapshot."""
+    worker = _by_name(install.plan(sidecar, repo))["acme_backfill.q"]
+    install.install(worker, Mode.SYMLINK)
+    assert _by_name(install.plan(sidecar, repo))["acme_backfill.q"].status is Status.SAME
+    worker = _by_name(install.plan(sidecar, repo, Mode.COPY))["acme_backfill.q"]
+    assert worker.status is Status.CONFLICT
+    install.install(worker, Mode.COPY, overwrite=True)
+    assert worker.destination is not None and not worker.destination.is_symlink()
+    assert worker.destination.read_text() == WORKER
+
+
+def test_cli_copy_replaces_an_earlier_link(sidecar: Path, cli_repo: Path) -> None:
+    assert _run(str(sidecar), "--link", "--yes")[0] == 0
+    code, out = _run(str(sidecar), "--copy", "--yes")
+    assert code == 0, out
+    assert not (cli_repo / WORKER_DIR / "acme_backfill.q").is_symlink()
+
+
+def test_cli_refuses_a_source_the_tree_defines_under_another_filename(
+    sidecar: Path, cli_repo: Path, log_text
+) -> None:
+    """Sources are not parsed for names, so one redefining a tree source under
+    another filename was planned "new" and copied; q kept whichever loaded last."""
+    (cli_repo / SOURCE_DIR / "core_acme.q").write_text(".qpipe.source.acme.source_name:`acme\n")
+    (sidecar / "feeds" / "acme.q").write_text(".qpipe.source.acme.source_name:`acme\n" + SOURCE)
+    for args in (("--dry-run",), ("--copy", "--yes")):
+        code, out = _run(str(sidecar), *args)
+        assert code == 1, out
+        assert "source acme is defined by both" in log_text()
+    assert not (cli_repo / SOURCE_DIR / "acme.q").exists()

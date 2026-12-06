@@ -104,9 +104,15 @@ def classify(text: str) -> tuple[set[Kind], tuple[str, ...]]:
     return kinds, tuple(names)
 
 
-def _status(source: Path, destination: Path) -> Status:
+def _status(source: Path, destination: Path, mode: Mode | None = None) -> Status:
+    """NEW, SAME or CONFLICT. Given the `mode` the install will use, a file in
+    place in the OTHER form is a conflict: a link left by `--link` is not the
+    snapshot `--copy` asks for, nor a copy the live link `--link` asks for
+    (#3241), and was reported "already installed" and kept."""
     if not destination.exists() and not destination.is_symlink():
         return Status.NEW
+    if mode is not None and destination.is_symlink() != (mode is Mode.SYMLINK):
+        return Status.CONFLICT
     if destination.is_symlink() and destination.resolve() == source.resolve():
         return Status.SAME
     if destination.is_file() and filecmp.cmp(source, destination, shallow=False):
@@ -114,28 +120,41 @@ def _status(source: Path, destination: Path) -> Status:
     return Status.CONFLICT
 
 
-def _declared_in_tree(repo_root: Path) -> dict[str, Path]:
+def _declared_in_tree(repo_root: Path, replacing: frozenset[Path]) -> dict[str, Path]:
     """{job or worker name: the tree file declaring it}. q refuses a second
     declaration of a name, so a sidecar file re-declaring one under another
-    filename is a tree that no longer loads - caught here instead."""
+    filename is a tree that no longer loads - caught here instead. A file in
+    `replacing` is one this install removes or replaces, so it declares
+    nothing the install could clash with."""
     found: dict[str, Path] = {}
     for directory in (STREAM_DIR, WORKER_DIR, REACTION_DIR):
         for path in sorted((repo_root / directory).glob("*.q")):
+            if path in replacing:
+                continue
             _kinds, names = classify(path.read_text(errors="replace"))
             for name in names:
                 found.setdefault(name, path)
     return found
 
 
-def plan(sidecar: Path, repo_root: Path) -> list[Item]:
+def plan(
+    sidecar: Path,
+    repo_root: Path,
+    mode: Mode | None = None,
+    replacing: frozenset[Path] = frozenset(),
+) -> list[Item]:
     """What installing every .q file under `sidecar` would do, file by file.
 
     Walks the whole folder, so a sidecar laid out as sources/ workers/
     streaming/ and one that keeps everything flat are the same to it.
+    `mode`, when known, makes a file in place in the other form a conflict
+    (_status). `replacing` are tree files the install owns and may replace or
+    remove - a bundle's own earlier files (#3241) - whose job names are then
+    not a clash: an upgrade renaming its job file declares the same job.
     """
     if not sidecar.is_dir():
         raise FileNotFoundError(f"{sidecar} is not a directory")
-    in_tree = _declared_in_tree(repo_root)
+    in_tree = _declared_in_tree(repo_root, replacing)
     claimed: dict[Path, Path] = {}  # destination -> the sidecar file taking it
     taken: dict[str, Path] = {}  # job name -> the sidecar file declaring it
     items: list[Item] = []
@@ -180,7 +199,7 @@ def plan(sidecar: Path, repo_root: Path) -> list[Item]:
             continue
         claimed[destination] = path
         taken.update(dict.fromkeys(names, path))
-        items.append(Item(path, kind, names, destination, _status(path, destination)))
+        items.append(Item(path, kind, names, destination, _status(path, destination, mode)))
     return items
 
 

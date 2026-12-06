@@ -70,7 +70,7 @@ The q details this rests on, verified against a live KDB-X process:
   | ---                                              | ---                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
   | `GET /control`                                   | Whether writes are on, what can be set, and (with writes on) every process a selector may name — `process`, `proctype`, and whether `all` starts it — from the orchestrator's effective `process.csv`. Not itself gated: a UI needs this to decide whether to render controls, and finding out by provoking a 403 on a lifecycle route means having already stopped the fleet                                                                                                                                |
   | `POST /control/lifecycle/{start\|stop\|restart}` | Lifecycle for a process selector — a name, several separated by spaces, or `all`, passed to `torq.sh` unreinterpreted                                                                                                                                                                                                                                                                                                                                                                                        |
-  | `PUT /control/processes/{process}/config`        | One `process.csv` field override, persisted to `process_overrides.csv` and applied on the next start. Returns the effective row. `qcmd` and `host` are refused: they choose what program runs and where, so only `uqs config set` on the host sets them                                                                                                                                                                                                                                                      |
+  | `PUT /control/processes/{process}/config`        | One `process.csv` field override, persisted to `process_overrides.csv` and applied on the next start. Returns the effective row. Only `port`, `startwithall`, `localtime`, `g`, `T` and `w` may be set: every other field chooses what, how or where a process runs, so only `uqs config set` on the host sets it                                                                                                                                                                                            |
   | `POST /control/backfill`                         | Launch a bounded worker over a range. **Detached** — watch `/ops/backfill` for the outcome                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 Every request body is held to its model: a key the model does not know is a 422,
@@ -345,7 +345,8 @@ Every one of them is audited, whoever calls it --- see [Activity history and the
 action audit](#activity-history-and-the-action-audit).
 
 Errors carry a `transient` flag so a UI can tell an EOD window or a timeout
-apart from a real failure.
+apart from a real failure. A gateway login that is unset or refused is a 503
+with `transient: false`: no retry fixes the server's configuration.
 
 ```bash
 curl -s localhost:8000/query -H 'content-type: application/json' -d '{
@@ -645,17 +646,17 @@ figure `POST /charts/{name}` returns. An entry is four things:
 
 Every response states `point_limit` and `points`. `downsampled` says a series
 was reduced; `truncated` says a read hit its row cap (`UQF_FRONTEND_MAX_ROWS`,
-or the table's policy) or that series were left out. The reduction is done here,
-not with `xbar` in q, because the data login may run `.uqf.browse` and nothing
-else (#889). Bucketing in q would need a second gateway function with its own
-policy.
+or the table's policy, and the note names which) or that series were left out.
+The reduction is done here, not with `xbar` in q, because the data login may run
+`.uqf.browse` and nothing else (#889). Bucketing in q would need a second
+gateway function with its own policy.
 
-  | chart               | reads                                                       | draws                                                     |
-  | ---                 | ---                                                         | ---                                                       |
-  | `markout_curve`     | `fx_markout` (pips) or `crypto_markout` (bps), `kind` total | mean markout per horizon, a line per venue                |
-  | `backfill_coverage` | the status files `/ops/backfill` reads                      | each worker's last run per day, coloured by state         |
-  | `mid_spread_fills`  | `market_data`'s first level, and `executions` or `trades`   | mid and spread per `source`, with buys and sells overlaid |
-  | `ops_latency`       | `.usage.usage` on every process, as `/ops/usage` does       | completed query durations per process, as box plots       |
+  | chart               | reads                                                              | draws                                                     |
+  | ---                 | ---                                                                | ---                                                       |
+  | `markout_curve`     | `fx_markout` (pips) or `crypto_markout` (bps), `kind` total        | mean markout per horizon, a line per venue                |
+  | `backfill_coverage` | the status files `/ops/backfill` reads                             | each worker's last run per day, coloured by state         |
+  | `mid_spread_fills`  | `market_data`'s flat `bid` and `ask`, and `executions` or `trades` | mid and spread per `source`, with buys and sells overlaid |
+  | `ops_latency`       | `.usage.usage` on every process, as `/ops/usage` does              | completed query durations per process, as box plots       |
 
 ## Comparing endpoints
 

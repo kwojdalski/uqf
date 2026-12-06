@@ -63,6 +63,7 @@ from uqs.attach.backfill_run import (
     LOGS,
     RUNNER,
     Launched,
+    abandoned_unless_claimed,
     q_date,
     stop_file_for,
 )
@@ -256,10 +257,11 @@ def launch_remote(
         except OSError as exc:
             backfill_audit.outcome(audit, log.stem, outcome="not-started", error=str(exc))
             raise UqsError(f"could not start the backfill runner: {exc}") from None
-        # an earlier process's leftover stop request for this pid stops nothing new (#2930)
-        stop_file_for(dest.state_dir, worker, proc.pid).unlink(missing_ok=True)
-        note_writer(dest.state_dir, proc.pid, writer, forced=force)
-        backfill_owner.claim(attachment, worker, proc.pid, dest.identity, attach_root)
+        with abandoned_unless_claimed(proc):  # a Ctrl-C here orphaned the runner (#3253)
+            # an earlier process's leftover stop request for this pid stops nothing new (#2930)
+            stop_file_for(dest.state_dir, worker, proc.pid).unlink(missing_ok=True)
+            note_writer(dest.state_dir, proc.pid, writer, forced=force)
+            backfill_owner.claim(attachment, worker, proc.pid, dest.identity, attach_root)
     return Launched(proc.pid, log, dest.state_dir, owner, dest, proc, audit, worker), plan
 
 

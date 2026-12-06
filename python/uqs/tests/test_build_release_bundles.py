@@ -199,3 +199,19 @@ def test_the_real_installer_and_generator_over_a_staged_checkout(tmp_path):
     assert "piggy_quote:([]" in (staged / "src/etl/plant_tables.q").read_text()
     assert "piggy_spread1" in (staged / "scripts/processes/process_ports.csv").read_text()
     assert not (ROOT / JOB).exists()
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["install", "--runtime"],  # no NAME: an IndexError
+        ["install", "--runtime", "--x", "folder"],
+        ["needs", "--runtime", "crypto", "rdb1"],  # needs takes no runtime: was ignored
+    ],
+)
+def test_bundle_build_refuses_a_runtime_without_a_name_or_for_needs(argv, capsys) -> None:
+    """#3241."""
+    from uqs.stack import bundle_build
+
+    assert bundle_build.main(argv) == 2
+    assert "--runtime NAME applies to install, and needs a NAME" in capsys.readouterr().err

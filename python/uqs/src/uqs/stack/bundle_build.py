@@ -25,7 +25,7 @@ from uqs.paths import UqsError, repo_root
 
 
 def _install(folders: list[str], runtime: str | None = None) -> dict:
-    from uqs.stack import bundles
+    from uqs.stack import bundles, generated
 
     root = repo_root()
     staged = [bundles.read_bundle(Path(f)) for f in folders]
@@ -33,13 +33,14 @@ def _install(folders: list[str], runtime: str | None = None) -> dict:
     if dupes := sorted({n for n in names if names.count(n) > 1}):
         raise UqsError(f"bundle(s) {', '.join(dupes)} given twice")
     entries = {}
-    for bundle in staged:
-        # One at a time, each planned against the tree the previous ones
-        # left: a second bundle declaring the first one's job or table is
-        # then refused as the conflict it is.
-        # install has q evaluate the installed tables (#1781): the next
-        # bundle's plan reads them, and the release reads them without q
-        entries[bundle.name] = bundles.install(bundles.plan(bundle, root), root, runtime)
+    with generated.tree_lock(root):
+        for bundle in staged:
+            # One at a time, each planned against the tree the previous ones
+            # left: a second bundle declaring the first one's job or table is
+            # then refused as the conflict it is.
+            # install has q evaluate the installed tables (#1781): the next
+            # bundle's plan reads them, and the release reads them without q
+            entries[bundle.name] = bundles.install(bundles.plan(bundle, root), root, runtime)
     return entries
 
 
@@ -59,6 +60,12 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     runtime = None
     if args[1:2] == ["--runtime"]:
+        # a name, and for install only: `needs` has no runtime to take (#3241)
+        if args[0] != "install" or len(args) < 3 or args[2].startswith("-"):
+            print(
+                "bundle_build: --runtime NAME applies to install, and needs a NAME", file=sys.stderr
+            )
+            return 2
         runtime, args = args[2], [args[0], *args[3:]]
     try:
         result = _install(args[1:], runtime) if args[0] == "install" else _needs(args[1:])

@@ -42,6 +42,9 @@ _HIDDEN = re.compile(r"^\.qcat\.hidden\[`([a-z_][a-z0-9_]*)\]:")
 #: A bundle cannot add querypolicy.csv rows, so a reason its table is browsable
 #: unbounded is how it meets the catalog's policy-or-reason rule (#889).
 _UNBOUNDED = re.compile(r"^\.qcat\.unbounded\[`([a-z_][a-z0-9_]*)\]:")
+#: The one thing an indented catalog.q line may hold: the quoted text of the
+#: entry above it, as `.qcat.describe[`t]:` then `    "text";` on the next line.
+_CONTINUED = re.compile(r'[ \t]+"(?:[^"\\]|\\.)*";?[ \t]*')
 
 
 def _lines(path: Path | None) -> list[str]:
@@ -97,7 +100,18 @@ def catalog_lines(bundle: Bundle, tables: list[str], described: set[str]) -> lis
     for n, line in enumerate(lines, 1):
         where = f"{bundle.name}/{CATALOG}:{n}"
         _refuse_block_comment(line, where)
-        if not line.strip() or line.startswith("/ ") or line[:1] in " \t":
+        if line[:1] in " \t" and line.strip():
+            # q reads an indented line as part of the statement above it, so
+            # one holding code ran unchecked - `  .qcat.describe[`trade]:...`
+            # replaced the tree's own description (#3241). Only the quoted
+            # text of the entry above may continue onto it.
+            if not _CONTINUED.fullmatch(line):
+                raise BundleError(
+                    f"{where}: an indented line continues the entry above it, and may hold "
+                    'only its quoted text, e.g. `    "a description";`'
+                )
+            continue
+        if not line.strip() or line.startswith("/ "):
             continue
         if u := _UNBOUNDED.match(line):
             if u.group(1) not in tables:

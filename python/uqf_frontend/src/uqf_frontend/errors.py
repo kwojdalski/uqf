@@ -45,6 +45,7 @@ caller sent; 404 for a named thing that does not exist, path segment or not;
     UploadIncomplete         502  the bytes did not arrive whole
     GatewayReloading         503  the gateway is in its EOD reload window
     GatewayUnavailable       503  the gateway could not be reached
+    GatewayLoginUnusable     503  the gateway login is unset or refused
     CompareTimedOut          504  the comparison's q ran past its budget
     DeleteOutcomeUncertain   504  a deletion may have happened in part
     QueryTimedOut            504  the gateway's query timeout fired
@@ -78,6 +79,19 @@ class GatewayUnavailable(FrontendError):
 
     status_code = 503
     transient = True
+
+
+class GatewayLoginUnusable(GatewayUnavailable):
+    """The login a gateway connection needs is unset, or the gateway refused
+    it (FRONTPY-3).
+
+    503 like any gateway that cannot be used, but NOT transient: it is the
+    server's configuration, and no retry fixes it - answered transient, the
+    browser kept polling a view that could never load and called it a passing
+    outage.
+    """
+
+    transient = False
 
 
 class GatewayReloading(FrontendError):

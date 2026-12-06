@@ -45,6 +45,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from uqs.external import started
 from uqs.logger import get_logger
 from uqs.paths import UqsError
 from uqs.process_stop import stop_pids
@@ -267,9 +268,14 @@ class DetachedProcess:
         file is held from that check to the pid's record, so two starts at
         once cannot both pass it (#3176).
         """
-        lock = self.pid_path.with_name(f".{self.pid_path.name}.lock")
-        with file_lock(lock, None, f"another start of {self.label} holds {lock}"):
+        with file_lock(self._lock, None, f"another start of {self.label} holds {self._lock}"):
             return self._start(cmd, cwd, env, new_session, settle_seconds)
+
+    @property
+    def _lock(self) -> Path:
+        """Held by a start from its running check to its pid's record, and by a stop
+        from reading the pid to forgetting it (#3176, #3253)."""
+        return self.pid_path.with_name(f".{self.pid_path.name}.lock")
 
     def _start(
         self,
@@ -294,6 +300,17 @@ class DetachedProcess:
                 env=env,
                 start_new_session=new_session,
             )
+        try:
+            return self._record_started(process, settle_seconds)
+        except BaseException:
+            # a Ctrl-C before the pid is on record left a process nothing tracked, and
+            # the next start ran a second one beside it (#3253)
+            if not self.pid_path.exists():
+                started.abandon(process, STOP_GRACE_SECONDS)
+            raise
+
+    def _record_started(self, process: subprocess.Popen[bytes], settle_seconds: float) -> int:
+        """Identify the process `_start` just started and record its pid."""
         identity = process_identity(process.pid)
         if identity is None and process.poll() is None:
             # Alive but unidentifiable (no /proc and no answer from ps): a pid
@@ -307,30 +324,12 @@ class DetachedProcess:
                 "time (no /proc, and `ps` gave no answer) - stopped it rather than "
                 "leave a process `stop` cannot recognise. Is `ps` installed?"
             )
-        self.pid_path.parent.mkdir(parents=True, exist_ok=True)
-        self.pid_path.write_text(f"{process.pid}\n{identity or ''}\n")
+        started.record_pid(self.pid_path, process.pid, identity or "")
         if settle_seconds > 0:
-            self._require_settled(process, settle_seconds)
+            started.require_settled(
+                process, settle_seconds, self.label, self.pid_path, self.log_path
+            )
         return process.pid
-
-    def _require_settled(self, process: subprocess.Popen[bytes], seconds: float) -> None:
-        """Raise unless `process` is still up after `seconds` with no parse
-        error in its log; a failed start leaves no pid file behind."""
-        try:
-            code = process.wait(timeout=seconds)
-        except subprocess.TimeoutExpired:
-            code = None
-        tail = self.log_path.read_text(errors="replace").strip().splitlines()[-3:]
-        parse_error = any("ParseError" in line for line in tail)
-        if code is None and not parse_error:
-            return
-        if code is None:
-            process.terminate()
-            process.wait()
-        self.pid_path.unlink(missing_ok=True)
-        how = f"exited with status {code}" if code is not None else "refused its configuration"
-        said = " | ".join(tail) or "(no output)"
-        raise UqsError(f"{self.label} {how} right after starting: {said} - see {self.log_path}")
 
     def stop(self, *, missing_ok: bool = True, kill: bool = False) -> int | None:
         """SIGTERM the process, wait until it is gone, then forget its pid;
@@ -344,7 +343,15 @@ class DetachedProcess:
         SIGKILLed with `kill`; without it - or if even that fails - the pid
         file is KEPT and this raises: forgetting a live process made `running`
         say False and the next start run a second one beside it (#2688).
+
+        Under the start's lock (#3253): a stop that read a pid file a start then
+        replaced would otherwise delete the new process's record.
         """
+        with file_lock(self._lock, None, f"a start of {self.label} holds {self._lock}"):
+            return self._stop(missing_ok=missing_ok, kill=kill)
+
+    def _stop(self, *, missing_ok: bool, kill: bool) -> int | None:
+        """`stop`, under the lock."""
         pid = self.pid()
         if pid is None:
             if not missing_ok:
