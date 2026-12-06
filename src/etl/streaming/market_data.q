@@ -109,7 +109,9 @@
 / lengths, or a null source, sym or source_time (`malformed, #2883: a book
 / that names no instrument or no time is one each consumer would place
 / differently) - left in, superbook threw on it
-/ and dropped the whole batch, good books included. A book with an empty side is NOT a failure - the
+/ and dropped the whole batch, good books included. And a book of a market
+/ with no pricing rule (`unpriced_market, #3263), which posbook and
+/ last_value refuse by name. A book with an empty side is NOT a failure - the
 / withdrawal is how a venue pulls its book, and `one_sided is the check's
 / word for it - and a wide spread is a thin market, not bad data, so neither
 / is withheld.
@@ -154,7 +156,13 @@
         "the ",(", " sv string `source`sym`source_time where b)," is null"]};
     shape:([] check:count[bad]#`malformed_book; status:count[bad]#`malformed;
         detail:why'[uneven bad;flip blank[;bad]]; row:bad);
-    crossed,level,timed,shape}
+    / A market with no pricing rule (.qf.mkt.price_rules) is one every consumer that prices from
+    / market_data refuses by name - posbook and last_value threw on it and lost the whole batch,
+    / its good books included (#3263). Withheld here, once, instead.
+    bad:$[`market in cols rows; where not rows[`market] in key .qf.mkt.price_rules; `long$()];
+    unpriced:([] check:count[bad]#`unpriced_market; status:count[bad]#`unpriced;
+        detail:{[m] "market ",string[m]," has no pricing rule in .qf.mkt.price_rules"} each rows[`market] bad; row:bad);
+    crossed,level,timed,shape,unpriced}
 
 \d .
 

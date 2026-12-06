@@ -233,11 +233,16 @@
     / apply_fill refuses a fill it cannot apply (#2380, #2533), and a throw
     / here loses the whole batch for good - it is not redelivered. So the
     / bad row is dropped and said out loud, as fx_positions does (#2565).
-    bad:(null trades`trade_price) or (null trades`size) or (0>trades`size) or not (trades`side) in -1 1;
+    / A price or size that is zero, negative or infinite is not a fill
+    / either (.qf.mkt.level_ok, #3263): one infinite price carried in the
+    / book made its P&L -0w for good.
+    bad:(not .qf.mkt.level_ok["f"$trades`trade_price;"f"$trades`size]) or not (trades`side) in -1 1;
     if[any bad;
-        .qetl.log.ch.warn[`transform;"dropped fills with a null size or price, a side that is not 1 or -1, or a negative size - they cannot be applied";
+        .qetl.log.ch.warn[`transform;"dropped fills with a price or size that is not positive and finite, or a side that is not 1 or -1 - they cannot be applied";
             (enlist[`job]!enlist `posbook),enlist[`fills]!enlist `long$sum bad];
         trades:trades where not bad];
+    / nothing left to apply: a zero-row batch is not published (#3263)
+    if[0=count trades; :()];
     fx:.qpipe.job.posbook.fx_marks[.qpipe.job.posbook.mid_history;trades];
     cr:.qpipe.job.posbook.crypto_marks[.qpipe.job.posbook.crypto_tob;trades];
     / a crypto sym has no FX history (own_book_mids skips it), so the

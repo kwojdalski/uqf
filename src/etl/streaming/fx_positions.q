@@ -69,10 +69,12 @@
     / A fill with a null size or price, a side that is not 1 or -1, or a
     / negative size cannot be netted (apply_desk_fills refuses it, #1309,
     / #2533, #2622); one bad row must not crash the stream job or take the
-    / batch with it, so it is dropped and said out loud.
-    bad:(not (rows`side) in -1 1) or (null rows`size) or (null rows`price) or 0>rows`size;
+    / batch with it, so it is dropped and said out loud. Nor can a price or
+    / size that is zero, negative or infinite (.qf.mkt.level_ok, #3263): one
+    / infinite price carried an infinite quote_qty into the book for good.
+    bad:(not (rows`side) in -1 1) or not .qf.mkt.level_ok["f"$rows`price;"f"$rows`size];
     if[any bad;
-        .qetl.log.ch.warn[`transform;"dropped fills with a null size or price, a side that is not 1 or -1, or a negative size - they cannot be netted";
+        .qetl.log.ch.warn[`transform;"dropped fills with a price or size that is not positive and finite, or a side that is not 1 or -1 - they cannot be netted";
             (enlist[`job]!enlist `fx_positions),enlist[`fills]!enlist `long$sum bad]];
     updated:.qf.port.apply_desk_fills[
         .qpipe.job.fx_positions.dimensions xkey book;
@@ -160,10 +162,22 @@
 / no position, and to mean "every book" the column is left out instead.
 / @param limits the limits table, scoped on sym and optionally book and product
 / @return the number of limits loaded
-/ @throws error naming a malformed limit, a scope column that is not one of this book's dimensions, or a scope without sym
+/ @throws error naming a malformed limit, a scope column that is not one of this book's dimensions, a scope without sym, a metric the book does not measure, or a null severity
 / @eg .qpipe.job.fx_positions.load_limits[([] sym:enlist `EURUSD; book:enlist `london; product:enlist `spot; metric:enlist `base_qty; cap:enlist 1e6; severity:enlist `hard)] -> 1
 .qpipe.job.fx_positions.load_limits:{[limits]
     .qf.port.require_limits limits;
+    / A metric this book does not measure is compared with nothing, so a
+    / typo or a padded cell (" base_qty") policed nothing and looked like a
+    / quiet day (#3263). Refused by name, as a stray scope column is.
+    unpoliced:distinct (limits`metric) except .qpipe.job.fx_positions.policed;
+    if[count unpoliced;
+        '"load_limits: ",(", " sv string unpoliced)," is not a metric this book measures - the metrics are ",
+         ", " sv string .qpipe.job.fx_positions.policed];
+    / A null severity is carried onto every breach of the limit, and the
+    / alert reads "limit breach ()": leave the column out to mean hard.
+    if[`severity in cols limits;
+        if[any null limits`severity;
+            '"load_limits: severity is null on some limit - name one, or leave the column out to mean hard"]];
     / .qf.port cannot check this: it is not told which columns are meant to
     / be scope, so a stray column simply becomes one and the limit matches
     / nothing. THIS file knows the dimensions, so it can say so at load -
