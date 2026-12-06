@@ -143,10 +143,15 @@
     .qunit.assertEquals[count r 1;0;"no orders in the window, no run of the transform"]};
 
 .qt.qpipe.job.hdb_order_quality_backfill.test_the_quality_check_refuses_counts_the_statistic_cannot_make:{[t]
-    bad:([] n_orders:enlist 1; n_filled:enlist 2; n_rejected:enlist 0; fill_ratio:enlist 2f; reject_ratio:enlist 0f);
+    bad:([] window:enlist 0D00:01; n_orders:enlist 1; n_filled:enlist 2; n_rejected:enlist 0; fill_ratio:enlist 2f; reject_ratio:enlist 0f);
     .qunit.assertEquals[first (.qpipe.job.hdb_order_quality_backfill.quality_check bad)`check;`consistent_counts;"filled more than ordered"];
-    ok:([] n_orders:enlist 0; n_filled:enlist 0; n_rejected:enlist 0; fill_ratio:enlist 0n; reject_ratio:enlist 0n);
-    .qunit.assertEquals[count .qpipe.job.hdb_order_quality_backfill.quality_check ok;0;"a quiet group with null ratios is fine"]};
+    ok:([] window:enlist 0D00:01; n_orders:enlist 0; n_filled:enlist 0; n_rejected:enlist 0; fill_ratio:enlist 0n; reject_ratio:enlist 0n);
+    .qunit.assertEquals[count .qpipe.job.hdb_order_quality_backfill.quality_check ok;0;"a quiet group with null ratios is fine"];
+    / the claim the check makes: a book has a row only while it has an order in the longest window (#3264 ETLSRC-18)
+    idle:update window:0D01 from ok;
+    r:.qpipe.job.hdb_order_quality_backfill.quality_check idle;
+    .qunit.assertEquals[r`check;enlist `book_without_orders;"a 1h row with no order is one the live statistic never publishes"];
+    .qunit.assertEquals[count .qpipe.job.hdb_order_quality_backfill.quality_check .qpipe.job.hdb_order_quality_backfill.expected_rows[];0;"the hand-worked hour passes"]};
 
 / ------------------------------------------------ THE WORKED EXAMPLE'S DEFINITION
 

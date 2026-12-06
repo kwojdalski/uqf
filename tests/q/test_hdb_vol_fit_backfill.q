@@ -159,7 +159,8 @@
     .qunit.assertTrue[all (w[`source_time]>=lo) and w[`source_time]<hi;"half-open"];
     .qunit.assertFalse[any null w`bid;"no quote with a null side"];
     .qunit.assertFalse[(first repeat`source_time) in w`source_time;"a repeat of the last quote is not a move"];
-    want:select source_time, sym, source, bid, ask from (select from f`market_data where source_time<hi) where (differ bid) or differ ask;
+    / a move of the MID, read over the look-back and the window as one series (#3264 ETLSRC-15, ETLSRC-20)
+    want:select from (select source_time, sym, source, bid, ask from (select from h where source_time<hi) where differ 0.5*(bid+ask)) where source_time>=lo;
     .qunit.assertEquals[w;want;"every move of the window"];
     .qunit.assertTrue[all (q`history_before)[`source_time]<lo;"the history ends where the window starts"];
     .qunit.assertTrue[0<count q`history_before;"and holds the day before"]};
@@ -169,3 +170,31 @@
     bad:([] time:enlist 2026.09.17D00:00:00; sym:enlist `X; venue:enlist `LP_A; measure:enlist `garch; fit_from:enlist 2026.09.16D00:00:00; fit_to:enlist 2026.09.18D00:00:00; n_obs:enlist 10; model_id:enlist `vol_model_0000000000000000);
     setenv[`UQF_MODE;"plna"];
     .qunit.assertThrows[.qpipe.job.hdb_vol_fit_backfill.check;bad;"mode: plna is not one of validate, plan, dry_run, run";"a typo for plan is not a run"]};
+
+/ A mid series moves when the MID does: a book whose bid and ask shift so the mid holds is not a mid change (#3264 ETLSRC-15), and the first book of
+/ the window repeating the look-back's last is not a move either - the window and the look-back are one series, not two (ETLSRC-20).
+.qt.qpipe.job.hdb_vol_fit_backfill.test_the_history_source_counts_moves_of_the_mid_across_the_lookback_boundary:{[t]
+    lo:2026.09.17D00:00:00;
+    ts:lo+0D00:00:01*-1 0 1 2 3;
+    md:([] source_time:ts; sym:5#`X; source:5#`LP_A; bid:99.5 99.5 100 100.25 100.5; ask:100.5 100.5 101 100.75 101.5);
+    `market_data set update date:`date$source_time from md;
+    q:.qpipe.source.hdb_vol_history.query[{value x};lo;lo+0D01];
+    .qunit.assertEquals[(q`history_before)`source_time;enlist lo-0D00:00:01;"the look-back's one book"];
+    .qunit.assertEquals[(q`market_data)`source_time;lo+0D00:00:01*1 3;"the window's book repeating it, and the one whose sides closed in on the same mid, are not moves"]};
+
+/ The keys a run fitted are (sym; venue): one sym on two venues is two keys (#3264 ETLSRC-16).
+.qt.qpipe.job.hdb_vol_fit_backfill.test_the_facts_count_keys_by_sym_and_venue:{[t]
+    b:([] time:2#2026.09.17D00:00:00; sym:`X`X; venue:`LP_A`LP_B; measure:`garch`garch; fit_from:2#2026.09.16D00:00:00; fit_to:2#2026.09.18D00:00:00; n_obs:10 10; model_id:`vol_model_a`vol_model_b);
+    .qunit.assertEquals[(.qpipe.job.hdb_vol_fit_backfill.facts b)`keys;2;"X on LP_A and X on LP_B"]};
+
+/ Only a refusal of the history leaves a key unfitted: a fit that cannot run for want of lib/ml is a defect, and stops the run (#3264 ETLSRC-9).
+.qt.qpipe.job.hdb_vol_fit_backfill.test_a_fit_without_lib_ml_stops_the_run:{[t]
+    old:.qf.mkt.vol_garch_fit;
+    .qf.mkt.vol_garch_fit:{[h;p] '"vol_garch_fit: the fit needs lib/ml, the vendored KX ML toolkit, and optimize.q is not there"};
+    h:([] time:2026.09.17D00:00:00+0D00:00:01*til 5; mid:100 101 100 102 101f);
+    r:@[.qpipe.job.hdb_vol_fit_backfill.fit_one[`garch;];h;{[e] (`threw;e)}];
+    .qf.mkt.vol_garch_fit:old;
+    .qunit.assertEquals[first r;`threw;"the run stops"];
+    .qunit.assertTrue[(last r) like "*lib/ml*";"naming what is missing"];
+    .qunit.assertTrue[.qpipe.job.hdb_vol_fit_backfill.refuses_history "vol_garch_fit: the history does not move, there is nothing to fit";"a still history is a refusal"];
+    .qunit.assertFalse[.qpipe.job.hdb_vol_fit_backfill.refuses_history "vol_garch_fit: param params must be finite numbers";"a bad param is not"]};

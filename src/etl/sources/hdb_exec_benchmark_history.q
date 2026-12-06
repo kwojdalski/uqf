@@ -61,8 +61,8 @@
     if[0=count both; :none];
     fo:.qpipe.transform.exec_benchmark.read_fill_orders[h;range_from-back;range_to;both`fill_id];
     if[0=count fo; :none];
-    keys_:`$fo`fill_id;
-    found:.qf.exec.bench_lookup[keys_;fo`placed_time;`$both`fill_id];
+    / matched as strings: a symbol per fill id would grow the pool for good (#3010, #3264)
+    found:.qf.exec.bench_lookup[fo`fill_id;fo`placed_time;both`fill_id];
     placed:where not null found;
     probes:distinct ([] sym:(both`sym) placed; time:found placed);
     books:.qpipe.transform.exec_benchmark.books_at[h;probes`sym;probes`time;`timespan$();0#([] sym:`symbol$(); time:`timestamp$());(range_from-back)-.qpipe.transform.exec_benchmark.reach_before[]];
@@ -74,6 +74,20 @@
 / @eg .qpipe.source.hdb_exec_benchmark_history.complete_through[{2026.09.17D10:00:25}]  ->  2026.09.17D10:00:25.000000000
 .qpipe.source.hdb_exec_benchmark_history.complete_through:{[h]
     .qetl.source.ipc_call[h;{[a] .qetl.mapped.newest_stamp[a;`source_time]};enlist `executions]}
+
+/ Can this window be fitted? The declarations are this process's, not the HDB's (.qpipe.transform.exec_benchmark.sigmas and .volumes): a process
+/ that declares none fits nothing, and a `replace of the day would then delete the fits an earlier run stored. A window with fills and no
+/ declaration at all is therefore not ready - nothing is published or claimed (#3264). A window with no fills is ready: there is nothing to fit.
+/ @param batch the query's dictionary
+/ @param range_from inclusive lower bound
+/ @param range_to exclusive upper bound
+/ @return the unmet requirements, as a list of strings; () when ready
+/ @eg .qpipe.source.hdb_exec_benchmark_history.ready[.qpipe.source.hdb_exec_benchmark_history.fixture[];2026.09.17D00:00:00;2026.09.18D00:00:00]  ->  ()
+.qpipe.source.hdb_exec_benchmark_history.ready:{[batch;range_from;range_to] / noqa: QF016 the hook's fixed signature
+    if[0=count batch`executions; :()];
+    $[0=count batch`declared;
+      enlist "no sym has both a sigma and a volume declared in this process (.qpipe.transform.exec_benchmark.sigmas and .volumes): load the declarations the fits are made with, then run again";
+      ()]}
 
 / A fittable history on sym X, venue V1: a buy or a sell every ten seconds for 3000 seconds ending at the window's midnight (the day before) and 3000
 / more from it (the window's day), each placed three seconds before its fill, at a price that walks a seeded wiggle from the mid. Deterministic, so a fit on it is.
@@ -128,7 +142,7 @@
     `executions`history_before`fill_orders`market_data`declared!(d;b;(.qpipe.source.hdb_exec_benchmark_history.orders b),.qpipe.source.hdb_exec_benchmark_history.orders d;books,.qpipe.source.hdb_exec_benchmark_history.books 2026.09.17D00:00:00;declared)}
 
 .qetl.source.define[.qpipe.source.hdb_exec_benchmark_history.source_name;
-    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`supporting`complete_through!
-    (.qpipe.source.hdb_exec_benchmark_history.source_name;`executions;.qpipe.source.hdb_exec_benchmark_history.time_column;.qpipe.source.hdb_exec_benchmark_history.row_key;.qpipe.source.hdb_exec_benchmark_history.columns;.qpipe.source.hdb_exec_benchmark_history.types;.qpipe.source.hdb_exec_benchmark_history.query;.qpipe.source.hdb_exec_benchmark_history.fixture;.qpipe.source.hdb_exec_benchmark_history.tz;.qpipe.source.hdb_exec_benchmark_history.supporting;.qpipe.source.hdb_exec_benchmark_history.complete_through)];
+    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`supporting`complete_through`ready!
+    (.qpipe.source.hdb_exec_benchmark_history.source_name;`executions;.qpipe.source.hdb_exec_benchmark_history.time_column;.qpipe.source.hdb_exec_benchmark_history.row_key;.qpipe.source.hdb_exec_benchmark_history.columns;.qpipe.source.hdb_exec_benchmark_history.types;.qpipe.source.hdb_exec_benchmark_history.query;.qpipe.source.hdb_exec_benchmark_history.fixture;.qpipe.source.hdb_exec_benchmark_history.tz;.qpipe.source.hdb_exec_benchmark_history.supporting;.qpipe.source.hdb_exec_benchmark_history.complete_through;.qpipe.source.hdb_exec_benchmark_history.ready)];
 
 \d .

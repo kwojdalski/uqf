@@ -13,7 +13,7 @@ import json
 import os
 import socket
 import subprocess
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -415,6 +415,19 @@ def test_json_names_the_range_as_every_document_does(calls):
     assert (doc["range_from"], doc["range_to"]) == (
         "2026-11-19T00:00:00+00:00", "2026-11-22T00:00:00+00:00",
     )  # fmt: skip
+
+
+def test_json_names_the_whole_days_last_samples_not_its_raw_window(calls):
+    """`--last 2d --json` named now-2d .. now, where the days sampled are the two
+    before today, midnight to midnight (#3246)."""
+    argv = [a for a in ARGV if a not in ("--date", "2026-11-19")]
+    result = CliRunner().invoke(cli.app, [*argv, "--last", "2d", "--json"])
+    assert result.exit_code == 0, result.output
+    doc = json.loads(result.stdout)
+    days = calls[0]["days"]
+    assert len(days) == 2
+    assert doc["range_from"] == f"{days[0].isoformat()}T00:00:00+00:00"
+    assert doc["range_to"] == f"{(days[-1] + timedelta(days=1)).isoformat()}T00:00:00+00:00"
 
 
 def test_json_without_yes_apply_is_refused(calls, monkeypatch):

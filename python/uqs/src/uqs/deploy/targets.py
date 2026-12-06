@@ -364,6 +364,8 @@ def configs(names: str, artifact: str, explicit: dict, dry_run: bool, root: Path
     wanted = [n.strip() for n in names.split(",") if n.strip()]
     if not wanted:
         raise DeployError("arguments", f"no target named in {names!r}")
+    if twice := sorted({n for n in wanted if wanted.count(n) > 1}):
+        raise DeployError("arguments", f"target {', '.join(twice)} is named twice: give each once")
     missing = [n for n in wanted if n not in declared]
     if missing:
         raise DeployError(TARGET, str(unknown_target(missing, declared, path)))

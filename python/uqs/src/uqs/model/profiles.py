@@ -3,7 +3,8 @@
 THE CONSTRAINT THIS EXISTS FOR. The licence caps a q process at
 `LICENCE_CONNECTION_LIMIT` concurrent connections and `INBOUND_RESERVE` are
 held back for ad-hoc handles, leaving fourteen tickerplant slots. The default
-start holds thirteen. So the arbitrage chain - four processes - cannot run
+start held thirteen of them when this was written (`uqs profile list` shows
+each set's count now). So the arbitrage chain - four processes - could not run
 without first stopping something, and the only dial was
 `uqs config set <proc> startwithall=0/1`: one process at a time, persisted to
 disk, easy to forget you changed.

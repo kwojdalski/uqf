@@ -12,6 +12,7 @@ collides with xdist workers and with any stack already running on the machine.
 
 from __future__ import annotations
 
+import os
 import socket
 import subprocess
 import sys
@@ -132,6 +133,27 @@ def test_a_process_that_dies_at_startup_fails_the_start_by_name(stack, monkeypat
     assert "1 started process(es) not up" in out
     assert "rdb1: exited during startup" in out
     assert "torq_stream.q: not in the load plan" in out  # the tail of its log
+
+
+def test_a_log_stamped_a_tick_before_the_launch_is_still_this_start_s(stack):
+    """The kernel stamps a file from a coarser clock than time.time() (#3304):
+    a log written just after the launch began can read a few ms before it,
+    and its tail was dropped - the dies-at-startup test failed on Linux CI."""
+    since = time.time()
+    log = stack.logs / "err_rdb1.log"
+    log.write_text("2026.11.06D10:00:00.000|host|rdb1|ERROR|fileload|boom\n")
+    os.utime(log, (since - 0.01, since - 0.01))  # what ext4's coarse clock writes
+    path, tail = start_check.log_tail(stack_paths.default_paths(), "rdb1", since)
+    assert path == log
+    assert tail == ("2026.11.06D10:00:00.000|host|rdb1|ERROR|fileload|boom",)
+
+
+def test_a_log_from_a_previous_run_is_not_shown_as_this_start_s(stack):
+    since = time.time()
+    log = stack.logs / "err_rdb1.log"
+    log.write_text("an error from yesterday\n")
+    os.utime(log, (since - 3600, since - 3600))
+    assert start_check.log_tail(stack_paths.default_paths(), "rdb1", since) == (None, ())
 
 
 def test_a_port_another_process_answers_fails_the_start_naming_its_pid(stack, monkeypatch):

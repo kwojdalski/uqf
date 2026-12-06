@@ -30,7 +30,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from typing import Any
 
 from uqs.deploy import control
@@ -196,9 +196,21 @@ def remote_port(
 
 def free_port() -> int:
     """A loopback port nothing listens on now: the one the OS gives port 0."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind((LOOPBACK, 0))
-        return int(s.getsockname()[1])
+    return free_ports(1)[0]
+
+
+def free_ports(n: int) -> list[int]:
+    """`n` distinct loopback ports nothing listens on now. Each socket is held
+    until all are bound: asked one at a time, the OS may hand the same port
+    out twice, and one ssh given two `-L` on one port cannot bind the second
+    (#3304)."""
+    with ExitStack() as held:
+        ports = []
+        for _ in range(n):
+            s = held.enter_context(socket.socket(socket.AF_INET, socket.SOCK_STREAM))
+            s.bind((LOOPBACK, 0))
+            ports.append(int(s.getsockname()[1]))
+        return ports
 
 
 def tunnel_argv(r: control.Remote, local: int, remote: int) -> list[str]:

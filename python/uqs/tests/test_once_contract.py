@@ -15,7 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 import typer
@@ -540,7 +540,7 @@ def test_a_backfill_once_refuses_a_running_process_before_starting_anything(monk
 )
 def test_a_backfill_once_refuses_what_runs_no_window_here(monkeypatch, argv):
     seen = _Backfill(monkeypatch, outcome=_outcome("done"))
-    assert _backfill("--once", *argv).exit_code == EXIT_REFUSED
+    assert _backfill("--once", *argv).exit_code == EXIT_USAGE, "a usage error (#3248)"
     assert seen.started == []
 
 
@@ -605,3 +605,58 @@ def test_a_code_that_is_not_q_s_for_the_outcome_is_refused_loudly(status):
     _write(status, outcome="done", code=9)
     with pytest.raises(UqsError, match="not q's contract"):
         once.wait(PATHS, "feed1", launched, sleep=lambda s: None)
+
+
+def test_two_launches_of_one_job_do_not_both_claim_its_one_unit(monkeypatch):
+    """RACES-12 (#2862): both checked, then both started - the second start was torq.sh's
+    "already running" no-op, exit 0, and both reported the one unit as theirs. The check and
+    the start are one step now: the second launch checks once the first's process is up."""
+    import threading
+    import time
+
+    up: set[str] = set()
+    monkeypatch.setattr(alive, "running", lambda paths, port=None: set(up))
+    outcomes: list[str] = []
+    both_checked = threading.Barrier(2, timeout=0.5)
+
+    def launch() -> None:
+        try:
+            with once.starting(cast(Any, object()), "demo_deals_feed1", None):
+                try:
+                    both_checked.wait()  # before the fix, both get here
+                except threading.BrokenBarrierError:
+                    pass
+                time.sleep(0.05)  # torq.sh forking the process
+                up.add("demo_deals_feed1")
+            outcomes.append("started")
+        except UqsError as exc:
+            outcomes.append(str(exc))
+
+    threads = [threading.Thread(target=launch) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sorted(outcomes, key=len) == [
+        "started",
+        "demo_deals_feed1 is already running: --once never stops or reuses a running process. "
+        "Stop it first (`uqs stop demo_deals_feed1`) if one unit in a fresh process is what "
+        "you want",
+    ]
+
+
+def test_job_run_starts_inside_the_running_check(monkeypatch):
+    """RACES-12: torq.sh is run while the check's lock is still held."""
+    from uqs.stack import generated
+
+    held: list[bool] = []
+    seen = _Launched(monkeypatch, outcome=_outcome("done"))
+    inner = runtime.run_torq_sh
+
+    def run_torq_sh(paths, args, **kw):
+        held.append(str(generated.lock_path(paths)) in getattr(generated._held, "locks", set()))
+        return inner(paths, args, **kw)
+
+    monkeypatch.setattr(runtime, "run_torq_sh", run_torq_sh)
+    assert _invoke("demo_deals_feed", "--once").exit_code == 0
+    assert held == [True] and len(seen.torq_sh) == 1

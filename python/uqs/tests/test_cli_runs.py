@@ -18,13 +18,22 @@ runner = CliRunner()
 
 
 @pytest.mark.parametrize(
-    ("upgraded", "said"),
-    [(3, "upgraded 3 run(s)"), (0, "already current")],
+    ("upgraded", "state", "said"),
+    [
+        (3, "current", "upgraded 3 run(s)"),
+        (0, "current", "already current"),
+        (0, "absent", "no run ledger here yet"),
+    ],
 )
-def test_migrate_says_what_it_did(monkeypatch, upgraded, said):
+@pytest.mark.parametrize("dry_run", [[], ["--dry-run"]])
+def test_migrate_says_what_it_did(monkeypatch, upgraded, state, said, dry_run):
+    """#3248: with no ledger at all, `upgrade` said it was "already current"."""
     monkeypatch.setattr(stack_runs, "migrate", lambda paths, dry_run=False: upgraded)
-    result = runner.invoke(cli.app, ["job", "runs", "upgrade"])
+    monkeypatch.setattr(stack_runs, "migration_plan", lambda paths: {"state": state})
+    result = runner.invoke(cli.app, ["job", "runs", "upgrade", *dry_run])
     assert result.exit_code == 0, result.output
+    if dry_run and state == "current":
+        said = f"would upgrade {upgraded} run(s)"
     assert said in result.output
 
 

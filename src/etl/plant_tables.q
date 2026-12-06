@@ -438,7 +438,7 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / the contract's 22 core columns (in order, with kind and step after horizon) and the crypto
 / measures after them. kind is `total (the markout against the best mid across venues) or
 / `execution (the move from the fill to the reference at the fill); step is 0 for both, so
-/ (venue; fill_id; horizon; kind; step) is a key with no nulls. move is the row's signed move in
+/ (venue; sym; fill_id; horizon; kind; step) is a key with no nulls. move is the row's signed move in
 / price units and positive means the market moved in the fill's favour. markout_bps is
 / 10000*move%price. fee_quote is the fill's fee in the QUOTE currency (null when it cannot be
 / valued without a rate), fee_bps that as a share of notional, and markout_net_bps what the fill
@@ -464,7 +464,7 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / the contract's 22 core columns (in order, with kind and step after horizon) and the equity
 / measure after them. kind is `total (the markout against the mid of the venue's book at the
 / horizon) or `execution (the move from the fill to the reference at the fill); step is 0 for both,
-/ so (venue; fill_id; horizon; kind; step) is a key with no nulls. move is the row's signed move
+/ so (venue; sym; fill_id; horizon; kind; step) is a key with no nulls. move is the row's signed move
 / in price units and positive means the market moved in the fill's favour. markout_bps is
 / 10000*move%price. A pair whose horizon crosses or lands on the session close, a fill outside
 / every session and a pair across a halt are `unavailable: the move is null, never an overnight gap.
@@ -482,7 +482,7 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / fxmarkout1's output (#1395): the normalized FX markout calculation, one row per execution,
 / horizon and component. kind is `total (the markout against the reference mid), `execution (the
 / execution residual), `leg (a cross leg's allocation, step 1 upward) or `residual (what the
-/ allocation left over); step is 0 for every kind but a leg, so (venue; fill_id; horizon; kind; step)
+/ allocation left over); step is 0 for every kind but a leg, so (venue; sym; fill_id; horizon; kind; step)
 / is a key with no nulls. pips are signed so positive means the market moved in the execution's
 / favour; price_t0 and price_t1 are per kind - see src/etl/transforms/fx_domain.q. The columns of the markout
 / contract (docs/architecture/markout-contract.md) keep their relative order, with FX's own between them (#1935):
@@ -493,7 +493,7 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 .qetl.plant.fx_markout:([]time:`timestamp$(); source_time:`timestamp$(); clock:`symbol$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); side:`long$(); size:`float$(); horizon:`timespan$(); kind:`symbol$(); step:`long$(); leg:`symbol$(); invert:`boolean$(); price:`float$(); price_t0:`float$(); price_t1:`float$(); quote_ccy:`symbol$(); ref_t0:`float$(); ref_t1:`float$(); move:`float$(); pips:`float$(); pip_factor:`long$(); pip_value:`float$(); quote_amount:`float$(); rate:`float$(); rate_source:`symbol$(); rate_sym:`symbol$(); rate_time:`timestamp$(); report_amount:`float$(); status:`symbol$(); config_id:`symbol$(); version:`symbol$())
 .qetl.plant.nested[`fx_markout;(enlist `fill_id)!enlist "C"];
 
-/ fxmarkoutwide1's output (#1395): fx_markout in a row per (venue; fill_id; horizon) - the markout,
+/ fxmarkoutwide1's output (#1395): fx_markout in a row per (venue; sym; fill_id; horizon) - the markout,
 / the execution residual and the reconciling residual side by side, and up to three legs in route
 / order with their inversion and allocation. status is `ok, `partial (priced but a component is not),
 / `unavailable (not priced) or `unreconciled (the legs do not add up); it carries the contract's
@@ -670,3 +670,8 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / multiply the table eightfold and break the one key (bar_start; venue; metric). Fixed columns also add: two bars' histograms
 / merge by summing, which percentiles cannot. `time` is the plant's on publication; a twin writes the bar's end.
 .qetl.plant.order_latency:([]time:`timestamp$(); bar_start:`timestamp$(); venue:`g#`symbol$(); metric:`symbol$(); source:`symbol$(); n_valid:`long$(); n_missing:`long$(); n_negative:`long$(); p50:`timespan$(); p90:`timespan$(); p99:`timespan$(); max_latency:`timespan$(); lt_100us:`long$(); lt_1ms:`long$(); lt_10ms:`long$(); lt_100ms:`long$(); lt_1s:`long$(); lt_10s:`long$(); lt_60s:`long$(); ge_60s:`long$())
+
+/ The tables with no `sym` column are sorted by `time` alone (#3264). Without a rule of their own TorQ's end-of-day sort applied its
+/ `default` rows (sym with p#, then time) and failed on every one of them, leaving the partition unsorted; uqf's own finish already
+/ sorted them by time (.qetl.io.sort_rule), so declaring that here changes nothing it writes and gives sort.csv a rule TorQ can apply.
+{[t] .qetl.plant.sorting[t;(enlist `time)!enlist `]} each `config_change`kafka_message`kafka_dead_letter`order_quality`ccy_exposure`order_routing`connections`economic_calendar`order_outcomes`flow_segment_drift`order_latency;

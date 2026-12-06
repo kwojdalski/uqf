@@ -178,6 +178,11 @@ _ExportLimitOpt = limit_opt(
 )
 
 
+#: The table's titles that are not the event's keys: `--sort session` sorts by session_id.
+_TITLES = {"time (UTC)": "time", "duration ms": "duration_ms", "session": "session_id",
+           "request": "request_id"}  # fmt: skip
+
+
 @activity_app.command("list", cls=ReadOnly)
 def list_(
     range_from: RangeFromOpt = None,
@@ -210,7 +215,7 @@ def list_(
     try:
         q = _query(range_from, range_to, day, last, filters, limit)
         path, events, drops = _read(db, q, activity_log.MAX_LIMIT)
-        events = _sorted_items(events, sort, reverse)
+        events = _sorted_items(events, sort, reverse, titles=_TITLES)
     except UqsError as exc:
         _die(exc)
     _export([activity_export.flat(e) for e in events], export)

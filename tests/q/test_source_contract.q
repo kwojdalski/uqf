@@ -462,6 +462,14 @@
     f:.qt.qetl.source.settings_file[enlist "demo_deals,odbc,DRIVER=x;PWD=hunter2,"];
     .qunit.assertThrows[.qetl.source.read_settings;f;"*holds a secret inline*";"a password in the file is refused"]};
 
+/ #3244: secret keys were matched exactly here while redaction matched them
+/ anywhere in a key, so a driver's client_secret or PRIV_KEY_FILE_PWD written
+/ inline passed validation. One rule now: .qetl.source.is_secret_key.
+.qt.qetl.source.test_a_key_holding_a_secret_name_is_refused_inline:{[t]
+    {f:.qt.qetl.source.settings_file[enlist "demo_deals,odbc,DRIVER=x;",x,"=fake_s3cret,"];
+     .qunit.assertThrows[.qetl.source.read_settings;f;"*holds a secret inline*";x," written inline is refused"]} each ("client_secret";"PRIV_KEY_FILE_PWD";"Auth_AccessToken");
+    .qunit.assertEquals[.qetl.source.inline_secret[`odbc;"DRIVER=x;client_secret={secret}"];0b;"its {secret} placeholder is not"]};
+
 .qt.qetl.source.test_a_refusal_names_the_rows_own_line_past_blank_lines:{[t]
     / The bad row is line 5 of the file, after two blank lines. Numbered from
     / the lines kept, it was reported as line 3 - a blank line (#803).

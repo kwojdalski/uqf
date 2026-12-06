@@ -7,6 +7,7 @@ import {
   writeToken,
 } from "./api/client";
 import type { RemoteDeleteResponse } from "./api/services";
+import { inspectionRefusal, useCapabilities } from "./capabilities";
 
 export function FileDelete({
   target,
@@ -23,6 +24,7 @@ export function FileDelete({
   onBusy: (busy: boolean) => void;
   onRefresh: () => Promise<void>;
 }) {
+  const refused = inspectionRefusal(useCapabilities().inspection, target);
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<RemoteDeleteResponse>();
   const [error, setError] = useState("");
@@ -95,7 +97,14 @@ export function FileDelete({
       <button
         type="button"
         data-activity="files.delete"
-        disabled={disabled || busy || paths.length === 0 || paths.length > 100}
+        disabled={
+          disabled ||
+          busy ||
+          Boolean(refused) ||
+          paths.length === 0 ||
+          paths.length > 100
+        }
+        title={refused || undefined}
         onClick={remove}
       >
         {busy ? "Deleting…" : `Delete selected (${paths.length})`}
@@ -103,6 +112,7 @@ export function FileDelete({
       <p className="note">
         Delete at most 100 entries per request. Directories must be empty.
       </p>
+      {refused && <p className="note">{refused}</p>}
       {error && <p role="alert">{error}</p>}
       {report && (
         <ul aria-label="Deletion results">
