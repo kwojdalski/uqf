@@ -156,8 +156,16 @@ def run(paths: UqsPaths, sc: stack_compress.Scope, todo: list[str], *, as_json: 
     # once, after the last partition - and after a failure too, since every
     # partition before it changed
     if any(d["files"] for d in done):
-        with held():
-            reloaded = stack_compress.reload(paths, sc)
+        try:
+            with held():
+                reloaded = stack_compress.reload(paths, sc)
+        except (UqsError, OSError) as exc:
+            # the partitions are compressed whatever the reload did: the run is
+            # settled and reported, never left pending (#3246)
+            why = f"HDB reload: {exc} - {len(done)} partition(s) compressed, not reloaded"
+            failed = failed or {"partition": "HDB reload", "error": why}
+            if failed["partition"] != "HDB reload":
+                failed = {**failed, "error": f"{failed['error']}; {why}"}
     if reloaded is not None and not as_json:
         console.print(
             f"  HDB reload: {reloaded.get('reloaded')} of {reloaded.get('registered')} "
