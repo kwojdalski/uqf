@@ -102,7 +102,7 @@
 / @param w the window
 / @param p the params, or (::)
 / @return the merged params
-/ @throws error naming the missing column, the unknown param, or the param of the wrong type
+/ @throws error naming the missing column, the unknown param, the param of the wrong type, or a time column that holds a null or runs backwards
 / @eg .qf.mkt.vol_params[`rv;([] time:enlist 2026.09.17D10:00:00;mid:enlist 100f);::]`step  -> 0D00:00:01.000000000
 .qf.mkt.vol_params:{[name;w;p] .qf.mkt.vol_params_as["vol_",string name;name;w;p]};
 
@@ -119,6 +119,7 @@
     row:.qf.mkt.vol_row[`$label;name];
     if[not .Q.qt w; '(label,": w must be a table")];
     .qf.util.require_cols[`$label;`w;w;row`needs];
+    if[`time in row`needs; .qf.mkt.vol_require_ordered[label;row`input;w]];
     merged:.qf.util.resolve_opts[`$label;p;row`defaults];
     given:$[(::)~p; `symbol$(); key p];
     if[0=count given; :merged];
@@ -126,8 +127,25 @@
     if[count bad; '(label,": param ",(", " sv string bad)," has the wrong type - it must have the type of its default")];
     merged};
 
+/ Refuse a window whose time column holds a null or is not in time order (within each venue, for a cross window, whose
+/ series are interleaved). Every measure reads its window as ordered by time - the grid by bin, the tick clock and the
+/ bars by row - so an unsorted window gave a plausible wrong volatility and a null time nulled the measure (#3265).
+/ @param label the called function's name, with the vol_ prefix
+/ @param input the measure's input, from its registry row
+/ @param w the window
+/ @return null
+/ @throws error naming the measure when a time is null or the times run backwards
+/ @private
+.qf.mkt.vol_require_ordered:{[label;input;w]
+    t:w`time;
+    if[any null t; '(label,": column time must not hold a null - a window row has an instant")];
+    ascending:{[t] all (1_ t)>=-1_ t};
+    ok:$[input=`cross; all ascending each t group w`venue; ascending t];
+    if[not ok; '(label,": column time must be ascending",$[input=`cross;" within each venue";""]," - a window is ordered by time")];
+    };
+
 / The one param every return clock reads, checked: the calendar's step (a positive timespan), the tick clock's every
-/ (at least 1), the volume clock's bucket (positive; a null is refused). Run by every measure right after vol_params, so a
+/ (a whole number, at least 1: a fraction was rounded, #3265), the volume clock's bucket (positive; a null is refused). Run by every measure right after vol_params, so a
 / bad clock param throws whatever the window's length.
 / @param name the measure, without the vol_ prefix (`returns when vol_returns is called directly)
 / @param q its merged params
@@ -137,7 +155,7 @@
 / @eg .qf.mkt.vol_clock_params[`rv;enlist[`step]!enlist 0D00:00:01;`calendar]
 .qf.mkt.vol_clock_params:{[name;q;clock]
     if[clock=`calendar; .qf.util.param_span[`vol;name;q;`step]; :(::)];
-    if[clock=`tick; .qf.util.param_at_least[`vol;name;q;`every;1]; :(::)];
+    if[clock=`tick; .qf.util.param_whole[`vol;name;q;`every;1]; :(::)];
     .qf.util.param_positive[`vol;name;q;`bucket];
     };
 
@@ -177,9 +195,12 @@
 / @param window the window's length, a timespan
 / @param year the length of the year, a timespan (365D for calendar time)
 / @return x * sqrt(year/window)
+/ @throws error when window or year is not a positive timespan atom: a minute (00:15) or a long compared with 0D and
+/   passed, and was read as nanoseconds - 245000 times the annualising factor (#3265)
 / @eg .qf.mkt.vol_annualise[0.001;0D00:15;365D]  -> 0.1871897
 .qf.mkt.vol_annualise:{[x;window;year]
-    if[not (window>0D) and year>0D; '"vol_annualise: window and year must be positive timespans"];
+    ok:{[s] $[-16h=type s; s>0D; 0b]};
+    if[not (ok window) and ok year; '"vol_annualise: window and year must be positive timespans"];
     scale:(`float$year)%`float$window;
     x*sqrt scale};
 
@@ -188,6 +209,15 @@
 / @return the price vector
 / @private
 .qf.mkt.vol_prices:{[w] $[`mid in cols w; `float$w`mid; `float$w`price]};
+
+/ The one rule of what a price is, read by every measure that takes a mid or a trade price: not null, positive and
+/ finite. A zero mid is a withdrawn book's placeholder and an infinity no price at all; each read as a price was a
+/ move to it and back. The rule was written out in six places, and the one that left out the zero fed Hawkes a
+/ change event at every placeholder (#3265).
+/ @param px a price vector
+/ @return a boolean per price
+/ @eg .qf.mkt.vol_is_price 100 0 0n 0w -1 1.1  -> 100001b
+.qf.mkt.vol_is_price:{[px] p:`float$px; (not null p) and (p>0f) and p<0w};
 
 / The mid of a window as-of a regular grid: the latest at or before each instant, so a book is in force until the
 / next arrives, and null before the first. The grid runs from `start` to `end` (a window's first and last time
@@ -238,9 +268,11 @@
     sz:`float$w`size;
     usable:keep and (not null sz) and sz>=0f;
     cum:sums sz where usable;
-    closed:`long$floor (last cum)%`float$bucket;
-    if[(0=count cum) or closed<1; :`float$()];
-    closes:cum binr (bucket*`float$(1+til closed));
+    if[0=count cum; :`float$()];
+    / microstructure_tape.q's rule, with its slack: six trades of 0.1 are six buckets of 0.1, not five (#3265)
+    closed:.qf.mkt.complete_buckets[last cum;`float$bucket];
+    if[closed<1; :`float$()];
+    closes:.qf.mkt.bucket_closes[cum;`float$bucket;closed];
     1_ deltas log (px where usable) closes};
 
 / Log returns of a window's price on one of three clocks, chosen by p`clock:
@@ -249,7 +281,7 @@
 / tick - the price of every `every`-th row inside [start, end], a return between consecutive sampled rows;
 / volume - the price at which each COMPLETE bucket of `bucket` traded size closes (required), a return between consecutive closes; bucket j closes at the first trade taking the running size to
 /   j buckets, and a trade closing several repeats its price, a zero return; a trailing partial bucket is dropped.
-/ A null or non-positive price is dropped before any clock reads it.
+/ A price that is not one (vol_is_price: null, non-positive or infinite) is dropped before any clock reads it.
 / @param w a window with time and mid or price (and size for the volume clock)
 / @param p clock, step, start, end, every, bucket; a key it lacks takes its default
 / @return the log returns, a float vector, oldest first
@@ -261,11 +293,11 @@
     .qf.mkt.vol_clock_params[`returns;q;clock];
     if[clock=`calendar;
         g:.qf.mkt.vol_grid_span[w;q`start;q`end;q`step];
-        px:exec mid from g where (not null mid) and mid>0f;
+        px:exec mid from g where .qf.mkt.vol_is_price mid;
         :1_ deltas log px];
     t:w`time;
     px:.qf.mkt.vol_prices w;
-    keep:(not null px) and px>0f;
+    keep:.qf.mkt.vol_is_price px;
     if[not null q`start; keep:keep and t>=q`start];
     if[not null q`end; keep:keep and t<=q`end];
     if[clock=`tick;
@@ -284,7 +316,7 @@
 .qf.mkt.vol_bars:{[w;width]
     .qf.util.param_span[`vol;`bars;enlist[`width]!enlist width;`width];
     px:.qf.mkt.vol_prices w;
-    ok:(not null px) and px>0f;
+    ok:.qf.mkt.vol_is_price px;
     t:([] time:(w`time) where ok; px:px where ok);
     0!select open:first px,high:max px,low:min px,close:last px by bar_start:width xbar time from t};
 

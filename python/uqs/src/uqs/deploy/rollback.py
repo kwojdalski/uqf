@@ -24,18 +24,21 @@ before `current` moves, and the interruption then goes on, as a push's does
 (#1664, #2175); one while `current` moves leaves the verified target running
 and says what `current` names. Nothing is deleted - the release rolled back from stays in
 releases/, so a push of the same artifact is refused and a rollback with
---release can return to it.
+--release can return to it. Once `current` moves, the target's report records
+the release it replaced: the one rolled back from, which status shows as the
+previous release, prune keeps, and a second rollback returns to.
 """
 
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 
 from uqs.deploy import report as deploy_report
-from uqs.deploy.config import REPORT, UNREADABLE_REPORT, Config, DeployError, redact
+from uqs.deploy.config import REPLACE_PY, REPORT, UNREADABLE_REPORT, Config, DeployError, redact
 from uqs.deploy.lock import LockLost
 from uqs.deploy.remote import Transport, q
-from uqs.deploy.selection import Selection, started_by
+from uqs.deploy.selection import Selection
 from uqs.deploy.stages import Deployment
 from uqs.logger import get_logger
 
@@ -50,10 +53,11 @@ def _report(dep: Deployment, release: str) -> dict:
     )
     try:
         report = deploy_report.read(json.loads(out))
+        if not all(isinstance(p, dict) and "process" in p for p in report["processes"]):
+            raise KeyError("process")  # a report naming no process for one is unreadable
         return {
             **report,
             "profile": report["profile"],
-            "processes": [p["process"] for p in report["processes"]],
             "extra_processes": list(report.get("extra_processes", [])),
             "start_env": deploy_report.start_env(report),
         }
@@ -64,10 +68,31 @@ def _report(dep: Deployment, release: str) -> dict:
 
 
 def _started(report: dict) -> list[str]:
-    """What a release's start ran: its verified processes - or, in a report
-    that names none, its profile resolved - and its extra processes (#1040)."""
-    procs = report["processes"] or started_by(report["profile"], [])
-    return list(dict.fromkeys([*procs, *report["extra_processes"]]))
+    """What a release's start ran: report.started, the one reading a push's
+    stop of the previous release uses too (#3179, #3252)."""
+    return deploy_report.started(report)
+
+
+def _record(dep: Deployment, target: str, then: dict, current: str) -> None:
+    """The target's report says it now replaced `current` (#3252): so status
+    names `current` as previous, prune keeps it, and a second rollback returns
+    to it rather than further back. A failed write is logged: `current` has
+    already moved, and the server runs the verified target."""
+    body = {k: v for k, v in then.items() if k != "start_env"}
+    at = datetime.now(UTC).isoformat(timespec="seconds")
+    body.update(previous_release=current, rolled_back_from=current, rolled_back_at=at)
+    path = f"{dep.releases}/{target}"
+    try:
+        dep.run(
+            "rollback",
+            "recording the rollback in the target's report",
+            f"cat > {q(path)}/{REPORT}.new <<'DEPLOYREPORT'",
+            json.dumps(body, indent=2),
+            "DEPLOYREPORT",
+            f"python3 -c {q(REPLACE_PY)} {q(path)}/{REPORT}.new {q(path)}/{REPORT}",
+        )
+    except DeployError as exc:
+        log.warning("could not record the rollback in {}'s report: {}", target, redact(str(exc)))
 
 
 def _current(dep: Deployment) -> str:
@@ -164,6 +189,7 @@ def rollback(
             return 1, {"ok": False, **failed, "restore": outcome}
         reached = "activate"
         dep.activate(target)
+        _record(dep, target, then, current)
         return 0, {"ok": True, "rollback": "done", **plan, "current": target}
     except BaseException as exc:
         # A stop that failed, or Ctrl-C in the target's verify wait: the same

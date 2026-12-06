@@ -138,7 +138,9 @@ def _run(
     facts: dict,
     on_report: OnReport | None = None,
 ) -> int:
-    dep.take_lock()
+    broke = dep.take_lock()
+    said = "a stale holder's lock broken" if broke else "the lock was free"
+    overrides.settle(report.exceptions, overrides.BREAK_LOCK, broke, said)
     release: str | None = None
     try:
         state = dep.locked_state()
@@ -168,6 +170,9 @@ def _run(
         dep.beat()
         log.info("checking the shared HDB against the release's schema")
         report.hdb = hdb.check(dep, release)
+        filled = report.hdb.get("hdb") == "filled"
+        said = "missing tables or columns filled" if filled else "nothing to fill"
+        overrides.settle(report.exceptions, overrides.FIX_HDB, filled, said)
         dep.beat()
         log.info("offline smoke test")
         dep.smoke(release)

@@ -931,3 +931,11 @@
     .qetl.source.define[`t;.qt.qetl.source.decl[]];
     lines:.qt.support.captured_log[0b;{.qetl.log.debug[1b]; .qetl.source.fetch_window_via[`t;0Ni;2026.09.11D00:00;2026.09.12D00:00;{[h;a;b] ()}]; .qetl.log.debug[0b]}];
     .qunit.assertEquals[(lines[;1];lines[;2]);(`source`source;("fetching";"fetched"));"the fetch is the source channel's"]};
+
+/ #3260 COREB-6: validate_live held an empty live table's string column (meta " ") to "C" and refused
+/ a correct source, where the fixture and fetch path let it pass (#2400).
+.qt.qetl.source.test_validate_live_takes_an_empty_tables_string_column:{[t]
+    reader:{[nm] select c, t from 0!meta ([] time:`timestamp$(); sym:`symbol$(); note:())};
+    .qunit.assertEquals[.qetl.source.live_check_table[reader;"t";`t;`time`sym`note;"psC"];::;"an untyped () where a string column is declared"];
+    .qunit.assertThrows[{.qetl.source.live_check_table[x;"t";`t;`time`sym`note;"psC"]};{[nm] ([] c:`time`sym`note; t:"psj")};
+        "validate_live: t type mismatch on note (expected C, got j)";"a typed column of another type is still refused"]};

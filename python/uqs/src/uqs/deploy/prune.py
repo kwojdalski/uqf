@@ -47,6 +47,9 @@ log = get_logger()
 
 #: A release id as `uqs deploy build` names one: UTC build time, then the revision.
 RELEASE_ID = re.compile(r"\d{8}T\d{6}Z-[0-9a-f]{12}")
+#: What an extraction that never finished left (stages.transfer's
+#: `.<rid>.partial`): pushes run only under the lock prune holds (#3251).
+RELEASE_PARTIAL = re.compile(rf"\.{RELEASE_ID.pattern}\.partial")
 
 #: Where every component's runtimes live, under --dest.
 RUNTIMES_ROOT = "shared/runtimes"
@@ -60,7 +63,10 @@ PARTIAL_ID = re.compile(rf"({'|'.join(COMPONENTS)})/\.[0-9a-f]{{64}}\.partial")
 #: Every release under argv[1], with `current` (argv[2]) resolved, and the
 #: runtimes under argv[3]'s component directories (argv[4:]): one JSON object.
 #: Sizes are what removing each would free - files, not links. A release's
-#: `runtimes` are those its deploy.env names, as <component>/<sha256>.
+#: `runtimes` are those its deploy.env names, as <component>/<sha256>: matched
+#: by the path's last two folders and on, never the --dest it was pushed with,
+#: which another spelling of the same directory (`/srv/./uqf`, a symlink)
+#: would not match - and a runtime current still uses would go (#3251).
 LIST_PY = r"""
 import json, os, sys
 import re
@@ -68,9 +74,19 @@ root, cur, runtimes, kinds = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 # normpath: a link ending in "/" names its release, as `basename "$(readlink)"`
 # says everywhere else (#2445)
 current = os.path.basename(os.path.normpath(os.readlink(cur))) if os.path.islink(cur) else ""
-named = re.compile(re.escape(runtimes) + r"/((?:" + "|".join(kinds)
+tail = "/".join(os.path.normpath(runtimes).split("/")[-2:])
+named = re.compile("/" + re.escape(tail) + r"/((?:" + "|".join(kinds)
                    + r")/[0-9a-f]{64})(?![0-9a-f])")
-out = {"current": current, "releases": [], "runtimes": []}
+out = {"current": current, "releases": [], "runtimes": [], "runtime_bytes": {}}
+def size_of(path):
+    size = 0
+    for d, _, files in os.walk(path):
+        for f in files:
+            try:
+                size += os.lstat(os.path.join(d, f)).st_size
+            except OSError:
+                pass
+    return size
 # which releases a process runs from: its cwd or exe under root (#2980). Only
 # processes this user may read are seen; a report's FAILED stop covers the rest.
 real = os.path.realpath(root) + os.sep
@@ -88,19 +104,15 @@ for pid in os.listdir("/proc") if os.path.isdir("/proc") else []:
 for kind in kinds:
     d = os.path.join(runtimes, kind)
     if os.path.isdir(d):
-        out["runtimes"] += sorted(kind + "/" + n for n in os.listdir(d)
-                                  if os.path.isdir(os.path.join(d, n)))
+        for n in sorted(os.listdir(d)):
+            if os.path.isdir(os.path.join(d, n)):
+                out["runtimes"].append(kind + "/" + n)
+                out["runtime_bytes"][kind + "/" + n] = size_of(os.path.join(d, n))
 for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
     path = os.path.join(root, name)
     if os.path.islink(path) or not os.path.isdir(path):
         continue
-    size = 0
-    for d, _, files in os.walk(path):
-        for f in files:
-            try:
-                size += os.lstat(os.path.join(d, f)).st_size
-            except OSError:
-                pass
+    size = size_of(path)
     try:
         with open(os.path.join(path, "deploy-report.json")) as fh:
             report = json.load(fh)
@@ -172,13 +184,11 @@ def decide(listing: dict, keep: int, confirmed: dict | None = None) -> dict:
         reasons[current] = "current"
     if confirmed is not None:
         for name in releases:
-            unconfirmed = name not in confirmed["removed"] and RELEASE_ID.fullmatch(name)
+            unconfirmed = name not in confirmed["removed"] and _removable(name)
             if name not in reasons and unconfirmed:
                 reasons[name] = "not in the set the operator confirmed"
-    removed = [
-        name for name in sorted(releases) if name not in reasons and RELEASE_ID.fullmatch(name)
-    ]
-    odd = sorted(n for n in releases if n not in reasons and not RELEASE_ID.fullmatch(n))
+    removed = [name for name in sorted(releases) if name not in reasons and _removable(name)]
+    odd = sorted(n for n in releases if n not in reasons and not _removable(n))
     for name in odd:
         reasons[name] = "not named like a release, so never removed"
     result = {
@@ -197,7 +207,16 @@ def decide(listing: dict, keep: int, confirmed: dict | None = None) -> dict:
                 for n in gone
                 if n not in agreed
             ]
+        # what removing the runtimes frees too, not the releases' alone (#3251)
+        sizes = listing.get("runtime_bytes") or {}
+        result["freed_bytes"] += sum(sizes.get(n, 0) for n in result["runtimes"]["removed"])
     return result
+
+
+def _removable(name: str) -> bool:
+    """A name prune may remove under releases/: a release, or what an
+    extraction of one left half done."""
+    return bool(RELEASE_ID.fullmatch(name) or RELEASE_PARTIAL.fullmatch(name))
 
 
 def _runtimes(found: list[str], left: list[dict]) -> dict:
@@ -295,7 +314,8 @@ def render(doc: dict) -> str:
     runtimes = doc.get("runtimes") or {}
     gone = [f"release {n}" for n in doc["removed"]]
     gone += [f"runtime {n}" for n in runtimes.get("removed", [])]
-    lines = [f"{verb} {len(doc['removed'])} release(s), {doc['freed_bytes']} bytes"]
+    rts = f" and {len(runtimes['removed'])} runtime(s)" if runtimes.get("removed") else ""
+    lines = [f"{verb} {len(doc['removed'])} release(s){rts}, {doc['freed_bytes']} bytes"]
     lines += [f"  - {n}" for n in gone]
     lines += [f"  kept release {k['release']}: {k['why']}" for k in doc["kept"]]
     lines += [f"  kept runtime {k['runtime']}: {k['why']}" for k in runtimes.get("kept", [])]

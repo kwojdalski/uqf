@@ -42,7 +42,7 @@ from uqs.attach.drift import Blocker
 from uqs.attach.facts import Host, PublisherPort
 from uqs.attach.findings import Finding
 from uqs.attach.manifest import Manifest, now
-from uqs.attach.registry import Registry, write
+from uqs.attach.registry import Registry, locked, write
 from uqs.attach.topology import TICKERPLANT, Observation
 from uqs.portexpr import resolve
 from uqs.stack import attach_state
@@ -164,10 +164,18 @@ def _drifted(path: Path | str, procname: str, how: str) -> str:
     )
 
 
+def _here(t: Target) -> list[dict[str, str]]:
+    """The process file's rows not known to be on another machine: torq.sh on this
+    one starts only those, and a port elsewhere never clashes (preflight's rule,
+    #1686; ATTACH2-7). A host that cannot be told counts as this one."""
+    host = Host()
+    return [r for r in t.registry.rows() if not host.is_elsewhere(r.get("host") or "localhost")]
+
+
 def _ports(t: Target, att: Attachment) -> list[str]:
     env = {**os.environ, "KDBBASEPORT": str(att.stack.id)}
     out = []
-    for row in t.registry.rows():
+    for row in _here(t):
         if row.get("procname") == t.procname:
             continue
         port = resolve(row.get("port"), env)
@@ -183,7 +191,7 @@ def _ports(t: Target, att: Attachment) -> list[str]:
 
 
 def _tickerplants(t: Target, att: Attachment, obs: Observation | None) -> list[str]:
-    tps = [r["procname"] for r in t.registry.rows() if r.get("proctype") == TICKERPLANT]
+    tps = [r["procname"] for r in _here(t) if r.get("proctype") == TICKERPLANT]
     chosen = att.stack.tickerplant or (obs.tickerplant.procname if obs and obs.tickerplant else "")
     if not tps:
         return [f"{t.registry.path} lists no {TICKERPLANT}: is it this stack's process file?"]
@@ -311,7 +319,7 @@ def register(
     """Write the launcher, then the row - each journalled (module docstring).
     Idempotent: what already reads as derived is left alone. Returns what it did.
     `lost`: the tables a restart would not restore, as verify just judged them."""
-    with config.locked(att.name, state_dir):
+    with config.locked(att.name, state_dir), locked(att.native.process_file, state_dir):
         m = Manifest.load(att.name, state_dir)
         t = target(att, root, port, state_dir)
         found = problems(t, att, m, obs, lost)
@@ -363,7 +371,9 @@ def unregister(m: Manifest, *, dry_run: bool = False) -> tuple[list[str], list[B
         if current is not None:
             m.registrations[ROW] |= {"status": "removing", "value": current, "at": now()}
             m.save()
-            write(Path(rec["path"]), Registry.read(Path(rec["path"])).without_line(current))
+            # read again under it (RACES-11); the manifest is <root>/<name>/manifest.json
+            with locked(rec["path"], m.path.parent.parent):
+                write(Path(rec["path"]), Registry.read(Path(rec["path"])).without_line(current))
             said.append(f"{rec['procname']} row removed from {rec['path']}")
         del m.registrations[ROW]
         m.save()

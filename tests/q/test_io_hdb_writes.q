@@ -1,0 +1,132 @@
+/ test_io_hdb_writes.q - what the HDB writer puts in a partition, at its edges (.qt.qetl.io.writes, #3260).
+/ .
+/ A late-filed twin of a partitioned worker or of an upsert, an empty table a retire or .Q.chk left,
+/ an infinite time, a segmented root, and a date whose tables are all empty. Every root is a fresh
+/ temporary directory; every date is long past, so no tickerplant day is reached.
+
+.qt.qetl.io.writes.root:{[] `$":",first system"mktemp -d"}
+
+/ A partition read back as a table, symbols decoded.
+.qt.qetl.io.writes.part:{[root;d;t]
+    base:.qetl.io.part_path[root;d;t];
+    c:get hsym `$base,"/.d";
+    flip c!{[base;x] v:get hsym `$base,"/",string x; $[type[v] within 20 76h; value v; v]}[base] each c}
+
+/ --- a late-filed twin (#884) ------------------------------------------------------------
+
+/ COREB-1: the US worker's row filed into 01-03 by receipt, its event on 01-02. The EU worker replacing
+/ its own window [01-02, 01-03) shares the key (account omits region) but not the partition.
+.qt.qetl.io.writes.test_a_partitioned_replace_leaves_a_siblings_late_filed_row:{[t]
+    root:.qt.qetl.io.writes.root[];
+    m:.qetl.io.hdb[root;`time];
+    .qetl.io.write[m;`acct;([] time:2026.01.03D00:05:00 2026.01.03D09:00:00; event_time:2026.01.02D23:59:00 2026.01.03D09:00:00;
+        region:`US`US; account:`X`Y; v:1 5f)];
+    .qetl.io.finish m;
+    o:`on_conflict`row_key`time_column`range_from`range_to`partition_column`partition!(`replace;`account;`event_time;2026.01.02D;2026.01.03D;`region;`EU);
+    .qetl.io.write_keyed[m;`acct;([] time:enlist 2026.01.02D12:00:00; event_time:enlist 2026.01.02D12:00:00; region:enlist `EU; account:enlist `X; v:enlist 2f);o];
+    .qunit.assertEquals[select region, account from .qt.qetl.io.writes.part[root;2026.01.03;`acct];([] region:`US`US; account:`X`Y);
+        "the US row of account X filed on 01-03 is not the EU worker's to withdraw"];
+    .qunit.assertEquals[exec region from .qt.qetl.io.writes.part[root;2026.01.02;`acct];enlist `EU;"the EU row is written on 01-02"]};
+
+/ The same worker's own late-filed twin still goes: the partition matches.
+.qt.qetl.io.writes.test_a_partitioned_replace_still_withdraws_its_own_late_filed_row:{[t]
+    root:.qt.qetl.io.writes.root[];
+    m:.qetl.io.hdb[root;`time];
+    .qetl.io.write[m;`acct;([] time:enlist 2026.01.03D00:05:00; event_time:enlist 2026.01.02D23:59:00; region:enlist `EU; account:enlist `X; v:enlist 1f)];
+    .qetl.io.finish m;
+    o:`on_conflict`row_key`time_column`range_from`range_to`partition_column`partition!(`replace;`account;`event_time;2026.01.02D;2026.01.03D;`region;`EU);
+    .qetl.io.write_keyed[m;`acct;([] time:enlist 2026.01.02D23:59:00; event_time:enlist 2026.01.02D23:59:00; region:enlist `EU; account:enlist `X; v:enlist 2f);o];
+    .qunit.assertEquals[count .qt.qetl.io.writes.part[root;2026.01.03;`acct];0;"its own twin is withdrawn from 01-03"]};
+
+/ ETLSRC-3: a decoder's row, keyed by its broker time, stamped by the plant just after midnight. The
+/ backfill twin cut on `time` files it just before: under upsert one key is one row.
+.qt.qetl.io.writes.event_row:{[tm] ([] time:enlist tm; topic:enlist `drops; offset:enlist 7; broker_time:enlist 2026.01.02D23:59:59.998; px:enlist 1f)}
+
+.qt.qetl.io.writes.test_an_upsert_takes_its_late_filed_twin_out_of_the_next_day:{[t]
+    root:.qt.qetl.io.writes.root[];
+    m:.qetl.io.hdb[root;`time];
+    .qetl.io.write[m;`events;.qt.qetl.io.writes.event_row 2026.01.03D00:00:00.001];
+    .qetl.io.finish m;
+    o:`on_conflict`row_key`time_column`range_from`range_to!(`upsert;`topic`offset`broker_time;`time;2026.01.02D;2026.01.03D);
+    .qetl.io.write_keyed[m;`events;.qt.qetl.io.writes.event_row 2026.01.02D23:59:59.999;o];
+    .qunit.assertEquals[(count .qt.qetl.io.writes.part[root;2026.01.02;`events];count .qt.qetl.io.writes.part[root;2026.01.03;`events]);1 0;
+        "the row is on 01-02 once, and not on 01-03 as well"]};
+
+/ A key with no event time recurs day after day: an upsert of 01-02 leaves 01-03's own row (#2197).
+.qt.qetl.io.writes.test_an_upsert_keyed_without_an_event_time_leaves_the_next_day_alone:{[t]
+    root:.qt.qetl.io.writes.root[];
+    m:.qetl.io.hdb[root;`time];
+    .qetl.io.write[m;`bal;([] time:enlist 2026.01.03D17:00:00; account:enlist `A1; bal:enlist 200f)];
+    .qetl.io.finish m;
+    o:`on_conflict`row_key`time_column`range_from`range_to!(`upsert;`account;`time;2026.01.02D;2026.01.03D);
+    .qetl.io.write_keyed[m;`bal;([] time:enlist 2026.01.02D17:00:00; account:enlist `A1; bal:enlist 100f);o];
+    .qunit.assertEquals[exec bal from .qt.qetl.io.writes.part[root;2026.01.03;`bal];enlist 200f;"01-03's balance is its own row"]};
+
+/ --- empty tables ------------------------------------------------------------------------
+
+.qt.qetl.io.writes.notes:{[] ([] time:2026.01.02D10:00:00 2026.01.02D11:00:00; sym:`a`b; note:("first";"second"))}
+
+/ COREB-3: retire leaves an empty table beside the date's others, its string column an untyped ().
+.qt.qetl.io.writes.test_a_retired_table_with_a_string_column_takes_the_next_write:{[t]
+    root:.qt.qetl.io.writes.root[];
+    m:.qetl.io.hdb[root;`time];
+    .qetl.io.write[m;`tnote;.qt.qetl.io.writes.notes[]];
+    .qetl.io.write[m;`other;([] time:enlist 2026.01.02D10:00:00; sym:enlist `z; px:enlist 1f)];
+    .qetl.io.finish m;
+    .qetl.io.locked[root;.qetl.io.retire;(root;2026.01.02;`tnote)];
+    .qetl.io.write[m;`tnote;.qt.qetl.io.writes.notes[]];
+    p:.qt.qetl.io.writes.part[root;2026.01.02;`tnote];
+    .qunit.assertEquals[(exec t from meta p;p`note);("psC";("first";"second"));"the empty table is replaced by the write, typed as the batch"]};
+
+/ ...and the empty table .Q.chk fills into a date the table had no rows on.
+.qt.qetl.io.writes.test_a_table_filled_in_by_chk_takes_the_next_write:{[t]
+    root:.qt.qetl.io.writes.root[];
+    m:.qetl.io.hdb[root;`time];
+    .qetl.io.write[m;`tnote;.qt.qetl.io.writes.notes[]];
+    .qetl.io.write[m;`other;([] time:enlist 2026.01.03D10:00:00; sym:enlist `z; px:enlist 1f)];
+    .qetl.io.finish m;
+    n:.qetl.io.write[m;`tnote;([] time:enlist 2026.01.03D11:00:00; sym:enlist `b; note:enlist "late")];
+    .qunit.assertEquals[(n;.qt.qetl.io.writes.part[root;2026.01.03;`tnote]`note);(1;enlist "late");"01-03's filled-in table takes the row"]};
+
+/ COREB-2: a receiver asks holds before it answers a re-sent batch `duplicate; an emptied table holds none of it.
+.qt.qetl.io.writes.test_an_emptied_table_does_not_hold_a_batch:{[t]
+    root:.qt.qetl.io.writes.root[];
+    m:.qetl.io.hdb[root;`time];
+    b:([] time:enlist 2026.01.02D10:00:00; id:enlist 1; px:enlist 1f);
+    .qetl.io.write[m;`deals;b];
+    .qetl.io.write[m;`other;([] time:enlist 2026.01.02D10:00:00; sym:enlist `z)];
+    .qetl.io.finish m;
+    before:m[`holds][`deals;b];
+    .qetl.io.locked[root;.qetl.io.retire;(root;2026.01.02;`deals)];
+    .qunit.assertEquals[(before;m[`holds][`deals;b]);(enlist 1b;enlist 0b);"held while it has rows, not once retire empties it"]};
+
+/ COREB-9: when every table of a date is empty, retire removes the date, so retention does not find it forever.
+.qt.qetl.io.writes.test_retiring_the_last_table_with_rows_removes_the_date:{[t]
+    root:.qt.qetl.io.writes.root[];
+    m:.qetl.io.hdb[root;`time];
+    .qetl.io.write[m;`ta;([] time:enlist 2026.01.02D10:00:00; sym:enlist `a; px:enlist 1f)];
+    .qetl.io.write[m;`tb;([] time:enlist 2026.01.02D10:00:00; sym:enlist `b; px:enlist 2f)];
+    .qetl.io.finish m;
+    .qetl.io.locked[root;.qetl.io.retire;(root;2026.01.02;`ta)];
+    kept:asc key hsym `$1_string[root],"/2026.01.02";
+    .qetl.io.locked[root;.qetl.io.retire;(root;2026.01.02;`tb)];
+    .qunit.assertEquals[(kept;()~key hsym `$1_string[root],"/2026.01.02");(`ta`tb;1b);
+        "ta is left empty beside tb, and once tb goes too the date goes"]};
+
+/ --- refusals ----------------------------------------------------------------------------
+
+/ TIME-7: -0Wp was filed under <root>/-0W, which no HDB loads; 0Wp was called "today and later".
+.qt.qetl.io.writes.test_an_infinite_time_is_refused_and_nothing_is_written:{[t]
+    root:.qt.qetl.io.writes.root[];
+    m:.qetl.io.hdb[root;`time];
+    .qunit.assertThrows[{[m;x] .qetl.io.write[m;`tinf;([] time:-0Wp,2026.01.05D10:00:00; sym:`a`b; x:1 2)]}[m];::;
+        "hdb: tinf has rows with an infinite time (0Wp or -0Wp) - no date partition can hold them*";"-0Wp"];
+    .qunit.assertThrows[{[m;x] .qetl.io.write[m;`tinf;([] time:enlist 0Wp; sym:enlist `c; x:enlist 3)]}[m];::;
+        "hdb: tinf has rows with an infinite time*";"0Wp is not today and later"];
+    .qunit.assertEquals[count key root;0;"no partition was made"]};
+
+/ COREB-4: the staging area is beside the root, so a swap into a segment on another filesystem is unsafe.
+.qt.qetl.io.writes.test_a_segmented_root_is_refused:{[t]
+    root:.qt.qetl.io.writes.root[];
+    (hsym `$1_string[root],"/par.txt") 0: enlist "/elsewhere/seg1";
+    .qunit.assertThrows[{[r;x] .qetl.io.hdb[r;`time]}[root];::;"*is a segmented HDB (par.txt)*";"refused when the manager is made"]};

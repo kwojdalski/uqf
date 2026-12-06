@@ -141,7 +141,7 @@
     `.qetl.io.hdb_lock_wait set saved;
     system"rm -rf ",held;
     / two wildcards at most: `like` throws 'nyi on three on KDB-X
-    .qunit.assertTrue[r like "*could not take the lock at*";"refused while another live writer holds the root"];
+    .qunit.assertTrue[r like "*could not take the lock within*";"refused while another live writer holds the root"];
     .qunit.assertTrue[0<count ss[r;(1_string root),".write.lock"];"naming the root's own lock"];
     .qunit.assertEquals[count key root;0;"and nothing was written meanwhile"]};
 
@@ -181,7 +181,7 @@
     r:@[{.qetl.io.write[.qetl.io.hdb[x;`deal_time];`iodeals;.qt.qetl.io.deals[]]; `wrote};root;{x}];
     `.qetl.io.hdb_lock_wait set saved;
     system"rm -rf ",held;
-    .qunit.assertTrue[r like "*could not take the lock at*";"the root held through `:<root>/. refuses a writer given `:<root>"];
+    .qunit.assertTrue[r like "*could not take the lock within*";"the root held through `:<root>/. refuses a writer given `:<root>"];
     .qunit.assertEquals[count key root;0;"and nothing was written meanwhile"]};
 
 .qt.qetl.io.test_hdb_gives_the_rows_a_time_from_the_partition_column:{[t]

@@ -24,6 +24,7 @@ from uqs.attach import (
     backfill_run,
     block_text,
     config,
+    durability,
     facts,
     live,
     persist,
@@ -512,6 +513,69 @@ def test_after_detaching_a_published_attachment_applying_again_adopts_what_staye
     assert verify.verify(att, fake, state).ok
 
 
+def test_a_detached_attachment_given_other_tables_is_told_a_way_that_works(world):
+    """ATTACH-16 (#3250): a detached attachment applied for other tables was told
+    "detach it first" - which returns "already" and changes nothing."""
+    fake, make, state, schema, log = world
+    att = make()
+    apply_(att, fake, state)
+    fake.publish(TABLE)
+    detach_(att, fake, state)
+    other = dataclasses.replace(att, tables=(dataclasses.replace(att.tables[0], name="pb_other"),))
+    with pytest.raises(AttachmentError, match="it is detached .* under another name") as caught:
+        apply_(other, fake, state)
+    assert "detach it first" not in str(caught.value)
+
+
+@pytest.mark.parametrize("status", ["shared", "owned"])
+def test_a_table_of_another_shape_answered_shared_or_owned_is_a_failed_step(world, status):
+    """ATTACH2-6 (#3250): stp_register answers `matches: false` for a table there
+    with another shape whatever its ledger says; only `existing` was refused, a
+    shared or owned one was recorded done and published into."""
+    fake, make, state, schema, log = world
+    a = make("pb-a")
+    fake._register = lambda p, req: {"status": status, "matches": False, "owner": "pb-x",
+                                     "users": [], "published": True}  # fmt: skip
+    with pytest.raises(AttachmentError, match="the table exists with another shape"):
+        apply_(a, fake, state)
+    op = Manifest.load("pb-a", state).find("stp_register", "stp1", TABLE)
+    assert op is not None and op.status == "failed"
+
+
+def test_a_registration_whose_undo_failed_is_journalled_unknown_and_named(world):
+    """ATTACH-17 (#3250): stp_register's `undo_failed` was dropped, the step
+    recorded failed (nothing happened) while part of it stayed on the
+    tickerplant; now it is pending, of unknown outcome, so detach probes it."""
+    fake, make, state, schema, log = world
+    a = make("pb-a")
+    fake._register = lambda p, req: {"status": "failed", "detail": "openlog: hop", "step": 4,
+                                     "undone": 4, "undo_failed": [2]}  # fmt: skip
+    with pytest.raises(AttachmentError, match=r"undoing it failed at step\(s\) 2"):
+        apply_(a, fake, state)
+    op = Manifest.load("pb-a", state).find("stp_register", "stp1", TABLE)
+    assert op is not None and (op.status, op.ownership) == ("pending", "")
+    assert "undo of step(s) [2] failed" in op.note
+
+
+def test_a_shared_table_whose_uses_block_left_the_schema_file_is_not_restart_safe(world):
+    """ATTACH2-5 (#3250): the creator's block was looked for in the file, a
+    user's +uses block was not; without it a restart does not make the user one
+    again, yet the table was judged restart-safe and the start gate skipped."""
+    fake, make, state, schema, log = world
+    a, b = make("pb-a"), make("pb-b")
+    apply_(a, fake, state)
+    apply_(b, fake, state)
+    text = schema.read_text()
+    span = block_text.locate(text, "pb-b+uses")
+    assert span is not None
+    schema.write_text(text[: span[0]] + text[span[1] :])  # restored from an older backup
+    m = Manifest.load("pb-b", state)
+    (verdict,) = durability.from_manifest(b, m, schema.read_text())
+    assert not verdict.restored
+    assert "pb-b's +uses block is no longer in the schema file" in verdict.why
+    assert live.needed(b, m, LOCAL), "the start gate asks the stack"
+
+
 def restart_without_the_table(fake: FakeStack) -> None:
     """What a tickerplant restart does to a table no block defines, rdb and wdb
     restarted after it: gone from all three."""
@@ -826,6 +890,51 @@ def test_a_user_that_cannot_leave_a_down_consumer_s_ledger_is_not_recorded_as_le
     assert detach_(b, fake, state).outcome == "detached"
     left = {o.id: o.status for o in Manifest.load("pb-b", state).operations}
     assert all(left[o.id] == "reverted" for o in shared)
+
+
+def test_a_step_of_unknown_outcome_after_publication_refuses_the_detach(world):
+    """ATTACH-14: after publication a consumer step whose outcome apply never
+    learned was skipped, and the attachment marked detached while the down
+    consumer still listed it as a user. Now the detach refuses, naming it."""
+    fake, make, state, schema, log = world
+    a, b = make("pb-a"), make("pb-b")
+    apply_(a, fake, state)
+    apply_(b, fake, state)
+    m = Manifest.load("pb-b", state)
+    op = m.find("consumer_attach", "rdb1", TABLE)
+    assert op is not None
+    op.status, op.ownership, op.note = "pending", "", "outcome unknown: connection lost"
+    m.save()
+    fake.publish(TABLE, 3)
+    rdb1 = fake.named("rdb1")["port"]
+    fake.down.add(rdb1)
+    result = detach_(b, fake, state)
+    assert result.outcome == "refused"
+    assert "consumer_attach of piggybank_general_ledger on rdb1 has an unknown outcome" in (
+        reasons(result)
+    )
+    assert Manifest.load("pb-b", state).state != "detached"
+    assert fake.named("rdb1")["owned"][TABLE]["users"] == ["pb-b"]
+
+
+def test_a_uses_block_that_cannot_be_removed_after_publication_stops_the_detach(world):
+    """ATTACH2-2: after publication a +uses block that could not be removed was
+    only noted and the attachment marked detached; the block made it a user
+    again at the next tickerplant restart. Now the detach stops, like a leave."""
+    fake, make, state, schema, log = world
+    a, b = make("pb-a"), make("pb-b")
+    apply_(a, fake, state)
+    apply_(b, fake, state)
+    fake.publish(TABLE, 3)
+    lines = schema.read_text().splitlines(keepends=True)
+    i = max(n for n, x in enumerate(lines) if x.startswith("/ BEGIN uqs-attach pb-b+uses"))
+    lines[i + 1] = lines[i + 1].rstrip("\n") + " \n"  # an operator edits inside the block
+    schema.write_text("".join(lines))
+    with pytest.raises(AttachmentError, match="the \\+uses block for .* could not be removed"):
+        detach_(b, fake, state)
+    m = Manifest.load("pb-b", state)
+    assert m.state != "detached"
+    assert [o.status for o in m.operations if o.op == "schema_uses"] == ["done"]
 
 
 def test_a_one_character_user_is_a_list_of_one_after_a_restart(world, tmp_path, q_binary):

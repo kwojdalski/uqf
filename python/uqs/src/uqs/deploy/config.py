@@ -9,10 +9,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from uqs.deploy import components, pins
+from uqs.deploy import config_values as values
 from uqs.deploy.artifact import Artifact, ReleaseError, read_artifact
-from uqs.paths import UqsError
 from uqs.stack import redact as stack_redact
-from uqs.stack import site_fields
 
 #: Files an operator keeps on the server and every release links in, by their
 #: path in the repository. Absent ones are simply not linked.
@@ -49,23 +48,6 @@ WRITE_NEW_PY = "import shutil,sys; shutil.copyfileobj(sys.stdin.buffer, open(sys
 REPORT = "deploy-report.json"
 SMOKE_MARKER = "DEPLOY_SMOKE_OK"
 VERIFY_MARKER = "DEPLOY_VERIFY_OK"
-
-_DEST = re.compile(r"/[A-Za-z0-9._/-]*[A-Za-z0-9._-]")
-_HOST = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._@-]*")
-#: A POSIX-portable account name, as useradd accepts by default.
-_USER = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
-_PROFILE = re.compile(r"[a-z][a-z0-9_]*")
-_JOB = re.compile(r"[a-z][a-z0-9_]*")
-_ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-#: What deploy.env sets itself, so --launcher-env may not: TorQ's own core
-#: and generated configuration, q, uqs's variables, and every other name
-#: server.env_lines or kafka.env_lines exports - but TORQDATAHOME, which a
-#: site launcher may point at its own data directory.
-_DEPLOY_OWNED = frozenset({
-    "TORQHOME", "TORQAPPHOME", "SETENV", "TORQPROCESSES", "QCMD", "QHOME",
-    "UV_OFFLINE", "UQF_LIVE_SOURCES_REQUIRED", "UQF_PYTHON_RUNTIME", "UQF_KFK_HOME",
-})  # fmt: skip
-
 
 #: What a report or the verifier's output can fail to parse with, as named
 #: tuples so each `except` says what it expects.
@@ -191,53 +173,6 @@ class Config:
         return self.data_dir or f"{self.dest}/shared/data"
 
 
-def _absolute(name: str, value: str | None) -> str | None:
-    if value is None:
-        return None
-    if not _DEST.fullmatch(value) or "/../" in f"{value}/" or "//" in value:
-        raise DeployError(
-            "arguments",
-            f"{name} {value!r} must be an absolute path of letters, digits and . _ - /",
-        )
-    return value.rstrip("/") or "/"
-
-
-def _q_path(name: str, value: str | None) -> str | None:
-    """An explicit --q-cmd/--q-home: absolute, and spaces allowed - it is quoted
-    everywhere it goes. No `..`, and no control characters."""
-    if value is None:
-        return None
-    parts = value.split("/")
-    if not value.startswith("/") or ".." in parts or any(ord(ch) < 32 for ch in value):
-        raise DeployError("arguments", f"{name} {value!r} must be an absolute path")
-    return value.rstrip("/") or "/"
-
-
-def _launcher_env(values: Sequence[str]) -> dict[str, str]:
-    """--launcher-env NAME=VALUE, for a site launcher's own variables. A name
-    deploy.env already sets, or one uqs reads, is refused rather than allowed
-    to quietly win or lose."""
-    env: dict[str, str] = {}
-    for item in values:
-        name, sep, value = item.partition("=")
-        if not sep or not _ENV_NAME.fullmatch(name):
-            raise DeployError("arguments", f"--launcher-env {item!r} must be NAME=VALUE")
-        if name in _DEPLOY_OWNED or name.startswith("UQS_"):
-            raise DeployError("arguments", f"--launcher-env {name} is set by the deployment itself")
-        if any(ord(ch) < 32 for ch in value):
-            raise DeployError("arguments", f"--launcher-env {name} has a control character")
-        env[name] = value
-    return env
-
-
-def _process_fields(value: str) -> tuple[str, ...]:
-    """--process-fields: the site columns, each a plain name TorQ lacks."""
-    try:
-        return site_fields.parse(value, "--process-fields")
-    except UqsError as exc:
-        raise DeployError("arguments", str(exc)) from None
-
-
 def make_config(
     *,
     artifact: str,
@@ -292,40 +227,38 @@ def make_config(
 ) -> Config:
     """A Config from `uqs deploy push`'s options - each value checked, since
     every one of them ends up inside a script the server's shell runs."""
-    if not _HOST.fullmatch(ssh):
-        raise DeployError("arguments", f"--ssh {ssh!r} is not an ssh destination")
-    if remote_user is not None and not _USER.fullmatch(remote_user):
-        raise DeployError("arguments", f"--remote-user {remote_user!r} is not an account name")
-    if not _PROFILE.fullmatch(profile):
-        raise DeployError("arguments", f"--profile {profile!r} is not a profile name")
-    timeouts = {
-        "connect-timeout": connect_timeout,
-        "command-timeout": command_timeout,
-        "smoke-timeout": smoke_timeout,
-        "verify-timeout": verify_timeout,
-        "live-check-timeout": live_check_timeout,
-    }
-    for name, value in timeouts.items():
-        if value <= 0:
-            raise DeployError("arguments", f"--{name} must be positive")
-    names = tuple(dict.fromkeys(j.strip() for j in jobs.split(",") if j.strip()))
-    for job in names:
-        if not _JOB.fullmatch(job):
-            raise DeployError("arguments", f"--jobs {job!r} is not a job name")
-    checked = tuple(dict.fromkeys(s.strip() for s in live_check.split(",") if s.strip()))
-    for source in checked:
-        if not _JOB.fullmatch(source):
-            raise DeployError("arguments", f"--live-check {source!r} is not a source name")
-    if release_repo is not None and not re.fullmatch(
-        r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", release_repo
-    ):
-        raise DeployError("arguments", f"--release-repo {release_repo!r} is not OWNER/NAME")
-    if keep is not None and keep < 0:
-        raise DeployError("arguments", "--keep must be 0 or more")
-    if soak is not None and soak <= 0:
-        raise DeployError("arguments", "--soak must be positive")
-    modes = {"q": q_mode, "torq": torq_mode, "python": python_mode}
     try:
+        if not values.HOST.fullmatch(ssh):
+            raise ValueError(f"--ssh {ssh!r} is not an ssh destination")
+        if remote_user is not None and not values.USER.fullmatch(remote_user):
+            raise ValueError(f"--remote-user {remote_user!r} is not an account name")
+        if not values.PROFILE.fullmatch(profile):
+            raise ValueError(f"--profile {profile!r} is not a profile name")
+        timeouts = {
+            "connect-timeout": connect_timeout,
+            "command-timeout": command_timeout,
+            "smoke-timeout": smoke_timeout,
+            "verify-timeout": verify_timeout,
+            "live-check-timeout": live_check_timeout,
+        }
+        values.timeouts(timeouts)
+        names = tuple(dict.fromkeys(j.strip() for j in jobs.split(",") if j.strip()))
+        for job in names:
+            if not values.JOB.fullmatch(job):
+                raise ValueError(f"--jobs {job!r} is not a job name")
+        checked = tuple(dict.fromkeys(s.strip() for s in live_check.split(",") if s.strip()))
+        for source in checked:
+            if not values.JOB.fullmatch(source):
+                raise ValueError(f"--live-check {source!r} is not a source name")
+        if release_repo is not None and not re.fullmatch(
+            r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", release_repo
+        ):
+            raise ValueError(f"--release-repo {release_repo!r} is not OWNER/NAME")
+        if keep is not None and keep < 0:
+            raise ValueError("--keep must be 0 or more")
+        if soak is not None and soak <= 0:
+            raise ValueError("--soak must be positive")
+        modes = {"q": q_mode, "torq": torq_mode, "python": python_mode}
         pinned = pins.checked(
             expected_sha256=expected_sha256,
             torq_component_sha256=torq_component_sha256,
@@ -341,60 +274,60 @@ def make_config(
         )
         components.check(modes, locals())
         accepted = pins.reason("--override accept-converted-release", accept_converted_release)
+        if dest.startswith("/") and not dest.strip("/."):  # `/`, `/.`, `//`: all the root
+            raise ValueError("--dest must not be /")
+        path = values.absolute("--dest", dest)
+        assert path is not None  # absolute returns None only for None
+        return Config(
+            ssh=ssh,
+            dest=path,
+            artifact=artifact,
+            remote_user=remote_user,
+            profile=profile,
+            torq_home=values.absolute("--torq-home", torq_home),
+            torq_app_home=values.absolute("--torq-app-home", torq_app_home),
+            torq_launcher=values.absolute("--torq-launcher", torq_launcher),
+            launcher_env=values.launcher_env(launcher_env or ()),
+            process_fields=values.process_fields(process_fields),
+            q_cmd=values.q_path("--q-cmd", q_cmd),
+            q_home=values.q_path("--q-home", q_home),
+            data_dir=values.absolute("--data-dir", data_dir),
+            dry_run=dry_run,
+            restart=restart,
+            init_data=init_data,
+            jobs=names,
+            live=live,
+            odbc_home=values.absolute("--odbc-home", odbc_home),
+            live_check=checked,
+            live_check_timeout=live_check_timeout,
+            connect_timeout=connect_timeout,
+            command_timeout=command_timeout,
+            smoke_timeout=smoke_timeout,
+            verify_timeout=verify_timeout,
+            allow_dirty=allow_dirty,
+            accept_converted_release=accepted,
+            release_repo=release_repo,
+            expected_sha256=pinned.expected_sha256,
+            q_version=pinned.q_version,
+            accept_digest=pinned.accept_digest,
+            accept_q_version=pinned.accept_q_version,
+            allow_unpinned=pinned.allow_unpinned,
+            q_mode=q_mode,
+            torq_mode=torq_mode,
+            torq_component=torq_component,
+            torq_component_sha256=pinned.torq_component_sha256,
+            q_component=q_component,
+            q_component_sha256=pinned.q_component_sha256,
+            python_mode=python_mode,
+            python_component=python_component,
+            python_component_sha256=pinned.python_component_sha256,
+            fix_hdb=fix_hdb,
+            keep=keep,
+            soak=soak,
+            break_lock=break_lock,
+            allow_low_disk=allow_low_disk,
+            accept_job_q=accept_job_q,
+            accept_demo_logins=accept_demo_logins,
+        )
     except ValueError as exc:
         raise DeployError("arguments", str(exc)) from None
-    if dest.startswith("/") and not dest.strip("/."):  # `/`, `/.`, `//`: all the root
-        raise DeployError("arguments", "--dest must not be /")
-    path = _absolute("--dest", dest)
-    assert path is not None  # _absolute returns None only for None
-    return Config(
-        ssh=ssh,
-        dest=path,
-        artifact=artifact,
-        remote_user=remote_user,
-        profile=profile,
-        torq_home=_absolute("--torq-home", torq_home),
-        torq_app_home=_absolute("--torq-app-home", torq_app_home),
-        torq_launcher=_absolute("--torq-launcher", torq_launcher),
-        launcher_env=_launcher_env(launcher_env or ()),
-        process_fields=_process_fields(process_fields),
-        q_cmd=_q_path("--q-cmd", q_cmd),
-        q_home=_q_path("--q-home", q_home),
-        data_dir=_absolute("--data-dir", data_dir),
-        dry_run=dry_run,
-        restart=restart,
-        init_data=init_data,
-        jobs=names,
-        live=live,
-        odbc_home=_absolute("--odbc-home", odbc_home),
-        live_check=checked,
-        live_check_timeout=live_check_timeout,
-        connect_timeout=connect_timeout,
-        command_timeout=command_timeout,
-        smoke_timeout=smoke_timeout,
-        verify_timeout=verify_timeout,
-        allow_dirty=allow_dirty,
-        accept_converted_release=accepted,
-        release_repo=release_repo,
-        expected_sha256=pinned.expected_sha256,
-        q_version=pinned.q_version,
-        accept_digest=pinned.accept_digest,
-        accept_q_version=pinned.accept_q_version,
-        allow_unpinned=pinned.allow_unpinned,
-        q_mode=q_mode,
-        torq_mode=torq_mode,
-        torq_component=torq_component,
-        torq_component_sha256=pinned.torq_component_sha256,
-        q_component=q_component,
-        q_component_sha256=pinned.q_component_sha256,
-        python_mode=python_mode,
-        python_component=python_component,
-        python_component_sha256=pinned.python_component_sha256,
-        fix_hdb=fix_hdb,
-        keep=keep,
-        soak=soak,
-        break_lock=break_lock,
-        allow_low_disk=allow_low_disk,
-        accept_job_q=accept_job_q,
-        accept_demo_logins=accept_demo_logins,
-    )

@@ -125,7 +125,7 @@
     .qunit.assertTrue[()~key hsym `$.qetl.io.hdb_lock r;"which gives the root lock back when it gives up"];
     .qetl.io.claim_give a;
     g:.qetl.io.exclusive_take[r;0D;.z.i];
-    .qunit.assertThrows[.qetl.io.claim_take[r;;0D;other];(`$"quote/2026.01.02");"hdb root lock: could not take the lock at*";
+    .qunit.assertThrows[.qetl.io.claim_take[r;;0D;other];(`$"quote/2026.01.02");"hdb root lock: could not take the lock within*";
         "while it is held, no claim of anyone else is made"];
     .qunit.assertTrue[not ()~key hsym `$.qetl.io.hdb_sym_lock r;"and the sym mutex is held too, for TorQ's savedowns take no claim"];
     .qunit.assertTrue[.qetl.io.exclusive_give[r;.z.i];"giving it up"];
@@ -172,7 +172,7 @@
     {.qetl.job.bounded.state.take_lock_at[x;0D;y]}[;other] each (.qetl.io.hdb_lock r;.qetl.io.hdb_sym_lock r;ledger);
     refused:{@[{.qetl.job.bounded.state.take_lock_at[x;0D;.z.i]; ""};x;{x}]} each (.qetl.io.hdb_lock r;.qetl.io.hdb_sym_lock r;ledger);
     .qetl.job.bounded.state.rm_lock each (.qetl.io.hdb_lock r;.qetl.io.hdb_sym_lock r;ledger);
-    .qunit.assertEquals[{x like y} ' [refused;("hdb root lock: could not take the lock at*";"hdb sym mutex: could not take the lock at*";"ledger lock: could not take the lock at*")];111b;"the root lock, the sym mutex and a ledger's mutex each say which they are"];
+    .qunit.assertEquals[{x like y} ' [refused;("hdb root lock: could not take the lock within*";"hdb sym mutex: could not take the lock within*";"ledger lock: could not take the lock within*")];111b;"the root lock, the sym mutex and a ledger's mutex each say which they are"];
     / and a claim's own refusal, a third thing
     a:.qetl.io.claim_take[r;(`$"trade/2026.01.02");0D;other];
     got:@[.qetl.io.exclusive_take[r;;.z.i];0D;{x}];
@@ -233,7 +233,7 @@
     m:.qetl.io.hdb[r;`deal_time];
     got:.[m`write;(`otrades;([] deal_time:enlist 2026.01.02D12:00:00; sym:`D; px:enlist 4f));{x}];
     .qetl.io.hdb_lock_wait:saved;
-    .qunit.assertTrue[(got like "hdb sym mutex: could not take the lock at*") and 0<count got ss ".write.sym";"the sym file is enumerated against by one writer at a time"];
+    .qunit.assertTrue[(got like "hdb sym mutex: could not take the lock within*") and 0<count got ss ".write.sym";"the sym file is enumerated against by one writer at a time"];
     .qunit.assertTrue[()~key hsym `$(1_string r),"/2026.01.02/otrades";"and nothing of the table was written"];
     .qunit.assertEquals[count .qetl.io.claim_entries .qetl.io.hdb_claims r;0;"and its claim was given up"];
     .qetl.job.bounded.state.rm_lock p};

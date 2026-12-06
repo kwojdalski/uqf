@@ -117,3 +117,14 @@
     out:system "env ",.qt.support.q_interpreter[]," tests/q/run_declaration_load_order.q -q < /dev/null 2>&1";
     r:out where out like "RESULT|*";
     .qunit.assertEquals[r;enlist "RESULT|ok";"the reverse-order load: ",$[count r; last r; last out]]};
+
+/ #3259: an editor's lock file (.#job.q, often a dangling link) sorted first and broke the load.
+.qt.qetl.load.test_a_hidden_or_editor_lock_file_is_not_loaded:{[t]
+    d:"build/test-decl-",string .z.i;
+    system"rm -rf ",d; system"mkdir -p ",d;
+    (hsym `$d,"/a.q") 0: enlist "/ nothing";
+    (hsym `$d,"/.hidden.q") 0: enlist "/ nothing";
+    system"ln -s user@host.123:1600000000 ",d,"/.#a.q";
+    f:.qetl.load.dir_files d;
+    system"rm -rf ",d;
+    .qunit.assertEquals[f;enlist d,"/a.q";"only the file a person wrote"]};

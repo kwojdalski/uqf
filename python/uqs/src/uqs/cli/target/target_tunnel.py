@@ -24,7 +24,7 @@ from uqs.cli.common.q_login import DEFAULT_USER, QPasswordEnvOpt, QUserOpt, q_pa
 from uqs.cli.common.safety import ReadOnly
 from uqs.cli.common.shared import EXIT_REFUSED, _die, console
 from uqs.cli.target.target import target_app
-from uqs.deploy import tunnel_check, tunnel_plan
+from uqs.deploy import tunnel_check, tunnel_plan, tunnel_record
 from uqs.paths import UqsError, repo_root
 
 tunnel_app = typer.Typer(
@@ -96,7 +96,7 @@ def plan(
         )  # fmt: skip
     except UqsError as exc:
         _die(exc)
-    doc = tunnel_plan.annotate(p, tunnel_plan.read_checks(root).get(p.target, {}))
+    doc = tunnel_plan.annotate(p, tunnel_record.read_checks(root).get(p.target, {}))
     if as_json:
         emit(doc)
         return

@@ -332,7 +332,7 @@ def test_server_secrets_are_sourced_never_shipped_and_must_be_private(tmp_path):
     # deploy.env loads them on the server, exporting each for the processes
     assert f"if [ -f {secrets} ]; then set -a; . {secrets}; set +a; fi" in prepare
     # a file others may read is refused before anything runs
-    assert f"find {secrets} -perm /077" in prepare
+    assert f"find -L {secrets} -perm /077" in prepare
     # sources.csv is the server's, linked in like gateway_users.csv
     assert "/opt/uqf/shared/config/scripts/torqconfig/sources.csv" in prepare
     # and so are its process.csv values, such as a site column's (#1191)

@@ -24,7 +24,7 @@
 / @param m the market: needs book (time sym mid)
 / @param p horizons (timespans after the trade, default 1s, 10s, 1m); stat (end or peak, default end); max_age (default 5 seconds)
 / @return the reversion cost in bps per trade, null where any horizon is unpriced
-/ @throws error when horizons is not a list of positive timespans, stat is not end or peak, or for a bad t, m or param
+/ @throws error when horizons is not a list of distinct positive timespans, stat is not end or peak, or for a bad t, m or param
 / @eg .qf.exec.bench_reversion[([] time:enlist 2026.09.17D10:00:00.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1002; size:enlist 1e6; side:enlist 1);enlist[`book]!enlist ([] time:2026.09.17D10:00:01.000000000 2026.09.17D10:00:10.000000000; sym:2#`EURUSD; mid:1.1000 1.1001);`horizons`stat!(0D00:00:01 0D00:00:10;`end)]  -> ,0.9090083
 .qf.exec.bench_reversion:{[t;m;p]
     q:.qf.exec.bench_params[`reversion;t;m;p];
@@ -32,6 +32,8 @@
     .qf.util.param_span[`bench;`reversion;q;`max_age];
     horizons:(),q`horizons;
     if[(not 16h=type horizons) or (0=count horizons) or not all horizons>0D; '"bench_reversion: param horizons must be a list of positive timespans, e.g. 0D00:00:01 0D00:00:10"];
+    / refused here, whatever the book holds: a repeat was found only once a trade was priced, by curve_shape (#3266)
+    if[(count horizons)>count distinct horizons; '"bench_reversion: param horizons must be distinct, got ",.Q.s1 horizons];
     horizons:asc horizons;
     book:.qf.exec.bench_input[m;`book];
     if[0=count book; :.qf.exec.bench_finish[`reversion;t;.qf.exec.bench_null t]];
@@ -133,7 +135,8 @@
     volume:(n#clock)-n _ clock;
     ?[timed and volume>0f;volume;0n]};
 
-/ The public volume of the session each trade sits in: the sum of the tape's sizes per instrument and session.
+/ The public volume of the session each trade sits in: the sum of the tape's sizes per instrument and session, over the
+/ prints .qf.exec.bench_volume_prints counts - the volume clock's rule, so a correction print is not volume here either.
 / @param t the trades
 / @param tape the public trades: time, sym and size; may be empty
 / @param start the time of day a session starts at
@@ -141,6 +144,7 @@
 / @private
 .qf.exec.bench_session_volume:{[t;tape;start]
     if[(0=count t) or 0=count tape; :.qf.exec.bench_null t];
+    tape:tape where .qf.exec.bench_volume_prints tape;
     tape_key:.qf.exec.bench_group_key (tape`sym;.qf.exec.bench_session[tape`time;start]);
     t_key:.qf.exec.bench_group_key (t`sym;.qf.exec.bench_session[t`time;start]);
     totals:0!select total:sum `float$size by tape_key from ([] tape_key:tape_key; size:tape`size);

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import socket
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -228,6 +229,29 @@ def test_a_process_listed_on_loopback_is_asked_at_the_stacks_host(bundle):
     assert topology.host_of(":127.0.0.1:6002", stack) == "uat-box.example"
     assert topology.host_of(":uat-tp.internal:6002", stack) == "uat-tp.internal"
     assert topology.host_of(":uat-tp.internal:6002:admin:pw", stack) == "uat-tp.internal"
+
+
+def test_every_loopback_name_is_the_stacks_host(bundle):
+    """ATTACH-20 (#3250): host_of kept its own loopback list, so a process listed
+    at `localhost.localdomain` or `::1`-mapped was asked at that name on this
+    machine instead of the stack's host; stack.hosts.loopback decides now."""
+    stack = attachment(bundle, 6000, host="uat-box.example").stack
+    assert topology.host_of(":localhost.localdomain:6002", stack) == "uat-box.example"
+    assert topology.host_of(":ip6-localhost:6002", stack) == "uat-box.example"
+
+
+def test_a_tickerplant_name_that_is_another_kind_of_process_is_named_as_such(bundle):
+    """ATTACH-6 (#3250): `--tickerplant rdb1` took the rdb as the tickerplant and
+    reported blockers about it as one; now the mismatch is the finding."""
+    stack = replace(attachment(bundle, 6000).stack, tickerplant="rdb1")
+    services = [
+        {"procname": "stp1", "proctype": "segmentedtickerplant", "hpup": ":testhost:6000"},
+        {"procname": "rdb1", "proctype": "rdb", "hpup": ":testhost:6002"},
+    ]
+    tp, found = topology.tickerplant(stack, services, FakeStack(6000), [])
+    assert tp is None
+    assert [f.code for f in found] == ["NOT_A_TICKERPLANT"]
+    assert "--tickerplant rdb1 is a rdb process, not a segmentedtickerplant" in found[0].message
 
 
 def test_two_names_for_this_machine_are_one_host(bundle):

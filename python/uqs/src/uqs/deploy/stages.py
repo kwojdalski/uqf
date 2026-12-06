@@ -173,7 +173,8 @@ class Deployment(Server):
             # libraries, for every process the release starts
             *([f". {q(c.odbc_home)}/current/env.sh"] if c.odbc_home else []),
             "DEPLOYENV",
-            f'if [ -f {q(secrets)} ] && [ -n "$(find {q(secrets)} -perm /077)" ]; then',
+            # -L: a symlinked file is judged by its target's mode, never the link's 0777
+            f'if [ -f {q(secrets)} ] && [ -n "$(find -L {q(secrets)} -perm /077)" ]; then',
             f"  echo {q(f'{secrets} may be read by others - make it owner-only')} >&2; exit 1",
             "fi",
         ]
@@ -297,7 +298,8 @@ class Deployment(Server):
         try:
             result = json.loads(lines[-2])
         except UNPARSED:
-            result = {"passed": False, "reason": "the verifier printed no result", "processes": []}
+            said = f"the verifier printed no result: {diagnostic(r)}"
+            result = {"passed": False, "reason": said, "processes": []}
         if r.returncode or not lines or lines[-1] != VERIFY_MARKER or not result.get("passed"):
             result["passed"] = False
         return result

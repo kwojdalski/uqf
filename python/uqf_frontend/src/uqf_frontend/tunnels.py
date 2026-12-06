@@ -58,7 +58,7 @@ def plan(
     runner: remote_files.Runner,
 ) -> dict[str, Any]:
     """`uqs target tunnel plan NAME --json`'s document."""
-    from uqs.deploy import tunnel_plan
+    from uqs.deploy import tunnel_plan, tunnel_record
 
     remote_files.target(settings, name)  # a registered target, or 404/409
     root = services.root(settings)
@@ -71,7 +71,7 @@ def plan(
     except tunnel_plan.TunnelPlanError as exc:
         error = TunnelDiscoveryFailed if exc.kind == "discovery" else TunnelPlanRefused
         raise error(str(exc)) from None
-    return tunnel_plan.annotate(p, tunnel_plan.read_checks(root).get(p.target, {}))
+    return tunnel_plan.annotate(p, tunnel_record.read_checks(root).get(p.target, {}))
 
 
 def check(

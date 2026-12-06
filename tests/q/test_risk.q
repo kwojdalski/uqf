@@ -118,3 +118,21 @@
 / #3201: below 0.5 the normal quantile is negative, so the "positive loss estimate" came back as a gain.
 .qt.qf.port.risk.test_var_parametric_refuses_a_confidence_under_a_half:{[t]
     {[c] .qunit.assertThrows[.qf.port.var_parametric[1000000;0.10;1%252;];c;"var_parametric: confidence must be at least 0.5 and below 1, e.g. 0.95";"confidence ",string c]} each 0.05 0.3 0.4999};
+
+/ #3266: the absolute 1e-9 floor is under float rounding at desk sizes -
+/ 100000000.1+200000000.2-300000000.3 is -6e-8 - so a closed position read
+/ open. The netted test scales with what was netted.
+.qt.qf.port.risk.test_flat_scales_with_the_quantities_netted:{[t]
+    residue:(100000000.1+200000000.2)-300000000.3;
+    .qunit.assertFalse[.qf.port.is_flat residue;"the absolute floor alone calls the residue open"];
+    .qunit.assertTrue[.qf.port.is_flat_netted[residue;300000000.3];"netted from 3e8, it is residue"];
+    .qunit.assertFalse[.qf.port.is_flat_netted[0.01;300000000.3];"a cent of a 3e8 netting is still a holding"];
+    .qunit.assertTrue[.qf.port.is_flat_netted[0.1+0.2-0.3;0.3];"small sizes keep the absolute floor"];
+    .qunit.assertFalse[.qf.port.is_flat_netted[0n;1e8];"a null is unknown, not flat"]};
+
+/ #3266 (#807): a negative vol returned a negative "loss", a null vol or null t a null one.
+.qt.qf.port.risk.test_var_parametric_refuses_a_negative_or_null_vol_and_a_null_horizon:{[t]
+    .qunit.assertThrows[.qf.port.var_parametric[1000000;;1%252;0.95];-0.10;"var_parametric: vol must be a non-negative*";"a negative vol"];
+    .qunit.assertThrows[.qf.port.var_parametric[1000000;;1%252;0.95];0n;"var_parametric: vol must be a non-negative*";"a null vol"];
+    .qunit.assertThrows[.qf.port.var_parametric[1000000;0.10;;0.95];0n;"var_parametric: t is null*";"a null horizon"];
+    .qunit.assertEquals[.qf.port.var_parametric[1000000;0f;1%252;0.95];0f;"a zero vol is no risk, not an error"]};

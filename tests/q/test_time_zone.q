@@ -305,3 +305,14 @@
     .qetl.source.zone_table:saved;
     .qetl.source.zone_names:saved_names;
     .qunit.assertEquals[count got;1;"the UTC path is table-free, so declaring UTC costs nothing operationally"]};
+
+/ #3260 COREB-14: a null time is refused as that - it was blamed on the zone table's coverage, and
+/ shown as 0Wp.
+.qt.qetl.time_zone.test_a_null_time_is_refused_as_null_not_as_uncovered:{[t]
+    .qunit.assertThrows[{.qetl.source.utc_to_local[.qt.qetl.time_zone.london;x]};0Np;
+        "utc_to_local: a null timestamp has no local time in Europe/London";"no 0Wp predating the table"];
+    .qunit.assertThrows[{.qetl.source.local_to_utc[.qt.qetl.time_zone.london;x]};(2026.06.01D10:00;0Np);
+        "local_to_utc: a null timestamp has no UTC instant in Europe/London";"either direction"];
+    d:`source`tz`time_column!(`zsrc;.qt.qetl.time_zone.london;`time);
+    .qunit.assertThrows[{[d;x] .qetl.source.narrow_to_utc[d;x;2026.06.01D00:00;2026.06.02D00:00]}[d];([] time:(2026.06.01D10:00;0Np); px:1 2f);
+        "narrow_to_utc: zsrc's time is null on 1 row(s) - a row with no time has no window to fall in";"a fetched window names its source"]};

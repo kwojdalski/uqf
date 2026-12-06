@@ -173,12 +173,14 @@ ALLOWED = frozenset(
         ("lob", "book"),
         ("lob", "microstructure"),
         ("lob", "schema"),
+        ("lob", "stats"),  # .qf.math.is_flat: a flat flow, float noise set aside (#3265)
         ("lob", "volatility"),
         ("example_defaults", "lob"),
         ("forwards", "ccy"),
         ("forwards", "rates"),
         ("forwards", "schema"),
         ("limits", "schema"),
+        ("microstructure", "asof"),  # best_across_venues reads max_age by asof's rule (#3265)
         ("microstructure", "book"),
         ("microstructure", "execution"),
         ("microstructure", "schema"),

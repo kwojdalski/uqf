@@ -250,6 +250,14 @@ def _refuse_moving(saved: Attachment, att: Attachment, state_dir: Path | None) -
         a.publisher.job, a.tables,
     )  # fmt: skip
     if where(saved) != where(att):
+        if m.state == "detached":
+            # detach has nothing left to do: "detach it first" cannot be followed (ATTACH-16)
+            raise AttachmentError(
+                f"attachment {saved.name} is detached from stack {saved.stack.id}, which kept "
+                "what it published there, and its manifest records it - applying it again "
+                "adopts that. A replacement may not point it at another stack, job or "
+                "tables: attach under another name"
+            )
         raise AttachmentError(
             f"attachment {saved.name} is {m.state} on stack {saved.stack.id}, and its manifest "
             "records what it changed there - the record detach reverses from. A replacement "
