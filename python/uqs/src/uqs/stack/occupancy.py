@@ -67,11 +67,13 @@ def _needed(row: dict[str, str], procs: str) -> bool:
     named, which torq.sh reads as `all`) launches the startwithall=1 rows
     only, as attach_state._started_by expands it: an optional process's port
     is not one `start all` needs, so whoever holds it is no reason to refuse
-    (#3172). A name given outright is launched whatever its startwithall."""
+    (#3172). A name given outright is launched whatever its startwithall.
+    Only `1` is startwithall=1, as torq.sh's own `"1" == "$f"` reads it: an
+    empty or any other value is not started by `all` (STACKB-12)."""
     words = set(procs.split())
     if row["procname"] in words:
         return True
-    return (not words or "all" in words) and str(row.get("startwithall", "1")).strip() != "0"
+    return (not words or "all" in words) and str(row.get("startwithall", "")).strip() == "1"
 
 
 def holders(
@@ -86,6 +88,9 @@ def holders(
         if str(row.get("port", "")).isdigit() and _needed(row, procs)
     }
     found = []
+    # Both sides resolved, as alive.stoppable compares them: the same data
+    # directory reached through a symlink is still this stack's (STACK3-11).
+    own_dir = paths.torqdata.resolve()
     for pid, command in alive._command_lines(timeout):
         words = command.split()
         stackid, procname, procfile = (
@@ -94,7 +99,7 @@ def holders(
         if not (stackid and stackid.isdigit() and procname and procfile):
             continue
         data_dir = Path(procfile).parent
-        if data_dir == paths.torqdata and int(stackid) == base:
+        if data_dir.resolve() == own_dir and int(stackid) == base:
             continue  # this stack's own process
         port = _port_in(Path(procfile), procname, int(stackid))
         if port in ours:
@@ -153,11 +158,13 @@ def describe(paths: UqsPaths, holder: Holder) -> tuple[str, str]:
                 f"the {runtime.name} runtime's stack (base port {holder.stackid})",
                 f"Stop it with `uqs{flag} stop{port}`",
             )
-    # Another checkout's stack - a worktree beside this one, typically: its
-    # data directory is <checkout>/output/<data_dir>.
+    # Another checkout's or release's stack. Its data directory is all that is
+    # known of it: under UQS_DATA_ROOT it says nothing of the checkout, so none
+    # is guessed from it (STACKB-20) - the process file and pid are named instead.
     return (
         f"a stack whose data is in {holder.data_dir} (base port {holder.stackid})",
-        f"Stop it from the checkout it belongs to ({holder.data_dir.parent.parent})",
+        f"Stop it from the checkout or release it was started from (its {holder.procname}, "
+        f"pid {holder.pid}, runs from {holder.data_dir / 'process.csv'})",
     )
 
 

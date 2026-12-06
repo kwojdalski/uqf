@@ -229,9 +229,9 @@ def test_a_failed_fills_build_spawns_nothing(paths, fake_build):
     assert fake_build["spawned"] == []
 
 
-def test_fills_stop_without_a_pid_file_is_refused(paths):
-    with pytest.raises(UqsError, match="not running"):
-        crypto.stop_crypto_fills_recorder(paths)
+def test_fills_stop_without_a_pid_file_says_none_ran(paths):
+    """#3247: as every connector's stop does - nothing to stop is not an error."""
+    assert crypto.stop_crypto_fills_recorder(paths) is None
 
 
 def test_fills_stop_tolerates_an_exited_process(paths, fake_build):

@@ -18,11 +18,14 @@ WHICH FILE. `out_<proc>.log` is an alias onto the CURRENT file, and TorQ rolls
 the log daily by default (`.proc.logroll`), so after midnight the alias points
 at a continuation that holds no start at all. The start is found instead in
 the newest timestamped `out_<proc>_<stamp>.log` that contains one: a rolled
-file carries only the opening banner and no `init`/`fileload` lines.
+file carries only the opening banner and no `init`/`fileload` lines. A file
+housekeeping has gzipped (`out_<proc>_<stamp>.log.gz`, after ten days) is read
+as it is: a process that has not restarted since still started in it (STACKB-11).
 """
 
 from __future__ import annotations
 
+import gzip
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -34,8 +37,9 @@ from uqs.stack.logs import parse_log_line
 #: torq.q's `.lg.banner` border: `-1 80#"#"`, printed raw with no timestamp.
 BANNER_BORDER = "#" * 80
 
-#: `.proc.logtimestamp`'s file suffix: `.z.z` with `.`, `:` and `T` as `_`.
-_STAMPED = re.compile(r"_\d{4}_\d{2}_\d{2}_\d{2}_\d{2}_\d{2}_\d{3}\.log$")
+#: `.proc.logtimestamp`'s file suffix: `.z.z` with `.`, `:` and `T` as `_`,
+#: and `.gz` once housekeeping has gzipped it.
+_STAMPED = re.compile(r"_\d{4}_\d{2}_\d{2}_\d{2}_\d{2}_\d{2}_\d{3}\.log(\.gz)?$")
 
 #: The ids torq.q logs under while it is loading. A rolled file has none.
 _LOAD_IDS = frozenset({"init", "fileload"})
@@ -81,7 +85,12 @@ def _head(path: Path) -> list[str]:
     line in it, or its first MAX_HEAD_LINES lines."""
     lines: list[str] = []
     borders = 0
-    with path.open(errors="replace") as f:
+    opened = (
+        gzip.open(path, "rt", errors="replace")
+        if path.suffix == ".gz"
+        else path.open(errors="replace")
+    )
+    with opened as f:
         for line in f:
             lines.append(line.rstrip("\n"))
             borders += lines[-1] == BANNER_BORDER
@@ -112,7 +121,8 @@ def _has_load_lines(lines: list[str]) -> bool:
 
 
 def startup_files(log_dir: Path, procname: str) -> list[Path]:
-    """Every timestamped out_ file this process has written, oldest first.
+    """Every timestamped out_ file this process has written, oldest first,
+    gzipped or not.
 
     The stamp sorts as text, and the exact-suffix match keeps `out_hdb1_…`
     from also collecting `out_hdb12_…` or a `deals_backfill1` under `deals`.
@@ -120,7 +130,7 @@ def startup_files(log_dir: Path, procname: str) -> list[Path]:
     prefix = torq_log_stem(procname, "out")
     return sorted(
         path
-        for path in log_dir.glob(f"{prefix}_*.log")
+        for path in log_dir.glob(f"{prefix}_*.log*")
         if _STAMPED.fullmatch(path.name[len(prefix) :])
     )
 

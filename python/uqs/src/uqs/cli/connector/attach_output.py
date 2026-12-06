@@ -2,7 +2,8 @@
 the stage results, and the redaction every one of them passes through.
 
 Every string printed - in a table, in a line, in `--json`, in an error or in
-`--debug` detail - goes through `redact` first.
+`--debug` detail - goes through `redact` first, and every value printed to the
+terminal is escaped: a bracketed word in it (`[unixODBC]`) is text, not markup.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ import re
 from typing import Any
 
 import typer
+from rich.markup import escape as _e
 from rich.table import Table
 
 from uqs.attach.config import Attachment
@@ -79,7 +81,7 @@ class Output:
         """--debug only."""
         if self.debug:
             self.notes.append(redact(line, self.secrets))
-            self.text(f"[dim]debug: {line}[/]")
+            self.text(f"[dim]debug: {_e(line)}[/]")
 
     def fail(self, exc: Exception | str, code: int = 1) -> None:
         message = redact(str(exc), self.secrets)
@@ -98,39 +100,58 @@ class Output:
 # ------------------------------------------------------------------- rendering
 
 
+def _add(table: Table, *cells: object) -> None:
+    """A row of plain values: each escaped, so it prints as the data it is."""
+    table.add_row(*(_e("" if c is None else str(c)) for c in cells))
+
+
 def render_plan(out: Output, d: dict) -> None:
     """The plan tables, as `plan` showed them: identity, tables, components,
     changes, findings and accepted risks."""
     st = d["stack"]
     out.text(
-        f"[bold]{d['attachment']}[/]: job {d['job']['name']} ({d['job']['process']}) -> "
-        f"stack {st['base_port']} on {st['host']}, discovery {st['discovery']}"
+        f"[bold]{_e(d['attachment'])}[/]: "
+        + _e(
+            f"job {d['job']['name']} ({d['job']['process']}) -> "
+            f"stack {st['base_port']} on {st['host']}, discovery {st['discovery']}"
+        )
     )
     out.text(
-        f"credential: {st['user']} / {st['password_env']}   persist: {d['persist']}   "
-        f"publisher port: {d['publisher_port']}"
+        _e(
+            f"credential: {st['user']} / {st['password_env']}   persist: {d['persist']}   "
+            f"publisher port: {d['publisher_port']}"
+        )
     )
     native = d.get("native") or {}
     if native:
         pub = native["publisher"]
         out.text(
-            f"publisher: {pub['procname']} ({pub['proctype'] or 'proctype from its row'}) on "
-            f"port {pub['port']}   schema writer: {d.get('schema_writer') or 'none (runtime-only)'}"
+            _e(
+                f"publisher: {pub['procname']} ({pub['proctype'] or 'proctype from its row'}) on "
+                f"port {pub['port']}   schema writer: "
+                f"{d.get('schema_writer') or 'none (runtime-only)'}"
+            )
         )
-        out.text(f"startup: {native['startup']}")
+        out.text(_e(f"startup: {native['startup']}"))
         files = Table(title="Files attaching writes")
         for column in ("file", "host", "writer", "change"):
             files.add_column(column, overflow="fold")
         for f in native["files"]:
-            files.add_row(f["file"], f["host"], f["writer"], f["change"])
+            _add(files, f["file"], f["host"], f["writer"], f["change"])
         out.table(files)
     for t in d["tables"]:
         out.text(
-            f"table {t['name']}: " + ", ".join(f"{n}:{c.strip() or '*'}" for n, c in t["columns"])
+            _e(
+                f"table {t['name']}: "
+                + ", ".join(f"{n}:{c.strip() or '*'}" for n, c in t["columns"])
+            )
         )
         if t.get("sort"):
             out.text(
-                "  declared sort: " + ", ".join(f"{n}{f' {a}#' if a else ''}" for n, a in t["sort"])
+                _e(
+                    "  declared sort: "
+                    + ", ".join(f"{n}{f' {a}#' if a else ''}" for n, a in t["sort"])
+                )
             )
     if d.get("sorting"):
         rules = Table(title="Sort rules (sort.csv): existing vs declared")
@@ -138,8 +159,9 @@ def render_plan(out: Output, d: dict) -> None:
             rules.add_column(column, overflow="fold")
         rows = lambda keys: "; ".join(f"{a},{c},{int(s)}" for a, c, s in keys) or "-"  # noqa: E731
         for c in d["sorting"]:
-            rules.add_row(
-                c["file"], c["table"], c["status"], rows(c["existing"]), rows(c["declared"]),
+            _add(
+                rules, c["file"], c["table"], c["status"],
+                rows(c["existing"]), rows(c["declared"]),
                 ", ".join(c["processes"]), ", ".join(c["reload"]) or "-",
             )  # fmt: skip
         out.table(rules)
@@ -147,14 +169,19 @@ def render_plan(out: Output, d: dict) -> None:
     for column in ("role", "procname", "endpoint", "up", "effect"):
         comps.add_column(column, overflow="fold")
     for c in d["components"]:
-        comps.add_row(c["role"], c["procname"], c["endpoint"], str(c["up"]), c["effect"])
+        _add(comps, c["role"], c["procname"], c["endpoint"], str(c["up"]), c["effect"])
     out.table(comps)
     steps = Table(title="Changes attach would make (no process is restarted)")
     for column in ("process", "action", "table", "before publication", "after publication"):
         steps.add_column(column, overflow="fold")
     for s in d["changes"]:
-        steps.add_row(
-            s["process"], s["action"], s["table"], s["reversible_before"], s["reversible_after"]
+        _add(
+            steps,
+            s["process"],
+            s["action"],
+            s["table"],
+            s["reversible_before"],
+            s["reversible_after"],
         )
     out.table(steps)
     render_findings(out, d["findings"])
@@ -163,13 +190,13 @@ def render_plan(out: Output, d: dict) -> None:
         for column in ("#", "step", "process", "table", "status", "ownership", "note"):
             ops.add_column(column, overflow="fold")
         for o in d["manifest"]["operations"]:
-            ops.add_row(str(o["id"]), o["op"], o["process"], o["table"], o["status"],
-                        o["ownership"], o["note"])  # fmt: skip
+            _add(ops, str(o["id"]), o["op"], o["process"], o["table"], o["status"],
+                 o["ownership"], o["note"])  # fmt: skip
         out.table(ops)
         for line in d["health"]:
-            out.text(f"[yellow]{line}[/]")
+            out.text(f"[yellow]{_e(line)}[/]")
     for problem in d["override_problems"]:
-        out.text(f"[yellow]override:[/] {problem}")
+        out.text(f"[yellow]override:[/] {_e(problem)}")
 
 
 def render_findings(out: Output, findings: list[dict]) -> None:
@@ -180,10 +207,10 @@ def render_findings(out: Output, findings: list[dict]) -> None:
         table.add_column(column, overflow="fold")
     order = ("blocker", "accepted", "warning", "info")
     for f in sorted(findings, key=lambda f: order.index(f["level"])):
-        action = f"\n[dim]-> {f['action']}[/]" if f["action"] else ""
+        action = f"\n[dim]-> {_e(f['action'])}[/]" if f["action"] else ""
         table.add_row(
-            f"[{_STYLE[f['level']]}]{f['level']}[/]", f["code"], f["component"],
-            f["message"] + action,
+            f"[{_STYLE[f['level']]}]{f['level']}[/]", _e(f["code"]), _e(f["component"]),
+            _e(f["message"]) + action,
         )  # fmt: skip
     out.table(table)
 
@@ -200,7 +227,7 @@ def verdict(out: Output, d: dict, running: bool) -> None:
     elif accepted:
         out.text(
             f"[bold magenta]no blockers - but {len(accepted)} ACCEPTED RISK(S)[/]: "
-            + ", ".join(f"{f['code']}:{f['component']}" for f in accepted)
+            + _e(", ".join(f"{f['code']}:{f['component']}" for f in accepted))
             + ". Accepted is not verified: nothing here says this stack is compatible."
         )
     else:
@@ -215,7 +242,8 @@ def steps_table(out: Output, title: str, steps: list[dict]) -> None:
         table.add_column(column, overflow="fold")
     for s in steps:
         style = _OUTCOME.get(s["outcome"], "red")
-        table.add_row(s["op"], s["process"], s["table"], f"[{style}]{s['outcome']}[/]", s["detail"])
+        cells = [_e(s["op"]), _e(s["process"]), _e(s["table"])]
+        table.add_row(*cells, f"[{style}]{_e(s['outcome'])}[/]", _e(s["detail"]))
     out.table(table)
 
 
@@ -224,7 +252,7 @@ def checks_table(out: Output, checks: list[dict]) -> None:
     for column in ("check", "ok", "detail"):
         table.add_column(column, overflow="fold")
     for c in checks:
-        table.add_row(c["name"], "[green]yes[/]" if c["ok"] else "[red]NO[/]", c["detail"])
+        table.add_row(_e(c["name"]), "[green]yes[/]" if c["ok"] else "[red]NO[/]", _e(c["detail"]))
     out.table(table)
 
 
@@ -234,6 +262,6 @@ def stages_table(out: Output, stages: list[dict]) -> None:
         table.add_column(column, overflow="fold")
     for s in stages:
         style = _OUTCOME.get(s["status"], "red")
-        cells = [s["stage"], f"[{style}]{s['status']}[/]", s["detail"]]
+        cells = [_e(s["stage"]), f"[{style}]{_e(s['status'])}[/]", _e(s["detail"])]
         table.add_row(*cells, *([f"{s['seconds']:.3f}"] if out.debug else []))
     out.table(table)

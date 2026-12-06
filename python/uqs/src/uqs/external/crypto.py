@@ -200,13 +200,19 @@ def start_crypto_recorder(
     return pid
 
 
-def stop_crypto_recorder(paths: UqsPaths, *, kill: bool = False) -> None:
+def stop_crypto_recorder(paths: UqsPaths, *, kill: bool = False) -> int | None:
+    """Stop the recorder; the pid stopped, or None when none was running - as
+    every connector's stop reports it (#3247)."""
     # SIGTERM, not the ManagedService graceful-shutdown path (that only fires
     # on SIGINT/ctrl_c) - fine here: on_stop is a no-op, and an unhandled
     # SIGTERM just terminates the process, dropping its kdb+ IPC socket,
-    # which stp1 sees as an ordinary disconnect. No pid file is an error here.
-    pid = _recorder(paths).stop(missing_ok=False, kill=kill)
-    log.info("stopped cryptorust kdb-market-data-recorder (pid {})", pid)
+    # which stp1 sees as an ordinary disconnect.
+    pid = _recorder(paths).stop(kill=kill)
+    if pid is None:
+        log.info("no cryptorust kdb-market-data-recorder running")
+    else:
+        log.info("stopped cryptorust kdb-market-data-recorder (pid {})", pid)
+    return pid
 
 
 def crypto_recorder_status(paths: UqsPaths) -> dict[str, str]:
@@ -337,9 +343,14 @@ def start_crypto_fills_recorder(
     return pid
 
 
-def stop_crypto_fills_recorder(paths: UqsPaths, *, kill: bool = False) -> None:
-    pid = _fills_recorder(paths).stop(missing_ok=False, kill=kill)
-    log.info("stopped cryptorust kdb-fills-recorder (pid {})", pid)
+def stop_crypto_fills_recorder(paths: UqsPaths, *, kill: bool = False) -> int | None:
+    """Stop the fills recorder; the pid stopped, or None when none was running."""
+    pid = _fills_recorder(paths).stop(kill=kill)
+    if pid is None:
+        log.info("no cryptorust kdb-fills-recorder running")
+    else:
+        log.info("stopped cryptorust kdb-fills-recorder (pid {})", pid)
+    return pid
 
 
 def crypto_fills_recorder_status(paths: UqsPaths) -> dict[str, str]:

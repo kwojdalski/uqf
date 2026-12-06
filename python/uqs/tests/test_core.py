@@ -2063,9 +2063,9 @@ def test_is_crypto_recorder_running_false_for_dead_pid(fake_paths: UqsPaths):
     assert crypto.is_crypto_recorder_running(fake_paths) is False
 
 
-def test_stop_crypto_recorder_raises_without_pidfile(fake_paths: UqsPaths):
-    with pytest.raises(UqsError):
-        crypto.stop_crypto_recorder(fake_paths)
+def test_stop_crypto_recorder_without_pidfile_says_none_ran(fake_paths: UqsPaths):
+    """#3247: as every connector's stop does - nothing to stop is not an error."""
+    assert crypto.stop_crypto_recorder(fake_paths) is None
 
 
 # --- the PIPELINES registry ------------------------------------------------

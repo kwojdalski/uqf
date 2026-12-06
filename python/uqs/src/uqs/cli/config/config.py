@@ -157,12 +157,14 @@ def config_set(
 
 
 def _pairs(words: list[str]) -> list[tuple[str, str]]:
-    """FIELD=VALUE words as (field, value)."""
-    out = []
+    """FIELD=VALUE words as (field, value); a FIELD given twice is refused."""
+    out: list[tuple[str, str]] = []
     for word in words:
         field, sep, value = word.partition("=")
         if not sep or not field:
             _die(UqsError(f"{word!r} is not FIELD=VALUE"))
+        if any(field == seen for seen, _ in out):  # as `uqs target set` refuses a key twice
+            _die(UqsError(f"{field} is given twice: give each field once"))
         out.append((field, value))
     return out
 

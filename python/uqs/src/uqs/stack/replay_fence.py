@@ -14,12 +14,18 @@ from pathlib import Path
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, repo_root
 
+#: Seconds the fence's own q is given to answer.
+FENCE_TIMEOUT_S = 60
+
 #: The q that asks the ETL's own HDB fence (src/etl/core/io_hdb_eod.q), the one
 #: rule backfills write under, rather than restating it. Inputs come as
 #: command-line words (.z.x: mode, hdb, wdb or `none`, dates), never in the
-#: script text, so a path cannot become q.
+#: script text, so a path cannot become q. The fence is loaded by its path
+#: relative to the repository root, the q's working directory: `\l` splits at
+#: a space, so an absolute path in a checkout such as "my checkout" was not
+#: loaded at all (STACKB-17, #3063).
 _FENCE_Q = r"""
-\l {eod}
+\l src/etl/core/io_hdb_eod.q
 r:hsym `$.z.x 1;
 w:.z.x 2;
 if[not w~"none"; .qetl.io.watch_eod[r;hsym `$w]];
@@ -36,25 +42,32 @@ def _ask_fence(mode: str, dates: list[str], hdb_dir: Path, wdb_dir: Path | None)
     q = q_interpreter()
     if q is None:
         raise UqsError("no q interpreter to ask the end-of-day fence - set QCMD")
-    eod = repo_root() / "src" / "etl" / "core" / "io_hdb_eod.q"
     with tempfile.TemporaryDirectory() as tmp:
         script = Path(tmp) / "fence.q"
-        script.write_text(_FENCE_Q.replace("{eod}", str(eod)))
-        done = subprocess.run(
-            [
-                str(q),
-                str(script),
-                "-q",
-                mode,
-                f":{hdb_dir}",
-                str(wdb_dir or "none"),
-                " ".join(dates),
-            ],
-            capture_output=True,
-            text=True,
-            stdin=subprocess.DEVNULL,
-            timeout=60,
-        )
+        script.write_text(_FENCE_Q)
+        try:
+            done = subprocess.run(
+                [
+                    str(q),
+                    str(script),
+                    "-q",
+                    mode,
+                    f":{hdb_dir}",
+                    str(wdb_dir or "none"),
+                    " ".join(dates),
+                ],
+                cwd=repo_root(),
+                capture_output=True,
+                text=True,
+                stdin=subprocess.DEVNULL,
+                timeout=FENCE_TIMEOUT_S,
+            )
+        except subprocess.TimeoutExpired:
+            # a slow q is a refusal by name, not a traceback (STACKB-19)
+            raise UqsError(
+                f"the end-of-day fence did not answer within {FENCE_TIMEOUT_S}s - "
+                "nothing was replayed; run it again once the machine is less busy"
+            ) from None
     lines = [ln for ln in done.stdout.splitlines() if ln.startswith(("OK ", "ERR "))]
     if not lines:
         raise UqsError(
