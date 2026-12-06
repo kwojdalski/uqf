@@ -4,8 +4,9 @@
 /   `market_data       the window's day - the day the fit is made at the end of
 /   `history_before    the days before it, as many as the history is long (.qpipe.source.hdb_vol_history.days, less the window's own)
 / and from each only what a fit reads - the venue stamp, sym, source and the best bid and ask, the flat columns the HDB holds (never a ladder,
-/ which a day of books would make impossible to hold) - and only the books at which a side changed, which is every book that can move a mid:
-/ a book whose bid and ask are those of the one before it adds no return and no event to a mid series.
+/ which a day of books would make impossible to hold) - and only the books at which the MID changed: a book whose mid is that of the one before
+/ it adds no return and no event to a mid series, even when both of its sides moved (#3264). The look-back and the window are read as ONE
+/ series and split at the window's start, so the window's first book is a move only if it moved from the look-back's last (#3102, #3264).
 / .
 / COMPLETE THROUGH the newest book the HDB holds, for the reason hdb_vol_book's header gives.
 / .
@@ -31,8 +32,8 @@
 
 .qpipe.source.hdb_vol_history.tz:`UTC
 
-/ The books of [from_ts; to_ts) at which a side of the top changed, both sides quoting, with enumerated symbols decoded on the HDB.
-/ What runs on the HDB: `query` sends it through .qetl.source.ipc, once for the window and once for the look-back before it.
+/ The books of [from_ts; to_ts) at which the mid of the top changed, both sides quoting, with enumerated symbols decoded on the HDB.
+/ What runs on the HDB: `query` sends it through .qetl.source.ipc, once over the look-back and the window together.
 / @param from_ts inclusive lower bound
 / @param to_ts exclusive upper bound
 / @return source_time, sym, source, bid, ask by source_time
@@ -41,7 +42,7 @@
     r:select source_time, sym, source, bid, ask from `market_data
         where date within (-1 1)+`date$(from_ts;to_ts), source_time>=from_ts, source_time<to_ts, not null bid, not null ask;
     r:`source_time xasc r;
-    r:select from (update moved:(differ bid) or differ ask by sym, source from r) where moved;
+    r:select from (update moved:differ 0.5*(bid+ask) by sym, source from r) where moved;
     flip {[c] $[(abs type c) within 20 76h; value c; c]} each flip `source_time`sym`source`bid`ask#r}
 
 / The window's day, and the days before it.
@@ -51,8 +52,10 @@
 / @return `market_data`history_before!(the window's books; the earlier days')
 .qpipe.source.hdb_vol_history.query:{[h;range_from;range_to]
     back:(.qpipe.source.hdb_vol_history.days-1)*1D;
-    `market_data`history_before!(.qetl.source.ipc[h;.qpipe.source.hdb_vol_history.rows;range_from;range_to];
-        .qetl.source.ipc[h;.qpipe.source.hdb_vol_history.rows;range_from-back;range_from])}
+    / one read, split: two reads would each start their own series, and each one's first book would read as a move
+    r:.qetl.source.ipc[h;.qpipe.source.hdb_vol_history.rows;range_from-back;range_to];
+    w:r[`source_time]>=range_from;
+    `market_data`history_before!(r where w;r where not w)}
 
 / The instant through which the HDB holds the books: its newest book's source stamp, -0Wp when it holds none.
 / @param h an open handle to the HDB

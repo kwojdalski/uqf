@@ -78,6 +78,23 @@ def streaming_jobs(paths: UqsPaths) -> set[str]:
 _NOT_STREAMING = ("backfill", "reaction")
 
 
+def _refuse_unstreamed(paths: UqsPaths, job: str) -> None:
+    """A name that is no streaming job, refused by name before q - q's own refusal blamed a
+    wiring bug (#1885). A bounded worker or a reaction `uqs job list` lists is named as one."""
+    kind = {r["job"]: r["kind"] for r in job_rows(paths.repo_root)}.get(job)
+    if kind == "backfill":
+        raise UqsError(
+            f"{job} is a bounded worker: preview reads a streaming job's next page - "
+            f"`uqs job backfill {job} --dry-run` plans a worker's windows"
+        )
+    if kind == "reaction":
+        raise UqsError(
+            f"{job} is a reaction: it runs on its worker's published windows and has no "
+            "page to preview"
+        )
+    raise UqsError(f"no streaming job {job!r} - `uqs job list` names them")
+
+
 def preview(
     paths: UqsPaths,
     job: str,
@@ -106,8 +123,7 @@ def preview(
     if not _JOB.fullmatch(job):
         raise UqsError(f"{job!r} is not a streaming job name")
     if job not in streaming_jobs(paths):
-        # asked here, by name, before q: q's own refusal blamed a wiring bug (#1885)
-        raise UqsError(f"no streaming job {job!r} - `uqs job list` names them")
+        _refuse_unstreamed(paths, job)
     env = with_interpreter(paths)
     q = q_interpreter(env)
     if q is None:

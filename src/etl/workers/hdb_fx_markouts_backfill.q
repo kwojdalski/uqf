@@ -5,7 +5,7 @@
 / reads the HDB's executions and market_data, this worker's transform scores them with
 / the transform the live job applies (fx_markout_score_long's calculation and layout,
 / src/etl/transforms/fx_markout_outputs.q), and the rows land in the SAME `fx_markout`
-/ table the live job feeds, under one key: (venue; fill_id; horizon; kind; step). A
+/ table the live job feeds, under one key: (venue; sym; fill_id; horizon; kind; step). A
 / window the live job also scored is replaced, not counted twice.
 / .
 / The only differences are the two the live job cannot have: the inputs come from the
@@ -48,7 +48,7 @@
 / @eg .qpipe.job.hdb_fx_markouts_backfill.facts[0#.qetl.plant.shape `fx_markout]  ->  (enlist `span)!enlist "empty window"
 .qpipe.job.hdb_fx_markouts_backfill.facts:{[batch]
     if[0=count batch; :(enlist `span)!enlist "empty window"];
-    `executions`horizons`unpriced`clock_mismatch`config_id`status_counts!(count distinct `venue`fill_id#batch;count distinct batch`horizon;
+    `executions`horizons`unpriced`clock_mismatch`config_id`status_counts!(count distinct `venue`sym`fill_id#batch;count distinct batch`horizon;
         .qpipe.transform.config_markout.executions_with[batch;`unavailable];.qpipe.transform.config_markout.executions_with[batch;`clock_mismatch];
         distinct batch`config_id;.qpipe.transform.config_markout.status_counts batch)}
 
@@ -71,4 +71,4 @@
      .qpipe.job.hdb_fx_markouts_backfill.quality_check;.qpipe.job.hdb_fx_markouts_backfill.facts;
      `hdb_fx_markouts_backfill1;
      "bounded: marks out the HDB's executions against its market_data, into fx_markout, with the calculation fxmarkout1 applies live";
-     `venue`fill_id`horizon`kind`step;`source_time;`replace;1;.qpipe.transform.fx_markout_outputs.pin;`fx_markout)];
+     `venue`sym`fill_id`horizon`kind`step;`source_time;`replace;1;.qpipe.transform.fx_markout_outputs.pin;`fx_markout)];

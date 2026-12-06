@@ -41,7 +41,10 @@ _EPOCH = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
 #: The fraction of a second, matched on the text before `fromisoformat` sees
 #: it - that would take any number of digits and keep the first six. Extended
 #: `HH:MM:SS` or basic `HHMMSS`, both of which `fromisoformat` reads (#2528).
-_FRACTION = re.compile(r"^(.*?\d{2}:?\d{2}:?\d{2})[.,](\d+)(.*)$")
+#: Anchored on the date and time of day (FRONTPY-10): unanchored, the
+#: fraction of an OFFSET's seconds (`+05:30:00.5`) was taken for the
+#: instant's own and moved it by up to a second.
+_FRACTION = re.compile(r"^(\d{4}-?\d{2}-?\d{2}[Tt ]\d{2}:?\d{2}:?\d{2})[.,](\d+)(.*)$")
 
 
 class InstantRefused(ValueError):
@@ -75,6 +78,13 @@ def _split(text: str) -> tuple[dt.datetime, int]:
         raise InstantRefused(
             f"{text!r} needs an explicit timezone offset, e.g. {EXAMPLE}: without one "
             "it would be read as the server's local time and name the wrong instant"
+        )
+    offset = parsed.utcoffset()
+    if offset is not None and offset % dt.timedelta(minutes=1):
+        # Python reads an offset to the microsecond, q to the minute - a
+        # filter on one would name another instant there (FRONTPY-10).
+        raise InstantRefused(
+            f"{text!r} has an offset with seconds; give it in whole minutes, e.g. {EXAMPLE}"
         )
     return parsed, int(digits[:9].ljust(9, "0"))
 

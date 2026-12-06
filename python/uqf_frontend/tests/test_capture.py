@@ -329,7 +329,8 @@ def test_a_restart_over_the_same_jsonl_sink_does_not_capture_rows_again(tmp_path
     sink = JsonlSink(tmp_path)
     UsageCapture(FakeFleet({"rdb1": usage_since}), sink).capture_once()
     again = UsageCapture(FakeFleet({"rdb1": usage_since}), JsonlSink(tmp_path))
-    assert again.watermark("rdb1") == rows[-1]["time_ns"]
+    # one before the newest archived instant, fetched again (RACES-5)
+    assert again.watermark("rdb1") == rows[-1]["time_ns"] - 1
     again.capture_once()
     lines = (tmp_path / "usage-rdb1.jsonl").read_text().splitlines()
     assert len(lines) == len(rows)
@@ -365,3 +366,47 @@ def test_a_row_fetched_again_after_a_torn_line_is_captured_whole(tmp_path):
         except ValueError:
             continue
     assert parsed == [r["time_ns"] for r in rows]
+
+
+def test_rows_sharing_an_instant_cut_off_by_a_kill_are_captured_on_restart(tmp_path):
+    """A capture killed mid-append left the archive ending inside a group of
+    rows sharing one time_ns, and the restart resumed strictly after it: the
+    rest of the group was lost (RACES-5). It resumes AT that instant, and
+    leaves out only the rows the archive already holds."""
+    same = row(12, tail_ns=5)
+    rows = [row(10), same | {"id": 1}, same | {"id": 2}, same | {"id": 3}, row(13)]
+
+    def usage_since(since, lim):
+        return [r for r in rows if r["time_ns"] > since]
+
+    sink = JsonlSink(tmp_path)
+    sink.append("rdb1", rows[:2])  # killed after the first row of the group
+    UsageCapture(FakeFleet({"rdb1": usage_since}), JsonlSink(tmp_path)).capture_once()
+    lines = (tmp_path / "usage-rdb1.jsonl").read_text().splitlines()
+    assert [json.loads(line)["id"] for line in lines] == [10, 1, 2, 3, 13]
+
+
+def test_the_archive_keeps_each_rows_instant_to_the_nanosecond_in_utc(tmp_path):
+    """Archived raw, kola's datetime was written naive and to the microsecond,
+    so two rows 400 ns apart read as one instant with no zone (FRONT3-2). The
+    archive holds what a route sends: UTC text to the nanosecond."""
+    import polars as pl
+
+    base = q_ns(dt.datetime(2026, 9, 15, 12))
+    epoch_2000_ns = (
+        (Q_EPOCH - dt.datetime(1970, 1, 1, tzinfo=dt.UTC)) // dt.timedelta(microseconds=1) * 1000
+    )
+    stamps = [base + 100, base + 500]
+    frame = pl.DataFrame(
+        {
+            "time": pl.Series([epoch_2000_ns + t for t in stamps]).cast(pl.Datetime("ns", "UTC")),
+            "time_ns": stamps,
+            "status": ["c", "c"],
+        }
+    )
+    UsageCapture(FakeFleet({"rdb1": lambda since, lim: frame}), JsonlSink(tmp_path)).capture_once()
+    times = [
+        json.loads(line)["time"]
+        for line in (tmp_path / "usage-rdb1.jsonl").read_text().splitlines()
+    ]
+    assert times == ["2026-09-15T12:00:00.000000100Z", "2026-09-15T12:00:00.000000500Z"]

@@ -46,7 +46,7 @@
 
 .qt.qpipe.job.hdb_eq_markout_backfill.test_the_worker_is_keyed_and_windowed_so_a_refill_replaces_the_live_rows:{[t]
     d:.qetl.job.bounded.def `hdb_eq_markout_backfill;
-    .qunit.assertEquals[d`target_key;`venue`fill_id`horizon`kind`step;"the identity of a component"];
+    .qunit.assertEquals[d`target_key;`venue`sym`fill_id`horizon`kind`step;"the identity of a component"];
     .qunit.assertEquals[(d`window_column;d`on_conflict;d`dataset);(`source_time;`replace;`eq_markout);"replaced on the execution's time, into the live job's table"]};
 
 / --- scoring ------------------------------------------------------------------------

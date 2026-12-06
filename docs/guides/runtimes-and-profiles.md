@@ -14,7 +14,8 @@ replay.
 
 After the launch, `start` and `restart` wait `--grace` (3 seconds by default)
 and check every process they started. A process that died while loading fails
-the command, which names it and prints the last lines of its log.
+the command, which names it and prints the last lines of its log. With
+`--follow` the stream shows that instead, so `--grace` is refused there.
 
 ### Runtimes
 

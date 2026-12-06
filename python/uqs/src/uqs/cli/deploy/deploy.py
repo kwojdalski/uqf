@@ -136,6 +136,7 @@ def build(
                 repo_root(), runtime, [str(b) for b in bundle or ()], arch=arch, python=python,
                 allow_dirty=overrides.ALLOW_DIRTY in waived, q_target=q_target,
                 python_runtime_file=python_component, frontend_dist=frontend_dist,
+                kafka_home=kafka_home,
             )  # fmt: skip
         except ReleaseError as exc:
             deploy_out.failed("uqs deploy build", exc.stage, exc)

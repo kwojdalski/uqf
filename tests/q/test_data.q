@@ -43,10 +43,21 @@
     .qunit.assertEmpty[d;"missing .env file -> empty dict, not an error"]};
 
 .qt.qdata.testCfgPrefersOsEnvOverDotEnv:{[t]
+    / a conflicting .env entry, so there is something for the OS value to win over (#3270)
+    held:.qdata.env;
+    `.qdata.env set held,enlist[`UQF_TEST_CFG_KEY]!enlist "from-dot-env";
     setenv[`UQF_TEST_CFG_KEY;"from-os-env"];
-    v:.qdata.cfg[`UQF_TEST_CFG_KEY;::];
+    v:@[.qdata.cfg[`UQF_TEST_CFG_KEY;];::;{[e] "threw: ",e}];
     setenv[`UQF_TEST_CFG_KEY;""];
-    .qunit.assertEquals[v;"from-os-env";"OS environment wins over any .env entry"]};
+    `.qdata.env set held;
+    .qunit.assertEquals[v;"from-os-env";"OS environment wins over the .env entry"]};
+
+.qt.qdata.testCfgReadsDotEnvWhenTheOsHasNoValue:{[t]
+    held:.qdata.env;
+    `.qdata.env set held,enlist[`UQF_TEST_CFG_KEY_DOT_ENV_ONLY]!enlist "from-dot-env";
+    v:@[.qdata.cfg[`UQF_TEST_CFG_KEY_DOT_ENV_ONLY;];"the-default";{[e] "threw: ",e}];
+    `.qdata.env set held;
+    .qunit.assertEquals[v;"from-dot-env";"a .env entry wins over the default when the OS has none"]};
 
 .qt.qdata.testCfgFallsBackToDefaultWhenUnset:{[t]
     v:.qdata.cfg[`UQF_TEST_CFG_KEY_NEVER_SET;"the-default"];
@@ -54,7 +65,7 @@
 
 .qt.qdata.testCfgErrorsWhenUnsetAndNoDefault:{[t]
     wrapper:{[dummy] .qdata.cfg[`UQF_TEST_CFG_KEY_NEVER_SET;::]};
-    .qunit.assertError[wrapper;::;"no default and unset anywhere -> error"]};
+    .qunit.assertThrows[wrapper;::;"cfg: missing UQF_TEST_CFG_KEY_NEVER_SET *";"no default and unset anywhere -> error"]};
 
 .qt.qdata.testDatabentoFileBuildsExpectedPath:{[t]
     setenv[`DATABENTO_DATA_DIR;"/tmp/databento"];

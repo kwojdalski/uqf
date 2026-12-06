@@ -1273,6 +1273,17 @@ def read_reported(manifest):
             for r in manifest.get("reported") or []]  # fmt: skip
 
 
+def _as_recorded(path):
+    """`path` as an upload records it - its components joined by one "/" -
+    or as given when it is not a path an upload could write (FRONTPY-4): the
+    browser reports what it sent, and a report of `shared/config//a` is the
+    file the server recorded as `shared/config/a`, not another one."""
+    try:
+        return "/".join(upload_parts(path))
+    except Refusal:
+        return path
+
+
 def push_close(request):
     """Close a push: no more uploads, and what the browser saw of files the
     server never recorded. The manifest, as closed."""
@@ -1289,7 +1300,7 @@ def push_close(request):
             or item.get("outcome") not in REPORTED
         ):
             raise Refusal("bad_request", f"each reported item is a path and one of {REPORTED}")
-        reported.append({"path": item["path"], "outcome": item["outcome"]})
+        reported.append({"path": _as_recorded(item["path"]), "outcome": item["outcome"]})
     pfd = _push_dir(request.get("root"), push_id)
     try:
         with _Locked(pfd):
@@ -1427,7 +1438,9 @@ def history_diff(request):
     push_id = _push_id(request.get("push_id"))
     only = request.get("path")
     if only is not None:
-        upload_parts(only)
+        # As an upload records it (FRONTPY-4): `shared/config//a` and
+        # `./shared/config/a` name the file `shared/config/a` was written as.
+        only = "/".join(upload_parts(only))
     pfd = _push_dir(request.get("root"), push_id)
     files = []
     budget = DIFF_ANSWER_CAP

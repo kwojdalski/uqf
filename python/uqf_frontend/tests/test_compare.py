@@ -112,6 +112,11 @@ def _gateway() -> FakeGateway:
                 *FAKE_SCHEMA,
                 {"table": "demo_deals", "column": "time", "kind": "p"},
                 {"table": "demo_deals", "column": "deal_id", "kind": "j"},
+                {"table": "demo_deals", "column": "sym", "kind": "s"},
+                {"table": "demo_deals", "column": "px", "kind": "f"},
+                {"table": "demo_deals", "column": "live", "kind": "b"},
+                {"table": "demo_deals", "column": "qty", "kind": "i"},
+                {"table": "demo_deals", "column": "run_id", "kind": "g"},
             ],
         }
     )
@@ -238,8 +243,13 @@ def test_a_table_the_catalog_does_not_list_is_refused_before_uqs(registry, asked
 
 
 def test_each_side_is_read_to_at_most_max_rows(registry, asked):
+    """And says so (FRONTPY-7): a limit of 100000 came back as 500 with
+    nothing to tell the caller why."""
     settings = Settings(enable_writes=True, write_token=TOKEN, max_rows=500)
     r = _client(settings=settings).post("/compare", json=BODY | {"limit": 100_000})
+    assert r.json()["limited_by"] == "max_rows", r.text
+    within = _client(settings=settings).post("/compare", json=BODY | {"limit": 50})
+    assert within.json()["limited_by"] == "limit", within.text
     assert r.status_code == 200, r.text
     assert asked[0][0]["limit"] == 500
 
@@ -296,7 +306,7 @@ def test_the_response_echoes_the_filters_as_they_were_sent(registry, asked):
         ({"column": "px", "op": "lt", "value": 1.5}, "px<1.5"),
         ({"column": "px", "op": "le", "value": 2}, "px<=2"),
         ({"column": "px", "op": "gt", "value": -1}, "px>-1"),
-        ({"column": "px", "op": "ge", "value": "1.1"}, "px>=1.1"),
+        ({"column": "px", "op": "ge", "value": 1.1}, "px>=1.1"),
         ({"column": "live", "op": "eq", "value": True}, "live=1"),
         ({"column": "sym", "op": "in", "value": ["EURUSD", "GBPUSD"]}, "sym=EURUSD,GBPUSD"),
     ],
@@ -313,15 +323,25 @@ def test_each_operator_reaches_uqs_as_its_text(registry, asked, sent, text):
     [
         ({"column": "sym", "op": "eq", "value": "EURUSD,GBPUSD"}, "holds no comma"),
         ({"column": "sym", "op": "eq", "value": ""}, "is not empty"),
-        ({"column": "sym", "op": "eq", "value": ["EURUSD"]}, "only `in` takes a list"),
-        ({"column": "sym", "op": "in", "value": []}, "`in` takes a non-empty list"),
-        ({"column": "sym", "op": "in", "value": "EURUSD"}, "`in` takes a non-empty list"),
-        ({"column": "sym", "op": "eq", "value": {"a": 1}}, "a string, a number or a boolean"),
-        ({"column": "sym=x", "op": "eq", "value": "y"}, "is not a column name"),
-        # #2479: sent as px<=1.5 / px>=1.5, q would read le / ge
-        ({"column": "px", "op": "lt", "value": "=1.5"}, "does not start with `=`"),
-        ({"column": "px", "op": "gt", "value": "=1.5"}, "does not start with `=`"),
+        ({"column": "sym", "op": "eq", "value": ["EURUSD"]}, "is a symbol; expected a string"),
+        ({"column": "sym", "op": "in", "value": []}, "needs a non-empty list"),
+        ({"column": "sym", "op": "in", "value": "EURUSD"}, "needs a non-empty list"),
+        ({"column": "sym", "op": "eq", "value": {"a": 1}}, "is a symbol; expected a string"),
+        ({"column": "sym=x", "op": "eq", "value": "y"}, "unknown column 'sym=x'"),
+        # #2479: sent as px<=1.5 / px>=1.5, q would read le / ge - and a float
+        # takes a number, as /query's does (TWINS-11)
+        ({"column": "px", "op": "lt", "value": "=1.5"}, "is a float; expected a number"),
+        ({"column": "px", "op": "ge", "value": "1.1"}, "is a float; expected a number"),
         ({"column": "sym", "op": "in", "value": ["=A", "B"]}, "does not start with `=`"),
+        # TWINS-11: what /query refuses, /compare refuses - q typed these
+        ({"column": "qty", "op": "eq", "value": 2147483647}, "outside -2147483646"),
+        ({"column": "time", "op": "ge", "value": "2026-09-15T09:30:00z"}, "is a timestamp"),
+        (
+            {"column": "time", "op": "ge", "value": "2026-09-15T09:30:00.1234567891Z"},
+            "is a timestamp",
+        ),
+        # FRONTPY-15: an id is matched exactly
+        ({"column": "run_id", "op": "lt", "value": "0" * 32}, "is a guid, matched exactly"),
     ],
 )
 def test_a_filter_that_cannot_be_rendered_is_refused_before_uqs(registry, asked, sent, said):
@@ -329,6 +349,16 @@ def test_a_filter_that_cannot_be_rendered_is_refused_before_uqs(registry, asked,
     assert r.status_code == 422, r.text
     assert r.json()["error"] == "ValidationFailed" and said in r.json()["detail"]
     assert not asked[0]
+
+
+def test_a_timestamp_reaches_q_as_its_canonical_utc_text(registry, asked):
+    """/query reads an offset; q's text parser read some spellings another
+    way (TWINS-11). The value q is sent is the instant /query read, in UTC."""
+    calls, _ = asked
+    sent = {"column": "time", "op": "ge", "value": "2026-09-15T09:30:00+02:00"}
+    r = _client().post("/compare", json=BODY | {"filters": [sent]})
+    assert r.status_code == 200, r.text
+    assert calls[0]["filters"] == ["time>=2026-09-15T07:30:00.000000000Z"]
 
 
 def test_a_value_q_would_read_as_part_of_the_operator_is_refused():
@@ -452,6 +482,27 @@ def test_a_slice_without_a_source_version_is_refused(registry, asked):
     r = _client().post("/compare", json=BODY | {"slice": ""})
     assert r.status_code == 422, r.text
     assert not asked[0]
+
+
+@pytest.mark.parametrize("range_to", ["2026-09-11T00:00:00Z", "2026-09-10T00:00:00Z"])
+def test_an_empty_window_is_refused_in_the_requests_words(registry, asked, range_to):
+    """uqs's refusal named `--from`/`--to` and its command line's range forms,
+    which an HTTP caller has no use for (WEB-2's server half)."""
+    r = _client().post("/compare", json=BODY | {"range_to": range_to})
+    assert r.status_code == 422, r.text
+    detail = r.json()["detail"]
+    assert "range_from" in detail and "range_to" in detail and "--" not in detail, detail
+    assert not asked[0]
+
+
+def test_uqs_range_flags_are_named_as_the_requests_fields():
+    from uqf_frontend import compare
+    from uqs import timerange
+
+    said = compare.api_words(
+        f"the range is empty: --from a is not before --to b - {timerange.USAGE}"
+    )
+    assert said == "the range is empty: range_from a is not before range_to b"
 
 
 def test_an_empty_source_version_is_refused_not_read_as_none(registry, asked):

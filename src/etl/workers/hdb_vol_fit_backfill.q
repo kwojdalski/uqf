@@ -13,9 +13,9 @@
 / window, picks the fit the live job would have had at that instant. Nothing here reaches into a running process.
 / .
 / ON A FIT THAT CANNOT BE MADE. A key with fewer mid changes than .qpipe.job.hdb_vol_fit_backfill.min_changes is not fitted: a few hundred
-/ points say nothing of a model's parameters. A fit that the library refuses by name (a history that does not move, a likelihood that does not
-/ converge: errors that begin `vol_`) leaves that key without a fit for the day, and is logged with the reason; anything else is a defect and
-/ stops the run. A key with no fit publishes no model measure - never a default standing in for one.
+/ points say nothing of a model's parameters. A fit that the library refuses for its history (a history that does not move, a likelihood that does
+/ not converge: refuses_history) leaves that key without a fit for the day, and is logged with the reason; anything else - lib/ml absent, a param
+/ out of range - is a defect and stops the run. A key with no fit publishes no model measure - never a default standing in for one.
 / .
 / lib/ml's optimiser is what a fit needs and a release carries it only when this worker is shipped (.qetl.load.add_vendored, as flow
 / segmentation registers its clustering files); the library loads it on first use and refuses by name when it is not there.
@@ -60,10 +60,24 @@
     p:$[`step in key row`defaults; enlist[`step]!enlist .qpipe.job.hdb_vol_fit_backfill.step; ::];
     r:@[{(1b;x[y;z])}[value row`fit;history];p;{(0b;x)}];
     if[first r; :last r];
-    / the library's own refusals are named by the fit (`vol_garch_fit: ...`); a structural error is not one
-    if[not (last r) like "vol_*"; 'last r];
+    / only the library's refusals OF THE HISTORY leave a key unfitted; a missing lib/ml or a bad param also starts `vol_` and is a defect
+    if[not .qpipe.job.hdb_vol_fit_backfill.refuses_history last r; 'last r];
     .qetl.log.ch.warn[`transform;"a volatility model was not fitted";(enlist[`measure]!enlist name),enlist[`reason]!enlist last r];
     ()}
+
+/ Is an error a fit's refusal of the history it was given - too short, still, singular, or a likelihood that does not converge -
+/ rather than a defect (lib/ml absent or failing to load, a param out of range), which must stop the run (#3264)?
+/ @param e the error, a string
+/ @return a boolean
+/ @eg .qpipe.job.hdb_vol_fit_backfill.refuses_history "vol_garch_fit: the history does not move, there is nothing to fit"  ->  1b
+/ @eg .qpipe.job.hdb_vol_fit_backfill.refuses_history "vol_garch_fit: the fit needs lib/ml, the vendored KX ML toolkit, and optimize.q is not there"  ->  0b
+.qpipe.job.hdb_vol_fit_backfill.refuses_history:{[e]
+    if[not 10h=type e; :0b];
+    / substrings by ss, not like: KDB-X refuses a like pattern with a prefix and a *middle* (nyi)
+    (e like "vol_*") and any 0<count each e ss/: .qpipe.job.hdb_vol_fit_backfill.history_refusals}
+
+/ What the library says, after the fit's name, when it refuses a history (src/market_data/volatility_models.q, volatility_forecast.q).
+.qpipe.job.hdb_vol_fit_backfill.history_refusals:(": the history ";": the regression is singular";": the optimiser did not reach a finite estimate";": the likelihood is not finite at the estimate")
 
 / The snapshot content of a fit, and the id it is stored under.
 / @param sym the sym
@@ -124,10 +138,10 @@
 
 / What a run records about its window.
 / @param batch the transformed rows
-/ @return the fits made, keys fitted and measures
+/ @return the fits made, (sym; venue) keys fitted and measures
 .qpipe.job.hdb_vol_fit_backfill.facts:{[batch]
     if[0=count batch; :(enlist `span)!enlist "empty window"];
-    `fits`keys`measures!(count batch;count distinct batch`sym;count distinct batch`measure)}
+    `fits`keys`measures!(count batch;count distinct `sym`venue#batch;count distinct batch`measure)}
 
 \d .
 

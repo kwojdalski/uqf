@@ -540,7 +540,7 @@ def test_a_backfill_once_refuses_a_running_process_before_starting_anything(monk
 )
 def test_a_backfill_once_refuses_what_runs_no_window_here(monkeypatch, argv):
     seen = _Backfill(monkeypatch, outcome=_outcome("done"))
-    assert _backfill("--once", *argv).exit_code == EXIT_REFUSED
+    assert _backfill("--once", *argv).exit_code == EXIT_USAGE, "a usage error (#3248)"
     assert seen.started == []
 
 

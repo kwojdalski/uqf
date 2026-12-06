@@ -37,7 +37,7 @@ import { ChartsView } from "./ChartsView";
 import { CompareView } from "./CompareView";
 import { FleetConnections, TunnelPanel } from "./TunnelPanel";
 import { TargetLabel, WorkspaceSelector } from "./WorkspaceSelector";
-import { useWorkspaceTarget } from "./workspace";
+import { LOCAL, useWorkspace, useWorkspaceTarget } from "./workspace";
 import { useResource } from "./useResource";
 import { WriteTokenField } from "./WriteToken";
 import { ActivityView } from "./ActivityView";
@@ -374,14 +374,11 @@ function CoverageView() {
       setApplied({ ...range });
       setError("");
       resource.refresh();
+      // The dataset it names, never the version or the window typed with
+      // it (activity.ts: nothing typed is recorded, WEB-7).
       record("submit", "coverage.check", {
         subject: range.dataset,
-        detail: {
-          dataset: range.dataset,
-          source_version: range.source_version,
-          range_from: range.range_from,
-          range_to: range.range_to,
-        },
+        detail: { dataset: range.dataset },
       });
     } catch (error) {
       setError((error as Error).message);
@@ -480,17 +477,20 @@ function BackfillView() {
                 ...worker,
                 outcome: worker.abandoned
                   ? "Abandoned · process gone, no outcome recorded"
-                  : worker.state === "idle"
-                    ? "Success · no work"
-                    : worker.state === "completed"
-                      ? "Success · work completed"
-                      : worker.state === "failed"
-                        ? worker.reactions_owed > 0
-                          ? `Failure · ${worker.reactions_owed} reaction(s) owed, a derived dataset is stale`
-                          : "Failure"
-                        : worker.state === "stopped"
-                          ? "Stopped · on request, a re-run does the rest"
-                          : "In progress",
+                  : worker.run_mode === "dry_run" &&
+                      (worker.state === "idle" || worker.state === "completed")
+                    ? "Dry run · rehearsed, nothing written"
+                    : worker.state === "idle"
+                      ? "Success · no work"
+                      : worker.state === "completed"
+                        ? "Success · work completed"
+                        : worker.state === "failed"
+                          ? worker.reactions_owed > 0
+                            ? `Failure · ${worker.reactions_owed} reaction(s) owed, a derived dataset is stale`
+                            : "Failure"
+                          : worker.state === "stopped"
+                            ? "Stopped · on request, a re-run does the rest"
+                            : "In progress",
               }))}
               empty="No worker status files found."
             />
@@ -520,6 +520,8 @@ function rowLimit(text: string, maxRows?: number): number | null {
     ? value
     : null;
 }
+/** The rows a table's first glimpse asks for. */
+const GLIMPSE_ROWS = 100;
 function DeskView() {
   const catalog = useResource<Catalog>("/catalog", undefined, false);
   const [table, setTable] = useState("");
@@ -559,11 +561,19 @@ function DeskView() {
   const selectedName = selected?.name;
   useEffect(() => {
     if (!selectedName) return;
+    // 100 rows, or the server's cap when it is lower: a default the Apply
+    // button would refuse is no default (WEB-6).
+    const glimpse = Math.min(GLIMPSE_ROWS, maxRows ?? GLIMPSE_ROWS);
     setFilters([]);
     setTier("rdb");
-    setLimit(100);
-    setLimitText("100");
-    setApplied({ table: selectedName, tier: "rdb", limit: 100, filters: [] });
+    setLimit(glimpse);
+    setLimitText(String(glimpse));
+    setApplied({
+      table: selectedName,
+      tier: "rdb",
+      limit: glimpse,
+      filters: [],
+    });
     setError("");
   }, [selectedName]); // a new table is a fresh glimpse: tier and limit reset too
   // Tier and limit re-run what is applied, filters included: they narrow
@@ -577,7 +587,9 @@ function DeskView() {
     try {
       if (typedLimit === null)
         throw new Error(
-          `The row limit must be a whole number from 1 to ${maxRows}.`,
+          maxRows === undefined
+            ? "The row limit must be a whole number, at least 1."
+            : `The row limit must be a whole number from 1 to ${maxRows}.`,
         );
       const limit = typedLimit;
       setLimit(limit);
@@ -684,9 +696,11 @@ function DeskView() {
                     {resource.data.truncated &&
                       (resource.data.cut_by === "max_rows"
                         ? " · Server row cap reached; more rows exist"
-                        : " · Showing the first " +
-                          resource.data.row_count.toLocaleString() +
-                          "; more rows exist")}
+                        : resource.data.cut_by === "policy"
+                          ? " · The query policy's row limit was reached; more rows exist"
+                          : " · Showing the first " +
+                            resource.data.row_count.toLocaleString() +
+                            "; more rows exist")}
                   </p>
                   {display === "Plot" ? (
                     <PlotPanel
@@ -1102,6 +1116,42 @@ function OpsView({
         </>
       )}
       {view === "Fleet" && <FleetConnections />}
+      {view === "Connections" && <FleetClients />}
+    </>
+  );
+}
+
+/** Every process's own clients (/ops/clients): a process that connects to
+ *  the tickerplant rather than the gateway - a recorder that never listens -
+ *  is in no gateway's client list, only here. Nothing rendered it before
+ *  (FRONT3-8). */
+function FleetClients() {
+  const resource = useResource<OpsData>("/ops/clients");
+  const data = resource.data;
+  return (
+    <>
+      <ResourceStatus resource={resource} />
+      {data && (
+        <section className="panel">
+          <h2>Clients of every process</h2>
+          {data.truncated && data.rows && (
+            <p className="notice pending" role="status">
+              Showing the first {data.rows.length.toLocaleString()}; more rows
+              exist.
+            </p>
+          )}
+          <Table
+            rows={data.rows ?? []}
+            empty="No process reports a connected client."
+          />
+          {!!data.unreachable?.length && (
+            <>
+              <h3>Unreachable processes</h3>
+              <Table rows={data.unreachable} />
+            </>
+          )}
+        </section>
+      )}
     </>
   );
 }
@@ -1337,8 +1387,12 @@ function ControlView() {
   }, [confirming, busy]);
   // A failed status poll keeps the view (#2008). useResource retries only a
   // transient failure, so a lasting one is retried here at the same cadence.
+  // Not a workspace this route cannot serve (409 TargetNotScoped): asking
+  // again changes nothing until the workspace does, which re-asks (WEB-18).
+  const notScoped = status.error?.error === "TargetNotScoped";
   useEffect(() => {
     if (!status.error || status.error.transient || status.paused) return;
+    if (notScoped) return;
     const timer = setTimeout(status.refresh, (status.cadence ?? 5) * 1000);
     return () => clearTimeout(timer);
   }, [status.error]);
@@ -1416,8 +1470,10 @@ function ControlView() {
       <strong>Could not refresh the control status</strong>
       <p>{status.error.message}</p>
       <p>
-        {status.data ? "Showing the last status loaded. " : ""}Retrying
-        automatically.
+        {status.data ? "Showing the last status loaded. " : ""}
+        {notScoped
+          ? "Not retried: switch to the local workspace to use Control."
+          : "Retrying automatically."}
       </p>
       <button
         type="button"
@@ -1682,14 +1738,11 @@ function ControlView() {
               "submit",
               "backfill.start",
               {
+                // The worker, never the version or the window typed with
+                // it (activity.ts: nothing typed is recorded, WEB-7).
                 subject: bf.worker,
                 trigger: triggerOf(),
-                detail: {
-                  worker: bf.worker,
-                  source_version: bf.source_version,
-                  range_from: bf.range_from,
-                  range_to: bf.range_to,
-                },
+                detail: { worker: bf.worker },
               },
               (correlation) =>
                 mutate<BackfillStarted>(
@@ -1762,6 +1815,11 @@ function Workspace() {
   // Asked once here so the sidebar can say what this deployment actually is,
   // rather than asserting "read-only" on a server where it is not true.
   const control = useResource<ControlStatus>("/control");
+  // /health is neutral: it reports THIS server's gateway, whatever the
+  // workspace. Under a target it is labelled so, never read as the
+  // target's (WEB-3).
+  const workspace = useWorkspace();
+  const gatewayName = workspace === LOCAL ? "Gateway" : "Local gateway";
   const gateway = health.error
     ? "Unavailable"
     : health.data?.gateway === "reloading"
@@ -1783,7 +1841,7 @@ function Workspace() {
         </a>
         <WorkspaceSelector />
         <div className="gateway" role="status">
-          Gateway <Badge value={gateway} />
+          {gatewayName} <Badge value={gateway} />
           {/* The server's own words on what is wrong and what to set - for
               wrong_process, the port variable that points at the gateway. */}
           {health.data?.detail ? (
@@ -1846,7 +1904,9 @@ function Workspace() {
           </div>
           {health.data?.gateway === "reloading" && (
             <div className="notice pending" role="status">
-              Gateway reload in progress. Views will retry automatically.
+              {workspace === LOCAL
+                ? "Gateway reload in progress. Views will retry automatically."
+                : `The local gateway is reloading; views of workspace ${workspace} read the target, not it.`}
             </div>
           )}
           {access.inspection && (

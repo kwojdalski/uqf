@@ -257,8 +257,20 @@ def refuse_deploy(
 
 def refuse_push(root: Path, cfgs: list, *, dry_run: bool) -> None:
     """`refuse_deploy` for every Config a push was given, before any is
-    pushed, so a list with one inspection target in it pushes to none."""
+    pushed, so a list with one inspection target in it pushes to none - and two
+    that are one server and directory, which would install the release there
+    twice, the second replacing the first as `previous`."""
+    from uqs.deploy.config import DeployError
+
+    seen: dict[tuple[str, str], str] = {}
     for cfg in cfgs:
+        if (cfg.ssh, cfg.dest) in seen:
+            raise DeployError(
+                "arguments",
+                f"targets {seen[cfg.ssh, cfg.dest]} and {cfg.target} both deploy to "
+                f"{cfg.ssh}:{cfg.dest} - push it to one of them",
+            )
+        seen[cfg.ssh, cfg.dest] = str(cfg.target)
         refuse_deploy(
             root, "`uqs deploy push`",
             name=cfg.target, ssh=cfg.ssh, dest=cfg.dest, dry_run=dry_run,

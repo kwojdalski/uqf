@@ -125,8 +125,8 @@
     / worse than one that refused: the order would look runnable.
     .qetl.dag.register[`a;`kind`inputs`outputs!(`stream;`tb;`ta)];
     .qetl.dag.register[`b;`kind`inputs`outputs!(`stream;`ta;`tb)];
-    .qunit.assertError[{[u] .qetl.dag.topological[]};::;
-        "a cycle is refused rather than silently ordered"]};
+    .qunit.assertThrows[{[u] .qetl.dag.topological[]};::;"topological: cycle among a, b";
+        "a cycle is refused rather than silently ordered, and names both jobs"]};
 
 / #2552: Kahn's algorithm leaves the cycle AND what is downstream of it unplaced;
 / only the cycle is named. a and b cycle; c and d only read from it.

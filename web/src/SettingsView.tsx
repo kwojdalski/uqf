@@ -25,7 +25,7 @@ import type {
   SettingsData,
 } from "./api/settings";
 import { INTERACTIVE, tracked, triggerOf } from "./activity";
-import { useCapabilities } from "./capabilities";
+import { inspectionRefusal, useCapabilities } from "./capabilities";
 import { useResource } from "./useResource";
 import { WriteTokenField } from "./WriteToken";
 
@@ -218,14 +218,17 @@ export default function SettingsView() {
   // What the form shows as disabled, and why - the server's reasons, said
   // first; the policy's last, since only the server can know it for sure.
   const mayWrite = access.can("settings", "write");
+  const inspecting = inspectionRefusal(access.inspection);
   const reason = (editable: boolean, variable: string) =>
     !data.writes_enabled
       ? "Writes are off on this server (UQF_FRONTEND_ENABLE_WRITES)."
-      : !editable
-        ? `Not editable here: set ${variable} on the server.`
-        : !mayWrite
-          ? "Your access does not include settings:write; the server would refuse a change."
-          : "";
+      : inspecting
+        ? inspecting
+        : !editable
+          ? `Not editable here: set ${variable} on the server.`
+          : !mayWrite
+            ? "Your access does not include settings:write; the server would refuse a change."
+            : "";
   const accessWhy = reason(data.access_editable, "UQF_FRONTEND_POLICY_FILE");
   const runtimeWhy = reason(
     data.runtime_editable,
