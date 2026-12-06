@@ -216,3 +216,50 @@ def test_the_column_report_names_partition_and_table_together(tmp_path):
 
 def test_a_complete_database_says_so_plainly():
     assert hdb_shape.describe_columns({}) == "every table holds every declared column"
+
+
+# --- .d against the files: one rule for the check and the fill (#3339) ----
+
+
+def _q_symbols(names: list[str]) -> bytes:
+    """A `.d` as q's `set` writes one: ff 01, type 11, attribute, four bytes q
+    leaves 0, then each name ending in a NUL (checked against KDB-X and PeachQ)."""
+    return b"\xff\x01\x0b\x00\x00\x00\x00\x00" + b"".join(n.encode() + b"\0" for n in names)
+
+
+def test_a_column_file_its_d_does_not_name_is_a_mismatch_not_a_column(tmp_path):
+    """fill.q and dbmaint's add1col go by `.d`; the check went by files, so it
+    called this table whole while the fill wrote nulls over `px`."""
+    table = _splay(tmp_path / "2026.09.15" / "t", ["time", "px"])
+    (table / ".d").write_bytes(_q_symbols(["time"]))
+    listing, odd = hdb_shape.listing_and_mismatches(tmp_path)
+    assert listing == {"2026.09.15": {"t": ["time"]}}
+    assert odd == {"2026.09.15": {"t": {"no_file": [], "not_in_d": ["px"]}}}
+    assert "file(s) .d does not name: px" in hdb_shape.describe_mismatches(odd)
+
+
+def test_a_name_in_d_without_its_file_is_a_mismatch_not_a_column(tmp_path):
+    """The query fails on it (`./2026.09.16/t/px`); the check said a gap and the
+    fill saw nothing to add - now both read the same rule."""
+    table = _splay(tmp_path / "2026.09.16" / "t", ["time"], nested=())
+    (table / ".d").write_bytes(_q_symbols(["time", "px"]))
+    listing, odd = hdb_shape.listing_and_mismatches(tmp_path)
+    assert listing == {"2026.09.16": {"t": ["time"]}}
+    assert odd == {"2026.09.16": {"t": {"no_file": ["px"], "not_in_d": []}}}
+
+
+def test_a_d_that_agrees_with_its_files_is_no_finding(tmp_path):
+    table = _splay(tmp_path / "2026.09.16" / "t", ["time", "bids"], nested=("bids",))
+    (table / ".d").write_bytes(_q_symbols(["time", "bids"]))
+    assert hdb_shape.listing_and_mismatches(tmp_path) == (
+        {"2026.09.16": {"t": ["bids", "time"]}},
+        {},
+    )
+
+
+def test_an_unreadable_d_leaves_the_files_to_say(tmp_path):
+    """A compressed `.d` (kxzipped) is not parsed here: the files alone say, as before."""
+    table = _splay(tmp_path / "2026.09.16" / "t", ["time", "px"])
+    (table / ".d").write_bytes(b"kxzipped....")
+    assert hdb_shape.listed_columns(table) is None
+    assert hdb_shape.table_columns(table) == {"time", "px"}

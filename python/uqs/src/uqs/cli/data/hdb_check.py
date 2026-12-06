@@ -223,6 +223,8 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
     declared = hdb_shape.declared_columns(paths)
     expected = set(declared)
     short, thin = hdb_shape.shape_gaps(layout.listing, declared)
+    # a .d and its files disagreeing is a fault of its own, which --apply never fills over (#3339)
+    odd = layout.mismatches
     with tempfile.TemporaryDirectory() as tmp:
         schema_file = Path(tmp) / "database.q"
         schema_file.write_text(schema)
@@ -237,7 +239,7 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
     unordered, stamps = (None, []) if found is None else found
     if as_json:
         emit({
-            "ok": not (short or thin or changed or unordered),
+            "ok": not (short or thin or odd or changed or unordered),
             "hdb": str(hdb_root),
             "present": True,
             "segmented": layout.segmented,
@@ -247,6 +249,7 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
             "missing_columns": Verbatim(
                 {p: {t: sorted(c) for t, c in by.items()} for p, by in thin.items()}
             ),
+            "column_file_mismatches": Verbatim(odd),
             "types_checked": changed is not None,
             "type_changes": changed or [],
             "unsorted": unordered or [],
@@ -254,7 +257,7 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
             # sym, venue, time. It never changes "ok" or the exit code (#3006).
             "source_time_order": stamps,
         })  # fmt: skip
-        if short or thin or changed or unordered:
+        if short or thin or odd or changed or unordered:
             raise typer.Exit(code=1)
         return
     if changed is None:
@@ -267,7 +270,7 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
                 f"({st['null_pairs']} with a null source_time not judged)[/] - plant time still "
                 "orders the run; an as-of on source_time needs it ascending"
             )
-    if not short and not thin and not changed and not unordered:
+    if not short and not thin and not odd and not changed and not unordered:
         where = " in the segments par.txt names" if layout.segmented else ""
         console.print(
             f"[green]{hdb_shape.describe(short)}, "
@@ -279,6 +282,8 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
         console.print(f"[yellow]{hdb_shape.describe(short)}[/]")
     if thin:
         console.print(f"[yellow]{hdb_shape.describe_columns(thin)}[/]")
+    if odd:
+        console.print(f"[red]{hdb_shape.describe_mismatches(odd)}[/]")
     for c in changed or []:
         console.print(
             f"[red]{c['partition']} {c['table']}.{c['column']}: stored as {c['on_disk']}, "
