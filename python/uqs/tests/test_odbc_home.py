@@ -340,13 +340,13 @@ def test_setup_odbc_env_of_a_version_without_its_env_sh_is_refused_naming_the_wa
 
 def test_an_empty_odbc_home_is_refused_not_read_as_the_working_directory():
     """`--odbc-home ""` was Path("."): the working directory read as the home (#3246)."""
-    from typer.testing import CliRunner
+    from plain_cli import PlainRunner
 
     from uqs import cli
 
-    result = CliRunner().invoke(cli.app, ["setup", "odbc", "status", "--odbc-home", ""])
+    result = PlainRunner().invoke(cli.app, ["setup", "odbc", "status", "--odbc-home", ""])
     assert result.exit_code == 2
-    assert "is empty" in result.output
+    assert "is empty" in " ".join(result.output.replace("│", " ").split())
 
 
 def test_dry_runs_check_and_change_nothing(tmp_path, qhome):

@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 import typer
-from typer.testing import CliRunner
+from plain_cli import PlainRunner
 
 import uqs.cli.entry  # noqa: F401 - registers every command on the app
 from uqs.cli.common.shared import app
@@ -26,7 +26,13 @@ from uqs.stack import replay_hdb as engine
 
 
 def run(*argv: str):
-    return CliRunner().invoke(app, list(argv), env={"COLUMNS": "300"})
+    return PlainRunner().invoke(app, list(argv), env={"COLUMNS": "300"})
+
+
+def said(result) -> str:
+    """A usage error's panel as one line: unstyled (PlainRunner), its border and
+    wrapping removed, whatever the terminal's width."""
+    return " ".join(result.output.replace("│", " ").split())
 
 
 @pytest.mark.parametrize(
@@ -45,7 +51,7 @@ def test_an_empty_hdb_is_refused_by_name_never_the_working_directory(argv, tmp_p
     monkeypatch.chdir(tmp_path)
     result = run(*argv)
     assert result.exit_code == 2, result.output
-    assert "is empty - give the directory, or leave --hdb out" in result.output
+    assert "is empty - give the directory, or leave --hdb out" in said(result)
 
 
 @pytest.mark.parametrize(
