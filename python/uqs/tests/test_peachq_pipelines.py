@@ -166,6 +166,33 @@ def test_a_different_interpreter_proves_the_tree_again(tmp_path):
     assert _calls(tmp_path) == 2, "the same q reuses its own proof"
 
 
+def test_a_tree_proven_on_another_q_is_not_current(tmp_path):
+    """STACKB-9: is_current ignored the interpreter, so a rehearsal passed a
+    tree that the real start would probe again on its own q."""
+    root = _tree(tmp_path / "repo")
+    paths, fake = _paths(root), str(_interpreter(tmp_path))
+    qtree.prepare(paths, fake, dict(os.environ))
+    assert qtree.is_current(paths, fake)
+    assert not qtree.is_current(paths, str(tmp_path / "otherq"))
+
+
+def test_an_ignored_directory_under_scripts_is_neither_copied_nor_hashed(tmp_path):
+    """STACK3-10: the former data directory scripts/output (gigabytes of HDB,
+    ignored by git) was copied into the tree and hashed on every start. An
+    untracked file git does not ignore - an installed bundle job - still is."""
+    root = _tree(tmp_path / "repo")
+    (root / ".gitignore").write_text("/scripts/output/\n")
+    (root / "scripts" / "output" / "hdb").mkdir(parents=True)
+    (root / "scripts" / "output" / "hdb" / "big").write_bytes(b"x" * 1024)
+    (root / "src" / "etl" / "bundle_job.q").write_text("/ installed, untracked\n")
+    clean = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    subprocess.run(["git", "init", "-q", str(root)], check=True, env=clean)
+    subprocess.run(["git", "-C", str(root), "add", "src/init.q"], check=True, env=clean)
+    found = qtree.sources(root)
+    assert "src/init.q" in found and "src/etl/bundle_job.q" in found
+    assert not [rel for rel in found if rel.startswith("scripts/output/")]
+
+
 def test_a_load_that_exits_zero_without_the_sentinel_publishes_nothing(tmp_path):
     """q exits 0 whatever happened while it loaded: only the sentinel counts."""
     root = _tree(tmp_path / "repo")

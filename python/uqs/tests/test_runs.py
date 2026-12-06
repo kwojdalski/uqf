@@ -431,3 +431,14 @@ def test_untagged_strips_only_a_trailing_revision(recorded, release):
     """`split("@r")` cut a release holding `@r` - `v1.2@rc+3` - to `v1.2`, so
     `--wait` and the sensor never found the run they launched (#3194)."""
     assert runs.untagged(recorded) == release
+
+
+def test_a_q_that_does_not_answer_in_time_is_a_refusal(monkeypatch, paths, tmp_path):
+    """STACKB-19: a slow short-lived q was a TimeoutExpired traceback."""
+
+    def slow(cmd, **kw):
+        raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+
+    monkeypatch.setattr(runs.subprocess, "run", slow)
+    with pytest.raises(UqsError, match="did not finish within 60s"):
+        runs._query(paths, "x", tmp_path, False, (), Path("q"), {})
