@@ -12,7 +12,6 @@ scaffold/remove.py plans the edits from them.
 from __future__ import annotations
 
 import ast
-import json
 import re
 from pathlib import Path
 
@@ -29,7 +28,6 @@ from uqs.model.declarations import (
 from uqs.model.pipeline import PipelineKind
 from uqs.model.schemas import definitions_in
 from uqs.paths import (
-    BUNDLE_LEDGER,
     CATALOG_FILE,
     REACTION_DIR,
     SOURCE_DIR,
@@ -44,6 +42,7 @@ from uqs.paths import (
 from uqs.scaffold.external import EXTERNAL_DIR, connector_mark, external_files, feed_module
 from uqs.scaffold.jobs import test_namespace
 from uqs.scaffold.profile import PROFILES_FILE
+from uqs.scaffold.remove_guards import reads_source, untouched_test
 from uqs.scaffold.transform import MODES, streaming_handler, streaming_test
 
 MARKER = "SCAFFOLDED"
@@ -80,30 +79,6 @@ GUARDRAILS = (
         action="commit or copy the job first: git has it, nothing else does",
     ),
 )
-
-
-def refuse_bundled(repo_root: Path, job_file: Path) -> None:
-    """Refuse a job a bundle installed, override or not (#2923). Its file, its
-    table and catalog entries in the bundle's `/ BEGIN bundle` blocks and the
-    ledger's record of all three are the install's: removed here, the file
-    went, the blocks were cut into, and the ledger still claimed them. The
-    step that exists is the bundle's own - an install replaces whatever an
-    earlier version of the same bundle put there."""
-    path = repo_root / BUNDLE_LEDGER
-    if not path.is_file():
-        return
-    try:
-        ledger = json.loads(path.read_text())
-    except ValueError as exc:
-        raise UqsError(f"{BUNDLE_LEDGER} is not JSON ({exc}) - fix or remove it by hand") from None
-    owners = sorted(n for n, entry in ledger.items() if str(job_file) in entry.get("files", {}))
-    if owners:
-        raise UqsError(
-            f"{job_file} was installed by bundle {owners[0]} ({BUNDLE_LEDGER}), and uqs job "
-            "remove only undoes a scaffold: take the job out of the bundle's folder and install "
-            "the bundle again (`uqs job install <folder>`, or `uqs runtime prepare` for a "
-            "runtime's bundles), which removes what its earlier version put there"
-        )
 
 
 def still_scaffold(text: str, path: Path | None = None) -> bool:
@@ -158,9 +133,7 @@ def refuse_written(
     written = [
         str(p)
         for p in deletes
-        if p not in proven
-        and not still_scaffold(text := (repo_root / p).read_text(), p)
-        and text != exact.get(p)
+        if p not in proven and not _untouched(p, (repo_root / p).read_text(), exact.get(p))
     ]
     if written:
         raise UqsError(
@@ -168,6 +141,17 @@ def refuse_written(
             "written, and uqs job remove only undoes a scaffold. Pass --override even-if-edited "
             "--reason REASON to remove them anyway"
         )
+
+
+def _untouched(path: Path, text: str, exact: str | None) -> bool:
+    """Whether `path`, holding `text`, is as the scaffold wrote it: `exact`'s
+    text, or a q test the regenerated stub (MODSCAF3-16) - a test's markers
+    survive its being written - or any other file `still_scaffold`."""
+    if text == exact:
+        return True
+    if path.parent == TEST_DIR and path.suffix == ".q":
+        return untouched_test(path, text)
+    return still_scaffold(text, path)
 
 
 def refuse_dependents(
@@ -316,8 +300,10 @@ def _names(text: str, name: str, tables: set[str]) -> bool:
     return False
 
 
-def user_of(repo_root: Path, name: str, gone: set[Path]) -> Path | None:
-    """The first q file that stays and names `name` (a table or a source) - see `_names`."""
+def user_of(repo_root: Path, name: str, gone: set[Path], *, source: bool = False) -> Path | None:
+    """The first q file that stays and names `name` (a table or a source) - see
+    `_names`. A `source` is named only by a reference that resolves to it
+    (`reads_source`): a config key spelling it kept it and its table (MODSCAF3-4)."""
     pattern = re.compile(rf"`{re.escape(name)}\b")
     plant = repo_root / TABLES_FILE
     tables = set(definitions_in(plant.read_text())) if plant.is_file() else set()
@@ -327,7 +313,10 @@ def user_of(repo_root: Path, name: str, gone: set[Path]) -> Path | None:
             if rel in gone or rel in _BOOKKEEPING:
                 continue
             text = path.read_text(errors="replace")
-            if pattern.search(text) and _names(text, name, tables):
+            if not pattern.search(text):
+                continue
+            resolved = reads_source(text, name) if source else None
+            if resolved or (resolved is None and _names(text, name, tables)):
                 return rel
     return None
 
