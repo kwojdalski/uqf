@@ -154,19 +154,21 @@
     {ssr[x;.qetl.source.ssr_literal[y];"<redacted>"]}/[text;hide]}
 
 / Does a setting carry a secret inline? A key=value pair (an ODBC string)
-/ whose key is one of secret_keys and whose value is not {secret}, or an IPC
-/ host:port:user:password whose password is not.
+/ whose key holds a secret name (is_secret_key, the rule redaction masks by:
+/ client_secret and PRIV_KEY_FILE_PWD too, #3244) and whose value is not
+/ {secret}, or an IPC host:port:user:password whose password is not.
 / @param tr the row's transport
 / @param setting the row's setting
 / @return 1b when the setting holds a secret it should be referencing
 / @eg .qetl.source.inline_secret[`odbc;"DRIVER=x;PWD=hunter2"]  ->  1b
 / @eg .qetl.source.inline_secret[`odbc;"DRIVER=x;PWD={secret}"]  ->  0b
 / @eg .qetl.source.inline_secret[`ipc;"db1:5010:svc:hunter2"]  ->  1b
+/ @eg .qetl.source.inline_secret[`odbc;"DRIVER=x;client_secret=hunter2"]  ->  1b
 .qetl.source.inline_secret:{[tr;setting]
     pairs:{x where "="in/:x} ";" vs setting;
     ks:{lower trim (x?"=")#x} each pairs;
     vals:{trim (1+x?"=")_x} each pairs;
-    kv:any ({any .qetl.source.secret_keys~\:x} each ks) and not vals~\:.qetl.source.secret_placeholder;
+    kv:any (.qetl.source.is_secret_key each ks) and not vals~\:.qetl.source.secret_placeholder;
     parts:":" vs setting;
     ipc:(`ipc~tr) and (4<=count parts) and not .qetl.source.secret_placeholder~last parts;
     kv or ipc}
