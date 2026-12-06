@@ -270,16 +270,18 @@
     flip (`sym`venue!(syms;venues)),k!{[rows;c] rows@\:c}[rows] each k}
 
 / The crypto measures for the core's rows: markout_bps, fee_quote, fee_bps and
-/ markout_net_bps (see the header), joined to the fills' fees by (venue; fill_id).
+/ markout_net_bps (see the header), joined to the fills' fees by the fill's
+/ identity (venue; sym; fill_id): a venue numbers its fills per symbol, so
+/ another symbol's fill with the same id must not lend its fee (#3312).
 / @param rows the core's result rows
-/ @param fees table venue, fill_id, fee, fee_ccy
+/ @param fees table venue, sym, fill_id, fee, fee_ccy
 / @return the rows with markout_bps, fee_quote, fee_bps, markout_net_bps appended
-/ @eg cols .qpipe.transform.crypto_markout.measures[0#.qpipe.transform.markout_core.result;([] venue:`symbol$(); fill_id:(); fee:`float$(); fee_ccy:`symbol$())]  ->  (cols .qpipe.transform.markout_core.result),`markout_bps`fee_quote`fee_bps`markout_net_bps
+/ @eg cols .qpipe.transform.crypto_markout.measures[0#.qpipe.transform.markout_core.result;([] venue:`symbol$(); sym:`symbol$(); fill_id:(); fee:`float$(); fee_ccy:`symbol$())]  ->  (cols .qpipe.transform.markout_core.result),`markout_bps`fee_quote`fee_bps`markout_net_bps
 .qpipe.transform.crypto_markout.measures:{[rows;fees]
     / the empty case joins the column dictionaries: `,'` of two empty tables is () on PeachQ
     if[0=count rows; :flip (flip rows),flip ([] markout_bps:`float$(); fee_quote:`float$(); fee_bps:`float$(); markout_net_bps:`float$())];
-    f:2!select venue, fill_id, fee, fee_ccy from fees;
-    j:f flip rows`venue`fill_id;
+    f:3!select venue, sym, fill_id, fee, fee_ccy from fees;
+    j:f flip rows .qf.port.fill_identity;
     fq:.qpipe.transform.crypto_markout.fee_quote[rows`sym;rows`price;j`fee;j`fee_ccy];
     bps:10000*(rows`move)%rows`price;
     fbps:10000*fq%(rows`size)*rows`price;
@@ -300,7 +302,7 @@
     / Match the core's chosen deliveries: a correction's fee comes from its last delivery, and an
     / identity whose last delivery is refused is not scored at all (#3143).
     fees:.qpipe.transform.markout_core.scoreable[.qpipe.transform.crypto_markout.domain;spec;exe];
-    .qpipe.transform.crypto_markout.measures[r;select venue, fill_id, fee, fee_ccy from fees]}
+    .qpipe.transform.crypto_markout.measures[r;select venue, sym, fill_id, fee, fee_ccy from fees]}
 
 / The crypto domain, as the core takes it (the way .qpipe.transform.fx_domain.domain
 / is): resolve (per symbol), resolve_at (per symbol and venue), convert, and the three optional spec keys

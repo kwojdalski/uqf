@@ -461,7 +461,19 @@
     if[0=count r; '"run_complete_through_hdb: no result - ",last out];
     (`$r[;1])!r[;2]}
 
-// A port nothing answers on, for a child q this process starts (#2259).
+// The bounded workers a process defines when it names `name` and loads only that name's closure, as torq_backfill.q's -worker
+/ does - run in a child q (tests/q/run_selected_load.q), because this process has loaded the whole tree (#3314).
+/ @param name a job or process name, as a symbol
+/ @return the defined workers, as a symbol vector; the load's error is thrown
+.qt.support.selected_load:{[name]
+    out:system "env ",.qt.support.q_interpreter[]," tests/q/run_selected_load.q ",string[name]," -q < /dev/null 2>&1";
+    r:out where out like "RESULT|*";
+    if[0=count r; '"run_selected_load: no result - ",last out];
+    r:"|" vs last r;
+    if[not "ok"~r 1; '"run_selected_load ",string[name],": ",r 2];
+    `$" " vs r 2}
+
+/ A port nothing answers on, for a child q this process starts (#2259).
 //
 // The OS picks it: listening on 0W takes an ephemeral port, clear of the
 // fixed ranges TorQ stacks use, so a busy machine never hands out a taken one

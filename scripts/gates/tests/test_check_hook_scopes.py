@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import importlib.util
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -135,6 +136,44 @@ def test_the_real_doc_scopes_match_the_marked_documents():
     hooks = chs.scoped_hooks((REPO / chs.CONFIG).read_text())
     assert {h for h, _, _ in hooks} >= set(chs.DOC_HOOKS)
     assert chs.doc_scope_drift(hooks, *chs.doc_files_and_marked(REPO)) == []
+
+
+# --- the q suite hooks start for every data file q reads (#3316) -----------
+
+
+def _q_hooks(pattern: str) -> list[tuple[str, str, str | None]]:
+    return [(hook, pattern, None) for hook in chs.Q_SUITE_HOOKS] + [("q-docs", r"\.md$", None)]
+
+
+def test_a_data_file_q_reads_outside_the_q_hook_scopes_is_reported():
+    """The selector walks scripts/torqconfig/sort.csv from the suite naming
+    it; a scope of q files alone never started the hook for a push changing it."""
+    data = {"scripts/torqconfig/sort.csv"}
+    assert chs.q_scope_drift(_q_hooks(r"\.q$|^scripts/.+\.csv$"), data) == []
+    assert chs.q_scope_drift(_q_hooks(r"\.q$"), data) == [
+        f"{hook}: q reads scripts/torqconfig/sort.csv, which its scope does not take"
+        for hook in chs.Q_SUITE_HOOKS
+    ]
+
+
+def test_only_the_data_files_a_q_file_names_are_held_to_the_scope(tmp_path):
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "a.q").write_text('t:("SS";enlist ",") 0: `:conf/read.csv\n')
+    files = ["src/a.q", "conf/read.csv", "conf/unread.csv", "conf/notes.md"]
+    for f in files[1:]:
+        (tmp_path / f).parent.mkdir(exist_ok=True)
+        (tmp_path / f).write_text("x\n")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    assert chs.q_data_files(tmp_path, files) == {"conf/read.csv"}
+
+
+def test_the_real_q_hook_scopes_take_every_data_file_q_reads():
+    hooks = chs.scoped_hooks((REPO / chs.CONFIG).read_text())
+    assert {h for h, _, _ in hooks} >= set(chs.Q_SUITE_HOOKS)
+    data = chs.q_data_files(REPO, chs.tracked_files(REPO))
+    assert "tests/lib/kafka_classify_cases.tsv" in data
+    assert chs.q_scope_drift(hooks, data) == []
 
 
 # --- every hook runs the project's interpreter, not PATH's (#2449) ----------

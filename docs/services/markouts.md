@@ -49,9 +49,9 @@ A fill with no live book at a horizon keeps its row, with a null `ref_t1` and
 
 The bounded twin, `hdb_crypto_markout_backfill1`, scores the HDB's `executions`
 and `market_data` with the same transform and writes the same table under the
-key `(venue, fill_id, horizon, kind, step)`, replacing what the live job wrote
-for the window: the fills it never saw. For a fill delivered once, on time and
-with its books in order, the live row and the refilled row are the same row;
+key `(venue, sym, fill_id, horizon, kind, step)`, replacing what the live job
+wrote for the window: the fills it never saw. For a fill delivered once, on time
+and with its books in order, the live row and the refilled row are the same row;
 [Where live and a refill differ](fx-markout.md#where-live-and-a-refill-differ)
 lists the rest, which every horizon job shares.
 
@@ -190,8 +190,8 @@ lands a drop's fills in the HDB. `hdb_eq_markout_backfill1` is the bounded twin
 and, until a live fills feed exists, the job that does the work. It scores the
 HDB's equity-venue `executions` against its `market_data` with the same
 transform and writes the same table under the key
-`(venue, fill_id, horizon, kind, step)`, so under clean delivery a live row and
-a refilled one are the same row (`tests/q/test_eq_markout.q`). The window is
+`(venue, sym, fill_id, horizon, kind, step)`, so under clean delivery a live row
+and a refilled one are the same row (`tests/q/test_eq_markout.q`). The window is
 ready only once the equity books have landed past its end plus the furthest
 horizon, and the equity fills past its end (`complete_through`): the fills
 arrive by their own road, so books alone do not vouch for them. The equity venue

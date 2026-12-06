@@ -11,6 +11,7 @@ import importlib.util
 import stat
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -369,6 +370,29 @@ def test_a_declaration_reaches_its_own_suite_and_the_shell_suite(real):
     sel = _pick(real, "src/etl/transforms/order_quality.q")
     assert not sel.all
     assert {"tests/q/test_order_quality.q", "tests/q/test_transform.q"} <= set(sel.files)
+
+
+@GRAPH
+@REAL
+def test_every_module_with_a_namesake_suite_selects_it(real):
+    """A module's own suite is the first a change to it must run. The lob
+    features register into .qf.mkt.lob_register, outside src/etl/core/, and
+    their suites drive them by name: neither selected its suite (#3316)."""
+    modules = [
+        f for f in sorted(real.files) if f.startswith(("src/", "scripts/")) and f.endswith(".q")
+    ]
+    stems = Counter(Path(f).stem for f in modules)
+    missed = []
+    for f in modules:
+        suite = f"tests/q/test_{Path(f).stem}.q"
+        if suite not in real.files or not real.nodes_of(f):
+            continue
+        if stems[Path(f).stem] > 1:
+            continue  # two compression.q: the suite is the namesake of one only
+        sel = _pick(real, f)
+        if not sel.all and suite not in sel.files:
+            missed.append(f"{f} -> {suite}")
+    assert missed == []
 
 
 @GRAPH

@@ -82,8 +82,8 @@ def fake_q(tmp_path, monkeypatch):
     )
     q.chmod(0o755)
     monkeypatch.setattr(pp, "peachq", lambda: str(q))
-    monkeypatch.setattr(pp, "changed", lambda base: ["tests/q/test_forwards.q"])
-    monkeypatch.setattr(pp, "q_diff", lambda base: "")
+    monkeypatch.setattr(pp, "changed", lambda base, head="HEAD": ["tests/q/test_forwards.q"])
+    monkeypatch.setattr(pp, "q_diff", lambda base, head="HEAD": "")
     return q
 
 
@@ -108,8 +108,8 @@ def test_a_suite_that_never_finished_loading_stops_the_push(tmp_path, monkeypatc
     q.write_text('#!/bin/sh\necho "\'nyi" >&2\nexit 1\n')
     q.chmod(0o755)
     monkeypatch.setattr(pp, "peachq", lambda: str(q))
-    monkeypatch.setattr(pp, "changed", lambda base: ["tests/q/test_forwards.q"])
-    monkeypatch.setattr(pp, "q_diff", lambda base: "")
+    monkeypatch.setattr(pp, "changed", lambda base, head="HEAD": ["tests/q/test_forwards.q"])
+    monkeypatch.setattr(pp, "q_diff", lambda base, head="HEAD": "")
     assert pp.run("origin/master") == 1
     assert "did not finish loading" in capsys.readouterr().err
 
@@ -117,8 +117,8 @@ def test_a_suite_that_never_finished_loading_stops_the_push(tmp_path, monkeypatc
 def test_an_eg_change_runs_the_examples_suite_on_peachq(fake_q, monkeypatch, capsys):
     """Wired through run(): the suite is on the command line, even when the
     changed module has no namesake suite of its own."""
-    monkeypatch.setattr(pp, "changed", lambda base: ["src/no_such_module.q"])
-    monkeypatch.setattr(pp, "q_diff", lambda base: ADDS_EG)
+    monkeypatch.setattr(pp, "changed", lambda base, head="HEAD": ["src/no_such_module.q"])
+    monkeypatch.setattr(pp, "q_diff", lambda base, head="HEAD": ADDS_EG)
     monkeypatch.setenv("FAKE_RAN", ".qt.man.examples\t.qt.man.examples.test_x\n")
     monkeypatch.setenv("FAKE_FAILED", "")
     assert pp.run("origin/master") == 0
@@ -126,7 +126,24 @@ def test_an_eg_change_runs_the_examples_suite_on_peachq(fake_q, monkeypatch, cap
 
 
 def test_nothing_to_run_passes(monkeypatch, capsys):
-    monkeypatch.setattr(pp, "changed", lambda base: ["README.md"])
-    monkeypatch.setattr(pp, "q_diff", lambda base: "")
+    monkeypatch.setattr(pp, "changed", lambda base, head="HEAD": ["README.md"])
+    monkeypatch.setattr(pp, "q_diff", lambda base, head="HEAD": "")
     assert pp.run("origin/master") == 0
     assert "nothing to run" in capsys.readouterr().out
+
+
+def test_a_push_diffs_the_commit_being_pushed_not_head(monkeypatch, capsys):
+    """`git push origin other:other` pushes a commit that is not HEAD: the
+    diff ends at PRE_COMMIT_TO_REF, as the q-tests selector's does (#3316)."""
+    seen = []
+    monkeypatch.setenv("PRE_COMMIT_TO_REF", "0123abc")
+    monkeypatch.setattr(pp, "changed", lambda base, head="HEAD": seen.append(head) or [])
+    monkeypatch.setattr(pp, "q_diff", lambda base, head="HEAD": seen.append(head) or "")
+    assert pp.run("origin/master") == 0
+    assert seen == ["0123abc", "0123abc"]
+    assert "origin/master...0123abc" in capsys.readouterr().out
+
+
+def test_outside_a_push_the_diff_ends_at_head():
+    assert pp.pushed_head({}) == "HEAD"
+    assert pp.pushed_head({"PRE_COMMIT_TO_REF": "feedbeef"}) == "feedbeef"

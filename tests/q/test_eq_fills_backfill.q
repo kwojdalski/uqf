@@ -72,7 +72,9 @@
     chk:{[e] (.qpipe.job.eq_fills_backfill.quality_check e)`check};
     .qunit.assertEquals[chk update size:0f from e where fill_id~\:"x0002";enlist `nonpositive_size;"a fill of nothing"];
     .qunit.assertEquals[chk update price:-1f from e where fill_id~\:"x0002";enlist `nonpositive_price;"a negative price"];
-    .qunit.assertEquals[chk update fill_id:(count i)#enlist "x0001" from e where fill_id~\:"x0002";`duplicate_fill`duplicate_fill;"one (venue; fill_id) twice, both rows named"];
+    one:first select from e where fill_id~\:"x0001";
+    .qunit.assertEquals[chk update fill_id:(count i)#enlist "x0001", sym:one`sym from e where fill_id~\:"x0002";`duplicate_fill`duplicate_fill;"one (venue; sym; fill_id) twice, both rows named"];
+    .qunit.assertEquals[chk update fill_id:(count i)#enlist "x0001", sym:`$"ZZZ" from e where fill_id~\:"x0002";`symbol$();"the same id on another symbol is another fill (#3312)"];
     .qunit.assertEquals[chk update venue:?[i=1;`OTHER;venue], fill_id:(count i)#enlist "x0001" from e where fill_id in ("x0001";"x0002");`symbol$();"the same id on another venue is another fill"];
     .qunit.assertEquals[chk update clock:` from e where fill_id~\:"x0002";enlist `unstamped_clock;"a row with no clock"]};
 

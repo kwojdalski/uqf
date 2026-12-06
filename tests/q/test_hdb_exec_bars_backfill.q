@@ -117,6 +117,13 @@
     g:update fill_id:(3#enlist "") from f;
     .qunit.assertEquals[exec trades from .qpipe.job.hdb_exec_bars_backfill.bars g;enlist 3;"fills without an id are never repeats"]};
 
+/ A venue numbers its fills per symbol (#3312): a GBPUSD fill numbered like a
+/ EURUSD one is its own fill and makes its own bar, not a dropped redelivery.
+.qt.qpipe.job.hdb_exec_bars_backfill.test_a_same_id_fill_of_another_sym_makes_its_own_bar:{[t]
+    f:update sym:`EURUSD`GBPUSD from .qt.qpipe.job.hdb_exec_bars_backfill.fills[2026.10.09D10:00:05 2026.10.09D10:00:06;1.10 1.30;2#1e6;("7";"7")];
+    b:.qpipe.job.hdb_exec_bars_backfill.bars f;
+    .qunit.assertEquals[exec sym!trades from b;`EURUSD`GBPUSD!1 1;"a bar per symbol"]};
+
 / The bar twins' headers promise that a window replaces what the live job wrote for it, and so they declare `replace rather than leave it
 / to an operator's override: under the default upsert a bar the live job wrote and the twin no longer produces would survive (#3264 ETLSRC-12).
 .qt.qpipe.job.hdb_exec_bars_backfill.test_the_bar_twins_declare_replace:{[t]

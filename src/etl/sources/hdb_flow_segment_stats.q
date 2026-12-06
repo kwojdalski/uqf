@@ -51,7 +51,8 @@
         confidence:0.25 0.75 0.6 0.5; n_trades:1 1 1 1; notional:1 3 4 2f;
         curve_end:1 3 5 9f; curve_peak:2 4 6 10f; curve_retain:0.5 0.5 1 0.25; model_id:`m`m`m`m; config_id:`c`c`c`c)}
 
-/ The worker whose coverage of flow_segment this twin reads (hdb_flow_segment_backfill writes the table, window by window).
+/ The worker whose coverage of flow_segment this twin reads (hdb_flow_segment_backfill writes the table, window by window). Declared under
+/ `upstream` so the load plan follows it (#3314): a process that loads only this twin's closure loads that worker's declaration too.
 .qpipe.source.hdb_flow_segment_stats.upstream:`hdb_flow_segment_backfill
 
 / The worker that runs on this source, whose run's range and release the hook reads.
@@ -62,12 +63,16 @@
 / another). A window past it is not claimed: flow_segment is written by ANOTHER worker, so the hour might be empty for want of it, and a claim
 / is permanent. The ledger is the only thing that knows - the HDB cannot tell an hour never segmented from one with no trades. Nothing
 / covered from range_from, or no run in progress, is nothing complete. The handle is not used: the answer is the local ledger's.
+/ The upstream worker not loaded in this process is refused by name (#3314): its coverage cannot be read, and -0Wp would clip every live
+/ window to nothing with no error.
 / @param h the HDB's handle (unused)
 / @return the exclusive instant through which flow_segment is written; -0Wp when nothing from the run's start is
 / @eg type .qpipe.source.hdb_flow_segment_stats.complete_through  ->  100h
 .qpipe.source.hdb_flow_segment_stats.complete_through:{[h]
     w:.qpipe.source.hdb_flow_segment_stats.upstream;
-    if[not w in .qetl.job.bounded.defined[]; :-0Wp];
+    if[not w in .qetl.job.bounded.defined[];
+        '"hdb_flow_segment_stats: complete_through reads ",string[w],"'s coverage, and ",string[w]," is not loaded in this process - ",
+            "declare it as the source's upstream so the load plan loads it"];
     s:.qetl.job.bounded.spec .qpipe.source.hdb_flow_segment_stats.reader;
     if[null s`range_from; :-0Wp];
     c:.qetl.job.bounded.def w;

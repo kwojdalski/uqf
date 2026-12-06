@@ -19,13 +19,13 @@
 / window the first covered. There is deliberately no default version: a
 / corrected drop is a new version, and a run must say which it is.
 / .
-/ IDEMPOTENCE. The row key is (venue; fill_id), the source's, so a window refetched at the
+/ IDEMPOTENCE. The row key is (venue; sym; fill_id), the source's, so a window refetched at the
 / same version is skipped by coverage and one refetched at another is upserted, not appended.
 
 \d .
 
 / Refuse a batch that cannot be a set of fills: a non-positive size or price, a null fill id,
-/ a pair of fills with one (venue; fill_id), or a row with no clock. Shaped correctly and still
+/ a pair of fills with one (venue; sym; fill_id), or a row with no clock. Shaped correctly and still
 / wrong is what a check is for; the source has already refused what it could not read.
 / @param batch the transformed rows of one window
 / @return a table check/status/detail, one row per failing condition; empty when the batch passes
@@ -34,7 +34,7 @@
     if[0=count batch; :.qetl.job.bounded.no_failures[]];
     bad_size:select from batch where not size>0;
     bad_price:select from batch where not price>0;
-    dup:select from batch where 1<(count each group flip (venue;fill_id)) flip (venue;fill_id);
+    dup:select from batch where 1<(count each group flip (venue;sym;fill_id)) flip (venue;sym;fill_id);
     bad_clock:select from batch where not clock in .qetl.source.fills.clocks;
     raze {[nm;t]
         if[0=count t; :.qetl.job.bounded.no_failures[]];
