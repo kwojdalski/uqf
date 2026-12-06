@@ -151,14 +151,20 @@ let refilled = 0;
 let recordingAllowed = true;
 const listeners = new Set<() => void>();
 
-/** Swap the transport, the batching delay or the server's default level -
- *  for tests, which have no API. Clears the queue, the counts, the rate
- *  limit and this tab's chosen level. */
+/** The drop count one record carries at most: DROP_COUNT_MAX, lowered only
+ *  by a test, which would otherwise need a million events to pass it. */
+let dropCountMax = DROP_COUNT_MAX;
+
+/** Swap the transport, the batching delay, the server's default level or
+ *  the drop-count bound - for tests, which have no API. Clears the queue,
+ *  the counts, the rate limit and this tab's chosen level. */
 export function configureActivity(options: {
   transport?: Transport | "http";
   flushDelayMs?: number;
   level?: SessionLevel;
+  dropCountMax?: number;
 }): void {
+  dropCountMax = options.dropCountMax ?? DROP_COUNT_MAX;
   if (options.transport)
     transport =
       options.transport === "http" ? httpTransport : options.transport;
@@ -318,7 +324,7 @@ function nextReport(): { id: string; drops: BrowserDrop[] } | null {
   const rest = new Map<string, number>();
   for (const [key, total] of drops) {
     const [level, reason] = key.split(":");
-    const count = Math.min(total, DROP_COUNT_MAX);
+    const count = Math.min(total, dropCountMax);
     counted.push({
       level: level as ActivityLevel,
       reason: reason as BrowserDropReason,

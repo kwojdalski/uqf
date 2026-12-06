@@ -437,27 +437,29 @@ it("lets go of a drop report the server refuses on its own, rather than sending 
 
 it("sends a drop count past what the server takes in parts, and loses no batch to it (WEB-1)", async () => {
   // models.BrowserDropIn: count le=1_000_000 - a larger one is a 422 for
-  // the whole batch, events and all.
+  // the whole batch, events and all. The bound is lowered to 1000 here, so
+  // the test needs thousands of events rather than a million (too slow for
+  // CI); ActivityLimits.test.ts holds the real bound to the model.
   let down = true;
   const stored: BrowserEvent[] = [];
   const counts: number[] = [];
   configureActivity({
     level: "actions",
+    dropCountMax: 1000,
     transport: async (events, dropped) => {
       if (down) throw new Error("down");
-      if (dropped.some((d) => d.count > 1_000_000))
-        throw new BatchRefused("422");
+      if (dropped.some((d) => d.count > 1000)) throw new BatchRefused("422");
       stored.push(...events);
       counts.push(...dropped.map((d) => d.count));
     },
   });
-  for (let i = 0; i < 1_002_000; i++)
+  for (let i = 0; i < 2500; i++)
     record("navigate", "view.open", { subject: "Desk" });
   await flushActivity();
   down = false;
   await flushActivity();
   expect(stored).toHaveLength(1000);
-  expect(counts).toEqual([1_000_000, 1000]);
+  expect(counts).toEqual([1000, 500]);
   expect(pendingDrops()).toEqual([]);
 });
 
