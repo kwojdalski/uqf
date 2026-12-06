@@ -142,6 +142,8 @@ def resolve_profiles(
     names: str,
     extra: Sequence[str] = (),
     overrides: start_overrides.Overrides = start_overrides.NONE,
+    verb: str = "start",
+    dry_run: bool = False,
 ) -> tuple[tuple[str, ...], str]:
     """The processes `names` (comma-separated profiles) stands for, plus
     `extra` process names, and a description of the set - or a UqsError.
@@ -158,12 +160,13 @@ def resolve_profiles(
     vectorize1`). They join the set as named - no closure over their inputs -
     after the profile's own members, without duplicates. The budget is checked
     on the whole set: a profile that fits plus names that do not is still a
-    start that wedges.
+    start that wedges. A skipped budget is recorded under the real `verb`
+    (STACKB-6), and not at all for a `dry_run`, which changes nothing (STACKB-5).
     """
     members, what = profile_members(paths, names, extra)
     problem = profiles.over_budget_procs(members, what)
     if problem and not start_overrides.skipped(
-        paths, overrides, "profile_budget", "start", " ".join(members)
+        paths, overrides, "profile_budget", verb, " ".join(members), record=not dry_run
     ):
         raise UqsError(problem)
     return members, what

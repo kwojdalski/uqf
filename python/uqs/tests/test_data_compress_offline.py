@@ -463,6 +463,8 @@ def test_each_refusal_names_what_is_wrong_and_changes_nothing(q, hdb, tmp_path, 
         (("--apply", "--yes"), "--offline --apply needs --quiesced"),
         (("--algo", "none"), "decompressing is not offered"),
         (("--algo", "qipc", "--gzip-level", "3"), "--gzip-level is gzip's"),
+        # ERRMSG-13: a level out of range under gzip said it "means nothing to gzip"
+        (("--algo", "gzip", "--gzip-level", "99"), "--gzip-level 99: gzip's level is 0 to 9"),
         (("--blocksize", "30"), "--blocksize 30"),
         (("--stop-at", "tomorrow"), "--stop-at must be a date or a timestamp"),
         (("--base-port", "5000"), "--base-port does not apply to --offline"),
