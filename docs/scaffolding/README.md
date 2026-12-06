@@ -143,10 +143,15 @@ another job still uses, and refuses a job or file that has been written unless
 `--override even-if-edited --reason TEXT`. Written means a stub no longer
 throws, or no SCAFFOLDED marker is left but the one-line description and the
 note - those two stay until you describe the job, so they do not keep it a
-scaffold. It also lists, with line numbers, every other line that still names
-the job - an example script, another suite's test, a docs page that names it as
-code (a `code span`, a file, `.qpipe.job.<name>`) - and leaves those alone;
-`--strict` refuses to remove anything while any remain.
+scaffold. A test counts as written once it is no longer the generated stub,
+whatever header it kept. A source counts as used only where something reads it
+as a source (a worker's `source`, a `.qetl.source` call), not where a symbol
+happens to spell its name. When the job file is already gone, a name another job
+or process still answers to, or one a bundle installed, is refused rather than
+read as leftovers. It also lists, with line numbers, every other line that still
+names the job - an example script, another suite's test, a docs page that names
+it as code (a `code span`, a file, `.qpipe.job.<name>`) - and leaves those
+alone; `--strict` refuses to remove anything while any remain.
 
 ## After you run it
 

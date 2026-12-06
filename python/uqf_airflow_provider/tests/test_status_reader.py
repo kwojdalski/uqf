@@ -50,6 +50,7 @@ def write_status_file(directory: Path, instance: str, **overrides) -> Path:
         "pid_space": "",
         "run_id": "",
         "mode": "run",
+        "clipped_to": "",
     }
     payload.update(overrides)
     directory.mkdir(parents=True, exist_ok=True)
@@ -175,18 +176,28 @@ def test_a_null_run_id_is_none_not_the_word(tmp_path):
     assert read_status_file(status_file_path(tmp_path, "null1")).run_id is None
 
 
-def test_pid_space_and_mode_are_read_and_optional(tmp_path):
+def test_pid_space_mode_and_clip_are_read_and_optional(tmp_path):
     """Read when q wrote them; "" - unknown - from a file written before it did."""
-    write_status_file(tmp_path, "new1", pid_space="boot-a/pid:[1]", mode="dry_run")
+    write_status_file(
+        tmp_path,
+        "new1",
+        pid_space="boot-a/pid:[1]",
+        mode="dry_run",
+        clipped_to="2026-09-13T12:00:00.000000000",
+    )
     status = read_status_file(status_file_path(tmp_path, "new1"))
-    assert (status.pid_space, status.mode) == ("boot-a/pid:[1]", "dry_run")
+    assert (status.pid_space, status.mode, status.clipped_to) == (
+        "boot-a/pid:[1]",
+        "dry_run",
+        "2026-09-13T12:00:00.000000000",
+    )
     path = write_status_file(tmp_path, "old1")
     raw = json.loads(path.read_text())
     for key in OPTIONAL_FIELDS:
         del raw[key]
     path.write_text(json.dumps(raw))
     status = read_status_file(path)
-    assert (status.pid_space, status.mode) == ("", "")
+    assert (status.pid_space, status.mode, status.clipped_to) == ("", "", "")
 
 
 def test_every_optional_field_is_one_q_writes():

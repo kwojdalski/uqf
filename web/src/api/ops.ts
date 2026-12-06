@@ -27,6 +27,8 @@ export interface Worker {
   run_id: string | null;
   /** "dry_run" for a rehearsal that wrote nothing - its completed is not coverage (FRONTPY-9) */
   run_mode: string;
+  /** where the plan cut the range short because the source is not complete after it (#3317) */
+  clipped_to: string | null;
   abandoned: boolean;
   warnings: string[];
 }

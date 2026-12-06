@@ -116,6 +116,11 @@ class WorkerStatusOut(BaseModel):
         description="`dry_run` for a rehearsal that wrote nothing - its completed is not "
         "coverage; `run` for real work; empty when the writer gave none",
     )
+    clipped_to: AwareInstant | None = Field(
+        default=None,
+        description="where the plan cut the range short because the source is not complete "
+        "after it - an idle or completed run with it before range_to left the rest uncovered",
+    )
     abandoned: bool = Field(
         description="not terminal, and its process is gone - it will never record an outcome"
     )

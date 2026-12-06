@@ -1351,6 +1351,7 @@ qetl.snapshot,id_digits,value,,
 qetl.snapshot,id_of,function,2,kind content
 qetl.snapshot,list,function,1,kind
 qetl.snapshot,path,function,1,
+qetl.snapshot,plain,function,1,v
 qetl.snapshot,record,function,3,kind content reason
 qetl.snapshot,record_as,function,5,id kind content actor reason
 qetl.snapshot,reload,function,1,

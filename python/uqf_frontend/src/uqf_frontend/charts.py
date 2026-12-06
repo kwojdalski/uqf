@@ -51,7 +51,7 @@ import polars as pl
 from plotly.subplots import make_subplots
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 
-from uqf_frontend import ops, queries, status, workspaces
+from uqf_frontend import instants, ops, queries, status, workspaces
 from uqf_frontend.catalog import Catalog, Table
 from uqf_frontend.config import Settings
 from uqf_frontend.errors import FrontendError, ValidationFailed
@@ -487,6 +487,13 @@ def _covered_days(range_from: str, range_to: str) -> tuple[dt.date, dt.date] | N
     return start.date(), last
 
 
+def _covered_nothing(s: status.WorkerStatus) -> bool:
+    """An uncovered run whose clip is at or before its range_from (#3317)."""
+    return s.clipped_to is not None and instants.nanoseconds(s.clipped_to) <= instants.nanoseconds(
+        s.range_from
+    )
+
+
 def _coverage_read(sources: Sources, p: CoverageParams) -> Read:
     if sources.target != workspaces.LOCAL:
         # The status files are this server's own stack's: a target's are on
@@ -499,16 +506,19 @@ def _coverage_read(sources: Sources, p: CoverageParams) -> Read:
     # A dry run wrote nothing, so it covers no day (FRONTPY-9): drawn, its
     # `completed` was a green cell for data that was never published.
     rehearsals = sum(1 for s in statuses if s.dry_run)
+    # A run whose plan stopped short of its range (#3317) covered only up to
+    # clipped_to: drawn to range_to, the uncovered tail was a green cell too,
+    # and a clip at or before range_from covered no day at all.
     rows = [
         {
             "worker": s.worker,
             "state": "abandoned" if s.abandoned else s.state,
             "range_from": s.range_from,
-            "range_to": s.range_to,
+            "range_to": s.clipped_to if s.uncovered and s.clipped_to else s.range_to,
             "updated_at": s.updated_at,
         }
         for s in statuses
-        if not s.dry_run
+        if not s.dry_run and not (s.uncovered and _covered_nothing(s))
     ]
     notes = [f"{len(unreadable)} status file(s) unreadable"] if unreadable else []
     if rehearsals:

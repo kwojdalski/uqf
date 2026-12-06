@@ -60,6 +60,7 @@ def write_status_file(directory: Path, instance: str, **overrides) -> Path:
         "pid_space": "",
         "run_id": "",
         "mode": "run",
+        "clipped_to": "",
     }
     payload.update(overrides)
     directory.mkdir(parents=True, exist_ok=True)
@@ -255,6 +256,7 @@ def test_summary_counts_failed_separately_from_running(tmp_path):
         "abandoned": 0,
         "completed": 1,
         "idle": 1,
+        "uncovered": 0,
         "dry_run": 0,
         "failed": 1,
         "stopped": 0,
@@ -280,8 +282,39 @@ def test_every_worker_is_in_exactly_one_bucket(tmp_path):
         2,
         1,
     )
-    buckets = ("running", "abandoned", "completed", "idle", "dry_run", "failed", "stopped")
+    buckets = (
+        "running",
+        "abandoned",
+        "completed",
+        "idle",
+        "uncovered",
+        "dry_run",
+        "failed",
+        "stopped",
+    )
     assert sum(counts[b] for b in buckets) == counts["workers"] == 6
+
+
+def test_a_success_clipped_short_of_its_range_is_uncovered_not_a_success(tmp_path):
+    """The plan stopped where the source stops vouching for its data, so the
+    run ended `idle` or `completed` with the tail of its range uncovered: it
+    is counted apart from the successes, and not ok (#3317) - the Airflow
+    sensor fails it and `uqs job backfill --wait` exits 1 on it."""
+    write_status_file(tmp_path, "a", state="idle", clipped_to="2026-09-13T00:00:00.000000000")
+    write_status_file(tmp_path, "b", state="completed", clipped_to="2026-09-13T12:00:00.000000000")
+    write_status_file(tmp_path, "c", state="completed", clipped_to="")
+    path = write_status_file(tmp_path, "d", state="completed")
+    raw = json.loads(path.read_text())
+    del raw["clipped_to"]  # a file written before q recorded it
+    path.write_text(json.dumps(raw))
+    statuses, unreadable = status.read_dir(tmp_path)
+    assert unreadable == []
+    by_id = {s.instance_id: s for s in statuses}
+    assert by_id["b"].clipped_to == "2026-09-13T12:00:00.000000000Z"
+    assert [i for i in "abcd" if by_id[i].uncovered] == ["a", "b"]
+    assert [i for i in "abcd" if not by_id[i].ok] == ["a", "b"]
+    counts = status.summarise(statuses)
+    assert (counts["uncovered"], counts["completed"], counts["idle"]) == (2, 2, 0)
 
 
 def _stack_root(base: Path) -> Path:

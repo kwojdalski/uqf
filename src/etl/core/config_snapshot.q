@@ -72,12 +72,28 @@
 / @return the in-memory store
 .qetl.snapshot.store:{[] value `etl_config_snapshots}
 
-/ A stored content, read back as the dictionary it was.
+/ A value with every attribute taken off: dictionary keys, vectors and table columns, at
+/ any depth. An `s# on a dictionary's KEYS makes it a step dictionary on PeachQ, which
+/ answers an absent key with its neighbour's value and refuses an amend ('step), and a
+/ row recorded before #3319 was serialised after render had sorted its keys in place.
+/ Attributes are not configuration: `~` ignores them, and render never prints them.
+/ @param v any value
+/ @return v without attributes
+/ @eg attr key .qetl.snapshot.plain (`s#`a`b)!1 2  ->  `
+.qetl.snapshot.plain:{[v]
+    t:type v;
+    $[99h=t; (.qetl.snapshot.plain key v)!.qetl.snapshot.plain value v;
+      98h=t; flip .qetl.snapshot.plain flip v;
+      0h=t; .qetl.snapshot.plain each v;
+      t within 1 19h; `#v;
+      v]}
+
+/ A stored content, read back as the dictionary it was, without attributes (plain).
 / @param cell a content cell of the store
 / @return the content dictionary
 / @throws error when the bytes are not a serialised value
 / @eg .qetl.snapshot.decode[-8!enlist[`a]!enlist 1]  ->  enlist[`a]!enlist 1
-.qetl.snapshot.decode:{[cell] -9!cell}
+.qetl.snapshot.decode:{[cell] .qetl.snapshot.plain -9!cell}
 
 / ------------------------------------------------------------------ DIGEST
 
@@ -96,6 +112,60 @@
 / @private
 .qetl.snapshot.float_text:{[f] .qetl.snapshot.text_at[17;f]}
 
+/ Private: a float or real with -0 made 0, so two values that compare equal render
+/ alike: `string -0f` is "-0" on KDB-X and "0" on PeachQ (#3319). An infinity or a
+/ null is unchanged by adding zero.
+/ @private
+.qetl.snapshot.zero_text:{[f] .qetl.snapshot.float_text f+(abs type f)$0}
+
+/ Private: the positive infinity of each integral and temporal type, written as a
+/ literal, which both interpreters read alike, where `string` does not: KDB-X spells
+/ 0Wp "0W" and PeachQ "2292.04.10D23:47:16.854775807" (#3319). A datetime (15h) is a
+/ float, and its infinity is the float's, 0w (spell).
+/ @private
+.qetl.snapshot.infinity:5 6 7 12 13 14 16 17 18 19h!(0Wh;0Wi;0Wj;0Wp;0Wm;0Wd;0Wn;0Wu;0Wv;0Wt)
+
+/ Private: an integral or temporal atom or vector as text that both interpreters
+/ spell alike: an infinity is 0W or -0W (0w or -0w for a datetime, which is a float),
+/ as KDB-X's `string` writes it, a null is empty, and every other value is its
+/ `string`. A vector's items are joined by commas.
+/ @private
+.qetl.snapshot.spell:{[v]
+    t:abs type v;
+    s:string (),v;
+    if[t in 15h,key .qetl.snapshot.infinity;
+        w:$[15h=t; 0w; .qetl.snapshot.infinity t];
+        hi:$[15h=t; "0w"; "0W"];
+        put:{[s;b;r] @[s;where b;:;(sum b)#enlist r]};
+        s:put[put[s;((),v)=w;hi];((),v)=neg w;"-",hi]];
+    $[0>type v; first s; "," sv s]}
+
+/ Private: the text of `string`, as every rendering before #3319 spelled an integral
+/ or temporal value - which differs by interpreter. Kept ONLY so digest_ok can verify
+/ the rows recorded under it.
+/ @private
+.qetl.snapshot.legacy_text:{[v] $[0>type v; string v; "," sv string v]}
+
+/ Private: how each rendering spells reals, floats and other integral and temporal
+/ values. `current is the only one anything new is digested with; the others are what
+/ earlier rows were digested with, and digest_ok still accepts them: `v3 before #3319
+/ (interpreter-dependent infinities and -0), `v2 before #3262 (reals at the default
+/ console precision, 7).
+/ @private
+.qetl.snapshot.styles:{[]
+    `current`v3`v2!(
+        `real`float`plain!(.qetl.snapshot.zero_text;.qetl.snapshot.zero_text;.qetl.snapshot.spell);
+        `real`float`plain!(.qetl.snapshot.float_text;.qetl.snapshot.float_text;.qetl.snapshot.legacy_text);
+        `real`float`plain!(.qetl.snapshot.text_at[7];.qetl.snapshot.float_text;.qetl.snapshot.legacy_text))}
+
+/ Private: a dictionary's keys in order, as a NEW vector, leaving the dictionary as it
+/ was. `asc key d` sorts d's own key vector in place on PeachQ when it has 0 or 1
+/ items, and `iasc key d` marks an already sorted one `s# in place on KDB-X; either
+/ way d gains `s# keys, which PeachQ reads as a step dictionary (#3319). Indexing
+/ copies first, so the sort never touches d.
+/ @private
+.qetl.snapshot.sorted_keys:{[d] k iasc k:key[d] til count d}
+
 / Private: text that cannot run into what follows it - its length, a colon, then the
 / text - so no character inside a string or symbol can pass for the punctuation
 / around it (#2421).
@@ -109,28 +179,29 @@
 / it, and `a`b rendered as the one symbol `$"a,b"). A dictionary is rendered in key
 / order, so the order a producer built it in does not change the digest; a general
 / list renders item by item; a float at full precision. Anything else (a function)
-/ is not a configuration value.
+/ is not a configuration value. The text is the same on KDB-X and PeachQ (#3319):
+/ infinities are spelled out, -0 is 0, and the value given is never changed - its
+/ keys are sorted into a copy, not in place (sorted_keys).
 / @private
-.qetl.snapshot.render:{[v] .qetl.snapshot.render_by[.qetl.snapshot.float_text;v]}
+.qetl.snapshot.render:{[v] .qetl.snapshot.render_by[.qetl.snapshot.styles[]`current;v]}
 
-/ Private: render, with the text of a real given by rt. Today's is float_text, so
-/ a real's digest no longer depends on \P (#3262); a row recorded before then
-/ rendered its reals at the console precision, 7 unless changed (digest_ok).
+/ Private: render, with the text of reals, floats and other integral and temporal
+/ values given by the style st (one of .qetl.snapshot.styles).
 / @private
-.qetl.snapshot.render_by:{[rt;v]
+.qetl.snapshot.render_by:{[st;v]
     t:type v;
     tag:(string t),":";
-    r:.qetl.snapshot.render_by[rt];
+    r:.qetl.snapshot.render_by[st];
     $[98h=t; tag,r flip v;
       99h=t; $[98h=type key v; tag,"keyed",r 0!v;
-          tag,"{",(";" sv {[r;d;k] (r k),"=",r d k}[r;v;] each asc key v),"}"];
+          tag,"{",(";" sv {[r;d;k] (r k),"=",r d k}[r;v;] each .qetl.snapshot.sorted_keys v),"}"];
       0h=t; tag,"(",(";" sv r each v),")";
       10h=t; tag,.qetl.snapshot.counted v;
       -11h=t; tag,.qetl.snapshot.counted string v;
       11h=t; tag,(string count v),":","," sv .qetl.snapshot.counted each string v;
-      t in -9 9h; tag,$[t<0; ""; (string count v),":"],.qetl.snapshot.float_text v;
-      t in -8 8h; tag,$[t<0; ""; (string count v),":"],rt v;
-      (t within -19 19h) and t<>0h; $[t<0; tag,string v; tag,(string count v),":","," sv string v];
+      t in -9 9h; tag,$[t<0; ""; (string count v),":"],st[`float] v;
+      t in -8 8h; tag,$[t<0; ""; (string count v),":"],st[`real] v;
+      (t within -19 19h) and t<>0h; tag,$[t<0; ""; (string count v),":"],st[`plain] v;
       '"render: a snapshot holds atoms, lists, dictionaries and tables, not a value of type ",string t]}
 
 / Private: the first rendering, before #2421, which let two configurations share
@@ -142,7 +213,7 @@
     tag:(string abs t),":";
     $[98h=t; tag,.qetl.snapshot.render_v1 flip v;
       99h=t; $[98h=type key v; tag,"keyed",.qetl.snapshot.render_v1 0!v;
-          tag,"{",(";" sv {[d;k] (string k),"=",.qetl.snapshot.render_v1 d k}[v;] each asc key v),"}"];
+          tag,"{",(";" sv {[d;k] (string k),"=",.qetl.snapshot.render_v1 d k}[v;] each .qetl.snapshot.sorted_keys v),"}"];
       0h=t; tag,"(",(";" sv .qetl.snapshot.render_v1 each v),")";
       10h=t; tag,v;
       t in -9 9h; tag,.qetl.snapshot.float_text v;
@@ -196,13 +267,19 @@
 
 / Private: a boolean per row, whether its stored digest is the digest of its stored
 / kind and content - under today's rendering, or for a row recorded before #2421,
-/ under the first one (render_v1), or for one recorded before #3262, with its reals
-/ at the default precision 7. A row whose content cannot be rendered is not ok.
+/ under the first one (render_v1), or under an earlier style of .qetl.snapshot.styles:
+/ before #3319 (`v3, infinities and -0 as this interpreter's `string` spells them) or
+/ before #3262 (`v2, reals at the default precision 7). A row whose content cannot be
+/ rendered is not ok. An old row holding an infinity or -0 therefore verifies on the
+/ interpreter that wrote it; only rows recorded since #3319 verify on both.
 / @private
 .qetl.snapshot.digest_ok:{[t]
+    st:.qetl.snapshot.styles[];
+    by:{[st;k;c] `$raze string md5 (string k),"|",.qetl.snapshot.render_by[st;c]};
     v1:{[k;c] `$raze string md5 (string k),"|",.qetl.snapshot.render_v1 c};
-    v2:{[k;c] `$raze string md5 (string k),"|",.qetl.snapshot.render_by[.qetl.snapshot.text_at[7];c]};
-    {[v1;v2;k;b;d] d in @[{[v1;v2;k;b] c:.qetl.snapshot.decode b; (.qetl.snapshot.digest[k;c];v1[k;c];v2[k;c])}[v1;v2;k;];b;{[e] `symbol$()}]}[v1;v2]'[t`kind;t`content;t`digest]}
+    v3:by st`v3;
+    v2:by st`v2;
+    {[v1;v3;v2;k;b;d] d in @[{[v1;v3;v2;k;b] c:.qetl.snapshot.decode b; (.qetl.snapshot.digest[k;c];v1[k;c];v3[k;c];v2[k;c])}[v1;v3;v2;k;];b;{[e] `symbol$()}]}[v1;v3;v2]'[t`kind;t`content;t`digest]}
 
 / Every snapshot in the file, with a digest_ok column, and no throw over a bad
 / digest: for a reader that must SHOW a damaged store (`uqs data snapshot list`),

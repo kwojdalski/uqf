@@ -82,6 +82,12 @@ def wait_for_outcome(
     A process found gone is not taken as abandoned on the file read before the
     check: it may have written its outcome and exited in between, so the file
     is read again first (RACES-7).
+
+    An `idle`/`completed` file whose `clipped_to` falls short of range_to exits
+    1, with the file's own state and an error saying so - the sensor's FAILURE
+    (#3317): the plan stopped where the source stops vouching for its data, so
+    the rest of the range is not covered, and exit 0 would tell a script
+    chaining on it that the range is there.
     """
     path = runs.status_dir(paths) / f"{STATUS_FILE_PREFIX}{procname}{STATUS_FILE_SUFFIX}"
     if is_up is None:
@@ -123,12 +129,35 @@ def wait_for_outcome(
 def _outcome(status: dict) -> tuple[str, int, str] | None:
     """A terminal file's (state, exit code, error), or None while it is still going."""
     state = str(status["state"])
+    if state in STATUS_SUCCESS_STATES and (tail := uncovered_tail(status)):
+        return state, 1, tail
     if state in STATUS_SUCCESS_STATES:
         return state, 0, ""
     if state in STATUS_TERMINAL_STATES:
         code = q_facts.STOP_EXIT_CODE if state == "stopped" else 1
         return state, code, str(status.get("error") or "")
     return None
+
+
+def uncovered_tail(status: dict) -> str:
+    """Why a success left the end of its range uncovered, or "" when it did not.
+
+    `clipped_to` is where the plan cut the range short because the source is
+    not complete after it; "" or absent (a file written before q recorded it)
+    means it did not. The same rule as uqf_airflow_provider.translate's.
+    """
+    clipped = str(status.get("clipped_to") or "")
+    try:
+        short = bool(clipped) and _ns_stamp(clipped) < _ns_stamp(str(status["range_to"]))
+    except KeyError, ValueError:
+        return ""
+    if not short:
+        return ""
+    return (
+        f"its plan stopped at {clipped}, short of range_to {status['range_to']}: the source "
+        "is not complete after it, so the rest of the range is not covered - re-run once "
+        "the source has caught up"
+    )
 
 
 def _writer_gone(status: dict) -> bool:

@@ -226,3 +226,54 @@
     system "P ",string p;
     .qunit.assertEquals[d7;d15;"one digest whatever \\P is"];
     .qunit.assertEquals[.qetl.snapshot.render 0.1e;"-8:0.10000000149011612";"every digit of the real"]};
+
+/ #3319: `string` spells an infinity differently on each interpreter (KDB-X "0W", PeachQ
+/ "9223372036854775807" or "2292.04.10D23:47:16.854775807"), so a configuration holding
+/ one had a different id on each, and a store written on one was refused by the other.
+.qt.qetl.snapshot.test_infinities_and_nulls_render_alike_on_every_interpreter:{[t]
+    v:(0Wn;neg 0Wp;0W;0Ni;0Wz;neg 0Wz;0Wh;0Wd;0Wt;(0Wp;0Np;2026.01.02D00:00:00);-0W 1 2i);
+    want:"0:(-16:0W;-12:-0W;-7:0W;-6:;-15:0w;-15:-0w;-5:0W;-14:0W;-19:0W;12:3:0W,,2026.01.02D00:00:00.000000000;6:3:-0W,1,2)";
+    .qunit.assertEquals[.qetl.snapshot.render v;want;"an infinity is 0W or -0W, a null is empty, whatever the interpreter"];
+    / the id KDB-X has always given it, and PeachQ now gives too
+    .qunit.assertEquals[.qetl.snapshot.id_of[`markout;`report_ccy`max_age!(`USD;0Wn)];`markout_aa3f2933d7cae147;"a markout with max_age 0Wn"]};
+
+/ #3319: -0f compares equal to 0f, but rendered "-0" on KDB-X and "0" on PeachQ.
+.qt.qetl.snapshot.test_negative_zero_has_the_id_of_zero:{[t]
+    id:.qetl.snapshot.id_of[`x;];
+    .qunit.assertEquals[id enlist[`a]!enlist neg 0f;id enlist[`a]!enlist 0f;"a float -0 is 0"];
+    .qunit.assertEquals[id enlist[`a]!enlist neg 0e;id enlist[`a]!enlist 0e;"a real -0 is 0"];
+    .qunit.assertEquals[id enlist[`a]!enlist 1.5,neg 0f;id enlist[`a]!enlist 1.5 0f;"and in a vector"];
+    .qunit.assertEquals[.qetl.snapshot.render enlist[`a]!enlist neg 0f;"99:{-11:1:a=-9:0}";"rendered 0"]};
+
+/ #3319: render sorted the caller's key vector in place, so a digested dictionary gained
+/ `s# keys - a step dictionary on PeachQ, which answered an absent key with its
+/ neighbour's value and refused an amend with 'step.
+.qt.qetl.snapshot.test_digesting_leaves_the_dictionary_as_it_was:{[t]
+    ds:(enlist[`a]!enlist 1;`a`c!1 2;`c`a!1 2;(`symbol$())!`long$());
+    .qetl.snapshot.id_of[`k;] each ds;
+    .qunit.assertEquals[attr each key each ds;4#`;"no key vector gains an attribute"];
+    .qunit.assertEquals[ds[;`b];4#0N;"an absent key is null"];
+    .qunit.assertEquals[{x[`b]:9; x`b} each ds;4#9;"and a key can be added"]};
+
+/ #3319: a row recorded before then was serialised after render had sorted its keys in
+/ place; read back, it must not be a step dictionary either.
+.qt.qetl.snapshot.test_decoded_content_carries_no_attributes:{[t]
+    c:.qetl.snapshot.decode -8!`ab`x!((`s#`a`b)!1 2;`s#1 2 3);
+    .qunit.assertEquals[(attr key c;attr key c`ab;attr c`x);3#`;"no attribute at any depth"];
+    .qunit.assertEquals[c[`ab]`aa;0N;"an absent key is null"];
+    id:.qetl.snapshot.record[`markout;`alpha`beta!0.5 2f;"two keys"];
+    r:.qetl.snapshot.content_of id;
+    .qunit.assertEquals[(attr key r;r`gamma);(`;0n);"the content of a recorded snapshot answers an absent key with null"]};
+
+/ #3319 changed how -0 and infinities render; a row recorded before it still verifies
+/ on the interpreter that wrote it.
+.qt.qetl.snapshot.test_a_row_recorded_before_the_interpreter_independent_rendering_still_verifies:{[t]
+    c:`a`b!(neg 0f;0Wn);
+    old:`$raze string md5 "markout|",.qetl.snapshot.render_by[.qetl.snapshot.styles[]`v3;c];
+    id:`$"markout_",.qetl.snapshot.id_digits#string old;
+    row:([] snapshot_id:enlist id; kind:enlist `markout; digest:enlist old;
+        content:enlist -8!c; created_at:enlist .z.p; actor:enlist `alice; reason:enlist "before #3319");
+    .qetl.job.bounded.state.durable_set[.qetl.snapshot.path[];row];
+    ![`.;();0b;enlist `etl_config_snapshots];
+    .qunit.assertEquals[.qetl.snapshot.reload[];`etl_config_snapshots;"the store loads"];
+    .qunit.assertEquals[.qetl.snapshot.content_of id;c;"and the old snapshot resolves"]};
