@@ -61,13 +61,15 @@ ProfileOpt = Annotated[
 
 
 def _resolve_profiles(
-    names: str, extra: list[str] | None = None, overrides: Overrides = NONE
+    names: str, extra: list[str] | None = None, overrides: Overrides = NONE, **how: Any
 ) -> str:
     """The space-separated process list `names` stands for, plus `extra`
     process names, or exit - refused by stack.start_policy, which every
     front end shares (#887); only the summary line is the CLI's."""
     try:
-        members, what = start_policy.resolve_profiles(_paths(), names, extra or [], overrides)
+        members, what = start_policy.resolve_profiles(
+            _paths(), names, extra or [], overrides, **how
+        )
     except UqsError as exc:
         _die(exc)
     console.print(
@@ -78,12 +80,12 @@ def _resolve_profiles(
 
 
 def _names_to_start(
-    procs: list[str] | None, profile: str | None, overrides: Overrides = NONE
+    procs: list[str] | None, profile: str | None, overrides: Overrides = NONE, **how: Any
 ) -> str:
     """What torq.sh is asked to start: the names given, `all`, a profile, or a
-    profile with names added to it."""
+    profile with names added to it. `how` is the verb and dry_run a skip is recorded under."""
     if profile is not None:
-        return _resolve_profiles(profile, procs, overrides)
+        return _resolve_profiles(profile, procs, overrides, **how)
     return _procs(procs)
 
 
@@ -167,7 +169,7 @@ def _launch(
     if refused is not None:
         _die(refused)
     overrides = _overrides(verb, override, reason, profile=profile, print_only=print_only)
-    names = _names_to_start(procs, profile, overrides)
+    names = _names_to_start(procs, profile, overrides, verb=verb, dry_run=print_only)
     if print_only:
         _reject_unknown(names)
         if as_json:

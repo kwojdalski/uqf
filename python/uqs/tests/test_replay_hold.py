@@ -9,7 +9,7 @@ import pytest
 
 from uqs import paths as stack_paths
 from uqs.paths import UqsError
-from uqs.stack import hdb_migrate, replay, replay_hold, runtime
+from uqs.stack import alive, hdb_migrate, replay, replay_hold, runtime
 
 HDB = Path("/data/hdb")
 
@@ -37,6 +37,7 @@ def steps(monkeypatch):
         return "lock"
 
     monkeypatch.setattr(hdb_migrate, "_write_lock", lock)
+    monkeypatch.setattr(alive, "running", lambda paths, base_port=None: set())
     monkeypatch.setattr(
         replay_hold, "wait_until_gone", lambda paths, name, port: seen.append(("wait", name, port))
     )
@@ -96,9 +97,8 @@ def test_a_ctrl_c_does_not_give_up_the_hold_while_the_replay_still_writes(monkey
     """#3172: an interrupt while tpreplay1 still runs keeps waiting for it, so
     the root is not released under a writer; the interrupt is raised once the
     replay has gone, and only then is the hold given up."""
-    from uqs.stack import alive
-
     seen: list[str] = []
+    monkeypatch.setattr(alive, "running", lambda paths, base_port=None: set())
     monkeypatch.setattr(replay_hold, "q_interpreter", lambda env=None: Path("q"))
     monkeypatch.setattr(replay_hold, "with_interpreter", lambda paths: {})
 
@@ -125,3 +125,45 @@ def test_a_ctrl_c_does_not_give_up_the_hold_while_the_replay_still_writes(monkey
         replay.start(stack_paths.default_paths(), _plan())
     assert seen == ["acquire", "running True", "running True", "running False", "release"]
     assert "tpreplay1 is still writing the HDB" in log_text()
+
+
+def test_a_replay_already_running_refuses_rather_than_reporting_success(steps, monkeypatch):
+    """STACKB-15: torq.sh's start of a running tpreplay1 echoes "already running"
+    and exits 0, so the day asked for was reported replayed and never was."""
+    monkeypatch.setattr(alive, "running", lambda paths, base_port=None: {"tpreplay1"})
+    with pytest.raises(UqsError, match="tpreplay1 is already running under base port 6050"):
+        replay.start(stack_paths.default_paths(), _plan())
+    assert [s[0] for s in steps] == ["acquire", "release"]
+
+
+def test_a_ctrl_c_while_processes_are_listed_keeps_the_hold(monkeypatch, log_text):
+    """STACKB-4: an interrupt that lands in the `ps` listing, not the sleep,
+    escaped and released the root under a tpreplay1 still writing."""
+    calls = iter([KeyboardInterrupt, [4242], []])
+
+    def instances(paths, base_port):
+        found = next(calls)
+        if found is KeyboardInterrupt:
+            raise KeyboardInterrupt
+        return {"tpreplay1": found}
+
+    monkeypatch.setattr(alive, "instances", instances)
+    monkeypatch.setattr(replay_hold, "POLL_S", 0)
+    with pytest.raises(KeyboardInterrupt):
+        replay_hold.wait_until_gone(stack_paths.default_paths(), "tpreplay1", 6050)
+    assert next(calls, "done") == "done"
+    assert "tpreplay1 is still writing the HDB" in log_text()
+
+
+def test_a_ctrl_c_during_the_launch_waits_for_the_replay_before_releasing(steps, monkeypatch):
+    """STACKB-4: torq.sh may have launched tpreplay1 by the time the interrupt
+    lands, so the hold is kept until it has gone, then the interrupt raised."""
+
+    def interrupted(paths, args, **kw):
+        steps.append(("start", args[1], None))
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(runtime, "run_torq_sh", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        replay.start(stack_paths.default_paths(), _plan())
+    assert [s[0] for s in steps] == ["acquire", "start", "wait", "release"]

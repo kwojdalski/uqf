@@ -52,7 +52,7 @@ from uqs.paths import UqsError, UqsPaths
 from uqs.stack import replay_hold, runtime
 from uqs.stack.alive import _command_lines
 from uqs.stack.replay_fence import replayable_days, require_handed_over
-from uqs.stack.replay_flags import replay_flags
+from uqs.stack.replay_plan import ReplayPlan, origins
 
 log = get_logger()
 
@@ -139,6 +139,7 @@ def resolve_plant(
     timeout: float | None = None,
     base_port: int | None = None,
     strict: bool = False,
+    missing: tuple[str, ...] = ("--tplogdir",),
 ) -> RunningPlant:
     """The plant to replay from: the one that is up, or the named one.
 
@@ -150,7 +151,8 @@ def resolve_plant(
     stacks on one machine both run an `stp1`, and the first one listed is not
     the one `--base-port` names (#3172). `strict` (a port the operator gave)
     keeps only those; otherwise, with none under it, every plant stays a
-    candidate so `plan` can refuse naming the port to give.
+    candidate so `plan` can refuse naming the port to give. `missing` is the
+    flags a plant would stand in for, named when none is up (ERRMSG-5).
     """
     plants = running_plants(timeout)
     if base_port is not None:
@@ -169,9 +171,8 @@ def resolve_plant(
         )
     if not plants:
         raise UqsError(
-            f"no tickerplant is running{where}, so there is nothing to take a log directory "
-            "from - start one with `uqs start stp1`, or name the log yourself with "
-            "`uqs data replay --tplogdir <path>`"
+            f"no tickerplant is running{where} to take {', '.join(missing)} from - start one "
+            f"with `uqs start stp1`, or give {' and '.join(missing)} yourself"
         )
     if len(plants) > 1:
         names = ", ".join(p.procname for p in plants)
@@ -262,38 +263,6 @@ def resolve_log_dir(
     return wanted
 
 
-@dataclass(frozen=True)
-class ReplayPlan:
-    """Everything a replay was aimed at, and where each part came from.
-
-    Carried as one object so `--dry-run` prints exactly what a real run would
-    use - a dry run that recomputes its own answer is not a dry run.
-    """
-
-    log_dir: Path
-    hdb_dir: Path
-    schema_file: Path
-    base_port: int
-    tables: tuple[str, ...]
-    #: procname -> what it contributed, for the printed plan. None when the
-    #: operator supplied every path and no plant was consulted.
-    plant: RunningPlant | None
-
-    def flags(self) -> list[str]:
-        return replay_flags(self.log_dir, self.hdb_dir, self.schema_file, list(self.tables))
-
-    def rows(self) -> list[tuple[str, str, str]]:
-        """(what, value, where it came from), for the printed plan."""
-        source = f"{self.plant.procname} (pid {self.plant.pid})" if self.plant else "--tplogdir"
-        return [
-            ("log", str(self.log_dir), source),
-            ("hdb", str(self.hdb_dir), "hdb process" if self.plant else "--hdb"),
-            ("schema", str(self.schema_file), source if self.plant else "--schema-file"),
-            ("base port", str(self.base_port), "-stackid" if self.plant else "--base-port"),
-            ("tables", ", ".join(self.tables) if self.tables else "all", "--table"),
-        ]
-
-
 def plan(
     procname: str | None = None,
     date: str | None = None,
@@ -315,8 +284,20 @@ def plan(
     has already been stopped. A `base_port` that is only the runtime's default
     (`base_port_given` False) must be the running plant's `-stackid`.
     """
-    needs_plant = log_dir is None or schema_file is None or base_port is None or hdb_dir is None
-    plant = resolve_plant(procname, timeout, base_port, base_port_given) if needs_plant else None
+    given = {"--tplogdir": log_dir, "--schema-file": schema_file, "--hdb": hdb_dir}
+    missing = tuple(flag for flag, value in given.items() if value is None)
+    if base_port is None:
+        missing += ("--base-port",)
+    plant = (
+        resolve_plant(procname, timeout, base_port, base_port_given, missing) if missing else None
+    )
+    aimed = origins(
+        plant,
+        log_given=log_dir is not None,
+        hdb_given=hdb_dir is not None,
+        schema_given=schema_file is not None,
+        port_given=base_port is not None and base_port_given,
+    )
 
     if log_dir is not None and date is not None:
         raise UqsError(
@@ -368,6 +349,7 @@ def plan(
         base_port=resolved_port,
         tables=tuple(tables or ()),
         plant=plant,
+        origins=aimed,
     )
 
 
@@ -380,20 +362,23 @@ def start(
     start line torq.sh builds from process.csv, so the process starts the way
     every other one does - registered with discovery, logged where `uqs logs`
     looks - and exits when the replay is done (`exitwhencomplete`). The HDB root is held
-    exclusively until it has (stack/replay_hold.py), refusing when another writer holds it.
+    exclusively until it has (stack/replay_hold.py), refusing when another writer holds it
+    or tpreplay1 is already up.
     """
     flags = replay.flags()
     log.debug(
         "replaying {} into {} under stackid {}", replay.log_dir, replay.hdb_dir, replay.base_port
     )
     # tpreplay1 writes the live HDB with none of uqf's locks (#3106): hold the root for it.
-    with replay_hold.held(paths, replay.hdb_dir):
-        done = runtime.run_torq_sh(
+    return replay_hold.run(
+        paths,
+        replay.hdb_dir,
+        REPLAY_PROCNAME,
+        replay.base_port,
+        lambda: runtime.run_torq_sh(
             paths,
             ["start", REPLAY_PROCNAME, "-extras", *flags],
             base_port=replay.base_port,
             capture=capture,
-        )
-        if done.returncode == 0:
-            replay_hold.wait_until_gone(paths, REPLAY_PROCNAME, replay.base_port)
-    return done
+        ),
+    )

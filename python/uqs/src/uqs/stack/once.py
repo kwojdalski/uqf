@@ -126,11 +126,18 @@ def process_of(job: str) -> str:
     by_job = {name: procname for procname, name in job_processes().items()}
     if job in by_job:
         return by_job[job]
-    workers = {p.worker for p in PIPELINES if p.worker}
-    if job in workers:
+    workers = {p.worker: p.worker for p in PIPELINES if p.worker}
+    # a worker's process name is answered with its worker's, as a job's is (STACKB-14)
+    workers |= {
+        d.procname: d.name
+        for d in read_declarations(repo_root())
+        if d.kind is PipelineKind.BACKFILL
+    }
+    if (worker := workers.get(job)) is not None:
+        what = f"{job} is" if worker == job else f"{job} runs {worker},"
         raise UqsError(
-            f"{job} is a bounded worker, which needs a range: "
-            f"use `uqs job backfill {job} ... --once`"
+            f"{what} a bounded worker, which needs a range: "
+            f"use `uqs job backfill {worker} ... --once`"
         )
     if job in job_processes():
         raise UqsError(

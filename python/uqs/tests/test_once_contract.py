@@ -153,6 +153,21 @@ def test_every_declared_job_is_reached_by_exactly_one_launch_interface():
             assert once.process_of(d.name) == d.procname
 
 
+def test_a_worker_s_process_name_points_at_its_backfill():
+    """STACKB-14: `job run deals_backfill1 --once` was told infrastructure has
+    no unit; it names the worker and `uqs job backfill` instead."""
+    from uqs.model.declarations import read_declarations
+    from uqs.model.pipeline import PipelineKind
+    from uqs.paths import UqsError, repo_root
+
+    worker = next(d for d in read_declarations(repo_root()) if d.kind is PipelineKind.BACKFILL)
+    with pytest.raises(UqsError) as caught:
+        once.process_of(worker.procname)
+    said = str(caught.value)
+    assert f"{worker.procname} runs {worker.name}, a bounded worker" in said
+    assert f"`uqs job backfill {worker.name} ... --once`" in said
+
+
 # ------------------------------------------------------ what is not supported yet
 
 
