@@ -36,20 +36,15 @@ def _strip_trailing_comment(line: str, in_string: bool) -> tuple[str, bool]:
     return line, in_string
 
 
-def strip_q_comments(source: str) -> str:
-    """`source` without its comments, read the way q reads a script (#2605).
-
-    A trailing comment - `/` at the start of a line or after whitespace,
-    outside a string - runs to the end of its line; a line that is only `/`
-    opens a block comment that a line that is only `\\` closes; and a line
-    that is only `\\` outside one ends the script, so nothing after it loads.
-    A line that held nothing but a comment is dropped. Reading a trailing
-    comment as code shifted a declaration's values, and an unclosed bracket in
-    one broke every uqs command at import.
-    """
-    kept: list[str] = []
+def code_lines(source: str) -> list[tuple[int, str]]:
+    """(line number, code) for each line of `source` that q would load, its
+    comments removed - the reading `strip_q_comments` joins, kept per line for
+    a checker that names the line it flags (#3254). A line inside a block
+    comment, or after the `\\` that ends the script, is not listed; a line
+    that held nothing but a comment is listed empty."""
+    kept: list[tuple[int, str]] = []
     in_block = in_string = False
-    for line in source.splitlines():
+    for number, line in enumerate(source.splitlines(), start=1):
         bare = line.rstrip()
         if not in_string:
             if in_block:
@@ -61,9 +56,25 @@ def strip_q_comments(source: str) -> str:
             if bare == "\\":
                 break
         code, in_string = _strip_trailing_comment(line, in_string)
-        if code.strip() or not line.strip():
-            kept.append(code)
-    return "\n".join(kept)
+        kept.append((number, code))
+    return kept
+
+
+def strip_q_comments(source: str) -> str:
+    """`source` without its comments, read the way q reads a script (#2605).
+
+    A trailing comment - `/` at the start of a line or after whitespace,
+    outside a string - runs to the end of its line; a line that is only `/`
+    opens a block comment that a line that is only `\\` closes; and a line
+    that is only `\\` outside one ends the script, so nothing after it loads.
+    A line that held nothing but a comment is dropped. Reading a trailing
+    comment as code shifted a declaration's values, and an unclosed bracket in
+    one broke every uqs command at import.
+    """
+    lines = source.splitlines()
+    return "\n".join(
+        code for number, code in code_lines(source) if code.strip() or not lines[number - 1].strip()
+    )
 
 
 def split_top_level(text: str, sep: str = ";") -> list[str]:

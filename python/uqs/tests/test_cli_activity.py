@@ -187,6 +187,26 @@ def test_the_file_is_opened_read_only(history):
         conn.execute("DELETE FROM activity")
 
 
+def test_a_wal_file_that_cannot_be_opened_read_only_is_read_from_a_copy(history, monkeypatch):
+    """#3254: a WAL file at rest (no -shm) cannot be opened read-only where SQLite
+    may not create the -shm; the history is read from a private copy instead,
+    still closed to writes."""
+    db, _ = history
+
+    def refused(_path):
+        raise sqlite3.OperationalError("unable to open database file")
+
+    monkeypatch.setattr(activity_log, "_connect_ro", refused)
+    with activity_log.open_readonly(db) as conn:
+        assert conn.execute("SELECT count(*) FROM activity").fetchone()[0] > 0
+        with pytest.raises(sqlite3.OperationalError):
+            conn.execute("DELETE FROM activity")
+    assert sorted(p.name for p in db.parent.iterdir() if p.name.startswith(db.name)) in (
+        [db.name],
+        [db.name, f"{db.name}-shm", f"{db.name}-wal"],
+    ), "the copy is made elsewhere"
+
+
 def test_a_missing_file_is_a_refusal_naming_what_writes_it(tmp_path):
     """What the refusal says is test_json_stdout.py's to read, in its --json
     document: the log goes to the real stderr, past this runner."""

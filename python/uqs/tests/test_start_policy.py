@@ -120,9 +120,9 @@ def old_q(monkeypatch, tmp_path):
     q.write_text("#!/bin/sh\n/usr/bin/grep -q load_natives \"$1\" && echo kdbx || echo '4.1'\n")
     q.chmod(0o755)
     monkeypatch.setenv("QCMD", str(q))
-    interpreter.q_version.cache_clear()
+    interpreter._q_version.cache_clear()
     yield paths
-    interpreter.q_version.cache_clear()
+    interpreter._q_version.cache_clear()
 
 
 @pytest.mark.parametrize("how", sorted(STARTERS))

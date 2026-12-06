@@ -130,10 +130,17 @@ def parse_duration(name: str, value: str | float) -> timedelta:
     seconds - or the seconds a DURATION option's parser already gave: what
     `--last` takes.
 
-    @raise UqsUsageError for anything else, and for zero - a range must cover time.
+    @raise UqsUsageError for anything else, for zero - a range must cover time -
+    and for a span finer than a microsecond, which a datetime cannot carry: it
+    was rounded silently while a bound that fine is refused (#3254).
     """
     try:
-        span = timedelta(seconds=duration.seconds(value))
+        ns = duration.nanoseconds(value)
+        if ns % 1000:
+            raise UqsUsageError(
+                f"{name} {value!r} is finer than a microsecond, which this cannot carry"
+            )
+        span = timedelta(microseconds=ns // 1000)
     except duration.DurationError as exc:
         raise UqsUsageError(f"{name} {exc}") from None
     except OverflowError:

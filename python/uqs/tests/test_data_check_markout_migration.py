@@ -215,3 +215,33 @@ def test_an_additive_apply_fills_the_gaps_and_migrates_nothing(
     cols = _q(q_binary, cols_only, str(paths.hdb_dir), tmp=tmp_path).split("COLS=")[1]
     assert all(c in cols for c in ("contract_version", "rate_timing", "report_ccy")), cols
     assert not (status / "etl_config_snapshots").exists(), "no fold, so no snapshot"
+
+
+def test_an_apply_waits_for_no_start_and_writes_nothing_while_one_runs(
+    runtime, monkeypatch, tmp_path
+):
+    """RACES-15: --apply wrote database.q in place and filled the HDB while a start
+    held the lifecycle lock between its bootstrap and torq.sh; it is refused now."""
+    import threading
+
+    from uqs.stack import generated
+
+    paths, _ = runtime
+    before = sorted(str(p.relative_to(tmp_path)) for p in paths.hdb_dir.rglob("*"))
+    holding, done = threading.Event(), threading.Event()
+
+    def a_start():
+        with generated.lifecycle_lock(paths, wait=0):
+            holding.set()
+            done.wait(30)
+
+    t = threading.Thread(target=a_start)
+    t.start()
+    try:
+        assert holding.wait(10)
+        code, doc = _uqs(monkeypatch, "data", "check", "--apply", "--additive", "--yes", "--json")
+    finally:
+        done.set()
+        t.join()
+    assert code == 1 and "another start, stop or restart is running" in doc["error"], doc
+    assert sorted(str(p.relative_to(tmp_path)) for p in paths.hdb_dir.rglob("*")) == before
