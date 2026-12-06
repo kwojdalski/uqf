@@ -308,6 +308,8 @@
     if[not (count fnames)=count distinct fnames; 'who,"names a feature twice"];
     .qetl.segment.check_pairs[who;ent;fnames;win;mdl;lab];
     wts:.qetl.segment.check_statistics[who;d;ent;mdl;fnames];
+    / a describing feature is never measured: a weight on it was accepted, ignored, and changed the config_id (#3262)
+    if[count dw:(key d`weights) inter named[;0]; 'who,"weights name ",(", " sv string dw),", which only describe - a describing feature is never measured, so it takes no weight"];
     `code_revision`input`entity`features`window`model`label`min_sample`shrink`weighting`weights`fit_span`min_fit!(
         .qetl.segment.code_revision;d`input;ent;feats;win;mdl;lab;d`min_sample;d`shrink;d`weighting;wts;d`fit_span;d`min_fit)}
 

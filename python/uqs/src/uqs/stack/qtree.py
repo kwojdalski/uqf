@@ -48,6 +48,7 @@ from uqs.interpreter import (
 )
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
+from uqs.qsaid import said as q_said
 from uqs.stack import converted
 
 log = get_logger()
@@ -244,10 +245,10 @@ def probe(tree: Path, qcmd: str, env: Mapping[str, str], timeout: float = PROBE_
     finally:
         script.unlink(missing_ok=True)
     if SENTINEL not in r.stdout.splitlines():
-        said = "\n".join((r.stderr or r.stdout).strip().splitlines()[-8:]) or "(nothing)"
+        text = q_said(r.stderr or r.stdout, keep=8, sep="\n") or "(nothing)"
         raise UqsError(
             f"the converted q tree does not load on {qcmd} (exit {r.returncode}, and no "
-            f"{SENTINEL}):\n{said}"
+            f"{SENTINEL}):\n{text}"
         )
 
 

@@ -160,7 +160,7 @@ def _env(q: Path) -> dict[str, str]:
 def test_a_converted_release_starts_on_q_4_0_whatever_its_runtime_declares(
     tmp_path, monkeypatch, q_tree
 ):
-    interpreter.q_version.cache_clear()
+    interpreter._q_version.cache_clear()
     root = _release(tmp_path / "release")
     paths = _paths(monkeypatch, root, q_tree)
     qtree.refuse_unloadable(paths, _env(_q(tmp_path, "4.0")))
@@ -170,7 +170,7 @@ def test_a_converted_release_starts_on_q_4_0_whatever_its_runtime_declares(
 
 
 def test_the_tree_as_written_is_still_refused_on_q_4_0(tmp_path, monkeypatch):
-    interpreter.q_version.cache_clear()
+    interpreter._q_version.cache_clear()
     root = _release(tmp_path / "release", q=None, portable_q=None)
     with pytest.raises(UqsError, match="no nested contexts"):
         qtree.refuse_unloadable(_paths(monkeypatch, root, "source"), _env(_q(tmp_path, "4.0")))

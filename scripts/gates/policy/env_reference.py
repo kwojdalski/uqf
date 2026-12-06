@@ -86,6 +86,16 @@ LITERAL_READS = (
     re.compile(r"getenv\s*\[?\s*`([A-Z][A-Z0-9_]*)"),
     # Python: os.environ.get("NAME"), os.getenv("NAME"), os.environ["NAME"]
     re.compile(r"os\.(?:environ\.get|getenv|environ)\s*[(\[]\s*[\"']([A-Z][A-Z0-9_]*)[\"']"),
+    # The same reads through an alias - `env = os.environ if environ is None
+    # else environ`, a mapping passed in for a test - by the names this tree
+    # gives one: `env.get("NAME")`, `environ["NAME"]`. A subscript that is
+    # ASSIGNED (`env["NAME"] = ...`) builds a child's environment; it reads
+    # nothing (GATES-13).
+    re.compile(r"(?<![\w.])(?:env|environ)\.get\s*\(\s*[\"']([A-Z][A-Z0-9_]*)[\"']"),
+    re.compile(r"(?<![\w.])(?:env|environ)\s*\[\s*[\"']([A-Z][A-Z0-9_]*)[\"']\s*\](?!\s*=[^=])"),
+    # click reads an option's default from `envvar="NAME"`; one named by a
+    # module constant is the `..._ENV = "NAME"` pattern below.
+    re.compile(r"\benvvar\s*=\s*[\"']([A-Z][A-Z0-9_]*)[\"']"),
     # uqf_frontend's typed helpers, which wrap os.environ.get one level down.
     # ANY `_<word>_env("NAME")`, not an enumerated list of them: the list read
     # `_(?:int|path)_env` and a third helper - `_flag_env`, for a boolean -
@@ -198,8 +208,9 @@ EXPANSION = re.compile(r"\$\{?([A-Z][A-Z0-9_]*)\}?")
 SELF = Path("scripts/gates/policy/env_reference.py")
 
 #: Read to locate the interpreter and the user's home, not to configure
-#: anything. Documented under "Prerequisites", which is prose, not a row.
-PREREQUISITES = frozenset({"HOME", "QHOME", "PATH"})
+#: anything - and TZ, which q's own clock (`.z.P`, `ltime`) reads with no name in
+#: any file. Documented under "Prerequisites", which is prose, not a row.
+PREREQUISITES = frozenset({"HOME", "QHOME", "PATH", "TZ"})
 
 
 def scanned_files(root: Path) -> list[Path]:

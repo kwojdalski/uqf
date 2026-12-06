@@ -483,8 +483,38 @@
     st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;.qetl.kafka.state_new[]];
     .qunit.assertEquals[(last .qt.qetl.kafka.log) 2;(enlist 0i)!enlist 4j;
         "partition 1 was taken away: its commit would be refused, and the new owner re-reads it"];
-    .qunit.assertEquals[(st[`stats]`revoked;exec partition from st`marks);(1;enlist 0j);"counted, and its mark forgotten"];
+    .qunit.assertEquals[(st[`stats]`revoked;exec partition from st`marks);(1;0 1j);"counted, and its mark KEPT for a redelivery (#3262)"];
     .qunit.assertEquals[.qt.qetl.kafka.published[]`partition;0 1j;"the records were still published: the plant has them, and dedupe absorbs the re-read"]};
+
+/ #3262: the revoke dropped the marks, so a partition reassigned to this consumer had its redelivery from the last commit republished.
+.qt.qetl.kafka.test_a_partition_revoked_and_reassigned_is_not_republished:{[t]
+    .qt.qetl.kafka.reset[];
+    `.qt.qetl.kafka.failing set enlist `commit;
+    `.qt.qetl.kafka.assignment set ([] topic:enlist `t; partition:enlist 0i);
+    recs:.qt.qetl.kafka.msgs[`t;3#0;8 9 10;3#enlist "x"];
+    `.qt.qetl.kafka.inbox set enlist recs;
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;.qetl.kafka.state_new[]];
+    `.qt.qetl.kafka.assignment set 0#.qt.qetl.kafka.assignment;
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;st];
+    `.qt.qetl.kafka.assignment set ([] topic:enlist `t; partition:enlist 0i);
+    `.qt.qetl.kafka.inbox set enlist recs;
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;st];
+    .qunit.assertEquals[.qt.qetl.kafka.published[]`offset;8 9 10j;"the redelivery after the reassignment is not published again"];
+    .qunit.assertEquals[st[`stats]`duplicates;3;"it is counted as duplicates"]};
+
+/ #3262: one batch carrying the old generation's redelivered tail and then the restarted records - the reset mark let the old tail through again.
+.qt.qetl.kafka.test_a_restart_batch_with_the_redelivered_old_tail_publishes_only_the_new_records:{[t]
+    .qt.qetl.kafka.reset[];
+    `.qt.qetl.kafka.inbox set enlist .qt.qetl.kafka.msgs[`t;11#0;til 11;11#enlist "old"];
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;.qetl.kafka.state_new[]];
+    / a rebalance re-reads 5..9, wholly below the mark 10, and the restarted 0..3 follow
+    tail:update msgtime:2026.10.20D09:00:05+0D00:00:01*til 5 from .qt.qetl.kafka.msgs[`t;5#0;5+til 5;5#enlist "old"];
+    gen:update msgtime:msgtime+0D01:00:00 from .qt.qetl.kafka.msgs[`t;4#0;til 4;4#enlist "new"];
+    `.qt.qetl.kafka.inbox set enlist tail,gen;
+    st:.qetl.kafka.cycle[.qt.qetl.kafka.transport;st];
+    .qunit.assertEquals[.qt.qetl.kafka.published[]`offset;(til 11),til 4;"the old tail is not published twice; the new generation is"];
+    .qunit.assertEquals[st[`stats]`duplicates;5;"the old tail counts as duplicates"];
+    .qunit.assertEquals[first exec offset from st`marks;3j;"the mark is the new generation's top"]};
 
 .qt.qetl.kafka.test_a_commit_given_up_on_is_dropped_after_its_tries:{[t]
     .qt.qetl.kafka.reset[];

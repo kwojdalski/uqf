@@ -247,3 +247,17 @@ def test_an_unreadable_ledger_is_refused_not_read_as_empty(tmp_path):
     (root / gate.LEDGER).write_text("[1, 2]\n")
     with pytest.raises(SystemExit, match="is not a"):
         gate.run(root)
+
+
+def test_a_block_table_declared_under_its_plant_name_counts(tmp_path, capsys):
+    """prepare writes `.qetl.plant.<t>:...`, which the block reader never matched,
+    so an install stopped part-way covered nothing (GATES-12)."""
+    root = _repo(tmp_path)
+    _commit(root, {SORT: "tabname,att,column,sort\n"})
+    path = root / TABLES
+    path.write_text(with_block(path.read_text(), "pb", [".qetl.plant.pbt:([] x:`long$())"], TABLES))
+    (root / gate.LEDGER).write_text(json.dumps({"pb": {"files": {}, "pending": True}}) + "\n")
+    (root / SORT).write_text("tabname,att,column,sort\npbt,p,sym,1\n")
+    subprocess.run(["git", "-C", str(root), "add", SORT], check=True)
+    assert gate.run(root) == 1
+    assert f"{SORT}:2 (bundle pb's table pbt)" in capsys.readouterr().err

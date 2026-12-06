@@ -18,6 +18,7 @@ from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack.env import with_interpreter
 from uqs.stack.hdb_fill import fill_hdb_partitions
+from uqs.stack.hdb_shape import declared_tables
 
 #: The q that copies, relative to the scripts directory.
 SEED_SCRIPT = "hdb/seed.q"
@@ -53,7 +54,10 @@ def seed(
         raise UqsError(
             f"--from-runtime {source.runtime} is the runtime being seeded - name another"
         )
-    src_hdb, dst_hdb = source.hdb_dir, hdb if hdb is not None else target.hdb_dir
+    # absolute before any check: q runs with cwd at the repository root, so a
+    # relative --hdb checked against this cwd would be another directory to q (STACKA-3)
+    src_hdb = source.hdb_dir.absolute()
+    dst_hdb = (hdb if hdb is not None else target.hdb_dir).absolute()
     if not src_hdb.is_dir():
         raise UqsError(
             f"the {source.runtime} runtime has no HDB at {src_hdb} - start it once, "
@@ -61,11 +65,15 @@ def seed(
         )
     if first is not None and last is not None and first > last:
         raise UqsError(f"no partition date lies in the range: {first} is after {last}")
-    if dry_run:
-        return _plan(src_hdb, tables, first, last)
+    # every refusal the copy would make about the two roots, before the plan
+    # too: a plan of a seed --apply refuses is a wrong answer (STACKA-11, STACK3-8)
     if hdb is not None and not dst_hdb.is_dir():
         raise UqsError(f"--hdb {dst_hdb}: no such directory on this machine")
-    schema = schema if schema is not None else target.generated_schema
+    _refuse_roots(src_hdb, dst_hdb)
+    if dry_run:
+        return _plan(src_hdb, dst_hdb, tables or sorted(declared_tables(target)), first, last,
+                     overwrite)  # fmt: skip
+    schema = (schema if schema is not None else target.generated_schema).absolute()
     if not (dst_hdb.is_dir() and schema.is_file()):
         raise UqsError(f"the {target.runtime} runtime is not bootstrapped: no {dst_hdb}")
     env = with_interpreter(target)
@@ -97,7 +105,7 @@ def seed(
     )
     if result.returncode != 0:
         raise UqsError(_failure(result))
-    fill_hdb_partitions(target, hdb=hdb, schema=schema)
+    fill_hdb_partitions(target, hdb=dst_hdb, schema=schema, strict=True)
     return result.stdout.strip()
 
 
@@ -113,8 +121,36 @@ def _failure(result: subprocess.CompletedProcess) -> str:
     return f"seeding failed (exit {result.returncode}):\n" + "\n".join(said[:2] + said[2:][-6:])
 
 
-def _plan(src_hdb, tables: list[str] | None, first: date | None, last: date | None) -> str:
-    """A dry run's report: the source partitions in range, and the tables."""
+def _refuse_roots(src_hdb: Path, dst_hdb: Path) -> None:
+    """The refusals seed.q makes of its two roots, made here before a plan: one
+    HDB seeded into itself or into a directory inside it - judged on the resolved
+    paths, so `./` or a symlink is no way round it (STACK3-4) - and a segmented
+    root (par.txt), whose partitions are in its segments (STACKA-11)."""
+    src, dst = src_hdb.resolve(), dst_hdb.resolve()
+    if src == dst or src in dst.parents or dst in src.parents:
+        raise UqsError(
+            f"the source {src_hdb} and the destination {dst_hdb} are the same HDB, or one "
+            "lies inside the other - nothing was written"
+        )
+    for side, root in (("source", src_hdb), ("destination", dst_hdb)):
+        if (root / "par.txt").exists():
+            raise UqsError(
+                f"the {side} is a segmented HDB (par.txt), {root}: not seeded yet - "
+                "nothing was written"
+            )
+
+
+def _plan(
+    src_hdb: Path,
+    dst_hdb: Path,
+    tables: list[str],
+    first: date | None,
+    last: date | None,
+    overwrite: bool,
+) -> str:
+    """A dry run's report: the source partitions in range, and the table
+    partitions the copy would write - seed.q's own count, which skips a table
+    the destination already holds unless `overwrite` (STACK3-8)."""
     days = sorted(
         d.name
         for d in src_hdb.iterdir()
@@ -124,6 +160,14 @@ def _plan(src_hdb, tables: list[str] | None, first: date | None, last: date | No
         and (first is None or d.name >= first.strftime("%Y.%m.%d"))
         and (last is None or d.name <= last.strftime("%Y.%m.%d"))
     )
-    which = ", ".join(tables) if tables else "every table this runtime declares"
+    pairs = [(d, t) for d in days for t in tables if (src_hdb / d / t).is_dir()]
+    held = [(d, t) for d, t in pairs if (dst_hdb / d / t / ".d").exists()]
+    writes = len(pairs) - (0 if overwrite else len(held))
     span = f"{days[0]}..{days[-1]}" if days else "none"
-    return f"would copy {len(days)} partition(s) ({span}) of {which} from {src_hdb}"
+    kept = f"; {len(held)} the destination already holds would be " + (
+        "replaced" if overwrite else "skipped"
+    )
+    return (
+        f"would copy {writes} table partition(s) of {', '.join(tables) or 'no table'} from "
+        f"{len(days)} partition(s) ({span}) of {src_hdb}{kept if held else ''}"
+    )

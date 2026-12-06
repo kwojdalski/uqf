@@ -5,31 +5,51 @@ every query sent through the traced paths - `.qetl.source.ipc_call` (a
 cursor's query), `.qetl.source.ipc` (a window's), `.qetl.source.local` and
 `.qetl.io.odbc.run_sql`/`window_query` - before it goes and again when it
 returns or fails. A file that applies the handle itself, `h(...)`, `h@...`,
-`h[...]`, `h . args`, `.[h;args]`, `neg[h]` or a raw string `h"select ..."`,
-under any name it holds a handle by, still works and is invisible to that
+`h[...]`, `h . args`, `.[h;args]`, `neg[h]`, a raw string `h"select ..."`,
+juxtaposed `h q`, `h each qs`, `h peach qs`, an adverb (`h'`, `h/:`, each-left) or
+`value(h;q)`, under any name it holds a handle by, still works and is invisible to that
 switch: the trace is missing exactly the query someone turned it on to see,
 and nothing fails.
 
 A REQUIREMENT, not advice: `uqs job install` refuses a sidecar file with
 such a line, and the test suite holds the tree's own feeds and sources to
 it. A line that must stay direct says why, with `/ untraced: <reason>` on
-that line. Read as text, so it needs no q.
+that line. Read as text, so it needs no q - but read the way q reads it
+(model/q_source.py): a block comment is not code, and a ` /` inside a string
+does not start a comment.
 """
 
 from __future__ import annotations
 
 import re
 
+from uqs.model.q_source import code_lines
+
+#: q's infix keywords: `h from t` is a column `h`, not a handle applied to `from`.
+_INFIX = (
+    "from|by|where|and|or|in|within|like|except|inter|union|cross|mod|div|xbar|xexp|"
+    "xlog|xasc|xdesc|xcol|xcols|xkey|xgroup|xprev|xrank|bin|binr|ss|sv|vs|lj|ij|uj|pj|"
+    "ljf|ijf|ujf|aj|aj0|asof|set|upsert|insert|fby|over|scan|prior|each|peach|wsum|wavg|"
+    "cor|cov|scov|sublist|rotate|rsave|dsave|setm|msum|mavg|mmax|mmin|mdev|"
+    "mcount|ema|differ"
+)
+
 
 def direct(names: frozenset[str] = frozenset({"h"})) -> re.Pattern[str]:
     """A handle under one of `names` applied directly: `h(`, `h@`, `h[`, `h"`,
-    `h . args`, `.[h;` or `@[h;`, or sent async with `neg h` - as a word, so
-    not `.qetl.source.ipc[h;`. Bracket application was missed (#2522), and the
-    rest with any name but `h` (UQSREST-5)."""
+    `h . args`, `.[h;` or `@[h;`, sent async with `neg h`, juxtaposed with
+    its argument (`h q`, `h each qs`, `h peach qs`), with an adverb (`h'`,
+    `h/:`, `h\\:`) or as `value(h;q)` - as a word, so not
+    `.qetl.source.ipc[h;`. Bracket application was missed (#2522), the rest
+    with any name but `h` (UQSREST-5), and juxtaposition, adverbs and `value`
+    (#3254). A name followed by an infix keyword (`h from t`) is not a call."""
     h = "(?:" + "|".join(map(re.escape, sorted(names))) + ")"
+    word = rf"(?<![\w.`]){h}"
     return re.compile(
-        rf"(?<![\w.]){h}\s*[(@\"\[]|(?<![\w.]){h}\s+\.\s"
+        rf"{word}\s*[(@\"\[]|{word}\s+\.\s|{word}\s+(?:each|peach)\b"
+        rf"|{word}\s+(?!(?:{_INFIX})\b)[A-Za-z_.`(\"]|{word}(?:'|/:|\\:)"
         rf"|(?<![\w.])neg\s*\[?\s*{h}\b|(?<![\w])[.@]\[\s*{h}\s*;"
+        rf"|(?<![\w.])value\s*\(\s*{h}\s*;"
     )
 
 
@@ -51,16 +71,16 @@ _QUERIES = re.compile(r"`fetch`normalize|`fetch`next_cursor|`poll\b|\.qetl\.sour
 def untraced_lines(text: str) -> list[tuple[int, str]]:
     """(line number, line) for each direct handle call in a polling feed's
     or a source's code - empty for a file that declares neither. Comment lines
-    are skipped; a line carrying the EXEMPT marker is allowed."""
+    and block comments are skipped, as q skips them; a line carrying the
+    EXEMPT marker is allowed."""
     if not _QUERIES.search(text):
         return []
     names = {"h"} | {a or b for a, b in _HANDLE_NAMES.findall(text)}
     pattern = direct(frozenset(names))
+    lines = text.splitlines()
     found = []
-    for number, line in enumerate(text.splitlines(), start=1):
-        code = line.split(" /", 1)[0]
-        if line.lstrip().startswith("/") or EXEMPT in line:
-            continue
-        if pattern.search(code):
+    for number, code in code_lines(text):
+        line = lines[number - 1]
+        if EXEMPT not in line and pattern.search(code):
             found.append((number, line.strip()))
     return found
