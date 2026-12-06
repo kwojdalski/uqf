@@ -43,7 +43,8 @@
 / such a value is rendered in parts that each fit and joined as q joins
 / them: a simple list as its halves, (a),(b); a general list item by item;
 / a dictionary as its key and value; a table as its column dictionary; a
-/ string escaped, and a lambda as its own text, neither with any limit (#3196).
+/ one-item list as its item enlisted; a string escaped, a symbol, and a lambda
+/ as its own text, none with any limit (#3196, #3262).
 / @param w the console width .Q.s1 renders at
 / @param v any value
 / @return its q text, whole
@@ -54,13 +55,22 @@
     ty:type v;
     if[ty=10h; :.qf.util.quoted v];
     if[ty=100h; :string v];
+    / a long symbol, and a one-item list (a one-row table's columns, a one-key
+    / dictionary's value) as its item enlisted, were still cut (#3262)
+    if[ty=-11h; :"`",string v];
+    if[(ty within 0 76h) and 1=count v; :.qf.util.part[w;v]];
     if[(ty within 1 76h) and 1<count v;
         h:(count v) div 2;
-        :"(",.qf.util.uncut[w;h#v],"),(",.qf.util.uncut[w;h _ v],")"];
-    if[(0h=ty) and 1<count v; :"(",(";" sv .qf.util.uncut[w] each v),")"];
-    if[99h=ty; :"(",.qf.util.uncut[w;key v],")!(",.qf.util.uncut[w;value v],")"];
+        :"(",.qf.util.part[w;h#v],"),(",.qf.util.part[w;h _ v],")"];
+    if[(0h=ty) and 1<count v; :"(",(";" sv .qf.util.part[w] each v),")"];
+    if[99h=ty; :"(",.qf.util.part[w;key v],")!(",.qf.util.part[w;value v],")"];
     if[98h=ty; :"flip ",.qf.util.uncut[w;flip v]];
     r}
+
+/ Private: a part of a value being rendered whole: a one-item list as "enlist" and
+/ its item, since .Q.s1's ",x" does not read back inside a larger text (#3262).
+/ @private
+.qf.util.part:{[w;v] $[(type[v] within 0 76h) and 1=count v; "enlist ",.qf.util.uncut[w;first v]; .qf.util.uncut[w;v]]}
 
 / A string as a q string literal: \ " newline, carriage return and tab
 / escaped as q writes them, every other byte outside printable ASCII as a

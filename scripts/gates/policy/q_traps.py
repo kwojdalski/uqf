@@ -35,14 +35,29 @@ Run through the pre-commit hook, or directly. Exits 1 on any finding:
 from __future__ import annotations
 
 import ast
+import importlib.util
 import json
-import os
 import re
-import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+
+
+def _load_qlint_graph():
+    """scripts/gates/qlint_graph.py: the one resolution of the qlinter binary and
+    its pin, which this rule shared only by copy until the copies drifted (GATES-20)."""
+    spec = importlib.util.spec_from_file_location(
+        "qlint_graph", Path(__file__).resolve().parents[1] / "qlint_graph.py"
+    )
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules.setdefault("qlint_graph", module)
+    spec.loader.exec_module(module)
+    return module
+
+
+qlint_graph = _load_qlint_graph()
 
 #: This checkout: scripts/gates/policy/<this file>. The default root; check.py
 #: passes the one it is given.
@@ -53,18 +68,19 @@ EXCLUDED_PREFIXES = ("lib/", "build/")
 
 #: Where to find the linter. `$QLINTER` first so a checkout can point at a
 #: build that is not on PATH, which is the same escape hatch pytest
-#: gives for the q interpreter.
-QLINTER_ENV = "QLINTER"
+#: gives for the q interpreter. Resolved by qlint_graph.binary.
+QLINTER_ENV = qlint_graph.ENV
 
 #: The one place the qlinter version is written (#969), under the root. CI and
 #: install.sh read the file; README.md and CLAUDE.md quote it, and a test holds
 #: them equal.
-VERSION_FILE = Path(".qlinter-version")
+VERSION_FILE = qlint_graph.VERSION_FILE
 
 
 def _pinned_version(root: Path = REPO) -> str:
-    """The pinned release tag, e.g. `v0.14.14`."""
-    return (root / VERSION_FILE).read_text(encoding="utf-8").strip()
+    """The pinned release tag, e.g. `v0.14.14` - this checkout's when `root`
+    has no pin, where it threw (GATES-20)."""
+    return qlint_graph.pinned_version(root)
 
 
 def install_hint(root: Path = REPO) -> str:
@@ -300,12 +316,13 @@ def rule_reserved_name_in_embedded_q(path: str, text: str) -> list[Finding]:
     return findings
 
 
-def _qlinter() -> str | None:
-    """The linter binary, or None when it is not installed."""
-    explicit = os.environ.get(QLINTER_ENV)
-    if explicit:
-        return explicit if Path(explicit).is_file() else None
-    return shutil.which("qlinter")
+def _qlinter() -> tuple[str | None, str]:
+    """(the linter binary, "") - or (None, why there is none): a `$QLINTER` that
+    names nothing is not the same cause as no linter at all."""
+    try:
+        return qlint_graph.binary(), ""
+    except qlint_graph.GraphUnavailable as exc:
+        return None, str(exc).split(" Needed:", 1)[0]
 
 
 def _linter_findings(binary: str, q_files: list[Path], root: Path = REPO) -> list[Finding]:
@@ -400,9 +417,7 @@ def _check_version(binary: str, root: Path = REPO) -> str | None:
     different code. Refused rather than warned: a warning in a hook's output
     is read as a pass.
     """
-    out = subprocess.run([binary, "--version"], capture_output=True, text=True, check=False)
-    words = out.stdout.split()
-    installed = f"v{words[-1]}" if out.returncode == 0 and words else "unknown"
+    installed = qlint_graph.installed_version(binary)
     pinned = _pinned_version(root)
     if installed == pinned:
         return None
@@ -443,10 +458,10 @@ def run(root: Path) -> int:
     """Every tracked or not-yet-added .q file under `root` through the pinned
     linter, and every .py file through the embedded-q rule; the exit status.
     Each finding carries its own reason, so the rule reports them itself."""
-    binary = _qlinter()
+    binary, why = _qlinter()
     if binary is None:
         print(
-            "q-traps: qlinter is not installed, and it owns all but one of\n"
+            f"q-traps: no qlinter to run - {why}.\nIt owns all but one of "
             "the rules this hook checks. Skipping would leave the hook\n"
             "reporting success over checks that did not run.\n\n"
             f"    {install_hint(root)}",

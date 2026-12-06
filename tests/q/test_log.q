@@ -233,6 +233,14 @@
     .qunit.assertTrue[all 2000<count each r;"each is past the console's width"];
     .qunit.assertEquals[value each r;samples;"and nothing of it is cut"]};
 
+/ #3262: a one-item list, a one-key dictionary, a one-row table and a long symbol were still cut at 2000.
+.qt.qetl.log.test_a_one_item_shape_past_2000_columns_is_rendered_whole:{[t]
+    samples:(enlist 3000#"a";`$3000#"a";(`a;enlist 3000#"b");([] a:enlist 3000#"b");(enlist `k)!enlist 3000#"c";enlist til 1000);
+    r:.qetl.log.value1 each samples;
+    .qunit.assertTrue[all 2000<count each r;"each is past the console's width"];
+    .qunit.assertEquals[value each r;samples;"and nothing of it is cut"];
+    .qunit.assertEquals[r;.qf.util.full each samples;"and the library renders it the same"]};
+
 .qt.qetl.log.test_rendering_puts_the_console_width_back:{[t]
     c:system"c";
     .qetl.log.render[`a`b!(til 1000;"x")];

@@ -44,11 +44,14 @@
 / @param name the dialect's name, a symbol; also the `format` a topic names
 / @param decl dict of tags (column -> tag), parent_tag, msg_type, required, exec_types, statuses and sides
 / @return the name
-/ @throws error naming a missing or unknown key, a tag that is not a positive long, two columns on one tag, or a required column with no tag
+/ @throws error naming a missing or unknown key, a tag that is not a positive long, two columns on one tag, a required column with no tag, or a name another wire format already has
 / @eg .qetl.fix.dialect.define[`fix;.qetl.fix.dialect.get `fix]
 .qetl.fix.dialect.define:{[name;decl]
-    who:"define: FIX dialect ",string name;
     if[not -11h=type name; '"define: a FIX dialect is named by a symbol"];
+    who:"define: FIX dialect ",string name;
+    / A dialect named json replaced the JSON decoder of every topic that reads it (#3262).
+    if[(name in key .qetl.kafka.decoders) and not name in key .qetl.fix.dialects;
+        'who," would replace the ",string[name]," wire format's decoder - name the dialect something else"];
     if[not 99h=type decl; 'who,"'s declaration must be a dictionary"];
     .qetl.declared.refuse_unknown[who;"a FIX dialect";decl;.qetl.fix.dialect.keys];
     if[count miss:.qetl.fix.dialect.keys except key decl; 'who," is missing ",", " sv string miss];
@@ -92,10 +95,13 @@
 / @return a timestamp
 / @throws bad_value when it is not a UTCTimestamp
 / An hour of 24 or more is refused (#3195): "N"$"25:00:00" is a day and an hour,
-/ which rolled the row into the next day with nothing refused.
+/ which rolled the row into the next day with nothing refused. Every character is
+/ checked (#3262): KDB-X's "N"$ took any separator between the minutes and seconds.
 / @eg .qetl.fix.timestamp[60;"20261001-10:00:00.123"]  ->  2026.10.01D10:00:00.123000000
 .qetl.fix.timestamp:{[tag;raw]
-    ok:(count[raw] in 17 21 24 27) and ("-"=raw 8) and all (8#raw) in "0123456789";
+    n:count raw;
+    ok:(n in 17 21 24 27) and ("-"=raw 8) and (all (8#raw) in .Q.n) and (all ":"=raw 11 14) and all raw[9 10 12 13 15 16] in .Q.n;
+    ok:ok and $[n>17; ("."=raw 17) and all (18_raw) in .Q.n; 1b];
     d:$[ok; "D"$8#raw; 0Nd];
     t:$[ok; "N"$9_raw; 0Nn];
     if[(null d) or (null t) or not t within 0D,0D23:59:59.999999999;
@@ -179,12 +185,45 @@
     last r}
 
 
-/ Private: a number as FIX writes it - no exponent, no trailing zeros.
+/ Private: the digits n with the decimal point k places from the right, trailing zeros dropped.
 / @private
-.qetl.fix.number:{[x]
-    r:.Q.f[10;x];
+.qetl.fix.place:{[n;k]
+    s:string n;
+    if[k<=0; :s,(neg k)#"0"];
+    s:((0|1+k-count s)#"0"),s;
+    r:(neg[k]_s),".",(neg k)#s;
     r:(1+last where not r="0")#r;
     $["."=last r; -1_r; r]}
+
+/ Private: a float's text (q's, which may carry an exponent) as positional digits.
+/ @private
+.qetl.fix.positional:{[s]
+    m:s; ex:0;
+    if["e" in s; i:s?"e"; ex:"J"$(i+1)_s except "+"; m:i#s];
+    dm:$["." in m; (count m)-1+m?"."; 0];
+    .qetl.fix.place["J"$m except ".";dm-ex]}
+
+/ Private: a number as FIX writes it - no exponent, no trailing zeros, and exact.
+/ .
+/ The fewest significant digits (15 to 17) whose text reads back as the very same
+/ float (#3262): ten decimals wrote 4e-11 as 0 and cut a small price's digits,
+/ and .Q.f fell back to an exponent past 9e5, which FIX cannot carry. The digits
+/ are q's own at each \P (restored after), which every interpreter agrees on; a
+/ number whose text would pass 64 characters (beyond about 1e-46 or 1e64) is
+/ refused: KDB-X's "F"$ cannot read back a text of about 100.
+/ @private
+.qetl.fix.number:{[x]
+    if[0w=abs x; '"fix: ",(string x)," is not a finite number"];
+    if[0f=x; :"0"];
+    a:abs x;
+    old:system "P";
+    s:@[{[a] {[a;p] system "P ",string p; string a}[a] each 15 16 17};a;{[old;e] system "P ",string old; 'e}[old]];
+    system "P ",string old;
+    t:.qetl.fix.positional each s;
+    t:t where 64>=count each t;
+    t:t where 0f=a-"F"$t;
+    if[0=count t; '"fix: ",(string x)," cannot be written as a FIX Float"];
+    $[x<0; "-"; ""],first t}
 
 / Private: whether a cell is null, or an empty string.
 / @private
@@ -212,7 +251,7 @@
 / @param sep the separator, SOH or a pipe
 / @param row dict of column -> value, any of the dialect's columns
 / @return the message
-/ @throws error naming a column the dialect maps no tag for
+/ @throws error naming a column the dialect maps no tag for, a value holding the separator or SOH, or a float that is not finite
 / @eg .qetl.fix.encode[`fix;"|";`sym`side!(`BTC;1j)]  ->  "8=FIX.4.4|9=17|35=8|55=BTC|54=1|10=055|"
 .qetl.fix.encode:{[name;sep;row]
     spec:.qetl.fix.dialect.get name;
@@ -221,6 +260,9 @@
     known:where not .qetl.fix.empty each value row;
     cs:(key row) known;
     vals:.qetl.fix.render[spec]'[cs;value[row] known];
+    / a value holding the separator (or SOH) would end its field early: undecodable (#3262)
+    if[count bad:where {[sep;v] any v in sep,.qetl.fix.soh}[sep] each vals;
+        '"fix: ",(", " sv string cs bad)," holds the separator or SOH - the message could not be read back"];
     (.qetl.fix.build[sep;"FIX.4.4";35j,tags cs;(enlist spec`msg_type),vals])}
 
 / The default dialect: FIX 4.4 ExecutionReports, with the parent order's id in tag 583 (ClOrdLinkID).

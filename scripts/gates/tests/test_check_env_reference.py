@@ -333,3 +333,31 @@ def test_a_row_split_by_an_unquoted_comma_is_refused_by_line(tmp_path):
         cer.declared_rows(tmp_path, table)
     (tmp_path / table).write_text('variable,read_by,required,unset\n`B`,x,no,"kept, whole"\n')
     assert cer.declared_rows(tmp_path, table)[0]["unset"] == "kept, whole"
+
+
+def test_an_aliased_read_and_a_click_envvar_are_reads_and_an_assignment_is_not(tmp_path):
+    """A read through an alias of os.environ, and click's envvar option, read the
+    environment with no `os.` the patterns knew; a subscript assigned builds a
+    child's environment and reads nothing (GATES-13)."""
+    tool = tmp_path / "scripts" / "tool.py"
+    tool.parent.mkdir(parents=True)
+    e, q = "env", '"'  # spelt apart: this file is under scripts/, which the gate scans
+    tool.write_text(
+        f"{e} = os.environ if environ is None else environ\n"
+        f"a = {e}.get({q}UQF_SYNTH_GET{q})\n"
+        f"b = environ[{q}UQF_SYNTH_SUB{q}]\n"
+        f"{e}[{q}UQF_SYNTH_SET{q}] = a\n"
+        f"c = {e}[{q}UQF_SYNTH_CMP{q}] == a\n"
+        f"opt = click.option('--x', {e}var={q}UQF_SYNTH_CLICK{q})\n"
+    )
+    assert set(cer.read_names(tmp_path)) == {
+        "UQF_SYNTH_GET",
+        "UQF_SYNTH_SUB",
+        "UQF_SYNTH_CMP",
+        "UQF_SYNTH_CLICK",
+    }
+
+
+def test_tz_is_a_prerequisite_q_reads_without_naming_it():
+    assert "TZ" in cer.PREREQUISITES
+    assert "`TZ`" in (REPO / cer.DOC).read_text()

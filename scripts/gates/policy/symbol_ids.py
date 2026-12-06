@@ -117,9 +117,11 @@ WORDS = frozenset(
 
 #: A plant table declaration, keyed (`([k:...] v:...)`) or not (`([] v:...)`).
 _TABLE = re.compile(r"^\.qetl\.plant\.(?P<table>\w+)\s*:\s*\(\s*\[")
-#: An empty symbol column, by either spelling q has for one: `symbol$() or `$()
-#: - the shorter one, and a keyed table's key columns, were not read (#3187).
-_SYMBOL = re.compile(r"`(?:symbol)?\$\(\)")
+#: An empty symbol column, by every spelling q has for one: `symbol$() or `$()
+#: - the shorter one, and a keyed table's key columns, were not read (#3187) -
+#: and "s"$() or 0#` (an empty take of the null symbol), which were not either
+#: (GATES-9).
+_SYMBOL = re.compile(r"`(?:symbol)?\$\(\)|\"s\"\$\(\)|\b0#`(?![\w.`])")
 
 
 def is_id_name(name: str) -> bool:
@@ -186,14 +188,18 @@ def _split(body: str) -> list[str]:
 def columns(text: str) -> list[tuple[str, int, str, str]]:
     """(table, line, column, declaration) for every column of every plant table in `text`.
 
-    A declaration is one line, as plant_tables.q writes them; comments are not
-    read (q_source's model). A keyed table's key columns count as columns.
+    A declaration may run over continuation lines: it is read from its first
+    line to the parenthesis that closes it, and reported at its first line
+    (GATES-10: only the first line was read). Comments are not read (q_source's
+    model). A keyed table's key columns count as columns.
     """
     found: list[tuple[str, int, str, str]] = []
-    for number, line in enumerate(q_source.code_lines(text), 1):
-        m = _TABLE.match(line)
+    lines = q_source.code_lines(text)
+    for number, first in enumerate(lines, 1):
+        m = _TABLE.match(first)
         if not m:
             continue
+        line = _declaration(lines, number - 1)
         open_at = line.index("(", m.start())
         inner = _body(line, open_at).lstrip()
         # `[keys]` then the value columns
@@ -203,6 +209,30 @@ def columns(text: str) -> list[tuple[str, int, str, str]]:
             if sep and re.fullmatch(r"\w+", name.strip()):
                 found.append((m.group("table"), number, name.strip(), decl.strip()))
     return found
+
+
+def _declaration(lines: list[str], index: int) -> str:
+    """The declaration that starts at `lines[index]`, joined over the lines
+    after it until its first parenthesis closes; to the end of `lines` if never."""
+    joined = lines[index]
+    j = index + 1
+    while _close(joined, joined.index("(")) == len(joined) and j < len(lines):
+        joined += " " + lines[j]
+        j += 1
+    return joined
+
+
+def unclosed(text: str) -> list[tuple[str, int]]:
+    """(table, line) of every plant table declaration whose parenthesis never closes."""
+    lines = q_source.code_lines(text)
+    out = []
+    for number, line in enumerate(lines, 1):
+        m = _TABLE.match(line)
+        if m:
+            joined = _declaration(lines, number - 1)
+            if _close(joined, joined.index("(")) == len(joined):
+                out.append((m.group("table"), number))
+    return out
 
 
 def symbol_ids(text: str) -> list[tuple[str, int, str]]:
@@ -220,6 +250,11 @@ def problems(root: Path) -> list[str]:
     text = path.read_text()
     out: list[str] = []
     seen: set[tuple[str, str]] = set()
+    for table, line in unclosed(text):
+        out.append(
+            f"{DECLARATIONS}:{line}: the declaration of {table} never closes its parenthesis "
+            "- its columns cannot be read"
+        )
     for table, line, name in symbol_ids(text):
         key = (table, name)
         seen.add(key)
