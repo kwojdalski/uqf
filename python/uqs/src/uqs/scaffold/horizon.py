@@ -18,17 +18,18 @@ declare: which an event needs is the job's to say, not the scaffold's to guess.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 
+from uqs.generated.q_facts import HORIZON_INSTALLED
 from uqs.paths import STREAM_DIR, TABLES_FILE, TEST_DIR, UqsError
 from uqs.scaffold.catalog import catalog_actions
 from uqs.scaffold.columns import (
     TIME_COLUMN,
     Columns,
+    Shape,
     as_columns,
     is_known,
     plant_declarations,
-    sample_value,
 )
 from uqs.scaffold.docs import ANALYTICS, doc_stub_actions
 from uqs.scaffold.jobs import (
@@ -39,7 +40,8 @@ from uqs.scaffold.jobs import (
     test_namespace,
 )
 from uqs.scaffold.plan import FileAction, ScaffoldPlan, WriteMode
-from uqs.scaffold.profile import membership, profile_names
+from uqs.scaffold.profile import membership, producers_note, profile_names
+from uqs.scaffold.samples import Nested, sample_row
 from uqs.scaffold.templates import test_stub
 from uqs.scaffold.timespan import q_timespan
 
@@ -55,10 +57,6 @@ def _empty(cols: list[tuple[str, str]]) -> str:
     return "([] " + "; ".join(f"{c}:{lit}" for c, lit in cols) + ")"
 
 
-def _row(cols: list[tuple[str, str]]) -> str:
-    return "([] " + "; ".join(f"{c}:enlist {sample_value(lit)}" for c, lit in cols) + ")"
-
-
 def horizon_job(
     name: str,
     subscribe_to: list[str],
@@ -67,6 +65,7 @@ def horizon_job(
     horizon: str | None,
     *,
     known_tables: set[str],
+    source_nested: Mapping[str, Nested] | None = None,
     publishes: str | None = None,
     procname: str | None = None,
     start_with_all: bool = False,
@@ -77,7 +76,8 @@ def horizon_job(
     """Plan a horizon job publishing `name`: `subscribe_to` is the events
     table then the reference table; `shape` the new output table, `time`
     included as `parse_columns` reads it, or the `Shape` `--schema-from`
-    copies; `source_columns` each plant table's columns, read from the tree."""
+    copies; `source_columns` each plant table's columns, read from the tree,
+    and `source_nested` what their list columns hold (MODSCAF-1)."""
     _check_name(name, "horizon job name")
     columns = as_columns(shape) if shape else None
     proc = procname or f"{name}1"
@@ -101,9 +101,12 @@ def horizon_job(
     horizon = q_timespan(horizon, "--horizon")
     if name in known_tables:
         raise UqsError(f"{name!r} is already a plant table - a horizon job owns its output")
-    if name in _GENERATED:
+    # The output NAME is .qpipe.job.NAME.NAME: the file's own bindings, and
+    # those define installs there - q's list, not a copy of it (MODSCAF-12).
+    taken = {**_GENERATED, **{n: f"`{n}`, which define installs" for n in HORIZON_INSTALLED}}
+    if name in taken:
         raise UqsError(
-            f"horizon job name {name!r} collides with {_GENERATED[name]}, which the "
+            f"horizon job name {name!r} collides with {taken[name]}, which the "
             f"job also defines in .qpipe.job.{name} - one would overwrite the other; "
             "pick another name"
         )
@@ -135,6 +138,9 @@ def horizon_job(
         )
     ev = [(c, lit.replace("`g#", "")) for c, lit in source_columns[events]]
     ref = [(c, lit.replace("`g#", "")) for c, lit in source_columns[reference]]
+    given = source_nested or {}
+    made = dict(shape.nested) if isinstance(shape, Shape) else {}
+    rows = f"{sample_row(ev, given.get(events))};{sample_row(ref, given.get(reference))}"
     swa_key, swa_value = start_with_all_field(start_with_all)
     body = f"""/ {name}.q - horizon job. SCAFFOLDED: <one line: what is evaluated, and when>
 / (.qpipe.job.{name}).
@@ -175,8 +181,8 @@ score:{{[events;reference]
     .qpipe.job.{name}.{name};
     .qpipe.job.{name}.score;
     enlist `inputs`expected!(
-        `{events}`{reference}!({_row(ev)};{_row(ref)});
-        {_row(output)}))];
+        `{events}`{reference}!({rows});
+        {sample_row(output, made)}))];
 
 / SCAFFOLDED. Optional keys, each off until declared (src/etl/core/horizon.q):
 / event_time (e.g. `source_time), ready_on `reference with legs and lookback,
@@ -223,5 +229,5 @@ score:{{[events;reference]
     )
     actions += member_actions
     notes += member_notes
-    notes.append(f"start it with its producers: {events} {reference}")
+    notes.append(producers_note([events, reference]))
     return ScaffoldPlan(name=name, actions=actions, notes=notes)

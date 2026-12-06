@@ -80,6 +80,20 @@ _SKIP_PREFIXES = (
 _SUFFIXES = {".q", ".py", ".md", ".qmd", ".d2", ".yml", ".yaml", ".toml", ".sh", ".csv", ".txt"}
 
 
+#: Prose: a common word - `fx`, `rates`, `alerts` - is a job's name and a
+#: thousand sentences' word, so --strict could never pass for such a job
+#: (MODSCAF-11). In prose a name counts only as code: in a `code span`, a
+#: fenced block, as a file (NAME.q) or as a qualified q name (.qpipe.job.NAME).
+_PROSE = {".md", ".qmd", ".txt"}
+_SPAN = re.compile(r"`[^`]*`")
+_FENCE = ("```", "~~~")
+
+
+def _code_of(line: str, fenced: bool) -> str:
+    """What of a prose `line` is code: all of it inside a fence, else its spans."""
+    return line if fenced else " ".join(_SPAN.findall(line))
+
+
 @dataclass(frozen=True)
 class Reference:
     """One line that still names something the removal takes away."""
@@ -145,6 +159,9 @@ def stale_references(
     if not alternatives:
         return []
     pattern = re.compile("|".join(alternatives))
+    # A file named for one: src/etl/streaming/NAME.q, test_NAME.q, NAME_feed.py.
+    # and a qualified q name, `.qpipe.job.NAME`, written outside a code span.
+    files = re.compile(r"[\w/.-]*\.(?:q|py|d2)(?![\w])|\.qpipe\.[\w.]+")
     gone = set(deletes)
     refs = []
     for rel in _searched(repo_root):
@@ -154,12 +171,19 @@ def stale_references(
         if text is None:
             text = (repo_root / rel).read_text(errors="replace")
         begin, end = _GENERATED_BLOCKS.get(rel, (None, None))
-        generated = False
+        generated = fenced = False
+        prose = rel.suffix in _PROSE
         for lineno, line in enumerate(text.splitlines(), 1):
             if begin and line.startswith(begin):
                 generated = True
             elif end and line.startswith(end):
                 generated = False
-            if not generated and pattern.search(line):
+            if prose and line.lstrip().startswith(_FENCE):
+                fenced = not fenced
+                continue
+            searched = (
+                (_code_of(line, fenced) + " " + " ".join(files.findall(line))) if prose else line
+            )
+            if not generated and pattern.search(searched):
                 refs.append(Reference(rel, lineno, line))
     return refs
