@@ -54,7 +54,7 @@ _DEST = re.compile(r"/[A-Za-z0-9._/-]*[A-Za-z0-9._-]")
 _HOST = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._@-]*")
 #: A POSIX-portable account name, as useradd accepts by default.
 _USER = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
-_PROFILE = re.compile(r"[a-z][a-z0-9_]*")
+_PROFILE = re.compile(r"[a-z][a-z0-9_]*(,[a-z][a-z0-9_]*)*")  # one, or a comma list
 _JOB = re.compile(r"[a-z][a-z0-9_]*")
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 #: What deploy.env sets itself, so --launcher-env may not: TorQ's own core

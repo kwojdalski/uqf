@@ -319,3 +319,35 @@
     other:enlist "2026-09-16T00:00:00";
     .qunit.assertEquals[(.qetl.source.fills.parse_times other) 0;enlist 2026.09.16D00:00:00;"another file replaces the entry"];
     `.qetl.source.fills.parsed set ()}
+
+/ ------------------------------------------------------------ #3260
+
+/ COREB-7: a field wrapped in quotes, as spreadsheets write it, is read without them - kept, a quoted
+/ "AAPL" was a different symbol from AAPL.
+.qt.qetl.source.fills.test_a_quoted_field_is_read_without_its_quotes:{[t]
+    r:.qt.qetl.source.fills.with_source[`t_fills;enlist "2026-02-25T14:30:00.020000Z,\"XNAS\",\"a1\",\"aapl\",B,100,271.60,0.35,USD";
+        {.qt.qetl.source.fills.window[`t_fills;x]}];
+    .qunit.assertEquals[(r`venue;r`fill_id;r`sym);(enlist `XNAS;enlist "a1";enlist `AAPL);"venue, fill id and symbol as written inside the quotes"]};
+
+.qt.qetl.source.fills.test_a_doubled_quote_inside_a_quoted_field_reads_as_one:{[t]
+    p:.qt.qetl.source.fills.file["q.csv";("a,b";"\"say \"\"hi\"\"\",x")];
+    .qunit.assertEquals[.qetl.source.csv_rows[p]`a;enlist "say \"hi\"";"the wrapping pair goes, a doubled quote inside reads as one"]};
+
+/ COREB-15: a fills refusal names the file's line too when a blank line moves it from its data row
+/ (#2403), as csv_rows names a line (#2404).
+.qt.qetl.source.fills.test_a_bad_row_after_a_blank_line_names_its_file_line:{[t]
+    r:.qt.qetl.source.fills.with_source[`t_fills;(.qt.qetl.source.fills.good_row;"";"";"2026-02-25T14:31:00Z,XNAS,a2,AAPL,B,abc,271.70,0.1,USD");
+        {.qt.qetl.source.fills.window[`t_fills;x]}];
+    .qunit.assertEquals[r;(`threw;"fills: t_fills data row 2 (line 5 of the file) has a size that is not a number (size; 1 row(s) in the window)");
+        "data row 2 is line 5: two blank lines lie above it"]};
+
+/ COREB-8: with the queries switch on, a csv window's line names the file and its rows - rendered as the
+/ call's arguments it was the whole file, for every window.
+.qt.qetl.source.fills.test_a_csv_query_line_names_the_file_not_its_rows:{[t]
+    p:.qt.qetl.source.fills.file["big.csv";enlist["a,b"],{"x",string[x],",y"} each til 200];
+    .qetl.log.queries 1b;
+    r:@[{(1b;.qt.support.captured_log[0b;x])};{[p;u] .qetl.source.csv[p;{[rows;a;b] count rows};2026.01.01D;2026.01.02D]}[p];{[e] (0b;e)}];
+    .qetl.log.queries 0b;
+    f:(first last r)[3];
+    .qunit.assertEquals[(f`qsql_form;f`qsql;f`rows);(`csv;"big.csv (200 rows) through {[rows;a;b] count rows}";1);
+        "the file's name and row count, then the function"]};

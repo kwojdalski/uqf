@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import shlex
 
+from uqs.deploy.lock import HEARTBEAT
 from uqs.interpreter import REMOVED_ENV
 
 #: What a push needs free on the filesystems holding --dest and the data
@@ -126,6 +127,17 @@ if [ -n "$odbc_home" ]; then
   test -f "$odbc_home/current/env.sh" ||
     fail "no ODBC setup at $odbc_home - run \`uqs setup odbc install\` there first"
 fi
+# A release ships no TorQ (#3252): torq_mode existing runs the one --torq-home
+# and --torq-app-home name, else the server account's TORQHOME/TORQAPPHOME.
+if [ -z "$torq_bundled" ]; then
+  torq_home=${torq_home:-${TORQHOME:-}}
+  torq_app_home=${torq_app_home:-${TORQAPPHOME:-}}
+  [ -n "$torq_home" ] || fail "torq_mode existing names no TorQ: pass --torq-home, set" \
+    "TORQHOME in $(id -un)'s environment, or use torq_mode bundled - a release ships none"
+  [ -n "$torq_app_home" ] || fail "torq_mode existing names no starter pack: pass" \
+    "--torq-app-home, set TORQAPPHOME in $(id -un)'s environment, or use torq_mode bundled"
+  echo "torqhome=$torq_home"
+fi
 if [ -n "$torq_launcher" ]; then
   test -f "$torq_launcher" || fail "no TorQ launcher $torq_launcher"
   test -x "$torq_launcher" || fail "the TorQ launcher $torq_launcher is not executable"
@@ -158,9 +170,15 @@ disk data "$data"
 if [ -L "$current" ]; then echo "current=$(basename "$(readlink "$current")")"; fi
 if [ -n "$release_dir" ] && [ -e "$release_dir" ]; then echo "release_exists=yes"; fi
 if [ -d "$lock" ]; then
-  hb=$(cat "$lock/heartbeat" 2>/dev/null || stat -c %Y "$lock" 2>/dev/null || true)
-  case "$hb" in ''|*[!0-9]*) age=unknown;; *) age=$(( $(date +%s) - hb ));; esac
-  echo "locked=$(head -n 1 "$lock/owner" 2>/dev/null || echo unknown), last beat ${age}s ago"
+  """
+    # the lock's own heartbeat reader (#3252): a truncated heartbeat is its file's time
+    + HEARTBEAT.format(lock='"$lock"')
+    + r"""
+  case "$hb" in
+    ''|*[!0-9]*) beat="at an unknown time";;
+    *) beat="$(( $(date +%s) - hb ))s ago";;
+  esac
+  echo "locked=$(head -n 1 "$lock/owner" 2>/dev/null || echo unknown), last beat $beat"
 fi
 """
 )

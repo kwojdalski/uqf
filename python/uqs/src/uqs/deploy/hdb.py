@@ -31,6 +31,7 @@ from __future__ import annotations
 import json
 
 from uqs.deploy.config import DeployError
+from uqs.deploy.lock import lost
 from uqs.deploy.remote import diagnostic, q, script
 from uqs.deploy.stages import Deployment
 from uqs.runtimes import RUNTIMES
@@ -98,18 +99,28 @@ def planned(dep: Deployment, manifest: dict) -> str:
 
 def _check(dep: Deployment, release: str, fix: bool) -> dict:
     argv = "--apply --additive --yes --json" if fix else "--json"
+    # the fill writes the shared HDB: fenced by deploy.lock, as every other
+    # write a push makes beside the running stack is (#2978)
+    guard = dep.locker.guard() if fix else []
     r = dep.remote.run(
-        script(*dep.in_release(release, f".venv/bin/uqs data check {argv}")),
+        script(*guard, *dep.in_release(release, f".venv/bin/uqs data check {argv}")),
         dep.cfg.command_timeout,
         "hdb",
     )
+    if guard and (holder := lost(r)) is not None:
+        raise dep.locker.lost(holder)
     out = r.stdout or ""
     try:
-        return json.loads(out[out.index("{") :])
+        found = json.loads(out[out.index("{") :])
     except ValueError:
         raise DeployError(
             "hdb", f"the release's data check printed no result: {diagnostic(r)}"
         ) from None
+    # a refusal ({"ok": false, "error"}) is no verdict on the HDB, never "no HDB"
+    if not isinstance(found, dict) or "error" in found or "present" not in found:
+        said = (found.get("error") if isinstance(found, dict) else None) or diagnostic(r)
+        raise DeployError("hdb", f"the release's data check refused (exit {r.returncode}): {said}")
+    return found
 
 
 def _refuse_migrations(found: dict) -> None:

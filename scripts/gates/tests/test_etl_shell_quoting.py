@@ -25,7 +25,7 @@ _CONCAT = re.compile(r'system\s*"[^"]*"\s*,')
 _SAFE = re.compile(r'shell_word|\.qetl\.io\.sh\[|system\s*"[A-Za-z] ')
 
 # Modules that run on an HDB path: no exceptions.
-STRICT = {"core/io_hdb.q", "core/compression.q"}
+STRICT = {"core/io_hdb.q", "core/io_hdb_staging.q", "core/compression.q"}
 
 # Existing offenders outside the HDB writer (paths from status/lock/state dirs),
 # by the number of unquoted calls. Only ever lower these.
