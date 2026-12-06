@@ -139,3 +139,8 @@
     f:hsym `$d,"/bad.json";
     f 0: enlist "{not json";
     .qunit.assertThrows[.qetl.io.remote.contract.read;f;"*is not JSON*";"not JSON"]};
+
+/ #3260 ERRMSG-12: a type of two characters names the column and what it was given, not the rule alone.
+.qt.qetl.io.remote.contract.test_a_multi_character_type_names_its_column:{[t]
+    .qunit.assertThrows[.qetl.io.remote.contract.columns;(("time";"p");("px";"ff"));
+        "contract: column px's type \"ff\" is not one character - a type is one of meta's characters";"the column and its type"]};

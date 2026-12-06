@@ -190,18 +190,17 @@ def record(command: str, release: str, limit: int) -> str:
 
 def describe(info: dict[str, str]) -> str:
     """A held lock, as one line for a person."""
-    who = f"{info.get('user', '?')}@{info.get('host', '?')}"
-    age = info.get("age", "unknown")
+    age = info.get("age", "")
     return (
-        f"{info.get('command', 'a deployment')} of {info.get('release', '?')} by {who} "
-        f"(pid {info.get('pid', '?')}), last beat {age}s ago"
+        f"{info.get('command', 'a deployment')} of {info.get('release', '?')} by "
+        f"{info.get('user', '?')}@{info.get('host', '?')} (pid {info.get('pid', '?')}), last beat "
+        + (f"{age}s ago" if age.isdigit() else "at an unknown time")
     )
 
 
 def limit_of(info: dict[str, str], default_limit: int) -> int:
     """The holder's recorded stale_after, else `default_limit`."""
-    recorded = info.get("stale_after", "")
-    return int(recorded) if recorded.isdigit() else default_limit
+    return int(r) if (r := info.get("stale_after", "")).isdigit() else default_limit
 
 
 def lost(r: subprocess.CompletedProcess) -> str | None:
@@ -257,9 +256,9 @@ class Lock:
         out = _checked(r, "lock", "reading the deploy lock")
         return dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
 
-    def take(self, command: str, release: str = "") -> None:
+    def take(self, command: str, release: str = "") -> bool:
         if self._mkdir(owner_record(self.cfg, command, release)):
-            return
+            return False  # True only when a stale holder's lock was broken first
         info = self.info()
         if not self.cfg.break_lock:
             raise DeployError(
@@ -290,8 +289,9 @@ class Lock:
         out = _checked(r, "lock", "breaking the deploy lock")
         if kept := next((ln for ln in out.splitlines() if ln.startswith("kept=")), None):
             raise DeployError("lock", f"{self.path} was not broken: {kept.removeprefix('kept=')}")
-        if not self._mkdir(owner_record(self.cfg, command, release)):
-            raise DeployError("lock", f"another deployment took {self.path} as it was broken")
+        if self._mkdir(owner_record(self.cfg, command, release)):
+            return True
+        raise DeployError("lock", f"another deployment took {self.path} as it was broken")
 
     def _mkdir(self, owner: str) -> bool:
         r = self.remote.run(

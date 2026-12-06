@@ -201,6 +201,6 @@
     p:.qetl.snapshot.path[];
     (hsym `$p) 1: 0x00010203;
     `.qetl.snapshot.verified set `symbol$();
-    .qunit.assertThrows[.qetl.snapshot.record[`markout;@[c;`b;:;4];];"third";"etl_config_snapshots: unreadable, and its .bak is not used*";"a writer does not build on the previous generation"];
-    .qunit.assertThrows[.qetl.snapshot.reload;::;"etl_config_snapshots: unreadable, and its .bak is not used*";"nor does a reader"];
+    .qunit.assertThrows[.qetl.snapshot.record[`markout;@[c;`b;:;4];];"third";"etl_config_snapshots: unreadable - restore it; its .bak is not used*";"a writer does not build on the previous generation"];
+    .qunit.assertThrows[.qetl.snapshot.reload;::;"etl_config_snapshots: unreadable - restore it; its .bak is not used*";"nor does a reader"];
     .qunit.assertEquals[exec snapshot_id from get hsym `$p,".bak";(`$()),.qetl.snapshot.id_of[`markout;c];"the .bak is left as it was, for the operator"]};

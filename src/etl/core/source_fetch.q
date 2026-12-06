@@ -46,8 +46,17 @@
 / @throws as complete_through_of
 / @eg .qetl.source.clip_to_complete[`w;`demo_deals;0Ni;0b;2026.09.11D00:00]  ->  2026.09.11D00:00:00.000000000
 .qetl.source.clip_to_complete:{[worker;source;h;live;range_to]
-    bound:.z.p&.qetl.source.complete_through_of[source;h;live];
+    now:.z.p;
+    ct:.qetl.source.complete_through_of[source;h;live];
+    bound:now&ct;
     if[bound>=range_to; :range_to];
+    / The clock's cap is not the source's: a range asked past now is no stalled
+    / feed, and was reported at WARN as the source's complete_through on every
+    / run (#3260 COREB-13). It is said as what it is, at INFO.
+    if[ct>=now;
+        .qetl.log.ch.info[`source;"range clipped to now - nothing after now is complete; the rest stays uncovered for the next run";
+            `worker`source`now`requested_to!(worker;source;bound;range_to)];
+        :bound];
     .qetl.log.ch.warn[`source;"range clipped to the source's complete_through - the rest stays uncovered for the next run";
         `worker`source`complete_through`requested_to!(worker;source;bound;range_to)];
     bound}
@@ -275,6 +284,9 @@
     f:decl`time_column;
     local_ts:tbl f;
     if[0=count local_ts; :tbl];
+    / a null time has no instant: refused as that, not blamed on the zone table (#3260 COREB-14)
+    if[n:sum null local_ts;
+        '"narrow_to_utc: ",$[`source in key decl; string decl`source; "the source"],"'s ",string[f]," is null on ",string[n]," row(s) - a row with no time has no window to fall in"];
     cs:.qetl.source.local_candidates[tz;local_ts];
     nvalid:count each cs;
     if[any 0=nvalid;

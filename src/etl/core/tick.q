@@ -223,9 +223,21 @@
     / different shapes. Everything works until the day something restarts.
     batch:$[98h=type stamped; stamped; .qetl.tick.learn[t;stamped]];
     .qetl.tick.require_schema[t;batch];
+    / A batch stamped on a later local day than the open log's goes into that
+    / day's log, rolled first: the timer that rolls it may not have run since
+    / midnight, and a restart would replay those rows as yesterday's (#3259).
+    if[(not null .qetl.tick.log_handle) and (not (::)~.qetl.tick.on_new_day) and .z.D>.qetl.tick.log_date;
+        .qetl.tick.on_new_day .z.D];
     .qetl.tick.record[(`upd;t;batch)];
     .qetl.tick.fan_out[t;batch];
     count batch}
+
+/ What publish calls, with the new local date, when a batch arrives on a later
+/ day than the open log's: (::) - nothing - unless the process owns its day.
+/ The standalone runner sets it to its end of day, which rolls the log and then
+/ tells its jobs, so the rows go into the new day's log; a plant whose log a
+/ test opens on a fixed past date keeps (::), and so keeps that log.
+.qetl.tick.on_new_day:(::)
 
 / Private: build a table from a declared schema's column names and a list
 / of column vectors, so a plant that was told its schema can hand
@@ -283,7 +295,8 @@
 / @eg .qetl.tick.reset[] -> `
 .qetl.tick.open_log:{[dir;name;dt]
     d:$[10h=abs type dir; dir; string dir];
-    system "mkdir -p ",d;
+    / one shell word: unquoted, a directory with a space made one directory per word (#1168)
+    .qetl.job.bounded.state.ensure_dir d;
     path:.qetl.tick.log_file[d;name;dt];
     / -11!(-2;path) counts the messages without replaying them. Bare
     / -11!path REPLAYS them, calling whatever `upd` is installed, and
@@ -392,6 +405,14 @@
     if[not 1b~r; '"replay: ",$[10h=type r; r; .Q.s1 r]];
     n}
 
+/ The tables a request for `want` names: every one the plant knows for ` or
+/ enlist `, as subscribe reads both. Read as one table named `, enlist `
+/ subscribed to every table and replayed none of them (#3259).
+/ @param want the table names, or ` (or enlist `) for every table the plant knows
+/ @return the table names, a list
+/ @eg .qetl.tick.reset[]; .qetl.tick.wanted `a`b  ->  `a`b
+.qetl.tick.wanted:{[want] $[(want~`) or want~enlist `; key .qetl.tick.schemas; (),want]}
+
 / The plant's half of a REMOTE replay (#1071): replay its log for `want`,
 / then subscribe `sink`, in one call, and hand back what was replayed.
 / .
@@ -414,7 +435,7 @@
 /   unknown table
 / @eg .qetl.tick.reset[]; .qetl.tick.schema[`eg_t;([] time:`timestamp$(); a:`long$())]; .qetl.tick.replay_then_subscribe[`eg_t;{[m] m}]  ->  ()
 .qetl.tick.replay_then_subscribe:{[want;sink]
-    w:$[want~`; key .qetl.tick.schemas; (),want];
+    w:.qetl.tick.wanted want;
     `.qetl.tick.handoff set ();
     if[not null .qetl.tick.log_path;
         .qetl.tick.replay[.qetl.tick.log_path;{[w;t;r] if[t in w; .qetl.tick.handoff,:enlist (t;r)];}[w]]];
@@ -455,7 +476,7 @@
 / @return the (table;rows) pairs, in log order
 / @eg .qetl.tick.reset[]; .qetl.tick.earlier_days[`;2026.10.08;2026.10.09]  ->  ()
 .qetl.tick.earlier_days:{[want;first_day;last_day]
-    w:$[want~`; key .qetl.tick.schemas; (),want];
+    w:.qetl.tick.wanted want;
     `.qetl.tick.handoff set ();
     {[w;dt] p:.qetl.tick.day_log[dt];
         if[.qetl.tick.has_log[dt];

@@ -408,7 +408,8 @@ def test_a_release_from_before_process_list_is_refused_with_the_redeploy():
 
     def runner(argv, **_kw):
         seen.append(argv)
-        return subprocess.CompletedProcess(argv, tunnel.USAGE_ERROR, "", "")
+        said = "Usage: uqs [OPTIONS] COMMAND [ARGS]...\nError: No such command 'process'.\n"
+        return subprocess.CompletedProcess(argv, tunnel.USAGE_ERROR, "", said)
 
     r = control.Remote("dev", "h", "/srv")
     with pytest.raises(UqsError, match=r"target dev: .*before #1882 .*`uqs deploy` a current"):

@@ -99,7 +99,7 @@ def test_the_runtime_is_lib_byte_for_byte(tmp_path):
     t = built.manifest["trees"]
     assert t["torq"]["version"] == "5.2.12" and t["torq-finance-starter-pack"]["version"]
     assert t["torq"]["tree"] == _git(ROOT, "rev-parse", "HEAD:lib/torq")
-    assert t["torq"]["commit"] == _git(ROOT, "log", "-1", "--format=%H", "--", "lib/torq")
+    assert "commit" not in t["torq"], "content-addressed: no history in the manifest"
 
 
 def test_the_same_trees_make_the_same_bytes(tmp_path):
@@ -112,6 +112,19 @@ def test_the_same_trees_make_the_same_bytes(tmp_path):
     assert a.path.name.startswith("torq-runtime-5.2.12-")
     assert Path(f"{a.path}.sha256").read_text().split()[0] == a.sha256
     assert a.pinned and a.version == "5.2.12"
+
+
+def test_a_reworded_history_makes_the_same_bytes(tmp_path):
+    """#3252: the last commit to touch each tree was in the archived manifest,
+    so the same trees under a rebased or reworded history made another runtime."""
+    repo = vendored(tmp_path / "repo")
+    a = torq_runtime.build_runtime(repo, tmp_path / "a")
+    who = {"GIT_AUTHOR_NAME": "u", "GIT_AUTHOR_EMAIL": "u@u", "GIT_COMMITTER_NAME": "u",
+           "GIT_COMMITTER_EMAIL": "u@u"}  # fmt: skip
+    _git(repo, "update-ref", "HEAD",
+         _git(repo, "commit-tree", _git(repo, "write-tree"), "-m", "reworded", **who))  # fmt: skip
+    b = torq_runtime.build_runtime(repo, tmp_path / "b")
+    assert a.sha256 == b.sha256
 
 
 def test_a_changed_lib_is_refused_and_left_alone(tmp_path):
