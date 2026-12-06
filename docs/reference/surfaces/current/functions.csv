@@ -282,6 +282,8 @@ qetl.io,restore_locks,function,1,
 qetl.io,retire,function,3,root d t
 qetl.io,scoped_check_date,function,5,bounds partition_column target batch range_to
 qetl.io,scoped_day_of,function,1,times
+qetl.io,scoped_native,function,1,root
+qetl.io,scoped_require_partitions,function,5,root native target destination days
 qetl.io,scoped_roots,value,,
 qetl.io,strategies,value,,
 qetl.io,sym_locked,function,3,root f args

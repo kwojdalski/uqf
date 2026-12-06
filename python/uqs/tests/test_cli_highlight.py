@@ -57,6 +57,7 @@ PLAN = {
         {"process": "hdb1", "host": "testhost", "port": 6003},
         {"process": "hdb2", "host": "testhost", "port": 6004},
     ],
+    "gateway_targets": [{"process": "gw1", "host": "testhost", "port": 6007}],
     "readers_not_serving": [{"process": "hdb3", "detail": "not serving /data/uqf/hdb"}],
     "mutates": False,
 }

@@ -48,7 +48,7 @@ from typing import Any
 from uqs.attach import backfill_owner, config
 from uqs.attach import hdb_write_policy as policy
 from uqs.attach.backfill import _PIN, canonical, manifest_state, require_verified
-from uqs.attach.backfill_admission import readers_of
+from uqs.attach.backfill_admission import gateways_of, readers_of
 from uqs.attach.backfill_coordination import EOD_GUARD
 from uqs.attach.backfill_fence import fence
 from uqs.attach.config import Attachment, AttachmentError
@@ -256,13 +256,41 @@ def refuse_running_writers(
     return accepted
 
 
+def _inform(ipc: Ipc, gateway: Endpoint, message: str) -> str:
+    """Tell one gateway `message` (reloadstart or reloadend); "" when it took it,
+    else why not."""
+    try:
+        said = ipc.call(gateway, "gateway_reload", {"message": message})
+    except IpcError as exc:
+        return f"{message}: {exc.reason}"
+    return "" if said.get("status") == "done" else f"{message}: {said.get('detail', '')}"
+
+
 def reload_readers(where: AttachedHdb, ipc: Ipc) -> list[dict[str, Any]]:
     """Ask each HDB reader serving the directory to reload; one row per reader
     discovery lists: `ok` whether it reloaded, `outcome` "reloaded", "failed"
     or "skipped" (serves something else). Called after the write: a reader that
-    cannot be asked is a failed row, and every other one is still reloaded (#3177)."""
+    cannot be asked is a failed row, and every other one is still reloaded (#3177).
+
+    The stack's gateways are told around it as a native end of day tells them
+    (TorQ wdb.q informgateway): `reloadstart` before, `reloadend` after, which makes
+    each re-read the dates and tables its servers hold (#3315). One row per gateway,
+    "reloaded" when it took both; `reloadend` is sent even after a failed start, so no
+    gateway is left holding its queries for an end of day."""
     if where.observation is None or not where.observation.discovery.up:
         return [reader_row("?", "failed", "the stack does not answer")]
+    gateways = gateways_of(where.att, where.observation)
+    started = {g.procname: _inform(ipc, g, "reloadstart") for g in gateways}
+    out = _reload_each(where, ipc)
+    for g in gateways:
+        why = "; ".join(w for w in (started[g.procname], _inform(ipc, g, "reloadend")) if w)
+        out.append(reader_row(g.procname, "failed" if why else "reloaded", why or "gateway"))
+    return out
+
+
+def _reload_each(where: AttachedHdb, ipc: Ipc) -> list[dict[str, Any]]:
+    """reload_readers' rows for the HDB readers."""
+    assert where.observation is not None
     out = []
     hdb = canonical(where.hdb) if where.ssh is None else Path(where.hdb)
     remote = where.ssh is not None

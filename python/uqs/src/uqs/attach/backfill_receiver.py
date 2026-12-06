@@ -83,6 +83,7 @@ def receive(
     # end-of-day deadline (an extractor's --skip-eod-fence is refused before it gets here)
     co = assess(att, dest, admission.observation, admission.writers, ipc, []).as_dict()
     readers = ",".join(f"{r.procname}@{r.host}:{r.port}" for r in admission.reload_targets)
+    gateways = ",".join(f"{g.procname}@{g.host}:{g.port}" for g in admission.gateways)
     receiver = f"{contract.dataset}.receiver"
     with config.locked(attachment, attach_root):
         require_verified(attachment, attach_root)
@@ -96,7 +97,8 @@ def receive(
             "-hdb", str(dest.hdb_dir),
             "-max_date", q_date(datetime.fromisoformat(co["last_writable_date"]).date()),
             "-deadline", runs.to_q_timestamp(datetime.fromisoformat(co["writes_stop_at"])),
-            "-readers", readers or "_none_", "-user", att.stack.user,
+            "-readers", readers or "_none_", "-gateways", gateways or "_none_",
+            "-user", att.stack.user,
             *(["-calendar", co["calendar"]] if co.get("calendar") else []),
             "-journal", str(dest.state_dir / JOURNAL), "-writers", ",".join(users),
             "-max_rows", str(int(binding.get("max_rows", receiver_contract.DEFAULT_MAX_ROWS))),

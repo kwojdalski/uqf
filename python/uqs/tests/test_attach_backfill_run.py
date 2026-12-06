@@ -191,12 +191,17 @@ def world(monkeypatch, tmp_path, upstream):
     reader.stop()
 
 
-def _native_partition(hdb: Path, tmp_path: Path) -> None:
-    """A date the native stack already holds, with a table the backfill does not own."""
+def _native_partition(
+    hdb: Path, tmp_path: Path, dates: tuple[str, ...] = ("2014.12.31", "2015.01.07")
+) -> None:
+    """Dates the native stack already holds, with a table the backfill does not own: 2014.12.31,
+    which no run touches, and 2015.01.07, the date the runs write - a date the stack has no
+    partition for is refused (#3315), since a partition holding only the backfilled table breaks
+    every native table spanning it."""
     script = tmp_path / "native.q"
     script.write_text(
-        f"other:([] time:enlist 2014.12.31D07:00:00.000000000; sym:enlist `EURUSD; qty:enlist 5);\n"
-        f'.Q.dpft[hsym `$"{hdb}";2014.12.31;`sym;`other]; exit 0\n'
+        "{[d] other::([] time:enlist d+0D07; sym:enlist `EURUSD; qty:enlist 5);\n"
+        f' .Q.dpft[hsym `$"{hdb}";d;`sym;`other]}} each {" ".join(dates)}; exit 0\n'
     )
     done = subprocess.run(
         [str(q_interpreter(os.environ)), str(script), "-q"],
@@ -380,12 +385,12 @@ def test_the_runner_refuses_a_deadline_that_is_not_a_timestamp(world):
     flags = [
         *RANGE_FLAGS, "-hdb", str(world.hdb), "-destid", "abc123", "-attachment", "pb-uat",
         "-max_date", "2026.01.01", "-deadline", "soon", "-owner", str(world.tmp / "o.json"),
-        "-readers", "_none_", "-user", "admin",
+        "-readers", "_none_", "-gateways", "_none_", "-user", "admin",
     ]  # fmt: skip
     bad = _runner(world, *flags, status=world.tmp / "st-abc123")
     assert bad.returncode == 2
     assert "-deadline soon is not a timestamp (0Wp for none)" in bad.stdout + bad.stderr
-    assert not (world.hdb / "2015.01.07").exists()
+    assert not (world.hdb / "2015.01.07" / DATASET).exists()
 
 
 def test_a_refused_admission_starts_nothing_and_leaves_nothing(world):
@@ -430,8 +435,9 @@ def test_the_runner_given_no_destination_refuses_and_never_falls_back_to_kdbhdb(
     decoy.mkdir()
     result = _runner(world, *RANGE_FLAGS, decoy=decoy)
     assert result.returncode == 2
-    assert "missing -hdb, -destid, -attachment, -max_date, -deadline, -owner, -readers, -user" in (
-        result.stdout + result.stderr
+    assert (
+        "missing -hdb, -destid, -attachment, -max_date, -deadline, -owner, -readers, "
+        "-gateways, -user" in (result.stdout + result.stderr)
     )
     assert list(decoy.iterdir()) == [], "KDBHDB is not consulted, let alone written"
 
@@ -440,19 +446,19 @@ def test_the_runner_refuses_a_state_directory_that_is_not_the_destinations(world
     flags = [
         *RANGE_FLAGS, "-hdb", str(world.hdb), "-destid", "abc123", "-attachment", "pb-uat",
         "-max_date", "2026.01.01", "-deadline", "2099.01.01D00:00", "-owner",
-        str(world.tmp / "o.json"), "-readers", "_none_", "-user", "admin",
+        str(world.tmp / "o.json"), "-readers", "_none_", "-gateways", "_none_", "-user", "admin",
     ]  # fmt: skip
     wrong = _runner(world, *flags, status=world.tmp / "st-someone-else")
     assert wrong.returncode != 0
     assert "is not the directory for destination abc123" in wrong.stdout + wrong.stderr
-    assert not (world.hdb / "2015.01.07").exists()
+    assert not (world.hdb / "2015.01.07" / DATASET).exists()
 
 
 def test_the_runner_refuses_a_fixture_and_a_plan_mode(world):
     base = [
         "-hdb", str(world.hdb), "-destid", "abc123", "-attachment", "pb-uat", "-max_date",
         "2026.01.01", "-deadline", "2099.01.01D00:00", "-owner", str(world.tmp / "o.json"),
-        "-readers", "_none_", "-user", "admin",
+        "-readers", "_none_", "-gateways", "_none_", "-user", "admin",
     ]  # fmt: skip
     fixture = _runner(world, *RANGE_FLAGS, *base, "-fixture")
     assert "-fixture is refused" in fixture.stdout + fixture.stderr
@@ -684,7 +690,7 @@ def test_cli_run_without_wait_returns_at_once_and_the_run_finishes_on_its_own(wo
             break
         time.sleep(0.1)
     assert backfill_owner.active("pb-uat") == [], "ownership is released when the run ends"
-    assert not (world.hdb / "2015.01.07").exists(), "a dry run wrote nothing"
+    assert not (world.hdb / "2015.01.07" / DATASET).exists(), "a dry run wrote nothing"
 
 
 # ------------------------------------------------------------- status, runs and logs
