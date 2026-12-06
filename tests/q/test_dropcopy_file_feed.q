@@ -7,7 +7,11 @@
 / the synthetic source's own reports describe.
 
 .qt.qpipe.job.dropcopy_file_feed.dir:""
-.qt.qpipe.job.dropcopy_file_feed.beforeNamespace_dir:{[] `.qt.qpipe.job.dropcopy_file_feed.dir set first system "mktemp -d";}
+/ The status directory is the suite's own: on_start saves the read position there (#3263), never in a real one.
+.qt.qpipe.job.dropcopy_file_feed.beforeNamespace_dir:{[]
+    `.qt.qpipe.job.dropcopy_file_feed.dir set first system "mktemp -d";
+    system "mkdir -p '",.qt.qpipe.job.dropcopy_file_feed.dir,"/status'";
+    setenv[`UQF_STATUS_DIR;.qt.qpipe.job.dropcopy_file_feed.dir,"/status"];}
 .qt.qpipe.job.dropcopy_file_feed.afterNamespace_clean:{[]
     system "rm -rf '",.qt.qpipe.job.dropcopy_file_feed.dir,"'";
     .qetl.job.stream.reset `dropcopy_file_feed;
@@ -154,3 +158,51 @@
     .qpipe.job.dropcopy_file_feed.poll[];
     system "rm -rf '",dir,"'";
     .qetl.job.stream.reset `dropcopy_file_feed}
+
+/ Start the tail on the log, as a running process would.
+.qt.qpipe.job.dropcopy_file_feed.start:{[from]
+    setenv[`UQF_DROPCOPY_FILE;.qt.qpipe.job.dropcopy_file_feed.path[]];
+    setenv[`UQF_DROPCOPY_FROM;from];
+    .qpipe.job.dropcopy_file_feed.on_start[];}
+
+/ Remove the saved read position.
+.qt.qpipe.job.dropcopy_file_feed.forget:{[] system "rm -f '",.qt.qpipe.job.dropcopy_file_feed.dir,"/status/dropcopy_file_feed.position'";}
+
+/ A restart: the process's state is gone, the files are not.
+.qt.qpipe.job.dropcopy_file_feed.restart:{[from]
+    .qetl.job.stream.reset `dropcopy_file_feed;
+    .qt.qpipe.job.dropcopy_file_feed.ready[];
+    .qt.qpipe.job.dropcopy_file_feed.start from;}
+
+/ #3263 ETLINST-6: a restart started again at the end of the log, losing every line written
+/ while the feed was down, with no gap to see; offsets started again at 0.
+.qt.qpipe.job.dropcopy_file_feed.test_a_restart_resumes_where_the_last_run_stopped:{[t]
+    .qt.qpipe.job.dropcopy_file_feed.forget[];
+    .qt.qpipe.job.dropcopy_file_feed.put "one\ntwo\n";
+    .qt.qpipe.job.dropcopy_file_feed.restart "start";
+    .qpipe.job.dropcopy_file_feed.poll[];
+    .qt.qpipe.job.dropcopy_file_feed.put "one\ntwo\nthree\nfour\nfi";
+    .qt.qpipe.job.dropcopy_file_feed.restart "end";
+    .qunit.assertEquals[.qpipe.job.dropcopy_file_feed.pos;8;"the position the last run reached, not the end of the log"];
+    .qpipe.job.dropcopy_file_feed.poll[];
+    m:.qt.fixture.dropcopy.rows_of `kafka_message;
+    .qunit.assertEquals[m`payload;("three";"four");"the lines written while it was down are published"];
+    .qunit.assertEquals[m`offset;2 3j;"with the offsets running on from the last run's"];
+    .qt.qpipe.job.dropcopy_file_feed.put "one\ntwo\nthree\nfour\nfive\n";
+    .qt.qpipe.job.dropcopy_file_feed.restart "start";
+    .qpipe.job.dropcopy_file_feed.poll[];
+    m:.qt.fixture.dropcopy.rows_of `kafka_message;
+    .qunit.assertEquals[(m`payload;m`offset);(enlist "five";enlist 4j);"a line being written at the stop is read whole, and from=start does not publish the log again"];
+    .qt.qpipe.job.dropcopy_file_feed.forget[]};
+
+/ #3263 ETLINST-6: the saved position is for one file. A rotated log - new first bytes - is
+/ read from where UQF_DROPCOPY_FROM says, not from a position in a file that is gone.
+.qt.qpipe.job.dropcopy_file_feed.test_a_saved_position_is_not_used_for_a_rotated_log:{[t]
+    .qt.qpipe.job.dropcopy_file_feed.forget[];
+    .qt.qpipe.job.dropcopy_file_feed.put "one\ntwo\n";
+    .qt.qpipe.job.dropcopy_file_feed.restart "start";
+    .qpipe.job.dropcopy_file_feed.poll[];
+    .qt.qpipe.job.dropcopy_file_feed.put "new one\nnew two\nnew three\n";
+    .qt.qpipe.job.dropcopy_file_feed.restart "start";
+    .qunit.assertEquals[(.qpipe.job.dropcopy_file_feed.pos;.qpipe.job.dropcopy_file_feed.offset);(0;0);"the new file is read from its start"];
+    .qt.qpipe.job.dropcopy_file_feed.forget[]};

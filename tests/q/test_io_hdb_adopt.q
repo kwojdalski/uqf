@@ -55,8 +55,8 @@
     .qetl.io.exclusive_take[r;0D;.z.i];
     got:.qt.qetl.io.adopt.run[""];
     .qetl.io.exclusive_give[r;.z.i];
-    .qunit.assertTrue[("LOCKED|"~7#got 0) and 0<count (got 0) ss "could not take the lock at";"the hold is the parent's, so without adopting it the child waits and is refused"];
-    .qunit.assertTrue[("CLAIMED|"~8#got 1) and 0<count (got 1) ss "could not take the lock at";"and a claim too"]};
+    .qunit.assertTrue[("LOCKED|"~7#got 0) and 0<count (got 0) ss "could not take the lock within";"the hold is the parent's, so without adopting it the child waits and is refused"];
+    .qunit.assertTrue[("CLAIMED|"~8#got 1) and 0<count (got 1) ss "could not take the lock within";"and a claim too"]};
 
 .qt.qetl.io.adopt.test_only_the_parents_pid_is_adopted:{[t]
     .qt.qetl.io.adopt.clear[];

@@ -305,6 +305,14 @@
     .qunit.assertEquals[(.qetl.dag.def `w_self)`inputs;enlist `$"top@back";"a worker that writes the table it reads stays qualified, not a self-loop"];
     .qunit.assertEquals[.qetl.dag.job_edges[];([] upstream:enlist `w_up; downstream:enlist `w_down);"w_up feeds w_down, and nothing feeds w_self"]};
 
+/ #3259: a table read over ODBC is a vendor's, not the table of that bare name a job here writes.
+.qt.qetl.dag.test_an_input_read_from_elsewhere_is_not_linked_to_a_local_producer_of_its_name:{[t]
+    .qetl.dag.register[`local_deals_feed;`kind`inputs`outputs!(`stream;`symbol$();enlist `deals)];
+    .qetl.dag.register[`vendor_deals_copy;`kind`inputs`outputs!(`bounded;enlist .qetl.dag.external_ref[`duckdb_deals;`deals];enlist `vendor_deals)];
+    .qunit.assertEquals[.qetl.dag.resolve_local_inputs[];`symbol$();"duckdb_deals is read over ODBC, so nothing is resolved"];
+    .qunit.assertEquals[(.qetl.dag.def `vendor_deals_copy)`inputs;enlist `$"deals@duckdb_deals";"its input stays external"];
+    .qunit.assertEquals[count .qetl.dag.job_edges[];0;"and the local feed is not its upstream"]};
+
 .qt.qetl.dag.test_the_real_graph_links_a_worker_chain:{[t]
     / #3155: hdb_flow_segment_stats_backfill reads the flow_segment hdb_flow_segment_backfill writes; both sat in layer 0
     .qetl.dag.adopt_all[];

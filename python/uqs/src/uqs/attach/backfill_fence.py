@@ -69,12 +69,16 @@ def fence(
                 who,
                 f"{who} reports a calendar that cannot be read (rolltimeoffset "
                 f"{state.get('rolltimeoffset')!r}, rolltz_adj {state.get('rolltz_adj')!r}, "
-                f"datatz_adj {state.get('datatz_adj')!r}): whether it stamps `time` in UTC, "
-                "as a backfill does, cannot be established",
+                f"datatz_adj {state.get('datatz_adj')!r}, rolltimezone "
+                f"{state.get('rolltimezone')!r}, datatimezone {state.get('datatimezone')!r}): "
+                "which partition it files a row in, and whether it stamps `time` in UTC as a "
+                "backfill does, cannot be established",
                 datatz_adj=state.get("datatz_adj"),
+                rolltimezone=state.get("rolltimezone"),
             )
         )
-    elif cal.data_adj_ns:
+    elif not cal.data_is_utc:
+        # a named data zone counts even at 0 today: Europe/London is UTC only in winter (#3249)
         blockers.append(
             blocker(
                 "native-calendar",
@@ -83,6 +87,7 @@ def fence(
                 "backfill stamps no zone, so its rows would sit hours away from the live rows "
                 "of the same table",
                 datatz_adj=state.get("datatz_adj"),
+                datatimezone=state.get("datatimezone"),
             )
         )
     if active is not None:
@@ -136,7 +141,9 @@ def fence(
                 guard_minutes=minutes,
             )
         )
-    since = now - (roll - timedelta(days=1))
+    # the previous roll is one native day back in the roll zone: 23 or 25 hours on a day the
+    # clocks change, so "24 hours" admitted runs into the hour after a DST roll (#3249)
+    since = now - writer_calendar.previous_roll(state, roll)
     if since < guard:
         blockers.append(
             blocker(

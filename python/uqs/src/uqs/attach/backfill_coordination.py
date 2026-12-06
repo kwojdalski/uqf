@@ -208,6 +208,21 @@ def examine(
     named = {p.procname: p for p in [*obs.consumers, *obs.unmanaged] if p.up}
     states = {n: _state(named[n], ipc, blockers) for n in writers if n in named}
     answered = {n: s for n, s in states.items() if s is not None}
+    for proc in obs.consumers:
+        if proc.proctype == "wdb" and not proc.up:
+            # The attachment's own wdb writes this HDB; down, it is in no writer list, so it was
+            # never asked - and "down" is not "idle": a restart replays and writes down (AD2-5,
+            # as `uqs data --attachment` refuses it; #3249).
+            blockers.append(
+                blocker(
+                    "writer-unreachable",
+                    proc.procname,
+                    f"{proc.procname} does not answer ({proc.error or 'down'}): what it writes "
+                    "into the HDB, and when, cannot be established",
+                    endpoint=f"{proc.endpoint.host}:{proc.endpoint.port}",
+                    reason=proc.error or "down",
+                )
+            )
     hdb = str(dest.hdb_dir)
     if not HOST.is_local(att.stack.host):
         blockers.append(

@@ -78,14 +78,19 @@ class Observation:
         return [p for p in [*self.consumers, *self.unmanaged] if p.up and p.proctype == "wdb"]
 
 
-def wdb_dir(probe: dict[str, Any], key: str) -> str:
-    """A wdb's directory (`savedir`, `hdbdir`) as a path on its host: hsym's colon
-    dropped, and a relative one - TorQ's default `:hdb` - joined to the process's
-    working directory, as q resolves it. Read as written it named a directory
-    relative to wherever uqs ran (#3177); hdb_where._dir reads it the same way."""
+def probe_dir(probe: dict[str, Any], key: str) -> str:
+    """A directory a process reports (a wdb's `savedir`/`hdbdir`, a tickerplant's
+    `tplogdir`/`schemafile`) as a path on its host: hsym's colon dropped, and a
+    relative one - TorQ's default `:hdb` - joined to the process's working
+    directory, as q resolves it. Read as written it named a path relative to
+    wherever uqs ran (#3177, #3249). The one cwd-joining rule: pinning, preflight,
+    the backfill admission and `uqs data --attachment` all read a reported
+    directory through it."""
     path = str(probe.get(key, "")).lstrip(":")
     cwd = str(probe.get("cwd", ""))
-    return posixpath.normpath(posixpath.join(cwd, path)) if path and cwd else path
+    if path and cwd:
+        return posixpath.normpath(posixpath.join(cwd, path))
+    return path.rstrip("/") or path
 
 
 def port_of(hpup: str) -> int | None:

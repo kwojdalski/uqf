@@ -147,6 +147,10 @@ if[all `job`tp in key .Q.opt .z.x;
     .qetl.job.stream.end_of_day ended;
     ended}
 
+/ A batch the plant here stamps after local midnight ends the day first, so it
+/ goes into the new day's log even when the timer has not yet run (#3259).
+.qetl.tick.on_new_day:.qproc.standalone.end_day
+
 / Private: the timer half both transports share.
 .qproc.standalone.add_timer:{[name;period;f] `.qproc.standalone.timers set .qproc.standalone.timers,enlist (name;f;period;0Np);}
 

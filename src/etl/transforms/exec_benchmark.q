@@ -104,14 +104,16 @@
 
 / ------------------------------------------------------------------ the inputs, in the library's vocabulary
 
-/ The books in the library's vocabulary: one row per book on the venue's clock with both sides quoted, by time. The sizes are not read (the
-/ flat top of book carries none), so a benchmark that weights by them has no value and is not in the set.
+/ The books in the library's vocabulary: one row per book on the venue's clock with both sides quoted, by time and then venue. The sizes are not read (the
+/ flat top of book carries none), so a benchmark that weights by them has no value and is not in the set. Books of one source_time are put in
+/ venue order, not left in arrival order: the as-of reads the last of them, and the live job and its HDB twin, fed the same books in a different
+/ order, judged a trade against different books (#3263).
 / @param books market_data rows: source_time, sym, source, bid, ask, clock
 / @return time, sym, venue, mid, bid, ask, bid_size, ask_size
 / @eg count .qpipe.transform.exec_benchmark.book_of 0#.qpipe.transform.exec_benchmark.books_in  ->  0
 .qpipe.transform.exec_benchmark.book_of:{[books]
     r:select from books where clock=.qpipe.transform.exec_benchmark.clock, bid>0f, ask>0f, not null source_time;
-    r:`source_time xasc r;
+    r:`source_time`source xasc r;
     n:count r;
     both:(r`bid)+r`ask;
     ([] time:r`source_time; sym:r`sym; venue:r`source; mid:0.5*both; bid:r`bid; ask:r`ask; bid_size:n#0n; ask_size:n#0n)}

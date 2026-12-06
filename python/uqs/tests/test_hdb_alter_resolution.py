@@ -12,7 +12,7 @@ import os
 import subprocess
 from dataclasses import replace
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import pytest
 from attach_backfill_support import HdbStack, save_attachment
@@ -243,6 +243,36 @@ def test_a_reader_on_a_second_host_is_reloaded_where_discovery_lists_it(monkeypa
         ("hostb.example.com", "hdb_reader"),
         ("hostb.example.com", "hdb_reload"),
     ]
+
+
+def test_a_reader_on_another_machine_is_matched_as_written_and_reloaded(monkeypatch, tmp_path):
+    """ATTACH-3: the reader's directory was resolved through THIS machine's links (`/var` is
+    `/private/var` on macOS), never equalled the remote one as written, and was skipped."""
+    from uqs.attach.config import Attachment, Publisher, Stack, Storage
+    from uqs.attach.remote import Endpoint
+    from uqs.attach.topology import Observation, Proc
+
+    class _Remote:
+        def __init__(self) -> None:
+            self.calls: list[tuple[str, str]] = []
+
+        def call(self, endpoint, op, request):
+            self.calls.append((endpoint.procname, op))
+            if op == "hdb_reader":
+                return {"stackid": "6000", "hdbdir": "/var/kdb/hdb", "partitions": 3}
+            return {"status": "reloaded", "detail": ""}
+
+    stack = Stack(6000, "kdb1.example.com", "kdb1.example.com", 6001, ssh="kdb@kdb1")
+    att = Attachment("a", stack, Publisher("j", "p"), (), Storage(hdb_dir="/var/kdb/hdb"))
+    obs = Observation(
+        Proc("discovery", "discovery", Endpoint("d", "kdb1", 6001), {}),
+        others=[{"procname": "hdb1", "proctype": "hdb", "hpup": ":kdb1.example.com:6005"}],
+    )
+    where = hdb_where.AttachedHdb(att, "/var/kdb/hdb", "pinned", "kdb@kdb1", "ssh", obs)
+    ipc = _Remote()
+    rows = hdb_where.reload_readers(where, cast(Any, ipc))
+    assert rows == [{"process": "hdb1", "ok": True, "outcome": "reloaded", "detail": ""}]
+    assert ipc.calls == [("hdb1", "hdb_reader"), ("hdb1", "hdb_reload")]
 
 
 def test_a_reader_that_does_not_answer_fails_its_row_and_the_others_still_reload(

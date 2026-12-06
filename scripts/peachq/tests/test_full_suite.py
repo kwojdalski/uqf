@@ -9,7 +9,9 @@ edit could quietly loosen: the file's format, and what counts as a regression.
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -230,3 +232,46 @@ def test_a_single_process_timeout_is_reported_not_raised(tmp_path, monkeypatch, 
     slow.chmod(0o755)
     assert _single_run(tmp_path, monkeypatch, str(slow), timeout=0.5) == 1
     assert "timed out after 0.5s" in capsys.readouterr().err
+
+
+def test_one_deadline_covers_every_shard(tmp_path):
+    """Three hung shards with --timeout 1 end in about 1s, not 3 (#3268)."""
+    hung = tmp_path / "hungq"
+    hung.write_text("#!/bin/sh\nexec sleep 30\n")
+    hung.chmod(0o755)
+    trees = []
+    for i in range(1, 4):
+        (tmp_path / f"shard-{i}").mkdir()
+        trees.append((tmp_path / f"shard-{i}", [f"test_{i}.q"]))
+    start = time.monotonic()
+    assert fs.run_shards(str(hung), trees, 1, {}) is None
+    assert time.monotonic() - start < 2.5
+
+
+def test_a_kept_work_dir_is_sharded_again_from_the_current_tree(tmp_path):
+    """--keep with --shards a second time: no crash on the old shard copies,
+    and a file gone from the tree is gone from every shard (#3268)."""
+    suites = tmp_path / "tree" / "tests" / "q"
+    suites.mkdir(parents=True)
+    (suites / "test_a.q").write_text("x")
+    (suites / "test_old.q").write_text("x")
+    fs.shard_trees(tmp_path, 2)
+    (suites / "test_old.q").unlink()
+    shards = fs.shard_trees(tmp_path, 2)
+    assert sorted(f for _, mine in shards for f in mine) == ["test_a.q"]
+    assert not any((tree / "tests" / "q" / "test_old.q").exists() for tree, _ in shards)
+
+
+def test_a_kept_tree_is_rebuilt_without_files_the_checkout_no_longer_has(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    for args in (["init", "-q"], ["config", "user.email", "t@t"], ["config", "user.name", "t"]):
+        subprocess.run(["git", *args], cwd=repo, check=True)
+    (repo / "a.q").write_text("a\n")
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    monkeypatch.setattr(fs, "REPO", repo)
+    work = tmp_path / "work"
+    (work / "tree").mkdir(parents=True)
+    (work / "tree" / "stale.q").write_text("old\n")
+    fs.build_tree(work)
+    assert sorted(p.name for p in (work / "tree").iterdir()) == ["a.q"]

@@ -40,10 +40,14 @@
 .qetl.io.is_scoped:{[root] (`$string root) in .qetl.io.scoped_roots}
 
 / The native stack's calendar this process partitions by, as "off=<rolltimeoffset ns>,adj=<roll-zone adjustment ns>"
-/ (it travels as a command-line value, which cannot begin with the minus of a negative offset),
-/ or "" for UTC midnight (#2193). A TorQ stack names a row's partition .eodtime.getday of its UTC
-/ instant: shifted by rolltimeoffset and rolltimezone, so a stack that rolls at 17:00 files 17:30 under
-/ the NEXT day. Partitioning by the UTC date writes those rows into a finished native partition.
+/ with ",zone=<rolltimezone>" when the stack rolls in a named zone (it travels as a command-line value, which
+/ cannot begin with the minus of a negative offset), or "" for UTC midnight (#2193). A TorQ stack names a row's
+/ partition .eodtime.getday of its UTC instant: shifted by rolltimeoffset and rolltimezone, so a stack that rolls
+/ at 17:00 files 17:30 under the NEXT day. Partitioning by the UTC date writes those rows into a finished native
+/ partition. The zone matters because its adjustment is not one number: the live stack filed July under July's
+/ (-4h in New York) and January under January's (-5h), so a backfill run in December applying December's to
+/ July misfiled the hour after the roll (#3249). adj alone is the adjustment the writer reported now: used only
+/ when no zone is named, by an older writer_state.
 / What would bring a data-timezone shift back: a stack whose datatimezone is not GMT stamps `time`
 / in that zone; the launcher refuses such a stack (backfill_coordination, native-calendar) because
 / this writer stamps no zone.
@@ -51,31 +55,40 @@
 
 / How a calendar is put in force and asked: hooks the launcher scripts fill in, because TorQ's .eodtime is not
 / src/'s to read (check.py etl-layering). scripts/jobs/attached_lib.q loads TorQ's own eodtime.q over the
-/ two adjustments and answers with .eodtime.getday; with no calendar loaded, adopting one is refused.
+/ roll zone and answers with .eodtime.getday; with no calendar loaded, adopting one is refused.
 / @param offset_ns the stack's rolltimeoffset, nanoseconds
-/ @param adj_ns the roll zone's adjustment, nanoseconds
-.qetl.io.calendar_adopter:{[offset_ns;adj_ns]
+/ @param adj_ns the roll zone's adjustment the writer reported, nanoseconds
+/ @param zone the roll zone's name (a symbol), ` when none was named
+.qetl.io.calendar_adopter:{[offset_ns;adj_ns;zone]
     '"calendar: no native calendar is loaded - load scripts/jobs/attached_lib.q"}
 
 / The hook's partner: the stack's getday over a list of UTC instants.
 / @param times a timestamp or a list of them
 .qetl.io.native_day_fn:{[times] '"calendar: no native calendar is loaded"}
 
+/ Private: is this zone name UTC by another spelling? A stack rolling at midnight there needs no calendar.
+/ @private
+.qetl.io.utc_zone:{[zone] zone in (`;`GMT;`UTC),`$("Etc/UTC";"Etc/GMT")}
+
 / Adopt a native stack's calendar. What reads it is the stack's own .eodtime.getday (TorQ's eodtime.q,
 / through .qetl.io.calendar_adopter), not a copy of it.
-/ @param text "off=<rolltimeoffset ns>,adj=<roll-zone adjustment ns>", or "" for UTC midnight
+/ @param text "off=<rolltimeoffset ns>,adj=<roll-zone adjustment ns>[,zone=<rolltimezone>]", or "" for UTC midnight
 / @return the calendar now in force
 / @throws error when the text is malformed, or no calendar loader is present
 / @eg .qetl.io.use_calendar ""  ->  ""
 .qetl.io.use_calendar:{[text]
     parts:$[0=count text; (); ","vs text];
-    shaped:$[0=count parts; 1b; (2=count parts) and ("off="~4#parts 0) and "adj="~4#parts 1];
-    if[not shaped; '"calendar: expected \"off=<rolltimeoffset ns>,adj=<roll zone adjustment ns>\", got ",text];
-    v:"J"$4_/:parts;
+    shaped:$[0=count parts; 1b;
+        (count[parts] in 2 3) and ("off="~4#parts 0) and ("adj="~4#parts 1) and (2=count parts) or "zone="~5#last parts];
+    if[not shaped; '"calendar: expected \"off=<rolltimeoffset ns>,adj=<roll zone adjustment ns>[,zone=<rolltimezone>]\", got ",text];
+    v:"J"$4_/:$[count parts; 2#parts; ()];
     if[any null v; '"calendar: ",text," is not two integers (nanoseconds)"];
-    if[(0=count parts) or all 0=v; :.qetl.io.calendar:""];
-    .qetl.io.calendar_adopter[v 0;v 1];
-    .qetl.io.calendar:text}
+    zone:$[3=count parts; `$5_last parts; `];
+    if[(0=count parts) or (all 0=v) and .qetl.io.utc_zone zone; :.qetl.io.calendar:""];
+    .qetl.io.calendar_adopter[v 0;v 1;zone];
+    / named, not the assignment's value: KDB-X answers :: for a global assigned last in a lambda
+    .qetl.io.calendar:text;
+    .qetl.io.calendar}
 
 / The partition date of each instant, as the stack in force names it.
 / @param times a timestamp or a list of them (UTC)

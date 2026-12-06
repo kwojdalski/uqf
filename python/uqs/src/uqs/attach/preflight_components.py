@@ -12,7 +12,7 @@ from uqs.attach.facts import Facts
 from uqs.attach.findings import Finding
 from uqs.attach.manifest import EXISTING, SHARED
 from uqs.attach.schema import TableSpec, differences
-from uqs.attach.topology import Observation, Proc, wdb_dir
+from uqs.attach.topology import Observation, Proc, probe_dir
 
 SUPPORTED_LOGGING = ("tabperiod", "tabular")
 
@@ -231,12 +231,12 @@ def storage(att: Attachment, obs: Observation) -> list[Finding]:
     tp, pinned, out = obs.tickerplant, att.storage, []
     observed: dict[str, dict[str, str]] = {"wdb_savedir": {}, "hdb_dir": {}}
     if tp:
-        observed["tplogdir"] = {tp.procname: (tp.probe or {}).get("tplogdir", "")}
-        observed["schema_file"] = {tp.procname: (tp.probe or {}).get("schemafile", "")}
+        observed["tplogdir"] = {tp.procname: probe_dir(tp.probe or {}, "tplogdir")}
+        observed["schema_file"] = {tp.procname: probe_dir(tp.probe or {}, "schemafile")}
     for w in obs.hdb_wdbs():
         probe = w.probe or {}
-        observed["wdb_savedir"][w.procname] = wdb_dir(probe, "savedir")
-        observed["hdb_dir"][w.procname] = wdb_dir(probe, "hdbdir")
+        observed["wdb_savedir"][w.procname] = probe_dir(probe, "savedir")
+        observed["hdb_dir"][w.procname] = probe_dir(probe, "hdbdir")
     for key, want in pinned.__dict__.items():
         against = {
             who: have

@@ -38,8 +38,8 @@ def changed(
     `revs` is what git diff takes: `base...head` (a pull request's three-dot
     range), `--cached` (the index), or two refs.
 
-    With `status`, (status letter, path) pairs, read NUL-separated (`-z`); else
-    the paths alone, one per line. Without `renames` a rename is its old path
+    With `status`, (status letter, path) pairs; else the paths alone. Both are
+    read NUL-separated (`-z`). Without `renames` a rename is its old path
     deleted and its new one added (`--no-renames`); with it, git's rename
     detection reports the new path. `diff_filter` is git's `--diff-filter`
     (e.g. "AMR": added, modified or renamed into - no deletions).
@@ -49,9 +49,11 @@ def changed(
         args.append("--no-renames")
     if diff_filter:
         args.append(f"--diff-filter={diff_filter}")
-    if not status:
-        return [p for p in git(*args, cwd=cwd).stdout.splitlines() if p]
+    # NUL-separated either way: one path per line C-quotes a path holding a
+    # non-ASCII byte, and the quoted text names no file (#3268).
     words = [w for w in git(*args, "-z", cwd=cwd).stdout.split("\0") if w]
+    if not status:
+        return words
     out: list[tuple[str, str]] = []
     i = 0
     while i < len(words) - 1:

@@ -33,7 +33,6 @@ BASELINE = {
     "core/verify_behaviour.q": 1,
     "core/react.q": 1,
     "core/worker_runtime.q": 1,
-    "core/tick.q": 1,
 }
 
 

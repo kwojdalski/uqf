@@ -150,6 +150,27 @@ def run_python(name: str, tests: list[Path], tree: Path, timeout: float) -> int:
 
 
 def run(folder: Path, q: str, timeout: float) -> int:
+    """Install `folder` into a copy of the checkout and run its Python tests,
+    then the q suite: 0 when both pass. `timeout` is the bundle's whole budget,
+    shared by the two runs; running out fails this bundle, not the whole
+    command, so the next bundle still runs (#3268)."""
+    deadline = time.monotonic() + timeout
+    try:
+        return _run(folder, q, deadline)
+    except subprocess.TimeoutExpired as exc:
+        print(
+            f"{folder.name}: timed out after {timeout:g}s ({Path(str(exc.cmd[0])).name})",
+            file=sys.stderr,
+        )
+        return 1
+
+
+def _left(deadline: float) -> float:
+    """Seconds left before `deadline`, never negative."""
+    return max(0.0, deadline - time.monotonic())
+
+
+def _run(folder: Path, q: str, deadline: float) -> int:
     with tempfile.TemporaryDirectory(prefix="uqf-bundle-suite-") as tmp:
         tree = Path(tmp)
         copy_checkout(tree)
@@ -164,7 +185,7 @@ def run(folder: Path, q: str, timeout: float) -> int:
         name = bundles.read_bundle(folder).name
         if tests := python_tests(folder, name, tree):
             print(f"== {folder.name}: its Python tests ==", flush=True)
-            if run_python(name, tests, tree, timeout) != 0:
+            if run_python(name, tests, tree, _left(deadline)) != 0:
                 print(f"{folder.name}: its Python tests failed", file=sys.stderr)
                 return 1
         r = subprocess.run(
@@ -172,7 +193,7 @@ def run(folder: Path, q: str, timeout: float) -> int:
             cwd=tree,
             env=os.environ,
             stdin=subprocess.DEVNULL,
-            timeout=timeout,
+            timeout=_left(deadline),
             check=False,
         )
         return r.returncode

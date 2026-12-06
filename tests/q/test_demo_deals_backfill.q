@@ -100,7 +100,7 @@
 .qt.qpipe.job.demo_deals_backfill.test_a_malformed_retry_setting_refuses_the_start:{[t]
     .qetl.cfg.set_layers[()!();()!();(enlist `retry_max_attempts)!enlist "thre"];
     .qunit.assertThrows[{.qpipe.job.demo_deals_backfill.init x};.qt.qpipe.job.demo_deals_backfill.spec_for[`v1;1;4];
-        "worker config invalid (1 problem(s)): setting retry_max_attempts (UQF_RETRY_MAX_ATTEMPTS) is not an integer: thre";"the typo is refused, not read as 3"];
+        "worker config invalid (1 problem(s)): setting retry_max_attempts (from the default layer) is not an integer: thre";"the typo is refused, not read as 3"];
     .qetl.cfg.set_layers[()!();()!();()!()];
     .qunit.assertEquals[.qpipe.job.demo_deals_backfill.init[.qt.qpipe.job.demo_deals_backfill.spec_for[`v1;1;4]];.qt.qpipe.job.demo_deals_backfill.spec_for[.qt.qpipe.job.demo_deals_backfill.fv;1;4];"the refusal took no lock, so the corrected start proceeds"]};
 
@@ -533,6 +533,34 @@
     .qunit.assertThrows[.qetl.job.bounded.spec_from_flags;.Q.opt base,enlist "3600";"backfill: -max_read_span must be a positive q timespan such as 0D12:00:00, got 3600";
         "digits alone, which \"N\"$ reads as 36 hours (#3195)"]};
 
+/ #3259: only digits alone were refused - "3600.0" read as 1D12:00, "90." as 3D18:00, and an
+/ hour of 25 rolled into the next day. A cap is a timespan in its own spelling, or refused.
+.qt.qpipe.job.demo_deals_backfill.test_a_read_span_cap_must_be_spelled_as_a_timespan:{[t]
+    base:("-worker";"demo_deals_backfill";"-version";"v1";"-from";"2026.09.13";"-to";"2026.09.14";"-max_read_span");
+    msg:"backfill: -max_read_span must be a positive q timespan such as 0D12:00:00, got ";
+    {[base;msg;v] .qunit.assertThrows[.qetl.job.bounded.spec_from_flags;.Q.opt base,enlist v;msg,v;"not a timespan's spelling: ",v]}[base;msg] each ("3600.0";"90.";"1.5";"0D25:00:00");
+    .qunit.assertEquals[(.qetl.job.bounded.spec_from_flags .Q.opt base,enlist "1D06:30")[`spec]`max_read_span;1D06:30;"days and a clock are read"]};
+
+/ #3259: .Q.opt keeps every word after a flag and the parser took the first, so
+/ `-from 2026.09.13 06:00:00` ran from midnight and `-version v1 rc2` recorded under v1.
+.qt.qpipe.job.demo_deals_backfill.test_a_flag_given_several_words_is_refused:{[t]
+    .qunit.assertThrows[.qetl.job.bounded.spec_from_flags;
+        .Q.opt ("-worker";"demo_deals_backfill";"-from";"2026.09.13";"06:00:00";"-to";"2026.09.14";"-version";"v1");
+        "backfill: -from takes one word, not 2 (2026.09.13 06:00:00)*";"a timestamp written with a space"];
+    .qunit.assertThrows[.qetl.job.bounded.spec_from_flags;
+        .Q.opt ("-worker";"demo_deals_backfill";"-from";"2026.09.13";"-to";"2026.09.14";"-version";"v1";"rc2");
+        "backfill: -version takes one word, not 2 (v1 rc2)*";"a version written with a space"]};
+
+/ #3259: run_version writes v1@r2 for release v1 at revision 2, so a release itself named
+/ v1@r2 was read back by uqs as v1, and re-run under the wrong name.
+.qt.qpipe.job.demo_deals_backfill.test_a_version_ending_in_a_revision_tag_is_refused:{[t]
+    .qunit.assertThrows[.qetl.job.bounded.spec_from_flags;
+        .qt.qpipe.job.demo_deals_backfill.flags[`demo_deals_backfill;"v1@r2";"2026.09.13";"2026.09.14"];
+        "-version v1@r2 ends in @r2, which is how a run records a worker's output revision - it would be read back as release v1*";
+        "the tag and digits are the revision's"];
+    s:.qetl.job.bounded.spec_from_flags .qt.qpipe.job.demo_deals_backfill.flags[`demo_deals_backfill;"v1@rc2";"2026.09.13";"2026.09.14"];
+    .qunit.assertEquals[s[`spec]`source_version;`$"v1@rc2";"a tag that is not @r and digits alone is kept"]};
+
 .qt.qpipe.job.demo_deals_backfill.test_a_window_reading_more_than_the_cap_is_refused_not_clipped:{[t]
     cfg:.qetl.job.bounded.def `demo_deals_backfill;
     spec:`range_from`range_to!(2026.09.13D00:00;2026.09.20D00:00);
@@ -704,6 +732,20 @@
     .qt.qpipe.job.demo_deals_backfill.swap_fixture[orig];
     .qunit.assertEquals[(r`state;r`windows_completed;r`windows_failed);(`partial;2;1);
         "the first window fails its contract; the two after it are still filled"]};
+
+/ #3259: a partial run's result carried no reason, so a --once run's outcome file said only
+/ "the run ended partial", with an empty detail.
+.qt.qpipe.job.demo_deals_backfill.test_a_run_with_a_failed_window_says_why_in_its_result:{[t]
+    .qpipe.job.demo_deals_backfill.init[.qt.qpipe.job.demo_deals_backfill.spec_for[`v1;1;4]];
+    .qt.qpipe.job.demo_deals_backfill.calls:0;
+    orig:.qt.qpipe.job.demo_deals_backfill.swap_fixture {[]
+        .qt.qpipe.job.demo_deals_backfill.calls+:1;
+        r:.qpipe.source.demo_deals.fixture[];
+        $[1=.qt.qpipe.job.demo_deals_backfill.calls; update deal_id:"f"$deal_id from r; r]};
+    r:@[{.qpipe.job.demo_deals_backfill.run[]};::;{`state`error!(`threw;x)}];
+    .qt.qpipe.job.demo_deals_backfill.swap_fixture[orig];
+    .qunit.assertEquals[r`state;`partial;"one window failed"];
+    .qunit.assertEquals[r`error;"1 of 3 window(s) failed - they stay uncovered, so a re-run retries them";"and the result says so, as the status file does"]};
 
 / #2846: the destination holds ONE copy of a window, but the ledger kept every
 / version's claim. v2 upserting over v1's window left v1's claim current, so
