@@ -763,23 +763,38 @@
     .qunit.assertTrue[.qetl.job.bounded.state.lock_held`lock_nops;"it is still there"];
     .qetl.job.bounded.state.release_lock[`lock_nops]};
 
-/ A zombie: a `sleep 0` whose parent execs into a `sleep` that never reaps it. Its pid, once it is one.
+/ A zombie and the parent that will never reap it: `zombie pid;parent pid`.
+/ The parent forks a child, then execs into a `sleep` that never waits; the
+/ child exits only once ps shows its parent IS that sleep, so it cannot have
+/ been reaped by the shell first (#3304: a `sleep 0` could exit and be reaped
+/ before the exec, and a probe bounded by a count of polls gave up under load).
+/ Kill the parent when done: init then reaps the zombie.
 .qt.qetl.job.bounded.state.zombie:{[]
-    f:(first system"mktemp -d"),"/pid";
-    system"sh -c 'sleep 0 & echo $! > ",f,"; exec sleep 5' > /dev/null 2>&1 &";
-    pid:0N;
-    do[100; if[null pid; pid:@[{"J"$first read0 hsym `$x};f;{[e] 0N}]];
-        if[not null pid; if["Z"=first trim first @[system;"ps -o stat= -p ",string pid;{[e] enlist " "}],"?"; :pid]];
+    dir:first system"mktemp -d";
+    script:dir,"/zombie.sh"; f:dir,"/pids";
+    (hsym `$script) 0: (
+        "( while :; do c=$(ps -o comm= -p $$); case \"$c\" in *sleep|'') exit 0;; esac; sleep 0.01; done ) &";
+        "echo \"$! $$\" > \"$1.tmp\"; mv \"$1.tmp\" \"$1\"";
+        "exec sleep 60");
+    system"sh ",script," ",f," > /dev/null 2>&1 &";
+    deadline:.z.p+0D00:00:30;
+    while[.z.p<deadline;
+        pids:@[{"J"$" " vs first read0 hsym `$x};f;{[e] 0N 0N}];
+        if[not null first pids;
+            if["Z"=first trim first @[system;"ps -o stat= -p ",string first pids;{[e] enlist " "}],"?"; :pids]];
         system"sleep 0.05"];
-    '"the probe made no zombie"}
+    '"the probe made no zombie in 30s"}
 
 .qt.qetl.job.bounded.state.test_a_zombie_is_not_alive_and_its_lock_is_broken:{[t]
     / a crashed worker its parent has not reaped: ps still lists it, with state Z
-    z:.qt.qetl.job.bounded.state.zombie[];
-    .qunit.assertFalse[.qetl.job.bounded.state.pid_alive z;"a zombie has exited: it runs nothing and holds nothing"];
+    pids:.qt.qetl.job.bounded.state.zombie[]; z:first pids;
+    alive:.qetl.job.bounded.state.pid_alive z;
     .qt.qetl.job.bounded.state.plant_lock[`lock_zombie;z;string .z.h];
-    .qunit.assertTrue[0<count .qetl.job.bounded.state.acquire_lock`lock_zombie;"so the lock it left is broken and retaken"];
-    .qetl.job.bounded.state.release_lock`lock_zombie};
+    taken:0<count .qetl.job.bounded.state.acquire_lock`lock_zombie;
+    .qetl.job.bounded.state.release_lock`lock_zombie;
+    system"kill ",string last pids;
+    .qunit.assertFalse[alive;"a zombie has exited: it runs nothing and holds nothing"];
+    .qunit.assertTrue[taken;"so the lock it left is broken and retaken"]};
 
 .qt.qetl.job.bounded.state.test_release_lock_at_leaves_a_lock_of_this_pid_in_another_pid_space:{[t]
     / another container on this hostname whose worker has this process's pid number
