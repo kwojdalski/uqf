@@ -41,3 +41,15 @@
 .qt.qf.math.stats.test_inv_ncdf_rejects_at_zero:{[t] .qunit.assertError[.qf.math.inv_ncdf;0f;"inv_ncdf(0) is out of domain"]};
 .qt.qf.math.stats.test_inv_ncdf_rejects_at_one:{[t] .qunit.assertError[.qf.math.inv_ncdf;1f;"inv_ncdf(1) is out of domain"]};
 .qt.qf.math.stats.test_inv_ncdf_rejects_negative:{[t] .qunit.assertError[.qf.math.inv_ncdf;-0.1;"inv_ncdf(-0.1) is out of domain"]};
+
+.qt.qf.math.stats.test_round_half_away_rounds_a_half_away_from_zero_on_every_interpreter:{[t]
+    / #3265: `long$ rounds 2.5 to 3 on KDB-X and to 2 on PeachQ; this is the one rounding both agree on.
+    .qunit.assertEquals[.qf.math.round_half_away -2.5 -0.5 0.5 1.4 2.5 0n;-3 -1 1 1 3 0N;"halves away from zero, a null stays null"]};
+
+.qt.qf.math.stats.test_is_flat_sets_float_noise_aside:{[t]
+    / #3265: var 40#0.3 is 3e-33 on KDB-X and 0 on PeachQ; either way the series does not vary.
+    .qunit.assertTrue[.qf.math.is_flat 40#0.3;"a constant series, whatever its variance in floats"];
+    .qunit.assertTrue[.qf.math.is_flat 4#0f;"all zeros"];
+    .qunit.assertTrue[.qf.math.is_flat 1 0n 1f;"nulls are left out"];
+    .qunit.assertTrue[.qf.math.is_flat enlist 1f;"one value"];
+    .qunit.assertFalse[.qf.math.is_flat 1 2 3f;"a series that varies"]};

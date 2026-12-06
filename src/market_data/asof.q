@@ -94,8 +94,8 @@
 /   or a symbol list to attach under their own names), `tolerance (timespan or 0Nn)
 / @return events, then attached columns, staleness, status
 / @throws error naming every missing spec key, or every missing column of refs
-/   or events, a result column that clashes with an events column, or a
-/   negative tolerance
+/   or events, a result column that clashes with an events column, a
+/   tolerance that is not one timespan, or a negative one
 / @eg .qf.mkt.lookup[([] sym:`a`a; time:2026.10.01D10:00:00 2026.10.01D10:00:05; mid:1 2f);([] sym:enlist `a; time:enlist 2026.10.01D10:00:07);`keys`ref_time`event_time`attach`tolerance!(enlist `sym;`time;`time;enlist[`mid]!enlist `mid;0D00:00:10)]  ->  ([] sym:enlist `a; time:enlist 2026.10.01D10:00:07; mid:enlist 2f; staleness:enlist 0D00:00:02; status:enlist `ok)
 .qf.mkt.lookup:{[refs;events;spec]
     miss:.qf.mkt.spec_keys except key spec;
@@ -104,7 +104,8 @@
     attach:spec`attach;
     if[not 99h=type attach; attach:(attach,())!attach,()];
     tol:spec`tolerance;
-    if[not (abs type tol) in 16 -16h; '"asof.lookup: tolerance must be a timespan (0Nn for none)"];
+    / an atom: a timespan vector passed the type test and failed later with a bare 'type (#3265)
+    if[not -16h=type tol; '"asof.lookup: tolerance must be a timespan atom (0Nn for none)"];
     if[(not null tol)&tol<0D; '"asof.lookup: tolerance must not be negative"];
     .qf.util.require_cols[`qasof_lookup;`refs;refs;distinct ks,spec[`ref_time],value attach];
     .qf.util.require_cols[`qasof_lookup;`events;events;distinct ks,spec`event_time];

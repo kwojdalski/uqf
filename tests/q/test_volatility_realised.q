@@ -96,7 +96,7 @@
     .qt.support.assertApprox[enlist .qf.mkt.vol_tsrv[.qt.qf.mkt.volatility_realised.three[];enlist[`k]!enlist 2];enlist sqrt 0.0003;1e-12;"0.0003"];
     .qunit.assertTrue[null .qf.mkt.vol_tsrv[.qt.qf.mkt.volatility_realised.three[];enlist[`k]!enlist 4];"fewer returns than the slow scale"];
     / with K=1 the two scales coincide and the estimator is rv - rv = 0 whatever the path: refused, not 0 (#3200)
-    .qunit.assertThrows[{[w] .qf.mkt.vol_tsrv[w;enlist[`k]!enlist 1]};.qt.qf.mkt.volatility_realised.three[];"vol_tsrv: param k must be at least 2";"K=1 cancels itself"]};
+    .qunit.assertThrows[{[w] .qf.mkt.vol_tsrv[w;enlist[`k]!enlist 1]};.qt.qf.mkt.volatility_realised.three[];"vol_tsrv: param k must be a whole number, at least 2";"K=1 cancels itself"]};
 
 .qt.qf.mkt.volatility_realised.test_preaveraged_rv_weights_the_returns_and_subtracts_the_noise_term:{[t]
     / returns 0.01 0.02 -0.01 0.01 (n=4), k_n=3: g(1/3)=g(2/3)=1/3; rbar_i = (r_(i+1)+r_(i+2))/3 for i=0..2 (n-k+2=3 terms)
@@ -154,17 +154,26 @@
     short:.qt.qf.mkt.volatility.book enlist 100f;
     long:.qt.qf.mkt.volatility.rich_book[];
     kernel:{[w] .qf.mkt.vol_kernel[w;enlist[`bandwidth]!enlist 0]};
-    .qunit.assertThrows[kernel;short;"vol_kernel: param bandwidth must be at least 1";"bandwidth 0, one row"];
-    .qunit.assertThrows[kernel;long;"vol_kernel: param bandwidth must be at least 1";"bandwidth 0, forty rows (was null)"];
+    .qunit.assertThrows[kernel;short;"vol_kernel: param bandwidth must be a whole number, at least 1";"bandwidth 0, one row"];
+    .qunit.assertThrows[kernel;long;"vol_kernel: param bandwidth must be a whole number, at least 1";"bandwidth 0, forty rows (was null)"];
     tsrv:{[w] .qf.mkt.vol_tsrv[w;enlist[`k]!enlist 0]};
-    .qunit.assertThrows[tsrv;short;"vol_tsrv: param k must be at least 2";"k 0, one row"];
-    .qunit.assertThrows[tsrv;long;"vol_tsrv: param k must be at least 2";"k 0, forty rows (was null)"];
+    .qunit.assertThrows[tsrv;short;"vol_tsrv: param k must be a whole number, at least 2";"k 0, one row"];
+    .qunit.assertThrows[tsrv;long;"vol_tsrv: param k must be a whole number, at least 2";"k 0, forty rows (was null)"];
     preavg:{[w] .qf.mkt.vol_preavg[w;enlist[`k_n]!enlist 1]};
-    .qunit.assertThrows[preavg;short;"vol_preavg: param k_n must be at least 2";"k_n 1, one row"];
-    .qunit.assertThrows[preavg;long;"vol_preavg: param k_n must be at least 2";"k_n 1, forty rows (was null)"];
+    .qunit.assertThrows[preavg;short;"vol_preavg: param k_n must be a whole number, at least 2";"k_n 1, one row"];
+    .qunit.assertThrows[preavg;long;"vol_preavg: param k_n must be a whole number, at least 2";"k_n 1, forty rows (was null)"];
     theta:{[w] .qf.mkt.vol_preavg[w;enlist[`theta]!enlist 0f]};
     .qunit.assertThrows[theta;short;"vol_preavg: param theta must be a positive number (a null is refused)";"theta 0 with k_n left to it, one row"];
     .qunit.assertThrows[theta;long;"vol_preavg: param theta must be a positive number*";"theta 0, forty rows"];
     / a valid k_n makes theta irrelevant, and a k_n above the number of returns is still a null, not a refusal
     .qunit.assertTrue[not null .qf.mkt.vol_preavg[long;`k_n`theta!(3;0f)];"theta is not read when k_n is stated"];
     .qunit.assertTrue[null .qf.mkt.vol_preavg[long;enlist[`k_n]!enlist 500];"a k_n above the returns is a null"]};
+
+.qt.qf.mkt.volatility_realised.test_a_whole_number_param_refuses_a_fraction:{[t]
+    / #3265: bandwidth 2.5, k 2.5 and k_n 2.5 were rounded and measured as 3 (or 2).
+    w:([] time:2026.09.17D10:00:00.000000000+1000000000*til 9; mid:100f*exp 0 0.01 0.03 0.02 0.035 0.01 0.02 0.04 0.03);
+    .qunit.assertThrows[{[w] .qf.mkt.vol_kernel[w;enlist[`bandwidth]!enlist 2.5]};w;"vol_kernel: param bandwidth must be a whole number, at least 1";"bandwidth"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_tsrv[w;enlist[`k]!enlist 2.5]};w;"vol_tsrv: param k must be a whole number, at least 2";"k"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_preavg[w;enlist[`k_n]!enlist 2.5]};w;"vol_preavg: param k_n must be a whole number, at least 2";"k_n"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_tick_rv[w;enlist[`every]!enlist 1.5]};w;"vol_tick_rv: param every must be a whole number, at least 1";"every"];
+    .qunit.assertEquals[.qf.mkt.vol_kernel[w;enlist[`bandwidth]!enlist 3f];.qf.mkt.vol_kernel[w;enlist[`bandwidth]!enlist 3];"an integral float is still a whole number"]};
