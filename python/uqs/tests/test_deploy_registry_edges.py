@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from uqs import state
 from uqs.deploy import (
     control,
     history,
@@ -173,7 +174,7 @@ def test_worktrees_sharing_one_registry_through_symlinks_take_one_lock(tmp_path,
     links = (a / history.HISTORY, b / history.HISTORY)
     for link in links:
         link.symlink_to(shared.with_name(history.HISTORY))
-    assert target_changes.lock_beside(links[0]) == target_changes.lock_beside(links[1])
+    assert state.lock_beside(links[0]) == state.lock_beside(links[1])
 
 
 @pytest.mark.parametrize("where", ["history", "file"])
@@ -191,7 +192,14 @@ def test_an_interrupted_rename_can_be_run_again_to_finish(root, monkeypatch, whe
         if where == "history":
             m.setattr(history, "rename_target", interrupted)
         else:
-            m.setattr(target_changes, "write_atomically", interrupted)
+            real_write = state.write_atomic
+
+            def file_interrupted(path, *args, **kw):
+                if Path(path).name == targets.DECLARATION:
+                    raise KeyboardInterrupt
+                return real_write(path, *args, **kw)
+
+            m.setattr(state, "write_atomic", file_interrupted)
         with pytest.raises(KeyboardInterrupt):
             target_changes.rename(root, "prod", "production", "uqs target rename")
     assert "prod" in targets.read(root), "the file is renamed last"

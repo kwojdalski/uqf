@@ -28,16 +28,14 @@ first: the rename must replace the registry, not the link.
 from __future__ import annotations
 
 import csv
-import fcntl
 import hashlib
-import os
 import re
-import stat
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from uqs import state
 from uqs.attach import config
 from uqs.attach.config import AttachmentError
 
@@ -147,44 +145,18 @@ class Registry:
 def locked(path: Path | str, root: Path | None = None) -> Iterator[None]:
     """Hold the one lock every attachment takes to change the process file at
     `path` (by the file it resolves to), waiting for another holder. The lock
-    file lives in the attachments' state folder, not beside the site's file."""
-    key = hashlib.sha256(str(Path(path).resolve()).encode()).hexdigest()[:16]
+    file lives in the attachments' state folder, not beside the site's file:
+    the site's directory is not ours to leave files in."""
+    key = hashlib.sha256(str(state.real(path)).encode()).hexdigest()[:16]
     folder = (root or config.state_root()) / ".registry-locks"
-    folder.mkdir(parents=True, exist_ok=True)
-    with (folder / f"{key}.lock").open("w") as fh:
-        fcntl.flock(fh, fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            fcntl.flock(fh, fcntl.LOCK_UN)
+    with state.locked(path, None, lock=folder / f"{key}.lock"):
+        yield
 
 
 def write(path: Path, data: bytes, mode: int | None = None) -> None:
     """Replace `path` with `data` whole or not at all, keeping its mode (and owner
     where allowed) - or `mode` for a file that does not exist yet."""
-    target = path.resolve()
-    try:
-        st = target.stat()
-        mode, owner = stat.S_IMODE(st.st_mode), (st.st_uid, st.st_gid)
-    except FileNotFoundError:
-        owner = None
-    tmp = target.with_name(f".{target.name}.uqs-{os.getpid()}.tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    try:
-        with os.fdopen(fd, "wb") as fh:
-            fh.write(data)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.chmod(tmp, 0o644 if mode is None else mode)
-        if owner is not None:
-            try:
-                os.chown(tmp, *owner)
-            except PermissionError:
-                pass  # another user's file this user may write: it becomes ours, as cp would
-        os.replace(tmp, target)
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        raise
+    state.write_atomic(path, data, mode=0o644 if mode is None else mode, keep_owner=True)
 
 
 def _text(line: bytes) -> str:

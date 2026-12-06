@@ -10,7 +10,6 @@ target when it is renamed, and goes when it is removed (target_changes, #3251).
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 from collections.abc import Iterator, Mapping
@@ -19,7 +18,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from uqs.deploy import target_changes, targets
+from uqs import state
+from uqs.deploy import targets
 
 #: The record of each mapping's last successful check, beside the registry.
 CHECKS = "tunnel_checks.json"
@@ -94,15 +94,11 @@ def _updating(root: Path) -> Iterator[dict[str, dict[str, dict[str, Any]]]]:
     symlink (#3251) - and through a temp file and one rename, so a reader
     never sees half of it. A write that fails raises, and leaves the record."""
     path = checks_path(root)
-    with target_changes.lock_beside(path).open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        try:
-            every = read_checks(root)
-            yield every
-            text = json.dumps({"targets": every}, indent=2, sort_keys=True) + "\n"
-            target_changes.write_atomically(path, text)
-        finally:
-            fcntl.flock(lock, fcntl.LOCK_UN)
+    with state.locked(path, None):
+        every = read_checks(root)
+        yield every
+        text = json.dumps({"targets": every}, indent=2, sort_keys=True) + "\n"
+        state.write_atomic(path, text)
 
 
 def same_server(last: object, ssh: str) -> bool:

@@ -7,19 +7,16 @@ lifecycle.DetachedProcess's, split out of it to keep that module readable.
 
 from __future__ import annotations
 
-import os
 import subprocess
 from pathlib import Path
 
+from uqs import state
 from uqs.paths import UqsError
 
 
 def record_pid(pid_path: Path, pid: int, identity: str) -> None:
     """Write the pid file whole or not at all: a reader never sees half of it (#3253)."""
-    pid_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = pid_path.with_name(f".{pid_path.name}.{os.getpid()}.tmp")
-    tmp.write_text(f"{pid}\n{identity}\n")
-    tmp.replace(pid_path)
+    state.write_atomic(pid_path, f"{pid}\n{identity}\n")
 
 
 def abandon(process: subprocess.Popen[bytes], grace: float) -> None:

@@ -27,7 +27,6 @@ a history that could not be written is worth a warning, not an error.
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import re
@@ -37,6 +36,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
+from uqs import state
 from uqs.cells import Shown
 from uqs.deploy import inspection, target_changelog, target_changes, targets
 from uqs.deploy.config import Config, DeployError
@@ -104,17 +104,13 @@ def _updating(root: Path) -> Iterator[list[dict]]:
     entry nor publishes a half-written file (#2578)."""
     path = history_path(root)
     # beside the file written, so worktrees sharing it through a symlink share one lock
-    with target_changes.lock_beside(path).open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        try:
-            entries = read(root)
-            before = list(entries)
-            yield entries
-            if entries != before:
-                text = json.dumps({"deployments": entries[-KEEP:]}, indent=2) + "\n"
-                target_changes.write_atomically(path, text)
-        finally:
-            fcntl.flock(lock, fcntl.LOCK_UN)
+    with state.locked(path, None):
+        entries = read(root)
+        before = list(entries)
+        yield entries
+        if entries != before:
+            text = json.dumps({"deployments": entries[-KEEP:]}, indent=2) + "\n"
+            state.write_atomic(path, text)
 
 
 def server_of(host: str) -> str:

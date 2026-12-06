@@ -40,6 +40,7 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from uqs import state
 from uqs.attach.overrides import Override
 from uqs.attach.schema import TableSpec
 from uqs.paths import UqsError, no_such
@@ -246,25 +247,8 @@ def from_json(data: dict) -> Attachment:
     )
 
 
-def atomic_write(path: Path, text: str | bytes) -> None:
-    """Replace `path` whole or not at all: a crash leaves the old file. Bytes
-    are written as given - no encoding, no newline translation."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    # A name of its own: two writers of one file never share a temp file (#2909).
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.{os.urandom(4).hex()}.tmp")
-    try:
-        with tmp.open("wb" if isinstance(text, bytes) else "w") as fh:
-            fh.write(text)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.replace(tmp, path)
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        raise
-
-
 def unreplaceable(path: Path) -> str:
-    """Why atomic_write cannot replace the file at `path` for this user, "" when it
+    """Why state.write_atomic cannot replace the file at `path` for this user, "" when it
     can. The preflight asks it, so a plan never approves a write apply cannot make
     (#2910): the new file is written beside the old one and renamed over it, so
     the directory must take a new file, not only the file be writable."""
@@ -285,7 +269,7 @@ def file_locked(path: Path) -> Iterator[None]:
     shared by every attachment on it, and `locked` is one per attachment.
 
     The lock is flock on the file itself, so it needs nothing beside it. A
-    replace (atomic_write) puts a new file at the path, so a holder that got the
+    replace (state.write_atomic) puts a new file at the path, so a holder that got the
     lock on the one replaced under it lets go and takes it again on the new one.
     Released by the kernel if the holder dies. Raises OSError (FileNotFoundError)
     for a file that is not there.
@@ -309,7 +293,7 @@ def file_locked(path: Path) -> Iterator[None]:
 
 def save(att: Attachment, root: Path | None = None) -> Path:
     path = directory(att.name, root) / CONFIG_FILE
-    atomic_write(path, json.dumps(to_json(att), indent=2, sort_keys=True) + "\n")
+    state.write_atomic(path, json.dumps(to_json(att), indent=2, sort_keys=True) + "\n")
     return path
 
 
@@ -345,16 +329,10 @@ def locked(name: str, root: Path | None = None) -> Iterator[None]:
     released by the kernel if the holder dies.
     """
     folder = directory(name, root)
-    folder.mkdir(parents=True, exist_ok=True)
-    with (folder / ".lock").open("w") as fh:
-        try:
-            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            raise AttachmentError(
-                f"another uqs operation on attachment {name} is running (lock held on "
-                f"{folder / '.lock'}) - wait for it, or check `ps` if it is stale"
-            ) from None
-        try:
-            yield
-        finally:
-            fcntl.flock(fh, fcntl.LOCK_UN)
+    lock = folder / ".lock"
+    busy = (
+        f"another uqs operation on attachment {name} is running (lock held on "
+        f"{lock}) - wait for it, or check `ps` if it is stale"
+    )
+    with state.locked(folder / CONFIG_FILE, 0, lock=lock, busy=busy, refuse=AttachmentError):
+        yield
