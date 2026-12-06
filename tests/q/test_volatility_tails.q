@@ -110,3 +110,8 @@
     / #3265: lag 1.5 was rounded to 2.
     w:([] time:2026.09.17D10:00:00.000000000+1000000000*til 9; mid:100f*exp 0 0.01 0.03 0.02 0.035 0.01 0.02 0.04 0.03);
     .qunit.assertThrows[{[w] .qf.mkt.vol_abs_autocorr[w;enlist[`lag]!enlist 1.5]};w;"vol_abs_autocorr: param lag must be a whole number, at least 1";"a fraction of a lag"]};
+
+.qt.qf.mkt.volatility_tails.test_max_excursion_is_null_on_one_priced_mid:{[t]
+    / #3340: one priced mid (the other row one-sided) read 0 bps, not null
+    w:([] time:2026.09.17D10:00:00.000000000+1000000000*til 2; mid:100 0n);
+    .qunit.assertTrue[null .qf.mkt.vol_max_excursion[w;::];"null"]};

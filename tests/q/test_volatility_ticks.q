@@ -104,13 +104,37 @@
     .qunit.assertTrue[null .qf.mkt.vol_trade_rate[([] time:enlist t0;price:enlist 100f);::];"over the trades' own span one trade is still no span"]};
 
 .qt.qf.mkt.volatility_ticks.test_tick_levels_round_a_half_tick_the_same_on_every_interpreter:{[t]
-    / #3265: 1.10005 is 11000.5 ticks of 0.0001; `long$ made it 11001 on KDB-X and 11000 on PeachQ, a fourth level on one. Half away
-    / from zero: 11001 11001 11002 11003, three levels.
+    / #3265: 1.10005 is 11000.5 ticks of 0.0001; `long$ made it 11001 on KDB-X and 11000 on PeachQ. Half away from zero:
+    / 11000.5 11001.5 11002.5 11003.5 are 11001 11002 11003 11004, four levels. Until #3340 1.10015%0.0001 landed a hair
+    / below 11001.5 and rounded down to 11001, merging the first two.
     w:([] time:2026.09.17D10:00:00.000000000+1000000000*til 4; mid:1.10005 1.10015 1.10025 1.10035);
-    .qunit.assertEquals[.qf.mkt.vol_tick_levels[w;enlist[`tick]!enlist 0.0001];3f;"three levels on both interpreters"]};
+    .qunit.assertEquals[.qf.mkt.vol_tick_levels[w;enlist[`tick]!enlist 0.0001];4f;"four levels on both interpreters"]};
 
 .qt.qf.mkt.volatility_ticks.test_an_infinite_tick_is_refused:{[t]
     / #3265: tick 0w passed the positive check and read every move as zero ticks.
     w:([] time:2026.09.17D10:00:00.000000000+1000000000*til 3; mid:100 100.5 100.5);
     .qunit.assertThrows[{[w] .qf.mkt.vol_tick_move[w;enlist[`tick]!enlist 0w]};w;"vol_tick_move: param tick must be finite";"tick_move"];
     .qunit.assertThrows[{[w] .qf.mkt.vol_tick_levels[w;enlist[`tick]!enlist 0w]};w;"vol_tick_levels: param tick must be finite";"tick_levels"]};
+
+.qt.qf.mkt.volatility_ticks.test_a_symmetric_spread_change_is_no_move:{[t]
+    / #3340: bids 1.00002/1.00001 against asks 1.00004/1.00005 keep the mid at 1.00003 throughout. The mids differ by an ulp,
+    / which the tick measures counted as moves (balance 1/3, reversal 1, intensity 1/s, run 1, 2.2e-11 ticks, 2 levels).
+    bk:([] t:2026.09.17D10:00:00+1000000000*til 4; bid_prices:enlist each 1.00002 1.00001 1.00002 1.00001;
+        bid_sizes:4#enlist enlist 1e6; ask_prices:enlist each 1.00004 1.00005 1.00004 1.00005; ask_sizes:4#enlist enlist 1e6);
+    w:.qf.mkt.vol_book[bk;`t];
+    .qunit.assertEquals[.qf.mkt.vol_tick_balance[w;::];0f;"balance: three zero moves"];
+    .qunit.assertTrue[null .qf.mkt.vol_tick_reversal[w;::];"reversal: no non-zero move"];
+    .qunit.assertEquals[.qf.mkt.vol_tick_intensity[w;::];0f;"intensity: no move in 3 s"];
+    .qunit.assertTrue[null .qf.mkt.vol_tick_run[w;::];"run: the mid never moves"];
+    .qunit.assertTrue[null .qf.mkt.vol_tick_move[w;enlist[`tick]!enlist 0.00001];"tick_move: the mid never moves"];
+    .qunit.assertEquals[.qf.mkt.vol_tick_levels[w;::];1f;"one level without a tick"];
+    .qunit.assertEquals[.qf.mkt.vol_tick_levels[w;enlist[`tick]!enlist 0.00001];1f;"one level with one"];
+    / the Hawkes events read the same rule: no change
+    .qunit.assertEquals[(.qf.mkt.vol_mid_events w)`events;`float$();"no Hawkes event"]};
+
+.qt.qf.mkt.volatility_ticks.test_tick_levels_keeps_half_tick_mids_a_tick_apart_distinct:{[t]
+    / #3340: mids 1.100035 and 1.100045 (one-pip spreads) are 110003.5 and 110004.5 ticks, so 110004 and 110005: two levels.
+    / The mids are built as the job builds them, 0.5*(bid+ask) of decimal-parsed prices, which put 1.100045 a hair below the half.
+    b:"F"$("1.10003";"1.10004"); a:"F"$("1.10004";"1.10005");
+    w:([] time:2026.09.17D10:00:00 2026.09.17D10:00:01; mid:0.5*b+a);
+    .qunit.assertEquals[.qf.mkt.vol_tick_levels[w;enlist[`tick]!enlist 0.00001];2f;"two levels"]};

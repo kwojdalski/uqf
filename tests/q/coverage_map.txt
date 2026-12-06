@@ -2166,6 +2166,7 @@ src/market_data/microstructure.q	.qf.mkt.late_rows	test_docstring_examples.q,tes
 src/market_data/microstructure.q	.qf.mkt.level_at	test_docstring_examples.q,test_microstructure.q
 src/market_data/microstructure.q	.qf.mkt.microprice	test_docstring_examples.q,test_microstructure.q
 src/market_data/microstructure.q	.qf.mkt.microprice_divergence	test_docstring_examples.q,test_microstructure.q
+src/market_data/microstructure.q	.qf.mkt.mid_moves	test_docstring_examples.q,test_microstructure.q,test_volatility_models.q,test_volatility_ticks.q
 src/market_data/microstructure.q	.qf.mkt.mid_price	test_docstring_examples.q,test_microstructure.q
 src/market_data/microstructure.q	.qf.mkt.mid_price_acceleration	test_microstructure.q
 src/market_data/microstructure.q	.qf.mkt.mid_price_velocity	test_microstructure.q
@@ -2174,6 +2175,7 @@ src/market_data/microstructure.q	.qf.mkt.ofi_at_level	test_microstructure.q
 src/market_data/microstructure.q	.qf.mkt.ofi_autocorrelation	test_microstructure.q
 src/market_data/microstructure.q	.qf.mkt.ofi_multilevel	test_microstructure.q
 src/market_data/microstructure.q	.qf.mkt.order_book_imbalance	test_docstring_examples.q,test_microstructure.q
+src/market_data/microstructure.q	.qf.mkt.price_ticks	test_docstring_examples.q,test_microstructure.q,test_volatility_ticks.q
 src/market_data/microstructure.q	.qf.mkt.queue_depletion_rate	test_microstructure.q
 src/market_data/microstructure.q	.qf.mkt.quote_state0	test_docstring_examples.q,test_microstructure.q
 src/market_data/microstructure.q	.qf.mkt.quote_states0	test_docstring_examples.q,test_microstructure.q,test_options_contract.q

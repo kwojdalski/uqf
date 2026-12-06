@@ -97,3 +97,18 @@
     / the defaults: 1m fills at the touch everywhere, a zero cost to compare against
     .qunit.assertTrue[null v[`additive;()!()];"1m costs nothing from the touch"];
     .qunit.assertThrows[v[`additive];`size1`size2!4e6 2e6;"lob_impact_convexity: param size2 must be larger than size1";"sizes the wrong way round"]};
+
+.qt.qf.mkt.lob_features_price.test_a_crossed_book_is_left_out_of_the_spread:{[t]
+    / #3340: four 1 s books, three at 1.1000/1.1002 and one crossed at 1.1004/1.1002. The crossed book's -1.8 bps was
+    / weighed in (twa 0.909, min -1.818); null on it, the spread is the valid books' 1e4*0.0002/1.1001, as vol_quoted_spread.
+    tm:2026.09.17D10:00:00+1000000000*til 4;
+    x:([] t:tm; bid_prices:enlist each 1.1000 1.1000 1.1004 1.1000; bid_sizes:4#enlist enlist 1e6;
+        ask_prices:4#enlist enlist 1.1002; ask_sizes:4#enlist enlist 1e6; ladder:4#`additive);
+    span:`start`end!(tm 0;2026.09.17D10:00:04);
+    w:.qf.mkt.lob_book[x;`t;span`start;span`end];
+    s:1e4*0.0002%1.1001;
+    .qt.qf.mkt.lob_features_price.near[.qf.mkt.lob_spread_bps[w;span];s;"twa"];
+    .qt.qf.mkt.lob_features_price.near[.qf.mkt.lob_spread_bps[w;span,enlist[`agg]!enlist `min];s;"min"];
+    .qt.qf.mkt.lob_features_price.near[.qf.mkt.vol_quoted_spread[.qf.mkt.vol_book[x;`t];::];s;"vol_quoted_spread agrees"];
+    / the sweep's spread: 1m at the touch on each side is the touch spread, the crossed book's null too
+    .qt.qf.mkt.lob_features_price.near[.qf.mkt.lob_sweep_spread_bps[w;span,`size`agg!(1e6;`min)];s;"sweep min"]};

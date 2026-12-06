@@ -101,6 +101,34 @@
 .qf.mkt.mid_price:{[bid_prices;ask_prices]
     0.5*((.qf.mkt.l0_price[bid_prices])+.qf.mkt.l0_price[ask_prices])};
 
+/ The moves of a mid between consecutive rows, by the library's one rule for whether a mid moved: two mids q's tolerant
+/ = calls equal did not move, and their move is exactly 0. A spread that widens or narrows symmetrically keeps the mid,
+/ but 0.5*(bid+ask) can land one ulp away, and an exact difference read that 2.2e-16 as a move (#3340). Every measure
+/ that asks whether the mid moved - the tick proxies, the Hawkes events, the mid velocity - reads it here.
+/ @param mids a numeric vector of mids, oldest first
+/ @return a float vector one shorter than mids: each mid less the previous, 0 where they are equal, null where either is
+/ @eg .qf.mkt.mid_moves 0.5*1.00002 1.00001 1.00002+1.00004 1.00005 1.00004  -> 0 0f
+.qf.mkt.mid_moves:{[mids]
+    m:`float$mids;
+    / "f"$ keeps no mids `float$() on PeachQ, whose 1_ deltas of an empty float vector is ()
+    d:"f"$1_ deltas m;
+    / null = null is true in q, so the null moves are kept out: a null mid keeps a null move, not a zero one
+    @[d;where ((1_ m)=-1_ m) and not null d;:;0f]};
+
+/ A price in whole ticks, a half rounded away from zero, the half judged by the same tolerant = as mid_moves. A mid of
+/ a one-tick spread sits on a half tick, and px%tick lands a hair either side of it: rounded exactly, about half of
+/ those went down, so mids a tick apart merged into one level (#3340).
+/ @param px a price or a vector of prices
+/ @param tick the positive price increment
+/ @return the price in ticks, as longs; a null price stays null
+/ @eg .qf.mkt.price_ticks[0.5*1.10003 1.10004+1.10004 1.10005;0.00001]  -> 110004 110005
+.qf.mkt.price_ticks:{[px;tick]
+    r:(`float$px)%`float$tick;
+    a:abs r;
+    f:floor a;
+    half:f+0.5;
+    (signum r)*(f+(a>half) or a=half)};
+
 / Book pressure at one level: (Vbid-Vask)/(Vbid+Vask), in [-1,1]. Exactly 0
 / when both sizes are 0 at a level that DOES exist for that row - distinct
 / from level_at's null for a level that doesn't exist at all.
@@ -232,8 +260,8 @@
 .qf.mkt.mid_price_velocity:{[quotes;sym]
     sub:.qf.mkt.quotes_for_sym[`mid_price_velocity;quotes;sym];
     mids:.qf.mkt.mid_price[sub`bid_prices;sub`ask_prices];
-    velocity:deltas mids;
-    "f"$@[velocity;til 1&count velocity;:;0n]};
+    / mid_moves' rule: a mid that did not move has velocity 0, not the ulp 0.5*(bid+ask) can leave (#3340)
+    "f"$((1&count mids)#0n),.qf.mkt.mid_moves mids};
 
 / Second difference of the L0 mid price for one sym's quotes. Index 0 is
 / already null from mid_price_velocity's own override (kept as-is by
