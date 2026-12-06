@@ -42,6 +42,18 @@
 / withheld, and a plant contract refusal (the rows themselves) from a check's (#3149).
 .qetl.job.stream.withheld_last:`job`table`rows`withheld`reason!(`;`;0;0;"")
 
+/ Did the publishes since withheld_n stood at `w0` withhold a batch whole, for a reason a later tick can clear - a
+/ check (or a table outside outputs), not the plant contract, whose rows are wrong however often they are sent? A
+/ publish seam withholds by returning, so a job that closes or advances on publishing reads this to keep what was
+/ held for the next tick (#3261).
+/ @param w0 .qetl.job.stream.withheld_n before the publish
+/ @return a boolean
+/ @eg .qetl.job.stream.withheld_whole .qetl.job.stream.withheld_n  ->  0b
+.qetl.job.stream.withheld_whole:{[w0]
+    if[w0=.qetl.job.stream.withheld_n; :0b];
+    w:.qetl.job.stream.withheld_last;
+    $[w[`withheld]<w`rows; 0b; not w[`reason] like "plant contract*"]}
+
 / At the end of a day, record that a carrying job carried across it (#1072) -
 / but only once its snapshot was published (#1307). A failed or withheld
 / snapshot leaves the marker where it was, so a restart catches up from the

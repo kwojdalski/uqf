@@ -560,6 +560,7 @@ qetl.job.stream,clock_of,function,2,now x
 qetl.job.stream,cursor_name,function,1,job
 qetl.job.stream,cursor_ops,function,1,job
 qetl.job.stream,day_marker_path,function,1,job
+qetl.job.stream,day_open,dict,,
 qetl.job.stream,def,function,1,job
 qetl.job.stream,define,function,2,job decl
 qetl.job.stream,defined,function,1,
@@ -598,6 +599,7 @@ qetl.job.stream,preview_window,function,4,job n window_start window_end
 qetl.job.stream,procnames,dict,,
 qetl.job.stream,quarantine,function,5,job t position err rows
 qetl.job.stream,quarantine_cap,value,,
+qetl.job.stream,quarantine_count,dict,,
 qetl.job.stream,quarantined,table,,
 qetl.job.stream,recovery_keys,value,,
 qetl.job.stream,registries,value,,
@@ -623,6 +625,7 @@ qetl.job.stream,wire,function,2,job publisher
 qetl.job.stream,with_defaults,function,1,decl
 qetl.job.stream,withheld_last,dict,,
 qetl.job.stream,withheld_n,value,,
+qetl.job.stream,withheld_whole,function,1,w0
 qetl.job.stream.bars,assign,function,3,width tc x
 qetl.job.stream.bars,close_ready,function,2,name now
 qetl.job.stream.bars,def,function,1,name
@@ -2175,6 +2178,7 @@ qpipe.job.book_liquidity_1m,now,function,1,
 qpipe.job.book_liquidity_1m,on_batch,projection,2,t x
 qpipe.job.book_liquidity_1m,on_endofday,projection,1,dt
 qpipe.job.book_liquidity_1m,on_timer,projection,1,tick
+qpipe.job.book_liquidity_1m,open_roll,value,,
 qpipe.job.book_liquidity_1m,pending,table,,
 qpipe.job.book_liquidity_1m,publish,projection,2,t x
 qpipe.job.cross,cross_pairs,value,,
@@ -2213,6 +2217,7 @@ qpipe.job.crypto_book_1s,now,function,1,
 qpipe.job.crypto_book_1s,on_batch,projection,2,t x
 qpipe.job.crypto_book_1s,on_endofday,projection,1,dt
 qpipe.job.crypto_book_1s,on_timer,projection,1,tick
+qpipe.job.crypto_book_1s,open_roll,value,,
 qpipe.job.crypto_book_1s,pending,table,,
 qpipe.job.crypto_book_1s,publish,projection,2,t x
 qpipe.job.crypto_markout,completed,table,,
@@ -2427,6 +2432,7 @@ qpipe.job.exec_bars,now,function,1,
 qpipe.job.exec_bars,on_batch,projection,2,t x
 qpipe.job.exec_bars,on_endofday,projection,1,dt
 qpipe.job.exec_bars,on_timer,projection,1,tick
+qpipe.job.exec_bars,open_roll,value,,
 qpipe.job.exec_bars,pending,table,,
 qpipe.job.exec_bars,publish,projection,2,t x
 qpipe.job.exec_benchmark_fills,completed,table,,
@@ -2513,6 +2519,7 @@ qpipe.job.flow_segment_stats,now,function,1,
 qpipe.job.flow_segment_stats,on_batch,projection,2,t x
 qpipe.job.flow_segment_stats,on_endofday,projection,1,dt
 qpipe.job.flow_segment_stats,on_timer,projection,1,tick
+qpipe.job.flow_segment_stats,open_roll,value,,
 qpipe.job.flow_segment_stats,pending,table,,
 qpipe.job.flow_segment_stats,publish,projection,2,t x
 qpipe.job.fx_feed,on_timer,function,1,
@@ -3142,6 +3149,7 @@ qpipe.job.order_latency_events,now,function,1,
 qpipe.job.order_latency_events,on_batch,projection,2,t x
 qpipe.job.order_latency_events,on_endofday,projection,1,dt
 qpipe.job.order_latency_events,on_timer,projection,1,tick
+qpipe.job.order_latency_events,open_roll,value,,
 qpipe.job.order_latency_events,pending,table,,
 qpipe.job.order_latency_events,publish,projection,2,t x
 qpipe.job.order_latency_events,report_rows,table,,
@@ -3152,6 +3160,7 @@ qpipe.job.order_latency_orders,now,function,1,
 qpipe.job.order_latency_orders,on_batch,projection,2,t x
 qpipe.job.order_latency_orders,on_endofday,projection,1,dt
 qpipe.job.order_latency_orders,on_timer,projection,1,tick
+qpipe.job.order_latency_orders,open_roll,value,,
 qpipe.job.order_latency_orders,order_rows,table,,
 qpipe.job.order_latency_orders,pending,table,,
 qpipe.job.order_latency_orders,publish,projection,2,t x

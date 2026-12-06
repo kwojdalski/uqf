@@ -111,6 +111,11 @@
         '"define: ",string[job],"'s poll ",(", " sv string bad)," must be functions"];
     if[count bad:(`source`cursor inter key p) where not -11h=type each p `source`cursor inter key p;
         '"define: ",string[job],"'s poll ",(", " sv string bad)," must be symbols"];
+    / two feeds on one cursor skip each other's pages: each advances it past what the other has not fetched (#3261)
+    c:$[`cursor in key p; p`cursor; job];
+    others:(.qetl.job.stream.defined[] except job) where {[j] `poll in key .qetl.job.stream.def j} each .qetl.job.stream.defined[] except job;
+    if[count sharing:others where c=.qetl.job.stream.cursor_name each others;
+        '"define: ",string[job],"'s poll cursor ",string[c]," is already advanced by ",(", " sv string sharing)," - give each feed a cursor of its own"];
     if[`page_limit in key p;
         if[not $[-7h=type p`page_limit; 0<p`page_limit; 0b];
             '"define: ",string[job],"'s poll page_limit must be a positive long - the most rows one fetch returns"]];

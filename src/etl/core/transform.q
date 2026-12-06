@@ -351,7 +351,8 @@
     rows:.qetl.transform.verify_example[name;d] each exs;
     empty_inputs:{0#x} each d`inputs;
     empty_case:`inputs`expected!(empty_inputs;d`output);
-    if[d`as_of; empty_case[`as_of]:$[count exs; first exs`as_of; 0Np]];
+    / (first exs)`as_of, not first exs`as_of: examples with differing keys are a list of dicts, not a table (#3261)
+    if[d`as_of; empty_case[`as_of]:$[count exs; (first exs)`as_of; 0Np]];
     rows,:enlist .qetl.transform.verify_example[name;d;empty_case];
     ([] example:(`$string til count exs),`empty;
         passed:rows[;0];

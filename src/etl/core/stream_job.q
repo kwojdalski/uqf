@@ -401,6 +401,7 @@
     .qetl.job.stream.carry_log::(enlist job) _ .qetl.job.stream.carry_log;
     .qetl.job.stream.caught_up::(enlist job) _ .qetl.job.stream.caught_up;
     .qetl.job.stream.unrestored::(enlist job) _ .qetl.job.stream.unrestored;
+    .qetl.job.stream.day_open::(enlist job) _ .qetl.job.stream.day_open;
     job}
 
 / Every registered job, for the runner and for tests.
@@ -556,7 +557,8 @@
 .qetl.job.stream.withhold:{[job;t;x;msg;f;n]
     .[.qetl.stream_health.record;(job;0b;msg);::];
     / the reason is the one stream health holds, and which gate withheld it - a contract refusal ran no check (#2954)
-    .[{.qetl.log.ch.err[`transform;y;(enlist[`job]!enlist x),z]};(job;$[msg like "check *"; "publish check withheld rows"; "plant contract withheld rows"];
+    / a table outside the job's outputs ran neither gate: it is named for what it is (#3261)
+    .[{.qetl.log.ch.err[`transform;y;(enlist[`job]!enlist x),z]};(job;$[msg like "check *"; "publish check withheld rows"; msg like "plant contract*"; "plant contract withheld rows"; "undeclared table withheld rows"];
         `table`rows`withheld`failures`reason!(t;.qetl.job.stream.row_count[t;x];n;$[.Q.qt f;300 sublist .Q.s1 5 sublist f;""];300 sublist msg));::];
     .qetl.job.stream.withheld_n::.qetl.job.stream.withheld_n+1;
     .qetl.job.stream.withheld_last::`job`table`rows`withheld`reason!(job;t;.qetl.job.stream.row_count[t;x];n;msg);
@@ -748,6 +750,11 @@
 / end_of_day tells.
 .qetl.job.stream.running:`symbol$()
 
+/ job -> a day whose end it has been told of but still holds windows of open (a bars job under end_of_day `lateness,
+/ or one whose check held the day's last bars): end_of_day does not move its day marker past that day, and the job
+/ moves it itself once the last of them closes (#3261).
+.qetl.job.stream.day_open:(`symbol$())!`date$()
+
 / The plant's day has ended: call each running job's on_endofday with it.
 / .
 / Called by the runner - TorQ's root `endofday` (.qtorq.install_period_handlers),
@@ -771,7 +778,9 @@
     / a job that restores from its output has closed the day: it now runs on the
     / next. One whose on_endofday threw keeps the day, so a restart replays it (#2854)
     rs:.qetl.job.stream.running where .qetl.job.stream.restores each .qetl.job.stream.running;
-    .qetl.job.stream.mark_day_ran[;dt+1] each rs except js where not ok;
+    / one still holding windows of the day open moves its marker itself once they close (#3261)
+    held:where dt=.qetl.job.stream.day_open;
+    .qetl.job.stream.mark_day_ran[;dt+1] each rs except (js where not ok),held;
     js where ok}
 
 .qetl.job.stream.unwired:{[job]

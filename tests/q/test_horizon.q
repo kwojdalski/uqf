@@ -344,12 +344,12 @@
 
 .qt.qetl.job.stream.horizons.test_a_missing_cross_leg_holds_the_event_then_expires_it_with_the_reason:{[t]
     / the event needs keys a and b; only a is ever quoted
-    nm:.qt.qetl.job.stream.horizons.sjob[`hz_s3;`event_time`ready_on`legs`expire_after!(`source_time;`reference;{[e] (count e)#enlist `a`b};0D00:00:05)];
+    nm:.qt.qetl.job.stream.horizons.sjob[`hz_s3;`event_time`ready_on`legs`expire_after`lateness!(`source_time;`reference;{[e] (count e)#enlist `a`b};0D00:00:35;0D00:00:31)];
     (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_refs;.qt.qetl.job.stream.horizons.rf[`a;.qt.qetl.job.stream.horizons.t0+-0D00:00:01 0D00:00:02;1 2f]];
     (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;.qt.qetl.job.stream.horizons.sev[`a;.qt.qetl.job.stream.horizons.t0;`e1]];
     (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:03;
     .qunit.assertEquals[count .qt.qetl.job.stream.horizons.ns[nm;`pending];1;"leg b has no reference, so it waits"];
-    (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:06;
+    (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:36;
     / #3149: given up on, it is still scored on what is held, as the backfill publishes it - the leg it lacks unavailable
     .qunit.assertEquals[count .qt.qetl.job.stream.horizons.sent;1;"scored at expiry, not dropped"];
     gone:.qt.qetl.job.stream.horizons.ns[nm;`expired];
@@ -473,7 +473,7 @@
         "*max_lateness, which is now lateness*";"the old key"]};
 
 .qt.qetl.job.stream.horizons.test_a_late_event_is_not_falsely_expired_under_reference_readiness:{[t]
-    nm:.qt.qetl.job.stream.horizons.sjob[`hz_l3;`event_time`ready_on`expire_after!(`source_time;`reference;0D00:01)];
+    nm:.qt.qetl.job.stream.horizons.sjob[`hz_l3;`event_time`ready_on`expire_after`lateness!(`source_time;`reference;0D00:01;0D00:00:30)];
     (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_refs;.qt.qetl.job.stream.horizons.late_refs[]];
     (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:25;
     (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;.qt.qetl.job.stream.horizons.sev[`a;.qt.qetl.job.stream.horizons.t0;`e1]];
@@ -601,12 +601,12 @@
     .qunit.assertEquals[count .qt.qetl.job.stream.horizons.sent;1;"scored once the reference has advanced through the horizon"]};
 
 .qt.qetl.job.stream.horizons.test_both_expires_an_uncovered_event_with_the_coverage_reason:{[t]
-    nm:.qt.qetl.job.stream.horizons.sjob[`hz_b3;`event_time`ready_on`expire_after!(`source_time;`both;0D00:00:05)];
+    nm:.qt.qetl.job.stream.horizons.sjob[`hz_b3;`event_time`ready_on`expire_after`lateness!(`source_time;`both;0D00:00:35;0D00:00:31)];
     (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_refs;.qt.qetl.job.stream.horizons.rf[`a;.qt.qetl.job.stream.horizons.t0+-0D00:00:01 0D00:00:00.5;1 2f]];
     (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;.qt.qetl.job.stream.horizons.sev[`a;.qt.qetl.job.stream.horizons.t0;`e1]];
     (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:03;
     .qunit.assertEquals[(count .qt.qetl.job.stream.horizons.sent;count .qt.qetl.job.stream.horizons.ns[nm;`pending]);0 1;"waiting, not yet given up on"];
-    (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:06;
+    (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:36;
     gone:.qt.qetl.job.stream.horizons.ns[nm;`expired];
     / changed by #3102: an event given up on is scored on the reference held, as the backfill's transform would, not dropped
     twin:.qetl.transform.apply[`horizontest_src;`events`refs!(.qt.qetl.job.stream.horizons.sev[`a;.qt.qetl.job.stream.horizons.t0;`e1];.qt.qetl.job.stream.horizons.rf[`a;.qt.qetl.job.stream.horizons.t0+-0D00:00:01 0D00:00:00.5;1 2f])];
@@ -905,6 +905,28 @@
     .qunit.assertEquals[(count .qt.qetl.job.stream.horizons.ns[nm;`pending];(.qt.qetl.job.stream.horizons.ns[nm;`expired])`reason);(0;enlist `$"transform threw");
         "expire_after gives up on it, with the reason, and the job goes on"]};
 
+/ #3261: under continuous inflow a down transform raises on every tick, since a fresh event is always ready; the
+/ raise used to skip the expiry and the trim, so expire_after never fired and pending and history grew without bound.
+.qt.qetl.job.stream.horizons.test_a_down_transform_under_inflow_still_expires_and_trims:{[t]
+    nm:.qt.qetl.job.stream.horizons.pjob[`hz_poison_inflow;`event_time`expire_after!(`source_time;0D00:00:05)];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_refs;.qt.qetl.job.stream.horizons.rf[`a;.qt.qetl.job.stream.horizons.t0+0D00:00:00 0D00:00:02;1 2f]];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;.qt.qetl.job.stream.horizons.pev[`old;-1f]];
+    .qunit.assertThrows[.qt.qetl.job.stream.horizons.ns[nm;`score_ready];.qt.qetl.job.stream.horizons.t0+0D00:00:02;"poisoned event";"down at the first tick"];
+    fresh:update source_time:.qt.qetl.job.stream.horizons.t0+0D00:00:05, time:.qt.qetl.job.stream.horizons.t0+0D00:00:35 from .qt.qetl.job.stream.horizons.pev[`fresh;-1f];
+    (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;fresh];
+    .qunit.assertThrows[.qt.qetl.job.stream.horizons.ns[nm;`score_ready];.qt.qetl.job.stream.horizons.t0+0D00:00:06;"poisoned event";"the fresh event is ready, so the tick still raises"];
+    gone:.qt.qetl.job.stream.horizons.ns[nm;`expired];
+    .qunit.assertEquals[(gone`id;gone`reason);(enlist `old;enlist `$"transform threw");"the event past expire_after is given up on all the same"];
+    .qunit.assertEquals[exec id from .qt.qetl.job.stream.horizons.ns[nm;`pending];enlist `fresh;"only the fresh event is still queued"]};
+
+/ #3261: a reference-ready event waits for books in flight until event_time + horizon + lateness; an expire_after inside
+/ that grace gave up on events whose books could still arrive.
+.qt.qetl.job.stream.horizons.test_expire_after_inside_the_reference_grace_is_refused:{[t]
+    .qt.qetl.job.stream.horizons.define_transform[];
+    d:.qt.qetl.job.stream.horizons.decl_for[`hz_grace],`ready_on`lateness`expire_after!(`reference;0D00:00:30;0D00:00:15);
+    .qunit.assertThrows[.qetl.job.stream.at_horizons[`hz_grace;];d;"*expire_after must be longer than horizon + lateness*";"expiring inside the grace"];
+    .qunit.assertEquals[.qetl.job.stream.at_horizons[`hz_grace;@[d;`expire_after;:;0D00:00:32]];`hz_grace;"past horizon + lateness it is accepted"]};
+
 / A check the test switches: it fails the whole batch while flagged.
 .qt.qetl.job.stream.horizons.flagged:1b
 .qt.qetl.job.stream.horizons.switched:{[x] .qt.qetl.job.stream.horizons.gate[.qt.qetl.job.stream.horizons.flagged;x]}
@@ -959,11 +981,11 @@
 .qt.qetl.job.stream.horizons.test_expired_reasons_name_no_instant_and_the_ledger_is_bounded:{[t]
     keep0:.qetl.job.stream.horizons.expired_keep;
     `.qetl.job.stream.horizons.expired_keep set 3;
-    nm:.qt.qetl.job.stream.horizons.sjob[`hz_bound;`event_time`ready_on`expire_after!(`source_time;`reference;0D00:00:05)];
+    nm:.qt.qetl.job.stream.horizons.sjob[`hz_bound;`event_time`ready_on`expire_after`lateness!(`source_time;`reference;0D00:00:35;0D00:00:31)];
     / a's reference never reaches any event's horizon
     (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_refs;.qt.qetl.job.stream.horizons.rf[`a;enlist .qt.qetl.job.stream.horizons.t0-0D00:00:01;enlist 1f]];
     (.qt.qetl.job.stream.horizons.ns[nm;`on_batch])[`hz_events;raze {[i] .qt.qetl.job.stream.horizons.sev[`a;.qt.qetl.job.stream.horizons.t0+i*0D00:00:00.1;`$"e",string i]} each til 5];
-    r:@[{[nm] (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:10; .qt.qetl.job.stream.horizons.ns[nm;`expired]};nm;{[e] e}];
+    r:@[{[nm] (.qt.qetl.job.stream.horizons.ns[nm;`score_ready]) .qt.qetl.job.stream.horizons.t0+0D00:00:40; .qt.qetl.job.stream.horizons.ns[nm;`expired]};nm;{[e] e}];
     `.qetl.job.stream.horizons.expired_keep set keep0;
     .qunit.assertEquals[count r;3;"only the newest expired_keep rows are kept"];
     .qunit.assertEquals[distinct r`reason;enlist `$"reference has not reached the horizon for a";"one reason for all five - no instant interned per event"]};

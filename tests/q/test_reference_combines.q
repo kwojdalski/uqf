@@ -334,3 +334,26 @@
     .qunit.assertTrue[(any at<mid0) and any at>=mid0;"the instants fall on both sides of midnight"];
     .qunit.assertTrue[(null got)~null want;"priced where the brute force prices"];
     .qunit.assertTrue[all 1e-9>abs (got where not null got)-want where not null want;"and to the same price, the windows crossing midnight included"]}
+
+/ #3261: add_combine, add_ladder_combine and add_transform replaced a registered definition without a word, so variant
+/ #1 (best over top) changed what it computes under the same content id. The same definition again is accepted.
+.qt.qetl.reference.combines.test_a_registered_combine_or_transform_is_not_replaced:{[t]
+    f:{[tid;px;n;params] ([] bid:n#0n; ask:n#0n; mid:n#0n)};
+    .qunit.assertThrows[.qetl.reference.add_combine[`best;`symbol$();(`symbol$())!();{[who;params] ::};];f;
+        "reference: combine best is already registered*";"a built-in plain combine"];
+    .qunit.assertThrows[.qetl.reference.add_ladder_combine[`best;{[nm;d] ::};];f;
+        "reference: combine best is already registered*";"nor as a ladder combine"];
+    .qunit.assertThrows[.qetl.reference.add_transform[`top;`bid`ask;(`symbol$())!();];{[rows;params] ([] bid:rows`ask; ask:rows`bid)};
+        "reference: transform top is already registered with another definition*";"a built-in transform"];
+    top:first .qetl.reference.transforms`top;
+    .qunit.assertEquals[.qetl.reference.add_transform[`top;top`needs;top`defaults;top`fn];`top;"the same definition again is accepted"]};
+
+/ #3261: a variant's venue list is a set: its order changed the content id, and a null venue was accepted.
+.qt.qetl.reference.combines.test_a_variants_venues_are_canonical_and_never_null:{[t]
+    d:{`venues`stale`offset`transform`combine!(x;`spec;0D;`top;`best)};
+    .qetl.reference.register[`qt_v_ab;d `binance`okx];
+    .qetl.reference.register[`qt_v_ba;d `okx`binance`okx];
+    same:(.qetl.reference.def`qt_v_ab)~.qetl.reference.def`qt_v_ba;
+    `.qetl.reference.variants set `qt_v_ab`qt_v_ba _ .qetl.reference.variants;
+    .qunit.assertTrue[same;"the order and a repeat change nothing"];
+    .qunit.assertThrows[.qetl.reference.register[`qt_v_null;];d `binance`;"reference: qt_v_null's venues must not hold a null symbol";"a null venue is refused"]};
