@@ -18,15 +18,16 @@ Outcomes are appended as runs END, so status reads the one that STARTED last.
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import subprocess
 import sys
+from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from uqs import state
 from uqs.cron import entries, schedule
 from uqs.cron.check import BACKFILL
 from uqs.cron.crontab import ENTRY_ENV
@@ -63,10 +64,10 @@ def run(e: Entry, path: tuple[str, ...], repo: Path, root: Path | None = None) -
     args = command(e, path)
     log = entries.log_path(e.name, root)
     log.parent.mkdir(parents=True, exist_ok=True)
-    with lock_path(e.name, root).open("a") as lock:
+    with ExitStack() as held:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+            held.enter_context(state.locked(log, 0, lock=lock_path(e.name, root)))
+        except state.StateBusy:
             with log.open("a") as out:
                 out.write(f"--- {datetime.now(UTC).isoformat()} uqs cron run {e.name}: "
                           "skipped - the previous run is still running\n")  # fmt: skip

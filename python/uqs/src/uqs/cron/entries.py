@@ -24,7 +24,6 @@ an entry here before anything slow loads.
 
 from __future__ import annotations
 
-import os
 import shlex
 import tomllib
 from collections.abc import Iterator
@@ -32,6 +31,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from uqs import state
 from uqs.cron import schedule
 from uqs.paths import UqsError
 from uqs.runtimes import DEFAULT_RUNTIME, RUNTIMES
@@ -162,10 +162,9 @@ def load(root: Path | None = None) -> dict[str, Entry]:
 def locked(root: Path | None = None) -> Iterator[None]:
     """Hold the entries file's lock: a change reads the file and writes it inside, so
     a concurrent one waits rather than writes over it (#3253)."""
-    from uqs.stack.generated import file_lock
-
     lock = (root or directory()) / LOCK
-    with file_lock(lock, LOCK_WAIT_SECONDS, f"another `uqs cron` change holds {lock}"):
+    busy = f"another `uqs cron` change holds {lock}"
+    with state.locked(path(root), LOCK_WAIT_SECONDS, lock=lock, busy=busy):
         yield
 
 
@@ -185,8 +184,5 @@ def save(entries: dict[str, Entry], root: Path | None = None) -> Path:
         table.add("runtime", e.runtime)
         doc.add(name, table)
     file = path(root)
-    file.parent.mkdir(parents=True, exist_ok=True)
-    tmp = file.with_name(f".{file.name}.{os.getpid()}.tmp")
-    tmp.write_text(tomlkit.dumps(doc))
-    tmp.replace(file)
+    state.write_atomic(file, tomlkit.dumps(doc))
     return file

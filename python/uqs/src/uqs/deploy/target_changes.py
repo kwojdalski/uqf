@@ -32,16 +32,13 @@ when a table has changed since, rather than overwriting the later change.
 
 from __future__ import annotations
 
-import fcntl
-import os
-import tempfile
-import time
 import tomllib
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 
+from uqs import state
 from uqs.deploy import target_changelog as changelog
 from uqs.deploy import target_file, target_keys, targets
 from uqs.deploy.config import DeployError
@@ -60,56 +57,16 @@ class Conflict(DeployError):
     edit`): saving would lose the other change."""
 
 
-def lock_beside(path: Path) -> Path:
-    """The lock file for a read-modify-write of `path`: beside the file a
-    write lands in, so worktrees whose `path` is a symlink to one shared file
-    take one lock, not one each beside their own link (#3251)."""
-    real = Path(os.path.realpath(path))
-    real.parent.mkdir(parents=True, exist_ok=True)
-    return real.with_name(real.name + ".lock")
-
-
 @contextmanager
 def locked(root: Path, wait: float = LOCK_WAIT) -> Iterator[None]:
-    """Hold the file's lock, waiting up to `wait` seconds for another change."""
+    """Hold the file's lock (uqs.state: beside the file a write lands in, so
+    worktrees whose file is a symlink to one shared file take one lock, #3251),
+    waiting up to `wait` seconds for another change."""
     path = targets.declaration_path(root)
-    lock = lock_beside(path)
-    with open(lock, "a") as handle:
-        deadline = time.monotonic() + wait
-        while True:
-            try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:
-                if time.monotonic() >= deadline:
-                    raise _refuse(
-                        f"{path} is being changed by another uqs (it holds {lock}) - try again"
-                    ) from None
-                time.sleep(0.05)
-        try:
-            yield
-        finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
-
-
-def write_atomically(path: Path, text: str) -> None:
-    """Replace `path` with `text` in one rename, keeping its permissions. A
-    symlinked `path` (a worktree's file pointing at a shared one) has the file
-    it points at replaced, so the link - and every reader of it - survives."""
-    path = Path(os.path.realpath(path))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    mode = path.stat().st_mode & 0o777 if path.exists() else 0o644
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w") as handle:
-            handle.write(text)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.chmod(tmp, mode)
-        os.replace(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    lock = state.lock_beside(path)
+    busy = f"{path} is being changed by another uqs (it holds {lock}) - try again"
+    with state.locked(path, wait, busy=busy, refuse=_refuse):
+        yield
 
 
 @dataclass
@@ -184,7 +141,7 @@ def change(
             return Result(path, entry, False, outside)
         if first is not None:
             first()
-        write_atomically(path, after)
+        state.write_atomic(path, after)
         changelog.append(root, [e for e in (outside, entry) if e is not None])
         return Result(path, entry, True, outside)
 
