@@ -319,17 +319,17 @@ fx_needs:{[table_name;col]
       col=`move; `pip_factor,pf;
       col=`pip_value; `size`pip_factor;
       col=`quote_amount; `size`pip_factor,pf;
-      col=`price; `venue`fill_id`horizon`kind`price_t0;
-      `venue`fill_id`horizon`kind`price_t1]}
+      col=`price; `venue`sym`fill_id`horizon`kind`price_t0;
+      `venue`sym`fill_id`horizon`kind`price_t1]}
 
 / The value of column c on the rows whose kind is knd, looked up for every row of its
-/ (venue; fill_id; horizon) - a long table repeats the execution's facts on each component.
+/ (venue; sym; fill_id; horizon) - a venue numbers its fills per symbol (#3312) - a long table repeats the execution's facts on each component.
 / @param d the stored columns, as a dictionary
 / @param knd the component to read
 / @param c the column to read
 / @return a float per row, null where the (execution, horizon) has no such component
 by_component:{[d;knd;c]
-    k:flip d`venue`fill_id`horizon;
+    k:flip d`venue`sym`fill_id`horizon;
     w:where (d`kind)=knd;
     (d[c] w) (k w)?k}
 
