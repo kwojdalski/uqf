@@ -92,9 +92,12 @@ class Overrides:
 NONE = Overrides()
 
 
-def skipped(paths: UqsPaths, overrides: Overrides, which: str, verb: str, procs: str) -> bool:
+def skipped(
+    paths: UqsPaths, overrides: Overrides, which: str, verb: str, procs: str, record: bool = True
+) -> bool:
     """Whether `which` is skipped for this start - and, when it is, warn and
-    record it, so a skip is never silent nor forgotten."""
+    record it, so a skip is never silent nor forgotten. A dry run (`record`
+    False) warns and writes nothing: it says nothing was changed (STACKB-5)."""
     reason = getattr(overrides, which)
     if not reason:
         return False
@@ -108,6 +111,8 @@ def skipped(paths: UqsPaths, overrides: Overrides, which: str, verb: str, procs:
         g.description,
         g.risk,
     )
+    if not record:
+        return True
     entry = {
         "at": datetime.now(UTC).isoformat(timespec="seconds"),
         "override": FLAGS[which],

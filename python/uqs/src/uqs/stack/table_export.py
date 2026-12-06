@@ -46,7 +46,13 @@ def export_table(rows: Any, path: Path) -> None:
     if isinstance(rows, pl.DataFrame):
         df = rows
     elif isinstance(rows, list):
-        df = pl.DataFrame(rows)
+        # every row decides the columns and their types, not the first 100: a
+        # key or a value that first appears later is kept, and a column whose
+        # rows disagree on type is a refusal, never polars' traceback
+        try:
+            df = pl.DataFrame(rows, infer_schema_length=None)
+        except (pl.exceptions.PolarsError, TypeError, ValueError) as exc:
+            raise UqsError(f"cannot export these rows to {path}: {exc}") from None
     else:
         raise UqsError(
             f"can't export a {type(rows).__name__} result to a table - --export needs "
