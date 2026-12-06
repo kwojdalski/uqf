@@ -124,6 +124,18 @@ def test_last_is_a_duration(text):
         timerange.resolve(None, None, last=text)
 
 
+@pytest.mark.parametrize("text", ["1.0000015", "90.0000005s", 1.0000015])
+def test_last_finer_than_a_microsecond_is_refused_not_rounded(text):
+    """#3254: a bound that fine is refused; --last was rounded silently."""
+    with pytest.raises(UqsError, match=re.escape(f"--last {text!r} is finer than a microsecond")):
+        timerange.resolve(None, None, last=text, now=NOW)
+
+
+def test_last_to_the_microsecond_is_kept_exactly():
+    r = timerange.resolve(None, None, last="1.000001", now=NOW)
+    assert r.last == timedelta(seconds=1, microseconds=1)
+
+
 @pytest.mark.parametrize("text", ["0s", "0", 0.0])
 def test_last_must_cover_time(text):
     with pytest.raises(UqsError, match=re.escape(f"--last {text!r}: the range must be longer")):
