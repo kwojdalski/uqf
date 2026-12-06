@@ -133,6 +133,24 @@ def file_lock(
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
+#: The lock every writer of a tree's job files, plant tables and bundle ledger
+#: takes turns on, at its root: `uqs job new` (#2919) and every bundle install
+#: (#3241), which read those files and write back what they read plus their own.
+TREE_LOCK = ".uqs-job.lock"
+
+
+@contextmanager
+def tree_lock(root: Path, on_wait: Callable[[], None] | None = None) -> Iterator[None]:
+    """Hold the tree's write lock (TREE_LOCK) at `root`: a second writer waits
+    rather than refusing. Re-entrant, so an install holding it may call another
+    step that takes it too."""
+    lock = root / TREE_LOCK
+    with file_lock(
+        lock, None, f"another `uqs job` is writing this tree (it holds {lock})", on_wait
+    ):
+        yield
+
+
 def _taken(handle) -> bool:
     """Whether the lock on *handle* was free and is now held."""
     try:

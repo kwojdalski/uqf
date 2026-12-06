@@ -26,7 +26,7 @@ from uqs.cli.common.shared import _die, _paths, console
 from uqs.cli.config.runtime_diff import runtime_app
 from uqs.cli.job.regenerate import _DERIVED, _regenerate_derived, derived_command
 from uqs.paths import UqsError
-from uqs.stack import bundles, qtree, runtime_bundles
+from uqs.stack import bundle_instance, qtree, runtime_bundles
 from uqs.stack.bundle_blocks import BundleError
 
 
@@ -86,7 +86,7 @@ def prepare(
         )
     if dry_run:
         try:
-            bundles.refuse_development_checkout(paths.repo_root)
+            bundle_instance.refuse_development_checkout(paths.repo_root)
         except BundleError as exc:
             # --dry-run works anywhere; the run it previews does not, as `job install` says
             console.print(f"[yellow]the real run would be refused here:[/] {escape(str(exc))}")
@@ -95,7 +95,7 @@ def prepare(
         console.print(dry_run_note())
         return
     try:
-        bundles.refuse_development_checkout(paths.repo_root)
+        bundle_instance.refuse_development_checkout(paths.repo_root)
         runtime_bundles.prepare(runtime, members, paths.repo_root)
     except (BundleError, OSError) as exc:
         _die(BundleError(str(exc)))
