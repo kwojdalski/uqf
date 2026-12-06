@@ -325,4 +325,5 @@
     pt:(`$12_/:{(x?":")#x} each ls) inter .qetl.plant.names[];
     nos:pt where not `sym in/: cols each .qetl.plant.shape each pt;
     .qunit.assertTrue[0<count nos;"there are such tables"];
-    .qunit.assertEquals[nos except exec distinct table from .qetl.plant.sort_rules;`symbol$();"each declares a sorting"]};
+    missing:nos except exec distinct table from .qetl.plant.sort_rules;
+    .qunit.assertEquals[missing;`symbol$();"each declares a sorting; missing: ",-3!missing]};
