@@ -79,10 +79,31 @@ def test_the_zone_guard_across_a_dst_change():
     assert not schedule.due(c, LONDON, at("2026-03-30T06:10"))
     runs_ = schedule.next_runs(c, LONDON, at("2026-03-28T07:00"), 2)
     assert [t.astimezone(UTC).hour for t in runs_] == [5, 5]
-    # a wall time the clocks skip never fires that day
-    skipped = schedule.parse("30 1 * * *")
-    days = [t.day for t in schedule.next_runs(skipped, LONDON, at("2026-03-28T02:00"), 2)]
-    assert days == [30, 31]
+
+
+def test_a_clock_change_is_taken_as_cron_takes_it():
+    """#3253: a fixed-time entry whose wall time the clocks skip runs once, that minute
+    after the jump; one whose wall time they repeat runs once, the first time. Before,
+    the skipped day had no run and the repeated hour two - and status agreed with that."""
+    fixed = schedule.parse("30 1 * * *")
+    # 2026-03-29: London goes 01:00 GMT -> 02:00 BST; 01:30 does not exist
+    assert schedule.due(fixed, LONDON, at("2026-03-29T01:30"))  # 02:30 BST, once
+    assert not schedule.due(fixed, LONDON, at("2026-03-29T00:30"))
+    runs_ = schedule.next_runs(fixed, LONDON, at("2026-03-28T02:00"), 3)
+    assert [t.astimezone(UTC).isoformat() for t in runs_] == [
+        "2026-03-29T01:30:00+00:00", "2026-03-30T00:30:00+00:00", "2026-03-31T00:30:00+00:00",
+    ]  # fmt: skip
+    # 2026-10-25: London goes 02:00 BST -> 01:00 GMT; 01:30 happens twice
+    assert schedule.due(fixed, LONDON, at("2026-10-25T00:30"))  # 01:30 BST
+    assert not schedule.due(fixed, LONDON, at("2026-10-25T01:30"))  # 01:30 GMT, again
+    runs_ = schedule.next_runs(fixed, LONDON, at("2026-10-24T02:00"), 2)
+    assert [t.astimezone(UTC).isoformat() for t in runs_] == [
+        "2026-10-25T00:30:00+00:00", "2026-10-26T01:30:00+00:00",
+    ]  # fmt: skip
+    # a `*` hour fires at each wall time the clock shows: twice in the repeated hour
+    every = schedule.parse("30 * * * *")
+    assert schedule.due(every, LONDON, at("2026-10-25T00:30"))
+    assert schedule.due(every, LONDON, at("2026-10-25T01:30"))
 
 
 def test_the_crontab_line_is_the_entrys_own_only_in_the_hosts_zone():
@@ -93,9 +114,36 @@ def test_the_crontab_line_is_the_entrys_own_only_in_the_hosts_zone():
     assert schedule.line_schedule(c, "UTC", None, now) == "* * * * *"  # host zone unknown
 
 
-def test_host_zone_reads_tz():
-    assert schedule.host_zone({"TZ": ":Europe/London"}) == LONDON
-    assert schedule.host_zone({"TZ": "Not/AZone"}) is None
+def test_host_zone_is_the_systems_never_the_shells_tz(tmp_path, monkeypatch):
+    """#3253: cron runs lines in /etc/localtime's zone; a TZ in the installing shell's
+    profile is not cron's, and taking it wrote lines that fired an hour off."""
+    zones = tmp_path / "usr/share/zoneinfo/Europe"
+    zones.mkdir(parents=True)
+    (zones / "London").write_bytes(b"")
+    localtime = tmp_path / "localtime"
+    localtime.symlink_to(zones / "London")
+    monkeypatch.setenv("TZ", "UTC")
+    assert schedule.host_zone(localtime) == LONDON
+    assert schedule.host_zone(tmp_path / "missing") is None
+    monkeypatch.setattr(schedule, "LOCALTIME", localtime)
+    assert schedule.host_zone() == LONDON
+
+
+def test_a_field_takes_ascii_digits_only():
+    """#3253: str.isdigit takes any script's digits; cron reads only 0-9."""
+    for text in ("\u0663 * * * *", "* \uff11 * * *", "*/\u0662 * * * *"):
+        with pytest.raises(schedule.CronError, match="is not a|step"):
+            schedule.parse(text)
+
+
+def test_a_zone_is_spelled_as_the_zone_database_spells_it(cron_dir):
+    """#3253: `europe/london` opened on a case-insensitive file system only, and then
+    did not compare equal to the host's Europe/London."""
+    e = entries.entry("x", "10 6 * * *", "job backfill demo --last 1d", "europe/london")
+    assert e.tz == LONDON
+    assert schedule.canonical("UTC") == "UTC"
+    with pytest.raises(schedule.CronError, match="not a time zone"):
+        schedule.canonical("Mars/Olympus")
 
 
 # ------------------------------------------------------------ the entries file
@@ -397,3 +445,105 @@ def test_cli_status_reports_entries_and_crontab_findings(fake_crontab, cron_dir)
     doc = json.loads(result.output)
     assert [r["state"] for r in doc["entries"]] == ["never run"]
     assert {f["kind"] for f in doc["findings"]} == {"missing", "orphan"}
+
+
+# ------------------------------------------------- runtime, locks and overlaps (#3253)
+
+
+def _quiet_add(monkeypatch, during=None):
+    """`cron add` with its job checks stubbed: nothing looked up, nothing started.
+    `during` runs where the slow plan would, as a concurrent change would land."""
+    from uqs.cli.cron import cron as cron_cli
+
+    def refuse(*_a):
+        if during is not None:
+            during()
+
+    monkeypatch.setattr(cron_cli.check, "refuse_unschedulable", refuse)
+    monkeypatch.setattr(cron_cli.check, "run_plan", lambda *a: None)
+    monkeypatch.setattr(cron_cli.check, "default_runner", lambda repo: None)
+
+
+def test_an_entry_runs_on_the_runtime_it_was_added_on(cron_dir, tmp_path, monkeypatch):
+    """#3253: `uqs --runtime fx cron add` checked the entry on fx, but the entry did not
+    record it, and cron's environment names no runtime: it ran on the default."""
+    import subprocess
+
+    _quiet_add(monkeypatch)
+    monkeypatch.setenv("UQS_RUNTIME", "fx")
+    added = runner.invoke(cli.app, ["cron", "add", "fx-daily", "--cron", "0 6 * * *", "--",
+                                    "job", "run", "fx_feed", "--once"])  # fmt: skip
+    assert added.exit_code == 0, added.output
+    assert entries.load()["fx-daily"].runtime == "fx"
+    assert 'runtime = "fx"' in entries.path().read_text()
+    monkeypatch.delenv("UQS_RUNTIME")  # cron's environment
+    seen = {}
+
+    def fake_run(argv, **kw):
+        seen.update(env=kw["env"])
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(runs.subprocess, "run", fake_run)
+    assert runs.run(entries.load()["fx-daily"], check.RUN, tmp_path) == 0
+    assert seen["env"]["UQS_RUNTIME"] == "fx"
+    assert entries.entry("d", "0 6 * * *", "job x").runtime == "uqf"  # none given: the default
+    with pytest.raises(UqsError, match="is not a runtime"):
+        entries.entry("d", "0 6 * * *", "job x", runtime="nope")
+
+
+def test_two_adds_at_once_keep_both_entries(cron_dir, monkeypatch):
+    """#3253: add read the file, ran its slow plan, then wrote what it had read plus its
+    own entry - an entry another add saved meanwhile was lost."""
+    _quiet_add(monkeypatch, during=lambda: entries.save(
+        {"other": entries.entry("other", "0 7 * * *", "job run y --once")}))  # fmt: skip
+    added = runner.invoke(cli.app, ["cron", "add", "mine", "--cron", "0 6 * * *", "--",
+                                    "job", "run", "x", "--once"])  # fmt: skip
+    assert added.exit_code == 0, added.output
+    assert set(entries.load()) == {"other", "mine"}
+    assert not list(cron_dir.glob("*.tmp"))
+
+
+def test_install_refuses_a_crontab_changed_while_it_planned(fake_crontab, cron_dir, monkeypatch):
+    """#3253: `crontab -l` then `crontab -` is not atomic: a `crontab -e` saved in between
+    was written over. It is now read again just before writing, and refused if changed."""
+    from uqs.cli.common import shared
+
+    said = []
+    errors = type("Errors", (), {"error": staticmethod(lambda f, *a: said.append(f.format(*a)))})
+    monkeypatch.setattr(shared, "log", errors())
+    fake_crontab.write_text(OTHER)
+    entries.save({DEALS.name: DEALS})
+    planned = crontab.plan
+
+    def plan_while_edited(text, current, ctx):
+        out = planned(text, current, ctx)
+        fake_crontab.write_text(OTHER + "15 4 * * * /usr/bin/edited-meanwhile\n")
+        return out
+
+    monkeypatch.setattr(crontab, "plan", plan_while_edited)
+    done = runner.invoke(cli.app, ["cron", "install"])
+    assert done.exit_code == 1 and "crontab changed" in said[0]
+    assert "edited-meanwhile" in fake_crontab.read_text()
+    assert "cron run deals-daily" not in fake_crontab.read_text()
+
+
+def test_a_run_while_the_last_still_runs_is_skipped(cron_dir, tmp_path, monkeypatch):
+    """#3253: two runs of one entry overlapped unguarded; and as outcomes are appended
+    when runs end, status read the one that finished last, not the one started last."""
+    import fcntl
+
+    e = entries.entry("d", "0 6 * * *", "job run x --once")
+    monkeypatch.setattr(runs.subprocess, "run", lambda *a, **k: pytest.fail("ran twice"))
+    runs.lock_path("d").parent.mkdir(parents=True, exist_ok=True)
+    with runs.lock_path("d").open("a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        assert runs.run(e, check.RUN, tmp_path) == 0
+    assert "skipped" in entries.log_path("d").read_text()
+    assert runs.last_outcome("d") is None
+    rec = {"entry": "d", "finished": "x", "command": []}
+    entries.outcomes_path("d").write_text(
+        json.dumps({**rec, "started": "2026-11-27T07:00:00+00:00", "exit_code": 0}) + "\n"
+        + json.dumps({**rec, "started": "2026-11-27T06:00:00+00:00", "exit_code": 3}) + "\n"
+    )  # fmt: skip
+    last = runs.last_outcome("d")
+    assert last is not None and last["exit_code"] == 0

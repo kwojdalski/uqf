@@ -7,14 +7,20 @@ by their three-letter names, and day of week 7 is Sunday as 0 is. When both
 day fields are restricted (neither starts with `*`) a day matches if EITHER does,
 as every cron does; otherwise both must.
 
-Each entry has a zone, UTC unless it says otherwise. cron runs lines in the
-host's zone, and not every cron reads CRON_TZ (macOS's does not), so when the
-host's zone is not the entry's the crontab line fires every hour at the entry's
-minute - every minute when the two zones can differ by a fraction of an hour -
-and `uqs cron run` checks the five fields here, in the entry's zone, through
-zoneinfo. Daylight saving is then zoneinfo's business, not a crontab rewritten
-twice a year: a wall time the clocks skip never matches, and one they repeat
-matches twice, as a local cron would do.
+Each entry has a zone, UTC unless it says otherwise, written as the zone
+database spells it (`europe/london` is Europe/London on every host, #3253).
+cron runs lines in the system's zone - /etc/localtime, never the TZ of the
+shell that installed them (#3253) - and not every cron reads CRON_TZ (macOS's
+does not), so when that zone is not the entry's the crontab line fires every
+hour at the entry's minute - every minute when the two zones can differ by a
+fraction of an hour - and `uqs cron run` checks the five fields here, in the
+entry's zone, through zoneinfo, rather than a crontab rewritten twice a year.
+
+A clock change is taken as cron takes it (Vixie cron and cronie, #3253): an
+entry at a fixed time - neither its minute nor its hour a `*` - whose wall time
+the clocks skip runs once, that minute after the jump, and one whose wall time
+they repeat runs only the first time. An entry whose minute or hour is a `*`
+fires at each wall time the clock shows.
 
 A leaf: no uqs import, so guard.py can match before anything slow loads.
 """
@@ -25,7 +31,7 @@ import os
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import TZPATH, ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 DEFAULT_TZ = "UTC"
 #: The fields in order: their names, and the values each takes.
@@ -64,6 +70,13 @@ class Cron:
     any_day: bool
     any_weekday: bool
 
+    @property
+    def fixed_time(self) -> bool:
+        """Whether neither the minute nor the hour is a `*`: cron's test for whether a
+        clock change moves the entry (a wall time skipped runs late, one repeated once)."""
+        minute, hour = self.text.split()[:2]
+        return not (minute.startswith("*") or hour.startswith("*"))
+
     def matches(self, local: datetime) -> bool:
         """Whether `local` - a wall time in the entry's zone - is one this expression names."""
         if local.minute not in self.minutes or local.hour not in self.hours:
@@ -82,7 +95,7 @@ def _value(text: str, index: int) -> int:
     names = _NAMES.get(index, {})
     if text.lower() in names:
         return names[text.lower()]
-    if not text.isdigit():
+    if not (text.isascii() and text.isdigit()):  # str.isdigit takes any script's digits
         raise CronError(f"{text!r} is not a {name}")
     value = int(text)
     if not low <= value <= high:
@@ -97,7 +110,7 @@ def _field(text: str, index: int) -> frozenset[int]:
         body, _, step_text = part.partition("/")
         step = 1
         if step_text:
-            if not step_text.isdigit() or int(step_text) == 0:
+            if not (step_text.isascii() and step_text.isdigit()) or int(step_text) == 0:
                 raise CronError(f"{part!r}: the step of a {name} is a whole number from 1")
             step = int(step_text)
         if body == "*":
@@ -148,60 +161,124 @@ def zone(key: str) -> ZoneInfo:
         ) from None
 
 
+def _spelled_exactly(key: str) -> bool:
+    """Whether a zone file named `key`, in exactly that case, is on the zone path: a
+    case-insensitive file system (macOS's) opens `europe/london` too."""
+    for root in TZPATH:
+        here, found = Path(root), True
+        for part in key.split("/"):
+            try:
+                found = part in os.listdir(here)
+            except OSError:
+                found = False
+            if not found:
+                break
+            here = here / part
+        if found:
+            return True
+    return False
+
+
+def canonical(key: str) -> str:
+    """`key` as the zone database spells it - `europe/london` is Europe/London - or a
+    CronError (#3253). An entry's zone is compared by name with the host's, and a
+    spelling only a case-insensitive file system opens would be refused on Linux."""
+    zone(key)
+    if key in _UTC_KEYS or _spelled_exactly(key):
+        return key
+    known = {k.casefold(): k for k in available_timezones()}
+    if key.casefold() in known:
+        return known[key.casefold()]
+    raise CronError(f"{key!r} is not a time zone: give an IANA name, e.g. UTC or Europe/London")
+
+
+def _skipped(local: datetime, where: ZoneInfo, instant: datetime) -> datetime | None:
+    """The wall time the clocks skipped that `local` stands in for - the same minute
+    before the jump, when `instant` is within a jump's length after one - else None."""
+    before = (instant - timedelta(hours=3)).astimezone(where).utcoffset()
+    now = local.utcoffset()
+    if before is None or now is None or now <= before:
+        return None
+    wall = local.replace(tzinfo=None) - (now - before)
+    back = wall.replace(tzinfo=where).astimezone(UTC).astimezone(where).replace(tzinfo=None)
+    return wall if back != wall else None  # a wall time that exists was not skipped
+
+
+def _fires(cron: Cron, where: ZoneInfo, instant: datetime) -> bool:
+    """Whether cron would run the entry at `instant`, a clock change taken as cron takes it."""
+    local = instant.astimezone(where)
+    if cron.matches(local):
+        return not (cron.fixed_time and local.fold)  # a repeated wall time runs once
+    if not cron.fixed_time:
+        return False
+    wall = _skipped(local, where, instant)
+    return wall is not None and cron.matches(wall)
+
+
 def due(cron: Cron, tz: str, now: datetime) -> bool:
-    """Whether the entry is due at `now` (aware, any zone): its minute, in its own zone."""
-    return cron.matches(now.astimezone(zone(tz)))
+    """Whether the entry is due at `now` (aware, any zone): its minute, in its own zone,
+    with a clock change taken as cron takes it (the module's docstring, #3253)."""
+    return _fires(cron, zone(tz), now)
 
 
 def next_runs(
     cron: Cron, tz: str, after: datetime, count: int = 3, until: datetime | None = None
 ) -> list[datetime]:
     """The next `count` times the entry fires after `after` (and before `until`, when
-    given), as aware times in its zone.
+    given), as aware times in its zone - `due`'s times, clock changes included.
 
     Stepped in real (UTC) minutes, so a clock change is crossed as it happens; an hour
-    or a day the expression cannot match is skipped whole, never past its end."""
+    or a day the expression cannot match is skipped whole, never past its end, and
+    never across the hours just after a clock change, when a skipped time runs."""
     where = zone(tz)
     t = after.astimezone(UTC).replace(second=0, microsecond=0) + timedelta(minutes=1)
     end = t + _HORIZON if until is None else min(t + _HORIZON, until.astimezone(UTC))
     out: list[datetime] = []
     while len(out) < count and t < end:
         local = t.astimezone(where)
+        changed = (t - timedelta(hours=3)).astimezone(where).utcoffset() != local.utcoffset()
         day_ok = local.month in cron.months and (
             (local.day in cron.days and (local.isoweekday() % 7) in cron.weekdays)
             if cron.any_day or cron.any_weekday
             else (local.day in cron.days or (local.isoweekday() % 7) in cron.weekdays)
         )
-        if not day_ok:
+        if changed:
+            if _fires(cron, where, t):
+                out.append(local)
+            t += timedelta(minutes=1)
+        elif not day_ok:
             # to the last hour of the local day at most: a 23-hour day must not be overshot
             left = 24 * 60 - (local.hour * 60 + local.minute)
             t += timedelta(minutes=max(left - 60, 1))
         elif local.hour not in cron.hours:
             t += timedelta(minutes=60 - local.minute)
         else:
-            if cron.matches(local):
+            if _fires(cron, where, t):
                 out.append(local)
             t += timedelta(minutes=1)
     return out
 
 
-def host_zone(environ: dict[str, str] | None = None) -> str | None:
-    """The zone cron runs this machine's lines in: `TZ`, else where /etc/localtime
-    points, else None (unknown - treated as differing from every entry's)."""
-    env = os.environ if environ is None else environ
-    given = env.get("TZ", "").lstrip(":")
-    if given:
-        try:
-            ZoneInfo(given)
-            return given
-        except ZoneInfoNotFoundError, ValueError:
-            return None
+#: Where the system's zone is set: what cron, started by the system, runs lines in.
+LOCALTIME = Path("/etc/localtime")
+
+
+def host_zone(localtime: Path | None = None) -> str | None:
+    """The zone cron runs this machine's lines in: where /etc/localtime points, else
+    None (unknown - treated as differing from every entry's). Never `TZ`: that is the
+    installing shell's, and cron, started by the system, does not see it - a TZ=UTC
+    in a profile on a London machine wrote lines that fired an hour off (#3253)."""
     try:
-        target = str(Path("/etc/localtime").resolve())
+        target = str((localtime or LOCALTIME).resolve())
     except OSError:
         return None
     _, found, key = target.partition("zoneinfo/")
-    return key if found and key else None
+    if not (found and key):
+        return None
+    try:
+        return canonical(key)
+    except CronError:
+        return None
 
 
 def _same(a: str, b: str) -> bool:
