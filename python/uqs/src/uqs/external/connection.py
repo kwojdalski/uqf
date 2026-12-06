@@ -53,9 +53,9 @@ was started with (external/lifecycle.py). So the credential reaches neither:
 `connector start` takes the NAME of the variable holding it
 (`--tp-credential-env`), and a connector hands it to the process it starts in
 that process's environment (`credential_env`), which the process reads back
-with `credential_from_env` - never as an argument. The inline
-`--tp-credential USER:PASSWORD` still parses for one release, hidden, and says
-what to use instead.
+with `credential_from_env` - never as an argument. There is no inline
+`--tp-credential USER:PASSWORD`: an option that took the value itself is not
+parsed at all.
 """
 
 from __future__ import annotations

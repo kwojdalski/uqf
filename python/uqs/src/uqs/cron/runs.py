@@ -37,6 +37,12 @@ from uqs.runtimes import RUNTIME_ENV
 #: its outcome is written when it ends.
 GRACE = timedelta(hours=1)
 
+#: Exit codes a scheduled unit ends with that are not failures (docs/reference/cli.md,
+#: Exit codes): 6, `--once` had nothing to do now; 4, a bounded run an operator
+#: stopped between two windows. Reading them as "failing" sent an operator after an
+#: entry that was fine (#3254).
+NOT_FAILED = {6: "no work", 4: "stopped"}
+
 
 def command(e: Entry, path: tuple[str, ...]) -> list[str]:
     """The words the child uqs is given: the entry's, with --wait for a backfill."""
@@ -129,7 +135,8 @@ def last_outcome(name: str, root: Path | None = None) -> dict[str, Any] | None:
 
 
 def status(e: Entry, now: datetime, root: Path | None = None) -> dict[str, Any]:
-    """One entry's state: its last outcome and when, and ok, failing, overdue or never run."""
+    """One entry's state: its last outcome and when, and ok, no work, stopped,
+    failing, overdue or never run."""
     last = last_outcome(e.name, root)
     row: dict[str, Any] = {
         "entry": e.name,
@@ -147,6 +154,8 @@ def status(e: Entry, now: datetime, root: Path | None = None) -> dict[str, Any]:
     due = schedule.next_runs(e.parsed, e.tz, started, 1)
     if due and due[0] < now - GRACE:
         row["state"] = "overdue"
+    elif last["exit_code"] in NOT_FAILED:
+        row["state"] = NOT_FAILED[last["exit_code"]]
     elif last["exit_code"] != 0:
         row["state"] = "failing"
     else:

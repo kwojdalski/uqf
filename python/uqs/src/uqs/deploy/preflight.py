@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import shlex
 
-from uqs.deploy.lock import HEARTBEAT
+from uqs.deploy.lock_scripts import HEARTBEAT
 from uqs.interpreter import REMOVED_ENV
 
 #: What a push needs free on the filesystems holding --dest and the data

@@ -35,6 +35,7 @@ from uqs.interpreter import PEACHQ, q_command
 from uqs.model import transports
 from uqs.model.declarations import Declaration, read_declarations
 from uqs.paths import UqsError, UqsPaths
+from uqs.qsaid import said as q_said
 from uqs.stack.env import with_interpreter
 from uqs.stack.run_modes import READ_ONLY_MODES
 
@@ -70,8 +71,8 @@ def probe(qcmd: str) -> dict[str, bool]:
             raise UqsError(f"cannot ask {qcmd} what it supports: {exc}") from None
     lines = r.stdout.splitlines()
     if "DONE" not in lines:
-        said = (r.stderr or r.stdout).strip().splitlines()[-3:]
-        raise UqsError(f"{qcmd} did not finish its capability check: {' '.join(said)}")
+        said = q_said(r.stderr or r.stdout)
+        raise UqsError(f"{qcmd} did not finish its capability check: {said}")
     found = dict(line.split("=", 1) for line in lines if "=" in line)
     return {name: found.get(name) == "1" for name in CAPABILITIES}
 

@@ -196,3 +196,12 @@
     / a start after its end is still refused
     late:update start_time:2026.09.17D10:02:00.000000000, end_time:2026.09.17D10:01:00.000000000 from no_start;
     .qunit.assertThrows[{[a] .qf.exec.bench_interval_vwap[a 0;`trades`parents!(a 1;a 2);::]};(rows;tape;late);"bench_interval_vwap: m.parents has 1 parent(s) whose start_time is after its end_time";"an inverted window"]};
+
+/ #3266: interval_median read the tape's size without declaring it, so a tape
+/ without one threw 'length; size is a need now, and the prints are the VWAP's.
+.qt.qf.exec.benchmarks_parent.test_the_interval_median_declares_the_size_it_reads:{[t]
+    m:.qt.qf.exec.benchmarks.parent_market[];
+    rows:.qt.qf.exec.benchmarks.parent_fills[];
+    .qunit.assertTrue[`trades.size in (.qf.exec.bench_measures`interval_median)`needs;"declared"];
+    .qunit.assertThrows[.qf.exec.bench_interval_median[rows;;::];@[m;`trades;:;delete size from m`trades];
+        "bench_interval_median: m.trades is missing required column(s) size*";"a tape without size is refused by name"]};

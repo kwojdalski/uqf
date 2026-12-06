@@ -25,7 +25,9 @@ from typing import Any
 
 from uqs.interpreter import q_command, q_interpreter
 from uqs.paths import UqsError, UqsPaths
+from uqs.qsaid import said as q_said
 from uqs.stack import hdb_migrate
+from uqs.stack.compress import refused
 from uqs.stack.env import with_interpreter
 from uqs.stack.listing import _list_processes
 from uqs.stack.runtime import query
@@ -100,9 +102,9 @@ def parse(result: subprocess.CompletedProcess[str], where: str) -> dict[str, Any
     saying what it printed instead."""
     lines = [line for line in (result.stdout or "").splitlines() if line.startswith("{")]
     if not lines:
-        said = " ".join(((result.stderr or "") + (result.stdout or "")).strip().splitlines()[-5:])
+        text = q_said((result.stderr or "") + (result.stdout or ""), keep=5)
         raise UqsError(
-            f"hdb/alter.q {where} printed no plan (exit {result.returncode}): {said or 'nothing'}"
+            f"hdb/alter.q {where} printed no plan (exit {result.returncode}): {text or 'nothing'}"
         )
     try:
         doc = json.loads(lines[-1])
@@ -187,18 +189,20 @@ def reader_row(process: str, outcome: str, detail: str) -> dict[str, Any]:
     return {"process": process, "ok": outcome == "reloaded", "outcome": outcome, "detail": detail}
 
 
-def reload_own_readers(paths: UqsPaths) -> list[dict[str, Any]]:
+def reload_own_readers(paths: UqsPaths, base_port: int | None = None) -> list[dict[str, Any]]:
     """Ask each HDB process this runtime declares to reload: one row per
-    process, its `outcome` "reloaded", "failed" or "down"."""
+    process, its `outcome` "reloaded", "failed" or "down". `base_port` is the
+    running stack's (`--base-port`), None the runtime's own: a stack started on
+    another base port listens on other ports (STACKA-6)."""
     out = []
-    for row in _list_processes(paths, None):
+    for row in _list_processes(paths, base_port):
         if row["proctype"] != "hdb":
             continue
         try:
             said = query(RELOAD_Q, int(row["port"]), timeout=30)
         except Exception as exc:  # noqa: BLE001 - kola raises its own, untyped, errors
-            down = "refused" in str(exc).lower() or "connect" in str(exc).lower()
-            out.append(reader_row(row["procname"], "down" if down else "failed", str(exc)))
+            # only nothing listening is "down"; a reset connection answered (STACKA-5)
+            out.append(reader_row(row["procname"], "down" if refused(exc) else "failed", str(exc)))
             continue
         text = said.decode() if isinstance(said, bytes) else str(said)
         outcome = "reloaded" if text == "reloaded" else "failed"

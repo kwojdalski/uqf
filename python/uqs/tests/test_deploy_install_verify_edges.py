@@ -469,14 +469,16 @@ def _rec(at: str, release: str, ssh: str = "deploy@prod-ldn") -> dict:
 
 
 def test_the_check_record_keeps_the_newest_check_not_the_last_to_finish(tmp_path, monkeypatch):
-    from uqs.deploy import tunnel_plan as tp
+    from uqs.deploy import tunnel_record
 
-    monkeypatch.setenv(tp.CHECKS_ENV, str(tmp_path / "tunnel_checks.json"))
-    tp.record_checks(tmp_path, "prod", _rec("2026-12-06T10:00:30+00:00", "r-new"))
-    tp.record_checks(tmp_path, "prod", _rec("2026-12-06T10:00:00+00:00", "r-old"))  # ends later
-    assert tp.read_checks(tmp_path)["prod"]["rdb1"]["release"] == "r-new"
-    tp.record_checks(tmp_path, "prod", _rec("2026-12-06T11:00:00+00:00", "r-next"))
-    assert tp.read_checks(tmp_path)["prod"]["rdb1"]["release"] == "r-next"
+    monkeypatch.setenv(tunnel_record.CHECKS_ENV, str(tmp_path / "tunnel_checks.json"))
+    tunnel_record.record_checks(tmp_path, "prod", _rec("2026-12-06T10:00:30+00:00", "r-new"))
+    tunnel_record.record_checks(
+        tmp_path, "prod", _rec("2026-12-06T10:00:00+00:00", "r-old")
+    )  # ends later
+    assert tunnel_record.read_checks(tmp_path)["prod"]["rdb1"]["release"] == "r-new"
+    tunnel_record.record_checks(tmp_path, "prod", _rec("2026-12-06T11:00:00+00:00", "r-next"))
+    assert tunnel_record.read_checks(tmp_path)["prod"]["rdb1"]["release"] == "r-next"
 
 
 def test_a_target_name_reused_for_another_server_inherits_no_verified_check():

@@ -378,3 +378,11 @@
     u:`ccy xkey .qf.port.ccy_exposure_in[b;quotes;`EUR;2027.01.01D10:00];
     .qunit.assertTrue[null u[`EUR]`quote_time;"the reporting currency converts at 1, from no quote"];
     .qunit.assertTrue[u[`EUR]`fully_filled;"and nothing to fill"]};
+
+/ #3266 (#811): closing a desk-size fractional position left -6e-8, over the
+/ absolute floor, so the book stayed open.
+.qt.qf.port.positions.test_a_position_closed_at_desk_size_is_flat:{[t]
+    f:([] time:2026.01.01D09:00:00 2026.01.01D09:01:00 2026.01.01D09:02:00; sym:3#`EURUSD; side:1 1 -1;
+        size:100000000.1 200000000.2 300000000.3; trade_price:1.1 1.2 1.15);
+    pos:.qf.port.apply_fills[.qf.port.empty_book[];f];
+    .qunit.assertEquals[pos[`EURUSD;`qty];0f;"closed is flat, not -6e-8"]};

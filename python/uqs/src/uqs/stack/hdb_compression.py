@@ -43,6 +43,7 @@ from typing import Any
 
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
+from uqs.qsaid import said as q_said
 from uqs.stack import hdb_remote, source_settings
 from uqs.stack.env import with_interpreter
 
@@ -111,8 +112,8 @@ def parse(r: subprocess.CompletedProcess, where: str) -> dict[str, Any]:
         raise UqsError(f"the compression report{where} refused: {errors[0]}")
     body = [ln[len(PREFIX) :] for ln in lines if ln.startswith(PREFIX)]
     if DONE not in lines or len(body) != 1:
-        said = (r.stderr or r.stdout).strip().splitlines()[-3:]
-        raise UqsError(f"the compression report{where} did not finish: {' '.join(said)}")
+        text = q_said(r.stderr or r.stdout)
+        raise UqsError(f"the compression report{where} did not finish: {text}")
     doc = json.loads(body[0])
     if not doc.get("sort_checked"):
         doc["unsorted"] = None  # not judged: never an empty list, which reads as all sorted

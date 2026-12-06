@@ -111,10 +111,23 @@ def nested_contexts_problem(who: str, version: str, remedy: str) -> str:
     )
 
 
-@functools.cache
 def q_version(q: str, timeout: float = 30.0) -> str:
     """The binary `q`'s `.z.K`, by asking it; "" when it does not answer.
-    Once per binary per process."""
+    Once per binary per process - keyed, as `identified` is, on the binary's
+    resolved path and (mtime, size), so one replaced in place (an upgrade) is
+    asked again rather than answered with the old version (#3254)."""
+    try:
+        resolved = Path(q).resolve()
+        st = resolved.stat()
+        stamp: tuple[int, int] | None = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        resolved, stamp = Path(q), None
+    return _q_version(str(resolved), stamp, timeout)
+
+
+@functools.cache
+def _q_version(q: str, stamp: tuple[int, int] | None, timeout: float) -> str:
+    """`q_version`'s question, asked once per binary path and (mtime, size)."""
     with tempfile.TemporaryDirectory() as tmp:
         script = Path(tmp) / "version.q"
         script.write_text(VERSION_SCRIPT)
@@ -370,7 +383,10 @@ def interpreter_status(
     problem = removed_variables_problem(source)
     if problem:
         return InterpreterStatus(None, None, problem)
-    binary = q_interpreter(source)
+    try:
+        binary = q_interpreter(source)
+    except UqsError as exc:  # a $QCMD with arguments: reported, never raised (#3254)
+        return InterpreterStatus(None, None, str(exc))
     if binary is None:
         return InterpreterStatus(None, None, None)
     try:

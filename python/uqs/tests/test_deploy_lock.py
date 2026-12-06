@@ -445,3 +445,27 @@ def test_a_client_side_timeout_is_a_step_timed_out():
 
     with pytest.raises(StepTimedOut, match="within 35s"):
         Remote("h", 5, runner=runner).run("true", 30, "prepare")
+
+
+def test_a_lock_released_between_the_mkdir_and_the_read_is_taken(tmp_path):
+    """#3251 (DEPLOY-13): the holder let go after this run's mkdir failed and
+    before it read who held it - so the read found none, and the refusal
+    named a holder "?" who no longer existed. The mkdir is tried again."""
+    import shutil
+
+    class ReleasedMeanwhile(LocalRemote):
+        def run(self, script: str, timeout: int, stage: str, as_login: bool = False):
+            if "owner_sum=" in script:  # the read of who holds it
+                shutil.rmtree(tmp_path / "deploy.lock", ignore_errors=True)
+            return super().run(script, timeout, stage, as_login)
+
+    _held(tmp_path, age=5)
+    cfg = make_config(artifact="", ssh="uqf-server", dest=str(tmp_path), profile="essential")
+    held = lock.Lock(cfg, ReleasedMeanwhile(), str(tmp_path / "deploy.lock"))
+    try:
+        assert held.take("push") is False
+        assert held.owner is not None
+        assert "command=push" in (tmp_path / "deploy.lock" / "owner").read_text()
+    finally:
+        held.release()
+    assert not (tmp_path / "deploy.lock").exists()
