@@ -12,7 +12,9 @@ until a deadline:
               through .qtorq.load_uqf), a known forward comes back right;
   ETL       - where the ETL tree is loaded, every registered transform's own
               examples pass (.qetl.transform.verify_all) - a synthetic check
-              that reads and writes nothing.
+              that reads and writes nothing. A process that loads only its
+              own jobs and registers no transform has nothing to verify,
+              which passes (#3313).
 
 Every pipeline process must pass BOTH: it loads the library and the ETL tree
 (.qtorq.load_uqf), so one that answers "not loaded" for either is broken,
@@ -61,10 +63,14 @@ LIBRARY_EXPECTED = 1.1323529411764708
 #: verify_all that threw read as "not loaded", which a process outside the
 #: pipelines passes with. Only `passed` is read, so only its shape is checked;
 #: test_deploy_verify_contract.py runs this against the tree under KDB-X.
+#: A process that loads only its own jobs (.qtorq.load_uqf, #902) may register
+#: no transform at all; verify_all then answers an empty general list, and
+#: that is 1b - nothing to verify - not a failure (#3313). An empty table goes
+#: through the shape checks, and `all` of an empty boolean column is 1b too.
 ETL_EXPR = (
     "$[@[{100h=type get x};`.qetl.transform.verify_all;0b];"
     "@[{r:.qetl.transform.verify_all[];"
-    '$[0=count r;"verify_all verified no transform";'
+    "$[(0h=type r) and 0=count r;1b;"
     'not 98h=type r;"verify_all answered type ",string[type r],", not a table";'
     'not `passed in cols r;"verify_all answered no passed column";'
     'not 1h=type r`passed;"verify_all\'s passed is type ",string[type r`passed],", not boolean";'
