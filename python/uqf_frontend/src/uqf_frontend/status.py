@@ -63,6 +63,9 @@ TERMINAL_STATES = STATUS_TERMINAL_STATES
 #: Every field the writer emits - `.qetl.status.fields`, from q itself.
 FIELDS = STATUS_FIELDS
 
+#: Fields a file written before q recorded them lacks, read as "none" (#3317).
+OPTIONAL_FIELDS = ("clipped_to",)
+
 
 @dataclass(frozen=True)
 class WorkerStatus:
@@ -94,6 +97,9 @@ class WorkerStatus:
     pid_space: str = ""
     #: The run's mode, `run` or `dry_run`; "" when the writer had none to give.
     mode: str = ""
+    #: Where the run's plan cut the range short because the source is not
+    #: complete after it; None when it did not (#3317). See `uncovered`.
+    clipped_to: str | None = None
     #: Not terminal, and its process is provably gone: it will never record
     #: an outcome. Set by `read_dir`, which can check; see `_process_gone`.
     abandoned: bool = False
@@ -115,11 +121,23 @@ class WorkerStatus:
         return self.mode == "dry_run"
 
     @property
+    def uncovered(self) -> bool:
+        """An `idle`/`completed` run whose plan stopped short of range_to: the
+        source was not complete yet, so [clipped_to, range_to) holds no data
+        (#3317). The Airflow sensor fails it and `uqs job backfill --wait` exits
+        1 on it; this view counts it apart from the successes."""
+        return (
+            self.state in ("idle", "completed")
+            and self.clipped_to is not None
+            and instants.nanoseconds(self.clipped_to) < instants.nanoseconds(self.range_to)
+        )
+
+    @property
     def ok(self) -> bool:
-        """True unless the worker failed. `idle` counts as ok: it means the
-        worker ran and correctly found nothing to do.
+        """True unless the worker failed or left its range uncovered. `idle`
+        counts as ok: it means the worker ran and correctly found nothing to do.
         """
-        return self.state != "failed"
+        return self.state != "failed" and not self.uncovered
 
 
 def status_directory(settings: Settings) -> Path | None:
@@ -190,7 +208,7 @@ def _parse(text: str) -> WorkerStatus:
     if not isinstance(raw, dict):
         raise ValueError(f"expected a JSON object, got {type(raw).__name__}")
 
-    missing = [f for f in FIELDS if f not in raw]
+    missing = [f for f in FIELDS if f not in raw and f not in OPTIONAL_FIELDS]
     if missing:
         raise ValueError(f"missing field(s): {', '.join(missing)}")
 
@@ -231,6 +249,8 @@ def _parse(text: str) -> WorkerStatus:
         run_id=_or_none(raw["run_id"]),
         pid_space=str(raw["pid_space"] or ""),
         mode=str(raw["mode"] or ""),
+        # absent from a file written before q recorded it: no clip (#3317)
+        clipped_to=_instant_or_none(raw.get("clipped_to")),
         warnings=warnings,
     )
 
@@ -277,7 +297,9 @@ def summarise(statuses: list[WorkerStatus]) -> dict[str, int]:
     number meaningless during a normal backfill.
 
     Every worker is in exactly one of running, abandoned, completed, idle,
-    dry_run, failed and stopped, so they sum to `workers`; `with_warnings`
+    uncovered, dry_run, failed and stopped, so they sum to `workers`;
+    `uncovered` is an `idle`/`completed` run whose plan stopped short of its
+    range because the source was not complete yet (#3317); `with_warnings`
     counts across them. A `stopped` run was counted nowhere (FRONT3-1), and
     a dry run that finished was counted `completed` or `idle` beside real
     work (FRONTPY-9): it is `dry_run` now. A dry run that failed or was
@@ -285,7 +307,7 @@ def summarise(statuses: list[WorkerStatus]) -> dict[str, int]:
     """
 
     def finished(s: WorkerStatus, state: str) -> bool:
-        return s.state == state and not s.dry_run
+        return s.state == state and not s.dry_run and not s.uncovered
 
     return {
         "workers": len(statuses),
@@ -293,6 +315,7 @@ def summarise(statuses: list[WorkerStatus]) -> dict[str, int]:
         "abandoned": sum(1 for s in statuses if s.abandoned),
         "completed": sum(1 for s in statuses if finished(s, "completed")),
         "idle": sum(1 for s in statuses if finished(s, "idle")),
+        "uncovered": sum(1 for s in statuses if s.uncovered and not s.dry_run),
         "dry_run": sum(1 for s in statuses if s.dry_run and s.state in ("completed", "idle")),
         "failed": sum(1 for s in statuses if s.state == "failed"),
         "stopped": sum(1 for s in statuses if s.state == "stopped"),

@@ -26,7 +26,7 @@ wait = QWorkerStatusSensor(
     source_version="v1",
     range_from="{{ data_interval_start }}",
     range_to="{{ data_interval_end }}",
-    # only when retrying the same range: when the LAUNCHING task started
+    # required: when the LAUNCHING task started
     not_before="{{ dag_run.get_task_instance('launch_deals_backfill').start_date }}",
 )
 ```
@@ -35,12 +35,16 @@ There is one status file per instance, and every run rewrites it. So the sensor
 is told which run it waits for (`source_version` and the range), and treats a
 file for any other run as **pending**. Without that, a poke landing before the
 new process wrote `starting` would read the previous run's outcome as this
-one's. `not_before` covers the one case the spec cannot: a retry of the same
-range, where the last run's file matches. A file last written before it is
-ignored. Give it when the task that launched the worker started, never
-`{{ ti.start_date }}`: `ti` is the sensor's own task, which starts after the
-launch - a worker that finished first, or a sensor retry after it finished,
-would leave its final file older than `not_before` and pending forever.
+one's. `not_before` covers the one case the spec cannot: a re-run of the same
+range (an Airflow clear, a retry, a backfill reset), where the last run's file
+matches. A file last written before it is ignored. It is **required**: a DAG
+cannot know that a run will never be cleared, and without it a re-run succeeded
+on the previous run's `completed` before the new worker wrote anything. One that
+renders empty is refused by name. Give it when the task that launched the worker
+started, never `{{ ti.start_date }}`: `ti` is the sensor's own task, which
+starts after the launch - a worker that finished first, or a sensor retry after
+it finished, would leave its final file older than `not_before` and pending
+forever.
 
 The file also records the run's `mode`. The sensor waits for `mode="run"` unless
 it is given another, so a rehearsal (`mode="dry_run"`) that completed having
@@ -57,6 +61,21 @@ keeps waiting. The file records the writer's `pid_space` (boot id and pid
 namespace) too, because two containers can share a hostname and a status
 directory: a pid recorded in another pid space is judged by when it was written,
 never by whether this machine has that pid.
+
+## A run that did not cover its range fails
+
+A worker plans only as far as its source vouches for its data
+(`complete_through`). Against a source that lags, the plan is clipped and the
+run ends `idle` (nothing before the cut) or `completed` (only the windows before
+it): q-side successes that leave the rest of the range uncovered. The status
+file records where the plan stopped as `clipped_to` (`""` when it did not), and
+a success with `clipped_to` before `range_to` **fails** the task, saying where
+coverage stopped. It does not stay pending: the worker has exited and will never
+rewrite the file, so waiting would end only at Airflow's timeout, without the
+reason. Re-run the task once the source has caught up. A file written before q
+recorded `clipped_to` is judged by its state alone. `uqs job backfill --wait`
+exits 1 on the same file, and the frontend's backfill view counts it as
+`uncovered`.
 
 ## What this package refuses to do
 
