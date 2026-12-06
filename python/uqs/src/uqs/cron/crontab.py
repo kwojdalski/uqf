@@ -25,6 +25,16 @@ edit. `findings` reports a block line no entry owns or whose entry has changed,
 and any line OUTSIDE the block that calls `uqs cron run` - one uqs owns but
 does not manage. None of them is ever changed here.
 
+Another checkout's lines in the block are kept by `install` - unless their
+checkout is gone (moved, re-cloned or deleted): a line that `cd`s into a
+directory that is not there can never run, so `install` drops it and status
+reports it as `dead` (#3253).
+
+`crontab -l` then `crontab -` is not atomic, so `install` holds a per-user
+lock across the two and reads the crontab again just before writing: a
+change made in between - another install, or a `crontab -e` - is refused
+rather than written over (#3253).
+
 `COMMAND` is the crontab program; the tests replace it, and must: this machine's
 real crontab holds lines that are not uqs's.
 """
@@ -33,10 +43,13 @@ from __future__ import annotations
 
 import difflib
 import hashlib
+import os
 import re
 import shlex
 import subprocess
-from collections.abc import Sequence
+import tempfile
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -113,8 +126,14 @@ def entry_lines(e: Entry, ctx: Context) -> list[str]:
     annotation = ANNOTATION + " ".join(f"{k}={shlex.quote(v)}" for k, v in tag.items())
     uqs = shlex.join([ctx.uqs] if isinstance(ctx.uqs, str) else ctx.uqs)
     command = f"cd {shlex.quote(str(ctx.repo))} && {ENTRY_ENV}={e.name} {uqs} cron run {e.name}"
-    # cron reads a bare % as a newline, and a backslash before % or a backslash as an escape
-    command = command.replace("\\", "\\\\").replace("%", "\\%")
+    # cron reads a bare % as a newline and `\%` as a %, and unescapes nothing else: a
+    # backslash is left as it is, and one before a % cannot be written at all (#3253)
+    if "\\%" in command:
+        raise CrontabError(
+            f"entry {e.name}: its crontab line would hold a backslash before a %, which "
+            f"cron cannot be given: {command}"
+        )
+    command = command.replace("%", "\\%")
     guard = "" if fields == e.cron else f"; fires {fields} on this host, run checks the zone"
     return [
         annotation,
@@ -143,16 +162,26 @@ def _ours(fields: dict[str, str], ctx: Context | None) -> bool:
     return ctx is None or fields.get("schedules", str(ctx.schedules)) == str(ctx.schedules)
 
 
+def _dead(fields: dict[str, str]) -> bool:
+    """Whether an annotation's checkout is gone: its line `cd`s into nothing (#3253)."""
+    repo = fields.get("repo")
+    return bool(repo) and not Path(repo).is_dir()
+
+
 def foreign(block: Sequence[str], ctx: Context) -> list[list[str]]:
     """The block's lines for each of another schedules file's entries - another
-    checkout's - as they are: `install` keeps them, and replaces only its own (#3204)."""
+    checkout's - as they are: `install` keeps them, and replaces only its own (#3204).
+    A group whose checkout is gone is not kept: its line can never run (#3253)."""
     groups: list[list[str]] = []
     for line in block[2:-1]:
         if line.startswith(ANNOTATION) or not groups:
             groups.append([line])
         else:
             groups[-1].append(line)
-    return [g for g in groups for a in annotations_of(g[:1]) if not _ours(a.fields, ctx)]
+    return [
+        g for g in groups for a in annotations_of(g[:1])
+        if not _ours(a.fields, ctx) and not _dead(a.fields)
+    ]  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -216,7 +245,7 @@ def edited(block: Sequence[str]) -> bool:
 
 @dataclass(frozen=True)
 class Finding:
-    kind: str  # unknown | stale | orphan | edited
+    kind: str  # unknown | stale | missing | orphan | edited | dead
     entry: str
     line: str
     message: str
@@ -252,6 +281,17 @@ def findings(text: str, entries: dict[str, Entry], ctx: Context | None = None) -
                                    f"{a.entry}'s line fires on `{' '.join(a.line.split()[:5])}` "
                                    f"but this host's zone ({host or 'unknown'}) needs "
                                    f"`{wanted}`: `uqs cron install` writes it again"))  # fmt: skip
+        out += [
+            Finding(
+                "dead",
+                a.entry,
+                a.line,
+                f"the crontab runs {a.entry or '(no entry)'} from {a.fields['repo']}, "
+                "which is gone: `uqs cron install` removes it",
+            )  # fmt: skip
+            for a in annotations_of(parts.block)
+            if not _ours(a.fields, ctx) and _dead(a.fields)
+        ]
         named = {a.entry for a in mine}
         out += [
             Finding("missing", n, "", f"{n} is not in the crontab: `uqs cron install` adds it")
@@ -281,6 +321,28 @@ def read() -> str:
             return ""
         raise CrontabError(f"`crontab -l` failed: {(done.stderr or '').strip()}")
     return done.stdout
+
+
+@contextmanager
+def locked(wait: float = 30.0) -> Iterator[None]:
+    """Hold this user's crontab lock: one `install` at a time, whichever checkout runs
+    it, since every checkout writes the one crontab (#3253)."""
+    from uqs.stack.generated import file_lock
+
+    lock = Path(tempfile.gettempdir()) / f"uqs-crontab-{os.getuid()}.lock"
+    with file_lock(lock, wait, f"another `uqs cron install` holds {lock}"):
+        yield
+
+
+def write_over(read_as: str, text: str) -> None:
+    """`crontab -` with `text`, unless the crontab is no longer `read_as`: a change
+    made since it was read - a `crontab -e`, say - is refused, never lost (#3253)."""
+    if read() != read_as:
+        raise CrontabError(
+            "the crontab changed while `uqs cron install` was planning (a `crontab -e`, "
+            "or another install?) - nothing written; run `uqs cron install` again"
+        )
+    write(text)
 
 
 def write(text: str) -> None:

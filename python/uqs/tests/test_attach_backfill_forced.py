@@ -343,3 +343,28 @@ def test_runs_show_re_runs_a_writer_run_through_its_writer(world, monkeypatch, f
     assert backfill_remote.writer_of(run_.state_dir, row | {"pid": 4343}) is None
     earlier = row | {"started_at": "2000-01-01T00:00:00"}
     assert backfill_remote.writer_of(run_.state_dir, earlier) is None, "an earlier run, same pid"
+
+
+def test_an_interrupt_before_the_claim_stops_the_remote_runner(world, monkeypatch):
+    """#3253: as on the local path, a Ctrl-C between the runner's start and its claim
+    left a runner nothing owned; it is now stopped before the interrupt goes on."""
+    stopped: list[bool] = []
+
+    class _Runner(_Popen):
+        def poll(self):
+            return 0 if stopped else None
+
+        def terminate(self):
+            stopped.append(True)
+
+        def wait(self, timeout=None):
+            return 0
+
+    def interrupted(*a, **k):
+        raise KeyboardInterrupt
+
+    save_attachment("pb-uat", world.hdb)
+    monkeypatch.setattr(backfill_remote, "note_writer", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        _launch(world, monkeypatch, popen=_Runner)
+    assert stopped == [True]

@@ -8,10 +8,17 @@ the entry, and one outcome record per run - the entry, when it started and
 ended, the command and its exit code - to the entry's outcomes file. The run
 exits with the command's own code. A firing that is not due (guard.py) records
 nothing: that is cron's hourly or per-minute line, not a run.
+
+The child runs on the entry's runtime (`UQS_RUNTIME`), the one it was added
+on, whatever cron's environment says (#3253). One run of an entry at a time:
+a run holds the entry's lock for as long as its command runs, and a firing
+while it is held logs that it was skipped and exits 0, recording no outcome.
+Outcomes are appended as runs END, so status reads the one that STARTED last.
 """
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import subprocess
@@ -24,6 +31,7 @@ from uqs.cron import entries, schedule
 from uqs.cron.check import BACKFILL
 from uqs.cron.crontab import ENTRY_ENV
 from uqs.cron.entries import Entry
+from uqs.runtimes import RUNTIME_ENV
 
 #: How late a run may be before status calls it overdue: a backfill takes time, and
 #: its outcome is written when it ends.
@@ -38,13 +46,32 @@ def command(e: Entry, path: tuple[str, ...]) -> list[str]:
     return args
 
 
+def lock_path(name: str, root: Path | None = None) -> Path:
+    """The lock a run of entry `name` holds while its command runs."""
+    return (root or entries.directory()) / f".{name}.run.lock"
+
+
 def run(e: Entry, path: tuple[str, ...], repo: Path, root: Path | None = None) -> int:
-    """Run the entry once, logging and recording it; its exit code."""
+    """Run the entry once, logging and recording it; its exit code. While another run
+    of it holds its lock, log that this one is skipped and return 0 (#3253)."""
     args = command(e, path)
     log = entries.log_path(e.name, root)
     log.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path(e.name, root).open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            with log.open("a") as out:
+                out.write(f"--- {datetime.now(UTC).isoformat()} uqs cron run {e.name}: "
+                          "skipped - the previous run is still running\n")  # fmt: skip
+            return 0
+        return _run_locked(e, args, repo, log, root)
+
+
+def _run_locked(e: Entry, args: list[str], repo: Path, log: Path, root: Path | None) -> int:
+    """`run`, under the entry's lock."""
     started = datetime.now(UTC)
-    env = {**os.environ, ENTRY_ENV: e.name}
+    env = {**os.environ, ENTRY_ENV: e.name, RUNTIME_ENV: e.runtime}
     with log.open("a") as out:
         out.write(f"--- {started.isoformat()} uqs cron run {e.name}: uqs {' '.join(args)}\n")
         out.flush()
@@ -90,12 +117,15 @@ def last_outcome(name: str, root: Path | None = None) -> dict[str, Any] | None:
         return None
     if size > TAIL_BYTES:
         lines = lines[1:]  # the first is cut part-way
-    for line in reversed(lines):
+    records = []
+    for i, line in enumerate(lines):
         try:
-            return json.loads(line)
-        except json.JSONDecodeError:
+            record = json.loads(line)
+            records.append((datetime.fromisoformat(record["started"]), i, record))
+        except json.JSONDecodeError, KeyError, TypeError, ValueError:
             continue
-    return None
+    # appended as each run ends: an overlapping run's record is not the last one started
+    return max(records, key=lambda r: r[:2])[2] if records else None
 
 
 def status(e: Entry, now: datetime, root: Path | None = None) -> dict[str, Any]:
