@@ -109,7 +109,19 @@ def poke_worker_status(
 ) -> PokeOutcome:
     """The framework-agnostic half of a poke: read the file, check it is the
     expected run's, translate the state. Used directly by tests (no Airflow
-    needed) and by the sensor class `build_sensor_class()` assembles.
+    needed); the sensor class `build_sensor_class()` assembles calls `poke`,
+    which also hands back the file the outcome was decided on.
+    """
+    return poke(status_dir, worker, instance_id, expect)[0]
+
+
+def poke(
+    status_dir: Path, worker: str, instance_id: str, expect: ExpectedRun
+) -> tuple[PokeOutcome, WorkerStatus | None]:
+    """`poke_worker_status`'s outcome, and the status file as it was read to
+    decide it (None when there was none). A FAILURE's reason is that file's:
+    reading it again could find the next run's rewrite - another state, another
+    error, or a file that is no longer a failure at all (OPSSCR-8).
 
     A file that does not exist yet is `PENDING`, not an error: q may not
     have written its first `starting` status yet, which is a normal part
@@ -119,7 +131,7 @@ def poke_worker_status(
     """
     path = status_file_path(status_dir, instance_id)
     if not path.is_file():
-        return PokeOutcome.PENDING
+        return PokeOutcome.PENDING, None
     status = read_status_file(path)
     if status.worker != worker:
         # Guards against a filename collision across two differently-named
@@ -130,10 +142,10 @@ def poke_worker_status(
             f"{path}: expected worker={worker!r}, file says worker={status.worker!r}"
         )
     if not is_expected_run(status, expect):
-        return PokeOutcome.PENDING
+        return PokeOutcome.PENDING, status
     if process_gone(status):
-        return PokeOutcome.FAILURE
-    return translate(status)
+        return PokeOutcome.FAILURE, status
+    return translate(status), status
 
 
 def build_sensor_class() -> type[Any]:
@@ -201,10 +213,9 @@ def build_sensor_class() -> type[Any]:
                 not_before=None if self.not_before in (None, "") else _utc(self.not_before),
                 mode=self.mode,
             )
-            outcome = poke_worker_status(self.status_dir, self.worker, self.instance_id, expect)
-            if outcome is PokeOutcome.FAILURE:
-                path = status_file_path(self.status_dir, self.instance_id)
-                status = read_status_file(path)
+            outcome, status = poke(self.status_dir, self.worker, self.instance_id, expect)
+            if outcome is PokeOutcome.FAILURE and status is not None:
+                # the file the outcome was decided on, never a second read (OPSSCR-8)
                 raise AirflowFailException(failure_reason(status))
             return outcome is PokeOutcome.SUCCESS
 

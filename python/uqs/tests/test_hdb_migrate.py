@@ -664,3 +664,19 @@ def test_each_kind_of_refused_lock_reads_as_its_own(hdb, monkeypatch, said, read
         hdb_migrate._write_lock(hdb, Path("q"), {}, "acquire")
     assert str(raised.value).startswith(reads)
     assert said.split("hdb_lock: ", 1)[1] in str(raised.value)
+
+
+def test_the_stage_script_loads_a_declaration_under_a_directory_with_a_space(
+    hdb, q_binary, tmp_path
+):
+    """OPSSCR-3: q's \\l refuses a path holding a space ('nyi on KDB-X), so the
+    stage refused every declaration a temporary directory with one held."""
+    spaced = tmp_path / "schema with space"
+    spaced.mkdir()
+    (spaced / "database.q").write_text(SCHEMA)
+    r = _run(
+        q_binary, ROOT / "scripts" / "hdb" / "stage_migration.q", hdb.hdb_dir,
+        spaced / "database.q", "2026.01.01", "trade", tmp_path / "stage",
+        "px", "price", "price", "check",
+    )  # fmt: skip
+    assert "CHECKED|2" in r.stdout, r.stdout + r.stderr

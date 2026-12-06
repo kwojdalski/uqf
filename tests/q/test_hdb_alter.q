@@ -418,3 +418,43 @@
     .qunit.assertEquals[res 1;0;"the reorder exits clean"];
     got:{[s;d] get ` sv (hsym `$s),(`$string d),`pb`.d}'[segs;2026.01.01 2026.01.02];
     .qunit.assertEquals[got;2#enlist `n`sym`time;"both segments' partitions were reordered"]};
+
+/ --- #3269: refusals by name, and paths whatever they hold --------------------------
+
+/ ERRMSG-4: -1# of no partition is a null, not none - the fill took it for a template and
+/ died on q's bare 'rank, where it should say there is no schema to fill from.
+.qt.qproc.hdbalter.test_a_fill_of_a_table_no_partition_holds_and_no_schema_declares_is_refused_by_name:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    before:.qt.qproc.hdbalter.snapshot[root];
+    r:.qt.qproc.hdbalter.run["-hdb ",root," -table nosuch -fill"];
+    .qunit.assertEquals[r 1;1;"refused"];
+    .qunit.assertTrue[.qt.qproc.hdbalter.says[r;"refused: no partition holds nosuch and no schema declares it"];"naming what is missing"];
+    .qunit.assertFalse[.qt.qproc.hdbalter.says[r;"rank"];"not q's bare error"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.snapshot[root];before;"and nothing written"]};
+
+/ ERRMSG-7: a refusal tells a person what to run - `uqs data alter --undo` - not the script's own -undo.
+.qt.qproc.hdbalter.test_an_interrupted_runs_refusal_names_the_uqs_undo_not_a_q_flag:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    .qt.qproc.hdbalter.on[root;"-reorder n,amt,sym,time -apply -test_interrupt_after 2"];
+    o:.qt.qproc.hdbalter.on[root;"-rename amt=amount"];
+    refusal:raze o[0] where 0<count each o[0] ss\:"refused:";
+    .qunit.assertEquals[o 1;1;"another operation is refused"];
+    .qunit.assertTrue[0<count refusal ss "uqs data alter --undo ",.qt.qproc.hdbalter.journal[root];"naming the command and the journal"];
+    .qunit.assertFalse[0<count refusal ss " -undo";"never the script's single-dash flag"]};
+
+/ OPSSCR-3 and OPSSCR-10: an HDB and a declaration under a directory whose name holds a space
+/ and a quote. `\l` refused the space ('nyi on KDB-X), and the quote ended the shell's quoting.
+.qt.qproc.hdbalter.test_a_fill_runs_over_an_hdb_and_schema_under_a_path_with_a_space_and_a_quote:{[t]
+    base:.qt.qproc.hdbalter.scratch[],"/it's a dir";
+    root:base,"/hdb";
+    r:hsym `$root;
+    {[r;d] (` sv r,(`$string d),`other`) set .Q.en[r] ([] time:3#d+0D; sym:`a`b`c; v:1 2 3f)}[r] each 2026.01.01 2026.01.02;
+    sf:base,"/database.q";
+    (hsym `$sf) 0: enlist "pb:([] time:`timestamp$(); sym:`symbol$(); amt:`float$())";
+    word:{[s] "'",ssr[s;"'";"'\\''"],"'"};
+    res:.qt.qproc.hdbalter.run["-hdb ",word[root]," -table pb -fill -schema ",word[sf]," -apply"];
+    .qunit.assertEquals[res 1;0;"the fill exits clean"];
+    .qunit.assertTrue[.qt.qproc.hdbalter.says[res;"final check clean"];"and its final check is clean"];
+    .qunit.assertEquals[{[r;d] get ` sv r,(`$string d),`pb`.d}[r] each 2026.01.01 2026.01.02;2#enlist `time`sym`amt;
+        "both partitions hold the declared table"];
+    .qunit.assertEquals[count .qt.qproc.hdbalter.journals root;1;"its journal is beside the HDB, named whole"]};

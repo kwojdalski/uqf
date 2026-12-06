@@ -65,6 +65,12 @@ put["locked";"s3";2026.01.04;`quote;q1];
 / partitions in the root AND par.txt: q refuses to load it ('part)
 segmented["stale";()];
 put["stale";"hdb";2025.12.31;`quote;q1];
+/ par.txt names its segments relatively, as q reads them: against the root (OPSSCR-1)
+put["rel";"s1";2026.01.01;`quote;q1];
+put["rel";"s2";2026.01.02;`quote;q1];
+put["rel";"s2";2026.01.02;`trade;t1];
+put["rel";"s2";2026.01.03;`quote;q1];
+(` sv (path "rel/hdb"),`par.txt) 0: ("../s1";"../s2");
 system "mkdir -p ",base,"/empty/hdb";
 exit 0
 """
@@ -335,3 +341,69 @@ def test_a_failed_inspection_quotes_the_q_error_not_only_its_backtrace(tmp_path)
         hdb_layout.parse("", stderr, tmp_path)
     assert said(stderr, keep=1) == "'2026.12.06T08:20:02.233 type [1]  layout.q:50: k 1"
     assert said("") == "" and said(None) == ""
+
+
+# --------------------------------------------- relative segments, missing directories
+
+
+def test_a_segment_named_relatively_is_judged_where_q_reads_it(
+    fixtures, q_binary, tmp_path, monkeypatch
+):
+    """OPSSCR-1: a relative par.txt segment reached the type check as a path from
+    the wrong directory, and every partition in it was skipped without a word."""
+    schema = SCHEMA.replace("px:`float$()", "px:`long$()")
+    code, doc = data_check(monkeypatch, fixtures, "rel", tmp_path, q_binary, schema)
+    rel = fixtures / "rel"
+    assert doc["missing_tables"] == {
+        f"{rel / 's1'}/2026.01.01": ["trade"],
+        f"{rel / 's2'}/2026.01.03": ["trade"],
+    }
+    assert [(c["partition"], c["table"], c["column"]) for c in doc["type_changes"]] == [
+        (f"{rel / 's2'}/2026.01.02", "trade", "px")
+    ]
+    assert code == 1
+
+
+def _run_script(q_binary, script: str, *args: str) -> subprocess.CompletedProcess[str]:
+    q, env = q_binary
+    return subprocess.run(
+        [q, str(ROOT / "scripts" / "hdb" / script), *args, "-q"],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=ROOT,
+        stdin=subprocess.DEVNULL,
+        timeout=120,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize("script", ["column_types.q", "sort_order.q"])
+def test_a_partition_directory_that_is_not_there_is_refused_not_skipped(
+    fixtures, q_binary, tmp_path, script
+):
+    """OPSSCR-1: a missing directory read as one holding no table, so the check
+    finished clean over partitions it never read."""
+    listed = tmp_path / "partitions.txt"
+    listed.write_text(f"{fixtures / 'conv' / 'hdb' / '2026.01.01'}\n{tmp_path / 'gone'}\n")
+    schema = tmp_path / "database.q"
+    schema.write_text(SCHEMA)
+    hdb = fixtures / "conv" / "hdb"
+    args = (str(listed), str(schema)) if script == "column_types.q" else (str(hdb), str(listed))
+    r = _run_script(q_binary, script, *args)
+    assert "DONE" not in r.stdout.splitlines()
+    assert f"no partition directory at {tmp_path / 'gone'}" in r.stdout + r.stderr
+
+
+def test_a_declaration_under_a_directory_with_a_space_is_loaded(fixtures, q_binary, tmp_path):
+    """OPSSCR-3: q's \\l refuses a path holding a space ('nyi on KDB-X)."""
+    spaced = tmp_path / "with space"
+    spaced.mkdir()
+    listed = spaced / "partitions.txt"
+    listed.write_text(f"{fixtures / 'conv' / 'hdb' / '2026.01.02'}\n")
+    schema = spaced / "database.q"
+    schema.write_text(SCHEMA.replace("px:`float$()", "px:`long$()"))
+    r = _run_script(q_binary, "column_types.q", str(listed), str(schema))
+    assert "DONE" in r.stdout.splitlines(), r.stdout + r.stderr
+    assert any(line.startswith("type_change|") and "|trade|px|f|j" in line
+               for line in r.stdout.splitlines())  # fmt: skip

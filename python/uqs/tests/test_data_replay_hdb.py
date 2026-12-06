@@ -545,6 +545,23 @@ def test_a_target_that_is_down_is_a_finding_in_the_plan_and_a_refusal_to_apply(q
         engine.apply(_paths(tmp_path), req)
 
 
+def test_a_range_that_holds_no_row_plans_none(q, hdb, tmp_path):
+    """OPSSCR-5: a range with no partition in it had no plan rows, and their sum was q's 'type."""
+    later = DAY2 + timedelta(days=30)
+    req = req_for(hdb, None, port=free_port(), start=later, end=later + timedelta(days=1))
+    plan = engine.plan(_paths(tmp_path), req)
+    assert plan["total_rows"] == 0 and plan["rows"] == [] and plan["partitions"] == []
+
+
+def test_an_hdb_under_a_directory_with_a_space_is_read(q, hdb, tmp_path):
+    """OPSSCR-3: q's \\l refuses a path holding a space ('nyi on KDB-X)."""
+    spaced = tmp_path / "with space" / "hdb"
+    spaced.parent.mkdir()
+    hdb.rename(spaced)
+    plan = engine.plan(_paths(tmp_path), req_for(spaced, None, port=free_port()))
+    assert plan["total_rows"] == 48
+
+
 def test_the_options_of_the_other_mode_are_refused(q, hdb, said):
     for argv, why in (
         (("--from-hdb", "--tplogdir", "/x", "--date", "2026-11-17", "--port", "9"), "log replay"),

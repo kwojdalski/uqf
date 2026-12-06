@@ -123,6 +123,22 @@
     lens:{[root;p] count get ` sv .qt.qproc.fillhdb.dir[root;p;`book],`venue}[root] each .qt.qproc.fillhdb.parts;
     .qunit.assertEquals[lens;rows;"a filled column is as long as the partition it is in"]};
 
+/ OPSSCR-3: an HDB and a declaration under a directory whose name holds a space and a quote.
+/ `\l` refused the space ('nyi on KDB-X), so the repair stopped before reading the schema.
+.qt.qproc.fillhdb.test_a_root_and_schema_under_a_path_with_a_space_and_a_quote_are_repaired:{[t]
+    base:.qt.qproc.fillhdb.scratch[],"/it's a dir";
+    root:base,"/hdb";
+    .qt.qproc.fillhdb.put[root;2026.01.01;`other;([] time:1#2026.01.01D00:00; v:1#1f)];
+    sf:base,"/database.q";
+    (hsym `$sf) 0: enlist .qt.qproc.fillhdb.schema;
+    word:{[s] "'",ssr[s;"'";"'\\''"],"'"};
+    out:.qt.qproc.fillhdb.scratch[],"/out.txt";
+    code:"J"$first system "env ",.qt.support.q_interpreter[]," scripts/hdb/fill.q ",word[root]," ",word[sf],
+        " < /dev/null > ",out," 2>&1; echo $?";
+    .qunit.assertEquals[code;0;"the repair exits clean: ","\n" sv read0 hsym `$out];
+    .qunit.assertEquals[.qt.qproc.fillhdb.cols_of[root;2026.01.01;`book];`time`sym`px`venue`bids`qty`flag;
+        "and writes the declared table the partition lacked"]};
+
 .qt.qproc.fillhdb.test_a_table_absent_from_every_partition_is_written_without_a_reference:{[t]
     root:.qt.qproc.fillhdb.scratch[];
     t0:2026.01.01D00:00:00.000000000;

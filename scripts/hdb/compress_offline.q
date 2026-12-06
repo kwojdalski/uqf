@@ -310,6 +310,8 @@
     stuck:.qcmpo.interrupted c;
     if[count stuck; :`state`reason`rows`interrupted!(.qcmpo.rr;"an earlier run's install was interrupted";();stuck)];
     plan_all:p`rows;
+    / a range holding no partition has nothing to compress: an empty, completed run, as its plan is empty (OPSSCR-6)
+    if[0=count plan_all; :.qcmpo.finish[]];
     broken:plan_all where plan_all[`state]=`missing;
     if[count broken; .qcmpo.refuse "a column in .d has no file: ",", " sv {[r] (r`table),"/",(r`partition),"/",r`column} each broken];
     nested_ok:.qcmpo.probe c;

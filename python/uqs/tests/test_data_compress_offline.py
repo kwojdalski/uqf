@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 import subprocess
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, cast
 
@@ -193,6 +193,15 @@ def test_a_codec_is_checked_in_the_file_it_wrote_not_assumed(q, hdb, tmp_path):
     assert res["state"] == "completed"
     after = snapshot(q, hdb, tmp_path)
     assert set(algs(after, "2026.11.17", "deal_a").values()) == {1}
+
+
+def test_a_range_that_holds_no_partition_completes_with_nothing_to_do(q, hdb, tmp_path):
+    """OPSSCR-6: its plan had no rows, and reading their states was q's 'type."""
+    before = snapshot(q, hdb, tmp_path)
+    early = DAYS[0] - timedelta(days=10)
+    res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path, first=early, last=early))
+    assert res["state"] == "completed" and res["rows"] == []
+    assert snapshot(q, hdb, tmp_path) == before
 
 
 # --------------------------------------------------------------------------- the newest
