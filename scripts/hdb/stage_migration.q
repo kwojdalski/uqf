@@ -37,8 +37,23 @@ if[(count old_names)<>(count new_names); fail "rename lists have different lengt
 if[(count distinct old_names)<>(count old_names); fail "a source column is renamed twice"];
 if[(count distinct new_names)<>(count new_names); fail "two columns rename to the same target"];
 
+/ Load a q file. `\l` refuses a path holding a space ('nyi on KDB-X), even a
+/ relative one, so q changes into the file's directory, loads it by name and
+/ changes back (OPSSCR-3); only a file whose own name holds a space is refused.
+/ The same function as scripts/hdb/alter.q's: each script stands alone.
+/ @param f the file, a path string
+load_file:{[f]
+    i:last where "/"=f;
+    if[null i; :system "l ",f];
+    if[" " in name:(1+i)_f; '"cannot load ",f,": q's \\l refuses a file name holding a space"];
+    here:system "cd";
+    system "cd ",$[i=0; "/"; i#f];
+    r:@[{[n] system "l ",n; ""};name;{[e] e}];
+    system "cd ",here;
+    if[count r; 'r];}
+
 before_load:tables[];
-system"l ",1_string schema_file;
+load_file 1_string schema_file;
 if[not table_name in tables[] except before_load;
     fail "schema does not declare ",string table_name];
 decl:value table_name;

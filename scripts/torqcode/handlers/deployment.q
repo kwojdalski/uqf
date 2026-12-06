@@ -70,10 +70,21 @@ deploymentfilter:{[connectiontab]
         .lg.o[`conn;"not registering ",(", " sv string dropped)," - not in this deployment's process set (",getenv[`UQF_DEPLOYMENT_FILE],")"]];
     kept}
 
+/ register's filter for one call of it: the rows of the proctype it registers.
+/ TorQ's addprocs calls register once per proctype with the WHOLE answer, and
+/ register keeps only that proctype's rows - so filtering the whole answer named
+/ every excluded process once per proctype on each refresh, and read the file as
+/ often (OPSSCR-9). Each excluded process is now named in its own proctype's call.
+/ @param connectiontab table with procname and proctype columns
+/ @param proc the proctype register is called for
+/ @return the rows of that proctype to register
+/ @eg .servers.forproctype[([]procname:`rdb1`sortworker1;proctype:`rdb`sortworker);`rdb]  ->  ([]procname:enlist `rdb1;proctype:enlist `rdb)
+forproctype:{[connectiontab;proc] deploymentfilter select from connectiontab where proctype=proc}
+
 / Wrap register once, and only where trackservers.q defined it: a test that
 / loads this file for the functions above has no .servers to wrap.
 if[(100h<=type @[value;`.servers.register;::]) and not `registerall in key `.servers;
     registerall:register;
-    register:{[connectiontab;proc;connect] registerall[deploymentfilter[connectiontab];proc;connect]}];
+    register:{[connectiontab;proc;connect] registerall[forproctype[connectiontab;proc];proc;connect]}];
 
 \d .

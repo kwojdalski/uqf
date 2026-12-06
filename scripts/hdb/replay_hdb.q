@@ -92,7 +92,9 @@
 / @param root the HDB directory, a path string
 .qrph.open:{[root]
     .qrph.root:hsym `$root;
-    system "l ",root;
+    / `cd` first: `\l` refuses a path holding a space ('nyi on KDB-X), as layout.q does (OPSSCR-3)
+    system "cd ",root;
+    system "l .";
     .qrph.root}
 
 / The partitions on disk, ascending, within [first_day; last_day]; a null bound is open.
@@ -201,7 +203,8 @@
         hi:$[i=nd-1; c`hi; 0Wp];
         rows,:raze .qrph.part_rows[ds i;lo;hi] each c`tabs;
         i+:1];
-    `hdb`speed`partitions`rows`total_rows!(1_string .qrph.root;c`speed;string ds;rows;sum rows`rows)}
+    / no partition or no table in range is no row: rows is then the empty list, which has no `rows (OPSSCR-5)
+    `hdb`speed`partitions`rows`total_rows!(1_string .qrph.root;c`speed;string ds;rows;$[count rows; sum rows`rows; 0])}
 
 / Why the run should stop before the next batch: the stop file exists, or the stop time has
 / come. "" otherwise.

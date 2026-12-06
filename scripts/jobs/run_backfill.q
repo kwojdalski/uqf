@@ -87,9 +87,15 @@ if[not `worker in key .Q.opt .z.x;
 / THE LEDGER above). No -hdb: a private one, so the claims die with the rows.
 / -hdb: the operator's, refused when unset rather than defaulted to a ledger
 / that another destination's claims fill.
+/ The private one is removed at exit, as the rows are gone then (OPSSCR-11): every run
+/ used to leave one behind in the temporary directory, a plan or a validate too. Kept
+/ only under -once, whose outcome file it holds for whoever reads it.
 $[not `hdb in key .Q.opt .z.x;
     [setenv[`UQF_STATUS_DIR;first system "mktemp -d"];
-     -1 "run_backfill: no -hdb - the rows stay in this process, and their coverage goes to a private status directory no other run reads: ",getenv `UQF_STATUS_DIR];
+     if[not .qetl.once.requested .Q.opt .z.x;
+         .z.exit:{[dir;code] @[system;"rm -rf ",.qetl.job.bounded.state.shell_word dir;::];}[getenv `UQF_STATUS_DIR]]; / noqa: QF016 .z.exit takes the exit code
+     -1 "run_backfill: no -hdb - the rows stay in this process, and their coverage goes to a private status directory no other run reads",
+        $[.qetl.once.requested .Q.opt .z.x; ""; ", removed at exit"],": ",getenv `UQF_STATUS_DIR];
   ""~getenv `UQF_STATUS_DIR;
     [-1 "run_backfill: -hdb needs UQF_STATUS_DIR - set it to the status directory that belongs with ",(first (.Q.opt .z.x)`hdb),
         ": its coverage ledger says which rows that HDB holds, and a run plans only what it lacks";

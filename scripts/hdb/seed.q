@@ -57,6 +57,22 @@ overwrite:(args 6)~(),"1";
 
 fail:{[msg] -2 "hdb_seed: ",msg; exit 1};
 
+/ Load a q file. `\l` refuses a path holding a space ('nyi on KDB-X), even a
+/ relative one, so q changes into the file's directory, loads it by name and
+/ changes back (OPSSCR-3); only a file whose own name holds a space is refused.
+/ The same function as scripts/hdb/alter.q's: each script stands alone.
+/ @param f the file, a path string
+load_file:{[f]
+    i:last where "/"=f;
+    if[null i; :system "l ",f];
+    if[" " in name:(1+i)_f; '"cannot load ",f,": q's \\l refuses a file name holding a space"];
+    here:system "cd";
+    system "cd ",$[i=0; "/"; i#f];
+    r:@[{[n] system "l ",n; ""};name;{[e] e}];
+    system "cd ",here;
+    if[count r; 'r];}
+
+
 if[()~key src_root; fail "no source HDB at ",string src_root];
 if[()~key dst_root; fail "no target HDB at ",string dst_root];
 if[()~key schema_file; fail "no target schema at ",string schema_file];
@@ -69,7 +85,7 @@ if[not ()~key ` sv dst_root,`par.txt; fail "the target is a segmented HDB (par.t
 script_dir:{[f] $[0=count i:where "/"=f; ""; (1+last i)#f]} string .z.f;
 lock_modules:hsym `$script_dir,/:"../../src/etl/core/",/:("backfill_state.q";"lock_wait.q";"io_hdb.q";"io_hdb_claims.q");
 if[count gone:lock_modules where ()~/:key each lock_modules; fail "no ",(1_string first gone)," - the write lock needs it"];
-{system"l ",1_string x} each lock_modules;
+{load_file 1_string x} each lock_modules;
 taken:@[{[r] .qetl.io.exclusive_take[r;0D;.z.i]; 1b};dst_root;{[e] e}];
 / One line: uqs reports the last line of a refusal.
 if[not 1b~taken; fail "the target's HDB write lock is held - ",taken,
@@ -78,7 +94,7 @@ if[not 1b~taken; fail "the target's HDB write lock is held - ",taken,
 
 / The target's declared tables, loaded at root as the filler does.
 before_load:tables[];
-system"l ",1_string schema_file;
+load_file 1_string schema_file;
 declared:tables[] except before_load;
 
 wanted:$[count asked; asked; declared];
@@ -163,9 +179,18 @@ write_table:{[dir;c;vals]
     (` sv dir,`) set flip c!vals;
     count first vals}
 
+/ The columns of a source table in the order the target declares them: a seed
+/ that kept the source's order left partitions `uqs data alter` refuses as
+/ disagreeing with the ones the target wrote (OPSSCR-4). Every source column is
+/ declared (pass one refused any other), so only the order changes.
+/ @param table_name the declared table
+/ @param got (columns;values;attributes), as read_table gives them
+/ @return the same, reordered
+declared_order:{[table_name;got] i:(got 0)?(cols value table_name) inter got 0; got[;i]}
+
 / Pass two: write them, re-enumerated against the target, attributes kept.
 {[part;table_name]
-    got:read_table[src_root;part;table_name];
+    got:declared_order[table_name;read_table[src_root;part;table_name]];
     n:write_table[.Q.par[dst_root;part;table_name];got 0;with_attr'[got 2;enumerate[dst_root] each got 1]];
     -1 "  ",string[part]," ",string[table_name],": ",string[n]," row(s)";
     }'[plan`part;plan`table_name];

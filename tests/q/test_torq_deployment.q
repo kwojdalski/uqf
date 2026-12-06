@@ -50,3 +50,26 @@
 .qt.qtorq.deployment.test_loading_the_file_outside_torq_wraps_nothing:{[t]
     .qunit.assertEquals[`registerall in key `.servers;0b;
         "no trackservers.q register here, so none is wrapped"]};
+
+/ OPSSCR-9: TorQ's addprocs calls register once per proctype with the whole answer.
+/ Filtering the whole answer on each call named sortworker2 once per proctype on
+/ every refresh; filtering that call's proctype names it once, in its own call.
+.qt.qtorq.deployment.test_an_excluded_process_is_named_once_per_refresh:{[t]
+    f:"/tmp/uqf_test_deployment_once_",string[.z.i],".txt";
+    (hsym`$f) 0: string .qt.qtorq.deployment.essential;
+    answer:([]procname:`sort1`sortworker1`sortworker2`rdb1;proctype:`sort`sortworker`sortworker`rdb);
+    saved:(getenv`UQF_DEPLOYMENT_FILE;@[value;`.lg.o;{[e] ::}];@[value;`.servers.procstab;{[e] ::}]);
+    setenv[`UQF_DEPLOYMENT_FILE;f];
+    `.qt.qtorq.deployment.said set ();
+    `.lg.o set {[c;m] `.qt.qtorq.deployment.said set .qt.qtorq.deployment.said,enlist m};
+    `.servers.procstab set ([]procname:.qt.qtorq.deployment.declared);
+    kept:raze {[a;p] exec procname from .servers.forproctype[a;p]}[answer] each exec distinct proctype from answer;
+    said:.qt.qtorq.deployment.said;
+    setenv[`UQF_DEPLOYMENT_FILE;saved 0];
+    $[(::)~saved 1; ![`.lg;();0b;enlist `o]; `.lg.o set saved 1];
+    $[(::)~saved 2; ![`.servers;();0b;enlist `procstab]; `.servers.procstab set saved 2];
+    ![`.qt.qtorq.deployment;();0b;enlist `said];
+    hdel hsym`$f;
+    .qunit.assertEquals[kept;`sort1`sortworker1`rdb1;"each call registers its own proctype's rows that may be registered"];
+    .qunit.assertEquals[count said;1;"one refresh names the excluded process once"];
+    .qunit.assertTrue[0<count first[said] ss "not registering sortworker2";"and names it"]};

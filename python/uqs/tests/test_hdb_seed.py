@@ -579,3 +579,38 @@ def test_a_seed_into_this_runtime_bootstraps_under_the_lifecycle_lock(copying, t
     assert "bootstrap" not in copying
     cli_seed._copy(_paths(tmp_path, "torq"), None, None, None, None, False, None)
     assert copying == ["bootstrap", "copy"]
+
+
+def test_a_seeded_table_takes_the_targets_declared_column_order(hdbs, tmp_path):
+    """OPSSCR-4: the seed wrote the source's order, and `uqs data alter` then
+    refused the table as partitions that disagree with the target's own."""
+    src, dst, q = hdbs
+    dst.generated_schema.write_text(SCHEMA.replace(
+        "trade:([]time:`timestamp$();sym:`g#`symbol$();price:`float$();size:`long$())",
+        "trade:([]sym:`g#`symbol$();time:`timestamp$();size:`long$();price:`float$())",
+    ))  # fmt: skip
+    hdb_seed.seed(dst, src, ["trade"])
+    d = dst.torqdata / "hdb" / "2026.01.01" / "trade" / ".d"
+    out = _run(q, f'-1 " " sv string get hsym `$"{d}"; exit 0\n', tmp_path)
+    assert out.split() == ["sym", "time", "size", "price"]
+    assert [r.split(",")[2] for r in _rows(dst, q, tmp_path) if r.startswith("2026.01.01")] == [
+        "EURUSD", "GBPUSD", "USDJPY",
+    ], "every column still holds its own values"  # fmt: skip
+
+
+def test_a_target_declaration_under_a_directory_with_a_space_is_loaded(tmp_path):
+    """OPSSCR-3: q's \\l refuses a path holding a space ('nyi on KDB-X)."""
+    q = _q()
+    base = tmp_path / "with space"
+    src, dst = _paths(base, "uqf"), _paths(base, "torq")
+    for p in (src, dst):
+        (p.torqdata / "hdb").mkdir(parents=True)
+    dst.generated_schema.parent.mkdir(parents=True, exist_ok=True)
+    dst.generated_schema.write_text(SCHEMA)
+    _run(
+        q,
+        MAKE.replace("SRC", str(src.torqdata / "hdb")).replace("DST", str(dst.torqdata / "hdb")),
+        tmp_path,
+    )
+    said = hdb_seed.seed(dst, src, ["trade"])
+    assert "2026.01.01 trade: 3 row(s)" in said, said

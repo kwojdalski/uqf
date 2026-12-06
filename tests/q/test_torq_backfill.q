@@ -232,3 +232,14 @@
     .qunit.assertEquals[r 1;2;"refused, not run"];
     .qunit.assertTrue[any (r 0) like\: "run_backfill: -hdb needs UQF_STATUS_DIR*";"naming what to set"];
     .qunit.assertFalse[.qt.qproc.backfill.hdb_written root,"/hdb";"and nothing written"]}
+
+/ OPSSCR-11: a run with no -hdb made a private status directory with mktemp and left it
+/ behind - a plan and a validate too, which write nothing else. It is removed at exit.
+/ The directory is the one the run names in its log (mktemp ignores TMPDIR on macOS).
+.qt.qproc.backfill.test_a_run_with_no_hdb_leaves_no_private_status_directory_behind:{[t]
+    root:first system "mktemp -d";
+    runs:{[root;extra] .qt.qproc.backfill.run_dev_bare[root;"-u UQF_STATUS_DIR ";extra]}[root] each ("-mode plan";"");
+    .qunit.assertEquals[runs[;1];0 0;"the plan and the run complete"];
+    dirs:{[out] line:first out where out like "*private status directory*"; (2+last ss[line;": "])_line} each runs[;0];
+    .qunit.assertTrue[all 0<count each dirs;"each names its directory"];
+    .qunit.assertEquals[{()~key hsym `$x} each dirs;11b;"and neither is left behind"]};

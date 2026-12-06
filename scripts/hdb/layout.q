@@ -89,8 +89,20 @@ if[count .qhdblayout.loaded;
     ts:es where {[dir;e] 11h=type key ` sv dir,e}[dir] each es;
     ts!string .qhdblayout.files_of each ` sv/:dir,/:ts}
 
-/ A partition's directory as text: `:. is the root itself.
-.qhdblayout.dir_text:{[d] $[d~`:.; .qhdblayout.root_text; 1_string d]}
+/ A segment par.txt names relatively, as an absolute directory: q reads it
+/ against the root, which `\l` made the working directory, and so must the
+/ type and sort checks, which run from another directory (OPSSCR-1). `cd`
+/ there and back, so the path is the one the operating system resolves.
+.qhdblayout.absolute:{[s]
+    here:system "cd";
+    system "cd ",s;
+    r:system "cd";
+    system "cd ",here;
+    r}
+
+/ A partition's directory as text: `:. is the root itself; a relative segment
+/ is made absolute.
+.qhdblayout.dir_text:{[d] $[d~`:.; .qhdblayout.root_text; "/"=first s:1_string d; s; .qhdblayout.absolute s]}
 
 / One partition: its date, the directory holding it, and what it holds.
 .qhdblayout.partition:{[d;p]

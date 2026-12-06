@@ -123,6 +123,28 @@ fail:{[msg]
     if[not as_json; -2 "hdb_alter: FAILED: ",msg];
     exit 1}
 
+/ A text as one shell word, single-quoted: a quote inside it is closed, escaped
+/ and reopened, so a path holding one (or $, a backtick, a space) reaches the
+/ command whole (OPSSCR-10). The rule .qetl.job.bounded.state.shell_word has,
+/ restated because this script loads src/ only to -apply.
+/ @param s the text
+/ @return it quoted for sh
+shell_word:{[s] "'",ssr[s;"'";"'\\''"],"'"}
+
+/ Load a q file. `\l` refuses a path holding a space ('nyi on KDB-X), even a
+/ relative one, so q changes into the file's directory, loads it by name and
+/ changes back (OPSSCR-3); only a file whose own name holds a space is refused.
+/ @param f the file, a path string
+load_file:{[f]
+    i:last where "/"=f;
+    if[null i; :system "l ",f];
+    if[" " in name:(1+i)_f; '"cannot load ",f,": q's \\l refuses a file name holding a space"];
+    here:system "cd";
+    system "cd ",$[i=0; "/"; i#f];
+    r:@[{[n] system "l ",n; ""};name;{[e] e}];
+    system "cd ",here;
+    if[count r; 'r];}
+
 / ----------------------------------------------------------------- arguments
 
 if[not `hdb in key opts; refuse "-hdb DIR is required"];
@@ -133,7 +155,7 @@ if[()~key hsym `$hdb_text; refuse "no HDB at ",hdb_text];
 given_hdb:hsym `$hdb_text;
 / Absolute and without symlinks: the journal sits beside it, and names it.
 / "(" first, so q's system does not read a leading `cd` as its own \cd.
-hdb_text:first system "(cd '",hdb_text,"' && pwd -P)";
+hdb_text:first system "(cd ",shell_word[hdb_text]," && pwd -P)";
 hdb:hsym `$hdb_text;
 note[`hdb;hdb_text];
 
@@ -151,7 +173,7 @@ if[(op in `reorder`rename`attr`cast`undo) and 0=count arg; refuse "a ",string[op
 script_dir:{[f] $[0=count i:where "/"=f; ""; (1+last i)#f]} string .z.f;
 dbmaint_file:hsym `$script_dir,"../../lib/kx-dbmaint/dbmaint.q";
 if[()~key dbmaint_file; refuse "no dbmaint.q at ",1_string dbmaint_file];
-system"l ",1_string dbmaint_file;
+load_file 1_string dbmaint_file;
 
 / ------------------------------------------------------------- write lock
 
@@ -162,7 +184,7 @@ lock_files:hsym `$script_dir,/:("../../src/etl/core/backfill_state.q";"../../src
 lock_path:"";
 if[applying;
     if[count missing:lock_files where ()~/:key each lock_files; refuse "no ",1_string first missing];
-    {[f] system"l ",1_string f} each lock_files;
+    {[f] load_file 1_string f} each lock_files;
     lock_path:.qetl.io.hdb_lock given_hdb;
     / No wait: a live holder is a writer still running, and the operator is
     / told who; a dead holder's lock is broken and taken.
@@ -234,8 +256,8 @@ shape_from:{[j] `cols`types!(`$j`cols;j`types)}
 / convention as an attached backfill's <hdb>.staging and <hdb>.write.lock.
 journal_dir:hsym `$hdb_text,".uqf-alter";
 
-/ A path for a shell command, quoted.
-shell_path:{[p] "'",(1_string p),"'"}
+/ A path for a shell command, as one shell word.
+shell_path:{[p] shell_word 1_string p}
 
 / Rename a file (or directory) in place, as `mv` does.
 move:{[a;b] system "mv ",shell_path[a]," ",shell_path b;}
@@ -357,7 +379,7 @@ if[not undoing;
         j:open 1;
         same:(op~`$j`operation) and arg~j`argument;
         if[(not same) or (j`status)~"undoing";
-            refuse "an interrupted run on ",string[tbl]," left ",(1_string open 0)," (",j[`operation]," ",j[`argument],", ",j[`status],"): finish it with the same operation, or -undo it, first"];
+            refuse "an interrupted run on ",string[tbl]," left ",(1_string open 0)," (",j[`operation]," ",j[`argument],", ",j[`status],"): finish it with the same operation, or undo it first (uqs data alter --undo ",(1_string open 0),")"];
         resumed:1b; journal_path:open 0; journal:j]];
 note[`resumed;resumed];
 
@@ -450,12 +472,13 @@ if[op~`fill;
     is_declared:0b;
     if[count schema_text:opt_text`schema;
         before_load:tables[];
-        system "l ",schema_text;
+        load_file schema_text;
         if[is_declared:tbl in tables[] except before_load; declared:0#value tbl]];
-    template_dir:$[count tmpl:opt_text`template; holding where (partition_of each holding)~\:tmpl; -1#holding];
+    / no partition holding it is no template: -1# of an empty list is a null, not an empty one (ERRMSG-4)
+    template_dir:$[count tmpl:opt_text`template; holding where (partition_of each holding)~\:tmpl; count holding; -1#holding; ()];
     if[(not is_declared) and 0=count template_dir;
         refuse $[count tmpl; "no partition ",tmpl," holds ",string tbl;
-                 "no partition holds ",string[tbl]," and no -schema declares it: there is no schema to fill from"]];
+                 "no partition holds ",string[tbl]," and no schema declares it: there is no schema to fill from"]];
     if[(not is_declared) and 1<count distinct_shapes;
         refuse "the partitions holding ",string[tbl]," disagree, so none is a template:\n","\n" sv shape_lines[]];
     template:$[is_declared; declared; 0#get ` sv first[template_dir],`];
@@ -735,7 +758,7 @@ backward:{[d]
     tick[];}
 
 .[{[ds;sts] $[undoing; backward each ds; forward'[ds;sts]]};(todo;todo_states);
-    {[e] fail "the run stopped part way (",e,"): the journal ",(1_string journal_path)," holds what -undo needs"}];
+    {[e] fail "the run stopped part way (",e,"): the journal ",(1_string journal_path)," holds what an undo needs (uqs data alter --undo ",(1_string journal_path),")"}];
 
 / ---------------------------------------------------------------- final check
 

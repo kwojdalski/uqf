@@ -290,6 +290,20 @@
     (` sv root,`s0`2026.01.02`t`) set .Q.en[root] ([] sym:`a`b; px:1 2f);
     .qunit.assertEquals[count .qtorq.compress.files root;4;"sym and px in each of the two segments"]};
 
+/ OPSSCR-2: a nested column's values live in its col# file, the column file holding only the
+/ offsets - the report counted the offsets alone, missing nearly all of a string column's bytes.
+/ (PeachQ writes a nested column as one file, so there it holds trivially.)
+.qt.qtorq.compress.test_a_nested_columns_bytes_count_its_hash_files:{[t]
+    root:`$":",first system"mktemp -d";
+    n:2000;
+    (` sv root,`2026.01.01`t`) set .Q.en[root] ([] sym:n#`a`b; s:n#enlist "a string of some forty characters, held");
+    f:.qtorq.compress.files root;
+    dir:` sv root,`2026.01.01`t;
+    want:sum hcount each {x where not ()~/:key each x} ` sv/:dir,/:`$("s";"s#";"s##");
+    got:exec first bytes from f where column=`s;
+    .qunit.assertEquals[got;want;"the column's bytes are its file and its hash files together"];
+    .qunit.assertEquals[exec first raw_bytes from f where column=`s;want;"uncompressed, its raw bytes are the same"]};
+
 .qt.qtorq.compress.test_report_lists_the_largest_uncompressed_partitions_first:{[t]
     root:.qt.qtorq.compress.report_hdb[];
     big:(.qtorq.compress.report[root;.qt.qtorq.compress.sort_rows[];2])`largest_uncompressed;
