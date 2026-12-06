@@ -179,18 +179,17 @@ def notices(home: Path) -> list[Path]:
     return sorted(p for p in home.rglob("*") if p.is_file() and _NOTICE.match(p.name))
 
 
-def package(
-    home: Path,
+def checked(
+    home: Path | str,
     arch: str,
-    into: Path,
     runner: Runner = subprocess.run,
     platform: str | None = None,
-) -> dict:
-    """Copy the native client from `home` into `into` (KAFKA_DIR's layout)
-    and return the manifest's `kafka` record. Refuses, before copying
-    anything, a missing file, a library for another architecture, an
-    unresolved dependency or a DIR with no redistribution notice."""
-    home = home.expanduser().resolve()
+) -> tuple[Path, dict[str, Path], list[Path]]:
+    """`--kfk-home` as `package` would take it, copying nothing: the resolved DIR, the
+    libraries libkfk.so needs and the notices. Refuses a missing file, a library for
+    another architecture, an unresolved dependency or a DIR with no redistribution
+    notice - `deploy build --dry-run` too (deploy/build_checks.py)."""
+    home = Path(home).expanduser().resolve()
     if not home.is_dir():
         raise ReleaseError("kafka", f"--kfk-home {home} is not a directory")
     missing = [f for f in REQUIRED if not (home / f).is_file()]
@@ -215,6 +214,20 @@ def package(
             "librdkafka are redistributed with their licences: copy kfk's LICENSE and "
             "librdkafka's LICENSE* files into it",
         )
+    return home, libs, found
+
+
+def package(
+    home: Path,
+    arch: str,
+    into: Path,
+    runner: Runner = subprocess.run,
+    platform: str | None = None,
+) -> dict:
+    """Copy the native client from `home` into `into` (KAFKA_DIR's layout)
+    and return the manifest's `kafka` record - refused by `checked` before
+    anything is copied."""
+    home, libs, found = checked(home, arch, runner, platform)
     into.mkdir(parents=True, exist_ok=True)
     for f in REQUIRED:
         shutil.copyfile(home / f, into / f)

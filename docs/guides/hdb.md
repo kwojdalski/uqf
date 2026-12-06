@@ -257,9 +257,10 @@ For a table a backfill wrote into a production TorQ HDB on some dates only:
    names is the directory you mean, then add `--apply`.
 4. To change the layout, plan with
    `uqs data alter --attachment NAME --reorder ...` (or `--rename`, `--attr`,
-   `--cast`), then add `--apply`. Keep the journal path the plan prints.
-   `uqs data alter --attachment NAME --undo JOURNAL` takes it to reverse the
-   change.
+   `--cast`), then add `--apply`. Keep the journal path the `--apply` run
+   prints: each run names a fresh journal, so the path a plan without `--apply`
+   prints is never written. `uqs data alter --attachment NAME --undo JOURNAL`
+   takes it to reverse the change.
 
 ## How the HDB is compressed
 

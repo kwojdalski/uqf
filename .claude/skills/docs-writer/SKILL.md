@@ -4,11 +4,11 @@ description: >-
   Write a NEW documentation file for the component or topic given in $ARGUMENTS.
   Classifies the topic type (pricing formula, workflow, component, or guide),
   reads source files, and writes structured documentation into the directory
-  docs/README.md's taxonomy assigns it — guides/, architecture/, reference/ or
-  integrations/ — with appropriate templates and cross-links. For CHANGING a
-  document that already exists, use the `docs-maintainer` agent instead: it
-  carries the maintainer's accumulated corrections in
-  .claude/docs-preferences.md.
+  docs/README.md's "Where a document goes" table assigns it (guides/,
+  scaffolding/, services/, architecture/ or reference/) — with appropriate
+  templates and cross-links. For CHANGING a document that already exists, use
+  the `docs-maintainer` agent instead: it carries the maintainer's accumulated
+  corrections in .claude/docs-preferences.md.
 ---
 
 # Documentation Writer
@@ -33,9 +33,9 @@ Before writing, determine the doc type from `$ARGUMENTS` using this table:
 Before writing any documentation:
 
 1. **Read the source files** relevant to the topic:
-   - For formulas: the implementing function(s) in `src/*.q` and their qDoc
+   - For formulas: the implementing function(s) in `src/**/*.q` and their qDoc
      `@eg` blocks
-   - For workflows: the relevant `scripts/*.q` example and the `src/*.q`
+   - For workflows: the relevant `scripts/*.q` example and the `src/**/*.q`
      functions it chains together
    - For components: the module file itself, plus `src/init.q` for its place in
      the load order
@@ -53,8 +53,11 @@ Before writing any documentation:
 
 - If `$ARGUMENTS` includes a subdirectory (e.g., "docs/guides/setup.md"), use
   that path
-- Otherwise, output to `the directory docs/README.md's taxonomy assigns` where
-  `<slug>` is a kebab-case version of the topic name
+- Otherwise, read the "Where a document goes" table in `docs/README.md` and
+  output to `docs/<directory>/<slug>.md`, where `<directory>` is the one whose
+  question the document answers and `<slug>` is a kebab-case version of the
+  topic name. Add the new page to that directory's `README.md` and to the
+  table's Pages column.
 
 ## Step 2 --- Write using the appropriate template
 
@@ -113,7 +116,7 @@ $$
 
 ## Reference Values
 
-The known reference value(s) this formula is tested against (textbook example, provable identity, or round-trip), and where that test lives in `tests/test_<module>.q`.
+The known reference value(s) this formula is tested against (textbook example, provable identity, or round-trip), and where that test lives in `tests/q/test_<module>.q`.
 
 ## Functions
 
@@ -258,7 +261,7 @@ How to add a new implementation (e.g., a new cross-pair convention, a new markou
 
 1. <step: implement following the existing family's shape>
 2. <step: add qDoc with `@param`/`@return`/`@throws`/`@eg`>
-3. <step: add tests to `tests/test_<module>.q` — known reference value or provable identity>
+3. <step: add tests to `tests/q/test_<module>.q` — known reference value or provable identity>
 4. <step: run `q tests/run_tests.q` under KDB-X>
 
 ## Known Constraints
@@ -282,7 +285,7 @@ references.
 
 ## When to use this
 
-One paragraph: the scenario this guide targets (e.g., "use this when adding a new src/*.q module and wiring it into the test suite").
+One paragraph: the scenario this guide targets (e.g., "use this when adding a new src/**/*.q module and wiring it into the test suite").
 
 ## Prerequisites
 

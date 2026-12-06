@@ -82,7 +82,8 @@ class Effective:
 
     #: The whole frontend is in inspection mode.
     active: bool
-    #: The declared targets in inspection mode (from deploy_targets.toml).
+    #: The declared targets in inspection mode (from deploy_targets.toml),
+    #: each declared at the same server as one of them included (FRONT3-5).
     targets: tuple[str, ...]
     #: Which q login the frontend's own gateway and fleet reads use: the
     #: restricted `inspection` one, or the ordinary `service` one.
@@ -104,11 +105,35 @@ def _registry(settings: Settings) -> tuple[list[dict], str | None]:
     return list(registry.targets), None
 
 
+def _declared(rows: list[dict]) -> dict[str, dict]:
+    """The registry's rows as uqs.deploy.inspection.matching reads them."""
+    from uqs.deploy import inspection as uqs_inspection
+
+    return {
+        str(t["target"]): {
+            "ssh": t.get("ssh"),
+            "dest": t.get("dest"),
+            uqs_inspection.KEY: t.get("inspection") is True,
+        }
+        for t in rows
+    }
+
+
 def inspected_targets(settings: Settings) -> tuple[frozenset[str], str | None]:
-    """(the declared targets in inspection mode, why the registry could not
-    be read - or None)."""
+    """(the declared targets whose writes inspection mode refuses, why the
+    registry could not be read - or None).
+
+    Every target `refusal` refuses: one marked `inspection = true`, and one
+    declared at the same server as such a target (FRONT3-5). Listing the
+    marked ones alone left a sibling refused on every write while
+    /me/capabilities and the banner showed it writable."""
+    from uqs.deploy import inspection as uqs_inspection
+
     rows, error = _registry(settings)
-    return frozenset(t["target"] for t in rows if t.get("inspection")), error
+    declared = _declared(rows)
+    return frozenset(
+        name for name in declared if uqs_inspection.matching(declared, name=name) is not None
+    ), error
 
 
 def inspected_target(settings: Settings, target: str) -> tuple[str | None, str | None]:
@@ -120,15 +145,7 @@ def inspected_target(settings: Settings, target: str) -> tuple[str | None, str |
     rows, error = _registry(settings)
     if error is not None:
         return None, error
-    declared = {
-        str(t["target"]): {
-            "ssh": t.get("ssh"),
-            "dest": t.get("dest"),
-            uqs_inspection.KEY: t.get("inspection") is True,
-        }
-        for t in rows
-    }
-    return uqs_inspection.matching(declared, name=target), None
+    return uqs_inspection.matching(_declared(rows), name=target), None
 
 
 def effective(settings: Settings) -> Effective:

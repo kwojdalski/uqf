@@ -18,7 +18,8 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -278,6 +279,14 @@ def create_app(
         version="0.1.0",
         lifespan=lifespan,
         dependencies=[Depends(guard), Depends(workspace_route)],
+        # FastAPI's own document and its two viewers are plain routes outside
+        # these dependencies, so `guard` never saw them: a policy that closed
+        # every view still served the whole API's shape to anyone
+        # (FRONTPY-20). They are this app's routes instead, below, each in
+        # access.ROUTE_PERMISSIONS like any other.
+        openapi_url=None,
+        docs_url=None,
+        redoc_url=None,
     )
     app.state.settings = settings
     app.state.gateway = gateway
@@ -531,11 +540,33 @@ def create_app(
     activity_routes.install(app, settings=settings, live=live, history=history)
 
     settings_admin.install(app)
+    _install_docs(app)
 
     if settings.web_dist is not None:
         app.mount("/ui", StaticFiles(directory=settings.web_dist, html=True), name="web")
 
     return app
+
+
+#: Where the API's own document is served, guarded as every route is.
+OPENAPI_PATH = "/openapi.json"
+
+
+def _install_docs(app: FastAPI) -> None:
+    """The OpenAPI document, Swagger UI and ReDoc, as routes `guard` sees
+    (FRONTPY-20) - left out of the document they serve."""
+
+    @app.get(OPENAPI_PATH, include_in_schema=False)
+    def openapi_document() -> JSONResponse:
+        return JSONResponse(app.openapi())
+
+    @app.get("/docs", include_in_schema=False)
+    def swagger_ui() -> HTMLResponse:
+        return get_swagger_ui_html(openapi_url=OPENAPI_PATH, title=f"{app.title} - Swagger UI")
+
+    @app.get("/redoc", include_in_schema=False)
+    def redoc() -> HTMLResponse:
+        return get_redoc_html(openapi_url=OPENAPI_PATH, title=f"{app.title} - ReDoc")
 
 
 def _guard_refusal(settings: Settings, request: Request) -> tuple[int, str, str] | None:

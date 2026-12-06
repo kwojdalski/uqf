@@ -92,7 +92,7 @@ def test_an_older_run_is_chosen_by_its_file_name_or_stamp_prefix(paths, tmp_path
     assert attached_logs.select(paths, "pb-uat", run="20261026").path == old
     with pytest.raises(UqsError, match="more than one run .* the latest are"):
         attached_logs.select(paths, "pb-uat", run="2026102")
-    with pytest.raises(UqsError, match="names no run"):
+    with pytest.raises(UqsError, match="^--stamp 2025 names no run"):  # the option (ERRMSG-1)
         attached_logs.select(paths, "pb-uat", run="2025")
 
 
@@ -281,3 +281,21 @@ def test_streaming_a_run_shows_its_whole_log_and_ends_when_it_has_ended(
         "flags parsed", "window 1 of 3 fetched rows=12", "run failed error=\"'type\"", RESULT,
     ]  # fmt: skip
     assert {r["procname"] for r in seen} == {WORKER}
+
+
+def test_follow_reads_its_history_once_the_follower_is_attached(paths, tmp_path, monkeypatch):
+    """STACKA-19: the history was read before the follower started, so a line written
+    in between was in neither."""
+    from uqs.stack import log_follow
+
+    log = write_run(tmp_path, [INFO])
+    got: list[str] = []
+
+    def follow_files(files, min_level, *, history, parse):
+        with log.open("a") as f:  # written as the follower attaches
+            f.write(RESULT + "\n")
+        got.extend(rec["message"] for rec in history())
+
+    monkeypatch.setattr(log_follow, "follow_files", follow_files)
+    attached_logs.show(paths, "pb-uat", follow=True)
+    assert got == ["window 1 of 3 fetched rows=12", RESULT]

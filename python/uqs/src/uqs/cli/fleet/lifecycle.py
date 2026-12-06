@@ -19,7 +19,7 @@ from typing import Annotated, Any
 import typer
 
 from uqs.attach import live as _registers_live_check  # noqa: F401 - the start gate's (#1651)
-from uqs.cli.common import completion, vocabulary
+from uqs.cli.common import completion
 from uqs.cli.common.json_out import emit
 from uqs.cli.common.safety import ChangesState, Effect, OverrideOpt, ReasonOpt, dry_run_note, marked
 from uqs.cli.common.shared import (
@@ -35,7 +35,7 @@ from uqs.cli.common.shared import (
     log,
 )
 from uqs.cli.fleet import launch_options, start_follow, start_json, start_warnings
-from uqs.cli.fleet.launch_options import FollowOpt, LevelOpt, StopOnExitOpt, TraceOpt
+from uqs.cli.fleet.launch_options import FollowOpt, GraceOpt, LevelOpt, StopOnExitOpt, TraceOpt
 from uqs.cli.fleet.start_override_opts import parsed as _overrides
 from uqs.cli.fleet.start_warnings import running as _running
 from uqs.cli.fleet.stop_options import KillOpt, StopJson, stop_document
@@ -61,29 +61,31 @@ ProfileOpt = Annotated[
 
 
 def _resolve_profiles(
-    names: str, extra: list[str] | None = None, overrides: Overrides = NONE
+    names: str, extra: list[str] | None = None, overrides: Overrides = NONE, quiet: bool = False
 ) -> str:
     """The space-separated process list `names` stands for, plus `extra`
     process names, or exit - refused by stack.start_policy, which every
-    front end shares (#887); only the summary line is the CLI's."""
+    front end shares (#887); only the summary line is the CLI's, and `quiet`
+    (--json: stdout is one document) leaves it out."""
     try:
         members, what = start_policy.resolve_profiles(_paths(), names, extra or [], overrides)
     except UqsError as exc:
         _die(exc)
-    console.print(
-        f"[dim]{what}: {len(members)} process(es), "
-        f"{profiles.plant_slots(members)}/{profiles.allowance() or 'no cap'} plant slots[/]"
-    )
+    if not quiet:
+        console.print(
+            f"[dim]{what}: {len(members)} process(es), "
+            f"{profiles.plant_slots(members)}/{profiles.allowance() or 'no cap'} plant slots[/]"
+        )
     return " ".join(members)
 
 
 def _names_to_start(
-    procs: list[str] | None, profile: str | None, overrides: Overrides = NONE
+    procs: list[str] | None, profile: str | None, overrides: Overrides = NONE, quiet: bool = False
 ) -> str:
     """What torq.sh is asked to start: the names given, `all`, a profile, or a
     profile with names added to it."""
     if profile is not None:
-        return _resolve_profiles(profile, procs, overrides)
+        return _resolve_profiles(profile, procs, overrides, quiet)
     return _procs(procs)
 
 
@@ -124,18 +126,6 @@ DryRunOpt = Annotated[
     ),
 ]
 
-GraceOpt = Annotated[
-    float,
-    vocabulary.duration(
-        "--grace",
-        help=(
-            "Wait DURATION after launching, then fail if a process this started "
-            f"has died or another process holds its port (default {start_check.DEFAULT_GRACE:g}s)"
-        ),
-        show_default=False,
-    ),
-]
-
 #: The options `start` and `restart` share, word for word (#1734): the
 #: selection `stop` takes too - PROC..., --profile, --base-port - and what a
 #: launch adds to it. A test holds the two signatures equal.
@@ -164,10 +154,12 @@ def _launch(
     )
     if refused is None and follow and as_json:
         refused = UqsUsageError(f"{launch_options.FOLLOW_NOT_WITH_JSON}: use --json alone")
+    if refused is None and follow and grace != start_check.DEFAULT_GRACE:  # never waited on
+        refused = UqsUsageError("--grace does not apply with --follow: the stream shows it")
     if refused is not None:
         _die(refused)
     overrides = _overrides(verb, override, reason, profile=profile, print_only=print_only)
-    names = _names_to_start(procs, profile, overrides)
+    names = _names_to_start(procs, profile, overrides, as_json)
     if print_only:
         _reject_unknown(names)
         if as_json:
@@ -366,15 +358,17 @@ def _print_startlines(
     """`start --dry-run` and `restart --dry-run`: what a restart would stop, then
     each start line - composed, never bootstrapped, so nothing is written here
     or on a server `uqs --target` sent it to (stack/start_lines.py, #1880)."""
-    try:
-        stopping = start_follow.procnames_started_by(names, port) if verb == "restart" else []
+    try:  # what is running of it: torq.sh's restart stops only its startwithall=1 rows
+        halting = (
+            stopping.would_stop(_paths(), names, port, running=False) if verb == "restart" else []
+        )
         result = runtime.print_procs(
             _paths(), names, base_port=port, selected=_selected(names, profile), trace=trace
         )
     except UqsError as exc:
         _die(exc)
-    if stopping:
-        console.print(f"would stop: {' '.join(stopping)}", markup=False)
+    if halting:
+        console.print(f"would stop: {' '.join(halting)}", markup=False)
     console.print(result.stdout.rstrip("\n"), markup=False, highlight=False)
     if result.returncode:
         raise typer.Exit(code=result.returncode)

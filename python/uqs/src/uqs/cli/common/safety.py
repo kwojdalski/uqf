@@ -249,16 +249,17 @@ def given(command: str, names: list[str] | None, reason: str | None) -> dict[str
     """{override: reason} for the `--override`s given to `command`, and the
     `--skip-<id>`s generated for it (skip_options), as one: `--skip-eod-fence`
     is `eod-fence`, `--skip-torq-version stp1` is `TORQ_VERSION:stp1`. Refused,
-    as a UqsError: a name `command` does not take - unknown, another command's,
+    as a UqsUsageError: a name `command` does not take - unknown, another command's,
     or not overridable - a component missing where the guardrail is waived per
     component or given where it is not, one guardrail asked for both ways, an
-    override without a reason, or a reason with no override. The same waiver
+    override without a reason, or a reason with no override: each a usage error
+    (exit 2), one way for every mistake in the flags (#3246). The same waiver
     given twice, by either spelling, is one."""
     asked = skip_options.requested(command, names)
     text = (reason or "").strip()
     if not asked:
         if reason is not None:
-            raise UqsError("--reason says why an --override is acceptable, and none was given")
+            raise UqsUsageError("--reason says why an --override is acceptable, and none was given")
         return {}
     if not text:
         raise UqsUsageError(f"{asked[0][1]} needs --reason: say why the check is bypassed")
@@ -275,25 +276,25 @@ def given(command: str, names: list[str] | None, reason: str | None) -> dict[str
             whose = (
                 f" (it is {', '.join(f'`uqs {c}`' for c in g.commands)}'s)" if g is not None else ""
             )
-            raise UqsError(
+            raise UqsUsageError(
                 f"`uqs {command}` has no override {name!r}{whose} - it takes: "
                 + (", ".join(known) or "none")
             )
         if not g.overridable:
-            raise UqsError(f"{g.id} is never overridden: {g.risk or g.description}")
+            raise UqsUsageError(f"{g.id} is never overridden: {g.risk or g.description}")
         if g.component_scoped and (
             not component or component != component.strip() or ":" in component
         ):
-            raise UqsError(
+            raise UqsUsageError(
                 f"{spelling}: {spelled(g.id)} is waived for one component - give {g.name}"
             )
         if not g.component_scoped and sep:
             if gid in whole:
-                raise UqsError(
+                raise UqsUsageError(
                     f"conflicting requests for {g.id}: {whole[gid]} waives it for the whole "
                     f"command, {spelling} for one component - give it once"
                 )
-            raise UqsError(
+            raise UqsUsageError(
                 f"{spelling}: {g.id} is waived for the whole command, not one component - "
                 f"give --override {g.id}"
             )

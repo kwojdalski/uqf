@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type MouseEvent } from "react";
 import type {
   ActivityEvent,
   ActivityExportFormat,
@@ -8,7 +8,7 @@ import type {
   ActivitySource,
   SessionLevel,
 } from "./api/activity";
-import { validateTime } from "./api/query";
+import { validateTime, validateWindow } from "./api/query";
 import {
   LEVELS,
   defaultLevel,
@@ -101,6 +101,17 @@ export function exportQuery(
   return `/activity/export?${params}`;
 }
 
+/** The header an export cut at its limit carries (routes/activity.py). */
+const TRUNCATED_HEADER = "X-UQF-Truncated";
+
+/** The file name the server gives an export, or a plain one. */
+function exportName(response: Response, format: ActivityExportFormat): string {
+  const named = /filename="([^"]+)"/.exec(
+    response.headers.get("Content-Disposition") ?? "",
+  );
+  return named?.[1] ?? `uqf-activity.${format === "text" ? "txt" : format}`;
+}
+
 /** This tab's recording level, and the operator's choice of another. */
 function useLevel() {
   const read = () => ({
@@ -130,6 +141,11 @@ export function ActivityView() {
   const [applied, setApplied] = useState<Filters>(EMPTY);
   const [error, setError] = useState("");
   const [format, setFormat] = useState<ActivityExportFormat>("text");
+  // What the last export said beyond its file: that it was cut, or failed.
+  const [exported, setExported] = useState<{
+    text: string;
+    failed: boolean;
+  } | null>(null);
   const level = useLevel();
   const resource = useResource<ActivityHistory>(activityQuery(applied));
 
@@ -157,12 +173,46 @@ export function ActivityView() {
   function submit(event: FormEvent) {
     event.preventDefault();
     try {
-      if (draft.since) validateTime(draft.since);
-      if (draft.until) validateTime(draft.until);
+      // Both bounds: the end after the start, as every window here (WEB-2).
+      if (draft.since && draft.until) validateWindow(draft.since, draft.until);
+      else if (draft.since) validateTime(draft.since);
+      else if (draft.until) validateTime(draft.until);
       setError("");
       apply(draft);
     } catch (failure) {
       setError((failure as Error).message);
+    }
+  }
+
+  /** Fetch the export rather than leave it to the link, so its
+   *  X-UQF-Truncated header is read: a CSV or JSON Lines file cut at the
+   *  server's limit says so nowhere inside it (WEB-11). A browser that
+   *  cannot hand a fetched file over follows the link instead. */
+  async function exportFile(event: MouseEvent<HTMLAnchorElement>) {
+    if (typeof URL.createObjectURL !== "function") return;
+    event.preventDefault();
+    setExported(null);
+    try {
+      const response = await fetch(exportQuery(applied, format));
+      if (!response.ok)
+        throw new Error(`The export failed (${response.status}).`);
+      const url = URL.createObjectURL(await response.blob());
+      // Not added to the page: a click on it is no control of this app's.
+      const file = document.createElement("a");
+      file.href = url;
+      file.download = exportName(response, format);
+      file.click();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+      if (response.headers.get(TRUNCATED_HEADER) === "true")
+        setExported({
+          text:
+            "The export was cut at the server's limit: more events match " +
+            "these filters than the file holds. Narrow the filters - a " +
+            "shorter time range - to export them all.",
+          failed: false,
+        });
+    } catch (failure) {
+      setExported({ text: (failure as Error).message, failed: true });
     }
   }
 
@@ -355,11 +405,20 @@ export function ActivityView() {
               data-activity="activity.export"
               href={exportQuery(applied, format)}
               download
+              onClick={(event) => void exportFile(event)}
             >
               Export
             </a>
           </span>
         </div>
+        {exported && (
+          <p
+            className={`notice ${exported.failed ? "error" : "pending"}`}
+            role={exported.failed ? "alert" : "status"}
+          >
+            {exported.text}
+          </p>
+        )}
       </form>
       {resource.error && (
         <p role="alert" className="notice error">

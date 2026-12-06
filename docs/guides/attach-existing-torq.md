@@ -225,8 +225,8 @@ two shapes. See [one table, in any HDB](hdb.md#one-table-in-any-hdb).
 
 ### Seeing what happened
 
-- `uqs job attachment status` shows each destination's worker, state, outcome
-  and log, and what to do next when the rows are not queryable.
+- `uqs job attachment status` shows one row per destination and worker: state,
+  outcome and log, and what to do next when the rows are not queryable.
 - `uqs logs --attachment NAME --worker WORKER [-f]` shows the latest run's log
   for that worker, or for `<dataset>.receiver`.
 - `uqs job runs list | show --attachment NAME` reads the run ledger.

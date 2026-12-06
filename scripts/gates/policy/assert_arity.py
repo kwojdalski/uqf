@@ -13,17 +13,40 @@ assertion under tests/ must be given exactly the arguments the function takes.
 Too many is refused as well - q throws 'rank there, but only when the line runs.
 
 A call is found by its full name followed by `[`, and its arguments are split
-on the semicolons at the bracket's own depth, outside strings. A call that is
-not applied with brackets (passed as a value, or applied with `.` or `@`) is
-not judged.
+on the semicolons at the bracket's own depth, outside strings. An EMPTY
+argument - `f[a;b;]`, an elided last one - is missing, not given: q builds a
+projection over it exactly as it does over a dropped one. Comments, block
+comments and the text after a file-ending `\\` are read through the shared
+comment model (scripts/gates/q_source.py), so a call quoted there is not
+judged. A call that is not applied with brackets (passed as a value, or
+applied with `.` or `@`) is not judged.
 
     python3 scripts/gates/check.py assert-arity
 """
 
 from __future__ import annotations
 
+import importlib.util
 import re
+import sys
 from pathlib import Path
+
+
+def _load_q_source():
+    """scripts/gates/q_source.py: the q comment model every rule shares (#3187)."""
+    path = Path(__file__).resolve().parents[1] / "q_source.py"
+    loaded = sys.modules.get("q_source")
+    if loaded is not None and Path(getattr(loaded, "__file__", "") or "").resolve() == path:
+        return loaded
+    spec = importlib.util.spec_from_file_location("q_source", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["q_source"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+q_source = _load_q_source()
 
 #: Where the assertions are called.
 SCOPE = ("tests",)
@@ -97,15 +120,24 @@ def arguments(text: str) -> list[str] | None:
 def file_problems(rel: str, text: str) -> list[str]:
     """Every assertion call in one file's text given the wrong number of arguments."""
     out: list[str] = []
+    text = q_source.code(text)
     for m in _CALL.finditer(text):
         name = m.group(1)
         args = arguments(text[m.end() :])
-        if args is None or len(args) == ARITY[name]:
+        if args is None:
+            continue
+        given = [a for a in args if a.strip()]
+        if len(args) == ARITY[name] and len(given) == len(args):
             continue
         line = text.count("\n", 0, m.start()) + 1
-        kind = "a projection that never runs" if len(args) < ARITY[name] else "'rank when it runs"
+        if len(args) > ARITY[name]:
+            kind = "'rank when it runs"
+        elif len(given) < len(args):
+            kind = "an elided argument is missing - a projection that never runs"
+        else:
+            kind = "a projection that never runs"
         out.append(
-            f"{rel}:{line}: {name} given {len(args)} argument(s), takes {ARITY[name]} - {kind}"
+            f"{rel}:{line}: {name} given {len(given)} argument(s), takes {ARITY[name]} - {kind}"
         )
     return out
 

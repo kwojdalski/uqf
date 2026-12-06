@@ -232,6 +232,27 @@ def test_every_spelling_of_a_symbol_list_reads_as_its_symbols(value):
     assert symbols(value) == ("a", "b")
 
 
+@pytest.mark.parametrize("value", ["`$()", "` $ ()", "0#`a", "0#`symbol$()", "()"])
+def test_every_empty_spelling_of_a_symbol_list_reads_as_none(value):
+    """MODSCAF-8: `$() read as a table called `$`, and 0#`a as `0#` and `a`."""
+    assert symbols(value) == ()
+
+
+def test_a_cast_or_take_the_reader_cannot_read_is_refused_by_name():
+    with pytest.raises(UqsError, match="is not a symbol list this can read"):
+        symbols("2#`a`b`c")
+
+
+def test_every_q_string_escape_in_a_note_is_decoded_as_q_decodes_it():
+    """MODSCAF-9: \\r came back as `r`, and \\012 - a newline by its octal
+    code - as `012`. What q's -3! of the same literal shows."""
+    d = _one(
+        ".qetl.job.stream.define[`j;`procname`subscribe_to`outputs`on_batch`note!(\n"
+        '    `j1;enlist `a;`symbol$();.qpipe.job.j.on_batch;"a\\tb\\rc\\012d\\\\e")];'
+    )
+    assert d.note == "a\tb\rc\nd\\e"
+
+
 # ------------------------------------------------------------------- ports
 
 
@@ -266,6 +287,21 @@ def test_a_new_process_past_one_runtimes_port_span_is_refused(tmp_path):
         f"procname,offset\ntap1,1\nold1,{span - 3}\nretired1,{span - 1}\njob_a1,{span - 2}\n"
     )
     registry.refuse_taken([new], [], tmp_path)  # locked: it keeps its offset
+
+
+def test_a_job_named_like_a_reaction_is_refused(tmp_path):
+    """MODSCAF-13: a reaction is `.qpipe.job.<name>` too, so a streaming job
+    or worker given its name replaced its handler - refused only for kinds
+    that have a declaration."""
+    reactions = tmp_path / "src/etl/reactions"
+    reactions.mkdir(parents=True)
+    (reactions / "deal_volume.q").write_text(
+        ".qetl.reaction.on[`demo_deals;`deal_volume;.qpipe.job.deal_volume.handler];\n"
+    )
+    new = Declaration("deal_volume", "deal_volume1", PipelineKind.ETL, (), ("tbl",), False, "",
+                      tmp_path / "deal_volume.q")  # fmt: skip
+    with pytest.raises(UqsError, match="a job called 'deal_volume' already exists \\(a reaction"):
+        registry.refuse_taken([new], [], tmp_path)
 
 
 def test_the_lock_keeps_every_row_it_had():

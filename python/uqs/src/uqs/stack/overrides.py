@@ -19,12 +19,27 @@ BUNDLE_FILE = PACKAGE_DIR / "bundle_overrides.csv"
 
 
 def read_file(path: Path) -> dict[str, dict[str, str]]:
+    """*path*'s procname,field,value rows by process. A hand edit's byte-order
+    mark is read past; a row without three cells is refused by file and line
+    (#3244) - it crashed every command with a bare KeyError or None."""
     if not path.is_file():
         return {}
     overrides: dict[str, dict[str, str]] = {}
-    with path.open(newline="") as f:
-        for row in csv.DictReader(f):
-            overrides.setdefault(row["procname"], {})[row["field"]] = row["value"]
+    with path.open(newline="", encoding="utf-8-sig") as f:
+        reader = csv.reader(f)
+        header = next(reader, None)
+        if header is None:
+            return {}
+        if header != ["procname", "field", "value"]:
+            raise UqsError(f"{path}:1: the header must be procname,field,value, not {header}")
+        for row in reader:
+            if not row:
+                continue
+            if len(row) != 3:
+                raise UqsError(
+                    f"{path}:{reader.line_num}: expected procname,field,value, got {row}"
+                )
+            overrides.setdefault(row[0], {})[row[1]] = row[2]
     return overrides
 
 
@@ -32,7 +47,9 @@ def read_file(path: Path) -> dict[str, dict[str, str]]:
 def locked(directory: Path) -> Iterator[None]:
     """Hold the lock every read-modify-write of the override files in
     *directory* takes, so two commands changing them at once queue instead
-    of one writing over the other's change (#3173)."""
+    of one writing over the other's change (#3173). Beside the host file's
+    real path (#3244): checkouts sharing it through a symlink share the lock."""
+    directory = (directory / HOST_FILE.name).resolve().parent
     busy = f"another command is changing the process overrides in {directory}"
     with generated.file_lock(directory / ".process_overrides.lock", None, busy):
         yield
@@ -62,6 +79,18 @@ def row_key(overrides: dict[str, dict[str, str]], procname: str) -> str:
     return renamed.get(procname, procname)
 
 
+def refuse_clash(
+    rows: list[dict[str, str]], env: Mapping[str, str], procname: str, field: str, value: str
+) -> None:
+    """Refuse a value another process of *rows* (the effective process rows)
+    already holds: its name, a name torq.sh cannot tell from another cell, or
+    its port on this host."""
+    refuse_taken_name([row["procname"] for row in rows], procname, field, value)
+    refuse_ambiguous_name(rows, procname, field, value)
+    refuse_unresolved_port(env, procname, field, value)
+    refuse_taken_port(rows, env, procname, field, value)
+
+
 def refuse_taken_name(names: list[str], procname: str, field: str, value: str) -> None:
     """Refuse renaming *procname* onto another process's name: process names
     are the stack's identity - discovery, ports, logs, pid files - and two
@@ -71,6 +100,41 @@ def refuse_taken_name(names: list[str], procname: str, field: str, value: str) -
             f"{procname}.procname cannot be {value}: {value} is another process's name, "
             "and a process name is what discovery, ports, logs and pid files find it by"
         )
+
+
+def refuse_ambiguous_name(
+    rows: list[dict[str, str]], procname: str, field: str, value: str
+) -> None:
+    """Refuse a new process name that is also another cell of process.csv -
+    a proctype, host, port, flag or header (#3244). torq.sh finds a process's
+    row with ``awk '/,NAME,/'``, so a name such as `hdb` or `localhost`
+    matches several lines and every lookup for it reads the wrong field."""
+    if field != "procname" or value == procname:
+        return
+    cells = {name for row in rows for name in row}
+    cells.update(v for row in rows for k, v in row.items() if k != "procname" or v != procname)
+    if value in cells:
+        raise UqsError(
+            f"{procname}.procname cannot be {value}: {value} is also a value or "
+            "column of process.csv, and torq.sh finds a process's row by searching "
+            "for its name between commas - pick a name nothing else in the file uses"
+        )
+
+
+def refuse_unresolved_port(env: Mapping[str, str], procname: str, field: str, value: str) -> None:
+    """Refuse a `{NAME}+N` port that *env* (what the stack starts with) cannot
+    turn into a port: an unset or non-integer NAME, or a sum past 1..65535
+    (#3244). Its shape alone passed, and the process listened nowhere."""
+    if field != "port" or not portexpr.is_placeholder(value):
+        return
+    port = portexpr.evaluate(value, env)
+    if port is None:
+        raise UqsError(
+            f"{procname}.port cannot be {value}: its variable is not set to a whole "
+            "number in the environment the stack starts with"
+        )
+    if not portexpr.in_range(port):
+        raise UqsError(f"{procname}.port cannot be {value}: that is {port}, not a port 1-65535")
 
 
 def refuse_taken_port(

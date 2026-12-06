@@ -28,18 +28,25 @@ SECRET_KEYS = (
     "key",
 )
 
-#: A key is one of SECRET_KEYS, alone or as the last part of a snake_case
-#: name (db_password, AWS_SECRET_ACCESS_KEY), not inside a longer word; a
-#: quoted key's closing quote may sit before the = or : (JSON) (#2516). A
-#: value runs to the next whitespace - or, quoted, to its closing quote; or,
-#: ODBC {}-quoted, to its closing } (where ; and spaces are data and }} is an
-#: escaped }) - or to the line's end when it is never closed.
+#: A key holds one of SECRET_KEYS anywhere in its name, ignoring case - q's
+#: `.qetl.source.is_secret_key` (#3244): a driver's Auth_AccessToken or
+#: clientsecret is as secret as PWD, and the narrower rule this replaced
+#: printed them whole. A quoted key's closing quote may sit before the = or :
+#: (JSON) (#2516). A value runs to the next whitespace - or, quoted, to its
+#: closing quote; or, ODBC {}-quoted, to its closing } (where ; and spaces are
+#: data and }} is an escaped }) - or to the line's end when it is never closed.
 _SECRETISH = re.compile(
-    r"(?i)(?<![A-Za-z0-9])((?:[A-Za-z0-9_]*_)?(?:"
+    r"(?i)(?<![A-Za-z0-9_])([A-Za-z0-9_]*?(?:"
     + "|".join(sorted(SECRET_KEYS, key=len, reverse=True))
-    + r"))([\"']?)\s*[=:]\s*"
+    + r")[A-Za-z0-9_]*)([\"']?)\s*[=:]\s*"
     r"(?:\{(?:[^}\n]|\}\})*\}?|\"(?:[^\"\\\n]|\\.)*\"?|'[^'\n]*'?|\S+)"
 )
+
+
+def is_secret_key(key: str) -> bool:
+    """Does a setting's key hold a secret name - one of SECRET_KEYS anywhere
+    in it, ignoring case? `.qetl.source.is_secret_key`."""
+    return any(word in key.lower() for word in SECRET_KEYS)
 
 
 def redact(text: str, *secrets: str) -> str:

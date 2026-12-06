@@ -237,13 +237,15 @@
 / are read on their `total rows; the wide layout, which has one row per execution and horizon, on every row.
 / @param batch a markout dataset's rows, with venue, fill_id and status, and kind in a long layout
 / @param wanted a status, or a list of them
-/ @return the number of distinct (venue; fill_id) with a row in one of them
+/ @return the number of distinct (venue; sym; fill_id) - (venue; fill_id) where the rows have no sym - with a row in one of them
 / @throws error when venue, fill_id or status is not a column of the rows
 / @eg .qpipe.transform.config_markout.executions_with[([] venue:`a`a`a; fill_id:("x";"x";"y"); status:`unavailable`unavailable`ok);`unavailable]  ->  1
 .qpipe.transform.config_markout.executions_with:{[batch;wanted]
     .qf.util.require_cols[`config_markout;`rows;batch;`venue`fill_id`status];
     if[`kind in cols batch; batch:select from batch where kind=`total];
-    "j"$count distinct select venue, fill_id from batch where status in wanted}
+    / an execution is (venue; sym; fill_id) where the rows carry sym: a venue may number per symbol (#3149, #3264)
+    k:`venue,((enlist `sym) inter cols batch),`fill_id;
+    "j"$count distinct k#select from batch where status in wanted}
 
 / Refuse rows written under another contract version (a consumer pins one).
 / .

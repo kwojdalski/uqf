@@ -29,7 +29,7 @@ from uqs.cli.common.shared import (
 from uqs.cli.job import install_bundle
 from uqs.cli.job.create_plant import plant_tables as _plant_tables
 from uqs.cli.job.install_plan import plan_table
-from uqs.cli.job.regenerate import report_regeneration
+from uqs.cli.job.regenerate import report_regeneration, tree_lock
 from uqs.model.declarations import (
     Declaration,
     declaration_calls,
@@ -181,7 +181,7 @@ def _next_steps(declarations: list[Declaration], sidecar_tests: list[Path]) -> P
             "Run a worker (the fleet must be up)",
             f"uqs job backfill {worker} --source-version v1 --from 2026-09-01 --to 2026-09-02",
         )
-    step("Each one answers", "uqs status --columns status   (Responds: yes)")
+    step("Each one answers", "uqs status --columns status   (Responds: a round trip in ms)")
     step("How long each took to load", "uqs --debug status")
     step("Their logs", f"uqs logs {procs} -f")
     step("The whole suite", "q tests/run_tests.q")
@@ -207,6 +207,35 @@ def _next_steps(declarations: list[Declaration], sidecar_tests: list[Path]) -> P
         border_style="green",
         expand=False,
     )
+
+
+def _nothing_to_install(items: list[Item]) -> None:
+    """Why nothing is to install: every job file already in place, or none at all."""
+    skipped = sum(1 for i in items if i.status is Status.SKIPPED)
+    if any(i.status is Status.SAME for i in items):
+        also = f" ({skipped} other file(s) skipped, as said above)" if skipped else ""
+        console.print(f"[green]Nothing to install:[/] every job file is already in place{also}.")
+    else:
+        console.print(
+            f"[yellow]Nothing to install:[/] no job file in that folder - all {skipped} "
+            "skipped, each for the reason above."
+        )
+
+
+def _install_all(todo: list[Item], mode: Mode, replace: set, repo_root: Path) -> int:
+    """Install each of `todo`, saying how each went; how many failed."""
+    failed = 0
+    for item in todo:
+        try:
+            stack_install.install(item, mode, overwrite=item.source in replace)
+        except OSError as exc:
+            console.print(f"[red]✗[/] {item.source.name}: {exc}")
+            failed += 1
+            continue
+        console.print(
+            f"[green]✓[/] {item.source.name} → {_where(item, repo_root)} [dim]({mode.value})[/]"
+        )
+    return failed
 
 
 @job_app.command("install", rich_help_panel=JOB_AUTHORING_PANEL, cls=ChangesState)
@@ -312,9 +341,11 @@ def install_jobs(
     todo = [i for i in items if i.status in (Status.NEW, Status.CONFLICT)]
     tests = [i.source for i in items if i.reason.startswith("a q test")]
     if not todo:
-        console.print("[green]Nothing to install:[/] every job file is already in place.")
+        _nothing_to_install(items)
         _dry_run_end(dry_run)
         return
+    if mode is None and yes:  # the real run's refusal, on a dry run too
+        _die(UqsUsageError("--yes asks nothing, so it needs --link or --copy"))
     # Before anything is copied, and on a dry run too: a polling feed or a
     # backfill source whose query `--trace` cannot see is refused, not warned
     # about - the trace is needed exactly when it is too late to add it.
@@ -324,9 +355,6 @@ def install_jobs(
         console.print(dry_run_note())
         return
 
-    if mode is None:
-        if yes:
-            _die(UqsUsageError("--yes asks nothing, so it needs --link or --copy"))
     try:  # every question below refuses, naming --yes, with no terminal to ask on
         mode = mode or _ask_mode()
         replace = _resolve_conflicts(items, overwrite, yes, repo_root)
@@ -341,25 +369,15 @@ def install_jobs(
 
     # Counted, not just printed: a deploy script reads the exit code, and a
     # partial install that exited 0 under "Next steps" read as done (#2839).
-    failed = 0
-    for item in todo:
-        try:
-            stack_install.install(item, mode, overwrite=item.source in replace)
-        except OSError as exc:
-            console.print(f"[red]✗[/] {item.source.name}: {exc}")
+    with tree_lock(repo_root):  # as `job new` and `job remove` write (#2919)
+        failed = _install_all(todo, mode, replace, repo_root)
+        # A file that does not parse, or a job whose edges do not resolve, is
+        # refused by the generators - which is the earliest the tree can say so.
+        # Every derived target, as `job new` and `job remove` regenerate them: the
+        # next steps say to commit the derived files, and the q-backed ones (q
+        # facts, the contract surface) go stale as surely as the rest (#2922).
+        if not report_regeneration(repo_root):
             failed += 1
-            continue
-        console.print(
-            f"[green]✓[/] {item.source.name} → {_where(item, repo_root)} [dim]({mode.value})[/]"
-        )
-
-    # A file that does not parse, or a job whose edges do not resolve, is
-    # refused by the generators - which is the earliest the tree can say so.
-    # Every derived target, as `job new` and `job remove` regenerate them: the
-    # next steps say to commit the derived files, and the q-backed ones (q
-    # facts, the contract surface) go stale as surely as the rest (#2922).
-    if not report_regeneration(repo_root):
-        failed += 1
     if failed:
         console.print(f"[red]✗ install incomplete:[/] {failed} step(s) above failed")
         raise typer.Exit(code=1)

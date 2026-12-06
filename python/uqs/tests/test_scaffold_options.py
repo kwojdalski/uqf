@@ -312,7 +312,8 @@ def test_a_scaffolded_source_takes_its_words_from_the_surface(name):
                 "a:float",
                 "--start-with-all",
             ],
-            "standing jobs, not a backfill",
+            # refused as a misplaced option, before planning (MODSCAF-6)
+            "--start-with-all does not apply to --kind backfill",
         ),
         (
             ["x", "--outputs", "x", "--schema", "a:float", "--transport", "odbc"],

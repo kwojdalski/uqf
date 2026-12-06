@@ -11,6 +11,8 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
+import subprocess
 import tarfile
 from pathlib import Path
 
@@ -107,15 +109,39 @@ def test_the_overlay_adds_the_client_and_links_everything_else(tmp_path, qhome):
 
 
 def test_env_sh_loads_this_version_and_keeps_the_callers_library_path(tmp_path, qhome):
-    home = tmp_path / "odbc"
+    # A $ and a backtick in the home's path stay text when sourced (#3244):
+    # double-quoted, they expanded.
+    home = tmp_path / "o$HOME`false`dbc"
     pkg = _package(tmp_path)
     _approve(home, pkg)
     version = odbc_home.install(home, pkg, qhome)
-    text = (home / "current" / odbc_home.ENV_FILE).read_text()
-    assert f'export QHOME="{version / "qhome"}"' in text
-    assert f'export ODBCSYSINI="{version / "etc"}"' in text
-    assert 'export ODBCINSTINI="odbcinst.ini"' in text
-    assert f'LD_LIBRARY_PATH="{version / "lib"}${{LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}}"' in text
+    env_sh = home / "current" / odbc_home.ENV_FILE
+    script = '. "$1"; printf "%s\\n" "$QHOME" "$ODBCSYSINI" "$ODBCINSTINI" "$LD_LIBRARY_PATH"'
+    out = subprocess.run(
+        ["sh", "-c", script, "sh", str(env_sh)],
+        env={"PATH": os.environ["PATH"], "LD_LIBRARY_PATH": "/caller/lib"},
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    assert out == [
+        str(version / "qhome"),
+        str(version / "etc"),
+        "odbcinst.ini",
+        f"{version / 'lib'}:/caller/lib",
+    ]
+
+
+def test_an_approved_name_that_is_not_a_plain_directory_name_is_refused(tmp_path, qhome):
+    home = tmp_path / "odbc"
+    pkg = _package(tmp_path)
+    home.mkdir()
+    sha = hashlib.sha256(pkg.read_bytes()).hexdigest()
+    (home / odbc_home.APPROVED).write_text(
+        f"name,version,platform,sha256\n../x,1.0,{odbc_home.host_platform()},{sha}\n"
+    )
+    with pytest.raises(UqsError, match="name '../x' must be letters, digits"):
+        odbc_home.install(home, pkg, qhome)
 
 
 def test_a_package_not_in_the_approved_list_is_refused_before_it_is_opened(tmp_path, qhome):
@@ -194,6 +220,30 @@ def test_an_upgrade_keeps_the_old_version_and_a_rollback_returns_to_it(tmp_path,
     assert odbc_home.rollback(home).name == "testodbc-1.0"
     assert odbc_home.status(home)["current"] == "testodbc-1.0"
     assert odbc_home.status(home)["previous"] == "testodbc-2.0", "and rolling back again undoes it"
+
+
+def test_a_rollback_stopped_between_its_two_renames_is_finished(tmp_path, qhome, monkeypatch):
+    """#3244: an interrupt after `previous` moved but before `current` did left
+    both naming one version, the other reachable by no link."""
+    home = tmp_path / "odbc"
+    old, new = _package(tmp_path, "1.0"), _package(tmp_path, "2.0")
+    _approve(home, old, new)
+    odbc_home.install(home, old, qhome)
+    odbc_home.install(home, new, qhome)
+    point, calls = odbc_home._point, []
+
+    def interrupted(home_, name, target):
+        calls.append(name)
+        if len(calls) == 2:
+            raise KeyboardInterrupt
+        point(home_, name, target)
+
+    monkeypatch.setattr(odbc_home, "_point", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        odbc_home.rollback(home)
+    monkeypatch.setattr(odbc_home, "_point", point)
+    found = odbc_home.status(home)
+    assert (found["current"], found["previous"]) == ("testodbc-1.0", "testodbc-2.0")
 
 
 @pytest.mark.parametrize("given", ["symlink", "relative"])
@@ -310,6 +360,43 @@ def test_setup_odbc_env_without_a_version_names_the_new_install_command(tmp_path
     )
     assert result.exit_code == 1
     assert said == [f"{tmp_path / 'odbc'} has no current version - `uqs setup odbc install` first"]
+
+
+def test_setup_odbc_env_of_a_version_without_its_env_sh_is_refused_naming_the_way_out(
+    tmp_path, monkeypatch
+):
+    """A current version with no env.sh was a traceback (#3246): a refusal now,
+    naming the install and rollback that repair it."""
+    from typer.testing import CliRunner
+
+    from uqs import cli
+
+    said: list[str] = []
+
+    def die(exc):
+        said.append(str(exc))
+        raise SystemExit(1)
+
+    monkeypatch.setattr("uqs.cli.connector.odbc._die", die)
+    home = tmp_path / "odbc"
+    (home / "v1").mkdir(parents=True)
+    (home / "current").symlink_to("v1")
+    result = CliRunner().invoke(cli.app, ["setup", "odbc", "env", "--odbc-home", str(home)])
+    assert result.exit_code == 1 and not isinstance(result.exception, OSError)
+    (message,) = said
+    assert message.startswith(f"{home}'s current version v1 has no readable env.sh")
+    assert "`uqs setup odbc install`" in message and "`uqs setup odbc rollback`" in message
+
+
+def test_an_empty_odbc_home_is_refused_not_read_as_the_working_directory():
+    """`--odbc-home ""` was Path("."): the working directory read as the home (#3246)."""
+    from plain_cli import PlainRunner
+
+    from uqs import cli
+
+    result = PlainRunner().invoke(cli.app, ["setup", "odbc", "status", "--odbc-home", ""])
+    assert result.exit_code == 2
+    assert "is empty" in " ".join(result.output.replace("│", " ").split())
 
 
 def test_dry_runs_check_and_change_nothing(tmp_path, qhome):

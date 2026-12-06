@@ -767,3 +767,27 @@ def test_a_path_with_a_space_and_a_deleted_tracked_file_are_handled(tmp_path, mo
     (tmp_path / "new one.q").write_text("y:2\n")
     assert sorted(p.name for p in cqt._tracked_q_files(tmp_path)) == ["a b.q", "new one.q"]
     assert [p.name for p in cqt._python_files(tmp_path)] == ["kept.py"]
+
+
+def test_a_bare_command_name_in_qlinter_env_is_resolved_on_path(tmp_path, monkeypatch):
+    """`$QLINTER=qlinter-pinned` was read as a missing linter: only a path was
+    tried, so the hook blamed an install that was there (GATES-20)."""
+    fake = _fake_linter(tmp_path, cqt._pinned_version()[1:])
+    named = tmp_path / "qlinter-pinned"
+    Path(fake).rename(named)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ.get('PATH', '')}")
+    monkeypatch.setenv("QLINTER", "qlinter-pinned")
+    assert cqt._qlinter() == (str(named), "")
+
+
+def test_a_qlinter_env_that_names_nothing_is_the_cause_reported(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("QLINTER", str(tmp_path / "gone"))
+    assert cqt.run(cqt.REPO) == 1
+    err = capsys.readouterr().err
+    assert "$QLINTER names" in err and "neither a file nor a command on PATH" in err
+
+
+def test_a_root_with_no_pin_reads_this_checkout_s(tmp_path):
+    """`--root` at a tree with no .qlinter-version threw FileNotFoundError (GATES-20)."""
+    assert cqt._pinned_version(tmp_path) == cqt._pinned_version()
+    assert cqt._check_version(_fake_linter(tmp_path, cqt._pinned_version()[1:]), tmp_path) is None

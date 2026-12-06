@@ -24,7 +24,7 @@ out of what the tree can read fails the build rather than rotting quietly.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 
 from uqs.paths import (
     STACK_TABLES_TEST,
@@ -36,24 +36,16 @@ from uqs.paths import (
 )
 from uqs.scaffold import poll as poll_steps
 from uqs.scaffold.catalog import catalog_actions
-from uqs.scaffold.columns import (
-    Columns,
-    as_columns,
-    definition_columns,
-    plant_declarations,
-)
+from uqs.scaffold.columns import Columns, as_columns, plant_declarations
 from uqs.scaffold.docs import ANALYTICS, FEEDS, doc_stub_actions
 from uqs.scaffold.plan import FileAction, ScaffoldPlan, WriteMode
-from uqs.scaffold.profile import membership, profile_names
+from uqs.scaffold.profile import membership, producers_note, profile_names
+from uqs.scaffold.samples import Nested
+from uqs.scaffold.stream_shapes import check_streaming, streaming_shapes
 from uqs.scaffold.templates import test_stub
 from uqs.scaffold.timespan import q_timespan
-from uqs.scaffold.transform import (
-    check_passthrough_shapes,
-    check_streaming,
-    streaming_test,
-    streaming_transform,
-    without_time,
-)
+from uqs.scaffold.transform import streaming_test, streaming_transform
+from uqs.stack.launcher import TORQ_SH_WORDS
 
 #: The layout comes from `paths`, which is the one place that knows it - see
 #: its own docstring. `scaffold` previously spelled all seven here, including
@@ -104,6 +96,9 @@ def _check_name(name: str, what: str) -> str:
             f"{what} {name!r} must be lower-case, start with a letter, and hold only "
             "letters, digits and underscores - it becomes a q namespace and a filename"
         )
+    if what == "procname" and any(word in name for word in TORQ_SH_WORDS):  # STACK3-2
+        raise UqsError(f"procname {name!r} contains 'csv' or 'extras', which torq.sh reads"
+                       " as its own flags anywhere - pass --proc without either")  # fmt: skip
     return name
 
 
@@ -129,21 +124,6 @@ def start_with_all_field(start_with_all: bool) -> tuple[str, str]:
     return ("`start_with_all", "\n    1b;") if start_with_all else ("", "")
 
 
-def _transform_shapes(
-    sub: str, pub: str, columns: Columns | None, definitions: dict[str, str] | None
-) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
-    """`sub`'s and `pub`'s columns without `time`: `pub`'s from --schema when
-    the scaffold defines it, else from the plant like `sub`'s."""
-    defs = definitions or {}
-    if sub not in defs:
-        raise UqsError(f"--transform needs {sub}'s shape, and no plant table definition was found")
-    if columns:
-        return without_time(definition_columns(defs[sub])), without_time(as_columns(columns))
-    if pub not in defs:
-        raise UqsError(f"--transform needs {pub}'s shape: give --schema, or publish a plant table")
-    return without_time(definition_columns(defs[sub])), without_time(definition_columns(defs[pub]))
-
-
 def streaming_job(
     name: str,
     subscribe_to: list[str],
@@ -161,6 +141,7 @@ def streaming_job(
     cursor: str | None = None,
     transform: str | None = None,
     definitions: dict[str, str] | None = None,
+    nested: Mapping[str, Nested] | None = None,
     showcase: str | None = None,
 ) -> ScaffoldPlan:
     """Plan a new streaming job: the q file, its table and its test.
@@ -196,7 +177,8 @@ def streaming_job(
 
     `transform` (`passthrough` or `derive`) writes the handler too, for one
     table in and one out - see scaffold/transform.py. `definitions` maps each
-    plant table to its q definition, which that needs for the tables' shapes.
+    plant table to its q definition, which that needs for the tables' shapes,
+    and `nested` each one's list columns' element types.
 
     `showcase` is the Services - Showcase section the process's placeholder
     card goes in: Feeds for a feed and Analytics otherwise, unless the caller
@@ -278,11 +260,10 @@ def streaming_job(
     own_file = ""
     if transform is not None:
         check_streaming(name, transform, subscribe_to, pubs, poll=poll, period=period)
-        in_cols, out_cols = _transform_shapes(subscribe_to[0], pubs[0], columns, definitions)
-        if transform == "passthrough":
-            check_passthrough_shapes(subscribe_to[0], pubs[0], in_cols, out_cols)
+        sub = subscribe_to[0]
+        in_cols, columns = streaming_shapes(transform, sub, pubs[0], columns, definitions, nested)
         stubs, own_file, xf = streaming_transform(
-            name, transform, subscribe_to[0], pubs[0], in_cols
+            name, transform, sub, pubs[0], in_cols, (nested or {}).get(sub)
         )
         # Declared, so a twin refilling the table applies the same rows (#1571).
         keys += "`transform"
@@ -391,5 +372,5 @@ publish:.qetl.job.stream.unwired `{name};
     actions += member_actions
     notes += member_notes
     if not is_feed:
-        notes.append("start it with its producers: " + " ".join(sorted(set(subscribe_to))))
+        notes.append(producers_note(subscribe_to))
     return ScaffoldPlan(name=name, actions=actions, notes=notes)

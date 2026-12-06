@@ -27,7 +27,8 @@ from uqs.stack.hdb_alter import Request
 CLEAR_ATTRIBUTE = "none"
 
 AlterJson = json_opt(
-    '{"ok", "hdb", "resolved_from", "ssh", "warnings", "plan", "result", "overrides", '
+    '{"ok", "hdb", "resolved_from", "ssh", "warnings", "plan", "result", "dry_run", '
+    '"nothing_to_do", "overrides", '
     '"overrides_log"} - plan and result are what hdb/alter.q reports: partitions, shapes, '
     "steps, journal, final_check; overrides are the waivers given, as data check reports them"
 )

@@ -228,14 +228,15 @@ repos:
         entry: uv run python scripts/gates/check.py module-deps
         language: system
         pass_filenames: false
-        files: '\.q$|^scripts/gates/(check|qlint_graph|policy/module_deps)\.py$'
+        # .qlinter-version too: the graph the rule reads is the pinned qlinter's (GATES-18)
+        files: '\.q$|^\.qlinter-version$|^scripts/gates/(check|qlint_graph|policy/module_deps)\.py$'
 
       - id: core-cycles
         name: Check no src/etl/core file joins a dependency cycle
         entry: uv run python scripts/gates/check.py core-cycles
         language: system
         pass_filenames: false
-        files: '^src/etl/core/.*\.q$|^scripts/gates/(check|qlint_graph|policy/core_cycles)\.py$'
+        files: '^src/etl/core/.*\.q$|^\.qlinter-version$|^scripts/gates/(check|qlint_graph|policy/core_cycles)\.py$'
 
       - id: coverage-map
         name: Check every public q function is in the coverage map or a listed gap
@@ -250,7 +251,7 @@ repos:
         entry: uv run python scripts/gates/check.py q-module-size
         language: system
         pass_filenames: false
-        files: '\.q$|^scripts/gates/(check|policy/q_module_size)\.py$'
+        files: '\.q$|^scripts/gates/(check|line_budget|policy/q_module_size)\.py$'
 
       - id: markout-mapped
         name: Check a markout's path selects market_data by its date alone and reads no depth
@@ -271,7 +272,8 @@ repos:
         entry: uv run python scripts/gates/check.py variant-gather
         language: system
         pass_filenames: false
-        files: '^src/etl/.*\.q$|^scripts/gates/(check|q_source|policy/variant_gather)\.py$'
+        # all of src/: the rule reads every q file there for a market_data read (GATES-18)
+        files: '^src/.*\.q$|^scripts/gates/(check|q_source|policy/variant_gather)\.py$'
 
       - id: registry-enlist
         name: Check every q registry stores its values enlisted

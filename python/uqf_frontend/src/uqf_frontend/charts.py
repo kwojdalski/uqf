@@ -496,6 +496,9 @@ def _coverage_read(sources: Sources, p: CoverageParams) -> Read:
             f"so it is not available in workspace {sources.target} - switch to local for it"
         )
     statuses, unreadable = status.read_dir(status.status_directory(sources.settings))
+    # A dry run wrote nothing, so it covers no day (FRONTPY-9): drawn, its
+    # `completed` was a green cell for data that was never published.
+    rehearsals = sum(1 for s in statuses if s.dry_run)
     rows = [
         {
             "worker": s.worker,
@@ -505,8 +508,11 @@ def _coverage_read(sources: Sources, p: CoverageParams) -> Read:
             "updated_at": s.updated_at,
         }
         for s in statuses
+        if not s.dry_run
     ]
     notes = [f"{len(unreadable)} status file(s) unreadable"] if unreadable else []
+    if rehearsals:
+        notes.append(f"{rehearsals} dry run(s) left out - a dry run writes nothing")
     schema = dict.fromkeys(("worker", "state", "range_from", "range_to", "updated_at"), pl.String)
     return Read({"status": pl.DataFrame(rows, schema=schema)}, notes=notes)
 

@@ -200,6 +200,7 @@ qetl.fix,encode,function,3,name sep row
 qetl.fix,parse,function,1,msg
 qetl.fix,refusal,function,2,name detail
 qetl.fix,refusal_name,function,1,err
+qetl.fix,refusals,value,,
 qetl.fix,row,function,3,name schema msg
 qetl.fix,separator,function,1,msg
 qetl.fix,soh,value,,
@@ -1613,6 +1614,7 @@ qetl.webhook,check,function,1,raw
 qetl.webhook,exchange,function,2,target body
 qetl.webhook,post,function,2,target body
 qetl.webhook,request,function,4,host path cred body
+qetl.webhook,split_url,function,1,url
 qetl.webhook,status_of,function,1,raw
 qetl.webhook,wire_parts,function,1,u
 qf.demo,cycles,value,,
@@ -2161,24 +2163,24 @@ qpipe.job.alert_sink,payload,function,1,row
 qpipe.job.alert_sink,pending,table,,
 qpipe.job.alert_sink,post,function,2,target body
 qpipe.job.alert_sink,precision,value,,
-qpipe.job.alert_sink,publish,value,,
+qpipe.job.alert_sink,publish,projection,2,t x
 qpipe.job.alert_sink,slack,value,,
 qpipe.job.arbitrage,arbitrage,table,,
 qpipe.job.arbitrage,evaluate,function,1,batch
 qpipe.job.arbitrage,on_batch,function,2,t x
 qpipe.job.arbitrage,opportunity,function,1,book
-qpipe.job.arbitrage,publish,value,,
+qpipe.job.arbitrage,publish,projection,2,t x
 qpipe.job.book_liquidity_1m,book_rows,table,,
-qpipe.job.book_liquidity_1m,close_ready,value,,
+qpipe.job.book_liquidity_1m,close_ready,projection,1,now
 qpipe.job.book_liquidity_1m,closed,table,,
 qpipe.job.book_liquidity_1m,dropped,table,,
 qpipe.job.book_liquidity_1m,now,function,1,
-qpipe.job.book_liquidity_1m,on_batch,value,,
-qpipe.job.book_liquidity_1m,on_endofday,value,,
-qpipe.job.book_liquidity_1m,on_timer,value,,
+qpipe.job.book_liquidity_1m,on_batch,projection,2,t x
+qpipe.job.book_liquidity_1m,on_endofday,projection,1,dt
+qpipe.job.book_liquidity_1m,on_timer,projection,1,tick
 qpipe.job.book_liquidity_1m,open_roll,value,,
 qpipe.job.book_liquidity_1m,pending,table,,
-qpipe.job.book_liquidity_1m,publish,value,,
+qpipe.job.book_liquidity_1m,publish,projection,2,t x
 qpipe.job.cross,cross_pairs,value,,
 qpipe.job.cross,cross_quotes,table,,
 qpipe.job.cross,crosses,table,,
@@ -2187,7 +2189,7 @@ qpipe.job.cross,fx_orderbook_in,table,,
 qpipe.job.cross,latest,table,,
 qpipe.job.cross,now,function,1,
 qpipe.job.cross,on_batch,function,2,t x
-qpipe.job.cross,publish,value,,
+qpipe.job.cross,publish,projection,2,t x
 qpipe.job.cross,reprice,function,1,now
 qpipe.job.cross,reprice_crosses,function,2,quotes as_of
 qpipe.job.cross,take,function,1,x
@@ -2203,32 +2205,32 @@ qpipe.job.cross_arbitrage,max_skew,value,,
 qpipe.job.cross_arbitrage,notional,value,,
 qpipe.job.cross_arbitrage,on_batch,function,2,t x
 qpipe.job.cross_arbitrage,opportunity,function,5,state avail sym size as_of
-qpipe.job.cross_arbitrage,publish,value,,
+qpipe.job.cross_arbitrage,publish,projection,2,t x
 qpipe.job.cross_arbitrage,quotable,function,1,state
 qpipe.job.cross_arbitrage,refused,value,,
 qpipe.job.cross_arbitrage,route_for,function,2,avail sym
 qpipe.job.crypto_book_1s,book_rows,table,,
-qpipe.job.crypto_book_1s,close_ready,value,,
+qpipe.job.crypto_book_1s,close_ready,projection,1,now
 qpipe.job.crypto_book_1s,closed,table,,
 qpipe.job.crypto_book_1s,dropped,table,,
 qpipe.job.crypto_book_1s,now,function,1,
-qpipe.job.crypto_book_1s,on_batch,value,,
-qpipe.job.crypto_book_1s,on_endofday,value,,
-qpipe.job.crypto_book_1s,on_timer,value,,
+qpipe.job.crypto_book_1s,on_batch,projection,2,t x
+qpipe.job.crypto_book_1s,on_endofday,projection,1,dt
+qpipe.job.crypto_book_1s,on_timer,projection,1,tick
 qpipe.job.crypto_book_1s,open_roll,value,,
 qpipe.job.crypto_book_1s,pending,table,,
-qpipe.job.crypto_book_1s,publish,value,,
+qpipe.job.crypto_book_1s,publish,projection,2,t x
 qpipe.job.crypto_markout,completed,table,,
 qpipe.job.crypto_markout,expired,table,,
 qpipe.job.crypto_markout,history,table,,
 qpipe.job.crypto_markout,keep,function,1,x
 qpipe.job.crypto_markout,legs,function,1,pending
 qpipe.job.crypto_markout,now,function,1,
-qpipe.job.crypto_markout,on_batch,value,,
-qpipe.job.crypto_markout,on_timer,value,,
+qpipe.job.crypto_markout,on_batch,projection,2,t x
+qpipe.job.crypto_markout,on_timer,projection,1,tick
 qpipe.job.crypto_markout,pending,table,,
-qpipe.job.crypto_markout,publish,value,,
-qpipe.job.crypto_markout,score_ready,value,,
+qpipe.job.crypto_markout,publish,projection,2,t x
+qpipe.job.crypto_markout,score_ready,projection,1,now
 qpipe.job.crypto_mock,beta_draw,function,2,a b
 qpipe.job.crypto_mock,book_rows,function,1,mkt
 qpipe.job.crypto_mock,buy_above,value,,
@@ -2252,7 +2254,7 @@ qpipe.job.crypto_mock,n_market,value,,
 qpipe.job.crypto_mock,on_timer,function,1,
 qpipe.job.crypto_mock,period,value,,
 qpipe.job.crypto_mock,print_fraction,value,,
-qpipe.job.crypto_mock,publish,value,,
+qpipe.job.crypto_mock,publish,projection,2,t x
 qpipe.job.crypto_mock,quote_ccy,function,1,s
 qpipe.job.crypto_mock,quote_share,value,,
 qpipe.job.crypto_mock,quote_size,value,,
@@ -2276,11 +2278,11 @@ qpipe.job.crypto_trade_markout,history,table,,
 qpipe.job.crypto_trade_markout,keep,function,1,x
 qpipe.job.crypto_trade_markout,legs,function,1,pending
 qpipe.job.crypto_trade_markout,now,function,1,
-qpipe.job.crypto_trade_markout,on_batch,value,,
-qpipe.job.crypto_trade_markout,on_timer,value,,
+qpipe.job.crypto_trade_markout,on_batch,projection,2,t x
+qpipe.job.crypto_trade_markout,on_timer,projection,1,tick
 qpipe.job.crypto_trade_markout,pending,table,,
-qpipe.job.crypto_trade_markout,publish,value,,
-qpipe.job.crypto_trade_markout,score_ready,value,,
+qpipe.job.crypto_trade_markout,publish,projection,2,t x
+qpipe.job.crypto_trade_markout,score_ready,projection,1,now
 qpipe.job.demo_deals_backfill,checkpoint,function,1,cursor
 qpipe.job.demo_deals_backfill,cleanup,function,1,
 qpipe.job.demo_deals_backfill,clipped_to,value,,
@@ -2305,7 +2307,7 @@ qpipe.job.demo_deals_feed,fetch,function,1,cursor
 qpipe.job.demo_deals_feed,handle,value,,
 qpipe.job.demo_deals_feed,next_cursor,function,1,page
 qpipe.job.demo_deals_feed,normalize,function,1,page
-qpipe.job.demo_deals_feed,publish,value,,
+qpipe.job.demo_deals_feed,publish,projection,2,t x
 qpipe.job.demo_deals_feed,start_cursor,function,1,instant
 qpipe.job.demo_events_backfill,checkpoint,function,1,cursor
 qpipe.job.demo_events_backfill,cleanup,function,1,
@@ -2331,7 +2333,7 @@ qpipe.job.dropcopy_decoder,held,table,,
 qpipe.job.dropcopy_decoder,marks,dict,,
 qpipe.job.dropcopy_decoder,on_batch,function,2,t x
 qpipe.job.dropcopy_decoder,on_replayed,function,1,
-qpipe.job.dropcopy_decoder,publish,value,,
+qpipe.job.dropcopy_decoder,publish,projection,2,t x
 qpipe.job.dropcopy_decoder,topics,function,1,
 qpipe.job.dropcopy_file_feed,clock,value,,
 qpipe.job.dropcopy_file_feed,envelope,function,3,lines first_offset at
@@ -2348,7 +2350,7 @@ qpipe.job.dropcopy_file_feed,poll,function,1,
 qpipe.job.dropcopy_file_feed,pos,value,,
 qpipe.job.dropcopy_file_feed,position_file,value,,
 qpipe.job.dropcopy_file_feed,position_path,function,1,
-qpipe.job.dropcopy_file_feed,publish,value,,
+qpipe.job.dropcopy_file_feed,publish,projection,2,t x
 qpipe.job.dropcopy_file_feed,saved_position,function,3,f path size
 qpipe.job.dropcopy_file_feed,size,function,1,path
 qpipe.job.dropcopy_file_feed,split,function,2,held fresh
@@ -2365,7 +2367,7 @@ qpipe.job.dropcopy_synth,offset,value,,
 qpipe.job.dropcopy_synth,on_batch,function,2,t x
 qpipe.job.dropcopy_synth,parent,function,6,venue sym t bid ask n
 qpipe.job.dropcopy_synth,parents,value,,
-qpipe.job.dropcopy_synth,publish,value,,
+qpipe.job.dropcopy_synth,publish,projection,2,t x
 qpipe.job.dropcopy_synth,session,value,,
 qpipe.job.dropcopy_synth,session_of,function,1,t
 qpipe.job.dropcopy_synth,tick_size,value,,
@@ -2417,40 +2419,40 @@ qpipe.job.eq_markout,history,table,,
 qpipe.job.eq_markout,keep,function,1,x
 qpipe.job.eq_markout,legs,function,1,pending
 qpipe.job.eq_markout,now,function,1,
-qpipe.job.eq_markout,on_batch,value,,
-qpipe.job.eq_markout,on_timer,value,,
+qpipe.job.eq_markout,on_batch,projection,2,t x
+qpipe.job.eq_markout,on_timer,projection,1,tick
 qpipe.job.eq_markout,pending,table,,
-qpipe.job.eq_markout,publish,value,,
-qpipe.job.eq_markout,score_ready,value,,
-qpipe.job.exec_bars,close_ready,value,,
+qpipe.job.eq_markout,publish,projection,2,t x
+qpipe.job.eq_markout,score_ready,projection,1,now
+qpipe.job.exec_bars,close_ready,projection,1,now
 qpipe.job.exec_bars,closed,table,,
 qpipe.job.exec_bars,dropped,table,,
 qpipe.job.exec_bars,fill_rows,table,,
 qpipe.job.exec_bars,now,function,1,
-qpipe.job.exec_bars,on_batch,value,,
-qpipe.job.exec_bars,on_endofday,value,,
-qpipe.job.exec_bars,on_timer,value,,
+qpipe.job.exec_bars,on_batch,projection,2,t x
+qpipe.job.exec_bars,on_endofday,projection,1,dt
+qpipe.job.exec_bars,on_timer,projection,1,tick
 qpipe.job.exec_bars,open_roll,value,,
 qpipe.job.exec_bars,pending,table,,
-qpipe.job.exec_bars,publish,value,,
+qpipe.job.exec_bars,publish,projection,2,t x
 qpipe.job.exec_benchmark_fills,completed,table,,
 qpipe.job.exec_benchmark_fills,expired,table,,
 qpipe.job.exec_benchmark_fills,history,table,,
 qpipe.job.exec_benchmark_fills,now,function,1,
-qpipe.job.exec_benchmark_fills,on_batch,value,,
-qpipe.job.exec_benchmark_fills,on_timer,value,,
+qpipe.job.exec_benchmark_fills,on_batch,projection,2,t x
+qpipe.job.exec_benchmark_fills,on_timer,projection,1,tick
 qpipe.job.exec_benchmark_fills,pending,table,,
-qpipe.job.exec_benchmark_fills,publish,value,,
-qpipe.job.exec_benchmark_fills,score_ready,value,,
+qpipe.job.exec_benchmark_fills,publish,projection,2,t x
+qpipe.job.exec_benchmark_fills,score_ready,projection,1,now
 qpipe.job.exec_benchmark_trades,completed,table,,
 qpipe.job.exec_benchmark_trades,expired,table,,
 qpipe.job.exec_benchmark_trades,history,table,,
 qpipe.job.exec_benchmark_trades,now,function,1,
-qpipe.job.exec_benchmark_trades,on_batch,value,,
-qpipe.job.exec_benchmark_trades,on_timer,value,,
+qpipe.job.exec_benchmark_trades,on_batch,projection,2,t x
+qpipe.job.exec_benchmark_trades,on_timer,projection,1,tick
 qpipe.job.exec_benchmark_trades,pending,table,,
-qpipe.job.exec_benchmark_trades,publish,value,,
-qpipe.job.exec_benchmark_trades,score_ready,value,,
+qpipe.job.exec_benchmark_trades,publish,projection,2,t x
+qpipe.job.exec_benchmark_trades,score_ready,projection,1,now
 qpipe.job.executions,check,function,1,rows
 qpipe.job.executions,crypto_trades,table,,
 qpipe.job.executions,executions,table,,
@@ -2459,9 +2461,9 @@ qpipe.job.executions,from_crypto_trades,function,1,batch
 qpipe.job.executions,from_orders,function,1,batch
 qpipe.job.executions,from_trades,function,1,batch
 qpipe.job.executions,fx_venue,value,,
-qpipe.job.executions,on_batch,value,,
+qpipe.job.executions,on_batch,projection,2,t x
 qpipe.job.executions,orders,table,,
-qpipe.job.executions,publish,value,,
+qpipe.job.executions,publish,projection,2,t x
 qpipe.job.executions,trades,table,,
 qpipe.job.flow_segment_live,absorb,function,2,x now
 qpipe.job.flow_segment_live,assess,function,2,ids now
@@ -2493,7 +2495,7 @@ qpipe.job.flow_segment_live,on_batch,function,2,t x
 qpipe.job.flow_segment_live,on_books,function,1,x
 qpipe.job.flow_segment_live,on_timer,function,1,
 qpipe.job.flow_segment_live,open,dict,,
-qpipe.job.flow_segment_live,publish,value,,
+qpipe.job.flow_segment_live,publish,projection,2,t x
 qpipe.job.flow_segment_live,reads_market,function,1,
 qpipe.job.flow_segment_live,record,function,3,mine rows news
 qpipe.job.flow_segment_live,refresh,function,1,now
@@ -2509,19 +2511,19 @@ qpipe.job.flow_segment_live,unpublished,function,1,
 qpipe.job.flow_segment_live,vol,table,,
 qpipe.job.flow_segment_live,vol_horizon,value,,
 qpipe.job.flow_segment_live,vol_keep,value,,
-qpipe.job.flow_segment_stats,close_ready,value,,
+qpipe.job.flow_segment_stats,close_ready,projection,1,now
 qpipe.job.flow_segment_stats,closed,table,,
 qpipe.job.flow_segment_stats,dropped,table,,
 qpipe.job.flow_segment_stats,live_rows,table,,
 qpipe.job.flow_segment_stats,now,function,1,
-qpipe.job.flow_segment_stats,on_batch,value,,
-qpipe.job.flow_segment_stats,on_endofday,value,,
-qpipe.job.flow_segment_stats,on_timer,value,,
+qpipe.job.flow_segment_stats,on_batch,projection,2,t x
+qpipe.job.flow_segment_stats,on_endofday,projection,1,dt
+qpipe.job.flow_segment_stats,on_timer,projection,1,tick
 qpipe.job.flow_segment_stats,open_roll,value,,
 qpipe.job.flow_segment_stats,pending,table,,
-qpipe.job.flow_segment_stats,publish,value,,
+qpipe.job.flow_segment_stats,publish,projection,2,t x
 qpipe.job.fx_feed,on_timer,function,1,
-qpipe.job.fx_feed,publish,value,,
+qpipe.job.fx_feed,publish,projection,2,t x
 qpipe.job.fx_feed,spot,value,,
 qpipe.job.fx_feed,tick_rows,function,1,levels
 qpipe.job.fx_markout,completed,table,,
@@ -2530,25 +2532,25 @@ qpipe.job.fx_markout,history,table,,
 qpipe.job.fx_markout,keep,function,1,x
 qpipe.job.fx_markout,legs,function,1,pending
 qpipe.job.fx_markout,now,function,1,
-qpipe.job.fx_markout,on_batch,value,,
-qpipe.job.fx_markout,on_timer,value,,
+qpipe.job.fx_markout,on_batch,projection,2,t x
+qpipe.job.fx_markout,on_timer,projection,1,tick
 qpipe.job.fx_markout,pending,table,,
-qpipe.job.fx_markout,publish,value,,
-qpipe.job.fx_markout,score_ready,value,,
+qpipe.job.fx_markout,publish,projection,2,t x
+qpipe.job.fx_markout,score_ready,projection,1,now
 qpipe.job.fx_markout_wide,completed,table,,
 qpipe.job.fx_markout_wide,expired,table,,
 qpipe.job.fx_markout_wide,history,table,,
 qpipe.job.fx_markout_wide,keep,function,1,x
 qpipe.job.fx_markout_wide,legs,function,1,pending
 qpipe.job.fx_markout_wide,now,function,1,
-qpipe.job.fx_markout_wide,on_batch,value,,
-qpipe.job.fx_markout_wide,on_timer,value,,
+qpipe.job.fx_markout_wide,on_batch,projection,2,t x
+qpipe.job.fx_markout_wide,on_timer,projection,1,tick
 qpipe.job.fx_markout_wide,pending,table,,
-qpipe.job.fx_markout_wide,publish,value,,
-qpipe.job.fx_markout_wide,score_ready,value,,
+qpipe.job.fx_markout_wide,publish,projection,2,t x
+qpipe.job.fx_markout_wide,score_ready,projection,1,now
 qpipe.job.fx_orderbook_feed,n_levels,value,,
 qpipe.job.fx_orderbook_feed,on_timer,function,1,
-qpipe.job.fx_orderbook_feed,publish,value,,
+qpipe.job.fx_orderbook_feed,publish,projection,2,t x
 qpipe.job.fx_orderbook_feed,spot,value,,
 qpipe.job.fx_orderbook_feed,tick_rows,function,1,mids
 qpipe.job.fx_orders_feed,books,value,,
@@ -2557,7 +2559,7 @@ qpipe.job.fx_orders_feed,on_timer,function,1,
 qpipe.job.fx_orders_feed,order_rows,function,8,id i bk pr side size status slip_pips
 qpipe.job.fx_orders_feed,pip_factor,value,,
 qpipe.job.fx_orders_feed,products,value,,
-qpipe.job.fx_orders_feed,publish,value,,
+qpipe.job.fx_orders_feed,publish,projection,2,t x
 qpipe.job.fx_orders_feed,seed_id,function,1,
 qpipe.job.fx_orders_feed,sizes,value,,
 qpipe.job.fx_orders_feed,spot,value,,
@@ -2580,7 +2582,7 @@ qpipe.job.fx_positions,on_start,function,1,
 qpipe.job.fx_positions,on_timer,function,1,
 qpipe.job.fx_positions,policed,value,,
 qpipe.job.fx_positions,positions,dict,,
-qpipe.job.fx_positions,publish,value,,
+qpipe.job.fx_positions,publish,projection,2,t x
 qpipe.job.fx_positions,read_limits,function,1,path
 qpipe.job.fx_positions,remember,value,,
 qpipe.job.fx_positions,restore_throttle,function,1,x
@@ -2588,7 +2590,7 @@ qpipe.job.fx_trades_feed,fill_rows,function,5,i side size slip_pips fill_id
 qpipe.job.fx_trades_feed,last_id,value,,
 qpipe.job.fx_trades_feed,on_timer,function,1,
 qpipe.job.fx_trades_feed,pip_factor,value,,
-qpipe.job.fx_trades_feed,publish,value,,
+qpipe.job.fx_trades_feed,publish,projection,2,t x
 qpipe.job.fx_trades_feed,run_id,value,,
 qpipe.job.fx_trades_feed,sizes,value,,
 qpipe.job.fx_trades_feed,spot,value,,
@@ -2754,6 +2756,7 @@ qpipe.job.hdb_exec_benchmark_fit_backfill,progress,dict,,
 qpipe.job.hdb_exec_benchmark_fit_backfill,publish,function,1,batch
 qpipe.job.hdb_exec_benchmark_fit_backfill,range_from,value,,
 qpipe.job.hdb_exec_benchmark_fit_backfill,range_to,value,,
+qpipe.job.hdb_exec_benchmark_fit_backfill,refuses_history,function,1,e
 qpipe.job.hdb_exec_benchmark_fit_backfill,run,function,1,
 qpipe.job.hdb_exec_benchmark_fit_backfill,source_version,value,,
 qpipe.job.hdb_exec_benchmark_fit_backfill,spec,function,1,
@@ -3021,6 +3024,7 @@ qpipe.job.hdb_vol_fit_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_vol_fit_backfill,fits,function,2,market_data history_before
 qpipe.job.hdb_vol_fit_backfill,fitted,dict,,
 qpipe.job.hdb_vol_fit_backfill,handle,value,,
+qpipe.job.hdb_vol_fit_backfill,history_refusals,value,,
 qpipe.job.hdb_vol_fit_backfill,init,function,1,run_spec
 qpipe.job.hdb_vol_fit_backfill,last_batch,value,,
 qpipe.job.hdb_vol_fit_backfill,last_window,dict,,
@@ -3034,6 +3038,7 @@ qpipe.job.hdb_vol_fit_backfill,progress,dict,,
 qpipe.job.hdb_vol_fit_backfill,publish,function,1,batch
 qpipe.job.hdb_vol_fit_backfill,range_from,value,,
 qpipe.job.hdb_vol_fit_backfill,range_to,value,,
+qpipe.job.hdb_vol_fit_backfill,refuses_history,function,1,e
 qpipe.job.hdb_vol_fit_backfill,run,function,1,
 qpipe.job.hdb_vol_fit_backfill,shipped,value,,
 qpipe.job.hdb_vol_fit_backfill,source_version,value,,
@@ -3102,7 +3107,7 @@ qpipe.job.kafka_feed,on_timer,function,1,
 qpipe.job.kafka_feed,open,function,2,cfg topics
 qpipe.job.kafka_feed,pin_library,function,2,home lines
 qpipe.job.kafka_feed,properties,dict,,
-qpipe.job.kafka_feed,publish,value,,
+qpipe.job.kafka_feed,publish,projection,2,t x
 qpipe.job.kafka_feed,read_env,function,1,
 qpipe.job.kafka_feed,readiness,function,1,
 qpipe.job.kafka_feed,real_api,function,1,
@@ -3117,12 +3122,12 @@ qpipe.job.kafka_flow,held,table,,
 qpipe.job.kafka_flow,marks,dict,,
 qpipe.job.kafka_flow,on_batch,function,2,t x
 qpipe.job.kafka_flow,on_replayed,function,1,
-qpipe.job.kafka_flow,publish,value,,
+qpipe.job.kafka_flow,publish,projection,2,t x
 qpipe.job.last_value,apply,function,3,state tob batch
 qpipe.job.last_value,last_value,table,,
 qpipe.job.last_value,market_data,table,,
 qpipe.job.last_value,on_batch,function,2,t x
-qpipe.job.last_value,publish,value,,
+qpipe.job.last_value,publish,projection,2,t x
 qpipe.job.last_value,reference_max_age,value,,
 qpipe.job.last_value,state,dict,,
 qpipe.job.last_value,tob,dict,,
@@ -3134,57 +3139,57 @@ qpipe.job.market_data,from_quote,function,1,batch
 qpipe.job.market_data,fx_orderbook,table,,
 qpipe.job.market_data,market_data,table,,
 qpipe.job.market_data,max_clock_lead,value,,
-qpipe.job.market_data,on_batch,value,,
-qpipe.job.market_data,publish,value,,
+qpipe.job.market_data,on_batch,projection,2,t x
+qpipe.job.market_data,publish,projection,2,t x
 qpipe.job.market_data,quote,table,,
-qpipe.job.order_latency_events,close_ready,value,,
+qpipe.job.order_latency_events,close_ready,projection,1,now
 qpipe.job.order_latency_events,closed,table,,
 qpipe.job.order_latency_events,dropped,table,,
 qpipe.job.order_latency_events,now,function,1,
-qpipe.job.order_latency_events,on_batch,value,,
-qpipe.job.order_latency_events,on_endofday,value,,
-qpipe.job.order_latency_events,on_timer,value,,
+qpipe.job.order_latency_events,on_batch,projection,2,t x
+qpipe.job.order_latency_events,on_endofday,projection,1,dt
+qpipe.job.order_latency_events,on_timer,projection,1,tick
 qpipe.job.order_latency_events,open_roll,value,,
 qpipe.job.order_latency_events,pending,table,,
-qpipe.job.order_latency_events,publish,value,,
+qpipe.job.order_latency_events,publish,projection,2,t x
 qpipe.job.order_latency_events,report_rows,table,,
-qpipe.job.order_latency_orders,close_ready,value,,
+qpipe.job.order_latency_orders,close_ready,projection,1,now
 qpipe.job.order_latency_orders,closed,table,,
 qpipe.job.order_latency_orders,dropped,table,,
 qpipe.job.order_latency_orders,now,function,1,
-qpipe.job.order_latency_orders,on_batch,value,,
-qpipe.job.order_latency_orders,on_endofday,value,,
-qpipe.job.order_latency_orders,on_timer,value,,
+qpipe.job.order_latency_orders,on_batch,projection,2,t x
+qpipe.job.order_latency_orders,on_endofday,projection,1,dt
+qpipe.job.order_latency_orders,on_timer,projection,1,tick
 qpipe.job.order_latency_orders,open_roll,value,,
 qpipe.job.order_latency_orders,order_rows,table,,
 qpipe.job.order_latency_orders,pending,table,,
-qpipe.job.order_latency_orders,publish,value,,
+qpipe.job.order_latency_orders,publish,projection,2,t x
 qpipe.job.order_lifecycle,note_violations,function,1,v
 qpipe.job.order_lifecycle,on_batch,function,2,t x
 qpipe.job.order_lifecycle,on_endofday,function,1,dt
 qpipe.job.order_lifecycle,open,dict,,
-qpipe.job.order_lifecycle,publish,value,,
+qpipe.job.order_lifecycle,publish,projection,2,t x
 qpipe.job.order_lifecycle,violations,dict,,
 qpipe.job.order_outcomes,from_orders,function,1,batch
-qpipe.job.order_outcomes,on_batch,value,,
+qpipe.job.order_outcomes,on_batch,projection,2,t x
 qpipe.job.order_outcomes,order_outcomes,table,,
 qpipe.job.order_outcomes,orders_read,table,,
 qpipe.job.order_outcomes,orders_source,value,,
 qpipe.job.order_outcomes,orders_status,dict,,
-qpipe.job.order_outcomes,publish,value,,
+qpipe.job.order_outcomes,publish,projection,2,t x
 qpipe.job.order_quality,covered_from,value,,
 qpipe.job.order_quality,dropped,table,,
-qpipe.job.order_quality,evaluate,value,,
+qpipe.job.order_quality,evaluate,projection,1,now
 qpipe.job.order_quality,example_events,table,,
 qpipe.job.order_quality,example_input,table,,
 qpipe.job.order_quality,last_as_of,value,,
 qpipe.job.order_quality,now,function,1,
-qpipe.job.order_quality,on_batch,value,,
-qpipe.job.order_quality,on_endofday,value,,
-qpipe.job.order_quality,on_timer,value,,
+qpipe.job.order_quality,on_batch,projection,2,t x
+qpipe.job.order_quality,on_endofday,projection,1,dt
+qpipe.job.order_quality,on_timer,projection,1,tick
 qpipe.job.order_quality,outcome_rows,table,,
 qpipe.job.order_quality,pending,table,,
-qpipe.job.order_quality,publish,value,,
+qpipe.job.order_quality,publish,projection,2,t x
 qpipe.job.order_quality,withheld,value,,
 qpipe.job.posbook,applied,dict,,
 qpipe.job.posbook,apply_fills,function,1,x
@@ -3204,7 +3209,7 @@ qpipe.job.posbook,on_replayed,function,1,
 qpipe.job.posbook,position,table,,
 qpipe.job.posbook,position_book,table,,
 qpipe.job.posbook,position_trades,table,,
-qpipe.job.posbook,publish,value,,
+qpipe.job.posbook,publish,projection,2,t x
 qpipe.job.posbook,reference_max_age,value,,
 qpipe.job.posbook,remember,value,,
 qpipe.job.posbook,seed_lookback,value,,
@@ -3218,7 +3223,7 @@ qpipe.job.reference_price,market_data,table,,
 qpipe.job.reference_price,now,function,1,
 qpipe.job.reference_price,on_batch,function,2,t x
 qpipe.job.reference_price,on_timer,function,1,
-qpipe.job.reference_price,publish,value,,
+qpipe.job.reference_price,publish,projection,2,t x
 qpipe.job.superbook,books,dict,,
 qpipe.job.superbook,fx_only,function,1,x
 qpipe.job.superbook,levels,function,2,prices sizes
@@ -3226,7 +3231,7 @@ qpipe.job.superbook,max_age,value,,
 qpipe.job.superbook,max_clock_lead,value,,
 qpipe.job.superbook,on_batch,function,2,t x
 qpipe.job.superbook,on_timer,function,1,
-qpipe.job.superbook,publish,value,,
+qpipe.job.superbook,publish,projection,2,t x
 qpipe.job.superbook,refresh,function,1,as_of
 qpipe.job.superbook,replace_books,function,3,state batch as_of
 qpipe.job.superbook,side_levels,function,2,rows side
@@ -3256,37 +3261,37 @@ qpipe.job.upstream_trades_backfill,spec,function,1,
 qpipe.job.vectorize,fold_wide_orderbook,function,1,book
 qpipe.job.vectorize,mkt_orderbook,table,,
 qpipe.job.vectorize,on_batch,function,2,t x
-qpipe.job.vectorize,publish,value,,
+qpipe.job.vectorize,publish,projection,2,t x
 qpipe.job.vectorize,wide_level_groups,dict,,
 qpipe.job.vectorize,wide_level_names,value,,
 qpipe.job.vectorize,wide_orderbook,table,,
 qpipe.job.vol_measure,book_rows,table,,
 qpipe.job.vol_measure,covered_from,value,,
 qpipe.job.vol_measure,dropped,table,,
-qpipe.job.vol_measure,evaluate,value,,
+qpipe.job.vol_measure,evaluate,projection,1,now
 qpipe.job.vol_measure,last_as_of,value,,
 qpipe.job.vol_measure,now,function,1,
-qpipe.job.vol_measure,on_batch,value,,
-qpipe.job.vol_measure,on_endofday,value,,
-qpipe.job.vol_measure,on_timer,value,,
+qpipe.job.vol_measure,on_batch,projection,2,t x
+qpipe.job.vol_measure,on_endofday,projection,1,dt
+qpipe.job.vol_measure,on_timer,projection,1,tick
 qpipe.job.vol_measure,pending,table,,
-qpipe.job.vol_measure,publish,value,,
+qpipe.job.vol_measure,publish,projection,2,t x
 qpipe.job.vol_measure,withheld,value,,
 qpipe.job.vol_measure_trades,covered_from,value,,
 qpipe.job.vol_measure_trades,dropped,table,,
-qpipe.job.vol_measure_trades,evaluate,value,,
+qpipe.job.vol_measure_trades,evaluate,projection,1,now
 qpipe.job.vol_measure_trades,last_as_of,value,,
 qpipe.job.vol_measure_trades,now,function,1,
-qpipe.job.vol_measure_trades,on_batch,value,,
-qpipe.job.vol_measure_trades,on_endofday,value,,
-qpipe.job.vol_measure_trades,on_timer,value,,
+qpipe.job.vol_measure_trades,on_batch,projection,2,t x
+qpipe.job.vol_measure_trades,on_endofday,projection,1,dt
+qpipe.job.vol_measure_trades,on_timer,projection,1,tick
 qpipe.job.vol_measure_trades,pending,table,,
-qpipe.job.vol_measure_trades,publish,value,,
+qpipe.job.vol_measure_trades,publish,projection,2,t x
 qpipe.job.vol_measure_trades,trade_rows,table,,
 qpipe.job.vol_measure_trades,withheld,value,,
 qpipe.job.wide_orderbook_feed,n_levels,value,,
 qpipe.job.wide_orderbook_feed,on_timer,function,1,
-qpipe.job.wide_orderbook_feed,publish,value,,
+qpipe.job.wide_orderbook_feed,publish,projection,2,t x
 qpipe.job.wide_orderbook_feed,spot,value,,
 qpipe.job.wide_orderbook_feed,tick_rows,function,1,mids
 qpipe.source.demo_deals,columns,value,,
@@ -3421,6 +3426,7 @@ qpipe.source.hdb_exec_benchmark_history,complete_through,function,1,h
 qpipe.source.hdb_exec_benchmark_history,days,value,,
 qpipe.source.hdb_exec_benchmark_history,fixture,function,1,
 qpipe.source.hdb_exec_benchmark_history,query,function,3,h range_from range_to
+qpipe.source.hdb_exec_benchmark_history,ready,function,3,batch range_from range_to
 qpipe.source.hdb_exec_benchmark_history,row_key,value,,
 qpipe.source.hdb_exec_benchmark_history,source_name,value,,
 qpipe.source.hdb_exec_benchmark_history,supporting,dict,,
@@ -3539,6 +3545,7 @@ qpipe.source.hdb_reference_price,columns,value,,
 qpipe.source.hdb_reference_price,complete_through,function,1,h
 qpipe.source.hdb_reference_price,fixture,function,1,
 qpipe.source.hdb_reference_price,query,function,3,h range_from range_to
+qpipe.source.hdb_reference_price,ready,function,3,batch range_from range_to
 qpipe.source.hdb_reference_price,row_key,value,,
 qpipe.source.hdb_reference_price,source_name,value,,
 qpipe.source.hdb_reference_price,time_column,value,,

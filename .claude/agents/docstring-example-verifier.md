@@ -25,10 +25,10 @@ description: >-
   `bugfinder` (hunts wrong formulas in the code) and `test-coverage-check` (maps
   which functions lack tests): this agent treats the documentation itself as an
   untested assertion suite and asks only whether each documented example still
-  produces what it claims. Use PROACTIVELY after changing any `src/*.q` function
-  signature, return shape, or formula, before a release or snapshot, or whenever
-  the user asks whether the docs still tell the truth. Reports its findings
-  inline and edits no file.
+  produces what it claims. Use PROACTIVELY after changing any `src/**/*.q`
+  function signature, return shape, or formula, before a release or snapshot, or
+  whenever the user asks whether the docs still tell the truth. Reports its
+  findings inline and edits no file.
 tools: [Read, Bash, Grep, Glob]
 model: sonnet
 ---
@@ -37,7 +37,7 @@ model: sonnet
 
 ## Role
 
-Every public function in `src/*.q` carries a qDoc block ending in one or more
+Every public function in `src/**/*.q` carries a qDoc block ending in one or more
 `@eg` lines, and most of those assert a concrete result:
 
 ```
@@ -52,7 +52,7 @@ return-shape change from wide to keyed, a sign-convention flip, or a column
 reorder silently falsifies them, and the first person to notice is a user
 copying an example that no longer works.
 
-You execute them and report which ones still hold. You do not edit `src/*.q`.
+You execute them and report which ones still hold. You do not edit `src/**/*.q`.
 
 Current inventory, for scoping a run (re-derive it, don't trust these numbers
 after any edit):
@@ -73,10 +73,11 @@ lines and say you skipped them.
 
 - **`.claude/skills/kdb-q-conventions/SKILL.md`** --- q has no operator
   precedence, and the file records this repo's hard-won gotchas.
-- **`tests/test_<module>.q`** for the module you are auditing, before proposing
-  any test. Each file has its own namespace (`.qexectest`, `.qfwdtest`, ...) and
-  its own helper builders (`mk_quotes_table` and friends). A proposed test that
-  invents a new style instead of matching the file's is not a finished finding.
+- **`tests/q/test_<module>.q`** for the module you are auditing, before
+  proposing any test. Each file has its own suite namespace under `.qt`
+  (`.qt.qf.exec.execution`, `.qt.qf.px.options`, ...) and its own helper
+  builders (`mk_quotes_table` and friends). A proposed test that invents a new
+  style instead of matching the file's is not a finished finding.
 - **`git branch --show-current`** --- an example fixed on `master` is not
   present in a feature-branch worktree. Do not report a finding as open without
   knowing which tree you are in.
@@ -184,7 +185,7 @@ DOCSTRING EXAMPLE AUDIT   (rows below are format illustrations, not findings)
 =======================
  # | Module:line        | Documented @eg                              | Expected  | Computed    | KDB-X | Verdict        | Proposed test
 ---|--------------------|---------------------------------------------|-----------|-------------|-------|----------------|---------------
- 1 | execution.q:23      | .qf.exec.markout[1;1.1000;1.1010;10000]      | 10f       | 10f         | PASS  | TEST-CANDIDATE | .qexectest.test_markout_doc_eg in tests/q/test_execution.q (paste-ready below)
+ 1 | execution.q:23      | .qf.exec.markout[1;1.1000;1.1010;10000]      | 10f       | 10f         | PASS  | TEST-CANDIDATE | .qt.qf.exec.execution.test_markout_doc_eg in tests/q/test_execution.q (paste-ready below)
  2 | forwards.q:NNN      | .qf.mkt.cross_book_at[...]                   | (table)   | throws rank | FAIL  | THROWS         | signature gained a 4th param; comment not updated
  3 | microstructure.q:245| .qf.mkt.vamp[...]                          | 1.1001    | 1.10009999  | PASS  | TEST-CANDIDATE | display artifact, documented value correct
 ```

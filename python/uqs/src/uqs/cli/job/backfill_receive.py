@@ -137,7 +137,7 @@ def _recorded(run_: backfill_run.Launched) -> str:
 
 #: `uqs job receiver start|stop` (#1858): the receiver is a noun with two
 #: verbs, as a connector's is, where `job receive --stop` turned the verb into
-#: its opposite with a flag. `job receive` stays one release, hidden.
+#: its opposite with a flag.
 receiver_app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
@@ -163,7 +163,9 @@ ListenPortOpt = Annotated[
 ]
 _STARTED = '{"attachment", "dataset", "contract", "port", "hdb_dir", "pid", "log", ...}'
 ReceiverJson = json_opt(_STARTED)
-StoppedJson = json_opt('{"stopped": [{job, pid, outcome, ...}], "still_running": [...], "dry_run"}')
+StoppedJson = json_opt(
+    '{"stopped": [{worker, pid, outcome, ...}], "still_running": [...], "dry_run"}'
+)
 
 
 @receiver_app.command("start", cls=ChangesState)

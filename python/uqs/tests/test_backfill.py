@@ -884,3 +884,74 @@ def test_the_source_release_is_source_version(monkeypatch):
     result = runner.invoke(cli.app, argv)
     assert result.exit_code == 0, result.output
     assert seen["version"] == "v7"
+
+
+def test_a_process_name_torq_sh_would_read_as_its_own_flag_is_refused(monkeypatch):
+    """STACK3-2: torq.sh greps the process name too; `start csvdeals1` was misparsed and
+    exited 0 having started nothing."""
+    seen = []
+    monkeypatch.setattr(runtime, "run_torq_sh", lambda paths, args, **kw: seen.append(args))
+    monkeypatch.setattr(backfill, "procname_for", lambda worker: "csvdeals1")
+    with pytest.raises(UqsError, match="process 'csvdeals1' contains 'csv' or 'extras'"):
+        backfill.start(stack_paths.default_paths(), "demo_deals_backfill", "v1", FROM, TO)
+    assert seen == [], "nothing reached torq.sh"
+
+
+def test_an_unknown_worker_is_named_before_its_version_is_asked_for():
+    """ERRMSG-2: it was told to pass --source-version, which fixes nothing."""
+    with pytest.raises(UqsError, match="no backfill process runs worker 'no_such_backfill'"):
+        backfill.resolve_version("no_such_backfill", None)
+
+
+def test_an_unknown_mode_is_refused_before_anything_is_looked_for(monkeypatch):
+    """ERRMSG-2: --mode was checked only as the start line was built, after the
+    running-process check and a --no-lock override's record."""
+    from uqs.cli.job import backfill as cli_backfill
+    from uqs.stack import once as stack_once
+
+    looked, died = [], []
+    monkeypatch.setattr(stack_once, "refuse_if_running", lambda *a, **k: looked.append(a))
+    monkeypatch.setattr(cli_backfill, "_die", lambda exc: died.append(str(exc)) or shared._die(exc))
+    argv = ["job", "backfill", "demo_deals_backfill", "--source-version", "v1"]
+    result = runner.invoke(cli.app, [*argv, "--from", "2026-09-13", "--mode", "rehearse"])
+    assert result.exit_code != 0
+    assert died == ["--mode 'rehearse' is not one of validate, plan, run"]
+    assert looked == []
+
+
+def test_wait_rereads_a_file_whose_process_finished_between_the_read_and_the_check(
+    tmp_path, monkeypatch
+):
+    """RACES-7: read `running`, then the worker wrote `completed` and exited before its
+    pid was checked - that is the run's outcome, not `abandoned`."""
+    _status(tmp_path, state="running")
+
+    def finished_meanwhile(*_a):
+        _status(tmp_path, state="completed")
+        return True
+
+    monkeypatch.setattr(backfill_wait, "process_gone", finished_meanwhile)
+    assert _wait(tmp_path, monkeypatch) == ("completed", 0, "")
+
+
+def test_a_wait_for_a_run_is_not_satisfied_by_a_rehearsals_file(tmp_path, monkeypatch):
+    """TWINS-10: the sensor's mode check (#3194) - a dry run's `completed` published nothing."""
+
+    class Polled(Exception):
+        pass
+
+    def stop(_seconds):
+        raise Polled
+
+    _status(tmp_path, state="completed", mode="dry_run")
+    monkeypatch.setenv("UQF_STATUS_DIR", str(tmp_path))
+    with pytest.raises(Polled):
+        backfill_wait.wait_for_outcome(
+            stack_paths.default_paths(), "deals_backfill1", "v1", FROM, TO, _LAUNCH,
+            sleep=stop, now=lambda: _LAUNCH, is_up=lambda: True, mode="run",
+        )  # fmt: skip
+    got = backfill_wait.wait_for_outcome(
+        stack_paths.default_paths(), "deals_backfill1", "v1", FROM, TO, _LAUNCH,
+        sleep=stop, now=lambda: _LAUNCH, is_up=lambda: True, mode="dry-run",
+    )  # fmt: skip
+    assert got == ("completed", 0, "")

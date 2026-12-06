@@ -38,7 +38,7 @@ from uqs.cli.common.vocabulary import (
 )
 from uqs.cli.summary.summary_actions import process_actions
 from uqs.cli.summary.summary_columns import presets_help, resolve_columns, resolve_sort_column
-from uqs.cli.summary.summary_table import gather, record, render
+from uqs.cli.summary.summary_table import exported, gather, record, render
 from uqs.interpreter import interpreter_status
 from uqs.model import dependencies, profiles
 from uqs.paths import UqsError, UqsUsageError
@@ -253,7 +253,7 @@ def summary(
     # a 20-process fleet is fine on PeachQ and wedged past the cap on KDB-X.
     status = interpreter_status(stack_env.with_interpreter(paths))
     if as_json:
-        _export(rows, export)  # first: a failed export is then the only document
+        _export([exported(r) for r in rows], export)  # first: a failed export is the only document
         _json(rows, gathered, status)
         raise typer.Exit(code=result.returncode)
     console.print(listing.interpreter_line(status), style="dim", markup=False)
@@ -365,5 +365,5 @@ def summary(
             "[dim]Dimmed ports come from process.csv: that is where the process "
             "will listen, not where it is listening.[/]"
         )
-    _export(rows, export)
+    _export([exported(r) for r in rows], export)
     raise typer.Exit(code=result.returncode)
