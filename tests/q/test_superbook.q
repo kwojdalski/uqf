@@ -7,7 +7,12 @@
     ask_prices:(1.103 1.104;1.100 1.102); ask_sizes:(200 300f;60 70f); clock:`receipt`receipt)}
 .qt.qpipe.job.superbook.state:{[] .qpipe.job.superbook.replace_books[.qt.qpipe.job.superbook.empty[];.qt.qpipe.job.superbook.fixtures[];.qt.qpipe.job.superbook.d[0]]}
 .qt.qpipe.job.superbook.snapshot:{[s;n] .qpipe.job.superbook.snapshot[s;.qt.qpipe.job.superbook.d[n];0D00:00:05;0D]}
-.qt.qpipe.job.superbook.arb:{[s;n] first .qpipe.job.arbitrage.evaluate .qt.qpipe.job.superbook.snapshot[s;n]}
+/ The one arbitrage row of a snapshot. Exactly one is required (#3270): `first` of no rows
+/ is a row of nulls, whose `active is 0b, so a test of a cleared opportunity passed with none.
+.qt.qpipe.job.superbook.arb:{[s;n]
+    r:.qpipe.job.arbitrage.evaluate .qt.qpipe.job.superbook.snapshot[s;n];
+    if[not 1=count r; '"arb: expected one arbitrage row, got ",string count r];
+    first r}
 
 .qt.qpipe.job.superbook.test_sources_are_merged_best_first_with_aligned_provenance:{[t]
     r:first .qt.qpipe.job.superbook.snapshot[.qt.qpipe.job.superbook.state[];0];

@@ -37,8 +37,22 @@
 
 .qt.qpipe.job.hdb_crypto_trade_markout_backfill.test_the_worker_is_keyed_by_the_trades_string_id_and_replaces_live_rows:{[t]
     d:.qetl.job.bounded.def `hdb_crypto_trade_markout_backfill;
-    .qunit.assertEquals[d`target_key;`venue`fill_id`horizon`kind`step;"the identity of a component"];
+    .qunit.assertEquals[d`target_key;`venue`sym`fill_id`horizon`kind`step;"the identity of a component"];
     .qunit.assertEquals[(d`window_column;d`on_conflict;d`dataset);(`source_time;`replace;`crypto_trade_markout);"replaced on the trade's time, into the live job's table"]};
+
+/ A venue numbers its public trades per symbol: "t1" on ETH-USDT is another trade from "t1" on BTC-USDT, and both land (#3264 ETLSRC-2).
+.qt.qpipe.job.hdb_crypto_trade_markout_backfill.test_one_trade_id_on_two_symbols_is_two_trades:{[t]
+    old:.qpipe.source.hdb_crypto_trade_markouts.raw_trades;
+    .qpipe.source.hdb_crypto_trade_markouts.raw_trades:{[old] update venue:`a, trade_id:enlist "t1" from old[] where trade_id~\:"t4"}old;
+    d:.qt.qpipe.job.hdb_crypto_trade_markout_backfill.day[];
+    r:@[{[d] .qpipe.job.hdb_crypto_trade_markout_backfill.init[.qt.qpipe.job.hdb_crypto_trade_markout_backfill.spec_for[`v1;d 0;d 1]];
+        .qpipe.job.hdb_crypto_trade_markout_backfill.run[]};d;{[e] `threw,e}];
+    .qpipe.source.hdb_crypto_trade_markouts.raw_trades:old;
+    .qunit.assertEquals[r`state;`completed;"the run completed"];
+    w:get `crypto_trade_markout;
+    .qunit.assertEquals[count distinct `venue`sym`fill_id#w;4;"t1 on BTC-USDT and t1 on ETH-USDT both written"];
+    .qunit.assertEquals[count w;16;"four trades, two horizons, two components"];
+    .qunit.assertEquals[(.qpipe.job.hdb_crypto_trade_markout_backfill.facts w)`trades;4;"and the facts count four trades"]};
 
 .qt.qpipe.job.hdb_crypto_trade_markout_backfill.test_the_scoring_is_a_verified_transform:{[t]
     .qunit.assertTrue[all exec passed from .qetl.transform.verify `hdb_crypto_trade_markout_long;"the hand-worked example and the empty case"];

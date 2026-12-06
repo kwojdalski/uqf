@@ -24,7 +24,8 @@ and the suite says exactly which transform is unwritten.
 from __future__ import annotations
 
 from uqs.paths import UqsError
-from uqs.scaffold.columns import TIME_COLUMN, sample_value, type_char
+from uqs.scaffold.columns import TIME_COLUMN
+from uqs.scaffold.samples import Nested, sample_row, sample_rows
 
 #: The values `--transform` takes.
 MODES = ("passthrough", "derive")
@@ -40,39 +41,6 @@ def check_mode(mode: str) -> str:
 def without_time(cols: list[tuple[str, str]]) -> list[tuple[str, str]]:
     """A plant table's columns as a job sees them: the plant stamps `time`."""
     return [(c, lit) for c, lit in cols if c != TIME_COLUMN]
-
-
-def fixture_row(cols: list[tuple[str, str]]) -> str:
-    """One deterministic row of `cols`, as a q table literal."""
-    if not cols:
-        raise UqsError("a transform's input needs at least one column besides time")
-    return "([] " + "; ".join(f"{c}:enlist {sample_value(lit)}" for c, lit in cols) + ")"
-
-
-#: Two distinct values per column type, by `meta` character, none of them an
-#: identity (no 0, no 1): a derive example on one row of 1s cannot tell
-#: `price*size` from `price`, `price%size` or a constant (#2891).
-_TWO_VALUES = {
-    "p": "2026.01.01D00:00:01.000000000 2026.01.01D00:00:02.000000000",
-    "s": "`SCAFFOLD_A`SCAFFOLD_B",
-    "f": "2.0 3.0",
-    "j": "5 7j",
-    "i": "5 7i",
-    "h": "5 7h",
-    "b": "01b",
-    "c": '"ab"',
-    "d": "2026.01.02 2026.01.03",
-    "t": "00:00:02.000 00:00:03.000",
-    "n": "0D00:00:02 0D00:00:03",
-    " ": "(2 3f;5 7f)",
-}
-
-
-def fixture_rows(cols: list[tuple[str, str]]) -> str:
-    """Two rows of `cols` whose every column differs, as a q table literal."""
-    if not cols:
-        raise UqsError("a transform's input needs at least one column besides time")
-    return "([] " + "; ".join(f"{c}:{_TWO_VALUES[type_char(lit)]}" for c, lit in cols) + ")"
 
 
 # ------------------------------------------------------------------ BACKFILL
@@ -160,64 +128,42 @@ derive:{{[batch]
 # ----------------------------------------------------------------- STREAMING
 
 
-def check_streaming(
-    name: str,
-    mode: str,
-    subscribe_to: list[str],
-    publishes: list[str],
-    *,
-    poll: bool,
-    period: str | None,
-) -> None:
-    """Refuse a streaming transform the scaffold cannot write honestly."""
-    check_mode(mode)
-    if poll:
-        raise UqsError(
-            f"--transform {mode} wires a subscribed table to a published one, and --poll scaffolds "
-            "a feed that fetches its own pages - drop one of them"
-        )
-    if not subscribe_to:
-        raise UqsError(
-            f"--transform {mode} needs --subscribe-to: a feed subscribes to nothing, so there is "
-            "no batch to transform"
-        )
-    if len(subscribe_to) != 1 or len(publishes) != 1:
-        raise UqsError(
-            f"--transform {mode} scaffolds one table in and one out, and {name} reads "
-            f"{len(subscribe_to)} and publishes {len(publishes)} - joining or splitting tables is "
-            "the job's own logic: drop --transform for the custom-handler scaffold"
-        )
-    if period is not None:
-        raise UqsError(
-            f"--transform {mode} publishes as each batch arrives; --period adds a timer whose "
-            "work the scaffold cannot know - drop --period, or drop --transform for the "
-            "custom-handler scaffold"
-        )
-
-
-def check_passthrough_shapes(
-    sub: str, pub: str, in_cols: list[tuple[str, str]], out_cols: list[tuple[str, str]]
-) -> None:
-    """Refuse a passthrough whose input and output differ, saying how."""
-    have = [(c, type_char(lit)) for c, lit in in_cols]
-    want = [(c, type_char(lit)) for c, lit in out_cols]
-    if have == want:
-        return
-    raise UqsError(
-        f"--transform passthrough publishes {sub}'s rows unchanged, but {pub} is not that shape: "
-        f"{sub} has {', '.join(f'{c}:{t}' for c, t in have)}; "
-        f"{pub} has {', '.join(f'{c}:{t}' for c, t in want)} (time aside). "
-        f"Use --transform derive to reshape them"
-        + (f", or --schema-from {sub} to define {pub} as a copy" if not want else "")
-    )
+def streaming_handler(name: str, mode: str, sub: str, pub: str) -> str:
+    """The `on_batch` a transform-mode streaming job is written with. Whole, so
+    `uqs job remove` can tell it is still the scaffold's: a job file carries no
+    other code to write (MODSCAF-3)."""
+    xf = f"{name}_{mode}"
+    ns = f".qpipe.transform.{name}"
+    return f"""/ Route one batch through {xf} ({ns}). Only {sub} is accepted -
+/ another table is refused rather than forwarded - and an empty batch
+/ publishes nothing. The plant's `time` is dropped on the way in; .u.upd
+/ stamps the published rows' own.
+/ @param t the table the batch arrived on
+/ @param x the rows, as a table
+/ @return nothing
+/ @throws error naming the table, when it is not {sub}
+on_batch:{{[t;x]
+    if[not t=`{sub};
+        '"{name}.on_batch: subscribes to `{sub}, not `",string t];
+    if[0=count x; :()];
+    rows:.qetl.transform.apply[`{xf};(enlist `batch)!enlist (cols {ns}.input)#x];
+    if[count rows; .qpipe.job.{name}.publish[`{pub};rows]];
+    }}"""
 
 
 def streaming_transform(
-    name: str, mode: str, sub: str, pub: str, in_cols: list[tuple[str, str]]
+    name: str,
+    mode: str,
+    sub: str,
+    pub: str,
+    in_cols: list[tuple[str, str]],
+    in_nested: Nested | None = None,
 ) -> tuple[str, str, str]:
     """A transform-mode streaming job's q: (its handler, inside the job's
     namespace; the transform's own file, src/etl/transforms/<name>.q;
-    transform name). `in_cols` is `sub`'s columns without `time`.
+    transform name). `in_cols` is `sub`'s columns without `time`, and
+    `in_nested` what its list columns hold, so the fixture samples them as
+    that type: `1 2 3f` in a string column was withheld at publish (MODSCAF-1).
 
     The transform has a file of its own because the tree loads transforms,
     then workers, then streaming jobs: defined in the job's file, it was not
@@ -245,27 +191,13 @@ derive:{{[batch]
 / with. Replace them with rows that exercise what derive does - the example
 / is the only check of its values.
 / @return a table of input's shape
-fixture:{{[] {fixture_rows(in_cols)}}}"""
+fixture:{{[] {sample_rows(in_cols, in_nested)}}}"""
     else:
         fixture = f"""/ One deterministic {sub} row: the transform's example input, and what the
 / generated tests drive the handler with.
 / @return a one-row table of input's shape
-fixture:{{[] {fixture_row(in_cols)}}}"""
-    handler = f"""/ Route one batch through {xf} ({ns}). Only {sub} is accepted -
-/ another table is refused rather than forwarded - and an empty batch
-/ publishes nothing. The plant's `time` is dropped on the way in; .u.upd
-/ stamps the published rows' own.
-/ @param t the table the batch arrived on
-/ @param x the rows, as a table
-/ @return nothing
-/ @throws error naming the table, when it is not {sub}
-on_batch:{{[t;x]
-    if[not t=`{sub};
-        '"{name}.on_batch: subscribes to `{sub}, not `",string t];
-    if[0=count x; :()];
-    rows:.qetl.transform.apply[`{xf};(enlist `batch)!enlist (cols {ns}.input)#x];
-    if[count rows; .qpipe.job.{name}.publish[`{pub};rows]];
-    }}"""
+fixture:{{[] {sample_row(in_cols, in_nested)}}}"""
+    handler = streaming_handler(name, mode, sub, pub)
     if mode == "passthrough":
         register = f"""
 / {sub}'s rows, published unchanged. The example is the fixture.

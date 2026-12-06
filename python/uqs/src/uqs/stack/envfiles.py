@@ -42,7 +42,7 @@ log = get_logger()
 _KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 #: A value in matching quotes, then nothing but whitespace or a `#` comment.
-_QUOTED = re.compile(r"""(?P<q>['"])(?P<body>.*?)(?P=q)(?:\s*|\s+#.*)""")
+_QUOTED = re.compile(r"""(?P<q>['"])(?P<body>.*?)(?P=q)(?P<tail>[^\s'"]*)(?:\s*|\s+#.*)""")
 
 #: direnv's own bookkeeping - which file is loaded, and the diff to undo it.
 #: Meaningful to a shell hook, noise to a child process.
@@ -68,8 +68,8 @@ def parse_dotenv(text: str) -> dict[str, str]:
 
     Blank lines and `#` comments are skipped, an `export` prefix (followed by
     any whitespace) is allowed, and a value in matching single or double
-    quotes is taken verbatim - what is between the quotes, with only
-    whitespace or a `#` comment allowed after the closing one (#2395). An
+    quotes is taken verbatim - what is between the quotes, then any text glued
+    to the closing one, then only whitespace or a `#` comment (#2395). An
     unquoted value ends at whitespace then `#` (a tab too), so a trailing
     comment is not part of it. A line that is not an assignment is skipped
     rather than refused: this file is read on every uqs command, and a stray
@@ -85,12 +85,14 @@ def parse_dotenv(text: str) -> dict[str, str]:
         name = name.strip()
         if not sep or not _KEY.fullmatch(name):
             continue
-        value = value.strip()
-        quoted = _QUOTED.fullmatch(value)
+        # Split before stripping, as a shell reads it (#3244): `A= # note` is
+        # empty, not "# note", and `C="x"#c` is x#c - text glued to the
+        # closing quote is part of the value.
+        quoted = _QUOTED.fullmatch(value.strip())
         if quoted:
-            value = quoted.group("body")
+            value = quoted.group("body") + quoted.group("tail")
         else:
-            value = re.split(r"\s#", value, maxsplit=1)[0].rstrip()
+            value = re.split(r"\s#", value, maxsplit=1)[0].strip()
         values[name] = value
     return values
 

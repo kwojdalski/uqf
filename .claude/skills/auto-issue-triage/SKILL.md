@@ -33,8 +33,9 @@ gh issue list --state open --limit 100
 (lowest). An issue with no `severity:*` label gets one before it is worked on,
 from its body's **Severity:** line or, failing that, from the triage verdict.
 
-**Tie-breaking:** - If multiple issues share same severity, pick newest issue
-(lowest issue number) - Ignore issues >30 days old unless they're critical
+**Tie-breaking:** - If multiple issues share same severity, pick the newest
+issue (highest issue number) - Ignore issues >30 days old unless they're
+critical
 
 ### 2. Issue Investigation
 
@@ -43,9 +44,9 @@ gh issue view <number> --json number,title,body,labels,comments,author,createdAt
 ```
 
 **Investigation Checklist:** - Read issue body and all comments carefully -
-Identify exact file paths, line numbers, or function names mentioned (`src/*.q`,
-snake_case function names) - Any reproduction steps provided - Any error output
-embedded
+Identify exact file paths, line numbers, or function names mentioned
+(`src/**/*.q`, snake_case function names) - Any reproduction steps provided -
+Any error output embedded
 
 ### 3. Codebase Verification
 

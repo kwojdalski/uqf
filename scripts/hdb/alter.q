@@ -467,6 +467,8 @@ if[op~`fill;
     if[count other:holding where not shapes~\:template_shape;
         refuse "partitions holding ",string[tbl]," differ from the template (",describe_shape[template_shape],"), which a fill never rewrites:\n","\n" sv shape_lines[]];
     note[`steps;{[d] `partition`actions!(partition_of d;enlist "write an empty ",string[tbl])} each lacking];
+    / the partitions a fill writes, as every other operation notes them (#3246)
+    note[`partitions_touched;partition_of each lacking];
     {[d] say "  ",partition_of[d],": write an empty ",string tbl} each lacking;
     if[0=count lacking; say "nothing to do: every partition holds ",string tbl];
     if[count lacking;

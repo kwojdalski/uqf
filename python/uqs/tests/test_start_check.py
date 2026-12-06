@@ -12,6 +12,7 @@ collides with xdist workers and with any stack already running on the machine.
 
 from __future__ import annotations
 
+import os
 import socket
 import subprocess
 import sys
@@ -134,20 +135,25 @@ def test_a_process_that_dies_at_startup_fails_the_start_by_name(stack, monkeypat
     assert "torq_stream.q: not in the load plan" in out  # the tail of its log
 
 
-def test_a_log_whose_mtime_reads_just_before_the_launch_is_still_its_own(tmp_path, monkeypatch):
-    """A filesystem's coarse mtime clock can stamp a log written just after the
-    launch began a few milliseconds before it: that log is this start's."""
-    import os
-
-    monkeypatch.setattr(UqsPaths, "log_dir", property(lambda _s: tmp_path))
-    paths = stack_paths.default_paths()
-    log = paths.torq_log("rdb1", "err")
-    log.write_text("the error that killed it\n")
+def test_a_log_stamped_a_tick_before_the_launch_is_still_this_start_s(stack):
+    """The kernel stamps a file from a coarser clock than time.time() (#3304):
+    a log written just after the launch began can read a few ms before it,
+    and its tail was dropped - the dies-at-startup test failed on Linux CI."""
     since = time.time()
-    os.utime(log, (since - 0.004, since - 0.004))
-    assert start_check.log_tail(paths, "rdb1", since) == (log, ("the error that killed it",))
-    os.utime(log, (since - 60, since - 60))
-    assert start_check.log_tail(paths, "rdb1", since) == (None, ())
+    log = stack.logs / "err_rdb1.log"
+    log.write_text("2026.11.06D10:00:00.000|host|rdb1|ERROR|fileload|boom\n")
+    os.utime(log, (since - 0.01, since - 0.01))  # what ext4's coarse clock writes
+    path, tail = start_check.log_tail(stack_paths.default_paths(), "rdb1", since)
+    assert path == log
+    assert tail == ("2026.11.06D10:00:00.000|host|rdb1|ERROR|fileload|boom",)
+
+
+def test_a_log_from_a_previous_run_is_not_shown_as_this_start_s(stack):
+    since = time.time()
+    log = stack.logs / "err_rdb1.log"
+    log.write_text("an error from yesterday\n")
+    os.utime(log, (since - 3600, since - 3600))
+    assert start_check.log_tail(stack_paths.default_paths(), "rdb1", since) == (None, ())
 
 
 def test_a_port_another_process_answers_fails_the_start_naming_its_pid(stack, monkeypatch):

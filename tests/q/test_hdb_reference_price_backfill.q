@@ -111,9 +111,28 @@
     inf:update mid:0w from ok where i=0;
     .qunit.assertEquals[first (.qpipe.job.hdb_reference_price_backfill.quality_check inf)`check;`infinite_price;"an infinite price"];
     dup:ok,select from ok where i=0;
-    .qunit.assertEquals[first (.qpipe.job.hdb_reference_price_backfill.quality_check dup)`check;`repeated_instant;"an instant twice"]};
+    .qunit.assertEquals[first (.qpipe.job.hdb_reference_price_backfill.quality_check dup)`check;`repeated_instant;"an instant twice"];
+    / more rows than the key has columns, every one its own instant: a window of four distinct prices passes (#3264 ETLSRC-1)
+    four:ok,update source_time:source_time+0D00:00:01, time:time+0D00:00:01 from select from ok where i=2;
+    .qunit.assertEquals[count .qpipe.job.hdb_reference_price_backfill.quality_check four;0;"four distinct instants are no repeat"];
+    .qunit.assertEquals[(.qpipe.job.hdb_reference_price_backfill.quality_check ok,ok)`detail;enlist "3 row(s) repeating an instant of a definition";"each repeated row counted once"]};
 
 .qt.qpipe.job.hdb_reference_price_backfill.test_the_facts_say_what_the_window_produced:{[t]
     f:.qpipe.job.hdb_reference_price_backfill.facts update mid:0n from .qpipe.source.hdb_reference_price.fixture[] where i=1;
     .qunit.assertEquals[f`rows`definitions`rules`null_prices;3 1 2 1;"rows, definitions, rules and prices that are null"];
     .qunit.assertEquals[.qpipe.job.hdb_reference_price_backfill.facts 0#.qetl.plant.shape `reference_price;(enlist `window)!enlist "empty window";"an empty window says so"]};
+
+/ The definitions are the process's: one that loaded none prices nothing, and must not replace the live job's prices of the window with
+/ nothing - a live window is not ready, so nothing is published or claimed; the fixture, which stands in for the query, is (#3264 ETLSRC-5).
+.qt.qpipe.job.hdb_reference_price_backfill.test_a_live_run_with_no_definition_is_not_ready:{[t]
+    w:0#.qpipe.source.hdb_reference_price.fixture[];
+    ready:{[w] .qpipe.source.hdb_reference_price.ready[w;2026.09.18D00:00;2026.09.20D00:00]};
+    .qpipe.job.hdb_reference_price_backfill.live:0b;
+    .qunit.assertEquals[ready w;();"a fixture run is never refused: its empty hours are an answer"];
+    .qpipe.job.hdb_reference_price_backfill.live:1b;
+    u:ready w;
+    .qunit.assertTrue[(first u) like "no reference price is defined in this process*";"a live run with nothing defined is not ready, and says why"];
+    .qunit.assertTrue[0<count ready .qpipe.source.hdb_reference_price.fixture[];"rows or not: with nothing defined they cannot be the definitions' prices"];
+    .qt.qpipe.job.hdb_reference_price_backfill.define[];
+    .qunit.assertEquals[ready w;();"with a definition, an empty window is a real answer"];
+    .qpipe.job.hdb_reference_price_backfill.live:0b};

@@ -130,7 +130,8 @@ CASES: dict[str, tuple[list[str], str]] = {
     "start": (["start", "-n"], "start_lines"),
     "restart": (["restart", "nosuchproc1", "-n"], "no process 'nosuchproc1'"),
     "job backfill": (
-        ["job", "backfill", "w", "--from", "2024-01-01", "--to", "2024-01-02"],
+        # a real worker that declares no default: an unknown one is named first (ERRMSG-2)
+        ["job", "backfill", "demo_deals_backfill", "--from", "2024-01-01", "--to", "2024-01-02"],
         "source_version",
     ),
     "job attachment add": (["job", "attachment", "add", "nosuch"], "needs --job"),
@@ -202,7 +203,7 @@ CASES: dict[str, tuple[list[str], str]] = {
         "cannot read",
     ),
     "deploy check": (["deploy", "check", "--profile", "nosuch"], "no profile 'nosuch'"),
-    "deploy history": (["deploy", "history", "nosuch-server-1731"], "deployments"),
+    "deploy history": (["deploy", "history", "nosuch-server-1731"], "is no target or server"),
     "target check": (["target", "check", "nosuch"], "no target or deployed server"),
     "target tunnel plan": (["target", "tunnel", "plan", "nosuch"], "no target or deployed server"),
     "target tunnel check": (

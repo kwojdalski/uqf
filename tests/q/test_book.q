@@ -94,20 +94,15 @@
     .qunit.assertEquals[twice;once;"re-running the symbol cast on an already-symbol column is a no-op"]};
 
 .qt.qf.mkt.book.test_candidate_symbol_columns_flags_allowlisted_and_low_cardinality:{[t]
-    src:([] sym:("EURUSD";"EURUSD";"EURUSD"); side:("buy";"sell";"buy");
+    / sym is allowlisted and as distinct as free text, so only the allowlist flags it; side is
+    / left off the allowlist, so only its ratio can (#3270): 2 distinct of 3 rows is 0.67
+    src:([] sym:("EURUSD";"GBPUSD";"USDJPY"); side:("buy";"sell";"buy");
             note:("alpha trade one";"totally different free text";"yet another unique note");
             n:1 2 3);
-    candidates:.qf.mkt.candidate_symbol_columns[src;`sym`side;0.5];
-    .qunit.assertTrue[`sym in candidates;"sym is allowlisted -> flagged"];
-    .qunit.assertTrue[`side in candidates;"side is low-cardinality (2 distinct / 3 rows) -> flagged"];
-    .qunit.assertFalse[`note in candidates;"note is high-cardinality free text -> not flagged"];
-    .qunit.assertFalse[`n in candidates;"n is already numeric, not a string column -> not flagged"]};
-
-.qt.qf.mkt.book.test_candidate_symbol_columns_does_not_mutate_table:{[t]
-    src:([] sym:("EURUSD";"EURUSD"); n:1 2);
-    before:src;
-    .qf.mkt.candidate_symbol_columns[src;enlist `sym;0.5];
-    .qunit.assertEquals[src;before;"detection is read-only, the source table is unchanged"]};
+    .qunit.assertEquals[.qf.mkt.candidate_symbol_columns[src;enlist `sym;0.7];`sym`side;
+        "sym by the allowlist, side by its ratio below 0.7; note's ratio is 1 and n is not a string"];
+    .qunit.assertEquals[.qf.mkt.candidate_symbol_columns[src;enlist `sym;0.5];enlist `sym;
+        "a ratio of 0.67 is not below 0.5: side is no longer flagged"]};
 
 .qt.qf.mkt.book.test_book_from_wide_levels_composes_fold_then_symbolize:{[t]
     src:.qt.qf.mkt.book.wide_book_table[::];

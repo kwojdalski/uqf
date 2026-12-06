@@ -136,8 +136,9 @@
 / @eg count (.qpipe.transform.exec_benchmark.fills_of[0#.qpipe.transform.exec_benchmark.fills_in;0#.qpipe.transform.exec_benchmark.fill_orders_in;0#.qpipe.transform.exec_benchmark.parent_orders_in])`t  ->  0
 .qpipe.transform.exec_benchmark.fills_of:{[exe;fill_orders;parent_orders]
     r:select from exe where not null source_time, side in 1 -1, clock=.qpipe.transform.exec_benchmark.clock;
-    fkey:`$fill_orders`fill_id;
-    key_:`$r`fill_id;
+    / matched as strings, never cast to symbols: a fill id is unique, and each one interned would grow the symbol pool for good (#3010, #3264)
+    fkey:fill_orders`fill_id;
+    key_:r`fill_id;
     placed:.qf.exec.bench_lookup[fkey;fill_orders`placed_time;key_];
     liquidity:.qf.exec.bench_lookup[fkey;fill_orders`liquidity;key_];
     pid:.qf.exec.bench_lookup[fkey;`$fill_orders`parent_id;key_];

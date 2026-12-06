@@ -29,7 +29,8 @@ from __future__ import annotations
 import json
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -41,7 +42,7 @@ from uqs.model.declarations import read_declarations
 from uqs.model.pipeline import PipelineKind
 from uqs.model.registry import PIPELINES
 from uqs.paths import UqsError, UqsPaths, no_such, repo_root
-from uqs.stack import alive, runs
+from uqs.stack import alive, generated, runs
 
 #: The outcomes, as q names them, and the code each exits with.
 OUTCOMES: tuple[str, ...] = q_facts.ONCE_OUTCOMES
@@ -174,6 +175,29 @@ def refuse_if_running(
         f"range at a time. Wait for it (`uqs job runs list --unfinished`), or stop it "
         f"(`uqs stop {procname}`), then run this again"
     )
+
+
+@contextmanager
+def starting(
+    paths: UqsPaths, procname: str, base_port: int | None, *, once: bool = True, lock: bool = True
+) -> Iterator[None]:
+    """refuse_if_running, held with the start the caller makes inside it as one step.
+
+    Checked, then started, two launches of one job both passed the check, the second
+    start was torq.sh's "already running" no-op exiting 0, and both reported the one
+    unit as theirs (RACES-12, #2862). Under the stack's lifecycle lock - the one every
+    start takes, re-entrant, so run_torq_sh inside takes it again freely - the second
+    launch checks only once the first's process is up, and is refused.
+
+    Not `lock` - a rehearsal (validate, plan, dry run), which must change no path, and the
+    lock would create its file - checks without it."""
+    if not lock:
+        refuse_if_running(paths, procname, base_port, once=once)
+        yield
+        return
+    with generated.lifecycle_lock(paths):
+        refuse_if_running(paths, procname, base_port, once=once)
+        yield
 
 
 def _stamp(value: str) -> datetime:

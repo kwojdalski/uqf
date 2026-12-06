@@ -218,8 +218,9 @@ component's, and every other component is a prefixed domain column
   | `kind` | `symbol` | the component: core `total` and `execution`; a domain adds more (FX `leg`, `residual`) |
   | `step` | `long`   | a leg's place in its route from 1; 0 for every other kind                              |
 
-They sit after `horizon`. `(venue; fill_id; horizon; kind; step)` is the long
-key with no nulls, and the `target_key` of `hdb_fx_markouts_backfill`.
+They sit after `horizon`. `(venue; sym; fill_id; horizon; kind; step)` is the
+long key with no nulls, and the `target_key` of `hdb_fx_markouts_backfill`: a
+venue may number its fills per symbol, so `sym` is part of the identity.
 
 ### Domain columns, for orientation
 

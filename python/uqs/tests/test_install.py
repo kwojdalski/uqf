@@ -378,3 +378,46 @@ def test_cli_refuses_a_source_the_tree_defines_under_another_filename(
         assert code == 1, out
         assert "source acme is defined by both" in log_text()
     assert not (cli_repo / SOURCE_DIR / "acme.q").exists()
+
+
+# --- #3248: a dry run refuses as the run does, and says why nothing is to do ---
+
+
+def test_cli_yes_needs_a_mode_on_a_dry_run_too(sidecar: Path, cli_repo: Path) -> None:
+    """CLIB-17: `--yes --dry-run` passed where the real run refuses."""
+    code, _out = _run(str(sidecar), "--yes", "--dry-run")
+    assert code == 2, "the real run's usage error"
+
+
+def test_cli_a_folder_with_no_job_file_says_so(tmp_path: Path, cli_repo: Path) -> None:
+    """ERRMSG-3: every file skipped read as "every job file is already in place"."""
+    side = tmp_path / "helpers"
+    side.mkdir()
+    (side / "util.q").write_text("/ helpers, no declaration\n")
+    code, out = _run(str(side), "--copy", "--yes")
+    assert code == 0, out
+    assert "already in place" not in out and "no job file in that folder" in out
+
+
+def test_cli_installs_under_the_tree_lock(
+    sidecar: Path, cli_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CLIB-6: install wrote the tree and regenerated with no lock, beside a `job new`."""
+    from contextlib import contextmanager
+
+    held: list[str] = []
+
+    @contextmanager
+    def lock(_root: Path):
+        held.append("taken")
+        yield
+        held.append("released")
+
+    real = install.install
+    monkeypatch.setattr(cli_install, "tree_lock", lock)
+    monkeypatch.setattr(
+        cli_install.stack_install, "install", lambda *a, **kw: held.append("copy") or real(*a, **kw)
+    )
+    code, out = _run(str(sidecar), "--copy", "--yes")
+    assert code == 0, out
+    assert held[0] == "taken" and held[-1] == "released" and "copy" in held[1:-1]

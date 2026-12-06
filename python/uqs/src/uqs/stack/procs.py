@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import csv
 from collections.abc import Iterable
+from contextlib import nullcontext
 
 from uqs.logger import get_logger
 from uqs.model.pipelines import _pipeline_rows
@@ -380,13 +381,13 @@ def set_process_config(
         raise unknown_processes(procname)
     refuse_unknown_field(field, "unknown process.csv field")
     refuse_unsafe_override(procname, field, value)
-    override_files.refuse_taken_name(names, procname, field, value)
-    override_files.refuse_taken_port(
-        effective_process_rows(paths), build_env(paths), procname, field, value
-    )
-    if dry_run:
-        return
-    with override_files.locked(paths.overrides_path.parent):
+    # Checked inside the lock (#3244): two `config set` of one port both
+    # passed a check made before either wrote.
+    with nullcontext() if dry_run else override_files.locked(paths.overrides_path.parent):
+        rows, env = effective_process_rows(paths), build_env(paths)
+        override_files.refuse_clash(rows, env, procname, field, value)
+        if dry_run:
+            return
         overrides = override_files.read_file(paths.overrides_path)
         key = override_files.row_key(_read_overrides(paths), procname)
         overrides.setdefault(key, {})[field] = value

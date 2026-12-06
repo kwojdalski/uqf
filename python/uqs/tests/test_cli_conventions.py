@@ -228,6 +228,13 @@ def test_rule4_every_leaf_is_named_by_a_vocabulary_verb():
     _hold("rule 4", found, RULE4_ALLOWLIST)
 
 
+def test_rule4_every_vocabulary_verb_names_a_leaf():
+    """A verb no command is named by is vocabulary for nothing: the guide
+    advertised `receive` long after no command used it (#3271)."""
+    unused = set(vocabulary.VERBS) - {path.split()[-1] for path in LEAVES}
+    assert not unused, f"vocabulary verbs no command is named by - drop them: {sorted(unused)}"
+
+
 def test_rule4_a_misused_verb_is_listed_until_its_path_goes():
     _hold("rule 4 (misused verbs)", set(RULE4_MISUSED) & set(LEAVES), RULE4_MISUSED)
 
@@ -1662,6 +1669,27 @@ def test_job_new_refuses_a_misplaced_option_as_a_usage_error_whatever_the_kind(e
 
     result = CliRunner().invoke(app, ["job", "new", "x", *extra, "--dry-run"])
     assert result.exit_code == 2, result.output
+
+
+def test_start_with_all_is_claimed_only_for_kinds_that_take_it():
+    """MODSCAF-6: the help claimed --start-with-all for every kind, and a
+    backfill given it was refused with exit 1 after planning; it is a usage
+    error now, and the help names only the standing kinds."""
+    from typer.testing import CliRunner
+
+    help_ = LEAVES["job new"].option("--start-with-all").help
+    assert "backfill" not in help_ and "(streaming, normalizer, connector, horizon)" in help_
+    argv = ["job", "new", "x", "--kind", "backfill", "--outputs", "t", "--start-with-all"]
+    result = CliRunner().invoke(app, [*argv, "--dry-run"])
+    assert result.exit_code == 2, result.output
+
+
+def test_subscribe_to_help_says_omit_only_for_a_streaming_feed():
+    """MODSCAF-7: "Omit for a feed (streaming, normalizer, horizon)" - a
+    normalizer and a horizon job both refuse to be scaffolded without it."""
+    help_ = LEAVES["job new"].option("--subscribe-to").help
+    assert "Omit for a feed (" not in help_
+    assert "streaming job's (omit for a feed)" in help_ and "EVENTS,REFERENCE" in help_
 
 
 def test_status_presets_are_one_table():

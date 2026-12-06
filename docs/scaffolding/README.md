@@ -139,10 +139,13 @@ pipeline](../guides/new-pipeline.md) walks one through end to end.
 To take a scaffold back out - a typo in the name, a wrong shape - run
 `uqs job remove <name>`. It works out every file and line the scaffold wrote
 from the tree, deletes only files the scaffold wrote, keeps any table or source
-another job still uses, and refuses a job or file that has been written (its
-SCAFFOLDED markers are gone) unless `--override even-if-edited --reason TEXT`.
-It also lists, with line numbers, every other line that still names the job - an
-example script, a docs page, another suite's test - and leaves those alone;
+another job still uses, and refuses a job or file that has been written unless
+`--override even-if-edited --reason TEXT`. Written means a stub no longer
+throws, or no SCAFFOLDED marker is left but the one-line description and the
+note - those two stay until you describe the job, so they do not keep it a
+scaffold. It also lists, with line numbers, every other line that still names
+the job - an example script, another suite's test, a docs page that names it as
+code (a `code span`, a file, `.qpipe.job.<name>`) - and leaves those alone;
 `--strict` refuses to remove anything while any remain.
 
 ## After you run it

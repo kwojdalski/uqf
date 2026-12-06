@@ -15,17 +15,17 @@ is the red this scaffold is meant to leave, without the tree failing to load.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 
 from uqs.paths import STREAM_DIR, TABLES_FILE, TEST_DIR, UqsError
 from uqs.scaffold.catalog import catalog_actions
 from uqs.scaffold.columns import (
     TIME_COLUMN,
     Columns,
+    Shape,
     as_columns,
     is_known,
     plant_declarations,
-    sample_value,
 )
 from uqs.scaffold.docs import NORMALISERS, doc_stub_actions
 from uqs.scaffold.jobs import (
@@ -36,16 +36,13 @@ from uqs.scaffold.jobs import (
     test_namespace,
 )
 from uqs.scaffold.plan import FileAction, ScaffoldPlan, WriteMode
-from uqs.scaffold.profile import membership, profile_names
+from uqs.scaffold.profile import membership, producers_note, profile_names
+from uqs.scaffold.samples import Nested, sample_row
 from uqs.scaffold.templates import test_stub
 
 
 def _empty(cols: list[tuple[str, str]]) -> str:
     return "([] " + "; ".join(f"{c}:{lit}" for c, lit in cols) + ")"
-
-
-def _row(cols: list[tuple[str, str]]) -> str:
-    return "([] " + "; ".join(f"{c}:enlist {sample_value(lit)}" for c, lit in cols) + ")"
 
 
 def normalizer(
@@ -55,6 +52,7 @@ def normalizer(
     source_columns: dict[str, list[tuple[str, str]]],
     *,
     known_tables: set[str],
+    source_nested: Mapping[str, Nested] | None = None,
     procname: str | None = None,
     start_with_all: bool = False,
     profile: str | None = None,
@@ -68,7 +66,9 @@ def normalizer(
     keeps it, the normalizer's own output drops it, since
     `.qetl.job.stream.normalize` refuses an output carrying `time`.
     `source_columns` is each source's plant schema, the facts the caller reads
-    from the tree - a mapping's input starts as its source's whole table.
+    from the tree - a mapping's input starts as its source's whole table -
+    and `source_nested` what each source's list columns hold, so an example
+    row samples them as their own type (MODSCAF-1).
     """
     _check_name(name, "normalizer name")
     columns = as_columns(shape)
@@ -117,6 +117,8 @@ def normalizer(
             "time itself, so a normalizer publishing time alone has no payload"
         )
 
+    given = source_nested or {}
+    made = dict(shape.nested) if isinstance(shape, Shape) else {}
     sections = []
     transforms = []
     for src in sources:
@@ -144,8 +146,8 @@ from_{src}:{{[batch]
     .qpipe.job.{name}.{name};
     .qpipe.job.{name}.from_{src};
     enlist `inputs`expected!(
-        (enlist `{src})!enlist {_row(source_columns[src])};
-        {_row(output)}))];
+        (enlist `{src})!enlist {sample_row(source_columns[src], given.get(src))};
+        {sample_row(output, made)}))];
 """
         for src, xf in zip(sources, transforms, strict=True)
     )
@@ -211,5 +213,5 @@ publish:.qetl.job.stream.unwired `{name};
     )
     actions += member_actions
     notes += member_notes
-    notes.append("start it with its producers: " + " ".join(sorted(set(sources))))
+    notes.append(producers_note(sources))
     return ScaffoldPlan(name=name, actions=actions, notes=notes)

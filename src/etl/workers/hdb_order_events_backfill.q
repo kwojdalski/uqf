@@ -32,9 +32,11 @@
     out:(r[`out]`order_events) lj stamp;
     `time xasc (cols shape) xcols out}
 
-/ What this run SAW, beyond its row count: how many records were read and how many rows they became.
+/ What a window wrote: how many rows its records became. The hook is handed the transformed rows only, so the records read are not
+/ counted here - the run's rows_fetched says how many there were (#3264).
 / @param batch the transformed rows
-/ @return a dict of facts
+/ @return a dict of facts: rows, or the empty window
+/ @eg .qpipe.job.hdb_order_events_backfill.facts .qpipe.job.hdb_order_events_backfill.rebuild .qpipe.source.hdb_dropcopy_message.fixture[]  ->  (enlist `rows)!enlist 3
 .qpipe.job.hdb_order_events_backfill.facts:{[batch]
     if[0=count batch; :(enlist `window)!enlist "empty window"];
     (enlist `rows)!enlist count batch}

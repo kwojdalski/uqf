@@ -38,10 +38,11 @@ DEFAULT_GRACE = 3.0
 POLL_S = 0.5
 #: How much of a failed process's log the refusal shows.
 TAIL_LINES = 10
-#: Seconds a log's mtime may read earlier than the launch that wrote it. A
-#: filesystem stamps mtime from a coarse clock - Linux's lags time.time() by
-#: up to a tick, and some filesystems keep whole seconds - so a log written
-#: just after the launch began could look older than it and go unshown.
+#: How far a log's mtime may read before `since` and still be this start's.
+#: A file's timestamp comes from the kernel's coarse clock (a jiffy behind
+#: `time.time()` on Linux ext4, a whole second on a 1s-granular filesystem),
+#: so a log written just after the launch began can stamp earlier than it
+#: (#3304). A stale log from a previous run is older than this by far.
 MTIME_SLACK_S = 1.0
 
 
@@ -153,7 +154,8 @@ def log_tail(
     """A process's log written since `since` (wall clock) and its last lines:
     TorQ's err_ log first - where `.lg.e` writes the error that killed it -
     then its out_ log, then torq.sh's nohup file, where a process that dies
-    before TorQ redirects its output leaves its last words."""
+    before TorQ redirects its output leaves its last words. A log stamped up
+    to MTIME_SLACK_S before `since` counts: its clock is coarser than ours."""
     for path in (
         paths.torq_log(procname, "err"),
         paths.torq_log(procname, "out"),
