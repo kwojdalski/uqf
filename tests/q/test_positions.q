@@ -386,3 +386,23 @@
         size:100000000.1 200000000.2 300000000.3; trade_price:1.1 1.2 1.15);
     pos:.qf.port.apply_fills[.qf.port.empty_book[];f];
     .qunit.assertEquals[pos[`EURUSD;`qty];0f;"closed is flat, not -6e-8"]};
+
+/ A fill's identity is (venue; sym; fill_id): a venue numbers its fills per
+/ symbol, so another symbol's fill with the same id is not a redelivery (#3312).
+.qt.qf.port.positions.same_id_fills:{[]
+    ([] time:2026.09.17D10:00:00 2026.09.17D10:00:01 2026.09.17D10:00:02; venue:3#`fx; sym:`EURUSD`GBPUSD`EURUSD;
+        fill_id:("123";"123";"123"))}
+
+.qt.qf.port.positions.test_redelivered_keys_on_sym_too:{[t]
+    f:.qt.qf.port.positions.same_id_fills[];
+    .qunit.assertEquals[.qf.port.redelivered[f;.qf.port.fill_identity];001b;"only the EURUSD fill's second delivery repeats"];
+    .qunit.assertEquals[.qf.port.redelivered[update fill_id:3#enlist "" from f;.qf.port.fill_identity];000b;"an empty id is never a repeat"];
+    .qunit.assertEquals[.qf.port.redelivered[0#f;.qf.port.fill_identity];`boolean$();"nothing in, nothing out"]};
+
+.qt.qf.port.positions.test_first_deliveries_keeps_a_same_id_fill_of_another_sym:{[t]
+    f:.qt.qf.port.positions.same_id_fills[];
+    r:.qf.port.first_deliveries[.qf.port.no_fills_applied[];f;1D];
+    .qunit.assertEquals[r`repeat;001b;"one batch: the GBPUSD fill is a first delivery"];
+    a:.qf.port.first_deliveries[.qf.port.no_fills_applied[];1#f;1D];
+    b:.qf.port.first_deliveries[a`seen;1_f;1D];
+    .qunit.assertEquals[b`repeat;01b;"across batches too: the GBPUSD fill is new, the EURUSD redelivery is not"]};

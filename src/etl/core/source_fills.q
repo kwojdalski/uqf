@@ -45,8 +45,8 @@
 / .
 / WHAT A WINDOW RETURNS. source_time, venue, fill_id, sym, side, size, price, fee,
 / fee_ccy and clock, typed as `columns` and `types` below, sorted by source_time,
-/ venue and fill_id so a window is the same table on every fetch. (venue; fill_id)
-/ is the row key: a venue's fill id is unique within the venue.
+/ venue and fill_id so a window is the same table on every fetch. (venue; sym;
+/ fill_id) is the row key: a venue may number its fills per symbol (#3312).
 / .
 / A ROW THAT CANNOT BE READ REFUSES THE WINDOW. An empty or date-only time, a
 / size or price that is not a number, a side the encoding does not name, an empty

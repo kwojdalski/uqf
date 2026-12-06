@@ -24,7 +24,7 @@
 /              which says the reference is missing, not just the sign (#3147). The references stay: the mid at
 /              the trade and at each horizon is true whatever the aggressor was
 /   redelivery a trade delivered more than once - with and without an aggressor among them - is scored as its LAST
-/              delivery, as the core scores a redelivered fill: one identity (venue; trade_id) is one set of rows,
+/              delivery, as the core scores a redelivered fill: one identity (venue; sym; trade_id) is one set of rows,
 /              never a signed and an unsigned set that contradict each other under one key (#3147)
 / .
 / THE ID. A public trade's id is a string (#3010) and so is the output's fill_id: the core takes the

@@ -29,8 +29,8 @@
 
 .qpipe.source.hdb_exec_benchmark_fills.time_column:`source_time
 
-/ A fill is (venue; fill_id); the worker writes by its own target_key.
-.qpipe.source.hdb_exec_benchmark_fills.row_key:`venue`fill_id
+/ A fill is (venue; sym; fill_id): a venue numbers its fills per symbol (#3312); the worker writes by its own target_key.
+.qpipe.source.hdb_exec_benchmark_fills.row_key:`venue`sym`fill_id
 
 / The shapes of the optional tables, and the supporting inputs: the books, and the two optional tables, read by the transform under these names.
 .qpipe.source.hdb_exec_benchmark_fills.no_fill_orders:([] fill_id:(); parent_id:(); placed_time:`timestamp$(); liquidity:`symbol$())
