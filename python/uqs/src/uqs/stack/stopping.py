@@ -124,13 +124,16 @@ def would_stop(
     procs: str = "all",
     base_port: int | None = None,
     timeout: float | None = None,
+    running: bool = True,
 ) -> list[str]:
-    """The names stop_stack would act on, signalling nothing: `uqs stop
-    --dry-run`'s list. It reads the process table, so a process started by
-    name since the stack is in it, as the stop itself will find it."""
+    """The names stop_stack would signal, signalling nothing: `uqs stop
+    --dry-run`'s list, and `restart --dry-run`'s with `running` False. It reads
+    the process table, so a process started by name since the stack is in it,
+    as the stop itself will find it - and one that is not running is not in it:
+    the stop would only say it was not running."""
     stack_procs.assert_known_procnames(paths, procs)
     found, _ = alive.stoppable(paths, base_port, timeout)
-    return _wanted(paths, procs, found)
+    return [name for name in _wanted(paths, procs, found, running) if found[name]]
 
 
 def stop(

@@ -126,6 +126,8 @@ def _labels(label: list[str] | None) -> dict[str, str]:
         m = _LABEL.fullmatch(pair)
         if m is None:
             _die(UqsError(f"--label {pair!r}: give key=value"))
+        elif "." in m.group(1):  # `target set labels.a.b` would read a table `a` in labels
+            _die(UqsUsageError(f"--label {pair!r}: a key holds no '.' - set and unset split on it"))
         elif m.group(1) in labels:
             _die(UqsError(f"--label {m.group(1)} is given twice: give each key once"))
         else:

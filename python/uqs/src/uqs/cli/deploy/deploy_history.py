@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import Annotated
 
 import typer
+from rich.markup import escape
 from rich.table import Table
 
 from uqs.cli.common import completion
@@ -16,9 +17,9 @@ from uqs.cli.common.safety import ReadOnly
 from uqs.cli.common.shared import ExportOpt, InteractiveOpt, _die, _export, _show, console
 from uqs.cli.common.sorting import ReverseOpt, SortOpt, _sorted_items
 from uqs.cli.deploy.deploy import deploy_app
-from uqs.deploy import history
+from uqs.deploy import history, targets
 from uqs.deploy.config import DeployError
-from uqs.paths import UqsError, repo_root
+from uqs.paths import UqsError, UqsUsageError, repo_root
 from uqs.timefmt import timestamp
 
 HistoryJson = json_opt(
@@ -26,6 +27,8 @@ HistoryJson = json_opt(
     "stage}]}, newest first"
 )
 _KEYS = ("at", "target", "ssh", "dest", "release", "profile", "status", "stage")
+#: The table's titles that are not the row's keys: `--sort when` sorts by `at`.
+_TITLES = {"when": "at", "server": "ssh"}
 
 
 _HistoryLimitOpt = limit_opt("Most recent N")
@@ -72,9 +75,11 @@ def deploy_history(
         for i, e in reversed(found[len(found) - limit :])
     ]
     try:
-        rows = _sorted_items(rows, sort, reverse)
+        rows = _sorted_items(rows, sort, reverse, (*_KEYS, "default"), _TITLES)
     except UqsError as exc:
         _die(exc)
+    if target is not None and not found:
+        _unmatched(root, target, entries)
     _export(rows, export)
     if as_json:
         # the time ISO-8601 with its offset, as every document's (#1882)
@@ -85,17 +90,31 @@ def deploy_history(
         return
     table = Table("", "when", "target", "server", "dest", "release", "profile", "status")
     for r in rows:
-        status = str(r.get("status"))
+        # what the history holds is printed literally: a `[core]` profile is no markup
+        status = escape(str(r.get("status")))
         if status == "failed":
-            status = f"[red]failed[/] at {r.get('stage')}"
-        table.add_row(
-            "*" if r["default"] else "",
-            str(r.get("at") or ""),
-            str(r.get("target") or ""),
-            str(r.get("ssh") or ""),
-            str(r.get("dest") or ""),
-            str(r.get("release") or ""),
-            str(r.get("profile") or ""),
-            status,
-        )
+            status = f"[red]failed[/] at {escape(str(r.get('stage')))}"
+        cells = (str(r.get(k) or "") for k in ("at", "target", "ssh", "dest", "release", "profile"))
+        table.add_row("*" if r["default"] else "", *(escape(c) for c in cells), status)
     _show(table, interactive)
+
+
+def _unmatched(root, target: str, entries: list[dict]) -> None:
+    """A TARGET that matched nothing: a declared target or a recorded server with no
+    deployment yet is said so; any other word is refused, naming what there is, rather
+    than read as an empty history."""
+    try:
+        declared = set(targets.read(root))
+    except UqsError, DeployError:  # an unreadable declaration declares nothing here
+        declared = set()
+    if target in declared:
+        return
+    servers = {str(e.get("target")) for e in entries if e.get("target")}
+    servers |= {history.server_of(str(e.get("ssh"))) for e in entries if e.get("ssh")}
+    known = ", ".join(sorted(declared | servers)) or "none"
+    _die(
+        UqsUsageError(
+            f"{target!r} is no target or server any recorded deployment went to - "
+            f"the known ones: {known}"
+        )
+    )
