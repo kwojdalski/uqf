@@ -203,7 +203,11 @@
         'who,"'s shared_reference must be a boolean: 1b to keep one reference buffer with the other jobs of the process that read the same table"];
     if[`expire_after in key d;
         if[not $[-16h=type d`expire_after; d[`expire_after]>d`horizon; 0b];
-            'who,"'s expire_after must be a timespan longer than the horizon - an event cannot be late before it is due"]];
+            'who,"'s expire_after must be a timespan longer than the horizon - an event cannot be late before it is due"];
+        / a reference-ready event waits for books in flight until event_time + horizon + lateness (see the header):
+        / giving up on it sooner expires events whose books can still arrive (#3261)
+        if[.qetl.job.stream.horizons.reads_reference[d`ready_on] and d[`expire_after]<=d[`horizon]+d`lateness;
+            'who,"'s expire_after must be longer than horizon + lateness (",string[d[`horizon]+d`lateness],") - its books may still be in flight until then"]];
     d}
 
 / Private: `ids` with the unique attribute, or as they are where the interpreter refuses
@@ -237,7 +241,8 @@
 /   identity (event columns naming one event: a redelivery replaces the
 /   pending one, and one already scored is dropped), remember (how long a
 /   scored identity is remembered, default 0D01) and expire_after (how long
-/   after its event_time an event that is still not ready is given up on)
+/   after its event_time an event that is still not ready is given up on: longer than the horizon, and under
+/   ready_on `reference or `both longer than horizon + lateness)
 / @return the name
 / @throws error naming every problem it finds first
 .qetl.job.stream.horizons.define:{[name;decl]
@@ -510,6 +515,19 @@
     {[name;r] .qetl.log.ch.warn[`transform;"event expired unresolved";(enlist[`transform]!enlist name),enlist[`reason]!enlist r]}[name] each distinct reasons;
     }
 
+/ Private: score the ready events (`mask` over `pending`), publish the rows and evict them; one the transform throws on
+/ while others score, or whose rows the plant contract refuses, is expired at once, and a held one stays queued. A
+/ transform that throws on every one raises, leaving them all queued.
+/ @private
+.qetl.job.stream.horizons.score_due:{[name;d;ns;pq;pending;mask;now]
+    ready:pending where mask;
+    st:.qetl.job.stream.horizons.publish_scored[name;d;ns;ready;now;1b];
+    bad:st in `failed`refused;
+    if[any bad; .qetl.job.stream.horizons.expire[name;ns;ready where bad;now;.qetl.job.stream.horizons.outcome st where bad]];
+    / a held event stays queued: the check may pass on a later tick
+    .qetl.job.stream.evict[pq;@[mask;where mask;:;not st=`held]];
+    }
+
 / Private: score every event that is ready by `now`, publish the rows, then
 / evict them; give up on events past expire_after, with the reason; and,
 / every tick, drop the reference rows and remembered identities nothing
@@ -528,13 +546,9 @@
     why:.qetl.job.stream.horizons.why_not_ready[d;get hq;pending;now];
     / an event past expire_after is left to the expiry below, which scores it once and gives up on it whatever happens
     mask:(0=count each why) & not .qetl.job.stream.horizons.lapsed[d;pending;now];
-    if[any mask;
-        ready:pending where mask;
-        st:.qetl.job.stream.horizons.publish_scored[name;d;ns;ready;now;1b];
-        bad:st in `failed`refused;
-        if[any bad; .qetl.job.stream.horizons.expire[name;ns;ready where bad;now;.qetl.job.stream.horizons.outcome st where bad]];
-        / a held event stays queued: the check may pass on a later tick
-        .qetl.job.stream.evict[pq;@[mask;where mask;:;not st=`held]]];
+    / a transform that is down raises here, but only after the expiry and the trims below have run: a down transform
+    / under continuous inflow must still give up on events past expire_after and bound the history (#3261)
+    raised:$[any mask; .[.qetl.job.stream.horizons.score_due;(name;d;ns;pq;pending;mask;now);{[e] e}]; ::];
     if[`expire_after in key d;
         pending:get pq;
         lapsed:.qetl.job.stream.horizons.lapsed[d;pending;now];
@@ -561,6 +575,7 @@
         hq set .qetl.job.stream.horizons.retain[d;get hq;earliest-d`lookback]];
     / the ledger is rebuilt only when something has aged out of it
     if[(`identity in key d) and any (get cq)[`at]<now-d`remember; cq set update id:.qetl.job.stream.horizons.unique id from ((get cq) where (get cq)[`at]>=now-d`remember)];
+    if[10h=type raised; 'raised];
     }
 
 \d .

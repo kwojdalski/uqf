@@ -67,29 +67,45 @@ def test_rendered_script_is_one_eval_line() -> None:
     assert "#compdef uqs" in rendered
 
 
-def test_patch_is_idempotent_and_takes_effect() -> None:
+def _restored(monkeypatch) -> None:
+    """Put Typer's own installer back after the test patches it."""
+    monkeypatch.setattr(_completion_shared, "install_zsh", _completion_shared.install_zsh)
+
+
+def test_patch_is_idempotent_and_leaves_typer_s_template(monkeypatch) -> None:
+    _restored(monkeypatch)
     original = _completion_shared._completion_scripts["zsh"]
-    try:
-        patch_zsh_completion_script()
-        patch_zsh_completion_script()
-        assert _completion_shared._completion_scripts["zsh"] == COMPLETION_SCRIPT_ZSH
-    finally:
-        _completion_shared._completion_scripts["zsh"] = original
+    patch_zsh_completion_script()
+    once = _completion_shared.install_zsh
+    patch_zsh_completion_script()
+    assert _completion_shared.install_zsh is once, "a second patch wraps nothing again"
+    assert _completion_shared._completion_scripts["zsh"] == original
 
 
-def test_generated_script_goes_through_the_patch() -> None:
-    """What Typer would WRITE, not just what we stored - the end of the path.
+def test_installed_script_goes_through_the_patch(monkeypatch, tmp_path) -> None:
+    """What Typer WRITES to ~/.zfunc, not just what we stored - the end of the path.
 
-    Guards the actual defect: patching the wrong name left
-    `get_completion_script` returning Typer's two-step script unchanged.
-    """
-    original = _completion_shared._completion_scripts["zsh"]
-    try:
-        patch_zsh_completion_script()
-        rendered = _completion_shared.get_completion_script(
-            prog_name="uqs", complete_var="_UQS_COMPLETE", shell="zsh"
-        )
-        assert "compdef _uqs_completion uqs" not in rendered
-        assert rendered.splitlines()[0] == "#compdef uqs"
-    finally:
-        _completion_shared._completion_scripts["zsh"] = original
+    Guards the original defect: patching the wrong name left the installed
+    file Typer's two-step script."""
+    _restored(monkeypatch)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    patch_zsh_completion_script()
+    written = _completion_shared.install_zsh(
+        prog_name="uqs", complete_var="_UQS_COMPLETE", shell="zsh"
+    )
+    rendered = written.read_text()
+    assert written == tmp_path / ".zfunc" / "_uqs"
+    assert "compdef _uqs_completion uqs" not in rendered
+    assert rendered.splitlines()[0] == "#compdef uqs"
+    assert rendered.count("eval $(env _TYPER_COMPLETE_ARGS=") == 1
+
+
+def test_shown_script_stays_sourceable(monkeypatch) -> None:
+    """#3247: `--show-completion` output is sourced, so it keeps Typer's
+    define-and-register body; only the installed file is the first-TAB one."""
+    _restored(monkeypatch)
+    patch_zsh_completion_script()
+    shown = _completion_shared.get_completion_script(
+        prog_name="uqs", complete_var="_UQS_COMPLETE", shell="zsh"
+    )
+    assert "compdef _uqs_completion uqs" in shown

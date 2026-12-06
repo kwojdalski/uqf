@@ -15,8 +15,9 @@ uqs that was killed is a dead holder's, and is broken like any other.
 from __future__ import annotations
 
 import contextlib
+import subprocess
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from uqs.interpreter import q_interpreter
@@ -50,6 +51,37 @@ def held(paths: UqsPaths, hdb_dir: Path) -> Iterator[None]:
         hdb_migrate._write_lock(paths, q, env, "release", hdb_dir)
 
 
+def run(
+    paths: UqsPaths,
+    hdb_dir: Path,
+    procname: str,
+    base_port: int,
+    launch: Callable[[], subprocess.CompletedProcess[str]],
+) -> subprocess.CompletedProcess[str]:
+    """Launch `procname` under the hold on `hdb_dir`, and keep it until it has gone.
+
+    A `procname` already up is refused (STACKB-15): torq.sh's `start` of a running
+    process only echoes "already running" and exits 0, so the replay asked for was
+    reported done and never ran (#2862's class). A Ctrl-C while torq.sh is launching
+    does not release the hold either (STACKB-4): the process may be up by then, so it
+    is waited for like any other, and the interrupt is raised once it has gone."""
+    with held(paths, hdb_dir):
+        if procname in alive.running(paths, base_port):
+            raise UqsError(
+                f"{procname} is already running under base port {base_port}, so this replay "
+                f"would not start: an earlier replay is still writing. Wait for it to exit, or "
+                f"stop it (`uqs stop {procname}`), then run this again"
+            )
+        try:
+            done = launch()
+        except KeyboardInterrupt:
+            wait_until_gone(paths, procname, base_port)
+            raise
+        if done.returncode == 0:
+            wait_until_gone(paths, procname, base_port)
+    return done
+
+
 def wait_until_gone(paths: UqsPaths, procname: str, base_port: int) -> None:
     """Return once no `procname` runs under `base_port`.
 
@@ -57,10 +89,14 @@ def wait_until_gone(paths: UqsPaths, procname: str, base_port: int) -> None:
     hold would be released under a replay still writing the HDB, and the next
     writer would take the root beside it. It is reported - with how to end
     the replay itself - and the wait goes on; once the process has gone, the
-    interrupt is raised so the command still ends as interrupted."""
+    interrupt is raised so the command still ends as interrupted. One that
+    lands while the processes are being listed counts the same as one in the
+    sleep (STACKB-4)."""
     interrupted = False
-    while alive.instances(paths, base_port).get(procname):
+    while True:
         try:
+            if not alive.instances(paths, base_port).get(procname):
+                break
             time.sleep(POLL_S)
         except KeyboardInterrupt:
             interrupted = True

@@ -79,6 +79,14 @@
     .qunit.assertEquals[.qetl.twin.unresolved[];`symbol$();"the live job resolves it"];
     .qunit.assertEquals[first (.qt.qetl.twin.mine[])`calculation;`shared;"and the pair is shared"]};
 
+/ #3261: a live declaration that does not put procname first (it is optional) and declares no transform: indexing the
+/ missing key gave the null of subscribe_to's type, a symbol list, and the twin check threw a bare 'type.
+.qt.qetl.twin.test_a_live_job_without_procname_first_is_judged_not_refused_with_type:{[t]
+    .qt.qetl.twin.worker[`twin_marks;`twin_pass;.qt.qetl.twin.twin_of[]];
+    r:@[.qetl.job.stream.define[`twin_live;];`subscribe_to`outputs`period`on_timer!(`symbol$();enlist `twin_marks;0D00:00:01;{[] ::});{[e] e}];
+    .qunit.assertEquals[r;`twin_live;"the live job is declared"];
+    .qunit.assertEquals[first (.qt.qetl.twin.mine[])`calculation;`not_established;"and the pair is judged: it declares no transform"]};
+
 / --- drift: the live destination moves ---------------------------------------
 
 .qt.qetl.twin.test_a_live_destination_change_is_refused_when_the_live_job_loads:{[t]

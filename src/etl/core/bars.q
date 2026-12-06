@@ -72,8 +72,9 @@
 / What define installs in .qpipe.job.<name>: pending (rows of windows still
 / open), closed (windows published, until their lateness has passed on the log clock),
 / dropped (late rows, with the reason), publish (the seam), now (the clock),
-/ on_batch, close_ready[now], on_timer and on_endofday[date].
-.qetl.job.stream.bars.installed:`pending`closed`dropped`publish`now`on_batch`close_ready`on_timer`on_endofday
+/ on_batch, close_ready[now], on_timer, on_endofday[date] and open_roll (the plant's roll of a day end of day left
+/ windows of open, null when none).
+.qetl.job.stream.bars.installed:`pending`closed`dropped`publish`now`on_batch`close_ready`on_timer`on_endofday`open_roll
 
 / The window start of each row: its event time floored to a multiple of width.
 / The twin's transform calls this too, so a window is cut one way.
@@ -148,6 +149,7 @@
     (` sv ns,`closed) set (d[`by],`bar_start)#ev0;
     (` sv ns,`dropped) set update reason:`symbol$() from ev0;
     (` sv ns,`publish) set .qetl.job.stream.unwired name;
+    (` sv ns,`open_roll) set 0Np;
     / .z.p, as horizon.q: .u.upd stamps rows in UTC. A function, so a test can stand a time in.
     (` sv ns,`now) set {[] .z.p};
     (` sv ns,`on_batch) set .qetl.job.stream.bars.on_batch[name;;];
@@ -155,7 +157,7 @@
     (` sv ns,`on_endofday) set .qetl.job.stream.bars.end_of_day[name;];
     (` sv ns,`on_timer) set {[ns;tick] (get ` sv ns,`close_ready) (get ` sv ns,`now)[]}[ns]; / noqa: QF016 on_timer callback signature
     / the buffers and ledgers, so `reset` empties exactly what define made (#967)
-    extra:(.qetl.job.stream.passthrough decl),enlist[`state]!enlist `pending`closed`dropped;
+    extra:(.qetl.job.stream.passthrough decl),enlist[`state]!enlist `pending`closed`dropped`open_roll;
     .qetl.job.stream.define[name;(`procname`subscribe_to`outputs`on_batch`period`on_timer`transform`on_endofday`replay`restore_from!(
         .qetl.job.procname_of[name;decl];
         enlist decl`events;
@@ -266,10 +268,38 @@
     if[not any mask; :0];
     ready:(get pq) where mask;
     out:.qetl.transform.apply[d`transform;enlist[d`input]!enlist ready];
+    w0:.qetl.job.stream.withheld_n;
     if[count out; (get ` sv ns,`publish)[first d`outputs;out]];
+    / the seam withholds by returning: a check that held the bars whole (on_fail `hold) leaves their windows open for
+    / the next tick, as horizon does - evicted and marked closed, they could never be published (#3261)
+    if[.qetl.job.stream.withheld_whole w0; :0];
     (` sv ns,`closed) insert distinct ck#ready;
     .qetl.job.stream.evict[pq;mask];
     count out}
+
+/ Private: the UTC instant the plant began the log of the day after `dt` - its own roll, asked of the transport's
+/ plant_roll (#2191), never UTC midnight, which is not the roll of a plant in another zone. The hook names the log the
+/ plant is on now, which at end of day is that one; a job with no hook, a hook that cannot say, or an instant more than
+/ a day from dt+1's UTC midnight (a replayed end of day of an earlier date) falls back to that midnight.
+/ @private
+.qetl.job.stream.bars.roll_of:{[name;dt]
+    utc:`timestamp$dt+1;
+    h:.qetl.job.stream.rolling.roll_hooks;
+    if[not name in key h; :utc];
+    r:@[{[f] f[]};first h name;{[e] 0Np}];
+    $[$[-12h=type r; not null r; 0b]; $[1D>abs r-utc; r; utc]; utc]}
+
+/ Private: after windows closed, move the day marker on for a day end of day had left windows of open, once none is.
+/ @private
+.qetl.job.stream.bars.settle_day:{[name;ns]
+    roll:get ` sv ns,`open_roll;
+    if[null roll; :()];
+    if[any ((get ` sv ns,`pending)`bar_start)<roll; :()];
+    (` sv ns,`open_roll) set 0Np;
+    day:.qetl.job.stream.day_open name;
+    .qetl.job.stream.day_open::(enlist name) _ .qetl.job.stream.day_open;
+    if[(name in .qetl.job.stream.running) and .qetl.job.stream.restores name; .qetl.job.stream.mark_day_ran[name;day+1]];
+    }
 
 / Close and publish every window whose end plus the lateness has passed by
 / `now`. The closed windows are forgotten by on_batch, on the log clock (#2459).
@@ -279,7 +309,9 @@
 / @eg .qpipe.job.exec_bars.close_ready 2026.10.09D10:01:30
 .qetl.job.stream.bars.close_ready:{[name;now]
     d:.qetl.job.stream.bars.def[name];
-    .qetl.job.stream.bars.close_windows[name;{[w;l;now;p] (p[`bar_start]+w+l)<=now}[d`width;d`lateness;now]]}
+    n:.qetl.job.stream.bars.close_windows[name;{[w;l;now;p] (p[`bar_start]+w+l)<=now}[d`width;d`lateness;now]];
+    .qetl.job.stream.bars.settle_day[name;.qetl.job.stream.namespace name];
+    n}
 
 / Close every window of the day that ended, whatever its lateness (#943).
 / @param name the job
@@ -291,8 +323,16 @@
     / `lateness: a source-clocked job whose plant stamps a row only after its event (a trade's furthest horizon) gets
     / rows of the day's last seconds after the roll; the lateness lets them amend their window, and the timer closes it.
     hold:$[`lateness=d`end_of_day; d`lateness; 0D];
-    roll:`timestamp$dt+1;
-    .qetl.job.stream.bars.close_windows[name;{[roll;w;hold;p] (p[`bar_start]+w+hold)<=roll}[roll;d`width;hold]]}
+    / the plant's roll, not UTC midnight: a plant rolling at 17:00 New York ends the day at 21:00 or 22:00 UTC (#3261)
+    roll:.qetl.job.stream.bars.roll_of[name;dt];
+    n:.qetl.job.stream.bars.close_windows[name;{[roll;w;hold;p] (p[`bar_start]+w+hold)<=roll}[roll;d`width;hold]];
+    / a window of the day still open (held by the lateness, or by a check) holds the day: its marker moves on only once
+    / the timer has closed the last of them, so a restart before then still replays the day's log (#3261)
+    ns:.qetl.job.stream.namespace name;
+    if[any ((get ` sv ns,`pending)`bar_start)<roll;
+        (` sv ns,`open_roll) set roll;
+        .qetl.job.stream.day_open[name]:dt];
+    n}
 
 \d .
 

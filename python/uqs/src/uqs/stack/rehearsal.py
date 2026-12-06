@@ -20,9 +20,11 @@ import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
+from uqs.interpreter import q_command
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import deployment, qtree, runtime, start_policy
+from uqs.stack.env import with_interpreter
 from uqs.stack.launcher import torq_launcher
 
 log = get_logger()
@@ -50,10 +52,12 @@ def refuse_unbootstrapped(paths: UqsPaths, args: Sequence[str]) -> None:
             f"{'it' if len(unlisted) == 1 else 'they'} existed, and a rehearsal does not rewrite "
             f"it - run {start_it}"
         )
-    if qtree.is_flattened(paths) and not qtree.is_current(paths):
+    if qtree.is_flattened(paths) and not qtree.is_current(
+        paths, q_command(with_interpreter(paths))
+    ):
         raise UqsError(
-            f"the {paths.runtime} runtime's converted q tree is older than this tree, and a "
-            f"rehearsal does not rebuild it - run {start_it}"
+            f"the {paths.runtime} runtime's converted q tree is older than this tree, or was "
+            f"proven on another q, and a rehearsal does not rebuild it - run {start_it}"
         )
     now, planned = deployment.members(paths), deployment.planned(paths, args)
     if now is not None and planned is not None:

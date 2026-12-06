@@ -44,8 +44,15 @@ EntryArg = Annotated[
 
 def parse_run(words: Sequence[str]) -> check.Parsed:
     """`words` parsed by the uqs command tree as `uqs WORDS` would be, running nothing:
-    a word it does not take, a missing argument or a bad value is refused here."""
+    a word it does not take, a missing argument or a bad value is refused here. So is a
+    help option: parsing it would print the help and exit (#3247)."""
     root = root_command()
+    asked = set(words) & set(root.context_settings.get("help_option_names") or ["--help"])
+    if asked:
+        raise UqsError(
+            f"`uqs {' '.join(words)}` asks for help ({', '.join(sorted(asked))}), which a "
+            "scheduled run cannot show: read the help now, and schedule the command without it"
+        )
     try:
         ctx = root.make_context("uqs", list(words))
         cmd, path = root, []
