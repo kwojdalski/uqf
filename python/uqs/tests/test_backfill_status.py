@@ -143,3 +143,27 @@ def test_list_backfills_is_a_listable_kind_and_prints(world):
     )
     assert result.exit_code == 0
     assert "pb-uat" in result.output and "queryable" in result.output
+
+
+def test_each_worker_of_a_destination_has_its_own_row(world):
+    """STACKA-17: one row per destination showed only the newest worker's outcome, so
+    another worker's failure to the same destination was hidden."""
+    state = world.status / "attached" / "pb-uat-abc123def456" / "logs"
+    state.mkdir(parents=True)
+    failed = {
+        "worker": "fills_backfill",
+        "state": "failed",
+        "outcome": "failed",
+        "error": "refused",
+    }
+    done = {"worker": "orders_backfill", "state": "completed", "outcome": "queryable"}
+    (state / "fills_backfill-20261205T100000000000.log").write_text(
+        f"RESULT {json.dumps(failed)}\n"
+    )
+    (state / "orders_backfill-20261205T110000000000.log").write_text(f"RESULT {json.dumps(done)}\n")
+    os.utime(state / "fills_backfill-20261205T100000000000.log", (1, 1))
+    got = {r["worker"]: (r["destination"], r["state"]) for r in backfill_status.rows(world.paths)}
+    assert got == {
+        "fills_backfill": ("abc123def456", "failed"),
+        "orders_backfill": ("abc123def456", "completed"),
+    }

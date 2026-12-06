@@ -53,3 +53,14 @@ EXECUTION_MODES = tuple(mode for mode in MODES if mode not in READ_ONLY_MODES)
 #: Their promise is to write nothing, so `uqs job backfill` starts them
 #: without bootstrapping the data directory first (stack/backfill.py, #1902).
 REHEARSAL_MODES = tuple(mode for mode in MODES if mode != "run")
+
+
+def option_refusal(mode: str | None) -> str | None:
+    """Why `--mode MODE` is refused, or None: `dry-run` is spelled `--dry-run` (#1858,
+    #2752), and an unknown mode is named at once - before a run is looked for or an
+    override recorded, not when the start line is built (ERRMSG-2)."""
+    if mode == "dry-run":
+        return "`--mode dry-run` is `--dry-run`"
+    if mode is not None and mode not in MODE_OPTION_MODES:
+        return f"--mode {mode!r} is not one of {', '.join(MODE_OPTION_MODES)}"
+    return None

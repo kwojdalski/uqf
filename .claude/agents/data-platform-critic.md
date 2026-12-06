@@ -98,10 +98,10 @@ checkpoints and two-phase commit sinks. Relevant files:
 `python/uqs/src/uqs/external/kafka_feed.py`, `kafka_streamer.py`.
 
 **2. Idempotency and deduplication.** `on_conflict` (`upsert`, `replace`,
-`ignore`, `append`, `fail`) with a `row_key`/`target_key` is this tree's answer.
-Compare ReplacingMergeTree, Iceberg MERGE, Kafka idempotent producers and the
-dedup operators in Flink and Kafka Streams. Ask what happens to a key that
-arrives in two windows, and what a rewrite costs when a partition is read,
+`ignore`, `fill`, `append`, `fail`) with a `row_key`/`target_key` is this tree's
+answer. Compare ReplacingMergeTree, Iceberg MERGE, Kafka idempotent producers
+and the dedup operators in Flink and Kafka Streams. Ask what happens to a key
+that arrives in two windows, and what a rewrite costs when a partition is read,
 resolved and written whole (`write_hdb_keyed`).
 
 **3. Event time, ordering and lateness.** Ask which timestamp each table is

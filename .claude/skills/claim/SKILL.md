@@ -21,7 +21,7 @@ from working on the same issue simultaneously.
 1. **Check if already claimed**
    ```bash
    gh issue list --label in-progress --state open
-   gh issue view <number> --json number,comments --jq '.comments[] | select(.body | contains("Claimed by:")) | .body'
+   gh issue view <number> --json number,comments --jq '.comments[] | select(.body | startswith("Claimed by Claude Code session")) | .body'
    ```
 
 2. **If already claimed by another session:**

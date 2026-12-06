@@ -116,6 +116,15 @@
     .qunit.assertEquals[q 0;0;"a cross-date select now runs"];
     .qunit.assertEquals[.j.k last q 1;6 6 9f;"six rows; n still int, amt float - the template's types"]};
 
+.qt.qproc.hdbalter.test_a_fill_names_the_partitions_it_touches:{[t]
+    / a fill noted no partitions_touched, so its summary said "applied in 0
+    / partition(s)" and its override record listed none (#3246)
+    root:.qt.qproc.hdbalter.build[];
+    p:.j.k last first .qt.qproc.hdbalter.on[root;"-fill -json"];
+    .qunit.assertEquals[p`partitions_touched;string 2026.01.01 2026.01.02;"the plan names the partitions lacking pb"];
+    a:.j.k last first .qt.qproc.hdbalter.on[root;"-fill -apply -json"];
+    .qunit.assertEquals[a`partitions_touched;string 2026.01.01 2026.01.02;"and so does the applied run"]};
+
 .qt.qproc.hdbalter.test_fill_takes_its_schema_from_a_declaration_when_one_is_given:{[t]
     root:.qt.qproc.hdbalter.build[];
     decl:.qt.qproc.hdbalter.scratch[],"/decl.q";

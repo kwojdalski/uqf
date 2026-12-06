@@ -778,3 +778,12 @@ def test_the_source_header_says_what_its_fixture_does():
     assert "placeholder row" in header and "publishes it" in header
     fixture = text[text.index("\nfixture:") :].split("\n\n", 1)[0]
     assert "'" not in fixture, "the fixture never throws"
+
+
+def test_a_procname_torq_sh_would_read_as_its_own_flag_is_refused():
+    """STACK3-2: `torq.sh start <procname>` greps the name for `csv` and `extras`."""
+    from uqs.scaffold.jobs import _check_name
+
+    with pytest.raises(UqsError, match="procname 'csvfeed1' contains 'csv' or 'extras'"):
+        _check_name("csvfeed1", "procname")
+    assert _check_name("csvfeed", "job name") == "csvfeed"

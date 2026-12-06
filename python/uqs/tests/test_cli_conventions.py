@@ -228,6 +228,13 @@ def test_rule4_every_leaf_is_named_by_a_vocabulary_verb():
     _hold("rule 4", found, RULE4_ALLOWLIST)
 
 
+def test_rule4_every_vocabulary_verb_names_a_leaf():
+    """A verb no command is named by is vocabulary for nothing: the guide
+    advertised `receive` long after no command used it (#3271)."""
+    unused = set(vocabulary.VERBS) - {path.split()[-1] for path in LEAVES}
+    assert not unused, f"vocabulary verbs no command is named by - drop them: {sorted(unused)}"
+
+
 def test_rule4_a_misused_verb_is_listed_until_its_path_goes():
     _hold("rule 4 (misused verbs)", set(RULE4_MISUSED) & set(LEAVES), RULE4_MISUSED)
 

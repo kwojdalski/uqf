@@ -2,7 +2,7 @@
 name: snapshot
 description: Create a dated stable-version git tag (stable/YYYY-MM-DD), push it,
   append an AI-generated entry to CHANGELOG.md, create a GitHub Release with the
-  same notes, and summarise changes. Use when the user wants to mark the current
+  same notes, and summarize changes. Use when the user wants to mark the current
   state as a stable checkpoint or review daily progress.
 ---
 
@@ -31,7 +31,7 @@ git tag --list "stable/YYYY-MM-DD"
 ```
 
 If the tag already exists, skip tag/CHANGELOG creation and tell the user.
-Proceed to step 8 (GitHub Release) anyway, in case the release itself is still
+Proceed to step 7 (GitHub Release) anyway, in case the release itself is still
 missing.
 
 ### 3. Find the previous snapshot tag from GitHub Releases
@@ -52,7 +52,7 @@ git rev-list --max-parents=0 HEAD
 
 Store the result as PREV.
 
-### 4. Analyse changes since PREV
+### 4. Analyze changes since PREV
 
 Collect the raw material:
 
@@ -80,28 +80,29 @@ Now write the release notes. Structure them as follows:
   q functions, bug fixes, new example scripts, test coverage, refactoring, or
   documentation? Be specific about which subsystems moved.
 - **Changes by area**: group commits by module/directory. For each group, write
-  1-2 sentences describing what changed and why it matters. Focus on: `src/*.q`
-  (the pricing/risk/execution modules, each its own namespace --- stats, ccy,
-  daycount, rates, forwards, options, risk, execution, book, microstructure,
-  dqchecks), `tests/` (qUnit suite), `scripts/` (worked examples and dev
-  tooling), `python/uqs/` (the CLI/MCP demo orchestrator), `lib/` (vendored
-  third-party dependencies), `docs/` (qDoc output), and config/dependency files
-  (`README.md`, `.claude/skills/`). Skip areas with no changes.
+  1-2 sentences describing what changed and why it matters. Focus on:
+  `src/**/*.q` (the quant library by area --- `foundation/`, `pricing/`,
+  `portfolio/`, `execution/`, `market_data/`, loading into the `.qf.<domain>`
+  namespaces --- and the ETL framework under `src/etl/`), `tests/` (qUnit
+  suite), `scripts/` (worked examples and dev tooling), `python/uqs/` (the
+  CLI/MCP demo orchestrator), `lib/` (vendored third-party dependencies),
+  `docs/` (qDoc output), and config/dependency files (`README.md`,
+  `.claude/skills/`). Skip areas with no changes.
 - **Files changed**: include the `git diff --stat` summary line (e.g. "12 files
   changed, 340 insertions(+), 45 deletions(-)").
 
 Keep the notes factual, concise, and under 40 lines total. No preamble, no
 sign-off. These same notes are reused verbatim for both the CHANGELOG.md entry
-(step 5) and the GitHub Release body (step 8) --- write them once here.
+(step 5) and the GitHub Release body (step 7) --- write them once here.
 
 If the tag already exists (step 2), skip this step too - there is nothing new to
-analyse, and step 8 will just verify the release exists.
+analyze, and step 7 will just verify the release exists.
 
 ### 5. Update CHANGELOG.md
 
 This is the persistent, in-repo, git-diffable record - distinct from the GitHub
-Release notes in step 8, which only live on GitHub's Releases page and aren't
-visible in a plain clone. Do not skip this step in favor of step 8 alone.
+Release notes in step 7, which only live on GitHub's Releases page and aren't
+visible in a plain clone. Do not skip this step in favor of step 7 alone.
 
 If `CHANGELOG.md` doesn't exist at the repo root, create it with this header:
 
@@ -120,42 +121,48 @@ reverse-chronological), using the exact notes written in step 4:
 <the notes from step 4>
 ```
 
-Stage and commit just this file:
+`master` takes changes only through a pull request, so the entry lands as one.
+Work in a fresh worktree off `origin/master`, never the main checkout, and
+commit just this file there:
 
 ```bash
+git fetch origin
+git worktree add .claude/worktrees/snapshot-YYYY-MM-DD -b snapshot/YYYY-MM-DD --no-track origin/master
+# write the CHANGELOG.md entry in that worktree, then, from it:
 git add CHANGELOG.md
 git commit -m "Add changelog entry for stable/YYYY-MM-DD"
+git push origin HEAD:refs/heads/snapshot/YYYY-MM-DD
+gh pr create --base master --head snapshot/YYYY-MM-DD \
+  --title "Changelog for stable/YYYY-MM-DD" --body "Daily snapshot notes."
 ```
 
+Wait for the pull request to merge (on green CI) before tagging: the tag goes on
+the commit `master` holds, so the tagged state includes its own entry.
+
 If there's nothing to commit (e.g. re-running after the tag already existed),
-skip the commit.
+skip the pull request.
 
 ### 6. Create the tag
 
-Check if there are uncommitted changes first (the CHANGELOG.md commit above
-should be the only one, but confirm):
+Once the pull request has merged, tag what `master` now holds - never a local
+branch:
 
 ```bash
-git status --short
-```
-
-If *other* uncommitted changes exist (beyond what steps 5 and 6 just committed),
-warn the user and ask whether to proceed. If they confirm (or there are none),
-create an annotated tag - now on top of the CHANGELOG.md commit, so the tagged
-state is self-describing:
-
-```bash
-git tag -a stable/YYYY-MM-DD -m "Daily stable snapshot YYYY-MM-DD"
+git fetch origin
+git tag -a stable/YYYY-MM-DD -m "Daily stable snapshot YYYY-MM-DD" origin/master
 ```
 
 Report the tag SHA: `git rev-parse stable/YYYY-MM-DD`
 
-Push the branch (carrying the CHANGELOG.md commit) and the tag to GitHub:
+Push the tag alone (never `git push origin HEAD`: `master` refuses a direct
+push):
 
 ```bash
-git push origin HEAD
-git push origin stable/YYYY-MM-DD
+git push origin refs/tags/stable/YYYY-MM-DD
 ```
+
+Then remove the worktree:
+`git worktree remove .claude/worktrees/snapshot-YYYY-MM-DD`.
 
 ### 7. Create the GitHub Release
 
@@ -165,7 +172,7 @@ Compose the release body from the same notes written in step 4, then run:
 gh release create stable/YYYY-MM-DD \
   --title "Daily Build YYYY-MM-DD" \
   --notes "RELEASE_BODY" \
-  --target master
+  --verify-tag
 ```
 
 If the release already exists (exit code non-zero with "already exists"

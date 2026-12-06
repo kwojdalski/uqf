@@ -92,6 +92,25 @@ export function CapabilitiesProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** Why the server would refuse a write under inspection mode (#2032) -
+ *  every write, or one naming `target` - or "" when it would not. The one
+ *  wording every view that writes shows as its disabled reason (WEB-14);
+ *  shown, never enforced: the server refuses the write either way. */
+export function inspectionRefusal(
+  inspection: Inspection | null,
+  target?: string,
+): string {
+  if (!inspection) return "";
+  if (inspection.active)
+    return "Inspection mode is on: the server refuses every change from this frontend.";
+  if (target === undefined) return "";
+  if (inspection.targets.includes(target))
+    return `Target ${target} is in inspection mode: the server refuses every change to it.`;
+  if (inspection.registry_error)
+    return "The deployment registry cannot be read, so the server refuses every change naming a target.";
+  return "";
+}
+
 /** What this caller may do, for showing and hiding - never for enforcing. */
 export function useCapabilities(): Access {
   return useContext(AccessContext);

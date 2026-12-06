@@ -16,6 +16,7 @@ from typing import Annotated
 import typer
 from rich.table import Table
 
+from uqs.cli.common.concepts import NonEmptyPath
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, Effect, ReadOnly, dry_run_note, marked
 from uqs.cli.common.shared import _die, app, console
@@ -44,6 +45,7 @@ Home = Annotated[
     typer.Option(
         "--odbc-home",
         envvar=odbc_home.ODBC_HOME_ENV,
+        click_type=NonEmptyPath(path_type=Path),
         help="A private ODBC setup: the directory its versions are installed in",
     ),
 ]
@@ -134,4 +136,13 @@ def env(home: Home) -> None:
     version = odbc_home.current(home)
     if version is None:
         _die(UqsError(f"{home} has no current version - `uqs setup odbc install` first"))
-    print((version / odbc_home.ENV_FILE).read_text(), end="")
+    try:
+        text = (version / odbc_home.ENV_FILE).read_text()
+    except OSError as exc:
+        # a current version without its env.sh is not one install wrote whole (#3246)
+        _die(UqsError(
+            f"{home}'s current version {version.name} has no readable {odbc_home.ENV_FILE} "
+            f"({exc.strerror or exc}) - `uqs setup odbc install` it again, or "
+            "`uqs setup odbc rollback`"
+        ))  # fmt: skip
+    print(text, end="")

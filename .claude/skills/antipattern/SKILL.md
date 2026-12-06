@@ -85,7 +85,7 @@ Scan for the following, in order of severity:
   (never hardcoded to 10000 inside a function, since JPY crosses use 100)
 - An output table whose timestamp column is not `time`, leading, when it has the
   time/sym-leading shape the rest of this library standardizes on
-- A public function in `src/*.q` missing a qDoc comment block (`/ @param`,
+- A public function in `src/**/*.q` missing a qDoc comment block (`/ @param`,
   `/ @return`, `/ @throws`, `/ @eg`) --- every existing function has one; a new
   one without it is drift
 - A function that duplicates chain-discovery, orientation, or sweep logic
@@ -95,7 +95,7 @@ Scan for the following, in order of severity:
 ### 6. Testing and Observability Gaps
 
 - Core pricing/execution logic (anything in `forwards.q`, `options.q`,
-  `execution.q`, `risk.q`) with no corresponding test in `tests/test_*.q`
+  `execution.q`, `risk.q`) with no corresponding test in `tests/q/test_*.q`
 - A test that asserts on a full large vector/table instead of reducing to a
   scalar tolerance check first (qUnit embeds the full compared values in its
   results table; a huge vector assertion can break the whole suite's
@@ -173,7 +173,7 @@ Work through the ranked list one item at a time. For each item:
 - Wait for the user's reply:
   - `ok` --- apply the fix using the Edit tool if the change is safe and
     localised; if the fix requires larger refactoring, describe the steps
-    clearly. After any fix to `src/*.q`, run `q tests/run_tests.q` (and real
+    clearly. After any fix to `src/**/*.q`, run `q tests/run_tests.q` (and real
     KDB-X if available) before moving on
   - `s` / `skip` --- move to the next item
   - Any other text --- treat as a custom instruction and act on it
