@@ -83,7 +83,7 @@ _SUFFIXES = {".q", ".py", ".md", ".qmd", ".d2", ".yml", ".yaml", ".toml", ".sh",
 #: Prose: a common word - `fx`, `rates`, `alerts` - is a job's name and a
 #: thousand sentences' word, so --strict could never pass for such a job
 #: (MODSCAF-11). In prose a name counts only as code: in a `code span`, a
-#: fenced block, as a file (NAME.q) or as a qualified q name (.qpipe.job.NAME).
+#: fenced block, as a file (NAME.q) or as a qualified q name (.qpipe.job.<name>).
 _PROSE = {".md", ".qmd", ".txt"}
 _SPAN = re.compile(r"`[^`]*`")
 _FENCE = ("```", "~~~")
@@ -160,7 +160,7 @@ def stale_references(
         return []
     pattern = re.compile("|".join(alternatives))
     # A file named for one: src/etl/streaming/NAME.q, test_NAME.q, NAME_feed.py.
-    # and a qualified q name, `.qpipe.job.NAME`, written outside a code span.
+    # and a qualified q name, `.qpipe.job.<name>`, written outside a code span.
     files = re.compile(r"[\w/.-]*\.(?:q|py|d2)(?![\w])|\.qpipe\.[\w.]+")
     gone = set(deletes)
     refs = []

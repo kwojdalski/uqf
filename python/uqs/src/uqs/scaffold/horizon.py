@@ -101,7 +101,7 @@ def horizon_job(
     horizon = q_timespan(horizon, "--horizon")
     if name in known_tables:
         raise UqsError(f"{name!r} is already a plant table - a horizon job owns its output")
-    # The output NAME is .qpipe.job.NAME.NAME: the file's own bindings, and
+    # The output is .qpipe.job.<name>.<name>: the file's own bindings, and
     # those define installs there - q's list, not a copy of it (MODSCAF-12).
     taken = {**_GENERATED, **{n: f"`{n}`, which define installs" for n in HORIZON_INSTALLED}}
     if name in taken:
