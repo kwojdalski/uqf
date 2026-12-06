@@ -327,6 +327,18 @@ def test_a_managed_wdb_that_is_down_refuses_the_write(stack):
         hdb_where.refuse_running_writers(where, fake)
 
 
+def test_a_down_wdb_the_attachment_does_not_manage_refuses_the_write(stack):
+    """ATTACH2-1: discovery's down wdbs outside --consumer were dropped, so a
+    down wdb writing the HDB of an `--consumer rdb1` attachment was not asked
+    and the write went ahead."""
+    fake, hdb = stack
+    save_attachment("pb", hdb, consumers=("rdb1",))
+    fake.down.add(fake.named("wdb1")["port"])
+    where = hdb_where.resolve("pb", fake, writes=True)
+    with pytest.raises(AttachmentError, match="wdb1 does not answer .* nothing is written"):
+        hdb_where.refuse_running_writers(where, fake)
+
+
 # ------------------------------------------------------------------ ssh
 
 

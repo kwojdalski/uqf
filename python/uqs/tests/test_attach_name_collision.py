@@ -74,6 +74,27 @@ def test_the_reason_names_what_kind_of_collision_it_is(name, why):
     assert (got is None) if why is None else (got is not None and why in got)
 
 
+@pytest.mark.parametrize(
+    ("column", "why"),
+    [
+        ("value", "a q keyword"),
+        ("date", "the hdb's partition column"),
+        ("month", "the hdb's partition column"),
+        ("i", "virtual row index"),
+        ("bidPx", "not lower_snake_case"),
+    ],
+)
+def test_a_column_a_scaffold_refuses_is_refused_at_parse_too(column, why):
+    """TWINS-8: attach took `value`, `date`, `i` and mixed case, which a scaffold
+    refuses; the one rule (qnames.column_name_reason) now decides for both."""
+    line = f"pb_extra:([] time:`timestamp$(); {column}:`float$())"
+    with pytest.raises(SchemaError, match=f"pb_extra.{column}: cannot be a column name: it is"):
+        parse_definition(line)
+    with pytest.raises(SchemaError) as caught:
+        parse_definition(line)
+    assert why in str(caught.value)
+
+
 # ------------------------------------------------- preflight on the stack's own names
 
 

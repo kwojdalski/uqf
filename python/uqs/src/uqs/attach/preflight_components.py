@@ -328,6 +328,11 @@ def _judge(
     the file defines, is runtime-only whatever block this one writes (#2759). One
     it would adopt gets no block at all: the stack's own definition restores it
     (STACK_DEFINES), or nothing does (#2763)."""
+    if half := block_text.unclosed(text):  # apply refuses it: so does the plan (ATTACH-12)
+        return _unavailable(
+            f"{path} has a BEGIN marker for {half} and no END, so apply would write nothing",
+            "restore the block's END marker (or take the half block out), then plan again",
+        )
     if "GENERATED" in text[:400] and block_text.locate(text, att.name) is None:
         return _unavailable(
             f"{path} is generated (uqf rebuilds it from plant_tables.q on every start); "

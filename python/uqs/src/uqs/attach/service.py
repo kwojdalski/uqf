@@ -58,20 +58,24 @@ def discovery_offset(root: Path) -> int:
     raise AttachmentError(f"{path} declares no discovery process")
 
 
+#: The ports a TCP listener can have.
+PORTS = range(1, 65536)
+
+
 def parse_discovery(text: str) -> tuple[str, int]:
     host, sep, port = text.rpartition(":")
     if not sep or not port.isdigit() or not host:
         raise AttachmentError(f"--discovery must be HOST:PORT, not {text!r}")
+    if int(port) not in PORTS:
+        raise AttachmentError(f"--discovery port {port} is not a TCP port (1-65535)")
     return host, int(port)
 
 
 def same_machine(host: str, discovery_host: str) -> bool:
-    """Whether `--discovery`'s HOST is the `--host` machine: the same name, or
-    both this machine (by name, loopback or an address it owns)."""
-    if host.lower() == discovery_host.lower():
-        return True
-    here = Host()
-    return here.is_local(host) and here.is_local(discovery_host)
+    """Whether `--discovery`'s HOST is the `--host` machine: the same name, one
+    the other without its domain, both this machine, or names sharing an
+    address (facts.Host.known_same, ATTACH-13)."""
+    return Host().known_same(host, discovery_host)
 
 
 def create(
@@ -103,10 +107,17 @@ def create(
     """
     if stack_id < 1024:
         raise AttachmentError(f"--base-port {stack_id} is below 1024: no stack's base port")
+    if stack_id not in PORTS:
+        raise AttachmentError(f"--base-port {stack_id} is not a TCP port (1-65535)")
     spec = jobs.resolve(job, bundle.resolve() if bundle else None, root)
     d_host, d_port = (
         parse_discovery(discovery) if discovery else (host, stack_id + discovery_offset(root))
     )
+    if d_port not in PORTS:
+        raise AttachmentError(
+            f"discovery's port {d_port} (--base-port {stack_id} + its offset) is not a TCP "
+            "port (1-65535): give a lower --base-port"
+        )
     if not same_machine(host, d_host):
         # one stack, one machine: the processes are reached at the host:port
         # discovery lists with --host's machine, and the publisher, started under

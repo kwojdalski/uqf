@@ -151,10 +151,14 @@ def test_a_publisher_the_stack_cannot_reach_is_never_reported_attached(bundle, t
 
 
 def test_a_publisher_that_never_listens_is_reported_as_that(bundle, tmp_path):
+    """ATTACH2-9 (#3250): a publisher that died was reported as the stack unable
+    to connect back, with firewall advice; it is its own finding now."""
     fake, att = FakeStack(6000), _att(bundle)
     out = _run(att, fake, tmp_path, Publisher(listens=False))
     assert out.stages[-1].status == "failed"
-    assert "is not listening on" in out.stages[-1].detail
+    assert out.stages[-1].detail.startswith("PUBLISHER_NOT_RUNNING: pb_ledger1 is not running")
+    assert not any("firewall" in line for line in out.recovery)
+    assert "find why pb_ledger1 stopped" in out.recovery[-1]
     assert _reach_calls(fake) == [], "nothing to ask the stack to reach"
 
 
