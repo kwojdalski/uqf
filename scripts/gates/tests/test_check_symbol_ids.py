@@ -183,3 +183,25 @@ def test_a_declaration_that_never_closes_fails(tmp_path, no_exemptions):
     root = _tree(tmp_path, ".qetl.plant.fills:([]time:`timestamp$();\n    fill_id:(\n")
     [found] = gate.problems(root)
     assert "never closes its parenthesis" in found
+
+
+@pytest.mark.parametrize("decl", ['"S"$()', "0#`x", "0#``", "0#`a`b"])
+def test_every_spelling_of_an_empty_symbol_list_fails(tmp_path, no_exemptions, decl):
+    """`"S"$()`, ``0#`x`` and ``0#``` are 11h too and passed (GATES3-7)."""
+    root = _tree(tmp_path, f".qetl.plant.probe_tbl:([] time:`timestamp$(); fill_id:{decl})\n")
+    out = gate.problems(root)
+    assert len(out) == 1 and "probe_tbl.fill_id is a symbol column named like an id" in out[0]
+
+
+def test_the_schema_s_type_is_read_whatever_the_spelling(tmp_path, no_exemptions):
+    """A column the exported schema types `s` is a symbol, however the q spells it."""
+    root = _tree(tmp_path, ".qetl.plant.probe_tbl:([] time:`timestamp$(); fill_id:mk[])\n")
+    assert gate.problems(root) == []
+    schema = root / gate.SCHEMA
+    schema.parent.mkdir(parents=True, exist_ok=True)
+    schema.write_text(
+        '{"tables": {"probe_tbl": {"columns": ['
+        '{"name": "time", "type": "p"}, {"name": "fill_id", "type": "s"}]}}}'
+    )
+    out = gate.problems(root)
+    assert len(out) == 1 and "probe_tbl.fill_id" in out[0], out
