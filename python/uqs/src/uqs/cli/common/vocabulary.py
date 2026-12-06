@@ -48,6 +48,15 @@ def whole_seconds(value: str | float) -> int:
         raise typer.BadParameter(str(exc)) from None
 
 
+def span_seconds(value: str | float) -> float:
+    """DURATION -> seconds, as `seconds`, for a span a range must cover: zero is
+    refused here, naming the value as written (`--last 0m`, not 0.0; #3247)."""
+    given = seconds(value)
+    if given <= 0:
+        raise typer.BadParameter(f"{value!r}: the range must be longer than zero")
+    return given
+
+
 def timespan(value: str) -> str:
     """DURATION or q timespan -> the q timespan literal a declaration holds:
     `5s` -> 0D00:00:05, `0D00:00:05` as written."""
@@ -58,15 +67,21 @@ def timespan(value: str) -> str:
 
 
 #: The parsers a DURATION option takes, which the conventions test looks for.
-PARSERS = (seconds, whole_seconds, timespan)
+PARSERS = (seconds, whole_seconds, span_seconds, timespan)
 
 
-def duration(*names: str, help: str, integer: bool = False, **kw) -> typer.models.OptionInfo:  # noqa: A002
+def duration(
+    *names: str,
+    help: str,  # noqa: A002
+    integer: bool = False,
+    positive: bool = False,
+    **kw,
+) -> typer.models.OptionInfo:
     """A duration option: DURATION, seconds unless a unit is given; the
-    command gets seconds, a float or (`integer`) an int rounded up."""
-    return typer.Option(
-        *names, parser=whole_seconds if integer else seconds, metavar="DURATION", help=help, **kw
-    )
+    command gets seconds, a float or (`integer`) an int rounded up. With
+    `positive`, zero is refused: a range's span (`--last`)."""
+    parser = whole_seconds if integer else span_seconds if positive else seconds
+    return typer.Option(*names, parser=parser, metavar="DURATION", help=help, **kw)
 
 
 def q_timespan(*names: str, help: str, **kw) -> typer.models.OptionInfo:  # noqa: A002

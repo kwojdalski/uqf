@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import typer
+from rich.markup import escape
 
 from uqs.attach import config as attach_config
 from uqs.attach import hdb_where, service
@@ -321,7 +322,7 @@ def finish(
         console.print(line, markup=False, highlight=False)
     if not ok:
         console.print(f"[red]{'refused' if final.get('refused') else 'FAILED'}:[/] "
-                      f"{final.get('refused') or final.get('failed')}")  # fmt: skip
+                      f"{escape(str(final.get('refused') or final.get('failed')))}")  # fmt: skip
     elif result is None and not plan.get("steps"):
         console.print("[green]nothing to do[/]")
     elif result is None:
@@ -331,7 +332,10 @@ def finish(
                       "partition(s); final check clean")  # fmt: skip
         for r in result.get("readers", []):
             style = {"reloaded": "green", "failed": "red"}.get(r["outcome"], "dim")
-            console.print(f"  reload {r['process']}: [{style}]{r['outcome']}[/] {r['detail']}")
+            console.print(
+                f"  reload {escape(str(r['process']))}: [{style}]{escape(str(r['outcome']))}[/] "
+                f"{escape(str(r['detail']))}"
+            )
     if not ok:
         raise typer.Exit(code=1)
 
