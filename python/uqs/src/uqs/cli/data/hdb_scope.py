@@ -49,6 +49,7 @@ from uqs.paths import UqsError, UqsPaths, UqsUsageError, repo_root
 from uqs.stack import hdb_alter, hdb_remote
 from uqs.stack.hdb_alter import Request
 from uqs.stack.hdb_compression import SshHost
+from uqs.stack.hdb_lock_path import normalized
 
 AttachOpt = attach_opt(
     "The attachment whose HDB to use: its pinned one, else (a read only) its live wdb's; "
@@ -86,6 +87,9 @@ class Handle:
     accepted: list[Finding] = field(default_factory=list)
     #: the override log a write under a waiver was recorded in
     overrides_log: Path | None = None
+    #: kind "runtime": the running stack's base port (`--base-port`), None the
+    #: runtime's own - where its HDB processes are asked to reload (STACKA-6)
+    base_port: int | None = None
 
     @property
     def ssh(self) -> str | None:
@@ -119,19 +123,27 @@ def resolve(
     writes: bool,
     command: str = "data alter",
     waived: dict[str, str] | None = None,
+    base_port: int | None = None,
 ) -> Handle:
     """The one HDB named: --attachment, --hdb, or (neither) this runtime's own;
     --hdb on the target `uqs --target` named, when it named one (ON_TARGET).
     `writes`: the command may write the HDB (`check --apply`, `alter`), so an
     attachment must be verified and pin it (hdb_where.resolve). `waived`
-    (safety.given's, for `command`) is only an attachment's: refused elsewhere."""
+    (safety.given's, for `command`) is only an attachment's: refused elsewhere.
+    `base_port` (`--base-port`) is this runtime's running stack's, so it is
+    refused beside --attachment or --hdb, whose readers it does not name."""
     if attach and hdb:
         raise UqsUsageError(AMBIGUOUS)
+    if base_port is not None and (attach or hdb):
+        raise UqsUsageError(
+            "--base-port names this runtime's own stack, whose HDB processes reload - "
+            "not one --attachment or --hdb names"
+        )
     waived = dict(waived or {})
     if waived and not attach:
         hdb_waivers.refuse_without_attachment(waived)
     handle = _resolve(attach, hdb, writes=writes, command=command, waived=waived)
-    handle.command, handle.waived = command, waived
+    handle.command, handle.waived, handle.base_port = command, waived, base_port
     if handle.where is not None:
         handle.accepted = list(handle.where.accepted)
     hdb_waivers.announce(handle, writes=writes)
@@ -166,7 +178,9 @@ def _resolve(
             "writers were not checked: nothing says which process writes a directory named by "
             "--hdb - stop or pause them before --apply"
         )
-        return Handle("hdb", str(root.resolve()), "--hdb", paths, warnings=[unchecked])
+        # absolute and lexically normalized, symlinks kept: the spelling a writer
+        # started on the same path names its lock and claims by (STACK3-3)
+        return Handle("hdb", normalized(root), "--hdb", paths, warnings=[unchecked])
     return Handle("runtime", str(paths.hdb_dir), f"this runtime's HDB ({paths.runtime})", paths)
 
 
@@ -281,7 +295,7 @@ def readers(handle: Handle) -> list[dict[str, Any]]:
         assert handle.where is not None
         return hdb_where.reload_readers(handle.where, service.ipc_for(handle.where.att))
     if handle.kind == "runtime":
-        return hdb_alter.reload_own_readers(handle.paths)
+        return hdb_alter.reload_own_readers(handle.paths, handle.base_port)
     how = f'reload each HDB process serving {handle.hdb}: `system "l ."` (TorQ: `reload[]`)'
     return [hdb_alter.reader_row("-", "not asked", how)]
 
