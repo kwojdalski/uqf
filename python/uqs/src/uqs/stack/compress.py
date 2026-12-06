@@ -167,6 +167,14 @@ def engine_port(paths: UqsPaths, base_port: int | None = None) -> int:
     )
 
 
+def refused(exc: BaseException) -> bool:
+    """Whether a failed IPC call met nothing listening - the process is down. A
+    connection it reset or dropped answered, and is a failure, not "down"
+    (STACK-16, #3175): the one test `data compress` and a reader's reload share."""
+    low = str(exc).lower()
+    return "refused" in low or "failed to connect" in low
+
+
 def _ask(paths: UqsPaths, sc: Scope, expr: str, timeout: int, query: Query | None) -> Any:
     """`expr` on housekeeping1, its JSON answer read back; every failure named."""
     if query is None:
@@ -176,10 +184,9 @@ def _ask(paths: UqsPaths, sc: Scope, expr: str, timeout: int, query: Query | Non
         said = query(f".j.j {expr}", port, timeout=timeout)
     except Exception as exc:  # noqa: BLE001 - kola raises its own, untyped, errors
         text = str(exc)
-        low = text.lower()
         # A refusal is a process that is down; a connection it reset or dropped
         # answered, and is reported as said, not as "start it" (STACK-16, #3175).
-        if "refused" in low or "failed to connect" in low:
+        if refused(exc):
             raise UqsError(
                 f"{PROCESS} (port {port}) is not answering: `uqs start {PROCESS}` - "
                 "TorQ's .cmp runs there"
@@ -352,8 +359,11 @@ def by_table(parts: list[dict[str, Any]]) -> list[dict[str, Any]]:
             {"table": p["table"], "status": p["status"], "partitions": [], "compress": set(),
              "decompress": set(), "compressed": set(), "bytes_now": 0, "bytes_after": 0},
         )  # fmt: skip
-        if p["status"] != "act" or changes(p):
-            g["partitions"].append(p["partition"])
+        # an "act" partition with nothing to change is not listed, so neither its
+        # columns nor its bytes count: the row's sizes are its partitions' (STACKA-10)
+        if p["status"] == "act" and not changes(p):
+            continue
+        g["partitions"].append(p["partition"])
         for k in ("compress", "decompress", "compressed"):
             g[k] |= set(p[k])
         g["bytes_now"] += p["bytes_now"]

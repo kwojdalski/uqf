@@ -279,7 +279,7 @@ uqs cron add ldn-feed --cron '0 8 * * *' --tz Europe/London -- job run demo_deal
 uqs cron list                 # each entry, its next runs in its zone and in UTC
 uqs cron install --dry-run    # the crontab diff
 uqs cron install
-uqs cron status               # last outcome per entry; overdue, failing, stray lines
+uqs cron status               # last outcome per entry; overdue, failing, no work, stopped, stray lines
 uqs cron remove ldn-feed      # then install again
 ```
 
@@ -289,8 +289,9 @@ already done, so a `--last` range also picks up a missed run) and
 (it runs when its window is published), an unknown job or attachment, and
 options that make no sense under cron (`--dry-run`, `--mode`, `--follow`,
 `--json`). It parses the command with uqs itself and runs a backfill once with
-`--mode plan`, so the stack must be up. With `--attachment`, a time within the
-end-of-day fence of the attachment's writers is refused.
+`--mode plan` (without the entry's `--wait` or `--once`, which a plan refuses),
+so the stack must be up. With `--attachment`, a time within the end-of-day fence
+of the attachment's writers is refused.
 
 Entries are kept per machine in `cron/cron.toml`, beside the attachments
 directory, with each entry's log (`<entry>.log`) and one outcome record per run
@@ -300,6 +301,8 @@ environment comes from `.env` and `.envrc`, which uqs loads itself. An entry
 records the runtime `add` checked it on (`uqs --runtime fx cron add ...`), and
 its command runs on that runtime. One run of an entry happens at a time: a
 firing while the last run is still going logs that it was skipped and exits 0.
+`status` reads a last exit of 6 (`--once` had nothing to do) as `no work` and 4
+(a run stopped on request) as `stopped`, not `failing`.
 
 `install` writes one managed block and leaves every other line as it was. A
 schedule line looks like:

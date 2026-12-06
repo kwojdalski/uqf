@@ -11,6 +11,7 @@ ignores it.
 
 from __future__ import annotations
 
+import inspect
 import signal
 import time
 
@@ -184,3 +185,49 @@ def test_an_unreadable_start_time_still_allows_the_sigkill():
         clock=iter(range(1000)).__next__, sleep=lambda _s: None, started=lambda _p: next(starts),
     )  # fmt: skip
     assert sent == [(11, signal.SIGTERM), (11, signal.SIGKILL)]
+
+
+def _fake_proc(tmp_path, pid: int, ticks: str):
+    """A /proc holding one process's stat, its start at `ticks` since boot."""
+    (tmp_path / str(pid)).mkdir()
+    fields = ["S"] + ["0"] * 18 + [ticks, "0", "0"]
+    (tmp_path / str(pid) / "stat").write_text(f"{pid} (q (busy)) " + " ".join(fields) + "\n")
+    return tmp_path
+
+
+def test_a_survivor_whose_lstart_drifts_is_still_sigkilled(monkeypatch, tmp_path):
+    """#3254: Linux's lstart moves between two reads of one process; the kernel's
+    start ticks do not, so a SIGTERM-ignoring survivor is SIGKILLed, not taken
+    for a newcomer and reported gone while it runs. No real process is signalled."""
+    import uqs.process_stop as process_stop
+
+    monkeypatch.setattr(process_stop, "_PROC", _fake_proc(tmp_path, 11, "4242"))
+    drift = iter(["10:00:00", "10:00:01"])
+    monkeypatch.setattr(process_stop, "process_started", lambda _p: next(drift))
+    sent: list[tuple[int, int]] = []
+    alive = {11}
+
+    def send(pid: int, sig: int) -> None:
+        sent.append((pid, sig))
+        if sig == signal.SIGKILL:
+            alive.discard(pid)
+
+    results = stop_pids(
+        [11], kill=True, grace=3, kill_wait=3, running=lambda p: p in alive, send=send,
+        clock=iter(range(1000)).__next__, sleep=lambda _s: None,
+        started=process_stop.process_start_mark,
+    )  # fmt: skip
+    assert sent == [(11, signal.SIGTERM), (11, signal.SIGKILL)]
+    assert results == [Stopped(11, gone=True, killed=True)]
+    default = inspect.signature(stop_pids).parameters["started"].default
+    assert default is process_stop.process_start_mark, "every stop path reads the stable mark"
+
+
+def test_the_start_mark_falls_back_to_lstart_without_proc(monkeypatch, tmp_path):
+    import uqs.process_stop as process_stop
+
+    monkeypatch.setattr(process_stop, "_PROC", tmp_path / "absent")
+    monkeypatch.setattr(process_stop, "process_started", lambda p: f"lstart-{p}")
+    assert process_stop.process_start_mark(11) == "lstart-11"
+    monkeypatch.setattr(process_stop, "_PROC", _fake_proc(tmp_path, 12, "77"))
+    assert process_stop.process_start_mark(12) == "boot+77"

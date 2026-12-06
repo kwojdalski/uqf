@@ -180,8 +180,8 @@ def table_columns(table_dir: Path) -> set[str]:
     * `.d` records the column order and is not a column.
     * A nested column - this tree has several, `bid_prices` and friends -
       writes TWO files, `bid_prices` and `bid_prices#`. It is one column,
-      and no schema declares `bid_prices#`, so the suffix is stripped and
-      the result de-duplicated by the set.
+      named by its `bid_prices` file: a `#` file alone is not a column q
+      can read, and deploy's listing (deploy/hdb.py) counts it as a gap too.
     """
     if not table_dir.is_dir():
         return set()
@@ -190,9 +190,11 @@ def table_columns(table_dir: Path) -> set[str]:
 
 def column_names(files: Iterable[str]) -> set[str]:
     """The columns a splayed table's files make, by table_columns' rule: the
-    one rule, whether the names come from this listing or from q's
-    (stack/hdb_layout.py)."""
-    return {name.removesuffix("#") for name in files if name != ".d"}
+    one rule, whether the names come from this listing, from q's
+    (stack/hdb_layout.py) or from deploy's on a server (deploy/hdb.py LIST_PY,
+    which holds the same rule). A nested column's `#` file is part of the
+    column its bare file names, never one by itself (TWINS-4)."""
+    return {name for name in files if name != ".d" and not name.endswith("#")}
 
 
 def column_gaps(hdb_root: Path, declared: dict[str, list[str]]) -> dict[str, dict[str, set[str]]]:

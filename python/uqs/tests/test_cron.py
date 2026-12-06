@@ -459,6 +459,29 @@ def test_status_flags_failing_overdue_and_never_run(cron_dir):
     assert runs.status(e, at("2026-11-28T06:30") + timedelta(minutes=1))["state"] == "failing"
 
 
+@pytest.mark.parametrize(("code", "state"), [(6, "no work"), (4, "stopped"), (0, "ok")])
+def test_status_does_not_call_no_work_or_a_requested_stop_failing(cron_dir, code, state):
+    """#3254: `--once` with nothing to do exits 6, a stopped bounded run 4 - neither failed."""
+    e = entries.entry("d", "*/5 * * * *", "job run x --once")
+    out = entries.outcomes_path("d")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    record = {"entry": "d", "started": "2026-11-27T06:00:00+00:00", "finished": "x",
+              "command": [], "exit_code": code}  # fmt: skip
+    out.write_text(json.dumps(record) + "\n")
+    assert runs.status(e, at("2026-11-27T06:03"))["state"] == state
+
+
+@pytest.mark.parametrize("flag", ["--wait", "--once"])
+def test_the_plan_rehearsal_drops_flags_a_plan_refuses(flag):
+    """#3254: `--mode plan` refuses --wait and --once, which a scheduled backfill may
+    carry; the rehearsal drops them (and runs nothing here: only its words are read)."""
+    e = entries.entry("d", "10 6 * * *", f"job backfill deals_backfill --last 1d {flag}")
+    parsed = check.Parsed(check.BACKFILL, "deals_backfill", given=frozenset({"--last", flag}))
+    args = check.plan_args(e, parsed)
+    assert args is not None and flag not in args and args[-2:] == ["--mode", "plan"]
+    assert e.args[-1] == flag, "the scheduled command keeps it"
+
+
 def test_cli_status_reports_entries_and_crontab_findings(fake_crontab, cron_dir):
     fake_crontab.write_text("5 5 * * * /old/uqs cron run gone\n")
     entries.save({DEALS.name: DEALS})
