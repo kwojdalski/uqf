@@ -94,6 +94,16 @@
     .qunit.assertTrue[.z.p>=.qetl.source.clip_to_complete[`w;`ct_src;7i;1b;later];"an unbounded live source stops at now"];
     .qunit.assertTrue[.z.p>=.qetl.source.clip_to_complete[`w;`ct_src;0Ni;0b;later];"and so does the fixture"]};
 
+/ #3260 COREB-13: the cap at now is the clock's, not the source's - said as that, at INFO, not as a
+/ WARNING that the source's complete_through clipped the range on every run.
+.qt.qetl.source.complete_through.test_the_cap_at_now_is_not_reported_as_the_sources_bound:{[t]
+    lines:.qt.support.captured_log[0b;{.qetl.source.clip_to_complete[`w;`ct_src;7i;1b;.z.p+2D]}];
+    .qunit.assertEquals[lines[;0 1 2];enlist (`INFO;`source;"range clipped to now - nothing after now is complete; the rest stays uncovered for the next run");
+        "one INFO line, naming now"];
+    .qt.qetl.source.complete_through.bound:2026.09.01D12:00;
+    lines:.qt.support.captured_log[0b;{.qetl.source.clip_to_complete[`w;`ct_src;7i;1b;2026.09.03D00:00]}];
+    .qunit.assertEquals[lines[;0];enlist `WARNING;"a source's own bound still warns"]};
+
 .qt.qetl.source.complete_through.test_planning_never_reaches_past_now:{[t]
     .qpipe.job.ct_backfill.init[`source_version`range_from`range_to!(`v1;`timestamp$.z.d-1;`timestamp$.z.d+2)];
     .qetl.job.bounded.write_state[`ct_backfill;`source_version;`v1];

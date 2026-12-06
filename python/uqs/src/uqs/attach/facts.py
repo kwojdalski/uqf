@@ -73,6 +73,16 @@ class Host:
         at_a, at_b = set(_addresses(a)), set(_addresses(b))
         return not (at_a and at_b) or bool(at_a & at_b)
 
+    def known_same(self, a: str, b: str) -> bool:
+        """Whether host names `a` and `b` are known to be one machine: the same
+        name, one the other without its domain, both this machine, or both
+        resolving to a shared address. The strict twin of `same_machine`, for a
+        caller that refuses on a mismatch (ATTACH-13)."""
+        a, b = a.lower(), b.lower()
+        if a == b or _short_form(a, b) or (self.is_local(a) and self.is_local(b)):
+            return True
+        return bool(set(_addresses(a)) & set(_addresses(b)))
+
 
 def _short_form(a: str, b: str) -> bool:
     """Whether one of two host names is the other without its domain: the same

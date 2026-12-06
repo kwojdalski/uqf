@@ -301,7 +301,11 @@ reorder_to:`symbol$();
 if[op~`reorder; reorder_to:`$"," vs arg];
 if[op~`rename;
     p:pair[arg;"rename"]; target_col:p 0; new_value:`$p 1;
-    if[not validcolname new_value; refuse string[new_value]," is not a valid column name"]];
+    if[not validcolname new_value; refuse string[new_value]," is not a valid column name"];
+    / a partition name is the column q adds to every partitioned table: a stored
+    / column of that name is shadowed by it (TWINS-8; uqs.model.qnames' rule)
+    if[new_value in `date`month`year`int;
+        refuse string[new_value]," is the HDB's partition column, which q adds to every partitioned table: queries would read the partition, not the column"]];
 if[op~`attr;
     p:pair[arg;"attr"]; target_col:p 0; new_value:`$p 1;
     if[not new_value in `p`s`g`u`none; refuse "an attribute is p, s, g, u or none, not ",p 1];

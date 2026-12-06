@@ -91,15 +91,16 @@
 / How long a subscriber waits for its one batch: -once_timeout SECONDS, else the default.
 / @param opts the parsed command line, as .Q.opt returns it
 / @return the wait, a timespan
-/ @throws error when the value is not a positive number of seconds, or is past max_timeout
+/ @throws error when the value is not one positive number of seconds, or is past max_timeout
 / @eg .qetl.once.timeout_from_flags .Q.opt ("-once_timeout";"90")  ->  0D00:01:30.000000000
 .qetl.once.timeout_from_flags:{[opts]
     if[not `once_timeout in key opts; :.qetl.once.default_timeout];
-    raw:$[count opts`once_timeout; first opts`once_timeout; ""];
-    secs:"F"$raw;
+    raw:" " sv opts`once_timeout;
+    secs:$[1=count opts`once_timeout; "F"$raw; 0n];
     if[null secs; '"once: -once_timeout must be a number of seconds, got \"",raw,"\""];
-    if[secs<=0f; '"once: -once_timeout must be positive, got ",raw];
-    t:`timespan$`long$secs*1e9;
+    / checked after the cast too: a wait under half a nanosecond rounds to none
+    t:$[secs>0f; `timespan$`long$secs*1e9; 0D];
+    if[t<=0D; '"once: -once_timeout must be positive, got ",raw];
     if[t>.qetl.once.max_timeout;
         '"once: -once_timeout ",raw," is past the longest wait, ",string[`long$.qetl.once.max_timeout%1000000000]," seconds"];
     t}

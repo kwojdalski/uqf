@@ -102,3 +102,15 @@
     .qunit.assertEquals[.qf.mkt.vol_trade_rate[([] time:`timestamp$();price:`float$());win];0f;"no trade"];
     .qt.support.assertApprox[enlist .qf.mkt.vol_trade_rate[([] time:t0+0 1000000000;price:100 100f);win];enlist 2%60;1e-15;"two trades"];
     .qunit.assertTrue[null .qf.mkt.vol_trade_rate[([] time:enlist t0;price:enlist 100f);::];"over the trades' own span one trade is still no span"]};
+
+.qt.qf.mkt.volatility_ticks.test_tick_levels_round_a_half_tick_the_same_on_every_interpreter:{[t]
+    / #3265: 1.10005 is 11000.5 ticks of 0.0001; `long$ made it 11001 on KDB-X and 11000 on PeachQ, a fourth level on one. Half away
+    / from zero: 11001 11001 11002 11003, three levels.
+    w:([] time:2026.09.17D10:00:00.000000000+1000000000*til 4; mid:1.10005 1.10015 1.10025 1.10035);
+    .qunit.assertEquals[.qf.mkt.vol_tick_levels[w;enlist[`tick]!enlist 0.0001];3f;"three levels on both interpreters"]};
+
+.qt.qf.mkt.volatility_ticks.test_an_infinite_tick_is_refused:{[t]
+    / #3265: tick 0w passed the positive check and read every move as zero ticks.
+    w:([] time:2026.09.17D10:00:00.000000000+1000000000*til 3; mid:100 100.5 100.5);
+    .qunit.assertThrows[{[w] .qf.mkt.vol_tick_move[w;enlist[`tick]!enlist 0w]};w;"vol_tick_move: param tick must be finite";"tick_move"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_tick_levels[w;enlist[`tick]!enlist 0w]};w;"vol_tick_levels: param tick must be finite";"tick_levels"]};

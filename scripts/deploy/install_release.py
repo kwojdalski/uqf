@@ -12,7 +12,8 @@ In order, each step refusing with what to do before the next one writes:
 
   1. integrity - every file RELEASE_MANIFEST.json lists has its recorded sha256;
   2. platform  - this host's OS, architecture and glibc meet the artifact's
-     target: the glibc its wheels need, which the manifest records;
+     target: the glibc its wheels need, which the manifest records, and the
+     glibc a carried CPython needs, when it is the interpreter;
   3. host      - every tool the manifest's host contract names is on PATH: what
      torq.sh and the release's processes run (docs/guides/deploy.md, "The
      minimum host contract"), the list preflight checks on a push;
@@ -26,7 +27,8 @@ In order, each step refusing with what to do before the next one writes:
      --frontend, uqf-frontend) are installed from `.release/wheels`
      with `--no-index` and the lock's hashes required: no registry is reached,
      and a wheel that is missing or altered is refused rather than fetched;
-  6. environment - `deploy.env` is written when there is anything for it: with
+  6. environment - `deploy.env` is always written, as a push writes one, since
+     `uqs --target` and adoption launch a release by it: with
      `--env-file`, a line loading that site file, so `.venv/bin/uqs` (and
      `uqs --target`) run the release with it; for a release that carries
      KX's Kafka client, UQF_KFK_HOME and LD_LIBRARY_PATH naming the release's
@@ -126,21 +128,23 @@ def check_platform(target: dict, system: str, machine: str, libc: tuple[str, str
         raise Refused(f"this host runs {system}; the release was built for {want_os}")
     if want_arch and ARCH_ALIASES.get(machine, machine) != want_arch:
         raise Refused(f"this host is {machine}; the release was built for {want_arch}")
-    floor = glibc_floor(target)
+    check_glibc(glibc_floor(target), libc, "the release's wheels need")
+
+
+def check_glibc(floor: tuple[int, int] | None, libc: tuple[str, str], what: str) -> None:
+    """This host's glibc at or above `floor`, which `what` (with its verb) asks
+    for; no floor, no check."""
     if floor is None:
         return
     lib, version = libc
     if lib != "glibc" or not version:
         raise Refused(
-            f"the release's wheels need glibc {floor[0]}.{floor[1]} or later, and this "
+            f"{what} glibc {floor[0]}.{floor[1]} or later, and this "
             f"host's C library could not be identified as glibc ({lib or 'unknown'})"
         )
     have = tuple(int(p) for p in version.split(".")[:2])
     if have < floor:
-        raise Refused(
-            f"the release's wheels need glibc {floor[0]}.{floor[1]} or later; "
-            f"this host has {version}"
-        )
+        raise Refused(f"{what} glibc {floor[0]}.{floor[1]} or later; this host has {version}")
 
 
 def check_host(manifest: dict, which=shutil.which) -> list[str]:
@@ -162,12 +166,15 @@ def check_python(python: str, target: dict) -> str:
     exe = shutil.which(python) if os.sep not in python else python
     if not exe or not os.access(exe, os.X_OK):
         raise Refused(f"no executable Python {python!r} - pass --python PATH")
-    out = subprocess.run(
-        [exe, "-c", "import sys; print('%d.%d' % sys.version_info[:2])"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    try:
+        out = subprocess.run(
+            [exe, "-c", "import sys; print('%d.%d' % sys.version_info[:2])"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as exc:
+        raise Refused(f"{exe} could not be run: {exc}") from None
     version = out.stdout.strip()
     want = str(target.get("python", ""))
     if out.returncode or not version:
@@ -252,7 +259,12 @@ def _run(argv: list[str], what: str, release: Path) -> None:
         "PIP_DISABLE_PIP_VERSION_CHECK": "1",
         "PIP_NO_INPUT": "1",
     }
-    done = subprocess.run(argv, cwd=release, env=env, capture_output=True, text=True, check=False)
+    try:
+        done = subprocess.run(
+            argv, cwd=release, env=env, capture_output=True, text=True, check=False
+        )
+    except OSError as exc:
+        raise Refused(f"{what} failed: {exc}") from None
     if done.returncode:
         said = "\n".join((done.stderr or done.stdout).strip().splitlines()[-12:])
         raise Refused(f"{what} failed (exit {done.returncode}):\n{said}")
@@ -343,6 +355,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"install_release: the host has the {len(tools)} tools the release runs")
         check_env_file(args.env_file)
         record = (manifest.get("python") or {}).get("runtime")
+        if record and args.python is None:
+            # the carried CPython is the interpreter: its own glibc floor too
+            carried = f"the carried Python {record['version']} needs"
+            check_glibc(glibc_floor(record), platform.libc_ver(), carried)
         if args.check and record and args.python is None:
             print(
                 f"install_release: the platform matches; the release carries Python "
@@ -350,17 +366,19 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 0
         python = args.python or (carried_python(release, record) if record else "python3")
+        if os.sep in python:
+            # the install runs from inside the release: a relative path must
+            # name the same interpreter there as it did here
+            python = os.path.abspath(python)
         version = check_python(python, target)
         print(f"install_release: platform and Python {version} ({python}) match the target")
         if args.check:
             return 0
         install(release, manifest, python)
-        lines = env_lines(release, manifest, args.env_file)
-        if lines:
-            write_env(release, lines)
-        else:
-            # a reinstall must not keep an earlier run's site file (#2444)
-            (release / ENV_FILE).unlink(missing_ok=True)
+        # always written, even with nothing in it: uqs --target and adopt
+        # launch a release by its deploy.env; rewritten whole, so a reinstall
+        # keeps no earlier run's site file (#2444)
+        write_env(release, env_lines(release, manifest, args.env_file))
         (release / INSTALLED).write_text(
             json.dumps(
                 {

@@ -170,6 +170,8 @@ if[not `serve in key .Q.opt .z.x; system "l src/init.q"; system "l src/etl/init.
 
 / What the server was asked since it was last read: (kind; rows; bytes; ms) per query.
 .qdev.bench.hdbstats:()
+/ The window file this server was started on: how the benchmark tells it from a stranger.
+.qdev.bench.served:""
 
 / Read and reset the server's counts. Run on the server.
 / @return the list of (kind; rows returned; bytes returned; ms) since the last read
@@ -178,6 +180,7 @@ if[not `serve in key .Q.opt .z.x; system "l src/init.q"; system "l src/etl/init.
 / Become the HDB: hold the saved window and answer queries, counting each. Run on the server.
 / @param file the saved window, `executions`market_data
 .qdev.bench.serve:{[file]
+    `.qdev.bench.served set file;
     d:get hsym `$file;
     `executions set update date:`date$source_time from d`executions;
     `market_data set update date:`date$source_time from d`market_data;
@@ -186,6 +189,7 @@ if[not `serve in key .Q.opt .z.x; system "l src/init.q"; system "l src/etl/init.
     `.z.pc set {[h] if[(h>0) and 0=count key .z.W; exit 0]};
     `.z.pg set {[x]
         if[(first x)~`.qdev.bench.take_stats; :.qdev.bench.take_stats[]];
+        if[(first x)~`.qdev.bench.whoami; :.qdev.bench.served];
         t0:.z.p;
         r:value x;
         ms:`long$(.z.p-t0)%1000000;
@@ -195,7 +199,9 @@ if[not `serve in key .Q.opt .z.x; system "l src/init.q"; system "l src/etl/init.
 
 / Start the server process on a port nothing else is listening on, and wait until it answers.
 / A port is tried, and another when nothing answers on it in ten seconds: the machine may be
-/ running other processes, and this one chooses its port at random.
+/ running other processes, and this one chooses its port at random. What answers must name the
+/ window file this run wrote: a process already on that port is someone else's, and is closed
+/ and left alone rather than sent its queries and, at the end, `exit 0` (#3268).
 / @param inputs the synthetic window
 / @return `port`dir`handle!(...)
 .qdev.bench.start_hdb:{[inputs]
@@ -210,11 +216,19 @@ if[not `serve in key .Q.opt .z.x; system "l src/init.q"; system "l src/etl/init.
         tries:0;
         while[(null h) and tries<150;
             h:@[{hopen (`$"::",string x;2000)};port;{0Ni}];
-            if[null h; system "sleep 0.2"];
+            if[not null h;
+                if[not .qdev.bench.is_ours[h;dir,"/inputs"]; hclose h; h:0Ni; tries:150]];
+            if[(null h) and tries<150; system "sleep 0.2"];
             tries+:1];
         attempts+:1];
     if[null h; -1 "the HDB stand-in did not start; see ",dir,"/server.log"; exit 1];
     `port`dir`handle!(port;dir;h)}
+
+/ Does the process on handle h serve the window at `file` - is it the one this run started?
+/ @param h an open handle
+/ @param file the window file the server was started on
+/ @return a boolean
+.qdev.bench.is_ours:{[h;file] file~@[h;(`.qdev.bench.whoami;::);{[e] ""}]}
 
 / Stop the server and remove its files.
 / @param hdb what start_hdb returned

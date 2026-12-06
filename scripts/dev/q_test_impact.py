@@ -375,13 +375,14 @@ def tracked(root: Path) -> list[str]:
     """Every file of the tree: git's view when it is a checkout, else a walk."""
     try:
         out = subprocess.run(
-            ["git", "ls-files", "-co", "--exclude-standard"],
+            ["git", "ls-files", "-co", "--exclude-standard", "-z"],
             cwd=root,
             capture_output=True,
             text=True,
             check=True,
-        ).stdout.splitlines()
-        return sorted(p for p in out if (root / p).is_file())
+        ).stdout.split("\0")
+        # -z: one per line C-quotes a non-ASCII path, which then is no file.
+        return sorted(p for p in out if p and (root / p).is_file())
     except subprocess.CalledProcessError, FileNotFoundError:
         found = []
         for dirpath, dirnames, filenames in os.walk(root):
@@ -829,27 +830,27 @@ def changed_paths(base: str, root: Path = REPO, head: str = "HEAD") -> list[str]
 
     `--no-renames`, so a renamed file is its old path deleted and its new one
     added - a deleted .q runs the whole suite, which a rename must too."""
-    out = subprocess.run(
-        ["git", "diff", "--name-only", "--no-renames", f"{base}...{head}"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
-    return [p for p in out.splitlines() if p]
+    return _diff_names(f"{base}...{head}", root=root)
 
 
 def uncommitted(root: Path = REPO) -> list[str]:
     """What the index and the working tree change against HEAD - in a commit
     hook, the commit being made (pre-commit has set unstaged changes aside)."""
+    return _diff_names("HEAD", root=root)
+
+
+def _diff_names(*revs: str, root: Path) -> list[str]:
+    """`git diff --name-only` over `revs`, read NUL-separated: without `-z`
+    git C-quotes a path holding a non-ASCII byte, and the quoted text names no
+    file the selector knows (#3268)."""
     out = subprocess.run(
-        ["git", "diff", "--name-only", "--no-renames", "HEAD"],
+        ["git", "diff", "--name-only", "--no-renames", "-z", *revs],
         cwd=root,
         capture_output=True,
         text=True,
         check=True,
     ).stdout
-    return [p for p in out.splitlines() if p]
+    return [p for p in out.split("\0") if p]
 
 
 # --------------------------------------------------------------------------
@@ -911,7 +912,13 @@ def plan_for(changed: Iterable[str], root: Path = REPO) -> Plan:
     return Plan(files, f"{len(files)} of {sel.total} suite files reach the change", sel.modules)
 
 
-def _changed(base: str, root: Path) -> list[str]:
+def _changed(base: str, root: Path, environ: dict[str, str] | None = None) -> list[str]:
+    """What the gate selects for: `base...HEAD` and what is uncommitted - or,
+    in a pre-push hook, `base...` the commit being pushed, which need not be
+    HEAD (`git push origin other:other`) and holds nothing uncommitted (#3268)."""
+    env = os.environ if environ is None else environ
+    if pushed := env.get("PRE_COMMIT_TO_REF"):
+        return changed_paths(base, root, head=pushed)
     return changed_paths(base, root) + uncommitted(root)
 
 

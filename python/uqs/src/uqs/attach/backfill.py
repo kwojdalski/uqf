@@ -51,6 +51,7 @@ from uqs.attach.schema import (
 )
 from uqs.model import plant_metadata
 from uqs.model.declarations import Declaration, read_declarations
+from uqs.model.q_source import strip_q_comments
 from uqs.paths import TABLES_FILE, UqsError, UqsPaths
 from uqs.stack import backfill as stack_backfill
 from uqs.stack import backfill_status, runs
@@ -139,7 +140,7 @@ def _table_in(path: Path, table: str) -> TableSpec | None:
     lines declare: an untyped `()` column is refused without them (#1451)."""
     if not path.is_file():
         return None
-    lines = path.read_text().splitlines()
+    lines = strip_q_comments(path.read_text()).splitlines()  # as q loads it (ATTACH-4)
     try:
         nested: dict[str, str] = {}
         for line in lines:

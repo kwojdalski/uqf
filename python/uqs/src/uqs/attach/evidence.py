@@ -58,7 +58,9 @@ def evidence(att: Attachment, obs: Observation, host: Host, ipc: Ipc) -> Evidenc
         if int(probe.get("msgcount", {}).get(t, 0)) or int(probe.get("rowcount", {}).get(t, 0)):
             ev.reasons.append(f"{t}: the tickerplant counted messages")
         for f in probe.get("logfiles", {}).get(t, []):
-            if int(f["size"]) > EMPTY_LOG:
+            if int(f["size"]) < 0:  # the probe could not size it: not "empty" (ATTACH-7)
+                ev.unknown.append(f"{t}: log {Path(f['name']).name} could not be sized")
+            elif int(f["size"]) > EMPTY_LOG:
                 ev.reasons.append(f"{t}: log {Path(f['name']).name} holds {f['size']} bytes")
         if int(probe.get("buffered", {}).get(t, 0)) > 0:
             ev.reasons.append(f"{t}: the tickerplant holds buffered rows")
@@ -97,7 +99,9 @@ def _on_stack_disk(att: Attachment, table: str, tp: Proc | None, ipc: Ipc, ev: E
     for what in answer.get("unread", []):
         ev.unknown.append(f"{table}: on {att.stack.host}, {what}")
     for log in answer.get("logs", []):
-        if int(log["size"]) > EMPTY_LOG:
+        if int(log["size"]) < 0:
+            ev.unknown.append(f"{table}: an earlier log {log['name']} could not be sized")
+        elif int(log["size"]) > EMPTY_LOG:
             ev.reasons.append(f"{table}: an earlier log {log['name']} holds {log['size']} bytes")
     for label, root, held in zip(
         labels, request["dirs"], answer.get("partitions", []), strict=False

@@ -118,11 +118,27 @@ def _judge(att: Attachment, ev: Evidence, spec: TableSpec) -> tuple[bool, str]:
             return False, f"{table}: {att.name} keeps no +uses block for it"
         if ev.text is None:
             return False, unread
+        uses = att.name + block_text.USES
+        if ev.applied and not _holds(ev.text, uses):
+            # As for a created table's block: a restart reads the file, not the manifest,
+            # and without the block it does not make this attachment a user (ATTACH2-5).
+            return False, (
+                f"{table}: {att.name}'s +uses block is no longer in the schema file the "
+                "tickerplant reads at start"
+            )
         if block_text.defined_by(ev.text, table):
             return True, ""
         owner = ev.owners.get(table) or "another attachment"
         return False, creator_runtime_only(att, table, owner)
     return False, f"{table}: not registered by {att.name}"
+
+
+def _holds(text: str, name: str) -> bool:
+    """Whether `text` holds the block named `name` (a half one counts: not ours to judge)."""
+    try:
+        return block_text.locate(text, name) is not None
+    except AttachmentError:
+        return True
 
 
 def adopted_runtime_only(att: Attachment, spec: TableSpec) -> str:

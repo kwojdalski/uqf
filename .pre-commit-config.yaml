@@ -384,7 +384,8 @@ repos:
             # Only the suites the change reaches (#1690): q_test_impact.py reads
             # q-lint's dependency graph and selects for origin/master...HEAD
             # plus what is being committed - the branch's whole change, not
-            # just this commit. It
+            # just this commit; at a push, origin/master... the pushed commit,
+            # which need not be HEAD (#3268). It
             # prints ALL - and the whole suite runs - when it says so, when it
             # cannot run (no graph-capable qlinter; see .qlinter-version),
             # or when UQF_Q_TESTS_FULL=1 or UQF_HOOKS_FULL=1. The selection

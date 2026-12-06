@@ -89,6 +89,8 @@
 .qetl.source.utc_to_local:{[tz;ts]
     tsv:(),ts;
     if[0=count tsv; :ts];
+    / a null has no instant, and was reported as 0Wp predating the table (#3260 COREB-14)
+    if[any null tsv; '"utc_to_local: a null timestamp has no local time in ",string tz];
     a:.qetl.source.offset_at[tz;tsv];
     if[any null a;
         '"utc_to_local: ",string[tz]," has no rule covering ",
@@ -149,6 +151,7 @@
 /   spring-forward gap, 2 in an autumn repeated hour
 / @private
 .qetl.source.local_candidates:{[tz;tsv]
+    if[any null tsv; '"local_to_utc: a null timestamp has no UTC instant in ",string tz];
     offs:.qetl.source.offsets_for[tz];
     if[0=count offs;
         '"local_candidates: no offsets for zone ",string tz];

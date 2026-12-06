@@ -10,10 +10,10 @@
 // column's ratio per setting.
 //
 // IT NEVER WRITES TO THE HDB. Each setting is a copy of the one partition in a temporary
-// directory (-tmp, else mktemp -d; refused when inside the HDB), written by
-// compression_lib.q's write_copy with -19! from the HDB's file as the source and checked
-// to read back equal; the HDB's sym file is copied beside it. The directory is removed at the
-// end unless -keep.
+// directory (made fresh by mktemp -d, under -tmp DIR when given; refused when inside the HDB),
+// written by compression_lib.q's write_copy with -19! from the HDB's file as the source and
+// checked to read back equal; the HDB's sym file is copied beside it. That fresh directory - never
+// DIR itself, nor anything else in it (#3268) - is removed at the end unless -keep.
 //
 // CANDIDATES. current: the files as the HDB holds them. policy: what this stack's declared
 // policy gives the table (.qetl.compression.resolve, src/etl/compression_policy.q, column
@@ -87,7 +87,8 @@ segs:.qdev.cbench.path each .qdev.cbench.segments hdb;
 guarded:distinct (hdb_text;.qdev.cbench.absolute[cwd;arg[`hdb;""]]),segs;
 refuse_inside:{[d] if[any .qdev.cbench.inside[d] each guarded; fail "-tmp ",d," is inside the HDB; the benchmark writes only outside it"]};
 tmp:$[`tmp in key opts;
-    [refuse_inside .qdev.cbench.absolute[cwd;first opts`tmp]; system "mkdir -p ",.qdev.cbench.sh first opts`tmp; abs_dir first opts`tmp];
+    [refuse_inside .qdev.cbench.absolute[cwd;first opts`tmp]; system "mkdir -p ",.qdev.cbench.sh first opts`tmp;
+        first system "mktemp -d ",.qdev.cbench.sh (abs_dir first opts`tmp),"/compression.XXXXXX"];
     first system "mktemp -d"];
 refuse_inside tmp;
 

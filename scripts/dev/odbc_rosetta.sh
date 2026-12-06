@@ -101,10 +101,16 @@ setup_qhome() {
         echo "KX odbc.so: fetching and relinking to $PREFIX/lib"
         # Downloaded straight into the overlay, never into a working
         # directory: q's 2: searches the current directory first, and an
-        # unpatched copy there is loaded instead of this one.
-        curl -sSfL -o "$QHOME_OVERLAY/m64/odbc.so" "$KX_KDB_RAW/m64/odbc.so"
-        install_name_tool -change /usr/lib/libodbc.2.dylib "$PREFIX/lib/libodbc.2.dylib" "$QHOME_OVERLAY/m64/odbc.so"
-        codesign -f -s - "$QHOME_OVERLAY/m64/odbc.so"
+        # unpatched copy there is loaded instead of this one. Patched and
+        # signed under a temporary name and only then renamed into place: a
+        # setup that stopped half way left an unpatched odbc.so that every
+        # later setup took as done (#3268).
+        partial="$QHOME_OVERLAY/m64/.odbc.so.partial"
+        rm -f "$partial"
+        curl -sSfL -o "$partial" "$KX_KDB_RAW/m64/odbc.so"
+        install_name_tool -change /usr/lib/libodbc.2.dylib "$PREFIX/lib/libodbc.2.dylib" "$partial"
+        codesign -f -s - "$partial"
+        mv -f "$partial" "$QHOME_OVERLAY/m64/odbc.so"
     fi
 }
 

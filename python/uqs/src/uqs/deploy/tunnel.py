@@ -64,6 +64,13 @@ def list_args(runtime: str | None, base_port: int | None) -> list[str]:
     return args + (["--base-port", str(base_port)] if base_port is not None else [])
 
 
+def _unknown_command(done: subprocess.CompletedProcess) -> bool:
+    """A usage error for a command or option the release lacks - what a release
+    from before #1882 says - not any other refusal at exit 2 (a bad --runtime)."""
+    said = diagnostic(done)
+    return "No such command" in said or "No such option" in said
+
+
 def _too_old(r: control.Remote) -> UqsError:
     """A release that lists its processes in a form from before #1882 - as
     `{procname}` rows, or not as `uqs process list` at all (#1858). Refused
@@ -105,7 +112,7 @@ def remote_processes(
     except OSError as exc:
         raise UqsError(f"could not run ssh: {exc}") from None
     control.refuse_unreached(r, done.returncode)
-    if done.returncode == USAGE_ERROR:
+    if done.returncode == USAGE_ERROR and _unknown_command(done):
         raise _too_old(r)
     if done.returncode:
         said = diagnostic(done) or "nothing"

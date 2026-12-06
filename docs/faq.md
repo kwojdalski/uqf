@@ -134,7 +134,8 @@ table. As the run moves past each day, that day's partitions are sorted with
 `p#sym` (or the table's declared sort rule) and the running HDB is asked to
 reload - at most every `UQF_HDB_RELOAD_SECONDS` (default 30), and once more at
 the end. In plain q the same worker writes to an in-memory table instead. See
-[`io_hdb.q`](../src/etl/core/io_hdb.q) and
+[`io_hdb.q`](../src/etl/core/io_hdb.q), its staging area in
+[`io_hdb_staging.q`](../src/etl/core/io_hdb_staging.q), and
 [on_conflict](reference/pipeline-declarations.md).
 
 ## How is a backfill job different from TorQ's dataloader?

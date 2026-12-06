@@ -8,10 +8,16 @@ bytes, split into lines that keep their own endings, and a change is exactly
 one line added, replaced or taken out; every other byte - the header and its
 column order, unknown columns, quoting, CRLF or LF, a missing final newline on
 any line but the one a row is appended after - is written back as it was read.
+A CRLF file whose last column is one the row needs is refused (`row`): torq.sh
+reads that column with the carriage return still on it.
 
 No comment or marker goes into the file: torq.sh reads every line after the
 header as a process (`awk -F,`), and TorQ's q reads it as a table. What row is
 an attachment's own is recorded in its manifest instead (native.py).
+
+Every read-change-write of one file holds `locked` on it: two attachments
+share one site file, and each holds only its own attachment lock, so without
+it the second write drops the first's row (RACES-11).
 
 A write is atomic - a temporary file beside it, the original's mode (and owner,
 where this user may set it), then a rename - so a reader sees the old file or
@@ -22,12 +28,17 @@ first: the rename must replace the registry, not the link.
 from __future__ import annotations
 
 import csv
+import fcntl
+import hashlib
 import os
 import re
 import stat
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from uqs.attach import config
 from uqs.attach.config import AttachmentError
 
 #: Characters a value may not hold: torq.sh splits a line on every comma and
@@ -101,6 +112,18 @@ class Registry:
                     f"the {name} value {value!r} holds a comma, quote or line break, which "
                     "torq.sh would split: it cannot go into a process file"
                 )
+        last = self.header[-1]
+        if self.eol == b"\r\n" and (last == "qcmd" or values.get(last)):
+            # torq.sh splits each line with awk and keeps the carriage return on
+            # the last field: header `qcmd\r` is never found, so a native start
+            # runs plain q and skips the start gate (ATTACH2-3, #1845).
+            raise AttachmentError(
+                f"{self.path} has CRLF line endings and its last column is {last}: torq.sh "
+                f"reads that column with a carriage return on the end, so a native start would "
+                f"not use the row's {last} (a missing qcmd runs plain q, without the start "
+                "gate). Convert the file to LF line endings, or add a column after "
+                f"{last}, then run it again"
+            )
         return ",".join(values.get(name, "") for name in self.header)
 
     # ------------------------------------------------------------ changes
@@ -118,6 +141,22 @@ class Registry:
         """The file with exactly `old`'s line taken out, ending and all."""
         index = next(i for i, line in enumerate(self.lines) if i and _text(line) == old)
         return b"".join(self.lines[:index] + self.lines[index + 1 :])
+
+
+@contextmanager
+def locked(path: Path | str, root: Path | None = None) -> Iterator[None]:
+    """Hold the one lock every attachment takes to change the process file at
+    `path` (by the file it resolves to), waiting for another holder. The lock
+    file lives in the attachments' state folder, not beside the site's file."""
+    key = hashlib.sha256(str(Path(path).resolve()).encode()).hexdigest()[:16]
+    folder = (root or config.state_root()) / ".registry-locks"
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / f"{key}.lock").open("w") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
 
 
 def write(path: Path, data: bytes, mode: int | None = None) -> None:

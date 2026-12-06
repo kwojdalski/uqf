@@ -70,6 +70,17 @@
     "POST ",path," HTTP/1.1\r\nHost: ",host,"\r\n",.qetl.webhook.auth_header[cred],"Content-Type: application/json\r\nContent-Length: ",
     string[count body],"\r\nConnection: close\r\n\r\n",body}
 
+/ The request path and the credentials of a split URL, as they go on the wire.
+/ .Q.hap leaves both as written: the user:password percent-encoded, as a URL
+/ must carry `@` or `:` in a password - sent so, Basic auth answered 401 - and
+/ the path with any #fragment, which is the client's and never sent (#3259).
+/ @param u the .Q.hap result: (scheme://; user:password; host[:port]; path)
+/ @return (path, from the slash; user:password decoded)
+/ @eg .qetl.webhook.wire_parts ("http://";"bot:p%40ss";"hook.invalid";"/t?x=1#frag")  ->  ("/t?x=1";"bot:p@ss")
+.qetl.webhook.wire_parts:{[u]
+    path:(u[3]?"#")#u 3;
+    ($[count path; path; "/"]; .h.uh u 1)}
+
 / POST JSON and return the raw response, whatever its status. For a caller
 / that must tell one non-2xx from another (PagerDuty: 429 and 5xx retry, 400
 / never succeeds) or read a header such as Retry-After; `post` is this plus
@@ -82,9 +93,9 @@
 .qetl.webhook.exchange:{[target;body]
     url:$[-11h=type target; 1_string target; target];
     u:.Q.hap url;
-    path:$[count u 3; u 3; "/"];
+    w:.qetl.webhook.wire_parts u;
     h:hopen .qetl.webhook.address u;
-    res:.[{[h;req] (1b;h req)}; (h;.qetl.webhook.request[u 2;path;u 1;body]); {[e] (0b;e)}];
+    res:.[{[h;req] (1b;h req)}; (h;.qetl.webhook.request[u 2;w 0;w 1;body]); {[e] (0b;e)}];
     hclose h;
     if[not first res; 'last res];
     last res}

@@ -2,8 +2,8 @@
 / the book looks like (imbalance, microprice, depth; the ladder's shape is
 / microstructure_shape.q, the event tape's features microstructure_tape.q) and
 / how it's moving (order flow imbalance, velocity/acceleration, queue
-/ depletion) - built on top of execution.q's sweep_price/vwap and
-/ forwards.q's require_depth_quotes/quotes table shape.
+/ depletion) - built on top of book.q's sweep_price, execution.q's vwap and
+/ schema.q's .qf.util.require_depth_quotes/quotes table shape.
 / .
 / PROVENANCE. The formulas were mined from an external equity LOB deep-RL
 / feature catalog built on Databento MBP-10 data, then re-expressed against
@@ -21,7 +21,7 @@
 / one snapshot per row; Tier 2 needs a time-ordered slice for one sym and
 / diffs consecutive snapshots, so its first row is conventionally 0/null.
 / .
-/ Unlike execution.q/forwards.q, Tier 1 functions here take a whole COLUMN
+/ Unlike book.q's sweep_price and cross.q's cross_book, Tier 1 functions here take a whole COLUMN
 / from a quotes table - i.e. bid_prices/bid_sizes/ask_prices/ask_sizes are
 / each a vector of vectors, one level-0-first level-vector per row/
 / snapshot - and return a vector aligned to those rows, the same
@@ -53,6 +53,17 @@
     if[count deep; out[deep]:"f"$levels[deep;level]];
     out};
 
+/ Private: refuse a number of book levels that is not a whole number of at least 1. Zero levels summed to a
+/ misaligned atom, and a fraction or a negative count failed with a bare 'type or 'domain (#3265).
+/ @param fn_name the caller, for the message
+/ @param n_levels how many levels the caller aggregates over
+/ @throws error naming the caller
+/ @private
+.qf.mkt.require_levels:{[fn_name;n_levels]
+    ok:$[(type n_levels) in -5 -6 -7h; n_levels>=1; 0b];
+    if[not ok; '(string[fn_name],": n_levels must be a positive integer number of book levels, got ",.Q.s1 n_levels)];
+    };
+
 / Private: sum of level_at[sizes;l] for l in til n_levels, per row. A row shallower than
 / n_levels sums the levels it has: a level that does not exist is no size, not a null.
 / @param sizes a vector of vectors, one level-0-first vector per row
@@ -79,7 +90,7 @@
 .qf.mkt.l0_price:{[prices]
     (.qf.mkt.top_sides ([] bid_prices:prices; ask_prices:prices))`bid};
 
-/ L0 mid price, per row - the natural companion to forwards.q's
+/ L0 mid price, per row - the natural companion to cross.q's
 / cross_ref_price_at "mid" concept, for a plain quotes column rather than
 / a swept size. Judged on prices alone (see l0_price): a caller holding
 / sizes that wants a zero-size level 0 refused takes the mid of top_sides.
@@ -116,9 +127,11 @@
 / book_imbalance). Exactly 0 when no size is left to weigh, as for a book of withdrawn levels.
 / @param n_levels how many levels (0..n_levels-1) to aggregate over
 / @return a vector, one imbalance value per row, in [-1,1]
+/ @throws error if n_levels is not a positive integer
 / @eg .qf.mkt.order_book_imbalance[enlist 100 50;enlist 40 60;2]  -> ,0.2
 / @eg .qf.mkt.order_book_imbalance[(100 50;enlist 30f);(40 60;enlist 10f);2]  -> 0.2 0.5
 .qf.mkt.order_book_imbalance:{[bid_sizes;ask_sizes;n_levels]
+    .qf.mkt.require_levels[`order_book_imbalance;n_levels];
     total_bid:.qf.mkt.sum_levels[bid_sizes;n_levels];
     total_ask:.qf.mkt.sum_levels[ask_sizes;n_levels];
     denom:total_bid+total_ask;
@@ -335,9 +348,10 @@
 / @param sym the sym to compute multi-level OFI for
 / @param n_levels how many levels (0..n_levels-1) to sum OFI over
 / @return a vector, one multi-level OFI value per quote row for sym, in time order
-/ @throws error if quotes is missing a required column
+/ @throws error if quotes is missing a required column, or n_levels is not a positive integer
 / @eg .qf.mkt.ofi_multilevel[quotes;`EURUSD;3]
 .qf.mkt.ofi_multilevel:{[quotes;sym;n_levels]
+    .qf.mkt.require_levels[`ofi_multilevel;n_levels];
     sub:.qf.mkt.quotes_for_sym[`ofi_multilevel;quotes;sym];
     per_level:.qf.mkt.ofi_at_level[sub;] each til n_levels;
     raw:sum per_level;
@@ -368,7 +382,10 @@
 
 / Ratio of the current quoted spread (spread_bps) to its own rolling mean
 / (kdb+'s builtin mavg, not hand-rolled) over window - >1 means the
-/ spread is currently wider than its recent average.
+/ spread is currently wider than its recent average. A crossed book (bid above
+/ ask) has a negative spread, a bad book: it is null, so its own ratio is null
+/ and it stays out of every mean it falls in - averaged in, it pulled the mean
+/ toward zero and the ratios of the books around it up (#3265).
 / @param quotes table `time`sym`bid_prices`bid_sizes`ask_prices`ask_sizes
 / @param sym the sym to compute spread_ratio for
 / @param window the moving-window size, in number of rows (a positive integer)
@@ -378,7 +395,8 @@
 .qf.mkt.spread_ratio:{[quotes;sym;window]
     .qf.mkt.require_window[`spread_ratio;window];
     sub:.qf.mkt.quotes_for_sym[`spread_ratio;quotes;sym];
-    spreads:.qf.mkt.spread_bps[sub`bid_prices;sub`ask_prices];
+    raw:.qf.mkt.spread_bps[sub`bid_prices;sub`ask_prices];
+    spreads:?[raw<0f;0n;raw];
     spreads%mavg[window;spreads]};
 
 / Log-scaled inter-quote gap, in seconds: log(1+gap), where gap is the
@@ -403,9 +421,10 @@
 / @param ofi_series an OFI vector, e.g. from ofi or ofi_multilevel
 / @param window the moving-window size, in rows (needs >=4: w rows give w-1 lag pairs; under 3 non-null pairs, as with ofi's warm-up null, is null, #2430)
 / @return a vector, same length as ofi_series, lag-1 autocorrelation per window ending at that index
-/ @throws error if window < 4
+/ @throws error if window is not a whole number of rows (require_window: a fraction failed with a bare 'type, #3265), or is below 4
 / @eg .qf.mkt.ofi_autocorrelation[1 -1 2 0 -3 4;4]
 .qf.mkt.ofi_autocorrelation:{[ofi_series;window]
+    .qf.mkt.require_window[`ofi_autocorrelation;window];
     if[window<4; '"ofi_autocorrelation: window must be >= 4 - fewer than 3 lag pairs gives a null or a forced +-1 correlation"];
     n:count ofi_series;
     result:n#0n;
@@ -670,7 +689,9 @@
 / @param batch dict of quotes and/or tape tables
 / @param opts the stream's options - must match the one it was started with
 / @return dict state (the new state), quotes (row, sym, time and the chosen
-/   quote metrics) and trades (row, sym, time, signed_flow, cum_flow)
+/   quote metrics) and trades (row, sym, time, signed_flow, cum_flow) - a typed
+/   empty table when the batch carried that table but no row of it was
+/   accepted (it was an untyped (), #3265), and () when the batch did not carry it
 / @throws error for a state of another version, a changed config, a batch
 /   carrying a table no chosen metric reads, unsorted rows, or late rows
 /   under `reject
@@ -694,15 +715,18 @@
         r:.qf.mkt.stream_side["quote";update row:i from batch`quotes;state`quotes;.qf.mkt.quote_state0;cfg;.qf.mkt.stream_quotes_one[;;cfg`window]];
         state[`quotes]:r 0;
         state[`dropped]+:r 1;
-        q_out:$[98h=type r 2; (`row`sym`time,quote_cols)#r 2; r 2]];
+        q_out:$[98h=type r 2; (`row`sym`time,quote_cols)#r 2;
+            flip (`row`sym`time,quote_cols)!(`long$();`symbol$();`timestamp$()),(count quote_cols)#enlist `float$()]];
     if[`tape in key batch;
         if[not `signed_trade_flow in metrics; '"stream_update: batch carries a tape but signed_trade_flow was not chosen at stream_init"];
-        .qf.mkt.require_tape[batch`tape];
+        / the tape's rows are checked as require_tape checks them, but its order per sym, as the
+        / quotes' is (stream_side): require_tape's whole-tape sort refused a tape sorted within each sym (#3265)
+        .qf.mkt.require_tape[`time xasc batch`tape];
         trades:select from (update row:i from batch`tape) where action=`trade;
         r:.qf.mkt.stream_side["trade";trades;state`trades;.qf.mkt.trade_state0;cfg;.qf.mkt.stream_trades_one];
         state[`trades]:r 0;
         state[`dropped]+:r 1;
-        t_out:r 2];
+        t_out:$[98h=type r 2; r 2; ([] row:`long$(); sym:`symbol$(); time:`timestamp$(); signed_flow:`float$(); cum_flow:`float$())]];
     `state`quotes`trades!(state;q_out;t_out)}
 
 / Clear chosen syms back to warm-up - a session reset. Their next row is a

@@ -53,14 +53,14 @@
     labels:asc distinct w`venue;
     labels!one[w;col;a;b;q`step;max_age;] each labels};
 
-/ The log returns of several series on the instants where every one has a positive value: the grid instants without
+/ The log returns of several series on the instants where every one has a price (vol_is_price): the grid instants without
 / all of them are left out and a return spans them, as vol_returns does for one series.
 / @param g a label -> grid-values dictionary from vol_venue_grid
 / @return a list of float vectors, one per label in g's order, all the same length
 / @private
 .qf.mkt.vol_aligned_returns:{[g]
     m:value g;
-    usable:(&/) m>0f;
+    usable:(&/) .qf.mkt.vol_is_price each m;
     at:where usable;
     1_' deltas each log m@\:at};
 
@@ -80,7 +80,7 @@
     .qf.mkt.vol_venues[`venue_dispersion;w];
     if[.qf.mkt.vol_thin[`venue_dispersion;w]; :0n];
     g:.qf.mkt.vol_venue_grid[w;`mid;q];
-    at_instant:{[v] x:v where (not null v) and v>0f; $[2>count x; 0n; 1e4*(sdev x)%avg x]};
+    at_instant:{[v] x:v where .qf.mkt.vol_is_price v; $[2>count x; 0n; 1e4*(sdev x)%avg x]};
     bps:at_instant each flip value g;
     .qf.mkt.vol_finish[`venue_dispersion;$[all null bps; 0n; avg bps]]};
 
@@ -151,47 +151,64 @@
 / Beta-residual volatility: the volatility a series keeps once its exposure to a reference (BTC, say) is regressed out
 / - its idiosyncratic risk. Formula: sqrt(sum e_i^2), e_i = (a_i - mean a) - beta (b_i - mean b), beta = cov(a,b)/var(b),
 / a the target's and b the reference's log returns on the common grid (the OLS residuals of a market model with intercept).
-/ The reference is a series of the window labelled in venue; p`reference names it.
+/ The reference is a series of the window labelled in venue; p`reference names it. A series whose latest mid is older
+/ than max_age at an instant has no mid there: one that went silent was carried at its last mid to the window's end,
+/ a run of zero returns that read as a series with no idiosyncratic risk (#3265).
 / @param w the target's and the reference's mids, with time, mid and venue
-/ @param p reference (the venue label of the reference series, required), target (the label of the series to measure, null when the window has exactly one other), step, start and end
+/ @param p reference (the venue label of the reference series, required), target (the label of the series to measure, null when the window has exactly one other), max_age (the oldest a series' mid may be and still count, 5 seconds), step, start and end
 / @return one float (vol), null with fewer than three aligned returns or a reference that never moves
-/ @throws error when the reference is not named or not in the window, or the target is ambiguous or absent - whatever the window's length
+/ @throws error when the reference is not named or not in the window, the target is ambiguous or absent, or max_age is not a positive timespan - whatever the window's length
 / @eg .qf.mkt.vol_beta_residual[([] time:2026.09.17D10:00:00+1000000000*0 1 2 3 0 1 2 3;mid:100 101 102 103 100 99 98 97f;venue:`REF`REF`REF`REF`X`X`X`X);enlist[`reference]!enlist `REF]  -> 1.683718e-06
 .qf.mkt.vol_beta_residual:{[w;p]
     q:.qf.mkt.vol_params[`beta_residual;w;p];
     .qf.mkt.vol_clock_params[`beta_residual;q;`calendar];
+    .qf.util.param_span[`vol;`beta_residual;q;`max_age];
     target:.qf.mkt.vol_reference_target[`beta_residual;w;q];
     if[.qf.mkt.vol_thin[`beta_residual;w]; :0n];
     pair:.qf.mkt.vol_reference_pair[w;q;target];
     rb:pair 0;
     ra:pair 1;
     if[3>count ra; :0n];
-    vb:var rb;
-    if[vb=0f; :0n];
-    beta:(cov[ra;rb])%vb;
+    / is_flat, not var=0: a still reference's variance is float noise, of a size that differs by interpreter
+    if[.qf.math.is_flat rb; :0n];
+    beta:(cov[ra;rb])%var rb;
     da:ra-avg ra;
     db:rb-avg rb;
     e:da-(beta*db);
     .qf.mkt.vol_finish[`beta_residual;sqrt sum e*e]};
 
+/ The weights of vol_basket_vol, checked: a dictionary of venue label -> finite number covering every label, or empty.
+/ @param labels the window's labels
+/ @param given the weights param
+/ @return given
+/ @throws error when weights is not a dictionary, holds a non-number, a null or an infinity (each of which passed and
+/   made the basket null or infinite, #3265), or omits a label
+/ @private
+.qf.mkt.vol_basket_weights:{[labels;given]
+    if[not 99h=type given; '"vol_basket_vol: param weights must be a dictionary of venue label -> weight"];
+    if[0=count given; :given];
+    if[not all (type each value given) in -5 -6 -7 -8 -9h; '"vol_basket_vol: param weights must hold numbers"];
+    if[any null value given; '"vol_basket_vol: param weights must not hold a null"];
+    .qf.util.param_finite[`vol;`basket_vol;`weights] each value given;
+    if[not all labels in key given; '("vol_basket_vol: param weights omit ",", " sv string labels except key given)];
+    given};
+
 / Correlation-implied basket volatility: the volatility of a weighted basket of the window's series if every pair had
 / the average pairwise correlation of the window - the basket's diversification read through one number. Formula:
 / sigma_B^2 = rho * (sum_i w_i s_i)^2 + (1-rho) * sum_i w_i^2 s_i^2, s_i = sqrt(sum r^2) of series i on the common
 / grid, rho the mean of the sample correlations over the pairs i<j; at rho = 1 it is the weighted sum of the vols, at rho = 0 their root sum of squares.
+/ A series whose latest mid is older than max_age at an instant has no mid there, as in vol_beta_residual (#3265).
 / @param w the series, with time, mid and venue (the label of each constituent)
-/ @param p weights (a dictionary label -> weight, equal weights when empty), step, start and end
+/ @param p weights (a dictionary label -> weight, equal weights when empty), max_age (5 seconds), step, start and end
 / @return one float (vol), null with fewer than two series or three aligned returns, or no defined correlation
-/ @throws error when weights is not a dictionary of numbers or omits a label of the window - whatever the window's length
+/ @throws error when weights is not a dictionary of finite numbers or omits a label of the window, or max_age is not a positive timespan - whatever the window's length
 / @eg .qf.mkt.vol_basket_vol[([] time:2026.09.17D10:00:00+1000000000*0 1 2 3 0 1 2 3;mid:100 101 102 103 100 99 98 97f;venue:`A`A`A`A`B`B`B`B);::]  -> 0.017326
 .qf.mkt.vol_basket_vol:{[w;p]
     q:.qf.mkt.vol_params[`basket_vol;w;p];
     .qf.mkt.vol_clock_params[`basket_vol;q;`calendar];
+    .qf.util.param_span[`vol;`basket_vol;q;`max_age];
     labels:.qf.mkt.vol_venues[`basket_vol;w];
-    given:q`weights;
-    if[not 99h=type given; '"vol_basket_vol: param weights must be a dictionary of venue label -> weight"];
-    if[(count given)>0;
-        if[not all (type each value given) in -5 -6 -7 -8 -9h; '"vol_basket_vol: param weights must hold numbers"];
-        if[not all labels in key given; '("vol_basket_vol: param weights omit ",", " sv string labels except key given)]];
+    given:.qf.mkt.vol_basket_weights[labels;q`weights];
     if[.qf.mkt.vol_thin[`basket_vol;w]; :0n];
     n:count labels;
     if[2>n; :0n];
@@ -212,5 +229,5 @@
 / The registry rows of measures 43-46.
 .qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind!(`venue_dispersion;`cross;`time`mid`venue;.qf.mkt.vol_grid_defaults,enlist[`max_age]!enlist .qf.mkt.reference_max_age;2;`bps;`proxy);
 .qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind!(`venue_crossing;`cross;`time`bid`ask`venue;.qf.mkt.vol_grid_defaults,enlist[`max_age]!enlist .qf.mkt.reference_max_age;2;`ratio;`proxy);
-.qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind!(`beta_residual;`cross;`time`mid`venue;.qf.mkt.vol_grid_defaults,`reference`target!(`;`);8;`vol;`estimator);
-.qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind!(`basket_vol;`cross;`time`mid`venue;.qf.mkt.vol_grid_defaults,enlist[`weights]!enlist ()!();8;`vol;`estimator);
+.qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind!(`beta_residual;`cross;`time`mid`venue;.qf.mkt.vol_grid_defaults,`reference`target`max_age!(`;`;.qf.mkt.reference_max_age);8;`vol;`estimator);
+.qf.mkt.vol_register`name`input`needs`defaults`min_obs`unit`kind!(`basket_vol;`cross;`time`mid`venue;.qf.mkt.vol_grid_defaults,`weights`max_age!(()!();.qf.mkt.reference_max_age);8;`vol;`estimator);

@@ -530,7 +530,13 @@
         "*bt_share publishes onto order_latency, which order_latency_events, order_latency_orders also publish - it reads that table back as its own output, so declare owns*";
         "the jobs sharing the table named"];
     .qunit.assertThrows[.qetl.job.stream.at_bars[`bt_share;];d,enlist[`owns]!enlist (enlist `source)!enlist `order_events;
-        "*bt_share declares the same owns as order_latency_events, which also publishes onto order_latency*";
+        "*bt_share's owns overlaps order_latency_events's, which also publishes onto order_latency*";
         "rows that could not be told apart"];
+    / #3259: only equal owns were refused; a superset, the same in another order, or no column in
+    / common each let a row match both jobs.
+    .qunit.assertThrows[.qetl.job.stream.at_bars[`bt_share;];d,enlist[`owns]!enlist `source`venue!(`order_events;`xsim);
+        "*bt_share's owns overlaps order_latency_events's*";"a superset of the other's owns"];
+    .qunit.assertThrows[.qetl.job.stream.at_bars[`bt_share;];d,enlist[`owns]!enlist (enlist `venue)!enlist `xsim;
+        "*bt_share's owns overlaps order_latency_events's*";"no column in common"];
     .qunit.assertThrows[.qetl.job.stream.at_bars[`bt_share;];d,enlist[`owns]!enlist (enlist `nosuch)!enlist `x;
         "*bt_share's owns names nosuch, which its output does not carry*";"a column the rows lack"]};

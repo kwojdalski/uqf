@@ -88,7 +88,8 @@
     ok:not null y;
     x:x where ok;
     y:y where ok;
-    if[(2>count x) or 0f=var x; :0n];
+    / is_flat, not var x=0: a constant flow's variance is float noise, of a size that differs by interpreter (#3265)
+    if[(2>count x) or .qf.math.is_flat x; :0n];
     .qf.mkt.lob_finish[`ofi_beta;(cov[x;y])%var x]};
 
 / Activity at the touch: the transitions that changed the best bid or ask price or

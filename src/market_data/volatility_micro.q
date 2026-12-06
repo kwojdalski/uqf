@@ -35,18 +35,19 @@
 / Roll's spread: the effective bid-ask spread implied by the bounce of trade prices, in basis points of the mean price.
 / Formula: 2 * sqrt(-cov(d_t, d_(t-1))) / mean(price) * 10^4, d the price changes between consecutive trades (Roll
 / 1984). The model needs a negative serial covariance; a window whose covariance is not negative (a trend, no bounce)
-/ has no Roll spread and is null.
+/ has no Roll spread and is null. A covariance within 1e-10 of the mean squared change of zero is not negative: a steady
+/ trend's is zero up to float noise, whose sign differed between interpreters and read as a spread of 4e-8 bps (#3265).
 / @param w trades with time and price
 / @param p (::)
 / @return one float (bps), null with fewer than three price changes or a non-negative serial covariance
 / @eg .qf.mkt.vol_roll_spread[([] time:2026.09.17D10:00:00+1000000000*til 5;price:100 101 100 101 100f);::]  -> 187.8106
 .qf.mkt.vol_roll_spread:{[w;p]
     if[.qf.mkt.vol_skip[`roll_spread;w;p]; :0n];
-    px:(`float$w`price) where (not null w`price) and (`float$w`price)>0f;
+    px:(`float$w`price) where .qf.mkt.vol_is_price w`price;
     d:1_ deltas px;
     if[3>count d; :0n];
     c:cov[1_ d;-1_ d];
-    .qf.mkt.vol_finish[`roll_spread;$[c<0f; 1e4*(2f*sqrt neg c)%avg px; 0n]]};
+    .qf.mkt.vol_finish[`roll_spread;$[c<neg 1e-10*avg d*d; 1e4*(2f*sqrt neg c)%avg px; 0n]]};
 
 / Quoted spread: the mean top-of-book spread in basis points of the mid, over the window's books. Formula:
 / mean_t 10^4 (ask0_t - bid0_t) / mid_t, by microstructure.q's spread_bps; a row without a price at the touch is left
@@ -101,12 +102,12 @@
 / ask)/(sum bid + sum ask) over the first `levels` levels (microstructure.q's order_book_imbalance).
 / @param w a book with bid_sizes and ask_sizes
 / @param p levels (how many levels to aggregate, 3)
-/ @throws error when levels is below 1, whatever the window's length
+/ @throws error when levels is not a whole number of at least 1, whatever the window's length
 / @return one float (ratio), null with fewer than two books
 / @eg .qf.mkt.vol_imbalance_vol[([] time:2026.09.17D10:00:00+1000000000*til 4;bid_sizes:(enlist 3f;enlist 1f;enlist 3f;enlist 1f);ask_sizes:(enlist 1f;enlist 3f;enlist 1f;enlist 3f));enlist[`levels]!enlist 1]  -> 0.5773503
 .qf.mkt.vol_imbalance_vol:{[w;p]
     q:.qf.mkt.vol_params[`imbalance_vol;w;p];
-    .qf.util.param_at_least[`vol;`imbalance_vol;q;`levels;1];
+    .qf.util.param_whole[`vol;`imbalance_vol;q;`levels;1];
     if[.qf.mkt.vol_thin[`imbalance_vol;w]; :0n];
     .qf.mkt.vol_finish[`imbalance_vol;.qf.mkt.vol_sample_dev .qf.mkt.order_book_imbalance[w`bid_sizes;w`ask_sizes;`long$q`levels]]};
 
@@ -143,17 +144,18 @@
 / @param w trades with time, price, size and side
 / @param p (::)
 / @return one float (impact: log return per unit of size), null with fewer than two trades after the first or no variation in signed volume
+/   (.qf.math.is_flat: a constant flow's variance is float noise, and dividing by it gave up to 1e13 on PeachQ, #3265)
 / @eg .qf.mkt.vol_kyle_lambda[([] time:2026.09.17D10:00:00+1000000000*til 4;price:100f*exp 0 0.001 -0.001 0.002;size:1 1 2 3f;side:1 1 -1 1);::]  -> 0.001
 .qf.mkt.vol_kyle_lambda:{[w;p]
     if[.qf.mkt.vol_skip[`kyle_lambda;w;p]; :0n];
     px:`float$w`price;
     flow:(`float$w`side)*`float$w`size;
-    ok:(not null px) and (px>0f) and not null flow;
+    ok:(.qf.mkt.vol_is_price px) and not null flow;
     r:1_ deltas log px where ok;
     signed:1_ flow where ok;
     if[2>count r; :0n];
-    vq:var signed;
-    .qf.mkt.vol_finish[`kyle_lambda;$[vq>0f; (cov[r;signed])%vq; 0n]]};
+    if[.qf.math.is_flat signed; :0n];
+    .qf.mkt.vol_finish[`kyle_lambda;(cov[r;signed])%var signed]};
 
 / Amihud illiquidity: the average absolute return per unit traded, over the window's bars - how far a unit of
 / volume moves the price (Amihud 2002, there with daily close-to-close returns and dollar volume; here the window is
@@ -172,7 +174,7 @@
     if[.qf.mkt.vol_thin[`amihud;w]; :0n];
     px:`float$w`price;
     sz:`float$w`size;
-    ok:(not null px) and (px>0f) and (not null sz) and sz>=0f;
+    ok:(.qf.mkt.vol_is_price px) and (not null sz) and sz>=0f;
     d:([] time:(w`time) where ok; px:px where ok; sz:sz where ok);
     b:`bar xasc 0!select close:last px, vol:sum sz by bar:step xbar time from d;
     b:update ret:log close%prev close from b;
