@@ -98,6 +98,8 @@ facts:(!) . flip (
     (`REVISION_TAG;           .qetl.job.bounded.runtime.revision_tag);
     / The rows a remote client puts in one chunk: the least an approval's max_rows may be (#2610).
     (`REMOTE_CHUNK_ROWS;      .qetl.io.remote.chunk_rows);
+    / What a horizon job's define installs in .qpipe.job.<name>: a job named for one loses its output (MODSCAF-12).
+    (`HORIZON_INSTALLED;      .qetl.job.stream.horizons.installed);
     (`Q_TYPE_NAMES;           (`$enlist each type_chars)!type_names);
     (`Q_TYPE_CHARS;           type_names!`$enlist each type_chars);
     (`Q_ATTRIBUTES;           attributes);

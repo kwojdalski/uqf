@@ -76,9 +76,12 @@ JSON_KEY = {"named overrides": "overrides", "env": "variables"}
 _SORT_HELP = "Sort by this column (case-insensitive, numeric-aware)."
 
 
-def _print(kind, base_port, export, sort, reverse, interactive, as_json, rows=None) -> None:
+def _print(
+    kind, base_port, export, sort, reverse, interactive, as_json, rows=None, columns=()
+) -> None:
     """List `kind` - or `rows()`, when given - as a table, or as JSON, sorted
-    and exported as asked."""
+    and exported as asked. `columns`: `rows()`'s declared columns, so an unknown
+    --sort is refused on an empty listing too (#3246)."""
     try:
         items = rows() if rows else listing.list_items(_paths(), kind, base_port=base_port)
     except UqsError as exc:
@@ -88,8 +91,9 @@ def _print(kind, base_port, export, sort, reverse, interactive, as_json, rows=No
             f"no targets in {targets.declaration_path(_paths().repo_root)} - add one with "
             "`uqs target add`, or `uqs deploy push` to a server"
         )
+        _export([], export)  # the empty export asked for, as every empty listing writes
         return
-    items = _sorted_items(items, sort, reverse)
+    items = _sorted_items(items, sort, reverse, columns)
     shown = [cells(item) for item in items]  # what a table cell and an export hold
     if as_json:
         _export(shown, export)  # first: a failed export is then the only document
@@ -118,10 +122,11 @@ def _noun_list(
 ) -> Callable[..., None]:
     """The `list` command of the noun whose rows are `kind` - or `rows()`, whose
     `columns` --sort completes; with `base_port`, resolved at `--base-port`."""
-    columns = completion.choices(*columns) if rows else completion.columns_of(kind)
+    declared = tuple(columns) if rows else ()
+    complete = completion.choices(*columns) if rows else completion.columns_of(kind)
     sort_opt = Annotated[
         str | None,
-        typer.Option("--sort", help=_SORT_HELP, autocompletion=columns),
+        typer.Option("--sort", help=_SORT_HELP, autocompletion=complete),
     ]
 
     def command(
@@ -131,7 +136,7 @@ def _noun_list(
         interactive: InteractiveOpt = False,
         as_json: JsonOpt = False,
     ) -> None:
-        _print(kind, None, export, sort, reverse, interactive, as_json, rows)
+        _print(kind, None, export, sort, reverse, interactive, as_json, rows, declared)
 
     def at_base_port(
         port: BasePortOpt = None,
@@ -141,7 +146,7 @@ def _noun_list(
         interactive: InteractiveOpt = False,
         as_json: JsonOpt = False,
     ) -> None:
-        _print(kind, port, export, sort, reverse, interactive, as_json, rows)
+        _print(kind, port, export, sort, reverse, interactive, as_json, rows, declared)
 
     chosen = at_base_port if base_port else command
     chosen.__doc__ = doc + "\n\n`--sort` takes any of its columns; the order reaches `--export`."

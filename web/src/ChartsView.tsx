@@ -13,6 +13,7 @@ import type {
 } from "./api/charts";
 import { PlotlyFigure } from "./Plotly";
 import { useResource } from "./useResource";
+import { TargetLabel } from "./WorkspaceSelector";
 import { record } from "./activity";
 
 type Values = Record<string, string | number | boolean>;
@@ -171,6 +172,9 @@ function ChartPanel({ chart }: { chart: ChartInfo }) {
               ))}
             </ul>
           )}
+          {/* The workspace the figure was read from, as every other view's
+              result says (WEB-15). */}
+          <TargetLabel target={drawn.target} />
           <PlotlyFigure name="charts.figure" figure={result.figure} />
         </>
       )}

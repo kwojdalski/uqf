@@ -302,6 +302,19 @@ REVISION_TAG: str = "@r"
 #: the least a grant's max_rows may be - .qetl.io.remote.chunk_rows
 REMOTE_CHUNK_ROWS: int = 50000
 
+#: what a horizon job's define installs in .qpipe.job.<name> - .qetl.job.stream.horizons.installed
+HORIZON_INSTALLED: tuple[str, ...] = (
+    "pending",
+    "history",
+    "publish",
+    "now",
+    "on_batch",
+    "score_ready",
+    "on_timer",
+    "completed",
+    "expired",
+)
+
 #: q's type characters (`meta`'s `t`) -> the names a cast takes (#1785)
 Q_TYPE_NAMES: dict[str, str] = {
     "b": "boolean",

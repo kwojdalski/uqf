@@ -40,22 +40,22 @@ UNPROFILED: dict[str, str] = {
     ),
     "order_quality1": (
         "on demand: it reads `order_outcomes`, which order_outcomes1 derives from "
-        "the `orders` fxordersfeed1 publishes in the fx and default sets, but fx "
-        "already holds all fourteen plant slots, so the job cannot join it - "
+        "the `orders` fxordersfeed1 publishes in the fx and default sets, and the "
+        "two need two plant slots where fx has 1 plant slot free - "
         "`uqs start order_quality1` once something else is stopped, or on its own "
         "with fxordersfeed1 and order_outcomes1"
     ),
     "order_outcomes1": (
         "on demand: it normalizes the `orders` fxordersfeed1 publishes into the "
-        "order-outcome contract for order_quality1, and fx already holds all "
-        "fourteen plant slots - `uqs start order_outcomes1` alongside "
+        "order-outcome contract for order_quality1, which cannot join fx beside it "
+        "(fx has 1 plant slot free) - `uqs start order_outcomes1` alongside "
         "order_quality1"
     ),
     "book_liquidity_1m1": (
         "on demand: it reads `market_data`, which marketdata1 publishes in the fx and "
-        "default sets, but fx already holds all fourteen plant slots, so the job cannot "
-        "join it - `uqs start book_liquidity_1m1` once something else is stopped, or "
-        "alongside a market_data feed"
+        "default sets; fx has 1 plant slot free, which it, fxmarkout1 and fxmarkoutwide1 "
+        "cannot all take, so none holds it - `uqs start book_liquidity_1m1` alongside "
+        "a market_data feed"
     ),
     "tap1": (
         "a diagnostic subscriber chosen at runtime: which table it taps is an "
@@ -67,12 +67,14 @@ UNPROFILED: dict[str, str] = {
     ),
     "fxmarkout1": (
         "on demand: it needs an executions and a market_data source a site "
-        "wires in, and the fx profile has no free connection slot"
+        "wires in, and fx has 1 plant slot free, which it, fxmarkoutwide1 and "
+        "book_liquidity_1m1 cannot all take"
     ),
     "eq_markout1": "on demand: it needs live equity fills, which no feed here publishes",
     "fxmarkoutwide1": (
         "on demand: the wide layout of fx_markout1, started with it when a site "
-        "wants both layouts; the fx profile has no free connection slot"
+        "wants both layouts - fx has 1 plant slot free, which it and fxmarkout1 "
+        "cannot both take"
     ),
     "reference_price1": (
         "reference prices are computed on demand from the market stream; no "

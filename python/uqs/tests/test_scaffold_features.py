@@ -1019,3 +1019,20 @@ def test_every_one_line_placeholder_carries_the_marker():
     left = [f"{p.relative_to(UQF_ROOT)}:{i}" for p in sorted((UQF_ROOT / "src").rglob("*.q"))
             for i, ln in enumerate(p.read_text().splitlines(), 1) if "<one line" in ln]  # fmt: skip
     assert left == []
+
+
+def test_the_start_note_names_the_processes_that_publish_its_inputs():
+    """MODSCAF-14: "start it with its producers: trades" named the table, which
+    nothing starts; and a table nothing publishes was named the same way."""
+    from uqs.model.dependencies import producers_by_table
+
+    producers = producers_by_table()
+    fed = sorted(producers["trades"])
+    unfed = "zz_never_published"
+    plan = jobs.streaming_job(
+        "zz_note", ["trades", unfed], None, None, known_tables={"trades", unfed}
+    )
+    (note,) = [n for n in plan.notes if n.startswith("start it with its producers")]
+    assert note.startswith("start it with its producers: " + " ".join(fed)), note
+    assert f"nothing publishes {unfed} - scaffold its producer first" in note
+    assert ": trades" not in note

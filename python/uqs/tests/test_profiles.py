@@ -338,6 +338,33 @@ def test_no_exemption_is_stale():
         assert reason.strip(), f"{procname} is exempted with no reason"
 
 
+def test_every_exemption_s_free_slot_count_is_true(monkeypatch):
+    """MODSCAF-16: four exemptions said fx had no free plant slot while it held
+    thirteen of fourteen, and each of them fit alone. A reason that counts fx's
+    free slots is held to the count, on the sixteen-connection licence they
+    describe - and each job it says cannot all take them must indeed not."""
+    import re
+
+    monkeypatch.setenv(profiles.LICENCE_CONNECTIONS_ENV, str(profiles.LICENCE_CONNECTION_LIMIT))
+    fx = set(profiles.resolve(["fx"]))
+    slots = profiles.allowance()
+    assert slots is not None, "the licence above sets a budget"
+    free = slots - profiles.plant_slots(fx)
+    unfed = profiles.unfed_inputs(["fx"])
+    counted = {p: r for p, r in UNPROFILED.items() if "plant slot" in r and "fx" in r}
+    assert counted, "the exemptions this checks are gone - drop the test"
+    for procname, reason in counted.items():
+        assert "no free" not in reason and "all fourteen" not in reason, procname
+        (said,) = re.findall(r"fx has (\d+) plant slots? free", reason)
+        assert int(said) == free, f"{procname} says fx has {said} free; it has {free}"
+        need = profiles.plant_slots(
+            fx | profiles.closure([procname], unfed)
+        ) - profiles.plant_slots(fx)
+        if need <= free:
+            named = {p for p in counted if p in reason and p != procname}
+            assert named, f"{procname} fits fx alone, and its reason names no rival for the slot"
+
+
 @pytest.mark.parametrize(
     ("runtime", "profile"),
     [(r.name, p) for r in RUNTIMES.values() for p in r.profiles],

@@ -35,7 +35,7 @@ from pathlib import Path
 from uqs.model import q_support
 from uqs.model.kinds import DECLARATION_VERBS
 from uqs.model.pipeline import PipelineKind
-from uqs.model.q_source import call_body, split_top_level, strip_q_comments
+from uqs.model.q_source import call_body, split_top_level, string_literal, strip_q_comments
 from uqs.paths import STREAM_DIR, WORKER_DIR, UqsError
 
 #: The calls a job or worker declares itself with (model/kinds.py), and the start of one.
@@ -141,18 +141,28 @@ def literal_fields(expr: str) -> dict[str, str] | None:
 
 def symbols(value: str) -> tuple[str, ...]:
     """A symbol value: `` `a`b ``, `` enlist `a ``, `` enlist[`a] ``, `` (enlist `a) ``,
-    `` (),`a ``, `` (`a;`b) ``, `` `a,`b `` or an empty `` `symbol$() ``.
+    `` (),`a ``, `` (`a;`b) ``, `` `a,`b `` or an empty `` `symbol$() ``, `` `$() `` or
+    `` 0#`a ``; any other cast or take is refused, never read as a name.
 
     Each spelling q reads as the same symbol list reads as the same tuple: the
     word `enlist` and the brackets, parentheses, `;` and `,` around the symbols
     are punctuation, not part of a name. Read as text it once came back as
     `(enlist` and `a)`, or as `a;` and `b)`.
     """
-    if "symbol$()" in value:
+    compact = re.sub(r"\s+", "", value)
+    # Every empty spelling: `symbol$(), `$() (q casts to symbol either way) and
+    # a take of none, 0#... - read as the symbols `$` and `0#` until MODSCAF-8.
+    if "symbol$()" in compact or compact in ("()", "`$()") or compact.startswith("0#"):
         return ()
     bare = re.sub(r"(?<![`\w.])enlist\b", "", value)
     bare = re.sub(r"[()\[\];,\s]", "", bare)
-    return tuple(part for part in bare.split("`") if part)
+    parts = tuple(part for part in bare.split("`") if part)
+    if any(re.search(r"[$#]", part) for part in parts):
+        raise UqsError(
+            f"{value!r} is not a symbol list this can read: write it as a literal - "
+            "`a`b, enlist `a, or `symbol$() for none"
+        )
+    return parts
 
 
 #: The declaration keys `outputs` replaced (#2102), with the migration each one
@@ -190,20 +200,13 @@ def _boolean(value: str, where: str) -> bool:
     return value == "1b"
 
 
-def _string(value: str, where: str, key: str = "note") -> str:
-    if not (len(value) >= 2 and value.startswith('"') and value.endswith('"')):
-        raise UqsError(f"{where}: {key} must be a q string literal, not {value!r}")
-    escapes = {"n": "\n", "t": "\t"}
-    return re.sub(r"\\(.)", lambda m: escapes.get(m.group(1), m.group(1)), value[1:-1])
-
-
 def _declaration(fn: str, name: str, fields: dict[str, str], path: Path) -> Declaration:
     declared = _declared(fn, name, fields, path)
     if "q" not in fields:
         return declared
     where = f"{path.name}: {name}"
     try:
-        q = q_support.parse(_string(fields["q"], where, "q"), f"{where}'s q")
+        q = q_support.parse(string_literal(fields["q"], where, "q"), f"{where}'s q")
     except ValueError as exc:
         raise UqsError(str(exc)) from None
     return replace(declared, q=q)
@@ -211,7 +214,7 @@ def _declaration(fn: str, name: str, fields: dict[str, str], path: Path) -> Decl
 
 def _declared(fn: str, name: str, fields: dict[str, str], path: Path) -> Declaration:
     where = f"{path.name}: {name}"
-    note = _string(fields["note"], where) if "note" in fields else ""
+    note = string_literal(fields["note"], where) if "note" in fields else ""
     if fn == "qetl.job.bounded.define":
         if "start_with_all" in fields:
             raise UqsError(f"{where}: a bounded worker never starts with the stack")
