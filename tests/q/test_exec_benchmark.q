@@ -111,6 +111,18 @@
     .qunit.assertEquals[asc in_prints;asc .qpipe.transform.exec_benchmark.names`trade;"the benchmarks the guide says the print job publishes are the job's set"];
     .qunit.assertEquals[asc in_fills;asc .qpipe.transform.exec_benchmark.names`fill;"and the fill job's"]};
 
+/ A fill id is matched to its order as a string: unique ids interned as symbols would grow the pool for the life of the live job (#3264 ETLSRC-11).
+.qt.qpipe.transform.exec_benchmark.test_fill_ids_are_matched_without_interning_a_symbol:{[t]
+    n:40;
+    ids:{"etlsrc11_fill_",string x} each til n;
+    exe:([] source_time:.qt.qpipe.transform.exec_benchmark.t0+1000000000*20+til n; venue:n#`V1; sym:n#`X; side:n#1; size:n#1f; price:n#100.04; fill_id:ids; clock:n#`venue);
+    fo:([] fill_id:reverse ids; parent_id:n#enlist ""; placed_time:reverse .qt.qpipe.transform.exec_benchmark.t0+1000000000*10+til n; liquidity:n#`aggressive);
+    before:.Q.w[]`syms;
+    r:.qpipe.transform.exec_benchmark.fills_of[exe;fo;0#.qpipe.transform.exec_benchmark.parent_orders_in];
+    after:.Q.w[]`syms;
+    .qunit.assertEquals[(r`t)`placed_time;.qt.qpipe.transform.exec_benchmark.t0+1000000000*10+til n;"each fill finds its own order's placement"];
+    .qunit.assertEquals[after-before;0;"and no symbol was interned for an id"]};
+
 / #3263 ETLINST-10: books of one source_time from two venues were left in arrival order, and the as-of
 / reads the last of them - so the live job and its twin, fed the same books in another order, judged a
 / trade against different books. They are put in venue order.

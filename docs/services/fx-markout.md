@@ -28,7 +28,7 @@ contract](../architecture/markout-contract.md)) with FX's between them.
   | `market_data` | `source_time`, `sym`, `source`, `bid`, `ask`, `clock` (the flat top of a snapshot per row, arranged: see [Memory](#memory)) | `source_time` |
 
 The plant's receipt `time` is **not** an input, so it cannot leak into the
-clock. An execution is identified by `(venue; fill_id)`.
+clock. An execution is identified by `(venue; sym; fill_id)`.
 
 Both tables also carry `clock` (`venue` or `receipt`, #1925): whose clock
 `source_time` is. The calculation reads it: an execution is scored only against
@@ -48,7 +48,7 @@ One long table, one row per `(execution, horizon, component)`:
   | `residual`  | `total − execution − Σ legs`: what the allocation did not account for                                                |
 
 `step` numbers a leg within its route from 1 and is 0 for every other kind, so
-`(venue; fill_id; horizon; kind; step)` is a key with no nulls.
+`(venue; sym; fill_id; horizon; kind; step)` is a key with no nulls.
 
 `pips` is `pip_factor × move`, where `move` (the contract's column) is the
 signed move in price units. `pip_value` is the money one pip is worth per trade
