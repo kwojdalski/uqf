@@ -40,6 +40,7 @@ import json
 import re
 import subprocess
 import sys
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -442,6 +443,90 @@ def _check_version(binary: str, root: Path = REPO) -> str | None:
 TEST_EXEMPT_CODES = frozenset({"QP002"})
 
 
+#: The linter's configuration, under the root. qlinter reads it itself.
+CONFIG_FILE = ".qlinter.toml"
+
+#: What `exclude` in CONFIG_FILE may name: the vendored and generated trees
+#: (EXCLUDED_PREFIXES) and the other sessions' worktrees.
+EXCLUDABLE = ("lib/**", "build/**", ".claude/worktrees/")
+
+
+def _silences_gated(code: str) -> bool:
+    """Would ignoring `code` - a code or a prefix of codes, as qlinter reads
+    one - drop a code this hook gates on?"""
+    if code.upper() == "ALL":
+        return True
+    return (
+        _gated(code)
+        or any(p.startswith(code) for p in CORRECTNESS_PREFIXES)
+        or any(c.startswith(code) for c in EXTRA_CODES if c not in OPTED_OUT)
+    )
+
+
+def config_findings(root: Path = REPO) -> list[Finding]:
+    """Every entry of `.qlinter.toml` that would turn off a gated code (GATES3-5).
+
+    qlinter reads the global `ignore`, `[per-file-ignores]` and `exclude`
+    itself, so one line there drops a correctness trap this hook claims to
+    gate on, with none of OPTED_OUT's reason. A gated code may go only through
+    OPTED_OUT (or TEST_EXEMPT_CODES for tests/**), and `exclude` only names
+    EXCLUDABLE.
+    """
+    path = root / CONFIG_FILE
+    if not path.is_file():
+        return []
+    text = path.read_text(encoding="utf-8")
+
+    def line_of(*words: str) -> int:
+        """The first line of the file holding every one of `words`, quoted."""
+        for n, line in enumerate(text.splitlines(), 1):
+            if all(f'"{w}"' in line for w in words):
+                return n
+        return 1
+
+    try:
+        config = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        return [Finding(CONFIG_FILE, 1, "config", f"unreadable: {exc}", "q-traps reads it")]
+    why = (
+        "a correctness code may be dropped only through OPTED_OUT in "
+        "scripts/gates/policy/q_traps.py, with its reason"
+    )
+    found = []
+    for code in config.get("ignore", []):
+        if _silences_gated(code):
+            found.append(
+                Finding(CONFIG_FILE, line_of(code), "ignore", f"`{code}` is gated by q-traps", why)
+            )
+    for pattern, codes in config.get("per-file-ignores", {}).items():
+        for code in codes:
+            if not _silences_gated(code):
+                continue
+            if code in TEST_EXEMPT_CODES and pattern.startswith("tests/"):
+                continue
+            found.append(
+                Finding(
+                    CONFIG_FILE,
+                    line_of(pattern, code),
+                    "per-file-ignores",
+                    f"`{code}` for {pattern} is gated by q-traps",
+                    why,
+                )
+            )
+    for pattern in config.get("exclude", []):
+        if pattern not in EXCLUDABLE:
+            found.append(
+                Finding(
+                    CONFIG_FILE,
+                    line_of(pattern),
+                    "exclude",
+                    f"`{pattern}` is excluded from the linter",
+                    f"only {', '.join(EXCLUDABLE)} may be: an excluded file is gated on nothing",
+                )
+            )
+    return found
+
+
 def _relative(path: str, root: Path = REPO) -> str:
     """The linter reports absolute paths; findings here are root-relative."""
     try:
@@ -478,7 +563,7 @@ def run(root: Path) -> int:
         print("q-traps: no tracked .q files found - refusing to pass vacuously", file=sys.stderr)
         return 1
 
-    findings = _linter_findings(binary, q_files, root)
+    findings = config_findings(root) + _linter_findings(binary, q_files, root)
 
     # q does not only live in .q files. The orchestrator and the gateway build
     # q expressions in Python and send them over IPC, and those are invisible
