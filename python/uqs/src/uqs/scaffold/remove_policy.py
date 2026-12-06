@@ -16,6 +16,7 @@ import re
 from pathlib import Path
 
 from uqs.guardrails import Guardrail
+from uqs.model.declaration_files import declaration_paths
 from uqs.model.declarations import (
     declaration_calls,
     declared_outputs,
@@ -168,7 +169,7 @@ def refuse_dependents(
     if fn == BOUNDED:
         dataset = declared_outputs(fields, job)[:1]
         if dataset and not any(declared_outputs(f, w)[:1] == dataset for _, w, f in workers):
-            for path in sorted((repo_root / REACTION_DIR).glob("*.q")):
+            for path in declaration_paths(repo_root / REACTION_DIR):
                 found += [
                     f"reaction {r.name} ({path.relative_to(repo_root)}) watches {dataset[0]}, "
                     f"which only {job} fills"
@@ -253,7 +254,7 @@ def _workers(repo_root: Path, job_file: Path) -> list[tuple[Path, str, dict[str,
     """(file, worker, fields) for every bounded worker but `job_file`'s."""
     return [
         (path.relative_to(repo_root), worker, fields)
-        for path in sorted((repo_root / WORKER_DIR).glob("*.q"))
+        for path in declaration_paths(repo_root / WORKER_DIR)
         if path.relative_to(repo_root) != job_file
         for fn, worker, fields in declaration_calls(path.read_text())
         if fn == BOUNDED

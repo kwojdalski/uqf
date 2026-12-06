@@ -66,12 +66,12 @@ you must use **bracket** application: `f[x;]/[seed;list]`. Writing
 silently does the wrong thing - this bit `horner_eval` during development (see
 git history) and is worth remembering before writing any new fold.
 
-**Scan (`\`) includes the seed in its output**: `0 +\ 1 2 3` is `0 1 3 6`;
-`(+\) 1 2 3` (no seed) is `1 3 6`.
+**Scan (`\`) does not return the seed**: `0 +\ 1 2 3` is `1 3 6`, the same as
+`(+\) 1 2 3`; a nonzero seed shifts every result (`1 +\ 1 2 3` is `2 4 7`).
 
-**Each-prior (`':`)**: `(-':) 1 3 6 10` gives `1 2 3 4` (successive differences,
-first element diffed against itself). Useful if uqf ever adds a rolling-return
-or day-over-day helper.
+**Each-prior (`':`)**: `(-':) 1 3 6 10` gives `1 2 3 4` (successive differences;
+the first item is kept, as if its prior were 0). `1 -': 1 3 6 10` is `0 2 3 4`.
+Useful if uqf ever adds a rolling-return or day-over-day helper.
 
 ## 3. Error handling
 
@@ -130,7 +130,8 @@ function would need more than 8, pass a dictionary instead:
 
 ```
 2024.01.01 + 1            / 2024.01.02  (int+date=date)
-2024.01.01 + 1.0          / type error  (float+date not allowed)
+2024.01.01 + 1.0          / 2024.01.02T00:00:00.000 (float+date = legacy
+                          /   datetime, -15h - no error, the wrong type)
 2024.01.02 - 2024.01.01   / 1           (date-date=int, NOT date - this is
                                           exactly what dcf_act_360/dcf_act_365
                                           divide by 360/365)

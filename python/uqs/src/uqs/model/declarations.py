@@ -33,6 +33,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from uqs.model import q_support
+from uqs.model.declaration_files import declaration_paths
 from uqs.model.kinds import DECLARATION_VERBS
 from uqs.model.pipeline import PipelineKind
 from uqs.model.q_source import call_body, split_top_level, string_literal, strip_q_comments
@@ -391,6 +392,6 @@ def read_declarations(repo_root: Path) -> list[Declaration]:
     directory in filename order - the order src/etl/init.q loads them in."""
     found: list[Declaration] = []
     for directory in (STREAM_DIR, WORKER_DIR):
-        for path in sorted((repo_root / directory).glob("*.q")):
+        for path in declaration_paths(repo_root / directory):
             found.extend(read_file(path))
     return found

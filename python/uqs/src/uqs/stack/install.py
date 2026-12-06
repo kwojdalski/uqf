@@ -35,7 +35,12 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-from uqs.model.declarations import declaration_calls, reaction_calls, strip_q_comments
+from uqs.model.declaration_files import declaration_paths
+from uqs.model.declarations import (
+    declaration_calls,
+    reaction_calls,
+    strip_q_comments,
+)
 from uqs.paths import REACTION_DIR, SOURCE_DIR, STREAM_DIR, WORKER_DIR
 
 #: A source registers itself through .qetl.source.define, whose name argument is
@@ -128,7 +133,7 @@ def _declared_in_tree(repo_root: Path, replacing: frozenset[Path]) -> dict[str, 
     nothing the install could clash with."""
     found: dict[str, Path] = {}
     for directory in (STREAM_DIR, WORKER_DIR, REACTION_DIR):
-        for path in sorted((repo_root / directory).glob("*.q")):
+        for path in declaration_paths(repo_root / directory):
             if path in replacing:
                 continue
             _kinds, names = classify(path.read_text(errors="replace"))

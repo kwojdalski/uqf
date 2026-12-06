@@ -23,6 +23,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from uqs.model.declaration_files import declaration_paths
 from uqs.model.declarations import (
     Declaration,
     dictionary_fields,
@@ -72,7 +73,7 @@ def _node(d: Declaration, tables: dict[str, str]) -> Node:
 
 def _source_tables(root: Path, plan: ScaffoldPlan | None = None) -> dict[str, str]:
     """{source: the table it reads} for the tree's sources and the plan's own."""
-    texts = {p.stem: p.read_text() for p in sorted((root / SOURCE_DIR).glob("*.q"))}
+    texts = {p.stem: p.read_text() for p in declaration_paths(root / SOURCE_DIR)}
     for action in plan.actions if plan else ():
         if action.path.parent == SOURCE_DIR and action.path.suffix == ".q":
             texts[action.path.stem] = action.body
@@ -100,7 +101,7 @@ def tree_nodes(root: Path) -> list[Node]:
     """Every job and reaction the tree at `root` declares."""
     tables = _source_tables(root)
     found = [_node(d, tables) for d in read_declarations(root)]
-    for path in sorted((root / REACTION_DIR).glob("*.q")):
+    for path in declaration_paths(root / REACTION_DIR):
         found += _reaction_nodes(path.read_text())
     return found
 

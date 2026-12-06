@@ -31,6 +31,7 @@ being declared a symbol.
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
 import sys
 from pathlib import Path
@@ -54,6 +55,12 @@ q_source = _load_q_source()
 
 #: The declarations the rule reads.
 DECLARATIONS = "src/etl/plant_tables.q"
+
+#: What the plant's tables ARE once loaded: each column's type as q reports it, exported by q
+#: from the same declarations (`derive.py`, held current by its --check). A column of type
+#: `s` is a symbol however it was spelt - `"S"$()`, ``0#`x`` and ``0#``` are all 11h, and a
+#: spelling list missed them (GATES3-7).
+SCHEMA = "src/etl/generated/plant_schema.json"
 
 #: (table, column) -> why a symbol id is right. Only ratchets down.
 ALLOWED: dict[tuple[str, str], str] = {
@@ -121,7 +128,9 @@ _TABLE = re.compile(r"^\.qetl\.plant\.(?P<table>\w+)\s*:\s*\(\s*\[")
 #: - the shorter one, and a keyed table's key columns, were not read (#3187) -
 #: and "s"$() or 0#` (an empty take of the null symbol), which were not either
 #: (GATES-9).
-_SYMBOL = re.compile(r"`(?:symbol)?\$\(\)|\"s\"\$\(\)|\b0#`(?![\w.`])")
+#: ``"S"$()``, ``0#`x`` and ``0#``` - 11h as well - were not either (GATES3-7): any empty
+#: take of a symbol now counts. The spelling is the fallback; SCHEMA's type is the authority.
+_SYMBOL = re.compile(r"`(?:symbol)?\$\(\)|\"[sS]\"\$\(\)|\b0\s*#\s*`")
 
 
 def is_id_name(name: str) -> bool:
@@ -235,12 +244,29 @@ def unclosed(text: str) -> list[tuple[str, int]]:
     return out
 
 
-def symbol_ids(text: str) -> list[tuple[str, int, str]]:
-    """(table, line, column) of every symbol column in `text` that is named like an id."""
+def schema_symbols(root: Path) -> set[tuple[str, str]]:
+    """(table, column) of every column SCHEMA types `s`; empty when SCHEMA is absent."""
+    path = root / SCHEMA
+    if not path.is_file():
+        return set()
+    tables = json.loads(path.read_text()).get("tables", {})
+    return {
+        (table, col["name"])
+        for table, spec in tables.items()
+        for col in spec.get("columns", [])
+        if col.get("type") == "s"
+    }
+
+
+def symbol_ids(
+    text: str, symbols: set[tuple[str, str]] | frozenset[tuple[str, str]] = frozenset()
+) -> list[tuple[str, int, str]]:
+    """(table, line, column) of every symbol column in `text` that is named like an id: typed
+    `s` in `symbols` (SCHEMA's), or spelt as an empty symbol list."""
     return [
         (table, line, name)
         for table, line, name, decl in columns(text)
-        if is_id_name(name) and _SYMBOL.search(decl)
+        if is_id_name(name) and ((table, name) in symbols or _SYMBOL.search(decl))
     ]
 
 
@@ -255,7 +281,7 @@ def problems(root: Path) -> list[str]:
             f"{DECLARATIONS}:{line}: the declaration of {table} never closes its parenthesis "
             "- its columns cannot be read"
         )
-    for table, line, name in symbol_ids(text):
+    for table, line, name in symbol_ids(text, schema_symbols(root)):
         key = (table, name)
         seen.add(key)
         if key in ALLOWED:

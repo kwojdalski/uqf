@@ -232,6 +232,7 @@ _FIXTURE = (
     "tests/q/coverage_map.txt",
     "tests/q/coverage_baseline.txt",
     "tests/q/coverage_map_gaps.txt",
+    "scripts/gates/policy/coverage_map_gaps_snapshot.txt",
 )
 
 

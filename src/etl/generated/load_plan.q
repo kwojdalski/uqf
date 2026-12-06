@@ -250,6 +250,7 @@
 .qetl.load.sources[`hdb_vol_history]:enlist "src/etl/sources/hdb_vol_history.q"
 .qetl.load.sources[`hdb_vol_trades]:("src/etl/sources/hdb_vol_trades.q";"src/etl/transforms/vol_measure.q")
 .qetl.load.sources[`upstream_trades]:enlist "src/etl/sources/upstream_trades.q"
+.qetl.load.plain_q:()
 .qetl.load.topics:(`symbol$())!`symbol$()
 .qetl.load.topics[`$"uqf.client.flow"]:`kafka_flow
 .qetl.load.topics[`$"uqf.dropcopy.crypto"]:`dropcopy_decoder

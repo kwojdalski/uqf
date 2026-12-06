@@ -27,8 +27,12 @@ stable/YYYY-MM-DD
 Run:
 
 ```bash
+git fetch origin --tags
 git tag --list "stable/YYYY-MM-DD"
 ```
+
+The tag goes on `origin/master` (step 6), so steps 3-4 read `origin/master` too,
+never the local `HEAD`: this checkout may be far behind it.
 
 If the tag already exists, skip tag/CHANGELOG creation and tell the user.
 Proceed to step 7 (GitHub Release) anyway, in case the release itself is still
@@ -47,7 +51,7 @@ If no previous `stable/*` release exists on GitHub, fall back to the first
 commit:
 
 ```bash
-git rev-list --max-parents=0 HEAD
+git rev-list --max-parents=0 origin/master
 ```
 
 Store the result as PREV.
@@ -59,19 +63,19 @@ Collect the raw material:
 **Commit list with full messages** (for analysis):
 
 ```bash
-git log PREV..HEAD --format="%h %s%n%b"
+git log PREV..origin/master --format="%h %s%n%b"
 ```
 
 **Files changed** (stat summary):
 
 ```bash
-git diff --stat PREV..HEAD
+git diff --stat PREV..origin/master
 ```
 
 **Commit count:**
 
 ```bash
-git log PREV..HEAD --oneline | wc -l
+git log PREV..origin/master --oneline | wc -l
 ```
 
 Now write the release notes. Structure them as follows:
