@@ -30,6 +30,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from uqs import state
 from uqs.attach import config
 from uqs.attach.config import AttachmentError
 from uqs.liveness import local_pid_space, process_gone
@@ -57,7 +58,7 @@ def claim(
         "destination": destination,
         "started": datetime.now(UTC).isoformat(),
     }
-    config.atomic_write(path, json.dumps(record, sort_keys=True) + "\n")
+    state.write_atomic(path, json.dumps(record, sort_keys=True) + "\n")
     return path
 
 

@@ -27,7 +27,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
-from uqs.attach.config import AttachmentError, atomic_write, file_locked
+from uqs import state
+from uqs.attach.config import AttachmentError, file_locked
 from uqs.attach.facts import SchemaRead
 from uqs.attach.remote import Endpoint, Ipc
 
@@ -93,7 +94,7 @@ class LocalFile:
                     "it, or it was edited): nothing was written - run it again"
                 )
             mode = target.stat().st_mode
-            atomic_write(target, text.encode(*CODEC))
+            state.write_atomic(target, text.encode(*CODEC))
             os.chmod(target, mode)
 
 

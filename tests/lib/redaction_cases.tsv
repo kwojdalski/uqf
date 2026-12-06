@@ -1,0 +1,10 @@
+cred	text	hidden	kept
+DRIVER=x;PWD=hunter2	login failed for DRIVER=x;PWD=hunter2	hunter2	DRIVER=x
+DRIVER=x;Pwd = hunter2	login failed for DRIVER=x;Pwd = hunter2	hunter2	DRIVER=x
+Driver=Simba;Auth_AccessToken=dapiSECRET	connect failed: Driver=Simba;Auth_AccessToken=dapiSECRET	dapiSECRET	Driver=Simba
+Driver=Simba;AuthAccessToken=dapiSECRET	connect failed: Driver=Simba;AuthAccessToken=dapiSECRET	dapiSECRET	Driver=Simba
+DRIVER=Snowflake;PRIV_KEY_FILE_PWD=hunter2	PRIV_KEY_FILE_PWD=hunter2 bad for DRIVER=Snowflake	hunter2	DRIVER=Snowflake
+DRIVER=x;client_secret=s3cr3t;UID=svc	token request: DRIVER=x;client_secret=s3cr3t;UID=svc	s3cr3t	DRIVER=x
+DRIVER=x;PWD={a;b}}c}	login failed for DRIVER=x;PWD={a;b}}c}	a;b	DRIVER=x
+DRIVER=x;Monkey=banana	rejected DRIVER=x;Monkey=banana	banana	DRIVER=x
+DRIVER=x;Server=db1;UID=svc	login failed for DRIVER=x;Server=db1;UID=svc		Server=db1;UID=svc

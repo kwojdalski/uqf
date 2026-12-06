@@ -83,12 +83,14 @@ def selected(paths: UqsPaths, name: str = SETTINGS_FILE) -> Path | None:
 
 def inline_secret(transport: str, setting: str) -> bool:
     """Does `setting` carry a secret it should be referencing? Mirrors
-    `.qetl.source.inline_secret`."""
+    `.qetl.source.inline_secret`, held to the same cases
+    (tests/lib/inline_secret_cases.tsv, #3305): trimmed of spaces only, as q's
+    `trim` is, so a tab before {secret} leaves it not {secret} to either."""
     for pair in setting.split(";"):
         if "=" not in pair:
             continue
         key, _, value = pair.partition("=")
-        if redact.is_secret_key(key.strip()) and value.strip() != SECRET_PLACEHOLDER:
+        if redact.is_secret_key(key.strip(" ")) and value.strip(" ") != SECRET_PLACEHOLDER:
             return True
     parts = setting.split(":")
     return transport == "ipc" and len(parts) >= 4 and parts[-1] != SECRET_PLACEHOLDER

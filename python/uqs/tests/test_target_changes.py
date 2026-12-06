@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from uqs import state
 from uqs.cli import app
 from uqs.deploy import history, target_changelog, target_changes, target_file, targets
 from uqs.deploy.config import DeployError
@@ -243,7 +244,7 @@ def test_a_change_killed_before_the_replace_leaves_the_original(declared, monkey
     def killed(src, dst):
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(target_changes.os, "replace", killed)
+    monkeypatch.setattr(state.os, "replace", killed)
     with pytest.raises(KeyboardInterrupt):
         target_changes.set_keys(ROOT, "prod", {"dest": "/srv/new"}, "test")
     assert declared.read_text() == HAND_WRITTEN
@@ -254,9 +255,7 @@ def test_a_change_killed_before_the_replace_leaves_the_original(declared, monkey
 def test_the_write_replaces_the_file_in_one_rename(declared, monkeypatch):
     calls = []
     real = os.replace
-    monkeypatch.setattr(
-        target_changes.os, "replace", lambda a, b: calls.append((a, b)) or real(a, b)
-    )
+    monkeypatch.setattr(state.os, "replace", lambda a, b: calls.append((a, b)) or real(a, b))
     target_changes.set_keys(ROOT, "prod", {"dest": "/srv/new"}, "test")
     ((src, dst),) = calls
     assert Path(dst) == declared and Path(src).parent == declared.parent

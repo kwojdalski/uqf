@@ -15,7 +15,7 @@ import pytest
 from attach_support import LEDGER_COLUMNS, LEDGER_Q, SORT_DEFAULT, FakeStack, make_bundle
 from typer.testing import CliRunner
 
-from uqs import cli
+from uqs import cli, state
 from uqs.attach import config, facts, jobs, plan, preflight, service, topology
 from uqs.attach.findings import blockers
 from uqs.attach.schema import SchemaError, TableSpec, differences, parse_definition
@@ -311,12 +311,12 @@ def test_one_shared_file_is_changed_by_one_uqs_at_a_time(tmp_path):
         with config.file_locked(target):
             entered.set()
             release.wait(5)
-            config.atomic_write(target, "b\n")
+            state.write_atomic(target, "b\n")
 
     def waiter():
         with config.file_locked(target):
             got.append(target.read_text())
-            config.atomic_write(target, got[0] + "c\n")
+            state.write_atomic(target, got[0] + "c\n")
 
     first = threading.Thread(target=holder)
     first.start()

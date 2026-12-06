@@ -45,6 +45,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from uqs import state
 from uqs.attach import config
 from uqs.attach.backfill import Destination, destination, require_verified
 from uqs.generated import q_facts
@@ -307,9 +308,7 @@ def approve(
     with config.locked(attachment, attach_root):
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{contract.identity}.json"
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
-        tmp.replace(path)
+        state.write_atomic(path, json.dumps(record, indent=2, sort_keys=True) + "\n")
     return {**record, "path": str(path)}
 
 

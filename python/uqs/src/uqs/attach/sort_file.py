@@ -19,7 +19,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from uqs.attach.config import AttachmentError, atomic_write, file_locked
+from uqs import state
+from uqs.attach.config import AttachmentError, file_locked
 from uqs.attach.schema import TableSpec
 
 #: sort.csv's columns as TorQ's loader requires them: `sort` last, as the `B` it parses.
@@ -188,7 +189,7 @@ def _replace(target: Path, text: str, backup_dir: Path) -> str:
     if not backup.exists():
         shutil.copy2(target, backup)
     mode = target.stat().st_mode
-    atomic_write(target, text.encode(*_CODEC))
+    state.write_atomic(target, text.encode(*_CODEC))
     os.chmod(target, mode)
     return str(backup)
 

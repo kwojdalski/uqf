@@ -45,6 +45,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from uqs import state
 from uqs.logger import get_logger
 from uqs.paths import UqsError
 from uqs.process_stop import stop_pids
@@ -151,10 +152,7 @@ def process_identity(pid: int) -> str | None:
 
 def _record_pid(pid_path: Path, pid: int, identity: str) -> None:
     """Write the pid file whole or not at all: a reader never sees half of it (#3253)."""
-    pid_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = pid_path.with_name(f".{pid_path.name}.{os.getpid()}.tmp")
-    tmp.write_text(f"{pid}\n{identity}\n")
-    tmp.replace(pid_path)
+    state.write_atomic(pid_path, f"{pid}\n{identity}\n")
 
 
 def _abandon(process: subprocess.Popen[bytes], grace: float) -> None:
