@@ -160,7 +160,7 @@ gh issue create --label brainstorm --label enhancement --label "priority:<high|m
 <existing primitives it composes; file:line references>
 
 ## Acceptance test
-<the reference value or identity a test must check, and which tests/test_*.q it belongs in>
+<the reference value or identity a test must check, and which tests/q/test_*.q it belongs in>
 
 ## Effort
 S | M | L
