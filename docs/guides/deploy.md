@@ -298,10 +298,10 @@ commands run directly. `uqs target shell uat` opens a shell in `<dest>/current`
 with `deploy.env` loaded. To query through an ssh tunnel instead, see [a
 deployed target, from here](connecting.md#a-deployed-target-from-here).
 
-`uqs deploy history` lists every `push` made from this machine. A successful
-push to a server no target names registers one, unless you pass `--no-register`.
-A server name, given wherever a target name is, means its latest successful
-deployment.
+`uqs deploy history` lists every `push` and `rollback` made from this machine. A
+successful push to a server no target names registers one, unless you pass
+`--no-register`. A server name, or the target name a deployment was recorded
+under, given wherever a target name is, means its latest successful deployment.
 
 ### A release that push did not install
 

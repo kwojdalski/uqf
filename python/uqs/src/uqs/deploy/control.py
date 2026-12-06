@@ -58,7 +58,7 @@ from uqs.deploy.launch import (
     uqs_command,
 )
 from uqs.deploy.remote import diagnostic
-from uqs.paths import UqsError
+from uqs.paths import UqsError, UqsUsageError
 
 #: What ssh exits with when it, rather than the remote command, failed.
 SSH_FAILED = 255
@@ -92,7 +92,10 @@ def remote_for(name: str | None, root: Path) -> Remote:
 
 def settings_for(name: str | None, root: Path) -> tuple[str, dict]:
     """remote_for's (label, settings): a declared target's merged settings,
-    or the history entry of the server `name` was last deployed to."""
+    or the history entry of the server `name` was last deployed to. An empty
+    name - `--target=` - is refused as given, not read as no name (#3251)."""
+    if name is not None and not name.strip():
+        raise UqsUsageError("--target names nothing: give a target, or a server deployed to")
     try:
         declared = targets.read(root) if targets.declaration_path(root).is_file() else {}
         last = history.latest(root, name) if name not in declared else None

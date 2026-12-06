@@ -292,8 +292,8 @@ def parse_value(text: str) -> object:
     """A value given on the command line: a TOML value when it is one
     (`20`, `true`, `["a", "b"]`, `"quoted"`), else the text itself, so
     `ssh=deploy@prod` needs no quotes. A spelling TOML would rewrite stays
-    text: a float (`1.10` is not 1.1), a date or time, an int not spelt in
-    plain digits (`0x1F`) - no setting takes those, and a label meant the
+    text: a float (`1.10` is not 1.1), a date or time, an int not spelled as
+    TOML writes it (`0x1F`, `+5`, `-0`) - no setting takes those, and a label meant the
     text; quote it to mean otherwise."""
     try:
         value = tomllib.loads(f"v = {text}")["v"]
@@ -302,7 +302,8 @@ def parse_value(text: str) -> object:
     if isinstance(value, float | datetime.date | datetime.time):
         return text
     if isinstance(value, int) and not isinstance(value, bool):
-        return value if re.fullmatch(r"[+-]?[0-9]+", text.strip()) else text
+        # only as TOML writes it back: `+5` and `-0` would come back `5` and `0` (#3251)
+        return value if str(value) == text.strip() else text
     return value
 
 
