@@ -200,6 +200,7 @@ qetl.fix,encode,function,3,name sep row
 qetl.fix,parse,function,1,msg
 qetl.fix,refusal,function,2,name detail
 qetl.fix,refusal_name,function,1,err
+qetl.fix,refusals,value,,
 qetl.fix,row,function,3,name schema msg
 qetl.fix,separator,function,1,msg
 qetl.fix,soh,value,,
@@ -1610,6 +1611,7 @@ qetl.webhook,check,function,1,raw
 qetl.webhook,exchange,function,2,target body
 qetl.webhook,post,function,2,target body
 qetl.webhook,request,function,4,host path cred body
+qetl.webhook,split_url,function,1,url
 qetl.webhook,status_of,function,1,raw
 qetl.webhook,wire_parts,function,1,u
 qf.demo,cycles,value,,
@@ -2747,6 +2749,7 @@ qpipe.job.hdb_exec_benchmark_fit_backfill,progress,dict,,
 qpipe.job.hdb_exec_benchmark_fit_backfill,publish,function,1,batch
 qpipe.job.hdb_exec_benchmark_fit_backfill,range_from,value,,
 qpipe.job.hdb_exec_benchmark_fit_backfill,range_to,value,,
+qpipe.job.hdb_exec_benchmark_fit_backfill,refuses_history,function,1,e
 qpipe.job.hdb_exec_benchmark_fit_backfill,run,function,1,
 qpipe.job.hdb_exec_benchmark_fit_backfill,source_version,value,,
 qpipe.job.hdb_exec_benchmark_fit_backfill,spec,function,1,
@@ -3014,6 +3017,7 @@ qpipe.job.hdb_vol_fit_backfill,fetch,function,2,range_from range_to
 qpipe.job.hdb_vol_fit_backfill,fits,function,2,market_data history_before
 qpipe.job.hdb_vol_fit_backfill,fitted,dict,,
 qpipe.job.hdb_vol_fit_backfill,handle,value,,
+qpipe.job.hdb_vol_fit_backfill,history_refusals,value,,
 qpipe.job.hdb_vol_fit_backfill,init,function,1,run_spec
 qpipe.job.hdb_vol_fit_backfill,last_batch,value,,
 qpipe.job.hdb_vol_fit_backfill,last_window,dict,,
@@ -3027,6 +3031,7 @@ qpipe.job.hdb_vol_fit_backfill,progress,dict,,
 qpipe.job.hdb_vol_fit_backfill,publish,function,1,batch
 qpipe.job.hdb_vol_fit_backfill,range_from,value,,
 qpipe.job.hdb_vol_fit_backfill,range_to,value,,
+qpipe.job.hdb_vol_fit_backfill,refuses_history,function,1,e
 qpipe.job.hdb_vol_fit_backfill,run,function,1,
 qpipe.job.hdb_vol_fit_backfill,shipped,value,,
 qpipe.job.hdb_vol_fit_backfill,source_version,value,,
@@ -3412,6 +3417,7 @@ qpipe.source.hdb_exec_benchmark_history,complete_through,function,1,h
 qpipe.source.hdb_exec_benchmark_history,days,value,,
 qpipe.source.hdb_exec_benchmark_history,fixture,function,1,
 qpipe.source.hdb_exec_benchmark_history,query,function,3,h range_from range_to
+qpipe.source.hdb_exec_benchmark_history,ready,function,3,batch range_from range_to
 qpipe.source.hdb_exec_benchmark_history,row_key,value,,
 qpipe.source.hdb_exec_benchmark_history,source_name,value,,
 qpipe.source.hdb_exec_benchmark_history,supporting,dict,,
@@ -3530,6 +3536,7 @@ qpipe.source.hdb_reference_price,columns,value,,
 qpipe.source.hdb_reference_price,complete_through,function,1,h
 qpipe.source.hdb_reference_price,fixture,function,1,
 qpipe.source.hdb_reference_price,query,function,3,h range_from range_to
+qpipe.source.hdb_reference_price,ready,function,3,batch range_from range_to
 qpipe.source.hdb_reference_price,row_key,value,,
 qpipe.source.hdb_reference_price,source_name,value,,
 qpipe.source.hdb_reference_price,time_column,value,,

@@ -250,11 +250,11 @@ def backfill(
                 "is not"
             )
         )
-    if mode == "dry-run":  # one spelling of a dry run (#1858, #2752)
-        _die(UqsUsageError("`--mode dry-run` is `--dry-run`"))
+    if (why := run_modes.option_refusal(mode)) is not None:
+        _die(UqsUsageError(why))
     if dry_run:
         if mode is not None:
-            _die(UqsError(f"--dry-run is a mode of its own: not with --mode {mode}"))
+            _die(UqsUsageError(f"--dry-run is a mode of its own: not with --mode {mode}"))
         mode = "dry-run"
     if force and writer is None:
         _die(
@@ -282,8 +282,8 @@ def backfill(
     if refused is not None:
         _die(refused)
     if once and (attach is not None or mode in run_modes.READ_ONLY_MODES):
-        _die(UqsError("--once runs one window of a run in this stack: not with --attachment, "
-                      "--mode validate or --mode plan, which run none"))  # fmt: skip
+        _die(UqsUsageError("--once runs one window of a run in this stack: not with "
+                           "--attachment, --mode validate or plan, which run none"))  # fmt: skip
     if follow and attach is None:
         _die(
             UqsUsageError(
@@ -294,9 +294,9 @@ def backfill(
     if follow and as_json:  # stdout is one JSON document (#1685); a stream is not one
         _die(UqsUsageError(f"{launch_options.FOLLOW_NOT_WITH_JSON}: use --wait --json"))
     if follow and mode in run_modes.READ_ONLY_MODES:
-        _die(UqsError(f"--follow has nothing to follow with --mode {mode}: it starts no run"))
+        _die(UqsUsageError(f"--follow has nothing to follow with --mode {mode}: it starts no run"))
     if wait and mode in run_modes.READ_ONLY_MODES:
-        _die(UqsError(f"--wait has nothing to wait for with --mode {mode}: it writes no status"))
+        _die(UqsUsageError(f"--wait has nothing to wait for with --mode {mode}: no status"))
     try:
         bound_from, bound_to = timerange.resolve(range_from, range_to, day, last).bounds
     except UqsError as exc:
@@ -333,34 +333,32 @@ def backfill(
     try:
         paths = _paths()
         resolved = stack_backfill.resolve_version(worker, version)
-        launched_at = datetime.now(UTC)
-        # never stop or reuse a running process of the worker (#2798): torq.sh would only
-        # say it is running, exit 0, and this would report a start that never was (#2862)
-        stack_once.refuse_if_running(paths, stack_backfill.procname_for(worker), port, once=once)
-        if lock_off is not None and mode not in run_modes.READ_ONLY_MODES:
-            # on record before the process exists, as an attached run's override is
-            no_lock_run.record_start(
-                paths, lock_off, f"job backfill {worker}", stack_backfill.procname_for(worker)
+        launched_at, procname = datetime.now(UTC), stack_backfill.procname_for(worker)
+        # never stop or reuse a running process of the worker (#2798): torq.sh would only say it
+        # is running, exit 0, and this would report a start that never was (#2862, RACES-12)
+        with stack_once.starting(
+            paths, procname, port, once=once, lock=mode not in run_modes.REHEARSAL_MODES
+        ):
+            if lock_off is not None and mode not in run_modes.READ_ONLY_MODES:
+                # on record before the process exists, as an attached run's override is
+                no_lock_run.record_start(paths, lock_off, f"job backfill {worker}", procname)
+            result = stack_backfill.start(
+                paths,
+                worker,
+                resolved,
+                bound_from,
+                bound_to,
+                base_port=port,
+                verbose=_debug_requested(ctx),
+                trace=trace,
+                on_conflict=on_conflict,
+                mode=mode,
+                fixture=fixture,
+                **({"max_read_span": max_read_span} if max_read_span else {}),
+                **({"capture": True} if as_json else {}),
+                **({"once": True} if once else {}),
+                **({"no_lock": lock_off} if lock_off is not None else {}),
             )
-        result = stack_backfill.start(
-            paths,
-            worker,
-            resolved,
-            bound_from,
-            bound_to,
-            base_port=port,
-            verbose=_debug_requested(ctx),
-            trace=trace,
-            on_conflict=on_conflict,
-            mode=mode,
-            fixture=fixture,
-            **({"max_read_span": max_read_span} if max_read_span else {}),
-            **({"capture": True} if as_json else {}),
-            **({"once": True} if once else {}),
-            **({"no_lock": lock_off} if lock_off is not None else {}),
-        )
-
-        procname = stack_backfill.procname_for(worker)
         started = {
             "job": worker, "process": procname, "source_version": resolved,
             "range_from": bound_from.isoformat(), "range_to": bound_to.isoformat(),
@@ -383,7 +381,7 @@ def backfill(
                 f"[dim]waiting for {procname}'s outcome (Ctrl-C stops waiting, not the run)[/]"
             )
         state, code, error = stack_backfill_wait.wait_for_outcome(
-            paths, procname, resolved, bound_from, bound_to, launched_at, base_port=port
+            paths, procname, resolved, bound_from, bound_to, launched_at, base_port=port, mode=mode
         )
     except UqsError as exc:
         _die(exc)

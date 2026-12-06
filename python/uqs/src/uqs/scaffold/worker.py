@@ -13,7 +13,7 @@ import re
 from uqs.model import transports
 from uqs.paths import SOURCE_DIR, TABLES_FILE, TEST_DIR, WORKER_DIR, UqsError
 from uqs.scaffold.catalog import catalog_actions
-from uqs.scaffold.columns import Columns, as_columns, plant_declarations, type_char
+from uqs.scaffold.columns import Columns, Shape, as_columns, plant_declarations, type_char
 from uqs.scaffold.docs import BACKFILLS, doc_stub_actions
 from uqs.scaffold.example import example_body, example_path
 from uqs.scaffold.jobs import (
@@ -249,7 +249,15 @@ def bounded_worker(
         actions.append(
             FileAction(
                 SOURCE_DIR / f"{src}.q",
-                source_body(src, dataset, cols, transport, raw, samples=slice_sample),
+                source_body(
+                    src,
+                    dataset,
+                    cols,
+                    transport,
+                    raw,
+                    samples=slice_sample,
+                    nested=dict(columns.nested) if isinstance(columns, Shape) else None,
+                ),  # fmt: skip
             )
         )
     actions.append(

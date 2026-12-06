@@ -542,6 +542,62 @@ def test_a_held_lease_survives_a_reap(declared, targets, local_gw):
     assert targets.opened[0].closed
 
 
+class _GuardedOpen(dict):
+    """`Workspaces._open`, failing any change made without `_lock` held."""
+
+    def __init__(self, lock: Any) -> None:
+        super().__init__()
+        self._guard = lock
+
+    def __setitem__(self, key: str, value: Any) -> None:
+        assert self._guard.locked(), "_open changed without _lock"
+        super().__setitem__(key, value)
+
+    def pop(self, *args: Any) -> Any:
+        assert self._guard.locked(), "_open changed without _lock"
+        return super().pop(*args)
+
+
+def test_open_connections_change_only_under_the_registry_lock(declared, targets, local_gw):
+    """`reap` and `open_targets` iterate `_open` under `_lock`, and a target
+    was inserted and discarded under its own lock alone: a concurrent reap
+    failed with "dictionary changed size during iteration" (RACES-16)."""
+    app = _app(targets, local_gw)
+    now = [0.0]
+    ws = app.state.workspaces
+    ws._clock = lambda: now[0]
+    ws._open = _GuardedOpen(ws._lock)
+    with ws.lease("prod-a"):
+        pass
+    targets.opened[0].is_alive = False
+    with ws.lease("prod-a"):  # discards the dead one, opens another
+        pass
+    now[0] += workspaces.IDLE_SECONDS + 1
+    ws.reap()
+    assert ws.open_targets() == []
+
+
+def test_a_target_that_never_opens_leaves_no_lock_behind(declared, targets, local_gw):
+    """A lock was kept per name ever asked for, opened or not, so every
+    unknown or unreachable target a request named grew the map for good
+    (GROWTH-10). A lock lives while a request uses it or its target is open."""
+    app = _app(targets, local_gw)
+    now = [0.0]
+    ws = app.state.workspaces
+    ws._clock = lambda: now[0]
+    targets.refuse["uat-b"] = OSError("no route to host")
+    for name in ("nosuch-1", "nosuch-2", "uat-b"):
+        with pytest.raises(Exception), ws.lease(name):  # noqa: B017, PT011
+            pass
+    assert ws._gates == {}
+    with ws.lease("prod-a"):
+        assert set(ws._gates) == {"prod-a"}
+    assert set(ws._gates) == {"prod-a"}, "kept while its target is open"
+    now[0] += workspaces.IDLE_SECONDS + 1
+    ws.reap()
+    assert ws._gates == {}
+
+
 def test_shutdown_closes_every_target_connection(declared, targets, local_gw):
     app = _app(targets, local_gw)
     with _client(app) as c:

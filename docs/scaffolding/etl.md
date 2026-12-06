@@ -34,7 +34,7 @@ scaffold spreadmon:
   note: implement .qpipe.job.spreadmon.on_batch, then replace the scaffolded test
   note: describe spreadmon1: replace its SCAFFOLDED card in docs/services/README.md and its SCAFFOLDED comment in docs/architecture/stack.md
   note: add spreadmon1 to a profile: name it in a profile's tuple in python/uqs/src/uqs/model/profiles.py, or exempt it in python/uqs/src/uqs/model/unprofiled.py with the reason (before it is written, --profile NAME or --unprofiled REASON does either) - `uqs profile list` shows the sets and their connection budget
-  note: start it with its producers: fx_orderbook
+  note: start it with its producers: fxorderbookfeed1
 ```
 
 That last note is the one to read. `fx_orderbook` has a producer ---

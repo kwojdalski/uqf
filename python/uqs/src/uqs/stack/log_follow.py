@@ -107,7 +107,7 @@ def follow_files(
     awaited: list[Path] | None = None,
     before: Callable[[], None] | None = None,
     history: Callable[[], list[dict[str, str]]] | None = None,
-    parse: Callable[[str], dict[str, str] | None] = logs.parse_log_line,
+    parse: Callable[[str], dict[str, str] | None] = logs.parse_or_keep,
     channels: tuple[str, ...] = (),
 ) -> None:
     import queue

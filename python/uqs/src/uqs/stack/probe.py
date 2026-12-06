@@ -128,6 +128,10 @@ def attach_probe_column(
     and every process it would have asked is `unprobed` and returned: not
     asked is not answered, and the alarm must not switch off without a word.
     """
+    if timeout <= 0:  # `--probe-timeout 0` skips the probe: nothing asked, so none silent
+        for row in rows:
+            row["Responds"] = "-"
+        return []
     targets = {
         row["Process"]: int(row["Port"])
         for row in rows

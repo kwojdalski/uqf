@@ -340,3 +340,18 @@
 .qt.qetl.livecheck.test_sslmode_require_is_refused_as_verification_off:{[t]
     .qunit.assertEquals[.qetl.livecheck.tls_disabled "Driver=pg;Server=s;sslmode=require";"sslmode=require";"require does not verify"];
     .qunit.assertEquals[.qetl.livecheck.tls_disabled "Driver=pg;Server=s;sslmode=verify-full";"";"verify-full does"]};
+
+/ #3262: other drivers spell the same switches DISABLED, REQUIRED, PREFERRED, SSL_MODE and Encrypt=no.
+.qt.qetl.livecheck.test_every_spelling_of_tls_off_is_refused:{[t]
+    f:.qetl.livecheck.tls_disabled;
+    .qunit.assertEquals[f each ("D=x;SSLMODE=DISABLED";"D=x;SSLMODE=REQUIRED";"D=x;SSLMODE=PREFERRED";"D=x;SSL_MODE=DISABLED";"D=x;Encrypt=no");
+        ("sslmode=DISABLED";"sslmode=REQUIRED";"sslmode=PREFERRED";"ssl_mode=DISABLED";"encrypt=no");"each named"];
+    .qunit.assertEquals[f each ("D=x;SSL_MODE=VERIFY_IDENTITY";"D=x;Encrypt=yes");("";"");"verifying spellings pass"]};
+
+/ #3262: a null start compared below every end, and an infinite end or span read everything.
+.qt.qetl.livecheck.test_a_window_with_a_null_or_infinite_end_is_refused:{[t]
+    b:.qetl.livecheck.bounds;
+    .qunit.assertThrows[b;(0Np;2026.09.14D00:00);"livecheck: the window's start and end must be finite timestamps";"a null start"];
+    .qunit.assertThrows[b;(2026.09.13D00:00;0Wp);"livecheck: the window's start and end must be finite timestamps";"an infinite end"];
+    .qunit.assertThrows[b;(-0Wp;0Wp);"livecheck: the window's start and end must be finite timestamps";"both infinite"];
+    .qunit.assertThrows[b;0Wn;"livecheck: the window must be finite, not 0Wn";"an infinite span"]};

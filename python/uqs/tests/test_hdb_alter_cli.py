@@ -177,6 +177,33 @@ def test_check_table_apply_adds_the_empty_table_only_where_missing(world):
     for day in ("2026.01.01", "2026.01.02"):
         assert (hdb / day / "pb" / ".d").read_bytes() == template, "the template's column order"
     assert d["plan"]["target"]["types"] == "psfi", "and its types"
+    # a fill names the partitions it wrote, as every operation does: what the summary
+    # and the override log count (#3246)
+    assert d["result"]["partitions_touched"] == ["2026.01.01", "2026.01.02"]
+    assert d["dry_run"] is False and d["nothing_to_do"] is False
+
+
+def test_apply_with_nothing_to_write_is_not_a_dry_run_but_nothing_to_do(world):
+    """`--apply --json` with nothing left said dry_run true (#3246): --apply was given."""
+    hdb = world.build()
+    first = run_uqs("data", "check", "--hdb", str(hdb), "--table", "pb", "--apply", "--yes")
+    assert first.exit_code == 0, first.output
+    assert "applied in 2 partition(s)" in first.output, "not 0: the fill names what it wrote"
+    again = run_uqs("data", "check", "--hdb", str(hdb), "--table", "pb", "--apply", "--yes",
+                    "--json")  # fmt: skip
+    d = doc(again)
+    assert again.exit_code == 0 and d["result"] is None, d
+    assert d["dry_run"] is False and d["nothing_to_do"] is True
+
+
+def test_a_plan_refused_before_the_partitions_says_nothing_of_them(world):
+    """A refused --cast printed "holding 0 partition(s)" on an HDB that holds the
+    table in three (#3246): alter.q refuses before it looks, so nothing is said."""
+    hdb = world.build()
+    result = run_uqs("data", "alter", "pb", "--hdb", str(hdb), "--cast", "n:nosuchtype")
+    assert result.exit_code == 1, result.output
+    assert "cannot cast to nosuchtype" in result.output
+    assert "holding" not in result.output
 
 
 def test_reorder_then_undo_restores_every_file(world):

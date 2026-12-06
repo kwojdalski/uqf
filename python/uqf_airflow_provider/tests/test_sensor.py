@@ -503,3 +503,18 @@ def test_a_templated_not_before_is_parsed_and_an_empty_one_ignored(fake_airflow,
     write_status(tmp_path, state="completed")
     assert _sensor(tmp_path, not_before="").poke(context={}) is True
     assert _sensor(tmp_path, not_before="2026-09-16T00:00:00+00:00").poke(context={}) is False
+
+
+def test_a_run_that_finished_between_the_read_and_the_pid_check_succeeds(tmp_path, monkeypatch):
+    """RACES-7: the poke read `running`, then the worker wrote `completed` and exited
+    before its pid was checked. The outcome it wrote is the run's, not FAILURE."""
+    from uqf_airflow_provider import sensor
+
+    write_status(tmp_path, state="running")
+
+    def finished_meanwhile(status):
+        write_status(tmp_path, state="completed")
+        return True
+
+    monkeypatch.setattr(sensor, "process_gone", finished_meanwhile)
+    assert poke_worker_status(tmp_path, WORKER, INSTANCE, EXPECT) is PokeOutcome.SUCCESS

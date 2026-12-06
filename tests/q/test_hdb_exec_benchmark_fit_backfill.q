@@ -207,3 +207,30 @@
     bad:([] time:enlist 2026.09.17D00:00:00; sym:enlist `X; fit_from:enlist 2026.09.16D00:00:00; fit_to:enlist 2026.09.18D00:00:00; n_obs:enlist 10; rmse:enlist 1f; r2:enlist 0.5; model_id:enlist `exec_cost_model_0000000000000000);
     setenv[`UQF_MODE;"plna"];
     .qunit.assertThrows[.qpipe.job.hdb_exec_benchmark_fit_backfill.check;bad;"mode: plna is not one of validate, plan, dry_run, run";"a typo for plan is not a run"]};
+
+/ Only a refusal of the history leaves a sym unfitted: a parameter the library refuses is a defect, and stops the run (#3264 ETLSRC-9).
+.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.test_a_bad_parameter_stops_the_run:{[t]
+    f:.qpipe.source.hdb_exec_benchmark_history.fixture[];
+    bad:update sigma:0w from f`declared;
+    r:@[{[f;bad] .qpipe.job.hdb_exec_benchmark_fit_backfill.fits[f`executions;f`history_before;f`fill_orders;f`market_data;bad]}[f];bad;{[e] (`threw;e)}];
+    .qunit.assertEquals[first r;`threw;"an infinite sigma is not a history the fit refuses: the run stops"];
+    .qunit.assertTrue[(last r) like "bench_pretrade_cost_fit:*";"with the library's own message"];
+    .qunit.assertTrue[.qpipe.job.hdb_exec_benchmark_fit_backfill.refuses_history "bench_pretrade_cost_fit: the features are collinear - the normal equations cannot be solved";"collinear features are a refusal"]};
+
+/ The declarations are the process's: a process that declares none must not run a day and replace the fits an earlier run stored with
+/ nothing - the window is not ready, so nothing is published or claimed (#3264 ETLSRC-5).
+.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.test_a_process_with_no_declaration_does_not_replace_the_days_fits:{[t]
+    first_run:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.fit_day[];
+    n:count last first_run;
+    .qunit.assertTrue[n>0;"a run with X declared fitted the day"];
+    old:.qetl.source.sources[`hdb_exec_benchmark_history;`fixture];
+    .qetl.source.sources[`hdb_exec_benchmark_history;`fixture]:{[old] @[old[];`declared;0#]}old;
+    .qetl.job.bounded.state.clear_checkpoint `hdb_exec_benchmark_fit_backfill;
+    d:.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.day;
+    r:@[{[d] .qpipe.job.hdb_exec_benchmark_fit_backfill.init[.qt.qpipe.job.hdb_exec_benchmark_fit_backfill.spec_for[`v2;d;d+1D]];
+        .qpipe.job.hdb_exec_benchmark_fit_backfill.run[]};d;{[e] (`threw;e)}];
+    .qetl.source.sources[`hdb_exec_benchmark_history;`fixture]:old;
+    .qunit.assertFalse[`completed~r`state;"the day is not claimed"];
+    .qunit.assertEquals[count get `exec_benchmark_fit;n;"and the stored fits are untouched"];
+    u:.qpipe.source.hdb_exec_benchmark_history.ready[@[.qpipe.source.hdb_exec_benchmark_history.fixture[];`declared;0#];d;d+1D];
+    .qunit.assertTrue[(first u) like "no sym has both a sigma and a volume declared*";"the reason names what is missing"]};

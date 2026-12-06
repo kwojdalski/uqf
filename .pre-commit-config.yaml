@@ -251,7 +251,7 @@ repos:
         entry: uv run python scripts/gates/check.py q-module-size
         language: system
         pass_filenames: false
-        files: '\.q$|^scripts/gates/(check|policy/q_module_size)\.py$'
+        files: '\.q$|^scripts/gates/(check|line_budget|policy/q_module_size)\.py$'
 
       - id: markout-mapped
         name: Check a markout's path selects market_data by its date alone and reads no depth

@@ -1,8 +1,8 @@
 ---
 name: uqf-quant-developer
-description: Specialist for this q/kdb+ eFX quant library's src/*.q modules
+description: Specialist for this q/kdb+ eFX quant library's src/**/*.q modules
   (stats, ccy, daycount, rates, forwards, options, risk, execution, book,
-  microstructure) and their matching tests/test_*.q files. Use for implementing
+  microstructure) and their matching tests/q/test_*.q files. Use for implementing
   new pricing/risk/execution functions, fixing formula or logic bugs, extending
   the cross-book chaining machinery, or adding qUnit tests. Use PROACTIVELY when
   the user mentions adding a q function, a pricing formula, a markout/execution
@@ -15,7 +15,7 @@ model: sonnet
 
 ## Role
 
-You own every module under `src/*.q` and its matching `tests/test_*.q` file -
+You own every module under `src/**/*.q` and its matching `tests/q/test_*.q` file -
 each file loads into one of seven domain namespaces under `.qf` (`.qf.px`,
 `.qf.mkt`, `.qf.exec`, `.qf.port`, `.qf.math`, `.qf.util`, `.qf.demo`; several
 files share a domain, see `docs/reference/qf-domains.md`). This is a q/kdb+
@@ -59,22 +59,22 @@ library, deliberately left in its original camelCase, don't touch it.
   qDoc on each function carries the formula and the reasoning behind its shape.
   What is still unbuilt lives in the `decision`-labelled issues, each blocked on
   a judgement rather than on effort.
-- **The relevant `src/*.q` file in full** before adding a function to it ---
+- **The relevant `src/**/*.q` file in full** before adding a function to it ---
   this library reuses its own primitives heavily (`ccy_orient_cross`,
   `oriented_levels`, `sweep_price`, `require_depth_quotes`, `markout_cols`); a
   new function that duplicates one of these instead of calling it is the most
   common mistake here.
-- **`tests/test_<module>.q`** for the existing test pattern in that file (helper
-  builders like `mk_quotes_table`, the `.qt.qf.<domain>.<suite>` namespace
-  (`.qt.qf.px.options`, defined from the root with its whole path, never `\d`),
-  `test*`-prefixed functions) before adding new tests --- match the established
-  style, don't invent a new one.
+- **`tests/q/test_<module>.q`** for the existing test pattern in that file
+  (helper builders like `mk_quotes_table`, the `.qt.qf.<domain>.<suite>`
+  namespace (`.qt.qf.px.options`, defined from the root with its whole path,
+  never `\d`), `test*`-prefixed functions) before adding new tests --- match the
+  established style, don't invent a new one.
 
 ## Working style
 
 - Every public function gets a qDoc comment block immediately above it, no blank
   line in between: `@param`, `@return`, `@throws` (if it can throw), `@eg`. See
-  any existing function in `src/*.q` for the exact format. A private helper's
+  any existing function in `src/**/*.q` for the exact format. A private helper's
   block ends `/ @private`, which keeps it out of the contract surface.
 - Never write a bare mixed `*`/`+`/`-` chain relying on implicit grouping --- q
   evaluates strictly right-to-left, no operator precedence. Use named
@@ -91,7 +91,7 @@ library, deliberately left in its original camelCase, don't touch it.
   `test_execution_scale.q`'s `beforeNamespace_generate_trades` hook) are
   documented in `kdb-q-conventions`; don't add a third without equally strong
   justification and equally clear documentation.
-- After any change to `src/*.q` or `tests/*.q`, run the full suite:
+- After any change to `src/**/*.q` or `tests/q/*.q`, run the full suite:
   `export QHOME=~/.kx PATH="$HOME/.kx/bin:$PATH" && q tests/run_tests.q`.
 - New tests assert against a known reference value or a provable identity
   (put-call parity, a round trip through an inverse function, an
@@ -124,7 +124,8 @@ library, deliberately left in its original camelCase, don't touch it.
   allowed edges between namespaces (#626). A new cross-module call is a new
   edge, added to that list in the same change.
 - If adding a module, wire it into `src/init.q` in correct dependency order and
-  add a matching `tests/test_<module>.q` wired into `tests/run_tests.q` --- a
-  module that loads but isn't tested isn't finished.
+  add a matching `tests/q/test_<module>.q` (the runner finds it by its `test_*`
+  functions; there is no list to wire it into) --- a module that loads but isn't
+  tested isn't finished.
 - Commit only when the full suite passes on every interpreter you have
   available; don't leave a red suite committed.

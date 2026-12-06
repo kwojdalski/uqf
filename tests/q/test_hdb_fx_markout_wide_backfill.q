@@ -47,7 +47,7 @@
 
 .qt.qpipe.job.hdb_fx_markout_wide_backfill.test_the_worker_is_keyed_by_execution_and_horizon:{[t]
     d:.qetl.job.bounded.def `hdb_fx_markout_wide_backfill;
-    .qunit.assertEquals[(d`target_key;d`window_column;d`on_conflict;d`dataset);(`venue`fill_id`horizon;`source_time;`replace;`fx_markout_wide);"declared"]};
+    .qunit.assertEquals[(d`target_key;d`window_column;d`on_conflict;d`dataset);(`venue`sym`fill_id`horizon;`source_time;`replace;`fx_markout_wide);"declared"]};
 
 .qt.qpipe.job.hdb_fx_markout_wide_backfill.test_a_run_writes_a_row_per_execution_and_horizon_and_a_restatement_replaces:{[t]
     day:(2026.09.17D00:00:00.000000000;2026.09.18D00:00:00.000000000);

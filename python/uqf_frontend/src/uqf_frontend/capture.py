@@ -32,6 +32,7 @@ import json
 import logging
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -60,6 +61,12 @@ class Sink(Protocol):
         or None - what a new :class:`UsageCapture` resumes from (#2413)."""
         ...
 
+    def rows_at(self, process: str, stamp: int) -> list[dict[str, Any]]:
+        """The rows already appended for `process` whose ``time_ns`` is
+        `stamp` - the newest, so the last rows of the archive. What a resumed
+        capture leaves out when it fetches that instant again (RACES-5)."""
+        ...
+
 
 class JsonlSink:
     """Append rows as JSON Lines, one file per process.
@@ -77,14 +84,17 @@ class JsonlSink:
         self._dir.mkdir(parents=True, exist_ok=True)
         path = self._dir / f"usage-{process}.jsonl"
         torn = _ends_torn(path)
+        # One write of the whole batch, its torn-line repair first: a process
+        # killed part-way through a row-at-a-time loop left the archive ending
+        # inside a group of rows sharing one time_ns (RACES-5). A cut can
+        # still fall anywhere; UsageCapture resumes AT the archive's newest
+        # instant and leaves out the rows `rows_at` finds there.
+        text = "".join(json.dumps(row, default=str) + "\n" for row in rows)
         with path.open("a", encoding="utf-8") as fh:
-            if torn:
-                # End the torn line first: last_watermark skipped it so its
-                # row is fetched again, and written straight after the
-                # partial bytes that row would be lost inside them (#2584).
-                fh.write("\n")
-            for row in rows:
-                fh.write(json.dumps(row, default=str) + "\n")
+            # End the torn line first: last_watermark skipped it so its row
+            # is fetched again, and written straight after the partial bytes
+            # that row would be lost inside them (#2584).
+            fh.write(("\n" if torn else "") + text)
 
     def last_watermark(self, process: str) -> int | None:
         """The last complete line's ``time_ns``: ``USAGE_SINCE`` returns rows
@@ -111,6 +121,37 @@ class JsonlSink:
                         return stamp
                 tail = lines[0] if pos > 0 else b""
         return None
+
+    def rows_at(self, process: str, stamp: int) -> list[dict[str, Any]]:
+        """The archive's last complete rows whose ``time_ns`` is `stamp`.
+        Read from the end, as last_watermark reads, until a row is older."""
+        path = self._dir / f"usage-{process}.jsonl"
+        if not path.is_file():
+            return []
+        found: list[dict[str, Any]] = []
+        with path.open("rb") as fh:
+            pos = fh.seek(0, 2)
+            tail = b""
+            while pos > 0:
+                step = min(_TAIL_CHUNK, pos)
+                pos -= step
+                fh.seek(pos)
+                tail = fh.read(step) + tail
+                lines = tail.split(b"\n")
+                tail = lines[0] if pos > 0 else b""
+                for line in reversed(lines if pos == 0 else lines[1:]):
+                    seen = _time_ns(line)
+                    if seen is None:
+                        continue
+                    if seen != stamp:
+                        return found
+                    found.append(json.loads(line))
+        return found
+
+
+def _key(row: dict[str, Any]) -> str:
+    """A row as one comparable text: what it is archived as, keys sorted."""
+    return json.dumps(row, default=str, sort_keys=True)
 
 
 def _ends_torn(path: Path) -> bool:
@@ -154,6 +195,9 @@ class MemorySink:
         stamps = [int(r["time_ns"]) for r in self.rows.get(process, []) if "time_ns" in r]
         return max(stamps, default=None)
 
+    def rows_at(self, process: str, stamp: int) -> list[dict[str, Any]]:
+        return [r for r in self.rows.get(process, []) if r.get("time_ns") == stamp]
+
 
 @dataclass
 class CaptureResult:
@@ -192,15 +236,46 @@ class UsageCapture:
         self._sink = sink
         self._batch = batch
         self._watermarks: dict[str, int] = {}
+        #: Per process resumed from the sink: the rows it already holds at its
+        #: newest instant, as `_key`s, to leave out of the first pass.
+        self._archived: dict[str, Counter[str]] = {}
 
     def watermark(self, process: str) -> int:
         """The newest row captured for `process`: this object's own, or - the
         first time it is asked, as after an API restart - the sink's, so a
-        restart does not append every row still in memory again (#2413)."""
+        restart does not append every row still in memory again (#2413).
+
+        Resumed from the sink, it is one before the archive's newest instant
+        (RACES-5): a capture killed mid-append may have written only some of
+        the rows sharing that instant, and resuming strictly after it lost
+        the rest. That instant is fetched again, and the rows the archive
+        already holds there are left out (`_unarchived`)."""
         if process not in self._watermarks:
             recovered = self._sink.last_watermark(process)
-            self._watermarks[process] = self.EPOCH if recovered is None else recovered
+            if recovered is None:
+                self._watermarks[process] = self.EPOCH
+            else:
+                self._watermarks[process] = recovered - 1
+                self._archived[process] = Counter(
+                    _key(r) for r in self._sink.rows_at(process, recovered)
+                )
         return self._watermarks[process]
+
+    def _unarchived(self, process: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """`rows` without those the archive already held when this capture
+        resumed - each one once, so two identical rows fetched where one was
+        archived still append the other."""
+        archived = self._archived.get(process)
+        if not archived:
+            return rows
+        kept = []
+        for row in rows:
+            key = _key(row)
+            if archived[key] > 0:
+                archived[key] -= 1
+            else:
+                kept.append(row)
+        return kept
 
     def capture_once(self) -> CaptureResult:
         """One pass over the fleet. Safe to call repeatedly.
@@ -221,8 +296,13 @@ class UsageCapture:
             if not proc_result.ok:
                 result.failed[proc_result.process] = proc_result.error or "unreachable"
                 continue
-            rows = ops._as_rows(proc_result.value)
+            # As a route sends them (FRONT3-2): a timestamp as UTC text to the
+            # nanosecond. Archived raw, kola's datetime was written naive and
+            # to the microsecond, and rows of one microsecond read as one.
+            fetched = ops._wired_rows(proc_result.value)
+            rows = self._unarchived(proc_result.process, fetched)
             if not rows:
+                self._advance(proc_result.process, fetched)
                 result.captured[proc_result.process] = 0
                 continue
             try:
@@ -230,17 +310,22 @@ class UsageCapture:
             except Exception as exc:
                 result.failed[proc_result.process] = f"sink write failed: {exc}"
                 continue
-            # Advance only after a successful write (publish, then acknowledge).
-            # From time_ns, the long q compared against - never from `time`,
-            # which lost its nanoseconds on the way into Python.
-            newest = max(
-                (int(r["time_ns"]) for r in rows if r.get("time_ns") is not None),
-                default=self.watermark(proc_result.process),
-            )
-            self._watermarks[proc_result.process] = newest
+            self._advance(proc_result.process, fetched)
             result.captured[proc_result.process] = len(rows)
 
         return result
+
+    def _advance(self, process: str, fetched: list[dict[str, Any]]) -> None:
+        """Move `process`'s watermark past `fetched`, once it is all in the
+        sink (publish, then acknowledge). From time_ns, the long q compared
+        against - never from `time`, which lost its nanoseconds on the way
+        into Python. The rows the archive held at resume matter only to the
+        first pass past them."""
+        self._watermarks[process] = max(
+            (int(r["time_ns"]) for r in fetched if r.get("time_ns") is not None),
+            default=self.watermark(process),
+        )
+        self._archived.pop(process, None)
 
 
 class CaptureScheduler:

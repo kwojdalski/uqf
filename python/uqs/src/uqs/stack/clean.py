@@ -57,7 +57,8 @@ def clean_targets(paths: UqsPaths, match: str | None = None) -> list[CleanTarget
     """What `clean` would remove, deepest-matching-first, with sizes.
 
     Without `match` this is the whole data directory as a single entry, which
-    is what `clean` has always removed. With one, the tree is walked top-down
+    is what `clean` has always removed - refused when the data directory is a
+    symlink, whose removal would leave its data in place. With one, the tree is walked top-down
     and each path is tested as a POSIX-style path RELATIVE to the data
     directory (`logs`, `logs/out_rdb1.log`), so the pattern reads the way the
     operator sees the tree rather than against an absolute path whose prefix
@@ -78,6 +79,14 @@ def clean_targets(paths: UqsPaths, match: str | None = None) -> list[CleanTarget
     if not root.exists():
         return []
     if match is None:
+        if root.is_symlink():
+            # removing it would remove only the link, report the data cleaned, and orphan it
+            # where the link pointed (STACKA-18)
+            raise UqsError(
+                f"{root} is a symlink to {root.resolve()}: clean would remove only the link "
+                "and leave the data there. `--match .` removes what is under it and keeps "
+                "the link; or remove the target yourself"
+            )
         return [(root, _entry_size(root))]
     try:
         pattern = re.compile(match)

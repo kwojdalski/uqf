@@ -365,8 +365,20 @@ def test_the_plan_needs_no_waiver_and_one_given_lifts_nothing(cli):
 def test_a_reason_without_a_waiver_is_refused(cli):
     save_attachment("pb", cli.hdb)
     result = cli.invoke(*CHECK, "--reason", REASON)
-    assert result.exit_code == 1
+    assert result.exit_code == 2, "a usage error"
     assert "none was given" in " ".join(cli.said.error)
+
+
+def test_every_mistake_in_the_waiver_flags_is_a_usage_error_alike(cli):
+    """A reason without an override exited 1, an override without a reason 2, an
+    unknown override 1 (#3246): each is the command line wrong as given, exit 2."""
+    save_attachment("pb", cli.hdb)
+    for argv in (
+        ("--reason", REASON),
+        ("--override", "eod-fence"),
+        ("--override", "no-such-check", "--reason", REASON),
+    ):
+        assert cli.invoke(*CHECK, *argv).exit_code == 2, argv
 
 
 def test_a_record_that_cannot_be_written_writes_nothing(cli, monkeypatch):

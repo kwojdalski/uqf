@@ -172,7 +172,7 @@ no processes/IPC/tables).
 
 ## Layout
 
-- `src/*.q` - one module (file) per topic, each defining its names fully
+- `src/**/*.q` - one module (file) per topic, each defining its names fully
   qualified from the root (`.qf.px.fwd_simple:{...}`), never inside a
   `\d .qf.<domain>` block (and so for the ETL: no `\d` in `src/`, `scripts/`,
   `sidecars/` or the docs names more than one level, which PeachQ cannot load -
@@ -206,9 +206,10 @@ no processes/IPC/tables).
   `.qf.util.owned` / `.qf.util.functional` (`src/namespaces.q`): a root-level
   `(key `) where like
   "q\*"` scan sees `.qf`, `.qetl` and `.qpipe` as containers and drops every domain, worker, source and subscriber process under them without saying so. Even a *same*-namespace call from inside a select/update clause's per-row expression needs to be qualified (see the real-KDB-X gotcha further down). Load order doesn't matter for function *definitions* (q resolves names at call time, and every namespace is fully loaded before any cross-module call actually runs), but `src/init.q\`
-  loads them in a sensible dependency order (stats -> ccy -> daycount -> rates
-  -> forwards -> options -> risk -> positions -> execution -> book ->
-  microstructure -> dqchecks -> example_defaults) anyway, for readability.
+  loads the area files - `src/foundation/`, `src/pricing/`, `src/portfolio/`,
+  `src/execution/`, `src/market_data/`, `src/examples/` - in a sensible
+  dependency order anyway (foundation's schema, stats, ccy, daycount and rates
+  first), for readability. Read `src/init.q` for the order itself.
 - `tests/lib/qunit.q` - vendored TimeStored qUnit framework (CC BY-NC-SA,
   non-commercial - keep the attribution header intact; see README's Licensing
   section before using this repo commercially).
@@ -334,14 +335,14 @@ Run the whole suite from the repo root:
 q tests/run_tests.q
 ```
 
-Every new function needs a qUnit test in the matching `tests/test_*.q` file -
+Every new function needs a qUnit test in the matching `tests/q/test_*.q` file -
 prefer known reference values or a provable identity (put-call parity, a round
 trip through an inverse function, a boundary case) over an assertion that just
 repeats the implementation.
 
 ## Documentation (qDoc)
 
-Every function in `src/*.q` has a
+Every function in `src/**/*.q` has a
 [qDoc](https://www.timestored.com/qstudio/help/qdoc) comment block, immediately
 above the function, with no blank line in between:
 

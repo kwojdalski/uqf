@@ -388,3 +388,14 @@ it("reports a restore that succeeded as restored when reloading the history afte
   expect(alert).not.toHaveTextContent("Restore outcome unknown");
   expect(onRestored).toHaveBeenCalledTimes(1);
 });
+
+it("says when the list is the newest pushes only, and of how many (WEB-12)", async () => {
+  const { ops } = fakeOps({
+    list: async () => ({ ...HISTORY, total: 812, truncated: true }),
+  });
+  view(ops);
+  fireEvent.click(screen.getByRole("button", { name: "Show push history" }));
+  expect(
+    await screen.findByText("Showing the newest 1 of 812 pushes."),
+  ).toBeInTheDocument();
+});

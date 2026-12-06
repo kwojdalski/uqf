@@ -127,7 +127,9 @@ def poke(
     have written its first `starting` status yet, which is a normal part
     of a worker's startup, not a malformed file. Nor is another run's file.
     A `starting`/`running` file whose process is gone is FAILURE: no outcome
-    will ever be written, and waiting would last until Airflow's timeout.
+    will ever be written, and waiting would last until Airflow's timeout. The
+    file is read again before that: the worker may have written its outcome
+    and exited between the read and the check, and that outcome is the run's.
     """
     path = status_file_path(status_dir, instance_id)
     if not path.is_file():
@@ -144,6 +146,9 @@ def poke(
     if not is_expected_run(status, expect):
         return PokeOutcome.PENDING, status
     if process_gone(status):
+        again = read_status_file(path)
+        if again.terminal and is_expected_run(again, expect):
+            return translate(again), again
         return PokeOutcome.FAILURE, status
     return translate(status), status
 

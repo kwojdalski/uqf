@@ -8,7 +8,9 @@ that defines what it needs, so there is one path to each name.
 from __future__ import annotations
 
 import ast
+import importlib.util
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -48,20 +50,49 @@ def test_each_module_exists_and_imports(module):
     __import__(f"uqs.{module}")
 
 
-#: Modules already past the threshold when the rule was widened to cover the
-#: whole package, and the size each was at. They may SHRINK but not grow: a
-#: ratchet keeps them visible and stops "already over" becoming a licence.
-#:
-#: Empty: both modules that were listed have since been split or deleted.
-OVERSIZED_BY_HISTORY: dict[str, int] = {}
+def _line_budget():
+    """scripts/gates/line_budget.py: the rule the three module-size gates share (#3307)."""
+    path = REPO / "scripts" / "gates" / "line_budget.py"
+    loaded = sys.modules.get("line_budget")
+    if loaded is not None and Path(getattr(loaded, "__file__", "") or "").resolve() == path:
+        return loaded
+    spec = importlib.util.spec_from_file_location("line_budget", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["line_budget"] = module
+    spec.loader.exec_module(module)
+    return module
 
 
-def test_no_module_is_still_oversized():
+line_budget = _line_budget()
+Exemption = line_budget.Exemption
+
+#: Lines a uqs module may have without an entry in EXEMPT.
+BUDGET = 400
+
+#: The modules allowed past BUDGET, dotted from `uqs`: each with its cap, why
+#: it is one responsibility a split would cut in two, and the issue or PR that
+#: recorded it (scripts/gates/line_budget.py has what each entry must hold).
+EXEMPT: dict[str, Exemption] = {
+    "external.lifecycle": Exemption(
+        443,
+        "one detached process's lifecycle - start, identify, record its pid, settle, stop; "
+        "its start helpers were split into external/started.py only to make room, and are "
+        "folded back",
+        "#3307",
+    ),
+}
+
+
+def test_no_module_is_past_its_line_budget():
     """The split exists because one file had grown to 1578 lines.
 
-    400 is the threshold, not 1578: it is roughly the point at which a file
-    stops being readable in one sitting. If one grows past it the right
-    response is another split, not a larger number.
+    400 is the default, not 1578: it is roughly the point at which a file
+    stops being readable in one sitting, and a module past it usually holds
+    more than one responsibility - so the first response is a split along
+    one. It is an alarm, not a wall: a module that IS one responsibility may
+    pass it with an entry in EXEMPT, whose cap ratchets down and may not be
+    passed silently. What still fails is growth nobody recorded or reviewed.
 
     EVERY module in the package is checked, not the eleven that came out of
     the original core.py split. That list was the reason cli.py reached 1270
@@ -74,35 +105,16 @@ def test_no_module_is_still_oversized():
     list, one directory deeper.
     """
     package = PKG / "src" / "uqs"
-    oversized = {}
-    for path in sorted(package.rglob("*.py")):
-        module = str(path.relative_to(package).with_suffix("")).replace("/", ".")
-        if path.name == "__init__.py":
-            continue
-        n = len(path.read_text().splitlines())
-        cap = OVERSIZED_BY_HISTORY.get(module, 400)
-        if n > cap:
-            oversized[module] = f"{n} > {cap}"
-    assert not oversized, f"modules past their line budget: {oversized}"
-
-
-def test_the_oversized_list_has_not_become_the_rule():
-    """An exemption per module would be no rule at all. Two is the number
-    that existed when the check was widened; a third needs an argument, not
-    an entry."""
-    assert len(OVERSIZED_BY_HISTORY) <= 2, OVERSIZED_BY_HISTORY
-
-
-def test_every_exempt_module_still_exists_and_is_still_over():
-    """An entry for a module that has since been split, or deleted, is dead -
-    and left in place it silently exempts whatever later takes that name."""
-    package = PKG / "src" / "uqs"
-    for module, cap in OVERSIZED_BY_HISTORY.items():
-        path = package / (module.replace(".", "/") + ".py")
-        assert path.is_file(), f"{module} is exempt but does not exist"
-        n = len(path.read_text().splitlines())
-        assert n > 400, f"{module} is under the threshold now - remove its exemption"
-        assert n <= cap, f"{module} grew: {n} > {cap}"
+    sizes = {
+        str(path.relative_to(package).with_suffix("")).replace("/", "."): len(
+            path.read_text().splitlines()
+        )
+        for path in sorted(package.rglob("*.py"))
+        if path.name != "__init__.py"
+    }
+    assert len(sizes) > 100, f"found only {len(sizes)} modules under {package}"
+    found = line_budget.problems(sizes, BUDGET, EXEMPT, "EXEMPT in test_module_split.py")
+    assert not found, "\n".join(found)
 
 
 #: What each folder is allowed to import from, and nothing else. The order is

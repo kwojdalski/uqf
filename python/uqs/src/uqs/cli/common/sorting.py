@@ -8,7 +8,7 @@ its refusals; this is the part only the listing commands use.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import Annotated
 
 import typer
@@ -61,7 +61,11 @@ def _column_key(values: list[object]):
 
 
 def _sorted_items[Row: dict](
-    items: list[Row], sort: str | None, reverse: bool, columns: Iterable[str] = ()
+    items: list[Row],
+    sort: str | None,
+    reverse: bool,
+    columns: Iterable[str] = (),
+    titles: Mapping[str, str] | None = None,
 ) -> list[Row]:
     """`items` ordered by one column, or untouched when none is named.
 
@@ -78,6 +82,10 @@ def _sorted_items[Row: dict](
 
     An empty listing has no row to read its columns from: `columns`, where a
     command's columns are fixed, refuses an unknown --sort there too.
+
+    `titles` maps a column's title as the table prints it to the row key it
+    holds, where the two differ (`when` for `at`): a column is sorted by the
+    word the reader sees on it, as well as by its key.
     """
     if not sort:
         return items
@@ -88,11 +96,14 @@ def _sorted_items[Row: dict](
     # for procname, #2523); a title wins where the two collide
     known = {snake(column).casefold(): column for column in names}
     known |= {column.casefold(): column for column in names}
+    shown = {t: k for t, k in (titles or {}).items() if k in names}
+    known |= {title.casefold(): key for title, key in shown.items()}
     column = known.get(sort.strip().casefold())
     if column is None:
+        offered = sorted({*names, *shown})
         _die(
             UqsUsageError(
-                f"cannot sort by {sort!r}: no such column. Available: {', '.join(sorted(names))}"
+                f"cannot sort by {sort!r}: no such column. Available: {', '.join(offered)}"
             )
         )
     if not items:

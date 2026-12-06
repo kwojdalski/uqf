@@ -57,6 +57,21 @@
 .qpipe.source.hdb_reference_price.complete_through:{[h]
     .qetl.source.ipc_call[h;{[a] .qetl.mapped.newest a};enlist `order`market!(.qetl.mapped.market_order[];`)]}
 
+/ Can this window be priced? The definitions are this process's (.qetl.refprice.define), not the HDB's: a process that loaded none prices
+/ nothing, and the worker's `replace would then delete the live job's prices of the window. A LIVE window read while nothing is defined is
+/ therefore not ready - nothing is published or claimed (#3264). The fixture stands in for the query, definitions included, so a fixture run
+/ is never refused: its empty hours are a real answer.
+/ @param batch the query's rows
+/ @param range_from inclusive lower bound
+/ @param range_to exclusive upper bound
+/ @return the unmet requirements, as a list of strings; () when ready
+/ @eg .qpipe.source.hdb_reference_price.ready[.qpipe.source.hdb_reference_price.fixture[];2026.09.18D00:00:00;2026.09.20D00:00:00]  ->  ()
+.qpipe.source.hdb_reference_price.ready:{[batch;range_from;range_to]
+    live:1b~@[.qetl.job.bounded.read_state[`hdb_reference_price_backfill;];`live;0b];
+    $[live and 0=count .qetl.refprice.defs;
+      enlist "no reference price is defined in this process (.qetl.refprice.define): load the definitions the prices are computed from, then run again";
+      ()]}
+
 / Deterministic: three prices of one definition across a regime change - two events of the weekday rule on a Friday and the first
 / grid tick of the weekend rule on the Saturday - worked in tests/q/test_refprice.q.
 / @return the rows, as the HDB's reference_price holds them
@@ -69,7 +84,7 @@
 
 / Register on load, so the declaration and the implementation cannot drift.
 .qetl.source.define[.qpipe.source.hdb_reference_price.source_name;
-    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`complete_through!
-    (.qpipe.source.hdb_reference_price.source_name;`reference_price;.qpipe.source.hdb_reference_price.time_column;.qpipe.source.hdb_reference_price.row_key;.qpipe.source.hdb_reference_price.columns;.qpipe.source.hdb_reference_price.types;.qpipe.source.hdb_reference_price.query;.qpipe.source.hdb_reference_price.fixture;.qpipe.source.hdb_reference_price.tz;.qpipe.source.hdb_reference_price.complete_through)];
+    `source`table_name`time_column`row_key`columns`types`query`fixture`tz`complete_through`ready!
+    (.qpipe.source.hdb_reference_price.source_name;`reference_price;.qpipe.source.hdb_reference_price.time_column;.qpipe.source.hdb_reference_price.row_key;.qpipe.source.hdb_reference_price.columns;.qpipe.source.hdb_reference_price.types;.qpipe.source.hdb_reference_price.query;.qpipe.source.hdb_reference_price.fixture;.qpipe.source.hdb_reference_price.tz;.qpipe.source.hdb_reference_price.complete_through;.qpipe.source.hdb_reference_price.ready)];
 
 \d .

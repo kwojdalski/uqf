@@ -7,6 +7,7 @@ cannot quietly disagree about a column, a secret key or a path variable.
 
 from __future__ import annotations
 
+import fcntl
 import re
 from pathlib import Path
 
@@ -96,6 +97,13 @@ def test_a_row_is_read_with_its_line(tmp_path):
         (HEADER + "a,odbc,DRIVER=x;PWD=hunter2,\n", "secret inline"),
         (HEADER + "a,ipc,db1:5010:svc:hunter2,\n", "secret inline"),
         (HEADER + "a,odbc,DRIVER=x;ACCESSKEY=fake,\n", "secret inline"),  # #2334
+        # a key holding a secret name anywhere, as q's is_secret_key reads it (#3244)
+        (HEADER + "a,odbc,DRIVER=x;client_secret=fake,\n", "secret inline"),
+        (HEADER + "a,odbc,DRIVER=x;PRIV_KEY_FILE_PWD=fake,\n", "secret inline"),
+        (HEADER + "a,odbc,DRIVER=x;Auth_AccessToken=fake,\n", "secret inline"),
+        # q's rules: a tab is text, not blank, and nothing follows a closing quote
+        (HEADER + "\t\na,odbc,DRIVER=x,\n", "line 2 needs a source, a transport and a setting"),
+        (HEADER + 'a,odbc,"DRIVER=x"  ,\n', "line 2 has text after a quoted field's closing"),
         # the file's own line, blank lines counted, as the q reader names it (#3173)
         (HEADER + "\nok,local,x,\n\nb,odbc,DSN=b;PWD=fake,\n", "line 5 holds a secret inline"),
         (HEADER + "\na,ipc,h:1,\n\na,ipc,h:2,\n", "a has more than one row - lines 3, 5"),
@@ -105,6 +113,13 @@ def test_a_malformed_file_is_refused_naming_what_is_wrong(tmp_path, text, compla
     f = _write(tmp_path / "s.csv", text)
     with pytest.raises(UqsError, match=re.escape(complaint)):
         ss.read(f, TRANSPORTS)
+
+
+def test_a_file_opening_with_a_byte_order_mark_is_read(tmp_path):
+    """#3244: q reads past it (#2550); uqs refused the header."""
+    f = tmp_path / "s.csv"
+    f.write_bytes(b"\xef\xbb\xbf" + (HEADER + "a,ipc,h:5010,\n").encode())
+    assert [r.source for r in ss.read(f, TRANSPORTS)] == ["a"]
 
 
 def test_a_secret_referenced_through_its_variable_is_accepted(tmp_path):
@@ -177,6 +192,30 @@ def test_a_stub_refuses_to_build_on_a_malformed_file(tmp_path):
     _write(app, HEADER + "a,odbc,PWD=hunter2,\n")
     with pytest.raises(UqsError, match="secret inline"):
         ss.add_stub(paths_for_root(tmp_path, "uqf"), "b", "odbc", TRANSPORTS)
+
+
+def test_a_stub_reads_and_writes_under_one_lock(tmp_path, monkeypatch):
+    """#3244 (RACES-2): two stubs at once each wrote back what it had read, so
+    one row was lost. The read now happens with the file's lock held."""
+    app, _, _ = _layers(tmp_path)
+    _write(app, HEADER)
+    lock = app.parent / ".sources.csv.lock"
+    real, held = ss.read, []
+
+    def read(path, transports):
+        with lock.open("a") as other:
+            try:
+                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                held.append(True)
+            else:
+                fcntl.flock(other, fcntl.LOCK_UN)
+        return real(path, transports)
+
+    monkeypatch.setattr(ss, "read", read)
+    ss.add_stub(paths_for_root(tmp_path, "uqf"), "a", "odbc", TRANSPORTS)
+    assert held == [True]
+    assert app.read_text() == HEADER + "a,odbc,SCAFFOLDED,\n"
 
 
 def test_a_sources_transport_is_what_q_resolved():

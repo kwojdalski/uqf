@@ -13,8 +13,9 @@ import { useState, type FormEvent } from "react";
 import { writeToken } from "./api/client";
 import type { CompareBody, CompareResult, CompareTable } from "./api/compare";
 import {
-  validateTime,
-  type Catalog,
+  FILTER_OPS,
+  jsonList,
+  validateWindow,
   type FilterOp,
   type QueryFilter,
 } from "./api/query";
@@ -54,15 +55,7 @@ export function compareFilter(draft: FilterDraft): QueryFilter {
       throw new Error(`Give the filter on ${column} a value.`);
     return { column, op: draft.op, value: draft.raw.trim() };
   }
-  let values: unknown;
-  try {
-    values = JSON.parse(draft.raw);
-  } catch {
-    values = null;
-  }
-  if (!Array.isArray(values) || values.length === 0)
-    throw new Error('Use a non-empty JSON list, e.g. ["EURUSD", "GBPUSD"].');
-  return { column, op: draft.op, value: values };
+  return { column, op: draft.op, value: jsonList(draft.raw) };
 }
 
 const START: Form = {
@@ -90,10 +83,10 @@ export function compareBody(form: Form): CompareBody {
     .map((t) => t.trim())
     .filter(Boolean);
   if (!tables.length) throw new Error("Name at least one table.");
-  validateTime(form.from.trim());
-  validateTime(form.to.trim());
-  const limit = Number(form.limit);
-  if (!Number.isInteger(limit) || limit < 1)
+  validateWindow(form.from.trim(), form.to.trim());
+  // Digits only: Number() reads 0x1F as 31 and 1e3 as 1000 (FRONT3-7, #2587).
+  const limit = /^\s*\d+\s*$/.test(form.limit) ? Number(form.limit) : NaN;
+  if (!Number.isSafeInteger(limit) || limit < 1)
     throw new Error("The row limit is a whole number of rows, at least 1.");
   const sourceVersion = form.sourceVersion.trim() || null;
   return {
@@ -271,9 +264,10 @@ export function CompareView() {
   );
   const set = (name: TextField) => (value: string) =>
     setForm((prev) => ({ ...prev, [name]: value }));
-  // The operators /query takes, as /catalog serves them - the Desk's list.
-  const catalog = useResource<Catalog>("/catalog", undefined, false);
-  const operators = (catalog.data?.operators ?? []) as FilterOp[];
+  // The operators a filter takes (models.Filter.op): fixed, not read from
+  // the current workspace's /catalog - Compare names both its sides itself,
+  // and neither need be the workspace (WEB-16).
+  const operators = FILTER_OPS;
   const setFilter = (index: number, change: Partial<FilterDraft>) =>
     setForm((prev) => ({
       ...prev,
@@ -469,6 +463,7 @@ export function CompareView() {
             <p className="note mono">
               [{doc.range_from}, {doc.range_to}) · at most{" "}
               {doc.limit.toLocaleString()} rows per side
+              {doc.limited_by === "max_rows" && " (the server's row cap)"}
               {doc.filters.length > 0 &&
                 ` · ${doc.filters.map((f) => `${f.column} ${f.op} ${JSON.stringify(f.value)}`).join(" and ")}`}
               {doc.source_version !== null &&

@@ -66,6 +66,9 @@ export interface CompareResult {
   range_from: string;
   range_to: string;
   limit: number;
+  /** Which bound set `limit`: the request's own, or the server's max_rows
+   *  below it (FRONTPY-7). */
+  limited_by: "limit" | "max_rows";
   /** The filters as they were sent. */
   filters: QueryFilter[];
   /** null when no coverage was compared; slice "" is the no-slice-dimension slice. */

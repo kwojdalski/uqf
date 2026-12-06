@@ -59,12 +59,14 @@ Run the test suite if the claim is testable:
 `export QHOME=~/.kx PATH="$HOME/.kx/bin:$PATH" && q tests/run_tests.q`.
 
 For **bug reports**: - Find the exact file and line the issue refers to (or the
-closest relevant code) --- `src/*.q`, one module per topic - Trace the execution
-path: input → computation → output. Remember q has **no operator precedence**
-(strictly right-to-left) --- a claim of "wrong formula" is often exactly this
-class of bug; re-derive the evaluation order by hand before accepting or
-rejecting the claim - Check whether the described wrong behavior can actually
-occur given the current code - Check git log for recent changes to the file:
+closest relevant code) --- `src/<area>/<module>.q` (areas such as `foundation`,
+`pricing`, `execution`, `market_data`, `portfolio`, `etl`), each module loading
+into a `.qf.<domain>` or ETL namespace - Trace the execution path: input →
+computation → output. Remember q has **no operator precedence** (strictly
+right-to-left) --- a claim of "wrong formula" is often exactly this class of
+bug; re-derive the evaluation order by hand before accepting or rejecting the
+claim - Check whether the described wrong behavior can actually occur given the
+current code - Check git log for recent changes to the file:
 `git log --oneline -20 -- <file>` - If the bug was fixed in a recent commit,
 note the commit hash and message - Reproduce under KDB-X before concluding it is
 a real defect
@@ -140,7 +142,7 @@ labels and owner
 
 ```
 /claim <number>  # Claim the issue before starting work
-gh issue edit <number> --add-label "confirmed" --add-label "severity:<critical|high|medium|low>"
+gh issue edit <number> --add-label "triaged-confirmed" --add-label "severity:<critical|high|medium|low>"
 gh issue comment <number> --body "Triaged: confirmed. <one sentence summary of evidence>."
 ```
 
@@ -164,7 +166,7 @@ comment.
 Create labels if they do not exist:
 
 ```
-gh label create confirmed --color "#0075ca" --description "Issue verified as real" 2>/dev/null || true
+gh label create triaged-confirmed --color "#0E8A16" --description "Issue verified against current code" 2>/dev/null || true
 gh label create needs-more-info --color "#e4e669" --description "Waiting on reporter for more details" 2>/dev/null || true
 ```
 

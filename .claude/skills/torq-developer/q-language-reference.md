@@ -67,8 +67,10 @@ q)type (1;2.0)   // 0h  (mixed: int and float don't auto-promote in parens)
 ```q
 q)type "abc"         // 10h (string = char vector)
 10h
-q)type ("a";"b";"c") // 0h  (generic list of chars, NOT a string)
-0h
+q)type ("a";"b";"c") // 10h (a list of chars collapses to a string)
+10h
+q)type "a"           // -10h (ONE char is an atom, not a string: use enlist "a")
+-10h
 ```
 
 **Trap 5 — Symbol interning:**
@@ -84,13 +86,13 @@ str:string each til 1000000
 **Trap 6 — Enumeration types:**
 An enumerated column has type 20h-76h (depends on which domain). After loading from disk, sym columns are enums. `value enum_col` gives symbol list. `enum_col~`mysym` works correctly.
 
-**Trap 7 — Null comparisons:**
+**Trap 7 — Null comparisons (opposite of SQL):**
 ```q
-q)0N = 0N    // 0b! (null != null in q, unlike SQL IS NULL)
-0b
+q)0N = 0N    // 1b! (null equals null in q, unlike SQL NULL = NULL)
+1b
 q)null 0N    // 1b  (use null function)
 1b
-q)null each (0N;1;0Ni;0n)  // 1010b
+q)null each (0N;1;0Ni;0n)  // 1011b
 ```
 
 ### Casting
@@ -156,7 +158,7 @@ q)0 +/ 1 2 3 4 5   // 15
 q)(+/) 1 2 3 4 5   // 15 (same, unary projection)
 
 // Scan (all intermediate results)
-q)0 +\ 1 2 3 4 5   // 0 1 3 6 10 15
+q)0 +\ 1 2 3 4 5   // 1 3 6 10 15  (the seed is folded in, not returned)
 q)(+\) 1 2 3 4 5   // 1 3 6 10 15  (no seed — starts from first element)
 
 // Convergence form (iterate until stable)
@@ -166,7 +168,7 @@ q){x*x}/ 0.5       // 0 (converges to 0)
 q)2 {x*2}/ 1       // 4 (apply 2 times: 1→2→4)
 
 // Until condition form
-q){x<1000} {x*2}/ 1  // 1024 (apply while condition is false)
+q){x<1000} {x*2}/ 1  // 1024 (apply while condition is true)
 ```
 
 **Trap — over with seed vs without:**
@@ -176,10 +178,10 @@ q)0 +/ 1 2 3   // 6  (explicit seed)
 q)1 +/ 1 2 3   // 7  (seed=1, result is 1+1+2+3=7)
 ```
 
-**Trap — scan returns INCLUDING seed:**
+**Trap — scan does NOT return the seed:**
 ```q
-q)0 +\ 1 2 3   // 0 1 3 6  (includes seed 0)
-q)(+\) 1 2 3   // 1 3 6    (no seed, starts accumulation from element 1)
+q)0 +\ 1 2 3   // 1 3 6    (seed 0 is not in the result)
+q)1 +\ 1 2 3   // 2 4 7    (a nonzero seed shifts every result; still not returned)
 ```
 
 ### Each-Prior (`':`)
@@ -391,8 +393,8 @@ r:somevalue[] each til 1000
 **Trap 1 — Date arithmetic types:**
 ```q
 q)2024.01.01 + 1         // 2024.01.02   (int+date=date)
-q)2024.01.01 + 1.0       // type error!  (float+date not allowed)
-q)2024.01.02 - 2024.01.01  // 1          (date-date=int, not date)
+q)2024.01.01 + 1.0       // 2024.01.02T00:00:00.000  (float+date = legacy datetime, -15h)
+q)2024.01.02 - 2024.01.01  // 1i         (date-date=int, not date)
 ```
 
 **Trap 2 — Timestamp vs datetime:**
@@ -420,10 +422,10 @@ q)"d"$2024.01.01    // same date (explicit cast)
 
 **Trap 5 — Time arithmetic:**
 ```q
-q)12:00:00.000 + 1        // type error — can't add int to time
+q)12:00:00.000 + 1        // 12:00:00.001 (int + time adds MILLISECONDS)
 q)12:00:00.000 + 00:01    // 12:01:00.000 (time + minute = time)
-q)12:00:00.000 + 0D00:01  // type error — timespan ≠ minute
-q)12:00:00.000 + 00:01:00.000000000  // 12:01:00.000 (time + timespan)
+q)12:00:00.000 + 0D00:01  // 0D12:01:00.000000000 (time + timespan = timespan)
+q)12:00:00.000 + 00:01:00.000000000  // 0D12:01:00.000000000 (also a timespan)
 ```
 
 **Trap 6 — Timezone handling:**
@@ -438,7 +440,7 @@ q)12:00:00.000 + 00:01:00.000000000  // 12:01:00.000 (time + timespan)
 ```q
 q)null 0Np      // 1b (timestamp null)
 q)null 0Nd      // 1b (date null)
-q)0Np = 0Np    // 0b (null != null — always use null[] function)
+q)0Np = 0Np    // 1b (null equals null; test for null with null[], not = 0Np)
 ```
 
 ---

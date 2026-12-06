@@ -60,3 +60,13 @@
     .qunit.assertEquals[.qetl.webhook.wire_parts ("http://";"bot:p%40ss";"hook.invalid:8080";"/t?x=1#frag");("/t?x=1";"bot:p@ss");"decoded, and the fragment dropped"];
     .qunit.assertEquals[.qetl.webhook.wire_parts ("http://";"";"hook.invalid";"");("/";"");"no path is the root, no credentials none"];
     .qunit.assertEquals[first .qetl.webhook.wire_parts ("http://";"";"hook.invalid";"#top");"/";"a fragment alone is the root"]};
+
+/ #3262: PeachQ has no .Q.hap, so every webhook and alert delivery failed there; the URL is split in the tree, as KDB-X's .Q.hap splits it.
+.qt.qetl.webhook.test_a_url_is_split_without_q_hap:{[t]
+    f:.qetl.webhook.split_url;
+    .qunit.assertEquals[f "http://u:p@hook.invalid:8080/a/b";("http://";"u:p";"hook.invalid:8080";"/a/b");"scheme, credentials, host and port, path"];
+    .qunit.assertEquals[f "https://hook.invalid";("https://";"";"hook.invalid";enlist "/");"no credentials, and no path is the root"];
+    .qunit.assertEquals[f "http://bot:p%40ss@h/t?x=1#frag";("http://";"bot:p%40ss";enlist "h";"/t?x=1#frag");"the query and fragment stay on the path, as written"];
+    .qunit.assertEquals[f "http://a@b@h:1/x@y";("http://";enlist "a";"b@h:1";"/x@y");"the credentials end at the first @, as .Q.hap's do"];
+    .qunit.assertThrows[f;"hook.invalid/a";"webhook: hook.invalid/a has no scheme*";"a URL with no scheme"];
+    .qunit.assertTrue[not (string .qetl.webhook.exchange) like "*.Q.hap*";"and the exchange no longer calls .Q.hap"]};

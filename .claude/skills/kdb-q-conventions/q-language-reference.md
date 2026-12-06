@@ -3,7 +3,7 @@
 Adapted from the [TorQ](https://github.com/DataIntellectTech/TorQ)
 `.claude/skills/torq-developer/q-language-reference.md` (MIT licensed), trimmed
 to what applies to a standalone q *function library* like uqf: no processes, no
-IPC, no tickerplant/RDB, no tables on disk. If you're touching `src/*.q` or
+IPC, no tickerplant/RDB, no tables on disk. If you're touching `src/**/*.q` or
 `tests/*.q` in this repo and want more than the summary in `SKILL.md`, this is
 the deeper reference. Everything TorQ-process-specific (config layering,
 `.servers.*`, tickerplant/gateway/subscriptions, EOD timers) has been dropped as
@@ -26,22 +26,24 @@ not applicable here.
   | 100h+ | -    | function/lambda      | -       | `{x+y}`        |
 
 **Atom vs vector**: `type 42` is `-7h` (negative = atom); `type 42 43` is `7h`
-(positive = vector). This matters in this repo because most `src/*.q` functions
-are written to work on either - see how `.qf.math.inv_ncdf` branches on
-`0>type p` to decide atom vs each-mapped vector handling.
+(positive = vector). This matters in this repo because most `src/**/*.q`
+functions are written to work on either - see how `.qf.math.inv_ncdf` branches
+on `0>type p` to decide atom vs each-mapped vector handling.
 
 **Mixed-list promotion**: `1 2 3` is a long vector (`7h`); `1 2 3.0` is promoted
 to a float vector (`9h`) because one element is a float; but `(1;2.0)`
 (parens+semicolon) stays a mixed list (`0h`) - int and float do NOT auto-promote
 inside explicit parens the way a space-separated literal does.
 
-**Null comparisons**: `0N = 0N` is `0b` - null never equals null via `=`, unlike
-SQL's `IS NULL`. Always use the `null` function: `null 0N` is `1b`. Relevant if
-uqf ever needs to guard against missing/null rate or price inputs.
+**Null comparisons**: `0N = 0N` is `1b` - null equals null via `=`, the opposite
+of SQL's `NULL = NULL`. Test for a null with the `null` function (`null 0N` is
+`1b`): it covers every type's null without naming one. Relevant if uqf ever
+needs to guard against missing/null rate or price inputs.
 
-**Casting**: `` `int$2147483648 `` silently overflows to `0Ni` (null) rather
-than erroring - be careful casting large longs down to int/short. `` `year$d ``,
-`` `mm$d ``, `` `dd$d `` (used in `daycount.q`) extract date components as ints.
+**Casting**: `` `int$2147483648 `` silently saturates to `0Wi` (int infinity)
+rather than erroring - be careful casting large longs down to int/short.
+`` `year$d ``, `` `mm$d ``, `` `dd$d `` (used in `daycount.q`) extract date
+components as ints.
 
 ## 2. Iterators and adverbs
 

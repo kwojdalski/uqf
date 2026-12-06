@@ -88,9 +88,10 @@ class QueryResponse(BaseModel):
     truncated: bool = Field(
         description="more rows existed than were returned, whatever cut them (#2220)"
     )
-    cut_by: Literal["limit", "max_rows"] | None = Field(
-        description="what cut a truncated result: the caller's `limit`, or a server row cap - "
-        "UQF_FRONTEND_MAX_ROWS or the query policy's maxrows (#928, #1255); null when nothing did"
+    cut_by: Literal["limit", "max_rows", "policy"] | None = Field(
+        description="what cut a truncated result: the caller's `limit`, the server's "
+        "UQF_FRONTEND_MAX_ROWS, or the query policy's maxrows below both (#928, #1255); "
+        "null when nothing did"
     )
 
 

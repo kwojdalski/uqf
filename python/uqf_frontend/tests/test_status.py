@@ -255,9 +255,33 @@ def test_summary_counts_failed_separately_from_running(tmp_path):
         "abandoned": 0,
         "completed": 1,
         "idle": 1,
+        "dry_run": 0,
         "failed": 1,
+        "stopped": 0,
         "with_warnings": 0,
     }
+
+
+def test_every_worker_is_in_exactly_one_bucket(tmp_path):
+    """A stopped run was counted nowhere (FRONT3-1), and a dry run that
+    finished was counted `completed` beside real work (FRONTPY-9). The
+    buckets now partition the workers, so they sum to the headline."""
+    write_status_file(tmp_path, "a", state="completed")
+    write_status_file(tmp_path, "b", state="stopped")
+    write_status_file(tmp_path, "c", state="completed", mode="dry_run")
+    write_status_file(tmp_path, "d", state="idle", mode="dry_run")
+    write_status_file(tmp_path, "e", state="failed", error="boom", mode="dry_run")
+    write_status_file(tmp_path, "f", state="running", updated_at=written_now())
+    statuses, _ = status.read_dir(tmp_path)
+    counts = status.summarise(statuses)
+    assert (counts["completed"], counts["stopped"], counts["dry_run"], counts["failed"]) == (
+        1,
+        1,
+        2,
+        1,
+    )
+    buckets = ("running", "abandoned", "completed", "idle", "dry_run", "failed", "stopped")
+    assert sum(counts[b] for b in buckets) == counts["workers"] == 6
 
 
 def _stack_root(base: Path) -> Path:
@@ -402,6 +426,15 @@ def test_owed_reactions_reach_the_api_with_the_failure_they_explain(tmp_path, mo
     row = client_for(tmp_path, monkeypatch).get("/ops/backfill").json()["workers"][0]
     assert row["reactions_owed"] == 2
     assert "rebuild_positions" in row["error"]
+
+
+def test_endpoint_carries_a_dry_runs_mode(tmp_path, monkeypatch):
+    """The mode a status file records (#3194) was dropped on the way out, so
+    a dry run read as real work (FRONTPY-9)."""
+    write_status_file(tmp_path, "dr1", state="completed", mode="dry_run")
+    body = client_for(tmp_path, monkeypatch).get("/ops/backfill").json()
+    assert body["workers"][0]["run_mode"] == "dry_run"
+    assert (body["summary"]["completed"], body["summary"]["dry_run"]) == (0, 1)
 
 
 def test_endpoint_reports_unconfigured_as_422(tmp_path, monkeypatch):

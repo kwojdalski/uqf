@@ -55,16 +55,19 @@ page and the file disagree, the file wins.
 
 ### What `run_tests.q` does (`tests/run_tests.q`)
 
-1. Seeds the RNG (`\S 20260916`, line 19; `test_seed.q` asserts it).
+1. Seeds the RNG (`\S 20260916`, line 19; `test_seed.q` asserts it). Every suite
+   starts again from that seed, so a suite draws the same numbers in a `-files`
+   run as in the whole run.
 2. Loads qUnit, `support.q`, `src/init.q`, the integrations, `docs/man.q`, the
    TorQ process scripts, `src/etl/init.q`, the doubles, the reference worker and
    `scripts/dev/coverage.q` (lines 21-36).
 3. `.qt.support.load_suites[]` loads every `tests/q/test_*.q` (`support.q`);
    `.qt.support.require_layout[]` refuses a bad layout.
 4. Finds the suites (`.qt.support.suites[]`), narrows them to `-files`, orders
-   them (`UQF_TEST_ORDER` = unset, `reverse` or `shuffle`), runs
-   `.qunit.runTests`, writes `UQF_TEST_RESULTS`/`UQF_TEST_FAILURES` if set, and
-   exits 1 on any failure or error.
+   them and the tests inside each (`UQF_TEST_ORDER` = unset, `reverse` or
+   `shuffle`), runs `.qunit.runTests`, writes
+   `UQF_TEST_RESULTS`/`UQF_TEST_FAILURES` if set, and exits 1 on any failure or
+   error.
 
 ### Suite layout - the `.qt` rules (`CLAUDE.md`; `tests/lib/discovery.q`)
 
@@ -230,7 +233,7 @@ never through a pipe (`cmd | tail` reports `tail`'s status).
   | `etl-layering`          | `src/etl/core/` names no declaration; `src/` reads TorQ only through its one owner file per facility                                       |
   | `nested-contexts`       | no `\d` deeper than one level                                                                                                              |
   | `module-deps`           | the quant library's module graph matches `ALLOWED` in `module_deps.py`, is acyclic, and each name is defined once per namespace            |
-  | `q-module-size`         | each `src/` q module within its line budget                                                                                                |
+  | `q-module-size`         | each `src/` q module within 800 lines or its recorded cap (see Line budgets below)                                                         |
   | `core-cycles`           | no `src/etl/core` file joins a dependency cycle (`IN_CYCLE` in `core_cycles.py`), and the largest cycle does not grow (#3155)              |
   | `coverage-map`          | every public q function is in `tests/q/coverage_map.txt`, the coverage baseline, or the shrinking `coverage_map_gaps.txt` (#3155)          |
   | `registry-enlist`       | registry writes under `src/` store enlisted values                                                                                         |
@@ -246,6 +249,20 @@ never through a pipe (`cmd | tail` reports `tail`'s status).
   | `vendored`              | every `lib/` tree is byte-identical to the commit in `lib/VENDORED.toml`                                                                   |
   | `q-traps`               | see section 4                                                                                                                              |
   | `hook-scopes`           | no dead pre-commit scope; every tracked `.py` is gated; `--kdbx-only` lists the hooks that need q                                          |
+
+**Line budgets are an alarm, not a wall (#3307).** Three gates hold module size:
+`q-module-size` (800 lines, q under `src/`),
+`python/uqs/tests/test_module_split.py` (400, every uqs module) and
+`python/uqf_frontend/tests/test_module_size.py` (400, each frontend area
+module). Past the default a file is usually more than one responsibility, so
+split it along one - never at an arbitrary line just to make room. A file that
+IS one responsibility may pass the default with an entry in its gate's `EXEMPT`
+table: a cap, the reason, and the `#NNN` issue or PR. The shared rule
+(`scripts/gates/line_budget.py`) fails on a file over the default with no entry,
+a file over its cap, a cap more than `SLACK` (10) lines above its file (lower
+it), an entry with no reason or reference, and an entry for a file now within
+the default or gone (remove it). The default is never raised for one file, and
+raising a cap is a reviewed edit whose reason says why.
 
 `doc-references` matters for anything you write under `.claude/`: a `.qetl.*`,
 `.qf.*` or `.qpipe.*` name in prose must exist (or be listed in its

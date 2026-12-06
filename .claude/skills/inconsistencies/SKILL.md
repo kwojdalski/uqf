@@ -70,7 +70,7 @@ Commands: ok — fix it | s/skip — skip | done — stop
 
 ### 4. Module and Namespace Structure
 
-- A new module (`src/*.q`) that opens a `\d` more than one level deep, or
+- A new module (`src/**/*.q`) that opens a `\d` more than one level deep, or
   defines names anywhere but a `.qf.<domain>` (library) or the ETL's own
   namespaces (`.qpipe.job.<worker name>`, `.qpipe.source.<source name>`, derived
   by `.qetl.job.bounded.define`) --- all written fully qualified from the root
@@ -78,7 +78,8 @@ Commands: ok — fix it | s/skip — skip | done — stop
   doesn't respect its actual dependencies (e.g. a module using `ccy.q` functions
   loaded before `ccy.q`)
 - Test file naming or namespace suffix that doesn't follow the established
-  `tests/test_<module>.q` / `.{module}test` pattern qUnit auto-discovers
+  `tests/q/test_<module>.q` / `.qt.<owner>[.<suite>]` pattern the runner
+  discovers (`tests/lib/discovery.q` has the rules)
 
 ### 5. Error Handling
 

@@ -119,7 +119,7 @@ biases an average toward zero, which reads as "no impact" rather than "no data".
 
 Do not re-derive these; re-check only the file that changed.
 
-- No `next` or `xnext` appears anywhere in `src/*.q` outside prose comments.
+- No `next` or `xnext` appears anywhere in `src/**/*.q` outside prose comments.
   There is no forward-shift primitive in the library.
 - `rolling_ofi` (`microstructure.q:389`) is `msum[window;ofi_series]` ---
   trailing.
