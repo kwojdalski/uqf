@@ -14,30 +14,68 @@
 / A TorQ stack names a row's partition .eodtime.getday of its UTC instant: shifted by the roll zone's
 / adjustment, less rolltimeoffset. src/ may not read TorQ, so the launchers (and the tests) load this:
 / it fills the hooks .qetl.io.use_calendar calls. The functions are TorQ's, loaded from the vendored
-/ tree over a timezone table that holds the two adjustments the stack's writer_state reported -
-/ nothing here re-derives a day.
+/ tree over its own timezone table (lib/torq/config/tzinfo, what .tz.t holds in a TorQ process) for
+/ the roll zone the stack's writer_state named - with one change. TorQ's adjtime asks the table at
+/ .z.p, not at the instant it is given: right for a live stack, which files each row as it arrives,
+/ so the adjustment at the row and at the clock are one. A backfill files rows of other days, and
+/ the adjustment of THEIR instant is the one the live stack used for them; asking at .z.p applied
+/ today's DST offset to every date and misfiled the hour after the roll half the year (#3249). So
+/ adjtime is replaced with the same lookup at each instant. With no zone named (an older
+/ writer_state), the one adjustment reported is all there is, and it applies everywhere.
 
-/ Load eodtime.q for a stack that rolls at `offset_ns` in a zone `adj_ns` from UTC.
+/ Private: TorQ's timezone table, the rows for one zone.
+/ @private
+.qdev.calendar.zone_rows:{[zone]
+    f:"lib/torq/config/tzinfo";
+    if[()~key hsym `$f; '"calendar: ",f," not found - run from the repository root"];
+    rows:select timezoneID, gmtDateTime, adjustment from (get hsym `$f) where timezoneID=zone;
+    if[0=count rows; '"calendar: roll zone ",string[zone]," is not in ",f];
+    `gmtDateTime xasc rows}
+
+/ Load eodtime.q for a stack that rolls at `offset_ns` in roll zone `zone` (or, with none named, at a
+/ fixed `adj_ns` from UTC).
 / @param offset_ns the stack's rolltimeoffset, nanoseconds
-/ @param adj_ns the roll zone's adjustment, nanoseconds
-/ @throws error when eodtime.q cannot be found (run from the repository root)
-.qdev.calendar.adopt:{[offset_ns;adj_ns]
+/ @param adj_ns the roll zone's adjustment the writer reported, nanoseconds: used only when zone is `
+/ @param zone the roll zone's name, as TorQ's tzinfo spells it (`America/New_York), or `
+/ @throws error when eodtime.q or tzinfo cannot be found (run from the repository root), or the zone is not in tzinfo
+.qdev.calendar.adopt:{[offset_ns;adj_ns;zone]
     f:"lib/torq/code/common/eodtime.q";
     if[()~key hsym `$f; '"calendar: ",f," not found - run from the repository root"];
-    `.tz.t set ([] timezoneID:`uqf_roll`uqf_data; gmtDateTime:2#1970.01.01D00:00:00.000000000; adjustment:(`timespan$adj_ns;0D));
+    roll:$[null zone;
+        ([] timezoneID:enlist `uqf_roll; gmtDateTime:enlist 1970.01.01D00:00:00.000000000; adjustment:enlist `timespan$adj_ns);
+        update timezoneID:`uqf_roll from .qdev.calendar.zone_rows zone];
+    `.tz.t set roll,([] timezoneID:enlist `uqf_data; gmtDateTime:enlist 1970.01.01D00:00:00.000000000; adjustment:enlist 0D);
     `.eodtime.rolltimeoffset set `timespan$offset_ns;
     `.eodtime.rolltimezone set `uqf_roll;
     `.eodtime.datatimezone set `uqf_data;
     system "l ",f;
+    `.eodtime.adjtime set .qdev.calendar.adjustment_at;
     (::)}
+
+/ The roll zone's adjustment at each instant: TorQ's adjtime, asked at the instant rather than at .z.p.
+/ @param p a timestamp or a list of them (UTC)
+/ @return the adjustment, one per instant
+.qdev.calendar.adjustment_at:{[p]
+    r:exec adjustment from aj[`timezoneID`gmtDateTime;([] timezoneID:count[p,()]#.eodtime.rolltimezone; gmtDateTime:p,());.tz.t];
+    $[0>type p; first r; r]}
 
 / The stack's getday over a list of UTC instants: TorQ's own.
 / @param times a timestamp or a list of them
 / @return the date or dates
 .qdev.calendar.day:{[times] .eodtime.getday times}
 
-.qetl.io.calendar_adopter:{[offset_ns;adj_ns] .qdev.calendar.adopt[offset_ns;adj_ns]}
+.qetl.io.calendar_adopter:{[offset_ns;adj_ns;zone] .qdev.calendar.adopt[offset_ns;adj_ns;zone]}
 .qetl.io.native_day_fn:{[times] .qdev.calendar.day times}
+
+/ ------------------------------------------------------------ OWNER RECORD
+/ .
+/ A UTC timestamp as ISO 8601, for the owner record attached_backfill.q writes: Python's
+/ datetime.fromisoformat reads it, and q's own `string` - 2026.12.06D10:00:00.000000000 - it cannot
+/ (uqs job runs stop threw on it, #3249). .j.j is no help: PeachQ's writes the D too.
+/ @param ts a timestamp (UTC)
+/ @return the string
+/ @eg .qdev.attached.iso 2026.12.06D10:00:00.000000000  ->  "2026-12-06T10:00:00.000000000"
+.qdev.attached.iso:{[ts] s:string ts; ssr[10#s;".";"-"],"T",11_s}
 
 / ------------------------------------------------------------ READERS
 / .
@@ -148,18 +186,38 @@
     reached:{not (x 1) like "cannot connect*"} each out;
     `registered`opened`reloaded`failed!(count rs;sum "j"$reached;sum "j"$ok;failed)}
 
-/ The dates the receiver (attached_receiver.q) has committed rows for, for the dataset it serves: what its
-/ readers must be able to serve (#1773). The extractor's coverage ledger is not there, so the journal - which
-/ persists, and holds every committed window with its range - stands in for the claims being released. A
-/ window that committed no rows left no partition and is skipped; [from; to) is half-open, so a window ending
-/ at midnight does not name the next day. The dates are the partitions the writer filed the rows in - the
-/ stack's calendar (.qetl.io.scoped_day_of), not UTC midnight (GH2-10): a stack that rolls at 17:00 New York
-/ files a 22:00 UTC row in the next day's partition. Here, beside the other reload helpers, so a test loads it.
+/ The dates the receiver (attached_receiver.q) has committed rows for, for the dataset it serves, whose
+/ partition is still in the HDB: what its readers must be able to serve (#1773). The extractor's coverage
+/ ledger is not there, so the journal - which persists, and holds every committed window with its range -
+/ stands in for the claims being released. A window that committed no rows left no partition and is skipped;
+/ [from; to) is half-open, so a window ending at midnight does not name the next day. The dates are the
+/ partitions the writer filed the rows in - the stack's calendar (.qetl.io.scoped_day_of), not UTC midnight
+/ (GH2-10): a stack that rolls at 17:00 New York files a 22:00 UTC row in the next day's partition. The journal
+/ keeps every window ever committed, and the stack's retention removes old partitions: a date whose partition
+/ directory is gone is not one a reader can be asked to serve - asking failed every reload of the receiver
+/ forever after one partition was retired (#3249). The receiver writes the HDB on this machine, so it looks.
+/ A partition that is there without the dataset is still asked about: that is a reader that cannot serve rows
+/ that were written, which is what the check is for. Here, beside the other reload helpers, so a test loads it.
+/ @param root the HDB root, as a file symbol
 / @return the dates, sorted
-.qdev.receiver.written_dates:{[]
+.qdev.receiver.written_dates:{[root]
     j:select range_from, range_to from .qetl.io.remote.journal
         where dataset=.qdev.attached.dataset, state=`committed, rows>0, not null range_from, not null range_to, range_to>range_from;
-    asc distinct raze {[f;t] d0:.qetl.io.scoped_day_of f; d0+til 1+(.qetl.io.scoped_day_of t-1)-d0}'[j`range_from;j`range_to]}
+    d:asc distinct raze {[f;t] d0:.qetl.io.scoped_day_of f; d0+til 1+(.qetl.io.scoped_day_of t-1)-d0}'[j`range_from;j`range_to];
+    d where {[root;x] not ()~key ` sv root,`$string x}[root] each d}
+
+/ The receiver's -max_staged_rows, read and refused at startup: a null or too-small limit refused every
+/ chunked window later, with nothing saying why (#3249).
+/ @param text the flag's value
+/ @return the limit, a long
+/ @throws error naming the flag when it is not a whole number of rows of at least one chunk
+/ @eg .qdev.receiver.staged_limit "5000000"  ->  5000000
+.qdev.receiver.staged_limit:{[text]
+    n:"J"$text;
+    if[(null n) or n<.qetl.io.remote.chunk_rows;
+        '"-max_staged_rows ",text," is not a whole number of rows of at least ",string[.qetl.io.remote.chunk_rows],
+            ", the rows of one chunk - no chunked window could be staged"];
+    n}
 
 / What has been finished and not yet reloaded, and when the last reload was.
 .qdev.attached.reload_state:`dirty`last!(0b;0Np)

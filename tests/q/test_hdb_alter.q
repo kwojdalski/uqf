@@ -141,6 +141,16 @@
 
 / --- reorder, rename, attr, cast -----------------------------------------------
 
+.qt.qproc.hdbalter.test_a_rename_to_a_partition_column_name_is_refused_before_any_write:{[t]
+    / TWINS-8: `-rename amt=date` passed dbmaint's validcolname, and the stored
+    / column was then shadowed by the partition column in every query
+    root:.qt.qproc.hdbalter.build[];
+    before:.qt.qproc.hdbalter.snapshot[root];
+    r:.qt.qproc.hdbalter.on[root;"-rename amt=date -apply"];
+    .qunit.assertEquals[r 1;1;"refused"];
+    .qunit.assertTrue[.qt.qproc.hdbalter.says[r;"date is the HDB's partition column"];"naming why"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.snapshot[root];before;"before any write"]};
+
 .qt.qproc.hdbalter.test_reorder_changes_only_the_d_of_partitions_holding_the_table:{[t]
     root:.qt.qproc.hdbalter.build[];
     before:.qt.qproc.hdbalter.snapshot[root];

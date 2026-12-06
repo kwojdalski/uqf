@@ -67,6 +67,7 @@ from datetime import UTC, datetime
 
 from uqs import liveness
 from uqs.deploy.config import Config, DeployError
+from uqs.deploy.lock_scripts import BEAT, BREAK, GUARD, HEARTBEAT, INFO, RELEASE
 from uqs.deploy.remote import Doubt, Transport, _checked, q, script
 from uqs.logger import get_logger
 
@@ -83,70 +84,6 @@ BEAT_EVERY = 60
 #: run's: then the holder's first line, or `none`.
 LOST_MARKER = "uqs-lock-lost:"
 LOST = 75
-
-#: The heartbeat in seconds, in $hb, or empty when nothing is readable. One
-#: that is no number - truncated by a beat's `date +%s >` not yet written, or
-#: whose write failed (a full disk) - is read as its file's time, that beat's;
-#: a lock from before #867, with none, as the directory's (BSD `stat -f %m`).
-HEARTBEAT = (
-    r"""hb=$(cat {lock}/heartbeat 2>/dev/null || true); case "$hb" in ''|*[!0-9]*) """
-    r"""hb=$(for f in {lock}/heartbeat {lock}; do [ -e "$f" ] && """
-    r"""{{ stat -c %Y "$f" 2>/dev/null || stat -f %m "$f" 2>/dev/null; }} && break; done """
-    r"""|| true);; esac"""
-)
-
-#: What a lock holds, as name=value lines, then `age` - seconds since its last
-#: beat on the server's clock (the directory's age for a lock without one).
-#: `owner_sum` is the owner file's checksum, empty when it has none: what a
-#: break compares again before it removes the lock. Prints nothing when there
-#: is no lock.
-INFO = r"""
-if [ -d {lock} ]; then
-  {{ cat {lock}/owner 2>/dev/null || true; }} | tail -n +2
-  echo "owner_sum=$( {{ cksum < {lock}/owner; }} 2>/dev/null || true)"
-  {heartbeat}
-  case "$hb" in ''|*[!0-9]*) echo "age=unknown";; *) echo "age=$(( $(date +%s) - hb ))";; esac
-fi
-"""
-
-#: Remove the lock only while its owner file's checksum is still {judged}
-#: and its last beat, on the server's clock, is still {limit}s old or more;
-#: otherwise print `kept=` and why. Nothing to say when it is already gone.
-BREAK = r"""
-if [ -d {lock} ]; then
-  {heartbeat}
-  if [ "$( {{ cksum < {lock}/owner; }} 2>/dev/null || true)" != {judged} ]; then
-    echo "kept=it changed hands since it was judged"
-  else
-    case "$hb" in
-      ''|*[!0-9]*) echo "kept=its age cannot be read";;
-      *) if [ $(( $(date +%s) - hb )) -lt {limit} ]; then echo "kept=it beat again"
-         else rm -rf {lock}; fi;;
-    esac
-  fi
-fi
-"""
-
-#: First line of a destructive step's script: go on only while {lock}/owner
-#: is still {owner}, this run's record (#2978).
-GUARD = (
-    r"""[ "$(cat {lock}/owner 2>/dev/null || true)" = {owner} ] || """
-    r"""{{ echo "{marker} $(head -n 1 {lock}/owner 2>/dev/null || echo none)"; exit {code}; }}"""
-)
-
-#: Refresh the heartbeat only while {lock}/owner is still {owner}.
-BEAT = r"""
-if [ "$(cat {lock}/owner 2>/dev/null || true)" != {owner} ]; then
-  echo "{marker} $(head -n 1 {lock}/owner 2>/dev/null || echo none)"
-else date +%s > {lock}/heartbeat; fi
-"""
-
-#: Remove the lock only while its owner file still holds {owner}, this run's
-#: record; otherwise print `kept=` and the holder's first line.
-RELEASE = r"""
-if [ "$(cat {lock}/owner 2>/dev/null || true)" = {owner} ]; then rm -rf {lock}
-elif [ -d {lock} ]; then echo "kept=$(head -n 1 {lock}/owner 2>/dev/null || echo unknown)"; fi
-"""
 
 
 class LockLost(DeployError):
@@ -190,18 +127,17 @@ def record(command: str, release: str, limit: int) -> str:
 
 def describe(info: dict[str, str]) -> str:
     """A held lock, as one line for a person."""
-    who = f"{info.get('user', '?')}@{info.get('host', '?')}"
-    age = info.get("age", "unknown")
+    age = info.get("age", "")
     return (
-        f"{info.get('command', 'a deployment')} of {info.get('release', '?')} by {who} "
-        f"(pid {info.get('pid', '?')}), last beat {age}s ago"
+        f"{info.get('command', 'a deployment')} of {info.get('release', '?')} by "
+        f"{info.get('user', '?')}@{info.get('host', '?')} (pid {info.get('pid', '?')}), last beat "
+        + (f"{age}s ago" if age.isdigit() else "at an unknown time")
     )
 
 
 def limit_of(info: dict[str, str], default_limit: int) -> int:
     """The holder's recorded stale_after, else `default_limit`."""
-    recorded = info.get("stale_after", "")
-    return int(recorded) if recorded.isdigit() else default_limit
+    return int(r) if (r := info.get("stale_after", "")).isdigit() else default_limit
 
 
 def lost(r: subprocess.CompletedProcess) -> str | None:
@@ -257,10 +193,14 @@ class Lock:
         out = _checked(r, "lock", "reading the deploy lock")
         return dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
 
-    def take(self, command: str, release: str = "") -> None:
+    def take(self, command: str, release: str = "") -> bool:
         if self._mkdir(owner_record(self.cfg, command, release)):
-            return
+            return False  # True only when a stale holder's lock was broken first
         info = self.info()
+        # released between the mkdir and the read: there is no holder to name (#3251)
+        if not info and self._mkdir(owner_record(self.cfg, command, release)):
+            return False
+        info = info or self.info()
         if not self.cfg.break_lock:
             raise DeployError(
                 "lock",
@@ -290,8 +230,9 @@ class Lock:
         out = _checked(r, "lock", "breaking the deploy lock")
         if kept := next((ln for ln in out.splitlines() if ln.startswith("kept=")), None):
             raise DeployError("lock", f"{self.path} was not broken: {kept.removeprefix('kept=')}")
-        if not self._mkdir(owner_record(self.cfg, command, release)):
-            raise DeployError("lock", f"another deployment took {self.path} as it was broken")
+        if self._mkdir(owner_record(self.cfg, command, release)):
+            return True
+        raise DeployError("lock", f"another deployment took {self.path} as it was broken")
 
     def _mkdir(self, owner: str) -> bool:
         r = self.remote.run(
@@ -336,7 +277,7 @@ class Lock:
         if self.owner is None:
             return
         if self.in_doubt is not None:
-            log.warning("{}", self.in_doubt.kept(self.cfg.ssh, self.path))
+            log.warning("{}", self.in_doubt.kept(self.cfg.ssh, self.path, self.cfg.remote_user))
             self.owner = None
             return
         r = self.remote.run(

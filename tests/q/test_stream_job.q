@@ -600,13 +600,13 @@
     / warns; the same set again is DEBUG - at INFO or WARNING it repeated on every
     / batch. Quoting USDJPY prices GBPJPY, which is logged as priced again,
     / and the smaller unpriced set warns afresh.
-    / The mirror is fed directly: on_batch reprices on its own, which would
+    / The mirror is fed directly (take): on_batch reprices on its own, which would
     / spend the first warning before it could be observed.
     .qt.qetl.job.stream.reset[];
-    `.qpipe.job.cross.fx_orderbook insert .qt.qetl.job.stream.quote_row[.qt.qetl.job.stream.d[0];`GBPUSD;1.3;1.3002];
+    .qpipe.job.cross.take .qt.qetl.job.stream.quote_row[.qt.qetl.job.stream.d[0];`GBPUSD;1.3;1.3002];
     first_lines:.qt.qetl.job.stream.logged[`cross;{.qpipe.job.cross.reprice .qt.qetl.job.stream.d 1}];
     again:.qt.qetl.job.stream.logged[`cross;{.qpipe.job.cross.reprice .qt.qetl.job.stream.d 1}];
-    `.qpipe.job.cross.fx_orderbook insert .qt.qetl.job.stream.quote_row[.qt.qetl.job.stream.d[0];`USDJPY;150f;150.02];
+    .qpipe.job.cross.take .qt.qetl.job.stream.quote_row[.qt.qetl.job.stream.d[0];`USDJPY;150f;150.02];
     fixed:.qt.qetl.job.stream.logged[`cross;{.qpipe.job.cross.reprice .qt.qetl.job.stream.d 1}];
     .qunit.assertEquals[first_lines[;0];enlist `WARNING;"a newly unpriced set warns"];
     .qunit.assertEquals[again[;0];enlist `DEBUG;"the same set again is only DEBUG"];

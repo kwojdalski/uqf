@@ -99,6 +99,21 @@ def test_attach_and_backfill_read_a_table_defined_twice_the_same_way(tmp_path):
     assert spec is not None and dict(spec.columns)["amount"] == "j"
 
 
+def test_a_definition_inside_a_block_comment_is_not_read(tmp_path):
+    """ATTACH-4 (#3250): a line of only `/` opens a q block comment; attach and
+    backfill read the old definition inside one as the table, keeping the last."""
+    tables = tmp_path / "tables.q"
+    tables.write_text(
+        "t:([] time:`timestamp$(); amount:`float$())\n"
+        "/\n"
+        "t:([] time:`timestamp$(); amount:`long$())\n"
+        "\\\n"
+    )
+    assert jobs.definitions(tables.read_text())["t"].endswith("`float$())")
+    spec = backfill._table_in(tables, "t")
+    assert spec is not None and dict(spec.columns)["amount"] == "f"
+
+
 def test_consumers_named_in_another_order_are_the_same_attachment(tmp_path):
     """ATTACH-16: the consumers are a set; a reorder neither differs nor drops the pins."""
     att = service.create(
@@ -235,3 +250,71 @@ def test_a_git_that_runs_too_long_names_no_origin(tmp_path, monkeypatch):
 
     monkeypatch.setattr(fetch.subprocess, "run", slow)
     assert fetch.origin_repo(tmp_path) is None
+
+
+@pytest.mark.parametrize("port", ["0", "65536", "99999"])
+def test_a_discovery_port_outside_the_tcp_range_is_refused(port):
+    """ATTACH-5 (#3250): 65536, 99999 and 0 were saved as discovery's port."""
+    with pytest.raises(config.AttachmentError, match=f"port {port} is not a TCP port"):
+        service.parse_discovery(f"localhost:{port}")
+
+
+def test_a_base_port_outside_the_tcp_range_is_refused():
+    """ATTACH-5 (#3250): only a base port below 1024 was refused."""
+    with pytest.raises(config.AttachmentError, match="--base-port 99999 is not a TCP port"):
+        service.create("x", "fx_demo", None, 99999, ROOT)
+
+
+def test_a_short_host_name_and_its_fqdn_are_one_machine_for_discovery():
+    """ATTACH-13 (#3250): `--host box` with `--discovery box.example.invalid:6001`
+    was refused as two machines; facts.Host already took them as one."""
+    assert service.same_machine("testhost", "testhost.example.invalid")
+    assert service.same_machine("TESTHOST.example.invalid", "testhost")
+    assert not service.same_machine("box-a.example.invalid", "box-b.example.invalid")
+
+
+def test_a_live_log_the_probe_could_not_size_is_unknown_not_empty(tmp_path):
+    """ATTACH-7 (#3250): the probe answers -1 for a log it cannot size, and -1
+    is not more than an empty log's bytes, so it counted as nothing published."""
+    from uqs.attach.evidence import evidence
+
+    for d in ("tplogs", "wdb", "hdb"):
+        (tmp_path / d).mkdir()
+    att = _att(storage=Storage(*(str(tmp_path / d) for d in ("tplogs", "", "wdb", "hdb"))))
+    log = {"name": "/elsewhere/stp1_fxdemo20261016090000", "size": -1, "open": True}
+    tp = Proc("stp1", "segmentedtickerplant", Endpoint("stp1", "localhost", 6000),
+              {"logfiles": {"fxdemo": [log]}})  # fmt: skip
+    unused: Any = None  # a local stack: no call is made
+    ev = evidence(att, Observation(DISC, tickerplant=tp), Host(local_names=("localhost",)), unused)
+    assert ev.published
+    assert ev.unknown == ["fxdemo: log stp1_fxdemo20261016090000 could not be sized"]
+
+
+def test_a_schema_file_with_a_half_block_is_refused_by_the_plan_as_apply_refuses_it(tmp_path):
+    """ATTACH-12 (#3250): another attachment's BEGIN with no END made apply refuse
+    the schema step part way (#2910) while the plan approved it."""
+    schema = tmp_path / "database.q"
+    schema.write_text(
+        "quote:([] time:`timestamp$(); sym:`symbol$())\n"
+        "/ BEGIN uqs-attach other 0123abcd\n"
+        "x:([] time:`timestamp$())\n"
+    )
+    tp = Proc("stp1", "segmentedtickerplant", Endpoint("stp1", "localhost", 6002),
+              {"schemafile": str(schema)})  # fmt: skip
+    found = persistence(_att(), Observation(DISC, tickerplant=tp), Facts(host=Host()))
+    assert [f.code for f in found] == ["PERSIST_UNAVAILABLE"]
+    assert "has a BEGIN marker for other and no END" in found[0].message
+
+
+def test_a_tree_path_with_a_space_is_refused_before_it_is_written_into_a_row():
+    """ATTACH2-8 (#3250): only the launcher's path was checked; a tree path written
+    out into the row (`${UQF_SCRIPTS}` in its load) with a space went in, and
+    torq.sh evaluates the row unquoted."""
+    att = _att()
+    uqf = {"procname": "fx_demo", "load": "${UQF_SCRIPTS}/processes/torq_stream.q"}
+    env = {"UQF_SCRIPTS": "/home/someone/my work/uqf/scripts"}
+    with pytest.raises(config.AttachmentError, match="UQF_SCRIPTS is .* torq.sh would split"):
+        native_row.row_values(att, uqf, 20, Path("/plain/native_start.sh"), env)
+    plain = native_row.row_values(att, uqf, 20, Path("/plain/native_start.sh"),
+                                  {"UQF_SCRIPTS": "/opt/uqf/scripts"})  # fmt: skip
+    assert plain["load"] == "/opt/uqf/scripts/processes/torq_stream.q"

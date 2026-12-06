@@ -436,7 +436,7 @@ def test_the_dry_run_names_the_release_that_carries_it(tmp_path, cache):
 def test_a_release_that_carries_none_is_refused_naming_both_ways(tmp_path, cache):
     pkg = carrying(tmp_path / "release", None)
     with pytest.raises(
-        DeployError, match=r"needs python_runtime.*carries none.*--python-component"
+        DeployError, match=r"needs python_component.*carries none.*--python-component"
     ):
         push_carried(tmp_path, pkg)
 

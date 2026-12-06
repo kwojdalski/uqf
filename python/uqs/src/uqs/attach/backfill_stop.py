@@ -25,13 +25,13 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC
 from pathlib import Path
 
 from uqs import process_stop
 from uqs.attach import backfill_owner, backfill_run
 from uqs.attach.backfill import state_dir_for
-from uqs.liveness import on_this_host, pid_alive
+from uqs.liveness import on_this_host, pid_alive, recorded_instant
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack.backfill_status import result_line
 
@@ -129,9 +129,9 @@ def recorded_state(state_dir: Path, record: dict) -> str:
     worker = str(record["worker"])
     logs = (state_dir / backfill_run.LOGS).glob(f"{worker}-*.log")
     stamps = {log.stem.removeprefix(f"{worker}-"): log for log in logs}
-    started = str(record.get("started") or "")
-    if started:
-        claimed = datetime.fromisoformat(started).astimezone(UTC).strftime(backfill_run.LOG_STAMP)
+    started = recorded_instant(record.get("started"))
+    if started is not None:
+        claimed = started.astimezone(UTC).strftime(backfill_run.LOG_STAMP)
         stamps = {stamp: log for stamp, log in stamps.items() if stamp <= claimed}
     if not stamps:
         return ""

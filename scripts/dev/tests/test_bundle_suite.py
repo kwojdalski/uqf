@@ -95,3 +95,33 @@ def test_every_moved_connector_test_is_a_bundles() -> None:
     for name, test in (("databento", "test_databento_feed.py"),
                        ("flink", "test_flink_vwap_streamer.py")):  # fmt: skip
         assert (suite.SIDECARS / name / test).is_file(), f"{name} lost {test}"
+
+
+def test_a_bundle_that_times_out_fails_alone_within_one_budget(tmp_path, monkeypatch, capsys):
+    """A hung q fails its own bundle and the next still runs; the Python
+    tests and the q suite share one budget, not one each (#3268)."""
+    import time
+    import types
+
+    hung = tmp_path / "hungq"
+    hung.write_text("#!/bin/sh\nexec sleep 30\n")
+    hung.chmod(0o755)
+    slow_py = []
+    monkeypatch.setattr(suite, "copy_checkout", lambda into: None)
+    monkeypatch.setattr(suite, "install", lambda folder, tree: [])
+    monkeypatch.setattr(suite, "python_tests", lambda folder, name, tree: [tmp_path])
+    monkeypatch.setattr(
+        suite.bundles, "read_bundle", lambda folder: types.SimpleNamespace(name="x")
+    )
+
+    def python_run(name, tests, tree, timeout):
+        slow_py.append(timeout)
+        time.sleep(0.6)
+        return 0
+
+    monkeypatch.setattr(suite, "run_python", python_run)
+    start = time.monotonic()
+    codes = [suite.run(tmp_path / n, str(hung), 1) for n in ("bundle_a", "bundle_b")]
+    assert codes == [1, 1]
+    assert time.monotonic() - start < 3.5, "each bundle within its 1s, not 1s per step"
+    assert "bundle_a: timed out after 1s" in capsys.readouterr().err

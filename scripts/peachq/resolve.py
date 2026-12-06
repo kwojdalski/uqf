@@ -56,6 +56,7 @@ import json
 import os
 import platform
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -279,9 +280,19 @@ def identify(binary: Path | str) -> str:
 
 
 def missing_prerequisites(env: Mapping[str, str]) -> list[str]:
-    """The build tools not on PATH: git, make and a C compiler."""
-    tools = ["git", "make", env.get("CC") or "cc"]
+    """The build tools not on PATH: git, make and a C compiler. $CC is a
+    command line, as make reads it: `gcc -m64` names gcc, and `ccache gcc`
+    names both ccache and the compiler it wraps (#3268)."""
+    words = shlex.split(env.get("CC") or "") or ["cc"]
+    compiler = words[:1]
+    if Path(words[0]).name in _COMPILER_WRAPPERS and len(words) > 1:
+        compiler = words[:2]
+    tools = ["git", "make", *compiler]
     return [tool for tool in tools if shutil.which(tool, path=env.get("PATH")) is None]
+
+
+#: A $CC first word that runs the compiler named after it.
+_COMPILER_WRAPPERS = {"ccache", "sccache", "distcc"}
 
 
 def git_fetch(src: Path, repository: str, commit: str, log: Path) -> str:

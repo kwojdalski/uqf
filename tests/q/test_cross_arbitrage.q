@@ -287,3 +287,32 @@
     last_value:select by sym from .qt.qpipe.job.cross_arbitrage.sent;
     .qunit.assertEquals[exec sym from last_value where active;`symbol$();
         "with EURUSD unquoted no route survives, and none is left active"]};
+
+/ #3263 ETLINST-8: a pair whose route orients to another pair (an inverted-convention
+/ JPYUSD beside USDJPY) threw for the whole batch, every tick, and no pair was
+/ published. Its one-leg route is no synthetic now, and any pair that still cannot
+/ be evaluated is left out, named, while the others are published.
+.qt.qpipe.job.cross_arbitrage.test_a_pair_that_cannot_be_evaluated_leaves_the_others_published:{[t]
+    t0:.qt.qpipe.job.cross_arbitrage.t0;
+    state:(.qt.qpipe.job.cross_arbitrage.with_direct[164.80;164.90]) upsert .qt.qpipe.job.cross_arbitrage.one .qt.qpipe.job.cross_arbitrage.row[`JPYUSD;0.006666;0.006667;1e9;t0];
+    r:@[{(1b;.qpipe.job.cross_arbitrage.evaluate[x;1e6;y])}[state];t0;{(0b;x)}];
+    .qunit.assertTrue[first r;"a book with an inverted-convention pair is evaluated, not thrown away"];
+    .qunit.assertEquals[(.qt.qpipe.job.cross_arbitrage.eurjpy last r)`active;1b;"and EURJPY's opportunity is found"];
+    saved:(.qpipe.job.cross_arbitrage.opportunity;.qetl.log.ch.warn);
+    .qpipe.job.cross_arbitrage.opportunity:{[f;s;a;sym;z;t] if[sym=`EURUSD; '"cross_arbitrage: route orients elsewhere"]; f[s;a;sym;z;t]}[first saved];
+    `.qetl.log.ch.warn set {[c;m;f] `.qt.qpipe.job.cross_arbitrage.warned set f;};
+    r:@[{(1b;.qpipe.job.cross_arbitrage.evaluate[x;1e6;y])}[state];t0;{(0b;x)}];
+    .qpipe.job.cross_arbitrage.opportunity:first saved;
+    `.qetl.log.ch.warn set last saved;
+    .qunit.assertTrue[first r;"a pair that throws does not take the batch with it"];
+    .qunit.assertEquals[(.qt.qpipe.job.cross_arbitrage.eurjpy last r)`active;1b;"EURJPY is still published"];
+    .qunit.assertFalse[`EURUSD in (last r)`sym;"the pair that threw is left out"];
+    .qunit.assertEquals[.qpipe.job.cross_arbitrage.refused;enlist `EURUSD;"and named"];
+    .qunit.assertEquals[.qt.qpipe.job.cross_arbitrage.warned`error;"cross_arbitrage: route orients elsewhere";"with its error, out loud"]};
+
+/ #3263 ETLINST-8: a one-leg route is the pair's own inverse, not a synthetic.
+.qt.qpipe.job.cross_arbitrage.test_a_one_leg_route_is_no_synthetic:{[t]
+    t0:.qt.qpipe.job.cross_arbitrage.t0;
+    state:.qt.qpipe.job.cross_arbitrage.one[.qt.qpipe.job.cross_arbitrage.row[`USDJPY;150f;150.02;1e9;t0]] upsert .qt.qpipe.job.cross_arbitrage.one .qt.qpipe.job.cross_arbitrage.row[`JPYUSD;0.006666;0.006667;1e9;t0];
+    r:.qpipe.job.cross_arbitrage.opportunity[state;`USDJPY`JPYUSD;`JPYUSD;1e6;t0];
+    .qunit.assertEquals[r 4;`symbol$();"no route: the pair is cleared, not compared with its own inverse"]};

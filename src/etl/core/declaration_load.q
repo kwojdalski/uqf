@@ -122,13 +122,15 @@
 / @return the files loaded
 .qetl.load.declarations:{[dirs] .qetl.load.one each .qetl.load.selected dirs}
 
-/ Every .q file under `dir`, alphabetically - the full load's order.
+/ Every .q file under `dir`, alphabetically - the full load's order. A name
+/ starting with a dot or # is skipped: an editor's lock file (.#job.q, a
+/ dangling link) or a hidden copy sorts first and broke the whole load.
 / @param dir a directory relative to the repository root
 / @return the files' paths
 / @throws error when a required directory holds none
 .qetl.load.dir_files:{[dir]
     found:key hsym `$dir;
-    found:asc found where found like "*.q";
+    found:asc found where (found like "*.q") and not (first each string found) in ".#";
     / Reactions may be absent or empty - a tree need have none.
     if[(0=count found) and not dir like "*reactions"; '"etl load: no .q files under ",dir];
     (dir,"/"),/:string found}

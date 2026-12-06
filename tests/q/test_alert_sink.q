@@ -208,3 +208,42 @@
     d:.qetl.job.stream.def `alert_sink;
     .qunit.assertEquals[d`subscribe_to;enlist `fx_limit_breach;"it reads the breaches"];
     .qunit.assertEquals[count d`outputs;0;"and publishes nothing"]};
+
+/ #3263 ETLINST-9: the payload rounded every number to the process's \P (7 digits),
+/ so an observed 1234567.89 was posted as 1234568.
+.qt.qpipe.job.alert_sink.test_the_payload_carries_numbers_at_full_precision:{[t]
+    was:system "P";
+    row:`sym`book`product`metric`observed`cap`severity`utilisation!(`EURUSD;`london;`spot;`base_qty;1234567.89;1000000.5;`hard;1.23456789);
+    msg:.j.k .qpipe.job.alert_sink.payload row;
+    .qunit.assertEquals[msg[`breach][`observed];1234567.89;"observed is the breach's, not rounded to 7 digits"];
+    .qunit.assertEquals[msg[`breach][`cap];1000000.5;"and the cap"];
+    .qunit.assertTrue[msg[`text] like "*1234567.89 against cap 1000000.5";"and the text says the same numbers"];
+    .qunit.assertEquals[system "P";was;"and the process's precision is put back"]};
+
+/ #3263 ETLINST-11: each breach batch attempted every pending row, so a burst of
+/ batches spent a failing delivery's attempts within seconds and the timer's backoff
+/ never ran. A batch attempts what it queued; what was pending waits for the timer.
+.qt.qpipe.job.alert_sink.test_a_batch_attempts_only_the_breaches_it_queued:{[t]
+    .qt.qpipe.job.alert_sink.ready[];
+    `.qt.qpipe.job.alert_sink.failures set 100;
+    .qpipe.job.alert_sink.on_batch[`fx_limit_breach;.qt.qpipe.job.alert_sink.breach[enlist `EURUSD]];
+    .qpipe.job.alert_sink.on_batch[`fx_limit_breach;.qt.qpipe.job.alert_sink.breach[enlist `GBPUSD]];
+    .qpipe.job.alert_sink.on_batch[`fx_limit_breach;.qt.qpipe.job.alert_sink.breach[enlist `USDJPY]];
+    .qunit.assertEquals[count .qt.qpipe.job.alert_sink.calls;3;"one POST a batch: each batch tried its own breach only"];
+    .qunit.assertEquals[exec attempts from .qpipe.job.alert_sink.pending;1 1 1j;"so no breach has spent more than one attempt"];
+    .qunit.assertEquals[count .qpipe.job.alert_sink.dead;0;"and none is dead yet"];
+    .qpipe.job.alert_sink.on_timer[];
+    .qunit.assertEquals[count .qt.qpipe.job.alert_sink.calls;6;"the timer tries them all"]};
+
+/ #3263 GROWTH-8: an outage that outlasts many reminders added a dead row each
+/ period, forever. The record keeps one row per breach identity, its latest failure.
+.qt.qpipe.job.alert_sink.test_the_dead_record_keeps_one_row_per_breach:{[t]
+    .qt.qpipe.job.alert_sink.ready[];
+    `.qt.qpipe.job.alert_sink.failures set 1000;
+    die:{[tm]
+        .qpipe.job.alert_sink.enqueue[.qt.qpipe.job.alert_sink.breach_at[`EURUSD`GBPUSD;tm];tm];
+        do[.qpipe.job.alert_sink.max_attempts; .qpipe.job.alert_sink.flush tm]};
+    die each .qt.qpipe.job.alert_sink.t0+0D00:10*til 5;
+    d:.qpipe.job.alert_sink.dead;
+    .qunit.assertEquals[count d;2;"five outages of two breaches leave two rows, not ten"];
+    .qunit.assertEquals[exec failed_at from d;2#.qt.qpipe.job.alert_sink.t0+0D00:40;"each its breach's latest failure"]};

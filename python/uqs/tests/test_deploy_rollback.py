@@ -435,3 +435,22 @@ def test_an_unknown_profile_is_a_failed_stage_not_an_interruption():
     assert err.value.stage == "profile"
     with pytest.raises(DeployError, match="no profile 'nosuch'"):
         smoke_args("nosuch", Selection())
+
+
+def test_the_command_records_a_done_rollback_in_this_machines_history(tmp_path, monkeypatch):
+    """#3251 (DEPLOY2-13): a rollback recorded nothing here, so `uqs deploy
+    history`, the server's default and `uqs target list` still named the
+    release it left."""
+    from uqs.cli.deploy import deploy_server
+    from uqs.deploy import history, targets
+
+    monkeypatch.setenv(targets.DECLARATION_ENV, str(tmp_path / "deploy_targets.toml"))
+    monkeypatch.setenv(history.HISTORY_ENV, str(tmp_path / "deploy_history.json"))
+    monkeypatch.setattr(deploy_server, "Remote", lambda *a, **k: _server())
+    r = CliRunner().invoke(cli.app, ["deploy", "rollback", "--ssh", "h", "--dest", "/opt/uqf"])
+    assert r.exit_code == 0, r.output
+    (entry,) = history.read(tmp_path)
+    assert (entry["status"], entry["release"], entry["rolled_back_from"]) == (
+        history.ROLLED_BACK, OLD, NEW,
+    )  # fmt: skip
+    assert history.latest(tmp_path, "h") == entry

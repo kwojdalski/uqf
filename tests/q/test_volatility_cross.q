@@ -146,3 +146,26 @@
     .qunit.assertTrue[30f<.qf.mkt.vol_venue_dispersion[w;enlist[`max_age]!enlist 0D01];"an hour's max_age keeps A in"];
     .qunit.assertThrows[{[w] .qf.mkt.vol_venue_dispersion[w;enlist[`max_age]!enlist 0D]};w;"vol_venue_dispersion: param max_age must be a positive timespan";"a zero max_age"];
     .qunit.assertThrows[{[w] .qf.mkt.vol_venue_crossing[w;enlist[`max_age]!enlist 0D]};w;"vol_venue_crossing: param max_age must be a positive timespan";"a zero max_age"]};
+
+.qt.qf.mkt.volatility_cross.test_beta_residual_and_basket_vol_drop_a_series_that_went_silent:{[t]
+    / #3265: a target that stops quoting after 10 seconds was carried at its last mid to the window's end, a run of zero returns.
+    / Under max_age (5 seconds by default) it has no mid once its last is older, so the window measures as its overlap does.
+    tt:2026.09.17D10:00:00.000000000+1000000000*til 60;
+    ref:100f*exp sums 0.001*sin 1.3*til 60;
+    x:100f*exp sums 0.002*cos 0.7*til 60;
+    silent:`time xasc ([] time:tt,10#tt; mid:ref,10#x; venue:(60#`REF),10#`X);
+    overlap:select from silent where time<tt 15;
+    p:enlist[`reference]!enlist `REF;
+    .qunit.assertEquals[.qf.mkt.vol_beta_residual[silent;p];.qf.mkt.vol_beta_residual[overlap;p];"beta_residual: the silent series' carried mids are not returns"];
+    .qunit.assertEquals[.qf.mkt.vol_basket_vol[silent;::];.qf.mkt.vol_basket_vol[overlap;::];"basket_vol likewise"];
+    .qunit.assertTrue[(.qf.mkt.vol_beta_residual[silent;`reference`max_age!(`REF;0D01)])<>.qf.mkt.vol_beta_residual[silent;p];"an hour's max_age carries it, as before"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_beta_residual[w;`reference`max_age!(`REF;0D)]};silent;"vol_beta_residual: param max_age must be a positive timespan";"a zero max_age"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_basket_vol[w;enlist[`max_age]!enlist 0D]};silent;"vol_basket_vol: param max_age must be a positive timespan";"basket too"]};
+
+.qt.qf.mkt.volatility_cross.test_basket_vol_refuses_a_null_or_infinite_weight:{[t]
+    / #3265: a weight of 0w or 0n passed the type check and made the basket infinite or null.
+    b:([] time:2026.09.17D10:00:00.000000000+1000000000*0 1 2 3 0 1 2 3; mid:100 101 102 103 100 99 98 97f; venue:`A`A`A`A`B`B`B`B);
+    run:{[b;wts] .qf.mkt.vol_basket_vol[b;enlist[`weights]!enlist `A`B!wts]}[b];
+    .qunit.assertThrows[run;0.5 0w;"vol_basket_vol: param weights must be finite";"an infinite weight"];
+    .qunit.assertThrows[run;0n 1f;"vol_basket_vol: param weights must not hold a null";"a null weight"];
+    .qunit.assertTrue[not null run 0.5 0.5;"finite weights measure"]};

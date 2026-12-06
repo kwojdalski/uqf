@@ -136,7 +136,11 @@
         {[nm;c] ("supporting input ",string nm;nm;cols c;.qetl.source.type_chars[c])}'[key d`supporting;value d`supporting]}
 
 / Private: hold one physical table's metadata to (want;want_t). A type of
-/ " " accepts any.
+/ " " accepts any. A nested column reads " " where a declared upper-case type
+/ is wanted too, as check_table lets it (#2400): an EMPTY live table's string
+/ column is an untyped () (#3260 COREB-6). Metadata carries no row count, so
+/ a populated general column is let through the same way; the fetch's own
+/ check_table still holds every window's rows to the type.
 / @private
 .qetl.source.live_check_table:{[reader;what;nm;want;want_t]
     m:@[reader;nm;{[nm;err] '"validate_live: cannot read metadata for ",string[nm]," (",err,")"}[nm;]];
@@ -146,7 +150,7 @@
         '"validate_live: ",what," is missing ",(", " sv string absent),
          " - the external schema has changed, or this declaration was always wrong"];
     have_t:(exec t from m) have?want;
-    off:where not (want_t=have_t) or want_t=" ";
+    off:where not (want_t=have_t) or (want_t=" ") or (have_t=" ") and want_t in .Q.A;
     if[count off;
         '"validate_live: ",what," type mismatch on ",", " sv
             {[c;e;a] string[c]," (expected ",e,", got ",a,")"}'[want off;enlist each want_t off;enlist each have_t off]];

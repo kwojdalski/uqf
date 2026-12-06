@@ -14,7 +14,7 @@
 / those two declarations from the plant itself: there is no second list of tables here.
 / .
 / SORTING IS A REWRITE, so it is done like every other rewrite of a live partition
-/ (io_hdb.q, #2184): on a copy in the staging area beside the root, swapped in with two
+/ (io_hdb_staging.q, #2184): on a copy in the staging area beside the root, swapped in with two
 / renames, holding the root's write lock. A kill leaves the old partition or the new one.
 / Never xasc in place: it rewrites one column file at a time, and a kill part way leaves some
 / columns permuted and the rest not, which no length check detects.
@@ -32,7 +32,7 @@ top_chunk:1000000
 / @param etl the src/etl directory, as a string ending in "/"
 load_etl:{[etl]
     if[`order_partition in key `.qetl.io; :(::)];
-    needed:etl,/:("core/status.q";"core/backfill_state.q";"core/log.q";"core/io_hdb.q";"core/io_hdb_claims.q";"core/mapped_books.q";"core/mapped_pointers.q";"plant_registry.q";"plant_tables.q");
+    needed:etl,/:("core/status.q";"core/backfill_state.q";"core/log.q";"core/io_hdb.q";"core/io_hdb_staging.q";"core/io_hdb_claims.q";"core/mapped_books.q";"core/mapped_pointers.q";"plant_registry.q";"plant_tables.q");
     if[any ()~/:key each hsym each `$needed; '"hdb_sort_lib: no src/etl at ",etl];
     system each "l ",/:needed;}
 

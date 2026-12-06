@@ -299,3 +299,25 @@
         `source_time`exec_id`exec_type`ord_status`last_qty`last_px`cum_qty!(t0+4;"E3";`fill;`filled;0.5;100f;1f));
     .qunit.assertEquals[r[`violations]`name;`duplicate_exec_id`duplicate_ack`fill_without_qty;"three reports refused, each named"];
     .qunit.assertEquals[(first r`done)`violations;3j;"and each counted on the order's row"]};
+
+/ #3263 ETLINST-3: the job published before it moved its state, so a publish that threw
+/ left the state without the batch's reports - batches are not delivered again, and every
+/ later report of those orders was an unknown_order. The state now moves first.
+.qt.qpipe.job.order_lifecycle.test_a_failed_publish_does_not_lose_the_batch_from_the_state:{[t]
+    ev:.qt.qpipe.job.order_lifecycle.events[];
+    first_half:select from ev where i<5;
+    .qt.fixture.dropcopy.ready `order_lifecycle;
+    .qetl.job.stream.wire[`order_lifecycle;{[t;x] '"tickerplant down"}];
+    r:@[.qpipe.job.order_lifecycle.on_batch[`order_events];first_half;{x}];
+    .qunit.assertEquals[r;"tickerplant down";"the publish threw"];
+    held:exec cl_ord_id from 0!.qpipe.job.order_lifecycle.open;
+    .qunit.assertTrue[all (distinct exec cl_ord_id from first_half where exec_type in `new`pending_new`rejected) in held;
+        "and the orders the batch created are held all the same"];
+    .qt.fixture.dropcopy.ready `order_lifecycle;
+    .qpipe.job.order_lifecycle.open:.qpipe.transform.order_lifecycle.fresh[];
+    .qpipe.job.order_lifecycle.on_batch[`order_events;first_half];
+    want:.qpipe.job.order_lifecycle.open;
+    .qt.fixture.dropcopy.ready `order_lifecycle;
+    .qetl.job.stream.wire[`order_lifecycle;{[t;x] '"tickerplant down"}];
+    @[.qpipe.job.order_lifecycle.on_batch[`order_events];first_half;{x}];
+    .qunit.assertEquals[.qpipe.job.order_lifecycle.open;want;"the state is the one a working publish leaves"]};

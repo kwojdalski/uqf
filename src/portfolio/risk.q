@@ -23,6 +23,27 @@
 / @eg .qf.port.is_flat 0n -> 0b
 .qf.port.is_flat:{[qty] (not null qty) and .qf.port.flat_tolerance>abs qty};
 
+/ The share of the quantities netted that is still float residue, not a
+/ holding. flat_tolerance alone is an absolute floor, and float rounding
+/ scales with the numbers netted: buying 100000000.1 and 200000000.2 and
+/ selling 300000000.3 leaves -6e-8, sixty times the floor, and a closed book
+/ published a break-even of -8.4e13 (#811, #3266). 1e-13 is some 450 ulps of
+/ a double - room for hundreds of fills' rounding - and a tenth of a satoshi
+/ on a 10,000 BTC netting.
+.qf.port.flat_relative:1e-13;
+
+/ Whether a quantity netted from quantities as large as `scale` is flat:
+/ under flat_tolerance, or under flat_relative of scale, whichever is
+/ larger. The test is_flat makes, for a caller that knows what was netted.
+/ @param qty a signed quantity (atom or list)
+/ @param scale the size of the quantities netted into qty - the larger of
+/   the two sides of a netting, or the gross traded (atom or list)
+/ @return a boolean, true where qty is not null and is residue at that scale
+/ @eg .qf.port.is_flat_netted[(100000000.1+200000000.2)-300000000.3;300000000.3] -> 1b
+/ @eg .qf.port.is_flat_netted[0.01;300000000.3] -> 0b
+.qf.port.is_flat_netted:{[qty;scale]
+    (not null qty) and (.qf.port.flat_tolerance|.qf.port.flat_relative*abs scale)>abs qty};
+
 / Money value of a 1-pip move on a given base-currency notional, in quote
 / currency.
 / @param notional position size in base currency units
@@ -67,12 +88,16 @@
 / @param t horizon, year fraction (e.g. 1%252 for one trading day)
 / @param confidence one-tailed confidence level, e.g. 0.95 or 0.99
 / @return a positive loss estimate, in the notional's currency
-/ @throws error naming var_parametric when t is negative or confidence is not
-/   at least 0.5 and below 1 - below 0.5 the quantile is a gain, and the
-/   "positive loss estimate" came back negative (#3201)
+/ @throws error naming var_parametric when t is negative or null, vol is
+/   negative or null, or confidence is not at least 0.5 and below 1 - below
+/   0.5 the quantile is a gain, and the "positive loss estimate" came back
+/   negative (#3201); a negative vol did the same, and a null one returned a
+/   null loss that drops out of every sum (#3266)
 / @eg .qf.port.var_parametric[1000000;0.10;1%252;0.95]  -> 10361.6 (1-day 95% VaR)
 .qf.port.var_parametric:{[notional;vol;t;confidence]
     .qf.util.require_year_fraction[`var_parametric;t];
+    if[any null t; '"var_parametric: t is null - a horizon is a year fraction, e.g. 1%252"];
+    if[any (null vol) or vol<0; '"var_parametric: vol must be a non-negative annualised volatility, e.g. 0.10"];
     if[not (confidence>=0.5) and confidence<1;
         '"var_parametric: confidence must be at least 0.5 and below 1, e.g. 0.95"];
     z_score:.qf.math.inv_ncdf[confidence];

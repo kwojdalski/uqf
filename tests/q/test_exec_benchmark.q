@@ -110,3 +110,14 @@
     in_fills:named where {`fills in `$x} each jobs;
     .qunit.assertEquals[asc in_prints;asc .qpipe.transform.exec_benchmark.names`trade;"the benchmarks the guide says the print job publishes are the job's set"];
     .qunit.assertEquals[asc in_fills;asc .qpipe.transform.exec_benchmark.names`fill;"and the fill job's"]};
+
+/ #3263 ETLINST-10: books of one source_time from two venues were left in arrival order, and the as-of
+/ reads the last of them - so the live job and its twin, fed the same books in another order, judged a
+/ trade against different books. They are put in venue order.
+.qt.qpipe.transform.exec_benchmark.test_books_of_one_instant_are_read_in_venue_order_whatever_their_arrival:{[t]
+    t0:.qt.qpipe.transform.exec_benchmark.t0;
+    b:([] source_time:2#t0; sym:2#`X; source:`V2`V1; bid:100 101f; ask:100.01 101.01; clock:2#`venue);
+    .qunit.assertEquals[.qpipe.transform.exec_benchmark.book_of b;.qpipe.transform.exec_benchmark.book_of reverse b;"the same books whichever arrived first"];
+    .qunit.assertEquals[exec venue from .qpipe.transform.exec_benchmark.book_of b;`V1`V2;"in venue order"];
+    p:([] source_time:enlist t0+1000000000; venue:enlist `V1; sym:enlist `X; side:enlist 1; price:enlist 101.02; size:enlist 1f; trade_id:enlist "p1");
+    .qunit.assertEquals[.qpipe.transform.exec_benchmark.trade_rows[p;b];.qpipe.transform.exec_benchmark.trade_rows[p;reverse b];"and so the same benchmark rows"]};

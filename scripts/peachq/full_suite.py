@@ -52,6 +52,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -152,6 +153,9 @@ def build_tree(into: Path, bundles: bool = False) -> None:
     its tests included, so its jobs run like the tree's own (#925). Raises
     SystemExit when a bundle will not install."""
     tree = into / "tree"
+    # A --keep tree from an earlier run: rebuilt whole, so a file deleted from
+    # the checkout since is not still run from the copy (#3268).
+    shutil.rmtree(tree, ignore_errors=True)
     files = subprocess.run(
         ["git", "-C", str(REPO), "ls-files", "-z"], capture_output=True, check=True
     ).stdout.split(b"\0")
@@ -196,6 +200,7 @@ def shard_trees(work: Path, count: int) -> list[tuple[Path, list[str]]]:
     shards = []
     for index, mine in enumerate(assign(files, weights, count), start=1):
         tree = work / f"shard-{index}"
+        shutil.rmtree(tree, ignore_errors=True)  # a --keep tree's last run (#3268)
         shutil.copytree(work / "tree", tree, symlinks=True)
         shards.append((tree, mine))
     return shards
@@ -205,7 +210,9 @@ def run_shards(
     q: str, shards: list[tuple[Path, list[str]]], timeout: float, env: dict[str, str]
 ) -> dict[str, str] | None:
     """Run every shard at once; the merged failures, or None when a shard did
-    not finish loading (its failures file was never written)."""
+    not finish loading (its failures file was never written). `timeout` is the
+    whole run's, one deadline for every shard: waited in turn, each its own
+    `timeout` let N hung shards take N times it (#3268)."""
     procs = []
     for tree, mine in shards:
         failures = tree.parent / f"{tree.name}.failures.txt"
@@ -216,9 +223,10 @@ def run_shards(
         )))  # fmt: skip
     merged: dict[str, str] = {}
     missing = []
+    deadline = time.monotonic() + timeout
     for tree, failures, proc in procs:
         try:
-            code = proc.wait(timeout=timeout)
+            code = proc.wait(timeout=max(0.0, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
             proc.kill()
             code = "timed out"

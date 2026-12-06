@@ -41,7 +41,8 @@ asked to do, and it records what was decided against.
   | `core/intervals.q`         | `.qetl.coverage`                | half-open interval arithmetic; also loaded on gateway1  |
   | `core/materialisation.q`   | `.qetl.coverage`                | the bitemporal coverage ledger (`etl_coverage`)         |
   | `core/io_manager.q`        | `.qetl.io`                      | where a pipeline's output goes (`memory`, `discard`)    |
-  | `core/io_hdb.q`            | `.qetl.io`                      | the HDB writer: staged partitions, swap, recovery       |
+  | `core/io_hdb.q`            | `.qetl.io`                      | the HDB writer: what a write puts in a partition        |
+  | `core/io_hdb_staging.q`    | `.qetl.io`                      | its staging area: stage, swap, retire, recovery         |
   | `core/singlestore_odbc.q`  | `.qetl.io.odbc`                 | the SingleStore ODBC adapter                            |
   | `core/heartbeat.q`         | `.qetl.hb`                      | worker liveness                                         |
   | `core/dag.q`               | `.qetl.dag`                     | the job graph, derived from declared inputs/outputs     |

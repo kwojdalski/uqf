@@ -17,7 +17,7 @@ from uqs.attach.config import Attachment, AttachmentError, Publisher, Stack, Sto
 from uqs.attach.facts import Facts, Host
 from uqs.attach.manifest import Manifest
 from uqs.attach.remote import Bounded, Ipc, KolaIpc
-from uqs.attach.topology import Observation, wdb_dir
+from uqs.attach.topology import Observation, probe_dir
 from uqs.paths import paths_for_root
 
 #: How long a call may wait for its answer. kola's timeout bounds the connect
@@ -58,20 +58,24 @@ def discovery_offset(root: Path) -> int:
     raise AttachmentError(f"{path} declares no discovery process")
 
 
+#: The ports a TCP listener can have.
+PORTS = range(1, 65536)
+
+
 def parse_discovery(text: str) -> tuple[str, int]:
     host, sep, port = text.rpartition(":")
     if not sep or not port.isdigit() or not host:
         raise AttachmentError(f"--discovery must be HOST:PORT, not {text!r}")
+    if int(port) not in PORTS:
+        raise AttachmentError(f"--discovery port {port} is not a TCP port (1-65535)")
     return host, int(port)
 
 
 def same_machine(host: str, discovery_host: str) -> bool:
-    """Whether `--discovery`'s HOST is the `--host` machine: the same name, or
-    both this machine (by name, loopback or an address it owns)."""
-    if host.lower() == discovery_host.lower():
-        return True
-    here = Host()
-    return here.is_local(host) and here.is_local(discovery_host)
+    """Whether `--discovery`'s HOST is the `--host` machine: the same name, one
+    the other without its domain, both this machine, or names sharing an
+    address (facts.Host.known_same, ATTACH-13)."""
+    return Host().known_same(host, discovery_host)
 
 
 def create(
@@ -103,10 +107,17 @@ def create(
     """
     if stack_id < 1024:
         raise AttachmentError(f"--base-port {stack_id} is below 1024: no stack's base port")
+    if stack_id not in PORTS:
+        raise AttachmentError(f"--base-port {stack_id} is not a TCP port (1-65535)")
     spec = jobs.resolve(job, bundle.resolve() if bundle else None, root)
     d_host, d_port = (
         parse_discovery(discovery) if discovery else (host, stack_id + discovery_offset(root))
     )
+    if d_port not in PORTS:
+        raise AttachmentError(
+            f"discovery's port {d_port} (--base-port {stack_id} + its offset) is not a TCP "
+            "port (1-65535): give a lower --base-port"
+        )
     if not same_machine(host, d_host):
         # one stack, one machine: the processes are reached at the host:port
         # discovery lists with --host's machine, and the publisher, started under
@@ -161,13 +172,13 @@ def observed_storage(att: Attachment, obs: Observation) -> Storage:
     """
     tp = (obs.tickerplant.probe or {}) if obs.tickerplant else {}
     dirs = {
-        (wdb_dir(w, "savedir"), wdb_dir(w, "hdbdir"))
+        (probe_dir(w, "savedir"), probe_dir(w, "hdbdir"))
         for w in (p.probe or {} for p in obs.hdb_wdbs())
     }
     savedir, hdbdir = next(iter(dirs)) if len(dirs) == 1 else ("", "")
     seen = {
-        "tplogdir": tp.get("tplogdir", ""),
-        "schema_file": tp.get("schemafile", ""),
+        "tplogdir": probe_dir(tp, "tplogdir"),
+        "schema_file": probe_dir(tp, "schemafile"),
         "wdb_savedir": savedir,
         "hdb_dir": hdbdir,
     }

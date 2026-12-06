@@ -24,9 +24,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from uqs.attach.config import Attachment, Stack
-from uqs.attach.facts import LOCAL_HOSTS
 from uqs.attach.findings import Finding
 from uqs.attach.remote import Endpoint, Ipc, IpcError
+from uqs.stack.hosts import loopback
 
 TICKERPLANT = "segmentedtickerplant"
 CHAINED = "segmentedchainedtickerplant"
@@ -58,6 +58,9 @@ class Observation:
     consumers: list[Proc] = field(default_factory=list)
     #: running rdb/wdb processes the attachment does NOT manage
     unmanaged: list[Proc] = field(default_factory=list)
+    #: rdb/wdb processes discovery lists, the attachment does not manage, that are down:
+    #: a down wdb cannot say it is not writing the HDB (ATTACH2-1)
+    unmanaged_down: list[Proc] = field(default_factory=list)
     chained: list[Proc] = field(default_factory=list)
     #: proctypes and names of everything else discovery lists (hdb, sort, gateway ...)
     others: list[dict[str, str]] = field(default_factory=list)
@@ -78,14 +81,19 @@ class Observation:
         return [p for p in [*self.consumers, *self.unmanaged] if p.up and p.proctype == "wdb"]
 
 
-def wdb_dir(probe: dict[str, Any], key: str) -> str:
-    """A wdb's directory (`savedir`, `hdbdir`) as a path on its host: hsym's colon
-    dropped, and a relative one - TorQ's default `:hdb` - joined to the process's
-    working directory, as q resolves it. Read as written it named a directory
-    relative to wherever uqs ran (#3177); hdb_where._dir reads it the same way."""
+def probe_dir(probe: dict[str, Any], key: str) -> str:
+    """A directory a process reports (a wdb's `savedir`/`hdbdir`, a tickerplant's
+    `tplogdir`/`schemafile`) as a path on its host: hsym's colon dropped, and a
+    relative one - TorQ's default `:hdb` - joined to the process's working
+    directory, as q resolves it. Read as written it named a path relative to
+    wherever uqs ran (#3177, #3249). The one cwd-joining rule: pinning, preflight,
+    the backfill admission and `uqs data --attachment` all read a reported
+    directory through it."""
     path = str(probe.get(key, "")).lstrip(":")
     cwd = str(probe.get("cwd", ""))
-    return posixpath.normpath(posixpath.join(cwd, path)) if path and cwd else path
+    if path and cwd:
+        return posixpath.normpath(posixpath.join(cwd, path))
+    return path.rstrip("/") or path
 
 
 def port_of(hpup: str) -> int | None:
@@ -99,7 +107,7 @@ def host_of(hpup: str, stack: Stack) -> str:
     that the stack's loopback (or no host) is the stack's machine."""
     parts = hpup.split(":")
     named = parts[1] if len(parts) >= 3 else ""
-    if not named or named.lower() in LOCAL_HOSTS or named.startswith("127."):
+    if not named or loopback(named):  # the one loopback rule (ATTACH-20)
         return stack.host
     return named
 
@@ -147,7 +155,20 @@ def tickerplant(
     about `tables` - or None and the finding that says why there is not one."""
     tps = [s for s in services if s["proctype"] == TICKERPLANT]
     if stack.tickerplant:
-        tps = [s for s in services if s["procname"] == stack.tickerplant]
+        # a name of another kind of process is named as such, not taken as one (ATTACH-6)
+        named = [s for s in services if s["procname"] == stack.tickerplant]
+        if named and not any(s["proctype"] == TICKERPLANT for s in named):
+            kinds = ", ".join(sorted({s["proctype"] for s in named}))
+            return None, [
+                Finding(
+                    "blocker",
+                    "NOT_A_TICKERPLANT",
+                    stack.tickerplant,
+                    f"--tickerplant {stack.tickerplant} is a {kinds} process, not a {TICKERPLANT}",
+                    "name the stack's tickerplant with --tickerplant",
+                )
+            ]
+        tps = [s for s in named if s["proctype"] == TICKERPLANT]
     if len(tps) != 1:
         return None, [
             Finding(
@@ -221,8 +242,8 @@ def observe(att: Attachment, ipc: Ipc) -> tuple[Observation, list[Finding]]:
             proc = ask(ipc, host_of(svc["hpup"], stack), svc["procname"], kind, port, names)
             if not want or svc["procname"] in want:
                 obs.consumers.append(proc)
-            elif proc.up:
-                obs.unmanaged.append(proc)
+            else:
+                (obs.unmanaged if proc.up else obs.unmanaged_down).append(proc)
     for name in want - {p.procname for p in obs.consumers}:
         found.append(
             Finding(

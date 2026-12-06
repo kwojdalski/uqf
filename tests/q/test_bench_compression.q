@@ -107,7 +107,8 @@ system "l scripts/bench/compression_lib.q";
     .qunit.assertTrue[.qdev.cbench.inside["/data/hdb";"/data/hdb/"];"the root itself"];
     .qunit.assertTrue[.qdev.cbench.inside["/data/hdb/tmp/x";"/data/hdb"];"under it"];
     .qunit.assertFalse[.qdev.cbench.inside["/data/hdb2/x";"/data/hdb"];"a sibling sharing a prefix is not inside"];
-    .qunit.assertFalse[.qdev.cbench.inside["/tmp/x";"/data/hdb"];"elsewhere"]}
+    .qunit.assertFalse[.qdev.cbench.inside["/tmp/x";"/data/hdb"];"elsewhere"];
+    .qunit.assertFalse[.qdev.cbench.inside["/d";"/d/d"];"a parent shorter than the root is not inside it (#3268)"]}
 
 .qt.qdev.cbench.test_absolute_resolves_dots_as_text:{[t]
     .qunit.assertEquals[.qdev.cbench.absolute["/data/run";"../hdb/./x/"];"/data/hdb/x";"relative"];
@@ -305,6 +306,17 @@ system "l scripts/bench/compression_lib.q";
     .qunit.assertTrue[any out like "current = as the HDB holds it: none (5/5 columns)*";"what current is"];
     .qunit.assertTrue[any out like "*policy = *";"what the policy is"];
     system "rm -rf ",1_string root}
+
+.qt.qdev.cbench.test_tmp_names_a_parent_and_only_the_run_s_own_directory_is_removed:{[t]
+    root:.qt.qdev.cbench.hdb[];
+    scratch:first system "mktemp -d";
+    mine:scratch,"/mine.txt";
+    (hsym `$mine) 0: enlist "kept";
+    out:.qt.qdev.cbench.run "-hdb ",(1_string root)," -table quote -partition 2026.01.02 -candidates current -reps 1 -points 2 -probes 4 -tmp ",scratch;
+    .qunit.assertEquals[last out;"exit=0";"it succeeds: ","\n" sv out];
+    .qunit.assertEquals[read0 hsym `$mine;enlist "kept";"a file already in -tmp survives the run (#3268)"];
+    .qunit.assertEquals[key hsym `$scratch;enlist `mine.txt;"the run's own directory is gone, nothing else"];
+    system "rm -rf ",(1_string root)," ",scratch}
 
 .qt.qdev.cbench.test_a_candidate_out_of_range_stops_the_run_before_anything_is_copied:{[t]
     root:.qt.qdev.cbench.hdb[];

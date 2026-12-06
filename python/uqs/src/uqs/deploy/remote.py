@@ -60,13 +60,15 @@ class Doubt:
     destructive: bool
     ends_by: float
 
-    def kept(self, host: str, lock: str) -> str:
-        """What the operator is told when the lock is kept."""
+    def kept(self, host: str, lock: str, remote_user: str | None = None) -> str:
+        """What the operator is told when the lock is kept. With a remote
+        user, the lock is that account's, so it is removed as that account."""
+        rm = f"sudo -n -u {q(remote_user)} rm -r" if remote_user else "rm -r"
         return (
             f"{lock} is kept: the {self.stage} step {self.why}, and the server may still be "
             f"running it - it ends it by {_clock(self.ends_by)} at the latest. Check with "
             f"`ssh {host} pgrep -af {q(STEP_PATTERN)}`; once that lists no step, remove the "
-            f"lock with `ssh {host} rm -r {q(lock)}` - or, once its holder's stale_after has "
+            f"lock with `ssh {host} {rm} {q(lock)}` - or, once its holder's stale_after has "
             "passed, pass --override break-lock --reason REASON to the next push or rollback"
         )
 

@@ -91,14 +91,17 @@ class ProcessNotFound(FrontendError):
 #: on purpose - see the module docstring.
 LIFECYCLE_ACTIONS: tuple[str, ...] = typing.get_args(LifecycleAction)
 
-#: process.csv fields HTTP may NOT override, though `uqs config set` may.
-#: torq.sh composes `sline="$qcmd ..."` and evals it on the next start, so a
-#: `qcmd` built only from the characters the #1041 whitelist allows still names
-#: the program the stack host runs - and the same token can then start it
-#: (#1658). `host` chooses which machine a process is started on. Both stay
-#: settable from a terminal on the host, by someone who could run a program
-#: there anyway.
-HTTP_REFUSED_FIELDS = frozenset({"qcmd", "host"})
+#: The process.csv fields HTTP MAY override; every other one stays settable
+#: only by `uqs config set` on the host. An allowlist, not a denylist: torq.sh
+#: composes `sline="$qcmd $load ... $extras"` and evals it on the next start, so
+#: `qcmd` names the program the host runs (#1658), `load` the q script it
+#: loads, `extras` adds flags such as TorQ's own `-load`, `U` chooses the
+#: access list, `proctype`/`procname` choose which code and config TorQ loads,
+#: and `host` which machine runs it - and the same token can then start it.
+#: A denylist of two let the rest through; a column added to process.csv is
+#: refused here until someone decides it is safe. What is left are numbers with
+#: a domain uqs checks (uqs.stack.carriable.DOMAINS).
+HTTP_SETTABLE_FIELDS = frozenset({"port", "startwithall", "localtime", "g", "T", "w"})
 
 
 #: How long a lifecycle action waits, after torq.sh returns, for the processes
@@ -107,6 +110,39 @@ HTTP_REFUSED_FIELDS = frozenset({"qcmd", "host"})
 #: neither is done the instant torq.sh exits.
 VERIFY_SECONDS = 10.0
 VERIFY_POLL_SECONDS = 0.5
+
+#: The longest one look at the process table may take.
+OBSERVE_SECONDS = 10.0
+
+
+#: uqs words its lifecycle and backfill refusals for its command line; a browser
+#: told to "raise --timeout" or "pass --source-version" has no such flag to
+#: pass (ERRMSG-16, the compare.api_words rule). Each CLI phrase these paths
+#: can raise, as the HTTP caller can act on it.
+_CLI_PHRASES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (
+        re.compile(r"raise --timeout\b"),
+        "raise UQF_FRONTEND_TIMEOUT_SECONDS on the server",
+    ),
+    (re.compile(r"pass --source-version\b"), "send source_version"),
+    (
+        re.compile(r"`--mode validate` and `plan` open no source; a "),
+        "a backfill started here always runs for real, so it opens its source; a ",
+    ),
+)
+
+
+def _api_words(message: str) -> str:
+    """*message* from uqs with its command-line phrases in the HTTP API's terms."""
+    for pattern, words in _CLI_PHRASES:
+        message = pattern.sub(words, message)
+    return message
+
+
+def _left(deadline: float) -> float:
+    """Seconds left before *deadline* (time.monotonic), never negative."""
+    return max(0.0, deadline - time.monotonic())
+
 
 #: torq.sh's line for a stop that found no process: `HH:MM:SS | rdb1 is not
 #: currently running`. It exits 0 either way.
@@ -201,35 +237,39 @@ def lifecycle(settings: Settings, action: str, procs: str) -> CommandResult:
     # wrote it - not the one the frontend started with: after `uqs restart
     # --base-port 7050` the old one stopped nothing and reported ok (#2027).
     base_port = settings.facts().base_port
-    started_at = time.monotonic()
+    # ONE budget for the whole action - the look before, torq.sh, the look
+    # after - just inside the browser's own wait (config.lifecycle_timeout).
+    # Each step gets what is left of it, not a fresh allowance: torq.sh used to
+    # get the whole of it after the look before had spent some, and the look
+    # after looked once more past it, so the action outlasted the browser and
+    # invited a second Start while the first was still running (FRONTPY-12).
+    deadline = time.monotonic() + settings.lifecycle_timeout
     # The whole action holds the stack - the look before, torq.sh, the look
     # after - so a second one cannot interleave with it (#2028).
     with _holding(paths):
         try:
-            before = _observe(paths, base_port)
+            before = _observe(paths, base_port, timeout=min(OBSERVE_SECONDS, _left(deadline)))
         except UqsError as exc:
-            raise ValidationFailed(str(exc)) from None
+            raise ValidationFailed(_api_words(str(exc))) from None
+        left = _left(deadline)
+        if left <= 0:
+            raise ValidationFailed(
+                f"listing the stack's processes used the whole {settings.lifecycle_timeout}s "
+                f"this {action} may take - nothing was run; try again"
+            )
         _acting()
         try:
-            # Bounded just inside the browser's own wait (config.lifecycle_timeout),
-            # so a slow `start all` is refused here rather than timing out in the
-            # browser while torq.sh is still running and inviting a second Start.
-            result = fn(
-                paths,
-                procs,
-                base_port=base_port,
-                capture=True,
-                timeout=settings.lifecycle_timeout,
-            )
+            # What is left of the budget, so a slow `start all` is refused here
+            # rather than timing out in the browser while torq.sh is still
+            # running.
+            result = fn(paths, procs, base_port=base_port, capture=True, timeout=left)
         except UqsError as exc:
-            raise ValidationFailed(str(exc)) from None
+            raise ValidationFailed(_api_words(str(exc))) from None
         output = (result.stdout or "").strip()
         problems: tuple[str, ...] = ()
         if result.returncode == 0:
-            deadline = min(
-                started_at + settings.lifecycle_timeout, time.monotonic() + VERIFY_SECONDS
-            )
-            problems = _verify(paths, base_port, action, procs, before, output, deadline)
+            verify_by = min(deadline, time.monotonic() + VERIFY_SECONDS)
+            problems = _verify(paths, base_port, action, procs, before, output, verify_by, deadline)
     return CommandResult(
         action=action,
         procs=procs,
@@ -253,13 +293,13 @@ def _holding(paths: Any) -> Iterator[None]:
         raise StackBusy(str(exc)) from None
 
 
-def _observe(paths: Any, base_port: int) -> dict[str, list[int]]:
+def _observe(paths: Any, base_port: int, timeout: float = OBSERVE_SECONDS) -> dict[str, list[int]]:
     """procname -> the pids running it at *base_port*, for every process of
     this stack on this host: the same match torq.sh's findproc makes
     (uqs.stack.alive). A process configured on another host is absent."""
     from uqs.stack import alive
 
-    return alive.instances(paths, base_port, timeout=10)
+    return alive.instances(paths, base_port, timeout=timeout)
 
 
 def _verify(
@@ -270,14 +310,21 @@ def _verify(
     before: dict[str, list[int]],
     output: str,
     deadline: float,
+    budget_end: float,
 ) -> tuple[str, ...]:
     """What contradicts torq.sh's exit code 0, or nothing (#2027).
 
     A stop that torq.sh says found nothing, of a process that was up just
     before, looked in the wrong place. Otherwise each named process this host
     can see must reach the state the action promised - down after a stop, up
-    after a start or restart - by *deadline*.
+    after a start, up as a NEW process after a restart (a pid it had before
+    is the old process, never stopped: FRONTPY-2) - by *deadline*, looking
+    again until then. No look starts at or past *budget_end*, the action's
+    whole budget: an action that spent it is reported unverified, not judged
+    by a look the browser no longer waits for (FRONTPY-12).
     """
+    from uqs.paths import UqsError
+
     if not before:
         return ()
     problems = [
@@ -292,20 +339,42 @@ def _verify(
     if action == "stop" and procs.strip() == "all":
         # a stop of `all` also stops whatever else of the stack was up (#3033)
         names += [n for n, pids in before.items() if pids and n not in names]
-    want_up = action != "stop"
-    while True:
-        now = _observe(paths, base_port)
-        wrong = [n for n in names if bool(now.get(n)) != want_up]
+    if not names:
+        return ()
+
+    def is_wrong(name: str, pids: list[int]) -> bool:
+        if action == "stop":
+            return bool(pids)
+        if action == "restart":
+            return not set(pids) - set(before.get(name, []))
+        return not pids
+
+    now: dict[str, list[int]] | None = None
+    wrong = names
+    while (left := _left(budget_end)) > 0:
+        try:
+            now = _observe(paths, base_port, timeout=min(OBSERVE_SECONDS, left))
+        except UqsError as exc:
+            return (f"{action} could not be verified: {exc}",)
+        wrong = [n for n in names if is_wrong(n, now.get(n, []))]
         if not wrong or time.monotonic() >= deadline:
             break
-        time.sleep(VERIFY_POLL_SECONDS)
-    if want_up:
+        time.sleep(min(VERIFY_POLL_SECONDS, _left(deadline)))
+    if now is None:
+        return (
+            f"{action} of {', '.join(names)} was not verified: its time budget ran out "
+            f"before the process table could be read - see `uqs status`",
+        )
+    if action == "stop":
         return tuple(
-            f"{n} is not running after {action} at base port {base_port} - see `uqs logs {n}`"
+            f"{n} is still running (pid {now[n][-1]}) at base port {base_port} after stop"
             for n in wrong
         )
     return tuple(
-        f"{n} is still running (pid {now[n][-1]}) at base port {base_port} after stop"
+        f"{n} is still the process it was before (pid {now[n][-1]}) at base port "
+        f"{base_port} - it was not restarted; see `uqs logs {n}`"
+        if action == "restart" and now.get(n)
+        else f"{n} is not running after {action} at base port {base_port} - see `uqs logs {n}`"
         for n in wrong
     )
 
@@ -333,17 +402,23 @@ def set_process_field(settings: Settings, procname: str, field: str, value: str)
     sometimes not bother.
     """
     require_writes(settings)
-    if field in HTTP_REFUSED_FIELDS:
-        raise ValidationFailed(
-            f"{field!r} cannot be set over HTTP - it chooses what or where the stack "
-            f"runs; set it with `uqs config set` on the host. Settable here: "
-            f"{settable_fields(settings)}"
-        )
     from uqs.paths import UqsError, UqsUnknownProcess
     from uqs.stack import procs as stack_procs
 
     paths = _paths(settings)
+    # Anything off the list, a site column declared in UQS_PROCESS_FIELDS too:
+    # uqs would accept that one, and HTTP has no way to know what it runs.
+    # The process first, as uqs judges it: an unknown one is a 404 whatever
+    # the field (#2224).
     try:
+        if field not in HTTP_SETTABLE_FIELDS:
+            if procname not in stack_procs.list_process_names(paths):
+                raise stack_procs.unknown_processes(procname)
+            raise ValidationFailed(
+                f"{field!r} cannot be set over HTTP - it chooses what, how or where the "
+                f"stack runs; set it with `uqs config set` on the host. Settable here: "
+                f"{settable_fields(settings)}"
+            )
         # Every check uqs makes, and nothing written: a request refused here
         # changed nothing, and is audited `refused`, not `unknown` (#2477).
         stack_procs.set_process_config(paths, procname, field, value, dry_run=True)
@@ -360,14 +435,14 @@ def settable_fields(settings: Settings) -> list[str]:
     """Which process.csv fields may be overridden over HTTP.
 
     Served so a UI can offer a closed list rather than a free-text box. The
-    orchestrator's columns less HTTP_REFUSED_FIELDS: a column added there is
-    settable here without a second list to update, and a refused one cannot
-    come back by being re-listed. Imported here, not at module scope, so a
-    read-only deployment loads nothing of uqs.paths.
+    orchestrator's columns that are in HTTP_SETTABLE_FIELDS: a column added
+    there stays CLI-only until it is added here on purpose (FRONT3-4), and an
+    allowed one the orchestrator drops is not offered. Imported here, not at
+    module scope, so a read-only deployment loads nothing of uqs.paths.
     """
     from uqs.model.pipelines import PROCESS_CSV_FIELDS
 
-    return sorted(f for f in PROCESS_CSV_FIELDS if f not in HTTP_REFUSED_FIELDS)
+    return sorted(f for f in PROCESS_CSV_FIELDS if f in HTTP_SETTABLE_FIELDS)
 
 
 def process_choices(settings: Settings) -> list[dict[str, Any]]:
@@ -462,7 +537,7 @@ def start_backfill(
                 base_port=settings.facts().base_port,
             )
     except UqsError as exc:
-        raise ValidationFailed(str(exc)) from None
+        raise ValidationFailed(_api_words(str(exc))) from None
     if result.returncode != 0:
         raise BackfillNotStarted(
             f"torq.sh could not start {procname} (exit {result.returncode}) - "

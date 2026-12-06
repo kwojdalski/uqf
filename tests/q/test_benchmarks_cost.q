@@ -122,3 +122,22 @@
     .qunit.assertTrue[null last .qf.exec.bench_vol_norm_cost[two;m;enlist[`sigma]!enlist 0.0005 0n];"a null sigma for a trade"];
     .qunit.assertTrue[null first .qf.exec.bench_vol_norm_cost[buy;::;enlist[`sigma]!enlist 0.0005];"no book"];
     .qunit.assertThrows[{[x] .qf.exec.bench_vol_norm_cost[x;::;::]};buy;"bench_vol_norm_cost: param sigma must be a positive number (a null is refused)";"sigma is required"]};
+
+/ #3266: a repeated horizon was found only once a trade was priced, and then in curve_shape's name.
+.qt.qf.exec.benchmarks_cost.test_reversion_refuses_repeated_horizons_whatever_the_book:{[t]
+    judged:.qt.qf.exec.benchmarks.trade[0;1.1;1e6;1];
+    p:enlist[`horizons]!enlist 0D00:00:01 0D00:00:01;
+    .qunit.assertThrows[.qf.exec.bench_reversion[judged;;p];enlist[`book]!enlist .qt.qf.exec.benchmarks.book[1 10;1.1 1.0];
+        "bench_reversion: param horizons must be distinct*";"with a book"];
+    .qunit.assertThrows[.qf.exec.bench_reversion[judged;;p];enlist[`book]!enlist 0#.qt.qf.exec.benchmarks.book[1 10;1.1 1.0];
+        "bench_reversion: param horizons must be distinct*";"and with none"]};
+
+/ #3266: the square-root impact's session volume counted a correction print
+/ (a negative size) the pre-trade volume clock drops, so one session had two volumes.
+.qt.qf.exec.benchmarks_cost.test_session_volume_drops_correction_prints_as_the_clock_does:{[t]
+    tape:.qt.qf.exec.benchmarks.tape[0 10 20;1.1 1.1 1.1;2e6 -1e6 1e6];
+    judged:.qt.qf.exec.benchmarks.trade[7200;1.1;1e6;1];
+    .qunit.assertEquals[.qf.exec.bench_session_volume[judged;tape;0D];enlist 3e6;"the correction is not volume"];
+    .qunit.assertEquals[.qf.exec.bench_session_volume_before[judged;tape;0D;judged`time];enlist 3e6;"the clock agrees"];
+    / sqrt(1e6/3e6) * 0.01 * 1e4
+    .qt.support.assertApprox[.qf.exec.bench_sqrt_impact[judged;enlist[`trades]!enlist tape;`coef`sigma!(1f;0.01)];enlist 100f*sqrt 1%3;1e-9;"the impact reads it"]};

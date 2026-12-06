@@ -57,3 +57,42 @@ def test_a_worktree_backfill_runs_its_own_script_from_its_own_root(tmp_path):
     real = tree.resolve()
     assert f"cwd={real}" in r.stdout
     assert f"script={real}/scripts/jobs/run_backfill.q" in r.stdout
+
+
+def _stub(bin_dir: Path, name: str, body: str) -> None:
+    (bin_dir / name).write_text(f"#!/bin/sh\n{body}\n")
+    (bin_dir / name).chmod(0o755)
+
+
+def test_a_setup_that_stops_half_way_leaves_no_unpatched_odbc_so(tmp_path):
+    """install_name_tool failing after the download left odbc.so in place,
+    unpatched, and the next setup skipped it as done (#3268)."""
+    main = tmp_path / "main"
+    (main / "scripts" / "dev").mkdir(parents=True)
+    _git("init", "-q", cwd=main)
+    shutil.copy(SCRIPT, main / "scripts" / "dev" / "odbc_rosetta.sh")
+    prefix = main / "output" / "odbc-x86_64"
+    (prefix / "lib").mkdir(parents=True)
+    (prefix / "lib" / "libodbc.2.dylib").write_text("")
+    (prefix / "duckdb").mkdir()
+    (prefix / "duckdb" / "libduckdb_odbc.dylib").write_text("")
+    home = tmp_path / "home"
+    (home / ".kx" / "bin").mkdir(parents=True)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    _stub(bin_dir, "curl", 'while [ $# -gt 0 ]; do [ "$1" = -o ] && echo fake > "$2"; shift; done')
+    _stub(bin_dir, "codesign", "exit 0")
+    _stub(bin_dir, "install_name_tool", "exit 1")
+    env = {**os.environ, "HOME": str(home), "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+    setup = ["bash", str(main / "scripts" / "dev" / "odbc_rosetta.sh"), "setup"]
+    odbc_so = prefix / "qhome" / "m64" / "odbc.so"
+
+    failed = subprocess.run(setup, cwd=main, env=env, capture_output=True, text=True, check=False)
+    assert failed.returncode != 0
+    assert not odbc_so.exists(), "nothing a later setup would take as done"
+
+    _stub(bin_dir, "install_name_tool", "exit 0")
+    done = subprocess.run(setup, cwd=main, env=env, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+    assert odbc_so.read_text() == "fake\n"
+    assert not (odbc_so.parent / ".odbc.so.partial").exists()

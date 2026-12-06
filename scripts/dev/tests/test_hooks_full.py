@@ -72,6 +72,15 @@ def test_a_full_only_hook_is_entered_through_the_switch(hook):
     assert entry.startswith(f"uv run python scripts/dev/hooks_full.py --hook {hook} -- "), entry
 
 
+@pytest.mark.parametrize("hook", FULL_ONLY)
+def test_a_skipped_hook_says_where_ci_runs_it(hook, monkeypatch, capsys):
+    """Both run in CI on pull requests, not only on master and nightly (#3268)."""
+    monkeypatch.delenv(hf.ENV, raising=False)
+    assert hf.main(["--hook", hook, "--", sys.executable, "-c", "pass"]) == 0
+    out = capsys.readouterr().out
+    assert "pull request" in out and "nightly" not in out
+
+
 def test_a_full_only_hook_runs_its_command_only_in_full_mode(monkeypatch, tmp_path, capsys):
     marker = tmp_path / "ran"
     cmd = ["--hook", "x", "--", sys.executable, "-c", f"open({str(marker)!r}, 'w')"]

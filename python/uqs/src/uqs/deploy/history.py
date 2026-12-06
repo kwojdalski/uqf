@@ -14,7 +14,8 @@ registration is a change like `uqs target add`'s (deploy/target_changes.py):
 validated, written atomically, in the change log, and its block printed;
 `uqs deploy push --no-register` skips it (#1756). A release copied onto a
 server by hand and taken over with `uqs target adopt` is recorded here too,
-as "adopted", so it is that server's default like a deployment.
+as "adopted", so it is that server's default like a deployment; so is a
+`uqs deploy rollback`, as "rolled back", naming the release it left.
 
 THE DEFAULT PER SERVER is that server's most recent successful deployment:
 `uqs --target HOST` (a host, rather than a target's name) resolves to it, and
@@ -51,7 +52,8 @@ HISTORY_ENV = "UQS_DEPLOY_HISTORY"
 KEEP = 1000
 #: The statuses that leave a release running on its server: what a server's
 #: default and a target's "last deployed" are chosen from.
-INSTALLED = frozenset({"deployed", target_changelog.ADOPTED})
+ROLLED_BACK = "rolled back"
+INSTALLED = frozenset({"deployed", target_changelog.ADOPTED, ROLLED_BACK})
 
 
 def history_path(root: Path) -> Path:
@@ -101,8 +103,8 @@ def _updating(root: Path) -> Iterator[list[dict]]:
     flock, through a temp file of their own, so neither loses the other's
     entry nor publishes a half-written file (#2578)."""
     path = history_path(root)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.with_name(path.name + ".lock").open("a") as lock:
+    # beside the file written, so worktrees sharing it through a symlink share one lock
+    with target_changes.lock_beside(path).open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
             entries = read(root)
@@ -131,8 +133,9 @@ def _target_for(root: Path, cfg: Config, register: bool, say: Callable[[str], No
         return cfg.target
     declared = targets.read(root) if targets.declaration_path(root).is_file() else {}
     # the exact spelling first; then the same server spelled another way
-    # (`prod` for `deploy@prod`), which must not register a duplicate
-    for same in (_spelled_alike, inspection.same_server):
+    # (`prod` for `deploy@prod`), which must not register a duplicate - at the
+    # same dest: a target with none is no record of this one (#3251)
+    for same in (_spelled_alike, inspection.same_release):
         for name, t in sorted(declared.items()):
             if same(t.get("ssh"), t.get("dest"), cfg.ssh, cfg.dest):
                 return name
@@ -183,6 +186,26 @@ def record_adopted(
     }  # fmt: skip
     with _updating(root) as entries:
         entries.append(entry)
+
+
+def record_rolled_back(root: Path, cfg: Config, result: dict) -> None:
+    """`uqs deploy rollback`: the release it made current, as that server's
+    latest installation, and the one it left (#3251) - so the server's
+    default, `uqs target list` and the history agree with `current`. Never
+    fails the rollback, which has already happened."""
+    try:
+        entry = {
+            "at": datetime.now(UTC).isoformat(timespec="seconds"),
+            # the target declared there, never one registered for a rollback
+            "target": _target_for(root, cfg, False, log.info),
+            "ssh": cfg.ssh, "dest": cfg.dest, "remote_user": cfg.remote_user,
+            "release": result.get("to"), "rolled_back_from": result.get("from"),
+            "status": ROLLED_BACK, "stage": None,
+        }  # fmt: skip
+        with _updating(root) as entries:
+            entries.append(entry)
+    except (OSError, DeployError) as exc:
+        log.warning("the rollback was not recorded in this machine's history: {}", exc)
 
 
 class Reported(Protocol):
@@ -237,28 +260,42 @@ def record(
 
 
 def latest(root: Path, server: str | None = None) -> dict | None:
-    """The most recent successful deployment - to `server` (a host, with or
-    without its user@) when given."""
+    """The most recent successful deployment - to `server` when given: a host,
+    with or without its user@, or the target name it was recorded under, as
+    `uqs deploy history NAME` lists them (#3251)."""
     for e in reversed(read(root)):
         if e.get("status") not in INSTALLED:
             continue
-        if server is None or server in (e.get("ssh"), server_of(str(e.get("ssh")))):
+        ssh = e.get("ssh")
+        if server is None or server in (e.get("target"), ssh, server_of(str(ssh))):
+            return e
+    return None
+
+
+def _last_at(entries: list[dict], ssh: object, dest: object) -> dict | None:
+    """The newest installation among `entries` (newest last) at (ssh, dest),
+    by inspection.same_release - one identity for a server, however spelled."""
+    for e in reversed(entries):
+        if e.get("status") in INSTALLED and inspection.same_release(
+            e.get("ssh"), e.get("dest"), ssh, dest
+        ):
             return e
     return None
 
 
 def defaults(root: Path) -> set[int]:
     """Which entries (by index) are their server's default: the latest
-    successful deployment to each host and dest."""
-    seen: set[tuple] = set()
-    out: set[int] = set()
+    successful deployment to each host and dest - `deploy@prod` and `prod`
+    one server, as registration and `uqs target list` read them (#3251)."""
     entries = read(root)
+    seen: list[dict] = []
+    out: set[int] = set()
     for i in range(len(entries) - 1, -1, -1):
         e = entries[i]
-        key = (e.get("ssh"), e.get("dest"))
-        if e.get("status") in INSTALLED and key not in seen:
-            seen.add(key)
-            out.add(i)
+        if e.get("status") not in INSTALLED or _last_at(seen, e.get("ssh"), e.get("dest")):
+            continue
+        seen.append(e)
+        out.add(i)
     return out
 
 
@@ -270,14 +307,12 @@ def target_rows(root: Path) -> list[dict[str, Any]]:
     if not targets.declaration_path(root).is_file():
         return []
     declared = targets.read(root)
-    deployed = {
-        (e.get("ssh"), e.get("dest")): e for e in read(root) if e.get("status") in INSTALLED
-    }
+    deployed = read(root)
     envs = any(targets.ENVIRONMENT in t for t in declared.values())
     inspected = any(inspection.is_on(t) for t in declared.values())
     rows = []
     for name, t in sorted(declared.items()):
-        last = deployed.get((t.get("ssh"), t.get("dest")))
+        last = _last_at(deployed, t.get("ssh"), t.get("dest"))
         env = {"environment": str(t.get(targets.ENVIRONMENT) or "")} if envs else {}
         if inspected:
             env["inspection"] = inspection.is_on(t)

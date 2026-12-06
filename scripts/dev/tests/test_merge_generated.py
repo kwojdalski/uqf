@@ -129,3 +129,29 @@ def test_every_attributed_path_has_a_target_and_exists() -> None:
         assert matched, f"{pattern} matches no tracked file"
         for path in matched:
             assert mg.target_of(path), f"{path} has no derive.py target in TARGETS"
+
+
+def test_a_cherry_pick_conflicts_rather_than_dropping_the_other_side(conflict: Path) -> None:
+    """No hook regenerates after a cherry-pick, so keeping this side there
+    would lose `b`'s change for good (#3268): it conflicts as git would."""
+    mg.install(cwd=conflict)
+    r = git(conflict, "cherry-pick", "b", check=False)
+    assert r.returncode != 0, "the cherry-pick stops"
+    assert "<<<<<<<" in (conflict / PLAN).read_text()
+    assert not mg.record_file(conflict).exists(), "nothing recorded to regenerate"
+
+
+def test_a_revert_conflicts_too(conflict: Path) -> None:
+    mg.install(cwd=conflict)
+    (conflict / PLAN).write_text("/ generated\n.plan:`later\n")
+    git(conflict, "commit", "-q", "-am", "later")
+    r = git(conflict, "revert", "--no-edit", "HEAD~1", check=False)
+    assert r.returncode != 0
+    assert "<<<<<<<" in (conflict / PLAN).read_text()
+
+
+def test_only_a_merge_or_a_rebase_is_regenerated_after(conflict: Path) -> None:
+    assert mg.regenerated_after(conflict, {"GIT_REFLOG_ACTION": "merge b"})
+    assert mg.regenerated_after(conflict, {"GIT_REFLOG_ACTION": "pull origin"})
+    assert not mg.regenerated_after(conflict, {"GIT_REFLOG_ACTION": "cherry-pick"})
+    assert not mg.regenerated_after(conflict, {})

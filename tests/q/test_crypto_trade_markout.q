@@ -224,3 +224,15 @@
     two:one,update sym:`$"ETH-USDT", price:3000f from one;
     .qt.qpipe.job.crypto_trade_markout.feed[`crypto_public_trades;two];
     .qunit.assertEquals[.qpipe.job.crypto_trade_markout.pending`sym;two`sym;"neither replaces the other in the queue"]};
+
+/ #3263 GROWTH-2: every public trade's identity was interned as a symbol venue|sym|trade_id, so
+/ the symbol table grew by one entry per trade for the life of the process. It is a string.
+.qt.qpipe.job.crypto_trade_markout.test_scoring_trades_interns_no_symbol_per_trade:{[t]
+    n:2000;
+    tr:([] source_time:n#2026.09.17D10:00:00; venue:n#`a; sym:n#`$"BTC-USDT"; side:n#1; price:n#62000f; size:n#0.1;
+        trade_id:{"g3263-",string x} each til n);
+    books:.qpipe.transform.crypto_markout_outputs.sample_books[];
+    .qpipe.transform.crypto_trade_markout_outputs.rows[1#tr;books];
+    before:.Q.w[]`syms;
+    .qpipe.transform.crypto_trade_markout_outputs.rows[tr;books];
+    .qunit.assertTrue[(n div 10)>(.Q.w[]`syms)-before;"two thousand trades add no symbol each"]};

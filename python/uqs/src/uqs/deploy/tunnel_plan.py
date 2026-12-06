@@ -31,20 +31,16 @@ tunnel check` keeps (`annotate`), and a mapping is `verified`, `stale` or
 
 from __future__ import annotations
 
-import fcntl
-import json
-import os
 import shlex
 import socket
 import subprocess
-import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from uqs.deploy import control, history, inspection, targets, tunnel
+from uqs.deploy import control, history, inspection, tunnel, tunnel_record
 from uqs.paths import UqsError
 
 #: The process types a plan forwards: what an operator reads data from.
@@ -57,10 +53,6 @@ MIN_LOCAL_PORT = 1024
 MAX_PORT = 65535
 #: A verified mapping older than this is stale: the process may have moved.
 STALE_AFTER = timedelta(hours=1)
-#: The record of each mapping's last successful check, beside the registry.
-CHECKS = "tunnel_checks.json"
-CHECKS_ENV = "UQS_TUNNEL_CHECKS"
-
 Runner = Callable[..., subprocess.CompletedProcess]
 
 
@@ -242,12 +234,15 @@ def for_target(
     except UqsError as exc:
         raise TunnelPlanError("discovery", str(exc)) from None
     return plan(r.name, r.host, r.connect_timeout, discover(r, runtime, runner),
-                selected, local, offset, release, is_inspection(r.name, root))  # fmt: skip
+                selected, local, offset, release, is_inspection(r, root))  # fmt: skip
 
 
-def is_inspection(name: str, root: Path) -> bool:
-    """Whether target `name` is - or is the same server as - one in inspection mode."""
-    return inspection.matching(inspection.declared_targets(root), name=name) is not None
+def is_inspection(r: control.Remote, root: Path) -> bool:
+    """Whether the target `r` is - or is the same server as - one in inspection
+    mode: by its name and by its (ssh, dest), so a server reached through its
+    history entry under another name is judged too (#3252)."""
+    declared = inspection.declared_targets(root)
+    return inspection.matching(declared, name=r.name, ssh=r.host, dest=r.dest) is not None
 
 
 def parse_local(pairs: Sequence[str]) -> dict[str, int]:
@@ -264,68 +259,6 @@ def parse_local(pairs: Sequence[str]) -> dict[str, int]:
 
 
 # ------------------------------------------------------------ last checks
-
-
-def checks_path(root: Path) -> Path:
-    configured = os.environ.get(CHECKS_ENV, "").strip()
-    if configured:
-        return Path(configured).expanduser()
-    return targets.declaration_path(root).with_name(CHECKS)
-
-
-def read_checks(root: Path) -> dict[str, dict[str, dict[str, Any]]]:
-    """target -> process -> its last successful check; none when unreadable -
-    a lost record makes a mapping unverified, never a plan fail. A target
-    entry or a process record that is not an object is dropped (#2064), and
-    so is one kept before #2236, with no `reported_process` (#2723): `uqs
-    target tunnel check` verifies that mapping again and records it anew."""
-    path = checks_path(root)
-    try:
-        doc = json.loads(path.read_text())
-    except OSError, ValueError:
-        return {}
-    found = doc.get("targets") if isinstance(doc, dict) else None
-    if not isinstance(found, dict):
-        return {}
-    return {
-        target: {
-            proc: rec
-            for proc, rec in records.items()
-            if isinstance(rec, dict) and "reported_process" in rec
-        }
-        for target, records in found.items()
-        if isinstance(records, dict)
-    }
-
-
-def record_checks(root: Path, target: str, succeeded: Mapping[str, dict[str, Any]]) -> None:
-    """Keep each process's newest successful check; a failure changes nothing,
-    so the last success stays visible beside it.
-
-    The read-modify-write holds an ``flock`` on a lock file beside the record,
-    so a check from the frontend and one from `uqs target tunnel check` at the
-    same moment each keep the other's targets (#2063); the document goes
-    through a temp file of its own and one rename, so a reader never sees half
-    of it. A write that fails raises, and leaves the record as it was."""
-    if not succeeded:
-        return
-    path = checks_path(root)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.with_name(path.name + ".lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        try:
-            every = read_checks(root)
-            every.setdefault(target, {}).update(succeeded)
-            fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
-            try:
-                with os.fdopen(fd, "w") as out:
-                    out.write(json.dumps({"targets": every}, indent=2, sort_keys=True) + "\n")
-                os.replace(tmp, path)
-            except BaseException:
-                Path(tmp).unlink(missing_ok=True)
-                raise
-        finally:
-            fcntl.flock(lock, fcntl.LOCK_UN)
 
 
 def local_listening(port: int) -> bool:
@@ -350,7 +283,7 @@ def annotate(
     rows = []
     for m in p.mappings:
         last = checks.get(m.process)
-        if checked_at(last) is None:
+        if tunnel_record.checked_at(last) is None or not tunnel_record.same_server(last, p.ssh):
             last = None  # a record nobody can read is no record (#2064)
         rows.append(
             {
@@ -365,21 +298,8 @@ def annotate(
     return doc
 
 
-def checked_at(last: object) -> datetime | None:
-    """When the record `last` says its check ran - an aware datetime - or
-    None when it is not a record, has no `at`, or one without a zone, which
-    cannot be compared with now (#2064)."""
-    if not isinstance(last, Mapping) or not isinstance(last.get("at"), str):
-        return None
-    try:
-        at = datetime.fromisoformat(last["at"])
-    except ValueError:
-        return None
-    return at if at.utcoffset() is not None else None
-
-
 def mapping_state(m: TunnelMapping, last: Mapping[str, Any] | None, now: datetime) -> str:
-    at = checked_at(last)
+    at = tunnel_record.checked_at(last)
     if last is None or at is None:
         return "unverified"
     same = last.get("remote_port") == m.remote_port and last.get("local_port") == m.local_port

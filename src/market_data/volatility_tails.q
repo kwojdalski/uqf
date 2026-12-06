@@ -19,7 +19,7 @@
 / @private
 .qf.mkt.vol_timed_returns:{[w;q]
     g:.qf.mkt.vol_grid_span[w;q`start;q`end;q`step];
-    k:select time, mid from g where not null mid, mid>0f;
+    k:select time, mid from g where .qf.mkt.vol_is_price mid;
     ([] time:1_ k`time; r:1_ deltas log k`mid)};
 
 / Realised skewness: the third standardised moment of the intraday returns, positive when the big moves are up.
@@ -64,18 +64,22 @@
 / |r_(i-lag)|) over the calendar returns.
 / @param w a window with time and mid
 / @param p lag (the return lag, 1), step, start and end
-/ @return one float (ratio in [-1,1]), null with fewer than three lagged pairs or no variation in |r|
-/ @throws error when lag is below 1
+/ @return one float (ratio in [-1,1]), null with fewer than three lagged pairs or no variation in |r| (.qf.math.is_flat:
+/   returns of one size differ by float noise, which cor read as 1 on PeachQ and null on KDB-X, #3265)
+/ @throws error when lag is not a whole number of at least 1
 / @eg .qf.mkt.vol_abs_autocorr[([] time:2026.09.17D10:00:00+1000000000*til 5;mid:100f*exp 0 0.01 -0.02 0 -0.04);::]  -> -0.5
 .qf.mkt.vol_abs_autocorr:{[w;p]
     q:.qf.mkt.vol_params[`abs_autocorr;w;p];
     .qf.mkt.vol_clock_params[`abs_autocorr;q;`calendar];
-    .qf.util.param_at_least[`vol;`abs_autocorr;q;`lag;1];
+    .qf.util.param_whole[`vol;`abs_autocorr;q;`lag;1];
     if[.qf.mkt.vol_thin[`abs_autocorr;w]; :0n];
     a:abs .qf.mkt.vol_returns_for[w;q;`calendar];
     k:`long$q`lag;
     if[3>(count a)-k; :0n];
-    c:cor[k _ a;neg[k] _ a];
+    x:k _ a;
+    y:neg[k] _ a;
+    if[(.qf.math.is_flat x) or .qf.math.is_flat y; :0n];
+    c:cor[x;y];
     .qf.mkt.vol_finish[`abs_autocorr;$[null c; 0n; c]]};
 
 / Short-to-long volatility ratio: the typical return size of the last `short` of the window against that of the whole

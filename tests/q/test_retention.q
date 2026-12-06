@@ -105,7 +105,7 @@
     r:@[{.qetl.retention.run[`rt_locked;.qt.qetl.retention.as_at;enlist[`apply]!enlist 1b]; `removed};::;{x}];
     `.qetl.io.hdb_lock_wait set saved;
     system"rm -rf ",held;
-    .qunit.assertTrue[r like "hdb root lock: could not take the lock at*";"refused while another writer holds the root"];
+    .qunit.assertTrue[r like "hdb root lock: could not take the lock within*";"refused while another writer holds the root"];
     .qunit.assertEquals[.qt.qetl.retention.held[root];2026.01.02 2026.01.03 2026.02.20;"and every partition is still on disk"];
     .qunit.assertEquals[count .qetl.retention.history[];0;"with nothing recorded as removed"]};
 
@@ -139,6 +139,28 @@
     .qunit.assertTrue[()~key hsym `$1_string[root],"/2026.01.03";"01-03 held rtdeals alone and is gone"];
     .qunit.assertEquals[count .qetl.retention.run[`rt_two;.qt.qetl.retention.as_at;enlist[`apply]!enlist 1b];0;
         "and the empty table is not pruned again"]};
+
+/ #3260 COREB-9: once every table of a date is pruned the date goes - left with two empty tables, each
+/ table's retention saw an empty table beside another and kept it for good.
+.qt.qetl.retention.test_pruning_the_last_table_with_rows_removes_the_date:{[t]
+    root:.qt.qetl.retention.hdb[];
+    .qetl.io.write[.qetl.io.hdb[root;`deal_time];`rtother;([] deal_time:enlist 2026.01.02D08:00:00.000000000; sym:enlist `USDJPY; px:enlist 150f)];
+    .qt.qetl.retention.declare[`rt_first;root];
+    .qetl.retention.define[`rt_second;`kind`root`table`dataset`horizon!(`hdb_partitions;root;`rtother;`rtother_ds;30D)];
+    .qetl.retention.run[`rt_first;.qt.qetl.retention.as_at;enlist[`apply]!enlist 1b];
+    kept:not ()~key hsym `$1_string[root],"/2026.01.02";
+    .qetl.retention.run[`rt_second;.qt.qetl.retention.as_at;enlist[`apply]!enlist 1b];
+    .qunit.assertEquals[(kept;()~key hsym `$1_string[root],"/2026.01.02");11b;"kept while rtother has rows, gone once it has none"]};
+
+/ ...and a date an earlier retire left holding only empty tables is planned, so it goes too.
+.qt.qetl.retention.test_a_date_left_with_only_empty_tables_is_planned:{[t]
+    root:.qt.qetl.retention.hdb[];
+    .qetl.io.write[.qetl.io.hdb[root;`deal_time];`rtother;([] deal_time:enlist 2026.01.02D08:00:00.000000000; sym:enlist `USDJPY; px:enlist 150f)];
+    / the state the old retire left: both tables of 01-02 emptied in place
+    {[root;tbl] .qetl.io.stage[root;2026.01.02;tbl;0#get hsym `$.qetl.io.part_path[root;2026.01.02;tbl],"/"]; .qetl.io.swap[root;2026.01.02;tbl]}[root] each `rtdeals`rtother;
+    .qt.qetl.retention.declare[`rt_stuck;root];
+    p:.qetl.retention.run[`rt_stuck;.qt.qetl.retention.as_at;enlist[`apply]!enlist 1b];
+    .qunit.assertEquals[(`2026.01.02 in p`item;()~key hsym `$1_string[root],"/2026.01.02");11b;"planned, and removed whole"]};
 
 .qt.qetl.retention.test_a_removal_killed_after_the_rename_is_put_back_by_recovery:{[t]
     root:.qt.qetl.retention.hdb[];

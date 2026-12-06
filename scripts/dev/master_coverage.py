@@ -116,7 +116,9 @@ def status_line(root: Path = REPO, now: dt.datetime | None = None) -> str:
         pass
     verdict = last.get("verdict", "?")
     line = f"the whole-suite coverage run on master {str(last['sha'])[:12]}{when}: {verdict}"
-    if verdict != "passed":
+    if verdict == NO_VERDICT:
+        line += f" - see {state_dir(root) / 'log'}; the next run tries again"
+    elif verdict != "passed":
         line += f" - see {state_dir(root) / 'log'}, and fix master"
     drift = last.get("map_drift")
     if drift:
@@ -141,6 +143,9 @@ def map_drift(fresh: Path, committed: Path) -> int:
 #: tests/q/run_coverage.q writes too: every test the run ran, and those that
 #: did not pass.
 RESULTS_ENV = "UQF_TEST_RESULTS"
+#: What a run that recorded no test outcome is: neither a pass nor a failure of
+#: master, so --if-new runs that commit again rather than keeping it (#3268).
+NO_VERDICT = "no verdict"
 FAILURES_ENV = "UQF_TEST_FAILURES"
 
 
@@ -174,7 +179,8 @@ def unit_verdict(outcomes: Path) -> str | None:
 
 def run(tree: Path, scratch: Path) -> tuple[int, Path]:
     """The whole-suite coverage gate in `tree`, and q-unit's verdict from it:
-    (0 or 1, where the run wrote the coverage map)."""
+    (0 passed, 1 failed or 2 no verdict - it recorded no test outcome -, where
+    the run wrote the coverage map)."""
     outcomes = scratch / "outcomes"
     outcomes.mkdir()
     fresh = scratch / "coverage_map.txt"
@@ -204,7 +210,15 @@ def run(tree: Path, scratch: Path) -> tuple[int, Path]:
         print(f"master_coverage: q-unit failed: {why}", file=sys.stderr)
     if cov.returncode:
         print("master_coverage: q-coverage failed - see above", file=sys.stderr)
+    if not _recorded(outcomes):
+        return 2, fresh
     return (1 if cov.returncode or why else 0), fresh
+
+
+def _recorded(outcomes: Path) -> bool:
+    """Did the run record any test outcome: a verdict on master at all?"""
+    results = Path(outcome_env(outcomes)[RESULTS_ENV])
+    return results.is_file() and any(line.strip() for line in results.read_text().splitlines())
 
 
 @contextlib.contextmanager
@@ -253,7 +267,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         commit = sha.stdout.strip()
         last = read_last()
-        if args.if_new and last and last.get("sha") == commit:
+        if args.if_new and last and last.get("sha") == commit and last.get("verdict") != NO_VERDICT:
             print(f"master_coverage: {commit[:12]} already judged: {last.get('verdict')}")
             return 0 if last.get("verdict") == "passed" else 1
         with tempfile.TemporaryDirectory(prefix="master_coverage.") as tmp:
@@ -275,7 +289,7 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"master_coverage: wrote the coverage map to {args.write_map}")
             finally:
                 git("worktree", "remove", "--force", str(tree), cwd=common, check=False)
-        verdict = "passed" if code == 0 else "FAILED"
+        verdict = {0: "passed", 2: NO_VERDICT}.get(code, "FAILED")
         record = {
             "sha": commit,
             "verdict": verdict,

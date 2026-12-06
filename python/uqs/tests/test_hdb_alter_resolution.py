@@ -12,7 +12,7 @@ import os
 import subprocess
 from dataclasses import replace
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import pytest
 from attach_backfill_support import HdbStack, save_attachment
@@ -245,6 +245,36 @@ def test_a_reader_on_a_second_host_is_reloaded_where_discovery_lists_it(monkeypa
     ]
 
 
+def test_a_reader_on_another_machine_is_matched_as_written_and_reloaded(monkeypatch, tmp_path):
+    """ATTACH-3: the reader's directory was resolved through THIS machine's links (`/var` is
+    `/private/var` on macOS), never equalled the remote one as written, and was skipped."""
+    from uqs.attach.config import Attachment, Publisher, Stack, Storage
+    from uqs.attach.remote import Endpoint
+    from uqs.attach.topology import Observation, Proc
+
+    class _Remote:
+        def __init__(self) -> None:
+            self.calls: list[tuple[str, str]] = []
+
+        def call(self, endpoint, op, request):
+            self.calls.append((endpoint.procname, op))
+            if op == "hdb_reader":
+                return {"stackid": "6000", "hdbdir": "/var/kdb/hdb", "partitions": 3}
+            return {"status": "reloaded", "detail": ""}
+
+    stack = Stack(6000, "kdb1.example.com", "kdb1.example.com", 6001, ssh="kdb@kdb1")
+    att = Attachment("a", stack, Publisher("j", "p"), (), Storage(hdb_dir="/var/kdb/hdb"))
+    obs = Observation(
+        Proc("discovery", "discovery", Endpoint("d", "kdb1", 6001), {}),
+        others=[{"procname": "hdb1", "proctype": "hdb", "hpup": ":kdb1.example.com:6005"}],
+    )
+    where = hdb_where.AttachedHdb(att, "/var/kdb/hdb", "pinned", "kdb@kdb1", "ssh", obs)
+    ipc = _Remote()
+    rows = hdb_where.reload_readers(where, cast(Any, ipc))
+    assert rows == [{"process": "hdb1", "ok": True, "outcome": "reloaded", "detail": ""}]
+    assert ipc.calls == [("hdb1", "hdb_reader"), ("hdb1", "hdb_reload")]
+
+
 def test_a_reader_that_does_not_answer_fails_its_row_and_the_others_still_reload(
     monkeypatch, tmp_path
 ):
@@ -291,6 +321,18 @@ def test_a_managed_wdb_that_is_down_refuses_the_write(stack):
     and the write went ahead, though a restart replays and writes down."""
     fake, hdb = stack
     save_attachment("pb", hdb)
+    fake.down.add(fake.named("wdb1")["port"])
+    where = hdb_where.resolve("pb", fake, writes=True)
+    with pytest.raises(AttachmentError, match="wdb1 does not answer .* nothing is written"):
+        hdb_where.refuse_running_writers(where, fake)
+
+
+def test_a_down_wdb_the_attachment_does_not_manage_refuses_the_write(stack):
+    """ATTACH2-1: discovery's down wdbs outside --consumer were dropped, so a
+    down wdb writing the HDB of an `--consumer rdb1` attachment was not asked
+    and the write went ahead."""
+    fake, hdb = stack
+    save_attachment("pb", hdb, consumers=("rdb1",))
     fake.down.add(fake.named("wdb1")["port"])
     where = hdb_where.resolve("pb", fake, writes=True)
     with pytest.raises(AttachmentError, match="wdb1 does not answer .* nothing is written"):

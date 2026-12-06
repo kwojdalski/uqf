@@ -91,6 +91,11 @@
     / time meets it as a wall, after the fetch and the quality gate have both
     / passed, which is a confusing place to learn a policy.
     days:(),days;
+    / An infinite time has no partition: -0Wp filed rows under <root>/-0W, which
+    / no HDB loads, and 0Wp was told it was "today and later" (#3260 TIME-7).
+    if[any days in 0W -0Wd;
+        '"hdb: ",string[target]," has rows with an infinite time (0Wp or -0Wp) - no date partition can hold them;",
+         " give those rows a real time, or drop them, before the write"];
     if[any days>=.z.d;
         '"hdb: ",string[target]," has rows dated ",string[max days],
          " - today and later belong to the tickerplant and end-of-day, not a backfill.",

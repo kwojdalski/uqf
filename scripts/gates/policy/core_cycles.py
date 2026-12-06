@@ -57,7 +57,9 @@ def _load_qlint_graph():
 qlint_graph = _load_qlint_graph()
 
 #: Files of the largest cycle today: the cap, which can only come down.
-LARGEST = 76
+#: 77 since io_hdb.q's staging area became a file of its own (io_hdb_staging.q,
+#: #3260): the same code, one more file - the edges between them are a split.
+LARGEST = 77
 
 #: The cycles of today other than the largest, each a set of files apart from
 #: every other cycle. A cycle may shrink or split; it may not take in a file of
@@ -101,6 +103,7 @@ IN_CYCLE: frozenset[str] = frozenset(
         "io_hdb_claims.q",
         "io_hdb_eod.q",
         "io_hdb_scoped.q",
+        "io_hdb_staging.q",
         "io_hdb_window.q",
         "io_manager.q",
         "io_remote.q",

@@ -23,7 +23,7 @@ from uqs.cli.deploy import deploy_connection as conn
 from uqs.cli.deploy import deploy_output as deploy_out
 from uqs.cli.deploy import deploy_policy as policy
 from uqs.cli.deploy.deploy import deploy_app
-from uqs.deploy import config, inspection, overrides, prune, rollback, status, verify
+from uqs.deploy import config, history, inspection, overrides, prune, rollback, status, verify
 from uqs.deploy.prune import RELEASE_ID
 from uqs.deploy.remote import Remote
 from uqs.paths import UqsError, repo_root
@@ -153,6 +153,8 @@ def rollback_cmd(
             name=target, ssh=cfg.ssh, dest=cfg.dest, dry_run=dry_run,
         )  # fmt: skip
         code, result = rollback.rollback(cfg, remote, to=to, dry_run=dry_run)
+        if result.get("rollback") == "done":
+            history.record_rolled_back(repo_root(), cfg, result)
     except config.DeployError as exc:
         deploy_out.failed("uqs deploy rollback", exc.stage, exc)
         return

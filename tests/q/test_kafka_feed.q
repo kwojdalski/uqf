@@ -424,3 +424,23 @@
     @[h;0;{(`failed;x)}];
     `.z.exit set older;
     .qunit.assertEquals[.qt.qpipe.job.kafka_feed.exit_called;enlist `torq;"the previous projection ran on exit"]};
+
+/ #3263 ETLINST-14: a trailing comma was refused as an empty topic no decoder declares,
+/ a topic named twice was subscribed twice, and a blank group was a group.id of spaces.
+.qt.qpipe.job.kafka_feed.test_the_topic_list_drops_empty_entries_and_repeats:{[t]
+    .qunit.assertEquals[.qpipe.job.kafka_feed.topics_from (enlist `TOPICS)!enlist "uqf.client.flow,";enlist `uqf.client.flow;"a trailing comma is no topic"];
+    .qunit.assertEquals[.qpipe.job.kafka_feed.topics_from (enlist `TOPICS)!enlist "uqf.client.flow, ,uqf.client.flow";enlist `uqf.client.flow;"a blank entry is none and a repeat is one"]};
+
+.qt.qpipe.job.kafka_feed.test_a_blank_setting_is_unset:{[t]
+    c:.qpipe.job.kafka_feed.config_from `BROKERS`GROUP`SASL_USERNAME!("b:9092";"  ";"   ");
+    .qunit.assertEquals[c`group.id;`$"uqf-kafka-q";"a blank group takes the default, not a group.id of spaces"];
+    .qunit.assertFalse[`sasl.username in key c;"and a blank username is not sent"];
+    .qunit.assertEquals[(.qpipe.job.kafka_feed.config_from (enlist `BROKERS)!enlist " b:9092 ")`metadata.broker.list;`b:9092;"a padded value is trimmed"]};
+
+/ #3263 GROWTH-4: the callback appends to the inbox in place (it copied the whole inbox
+/ per message); what it holds is unchanged - every message, in arrival order.
+.qt.qpipe.job.kafka_feed.test_the_inbox_holds_every_message_in_order:{[t]
+    `.qpipe.job.kafka_feed.inbox set ();
+    .qpipe.job.kafka_feed.on_message each .qt.qpipe.job.kafka_feed.msg each 1 2 3j;
+    .qunit.assertEquals[(.qpipe.job.kafka_feed.inbox)[;`offset];1 2 3j;"three messages, in order"];
+    `.qpipe.job.kafka_feed.inbox set ()};

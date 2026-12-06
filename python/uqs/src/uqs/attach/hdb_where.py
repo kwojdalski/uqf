@@ -40,7 +40,6 @@ not are reported.
 
 from __future__ import annotations
 
-import posixpath
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -56,7 +55,7 @@ from uqs.attach.config import Attachment, AttachmentError
 from uqs.attach.facts import Host
 from uqs.attach.findings import Finding
 from uqs.attach.remote import Endpoint, Ipc, IpcError
-from uqs.attach.topology import Observation, observe
+from uqs.attach.topology import Observation, observe, probe_dir
 from uqs.paths import UqsError
 from uqs.stack.hdb_alter import reader_row
 
@@ -87,11 +86,8 @@ class AttachedHdb:
 
 
 def _dir(probe: dict[str, Any]) -> str:
-    """A wdb's `.wdb.hdbdir` as a path on its host: hsym's colon dropped, a
-    relative one joined to the process's working directory."""
-    hdb = str(probe.get("hdbdir", "")).lstrip(":").rstrip("/")
-    cwd = str(probe.get("cwd", ""))
-    return posixpath.normpath(posixpath.join(cwd, hdb)) if hdb and cwd else hdb
+    """A wdb's `.wdb.hdbdir` as a path on its host (topology.probe_dir)."""
+    return probe_dir(probe, "hdbdir")
 
 
 def _same(a: str, b: str, ssh: str | None) -> bool:
@@ -207,11 +203,13 @@ def refuse_running_writers(
             "its end of day cannot be checked, so nothing is written",
             command,
         )
-    for proc in where.observation.consumers:
+    obs = where.observation
+    for proc in [*obs.consumers, *obs.unmanaged_down]:
         if proc.proctype == "wdb" and not proc.up:
             # The attachment's own wdb writes this HDB; down, it cannot say it is
             # not about to (a restart replays and writes down), and "down" is not
-            # "idle" (AD2-5, #3177).
+            # "idle" (AD2-5, #3177). A down wdb it does not manage may write it
+            # too, and cannot say where it writes (ATTACH2-1).
             raise policy.HdbWriteRefused(
                 policy.WRITER_UNREACHABLE,
                 f"{proc.procname} does not answer ({proc.error or 'down'}): whether it is "
@@ -267,7 +265,8 @@ def reload_readers(where: AttachedHdb, ipc: Ipc) -> list[dict[str, Any]]:
         return [reader_row("?", "failed", "the stack does not answer")]
     out = []
     hdb = canonical(where.hdb) if where.ssh is None else Path(where.hdb)
-    for r in readers_of(where.att, where.observation, hdb, ipc, lenient=True):
+    remote = where.ssh is not None
+    for r in readers_of(where.att, where.observation, hdb, ipc, lenient=True, remote=remote):
         if r.unanswered:
             out.append(reader_row(r.procname, "failed", r.detail))
             continue
