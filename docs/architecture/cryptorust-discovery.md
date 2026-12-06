@@ -51,15 +51,14 @@ This is not a workaround. A client belongs in the client table; a service
 belongs in the server table. Discovery answers "what can I connect to", and
 nothing should ever connect to cryptorust.
 
-## What is missing, and what closes it
+## Where it is shown
 
-Nothing in this tree reads `.clients.clients`. The frontend's `/ops/connections`
-uses `.gw.clients` --- the **gateway's** clients --- and cryptorust connects to
-stp1, not the gateway. So it is tracked and invisible.
-
-Closing it is a per-process client view: fan `.clients.clients` out across the
-fleet the way `/ops/usage` already fans out `.usage.usage`, and cryptorust
-appears under `stp1` with its real connection state.
+The frontend's `/ops/connections` uses `.gw.clients` --- the **gateway's**
+clients --- and cryptorust connects to stp1, not the gateway, so it is not
+there. `/ops/clients` is the per-process client view: it fans `.clients.clients`
+out across the fleet the way `/ops/usage` fans out `.usage.usage`, and the
+Connections view shows it under "Clients of every process", where cryptorust
+appears as a client of `stp1` with its real connection state.
 
 Two things make that better than the discovery route rather than merely
 different:

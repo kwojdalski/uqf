@@ -1,0 +1,15 @@
+stage	kind	endpoint	code	bootstrap	reason
+advertised	connect	broker-unresolvable.invalid:43687	-193	127.0.0.1:44881	broker-unresolvable.invalid:43687/1: Failed to resolve 'broker-unresolvable.invalid:43687': Name or service not known (after 1ms in state CONNECT)
+bootstrap	connect	127.0.0.1:9	-195		127.0.0.1:9/bootstrap: Connect to ipv4#127.0.0.1:9 failed: Connection refused
+bootstrap	all_down		-187		1/1 brokers are down
+group	group_auth		30		FindCoordinator response error: Group authorization failed.
+consume	topic_auth		29		Subscribed topic not available: example.crypto.trades: Broker: Topic authorization failed
+group	group_auth				FindCoordinator response error: Group authorization failed.
+consume	topic_auth		TOPIC_AUTHORIZATION_FAILED		x
+unclassified	other				something new
+advertised	connect			kafka-1:9093	GroupCoordinator: Connection refused
+unclassified	other	kafka-1:9093		kafka-1:9093	kafka-1:9093/1: Transport failure
+advertised	connect	kafka-1:9093		kafka-1:9093	kafka-1:9093/1: Broker transport failure
+advertised	connect			kafka-1:9093	GroupCoordinator: kafka-1:9093/1: Connect to ipv4#10.0.0.1:9093 failed
+bootstrap	connect	kafka-1:9093		kafka-1:9093	kafka-1:9093/bootstrap: Connect to ipv4#10.0.0.1:9093 failed: Connection refused
+advertised	connect	kafka-2:9093		kafka-1:9093	kafka-2:9093/2: Connection setup timed out in state CONNECT (after 30000ms in state CONNECT)

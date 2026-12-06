@@ -114,8 +114,8 @@ def _writes(name: str, qualified: str | None = None) -> dict[str, re.Pattern[str
         ref = rf"(?<![\w])(?:\.[\w.]+\.)?{re.escape(name)}"
         sym = rf"`(?:\.[\w.]+\.)?{re.escape(name)}"
     return {
-        # name[k]:v
-        "indexed": re.compile(rf"{ref}\s*{_KEY}\s*:(?!:)\s*(?P<rhs>.*)"),
+        # name[k]:v, and name[k]::v - the same amend of the global from inside a function
+        "indexed": re.compile(rf"{ref}\s*{_KEY}\s*::?(?!:)\s*(?P<rhs>.*)"),
         # @[`.ns.name;k;:;v]
         "amended": re.compile(rf"@\[\s*{sym}\s*;[^;]*;\s*:\s*;\s*(?P<rhs>.*)"),
         # .[`.ns.name;enlist k;:;v] - a one-key path (a `;` in it reaches inside an entry)

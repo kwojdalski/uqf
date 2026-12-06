@@ -309,3 +309,19 @@
     .qunit.assertThrows[.qetl.mapped.require_probed_reference[`src];spec `qt_twin_offset;"src: the HDB twin reads the latest top of book at each instant it probes, so it cannot price reference qt_twin_offset - its offset of *";"an offset reads a book from before the instant"];
     .qunit.assertThrows[.qetl.mapped.require_probed_reference[`src];spec `qt_twin_match;"src: the HDB twin reads the latest top of book at each instant it probes, so it cannot price reference qt_twin_match - its match on two_sided may take an older book than the latest";"a match may pass over the latest book"];
     .qetl.reference.variants:`qt_twin_offset`qt_twin_match`qt_twin_venues _ .qetl.reference.variants};
+
+/ #3262: any error reading a partition was reported as a missing column, with the wrong fix.
+.qt.qetl.mapped.test_only_a_missing_column_is_reported_as_one:{[t]
+    md:.qt.qetl.mapped.market[50;8];
+    p:([] sym:enlist `EURUSD; time:enlist 2026.09.16D12:00:00);
+    / trapped inside: with_market passes no error text on
+    q:{[p] @[.qetl.mapped.tob_at;`order`probes`read_from`skew`venues!(`sym`source`source_time;p;2026.09.14D00:00:00;1;`all);{[e] e}]};
+    / a partition read that fails as an old partition does (the column's name), then as anything else does
+    keep:.qetl.query.local;
+    `.qetl.query.local set {[ch;f;x] '"bid"};
+    gone:.qt.qetl.mapped.with_market[md;q;enlist p];
+    `.qetl.query.local set {[ch;f;x] '"length"};
+    other:.qt.qetl.mapped.with_market[md;q;enlist p];
+    `.qetl.query.local set keep;
+    .qunit.assertTrue[gone like "mapped: the partition of 2026.09.1? lacks the column bid, which the search reads*";"a missing column names the fix"];
+    .qunit.assertTrue[other like "mapped: reading the partition of 2026.09.1? failed: length";"any other error is itself"]};

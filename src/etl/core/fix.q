@@ -44,13 +44,21 @@
 / @eg .qetl.fix.refusal[`bad_checksum;"10=001 but the bytes sum to 045"]  ->  "fix: bad_checksum: 10=001 but the bytes sum to 045"
 .qetl.fix.refusal:{[name;detail] "fix: ",string[name],": ",detail}
 
+/ The names a refusal can have: this file's, and fix_dialect.q's.
+.qetl.fix.refusals:`not_text`empty_message`malformed_field`duplicate_tag`missing_tag`bad_body_length`bad_checksum`not_execution_report`missing_required`bad_value
+
 / The refusal's name in an error text, or `other for an error that is not a refusal.
+/ .
+/ Only a listed refusal's name counts (#3262): an error that merely starts with
+/ "fix: " - a dialect mapping no tag for a column, say - is a programming error,
+/ not a refusal named by its first sentence.
 / @param err an error text
 / @return a symbol
-/ @eg .qetl.fix.refusal_name "fix: bad_checksum: 10=001"  ->  `bad_checksum
+/ @eg .qetl.fix.refusal_name each ("fix: bad_checksum: 10=001";"fix: dialect fix maps no tag for column(s) x")  ->  `bad_checksum`other
 .qetl.fix.refusal_name:{[err]
     if[not (10h=type err) and "fix: "~5#err; :`other];
-    `$first ":" vs 5_err}
+    n:`$first ":" vs 5_err;
+    $[n in .qetl.fix.refusals; n; `other]}
 
 / The separator a message uses: SOH when it holds one, else a pipe.
 / @param msg the message

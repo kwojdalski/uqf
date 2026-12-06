@@ -13,6 +13,8 @@ text of the code on the markout's path:
   built from the date, is read into the heap (a multi-date select allocated 16.8 MB where
   `date=` allocated 2.6 KB). `date within` is for listing the partitions that exist
   (`select date from market_data where date within ...`) and nothing else.
+* a select of `market_data` with no `where` at all: every partition is read. Only a
+  select that lists the dates (`select date from market_data`) may leave it out.
 * a depth column. A markout prices from the flat top of book (`bid`, `ask`); a ladder
   (`bid_prices`, `ask_prices`, `bid_sizes`, `ask_sizes`) is a nested column the select would
   copy, and `.qf.mkt.top_sides` is what read it. The depth reader (`depth_at`, in
@@ -94,17 +96,19 @@ FORBIDDEN = ("bid_prices", "ask_prices", "bid_sizes", "ask_sizes", "top_sides", 
 _TOKEN = re.compile(r"\b(" + "|".join(FORBIDDEN) + r")\b")
 #: `from market_data` / ``from `market_data`` / `from `.x.market_data`.
 _FROM = re.compile(r"\bfrom\s+`?(?:\.?\w+\.)*market_data\b(?![\w.])")
-#: A functional select: ``?[`market_data;...``.
-_FUNCTIONAL = re.compile(r"[?!]\[\s*`market_data\b")
-#: A constraint that keeps the select mapped: the date equal to one value, and nothing joined to it.
-_DATE_ONLY = re.compile(r"^`?date\s*=\s*[^&|]+$")
+#: A functional select: ``?[`market_data;...`` - or ``?[market_data;...``, the table by
+#: value, which copies no less.
+_FUNCTIONAL = re.compile(r"[?!]\[\s*`?(?:\.?\w+\.)*market_data\b(?![\w.])")
+#: A constraint that keeps the select mapped: the date equal to one value, and nothing joined
+#: to it - by `&`/`|` or by their names, `and`/`or`.
+_DATE_ONLY = re.compile(r"^`?date\s*=\s*(?![^\"]*?(?:[&|]|\band\b|\bor\b))\S.*$")
 #: ``date within`` / ``date in``: allowed only to list the dates a table holds.
 _DATE_RANGE = re.compile(r"^`?date\s+(?:within|in)\b")
 #: The select list of a statement that only reads the partition dates.
 _LISTS_DATES = re.compile(r"select\s+(?:distinct\s+)?date\s+from\b")
 #: market_data held in a variable (the select through it names no table the gate can see), and the
 #: copying row indexer.
-_HELD = re.compile(r"\w+\s*:\s*`market_data\b\s*(?:[;}\n]|$)")
+_HELD = re.compile(r"\w+\s*:\s*`?(?:\.?\w+\.)*market_data\b(?![\w.])\s*(?:[;}\n)]|$)")
 _IND = re.compile(r"\.Q\.ind\s*\[\s*`?(?:\.?\w+\.)*market_data\b")
 _CLOSERS = {"(": ")", "[": "]", "{": "}"}
 
@@ -115,9 +119,26 @@ def code(text: str) -> list[tuple[int, str]]:
     return list(enumerate(q_source.code_lines(text), 1))
 
 
+def _own_statement(rest: str) -> str:
+    """`rest` cut at the end of its own statement: the first `;` at its own depth, or the
+    closer of the bracket it sits in. So a `where` of the NEXT statement is not borrowed."""
+    depth = 0
+    for i, ch in enumerate(rest):
+        if ch in _CLOSERS:
+            depth += 1
+        elif ch in _CLOSERS.values():
+            if depth == 0:
+                return rest[:i]
+            depth -= 1
+        elif ch == ";" and depth == 0:
+            return rest[:i]
+    return rest
+
+
 def _where_items(rest: str) -> list[str] | None:
-    """The comma-separated constraints of the `where` clause that starts `rest`, up to the
-    end of the statement; None when `rest` holds no `where`."""
+    """The comma-separated constraints of the `where` clause of the statement that starts
+    `rest`; None when that statement holds no `where`."""
+    rest = _own_statement(rest)
     m = re.search(r"\bwhere\b", rest)
     if m is None:
         return None
@@ -156,7 +177,7 @@ def _lone_date_constraint(call: str) -> bool:
     """Is the where argument of the functional select that starts `call` exactly
     ``enlist (=;`date;<value>)``? The second argument is cut at its top-level `;`, so a
     list of constraints, an `in` or a `within` is not it."""
-    m = re.match(r"[?!]\[\s*`market_data\s*;", call)
+    m = re.match(r"[?!]\[\s*`?(?:\.?\w+\.)*market_data\s*;", call)
     if m is None:
         return False
     depth, arg = 0, []
@@ -196,7 +217,11 @@ def problems(root: Path, path: tuple[str, ...] = PATH) -> list[str]:
         if not f.is_file():
             found.append(f"{rel}: listed in PATH but not there - remove it or restore it")
             continue
-        lines = code(f.read_text(encoding="utf-8", errors="replace"))
+        text = f.read_text(encoding="utf-8", errors="replace")
+        lines = code(text)
+        #: the same lines with every string's inside blanked: a `from market_data` in prose
+        #: (a note, a message) is no select, so its missing `where` is no finding
+        bare = q_source.code_lines(text, blank_strings=True)
         for n, line in lines:
             for token in _TOKEN.findall(line):
                 found.append(
@@ -206,9 +231,16 @@ def problems(root: Path, path: tuple[str, ...] = PATH) -> list[str]:
         for i, (n, line) in enumerate(lines):
             for m in _FROM.finditer(line):
                 items = _where_items(_statement(lines, i, m.end()))
-                if items is None:
-                    continue
                 lists_dates = bool(_LISTS_DATES.search(line[: m.end()]))
+                if items is None:
+                    in_string = bare[i][m.start() : m.end()] != line[m.start() : m.end()]
+                    if not lists_dates and not in_string:
+                        found.append(
+                            f"{rel}:{n}: market_data selected with no `where` - every partition "
+                            "and every column it names is read into the heap: select one date, "
+                            "`where date=d`"
+                        )
+                    continue
                 for item in items:
                     if lists_dates and _DATE_RANGE.match(item):
                         continue

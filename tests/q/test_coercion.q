@@ -271,3 +271,15 @@
         "numbers, an hour of 25, a minute of 60 and a bare fraction point are not spans"];
     .qunit.assertEquals[.qetl.coerce.to_timespan each ("0D12:00:00";"1D";"0D12";"12:30";"12:00:00.5";" 1D06:30 ");
         0D12:00 1D00:00 0D12:00 0D12:30 0D12:00:00.5 1D06:30;"days, a clock, both, and a fraction of a second"]};
+
+/ #3262: PeachQ's "P"$ and "D"$ read an abbreviated form as null where KDB-X read it, and KDB-X read
+/ a fraction of an hour as a fraction of a second; the text is written out in full before it is read.
+.qt.qetl.coerce.test_an_abbreviated_timestamp_reads_the_same_on_every_interpreter:{[t]
+    f:.qetl.coerce.to_timestamp;
+    .qunit.assertEquals[f each ("2026-09-15T09:30";"2026-09-15 09:30";"2026-09-15T09";"2026-09-15T0930";"2026-9-5T09:30:00";"2026.09.15D09:30");
+        2026.09.15D09:30 2026.09.15D09:30 2026.09.15D09:00 2026.09.15D09:30 2026.09.05D09:30 2026.09.15D09:30;"the fields left out are zeros"];
+    .qunit.assertEquals[f "2026-09-15T09:30+02:00";2026.09.15D07:30;"with a zone too"];
+    .qunit.assertEquals[f "2026-09-15T09:30:00.123456789123";2026.09.15D09:30:00.123456789;"a fraction past nanoseconds is cut"];
+    .qunit.assertTrue[all null f each ("2026-09-15T1";"2026-09-15T09.5";"2026-09-15T0930.5";"2026-09-15T09::00";"2026-09-15T09:30:00:00";"2026-09-15T09:30:00.");
+        "a one-digit hour, a fraction of an hour or minute, an empty or fourth field, a bare point: not a clock"];
+    .qunit.assertEquals[.qetl.coerce.to_date_as_midnight each ("2026-9-5";"2026.9.15");2026.09.05D00:00 2026.09.15D00:00;"a one-digit month or day"]};

@@ -10,9 +10,10 @@
 / WHAT THIS RELIES ON (checked against the issue's run on KDB-X, not against
 / q.k, which is not shipped here): hopen on a `:http://host[:port]` or
 / `:https://host` address gives a handle on which a request string returns the
-/ whole raw response, status line and headers included; .Q.hap splits a URL
-/ into (scheme; user:password; host[:port]; path). The status parsing below
-/ is pure and tested without a network.
+/ whole raw response, status line and headers included. The URL is split here
+/ (.qetl.webhook.split_url) into (scheme://; user:password; host[:port]; path),
+/ the shape KDB-X's .Q.hap gives, because PeachQ has no .Q.hap (#3262). The
+/ status parsing below is pure and tested without a network.
 / .
 / Retry and dead-letter policy stays with the caller (alert_sink): this is
 / the transport only, and a second sink reuses it rather than copying it.
@@ -43,10 +44,30 @@
     i:raw ss "\r\n\r\n";
     $[count i; 4_(first i)_raw; ""]}
 
-/ The handle address for a split URL. .Q.hap's first element already carries
+/ A URL split as KDB-X's .Q.hap splits it: (scheme://; user:password; host[:port]; path).
+/ .
+/ PeachQ has no .Q.hap, so every webhook and alert delivery failed there (#3262).
+/ The credentials are what precedes the first `@` of the authority (the part
+/ before the first `/` after the scheme), "" without one; the path keeps its
+/ query and fragment, and is "/" when the URL has none.
+/ @param url the URL, a string
+/ @return the four strings
+/ @throws error when the URL has no scheme (KDB-X's .Q.hap signals 'domain)
+/ @eg .qetl.webhook.split_url "http://u:p@hook.invalid:8080/a/b"  ->  ("http://";"u:p";"hook.invalid:8080";"/a/b")
+.qetl.webhook.split_url:{[url]
+    i:first url ss "://";
+    if[null i; '"webhook: ",url," has no scheme - write http:// or https://"];
+    rest:(i+3)_url;
+    auth:(rest?"/")#rest;
+    path:(count auth)_rest;
+    if[0=count path; path:enlist "/"];
+    k:auth?"@";
+    $[k=count auth; ((i+3)#url;"";auth;path); ((i+3)#url;k#auth;(k+1)_auth;path)]}
+
+/ The handle address for a split URL. split_url's first element already carries
 / the separator ("http://"), and hopen on it names host[:port] only: no
 / credentials, no path (#1269).
-/ @param u the .Q.hap result: (scheme://; user:password; host[:port]; path)
+/ @param u the split_url result: (scheme://; user:password; host[:port]; path)
 / @return a `:http://host[:port] symbol
 / @eg .qetl.webhook.address ("http://";"";"hook.invalid:8080";"/t")
 .qetl.webhook.address:{[u] `$":",u[0],u 2}
@@ -71,10 +92,10 @@
     string[count body],"\r\nConnection: close\r\n\r\n",body}
 
 / The request path and the credentials of a split URL, as they go on the wire.
-/ .Q.hap leaves both as written: the user:password percent-encoded, as a URL
+/ split_url leaves both as written: the user:password percent-encoded, as a URL
 / must carry `@` or `:` in a password - sent so, Basic auth answered 401 - and
 / the path with any #fragment, which is the client's and never sent (#3259).
-/ @param u the .Q.hap result: (scheme://; user:password; host[:port]; path)
+/ @param u the split_url result: (scheme://; user:password; host[:port]; path)
 / @return (path, from the slash; user:password decoded)
 / @eg .qetl.webhook.wire_parts ("http://";"bot:p%40ss";"hook.invalid";"/t?x=1#frag")  ->  ("/t?x=1";"bot:p@ss")
 .qetl.webhook.wire_parts:{[u]
@@ -92,7 +113,7 @@
 / @eg .qetl.webhook.exchange["http://localhost:9/hook";"{}"]
 .qetl.webhook.exchange:{[target;body]
     url:$[-11h=type target; 1_string target; target];
-    u:.Q.hap url;
+    u:.qetl.webhook.split_url url;
     w:.qetl.webhook.wire_parts u;
     h:hopen .qetl.webhook.address u;
     res:.[{[h;req] (1b;h req)}; (h;.qetl.webhook.request[u 2;w 0;w 1;body]); {[e] (0b;e)}];
