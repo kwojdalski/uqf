@@ -52,7 +52,9 @@ _STRING = re.compile(r'"(?:[^"\\]|\\.)*"?')
 #: server a global, a table among them, so routed it would replace or amend
 #: live data on every server reached (#3176). Searched for at the start of each
 #: statement only: `select vwap:...` names a column, `{r:x}` sets a local.
-_ASSIGNS = re.compile(r"\s*\.?[A-Za-z][\w.]*\s*[-+*%&|^,#_!<>=~$?@.:]?:")
+_ASSIGN_NAME = re.compile(r"\s*\.?[A-Za-z][\w.]*\s*")
+#: What makes the name an assignment target: an optional operator, then `:`.
+_ASSIGN_OP = re.compile(r"\s*[-+*%&|^,#_!<>=~$?@.:]?:")
 #: `name::` sets a global wherever it is, inside a lambda too.
 _GLOBAL_SET = re.compile(r"(?<![\w.])\.?[A-Za-z][\w.]*\s*::")
 
@@ -68,12 +70,35 @@ def _statements(expr: str) -> list[str]:
     return [*parts, expr[start:]]
 
 
+def _assigns(statement: str) -> bool:
+    """Whether `statement` starts by assigning to a name, indexed or not.
+
+    An indexed amend - `trade[0;`price]:99f`, `t[i]+:1` - changes the global
+    in place as surely as `trade:...` does (STACKA-8), so a bracketed index,
+    nested brackets and all, may sit between the name and its `:`.
+    """
+    name = _ASSIGN_NAME.match(statement)
+    if name is None:
+        return False
+    at = name.end()
+    if statement.startswith("[", at):
+        depth = 0
+        for i in range(at, len(statement)):
+            depth += (statement[i] in "([{") - (statement[i] in ")]}")
+            if depth == 0:
+                at = i + 1
+                break
+        else:
+            return False
+    return _ASSIGN_OP.match(statement, at) is not None
+
+
 def _in_place(expr: str) -> bool:
     """Whether `expr`, its strings blanked, changes a table or global in place."""
     bare = _STRING.sub('""', expr)
     if _IN_PLACE.search(bare) or _GLOBAL_SET.search(bare):
         return True
-    return any(_ASSIGNS.match(part) for part in _statements(bare))
+    return any(_assigns(part) for part in _statements(bare))
 
 
 def expression(

@@ -944,3 +944,18 @@ def test_a_durable_attach_over_a_table_someone_else_registered(world, tmp_path, 
         assert data["verify"]["ok"] and data["verify"]["warnings"] == [said]
     att = config.load("pb-uat", world.state_dir)
     assert live.needed(att, m, facts.Host(lambda h, p: False, ("localhost",))) is not stack_defines
+
+
+def test_an_unlistable_attachments_folder_is_refused_not_listed_as_an_attachment(
+    tmp_path, monkeypatch
+):
+    """STACKA-2: the folder's own "cannot be listed" line was re-parsed as an attachment's,
+    and listed a phantom attachment named after the folder's parent."""
+    from uqs.paths import UqsError
+
+    base = tmp_path / "home" / "attachments"
+    base.mkdir(parents=True)
+    line = f"{base} cannot be listed ([Errno 13] Permission denied)"
+    monkeypatch.setattr(attach_inventory, "scan", lambda root: ([], [line]))
+    with pytest.raises(UqsError, match=r"^no attachment can be listed: .* cannot be listed"):
+        attach_inventory.inventory(base, tmp_path)
