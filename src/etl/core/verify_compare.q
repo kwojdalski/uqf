@@ -49,6 +49,20 @@
         rows:rows asc last each value g];
     ![rows;();ks!ks;(enlist `n)!enlist (til;(count;`i))]}  / not a query: numbers rows in memory
 
+/ Private: the rows of a that have a match in b on the columns ks, each joined to b's other columns (an inner join, a's order).
+/ .
+/ By find rather than ij: PeachQ's ij on a guid key misaligns the rows unless a
+/ probes the keys in b's order (#3262), and the pairing is the whole comparison.
+/ @param a an unkeyed table holding ks
+/ @param b an unkeyed table holding ks, at most one row per key
+/ @param ks the columns to pair on
+/ @return a's matched rows with b's columns other than ks appended
+/ @private
+.qetl.verify.inner:{[a;b;ks]
+    i:(ks#b)?ks#a;
+    m:i<count b;
+    (a where m),'(ks _ b) i where m}
+
 / The differences between two producers' rows, paired by key.
 / @param a the reference producer's rows
 / @param b the other producer's rows
@@ -74,7 +88,7 @@
     cb:?[b;();ks!ks;(enlist `c)!enlist (count;`i)];  / not a query: counts rows in memory
     if[basis<>`final_state;
         cb2:(ks,`cb_c)#![0!cb;();0b;(enlist `cb_c)!enlist `c];  / not a query: renames a column in memory
-        dup:0!select from (ca ij ks xkey cb2) where c<>cb_c;
+        dup:select from .qetl.verify.inner[0!ca;cb2;ks] where c<>cb_c;
         out,:([] rowkey:.qetl.verify.key_text[ks] each dup; kind:(count dup)#`duplicated;
             detail:{"first producer ",string[x`c]," time(s), second ",string x`cb_c} each dup)];
     / paired rows: the same key at the same position within it
@@ -82,7 +96,7 @@
     if[0=count rest; :out];
     bn:`$"b_",/:string rest;
     bt:flip ((ks,`n)!pb ks,`n),bn!pb rest;
-    j:pa ij (ks,`n) xkey bt;
+    j:.qetl.verify.inner[pa;bt;ks,`n];
     if[0=count j; :out];
     neq:{[j;c] not .qetl.verify.cells_equal[j c;j `$"b_",string c]}[j] each rest;
     bad:where any neq;
@@ -130,8 +144,11 @@
     if[0=count where filled; :.qetl.verify.unverified "empty sample - no producer returned a row in the window"];
     base:rows first where filled;
     rows:{[b;r] $[98h=type r; r; 0#b]}[base] each rows;
+    / a producer that declares no key does not disagree with one that does (#3262): the
+    / declared keys must agree, and every producer must return them (checked below)
     kc:{[x] asc (),x} each p`key_cols;
-    if[0=count raze kc; :.qetl.verify.unverified "no row key declared by any producer or its source - rows cannot be paired"];
+    kc:kc where 0<count each kc;
+    if[0=count kc; :.qetl.verify.unverified "no row key declared by any producer or its source - rows cannot be paired"];
     if[1<count distinct kc; :.qetl.verify.unverified "producers declare different row keys - see the schema check"];
     ks:first kc;
     d:.qetl.verify.destination dataset;
