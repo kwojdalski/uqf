@@ -77,8 +77,14 @@ export const KIND_LEVEL: Record<BrowserKind, ActivityLevel> = {
   debug: "debug",
 };
 
-/** Events sent per request; the server's ActivityBatchRequest allows 100. */
-const BATCH = 100;
+/** Events sent per request; the server's ActivityBatchRequest allows 100.
+ *  This and the other copies of a server bound below are held to
+ *  models/activity.py by ActivityLimits.test.ts (WEB-17). */
+export const BATCH = 100;
+/** The largest count one drop record may carry (BrowserDropIn.count's `le`):
+ *  a larger one has the whole batch refused, so a count past it is sent in
+ *  parts, one report each (WEB-1). */
+export const DROP_COUNT_MAX = 1_000_000;
 /** Events held while the API is unreachable; the oldest go first, counted. */
 const MAX_QUEUE = 1000;
 /** debug's rate limit: a burst of this many, refilled at DEBUG_PER_SECOND. */
@@ -93,8 +99,8 @@ export type Transport = (
 
 /** The longest `subject`, and the most `items`, the server's BrowserEventIn
  *  takes: a longer one would have the whole batch refused (422). */
-const SUBJECT_MAX = 200;
-const ITEMS_MAX = 256;
+export const SUBJECT_MAX = 200;
+export const ITEMS_MAX = 256;
 
 /** A subject cut to what the server takes, counted in code points as
  *  Python's len() counts them. */
@@ -302,20 +308,35 @@ export function pendingDrops(): BrowserDrop[] {
 }
 
 /** The drop report the next send carries: the one not yet acknowledged, as
- *  it was, or a new one of what has been counted since - or none. */
+ *  it was, or a new one of what has been counted since - or none. A count
+ *  past what the server takes in one record goes in part, the rest left for
+ *  the next report, so it never costs the batch it rides with (WEB-1). */
 function nextReport(): { id: string; drops: BrowserDrop[] } | null {
   if (unacknowledged) return unacknowledged;
   if (!drops.size) return null;
-  const counted = [...drops.entries()].map(([key, count]) => {
+  const counted: BrowserDrop[] = [];
+  const rest = new Map<string, number>();
+  for (const [key, total] of drops) {
     const [level, reason] = key.split(":");
-    return {
+    const count = Math.min(total, DROP_COUNT_MAX);
+    counted.push({
       level: level as ActivityLevel,
       reason: reason as BrowserDropReason,
       count,
-    };
-  });
-  drops = new Map();
+    });
+    if (total > count) rest.set(key, total - count);
+  }
+  drops = rest;
   return { id: newId(), drops: counted };
+}
+
+/** Put events back at the head of the queue, counting what no longer fits
+ *  as record() counts it (#2408). */
+function requeue(events: BrowserEvent[]) {
+  const merged = [...events, ...queue];
+  for (const lost of merged.slice(0, Math.max(0, merged.length - MAX_QUEUE)))
+    countDrop(KIND_LEVEL[lost.kind], "queue_overflow");
+  queue = merged.slice(-MAX_QUEUE);
 }
 
 /** debug's token bucket: whether one more event may go now. */
@@ -400,33 +421,37 @@ export function record(
  *  both for the next one - the server ignores an event id it already has,
  *  and a drop report's batch id (#2480), so a retry is harmless. */
 export async function flushActivity(): Promise<void> {
+  // Set after a refused batch that carried both events and a drop report:
+  // the report goes next on its own, so whichever part the server refused
+  // is the only part lost (WEB-1).
+  let reportAlone = false;
   while (queue.length || drops.size || unacknowledged) {
-    const batch = queue.slice(0, BATCH);
+    const batch = reportAlone ? [] : queue.slice(0, BATCH);
     const report = nextReport();
     unacknowledged = report;
     queue = queue.slice(batch.length);
     try {
       await transport(batch, report?.drops ?? [], report?.id ?? null);
       unacknowledged = null;
+      reportAlone = false;
     } catch (error) {
       if (error instanceof BatchRefused) {
-        // Nothing of it was stored. Its events are counted, never sent
-        // again; its drop report, which this code builds and the server
-        // takes, goes again with the next batch - unless it was alone, when
-        // it is the refused part and is let go rather than sent for ever.
+        // Nothing of it was stored. Which part was refused is not said, so
+        // a batch of both is split: its events go back and its report is
+        // sent alone. A report refused alone is let go rather than sent for
+        // ever; events refused alone are counted, never sent again.
+        if (batch.length && report) {
+          requeue(batch);
+          reportAlone = true;
+          continue;
+        }
+        reportAlone = false;
         for (const lost of batch) countDrop(KIND_LEVEL[lost.kind], "refused");
-        if (!batch.length) unacknowledged = null;
+        unacknowledged = null;
         continue;
       }
-      // record() may have refilled the queue while the send was in flight:
-      // what no longer fits is counted, as record() counts it (#2408).
-      const merged = [...batch, ...queue];
-      for (const lost of merged.slice(
-        0,
-        Math.max(0, merged.length - MAX_QUEUE),
-      ))
-        countDrop(KIND_LEVEL[lost.kind], "queue_overflow");
-      queue = merged.slice(-MAX_QUEUE);
+      // record() may have refilled the queue while the send was in flight.
+      requeue(batch);
       return;
     }
   }
@@ -464,17 +489,55 @@ function controlOf(element: Element): string {
   return element.getAttribute("role") ?? tag;
 }
 
-/** A request's path as a route to record: its first two segments, each kept
- *  only when it is a plain lower-case word - so a name in the path, which
- *  might have been typed, is never recorded - and the query string never. */
+/** The routes whose path names something (openapi.json's `{param}` routes,
+ *  held equal to them by ActivityLimits.test.ts): a request on one is
+ *  recorded by its template, each `{param}` segment as `*` - a target or a
+ *  process name may have been typed, and lower case is no proof it was not.
+ *  A param listed in ROUTE_WORDS keeps its segment when it is one of the
+ *  route's own closed vocabulary. */
+export const ROUTE_TEMPLATES: readonly string[] = [
+  "/charts/{name}",
+  "/control/lifecycle/{action}",
+  "/control/processes/{process}/config",
+  "/services/{target}/config/pushes",
+  "/services/{target}/config/pushes/{push_id}",
+  "/services/{target}/config/pushes/{push_id}/close",
+  "/services/{target}/config/pushes/{push_id}/diff",
+  "/services/{target}/config/pushes/{push_id}/restore",
+  "/services/{target}/files",
+  "/services/{target}/tunnel",
+  "/services/{target}/tunnel/check",
+];
+/** The values a `{param}` takes that are the route's words, not a name: the
+ *  lifecycle verbs (models.LifecycleAction). */
+const ROUTE_WORDS: Record<string, readonly string[]> = {
+  action: ["start", "stop", "restart"],
+};
+
+/** A request's path as a route to record, the query string never: a route
+ *  with a `{param}` by its template (ROUTE_TEMPLATES), with every name in it
+ *  masked; any other path segment by segment, each kept only when it is a
+ *  plain lower-case word - a fixed route's own words. */
 export function routeOf(path: string): string {
   const bare = path.split(/[?#]/)[0];
-  const parts = bare
-    .split("/")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => (/^[a-z_]+$/.test(part) ? part : "*"));
-  return `/${parts.join("/")}`;
+  const parts = bare.split("/").filter(Boolean);
+  for (const template of ROUTE_TEMPLATES) {
+    const shape = template.split("/").filter(Boolean);
+    if (shape.length !== parts.length) continue;
+    const fits = shape.every(
+      (segment, i) => segment.startsWith("{") || segment === parts[i],
+    );
+    if (!fits) continue;
+    const masked = shape.map((segment, i) => {
+      if (!segment.startsWith("{")) return segment;
+      const words = ROUTE_WORDS[segment.slice(1, -1)] ?? [];
+      return words.includes(parts[i]) ? parts[i] : "*";
+    });
+    return `/${masked.join("/")}`;
+  }
+  // A route that names nothing: every path the browser requests is one the
+  // API serves (test_browser_paths.py), so this is a fixed route's words.
+  return `/${parts.map((part) => (/^[a-z_]+$/.test(part) ? part : "*")).join("/")}`;
 }
 
 /** A request the app made, at the debug level. */

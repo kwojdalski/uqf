@@ -12,6 +12,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import App from "./App";
 import type { BrowserDrop, BrowserEvent, SessionLevel } from "./api/activity";
 import {
+  BatchRefused,
   configureActivity,
   effectiveLevel,
   flushActivity,
@@ -228,9 +229,12 @@ it("records a file input by how many files, never their names", async () => {
 
 it("records a request's route, never its query string or a name in it", () => {
   expect(routeOf("/coverage?dataset=SECRET&range_from=x")).toBe("/coverage");
-  expect(routeOf("/services/prod-a/files?path=SECRET")).toBe("/services/*");
+  expect(routeOf("/services/prod-a/files?path=SECRET")).toBe(
+    "/services/*/files",
+  );
+  expect(routeOf("/services/prod/files")).toBe("/services/*/files");
   expect(routeOf("/ops/processes")).toBe("/ops/processes");
-  expect(routeOf("/control/lifecycle/stop")).toBe("/control/lifecycle");
+  expect(routeOf("/control/lifecycle/stop")).toBe("/control/lifecycle/stop");
 });
 
 it("follows the server's default from /health until the tab picks its own", async () => {
@@ -429,4 +433,93 @@ it("lets go of a drop report the server refuses on its own, rather than sending 
   // the batch, then the report of its refusal - and then nothing more
   expect(fetcher).toHaveBeenCalledTimes(2);
   expect(pendingDrops()).toEqual([]);
+});
+
+it("sends a drop count past what the server takes in parts, and loses no batch to it (WEB-1)", async () => {
+  // models.BrowserDropIn: count le=1_000_000 - a larger one is a 422 for
+  // the whole batch, events and all.
+  let down = true;
+  const stored: BrowserEvent[] = [];
+  const counts: number[] = [];
+  configureActivity({
+    level: "actions",
+    transport: async (events, dropped) => {
+      if (down) throw new Error("down");
+      if (dropped.some((d) => d.count > 1_000_000))
+        throw new BatchRefused("422");
+      stored.push(...events);
+      counts.push(...dropped.map((d) => d.count));
+    },
+  });
+  for (let i = 0; i < 1_002_000; i++)
+    record("navigate", "view.open", { subject: "Desk" });
+  await flushActivity();
+  down = false;
+  await flushActivity();
+  expect(stored).toHaveLength(1000);
+  expect(counts).toEqual([1_000_000, 1000]);
+  expect(pendingDrops()).toEqual([]);
+});
+
+it("splits a refused batch, so a bad drop report does not take its events with it (WEB-1)", async () => {
+  // A report the server will never take, frozen as unacknowledged by a
+  // failed send: its events must still be stored.
+  let down = true;
+  const stored: BrowserEvent[] = [];
+  const sends: { events: number; drops: number }[] = [];
+  configureActivity({
+    level: "debug",
+    transport: async (events, dropped) => {
+      sends.push({ events: events.length, drops: dropped.length });
+      if (down) throw new Error("down");
+      if (dropped.length) throw new BatchRefused("422");
+      stored.push(...events);
+    },
+  });
+  for (let i = 0; i < 40; i++) noteResource("poll", "/ops/queue");
+  await flushActivity();
+  down = false;
+  record("navigate", "view.open", { subject: "Desk" });
+  await flushActivity();
+  // the 30 debug events of the failed send, and the navigation
+  expect(stored).toHaveLength(31);
+  expect(pendingDrops()).toEqual([]);
+  expect(queuedActivity()).toEqual([]);
+});
+
+it("records the dataset and worker a form names, never the version or window typed with them (WEB-7)", async () => {
+  collect("actions");
+  mockWholeApi("actions");
+  render(<App />);
+  await settle();
+  const typed = {
+    "Source version": "VERSION-SHOULD-NOT-APPEAR",
+    "From (inclusive, timezone required)": "2026-09-11T00:00:00Z",
+    "To (exclusive, timezone required)": "2026-09-12T00:00:00Z",
+  };
+  fireEvent.change(await screen.findByLabelText("Dataset"), {
+    target: { value: "trades" },
+  });
+  for (const [label, value] of Object.entries(typed))
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.click(screen.getByRole("button", { name: "Check coverage" }));
+  fireEvent.click(screen.getByRole("button", { name: /Control/ }));
+  fireEvent.change(await screen.findByLabelText("Worker"), {
+    target: { value: "demo_worker" },
+  });
+  for (const [label, value] of Object.entries(typed))
+    fireEvent.change(screen.getAllByLabelText(label).at(-1)!, {
+      target: { value },
+    });
+  fireEvent.click(screen.getByRole("button", { name: "Start backfill" }));
+  await settle();
+  const events = await recorded();
+  const coverage = events.find((e) => e.action === "coverage.check")!;
+  const backfill = events.find(
+    (e) => e.action === "backfill.start" && e.kind === "submit",
+  )!;
+  expect(coverage.detail).toEqual({ dataset: "trades" });
+  expect(backfill.detail).toEqual({ worker: "demo_worker" });
+  const text = JSON.stringify(events);
+  for (const value of Object.values(typed)) expect(text).not.toContain(value);
 });

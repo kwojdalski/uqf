@@ -50,7 +50,7 @@ function mockApi(
         ? ok({
             writes_enabled: true,
             lifecycle_actions: ["start", "stop", "restart"],
-            settable_fields: ["extras", "port"],
+            settable_fields: ["port", "startwithall"],
             processes: PROCESSES,
             poll_seconds: 5,
           })
@@ -192,7 +192,7 @@ it("never records a typed value or the write token", async () => {
     target: { value: "rdb1" },
   });
   fireEvent.change(screen.getByLabelText("Field"), {
-    target: { value: "extras" },
+    target: { value: "port" },
   });
   fireEvent.change(screen.getAllByLabelText("Value")[0], {
     target: { value: "VALUE-SHOULD-NOT-APPEAR" },
@@ -206,7 +206,7 @@ it("never records a typed value or the write token", async () => {
   expect(text).not.toContain("VALUE-SHOULD-NOT-APPEAR");
   expect(events.find((e) => e.kind === "submit")?.detail).toEqual({
     process: "rdb1",
-    field: "extras",
+    field: "port",
   });
 });
 
@@ -316,4 +316,73 @@ it("says when the history shown is cut at the limit (#2220)", async () => {
   expect(
     await screen.findByText(/more events match these filters/),
   ).toBeInTheDocument();
+});
+
+it("refuses a history window whose end is not after its start (WEB-2)", async () => {
+  const fetcher = mockApi();
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: /Activity/ }));
+  await screen.findByText("process.stop");
+  fireEvent.change(screen.getByLabelText(/^From/), {
+    target: { value: "2026-11-04T00:00:00Z" },
+  });
+  fireEvent.change(screen.getByLabelText(/^To/), {
+    target: { value: "2026-11-03T00:00:00Z" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+  expect(
+    screen.getByText(/Range end must be after range start/),
+  ).toHaveAttribute("role", "alert");
+  expect(
+    fetcher.mock.calls.some(([path]) => String(path).includes("since=")),
+  ).toBe(false);
+});
+
+it("says when an exported file was cut at the server's limit (WEB-11)", async () => {
+  const clicked: string[] = [];
+  const click = vi
+    .spyOn(HTMLAnchorElement.prototype, "click")
+    .mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this.download);
+    });
+  // jsdom hands no fetched file over; a browser does
+  Object.assign(URL, {
+    createObjectURL: () => "blob:export",
+    revokeObjectURL: () => {},
+  });
+  const fetcher = mockApi();
+  const history = fetcher.getMockImplementation()!;
+  fetcher.mockImplementation(async (path: string, options: RequestInit) =>
+    path.startsWith("/activity/export")
+      ? new Response("time,action\n", {
+          headers: {
+            "X-UQF-Truncated": "true",
+            "Content-Disposition":
+              'attachment; filename="uqf-activity-20261104T000000Z.csv"',
+          },
+        })
+      : history(path, options),
+  );
+  try {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Activity/ }));
+    await screen.findByText("process.stop");
+    fireEvent.change(screen.getByLabelText("Export format"), {
+      target: { value: "csv" },
+    });
+    fireEvent.click(screen.getByRole("link", { name: "Export" }));
+    expect(
+      await screen.findByText(/The export was cut at the server's limit/),
+    ).toBeInTheDocument();
+    expect(clicked).toEqual(["uqf-activity-20261104T000000Z.csv"]);
+    expect(
+      fetcher.mock.calls.some(
+        ([path]) => path === "/activity/export?format=csv",
+      ),
+    ).toBe(true);
+  } finally {
+    click.mockRestore();
+    delete (URL as { createObjectURL?: unknown }).createObjectURL;
+    delete (URL as { revokeObjectURL?: unknown }).revokeObjectURL;
+  }
 });

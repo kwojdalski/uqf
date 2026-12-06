@@ -56,17 +56,10 @@ function result(tables: CompareTable[]): CompareResult {
   };
 }
 
-/** /catalog answers the operators the filter rows offer; every other path
- *  answers `answer`. */
+/** Every path answers `answer`: the filter rows' operators are fixed, not
+ *  read from /catalog (WEB-16). */
 function serve(answer: unknown) {
-  const fetcher = vi.fn(async (path: string) =>
-    path === "/catalog"
-      ? ok({
-          tables: [],
-          operators: ["eq", "ne", "lt", "le", "gt", "ge", "in"],
-        })
-      : answer,
-  );
+  const fetcher = vi.fn(async (_path: string) => answer);
   vi.stubGlobal("fetch", fetcher);
   return fetcher;
 }
@@ -318,4 +311,52 @@ it("refuses a filter row it cannot send, before anything is sent", () => {
     op: "ge",
     value: "1.5",
   });
+});
+
+it("refuses a window whose end is not after its start (WEB-2)", () => {
+  const base = {
+    left: "local",
+    right: "prod",
+    tables: "t",
+    from: "2026-09-12T00:00:00Z",
+    to: "2026-09-11T00:00:00Z",
+    filters: [],
+    limit: "10",
+    sourceVersion: "",
+    slice: "",
+  };
+  expect(() => compareBody(base)).toThrow(
+    "Range end must be after range start",
+  );
+  expect(() => compareBody({ ...base, to: base.from })).toThrow(
+    "Range end must be after range start",
+  );
+});
+
+it("reads the row limit as decimal digits only, never 0x1F as 31 (FRONT3-7)", () => {
+  const base = {
+    left: "local",
+    right: "prod",
+    tables: "t",
+    from: "2026-09-11T00:00:00Z",
+    to: "2026-09-12T00:00:00Z",
+    filters: [],
+    limit: "10",
+    sourceVersion: "",
+    slice: "",
+  };
+  for (const limit of ["0x1F", "1e3", "0b101", "0o17", "1.0", "-5", ""])
+    expect(() => compareBody({ ...base, limit }), limit).toThrow("row limit");
+  expect(compareBody({ ...base, limit: " 12 " }).limit).toBe(12);
+});
+
+it("offers every filter operator without asking the workspace's /catalog (WEB-16)", async () => {
+  const fetcher = serve(ok({}));
+  render(<CompareView />);
+  fireEvent.click(screen.getByRole("button", { name: "Add filter" }));
+  const options = Array.from(
+    screen.getByLabelText(/Operator/).querySelectorAll("option"),
+  ).map((o) => o.value);
+  expect(options).toEqual(["eq", "ne", "lt", "le", "gt", "ge", "in"]);
+  expect(fetcher.mock.calls.map(([path]) => path)).not.toContain("/catalog");
 });
