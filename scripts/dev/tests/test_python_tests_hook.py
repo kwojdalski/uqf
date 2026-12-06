@@ -411,6 +411,35 @@ def test_the_record_is_read_from_testmons_own_table(tmp_path):
     assert hook.testmon_files(tmp_path / "absent") is None
 
 
+def test_a_wal_record_at_rest_is_still_read(tmp_path):
+    """testmon writes WAL; with its -shm gone a read-only open cannot start,
+    and that must not read as "no record", which selects no tests (#3268)."""
+    data = tmp_path / ".testmondata"
+    db = sqlite3.connect(data)
+    db.execute("PRAGMA journal_mode=WAL")
+    db.execute("CREATE TABLE file_fp (id INTEGER PRIMARY KEY, filename TEXT)")
+    db.executemany("INSERT INTO file_fp (filename) VALUES (?)", [(f,) for f in KNOWN])
+    db.commit()
+    db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    db.close()
+    for side in ("-wal", "-shm"):
+        data.with_name(data.name + side).unlink(missing_ok=True)
+    # Some SQLite builds refuse a read-only open with no -shm outright; every
+    # build does when it cannot create one, which a read-only directory forces.
+    tmp_path.chmod(0o555)
+    try:
+        assert hook.testmon_files(data) == KNOWN
+    finally:
+        tmp_path.chmod(0o755)
+
+
+def test_an_unreadable_record_says_so(tmp_path, capsys):
+    data = tmp_path / ".testmondata"
+    data.write_text("not a database")
+    assert hook.testmon_files(data) is None
+    assert "cannot read" in capsys.readouterr().err
+
+
 # ------------------------------------------- a light push: by name only (#3018)
 
 

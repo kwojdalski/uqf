@@ -146,10 +146,36 @@ def testmon_files(data: Path = TESTMON_DATA) -> set[str] | None:
     if not data.is_file():
         return None
     try:
-        with sqlite3.connect(f"file:{data}?mode=ro", uri=True) as db:
-            rows = db.execute("SELECT DISTINCT filename FROM file_fp").fetchall()
+        return _read_file_fp(data)
     except sqlite3.Error:
-        return None
+        pass
+    # testmon keeps its record in WAL mode, and a read-only open of a WAL
+    # database whose -shm file is gone (the state at rest) cannot start: SQLite
+    # needs to create it. Read a private copy - the database and any -wal
+    # beside it - instead, so a readable record is never taken for none (#3268).
+    with tempfile.TemporaryDirectory(prefix="testmon-") as tmp:
+        copy = Path(tmp) / data.name
+        try:
+            shutil.copyfile(data, copy)
+            wal = data.with_name(f"{data.name}-wal")
+            if wal.is_file():
+                shutil.copyfile(wal, copy.with_name(f"{copy.name}-wal"))
+            return _read_file_fp(copy, read_only=False)
+        except (OSError, sqlite3.Error) as err:
+            print(
+                f"python-tests: cannot read {data} ({err}); treated as no record", file=sys.stderr
+            )
+            return None
+
+
+def _read_file_fp(data: Path, *, read_only: bool = True) -> set[str]:
+    """The distinct filenames in testmon's `file_fp` table at `data`."""
+    uri = f"file:{data}?mode=ro" if read_only else f"file:{data}"
+    db = sqlite3.connect(uri, uri=True)
+    try:
+        rows = db.execute("SELECT DISTINCT filename FROM file_fp").fetchall()
+    finally:
+        db.close()
     return {row[0] for row in rows}
 
 
