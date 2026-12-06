@@ -104,15 +104,20 @@ def _elapsed(etime: str) -> int:
 def _command_lines(timeout: float | None) -> list[tuple[int, str]]:
     """(pid, full command line) for every process on the machine, oldest
     first - by start time, not pid: after the pid counter wraps, a newer
-    process can have the lower pid."""
+    process can have the lower pid. A `ps` that hangs past `timeout` is a
+    UqsError here, for every caller (STACKB-18): one that treats the check as
+    advisory catches that, never a TimeoutExpired traceback."""
     # -ww: no truncation, or a long start line loses its -procname.
-    result = subprocess.run(
-        ["ps", "-eww", "-o", "pid=,etime=,args="],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=timeout,
-    )
+    try:
+        result = subprocess.run(
+            ["ps", "-eww", "-o", "pid=,etime=,args="],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise UqsError(f"listing processes did not finish within {timeout:g}s") from exc
     if result.returncode != 0:
         raise UqsError(f"ps failed ({result.returncode}): {result.stderr.strip()[:200]}")
     found = []
@@ -183,10 +188,7 @@ def _matches(
 ) -> tuple[int, dict[str, list[tuple[int, str]]]]:
     """The resolved base port, and every local process this stack declares with
     the (pid, command line) of each process that matches it, oldest first."""
-    try:
-        commands = _command_lines(timeout)
-    except subprocess.TimeoutExpired as exc:
-        raise UqsError(f"listing processes did not finish within {timeout:g}s") from exc
+    commands = _command_lines(timeout)
     local = _local_hosts()
     base_port = paths.runtime_declaration.resolve_base_port(base_port)  # torq.sh's -stackid
     found: dict[str, list[tuple[int, str]]] = {}
@@ -264,10 +266,7 @@ def from_process_file(paths: UqsPaths, timeout: float | None = None) -> dict[str
     what a command that touches the tree's own data directory asks instead,
     because the data directory is the tree's whatever base port its stack
     runs under (#3172). A start line with no `-procname` is keyed by pid."""
-    try:
-        commands = _command_lines(timeout)
-    except subprocess.TimeoutExpired as exc:
-        raise UqsError(f"listing processes did not finish within {timeout:g}s") from exc
+    commands = _command_lines(timeout)
     mine = paths.generated_procs.resolve()
     found: dict[str, list[int]] = defaultdict(list)
     for pid, args in commands:

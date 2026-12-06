@@ -139,16 +139,23 @@ def _query(
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "runs.q"
         path.write_text(script)
-        result = subprocess.run(
-            [str(q), str(path), "-q"],
-            cwd=paths.repo_root,
-            env={**env, "UQF_STATUS_DIR": str(where)},
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=False,
-        )
+        try:
+            result = subprocess.run(
+                [str(q), str(path), "-q"],
+                cwd=paths.repo_root,
+                env={**env, "UQF_STATUS_DIR": str(where)},
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            # a slow q is a refusal by name, not a traceback (STACKB-19)
+            raise UqsError(
+                f"reading the run ledger in {where} did not finish within 60s - "
+                "run it again once the machine is less busy"
+            ) from None
     lines = [line for line in result.stdout.splitlines() if line.startswith("[")]
     if result.returncode != 0 or not lines:
         # The first line is q's own message (a refusal's reason, #1782) and

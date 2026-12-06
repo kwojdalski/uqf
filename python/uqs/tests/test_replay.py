@@ -23,6 +23,7 @@ from uqs.cli.data import replay as cli_replay
 from uqs.paths import UqsError
 from uqs.runtimes import RUNTIMES
 from uqs.stack import replay, runtime
+from uqs.stack.replay_flags import replay_flags
 
 runner = PlainRunner()
 
@@ -230,7 +231,7 @@ def test_a_range_that_is_not_one_whole_day_is_refused(monkeypatch, given):
 def test_the_flags_are_the_switches_tickerlogreplay_reads():
     """Plain paths, no leading colon: the script hsyms hdbdir and tplogdir
     itself, and loads schemafile with `system "l ",string ...`."""
-    assert replay.replay_flags(Path(TPLOGS), Path(HDB), Path(SCHEMA)) == [
+    assert replay_flags(Path(TPLOGS), Path(HDB), Path(SCHEMA)) == [
         "-.replay.tplogdir",
         TPLOGS,
         "-.replay.hdbdir",
@@ -243,11 +244,11 @@ def test_the_flags_are_the_switches_tickerlogreplay_reads():
 def test_a_whole_log_replay_passes_no_tablelist_at_all():
     """TorQ's default IS `all`, and a switch that restates a default is one
     more thing that can disagree with it."""
-    assert "-.replay.tablelist" not in replay.replay_flags(Path(TPLOGS), Path(HDB), Path(SCHEMA))
+    assert "-.replay.tablelist" not in replay_flags(Path(TPLOGS), Path(HDB), Path(SCHEMA))
 
 
 def test_named_tables_are_each_their_own_word():
-    flags = replay.replay_flags(Path(TPLOGS), Path(HDB), Path(SCHEMA), ["quote", "trade"])
+    flags = replay_flags(Path(TPLOGS), Path(HDB), Path(SCHEMA), ["quote", "trade"])
     assert flags[-3:] == ["-.replay.tablelist", "quote", "trade"]
 
 
@@ -255,14 +256,14 @@ def test_named_tables_are_each_their_own_word():
 def test_a_path_a_shell_would_interpret_is_refused(bad):
     """torq.sh builds the start line into a string and `eval`s it."""
     with pytest.raises(UqsError, match="may contain only "):
-        replay.replay_flags(Path(bad), Path(HDB), Path(SCHEMA))
+        replay_flags(Path(bad), Path(HDB), Path(SCHEMA))
 
 
 def test_a_path_torq_sh_would_read_as_its_own_flag_is_refused():
     """torq.sh greps every argument for `csv` and `extras`, and a path is
     quite capable of holding either."""
     with pytest.raises(UqsError, match="'csv' or 'extras'"):
-        replay.replay_flags(Path("/data/csvlogs"), Path(HDB), Path(SCHEMA))
+        replay_flags(Path("/data/csvlogs"), Path(HDB), Path(SCHEMA))
 
 
 def test_the_plan_comes_off_the_running_processes(fleet, logs, monkeypatch):
@@ -331,6 +332,32 @@ def test_supplying_everything_consults_no_process_at_all(monkeypatch):
     assert plan.rows()[0] == ("log", TPLOGS, "--tplogdir")
 
 
+def test_each_part_of_the_plan_is_credited_to_where_it_came_from(fleet, tmp_path):
+    """STACKB-7: a log directory and an HDB the operator typed were credited to
+    the plant consulted for the schema."""
+    fleet(STP1, HDB1)
+    own = tmp_path / "mylogs"
+    plan = replay.plan(log_dir=own, hdb_dir=tmp_path / "hdb", base_port=6050, base_port_given=False)
+    assert [(what, source) for what, _value, source in plan.rows()] == [
+        ("log", "--tplogdir"),
+        ("hdb", "--hdb"),
+        ("schema", "stp1 (pid 100)"),
+        ("base port", "-stackid"),
+        ("tables", "--table"),
+    ]
+
+
+def test_with_no_plant_up_the_refusal_names_only_the_flags_still_missing(fleet):
+    """ERRMSG-5: --tplogdir given, and the refusal told the operator to pass
+    --tplogdir while never naming the --schema-file it lacked."""
+    fleet(HDB1)
+    with pytest.raises(UqsError) as caught:
+        replay.plan(log_dir=Path(TPLOGS), hdb_dir=Path(HDB), base_port=6050)
+    said = str(caught.value)
+    assert "give --schema-file yourself" in said
+    assert "--tplogdir" not in said
+
+
 def test_a_day_cannot_be_picked_out_of_a_directory_that_was_named_outright():
     with pytest.raises(UqsError, match="cannot be used with --tplogdir"):
         replay.plan(
@@ -362,6 +389,7 @@ def test_start_passes_the_flags_through_torq_sh_extras(monkeypatch):
 
     monkeypatch.setattr(runtime, "run_torq_sh", started)
     monkeypatch.setattr(replay.replay_hold, "held", lambda paths, hdb: contextlib.nullcontext())
+    monkeypatch.setattr(replay.replay_hold.alive, "running", lambda paths, base_port=None: set())
     plan = replay.ReplayPlan(
         log_dir=Path(TPLOGS),
         hdb_dir=Path(HDB),
