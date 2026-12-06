@@ -1,4 +1,7 @@
-"""Tests for the q-module-size rule, `scripts/gates/policy/q_module_size.py` (#970)."""
+"""Tests for the q-module-size rule, `scripts/gates/policy/q_module_size.py` (#970, #3307).
+
+The rule itself - what a recorded exemption allows - is tested in
+test_line_budget.py; these hold the q gate's scope to it."""
 
 from __future__ import annotations
 
@@ -30,33 +33,43 @@ def test_the_real_tree_is_clean():
 
 
 def test_a_file_over_the_limit_is_named(tmp_path, monkeypatch):
-    monkeypatch.setattr(gate, "ALLOWED", {})
+    monkeypatch.setattr(gate, "EXEMPT", {})
     root = _tree(tmp_path, {"src/a/big.q": gate.LIMIT + 1, "src/a/ok.q": gate.LIMIT})
     found = gate.problems(root)
     assert len(found) == 1 and found[0].startswith("src/a/big.q: 801 lines")
 
 
 def test_an_allowlisted_file_may_not_grow(tmp_path, monkeypatch):
-    monkeypatch.setattr(gate, "ALLOWED", {"src/a/big.q": (900, "why")})
+    monkeypatch.setattr(gate, "EXEMPT", {"src/a/big.q": gate.Exemption(900, "why", "#1")})
     found = gate.problems(_tree(tmp_path, {"src/a/big.q": 901}))
-    assert len(found) == 1 and "over its cap of 900" in found[0]
+    assert len(found) == 1 and "over its recorded cap of 900" in found[0]
 
 
 def test_an_allowlisted_file_that_shrank_must_lower_its_cap(tmp_path, monkeypatch):
-    monkeypatch.setattr(gate, "ALLOWED", {"src/a/big.q": (900, "why")})
+    monkeypatch.setattr(gate, "EXEMPT", {"src/a/big.q": gate.Exemption(900, "why", "#1")})
     found = gate.problems(_tree(tmp_path, {"src/a/big.q": 850}))
     assert len(found) == 1 and "lower the cap to 850" in found[0]
 
 
+def test_an_allowlisted_file_within_the_slack_of_its_cap_passes(tmp_path, monkeypatch):
+    monkeypatch.setattr(gate, "EXEMPT", {"src/a/big.q": gate.Exemption(900, "why", "#1")})
+    assert gate.problems(_tree(tmp_path, {"src/a/big.q": 900 - gate.line_budget.SLACK})) == []
+
+
 def test_a_split_file_must_leave_the_allowlist(tmp_path, monkeypatch):
     monkeypatch.setattr(
-        gate, "ALLOWED", {"src/a/big.q": (900, "why"), "src/a/gone.q": (900, "why")}
+        gate,
+        "EXEMPT",
+        {
+            "src/a/big.q": gate.Exemption(900, "why", "#1"),
+            "src/a/gone.q": gate.Exemption(900, "why", "#1"),
+        },
     )
     found = gate.problems(_tree(tmp_path, {"src/a/big.q": 100}))
-    assert any("remove it from ALLOWED" in f for f in found)
+    assert any("remove its EXEMPT" in f for f in found)
     assert any("src/a/gone.q, which does not exist" in f for f in found)
 
 
 def test_generated_files_are_not_counted(tmp_path, monkeypatch):
-    monkeypatch.setattr(gate, "ALLOWED", {})
+    monkeypatch.setattr(gate, "EXEMPT", {})
     assert gate.problems(_tree(tmp_path, {"src/etl/generated/p.q": gate.LIMIT * 2})) == []

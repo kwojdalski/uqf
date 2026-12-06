@@ -43,7 +43,7 @@ scaffold all_fills:
   note: describe all_fills: replace its two SCAFFOLDED lines in scripts/processes/uqs_catalog.q - the description, and the .qcat.unbounded reason (or swap that for a querypolicy.csv row) - or, if the desk should not see it, delete both and add the table to .qcat.hidden with the reason
   note: describe all_fills1: replace its SCAFFOLDED card in docs/services/README.md and its SCAFFOLDED comment in docs/architecture/stack.md
   note: add all_fills1 to a profile: name it in a profile's tuple in python/uqs/src/uqs/model/profiles.py, or exempt it in python/uqs/src/uqs/model/unprofiled.py with the reason (before it is written, --profile NAME or --unprofiled REASON does either) - `uqs profile list` shows the sets and their connection budget
-  note: start it with its producers: crypto_trades trades
+  note: start it with its producers: cryptomock1 fxtradesfeed1; fed from outside the stack: crypto_trades (from cryptorust's kdb recorder, which cryptomock1 stands in for)
 ```
 
 **One note per source.** That is the shape of the work: a normalizer is not one

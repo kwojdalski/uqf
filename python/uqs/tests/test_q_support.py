@@ -139,9 +139,7 @@ def test_a_start_on_a_q_the_job_does_not_name_is_refused(declared) -> None:
     paths = _paths()
     with pytest.raises(UqsError) as err:
         start_policy.refuse_unsupported(paths, "rdb1 zz_job1", {})
-    assert 'KDB-X 4.1, which the job declares no support for: zz_job (q "kdbx>=5")' in str(
-        err.value
-    )
+    assert 'kdb+ 4.1, which the job declares no support for: zz_job (q "kdbx>=5")' in str(err.value)
     assert "--skip-q-version-check" in str(err.value)
 
 
@@ -178,7 +176,7 @@ def test_the_selection_keeps_each_chosen_jobs_q() -> None:
 def test_a_push_onto_a_q_a_job_does_not_name_is_refused() -> None:
     cfg = _cfg(None)
     sel = select_jobs(MANIFEST, ["zz_job"])
-    with pytest.raises(DeployError, match=r"KDB-X 4\.1, which the job declares no support"):
+    with pytest.raises(DeployError, match=r"kdb\+ 4\.1, which the job declares no support"):
         overrides.for_job_q(cfg, sel, {"qversion": "4.1"})
 
 
@@ -197,10 +195,26 @@ def test_accept_job_q_deploys_and_records_what_it_waived() -> None:
         "override": "accept-job-q",
         "reason": "this site's 4.1 has what it needs",
         "requirement": 'zz_job: q "kdbx>=5"',
-        "observed": "KDB-X 4.1",
+        "observed": "kdb+ 4.1",
         "applied": True,
     }
 
 
 def test_no_declared_q_is_no_check() -> None:
     assert overrides.for_job_q(_cfg(None), Selection(), {}) == []
+
+
+@pytest.mark.parametrize(
+    ("version", "named"),
+    [
+        ("4.1", "kdb+ 4.1"),
+        ("3.6", "kdb+ 3.6"),
+        ("5.0", "KDB-X 5.0"),
+        ("", "KDB-X of an unknown version"),
+    ],
+)
+def test_a_kdb_below_5_is_named_kdb_plus_not_kdbx(version, named) -> None:
+    """MODSCAF-17: a refusal on kdb+ 4.1 called it "KDB-X 4.1"."""
+    from uqs.model.q_support import described
+
+    assert described(KDBX, version) == named

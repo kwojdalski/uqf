@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from uqs.logger import get_logger
-from uqs.paths import repo_root
+from uqs.paths import UqsError, repo_root
 from uqs.stack.attach_state import CONFIG_FILE, PUBLISHER_HOST, UNREADABLE, scan, state_root
 
 log = get_logger()
@@ -82,6 +82,10 @@ def inventory(root: Path | None = None, repo: Path | None = None) -> list[dict[s
                 "detail": pub.problem or detail,
             }
         )
+    if broken and broken[0].startswith(f"{base} cannot be listed"):
+        # the folder itself, not an attachment: re-parsed as one, its line named a phantom
+        # attachment after the folder's parent (STACKA-2)
+        raise UqsError(f"no attachment can be listed: {broken[0]} - make it readable to this user")
     for line in broken:
         blank = {**dict.fromkeys(("job", "publisher", "host", "persist"), ""), "stack": None}
         name = Path(line.split(" cannot be read")[0]).parent.name

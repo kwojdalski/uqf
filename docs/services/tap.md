@@ -20,9 +20,9 @@ uqs logs -f tap1
 Restrict it to specific tables through `extras`:
 
 ```
-uqs config set -- tap1 extras "-tables quote wide_orderbook"
+uqs config set tap1 "extras=-tables quote wide_orderbook"
 uqs restart tap1
 ```
 
-(the leading `--` is needed so the CLI doesn't try to parse `-tables` as one of
-its own options). Set `extras` back to `""` to return to "every table".
+(quote the whole `FIELD=VALUE` word: the value holds spaces). Set it back with
+`uqs config set tap1 extras=` to return to "every table".

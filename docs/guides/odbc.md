@@ -140,7 +140,10 @@ uqs setup odbc rollback --odbc-home /srv/uqf/odbc
 
 An upgrade installs the new version beside the old and moves `current`. The old
 one becomes `previous`, and `rollback` swaps the two back. Nothing is deleted.
-Processes load the setup when they start, so restart them after either.
+Both links follow one record, `.links.json` in the home, written before either
+moves. An install or rollback cut short between the two is finished by the next
+`status`, `install` or `rollback`. Processes load the setup when they start, so
+restart them after either.
 
 ## A live test run
 

@@ -180,6 +180,16 @@ def render(rows: list[dict[str, str]], chosen: list[str], port: int | None) -> T
     return table
 
 
+def exported(row: dict[str, str]) -> dict:
+    """One row as `status --export` writes it: the columns the table shows, as text -
+    no markup, a pre-wrapped graph cell on one line, no internal PortSource."""
+    return {
+        key: " ".join(Text.from_markup(value).plain.split()) if isinstance(value, str) else value
+        for key, value in row.items()
+        if key != "PortSource"
+    }
+
+
 def record(row: dict[str, str]) -> dict:
     """One row as `status --json` prints it: no markup, the graph columns as
     lists, PID and Port as ints, the time ISO-8601 with its offset, and a blank

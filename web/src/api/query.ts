@@ -1,6 +1,6 @@
 // /query, /coverage and /catalog, and the filter values the Desk sends.
 
-import type { Pollable, Row } from "./client";
+import { parseJson, type Pollable, type Row } from "./client";
 
 /** The column types the server reports: catalog.QType, held to this list by
  *  test_api_types.py. A new type needs a branch in filterValue. */
@@ -61,6 +61,18 @@ export interface Coverage extends Pollable {
 export type Tier = "rdb" | "hdb" | "both";
 /** A filter operator - models.Filter.op, held to it by test_api_types.py. */
 export type FilterOp = "eq" | "ne" | "lt" | "le" | "gt" | "ge" | "in";
+/** Every FilterOp, in the order a picker offers them. A Record, so the type
+ *  checker refuses a FilterOp missing here. */
+const FILTER_OP_SET: Record<FilterOp, true> = {
+  eq: true,
+  ne: true,
+  lt: true,
+  le: true,
+  gt: true,
+  ge: true,
+  in: true,
+};
+export const FILTER_OPS = Object.keys(FILTER_OP_SET) as readonly FilterOp[];
 /** One predicate of a query - models.Filter. The request bodies below are
  * held to their models field for field by test_api_types.py, and the server
  * refuses a key it does not know (#1361): a renamed field is a failing test
@@ -104,6 +116,12 @@ export function filterValue(
       const span =
         column.type === "timespan" ? qTimespan(String(value)) : undefined;
       const number = span ?? decimal(value as number | string);
+      // A long past 2^53 is sent as the digits typed, which no JavaScript
+      // number holds (WEB-4); the server holds it to a long's range.
+      if (column.type === "long" && span === undefined) {
+        const exact = exactLong(value);
+        if (exact !== undefined) return exact;
+      }
       // A timespan is a whole number of nanoseconds (#1329): a fraction has
       // nowhere to go, and past 2^53 a JavaScript number is not the one typed.
       if (
@@ -137,10 +155,33 @@ export function filterValue(
     return value;
   };
   if (operator !== "in") return scalar(raw);
-  const values: unknown = JSON.parse(raw);
+  return jsonList(raw).map(scalar);
+}
+/** An `in` filter's values: a non-empty JSON list, or a readable refusal -
+ *  never JSON.parse's own SyntaxError (WEB-5). The Desk and Compare share it. */
+export function jsonList(raw: string): unknown[] {
+  let values: unknown;
+  try {
+    values = parseJson(raw);
+  } catch {
+    values = null;
+  }
   if (!Array.isArray(values) || values.length === 0)
     throw new Error('Use a non-empty JSON list, e.g. ["EURUSD", "GBPUSD"].');
-  return values.map(scalar);
+  return values;
+}
+/** JSON.rawJSON where the browser has it: a value JSON.stringify writes as
+ *  the text given. */
+const rawJSON = (JSON as unknown as { rawJSON?: (text: string) => unknown })
+  .rawJSON;
+/** A whole number past 2^53, as JSON that writes its own digits - or
+ *  undefined when `value` is not one, or the browser cannot send it so. */
+function exactLong(value: unknown): unknown {
+  if (typeof value !== "string" || !rawJSON) return undefined;
+  const digits = value.trim();
+  if (!/^-?\d+$/.test(digits) || Number.isSafeInteger(Number(digits)))
+    return undefined;
+  return rawJSON(BigInt(digits).toString());
 }
 /** A decimal number as typed, or NaN. Not Number(): it reads `0x1F`,
  *  `0b101` and `0o17` as 31, 5 and 15, which q and the server would refuse
@@ -216,11 +257,17 @@ export function validateTime(value: string) {
       "Use an ISO timestamp with a timezone, e.g. 2026-09-16T00:00:00Z.",
     );
 }
+/** A half-open window [from, to): two aware instants, the end after the
+ *  start - the one check the Coverage, Desk, Compare and Activity forms
+ *  share, so none sends a window the server would refuse (WEB-2). */
+export function validateWindow(from: string, to: string) {
+  validateTime(from);
+  validateTime(to);
+  if (instant(from)! >= instant(to)!)
+    throw new Error("Range end must be after range start.");
+}
 export function validateRange(value: CoverageRequest) {
   if (!value.dataset.trim() || !value.source_version.trim())
     throw new Error("Dataset and source version are required.");
-  validateTime(value.range_from);
-  validateTime(value.range_to);
-  if (instant(value.range_from)! >= instant(value.range_to)!)
-    throw new Error("Range end must be after range start.");
+  validateWindow(value.range_from, value.range_to);
 }

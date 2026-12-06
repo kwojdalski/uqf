@@ -165,9 +165,30 @@ def test_a_mapping_is_verified_only_by_a_recent_check_of_the_same_ports():
 # ------------------------------------------------------------- the check
 
 
+#: Listeners handed out as the check's free local ports, by port, until the
+#: stand-in ssh takes them over.
+HELD: dict[int, socket.socket] = {}
+
+
+def _held_ports(n: int) -> list[int]:
+    """tunnel.free_ports for the check: each port is already a listener the OS
+    chose, so nothing else can take it before the stand-in ssh "binds" it
+    (#3304: a port free when asked was taken by the time the fake bound it)."""
+    ports = []
+    for _ in range(n):
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        s.listen(8)
+        port = int(s.getsockname()[1])
+        HELD[port] = s
+        ports.append(port)
+    return ports
+
+
 class FakeTunnel:
-    """subprocess.Popen for the check's ssh: listens on each -L local port and
-    remembers which remote port it stands for."""
+    """subprocess.Popen for the check's ssh: listens on each -L local port -
+    the listener `_held_ports` opened for it - and remembers which remote port
+    it stands for."""
 
     last: FakeTunnel
 
@@ -179,10 +200,7 @@ class FakeTunnel:
         for i, word in enumerate(argv):
             if word == "-L":
                 _h, local, _rh, remote = argv[i + 1].split(":")
-                s = socket.socket()
-                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-                s.bind(("127.0.0.1", int(local)))
-                s.listen(8)
+                s = HELD.pop(int(local))
                 threading.Thread(target=self._accept, args=(s,), daemon=True).start()
                 self.socks.append(s)
                 self.remote_of[int(local)] = int(remote)
@@ -257,8 +275,12 @@ def root(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def server():
-    return Server()
+def server(monkeypatch):
+    """The target, and the check's local ports handed out as held listeners."""
+    monkeypatch.setattr(tunnel, "free_ports", _held_ports)
+    yield Server()
+    while HELD:
+        HELD.popitem()[1].close()
 
 
 def _check(root, server, *, listening=lambda _p: False, **kw):
@@ -270,6 +292,13 @@ def _check(root, server, *, listening=lambda _p: False, **kw):
 
 def _by_process(report):
     return {e["process"]: e for e in report["endpoints"]}
+
+
+def test_the_check_s_local_ports_are_distinct():
+    """Asked one at a time the OS may return a port twice, and ssh cannot bind
+    a second -L on it (#3304): free_ports holds each until all are chosen."""
+    ports = tunnel.free_ports(64)
+    assert len(set(ports)) == 64 and all(p > 0 for p in ports)
 
 
 def test_every_endpoint_passing_is_recorded_with_its_identity(root, server):

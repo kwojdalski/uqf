@@ -137,3 +137,28 @@ it("sends a number field as a number, and shows the server's refusal", async () 
   expect(JSON.parse(options.body as string)).toEqual({ limit: 2500 });
   await waitFor(() => expect(screen.queryByTestId("figure")).toBeNull());
 });
+
+it("labels a figure with the workspace it was read from (WEB-15)", async () => {
+  const { resetWorkspace, selectWorkspace } = await import("./workspace");
+  selectWorkspace("prod-a");
+  try {
+    serve(() =>
+      ok({
+        name: "markout_curve",
+        figure: FIGURE,
+        point_limit: 600,
+        points: 2,
+        downsampled: false,
+        truncated: false,
+        notes: [],
+      }),
+    );
+    render(<ChartsView />);
+    await screen.findByLabelText("Dataset");
+    fireEvent.click(screen.getByRole("button", { name: "Draw" }));
+    expect(await screen.findByTestId("figure")).toBeInTheDocument();
+    expect(screen.getByText("Target prod-a")).toBeInTheDocument();
+  } finally {
+    resetWorkspace();
+  }
+});

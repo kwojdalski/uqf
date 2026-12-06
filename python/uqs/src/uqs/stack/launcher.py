@@ -18,6 +18,13 @@ from uqs.paths import UqsError, UqsPaths
 #: `$TORQHOME/torq.sh`. Unset or empty: `$TORQHOME/torq.sh`.
 LAUNCHER_ENV = "UQS_TORQ_LAUNCHER"
 
+#: torq.sh finds its own `-csv` and `-extras` flags by grepping every argument
+#: for those words, so an argument containing either - a flag value, a path, a
+#: process name - is mistaken for the flag and the command line is misparsed,
+#: while torq.sh exits 0. The one list: the backfill start, replay's flags and
+#: the scaffold's procname check read it (STACK3-2).
+TORQ_SH_WORDS = ("csv", "extras")
+
 
 def torq_launcher(paths: UqsPaths) -> Path:
     """The launcher to run - refused, naming the variable, when it is set to

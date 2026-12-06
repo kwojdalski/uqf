@@ -5,7 +5,8 @@ receiver writes under (#1717).
 stack's machine and binds it to an attachment's destination; `list` shows what is
 approved there. What a contract is, and why, is in uqs.attach.receiver_contract.
 
-Under `job attachment` because a contract is approved FOR an attachment (#1737).
+Under `job attachment` because a contract is approved FOR an attachment (#1737);
+it was `uqs job contract ...`.
 """
 
 from __future__ import annotations

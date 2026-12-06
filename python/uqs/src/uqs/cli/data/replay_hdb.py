@@ -136,17 +136,9 @@ ProgressOpt = Annotated[
     ),
 ]
 
-#: The options a log replay takes that a replay of an HDB has no use for, with why.
-LOG_ONLY = {
-    "PROC": "which tickerplant's log to replay",
-    "--tplogdir": "a log directory",
-    "--schema-file": "a log's schema",
-    "--base-port": "the stack a log is read from",
-}
-
-
-#: What `--speed`, `--max-message-rows` and `--progress-every` are without the option.
-SPEED, PROGRESS, MAX_ROWS = 1.0, 5.0, engine.DEFAULT_MAX_ROWS
+#: What `--speed`, `--progress-every`, `--max-message-rows` and `--host` are without
+#: the option.
+SPEED, PROGRESS, MAX_ROWS, HOST = 1.0, 5.0, engine.DEFAULT_MAX_ROWS, "localhost"
 
 
 @dataclass
@@ -259,19 +251,29 @@ def progress(row: dict[str, Any]) -> None:
     say(f"  at {row['event_time']}: {rows}; max lag {row['max_lag_ms']:.1f} ms")
 
 
-def resume_command(req: engine.Request, resume_from: str) -> str:
-    """The command that sends exactly the rest of a stopped or failed run."""
+def resume_command(req: engine.Request, resume_from: str, password_env: str | None = None) -> str:
+    """The command that sends exactly the rest of a stopped or failed run, logged in
+    as the run was and stopped by the same file (#3246): `password_env` is the
+    variable the password was read from, named, never the password itself."""
     parts = ["uqs", "data", "replay", "--from-hdb", "--hdb", str(req.root)]
     for t in req.tables:
         parts += ["--table", t]
     parts += ["--from", resume_from, "--to", req.end.astimezone(UTC).isoformat()]
     parts += ["--speed", f"{req.speed:g}", "--max-message-rows", str(req.max_rows)]
-    parts += ["--host", req.host, "--port", str(req.port), "--apply"]
-    return shlex.join(parts)
+    parts += ["--host", req.host, "--port", str(req.port)]
+    if req.user != DEFAULT_USER:
+        parts += ["--user", req.user]
+    if password_env:
+        parts += ["--password-env", password_env]
+    if req.stop_file is not None:
+        parts += ["--stop-file", str(req.stop_file)]
+    return shlex.join([*parts, "--apply"])
 
 
-def result_doc(req: engine.Request, res: dict[str, Any]) -> dict[str, Any]:
-    """The applied run's document."""
+def result_doc(
+    req: engine.Request, res: dict[str, Any], password_env: str | None = None
+) -> dict[str, Any]:
+    """The applied run's document; `password_env` as resume_command takes it."""
     dropped = sum(res["drops"].values())
     doc = {
         "ok": res["state"] != "failed" and not dropped,
@@ -290,7 +292,8 @@ def result_doc(req: engine.Request, res: dict[str, Any]) -> dict[str, Any]:
         "last_event": res["last_event"],
         "resume_from": res["resume_from"] or None,
     }
-    doc["resume"] = resume_command(req, res["resume_from"]) if res["resume_from"] else None
+    resume = res["resume_from"]
+    doc["resume"] = resume_command(req, resume, password_env) if resume else None
     return doc
 
 
@@ -337,7 +340,7 @@ def run(a: Args) -> None:
     )
     started = datetime.now(UTC)
     res = engine.apply(paths, req, None if a.as_json else progress)
-    out = result_doc(req, res)
+    out = result_doc(req, res, a.password_env)
     out["started"] = started.isoformat()
     if a.as_json:
         emit({**out, "dry_run": False})

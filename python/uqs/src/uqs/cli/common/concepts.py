@@ -15,6 +15,7 @@ from collections.abc import Callable
 from typing import Annotated, Any
 
 import typer
+from typer.models import TyperPath
 
 from uqs.cli.common import completion
 from uqs.cli.common.choices import alternatives
@@ -147,3 +148,16 @@ def lines_opt(help: str) -> Any:  # noqa: A002
     """`--lines/-l N`, how many lines of a log to show, validated one way (#3088 item 50):
     0 or more - 0 shows none of the history, a negative count is a usage error."""
     return Annotated[int, typer.Option("--lines", "-l", min=0, help=help)]
+
+
+class NonEmptyPath(TyperPath):
+    """A path option's value, but an empty one refused by name rather than read as
+    `.` - what Path("") is - so `--hdb ""` never acts on the working directory
+    (#3063, #3246). Not given, the option keeps its own default."""
+
+    def convert(self, value: Any, param: Any, ctx: Any) -> Any:
+        if isinstance(value, str) and not value.strip():
+            flag = param.opts[0] if param is not None and param.opts else None
+            out = f", or leave {flag} out" if flag and not param.required else ""
+            self.fail(f"is empty - give the directory{out}", param, ctx)
+        return super().convert(value, param, ctx)

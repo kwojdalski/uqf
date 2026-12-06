@@ -115,11 +115,11 @@ def run(
         if print_only:
             _dry_run(name, port, extras, as_json)
         paths = _paths()
-        stack_once.refuse_if_running(paths, name, port)
-        launched_at = datetime.now(UTC)
-        result = runtime.run_torq_sh(
-            paths, ["start", name, "-extras", *extras], base_port=port, capture=as_json
-        )
+        with stack_once.starting(paths, name, port):  # the check and the start as one (RACES-12)
+            launched_at = datetime.now(UTC)
+            result = runtime.run_torq_sh(
+                paths, ["start", name, "-extras", *extras], base_port=port, capture=as_json
+            )
         if result.returncode:
             if as_json:
                 emit(

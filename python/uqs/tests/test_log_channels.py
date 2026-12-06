@@ -309,3 +309,32 @@ def test_following_combines_level_and_channel(paths, monkeypatch):
 def test_following_refuses_an_undeclared_channel_before_following(paths):
     with pytest.raises(UqsUsageError):
         log_follow.follow_logs(paths, "rdb1", channels=["nope"])
+
+
+# ---------------------------------------------------------------- lines that are not records
+
+
+def test_a_line_that_is_not_a_record_is_kept_beside_the_one_before_it(paths):
+    """STACKA-14: q's own error and its caret are not records; they used to be dropped
+    and still consume --lines, so the one line saying what went wrong never showed."""
+    err = paths.torq_log("rdb1", "err")
+    err.write_text(
+        _line(9, "rdb1", "ERROR", "storage", "loading schema")
+        + "\n'/data/hdb/2026.12.05/trade/price. OS reports: No such file or directory\n"
+        + "  [0]  \\l /data/hdb\n"
+    )
+    recent = logs.get_recent_logs(paths, "rdb1", 2, min_level="ERROR")
+    assert _messages(recent) == [
+        "'/data/hdb/2026.12.05/trade/price. OS reports: No such file or directory",
+        "  [0]  \\l /data/hdb",
+    ]
+    assert {r["procname"] for r in recent} == {"rdb1"}
+    whole = logs.get_recent_logs(paths, "rdb1", 20, min_level="ERROR")
+    assert _messages(whole)[0] == "loading schema"
+    assert len(whole) == 3
+
+
+def test_a_followed_line_that_is_not_a_record_is_kept():
+    kept = logs.parse_or_keep("'type\n")
+    assert kept is not None and (kept["message"], kept["unleveled"]) == ("'type", "1")
+    assert logs.parse_or_keep("   \n") is None

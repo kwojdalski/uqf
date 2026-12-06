@@ -110,11 +110,11 @@ def report(check: str, findings: Sequence[str], ok: str, footer: str = "") -> in
 
 
 def _q_module_size(size: ModuleType, root: Path) -> int:
-    """Every q module under src/ within its line budget (#970)."""
+    """Every q module under src/ within its line budget or its recorded cap (#970, #3307)."""
     return report(
         "q-module-size",
         size.problems(root),
-        f"every q module under {size.LIMIT} lines, {len(size.ALLOWED)} exempt",
+        f"every q module within {size.LIMIT} lines or its recorded cap ({len(size.EXEMPT)} exempt)",
     )
 
 

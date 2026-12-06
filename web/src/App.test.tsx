@@ -351,3 +351,66 @@ it("shows the server's own refusal when no status directory is configured (#3186
   ).toBeInTheDocument();
   expect(screen.queryByText(/No status directory configured/)).toBeNull();
 });
+it("asks a table's first glimpse for no more rows than the server's max_rows (WEB-6)", async () => {
+  const fetcher = mockApi((path, options) =>
+    path === "/catalog"
+      ? ok({
+          tables: [{ name: "trades", description: "", columns: [] }],
+          operators: ["eq"],
+          max_rows: 50,
+        })
+      : ok({
+          table: "trades",
+          tier: "rdb",
+          row_count: 0,
+          truncated: false,
+          rows: [],
+          poll_seconds: 10,
+          limit: JSON.parse(options.body as string).limit,
+        }),
+  );
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: /Desk/ }));
+  await waitFor(() =>
+    expect(
+      fetcher.mock.calls
+        .filter(([path]) => path === "/query")
+        .map(([, options]) => JSON.parse(options.body as string).limit),
+    ).toEqual([50]),
+  );
+  const field = screen.getByLabelText("Row limit");
+  expect(field).toHaveValue(50);
+  expect(field).not.toHaveAttribute("aria-invalid", "true");
+});
+it("shows a long past 2^53 with its own digits (WEB-4)", async () => {
+  const body =
+    '{"table":"trades","tier":"rdb","row_count":1,"truncated":false,' +
+    '"rows":[{"seq":1789516800123456789}],"poll_seconds":10,"limit":100,' +
+    '"columns":[{"name":"seq","type":"long","filterable":true,"decimals":null}]}';
+  mockApi((path) =>
+    path === "/catalog"
+      ? ok({
+          tables: [
+            {
+              name: "trades",
+              description: "",
+              columns: [
+                {
+                  name: "seq",
+                  type: "long",
+                  filterable: true,
+                  decimals: null,
+                },
+              ],
+            },
+          ],
+          operators: ["eq"],
+          max_rows: 10000,
+        })
+      : new Response(body, { status: 200 }),
+  );
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: /Desk/ }));
+  expect(await screen.findByText("1789516800123456789")).toBeInTheDocument();
+  expect(screen.queryByText("1789516800123456800")).toBeNull();
+});

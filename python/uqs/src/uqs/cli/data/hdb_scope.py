@@ -39,7 +39,7 @@ from uqs.attach import hdb_where, service
 from uqs.attach.findings import Finding
 from uqs.attach.hdb_where import AttachedHdb
 from uqs.cli.common import safety
-from uqs.cli.common.concepts import attach_opt
+from uqs.cli.common.concepts import NonEmptyPath, attach_opt
 from uqs.cli.common.json_out import emit
 from uqs.cli.common.safety import dry_run_note
 from uqs.cli.common.shared import _paths, console
@@ -58,7 +58,11 @@ AttachOpt = attach_opt(
 )
 HdbOpt = Annotated[
     Path | None,
-    typer.Option("--hdb", help="An HDB directory on this machine, when nothing else names it"),
+    typer.Option(
+        "--hdb",
+        click_type=NonEmptyPath(path_type=Path),
+        help="An HDB directory on this machine, when nothing else names it",
+    ),
 ]
 #: The target `uqs --target TARGET` named, while it runs a command here that
 #: reads a directory on that target (cli/target/target.py forward, #2219); None else.
@@ -232,7 +236,11 @@ def show_plan(handle: Handle, doc: dict[str, Any]) -> None:
         undo = "undo of " if doc.get("mode") == "undo" else ""
         console.print(f"operation  {undo}{op} {doc.get('argument', '')}")
     held, lacking = doc.get("partitions_holding", []), doc.get("partitions_lacking", [])
-    console.print(f"holding    {len(held)} partition(s){': ' + ', '.join(held) if held else ''}")
+    # a plan refused before alter.q looked at the partitions says nothing of them,
+    # rather than "holding 0" (#3246)
+    if "partitions_holding" in doc:
+        listed = ": " + ", ".join(held) if held else ""
+        console.print(f"holding    {len(held)} partition(s){listed}")
     if lacking:
         console.print(f"lacking    {len(lacking)} partition(s): {', '.join(lacking)}")
     if doc.get("partitions_without_d"):
@@ -302,15 +310,19 @@ def readers(handle: Handle) -> list[dict[str, Any]]:
 
 
 def finish(
-    handle: Handle, plan: dict[str, Any], result: dict[str, Any] | None, as_json: bool
-) -> None:
-    """Print the outcome, and exit 1 unless it is a valid plan or a clean write."""
+    handle: Handle, plan: dict[str, Any], result: dict[str, Any] | None, as_json: bool,
+    *, apply: bool = False,
+) -> None:  # fmt: skip
+    """Print the outcome, and exit 1 unless it is a valid plan or a clean write.
+    `apply`: --apply was given - `dry_run` is its absence, whether or not there
+    was anything to write (#3246); `nothing_to_do` says there was not."""
     final = result or plan
     ok = final.get("status") in ("planned", "applied")
     if as_json:
         doc = {"ok": ok, "hdb": handle.hdb, "resolved_from": handle.source, "ssh": handle.ssh,
                "warnings": handle.warnings, "plan": plan, "result": result,
-               "dry_run": result is None,
+               "dry_run": not apply,
+               "nothing_to_do": plan.get("status") == "planned" and not plan.get("steps"),
                **hdb_waivers.json_fields(handle)}  # fmt: skip
         if not ok:
             doc["error"] = final.get("refused") or final.get("failed")
@@ -348,8 +360,9 @@ def run_scoped(
     if not as_json:
         show_plan(handle, plan)
     if not apply or plan.get("status") != "planned" or not plan.get("steps"):
-        finish(handle, plan, None, as_json)
+        finish(handle, plan, None, as_json, apply=apply)
         return
     # the journal the plan named is the one written, not another timestamp's
     req = replace(req, journal=plan.get("journal") or None)
-    finish(handle, plan, apply_plan(handle, req, as_json=as_json, yes=yes, what=what), as_json)
+    result = apply_plan(handle, req, as_json=as_json, yes=yes, what=what)
+    finish(handle, plan, result, as_json, apply=apply)

@@ -48,8 +48,9 @@ SHAPES: dict[str, tuple[str, ...]] = {
     "--raw-table": ("connector", "backfill"),
     "--profile": _STANDING,
     "--unprofiled": _STANDING,
-    # every kind declares whether `uqs start all` starts it (#1893)
-    "--start-with-all": SCAFFOLD_KINDS,
+    # a standing job declares whether `uqs start all` starts it (#1893); a
+    # backfill runs a window and exits, and was refused it only later (MODSCAF-6)
+    "--start-with-all": _STANDING,
     # a normalizer and a horizon job publish their own NAME; a backfill fills its one output
     "--outputs": ("streaming", "connector", "backfill"),
     # a backfill reads its source, a connector job --raw-table

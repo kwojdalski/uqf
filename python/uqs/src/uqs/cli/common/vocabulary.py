@@ -241,7 +241,6 @@ DOMAIN_VERBS = {
     "preview": "fetch a feed's rows without publishing them",
     "gaps": "a job's missing ranges",
     "audit": "one window across runs",
-    "receive": "take an extractor's batches into an HDB",
     "export": "write a record out for another machine",
     "approve": "accept a record another machine exported",
     "replay": "replay a tickerplant log into the HDB",

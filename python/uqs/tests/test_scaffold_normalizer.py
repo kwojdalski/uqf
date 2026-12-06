@@ -133,3 +133,21 @@ def test_a_canonical_table_of_time_alone_is_refused():
 
 def test_one_payload_column_beside_time_is_enough():
     assert _file(_plan(cols="time:timestamp, sym:symbol"), "ticks.q")
+
+
+def test_a_source_list_column_s_example_holds_what_the_plant_declares():
+    """MODSCAF-1: the example row wrote `1 2 3f` into every list column, a
+    string column (trades' fill_id) included."""
+    fills = "fills:([]time:`timestamp$(); sym:`g#`symbol$(); fill_id:())"
+    plan = normalizer(
+        "ticks",
+        ["fills"],
+        parse_columns("sym:symbol, fill_id:list"),
+        {"fills": definition_columns(fills)},
+        known_tables={"fills"},
+        source_nested={"fills": {"fill_id": "C"}},
+    )
+    body = _file(plan, "ticks.q")
+    assert "(enlist `fills)!enlist ([] time:enlist 2026.01.01D00:00:00.000000000; " in body
+    assert 'sym:enlist `SCAFFOLD; fill_id:enlist "ab")' in body
+    assert "1 2 3f" not in body

@@ -329,6 +329,25 @@ def test_a_feed_can_publish_onto_an_existing_canonical_table():
     assert ".qetl.plant.quote:" not in tables, "the existing output is not redefined"
 
 
+@pytest.mark.parametrize("outputs", ["quote,trade", "quote, trade"])
+def test_a_feed_can_publish_onto_two_existing_tables(outputs):
+    """MODSCAF-5: --outputs was compared as one string, so two existing tables
+    were "new" and --schema reached the q job, which refused it as shaping
+    nothing; and with a space, the job refused " trade" as a table name."""
+    plan = external_feed(
+        "ws", "ws_raw", outputs, "sym:symbol, px:float",
+        known_tables={"quote", "trade"}, unprofiled="a test feed",
+    )  # fmt: skip
+    tables = "".join(a.body for a in plan.actions if a.path == TABLES_FILE)
+    assert ".qetl.plant.ws_raw:" in tables and ".qetl.plant.trade:" not in tables
+    assert "`quote`trade" in _body(plan, "streaming/ws.q")
+
+
+def test_a_raw_table_among_the_outputs_is_refused():
+    with pytest.raises(UqsError, match="--raw-table and --outputs must differ"):
+        external_feed("ws", "ws_raw", "quote, ws_raw", "sym:symbol", known_tables={"quote"})
+
+
 def test_every_connector_pid_file_is_its_runtimes_like_its_log(tmp_path):
     """#3204 UQS3-5: the pid files sat in the checkout, shared by every
     runtime, while each runtime's log was its own - so one runtime's start

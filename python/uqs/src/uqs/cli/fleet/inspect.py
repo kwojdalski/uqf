@@ -110,7 +110,9 @@ def schema(
     if refused := every_needs_interactive(ctx, interactive):
         _die(UqsUsageError(refused))
     if tunnel is not None and getattr(ctx.get_parameter_source("host"), "name", None) != "DEFAULT":
-        _die(UqsError("--tunnel names the machine to read - give --tunnel or --host, not both"))
+        _die(
+            UqsUsageError("--tunnel names the machine to read - give --tunnel or --host, not both")
+        )
     with contextlib.ExitStack() as scope:
         paths = stack_paths.default_paths()
         try:
