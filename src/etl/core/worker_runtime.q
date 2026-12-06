@@ -1,5 +1,6 @@
-/ worker_runtime.q - retry classification, dry-run, and the authority split
-/ (.qetl.job.bounded.runtime).
+/ worker_runtime.q - retry classification, dry-run, run modes and windows
+/ (.qetl.job.bounded.runtime). The authority split - which layer owns a concern -
+/ is worker_authority.q's, loaded straight after it.
 / .
 / Implements the retry decisions recorded on issues #71/#72.
 / .
@@ -25,36 +26,6 @@
 
 \d .
 
-/ ------------------------------------------------------------- AUTHORITY
-
-/ The authority split, written down as data so a diagnostic can cite it and a test
-/ can assert nobody quietly moved a concern across the line.
-.qetl.job.bounded.runtime.q_owned:`startup`source_reads`query_failures`checkpoints`run_counts`window_counts`coverage_events
-.qetl.job.bounded.runtime.airflow_owned:`task_ordering`scheduling`retries`timeouts`concurrency`alert_routing
-
-/ The split assigns RETRIES to Airflow, and this file retries transport
-/ errors in-process. That reads like a contradiction and is not, so state the
-/ resolution plainly rather than leaving the next reader to reconcile it:
-/ .
-/   - in-process retry is WITHIN one task attempt, for a transient blip on a
-/     connection this process already holds. Airflow cannot help there; by
-/     the time a task fails and is rescheduled the cheap fix is long gone.
-/   - task-level retry - "run this task again" - is Airflow's, and nothing
-/     here reschedules itself, re-enqueues work, or decides how many task
-/     attempts there should be.
-/ .
-/ The line is therefore: bounded, in-attempt, transport-only here; everything
-/ about whether and when the TASK runs again is Airflow's.
-.qetl.job.bounded.runtime.retry_boundary:"in-attempt transport retry is q's; task-level retry is Airflow's"
-
-/ Which layer owns a concern, for a diagnostic that would otherwise guess.
-/ @throws error if the concern belongs to neither layer
-/ @eg .qetl.job.bounded.runtime.owner[`scheduling]  ->  `airflow
-.qetl.job.bounded.runtime.owner:{[concern]
-    $[concern in .qetl.job.bounded.runtime.q_owned; `q;
-      concern in .qetl.job.bounded.runtime.airflow_owned; `airflow;
-      '"owner: ",string[concern]," is not an assigned concern - the authority split is a fixed list, so an unlisted concern means the split needs amending, not guessing"]}
-
 / ------------------------------------------------------ CLASSIFICATION
 
 / Transport failures: the connection, the host, the socket. Retryable,
@@ -63,6 +34,15 @@
                     "*refused*";"*reset*";"*unreachable*";"*temporarily unavailable*";
                     "*no route*";"*handle*";"*closed*")
 
+/ Transport failures no data failure is ever worded as, tested BEFORE the data
+/ patterns: a lost ODBC link (SQLSTATE 08S01), a host name that does not
+/ resolve, a TLS stream cut short. Each carried no transport word, or a data
+/ one - "Connection timed out (invalid socket)", "server closed the connection
+/ unexpectedly (null)" - and so read as data: terminal, never retried.
+.qetl.job.bounded.runtime.transport_phrases:("*communication link*";"*08s01*";"*nodename nor servname*";
+                    "*name resolution*";"*could not translate host*";"*eof detected*";"*invalid socket*";
+                    "*closed the connection*";"*connection timed out*")
+
 / Data failures: the payload is wrong. Terminal, because the next attempt is
 / identical.
 .qetl.job.bounded.runtime.data_patterns:("*schema*";"*type*";"*cast*";"*parse*";"*length*";
@@ -70,18 +50,21 @@
 
 / Classify a caught error string as `transport or `data.
 / .
-/ Data patterns are tested FIRST, because the overlap is real and the safe
-/ direction is terminal: "schema mismatch on connection to rdb" mentions a
-/ connection but retrying it is pointless. Getting this order wrong turns one
-/ clear failure into max_attempts identical ones.
+/ Data patterns are tested before the general transport words, because the
+/ overlap is real and the safe direction is terminal: "schema mismatch on
+/ connection to rdb" mentions a connection but retrying it is pointless.
+/ Getting this order wrong turns one clear failure into max_attempts identical
+/ ones. Only transport_phrases, which no data failure is worded as, come first.
 / .
 / An unrecognised error is `data, i.e. terminal - see the header's point 2.
 / @param err the caught error string
 / @return `transport or `data
 / @eg .qetl.job.bounded.runtime.classify["connection refused"]  ->  `transport
+/ @eg .qetl.job.bounded.runtime.classify["08S01 Communication link failure"]  ->  `transport
 .qetl.job.bounded.runtime.classify:{[err]
     e:lower err;
-    $[any e like/: .qetl.job.bounded.runtime.data_patterns;      `data;
+    $[any e like/: .qetl.job.bounded.runtime.transport_phrases;  `transport;
+      any e like/: .qetl.job.bounded.runtime.data_patterns;      `data;
       any e like/: .qetl.job.bounded.runtime.transport_patterns; `transport;
       `data]}
 
@@ -108,9 +91,9 @@
         .qetl.cfg.get_long[`retry_base_delay_ms; .qetl.job.bounded.runtime.default_policy`base_delay_ms];
         .qetl.cfg.get_long[`retry_max_delay_ms;  .qetl.job.bounded.runtime.default_policy`max_delay_ms]);
     / under one attempt no fetch ran, and every window read as a transport outage (#2599)
-    if[pol[`max_attempts]<1; '"retry: ",.qetl.cfg.env_name[`retry_max_attempts]," must be at least 1, not ",string pol`max_attempts];
+    if[pol[`max_attempts]<1; '"retry: ",.qetl.cfg.setting_name[`retry_max_attempts]," must be at least 1, not ",string pol`max_attempts];
     if[any 0>pol`base_delay_ms`max_delay_ms; '"retry: the retry delays must not be negative"];
-    {[pol;c;k] if[pol[k]>c k; '"retry: ",.qetl.cfg.env_name[`$"retry_",string k]," must be at most ",string[c k],", not ",string pol k]}[pol;
+    {[pol;c;k] if[pol[k]>c k; '"retry: ",.qetl.cfg.setting_name[`$"retry_",string k]," must be at most ",string[c k],", not ",string pol k]}[pol;
         .qetl.job.bounded.runtime.policy_ceiling] each `max_attempts`max_delay_ms;
     pol}
 
@@ -305,10 +288,10 @@
 / @param opts the parsed command line, as .Q.opt returns it
 / @return the strategy in force (what .qetl.cfg.raw answers, not the request),
 / or ` when none was given
-/ @throws error for an unknown strategy, or one an environment variable outranks
+/ @throws error for an unknown strategy, none or several words, or one an environment variable outranks
 .qetl.job.bounded.runtime.use_on_conflict:{[who;opts]
     if[not `on_conflict in key opts; :`];
-    v:first opts`on_conflict;
+    v:.qetl.job.bounded.one_word[who;opts;`on_conflict];
     .qetl.io.require_strategy `$v;
     .qetl.job.bounded.runtime.flag_vs_env[who;`on_conflict;v];
     .qetl.cfg.set_override[`on_conflict;v];
@@ -320,11 +303,12 @@
 / @param who the launcher's name, for a refusal
 / @param opts the parsed command line, as .Q.opt returns it
 / @return the mode this run is in
-/ @throws error for an unknown mode, or one an environment variable outranks
+/ @throws error for an unknown mode, none or several words, or one an environment variable outranks
 .qetl.job.bounded.runtime.use_mode:{[who;opts]
     if[`mode in key opts;
-        .qetl.job.bounded.runtime.flag_vs_env[who;`mode;first opts`mode];
-        .qetl.cfg.set_override[`mode;first opts`mode]];
+        v:.qetl.job.bounded.one_word[who;opts;`mode];
+        .qetl.job.bounded.runtime.flag_vs_env[who;`mode;v];
+        .qetl.cfg.set_override[`mode;v]];
     .qetl.job.bounded.runtime.mode[]}
 
 / Is this run diagnostic-only - any mode but `run?

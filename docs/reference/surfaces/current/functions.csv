@@ -23,6 +23,7 @@ qetl.cfg,require_valid,function,1,
 qetl.cfg,reset,function,1,
 qetl.cfg,set_layers,function,3,overrides yaml defaults
 qetl.cfg,set_override,function,2,k v
+qetl.cfg,setting_name,function,1,k
 qetl.cfg,sources,value,,
 qetl.cfg,truthy,value,,
 qetl.cfg.audit,config_change,table,,
@@ -49,6 +50,7 @@ qetl.coerce,to_float,function,1,str
 qetl.coerce,to_long,function,1,str
 qetl.coerce,to_symbol,function,1,str
 qetl.coerce,to_symbol_cased,function,1,str
+qetl.coerce,to_timespan,function,1,str
 qetl.coerce,to_timestamp,function,1,str
 qetl.coerce,utc_offset,function,1,str
 qetl.compare,basis,function,1,tbl
@@ -154,9 +156,11 @@ qetl.dag,external_ref,function,2,source table_name
 qetl.dag,jobs,dict,,
 qetl.dag,kinds,value,,
 qetl.dag,layers,function,1,
+qetl.dag,local_transports,value,,
 qetl.dag,producers,function,1,table_name
 qetl.dag,reaction_edges,function,1,
 qetl.dag,reaction_job,function,2,dataset name
+qetl.dag,reads_local,function,1,input
 qetl.dag,register,function,2,job decl
 qetl.dag,register_pipelines,function,1,
 qetl.dag,registry,function,1,
@@ -370,6 +374,7 @@ qetl.job.bounded,namespace,function,1,worker
 qetl.job.bounded,no_failures,function,1,
 qetl.job.bounded,on_conflict,function,1,worker
 qetl.job.bounded,once,dict,,
+qetl.job.bounded,one_word,function,3,who opts k
 qetl.job.bounded,optional_cfg,value,,
 qetl.job.bounded,owed_reactions,function,1,worker
 qetl.job.bounded,partition_of,function,1,worker
@@ -456,6 +461,7 @@ qetl.job.bounded.runtime,revision_tag,value,,
 qetl.job.bounded.runtime,run_version,function,2,cfg v
 qetl.job.bounded.runtime,suppressed_in_dry_run,value,,
 qetl.job.bounded.runtime,transport_patterns,value,,
+qetl.job.bounded.runtime,transport_phrases,value,,
 qetl.job.bounded.runtime,use_mode,function,2,who opts
 qetl.job.bounded.runtime,use_on_conflict,function,2,who opts
 qetl.job.bounded.runtime,windows,function,3,from_ts to_ts width
@@ -1483,6 +1489,7 @@ qetl.tick,log_handle,value,,
 qetl.tick,log_name,value,,
 qetl.tick,log_path,value,,
 qetl.tick,msg_count,value,,
+qetl.tick,on_new_day,value,,
 qetl.tick,open_log,function,3,dir name dt
 qetl.tick,plant_day,function,1,
 qetl.tick,publish,function,2,t x
@@ -1495,6 +1502,7 @@ qetl.tick,schemas,dict,,
 qetl.tick,subscribe,function,2,want sink
 qetl.tick,subscribers,table,,
 qetl.tick,unsubscribe,function,1,sink
+qetl.tick,wanted,function,1,want
 qetl.transform,apply,function,2,name given
 qetl.transform,apply_as_of,function,3,name given as_of
 qetl.transform,def,function,1,name
@@ -1602,6 +1610,7 @@ qetl.webhook,exchange,function,2,target body
 qetl.webhook,post,function,2,target body
 qetl.webhook,request,function,4,host path cred body
 qetl.webhook,status_of,function,1,raw
+qetl.webhook,wire_parts,function,1,u
 qf.demo,cycles,value,,
 qf.demo,drift_one,function,1,s
 qf.demo,flow_horizons,value,,

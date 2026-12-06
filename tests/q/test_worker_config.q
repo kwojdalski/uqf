@@ -127,7 +127,7 @@
 .qt.qetl.cfg.test_an_invalid_configuration_refuses_to_start:{[t]
     .qetl.cfg.set_layers[()!();()!();(enlist `n)!enlist "thre"];
     .qetl.cfg.get_long[`n;3j];
-    .qunit.assertThrows[.qetl.cfg.require_valid;::;"worker config invalid (1 problem(s)): setting n (UQF_N) is not an integer: thre";"refusing to start beats starting with the default silently substituted"]};
+    .qunit.assertThrows[.qetl.cfg.require_valid;::;"worker config invalid (1 problem(s)): setting n (from the default layer) is not an integer: thre";"refusing to start beats starting with the default silently substituted"]};
 
 / #3152: "J"$"0W" is 0W, not null, so an infinity read as a real setting -
 / UQF_RETRY_MAX_ATTEMPTS=0W meant retry forever.
@@ -138,5 +138,21 @@
     .qunit.assertEquals[.qetl.cfg.get_long[;3j] each `a`b`c;3 3 3j;"an infinity is not a count: the default is returned"];
     e:@[.qetl.cfg.require_valid;::;{[e] ssr[e;"not an integer";"not a finite integer"]}];
     .qunit.assertEquals[e;
-        "worker config invalid (3 problem(s)): setting a (UQF_A) is not a finite integer: 0W; setting b (UQF_B) is not a finite integer: -0W; setting c (UQF_C) is not a finite integer: 9223372036854775807";
+        "worker config invalid (3 problem(s)): setting a (from the default layer) is not a finite integer: 0W; setting b (from the default layer) is not a finite integer: -0W; setting c (from the default layer) is not a finite integer: 9223372036854775807";
         "and the start is refused, naming each"]};
+
+/ #3259: "J"$ reads "--5" as 5 and "3.7" as 3, so a malformed setting passed as a number.
+.qt.qetl.cfg.test_a_long_must_be_written_as_an_integer:{[t]
+    .qetl.cfg.set_layers[()!();()!();`a`b`c`d!("--5";"3.7";"+7";" -2 ")];
+    .qunit.assertEquals[.qetl.cfg.get_long[;3j] each `a`b`c`d;3 3 7 -2j;"a doubled sign and a fraction are malformed; a sign and digits are not"];
+    .qunit.assertEquals[.qetl.cfg.errors;("setting a (from the default layer) is not an integer: --5";"setting b (from the default layer) is not an integer: 3.7");
+        "each malformed one is noted, naming its key"]};
+
+/ #3259: a refusal named the environment variable for a value set in another layer,
+/ sending an operator to unset a variable that was never set.
+.qt.qetl.cfg.test_a_setting_is_named_by_the_layer_that_answers:{[t]
+    .qunit.assertEquals[.qetl.cfg.setting_name`only_override;"only_override (from the overrides layer)";"an override"];
+    setenv[`UQF_SHARED;"xx"];
+    n:.qetl.cfg.setting_name`shared;
+    setenv[`UQF_SHARED;""];
+    .qunit.assertEquals[n;"shared (UQF_SHARED)";"the variable, when the environment answers"]};
