@@ -82,7 +82,7 @@
 / #2599: zero attempts fetched nothing and reported every window as a transport failure.
 .qt.qetl.job.bounded.runtime.test_a_policy_of_no_attempts_is_refused:{[t]
     .qetl.cfg.set_layers[()!();()!();(enlist `retry_max_attempts)!enlist "0"];
-    .qunit.assertThrows[.qetl.job.bounded.runtime.policy;::;"retry: UQF_RETRY_MAX_ATTEMPTS must be at least 1, not 0";"zero attempts"];
+    .qunit.assertThrows[.qetl.job.bounded.runtime.policy;::;"retry: retry_max_attempts (from the default layer) must be at least 1, not 0";"zero attempts"];
     .qetl.cfg.set_layers[()!();()!();(enlist `retry_base_delay_ms)!enlist "-5"];
     .qunit.assertThrows[.qetl.job.bounded.runtime.policy;::;"retry: the retry delays must not be negative";"a negative delay"]};
 
@@ -440,14 +440,14 @@
     / PeachQ reads "0W" as null (not an integer), KDB-X as 0W (not finite): refused either way
     e:@[.qetl.job.bounded.runtime.require_valid_config;::;{[e] ssr[e;"not an integer";"not a finite integer"]}];
     .qunit.assertEquals[e;
-        "worker config invalid (2 problem(s)): setting retry_max_delay_ms (UQF_RETRY_MAX_DELAY_MS) is not a finite integer: 0W; setting retry_max_attempts (UQF_RETRY_MAX_ATTEMPTS) is not a finite integer: 0W";
+        "worker config invalid (2 problem(s)): setting retry_max_delay_ms (from the default layer) is not a finite integer: 0W; setting retry_max_attempts (from the default layer) is not a finite integer: 0W";
         "0W used to mean retry forever with no cap on the wait"]};
 
 .qt.qetl.job.bounded.runtime.test_a_policy_past_its_ceiling_is_refused:{[t]
     .qetl.cfg.set_layers[()!();()!();(enlist `retry_max_attempts)!enlist "101"];
-    .qunit.assertThrows[.qetl.job.bounded.runtime.policy;::;"retry: UQF_RETRY_MAX_ATTEMPTS must be at most 100, not 101";"too many attempts"];
+    .qunit.assertThrows[.qetl.job.bounded.runtime.policy;::;"retry: retry_max_attempts (from the default layer) must be at most 100, not 101";"too many attempts"];
     .qetl.cfg.set_layers[()!();()!();(enlist `retry_max_delay_ms)!enlist "600001"];
-    .qunit.assertThrows[.qetl.job.bounded.runtime.policy;::;"retry: UQF_RETRY_MAX_DELAY_MS must be at most 600000, not 600001";"too long a wait"];
+    .qunit.assertThrows[.qetl.job.bounded.runtime.policy;::;"retry: retry_max_delay_ms (from the default layer) must be at most 600000, not 600001";"too long a wait"];
     .qetl.cfg.set_layers[()!();()!();`retry_max_attempts`retry_max_delay_ms!("100";"600000")];
     .qunit.assertEquals[.qetl.job.bounded.runtime.policy[]`max_attempts`max_delay_ms;100 600000j;"the ceiling itself is allowed"]};
 
@@ -455,3 +455,26 @@
 .qt.qetl.job.bounded.runtime.test_a_late_attempts_backoff_is_still_the_cap:{[t]
     pol:`max_attempts`base_delay_ms`max_delay_ms!(100j;250j;600000j);
     .qunit.assertEquals[.qetl.job.bounded.runtime.backoff_ms[pol] each 40 70 100;3#600000j;"the cap, not an overflow"]};
+
+/ --- #3259 ----------------------------------------------------------------
+
+/ A lost ODBC link, a host that does not resolve and a TLS stream cut short carried no
+/ transport word - or a data one, "(null)", "invalid" - and were never retried.
+.qt.qetl.job.bounded.runtime.test_transport_failures_worded_without_a_transport_word_retry:{[t]
+    e:("[unixODBC][MySQL][ODBC 8.0 Driver]Communication link failure";"08S01 Communication link failure";
+       "hop. OS reports: nodename nor servname provided, or not known";
+       "could not translate host name \"db\" to address: Temporary failure in name resolution";
+       "Connection timed out (invalid socket)";"SSL SYSCALL error: EOF detected";"server closed the connection unexpectedly (null)");
+    .qunit.assertEquals[.qetl.job.bounded.runtime.classify each e;(count e)#`transport;"each is a transport failure"];
+    .qunit.assertEquals[.qetl.job.bounded.runtime.classify "schema mismatch on connection to rdb";`data;"a data failure that names a connection is still data"]};
+
+/ An empty -on_conflict died on a bare 'type, an empty -mode said the value must be a string.
+.qt.qetl.job.bounded.runtime.test_a_run_flag_with_no_value_or_several_is_refused_by_name:{[t]
+    .qunit.assertThrows[.qetl.job.bounded.runtime.use_on_conflict["demo";];.Q.opt enlist "-on_conflict";"demo: -on_conflict is given with no value";"no strategy"];
+    .qunit.assertThrows[.qetl.job.bounded.runtime.use_mode["demo";];.Q.opt enlist "-mode";"demo: -mode is given with no value";"no mode"];
+    .qunit.assertThrows[.qetl.job.bounded.runtime.use_mode["demo";];.Q.opt ("-mode";"dry_run";"run");"demo: -mode takes one word, not 2 (dry_run run)*";"two modes"]};
+
+/ The ceiling's refusal named UQF_RETRY_MAX_ATTEMPTS for a value set in the overrides.
+.qt.qetl.job.bounded.runtime.test_a_policy_refusal_names_the_layer_that_set_it:{[t]
+    .qetl.cfg.set_layers[(enlist `retry_max_attempts)!enlist "101";()!();()!()];
+    .qunit.assertThrows[.qetl.job.bounded.runtime.policy;::;"retry: retry_max_attempts (from the overrides layer) must be at most 100, not 101";"not the variable, which is unset"]};

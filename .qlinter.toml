@@ -64,12 +64,14 @@ extend-select = ["QP007"]
 "scripts/dev/coverage.q" = ["QS003", "QS006"]
 # QP003 (wall-clock-temporal) flags `.z.D` since q-lint 0.14.13. Here it is the
 # plant's day by design, not a data timestamp: the standalone plant names and
-# rolls its log by `.z.D` (#943), recovery falls back to that same clock when a
+# rolls its log by `.z.D` (#943) - tick.q rolls it on a batch stamped after that
+# local midnight (#3259) - recovery falls back to that same clock when a
 # transport cannot say which day its plant is on (#1190), and the tests build
 # their days from the clock the code under test reads. The data stays UTC.
 "scripts/jobs/run_stream.q" = ["QP003", "QS006"]
 "scripts/processes/torq_pipeline.q" = ["QP003"]
 "src/etl/core/stream_carry_recovery.q" = ["QP003"]
+"src/etl/core/tick.q" = ["QP003"]
 
 # QS006 (lambda over 25 lines) accepted for the files that have long lambdas
 # today (#1245; #2816 added the files 0.17-0.21 reported, and #2818 dropped

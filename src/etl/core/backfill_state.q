@@ -32,7 +32,9 @@
 .qetl.job.bounded.state.ensure_dir:{[dir] if[()~key hsym `$dir; system"mkdir -p ",.qetl.job.bounded.state.shell_word dir]; dir}
 
 / Private: take one lock directory, atomically WITH its owner record - 0 when
-/ this call made the lock, 1 when it exists already (or cannot be made).
+/ this call made the lock, 1 when it exists already (or another took it first).
+/ A lock that cannot be made at all - its directory is not writable - throws:
+/ read as 1 it was reported as held by "an unrecorded holder" and waited on.
 / .
 / THE OWNER IS NEVER ABSENT. A lock made by `mkdir` and then given its owner
 / is two steps, and a process stopped between them (KDB-X turns SIGTERM into
@@ -53,12 +55,25 @@
 / @private
 .qetl.job.bounded.state.try_take:{[path;pid]
     tmp:path,".",string[.z.i],".",string "j"$.z.p;
-    rc:@[{[tmp;path;pid]
-          .qetl.job.bounded.state.write_owner_as[tmp;pid];
+    made:@[{[tmp;pid] .qetl.job.bounded.state.write_owner_as[tmp;pid]; ""}[tmp];pid;{[e] $[count e; e; "cannot write"]}];
+    / an interrupt mid-write is a lock not taken (1, below); a directory it can never be made in is an error
+    if[count made;
+        dir:$[not any path="/"; "."; 0=i:last where path="/"; "/"; i#path];
+        if[not @[{system"test -w ",.qetl.job.bounded.state.shell_word x; 1b};dir;{[e] 0b}];
+            .qetl.job.bounded.state.refuse["lock: cannot create a lock - is its directory writable? ",path," (",made,")"]]];
+    rc:$[count made; 1; @[{[tmp;path]
           system"perl -e 'exit 1 if -e $ARGV[1]; rename($ARGV[0],$ARGV[1]) or exit 1' ",(" " sv .qetl.job.bounded.state.shell_word each (tmp;path))," 2>/dev/null";
-          0}[tmp;path];pid;{[e] 1}];
+          0}[tmp];path;{[e] 1}]];
     if[rc<>0; {@[hdel;x;{[e] ::}]} each hsym `$(.qetl.job.bounded.state.owner_file tmp;tmp)];
     rc}
+
+/ Private: throw msg, logging it whole first. q keeps 254 characters of a thrown
+/ string, and a lock's path and holder ran past that: the hint after them was cut
+/ off. So each refusal puts what to do before the path, and the log has the rest.
+/ @private
+.qetl.job.bounded.state.refuse:{[msg]
+    if[254<count msg; .[{.qetl.log.ch.err[x;y;z]};(`storage;"refused";enlist[`error]!enlist msg);::]];
+    'msg}
 
 / Private: remove a lock directory and everything in it.
 / @private
@@ -367,10 +382,8 @@
             / describing that live holder - is the right answer.
             rc:.qetl.job.bounded.state.try_take[path;.z.i]]];
     if[rc<>0;
-        '"acquire_lock: ",string[worker]," is already running (lock held at ",path,
-         " by ",(.qetl.job.bounded.state.owner_desc[path]),
-         ") - refusing to start a second instance, because two instances would ",
-         "both advance the same private checkpoint"];
+        .qetl.job.bounded.state.refuse["acquire_lock: ",string[worker]," is already running - refusing a second instance, ",
+         "as two would advance one private checkpoint; held by ",(.qetl.job.bounded.state.owner_desc[path])," at ",path]];
     / The owner went in with the lock (try_take), so the next process can tell
     / a live lock from one this process left behind. READ BACK by
     / lock_is_stale above; it was write-only until #490.
@@ -471,10 +484,9 @@
         / write - otherwise spun here forever at full CPU, ignoring wait (#2434).
         if[not broke;
             if[.z.p>w 1; .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`timed_out;path;w);::];
-                '.qetl.job.bounded.state.lock_kind[path],": could not take the lock at ",path," within ",
-                 string[wait]," - held by ",(.qetl.job.bounded.state.owner_desc[path]),
-                 $[stale; ", which is gone, but the lock could not be broken (is ",path,".break left behind?)";
-                     ", which is still running"]];
+                .qetl.job.bounded.state.refuse[.qetl.job.bounded.state.lock_kind[path],": could not take the lock within ",string[wait],
+                 $[stale; " - its holder is gone but it could not be broken (remove ",path,".break if left behind)";
+                     " - its holder is still running"],"; held by ",(.qetl.job.bounded.state.owner_desc[path])," at ",path]];
             w:.[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`waiting;path;w);w];
             system"sleep 0.01"]];
     .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`took;path;w);::];
@@ -492,8 +504,8 @@
 .qetl.job.bounded.state.release_lock_at:{[path;pid]
     if[()~key hsym `$path; :0b];
     if[not .qetl.job.bounded.state.owned_by[.qetl.job.bounded.state.read_owner path;pid];
-        '"release_lock_at: the lock at ",path," is held by ",(.qetl.job.bounded.state.owner_desc[path]),
-         ", not pid ",string["j"$pid]," on ",string[.z.h]," - left in place"];
+        .qetl.job.bounded.state.refuse["release_lock_at: left in place - held by ",(.qetl.job.bounded.state.owner_desc[path]),
+         ", not pid ",string["j"$pid]," on ",string[.z.h],", at ",path]];
     .qetl.job.bounded.state.rm_lock[path];
     1b}
 
@@ -607,7 +619,7 @@
 .qetl.job.bounded.state.durable_get_exact:{[who;path]
     r:@[{(1b;get hsym `$x)};path;{(0b;x)}];
     if[first r; :last r];
-    'who,": unreadable, and its .bak is not used as it may lack a later write or hold a withdrawn claim - restore ",path," (",(last r),")"}
+    .qetl.job.bounded.state.refuse[who,": unreadable - restore it; its .bak is not used, as it may lack a later write or hold a withdrawn claim: ",path," (",(last r),")"]}
 
 / durable_get for any format: `reader[path]` reads one generation, and throws
 / when it cannot (a default would hide the crash this exists to survive).
@@ -744,55 +756,11 @@
         live:.qetl.job.bounded.state.lock_held[worker] & not .qetl.job.bounded.state.lock_is_stale lock;
         if[live; :mk[`held;path;lock;.qetl.job.bounded.state.owner_desc lock]];
         :mk[$[has;`would_clear;`none];path;lock;""]];
-    got:@[{.qetl.job.bounded.state.acquire_lock x; 1b};worker;{[e] 0b}];
-    if[not got; :mk[`held;path;lock;.qetl.job.bounded.state.owner_desc lock]];
+    got:@[{.qetl.job.bounded.state.acquire_lock x; ""};worker;{[e] $[count e; e; "failed"]}];
+    if[count got; $[got like "acquire_lock: *"; :mk[`held;path;lock;.qetl.job.bounded.state.owner_desc lock]; 'got]];
     err:@[{.qetl.job.bounded.state.clear_checkpoint x; ""};worker;{[e] e}];
     .qetl.job.bounded.state.release_lock worker;
     if[count err; 'err];
     mk[$[has;`cleared;`none];path;lock;""]}
-
-/ ------------------------------------------------------------------- SHELL
-
-/ Convert a thrown error into a terminal failed status.
-/ .
-/ The convention is: deterministic code throws with a message prefixed by its
-/ own name, and the worker SHELL catches once and converts. That follows
-/ the existing pure/impure split rather than adding a second axis to
-/ remember - the code that throws is exactly the code that split already calls
-/ unit-testable, and the code that converts is exactly the shell.
-/ .
-/ Note an empty result is NOT an error and must not come through here: "ran,
-/ found no work" is an `idle status, a success. Conflating the two is the
-/ mistake, because an orchestrator that cannot tell them apart
-/ retries a successful no-op forever.
-/ @param worker the worker's name
-/ @param spec the run specification, for the status record
-/ @param progress what had been done when it failed - partial progress is
-/   kept, since a failed window published nothing but earlier windows
-/   in the pass did
-/ @param err the caught error string
-/ @return the status file path written
-.qetl.job.bounded.state.fail:{[worker;spec;progress;err]
-    .qetl.status.write_status[worker;worker;`failed;spec;progress;err]}
-
-/ Run a worker's pass under the shell contract: trap, convert, release.
-/ .
-/ `@[f;::;handler]` rather than `.[f;();handler]` - the latter fires its
-/ handler even when f SUCCEEDS on this build, discarding the real result.
-/ That is documented at length in scripts/processes/torq_pipeline.q's safe_timer, and
-/ it is the same trap here.
-/ @param worker the worker's name
-/ @param spec the run specification
-/ @param pass a niladic function performing one bounded pass, returning a
-/   progress dict
-/ @return the progress dict on success; on failure, writes a failed status
-/   and rethrows so the caller's own exit path still runs
-.qetl.job.bounded.state.run_pass:{[worker;spec;pass]
-    outcome:@[{(`ok;x[])};pass;{(`err;x)}];
-    if[`err~first outcome;
-        .qetl.job.bounded.state.fail[worker;spec;`cursor`rows_published`windows_completed!(0Np;0;0);last outcome];
-        .qetl.job.bounded.state.release_lock[worker];
-        '"run_pass: ",string[worker]," failed: ",last outcome];
-    last outcome}
 
 \d .

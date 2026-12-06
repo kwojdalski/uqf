@@ -188,7 +188,10 @@
     c:cols value tbl;
     / Functions, at any depth, compare as functions: a coverage run instruments
     / the stored copies, so a reload's own lambdas never match them by value.
-    fns:{$[type[x] within 100 112h; `function; type[x] in 0 99h; .z.s each x; x]};
+    / The identity (::) - what a registry holds for a hook not declared - is a
+    / type 101 too, and read as a function it let a redeclaration drop or add a
+    / check or facts hook unnoticed; it is its own token.
+    fns:{$[(::)~x; `none; type[x] within 100 112h; `function; type[x] in 0 99h; .z.s each x; x]};
     if[not fns[tbl name]~fns c!stored c;
         'who," is already declared as a ",kind," with a different declaration - a name is declared once, and a second would silently replace the first"]}
 

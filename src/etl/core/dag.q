@@ -479,6 +479,9 @@
 / another job writes, and the worker itself does not, is that table: the bare dataset,
 / with an edge from each producer. One the worker writes itself stays qualified, for
 / the reason external_ref gives; one nothing here writes is a true external input.
+/ So is one read over a transport that never reaches this stack's own tables
+/ (local_transports): an ODBC vendor's `trades` is not the `trades` a feed
+/ here writes, though it has the same bare name (#3259).
 / @return the workers whose input was resolved
 / @eg .qetl.dag.resolve_local_inputs[]
 .qetl.dag.resolve_local_inputs:{[]
@@ -488,9 +491,27 @@
         ins:d`inputs; outs:d`outputs;
         bare:{`$first "@" vs string x} each ins;
         local:{[w;outs;t] (not t in outs) and 0<count .qetl.dag.producers[t] except w}[w;outs] each bare;
+        local&:.qetl.dag.reads_local each ins;
         if[not any local; :`symbol$()];
         .qetl.dag.register[w;`kind`inputs`outputs!(`bounded;?[local;bare;ins];outs)];
         enlist w} each ws}
+
+/ The source transports that can read a table this stack writes: IPC to its own
+/ processes, and a local HDB root. ODBC, CSV and the rest read somewhere else.
+.qetl.dag.local_transports:`ipc`local
+
+/ Whether a worker input may read this stack's own tables: one whose source is
+/ declared with a transport outside local_transports does not. A bare input, or
+/ one naming no declared source (a graph registered by hand), may.
+/ @param input the input, as adopt_workers names it
+/ @return 0b when it reads a table somewhere else
+/ @eg .qetl.dag.reads_local each `$("trades";"deals@duckdb_deals")  ->  10b
+.qetl.dag.reads_local:{[input]
+    p:"@" vs string input;
+    if[1=count p; :1b];
+    src:`$last p;
+    if[not src in .qetl.source.defined[]; :1b];
+    (.qetl.source.def[src]`transport) in .qetl.dag.local_transports}
 
 / Refuse a cyclic graph, leaving the registry as it was found.
 / .
