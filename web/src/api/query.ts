@@ -85,7 +85,7 @@ export interface QueryResult extends Pollable {
   /** More rows existed than were returned, whatever cut them (#2220). */
   truncated: boolean;
   /** What cut them: the caller's `limit`, or a server row cap. */
-  cut_by: "limit" | "max_rows" | null;
+  cut_by: "limit" | "max_rows" | "policy" | null;
 }
 
 export function filterValue(

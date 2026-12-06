@@ -13,8 +13,8 @@
 / snapshots were stored in: a re-run of an older day, stored later, must not displace the newer fit. So a re-judged window picks the fit the live job would have had.
 / .
 / ON A FIT THAT CANNOT BE MADE. A sym with fewer fills carrying a placement time than the library's minimum, or whose features do not vary, is not fitted; the library
-/ refuses those by name (`bench_pretrade_cost_fit: ...`), the key is left without a fit for the day and the reason is logged; anything else is a defect and stops the
-/ run. A key with no fit publishes no pretrade_cost - never a default standing in for one. A flow whose HDB holds no `fill_orders` has no placements and so no fit.
+/ refuses those by name (refuses_history), the key is left without a fit for the day and the reason is logged; anything else - a param missing or not
+/ finite - is a defect and stops the run. A key with no fit publishes no pretrade_cost - never a default standing in for one. A flow whose HDB holds no `fill_orders` has no placements and so no fit.
 / .
 / A WINDOW IS ONE ALIGNED DAY (align = width). `time` is the window's start; fit_to is its end, the instant the fit may first be used.
 
@@ -35,10 +35,21 @@
 .qpipe.job.hdb_exec_benchmark_fit_backfill.fit_one:{[t;m;p]
     r:@[{(1b;.qf.exec.bench_pretrade_cost_fit[x;y;z])}[t;m];p;{(0b;x)}];
     if[first r; :last r];
-    / the library's own refusals are named by the fit (`bench_pretrade_cost_fit: ...`); a structural error is not one
-    if[not (last r) like "bench_pretrade_cost_fit:*"; 'last r];
+    / only the fit's refusals OF THE HISTORY leave a sym unfitted; a bad param is also named `bench_pretrade_cost_fit: ...` and is a defect (#3264)
+    if[not .qpipe.job.hdb_exec_benchmark_fit_backfill.refuses_history last r; 'last r];
     .qetl.log.ch.warn[`transform;"the pre-trade cost model was not fitted";(enlist[`sym]!enlist first t`sym),enlist[`reason]!enlist last r];
     ()}
+
+/ Is an error the fit's refusal of the history it was given - too few usable fills, or features that do not vary - rather than a defect
+/ (a param missing or not finite), which must stop the run?
+/ @param e the error, a string
+/ @return a boolean
+/ @eg .qpipe.job.hdb_exec_benchmark_fit_backfill.refuses_history "bench_pretrade_cost_fit: needs at least 20 usable fills (a placement time and a book at it), got 2"  ->  1b
+/ @eg .qpipe.job.hdb_exec_benchmark_fit_backfill.refuses_history "bench_pretrade_cost_fit: param params must be finite numbers"  ->  0b
+.qpipe.job.hdb_exec_benchmark_fit_backfill.refuses_history:{[e]
+    if[not 10h=type e; :0b];
+    / substrings by ss, not like: KDB-X refuses a like pattern with a prefix and a *middle* (nyi)
+    (e like "bench_pretrade_cost_fit:*") and any 0<count each e ss/: (": needs at least ";": the features are collinear")}
 
 / The snapshot content of a fit, and the id it is stored under.
 / @param sym the sym

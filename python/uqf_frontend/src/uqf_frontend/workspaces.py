@@ -213,9 +213,25 @@ class _Open:
     users: int = 0
 
 
+@dataclass
+class _Gate:
+    """One target's lock, and how many requests are using it - opening or
+    leasing through it. Dropped once none is and the target has no open
+    connection (GROWTH-10): a lock kept per name ever asked for grew with
+    every unknown or unreachable target a request named."""
+
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    refs: int = 0
+
+
 class Workspaces:
     """One open connection per target, shared by every request that names
-    it - the choice of target stays with each request."""
+    it - the choice of target stays with each request.
+
+    `_open` is read and changed only under `_lock` (RACES-16): `reap` and
+    `open_targets` iterate it there, and an insert under the target's own
+    lock alone failed one with "dictionary changed size during iteration".
+    A target's lock is always taken before `_lock`, never after."""
 
     def __init__(
         self,
@@ -231,7 +247,7 @@ class Workspaces:
         self._clock = clock
         self._idle = idle_seconds
         self._open: dict[str, _Open] = {}
-        self._locks: dict[str, threading.Lock] = {}
+        self._gates: dict[str, _Gate] = {}
         self._lock = threading.Lock()
         self._reap_every = REAP_EVERY_SECONDS
         self._stop = threading.Event()
@@ -251,32 +267,51 @@ class Workspaces:
         if name == LOCAL:
             yield self._local
             return
-        held = self._acquire(name)
+        gate = self._enter(name)
         try:
-            yield held.scope
+            held = self._acquire(name, gate)
+            try:
+                yield held.scope
+            finally:
+                with gate.lock:
+                    held.users -= 1
+                    held.used = self._clock()
         finally:
-            with self._locks[name]:
-                held.users -= 1
-                held.used = self._clock()
+            self._leave(name, gate)
 
-    def _acquire(self, name: str) -> _Open:
+    def _enter(self, name: str) -> _Gate:
+        """`name`'s gate, counted as in use until `_leave`."""
+        with self._lock:
+            gate = self._gates.setdefault(name, _Gate())
+            gate.refs += 1
+            return gate
+
+    def _leave(self, name: str, gate: _Gate) -> None:
+        """Stop using `gate`; drop it once nothing uses it and `name` has no
+        open connection - a failed open leaves nothing behind."""
+        with self._lock:
+            gate.refs -= 1
+            if gate.refs == 0 and name not in self._open and self._gates.get(name) is gate:
+                del self._gates[name]
+
+    def _acquire(self, name: str, gate: _Gate) -> _Open:
         if not self._settings.enable_writes:
             raise WritesDisabled(
                 f"a workspace on target {name} reaches it over ssh, so it needs remote "
                 "operations: set UQF_FRONTEND_ENABLE_WRITES=1 and UQF_FRONTEND_WRITE_TOKEN "
                 "on the server"
             )
-        with self._lock:
-            lock = self._locks.setdefault(name, threading.Lock())
-        with lock:
-            held = self._open.get(name)
+        with gate.lock:
+            with self._lock:
+                held = self._open.get(name)
             if held is not None and not held.connection.alive():
                 self._discard(name)
                 held = None
             if held is None:
                 connection = self._opener(self._settings, name)
                 held = _Open(connection, self._scope_for(name, connection), self._clock())
-                self._open[name] = held
+                with self._lock:
+                    self._open[name] = held
             held.used = self._clock()
             held.users += 1
             return held
@@ -323,7 +358,8 @@ class Workspaces:
         )
 
     def _discard(self, name: str) -> None:
-        held = self._open.pop(name, None)
+        with self._lock:
+            held = self._open.pop(name, None)
         if held is None:
             return
         close = getattr(held.scope.gateway, "close", None)
@@ -339,15 +375,19 @@ class Workspaces:
         with self._lock:
             stale = [n for n, h in self._open.items() if h.users == 0 and now - h.used > self._idle]
         for name in stale:
-            lock = self._locks[name]
-            if not lock.acquire(blocking=False):
-                continue
+            gate = self._enter(name)
             try:
-                held = self._open.get(name)
-                if held is not None and held.users == 0 and now - held.used > self._idle:
-                    self._discard(name)
+                if not gate.lock.acquire(blocking=False):
+                    continue
+                try:
+                    with self._lock:
+                        held = self._open.get(name)
+                    if held is not None and held.users == 0 and now - held.used > self._idle:
+                        self._discard(name)
+                finally:
+                    gate.lock.release()
             finally:
-                lock.release()
+                self._leave(name, gate)
 
     def start(self) -> None:
         """Run `reap` every REAP_EVERY_SECONDS in a daemon thread, so idle
@@ -381,5 +421,9 @@ class Workspaces:
         with self._lock:
             names = list(self._open)
         for name in names:
-            with self._locks[name]:
-                self._discard(name)
+            gate = self._enter(name)
+            try:
+                with gate.lock:
+                    self._discard(name)
+            finally:
+                self._leave(name, gate)

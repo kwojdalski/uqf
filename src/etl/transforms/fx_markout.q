@@ -32,7 +32,7 @@
 / so total = execution + sum(leg) + residual for every (execution, horizon),
 / and a wide output transform is a reshaping of this table alone.
 / step is the leg's place in its route, 1 upward, and 0 for every other kind, so
-/ (venue; fill_id; horizon; kind; step) is a key with no nulls in it.
+/ (venue; sym; fill_id; horizon; kind; step) is a key with no nulls in it.
 / price_t0/price_t1 are, per kind: total - the fill price and ref_h; execution -
 / the fill price and ref_0; leg - the leg's own mid at the execution and at the
 / horizon, in the leg's quote convention; residual - null.

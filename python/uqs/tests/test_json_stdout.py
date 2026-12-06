@@ -202,7 +202,7 @@ CASES: dict[str, tuple[list[str], str]] = {
         "cannot read",
     ),
     "deploy check": (["deploy", "check", "--profile", "nosuch"], "no profile 'nosuch'"),
-    "deploy history": (["deploy", "history", "nosuch-server-1731"], "deployments"),
+    "deploy history": (["deploy", "history", "nosuch-server-1731"], "is no target or server"),
     "target check": (["target", "check", "nosuch"], "no target or deployed server"),
     "target tunnel plan": (["target", "tunnel", "plan", "nosuch"], "no target or deployed server"),
     "target tunnel check": (

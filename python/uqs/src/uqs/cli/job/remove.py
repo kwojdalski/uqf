@@ -20,7 +20,7 @@ from uqs.cli.common.concepts import job_arg
 from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, OverrideOpt, ReasonOpt, dry_run_note
 from uqs.cli.common.shared import JOB_AUTHORING_PANEL, _die, _paths, console, job_app, log
-from uqs.cli.job.regenerate import report_regeneration
+from uqs.cli.job.regenerate import report_regeneration, tree_lock
 from uqs.paths import UqsError
 from uqs.scaffold.remove import plan_removal
 from uqs.scaffold.remove_policy import EVEN_IF_EDITED
@@ -38,6 +38,20 @@ def _document(removal, dry_run: bool) -> dict:
             "edits": [str(p) for p in removal.rewrites], "notes": removal.notes,
             "references": [r.render() for r in removal.references], "dry_run": dry_run,
             "ok": True}  # fmt: skip
+
+
+def _replanned(repo_root, confirmed, force: bool):
+    """The removal planned again under the tree lock, from the files as they are now: the
+    plan shown holds each edited file's whole new text, and written back after another
+    `uqs job` appended to it, it dropped that run's lines. Refused when what goes is no
+    longer what was confirmed."""
+    removal = plan_removal(repo_root, confirmed.name, force=force)
+    if (removal.deletes, list(removal.rewrites)) != (confirmed.deletes, list(confirmed.rewrites)):
+        raise UqsError(
+            f"the tree changed while removing {confirmed.name} was confirmed - nothing was "
+            "removed; run it again to see what it would remove now"
+        )
+    return removal
 
 
 class _Unregenerated(UqsError):
@@ -123,13 +137,15 @@ def remove_job(
     try:
         safety.json_needs_yes(as_json, yes, "remove the job")
         safety.confirm("Remove these?", yes=yes)
+        with tree_lock(repo_root):  # as `job new` writes: a concurrent append is not lost (#2919)
+            removal = _replanned(repo_root, removal, force)
+            removal.apply(repo_root)
+            if not as_json:
+                console.print(f"\n[green]removed {removal.name}[/]")
+            with console.capture() if as_json else contextlib.nullcontext() as captured:
+                regenerated = report_regeneration(repo_root)
     except UqsError as exc:
         _die(exc)
-    removal.apply(repo_root)
-    if not as_json:
-        console.print(f"\n[green]removed {removal.name}[/]")
-    with console.capture() if as_json else contextlib.nullcontext() as captured:
-        regenerated = report_regeneration(repo_root)
     if not regenerated:
         # The removal is written, but what it left does not regenerate - a
         # tree that may no longer load must not read as success to a script (#2843).

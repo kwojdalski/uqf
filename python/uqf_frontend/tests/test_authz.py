@@ -289,6 +289,10 @@ def _deny_all(req: Request_) -> str | None:
 #: and not a 422 - valid before and after the seam moved into a dependency.
 SAMPLES: dict[tuple[str, str], dict] = {
     ("DELETE", "/services/{target}/files"): {"json": {"paths": ["shared/file"], "confirmed": True}},
+    # FRONTPY-20: the API's document and its viewers are guarded routes too
+    ("GET", "/openapi.json"): {},
+    ("GET", "/docs"): {},
+    ("GET", "/redoc"): {},
     ("GET", "/ops/queue"): {},
     ("GET", "/ops/connections"): {},
     ("GET", "/ops/usage"): {},

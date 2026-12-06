@@ -73,6 +73,10 @@ def status_cmd(
     What a server runs: its current and previous releases, the last
     deployment's outcome, whether current's processes answer, and the lock.
     Read-only; it never takes the lock."""
+    if health_timeout <= 0:  # refused under its own name, not as the --verify-timeout it feeds
+        deploy_out.failed(
+            "uqs deploy status", "arguments", ValueError("--health-timeout must be positive")
+        )
     try:
         cfg, remote = _server(
             ctx,

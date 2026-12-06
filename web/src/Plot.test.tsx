@@ -142,6 +142,9 @@ it("labels a truncated result on the chart itself", () => {
   expect(
     title(result(rows, { truncated: true, cut_by: "max_rows" })),
   ).toContain("Truncated: the server row cap was reached at 3 rows");
+  expect(title(result(rows, { truncated: true, cut_by: "policy" }))).toContain(
+    "Truncated: the query policy's row limit was reached at 3 rows",
+  );
   expect(title(result(rows, { truncated: true, cut_by: "limit" }))).toContain(
     "Truncated: the first 3 rows; more exist",
   );

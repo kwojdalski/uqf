@@ -17,10 +17,11 @@ for /query and /catalog loads nothing of the orchestrator.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from uqf_frontend import control, instants, remote_files
+from uqf_frontend.catalog import QType
 from uqf_frontend.config import Settings
 from uqf_frontend.errors import FrontendError, ValidationFailed
 
@@ -82,8 +83,23 @@ def _value_text(column: str, value: Any) -> str:
     return text
 
 
-def filter_texts(filters: Sequence[Any]) -> list[str]:
-    """Each models.Filter as the COLUMN OP VALUE text uqs takes."""
+def _canonical(value: Any, qtype: QType | None, column: str) -> Any:
+    """A timestamp value as the one text q and /query read alike: UTC to the
+    nanosecond. /query's parser has already accepted it (the route ran
+    queries.build_filters first), and q's own reads some spellings it
+    accepts differently - an offset with seconds was null there (TWINS-11)."""
+    if qtype is not QType.TIMESTAMP or not isinstance(value, str):
+        return value
+    from uqf_frontend import queries
+
+    stamp = queries.coerce(value, qtype, column, as_list=False)
+    return stamp.dt.to_string("%Y-%m-%dT%H:%M:%S.%9fZ")[0]
+
+
+def filter_texts(filters: Sequence[Any], types: Mapping[str, QType] | None = None) -> list[str]:
+    """Each models.Filter as the COLUMN OP VALUE text uqs takes; a value of
+    a column `types` says is a timestamp in its canonical UTC text."""
+    types = types or {}
     texts = []
     for f in filters:
         if not _COLUMN.fullmatch(f.column):
@@ -91,11 +107,13 @@ def filter_texts(filters: Sequence[Any]) -> list[str]:
         if f.op == "in":
             if not isinstance(f.value, list) or not f.value:
                 raise ValidationFailed(f"filter on {f.column}: `in` takes a non-empty list")
-            values = ",".join(_value_text(f.column, v) for v in f.value)
+            values = ",".join(
+                _value_text(f.column, _canonical(v, types.get(f.column), f.column)) for v in f.value
+            )
         elif isinstance(f.value, list):
             raise ValidationFailed(f"filter on {f.column}: only `in` takes a list")
         else:
-            values = _value_text(f.column, f.value)
+            values = _value_text(f.column, _canonical(f.value, types.get(f.column), f.column))
         texts.append(f"{f.column}{TEXT_OPS[f.op]}{values}")
     return texts
 
@@ -115,6 +133,8 @@ _FLAG_FIELDS = {
     "slice": "slice",
     "limit": "limit",
     "table": "tables",
+    "from": "range_from",
+    "to": "range_to",
 }
 _FLAG = re.compile(r"--(" + "|".join(_FLAG_FIELDS) + r")\b")
 
@@ -123,11 +143,17 @@ def api_words(message: str) -> str:
     """*message* from uqs with each `uqs data diff` flag named as the
     request's field: `--left` as `left`, `--source-version` as `source_version`.
     """
+    from uqs import timerange
+
+    # the command line's ways to give a range, which a request has no use for
+    message = message.replace(f" - {timerange.USAGE}", "")
     return _FLAG.sub(lambda m: _FLAG_FIELDS[m.group(1)], message)
 
 
-def run(settings: Settings, req: Any) -> dict[str, Any]:
-    """`uqs data diff --json`'s document for `req` (a models.CompareRequest)."""
+def run(settings: Settings, req: Any, types: Mapping[str, QType] | None = None) -> dict[str, Any]:
+    """`uqs data diff --json`'s document for `req` (a models.CompareRequest).
+    `types` is each filter column's type, from the catalog the route checked
+    the filters against, so a timestamp reaches q in its canonical text."""
     from uqs import timerange
     from uqs.deploy import diff_endpoints
     from uqs.paths import UqsError, UqsUsageError
@@ -138,13 +164,20 @@ def run(settings: Settings, req: Any) -> dict[str, Any]:
     # compare a window up to 999 ns short of it - so does this (#2105).
     start = instants.bound("range_from", req.range_from)
     end = instants.bound("range_to", req.range_to)
-    filters = filter_texts(req.filters)
+    filters = filter_texts(req.filters, types)
     for name in sides(req.left, req.right):
         remote_files.target(settings, name)  # a registered target, or 404/409
+    if not end > start:
+        # Refused here, in the request's words: uqs's own refusal named
+        # `--from`/`--to` and ended with its command line's range forms (WEB-2).
+        raise ValidationFailed(
+            f"the window is empty: range_from {req.range_from} is not before range_to "
+            f"{req.range_to} - range_to is excluded, so it must be later than range_from"
+        )
     try:
         window = timerange.resolve(start.isoformat(), end.isoformat(), None, None)
     except UqsError as exc:
-        raise ValidationFailed(str(exc)) from None
+        raise ValidationFailed(api_words(str(exc))) from None
     try:
         doc = diff_endpoints.run(
             control._paths(settings), req.left, req.right, list(req.tables), window,
@@ -171,5 +204,8 @@ def run(settings: Settings, req: Any) -> dict[str, Any]:
     # null, as it was asked, so "" means only the no-slice-dimension slice (#2221).
     if req.source_version is None:
         doc = {**doc, "source_version": None, "slice": None}
+    # Each side is capped as /query's read is; said, rather than a limit of
+    # 100000 coming back as 10000 with nothing to tell why (FRONTPY-7).
+    limited_by = "max_rows" if req.limit > settings.max_rows else "limit"
     # The filters as they were sent, not the text they were rendered to.
-    return {**doc, "filters": [f.model_dump() for f in req.filters]}
+    return {**doc, "limited_by": limited_by, "filters": [f.model_dump() for f in req.filters]}

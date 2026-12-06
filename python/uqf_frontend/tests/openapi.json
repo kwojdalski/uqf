@@ -661,6 +661,7 @@
             "required": true,
             "schema": {
               "type": "string",
+              "minLength": 1,
               "title": "Dataset"
             }
           },
@@ -681,6 +682,7 @@
             "required": true,
             "schema": {
               "type": "string",
+              "minLength": 1,
               "title": "Source Version"
             }
           },
@@ -3340,7 +3342,17 @@
           },
           "limit": {
             "type": "integer",
-            "title": "Limit"
+            "title": "Limit",
+            "description": "rows read per side, at most"
+          },
+          "limited_by": {
+            "type": "string",
+            "enum": [
+              "limit",
+              "max_rows"
+            ],
+            "title": "Limited By",
+            "description": "which bound set `limit`: the request's own, or the server's UQF_FRONTEND_MAX_ROWS below it - a limit asked for past max_rows is cut to it"
           },
           "filters": {
             "items": {
@@ -3391,6 +3403,7 @@
           "range_from",
           "range_to",
           "limit",
+          "limited_by",
           "filters",
           "source_version",
           "slice",
@@ -5291,7 +5304,8 @@
                 "type": "string",
                 "enum": [
                   "limit",
-                  "max_rows"
+                  "max_rows",
+                  "policy"
                 ]
               },
               {
@@ -5299,7 +5313,7 @@
               }
             ],
             "title": "Cut By",
-            "description": "what cut a truncated result: the caller's `limit`, or a server row cap - UQF_FRONTEND_MAX_ROWS or the query policy's maxrows (#928, #1255); null when nothing did"
+            "description": "what cut a truncated result: the caller's `limit`, the server's UQF_FRONTEND_MAX_ROWS, or the query policy's maxrows below both (#928, #1255); null when nothing did"
           }
         },
         "type": "object",
@@ -6826,6 +6840,12 @@
               }
             ],
             "title": "Run Id"
+          },
+          "run_mode": {
+            "type": "string",
+            "title": "Run Mode",
+            "description": "`dry_run` for a rehearsal that wrote nothing - its completed is not coverage; `run` for real work; empty when the writer gave none",
+            "default": ""
           },
           "abandoned": {
             "type": "boolean",
