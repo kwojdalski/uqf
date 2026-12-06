@@ -37,7 +37,7 @@ actual/
 /dist/
 
 # A separate clone's declaration that bundles may be installed into it
-# (uqs.stack.bundles.INSTANCE_MARKER, #2732): never a commit of this repository.
+# (uqs.stack.bundle_instance.INSTANCE_MARKER, #2732): never a commit of this repository.
 /.uqf-instance
 
 # Everything the repository generates at runtime: the stack's data directory
@@ -114,7 +114,7 @@ docs/reference/q-api/
 /deploy_history.json
 /deploy_targets.log.jsonl
 /deploy_targets.toml.lock
-# The lock two `uqs job new` runs take turns on (uqs.cli.job.regenerate.TREE_LOCK, #2919).
+# The lock `uqs job new` runs and bundle installs take turns on (uqs.stack.generated.TREE_LOCK, #2919, #3241).
 /.uqs-job.lock
 
 # Host process settings (and bundle-installed rows), never repository defaults.

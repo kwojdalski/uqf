@@ -38,7 +38,7 @@ from uqs.model.declarations import (
 )
 from uqs.model.pipeline import PipelineKind
 from uqs.paths import UqsError, UqsUsageError
-from uqs.stack import bundles
+from uqs.stack import bundle_shadowing, bundles
 from uqs.stack import install as stack_install
 from uqs.stack.install import Item, Kind, Mode, Status
 
@@ -81,6 +81,18 @@ def _resolve_conflicts(items: list[Item], overwrite: bool, yes: bool, repo_root:
         for i in conflicts
         if safety.ask(f"{_where(i, repo_root)} exists and differs. Replace it?")
     }
+
+
+def _refuse_shadowing(todo: list[Item], repo_root: Path) -> None:
+    """Refuse, before anything is copied, a file defining a source, transform
+    or job the tree already defines elsewhere: the load plan read with the
+    files to install in place, as a bundle install is (#1545). A plain sidecar
+    skipped it, so a source redefined under another filename was installed
+    as "new" and q kept whichever loaded last (#3241)."""
+    try:
+        bundle_shadowing.refuse(repo_root, todo, [])
+    except UqsError as exc:
+        _die(exc)
 
 
 def _declarations(items: list[Item]) -> list[Declaration]:
@@ -280,7 +292,7 @@ def install_jobs(
         if given:  # a plain sidecar bypasses nothing: no check it makes takes an override
             _die(UqsUsageError(f"{option} applies to a BUNDLE (a folder holding bundle.json)"))
     try:
-        items = stack_install.plan(sidecar, repo_root)
+        items = stack_install.plan(sidecar, repo_root, mode)
     except (FileNotFoundError, UqsError) as exc:
         _die(UqsError(str(exc)))
 
@@ -308,6 +320,7 @@ def install_jobs(
     # about - the trace is needed exactly when it is too late to add it.
     install_bundle.refuse_untraced([i.source for i in todo])
     if dry_run:
+        _refuse_shadowing(todo, repo_root)
         console.print(dry_run_note())
         return
 
@@ -321,6 +334,7 @@ def install_jobs(
         if not todo:
             console.print("[yellow]Nothing installed:[/] every remaining file was kept as it is.")
             return
+        _refuse_shadowing(todo, repo_root)
         safety.confirm(f"Install {len(todo)} file(s) as {mode.value}?", yes=yes)
     except UqsError as exc:
         _die(exc)
