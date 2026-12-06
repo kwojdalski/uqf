@@ -131,6 +131,15 @@
     .qunit.assertEquals[k;`name`other`other`comment`name`other`other;
         "a:1, the block from / to \\ as one comment, then d:2 - not b and c as names"]};
 
+.qt.cov.test_an_indented_lone_slash_is_a_line_comment:{[t]
+    / q reads an indented lone / as a continuation that comments out its own
+    / line only, so b and c below are still code (#3268).
+    src:"{[x]\n    a:x+1;\n    /\n    b:a*2;\n    c}";
+    k:exec kind from .cov.tokens src where not kind in `ws`nl;
+    .qunit.assertEquals["j"$sum k=`comment;1;"one comment"];
+    .qunit.assertEquals["j"$sum k=`name;6;"x, a, x, b, a and c are all names"];
+    .qunit.assertEquals[last k;`close;"the function's closing brace is a token, not swallowed"]};
+
 .qt.cov.test_a_string_over_two_lines_is_one_string:{[t]
     k:exec kind from .cov.tokens "s:\"a\n b\"" where not kind in `ws`nl;
     .qunit.assertEquals[k;`name`other`string;"one string token, not an unterminated one"];
@@ -236,6 +245,29 @@
     `.qt.fixture.cov.deep set (enlist `decl)!enlist (enlist `f)!enlist .qt.fixture.cov.add;
     r:.cov.run[{[] .qt.fixture.cov.deep[`decl][`f][1;2]};enlist (::);.qt.cov.only[`.qt.fixture.cov.add]];
     .qunit.assertEquals[first r`iterations;1;"the walk reaches a nested capture"]};
+
+.qt.cov.test_a_copy_in_a_table_at_a_two_level_name_is_counted:{[t]
+    / A table directly under a namespace (.ns.t), not inside a dictionary there:
+    / the walk skipped those (#3268). Its own namespace, removed afterwards.
+    `.qtcovtable.holder set ([] name:`a`b; fn:(.qt.fixture.cov.add;.qt.fixture.cov.add));
+    r:.cov.run[{[] .qtcovtable.holder[0;`fn][1;2]};enlist (::);.qt.cov.only[`.qt.fixture.cov.add]];
+    put_back:.qtcovtable.holder[0;`fn]~.qt.fixture.cov.add;
+    ![`.;();0b;enlist `qtcovtable];
+    .qunit.assertEquals[first r`iterations;1;"a call through a table that captured the function is counted"];
+    .qunit.assertTrue[put_back;"and the table holds the original afterwards"]};
+
+.qt.cov.test_reseed_counts_what_it_rewrites_and_leaks_no_global:{[t]
+    / Two lambdas held by no global but the one holder, so the count is exact.
+    f:{[x] x+3268}; g:{[x] x-3268};
+    `.qt.fixture.cov.reseed_holder set (enlist `f)!enlist f;
+    had:`n in key `.cov;
+    n:.cov.reseed[enlist f;enlist g];
+    .qunit.assertTrue[.qt.fixture.cov.reseed_holder[`f]~g;"the holder was rewritten"];
+    back:.cov.reseed[enlist g;enlist f];
+    .qunit.assertEquals["j"$n;1;"the one rewrite is counted (#3268)"];
+    .qunit.assertEquals["j"$back;1;"and so is its undo"];
+    .qunit.assertEquals[`n in key `.cov;had;"no .cov.n is left behind"];
+    .qunit.assertTrue[.qt.fixture.cov.reseed_holder[`f]~f;"the holder is back"]};
 
 .qt.cov.test_an_unrelated_global_is_left_alone:{[t]
     `.qt.fixture.cov.untouched_dict set (enlist `g)!enlist .qt.fixture.cov.branch;
