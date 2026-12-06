@@ -340,6 +340,16 @@
     .qetl.refprice.define[`cfg2;`sym`rules!(`BTC;base)];
     .qunit.assertTrue[((.qetl.refprice.def `cfg2)`config_id)<>id;"and the name is part of it: two definitions never share an id"]};
 
+/ #3319: PeachQ's asc left an `s# on a variant's empty or one-key params, the recorded text printed it, and
+/ the demo's config_id differed by interpreter. The id below is the one KDB-X has always given it.
+.qt.qetl.refprice.test_the_config_id_is_the_same_on_every_interpreter:{[t]
+    d:.qetl.refprice.def .qetl.refprice.demo[];
+    .qunit.assertEquals[d`config_id;`refprice_479e06ab74781092;"the demo's id"];
+    eff:raze (.qetl.refprice.content d)`effective;
+    .qunit.assertEquals[0;count ss[eff;"`s#"];"none at all"];
+    p:(.qetl.reference.def first value d`variants)`params;
+    .qunit.assertEquals[attr key p;`;"and the variant's params are not a step dictionary"]};
+
 / The effective variant is recorded as text: -3! cut it at the console width, so a change past the cut-off kept the id.
 / The default width is set while the ids are made, and the process's put back.
 .qt.qetl.refprice.test_a_variant_changed_past_the_console_width_is_another_config_id:{[t]
