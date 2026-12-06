@@ -203,11 +203,13 @@ def refuse_running_writers(
             "its end of day cannot be checked, so nothing is written",
             command,
         )
-    for proc in where.observation.consumers:
+    obs = where.observation
+    for proc in [*obs.consumers, *obs.unmanaged_down]:
         if proc.proctype == "wdb" and not proc.up:
             # The attachment's own wdb writes this HDB; down, it cannot say it is
             # not about to (a restart replays and writes down), and "down" is not
-            # "idle" (AD2-5, #3177).
+            # "idle" (AD2-5, #3177). A down wdb it does not manage may write it
+            # too, and cannot say where it writes (ATTACH2-1).
             raise policy.HdbWriteRefused(
                 policy.WRITER_UNREACHABLE,
                 f"{proc.procname} does not answer ({proc.error or 'down'}): whether it is "

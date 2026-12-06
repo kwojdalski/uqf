@@ -133,9 +133,14 @@ def _fresh(att: Attachment, state_dir: Path | None) -> Manifest:
         fresh.history = [*m.history, *fresh.history]
         return fresh
     if set(m.tables) != {t.name for t in att.tables}:
+        how = (
+            "it is detached and its stack kept them, so attach these under another name"
+            if m.state == "detached"  # nothing left to detach (ATTACH-16)
+            else "detach it first"
+        )
         raise AttachmentError(
             f"attachment {att.name} was applied for tables {sorted(m.tables)}, not "
-            f"{sorted(t.name for t in att.tables)}: detach it first"
+            f"{sorted(t.name for t in att.tables)}: {how}"
         )
     return m
 
@@ -182,6 +187,9 @@ def _register(m: Manifest, ipc: Ipc, att: Attachment, tp: Proc, spec: TableSpec)
 
 def _interpret(m: Manifest, op: manifest.Op, answer: dict, process: str, table: str) -> Step:
     status = answer.get("status")
+    if status in ("owned", "shared") and not answer.get("matches", True):
+        # the table is there with another shape: not ours to publish into (ATTACH2-6)
+        status = "existing"
     if status in ("created", "owned"):
         post = {k: answer[k] for k in ("logs", "handle", "replayed") if k in answer}
         m.finish(
@@ -199,6 +207,16 @@ def _interpret(m: Manifest, op: manifest.Op, answer: dict, process: str, table: 
         m.finish(op, DONE, EXISTING, {}, "pre-existing table; never removed")
         return Step(op.op, process, table, "subscribed", "pre-existing table, subscription added")
     detail = answer.get("detail") or "the table exists with another shape"
+    if left := answer.get("undo_failed"):
+        # Part of the registration may still be in place: journalled as of unknown
+        # outcome, so detach probes and removes it, never as "failed: nothing
+        # happened" (ATTACH-17).
+        m.finish(op, manifest.PENDING, note=f"{detail}; undo of step(s) {left} failed")
+        raise AttachmentError(
+            f"{process}: {table}: {status}: {detail}; undoing it failed at step(s) "
+            f"{', '.join(map(str, left))}, so part of the registration may still be on "
+            f"{process}: `uqs job attachment remove {m.attachment}` checks and removes it"
+        )
     m.finish(op, FAILED, note=str(detail))
     raise AttachmentError(f"{process}: {table}: {status}: {detail}")
 

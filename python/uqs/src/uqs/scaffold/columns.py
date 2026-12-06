@@ -19,13 +19,12 @@ raw_columns.py: it reads this table but follows none of a plant table's rules.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 
 from uqs.generated.q_facts import Q_TYPE_CHARS
 from uqs.model import plant_metadata, schemas
-from uqs.model.qnames import Q_WORDS, column_reserved_reason, reserved_reason
+from uqs.model.qnames import COLUMN_NAME, Q_WORDS, column_reserved_reason, reserved_reason
 from uqs.paths import TABLES_FILE, UqsError
 
 #: The column every plant table leads with: `.u.upd` stamps it, and every
@@ -87,7 +86,7 @@ TYPES: tuple[ColumnType, ...] = (
 _BY_NAME = {t.name: t for t in TYPES}
 _BY_LITERAL = {t.literal: t for t in TYPES}
 
-_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
+_NAME = COLUMN_NAME  # the rule attach/schema.py applies too (TWINS-8)
 
 
 def type_named(name: str) -> ColumnType | None:

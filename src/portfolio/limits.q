@@ -128,6 +128,26 @@
     raze {[t;scope;metric]
         ?[t;();0b;scope!scope] ,' ([] metric:(count t)#metric; observed:"f"$t metric)}[t;scope] each m}
 
+/ Private: refuse measurements and limits that cannot be compared - measured
+/ not a table or missing its columns, malformed limits, or limits scoped on a
+/ column the measurements do not carry - naming the caller. The checks
+/ evaluate and unmatched_limits share: unmatched_limits threw a bare column
+/ error where evaluate named the scope (#3266).
+/ @param fn the caller's name, for the message
+/ @param measured the long-form measurements
+/ @param limits the limits table
+/ @return the limits' scope columns
+/ @private
+.qf.port.require_scoped:{[fn;measured;limits]
+    if[not 98h=type measured; '(string fn),": measured must be a table"];
+    .qf.util.require_cols[fn;`measured;measured;.qf.port.required_measured_cols];
+    .qf.port.require_limits[limits];
+    scope:.qf.port.scope_cols[limits];
+    unknown:scope where not scope in cols measured;
+    if[count unknown;
+        '(string fn),": limits are scoped on ",(", " sv string unknown),", which the measurements do not carry - roll the book up to the level the limits are written at"];
+    scope}
+
 / Compare measured values with their caps and return the breaches.
 / .
 / A LEFT JOIN from measured onto limits, so a measured scope with no limit
@@ -149,13 +169,7 @@
 / @throws error when either table is malformed, or a limited scope's observed is null
 / @eg count .qf.port.evaluate[([] sym:enlist `EURUSD; metric:enlist `base_qty; observed:enlist 2e6);([] sym:enlist `EURUSD; metric:enlist `base_qty; cap:enlist 1e6)] -> 1
 .qf.port.evaluate:{[measured;limits]
-    if[not 98h=type measured; '"evaluate: measured must be a table"];
-    .qf.util.require_cols[`evaluate;`measured;measured;.qf.port.required_measured_cols];
-    .qf.port.require_limits[limits];
-    scope:.qf.port.scope_cols[limits];
-    unknown:scope where not scope in cols measured;
-    if[count unknown;
-        '"evaluate: limits are scoped on ",(", " sv string unknown),", which the measurements do not carry - roll the book up to the level the limits are written at"];
+    scope:.qf.port.require_scoped[`evaluate;measured;limits];
     keyed:(scope,`metric) xkey $[`severity in cols limits; limits; update severity:`hard from limits];
     joined:measured lj keyed;
     policed:select from joined where not null cap;
@@ -174,9 +188,11 @@
 / @param measured the long-form measurements
 / @param limits the limits table
 / @return the limit rows with no matching measurement
+/ @throws error, as evaluate does, when either table is malformed or the limits
+/   are scoped on a column the measurements do not carry
 / @eg count .qf.port.unmatched_limits[([] sym:enlist `EURUSD; metric:enlist `base_qty; observed:enlist 1f);([] sym:enlist `GBPUSD; metric:enlist `base_qty; cap:enlist 1e6)] -> 1
 .qf.port.unmatched_limits:{[measured;limits]
-    scope:.qf.port.scope_cols[limits];
+    scope:.qf.port.require_scoped[`unmatched_limits;measured;limits];
     ident:?[measured;();0b;(scope,`metric)!scope,`metric];
     limits where not (?[limits;();0b;(scope,`metric)!scope,`metric]) in ident}
 

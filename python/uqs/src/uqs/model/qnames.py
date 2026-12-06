@@ -9,6 +9,8 @@ completes each rule is held to q's own output by `test_qnames.py`.
 
 from __future__ import annotations
 
+import re
+
 from uqs.generated.q_facts import CFG_ENV_PREFIX, SOURCE_CREDENTIAL_PREFIX
 
 
@@ -90,3 +92,21 @@ def column_reserved_reason(name: str) -> str | None:
             "(queries would read the partition's value, not the stored one)"
         )
     return None
+
+
+#: The spelling a plant table's column may take: lower-case, from a letter.
+COLUMN_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
+
+
+def column_name_reason(name: str) -> str | None:
+    """Why `name` cannot name a plant table's column, or None - the one rule a
+    scaffold (scaffold/columns.py) and an attachment (attach/schema.py) both
+    apply, so a table one refuses the other does not take (TWINS-8)."""
+    if not COLUMN_NAME.fullmatch(name):
+        return (
+            "not lower_snake_case (a column starts with a letter and holds only lower-case "
+            "letters, digits and underscores)"
+        )
+    if name in Q_WORDS:
+        return "a q keyword (q refuses it as a table literal's column with `assign`)"
+    return column_reserved_reason(name)

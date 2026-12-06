@@ -537,3 +537,12 @@
     / the fit's result is the same whether the default is stated or not
     long:.qt.qf.mkt.volatility_models.book 0.001*.qt.qf.mkt.volatility_models.normals[150;5];
     .qunit.assertEquals[.qf.mkt.vol_kalman_fit[long;enlist[`offset_share]!enlist 1e-5];.qf.mkt.vol_kalman_fit[long;::];"1e-5 is the default"]};
+
+.qt.qf.mkt.volatility_models.test_hawkes_does_not_read_a_zero_mid_placeholder_as_a_price:{[t]
+    / #3265: a withdrawn book's zero mid was two change events, to 0 and back; it is not a priced row.
+    tm:2026.09.17D10:00:00.000000000+1000000000*til 6;
+    clean:([] time:tm; mid:100 100 100 100 100 100f);
+    gap:([] time:tm; mid:100 100 0 100 100 100f);
+    .qunit.assertEquals[(.qf.mkt.vol_mid_events gap)`events;`float$();"no change event at the placeholder"];
+    f:`mu`alpha`beta!(0.2;0.5;1f);
+    .qunit.assertEquals[.qf.mkt.vol_hawkes[gap;enlist[`params]!enlist f];.qf.mkt.vol_hawkes[clean;enlist[`params]!enlist f];"the same intensity as the clean window"]};

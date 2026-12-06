@@ -46,7 +46,7 @@
     .qt.support.assertApprox[enlist .qf.mkt.vol_abs_autocorr[w;::];enlist -1f;1e-9;"lag 1 of an alternation"];
     .qt.support.assertApprox[enlist .qf.mkt.vol_abs_autocorr[w;enlist[`lag]!enlist 2];enlist 1f;1e-9;"lag 2 of an alternation"];
     .qunit.assertTrue[null .qf.mkt.vol_abs_autocorr[.qt.qf.mkt.volatility_tails.walk 0.01 -0.03 0.02 -0.04;enlist[`lag]!enlist 2];"two lagged pairs are too few"];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_abs_autocorr[w;enlist[`lag]!enlist 0]};w;"vol_abs_autocorr: param lag must be at least 1";"a zero lag"]};
+    .qunit.assertThrows[{[w] .qf.mkt.vol_abs_autocorr[w;enlist[`lag]!enlist 0]};w;"vol_abs_autocorr: param lag must be a whole number, at least 1";"a zero lag"]};
 
 .qt.qf.mkt.volatility_tails.test_ratio_short_long_compares_the_recent_return_size_with_the_whole_windows:{[t]
     / returns .01 .01 .01 .01 .02 .02: mean r^2 = (4e-4 + 8e-4)/6 = 2e-4; the last 2 seconds hold the two .02: mean 4e-4;
@@ -87,7 +87,7 @@
     .qunit.assertThrows[{[w] .qf.mkt.vol_ratio_short_long[w;enlist[`step]!enlist 0D]};short;"vol_ratio_short_long: param step must be a positive timespan";"ratio_short_long step"];
     .qunit.assertThrows[{[w] .qf.mkt.vol_volvol[w;enlist[`step]!enlist 0D]};short;"vol_volvol: param step must be a positive timespan";"volvol step"];
     .qunit.assertThrows[{[w] .qf.mkt.vol_abs_autocorr[w;enlist[`step]!enlist 0D]};short;"vol_abs_autocorr: param step must be a positive timespan";"abs_autocorr step"];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_abs_autocorr[w;enlist[`lag]!enlist 0]};short;"vol_abs_autocorr: param lag must be at least 1";"lag 0, one row"]};
+    .qunit.assertThrows[{[w] .qf.mkt.vol_abs_autocorr[w;enlist[`lag]!enlist 0]};short;"vol_abs_autocorr: param lag must be a whole number, at least 1";"lag 0, one row"]};
 
 .qt.qf.mkt.volatility_tails.test_volvol_leaves_out_a_trailing_partial_sub_window:{[t]
     / #3200: a constant 3% a second path has no volatility of volatility. Eight returns in 2s sub-windows are four whole
@@ -98,3 +98,15 @@
     .qt.support.assertApprox[enlist .qf.mkt.vol_volvol[w;sub];enlist 0f;1e-12;"four whole sub-windows"];
     .qt.support.assertApprox[enlist .qf.mkt.vol_volvol[8#w;sub];enlist 0f;1e-12;"three whole, the trailing one left out"];
     .qunit.assertTrue[null .qf.mkt.vol_volvol[6#w;sub];"five returns: two whole sub-windows are not enough"]};
+
+.qt.qf.mkt.volatility_tails.test_abs_autocorr_is_null_when_every_return_has_one_size:{[t]
+    / #3265: a mid alternating 1.1, 1.1001 has returns of one size, which differ only by float noise; cor read that noise as 1 on
+    / PeachQ and as null on KDB-X. No variation in |r|, as documented, is null.
+    tm:2026.09.17D10:00:00.000000000+1000000000*til 40;
+    .qunit.assertTrue[null .qf.mkt.vol_abs_autocorr[([] time:tm; mid:40#1.1 1.1001);::];"returns of one size, up to noise"];
+    .qunit.assertTrue[null .qf.mkt.vol_abs_autocorr[([] time:tm; mid:40#100 101f);::];"and exactly"]};
+
+.qt.qf.mkt.volatility_tails.test_abs_autocorr_refuses_a_fraction_of_a_lag:{[t]
+    / #3265: lag 1.5 was rounded to 2.
+    w:([] time:2026.09.17D10:00:00.000000000+1000000000*til 9; mid:100f*exp 0 0.01 0.03 0.02 0.035 0.01 0.02 0.04 0.03);
+    .qunit.assertThrows[{[w] .qf.mkt.vol_abs_autocorr[w;enlist[`lag]!enlist 1.5]};w;"vol_abs_autocorr: param lag must be a whole number, at least 1";"a fraction of a lag"]};

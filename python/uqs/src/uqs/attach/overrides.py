@@ -171,6 +171,9 @@ POLICY: dict[str, Policy] = {
         False,
         "the running publisher could not open a connection to the stack it publishes to",
     ),
+    "PUBLISHER_NOT_RUNNING": Policy(
+        False, "the publisher just started is not running: there is nothing to verify"
+    ),
     "PUBLISHER_UNRESPONSIVE": Policy(
         False,
         "the publisher listens but did not answer: its startup has not finished, and a "
@@ -183,6 +186,7 @@ POLICY: dict[str, Policy] = {
     ),
     "NO_TICKERPLANT": Policy(False, "there is nothing to publish to"),
     "AMBIGUOUS_TICKERPLANT": Policy(False, "name the tickerplant with --tickerplant"),
+    "NOT_A_TICKERPLANT": Policy(False, "name the stack's tickerplant with --tickerplant"),
     "TICKERPLANT_UNADDRESSABLE": Policy(
         False, "a tickerplant discovery lists with no port cannot be asked or published to"
     ),

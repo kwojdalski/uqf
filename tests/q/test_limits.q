@@ -258,3 +258,12 @@
     r1:.qf.port.throttle[.qf.port.no_alerts[];1#br;2026.01.01D09:00;0D00:05];
     r2:.qf.port.throttle[r1`state;1_br;2026.01.01D09:01;0D00:05];
     .qunit.assertEquals[count r2`alerts;1;"desk B's first breach alerts although desk A's has just alerted"]};
+
+/ #3266: limits scoped on a column the measurements lack were a bare column
+/ error from unmatched_limits, where evaluate names the scope.
+.qt.qf.port.limits.test_unmatched_limits_names_a_scope_the_measurements_lack:{[t]
+    m:.qf.port.measure[.qf.port.rollup[.qt.qf.port.limits.mk_book[];`sym];`base_qty];
+    .qunit.assertThrows[.qf.port.unmatched_limits[m;];.qt.qf.port.limits.mk_limits[];
+        "unmatched_limits: limits are scoped on book, which the measurements do not carry*";"as evaluate says it"];
+    .qunit.assertThrows[.qf.port.evaluate[m;];.qt.qf.port.limits.mk_limits[];
+        "evaluate: limits are scoped on book, which the measurements do not carry*";"evaluate keeps its words"]};

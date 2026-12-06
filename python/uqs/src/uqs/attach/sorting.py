@@ -216,7 +216,10 @@ def checks(
                     describe(live) or "no rows: the default rule applies",
                 )
             )
-        for path in sorted({r.path for r in rs if r.path}):
+        # A remote stack's sort.csv is on its machine: a file at that path here is
+        # another one, and reading it would verify the wrong file (ATTACH-15).
+        local = host.is_local(att.stack.host)
+        for path in sorted({r.path for r in rs if r.path and local}):
             if not Path(path).is_file():
                 continue
             try:
@@ -261,15 +264,24 @@ def resolve_pending(m: Manifest, *, save: bool) -> list[tuple[str, str, str]]:
     return out
 
 
-def _needed_elsewhere(name: str, path: str, table: str, state_dir: Path | None) -> list[str]:
-    """Other attachments whose manifests rely on the rows for `table` in `path`."""
+def _needed_elsewhere(
+    name: str, path: str, table: str, state_dir: Path | None
+) -> tuple[list[str], list[tuple[str, str]]]:
+    """Other attachments whose manifests rely on the rows for `table` in `path`,
+    and (name, why) for each whose manifest cannot be read - which may, so each
+    is its own blocker rather than an error stopping every detach (ATTACH-10)."""
     from uqs.attach import config
 
-    users = []
+    users: list[str] = []
+    unread: list[tuple[str, str]] = []
     for other in config.names(state_dir):
         if other == name or not Manifest.exists(other, state_dir):
             continue
-        om = Manifest.load(other, state_dir)
+        try:
+            om = Manifest.load(other, state_dir)
+        except AttachmentError as exc:
+            unread.append((other, str(exc)))
+            continue
         if om.state in ("rolled_back", "detached"):
             continue
         if any(
@@ -278,7 +290,7 @@ def _needed_elsewhere(name: str, path: str, table: str, state_dir: Path | None) 
             for o in om.operations
         ):  # fmt: skip
             users.append(other)
-    return users
+    return users, unread
 
 
 def blockers(
@@ -312,13 +324,23 @@ def blockers(
                 )
                 for p in removal_problems(op.post, op.table)
             ]
-            for user in _needed_elsewhere(att.name, op.process, op.table, state_dir):
+            users, unread = _needed_elsewhere(att.name, op.process, op.table, state_dir)
+            for user in users:
                 out.append(
                     (
                         "sort.csv",
                         f"the sort.csv rows for {op.table} in {op.process} are relied on by "
                         f"attachment {user}",
                         f"detach {user} first, or keep the rows",
+                    )
+                )
+            for user, why in unread:
+                out.append(
+                    (
+                        "sort.csv",
+                        f"whether attachment {user} relies on the sort.csv rows for {op.table} "
+                        f"in {op.process} cannot be told: {why}",
+                        f"repair or remove attachment {user}'s manifest, then detach again",
                     )
                 )
         if not Path(op.process).is_file():

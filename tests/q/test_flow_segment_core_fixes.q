@@ -408,3 +408,10 @@
     .qunit.assertEquals[.qetl.segment.load_model r`model_id;m;"and is what is stored under its id"];
     .qunit.assertEquals[.qetl.segment.anchor_of m;m`vol_anchor;"a model carries the volatility it was fitted at"];
     .qunit.assertTrue[null .qetl.segment.anchor_of `k`centroids!(3;());"a model stored before it did has none, and its window is read as it was"]};
+
+.qt.qetl.segment.core_fixes.test_round_sig_and_curve_column_round_a_half_the_same_on_every_interpreter:{[t]
+    / #3265: `long$ rounds a half away from zero on KDB-X and to even on PeachQ. round_sig of 123456789012.5 kept the twelfth digit
+    / at 3 on one and 2 on the other; curve_column named 2.5ms curve_3ms on one and curve_2ms on the other, where 1.5ms was curve_2ms
+    / too. A sub-millisecond horizon is named in microseconds, so two horizons never share a column.
+    .qunit.assertEquals[.qetl.segment.round_sig 123456789012.5 -123456789012.5;123456789013 -123456789013f;"half away from zero"];
+    .qunit.assertEquals[.qetl.segment.curve_column each 0D00:00:00.0025 0D00:00:00.0015 0D00:00:00.002 0D00:00:00.000000001 0D00:00:10;`curve_2500us`curve_1500us`curve_2ms`curve_1ns`curve_10000ms;"distinct names, whole milliseconds as before"]};

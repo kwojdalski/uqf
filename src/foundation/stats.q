@@ -72,4 +72,25 @@
              (.qf.math.horner_eval[a;r]*q) % .qf.math.horner_eval[b;r]]]};
     $[0>type p; one[a;b;c;d;plow;phigh;p]; one[a;b;c;d;plow;phigh] each p]};
 
+/ Round to the nearest whole number, a half away from zero, the same on every interpreter: q's `long$ rounds a half
+/ away from zero on KDB-X and to even on PeachQ, so 2.5 was 3 on one and 2 on the other, and a figure rounded by it
+/ came out differently on the two (#3265).
+/ @param x a number or a numeric vector
+/ @return x rounded to whole numbers, as longs; a null stays null
+/ @eg .qf.math.round_half_away -2.5 0.5 1.4 2.5  -> -3 1 1 3
+.qf.math.round_half_away:{[x] (signum x)*floor (0.5+abs x)};
+
+/ Does a series not vary, once floating-point noise is set aside? A constant series has a variance of 0 in exact
+/ arithmetic but of a few units in the last place in floats, and how many depends on the interpreter (var 40#0.3 is
+/ 3e-33 on KDB-X and 0 on PeachQ), so a guard written var>0 let noise decide: a regression slope divided by that
+/ noise came out at 1e13 on one interpreter and a plain number on the other (#3265). The variance is compared with
+/ the mean square, so the test does not depend on the series' unit.
+/ @param x a numeric vector; nulls are left out
+/ @return 1b when the variance is at most 1e-10 of the mean square (an all-zero series is flat), or with fewer than two values
+/ @eg .qf.math.is_flat 40#0.3  -> 1b
+/ @eg .qf.math.is_flat 1 2 3f  -> 0b
+.qf.math.is_flat:{[x]
+    v:"f"$x where not null x;
+    $[2>count v; 1b; (var v)<=1e-10*avg v*v]};
+
 \d .

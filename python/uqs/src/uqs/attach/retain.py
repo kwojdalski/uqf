@@ -70,7 +70,9 @@ def retain(
                 try:
                     result.steps.append(unblock(att, m, op, ipc, procs))
                 except (AttachmentError, OSError) as exc:
-                    result.retained.append(f"{op.op} {op.process}: {op.table} ({exc})")
+                    # Left in the file, the block makes this a user again at the next
+                    # tickerplant restart: not detached until it goes (ATTACH2-2).
+                    unleft.append(f"the +uses block for {op.table} could not be removed: {exc}")
                 continue
             try:
                 leave(ipc, procs, m, op)
@@ -83,8 +85,9 @@ def retain(
             )
     if unleft:
         # Recorded as left, the table's creator would see a user the ledger still
-        # lists and refuse its own detach for good (AD2-1, #3177): stop here, so a
-        # retry once the process is up finishes it.
+        # lists and refuse its own detach for good (AD2-1, #3177), and a +uses block
+        # left behind would make it a user again (ATTACH2-2): stop here, so a retry
+        # once the cause is fixed finishes it.
         raise AttachmentError("; ".join(unleft))
     if not result.dry_run:
         m.set_state("detached", "; ".join(result.evidence.reasons + result.evidence.unknown))

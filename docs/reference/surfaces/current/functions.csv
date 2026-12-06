@@ -1745,10 +1745,12 @@ qf.math,PI,value,,
 qf.math,burstiness,function,1,gaps
 qf.math,horner_eval,function,2,coeffs x
 qf.math,inv_ncdf,function,1,p
+qf.math,is_flat,function,1,x
 qf.math,ncdf,function,1,x
 qf.math,nearest,function,2,centroids z
 qf.math,npdf,function,1,x
 qf.math,robust_std,function,1,x
+qf.math,round_half_away,function,1,x
 qf.math,shrink,function,4,n k x baseline
 qf.math,zscore_apply,function,2,fit x
 qf.math,zscore_fit,function,2,x pool
@@ -1772,6 +1774,7 @@ qf.mkt,book_crossed,function,1,book
 qf.mkt,book_from_wide_levels,function,3,tbl level_groups sym_cols
 qf.mkt,book_pressure_at_level,function,3,bid_sizes ask_sizes level
 qf.mkt,book_slope,function,2,prices sizes
+qf.mkt,bucket_closes,function,3,cum bucket n
 qf.mkt,cancel_to_trade_ratio,function,1,tape
 qf.mkt,cancel_to_trade_ratio_by,function,3,tape bucket_size group_cols
 qf.mkt,candidate_symbol_columns,function,3,tbl allowlist cardinality_ratio
@@ -1780,6 +1783,7 @@ qf.mkt,ccy_shortest_path,function,3,avail_syms start_ccy goal_ccy
 qf.mkt,check_market_data_quality,function,2,quotes max_spread_bps
 qf.mkt,check_stale_quotes,function,3,quotes as_of max_age
 qf.mkt,combine_oriented_books,function,2,book_ab book_bc
+qf.mkt,complete_buckets,function,2,total bucket
 qf.mkt,cross_book,function,4,sym1 book1 sym2 book2
 qf.mkt,cross_book_at,function,5,quotes sym as_of sizes book_sides
 qf.mkt,cross_book_at_sizes,function,6,sym1 book1 sym2 book2 sizes book_sides
@@ -1935,6 +1939,7 @@ qf.mkt,vol_hawkes_fit,function,2,history p
 qf.mkt,vol_hl_range_bps,function,2,w p
 qf.mkt,vol_imbalance_vol,function,2,w p
 qf.mkt,vol_inputs,value,,
+qf.mkt,vol_is_price,function,1,px
 qf.mkt,vol_jump,function,2,w p
 qf.mkt,vol_kalman,function,2,w p
 qf.mkt,vol_kalman_fit,function,2,history p
@@ -2007,8 +2012,10 @@ qf.port,empty_book,function,1,
 qf.port,empty_desk_book,function,1,group_cols
 qf.port,evaluate,function,2,measured limits
 qf.port,first_deliveries,function,3,seen batch keep
+qf.port,flat_relative,value,,
 qf.port,flat_tolerance,value,,
 qf.port,is_flat,function,1,qty
+qf.port,is_flat_netted,function,2,qty scale
 qf.port,measure,function,2,book metrics
 qf.port,no_alerts,function,1,
 qf.port,no_fills_applied,function,1,
