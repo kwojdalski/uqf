@@ -46,7 +46,7 @@ def _settings(tmp_path: Path, **kw: Any) -> Settings:
         "max_rows": 5000,
         "enable_writes": True,
         "write_token": TOKEN,
-        "allowed_hosts": ("testserver",),
+        "allowed_hosts": ("localhost", "testserver"),
         "trusted_identity_header": HEADER,
         "trusted_proxies": (PROXY,),
         "policy_file": policy,

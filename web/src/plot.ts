@@ -39,8 +39,12 @@ export function plottableColumns(
 }
 
 /** A y value Plotly can place, or null - which Plotly leaves as a gap. A null,
- *  NaN, or the "inf"/"-inf" the server sends for an infinity is never 0. */
+ *  NaN, or the "inf"/"-inf" the server sends for an infinity is never 0. A
+ *  long or timespan past 2^53 arrives as its digits (parseJson, WEB-4): it
+ *  is placed at the nearest double, which a chart can draw, rather than left
+ *  out as missing (#3344). */
 export function yValue(value: unknown): number | null {
+  if (typeof value === "string" && /^-?\d+$/.test(value)) return Number(value);
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 

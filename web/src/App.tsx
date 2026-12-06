@@ -18,7 +18,7 @@ import type {
   ProcessConfigResult,
 } from "./api/control";
 import type { Health } from "./api/health";
-import type { Backfill, OpsData } from "./api/ops";
+import type { Backfill, OpsData, ProcessHealth } from "./api/ops";
 import {
   type Catalog,
   type Coverage,
@@ -92,6 +92,8 @@ const NUMERIC = new Set([
   "date",
 ]);
 const INFINITY: Record<string, string> = { inf: "∞", "-inf": "-∞" };
+/** A whole number as parseJson keeps one past 2^53: its own digits. */
+const WHOLE = /^-?\d+$/;
 function text(value: unknown, decimals?: number | null, type?: string) {
   if (value == null) return "—";
   if (typeof value === "object") return JSON.stringify(value);
@@ -105,7 +107,13 @@ function text(value: unknown, decimals?: number | null, type?: string) {
     value in INFINITY
   )
     return INFINITY[value];
-  if (type === "timespan" && typeof value === "number")
+  // A timespan past 2^53 ns (about 104 days) arrives as its digits, kept
+  // exact by parseJson (WEB-4): shown as a timespan too, not raw (#3344).
+  if (
+    type === "timespan" &&
+    (typeof value === "number" ||
+      (typeof value === "string" && WHOLE.test(value)))
+  )
     return timespan(value, decimals ?? 9);
   if (decimals == null) return String(value);
   if (typeof value === "number") {
@@ -131,9 +139,15 @@ function text(value: unknown, decimals?: number | null, type?: string) {
  *  nanoseconds rather than a duration string because a Python timedelta
  *  stops at the microsecond (#1329), and this is the form a timespan filter
  *  takes back. */
-export function timespan(nanoseconds: number, decimals: number) {
-  const sign = nanoseconds < 0 ? "-" : "";
-  const ns = BigInt(Math.abs(Math.trunc(nanoseconds)));
+export function timespan(nanoseconds: number | string, decimals: number) {
+  // A string is the digits parseJson keeps for a value past 2^53 (#3344):
+  // read exactly as a BigInt, never through a double.
+  const digits =
+    typeof nanoseconds === "string"
+      ? nanoseconds
+      : String(Math.trunc(nanoseconds));
+  const sign = digits.startsWith("-") && /[1-9]/.test(digits) ? "-" : "";
+  const ns = BigInt(digits.replace(/^-/, ""));
   const second = 1_000_000_000n;
   const seconds = ns / second;
   const two = (n: bigint) => String(n).padStart(2, "0");
@@ -1173,6 +1187,24 @@ export function selectorFor(
   return mode === "all" ? "all" : [...picked].join(" ");
 }
 
+/** Each process's liveness for the Control picker: up, down, or undefined
+ *  where the server cannot tell - a port it could not resolve, or one
+ *  answering as another process. Those are "Undetermined" and "Identity
+ *  mismatch" on the Fleet view, so they get no badge here, and neither "down
+ *  only" nor "up only" picks them for a start, stop or restart (#3344). */
+export function livenessOf(
+  rows: Pick<
+    ProcessHealth,
+    "process" | "up" | "port_unresolved" | "identity_mismatch"
+  >[],
+): Map<string, boolean | undefined> {
+  return new Map(
+    rows.map((row) => [
+      row.process,
+      row.port_unresolved || row.identity_mismatch ? undefined : row.up,
+    ]),
+  );
+}
 /** Choose which processes a lifecycle action applies to.
  *
  * A closed list rather than a free-text selector: the names come from the
@@ -1196,7 +1228,7 @@ function ProcessPicker({
   mode: "all" | "pick";
   picked: ReadonlySet<string>;
   onChange: (mode: "all" | "pick", picked: ReadonlySet<string>) => void;
-  liveness: Map<string, boolean> | null;
+  liveness: Map<string, boolean | undefined> | null;
   /** Frozen while a stop or restart awaits confirmation (#2009). */
   disabled?: boolean;
 }) {
@@ -1413,7 +1445,7 @@ function ControlView() {
   // picker is complete without it.
   const fleet = useResource<OpsData>("/ops/processes");
   const liveness = fleet.data?.processes
-    ? new Map(fleet.data.processes.map((row) => [row.process, row.up]))
+    ? livenessOf(fleet.data.processes)
     : null;
   const procs = selectorFor(mode, picked);
   const [cfg, setCfg] = useState({ process: "", field: "", value: "" });

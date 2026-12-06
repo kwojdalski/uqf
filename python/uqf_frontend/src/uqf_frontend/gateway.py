@@ -18,6 +18,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from uqf_frontend.config import Settings
 from uqf_frontend.errors import (
+    GatewayAnswerUnreadable,
     GatewayLoginUnusable,
     GatewayReloading,
     GatewayUnavailable,
@@ -36,6 +37,9 @@ _RELOADING_MARKERS = (
     "query did not return prior to eod reload",
 )
 _TIMEOUT_MARKERS = ("timeout", "timed out")
+#: How kola words a q answer it cannot decode ("Not supported nested list -
+#: k type 0.", "Not supported k type 100"), as opposed to an error q raised.
+_UNDECODABLE_MARKERS = ("not supported",)
 
 
 #: The backend tiers a query may be routed to. `rdb` holds today's session,
@@ -337,6 +341,10 @@ def _classify(exc: Exception) -> Exception:
         return GatewayUnavailable(f"the gateway connection failed and will be reopened: {exc}")
     if any(m in message for m in _RELOADING_MARKERS):
         return GatewayReloading(f"the gateway is reloading and is refusing queries: {exc}")
+    # kola's own refusal to decode what q sent back: q ran the query, and
+    # the answer's shape is what failed (#3344).
+    if message.startswith(_UNDECODABLE_MARKERS):
+        return GatewayAnswerUnreadable(f"the gateway's answer could not be decoded: {exc}")
     return QueryRejected(f"the gateway rejected the query: {exc}")
 
 
