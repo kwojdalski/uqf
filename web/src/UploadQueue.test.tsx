@@ -223,3 +223,17 @@ it("refuses a path longer than the server's limit (#2014)", () => {
   expect(fits.length).toBe(UPLOAD_MAX_PATH);
   expect(uploadPathProblem(fits)).toBeNull();
 });
+
+it("queues a file held back as a duplicate once the file it duplicated is removed (WEB-9)", () => {
+  panel(idle);
+  choose([file("same.csv")]);
+  choose([file("same.csv")]);
+  expect(screen.getByText("already queued")).toBeInTheDocument();
+  const [first] = screen.getAllByRole("button", { name: "Remove same.csv" });
+  fireEvent.click(first);
+  expect(screen.queryByText("already queued")).toBeNull();
+  expect(document.querySelectorAll('tr[data-status="queued"]')).toHaveLength(1);
+  expect(
+    screen.getByRole("button", { name: "Upload 1 file…" }),
+  ).not.toBeDisabled();
+});

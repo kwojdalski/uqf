@@ -152,8 +152,12 @@ def test_a_diagnostic_is_redacted_again_on_the_way_out():
         ('{"password": "hunter2"}', (), '{"password"=<redacted>}'),
         ('password = "hunter 2" then', (), "password=<redacted> then"),
         ("password='hunter 2' then", (), "password=<redacted> then"),
-        # a key inside a longer word is not one
-        ("monkey=1 keyboard=2", (), "monkey=1 keyboard=2"),
+        # a key holding a secret name anywhere, as q's is_secret_key reads it
+        # (#3244): a driver's camelCase or run-together spelling too
+        ("Driver=x;Auth_AccessToken=fake_t0ken", (), "Driver=x;Auth_AccessToken=<redacted>"),
+        ("clientsecret=fake_cs ok", (), "clientsecret=<redacted> ok"),
+        ("PRIV_KEY_FILE_PWD=fake_pk", (), "PRIV_KEY_FILE_PWD=<redacted>"),
+        ("Server=h;Port=1", (), "Server=h;Port=1"),
     ],
 )
 def test_redaction_masks_every_shape_of_secret(text, secrets, want):

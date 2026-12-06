@@ -43,7 +43,7 @@ STATE_MODULES: dict[str, str] = {
     "attach/schema_files.py": "a stack's schema file",
     "attach/sort_file.py": "a stack's sort.csv",
     "cron/entries.py": "uqs cron entries (entries.toml)",
-    "external/started.py": "an external process's pid file",
+    "external/lifecycle.py": "an external process's pid file",
     "model/plant_metadata_gen.py": "the generated plant metadata",
     "stack/source_settings.py": "a tree's sources.csv",
     "stack/odbc_home.py": "the ODBC home and its .links.json",
@@ -72,9 +72,12 @@ ALLOWED: dict[str, str] = {
     ),
     "stack/odbc_home.py:_point": "swaps a symlink (`current`) in one rename: not a file write",
     "stack/odbc_home.py:install": "renames a staged directory into place: not a file write",
-    "stack/source_settings.py:add_stub": (
-        "appends a source's stub row to the app's sources.csv unlocked; open PR "
-        "#3298 changes it - follow-up: state.locked_update"
+    "stack/odbc_home.py:_set_pair": (
+        "the ODBC home's current/previous pair file, temp + rename without fsync; "
+        "open PR #3311 changes odbc_home.py - follow-up: state.write_atomic"
+    ),
+    "external/lifecycle.py:_start": (
+        "truncates the process's log file for its stdout: a log, not the pid file"
     ),
     "deploy/python_runtime.py:from_release": (
         "a verified download renamed into the build folder: a build output, not shared state"
@@ -132,7 +135,9 @@ def _refused(node: ast.AST, owned: bool) -> str:
         return f"Path.{attr}"
     if not owned:
         return ""
-    if attr in ("write_text", "write_bytes"):
+    # generated.write_text is the stack's own atomic writer (ALLOWED below)
+    helper = isinstance(owner, ast.Name) and owner.id in ("state", "generated")
+    if attr in ("write_text", "write_bytes") and not helper:
         return attr
     if isinstance(owner, ast.Name) and (owner.id, attr) == ("os", "open"):
         return "os.open"

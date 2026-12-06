@@ -58,7 +58,12 @@ class StackBusy(UqsError):
 
 def write_text(path: Path, text: str) -> None:
     """Replace *path* with *text* in one rename: a reader sees the old file or
-    the new one, never a prefix. Keeps the file's permissions."""
+    the new one, never a prefix. Keeps the file's permissions.
+
+    A symlink is written through, not over (#3244): the rename lands beside
+    the file it points at, so a process_overrides.csv a deploy shares between
+    checkouts stays shared instead of becoming this checkout's own copy."""
+    path = path.resolve() if path.is_symlink() else path
     path.parent.mkdir(parents=True, exist_ok=True)
     mode = path.stat().st_mode & 0o777 if path.exists() else 0o644
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)

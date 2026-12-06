@@ -30,7 +30,7 @@ When the adapter reads different columns from those it returns, `--raw-table`
 and `--raw-columns` declare its physical side apart from `--schema`:
 
 ```bash
-uqs job new events --kind backfill --outputs events --transport odbc \
+uqs job new ledger_events --kind backfill --outputs ledger_events --transport odbc \
     --schema "sym:symbol, px:float" \
     --raw-table EVENTS --raw-columns "CREATED_AT:timestamp, PAYLOAD:any"
 ```

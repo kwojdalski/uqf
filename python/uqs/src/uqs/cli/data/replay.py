@@ -108,7 +108,7 @@ def replay(
     speed: replay_hdb.SpeedOpt = replay_hdb.SPEED,
     start_offset: replay_hdb.StartOffsetOpt = None,
     tp_port: replay_hdb.PortOpt = None,
-    host: replay_hdb.HostOpt = "localhost",
+    host: replay_hdb.HostOpt = replay_hdb.HOST,
     max_rows: replay_hdb.MaxRowsOpt = replay_hdb.MAX_ROWS,
     stop_file: replay_hdb.StopFileOpt = None,
     stop_at: replay_hdb.StopAtOpt = None,
@@ -155,11 +155,27 @@ def replay(
     row was replayed, `source_time` is when it happened.
     """
     try:
+        # one table of which mode each option belongs to, read both ways (#3246): a
+        # value at its default counts as not given
+        log_only = {"PROC": proc, "--tplogdir": dir_, "--schema-file": schema,
+                    "--base-port": port, "--attachment": attach}  # fmt: skip
+        hdb_only = {
+            "--speed": speed != replay_hdb.SPEED or None,
+            "--start-offset": start_offset,
+            "--port": tp_port,
+            "--host": host != replay_hdb.HOST or None,
+            "--max-message-rows": max_rows != replay_hdb.MAX_ROWS or None,
+            "--stop-file": stop_file,
+            "--stop-at": stop_at,
+            "--progress-every": progress_every != replay_hdb.PROGRESS or None,
+            "--user": user != DEFAULT_USER or None,
+            "--password-env": password_env,
+        }
+        other, why = (log_only, "is for a log replay: not with --from-hdb") if from_hdb else (
+            hdb_only, "is for --from-hdb")  # fmt: skip
+        if given := [f for f, v in other.items() if v is not None]:
+            raise UqsUsageError(f"{given[0]} {why}")
         if from_hdb:
-            log_only = {"PROC": proc, "--tplogdir": dir_, "--schema-file": schema,
-                        "--base-port": port, "--attachment": attach}  # fmt: skip
-            if given := [f for f, v in log_only.items() if v is not None]:
-                raise UqsUsageError(f"{given[0]} is for a log replay: not with --from-hdb")
             replay_hdb.run(
                 replay_hdb.Args(
                     table, range_from, range_to, day, last, hdb, speed, start_offset, host,
@@ -168,21 +184,6 @@ def replay(
                 )
             )  # fmt: skip
             return
-        if given := [
-            f
-            for f, v in (
-                ("--speed", speed != replay_hdb.SPEED or None),
-                ("--start-offset", start_offset),
-                ("--port", tp_port),
-                ("--max-message-rows", max_rows != replay_hdb.MAX_ROWS or None),
-                ("--stop-file", stop_file),
-                ("--stop-at", stop_at),
-                ("--progress-every", progress_every != replay_hdb.PROGRESS or None),
-                ("--password-env", password_env),
-            )  # fmt: skip
-            if v is not None
-        ]:
-            raise UqsUsageError(f"{given[0]} is for --from-hdb")
         hdb_dir = local_hdb(attach, hdb, command="data replay", why=_NO_ATTACHMENT)
         plan = stack_replay.plan(
             procname=proc,
