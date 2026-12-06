@@ -306,3 +306,18 @@
     with_c:.qt.qpipe.job.crypto_markout.retired_bps[fl;books;hs];
     without_c:.qt.qpipe.job.crypto_markout.retired_bps[fl;select from books where source<>`c;hs];
     .qunit.assertTrue[any (with_c`bps)<>without_c`bps;"c's early books set the best price for the first fills"]};
+
+/ A venue numbers its fills per symbol (#3312): an ETH-USDT fill numbered like the
+/ BTC-USDT sample fill is charged its OWN fee, not the BTC fill's. The fee is joined
+/ on (venue; sym; fill_id); before, it was joined on (venue; fill_id) and the ETH
+/ fill read 15.5 USDT - 126 bps - instead of its 1.2 USDT.
+.qt.qpipe.job.crypto_markout.test_a_same_id_fill_of_another_sym_keeps_its_own_fee:{[tc]
+    e:.qpipe.transform.crypto_markout_outputs.sample_executions[];
+    b:.qpipe.transform.crypto_markout_outputs.sample_books[];
+    eth:([] source_time:enlist 2026.09.17D10:00:00; venue:enlist first e`venue; sym:enlist `$"ETH-USDT"; side:enlist 1; size:enlist 0.5; price:enlist 2450f;
+        fee:enlist 1.2; fee_ccy:enlist `USDT; fill_id:enlist first e`fill_id; clock:enlist `venue);
+    b2:b,update sym:`$"ETH-USDT", bid:2450 2450.5 2451f, ask:2451 2451.5 2452f from b;
+    alone:select horizon, fee_quote, fee_bps from .qpipe.transform.crypto_markout_outputs.live[eth;b2] where kind=`total;
+    both:select horizon, fee_quote, fee_bps from .qpipe.transform.crypto_markout_outputs.live[e,eth;b2] where kind=`total, sym=`$"ETH-USDT";
+    .qunit.assertEquals[exec distinct fee_quote from alone;enlist 1.2;"scored alone, the ETH fill's own fee"];
+    .qunit.assertEquals[both;alone;"scored beside the same-id BTC fill, the same fee and fee_bps"]};

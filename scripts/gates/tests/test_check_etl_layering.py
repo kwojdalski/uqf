@@ -201,6 +201,52 @@ def test_core_reaching_into_a_declaration_is_flagged(tmp_path, sub):
     assert f"src/etl/{sub}/job.q" in hit
 
 
+PLAN = (
+    ".qetl.load.jobs:(`symbol$())!()\n"
+    '.qetl.load.jobs[`demo_backfill]:enlist "src/etl/workers/demo_backfill.q"\n'
+    '.qetl.load.jobs[`trades]:enlist "src/etl/streaming/trades.q"\n'
+)
+
+
+def test_core_naming_a_declared_job_by_symbol_is_flagged(tmp_path):
+    # #3314: core_reach saw only .qpipe namespaces, so a job held as a symbol passed.
+    root = _tree(
+        tmp_path,
+        {
+            "src/etl/generated/load_plan.q": PLAN,
+            "src/etl/generated/plant_schema.json": '{"tables": {"trades": {}}}',
+            "src/etl/core/status.q": (
+                "up:{[] .qetl.job.bounded.def `demo_backfill}\n"
+                "/ `demo_backfill in a comment\n"
+                'say:{[] "`demo_backfill in a string"}\n'
+                "rows:{[] select from `trades}\n"
+            ),
+        },
+    )
+    (hit,) = layering.core_reach(root)
+    assert hit.startswith("src/etl/core/status.q:1: core names the declared job or source")
+    assert "`demo_backfill" in hit
+
+
+def test_an_allowed_core_name_holds_only_in_its_file_and_a_stale_one_is_reported(tmp_path):
+    (path, name), _ = next(iter(layering.CORE_DECLARED_NAMES.items()))
+    plan = f'.qetl.load.jobs[`{name}]:enlist "src/etl/streaming/{name}.q"\n'
+    root = _tree(tmp_path, {"src/etl/generated/load_plan.q": plan, path: f"x:`{name}\n"})
+    assert layering.core_reach(root) == []
+    assert layering.unused_core_names(root) == []
+    other = _tree(
+        tmp_path / "b",
+        {"src/etl/generated/load_plan.q": plan, "src/etl/core/other.q": f"x:`{name}\n"},
+    )
+    assert len(layering.core_reach(other)) == 1
+    assert layering.unused_core_names(other) == [f"{path}: `{name}"]
+
+
+def test_every_allowed_core_name_has_a_reason_and_is_still_named():
+    assert all(why.strip() for why in layering.CORE_DECLARED_NAMES.values())
+    assert layering.unused_core_names(layering.REPO) == []
+
+
 def test_core_reach_scans_core_subdirectories(tmp_path):
     # #2547: core/variants/ was globbed non-recursively, so it was never checked.
     root = _tree(

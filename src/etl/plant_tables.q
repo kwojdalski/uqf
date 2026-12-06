@@ -551,7 +551,7 @@ if[not `nested in key `.qetl.plant; '"plant_tables.q: load src/etl/plant_registr
 / model's horizons the assignment used and complete says whether that is all of them; distance, margin and confidence are over the coordinates
 / those horizons give, so a prefix's are not comparable to a complete curve's. A complete row is the row flow_segment holds for the same trade,
 / model and configuration. period is the day of source_time and fit_to the end of the window the model was fitted on. The latest row per
-/ (venue; fill_id) is the trade's segment now. Unkeyed. model_id and config_id repeat (src/etl/core/segment_live.q).
+/ (venue; sym; fill_id) is the trade's segment now. Unkeyed. model_id and config_id repeat (src/etl/core/segment_live.q).
 .qetl.plant.flow_segment_live:([]time:`timestamp$(); source_time:`timestamp$(); venue:`symbol$(); fill_id:(); sym:`g#`symbol$(); entity:`symbol$(); period:`timestamp$(); fit_to:`timestamp$(); segment:`long$(); label:`symbol$(); distance:`float$(); margin:`float$(); confidence:`float$(); n_trades:`long$(); notional:`float$(); size_log:`float$(); aggressor:`float$(); curve_end:`float$(); curve_peak:`float$(); curve_retain:`float$(); horizons:`long$(); complete:`boolean$(); model_id:`symbol$(); config_id:`symbol$())
 .qetl.plant.nested[`flow_segment_live;(enlist `fill_id)!enlist "C"];
 

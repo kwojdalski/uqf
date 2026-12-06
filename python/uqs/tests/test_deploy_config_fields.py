@@ -5,7 +5,7 @@ An option lives in four places: the CLI parameter, the `Config` field,
 `Config(...)`. The first hand-off is checked - the CLI passes
 `**dict(locals())`, so an unknown name is a TypeError - but the last is
 not: leave `soak=soak` out of the `Config(...)` call and the field keeps its
-default, so `--soak 45` is accepted, validated, and ignored. Every field
+default, so `--soak 120` is accepted, validated, and ignored. Every field
 has a default, so no type checker sees it.
 
 So each `make_config` parameter has a SAMPLE here - a valid value that is
@@ -78,7 +78,7 @@ SAMPLES: dict[str, Any] = {
     "python_component_sha256": "12" * 32,
     "fix_hdb": "the release adds a column",
     "keep": 3,
-    "soak": 45,
+    "soak": 120,
     "break_lock": "the holder's machine died",
     "allow_low_disk": "old releases are pruned next",
     "accept_job_q": "the job's PeachQ gap does not affect this site",

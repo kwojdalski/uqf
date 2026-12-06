@@ -16,6 +16,13 @@ The direction is one-way on purpose. `sources/` and `workers/` SHOULD call
 into `core/` - that is what a declaration over a generic shell means - so
 this checks only that the arrow never points back.
 
+A declaration is reached by NAME as well as by namespace (#3314): core code
+holding a declared job or source as a symbol (`` `kafka_flow ``) depends on it
+as surely as one calling `.qpipe.job.kafka_flow.*`, and `uqs job remove` would
+orphan it. The names are the generated load plan's, less the plant's tables (a
+job is often named for the table it writes); one core must name on purpose is
+listed in CORE_DECLARED_NAMES with its reason.
+
 The second rule is the same arrow one level out (#229): nothing under
 `src/etl/` may call `.qtorq`, the TorQ adapter in `scripts/processes/torq_pipeline.q`.
 The ETL tree must load in a plain q process with no TorQ present,
@@ -65,6 +72,7 @@ from __future__ import annotations
 
 import functools
 import importlib.util
+import json
 import re
 import sys
 from collections.abc import Iterator
@@ -272,8 +280,55 @@ def declaring_namespaces(root: Path = REPO) -> dict[str, str]:
     return found
 
 
+#: The generated files a declared name is read from: the load plan names every
+#: job (a worker is one) and every source, the plant schema every table.
+LOAD_PLAN = Path("src") / "etl" / "generated" / "load_plan.q"
+PLANT_SCHEMA = Path("src") / "etl" / "generated" / "plant_schema.json"
+_PLAN_NAME_RE = re.compile(r"^\.qetl\.load\.(?:jobs|sources)\[`(\w+)\]", re.MULTILINE)
+_SYMBOL_RE = re.compile(r"`(\w+)")
+
+#: Core code that names a declared job by symbol on purpose: (file, name) -> why.
+#: An entry nothing uses any more is reported, as with TORQ_REMOTE_CALLS.
+CORE_DECLARED_NAMES = {
+    ("src/etl/core/kafka_decoder.q", "kafka_flow"): (
+        "the catch-all decoder: every topic no other job maps is decoded by kafka_flow, "
+        "whose name the topic routing must know in every process - even one that loads "
+        "a sidecar's decoder and not kafka_flow.q itself (see the file's header)"
+    ),
+}
+
+
+def declared_names(root: Path = REPO) -> frozenset[str]:
+    """Every job and source `root`'s generated load plan names, less the plant's
+    tables: a job is often named for the table it writes (market_data), and core
+    naming a table is not a reach into a declaration (#3314). Empty when the tree
+    has no generated plan."""
+    plan = root / LOAD_PLAN
+    if not plan.is_file():
+        return frozenset()
+    names = set(_PLAN_NAME_RE.findall(plan.read_text(encoding="utf-8")))
+    schema = root / PLANT_SCHEMA
+    if schema.is_file():
+        names -= set(json.loads(schema.read_text(encoding="utf-8")).get("tables", {}))
+    return frozenset(names)
+
+
+def _core_symbol_reads(root: Path) -> Iterator[tuple[str, int, str]]:
+    """(file, line number, name) for every declared job or source core names as a
+    backticked symbol - a dependency on a declaration no namespace shows (#3314)."""
+    names = declared_names(root)
+    for path in sorted((root / "src" / "etl" / "core").rglob("*.q")):
+        rel = path.relative_to(root).as_posix()
+        code = strip_comments_and_strings(path.read_text(encoding="utf-8"))
+        for lineno, line in enumerate(code.splitlines(), 1):
+            for name in _SYMBOL_RE.findall(line):
+                if name in names:
+                    yield rel, lineno, name
+
+
 def core_reach(root: Path = REPO) -> list[str]:
-    """Every line of `root`'s src/etl/core/ that names a declaring namespace."""
+    """Every line of `root`'s src/etl/core/ that names a declaring namespace, or a
+    declared job or source by symbol outside CORE_DECLARED_NAMES."""
     declared = declaring_namespaces(root)
     violations: list[str] = []
     for path in sorted((root / "src" / "etl" / "core").rglob("*.q")):
@@ -285,7 +340,21 @@ def core_reach(root: Path = REPO) -> list[str]:
                         f"{path.relative_to(root).as_posix()}:{lineno}: core reaches into "
                         f"{ns} (declared by {owner})"
                     )
+    for rel, lineno, name in _core_symbol_reads(root):
+        if (rel, name) not in CORE_DECLARED_NAMES:
+            violations.append(
+                f"{rel}:{lineno}: core names the declared job or source `{name} by symbol "
+                "(add a reasoned CORE_DECLARED_NAMES entry if it must)"
+            )
     return violations
+
+
+def unused_core_names(root: Path) -> list[str]:
+    """Every CORE_DECLARED_NAMES entry `root`'s core no longer names."""
+    made = {(rel, name) for rel, _, name in _core_symbol_reads(root)}
+    return [
+        f"{rel}: `{name}" for rel, name in sorted(CORE_DECLARED_NAMES) if (rel, name) not in made
+    ]
 
 
 def strip_comments_and_strings(text: str) -> str:
@@ -428,6 +497,9 @@ def run(root: Path) -> int:
         return 1
 
     violations = core_reach(root)
+    violations += [
+        f"CORE_DECLARED_NAMES entry no longer used: {v}" for v in unused_core_names(root)
+    ]
 
     adapter_hits: list[str] = []
     for path in sorted((root / "src" / "etl").rglob("*.q")):

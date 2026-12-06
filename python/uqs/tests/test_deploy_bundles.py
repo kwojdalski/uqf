@@ -360,9 +360,58 @@ def test_a_release_verifies_itself_with_uqs_deploy_check_or_verify():
     )
     old = "--profile fx --deadline 60 --procs piggy_spread1,fxfeed1 --tables piggy_tape --live"
     assert command == (
-        "if .venv/bin/uqs deploy check --help 2>/dev/null | grep -q -e '--table '; "
-        f"then .venv/bin/uqs deploy check {new}; "
-        "elif .venv/bin/uqs deploy check --help >/dev/null 2>&1; "
-        f"then .venv/bin/uqs deploy check {old}; else .venv/bin/uqs deploy verify {old}; fi"
+        "if uqs_help=$(.venv/bin/uqs deploy check --help 2>/dev/null); "
+        'then case "$uqs_help" in '
+        f"*'--table '*) .venv/bin/uqs deploy check {new} ;; "
+        f"*) .venv/bin/uqs deploy check {old} ;; esac; "
+        f"else .venv/bin/uqs deploy verify {old}; fi"
     )
     assert "deploy_verify.py" not in command
+
+
+#: A fake release's `.venv/bin/uqs`: `--help` prints its `help` text and then
+#: enough more that a reader leaving early breaks the pipe, and any other call
+#: prints its own argv, so the test sees which branch the script ran.
+_FAKE_UQS = """#!/usr/bin/env bash
+if [ "$2" = "check" ] && [ "$3" = "--help" ]; then
+  [ -n "$HAS_CHECK" ] || exit 2
+  printf '%s\\n' "$HELP"
+  head -c 1048576 /dev/zero | tr '\\0' 'x'
+  echo
+  exit 0
+fi
+echo "RAN $*"
+"""
+
+
+@pytest.mark.parametrize(
+    ("help_text", "has_check", "ran"),
+    [
+        (" --proc TEXT  --table TEXT  --verify-timeout INTEGER", "1", "--verify-timeout 60 --proc"),
+        (" --procs TEXT  --tables TEXT  --deadline INTEGER", "1", "check --profile fx --deadline"),
+        ("", "", "verify --profile fx --deadline"),
+    ],
+)
+def test_the_verify_command_picks_the_release_spelling_under_pipefail(
+    tmp_path, help_text, has_check, ran
+):
+    """#3322: the script runs under `set -euo pipefail`. Piping --help to
+    `grep -q` broke the pipe once grep matched, so a current release was sent
+    the removed `--deadline`. The real command, run by bash against a fake
+    release whose help is long, takes the branch its help names."""
+    uqs = tmp_path / ".venv" / "bin" / "uqs"
+    uqs.parent.mkdir(parents=True)
+    uqs.write_text(_FAKE_UQS)
+    uqs.chmod(0o755)
+    command = verify_command("fx", Selection(processes=["tap1"]), False, timeout=60)
+    r = subprocess.run(
+        ["bash", "-c", "set -euo pipefail\n" + command],
+        cwd=tmp_path,
+        env={"PATH": "/usr/bin:/bin", "HELP": help_text, "HAS_CHECK": has_check},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.startswith("RAN "), r.stdout[:200]
+    assert ran in r.stdout

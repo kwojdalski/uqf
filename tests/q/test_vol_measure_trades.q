@@ -87,7 +87,15 @@
     .qunit.assertTrue[0<count want;"the example has rows"];
     .qunit.assertEquals[.qpipe.transform.vol_measure.trade_stats .qpipe.job.vol_measure_trades.example_rows[];want;"the transform gives them"]};
 
-/ A print delivered twice - one (venue; trade_id) - counts once (#3199): before, the
+/ A venue numbers its prints per symbol (#3312): a second symbol on the same venue
+/ whose ids start from the same number is its own trades, not a redelivery.
+.qt.qpipe.job.vol_measure_trades.test_a_same_id_print_of_another_sym_is_kept:{[t]
+    r:.qpipe.job.vol_measure_trades.example_rows[];
+    y:update sym:`$"ZZZ-USDT", price:price*2 from r;
+    .qunit.assertEquals[asc exec distinct sym from .qpipe.transform.vol_measure.trade_stats r,y;asc distinct (r`sym),y`sym;"both symbols are measured"];
+    .qunit.assertEquals[count .qpipe.transform.vol_measure.trade_stats r,y;2*count .qpipe.transform.vol_measure.trade_stats r;"each in full"]};
+
+/ A print delivered twice - one (venue; sym; trade_id) - counts once (#3199): before, the
 / trade rate doubled and the impact measures halved.
 .qt.qpipe.job.vol_measure_trades.test_a_redelivered_print_counts_once:{[t]
     r:.qpipe.job.vol_measure_trades.example_rows[];
