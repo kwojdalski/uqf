@@ -64,6 +64,9 @@
 / said its opportunity ended and a last-value consumer kept it (#2325).
 .qpipe.job.cross_arbitrage.active:`symbol$()
 
+/ The pairs the last evaluation could not evaluate, so each is warned about once, not every tick.
+.qpipe.job.cross_arbitrage.refused:`symbol$()
+
 / The four vectors forwards.q's sweep functions want, out of a superbook row.
 / @param row one superbook snapshot
 / @return dict `bid_prices`bid_sizes`ask_prices`ask_sizes
@@ -189,7 +192,8 @@
 .qpipe.job.cross_arbitrage.opportunity:{[state;avail;sym;size;as_of]
     idle:.qpipe.job.cross_arbitrage.cleared[sym;size;as_of];
     route:.qpipe.job.cross_arbitrage.route_for[avail;sym];
-    if[0=count route; :idle];
+    / one leg is not a synthetic: it is the pair's own inverse, a market the direct book already is (#3263)
+    if[2>count route; :idle];
     / The direct book is timed with the route: it is one side of the
     / comparison, so a stale direct quote against fresh legs is the same
     / two-moments price as one stale leg. Timing the route alone published a
@@ -236,9 +240,19 @@
     avail:.qpipe.job.cross_arbitrage.quotable[state];
     result:0#.qpipe.job.cross_arbitrage.cross_arbitrage;
     i:0;
+    / One pair that cannot be evaluated (a route that orients to another pair) is logged and
+    / left out: it threw for the whole batch, every tick, and no pair was published (#3263).
+    / A WARNING when a pair is first refused, DEBUG on every tick after.
+    refused:`symbol$();
     while[i<count avail;
-        result:result upsert .qpipe.job.cross_arbitrage.opportunity[state;avail;avail i;size;as_of];
+        r:.[.qpipe.job.cross_arbitrage.opportunity;(state;avail;avail i;size;as_of);{[e] e}];
+        $[10h=type r;
+            [refused,:avail i;
+             $[(avail i) in .qpipe.job.cross_arbitrage.refused; .qetl.log.ch.dbg; .qetl.log.ch.warn][
+                `transform;"pair left out of cross_arbitrage - it could not be evaluated";`job`sym`error!(`cross_arbitrage;avail i;r)]];
+            result:result upsert r];
         i+:1];
+    .qpipe.job.cross_arbitrage.refused:refused;
     / A pair with no route contributes an all-null row with no route, which
     / is noise on every snapshot rather than news - drop those, and keep the
     / cleared ones, which say an opportunity ENDED.
@@ -283,5 +297,5 @@
     `cross_arbitrage`config_change;
     .qpipe.job.cross_arbitrage.on_batch;
     "the direct book against a synthetic route through other pairs (EURJPY against EURUSD x USDJPY), where arbitrage1 compares two sources on the SAME pair. Reads superbook like arbitrage1, so it is the second consumer of the marketdata1 chain rather than a fifth link - see there. startwithall:0 for that chain's reason (#285), and note that the chain plus this one is four more plant connections than the default start holds: start `--profile arbitrage`, which is that set, rather than adding them to a running default";
-    `books`active;
+    `books`active`refused;
     "each source's next book replaces the one held, so a restart is current again within one feed cycle; until then that pair's opportunities are not reported, and one active before the restart that cannot be evaluated after it is not reported cleared")];

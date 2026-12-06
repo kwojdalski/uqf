@@ -2140,6 +2140,7 @@ qpipe.job.alert_sink,on_timer,function,1,
 qpipe.job.alert_sink,payload,function,1,row
 qpipe.job.alert_sink,pending,table,,
 qpipe.job.alert_sink,post,function,2,target body
+qpipe.job.alert_sink,precision,value,,
 qpipe.job.alert_sink,publish,value,,
 qpipe.job.alert_sink,slack,value,,
 qpipe.job.arbitrage,arbitrage,table,,
@@ -2162,11 +2163,13 @@ qpipe.job.cross,cross_quotes,table,,
 qpipe.job.cross,crosses,table,,
 qpipe.job.cross,fx_orderbook,table,,
 qpipe.job.cross,fx_orderbook_in,table,,
+qpipe.job.cross,latest,table,,
 qpipe.job.cross,now,function,1,
 qpipe.job.cross,on_batch,function,2,t x
 qpipe.job.cross,publish,value,,
 qpipe.job.cross,reprice,function,1,now
 qpipe.job.cross,reprice_crosses,function,2,quotes as_of
+qpipe.job.cross,take,function,1,x
 qpipe.job.cross,unpriced,value,,
 qpipe.job.cross_arbitrage,active,value,,
 qpipe.job.cross_arbitrage,books,dict,,
@@ -2181,6 +2184,7 @@ qpipe.job.cross_arbitrage,on_batch,function,2,t x
 qpipe.job.cross_arbitrage,opportunity,function,5,state avail sym size as_of
 qpipe.job.cross_arbitrage,publish,value,,
 qpipe.job.cross_arbitrage,quotable,function,1,state
+qpipe.job.cross_arbitrage,refused,value,,
 qpipe.job.cross_arbitrage,route_for,function,2,avail sym
 qpipe.job.crypto_book_1s,book_rows,table,,
 qpipe.job.crypto_book_1s,close_ready,value,,
@@ -2320,7 +2324,10 @@ qpipe.job.dropcopy_file_feed,path,value,,
 qpipe.job.dropcopy_file_feed,pending,value,,
 qpipe.job.dropcopy_file_feed,poll,function,1,
 qpipe.job.dropcopy_file_feed,pos,value,,
+qpipe.job.dropcopy_file_feed,position_file,value,,
+qpipe.job.dropcopy_file_feed,position_path,function,1,
 qpipe.job.dropcopy_file_feed,publish,value,,
+qpipe.job.dropcopy_file_feed,saved_position,function,3,f path size
 qpipe.job.dropcopy_file_feed,size,function,1,path
 qpipe.job.dropcopy_file_feed,split,function,2,held fresh
 qpipe.job.dropcopy_file_feed,topic,value,,

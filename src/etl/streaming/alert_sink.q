@@ -88,7 +88,8 @@
 .qpipe.job.alert_sink.pending:([] id:`symbol$(); time:`timestamp$(); body:(); attempts:`long$(); error:())
 
 / Breaches given up on after max_attempts, with the last error. The record
-/ that makes a failed delivery visible rather than dropped.
+/ that makes a failed delivery visible rather than dropped. One row per breach
+/ identity - its latest failure - so an outage cannot grow it without bound.
 .qpipe.job.alert_sink.dead:([] id:`symbol$(); body:(); attempts:`long$(); error:(); failed_at:`timestamp$())
 
 / The webhook URL, from the environment.
@@ -117,6 +118,21 @@
 / @return JSON text
 / @eg .qpipe.job.alert_sink.payload `sym`book`product`metric`observed`cap`severity`utilisation!(`EURUSD;`london;`spot;`base_qty;2e6;1e6;`hard;2f)
 .qpipe.job.alert_sink.payload:{[row]
+    / at full precision: under the process's \P (7 by default) .j.j and string round a
+    / float to 7 digits, so an observed 1234567.89 was posted as 1234568 (#3263, #2623)
+    was:system "P";
+    system "P ",string .qpipe.job.alert_sink.precision;
+    r:@[.qpipe.job.alert_sink.render;row;{[e] (`error;e)}];
+    system "P ",string was;
+    if[(2=count r) and `error~first r; 'last r];
+    r}
+
+/ The digits a number in a payload is written with.
+.qpipe.job.alert_sink.precision:15
+
+/ Private: payload's text, under whatever \P is in force.
+/ @private
+.qpipe.job.alert_sink.render:{[row]
     text:"limit breach (",string[row`severity],"): ",string[row`sym]," ",string[row`book]," ",string[row`product]," ",
          string[row`metric]," ",string[row`observed]," against cap ",string[row`cap];
     .j.j `text`breach!(text;row)}
@@ -153,18 +169,37 @@
 / @return a dict of delivered, retrying and failed counts
 / @throws error when no URL is configured
 / @eg .qpipe.job.alert_sink.flush .z.p
-.qpipe.job.alert_sink.flush:{[now]
-    p:.qpipe.job.alert_sink.pending;
-    if[0=count p; :`delivered`retrying`failed!0 0 0];
+.qpipe.job.alert_sink.flush:{[now] .qpipe.job.alert_sink.attempt[now;til count .qpipe.job.alert_sink.pending]}
+
+/ Attempt some of the pending deliveries once: flush's rule, for the rows at `w`.
+/ .
+/ A batch attempts only the rows it queued (#3263): it used to attempt every
+/ pending row, so a burst of breach batches spent a failing delivery's
+/ attempts within seconds and the timer's backoff never ran. The rest wait for
+/ the timer, which attempts them all.
+/ @param now the time to record a dead breach at
+/ @param w indices into pending
+/ @return a dict of delivered, retrying and failed counts
+/ @throws error when no URL is configured
+/ @private
+.qpipe.job.alert_sink.attempt:{[now;w]
+    all_rows:.qpipe.job.alert_sink.pending;
+    w:w where w<count all_rows;
+    p:all_rows w;
+    if[0=count p; :`delivered`retrying`failed!(0;count all_rows;0)];
     target:.qpipe.job.alert_sink.url[];
     errs:{[target;body] .[{[target;body] .qpipe.job.alert_sink.post[target;body]; ""};(target;body);{[e] $[10h=type e; e; "delivery failed"]}]}[target] each p`body;
     ok:0=count each errs;
     tried:update attempts:attempts+1, error:errs from p;
     exhausted:(not ok) and (tried`attempts)>=.qpipe.job.alert_sink.max_attempts;
     gave_up:tried where exhausted;
-    `.qpipe.job.alert_sink.pending set tried where (not ok) and not exhausted;
+    untouched:all_rows (til count all_rows) except w;
+    `.qpipe.job.alert_sink.pending set untouched,tried where (not ok) and not exhausted;
     if[count gave_up;
-        `.qpipe.job.alert_sink.dead upsert update failed_at:now from delete time from gave_up;
+        / one row per breach identity, its latest failure: an outage that outlasts many
+        / reminders grew this table by a row each period, forever (#3263)
+        d:.qpipe.job.alert_sink.dead,update failed_at:now from delete time from gave_up;
+        `.qpipe.job.alert_sink.dead set select from d where i=(last;i) fby id;
         / only an entry this row still owns: an older report's give-up used to
         / clear a newer reminder's, and its repeat was posted again (#2307)
         own:exec id from gave_up where time=.qpipe.job.alert_sink.alerts id;
@@ -181,8 +216,10 @@
     if[0=count x; :()];
     / Before the dedup state is touched: a refusal must not mark anything alerted.
     .qpipe.job.alert_sink.url[];
+    n0:count .qpipe.job.alert_sink.pending;
     .qpipe.job.alert_sink.enqueue[x;.z.p];
-    .qpipe.job.alert_sink.flush[.z.p];
+    / only what this batch queued: what was pending already waits for the timer (#3263)
+    .qpipe.job.alert_sink.attempt[.z.p;n0+til (count .qpipe.job.alert_sink.pending)-n0];
     }
 
 / The retry tick: what is still pending is attempted again. Silent while

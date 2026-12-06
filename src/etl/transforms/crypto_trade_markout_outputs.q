@@ -93,7 +93,8 @@
 / @eg count .qpipe.transform.crypto_trade_markout_outputs.rows[0#.qpipe.transform.crypto_trade_markout_outputs.trades_in;0#.qpipe.transform.crypto_markout_outputs.market_data_in]  ->  0
 .qpipe.transform.crypto_trade_markout_outputs.rows:{[trades;md]
     trades:select from trades where .qetl.venue.in_market[`crypto;venue];
-    ident:{[v;s;i] `$(string v),'"|",'(string s),'"|",'i};
+    / a string, never a symbol: every public trade's id interned into the symbol table for good (#3263, #3016)
+    ident:{[v;s;i] (string v),'"|",'(string s),'"|",'i};
     / a redelivered identity (venue; sym; trade_id) - a venue numbers its trades per symbol (#3149) - is its last
     / delivery, whether or not that one carries the aggressor (#3147)
     if[count trades; trades:trades asc last each value group ident[trades`venue;trades`sym;trades`trade_id]];
