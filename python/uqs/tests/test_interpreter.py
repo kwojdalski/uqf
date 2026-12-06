@@ -340,6 +340,13 @@ def test_status_with_no_q_is_not_runnable_rather_than_an_error(tmp_path):
     assert listing.interpreter_line(status) == "interpreter: not runnable (no q found)"
 
 
+def test_status_with_arguments_in_qcmd_reports_rather_than_raises(tmp_path):
+    """#3254: "never refused" - a $QCMD with arguments is a problem to report."""
+    status = interpreter_status({"PATH": str(tmp_path), "QCMD": "q -s 4"})
+    assert (status.binary, status.actual) == (None, None)
+    assert status.problem is not None and "names a command with arguments" in status.problem
+
+
 @pytest.mark.parametrize(
     ("answer", "budget"), [("kdbx", "16 connections"), ("peachq", "no connection cap")]
 )
@@ -372,9 +379,24 @@ def test_one_predicate_answers_whether_a_q_loads_the_tree(impl, version, loads):
 
 
 def test_the_version_is_asked_of_the_binary(tmp_path):
-    interpreter.q_version.cache_clear()
+    interpreter._q_version.cache_clear()
     assert interpreter.q_version(str(_fake_q(tmp_path, "4.1"))) == "4.1"
     assert interpreter.q_version(str(tmp_path / "no_such_q")) == ""
+
+
+def test_a_binary_replaced_in_place_is_asked_its_version_again(tmp_path):
+    """#3254: the cache was keyed on the path alone, so an upgrade kept the old answer."""
+    import os
+
+    interpreter._q_version.cache_clear()
+    q = tmp_path / "q"
+    q.write_text("#!/bin/sh\necho 4.0\n")
+    q.chmod(0o755)
+    assert interpreter.q_version(str(q)) == "4.0"
+    q.write_text("#!/bin/sh\necho 5.0.1\n")
+    st = q.stat()
+    os.utime(q, ns=(st.st_atime_ns, st.st_mtime_ns + 2_000_000_000))
+    assert interpreter.q_version(str(q)) == "5.0.1"
 
 
 def test_install_sh_draws_the_line_where_the_predicate_does():
@@ -404,7 +426,7 @@ def test_a_local_start_refuses_a_q_too_old_for_the_tree_as_written(
 ):
     from uqs.stack import qtree
 
-    interpreter.q_version.cache_clear()
+    interpreter._q_version.cache_clear()
     q = _fake_q(tmp_path, version or "silent")
     if not version:  # asked which q it is, it answers; asked its version, nothing
         q.write_text('#!/bin/sh\n/usr/bin/grep -q load_natives "$1" && echo kdbx\nexit 0\n')
@@ -422,7 +444,7 @@ def test_a_local_start_refuses_a_q_too_old_for_the_tree_as_written(
 def test_neither_a_flattened_tree_nor_a_peachq_runtime_is_asked(tmp_path, monkeypatch):
     from uqs.stack import qtree
 
-    interpreter.q_version.cache_clear()
+    interpreter._q_version.cache_clear()
     old = _fake_q(tmp_path, "4.0")
     qtree.refuse_unloadable(_start_paths(monkeypatch, "flattened"), _env(QCMD=str(old)))
     peachq = _fake_q(tmp_path, "4.0", impl="peachq")

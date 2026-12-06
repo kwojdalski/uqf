@@ -30,6 +30,15 @@ POLL = (
         (".[h;({[c] c};cursor)]", True),
         ("h . ({[c] c};cursor)", True),
         ("@[h;({[c] c};cursor)]", True),
+        # #3254: juxtaposition, each/peach, adverbs and value apply the handle too
+        ("h q", True),
+        ('h each ("select from a";"select from b")', True),
+        ("h peach qs", True),
+        ("h'[qs]", True),
+        ("h/:[qs]", True),
+        ("value(h;q)", True),
+        ("select h from t", False),
+        ("hclose h", False),
         (".qetl.source.ipc_call[h;{[c] select from t where time>c};enlist cursor]", False),
         ("h({[c] c};cursor)  / untraced: the source logs its own queries", False),
     ],
@@ -42,6 +51,18 @@ def test_a_direct_call_is_told_from_a_traced_one(body, flagged):
 def test_a_comment_mentioning_a_direct_call_is_not_one():
     text = "/ never write h(f;x) here\n" + POLL.format(name="fetch", body="1")
     assert untraced_lines(text) == []
+
+
+def test_a_block_comment_is_not_code():
+    """#3254: a direct call quoted inside a `/` ... `\\` block is prose."""
+    text = POLL.format(name="fetch", body="1") + '/\n  Once read h"select from t".\n\\\n'
+    assert untraced_lines(text) == []
+
+
+def test_a_slash_inside_a_string_does_not_hide_the_call():
+    """#3254: ` /` in a string is not a comment, so the call after it is seen."""
+    text = POLL.format(name="fetch", body='f:"a /b"; h"select from t"')
+    assert len(untraced_lines(text)) == 1
 
 
 def test_a_file_that_declares_neither_a_poll_nor_a_source_is_not_checked():
