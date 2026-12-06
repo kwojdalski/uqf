@@ -1085,6 +1085,7 @@ qetl.reference,trades_partitions,function,2,who name
 qetl.reference,transform,function,1,name
 qetl.reference,transforms,dict,,
 qetl.reference,unpriced,table,,
+qetl.reference,usable_levels,function,3,who prices sizes
 qetl.reference,variants,dict,,
 qetl.reference,venue_prices,function,5,px tid n weights enough
 qetl.reference,volume_priced,function,5,who tid px n params
@@ -2178,6 +2179,7 @@ qpipe.job.arbitrage,publish,projection,2,t x
 qpipe.job.book_liquidity_1m,book_rows,table,,
 qpipe.job.book_liquidity_1m,close_ready,projection,1,now
 qpipe.job.book_liquidity_1m,closed,table,,
+qpipe.job.book_liquidity_1m,closed_before,value,,
 qpipe.job.book_liquidity_1m,dropped,table,,
 qpipe.job.book_liquidity_1m,now,function,1,
 qpipe.job.book_liquidity_1m,on_batch,projection,2,t x
@@ -2217,6 +2219,7 @@ qpipe.job.cross_arbitrage,route_for,function,2,avail sym
 qpipe.job.crypto_book_1s,book_rows,table,,
 qpipe.job.crypto_book_1s,close_ready,projection,1,now
 qpipe.job.crypto_book_1s,closed,table,,
+qpipe.job.crypto_book_1s,closed_before,value,,
 qpipe.job.crypto_book_1s,dropped,table,,
 qpipe.job.crypto_book_1s,now,function,1,
 qpipe.job.crypto_book_1s,on_batch,projection,2,t x
@@ -2431,6 +2434,7 @@ qpipe.job.eq_markout,publish,projection,2,t x
 qpipe.job.eq_markout,score_ready,projection,1,now
 qpipe.job.exec_bars,close_ready,projection,1,now
 qpipe.job.exec_bars,closed,table,,
+qpipe.job.exec_bars,closed_before,value,,
 qpipe.job.exec_bars,dropped,table,,
 qpipe.job.exec_bars,fill_rows,table,,
 qpipe.job.exec_bars,now,function,1,
@@ -2518,6 +2522,7 @@ qpipe.job.flow_segment_live,vol_horizon,value,,
 qpipe.job.flow_segment_live,vol_keep,value,,
 qpipe.job.flow_segment_stats,close_ready,projection,1,now
 qpipe.job.flow_segment_stats,closed,table,,
+qpipe.job.flow_segment_stats,closed_before,value,,
 qpipe.job.flow_segment_stats,dropped,table,,
 qpipe.job.flow_segment_stats,live_rows,table,,
 qpipe.job.flow_segment_stats,now,function,1,
@@ -3149,6 +3154,7 @@ qpipe.job.market_data,publish,projection,2,t x
 qpipe.job.market_data,quote,table,,
 qpipe.job.order_latency_events,close_ready,projection,1,now
 qpipe.job.order_latency_events,closed,table,,
+qpipe.job.order_latency_events,closed_before,value,,
 qpipe.job.order_latency_events,dropped,table,,
 qpipe.job.order_latency_events,now,function,1,
 qpipe.job.order_latency_events,on_batch,projection,2,t x
@@ -3160,6 +3166,7 @@ qpipe.job.order_latency_events,publish,projection,2,t x
 qpipe.job.order_latency_events,report_rows,table,,
 qpipe.job.order_latency_orders,close_ready,projection,1,now
 qpipe.job.order_latency_orders,closed,table,,
+qpipe.job.order_latency_orders,closed_before,value,,
 qpipe.job.order_latency_orders,dropped,table,,
 qpipe.job.order_latency_orders,now,function,1,
 qpipe.job.order_latency_orders,on_batch,projection,2,t x

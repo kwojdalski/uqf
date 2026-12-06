@@ -957,6 +957,7 @@ src/etl/core/reference_library.q	.qetl.reference.day_volume	test_docstring_examp
 src/etl/core/reference_library.q	.qetl.reference.drop_trades	test_docstring_examples.q,test_reference_combines.q
 src/etl/core/reference_library.q	.qetl.reference.fill_price	test_docstring_examples.q,test_reference_consolidated.q,test_reference_starter.q,test_variant_run.q
 src/etl/core/reference_library.q	.qetl.reference.level_price	test_docstring_examples.q,test_reference_starter.q,test_variant_run.q
+src/etl/core/reference_library.q	.qetl.reference.usable_levels	test_docstring_examples.q,test_reference_combines.q,test_reference_consolidated.q,test_reference_starter.q,test_variant_run.q
 src/etl/core/reference_library.q	.qetl.reference.partition_volume	test_docstring_examples.q,test_reference_combines.q
 src/etl/core/reference_library.q	.qetl.reference.require_share	test_docstring_examples.q,test_reference_combines.q
 src/etl/core/reference_library.q	.qetl.reference.require_slice	test_docstring_examples.q,test_reference_combines.q,test_reference_consolidated.q,test_reference_starter.q,test_refprice.q,test_variant_run.q
