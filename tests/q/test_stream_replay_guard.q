@@ -18,6 +18,7 @@
     `.qpipe.job.rpg.on_batch set {[t;x] if[any null x`qty; '"bad qty"]; `.qpipe.job.rpg.book insert (`sym`qty#x);};
     .qetl.job.stream.define[`rpg;`procname`subscribe_to`outputs`on_batch`replay`state!(`rpg1;enlist `fills;enlist `rpg_out;.qpipe.job.rpg.on_batch;1b;enlist `book)];
     `.qetl.job.stream.quarantined set 0#.qetl.job.stream.quarantined;
+    .qetl.job.stream.quarantine_count:(enlist `rpg) _ .qetl.job.stream.quarantine_count;
     delete from `.qetl.stream_health.batches where job=`rpg;}
 
 .qt.qetl.stream_replay_guard.undefine:{[]
@@ -208,19 +209,20 @@
 / #3153 STREAM-12: every quarantined batch was kept whole in memory and the job's
 / whole quarantine rewritten to disk with each one - unbounded memory, quadratic
 / I/O, on exactly the day a systematic error fails every batch. Past the cap a
-/ batch is listed and counted, its rows not kept, and the file is left alone.
+/ batch is counted and logged, not listed (#3261: a row per batch still grew
+/ without bound), and the file is left alone.
 .qt.qetl.stream_replay_guard.test_a_quarantine_past_its_cap_keeps_no_more_rows:{[t]
     .qt.qetl.stream_replay_guard.define[];
     cap:.qetl.job.stream.quarantine_cap;
     `.qetl.job.stream.quarantine_cap set 2;
     f:hsym `$.qetl.status.status_dir[],"/stream_quarantine_rpg";
     b:([] qty:1 2 3f);
-    lines:.qt.support.captured_log[0b] {[b;unused] .qetl.job.stream.quarantine[`rpg;`fills;;"bad qty";b] each 1 2 3 4}[b];
+    lines:.qt.support.captured_log[0b] {[b;unused] `.qt.qetl.stream_replay_guard.counted set .qetl.job.stream.quarantine[`rpg;`fills;;"bad qty";b] each 1 2 3 4}[b];
     on_disk:get f;
     held:exec rows from .qetl.job.stream.quarantined where job=`rpg;
     `.qetl.job.stream.quarantine_cap set cap;
     .qt.qetl.stream_replay_guard.undefine[];
-    .qunit.assertEquals[count held;4;"every batch is listed"];
-    .qunit.assertEquals[count each held;3 3 0 0;"only the first two keep their rows"];
+    .qunit.assertEquals[.qt.qetl.stream_replay_guard.counted;1 2 3 4;"every batch is counted"];
+    .qunit.assertEquals[count each held;3 3;"only the first two are kept, with their rows"];
     .qunit.assertEquals[count on_disk;2;"and the file is as it was at the cap"];
     .qunit.assertEquals[count where (lines[;2]) like "quarantine full*";1;"which is said once"]};

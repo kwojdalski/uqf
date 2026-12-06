@@ -598,6 +598,7 @@ qetl.job.stream,preview_window,function,4,job n window_start window_end
 qetl.job.stream,procnames,dict,,
 qetl.job.stream,quarantine,function,5,job t position err rows
 qetl.job.stream,quarantine_cap,value,,
+qetl.job.stream,quarantine_count,dict,,
 qetl.job.stream,quarantined,table,,
 qetl.job.stream,recovery_keys,value,,
 qetl.job.stream,registries,value,,
