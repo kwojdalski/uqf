@@ -224,6 +224,25 @@ def test_a_namespace_only_file_is_read_for_duplicates(tmp_path):
     assert len(cmd.duplicates(root)) == 1
 
 
+def test_a_qf_name_defined_outside_the_library_directories_is_read(tmp_path):
+    """A `.qf.*` name loads into the library's namespace from any file; only the
+    library's own directories were read (GATES-16). A bare name under another
+    file's `\\d` is not the library's, and is not read."""
+    root = _tree(
+        tmp_path,
+        {
+            "src/foundation/schema.q": ".qf.demo.book:{x}\n",
+            "scripts/examples/lib/books.q": ".qf.demo.book:{x}\n",
+            "src/etl/core/a.q": "\\d .qetl\nbook:{x}\n",
+            "src/etl/core/b.q": "\\d .qetl\nbook:{x}\n",
+        },
+    )
+    assert cmd.duplicates(root) == [
+        ".qf.demo.book is defined in scripts/examples/lib/books.q and src/foundation/schema.q"
+        " - the later load silently wins; rename the narrower one"
+    ]
+
+
 # --- the graph reader (#1690) -----------------------------------------------
 # The gate reads its edges from `qlinter analyze graph`, which the pinned
 # qlinter (0.14.15) draws.
