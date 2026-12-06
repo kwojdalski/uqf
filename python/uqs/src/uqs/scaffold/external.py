@@ -87,7 +87,10 @@ def external_feed(
             f"--raw-table {raw_table} is already a plant table - an external feed's raw "
             "table is its own, or two publishers would write one table"
         )
-    if raw_table == publishes:
+    # One list, read once: "a,b" or "a, b" is two tables, not one named so (MODSCAF-5).
+    pubs = [p.strip() for p in publishes.split(",") if p.strip()]
+    publishes = ",".join(pubs)
+    if raw_table in pubs:
         raise UqsError(
             "--raw-table and --outputs must differ: the q job reads one, writes the other"
         )
@@ -97,13 +100,13 @@ def external_feed(
     # The q half is an ordinary etl job; it is told the raw table exists so it
     # does not refuse a subscription to a table this same plan defines.
     # --schema always shapes the NEW raw table; they shape the output too
-    # only when the output is new - onto an existing table the q job is given
-    # none, or it refuses them as shaping nothing (#1581).
+    # only when an output is new - onto existing tables the q job is given
+    # none, or it refuses them as shaping nothing (#1581, MODSCAF-5).
     job = streaming_job(
         name,
         [raw_table],
         publishes,
-        None if publishes in known_tables else columns,
+        columns if any(p not in known_tables for p in pubs) else None,
         procname,
         known_tables=known_tables | {raw_table},
         start_with_all=start_with_all,

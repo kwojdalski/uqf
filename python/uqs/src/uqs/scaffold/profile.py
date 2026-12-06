@@ -177,6 +177,28 @@ def _past_budget(proc: str, profile: str, inputs: Iterable[str]) -> str | None:
     )
 
 
+def producers_note(inputs: Iterable[str]) -> str:
+    """What to start beside a job reading `inputs`: the PROCESSES publishing
+    them, as `uqs start` takes them - the tables themselves were listed, which
+    no command starts (MODSCAF-14). A table fed from outside the stack says so
+    (cryptomock1 stands in for such a feed, never beside it), and one nothing
+    publishes is named as such: the job would never receive a row."""
+    from uqs.model.dependencies import external_producers, producers_by_table
+    from uqs.paths import repo_root
+
+    tables = sorted(set(inputs))
+    producers, outside = producers_by_table(), external_producers(repo_root())
+    procs = sorted({p for t in tables for p in producers.get(t, ())})
+    note = "start it with its producers: " + (" ".join(procs) or "none is declared")
+    named = [f"{t} (from {outside[t]})" for t in tables if t in outside]
+    unfed = [t for t in tables if t not in producers and t not in outside]
+    if named:
+        note += f"; fed from outside the stack: {', '.join(named)}"
+    if unfed:
+        note += f"; nothing publishes {', '.join(unfed)} - scaffold its producer first"
+    return note
+
+
 def _literal(text: str) -> str:
     """`text` as a string literal quoted as ruff format quotes it: double,
     unless single needs fewer escapes.

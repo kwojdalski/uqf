@@ -113,3 +113,38 @@ def test_an_output_of_time_alone_is_refused():
 
 def test_one_payload_column_beside_time_is_enough():
     assert plan(columns=parse_columns("time:timestamp, px:float")).actions
+
+
+def test_a_list_column_s_example_holds_what_the_plant_declares():
+    """MODSCAF-1: the example rows wrote `1 2 3f` into every list column."""
+    fills = [*TICKS, ("fill_id", "()")]
+    text = next(
+        a.body
+        for a in horizon_job(
+            "hz",
+            ["ev", "ref"],
+            parse_columns("sym:symbol, px:float"),
+            {"ev": fills, "ref": TICKS},
+            "0D00:00:10",
+            known_tables={"ev", "ref"},
+            source_nested={"ev": {"fill_id": "S"}},
+        ).actions
+        if str(a.path).endswith("hz.q")
+    )
+    assert "fill_id:enlist `SCAFFOLD_A`SCAFFOLD_B)" in text
+    assert "1 2 3f" not in text
+
+
+@pytest.mark.parametrize("name", ["pending", "history", "completed", "expired", "now"])
+def test_a_name_that_collides_with_one_define_installs_is_refused(name):
+    """MODSCAF-12: define installs nine names in .qpipe.job.NAME, and a job
+    named for one lost its output schema to it; the scaffold knew three."""
+    with pytest.raises(UqsError, match=f"collides with `{name}`, which define installs"):
+        horizon_job(
+            name,
+            ["ev", "ref"],
+            parse_columns("sym:symbol, px:float"),
+            TABLES,
+            "0D00:00:10",
+            known_tables=set(TABLES),
+        )
