@@ -84,9 +84,21 @@
 .qetl.reference.add_transform:{[name;needs;defaults;fn]
     .qetl.reference.require_needs[name;needs];
     if[not (99h=type defaults) and 11h=abs type key defaults; '"reference: a transform's defaults must be a dictionary of symbol to value"];
+    spec:`needs`defaults`fn!(needs;defaults;fn);
+    .qetl.reference.refuse_replace["transform";name;.qetl.reference.transforms;spec];
     / enlisted: a bare dictionary stored under a key would be flipped, with its peers, into a table
-    .qetl.reference.transforms[name]:enlist `needs`defaults`fn!(needs;defaults;fn);
+    .qetl.reference.transforms[name]:enlist spec;
     name}
+
+/ Private: refuse to register `name` over a different definition already held in `registry` (a dictionary of name ->
+/ enlisted spec). A variant names its transform and combine and nothing more, so a replacement would change what a
+/ registered variant computes - its content id unchanged - without a word (#3261). The same definition again (a file
+/ loaded twice) is accepted.
+/ @private
+.qetl.reference.refuse_replace:{[kind;name;registry;spec]
+    if[not name in key registry; :()];
+    if[spec~first registry name; :()];
+    '"reference: ",kind," ",string[name]," is already registered with another definition - a variant naming it would change what it computes under the same id; register it under a new name"}
 
 .qetl.reference.add_transform[`top;`bid`ask;(`symbol$())!();{[rows;unused_params] ([] bid:rows`bid; ask:rows`ask)}];
 
@@ -130,7 +142,12 @@
 .qetl.reference.add_combine:{[name;reads;defaults;check;fn]
     if[count bad:(),reads except `source`sym`at; '"reference: combine ",string[name]," reads ",(", " sv string bad),", which a combine is never given - it may read source, sym and at"];
     if[not (99h=type defaults) and 11h=abs type key defaults; '"reference: a combine's defaults must be a dictionary of symbol to value"];
-    .qetl.reference.combine_specs[name]:enlist `reads`defaults`check`fn!((),reads;defaults;check;fn);
+    spec:`reads`defaults`check`fn!((),reads;defaults;check;fn);
+    / a plain or ladder combine of the name is replaced too: it is held in combines, not in combine_specs
+    if[(name in key .qetl.reference.combines) and not name in key .qetl.reference.combine_specs;
+        '"reference: combine ",string[name]," is already registered - a variant naming it would change what it computes under the same id; register it under a new name"];
+    .qetl.reference.refuse_replace["combine";name;.qetl.reference.combine_specs;spec];
+    .qetl.reference.combine_specs[name]:enlist spec;
     .qetl.reference.combines[name]:{[tid;px;n] '"reference: a parameterised combine is run through .qetl.reference.folded"};
     name}
 
@@ -160,6 +177,8 @@
     if[not $[-11h=type name; not null name; 0b]; '"reference: a variant's name must be a non-null symbol"];
     if[not (99h=type def) and (asc (key def) except `params`match)~asc .qetl.reference.keys; '"reference: ",string[name]," must define exactly ",(", " sv string .qetl.reference.keys),", and optionally params and match"];
     if[not $[-11h=type def`venues; def[`venues]=`all; (11h=type def`venues) and 0<count def`venues]; '"reference: ",string[name],"'s venues must be `all or a list of sources"];
+    / sorted and distinct, as a policy's sources are: a venue list is a set, so its order must not change the content id (#3261)
+    if[11h=type def`venues; if[any null def`venues; '"reference: ",string[name],"'s venues must not hold a null symbol"]; def[`venues]:`#asc distinct def`venues];
     if[not $[-16h=type def`stale; def[`stale]>=0D; def[`stale]~`spec]; '"reference: ",string[name],"'s stale must be `spec or a timespan"];
     if[not $[-16h=type def`offset; def[`offset]>=0D; 0b]; '"reference: ",string[name],"'s offset must be a timespan of zero or more"];
     if[not (def`transform) in key .qetl.reference.transforms; '"reference: ",string[name],"'s transform ",string[def`transform]," is not registered"];

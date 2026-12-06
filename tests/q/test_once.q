@@ -330,6 +330,17 @@
     .qunit.assertEquals[(doc`outcome;doc`reason;doc`code);("no_work";"input_timeout";6f);"no_work, and the reason says it was the wait - not a cancelled query"];
     .qunit.assertEquals[.qt.qetl.once.timer_calls;0;"nothing was flushed to finish"]};
 
+/ #3261: the wait's deadline was set before start, so a replay of the day's log inside start used up the timeout and
+/ the first wait tick ended the run before any live batch could arrive.
+.qt.qetl.once.test_the_wait_starts_once_start_returns:{[t]
+    tr:@[.qt.qetl.once.transport[];`subscribe;:;{[tbls;h;replay]
+        `.qt.qetl.once.live set h;
+        e:.z.p+0D00:00:00.05; while[.z.p<e; ];
+        `.qt.qetl.once.subscribed_at set .z.p; ()}];
+    .qetl.job.stream.once.run[`once_sub;tr;0D00:00:30];
+    .qunit.assertTrue[.qetl.job.stream.once.state[`deadline]>=.qt.qetl.once.subscribed_at+0D00:00:30;"the timeout counts from the end of start, replay included"];
+    .qunit.assertEquals[.qetl.job.stream.once.expire[`once_sub;::];0b;"so the first wait tick goes on waiting"]};
+
 .qt.qetl.once.test_a_batch_the_job_throws_on_is_a_failure:{[t]
     .qetl.job.stream.define[`once_boom;`procname`subscribe_to`outputs`on_batch!(`once_boom1;enlist `once_in;enlist `once_out;{[t;x] '"bad row"})];
     .qetl.job.stream.once.run[`once_boom;.qt.qetl.once.transport[];0D00:00:30];

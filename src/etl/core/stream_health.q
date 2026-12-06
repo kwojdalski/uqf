@@ -41,8 +41,9 @@
 
 / Per job, the polling pages fetched while the previous page was in doubt
 / (#1651, stream_delivery.q): republished whole as possibly duplicated, or
-/ resolved by row key, and the rows each left out or sent again.
-.qetl.stream_health.doubts:([job:`symbol$()] duplicated:`long$(); duplicated_rows:`long$(); resolved:`long$(); resolved_rows:`long$(); last_range:`symbol$())
+/ resolved by row key, and the rows each left out or sent again. last_range is a string, as last_error is: every
+/ page's range differs, and a symbol would be interned per page for the life of the process (#3261).
+.qetl.stream_health.doubts:([job:`symbol$()] duplicated:`long$(); duplicated_rows:`long$(); resolved:`long$(); resolved_rows:`long$(); last_range:())
 
 / What `job`'s in-doubt pages have come to in this process.
 / @param job the streaming job's name
@@ -54,7 +55,7 @@
 .qetl.stream_health.doubts_of:{[job]
     $[job in exec job from .qetl.stream_health.doubts;
       .qetl.stream_health.doubts job;
-      `duplicated`duplicated_rows`resolved`resolved_rows`last_range!(0;0;0;0;`)]}
+      `duplicated`duplicated_rows`resolved`resolved_rows`last_range!(0;0;0;0;"")]}
 
 / Count one in-doubt page of `job`'s.
 / @param job the streaming job's name
@@ -66,7 +67,7 @@
     h:.qetl.stream_health.doubts_of[job];
     f:$[resolved; `resolved`resolved_rows; `duplicated`duplicated_rows];
     h[f]+:1,n;
-    h[`last_range]:`$(-3!m`from)," -> ",-3!m`to;
+    h[`last_range]:(-3!m`from)," -> ",-3!m`to;
     `.qetl.stream_health.doubts upsert (enlist[`job]!enlist job),h;
     h}
 

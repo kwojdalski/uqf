@@ -2147,6 +2147,13 @@
         "the refusal reason is in the log line, no longer only in stream health"];
     .qunit.assertFalse[any "publish check withheld rows"~/:lines[;1];"and a contract refusal does not claim a check ran"]};
 
+/ #3261: a table outside the job's outputs was logged as a plant-contract refusal, though no contract was read.
+.qt.qetl.job.stream.test_an_undeclared_table_is_logged_as_undeclared:{[t]
+    lines:.qt.qetl.job.stream.logged[`fx_orderbook_feed;{[x] .qt.qetl.job.stream.ob_publish[`sj_typo_table;([] a:1 2)]}];
+    ln:first lines where "undeclared table withheld rows"~/:lines[;1];
+    .qunit.assertTrue[(last ln)[`reason] like "sj_typo_table is not in the job's outputs*";"named for the gate that withheld it"];
+    .qunit.assertFalse[any "plant contract withheld rows"~/:lines[;1];"and it does not claim a contract was read"]};
+
 .qt.qetl.job.stream.test_a_failing_check_is_logged_as_a_check_with_its_reason:{[t]
     pub:.qt.qetl.job.stream.check_probe[`sj_check_why;`sjcheckwhy1;`hold;.qt.qetl.job.stream.neg_check];
     lines:.qt.qetl.job.stream.logged[`sj_check_why;{[pub;x] (get pub)[`probe_out;([] v:1 -2 3)]}[pub]];

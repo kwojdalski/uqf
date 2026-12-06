@@ -38,9 +38,14 @@
 / How many batches a job keeps the rows of, in memory and in its quarantine file
 / (#3153). A systematic error fails every batch of a day: kept whole, and the
 / file rewritten with every one, that was unbounded memory and quadratic I/O.
-/ A batch past the cap is still counted, logged and listed - its rows are not
-/ kept, and the file stays as it was at the cap, which says so once.
+/ A batch past the cap is still counted (quarantine_count) and logged - it is
+/ not listed, since a row per batch with its error grew without bound all the
+/ same (#3261), and the file stays as it was at the cap, which says so once.
 .qetl.job.stream.quarantine_cap:1000
+
+/ Per job, how many batches it has quarantined in this process, listed or not:
+/ a count kept, so a quarantine is not a scan of every row held (#3261).
+.qetl.job.stream.quarantine_count:(`symbol$())!`long$()
 
 / Messages given to the handlers since trapping began, per job.
 .qetl.job.stream.catchup_position:(`symbol$())!`long$()
@@ -54,14 +59,14 @@
 / @return the number of batches `job` has quarantined in this process
 / @eg .qetl.job.stream.quarantine[`eg_job;`fills;3;"bad qty";([] qty:enlist 0n)]  / 1
 .qetl.job.stream.quarantine:{[job;t;position;err;rows]
-    n:job;
-    held:exec count i from .qetl.job.stream.quarantined where job=n;
+    held:0^.qetl.job.stream.quarantine_count job;
+    .qetl.job.stream.quarantine_count[job]:held+1;
     full:held>=.qetl.job.stream.quarantine_cap;
-    `.qetl.job.stream.quarantined insert (job;.z.p;t;position;err;$[full; (); rows]);
+    if[not full; `.qetl.job.stream.quarantined insert (job;.z.p;t;position;err;rows)];
     .[{.qetl.log.ch.err[`transform;y;(enlist[`job]!enlist x),z]};(job;"batch quarantined - replay continues";`table`position`error!(t;position;err));::];
     if[full;
         if[held=.qetl.job.stream.quarantine_cap;
-            .[{.qetl.log.ch.err[`transform;y;(enlist[`job]!enlist x),z]};(job;"quarantine full - later batches are counted and logged, their rows not kept";enlist[`cap]!enlist .qetl.job.stream.quarantine_cap);::]];
+            .[{.qetl.log.ch.err[`transform;y;(enlist[`job]!enlist x),z]};(job;"quarantine full - later batches are counted and logged, not kept";enlist[`cap]!enlist .qetl.job.stream.quarantine_cap);::]];
         :held+1];
     / Never let keeping the evidence stop the catch-up it is evidence of.
     .[{[who] q:select from .qetl.job.stream.quarantined where job=who;

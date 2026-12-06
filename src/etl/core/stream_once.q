@@ -165,6 +165,8 @@
     r:.[{[job;t] .qetl.job.stream.start[job;t]; (1b;::)};(job;t);{[e] (0b;e)}];
     `.qetl.job.stream.once.active set 0b;
     if[not first r; :.qetl.once.conclude[ctx;`failed;"start failed: ",last r;0;0;""]];
+    / the wait starts once start returns: a replay of the day's log inside start must not use it up (#3261)
+    `.qetl.job.stream.once.state set @[.qetl.job.stream.once.state;`deadline;:;.z.p+timeout];
     if[kind~`subscriber;
         tr[`timer][`$string[job],"_once_wait";0D00:00:01;{[job;unused] .qetl.job.stream.once.expire[job;unused]}[job]];
         .qetl.log.ch.info[`lifecycle;"once: waiting for one input batch";`job`timeout!(job;timeout)];

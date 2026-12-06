@@ -707,3 +707,48 @@
     .qt.qetl.job.stream.rolling.feed[ok;as_of;`a;1f];
     .qt.qetl.job.stream.rolling.ns[ok;`evaluate] as_of;
     .qunit.assertTrue[0<count .qt.qetl.job.stream.rolling.sent;"a passing check lets it through"]};
+
+/ --- #3261 -------------------------------------------------------------------
+
+/ A gate the test switches.
+.qt.qetl.job.stream.rolling.flagged:0b
+.qt.qetl.job.stream.rolling.switched:{[x] .qt.qetl.job.stream.rolling.gate[.qt.qetl.job.stream.rolling.flagged;x]}
+
+/ #3261: a point a check held (on_fail `hold) was recorded published all the same, so it was never sent.
+.qt.qetl.job.stream.rolling.test_a_point_a_check_holds_is_published_once_it_passes:{[t]
+    .qt.qetl.job.stream.rolling.define_transform[];
+    if[not `rt_hold in .qetl.job.stream.rolling.defined[];
+        .qetl.job.stream.at_rolling[`rt_hold;@[.qt.qetl.job.stream.rolling.decl[];`procname;:;`rthold1],`check`on_fail!(.qt.qetl.job.stream.rolling.switched;`hold)]];
+    nm:.qt.qetl.job.stream.rolling.job`rt_hold;
+    t0:.qt.qetl.job.stream.rolling.t0;
+    `.qt.qetl.job.stream.rolling.flagged set 0b;
+    .qt.qetl.job.stream.rolling.feed[nm;t0;`a;1f];
+    .qt.qetl.job.stream.rolling.ns[nm;`evaluate] t0;
+    `.qt.qetl.job.stream.rolling.flagged set 1b;
+    .qt.support.captured_log[0b] {[nm;t0;x] .qt.qetl.job.stream.rolling.ns[nm;`evaluate] t0+0D00:00:02}[nm;t0];
+    .qunit.assertEquals[.qt.qetl.job.stream.rolling.ns[nm;`last_as_of];t0;"the held point is still owed"];
+    `.qt.qetl.job.stream.rolling.flagged set 0b;
+    .qt.qetl.job.stream.rolling.ns[nm;`evaluate] t0+0D00:00:03;
+    .qunit.assertEquals[asc distinct (.qt.qetl.job.stream.rolling.published[])`as_of;t0+0D00:00:01*til 4;"every point is published once the check passes"]};
+
+/ #3261: a last point off the grid (a redeploy with a new period, whose replayed output says where the old one
+/ stopped) was stepped on from by whole periods, so every publication after it stayed off the grid.
+.qt.qetl.job.stream.rolling.test_the_catch_up_resumes_on_the_grid:{[t]
+    nm:.qt.qetl.job.stream.rolling.jobwith[`rt_grid;@[.qt.qetl.job.stream.rolling.decl[];`period;:;0D00:01]];
+    t0:.qt.qetl.job.stream.rolling.t0;
+    .qt.qetl.job.stream.rolling.feed[nm;t0+0D00:00:40;`a;1f];
+    (.qt.qetl.job.stream.rolling.ns[nm;`on_batch])[`rt_out;([] k:enlist `a; window:enlist 0D00:01; as_of:enlist t0+0D00:00:30; n:enlist 1; total:enlist 1f; mean:enlist 1f)];
+    .qt.qetl.job.stream.rolling.ns[nm;`evaluate] t0+0D00:03:10;
+    .qunit.assertEquals[.qt.qetl.job.stream.rolling.ns[nm;`last_as_of];t0+0D00:03;"the last point is on the 1m grid"];
+    p:(.qt.qetl.job.stream.rolling.published[])`as_of;
+    .qunit.assertTrue[$[count p; all 0=(`long$p) mod `long$0D00:01; 0b];"and so is every point published"]};
+
+/ #3261: the plant's day starts at local midnight, at the offset in force then: on the day the clocks spring forward
+/ the offset read at noon is an hour more, and the start came out an hour early, over-claiming coverage.
+.qt.qetl.job.stream.rolling.test_the_day_start_uses_the_offset_at_midnight:{[t]
+    old:.qetl.job.stream.rolling.zone_offset;
+    / London: GMT until 01:00 UTC on 2026.03.29, BST after; GMT again from 01:00 UTC on 2026.10.25
+    .qetl.job.stream.rolling.zone_offset:{[ts] $[ts within 2026.03.29D01:00 2026.10.25D00:59:59; 0D01; 0D]};
+    r:.qetl.job.stream.rolling.day_start each 2026.03.29D12:00 2026.10.25D12:00 2026.06.01D12:00;
+    .qetl.job.stream.rolling.zone_offset:old;
+    .qunit.assertEquals[r;2026.03.29D00:00 2026.10.24D23:00 2026.05.31D23:00;"each day's local midnight, in UTC"]};
