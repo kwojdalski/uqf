@@ -44,8 +44,8 @@
 
 .qpipe.source.hdb_crypto_markouts.time_column:`source_time
 
-/ An execution is (venue; fill_id); the worker writes by its own target_key.
-.qpipe.source.hdb_crypto_markouts.row_key:`venue`fill_id
+/ An execution is (venue; sym; fill_id): a venue numbers its fills per symbol (#3312); the worker writes by its own target_key.
+.qpipe.source.hdb_crypto_markouts.row_key:`venue`sym`fill_id
 
 / The supporting input: the books, read by the transform as `market_data`.
 .qpipe.source.hdb_crypto_markouts.supporting:enlist[`market_data]!enlist .qetl.plant.columns[`market_data;`source_time`sym`source`bid`ask`clock]

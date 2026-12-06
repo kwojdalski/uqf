@@ -30,9 +30,10 @@
 / aggregation the live job and its twin share, and said out loud.
 / .
 / A REDELIVERED fill counts once (#3199): where the rows carry venue and
-/ fill_id, a row repeating the (venue; fill_id) of an earlier row is the same
-/ fill delivered again (the identity posbook and fx_positions count a fill by,
-/ .qf.port.first_deliveries) and is dropped. A redelivery carries its fill's
+/ fill_id, a row repeating the (venue; sym; fill_id) of an earlier row is the
+/ same fill delivered again (.qf.port.fill_identity, the identity posbook and
+/ fx_positions count a fill by) and is dropped. Another symbol's fill with the
+/ same id is a fill of its own: a venue numbers its fills per symbol (#3312). A redelivery carries its fill's
 / source_time, so it falls in the same window. A fill with an empty fill_id
 / has no identity and is never a repeat.
 / @param x fills carrying source_time, sym, size, price and bar_start, and venue and fill_id where the fills have them
@@ -55,15 +56,14 @@
     (cols shape) xcols b}
 
 / Private: the fills that are not a redelivery of an earlier row's (venue;
-/ fill_id), said out loud; rows without those columns, or with an empty
-/ fill_id, are all kept.
+/ sym; fill_id), said out loud; rows without venue and fill_id, or with an
+/ empty fill_id, are all kept.
 / @private
 .qpipe.transform.exec_bars.first_deliveries:{[x]
-    if[not all `venue`fill_id in cols x; :x];
-    ids:flip (x`venue;x`fill_id);
-    repeat:(0<count each x`fill_id) and not (til count x)=ids?ids;
+    if[not all .qf.port.fill_identity in cols x; :x];
+    repeat:.qf.port.redelivered[x;.qf.port.fill_identity];
     if[any repeat;
-        .qetl.log.ch.warn[`transform;"dropped redelivered fills - a (venue; fill_id) already in the batch counts once";
+        .qetl.log.ch.warn[`transform;"dropped redelivered fills - a (venue; sym; fill_id) already in the batch counts once";
             (enlist[`transform]!enlist `exec_bars),enlist[`fills]!enlist `long$sum repeat]];
     x where not repeat}
 

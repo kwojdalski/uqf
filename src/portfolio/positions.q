@@ -114,41 +114,62 @@
 .qf.port.apply_fills:{[pos;trades]
     {[pos;row] .qf.port.apply_fill[pos;row`sym;row`size;row`trade_price;row`side]}/[pos;`time xasc trades]};
 
-/ An empty record of the fills a book has applied: (venue; fill_id) -> the
-/ plant `time` of the row that first applied it. See first_deliveries.
+/ A fill's identity: (venue; sym; fill_id). A venue numbers its fills and
+/ trades per symbol (#3149, #3312), so two symbols' fills may share an id and
+/ (venue; fill_id) alone would take the second for a redelivery of the first.
+/ The markout core (markout_core.q's last deliveries) and the bounded twins
+/ count a fill by the same three columns.
+.qf.port.fill_identity:`venue`sym`fill_id
+
+/ Which rows repeat the identity of an earlier row of the same table: the one
+/ redelivery test the position books, exec_bars and vol_measure share. The
+/ identity is the columns ks; its LAST column is the id, and a row whose id
+/ is empty has no identity and is never a repeat.
+/ @param t the rows, carrying every column of ks
+/ @param ks the identity columns, the id last: fill_identity, or (venue; sym; trade_id) for a print
+/ @return one boolean per row, true where an earlier row has the same identity
+/ @eg .qf.port.redelivered[([] venue:3#`fx; sym:`EURUSD`GBPUSD`EURUSD; fill_id:3#enlist enlist "7");.qf.port.fill_identity]  ->  001b
+.qf.port.redelivered:{[t;ks]
+    if[0=count t; :`boolean$()];
+    ids:flip t ks;
+    (0<count each t last ks) & (til count t)<>ids?ids}
+
+/ An empty record of the fills a book has applied: (venue; sym; fill_id) ->
+/ the plant `time` of the row that first applied it. See first_deliveries.
 / @return an empty keyed table
 / @eg count .qf.port.no_fills_applied[]  ->  0
-.qf.port.no_fills_applied:{[] ([venue:`symbol$(); fill_id:()] time:`timestamp$())}
+.qf.port.no_fills_applied:{[] ([venue:`symbol$(); sym:`symbol$(); fill_id:()] time:`timestamp$())}
 
 / Split a batch of fills into first deliveries and repeats of a fill the
 / book has already applied (#2878).
 / .
-/ A fill's identity is (venue; fill_id), the identity the markout family
-/ and order_quality already count a fill by: the same filled order
-/ delivered twice is ONE fill, and netting it twice puts a position, its
-/ P&L and its limit breaches wrong by the whole fill. A row is a repeat
-/ when its identity was applied by a row stamped EARLIER (by plant `time`),
-/ or by an earlier row of the same batch. A row stamped at the same time as
-/ the one that applied it is the same logged row applied again - a replay
-/ re-applying what a carried snapshot lacks - and is not a repeat. A fill
-/ with an empty fill_id has no identity and is never a repeat.
+/ A fill's identity is fill_identity, (venue; sym; fill_id): the same
+/ filled order delivered twice is ONE fill, and netting it twice puts a
+/ position, its P&L and its limit breaches wrong by the whole fill, while
+/ another symbol's fill that happens to carry the same id is a fill of its
+/ own (#3312). A row is a repeat when its identity was applied by a row
+/ stamped EARLIER (by plant `time`), or by an earlier row of the same batch.
+/ A row stamped at the same time as the one that applied it is the same
+/ logged row applied again - a replay re-applying what a carried snapshot
+/ lacks - and is not a repeat. A fill with an empty fill_id has no identity
+/ and is never a repeat.
 / .
 / The record is threaded in and out like a book. Identities applied more
 / than `keep` before the newest row are forgotten, by the rows' own
 / stamps, so live and replay forget the same ones.
 / @param seen the record so far (no_fills_applied)
-/ @param batch fills with time, venue and fill_id
+/ @param batch fills with time, venue, sym and fill_id
 / @param keep how long an identity is remembered
 / @return `repeat`seen!(one boolean per row; the record after the batch)
-/ @eg (.qf.port.first_deliveries[.qf.port.no_fills_applied[];([] time:2#2026.09.17D10:00:00; venue:2#`fx; fill_id:2#enlist enlist "7");1D])`repeat  ->  01b
+/ @eg (.qf.port.first_deliveries[.qf.port.no_fills_applied[];([] time:2#2026.09.17D10:00:00; venue:2#`fx; sym:2#`EURUSD; fill_id:2#enlist enlist "7");1D])`repeat  ->  01b
 .qf.port.first_deliveries:{[seen;batch;keep]
     if[0=count batch; :`repeat`seen!(`boolean$();seen)];
-    ids:select venue, fill_id from batch;
+    ids:.qf.port.fill_identity#batch;
     applied_at:(seen ids)`time;
     has:0<count each batch`fill_id;
     / a null stamp is below every other, so it must not read as earlier
-    repeat:has & ((til count ids)<>ids?ids) or (not null applied_at) & applied_at<batch`time;
-    seen:seen upsert select venue, fill_id, time from batch where has & not repeat;
+    repeat:.qf.port.redelivered[batch;.qf.port.fill_identity] or has & (not null applied_at) & applied_at<batch`time;
+    seen:seen upsert select venue, sym, fill_id, time from batch where has & not repeat;
     `repeat`seen!(repeat;select from seen where time>=max[time]-keep)}
 
 / Recompute a position book from a trades table (via apply_fills) and diff

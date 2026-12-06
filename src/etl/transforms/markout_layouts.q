@@ -215,9 +215,10 @@
 / The layout spec of a dataset written under the markout contract (markout_core.q):
 / the component's own columns are move, quote_amount, report_amount and status (the
 / contract's 14, 15, 20 and 21) plus the domain's; every other column is per
-/ (execution, horizon). The execution is (venue, fill_id), the base is `total`,
-/ and the columns one value per execution are the contract's execution facts
-/ present in the dataset. A domain overrides any key with a dict join.
+/ (execution, horizon). The execution is (venue, sym, fill_id) - (venue,
+/ fill_id) for a dataset without sym - as a venue numbers its fills per symbol
+/ (#3312); the base is `total`, and the columns one value per execution are the
+/ contract's execution facts present in the dataset. A domain overrides any key with a dict join.
 / @param columns the long dataset's columns, in order
 / @param components a table of kind, step: the components besides `total`, in wide order
 / @param extra_own the domain's own columns, e.g. FX's leg, invert, price_t0, price_t1, pips
@@ -225,9 +226,10 @@
 / @eg .qpipe.transform.markout_layouts.core_spec[`venue`fill_id`horizon`kind`step`move`status;([] kind:enlist `execution; step:enlist 0);`symbol$()]`base  ->  `total
 .qpipe.transform.markout_layouts.core_spec:{[columns;components;extra_own]
     own:(`move`quote_amount`report_amount`status inter columns),extra_own;
-    shared:columns except `venue`fill_id`horizon`kind`step,own;
+    execution:`venue`sym`fill_id inter columns;
+    shared:columns except execution,`horizon`kind`step,own;
     `columns`execution`horizon`shared`own`base`components`present`per_execution!(
-        columns;`venue`fill_id;`horizon;shared;own;`total;components;`status;
+        columns;execution;`horizon;shared;own;`total;components;`status;
         shared inter `source_time`clock`sym`side`size`price`quote_ccy`config_id)}
 
 / ----------------------------------------------------------- A WORKED SAMPLE

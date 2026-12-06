@@ -44,7 +44,7 @@
 .qt.qpipe.job.exec_benchmark_fills.test_the_job_reads_fills_and_books_and_publishes_the_shared_table:{[tc]
     d:.qetl.job.stream.horizons.def `exec_benchmark_fills;
     .qunit.assertEquals[(d`events;d`reference;d`outputs);(`executions;`market_data;enlist `exec_benchmark);"our fills and the books in, the benchmark table out"];
-    .qunit.assertEquals[(d`identity;d`event_time;d`ready_on);(`venue`fill_id;`source_time;`both);"a fill is (venue; fill_id), on the venue's clock"];
+    .qunit.assertEquals[(d`identity;d`event_time;d`ready_on);(`venue`sym`fill_id;`source_time;`both);"a fill is (venue; sym; fill_id), on the venue's clock: a venue numbers its fills per symbol (#3312)"];
     j:.qetl.job.stream.def `exec_benchmark_fills;
     .qunit.assertEquals[(j`procname;j`start_with_all);(`exec_benchmark_fills1;0b);"on demand, its own process"];
     .qunit.assertEquals[first .qetl.uptime.twins `exec_benchmark_fills;`hdb_exec_benchmark_fills_backfill;"its own twin, not the prints'"]};
