@@ -18,7 +18,7 @@ import pytest
 from uqs.deploy import verify
 from uqs.deploy.selection import Selection, smoke_args
 from uqs.interpreter import q_interpreter
-from uqs.model import infra, load_plan
+from uqs.model import infra, load_plan, load_plan_q
 from uqs.paths import UqsError
 from uqs.stack import qtree
 
@@ -45,7 +45,7 @@ def plan() -> load_plan.LoadPlan:
 
 
 def test_the_committed_plan_is_the_one_the_tree_declares(plan):
-    assert (REPO / load_plan.PLAN_FILE).read_text() == load_plan.render(plan)
+    assert (REPO / load_plan.PLAN_FILE).read_text() == load_plan_q.render(plan)
 
 
 def test_a_closure_takes_in_the_peer_job_whose_helpers_it_calls(plan):
@@ -114,9 +114,9 @@ def test_an_on_worker_reaction_is_listed_for_plain_q_only():
     """`on_worker` refuses inside TorQ, so the plan lists its file in
     .qetl.load.plain_q, which a TorQ process leaves out of its load (#3324)."""
     plan = load_plan.LoadPlan(load_plan.read_facts(REPO, ON_WORKER))
-    text = load_plan.render(plan)
+    text = load_plan_q.render(plan)
     assert '.qetl.load.plain_q:enlist "src/etl/reactions/chain_events.q"' in text
-    assert ".qetl.load.plain_q:()" in load_plan.render(load_plan.load_plan(REPO))
+    assert ".qetl.load.plain_q:()" in load_plan_q.render(load_plan.load_plan(REPO))
 
 
 def test_hidden_and_editor_lock_files_are_not_declarations(tmp_path):
@@ -142,14 +142,14 @@ def test_a_datasets_producers_are_the_jobs_writing_it(plan):
 
 
 def test_a_selected_tree_sets_the_selection_between_the_two_loads():
-    assert load_plan.selected_tree(["vectorize"]) == (
+    assert load_plan_q.selected_tree(["vectorize"]) == (
         "\\l src/init.q",
         ".qetl.load.only:(),`vectorize;",
         "\\l src/etl/init.q",
     )
-    assert load_plan.selected_tree([])[1] == ".qetl.load.only:`symbol$();"
+    assert load_plan_q.selected_tree([])[1] == ".qetl.load.only:`symbol$();"
     with pytest.raises(UqsError, match="not a job or process name"):
-        load_plan.selected_tree(["a;exit 1"])
+        load_plan_q.selected_tree(["a;exit 1"])
 
 
 def test_a_reference_in_a_comment_or_example_pulls_nothing_in(plan):

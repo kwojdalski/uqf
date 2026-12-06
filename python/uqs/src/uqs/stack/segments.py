@@ -33,7 +33,7 @@ from typing import Any
 
 from uqs import qjson
 from uqs.interpreter import q_interpreter
-from uqs.model import load_plan
+from uqs.model import load_plan_q
 from uqs.paths import UqsError, UqsPaths, UqsUsageError
 from uqs.stack import data_diff, runs
 from uqs.stack.env import with_interpreter
@@ -106,7 +106,7 @@ def script(
     return "\n".join(
         [
             # the segmentations are core's and register as it loads; no job is needed (#3324)
-            *load_plan.selected_tree([]),
+            *load_plan_q.selected_tree([]),
             qjson.PRECISION,
             reach,
             f'u:@[{{[x] {checks}; ""}};::;{{[e] e}}];',

@@ -19,7 +19,7 @@ import tempfile
 from pathlib import Path
 
 from uqs.interpreter import q_interpreter
-from uqs.model import load_plan
+from uqs.model import load_plan, load_plan_q
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import runs
 from uqs.stack.env import with_interpreter
@@ -87,7 +87,7 @@ def script(
     return "\n".join(
         [
             # only what writes the dataset, as their processes load (#3324)
-            *load_plan.selected_tree(producers),
+            *load_plan_q.selected_tree(producers),
             f"r:@[{{[x] {call}}};::;{{[e] enlist[`error]!enlist e}}];",
             f'-1 "{_MARK}",.j.j r;',
             "exit 0",

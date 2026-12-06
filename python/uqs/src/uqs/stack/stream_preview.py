@@ -18,7 +18,7 @@ from pathlib import Path
 
 from uqs import qjson
 from uqs.interpreter import q_interpreter
-from uqs.model import load_plan
+from uqs.model import load_plan_q
 from uqs.model.jobs import job_rows
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import runs
@@ -133,7 +133,7 @@ def preview(
     script = "\n".join(
         [
             # only the job's closure, as its process loads (#3324)
-            *load_plan.selected_tree([job]),
+            *load_plan_q.selected_tree([job]),
             *([".qetl.log.trace 1b;", ".qetl.log.debug 1b;"] if trace else []),
             f"r:@[{{[x] {_call(job, sample, window)}}};::;{{[e] enlist[`error]!enlist e}}];",
             qjson.PRECISION,  # the sample's floats as the job would publish them (#2875)

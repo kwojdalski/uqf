@@ -93,7 +93,7 @@ def query(
     never from caller text, so no argument reaches q unchecked. `loads` is
     the q files the short-lived process reads first - the ledger's subset by
     default. A reader that needs job declarations passes `lines` instead:
-    q lines run after `loads`, such as load_plan.selected_tree's, which loads
+    q lines run after `loads`, such as load_plan_q.selected_tree's, which loads
     only the declarations it asks about (#3324).
     """
     from uqs.stack.env import with_interpreter  # env imports this module

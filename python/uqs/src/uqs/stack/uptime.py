@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 from datetime import datetime
 
-from uqs.model import load_plan
+from uqs.model import load_plan_q
 from uqs.model.declarations import read_declarations
 from uqs.model.jobs import job_rows
 from uqs.paths import UqsError, UqsPaths
@@ -60,7 +60,7 @@ def gaps(
             f"is not before {range_to.isoformat()}"
         )
     bounds = f"{runs.to_q_timestamp(range_from)};{runs.to_q_timestamp(range_to)}"
-    tree = load_plan.selected_tree(selection(paths, job))
+    tree = load_plan_q.selected_tree(selection(paths, job))
     attach = ".qetl.uptime.attach[];"
     holes = runs.query(
         paths,

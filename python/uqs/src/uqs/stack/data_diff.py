@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from uqs.interpreter import q_interpreter
-from uqs.model import load_plan
+from uqs.model import load_plan, load_plan_q
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import runs
 from uqs.stack.env import with_interpreter
@@ -134,7 +134,7 @@ def script(
     call = f".qetl.compare.run[{left.q()};{right.q()};{tabs};{req}]"
     return "\n".join(
         [
-            *load_plan.selected_tree(producers),
+            *load_plan_q.selected_tree(producers),
             f"r:@[{{[x] {call}}};::;{{[e] enlist[`error]!enlist e}}];",
             f'{{[r] -1 "{_MARK}",.j.j `tables _ r; '
             f'{{-1 "{_TABLE_MARK}",.j.j x}} each r`tables}} r;',
