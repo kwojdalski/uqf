@@ -432,6 +432,23 @@
 // it runs, so the children run the binary the runner itself was started with.
 .qt.support.q_interpreter:{[] $[""~getenv `QCMD; "q"; getenv `QCMD]}
 
+// A twin pair's shared case table, tests/lib/<name> (#3305): a rule written in both
+// q and Python is held to one table that each side's test reads, and tests/lib/twins.tsv
+// lists the pairs. Tab-separated with a header; every field is text, with \t, \n and \r
+// standing for a tab, a newline and a carriage return. python/uqs/tests/twin_cases.py
+// reads the same tables the same way.
+// @param name the table's file name under tests/lib, as a string
+// @return a table of strings, one column per header field
+// @throws error naming the line whose field count is not the header's
+.qt.support.cases:{[name]
+    rows:{x where 0<count each x} read0 hsym `$"tests/lib/",name;
+    hdr:`$"\t" vs first rows;
+    fields:"\t" vs/: 1_rows;
+    if[count bad:where not (count hdr)=count each fields;
+        '"",name,": line ",(string 2+first bad)," has ",(string count fields first bad)," fields, the header ",string count hdr];
+    unesc:{ssr[ssr[ssr[x;"\\t";"\t"];"\\n";"\n"];"\\r";"\r"]};
+    flip hdr!flip unesc each/: fields}
+
 / The complete_through answer of each named HDB source, run in a child q against a real partitioned HDB whose newest
 / partition is empty (tests/q/run_complete_through_hdb.q): a dictionary of source name to the text it printed. A hook
 / test that stubs the handle never runs the query the hook ships; this one does (#3102).

@@ -1,0 +1,6 @@
+columns	files
+px	px
+px time	time px .d
+ask_prices bid_prices sym time	.d time sym bid_prices bid_prices# ask_prices ask_prices#
+time	time bid_prices#
+	.d bid_prices#

@@ -49,6 +49,19 @@ Coverage measures what the suites **execute**: line coverage for Python
 the set of functions nothing enters differs from `tests/q/coverage_baseline.txt`
 in either direction.
 
+### A rule written twice: one shared case table
+
+Some rules are implemented in both q and Python on purpose (uqs reads
+`sources.csv`, masks secrets and reads back a run's version without a q
+process), and a few twice in Python. Each such pair is held to one table of
+cases under `tests/lib/<name>_cases.tsv` that both sides' tests read: q through
+`.qt.support.cases` (`tests/lib/support.q`), Python through
+`python/uqs/tests/twin_cases.py`. `tests/lib/twins.tsv` lists the pairs, and
+`python/uqs/tests/test_twin_cases.py` fails when a listed pair's table is
+missing or empty, when a side's test does not read it, or when a table belongs
+to no pair. A new case goes in the table, never in one side's test alone; a row
+the two sides answer differently is fixed in the side that is wrong (#3305).
+
 ## Hooks and CI
 
 Each check runs in one place: **commit** hooks are fast and static, **push**
