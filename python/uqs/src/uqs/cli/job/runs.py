@@ -5,8 +5,7 @@ launching one. Every command here but `upgrade` asks the ledger in the status
 directory a question and prints the answer; see stack/runs.py for why that
 means a short-lived q and not a running process. `upgrade` brings a ledger an
 older uqs wrote up to today's columns; it was `job runs migrate`, which read
-as `data migrate`'s HDB schema migration (#1737), and that spelling stays for
-one release.
+as `data migrate`'s HDB schema migration (#1737).
 """
 
 from __future__ import annotations
@@ -78,10 +77,10 @@ AttachOpt = attach_opt(
 )
 
 
-RunsJson = json_opt('{"runs": [{run_id, job, dataset, status, range_from, ...}]}')
+RunsJson = json_opt('{"runs": [{run_id, worker, dataset, status, range_from, ...}]}')
 FactsJson = json_opt('{"facts": [{run_id, dataset, range_from, range_to, label, text}]}')
 ShowJson = json_opt(
-    '{"run": {run_id, job, ...}, "facts": [...], "logs": [path, ...], "rerun": command}'
+    '{"run": {run_id, worker, ...}, "facts": [...], "logs": [path, ...], "rerun": command}'
 )
 
 
@@ -242,9 +241,15 @@ def upgrade(
     """
     try:
         upgraded = stack_runs.migrate(_paths(), dry_run)
+        # none upgraded is a current ledger, or none at all: told apart, not both "current"
+        absent = not upgraded and stack_runs.migration_plan(_paths())["state"] == "absent"
     except UqsError as exc:
         _die(exc)
-    if dry_run:
+    if absent:
+        console.print("no run ledger here yet - nothing to upgrade", markup=False)
+        if dry_run:
+            console.print(dry_run_note())
+    elif dry_run:
         console.print(f"would upgrade {upgraded} run(s)", markup=False)
         console.print(dry_run_note())
     elif upgraded:
@@ -344,9 +349,10 @@ def audit(
     try:
         window = timerange.resolve(range_from, range_to, day, last)
         rows = stack_runs.audit(_paths(), dataset, *window.bounds)
-        if not rows and dataset not in q_facts.BOUNDED_DATASET_TIME_COLUMNS:
+        filled = _bounded_datasets() if not rows else set()
+        if not rows and dataset not in filled:
             # a misspelled dataset has no facts either: said, not shown as an empty window
-            known = ", ".join(sorted(q_facts.BOUNDED_DATASET_TIME_COLUMNS))
+            known = ", ".join(sorted(filled))
             raise UqsError(f"no bounded worker fills {dataset!r} - the datasets are: {known}")
     except UqsError as exc:
         _die(exc)
@@ -354,3 +360,14 @@ def audit(
         emit({"facts": [_record(r, _FACT_COLUMNS) for r in rows]})
         return
     _print(f"{dataset} {window}", rows, _FACT_COLUMNS, "no facts for that window")
+
+
+def _bounded_datasets() -> set[str]:
+    """Every dataset a bounded worker fills here: q's core list, and each installed
+    worker's - a bundle's are declared in the tree but not in the generated facts."""
+    from uqs.model.declarations import read_declarations
+    from uqs.model.pipeline import PipelineKind
+
+    declared = read_declarations(_paths().repo_root)
+    installed = {d.dataset for d in declared if d.kind is PipelineKind.BACKFILL and d.dataset}
+    return set(q_facts.BOUNDED_DATASET_TIME_COLUMNS) | installed

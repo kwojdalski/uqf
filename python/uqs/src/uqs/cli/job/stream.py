@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Annotated
 
 import typer
+from rich.markup import escape
 from rich.table import Table
 
 from uqs import timerange
@@ -155,12 +156,12 @@ def preview(
         console.print(f"fetched {r['fetched']} row(s)")
     for table_name, count in r.get("rows", {}).items():
         rows = r.get("sample", {}).get(table_name, [])
-        console.print(f"\n[bold]{table_name}[/]: {count} row(s), first {len(rows)}")
+        console.print(f"\n[bold]{escape(table_name)}[/]: {count} row(s), first {len(rows)}")
         shown = Table()
         for column in rows[0] if rows else []:
-            shown.add_column(column)
-        for row in rows:
-            shown.add_row(*(str(v) for v in row.values()))
+            shown.add_column(escape(column))
+        for row in rows:  # sampled data is text, never markup: a value may hold `[/]`
+            shown.add_row(*(escape(str(v)) for v in row.values()))
         console.print(shown)
     for failure in r.get("failures", []):
         console.print(failure, style="bold red", markup=False)

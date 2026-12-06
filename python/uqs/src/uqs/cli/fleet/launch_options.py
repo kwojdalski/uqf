@@ -28,6 +28,7 @@ from uqs.cli.common.choices import ChoiceOpt
 from uqs.generated import q_facts
 from uqs.paths import UqsUsageError
 from uqs.stack import logs as stack_logs
+from uqs.stack import start_check
 
 FollowOpt = Annotated[
     bool,
@@ -54,6 +55,21 @@ LevelOpt = ChoiceOpt(
     stack_logs.LEVEL_HELP + " (with --follow)",
     case_sensitive=False,
 )
+
+#: `uqs start`'s and `restart`'s wait after launching (#2180): never with --follow, whose
+#: stream shows whether each process stayed up.
+GraceOpt = Annotated[
+    float,
+    vocabulary.duration(
+        "--grace",
+        help=(
+            "Wait DURATION after launching, then fail if a process this started "
+            f"has died or another process holds its port (default {start_check.DEFAULT_GRACE:g}s)"
+            "; not with --follow"
+        ),
+        show_default=False,
+    ),
+]
 
 #: `-trace` on each start line (#2675), read by uqf's process scripts - every
 #: one that loads uqf through `.qtorq.load_uqf` (apply_log_flags) - before

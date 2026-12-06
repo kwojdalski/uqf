@@ -260,7 +260,7 @@ def logs(
     for option, used in given.items():
         if used:
             relation = "does not apply with" if multitail else "needs"
-            _die(UqsError(f"{option} {relation} --multitail"))
+            _die(UqsUsageError(f"{option} {relation} --multitail"))
     try:
         if subscribe:
             stack_channel.follow_channel(

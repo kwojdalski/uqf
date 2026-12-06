@@ -6,8 +6,7 @@ stack's machine and binds it to an attachment's destination; `list` shows what i
 approved there. What a contract is, and why, is in uqs.attach.receiver_contract.
 
 Under `job attachment` because a contract is approved FOR an attachment (#1737);
-it was `uqs job contract ...`, which stays for one release, hidden, each command
-logging its new spelling.
+it was `uqs job contract ...`.
 """
 
 from __future__ import annotations
