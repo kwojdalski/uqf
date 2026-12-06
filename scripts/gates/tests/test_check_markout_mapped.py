@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[3]
 
 _SPEC = importlib.util.spec_from_file_location(
@@ -176,3 +178,47 @@ def test_the_crypto_trade_markout_files_are_clean():
         "src/etl/streaming/crypto_trade_markout.q",
     )
     assert mm.problems(REPO, trade) == []
+
+
+@pytest.mark.parametrize(
+    "q",
+    [
+        ".x.a:{[d] select from market_data where date=d and sym=`EURUSD};\n",
+        ".x.e:{[d] select from market_data where date=d or sym=`X};\n",
+        ".x.e:{[d] select from market_data where date=d|sym=`X};\n",
+    ],
+)
+def test_a_date_joined_to_another_constraint_by_name_is_refused(tmp_path, q):
+    out = _problems(tmp_path, q)
+    assert len(out) == 1 and "only the date may constrain it" in out[0], out
+
+
+def test_a_select_with_no_where_is_refused(tmp_path):
+    out = _problems(tmp_path, ".x.b:{[] select from market_data};\n")
+    assert len(out) == 1 and "no `where`" in out[0], out
+
+
+def test_the_next_statements_where_is_not_borrowed(tmp_path):
+    out = _problems(
+        tmp_path, ".x.f:{[d] a:select from market_data; b:select from y where date=d};\n"
+    )
+    assert len(out) == 1 and "no `where`" in out[0], out
+
+
+def test_listing_dates_and_prose_need_no_where(tmp_path):
+    q = '.x.g:{[] select date from market_data};\n.x.n:"reads from market_data by time regime";\n'
+    assert _problems(tmp_path, q) == []
+
+
+def test_the_table_by_value_is_held_and_functionally_selected_like_by_name(tmp_path):
+    out = _problems(
+        tmp_path,
+        ".x.c:{[s] ?[market_data;enlist(in;`sym;enlist s);0b;()]};\n"
+        ".x.d:{[d] t:market_data; select from t where date=d};\n",
+    )
+    assert len(out) == 2, out
+    assert "functional select" in out[0] and "held in a variable" in out[1]
+
+
+def test_a_functional_select_by_value_with_a_lone_date_passes(tmp_path):
+    assert _problems(tmp_path, ".x.c:{[d] ?[market_data;enlist(=;`date;d);0b;()]};\n") == []

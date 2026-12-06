@@ -161,3 +161,11 @@ def test_the_rule_compiles_without_an_invalid_escape_warning():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         compile(source, "registry_enlist.py", "exec")
+
+
+def test_a_global_indexed_amend_is_held_to_the_idiom(tmp_path, no_exemptions):
+    """`registry[k]::v` amends the global from inside a function, as `:` does at
+    the top level, and was never checked (GATES-8)."""
+    found = gate.problems(_tree(tmp_path, "define:{[n;d] registry[n]::d}\n"))
+    assert len(found) == 1 and "bare value" in found[0], found
+    assert gate.problems(_tree(tmp_path, "define:{[n;d] registry[n]::enlist d}\n")) == []

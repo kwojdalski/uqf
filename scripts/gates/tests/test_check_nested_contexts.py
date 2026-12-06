@@ -73,3 +73,20 @@ def test_prose_and_other_fences_that_would_match_are_not_read(tmp_path):
     root = _tree(tmp_path, {"docs/g.md": doc})
     out = cnc.problems(root, ("docs",))
     assert [o.split(" ")[0] for o in out] == ["docs/g.md:6:"]
+
+
+def test_a_switch_quoted_in_a_block_comment_or_after_the_end_is_prose(tmp_path):
+    root = _tree(
+        tmp_path,
+        {
+            "src/a.q": "x:1\n/\n\\d .qf.px\n\\\ny:2\n\\\n\\d .qetl.job\n",
+            "docs/a.md": "```q\n/\n\\d .qf.px\n\\\nx:1\n```\n",
+        },
+    )
+    assert cnc.problems(root, ("src", "docs")) == []
+
+
+def test_a_switch_after_a_closed_block_comment_still_fails(tmp_path):
+    root = _tree(tmp_path, {"src/a.q": "/\nnotes\n\\\n\\d .qf.px\n"})
+    out = cnc.problems(root, ("src",))
+    assert len(out) == 1 and out[0].startswith("src/a.q:4:")

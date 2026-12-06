@@ -67,6 +67,10 @@ directions.
 | `UQF_KDB40` | `scripts/portable/tests/test_flatten_contexts.py` | no | unset, and those tests skip. A kdb+ 4.0 binary - the server-equivalent build - that the tree converted by `scripts/portable/flatten_contexts.py` must run on (#856) |
 | `UQF_PEACHQ_COMMIT` | `scripts/peachq/resolve.py` | no | the pinned commit. When set, a full 40-character hash of another PeachQ commit, built and cached like the pin, logged on every run and recorded in its cache entry's `manifest.json`, so a binary built from it is never taken for the pinned build. The pinned commit itself, or a short hash, is refused |
 | `XDG_CACHE_HOME` | `scripts/peachq/resolve.py`, `uqs.deploy.fetch` | no | `~/.cache`. Where the pinned PeachQ build is cached, under `uqf/peachq/`, and where `uqs deploy push` downloads an artifact given by tag or URL, under `uqf/releases/` |
+| `CC` | `scripts/peachq/resolve.py` (`missing_prerequisites`) | no | `cc`. The C compiler the PeachQ resolver needs on `PATH` before it builds the pinned interpreter from source. A command line, as make reads it: `gcc -m64` names gcc, and `ccache gcc` names both the wrapper and the compiler |
+| `GIT_REFLOG_ACTION` | `scripts/dev/merge_generated.py` (`regenerated_after`) | no | set by git itself, never by an operator. A `merge` or `pull` here tells the generated-file merge driver that a post-merge hook will regenerate what it kept |
+| `PRE_COMMIT_FROM_REF` | `scripts/dev/python_tests_hook.py` | no | set by pre-commit in a pre-push hook, never by an operator. With `PRE_COMMIT_TO_REF`, the pushed range the Python test hook selects tests for; unset, it reads the staged changes |
+| `PRE_COMMIT_TO_REF` | `scripts/dev/python_tests_hook.py`, `scripts/dev/q_test_impact.py` | no | set by pre-commit in a pre-push hook, never by an operator. The commit being pushed, which need not be `HEAD`; unset, the hooks read `HEAD` and what is uncommitted |
 | `GH_TOKEN` | `uqs.deploy.fetch` | no | none. A GitHub token `uqs deploy push` sends when it lists a release's assets by tag or downloads one, for a private repository. Sent only to api.github.com and github.com, and never printed |
 | `GITHUB_TOKEN` | `uqs.deploy.fetch` | no | as `GH_TOKEN`, read when that is unset |
 | `QLINTER` | `scripts/gates/policy/q_traps.py`, `scripts/gates/qlint_graph.py` (module-deps, core-cycles, `q_test_impact.py`) | no | `qlinter` on `PATH`. The [q linter](https://github.com/kwojdalski/q-lint), which the trap hook delegates every correctness rule to, and which must be the version pinned in `.qlinter-version`. Set it to point at a build that is not installed — the same escape hatch `Q` gives for the interpreter. The hook refuses rather than skipping when neither finds it: a hook that reports success over checks that did not run is worse than one that fails |
@@ -356,6 +360,11 @@ is verified against. Its Community Edition is free for personal and commercial
 use and needs a registered license; KX's [install
 guide](https://code.kx.com/get-started/install.html) explains how. Other q
 implementations may run the pure-q modules in `src/`, but none is verified.
+
+`TZ` is read by q itself, with no name in any file: `.z.P`, `.z.T` and `ltime`
+follow the zone of whoever started the process. Nothing here trusts it - a
+timestamp is UTC (`.z.p`), and a source in another zone converts through a zone
+table (`.qetl.source.zone_table`), never through `ltime`.
 
 `QHOME` must point at a real q installation (`~/.kx` for KDB-X). Every entry
 point, the running stack included, finds q the way TorQ does: `$QCMD` if it is
