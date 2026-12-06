@@ -233,7 +233,7 @@ never through a pipe (`cmd | tail` reports `tail`'s status).
   | `etl-layering`          | `src/etl/core/` names no declaration; `src/` reads TorQ only through its one owner file per facility                                       |
   | `nested-contexts`       | no `\d` deeper than one level                                                                                                              |
   | `module-deps`           | the quant library's module graph matches `ALLOWED` in `module_deps.py`, is acyclic, and each name is defined once per namespace            |
-  | `q-module-size`         | each `src/` q module within its line budget                                                                                                |
+  | `q-module-size`         | each `src/` q module within 800 lines or its recorded cap (see Line budgets below)                                                         |
   | `core-cycles`           | no `src/etl/core` file joins a dependency cycle (`IN_CYCLE` in `core_cycles.py`), and the largest cycle does not grow (#3155)              |
   | `coverage-map`          | every public q function is in `tests/q/coverage_map.txt`, the coverage baseline, or the shrinking `coverage_map_gaps.txt` (#3155)          |
   | `registry-enlist`       | registry writes under `src/` store enlisted values                                                                                         |
@@ -249,6 +249,20 @@ never through a pipe (`cmd | tail` reports `tail`'s status).
   | `vendored`              | every `lib/` tree is byte-identical to the commit in `lib/VENDORED.toml`                                                                   |
   | `q-traps`               | see section 4                                                                                                                              |
   | `hook-scopes`           | no dead pre-commit scope; every tracked `.py` is gated; `--kdbx-only` lists the hooks that need q                                          |
+
+**Line budgets are an alarm, not a wall (#3307).** Three gates hold module size:
+`q-module-size` (800 lines, q under `src/`),
+`python/uqs/tests/test_module_split.py` (400, every uqs module) and
+`python/uqf_frontend/tests/test_module_size.py` (400, each frontend area
+module). Past the default a file is usually more than one responsibility, so
+split it along one - never at an arbitrary line just to make room. A file that
+IS one responsibility may pass the default with an entry in its gate's `EXEMPT`
+table: a cap, the reason, and the `#NNN` issue or PR. The shared rule
+(`scripts/gates/line_budget.py`) fails on a file over the default with no entry,
+a file over its cap, a cap more than `SLACK` (10) lines above its file (lower
+it), an entry with no reason or reference, and an entry for a file now within
+the default or gone (remove it). The default is never raised for one file, and
+raising a cap is a reviewed edit whose reason says why.
 
 `doc-references` matters for anything you write under `.claude/`: a `.qetl.*`,
 `.qf.*` or `.qpipe.*` name in prose must exist (or be listed in its

@@ -288,20 +288,62 @@ def get_recent_logs(
     return _recent_records(files, lines, min_level, chosen)
 
 
+def unleveled_record(text: str, procname: str = "-", time: str = "") -> dict[str, str]:
+    """A line that is not a log record - q's own error, its caret, a banner - kept as
+    one: at INFO, marked `unleveled` so --level never hides it, and timed as the
+    record before it so it sorts beside it (STACKA-14). It is often the line that
+    says what went wrong."""
+    return {
+        "time": time,
+        "host": "",
+        "proctype": "-",
+        "procname": procname,
+        "loglevel": "INFO",
+        "id": "",
+        "message": text,
+        "unleveled": "1",
+    }
+
+
+def parse_or_keep(line: str) -> dict[str, str] | None:
+    """`parse_log_line`, keeping a non-blank line it cannot parse as an unleveled
+    record - what `uqs logs -f` shows a followed line as. None only for a blank."""
+    rec = parse_log_line(line)
+    if rec is None and line.strip():
+        return unleveled_record(line.rstrip("\n"))
+    return rec
+
+
+def _file_records(f: Path, lines: int) -> list[dict[str, str]]:
+    """The last *lines* non-blank lines of one log, each a record, parsed or not."""
+    procname = f.stem.split("_", 1)[-1]
+    records: list[dict[str, str]] = []
+    for line in tail_lines(f, lines):
+        rec = parse_log_line(line)
+        if rec is None and line.strip():
+            before = records[-1]["time"] if records else ""
+            rec = unleveled_record(line.rstrip("\n"), procname, before)
+        if rec is not None:
+            records.append(rec)
+    return records
+
+
 def _recent_records(
     files: list[Path], lines: int, min_level: str | None, channels: tuple[str, ...] = ()
 ) -> list[dict[str, str]]:
-    """The last *lines* parsed lines of each file, merged by timestamp."""
-    records = []
-    for f in files:
-        tail = tail_lines(f, lines)
-        records.extend(rec for line in tail if (rec := parse_log_line(line)) is not None)
+    """The last *lines* lines of each file, merged by timestamp; a line that is
+    not a record is kept beside the one before it (sort is stable)."""
+    records = [rec for f in files for rec in _file_records(f, lines)]
     records.sort(key=lambda r: r["time"])
 
     return [
         r
         for r in records
-        if (min_level is None or _passes_level(_LOGURU_LEVEL.get(r["loglevel"], "INFO"), min_level))
+        if (
+            min_level is None
+            or r.get("unleveled")
+            or _passes_level(_LOGURU_LEVEL.get(r["loglevel"], "INFO"), min_level)
+        )
         and _on_channels(r, channels)
     ]
 

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from uqs.generated import q_facts
 from uqs.paths import UqsError
+from uqs.stack.launcher import TORQ_SH_WORDS
 
 #: What a value may contain before torq.sh puts it on a start line. Paths are
 #: what this passes, so `/` is in and a space is not: torq.sh builds the line
@@ -17,12 +18,6 @@ from uqs.paths import UqsError
 #: shell-safe characters and a path is that and a separator.
 _SAFE_VALUE = re.compile(f"[{re.escape(q_facts.VERSION_CHARS + '/')}]+")
 
-#: torq.sh finds its own `-csv` and `-extras` flags by grepping every argument
-#: for those words, so a value containing either is mistaken for the flag and
-#: the whole command line is misparsed. A path is quite capable of holding
-#: "csv" - `output/uqs/csv/...` would - so this is checked, not assumed.
-_TORQ_SH_WORDS = ("csv", "extras")
-
 
 def _checked(name: str, value: str) -> str:
     if not _SAFE_VALUE.fullmatch(value):
@@ -30,7 +25,7 @@ def _checked(name: str, value: str) -> str:
             f"{name} {value!r} may contain only {q_facts.VERSION_CHARS}/ "
             "(torq.sh runs the start line through a shell)"
         )
-    if any(word in value for word in _TORQ_SH_WORDS):
+    if any(word in value for word in TORQ_SH_WORDS):
         raise UqsError(
             f"{name} {value!r} contains 'csv' or 'extras', which torq.sh reads as its "
             "own flags wherever they appear"

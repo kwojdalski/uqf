@@ -39,8 +39,8 @@ test files are:
   | Wide-book reshaping                 | `src/market_data/book.q` (`fold_level_columns`, `derive_level_groups`, `symbolize_columns`, `book_from_wide_levels`)                                                                                                                        | `tests/q/test_book.q`                                                                       |
   | LOB microstructure features         | `src/market_data/microstructure.q`                                                                                                                                                                                                          | `tests/q/test_microstructure.q`                                                             |
 
-Re-derive this map from `src/init.q`'s load order and `ls tests/test_*.q` before
-relying on it --- it goes stale as modules are added.
+Re-derive this map from `src/init.q`'s load order and `ls tests/q/test_*.q`
+before relying on it --- it goes stale as modules are added.
 
 ## Steps
 
@@ -122,9 +122,10 @@ number - Why it matters (what goes wrong if it is broken)
   existing one) for that component. Write real tests: known reference values or
   provable identities where possible, edge cases (boundary, unsorted input,
   missing columns), first-row conventions for rolling functions. Save to
-  `tests/test_<component>.q`, wire it into `tests/run_tests.q` if it's a new
-  file, and add `\l src/<component>.q` to `src/init.q` if the module itself is
-  somehow not yet loaded. Run `q tests/run_tests.q` (and real KDB-X if
+  `tests/q/test_<component>.q` (the runner loads every `tests/q/test_*.q` and
+  finds the suites by their `test_*` functions, so there is no list to add a new
+  file to), and add `\l src/<component>.q` to `src/init.q` if the module itself
+  is somehow not yet loaded. Run `q tests/run_tests.q` (and real KDB-X if
   available) and commit immediately after it passes:
   `Add tests for <component>`.
 - `skip` --- move to the next gap
@@ -136,9 +137,11 @@ When the user says `write <component>`:
 
 1. Read the source file again to get the current API --- do not rely on memory.
 2. Identify the 3--5 most important behaviors to test, in order of risk.
-3. Write qUnit tests (see `tests/lib/qunit.q` and any existing `tests/test_*.q`
-   for the established pattern --- `.{module}test` namespace, `test*`-prefixed
-   unary functions) that:
+3. Write qUnit tests (see `tests/lib/qunit.q` and any existing
+   `tests/q/test_*.q` for the established pattern --- a suite namespace under
+   `.qt` mirroring the code it tests, such as `.qt.qf.px.options`, every name
+   defined by its full path with no `\d`, and `test_*`-prefixed unary functions)
+   that:
    - Assert specific numeric values where the formula is deterministic --- a
      known reference value or a tight tolerance check via
      `tests/lib/support.q`'s helper, not `assert result is not null`

@@ -87,7 +87,7 @@ uqs job new ledger --kind backfill --outputs ledger \
 
 # an adapter that reads other columns than it returns: declare the physical side
 # (`raw`) - the source check holds the table to it, and the rows to --schema
-uqs job new events --kind backfill --outputs events --transport odbc \
+uqs job new ledger_events --kind backfill --outputs ledger_events --transport odbc \
     --schema "sym:symbol, px:float" \
     --raw-table EVENTS --raw-columns "CREATED_AT:timestamp, PAYLOAD:any"
 

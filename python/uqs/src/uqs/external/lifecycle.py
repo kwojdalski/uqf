@@ -45,7 +45,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from uqs.external import started
 from uqs.logger import get_logger
 from uqs.paths import UqsError
 from uqs.process_stop import stop_pids
@@ -143,6 +142,52 @@ def process_identity(pid: int) -> str | None:
         return _ps(pid, "lstart", "args")
     args = _ps(pid, "args")
     return f"{ticks} {args}" if args else ticks
+
+
+# What a detached start does once its process exists (#3007, #3253): record its
+# pid whole, give it a moment to refuse its configuration, and stop it when the
+# start goes no further - so no process is left that no pid file tracks.
+
+
+def _record_pid(pid_path: Path, pid: int, identity: str) -> None:
+    """Write the pid file whole or not at all: a reader never sees half of it (#3253)."""
+    pid_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = pid_path.with_name(f".{pid_path.name}.{os.getpid()}.tmp")
+    tmp.write_text(f"{pid}\n{identity}\n")
+    tmp.replace(pid_path)
+
+
+def _abandon(process: subprocess.Popen[bytes], grace: float) -> None:
+    """Stop `process`, a start that went no further: SIGTERM, then SIGKILL after `grace`."""
+    if process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=grace)
+    except subprocess.TimeoutExpired:
+        process.kill()
+
+
+def _require_settled(
+    process: subprocess.Popen[bytes], seconds: float, label: str, pid_path: Path, log_path: Path
+) -> None:
+    """Raise unless `process` is still up after `seconds` with no parse error in its
+    log (#3007); a failed start leaves no pid file behind."""
+    try:
+        code = process.wait(timeout=seconds)
+    except subprocess.TimeoutExpired:
+        code = None
+    tail = log_path.read_text(errors="replace").strip().splitlines()[-3:]
+    parse_error = any("ParseError" in line for line in tail)
+    if code is None and not parse_error:
+        return
+    if code is None:
+        process.terminate()
+        process.wait()
+    pid_path.unlink(missing_ok=True)
+    how = f"exited with status {code}" if code is not None else "refused its configuration"
+    said = " | ".join(tail) or "(no output)"
+    raise UqsError(f"{label} {how} right after starting: {said} - see {log_path}")
 
 
 @dataclass(frozen=True)
@@ -306,7 +351,7 @@ class DetachedProcess:
             # a Ctrl-C before the pid is on record left a process nothing tracked, and
             # the next start ran a second one beside it (#3253)
             if not self.pid_path.exists():
-                started.abandon(process, STOP_GRACE_SECONDS)
+                _abandon(process, STOP_GRACE_SECONDS)
             raise
 
     def _record_started(self, process: subprocess.Popen[bytes], settle_seconds: float) -> int:
@@ -324,11 +369,9 @@ class DetachedProcess:
                 "time (no /proc, and `ps` gave no answer) - stopped it rather than "
                 "leave a process `stop` cannot recognise. Is `ps` installed?"
             )
-        started.record_pid(self.pid_path, process.pid, identity or "")
+        _record_pid(self.pid_path, process.pid, identity or "")
         if settle_seconds > 0:
-            started.require_settled(
-                process, settle_seconds, self.label, self.pid_path, self.log_path
-            )
+            _require_settled(process, settle_seconds, self.label, self.pid_path, self.log_path)
         return process.pid
 
     def stop(self, *, missing_ok: bool = True, kill: bool = False) -> int | None:

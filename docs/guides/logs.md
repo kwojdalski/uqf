@@ -8,7 +8,9 @@ find where a process stopped.
 Every process writes `out_<procname>.log` and `err_<procname>.log` in
 `output/uqs/logs/`. Check these first when a process shows `down`. `uqs logs`
 reads them and sorts the lines by their own timestamps. `-f` keeps following
-across restarts and the daily roll. `--level` keeps that level and above.
+across restarts and the daily roll. `--level` keeps that level and above. A line
+that is not a log record, such as q's own error and its caret, is shown beside
+the record before it, whatever `--level` says.
 
 ```bash
 uqs logs                          # last 20 lines per process, all processes

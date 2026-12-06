@@ -51,6 +51,7 @@ def wait_for_outcome(
     sleep: Callable[[float], None] = time.sleep,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
     is_up: Callable[[], bool] | None = None,
+    mode: str | None = None,
 ) -> tuple[str, int, str]:
     """Follow the process's status file to its outcome: (state, exit code, error).
 
@@ -72,6 +73,15 @@ def wait_for_outcome(
     `abandoned` too (#768): once STARTUP_GRACE has passed with no status for
     this run, the process listing is asked whether it is still up, and if it
     is not, the wait ends rather than polling an absent file forever.
+
+    `mode`, when the launch named one, is the sensor's mode check (#3194,
+    TWINS-10): a file recording another mode - a rehearsal's `completed` - is
+    not this run's. Left None, the worker resolved the mode from its own
+    configuration, and the file is judged on the rest.
+
+    A process found gone is not taken as abandoned on the file read before the
+    check: it may have written its outcome and exited in between, so the file
+    is read again first (RACES-7).
     """
     path = runs.status_dir(paths) / f"{STATUS_FILE_PREFIX}{procname}{STATUS_FILE_SUFFIX}"
     if is_up is None:
@@ -84,7 +94,7 @@ def wait_for_outcome(
             status = json.loads(path.read_text())
         except OSError, ValueError:
             return None
-        ours = _is_this_run(status, source_version, range_from, range_to, launched_at)
+        ours = _is_this_run(status, source_version, range_from, range_to, launched_at, mode)
         return status if ours else None
 
     while True:
@@ -99,17 +109,32 @@ def wait_for_outcome(
                     "its process exited without recording an outcome for this run - "
                     f"see `uqs logs {procname}`",
                 )
-        if status is not None:
-            state = str(status["state"])
-            if state in STATUS_SUCCESS_STATES:
-                return state, 0, ""
-            if state in STATUS_TERMINAL_STATES:
-                code = q_facts.STOP_EXIT_CODE if state == "stopped" else 1
-                return state, code, str(status.get("error") or "")
-            host, pid = str(status.get("host", "")), int(status["pid"])
-            if process_gone(host, pid, status.get("updated_at"), status.get("pid_space")):
-                return "abandoned", 1, "its process is gone and it never recorded an outcome"
+        if status is not None and (outcome := _outcome(status)) is not None:
+            return outcome
+        if status is not None and _writer_gone(status):
+            # It may have written its outcome and exited since the read above.
+            again = this_run()
+            if again is not None and (outcome := _outcome(again)) is not None:
+                return outcome
+            return "abandoned", 1, "its process is gone and it never recorded an outcome"
         sleep(poll_seconds)
+
+
+def _outcome(status: dict) -> tuple[str, int, str] | None:
+    """A terminal file's (state, exit code, error), or None while it is still going."""
+    state = str(status["state"])
+    if state in STATUS_SUCCESS_STATES:
+        return state, 0, ""
+    if state in STATUS_TERMINAL_STATES:
+        code = q_facts.STOP_EXIT_CODE if state == "stopped" else 1
+        return state, code, str(status.get("error") or "")
+    return None
+
+
+def _writer_gone(status: dict) -> bool:
+    """Whether the process that wrote a non-terminal file is provably gone."""
+    host, pid = str(status.get("host", "")), int(status["pid"])
+    return process_gone(host, pid, status.get("updated_at"), status.get("pid_space"))
 
 
 def _is_this_run(
@@ -118,9 +143,13 @@ def _is_this_run(
     range_from: datetime,
     range_to: datetime,
     launched_at: datetime,
+    mode: str | None = None,
 ) -> bool:
     # The worker records the release tagged - `v1~fixture` on the fixture,
     # `v1@r2` under a declared revision - while the launch named `v1` (#1315).
+    # A mode is recorded as q spells it (dry_run); a file with none is judged on the rest.
+    if mode is not None and status.get("mode") and status["mode"] != mode.replace("-", "_"):
+        return False
     try:
         return (
             runs.untagged(str(status["source_version"])) == source_version

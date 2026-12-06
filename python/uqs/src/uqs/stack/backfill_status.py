@@ -60,20 +60,43 @@ def _owners(attachment: str) -> list[dict[str, Any]]:
     return found
 
 
-def _latest_log(state: Path) -> Path | None:
-    logs = sorted((state / "logs").glob("*.log"), key=lambda p: p.stat().st_mtime)
-    return logs[-1] if logs else None
+def _latest_logs(state: Path) -> dict[str, Path]:
+    """Each worker's newest log in `state`, by the `<worker>-<stamp>.log` it is named:
+    one destination can hold runs of several workers, and each has its own outcome."""
+    latest: dict[str, Path] = {}
+    for log in sorted((state / "logs").glob("*.log"), key=lambda p: p.stat().st_mtime):
+        latest[log.stem.rpartition("-")[0] or log.stem] = log
+    return latest
 
 
-def _row(state: Path) -> dict[str, Any]:
+def _rows_of(state: Path) -> list[dict[str, Any]]:
+    """One row per worker that has run to (or is running to) `state`'s destination -
+    not one per destination, which showed only the newest worker and hid another's
+    failure (STACKA-17); one row with no outcome when nothing has logged there."""
     attachment, _, identity = state.name.rpartition("-")
-    log = _latest_log(state)
-    result = result_line(log) if log else {}
+    latest = _latest_logs(state)
     owners = [o for o in _owners(attachment) if str(o.get("destination")) == identity]
+    workers = sorted(set(latest) | {str(o.get("worker", "")) for o in owners}) or [""]
+    return [
+        _row(
+            attachment,
+            identity,
+            worker,
+            latest.get(worker),
+            [o for o in owners if str(o.get("worker", "")) == worker],
+        )
+        for worker in workers
+    ]
+
+
+def _row(
+    attachment: str, identity: str, worker: str, log: Path | None, owners: list[dict[str, Any]]
+) -> dict[str, Any]:
+    result = result_line(log) if log else {}
     row = {
         "attachment": attachment,
         "destination": identity,
-        "worker": str(result.get("worker") or (owners[0].get("worker") if owners else "")),
+        "worker": str(result.get("worker") or (owners[0].get("worker") if owners else worker)),
         "state": "running" if owners else str(result.get("state", "no outcome")),
         "outcome": "" if owners else str(result.get("outcome", "")),
         "queryable": None if owners or not result else bool(result.get("queryable")),
@@ -104,9 +127,12 @@ def _row(state: Path) -> dict[str, Any]:
 
 
 def rows(paths: UqsPaths, base_port: int | None = None) -> list[dict[str, Any]]:
-    """One row per attached destination that has run (`uqs job attachment status`): in name order.
+    """One row per attached destination and worker that has run (`uqs job attachment
+    status`): in name order.
     `base_port` is the listing's signature; the state is on disk and has none."""
     base = runs.status_dir(paths) / STATE_SUBDIR
     if not base.is_dir():
         return []
-    return [_row(d) for d in sorted(base.iterdir()) if d.is_dir() and "-" in d.name]
+    return [
+        row for d in sorted(base.iterdir()) if d.is_dir() and "-" in d.name for row in _rows_of(d)
+    ]

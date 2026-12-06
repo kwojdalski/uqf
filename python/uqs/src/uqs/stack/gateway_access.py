@@ -140,11 +140,22 @@ def table_properties_rows() -> list[str]:
 
 def hdb_tables(paths: UqsPaths) -> set[str]:
     """The tables the HDB's newest date partition holds: what TorQ's `meta`
-    sees there, and so what its -dataaccess list may name."""
+    sees there, and so what its -dataaccess list may name. A segmented HDB's
+    partitions are in the segments its `par.txt` names, not at its root
+    (STACKA-9): the newest date across them, in every segment that holds it."""
     if not paths.hdb_dir.is_dir():
         return set()
-    days = sorted(d for d in paths.hdb_dir.iterdir() if d.is_dir() and _DAY.fullmatch(d.name))
-    return {t.name for t in days[-1].iterdir() if t.is_dir()} if days else set()
+    par = paths.hdb_dir / "par.txt"
+    roots = (
+        [paths.hdb_dir / ln.strip() for ln in par.read_text().splitlines() if ln.strip()]
+        if par.is_file()
+        else [paths.hdb_dir]
+    )
+    days = [
+        d for r in roots if r.is_dir() for d in r.iterdir() if d.is_dir() and _DAY.fullmatch(d.name)
+    ]
+    newest = max((d.name for d in days), default=None)
+    return {t.name for d in days if d.name == newest for t in d.iterdir() if t.is_dir()}
 
 
 def table_properties_lines(paths: UqsPaths) -> list[str]:
