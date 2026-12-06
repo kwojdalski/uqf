@@ -3,7 +3,7 @@
 / .
 / hdb_fx_markouts_backfill's twin for fx_markout_wide: the same source, the same
 / calculation, the other layout - a row per (execution, horizon) in `fx_markout_wide`,
-/ under (venue; fill_id; horizon). See hdb_fx_markouts_backfill.q for what a refill
+/ under (venue; sym; fill_id; horizon). See hdb_fx_markouts_backfill.q for what a refill
 / shares with the live job and the one thing it stamps differently (`time`).
 
 \d .
@@ -31,7 +31,7 @@
 / @eg .qpipe.job.hdb_fx_markout_wide_backfill.facts[0#.qetl.plant.shape `fx_markout_wide]  ->  (enlist `span)!enlist "empty window"
 .qpipe.job.hdb_fx_markout_wide_backfill.facts:{[batch]
     if[0=count batch; :(enlist `span)!enlist "empty window"];
-    `executions`horizons`unpriced`clock_mismatch`config_id`status_counts!(count distinct `venue`fill_id#batch;count distinct batch`horizon;
+    `executions`horizons`unpriced`clock_mismatch`config_id`status_counts!(count distinct `venue`sym`fill_id#batch;count distinct batch`horizon;
         .qpipe.transform.config_markout.executions_with[batch;`unavailable];.qpipe.transform.config_markout.executions_with[batch;`clock_mismatch];
         distinct batch`config_id;.qpipe.transform.config_markout.status_counts batch)}
 
@@ -52,4 +52,4 @@
      .qpipe.job.hdb_fx_markout_wide_backfill.quality_check;.qpipe.job.hdb_fx_markout_wide_backfill.facts;
      `hdb_fx_markout_wide_backfill1;
      "bounded: marks out the HDB's executions against its market_data, into fx_markout_wide, with the calculation fxmarkoutwide1 applies live";
-     `venue`fill_id`horizon;`source_time;`replace;1;.qpipe.transform.fx_markout_outputs.pin;`fx_markout_wide)];
+     `venue`sym`fill_id`horizon;`source_time;`replace;1;.qpipe.transform.fx_markout_outputs.pin;`fx_markout_wide)];

@@ -52,6 +52,7 @@ The q details this rests on, verified against a live KDB-X process:
   | `GET /coverage`        | Composed coverage intervals and any gaps, for one dataset at one source release                                                                                                                           |
   | `GET /ops/queue`       | Pending and running gateway queries                                                                                                                                                                       |
   | `GET /ops/connections` | Registered backend handles and connected clients                                                                                                                                                          |
+  | `GET /ops/clients`     | Every process's own connected clients, in the Connections view: a client of the tickerplant, not the gateway, is only here                                                                                |
   | `GET /ops/usage`       | Fleet-wide query log, assembled here because q has none                                                                                                                                                   |
   | `GET /ops/processes`   | Fleet health for every process `process.csv` declares                                                                                                                                                     |
   | `GET /ops/backfill`    | Backfill and Airflow task status, read from the files q writes                                                                                                                                            |
@@ -94,9 +95,10 @@ to that table.
 Every route that takes a `limit`, or applies a row cap, answers `truncated`:
 more rows existed than were returned, whatever cut them (#2220). Each reads one
 row past what it returns to know. `/query` also says which bound cut it in
-`cut_by`: `limit`, the caller's own, or `max_rows`, a server cap
-(`UQF_FRONTEND_MAX_ROWS` or the query policy's maxrows). A read that stops at
-the policy's cap cannot see past it, so reaching that cap counts as cut.
+`cut_by`: `limit`, the caller's own; `max_rows`, the server's
+`UQF_FRONTEND_MAX_ROWS`; or `policy`, the query policy's maxrows where it is
+below both - as the prepared charts name it. A read that stops at the policy's
+cap cannot see past it, so reaching that cap counts as cut.
 
 **They are off by default, and that is the security posture rather than
 caution.** `UQF_FRONTEND_ENABLE_WRITES` must be set on the server or every one
@@ -124,12 +126,13 @@ export UQF_FRONTEND_ENABLE_WRITES=true
 export UQF_FRONTEND_WRITE_TOKEN=$(openssl rand -hex 32)
 ```
 
-Under `npm run dev`, the Vite proxy adds the header from the same variable on
-the server side, so the browser never holds the token. The built app served at
-`/ui/` has no proxy in front of it, so the browser asks for the token once and
-keeps it in the tab's `sessionStorage`: on the Control and Settings views for
-changes, and on the Services view for the reads that reach a deploy target over
-ssh, which need it in inspection mode too (#3186).
+The browser sends the token itself, under `npm run dev` as from the built app
+served at `/ui/`: the Vite proxy adds no credential (it once added this one to
+every request it forwarded, so anything that could reach the dev port made
+authorised writes, #2182). The browser asks for the token once and keeps it in
+the tab's `sessionStorage`: on the Control and Settings views for changes, and
+on the Services view for the reads that reach a deploy target over ssh, which
+need it in inspection mode too (#3186).
 
 Removing output is deliberately **not** exposed. It deletes logs, tplogs, wdb
 and the copied sample data --- the one orchestrator verb whose blast radius is
@@ -276,7 +279,12 @@ browse, delete or upload path may name `.uqf-history`, in any letter case.
   deletes each file the push created (a regular file, never a link), as a push
   of its own - so a restore can be restored. A file changed since the push
   refuses the whole restore (409 `RestoreConflict`), writing nothing. A lost
-  answer is 504 `RestoreOutcomeUncertain`, never retried.
+  answer is 504 `RestoreOutcomeUncertain`, never retried. Each history call - a
+  read, a restore, opening or closing a push - is given the browser's own wait
+  less a margin, so the browser sees the server's answer rather than its own
+  timeout; `uqs target config` allows 120 s. Opening a push prunes and closing
+  one writes its manifest, so a lost answer to either is 504
+  `PushOutcomeUncertain`, not a retryable timeout: read the history first.
 - **Retention.** Opening a push prunes the target's history to the newest
   `UQF_FRONTEND_CONFIG_HISTORY_MAX_KEPT` pushes (50), none older than
   `UQF_FRONTEND_CONFIG_HISTORY_RETENTION_DAYS` (90) - or the values the Settings
@@ -514,19 +522,22 @@ is a file the bounded workers persist (`.qetl.coverage.ledger_path`, beside
 their checkpoints), held by no RDB or HDB. The gateway loads its reader
 ([`src/etl/core/materialisation.q`](../../src/etl/core/materialisation.q)), so
 `/coverage` and `require_coverage` call `.qetl.coverage.claims` there for the
-claims current now (#1081), then `.qetl.coverage.compose` and
-`.qetl.coverage.gaps`. It is the file and the code a backfill uses to skip a
-covered window, so `/coverage` cannot disagree with what a backfill would do.
+claims current now (#1081) - and `require_coverage`
+`.qetl.coverage.ready_claims` too, for what the HDB has loaded (#1094) - then
+`.qetl.coverage.compose` and `.qetl.coverage.gaps`. It is the file and the code
+a backfill uses to skip a covered window, so `/coverage` cannot disagree with
+what a backfill would do.
 
 ### The schema it reads
 
 `etl_coverage` is defined in
 [`src/etl/core/materialisation.q`](../../src/etl/core/materialisation.q), and
-this tree is the authority for it. The block there carries the full column list ---
-`dataset`, `partition`, `source_version`, `range_from`, `range_to`,
-`rows_published`, `recorded_at`, `superseded_at`, `run_id` --- and
-`.qetl.coverage.require_schema[]` confirms the code and the table agree. The
-`COVERAGE` program reads the first five.
+this tree is the authority for it. `.qetl.coverage.schema` there is the full
+column list --- `dataset`, `partition`, `source_version`, `range_from`,
+`range_to`, `rows_published`, `recorded_at`, `superseded_at`, `run_id`,
+`touched`. The `COVERAGE` program selects the claims of one dataset, slice and
+release that are current at its as-of (`recorded_at`, `superseded_at`), and
+returns their `range_from` and `range_to`.
 
 ## Ops views
 
@@ -551,8 +562,9 @@ because polling is the only mechanism and the right interval depends on how fast
 the underlying state moves.
 
 The fan-out targets are the `process.csv` rows `torq.sh start all` starts, read
-at startup. Without a stack root there are none --- so the view says it has
-nothing configured rather than lying.
+again whenever the stack's generated `process.csv` or `setenv.sh` changes
+(#2027). Without a stack root there are none --- so the view says it has nothing
+configured rather than lying.
 
 ### Two live-process findings
 
@@ -562,7 +574,8 @@ nothing configured rather than lying.
   drops that one column; leaving it in fails the entire view for a field no
   dashboard shows.
 - **`.usage.flushtime` is one day** (`config/settings/default.q`); a deployment
-  may override it. Read it with `ops.FLUSHTIME`.
+  may override it, so query `.usage.flushtime` on the process rather than assume
+  either figure.
 
 ## Fleet health
 
@@ -619,8 +632,13 @@ keeps the old watermark so the next pass retries the same rows rather than
 losing them, and because the fetch filters strictly greater, a successful pass
 captures each row exactly once.
 
-It ships as a callable, not a daemon: what schedules it - a timer, cron, an
-Airflow task - is a deployment choice.
+The API runs it itself, in a daemon thread started and stopped with the app,
+every `UQF_FRONTEND_CAPTURE_INTERVAL_SECONDS` (900), once
+`UQF_FRONTEND_CAPTURE_DIR` names where the archive goes; unset, nothing is
+captured. Each row is archived as a route sends it - its `time` UTC text to the
+nanosecond - and a capture that resumes from the archive fetches its newest
+instant again and leaves out the rows already there, so a pass cut short
+part-way through rows sharing one instant loses none of them.
 
 ## Prepared charts
 
@@ -689,11 +707,15 @@ outcome - `endpoint_unavailable`, `missing_table`, `differs`, `not_comparable`,
 for a sample cut at the row limit says it is not proof the tables are equal.
 Every table must be one this stack's catalog lists - an unknown table is the 422
 `/query` answers - and is put to the table policy like `/query`'s; each side is
-read to at most `UQF_FRONTEND_MAX_ROWS` rows, whatever `limit` asks (#2524). uqs
-logs in as the API's service login - the inspection login while inspection mode
-uses one - not the `browser` data login, whose role may call only `.uqf.browse`
-while a comparison reads through `.gw.syncexec`; so the catalog and the row cap
-are what bound it. The route is the `compare` feature's read.
+read to at most `UQF_FRONTEND_MAX_ROWS` rows, whatever `limit` asks (#2524), and
+`limited_by` says which bound set the `limit` answered. Each filter is first
+held to `/query`'s own validators on every table it applies to, so a value
+`/query` refuses is refused here too, and a timestamp reaches q as the UTC
+instant `/query` read. uqs logs in as the API's service login - the inspection
+login while inspection mode uses one - not the `browser` data login, whose role
+may call only `.uqf.browse` while a comparison reads through `.gw.syncexec`; so
+the catalog and the row cap are what bound it. The route is the `compare`
+feature's read.
 
 ## Backfill status
 
@@ -713,7 +735,12 @@ appears.
 ### Three outcomes, not two
 
 `idle` is a **success**, distinct from `completed`: "ran, found no work". The
-summary counts `failed` separately from `running`.
+summary counts `failed` separately from `running`. Every worker is in exactly
+one of `running`, `abandoned`, `completed`, `idle`, `dry_run`, `failed` and
+`stopped`, so they sum to `workers`. A dry run that finished is `dry_run`, never
+`completed` or `idle`: each worker carries the mode its file records as
+`run_mode`, and the backfill coverage chart leaves dry runs out, since they
+wrote nothing.
 
 Writes are atomic (serialise, temp file, rename), because the frontend polls and
 would otherwise be able to read a half-written file. Files ending `.tmp` are
@@ -757,11 +784,11 @@ control's name and kind, a change whether a box is checked, a request its route
 (the first two path segments, a name in them replaced by `*`, never the query
 string).
 
-  |                         |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-  | ---                     | ---                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-  | `GET /activity`         | The history, newest first. Filters: `since`, `until` (timezone required), `session_id`, `request_id`, `action` (exact, or a dotted prefix: `process` matches `process.stop`), `target` (a deployment target, or `local`), `subject` (what was acted on there), `outcome`, `source`, `limit` (at most 1000). Says whether it is persistent and whether writes have failed                                                                                                                                                                                                                                                               |
-  | `POST /activity/events` | Up to 100 browser events, in one transaction, and the count of any the browser did not send (`drops`, with the report's `batch_id`). A repeated `event_id` is ignored, so a retried batch is stored once, and so is a repeated `batch_id`, so its drops are counted once. A body of at most 1 MiB (413). It needs no token; without one, events and drops are rate-limited across all callers (600 at once, 20 a second after; 429, transient). A `ts` UTC cannot hold is a 422                                                                                                                                                        |
-  | `GET /activity/export`  | The history as a file, oldest first, under the same filters plus `format`: `jsonl`, `csv`, or `text` - a timeline `UTC time · session · level · action · target · subject · outcome · duration`, each browser action grouped under the server request it caused (its request id). At most 100000 events; one cut at `limit` says so - a text header line, and `X-UQF-Truncated: true`                                                                                                                                                                                                                                                  |
+  |                         |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+  | ---                     | ---                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+  | `GET /activity`         | The history, newest first. Filters: `since`, `until` (timezone required), `session_id`, `request_id`, `action` (exact, or a dotted prefix: `process` matches `process.stop`), `target` (a deployment target, or `local`), `subject` (what was acted on there), `outcome`, `source`, `limit` (at most 1000). Says whether it is persistent and whether writes have failed                                                                                                                                                                                                                                                                                                                                                                                                             |
+  | `POST /activity/events` | Up to 100 browser events, in one transaction, and the count of any the browser did not send (`drops`, with the report's `batch_id`). A repeated `event_id` is ignored, so a retried batch is stored once, and so is a repeated `batch_id`, so its drops are counted once. A body of at most 1 MiB (413). It needs no token; without one, events and drops are rate-limited across all callers (600 at once, 20 a second after; 429, transient). A `time` UTC cannot hold is a 422, and one more than five minutes past the server's clock is held to that, so a browser's clock cannot place its events above every audit row                                                                                                                                                        |
+  | `GET /activity/export`  | The history as a file, oldest first, under the same filters plus `format`: `jsonl`, `csv`, or `text` - a timeline `UTC time · session · level · action · target · subject · outcome · duration`, each browser action grouped under the server request it caused (its request id). At most 100000 events; one cut at `limit` says so - a text header line, and `X-UQF-Truncated: true`                                                                                                                                                                                                                                                                                                                                                                                                |
 
 `GET /activity` also takes `level`, the most detailed level shown:
 `interactions` shows actions and interactions. `uqs activity list` and
@@ -886,8 +913,10 @@ never reaches a policy; the activity history still records it, labelled
 `services`, `control`, `activity`, `settings` --- and their actions, `read` and
 `write`. `access.ROUTE_PERMISSIONS` is the one place a route is tied to a
 feature; a route missing from it is refused to everyone, and a test fails on it.
-A refusal is 403 and audited: a refused write settles its own audit row with the
-permission it lacked, and a refused read gets an `authz.refused` row.
+That includes the API's own `/openapi.json`, `/docs` and `/redoc`, which are
+`settings` reads: FastAPI served them outside every guard, whatever the policy
+said. A refusal is 403 and audited: a refused write settles its own audit row
+with the permission it lacked, and a refused read gets an `authz.refused` row.
 
 ```text
 # UQF_FRONTEND_POLICY_FILE - Casbin CSV

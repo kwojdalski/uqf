@@ -4,8 +4,8 @@
 / The bounded counterpart of crypto_trade_markout: for each window the hdb_crypto_trade_markouts source reads
 / the HDB's crypto_public_trades and market_data, this worker's transform scores them with the calculation the
 / live job applies (crypto_trade_markout_score, src/etl/transforms/crypto_trade_markout_outputs.q), and the
-/ rows land in the SAME `crypto_trade_markout` table the live job feeds, under one key: (venue; fill_id;
-/ horizon; kind; step). A window the live job also scored is replaced, not counted twice.
+/ rows land in the SAME `crypto_trade_markout` table the live job feeds, under one key: (venue; sym;
+/ fill_id; horizon; kind; step). A window the live job also scored is replaced, not counted twice.
 / .
 / The only differences are the two the live job cannot have: the inputs come from the HDB rather than a
 / queue, and `time` is the core's own - source_time plus the furthest horizon, the earliest the live row could
@@ -39,7 +39,7 @@
 / @eg .qpipe.job.hdb_crypto_trade_markout_backfill.facts[0#.qetl.plant.shape `crypto_trade_markout]  ->  (enlist `span)!enlist "empty window"
 .qpipe.job.hdb_crypto_trade_markout_backfill.facts:{[batch]
     if[0=count batch; :(enlist `span)!enlist "empty window"];
-    `trades`horizons`unpriced`clock_mismatch`unknown_side`config_id`status_counts!(count distinct flip batch`venue`fill_id;count distinct batch`horizon;
+    `trades`horizons`unpriced`clock_mismatch`unknown_side`config_id`status_counts!(count distinct `venue`sym`fill_id#batch;count distinct batch`horizon;
         .qpipe.transform.config_markout.executions_with[batch;`unavailable];
         .qpipe.transform.config_markout.executions_with[batch;`clock_mismatch];
         .qpipe.transform.config_markout.executions_with[batch;`unknown_side];distinct batch`config_id;.qpipe.transform.config_markout.status_counts batch)}
@@ -62,4 +62,4 @@
      .qpipe.job.hdb_crypto_trade_markout_backfill.quality_check;.qpipe.job.hdb_crypto_trade_markout_backfill.facts;
      `hdb_crypto_trade_markout_backfill1;
      "bounded: marks out the HDB's public crypto trades against its market_data, into crypto_trade_markout, with the calculation crypto_trade_markout1 applies live";
-     `venue`fill_id`horizon`kind`step;`source_time;`replace;.qpipe.transform.crypto_markout_outputs.pin;`crypto_trade_markout)];
+     `venue`sym`fill_id`horizon`kind`step;`source_time;`replace;.qpipe.transform.crypto_markout_outputs.pin;`crypto_trade_markout)];

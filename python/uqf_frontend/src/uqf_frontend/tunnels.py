@@ -18,6 +18,7 @@ path for /query and /catalog loads nothing of the orchestrator.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from typing import Any
 
@@ -40,13 +41,43 @@ class TunnelDiscoveryFailed(FrontendError):
     status_code = 502
 
 
+#: uqs words its tunnel refusals and diagnostics for `uqs target tunnel`: a
+#: browser told to "give another with --local PROC:PORT, or a smaller
+#: --local-offset" has no such flag (FRONTPY-5, the compare.api_words rule).
+#: Each flag as the query parameter that carries it here.
+_FLAGS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"--local-offset\b"), "offset"),
+    (re.compile(r"--local (\S+:PORT)"), r"local=\1"),
+    (re.compile(r"--local\b"), "local"),
+)
+
+
+def api_words(message: str) -> str:
+    """*message* from uqs with each `uqs target tunnel` flag named as this
+    API's query parameter: `--local-offset` as `offset`, `--local` as `local`."""
+    for pattern, words in _FLAGS:
+        message = pattern.sub(words, message)
+    return message
+
+
+def _api_document(value: Any) -> Any:
+    """A check document with every diagnostic in api_words."""
+    if isinstance(value, str):
+        return api_words(value)
+    if isinstance(value, dict):
+        return {k: _api_document(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_api_document(v) for v in value]
+    return value
+
+
 def _choices(local: Sequence[str]) -> dict[str, int]:
     from uqs.deploy import tunnel_plan
 
     try:
         return tunnel_plan.parse_local(local)
     except tunnel_plan.TunnelPlanError as exc:
-        raise TunnelPlanRefused(str(exc)) from None
+        raise TunnelPlanRefused(api_words(str(exc))) from None
 
 
 def plan(
@@ -70,7 +101,7 @@ def plan(
         )  # fmt: skip
     except tunnel_plan.TunnelPlanError as exc:
         error = TunnelDiscoveryFailed if exc.kind == "discovery" else TunnelPlanRefused
-        raise error(str(exc)) from None
+        raise error(api_words(str(exc))) from None
     return tunnel_plan.annotate(p, tunnel_record.read_checks(root).get(p.target, {}))
 
 
@@ -88,8 +119,10 @@ def check(
 
     remote_files.target(settings, name)
     pairs = _choices(local)
-    return tunnel_check.run(
-        name, services.root(settings), processes, pairs,
-        tunnel_plan.LOCAL_OFFSET if offset is None else offset,
-        runner=runner, **settings.uqs_login,
+    return _api_document(
+        tunnel_check.run(
+            name, services.root(settings), processes, pairs,
+            tunnel_plan.LOCAL_OFFSET if offset is None else offset,
+            runner=runner, **settings.uqs_login,
+        )
     )  # fmt: skip

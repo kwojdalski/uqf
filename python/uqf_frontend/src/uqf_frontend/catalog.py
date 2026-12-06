@@ -121,6 +121,10 @@ OPERATORS = frozenset({"eq", "ne", "lt", "le", "gt", "ge", "in"})
 #: Operators that take a list rather than a scalar.
 LIST_OPERATORS = frozenset({"in"})
 
+#: The operators a guid column takes: it is matched exactly, never by range
+#: (QType.GUID) - an id's byte order is nothing a caller means (FRONTPY-15).
+GUID_OPERATORS = frozenset({"eq", "ne", "in"})
+
 
 #: Types a column may have and still be shown but not filtered on: a list per
 #: row has no scalar comparison, and a char has no atom kola can send (a
@@ -234,6 +238,14 @@ class Catalog:
     than moving it - the same argument uqs's own `schema` command makes, that
     a catalogue of declarations is confidently wrong exactly when it matters.
 
+    `meta` is asked of the rdb first and then, for the described tables the
+    rdb does not hold, of the HDB (FRONT3-6): a table only a bounded worker
+    writes lives in the HDB alone, and asking the rdb only left it
+    unbrowsable on every tier. Where both hold a table the rdb's columns
+    win - the HDB adds its partition column, which a read of today has not.
+    An HDB that cannot answer leaves those tables absent; it never takes
+    the rdb's tables down with it.
+
     Cached after the first COMPLETE answer: every described table found in
     `meta` (or skipped by name). A table added to a running stack needs a
     restart to be browsable, which is the same restart the stack needs to
@@ -241,10 +253,16 @@ class Catalog:
     subscribed holds only some of the described tables - is served, and
     asked again once PARTIAL_RETRY_SECONDS have passed (#3185): cached, it
     made every table the rdb did not yet hold a 422 until the API restarted.
+    Each partial answer in a row doubles that wait, up to
+    PARTIAL_RETRY_MAX_SECONDS (FRONT3-6): a described table no tier holds -
+    one nothing has published into yet - otherwise rebuilt the whole catalog
+    every 30 seconds for as long as the API ran.
     """
 
-    #: How long a partial answer is served before the stack is asked again.
+    #: How long the first partial answer is served before the stack is asked again.
     PARTIAL_RETRY_SECONDS = 30.0
+    #: The longest a partial answer is served: the wait doubles up to here.
+    PARTIAL_RETRY_MAX_SECONDS = 960.0
 
     def __init__(self, gateway: Gateway, clock: Callable[[], float] = time.monotonic) -> None:
         self._gateway = gateway
@@ -252,6 +270,8 @@ class Catalog:
         self._tables: dict[str, Table] | None = None
         #: When a partial answer was built; None once an answer is complete.
         self._partial_at: float | None = None
+        #: How many partial answers in a row: each doubles the retry wait.
+        self._partials = 0
         #: `table -> why`, for each described table left out because a
         #: column's type is not one this layer knows. Filled by `tables()`.
         self.skipped: dict[str, str] = {}
@@ -266,11 +286,18 @@ class Catalog:
         """
         stale = (
             self._partial_at is not None
-            and self._clock() - self._partial_at >= self.PARTIAL_RETRY_SECONDS
+            and self._clock() - self._partial_at >= self.retry_seconds()
         )
         if self._tables is None or stale:
             self._tables = self._build()
         return self._tables
+
+    def retry_seconds(self) -> float:
+        """How long the current partial answer is served before the stack is
+        asked again: PARTIAL_RETRY_SECONDS, doubled for each partial answer
+        before it in a row, never more than PARTIAL_RETRY_MAX_SECONDS."""
+        wait = self.PARTIAL_RETRY_SECONDS * 2 ** max(self._partials - 1, 0)
+        return min(wait, self.PARTIAL_RETRY_MAX_SECONDS)
 
     def table(self, name: str) -> Table:
         """Look up a table, or refuse it by name."""
@@ -296,6 +323,7 @@ class Catalog:
             log.warning("table %s is not browsable: %s", name, why)
         absent = set(described) - set(columns) - set(self.skipped)
         self._partial_at = self._clock() if absent else None
+        self._partials = self._partials + 1 if absent else 0
         return {
             name: Table(
                 name=name,
@@ -314,7 +342,12 @@ class Catalog:
 
     def _columns(self, described: set[str]) -> tuple[dict[str, dict[str, QType]], dict[str, str]]:
         """`(table -> {column: type}, table -> why it is skipped)`, from
-        `meta` on a data tier - for the DESCRIBED tables only.
+        `meta` on the data tiers - for the DESCRIBED tables only.
+
+        The rdb first, then the HDB for whatever described table the rdb
+        does not hold (FRONT3-6). An HDB that refuses or cannot be reached
+        is logged and leaves those tables absent - asked again with the rest
+        of a partial answer - rather than failing tables the rdb answered.
 
         `meta` covers every table on the rdb, the vendored `quote`/`trade`
         included; a table .qcat does not describe is never exposed, so its
@@ -328,10 +361,21 @@ class Catalog:
         the reason is logged and kept in `Catalog.skipped`.
         """
         from uqf_frontend import ops, queries
+        from uqf_frontend.errors import FrontendError
+
+        rows = ops._as_rows(self._gateway.route(queries.SCHEMA, (), ["rdb"]))
+        held = {str(r["table"]) for r in rows}
+        if described - held:
+            try:
+                hdb = ops._as_rows(self._gateway.route(queries.SCHEMA, (), ["hdb"]))
+            except FrontendError as exc:
+                log.warning("the HDB did not answer meta; tables only it holds are absent: %s", exc)
+                hdb = []
+            rows = rows + [r for r in hdb if str(r["table"]) not in held]
 
         out: dict[str, dict[str, QType]] = {}
         skipped: dict[str, str] = {}
-        for row in ops._as_rows(self._gateway.route(queries.SCHEMA, (), ["rdb"])):
+        for row in rows:
             table = str(row["table"])
             if table not in described:
                 continue

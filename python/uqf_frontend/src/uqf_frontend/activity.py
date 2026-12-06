@@ -209,11 +209,39 @@ MAX_CHANGES = 256
 
 #: One side of a diff line: a policy rule (`p, viewers, desk, read`) or a
 #: setting's value - names, numbers and the `*` of a grant, never free text.
-_CHANGE_VALUE = re.compile(r"^[A-Za-z0-9_.:/@ ,+*-]{0,200}$")
+_CHANGE_VALUE = re.compile(r"^[A-Za-z0-9_.:/@ ,+*-]{0,200}$")  # MAX_CHANGE_SIDE
 
 
 def _is_change_side(value: object) -> bool:
     return value is None or (isinstance(value, str) and bool(_CHANGE_VALUE.match(value)))
+
+
+#: How long one side of a diff line may be (_CHANGE_VALUE's bound).
+MAX_CHANGE_SIDE = 200
+
+
+def fit_changes(changes: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """A settings diff as `_is_changes` keeps it: each side past
+    MAX_CHANGE_SIDE cut to it with a trailing `...`, a line that still does
+    not fit left out, and at most MAX_CHANGES lines.
+
+    One long but valid policy rule used to fail the whole `changes` key, so
+    the row recorded none of the diff (FRONTPY-14); now only that line is
+    shortened, and `change_count` still says how many there were."""
+    out: list[dict[str, Any]] = []
+    for line in changes:
+        sides = {}
+        for side in ("before", "after"):
+            value = line.get(side)
+            if isinstance(value, str) and len(value) > MAX_CHANGE_SIDE:
+                value = value[: MAX_CHANGE_SIDE - 3] + "..."
+            sides[side] = value
+        fitted = {"field": line.get("field"), **sides}
+        if _is_changes([fitted]):
+            out.append(fitted)
+        if len(out) == MAX_CHANGES:
+            break
+    return out
 
 
 def _is_changes(value: object) -> bool:
@@ -369,15 +397,24 @@ def clean_user(raw: str | None) -> str | None:
     return raw if _USER.match(raw) else "(invalid)"
 
 
+#: Detail keys that hold a path on a SERVER row, and so take any path the
+#: file routes accept (_PATH) rather than _NAME: the file a route acted on,
+#: and the directory a config push went to - held to _NAME, a push to a
+#: directory with a character outside it was audited with no config_dir at
+#: all (FRONT3-3, the sibling #3185 fixed for `path`).
+SERVER_PATH_KEYS = frozenset({"path", "config_dir"})
+
+
 def clean_detail(
     raw: Mapping[str, object] | None, paths: bool = False
 ) -> tuple[dict[str, object], int]:
     """Only the allowlisted keys whose values fit, and how many were dropped.
-    With *paths* - a server row - `path` holds any path the routes accept."""
+    With *paths* - a server row - each of SERVER_PATH_KEYS holds any path
+    the routes accept."""
     kept: dict[str, object] = {}
     dropped = 0
     for key, value in (raw or {}).items():
-        check = _is_path if paths and key == "path" else DETAIL_KEYS.get(key)
+        check = _is_path if paths and key in SERVER_PATH_KEYS else DETAIL_KEYS.get(key)
         if check is not None and check(value):
             kept[key] = value
         else:
@@ -453,6 +490,24 @@ NOT_ACTIONS = frozenset({"/query", "/compare", "/activity/events"})
 #: Prefixes of non-safe routes that are reads: a prepared chart is drawn by a
 #: POST of its parameters, and changes nothing (#2044).
 NOT_ACTION_PREFIXES = ("/charts/",)
+
+
+#: How far ahead of the server's clock an event's own `time` may be. A
+#: browser's clock drifts, so its stamp is kept - but the log is read newest
+#: first by `time`, and an unauthenticated batch dated a year ahead outranked
+#: every audit row for as long as it was retained (FRONTPY-8). A stamp past
+#: this is held to it.
+MAX_CLOCK_SKEW = dt.timedelta(minutes=5)
+
+
+def _held_to_skew(moment: dt.datetime | None, now: dt.datetime) -> dt.datetime:
+    """An event's own time, or `now` when it has none, never more than
+    MAX_CLOCK_SKEW past `now`. A time UTC cannot hold is still refused
+    (#2021), not quietly held."""
+    if moment is None:
+        return now
+    stamp(moment)
+    return min(moment, now + MAX_CLOCK_SKEW)
 
 
 def is_audited(method: str, path: str) -> bool:
@@ -759,7 +814,7 @@ class ActivityStore:
         trigger = event.get("trigger")
         return (
             clean_id(event.get("event_id")) or new_id(),
-            stamp(event.get("time") or now),
+            stamp(_held_to_skew(event.get("time"), now)),
             stamp(now),
             LEVEL_OF_KIND[kind],
             source,

@@ -144,16 +144,18 @@ class KolaGateway:
         *,
         login: tuple[str, str] | None = None,
         login_variable: str | None = None,
+        noun: str = "gateway",
     ) -> None:
         self._settings = settings
         self._login = login or settings.service_login
         #: The variable that sets the login this client connects as, for the
         #: hint a refused connection gives: the one actually used (#3185).
         self._login_variable = login_variable or (
-            "UQF_FRONTEND_INSPECTION_USER"
-            if login is None and settings.uses_inspection_login
-            else "UQF_FRONTEND_GATEWAY_USER"
+            service_login_variable(settings) if login is None else "UQF_FRONTEND_GATEWAY_USER"
         )
+        #: What a refused connection calls the far end: a fleet probe reaches
+        #: an rdb or a tickerplant, not the gateway (FRONTPY-6).
+        self._noun = noun
         self._connect = connect or self._kola_connect
         self._idle: list[Any] = []
         self._pool_address: tuple[str, int] | None = None
@@ -280,12 +282,20 @@ class KolaGateway:
             # configuration, not an outage: no retry fixes it (FRONTPY-3).
             refused = any(m in str(exc).lower() for m in _LOGIN_REFUSED_MARKERS)
             raise (GatewayLoginUnusable if refused else GatewayUnavailable)(
-                f"gateway at {host}:{port} is not reachable: {exc} "
+                f"{self._noun} at {host}:{port} is not reachable: {exc} "
                 f"(set UQF_FRONTEND_STACK_ROOT, and {self._login_variable} / _PASSWORD "
                 f"for the login this connection uses; the local demo stack's are "
                 f"{_DEMO_LOGINS.get(self._login_variable, 'its own')})"
             ) from exc
         return q
+
+
+def service_login_variable(settings: Settings) -> str:
+    """The variable that sets `settings.service_login`: the inspection
+    login's while inspection mode uses one, else the gateway login's."""
+    if settings.uses_inspection_login:
+        return "UQF_FRONTEND_INSPECTION_USER"
+    return "UQF_FRONTEND_GATEWAY_USER"
 
 
 #: What the driver says when the gateway refuses the login: kola's
@@ -432,6 +442,11 @@ class FakeGateway:
         #: The gateway query policy's maxrows for a browse, when a test wants
         #: one below the limit asked for; None leaves the limit as the cap.
         self.policy_maxrows: int | None = None
+        #: `(program, tier) -> answer` for a routed program whose answer
+        #: differs per tier - an HDB holding a table the rdb does not. A
+        #: route to one tier named here gets that answer; any other route
+        #: gets the plain response.
+        self.by_tier: dict[tuple[str, str], Any] = {}
 
     def call(self, program: str, *args: Any) -> Any:
         self.calls.append((program, args))
@@ -443,6 +458,11 @@ class FakeGateway:
         self.routed.append((program, args, tiers))
         if self.raises is not None:
             raise self.raises
+        if len(tiers) == 1 and (program, tiers[0]) in self.by_tier:
+            answer = self.by_tier[(program, tiers[0])]
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
         return self._responses.get(program)
 
     def browse(
