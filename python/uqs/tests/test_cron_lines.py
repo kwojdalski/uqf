@@ -35,11 +35,12 @@ def ctx(repo: str = "/repo-a", uqs: str | list[str] = "/repo-a/bin/uqs", host: s
 
 def cron_command(line: str) -> list[str]:
     """What cron runs for a crontab line, as the shell's words: the sixth field on, up to
-    the first unescaped % (cron turns it into a newline), a backslash escaping % or itself."""
+    the first unescaped % (cron turns it into a newline), `\\%` read as a % and every other
+    backslash left as it is - cronie's and Vixie cron's only unescape (#3253)."""
     command, cut = line.split(None, 5)[5], ""
     i = 0
     while i < len(command) and command[i] != "%":
-        step = 2 if command[i] == "\\" and command[i + 1 : i + 2] in ("%", "\\") else 1
+        step = 2 if command[i : i + 2] == "\\%" else 1
         cut += command[i + step - 1]
         i += step
     return shlex.split(cut)
@@ -86,6 +87,16 @@ def test_the_uqs_path_is_one_word_and_a_percent_reaches_the_shell():
     assert cron_command(py)[4:7] == ["/py env/python", "-m", "uqs"]
 
 
+def test_a_backslash_is_written_once_and_never_before_a_percent():
+    """#3253: cron unescapes only `\\%`, so a doubled backslash reached the shell doubled
+    and `cd` went to the wrong directory; a backslash before a % cannot be given at all."""
+    line = crontab.entry_lines(DAILY, ctx("/w/re\\po", "/w/re\\po/bin/uqs"))[-1]
+    assert "re\\\\po" not in line
+    assert cron_command(line)[1] == "/w/re\\po"
+    with pytest.raises(crontab.CrontabError, match="backslash before a %"):
+        crontab.entry_lines(DAILY, ctx("/w/re\\%po"))
+
+
 def test_a_step_in_the_weekdays_is_not_read_as_days():
     words = crontab.in_words(entries.entry("syn", "0 6 * * */2", "job x"))
     assert "Tue" not in words and "*/2" in words
@@ -111,9 +122,11 @@ def test_the_entries_file_is_typed(cron_dir, body, said):
 # --------------------------------------------------------------- whose lines, which zone
 
 
-def test_install_from_one_checkout_keeps_anothers_entries():
+def test_install_from_one_checkout_keeps_anothers_entries(tmp_path):
     other = entries.entry("syn-b", "20 7 * * *", "job backfill syn_backfill --last 1d")
-    a, b = ctx(), ctx("/repo-b", "/repo-b/bin/uqs")
+    ra, rb = tmp_path / "repo-a", tmp_path / "repo-b"
+    ra.mkdir(), rb.mkdir()
+    a, b = ctx(str(ra), f"{ra}/bin/uqs"), ctx(str(rb), f"{rb}/bin/uqs")
     both = crontab.plan(crontab.plan(USER, {DAILY.name: DAILY}, a).after, {other.name: other}, b)
     assert "cron run syn-daily" in both.after and "cron run syn-b" in both.after
     block = crontab.split(both.after).block
@@ -122,6 +135,21 @@ def test_install_from_one_checkout_keeps_anothers_entries():
     assert not crontab.plan(both.after, {DAILY.name: DAILY}, a).changed
     gone = crontab.plan(both.after, {}, a).after
     assert "cron run syn-daily" not in gone and "cron run syn-b" in gone
+
+
+def test_a_gone_checkouts_lines_are_reported_and_dropped(tmp_path):
+    """#3253: a checkout moved or re-cloned left its lines in the block for good - kept
+    by every install as another checkout's, and hidden from status as not ours."""
+    old, new = tmp_path / "uqf-old", tmp_path / "uqf"
+    old.mkdir(), new.mkdir()
+    installed = crontab.plan(USER, {DAILY.name: DAILY}, ctx(str(old), f"{old}/bin/uqs")).after
+    old.rename(tmp_path / "elsewhere")
+    here = ctx(str(new), f"{new}/bin/uqs")
+    found = crontab.findings(installed, {DAILY.name: DAILY}, here)
+    assert ("dead", "syn-daily") in [(f.kind, f.entry) for f in found]
+    after = crontab.plan(installed, {DAILY.name: DAILY}, here).after
+    assert f"cd {old}" not in after and f"cd {new}" in after
+    assert [f.kind for f in crontab.findings(after, {DAILY.name: DAILY}, here)] == []
 
 
 def test_a_host_zone_change_since_install_is_stale():

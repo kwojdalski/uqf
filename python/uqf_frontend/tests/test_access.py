@@ -642,6 +642,25 @@ def test_a_broken_version_is_parsed_once_not_on_every_check(tmp_path, monkeypatc
     assert len(parsed) == 2 and store.last_error is None
 
 
+def test_saving_a_symlinked_policy_writes_its_target_and_keeps_the_link(tmp_path):
+    """A policy file configuration management links into place was replaced
+    by a regular file on the first Settings save, so its later updates were
+    never read again (FRONT3-12). The link's target is written, the link
+    stays, and a change made to the target afterwards is in force."""
+    managed = tmp_path / "managed" / "policy.csv"
+    managed.parent.mkdir()
+    managed.write_text("p, *, *, *\n")
+    link = tmp_path / "policy.csv"
+    link.symlink_to(managed)
+    store = access.PolicyStore(link)
+    store.replace(access.parse("p, *, *, *\np, alice, settings, write\n"))
+    assert link.is_symlink()
+    assert "alice" in managed.read_text()
+    assert list(tmp_path.glob(".policy.csv.*")) == [], "no temporary file beside the link"
+    _touch_later(managed, "p, nobody, desk, read\n")
+    assert not store.allowed(identity.Identity(), "desk", "read"), "the managed update is in force"
+
+
 def test_parse_and_render_round_trip():
     policy = access.parse(POLICY)
     assert access.parse(access.render(policy)) == policy

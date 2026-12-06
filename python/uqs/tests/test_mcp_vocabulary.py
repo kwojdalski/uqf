@@ -27,7 +27,13 @@ from uqs.stack import alive
 TOOLS = {t.name: t for t in tools()}
 
 #: A CLI parameter's type as JSON Schema names it.
-_CLICK_TO_JSON = {"int": "integer", "int range": "integer", "boolean": "boolean", "float": "number"}
+_CLICK_TO_JSON = {
+    "int": "integer",
+    "int range": "integer",
+    "boolean": "boolean",
+    "float": "number",
+    "float range": "number",
+}
 
 
 def _cli_params(tool: str) -> dict[str, object]:
@@ -280,6 +286,31 @@ def test_a_confirming_tool_is_a_preview_unless_confirmed(ran):
 def test_deploy_push_is_a_preview_unless_confirmed(ran):
     call("uqs_deploy_push", artifact="release.tar.gz")
     assert "--dry-run" in ran[0]
+
+
+def test_an_option_the_client_did_not_set_is_never_sent(ran):
+    """#3253: a tool stated the CLI's defaults as its own, so every call sent
+    them as explicit flags - `deploy push` overrode a target's own settings
+    with them, and `schema`/`query` sent --host beside --tunnel, which the CLI
+    refuses. Only what the client set reaches the command line."""
+    call("uqs_deploy_push", artifact="a.tar.gz", targets=["prod"])
+    call("uqs_schema", tunnel="prod")
+    call("uqs_query", expr="1+1", tunnel="prod")
+    push, schema, query = ran
+    assert push == ["deploy", "push", "--dry-run", "--json", "a.tar.gz", "prod"]
+    assert schema == ["schema", "--tunnel", "prod", "--json"]
+    assert query == ["query", "--tunnel", "prod", "--json", "1+1"]
+    for name, t in TOOLS.items():
+        for param, schema_ in t.input_schema["properties"].items():
+            if _json_type(schema_) not in ("boolean", None):
+                assert schema_.get("default") is None, (name, param, schema_)
+
+
+def test_a_float_range_takes_a_number(ran):
+    """#3253: `--speed` is a float range; its tool parameter was a string, so
+    speed=2.0 was refused."""
+    assert not call("uqs_data_replay", date="2026-12-01", speed=2.0).is_error
+    assert ran[0][ran[0].index("--speed") + 1] == "2.0"
 
 
 def test_data_check_s_waiver_is_an_override_that_writes_only_when_confirmed(ran):

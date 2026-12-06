@@ -19,7 +19,7 @@ def _no_lifecycle_side_effects(monkeypatch):
 
     from uqf_frontend import control
 
-    monkeypatch.setattr(control, "_observe", lambda paths, base_port: {})
+    monkeypatch.setattr(control, "_observe", lambda paths, base_port, timeout=None: {})
     monkeypatch.setattr(control, "_holding", lambda paths: nullcontext())
 
 
