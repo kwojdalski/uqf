@@ -221,7 +221,10 @@
 / @return what `restore` needs to put it all back
 / @private
 .qetl.reaction.isolate:{[]
-    saved:(.qetl.run.release[];.qetl.reaction.queue;.qetl.reaction.draining;.qetl.reaction.depth_now;.qetl.reaction.rows_now;.qetl.reaction.io_now;.qetl.reaction.window_now);
+    saved:(.qetl.run.release[];.qetl.reaction.queue;.qetl.reaction.draining;.qetl.reaction.depth_now;.qetl.reaction.rows_now;.qetl.reaction.io_now;.qetl.reaction.window_now;.qetl.reaction.depth_base);
+    / the worker's publications are one hop below the reaction that runs it, not a fresh chain at depth 0: else a
+    / cascade through on_worker reactions recursed for ever and max_depth never bit (#3261)
+    `.qetl.reaction.depth_base set $[.qetl.reaction.draining; .qetl.reaction.depth_now+1; .qetl.reaction.depth_base];
     `.qetl.reaction.queue set .qetl.reaction.empty_queue[];
     `.qetl.reaction.draining set 0b;
     `.qetl.reaction.depth_now set 0;
@@ -237,6 +240,7 @@
     `.qetl.reaction.rows_now set saved 4;
     `.qetl.reaction.io_now set saved 5;
     `.qetl.reaction.window_now set saved 6;
+    `.qetl.reaction.depth_base set saved 7;
     saved 0}
 
 / The datasets a reaction may watch: those a registered bounded worker fills.
@@ -321,12 +325,12 @@
 
 / Forget every reaction, the queue and the history. For tests, and for
 / rebuilding the wiring after the registries change.
-.qetl.reaction.reset:{[] .qetl.reaction.reactions::(`symbol$())!(); `.qetl.reaction.queue set .qetl.reaction.empty_queue[]; `.qetl.reaction.history set .qetl.reaction.empty_history[]; ()}
+.qetl.reaction.reset:{[] .qetl.reaction.reactions::(`symbol$())!(); `.qetl.reaction.depth_base set 0; `.qetl.reaction.queue set .qetl.reaction.empty_queue[]; `.qetl.reaction.history set .qetl.reaction.empty_history[]; ()}
 
 / Forget every durable outcome - for tests, which must not inherit another
 / test's ledger.
 / @eg .qetl.reaction.reset_outcomes[]
-.qetl.reaction.reset_outcomes:{[] @[{system"rm -f ",x,"*"};.qetl.reaction.outcomes_path[];{[e] (::)}]; ()}
+.qetl.reaction.reset_outcomes:{[] @[{system"rm -f ",.qetl.job.bounded.state.shell_word[x],"*"};.qetl.reaction.outcomes_path[];{[e] (::)}]; ()}  / quoted: a path with a space split into two words (#3261)
 
 / ------------------------------------------------------- THE DAG WIRING
 
@@ -593,6 +597,11 @@
 / @private
 .qetl.reaction.depth_now:0
 
+/ The depth a publication made outside a drain is announced at: 0, except while an on_worker reaction runs its worker
+/ (isolate), whose publications are one hop below the reaction (#3261).
+/ @private
+.qetl.reaction.depth_base:0
+
 / What the publication being reacted to published, while its reactions run.
 / A global for the reason depth_now is: a handler's signature stays
 / (dataset;range_from;range_to), and this is how it reaches the rows.
@@ -678,7 +687,7 @@
 / @param version the source_version
 / @eg .qetl.reaction.notify_published_for[`demo_deals;`;`v1;2026.09.11D00:00;2026.09.12D00:00;1#.qpipe.source.demo_deals.fixture[];.qetl.io.memory]
 .qetl.reaction.notify_published_for:{[dataset;part;version;range_from;range_to;rows;io]
-    .qetl.reaction.enqueue[dataset;part;version;range_from;range_to;$[.qetl.reaction.draining; .qetl.reaction.depth_now+1; 0];rows;io]}
+    .qetl.reaction.enqueue[dataset;part;version;range_from;range_to;$[.qetl.reaction.draining; .qetl.reaction.depth_now+1; .qetl.reaction.depth_base];rows;io]}
 
 / The rows the publication being reacted to published - call it from a
 / handler.
