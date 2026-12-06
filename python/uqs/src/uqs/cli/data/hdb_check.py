@@ -25,7 +25,7 @@ import typer
 from uqs.cli.common import completion, safety, shared
 from uqs.cli.common.json_out import Verbatim, emit, json_opt
 from uqs.cli.common.safety import ConfirmsOnServer
-from uqs.cli.common.shared import EXIT_REFUSED, _die, _paths, console, data_app
+from uqs.cli.common.shared import EXIT_REFUSED, BasePortOpt, _die, _paths, console, data_app
 from uqs.cli.data.hdb_scope import (
     ApplyOpt,
     AttachOpt,
@@ -38,7 +38,15 @@ from uqs.cli.data.hdb_scope import (
     tables_given,
 )
 from uqs.paths import UqsError
-from uqs.stack import hdb_alter, hdb_fill, hdb_layout, hdb_shape, hdb_sorting, hdb_types
+from uqs.stack import (
+    generated,
+    hdb_alter,
+    hdb_fill,
+    hdb_layout,
+    hdb_shape,
+    hdb_sorting,
+    hdb_types,
+)
 from uqs.stack.hdb_alter import Request
 from uqs.timerange import DAY_FORMS, parse_day
 
@@ -76,6 +84,7 @@ def hdb_check(
     ] = None,
     attach: AttachOpt = None,
     hdb: HdbOpt = None,
+    base_port: BasePortOpt = None,
     apply: ApplyOpt = False,
     additive: Annotated[
         bool,
@@ -123,7 +132,10 @@ def hdb_check(
         try:
             if as_json and len(tables) > 1:
                 raise UqsError("--json reports one table: give --table once")
-            handle = resolve(attach, hdb, writes=apply, command="data check", waived=waived)
+            handle = resolve(
+                attach, hdb, writes=apply, command="data check", waived=waived,
+                base_port=base_port,
+            )  # fmt: skip
             schema = hdb_types.declared_schema(handle.paths)
             declared = hdb_shape.declared_tables(handle.paths)
             day = f"{parse_day('--template', template):%Y.%m.%d}" if template else None
@@ -197,11 +209,14 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
             confirm(handle, ADDITIVE if additive else MIGRATING, yes=yes, as_json=as_json)
         except UqsError as exc:
             _die(exc)
-        # what bootstrap writes, so the filler fills from THIS release's schema
-        paths.generated_schema.parent.mkdir(parents=True, exist_ok=True)
-        paths.generated_schema.write_text(schema)
-        hdb_fill.fill_hdb_partitions(paths, migrate=not additive)
         try:
+            # what bootstrap writes, so the filler fills from THIS release's schema: under
+            # the lifecycle lock, as bootstrap writes it, and in one rename - a start cannot
+            # read it half-written or rewrite it mid-fill (RACES-15). The fill runs to its
+            # end, and a failure refuses rather than warns (STACK3-5).
+            with generated.lifecycle_lock(paths, wait=0):
+                generated.write_text(paths.generated_schema, schema)
+                hdb_fill.fill_hdb_partitions(paths, migrate=not additive, strict=True)
             layout = hdb_layout.inspect(paths, hdb_root)
         except UqsError as exc:
             _die(exc)

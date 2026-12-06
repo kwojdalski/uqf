@@ -38,7 +38,9 @@
 / the table either, gets an empty table of the same schema (status `fill`),
 / so every sampled partition holds every sampled table and the destination
 / stays queryable. A day the source has no partition for is `none`: nothing
-/ is written for it.
+/ is written for it. A table the destination holds and the run does not
+/ sample is `fill` too, in each partition the run adds, and a sampled table
+/ new to the destination in each partition it already has (STACKA-13).
 
 args:.z.x;
 if[8>count args; -2 "hdb_sample: needs 8 arguments - see the header"; exit 2];
@@ -138,6 +140,17 @@ plan:([] partition:`date$(); table:`symbol$(); status:`symbol$(); source_rows:`l
         }[t;want] each days;
     } each wanted;
 
+/ A partition a run adds, or a table it adds, must leave every partition of the
+/ destination holding every table it holds, or the destination is not queryable
+/ (STACKA-13): each table the destination already holds and the run does not
+/ sample gets an empty one in each partition the run adds, shaped as the
+/ destination's own; each sampled table new to the destination gets an empty
+/ one in each partition it already has that the run does not sample.
+dst_tables:distinct raze {[d] t where holds[dst;d] each t:key ` sv dst,`$string d} each dst_days;
+added_days:(exec distinct partition from plan where status in `copy`fill) except dst_days;
+{[dt] `plan insert (dt 0;dt 1;`fill;0;0)} each added_days cross dst_tables except wanted;
+{[t] {[t;d] `plan insert (d;t;`fill;0;0)}[t] each dst_days except days} each wanted except dst_tables;
+
 conflicts:select from plan where status=`conflict;
 if[count conflicts;
     fail "the destination already holds ",(", " sv {string[x]," on ",string y}'[conflicts`table;conflicts`partition]),
@@ -173,10 +186,10 @@ encode:{[t;c;got]
     @[{[a;v] a#v}[a];v;{[t;c;a;e] fail string[t],".",string[c],": cannot keep its `",string[a],
         "# attribute on the sample (",e,") - nothing was moved in"}[t;c;a]]}
 
-/ An empty column shaped as the source's: an empty enumeration of its domain,
-/ else 0# of the column.
-empty_col:{[d0;t;c]
-    raw:get ` sv .Q.par[src;d0;t],c;
+/ An empty column shaped as root's on day d0: an empty enumeration of its
+/ domain, else 0# of the column.
+empty_col:{[root;d0;t;c]
+    raw:get ` sv .Q.par[root;d0;t],c;
     $[(type raw) within 20 76; (` sv dst,key raw)?`symbol$(); 0#raw]}
 
 / Decode a staged column against the destination, to compare.
@@ -188,9 +201,12 @@ w:where plan[`status] in `copy`replace`fill;
 {[d;t;st]
     dir:` sv stage,(`$string d),t;
     if[st=`fill;
-        d0:first days where holds[src;;t] each days;
-        c:get ` sv .Q.par[src;d0;t],`.d;
-        (` sv dir,`) set flip c!empty_col[d0;t] each c;
+        / a sampled table is shaped as the source's; one only the destination
+        / holds, as the destination's latest
+        root:$[t in wanted; src; dst];
+        d0:$[t in wanted; first days where holds[src;;t] each days; last dst_days where holds[dst;;t] each dst_days];
+        c:get ` sv .Q.par[root;d0;t],`.d;
+        (` sv dir,`) set flip c!empty_col[root;d0;t] each c;
         `staged insert (d;t;st;0;0);
         :()];
     c:get ` sv .Q.par[src;d;t],`.d;

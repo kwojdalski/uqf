@@ -155,3 +155,31 @@ def test_the_short_symbol_cast_and_a_keyed_table_s_key_are_read():
         ("beta", 2, "order_id"),
         ("beta", 2, "request_id"),
     ]
+
+
+def test_the_take_and_char_cast_spellings_of_an_empty_symbol_are_read(tmp_path, no_exemptions):
+    """`0#`` and `"s"$()` declare an empty symbol column too (GATES-9)."""
+    root = _tree(
+        tmp_path,
+        '.qetl.plant.q:([]quote_id:0#`; tick_id:"s"$(); seq_id:0#0; venue:0#`)\n',
+    )
+    assert {m.split(" is ")[0].rsplit(": ", 1)[1] for m in gate.problems(root)} == {
+        "q.quote_id",
+        "q.tick_id",
+    }
+
+
+def test_a_declaration_over_several_lines_is_read_whole(tmp_path, no_exemptions):
+    """Only a declaration's first line was read (GATES-10)."""
+    root = _tree(
+        tmp_path,
+        ".qetl.plant.fills:([]time:`timestamp$();\n    fill_id:`symbol$();\n    size:`float$())\n",
+    )
+    [found] = gate.problems(root)
+    assert found.startswith("src/etl/plant_tables.q:1: fills.fill_id is a symbol column")
+
+
+def test_a_declaration_that_never_closes_fails(tmp_path, no_exemptions):
+    root = _tree(tmp_path, ".qetl.plant.fills:([]time:`timestamp$();\n    fill_id:(\n")
+    [found] = gate.problems(root)
+    assert "never closes its parenthesis" in found

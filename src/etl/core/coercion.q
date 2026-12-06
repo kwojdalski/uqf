@@ -177,13 +177,56 @@
     if[.qetl.coerce.is_date_only[local]; :0Np];
     if[not .qetl.coerce.has_clock local; :0Np];
     if[not .qetl.coerce.is_year_first local; :0Np];
-    / ISO uses "-" between date parts and "T" before the time; q uses "." and
-    / "D". Normalise the separators rather than branching on format, so a
-    / mixed source does not need two code paths.
-    normalised:ssr[ssr[local;"T";"D"];"-";"."];
+    / Written out in full before "P"$ reads it (#3262): PeachQ's "P"$ reads an
+    / abbreviated form ("T09:30", "2026-9-5T...") as null where KDB-X reads it.
+    normalised:.qetl.coerce.canonical local;
+    if[0=count normalised; :0Np];
     parsed:"P"$normalised;
     if[not .qetl.coerce.clock_in_range normalised; :0Np];
     parsed - last zoned}
+
+/ A date's text as q's YYYY.MM.DD: a four-digit year, then a one- or two-digit
+/ month and day, all split by the same "-" or ".".
+/ @param str the date text
+/ @return "YYYY.MM.DD", or "" when it is not that shape
+/ @eg .qetl.coerce.date_text each ("2026-9-5";"2026.09.15";"2026-09")  ->  ("2026.09.05";"2026.09.15";"")
+/ @private
+.qetl.coerce.date_text:{[str]
+    if[5>count str; :""];
+    p:(str 4) vs str;
+    if[not 3=count p; :""];
+    if[not (4=count p 0) and all (count each 1_p) in 1 2; :""];
+    if[not all (raze p) in .Q.n; :""];
+    "." sv (p 0;-2#"0",p 1;-2#"0",p 2)}
+
+/ Timestamp text written out in full, as every interpreter's "P"$ reads it: YYYY.MM.DDDhh:mm:ss[.fffffffff].
+/ .
+/ The clock is ISO's: hh, hh:mm or hh:mm:ss (or hhmm, hhmmss), two digits to a
+/ field, a fraction only after the seconds. The fields left out are zeros; a
+/ fraction past nanoseconds is cut, as "P"$ cuts it. Anything else - one-digit
+/ hours, an empty field, a fourth field, a fraction of an hour or a minute
+/ (which KDB-X read as a fraction of a second) - is not a clock.
+/ @param str timestamp text, zone suffix stripped, with a T, D or space before its clock
+/ @return the full text, or "" when it is not a date and a clock
+/ @eg .qetl.coerce.canonical each ("2026-09-15T09:30";"2026-9-5 0930";"2026-09-15T09.5")  ->  ("2026.09.15D09:30:00";"2026.09.05D09:30:00";"")
+/ @private
+.qetl.coerce.canonical:{[str]
+    at:first where str in "TD ";
+    if[null at; :""];
+    date:.qetl.coerce.date_text at#str;
+    if[0=count date; :""];
+    clock:(at+1)_str;
+    fi:clock?".";
+    main:fi#clock;
+    frac:(fi+1)_clock;
+    f:$[":" in main; ":" vs main; (count main) in 2 4 6; 2 cut main; ()];
+    if[not (count f) within 1 3; :""];
+    if[not all 2=count each f; :""];
+    if[not all (raze f) in .Q.n; :""];
+    point:fi<count clock;
+    if[point and (3>count f) or 0=count frac; :""];
+    if[not all frac in .Q.n; :""];
+    date,"D",(":" sv 3#f,("00";"00")),$[point; ".",9#frac,9#"0"; ""]}
 
 / The clock of timestamp text checked character by character, with an ISO
 / decimal comma read as the point it means (#3195). "P"$ stops at the first
@@ -293,7 +336,10 @@
     if[not .qetl.coerce.is_date_only trimmed; :0Np];
     if[any trimmed="/"; :0Np];
     if[not (5<=count trimmed) and (all (4#trimmed) in .Q.n) and (trimmed 4) in "-."; :0Np];
-    d:"D"$ssr[trimmed;"-";"."];
+    / written out in full: PeachQ's "D"$ reads "2026-9-5" as null (#3262)
+    txt:.qetl.coerce.date_text trimmed;
+    if[0=count txt; :0Np];
+    d:"D"$txt;
     if[null d; :0Np];
     p:`timestamp$d;
     $[p in -0W 0Wp; 0Np; p]}

@@ -173,3 +173,12 @@
     .qunit.assertEquals[exec subject from .qetl.kafka.diag.causes;enlist `fx.quotes.dlq;"the topic the text names, not one inside it"];
     .qetl.kafka.diag.clear_delivered enlist `fx.quotes;
     .qunit.assertEquals[count .qetl.kafka.diag.causes;1;"so another topic's delivery does not clear it"]};
+
+/ #3262: the Python verifier's classify had drifted from this one (the coordinator prefix, a
+/ "transport failure" pattern). Both are held to one case table, which q answers first.
+.qt.qetl.kafka.diag.test_classify_answers_the_shared_case_table:{[t]
+    / the reason is the last column: a trailing empty field would not survive the whitespace hook
+    c:("SS****";enlist "\t") 0: `:tests/lib/kafka_classify_cases.tsv;
+    code:{$[0=count x; 0N; all x in "-0123456789"; "J"$x; `$x]} each c`code;
+    got:{[cd;r;b] .qetl.kafka.diag.context[`bootstrap]:$[count b; enlist b; ()]; d:.qetl.kafka.diag.classify[cd;r]; (d`stage;d`kind;d`endpoint)}'[code;c`reason;c`bootstrap];
+    .qunit.assertEquals[got;flip (c`stage;c`kind;c`endpoint);"every case, as the table says"]};

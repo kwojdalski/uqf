@@ -130,9 +130,11 @@ def _lines(path: Path) -> list[str] | None:
         return None
 
 
-def error_log_sizes(logs_dir: Path, procnames: set[str]) -> dict[str, tuple[Path, int]]:
+def error_log_sizes(logs_dir: Path, procnames: set[str]) -> dict[str, tuple[Path | None, int]]:
     """{procname: (the file its error log alias points at, lines in it)},
-    a missing file counted as zero lines.
+    a missing file counted as zero lines - and None for the file when there is
+    no alias yet: the alias's own path, read later through the alias TorQ then
+    creates, would count the first error log's lines twice (#3254).
 
     Lines rather than bytes: a partially written line would make a byte
     count wobble on its own, and the thing being counted is errors. The FILE
@@ -140,15 +142,15 @@ def error_log_sizes(logs_dir: Path, procnames: set[str]) -> dict[str, tuple[Path
     alone, read against the new and shorter file, hid every error written to
     it until it grew past the old one (UQSREST-13).
     """
-    sizes: dict[str, tuple[Path, int]] = {}
+    sizes: dict[str, tuple[Path | None, int]] = {}
     for procname in sorted(procnames):
         path = error_log_path(logs_dir, procname).resolve()
-        sizes[procname] = (path, len(_lines(path) or []))
+        sizes[procname] = (path, len(_lines(path) or [])) if path.exists() else (None, 0)
     return sizes
 
 
 def new_error_lines(
-    logs_dir: Path, before: dict[str, tuple[Path, int]], procnames: set[str]
+    logs_dir: Path, before: dict[str, tuple[Path | None, int]], procnames: set[str]
 ) -> dict[str, list[str]]:
     """{procname: the error lines it wrote since `before`}.
 
@@ -165,7 +167,9 @@ def new_error_lines(
         if lines is None:
             continue
         was, seen = before.get(procname, (path, 0))
-        if was != path:
+        if was is None:
+            seen = 0  # no error log before: all of this one is new
+        elif was != path:
             lines, seen = (_lines(was) or [])[seen:] + lines, 0
         added = lines[seen:]
         if added:

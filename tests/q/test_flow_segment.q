@@ -442,6 +442,11 @@
     .qt.qetl.segment.refuses[enlist[`input]!enlist `;"segment: eg_refused input must be the non-null name*";"no input"];
     .qt.qetl.segment.refuses[`model`min_fit!(`name`params!(`kmeans;enlist[`k]!enlist 2 3 4 5);3);"segment: eg_refused min_fit 3 is below the 6 entities model kmeans needs to fit";"a fit that cannot hold its largest k"]};
 
+/ #3262: a weight on a describing feature was accepted, ignored by the fit, and changed the config_id.
+.qt.qetl.segment.test_a_weight_on_a_describing_feature_is_refused:{[t]
+    .qt.qetl.segment.refuses[`features`weights!(`markout_curve`size`venue;`markout_curve`venue!3 9f);
+        "segment: eg_refused weights name venue, which only describe - a describing feature is never measured, so it takes no weight";"venue describes"]};
+
 .qt.qetl.segment.test_registering_a_part_is_refused_when_it_is_malformed:{[t]
     .qunit.assertThrows[.qetl.segment.add_entity[`eg_e];`keys`many!(`venue;0b);"segment: entity eg_e must define exactly keys, many and revision";"an entity without a revision"];
     .qunit.assertThrows[.qetl.segment.add_feature[`eg_f];`needs`defaults`role`level`many`revision`check`fn!(enlist `size;(`symbol$())!();`measure;`trade;0b;1;(::);{x});"segment: feature eg_f's role must be `distance or `describe";"a role that is neither"];

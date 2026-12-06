@@ -452,13 +452,18 @@ def sync(pages: dict[str, str], out: Path) -> tuple[int, int]:
     (Quarto writes its .html and *_files/ next to the source before moving
     them). Anything else is refused, not deleted: a Markdown page this script
     did not write was authored, and with `--out DIR` any other file is
-    someone's - every non-Markdown file there was once deleted (#3187).
-    Nothing outside `out` is touched. Returns (written, removed)."""
+    someone's - every non-Markdown file there was once deleted (#3187). A
+    render's leftover is this script's only beside a page that is ALREADY
+    there with the marker, and a directory goes only when a removal emptied
+    it (GATES-6). Nothing outside `out` is touched. Returns (written, removed)."""
     out.mkdir(parents=True, exist_ok=True)
     authored = []
     stale = []
     files = sorted(p for p in out.rglob("*") if p.is_file())
-    ours = set(pages) | {
+    # Ours is what carries the marker. A render's leftovers are ours only beside a
+    # marked page ALREADY there: a page this run is about to write proves nothing
+    # about an `index.html` someone keeps in `--out DIR` (GATES-6).
+    ours = {
         p.relative_to(out).as_posix()
         for p in files
         if p.suffix in (".md", ".qmd") and is_generated(p)
@@ -477,10 +482,13 @@ def sync(pages: dict[str, str], out: Path) -> tuple[int, int]:
             + ", ".join(authored[:10])
             + " - move them out; nothing was changed"
         )
+    emptied: set[Path] = set()
     for path in stale:
         path.unlink()
-    for d in sorted((p for p in out.rglob("*") if p.is_dir()), key=lambda p: -len(p.parts)):
-        if not any(d.iterdir()):
+        emptied.update(d for d in path.parents if d != out and out in d.parents)
+    # Only a directory a removal emptied goes: an empty one someone made stays.
+    for d in sorted(emptied, key=lambda p: -len(p.parts)):
+        if d.is_dir() and not any(d.iterdir()):
             d.rmdir()
     written = 0
     for rel, body in pages.items():

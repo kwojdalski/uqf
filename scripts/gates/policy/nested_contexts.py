@@ -23,8 +23,27 @@ uqs deploy build converts them for kdb+ 4.0.
 
 from __future__ import annotations
 
+import importlib.util
 import re
+import sys
 from pathlib import Path
+
+
+def _load_q_source():
+    """scripts/gates/q_source.py: the q comment model every rule shares (#3187)."""
+    path = Path(__file__).resolve().parents[1] / "q_source.py"
+    loaded = sys.modules.get("q_source")
+    if loaded is not None and Path(getattr(loaded, "__file__", "") or "").resolve() == path:
+        return loaded
+    spec = importlib.util.spec_from_file_location("q_source", path)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["q_source"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+q_source = _load_q_source()
 
 #: The one list. Directories are scanned for `.q` (and `.md`/`.qmd` q fences);
 #: a file is scanned as itself.
@@ -56,20 +75,31 @@ def files(root: Path, scope: tuple[str, ...] = SCOPE) -> list[Path]:
 
 
 def q_lines(path: Path) -> list[tuple[int, str]]:
-    """The (line number, text) pairs of q in `path`: all of a `.q` file, the
-    fenced ```q blocks of a document."""
-    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    """The (line number, code) pairs of q in `path`: all of a `.q` file, the
+    fenced ```q blocks of a document - each read through the shared comment
+    model (scripts/gates/q_source.py), so a `\\d` quoted in a block comment or
+    after a file-ending `\\` is prose, not a switch."""
+    text = path.read_text(encoding="utf-8", errors="replace")
     if path.suffix == ".q":
-        return list(enumerate(lines, 1))
-    out, inside = [], False
-    for n, line in enumerate(lines, 1):
+        return list(enumerate(q_source.code_lines(text), 1))
+    out: list[tuple[int, str]] = []
+    block: list[tuple[int, str]] = []
+    inside = False
+    for n, line in enumerate(text.splitlines(), 1):
         if not inside and _FENCE_OPEN.match(line):
-            inside = True
+            inside, block = True, []
         elif inside and _FENCE_CLOSE.match(line):
             inside = False
+            out += _code_of(block)
         elif inside:
-            out.append((n, line))
-    return out
+            block.append((n, line))
+    return out + (_code_of(block) if inside else [])
+
+
+def _code_of(block: list[tuple[int, str]]) -> list[tuple[int, str]]:
+    """One fenced block's lines through the shared comment model, numbers kept."""
+    code = q_source.code_lines("\n".join(line for _, line in block))
+    return [(n, c) for (n, _), c in zip(block, code, strict=True)]
 
 
 def problems(root: Path, scope: tuple[str, ...] = SCOPE) -> list[str]:

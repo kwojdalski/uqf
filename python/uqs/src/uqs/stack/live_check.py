@@ -34,6 +34,7 @@ from pathlib import Path
 
 from uqs.interpreter import q_interpreter
 from uqs.paths import UqsError, UqsPaths
+from uqs.qsaid import said as q_said
 from uqs.stack import source_settings
 from uqs.stack.env import build_env, interpreter_env
 from uqs.stack.redact import redact
@@ -163,7 +164,7 @@ def _one(q, paths, source, window, settings, env, left, runner, clock) -> dict:
     try:
         result = json.loads(lines[-1])
     except IndexError, ValueError:
-        tail = "\n".join(((r.stderr or "") + (r.stdout or "")).strip().splitlines()[-5:])
+        tail = q_said((r.stderr or "") + (r.stdout or ""), keep=5, sep="\n")
         return _failed(
             source,
             "process",

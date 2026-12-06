@@ -39,9 +39,10 @@ from uqs.stack import hdb_shape
 
 #: The HDB at argv[1] as hdb_shape.listing reads one: {partition: {table:
 #: [columns]}}, by the same rules - date-named partitions, a column per file
-#: but `.d`, a nested column's `#` file folded into it. {} for no HDB. A
-#: segmented one (par.txt) prints SEGMENTED instead: its partitions are in
-#: the segments, which only q's load finds - prepare's data check asks it.
+#: but `.d`, a nested column's `#` file never one (hdb_shape.column_names, and
+#: tests hold the two equal). {} for no HDB. A segmented one (par.txt) prints
+#: SEGMENTED instead: its partitions are in the segments, which only q's load
+#: finds - prepare's data check asks it.
 LIST_PY = r"""
 import json, os, re, sys
 root = sys.argv[1]
@@ -57,8 +58,8 @@ if os.path.isdir(root):
         for t in os.listdir(os.path.join(root, p)):
             d = os.path.join(root, p, t)
             if os.path.isdir(d):
-                names = (f[:-1] if f.endswith("#") else f for f in os.listdir(d))
-                files = {f for f in names if f != ".d" and os.path.isfile(os.path.join(d, f))}
+                names = (f for f in os.listdir(d) if f != ".d" and not f.endswith("#"))
+                files = {f for f in names if os.path.isfile(os.path.join(d, f))}
                 tables[t] = sorted(files)
         out[p] = tables
 print(json.dumps(out))

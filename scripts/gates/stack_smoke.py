@@ -26,7 +26,6 @@ sys.path.insert(0, str(REPO / "python" / "uqs" / "src"))
 
 from uqs import paths as stack_paths  # noqa: E402
 from uqs.checks import stack_smoke  # noqa: E402
-from uqs.model.registry import DEFAULT_BASE_PORT  # noqa: E402
 from uqs.stack import (  # noqa: E402
     hdb_shape,  # noqa: E402
     listing,
@@ -100,7 +99,12 @@ def _row_counts(tables: set[str], port: int) -> dict[str, int]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=DEFAULT_BASE_PORT)
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=None,
+        help="base port (default: the runtime's - UQS_RUNTIME's, whose paths are watched)",
+    )
     parser.add_argument("--settle", type=int, default=SETTLE_SECONDS, help="seconds to watch")
     parser.add_argument(
         "--no-restart",
@@ -110,6 +114,10 @@ def main() -> int:
     args = parser.parse_args()
 
     paths = stack_paths.default_paths()
+    # The base port follows the same runtime the paths do: defaulting it to uqf's
+    # while UQS_RUNTIME chose another watched one stack's logs and another's
+    # ports (GATES-14).
+    args.port = paths.runtime_declaration.resolve_base_port(args.port)
     # Same place stack/logs.py reads them from, rather than a second guess at it.
     logs_dir = paths.torqdata / "logs"
 

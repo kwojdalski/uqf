@@ -201,3 +201,25 @@ def test_the_filler_is_handed_the_status_directory_and_the_runtime_interpreter(
     assert isinstance(env, dict)
     assert env["UQF_STATUS_DIR"] == str(paths.torqdata / "status")
     assert env["QCMD"] == "/opt/runtime/q"
+
+
+def test_an_explicit_fill_runs_to_the_end_and_a_failure_raises(tmp_path: Path, monkeypatch):
+    """STACK3-5: `data check --apply`'s migration ran under the bootstrap's 600 s
+    cap - q killed mid-rewrite with the write lock held - and a failure was a warning."""
+    from uqs.paths import UqsError
+
+    paths = _wrapper_paths(tmp_path)
+    seen: dict[str, object] = {}
+
+    def fails(argv, **kwargs):
+        seen.update(kwargs)
+        out = "'2026.12.06T08:20:02.233 type\n  [2] fill.q:9: f:{x+`a}\n   ^\n  [1] fill.q:12: f 1"
+        return subprocess.CompletedProcess(argv, 1, "", out)
+
+    monkeypatch.setattr(hdb_fill, "with_interpreter", lambda _paths: {})
+    monkeypatch.setattr(hdb_fill, "q_interpreter", lambda _env: Path("/usr/bin/q"))
+    monkeypatch.setattr(hdb_fill.subprocess, "run", fails)
+    with pytest.raises(UqsError, match=r"filling the HDB failed \(exit 1\): '.* type"):
+        hdb_fill.fill_hdb_partitions(paths, migrate=True, strict=True)
+    assert seen["timeout"] is None
+    assert hdb_fill.fill_hdb_partitions(paths) is False, "the bootstrap's fill still never fails"
