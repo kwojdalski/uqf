@@ -36,7 +36,7 @@ Every verb comes from one fixed vocabulary:
   | `exec`                                              | run any other torq.sh verb, passed straight through                              |
   | `query` `graph` `schema`                            | read a running stack                                                             |
   | `new` `install`                                     | write a job into the tree, or place one built elsewhere                          |
-  | `run` `backfill` `preview` `gaps` `audit` `receive` | operate a job and its runs                                                       |
+  | `run` `backfill` `preview` `gaps` `audit`           | operate a job and its runs                                                       |
   | `export` `approve`                                  | a receiver contract, on each side                                                |
   | `replay` `seed` `migrate` `sample`                  | move data into the HDB, or a sample of it into another                           |
   | `upgrade`                                           | bring a store an older uqs wrote up to today's layout                            |
@@ -240,7 +240,7 @@ One concept has one name, one type and one unit on every command.
   | the readiness wait of a deploy                 | `--verify-timeout`                   | a DURATION                                          |
   | a span of time written into q                  | `job new --period/--horizon/--width` | a DURATION, or a q timespan as written              |
   | a source with no credential on its fixture     | `--fixture/--live`                   | a flag pair; the default is the command's           |
-  | what a write does with a row already there     | `--on-conflict POLICY`               | upsert, replace, ignore, append, fail               |
+  | what a write does with a row already there     | `--on-conflict POLICY`               | upsert, replace, ignore, fill, append, fail         |
   | a private ODBC setup                           | `--odbc-home DIR`                    | a path                                              |
   | q's home and executable                        | `--q-home DIR`, `--q-cmd PATH`       | as `--torq-home`                                    |
   | the kdb+ version                               | `--q-version`                        | `4.0`, `>=4.1`                                      |

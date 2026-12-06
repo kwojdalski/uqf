@@ -33,7 +33,7 @@ Load every issue's full body. If the list is truncated, paginate with `--skip`.
 ### 3. Group by root cause
 
 For each issue, extract the core signal: - **File + line range** mentioned in
-the body (`**File:**` field or free text) --- usually a `src/*.q` path -
+the body (`**File:**` field or free text) --- usually a `src/**/*.q` path -
 **Category label** (e.g. `antipattern`, `bugfinder`) - **Key noun phrases** in
 the title (strip severity prefixes like CRITICAL/HIGH/MEDIUM/LOW)
 

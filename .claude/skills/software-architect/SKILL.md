@@ -163,8 +163,9 @@ wrong", that is the finding
    **The wiring, first --- it tells you the shape before you read any module:**
    - `src/init.q` and `src/etl/init.q` --- the dependency order, and which
      orderings the comments say are load-bearing
-   - `python/uqs/src/uqs/pipelines.py` --- one entry per process; the Python
-     half of the system's topology
+   - `python/uqs/src/uqs/model/registry.py` (the pipeline registry, read from
+     the q declarations) and `model/pipelines.py` (the ports, process.csv rows
+     and offsets derived from it) --- the Python half of the system's topology
    - `src/etl/generated/pipeline_dag.q` --- generated; if it disagrees with
      either of the above, that is the finding
 
