@@ -336,7 +336,9 @@ def backfill(
         launched_at, procname = datetime.now(UTC), stack_backfill.procname_for(worker)
         # never stop or reuse a running process of the worker (#2798): torq.sh would only say it
         # is running, exit 0, and this would report a start that never was (#2862, RACES-12)
-        with stack_once.starting(paths, procname, port, once=once):
+        with stack_once.starting(
+            paths, procname, port, once=once, lock=mode not in run_modes.REHEARSAL_MODES
+        ):
             if lock_off is not None and mode not in run_modes.READ_ONLY_MODES:
                 # on record before the process exists, as an attached run's override is
                 no_lock_run.record_start(paths, lock_off, f"job backfill {worker}", procname)

@@ -172,7 +172,7 @@ def refuse_if_running(
 
 @contextmanager
 def starting(
-    paths: UqsPaths, procname: str, base_port: int | None, *, once: bool = True
+    paths: UqsPaths, procname: str, base_port: int | None, *, once: bool = True, lock: bool = True
 ) -> Iterator[None]:
     """refuse_if_running, held with the start the caller makes inside it as one step.
 
@@ -180,7 +180,14 @@ def starting(
     start was torq.sh's "already running" no-op exiting 0, and both reported the one
     unit as theirs (RACES-12, #2862). Under the stack's lifecycle lock - the one every
     start takes, re-entrant, so run_torq_sh inside takes it again freely - the second
-    launch checks only once the first's process is up, and is refused."""
+    launch checks only once the first's process is up, and is refused.
+
+    Not `lock` - a rehearsal (validate, plan, dry run), which must change no path, and the
+    lock would create its file - checks without it."""
+    if not lock:
+        refuse_if_running(paths, procname, base_port, once=once)
+        yield
+        return
     with generated.lifecycle_lock(paths):
         refuse_if_running(paths, procname, base_port, once=once)
         yield
