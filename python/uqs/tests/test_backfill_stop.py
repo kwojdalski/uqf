@@ -204,6 +204,22 @@ def test_the_ended_state_is_read_from_the_runs_own_log_not_a_later_runs(tmp_path
 
 
 @pytest.mark.parametrize(
+    "started",
+    # what attached_backfill.q writes now (ISO, nine digits, no zone: UTC), and what it wrote
+    # before - q's own `string .z.p`, which fromisoformat cannot read (#3249)
+    ["2026-09-13T06:00:01.123456789", "2026.09.13D06:00:01.123456789"],
+)
+def test_a_q_written_start_is_read_not_a_traceback(tmp_path, started):
+    """ATTACH-8: `uqs job runs stop` threw ValueError on the q runner's owner record."""
+    _log(tmp_path, "20260913T060000000000", "failed")
+    record = {"worker": WORKER, "pid": 9, "started": started}
+    assert backfill_stop.recorded_state(tmp_path, record) == "failed"
+    _log(tmp_path, "20260913T070000000000", "completed")  # a run launched after this one
+    if "T" in started:
+        assert backfill_stop.recorded_state(tmp_path, record) == "failed"
+
+
+@pytest.mark.parametrize(
     ("recorded", "code", "said"),
     [("completed", 0, "it ended completed"), ("failed", 1, "it ended failed; its log is under"),
      (None, 1, "without recording how it ended")],

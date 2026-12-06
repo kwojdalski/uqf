@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from uqs import timerange
-from uqs.attach import config
+from uqs.attach import config, writer_calendar
 from uqs.attach.backfill import PLAN_SCRIPT, Destination, resolve
 from uqs.attach.backfill_admission import Admission, admit
 from uqs.attach.backfill_coordination import assess
@@ -45,6 +45,18 @@ def partitions_on_disk(dest: Destination, dates: list[date]) -> list[dict[str, A
             }
         )
     return out
+
+
+def _native_days(
+    calendar: str, spans: list[tuple[datetime, datetime]], dates: list[date]
+) -> list[date]:
+    """The partitions a run writes: its fetch windows' instants as the stack's calendar files
+    them (writer_calendar.Calendar.days_of), not their UTC dates - a stack rolling at 17:00 New
+    York files 22:00 UTC under the next day (#3249). Without windows, the dates as given."""
+    if not spans:
+        return dates
+    cal = writer_calendar.of_runner_text(calendar)
+    return sorted({d for a, b in spans for d in cal.days_of(a, b)})
 
 
 def evaluate(
@@ -165,7 +177,9 @@ def build_plan(
             k: sum(1 for w in windows if w["decision"] == k)
             for k in ("fetch", "covered", "deferred")
         },
-        "native_partitions": partitions_on_disk(dest, dates),
+        "native_partitions": partitions_on_disk(
+            dest, _native_days(coordination.calendar, spans, dates)
+        ),
         "writers": admission.writers,
         "coordination": coordination.as_dict(),
         "overrides": overrides_of(waived, coordination),

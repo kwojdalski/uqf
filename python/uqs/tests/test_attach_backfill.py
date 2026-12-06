@@ -367,7 +367,13 @@ def test_the_plan_reports_everything_the_issue_asks_for(world):
 
 
 def test_native_partitions_say_what_already_exists(world):
-    p = plan_with(world, facts_of(dates=["2026.09.11", "2026.09.12"]))
+    # the partitions are those the fetched windows are filed in (#3249), so both days are fetched
+    fetch = [
+        {"range_from": f"2026.09.{d}D00:00:00.000000000",
+         "range_to": f"2026.09.{d + 1}D00:00:00.000000000", "decision": "fetch"}
+        for d in (11, 12)
+    ]  # fmt: skip
+    p = plan_with(world, facts_of(windows=fetch, dates=["2026.09.11", "2026.09.12"]))
     assert p["native_partitions"] == [
         {"date": "2026-09-11", "exists": True, "has_dataset": True},
         {"date": "2026-09-12", "exists": False, "has_dataset": False},

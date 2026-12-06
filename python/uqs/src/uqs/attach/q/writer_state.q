@@ -21,7 +21,9 @@
 / The calendar the stack files its rows by (#2193): rolltimeoffset, the roll zone's adjustment and the
 / data zone's adjustment, each in nanoseconds, and native_day, .eodtime.getday of this clock - the
 / date the stack is filling, in ITS calendar. A process without .eodtime answers TorQ's defaults (0:
-/ UTC midnight), so an absent calendar reads as UTC.
+/ UTC midnight), so an absent calendar reads as UTC. rolltimezone and datatimezone name the zones
+/ (#3249): an adjustment is today's, and a zone with daylight saving has another half the year, so a
+/ backfill of other dates looks each instant up in the named zone, not by today's number.
 / .
 / @param req JSON, ignored (kept so every operation takes one string)
 / @return JSON string
@@ -35,6 +37,7 @@
   string "j"$@[{.eodtime.adjtime .z.p};::;{0D}];
   string "j"$g[`.eodtime.dailyadj;0D];
   s @[{.eodtime.getday .z.p};::;{0Nd}]);
+ cal[`rolltimezone`datatimezone]:(s g[`.eodtime.rolltimezone;`];s g[`.eodtime.datatimezone;`]);
  ext:()!();
  if[pt~`wdb;
   gp:@[{.wdb.getpartition[]};::;{0Nd}];
