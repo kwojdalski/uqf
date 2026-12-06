@@ -591,15 +591,14 @@
 / @private
 .qetl.job.bounded.instance:{[worker] p:.qetl.run.proc_name[]; $[null p; worker; p]}
 
-/ Private: the progress fields the status file carries, zero before the run
-/ has made any.
+/ Private: the progress fields the status file carries, zero before the run has made any.
 / @param worker the worker's name
-/ @return dict of cursor, rows_published, rows_fetched, windows_completed and reactions_owed
+/ @return dict of cursor, rows_published, rows_fetched, windows_completed, reactions_owed and clipped_to (#3317)
 / @private
 .qetl.job.bounded.progress_now:{[worker]
     d:`cursor`rows_published`rows_fetched`windows_completed`reactions_owed!(0Np;0;0;0;0);
     p:@[.qetl.job.bounded.read_state[worker;];`progress;{[e] ()!()}];
-    $[99h=type p; d,(key[d] inter key p)#p; d]}
+    c:@[.qetl.job.bounded.read_state[worker;];`clipped_to;{[e] 0Np}]; $[99h=type p; d,(key[d] inter key p)#p; d],enlist[`clipped_to]!enlist $[-12h=type c; c; 0Np]}
 
 / ------------------------------------------------------------ RUN PHASE
 / .
@@ -1037,6 +1036,7 @@
     / rerun that finds nothing to do, or an operator calling run[] again -
     / begins from the last run's outcome, and .qetl.status rightly refuses
     / going from there to `idle or `running without a new `starting.
+    .qetl.job.bounded.write_state[worker;`clipped_to;0Np]; / the last run's clip is not this one's: cleared before `starting is written (#3317)
     if[not `ready~.qetl.job.bounded.read_state[worker;`phase]; .qetl.job.bounded.advance_phase[worker;`ready;""]];
     / The run's OWN cursor starts null, not at the loaded checkpoint. The
     / checkpoint's job is to inform the plan; from there the cursor tracks
@@ -1056,7 +1056,7 @@
     recovered:.qetl.job.bounded.recover_unfinished worker;
     replayed:.qetl.job.bounded.replay_reactions worker;
     cursor:.qetl.job.bounded.state.load_checkpoint[worker;.qetl.job.bounded.spec worker];
-    .qetl.job.bounded.write_state[worker;`clipped_to;0Np]; windows:.qetl.job.bounded.once.limit[worker;.qetl.job.bounded.own[worker;`plan][]]; / --once: the first planned window only (bounded_once.q)
+    windows:.qetl.job.bounded.once.limit[worker;.qetl.job.bounded.own[worker;`plan][]]; / --once: the first planned window only (bounded_once.q)
     .qetl.job.bounded.write_state[worker;`progress;@[.qetl.job.bounded.read_state[worker;`progress];`windows_planned;:;count windows]];
     if[0=count windows;
         / "ran, found no work" is a SUCCESS, not a failure. An

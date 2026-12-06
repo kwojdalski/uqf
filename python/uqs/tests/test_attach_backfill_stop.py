@@ -30,6 +30,7 @@ from test_attach_backfill_follow import (  # noqa: F401 - the follow tests' help
 from test_attach_backfill_run import (  # noqa: F401 - the shared world, its fixtures and its PeachQ skip
     WORKER,
     _lock_dirs,
+    _native_partition,
     _wait_for,
     pytestmark,
     read_rows,
@@ -197,6 +198,8 @@ def test_ctrl_c_with_stop_on_exit_stops_the_run_between_windows_and_a_rerun_comp
         return real_stream(path, worker, until=until, on_interrupt=kw.get("on_interrupt"))
 
     monkeypatch.setattr(attached_logs, "stream", interrupted)
+    # the range's last rows fall on 2015.01.08: the stack must hold that date too (#3315)
+    _native_partition(world.hdb, world.tmp, ("2015.01.08",))
     result = _backfill("--follow", "--stop-on-exit")
     (run_,) = started
     out = _flat(result.output)

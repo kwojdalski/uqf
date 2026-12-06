@@ -17,6 +17,10 @@
 /   finish partitions THIS run wrote, and refusing them would leave those
 /   unsorted.
 / .
+/   No write creates a date the stack has no partition for while the stack holds tables of its own
+/   (scoped_require_partitions, #3315): that date would hold only this table, and every native
+/   table spanning it would fail.
+/ .
 /   finish never runs .Q.chk over the root. That call fills every partition with
 /   every table the latest partition holds - right for a database uqf owns, a
 /   rewrite of dates and tables nobody asked about in one it does not. The
@@ -128,6 +132,45 @@
          " - later dates belong to the native writers and end of day"];
     last_day}
 
+/ The tables a native HDB lists: those of its latest date partition, where a partitioned database takes
+/ its table list. Read once, when a scoped manager is made, so tables the run itself adds are not native.
+/ Names only q: the -force path sends it to the writer, which runs none of uqf's code.
+/ @param root the HDB root, a file symbol
+/ @return the table names, empty for a root with no date partition
+/ @eg .qetl.io.scoped_native `:/no/such/root  ->  `symbol$()
+.qetl.io.scoped_native:{[root]
+    named:"D"$string key root;
+    held:asc named where not null named;
+    if[0=count held; :`symbol$()];
+    tabs:key ` sv root,`$string last held;
+    tabs where not (string tabs) like ".*"}
+
+/ Refuse a write that would create a date partition the native stack does not have (#3315). A
+/ partitioned database needs every table in every partition: a date holding only the backfilled table
+/ fails every query of a native table that spans it, and past the latest partition, where the database
+/ takes its table list, drops every native table at the next reload. Filling the date with empty native
+/ tables would write tables this run neither claims nor declares, so the date is refused. A root with no
+/ native table but `target` - an empty one included - has nothing to break.
+/ Names only q: the -force path sends it to the writer, which runs none of uqf's code.
+/ @param root the HDB root, a file symbol
+/ @param native the tables the HDB listed before this run wrote (.qetl.io.scoped_native)
+/ @param target the table being written
+/ @param destination what to call the destination in the message
+/ @param days the partition dates the write would touch
+/ @return the days, when the write creates no date or there is no native table to break
+/ @throws error naming the dates and the native tables that would be missing from them
+/ @eg .qetl.io.scoped_require_partitions[`:/no/such/root;`symbol$();`t;`dest1;enlist 2026.01.02]  ->  ,2026.01.02
+.qetl.io.scoped_require_partitions:{[root;native;target;destination;days]
+    native:native except target;
+    if[0=count native; :days];
+    named:"D"$string key root;
+    created:asc (distinct days) except named where not null named;
+    if[count created;
+        '"hdb_scoped: ",string[target]," would create ",(", " sv string created)," in ",string[destination],
+         ", which the stack has no partition for: ",(", " sv string 3 sublist native),$[3<count native;" and others";""],
+         " would be missing there and fail every query spanning it - backfill only dates the stack holds"];
+    days}
+
 / Private: refuse a write the bounds forbid, before anything is touched.
 / @param bounds dict of max_date, deadline and destination
 / @param partition_column the manager's partition column
@@ -165,6 +208,8 @@
     if[()~key root; '"hdb_scoped: ",string[root]," does not exist - nothing creates a destination"];
     .qetl.io.scoped_roots,:enlist `$string root;
     if[`calendar in key bounds; .qetl.io.use_calendar[bounds`calendar]];
+    / the tables the stack lists before anything is written: a table this run adds is not native (#3315)
+    bounds[`native]:.qetl.io.scoped_native root;
     m:.qetl.io.hdb[root;partition_column];
     / Two named lambdas rather than one with a joined argument list: the check first, then the
     / underlying write, with every argument named. A write claims its own table (`table/*`, #3106), as an
@@ -174,10 +219,12 @@
     m,`write`write_keyed!(
         {[r;b;pc;t;rows]
             .qetl.io.scoped_check[b;pc;t;rows;0Np];
+            .qetl.io.scoped_require_partitions[r;b`native;t;b`destination;.qetl.io.scoped_days[pc;rows]];
             .qetl.io.claimed[r;`$string[t],"/*";{[b;r;pc;t;rows] .qetl.io.scoped_fence[b;t]; .qetl.io.write_hdb[r;pc;t;rows]};(b;r;pc;t;rows)]
             }[root;bounds;partition_column];
         {[r;b;pc;t;rows;o]
             .qetl.io.scoped_check[b;pc;t;rows;$[`replace=o`on_conflict; o`range_to; 0Np]];
+            .qetl.io.scoped_require_partitions[r;b`native;t;b`destination;.qetl.io.scoped_days[pc;rows]];
             .qetl.io.claimed[r;`$string[t],"/*";{[b;r;pc;t;rows;o] .qetl.io.scoped_fence[b;t]; .qetl.io.write_hdb_keyed[r;pc;t;rows;o]};(b;r;pc;t;rows;o)]
             }[root;bounds;partition_column])}
 

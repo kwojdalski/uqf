@@ -17,8 +17,10 @@ owns run/window counts and coverage too, but Airflow's poke contract has no
 use for them. What it does need: the state and error; the run specification
 (source_version and range), to tell the run it is waiting for from the last
 one that wrote the same file, and its mode, to tell a rehearsal (`dry_run`)
-from the run a DAG launched (#3194); and the writer's pid, host and pid space,
-to tell a run that is slow from one whose process is gone.
+from the run a DAG launched (#3194); the writer's pid, host and pid space,
+to tell a run that is slow from one whose process is gone; and `clipped_to`,
+to tell a run that covered its range from one whose plan stopped short of it
+because the source was not complete yet (#3317).
 """
 
 from __future__ import annotations
@@ -60,9 +62,10 @@ FIELDS = (
 )
 
 #: Keys q writes that this reader takes when present and reads as "" when not:
-#: a file written before q recorded them (#2986, #3194) says nothing about its
-#: pid space or mode, which `liveness` and the sensor read as "unknown".
-OPTIONAL_FIELDS = ("pid_space", "mode")
+#: a file written before q recorded them (#2986, #3194, #3317) says nothing about
+#: its pid space, mode or clip, which `liveness` and the sensor read as "unknown"
+#: - a file with no `clipped_to` is judged by its state alone, as before.
+OPTIONAL_FIELDS = ("pid_space", "mode", "clipped_to")
 
 #: A run in one of these states will not change again -
 #: `.qetl.status.terminal_states`.
@@ -103,6 +106,10 @@ class WorkerStatus:
     #: The run's mode (`.qetl.job.bounded.runtime.modes`: `run`, `dry_run`), ""
     #: when the writer could not say - so a rehearsal is not the run (#3194).
     mode: str = ""
+    #: Where the run's plan cut the range short because the source is not
+    #: complete after it, "" when it did not: an `idle`/`completed` run with it
+    #: set left [clipped_to, range_to) uncovered (#3317).
+    clipped_to: str = ""
 
     @property
     def terminal(self) -> bool:
@@ -179,6 +186,14 @@ def read_status_file(path: Path) -> WorkerStatus:
             raise MalformedStatusFile(
                 f"{path}: {key} must be an ISO-8601 instant, got {raw[key]!r}"
             ) from exc
+    clipped_to = _text_or_none(raw.get("clipped_to")) or ""
+    if clipped_to:
+        try:
+            utc_instant(clipped_to)
+        except ValueError as exc:
+            raise MalformedStatusFile(
+                f"{path}: clipped_to must be an ISO-8601 instant or empty, got {clipped_to!r}"
+            ) from exc
     return WorkerStatus(
         worker=str(raw["worker"]),
         instance_id=str(raw["instance_id"]),
@@ -193,6 +208,7 @@ def read_status_file(path: Path) -> WorkerStatus:
         run_id=_text_or_none(raw["run_id"]),
         pid_space=_text_or_none(raw.get("pid_space")) or "",
         mode=_text_or_none(raw.get("mode")) or "",
+        clipped_to=clipped_to,
     )
 
 

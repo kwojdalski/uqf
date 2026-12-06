@@ -18,7 +18,9 @@
 / but this call added its subscription (and, on an rdb, its .rdb.subtables entry
 / when "subtables" is true), which consumer_unsubscribe.q takes back (#1459).
 / .
-/ @param req JSON {"table", "columns": [[name, typechar], ...], "token", "attachment", "join": true?}
+/ @param req JSON {"table", "columns": [[name, typechar], ...], "token", "attachment", "tickerplant", "join": true?}
+/   "tickerplant" is the procname of the plant the table is registered on: the subscription goes
+/   through that handle only, and a consumer not connected to it is refused
 / @return JSON {"status": "created"|"owned"|"existing"|"subscribed"|"shared"|"refused"|"failed", ...}
 {[req]
  r:.j.k $[10h=type req;req;string req];
@@ -55,8 +57,14 @@
  if[subd and had;
   if[jn;adduser[t;att;own t]];
   :.j.j `status`rows`owner!($[mine;"owned";inl;"shared";"existing"];count value t;$[inl;own[t]`attachment;""])];
+ / through the attachment's own tickerplant, never whichever comes first: a consumer of two
+ / segmented plants subscribed through the other, which lacks the table or publishes another (#3315)
+ tp:$[`tickerplant in key r;`$r`tickerplant;`];
+ if[null tp;:.j.j `status`detail!("refused";"the request names no tickerplant")];
  hs:.sub.getsubscriptionhandles[tpt;();()!()];
  if[0=count hs;:.j.j `status`detail!("refused";"no tickerplant connection")];
+ hs:select from hs where procname=tp;
+ if[0=count hs;:.j.j `status`detail!("refused";"not connected to tickerplant ",string tp)];
  h:first hs;
  pre:.sub.SUBSCRIPTIONS;
  newst:$[pt~`rdb;not t in .rdb.subtables;0b];

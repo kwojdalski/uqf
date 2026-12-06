@@ -55,10 +55,13 @@ class ExpectedRun:
     the file records it tagged - `v1~fixture` for a run on the fixture,
     `v1@r2` under the worker's declared revision - and matches untagged.
 
-    `not_before` covers the case the spec cannot: a retry of the SAME range,
-    where the last run's file matches. A file last written before it is the
-    old run's. Pass when the launch happened - in a DAG, the start of the
-    task that launched the worker, e.g.
+    `not_before` covers the case the spec cannot: a re-run of the SAME range -
+    an Airflow clear, a retry, a backfill reset - where the last run's file
+    matches. A file last written before it is the old run's. It is REQUIRED
+    too (#3317): a DAG cannot know at authoring time that a run will never be
+    cleared, and without it a re-run succeeded on the previous run's
+    `completed` before the new worker wrote anything. Pass when the launch
+    happened - in a DAG, the start of the task that launched the worker, e.g.
     `{{ dag_run.get_task_instance('<launch task>').start_date }}`. Never the
     sensor's own `{{ ti.start_date }}`: the sensor starts after the launch, so
     a worker that finished first would be pending until Airflow's timeout.
@@ -73,7 +76,7 @@ class ExpectedRun:
     source_version: str
     range_from: datetime
     range_to: datetime
-    not_before: datetime | None = None
+    not_before: datetime
     mode: str = "run"
 
 
@@ -87,7 +90,7 @@ def is_expected_run(status: WorkerStatus, expect: ExpectedRun) -> bool:
         return False
     if _utc(status.range_to) != _utc(expect.range_to):
         return False
-    return expect.not_before is None or _utc(status.updated_at) >= _utc(expect.not_before)
+    return _utc(status.updated_at) >= _utc(expect.not_before)
 
 
 def process_gone(status: WorkerStatus) -> bool:
@@ -153,6 +156,22 @@ def poke(
     return translate(status), status
 
 
+def launched_at(not_before: str | datetime | None) -> datetime:
+    """The sensor's `not_before` as an instant, refusing one that is missing.
+
+    A template that rendered to nothing (a misspelled task id, say) would
+    otherwise drop the one check that tells a re-run from the run before it
+    (#3317), so it is refused by name rather than read as "any time".
+    """
+    if not_before is None or (isinstance(not_before, str) and not not_before.strip()):
+        raise ValueError(
+            "not_before is required: pass when the task that launched the worker started, "
+            "e.g. {{ dag_run.get_task_instance('<launch task>').start_date }} - without it "
+            "a re-run of the same range would succeed on the previous run's status file"
+        )
+    return _utc(not_before)
+
+
 def build_sensor_class() -> type[Any]:
     """Build and return `QWorkerStatusSensor`, importing Airflow only now.
 
@@ -196,7 +215,7 @@ def build_sensor_class() -> type[Any]:
             source_version: str,
             range_from: str | datetime,
             range_to: str | datetime,
-            not_before: str | datetime | None = None,
+            not_before: str | datetime,
             mode: str = "run",
             **kwargs: Any,
         ) -> None:
@@ -215,7 +234,7 @@ def build_sensor_class() -> type[Any]:
                 source_version=self.source_version,
                 range_from=_utc(self.range_from),
                 range_to=_utc(self.range_to),
-                not_before=None if self.not_before in (None, "") else _utc(self.not_before),
+                not_before=launched_at(self.not_before),
                 mode=self.mode,
             )
             outcome, status = poke(self.status_dir, self.worker, self.instance_id, expect)

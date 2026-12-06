@@ -49,6 +49,8 @@ class Admission:
     readers: list[Reader] = field(default_factory=list)
     #: what the stack showed, kept for the coordination checks that follow
     observation: Observation | None = None
+    #: the gateways discovery lists, told `reloadstart`/`reloadend` around a reload (#3315)
+    gateways: list[Endpoint] = field(default_factory=list)
 
     @property
     def reload_targets(self) -> list[Reader]:
@@ -161,6 +163,19 @@ def readers_of(
     return sorted(out, key=lambda r: r.procname)
 
 
+def gateways_of(att: Attachment, obs: Observation) -> list[Endpoint]:
+    """Every gateway discovery lists. A native end of day tells each one `reloadstart`
+    before its readers reload and `reloadend` after (TorQ wdb.q informgateway): on
+    `reloadend` a gateway re-reads every server's attributes - the dates and tables it
+    routes by - so a date or table a write added is unroutable until it is told (#3315)."""
+    out = []
+    for svc in obs.others:
+        port = port_of(svc["hpup"]) if svc["proctype"] == "gateway" else None
+        if port is not None:
+            out.append(Endpoint(svc["procname"], host_of(svc["hpup"], att.stack), port))
+    return sorted(out, key=lambda e: e.procname)
+
+
 def _not_listening(exc: IpcError) -> bool:
     """Did the connection find no process at all? A refused credential says
     "refused" too, from a process that is up (AD2-4, #3177)."""
@@ -184,7 +199,7 @@ def admit(
         raise UqsError("; ".join(f"{f.component}: {f.message}" for f in structural))
     _still_registered(att, obs, attach_root)
     readers = readers_of(att, obs, dest.hdb_dir, ipc, remote=_is_remote(dest.hdb_dir))
-    return Admission(_writers(att, obs, dest), readers, obs)
+    return Admission(_writers(att, obs, dest), readers, obs, gateways_of(att, obs))
 
 
 def _still_registered(att: Attachment, obs: Observation, attach_root: Path | None) -> None:

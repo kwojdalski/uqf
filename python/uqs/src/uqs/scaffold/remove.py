@@ -44,7 +44,10 @@ WHEN THE JOB FILE IS GONE (#2945) - deleted by hand, or swept by a `git clean`
 tables whose definition opens "/ <process>'s", its profile lines and doc stubs,
 and for a backfill its scaffold-written source and example, on the same rules
 as above. The process is the scaffold's default, NAME1: without the file there
-is no declaration to read a --procname from.
+is no declaration to read a --procname from. So it is refused while a living
+declaration claims that job or NAME1 - a shorthand for another job's name would
+strip that job's process - and, override or not, while the bundle ledger claims
+the job, its process, its test or a table it defined (#3320).
 
 WHAT IT REPORTS (#717). Every line elsewhere in the tree that still names
 what it removes - an example script, a docs page, a diagram, another suite's
@@ -75,6 +78,7 @@ from uqs.scaffold.example import GENERATED_BY, example_path
 from uqs.scaffold.profile import PROFILES_FILE, UNPROFILED_FILE
 from uqs.scaffold.references import Reference, stale_references
 from uqs.scaffold.remove_edits import drop_from_profiles, drop_table, edit, tables_defined_by
+from uqs.scaffold.remove_guards import refuse_bundled, refuse_bundled_leftovers, refuse_claimed
 from uqs.scaffold.remove_policy import (
     BOUNDED,
     MARKER,
@@ -83,7 +87,6 @@ from uqs.scaffold.remove_policy import (
     generated_test,
     living_names,
     orphaned_inputs,
-    refuse_bundled,
     refuse_dependents,
     refuse_written,
     still_scaffold,
@@ -188,7 +191,7 @@ def plan_removal(repo_root: Path, name: str, *, force: bool = False) -> Removal:
             src_file = SOURCE_DIR / f"{source[0]}.q"
             # Any q file that stays and names the source reads it - another
             # worker, or a streaming feed through .qetl.source.for_source (#2833).
-            reader = user_of(repo_root, source[0], gone | {src_file})
+            reader = user_of(repo_root, source[0], gone | {src_file}, source=True)
             if reader is None and (repo_root / src_file).is_file():
                 read = source_table((repo_root / src_file).read_text())
                 source_reads = (read,) if read else ()
@@ -270,6 +273,7 @@ def _leftovers_removal(repo_root: Path, name: str, force: bool) -> Removal | Non
 
 def _leftovers_of(repo_root: Path, name: str, job: str, force: bool) -> Removal | None:
     proc = f"{job}1"
+    refuse_claimed(repo_root, name, job, proc)
     removal = Removal(job)
     gone = _remove_test(removal, repo_root, job)
     names = {name, job, proc}
@@ -284,14 +288,16 @@ def _leftovers_of(repo_root: Path, name: str, job: str, force: bool) -> Removal 
             proven.add(example)
         src_file = SOURCE_DIR / f"{base}.q"
         if (repo_root / src_file).is_file():
-            reader = user_of(repo_root, base, gone | {src_file})
+            reader = user_of(repo_root, base, gone | {src_file}, source=True)
             if reader is None:
                 removal.deletes.append(src_file)
                 gone.add(src_file)
             else:
                 kept.add(base)
                 removal.notes.append(f"kept source {base}: {reader} reads it")
-    for table in tables_defined_by(repo_root, {job, proc}):
+    defined = tables_defined_by(repo_root, {job, proc})
+    refuse_bundled_leftovers(repo_root, job, proc, removal.deletes, defined)
+    for table in defined:
         user = user_of(repo_root, table, gone)
         if user is not None:
             removal.notes.append(f"kept table {table}: {user} uses it")

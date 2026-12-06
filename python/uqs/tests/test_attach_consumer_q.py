@@ -88,7 +88,14 @@ def qstr(obj: Any) -> str:
 
 
 def req(**extra: Any) -> str:
-    base = {"table": "L", "columns": COLUMNS, "token": "tok", "attachment": "pb-uat", "join": True}
+    base = {
+        "table": "L",
+        "columns": COLUMNS,
+        "token": "tok",
+        "attachment": "pb-uat",
+        "tickerplant": "stp1",
+        "join": True,
+    }
     return qstr(base | extra)
 
 
@@ -206,3 +213,35 @@ def test_unsubscribing_without_a_tickerplant_is_refused(q_binary, tmp_path):
 def _vendored_torq() -> None:
     if not SUBSCRIPTIONS_Q.is_file():
         pytest.skip(f"{SUBSCRIPTIONS_Q} is not vendored in this checkout")
+
+
+#: a consumer of two segmented plants: stp_eq comes first, the attachment's table is on stp1
+_TWO_PLANTS = (
+    "H:([]procname:`stp_eq`stp1;proctype:2#`segmentedtickerplant;w:99 0i);"
+    ".sub.getsubscriptionhandles:{[a;b;c] H};"
+)
+
+
+def test_the_subscription_goes_through_the_attachments_own_tickerplant(q_binary, tmp_path):
+    """#3315: `first` of the handles subscribed through stp_eq, which lacks the table."""
+    answer, after = run_q(q_binary, tmp_path, _TWO_PLANTS + f"out attach {req()};out subs[];")
+    assert json.loads(answer)["status"] == "created"
+    added = [r for r in rows(after) if r["table"] == "L" and r["active"]]
+    assert [r["procname"] for r in added] == ["stp1"]
+
+
+def test_a_consumer_not_connected_to_the_attachments_tickerplant_is_refused(q_binary, tmp_path):
+    before, answer, after = run_q(
+        q_binary, tmp_path, f"out subs[];out attach {req(tickerplant='stp9')};out subs[];"
+    )
+    assert json.loads(answer) == {
+        "status": "refused",
+        "detail": "not connected to tickerplant stp9",
+    }
+    assert rows(after) == rows(before)
+
+
+def test_a_request_that_names_no_tickerplant_is_refused(q_binary, tmp_path):
+    body = {"table": "L", "columns": COLUMNS, "token": "tok", "attachment": "pb-uat"}
+    (answer,) = run_q(q_binary, tmp_path, f"out attach {qstr(body)};")
+    assert json.loads(answer) == {"status": "refused", "detail": "the request names no tickerplant"}

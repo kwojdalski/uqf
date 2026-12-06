@@ -62,6 +62,7 @@ def _worker_status_out(s: status.WorkerStatus) -> WorkerStatusOut:
         # `run_mode`, not `mode`: elsewhere in the API `mode` is a file's
         # permission bits, a number (test_config_push_naming.py)
         run_mode=s.mode,
+        clipped_to=s.clipped_to,
         abandoned=s.abandoned,
         warnings=s.warnings,
     )
