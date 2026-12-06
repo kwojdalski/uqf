@@ -25,6 +25,15 @@ ti = importlib.util.module_from_spec(_SPEC)
 sys.modules["q_test_impact"] = ti
 _SPEC.loader.exec_module(ti)
 
+
+@pytest.fixture(autouse=True)
+def _not_in_a_push(monkeypatch):
+    """The pre-push hook that runs these tests sets the pushed range, which
+    _changed honors (#3268); it names commits no test repository has."""
+    monkeypatch.delenv("PRE_COMMIT_FROM_REF", raising=False)
+    monkeypatch.delenv("PRE_COMMIT_TO_REF", raising=False)
+
+
 GRAPH = pytest.mark.skipif(
     not ti.qlint_graph.available(),
     reason="no qlinter with `analyze graph` ($QLINTER or PATH): scripts/gates/qlint_graph.py",
