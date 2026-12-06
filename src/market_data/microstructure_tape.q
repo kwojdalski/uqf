@@ -100,12 +100,13 @@
 / cancel rows would repeat values at every non-trade row and invite a
 / reader to treat those repeats as observations.
 / @param tape an event tape table, one sym
-/ @return a table of time and cum_flow, one row per trade event
+/ @return a table of time and cum_flow (a float, whatever the type of size: stream_update's cum_flow, which this
+/   equals, is one, and a tape of long sizes gave a long here, #3265), one row per trade event
 / @throws error when the tape is malformed, or the trades span more than one sym
 .qf.mkt.cumulative_trade_flow:{[tape]
     .qf.mkt.require_tape tape;
     .qf.mkt.require_one_sym[`cumulative_trade_flow;tape];
-    trades:select time, signed:side*size from tape where action=`trade;
+    trades:select time, signed:`float$side*size from tape where action=`trade;
     select time, cum_flow:sums signed from trades}
 
 / Cancel-to-trade ratio: cancels per trade (ROADMAP #23).
@@ -221,7 +222,7 @@
     cum:sums trades`size;
     starts:cum-trades`size;
     total:last cum;
-    n:"j"$floor (total%bucket_volume)*(1f+1e-9);  / relative: rounding grows with the tape (#1262)
+    n:.qf.mkt.complete_buckets[total;bucket_volume];
     if[0=n; :.qf.mkt.empty_buckets[]];
     / For bucket b spanning [lo;hi), each trade contributes the overlap of
     / its own [start;end) with that span - which is what splits a straddling
@@ -239,6 +240,25 @@
         (b;trades[`time] filled;buys;sells;abs buys-sells)};
     rows:slice[trades;starts;cum;bucket_volume] each til n;
     flip `bucket`end_time`buy_volume`sell_volume`imbalance!flip rows}
+
+/ How many complete buckets of `bucket` size a running total `total` fills, with a relative slack for float rounding: six
+/ trades of 0.1 sum to 0.5999999999999999, which a plain floor read as five buckets of 0.1 (#1262). The one rule of
+/ the volume clock, shared by VPIN's buckets and the volatility measures' volume returns, which had dropped the last
+/ bucket to that rounding (#3265).
+/ @param total the traded size so far, a float
+/ @param bucket the size per bucket, positive
+/ @return the number of complete buckets, a long
+/ @eg .qf.mkt.complete_buckets[sum 6#0.1;0.1]  -> 6
+.qf.mkt.complete_buckets:{[total;bucket] "j"$floor (total%bucket)*(1f+1e-9)}
+
+/ Where each of the first n buckets closes in a running total: the index of the first total to reach j buckets, with the
+/ same slack as complete_buckets, so a bucket counted complete is also found closed.
+/ @param cum the running total, ascending
+/ @param bucket the size per bucket
+/ @param n how many buckets
+/ @return n indices into cum
+/ @eg .qf.mkt.bucket_closes[sums 6#0.1;0.1;6]  -> 0 1 2 3 4 5
+.qf.mkt.bucket_closes:{[cum;bucket;n] cum binr (bucket*`float$(1+til n))*(1f-1e-9)}
 
 .qf.mkt.empty_buckets:{[] ([] bucket:`long$(); end_time:`timestamp$();
     buy_volume:`float$(); sell_volume:`float$(); imbalance:`float$())}
@@ -274,13 +294,13 @@
 / @param bucket_volume the volume each bucket holds
 / @param n_buckets how many trailing buckets each value averages over
 / @return a table of bucket, end_time and vpin
-/ @throws error when n_buckets is not positive, or the trades span more than one sym
+/ @throws error when n_buckets is not a positive whole number (a fraction failed with a bare 'type, #3265), or the trades span more than one sym
 / @eg .qf.mkt.vpin[tape;1000000f;50]
 .qf.mkt.vpin:{[tape;bucket_volume;n_buckets]
     .qf.mkt.require_tape tape;
     .qf.mkt.require_one_sym[`vpin;tape];
-    if[not n_buckets>0;
-        '"vpin: n_buckets must be positive, got ",.Q.s1 n_buckets];
+    if[not $[(type n_buckets) in -5 -6 -7h; n_buckets>=1; 0b];
+        '"vpin: n_buckets must be a positive integer number of buckets, got ",.Q.s1 n_buckets];
     buckets:.qf.mkt.volume_buckets[tape;bucket_volume];
     if[0=count buckets; :select bucket, end_time, vpin:`float$() from buckets];
     imb:buckets`imbalance;
