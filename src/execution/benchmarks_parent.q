@@ -257,9 +257,11 @@
 
 / The interval median trade price: the median of the prices of the public trades of the instrument inside the parent's
 / window [start_time, end_time], both ends included, each trade counting once whatever its size (the median of an even
-/ number is the mean of the two in the middle). Robust to the one print far from the rest that the VWAP is not.
+/ number is the mean of the two in the middle). Robust to the one print far from the rest that the VWAP is not. The
+/ prints are the VWAP's - a positive size, so a correction or a print with no size is not a trade - and size is a need
+/ (#3266: it was read but not declared, so a tape without it threw 'length).
 / @param t the child fills judged, level parent: carry parent_id
-/ @param m the market: needs trades (time sym price), parents (parent_id start_time end_time)
+/ @param m the market: needs trades (time sym price size), parents (parent_id start_time end_time)
 / @param p none
 / @return the interval median per row, null where the window holds no trade
 / @throws error for a bad t, m or param, or a child whose side is not its parent's
@@ -386,6 +388,6 @@
 .qf.exec.bench_register `name`level`needs`defaults`unit`kind!(`arrival_micro;`parent;`t.parent_id`parents.parent_id`parents.start_time`book.time`book.sym`book.bid`book.ask`book.bid_size`book.ask_size;.qf.exec.bench_book_defaults;`price;`price);
 .qf.exec.bench_register `name`level`needs`defaults`unit`kind!(`end_mid;`parent;`t.parent_id`parents.parent_id`parents.end_time`book.time`book.sym`book.mid;.qf.exec.bench_book_defaults;`price;`price);
 .qf.exec.bench_register `name`level`needs`defaults`unit`kind!(`interval_vwap;`parent;`t.parent_id`parents.parent_id`parents.start_time`parents.end_time`trades.time`trades.sym`trades.price`trades.size;()!();`price;`price);
-.qf.exec.bench_register `name`level`needs`defaults`unit`kind!(`interval_median;`parent;`t.parent_id`parents.parent_id`parents.start_time`parents.end_time`trades.time`trades.sym`trades.price;()!();`price;`price);
+.qf.exec.bench_register `name`level`needs`defaults`unit`kind!(`interval_median;`parent;`t.parent_id`parents.parent_id`parents.start_time`parents.end_time`trades.time`trades.sym`trades.price`trades.size;()!();`price;`price);
 .qf.exec.bench_register `name`level`needs`defaults`unit`kind!(`interval_twap;`parent;`t.parent_id`parents.parent_id`parents.start_time`parents.end_time`book.time`book.sym`book.mid;enlist[`max_age]!enlist .qf.mkt.reference_max_age;`price;`price);
 .qf.exec.bench_register `name`level`needs`defaults`unit`kind!(`pov_price;`parent;`t.parent_id`parents.parent_id`parents.start_time`parents.end_time`parents.total_qty`trades.time`trades.sym`trades.price`trades.size;enlist[`rate]!enlist 0n;`price;`price);

@@ -983,3 +983,67 @@
     .qunit.assertThrows[run;5e5 0n;"vamp: notional must be positive";"a null notional"];
     .qunit.assertThrows[run;`a;"vamp: notional must be a number";"a symbol"];
     .qt.support.assertApprox[run 5e5;1.1001 1.1001;1e-12;"an atom broadcasts"]};
+
+.qt.qf.mkt.microstructure.test_best_across_venues_reads_max_age_as_every_max_age_is_read:{[t]
+    / #3265: a null max_age (asof's "no limit") priced nothing, every age comparing above it, and a long was read as nanoseconds.
+    tob:([] time:2026.09.17D10:00:00 2026.09.17D10:00:00; sym:2#`BTC; venue:`a`b; bid:62000 62004f; ask:62010 62008f);
+    tg:([] sym:enlist `BTC; time:enlist 2026.09.17D10:00:01);
+    .qunit.assertEquals[.qf.mkt.best_across_venues[tob;tg;0Nn]`mid;enlist 62006f;"a null max_age is no limit"];
+    .qunit.assertEquals[.qf.mkt.best_across_venues[tob;tg;0Wn]`mid;enlist 62006f;"and so is 0Wn"];
+    .qunit.assertThrows[{[tob;tg] .qf.mkt.best_across_venues[tob;tg;5]}[tob];tg;"best_across_venues: max_age must be a timespan*";"a long is refused"];
+    .qunit.assertThrows[{[tob;tg] .qf.mkt.best_across_venues[tob;tg;neg 0D00:00:01]}[tob];tg;"best_across_venues: max_age must not be negative";"a negative max_age"]};
+
+.qt.qf.mkt.microstructure.test_spread_ratio_leaves_a_crossed_book_out_of_its_mean:{[t]
+    / #3265: the crossed row's negative spread was averaged in, pulling the mean toward zero. It is null, its ratio is null, and the
+    / uncrossed rows of one spread are each 1.
+    q:([] time:2026.09.17D10:00:00+1000000000*til 4; sym:`E`E`E`E; bid_prices:(enlist 1.0999;enlist 1.0999;enlist 1.1004;enlist 1.0999); bid_sizes:4#enlist enlist 1f; ask_prices:4#enlist enlist 1.1001; ask_sizes:4#enlist enlist 1f);
+    r:.qf.mkt.spread_ratio[q;`E;3];
+    .qunit.assertTrue[null r 2;"the crossed row has no ratio"];
+    .qt.support.assertApprox[r 0 1 3;1 1 1f;1e-12;"the others are 1, the crossed row out of the mean"]};
+
+.qt.qf.mkt.microstructure.test_ofi_autocorrelation_and_vpin_refuse_a_fraction_by_name:{[t]
+    / #3265: a fractional window or bucket count failed with a bare 'type.
+    s:1 -1 2 0 -3 4 1 -2f;
+    .qunit.assertThrows[{[s;w] .qf.mkt.ofi_autocorrelation[s;w]}[s];4.5;"ofi_autocorrelation: window must be a positive integer number of rows*";"a fractional window"];
+    .qunit.assertThrows[{[s;w] .qf.mkt.ofi_autocorrelation[s;w]}[s];0N;"ofi_autocorrelation: window must be a positive integer number of rows*";"a null window"];
+    tape:([] time:2026.09.17D10:00:00+1000000000*til 6; sym:6#`A; action:6#`trade; side:1 1 -1 1 -1 -1; size:6#1f);
+    .qunit.assertThrows[{[tape;n] .qf.mkt.vpin[tape;1f;n]}[tape];2.5;"vpin: n_buckets must be a positive integer number of buckets*";"fractional buckets"];
+    .qunit.assertEquals[count .qf.mkt.vpin[tape;1f;2];6;"a whole count measures"]};
+
+.qt.qf.mkt.microstructure.test_n_levels_is_refused_when_it_is_not_a_positive_whole_number:{[t]
+    / #3265: zero levels gave a misaligned atom, a fraction or a negative count a bare 'type or 'domain.
+    q:([] time:2026.09.17D10:00:00+1000000000*til 3; sym:`E`E`E; bid_prices:3#enlist 1.1 1.09; bid_sizes:(1 1f;2 1f;3 1f); ask_prices:3#enlist 1.2 1.21; ask_sizes:3#enlist 1 1f);
+    .qunit.assertThrows[{[q;n] .qf.mkt.ofi_multilevel[q;`E;n]}[q];0;"ofi_multilevel: n_levels must be a positive integer number of book levels*";"zero levels"];
+    .qunit.assertThrows[{[q;n] .qf.mkt.ofi_multilevel[q;`E;n]}[q];-1;"ofi_multilevel: n_levels must be a positive integer*";"negative"];
+    .qunit.assertThrows[{[q;n] .qf.mkt.order_book_imbalance[q`bid_sizes;q`ask_sizes;n]}[q];0;"order_book_imbalance: n_levels must be a positive integer*";"imbalance, zero"];
+    .qunit.assertThrows[{[q;n] .qf.mkt.order_book_imbalance[q`bid_sizes;q`ask_sizes;n]}[q];1.5;"order_book_imbalance: n_levels must be a positive integer*";"imbalance, a fraction"];
+    .qunit.assertThrows[{[q;n] .qf.mkt.vwmp_skew[q`bid_prices;q`bid_sizes;q`ask_prices;q`ask_sizes;n]}[q];0;"vwmp_skew: n_levels must be a positive integer*";"skew, zero"];
+    .qunit.assertEquals[count .qf.mkt.order_book_imbalance[q`bid_sizes;q`ask_sizes;2];3;"two levels measure"]};
+
+.qt.qf.mkt.microstructure.test_stream_update_takes_a_tape_sorted_within_each_sym:{[t]
+    / #3265: the doc asks for rows sorted per sym, as the quotes path takes them; the tape path demanded the whole tape sorted.
+    st:.qf.mkt.stream_init[`signed_trade_flow;(::)];
+    tp:([] time:2026.09.17D10:00:01 2026.09.17D10:00:02 2026.09.17D10:00:00; sym:`A`A`B; action:3#`trade; side:1 1 -1; size:1 2 3f);
+    o:.qf.mkt.stream_update[st;enlist[`tape]!enlist tp;(::)];
+    .qunit.assertEquals[o[`trades;`cum_flow];1 3 -3f;"per-sym running flow"];
+    bad:update time:reverse time from tp where sym=`A;
+    .qunit.assertThrows[{[st;b] .qf.mkt.stream_update[st;enlist[`tape]!enlist b;(::)]}[st];bad;"stream_update: trade rows are not sorted by time within a sym";"a sym out of order is still refused"]};
+
+.qt.qf.mkt.microstructure.test_stream_update_returns_a_typed_empty_table_when_no_row_is_accepted:{[t]
+    / #3265: an empty batch, or one whose rows were all dropped late, returned an untyped () a consumer could not select from.
+    st:.qf.mkt.stream_init[`ofi;(::)];
+    qt:([] time:`timestamp$(); sym:`symbol$(); bid_prices:(); bid_sizes:(); ask_prices:(); ask_sizes:());
+    o:.qf.mkt.stream_update[st;enlist[`quotes]!enlist qt;(::)];
+    .qunit.assertEquals[meta o`quotes;meta ([] row:`long$(); sym:`symbol$(); time:`timestamp$(); ofi:`float$());"typed, with the chosen metric"];
+    tt:.qf.mkt.stream_init[`signed_trade_flow;(::)];
+    tape:([] time:enlist 2026.09.17D10:00:00; sym:enlist `A; action:enlist `cancel; side:enlist 1; size:enlist 1f);
+    ot:.qf.mkt.stream_update[tt;enlist[`tape]!enlist tape;(::)];
+    .qunit.assertEquals[cols ot`trades;`row`sym`time`signed_flow`cum_flow;"a tape with no trade, typed too"];
+    .qunit.assertEquals[count ot`trades;0;"and empty"]};
+
+.qt.qf.mkt.microstructure.test_cumulative_trade_flow_is_a_float_as_the_stream_cum_flow_is:{[t]
+    / #3265: long sizes gave a long batch cum_flow, so the documented equality with stream_update's float failed.
+    tape:([] time:2026.09.17D10:00:00+1000000000*til 3; sym:3#`A; action:3#`trade; side:1 -1 1; size:1 2 3);
+    o:.qf.mkt.stream_update[.qf.mkt.stream_init[`signed_trade_flow;(::)];enlist[`tape]!enlist tape;(::)];
+    .qunit.assertEquals[exec cum_flow from .qf.mkt.cumulative_trade_flow tape;1 -1 2f;"a float"];
+    .qunit.assertEquals[exec cum_flow from o`trades;exec cum_flow from .qf.mkt.cumulative_trade_flow tape;"equal to the stream's"]};

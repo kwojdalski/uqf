@@ -2122,6 +2122,8 @@ src/foundation/stats.q	.qf.math.horner_eval	test_docstring_examples.q,test_optio
 src/foundation/stats.q	.qf.math.inv_ncdf	test_docstring_examples.q,test_risk.q,test_stats.q
 src/foundation/stats.q	.qf.math.ncdf	test_docstring_examples.q,test_options.q,test_stats.q
 src/foundation/stats.q	.qf.math.npdf	test_docstring_examples.q,test_options.q,test_stats.q
+src/foundation/stats.q	.qf.math.round_half_away	test_docstring_examples.q,test_flow_segment_core_fixes.q,test_stats.q,test_volatility_ticks.q
+src/foundation/stats.q	.qf.math.is_flat	test_docstring_examples.q,test_stats.q,test_volatility_micro.q,test_volatility_tails.q
 src/integrations/data.q	.qdata.cfg	test_data.q
 src/integrations/data.q	.qdata.databentoDir	test_data.q
 src/integrations/data.q	.qdata.databentoFile	test_data.q
@@ -2212,6 +2214,8 @@ src/market_data/microstructure_tape.q	.qf.mkt.trade_arrival_rate_by	test_event_t
 src/market_data/microstructure_tape.q	.qf.mkt.undefined_if_zero	test_docstring_examples.q,test_event_tape.q
 src/market_data/microstructure_tape.q	.qf.mkt.volume_buckets	test_event_tape.q,test_microstructure.q
 src/market_data/microstructure_tape.q	.qf.mkt.vpin	test_event_tape.q,test_microstructure.q
+src/market_data/microstructure_tape.q	.qf.mkt.complete_buckets	test_docstring_examples.q,test_microstructure.q,test_volatility.q
+src/market_data/microstructure_tape.q	.qf.mkt.bucket_closes	test_docstring_examples.q,test_volatility.q
 src/market_data/microstructure_venues.q	.qf.mkt.best_across_venues	test_crypto_markout.q,test_docstring_examples.q,test_job_output_contracts.q,test_last_value.q,test_microstructure.q,test_reference_variant.q,test_replay_equivalence.q,test_stream_job.q
 src/market_data/microstructure_venues.q	.qf.mkt.best_mid_across_venues	test_crypto_markout.q,test_docstring_examples.q,test_last_value.q,test_microstructure.q,test_stream_job.q
 src/market_data/microstructure_venues.q	.qf.mkt.newer_by_sym	test_docstring_examples.q,test_job_output_contracts.q,test_last_value.q,test_replay_equivalence.q,test_stream_job.q
@@ -2294,6 +2298,7 @@ src/portfolio/positions.q	.qf.port.unrealized_pnl	test_docstring_examples.q,test
 src/portfolio/risk.q	.qf.port.carry_pnl	test_docstring_examples.q,test_risk.q
 src/portfolio/risk.q	.qf.port.carry_return	test_docstring_examples.q,test_risk.q
 src/portfolio/risk.q	.qf.port.is_flat	test_allocation.q,test_desk_positions.q,test_docstring_examples.q,test_endofday.q,test_job_output_contracts.q,test_limits.q,test_posbook_restart.q,test_positions.q,test_replay_equivalence.q,test_risk.q,test_stream_job.q,test_transform.q
+src/portfolio/risk.q	.qf.port.is_flat_netted	test_allocation.q,test_desk_positions.q,test_docstring_examples.q,test_endofday.q,test_job_output_contracts.q,test_limits.q,test_posbook_restart.q,test_positions.q,test_replay_equivalence.q,test_risk.q,test_stream_job.q,test_transform.q
 src/portfolio/risk.q	.qf.port.pip_value	test_docstring_examples.q,test_risk.q
 src/portfolio/risk.q	.qf.port.pnl	test_allocation.q,test_desk_positions.q,test_docstring_examples.q,test_endofday.q,test_job_output_contracts.q,test_options_contract.q,test_posbook_restart.q,test_positions.q,test_replay_equivalence.q,test_risk.q,test_stream_job.q,test_transform.q
 src/portfolio/risk.q	.qf.port.var_historical	test_docstring_examples.q,test_risk.q
@@ -2380,3 +2385,4 @@ src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.line_end	te
 src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.position_path	test_dropcopy_file_feed.q
 src/etl/streaming/dropcopy_file_feed.q	.qpipe.job.dropcopy_file_feed.saved_position	test_dropcopy_file_feed.q
 src/etl/sources/hdb_dropcopy_message.q	.qpipe.source.hdb_dropcopy_message.topics	test_docstring_examples.q,test_hdb_order_events_backfill.q
+src/market_data/volatility.q	.qf.mkt.vol_is_price	test_docstring_examples.q,test_volatility.q,test_volatility_ticks.q

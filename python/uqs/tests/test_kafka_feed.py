@@ -88,6 +88,21 @@ def test_the_field_order_comes_from_the_q_declaration() -> None:
     assert "time" not in fields, "the plant stamps time; a publisher must not send one"
 
 
+def test_the_layout_follows_the_table_pushed_onto(monkeypatch) -> None:
+    """#3254: --table changed the destination but every row kept kafka_message's
+    column order; a table with columns a record cannot fill is refused by name."""
+    from uqs.external import kafka_streamer
+    from uqs.paths import UqsError
+
+    other = ["payload", "topic", "partition", "offset", "msg_key", "broker_time"]
+    monkeypatch.setattr(
+        kafka_streamer, "plant_table_fields", lambda _r, t: other if t == "envelope_b" else ["px"]
+    )
+    assert contract_fields(str(REPO), "envelope_b") == other
+    with pytest.raises(UqsError, match="--table trades_b: a Kafka record does not fill .* px"):
+        contract_fields(str(REPO), "trades_b")
+
+
 def test_every_column_is_a_list_even_for_one_message() -> None:
     fields = contract_fields(str(REPO))
     cols = rows_from_messages([a_message()], fields)

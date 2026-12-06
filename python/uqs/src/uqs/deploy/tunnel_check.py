@@ -22,7 +22,7 @@ first layer that fails names the endpoint's category:
                     on free ports, so a held local port hides nothing else.
 
 One endpoint failing never hides the others: every endpoint is checked and
-reported. Each that passes is recorded (tunnel_plan.record_checks) with the
+reported. Each that passes is recorded (tunnel_record.record_checks) with the
 process it answered as (`reported_process`) and when, so a later plan - and the Services view -
 shows its last success beside a failure that came after it.
 
@@ -44,7 +44,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from uqs.deploy import control, tunnel, tunnel_plan, verify
+from uqs.deploy import control, tunnel, tunnel_plan, tunnel_record, verify
 from uqs.deploy.remote import diagnostic
 from uqs.logger import get_logger
 from uqs.paths import UqsError
@@ -252,7 +252,7 @@ def _record(root: Path, target: str, succeeded: dict[str, dict[str, Any]]) -> No
     """Record the successes; a record that cannot be written loses only the
     `last_success` a later plan would show, never this check's answer."""
     try:
-        tunnel_plan.record_checks(root, target, succeeded)
+        tunnel_record.record_checks(root, target, succeeded)
     except OSError as exc:
         log.warning("could not record the tunnel check: {}", exc)
 
@@ -351,10 +351,10 @@ def run(
                         "release": report["release"], "ssh": r.host}
             for e in ends if e.category is None
         })  # fmt: skip
-    last = tunnel_plan.read_checks(root).get(r.name, {})
+    last = tunnel_record.read_checks(root).get(r.name, {})
     for e in ends:
         found = last.get(e.process)
-        e.last_success = found if tunnel_plan.same_server(found, r.host) else None
+        e.last_success = found if tunnel_record.same_server(found, r.host) else None
     report["endpoints"] = [asdict(e) for e in ends]
     report["ok"] = all(e.category is None for e in ends)
     return report

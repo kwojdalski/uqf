@@ -37,7 +37,7 @@ from uqs.interpreter import q_interpreter
 from uqs.liveness import process_gone
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack.env import with_interpreter
-from uqs.stack.hdb_lock_path import claims_register, write_lock
+from uqs.stack.hdb_lock_path import claims_register, normalized, write_lock
 
 #: The q the command runs, relative to the scripts directory.
 SCRIPT = Path("hdb") / "compress_offline_main.q"
@@ -70,9 +70,11 @@ class Request:
 
 
 def scratch_dir(req: Request) -> Path:
-    """This HDB's own scratch directory under --tmp-dir."""
+    """This HDB's own scratch directory under --tmp-dir: named after the root as its
+    write lock is (hdb_lock_path.normalized), so `hdb/`, `./hdb` and the absolute
+    spelling share one scratch directory and one lock (STACK3-3)."""
     assert req.tmp_dir is not None
-    digest = hashlib.sha1(str(req.root).encode()).hexdigest()[:12]
+    digest = hashlib.sha1(normalized(req.root).encode()).hexdigest()[:12]
     return req.tmp_dir / f"uqs-compress-{digest}"
 
 

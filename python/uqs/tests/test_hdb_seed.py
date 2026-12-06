@@ -144,13 +144,76 @@ def test_the_source_is_only_read(hdbs):
     assert _tree(src.torqdata / "hdb") == before
 
 
-def test_a_dry_run_names_the_partitions_and_writes_nothing(hdbs):
+@pytest.fixture
+def declared(monkeypatch):
+    """The tables SCHEMA declares, as the target runtime's: a dry run counts them."""
+    monkeypatch.setattr(hdb_seed, "declared_tables", lambda paths: {"trade", "quote"})
+
+
+def test_a_dry_run_names_the_partitions_and_writes_nothing(hdbs, declared):
     """`uqs data seed --dry-run` (#1732)."""
     src, dst, _ = hdbs
     before = _tree(dst.torqdata / "hdb")
     said = hdb_seed.seed(dst, src, first=date(2026, 1, 2), dry_run=True)
-    assert said.startswith("would copy 1 partition(s) (2026.01.02..2026.01.02)"), said
+    assert said.startswith(
+        "would copy 1 table partition(s) of quote, trade from 1 partition(s) "
+        "(2026.01.02..2026.01.02)"
+    ), said
     assert _tree(dst.torqdata / "hdb") == before
+
+
+def test_a_dry_run_counts_what_the_copy_writes_not_what_it_skips(hdbs, declared):
+    """STACK3-8: after a seed, the plan an --apply confirms named every partition
+    again; the copy skips each table the destination holds, and so does the plan."""
+    src, dst, _ = hdbs
+    hdb_seed.seed(dst, src)
+    said = hdb_seed.seed(dst, src, dry_run=True)
+    assert said.startswith("would copy 0 table partition(s)"), said
+    assert "2 the destination already holds would be skipped" in said
+    again = hdb_seed.seed(dst, src, dry_run=True, overwrite=True)
+    assert again.startswith("would copy 2 table partition(s)"), again
+
+
+def test_a_dry_run_of_a_segmented_source_is_refused_as_the_copy_is(hdbs, declared, tmp_path):
+    """STACKA-11: the plan said "0 partitions" of a par.txt source the copy refuses."""
+    src, dst, _ = hdbs
+    (tmp_path / "segment").mkdir()
+    (src.torqdata / "hdb" / "par.txt").write_text(f"{tmp_path / 'segment'}\n")
+    with pytest.raises(UqsError, match="the source is a segmented HDB"):
+        hdb_seed.seed(dst, src, dry_run=True)
+
+
+def test_a_relative_hdb_is_the_directory_named_from_here(hdbs, tmp_path, monkeypatch):
+    """STACKA-3: a relative --hdb was checked from this directory but handed to a
+    q running in the repository root, where it names another directory."""
+    src, dst, q = hdbs
+    here = tmp_path / "work"
+    (here / "rel").mkdir(parents=True)
+    shutil.copytree(dst.torqdata / "hdb", here / "rel" / "hdb")
+    monkeypatch.chdir(here)
+    hdb_seed.seed(dst, src, hdb=Path("rel/hdb"), schema=dst.generated_schema)
+    moved = replace(dst, torqdata=here / "rel")
+    assert {r.split(",")[0] for r in _rows(moved, q, tmp_path)} >= {"2026.01.01", "2026.01.02"}
+
+
+@pytest.mark.parametrize("spelling", ["link", "dot", "inside"])
+def test_seeding_an_hdb_into_itself_is_refused_however_it_is_spelled(hdbs, tmp_path, spelling):
+    """STACK3-4: seed.q compared the two roots as text, so a symlink, `./` or a
+    directory inside the source seeded the HDB into itself."""
+    src, dst, _ = hdbs
+    own = src.torqdata / "hdb"
+    if spelling == "link":
+        (tmp_path / "alias").symlink_to(own)
+        dest = tmp_path / "alias"
+    elif spelling == "dot":
+        dest = own.parent / "." / "hdb"
+    else:
+        dest = own / "2026.01.01"
+    before = _tree(own)
+    for dry_run in (True, False):
+        with pytest.raises(UqsError, match="are the same HDB, or one lies inside the other"):
+            hdb_seed.seed(dst, src, hdb=dest, schema=dst.generated_schema, dry_run=dry_run)
+    assert _tree(own) == before
 
 
 def test_a_partition_already_there_is_skipped_unless_overwritten(hdbs):
@@ -488,3 +551,31 @@ def test_apply_into_an_hdb_dir_neither_bootstraps_nor_writes_this_runtime(
     assert _seed("--hdb", str(dest), "--apply", "--yes").exit_code == 0
     assert copying == [("copy", SCHEMA)]
     assert not (tmp_path / "output").exists()
+
+
+def test_a_seed_into_this_runtime_bootstraps_under_the_lifecycle_lock(copying, tmp_path):
+    """RACES-15: the seed's bootstrap rewrote process.csv and database.q while a
+    start held the lifecycle lock; it is refused while another command holds it."""
+    import threading
+
+    from uqs.stack import generated
+
+    holding, done = threading.Event(), threading.Event()
+
+    def a_start():
+        with generated.lifecycle_lock(_paths(tmp_path, "torq"), wait=0):
+            holding.set()
+            done.wait(30)
+
+    t = threading.Thread(target=a_start)
+    t.start()
+    try:
+        assert holding.wait(10)
+        with pytest.raises(generated.StackBusy):
+            cli_seed._copy(_paths(tmp_path, "torq"), None, None, None, None, False, None)
+    finally:
+        done.set()
+        t.join()
+    assert "bootstrap" not in copying
+    cli_seed._copy(_paths(tmp_path, "torq"), None, None, None, None, False, None)
+    assert copying == ["bootstrap", "copy"]

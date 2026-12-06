@@ -230,3 +230,19 @@
     .qunit.assertEquals[count clean,dirty;1;"and the two join"];
     / a single pair passed bare (not enlisted) is refused by name, not with a bare 'stale
     .qunit.assertThrows[.qf.mkt.summarize_checks;(`stale;.qf.mkt.check_stale_quotes[quotes;t0+0D01;0D00:00:05]);"summarize_checks: named_checks must be a list of (check_name;check_table) pairs - enlist a single pair";"a bare pair"]};
+
+.qt.qf.mkt.dqchecks.test_summarize_checks_takes_a_keyed_check_table:{[t]
+    / #3265: a check keyed by sym was accepted, then failed 'length.
+    k:([sym:`EURUSD`GBPUSD] status:`ok`stale; age:1 9);
+    r:.qf.mkt.summarize_checks enlist (`mine;k);
+    .qunit.assertEquals[r`status;enlist `stale;"the one row needing attention"];
+    .qunit.assertEquals[r;.qf.mkt.summarize_checks enlist (`mine;0!k);"as its unkeyed table"]};
+
+.qt.qf.mkt.dqchecks.test_one_untimed_row_does_not_make_a_sym_quoting_after_the_cutoff_stale:{[t]
+    / #3265: a sym quoting only after the cutoff is absent; one untimed row beside those quotes made it stale. Only a sym whose every
+    / row is untimed is stale for want of a time.
+    mk:{[t;s] ([] time:t; sym:s; bid_prices:(count t)#enlist enlist 1.1; bid_sizes:(count t)#enlist enlist 1f; ask_prices:(count t)#enlist enlist 1.2; ask_sizes:(count t)#enlist enlist 1f)};
+    cutoff:2026.09.17D10:00:00;
+    q:mk[2026.09.17D09:59:59 2026.09.17D10:00:30;`EURUSD`GBPUSD];
+    .qunit.assertEquals[exec sym from .qf.mkt.check_stale_quotes[q,mk[enlist 0Np;enlist `GBPUSD];cutoff;0D00:00:05];enlist `EURUSD;"GBPUSD stays absent"];
+    .qunit.assertEquals[exec sym from .qf.mkt.check_stale_quotes[q,mk[enlist 0Np;enlist `USDJPY];cutoff;0D00:00:05] where status=`stale;enlist `USDJPY;"an all-untimed sym is stale"]};

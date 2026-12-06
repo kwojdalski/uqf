@@ -72,3 +72,15 @@
     f:.qdata.databentoFile[`aapl;2026.02.25];
     setenv[`DATABENTO_DATA_DIR;""];
     .qunit.assertEquals[f;`$":/tmp/databento/AAPL/AAPL_2026-02-25_raw_mbp-10_us_hours.parquet";"lowercase symbol uppercased, date dashed"]};
+
+/ #3266: uqs's parse_dotenv ends an unquoted value at whitespace then `#`;
+/ this ended it only at a space, so a tab-# comment was read into the value.
+.qt.qdata.testParseEnvEndsAValueAtATabComment:{[t]
+    f:hsym `$"/tmp/uqf_test_data_parseenv4_",string[.z.i],".env";
+    f 0: ("TABBED=/data/x\t# local copy";"SPACED=/y # note";"HASH=a#b";"LEAD=#c");
+    d:.qdata.parseEnv[f];
+    hdel f;
+    .qunit.assertEquals[d`TABBED;"/data/x";"a tab before # starts a comment"];
+    .qunit.assertEquals[d`SPACED;"/y";"as a space does"];
+    .qunit.assertEquals[d`HASH;"a#b";"a # inside a word is the value's"];
+    .qunit.assertEquals[d`LEAD;"#c";"and so is one that opens it"]};

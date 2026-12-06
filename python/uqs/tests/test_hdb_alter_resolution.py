@@ -327,6 +327,18 @@ def test_a_managed_wdb_that_is_down_refuses_the_write(stack):
         hdb_where.refuse_running_writers(where, fake)
 
 
+def test_a_down_wdb_the_attachment_does_not_manage_refuses_the_write(stack):
+    """ATTACH2-1: discovery's down wdbs outside --consumer were dropped, so a
+    down wdb writing the HDB of an `--consumer rdb1` attachment was not asked
+    and the write went ahead."""
+    fake, hdb = stack
+    save_attachment("pb", hdb, consumers=("rdb1",))
+    fake.down.add(fake.named("wdb1")["port"])
+    where = hdb_where.resolve("pb", fake, writes=True)
+    with pytest.raises(AttachmentError, match="wdb1 does not answer .* nothing is written"):
+        hdb_where.refuse_running_writers(where, fake)
+
+
 # ------------------------------------------------------------------ ssh
 
 
@@ -422,6 +434,73 @@ def test_with_no_handle_it_is_this_runtime_s_configured_hdb(monkeypatch):
     handle = hdb_scope.resolve(None, None, writes=False)
     assert handle.kind == "runtime" and handle.hdb == str(paths.hdb_dir)
     assert "this runtime's HDB" in handle.source
+
+
+def test_an_hdb_is_named_as_its_writers_lock_it_symlinks_kept(monkeypatch, tmp_path):
+    """STACK3-3: --hdb was resolved through its symlink while a writer started on
+    the link locks beside the link: two locks for one HDB. Lexical, as the lock is."""
+    from uqs.stack.hdb_lock_path import write_lock
+
+    monkeypatch.setattr(hdb_scope, "_paths", lambda: paths_for_root(UQF_ROOT))
+    (tmp_path / "real").mkdir()
+    (tmp_path / "link").symlink_to(tmp_path / "real")
+    monkeypatch.chdir(tmp_path)
+    for given in ("link", "./link/", f"{tmp_path}/real/../link"):
+        handle = hdb_scope.resolve(None, given, writes=False)
+        assert handle.hdb == f"{tmp_path}/link", given
+        assert write_lock(handle.hdb) == write_lock(tmp_path / "link")
+
+
+def _readers(monkeypatch, raised: BaseException | None = None) -> list[int]:
+    from uqs.stack import hdb_alter
+
+    asked: list[int] = []
+
+    def query(text, port, timeout):
+        asked.append(port)
+        if raised is not None:
+            raise raised
+        return b"reloaded"
+
+    monkeypatch.setattr(hdb_alter, "query", query)
+    return asked
+
+
+def test_a_reset_connection_is_a_failed_reload_not_a_reader_that_is_down(monkeypatch):
+    """STACKA-5: any "connect" in the error read as down - a reader that reset the
+    connection answered, and its reload failed (compress's STACK-16 rule)."""
+    from uqs.stack import hdb_alter
+
+    _readers(monkeypatch, ConnectionResetError(54, "Connection reset by peer"))
+    rows = hdb_alter.reload_own_readers(paths_for_root(UQF_ROOT))
+    assert rows and {r["outcome"] for r in rows} == {"failed"}
+    _readers(monkeypatch, ConnectionRefusedError(61, "Connection refused"))
+    assert {r["outcome"] for r in hdb_alter.reload_own_readers(paths_for_root(UQF_ROOT))} == {
+        "down"
+    }
+
+
+def test_the_readers_reloaded_are_the_running_stack_s_on_its_base_port(monkeypatch):
+    """STACKA-6: after an --apply the readers were asked on the runtime's default
+    ports only; a stack started with --base-port listens elsewhere."""
+    from uqs.stack import hdb_alter
+
+    paths = paths_for_root(UQF_ROOT)
+    base = paths.runtime_declaration.base_port
+    asked = _readers(monkeypatch)
+    hdb_alter.reload_own_readers(paths)
+    default = list(asked)
+    asked.clear()
+    monkeypatch.setattr(hdb_scope, "_paths", lambda: paths)
+    handle = hdb_scope.resolve(None, None, writes=True, base_port=base + 1000)
+    hdb_scope.readers(handle)
+    assert asked == [p + 1000 for p in default] and default
+
+
+def test_base_port_beside_an_hdb_is_refused(monkeypatch, tmp_path):
+    monkeypatch.setattr(hdb_scope, "_paths", lambda: paths_for_root(UQF_ROOT))
+    with pytest.raises(UqsError, match="--base-port names this runtime's own stack"):
+        hdb_scope.resolve(None, str(tmp_path), writes=True, base_port=20000)
 
 
 @pytest.mark.parametrize(

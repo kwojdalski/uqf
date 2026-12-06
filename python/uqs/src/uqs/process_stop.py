@@ -17,7 +17,12 @@ no `finally`, and a tickerplant killed mid-write may leave its log's last
 message torn. So it is only sent where the operator asked for it (`--kill`),
 and only to what outlived the SIGTERM - and still the process that was
 SIGTERMed: one whose start time changed in the grace exited and gave its pid
-to another, which is not signalled (#2983).
+to another, which is not signalled (#2983). On Linux that start time is the
+kernel's own (clock ticks since boot, /proc/<pid>/stat), never ps's lstart:
+Linux's ps recomputes lstart from the wall clock on every call, so one
+process's lstart can move a second between the two reads - and a survivor
+that ignored the SIGTERM was then taken for a newcomer, never SIGKILLed, and
+reported gone while it ran (#3254, the same drift as #1167).
 
 0 and a negative pid are refused before anything is signalled: `kill` reads
 them as process groups - this one's for 0, every process the user owns for
@@ -35,6 +40,7 @@ import signal
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from pathlib import Path
 
 from uqs.liveness import process_started, process_state
 
@@ -48,6 +54,9 @@ KILL_WAIT_SECONDS = 5.0
 
 #: How often the wait looks again.
 _POLL_SECONDS = 0.05
+
+#: Where Linux keeps each process's start time as the kernel stored it.
+_PROC = Path("/proc")
 
 
 @dataclass(frozen=True)
@@ -91,6 +100,24 @@ def pid_running(pid: int) -> bool:
     return not process_state(pid).startswith("Z")
 
 
+def process_start_mark(pid: int) -> object:
+    """What tells the process now numbered `pid` from a later one given its
+    number: on Linux its start in clock ticks since boot (field 22 of
+    /proc/<pid>/stat), which never moves; elsewhere ps's lstart
+    (`process_started`), which macOS reads from a stored timestamp. None when
+    neither can be read. Linux's lstart is not used: ps adds the ticks to a
+    boot time it derives from the wall clock on each call, so it can move
+    between two reads of one process (#1167, #3254)."""
+    try:
+        stat = (_PROC / str(pid) / "stat").read_text()
+    except OSError:
+        return process_started(pid)
+    # Field 2, the command name, is parenthesised and may hold spaces or ")":
+    # the fixed fields start after the LAST ")", at field 3.
+    fields = stat[stat.rfind(")") + 1 :].split()
+    return f"boot+{fields[19]}" if len(fields) > 19 else process_started(pid)
+
+
 def stop_pids(
     pids: Iterable[int],
     *,
@@ -101,7 +128,7 @@ def stop_pids(
     send: Callable[[int, int], None] = os.kill,
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
-    started: Callable[[int], object] = process_started,
+    started: Callable[[int], object] = process_start_mark,
 ) -> list[Stopped]:
     """SIGTERM every pid, wait up to `grace` seconds for each to be gone, then
     - only with `kill` - SIGKILL the ones still running and wait `kill_wait`

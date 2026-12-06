@@ -51,9 +51,9 @@ def deploy_history(
 ) -> None:
     """Show deployment history recorded on this machine, newest first.
 
-    Every `uqs deploy push` made from THIS machine - not what a server has
-    installed (`uqs deploy status`) nor the declared servers (`uqs target
-    list`). `*` marks each server's default: its latest successful
+    Every `uqs deploy push` and `rollback` made from THIS machine - not what
+    a server has installed (`uqs deploy status`) nor the declared servers
+    (`uqs target list`). `*` marks each server's default: its latest successful
     deployment, which `uqs --target <server>` and `uqs target shell` use."""
     root = repo_root()
     try:

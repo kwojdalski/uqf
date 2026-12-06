@@ -230,6 +230,11 @@ def _reverse(
         Blocker(*found) for found in unresolved_blocks(att, m, ipc, procs, save=not dry_run)
     ]
     result.evidence = evidence(att, obs, host, ipc)
+    if result.evidence.published and unknown:
+        # A step whose outcome is unknown may still have this attachment in a
+        # consumer's users ledger: marked detached, nothing would ever leave it
+        # (ATTACH-14). Refuse, as before publication, until it can be read.
+        return _refuse(m, result, unknown, previous, dry_run)
     if result.evidence.published:
         if not (dry_run or _unregister(m, result, previous, dry_run)):
             result.interrupted = False
@@ -244,14 +249,7 @@ def _reverse(
         + _dry_runs(ipc, m, procs, ours)
     )
     if result.blockers:
-        if not dry_run:
-            why = "; ".join(b.reason for b in result.blockers)
-            m.set_state(
-                "applied" if previous in ("verified", "detaching") else previous,
-                f"detach refused: {why}",
-            )
-        result.interrupted = False
-        return result
+        return _refuse(m, result, result.blockers, previous, dry_run)
     result.outcome = "rolled_back"
     if dry_run:
         result.retained = ["dry run: nothing was changed"]
@@ -263,6 +261,21 @@ def _reverse(
     result.interrupted = False  # _rollback reports its own failures, and sets its own state
     backups = config.directory(att.name, state_dir) / "backups"
     return _rollback(att, ipc, procs, m, result, ours, obs, backups)
+
+
+def _refuse(
+    m: Manifest, result: DetachResult, blockers: list[Blocker], previous: str, dry_run: bool
+) -> DetachResult:
+    """Refuse the detach for `blockers`, changing nothing but the manifest's note."""
+    result.blockers = blockers
+    if not dry_run:
+        why = "; ".join(b.reason for b in blockers)
+        m.set_state(
+            "applied" if previous in ("verified", "detaching") else previous,
+            f"detach refused: {why}",
+        )
+    result.interrupted = False
+    return result
 
 
 def _rollback(

@@ -176,6 +176,25 @@ def test_a_day_without_the_table_gets_an_empty_one_and_a_day_without_a_partition
     assert load.strip() == "0", "the destination loads and every sampled table is queryable"
 
 
+def test_sampling_some_tables_into_a_rehearsal_hdb_keeps_every_partition_whole(hdbs, tmp_path):
+    """STACKA-13: a second run that samples quote alone on a new day must give that
+    day the trade table the destination already holds - and a table new to the
+    destination an empty one in the days it already has - or the HDB does not load."""
+    src, dst, q = hdbs
+    _sample(tmp_path, src, dst, tables=("trade",), days=(D19,), apply=True)
+    doc = _sample(tmp_path, src, dst, tables=("quote",), days=(D20,), apply=True)
+    status = {(r["partition"], r["table"]): r["status"] for r in doc["partitions"]}
+    assert status[("2026.11.20", "trade")] == "fill", "the new day gets the trade it lacked"
+    assert status[("2026.11.19", "quote")] == "fill", "the old day gets the quote it lacked"
+    load = _run(
+        q,
+        f'system "l {dst}"; -1 " " sv string (count select from quote; count select from trade);'
+        " exit 0",
+        tmp_path,
+    )
+    assert load.strip() == "20 300", "every partition holds every table: the HDB loads whole"
+
+
 def test_a_schema_mismatch_stops_before_any_write(hdbs, tmp_path):
     src, dst, q = hdbs
     _run(

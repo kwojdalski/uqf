@@ -263,3 +263,26 @@
     .qunit.assertFalse[.qf.px.is_business_day[2026.12.25D10:00;`EUR`USD;.qf.px.mock_calendars;`sat`sun];"Christmas, at 10am"];
     .qunit.assertEquals[.qf.px.adjust[2026.12.25D10:00;`following;`EUR`USD;.qf.px.mock_calendars;`sat`sun];2026.12.28;"rolled as its date"];
     .qunit.assertEquals[(.qf.px.spot_date[2026.09.18D14:00;`EURUSD;.qf.px.mock_calendars;.qf.px.mock_conventions])`date;2026.09.22;"spot from a timestamp"]};
+
+/ #3266: a timestamp spot added D and W tenors in nanoseconds, so 1W settled
+/ on the spot date itself. The spot counts as its date, as everywhere else here.
+.qt.qf.px.calendar.test_forward_date_from_a_timestamp_spot_counts_days:{[t]
+    f:{[tenor] .qf.px.forward_date[2026.09.22D10:00:00;tenor;`EURUSD;.qt.qf.px.calendar.no_holidays[];.qt.qf.px.calendar.conventions[2]]`date};
+    .qunit.assertEquals[f each `1D`1W`1M;2026.09.23 2026.09.29 2026.10.22;"days, weeks and months from the spot's date"];
+    .qunit.assertThrows[.qf.px.forward_date[;`1W;`EURUSD;.qt.qf.px.calendar.no_holidays[];.qt.qf.px.calendar.conventions[2]];0Nd;
+        "forward_date: the date is null*";"a null spot is refused by name"]};
+
+/ #3266: one currency as an atom was a bare 'type from the calendar lookup.
+.qt.qf.px.calendar.test_a_single_currency_need_not_be_enlisted:{[t]
+    cal:`EUR`USD!(enlist 2026.12.25;`date$());
+    .qunit.assertFalse[.qf.px.is_business_day[2026.12.25;`EUR;cal;`sat`sun];"a EUR holiday, asked of EUR alone"];
+    .qunit.assertEquals[.qf.px.adjust[2026.12.25;`following;`EUR;cal;`sat`sun];2026.12.28;"rolled past it"];
+    .qunit.assertThrows[.qf.px.is_business_day[2026.12.25;;cal;`sat`sun];`XXX;"calendar: no holiday calendar for XXX*";"a missing one is still named"]};
+
+/ #3266: a fractional n was rounded and a null n read as negative.
+.qt.qf.px.calendar.test_add_business_days_takes_whole_days_only:{[t]
+    f:.qf.px.add_business_days[2026.09.18;;`EUR`USD;.qt.qf.px.calendar.no_holidays[];`sat`sun];
+    .qunit.assertThrows[f;1.5;"add_business_days: n must be a whole number of days, got 1.5";"a fraction"];
+    .qunit.assertThrows[f;0N;"add_business_days: n must be a whole number of days, got 0N";"a null"];
+    .qunit.assertThrows[f;`2;"add_business_days: n must be a whole number of days*";"not a number"];
+    .qunit.assertEquals[f each (2;2f;2i);3#2026.09.22;"a whole number of any numeric type counts"]};

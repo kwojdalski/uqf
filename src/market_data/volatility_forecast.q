@@ -233,12 +233,13 @@
         .qf.mkt.vol_root exp logvar}]};
 
 / The mid-change events of a window: the seconds, from its first priced row, at which the mid changed from the previous
-/ priced row, and the span of the window in seconds.
+/ priced row, and the span of the window in seconds. A priced row is one whose mid is a price (vol_mid_priced): a zero
+/ placeholder read as one was two change events, to 0 and back (#3265).
 / @param w a window with time and mid
 / @return a dictionary span (seconds from the first priced row to the last), events (seconds of each change)
 / @private
 .qf.mkt.vol_mid_events:{[w]
-    priced:not null w`mid;
+    priced:.qf.mkt.vol_mid_priced w;
     t:(w`time) where priced;
     m:(`float$w`mid) where priced;
     if[2>count t; :`span`events!(0f;`float$())];

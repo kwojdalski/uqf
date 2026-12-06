@@ -15,9 +15,7 @@
 / @param w a window with mid
 / @return a boolean vector aligned to w
 / @private
-.qf.mkt.vol_mid_priced:{[w]
-    m:`float$w`mid;
-    (not null m) and (m>0f) and m<0w};
+.qf.mkt.vol_mid_priced:{[w] .qf.mkt.vol_is_price w`mid};
 
 / The successive moves of a window's mid, the mids that are not prices left out and zero moves kept.
 / @param w a window with mid
@@ -31,10 +29,11 @@
 / @param name the measure
 / @param q its merged params
 / @return the tick size
-/ @throws error when tick is not positive
+/ @throws error when tick is not positive, or is infinite (an infinite tick read every move as zero ticks, #3265)
 / @private
 .qf.mkt.vol_need_tick:{[name;q]
     if[not (q`tick)>0f; '("vol_",string[name],": param tick must be the positive price increment, e.g. 0.00001")];
+    .qf.util.param_finite[`vol;name;`tick;q`tick];
     `float$q`tick};
 
 / Tick balance: the share of up moves less the share of down moves among all consecutive mid pairs, a signed
@@ -99,7 +98,8 @@
     if[.qf.mkt.vol_thin[`tick_levels;w]; :0n];
     m:(`float$w`mid) where .qf.mkt.vol_mid_priced w;
     if[0=count m; :0n];
-    levels:$[(q`tick)>0f; `long$m%q`tick; m];
+    / a half rounded away from zero on every interpreter: `long$ rounds it to even on PeachQ (#3265)
+    levels:$[(q`tick)>0f; .qf.math.round_half_away m%q`tick; m];
     .qf.mkt.vol_finish[`tick_levels;`float$count distinct levels]};
 
 / Longest same-direction run: the most consecutive non-zero moves of one sign - a momentum burst, the longest

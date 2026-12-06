@@ -34,11 +34,19 @@
 .qetl.segment.add_entity[`venue;`keys`many`revision!(enlist `venue;1b;1)];
 .qetl.segment.add_entity[`sym;`keys`many`revision!(enlist `sym;1b;1)];
 
-/ The name of the column holding a horizon's curve value.
+/ The name of the column holding a horizon's curve value: in whole milliseconds, and in microseconds (or nanoseconds)
+/ for a horizon that is not a whole number of them. Rounding a sub-millisecond horizon to milliseconds gave two
+/ horizons one column (1.5ms and 2ms were both curve_2ms), and which ones collided differed between interpreters,
+/ since `long$ rounds 2.5 to 3 on KDB-X and to 2 on PeachQ (#3265).
 / @param horizon a horizon, a timespan
-/ @return the column name, curve_<milliseconds>ms
+/ @return the column name: curve_<milliseconds>ms, else curve_<microseconds>us, else curve_<nanoseconds>ns
 / @eg .qetl.segment.curve_column 0D00:00:10  ->  `curve_10000ms
-.qetl.segment.curve_column:{[horizon] `$"curve_",(string `long$horizon%1000000),"ms"}
+/ @eg .qetl.segment.curve_column 0D00:00:00.0025  ->  `curve_2500us
+.qetl.segment.curve_column:{[horizon]
+    ns:`long$horizon;
+    $[0=ns mod 1000000; `$"curve_",(string ns div 1000000),"ms";
+      0=ns mod 1000; `$"curve_",(string ns div 1000),"us";
+      `$"curve_",(string ns),"ns"]}
 
 / The spread of a set of markouts: the robust standard deviation, and the plain standard deviation only where the median absolute deviation is zero.
 / More than half of a short horizon's markouts are often exactly zero (the mid has not moved), which makes the MAD zero though the markouts plainly

@@ -309,6 +309,7 @@
 / @return x rounded to 12 significant digits; zeros, nulls and infinities as they were
 / @eg .qetl.segment.round_sig 1.2345678901234 0.000123456789012345 0 0n  ->  1.23456789012 0.000123456789012 0 0n
 / @eg 0<.qetl.segment.round_sig enlist 1e-300  ->  enlist 1b
+/ @eg .qetl.segment.round_sig enlist 123456789012.5  ->  enlist 123456789013f
 .qetl.segment.round_sig:{[x]
     ok:(not null x) and (x<>0f) and 0w>abs x;
     e:floor 10 xlog abs ?[ok;x;1f];
@@ -317,7 +318,8 @@
     big:up>300;
     scale:10f xexp abs up-(100*big);
     y:?[big;x*1e100;x];
-    r:?[up>=0; (`float$`long$y*scale)%scale; (`float$`long$y%scale)*scale];
+    / rounded half away from zero by .qf.math.round_half_away, not `long$, which rounds a half to even on PeachQ (#3265)
+    r:?[up>=0; (`float$.qf.math.round_half_away y*scale)%scale; (`float$.qf.math.round_half_away y%scale)*scale];
     ?[ok;?[big;r%1e100;r];x]}
 
 / The model's figures that are derived from data, not declared: the ones whose last digits are arithmetic.
