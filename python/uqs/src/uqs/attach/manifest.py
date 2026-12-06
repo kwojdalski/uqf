@@ -191,7 +191,13 @@ class Manifest:
         self, op: str, process: str, table: str, pre: dict, depends_on: list[int] | None = None
     ) -> Op:
         """Journal `op` as pending - and return it - BEFORE the remote call.
-        A retry reuses the operation's record rather than adding a second."""
+        A retry reuses the operation's record rather than adding a second.
+
+        Reopening a FINISHED operation (done, reverted, retained: a re-add after a
+        rollback or a detach) starts a new attempt, so the last one's ownership and
+        post are cleared with it (#3343): a lost write must read as pending with no
+        ownership, which every resolver settles from the stack, and never as the
+        earlier attempt's `created` with its `removed` post, which a revert skips."""
         entry = self.find(op, process, table)
         if entry is None:
             entry = Op(len(self.operations) + 1, op, process, table)
@@ -200,6 +206,8 @@ class Manifest:
             # A retry of an attempt whose outcome we never learned: what was true
             # before the FIRST try is the record. The second sees what the first made.
             pre = entry.pre
+        else:
+            entry.ownership, entry.post = "", {}
         entry.status, entry.pre, entry.at = PENDING, pre, now()
         entry.depends_on = depends_on or []
         entry.note = ""

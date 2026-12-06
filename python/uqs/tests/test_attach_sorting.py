@@ -608,6 +608,40 @@ def test_a_lost_write_settled_by_applying_again_can_still_be_detached(world):
     assert csv.read_text() == ORIGINAL
 
 
+def test_a_lost_write_another_edit_followed_is_refused_by_apply_as_by_detach(world):
+    """ATTACH3-12 (#3343): a file hash that is neither before nor after the lost write
+    was "unknown, remove by hand" to detach but "not this attachment's write" - EXISTING,
+    never removed - to apply's re-run. Both refuse it now."""
+    fake, make, state, csv = world
+    att = make()
+    apply_(att, fake, state)
+    m = Manifest.load("pb-uat", state)
+    op = m.find("sort_rows", str(csv), TABLE)
+    assert op is not None
+    op.status, op.ownership, op.post = "pending", "", {}  # as if the connection dropped mid-write
+    m.save()
+    csv.write_text(csv.read_text() + "othertable,p,sym,1\n")  # another edit lands after it
+    for proc in ("wdb1", "sort1"):  # and is live, as the editor reloaded it
+        fake.named(proc)["sortrows"].append(
+            {"tabname": "othertable", "att": "p", "col": "sym", "sort": True}
+        )
+    with pytest.raises(AttachmentError, match="have an unknown outcome"):
+        apply_(att, fake, state)
+    op = Manifest.load("pb-uat", state).find("sort_rows", str(csv), TABLE)
+    assert op is not None and (op.status, op.ownership) == ("pending", "")
+
+
+def test_a_lost_write_and_its_retry_are_settled_by_one_rule():
+    op = Op(1, "sort_rows", "/x/sort.csv", TABLE, "pending", "",
+            pre={"sha": "before", "expected_sha": "after"})  # fmt: skip
+    assert [sorting.lost_write(op, now) for now in ("after", "before", "other", "")] == [
+        "created",
+        "reverted",
+        sorting.UNKNOWN,
+        sorting.UNKNOWN,
+    ]
+
+
 def test_after_publication_the_rows_are_retained(world):
     fake, make, state, csv = world
     att = make()

@@ -49,7 +49,28 @@ def tickerplant(
         )
     for spec in specs:
         out += _table_on_tickerplant(tp, spec, facts)
-    return out
+    return out + external_tables(tp, att.external)
+
+
+def external_tables(tp: Proc, names: tuple[str, ...]) -> list[Finding]:
+    """A blocker for each table the job publishes but does not define (#3343) that
+    `tp` does not already publish. Such a table is not the attachment's to create,
+    so without it on the stack the tickerplant drops every row the job sends for it."""
+    published = (tp.probe or {}).get("published", [])
+    return [
+        Finding(
+            "blocker",
+            "EXTERNAL_TABLE_MISSING",
+            tp.procname,
+            f"the job publishes {name}, which its source does not define and {tp.procname} "
+            "does not publish, so the tickerplant would drop every row of it",
+            f"define {name} in the bundle's tables.q so the attachment registers it, or "
+            "attach to a stack whose tickerplant already publishes it",
+            {"table": name},
+        )
+        for name in names
+        if name not in published
+    ]
 
 
 def name_taken(proc: Proc, spec: TableSpec) -> list[Finding]:
@@ -290,7 +311,7 @@ def persistence(att: Attachment, obs: Observation, facts: Facts) -> list[Finding
     tp = obs.tickerplant
     if att.persist == "runtime-only":
         return [Finding("warning", "RUNTIME_ONLY", "schema", runtime_only(att, facts))]
-    path = ((tp.probe or {}) if tp else {}).get("schemafile", "")
+    path = probe_dir((tp.probe or {}) if tp else {}, "schemafile")
     if not path:
         return _unavailable("the tickerplant was not started with -schemafile")
     if att.persist == "remote-schema-file":

@@ -33,7 +33,7 @@ from uqs.attach.manifest import (
 from uqs.attach.outcome import BLOCKS
 from uqs.attach.remote import Ipc, IpcError
 from uqs.attach.schema import TableSpec
-from uqs.attach.topology import Observation, Proc
+from uqs.attach.topology import Observation, Proc, probe_dir
 
 
 def block(
@@ -46,7 +46,7 @@ def block(
     appends it to its own file (schema_files.RemoteFile, #1651)."""
     kind, ownership = ("schema_uses", SHARED) if uses else ("schema_block", CREATED)
     marker = persist.uses_name(att.name) if uses else att.name
-    path = (tp.probe or {}).get("schemafile", "")
+    path = probe_dir(tp.probe or {}, "schemafile")
     name = ",".join(s.name for s in specs)
     prior = m.done(kind, "schema-file", name)
     if prior is not None:

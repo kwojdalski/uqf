@@ -149,6 +149,34 @@ def test_a_lost_answer_that_subscribed_a_held_table_records_the_subscription(tmp
     assert (sub.post["subscribers_before"], sub.post["subscribers_after"]) == (0, 1)
 
 
+def test_a_lost_attach_to_a_table_the_consumer_held_is_not_settled_as_created(tmp_path):
+    """ATTACH3-11 (#3343): with the tickerplant's table this attachment's own, a lost
+    consumer_attach was settled `created` even though the consumer held the table before
+    it - so detach would drop the consumer's own copy. It stays `existing`; only the
+    subscription the call added is this attachment's."""
+    m = Manifest("fx-demo", "tok", path=tmp_path / "manifest.json")
+    pre = {"table_present": True, "subscribers_before": 0, "subscribed_before": False}
+    m.operations.append(Op(1, "consumer_attach", "rdb1", "fxdemo", PENDING, "", pre=pre))
+    held = {"schemas": {"fxdemo": [["time", "p"]]}, "owned": {}, "subscribed": ["fxdemo"]}
+    rdb = Proc("rdb1", "rdb", Endpoint("rdb1", "localhost", 6003), held)
+    assert outcome.unresolved(m, {"fxdemo"}, {"rdb1": rdb}, save=False) == []
+    attach, sub = m.operations
+    assert (attach.status, attach.ownership) == (DONE, EXISTING)
+    assert (sub.op, sub.ownership) == ("consumer_subscribe", CREATED)
+
+
+def test_a_lost_attach_that_made_the_consumers_copy_is_settled_as_created(tmp_path):
+    m = Manifest("fx-demo", "tok", path=tmp_path / "manifest.json")
+    pre = {"table_present": False, "subscribers_before": 0, "subscribed_before": False}
+    m.operations.append(Op(1, "consumer_attach", "rdb1", "fxdemo", PENDING, "", pre=pre))
+    held = {"schemas": {"fxdemo": [["time", "p"]]}, "owned": {}, "subscribed": ["fxdemo"]}
+    rdb = Proc("rdb1", "rdb", Endpoint("rdb1", "localhost", 6003), held)
+    assert outcome.unresolved(m, {"fxdemo"}, {"rdb1": rdb}, save=False) == []
+    (attach,) = m.operations
+    assert (attach.status, attach.ownership) == (DONE, CREATED)
+    assert "did not before" in attach.note
+
+
 def test_preflight_checks_the_directory_a_symlinked_schema_file_is_written_in(tmp_path):
     """AD2-7: persist writes the link's target, so the target's directory is the one checked."""
     if os.geteuid() == 0:

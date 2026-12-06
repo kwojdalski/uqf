@@ -26,7 +26,7 @@ from uqs.attach.findings import Finding, blockers
 from uqs.attach.manifest import DONE, EXISTING, RETAINED, Manifest, Op
 from uqs.attach.preflight_components import RUNTIME_ONLY_CODES
 from uqs.attach.remote import Ipc
-from uqs.attach.topology import Observation, Proc, observe
+from uqs.attach.topology import Observation, Proc, observe, probe_dir
 
 
 @dataclass
@@ -120,7 +120,7 @@ class Plan:
         ownership = durability.ownership_now(att, probe, self.token)
         blocked = [t.name for t in att.tables if ownership[t.name] != EXISTING]
         if att.persist in DURABLE and blocked:
-            path = probe.get("schemafile", "")
+            path = probe_dir(probe, "schemafile")
             by = f"{tp.procname if tp else 'the tickerplant'} appends" * (
                 att.persist == "remote-schema-file"
             )
