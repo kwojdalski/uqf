@@ -209,3 +209,42 @@
     d:@[base;`tags;:;(key[base`tags] except `parent_id)#base`tags];
     .qunit.assertThrows[{.qetl.fix.dialect.define[`fix_d;x]};@[d;`parent_tag;:;11];
         "define: FIX dialect fix_d maps cl_ord_id, parent_id to tag 11 - each column needs its own tag";"parent_tag on cl_ord_id's tag"]};
+
+/ --- the second hunt (#3262) ------------------------------------------------
+
+/ Ten decimals wrote 4e-11 as 0 and cut a small price's digits; .Q.f wrote 9e5 and up with an exponent.
+.qt.qetl.fix.test_a_float_is_written_exactly_and_without_an_exponent:{[t]
+    xs:4e-11 1.23456789012345e-6 0.1 9e5 123456789.123 1e20 -2.5 0.30000000000000004;
+    txt:.qetl.fix.number each xs;
+    .qunit.assertEquals[txt 0 1 3 5;("0.00000000004";"0.00000123456789012345";"900000";"100000000000000000000");"no exponent, every digit"];
+    .qunit.assertTrue[all 0f=xs-"F"$txt;"each reads back as the very same float"];
+    r:`source_time`sym`order_id`cl_ord_id`exec_id`exec_type`ord_status`side`price`last_px!(2026.10.09D10:00:00.123;`SHIB;"V1";"C1";"E1";`new;`new;1j;4e-11;1.23456789012345e-6);
+    back:.qetl.fix.row[`fix;`price`last_px!"ff";.qetl.fix.encode[`fix;"|";r]];
+    .qunit.assertTrue[all 0f=(4e-11;1.23456789012345e-6)-back;"and a message round-trips them"];
+    .qunit.assertThrows[.qetl.fix.number;0w;"fix: 0w is not a finite number";"infinity"];
+    .qunit.assertThrows[.qetl.fix.number;1e-300;"fix: 1e-300 cannot be written as a FIX Float";"a text too long to read back"]};
+
+/ A value holding the separator ended its field early: the message could not be decoded.
+.qt.qetl.fix.test_a_value_holding_the_separator_is_refused:{[t]
+    r:@[.qt.qetl.fix.event[];`text;:;"a|b"];
+    .qunit.assertThrows[.qetl.fix.encode[`fix;"|"];r;"fix: text holds the separator or SOH*";"a pipe in a pipe message"];
+    .qunit.assertThrows[.qetl.fix.encode[`fix;.qetl.fix.soh];@[r;`text;:;"a",.qetl.fix.soh,"b"];"fix: text holds the separator or SOH*";"an SOH in an SOH message"];
+    .qunit.assertEquals[.qetl.fix.row[`fix;(enlist `text)!enlist "C";.qetl.fix.encode[`fix;.qetl.fix.soh;r]];enlist "a|b";"a pipe in an SOH message is fine"]};
+
+/ A dialect named json replaced the JSON decoder of every topic.
+.qt.qetl.fix.test_a_dialect_cannot_take_another_wire_formats_name:{[t]
+    .qunit.assertThrows[.qetl.fix.dialect.define[`json];.qetl.fix.dialect.get `fix;"define: FIX dialect json would replace the json wire format's decoder*";"json"];
+    .qunit.assertEquals[.qetl.kafka.decoders`json;.qetl.kafka.decode_json;"the JSON decoder is untouched"]};
+
+/ A programming error that starts with "fix: " was counted as a refusal named by its sentence.
+.qt.qetl.fix.test_an_error_that_is_not_a_refusal_is_named_other:{[t]
+    .qunit.assertEquals[.qetl.fix.refusal_name each ("fix: bad_value: tag 44=x";"fix: dialect fix maps no tag for column(s) x";"type");`bad_value`other`other;"only a listed refusal is a name"]};
+
+/ KDB-X's "N"$ took any separator between the minutes and seconds.
+.qt.qetl.fix.test_a_timestamp_is_checked_character_by_character:{[t]
+    f:.qetl.fix.timestamp[60];
+    .qunit.assertThrows[f;"20261001-10:00-30";"fix: bad_value: tag 60=20261001-10:00-30 is not a UTCTimestamp*";"a minus before the seconds"];
+    .qunit.assertThrows[f;"20261001-10.00.00";"fix: bad_value: tag 60=20261001-10.00.00 is not a UTCTimestamp*";"points"];
+    .qunit.assertThrows[f;"20261001-10:00:00,123";"fix: bad_value: tag 60=20261001-10:00:00,123 is not a UTCTimestamp*";"a comma before the fraction"];
+    .qunit.assertThrows[f;"20261001-10:00:00.12a";"fix: bad_value: tag 60=20261001-10:00:00.12a is not a UTCTimestamp*";"a letter in the fraction"];
+    .qunit.assertEquals[f "20261001-10:00:00.123456";2026.10.01D10:00:00.123456;"microseconds read"]};

@@ -200,6 +200,7 @@ qetl.fix,encode,function,3,name sep row
 qetl.fix,parse,function,1,msg
 qetl.fix,refusal,function,2,name detail
 qetl.fix,refusal_name,function,1,err
+qetl.fix,refusals,value,,
 qetl.fix,row,function,3,name schema msg
 qetl.fix,separator,function,1,msg
 qetl.fix,soh,value,,
