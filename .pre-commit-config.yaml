@@ -414,7 +414,12 @@ repos:
               *) echo "q-tests: unexpected selection: $selection" >&2; exit 1 ;;
             esac
             uv run pytest -q -n auto --dist loadgroup --require-q kdbx ${suite[@]+"${suite[@]}"} tests/qrun/test_documented_examples.py tests/qrun/test_worked_examples.py
-        files: '\.q(nb)?$|^tests/qrun/(qrun_support|test_q_suite|test_documented_examples|test_worked_examples)\.py$'
+        # And the data files q reads by path (a CSV, a TSV case table, a
+        # baseline): the selector walks one from the q file naming it, so a
+        # push changing only that file must start this hook too (#3316).
+        # `scripts/gates/check.py hook-scopes` fails when a data file a q file
+        # names falls outside this scope or q-coverage's.
+        files: '\.q(nb)?$|^tests/qrun/(qrun_support|test_q_suite|test_documented_examples|test_worked_examples)\.py$|^(docs|scripts|src|tests)/.+\.(csv|tsv|json|txt)$'
         pass_filenames: false
 
       # The ```q blocks in docs/ marked `<!-- q-example: ... -->`; CI runs the
@@ -645,8 +650,10 @@ repos:
             esac
             uv run pytest -q -m coverage --require-q kdbx tests/qrun/test_q_coverage.py ${subset[@]+"${subset[@]}"}
         # The baseline too: an edit to it alone changes what this judges; and
-        # the pytest module and the decision it makes (#1808).
-        files: '\.q$|^tests/q/coverage_baseline\.txt$|^tests/qrun/(qrun_support|q_coverage|test_q_coverage)\.py$'
+        # the pytest module and the decision it makes (#1808). And, as
+        # q-tests, every data file q reads by path - the baseline among them
+        # (#3316).
+        files: '\.q$|^tests/qrun/(qrun_support|q_coverage|test_q_coverage)\.py$|^(docs|scripts|src|tests)/.+\.(csv|tsv|json|txt)$'
         pass_filenames: false
 
       # The q test files the branch adds or changes, on PeachQ, before the

@@ -224,7 +224,7 @@ def pytest_configure(config):
 def pytest_collection_modifyitems(config, items):
     path = config.getoption("--select-tests")
     if path:
-        wanted = set(Path(path).read_text().split())
+        wanted = {l.strip() for l in Path(path).read_text().splitlines() if l.strip()}
         items[:] = [i for i in items if i.nodeid in wanted]
 """
 
@@ -477,6 +477,92 @@ def test_records_absent_runs_only_those_modules_recording_nothing(tmp_path):
     assert run[-1] == "scripts/dev/tests/test_python_tests_hook.py"
     assert "--testmon" not in run and "--record-reach" not in run
     assert hook.commands(d, tmp_path / "ids", tmp_path / "reach", judges=True) == []
+
+
+def test_a_q_suite_is_never_handed_to_pytest():
+    """#3316: with no record yet, a push changing tests/q/test_*.q ran
+    `pytest tests/q/test_seed.q`, which exits 4 ("not found")."""
+    d = decide([("M", "tests/q/test_seed.q"), ("A", "python/uqs/tests/test_new.py")], record=None)
+    assert d.modules == ["python/uqs/tests/test_new.py"]
+    assert decide([("M", "tests/q/test_seed.q")], record=None).modules == []
+    assert not hook._is_test_module("tests/q/test_seed.q")
+    assert hook._is_test_module("scripts/dev/tests/test_python_tests_hook.py")
+
+
+def _root_conftest():
+    spec = importlib.util.spec_from_file_location(
+        "uqf_root_conftest", Path(__file__).resolve().parents[3] / "conftest.py"
+    )
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_select_tests_reads_one_id_per_line_spaces_and_all(tmp_path):
+    """#3316: the ids file was read with .split(), so an id with a space -
+    2174 of the tree's - matched nothing and its test never ran."""
+    spaced = "t.py::test_refuses[argv0---skip-x needs --reason]"
+    ids = tmp_path / "ids.txt"
+    ids.write_text(f"{spaced}\nt.py::test_plain\n")
+
+    class Item:
+        def __init__(self, nodeid):
+            self.nodeid, self.keywords = nodeid, {}
+
+    dropped = []
+
+    class Hook:
+        @staticmethod
+        def pytest_deselected(items):
+            dropped.extend(items)
+
+    class Config:
+        hook = Hook
+
+        @staticmethod
+        def getoption(name):
+            return str(ids) if name == "--select-tests" else None
+
+    items = [Item(spaced), Item("t.py::test_plain"), Item("t.py::test_other")]
+    _root_conftest()._keep_selected(Config, items)
+    assert [i.nodeid for i in items] == [spaced, "t.py::test_plain"]
+    assert [i.nodeid for i in dropped] == ["t.py::test_other"]
+
+
+def test_a_selection_that_runs_nowhere_fails_the_push(tmp_path, monkeypatch, capfd):
+    """#3316: "nothing selected" (exit 5) passes one run, but the record's
+    whole selection running nowhere - a misread id, a stale record - failed
+    nothing and reported green."""
+    project = tmp_path / "project"
+    (project / "web").mkdir(parents=True)
+    (project / "conftest.py").write_text(
+        _CONFTEST.replace("{python_test_reach!r}", repr(str(hook.HERE / "python_test_reach.py")))
+    )
+    (project / "test_web.py").write_text(_TESTS)
+    (project / "test_spaced.py").write_text(
+        "import pytest\n\n@pytest.mark.parametrize('m', ['needs a reason'])\n"
+        "def test_says(m):\n    assert m\n"
+    )
+    for key in [k for k in os.environ if k.startswith("PYTEST_")]:
+        monkeypatch.delenv(key)
+    monkeypatch.setattr(hook, "REPO", project)
+    monkeypatch.setattr(hook, "REACH_DATA", project / ".testreach.json")
+    monkeypatch.setattr(hook, "SPREAD", [])
+    monkeypatch.setattr(
+        hook, "PYTEST",
+        [sys.executable, "-m", "pytest", "-q", f"--rootdir={project}", "-p", "no:cacheprovider",
+         "-p", "no:pytest-testmon", "-p", "no:xdist"],
+    )  # fmt: skip
+
+    spaced = "test_spaced.py::test_says[needs a reason]"
+    assert hook.run(hook.Decision("spaced", tests={spaced: "x"})) == 0
+    assert "1 passed" in capfd.readouterr().out
+    assert hook.run(hook.Decision("judge only", tests={"test_web.py::test_judge": "x"})) == 0
+    capfd.readouterr()
+    gone = hook.Decision("stale", tests={"test_spaced.py::test_renamed": "x"})
+    assert hook.run(gone) == 1
+    assert "none of them was collected" in capfd.readouterr().err
 
 
 # ------------------------------------------------ records per worktree (#3018)
