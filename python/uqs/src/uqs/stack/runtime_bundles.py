@@ -23,10 +23,14 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from uqs.model import registry
 from uqs.model.connectors import feed_names
+from uqs.model.declarations import read_file
+from uqs.paths import UqsError
 from uqs.runtimes import RUNTIMES
-from uqs.stack import bundles, generated
+from uqs.stack import bundle_shadowing, bundles, generated
 from uqs.stack.bundle_blocks import BundleError
+from uqs.stack.install import Kind
 
 DECLARATION = "runtime_bundles.json"
 DECLARATION_ENV = "UQS_RUNTIME_BUNDLES"
@@ -103,8 +107,12 @@ def resolve(runtime: str, root: Path, explicit: list[Path] | tuple[Path, ...] = 
 
 def plan_all(members: list[Member], root: Path) -> list[bundles.Plan]:
     """Every member planned against the tree, and checked against each
-    other - two bundles placing one file or defining one table - so a
-    conflict is refused before the first one is installed."""
+    other - two bundles placing one file, defining one table, declaring one
+    job, running one procname, or defining one source or transform - so a
+    conflict is refused before the first one is installed. Each plan alone
+    sees only the tree, and the job, procname and source checks were each
+    plan's own: the first bundle installed and the second was refused part-way
+    (#3241)."""
     plans = [bundles.plan(m.bundle, root) for m in members]
     owner: dict[str, str] = {}
     for p in plans:
@@ -115,7 +123,29 @@ def plan_all(members: list[Member], root: Path) -> list[bundles.Plan]:
             if claim in owner and owner[claim] != p.bundle.name:
                 raise BundleError(f"bundles {owner[claim]} and {p.bundle.name} both claim {claim}")
             owner[claim] = p.bundle.name
+    _refuse_shared_names(plans, root)
     return plans
+
+
+def _refuse_shared_names(plans: list[bundles.Plan], root: Path) -> None:
+    """Refuse two plans declaring one job name or procname, or defining one
+    source, transform or topic: the registry's rule and the load plan, read
+    with every plan's files in place at once."""
+    names = " and ".join(p.bundle.name for p in plans)
+    declared = [
+        d
+        for p in plans
+        for i in p.jobs
+        if i.kind in (Kind.WORKER, Kind.STREAMING)
+        for d in read_file(i.source)
+    ]
+    try:
+        registry.refuse_taken(declared, [], root)
+        bundle_shadowing.refuse(
+            root, [i for p in plans for i in p.jobs], [s for p in plans for s in p.stale]
+        )
+    except UqsError as exc:
+        raise BundleError(f"bundles {names}: {exc}") from None
 
 
 def planned_q(plans: list[bundles.Plan], root: Path) -> dict[str, str]:
@@ -132,7 +162,15 @@ def planned_q(plans: list[bundles.Plan], root: Path) -> dict[str, str]:
 def prepare(runtime: str, members: list[Member], root: Path) -> dict[str, dict]:
     """Install `members` into the tree for `runtime`, and take `runtime` off
     every installed bundle it no longer declares. Nothing is uninstalled -
-    a bundle no runtime has is in no stack - and nothing is started."""
+    a bundle no runtime has is in no stack - and nothing is started.
+
+    Under the tree's write lock throughout, so no other install changes the
+    tree between the plans and the last ledger write (#3241)."""
+    with generated.tree_lock(root):
+        return _prepare(runtime, members, root)
+
+
+def _prepare(runtime: str, members: list[Member], root: Path) -> dict[str, dict]:
     plan_all(members, root)
     entries = {
         m.bundle.name: bundles.install(bundles.plan(m.bundle, root), root, runtime) for m in members

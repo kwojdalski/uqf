@@ -355,3 +355,38 @@ def test_a_default_runtime_build_records_its_runtime_too(
     monkeypatch.setattr(release_build, "python_payload", fake_payload)
     art = release_build.build(tmp_path / "dist", root=repo)
     assert art.manifest["runtime"] == DEFAULT_RUNTIME
+
+
+@pytest.mark.parametrize(
+    ("job_b", "why"),
+    [
+        ("shared_job", "a job called 'shared_job' already exists"),
+        ("other_job", "other_job would run as shared_job1, which shared_job already runs"),
+    ],
+)
+def test_one_job_or_procname_in_two_bundles_is_refused_before_any_write(
+    repo: Path, tmp_path: Path, job_b: str, why: str
+) -> None:
+    """#3241: each bundle planned alone against the tree passed, so `prepare`
+    installed the first and the second was refused part-way. The files differ
+    in name, so no destination is claimed twice."""
+    make_bundle(tmp_path / "a", "a", job="shared_job")
+    b = make_bundle(tmp_path / "b", "b", job="b_job")
+    (b / "b_job.q").write_text(stream("shared_job", "b_tape").replace("`shared_job;", f"`{job_b};"))
+    declare(repo, {"uqf": ["../a", "../b"]})
+    with pytest.raises(BundleError, match=why):
+        runtime_bundles.prepare("uqf", runtime_bundles.resolve("uqf", repo), repo)
+    assert not (repo / LEDGER).exists()
+    assert not list((repo / STREAM_DIR).iterdir())
+
+
+def test_one_source_in_two_bundles_is_refused_before_any_write(repo: Path, tmp_path: Path) -> None:
+    a = make_bundle(tmp_path / "a", "a")
+    b = make_bundle(tmp_path / "b", "b")
+    source = "source_name:`shared\n.qetl.source.define[source_name;`columns!enlist `time];\n"
+    (a / "a_src.q").write_text(".qpipe.source.shared.source_name:`shared\n" + source)
+    (b / "b_src.q").write_text(".qpipe.source.shared.source_name:`shared\n" + source)
+    declare(repo, {"uqf": ["../a", "../b"]})
+    with pytest.raises(BundleError, match="source shared is defined by both"):
+        runtime_bundles.prepare("uqf", runtime_bundles.resolve("uqf", repo), repo)
+    assert not (repo / LEDGER).exists()
