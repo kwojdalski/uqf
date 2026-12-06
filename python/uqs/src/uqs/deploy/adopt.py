@@ -235,9 +235,9 @@ def problems(s: Survey) -> list[str]:
         # its .venv's console scripts name their interpreter by absolute path:
         # moved, every one of them fails with "bad interpreter" (#2581)
         out.append(
-            f"{s.release_dir} is a pushed release, whose .venv would break if moved - "
-            f"copy it to {s.dest}/releases/<release-id> and adopt that, or link "
-            f"{s.dest}/current to it by hand"
+            f"{s.release_dir} is a pushed release, whose .venv would break if moved or "
+            f"copied - link {s.dest}/current to it where it is, or push the release to "
+            f"{s.dest} again"
         )
     if s.mode == launch.SOURCE:
         if not s.is_uqf:

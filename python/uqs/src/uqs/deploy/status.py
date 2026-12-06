@@ -7,7 +7,8 @@ says comes from what the server itself recorded:
   releases     `current` and the release its report says it replaced, each
                with its manifest's revision, build time, dirty flag, runtime
                and bundles; and how many other releases are kept;
-  last         the newest release's deploy-report.json. A failed push keeps
+  last         the deploy-report.json of the release pushed last (by the
+               report's time, not the build time in its id). A failed push keeps
                its release directory, so the newest is not always `current`:
                this is where a failed stage and its rollback show up;
   health       `current`'s own verifier, with a short deadline: which
@@ -41,7 +42,11 @@ _FACTS = """\
 if [ -L {current} ]; then echo "current=$(basename "$(readlink {current})")"; fi
 if [ -d {releases} ]; then
   for r in {releases}/*/; do
-    if [ -d "$r" ]; then echo "release=$(basename "$r")"; fi
+    [ -d "$r" ] || continue
+    echo "release=$(basename "$r")"
+    # when it was last pushed: its report's time, else the directory's
+    f="$r"{report}; [ -e "$f" ] || f="$r"
+    echo "pushed=$(basename "$r") $(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f" 2>/dev/null)"
   done
 fi
 if [ -d {lock} ]; then
@@ -193,14 +198,21 @@ def status(cfg: Config, remote: Transport, *, health: bool = True) -> dict:
     out = dep.run(
         "status",
         "reading the destination",
-        _FACTS.format(current=q(dep.current), releases=q(dep.releases), lock=q(dep.lock)),
+        _FACTS.format(
+            current=q(dep.current), releases=q(dep.releases), lock=q(dep.lock), report=q(REPORT)
+        ),
     )
     facts = [line.split("=", 1) for line in out.splitlines() if "=" in line]
-    one = {k: v for k, v in facts if k != "release"}
+    one = {k: v for k, v in facts if k not in ("release", "pushed")}
     kept = sorted(v for k, v in facts if k == "release")
-    # the newest RELEASE, by id: another directory under releases/ sorts after every
-    # id and would be shown as the last deployment, hiding a failed push (#1655)
-    ids = [r for r in kept if RELEASE_ID.fullmatch(r)]
+    stamps = dict(v.rpartition(" ")[::2] for k, v in facts if k == "pushed")
+    # the newest RELEASE pushed - by its report's time, not its id, which is when it
+    # was BUILT (#3252); only release ids: another directory under releases/ would
+    # be shown as the last deployment, hiding a failed push (#1655)
+    ids = sorted(
+        (r for r in kept if RELEASE_ID.fullmatch(r)),
+        key=lambda r: (int(t) if (t := stamps.get(r, "")).isdigit() else 0, r),
+    )
     current = one.get("current")
     report = _json_file(dep, current, REPORT) if current in kept else None
     previous = (report or {}).get("previous_release")
@@ -260,9 +272,17 @@ def render(s: dict) -> str:
     else:
         verdict = "ok" if h["passed"] else f"FAILING: {h['reason'] or 'verification failed'}"
         lines.append(f"  health    {verdict}")
-        down = [p.get("process") for p in h["processes"] if not p.get("ok")]
-        if down:
-            lines.append(f"            not answering: {', '.join(map(str, down))}")
+        # one that answered and failed a check is named with why, never "not answering"
+        down = [p for p in h["processes"] if not p.get("ok")]
+        silent = [
+            p for p in down if str(p.get("error", "")).startswith(("no answer", "not reached"))
+        ]
+        if silent:
+            lines.append(
+                f"            not answering: {', '.join(str(p.get('process')) for p in silent)}"
+            )
+        lines += [f"            failing: {p.get('process')}: {p.get('error') or 'a check failed'}"
+                  for p in down if p not in silent]  # fmt: skip
         if h["failing_jobs"]:
             lines.append(f"            batches failing: {', '.join(h['failing_jobs'])}")
         elif h["failing_jobs"] is None:

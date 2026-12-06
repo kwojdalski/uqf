@@ -73,7 +73,7 @@ def carried_dir() -> Path:
 
 
 def _carried(pkg: Artifact) -> PythonRuntime:
-    """A bundled Python with no `python_runtime`: the one the release carries
+    """A bundled Python with no `python_component`: the one the release carries
     (#1646), or the refusal naming both ways to give one."""
     try:
         rt = python_runtime.from_release(pkg.path, pkg.manifest, carried_dir())
@@ -82,7 +82,7 @@ def _carried(pkg: Artifact) -> PythonRuntime:
     if rt is None:
         raise DeployError(
             "arguments",
-            f"python_mode is bundled, and needs python_runtime: the artifact `uqs deploy "
+            f"python_mode is bundled, and needs python_component: the artifact `uqs deploy "
             f"component build python` makes - {pkg.path.name} carries none (build it with "
             "`uqs deploy build --python-component FILE` to carry one)",
         )

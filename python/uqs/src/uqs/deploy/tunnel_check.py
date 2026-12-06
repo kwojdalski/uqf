@@ -300,7 +300,7 @@ def run(
         p = tunnel_plan.plan(r.name, r.host, r.connect_timeout,
                              tunnel_plan.discover(r, runtime_name, runner),
                              selected, local, offset, report["release"],
-                             tunnel_plan.is_inspection(r.name, root))  # fmt: skip
+                             tunnel_plan.is_inspection(r, root))  # fmt: skip
     except tunnel_plan.TunnelPlanError as exc:
         report.update(category=exc.kind, error=scrub(str(exc)))
         return report
@@ -348,12 +348,13 @@ def run(
         _record(root, r.name, {
             e.process: {"at": at, "reported_process": e.reported_process,
                         "remote_port": e.remote_port, "local_port": e.local_port,
-                        "release": report["release"]}
+                        "release": report["release"], "ssh": r.host}
             for e in ends if e.category is None
         })  # fmt: skip
     last = tunnel_plan.read_checks(root).get(r.name, {})
     for e in ends:
-        e.last_success = last.get(e.process)
+        found = last.get(e.process)
+        e.last_success = found if tunnel_plan.same_server(found, r.host) else None
     report["endpoints"] = [asdict(e) for e in ends]
     report["ok"] = all(e.category is None for e in ends)
     return report

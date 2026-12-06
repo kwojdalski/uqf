@@ -48,9 +48,10 @@ class _Watched:
         try:
             return self._remote.run(script, timeout, stage, as_login=as_login)
         except (StepTimedOut, KeyboardInterrupt) as exc:
-            # the lock's own scripts only read and write the lock: none of
-            # them can leave work behind on the server
-            if stage != "lock":
+            # the lock's own scripts only read and write the lock, and cleanup
+            # only removes staging and upload directories no one else uses:
+            # none of them can leave work behind that a rollback would race
+            if stage not in ("lock", "cleanup"):
                 why = (
                     "timed out on this side"
                     if isinstance(exc, StepTimedOut)
@@ -199,6 +200,7 @@ class Server:
             "torq_home": c.torq_home or "",
             "torq_app_home": c.torq_app_home or "",
             "torq_launcher": c.torq_launcher or "",
+            "torq_bundled": "1" if self.torq_runtime is not None else "",
             "odbc_home": c.odbc_home or "",
             "data": c.data_root,
             "current": self.current,
@@ -325,10 +327,11 @@ class Server:
             )
         return state
 
-    def take_lock(self, command: str = "push") -> None:
+    def take_lock(self, command: str = "push") -> bool:
         """Hold deploy.lock, recording who holds it (uqs.deploy.lock); with
-        --override break-lock, first remove one whose holder has stopped beating."""
-        self.locker.take(command, self.release)
+        --override break-lock, first remove one whose holder has stopped
+        beating. True when it broke one."""
+        return self.locker.take(command, self.release)
 
     def read_lock(self, command: str) -> None:
         """A dry run's stand-in for take_lock (#1902): read the lock, take

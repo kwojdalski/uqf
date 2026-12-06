@@ -24,8 +24,8 @@ the committed blob. A symlink or a submodule is refused - the format carries
 regular files only, which artifact.checked_archive holds every member to.
 
 The manifest records each tree's version (from its dependency.csv, None
-when there is none), its git tree id and the last commit that touched it, and
-every member's sha256.
+when there is none), its git tree id - not a commit, which a rebase changes
+under the same content - and every member's sha256.
 """
 
 from __future__ import annotations
@@ -172,11 +172,9 @@ def _tree(root: Path, runner: Runner, source: str) -> tuple[dict, dict[str, int]
         files[path] = _FILE_MODES[mode]
     if not files:
         raise ReleaseError("runtime", f"{source} holds no tracked files - is TorQ vendored?")
-    record = {
-        "source": source,
-        "tree": _git(root, runner, "rev-parse", f"HEAD:{source}").strip(),
-        "commit": _git(root, runner, "log", "-1", "--format=%H", "--", source).strip(),
-    }
+    # the tree id, never the commit that last touched it: a reworded or rebased
+    # history would change the bytes of a runtime whose content is the same
+    record = {"source": source, "tree": _git(root, runner, "rev-parse", f"HEAD:{source}").strip()}
     return record, files
 
 
