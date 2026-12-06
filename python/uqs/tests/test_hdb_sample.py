@@ -195,6 +195,20 @@ def test_sampling_some_tables_into_a_rehearsal_hdb_keeps_every_partition_whole(h
     assert load.strip() == "20 300", "every partition holds every table: the HDB loads whole"
 
 
+def test_an_empty_table_a_run_filled_is_sampled_over_not_refused_as_a_conflict(hdbs, tmp_path):
+    """OPSSCR3-5: a run's fill (or the filler) leaves an empty table in a partition;
+    sampling that table there later was refused as a conflict over the empty one
+    the sample had written itself."""
+    src, dst, q = hdbs
+    _sample(tmp_path, src, dst, tables=("trade",), days=(D19,), apply=True)
+    _sample(tmp_path, src, dst, tables=("quote",), days=(D20,), apply=True)
+    assert len(_read(dst, q, tmp_path)[("2026.11.19", "quote")]["rows"]) == 0, "the fill's"
+    doc = _sample(tmp_path, src, dst, tables=("quote",), days=(D19,), apply=True)
+    status = {(r["partition"], r["table"]): r["status"] for r in doc["partitions"]}
+    assert status[("2026.11.19", "quote")] == "replace"
+    assert len(_read(dst, q, tmp_path)[("2026.11.19", "quote")]["rows"]) == 1000
+
+
 def test_a_schema_mismatch_stops_before_any_write(hdbs, tmp_path):
     src, dst, q = hdbs
     _run(

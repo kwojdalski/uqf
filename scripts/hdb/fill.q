@@ -214,11 +214,17 @@ partition_name:{[dir] first -2#"/" vs string dir}
 / partition order. A table directory need not exist yet: allpaths builds the
 / path a partition WOULD hold it at, which is what lets a table absent from
 / every partition be written without a reference partition.
+/ A segment par.txt names relatively is read against the root, as q reads it:
+/ allpaths alone hsyms it against the working directory, so from anywhere else
+/ it found no partition and the fill said "already rectangular" (OPSSCR3-2).
 / @param root the HDB root
 / @param table_name the table name
 / @return table directories, oldest partition first
 table_dirs:{[root;table_name]
-    dirs:allpaths[root;table_name];
+    pt:` sv root,`par.txt;
+    segs:$[()~key pt; enlist root;
+        {[root;s] hsym `$$["/"=first s; s; (1_string root),"/",s]}[root] each l where 0<count each l:trim read0 pt];
+    dirs:raze allpaths[;table_name] each segs;
     dirs:dirs where date_shaped each partition_name each dirs;
     dirs iasc partition_name each dirs}
 

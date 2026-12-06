@@ -123,16 +123,25 @@ converted:{[want;casts;c;v]
         fail "cast of ",string[c]," loses values; leave this partition untouched"];
     out};
 
-/ Reapply the target declaration's attributes after conversion. A sorted
-/ attribute that the rows no longer satisfy must fail before staging.
-with_attr:{[want;c;v]
-    a:attr want c;
-    $[null a;v;a#v]};
+/ Put the source column's own attribute back after conversion: the one the
+/ partition holds on disk (market_data's p# on sym, from its sort rule), not
+/ the declaration's - database.q declares the tickerplant's in-memory g#, so
+/ a migration swapped the p# a mapped as-of join relies on for g#, or for
+/ nothing on PeachQ (OPSSCR3-3). A sorted attribute the rows no longer
+/ satisfy fails before staging.
+/ @param c the target column
+/ @param a the source column's attribute
+/ @param v its values, converted
+/ @return the values with the attribute applied
+with_attr:{[c;a;v]
+    if[null a; :v];
+    @[{[a;v] a#v}[a];v;{[c;a;e] fail string[c],": its `",string[a],"# attribute does not hold on the migrated values (",e,"); leave this partition untouched"}[c;a]]};
 
 raw:{[dir;c] get ` sv dir,c}[source_dir] each source_for;
+source_attrs:attr each raw;
 values:decoded[root] each raw;
 values:converted[want;cast_names]'[target_cols;values];
-values:with_attr[want]'[target_cols;values];
+values:with_attr'[target_cols;source_attrs;values];
 rows:count first values;
 rebuilt:flip target_cols!values;
 if[rows<>count rebuilt; fail "rebuilt table changed its row count"];
@@ -141,6 +150,11 @@ if[mode~"check"; -1 "CHECKED|",string rows; exit 0];
 / Stage outside the mapped HDB and enumerate symbols against its own sym
 / file. The caller keeps the original table until an atomic directory swap.
 (hsym `$stage_dir,"/") set .Q.en[root;rebuilt];
+/ PeachQ writes the enumerated column without its attribute: each one the
+/ source held is set on the staged file itself, as KDB-X already wrote it.
+{[dir;c;a] if[(not null a) and not a~attr get ` sv dir,c; @[dir;c;a#]]}[hsym `$stage_dir]'[target_cols;source_attrs];
+if[count lost:target_cols where not source_attrs~'{[dir;c] attr get ` sv dir,c}[hsym `$stage_dir] each target_cols;
+    fail "the staged ",(","sv string lost)," lost the source's attribute"];
 staged:select from get hsym `$stage_dir,"/";
 if[not target_cols~cols staged; fail "staged columns differ from the declaration"];
 if[rows<>count staged; fail "staged row count differs from the source"];
