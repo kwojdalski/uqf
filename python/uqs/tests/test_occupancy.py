@@ -77,7 +77,10 @@ def stack(monkeypatch, tmp_path):
     monkeypatch.setattr(alive, "_command_lines", lambda timeout=None: lines)
 
     def rows(_paths, base):
-        return [{"procname": "a1", "port": str(base)}, {"procname": "a2", "port": str(base + 2)}]
+        return [
+            {"procname": "a1", "port": str(base), "startwithall": "1"},
+            {"procname": "a2", "port": str(base + 2), "startwithall": "1"},
+        ]
 
     monkeypatch.setattr(alive, "_process_rows", rows)
     return paths, lines
@@ -136,9 +139,57 @@ def test_a_stack_from_another_checkout_is_named_by_its_directory(stack, tmp_path
     lines.append((9, _line(9999, "x1", elsewhere)))
     with pytest.raises(
         UqsError,
-        match=r"data is in .*other/output/uqs.*Stop it from the checkout it belongs to \(.*other\)",
+        match=r"data is in .*other/output/uqs.*its x1, pid 9, runs from .*other/output/uqs/process",
     ):
         occupancy.refuse_if_taken(paths, None)
+
+
+def test_a_stack_under_a_data_root_names_no_checkout_it_cannot_know(monkeypatch, tmp_path):
+    """STACKB-20: under UQS_DATA_ROOT the data directory's grandparent is the
+    data root's parent, not a checkout, so it was named as one wrongly."""
+    (tmp_path / "dataroot").mkdir()
+    monkeypatch.setenv("UQS_DATA_ROOT", str(tmp_path / "dataroot"))
+    paths = stack_paths.paths_for_root(tmp_path / "release", "uqf")
+    holder = occupancy.Holder("x1", 77, TORQ, 9999, tmp_path / "dataroot" / "elsewhere")
+    _what, how = occupancy.describe(paths, holder)
+    assert f"({tmp_path})" not in how
+    assert f"pid 77, runs from {holder.data_dir / 'process.csv'}" in how
+
+
+def test_this_stack_reached_through_a_symlink_is_still_its_own(stack, tmp_path):
+    """STACK3-11: the data directory spelled through a link was taken for
+    another stack's, and the start refused against itself."""
+    paths, lines = stack
+    ours = _procfile(paths.torqdata, {"a1": "{KDBBASEPORT}"})
+    link = tmp_path / "link"
+    link.symlink_to(paths.torqdata)
+    lines.append((1, _line(TORQ, "a1", link / ours.name)))
+    assert occupancy.holders(paths, None) == []
+
+
+@pytest.mark.parametrize("flag", ["", "2", "yes"])
+def test_start_all_starts_only_a_startwithall_of_1(stack, monkeypatch, flag):
+    """STACKB-12: torq.sh starts a row under `all` only when startwithall is
+    exactly 1; an empty or other value was counted as started."""
+    paths, _lines = stack
+    rows = [{"procname": "a1", "port": "1", "startwithall": flag}]
+    assert not occupancy._needed(rows[0], "all")
+    assert occupancy._needed(rows[0], "a1")
+
+
+def test_a_hanging_ps_leaves_the_start_advisory(monkeypatch, tmp_path):
+    """STACKB-18: a `ps` past its timeout was a TimeoutExpired traceback that
+    aborted the start the docstring calls advisory."""
+    import subprocess
+
+    def hang(cmd, **kw):
+        raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+
+    monkeypatch.setattr(alive.subprocess, "run", hang)
+    monkeypatch.setattr(alive, "_process_rows", lambda _p, _b: [])
+    occupancy.refuse_if_taken(stack_paths.paths_for_root(tmp_path, "torq"), None)
+    with pytest.raises(UqsError, match="listing processes did not finish within 10s"):
+        alive._command_lines(10)
 
 
 def test_a_failing_ps_does_not_block_a_start(monkeypatch, tmp_path):

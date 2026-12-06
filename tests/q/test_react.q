@@ -458,6 +458,38 @@
     .qunit.assertEquals[(count value `demo_deals;exec first outcome from .qetl.reaction.history);(3;`ok);
         "publishing upstream ran the downstream worker over the published range"]};
 
+/ #3261: the worker an on_worker reaction runs published at depth 0 - isolate reset the depth - so a cascade through
+/ on_worker reactions recursed for ever and max_depth never bit. Its publications are one hop below the reaction.
+.qt.qetl.reaction.test_a_worker_reactions_publications_are_one_hop_deeper:{[t]
+    setenv[`UQF_STATUS_DIR;"build/test-status"];
+    .qt.support.reset_coverage_ledger[];
+    .qetl.job.bounded.state.release_lock `demo_deals_backfill;
+    .qetl.job.bounded.state.clear_checkpoint `demo_deals_backfill;
+    `demo_deals set 0#.qpipe.source.demo_deals.fixture[];
+    .qetl.reaction.on_worker[`upstream;`demo_deals_backfill;
+        {[f;tt] `source_version`range_from`range_to!(`rx_worker;f;tt)}];
+    .qetl.reaction.on[`demo_deals;`depth_probe;{[ds;f;tt] .qt.qetl.reaction.fired,:.qetl.reaction.depth_now}];
+    .qetl.reaction.notify[`upstream;.qt.qetl.reaction.d[1];.qt.qetl.reaction.d[4]];
+    .qunit.assertTrue[$[count .qt.qetl.reaction.fired; all 1=.qt.qetl.reaction.fired; 0b];"the reaction on the worker's dataset runs at depth 1"];
+    .qunit.assertEquals[.qetl.reaction.depth_base;0;"and the base is put back once the worker is done"]};
+
+/ #3261: reset_outcomes ran `rm -f <path>*` unquoted: under a status directory with a space it removed an unrelated
+/ file named by the path's first word and left the ledger in place.
+.qt.qetl.reaction.test_reset_outcomes_quotes_a_path_with_a_space:{[t]
+    victim:"build/rx-3261-victim";
+    dir:victim," space";
+    system"rm -rf ",.qetl.job.bounded.state.shell_word dir;
+    system"mkdir -p ",.qetl.job.bounded.state.shell_word dir;
+    (hsym `$victim) 0: enlist "unrelated";
+    setenv[`UQF_STATUS_DIR;dir];
+    .qetl.job.bounded.state.durable_set[.qetl.reaction.outcomes_path[];.qetl.reaction.empty_outcomes[]];
+    .qetl.reaction.reset_outcomes[];
+    gone:()~key hsym `$.qetl.reaction.outcomes_path[];
+    kept:not ()~key hsym `$victim;
+    setenv[`UQF_STATUS_DIR;"build/test-status"];
+    system"rm -rf ",(.qetl.job.bounded.state.shell_word dir)," ",victim;
+    .qunit.assertEquals[(gone;kept);11b;"the ledger is removed and nothing else"]};
+
 / A downstream worker whose run ends `partial (every window fails its check,
 / nothing throws) must leave the reaction owed, not record it ok (#1141).
 .qt.qetl.reaction.test_a_partial_worker_reaction_is_recorded_failed_and_stays_owed:{[t]

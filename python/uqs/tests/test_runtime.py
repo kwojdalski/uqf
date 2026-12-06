@@ -306,6 +306,23 @@ def test_a_list_column_is_written_to_csv_as_its_cell_text(tmp_path):
     assert pl.read_parquet(parquet).to_dicts() == [{"id": "s1", "datasets": ["fx_markout"]}]
 
 
+def test_a_key_or_a_value_first_seen_after_row_100_is_exported(tmp_path):
+    """STACKB-1: polars inferred the schema from the first 100 rows, so a
+    later key was dropped and a later value type was a traceback."""
+    target = tmp_path / "out.csv"
+    rows = [{"a": None} for _ in range(150)] + [{"a": 2.5, "b": "late"}]
+    table_export.export_table(rows, target)
+    lines = target.read_text().splitlines()
+    assert lines[0] == "a,b"
+    assert lines[-1] == "2.5,late"
+
+
+def test_rows_whose_types_cannot_share_a_column_are_refused(tmp_path):
+    """STACKB-1: a refusal by name, not polars' SchemaError traceback."""
+    with pytest.raises(UqsError, match="cannot export these rows to"):
+        table_export.export_table([{"a": 1}, {"a": [1]}], tmp_path / "out.csv")
+
+
 # ---------------------------------------------------- schema_view, live meta
 
 

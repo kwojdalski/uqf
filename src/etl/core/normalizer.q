@@ -77,6 +77,9 @@
     if[not $[99h=type srcs; (11h=type key srcs) and 11h=type value srcs; 0b];
         'who,"'s input must be a dictionary of source table -> transform name, symbols both"];
     if[0=count srcs; 'who," has no input - a normalizer of nothing normalizes nothing"];
+    / a dictionary looks up the first of a repeated key, so a second mapping for the same source would never run (#3261)
+    if[count dup:where 1<count each group key srcs;
+        'who,"'s input names ",(", " sv string dup)," more than once - one source has one mapping"];
     .qetl.job.stream.normalizer.check_source[who;out]'[key srcs;value srcs];
     .qetl.job.stream.refuse_output_mismatch[who;enlist name;out];
     / before the handler is written: a refused re-declaration of a live job must leave its on_batch as it was (#2953)
@@ -88,8 +91,10 @@
     (` sv (.qetl.job.stream.namespace name),`on_batch) set handler;
     / The passthrough options (start_with_all, note, on_start, check, on_fail)
     / go straight to define, which validates them once (#1232).
-    .qetl.job.stream.define[name;(`procname`subscribe_to`outputs`on_batch!(
-        .qetl.job.procname_of[name;decl]; key srcs; enlist name; handler)),.qetl.job.stream.passthrough decl];
+    / a refused passthrough option must not leave the handler behind for a job that was never registered (#3261)
+    ok:.[{[name;sd] .qetl.job.stream.define[name;sd]; 1b};(name;(`procname`subscribe_to`outputs`on_batch!(
+        .qetl.job.procname_of[name;decl]; key srcs; enlist name; handler)),.qetl.job.stream.passthrough decl);{[e] e}];
+    if[10h=type ok; ![.qetl.job.stream.namespace name;();0b;enlist `on_batch]; 'ok];  / not a query: drops the handler name from the namespace
     / registered only once the streaming job is, as horizon does
     .qetl.job.stream.normalizer.registry[name]:enlist decl;
     name}

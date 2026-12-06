@@ -74,6 +74,22 @@
         `procname`output`input!(`ntdot1;.qt.qetl.job.stream.normalizer.canon;(enlist `src)!enlist `normtest_good);
         "*name must be a plain identifier*";"refused: ",string n]} each `zz.dot,`$("zz-dash";"9lives")};
 
+/ #3261: a dictionary finds only the first of a repeated key, so the second mapping for one source never ran.
+.qt.qetl.job.stream.normalizer.test_a_source_named_twice_is_refused:{[t]
+    .qt.qetl.job.stream.normalizer.mk_xf[`normtest_good;.qt.qetl.job.stream.normalizer.canon;.qt.qetl.job.stream.normalizer.good];
+    .qunit.assertThrows[.qetl.job.stream.normalize[`nt_dup;];
+        `procname`output`input!(`ntdup1;.qt.qetl.job.stream.normalizer.canon;`src`src!`normtest_good`normtest_good);
+        "*input names src more than once - one source has one mapping*";"the repeated source is named"];
+    .qunit.assertTrue[not `nt_dup in .qetl.job.stream.defined[];"and nothing was registered"]};
+
+/ #3261: a passthrough option refused by the streaming define left the dispatcher in a namespace no job owns.
+.qt.qetl.job.stream.normalizer.test_a_refused_passthrough_leaves_no_handler_behind:{[t]
+    .qt.qetl.job.stream.normalizer.mk_xf[`normtest_good;.qt.qetl.job.stream.normalizer.canon;.qt.qetl.job.stream.normalizer.good];
+    .qunit.assertThrows[.qetl.job.stream.normalize[`nt_orphan;];
+        `procname`output`input`start_with_all!(`ntorphan1;.qt.qetl.job.stream.normalizer.canon;(enlist `src)!enlist `normtest_good;`yes);
+        "*start_with_all must be a boolean*";"the option is refused"];
+    .qunit.assertTrue[not `on_batch in key .qetl.job.stream.namespace `nt_orphan;"and no on_batch is left for the unregistered job"]};
+
 .qt.qetl.job.stream.normalizer.test_a_missing_key_is_named:{[t]
     .qunit.assertThrows[.qetl.job.stream.normalize[`nt_b;];`procname`output!(`ntb1;.qt.qetl.job.stream.normalizer.canon);
         "*is missing input*";"a normalizer with no sources is refused by the key it lacks"]};

@@ -115,6 +115,27 @@ def test_the_budget_override_skips_only_the_estimate(old_q, monkeypatch):
         )
 
 
+def test_a_budget_skip_is_recorded_under_the_verb_that_ran(old_q, monkeypatch):
+    """STACKB-6: a restart's skipped budget was recorded as a `start`."""
+    monkeypatch.setattr(start_policy.profiles, "over_budget_procs", lambda *_a: "past the budget")
+    start_policy.resolve_profiles(
+        old_q, "essential", (), Overrides(profile_budget="testing"), verb="restart"
+    )
+    (entry,) = _record(old_q)
+    assert entry["command"] == "restart"
+
+
+def test_a_dry_run_budget_skip_writes_nothing(old_q, monkeypatch):
+    """STACKB-5: a dry run says nothing was changed, yet created the data
+    directory and appended to the override record."""
+    monkeypatch.setattr(start_policy.profiles, "over_budget_procs", lambda *_a: "past the budget")
+    members, _ = start_policy.resolve_profiles(
+        old_q, "essential", (), Overrides(profile_budget="testing"), dry_run=True
+    )
+    assert members
+    assert not old_q.torqdata.exists()
+
+
 @pytest.mark.parametrize(
     ("kw", "says"),
     [

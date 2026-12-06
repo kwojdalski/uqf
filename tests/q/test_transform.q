@@ -214,6 +214,16 @@
 
 / --- verifying ----------------------------------------------------------------
 
+/ #3261: examples with differing keys (one with a note) are a list of dicts, not a table, and verify's empty case read
+/ the first instant with `first exs`as_of`, which threw 'type.
+.qt.qetl.transform.test_verify_runs_as_of_examples_whose_keys_differ:{[t]
+    e1:(first .qt.qetl.transform.good_example[]),(enlist `as_of)!enlist 2026.09.17D10:00;
+    d:.qt.qetl.transform.decl[{[q;at] .qt.qetl.transform.mid_fn q};(e1;e1,enlist[`note]!enlist "a second example, with a note")];
+    d[`as_of]:1b;
+    .qetl.transform.define[`xf_clock_mixed;d];
+    r:@[.qetl.transform.verify;`xf_clock_mixed;{[e] e}];
+    .qunit.assertEquals[r`passed;111b;"both examples and the empty case run, and pass"]};
+
 .qt.qetl.transform.test_verify_reports_a_wrong_expected_value_with_the_value:{[t]
     ex:enlist `inputs`expected!(enlist[`quotes]!enlist .qt.qetl.transform.two_quotes;update mid:1.15 1.36 from .qt.qetl.transform.two_mids);
     .qetl.transform.define[`xf_wrong;.qt.qetl.transform.decl[.qt.qetl.transform.mid_fn;ex]];

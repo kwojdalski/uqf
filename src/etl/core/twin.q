@@ -104,7 +104,9 @@
 / @param live the live job's declaration
 / @return a symbol
 / @private
-.qetl.twin.live_transform:{[live] $[99h=type live; live`transform; `]}
+/ A key the declaration lacks is asked by name: indexing it gives the null of the FIRST value's type, a symbol list
+/ when subscribe_to comes first, and the comparisons downstream threw a bare 'type (#3261).
+.qetl.twin.live_transform:{[live] $[99h=type live; $[`transform in key live; live`transform; `]; `]}
 
 / Does the twin share its live job's calculation?
 / @param twin_transform the transform the backfill applies

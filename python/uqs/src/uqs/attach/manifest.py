@@ -27,6 +27,7 @@ from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, datetime
 from pathlib import Path
 
+from uqs import state
 from uqs.attach import config
 from uqs.attach.config import Attachment, AttachmentError
 from uqs.stack.attach_state import MANIFEST_FILE
@@ -167,7 +168,7 @@ class Manifest:
         data = asdict(self)
         data.pop("path")
         data["schema"] = SCHEMA_VERSION
-        config.atomic_write(self.path, json.dumps(data, indent=2, sort_keys=True) + "\n")
+        state.write_atomic(self.path, json.dumps(data, indent=2, sort_keys=True) + "\n")
 
     def event(self, what: str, detail: str = "") -> None:
         self.history.append({"at": now(), "event": what, "detail": detail})

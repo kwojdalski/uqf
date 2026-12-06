@@ -23,6 +23,12 @@ A tree is published only once it is proven:
 What was converted is in REPORT beside the tree; a refusal is in FAILED. An
 unchanged source (FINGERPRINT over every copied file and the converter) reuses
 the published tree, so a `stop` or `status` does not convert again.
+
+In a git checkout the copied files are the ones git carries - tracked, or
+untracked and not ignored, as an installed bundle job is - so an ignored
+scripts/output (a former data directory, gigabytes of HDB) is neither copied
+nor hashed on every start (STACK3-10). A release has no .git and nothing
+ignored in it, so every file under COPIED is taken.
 """
 
 from __future__ import annotations
@@ -30,6 +36,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -161,14 +168,36 @@ def converter(root: Path) -> ModuleType:
     return module
 
 
+def _carried(root: Path) -> list[Path] | None:
+    """The files under COPIED that git carries - tracked, or untracked and not
+    ignored - or None where `root` is no git checkout (a release)."""
+    if not (root / ".git").exists():
+        return None
+    # A hook's GIT_DIR would point git at another repository than `root`.
+    env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE")}
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others",
+             "--exclude-standard", "--", *COPIED],
+            env=env, capture_output=True, text=True, timeout=60, check=False,
+        )  # fmt: skip
+    except OSError, subprocess.TimeoutExpired:
+        return None
+    if done.returncode != 0:
+        return None
+    return [root / rel for rel in done.stdout.split("\0") if rel]
+
+
 def sources(root: Path) -> dict[str, Path]:
     """Every file the tree copies, by its path relative to `root`."""
+    carried = _carried(root)
+    if carried is None:
+        carried = [path for top in COPIED for path in (root / top).rglob("*")]
     found: dict[str, Path] = {}
-    for top in COPIED:
-        for path in sorted((root / top).rglob("*")):
-            rel = path.relative_to(root)
-            if path.is_file() and not SKIPPED_DIRS & set(rel.parts) and path.suffix != ".pyc":
-                found[rel.as_posix()] = path
+    for path in sorted(carried):
+        rel = path.relative_to(root)
+        if path.is_file() and not SKIPPED_DIRS & set(rel.parts) and path.suffix != ".pyc":
+            found[rel.as_posix()] = path
     return found
 
 
@@ -280,11 +309,13 @@ def _published(paths: UqsPaths, fp: str, qcmd: str | None = None) -> bool:
     return said.get("fingerprint") == fp and (qcmd is None or said.get("interpreter") == qcmd)
 
 
-def is_current(paths: UqsPaths) -> bool:
-    """Whether the published tree is the one `prepare` would publish now: a
-    start that would write nothing to it (a rehearsal's check, #1902)."""
+def is_current(paths: UqsPaths, qcmd: str) -> bool:
+    """Whether the published tree is the one `prepare` would publish now on
+    `qcmd`: a start that would write nothing to it (a rehearsal's check,
+    #1902). A tree proven on another q is not current (STACKB-9): `prepare`
+    would probe it again, and a rehearsal must not."""
     root = paths.repo_root
-    return _published(paths, fingerprint(root, sources(root)))
+    return _published(paths, fingerprint(root, sources(root)), qcmd)
 
 
 def prepare(paths: UqsPaths, qcmd: str, env: Mapping[str, str]) -> Path:

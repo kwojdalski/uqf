@@ -464,7 +464,13 @@
 
 .qt.qtorq.pipeline.test_plant_roll_is_a_day_before_the_plants_next_roll:{[t]
     / the plant's own boundary, whatever zone the host or this process is in (#2191)
-    .qunit.assertEquals[.qtorq.plant_roll {[q] 2026.10.11D00:00:00};2026.10.10D00:00:00;"asked of the plant: its next roll less a day"]};
+    .qunit.assertEquals[.qtorq.plant_roll {[q] (2026.10.11D00:00:00;0D 0D)};2026.10.10D00:00:00;"asked of the plant: its next roll less a day"]};
+
+/ #3261: on the day a roll zone springs forward the day is 23 hours long: London's next roll is 23:00 UTC, and the log
+/ began at the previous local midnight, 00:00 UTC - not a whole day before.
+.qt.qtorq.pipeline.test_plant_roll_moves_with_the_roll_zones_offset_change:{[t]
+    .qunit.assertEquals[.qtorq.plant_roll {[q] (2026.03.29D23:00:00;0D01 0D)};2026.03.29D00:00:00;"spring forward: 23 hours"];
+    .qunit.assertEquals[.qtorq.plant_roll {[q] (2026.10.26D00:00:00;0D 0D01)};2026.10.24D23:00:00;"fall back: 25 hours"]};
 
 .qt.qtorq.pipeline.test_plant_day_is_the_day_of_the_plants_current_log_directory:{[t]
     root:.qt.qtorq.pipeline.plant_root[];
