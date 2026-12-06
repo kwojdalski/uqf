@@ -110,6 +110,23 @@
     .qetl.coverage.stage_completion[up`dataset;up`partition;`other;2026.09.17D12:00;2026.09.17D13:00;5];
     .qunit.assertEquals[ct[];2026.09.17D12:00:00;"another release's coverage is not merged in"]};
 
+/ #3314: torq_backfill.q loads only the worker's closure, and the upstream was named only by a symbol the load plan did not follow - so
+/ complete_through found the upstream undefined, returned -0Wp, and every live run was idle with no error.
+.qt.qpipe.job.hdb_flow_segment_stats_backfill.test_a_selected_load_of_the_twin_defines_its_upstream_worker:{[t]
+    w:.qt.support.selected_load `hdb_flow_segment_stats_backfill;
+    .qunit.assertTrue[`hdb_flow_segment_stats_backfill in w;"the twin itself"];
+    .qunit.assertTrue[.qpipe.source.hdb_flow_segment_stats.upstream in w;"and the worker whose coverage its complete_through reads"]};
+
+.qt.qpipe.job.hdb_flow_segment_stats_backfill.test_an_upstream_not_loaded_is_refused_by_name:{[t]
+    .qpipe.job.hdb_flow_segment_stats_backfill.init[.qt.qpipe.job.hdb_flow_segment_stats_backfill.spec_for[`v1;2026.09.17D10:00;2026.09.17D12:00]];
+    keep:.qpipe.source.hdb_flow_segment_stats.upstream;
+    .qpipe.source.hdb_flow_segment_stats.upstream:`zz_not_loaded;
+    r:.qunit.assertThrows[.qpipe.source.hdb_flow_segment_stats.complete_through;1i;
+        "hdb_flow_segment_stats: complete_through reads zz_not_loaded's coverage, and zz_not_loaded is not loaded in this process*";
+        "not -0Wp, which clips every live window away with no error"];
+    .qpipe.source.hdb_flow_segment_stats.upstream:keep;
+    r};
+
 .qt.qpipe.job.hdb_flow_segment_stats_backfill.test_a_gap_in_flow_segments_coverage_stops_the_bound:{[t]
     .qpipe.job.hdb_flow_segment_stats_backfill.init[.qt.qpipe.job.hdb_flow_segment_stats_backfill.spec_for[`v1;2026.09.17D10:00;2026.09.17D13:00]];
     up:.qetl.job.bounded.def `hdb_flow_segment_backfill;
