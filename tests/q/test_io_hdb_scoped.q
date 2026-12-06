@@ -172,6 +172,47 @@ system "l scripts/jobs/attached_lib.q";
         "the root holds the dates and sym, no staging, no lock directory: a reader maps every directory in it"];
     .qunit.assertTrue[not ()~key hsym `$.qetl.io.staging root;"the staging area exists, beside the root"]};
 
+/ --- no date the stack has no partition for (#3315) --------------------------
+/ The native fixture holds 2026.01.01-03, with `other` in 01 and 02 and only iodeals in 03. A partitioned
+/ database needs every table in every partition: a new date holding only iodeals breaks `other`.
+
+.qt.qetl.hdb_scoped.test_a_date_between_native_partitions_is_refused_and_nothing_is_written:{[t]
+    root:.qt.qetl.hdb_scoped.native[];
+    .qt.qetl.hdb_scoped.put[root;`other;([] time:enlist 2026.01.05D07:00:00.000000000; sym:enlist `EURUSD; qty:enlist 9)];
+    m:.qetl.io.hdb_scoped[root;`time;.qt.qetl.hdb_scoped.bounds[]];
+    before:.qt.qetl.hdb_scoped.fingerprint[root];
+    b:update time:2026.01.04D10:00:00.000000000 from .qt.qetl.hdb_scoped.batch[];
+    .qunit.assertThrows[{[m;b;ignored] .qetl.io.write[m;`iodeals;b]}[m;b];::;
+        "hdb_scoped: iodeals would create 2026.01.04 in dest_test, which the stack has no partition for: other would be missing there and fail every query spanning it - backfill only dates the stack holds";
+        "the date and the native table it would break are named"];
+    .qunit.assertEquals[.qt.qetl.hdb_scoped.fingerprint[root];before;"every file and the sym domain are as they were"];
+    .qunit.assertTrue[()~key hsym `$(string root),"/2026.01.04";"and no partition was created"]};
+
+.qt.qetl.hdb_scoped.test_a_date_past_the_latest_partition_is_refused_by_keyed_writes_too:{[t]
+    root:.qt.qetl.hdb_scoped.native[];
+    .qt.qetl.hdb_scoped.put[root;`other;([] time:enlist 2026.01.03D07:00:00.000000000; sym:enlist `EURUSD; qty:enlist 9)];
+    m:.qetl.io.hdb_scoped[root;`time;.qt.qetl.hdb_scoped.bounds[]];
+    b:update time:2026.01.06D10:00:00.000000000 from .qt.qetl.hdb_scoped.batch[];
+    o:@[.qt.qetl.hdb_scoped.opts`replace;`range_from`range_to;:;2026.01.06D00:00:00.000000000 2026.01.07D00:00:00.000000000];
+    .qunit.assertThrows[{[m;b;o;ignored] .qetl.io.write_keyed[m;`iodeals;b;o]}[m;b;o];::;
+        "hdb_scoped: iodeals would create 2026.01.06 in dest_test, which the stack has no partition for: other would be missing there*";
+        "past the latest partition the database would list only iodeals: refused"];
+    .qunit.assertTrue[()~key hsym `$(string root),"/2026.01.06";"no partition was created"]};
+
+/ The run's own tables are not native: a worker writing two tables into a fresh root creates dates for both.
+.qt.qetl.hdb_scoped.test_an_hdb_holding_only_the_table_may_gain_dates:{[t]
+    root:`$":",first system"mktemp -d";
+    .qt.qetl.hdb_scoped.put[root;`iodeals;.qt.qetl.hdb_scoped.batch[]];
+    m:.qetl.io.hdb_scoped[root;`time;.qt.qetl.hdb_scoped.bounds[]];
+    n:.qetl.io.write[m;`iodeals;update time:2026.01.05D10:00:00.000000000 from .qt.qetl.hdb_scoped.batch[]];
+    .qunit.assertEquals[n;1;"no native table exists for the new date to break"];
+    .qunit.assertTrue[not ()~key hsym `$(string root),"/2026.01.05/iodeals";"and the date was written"]};
+
+.qt.qetl.hdb_scoped.test_the_partition_check_names_only_q:{[t]
+    / the -force path evaluates it on the writer, which loaded none of uqf's code
+    .qunit.assertEquals[.qetl.io.scoped_native `:/no/such/root_3315;`symbol$();"an empty root has no native table"];
+    .qunit.assertEquals[count each ss[;".qetl"] each string (.qetl.io.scoped_native;.qetl.io.scoped_require_partitions);0 0;"no uqf name is referenced"]};
+
 / --- replace keeps everything outside its window ------------------------------
 
 .qt.qetl.hdb_scoped.test_replace_keeps_rows_outside_the_window_and_every_other_date_and_table:{[t]

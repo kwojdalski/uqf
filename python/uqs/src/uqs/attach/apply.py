@@ -239,7 +239,9 @@ def _attach(m, ipc, att, c: Proc, spec: TableSpec, tp: Proc, depends: list[int])
          "subtables_before": spec.name in probe.get("subtables", [])}, depends,
     )  # fmt: skip
     try:
-        answer = ipc.call(c.endpoint, "consumer_attach", _request(m, att, spec))
+        # the plant the table is registered on: a consumer of several subscribes through it (#3315)
+        req = {**_request(m, att, spec), "tickerplant": tp.procname}
+        answer = ipc.call(c.endpoint, "consumer_attach", req)
         after = _subscribers(ipc, tp, spec.name)
     except IpcError as exc:
         m.finish(op, manifest.PENDING, note=f"outcome unknown: {exc.reason}")

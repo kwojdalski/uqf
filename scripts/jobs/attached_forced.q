@@ -53,18 +53,21 @@
 / @param target the table
 / @param rows the date's rows, with a time column and no date column
 / @return the rows appended
-/ @throws error when the batch's columns or types differ from the partition's
-/ The writer runs none of our code, so the type check travels with the call (GH2-11): forced_append is a
-/ projection that carries forced_require_types as its first argument, and serializes with it.
-.qdev.attached.forced_append:{[check;root;d;target;rows]
+/ @throws error when the batch's columns or types differ from the partition's, or the date is one the
+/   writer's HDB has no partition for while it holds other tables (.qetl.io.scoped_require_partitions, #3315)
+/ The writer runs none of our code, so the checks travel with the call (GH2-11): forced_append is a
+/ projection that carries forced_require_types, scoped_native and scoped_require_partitions as its first
+/ arguments, and serializes with them. The native tables are read on each call: a forced run writes one table.
+.qdev.attached.forced_append:{[check;native;require;root;d;target;rows]
     db:$[null root; hsym .wdb.hdbdir; root];
     part:` sv .Q.par[db;d;target],`;
+    require[db;native db;target;`$1_string db;enlist d];
     check[.Q.par[db;d;target];rows];
     data:.Q.en[db;rows];
     have:key part;
     if[`sym in have; @[{@[x;`sym;`#]};part;::]];
     $[()~have; part set data; part upsert data];
-    count data}[.qdev.attached.forced_require_types]
+    count data}[.qdev.attached.forced_require_types;.qetl.io.scoped_native;.qetl.io.scoped_require_partitions]
 
 / Evaluated BY THE WRITER at the end: sort each date's partition by sym then time and put `p# on
 / sym (where the interpreter can), as a finished partition is left. Returns how many it sorted.

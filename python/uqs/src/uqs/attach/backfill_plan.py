@@ -191,6 +191,9 @@ def build_plan(
             {"process": r.procname, "host": r.host, "port": r.port}
             for r in admission.reload_targets
         ],
+        "gateway_targets": [
+            {"process": g.procname, "host": g.host, "port": g.port} for g in admission.gateways
+        ],
         "readers_not_serving": [
             {"process": r.procname, "detail": r.detail} for r in admission.readers if not r.serves
         ],
@@ -223,7 +226,8 @@ def render(plan: dict[str, Any]) -> str:
             if p["has_dataset"]
             else "exists"
             if p["exists"]
-            else "would be created"
+            # the runner refuses rows for it while the HDB lists other tables (#3315)
+            else "no native partition: refused unless the HDB holds no other table"
         )
         lines.append(f"    {p['date']}  {state}")
     lines.append(f"  writes it     {', '.join(plan['writers'])}")
@@ -243,6 +247,8 @@ def render(plan: dict[str, Any]) -> str:
     )
     targets = ", ".join(f"{t['process']}:{t['port']}" for t in plan["reload_targets"]) or "none"
     lines.append(f"  reload        {targets}")
+    gateways = ", ".join(f"{g['process']}:{g['port']}" for g in plan["gateway_targets"]) or "none"
+    lines.append(f"  tell gateways {gateways} (reloadstart, reloadend)")
     for r in plan["readers_not_serving"]:
         lines.append(f"    not reloaded  {r['process']} ({r['detail']})")
     return "\n".join(lines)

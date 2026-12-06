@@ -162,12 +162,18 @@ Nothing is published through the tickerplant, and today's RDB is not populated.
   `uqs job attachment add NAME`. A `--writer` run with `--override any-writer`
   checks nothing.
 - Every affected date must be before the date any writer is filling.
+- Every affected date must already have a partition in the HDB. A partitioned
+  HDB needs every table in every partition, so a date that held only the
+  backfilled table would break every native table that spans it. The runner
+  refuses such a date before writing it, and so does `--override any-writer`. An
+  HDB that holds no other table may still gain dates.
 - A `compression` process on the stack is a blocker.
 - A run is not coordinated with `dbmaint` or q run against the directory by
   hand, or with an end of day started by hand.
 
 The end-of-day fence refuses a run within an hour before the next roll, within
-an hour after the last, or while a reload is open, all on the wdb's clock. A run
+an hour after the last, or while a reload is open, all on the wdb's clock. The
+next roll is TorQ's `.eodtime.getroll` of that clock, asked at admission. A run
 under way stops writing when the fence begins.
 
 `replace` clears only its own window. A run does not fill other dates with the
@@ -175,6 +181,12 @@ table, so an older partition that lacks the table stays without it.
 `uqs data check --attachment NAME --apply` writes an empty table into those
 partitions, on the stack's host ([one table, in any
 HDB](hdb.md#one-table-in-any-hdb)).
+
+When readers reload, the stack's gateways are told `reloadstart` before and
+`reloadend` after, as a native end of day tells them. A gateway re-reads the
+dates and tables it routes by on `reloadend`, and one that cannot be told leaves
+the run not queryable. `uqs data check` and `uqs data alter` tell them the same
+way.
 
 A failed window is neither written nor covered, and the next run redoes it.
 `written_not_queryable` (exit 3) means the rows are written and covered, but a

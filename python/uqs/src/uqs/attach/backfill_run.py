@@ -143,6 +143,12 @@ def q_date(day: date) -> str:
     return day.strftime("%Y.%m.%d")
 
 
+def endpoints(rows: list[dict[str, Any]]) -> str:
+    """Processes as the runner's -readers and -gateways take them: name@host:port,...,
+    or _none_."""
+    return ",".join(f"{r['process']}@{r['host']}:{r['port']}" for r in rows) or "_none_"
+
+
 def calendar_flags(co: dict[str, Any]) -> list[str]:
     """`-calendar` when the stack files rows other than by UTC midnight (#2193): the q runner
     loads TorQ's own eodtime.q over it, so rows land in the partition the stack names."""
@@ -207,8 +213,9 @@ def runner_flags(
         "-owner",
         str(owner),
         "-readers",
-        ",".join(f"{r['process']}@{r['host']}:{r['port']}" for r in plan["reload_targets"])
-        or "_none_",
+        endpoints(plan["reload_targets"]),
+        "-gateways",
+        endpoints(plan["gateway_targets"]),
         "-user",
         user,
         *calendar_flags(plan["coordination"]),
