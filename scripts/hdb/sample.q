@@ -40,7 +40,8 @@
 / stays queryable. A day the source has no partition for is `none`: nothing
 / is written for it. A table the destination holds and the run does not
 / sample is `fill` too, in each partition the run adds, and a sampled table
-/ new to the destination in each partition it already has (STACKA-13).
+/ new to the destination in each partition it already has, a `none` day
+/ among them (STACKA-13, #3346).
 
 args:.z.x;
 if[8>count args; -2 "hdb_sample: needs 8 arguments - see the header"; exit 2];
@@ -145,11 +146,16 @@ plan:([] partition:`date$(); table:`symbol$(); status:`symbol$(); source_rows:`l
 / (STACKA-13): each table the destination already holds and the run does not
 / sample gets an empty one in each partition the run adds, shaped as the
 / destination's own; each sampled table new to the destination gets an empty
-/ one in each partition it already has that the run does not sample.
+/ one in each partition it already has that the run does not write it into.
 dst_tables:distinct raze {[d] t where holds[dst;d] each t:key ` sv dst,`$string d} each dst_days;
 added_days:(exec distinct partition from plan where status in `copy`fill) except dst_days;
 {[dt] `plan insert (dt 0;dt 1;`fill;0;0)} each added_days cross dst_tables except wanted;
-{[t] {[t;d] `plan insert (d;t;`fill;0;0)}[t] each dst_days except days} each wanted except dst_tables;
+/ A sampled day the source has no partition for (`none`) is one the run does
+/ not write either, so it is filled there too when the destination has it (#3346).
+{[t]
+    {[t;d] `plan insert (d;t;`fill;0;0)}[t] each dst_days except days;
+    update status:`fill from `plan where table=t, status=`none, partition in dst_days;
+    } each wanted except dst_tables;
 
 conflicts:select from plan where status=`conflict;
 if[count conflicts;

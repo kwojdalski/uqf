@@ -195,6 +195,27 @@ def test_sampling_some_tables_into_a_rehearsal_hdb_keeps_every_partition_whole(h
     assert load.strip() == "20 300", "every partition holds every table: the HDB loads whole"
 
 
+def test_a_new_table_fills_a_destination_day_the_source_has_no_partition_for(hdbs, tmp_path):
+    """STACK4-4 (#3346): a sampled day the source lacks is `none`, and the new
+    table was left out of the destination's partition for it - the last one,
+    so q's table list lost the table and the HDB did not load it."""
+    src, dst, q = hdbs
+    make = f'''dst:hsym `$"{dst}";
+        orders:([] time:2026.11.21D09:00:00+til 3; sym:3#`EURUSD; qty:til 3);
+        .Q.dpft[dst;2026.11.21;`sym;`orders]; exit 0'''
+    _run(q, make, tmp_path)
+    doc = _sample(tmp_path, src, dst, tables=("quote",), days=(D20, D21), apply=True)
+    status = {(r["partition"], r["table"]): r["status"] for r in doc["partitions"]}
+    assert status[("2026.11.21", "quote")] == "fill", "the destination's day gets the quote"
+    load = _run(
+        q,
+        f'system "l {dst}"; -1 " " sv string (count select from quote; count select from orders);'
+        " exit 0",
+        tmp_path,
+    )
+    assert load.strip() == "20 3", "every partition holds every table: the HDB loads whole"
+
+
 def test_a_schema_mismatch_stops_before_any_write(hdbs, tmp_path):
     src, dst, q = hdbs
     _run(

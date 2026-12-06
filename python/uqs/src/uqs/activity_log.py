@@ -33,7 +33,9 @@ actions and interactions, the way a log level shows that level and above.
 from __future__ import annotations
 
 import datetime as dt
+import fcntl
 import json
+import os
 import shutil
 import sqlite3
 import tempfile
@@ -122,6 +124,41 @@ def history_file(torqdata: Path) -> Path:
     """Where a stack keeps its activity history: beside the workers' status
     files, so `uqs clean` removes it with the rest of $TORQDATA."""
     return torqdata / "frontend" / "activity.sqlite3"
+
+
+def hold_history(history: Path) -> int:
+    """Mark `history` as open for this process's life: a shared flock on the file
+    beside it, held by the fd returned - close that fd to release it.
+
+    `uqs clean` asks history_in_use before removing $TORQDATA: removing the
+    database under a frontend that has it open loses every later row in
+    silence, SQLite writing on into the unlinked file (RACES3-5, #3346)."""
+    history.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(_open_marker(history), os.O_RDWR | os.O_CREAT, 0o644)
+    fcntl.flock(fd, fcntl.LOCK_SH)
+    return fd
+
+
+def history_in_use(history: Path) -> bool:
+    """Whether some process holds `history` open through hold_history."""
+    marker = _open_marker(history)
+    if not marker.is_file():
+        return False
+    try:
+        fd = os.open(marker, os.O_RDWR)
+    except OSError:
+        return False
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return True
+    finally:
+        os.close(fd)
+    return False
+
+
+def _open_marker(history: Path) -> Path:
+    return history.with_name(f".{history.name}.open")
 
 
 #: Most rows one page of the view returns, and most one export writes.

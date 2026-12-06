@@ -85,6 +85,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import logging
+import os
 import re
 import sqlite3
 import threading
@@ -107,6 +108,7 @@ from uqs.activity_log import (
     OUTCOMES,
     SOURCES,
     Query,
+    hold_history,
     select,
     stamp,
 )
@@ -746,9 +748,12 @@ class ActivityStore:
         )
         # Opening is the one failure that stops the API: a configured history
         # that cannot be kept should be fixed, not discovered missing later.
+        self._held: int | None = None
         try:
             if path is not None:
                 path.parent.mkdir(parents=True, exist_ok=True)
+                # what `uqs clean` asks before it removes the file (RACES3-5, #3346)
+                self._held = hold_history(path)
             self._db = sqlite3.connect(
                 ":memory:" if path is None else str(path),
                 check_same_thread=False,
@@ -1018,6 +1023,9 @@ class ActivityStore:
     def close(self) -> None:
         with self._lock:
             self._db.close()
+            if self._held is not None:
+                os.close(self._held)
+                self._held = None
 
 
 class RateLimit:

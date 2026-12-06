@@ -311,6 +311,55 @@ def test_a_refusal_names_a_few_running_processes_and_counts_the_rest(fake_paths,
         stack_clean.clean(fake_paths)
 
 
+def test_clean_is_refused_while_an_attached_backfill_runs(fake_paths, monkeypatch):
+    """STACKA3-16 (#3346): an attached run keeps its ledger and checkpoint under
+    status/attached/, and is no TorQ process: clean removed them under it."""
+    from uqs.stack import backfill_status, runs
+
+    _tree(fake_paths.torqdata)
+    _stack_up(monkeypatch)
+    state = runs.status_dir(fake_paths) / "attached" / "demo_att-0123456789ab"
+    state.mkdir(parents=True)
+    owner = {"destination": "0123456789ab", "worker": "demo_backfill", "pid": 4242}
+    monkeypatch.setattr(backfill_status, "_owners", lambda attachment: [owner])
+    with pytest.raises(UqsError, match=r"an attached backfill is running \(demo_att-0123456789ab"):
+        stack_clean.clean(fake_paths)
+    assert state.is_dir()
+
+
+def test_clean_is_refused_while_the_hdb_has_a_live_writer(fake_paths, monkeypatch):
+    """STACKA3-16 (#3346): an offline compress, migrate, seed or sample holds the
+    HDB's write lock or a claim, and is no TorQ process either."""
+    from uqs.stack import hdb_compress_offline
+
+    _tree(fake_paths.torqdata)
+    _stack_up(monkeypatch)
+    held = lambda root: [f"{root}/lock (process 4242 on here)"]  # noqa: E731
+    monkeypatch.setattr(hdb_compress_offline, "live_holders", held)
+    with pytest.raises(UqsError, match="the HDB is held by a live writer"):
+        stack_clean.clean(fake_paths)
+    assert (fake_paths.torqdata / "hdb" / "2026.09.01" / "trade").exists()
+
+
+def test_clean_is_refused_while_a_frontend_holds_its_history_open(fake_paths, monkeypatch):
+    """RACES3-5 (#3346): SQLite writes on into a removed file, so a frontend
+    lost every later row in silence. Once it lets go, clean removes it."""
+    import os
+
+    from uqs.activity_log import history_file, hold_history
+
+    _tree(fake_paths.torqdata)
+    _stack_up(monkeypatch)
+    fd = hold_history(history_file(fake_paths.torqdata))
+    try:
+        with pytest.raises(UqsError, match="a frontend has .*activity.sqlite3 open"):
+            stack_clean.clean(fake_paths)
+    finally:
+        os.close(fd)
+    stack_clean.clean(fake_paths)
+    assert not fake_paths.torqdata.exists()
+
+
 def test_clean_is_refused_while_a_lifecycle_command_holds_the_lock(fake_paths, monkeypatch):
     """#2742: a start under way holds the lifecycle lock; clean does not wait on it."""
     import threading

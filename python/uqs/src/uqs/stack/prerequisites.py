@@ -72,6 +72,18 @@ def check_data_dir_was_migrated(paths: UqsPaths) -> None:
         )
 
 
+def make_data_dir(paths: UqsPaths) -> Path:
+    """The data directory, made - for a record written before bootstrap runs.
+
+    Refused as check_data_dir_was_migrated refuses: making it while the former
+    one still holds the data would disarm that guard for good (STACKB3-7,
+    #3346), and the next bootstrap would seed an empty HDB beside the old one.
+    """
+    check_data_dir_was_migrated(paths)
+    paths.torqdata.mkdir(parents=True, exist_ok=True)
+    return paths.torqdata
+
+
 def check_prerequisites(paths: UqsPaths) -> None:
     check_data_dir_was_migrated(paths)
     if not (paths.torqhome / "torq.q").is_file():
