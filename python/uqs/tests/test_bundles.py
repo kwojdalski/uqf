@@ -19,7 +19,7 @@ from uqs.cli.job import install as cli_install
 from uqs.cli.job import install_bundle as cli_bundle
 from uqs.cli.job.regenerate import _DERIVED
 from uqs.paths import CATALOG_FILE, REACTION_DIR, SOURCE_DIR, STREAM_DIR, TABLES_FILE, WORKER_DIR
-from uqs.stack import bundle_blocks, bundles
+from uqs.stack import bundle_blocks, bundle_instance, bundles
 from uqs.stack.bundles import LEDGER, OVERRIDES_FILE, BundleError
 
 SOURCE = "source_name:`piggy\n.qetl.source.define[source_name;`columns!enlist `time];\n"
@@ -429,7 +429,7 @@ def test_cli_refuses_a_worktree_even_with_the_marker(
     bundle: Path, cli_repo: Path, log_text
 ) -> None:
     (cli_repo / ".git").write_text("gitdir: /elsewhere/.git/worktrees/x\n")
-    (cli_repo / bundles.INSTANCE_MARKER).touch()
+    (cli_repo / bundle_instance.INSTANCE_MARKER).touch()
     code, _out = _run(str(bundle), "--yes")
     assert code == 1
     assert "is a development checkout" in log_text()
@@ -437,7 +437,7 @@ def test_cli_refuses_a_worktree_even_with_the_marker(
 
 def test_cli_installs_into_a_clone_marked_as_an_instance(bundle: Path, cli_repo: Path) -> None:
     (cli_repo / ".git").mkdir()
-    (cli_repo / bundles.INSTANCE_MARKER).touch()
+    (cli_repo / bundle_instance.INSTANCE_MARKER).touch()
     code, out = _run(str(bundle), "--yes")
     assert code == 0, out
     assert (cli_repo / LEDGER).is_file()

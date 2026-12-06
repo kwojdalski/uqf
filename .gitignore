@@ -37,7 +37,7 @@ actual/
 /dist/
 
 # A separate clone's declaration that bundles may be installed into it
-# (uqs.stack.bundles.INSTANCE_MARKER, #2732): never a commit of this repository.
+# (uqs.stack.bundle_instance.INSTANCE_MARKER, #2732): never a commit of this repository.
 /.uqf-instance
 
 # Everything the repository generates at runtime: the stack's data directory

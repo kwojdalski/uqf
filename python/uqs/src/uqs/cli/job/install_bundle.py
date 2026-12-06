@@ -24,7 +24,7 @@ from uqs.cli.common.safety import dry_run_note
 from uqs.cli.common.shared import _die, console, log
 from uqs.cli.job.regenerate import _DERIVED, _regenerate_derived, derived_command, tree_lock
 from uqs.paths import INSTALLED_CONNECTORS, UqsError
-from uqs.stack import bundles
+from uqs.stack import bundle_instance, bundles
 from uqs.stack.install import Mode, Status
 
 
@@ -132,7 +132,7 @@ def _plan_and_install(
         console.print(f"[dim]not installed (q tests): {', '.join(p.name for p in plan.tests)}[/]")
     if dry_run:
         try:
-            bundles.refuse_development_checkout(root)
+            bundle_instance.refuse_development_checkout(root)
         except bundles.BundleError as exc:
             # --dry-run works anywhere; the run it previews does not (#2948)
             console.print(f"[yellow]the real run would be refused here:[/] {escape(str(exc))}")
@@ -141,7 +141,7 @@ def _plan_and_install(
         console.print(dry_run_note())
         return
     try:
-        bundles.refuse_development_checkout(root)
+        bundle_instance.refuse_development_checkout(root)
     except bundles.BundleError as exc:
         _die(exc)
     copies = [(s, root / INSTALLED_CONNECTORS / plan.bundle.name / s.name) for s in plan.connectors]
