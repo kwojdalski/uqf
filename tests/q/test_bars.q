@@ -342,6 +342,64 @@
     p:.qt.qetl.job.stream.bars.published[];
     .qunit.assertEquals[p`bar_start;2026.10.09D23:58:00 2026.10.09D23:59:00;"the timer closes it once the lateness has passed"]};
 
+/ #3261: a check that held the bars (on_fail `hold) saw their windows evicted and marked closed all the same, so
+/ the bars were never published, not even once the check passed.
+.qt.qetl.job.stream.bars.flagged:1b
+.qt.qetl.job.stream.bars.switched:{[rows]
+    $[.qt.qetl.job.stream.bars.flagged;
+        ([] check:enlist `gate; status:enlist `breach; detail:enlist "upstream flagged");
+        ([] check:`symbol$(); status:`symbol$(); detail:())]}
+
+.qt.qetl.job.stream.bars.test_bars_a_check_holds_stay_open_until_it_passes:{[t]
+    if[not `bt_hold in .qetl.job.stream.bars.defined[];
+        .qetl.job.stream.at_bars[`bt_hold;`procname`events`event_time`transform`outputs`width`lateness`period`check`on_fail!(
+            `bt_hold1;`bt_fills;`source_time;`exec_bars;enlist `bt_bar;0D00:01:00;0D00:00:05;0D00:00:01;.qt.qetl.job.stream.bars.switched;`hold)]];
+    nm:.qt.qetl.job.stream.bars.job`bt_hold;
+    `.qt.qetl.job.stream.bars.flagged set 1b;
+    .qt.qetl.job.stream.bars.feed[nm;.qt.qetl.job.stream.bars.fill[.qt.qetl.job.stream.bars.t0+0D00:00:30;`EURUSD;1f;1.1]];
+    n:.qt.support.captured_log[0b] {[nm;x] .qt.qetl.job.stream.bars.ns[nm;`close_ready][.qt.qetl.job.stream.bars.t0+0D00:01:10]}[nm];
+    .qunit.assertEquals[(count .qt.qetl.job.stream.bars.sent;count .qt.qetl.job.stream.bars.ns[nm;`pending];count .qt.qetl.job.stream.bars.ns[nm;`closed]);0 1 0;
+        "held: nothing sent, the row kept, the window not closed"];
+    `.qt.qetl.job.stream.bars.flagged set 0b;
+    .qunit.assertEquals[.qt.qetl.job.stream.bars.ns[nm;`close_ready][.qt.qetl.job.stream.bars.t0+0D00:01:20];1;"the next tick publishes it once the check passes"];
+    .qunit.assertEquals[(.qt.qetl.job.stream.bars.published[])`bar_start;enlist .qt.qetl.job.stream.bars.t0;"the held window's bar"]};
+
+/ #3261: end of day under `lateness left the day's last window open but moved the day marker past the day, so a restart
+/ before the timer closed it replayed nothing of that day and the window's rows were lost.
+.qt.qetl.job.stream.bars.test_a_window_end_of_day_leaves_open_holds_the_day_marker:{[t]
+    dir:"build/test-bars-open-day";
+    system"rm -rf ",dir;
+    setenv[`UQF_STATUS_DIR;dir];
+    if[not `bt_lat_mark in .qetl.job.stream.bars.defined[];
+        .qetl.job.stream.at_bars[`bt_lat_mark;`procname`events`event_time`end_of_day`transform`outputs`width`lateness`period!(
+            `bt_lat_mark1;`bt_fills;`source_time;`lateness;`exec_bars;enlist `bt_bar;0D00:01:00;0D00:10:00;0D00:00:01)]];
+    nm:.qt.qetl.job.stream.bars.job`bt_lat_mark;
+    keep:.qetl.job.stream.running;
+    `.qetl.job.stream.running set enlist nm;
+    .qetl.job.stream.mark_day_ran[nm;.qt.qetl.job.stream.bars.d1];
+    .qt.qetl.job.stream.bars.feed[nm;.qt.qetl.job.stream.bars.fill[2026.10.09D23:59:30;`EURUSD;1f;1.1]];
+    `.qt.qetl.job.stream.bars.clock set 2026.10.10D00:00:01;
+    .qetl.job.stream.end_of_day .qt.qetl.job.stream.bars.d1;
+    held:.qetl.job.stream.last_day_ran nm;
+    .qt.qetl.job.stream.bars.ns[nm;`close_ready][2026.10.10D00:10:01];
+    moved:.qetl.job.stream.last_day_ran nm;
+    `.qetl.job.stream.running set keep;
+    .qunit.assertEquals[held;.qt.qetl.job.stream.bars.d1;"the day stays unclosed while its last window is open"];
+    .qunit.assertEquals[(count .qt.qetl.job.stream.bars.sent;moved);(1;.qt.qetl.job.stream.bars.d1+1);"and moves on once the timer closes it"]};
+
+/ #3261: end of day cut the day at UTC midnight, not at the plant's roll: a plant rolling at 21:00 UTC had the new day's
+/ first window closed at its end of day, and that window's later rows dropped as late.
+.qt.qetl.job.stream.bars.test_end_of_day_cuts_at_the_plants_roll:{[t]
+    nm:.qt.qetl.job.stream.bars.job`bt_roll;
+    .qetl.job.stream.rolling.roll_hooks[nm]:enlist {[] 2026.10.09D21:00:00};
+    .qt.qetl.job.stream.bars.feed[nm;.qt.qetl.job.stream.bars.fill[2026.10.09D20:59:30;`EURUSD;1f;1.1]];
+    .qt.qetl.job.stream.bars.feed[nm;.qt.qetl.job.stream.bars.fill[2026.10.09D21:00:05;`EURUSD;2f;1.2]];
+    `.qt.qetl.job.stream.bars.clock set 2026.10.09D21:00:06;
+    n:.qt.qetl.job.stream.bars.ns[nm;`on_endofday][.qt.qetl.job.stream.bars.d1];
+    .qetl.job.stream.rolling.roll_hooks:(enlist nm) _ .qetl.job.stream.rolling.roll_hooks;
+    .qunit.assertEquals[(n;(.qt.qetl.job.stream.bars.published[])`bar_start);(1;enlist 2026.10.09D20:59:00);"only the window before the roll"];
+    .qunit.assertEquals[(.qt.qetl.job.stream.bars.ns[nm;`pending])`bar_start;enlist 2026.10.09D21:00:00;"the new plant day's window stays open"]};
+
 .qt.qetl.job.stream.bars.test_an_unknown_end_of_day_is_refused:{[t]
     .qunit.assertThrows[.qetl.job.stream.at_bars[`bt_x;];@[.qt.qetl.job.stream.bars.decl[];`end_of_day;:;`never];
         "*bars job bt_x's end_of_day must be `close or `lateness*";"the two kinds named"];
@@ -465,7 +523,8 @@
     .qetl.job.stream.at_bars[`bt_chk;@[.qt.qetl.job.stream.bars.decl[];`procname;:;`btchk1],`check`on_fail!(.qt.qetl.job.stream.bars.gate[1b];`hold)];
     nm:.qt.qetl.job.stream.bars.job`bt_chk;
     .qt.qetl.job.stream.bars.feed[nm;.qt.qetl.job.stream.bars.fill[.qt.qetl.job.stream.bars.t0+0D00:00:30;`EURUSD;2f;1.1]];
-    .qunit.assertEquals[.qt.qetl.job.stream.bars.ns[nm;`close_ready][.qt.qetl.job.stream.bars.t0+0D00:02:00];1;"the window closed"];
+    / changed by #3261: under on_fail `hold the window stays open for the next tick, rather than closed with its bar lost
+    .qunit.assertEquals[.qt.qetl.job.stream.bars.ns[nm;`close_ready][.qt.qetl.job.stream.bars.t0+0D00:02:00];0;"the window is held open"];
     .qunit.assertEquals[count .qt.qetl.job.stream.bars.sent;0;"but the failing check withheld the bar"];
     .qunit.assertEquals[(.qetl.stream_health.of nm)`failed;1;"and counted it"];
     .qetl.job.stream.at_bars[`bt_chk_ok;@[.qt.qetl.job.stream.bars.decl[];`procname;:;`btchkok1],`check`on_fail!(.qt.qetl.job.stream.bars.gate[0b];`hold)];
