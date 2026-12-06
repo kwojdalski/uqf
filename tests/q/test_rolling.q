@@ -752,3 +752,21 @@
     r:.qetl.job.stream.rolling.day_start each 2026.03.29D12:00 2026.10.25D12:00 2026.06.01D12:00;
     .qetl.job.stream.rolling.zone_offset:old;
     .qunit.assertEquals[r;2026.03.29D00:00 2026.10.24D23:00 2026.05.31D23:00;"each day's local midnight, in UTC"]};
+
+/ --- #3337 -------------------------------------------------------------------
+
+/ The test statistic, throwing on any row of key `bad.
+.qt.qetl.job.stream.rolling.picky:{[x] if[`bad in x`k; '"bad key in window"]; .qt.qetl.job.stream.rolling.stat x}
+
+/ #3337: one key whose rows made the transform throw held every key's series, and the buffer, for ever.
+.qt.qetl.job.stream.rolling.test_a_key_that_throws_does_not_hold_the_others:{[t]
+    .qt.qetl.job.stream.rolling.define_transform[];
+    if[not `rollingtest_picky in .qetl.transform.defined[];
+        .qetl.transform.define[`rollingtest_picky;@[.qetl.transform.def`rollingtest_stat;`fn;:;.qt.qetl.job.stream.rolling.picky]]];
+    nm:.qt.qetl.job.stream.rolling.jobwith[`rt_picky;@[.qt.qetl.job.stream.rolling.decl[];`transform;:;`rollingtest_picky]];
+    t0:.qt.qetl.job.stream.rolling.t0;
+    .qt.qetl.job.stream.rolling.feed[nm;t0;`a;1f];
+    .qt.qetl.job.stream.rolling.feed[nm;t0;`bad;2f];
+    .qt.support.captured_log[0b] {[nm;t0;x] .qt.qetl.job.stream.rolling.ns[nm;`evaluate] t0}[nm;t0];
+    .qunit.assertEquals[distinct (.qt.qetl.job.stream.rolling.published[])`k;enlist `a;"the good key is published, the bad one left out"];
+    .qunit.assertEquals[.qt.qetl.job.stream.rolling.ns[nm;`last_as_of];t0;"and the point is done"]};
