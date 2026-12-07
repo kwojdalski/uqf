@@ -1620,7 +1620,7 @@
         .qpipe.job.demo_deals_backfill.run[]}];
     .qt.support.set_field[`.qetl.job.bounded.worker_cfg;`demo_deals_backfill;`facts;::];
     id:exec last run_id from .qetl.run.runs[] where worker=`demo_deals_backfill;
-    .qunit.assertEquals[asc exec label from .qetl.run.facts_of id;`dry_run`rows`source_version;"the framework's facts are recorded"];
+    .qunit.assertEquals[asc exec label from .qetl.run.facts_of id;`dry_run`fetched`rows`source_version;"the framework's facts are recorded"];
     .qunit.assertTrue[any {[l] (`ERROR=l 0) and l[2] like "facts function returned*"} each lines;"and the bad facts are logged at ERROR"]};
 
 / #2951: a dry run's `rows fact was finish_window's rows_published, 0 because
