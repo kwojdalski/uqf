@@ -351,6 +351,7 @@
     d:.qetl.job.stream.horizons.def[name];
     which:$[t=d`events; `pending; t=d`reference; `history; `];
     if[null which; :()];
+    if[which=`history; .qetl.job.stream.horizons.note_reordered[name;d;x]];
     / one buffer, appended once for every member that reads it (horizon_shared.q)
     if[(which=`history) and .qetl.job.stream.horizons.is_shared d; .qetl.job.stream.horizons.shared.add[name;x]; :()];
     if[`keep in key d; x:x where (d`keep) x];
