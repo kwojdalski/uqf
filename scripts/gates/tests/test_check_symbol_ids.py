@@ -42,15 +42,37 @@ def test_the_real_tree_declares_no_symbol_id_beyond_the_allowlist():
 
 @pytest.mark.parametrize(
     "name",
-    ["id", "fill_id", "exchange_fill_id", "request_id", "fillID", "fillId", "orderid", "ID"],
-)
+    [
+        "id", "fill_id", "exchange_fill_id", "request_id", "fillID", "fillId", "orderid", "ID",
+        # GATES3-8: the most common unique-per-row names were missed
+        "uuid", "guid", "txid", "uid", "order_uuid", "trade_ids", "orderUuid", "orderids",
+    ],
+)  # fmt: skip
 def test_names_spelt_like_an_id(name):
     assert gate.is_id_name(name)
 
 
 @pytest.mark.parametrize(
     "name",
-    ["bid", "mid", "rid", "paid", "valid", "predicted_mid", "predictedMid", "sym", "side", "idx"],
+    [
+        "bid",
+        "mid",
+        "rid",
+        "paid",
+        "valid",
+        "predicted_mid",
+        "predictedMid",
+        "sym",
+        "side",
+        "idx",
+        "said",
+        "grid",
+        "acid",
+        "bids",
+        "mids",
+        "amid",
+        "lid",
+    ],
 )
 def test_words_and_other_names_that_merely_end_in_id_are_not_ids(name):
     assert not gate.is_id_name(name)

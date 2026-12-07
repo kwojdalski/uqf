@@ -235,6 +235,15 @@ class Settings:
         check_activity_bounds(self)
         if self.max_rows < 1:
             raise ValueError(f"UQF_FRONTEND_MAX_ROWS must be at least 1, got {self.max_rows}")
+        if self.timeout < 0:
+            raise ValueError(
+                f"UQF_FRONTEND_TIMEOUT_SECONDS must be 0 (wait forever) or more, got {self.timeout}"
+            )
+        if self.capture_interval < 1:
+            raise ValueError(
+                "UQF_FRONTEND_CAPTURE_INTERVAL_SECONDS must be at least 1, "
+                f"got {self.capture_interval}"
+            )
         check_identity(self)
         check_inspection(self)
 

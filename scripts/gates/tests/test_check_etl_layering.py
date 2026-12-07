@@ -166,8 +166,13 @@ def test_the_real_tree_is_clean():
 
 
 @pytest.mark.parametrize(
-    "call", ['.Q.hp[u;"application/json";b]', ".Q.hg u", ".Q.hmb[u;`GET;()]", "hopen `:http://h:80"]
-)
+    "call",
+    [
+        '.Q.hp[u;"application/json";b]', ".Q.hg u", ".Q.hmb[u;`GET;()]", "hopen `:http://h:80",
+        # GATES3-9: the string form of the handle, and a shell-out, were passed
+        'hopen `$":http://h:80"', 'system "curl -X POST https://h/x"', 'system "wget -q h"',
+    ],
+)  # fmt: skip
 def test_outbound_http_outside_the_transport_is_flagged(tmp_path, call):
     root = _tree(tmp_path, {"src/etl/streaming/sink.q": f"post:{{[u;b] {call}}}\n"})
     (hit,) = layering.http_reach(root)
@@ -179,7 +184,8 @@ def test_the_transport_file_may_speak_http_and_a_comment_may_name_it(tmp_path):
         tmp_path,
         {
             layering.HTTP_OWNER: "u:.Q.hap x\n",
-            "src/etl/streaming/sink.q": '/ .Q.hp returns the body of a 500\nm:"see .Q.hp"\n',
+            "src/etl/streaming/sink.q": '/ .Q.hp returns the body of a 500\nm:"see .Q.hp"\n'
+            '/ hopen `$":http://h" or system "curl h" in a comment\n',
         },
     )
     assert layering.http_reach(root) == []
