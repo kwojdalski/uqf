@@ -179,6 +179,7 @@ ALLOWED = frozenset(
         ("forwards", "ccy"),
         ("forwards", "rates"),
         ("forwards", "schema"),
+        ("limits", "render"),  # .qf.util.full: a long string scope keeps its whole identity (#3401)
         ("limits", "schema"),
         ("microstructure", "asof"),  # best_across_venues reads max_age by asof's rule (#3265)
         ("microstructure", "book"),

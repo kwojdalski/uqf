@@ -208,3 +208,12 @@
     spec:{[tol] `keys`ref_time`event_time`attach`tolerance!(enlist `sym;`time;`time;enlist[`mid]!enlist `mid;tol)};
     .qunit.assertThrows[{[r;e;s] .qf.mkt.lookup[r;e;s]}[r;e];spec enlist 0D00:00:01;"asof.lookup: tolerance must be a timespan atom*";"a vector"];
     .qunit.assertEquals[(.qf.mkt.lookup[r;e;spec 0D00:00:10])`status;enlist `ok;"an atom as before"]};
+
+/ #3401 COREC3-13: add checked the column names only, and a long mid joined
+/ onto the float buffer made it a general column until the row aged out.
+.qt.qetl.enrich.test_add_refuses_a_column_of_another_type_than_the_schema:{[t]
+    s:.qetl.enrich.new[`keys`time`retention`schema!(enlist `sym;`time;0D00:01:00;([] sym:`symbol$(); time:`timestamp$(); mid:`float$()))];
+    s:.qetl.enrich.add[s;([] sym:`a`a; time:.qt.qetl.enrich.s 0 2; mid:1 2f)];
+    .qunit.assertThrows[.qetl.enrich.add[s;];([] sym:enlist `a; time:enlist .qt.qetl.enrich.s 3; mid:enlist 3);
+        "qetl_enrich_add: refs column(s) mid differ in type from the buffer's schema";"a long mid"];
+    .qunit.assertEquals[exec t from meta .qetl.enrich.rows s;"spf";"the buffer keeps its types"]};
