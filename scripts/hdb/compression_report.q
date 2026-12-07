@@ -22,6 +22,21 @@
 / at the root) are loaded first, as \l would, so a partition sorted by sym is
 / judged in the order the wdb sorted it.
 fail:{[why] -1 "error|",why; exit 1};
+/ Load a q file. `\l` refuses a path holding a space ('nyi on KDB-X), even a
+/ relative one, so q changes into the file's directory, loads it by name and
+/ changes back (OPSSCR-3, #3392); only a file whose own name holds a space is refused.
+/ The same function as scripts/hdb/fill.q's: each script stands alone.
+/ @param f the file, a path string
+load_file:{[f]
+    i:last where "/"=f;
+    if[null i; :system "l ",f];
+    if[" " in name:(1+i)_f; '"cannot load ",f,": q's \\l refuses a file name holding a space"];
+    here:system "cd";
+    system "cd ",$[i=0; "/"; i#f];
+    r:@[{[n] system "l ",n; ""};name;{[e] e}];
+    system "cd ",here;
+    if[count r; 'r];}
+
 args:.z.x;
 if[4>count args; fail "usage - <hdb root> <sort.csv or -> <top n> <torq home>"];
 hdb_root:hsym `$args 0;
@@ -36,8 +51,8 @@ if[sort_checked; if[()~key sort_csv; fail "no sort.csv at ",1_string sort_csv]];
 if[not `o in key `.lg; .lg.o:{[a;b]}];
 if[not `e in key `.lg; .lg.e:{[a;b]}];
 if[not `getconfigfile in key `.proc; .proc.getconfigfile:{[n] enlist `:none.csv}];
-system"l ",torq_home,"/code/common/compress.q";
-system"l ",torq_home,"/code/common/dbwriteutils.q";
+load_file torq_home,"/code/common/compress.q";
+load_file torq_home,"/code/common/dbwriteutils.q";
 system"l scripts/processes/torq_compress.q";
 if[sort_checked; @[.sort.getsortcsv;sort_csv;{[e] fail "cannot read sort.csv: ",e}]];
 

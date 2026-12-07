@@ -22,7 +22,6 @@ settings say later.
 from __future__ import annotations
 
 import hashlib
-import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
@@ -94,9 +93,8 @@ class LocalFile:
                     f"{self.path} changed since it was read (another attachment wrote to "
                     "it, or it was edited): nothing was written - run it again"
                 )
-            mode = target.stat().st_mode
-            state.write_atomic(target, text.encode(*CODEC))
-            os.chmod(target, mode)
+            # mode and owner kept, as registry.write keeps them (#3392)
+            state.write_atomic(target, text.encode(*CODEC), keep_owner=True)
 
 
 def _md5(text: str) -> str:

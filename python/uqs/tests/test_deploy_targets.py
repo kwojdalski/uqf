@@ -81,6 +81,19 @@ def test_the_files_values_are_checked_like_flags(root):
 
 
 @pytest.mark.parametrize(
+    "body",
+    ['profile = ["essential"]\nssh = "h"\ndest = "/d"\n', 'profile = "p"\nssh = 22\ndest = "/d"\n',
+     'profile = "p"\nssh = "h"\ndest = "/d"\nremote_user = 7\n'],
+)  # fmt: skip
+def test_a_wrongly_typed_value_is_refused_by_configs_as_read_refuses_it(root, body):
+    """#3392 (DEPLOY3-6): configs passed a list or an int straight to
+    make_config, where push met a TypeError traceback that read refuses."""
+    (root / targets.DECLARATION).write_text("[targets.a]\n" + body)
+    with pytest.raises(DeployError, match="target a: a value has the wrong type"):
+        targets.configs("a", "x", {}, False, root)
+
+
+@pytest.mark.parametrize(
     ("text", "names", "message"),
     [
         ('[targets.a]\nssh = "h"\ndest = "/d"\nprofile = "p"\nhots = "x"\n', "a",

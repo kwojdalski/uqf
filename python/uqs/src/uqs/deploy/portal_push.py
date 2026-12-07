@@ -360,37 +360,41 @@ def run(
 ) -> Result:  # fmt: skip
     """Open the push, send each queued file in turn, close it - always.
 
-    A Ctrl-C while a file is in flight leaves that file `unknown` and every
-    later one `cancelled`; the push is closed all the same. Refused (UqsError)
-    when the push cannot be opened: then nothing was sent. A Ctrl-C during
-    the open or the close is held until it answers (_held_interrupt), and one
-    during the open cancels every file."""
+    A Ctrl-C in flight leaves that file `unknown` and every later one `cancelled`; the
+    push is closed all the same, and when upload or `done` raises anything else, which
+    goes on (#3392). Refused (UqsError) when the open fails: nothing was sent. A Ctrl-C
+    in the open or close is held to its answer (_held_interrupt); in the open it cancels all."""
     pressed: list[bool] = []
     with _held_interrupt(pressed):
         opened = portal.open(name, base, items)
     result = Result(push_id=opened["push_id"], dest=opened.get("dest", ""), items=items,
                     interrupted=bool(pressed))  # fmt: skip
-    for item in items:
-        if item.outcome != "queued":
-            continue
-        if result.interrupted:
-            item.outcome = "cancelled"
-            continue
-        try:
-            portal.upload(name, item, overwrite, result.push_id)
-        except KeyboardInterrupt:
-            result.interrupted = True
-            item.outcome = "unknown"
-            item.message = (
-                "the upload was cancelled in flight - the file may or may not have been "
-                "written. List the directory before uploading it again."
-            )
-        if done:
-            done(item)
+    flight: Item | None = None
     try:
-        with _held_interrupt(pressed):
-            result.closed = portal.close(name, result.push_id, items)
-    except UqsError as exc:
-        result.close_error = (f"push {result.push_id} was not closed: {exc}. Its files are in "
-                              "its history; the summary of the push is not.")  # fmt: skip
+        for item in (i for i in items if i.outcome == "queued"):
+            if result.interrupted:
+                item.outcome = "cancelled"
+                continue
+            flight = item
+            try:
+                portal.upload(name, item, overwrite, result.push_id)
+            except KeyboardInterrupt:
+                result.interrupted = True
+                item.outcome = "unknown"
+                item.message = ("the upload was cancelled in flight - the file may or may not "
+                                "have been written. List the directory before uploading it "
+                                "again.")  # fmt: skip
+            if done:
+                done(item)
+    except KeyboardInterrupt:  # between files, in `done`: the rest are cancelled
+        result.interrupted = True
+    finally:
+        for item in (i for i in items if i.outcome == "queued"):
+            item.outcome = "unknown" if item is flight else "cancelled"
+        try:
+            with _held_interrupt(pressed):
+                result.closed = portal.close(name, result.push_id, items)
+        except UqsError as exc:
+            result.close_error = (f"push {result.push_id} was not closed: {exc}. Its files are "
+                                  "in its history; the summary of the push is not.")  # fmt: skip
     return result

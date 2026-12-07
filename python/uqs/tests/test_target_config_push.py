@@ -172,3 +172,48 @@ def test_an_unforeseen_500_leaves_the_upload_unknown(tmp_path, status, error, ou
     item = portal_push.Item(local, "a.csv", 2, path="shared/config/a.csv")
     portal.upload("box", item, False, "20261205T120000000Z-0123abcd")
     assert (item.outcome, item.http_status, item.error) == (outcome, status, error)
+
+
+def _pushing(tmp_path, put):
+    """A portal whose open and close answer, recording each request, and whose
+    PUT is `put`: with two queued files."""
+    calls: list[str] = []
+
+    def send(method, url, headers, body, timeout):
+        calls.append(f"{method} {url.split('?')[0]}")
+        if method == "PUT":
+            return put()
+        if url.endswith("/pushes"):
+            return portal_push.Reply(200, json.dumps({"push_id": "p1", "dest": "/d"}).encode())
+        return portal_push.Reply(200, b"{}")
+
+    local = tmp_path / "a.csv"
+    local.write_bytes(b"x\n")
+    items = [portal_push.Item(local, n, 2, path=f"shared/config/{n}") for n in ("a.csv", "b.csv")]
+    return portal_push.Portal("http://api", "t", None, send=send), items, calls
+
+
+def test_a_push_is_closed_when_an_upload_raises_something_unforeseen(tmp_path):
+    """#3392 (DEPLOY3-7): only a KeyboardInterrupt in flight was caught, so a
+    dropped connection escaped run() and the opened push was never closed."""
+    import http.client
+
+    def put():
+        raise http.client.IncompleteRead(b"", 10)
+
+    portal, items, calls = _pushing(tmp_path, put)
+    with pytest.raises(http.client.IncompleteRead):
+        portal_push.run(portal, "box", "shared/config", items, False)
+    assert calls[-1].endswith("/pushes/p1/close")
+    assert [i.outcome for i in items] == ["unknown", "cancelled"]
+
+
+def test_a_ctrl_c_between_files_cancels_the_rest_and_closes_the_push(tmp_path):
+    def done(item):
+        raise KeyboardInterrupt
+
+    ok = portal_push.Reply(200, json.dumps({"sha256": "x"}).encode())
+    portal, items, calls = _pushing(tmp_path, lambda: ok)
+    result = portal_push.run(portal, "box", "shared/config", items, False, done=done)
+    assert result.interrupted and calls[-1].endswith("/pushes/p1/close")
+    assert [i.outcome for i in items] == ["succeeded", "cancelled"]
