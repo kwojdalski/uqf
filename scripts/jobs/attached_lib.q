@@ -21,7 +21,9 @@
 / the adjustment of THEIR instant is the one the live stack used for them; asking at .z.p applied
 / today's DST offset to every date and misfiled the hour after the roll half the year (#3249). So
 / adjtime is replaced with the same lookup at each instant. With no zone named (an older
-/ writer_state), the one adjustment reported is all there is, and it applies everywhere.
+/ writer_state), the one adjustment reported is all there is, and it applies everywhere. A row is
+/ then filed by the roll the STP made before it (.qdev.calendar.day), not by getday at the row: the
+/ two differ for an hour on the days the roll zone's clock changes (#3373).
 
 / Private: TorQ's timezone table, the rows for one zone.
 / @private
@@ -59,10 +61,46 @@
     r:exec adjustment from aj[`timezoneID`gmtDateTime;([] timezoneID:count[p,()]#.eodtime.rolltimezone; gmtDateTime:p,());.tz.t];
     $[0>type p; first r; r]}
 
-/ The stack's getday over a list of UTC instants: TorQ's own.
-/ @param times a timestamp or a list of them
+/ The rolls a TorQ STP makes from a week before `a` until the first after `b`, each computed
+/ as the STP computes it: .eodtime.getroll at the roll before, so with the roll zone's
+/ adjustment in force at THAT roll (eodtime.q's adjtime reads .z.p, and the STP asks it at
+/ the instant it rolls). A seed a week back has settled onto the stack's own rolls well
+/ before `a`, so the answer does not depend on how far back the batch reaches.
+/ @param a the earliest instant to cover (UTC)
+/ @param b the latest instant to cover (UTC)
+/ @return the roll instants, ascending
+/ @throws error when either bound is null or infinite: no rolls can be listed to it
+.qdev.calendar.rolls:{[a;b]
+    if[any (null a;null b;a in -0W 0Wp;b in -0W 0Wp); '"calendar: no native day for a null or infinite timestamp"];
+    r:enlist .eodtime.getroll a-7D;
+    while[b>=last r; r,:.eodtime.getroll last r];
+    r}
+
+/ The stack's native day over a list of UTC instants: the date its STP filed each under (#3373).
+/ .
+/ TorQ does not name a row's partition by getday at the row: the STP holds .eodtime.d and
+/ advances it by one at each roll, and computes each roll with the offset in force at the
+/ roll before. On the days a roll zone's clock changes the two disagree for an hour: a 17:00
+/ New York stack rolled at 22:00Z on 2026-03-08, so it filed 21:00-22:00Z under 03-08 where
+/ getday at the instant says 03-09; on 2026-11-01 it rolls at 21:00Z and again at 22:00Z,
+/ and the hour between is a day of its own. So each row is filed by the roll that opened
+/ its period - getday AT that roll, which is the date the STP advanced to - and the period a
+/ double roll opens takes the next date. The STP then runs a day ahead of getday until it
+/ restarts; when that was is not known here, so later periods are filed by getday at their
+/ roll, as a restarted STP files them (the fence refuses a backfill while the stack is
+/ still ahead, backfill_fence native-ahead).
+/ @param times a timestamp or a list of them (UTC)
 / @return the date or dates
-.qdev.calendar.day:{[times] .eodtime.getday times}
+/ @throws error when an instant is infinite
+.qdev.calendar.day:{[times]
+    t:times,();
+    w:t where not null t;
+    if[0=count w; :$[0>type times; 0Nd; `date$t]];
+    r:.qdev.calendar.rolls[min w;max w];
+    raw:.eodtime.getday r;
+    lab:raw+"j"$raw=prev raw;
+    d:lab r bin t;
+    $[0>type times; first d; d]}
 
 .qetl.io.calendar_adopter:{[offset_ns;adj_ns;zone] .qdev.calendar.adopt[offset_ns;adj_ns;zone]}
 .qetl.io.native_day_fn:{[times] .qdev.calendar.day times}

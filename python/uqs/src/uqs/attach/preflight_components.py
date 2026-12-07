@@ -11,7 +11,7 @@ from uqs.attach.config import Attachment
 from uqs.attach.facts import Facts
 from uqs.attach.findings import Finding
 from uqs.attach.schema import TableSpec, differences
-from uqs.attach.topology import Observation, Proc, probe_dir
+from uqs.attach.topology import Observation, Proc, probe_dir, sorts_at_end_of_day
 
 SUPPORTED_LOGGING = ("tabperiod", "tabular")
 
@@ -195,8 +195,9 @@ def consumer(att: Attachment, c: Proc, specs: tuple[TableSpec, ...]) -> list[Fin
                     f"{spec.name} exists on {c.procname} with a different shape: {'; '.join(diff)}",
                 )
             )
-        if c.proctype == "wdb" and not spec.sort:
-            # a declared rule is sorting.assess's: it reads the file and every sort process
+        if sorts_at_end_of_day(c) and not spec.sort:
+            # a declared rule is sorting.assess's: it reads the file and every sort process;
+            # a saving rdb sorts at end of day as a wdb does (#3373)
             out += _sorting(c, spec, p.get("sortrows", []))
     if c.proctype == "wdb" and p.get("mode") not in ("save", "saveandsort"):
         out.append(
@@ -206,7 +207,7 @@ def consumer(att: Attachment, c: Proc, specs: tuple[TableSpec, ...]) -> list[Fin
 
 
 def _sorting(c: Proc, spec: TableSpec, rows: list[dict]) -> list[Finding]:
-    """sort.csv (read from the wdb, never written) must be able to sort `spec`:
+    """sort.csv (read from the wdb or saving rdb, never written) must be able to sort `spec`:
     its own rows if it has any, else the `default` rows."""
     own = [r for r in rows if r["tabname"] == spec.name]
     use = own or [r for r in rows if r["tabname"] == "default"]

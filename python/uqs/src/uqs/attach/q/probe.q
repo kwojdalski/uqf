@@ -31,6 +31,8 @@
  / The TorQ sort rules the process holds, and where it reads them from (#1517): the
  / wdb, sort and sortworker settings name .wdb.sortcsv, the rdb .rdb.sortcsv, and
  / .sort.sorttab falls back to .sort.defaultfile. A relative path is the process's cwd's.
+ / An rdb sorts too: its end-of-day savetable runs .sort.sorttab on every table it saves
+ / (.rdb.savetables, reported below), so its rows count as much as a wdb's (#3373).
  sp:g[`.sort.params;([]tabname:`$();att:`$();column:`$();sort:`boolean$())];
  base[`sortrows]:select tabname:string tabname,att:string att,col:string column,sort from sp;
  base[`sortcsv]:string g[`.wdb.sortcsv;g[`.rdb.sortcsv;g[`.sort.defaultfile;`]]];
@@ -67,11 +69,11 @@
    want!{[t] count @[.stplg.replaylog;enlist t;()]}each want)];
  if[pt~`rdb;
   subs:g[`.sub.SUBSCRIPTIONS;([]table:`$();active:`boolean$())];
-  ext:`subscribeto`subfiltered`ignorelist`subtables`tables`schemas`rows`hdbdir`reloadenabled`tickerplanttypes`subscribed!(
+  ext:`subscribeto`subfiltered`ignorelist`subtables`tables`schemas`rows`hdbdir`reloadenabled`tickerplanttypes`subscribed`savetables!(
    string each (),g[`.rdb.subscribeto;`];g[`.rdb.subfiltered;0b];string each (),g[`.rdb.ignorelist;`$()];string each (),g[`.rdb.subtables;`$()];
    string each tables[];want!sch each want;want!cnt each want;
    string g[`.rdb.hdbdir;`];g[`.rdb.reloadenabled;0b];string each (),g[`.rdb.tickerplanttypes;`$()];
-   string exec table from subs where active)];
+   string exec table from subs where active;g[`.rdb.savetables;1b])];
  if[pt~`wdb;
   subs:g[`.sub.SUBSCRIPTIONS;([]table:`$();active:`boolean$())];
   ext:`subtabs`subsyms`ignorelist`mode`writedownmode`savedir`hdbdir`tables`schemas`rows`tickerplanttypes`subscribed`sortrows`tablelist!(

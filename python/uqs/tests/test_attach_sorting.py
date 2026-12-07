@@ -194,8 +194,8 @@ def test_a_missing_rule_is_planned_as_an_addition_read_by_every_process_that_sor
         "status": "add",
         "declared": [["p", "sym", True], ["", "time", True]],
         "existing": [],
-        "processes": ["wdb1", "sort1"],
-        "reload": ["wdb1", "sort1"],
+        "processes": ["rdb1", "wdb1", "sort1"],
+        "reload": ["rdb1", "wdb1", "sort1"],
         "sha": sort_file.sha(ORIGINAL),
     }
     assert any(c["process"] == "sort.csv" and "add 2" in c["action"] for c in p.changes())
@@ -253,7 +253,7 @@ def test_live_rules_that_differ_from_the_file_for_other_tables_block_the_reload(
     csv.write_text(ORIGINAL + "trade,g,sym,0\n")
     p = plan.build(make(), fake, ROOT)
     assert "SORT_DRIFT" in codes(p)
-    assert {f.component for f in p.findings if f.code == "SORT_DRIFT"} == {"wdb1", "sort1"}
+    assert {f.component for f in p.findings if f.code == "SORT_DRIFT"} == {"rdb1", "wdb1", "sort1"}
 
 
 def test_a_running_process_that_cannot_be_reloaded_is_a_blocker_naming_the_manual_step(
@@ -273,7 +273,7 @@ def test_a_sort_process_that_is_not_running_reads_the_file_when_it_starts(world)
     att = make()
     p = plan.build(att, fake, ROOT)
     assert p.ok and "SORT_READER_STOPPED" in codes(p, "warning")
-    assert [r.procname for r in p.sort_changes[0].reload] == ["wdb1"]
+    assert [r.procname for r in p.sort_changes[0].reload] == ["rdb1", "wdb1"]
     apply_(att, fake, state)
     assert verify.verify(att, fake, state, ROOT).ok
 
@@ -288,7 +288,7 @@ def test_a_sort_process_on_a_second_host_is_asked_reloaded_and_verified_there(wo
     ipc, att = ListedHosts(fake), make()
     p = plan.build(att, ipc, ROOT)
     assert p.ok and "SORT_READER_STOPPED" not in codes(p, "warning")
-    assert [r.procname for r in p.sort_changes[0].reload] == ["wdb1", "sort1"]
+    assert [r.procname for r in p.sort_changes[0].reload] == ["rdb1", "wdb1", "sort1"]
     apply_(att, ipc, state)
     assert live(fake, "sort1") == [("p", "sym", True), ("", "time", True)]
     assert verify.verify(att, ipc, state, ROOT).ok
@@ -493,7 +493,7 @@ def test_detach_removes_exactly_the_rows_it_added_and_reloads(world):
     apply_(att, fake, state)
     with csv.open("a") as fh:  # an unrelated operator edit after attaching is kept
         fh.write("trade,g,sym,0\n")
-    for name in ("wdb1", "sort1"):
+    for name in ("rdb1", "wdb1", "sort1"):
         fake._load_sort(fake.named(name))
     result = detach_(att, fake, state)
     assert result.outcome == "rolled_back", result.blockers
@@ -507,7 +507,7 @@ def test_detach_removes_exactly_the_rows_it_added_and_reloads(world):
 def test_detach_leaves_a_reused_rule_in_place(world):
     fake, make, state, csv = world
     csv.write_text(ORIGINAL + f"{TABLE},p,sym,1\n{TABLE},,time,1\n")
-    for name in ("wdb1", "sort1"):
+    for name in ("rdb1", "wdb1", "sort1"):
         fake._load_sort(fake.named(name))
     att = make()
     apply_(att, fake, state)
@@ -524,7 +524,7 @@ def test_detach_refuses_rows_an_operator_modified(world):
     att = make()
     apply_(att, fake, state)
     csv.write_text(csv.read_text().replace(f"{TABLE},,time,1", f"{TABLE},,time,0"))
-    for name in ("wdb1", "sort1"):
+    for name in ("rdb1", "wdb1", "sort1"):
         fake._load_sort(fake.named(name))
     edited = csv.read_text()
     result = detach_(att, fake, state)
@@ -539,7 +539,7 @@ def test_detach_refuses_when_the_operator_added_rows_for_the_table(world):
     apply_(att, fake, state)
     with csv.open("a") as fh:
         fh.write(f"{TABLE},g,account,0\n")
-    for name in ("wdb1", "sort1"):
+    for name in ("rdb1", "wdb1", "sort1"):
         fake._load_sort(fake.named(name))
     result = detach_(att, fake, state)
     assert result.outcome == "refused"
@@ -622,7 +622,7 @@ def test_a_lost_write_another_edit_followed_is_refused_by_apply_as_by_detach(wor
     op.status, op.ownership, op.post = "pending", "", {}  # as if the connection dropped mid-write
     m.save()
     csv.write_text(csv.read_text() + "othertable,p,sym,1\n")  # another edit lands after it
-    for proc in ("wdb1", "sort1"):  # and is live, as the editor reloaded it
+    for proc in ("rdb1", "wdb1", "sort1"):  # and is live, as the editor reloaded it
         fake.named(proc)["sortrows"].append(
             {"tabname": "othertable", "att": "p", "col": "sym", "sort": True}
         )
@@ -747,11 +747,11 @@ def test_verifying_a_remote_stack_does_not_read_a_local_file_at_its_sort_csv_pat
 
     fake = FakeStack()
     table = "piggybank_general_ledger"
-    wdb = fake.named("wdb1")
-    wdb["cwd"] = str(tmp_path)
-    wdb["sortrows"] = [*wdb["sortrows"],
-                       {"tabname": table, "att": "p", "col": "sym", "sort": True},
-                       {"tabname": table, "att": "", "col": "time", "sort": True}]  # fmt: skip
+    for wdb in (fake.named("wdb1"), fake.named("rdb1")):  # both sort at end of day (#3373)
+        wdb["cwd"] = str(tmp_path)
+        wdb["sortrows"] = [*wdb["sortrows"],
+                           {"tabname": table, "att": "p", "col": "sym", "sort": True},
+                           {"tabname": table, "att": "", "col": "time", "sort": True}]  # fmt: skip
     (tmp_path / "config").mkdir()
     (tmp_path / "config" / "sort.csv").write_text("tabname,att,column,sort\ndefault,p,sym,1\n")
     att = service.create(

@@ -60,6 +60,13 @@ POLICY: dict[str, Policy] = {
         "the stack stamps `time` in a data zone this backfill does not stamp: its rows would "
         "sit hours away from the live rows of the same table",
     ),
+    "native-ahead": Policy(
+        False,
+        "the stack's STP rolled twice on a day its roll zone's clock went back and files rows a "
+        "day ahead of its calendar until it restarts: which partition holds which day cannot "
+        "be established from here",
+        "restart the stack's tickerplant (it then files by its calendar again), then plan again",
+    ),
     "remote-host": Policy(False, _UNSUPPORTED),
     "network-filesystem": Policy(False, _UNSUPPORTED),
     "segmented-hdb": Policy(False, _UNSUPPORTED),

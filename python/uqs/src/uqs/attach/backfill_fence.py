@@ -90,6 +90,23 @@ def fence(
                 datatimezone=state.get("datatimezone"),
             )
         )
+    ahead = writer_clock.day(str(state.get("native_day") or ""))
+    if held and not unreadable and ahead is not None and max(held) > ahead:
+        # TorQ's STP advances its date by one per roll and rolled twice on the day the roll
+        # zone's clock went back: until it restarts, it files every row a day later than its
+        # calendar - and than the backfill, which cannot know when that ends (#3373 TIME3-2)
+        blockers.append(
+            blocker(
+                "native-ahead",
+                who,
+                f"{who} is filling {max(held)} while its calendar names {ahead}: the stack "
+                "runs a day ahead of its own calendar (TorQ's STP rolls twice when the roll "
+                "zone's clock goes back, and keeps the extra day until it restarts), so a "
+                "backfill cannot file rows where the stack filed them",
+                partition=max(held).isoformat(),
+                native_day=ahead.isoformat(),
+            )
+        )
     if active is not None:
         touched = [
             d.isoformat() for d in writer_calendar.touched_days(state, dates, active, roll, spans)

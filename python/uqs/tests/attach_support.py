@@ -238,6 +238,14 @@ class FakeStack:
                     "subtables": ["quote", "trade"],
                     "hdbdir": ":/data/hdb",
                     "reloadenabled": True,
+                    # a saving rdb sorts at end of day with its own sort.csv (#3373)
+                    "savetables": True,
+                    "sortrows": list(SORT_DEFAULT),
+                    "sortcsv": ":config/sort.csv",
+                    "cwd": "/data",
+                    "sortreload": True,
+                    "sorttypes": [],
+                    "sortworkertypes": [],
                 }
             else:
                 ext |= {
@@ -390,9 +398,9 @@ class FakeStack:
     # ------------------------------------------------------------ sort.csv (#1517)
 
     def use_sort_file(self, path: Path, *, sort_process: bool = False) -> None:
-        """Point wdb1 (and, with `sort_process`, a sort1 the wdb names) at the real
-        file `path`, holding its rows live as a process that started on it does."""
-        procs = [self.named("wdb1")]
+        """Point wdb1 and rdb1 (and, with `sort_process`, a sort1 the wdb names) at the
+        real file `path`, holding its rows live as a process that started on it does."""
+        procs = [self.named("wdb1"), self.named("rdb1")]
         if sort_process:
             sid = str(self.stack_id)
             self.add(probe("sort1", "sort", self.stack_id + 6, sid, sortreload=True))

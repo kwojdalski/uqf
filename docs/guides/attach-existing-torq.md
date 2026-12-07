@@ -28,14 +28,14 @@ created.
 Preflight prints each finding with its cause. These need a change on the stack
 before you attach:
 
-  | Finding                                             | What the stack needs                                                                                              |
-  | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-  | `LOGGING_MODE`, `LOGS_DISABLED`, `CHAINED_TP`       | a tickerplant that logs one file per table and is not chained. Fixing it needs a restart                          |
-  | `CONSUMER_FILTERED`, `CONSUMER_IGNORES`, `WDB_MODE` | an rdb and wdb that do not filter or ignore the table, and a wdb that saves. Otherwise it would never persist     |
-  | `SORT_CONFIG`                                       | a wdb `sort.csv` that can sort the table, or end of day fails. Declare a [sort rule](#sort-rules), or add a row   |
-  | `PERSIST_UNAVAILABLE`                               | a tickerplant `-schemafile` that can be appended to, or the registration is lost on a restart. Else `--transient` |
-  | `TORQ_VERSION`                                      | TorQ 5.2.12, the one tested version. Another one can be [accepted as a risk](#accepting-a-finding)                |
-  | `EXTERNAL_TABLE_MISSING`                            | each table the job publishes but does not define, published by the tickerplant. Else its rows are dropped         |
+  | Finding                                             | What the stack needs                                                                                                          |
+  | --------------------------------------------------- | -----------------------------------------------------------------------------------------------------------------             |
+  | `LOGGING_MODE`, `LOGS_DISABLED`, `CHAINED_TP`       | a tickerplant that logs one file per table and is not chained. Fixing it needs a restart                                      |
+  | `CONSUMER_FILTERED`, `CONSUMER_IGNORES`, `WDB_MODE` | an rdb and wdb that do not filter or ignore the table, and a wdb that saves. Otherwise it would never persist                 |
+  | `SORT_CONFIG`                                       | a wdb or saving rdb `sort.csv` that can sort the table, or end of day fails. Declare a [sort rule](#sort-rules), or add a row |
+  | `PERSIST_UNAVAILABLE`                               | a tickerplant `-schemafile` that can be appended to, or the registration is lost on a restart. Else `--transient`             |
+  | `TORQ_VERSION`                                      | TorQ 5.2.12, the one tested version. Another one can be [accepted as a risk](#accepting-a-finding)                            |
+  | `EXTERNAL_TABLE_MISSING`                            | each table the job publishes but does not define, published by the tickerplant. Else its rows are dropped                     |
 
 Every column of the table needs a concrete type, or end of day can abort for
 every table. Write ``note:`symbol$()``. For a list per row, add a line giving
@@ -176,6 +176,13 @@ The end-of-day fence refuses a run within an hour before the next roll, within
 an hour after the last, or while a reload is open, all on the wdb's clock. The
 next roll is TorQ's `.eodtime.getroll` of that clock, asked at admission. A run
 under way stops writing when the fence begins.
+
+Rows go in the partition the stack's tickerplant filed them in. TorQ computes
+each roll with the offset of the roll before, so on a day the roll zone's clock
+changes it rolls an hour off the zone's rule, and the backfill follows the
+tickerplant. When the clock goes back the tickerplant rolls twice and then files
+a day ahead of its calendar until it restarts; admission refuses that with
+`native-ahead` until the tickerplant is restarted.
 
 `replace` clears only its own window. A run does not fill other dates with the
 table, so an older partition that lacks the table stays without it.
@@ -347,9 +354,11 @@ sorting[`piggybank_general_ledger;`sym`time!`p`]
 The keys are the sort columns in order, the values each one's attribute (`` ` ``
 for none). With a declaration, apply backs up each `sort.csv` that sorts the
 table into the attachment's `backups/`, appends the declared rows and reloads
-each sort process. A conflict with the stack's own rows for the table is a
-blocker, `SORT_CONFLICT`. So is a process whose live rules differ from its file,
-`SORT_DRIFT`. The plan names the manual step.
+each sort process. The wdbs sort, and so does every rdb that saves at end of day
+(`.rdb.savetables`), so an rdb-only stack can hold a declared rule. A conflict
+with the stack's own rows for the table is a blocker, `SORT_CONFLICT`. So is a
+process whose live rules differ from its file, `SORT_DRIFT`. The plan names the
+manual step.
 
 ## Native TorQ start
 

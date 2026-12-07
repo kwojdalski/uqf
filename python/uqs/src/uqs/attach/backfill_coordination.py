@@ -67,7 +67,7 @@ from uqs.attach.config import Attachment
 from uqs.attach.facts import Host, filesystem_of
 from uqs.attach.findings import Finding
 from uqs.attach.remote import Ipc, IpcError
-from uqs.attach.topology import Observation, Proc
+from uqs.attach.topology import Observation, Proc, sorts_at_end_of_day
 from uqs.paths import UqsError
 
 #: How near end of day a run may start: before the next roll, and after the last.
@@ -126,7 +126,7 @@ def _state(proc: Proc, ipc: Ipc, blockers: list[Finding]) -> dict[str, Any] | No
 def _sort_config(
     att: Attachment, dest: Destination, writers: list[Proc], blockers: list[Finding]
 ) -> None:
-    """The wdb's sort.csv must describe the order this writer produces.
+    """Each wdb's and saving rdb's sort.csv must describe the order this writer produces.
 
     Finishing a backfilled partition sorts it by the table's declared rule (`.qetl.plant.sorting`,
     which attaching wrote to sort.csv) and keeps exactly that rule's attributes, dropping every
@@ -141,7 +141,8 @@ def _sort_config(
     want_attrs = {c: a for c, a in spec.sort if a} if spec.sort else default
     for proc in writers:
         rows = (proc.probe or {}).get("sortrows")
-        if proc.proctype != "wdb" or rows is None:
+        # a saving rdb sorts at end of day too (rdb.q savetable, #3373)
+        if not sorts_at_end_of_day(proc) or rows is None:
             continue
         own = [r for r in rows if r.get("tabname") == dest.dataset]
         use = own or [r for r in rows if r.get("tabname") == "default"]
