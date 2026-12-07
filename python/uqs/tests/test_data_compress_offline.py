@@ -178,6 +178,8 @@ def test_apply_compresses_every_selected_column_and_keeps_every_value(q, hdb, tm
     assert tot["columns"] == {"converted": 6} and tot["bytes_after"] < tot["bytes_before"]
     assert [p["state"] for p in engine.partitions(res["rows"])] == ["completed", "completed"]
     assert not list((tmp_path / "scratch").rglob("*.tmp")), "no half-written journal left"
+    # a finished column leaves no journal entry, so the journal never grows (#3405 OPSSCR3-10)
+    assert not list((tmp_path / "scratch").rglob("journal/*.json")), "only unfinished work kept"
 
 
 def test_a_rerun_skips_what_is_at_the_target_and_touches_nothing(q, hdb, tmp_path):

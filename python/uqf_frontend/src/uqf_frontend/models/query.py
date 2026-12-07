@@ -138,6 +138,13 @@ class ColumnInfo(BaseModel):
     name: str
     type: ColumnType
     filterable: bool
+    operators: list[str] = Field(
+        default_factory=list,
+        description=(
+            "The operators a filter on this column takes - empty when it is not "
+            "filterable, and only eq, in and ne on a guid (FRONTPY3-7)"
+        ),
+    )
     decimals: int | None = Field(
         default=None,
         description=(

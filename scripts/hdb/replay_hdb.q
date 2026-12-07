@@ -91,9 +91,11 @@
 / Open the HDB in this process: its tables become globals, mapped lazily.
 / @param root the HDB directory, a path string
 .qrph.open:{[root]
-    .qrph.root:hsym `$root;
     / `cd` first: `\l` refuses a path holding a space ('nyi on KDB-X), as layout.q does (OPSSCR-3)
     system "cd ",root;
+    / the root as an absolute path: a relative one, kept as given, named a directory
+    / under the root once q is in it, so no partition was found (OPSSCR3-14)
+    .qrph.root:hsym `$raze system "cd";
     system "l .";
     .qrph.root}
 
