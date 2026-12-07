@@ -81,13 +81,19 @@ def release(
     path.unlink(missing_ok=True)
 
 
-def _live(record: dict[str, Any]) -> bool:
+def _unreadable(record: dict[str, Any]) -> bool:
+    """`record` names no process and host this can judge: a truncated or hand-edited file,
+    or a pid of 0 or below, which names no process (#2983)."""
     try:
-        pid, host = int(record["pid"]), str(record["host"])
+        return int(record["pid"]) <= 0 or not isinstance(record["host"], str)
     except KeyError, TypeError, ValueError:
+        return True
+
+
+def _live(record: dict[str, Any]) -> bool:
+    if _unreadable(record):
         return True  # a record this cannot read is not one it can prove dead
-    if pid <= 0:
-        return True  # names no process: as unreadable as a missing pid (#2983)
+    pid, host = int(record["pid"]), str(record["host"])
     return not process_gone(host, pid, record.get("started"), record.get("pid_space"))
 
 
@@ -119,7 +125,11 @@ def active(attachment: str, root: Path | None = None) -> list[dict[str, Any]]:
         if not isinstance(record, dict):
             record = {}  # JSON null or a list: unreadable, so not provably dead
         if _live(record):
-            found.append({**record, "file": str(path)})
+            # the worker is in the file's name, whatever the record holds (#3405 ATTACH3-7)
+            worker = path.name.removesuffix(".owner.json")
+            found.append(
+                {**record, "worker": worker, "file": str(path), "unreadable": _unreadable(record)}
+            )
     return found
 
 
@@ -135,16 +145,20 @@ def refuse_while_active(attachment: str, root: Path | None = None, *, then: str 
             f"into {r.get('destination', '?')}, since {r.get('started', '?')}, record {r['file']})"
             for r in runs
         )
-        how = "; ".join(_follow_and_stop(attachment, str(r.get("worker", "?"))) for r in runs)
+        how = "; ".join(_follow_and_stop(attachment, r) for r in runs)
         raise AttachmentError(
             f"attachment {attachment} has an attached backfill running: {who}. Let it finish "
             f"or stop it ({how}), then {then}. Nothing was changed."
         )
 
 
-def _follow_and_stop(attachment: str, worker: str) -> str:
-    """The commands that follow and stop `worker`'s run: a receiver (`<dataset>.receiver`) is
-    stopped by `uqs job receiver stop`, every other run by `uqs job runs stop`."""
+def _follow_and_stop(attachment: str, run: dict[str, Any]) -> str:
+    """The commands that follow and stop `run`'s worker: a receiver (`<dataset>.receiver`) is
+    stopped by `uqs job receiver stop`, every other run by `uqs job runs stop`. An unreadable
+    record names no run a command could stop: its way out is removing it (#3405 ATTACH3-7)."""
+    worker = str(run.get("worker", "?"))
+    if run.get("unreadable"):
+        return f"{run['file']} is unreadable: remove it once {worker}'s run is gone"
     follow = f"`uqs logs --attachment {attachment} --worker {worker} -f` follows it"
     if worker.endswith(".receiver"):
         return f"{follow}, `uqs job receiver stop --attachment {attachment}` stops it"

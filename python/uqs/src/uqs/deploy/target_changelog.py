@@ -103,7 +103,7 @@ def pending_outside_edit(root: Path) -> dict | None:
     the file differs from what the log's last entry left; else None. A change
     whose replace landed but whose entry is still to be settled is not one."""
     path = targets.declaration_path(root)
-    current = path.read_text() if path.is_file() else ""
+    current = target_file.text_of(path) if path.is_file() else ""
     if (owed := _intended(root)) and owed[-1].get("hash") == digest(current):
         return None
     return outside(read_log(root), current, path)

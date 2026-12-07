@@ -85,6 +85,7 @@ mgr:.[.qetl.io.hdb_scoped;(root;col;bounds);{[e] -1 "attached_receiver: ",e; exi
 .qdev.attached.gateways_named:.qdev.attached.gateways o;
 .qdev.attached.dataset:contract`dataset;
 .qdev.attached.reach_user:first o`user;
+.qdev.attached.attachment:first o`attachment;
 / the batch a worker publishes, as the contract describes it
 schema:.qetl.io.remote.contract.schema contract;
 .qdev.attached.shape:.qdev.attached.shape_of schema;

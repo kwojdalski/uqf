@@ -145,10 +145,21 @@ mismatch:{[table_name;got]
     if[count extra:(key have) except key want;
         :"column(s) ",(", " sv string extra)," that the target does not declare"];
     bad:c where not same_ty'[want c;have c:key have];
-    if[count bad;
-        :"column ",string[first bad]," is ",(have first bad)," in the source but ",
-            (want first bad)," in the target's declaration"];
-    ""}
+    if[not count bad; :""];
+    b:first bad;
+    / a symbol id column the target declares a string is a source from before
+    / #3010, which check --apply migrates (OPSSCR3-12)
+    fix:$[(have[b]="s") and want[b]=" ";
+        " - run `uqs data check --apply` on the source runtime to store it as strings";
+        ""];
+    "column ",string[b]," is ",ty_name[have b]," in the source but ",ty_name[want b],
+        " in the target's declaration",fix}
+
+/ A column's .Q.ty character, said so a reader can act on it: " " is a
+/ general list, which a declared string column is (OPSSCR3-12).
+/ @param t the type character
+/ @return the character, or "a general list (string)" for " "
+ty_name:{[t] $[t=" "; "a general list (string)"; enlist t]}
 
 / The rows the target holds of a table on a day: 0 when it holds none, and
 / when it holds the empty table the filler writes into every new partition.
@@ -170,7 +181,13 @@ plan:([] part:`date$(); table_name:`symbol$());
 skipped:0;
 {[part]
     {[part;table_name]
-        if[()~key .Q.par[src_root;part;table_name]; :()];
+        if[()~key tdir:.Q.par[src_root;part;table_name]; :()];
+        / a directory with no .d is no table - a writer stopped mid-partition
+        / left it - refused by name, not read into a q trace (OPSSCR3-13)
+        if[()~key ` sv tdir,`.d;
+            fail string[table_name]," on ",string[part],": ",(1_string tdir),
+                " holds no .d, so it is not a table - remove it from the source,",
+                " or seed a range without that day; nothing was written"];
         if[(not overwrite) and 0<held_rows[part;table_name];
             `skipped set skipped+1; :()];
         why:mismatch[table_name;read_table[src_root;part;table_name]];

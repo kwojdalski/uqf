@@ -19,7 +19,7 @@
 /   7  the partition is still not the newest
 /   8  journal `installing` BEFORE the first move; source -> backup, copy ->
 /      live, per file; the installed files verified
-/   9  journal `installed`, then the backups removed
+/   9  journal `installed`, then the backups removed, then the journal entry
 / A column already at the target is skipped: that is how a rerun resumes.
 / .
 / THE POLICY (#3374) is managed compression's: scripts/torqconfig/compressionconfig.csv,
@@ -42,7 +42,8 @@
 / .
 / THE JOURNAL is one JSON file per column under <scratch>/journal, each
 / rewritten by temp file + fsync + rename. Backups are removed as soon as their
-/ column is journaled installed - the scratch holds one column at a time.
+/ column is journaled installed - the scratch holds one column at a time - and
+/ then the entry itself: the journal holds only unfinished columns.
 / .
 / Output, on stdout: COLUMN|<json> as each column ends, then PLAN|<json> or RESULT|<json>.
 
@@ -161,13 +162,14 @@
 .qcmpo.as_row:{[r] .qcmpo.row["D"$r`partition;`$r`table;`$r`column;r`state;r`bytes;r`bytes;r`why]}
 
 / The columns of the selected partitions, read-only, one row each, as a table. Refuses a
-/ range naming the newest partition; a run naming no days leaves it out.
+/ range whose last day names the newest partition; a range with no last day (--from
+/ alone, --older-than alone) leaves it out (CLIA3-2).
 .qcmpo.plan:{[c]
     every:.qcmpo.partitions c`root;
     if[0=count every; '"no date partitions under ",1_string c`root];
     inside:{[c;d] (null[c`first] or d>=c`first) and null[c`last] or d<=c`last}[c] each every;
     sel:every where inside;
-    named:(not null c`first) or not null c`last;
+    named:not null c`last;
     if[(last every) in sel;
         if[named; '"the newest partition ",(string last every)," is never compressed: it is the one a writer may be writing - end the range before it"];
         sel:sel except last every];
@@ -308,6 +310,9 @@
     .qcmpo.journal[ctx;d;tbl;col;`state`files`bytes_before`bytes_after!("installed";info`files;info`bytes;after`bytes)];
     .qcmpo.rm (ctx`scratch),"/backup/",(string d),"/",string tbl;
     .qcmpo.rm (ctx`scratch),"/work";
+    / a finished column's entry is dropped: the journal holds only unfinished work, so
+    / it no longer grows by a file per column for ever, read whole by every run (OPSSCR3-10)
+    .qcmpo.rm .qcmpo.jpath[ctx;d;tbl;col];
     .qcmpo.row[d;tbl;col;`converted;info`bytes;after`bytes;""]}
 
 / ------------------------------------------------------------------ the run

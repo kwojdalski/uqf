@@ -92,3 +92,20 @@ def test_a_time_of_day_takes_the_offset_in_force_at_that_time(london, monkeypatc
     monkeypatch.setattr(timefmt, "datetime", Noon)
     assert timefmt.timestamp("00:30:00") == "2026-03-29T00:30:00+00:00"
     assert timefmt.timestamp("12:00:00") == "2026-03-29T12:00:00+01:00"
+
+
+def test_a_time_of_day_later_than_now_is_yesterdays(monkeypatch):
+    """#3402: a row stamped 23:59:59 and read at 00:00:01 was dated today - a day ahead."""
+    from datetime import datetime
+
+    import uqs.timefmt as timefmt
+
+    class JustAfterMidnight(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            base = datetime(2026, 12, 7, 0, 0, 1)
+            return base if tz is None else base.replace(tzinfo=tz)
+
+    monkeypatch.setattr(timefmt, "datetime", JustAfterMidnight)
+    assert timefmt.timestamp("23:59:59", naive="utc") == "2026-12-06T23:59:59+00:00"
+    assert timefmt.timestamp("00:00:01", naive="utc") == "2026-12-07T00:00:01+00:00"

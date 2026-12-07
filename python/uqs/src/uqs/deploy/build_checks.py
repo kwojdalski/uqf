@@ -8,17 +8,14 @@ runtime owns - rather than naming the composition and checking none of them.
 
 from __future__ import annotations
 
-import re
 import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from uqs.deploy import foreign_blocks, frontend, kafka, python_runtime
+from uqs.deploy import foreign_blocks, frontend, kafka, portable, python_runtime
 from uqs.deploy.artifact import ReleaseError, Target
 from uqs.deploy.payload import Runner, default_python, revision, tracked_files
-
-_PYTHON = re.compile(r"3\.\d{1,2}")
 
 
 @dataclass(frozen=True)
@@ -50,8 +47,13 @@ def checked(
 ) -> Checked:
     """Every refusal a build makes before packaging, as a ReleaseError; nothing is written."""
     members = composition_members(runtime, root, bundles)
-    if python is not None and not _PYTHON.fullmatch(python):
-        raise ReleaseError("arguments", f"--python {python!r} must be major.minor, e.g. 3.14")
+    if python is not None:
+        python_runtime.check_version(python, default_python(root))
+    if q_target is not None and q_target not in portable.Q_TARGETS:
+        # refused here, not after the bundles are staged (#3396 CLIB3-6)
+        raise ReleaseError(
+            "arguments", f"--q-version {q_target!r} must be one of {', '.join(portable.Q_TARGETS)}"
+        )
     if kafka_home is not None:  # what kafka.select packages, checked without the copy
         kafka.checked(kafka_home, arch, runner)
     rev, dirty = revision(root, runner)
@@ -71,6 +73,15 @@ def checked(
             "package",
             f"tracked file(s) deleted from the working tree: {', '.join(gone[:5])}{more} - "
             "commit the deletion or restore them",
+        )
+    # push refuses any archive member that is not a regular file, so a tracked
+    # symlink would build an artifact no server accepts
+    links = [f for f in files if (root / f).is_symlink()]
+    if links:
+        raise ReleaseError(
+            "package",
+            f"tracked symlink(s) {', '.join(links[:5])} - a release carries regular files "
+            "only: commit the file it points at in its place",
         )
     foreign_blocks.refuse(root, files, runtime, {m.bundle.name for m in members})
     return Checked(members, rev, dirty, target, carried, front, files)

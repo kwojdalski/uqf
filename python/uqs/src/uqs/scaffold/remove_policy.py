@@ -26,6 +26,7 @@ from uqs.model.declarations import (
     read_file_text,
     symbols,
 )
+from uqs.model.jobs import still_scaffold
 from uqs.model.pipeline import PipelineKind
 from uqs.model.schemas import definitions_in
 from uqs.paths import (
@@ -33,7 +34,6 @@ from uqs.paths import (
     REACTION_DIR,
     SOURCE_DIR,
     STACK_TABLES_TEST,
-    STREAM_DIR,
     TABLES_FILE,
     TEST_DIR,
     TRANSFORM_DIR,
@@ -46,14 +46,6 @@ from uqs.scaffold.profile import PROFILES_FILE
 from uqs.scaffold.remove_guards import reads_source, untouched_source, untouched_test
 from uqs.scaffold.transform import MODES, streaming_handler, streaming_test
 
-MARKER = "SCAFFOLDED"
-#: The markers a WRITTEN file keeps: a one-line description and a note are
-#: prose left to fill in, not code, so a file whose only markers are these
-#: has been written - the handler done, the header not (MODSCAF-3).
-_PROSE = re.compile(r"SCAFFOLDED: (?:<one line|say why|bounded - say what|why losing)")
-#: A generated stub, and the comment the scaffold writes beside it.
-_STUB = 'not implemented"'
-_THROWS = re.compile(r"[Tt]hrows until (?:it is )?written")
 #: What every scaffolded table definition's comment says until it is written:
 #: with it, the definition is still the scaffold's, whoever's job is gone.
 _ROW_PLACEHOLDER = "<one line: what a row means>"
@@ -80,21 +72,6 @@ GUARDRAILS = (
         action="commit or copy the job first: git has it, nothing else does",
     ),
 )
-
-
-def still_scaffold(text: str, path: Path | None = None) -> bool:
-    """Whether the q file `path` still reads as the scaffold left it: a MARKER
-    other than the prose ones remains, and its stub is not written - in a
-    directory where every scaffold writes one (a job, a source, a reaction),
-    it is still there; elsewhere none is gone from beside the comment saying it
-    throws. Any MARKER at all was the rule, so a job whose handler was written,
-    its header and note not, was deleted as a scaffold (MODSCAF-3)."""
-    lines = text.splitlines()
-    if not any(MARKER in line and not _PROSE.search(line) for line in lines):
-        return False
-    if path is not None and path.parent in (STREAM_DIR, SOURCE_DIR, REACTION_DIR):
-        return _STUB in text
-    return _STUB in text or not any(_THROWS.search(line) for line in lines)
 
 
 def transform_untouched(

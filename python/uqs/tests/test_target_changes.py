@@ -199,6 +199,15 @@ def test_add_appends_a_block_and_a_remove_takes_it_away_again(declared):
     assert declared.read_text() == HAND_WRITTEN
 
 
+def test_add_takes_a_label_value_with_a_space_as_set_does(declared):
+    """#3396 CLIB3-13: `--label "owner=fx desk"` was refused as not key=value, while
+    `target set NAME "labels.owner=fx desk"` wrote it."""
+    r = uqs("target", "add", "dr", "--ssh", "svc@dr", "--dest", "/srv/dr",
+            "--label", "owner=fx desk")  # fmt: skip
+    assert r.exit_code == 0, r.output
+    assert 'labels = {owner = "fx desk"}' in declared.read_text()
+
+
 @pytest.mark.parametrize(
     ("argv", "said"),
     [

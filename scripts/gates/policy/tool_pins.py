@@ -186,7 +186,15 @@ PINS: tuple[Pin, ...] = (
             Site("python/*/.python-version", _python_version_file, _minor, required=False),
             Site("pyproject.toml", _regex(r'^target-version\s*=\s*"py3(\d+)"'), _py_target),
             Site(WORKFLOWS, _in_block(_SETUP_UV, "python-version")),
-            Site(WORKFLOWS, _regex(r"uv run [^\n]*--python (3\.\d+)"), required=False),
+            # Every other road a workflow can set up a Python by: --python on any
+            # uv subcommand, `uv python install`, and actions/setup-python (#3402).
+            Site(WORKFLOWS, _regex(r"\buv\s[^\n]*--python[= ]\"?(3\.\d+)"), required=False),
+            Site(WORKFLOWS, _regex(r"\buv python install\s+\"?(3\.\d+)"), required=False),
+            Site(
+                WORKFLOWS,
+                _in_block(r"uses:\s*actions/setup-python@", "python-version"),
+                required=False,
+            ),
         ),
     ),
     Pin(

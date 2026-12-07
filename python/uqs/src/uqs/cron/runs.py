@@ -136,8 +136,9 @@ def last_outcome(name: str, root: Path | None = None) -> dict[str, Any] | None:
 
 
 def status(e: Entry, now: datetime, root: Path | None = None) -> dict[str, Any]:
-    """One entry's state: its last outcome and when, and ok, no work, stopped,
-    failing, overdue or never run."""
+    """One entry's state: its last outcome and when, and running, ok, no work,
+    stopped, failing, overdue or never run. A run that holds the entry's lock is
+    running, however long ago it was due: its outcome is written when it ends."""
     last = last_outcome(e.name, root)
     row: dict[str, Any] = {
         "entry": e.name,
@@ -147,13 +148,16 @@ def status(e: Entry, now: datetime, root: Path | None = None) -> dict[str, Any]:
         "last_exit_code": None,
         "state": "never run",
     }
+    running = state.is_held(lock_path(e.name, root))
     if last is None:
-        return row
+        return {**row, "state": "running"} if running else row
     started = datetime.fromisoformat(last["started"])
     row["last_started"] = last["started"]
     row["last_exit_code"] = last["exit_code"]
     due = schedule.next_runs(e.parsed, e.tz, started, 1)
-    if due and due[0] < now - GRACE:
+    if running:
+        row["state"] = "running"
+    elif due and due[0] < now - GRACE:
         row["state"] = "overdue"
     elif last["exit_code"] in NOT_FAILED:
         row["state"] = NOT_FAILED[last["exit_code"]]

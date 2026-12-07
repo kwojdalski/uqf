@@ -976,3 +976,10 @@ def test_a_push_of_every_file_it_may_hold_is_audited_whole():
     )
     (row,) = store.query(Query())
     assert [i["subject"] for i in row["items"]] == paths
+
+
+@pytest.mark.parametrize("clean", [activity.clean_named, activity.clean_user])
+def test_a_name_with_a_trailing_newline_is_invalid(clean):
+    """#3402: `^...$` with `match` accepts a trailing newline, so "rdb1\\n" was stored."""
+    assert clean("rdb1") == "rdb1"
+    assert clean("rdb1\n") == "(invalid)"

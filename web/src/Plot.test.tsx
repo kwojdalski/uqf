@@ -118,6 +118,24 @@ it("leaves nulls and infinities as gaps, never 0", () => {
   );
 });
 
+it("counts an infinite x apart from a missing one (WEB3-14)", () => {
+  const figure = figureFor({
+    result: result([
+      { time: "inf", bid: 1.1 },
+      { time: "-inf", bid: 1.2 },
+      { time: null, bid: 1.3 },
+      { time: "2026-11-02T10:00:00Z", bid: 1.4 },
+    ]),
+    types: { time: "timestamp", bid: "float" },
+    x: "time",
+    ys: ["bid"],
+    mode: "lines",
+  });
+  const layout = JSON.stringify(figure.layout);
+  expect(layout).toContain("2 rows at ±∞ time not drawn");
+  expect(layout).toContain("1 row without a time not drawn");
+});
+
 it("draws a long past 2^53, which arrives as its digits, rather than dropping it", () => {
   // parseJson keeps such a long exact as a string (WEB-4); the plot took the
   // string for a missing value and drew nothing (#3344).

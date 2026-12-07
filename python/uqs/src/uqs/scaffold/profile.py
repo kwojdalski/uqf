@@ -191,11 +191,14 @@ def _past_budget(proc: str, profile: str, inputs: Iterable[str]) -> str | None:
     problem = model.over_budget_procs(members, f"profile(s) {profile} with {proc}", [proc])
     if problem is None:
         return None
+    # The default profile comes only from --start-with-all, beside which
+    # --unprofiled is refused and --profile still adds default (#3402).
+    drop = "drop --start-with-all, then " if profile == DEFAULT_PROFILE else ""
     return (
         f"{proc} would take the {profile} profile past its connection budget, and "
         f"`uqs start --profile {profile}` would then be refused: {problem} Nothing was "
-        f"written - put {proc} in another profile (`uqs profile list` shows each one's "
-        "slots), or exempt it with --unprofiled REASON"
+        f"written - {drop}put {proc} in another profile (`uqs profile list` shows each "
+        "one's slots), or exempt it with --unprofiled REASON"
     )
 
 
@@ -206,6 +209,7 @@ def producers_note(inputs: Iterable[str]) -> str:
     (cryptomock1 stands in for such a feed, never beside it), and one nothing
     publishes is named as such: the job would never receive a row."""
     from uqs.model.dependencies import external_producers, producers_by_table
+    from uqs.model.infra import PROFILE_INFRA, VENDORED_PUBLISHES
     from uqs.paths import repo_root
 
     tables = sorted(set(inputs))
@@ -213,7 +217,13 @@ def producers_note(inputs: Iterable[str]) -> str:
     procs = sorted({p for t in tables for p in producers.get(t, ())})
     note = "start it with its producers: " + (" ".join(procs) or "none is declared")
     named = [f"{t} (from {outside[t]})" for t in tables if t in outside]
-    unfed = [t for t in tables if t not in producers and t not in outside]
+    # The starter pack's own publishers, which only some profiles start (#3402).
+    vendored = {t: p for p, published in VENDORED_PUBLISHES.items() for t in published}
+    for proc in sorted({vendored[t] for t in tables if t in vendored}):
+        starts = sorted(name for name, infra in PROFILE_INFRA.items() if proc in infra)
+        what = ", ".join(t for t in tables if vendored.get(t) == proc)
+        note += f"; the starter pack's {proc} publishes {what} (--profile {' / '.join(starts)})"
+    unfed = [t for t in tables if t not in producers and t not in outside and t not in vendored]
     if named:
         note += f"; fed from outside the stack: {', '.join(named)}"
     if unfed:

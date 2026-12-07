@@ -10,7 +10,7 @@
  * policy does not grant, a stale one, one that would leave no administrator,
  * and anything its own models do not accept - whatever this form allowed.
  */
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Form from "@rjsf/core";
 import type { IChangeEvent } from "@rjsf/core";
 import type { RJSFSchema } from "@rjsf/utils";
@@ -130,16 +130,27 @@ function SettingsForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<SettingChange[] | null>(null);
+  // The version and content a save of ours just made, until the refresh it
+  // asks for brings the next `version` down: an edit started in between is
+  // based on our own save, not refused as stale against it (WEB3-10).
+  const [saved, setSaved] = useState<{
+    version: string;
+    data: FormData;
+  } | null>(null);
+  useEffect(() => setSaved(null), [version]);
+  const base = saved ?? { version, data };
   const ref = useNamedControls(`settings.${name}`);
-  const stale = draft !== null && draft.from !== version;
+  const stale = draft !== null && draft.from !== base.version;
 
   async function submit(event: IChangeEvent<FormData>) {
     setBusy(true);
     setError("");
     setResult(null);
     try {
-      const out = await save(draft?.from ?? version, event.formData ?? data);
+      const sent = event.formData ?? base.data;
+      const out = await save(draft?.from ?? base.version, sent);
       setResult(out.changes);
+      setSaved({ version: out.version, data: sent });
       setDraft(null);
       onSaved();
     } catch (err) {
@@ -168,13 +179,13 @@ function SettingsForm({
       <div ref={ref} className="settings-form">
         <Form
           schema={schema as RJSFSchema}
-          formData={draft?.data ?? data}
+          formData={draft?.data ?? base.data}
           validator={validator}
           disabled={disabled || busy}
           onChange={(event) =>
             setDraft((d) => ({
               data: event.formData as FormData,
-              from: d?.from ?? version,
+              from: d?.from ?? base.version,
             }))
           }
           onSubmit={submit}

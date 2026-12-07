@@ -249,10 +249,18 @@ def from_release(release: Path, manifest: dict, out_dir: Path) -> PythonRuntime 
     return rt
 
 
-def check_version(python: str) -> None:
-    """Refuse a --python that is not major.minor, as a fetch would - before one."""
+def check_version(python: str, floor: str | None = None) -> None:
+    """Refuse a --python that is not major.minor, as a fetch would - before one -
+    and one older than `floor`, requires-python's lower bound: uqs's wheel would
+    not install on it (#3396 CLIB3-8)."""
     if not re.fullmatch(r"3\.\d{1,2}", python):
         raise ReleaseError("arguments", f"--python {python!r} must be major.minor, e.g. 3.14")
+    as_tuple = lambda v: tuple(int(n) for n in v.split("."))  # noqa: E731
+    if floor is not None and as_tuple(python) < as_tuple(floor):
+        raise ReleaseError(
+            "arguments", f"--python {python} is older than requires-python's >={floor}: "
+            "uqs would not install on it",
+        )  # fmt: skip
 
 
 def fetch(python: str, arch: str, runner: Runner = subprocess.run) -> Path:
