@@ -26,6 +26,15 @@
     .qunit.assertEquals[.qf.mkt.vol_tick_intensity[.qt.qf.mkt.volatility.book 100 100 100f;::];0f;"a still mid"];
     .qunit.assertTrue[null .qf.mkt.vol_tick_intensity[([] time:2#2026.09.17D10:00:00.000000000;mid:100 101f);::];"two books at one instant: no span"]};
 
+.qt.qf.mkt.volatility_ticks.test_tick_intensity_spans_to_the_windows_last_row:{[t]
+    / #3376: mids 100 101 102 at 0, 1 and 2 s, then one-sided books (null mid) at 3 s and 10 s. Two moves over the
+    / window's 10 s is 0.2/s, the span Hawkes measures; to the last priced row (2 s) it read 1/s.
+    w:([] time:2026.09.17D10:00:00.000000000+1000000000*0 1 2 3 10; mid:100 101 102 0n 0n);
+    .qunit.assertEquals[.qf.mkt.vol_tick_intensity[w;::];0.2;"two moves in the window's ten seconds"];
+    .qunit.assertEquals[.qf.mkt.vol_mid_events[w]`span;10f;"the Hawkes span agrees"];
+    / one priced mid and a one-sided tail: no move could be seen, null as with one mid
+    .qunit.assertTrue[null .qf.mkt.vol_tick_intensity[([] time:2026.09.17D10:00:00.000000000+1000000000*0 5; mid:100 0n);::];"one priced mid"]};
+
 .qt.qf.mkt.volatility_ticks.test_tick_move_is_the_mean_absolute_nonzero_move_in_ticks:{[t]
     / mids 100 100.5 100.5 99.5, tick 0.25: moves +0.5 0 -1: nonzero |0.5| |1| mean 0.75; /0.25 = 3 ticks
     .qunit.assertEquals[.qf.mkt.vol_tick_move[.qt.qf.mkt.volatility.book 100 100.5 100.5 99.5;enlist[`tick]!enlist 0.25];3f;"three ticks"];
