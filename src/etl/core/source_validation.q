@@ -119,8 +119,13 @@
 / @throws error naming the table, and every missing column or each column's
 /   expected and actual type
 .qetl.source.validate_live:{[source;h]
-    reader:(.qetl.source.transport_def[.qetl.source.def[source]`transport])[`metadata][h;];
-    .qetl.source.live_check_table[reader] .' .qetl.source.live_contracts source;
+    tr:.qetl.source.def[source]`transport;
+    reader:(.qetl.source.transport_def[tr])[`metadata][h;];
+    c:.qetl.source.live_contracts source;
+    / a csv file's columns are all text, typed by the adapter: only their names can be checked
+    / live - holding them to the declared types refused every lower-case column (#3389)
+    if[`csv~tr; c:{[r] @[r;3;{[t] (count t)#" "}]} each c];
+    .qetl.source.live_check_table[reader] .' c;
     1b}
 
 / What validate_live reads, one row per physical table: (label for a

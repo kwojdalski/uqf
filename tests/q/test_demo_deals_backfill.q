@@ -1639,3 +1639,16 @@
     b:update side:`buy`SELL`buy`sell`buy from .qpipe.source.demo_deals.fixture[];
     r:.qpipe.job.demo_deals_backfill.quality_check b;
     .qunit.assertEquals[exec check from r;enlist `unknown_side;"the one SELL row"]};
+
+/ #3389 COREA3-10: the checkpoint is a progress hint - coverage plans the
+/ windows - so both of its generations torn must not abort the run or the plan.
+.qt.qpipe.job.demo_deals_backfill.test_a_torn_checkpoint_does_not_abort_the_run_or_the_plan:{[t]
+    spec:.qt.qpipe.job.demo_deals_backfill.spec_for[`v1;1;4];
+    .qpipe.job.demo_deals_backfill.init[spec];
+    p:.qetl.job.bounded.state.checkpoint_path`demo_deals_backfill;
+    (hsym `$p) 0: enlist "{\"source_version\":\"v1~fix";
+    (hsym `$p,".bak") 0: enlist "{\"source_ver";
+    plan:@[.qetl.job.bounded.plan_only[`demo_deals_backfill;];spec;{[e] e}];
+    .qunit.assertEquals[99h=type plan;1b;"the plan is made from coverage, not refused over the hint"];
+    r:@[{.qpipe.job.demo_deals_backfill.run[]};::;{[e] e}];
+    .qunit.assertEquals[(r`state;r`windows_completed);(`completed;3);"and the run completes every window"]};

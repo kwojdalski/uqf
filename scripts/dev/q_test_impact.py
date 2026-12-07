@@ -191,7 +191,6 @@ DYNAMIC_REVIEWED: dict[str, tuple[str, str]] = {
         "a reaction's init/run/cleanup, registered through .qetl.reaction.register",
     ),
     "src/etl/core/rolling.q": ("job-state", "a rolling job's buffers and callbacks"),
-    "src/etl/core/run.q": ("data", "the run ledger file"),
     "src/etl/core/source_local_hdb.q": ("data", "HDB partition directories and column files"),
     "src/etl/core/source_zones.q": ("data", "the zone table file"),
     "src/etl/core/stream_delivery.q": (

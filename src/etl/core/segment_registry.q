@@ -263,15 +263,18 @@
     if[not $[-9h=type d`shrink; d[`shrink]>=0f; 0b]; 'who,"shrink must be a float of 0 or more"];
     if[not d[`weighting] in `notional`equal; 'who,"weighting must be `notional or `equal"];
     if[not edef`many; if[(1<>d`min_sample) or (0f<>d`shrink) or `notional<>d`weighting; 'who,"min_sample, shrink and weighting need an entity of many trades, and ",string[ent 0]," is one trade"]];
-    if[not $[-16h=type d`fit_span; d[`fit_span]>0D; 0b]; 'who,"fit_span must be a positive timespan"];
+    / finite too (#3389): range_from-0Wn wraps, and the fit read rows from 1734
+    if[not $[-16h=type d`fit_span; (d[`fit_span]>0D) and d[`fit_span]<0Wn; 0b]; 'who,"fit_span must be a positive, finite timespan"];
     if[not $[-7h=type d`min_fit; d[`min_fit]>=1; 0b]; 'who,"min_fit must be a long of 1 or more"];
     needed:(mdef`rows) mdl 2;
     if[d[`min_fit]<needed; 'who,"min_fit ",string[d`min_fit]," is below the ",string[needed]," entities model ",string[mdl 0]," needs to fit"];
     w:d`weights;
     if[not $[(99h=type w) and 11h=abs type key w; 1b; 0b]; 'who,"weights must be a dictionary of feature to float"];
     if[count bad:(key w) except fnames; 'who,"weights name ",(", " sv string bad)," which is not one of its features"];
-    if[count nonpos:(key w) where not (type each value w) in -9 9h; 'who,"weight of ",(", " sv string nonpos)," must be a float"];
+    / a float ATOM, finite (#3389): a list died with a bare 'type, and 0w made every coordinate inf
+    if[count nonpos:(key w) where not -9h=type each value w; 'who,"weight of ",(", " sv string nonpos)," must be a float"];
     if[any 0f>=value w; 'who,"weights must be positive"];
+    if[count inf:(key w) where 0w=value w; 'who,"weight of ",(", " sv string inf)," must be finite"];
     wts:fnames!(count fnames)#1f;
     wts[key w]:value w;
     wts}
