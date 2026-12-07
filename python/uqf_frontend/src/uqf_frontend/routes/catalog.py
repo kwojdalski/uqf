@@ -43,6 +43,7 @@ def install(app: FastAPI, *, settings: Settings) -> None:
                             name=c,
                             type=qt.value,  # held to ColumnType by test_browsable_types
                             filterable=c in t.filterable,
+                            operators=catalog.column_operators(qt, c in t.filterable),
                             decimals=t.decimals_for(c),
                         )
                         for c, qt in t.columns.items()

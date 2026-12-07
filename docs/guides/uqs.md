@@ -145,7 +145,9 @@ lists.
 
 When `output/uqs/` is a symlink, a full wipe is refused, naming where the link
 points: removing it would remove only the link and leave the data there.
-`--match .` removes what is under it and keeps the link.
+`--match '^[^/]+$'` removes everything under it, `tplogs/` included, and keeps
+the link. A bare `--match .` leaves `tplogs/` behind: a match under it must name
+the whole `tplogs` component.
 
 ## Listing things
 

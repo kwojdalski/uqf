@@ -11,6 +11,7 @@ from uqf_frontend import ops
 from uqf_frontend.app import create_app
 from uqf_frontend.config import Settings
 from uqf_frontend.errors import (
+    GatewayLoginUnusable,
     GatewayReloading,
     GatewayUnavailable,
     QueryRejected,
@@ -76,6 +77,9 @@ def test_health_reports_unreachable_as_not_ok(gw):
     [
         (QueryRejected("the gateway rejected the query: access"), "refused"),
         (QueryTimedOut("timeout"), "unreachable"),
+        # Reached, and the login was refused: a GatewayUnavailable subclass,
+        # which the unreachable branch caught first (FRONT4-5).
+        (GatewayLoginUnusable("gateway at localhost:6057 refused the login"), "refused"),
     ],
 )
 def test_health_answers_200_whatever_the_gateway_says(gw, raised, state):
@@ -100,6 +104,18 @@ def test_catalog_lists_tables_and_marks_vector_columns_unfilterable(client):
     assert fx_orderbook["sym"]["filterable"] is True
     assert fx_orderbook["bid_prices"]["filterable"] is False
     assert fx_orderbook["bid_prices"]["type"] == "list"
+
+
+def test_catalog_serves_the_operators_each_column_takes(client):
+    """FRONTPY3-7: the server refuses a range on a guid, and /catalog served
+    one operator list for every column, so the Desk offered `lt` on run_id
+    and the server answered 422."""
+    tables = {t["name"]: t for t in client.get("/catalog").json()["tables"]}
+    coverage = {c["name"]: c for c in tables["etl_coverage"]["columns"]}
+    assert coverage["run_id"]["operators"] == ["eq", "in", "ne"]
+    fx_orderbook = {c["name"]: c for c in tables["fx_orderbook"]["columns"]}
+    assert fx_orderbook["sym"]["operators"] == ["eq", "ge", "gt", "in", "le", "lt", "ne"]
+    assert fx_orderbook["bid_prices"]["operators"] == []
 
 
 def test_catalog_serves_the_servers_row_cap(gw):
@@ -215,6 +231,15 @@ def test_gateway_failures_map_to_status_and_transient_flag(gw, exc, status, tran
 
 def test_limit_must_be_positive(client):
     assert client.post("/query", json={"table": "trades", "limit": 0}).status_code == 422
+
+
+@pytest.mark.parametrize("limit", [True, "7", 7.0])
+def test_a_limit_that_is_not_a_json_integer_is_refused(client, gw, limit):
+    """FRONTPY3-10: lax validation read `true` as one row and `"7"` as seven."""
+    resp = client.post("/query", json={"table": "trades", "limit": limit})
+    assert resp.status_code == 422, resp.text
+    assert "limit" in resp.json()["detail"]
+    assert gw.routed == []
 
 
 def test_too_many_filters_is_refused(client, gw):

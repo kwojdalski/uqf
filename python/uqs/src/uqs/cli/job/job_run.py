@@ -114,9 +114,10 @@ def run(
     try:
         name = stack_once.process_of(job)
         extras = _start_flags(trace, once_timeout)
-        if print_only:
-            _dry_run(name, port, extras, as_json)
         paths = _paths()
+        if print_only:  # refused as the real run is, as backfill's rehearsal is (#3396 CLIB3-5)
+            stack_once.refuse_if_running(paths, name, port)
+            _dry_run(name, port, extras, as_json)
         with stack_once.starting(paths, name, port):  # the check and the start as one (RACES-12)
             launched_at = datetime.now(UTC)
             result = runtime.run_torq_sh(

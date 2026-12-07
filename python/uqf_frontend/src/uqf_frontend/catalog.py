@@ -126,6 +126,16 @@ LIST_OPERATORS = frozenset({"in"})
 GUID_OPERATORS = frozenset({"eq", "ne", "in"})
 
 
+def column_operators(qtype: QType, filterable: bool) -> list[str]:
+    """The operators a filter on a column of this type takes, sorted: none for
+    an unfilterable column, GUID_OPERATORS for a guid, else every operator.
+    The rule queries.build_filters enforces, served per column by /catalog so
+    the Desk does not offer one the server refuses (FRONTPY3-7)."""
+    if not filterable:
+        return []
+    return sorted(GUID_OPERATORS if qtype is QType.GUID else OPERATORS)
+
+
 #: Types a column may have and still be shown but not filtered on: a list per
 #: row has no scalar comparison, and a char has no atom kola can send (a
 #: one-character str is a symbol, and bytes are a char VECTOR that

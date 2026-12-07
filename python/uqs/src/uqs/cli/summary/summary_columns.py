@@ -60,10 +60,12 @@ def resolve_columns(requested: str | None) -> list[str]:
     if preset is not None:
         return list(preset)
     wanted = [c.strip() for c in requested.split(",") if c.strip()]
-    known = {c.lower(): c for c in SUMMARY_ALL_COLUMNS}
+    # by its title or by its --json key, as --sort is (#3396 CLIB3-12)
+    known = {snake(c).casefold(): c for c in SUMMARY_ALL_COLUMNS}
+    known |= {c.casefold(): c for c in SUMMARY_ALL_COLUMNS}
     resolved, unknown = [], []
     for column in wanted:
-        match = known.get(column.lower())
+        match = known.get(column.casefold())
         if match is None:
             unknown.append(column)
         elif match not in resolved:

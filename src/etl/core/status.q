@@ -106,8 +106,9 @@
 
 / Validate a transition, or throw naming what it would have hidden.
 / .
-/ `from` of `unreadable (a status file holding no state) permits only
-/ `starting and `failed, as those are legal from any state.
+/ `from` of `unreadable (a status file holding no state), or a state this
+/ version does not know, permits only `starting and `failed, as those are
+/ legal from any state.
 / `from` of `` ` `` (no previous status) permits any state: a first write has
 / nothing to contradict, and a worker whose init failed before it could write
 / `starting` should still be able to record `failed`. Being strict at entry
@@ -122,11 +123,12 @@
     if[null from_state; :1b];
     / an unreadable file may hide any state, a failure among them: only the
     / moves legal from every state - begin again, report a failure - are safe
-    if[`unreadable~from_state;
+    / so may a state this version does not know (a newer release's, a hand edit): refusing
+    / every write there left the worker unable to start or to record its failure (#3389)
+    if[(`unreadable~from_state) or not from_state in key .qetl.status.legal_transitions;
         if[to in `starting`failed; :1b];
-        '"require_transition: the previous status is unreadable, so ",string[to]," could hide a recorded failure. Write `starting for a new run, or `failed"];
-    if[not from_state in key .qetl.status.legal_transitions;
-        '"require_transition: unknown previous state ",string from_state];
+        '"require_transition: the previous status is ",$[`unreadable~from_state; "unreadable"; "unknown (",string[from_state],")"],
+         ", so ",string[to]," could hide a recorded failure. Write `starting for a new run, or `failed"];
     allowed:.qetl.status.legal_transitions from_state;
     if[not to in allowed;
         '"require_transition: ",string[from_state]," -> ",string[to]," is forbidden",

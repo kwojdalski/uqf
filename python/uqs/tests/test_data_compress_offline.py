@@ -178,6 +178,8 @@ def test_apply_compresses_every_selected_column_and_keeps_every_value(q, hdb, tm
     assert tot["columns"] == {"converted": 6} and tot["bytes_after"] < tot["bytes_before"]
     assert [p["state"] for p in engine.partitions(res["rows"])] == ["completed", "completed"]
     assert not list((tmp_path / "scratch").rglob("*.tmp")), "no half-written journal left"
+    # a finished column leaves no journal entry, so the journal never grows (#3405 OPSSCR3-10)
+    assert not list((tmp_path / "scratch").rglob("journal/*.json")), "only unfinished work kept"
 
 
 def test_a_rerun_skips_what_is_at_the_target_and_touches_nothing(q, hdb, tmp_path):
@@ -210,10 +212,19 @@ def test_a_range_that_holds_no_partition_completes_with_nothing_to_do(q, hdb, tm
 
 def test_the_newest_partition_is_refused_even_when_named_alone(q, hdb, tmp_path):
     before = snapshot(q, hdb, tmp_path)
-    for kw in ({"first": DAYS[3], "last": DAYS[3]}, {"first": DAYS[0], "last": None}):
+    for kw in ({"first": DAYS[3], "last": DAYS[3]}, {"first": DAYS[0], "last": DAYS[3]}):
         with pytest.raises(UqsError, match="newest partition 2026.11.20 is never compressed"):
             engine.apply(_paths(tmp_path), req_for(hdb, tmp_path, **kw))
     assert snapshot(q, hdb, tmp_path) == before
+
+
+def test_a_range_with_no_end_leaves_the_newest_partition_out(q, hdb, tmp_path):
+    """CLIA3-2: `--from D` alone was always refused, the open end taking in the newest
+    partition; it now selects every day from D but the newest, as --older-than does."""
+    r = offline(hdb, tmp_path, "--from", "2026-11-18", "--json")
+    assert r.exit_code == 0, r.output
+    parts = [p["partition"] for p in json.loads(r.stdout)["partitions"]]
+    assert parts == ["2026.11.18", "2026.11.19"]
 
 
 # ---------------------------------------------------------------------------- stopping
@@ -457,6 +468,17 @@ def test_a_preview_names_whole_days_start_included_end_excluded_and_writes_nothi
     one = json.loads(offline(hdb, tmp_path, "--date", "2026-11-18", "--json").stdout)
     assert [p["partition"] for p in one["partitions"]] == ["2026.11.18"]
     assert offline(hdb, tmp_path, "--from", "2026-11-17T06:00", "--to", "2026-11-19").exit_code != 0
+
+
+def test_a_table_in_none_of_the_selected_partitions_is_refused_by_name(q, hdb, tmp_path, said):
+    """CLIA3-17: a misspelled --table was planned as absent everywhere, and --apply said
+    "nothing to do", exit 0."""
+    args = ["--offline", "--hdb", str(hdb), "--table", "deal_typo", "--tmp-dir",
+            str(tmp_path / "scratch"), "--from", "2026-11-17", "--to", "2026-11-19"]  # fmt: skip
+    for extra in ([], ["--apply", "--quiesced", "--yes"]):
+        said.clear()
+        assert cli(*args, *extra).exit_code != 0
+        assert "holds deal_typo in none of the 2 selected partition(s)" in " ".join(said)
 
 
 def test_older_than_offline_selects_by_the_policys_age_and_leaves_the_newest_alone(

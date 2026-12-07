@@ -47,7 +47,7 @@ from uqs.cli.fleet.start_override_opts import parsed as _overrides
 from uqs.cli.fleet.start_warnings import running as _running
 from uqs.cli.fleet.stop_options import KillOpt, StopJson, print_would_stop, stop_document
 from uqs.model import profiles
-from uqs.paths import UqsError, UqsUsageError
+from uqs.paths import UqsError
 from uqs.stack import procs as procs_model
 from uqs.stack import runtime, start_check, start_policy, stopping
 from uqs.stack.start_overrides import Overrides
@@ -160,11 +160,9 @@ def _launch(
     """`start` and `restart`, which differ only in the torq.sh verb they run."""
     refused = launch_options.refusal(
         follow=follow, level=level, stop_on_exit=stop_on_exit, dry_run=print_only
+    ) or launch_options.start_refusal(
+        procs, port, follow=follow, as_json=as_json, grace=grace != start_check.DEFAULT_GRACE
     )
-    if refused is None and follow and as_json:
-        refused = UqsUsageError(f"{launch_options.FOLLOW_NOT_WITH_JSON}: use --json alone")
-    if refused is None and follow and grace != start_check.DEFAULT_GRACE:  # never waited on
-        refused = UqsUsageError("--grace does not apply with --follow: the stream shows it")
     if refused is not None:
         _die(refused)
     overrides = _overrides(verb, override, reason, profile=profile, print_only=print_only)

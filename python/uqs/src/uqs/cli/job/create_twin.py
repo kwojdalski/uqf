@@ -43,9 +43,10 @@ def twin_target(
             f"--twin-of {twin_of!r} is not a streaming job in this tree - "
             f"the streaming jobs are {', '.join(sorted(jobs))}"
         )
-    if shape:
+    if shape:  # a shape from either flag: name both (#3396 CLIB3-14)
         raise UqsError(
-            f"--twin-of takes the columns from the table {twin_of} publishes - drop --schema"
+            f"--twin-of takes the columns from the table {twin_of} publishes - drop "
+            "--schema or --schema-from, whichever was given"
         )
     published = list(jobs[twin_of].publishes)
     if not published:
