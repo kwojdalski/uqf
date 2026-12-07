@@ -110,6 +110,7 @@ if [ -z "$torq_bundled" ]; then
   [ -n "$torq_app_home" ] || fail "torq_mode existing names no starter pack: pass" \
     "--torq-app-home, set TORQAPPHOME in $(id -un)'s environment, or use torq_mode bundled"
   echo "torqhome=$torq_home"
+  echo "torqapphome=$torq_app_home"
 fi
 if [ -n "$torq_launcher" ]; then
   test -f "$torq_launcher" || fail "no TorQ launcher $torq_launcher"
@@ -155,7 +156,7 @@ fi
 [lock]
 set -euo pipefail
 mkdir -p /opt/uqf
-mkdir /opt/uqf/deploy.lock 2>/dev/null || { echo held >&2; exit 3; }
+err=$(mkdir /opt/uqf/deploy.lock 2>&1) || { if [ -d /opt/uqf/deploy.lock ]; then echo held >&2; exit 3; fi; echo "$err" >&2; exit 1; }
 printf '%s\n' <owner> > /opt/uqf/deploy.lock/owner
 date +%s > /opt/uqf/deploy.lock/heartbeat
 

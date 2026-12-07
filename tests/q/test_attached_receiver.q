@@ -62,6 +62,19 @@ system "l scripts/jobs/attached_lib.q";
 .qt.qetl.attached_receiver.test_the_owner_record_time_is_iso:{[t]
     .qunit.assertEquals[.qdev.attached.iso 2026.03.08D07:05:09.123456789;"2026-03-08T07:05:09.123456789";"dashes and a T"]};
 
+/ #3392 (ATTACH4-5): the runner's owner record carries the pid space its pid is numbered in, as
+/ backfill_owner.claim's does: without it a container sharing the hostname judged a live run dead.
+.qt.qetl.attached_receiver.test_the_owner_record_keeps_the_pid_space:{[t]
+    path:first[system"mktemp -d"],"/w.owner.json";
+    opts:`owner`worker`attachment`destid!(enlist path;enlist "w";enlist "a";enlist "abcdef012345");
+    .qunit.assertEquals[.qdev.attached.claim opts;path;"the record's path"];
+    r:.j.k first read0 hsym `$path;
+    .qunit.assertTrue[`pid_space in key r;"pid_space is recorded"];
+    .qunit.assertEquals[r`pid_space;.qetl.job.bounded.state.pid_space;"this process's pid space"];
+    .qunit.assertEquals[r`pid;"f"$.z.i;"and its pid"];
+    .qdev.attached.release opts;
+    .qunit.assertTrue[()~key hsym `$path;"release drops it"]};
+
 / A partition still there without the dataset is not retired: a reader that cannot serve it is the failure the
 / check is for (#1773), so the date stays owed.
 .qt.qetl.attached_receiver.test_a_partition_without_the_dataset_is_still_asked_for:{[t]

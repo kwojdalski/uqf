@@ -404,6 +404,26 @@ def test_without_q_a_scaffold_that_defines_a_table_is_refused_before_writing(
     assert "needs q" in message and "Nothing was written" in message
 
 
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_a_refused_plan_is_refused_before_it_is_printed(monkeypatch, tmp_path, dry_run):
+    """ERRMSG3-11: a taken name got the whole plan and its next steps, then the refusal."""
+    from uqs.cli.job import regenerate
+
+    printed: list[str] = []
+    monkeypatch.setattr(regenerate.console, "print", lambda *a, **_k: printed.append(str(a)))
+    monkeypatch.setattr(regenerate, "_die", lambda exc: (_ for _ in ()).throw(_Died(str(exc))))
+
+    def taken(plan, root):
+        raise UqsError("a job called 'fx_backfill' already exists")
+
+    monkeypatch.setattr(regenerate.write, "prepare", taken)
+    plan = backfill.bounded_worker("fx", "fx_rates", "px:float", define_table=False,
+                                   target_columns=[("px", "`float$()")])  # fmt: skip
+    with pytest.raises(_Died, match="already exists"):
+        regenerate.write_plan(plan, tmp_path, dry_run=dry_run)
+    assert printed == []
+
+
 def test_without_q_a_scaffold_into_an_existing_table_is_still_written(monkeypatch, tmp_path):
     plan = backfill.bounded_worker(
         "fx", "fx_rates", "px:float", define_table=False, target_columns=[("px", "`float$()")]

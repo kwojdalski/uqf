@@ -97,8 +97,10 @@ QCMD is an executable name or an absolute path, never a command with
 arguments. Preflight resolves both, runs a script with them, and writes them
 into the release's deploy.env, so the smoke test, start, verification and
 any later rollback of this release use exactly what was checked; a rollback
-to the previous release uses that release's own deploy.env. Only those two
-values are read from the remote environment.
+to the previous release uses that release's own deploy.env. TorQ, under
+torq_mode existing, is resolved and pinned the same way (#3252, #3392):
+TORQHOME and TORQAPPHOME are --torq-home and --torq-app-home, else that
+account's own; nothing else is read from the remote environment.
 
 Nothing here disables host-key checking or reads a secret: ssh and scp run
 with the operator's own configuration, in batch mode so a missing key fails

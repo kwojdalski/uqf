@@ -102,6 +102,15 @@ def test_from_hdb_refuses_the_options_only_a_log_replay_uses(log_text):
     assert "--schema-file is for a log replay: not with --from-hdb" in log_text()
 
 
+def test_from_hdb_given_a_path_points_at_hdb(log_text):
+    """ERRMSG3-12: `--from-hdb DIR` puts DIR in PROC, and the refusal talked about PROC."""
+    result = run("data", "replay", "--from-hdb", "/data/hdb", "--table", "trade")
+    assert result.exit_code == 2, result.output
+    assert "'/data/hdb' is not a process: --from-hdb takes no value - name the HDB with --hdb" in (
+        log_text()
+    )
+
+
 def _request(**kw: Any) -> engine.Request:
     base = engine.Request(
         root=Path("/data/hdb"), tables=("book",), start=datetime(2026, 11, 17, tzinfo=UTC),

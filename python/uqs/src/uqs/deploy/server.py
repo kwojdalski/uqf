@@ -44,7 +44,9 @@ class _Watched:
         return getattr(self._remote, name)
 
     def run(self, script: str, timeout: int, stage: str, as_login: bool = False):
-        ends_by = time.time() + timeout
+        # the server's step starts once ssh connects, up to connect_timeout from
+        # now, and is KILLed by the end of its budget after that (Remote.server_limit)
+        ends_by = time.time() + getattr(self._remote, "connect_timeout", 0) + timeout
         try:
             return self._remote.run(script, timeout, stage, as_login=as_login)
         except (StepTimedOut, KeyboardInterrupt) as exc:
@@ -58,8 +60,11 @@ class _Watched:
                     else "was interrupted (Ctrl-C) on this side"
                 )
                 # a fenced step is one that starts or stops processes or
-                # moves `current` (Lock.guard): what a rollback would race
-                self._server.locker.in_doubt = Doubt(stage, why, LOST_MARKER in script, ends_by)
+                # moves `current` (Lock.guard): what a rollback would race -
+                # but the HDB fill, fenced for the shared data it writes, runs
+                # before anything is stopped: there is nothing for it to race
+                destructive = LOST_MARKER in script and stage != "hdb"
+                self._server.locker.in_doubt = Doubt(stage, why, destructive, ends_by)
             raise
 
     def put(self, local, remote_path: str, timeout: int, stage: str) -> None:
@@ -83,6 +88,8 @@ class Server:
         self.release = release
         #: QCMD and QHOME as preflight resolved and checked them on the server
         self.q_env: dict[str, str] = {}
+        #: TORQHOME and TORQAPPHOME as preflight resolved them, for torq_mode existing
+        self.torq_env: dict[str, str] = {}
         #: what --jobs resolved to against the artifact's bundles
         self.selection = Selection()
         #: the runtime the artifact was built for (#852): its bundles are in it.
@@ -152,7 +159,8 @@ class Server:
         """deploy.env: the TorQ and the q - external, or the bundled runtimes'
         - a bundled Python's runtime, and the stable data directory."""
         c = self.cfg
-        torq_home, torq_app_home = c.torq_home, c.torq_app_home
+        torq_home = self.torq_env.get("TORQHOME", c.torq_home)
+        torq_app_home = self.torq_env.get("TORQAPPHOME", c.torq_app_home)
         if self.torq_runtime is not None:
             torq_home, torq_app_home = self.torq_runtime.homes(c.dest)
         q_env = [(k, self.q_env.get(k, v)) for k, v in (("QCMD", c.q_cmd), ("QHOME", c.q_home))]
@@ -249,6 +257,9 @@ class Server:
         if not facts.get("qcmd") or not facts.get("qhome"):
             raise DeployError("preflight", "preflight did not report the q it resolved")
         self.q_env = {"QCMD": facts["qcmd"], "QHOME": facts["qhome"]}
+        # pinned as q's are, so a rollback runs the TorQ that was checked (#3392)
+        torq = {"TORQHOME": facts.get("torqhome"), "TORQAPPHOME": facts.get("torqapphome")}
+        self.torq_env = {k: v for k, v in torq.items() if v}
         if facts.get("data") == "absent" and not self.cfg.init_data:
             raise DeployError(
                 "preflight",
@@ -259,7 +270,10 @@ class Server:
             raise DeployError(
                 "preflight",
                 f"release {self.release} is already on {self.cfg.ssh} under {self.releases} - "
-                "an artifact is deployed to a destination once; build a new one to redeploy",
+                "an artifact is deployed to a destination once; build a new one to redeploy, "
+                "or, when an earlier push of it failed and it never became current, remove it "
+                "first: `uqs deploy prune --keep 0` removes every release but current, its "
+                "rollback target and any still in use (--dry-run lists them)",
             )
         if facts.get("current") and not self.cfg.restart:
             raise DeployError(

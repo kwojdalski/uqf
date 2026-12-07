@@ -23,7 +23,7 @@ from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, DryRunOpt, YesOpt, dry_run_note
 from uqs.cli.common.shared import EXIT_PARTIAL, EXIT_STOPPED, EXIT_UNKNOWN, _die, console
 from uqs.cli.target.target_config import config_app
-from uqs.deploy import portal_push
+from uqs.deploy import portal_http, portal_push
 from uqs.paths import UqsError
 
 #: Where the API listens when --api is not given: `uvicorn` as the frontend's
@@ -31,7 +31,7 @@ from uqs.paths import UqsError
 DEFAULT_API = "http://localhost:8000"
 
 #: How a request is sent: injectable, so a test plays the API in process.
-SEND: portal_push.Send = portal_push.urllib_send
+SEND: portal_http.Send = portal_http.urllib_send
 
 #: How each outcome is shown, as the browser's queue words it.
 SHOWN = {

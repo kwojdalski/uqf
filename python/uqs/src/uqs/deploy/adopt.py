@@ -149,7 +149,7 @@ fi
 echo "env_file=$env"
 probe() {{
   ( cd "$R" 2>/dev/null || exit 0
-    if [ -n "$env" ]; then . "$env" >/dev/null 2>&1 </dev/null; fi
+    if [ -n "$env" ]; then set -a; . "$env" >/dev/null 2>&1 </dev/null; set +a; fi
     p=$2
     case $p in /*) ;; *) p=$(command -v "$p" 2>/dev/null) ;; esac
     if [ -z "$p" ] || [ ! -x "$p" ]; then echo "probe=$1|$2||missing|not an executable"; exit 0; fi

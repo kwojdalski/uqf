@@ -744,3 +744,9 @@ def test_a_migration_keeps_the_sort_attribute_the_partition_holds_not_the_declar
     read.write_text('-1 "attr=",string attr get hsym `$first .z.x; exit 0\n')
     out = _run(q_binary, read, stage / "sym").stdout
     assert "attr=p" in out, out
+
+
+def test_no_operation_names_all_three(hdb):
+    """ERRMSG3-13: the refusal named --rename and --cast but not --reset-empty."""
+    with pytest.raises(UqsError, match="--rename, --cast or --reset-empty"):
+        hdb_migrate.migrate(hdb, "trade", DAY, {}, set())

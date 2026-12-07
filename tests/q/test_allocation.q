@@ -539,3 +539,11 @@
     tr:([] time:2026.01.01D09:00:00 2026.01.01D11:00:00; sym:2#`EURUSD; side:1 1; size:2#1000000f; trade_price:1.0 2.0);
     .qunit.assertThrows[.qf.exec.position_at[tr;`fifo;];0Np;"allocate: as_of is null*";"position_at"];
     .qunit.assertThrows[.qf.exec.allocate[tr;];`method`as_of!(`fifo;0Np);"allocate: as_of is null*";"allocate"]};
+
+/ A by_cols key that is not a column is refused by name - before, KDB-X
+/ threw a bare 'type and PeachQ returned an empty book (#3388 QUANT3-13).
+.qt.qf.exec.allocation.test_by_cols_refuses_an_unknown_column:{[t]
+    .qunit.assertThrows[.qf.exec.by_cols[enlist[`venu]!enlist `ebs];
+        .qt.qf.exec.allocation.mk_two_lots[];
+        "by_cols: venu is not a column of the table*";
+        "a misspelt column is named, not silently matched"]};
