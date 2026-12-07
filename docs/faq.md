@@ -8,15 +8,15 @@ TorQ is not replaced. The tickerplant, the RDB/WDB/HDB, discovery and the
 gateway are TorQ's, vendored under `lib/torq` and never edited. uqf changes what
 sits *around* those processes:
 
-  | Question               | Plain TorQ                                                                    | uqf on TorQ                                                                                                                                                                                                                      |
-  | ---                    | ---                                                                           | ---                                                                                                                                                                                                                              |
-  | A unit of work         | a process: a `process.csv` row naming its own q script                        | a job: a declaration in `src/etl/` (`.qetl.job.stream.define`, `.qetl.job.bounded.define`), run by one generic runner script picked by process name                                                                              |
-  | Configuration          | edit `process.csv` and the config directories                                 | `lib/torq` is never edited; `process.csv` and `database.q` are regenerated on every `uqs` command from the declarations and `plant_tables.q`                                                                                     |
-  | Who knows TorQ exists  | every process - code is written against `.servers`, `.u.upd`, `.lg`           | only `.qtorq`, in `scripts/`; a gate fails the build if anything under `src/` reaches for it                                                                                                                                     |
-  | History and backfills  | replay a tickerplant log, or write your own loader                            | bounded workers (`.qetl.job.bounded`): a window range, written through `.qetl.io`, recorded in a coverage ledger (`.qetl.coverage`) so a re-run redoes only gaps                                                                 |
-  | A table on the plant   | define it in `database.q`; `.u.upd` onto an undefined one drops rows silently | defined from what jobs declare they publish; a job refuses to start when a table it publishes is missing                                                                                                                         |
-  | Adding one             | write the script, add the row, pick a free port                               | `uqs job new` scaffolds it; no registration step - the port, the process row and the job graph are derived                                                                                                                       |
-  | Operating it           | `torq.sh start`, `stop`, `status`, per process                                | `uqs`: start profiles held to the licence's connection budget, `logs`, `query PROC`, `status`; `.qetl.log` adds DEBUG, TRACE and key=value fields to `.lg`, and one level vocabulary across both                                 |
+  | Question               | Plain TorQ                                                                    | uqf on TorQ                                                                                                                                                                                                                                  |
+  | ---                    | ---                                                                           | ---                                                                                                                                                                                                                                          |
+  | A unit of work         | a process: a `process.csv` row naming its own q script                        | a job: a declaration in `src/etl/` (`.qetl.job.stream.define`, `.qetl.job.bounded.define`), run by one generic runner script picked by process name                                                                                          |
+  | Configuration          | edit `process.csv` and the config directories                                 | `lib/torq` is never edited; `process.csv` and `database.q` are regenerated, from the declarations and `plant_tables.q`, by every command that bootstraps (`start`, `restart`, `exec`, `job run`, `job backfill`, `data replay`, `data seed`) |
+  | Who knows TorQ exists  | every process - code is written against `.servers`, `.u.upd`, `.lg`           | only `.qtorq`, in `scripts/`; a gate fails the build if anything under `src/` reaches for it                                                                                                                                                 |
+  | History and backfills  | replay a tickerplant log, or write your own loader                            | bounded workers (`.qetl.job.bounded`): a window range, written through `.qetl.io`, recorded in a coverage ledger (`.qetl.coverage`) so a re-run redoes only gaps                                                                             |
+  | A table on the plant   | define it in `database.q`; `.u.upd` onto an undefined one drops rows silently | defined from what jobs declare they publish; a job refuses to start when a table it publishes is missing                                                                                                                                     |
+  | Adding one             | write the script, add the row, pick a free port                               | `uqs job new` scaffolds it; no registration step - the port, the process row and the job graph are derived                                                                                                                                   |
+  | Operating it           | `torq.sh start`, `stop`, `status`, per process                                | `uqs`: start profiles held to the licence's connection budget, `logs`, `query PROC`, `status`; `.qetl.log` adds DEBUG, TRACE and key=value fields to `.lg`, and one level vocabulary across both                                             |
 
 The slide version is [the deck](presentation/uqf.qmd); why the framework is
 shaped this way is [the pipeline
@@ -224,9 +224,13 @@ to one, and a job that is not wired throws instead of running silently.
 ## Why doesn't my job start with the stack?
 
 A job starts on demand unless its declaration says `start_with_all` `1b`,
-because every started process spends one of the licence's sixteen concurrent
-connections (two held back for ad-hoc handles). `uqs start <name>` starts it
-anyway; the budget is in [running the stack](guides/uqs.md).
+because every tickerplant subscriber it adds spends one of the licence's
+fourteen plant slots (sixteen concurrent connections, two held back for ad-hoc
+handles). The slots count the started non-backfill pipelines plus the vendored
+plant clients `rdb1`, `wdb1`, `sctp1` and `metrics1`, not every process.
+`uqs start <name>` starts it anyway; `uqs profile list` prints each profile's
+slots, and the budget is in [runtimes and
+profiles](guides/runtimes-and-profiles.md#profiles).
 
 ## How is a runtime different from a profile?
 

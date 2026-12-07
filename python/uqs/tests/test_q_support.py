@@ -218,3 +218,12 @@ def test_a_kdb_below_5_is_named_kdb_plus_not_kdbx(version, named) -> None:
     from uqs.model.q_support import described
 
     assert described(KDBX, version) == named
+
+
+@pytest.mark.parametrize("text", ["kdbx\tpeachq", "kdbx peachq", "kdbx\npeachq"])
+def test_a_separator_q_does_not_split_on_is_refused(text):
+    """#3402: Python split on any whitespace; .qetl.declared.require_q splits on a
+    space alone, and refuses `kdbx\\tpeachq` as one bad term."""
+    with pytest.raises(ValueError, match="which is not kdbx"):
+        q_support.parse(text)
+    assert q_support.parse("  kdbx  peachq ") == q_support.parse("kdbx peachq")

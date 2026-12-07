@@ -148,9 +148,15 @@
     st:.j.k raze read0 .qt.qpipe.job.demo_deals_backfill.status_path .qetl.job.bounded.instance `demo_deals_backfill;
     .qunit.assertEquals[(st`state;st`error);("completed";why);"and it is the status file's error, which --wait prints"]};
 
+/ ERRMSG3-15: a dry run said "coverage is recorded", as though a real run would now skip the range
+.qt.qpipe.job.demo_deals_backfill.test_an_empty_dry_run_says_nothing_was_recorded:{[t]
+    why:first .qetl.job.bounded.empty.why[`demo_deals_backfill;`windows_completed`rows_fetched!(2;0);`dry_run];
+    .qunit.assertTrue[why like "*nothing was recorded (mode dry_run)*";"the mode is named, and nothing recorded"];
+    .qunit.assertFalse[why like "*coverage is recorded*";"a dry run records no coverage"]};
+
 .qt.qpipe.job.demo_deals_backfill.test_a_run_that_completed_no_window_is_not_called_empty:{[t]
-    .qunit.assertEquals[.qetl.job.bounded.empty.why[`demo_deals_backfill;`windows_completed`rows_fetched!(0;0)];();"nothing completed: idle, not empty"];
-    .qunit.assertEquals[.qetl.job.bounded.empty.why[`demo_deals_backfill;`windows_completed`rows_fetched!(2;1)];();"one row fetched is not empty"]};
+    .qunit.assertEquals[.qetl.job.bounded.empty.why[`demo_deals_backfill;`windows_completed`rows_fetched!(0;0);`run];();"nothing completed: idle, not empty"];
+    .qunit.assertEquals[.qetl.job.bounded.empty.why[`demo_deals_backfill;`windows_completed`rows_fetched!(2;1);`run];();"one row fetched is not empty"]};
 
 .qt.qpipe.job.demo_deals_backfill.test_a_full_run_leaves_the_range_covered:{[t]
     .qpipe.job.demo_deals_backfill.init[.qt.qpipe.job.demo_deals_backfill.spec_for[`v1;1;4]];
@@ -1639,3 +1645,16 @@
     b:update side:`buy`SELL`buy`sell`buy from .qpipe.source.demo_deals.fixture[];
     r:.qpipe.job.demo_deals_backfill.quality_check b;
     .qunit.assertEquals[exec check from r;enlist `unknown_side;"the one SELL row"]};
+
+/ #3389 COREA3-10: the checkpoint is a progress hint - coverage plans the
+/ windows - so both of its generations torn must not abort the run or the plan.
+.qt.qpipe.job.demo_deals_backfill.test_a_torn_checkpoint_does_not_abort_the_run_or_the_plan:{[t]
+    spec:.qt.qpipe.job.demo_deals_backfill.spec_for[`v1;1;4];
+    .qpipe.job.demo_deals_backfill.init[spec];
+    p:.qetl.job.bounded.state.checkpoint_path`demo_deals_backfill;
+    (hsym `$p) 0: enlist "{\"source_version\":\"v1~fix";
+    (hsym `$p,".bak") 0: enlist "{\"source_ver";
+    plan:@[.qetl.job.bounded.plan_only[`demo_deals_backfill;];spec;{[e] e}];
+    .qunit.assertEquals[99h=type plan;1b;"the plan is made from coverage, not refused over the hint"];
+    r:@[{.qpipe.job.demo_deals_backfill.run[]};::;{[e] e}];
+    .qunit.assertEquals[(r`state;r`windows_completed);(`completed;3);"and the run completes every window"]};

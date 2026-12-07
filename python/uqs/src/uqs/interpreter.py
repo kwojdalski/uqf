@@ -382,19 +382,19 @@ def interpreter_status(
     on a problem would hide exactly the thing worth reporting.
     """
     source = os.environ if env is None else env
-    problem = removed_variables_problem(source)
-    if problem:
-        return InterpreterStatus(None, None, problem)
+    # A removed variable is the problem; $QCMD's q is still found and asked (#3402).
+    if removed := removed_variables_problem(source):
+        source = {k: v for k, v in source.items() if k not in {**REMOVED_ENV, **RENAMED_ENV}}
     try:
         binary = q_interpreter(source)
     except UqsError as exc:  # a $QCMD with arguments: reported, never raised (#3254)
-        return InterpreterStatus(None, None, str(exc))
+        return InterpreterStatus(None, None, removed or str(exc))
     if binary is None:
-        return InterpreterStatus(None, None, None)
+        return InterpreterStatus(None, None, removed)
     try:
         actual = identify(binary, source, timeout=timeout)
     except UqsError as exc:
-        return InterpreterStatus(binary, None, f"could not ask {binary}: {exc}")
+        return InterpreterStatus(binary, None, removed or f"could not ask {binary}: {exc}")
     if actual == PEACHQ:
         warn_if_unpinned(binary)
-    return InterpreterStatus(binary, actual, None)
+    return InterpreterStatus(binary, actual, removed)

@@ -128,7 +128,8 @@ def record(handle: Handle, req: Request) -> str:
 def outcome(handle: Handle, run: str, result: dict[str, Any]) -> None:
     """Append what the write came to, after its override entries."""
     if run:
+        error = {"error": result["error"]} if result.get("error") else {}
         backfill_audit.outcome(
             handle.overrides_log, run, outcome=result.get("status") or "failed",
-            partitions=result.get("partitions_touched") or [],
+            partitions=result.get("partitions_touched") or [], **error,
         )  # fmt: skip

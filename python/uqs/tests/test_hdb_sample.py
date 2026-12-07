@@ -373,6 +373,22 @@ def test_a_segmented_hdb_is_refused(tmp_path):
         hdb_sample.resolve_roots(tmp_path / "hdb", tmp_path / "out")
 
 
+def test_a_destination_holding_other_files_is_refused(tmp_path):
+    """CLIA3-14: a non-empty directory that is no HDB - a checkout, $HOME - took a sym
+    file and partitions next to whatever was there."""
+    (tmp_path / "hdb").mkdir()
+    junk = tmp_path / "junk"
+    (junk / "src").mkdir(parents=True)
+    (junk / "README.md").write_text("x")
+    with pytest.raises(UqsError, match="a directory holding other files, not an HDB"):
+        hdb_sample.resolve_roots(tmp_path / "hdb", junk)
+    (junk / "sym").write_bytes(b"")
+    assert hdb_sample.resolve_roots(tmp_path / "hdb", junk)[1] == junk.resolve()
+    (tmp_path / "empty").mkdir()
+    (tmp_path / "empty" / ".DS_Store").write_text("")
+    assert hdb_sample.resolve_roots(tmp_path / "hdb", tmp_path / "empty")[1].name == "empty"
+
+
 # ------------------------------------------------------------------- the CLI
 
 

@@ -23,7 +23,7 @@ from uqs.cli.common.json_out import emit, json_opt
 from uqs.cli.common.safety import ChangesState, DryRunOpt, YesOpt, dry_run_note
 from uqs.cli.common.shared import EXIT_PARTIAL, EXIT_STOPPED, EXIT_UNKNOWN, _die, console
 from uqs.cli.target.target_config import config_app
-from uqs.deploy import portal_push
+from uqs.deploy import portal_http, portal_push
 from uqs.paths import UqsError
 
 #: Where the API listens when --api is not given: `uvicorn` as the frontend's
@@ -31,7 +31,7 @@ from uqs.paths import UqsError
 DEFAULT_API = "http://localhost:8000"
 
 #: How a request is sent: injectable, so a test plays the API in process.
-SEND: portal_push.Send = portal_push.urllib_send
+SEND: portal_http.Send = portal_http.urllib_send
 
 #: How each outcome is shown, as the browser's queue words it.
 SHOWN = {
@@ -161,10 +161,13 @@ def push(
                 "close_error": None}  # fmt: skip
     if not as_json:
         _show_plan(name, dest, base, items, overwrite)
-    if dry_run:
-        _report(document, items, 0, as_json)
+    if dry_run:  # the code the real run would end with: an invalid file is 3 (#3396 CLIB3-3)
+        code = EXIT_PARTIAL if len(queued) < len(items) else 0
+        _report(document, items, code, as_json)
         if not as_json:
             console.print(dry_run_note())
+        if code:
+            raise typer.Exit(code=code)
         return
     try:
         safety.confirm(f"Push {len(queued)} file(s) to {name}?", yes=yes)

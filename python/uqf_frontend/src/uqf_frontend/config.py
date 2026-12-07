@@ -584,10 +584,21 @@ def _flag_env(name: str) -> bool:
     raise ValueError(f"{name} must be a boolean (true/false/1/0/yes/no/on/off), got {raw!r}")
 
 
+def hostname(host: str) -> str:
+    """`localhost:8000` -> `localhost`, `[::1]:8000` -> `::1`, lower-cased:
+    the name a Host header or an allowed-host entry compares by."""
+    value = host.strip().lower()
+    if value.startswith("["):
+        return value[1 : value.find("]")] if "]" in value else value
+    return value.rsplit(":", 1)[0] if value.count(":") == 1 else value
+
+
 def _hosts_env(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
-    """A comma-separated host list, lower-cased; unset or empty keeps the default."""
+    """A comma-separated host list, each entry reduced to its host name as a
+    Host header is - `uqf.internal:8000` and `[::1]` were kept whole and could
+    never match (FRONTPY3-5); unset or empty keeps the default."""
     raw = os.environ.get(name, "")
-    hosts = tuple(h.strip().lower() for h in raw.split(",") if h.strip())
+    hosts = tuple(hostname(h) for h in raw.split(",") if h.strip())
     return hosts or default
 
 

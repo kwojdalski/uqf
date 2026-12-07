@@ -529,7 +529,7 @@ def test_a_reader_that_reloads_but_does_not_serve_the_table_is_not_queryable(wor
     assert code == 3 and result["outcome"] == "written_not_queryable", started.log.read_text()
     (why,) = result["failed_readers"]
     assert why.startswith("hdb1: reloaded, but its HDB does not define imported_trades yet")
-    assert "next end of day" in why and "uqs data check --attachment NAME --apply" in why, (
+    assert "next end of day" in why and "uqs data check --attachment pb-uat --apply" in why, (
         "it says how to fix it, with the command as it is called now"
     )
     assert "hdb-check" not in why
@@ -766,7 +766,7 @@ def test_a_covered_date_without_the_table_is_not_queryable_though_the_table_is_l
     (why,) = result["failed_readers"]
     assert why.startswith("hdb1: reloaded, but cannot serve imported_trades for the covered dates")
     assert "2015.01.07: no imported_trades directory" in why, "reader, date and table are named"
-    assert "uqs data check --attachment NAME --apply" in why
+    assert "uqs data check --attachment pb-uat --apply" in why
     assert (first.state_dir / "etl_coverage").is_file(), "coverage stays"
     assert not (first.state_dir / "etl_ready").exists(), "readiness does not advance"
 
@@ -809,6 +809,9 @@ def test_a_covered_date_with_an_incompatible_column_type_is_not_queryable(world)
     assert code == 3 and result["outcome"] == "written_not_queryable", started.log.read_text()
     (why,) = result["failed_readers"]
     assert "2015.01.07: imported_trades has incompatible type for size" in why
+    # ERRMSG3-8: it named data check, which never repairs a type, and left NAME a placeholder
+    assert "uqs data migrate imported_trades --attachment pb-uat --date DATE --cast COLUMN" in why
+    assert "data check --attachment" not in why
     assert not (first.state_dir / "etl_ready").exists()
 
 

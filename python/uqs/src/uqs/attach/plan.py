@@ -38,7 +38,7 @@ class Plan:
     #: the manifest's token, "" before the first apply
     token: str = ""
     #: problems with the attachment's own overrides: stale, not allowed, no longer needed
-    override_problems: list[str] = field(default_factory=list)
+    override_problems: list[overrides.Problem] = field(default_factory=list)
     #: what attaching does to the stack's sort.csv for tables that declare a sort rule (#1517)
     sort_changes: list[sort_plan.Change] = field(default_factory=list)
     #: every file attaching writes, the publisher's identity and its startup policy

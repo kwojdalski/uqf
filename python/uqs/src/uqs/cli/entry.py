@@ -149,7 +149,10 @@ def main() -> None:
     if json_requested():
         _run_for_json()
     try:
-        app()
+        # prog_name: Click names the program from argv, so under `python -m uqs`
+        # (the MCP server's child, cron, a source-only release) a remedy read
+        # "`python -m uqs ... --help`", a command the reader cannot run (#3402).
+        app(prog_name="uqs")
     except UqsError as exc:  # one a command did not catch: a refusal, not a traceback
         _refuse(str(exc), _exit_code(exc))
 
@@ -184,7 +187,7 @@ def _run_for_json() -> NoReturn:
     `{"ok": false, "error"}` like every other refusal."""
     command = typer.main.get_command(app)
     try:
-        code = command.main(args=sys.argv[1:], standalone_mode=False)
+        code = command.main(args=sys.argv[1:], prog_name="uqs", standalone_mode=False)
     except UsageError as exc:
         where = f" - `{exc.ctx.command_path} --help` shows its usage" if exc.ctx else ""
         _refuse(f"{exc.format_message()}{where}", exc.exit_code)

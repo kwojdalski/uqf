@@ -128,7 +128,8 @@ class Deployment(Server):
         tar writes into a hidden releases/.<rid>.partial - cleared first, in
         case an interrupted attempt left one, and removed by a trap if this
         one fails - and only a complete tree is renamed into place. A failed
-        extraction so leaves no releases/<rid>, and the push can be retried.
+        extraction so leaves no releases/<rid>, and the push can be retried; a push
+        that fails after this leaves releases/<rid>, which preflight then names.
         """
         staging = f"{self.cfg.dest}/staging/{rid}"
         release = f"{self.releases}/{rid}"
@@ -314,8 +315,9 @@ class Deployment(Server):
             c.live_check_timeout + 60,
             "live-check",
         )
-        if r.returncode:
-            raise DeployError("live-check", "a source failed its live check:\n" + diagnostic(r, 20))
+        if r.returncode:  # 1 is a source's own failure; any other, the check's (#3403)
+            why = "a source failed" if r.returncode == 1 else f"exit {r.returncode}"
+            raise DeployError("live-check", f"the live check failed ({why}):\n" + diagnostic(r, 20))
 
     def soak(self, release: str, processes: list[str]) -> dict:
         """Let data flow for --soak seconds, then judge every started
@@ -358,7 +360,10 @@ class Deployment(Server):
             busy = json.loads(lines[-2])["busy"]
             what = ", ".join(f"{name} ({port})" for name, port in busy.items())
         except UNPARSED_BUSY:
-            what = diagnostic(r) or "unknown"
+            said = diagnostic(r) or "no output"
+            raise DeployError(
+                "ports", f"the release's port check failed (exit {r.returncode}): {said}"
+            ) from None
         raise DeployError("ports", f"ports the profile needs are already in use: {what}")
 
     def activate(self, rid: str) -> None:

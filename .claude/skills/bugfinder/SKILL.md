@@ -120,7 +120,8 @@ Scan for the following, in order of severity:
    findings that would collide with existing issues.
 
 3. Read the key q files in `src/`. Focus on:
-   - `forwards.q` --- cross-rate chaining, decomposition, markout/impact math
+   - `cross.q` --- cross-rate chaining, orientation, sweeps across legs
+   - `forwards.q` --- CIRP forwards
    - `options.q` --- Garman-Kohlhagen pricing, Greeks, implied vol
      Newton-Raphson
    - `execution.q` --- markout, eff_spread, slippage, sweep_price, hit_ratio_by
@@ -239,8 +240,9 @@ For each item:
 - Wait for the user's reply:
   - `ok` --- apply the fix using the Edit tool if the change is safe and
     localised; if the fix requires larger refactoring, describe the steps
-    clearly. After any fix, run `q tests/run_tests.q` (and real KDB-X if
-    available) before moving on
+    clearly. After any fix, run the touched module's tests
+    (`q tests/run_tests.q -files test_<module>.q`, and real KDB-X if available;
+    targeted only, uqf-developer W5) before moving on
   - `s` / `skip` --- move to the next item
   - Any other text --- treat as a custom instruction and act on it
   - `done` --- stop and proceed to commit
@@ -251,8 +253,10 @@ When the user types `done`, or all items have been reviewed:
 
 - Apply any pending edits.
 
-- Run the full test suite (`q tests/run_tests.q`, and real KDB-X if available)
-  before committing anything.
+- Run the tests of every module you touched
+  (`q tests/run_tests.q -files test_<module>.q`, and real KDB-X if available)
+  before committing anything. Targeted only: never the whole suite unless asked
+  (uqf-developer W5).
 
 - Commit in that worktree (one commit per logical fix group): message format
   `Fix: <short description of bug>`. Push the branch and open one PR (W7) whose

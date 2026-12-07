@@ -16,6 +16,7 @@ from pathlib import Path
 
 from uqs import paths
 from uqs.model.declarations import read_declarations, read_file_text
+from uqs.model.jobs import SCAFFOLD_MARKER
 from uqs.model.load_plan import facts, read_facts
 from uqs.model.registry import refuse_taken
 from uqs.paths import (
@@ -96,6 +97,15 @@ def check_plan(plan: ScaffoldPlan, repo_root: Path) -> None:
     _check_transforms(plan, repo_root)
 
 
+def _collision(target: Path) -> str:
+    """What to do about a file a scaffold would create that exists already.
+    Removal is offered only for another scaffold's file: the one in the way is
+    often shipped code - the catalog suite, the Kafka connector (#3402)."""
+    if target.is_file() and SCAFFOLD_MARKER in target.read_text(errors="replace"):
+        return "pick another name, or undo the scaffold that wrote it with `uqs job remove`"
+    return "pick another name"
+
+
 def prepare(plan: ScaffoldPlan, repo_root: Path) -> tuple[dict[Path, str], set[Path]]:
     """Every file `plan` would write, with its resulting content - or the
     refusal. Writes nothing, so --dry-run runs it too: a dry run that printed a
@@ -115,9 +125,7 @@ def prepare(plan: ScaffoldPlan, repo_root: Path) -> tuple[dict[Path, str], set[P
         match action.mode:
             case WriteMode.CREATE:
                 if target in contents or target.exists():
-                    raise UqsError(
-                        f"{action.path} already exists - pick another name, or remove it first"
-                    )
+                    raise UqsError(f"{action.path} already exists - {_collision(target)}")
                 is_src = action.path.parts[:1] == ("src",) and action.path.suffix == ".q"
                 contents[target] = flat_source(action.body, repo_root) if is_src else action.body
                 created.add(target)

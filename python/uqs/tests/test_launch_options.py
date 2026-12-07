@@ -270,3 +270,28 @@ def test_attach_follow_ends_with_a_failed_stage(world, monkeypatch):  # noqa: F8
     result = run("add", *new(world, "--yes", "--follow"))
     assert result.exit_code == 1, result.output
     assert any("start failed - no licence" in m for m in world.errors), world.errors
+
+
+@pytest.mark.parametrize("verb", ["start", "restart"])
+@pytest.mark.parametrize("dry", [[], ["--dry-run"]])
+def test_starting_a_backfill_process_by_name_names_job_backfill(monkeypatch, verb, dry):
+    """ERRMSG3-7: `uqs start deals_backfill1` was accepted, and the process died on
+    -worker/-from/-to, q flags `start` cannot pass."""
+    said: list[str] = []
+
+    class Log:
+        def error(self, msg, *a):
+            said.append(str(msg).format(*a))
+
+        def __getattr__(self, _name):
+            return lambda *a, **kw: None
+
+    monkeypatch.setattr(shared, "log", Log())
+    monkeypatch.setattr(runtime, verb, lambda *_a, **_k: pytest.fail("started"))
+    result = CliRunner().invoke(cli.app, [verb, "deals_backfill1", *dry])
+    assert result.exit_code == EXIT_USAGE
+    assert any(
+        "deals_backfill1 runs demo_deals_backfill, a bounded worker that needs a range: use "
+        "`uqs job backfill demo_deals_backfill --from FROM --to TO`" in m
+        for m in said
+    ), said
