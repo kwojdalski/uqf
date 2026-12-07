@@ -4,6 +4,7 @@ and the names and limits every stage shares."""
 from __future__ import annotations
 
 import re
+import shlex
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -25,6 +26,28 @@ SHARED_CONFIG = (
     # through by `uqs --target NAME config set`
     "python/uqs/process_overrides.csv",
 )
+
+
+def shared_config_lines(shared: str, current: str) -> list[str]:
+    """prepare's shell, run inside the new release, linking each SHARED_CONFIG
+    file kept in `shared`. One the new release does not ship, kept only as a
+    plain file in the `current` release - what `uqs --target NAME config set`
+    writes before shared/config holds it - is first seeded into `shared`, so
+    the push does not drop it (#3353). A shipped file is never seeded: that
+    would pin its shipped rows over every later release's."""
+    lines = []
+    for rel in SHARED_CONFIG:
+        src, old = f"{shared}/{rel}", f"{current}/{rel}"
+        qsrc, qrel, qold = shlex.quote(src), shlex.quote(rel), shlex.quote(old)
+        lines += [
+            f"if [ ! -e {qsrc} ] && [ ! -e {qrel} ] && [ -f {qold} ]; then "
+            f"mkdir -p {shlex.quote(str(Path(src).parent))} && cp -p {qold} {qsrc}; fi",
+            f"if [ -f {qsrc} ]; then mkdir -p {shlex.quote(str(Path(rel).parent))}; "
+            f"ln -sfn {qsrc} {qrel}; fi",
+        ]
+    return lines
+
+
 #: The server's credentials, as NAME=VALUE lines, in shared/config/. Never in
 #: an artifact: deploy.env sources it, so every process uqs starts inherits the
 #: variables a sources.csv row names, and nothing prints them. Refused when
