@@ -85,3 +85,11 @@ def _two(column: str, literal: str, nested: Nested | None) -> str:
 def sample_rows(cols: list[tuple[str, str]], nested: Nested | None = None) -> str:
     """Two rows of `cols` whose every column differs, as a q table literal."""
     return "([] " + "; ".join(f"{c}:{_two(c, lit, nested)}" for c, lit in cols) + ")"
+
+
+def fixture_values(char: str) -> frozenset[str]:
+    """Every value `sample_value` writes for a column of `meta` character
+    `char`: its type's sample, or for a list column (" ") any element type's."""
+    if char in _BY_CHAR:
+        return frozenset({_BY_CHAR[char].sample})
+    return frozenset(_TWO_VALUES.values()) if char == " " else frozenset()

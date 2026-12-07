@@ -138,24 +138,45 @@ NEEDS_LARGER_LICENCE: dict[str, str] = {
     "all": "every standing set at once holds more plant connections than the community licence has",
 }
 
-#: Inputs a profile leaves unfed on purpose, each with the reason (as UNPROFILED does).
+#: Inputs a profile leaves unfed on purpose, by the subscriber they are exempt for,
+#: each with the reason (as UNPROFILED does).
 #:
 #: A normalizer (`executions1`, `marketdata1`) subscribes to every source it maps but
 #: maps each on its own, so closing over all of them would drag the FX feeds into a
 #: crypto stack that has no FX to normalize (#1936: crypto_markout1 reads the canonical
-#: tables). The table is still on the plant, never fed.
-PROFILE_UNFED_INPUTS: dict[str, dict[str, str]] = {
+#: tables). The table is still on the plant, never fed. The exemption is the
+#: subscriber's, not the table's: any other process reading `trades` in crypto
+#: would never receive a row, so it pulls the table's producer in (MODSCAF3-17).
+_NO_FX = "the FX source of a normalizer the crypto chain reads; crypto has no FX feed"
+PROFILE_UNFED_INPUTS: dict[str, dict[str, dict[str, str]]] = {
     "crypto": {
-        table: "the FX source of a normalizer the crypto chain reads; crypto has no FX feed"
-        for table in ("trades", "orders", "quote", "fx_orderbook")
+        "executions1": dict.fromkeys(("trades", "orders"), _NO_FX),
+        "marketdata1": dict.fromkeys(("quote", "fx_orderbook"), _NO_FX),
     },
 }
 
 
-def unfed_inputs(names: Iterable[str]) -> frozenset[str]:
-    """What ALL the named profiles leave unfed: `crypto` with `fx` needs the FX feeds."""
-    sets = [frozenset(PROFILE_UNFED_INPUTS.get(name, {})) for name in names]
+def unfed_inputs(names: Iterable[str]) -> frozenset[tuple[str, str]]:
+    """The (subscriber, table) pairs ALL the named profiles leave unfed:
+    `crypto` with `fx` needs the FX feeds."""
+    sets = [
+        frozenset(
+            (proc, table)
+            for proc, tables in PROFILE_UNFED_INPUTS.get(name, {}).items()
+            for table in tables
+        )
+        for name in names
+    ]
     return frozenset.intersection(*sets) if sets else frozenset()
+
+
+def unfed_reason(profile: str, table: str) -> str | None:
+    """Why `profile` leaves `table` unfed for some subscriber, or None when it
+    leaves it fed for every one."""
+    for tables in PROFILE_UNFED_INPUTS.get(profile, {}).values():
+        if table in tables:
+            return tables[table]
+    return None
 
 
 #: The environment variable saying how many concurrent connections this
@@ -209,7 +230,7 @@ def _procnames() -> set[str]:
     return {pipeline.procname for pipeline in PIPELINES}
 
 
-def closure(leaves: Iterable[str], unfed: Iterable[str] = ()) -> set[str]:
+def closure(leaves: Iterable[str], unfed: Iterable[tuple[str, str]] = ()) -> set[str]:
     """Every uqf process `leaves` need, themselves included.
 
     Walks inputs to the processes that publish them, transitively. A table in
@@ -217,7 +238,9 @@ def closure(leaves: Iterable[str], unfed: Iterable[str] = ()) -> set[str]:
     is NOT pulled in - the module docstring says why that matters rather than
     merely being tidy.
 
-    `unfed` (a profile's PROFILE_UNFED_INPUTS) counts as external: satisfied, no producer pulled in.
+    `unfed` (a profile's PROFILE_UNFED_INPUTS, as unfed_inputs gives it) counts
+    as external for the subscriber it names, and only for it: satisfied, no
+    producer pulled in.
 
     Vendored infrastructure is not here: it is `CORE_INFRA` (or a profile's
     own PROFILE_INFRA set), not derivable from a graph that only knows
@@ -225,10 +248,8 @@ def closure(leaves: Iterable[str], unfed: Iterable[str] = ()) -> set[str]:
     """
     inputs = inputs_by_process()
     producers = producers_by_table()
-    external = {
-        **external_producers(repo_root()),
-        **dict.fromkeys(unfed, "left unfed by the profile"),
-    }
+    external = external_producers(repo_root())
+    exempt = set(unfed)
     seen: set[str] = set()
     pending = list(leaves)
     while pending:
@@ -237,7 +258,7 @@ def closure(leaves: Iterable[str], unfed: Iterable[str] = ()) -> set[str]:
             continue
         seen.add(procname)
         for table in inputs.get(procname, ()):
-            if table in external:
+            if table in external or (procname, table) in exempt:
                 continue
             pending.extend(sorted(producers.get(table, ())))
     return seen
