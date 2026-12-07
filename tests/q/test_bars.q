@@ -636,7 +636,10 @@
     .qunit.assertThrows[.qetl.job.stream.at_bars[`bt_share;];d,enlist[`owns]!enlist (enlist `venue)!enlist `xsim;
         "*bt_share's owns overlaps order_latency_events's*";"no column in common"];
     .qunit.assertThrows[.qetl.job.stream.at_bars[`bt_share;];d,enlist[`owns]!enlist (enlist `nosuch)!enlist `x;
-        "*bt_share's owns names nosuch, which its output does not carry*";"a column the rows lack"]};
+        "*bt_share's owns names nosuch, which its output does not carry*";"a column the rows lack"];
+    / #3401 COREC3-6: a value of another type than its column passed, and every echo of the job's own rows threw 'type
+    .qunit.assertThrows[.qetl.job.stream.at_bars[`bt_share;];d,enlist[`owns]!enlist (enlist `venue)!enlist "x";
+        "define: bars job bt_share's owns gives venue a value of another type than its output column";"a char for a symbol column"]};
 
 / --- #3337 -------------------------------------------------------------------
 

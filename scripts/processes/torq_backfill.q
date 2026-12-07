@@ -57,9 +57,10 @@
 /             (see .qetl.io.lift_locks); -lock_reason carries why, hex-encoded.
 /             `uqs job backfill --no-lock [--reason TEXT]` passes both.
 /   -mode     optional: validate, plan, dry_run or run (the default) - see
-/             .qetl.job.bounded.runtime.modes. validate and plan stop before
-/             any source is opened or anything written; dry_run fetches and
-/             writes nothing. `uqs job backfill --mode` passes it.
+/             .qetl.job.bounded.runtime.modes. validate opens nothing and
+/             plan writes nothing, but plan reads the coverage ledger and, for
+/             a live source, opens it to ask complete_through (#1201); dry_run
+/             fetches and writes nothing. `uqs job backfill --mode` passes it.
 /   -fixture  optional: let a run with no credential write its source's
 /             fixture (#1082) - refused otherwise, outside a dry run.
 /             Its coverage is recorded under the release tagged ~fixture.
@@ -126,7 +127,8 @@
 / @param r what .qetl.job.bounded.validate or plan_only returned
 / @return the report
 .qproc.backfill.report:{[worker;r]
-    .qetl.log.ch.info[`lifecycle;string[r`state]," - nothing opened, nothing written";(enlist[`worker]!enlist worker),`plan _ r];
+    / plan reads the ledger and may open a live source to ask complete_through (#1201, #3401): only "nothing written" holds for both
+    .qetl.log.ch.info[`lifecycle;string[r`state]," - nothing written";(enlist[`worker]!enlist worker),`plan _ r];
     if[not `plan in key r; :r];
     ws:r`plan;
     shown:50&count ws;
@@ -268,7 +270,8 @@
             '"torq_backfill: -once runs one window, and -mode ",string[md]," runs none"];
         .qetl.job.bounded.once.request worker;
         .qetl.log.ch.info[`config;"once: one planned window";enlist[`worker]!enlist worker]];
-    / validate and plan stop here: no HDB, no ledger, no lock, no source.
+    / validate and plan stop here: no HDB and no lock; validate opens no ledger and no source, plan reads the
+    / ledger and opens a live source only to ask complete_through (#1201).
     if[md~`validate; :.qproc.backfill.report[worker;.qetl.job.bounded.validate[worker;spec]]];
     if[md~`plan; :.qproc.backfill.report[worker;.qetl.job.bounded.plan_only[worker;spec]]];
     .qproc.backfill.use_hdb decl;
