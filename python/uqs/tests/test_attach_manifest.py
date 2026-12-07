@@ -107,7 +107,7 @@ def test_reopening_a_finished_step_forgets_the_last_attempts_ownership_and_post(
 def test_a_lost_sort_write_after_a_rollback_is_removed_by_the_revert(tmp_path, monkeypatch):
     """ATTACH3-1 end to end: re-adding rows a rollback took out, the write lands and
     the run dies before it is journalled; detach settles it from the hash and removes it."""
-    from uqs.attach import sort_file, sorting
+    from uqs.attach import sort_file, sort_pending, sorting
     from uqs.attach.sort_plan import Change
 
     csv = tmp_path / "sort.csv"
@@ -131,7 +131,7 @@ def test_a_lost_sort_write_after_a_rollback_is_removed_by_the_revert(tmp_path, m
     monkeypatch.setattr(sorting, "add", add_then_killed)
     with pytest.raises(KeyboardInterrupt):
         sorting.apply_change(m, nothing, ch, ch.sha, tmp_path / "bk")
-    assert sorting.resolve_pending(m, save=False) == []
+    assert sort_pending.resolve_pending(m, save=False) == []
     op = m.operations[0]
     assert (op.status, op.ownership) == ("done", "created")
     monkeypatch.setattr(sorting, "readers", lambda *a: [])

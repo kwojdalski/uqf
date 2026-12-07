@@ -24,7 +24,7 @@ from uqs.attach import (
 from uqs.attach.config import DURABLE, Attachment
 from uqs.attach.findings import Finding, blockers
 from uqs.attach.manifest import DONE, EXISTING, RETAINED, Manifest, Op
-from uqs.attach.preflight_components import RUNTIME_ONLY_CODES
+from uqs.attach.preflight_persistence import RUNTIME_ONLY_CODES
 from uqs.attach.remote import Ipc
 from uqs.attach.topology import Observation, Proc, observe, probe_dir
 

@@ -37,7 +37,7 @@ from uqs.attach.durability import local_text
 from uqs.attach.facts import Facts, Host, PublisherPort
 from uqs.attach.manifest import CREATED, DONE, EXISTING, PENDING, Manifest, Op
 from uqs.attach.plan import Plan
-from uqs.attach.preflight_components import persistence
+from uqs.attach.preflight_persistence import persistence
 from uqs.attach.remote import Endpoint
 from uqs.attach.schema import TableSpec, parse_sorting
 from uqs.attach.topology import Observation, Proc

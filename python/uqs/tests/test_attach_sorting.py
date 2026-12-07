@@ -29,6 +29,7 @@ from uqs.attach import (
     resolution,
     service,
     sort_file,
+    sort_pending,
     sorting,
     verify,
     workflow,
@@ -634,11 +635,11 @@ def test_a_lost_write_another_edit_followed_is_refused_by_apply_as_by_detach(wor
 def test_a_lost_write_and_its_retry_are_settled_by_one_rule():
     op = Op(1, "sort_rows", "/x/sort.csv", TABLE, "pending", "",
             pre={"sha": "before", "expected_sha": "after"})  # fmt: skip
-    assert [sorting.lost_write(op, now) for now in ("after", "before", "other", "")] == [
+    assert [sort_pending.lost_write(op, now) for now in ("after", "before", "other", "")] == [
         "created",
         "reverted",
-        sorting.UNKNOWN,
-        sorting.UNKNOWN,
+        sort_pending.UNKNOWN,
+        sort_pending.UNKNOWN,
     ]
 
 
