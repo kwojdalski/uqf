@@ -24,6 +24,7 @@ so `listing.summary_rows` reads either.
 
 from __future__ import annotations
 
+import re
 import socket
 import subprocess
 import time
@@ -50,23 +51,58 @@ HEADER = "TIME | PROCESS | STATUS | PID | PORT"
 _HOSTNAME_FLAGS = ("-i", "-I", "-A")
 
 
-def _hostname_words(flag: str) -> set[str]:
-    """`hostname <flag>`'s words, or none where it fails - BSD hostname (macOS)
-    knows none of these flags, and a missing binary is no reason to fail."""
+def _hostname_text(flag: str) -> str:
+    """`hostname <flag>`'s output as torq.sh's backticks capture it - stdout,
+    trailing newlines dropped, whatever the exit - or "" where it cannot run.
+    BSD hostname (macOS) knows none of these flags and prints nothing."""
     try:
         result = subprocess.run(
             ["hostname", flag], capture_output=True, text=True, check=False, timeout=5
         )
     except OSError, subprocess.SubprocessError:
-        return set()
-    return set(result.stdout.split()) if result.returncode == 0 else set()
+        return ""
+    return result.stdout.rstrip("\n")
+
+
+def _hostname_words(flag: str) -> set[str]:
+    """`hostname <flag>`'s words, or none where it fails."""
+    return set(_hostname_text(flag).split())
+
+
+def torq_hostnames() -> tuple[str, str, str]:
+    """`hostname -i`, `-I` and `-A`, as torq.sh reads them once per run."""
+    return _hostname_text("-i"), _hostname_text("-I"), _hostname_text("-A")
+
+
+def starts_here(host: str, here: tuple[str, str, str] | None = None) -> bool:
+    """Whether torq.sh starts a process.csv row with this `host` on this machine:
+    its own test (lib/torq/torq.sh's start), `localhost`, `hostname -i` exactly,
+    or `host` as a regular expression found in `hostname -I` or `hostname -A`.
+    `here` is torq_hostnames(), asked when not given.
+
+    So an empty host starts here - an empty pattern matches anything, and on
+    macOS `hostname -i` is empty too - and `127.0.0.1`, `::1` or the machine's
+    own name on macOS do not: torq.sh says "does not match current hostname".
+    A rule of uqs's own disagreed both ways, and start, status and stop
+    reported a state torq.sh never made (STACK4-6, #3346)."""
+    if host == "localhost":
+        return True
+    address, addresses, names = torq_hostnames() if here is None else here
+    if host == address:
+        return True
+    for text in (addresses, names):
+        try:
+            if re.search(host, text):
+                return True
+        except re.error:
+            continue
+    return False
 
 
 def _local_hosts() -> set[str]:
-    """Names a process.csv `host` may use for this machine: what torq.sh
-    starts locally, so a process it started on this machine's LAN address is
-    one this sees (#2579). torq.sh prints no row at all for a process
-    configured on another host, and neither does this."""
+    """Names that mean this machine - loopback, its names, every address
+    `hostname` gives (#2579): what replay_hdb asks of a target host. Which
+    process.csv rows torq.sh starts here is starts_here's question, not this."""
     names = {"localhost", "127.0.0.1", "::1"}
     try:
         names |= {socket.gethostname(), socket.getfqdn()}
@@ -189,11 +225,14 @@ def _matches(
     """The resolved base port, and every local process this stack declares with
     the (pid, command line) of each process that matches it, oldest first."""
     commands = _command_lines(timeout)
-    local = _local_hosts()
     base_port = paths.runtime_declaration.resolve_base_port(base_port)  # torq.sh's -stackid
     found: dict[str, list[tuple[int, str]]] = {}
-    for row in _process_rows(paths, base_port):
-        if row.get("host", "localhost") not in local:
+    rows = _process_rows(paths, base_port)
+    here = (
+        torq_hostnames() if any(r.get("host", "localhost") != "localhost" for r in rows) else None
+    )
+    for row in rows:
+        if not starts_here(row.get("host", "localhost"), here):
             continue
         needle = f"-stackid {base_port} -proctype {row['proctype']} -procname {row['procname']} "
         found[row["procname"]] = [(pid, args) for pid, args in commands if needle in args + " "]

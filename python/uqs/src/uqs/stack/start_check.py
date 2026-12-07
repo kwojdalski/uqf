@@ -103,13 +103,22 @@ def failures(
     `since` is when the launch began, so a stale log is not shown as this
     start's."""
     found = alive.instances(paths, base_port, timeout=10)
+    # judged on this tree's own pids: another checkout's process under the same
+    # stack id is not the one launched - torq.sh skipped the start (STACK4-5, #3346)
+    ours, _elsewhere = alive.stoppable(paths, base_port, timeout=10)
     checked = [n for n in procnames if n in found and n not in infra.ONE_SHOT]
     ports = _ports(paths, base_port)
     held = alive.listeners([ports[n] for n in checked if n in ports], timeout=10)
     out = []
     for name in checked:
         port = ports.get(name)
-        why = _why(found[name], before.get(name, []), held.get(port, []), port, restarted)
+        pids = ours.get(name, [])
+        why = (
+            f"not started: pid {found[name][-1]}, another process file's {name} under this "
+            "stack id, is up and torq.sh took it for this one"
+            if found[name] and not pids
+            else _why(pids, before.get(name, []), held.get(port, []), port, restarted)
+        )
         if why:
             out.append(Failure(name, why, *log_tail(paths, name, since)))
     return out

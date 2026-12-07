@@ -123,13 +123,13 @@ def squatters(
     """Listeners on a port `procs` of this stack would use that are not this
     stack's own processes - another stack's, or anything else's (#2180)."""
     base = paths.runtime_declaration.resolve_base_port(base_port)
-    local = alive._local_hosts()
+    here = alive.torq_hostnames()
     wanted = {
         int(row["port"]): row["procname"]
         for row in alive._process_rows(paths, base)
         if str(row.get("port", "")).isdigit()
         and _needed(row, procs)
-        and row.get("host", "localhost") in local
+        and alive.starts_here(row.get("host", "localhost"), here)
     }
     held = alive.listeners(wanted, timeout)
     if not held:

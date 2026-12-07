@@ -199,7 +199,8 @@ def q_interpreter(env: Mapping[str, str] | None = None) -> Path | None:
             f"{Q_INTERPRETER_ENV}={command!r} names a command with arguments; uqs runs "
             f"{Q_INTERPRETER_ENV} as one binary - set it to the q binary alone"
         )
-    return Path(found) if found else None
+    # absolute(): `Path("./q")` prints as `q`, which runs PATH's q, not QCMD's (#3346)
+    return Path(found).absolute() if found else None
 
 
 def identify(q: Path, env: Mapping[str, str] | None = None, timeout: float = 30.0) -> str:
@@ -330,11 +331,12 @@ def peachq_binary(
         found = shutil.which(str(override), path=source.get("PATH"))
         if found is None:
             raise UqsError(f"--peachq {override} is not a runnable file")
-        actual = identified(Path(found))
+        chosen = Path(found).absolute()
+        actual = identified(chosen)
         if actual != PEACHQ:
             raise UqsError(f"--peachq {override} is {actual}, not PeachQ")
-        warn_if_unpinned(Path(found), scripts_dir)
-        return Path(found)
+        warn_if_unpinned(chosen, scripts_dir)
+        return chosen
     q = q_interpreter(source)
     if q is not None and identified(q) == PEACHQ:
         warn_if_unpinned(q, scripts_dir)

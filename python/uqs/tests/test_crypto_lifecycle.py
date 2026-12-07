@@ -53,11 +53,13 @@ def fake_build(monkeypatch):
     record: dict[str, Any] = {"builds": [], "spawned": [], "returncode": 0, "stderr": ""}
     monkeypatch.setattr(connection, "get_process_config", lambda p, n, base_port: {"port": "6051"})
 
+    real_run, real_popen = subprocess.run, subprocess.Popen
+
     def run(cmd, **kw):
+        if cmd[0] == "ps":  # a pid's state, where there is no /proc (#3346), not a build
+            return real_run(cmd, **kw)
         record["builds"].append((cmd, kw))
         return SimpleNamespace(returncode=record["returncode"], stderr=record["stderr"])
-
-    real_popen = subprocess.Popen
 
     def popen(cmd, **kw):
         if cmd[0] == "ps":  # the identity lookup beside the pid (#1043), not a spawn
