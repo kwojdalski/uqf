@@ -129,6 +129,13 @@ LITERAL_READS = (
     re.compile(r"(?:\.qdata\.)?cfg\s*\[\s*`([A-Z][A-Z0-9_]*)"),
 )
 
+#: A shell or YAML read of one of this tree's variables, `$UQF_X` or `${UQF_X:-default}`
+#: (GATES3-11): every pattern above is q, Python, TS or click syntax, so the .sh and .yaml
+#: SCANNED_SUFFIXES claim read nothing. Held to the UQF_/UQS_ prefixes, so a script's own
+#: locals (`$PREFIX`) are not taken for knobs.
+SHELL_READ = re.compile(r"\$\{?((?:UQF|UQS)_[A-Z0-9_]*)")
+SHELL_SUFFIXES = frozenset({".sh", ".yaml", ".yml"})
+
 #: The ONE read in the code that consults a .env file. `.qdata.cfg` is the only
 #: reader with a file fallback; everything else reads the OS environment. uqs
 #: also loads .env into the processes IT starts (uqs.stack.envfiles), but a
@@ -247,6 +254,8 @@ def read_names(root: Path) -> dict[str, list[str]]:
                 # A backtick run like "`A`B`C" is one match; split it.
                 names.update(x for x in m.split("`") if x) if "`" in m else names.add(m)
         names |= {"UQF_" + key.upper() for key in QWCFG_READ.findall(text)}
+        if path.suffix in SHELL_SUFFIXES:
+            names.update(SHELL_READ.findall(text))
         for name in names:
             found.setdefault(name, []).append(rel)
     return found

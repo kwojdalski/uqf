@@ -576,3 +576,11 @@ def test_an_extracted_release_runs_uqs_config_sources_from_its_own_files(tmp_pat
     shown = _uqs_from(release, elsewhere, "config", "sources")
     assert shown.returncode == 0, shown.stdout + shown.stderr
     assert "transports.csv" not in shown.stdout + shown.stderr
+
+
+def test_a_directory_given_as_the_artifact_is_named_as_one(tmp_path):
+    """ERRMSG3-14: a folder that exists was told "no artifact at"."""
+    with pytest.raises(artifact.ReleaseError, match="is a directory, not an archive"):
+        artifact.checked_archive(tmp_path, artifact.MANIFEST)
+    with pytest.raises(artifact.ReleaseError, match="no artifact at"):
+        artifact.checked_archive(tmp_path / "nosuch.tar.gz", artifact.MANIFEST)

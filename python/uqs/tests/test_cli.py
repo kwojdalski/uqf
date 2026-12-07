@@ -3161,6 +3161,15 @@ def test_grace_is_refused_with_follow_rather_than_ignored(monkeypatch, log_text,
     assert rec.calls == []
 
 
+def test_a_stop_dry_run_with_nothing_running_does_not_say_run_it_again(monkeypatch):
+    """ERRMSG3-6: "would stop: " with nothing after it, then "Run it again"."""
+    _stack_running(monkeypatch, rdb1=[])
+    result = runner.invoke(cli.app, ["stop", "rdb1", "--dry-run"])
+    assert result.exit_code == 0, result.output
+    assert "would stop: nothing - none of it is running" in result.output
+    assert "Run it again" not in result.output
+
+
 def test_restart_dry_run_names_only_what_is_running(monkeypatch):
     """#3248 CLIB-16: what a restart would stop listed a process that is down."""
     _stack_running(monkeypatch, rdb1=[4242], stp1=[])

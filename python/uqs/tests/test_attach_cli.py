@@ -405,6 +405,17 @@ def test_wdbs_outside_the_attachment_that_disagree_pin_nothing(world):
     assert saved_storage(world)["hdb_dir"] == ""
 
 
+def test_wdbs_with_their_own_save_directories_still_pin_the_hdb_they_share(world):
+    """#3392 (ATTACH3-16): the save and HDB directories were pinned as one pair,
+    so sharded wdbs that agree on the HDB but not on savedir pinned neither."""
+    other = dict(world.named("wdb1"), procname="wdb2", port=6006, savedir=":/data/wdbhdb2")
+    world.add(other)
+    world.refresh_discovery()
+    assert run("add", *new(world, "--consumer", "rdb1", "--yes")).exit_code == 0
+    storage = saved_storage(world)
+    assert storage["hdb_dir"] == "/data/hdb" and storage["wdb_savedir"] == ""
+
+
 REPIN = "`uqs job attachment add pb-uat --replace --repin-storage`"
 
 
@@ -485,8 +496,7 @@ def test_a_repin_needs_replace_and_one_location_to_pin(world):
     result = run("add", "pb-uat", "--replace", "--repin-storage", "--yes", "--no-start")
     assert result.exit_code == 1
     assert any(
-        "reports no single wdb_savedir, hdb_dir now" in m and "wdb2 :/elsewhere" in m
-        for m in world.errors
+        "reports no single hdb_dir now" in m and "wdb2 :/elsewhere" in m for m in world.errors
     )
     assert saved_storage(world)["hdb_dir"] == "/data/hdb"
 
@@ -959,3 +969,15 @@ def test_an_unlistable_attachments_folder_is_refused_not_listed_as_an_attachment
     monkeypatch.setattr(attach_inventory, "scan", lambda root: ([], [line]))
     with pytest.raises(UqsError, match=r"^no attachment can be listed: .* cannot be listed"):
         attach_inventory.inventory(base, tmp_path)
+
+
+def test_attach_output_masks_what_stack_redact_masks():
+    """#3389: attach_output had a rule of its own - it masked an hpup and a
+    URL password but left PWD= whole, where stack.redact did the reverse."""
+    from uqs.cli.connector import attach_output
+
+    out = attach_output.redact(
+        "DRIVER=x;PWD=hunter2 via db1:5010:svc:hunter3 and kafka://svc:hunter4@b", []
+    )
+    assert not any(s in out for s in ("hunter2", "hunter3", "hunter4")), out
+    assert "db1:5010:svc:***" in out and "kafka://svc:***@b" in out

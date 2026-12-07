@@ -8,7 +8,6 @@ terminal is escaped: a bracketed word in it (`[unixODBC]`) is text, not markup.
 
 from __future__ import annotations
 
-import re
 from typing import Any
 
 import typer
@@ -20,6 +19,7 @@ from uqs.cli.common import shared
 from uqs.cli.common.json_out import emit
 from uqs.cli.common.shared import console
 from uqs.paths import UqsError
+from uqs.stack import redact as stack_redact
 
 _STYLE = {"blocker": "red", "accepted": "bold magenta", "warning": "yellow", "info": "dim"}
 _OUTCOME = {
@@ -29,9 +29,6 @@ _OUTCOME = {
 
 
 # ------------------------------------------------------------------ redaction
-
-_HPUP = re.compile(r"(:[\w.\-]+:\d+:[^:\s\"']+):[^\s,;\"'\])]+")
-_URL = re.compile(r"(//[^:/\s@]+):[^@\s]+@")
 
 
 def secrets_of(att: Attachment | None) -> list[str]:
@@ -47,12 +44,11 @@ def secrets_of(att: Attachment | None) -> list[str]:
 
 def redact(value: Any, secrets: list[str]) -> Any:
     """`value` with every credential replaced by ***: the password itself
-    wherever it appears, and the password field of a TorQ `:host:port:user:pass`
-    or a `//user:pass@` address."""
+    wherever it appears, and what stack.redact masks - the password field of a
+    TorQ `:host:port:user:pass` or a `//user:pass@` address, and a secret
+    setting's value such as `PWD=` (#3389: this module had its own rule)."""
     if isinstance(value, str):
-        for secret in secrets:
-            value = value.replace(secret, "***")
-        return _URL.sub(r"\1:***@", _HPUP.sub(r"\1:***", value))
+        return stack_redact.redact(value, *secrets, mask="***")
     if isinstance(value, dict):
         return {k: redact(v, secrets) for k, v in value.items()}
     if isinstance(value, list | tuple):

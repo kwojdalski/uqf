@@ -28,13 +28,14 @@
 top_chunk:1000000
 
 / Load what the migration needs of src/etl: the plant's declarations (sort rules, row-number
-/ columns) and the HDB writer's staging and swap. Idempotent.
+/ columns) and the HDB writer's staging and swap. Idempotent. Each file is loaded through the
+/ caller's load_file (fill.q's, sort_order.q's), which takes a path holding a space (#3392).
 / @param etl the src/etl directory, as a string ending in "/"
 load_etl:{[etl]
     if[`order_partition in key `.qetl.io; :(::)];
     needed:etl,/:("core/status.q";"core/backfill_state.q";"core/log.q";"core/io_hdb.q";"core/io_hdb_staging.q";"core/io_hdb_claims.q";"core/mapped_books.q";"core/mapped_pointers.q";"plant_registry.q";"plant_tables.q");
     if[any ()~/:key each hsym each `$needed; '"hdb_sort_lib: no src/etl at ",etl];
-    system each "l ",/:needed;}
+    load_file each needed;}
 
 / The declared sort rules: table -> sort column -> attribute (` for none), for every table that
 / declares one.

@@ -276,9 +276,11 @@ def forwarded(
     popen: Popen = subprocess.Popen,
     ready: Callable[[int], bool] = _accepts,
     wait: float | None = None,
-) -> Iterator[None]:
+) -> Iterator[Callable[[], bool]]:
     """One ssh holding every (local, remote) forward, for the `with` block:
-    ready once each local port accepts, ended however the block is left."""
+    ready once each local port accepts, ended however the block is left.
+    Yields whether that ssh still runs: a local port that accepts after it
+    has gone is some other listener's (#3390)."""
     argv = forwards_argv(r.host, r.connect_timeout, forwards)
     try:
         proc = popen(
@@ -294,7 +296,7 @@ def forwarded(
     drain = _drain(proc)
     try:
         _wait_ready(r, proc, forwards, ready, wait, drain)
-        yield
+        yield lambda: proc.poll() is None
     finally:
         _stop(proc)
 

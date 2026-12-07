@@ -241,3 +241,20 @@ def test_the_dry_run_shows_the_components(tmp_path):
     assert "q      existing (default): /opt/kx home/bin/q, version 5.0" in shown
     assert "torq   existing (default): /opt/torq, version not read" in shown
     assert "python existing (default): " in shown and "licence" in shown
+
+
+def test_the_torq_preflight_resolves_from_the_account_is_recorded_and_pinned(tmp_path):
+    """#3392 (DEPLOY3-4): with no --torq-home, the TorQ preflight resolved from
+    the account's TORQHOME was recorded as unset and left out of deploy.env, so
+    a later rollback ran whatever TorQ that environment named then."""
+    rules = {**_HEALTHY, **VERIFIED}
+    facts = "torqhome=/srv/torq\ntorqapphome=/srv/tfsp\n"
+    rules["uv python find"] = _done(SERVER + facts + "data=present\n")
+    remote = FakeRemote(rules)
+    out = io.StringIO()
+    assert capture.deploy(parse_args(_args(_artifact(tmp_path))), remote, out=out) == 0
+    torq = json.loads(out.getvalue())["components"]["torq"]
+    assert (torq["path"], torq["app_home"]) == ("/srv/torq", "/srv/tfsp")
+    (prepare,) = remote.stage("prepare")
+    env = prepare.split("<<'DEPLOYENV'\n")[1].split("\nDEPLOYENV")[0].splitlines()
+    assert env[:2] == ["export TORQHOME=/srv/torq", "export TORQAPPHOME=/srv/tfsp"]

@@ -53,7 +53,6 @@ def bootstrap(
     recorded one: what reporter1's checks (#1248) and monitor1's budget (#1318) are made for."""
     check_prerequisites(paths)
     selected = deployment.members(paths) if selected is None else selected
-
     _seed_data_dir(paths)
     rows = effective_process_rows(paths, q_command(with_interpreter(paths)), selected)
     generated.write_process_csv(paths, rows)
@@ -90,14 +89,11 @@ def bootstrap(
     # twenty-five more, and each day the stack runs bakes in whatever
     # existed that day. The symptom is not a missing column - it is every
     # cross-table HDB query failing outright, naming whichever table sorts
-    # first (#348).
-    #
-    # HERE, after the schema is written, because the filler reads it: the
+    # first (#348). HERE, after the schema is written, because the filler reads it: the
     # schema for a table no partition holds has to come from somewhere, and
     # .Q.chk - which copies it from a partition that HAS the table - cannot
     # help in exactly the case that matters.
     fill_hdb_partitions(paths)
-
     return write_setenv(paths, base_port)
 
 
@@ -128,9 +124,12 @@ def bootstrap_publisher(
 
 def _seed_data_dir(paths: UqsPaths) -> None:
     """A first run's data directory: the sample HDB and DQE, each copied whole then
-    renamed in, so one reset or cut short is seeded again; and the stack's own dirs."""
+    renamed in, so one reset or cut short is seeded again - or made empty for a
+    site pack that ships no sample (#3390); and the stack's own dirs."""
     for name, dest in (("hdb", paths.hdb_dir), ("dqe", paths.torqdata / "dqe")):
-        if not dest.is_dir():
+        if not dest.is_dir() and not (paths.torqapphome / name).is_dir():
+            dest.mkdir(parents=True)
+        elif not dest.is_dir():
             log.info("Seeding {} with the starter pack's sample {} data...", dest, name)
             partial = dest.with_name(f".{dest.name}.seeding")
             shutil.rmtree(partial, ignore_errors=True)
