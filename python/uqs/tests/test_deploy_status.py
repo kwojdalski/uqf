@@ -329,10 +329,10 @@ def test_a_shared_config_file_prepare_linked_is_not_an_edit(tmp_path):
 
     cfg = make_config(artifact="", ssh="uqf-server", dest=str(tmp_path), profile="unused")
     dep = Deployment(cfg, Local())
-    assert status._modified(dep, NEW, files) == []
+    assert status.modified_files(dep, NEW, files) == []
     shipped.unlink()
     shipped.write_text("source,transport\nhand_edit,odbc\n")
-    assert status._modified(dep, NEW, files) == [name]
+    assert status.modified_files(dep, NEW, files) == [name]
 
 
 def test_a_current_that_names_a_missing_release_is_unverifiable_and_exits_1(monkeypatch):

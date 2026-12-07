@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 
+from uqs.logger import get_logger
 from uqs.model import profiles
 from uqs.model.declarations import Declaration, read_declarations
 from uqs.model.dependencies import inputs_by_process, outputs_by_process
@@ -36,16 +37,46 @@ from uqs.model.pipeline import PipelineKind
 from uqs.paths import BUNDLE_LEDGER, UqsError, repo_root
 from uqs.runtimes import Runtime
 
+log = get_logger()
+
 
 def _ledger() -> dict[str, dict]:
-    """The installed bundles, from the ledger stack/bundles.py writes."""
+    """The installed bundles, from the ledger stack/bundles.py writes. A half
+    done install (half_installed) is warned about, once, not refused: this read
+    is under start, stop and status alike, and a stack must stay stoppable."""
     path = repo_root() / BUNDLE_LEDGER
     if not path.is_file():
         return {}
     try:
-        return json.loads(path.read_text())
+        ledger = json.loads(path.read_text())
     except ValueError as exc:
         raise UqsError(f"{BUNDLE_LEDGER} is not JSON ({exc}) - fix or remove it") from None
+    if (why := half_installed(ledger)) and why not in _warned:
+        _warned.add(why)
+        log.warning(why)
+    return ledger
+
+
+#: The half-installed warnings this process has given, so each is given once.
+_warned: set[str] = set()
+
+
+def half_installed(ledger: dict[str, dict], exempt: frozenset[str] = frozenset()) -> str:
+    """Why `ledger` cannot be read as the tree's bundles, "" when it can: an
+    install stopped part-way leaves its entry `pending` (stack/bundles.py's
+    _claim), the old version's jobs and tables beside job files that may
+    already be the new ones (STACKA3-3). `runtime prepare` and `deploy build`
+    refuse it, so it is never shipped as the old version; the stack's process
+    list warns. `exempt`: bundles the caller is reinstalling."""
+    names = sorted(n for n, e in ledger.items() if e.get("pending") and n not in exempt)
+    if not names:
+        return ""
+    return (
+        f"bundle {', '.join(names)}: its install was stopped part-way ({BUNDLE_LEDGER} "
+        "marks it pending), so the tree may hold its new job files under its old "
+        "version - run the install again (`uqs job install <its folder>`, or "
+        "`uqs runtime prepare` for a runtime's bundle) to finish it"
+    )
 
 
 def _bundle_split(

@@ -306,13 +306,32 @@
 / forever after one partition was retired (#3249). The receiver writes the HDB on this machine, so it looks.
 / A partition that is there without the dataset is still asked about: that is a reader that cannot serve rows
 / that were written, which is what the check is for. Here, beside the other reload helpers, so a test loads it.
+/ Only the windows committed at or after `since` are read (ATTACH4-6): every reload re-checked every date the
+/ receiver had ever written, a cost that grew with its whole history. Null reads them all.
 / @param root the HDB root, as a file symbol
+/ @param since the time of the last reload every reader acknowledged, or 0Np for every window
 / @return the dates, sorted
-.qdev.receiver.written_dates:{[root]
+.qdev.receiver.written_dates:{[root;since]
     j:select range_from, range_to from .qetl.io.remote.journal
-        where dataset=.qdev.attached.dataset, state=`committed, rows>0, not null range_from, not null range_to, range_to>range_from;
-    d:asc distinct raze {[f;t] d0:.qetl.io.scoped_day_of f; d0+til 1+(.qetl.io.scoped_day_of t-1)-d0}'[j`range_from;j`range_to];
+        where dataset=.qdev.attached.dataset, state=`committed, rows>0, not null range_from, not null range_to, range_to>range_from,
+            (null since) or at>=since;
+    d:asc distinct `date$raze {[f;t] d0:.qetl.io.scoped_day_of f; d0+til 1+(.qetl.io.scoped_day_of t-1)-d0}'[j`range_from;j`range_to];
     d where {[root;x] not ()~key ` sv root,`$string x}[root] each d}
+
+/ When the receiver's last reload that every reader acknowledged began; null until one has, so the first
+/ reload of each receiver process asks for every date - an earlier process's reload may have failed before it
+/ stopped (ATTACH4-6). In memory on purpose: a restart re-checks the whole history once, never skips a date.
+.qdev.receiver.asked_since:0Np
+
+/ Ask every reader for the dates committed since the last reload they all acknowledged, and move that mark
+/ only when they all acknowledge this one: a reader that failed is asked again for everything it missed.
+/ @param root the HDB root, as a file symbol
+/ @return reload_all's result
+.qdev.receiver.reload_owed:{[root]
+    began:.z.p;
+    r:.qdev.attached.reload_all .qdev.receiver.written_dates[root;.qdev.receiver.asked_since];
+    if[not (.qetl.io.acknowledged[`dirty`last!(0b;began);r])`dirty; `.qdev.receiver.asked_since set began];
+    r}
 
 / The receiver's -max_staged_rows, read and refused at startup: a null or too-small limit refused every
 / chunked window later, with nothing saying why (#3249).
