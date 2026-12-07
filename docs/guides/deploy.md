@@ -307,14 +307,14 @@ uqs --target uat start piggybankgeneralledger1   # asks first; --yes skips the q
 A command that can change the server asks first and names the target, as do
 `query` and `status -i`; without a terminal they need `--yes`. Read-only
 commands run directly. `uqs target shell uat` opens a shell in `<dest>/current`
-with `deploy.env` loaded.
+with `deploy.env` loaded. To query through an ssh tunnel instead, see [a
+deployed target, from here](connecting.md#a-deployed-target-from-here).
 
 The remote command's exit code is passed through, with one exception.
 `uqs --target` reserves 255 for an ssh failure and 64 to 69 for a release it
 cannot launch. If the remote command exits with one of those codes itself (`uqs`
 passes on what `torq.sh` or q exited with), stderr names the code and the exit
-code is 1. To query through an ssh tunnel instead, see [a deployed target, from
-here](connecting.md#a-deployed-target-from-here).
+code is 1.
 
 `uqs deploy history` lists every `push` and `rollback` made from this machine. A
 successful push to a server no target names registers one, unless you pass
