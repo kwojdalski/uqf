@@ -1,6 +1,6 @@
 / benchmarks_parent.q - the reference prices of a PARENT order (.qf.exec, #3067): the arrival mid and touch, the
 / microprice, the decision price, the interval VWAP, TWAP and median, the participation-weighted price and the
-/ end-of-order mid. Level `parent`: a row of t is a child fill carrying a parent_id, and m.parents holds the parent
+/ end-of-order mid. Level `parent`: a row of t is a child fill carrying a parent_id (a symbol, or a string, which is never interned), and m.parents holds the parent
 / (parent_id, side, decision_time, start_time, end_time, total_qty, limit_price). Kind `price`, so a cost against any of
 / them is .qf.exec.bench_cost_vs; the parent's costs (the shortfall and its parts, the impact, the trajectory gap, the
 / missed fill) are benchmarks_shortfall.q's. The contract is benchmarks.q's.
@@ -33,7 +33,7 @@
     if[`parent_id in cols tbl;
         counts:count each group tbl`parent_id;
         repeated:(key counts) where 1<value counts;
-        if[count repeated; '(label,": m.parents must have one row per parent_id, got several for ",", " sv string repeated)]];
+        if[count repeated; '(label,": m.parents must have one row per parent_id, got several for ",", " sv .qf.exec.bench_id_text each repeated)]];
     if[`side in cols tbl; .qf.util.require_sides[`$label,": m.parents";tbl`side]];
     if[all `start_time`end_time in cols tbl;
         late:((not null tbl`start_time) and not null tbl`end_time) and (tbl`start_time)>tbl`end_time;
@@ -54,7 +54,7 @@
     parents:.qf.exec.bench_input[m;`parents];
     pid:$[`parent_id in cols t; t`parent_id; n#`];
     ids:$[0=count parents; `symbol$(); parents`parent_id];
-    has:(not null pid) and pid in ids;
+    has:$[0=count ids; n#0b; (.qf.exec.bench_has_id pid) and pid in ids];
     nulls:`side`decision_time`start_time`end_time`total_qty`limit_price!(n#0N;n#0Np;n#0Np;n#0Np;n#0n;n#0n);
     pick:{[parents;ids;pid;has;nulls;col]
         found:$[0=count parents; nulls col; not col in cols parents; nulls col; .qf.exec.bench_lookup[ids;parents col;pid]];
@@ -77,6 +77,17 @@
     firsts:pid?parents;
     values:`float$f firsts;
     values parents?pid};
+
+/ Private: which ids are given - a parent_id is a symbol (null for none) or a string (empty for none): a string is
+/ never interned, so a process judging millions of parents does not grow its symbol pool by one for each (#3430).
+/ @param ids a symbol vector or a list of strings
+/ @return a boolean per id
+/ @private
+.qf.exec.bench_has_id:{[ids] $[0h=type ids; 0<count each ids; not null ids]};
+
+/ Private: an id as text, for a message: a symbol's name or the string itself.
+/ @private
+.qf.exec.bench_id_text:{[id] $[10h=abs type id; (),id; string id]};
 
 / The parent_id of each row of t, null where t has none.
 / @param t the trades

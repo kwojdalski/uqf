@@ -504,15 +504,106 @@
     back:$[session_start>0D; 1D; 0D];
     ((`timestamp$session)+session_start)-back};
 
-/ The param that names a session start, refused when it is not a time of day.
+/ The time zones a fixing or a session start may be read in (#3430). UTC, the default, reads the time of day on the UTC
+/ clock as these benchmarks always have; the other two are the clocks the FX day turns on, London (the 4pm WMR fix) and
+/ New York (the 5pm roll), so a fixed time of day there is an hour apart in UTC across a daylight-saving change. q has no
+/ tz database and these benchmarks must not depend on one being loaded, so each zone is its standard offset and its
+/ daylight rule, written out: London the EU rule (last Sunday of March to last Sunday of October, changing at 01:00 UTC),
+/ in force since 1996; New York the US rule (second Sunday of March to first Sunday of November, at 02:00 local), in
+/ force since 2007. A date before its zone's rule is refused rather than read under a rule that did not apply then.
+.qf.exec.bench_zones:(`UTC;`$"Europe/London";`$"America/New_York")
+
+/ Private: the first year each zone's daylight rule holds from, and its standard offset from UTC.
+/ @private
+.qf.exec.bench_zone_since:(`$("Europe/London";"America/New_York"))!1996 2007
+.qf.exec.bench_zone_std:(`$("Europe/London";"America/New_York"))!0D -0D05:00
+
+/ Private: the UTC instants daylight time starts and ends in a zone, for each year.
+/ @param tz a zone of bench_zones other than UTC
+/ @param y the years, ints
+/ @return (starts;ends), timestamps aligned to y; daylight is [start, end)
+/ @private
+.qf.exec.bench_zone_daylight:{[tz;y]
+    first_of:{[y;m] `date$2000.01m+(12*((`long$y)-2000))+m-1};
+    / the first Sunday on or after a date: day number mod 7 is 1 on a Sunday (2000.01.01 was a Saturday)
+    sunday_from:{[d] d+(1-(`long$d) mod 7) mod 7};
+    $[tz~`$"Europe/London";
+        ((`timestamp$sunday_from 24+first_of[y;3])+0D01:00;(`timestamp$sunday_from 24+first_of[y;10])+0D01:00);
+        ((`timestamp$sunday_from 7+first_of[y;3])+0D07:00;(`timestamp$sunday_from first_of[y;11])+0D06:00)]};
+
+/ Private: refuse an instant before a zone's daylight rule, by the benchmark's name.
+/ @param label the benchmark's label, for the message
+/ @param tz a zone of bench_zones other than UTC
+/ @param times timestamps
+/ @return null
+/ @throws error naming the benchmark, the zone and the first instant before its rule
+/ @private
+.qf.exec.bench_zone_covers:{[label;tz;times]
+    times:(),times;
+    early:(not null times) and (`year$times)<.qf.exec.bench_zone_since tz;
+    if[any early; '(label,": ",string[tz],"'s daylight rule holds only from ",string[.qf.exec.bench_zone_since tz],", got ",string first times where early)]};
+
+/ A UTC instant on a zone's wall clock.
+/ @param label the caller's label, for the refusal
+/ @param tz a zone of bench_zones
+/ @param times UTC timestamps
+/ @return the local timestamps, aligned
+/ @throws error when an instant is before the zone's daylight rule
+/ @eg .qf.exec.bench_zone_local["bench_fixing";`$"Europe/London";2026.01.15D16:00 2026.07.15D15:00]  -> 2026.01.15D16:00:00.000000000 2026.07.15D16:00:00.000000000
+.qf.exec.bench_zone_local:{[label;tz;times]
+    if[tz=`UTC; :times];
+    .qf.exec.bench_zone_covers[label;tz;times];
+    w:.qf.exec.bench_zone_daylight[tz;`year$times];
+    times+(.qf.exec.bench_zone_std tz)+?[(times>=w 0) and times<w 1;0D01:00;0D]};
+
+/ A zone's wall-clock time as a UTC instant. On the two change days a time in the hour the clock skips or repeats has
+/ no single instant; it is read by the rule in force at its standard-time reading (a repeated hour is read as standard
+/ time). A fixing or a roll is never in that hour.
+/ @param label the caller's label, for the refusal
+/ @param tz a zone of bench_zones
+/ @param times local timestamps
+/ @return the UTC timestamps, aligned
+/ @throws error when an instant is before the zone's daylight rule
+/ @eg .qf.exec.bench_zone_utc["bench_fixing";`$"America/New_York";2026.01.15D17:00 2026.07.15D17:00]  -> 2026.01.15D22:00:00.000000000 2026.07.15D21:00:00.000000000
+.qf.exec.bench_zone_utc:{[label;tz;times]
+    if[tz=`UTC; :times];
+    std:times-.qf.exec.bench_zone_std tz;
+    .qf.exec.bench_zone_covers[label;tz;std];
+    w:.qf.exec.bench_zone_daylight[tz;`year$std];
+    std-?[(std>=w 0) and std<w 1;0D01:00;0D]};
+
+/ The param that names a time zone, refused by name when it is not one of bench_zones.
 / @param name the benchmark
 / @param q its merged params
-/ @return the session start
-/ @throws error when it is not a timespan in [0D, 1D)
+/ @param k the param
+/ @return the zone
+/ @throws error when it is not one of bench_zones
+/ @private
+.qf.exec.bench_zone_param:{[name;q;k] .qf.util.param_choice[`bench;name;q;k;.qf.exec.bench_zones]};
+
+/ The params that name a session start and its zone, refused when the start is not a time of day or the zone unknown.
+/ @param name the benchmark
+/ @param q its merged params
+/ @return a dictionary at (the time of day), tz (session_tz, the zone it is read in) and label (for a refusal)
+/ @throws error when session_start is not a timespan in [0D, 1D), or session_tz is not one of bench_zones
 / @private
 .qf.exec.bench_session_start:{[name;q]
     s:q`session_start;
     if[not $[-16h=type s; (s>=0D) and s<1D; 0b]; '("bench_",string[name],": param session_start must be a time of day, a timespan from 0D up to but not including 1D")];
-    s};
+    `at`tz`label!(s;.qf.exec.bench_zone_param[name;q;`session_tz];"bench_",string name)};
+
+/ The session each UTC instant falls in, its session start read on its zone's clock: bench_session on local time.
+/ @param times UTC timestamps
+/ @param start a bench_session_start dictionary
+/ @return a date vector
+/ @private
+.qf.exec.bench_zoned_session:{[times;start] .qf.exec.bench_session[.qf.exec.bench_zone_local[start`label;start`tz;times];start`at]};
+
+/ The UTC instant a session opens, its start read on its zone's clock: bench_session_open, converted to UTC.
+/ @param session a session's date label, or a vector of them
+/ @param start a bench_session_start dictionary
+/ @return the opening instants, UTC
+/ @private
+.qf.exec.bench_zoned_open:{[session;start] .qf.exec.bench_zone_utc[start`label;start`tz;.qf.exec.bench_session_open[session;start`at]]};
 
 \d .

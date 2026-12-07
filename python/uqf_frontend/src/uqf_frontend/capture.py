@@ -30,16 +30,18 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 from uqf_frontend import ops
-from uqf_frontend.config import DEFAULT_CAPTURE_INTERVAL
+from uqf_frontend.config import DEFAULT_CAPTURE_INTERVAL, DEFAULT_CAPTURE_RETENTION_DAYS
 from uqf_frontend.fleet import Fleet
 
 log = logging.getLogger(__name__)
@@ -69,20 +71,73 @@ class Sink(Protocol):
 
 
 class JsonlSink:
-    """Append rows as JSON Lines, one file per process.
+    """Append rows as JSON Lines, one file per process, rotated daily.
 
     JSONL because it is append-only by nature: a partial write damages one
     line rather than the file, and a reader can skip it.
+
+    ROTATION (GROWTH3-12). Each process's rows go to ``usage-<process>.jsonl``.
+    The first append on a later UTC day than that file was last written renames
+    it to ``usage-<process>.<YYYYMMDD>.jsonl``, its own last day, and removes
+    every rotated day older than ``retention_days``. Most rows on an idle stack
+    are the frontend's own probes, so an archive kept whole grew with uptime
+    (about 140 MB a day for 20 processes) whether anyone used the stack or not.
+    The resume path reads the newest file first and an older one only when the
+    newer holds no complete row, or ends inside the instant it is asked about.
     """
 
-    def __init__(self, directory: Path) -> None:
+    def __init__(
+        self, directory: Path, retention_days: int = DEFAULT_CAPTURE_RETENTION_DAYS
+    ) -> None:
         self._dir = directory
+        self._retention_days = retention_days
+
+    def _active(self, process: str) -> Path:
+        return self._dir / f"usage-{process}.jsonl"
+
+    def _rotated(self, process: str) -> list[Path]:
+        """`process`'s rotated days, newest first."""
+        found = []
+        for path in self._dir.glob(f"usage-{process}.*.jsonl"):
+            named = _ROTATED.fullmatch(path.name)
+            if named and named["process"] == process:
+                found.append((named["day"], int(named["n"] or 0), path))
+        return [path for _, _, path in sorted(found, reverse=True)]
+
+    def _chain(self, process: str) -> list[Path]:
+        """Every archive file of `process`, newest first: the active one, then each day."""
+        active = self._active(process)
+        return ([active] if active.is_file() else []) + self._rotated(process)
+
+    def rotate(self, process: str, today: date | None = None) -> None:
+        """Rotate `process`'s active file when it was last written before `today`
+        (UTC), then remove every rotated day older than the retention."""
+        today = today or datetime.now(UTC).date()
+        active = self._active(process)
+        try:
+            written = datetime.fromtimestamp(active.stat().st_mtime, UTC).date()
+        except FileNotFoundError:
+            written = None
+        if written is not None and written < today:
+            stem = f"usage-{process}.{written:%Y%m%d}"
+            target = self._dir / f"{stem}.jsonl"
+            n = 0
+            while target.exists():
+                n += 1
+                target = self._dir / f"{stem}.{n}.jsonl"
+            active.rename(target)
+        oldest = (today - timedelta(days=self._retention_days)).strftime("%Y%m%d")
+        for path in self._rotated(process):
+            named = _ROTATED.fullmatch(path.name)
+            if named and named["day"] < oldest:
+                path.unlink(missing_ok=True)
 
     def append(self, process: str, rows: list[dict[str, Any]]) -> None:
         if not rows:
             return
         self._dir.mkdir(parents=True, exist_ok=True)
-        path = self._dir / f"usage-{process}.jsonl"
+        self.rotate(process)
+        path = self._active(process)
         torn = _ends_torn(path)
         # One write of the whole batch, its torn-line repair first: a process
         # killed part-way through a row-at-a-time loop left the archive ending
@@ -98,55 +153,56 @@ class JsonlSink:
 
     def last_watermark(self, process: str) -> int | None:
         """The last complete line's ``time_ns``: ``USAGE_SINCE`` returns rows
-        in time order, so the file's last row is the newest captured. Read
+        in time order, so the archive's last row is the newest captured. Read
         from the end, so an archive of any size costs one chunk; a torn last
-        line - a write cut short - is skipped, and its row fetched again."""
-        path = self._dir / f"usage-{process}.jsonl"
-        if not path.is_file():
-            return None
-        with path.open("rb") as fh:
-            end = fh.seek(0, 2)
-            tail = b""
-            pos = end
-            while pos > 0:
-                step = min(_TAIL_CHUNK, pos)
-                pos -= step
-                fh.seek(pos)
-                tail = fh.read(step) + tail
-                lines = tail.split(b"\n")
-                # the first piece may be the end of a line that starts earlier
-                for line in reversed(lines if pos == 0 else lines[1:]):
-                    stamp = _time_ns(line)
-                    if stamp is not None:
-                        return stamp
-                tail = lines[0] if pos > 0 else b""
+        line - a write cut short - is skipped, and its row fetched again. An
+        active file with no complete row falls back to the newest rotated day."""
+        for path in self._chain(process):
+            for line in _lines_from_end(path):
+                stamp = _time_ns(line)
+                if stamp is not None:
+                    return stamp
         return None
 
     def rows_at(self, process: str, stamp: int) -> list[dict[str, Any]]:
         """The archive's last complete rows whose ``time_ns`` is `stamp`.
-        Read from the end, as last_watermark reads, until a row is older."""
-        path = self._dir / f"usage-{process}.jsonl"
-        if not path.is_file():
-            return []
+        Read from the end, as last_watermark reads, until a row is older -
+        across into the previous day when an instant straddles a rotation."""
         found: list[dict[str, Any]] = []
-        with path.open("rb") as fh:
-            pos = fh.seek(0, 2)
-            tail = b""
-            while pos > 0:
-                step = min(_TAIL_CHUNK, pos)
-                pos -= step
-                fh.seek(pos)
-                tail = fh.read(step) + tail
-                lines = tail.split(b"\n")
-                tail = lines[0] if pos > 0 else b""
-                for line in reversed(lines if pos == 0 else lines[1:]):
-                    seen = _time_ns(line)
-                    if seen is None:
-                        continue
-                    if seen != stamp:
-                        return found
-                    found.append(json.loads(line))
+        for path in self._chain(process):
+            for line in _lines_from_end(path):
+                seen = _time_ns(line)
+                if seen is None:
+                    continue
+                if seen != stamp:
+                    return found
+                found.append(json.loads(line))
         return found
+
+
+#: A rotated day of one process's archive: usage-<process>.<YYYYMMDD>[.<n>].jsonl.
+_ROTATED = re.compile(r"usage-(?P<process>.+)\.(?P<day>\d{8})(?:\.(?P<n>\d+))?\.jsonl")
+
+
+def _lines_from_end(path: Path) -> Iterator[bytes]:
+    """`path`'s lines, last first, read a chunk at a time from the end; nothing
+    for a file that is not there."""
+    try:
+        fh = path.open("rb")
+    except FileNotFoundError:
+        return
+    with fh:
+        pos = fh.seek(0, 2)
+        tail = b""
+        while pos > 0:
+            step = min(_TAIL_CHUNK, pos)
+            pos -= step
+            fh.seek(pos)
+            tail = fh.read(step) + tail
+            lines = tail.split(b"\n")
+            # the first piece may be the end of a line that starts earlier
+            tail = lines[0] if pos > 0 else b""
+            yield from reversed(lines if pos == 0 else lines[1:])
 
 
 def _key(row: dict[str, Any]) -> str:

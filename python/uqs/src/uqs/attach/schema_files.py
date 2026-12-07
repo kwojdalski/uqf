@@ -26,8 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
-from uqs import state
-from uqs.attach.config import AttachmentError, file_locked
+from uqs.attach.config import AttachmentError, file_locked, replace_shared
 from uqs.attach.facts import SchemaRead
 from uqs.attach.remote import Endpoint, Ipc
 from uqs.attach.topology import probe_dir
@@ -93,8 +92,7 @@ class LocalFile:
                     f"{self.path} changed since it was read (another attachment wrote to "
                     "it, or it was edited): nothing was written - run it again"
                 )
-            # mode and owner kept, as registry.write keeps them (#3392)
-            state.write_atomic(target, text.encode(*CODEC), keep_owner=True)
+            replace_shared(target, text.encode(*CODEC))
 
 
 def _md5(text: str) -> str:

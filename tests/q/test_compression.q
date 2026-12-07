@@ -171,13 +171,16 @@
         .qt.qetl.compression.gz[];
         .qetl.compression.declare[`orders;(enlist `minage)!enlist 3];
         .qunit.assertThrows[{[s] .qetl.compression.declare[`orders;s]};(enlist `minage)!enlist 4;
-            "*orders is already declared*";"one home per table"]}};
+            "*orders is already declared*";"one home per table"];
+        .qunit.assertEquals[.qetl.compression.declare[`orders;(enlist `minage)!enlist 3];`orders;"the same declaration again passes (#3404)"]}};
 
 .qt.qetl.compression.test_the_stack_default_is_declared_once_and_takes_no_columns:{[t]
     .qt.qetl.compression.sandbox {[]
         .qt.qetl.compression.gz[];
-        .qunit.assertThrows[{[s] .qetl.compression.set_default s};.qt.qetl.compression.full[2;16;6;7];
-            "*already declared*";"twice"]};
+        .qunit.assertThrows[{[s] .qetl.compression.set_default s};.qt.qetl.compression.full[2;16;7;7];
+            "*already declared*";"twice, differently"];
+        .qunit.assertEquals[.qetl.compression.set_default .qt.qetl.compression.full[2;16;6;7];`algo`blocksize`level`minage`mode!2 16 6 7,`age;
+            "the same default again passes - a reload re-runs its file (#3404)"]};
     .qt.qetl.compression.sandbox {[]
         .qunit.assertThrows[{[s] .qetl.compression.set_default s};`algo`blocksize`level`minage`columns!(2;16;6;7;(enlist `active)!enlist enlist 2 16 9);
             "*takes no columns*";"a column belongs to a table"]}};

@@ -1221,3 +1221,24 @@
     .qunit.assertEquals[mid`outright; 1.102; "a timestamp mid-curve prices as its date"];
     last_node:.qf.px.forward_at_date[1.10;curve;2026.10.11D12:00;10000;::];
     .qunit.assertEquals[last_node`outright; 1.103; "the last node's day is inside the curve"]};
+
+/ A synthetic cross routes through the market's hubs, never through a crypto book that happens to sort first (#3430):
+/ BTCCAD sorts before USDCAD, and CADJPY was priced off bitcoin.
+.qt.qf.px.forwards.test_ccy_shortest_path_prefers_a_currency_bridge_to_a_crypto_one:{[t]
+    .qunit.assertEquals[.qf.mkt.cross_decomp[`BTCCAD`BTCJPY`USDCAD`USDJPY;`CADJPY];`USDCAD`USDJPY;"CADJPY bridges through USD"];
+    .qunit.assertEquals[.qf.mkt.cross_decomp[`BTCGBP`BTCJPY`EURGBP`EURJPY;`GBPJPY];`EURGBP`EURJPY;"GBPJPY through EUR"];
+    .qunit.assertEquals[.qf.mkt.cross_decomp[`BTCCAD`BTCJPY`USDCAD`EURUSD`EURJPY;`CADJPY];`USDCAD`EURUSD`EURJPY;"a longer chain of currencies beats a shorter one through bitcoin"];
+    .qunit.assertEquals[.qf.mkt.cross_decomp[`BTCCAD`BTCJPY;`CADJPY];`BTCCAD`BTCJPY;"but a route is never lost: with nothing else it still chains"];
+    .qunit.assertEquals[.qf.mkt.cross_decomp[`BTCUSD`BTCEUR;`BTCEUR];enlist `BTCEUR;"the ends are never restricted"]};
+
+.qt.qf.px.forwards.test_ccy_shortest_path_prefers_usd_then_eur_on_a_tie:{[t]
+    .qunit.assertEquals[.qf.mkt.cross_decomp[`CHFNOK`CHFSEK`EURNOK`EURSEK`USDNOK`USDSEK;`NOKSEK];`USDNOK`USDSEK;"USD first"];
+    .qunit.assertEquals[.qf.mkt.cross_decomp[`CHFNOK`CHFSEK`EURNOK`EURSEK;`NOKSEK];`EURNOK`EURSEK;"then EUR"]};
+
+/ The CADJPY reference price off USD books, by hand: the synthetic bid is USDJPY's bid over USDCAD's ask, 149.99 / 1.3601,
+/ its ask 150.01 / 1.3599, and the mid of the two 110.294118784 - about 150 / 1.36 (the bitcoin chain gave 108.86).
+.qt.qf.px.forwards.test_cross_ref_price_reads_the_fiat_chain_not_the_crypto_one:{[t]
+    t0:2026.09.17D10:00:00;
+    mk:{[s;t;b;a] ([] time:enlist t; sym:enlist s; bid_prices:enlist enlist b; bid_sizes:enlist enlist 1e9; ask_prices:enlist enlist a; ask_sizes:enlist enlist 1e9)};
+    q:`sym`time xasc raze mk'[`USDCAD`USDJPY`BTCCAD`BTCJPY;t0;1.3599 149.99 129000 14000000;1.3601 150.01 131000 14300000f];
+    .qt.support.assertApprox[.qf.mkt.cross_ref_price_at[q;`CADJPY;t0;1];0.5*(149.99%1.3601)+150.01%1.3599;1e-9;"the mid of 149.99 / 1.3601 and 150.01 / 1.3599"]};

@@ -2,7 +2,7 @@
 / (.qetl.verify, #1851).
 / .
 / `snapshot` reads everything a publication, a cursor advance, a checkpoint or a
-/ coverage record would change - the status directory's files by content, each
+/ coverage record would change - the status directory's files by digest, each
 / streaming producer's cursor, the coverage ledger, the dataset's tables - and
 / `capture` takes one before and one after the producers run, and reports whether
 / they are equal. "Read only" is therefore a measured property of every verification
@@ -10,18 +10,22 @@
 
 \d .
 
-/ Private: every file under a path, as (path; bytes), a directory walked and a
-/ missing one empty. Content, not size: a cursor is the same length before and after.
+/ Private: every file under a path, as (path; md5 of its bytes), a directory walked and
+/ a missing one empty. Content, not size: a cursor is the same length before and after.
+/ A digest, not the bytes (GROWTH3-6): the status directory also holds history no
+/ producer writes (run logs, etl_runs, quarantine), and holding it all twice made a
+/ check's memory twice the directory's size. One file is read at a time, and an
+/ accidental md5 collision between a file's before and after is not a concern.
 / @private
 .qetl.verify.tree:{[p]
     k:key p;
     $[0=count k; ();
-      -11h=type k; enlist (p;read1 p);
+      -11h=type k; enlist (p;md5 "c"$read1 p);
       raze .qetl.verify.tree each ` sv/: p,/:k]}
 
 / Everything verification promises not to change, for `dataset`'s producers.
 / @param dataset the dataset, a symbol
-/ @return a dict of files (the status directory's, by content), cursors (each
+/ @return a dict of files (the status directory's, by md5 digest), cursors (each
 /   streaming producer's saved cursor), coverage (the ledger, or empty when none
 /   is attached) and tables (the dataset's in-process and plant tables)
 / @eg key .qetl.verify.snapshot `demo_deals  ->  `files`cursors`coverage`tables

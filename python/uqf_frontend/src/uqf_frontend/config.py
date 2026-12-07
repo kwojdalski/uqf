@@ -31,6 +31,11 @@ from uqs.renamed_env import RENAMED_ENV
 #: imports fleet, and fleet imports config.
 DEFAULT_CAPTURE_INTERVAL = 900
 
+#: Days of rotated usage archive kept (GROWTH3-12): the archive is rotated
+#: daily, and a day older than this is removed as the next is opened.
+DEFAULT_CAPTURE_RETENTION_DAYS = 30
+MAX_CAPTURE_RETENTION_DAYS = 3650
+
 DEFAULT_MAX_ROWS = 10_000
 
 #: The runtime settings renamed by #2111, each with its new name. A settings
@@ -158,6 +163,9 @@ class Settings:
     #: the interval IS the guarantee, and one longer than the window loses
     #: rows silently.
     capture_interval: int = DEFAULT_CAPTURE_INTERVAL
+    #: Days of the usage archive kept: each process's archive is rotated
+    #: daily, and a rotated day older than this is removed (GROWTH3-12).
+    capture_retention_days: int = DEFAULT_CAPTURE_RETENTION_DAYS
     #: The stack this frontend serves: where torq.sh, process.csv and the
     #: status files live, and what every derived fact above is read from.
     stack_root: Path | None = None
@@ -243,6 +251,11 @@ class Settings:
             raise ValueError(
                 "UQF_FRONTEND_CAPTURE_INTERVAL_SECONDS must be at least 1, "
                 f"got {self.capture_interval}"
+            )
+        if not 1 <= self.capture_retention_days <= MAX_CAPTURE_RETENTION_DAYS:
+            raise ValueError(
+                "UQF_FRONTEND_CAPTURE_RETENTION_DAYS must be 1 to "
+                f"{MAX_CAPTURE_RETENTION_DAYS}, got {self.capture_retention_days}"
             )
         check_identity(self)
         check_inspection(self)
@@ -364,6 +377,9 @@ class Settings:
             capture_dir=_path_env("UQF_FRONTEND_CAPTURE_DIR"),
             capture_interval=_int_env(
                 "UQF_FRONTEND_CAPTURE_INTERVAL_SECONDS", cls.capture_interval
+            ),
+            capture_retention_days=_int_env(
+                "UQF_FRONTEND_CAPTURE_RETENTION_DAYS", cls.capture_retention_days
             ),
             activity_db=_path_env("UQF_FRONTEND_ACTIVITY_DB") or facts.activity_db,
             activity_retention_days=_int_env(

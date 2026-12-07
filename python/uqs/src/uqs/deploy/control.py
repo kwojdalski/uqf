@@ -30,7 +30,9 @@ Three failures are told apart, because each needs a different fix:
   - the target has no deployed release under its dest (NO_RELEASE), or one
     that cannot launch uqs: no CLI, no environment file, no interpreter, no
     source, or an interpreter missing uqf's dependencies (UNLAUNCHABLE);
-  - the remote uqs failed: its own exit code and its own words, passed through.
+  - the remote uqs failed: its own exit code and its own words, passed through -
+    but a code of its own among the two above is named and passed on as 1, so it
+    is never read as one of them (DEPLOY3-11).
 
 A command that may change the server asks first, naming the target, or takes
 `--yes`. Each command's own mark says whether it may (cli/common/target_confirm.py,
@@ -192,10 +194,24 @@ def remote_command(r: Remote, args: Sequence[str]) -> str:
     `--target` (remedy.VIA_TARGET_ENV), so each remedy it prints names it -
     copied at the workstation, a bare one acts on the local stack (#3345)."""
     via = f"export {remedy.VIA_TARGET_ENV}={shlex.quote(r.name)}; "
-    run_uqs = f"{via}exec {uqs_command(r.launch_mode, r.launch_python)} " + " ".join(
+    run_uqs = f"{via}{uqs_command(r.launch_mode, r.launch_python)} " + " ".join(
         shlex.quote(a) for a in args
     )
-    return _in_release(r, run_uqs.rstrip())
+    return _in_release(r, run_uqs.rstrip() + "; " + _pass_on_exit())
+
+
+def _pass_on_exit() -> str:
+    """Shell text exiting with the remote uqs's code, `rc`, unless it is one
+    run() reads as ssh failing or the preflight refusing: uqs passes on what
+    torq.sh or q exited with, so a 255 or a 64 of its own would be reported
+    as an unreachable target or a missing release (DEPLOY3-11). Such a code is
+    named on stderr and passed on as 1."""
+    kept = "|".join(str(c) for c in sorted({SSH_FAILED, NO_RELEASE, *UNLAUNCHABLE}))
+    said = (
+        "uqs: the command exited $rc, a code uqs --target keeps for ssh and its checks "
+        "- passed on as 1"
+    )
+    return f'rc=$?; case $rc in {kept}) echo "{said}" >&2; exit 1;; esac; exit $rc'
 
 
 def shell_command(r: Remote) -> str:

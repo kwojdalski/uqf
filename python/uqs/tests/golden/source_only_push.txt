@@ -142,7 +142,15 @@ disk() {
 disk dest "$dest"
 disk data "$data"
 if [ -L "$current" ]; then echo "current=$(basename "$(readlink "$current")")"; fi
-if [ -n "$release_dir" ] && [ -e "$release_dir" ]; then echo "release_exists=yes"; fi
+# A release already there: what its report says of the push that left it (DEPLOY4-12),
+# read from the top-level keys json.dumps(indent=2) writes two spaces in.
+if [ -n "$release_dir" ] && [ -e "$release_dir" ]; then
+  echo "release_exists=yes"
+  for k in status stage; do
+    v=$(sed -n "s/^  \"$k\": \"\([a-z-]*\)\",*\$/\1/p" "$release_dir/deploy-report.json" 2>/dev/null | head -n 1)
+    echo "release_$k=$v"
+  done
+fi
 if [ -d "$lock" ]; then
   hb=$(cat "$lock"/heartbeat 2>/dev/null || true); case "$hb" in ''|*[!0-9]*) hb=$(for f in "$lock"/heartbeat "$lock"; do [ -e "$f" ] && { stat -c %Y "$f" 2>/dev/null || stat -f %m "$f" 2>/dev/null; } && break; done || true);; esac
   case "$hb" in

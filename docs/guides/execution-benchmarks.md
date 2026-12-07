@@ -27,7 +27,18 @@ what its information supports, `placed_time` and `liquidity` (a fill) and
 `parent_id` (a child of a parent order). A table of `m` is held to the columns
 the benchmark's registry row `needs`; an input it is **not given** is absent
 data, not an error. A benchmark is a per-trade quantity: the same trade gets the
-same value whatever else is in `t`, bar the one rule for a parent, below.
+same value whatever else is in `t`, bar the one rule for a parent, below. A
+`parent_id` is a symbol or a string; the horizon jobs pass strings, so a
+backfill judging millions of parents never grows the symbol pool.
+
+A `fixing` and a session start (`session_start` of `session_vwap`, `next_open`,
+`sqrt_impact` and `pretrade_cost`) are times of day on the clock of a zone,
+`fixing_tz` or `session_tz`: `UTC` (the default), `Europe/London` or
+`America/New_York`. The London 4pm fix is `fixing` `0D16:00` with `fixing_tz`
+`` `$"Europe/London" ``, which is 16:00 UTC in winter and 15:00 UTC in summer.
+Each zone's daylight rule is written out in `benchmarks.q` (the EU rule from
+1996, the US rule from 2007), and a trade dated before its zone's rule is
+refused.
 
 **Null is "no support", never an error.** No book at the trade's time, nothing
 in its window, a book older than `max_age`, fewer peers than `min_peers`, a

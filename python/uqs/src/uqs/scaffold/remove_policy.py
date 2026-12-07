@@ -286,7 +286,9 @@ def user_of(repo_root: Path, name: str, gone: set[Path], *, source: bool = False
     `_names`. A `source` is named only by a reference that resolves to it
     (`reads_source`): a config key spelling it kept it and its table (MODSCAF3-4).
     A table keeps the lone-symbol rule: a handler's `t=`market_data` and a
-    transform's `executions`market_data!` inputs are uses no declaration lists."""
+    transform's `executions`market_data!` inputs are uses no declaration lists.
+    Narrowing it to resolving references stopped counting 17 such uses in the
+    tree, so it stays: a wrong match only keeps a table, never deletes one."""
     pattern = re.compile(rf"`{re.escape(name)}\b")
     plant = repo_root / TABLES_FILE
     tables = set(definitions_in(plant.read_text())) if plant.is_file() else set()

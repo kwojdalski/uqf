@@ -180,7 +180,22 @@
     .qf.util.param_finite[family;name;k;v];
     v};
 
-/ A param that must be a whole number of at least `least` (an integral float counts).
+/ Is v a whole number of at least `least`: a finite numeric atom equal to its floor, so an integral float (3f) counts.
+/ The ONE whole-number rule: param_whole and the market-data checks (require_levels, require_window, vpin, a stream's
+/ window) all ask it, where two rules had drifted and refused 3f through one door that the other took (#3430).
+/ @param v the value
+/ @param least the smallest value allowed
+/ @return 1b when v is one
+/ @eg .qf.util.is_whole[3f;1]  -> 1b
+/ @eg .qf.util.is_whole[2.5;1]  -> 0b
+/ @eg .qf.util.is_whole[0W;1]  -> 0b
+.qf.util.is_whole:{[v;least]
+    t:abs type v;
+    if[not (type v) in -5 -6 -7 -8 -9h; :0b];
+    inf:$[t in 8 9h; 0w; t=7h; 0W; t=6h; 0Wi; 0Wh];
+    (not inf=abs v) and (v>=least) and v=floor v};
+
+/ A param that must be a whole number of at least `least` (an integral float counts: is_whole's rule).
 / @param family the family prefix
 / @param name the measure, without the family prefix
 / @param q its merged params
@@ -193,8 +208,7 @@
     v:q k;
     / before the whole-number test, which 0W passes and 0w fails
     if[(type v) in -5 -6 -7 -8 -9h; .qf.util.param_finite[family;name;k;v]];
-    ok:$[(type v) in -5 -6 -7 -8 -9h; (v>=least) and v=floor v; 0b];
-    if[not ok; '(string[family],"_",string[name],": param ",string[k]," must be a whole number, at least ",string least)];
+    if[not .qf.util.is_whole[v;least]; '(string[family],"_",string[name],": param ",string[k]," must be a whole number, at least ",string least)];
     v};
 
 / A param that must be a positive timespan.

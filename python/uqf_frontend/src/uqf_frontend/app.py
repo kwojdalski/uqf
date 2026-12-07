@@ -249,7 +249,7 @@ def create_app(
     scheduler: CaptureScheduler | None = None
     if settings.capture_dir is not None:
         scheduler = CaptureScheduler(
-            UsageCapture(fleet, JsonlSink(settings.capture_dir)),
+            UsageCapture(fleet, JsonlSink(settings.capture_dir, settings.capture_retention_days)),
             interval_seconds=settings.capture_interval,
         )
 
