@@ -95,6 +95,9 @@
 / @return the message, every field ended by the separator
 / @eg .qetl.fix.build["|";"FIX.4.4";enlist 35j;enlist "8"]  ->  "8=FIX.4.4|9=5|35=8|10=171|"
 .qetl.fix.build:{[sep;begin;tags;vals]
+    / parse reads SOH or a pipe only: a message on any other separator could not be read back
+    if[not (-10h=type sep) and sep in .qetl.fix.soh,"|";
+        '"fix: the separator must be SOH or \"|\", not ",.Q.s1 sep];
     body:raze {[sep;t;v] string[t],"=",v,sep}[sep]'[tags;vals];
     pre:("8=",begin,sep,"9=",string[count body],sep),body;
     pre,"10=",.qetl.fix.three[.qetl.fix.checksum .qetl.fix.wire[pre;sep]],sep}
@@ -102,6 +105,13 @@
 / Private: the first forty characters of a field, for a refusal's text.
 / @private
 .qetl.fix.shown:{[part] (40&count part)#part}
+
+/ Private: whether a tag's or BodyLength's text is plain digits with no leading zero.
+/ @param s the text
+/ @return a boolean
+/ @eg .qetl.fix.digits each ("55";"055";"+54";"0")  ->  1001b
+/ @private
+.qetl.fix.digits:{[s] (0<count s) and (all s in "0123456789") and (1=count s) or not "0"=first s}
 
 / Private: the fields of a message split at the separator, each into a tag and its text.
 / @private
@@ -113,8 +123,10 @@
     eq:parts?\:"=";
     bad:(eq=count each parts) or eq=0;
     if[any bad; '.qetl.fix.refusal[`malformed_field;"no tag=value in \"",.qetl.fix.shown[parts first where bad],"\""]];
+    / a tag is plain digits with no leading zero: "J"$ would read 055 and +54 too (#3195)
     tags:"J"$eq#'parts;
-    if[any null tags; '.qetl.fix.refusal[`malformed_field;"the tag of \"",.qetl.fix.shown[parts first where null tags],"\" is not a number"]];
+    tags[where not .qetl.fix.digits each eq#'parts]:0N;
+    if[any null tags; '.qetl.fix.refusal[`malformed_field;"the tag of \"",.qetl.fix.shown[parts first where null tags],"\" is not a number - digits only, no sign or leading zero"]];
     if[count[tags]<>count distinct tags;
         '.qetl.fix.refusal[`duplicate_tag;"tag ",string[first where 1<count each group tags]," appears more than once - repeating groups are not read"]];
     `tags`vals`parts`body!(tags;(eq+1)_'parts;parts;body)}
@@ -148,7 +160,7 @@
     d:tags!f`vals;
     start:(count[parts 0]+1)+count[parts 1]+1;
     stop:count[f`body]-count last parts;
-    given:"J"$d 9;
+    given:$[.qetl.fix.digits d 9; "J"$d 9; 0N];
     if[(null given) or not given=stop-start;
         '.qetl.fix.refusal[`bad_body_length;"9=",d[9]," but the body holds ",string[stop-start]," bytes"]];
     cs:d 10;

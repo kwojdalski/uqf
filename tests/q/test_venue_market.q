@@ -74,3 +74,8 @@
 .qt.qetl.venue.test_ladder_declared_says_which_books_have_a_kind_without_refusing:{[tc]
     .qunit.assertEquals[.qetl.venue.ladder_declared[`fx`fx`crypto;`UQFDEPTH`LP_X`binance_spot];101b;"a declared source, an undeclared one, a crypto venue by its market"];
     .qunit.assertEquals[.qetl.venue.ladder_declared[`symbol$();`symbol$()];`boolean$();"no books, no answers"]};
+
+/ #3404 CORED3-14: a null venue is in no market, and the closed lists match without regard to case.
+.qt.qetl.venue.test_a_null_venue_is_in_no_market_and_case_does_not_make_crypto:{[tc]
+    .qunit.assertEquals[.qetl.venue.market_of ``xnas`XNAS`FX;``equity`equity`fx;"null, then case-insensitive matches"];
+    .qunit.assertEquals[.qetl.venue.in_market[`crypto;``xnas];00b;"neither is crypto"]};

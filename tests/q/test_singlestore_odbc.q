@@ -303,3 +303,8 @@
     .qunit.assertThrows[.qetl.io.odbc.duckdb_timestamp;0Wp;"literal: an infinite timestamp has no SQL rendering*";
         "0Wp less the epoch overflowed to an instant in 1707"];
     .qunit.assertThrows[.qetl.io.odbc.duckdb_timestamp;0Np;"literal: a null timestamp has no SQL literal*";"and make_timestamp_ns() of a null"]};
+
+/ #3404 COREB3-17: a one-character string is a char atom; it renders on KDB-X as on PeachQ.
+.qt.qetl.io.odbc.test_a_one_character_string_is_quoted:{[t]
+    .qunit.assertEquals[.qetl.io.odbc.literal["B"];"'B'";"a side or flag literal"];
+    .qunit.assertEquals[.qetl.io.odbc.literal["'"];"''''";"a lone quote is doubled"]};

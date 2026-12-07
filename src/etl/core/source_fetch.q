@@ -213,7 +213,9 @@
     if[not f in .qetl.source.column_names tbl;
         '"fetch_window: ",string[source],"'s primary input has no ",string[f]," time column"];
     ts:tbl f;
-    outside:where (null ts)|(ts<range_from)|(ts>=range_to);
+    if[n:sum null ts;
+        '"fetch_window: ",string[source]," returned ",string[n]," primary row(s) with a null ",string[f]];
+    outside:where (ts<range_from)|(ts>=range_to);
     if[count outside;
         '"fetch_window: ",string[source]," returned ",string[count outside],
             " primary row(s) outside the requested UTC window on ",string[f]];
