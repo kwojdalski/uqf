@@ -183,11 +183,13 @@ table, so an older partition that lacks the table stays without it.
 partitions, on the stack's host ([one table, in any
 HDB](hdb.md#one-table-in-any-hdb)).
 
-When readers reload, the stack's gateways are told `reloadstart` before and
-`reloadend` after, as a native end of day tells them. A gateway re-reads the
-dates and tables it routes by on `reloadend`, and one that cannot be told leaves
-the run not queryable. `uqs data check` and `uqs data alter` tell them the same
-way.
+When readers reload during a run, the stack's gateways are told `reloadend`
+after them. A gateway re-reads the dates and tables it routes by on `reloadend`,
+and one that cannot be told leaves the run not queryable. A run does not send
+`reloadstart`: it reloads every `hdb_reload_seconds`, and TorQ's `reloadstart`
+fails every query a gateway has in flight. `uqs data check` and `uqs data alter`
+reload once, so they tell the gateways `reloadstart` before and `reloadend`
+after, as a native end of day does.
 
 A failed window is neither written nor covered, and the next run redoes it.
 `written_not_queryable` (exit 3) means the rows are written and covered, but a
