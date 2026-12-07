@@ -176,8 +176,14 @@ def refuse_own_stack(paths: UqsPaths, req: Request) -> None:
                 )
     commands = dict(alive._command_lines(10))  # noqa: SLF001
     for pid in alive.listeners([port], 10).get(port, []):
-        stackid = _switch(commands.get(pid, ""), "stackid")
-        if stackid and stackid.isdigit() and int(stackid) in stacks:
+        command = commands.get(pid, "")
+        stackid = _switch(command, "stackid")
+        # started from the process file of the data directory holding `root`, under
+        # whatever stack id: a `--base-port` stack whose hdb is down (STACK4-2, #3346)
+        procfile = alive._procfile(command)  # noqa: SLF001
+        if (procfile is not None and (procfile.parent / "hdb").resolve() == req.root.resolve()) or (
+            stackid and stackid.isdigit() and int(stackid) in stacks
+        ):
             raise UqsError(
                 f"--port {port} is held by process {pid}, of the stack (base port {stackid}) "
                 f"whose HDB {req.root} is read: replaying into it would write this history "

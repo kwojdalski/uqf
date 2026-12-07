@@ -509,6 +509,25 @@ def test_whatever_listens_in_a_stack_that_holds_the_hdb_is_refused(tmp_path, mon
             p.wait()
 
 
+def test_this_tree_s_own_stack_on_another_base_port_is_refused(tmp_path, monkeypatch):
+    """STACK4-2 (#3346): a stack started with `--base-port 7000` and its hdb down
+    was not "reading" the root, so the replay went into its own stp1. A listener
+    started from the process file of the root's data directory is refused."""
+    paths = _paths(tmp_path)
+    paths.hdb_dir.mkdir(parents=True)
+    procfile = paths.generated_procs
+    line = (
+        f"q torq.q -stackid 7000 -proctype segmentedtickerplant -procname stp1 -procfile {procfile}"
+    )
+    monkeypatch.setattr(alive, "_command_lines", lambda timeout: [(4242, line)])
+    monkeypatch.setattr(alive, "listeners", lambda ports, timeout=None: {7001: [4242]})
+    with pytest.raises(UqsError, match=r"--port 7001 is held by process 4242"):
+        engine.refuse_own_stack(paths, req_for(paths.hdb_dir, None, port=7001))
+    elsewhere = tmp_path / "scratch-hdb"
+    elsewhere.mkdir()
+    engine.refuse_own_stack(paths, req_for(elsewhere, None, port=7001))
+
+
 def test_the_hdb_lacking_a_table_is_refused_by_name(q, hdb, target, tmp_path):
     with pytest.raises(UqsError, match="the HDB has no table demo_gone"):
         engine.plan(_paths(tmp_path), req_for(hdb, target, tables=(BOOK, "demo_gone")))
