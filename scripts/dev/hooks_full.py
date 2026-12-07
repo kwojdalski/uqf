@@ -44,10 +44,14 @@ ENV = "UQF_HOOKS_FULL"
 #: `scripts/gates/check.py tool-pins`.
 PRE_COMMIT = "pre-commit==4.6.2"
 #: Where CI runs each full-only hook, for the line a skipped one prints; it
-#: said "on master and nightly" of hooks CI runs on pull requests (#3268).
+#: said "on master and nightly" of hooks CI runs on pull requests (#3268). The
+#: Docs links job is one a lean pull request leaves to master (ci_scope.py's
+#: ON_MASTER): saying it runs on every pull request promised a check that did
+#: not run (#3402).
 CI_RUNS = {
     "q-docs-peachq": "on every pull request (the hooks job)",
-    "doc-links": "on every pull request touching what it renders (the Docs links job)",
+    "doc-links": "on master and nightly, or on a pull request labelled ci:full or with "
+    "CI_PR_TESTS=full (the Docs links job)",
 }
 
 
