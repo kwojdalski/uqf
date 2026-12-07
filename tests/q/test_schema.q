@@ -72,3 +72,10 @@
     {[v] .qunit.assertThrows[{[v] .qf.util.param_at_least[`vol;`m;enlist[`n]!enlist v;`n;1]};v;"vol_m: param n must be finite";"param_at_least ",.Q.s1 v]} each (0w;0W);
     {[v] .qunit.assertThrows[{[v] .qf.util.param_whole[`lob;`obi;enlist[`levels]!enlist v;`levels;1]};v;"lob_obi: param levels must be finite";"param_whole ",.Q.s1 v]} each (0w;0W;0Wi);
     .qunit.assertEquals[.qf.util.param_whole[`lob;`obi;enlist[`levels]!enlist 3;`levels;1];3;"a finite whole number still passes"]};
+
+/ The one whole-number rule (#3430): param_whole and the market-data checks ask it.
+.qt.qf.util.schema.test_is_whole_takes_an_integral_float_and_refuses_a_fraction_a_null_or_an_infinity:{[t]
+    .qunit.assertEquals[.qf.util.is_whole[;1] each (3;3f;3i;3h;1);11111b;"a whole number of any numeric type, an integral float too"];
+    .qunit.assertEquals[.qf.util.is_whole[;1] each (2.5;0;0n;0N;0W;0w;-0w;`a;"3");000000000b;"a fraction, below least, a null, an infinity or a non-number is not"];
+    .qunit.assertTrue[.qf.util.is_whole[0;0];"least is inclusive"];
+    .qunit.assertEquals[.qf.util.param_whole[`vol;`ewma;enlist[`horizon]!enlist 3f;`horizon;1];3f;"param_whole is that rule"]};

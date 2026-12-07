@@ -52,7 +52,7 @@
 / - unless causal, which reads only the trades before it (the VWAP so far).
 / @param t the trades judged
 / @param m the market: needs trades (time sym price size)
-/ @param p session_start (the time of day a session starts at, default 0D); causal (only trades before the trade, default 0b)
+/ @param p session_start (the time of day a session starts at, default 0D); session_tz (the zone session_start is read in: UTC, Europe/London or America/New_York, default UTC); causal (only trades before the trade, default 0b)
 / @return the session VWAP per trade, null where the session has no trade
 / @throws error for a bad t, m or param
 / @eg .qf.exec.bench_session_vwap[([] time:enlist 2026.09.17D10:00:01.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1002; size:enlist 1e6; side:enlist 1);enlist[`trades]!enlist ([] time:2026.09.17D09:00:00.000000000 2026.09.17D11:00:00.000000000; sym:2#`EURUSD; price:1.1 1.2; size:1e6 3e6);::]  -> ,1.175
@@ -61,8 +61,8 @@
     start:.qf.exec.bench_session_start[`session_vwap;q];
     tape:.qf.exec.bench_input[m;`trades];
     if[0=count tape; :.qf.exec.bench_finish[`session_vwap;t;.qf.exec.bench_null t]];
-    tape_key:.qf.exec.bench_group_key (tape`sym;.qf.exec.bench_session[tape`time;start]);
-    t_key:.qf.exec.bench_group_key (t`sym;.qf.exec.bench_session[t`time;start]);
+    tape_key:.qf.exec.bench_group_key (tape`sym;.qf.exec.bench_zoned_session[tape`time;start]);
+    t_key:.qf.exec.bench_group_key (t`sym;.qf.exec.bench_zoned_session[t`time;start]);
     v:$[q`causal;
         (.qf.exec.bench_peer_vwap[tape_key;tape;t_key;t`time;2D])`vwap;
         .qf.exec.bench_group_vwap[tape_key;tape;t_key]];
@@ -140,13 +140,15 @@
 
 / The price of the instrument at the fixing of the trade's day: the latest mid (source mid) or trade price (source
 / trade) at or before the fixing instant, no older than max_age, so a fix with no data behind it is null. The fixing
-/ is a time of day, read on the calendar date of the trade; a close is the fixing at the session's end. A hindsight
-/ benchmark when the fix is after the trade.
+/ is a time of day on the clock of fixing_tz, read on the trade's calendar date there; a close is the fixing at the
+/ session's end. The London 4pm fix is fixing 0D16:00 with fixing_tz Europe/London: 16:00 UTC in winter and 15:00 UTC in
+/ summer, where a UTC time of day was an hour off for half the year (#3430). A hindsight benchmark when the fix is after
+/ the trade.
 / @param t the trades judged
 / @param m the market: needs book (time sym mid) for source mid, trades (time sym price) for source trade
-/ @param p fixing (the time of day, a timespan from midnight, e.g. 0D16:00; required); source (mid or trade, default mid); max_age (default 5 seconds)
+/ @param p fixing (the time of day, a timespan from midnight, e.g. 0D16:00; required); fixing_tz (the zone the fixing is read in: UTC, Europe/London or America/New_York, default UTC); source (mid or trade, default mid); max_age (default 5 seconds)
 / @return the price at the fixing per trade, null where there was nothing fresh to read
-/ @throws error when fixing is not a time of day, source is not mid or trade, or for a bad t, m or param
+/ @throws error when fixing is not a time of day, fixing_tz is not a known zone or a trade predates its daylight rule, source is not mid or trade, or for a bad t, m or param
 / @eg .qf.exec.bench_fixing[([] time:enlist 2026.09.17D10:00:01.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1002; size:enlist 1e6; side:enlist 1);enlist[`book]!enlist ([] time:enlist 2026.09.17D15:59:58.000000000; sym:enlist `EURUSD; mid:enlist 1.1050);enlist[`fixing]!enlist 0D16:00]  -> ,1.105
 .qf.exec.bench_fixing:{[t;m;p]
     q:.qf.exec.bench_params[`fixing;t;m;p];
@@ -154,7 +156,8 @@
     if[not $[-16h=type fixing; (fixing>=0D) and fixing<1D; 0b]; '"bench_fixing: param fixing must be a time of day, a timespan from midnight such as 0D16:00 (a null is refused)"];
     source:.qf.util.param_choice[`bench;`fixing;q;`source;`mid`trade];
     .qf.util.param_span[`bench;`fixing;q;`max_age];
-    instants:(`timestamp$`date$t`time)+fixing;
+    tz:.qf.exec.bench_zone_param[`fixing;q;`fixing_tz];
+    instants:.qf.exec.bench_zone_utc["bench_fixing";tz;(`timestamp$`date$.qf.exec.bench_zone_local["bench_fixing";tz;t`time])+fixing];
     found:$[source=`mid;
         (.qf.exec.bench_asof[t;.qf.exec.bench_input[m;`book];enlist `sym;instants;enlist `mid;q`max_age])`mid;
         (.qf.exec.bench_asof[t;.qf.exec.bench_input[m;`trades];enlist `sym;instants;enlist `price;q`max_age])`price];
@@ -169,7 +172,7 @@
 / @param refs the reference rows: time, sym and the value column
 / @param value_col the column to read
 / @param targets the instant to read from, one per trade
-/ @param start the time of day a session starts at
+/ @param start the session start and its zone (bench_session_start)
 / @param late_limit how late after its session's open the first row may be
 / @return a float vector aligned to t, null where there is none in time
 / @private
@@ -190,7 +193,7 @@
             target:targets qi;
             first_at:(tt bin target-1)+1;
             idx:first_at&(count tt)-1;
-            late:(tt idx)-.qf.exec.bench_session_open[.qf.exec.bench_session[tt idx;start];start];
+            late:(tt idx)-.qf.exec.bench_zoned_open[.qf.exec.bench_zoned_session[tt idx;start];start];
             ok:((first_at<count tt) and not null target) and late<=late_limit;
             out[qi]:?[ok;vv idx;0n]];
         i+:1];
@@ -202,7 +205,7 @@
 / hindsight benchmark.
 / @param t the trades judged
 / @param m the market: needs book (time sym mid) for source mid, trades (time sym price) for source trade
-/ @param p session_start (the time of day a session starts at, default 0D); source (trade or mid, default trade); open_within (how late the first price may be and still be the open, default 5 minutes)
+/ @param p session_start (the time of day a session starts at, default 0D); session_tz (the zone session_start is read in, as session_vwap's, default UTC); source (trade or mid, default trade); open_within (how late the first price may be and still be the open, default 5 minutes)
 / @return the next open per trade, null where the next session has not opened in the data
 / @throws error when source is not trade or mid, or for a bad t, m or param
 / @eg .qf.exec.bench_next_open[([] time:enlist 2026.09.17D10:00:01.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1002; size:enlist 1e6; side:enlist 1);enlist[`trades]!enlist ([] time:2026.09.18D00:00:30.000000000 2026.09.18D00:01:00.000000000; sym:2#`EURUSD; price:1.1010 1.1020);::]  -> ,1.101
@@ -211,7 +214,7 @@
     start:.qf.exec.bench_session_start[`next_open;q];
     source:.qf.util.param_choice[`bench;`next_open;q;`source;`mid`trade];
     late_limit:.qf.util.param_span[`bench;`next_open;q;`open_within];
-    opens:.qf.exec.bench_session_open[1+.qf.exec.bench_session[t`time;start];start];
+    opens:.qf.exec.bench_zoned_open[1+.qf.exec.bench_zoned_session[t`time;start];start];
     found:$[source=`mid;
         .qf.exec.bench_first_after[t;.qf.exec.bench_input[m;`book];`mid;opens;start;late_limit];
         .qf.exec.bench_first_after[t;.qf.exec.bench_input[m;`trades];`price;opens;start;late_limit]];
@@ -223,7 +226,7 @@
 
 .qf.exec.bench_register `name`level`needs`defaults`unit`kind!(`prev_trade;`market;`trades.time`trades.sym`trades.venue`trades.price;`max_age`same_venue!(.qf.mkt.reference_max_age;0b);`price;`price);
 .qf.exec.bench_register `name`level`needs`defaults`unit`kind!(`mid_at_trade;`market;`book.time`book.sym`book.mid;.qf.exec.bench_book_defaults;`price;`price);
-.qf.exec.bench_register `name`level`needs`defaults`unit`kind!(`session_vwap;`market;`trades.time`trades.sym`trades.price`trades.size;`session_start`causal!(0D;0b);`price;`price);
+.qf.exec.bench_register `name`level`needs`defaults`unit`kind!(`session_vwap;`market;`trades.time`trades.sym`trades.price`trades.size;`session_start`session_tz`causal!(0D;`UTC;0b);`price;`price);
 .qf.exec.bench_register `name`level`needs`defaults`unit`kind!(`bucket_vwap;`market;`trades.time`trades.sym`trades.price`trades.size;enlist[`bucket]!enlist 0n;`price;`price);
-.qf.exec.bench_register `name`level`needs`defaults`unit`kind!(`fixing;`market;`book.time`book.sym`book.mid`trades.time`trades.sym`trades.price;`fixing`source`max_age!(0Nn;`mid;.qf.mkt.reference_max_age);`price;`price);
-.qf.exec.bench_register `name`level`needs`defaults`unit`kind!(`next_open;`market;`book.time`book.sym`book.mid`trades.time`trades.sym`trades.price;`session_start`source`open_within!(0D;`trade;0D00:05);`price;`price);
+.qf.exec.bench_register `name`level`needs`defaults`unit`kind!(`fixing;`market;`book.time`book.sym`book.mid`trades.time`trades.sym`trades.price;`fixing`fixing_tz`source`max_age!(0Nn;`UTC;`mid;.qf.mkt.reference_max_age);`price;`price);
+.qf.exec.bench_register `name`level`needs`defaults`unit`kind!(`next_open;`market;`book.time`book.sym`book.mid`trades.time`trades.sym`trades.price;`session_start`session_tz`source`open_within!(0D;`UTC;`trade;0D00:05);`price;`price);
