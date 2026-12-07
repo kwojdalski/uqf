@@ -133,7 +133,7 @@ def preview(
     if recent:
         window = r.get("window", {})
         console.print(f"window  [{window.get('from')}, {window.get('to')}) UTC")
-        console.print(f"start   {_cursor(window.get('start_cursor'))} (temporary)")
+        console.print(f"start   {escape(_cursor(window.get('start_cursor')))} (temporary)")
         limit = r.get("page_limit")
         cap = f", page limit {limit}" if limit is not None else ", page limit not declared"
         console.print(f"fetched {r['fetched']} row(s), {r.get('kept', 0)} in the window{cap}")
@@ -141,7 +141,7 @@ def preview(
             console.print("[yellow]the page was full: the window may hold rows past these[/]")
     else:
         cursor = _cursor(r.get("cursor")) or "none - a first run"
-        console.print(f"cursor  {cursor}")
+        console.print(f"cursor  {escape(cursor)}")  # source data, never markup (CLIB3-15)
     if r["state"] == "idle":
         idle = (
             "nothing in the window"
@@ -151,7 +151,7 @@ def preview(
         console.print(f"[dim]{idle}[/]")
         return
     move = "[green]advances[/]" if r.get("advances") else "[red]would not advance[/]"
-    console.print(f"next    {_cursor(r.get('next_cursor')) or '-'}  ({move})")
+    console.print(f"next    {escape(_cursor(r.get('next_cursor')) or '-')}  ({move})")
     if not recent:
         console.print(f"fetched {r['fetched']} row(s)")
     for table_name, count in r.get("rows", {}).items():

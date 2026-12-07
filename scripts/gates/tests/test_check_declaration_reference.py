@@ -108,3 +108,21 @@ def test_a_key_named_only_in_a_comment_does_not_keep_its_row(tmp_path):
     with (core / "horizon.q").open("a") as fh:
         fh.write(".qetl.job.horizon.example:([] no_such_key:`symbol$())\n")
     assert not any("no_such_key" in p for p in gate.check(page, core)), "a column is a mention"
+
+
+def test_a_key_named_only_in_a_string_does_not_keep_its_row(tmp_path):
+    """#3402: a removed key quoted in its refusal message, the usual way to retire
+    one, still counted as mentioned, and its row stayed (GATES-17 incomplete)."""
+    import shutil
+
+    core = tmp_path / "core"
+    shutil.copytree(CORE, core)
+    with (core / "horizon.q").open("a") as fh:
+        fh.write('.qetl.job.horizon.retired:"`no_such_key was removed - declare output"\n')
+    page = _section_edit(
+        "## Horizon job",
+        lambda s: s.replace(
+            "  | `procname` ", "  | `no_such_key` | no | x | y | z |\n  | `procname` ", 1
+        ),
+    )
+    assert any("describes `no_such_key`" in p for p in gate.check(page, core))

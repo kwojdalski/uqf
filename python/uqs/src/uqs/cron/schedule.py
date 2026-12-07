@@ -320,8 +320,24 @@ def _zone_holding(localtime: Path) -> str | None:
     return min(named or found, key=lambda k: (len(k), k)) if found else None
 
 
+def _zone_bytes(key: str) -> bytes | None:
+    """The bytes of zone `key`'s file on the zone path, None when there is none."""
+    for root in TZPATH:
+        try:
+            return (Path(root) / key).read_bytes()
+        except OSError, ValueError:
+            continue
+    return None
+
+
 def _same(a: str, b: str) -> bool:
-    return a == b or (a in _UTC_KEYS and b in _UTC_KEYS)
+    """Whether zones a and b are one: the same name, both UTC, or byte-identical
+    files - a copied /etc/localtime may be named by a link (Europe/Jersey, US/Eastern)
+    whose rules are the entry's zone's own (#3404)."""
+    if a == b or (a in _UTC_KEYS and b in _UTC_KEYS):
+        return True
+    data = _zone_bytes(a)
+    return data is not None and data == _zone_bytes(b)
 
 
 def _whole_hours_apart(a: str, b: str, around: datetime) -> bool:

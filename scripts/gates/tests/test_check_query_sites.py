@@ -62,6 +62,19 @@ def test_a_definition_that_calls_the_road_is_wired(tmp_path):
     assert _problems(tmp_path, body) == []
 
 
+def test_a_second_query_beside_a_wired_one_is_refused(tmp_path):
+    """#3402: any `.qetl.query.` call in the definition wired every site in it, so a
+    query run directly beside one logged through the road passed unseen."""
+    body = (
+        "f:{[t]\n"
+        "    a:.qetl.query.local[`storage;{[t] ?[t;();0b;()]};enlist t];\n"
+        "    b:?[t;();0b;()];\n"
+        "    a,b}\n"
+    )
+    found = _problems(tmp_path, body)
+    assert len(found) == 1 and found[0].startswith(f"{FILE}:4:"), found
+
+
 def test_the_road_in_a_neighbouring_definition_does_not_count(tmp_path):
     body = "a:{[t] .qetl.query.local[`storage;{[t] t};enlist t]}\nb:{[t] ?[t;();0b;`x`y!`x`y]}\n"
     assert len(_problems(tmp_path, body)) == 1

@@ -62,6 +62,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from uqs.model.declarations import declaration_calls, declared_outputs, symbols
+from uqs.model.jobs import SCAFFOLD_MARKER, still_scaffold
 from uqs.model.kinds import DECLARATION_VERBS
 from uqs.paths import (
     REACTION_DIR,
@@ -86,7 +87,6 @@ from uqs.scaffold.remove_guards import (
 )
 from uqs.scaffold.remove_policy import (
     BOUNDED,
-    MARKER,
     connector_files,
     defined_by,
     generated_test,
@@ -94,7 +94,6 @@ from uqs.scaffold.remove_policy import (
     orphaned_inputs,
     refuse_dependents,
     refuse_written,
-    still_scaffold,
     transform_file,
     transform_untouched,
     user_of,
@@ -156,7 +155,7 @@ def plan_removal(repo_root: Path, name: str, *, force: bool = False) -> Removal:
     # exactly; every other delete must still read as a scaffold.
     proven = transform_untouched(repo_root, job, fields, [job_file, TRANSFORM_DIR / f"{job}.q"])
     if job_file not in proven and not still_scaffold(text, job_file) and not force:
-        refuse_written_job(repo_root, job_file, text, MARKER)
+        refuse_written_job(repo_root, job_file, text, SCAFFOLD_MARKER)
     proven.add(job_file)
     exact: dict[Path, str] = {}
     if is_reaction:

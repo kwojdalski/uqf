@@ -46,7 +46,8 @@ reason:
     if the table has one, else the context's global;
   - `\\l` or another system command inside a nested context, a context switch
     hidden in a string, a dotted name relative to the context, assigning a
-    reserved word, and `name::` where `name` is also local.
+    reserved word, `name::` where `name` is also local, and a top-level
+    `name::`, which q defines as a view at the root whatever the context.
 
 `--target 5.0` runs it backwards: a block that starts at `\\d .` and ends at
 the next `\\d` line, and whose definitions all belong to one nested context,
@@ -141,6 +142,9 @@ SYMBOL_APPLY = frozenset({"[", "(", ".", "@", "'", "/", "\\", "/:", "\\:", "':"}
 ASSIGN_OPS = frozenset("+-*%&|^=<>,#_~!?@.$")
 #: How a construct resolves a name at run time, least to most context-bound.
 COMPUTED, RELATIVE = 1, 2
+#: System commands that list what the CURRENT context holds when given no
+#: context: tables, views, pending views, functions, variables (#3402).
+CONTEXT_LISTS = frozenset({"a", "b", "B", "f", "v"})
 
 
 # ------------------------------------------------------------------ lexing
@@ -595,9 +599,20 @@ class Statement:
                 if not self._absolute(self._operand(pos, -1)):
                     note(COMPUTED, "set of a computed name")
         elif name == "system" and arg is not None and arg.kind == "str":
-            cmd = arg.text[1:].lstrip()
+            cmd = arg.text[1:-1].strip()
+            word, _, rest = cmd.partition(" ")
             if cmd[:1] in ("d", "l") and (len(cmd) == 1 or not _name_char(cmd[1])):
                 note(RELATIVE, f"system {arg.text}")
+            elif word in CONTEXT_LISTS and not rest.strip().startswith("."):
+                # `system "f"` lists the CURRENT context's functions (#3402).
+                note(RELATIVE, f"system {arg.text}")
+        elif lam is not None and lam.is_local(name):
+            return
+        elif name in ("tables", "views") and not (arg is not None and arg.kind == "sym"):
+            # `tables[]` lists the current context's tables; `tables `.` names one.
+            note(RELATIVE, f"{name}[]")
+        elif name in ("tables", "views") and _relative_symbol(arg):
+            note(RELATIVE, f"{name} {arg.text}")
 
     @staticmethod
     def _symbols_only(operand: list[Tok]) -> bool:
@@ -1071,6 +1086,11 @@ class Converter:
         for st in sts:
             for use in st.uses:
                 name = toks[use.idx].text
+                if use.lam is None and use.role == "gassign":
+                    # a top-level `name::` is a view at the root inside any
+                    # context: nested, it would still define the root's (#3402)
+                    res.notes.append(f"line {toks[head].line}: stays flat - it defines a view")
+                    return
                 if use.lam is None and use.role in ("assign", "gassign", "compound", "indexed"):
                     if _relative(name):
                         return  # a root global, which the block would take over
@@ -1314,6 +1334,14 @@ class Converter:
         if use.role == "gassign":
             if local:
                 refuse("ambiguous-assign", f"`{name}::` in a lambda where `{name}` is also local")
+            elif use.lam is None:
+                # q defines a top-level `name::` as a VIEW at the root, over the
+                # root's names, whatever the working context (#3402).
+                refuse(
+                    "top-level-view",
+                    f"`{name}::` at the top level defines a view at the root, not in {ctx}; "
+                    "define it outside the context, or assign with `:`",
+                )
             else:
                 qualify()
                 if use.lam is None:

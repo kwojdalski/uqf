@@ -80,12 +80,19 @@ def test_state_tells_a_scaffold_from_written_work(tmp_path):
     root = _tree(
         tmp_path,
         {
-            "src/etl/streaming/a.q": "/ SCAFFOLDED. throws until written\n" + decl.format(n="a"),
+            "src/etl/streaming/a.q": "/ SCAFFOLDED. throws until written\n"
+            + decl.format(n="a")
+            + '.qpipe.job.a.on_batch:{[t;x] \'"a: not implemented"}\n',
             "src/etl/streaming/b.q": decl.format(n="b"),
+            # #3402: its handler written, only the prose markers left - `job remove`
+            # refuses it as written, and `job list` called it scaffolded
+            "src/etl/streaming/c.q": "/ SCAFFOLDED: <one line: what this job does>\n"
+            + decl.format(n="c"),
         },
     )
     states = {row["job"]: (row["state"], row["starts"], row["kind"]) for row in job_rows(root)}
     assert states == {
         "a": ("scaffolded", "on demand", "streaming"),
         "b": ("written", "on demand", "streaming"),
+        "c": ("written", "on demand", "streaming"),
     }

@@ -37,7 +37,7 @@ from uqs.cli.data.hdb_scope import (
     run_scoped,
     tables_given,
 )
-from uqs.paths import UqsError
+from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import (
     generated,
     hdb_alter,
@@ -124,11 +124,27 @@ def hdb_check(
     warned, and recorded in the attachment's override log; the rest never are.
     """
     tables = tables_given(table)
+    scoped = bool(tables or template or attach or hdb)
+    if additive and (scoped or not apply):
+        # accepted and ignored, as round two refused elsewhere (#3246, #3396 CLIA3-5)
+        _die(
+            UqsUsageError(
+                "--additive is for --apply on the whole runtime: not with "
+                "--table, --template, --attachment or --hdb, nor without --apply"
+            )
+        )
+    if base_port is not None and not scoped:
+        _die(
+            UqsUsageError(
+                "--base-port is for --table, --attachment or --hdb: the whole "
+                "runtime's check reads its HDB's files and uses no port"
+            )
+        )
     try:
         waived = safety.given("data check", override, reason)
     except UqsError as exc:
         _die(exc)
-    if tables or template or attach or hdb:
+    if scoped:
         try:
             if as_json and len(tables) > 1:
                 raise UqsError("--json reports one table: give --table once")
@@ -294,14 +310,17 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
             f"[yellow]{u['partition']} {u['table']}: {u['why']}[/] - `uqs data check --apply` "
             "rewrites it in its declared order (stop the stack first)"
         )
+    # CLIA3-6: this named plain --apply as additive, which on the whole runtime migrates
     console.print(
-        "\n[dim]`uqs data check --apply` writes an empty copy of each missing "
+        "\n[dim]`uqs data check --apply --additive` writes an empty copy of each missing "
         "table, and each missing column as its declared type's null (the `clock` of executions and "
         "market_data is attributed from the rows by scripts/hdb/clock_rules.csv instead, and "
         "the markout contract's columns of fx_markout and fx_markout_wide are derived from the "
         "stored rows by scripts/hdb/fill.q), "
-        "after asking. Additive: "
+        "after asking - safe beside a running stack: "
         "an existing table directory or column file is never touched, and a column whose "
-        "declared TYPE changed is not repaired here.[/]"
+        "declared TYPE changed is not repaired here. Plain `--apply` also MIGRATES - folds the "
+        "markout configuration columns and rewrites unsorted partitions - so stop the stack "
+        "first.[/]"
     )
     raise typer.Exit(code=1)

@@ -20,6 +20,17 @@ it("pads a short float out to its declared decimals", () => {
   expect(screen.getByText("1.10000")).toBeInTheDocument();
 });
 
+it("shows a value that rounds to zero without a minus sign (WEB3-13)", () => {
+  render(
+    <Table
+      rows={[{ markout: -0.000001 }, { markout: 0.000001 }]}
+      decimals={{ markout: 5 }}
+    />,
+  );
+  expect(screen.getAllByText("0.00000")).toHaveLength(2);
+  expect(screen.queryByText("-0.00000")).toBeNull();
+});
+
 it("cuts an instant's fractional seconds to three by default", () => {
   render(
     <Table

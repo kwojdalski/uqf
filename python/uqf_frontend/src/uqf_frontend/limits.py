@@ -47,9 +47,11 @@ def row_limit(default: int, cap: int) -> Any:
 def limit_field(default: int, cap: int | None, description: str) -> Any:
     """A request body's `limit`: at least 1, and at most `cap` - or, when `cap`
     is None, cut at the server's max_rows by the route, which must then report
-    the cut in its response."""
+    the cut in its response. Strict: JSON `true` or `"7"` is a 422, never read
+    as one row or as seven (FRONTPY3-10)."""
     return Field(
         default=default,
+        strict=True,
         ge=1,
         le=cap,
         description=description,

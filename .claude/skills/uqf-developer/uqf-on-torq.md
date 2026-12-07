@@ -170,7 +170,7 @@ or `UQS_RUNTIME`:
 
   | Runtime         | Base | Pipelines | Overlays | Notes                                                                              |
   | ---             | ---  | ---       | ---      | ---                                                                                |
-  | `uqf` (default) | 6050 | yes       | yes      | the starter pack plus all of uqf (67 processes, 45 tables)                         |
+  | `uqf` (default) | 6050 | yes       | yes      | the starter pack plus all of uqf (`uqs runtime list` prints the counts)            |
   | `torq`          | 6250 | no        | no       | the starter pack exactly as shipped - tells TorQ's problems from uqf's             |
   | `peachq`        | 6850 | no        | no       | the starter pack as shipped, on PeachQ                                             |
   | `crypto`        | 6450 | yes       | yes      | the crypto profile's pipelines and tables                                          |
@@ -194,8 +194,7 @@ pipelines plus the vendored plant clients rdb1, wdb1, sctp1 and metrics1 - not
 every process (`essential` is 14 processes but 4 slots). Past the cap the plant
 resets the extra handles while `uqs status` still shows them up.
 `UQS_LICENCE_CONNECTIONS` overrides the limit; PeachQ has none. Don't give a job
-`start_with_all 1b` unless asked (`uqf-q-rules.md` J14). (`docs/faq.md` says
-"every started process"; the code counts subscribers.)
+`start_with_all 1b` unless asked (`uqf-q-rules.md` J14).
 
 ## 8. Attachments - a uqf job on someone else's TorQ
 

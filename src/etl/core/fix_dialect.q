@@ -44,7 +44,7 @@
 / @param name the dialect's name, a symbol; also the `format` a topic names
 / @param decl dict of tags (column -> tag), parent_tag, msg_type, required, exec_types, statuses and sides
 / @return the name
-/ @throws error naming a missing or unknown key, a tag that is not a positive long, two columns on one tag, a required column with no tag, or a name another wire format already has
+/ @throws error naming a missing or unknown key, a tag that is not a positive long, a header or trailer tag, two columns on one tag, a required column with no tag, or a name another wire format already has
 / @eg .qetl.fix.dialect.define[`fix;.qetl.fix.dialect.get `fix]
 .qetl.fix.dialect.define:{[name;decl]
     if[not -11h=type name; '"define: a FIX dialect is named by a symbol"];
@@ -63,6 +63,10 @@
     if[0>=min value d`tags; 'who,"'s tags must be positive"];
     / Two columns on one tag would read the same text into both (#3195): a parent_tag
     / of 11 made parent_id a copy of cl_ord_id, with nothing refused.
+    / Nor may a column read a header or trailer tag (#3389): parent_tag 10 decoded the
+    / checksum into parent_id, and encode then wrote a second 10= the decoder refuses.
+    if[count framing:where (d`tags) in 8 9 10 35;
+        'who," maps ",(", " sv string framing)," to a FIX header or trailer tag (8, 9, 10, 35) - use a body tag"];
     g:group d`tags;
     if[count shared:where 1<count each g;
         'who," maps ",(", " sv string g first shared)," to tag ",(string first shared)," - each column needs its own tag"];

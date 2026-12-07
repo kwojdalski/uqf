@@ -35,7 +35,7 @@ Commands: ok — fix it | s/skip — skip | done — stop
 - Private helper functions not clearly distinguished from public API within a
   file (this library doesn't prefix private helpers with `_`; check that a new
   private helper follows whatever local-file convention already exists, e.g.
-  `forwards.q`'s `leg_book_as_of`, `single_leg_at_one_size`)
+  `cross.q`'s `leg_book_as_of`, `single_leg_at_one_size`)
 - A function name that doesn't match its qDoc one-line description
 
 ### 2. Function Signatures and Parameter Ordering
@@ -109,8 +109,8 @@ Commands: ok — fix it | s/skip — skip | done — stop
 1. Print the commands reference above.
 
 2. Read the key source files in `src/`. Focus on:
-   - `forwards.q` --- the largest module; internal consistency across its many
-     related cross-rate functions is the highest-value target
+   - `cross.q` --- one of the largest modules; internal consistency across its
+     many related cross-rate functions is the highest-value target
    - `execution.q` --- markout family, sweep pricing, hit-ratio analytics
    - `options.q` --- pricing/Greeks function family
    - `microstructure.q` --- the LOB feature family (do all functions follow the
@@ -145,7 +145,7 @@ INCONSISTENCY REPORT
 ====================
  # | Cat | Impact | Inconsistency (truncated)                          | Files
 ---|-----|--------|-----------------------------------------------------|------------------------------
- 1 |  3  | HIGH   | cross_ref_price_at nulls on error, sibling throws  | forwards.q vs execution.q
+ 1 |  3  | HIGH   | cross_ref_price_at nulls on error, sibling throws  | cross.q vs execution.q
  2 |  2  | HIGH   | pip_factor hardcoded here, explicit param elsewhere| execution.q:88 vs risk.q:12
 ...
 ```
@@ -170,7 +170,8 @@ Work through the ranked list one item at a time. For each:
 ## After Review
 
 When the user types `done` or all items are reviewed: - Apply any pending edits. -
-Run `q tests/run_tests.q` (and real KDB-X if available) before committing. -
+Run the touched modules' tests (`q tests/run_tests.q -files test_<module>.q`,
+and real KDB-X if available; targeted only, uqf-developer W5) before committing. -
 Commit in the worktree: `Fix: standardise <what> across <modules>`. - Push the
 branch and open one PR (uqf-developer W7). - Report: how many reviewed, how many
 fixed, the PR URL, which files changed.

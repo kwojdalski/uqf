@@ -170,6 +170,15 @@ def test_the_write_keeps_the_old_mode_and_a_new_file_takes_the_umask(tmp_path):
     assert given.stat().st_mode & 0o777 == 0o600
 
 
+def test_a_new_file_never_touches_the_process_umask(tmp_path, monkeypatch):
+    """#3404: os.umask(0) to read the mask set it process-wide for a moment, so a
+    file another thread created then was world-writable."""
+    calls = []
+    monkeypatch.setattr(state.os, "umask", lambda m: calls.append(m) or 0o022)
+    state.write_atomic(tmp_path / "fresh", "x")
+    assert calls == []
+
+
 def test_an_unchanged_or_declined_update_writes_nothing(tmp_path):
     path = tmp_path / "f"
     path.write_text("same")

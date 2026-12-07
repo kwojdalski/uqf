@@ -264,3 +264,13 @@
         .qunit.assertEquals[.qt.qetl.half_open.preview_counts[u];1 3 4;
             "[a;b) is a, [b;c) is the three at b, [a;c) is the four: ",string u]} each .qt.qetl.half_open.ticks;
     }
+
+/ #3389 COREB3-13: null is the smallest timestamp and 0Wp the largest, so a
+/ null start or an infinite end passed, and one claim covered all of history.
+.qt.qetl.half_open.test_an_interval_with_a_null_or_infinite_end_is_refused:{[t]
+    msg:"require_interval: both ends must be finite and not null, got *";
+    b:2026.01.02D00:00:00.000000000;
+    .qunit.assertThrows[{.qetl.coverage.require_interval[x 0;x 1]};(0Np;b);msg;"a null start"];
+    .qunit.assertThrows[{.qetl.coverage.require_interval[x 0;x 1]};(b;0Wp);msg;"an infinite end"];
+    .qunit.assertThrows[{.qetl.coverage.require_interval[x 0;x 1]};(-0Wp;b);msg;"an infinite start"];
+    .qunit.assertEquals[.qetl.coverage.require_interval[b;b+1D];(b;b+1D);"a finite interval still passes"]};

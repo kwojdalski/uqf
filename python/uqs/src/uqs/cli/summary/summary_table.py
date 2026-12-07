@@ -129,7 +129,7 @@ def gather(
         probe.attach_probe_column(rows, probe_timeout, deadline) if "Responds" in needed else []
     )
     failing = stream_health.attach_batches_column(rows, _paths()) if "Batches" in needed else []
-    rows = _sorted_items(rows, sort_column, reverse)
+    rows = _sorted_items(rows, sort_column, reverse, keys={"Responds": probe.sort_key})
 
     return Gathered(result, rows, heartbeats, silent, failing)
 

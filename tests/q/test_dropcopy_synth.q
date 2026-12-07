@@ -136,3 +136,11 @@
     r1:.qpipe.transform.order_lifecycle.apply[.qpipe.transform.order_lifecycle.fresh[];delete time from before];
     r2:.qpipe.transform.order_lifecycle.apply[r1`state;delete time from after];
     .qunit.assertEquals[(count r2`done;count r2`violations);(count r1`done;0);"the lifecycle ends the restarted run's orders as it ended the first run's"]};
+
+/ #3401 ETLINST3-7: the fee is an amount of the quote currency, but fee_ccy was
+/ USDT whatever the sym - a BTC-USDC fill's USDC and an ETH-BTC fill's BTC.
+.qt.qpipe.job.dropcopy_synth.test_the_fee_currency_is_the_syms_quote_currency:{[t]
+    ccy:{[s] exec distinct fee_ccy from .qpipe.job.dropcopy_synth.parent[`xsim;s;2026.10.09D10:00:00;62000f;62001f;3] where not null fee_ccy};
+    .qunit.assertEquals[ccy `$"BTC-USDC";enlist `USDC;"USDC for BTC-USDC"];
+    .qunit.assertEquals[ccy `$"ETH-BTC";enlist `BTC;"BTC for ETH-BTC"];
+    .qunit.assertEquals[ccy `$"BTC-USDT";enlist `USDT;"and USDT for BTC-USDT"]};

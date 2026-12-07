@@ -67,8 +67,10 @@ class Term:
 
 def parse(text: str, where: str = "q") -> tuple[Term, ...]:
     """The terms of a `q` key's string, or ValueError naming each bad one -
-    the refusals .qetl.declared.require_q makes at load."""
-    words = text.split()
+    the refusals .qetl.declared.require_q makes at load. Split on a space alone,
+    as q's `" " vs` is: a tab or a no-break space is part of a word, which q
+    refuses, so reading it as a separator trusted what q will not load (#3402)."""
+    words = [w for w in text.split(" ") if w]
     if not words:
         raise ValueError(f"{where} names no interpreter - drop the key to run on every q")
     bad = [w for w in words if not _TERM.fullmatch(w)]

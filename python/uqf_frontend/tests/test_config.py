@@ -181,6 +181,19 @@ def test_the_write_token_and_allowed_hosts_come_from_the_environment(monkeypatch
     assert s.allowed_hosts == ("desk.local", "10.0.0.5")
 
 
+def test_an_allowed_host_with_a_port_or_brackets_matches_its_host_header(monkeypatch):
+    """FRONTPY3-5: the Host header is compared without its port or brackets,
+    and the entries were kept whole - so `uqf.internal:8000` and `[::1]` could
+    never match, and every request was refused."""
+    from uqf_frontend.write_guard import host_refusal
+
+    monkeypatch.setenv("UQF_FRONTEND_ALLOWED_HOSTS", "uqf.internal:8000, [::1], [::2]:8000")
+    s = Settings.from_env()
+    assert s.allowed_hosts == ("uqf.internal", "::1", "::2")
+    for header in ("uqf.internal:8000", "uqf.internal", "[::1]:8000", "[::2]"):
+        assert host_refusal(s, header) is None, header
+
+
 def test_no_write_token_by_default_and_loopback_hosts(monkeypatch):
     """No secret baked into the package, for the same reason as `user`."""
     monkeypatch.delenv("UQF_FRONTEND_WRITE_TOKEN", raising=False)

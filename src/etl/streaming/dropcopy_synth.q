@@ -99,11 +99,13 @@
     lastq:s 6;
     px:s 8;
     filled:lastq>0;
+    / the fee is lastq*px*rate, an amount of the quote currency: fee_ccy is the sym's quote (USDC for BTC-USDC, BTC
+    / for ETH-BTC), as crypto_mock charges it - it was USDT whatever the sym (#3401)
     `source_time`sending_time`venue`sym`order_id`cl_ord_id`orig_cl_ord_id`parent_id`exec_id`exec_type`ord_status`side`order_qty`price`last_qty`last_px`cum_qty`leaves_qty`avg_px`fee`fee_ccy`text!(
         t;t+0D00:00:00.001;c`venue;c`sym;c`order_id;s 4;s 5;c`parent_id;
         c[`order_id],"-",string s 1;s 2;s 3;c`side;c`qty;px;
         lastq;$[filled; px; 0n];s 7;s 9;$[0<s 7; px; 0f];
-        $[filled; lastq*px*.qpipe.job.dropcopy_synth.fee_rate; 0n];$[filled; `USDT; `];s 10)}
+        $[filled; lastq*px*.qpipe.job.dropcopy_synth.fee_rate; 0n];$[filled; `$last "-" vs string c`sym; `];s 10)}
 
 / Private: the steps of one child's course.
 / @param c the child's context

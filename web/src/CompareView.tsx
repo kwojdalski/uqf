@@ -83,7 +83,8 @@ export function compareBody(form: Form): CompareBody {
     .map((t) => t.trim())
     .filter(Boolean);
   if (!tables.length) throw new Error("Name at least one table.");
-  validateWindow(form.from.trim(), form.to.trim());
+  // /compare carries a microsecond, no finer (WEB3-12).
+  validateWindow(form.from.trim(), form.to.trim(), "us");
   // Digits only: Number() reads 0x1F as 31 and 1e3 as 1000 (FRONT3-7, #2587).
   const limit = /^\s*\d+\s*$/.test(form.limit) ? Number(form.limit) : NaN;
   if (!Number.isSafeInteger(limit) || limit < 1)

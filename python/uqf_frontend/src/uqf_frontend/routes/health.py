@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from uqf_frontend import authz, ops
 from uqf_frontend.config import Settings
 from uqf_frontend.errors import (
+    GatewayLoginUnusable,
     GatewayReloading,
     GatewayUnavailable,
     QueryRejected,
@@ -66,26 +67,28 @@ def install(
                 request_timeout_seconds=settings.request_timeout,
                 activity_level=typing.cast(Any, live().activity_level),
             )
+        except (GatewayLoginUnusable, QueryRejected) as exc:
+            # Reached, but it refused - the login (unset or wrong, which
+            # subclasses GatewayUnavailable and so must be caught first,
+            # FRONT4-5) or the access the probe needs. Still an ANSWER about
+            # the gateway, so 200 with what is wrong, never the 400 itself: a
+            # liveness probe that fails non-transiently stops the browser
+            # polling it until a reload, and it would never learn the gateway
+            # came right (#3185).
+            return HealthResponse(
+                ok=False,
+                gateway="refused",
+                detail=str(exc),
+                poll_seconds=ops.POLL_SECONDS["health"],
+                request_timeout_seconds=settings.request_timeout,
+                activity_level=typing.cast(Any, live().activity_level),
+            )
         except (GatewayUnavailable, QueryTimedOut) as exc:
             # A gateway that does not answer in time is, to a poller, one it
             # cannot reach: the next poll may find it back (#3185).
             return HealthResponse(
                 ok=False,
                 gateway="unreachable",
-                detail=str(exc),
-                poll_seconds=ops.POLL_SECONDS["health"],
-                request_timeout_seconds=settings.request_timeout,
-                activity_level=typing.cast(Any, live().activity_level),
-            )
-        except QueryRejected as exc:
-            # Reached, but it refused the probe - a login without the access
-            # the probe needs, say. Still an ANSWER about the gateway, so 200
-            # with what is wrong, never the 400 itself: a liveness probe that
-            # fails non-transiently stops the browser polling it until a
-            # reload, and it would never learn the gateway came right (#3185).
-            return HealthResponse(
-                ok=False,
-                gateway="refused",
                 detail=str(exc),
                 poll_seconds=ops.POLL_SECONDS["health"],
                 request_timeout_seconds=settings.request_timeout,

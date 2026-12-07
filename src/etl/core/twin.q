@@ -81,7 +81,8 @@
     if[(`twin_of in key decl) and not -11h=type decl`twin_of;
         'who,"'s twin_of must be a symbol naming the streaming job it repairs, e.g. `fx_markout"];
     if[$[has; (decl`twin_of)=worker; 0b]; 'who,"'s twin_of names itself - a twin repairs a streaming job's output"];
-    if[(not has) and $[`twin_calculation in key decl; not null decl`twin_calculation; 0b];
+    / the type first: a string's null test is a vector, which `and` and `if` threw a bare 'type on (#3401)
+    if[(not has) and $[`twin_calculation in key decl; $[-11h=type decl`twin_calculation; not null decl`twin_calculation; 1b]; 0b];
         'who," declares twin_calculation without twin_of - the promise is about the live job it repairs; name it with twin_of"];
     if[has and `twin_calculation in key decl;
         c:decl`twin_calculation;

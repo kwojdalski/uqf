@@ -63,11 +63,16 @@ its previous release. `unset` removes a setting so the layer beneath applies.
 - `--json` is on every command that reports. See [Machine-readable
   output](#machine-readable-output).
 - `--dry-run`/`-n` is on every command that changes state (`uqs clean -n`). It
-  checks everything, changes nothing, and ends with the line
-  `dry run: nothing was changed. Run it again without --dry-run.` A dry run that
+  checks everything, changes nothing, and ends with a line that starts
+  `dry run: nothing was changed`. When it found something to do, the line goes
+  on to say how to act on it: `Run it again without --dry-run.`, or
+  `with --apply` for a command whose default is the dry run. A dry run that
   finds nothing to do ends with
   `dry run: nothing was changed, and there is nothing to do.` instead, and one
-  whose plan is refused exits 1 with the refusal.
+  whose plan is refused exits 1 with the refusal. When the dry run found that
+  the real run would be refused where it ran (`job install` and
+  `runtime prepare` in a development checkout), the line stops after
+  `nothing was changed.`, since running it again would not help.
 - `--yes`/`-y` is on every command that asks (`uqs job remove NAME -y`).
 - `--override NAME --reason TEXT` bypasses a check. NAME is one of the command's
   own, which `uqs override list` shows. The option repeats, one reason covers
@@ -103,16 +108,16 @@ worker's log and status file are the rehearsal's output.
 
 ### Exit codes
 
-  | code | means                                                                               |
-  | ---  | ---                                                                                 |
-  | 0    | done, or nothing to show or do: no run recorded, no log or history yet, no HDB      |
-  | 1    | refused, an unknown process, target, run or job included, or a question answered no |
-  | 2    | the command line is wrong: a missing argument, an unknown or contradictory option   |
-  | 3    | done in part, with the rest to retry                                                |
-  | 4    | stopped on request                                                                  |
-  | 5    | done, but what came of part of it is unknown: look before running it again          |
-  | 6    | `--once` had nothing to do now: empty poll, range covered or incomplete, no input   |
-  | 130  | Ctrl-C ended the stream of `job backfill --attachment --follow`                     |
+  | code | means                                                                                         |
+  | ---  | ---                                                                                           |
+  | 0    | done, or nothing to show or do: no run recorded, no log or history yet, no HDB                |
+  | 1    | refused, an unknown process, target, run, job or snapshot included, or a question answered no |
+  | 2    | the command line is wrong: a missing argument, an unknown or contradictory option             |
+  | 3    | done in part, with the rest to retry                                                          |
+  | 4    | stopped on request                                                                            |
+  | 5    | done, but what came of part of it is unknown: look before running it again                    |
+  | 6    | `--once` had nothing to do now: empty poll, range covered or incomplete, no input             |
+  | 130  | Ctrl-C ended the stream of `job backfill --attachment --follow`                               |
 
 Only `job backfill` and `target config push` exit 3 or 4, only `job backfill`
 130, only `target config push` 5, and only `job run` and `job backfill` with

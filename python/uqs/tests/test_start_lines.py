@@ -76,3 +76,13 @@ def test_a_resolved_row_and_a_start_line_substitute_alike():
     resolved = placeholders.resolve_process_config(row, {"A1": "v"})
     assert resolved["load"] == "/a.q"
     assert resolved["extras"] == "$$ -x v"
+
+
+@pytest.mark.parametrize(("cell", "local"), [("", False), ("0", False), ("1", True)])
+def test_one_localtime_rule_for_the_start_line_and_the_shown_schedule(cell, local):
+    """#3404: an empty localtime is GMT to torq.sh (no -localtime); `uqs config
+    housekeeping show` read it as local. Both now ask start_lines.local_clock."""
+    row = {"procname": "housekeeping1", "proctype": "housekeeping", "localtime": cell}
+    line = start_lines._line(row, {"TORQHOME": "/t", "KDBBASEPORT": "15000"}, ())
+    assert ("-localtime" in line) is local
+    assert start_lines.local_clock(cell) is local

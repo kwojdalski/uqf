@@ -1110,3 +1110,41 @@ def test_the_test_tree_needs_no_context_conversion(tmp_path):
     assert report["status"] == "ok", report["refusals"]
     changed = [f["path"] for f in report["files"] if f["action"] != "unchanged"]
     assert not changed, f"these need context conversion: {changed}"
+
+
+# ------------------------------------------------- context listings and views (#3402)
+
+
+@pytest.mark.parametrize(
+    "stmt", ["t:([] a:1 2)\nn:tables[]", 'f:{x}\nn:system "f"', 'n:system "v"', 'n:system "a"']
+)
+def test_a_load_time_listing_of_the_current_context_is_refused(stmt):
+    """DEVSCR3-9: tables[] and system "f"/"v"/"a" list the CURRENT context, which the
+    conversion takes away while the file loads; they converted with status ok."""
+    codes = [code for code, _, _ in refusals(f"\\d .a.b\n{stmt}\n\\d .\n")]
+    assert "load-time-lookup" in codes
+
+
+def test_a_listing_naming_its_context_or_inside_a_function_converts():
+    assert converted('\\d .a.b\nn:system "f .a.b"\nm:tables `.\n\\d .\n')
+    assert converted("\\d .a.b\nf:{tables[]}\n\\d .\n")
+
+
+def test_a_flat_block_listing_the_root_stays_flat_on_5_0():
+    """DEVSCR3-9: the 5.0 target nested a flat block that lists the root's tables."""
+    src = "\\d .\n.a.b.t:([] a:1 2)\n.a.b.n:tables[]\n\\d .\n"
+    assert one(src, target="5.0").nested == []
+
+
+def test_a_top_level_view_in_a_nested_context_is_refused():
+    """DEVSCR3-10: q defines a top-level `w::v+1` inside `\\d .a.b` as a view at the
+    root, over the root's v; the 4.0 output's `.a.b.w::.a.b.v+1` is another view."""
+    codes = [code for code, _, _ in refusals("\\d .a.b\nv:1\nw::v+1\n\\d .\n")]
+    assert codes == ["top-level-view"]
+    assert converted("\\d .a.b\nv:1\nf:{w::v+1}\n\\d .\n")  # inside a lambda it is a global
+
+
+def test_a_flat_block_holding_a_view_stays_flat_on_5_0():
+    """DEVSCR3-10: nesting `.a.b.w::.a.b.v+1` back as `w::v+1` defines root `w`."""
+    src = "\\d .\n.a.b.v:1\n.a.b.w::.a.b.v+1\n\\d .\n"
+    assert one(src, target="5.0").nested == []

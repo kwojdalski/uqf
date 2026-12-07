@@ -61,6 +61,13 @@ def _names(procs: str, rows: list[dict[str, str]], env: dict[str, str]) -> list[
     return [w for w in words if w in known]
 
 
+def local_clock(localtime: str) -> bool:
+    """Whether a process.csv `localtime` cell puts TorQ on local time: torq.sh
+    passes `-localtime` only for a value that is neither empty nor "0", so an
+    empty cell is GMT (.z.p), as a "0" is (#3404)."""
+    return bool(localtime) and localtime != "0"
+
+
 def _line(row: dict[str, str], env: dict[str, str], extras: Sequence[str]) -> str:
     """torq.sh startline for one row."""
     name = row["procname"]
@@ -74,7 +81,7 @@ def _line(row: dict[str, str], env: dict[str, str], extras: Sequence[str]) -> st
     )
     for param in _PARAMS:
         value = field(param)
-        if value and not (param == "localtime" and value == "0"):
+        if value and (param != "localtime" or local_clock(value)):
             line += f" -{param} {value}"
     qcmd = field("qcmd") or env.get("QCMD", "")
     more = "".join(f"{word} " for word in extras)  # torq.sh's EXTRAS, a space after each
