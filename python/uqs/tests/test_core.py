@@ -346,11 +346,12 @@ def test_clean_is_refused_while_a_frontend_holds_its_history_open(fake_paths, mo
     lost every later row in silence. Once it lets go, clean removes it."""
     import os
 
-    from uqs.activity_log import history_file, hold_history
+    from uqs import state
+    from uqs.activity_log import history_file, history_marker
 
     _tree(fake_paths.torqdata)
     _stack_up(monkeypatch)
-    fd = hold_history(history_file(fake_paths.torqdata))
+    fd = state.hold_open(history_marker(history_file(fake_paths.torqdata)))
     try:
         with pytest.raises(UqsError, match="a frontend has .*activity.sqlite3 open"):
             stack_clean.clean(fake_paths)

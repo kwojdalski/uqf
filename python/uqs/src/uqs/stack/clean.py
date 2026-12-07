@@ -12,7 +12,8 @@ import re
 import shutil
 from pathlib import Path
 
-from uqs.activity_log import history_file, history_in_use
+from uqs import state
+from uqs.activity_log import history_file, history_marker
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import alive, backfill_status, generated, hdb_compress_offline
@@ -169,7 +170,7 @@ def _refuse_other_writers(paths: UqsPaths) -> None:
             f"the HDB is held by a live writer: {'; '.join(held)}. Wait for it to "
             "finish, then clean"
         )
-    if history_in_use(history_file(paths.torqdata)):
+    if state.is_held(history_marker(history_file(paths.torqdata))):
         raise UqsError(
             f"a frontend has {history_file(paths.torqdata)} open: clean would remove "
             "the history it is writing, and every later row would be lost. Stop the "

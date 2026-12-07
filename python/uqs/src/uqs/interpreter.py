@@ -199,8 +199,7 @@ def q_interpreter(env: Mapping[str, str] | None = None) -> Path | None:
             f"{Q_INTERPRETER_ENV}={command!r} names a command with arguments; uqs runs "
             f"{Q_INTERPRETER_ENV} as one binary - set it to the q binary alone"
         )
-    # absolute(): `Path("./q")` prints as `q`, which every caller would then
-    # run on PATH - a different binary from the one QCMD named (#3346).
+    # absolute(): `Path("./q")` prints as `q`, which runs PATH's q, not QCMD's (#3346)
     return Path(found).absolute() if found else None
 
 

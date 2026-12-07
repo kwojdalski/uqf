@@ -570,3 +570,42 @@ def test_get_logger_takes_no_name():
     assert inspect.signature(core.get_logger).parameters == {}
     with pytest.raises(TypeError):
         core.get_logger(__name__)  # ty: ignore[too-many-positional-arguments]
+
+
+def test_a_stalled_printer_holds_a_bounded_backlog(monkeypatch):
+    """GROWTH3-10 (#3346): the queue between the followers and the printer had
+    no bound, so a stalled printer grew memory with every line logged. A full
+    queue now stops the pump reading, and the pump still ends with the command."""
+    import queue
+
+    q: queue.Queue[str] = queue.Queue(maxsize=3)
+    done = threading.Event()
+    read: list[str] = []
+
+    def lines():
+        for i in range(100):
+            read.append(str(i))
+            yield f"{i}\n"
+
+    pump = threading.Thread(target=log_follow._pump, args=(lines(), q, done), daemon=True)
+    pump.start()
+    time.sleep(0.5)
+    assert q.qsize() == 3 and len(read) == 4, "it waits on the full queue, reading no further"
+    assert pump.is_alive()
+    done.set()
+    pump.join(timeout=2)
+    assert not pump.is_alive(), "a pump blocked on a full queue ends with the command"
+
+    made: list[int] = []
+
+    class Recorded(queue.Queue):
+        def __init__(self, maxsize: int = 0) -> None:
+            made.append(maxsize)
+            super().__init__(maxsize)
+
+    def stop() -> list:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(queue, "Queue", Recorded)
+    log_follow.follow_files([], None, history=stop)
+    assert made == [log_follow.MAX_QUEUED_LINES], "follow_files' own queue is the bounded one"
