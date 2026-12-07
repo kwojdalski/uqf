@@ -18,7 +18,6 @@ from __future__ import annotations
 import os
 import sys
 import time
-from collections import deque
 from collections.abc import Callable
 from pathlib import Path
 from typing import TextIO
@@ -60,9 +59,7 @@ def follow(
                 continue
             identity = _identity(os.fstat(handle.fileno()))
             if first:
-                whole, pending = _last_lines(handle, lines)
-                out.writelines(whole)
-                out.flush()
+                _seek_last_lines(handle, lines)
                 first = False
         chunk = handle.readline()
         if chunk:
@@ -99,15 +96,33 @@ def follow(
     _drain(path, handle, pending, lines if first else None, out)
 
 
-def _last_lines(handle: TextIO, lines: int) -> tuple[list[str], str]:
-    """The last `lines` whole lines of what `handle` holds, and the half line
-    after them that the process is still writing: written now, it would
-    arrive in two pieces (STACK2-1, #3175)."""
-    kept = deque(handle, maxlen=lines + 1)
-    pending = kept.pop() if kept and not kept[-1].endswith("\n") else ""
-    if len(kept) > lines:
-        kept.popleft()
-    return list(kept), pending
+def _seek_last_lines(handle: TextIO, lines: int, block: int = 1 << 16) -> None:
+    """Put `handle` at the start of its last `lines` whole lines, for the
+    caller to read on from as it reads every append: the half line after them
+    is then held back as any other (STACK2-1, #3175). Found back from the end
+    a block at a time and never held whole, so a follower started on a log
+    that has grown for weeks neither reads all of it to reach its end nor
+    keeps it in memory when told to start from the first line (#3390)."""
+    fd = handle.fileno()
+    start = os.fstat(fd).st_size
+    target = 0
+    # A line is at least its newline, so more lines than bytes is all of it.
+    if lines < start:
+        # The (lines+1)th newline from the end: the last `lines` start after it.
+        owed = lines + 1
+        while start > 0:
+            step = min(block, start)
+            start -= step
+            data = os.pread(fd, step, start)
+            found = data.count(b"\n")
+            if found >= owed:
+                at = len(data)
+                for _ in range(owed):
+                    at = data.rindex(b"\n", 0, at)
+                target = start + at + 1
+                break
+            owed -= found
+    handle.seek(target)
 
 
 def tail_lines(path: Path, count: int, block: int = 1 << 16) -> list[str]:
@@ -139,8 +154,7 @@ def _drain(path: Path, handle: TextIO | None, pending: str, lines: int | None, o
         except FileNotFoundError:
             return
         if lines is not None:
-            whole, pending = _last_lines(handle, lines)
-            out.writelines(whole)
+            _seek_last_lines(handle, lines)
     rest = pending + handle.read()
     out.write(rest if not rest or rest.endswith("\n") else rest + "\n")
     out.flush()

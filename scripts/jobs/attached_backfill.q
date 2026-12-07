@@ -129,19 +129,7 @@ if[not `worker in key opts:.Q.opt .z.x;
     base:`max_date`deadline`destination!("D"$first opts`max_date;deadline;`$first opts`destid);
     base,.qetl.io.calendar_bound opts}
 
-/ Record who is running into which destination.
-/ @param opts the parsed command line
-/ @return the owner record's path
-.qdev.attached.claim:{[opts]
-    path:first opts`owner;
-    .qetl.job.bounded.state.ensure_dir (neg 1+count last "/" vs path)_path;
-    r:`pid`host`worker`attachment`destination`started!(.z.i;string .z.h;first opts`worker;first opts`attachment;first opts`destid;.qdev.attached.iso .z.p);
-    (hsym `$path) 0: enlist .j.j r;
-    path}
-
-/ Drop the owner record, whatever happened to the run.
-/ @param opts the parsed command line
-.qdev.attached.release:{[opts] @[hdel;hsym `$first opts`owner;{[e] (::)}]}
+/ The owner record - .qdev.attached.claim and .qdev.attached.release - is attached_lib.q's.
 
 / ------------------------------------------------------------ READERS
 / .

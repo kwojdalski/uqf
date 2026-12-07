@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from uqs.paths import UqsPaths
+from uqs.paths import UqsError, UqsPaths
 from uqs.stack import dqe
 
 
@@ -90,3 +90,23 @@ exit 0
     assert lines[-4:] == ["meta_fx_orderbook_by_sym", "EURUSD,GBPUSD", "2,1", "`hdb1"], (
         out.stdout + out.stderr
     )
+
+
+def test_a_site_column_dqe_does_not_have_is_refused_by_name(paths: UqsPaths):
+    """#3390: an extra site column failed with the csv module's ValueError."""
+    vendored = paths.torqapphome / "appconfig" / "dqengineconfig.csv"
+    vendored.write_text(
+        "﻿query,params,proc,querytype,starttime,owner\n"
+        "datecheck,`quote,`hdb1,table,04:30:00.000000000,ops\n"
+    )
+    with pytest.raises(UqsError, match=r"has column\(s\) \['owner'\] that DQE's config"):
+        dqe.write_dqe_config(paths)
+
+
+def test_a_bom_at_the_start_of_the_site_file_is_not_a_column(paths: UqsPaths):
+    vendored = paths.torqapphome / "appconfig" / "dqengineconfig.csv"
+    vendored.write_text(
+        "﻿query,params,proc,querytype,starttime\ndatecheck,`quote,`hdb1,table,04:30:00.000000000\n"
+    )
+    dqe.write_dqe_config(paths)
+    assert _rows(paths)[0]["query"] == "datecheck"

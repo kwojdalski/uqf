@@ -58,7 +58,8 @@ def test_preflight_refuses_an_existing_torq_with_no_starter_pack():
 def test_preflight_takes_the_server_accounts_torqhome():
     env = {"TORQHOME": "/opt/torq", "TORQAPPHOME": "/opt/tfsp"}
     r = _torq_required(env, torq_home="", torq_app_home="", torq_bundled="")
-    assert (r.returncode, r.stdout) == (0, "torqhome=/opt/torq\nok\n"), r.stderr
+    said = "torqhome=/opt/torq\ntorqapphome=/opt/tfsp\nok\n"
+    assert (r.returncode, r.stdout) == (0, said), r.stderr
 
 
 def test_preflight_looks_for_no_torq_when_it_is_bundled():
