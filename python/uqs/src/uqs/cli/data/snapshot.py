@@ -117,12 +117,18 @@ def list_snapshots(
     if as_json:
         emit({"snapshots": rows, "ok": not bad})
     else:
-        _print_list(rows, bad, interactive)
+        _print_list(rows, bad, interactive, dataset)
     if bad:
         raise typer.Exit(code=1)
 
 
-def _print_list(rows: list[dict], bad: list[str], interactive: bool) -> None:
+def _print_list(
+    rows: list[dict], bad: list[str], interactive: bool, dataset: str | None = None
+) -> None:
+    if not rows and dataset:  # a filter that matched nothing, a typo say (#3396 CLIA3-9)
+        recorded = len(snapshots.listing(_paths(), None))
+        console.print(f"[dim]no snapshot configures {escape(dataset)} ({recorded} recorded)[/]")
+        return
     if not rows:
         console.print("[dim]no configuration snapshot is recorded here yet[/]")
         return

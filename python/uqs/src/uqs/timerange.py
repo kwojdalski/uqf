@@ -230,7 +230,10 @@ class TimeRange:
             first = days.start.date()
             if days.start == _midnight(first) and days.end == _midnight(first + timedelta(days=1)):
                 return first
-        raise UqsUsageError(f"{what} one whole day: --date D, or --from D --to D+1 - not {days}")
+        raise UqsUsageError(  # --last 1d named too (#3396 CLIA3-16)
+            f"{what} one whole day: --date D, --from D --to D+1, or --last 1d (yesterday) "
+            f"- not {days}"
+        )
 
     def partition_dates(self, what: str) -> tuple[date | None, date | None]:
         """(first, last), inclusive: the date partitions a whole-partition
