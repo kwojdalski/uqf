@@ -64,7 +64,11 @@ function, `.qf.mkt.vol_annualise[x;window;year]`, never inside a measure.
 
 **Shared blocks,** so two measures never sample differently: `vol_grid[w;step]`
 (as-of mid on a regular grid), `vol_returns[w;p]` (log returns on the grid, in
-tick time or in volume time) and `vol_bars[w;width]` (OHLC).
+tick time or in volume time) and `vol_bars[w;width]` (OHLC, each bar opening on
+the price in force at its start; a window with fewer than two prices makes no
+bar). Whether a mid moved is one rule, `.qf.mkt.mid_moves` (q's tolerant `=`),
+and a price in ticks is `.qf.mkt.price_ticks`, so the tick proxies and the
+Hawkes events agree on what a move is.
 
 ## The registry and the dispatcher
 

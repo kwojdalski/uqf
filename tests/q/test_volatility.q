@@ -190,12 +190,13 @@
 / ---- vol_bars ----
 
 .qt.qf.mkt.volatility.test_bars_are_the_open_high_low_close_of_each_width:{[t]
-    / mids 100, 101, 99 inside the first minute and 100.5 inside the second: bar 1 = O100 H101 L99 C99, bar 2 all 100.5
+    / mids 100, 101, 99 inside the first minute and 100.5 inside the second: bar 1 = O100 H101 L99 C99; bar 2 opens on
+    / the 99 in force at 10:01 (#3340), so O99 H100.5 L99 C100.5
     w:([] time:2026.09.17D10:00:00.000000000 2026.09.17D10:00:20.000000000 2026.09.17D10:00:40.000000000 2026.09.17D10:01:10.000000000;mid:100 101 99 100.5);
     b:.qf.mkt.vol_bars[w;0D00:01];
     .qunit.assertEquals[cols b;`bar_start`open`high`low`close;"the bars' columns"];
     .qunit.assertEquals[b`bar_start;2026.09.17D10:00:00.000000000 2026.09.17D10:01:00.000000000;"starts on the width"];
-    .qunit.assertEquals[(b`open;b`high;b`low;b`close);(100 100.5;101 100.5;99 100.5;99 100.5);"O H L C"];
+    .qunit.assertEquals[(b`open;b`high;b`low;b`close);(100 99f;101 100.5;99 99f;99 100.5);"O H L C"];
     .qunit.assertEquals[count .qf.mkt.vol_bars[([] time:2026.09.17D10:00:00.000000000 2026.09.17D10:05:00.000000000;price:100 101f);0D00:01];2;"trades are barred by their price, an empty minute makes no bar"];
     .qunit.assertThrows[{[w] .qf.mkt.vol_bars[w;0D]};w;"vol_bars: param width must be a positive timespan";"a zero width"]};
 
