@@ -1108,7 +1108,7 @@
     why:$[stopped; enlist .qetl.job.bounded.stop.why[p;count windows]; ()];
     if[p[`windows_failed]>0;
         why,:enlist string[p`windows_failed]," of ",string[count windows]," window(s) failed - they stay uncovered, so a re-run retries them"];
-    why,:.qetl.job.bounded.empty.why[worker;p],$[count owed; enlist .qetl.job.bounded.owed_error owed; ()];
+    why,:.qetl.job.bounded.empty.why[worker;p;.qetl.job.bounded.runtime.mode[]],$[count owed; enlist .qetl.job.bounded.owed_error owed; ()];
     / Report the phase reached, not asked for: a run whose ledger close failed ends `failed (#675), as its result and exit code say.
     if[(count why) and not `completed~result`state; result[`error]:"; " sv why]; / why it fell short, for a --once outcome file too (#3259)
     result[`state]:.qetl.job.bounded.advance_phase[worker;result`state;$[count why; "; " sv why; ""]];

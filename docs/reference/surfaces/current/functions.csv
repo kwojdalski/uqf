@@ -418,7 +418,7 @@ qetl.job.bounded.batching,keys,value,,
 qetl.job.bounded.batching,plan,function,2,spec rows
 qetl.job.bounded.batching,reset_reads,function,1,
 qetl.job.bounded.batching,tick,value,,
-qetl.job.bounded.empty,why,function,2,worker p
+qetl.job.bounded.empty,why,function,3,worker p mode
 qetl.job.bounded.once,conclude,function,2,ctx result
 qetl.job.bounded.once,limit,function,2,worker windows
 qetl.job.bounded.once,no_work_reason,function,1,worker

@@ -289,6 +289,7 @@ $[remote;
      .qdev.attached.readers_named:.qdev.attached.readers o;
      .qdev.attached.gateways_named:.qdev.attached.gateways o;
      .qdev.attached.reach_user:first o`user;
+     .qdev.attached.attachment:first o`attachment;
      .qetl.io.default:mgr,enlist[`on_ready]!enlist .qdev.attached.on_ready;
      .qetl.log.ch.info[`storage;"writing into an attached stack's HDB";
         (enlist[`worker]!enlist worker),`attachment`destination`root`partition_col`max_date`deadline`state`readers!(`$first o`attachment;bounds`destination;root;col;bounds`max_date;bounds`deadline;state;`$", " sv string .qdev.attached.readers_named`name)]]];

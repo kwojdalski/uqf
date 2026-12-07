@@ -158,6 +158,8 @@ def _launch(
         refused = UqsUsageError(f"{launch_options.FOLLOW_NOT_WITH_JSON}: use --json alone")
     if refused is None and follow and grace != start_check.DEFAULT_GRACE:  # never waited on
         refused = UqsUsageError("--grace does not apply with --follow: the stream shows it")
+    if refused is None:
+        refused = launch_options.bounded_worker_refusal(procs, port)
     if refused is not None:
         _die(refused)
     overrides = _overrides(verb, override, reason, profile=profile, print_only=print_only)

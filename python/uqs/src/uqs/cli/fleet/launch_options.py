@@ -23,10 +23,13 @@ from typing import Annotated
 
 import typer
 
+from uqs import remedy
 from uqs.cli.common import vocabulary
 from uqs.cli.common.choices import ChoiceOpt
 from uqs.generated import q_facts
-from uqs.paths import UqsUsageError
+from uqs.model.declarations import read_declarations
+from uqs.model.pipeline import PipelineKind
+from uqs.paths import UqsUsageError, repo_root
 from uqs.stack import logs as stack_logs
 from uqs.stack import start_check
 
@@ -159,4 +162,18 @@ def read_span_refusal(max_read_span: str | None, attachment: str | None) -> UqsU
             "--max-read-span is for a backfill run in this stack: --attachment's runner does "
             "not read it, so the cap would not apply"
         )
+    return None
+
+
+def bounded_worker_refusal(procs: list[str] | None, port: int | None) -> UqsUsageError | None:
+    """`start`/`restart` of a backfill process by name (ERRMSG3-7): it dies on -worker,
+    -from and -to, q flags they cannot pass, so `uqs job backfill` starts it."""
+    workers = {d.procname: d.name for d in read_declarations(repo_root())
+               if d.kind is PipelineKind.BACKFILL}  # fmt: skip
+    for name in procs or []:
+        if name in workers:
+            fix = remedy.command(f"job backfill {workers[name]} --from FROM --to TO", port)
+            return UqsUsageError(
+                f"{name} runs {workers[name]}, a bounded worker that needs a range: use {fix}"
+            )
     return None

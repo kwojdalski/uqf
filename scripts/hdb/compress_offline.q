@@ -161,13 +161,14 @@
 .qcmpo.as_row:{[r] .qcmpo.row["D"$r`partition;`$r`table;`$r`column;r`state;r`bytes;r`bytes;r`why]}
 
 / The columns of the selected partitions, read-only, one row each, as a table. Refuses a
-/ range naming the newest partition; a run naming no days leaves it out.
+/ range whose last day names the newest partition; a range with no last day (--from
+/ alone, --older-than alone) leaves it out (CLIA3-2).
 .qcmpo.plan:{[c]
     every:.qcmpo.partitions c`root;
     if[0=count every; '"no date partitions under ",1_string c`root];
     inside:{[c;d] (null[c`first] or d>=c`first) and null[c`last] or d<=c`last}[c] each every;
     sel:every where inside;
-    named:(not null c`first) or not null c`last;
+    named:not null c`last;
     if[(last every) in sel;
         if[named; '"the newest partition ",(string last every)," is never compressed: it is the one a writer may be writing - end the range before it"];
         sel:sel except last every];
