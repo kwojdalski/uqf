@@ -247,7 +247,9 @@
 / settle_via, so a cross (EURGBP) also needs the USD calendar (#1024). A T+0 trade dated on a weekend or a holiday settles on the next
 / business day, never before the trade. The result names the lag, the
 / calendars used and every non-business day skipped over on the way.
-/ @param trade_date the trade date - a timestamp counts as its date; a null is refused
+/ @param trade_date the trade date, a date; a null is refused, and so is a timestamp (#3342 QUANT3-1): FX trade dates roll at
+/   17:00 New York, so a trade at 22:30 UTC on a Friday, or at the Sunday-evening open, is Monday's - its UTC calendar date
+/   is not its trade date, and taking it as one gave a spot a business day early. Roll the instant to its trade date first.
 / @param pair the currency pair, e.g. `EURUSD
 / @param calendars dict currency -> holiday dates; both currencies, and settle_via's, required
 / @param conventions dict pair -> `spot_lag`roll`eom`weekend!(...), optionally `settle_via
@@ -255,10 +257,12 @@
 /   days passed over between the trade date and spot: non-business days on
 /   the counted currencies while counting the lag, then days that are not
 /   business days on `calendars` which spot rolled past
-/ @throws error naming a missing calendar, pair or convention, or a null trade date
+/ @throws error naming a missing calendar, pair or convention, a null trade date, or a timestamp given as one
 / @eg (.qf.px.spot_date[2026.09.18;`EURUSD;.qf.px.mock_calendars;.qf.px.mock_conventions])`date  -> 2026.09.22
-/ @eg (.qf.px.spot_date[2026.09.18D14:00;`EURUSD;.qf.px.mock_calendars;.qf.px.mock_conventions])`date  -> 2026.09.22
+/ @eg .qf.px.spot_date[2026.09.18D22:30;`EURUSD;.qf.px.mock_calendars;.qf.px.mock_conventions]  -> throws
 .qf.px.spot_date:{[trade_date;pair;calendars;conventions]
+    if[(abs type trade_date) in 12 15h;
+        '"spot_date: takes a trade date, not a timestamp - FX trade dates roll at 17:00 New York, so an instant's calendar date is not its trade date"];
     trade_date:.qf.px.require_date[`spot_date;trade_date];
     c:.qf.px.pair_terms[pair;conventions];
     settle_ccys:c`settle_ccys;
