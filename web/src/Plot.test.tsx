@@ -118,6 +118,27 @@ it("leaves nulls and infinities as gaps, never 0", () => {
   );
 });
 
+it("draws a long past 2^53, which arrives as its digits, rather than dropping it", () => {
+  // parseJson keeps such a long exact as a string (WEB-4); the plot took the
+  // string for a missing value and drew nothing (#3344).
+  expect(yValue("9007199254740993")).toBe(9007199254740992);
+  expect(xValue("-9007199254740993", "timespan")).toBe(-9007199254740992);
+  const figure = figureFor({
+    result: result([
+      { seq: "9007199254740995", bid: 1.2 },
+      { seq: "9007199254740993", bid: 1.1 },
+    ]),
+    types: { seq: "long", bid: "float" },
+    x: "seq",
+    ys: ["bid"],
+    mode: "lines",
+  });
+  const [trace] = traces(figure);
+  expect(trace.x).toEqual([9007199254740992, 9007199254740996]);
+  expect(trace.y).toEqual([1.1, 1.2]);
+  expect(JSON.stringify(figure.layout)).not.toContain("not drawn");
+});
+
 it("reads every temporal x the server sends, and nothing else", () => {
   expect(xValue("2026-11-02", "date")).toBe("2026-11-02");
   expect(xValue("09:30:00.250000", "time")).toBe("1970-01-01 09:30:00.250000");

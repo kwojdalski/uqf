@@ -23,6 +23,21 @@ def _no_lifecycle_side_effects(monkeypatch):
     monkeypatch.setattr(control, "_holding", lambda paths: nullcontext())
 
 
+@pytest.fixture(autouse=True)
+def _loopback_host(monkeypatch):
+    """Every request must name an allowed Host, reads included (#3344), and
+    the default allow-list is the loopback names. TestClient sends
+    `Host: testserver` unless told otherwise, so it is told to reach the API
+    as `localhost` - as a browser on the operator's machine does. A test of
+    the Host check itself passes its own base_url or Host header."""
+    original = TestClient.__init__
+
+    def init(self, app, base_url="http://localhost", *args, **kwargs):
+        original(self, app, base_url, *args, **kwargs)
+
+    monkeypatch.setattr(TestClient, "__init__", init)
+
+
 @pytest.fixture
 def gw() -> FakeGateway:
     return FakeGateway()
