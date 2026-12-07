@@ -325,7 +325,7 @@ class Use:
     role: str  # ref assign gassign compound indexed column
     column_ctx: bool  # inside a qSQL column phrase
     called: bool = False  # applied to arguments, not just referred to
-    aliased: bool = False  # the whole right side of an assignment: `h:g`
+    passed: bool = False  # a direct argument of a call: `ap g`, `ap[a;g]`
 
 
 @dataclass
@@ -708,8 +708,14 @@ class Statement:
         self._lookup(pos, f.lam)
         role = self._role(pos, f)
         prev, called = self._at(pos - 1), self._called(pos)
-        aliased = not called and prev is not None and prev.text in (":", "::")
-        self.uses.append(Use(idx, f.lam, role, self._column_ctx(stack), called, aliased))
+        # A function handed straight to a call may be applied by it; one put
+        # in a list or dictionary, `(src;query)`, is stored, and `h:g` aliased.
+        passed = (
+            not called
+            and prev is not None
+            and (prev.kind == "name" or (f.kind == "bracket" and prev.text in ("[", ";")))
+        )
+        self.uses.append(Use(idx, f.lam, role, self._column_ctx(stack), called, passed))
         if role == "assign" and f.lam is not None and _relative(name):
             f.lam.assigned.add(name)
         f.seg_start = False
@@ -959,10 +965,12 @@ class Converter:
         out = set()
         for use in st.uses:
             name = st.toks[use.idx].text
-            # A function passed as a value may be applied by what receives
-            # it: `ap g` runs g if ap does (#3350 DEVSCR3-8). Only a bare
-            # alias, `h:g`, runs nothing.
-            if use.role != "ref" or use.aliased or use.column_ctx or name in BUILTINS:
+            # A function passed straight to a call may be applied by it: `ap g`
+            # runs g if ap does (#3350 DEVSCR3-8). One stored in a list or
+            # dictionary a call receives is not followed: a declaration's
+            # `query` is kept for later, not run while the file loads.
+            called = use.called or use.passed
+            if use.role != "ref" or not called or use.column_ctx or name in BUILTINS:
                 continue
             if use.lam is not None and use.lam.is_local(name):
                 continue

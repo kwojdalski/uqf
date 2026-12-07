@@ -474,6 +474,9 @@ def test_run_time_lookups_while_loading_are_refused(src, code, says):
         "s:`a`b`c\nr:s 0\nq:`a`b 1\n",  # a symbol list indexed, not applied
         "t:([]s:`a`b;p:1 2)\nr:select from t where s=`a\n",
         'g:{value "k"}\nh:g\n',  # an alias runs nothing
+        # a function stored in a declaration is kept for later, as a scaffolded
+        # source's query is by .qetl.source.define
+        "g:{select from `t}\nreg:{[n;d] n}\nreg[`s;`query`n!(g;1)]\n",
         "c:cols ([]p:1 2)\n",
     ],
 )
