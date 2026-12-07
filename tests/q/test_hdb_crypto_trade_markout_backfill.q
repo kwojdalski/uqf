@@ -175,7 +175,7 @@
     .qunit.assertEquals[count .qpipe.source.hdb_crypto_trade_markouts.ready[b;2026.09.17D00:00;2026.09.18D00:00];1;"routable trades and no books at all: one unmet requirement"]};
 
 .qt.qpipe.job.hdb_crypto_trade_markout_backfill.test_complete_through_is_the_latest_crypto_book_less_the_furthest_horizon:{[t]
-    r:.qt.qpipe.job.hdb_crypto_trade_markout_backfill.with_hdb {.qpipe.source.hdb_crypto_trade_markouts.complete_through[.qt.qpipe.job.hdb_crypto_trade_markout_backfill.hdb]};
+    r:.qt.support.without_receipt_skew {.qt.qpipe.job.hdb_crypto_trade_markout_backfill.with_hdb {.qpipe.source.hdb_crypto_trade_markouts.complete_through[.qt.qpipe.job.hdb_crypto_trade_markout_backfill.hdb]}};
     .qunit.assertEquals[r;2026.09.17D10:00:30-0D00:00:10;"the last book is at 10:00:30 and the furthest horizon is 10s"]};
 
 / #3147 HDB-1: the books of the next day have landed and its public trades have not
@@ -185,5 +185,5 @@
                 bid:enlist 62000f; ask:enlist 62010f; clock:enlist `venue);
         .qpipe.source.hdb_crypto_trade_markouts.complete_through[.qt.qpipe.job.hdb_crypto_trade_markout_backfill.hdb]};
     `.qt.qpipe.job.hdb_crypto_trade_markout_backfill.trades_late set f;
-    r:.qt.qpipe.job.hdb_crypto_trade_markout_backfill.with_hdb {.qt.qpipe.job.hdb_crypto_trade_markout_backfill.trades_late[]};
+    r:.qt.support.without_receipt_skew {.qt.qpipe.job.hdb_crypto_trade_markout_backfill.with_hdb {.qt.qpipe.job.hdb_crypto_trade_markout_backfill.trades_late[]}};
     .qunit.assertEquals[r;2026.09.17D10:00:22;"no further than the newest trade: the next day is not planned before its trades land"]};

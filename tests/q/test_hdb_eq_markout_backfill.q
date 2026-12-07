@@ -257,7 +257,7 @@
 / --- readiness: the window's end plus the furthest horizon must be inside the books -----
 
 .qt.qpipe.job.hdb_eq_markout_backfill.test_complete_through_is_the_latest_equity_book_less_the_furthest_horizon:{[t]
-    r:.qt.qpipe.job.hdb_eq_markout_backfill.with_hdb {.qpipe.source.hdb_eq_markouts.complete_through[.qt.qpipe.job.hdb_eq_markout_backfill.hdb]};
+    r:.qt.support.without_receipt_skew {.qt.qpipe.job.hdb_eq_markout_backfill.with_hdb {.qpipe.source.hdb_eq_markouts.complete_through[.qt.qpipe.job.hdb_eq_markout_backfill.hdb]}};
     .qunit.assertEquals[r;2026.02.25D21:00:20-0D00:01:00;"the last equity book is at 21:00:20 and the furthest horizon is a minute"]};
 
 / #3147 HDB-1: the books of 02.26 have landed and its fills (eq_fills_backfill's road) have not, and an FX fill of 02.26 says nothing about them
@@ -278,7 +278,7 @@
                 bid:enlist 1.1; ask:enlist 1.2; clock:enlist `receipt);
         .qpipe.source.hdb_eq_markouts.complete_through[.qt.qpipe.job.hdb_eq_markout_backfill.hdb]};
     `.qt.qpipe.job.hdb_eq_markout_backfill.fxnewer set f;
-    r:.qt.qpipe.job.hdb_eq_markout_backfill.with_hdb {.qt.qpipe.job.hdb_eq_markout_backfill.fxnewer[]};
+    r:.qt.support.without_receipt_skew {.qt.qpipe.job.hdb_eq_markout_backfill.with_hdb {.qt.qpipe.job.hdb_eq_markout_backfill.fxnewer[]}};
     .qunit.assertEquals[r;2026.02.25D21:00:20-0D00:01:00;"an FX book at 23:00 says nothing about whether the equity books have landed"]};
 
 .qt.qpipe.job.hdb_eq_markout_backfill.test_an_hdb_without_equity_books_vouches_for_nothing:{[t]
