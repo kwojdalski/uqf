@@ -2,7 +2,8 @@
 
 Every front end that echoes an error from somewhere a credential travels -
 ssh output in `uqs deploy`, a driver's login error in a live source check -
-masks it here first, so there is one list of what counts as a secret.
+masks it here first, so there is one list of what counts as a secret, and one
+rule for where it sits in text (connector/attach_output.py calls this too).
 
 The q side masks the same names: .qetl.source.secret_keys in
 src/etl/core/source_credentials.q, the list sources.csv is validated with and
@@ -28,19 +29,26 @@ SECRET_KEYS = (
     "key",
 )
 
-#: A key holds one of SECRET_KEYS anywhere in its name, ignoring case - q's
-#: `.qetl.source.is_secret_key` (#3244): a driver's Auth_AccessToken or
-#: clientsecret is as secret as PWD, and the narrower rule this replaced
-#: printed them whole. A quoted key's closing quote may sit before the = or :
-#: (JSON) (#2516). A value runs to the next whitespace - or, quoted, to its
-#: closing quote; or, ODBC {}-quoted, to its closing } (where ; and spaces are
-#: data and }} is an escaped }) - or to the line's end when it is never closed.
+#: A key whose name ENDS in one of SECRET_KEYS, ignoring case: PWD, client_secret,
+#: a driver's Auth_AccessToken (#3244). Not one that merely holds a secret word:
+#: matching anywhere in the key masked the word after write_keyed:,
+#: required_keys:, keys:, tokens: or keyword= in an ordinary diagnostic (#3389).
+#: Which settings ARE secrets stays is_secret_key's rule, as q's. A quoted key's
+#: closing quote may sit before the = or : (JSON) (#2516). A value runs to the
+#: next whitespace - or, quoted, to its closing quote; or, ODBC {}-quoted, to
+#: its closing } (where ; and spaces are data and }} is an escaped }) - or to
+#: the line's end when it is never closed.
 _SECRETISH = re.compile(
     r"(?i)(?<![A-Za-z0-9_])([A-Za-z0-9_]*?(?:"
     + "|".join(sorted(SECRET_KEYS, key=len, reverse=True))
-    + r")[A-Za-z0-9_]*)([\"']?)\s*[=:]\s*"
+    + r"))([\"']?)\s*[=:]\s*"
     r"(?:\{(?:[^}\n]|\}\})*\}?|\"(?:[^\"\\\n]|\\.)*\"?|'[^'\n]*'?|\S+)"
 )
+
+#: The password of an IPC address, TorQ's [:]host:port:user:password - q's
+#: `.qetl.source.redact` masks it too - and of a URL's //user:password@ (#3389).
+_HPUP = re.compile(r"((?<![\w.\-/])[\w.\-]+:\d+:[^:\s\"'@/]+):[^\s,;\"'\])]+")
+_URL = re.compile(r"(//[^:/\s@]+):[^@\s]+@")
 
 
 def is_secret_key(key: str) -> bool:
@@ -49,9 +57,11 @@ def is_secret_key(key: str) -> bool:
     return any(word in key.lower() for word in SECRET_KEYS)
 
 
-def redact(text: str, *secrets: str) -> str:
-    """`text` with every secret-shaped assignment masked, and each of
-    `secrets` - a credential known to the caller - wherever it appears."""
+def redact(text: str, *secrets: str, mask: str = "<redacted>") -> str:
+    """`text` with every secret-shaped assignment, IPC address password and URL
+    password masked, and each of `secrets` - a credential known to the caller -
+    wherever it appears. `mask` is what each is replaced with."""
     for secret in sorted((s for s in secrets if s), key=len, reverse=True):
-        text = text.replace(secret, "<redacted>")
-    return _SECRETISH.sub(lambda m: f"{m.group(1)}{m.group(2)}=<redacted>", text)
+        text = text.replace(secret, mask)
+    text = _URL.sub(rf"\1:{mask}@", _HPUP.sub(rf"\1:{mask}", text))
+    return _SECRETISH.sub(lambda m: f"{m.group(1)}{m.group(2)}={mask}", text)
