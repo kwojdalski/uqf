@@ -27,7 +27,7 @@ import typer
 from rich.table import Table
 
 from uqs.cli.common import completion, safety
-from uqs.cli.common.concepts import limit_opt
+from uqs.cli.common.concepts import NonEmptyPath, limit_opt
 from uqs.cli.common.json_out import Verbatim, emit, json_opt
 from uqs.cli.common.range_options import DateOpt, DayFromOpt, DayLastOpt, DayToOpt
 from uqs.cli.common.safety import ConfirmsOnServer
@@ -196,6 +196,7 @@ def compress(
         str | None,
         typer.Option(
             "--sort-csv",
+            click_type=NonEmptyPath(path_type=str),
             metavar="FILE",
             help="With --report: judge sorting by this sort.csv, a path on the machine the "
             "report reads (the target's, under --target). Without it --hdb on a target is "

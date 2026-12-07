@@ -590,6 +590,34 @@ def test_the_json_tells_completed_stopped_failed_apart_and_a_failure_exits_one(
     assert again["state"] == "completed" and not again["totals"]["columns"].get("converted")
 
 
+def test_a_q_that_dies_after_converting_columns_reports_them_and_its_exit_code(
+    q, hdb, tmp_path, monkeypatch
+):
+    """#3345 CLIA3-8: a q killed after its last column (an OOM, kill -9) was
+    settled "refused" with nothing done, its error the raw COLUMN|/RESULT| lines,
+    while the HDB had been rewritten."""
+
+    class Killed(subprocess.Popen):
+        def wait(self, *a, **k):
+            code = super().wait(*a, **k)
+            return 137 if "apply" in list(cast(Any, self.args)) else code  # the plan runs first
+
+    monkeypatch.setattr(engine.subprocess, "Popen", Killed)
+    run = offline(hdb, tmp_path, "--apply", "--yes", "--quiesced", "--json")
+    assert run.exit_code == 1, run.output
+    doc = json.loads(run.stdout)
+    assert (doc["state"], doc["ok"]) == ("failed", False)
+    assert doc["totals"]["columns"] == {"converted": 6}, "what it converted is reported"
+    assert "exited with code 137 after converting 6 column(s)" in doc["reason"]
+    assert "COLUMN|" not in doc["reason"] and "RESULT|" not in doc["reason"]
+    import sqlite3
+
+    with sqlite3.connect(tmp_path / "activity.sqlite3") as db:
+        outcome, detail = db.execute("select outcome, detail from activity").fetchone()
+    # its two partitions on the record, not "failed, 0 partitions, 0 bytes saved"
+    assert outcome == "unknown" and json.loads(detail)["partition_count"] == 2, detail
+
+
 def test_report_says_what_a_run_left_unfinished(q, hdb, tmp_path, monkeypatch):
     hooked(monkeypatch, tmp_path, '.qcmpo.hook[`moved]:{[c] if["px"~string c`column; exit 3]};')
     with pytest.raises(UqsError):

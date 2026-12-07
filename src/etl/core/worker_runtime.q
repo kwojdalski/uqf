@@ -267,7 +267,10 @@
 / win over an explicit -mode plan: the run would write to the HDB when a
 / read-only plan was asked for. A variable that agrees with the flag is fine.
 / Shared by both launchers (torq_backfill.q and scripts/jobs/run_backfill.q),
-/ which differ only in the name the refusal carries.
+/ which differ only in the name the refusal carries. The remedy is only ever to
+/ unset the variable, never to drop the flag (#3345 ERRMSG3-2): without the flag
+/ the variable decides, so a plan asked for becomes a run that writes the HDB.
+/ It names the uqs option (--mode, --on-conflict) beside the q flag.
 / @param who the launcher's name, for the refusal text
 / @param k the config key, `mode or `on_conflict
 / @param v the flag's value, a string
@@ -275,10 +278,11 @@
 / @throws error when the environment holds a different value for k
 / @eg .qetl.job.bounded.runtime.flag_vs_env["demo";`mode;"plan"]  ->  "plan"
 .qetl.job.bounded.runtime.flag_vs_env:{[who;k;v]
-    e:getenv `$.qetl.cfg.env_name k;
+    n:.qetl.cfg.env_name k;
+    e:getenv `$n;
     if[count[e] and not (lower e)~lower v;
-        'who,": -",string[k]," ",v," would be ignored - ",.qetl.cfg.env_name[k],"=",e,
-         " outranks it; unset it or drop the flag"];
+        'who,": -",string[k]," ",v," (uqs --",ssr[string k;"_";"-"]," ",v,") would be ignored - ",
+         n,"=",e," outranks it; unset ",n," and run this again"];
     v}
 
 / Apply -on_conflict, when given, as this run's strategy: the on_conflict

@@ -22,6 +22,7 @@ import typer
 
 from uqs import timerange
 from uqs.cli.common import safety
+from uqs.cli.common.concepts import NonEmptyPath
 from uqs.cli.common.json_out import emit
 from uqs.cli.common.shared import _paths, console
 from uqs.cli.data import compress_offline_show, compress_plan
@@ -43,6 +44,7 @@ TmpDirOpt = Annotated[
     Path | None,
     typer.Option(
         "--tmp-dir",
+        click_type=NonEmptyPath(path_type=Path),
         metavar="DIR",
         help="With --offline: the scratch directory, on the HDB's filesystem (the install is a "
         "rename). Holds the copy being made, its source's backup and the journal",
@@ -52,6 +54,7 @@ StopFileOpt = Annotated[
     Path | None,
     typer.Option(
         "--stop-file",
+        click_type=NonEmptyPath(path_type=Path),
         metavar="FILE",
         help="With --offline: stop before the next column when this file exists (a clean stop, "
         "exit 0, state stopped)",
@@ -252,8 +255,11 @@ def result_doc(req: engine.Request, root: Path, res: dict[str, Any], audit: str)
     }
 
 
-def _record(audit: compress_plan.Audit, doc: dict[str, Any], started: float) -> str:
-    """The run on the activity history: a partition's table is one item."""
+def _record(
+    audit: compress_plan.Audit, doc: dict[str, Any], started: float, failed: str | None = None
+) -> str:
+    """The run on the activity history: a partition's table is one item.
+    `failed` is why the run failed outside any partition (the q's exit code)."""
     ps = doc["partitions"]
 
     def item(p: dict[str, Any]) -> dict[str, Any]:
@@ -266,8 +272,10 @@ def _record(audit: compress_plan.Audit, doc: dict[str, Any], started: float) -> 
 
     done = [item(p) for p in ps if p["state"] == "completed"]
     bad = next((p for p in ps if p["state"] in ("failed", "recovery-required")), None)
-    failed = None if bad is None else {**item(bad), "error": bad["state"]}
-    return audit.settle(done, failed, (time.monotonic() - started) * 1000)
+    why = None if bad is None else {**item(bad), "error": bad["state"]}
+    if why is None and failed is not None:
+        why = {"partition": doc["hdb"], "error": failed}
+    return audit.settle(done, why, (time.monotonic() - started) * 1000)
 
 
 def run(a: Args) -> None:
@@ -314,6 +322,19 @@ def run(a: Args) -> None:
     started = time.monotonic()
     try:
         res = engine.apply(paths, req, None if a.as_json else compress_offline_show.progress)
+    except engine.QExited as exc:
+        # It rewrote columns, then died (#3345 CLIA3-8): what it reported is on
+        # the record and in the document, the run failed, and the error names
+        # the exit code rather than the protocol's lines.
+        res = exc.result or {"state": "failed", "reason": "", "rows": exc.columns,
+                             "interrupted": []}  # fmt: skip
+        out = result_doc(req, root, {**res, "state": "failed", "reason": str(exc)}, "")
+        out["audit"] = _record(audit, out, started, failed=f"exit code {exc.code}")
+        if a.as_json:
+            emit({**out, "dry_run": False})
+        else:
+            compress_offline_show.print_result(out)
+        raise typer.Exit(code=1) from None
     except UqsError as exc:
         audit.settle([], {"partition": str(root), "error": "refused"}, 0.0)
         raise exc

@@ -47,6 +47,7 @@ from uqs.stack import env as stack_env
 from uqs.stack import procs as stack_procs
 from uqs.stack.listing import (
     MONITOR_PROCNAME,
+    SUMMARY_ALL_COLUMNS,
 )
 
 #: Seconds `status` will spend gathering its table before giving up.
@@ -238,7 +239,10 @@ def summary(
     sort_column = resolve_sort_column(sort)
     # The columns whose data has to be gathered: those shown, and the one
     # sorted on - which may be a graph or probe column left out of the table.
-    needed = [*chosen, *([sort_column] if sort_column else [])]
+    # --json carries every key whatever --columns says (#3345 CLIB3-2): a
+    # probe not run would otherwise read as `silent: []`, an all-clear.
+    shown = list(SUMMARY_ALL_COLUMNS) if as_json else chosen
+    needed = [*shown, *([sort_column] if sort_column else [])]
     try:
         # Resolved once, here: the title names the port the rows came from.
         port = _paths().runtime_declaration.resolve_base_port(port)
@@ -253,7 +257,8 @@ def summary(
     # a 20-process fleet is fine on PeachQ and wedged past the cap on KDB-X.
     status = interpreter_status(stack_env.with_interpreter(paths))
     if as_json:
-        _export([exported(r) for r in rows], export)  # first: a failed export is the only document
+        # first: a failed export is the only document
+        _export([exported(r, chosen) for r in rows], export)
         _json(rows, gathered, status)
         raise typer.Exit(code=result.returncode)
     console.print(listing.interpreter_line(status), style="dim", markup=False)
@@ -365,5 +370,5 @@ def summary(
             "[dim]Dimmed ports come from process.csv: that is where the process "
             "will listen, not where it is listening.[/]"
         )
-    _export([exported(r) for r in rows], export)
+    _export([exported(r, chosen) for r in rows], export)
     raise typer.Exit(code=result.returncode)
