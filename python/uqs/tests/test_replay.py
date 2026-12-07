@@ -121,6 +121,19 @@ def test_the_hdb_is_the_one_on_this_stack(fleet):
     assert replay.running_hdb_dir(7000) == Path("/other/hdb")
 
 
+def test_leaving_out_only_hdb_needs_no_tickerplant(fleet, tmp_path):
+    """--hdb comes from the hdb process, not a plant: with --tplogdir and
+    --schema-file given and no plant up, the plan was refused for want of one
+    (#3398) - and with two plants up, as "several tickerplants"."""
+    log_dir, schema = tmp_path / "mylog", tmp_path / "database.q"
+    log_dir.mkdir()
+    schema.write_text("")
+    for plants in ((), (STP1, STP1.replace("stp1", "stp2"))):
+        fleet(*plants, HDB1)
+        got = replay.plan(log_dir=log_dir, schema_file=schema, base_port=6050, base_port_given=True)
+        assert got.hdb_dir == Path(HDB)
+
+
 def test_no_hdb_on_this_stack_is_refused(fleet):
     fleet(STP1)
     with pytest.raises(UqsError, match="no hdb process is running under stackid 6050"):

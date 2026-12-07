@@ -195,5 +195,14 @@ def describe(failed: list[Failure], grace: float) -> str:
         if f.log is not None:
             parts.append(f"    last lines of {f.log}:")
             parts.extend(f"      {line}" for line in f.tail)
-    parts.append("See `uqs status`, and `uqs logs <proc>` for the whole log.")
+    # torq.sh's own capture is not a log `uqs logs` reads: name it rather than
+    # send the reader to the previous run's lines (#3398).
+    captures = [str(f.log) for f in failed if f.log is not None and f.log.suffix == ".txt"]
+    if captures:
+        parts.append(
+            "See `uqs status`; what q printed before TorQ took over its output is in "
+            f"{', '.join(captures)} - `uqs logs <proc>` reads only the out_/err_ logs."
+        )
+    else:
+        parts.append("See `uqs status`, and `uqs logs <proc>` for the whole log.")
     return "\n".join(parts)

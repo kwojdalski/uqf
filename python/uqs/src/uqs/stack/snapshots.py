@@ -28,6 +28,9 @@ _LOADS = (
     "src/etl/core/config_snapshot.q",
 )
 
+#: What a failed read names: not the run ledger, which it is not (#3398).
+_STORE = "the snapshot store"
+
 #: What a snapshot id looks like, and the only thing that reaches a q expression.
 _ID = re.compile(r"^[a-z][a-z0-9_]*$")
 
@@ -36,7 +39,7 @@ def listing(paths: UqsPaths, dataset: str | None = None) -> list[dict]:
     """Every snapshot, oldest first: id, kind, datasets, digest, created_at, actor,
     reason and digest_ok. With `dataset`, the snapshots whose content says they
     configure it. A damaged store is shown, not refused: digest_ok says which."""
-    rows = runs.query(paths, ".qetl.snapshot.list[`]", attach=False, loads=_LOADS)
+    rows = runs.query(paths, ".qetl.snapshot.list[`]", attach=False, loads=_LOADS, what=_STORE)
     if dataset is None:
         return rows
     return [r for r in rows if dataset in _as_list(r.get("datasets"))]
@@ -68,7 +71,9 @@ def show(paths: UqsPaths, snapshot_id: str) -> tuple[dict, list[dict]]:
             "must name the snapshot that produced it, and there is no default to fall back to"
         )
     try:
-        fields = runs.query(paths, f".qetl.snapshot.show`{snapshot_id}", attach=False, loads=_LOADS)
+        fields = runs.query(
+            paths, f".qetl.snapshot.show`{snapshot_id}", attach=False, loads=_LOADS, what=_STORE
+        )
     except UqsError as exc:
         raise UqsError(_digest_refusal(str(exc), snapshot_id)) from exc
     return row, fields

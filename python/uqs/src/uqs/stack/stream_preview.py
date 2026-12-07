@@ -88,7 +88,7 @@ def _refuse_unstreamed(paths: UqsPaths, job: str) -> None:
     if kind == "backfill":
         raise UqsError(
             f"{job} is a bounded worker: preview reads a streaming job's next page - "
-            f"`uqs job backfill {job} --dry-run` plans a worker's windows"
+            f"`uqs job backfill {job} --from A --to B --mode plan` lists a worker's windows"
         )
     if kind == "reaction":
         raise UqsError(

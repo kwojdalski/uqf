@@ -18,6 +18,7 @@ import os
 import subprocess
 import sys
 from collections.abc import Iterator
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -25,7 +26,7 @@ from typer.testing import CliRunner
 
 from uqs import cli
 from uqs.cli.data import hdb_check
-from uqs.paths import UqsError, UqsPaths
+from uqs.paths import UqsError, UqsPaths, paths_for_root
 from uqs.stack import hdb_layout
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -433,3 +434,51 @@ def test_a_declaration_under_a_directory_with_a_space_is_loaded(fixtures, q_bina
     assert "DONE" in r.stdout.splitlines(), r.stdout + r.stderr
     assert any(line.startswith("type_change|") and "|trade|px|f|j" in line
                for line in r.stdout.splitlines())  # fmt: skip
+
+
+def _hdb_checks(tmp_path: Path) -> list:
+    """Each `uqs data check`/`sample`/`migrate` q run, as (module, call, script, limit)."""
+    from uqs.stack import hdb_migrate, hdb_sample, hdb_sorting, hdb_types
+
+    paths = paths_for_root(tmp_path)
+    part = {"2026.01.01": tmp_path / "hdb" / "2026.01.01"}
+    q, env = Path("q"), {}
+    return [
+        (hdb_layout, lambda: hdb_layout.inspect(paths, tmp_path / "hdb"), "layout.q", 600),
+        (
+            hdb_types,
+            lambda: hdb_types.type_changes(paths, tmp_path / "db.q", part),
+            "column_types.q",
+            600,
+        ),
+        (
+            hdb_sorting,
+            lambda: hdb_sorting.unsorted(paths, tmp_path / "hdb", part),
+            "sort_order.q",
+            3600,
+        ),
+        (hdb_sample, lambda: hdb_sample._run(paths, q, env, [], "TAG|"), "sample.q", 3600),
+        (
+            hdb_migrate,
+            lambda: hdb_migrate._run_stage(
+                paths, q, env, tmp_path, date(2026, 1, 1), "t", tmp_path / "s", "check"
+            ),
+            "stage_migration.q",
+            600,
+        ),
+    ]
+
+
+def test_a_q_check_past_its_limit_is_a_refusal_naming_it(tmp_path, monkeypatch):
+    """A check that ran past its timeout ended the command with a TimeoutExpired
+    traceback; it is refused, naming the script and its limit (#3398)."""
+    from uqs.stack import hdb_migrate
+
+    def hang(cmd, **kw):
+        raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+
+    monkeypatch.setattr(hdb_migrate, "declared_schema", lambda paths: "")
+    for module, call, script, limit in _hdb_checks(tmp_path):
+        monkeypatch.setattr(module.subprocess, "run", hang)
+        with pytest.raises(UqsError, match=rf"{script} did not finish within {limit}s"):
+            call()

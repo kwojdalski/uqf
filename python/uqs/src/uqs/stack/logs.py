@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Iterable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -170,7 +171,8 @@ def resolve_procnames(paths: UqsPaths, procs: str) -> list[str]:
     """
     if procs == "all":
         return list_process_names(paths)
-    requested = procs.split()
+    # A name given twice is one process: twice printed every line twice (#3398).
+    requested = list(dict.fromkeys(procs.split()))
     known = list_process_names(paths)
     unknown = [name for name in requested if name not in known]
     if unknown:
@@ -291,7 +293,8 @@ def get_recent_logs(
 def unleveled_record(text: str, procname: str = "-", time: str = "") -> dict[str, str]:
     """A line that is not a log record - q's own error, its caret, a banner - kept as
     one: at INFO, marked `unleveled` so --level never hides it, and timed as the
-    record before it so it sorts beside it (STACKA-14). It is often the line that
+    record before it so it sorts beside it (STACKA-14) - or, with none before it,
+    the next record or the file's last write (#3398). It is often the line that
     says what went wrong."""
     return {
         "time": time,
@@ -325,7 +328,25 @@ def _file_records(f: Path, lines: int) -> list[dict[str, str]]:
             rec = unleveled_record(line.rstrip("\n"), procname, before)
         if rec is not None:
             records.append(rec)
+    # A line no record precedes - every line of an err_ file holding only q's
+    # own crash text - takes the next record's time, or the file's last write:
+    # an empty time sorted the newest crash before every older record (#3398).
+    lead = next((r["time"] for r in records if not r.get("unleveled")), None)
+    for rec in records:
+        if rec["time"]:
+            break
+        rec["time"] = lead if lead is not None else _mtime_stamp(f)
     return records
+
+
+def _mtime_stamp(f: Path) -> str:
+    """The file's last write as a .lg.format time, in GMT - TorQ's clock unless a
+    process runs with -localtime, which none in this tree does."""
+    try:
+        when = datetime.fromtimestamp(f.stat().st_mtime, UTC)
+    except OSError:
+        return ""
+    return when.strftime("%Y.%m.%dD%H:%M:%S.%f") + "000"
 
 
 def _recent_records(

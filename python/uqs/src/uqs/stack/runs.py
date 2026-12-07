@@ -86,8 +86,11 @@ def query(
     attach: bool = True,
     loads: tuple[str, ...] = _LOADS,
     lines: tuple[str, ...] = (),
+    what: str = "the run ledger",
 ) -> list[dict]:
     """The rows q expression `expr` returns, evaluated against the ledger.
+    `what` names what is read in a failure: the uptime record and the snapshot
+    store are read here too, and were called the run ledger (#3398).
 
     `expr` is built by its callers' own functions from validated parts,
     never from caller text, so no argument reaches q unchecked. `loads` is
@@ -111,7 +114,7 @@ def query(
         # never covered. q reads an empty directory, and whatever it creates
         # there goes with it.
         found = where if where.is_dir() else Path(empty)
-        return _query(paths, expr, found, attach, loads, q, env, lines)
+        return _query(paths, expr, found, attach, loads, q, env, lines, what)
 
 
 def _query(
@@ -123,6 +126,7 @@ def _query(
     q: Path,
     env: dict[str, str],
     extra: tuple[str, ...] = (),
+    what: str = "the run ledger",
 ) -> list[dict]:
     # `attach` validates the ledger's shape, which is exactly what `migrate`
     # must not do first - it exists to fix a shape attach refuses.
@@ -158,7 +162,7 @@ def _query(
         except subprocess.TimeoutExpired:
             # a slow q is a refusal by name, not a traceback (STACKB-19)
             raise UqsError(
-                f"reading the run ledger in {where} did not finish within 60s - "
+                f"reading {what} in {where} did not finish within 60s - "
                 "run it again once the machine is less busy"
             ) from None
     lines = [line for line in result.stdout.splitlines() if line.startswith("[")]
@@ -167,7 +171,7 @@ def _query(
         # the tail is the deepest frames; a long trace keeps both ends.
         text = (result.stdout + result.stderr).strip()
         shown = text if len(text) <= 1500 else f"{text[:300]}\n...\n{text[-1200:]}"
-        raise UqsError(f"reading the run ledger failed:\n{shown}")
+        raise UqsError(f"reading {what} failed:\n{shown}")
     return qjson.loads(lines[-1])
 
 

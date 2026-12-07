@@ -49,7 +49,7 @@ def refuse_start(
     paths: UqsPaths,
     args: Sequence[str],
     base_port: int | None,
-    overrides: start_overrides.Overrides = start_overrides.NONE,
+    overrides: start_overrides.Overrides | None = None,
 ) -> None:
     """Raise if torq.sh `args` would start what a start may not: an unknown
     process (#887), a q too old for the tree as written (#882), or ports
@@ -64,6 +64,9 @@ def refuse_start(
     A `debug` names exactly one process, as torq.sh's own check demands - which
     it makes only after these, so a `debug all` would be refused for `all`'s
     reasons rather than its own.
+
+    `overrides` None is a command that offers none (`uqs job backfill`, a
+    replay): it skips nothing, and a refusal names no override it lacks (#3398).
     """
     if not args or args[0] not in STARTING_VERBS:
         return
@@ -74,16 +77,21 @@ def refuse_start(
             f"process, not `{procs}`. Nothing was started"
         )
     stack_procs.assert_known_procnames(paths, procs)
-    if not start_overrides.skipped(paths, overrides, "q_version", args[0], procs):
+    given = start_overrides.NONE if overrides is None else overrides
+    if not start_overrides.skipped(paths, given, "q_version", args[0], procs):
         env = with_interpreter(paths)
         qtree.refuse_unloadable(paths, env)
-        refuse_unsupported(paths, procs, env)
+        refuse_unsupported(paths, procs, env, skippable=overrides is not None)
     occupancy.refuse_if_taken(paths, base_port, procs)
     attach_state.refuse_unverified_start(paths, procs, base_port)
 
 
-def refuse_unsupported(paths: UqsPaths, procs: str, env: Mapping[str, str]) -> None:
+def refuse_unsupported(
+    paths: UqsPaths, procs: str, env: Mapping[str, str], *, skippable: bool = True
+) -> None:
     """Refuse a start whose q a started job's `q` key does not name (#2747).
+    `skippable` False is a command with no `--skip-q-version-check`: its
+    refusal names only QCMD (#3398).
 
     `procs` is torq.sh's selector: process names, or `all` - the rows that
     start with the stack. Only the jobs that declare a `q` are asked about,
@@ -108,8 +116,12 @@ def refuse_unsupported(paths: UqsPaths, procs: str, env: Mapping[str, str]) -> N
                 found,
                 impl,
                 version,
-                "set QCMD to a q it names, or start it with --skip-q-version-check "
-                "--reason REASON. Nothing was started",
+                (
+                    "set QCMD to a q it names, or start it with --skip-q-version-check "
+                    "--reason REASON. Nothing was started"
+                    if skippable
+                    else "set QCMD to a q it names. Nothing was started"
+                ),
             )
         )
 
