@@ -140,5 +140,35 @@ def test_a_map_line_naming_a_missing_suite_fails(tmp_path):
     ]
 
 
+def _map_private(root: Path, *names: str) -> None:
+    with (root / gate.MAP_FILE).open("a") as fh:
+        fh.write("".join(f"src/x.q\t{fn}\ttest_x.q\n" for fn in names))
+
+
+def test_a_map_line_naming_a_function_nothing_defines_fails(tmp_path):
+    """The map lists private helpers on purpose, so a name off the surface
+    passes - but one no q file defines was renamed or removed (#3376)."""
+    root = _tree(tmp_path, [".qx.a"], [".qx.a"])
+    (root / "src").mkdir()
+    (root / "src" / "x.q").write_text(".qx.helper:{x+1};\n/ .qx.in_a_comment:{x}\n")
+    _map_private(root, ".qx.helper", ".qx.gone", ".qx.in_a_comment")
+    assert gate.problems(root) == [
+        "tests/q/coverage_map.txt:4: .qx.gone is defined by no q file under src, scripts - "
+        "it was renamed or removed; remove its line",
+        "tests/q/coverage_map.txt:5: .qx.in_a_comment is defined by no q file under src, "
+        "scripts - it was renamed or removed; remove its line",
+    ]
+
+
+def test_a_definition_under_a_context_or_by_set_counts(tmp_path):
+    root = _tree(tmp_path, [".qx.a"], [".qx.a"])
+    (root / "scripts").mkdir(exist_ok=True)
+    (root / "scripts" / "y.q").write_text(
+        "\\d .qy\nshort:{x};\n\\d .\nbare:{x};\n`.qy.made set {x};\n    .qy.inner:{x};\n"
+    )
+    _map_private(root, ".qy.short", ".qy.made", ".qy.inner", "bare")
+    assert gate.problems(root) == []
+
+
 def test_the_real_tree_is_clean():
     assert gate.problems(REPO) == []
