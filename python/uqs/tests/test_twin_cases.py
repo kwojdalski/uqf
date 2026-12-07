@@ -30,6 +30,7 @@ from uqf_airflow_provider.sensor import _untagged as sensor_untagged
 from uqf_frontend import instants
 from uqs import timefmt
 from uqs.deploy.hdb import LIST_PY
+from uqs.external import kafka_feed
 from uqs.generated import q_facts
 from uqs.model.qnames import column_name_reason
 from uqs.paths import UqsError
@@ -145,6 +146,27 @@ def test_a_nested_columns_hash_file_is_never_a_column(case: dict[str, str], tmp_
         [sys.executable, "-c", LIST_PY, str(tmp_path)], capture_output=True, text=True, check=True
     ).stdout
     assert json.loads(out)["2026.09.15"]["t"] == want
+
+
+# --- kafka_topics: kafka_feed1's topics_from vs the uqs consumer's check_topics -
+
+
+@pytest.mark.parametrize("case", cases("kafka_topics_cases.tsv"), ids=_ids("topics"))
+def test_kafka_topics_from_the_environment_are_what_kafka_feed1_subscribes(
+    case: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """$UQF_KAFKA_TOPICS as each consumer reads it (#3352): "," was refused
+    here and subscribed kafka_feed1 to no topic."""
+    declared = {"uqf.client.flow": "kafka_flow"}
+    monkeypatch.setattr(kafka_feed, "declared_topics", lambda _paths: declared)
+    option = next(o for o in kafka_feed.FEED.options if o.name == "topics")
+    topic = option.value(None, {kafka_feed.TOPICS_ENV: case["topics"]})
+    if case["subscribes"] == "refused":
+        with pytest.raises(UqsError):
+            kafka_feed.check_topics(None, topic)  # ty: ignore[invalid-argument-type]
+        return
+    want = sorted(declared) if case["subscribes"] == "every" else case["subscribes"].split(",")
+    assert list(kafka_feed.check_topics(None, topic)) == want  # ty: ignore[invalid-argument-type]
 
 
 # --- the gate -----------------------------------------------------------------

@@ -117,12 +117,15 @@
 / @param env dict of setting suffix -> string
 / @return a symbol list
 / @throws error when a listed topic is declared by no decoder job - it would be dead-lettered record by record
+/ @throws error when the list is only commas - it names no topic, and would subscribe to none (#3352)
 / @eg .qpipe.job.kafka_feed.topics_from[()!()]  ->  .qetl.kafka.topic.known[]
 .qpipe.job.kafka_feed.topics_from:{[env]
     raw:$[`TOPICS in key env; env`TOPICS; ""];
     if[0=count trim raw; :.qetl.kafka.topic.known[]];
     / a trailing or doubled comma is no topic, and a topic named twice is subscribed once (#3263)
     t:distinct `$p where 0<count each p:trim each "," vs raw;
+    / "," is no topic, not every one: uqs's Kafka consumer refuses it too (check_topics)
+    if[0=count t; '"kafka_feed: UQF_KAFKA_TOPICS \"",raw,"\" names no topic - give one, or none for every one"];
     if[count bad:t except .qetl.kafka.topic.known[];
         '"kafka_feed: UQF_KAFKA_TOPICS names ",(", " sv string bad),", which no .qetl.kafka.topic.define declares"];
     t}

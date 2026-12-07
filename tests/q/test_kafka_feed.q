@@ -463,3 +463,14 @@
     .qpipe.job.kafka_feed.on_message each .qt.qpipe.job.kafka_feed.msg each 1 2 3j;
     .qunit.assertEquals[(.qpipe.job.kafka_feed.inbox)[;`offset];1 2 3j;"three messages, in order"];
     `.qpipe.job.kafka_feed.inbox set ()};
+
+/ #3352 UQSMISC3-7: "," split to no topic, so kafka_feed1 started subscribed to none
+/ while uqs's consumer refused it. Both sides answer tests/lib/kafka_topics_cases.tsv
+/ (python/uqs/tests/test_twin_cases.py reads it too).
+.qt.qpipe.job.kafka_feed.test_the_topic_list_answers_the_shared_cases:{[t]
+    c:.qt.support.cases "kafka_topics_cases.tsv";
+    got:{@[{",",/:string .qpipe.job.kafka_feed.topics_from (enlist `TOPICS)!enlist x};x;{`refused}]} each c`topics;
+    got:{$[`refused~x; "refused"; 1_raze x]} each got;
+    want:{$["every"~x; 1_raze ",",/:string .qetl.kafka.topic.known[]; x]} each c`subscribes;
+    .qunit.assertEquals[c[`topics]!got;c[`topics]!want;"every case, as the table says"];
+    .qunit.assertThrows[.qpipe.job.kafka_feed.topics_from;(enlist `TOPICS)!enlist enlist ",";"*names no topic*";"the refusal says why"]};

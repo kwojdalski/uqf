@@ -90,7 +90,8 @@ def check_topics(paths: UqsPaths, topic: str | None) -> tuple[str, ...]:
         )
     if topic is None:
         return tuple(sorted(declared))
-    if not (topics := split(topic)):
+    # a topic named twice is consumed once, as kafka_feed1 subscribes it (#3352)
+    if not (topics := tuple(dict.fromkeys(split(topic)))):
         # "" or "," (an empty $UQF_KAFKA_TOPICS too) is no topic, not every one
         raise UqsError(f"kafka: topics {topic!r} names no topic - give one, or none for every one")
     if bad := [t for t in topics if t not in declared]:

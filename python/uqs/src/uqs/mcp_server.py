@@ -14,15 +14,18 @@ unknown tool or a bad argument - reaches the client as the CLI's
 
 from __future__ import annotations
 
+import asyncio
 import json
+import math
 import os
 import re
 import subprocess
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+import anyio
 import typer.main
 from fastmcp import FastMCP
 from fastmcp.exceptions import FastMCPError
@@ -106,40 +109,114 @@ class Ran:
     stderr: str
 
 
-def run_child(argv: list[str]) -> Ran:
+#: How long a tool's command may run before it is stopped, in seconds:
+#: $UQS_MCP_TIMEOUT_SECONDS when set. The longest a client is held, and how long
+#: an abandoned child could keep acting.
+TIMEOUT_ENV = "UQS_MCP_TIMEOUT_SECONDS"
+DEFAULT_TIMEOUT = 3600.0
+
+#: Seconds a stopped child has to exit on SIGTERM before it is killed.
+GRACE = 5.0
+
+
+def timeout() -> float:
+    """The seconds a tool's command may run ($UQS_MCP_TIMEOUT_SECONDS, else an hour)."""
+    text = os.environ.get(TIMEOUT_ENV, "").strip()
+    if not text:
+        return DEFAULT_TIMEOUT
+    try:
+        limit = float(text)
+    except ValueError:
+        limit = math.nan
+    if not limit > 0 or math.isinf(limit):
+        raise UqsError(f"${TIMEOUT_ENV}: {text!r} is not a number of seconds above zero")
+    return limit
+
+
+def child_argv(argv: list[str]) -> list[str]:
+    """The child's command line for `uqs <argv>`: our own interpreter and module."""
+    return [sys.executable, "-m", "uqs", *argv]
+
+
+async def _stop(child: asyncio.subprocess.Process) -> None:
+    """Stop `child`: SIGTERM, then SIGKILL after GRACE. Shielded, so it runs to
+    the end inside a call that was cancelled."""
+    with anyio.CancelScope(shield=True):
+        if child.returncode is not None:
+            return
+        child.terminate()
+        try:
+            await asyncio.wait_for(child.wait(), GRACE)
+        except TimeoutError:
+            child.kill()
+            await child.wait()
+
+
+async def run_child(argv: list[str]) -> Ran:
     """`uqs <argv>` in a child process, as the installed script would run it,
     with no terminal: a command that would ask refuses instead, naming --yes.
     Plain text: typer forces colour under any of _FORCES_COLOUR whatever
-    NO_COLOR says, so the child gets none of them (#3063)."""
+    NO_COLOR says, so the child gets none of them (#3063).
+
+    The child is stopped when the call is cancelled - the client gave up, or
+    the session closed - and refused once it outruns timeout(): it ran on
+    after an abandoned call, acting for no one, and held the session open (#3352)."""
+    limit = timeout()
     inherited = {k: v for k, v in os.environ.items() if k not in _FORCES_COLOUR}
     env = {**inherited, "NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "200"}
-    done = subprocess.run(  # noqa: S603 - our own interpreter and module
-        [sys.executable, "-m", "uqs", *argv],
-        capture_output=True,
-        text=True,
+    child = await asyncio.create_subprocess_exec(
+        *child_argv(argv),
         stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         env=env,
-        check=False,
     )
-    return Ran(done.returncode, done.stdout, done.stderr)
+    try:
+        stdout, stderr = await asyncio.wait_for(child.communicate(), limit)
+    except TimeoutError:
+        await _stop(child)
+        raise UqsError(
+            f"`uqs {' '.join(argv)}` did not finish within {limit:g} s and was stopped - "
+            f"${TIMEOUT_ENV} sets the limit"
+        ) from None
+    except BaseException:  # cancelled: no one is waiting for its answer
+        await _stop(child)
+        raise
+    code = child.returncode if child.returncode is not None else -1
+    return Ran(code, stdout.decode(errors="replace"), stderr.decode(errors="replace"))
 
 
 #: How a tool runs its command. Tests run the CLI in process instead, so what
 #: they patch is what the command sees (tests/mcp_support.py).
-RUN: Callable[[list[str]], Ran] = run_child
+RUN: Callable[[list[str]], Ran | Awaitable[Ran]] = run_child
 
 #: A log line on stderr: `ERROR    | message`.
 _LOGGED = re.compile(r"^(?P<level>[A-Z]+)\s*\|\s?(?P<message>.*)$")
 
 
+def _errors(text: str) -> list[str]:
+    """The ERROR messages logged in `text`, each whole: the lines after an
+    ERROR line, up to the next `LEVEL |` line, are its message's own (#3352) -
+    a foreign-bundle list, a build log's tail."""
+    errors: list[list[str]] = []
+    current: list[str] | None = None
+    for line in text.splitlines():
+        if m := _LOGGED.match(line):
+            current = [m["message"]] if m["level"] == "ERROR" else None
+            if current is not None:
+                errors.append(current)
+        elif current is not None:
+            current.append(line)
+    return ["\n".join(message).strip() for message in errors]
+
+
 def _said(ran: Ran) -> str:
-    """Why a run failed, from what it printed: its ERROR lines, else its last lines."""
-    said = _ESCAPE.sub("", f"{ran.stderr}\n{ran.stdout}")
-    lines = [line for line in said.splitlines() if line.strip()]
-    errors = [
-        m["message"] for line in lines if (m := _LOGGED.match(line)) and m["level"] == "ERROR"
-    ]
-    return " ".join(errors or lines[-5:]) or f"exited {ran.exit_code} with no output"
+    """Why a run failed, from what it printed: its ERROR messages, else its last lines."""
+    stderr, stdout = (_ESCAPE.sub("", text) for text in (ran.stderr, ran.stdout))
+    lines = [line for line in f"{stderr}\n{stdout}".splitlines() if line.strip()]
+    if errors := _errors(stderr) + _errors(stdout):
+        return "\n".join(errors)
+    return " ".join(lines[-5:]) or f"exited {ran.exit_code} with no output"
 
 
 def _document_text(stdout: str) -> str:

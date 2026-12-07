@@ -8,11 +8,15 @@ authors = [
 ]
 requires-python = ">=3.14"
 dependencies = [
+    # uqs-mcp stops a cancelled tool call's child under a shielded cancel scope (#3352)
+    "anyio>=4.15.1",
     "fastmcp>=3.4.7",
     "kola>=2.5.0",
     "loguru>=0.7.3",
     "packaging>=26.3",
     "polars>=1.31.0",
+    # uqs-mcp describes each tool parameter with a Field (#3352)
+    "pydantic>=2.13.5",
     "rich>=15.0.0",
     "textual>=8.2.8",
     "tomlkit>=0.15.2",
