@@ -1,5 +1,5 @@
 // test_attached_receiver.q - the dates attached_receiver.q asks its readers to serve
-// (.qdev.receiver.written_dates, scripts/jobs/attached_lib.q). Load qunit.q and support.q first.
+// (.qdev.receiver.written_dates and reload_owed, scripts/jobs/attached_lib.q). Load qunit.q and support.q first.
 
 system "l scripts/jobs/attached_lib.q";
 
@@ -23,7 +23,7 @@ system "l scripts/jobs/attached_lib.q";
     `.qdev.attached.dataset set `fx_markout;
     `.qetl.io.remote.journal set .qetl.io.remote.empty_journal[] upsert
         {[r] `dataset`state`rows`range_from`range_to!(`fx_markout;`committed;10;r 0;r 1)} each ranges;
-    r:@[{(1b;.qdev.receiver.written_dates x)};root;{[e] (0b;e)}];
+    r:@[{(1b;.qdev.receiver.written_dates[x;0Np])};root;{[e] (0b;e)}];
     .qetl.io.use_calendar "";
     `.qetl.io.remote.journal set was 0;
     `.qdev.attached.dataset set was 1;
@@ -82,3 +82,50 @@ system "l scripts/jobs/attached_lib.q";
     system "mkdir -p ",1_string[root],"/2026.11.30";
     got:.qt.qetl.attached_receiver.dates_in["";root;enlist 2026.11.30D00:00 2026.12.02D00:00];
     .qunit.assertEquals[got;2026.11.30 2026.12.01;"the 30th's partition is there: its missing table is a reader's problem to report"]};
+
+/ Run the reload scenario below against a journal of its own and a stand-in reload_all, then put back the
+/ journal, the dataset, reload_all and the mark.
+/ @param root the HDB root
+/ @return the dates each reload asked for, in order
+.qt.qetl.attached_receiver.reloads:{[root]
+    was:(.qetl.io.remote.journal;.qdev.attached.dataset;.qdev.attached.reload_all;.qdev.receiver.asked_since);
+    `.qdev.attached.dataset set `fx_markout;
+    `.qt.qetl.attached_receiver.asked set ();
+    `.qdev.attached.reload_all set {[dates]
+        .qt.qetl.attached_receiver.asked,:enlist dates;
+        `registered`opened`reloaded`failed!(1;1;$[.qt.qetl.attached_receiver.fail;0;1];())};
+    `.qetl.io.remote.journal set .qetl.io.remote.empty_journal[];
+    `.qdev.receiver.asked_since set 0Np;
+    r:@[.qt.qetl.attached_receiver.scenario;root;{[e] e}];
+    `.qetl.io.remote.journal set was 0;
+    `.qdev.attached.dataset set was 1;
+    `.qdev.attached.reload_all set was 2;
+    `.qdev.receiver.asked_since set was 3;
+    if[10h=type r; 'r];
+    .qt.qetl.attached_receiver.asked}
+
+/ Commit the 1st, reload; commit the 2nd, reload with a reader failing; commit the 3rd, reload twice.
+/ @param root the HDB root
+.qt.qetl.attached_receiver.scenario:{[root]
+    commit:{[d] .qetl.io.remote.journal,:`dataset`state`rows`range_from`range_to`at!(`fx_markout;`committed;10;`timestamp$d;`timestamp$d+1;.z.p)};
+    `.qt.qetl.attached_receiver.fail set 0b;
+    commit 2026.12.01;
+    .qdev.receiver.reload_owed root;
+    commit 2026.12.02;
+    `.qt.qetl.attached_receiver.fail set 1b;
+    .qdev.receiver.reload_owed root;
+    `.qt.qetl.attached_receiver.fail set 0b;
+    commit 2026.12.03;
+    .qdev.receiver.reload_owed root;
+    .qdev.receiver.reload_owed root;
+    }
+
+/ ATTACH4-6: every reload re-checked every date the receiver had ever committed. Once every reader has
+/ acknowledged a reload, the next asks only for windows committed since; a reload a reader failed keeps the
+/ mark, so the next asks again for everything since the last good one; a fresh process asks for everything.
+.qt.qetl.attached_receiver.test_a_reload_asks_only_for_what_was_committed_since_the_last_acknowledged_one:{[t]
+    asked:.qt.qetl.attached_receiver.reloads .qt.qetl.attached_receiver.root 2026.12.01 2026.12.02 2026.12.03;
+    .qunit.assertEquals[asked 0;enlist 2026.12.01;"a fresh process asks for every committed date"];
+    .qunit.assertEquals[asked 1;enlist 2026.12.02;"then only what was committed since"];
+    .qunit.assertEquals[asked 2;2026.12.02 2026.12.03;"a failed reload keeps the mark: the 2nd is asked again"];
+    .qunit.assertEquals[asked 3;`date$();"nothing committed since an acknowledged reload: nothing re-checked"]};
