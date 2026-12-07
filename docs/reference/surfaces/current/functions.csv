@@ -1881,6 +1881,7 @@ qf.mkt,lookup,function,3,refs events spec
 qf.mkt,max_clock_lead,value,,
 qf.mkt,microprice,function,4,bid_prices bid_sizes ask_prices ask_sizes
 qf.mkt,microprice_divergence,function,4,bid_prices bid_sizes ask_prices ask_sizes
+qf.mkt,mid_moves,function,1,mids
 qf.mkt,mid_price,function,2,bid_prices ask_prices
 qf.mkt,mid_price_acceleration,function,2,quotes sym
 qf.mkt,mid_price_velocity,function,2,quotes sym
@@ -1895,6 +1896,7 @@ qf.mkt,order_book_imbalance,function,3,bid_sizes ask_sizes n_levels
 qf.mkt,own_book_mids,function,1,x
 qf.mkt,price_rule,function,1,markets
 qf.mkt,price_rules,dict,,
+qf.mkt,price_ticks,function,2,px tick
 qf.mkt,queue_depletion_rate,function,3,quotes sym book_side
 qf.mkt,reference_max_age,value,,
 qf.mkt,require_tape,function,1,tape

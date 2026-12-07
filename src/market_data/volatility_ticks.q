@@ -2,7 +2,9 @@
 / price path - how often and how far the mid moves, whether it reverses - rather than off a sum of squared
 / returns. They need no regular grid: each reads the mid of every row (a mid that is not a price - null, zero, negative
 / or infinite - is left out, #3200), the moves being
-/ the differences of consecutive mids, a zero move one that did not happen. The contract is volatility.q's.
+/ the differences of consecutive mids, a zero move one that did not happen. Whether the mid moved is decided by one
+/ rule, microstructure.q's mid_moves (q's tolerant =), and a price in ticks by its price_ticks, so these measures and
+/ the Hawkes events agree on what a move is (#3340). The contract is volatility.q's.
 / .
 / References: tick balance and reversal after Hasbrouck (1991), J. Finance 46 (the trade-by-trade sign of
 / price moves); the reversal rate is the first-order negative autocorrelation of moves Roll (1984), J. Finance
@@ -17,13 +19,13 @@
 / @private
 .qf.mkt.vol_mid_priced:{[w] .qf.mkt.vol_is_price w`mid};
 
-/ The successive moves of a window's mid, the mids that are not prices left out and zero moves kept.
+/ The successive moves of a window's mid, the mids that are not prices left out and zero moves kept: mid_moves'
+/ rule, so a mid one ulp away from the last (a spread widening symmetrically) is a zero move, not a 2.2e-16 one (#3340).
 / @param w a window with mid
 / @return the differences of the priced mids, a float vector
 / @private
 .qf.mkt.vol_mid_moves:{[w]
-    m:(`float$w`mid) where .qf.mkt.vol_mid_priced w;
-    1_ deltas m};
+    .qf.mkt.mid_moves (`float$w`mid) where .qf.mkt.vol_mid_priced w};
 
 / The tick size a measure needs, refused when it is missing: a null tick would read every move as zero ticks.
 / @param name the measure
@@ -87,7 +89,9 @@
     .qf.mkt.vol_finish[`tick_move;$[0=count moves; 0n; (avg moves)%tick]]};
 
 / Distinct levels touched: how many different mid prices the window visited, a range-in-ticks proxy. With a
-/ tick, mids are first rounded to it, so jitter below a tick is one level. Formula: #distinct round(mid/tick), or #distinct mid.
+/ tick, mids are first rounded to it by price_ticks (a half tick away from zero, the half judged tolerantly: a one-tick
+/ spread's mid sits on one, #3340), so jitter below a tick is one level. Without a tick, two mids are one level when
+/ mid_moves' rule says the mid did not move between them. Formula: #distinct round(mid/tick), or #distinct mid.
 / @param w a window with time and mid
 / @param p tick (the price increment, null for exact mids; a negative or zero tick is refused)
 / @return one float (a count), null with no mid
@@ -98,9 +102,9 @@
     if[.qf.mkt.vol_thin[`tick_levels;w]; :0n];
     m:(`float$w`mid) where .qf.mkt.vol_mid_priced w;
     if[0=count m; :0n];
-    / a half rounded away from zero on every interpreter: `long$ rounds it to even on PeachQ (#3265)
-    levels:$[(q`tick)>0f; .qf.math.round_half_away m%q`tick; m];
-    .qf.mkt.vol_finish[`tick_levels;`float$count distinct levels]};
+    / exact distinct kept two mids one ulp apart as two levels; sorted, a level is where the mid moves (#3340)
+    n:$[(q`tick)>0f; count distinct .qf.mkt.price_ticks[m;q`tick]; 1+sum 0f<>.qf.mkt.mid_moves asc m];
+    .qf.mkt.vol_finish[`tick_levels;`float$n]};
 
 / Longest same-direction run: the most consecutive non-zero moves of one sign - a momentum burst, the longest
 / run of upticks or downticks. Zero moves are skipped, not counted. Formula: max length of a run of equal sign d_i, d_i<>0.
