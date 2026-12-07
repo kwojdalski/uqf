@@ -32,13 +32,25 @@
 /    lookback, so a 1h window at 00:05 holds the previous day's last 55 minutes,
 /    which a live job restarted at midnight withholds.
 / .  `time` is as_of, where the live job's is the plant's stamp a moment later.
+/ .
+/ ONE ADAPTER. The live statistic reads order_outcomes, which may gather several order
+/ sources; this twin rebuilds it from the HDB's `orders` through the orders adapter alone.
+/ While that is order_outcomes' only source the two are the same series. The day a second
+/ source is declared, a rebuilt window would leave its requests out, so the run refuses,
+/ naming it, rather than replace the live rows with a series missing a source (#3218
+/ JOBS2-10). Reading order_outcomes itself from the HDB is the redesign that lifts it.
 
 \d .
 
-/ The orders as order outcomes: the live normalizer's adapter, unchanged.
+/ The orders as order outcomes: the live normalizer's adapter, unchanged. Refused when
+/ order_outcomes reads another source too: this twin sees only orders (ONE ADAPTER above).
 / @param rows orders, with the columns hdb_orders hands over
 / @return canonical order_outcomes rows
+/ @throws hdb_order_quality_backfill: order_outcomes also reads ... - naming each other source
 .qpipe.job.hdb_order_quality_backfill.outcomes_of:{[rows]
+    if[count other:(key .qetl.job.stream.normalizer.def[`order_outcomes]`input) except `orders;
+        '"hdb_order_quality_backfill: order_outcomes also reads ",(", " sv string other),
+            " - this twin rebuilds it from orders alone, so a rebuilt window would leave those requests out"];
     .qetl.job.stream.normalizer.normalize[`order_outcomes;`orders;rows]}
 
 / The start of the window the rows belong to: the hour the first order falls in.
