@@ -23,10 +23,16 @@ functions must be:
   enters on purpose; or
 * in GAPS_FILE, the functions unmapped when this gate arrived. It only
   shrinks: a listed function that is now mapped, baselined or gone fails
-  until its line is removed, so the list cannot outlive the gap; and the list
-  may hold no more than GAPS_CEILING functions, which must come down with it.
-  The stale-line checks alone let a NEW function be added to the list and
-  pass (#3188): the ceiling is what makes adding one fail.
+  until its line is removed, so the list cannot outlive the gap; and every
+  name on it must be in GAPS_SNAPSHOT, the names it held when the gate
+  arrived, which must shrink with it. The stale-line checks alone let a NEW
+  function be added to the list and pass (#3188); a ceiling on its LENGTH let
+  one be swapped in for a gap a fix removed in the same change (GATES3-4).
+  Holding the NAMES is what makes adding one fail.
+
+A map line counts only when it names suites: an empty suite column, or a
+suite file that is not under tests/q, maps the function to nothing the
+push-time hook can run, so it fails (GATES3-3).
 
     python3 scripts/gates/check.py coverage-map
 """
@@ -41,9 +47,13 @@ MAP_FILE = "tests/q/coverage_map.txt"
 BASELINE_FILE = "tests/q/coverage_baseline.txt"
 GAPS_FILE = "tests/q/coverage_map_gaps.txt"
 
-#: How many functions GAPS_FILE may list: the count today. Only ratchets down -
-#: a shorter list must lower it, so the room a fix frees cannot take a new gap.
-GAPS_CEILING = 715
+#: The names GAPS_FILE may list: the gaps recorded when the gate arrived. Only
+#: shrinks - a name off GAPS_FILE must leave it too, so the room a fix frees
+#: cannot take a new gap, under the same count or any other.
+GAPS_SNAPSHOT = "scripts/gates/policy/coverage_map_gaps_snapshot.txt"
+
+#: Where a map line's suite files live.
+SUITES_DIR = "tests/q"
 
 
 def surface_functions(root: Path) -> set[str]:
@@ -73,6 +83,35 @@ def mapped(root: Path) -> set[str]:
     return _names(root / MAP_FILE, column=1, sep="\t")
 
 
+def unrunnable(root: Path) -> list[str]:
+    """One message per map line whose suite column names no suite, or a suite
+    file that is not under SUITES_DIR (GATES3-3)."""
+    path = root / MAP_FILE
+    if not path.exists():
+        return []
+    out = []
+    for n, line in enumerate(path.read_text().splitlines(), 1):
+        if not line.strip() or line.startswith("#"):
+            continue
+        parts = line.split("\t")
+        fn = parts[1].strip() if len(parts) > 1 else parts[0].strip()
+        suites = [s.strip() for s in parts[2].split(",")] if len(parts) > 2 else []
+        suites = [s for s in suites if s]
+        if not suites:
+            out.append(
+                f"{MAP_FILE}:{n}: {fn} names no suite file - the push-time hook has nothing "
+                "to run for it; name the suite file that enters it"
+            )
+            continue
+        for suite in suites:
+            if not (root / SUITES_DIR / suite).is_file():
+                out.append(
+                    f"{MAP_FILE}:{n}: {fn} names {suite}, which is not a file under "
+                    f"{SUITES_DIR} - name the suite file that enters it"
+                )
+    return out
+
+
 def baselined(root: Path) -> set[str]:
     """The functions tests/q/coverage_baseline.txt lists."""
     return _names(root / BASELINE_FILE)
@@ -83,9 +122,14 @@ def gaps(root: Path) -> set[str]:
     return _names(root / GAPS_FILE)
 
 
-def problems(root: Path, ceiling: int = GAPS_CEILING) -> list[str]:
-    """Every surface function nowhere, every stale gap, and a gap list off its
-    ceiling, one message each."""
+def snapshot(root: Path) -> set[str]:
+    """The names GAPS_SNAPSHOT records."""
+    return _names(root / GAPS_SNAPSHOT)
+
+
+def problems(root: Path) -> list[str]:
+    """Every surface function nowhere, every map line naming no runnable suite,
+    every stale gap, and every gap off its snapshot, one message each."""
     surface = surface_functions(root)
     known = mapped(root) | baselined(root)
     listed = gaps(root)
@@ -101,14 +145,13 @@ def problems(root: Path, ceiling: int = GAPS_CEILING) -> list[str]:
         )
     for fn in sorted(listed - surface):
         out.append(f"{GAPS_FILE}: {fn} is no longer a public function - remove its line")
-    if len(listed) > ceiling:
+    recorded = snapshot(root)
+    for fn in sorted(listed - recorded):
         out.append(
-            f"{GAPS_FILE}: lists {len(listed)} functions, over GAPS_CEILING={ceiling} - it only "
-            "shrinks; map a new function instead of listing it"
+            f"{GAPS_FILE}: {fn} was not a gap when the list was recorded ({GAPS_SNAPSHOT}) - "
+            "it only shrinks; map a new function instead of listing it"
         )
-    elif len(listed) < ceiling:
-        out.append(
-            f"{GAPS_FILE}: lists {len(listed)} functions, under GAPS_CEILING={ceiling} - lower "
-            f"GAPS_CEILING in scripts/gates/policy/coverage_map.py to {len(listed)}"
-        )
+    for fn in sorted(recorded - listed):
+        out.append(f"{GAPS_SNAPSHOT}: {fn} is off {GAPS_FILE} now - remove its line")
+    out.extend(unrunnable(root))
     return out

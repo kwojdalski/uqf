@@ -234,9 +234,11 @@
 
 / The mid-change events of a window: the seconds, from its first priced row, at which the mid changed from the previous
 / priced row, and the span of the window in seconds. A priced row is one whose mid is a price (vol_mid_priced): a zero
-/ placeholder read as one was two change events, to 0 and back (#3265).
+/ placeholder read as one was two change events, to 0 and back (#3265). Whether the mid changed is mid_moves' rule, the
+/ one the tick measures read (#3340). The span runs to the window's last row, priced or not: a window that ends on
+/ one-sided books still ends there, and measured to the last priced row it left the excitation undecayed (#3340).
 / @param w a window with time and mid
-/ @return a dictionary span (seconds from the first priced row to the last), events (seconds of each change)
+/ @return a dictionary span (seconds from the first priced row to the window's last row), events (seconds of each change)
 / @private
 .qf.mkt.vol_mid_events:{[w]
     priced:.qf.mkt.vol_mid_priced w;
@@ -244,8 +246,8 @@
     m:(`float$w`mid) where priced;
     if[2>count t; :`span`events!(0f;`float$())];
     sec:(`float$t-first t)%1e9;
-    moved:(1_ m)<>(-1_ m);
-    `span`events!(last sec;(1_ sec) where moved)};
+    moved:0f<>.qf.mkt.mid_moves m;
+    `span`events!((`float$(last w`time)-first t)%1e9;(1_ sec) where moved)};
 
 / The mean negative log-likelihood of an exponential-kernel Hawkes process on [0,horizon] (Ogata 1981).
 / Formula: -( sum_i log(mu + alpha beta A_i) - mu T - alpha sum_i (1 - exp(-beta (T - t_i))) ) / n,
@@ -302,7 +304,7 @@
 / Hawkes intensity: the model's current rate of mid changes, per second, at the window's last row - the baseline plus what
 / the window's own changes still excite (events before the window are not seen, so a window much shorter than 1/beta
 / understates it). Formula: lambda = mu + alpha beta sum_i exp(-beta (T - t_i)) over the window's mid changes t_i, T the
-/ window's span (Hawkes 1971; Bacry, Mastromatteo, Muzy 2015).
+/ window's span to its last row, priced or not (Hawkes 1971; Bacry, Mastromatteo, Muzy 2015).
 / @param w a window with time and mid
 / @param p params (required: the vol_hawkes_fit dictionary)
 / @return one float (a rate per second), null below 2 rows

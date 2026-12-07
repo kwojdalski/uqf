@@ -5,8 +5,8 @@
 # the coverage map nor tests/q/coverage_baseline.txt - unless it is here. This
 # is what the map left out when that gate arrived, and it only shrinks: a line
 # whose function is now mapped, baselined or gone fails until it is removed,
-# and GAPS_CEILING in scripts/gates/policy/coverage_map.py (its length) comes
-# down with it - a longer list fails (#3188).
+# and its line in scripts/gates/policy/coverage_map_gaps_snapshot.txt goes with
+# it - a name not in that snapshot fails, whatever the count (#3188, GATES3-4).
 # Never add to it - map a new function instead (the gate says how). A whole
 # coverage run (q tests/q/run_coverage.q -map tests/q/coverage_map.txt) maps
 # every function some suite enters, and so empties most of this list.

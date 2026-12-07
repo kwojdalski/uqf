@@ -211,18 +211,26 @@
 / after coverage. Every interruption point then leaves an UNDER-claim - a
 / re-run redoes work, which retry-safe publication tolerates - rather than
 / an over-claim, where the ledger believes work was done that was not.
+/ The order is observed AT each step (#3338): publish sees no coverage row yet,
+/ and save_checkpoint - the real one, wrapped - sees the row already staged. The
+/ end state alone is the same in whatever order the three ran. Coverage itself is
+/ never doubled; it is only counted.
 .qt.qetl.job.bounded.test_publication_precedes_coverage_which_precedes_the_checkpoint:{[t]
     spec:.qt.qetl.job.bounded.spec_for[`v1;1;2];
     .qt.fixture.reference_worker.init spec;
-    .qetl.job.bounded.runtime.finish_window[`reference;`refdata;`;spec;.qt.qetl.job.bounded.d[1];.qt.qetl.job.bounded.d[2];
-        {.qt.fixture.reference_worker.publish ([] px:enlist 1.5)}];
-    / coverage and the checkpoint are observable as state; publish is
-    / observable only through the double's call log, which is exactly why
-    / The doubles rule permits doubling it.
+    .qt.qetl.job.bounded.seen:();
+    .qt.qetl.job.bounded.real_save:.qetl.job.bounded.state.save_checkpoint;
+    .qetl.job.bounded.state.save_checkpoint:{[w;s;c] .qt.qetl.job.bounded.seen,:count value `etl_coverage; .qt.qetl.job.bounded.real_save[w;s;c]};
+    r:@[{.qetl.job.bounded.runtime.finish_window[`reference;`refdata;`;x;.qt.qetl.job.bounded.d[1];.qt.qetl.job.bounded.d[2];
+        {.qt.qetl.job.bounded.seen,:count value `etl_coverage; .qt.fixture.reference_worker.publish ([] px:enlist 1.5)}]};spec;{x}];
+    .qetl.job.bounded.state.save_checkpoint:.qt.qetl.job.bounded.real_save;
+    .qunit.assertEquals[10h=type r;0b;"setup: the window finished"];
+    / publish is observable only through the double's call log, which is
+    / exactly why the doubles rule permits doubling it.
     .qunit.assertEquals[
-        (.qt.fixture.etl.call_order[];count value `etl_coverage;not null .qetl.job.bounded.state.load_checkpoint[`reference;spec]);
-        (enlist `publish;1;1b);
-        "publish ran, then coverage was staged, then the cursor was saved"]};
+        (.qt.fixture.etl.call_order[];.qt.qetl.job.bounded.seen;count value `etl_coverage;not null .qetl.job.bounded.state.load_checkpoint[`reference;spec]);
+        (enlist `publish;0 1;1;1b);
+        "publish ran before any coverage, coverage was staged before the cursor was saved"]};
 
 / A whole run, window by window, with every adapter doubled: the doubles case.
 / NOTE on the shape of every run loop below. finish_window takes a NILADIC

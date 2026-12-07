@@ -52,13 +52,29 @@
     side:{[s] 0f^{$[count x; first x; 0n]} each s};
     (side slice`bid_sizes)+side slice`ask_sizes}
 
+/ The levels of one side of one ladder someone could deal at, by .qf.mkt.level_ok - the ONE rule (#1021), as
+/ .qf.mkt.sweep_price skips them (#1146): a null or non-positive price or size is no level (#3337).
+/ @param who the caller, for the message
+/ @param prices the ladder's prices, best first
+/ @param sizes the ladder's sizes
+/ @return (prices;sizes) of the usable levels, best first, as floats
+/ @throws error naming the caller when prices and sizes differ in length
+/ @eg .qetl.reference.usable_levels["eg";100 0n 102f;100 100 100f]  ->  (100 102f;100 100f)
+.qetl.reference.usable_levels:{[who;prices;sizes]
+    if[(count prices)<>count sizes; '"reference: ",who," - the ladder's prices and sizes must be the same length"];
+    ok:.qf.mkt.level_ok[p:"f"$prices;s:"f"$sizes];
+    (p where ok;s where ok)}
+
 / The price of filling a quantity into one side of one ladder: the first levels, to the quantity, volume-weighted.
 / @param qty the quantity to fill, positive
 / @param prices the ladder's prices, best first
 / @param sizes the ladder's sizes
-/ @return the volume-weighted price, null when the ladder holds less than the quantity
+/ @return the volume-weighted price over the usable levels (usable_levels), null when they hold less than the quantity
+/ @throws error when prices and sizes differ in length
 / @eg .qetl.reference.fill_price[150f;100 101 102f;100 100 100f]  ->  100.33333333333333
 .qetl.reference.fill_price:{[qty;prices;sizes]
+    lv:.qetl.reference.usable_levels["fill_price";prices;sizes];
+    prices:first lv; sizes:last lv;
     if[qty>sum sizes; :0n];
     behind:sums[sizes]-sizes;
     taken:0f|sizes&qty-behind;
@@ -68,11 +84,13 @@
 / @param n how many levels
 / @param prices the ladder's prices, best first
 / @param sizes the ladder's sizes
-/ @return the size-weighted price of the levels there are, null when there are none or they hold no size
+/ @return the size-weighted price of the first n usable levels (usable_levels), null when there are none
+/ @throws error when prices and sizes differ in length
 / @eg .qetl.reference.level_price[2;100 101 102f;100 300 500f]  ->  100.75
 .qetl.reference.level_price:{[n;prices;sizes]
-    p:n sublist prices;
-    s:n sublist sizes;
+    lv:.qetl.reference.usable_levels["level_price";prices;sizes];
+    p:n sublist first lv;
+    s:n sublist last lv;
     $[0f<sum s; (sum p*s)%sum s; 0n]}
 
 .qetl.reference.add_transform[`micro;`bid`ask`bid_sizes`ask_sizes;(`symbol$())!();{[slice;unused_params]

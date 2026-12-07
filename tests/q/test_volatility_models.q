@@ -546,3 +546,11 @@
     .qunit.assertEquals[(.qf.mkt.vol_mid_events gap)`events;`float$();"no change event at the placeholder"];
     f:`mu`alpha`beta!(0.2;0.5;1f);
     .qunit.assertEquals[.qf.mkt.vol_hawkes[gap;enlist[`params]!enlist f];.qf.mkt.vol_hawkes[clean;enlist[`params]!enlist f];"the same intensity as the clean window"]};
+
+.qt.qf.mkt.volatility_models.test_hawkes_intensity_is_taken_at_the_windows_last_row:{[t]
+    / #3340: mid changes at 1 s and 2 s, then one-sided books (no mid) at 3 s and 10 s. The window ends at 10 s, so by hand
+    / lambda = 0.1 + 0.5*1*(exp -9 + exp -8) = 0.1002294; taken at the last priced row (2 s) it read 0.7839, 7.8x too high.
+    w:([] time:2026.09.17D10:00:00.000000000+1000000000*0 1 2 3 10; mid:100 101 102 0n 0n);
+    f:`mu`alpha`beta!(0.1;0.5;1f);
+    .qt.support.assertApprox[enlist .qf.mkt.vol_hawkes[w;enlist[`params]!enlist f];enlist 0.1+0.5*(exp -9f)+exp -8f;1e-12;"at T = 10 s"];
+    .qunit.assertEquals[(.qf.mkt.vol_mid_events w)`span;10f;"the span runs to the last row"]};

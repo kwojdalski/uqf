@@ -660,6 +660,23 @@ def test_two_launches_of_one_job_do_not_both_claim_its_one_unit(monkeypatch):
     ]
 
 
+@pytest.mark.parametrize("lock_exists", [True, False])
+def test_a_rehearsal_holds_the_lock_only_when_its_file_is_there(monkeypatch, lock_exists):
+    """#3338: a rehearsal (lock=False) checked and launched with no lock, so two of one worker
+    both passed the check and the second reported torq.sh's "already running" no-op as a start.
+    It takes the lock whenever the file exists - holding it writes nothing - and on a stack with
+    no lock file yet it still creates none."""
+    from uqs.stack import generated
+
+    lock = generated.lock_path(cast(Any, None))
+    if lock_exists:
+        lock.touch()
+    monkeypatch.setattr(once, "refuse_if_running", lambda *a, **k: None)
+    with once.starting(cast(Any, object()), "demo_deals_feed1", None, lock=False):
+        held = str(lock) in getattr(generated._held, "locks", set())
+    assert (held, lock.exists()) == (lock_exists, lock_exists)
+
+
 def test_job_run_starts_inside_the_running_check(monkeypatch):
     """RACES-12: torq.sh is run while the check's lock is still held."""
     from uqs.stack import generated

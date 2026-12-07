@@ -466,12 +466,28 @@
 / @private
 .qetl.job.stream.rolling.publish_point:{[name;ns;d;cf;pt]
     .qetl.job.stream.rolling.note_withheld[name;ns;pt;cf];
-    out:.qetl.job.stream.rolling.compute[name;get ` sv ns,`pending;pt;cf];
+    out:.qetl.job.stream.rolling.compute_each[name;ns;d;cf;pt];
     w0:.qetl.job.stream.withheld_n;
     if[count out; (get ` sv ns,`publish)[first d`outputs;out]];
     if[.qetl.job.stream.withheld_whole w0; :0N];
     (` sv ns,`last_as_of) set pt;
     count out}
+
+/ Private: compute at one grid point; when that throws, each key on its own, so one key whose rows throw is left out
+/ of this point (its rows leave the buffer as the window passes them) and the others are published - one bad key must
+/ not hold every key's series for ever, as horizon scores each event alone (#3149, #3337).
+/ @private
+.qetl.job.stream.rolling.compute_each:{[name;ns;d;cf;pt]
+    f:{[name;cf;pt;rows] (1b;.qetl.job.stream.rolling.compute[name;rows;pt;cf])}[name;cf;pt];
+    r:@[f;rows:get ` sv ns,`pending;{[e] (0b;e)}];
+    if[first r; :last r];
+    g:group flip value flip d[`by]#rows;
+    rs:@[f;;{[e] (0b;e)}] each rows value g;
+    ok:first each rs;
+    .qetl.log.ch.warn[`transform;"a key's statistic threw - it is left out of this point, the other keys are published";
+        (enlist[`transform]!enlist name),`as_of`keys`error!(pt;count where not ok;300 sublist last first rs where not ok)];
+    if[not any ok; :0#(.qetl.transform.require["rolling job ",string name;d`transform])`output];
+    (d[`by],`window) xasc raze last each rs where ok}
 
 / Private: log when the set of window lengths withheld for want of coverage
 / changes, so a restart's gap is said once and its end too.
