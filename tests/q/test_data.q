@@ -84,3 +84,16 @@
     .qunit.assertEquals[d`SPACED;"/y";"as a space does"];
     .qunit.assertEquals[d`HASH;"a#b";"a # inside a word is the value's"];
     .qunit.assertEquals[d`LEAD;"#c";"and so is one that opens it"]};
+
+/ #3401 QUANT3-10: uqs splits a value before stripping it (#3244), so
+/ `A= # note` is empty and text glued to a closing quote is kept; q stripped
+/ first and read "# note" and "\"x\"#c".
+.qt.qdata.testParseEnvSplitsBeforeStrippingAsUqsDoes:{[t]
+    f:hsym `$"/tmp/uqf_test_data_parseenv5_",string[.z.i],".env";
+    f 0: ("A= # note";"C=\"x\"#c";"D='y'z # c";"B=plain # c");
+    d:.qdata.parseEnv[f];
+    hdel f;
+    .qunit.assertEquals[d`A;"";"a value that is only a comment is empty"];
+    .qunit.assertEquals[d`C;"x#c";"text glued to the closing quote is part of the value"];
+    .qunit.assertEquals[d`D;"yz";"a glued tail before a comment"];
+    .qunit.assertEquals[d`B;"plain";"an unquoted value still ends at its comment"]};
