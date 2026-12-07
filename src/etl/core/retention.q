@@ -174,6 +174,14 @@
     c:get hsym `$base,"/.d";
     $[count c; count get hsym `$base,"/",string first c; 0]}
 
+/ Private: warn when no date partition of the root holds the table - a misspelt
+/ table plans nothing, and an applied run removes nothing, with no word (#3404).
+/ @private
+.qetl.retention.warn_unheld:{[name;root;tbl;dts]
+    if[(count dts) and not any {[root;tbl;d] not ()~key hsym `$.qetl.io.part_path[root;d;tbl]}[root;tbl] each dts;
+        .[{.qetl.log.ch.warn[x;y;z]};(`storage;"retention: no partition of the root holds the table - is its name right?";
+            `name`root`table!(name;root;tbl));::]];}
+
 / Private: the HDB partitions older than the cutoff.
 / @private
 .qetl.retention.plan_hdb:{[name;decl;cutoff]
@@ -183,9 +191,12 @@
     if[not ()~key hsym `$(1_string root),"/par.txt";
         '"retention: ",string[name],": a segmented HDB (par.txt) is not supported"];
     dirs:key root;
-    if[not 11h=type dirs; :.qetl.retention.no_plan[]];
+    / a misspelt root planned nothing and an applied run removed nothing, forever, with no word (#3404)
+    if[not 11h=type dirs;
+        '"retention: ",string[name],": the root ",(1_string root)," is not a directory - check hdb_partitions' root"];
     dts:"D"$string each dirs;
     dts:asc dts where not null dts;
+    .qetl.retention.warn_unheld[name;root;tbl;dts];
     dts:dts where (`timestamp$dts+1)<=cutoff;
     dts:dts where dts<.z.d;
     / an empty table beside others is what retire leaves (#2871): nothing to prune -

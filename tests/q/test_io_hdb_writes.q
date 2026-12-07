@@ -152,6 +152,25 @@
     (hsym `$1_string[root],"/par.txt") 0: enlist "/elsewhere/seg1";
     .qunit.assertThrows[{[r;x] .qetl.io.hdb[r;`time]}[root];::;"*is a segmented HDB (par.txt)*";"refused when the manager is made"]};
 
+/ #3404 COREB3-16: a batch column the partition lacks is refused by name, not by a bare 'mismatch.
+.qt.qetl.io.writes.test_an_extra_batch_column_is_refused_by_name:{[t]
+    root:.qt.qetl.io.writes.root[];
+    m:.qetl.io.hdb[root;`time];
+    .qetl.io.write[m;`xc;([] time:2026.01.02D10:00 2026.01.02D11:00; sym:`a`b; px:1 2f)];
+    .qunit.assertThrows[.qetl.io.write[m;`xc;];([] time:enlist 2026.01.02D13:00; sym:enlist `d; px:enlist 4f; qty:enlist 9);
+        "hdb: the batch does not match the partition * - nothing was written; qty: batch only";"the extra column named"];
+    .qunit.assertEquals[count .qt.qetl.io.writes.part[root;2026.01.02;`xc];2;"the partition is untouched"]};
+
+/ #3404 COREB3-12: a refused keyed batch adds nothing to the sym file - the types are checked before .Q.en.
+.qt.qetl.io.writes.test_a_refused_keyed_batch_leaves_the_sym_file_alone:{[t]
+    root:.qt.qetl.io.writes.root[];
+    m:.qetl.io.hdb[root;`time];
+    o:`on_conflict`row_key!(`upsert;`sym`time);
+    .qetl.io.write_keyed[m;`ks;([] time:2026.01.02D09:00 2026.01.02D09:30; sym:`a`b; px:1 2f);o];
+    .qunit.assertThrows[.qetl.io.write_keyed[m;`ks;;o];([] time:enlist 2026.01.02D09:00; sym:enlist `JUNK1; px:enlist 5);
+        "hdb: the batch does not match the partition *";"a long px is refused"];
+    .qunit.assertEquals[get hsym `$(1_string root),"/sym";`a`b;"JUNK1 never reached the sym file"]};
+
 / --- a null guid row key (#3388 PEACHQ3-4) ------------------------------------------------
 
 / PeachQ's `?` and `in` never find a null guid, so a stored 0Ng key was judged new and `ignore appended

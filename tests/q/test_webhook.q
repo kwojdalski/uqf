@@ -70,3 +70,11 @@
     .qunit.assertEquals[f "http://a@b@h:1/x@y";("http://";enlist "a";"b@h:1";"/x@y");"the credentials end at the first @, as .Q.hap's do"];
     .qunit.assertThrows[f;"hook.invalid/a";"webhook: hook.invalid/a has no scheme*";"a URL with no scheme"];
     .qunit.assertTrue[not (string .qetl.webhook.exchange) like "*.Q.hap*";"and the exchange no longer calls .Q.hap"]};
+
+/ #3404 COREA3-6: a query with no path ends the authority, as a "/" does; .Q.hap put it in the host and lost it.
+.qt.qetl.webhook.test_a_query_with_no_path_is_kept_on_the_path:{[t]
+    f:.qetl.webhook.split_url;
+    .qunit.assertEquals[f "http://hook.invalid?token=abc";("http://";"";"hook.invalid";"/?token=abc");"the query is the path's"];
+    .qunit.assertEquals[f "http://hook.invalid:8080?k=v";("http://";"";"hook.invalid:8080";"/?k=v");"after a port too"];
+    .qunit.assertEquals[f "http://hook.invalid#x";("http://";"";"hook.invalid";"/#x");"a fragment ends the host"];
+    .qunit.assertEquals[.qetl.webhook.wire_parts f "http://hook.invalid?token=abc";("/?token=abc";"");"and the request carries the token"]};

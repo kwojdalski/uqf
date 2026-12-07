@@ -35,7 +35,7 @@
 / @throws error if n_levels is not a positive integer
 / @eg .qf.mkt.vwmp_skew[enlist 1.1000 1.0998;enlist 100 100;enlist 1.1002 1.1004;enlist 100 100;2]  -> ,0f
 .qf.mkt.vwmp_skew:{[bid_prices;bid_sizes;ask_prices;ask_sizes;n_levels]
-    .qf.mkt.require_levels[`vwmp_skew;n_levels];
+    n_levels:.qf.mkt.require_levels[`vwmp_skew;n_levels];
     n:count bid_prices;
     result:n#0n;
     i:0;

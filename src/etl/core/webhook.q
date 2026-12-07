@@ -48,19 +48,21 @@
 / .
 / PeachQ has no .Q.hap, so every webhook and alert delivery failed there (#3262).
 / The credentials are what precedes the first `@` of the authority (the part
-/ before the first `/` after the scheme), "" without one; the path keeps its
-/ query and fragment, and is "/" when the URL has none.
+/ before the first `/`, `?` or `#` after the scheme), "" without one; the path
+/ keeps its query and fragment, and is "/" when the URL has none - "/?k=v" for
+/ a query with no path, where .Q.hap leaves the query in the host (#3404).
 / @param url the URL, a string
 / @return the four strings
 / @throws error when the URL has no scheme (KDB-X's .Q.hap signals 'domain)
 / @eg .qetl.webhook.split_url "http://u:p@hook.invalid:8080/a/b"  ->  ("http://";"u:p";"hook.invalid:8080";"/a/b")
+/ @eg .qetl.webhook.split_url "http://hook.invalid?token=x"  ->  ("http://";"";"hook.invalid";"/?token=x")
 .qetl.webhook.split_url:{[url]
     i:first url ss "://";
     if[null i; '"webhook: ",url," has no scheme - write http:// or https://"];
     rest:(i+3)_url;
-    auth:(rest?"/")#rest;
+    auth:(min rest?"/?#")#rest;
     path:(count auth)_rest;
-    if[0=count path; path:enlist "/"];
+    if[not "/"=first path; path:"/",path];
     k:auth?"@";
     $[k=count auth; ((i+3)#url;"";auth;path); ((i+3)#url;k#auth;(k+1)_auth;path)]}
 

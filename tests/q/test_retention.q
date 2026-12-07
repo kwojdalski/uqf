@@ -505,3 +505,16 @@
     .qunit.assertTrue[all `rt_mix_hdb`rt_mix_runs`rt_mix_up`rt_mix_order in .qetl.retention.declared[];"all four are declared"];
     .qunit.assertEquals[{(.qetl.retention.decl_of x)`kind} each `rt_mix_hdb`rt_mix_runs`rt_mix_up`rt_mix_order;
         `hdb_partitions`ledger_rows`uptime_sessions`uptime_sessions;"each reads back as the dictionary it was declared as"]};
+
+/ #3404 COREB3-9: a misspelt root is refused, not planned as nothing forever.
+.qt.qetl.retention.test_a_root_that_is_not_a_directory_is_refused:{[t]
+    .qt.qetl.retention.declare[`rt_typo_root;`:/no/such/hdb_root];
+    .qunit.assertThrows[.qetl.retention.run[`rt_typo_root;;()!()];.qt.qetl.retention.as_at;
+        "retention: rt_typo_root: the root /no/such/hdb_root is not a directory - check hdb_partitions' root";"refused by name"]};
+
+/ #3404 COREB3-9: a table no partition holds plans nothing, and says so.
+.qt.qetl.retention.test_a_table_no_partition_holds_is_warned:{[t]
+    root:.qt.qetl.retention.hdb[];
+    .qetl.retention.define[`rt_typo_table;`kind`root`table`dataset`horizon!(`hdb_partitions;root;`rtdealz;`rtdeals_ds;30D)];
+    lines:.qt.support.captured_log[0b;{.qetl.retention.run[`rt_typo_table;.qt.qetl.retention.as_at;()!()]}];
+    .qunit.assertTrue[any {x like "*no partition of the root holds the table*"} each lines[;2];"a warning names it"]};

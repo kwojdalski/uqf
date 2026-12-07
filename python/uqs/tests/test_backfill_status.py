@@ -167,3 +167,21 @@ def test_each_worker_of_a_destination_has_its_own_row(world):
         "fills_backfill": ("abc123def456", "failed"),
         "orders_backfill": ("abc123def456", "completed"),
     }
+
+
+def test_the_newest_log_is_found_by_its_stamp_not_its_mtime(world):
+    """GROWTH3-5: the newest log is read off the stamp in its name, so status does not
+    stat every log an attachment ever wrote - an older run touched since is not newer."""
+    state = leave(
+        world, "pb-uat", "abc123", {"worker": "w", "state": "failed", "outcome": "failed"}
+    )
+    leave(
+        world,
+        "pb-uat",
+        "abc123",
+        {"worker": "w", "state": "completed", "outcome": "queryable", "queryable": True},
+        stamp="b",
+    )
+    os.utime(state / "logs" / "w-b.log", (1, 1))
+    (row,) = backfill_status.rows(world.paths)
+    assert row["outcome"] == "queryable"

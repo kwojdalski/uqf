@@ -115,7 +115,7 @@
 
 / The rows of .cmp's plan one run selects: planned over every partition (maxage 0W)
 / with the scoped config, narrowed to `days`, given `change`, each row with the
-/ minage its policy gives it.
+/ minage its policy gives it. .qtorq.compress.selected_to, with no bound on age.
 / @param hdb the HDB root, a file symbol
 / @param conf the compression config, a file symbol or string path (.cmp.inputcsv)
 / @param only the tables to reach, or () for all
@@ -125,10 +125,25 @@
 / @return the plan's rows, with policy_minage
 / @throws error when .cmp is not loaded, or checkcsv refuses the config or the change
 .qtorq.compress.selected:{[hdb;conf;only;older;days;change]
+    .qtorq.compress.selected_to[hdb;conf;only;older;days;change;0W]}
+
+/ The rows of .cmp's plan one run selects, as .qtorq.compress.selected, planned only
+/ over partitions at most `maxage` old: .cmp.showcomp neither lists the size of nor
+/ reads the header of a file in an older one.
+/ @param hdb the HDB root, a file symbol
+/ @param conf the compression config, a file symbol or string path (.cmp.inputcsv)
+/ @param only the tables to reach, or () for all
+/ @param older the least age, in days
+/ @param days (first;last) partitions, inclusive, either null for open; () for the policy's
+/ @param change dict of calgo, cblocksize, clevel overriding the policy's, or ()!()
+/ @param maxage the oldest partition planned, in days (0W for all)
+/ @return the plan's rows, with policy_minage
+/ @throws error when .cmp is not loaded, or checkcsv refuses the config or the change
+.qtorq.compress.selected_to:{[hdb;conf;only;older;days;change;maxage]
     c:.qtorq.compress.config[conf];
     explicit:0<count days;
     sc:.qtorq.compress.scope[c;only;older;explicit];
-    p:.qtorq.compress.in_tmp {[hdb;sc;dir] .qtorq.compress.plan[hdb;.qtorq.compress.write_conf[dir;sc];0W]}[hdb;sc];
+    p:.qtorq.compress.in_tmp {[hdb;sc;maxage;dir] .qtorq.compress.plan[hdb;.qtorq.compress.write_conf[dir;sc];maxage]}[hdb;sc;maxage];
     if[explicit; if[not null days 0; p:select from p where partition>=days 0]];
     if[explicit; if[not null days 1; p:select from p where partition<=days 1]];
     if[count change;
@@ -283,11 +298,61 @@
     if[0=count ts; :.qtorq.compress.apply_held p];
     .qetl.io.claimed[hdb;`$(string ts),\:"/",string first p`partition;.qtorq.compress.apply_held;enlist p]}
 
+/ Days beyond the policy's largest minage the scheduled run plans, and how far back it
+/ reads the coverage ledger for a partition written into the past:
+/ UQF_COMPRESS_REPLAN_DAYS, else 7. Unreadable or negative is the default.
+/ @return the days, a long
+/ @eg .qtorq.compress.replan_days[]  ->  7
+.qtorq.compress.replan_days:{[] .qtorq.compress.days_of[getenv`UQF_COMPRESS_REPLAN_DAYS;7]}
+
+/ How often the scheduled run plans every partition, whatever its age: one day in
+/ UQF_COMPRESS_FULL_SWEEP_DAYS, else 7; 1 plans every partition on every run. What
+/ catches a partition no ledger saw written, and a policy changed for old partitions.
+/ @return the days, a long, at least 1
+/ @eg .qtorq.compress.full_sweep_days[]  ->  7
+.qtorq.compress.full_sweep_days:{[] 1|.qtorq.compress.days_of[getenv`UQF_COMPRESS_FULL_SWEEP_DAYS;7]}
+
+/ Private: a count of days read from an environment variable's text, `default` when it
+/ is empty, unreadable or negative.
+/ @private
+.qtorq.compress.days_of:{[v;default]
+    $[0=count v; default; null j:"J"$v; default; j<0; default; j]}
+
+/ The oldest day the coverage ledger saw written in the last replan_days: the first day
+/ of every claim recorded since. Null when nothing was, or there is no ledger.
+/ @return a date, or 0Nd
+.qtorq.compress.written_since:{[]
+    if[()~key hsym `$.qetl.coverage.ledger_path[]; :0Nd];
+    since:.z.p-(.qtorq.compress.replan_days[]*1D);
+    exec min `date$range_from from .qetl.coverage.read_disk[] where recorded_at>=since}
+
+/ Has this process's scheduled run planned every partition once? Its first run always
+/ does, so a stack that has just started, or just been given a policy, is brought to it.
+.qtorq.compress.swept:0b
+
+/ How old a partition the scheduled run plans (GROWTH3-9). A partition past the policy's
+/ largest minage was brought to it when it passed that age, so planning it again each
+/ day re-reads every file of the HDB to change nothing. The run plans back to that
+/ minage plus replan_days - the margin for days housekeeping did not run - and further,
+/ to the oldest day the ledger saw written lately, so a backfill into the past is still
+/ compressed the next day. It plans everything on its process's first run, and on one
+/ day in full_sweep_days.
+/ @param c TorQ's config rows (.qtorq.compress.config)
+/ @param written the oldest day written lately (written_since), or 0Nd
+/ @param today the day of the run
+/ @param swept 1b when this process has already planned every partition once
+/ @return the maxage to plan with, in days; 0W on a full sweep
+/ @eg .qtorq.compress.reach[([] table:enlist `default; minage:enlist 10i; column:`default; calgo:2i; cblocksize:17i; clevel:6i);0Nd;2026.12.08;1b]  ->  17
+.qtorq.compress.reach:{[c;written;today;swept]
+    if[(not swept) or 0=(today-2000.01.01) mod .qtorq.compress.full_sweep_days[]; :0W];
+    m:0^exec max minage from c where minage<.qtorq.compress.never;
+    (`long$m+.qtorq.compress.replan_days[])|$[null written; 0; `long$today-written]}
+
 / The scheduled run (housekeeping1's hdbcompress, #2150): the selection `uqs data compress
-/ --apply` makes with no scope given - .qtorq.compress.selected over the whole policy -
-/ run as that command runs it, partition by partition, oldest first, each through
-/ .qtorq.compress.apply_held, so the hold is read again as each partition is reached
-/ (#2176). Each partition is run holding a scoped claim on the tables it compresses there
+/ --apply` makes with no scope given - .qtorq.compress.selected over the whole policy,
+/ planned back only as far as .qtorq.compress.reach (GROWTH3-9) - run as that command
+/ runs it, partition by partition, oldest first, each through .qtorq.compress.apply_held,
+/ so the hold is read again as each partition is reached (#2176). Each partition is run holding a scoped claim on the tables it compresses there
 / (.qtorq.compress.claimed, #3076), the claim a writer of those tables waits out: no
 / backfill appends to a partition while .cmp swaps its files, which is what would put a
 / column's older contents back, and a backfill of anything else runs beside it. A claim
@@ -303,9 +368,13 @@
 / @throws what apply_held throws - a named error when a file did not reach its target
 /   state, every partition before it done and valid - and the lock's error after its wait
 .qtorq.compress.run_held:{[hdb;conf]
-    p:select from .qtorq.compress.selected[hdb;conf;();0;();()!()] where action<>`skip;
+    / .z.D, not .z.d: .cmp.hdbstructure ages partitions by the local day, and the bound must agree
+    m:.qtorq.compress.reach[.qtorq.compress.config conf;.qtorq.compress.written_since[];.z.D;.qtorq.compress.swept];
+    p:select from .qtorq.compress.selected_to[hdb;conf;();0;();()!();m] where action<>`skip;
     r:.qtorq.compress.apply_plan 0#p;
     r:r,raze {[hdb;p;pt] .qtorq.compress.claimed[hdb;select from p where partition=pt]}[hdb;p] each asc distinct p`partition;
+    / only a run that reached every partition counts as the sweep: one that threw is tried again
+    if[0W=m; `.qtorq.compress.swept set 1b];
     if[count r; .qtorq.reload_hdb_held hdb];
     r}
 
