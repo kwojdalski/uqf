@@ -243,6 +243,14 @@ def test_a_cast_or_take_the_reader_cannot_read_is_refused_by_name():
         symbols("2#`a`b`c")
 
 
+@pytest.mark.parametrize("value", ["distinct `a`b", "`a`b except `b", "` a", "2#`a`b`c"])
+def test_a_name_or_verb_in_a_symbol_list_is_refused_not_read_as_a_table(value):
+    """MODSCAF3-10: `distinct` came back as a symbol, and `` `b except `` merged into
+    `bexcept`. A value with no symbol at all (a computed list) is not covered: deferred."""
+    with pytest.raises(UqsError, match="is not a symbol list this can read"):
+        symbols(value)
+
+
 def test_every_q_string_escape_in_a_note_is_decoded_as_q_decodes_it():
     """MODSCAF-9: \\r came back as `r`, and \\012 - a newline by its octal
     code - as `012`. What q's -3! of the same literal shows."""

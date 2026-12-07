@@ -335,7 +335,8 @@ compression. Without a range it selects every partition at least as old as the
 policy's minimum age for its table plus `--older-than`, counted from today as
 TorQ counts it. With a range the policy's minimum age is set aside, and
 `--older-than` alone bounds the age. The newest partition is never compressed: a
-range that names it is refused, and `--older-than` alone leaves it out.
+range that ends on it (`--to`, `--date`) is refused, and a selection with no end
+of its own (`--older-than`, `--from` or `--last` alone) leaves it out.
 `--stop-file FILE` and `--stop-at TIME` (with its timezone) end the run cleanly
 before the next column; `--reserve-bytes` is the free space to keep. The codec
 must be one this q can write: `gzip` and `qipc` on KDB-X and PeachQ, `snappy`
