@@ -222,13 +222,23 @@ def test_the_policy_receives_the_route_path_and_table():
     assert [(r.path, r.table) for r in seen] == [("/query", None), ("/query", "position")]
 
 
-def test_health_and_catalog_are_not_behind_the_seam():
-    """Liveness and the queryable-surface description carry no data, and
-    gating them would make an unauthorised caller unable to discover why.
-    """
-    c, _ = client(policy=deny_paths({"/health", "/catalog"}))
+def test_health_is_not_behind_the_seam():
+    """Liveness carries no data, and gating it would make an unauthorised
+    caller unable to discover why."""
+    c, _ = client(policy=deny_paths({"/health"}))
     assert c.get("/health").status_code == 200
-    assert c.get("/catalog").status_code == 200
+
+
+def test_catalog_is_behind_the_seam_and_lists_only_permitted_tables():
+    """/catalog lists every table's name and column types (FRONT4-3): a path
+    policy refuses it, and a table policy hides the tables /query refuses."""
+    c, _ = client(policy=deny_paths({"/catalog"}))
+    assert c.get("/catalog").status_code == 403
+    c, _ = client(policy=deny_tables({"position"}))
+    resp = c.get("/catalog")
+    assert resp.status_code == 200, resp.text
+    names = [t["name"] for t in resp.json()["tables"]]
+    assert names and "position" not in names
 
 
 # --- every route goes through the seam -------------------------------------
@@ -245,7 +255,6 @@ def test_health_and_catalog_are_not_behind_the_seam():
 UNGUARDED = {
     "/health": "liveness probe - no data, no identity",
     "/me/capabilities": "what the caller may do - a refused caller must be able to see why",
-    "/catalog": "describes the queryable surface - a refused caller must be able to see why",
 }
 
 
@@ -291,6 +300,7 @@ SAMPLES: dict[tuple[str, str], dict] = {
     ("DELETE", "/services/{target}/files"): {"json": {"paths": ["shared/file"], "confirmed": True}},
     # FRONTPY-20: the API's document and its viewers are guarded routes too
     ("GET", "/openapi.json"): {},
+    ("GET", "/catalog"): {},
     ("GET", "/docs"): {},
     ("GET", "/redoc"): {},
     ("GET", "/ops/queue"): {},
