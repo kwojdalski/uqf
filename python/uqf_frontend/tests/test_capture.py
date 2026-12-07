@@ -410,3 +410,54 @@ def test_the_archive_keeps_each_rows_instant_to_the_nanosecond_in_utc(tmp_path):
         for line in (tmp_path / "usage-rdb1.jsonl").read_text().splitlines()
     ]
     assert times == ["2026-09-15T12:00:00.000000100Z", "2026-09-15T12:00:00.000000500Z"]
+
+
+def _age(path, day: dt.date) -> None:
+    """Make `path` look last written on `day` (UTC noon)."""
+    import os
+
+    when = dt.datetime(day.year, day.month, day.day, 12, tzinfo=dt.UTC).timestamp()
+    os.utime(path, (when, when))
+
+
+def test_the_archive_is_rotated_daily_and_old_days_removed(tmp_path):
+    """GROWTH3-12: an archive kept whole grew with uptime. The active file is
+    renamed to its last day when a later day's first row arrives, and a day
+    older than the retention is removed."""
+    sink = JsonlSink(tmp_path, retention_days=2)
+    today = dt.datetime.now(dt.UTC).date()
+    stale = tmp_path / f"usage-rdb1.{today - dt.timedelta(days=5):%Y%m%d}.jsonl"
+    stale.write_text(json.dumps(row(1), default=str) + "\n")
+    sink.append("rdb1", [row(10)])
+    active = tmp_path / "usage-rdb1.jsonl"
+    _age(active, today - dt.timedelta(days=1))
+    sink.append("rdb1", [row(11)])
+    yesterday = tmp_path / f"usage-rdb1.{today - dt.timedelta(days=1):%Y%m%d}.jsonl"
+    assert [json.loads(line)["id"] for line in yesterday.read_text().splitlines()] == [10]
+    assert [json.loads(line)["id"] for line in active.read_text().splitlines()] == [11]
+    assert not stale.exists(), "a day past the retention is removed"
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted([active.name, yesterday.name])
+
+
+def test_a_rotation_never_touches_another_process_whose_name_starts_the_same(tmp_path):
+    sink = JsonlSink(tmp_path, retention_days=1)
+    other = tmp_path / "usage-rdb1.x.20000101.jsonl"
+    other.write_text("{}\n")
+    sink.append("rdb1", [row(10)])
+    assert other.exists()
+
+
+def test_the_watermark_and_the_instant_resume_across_a_rotation(tmp_path):
+    """The resume path reads the previous day when the active file holds no
+    complete row, or every row it holds shares the instant asked about."""
+    same = row(12, tail_ns=5)
+    sink = JsonlSink(tmp_path)
+    sink.append("rdb1", [row(10), same | {"id": 1}])
+    active = tmp_path / "usage-rdb1.jsonl"
+    _age(active, dt.datetime.now(dt.UTC).date() - dt.timedelta(days=1))
+    sink.rotate("rdb1")
+    assert not active.exists()
+    assert sink.last_watermark("rdb1") == same["time_ns"]
+    sink.append("rdb1", [same | {"id": 2}])
+    assert [r["id"] for r in sink.rows_at("rdb1", same["time_ns"])] == [2, 1]
+    assert sink.last_watermark("rdb1") == same["time_ns"]

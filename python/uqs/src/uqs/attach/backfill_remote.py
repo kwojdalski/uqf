@@ -46,6 +46,7 @@ from uqs.attach import (
     backfill_forced,
     backfill_owner,
     config,
+    run_log_retention,
     service,
 )
 from uqs.attach.backfill import (
@@ -230,6 +231,7 @@ def launch_remote(
         ]  # fmt: skip
         logs = dest.state_dir / LOGS
         logs.mkdir(parents=True, exist_ok=True)
+        run_log_retention.prune(logs, worker)  # GROWTH3-5
         log = logs / f"{worker}-{datetime.now(UTC).strftime(LOG_STAMP)}.log"
         # the receiver's password goes to the child by environment, never by command line
         env = {
