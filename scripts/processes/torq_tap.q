@@ -13,7 +13,8 @@
 / startwithall=0 (a debug utility, not part of the standing demo stack) -
 / start it explicitly with `uqs start tap1`, then watch it with
 / `uqs logs -f tap1`. Each line's `id` field (see
-/ stack/logs.py's parse_log_line/_LOG_FIELDS) is the table name that ticked, so
+/ stack/logs.py's parse_log_line/_LOG_FIELDS) is the channel, `ipc`; the table
+/ that ticked is in the trailing context as table=`quotes, so
 / `uqs logs -f tap1 | grep quotes`-style filtering works even
 / without narrowing the subscription itself.
 
@@ -77,8 +78,8 @@ system"l ",getenv[`UQF_ROOT],"/src/etl/core/log.q";
 
 \d .
 
-/ Receive every tapped table's ticks and log the table name (as the log
-/ line's `id` field) plus the raw batch, unmodified - .Q.s1 handles whatever
+/ Receive every tapped table's ticks and log the table name (in the log
+/ line's table= context; its `id` field is the channel, ipc) plus the raw batch, unmodified - .Q.s1 handles whatever
 / shape x happens to arrive in (a table, or a list of columns) without
 / needing to know which.
 / .
