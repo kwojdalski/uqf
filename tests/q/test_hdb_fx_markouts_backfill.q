@@ -327,7 +327,7 @@
 / --- readiness: the window's end plus the furthest horizon must be inside the books -----
 
 .qt.qpipe.job.hdb_fx_markouts_backfill.test_complete_through_is_the_latest_book_less_the_furthest_horizon:{[t]
-    r:.qt.qpipe.job.hdb_fx_markouts_backfill.with_hdb {.qpipe.source.hdb_fx_markouts.complete_through[.qt.qpipe.job.hdb_fx_markouts_backfill.hdb]};
+    r:.qt.support.without_receipt_skew {.qt.qpipe.job.hdb_fx_markouts_backfill.with_hdb {.qpipe.source.hdb_fx_markouts.complete_through[.qt.qpipe.job.hdb_fx_markouts_backfill.hdb]}};
     .qunit.assertEquals[r;2026.09.17D10:00:25-0D00:00:10;"the last book is at 10:00:25 and the furthest horizon is 10s"]};
 
 / #3147 HDB-1: the books of the next day have landed and its fills have not
@@ -337,7 +337,7 @@
                 bid:enlist 1.1; ask:enlist 1.1002; clock:enlist `venue);
         .qpipe.source.hdb_fx_markouts.complete_through[.qt.qpipe.job.hdb_fx_markouts_backfill.hdb]};
     `.qt.qpipe.job.hdb_fx_markouts_backfill.fills_late set f;
-    r:.qt.qpipe.job.hdb_fx_markouts_backfill.with_hdb {.qt.qpipe.job.hdb_fx_markouts_backfill.fills_late[]};
+    r:.qt.support.without_receipt_skew {.qt.qpipe.job.hdb_fx_markouts_backfill.with_hdb {.qt.qpipe.job.hdb_fx_markouts_backfill.fills_late[]}};
     .qunit.assertEquals[r;2026.09.17D10:00:21;"no further than the newest execution: the next day is not planned before its fills land"]};
 
 .qt.qpipe.job.hdb_fx_markouts_backfill.test_complete_through_reads_only_the_fx_books:{[t]
@@ -346,7 +346,7 @@
             sym:(`EURUSD;`$"BTC-USDT"); source:`a`binance; market:`fx`crypto; bid:1.1 62000f; ask:1.1002 62010f; clock:2#`venue);
         .qpipe.source.hdb_fx_markouts.complete_through[.qt.qpipe.job.hdb_fx_markouts_backfill.hdb]};
     `.qt.qpipe.job.hdb_fx_markouts_backfill.mixed set f;
-    r:.qt.qpipe.job.hdb_fx_markouts_backfill.with_hdb {.qt.qpipe.job.hdb_fx_markouts_backfill.mixed[]};
+    r:.qt.support.without_receipt_skew {.qt.qpipe.job.hdb_fx_markouts_backfill.with_hdb {.qt.qpipe.job.hdb_fx_markouts_backfill.mixed[]}};
     .qunit.assertEquals[r;2026.09.17D10:00:15;"the newest FX book less the furthest horizon, not the newest crypto one"]};
 
 .qt.qpipe.job.hdb_fx_markouts_backfill.test_an_hdb_without_books_vouches_for_nothing:{[t]

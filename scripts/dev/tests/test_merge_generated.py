@@ -155,3 +155,45 @@ def test_only_a_merge_or_a_rebase_is_regenerated_after(conflict: Path) -> None:
     assert mg.regenerated_after(conflict, {"GIT_REFLOG_ACTION": "pull origin"})
     assert not mg.regenerated_after(conflict, {"GIT_REFLOG_ACTION": "cherry-pick"})
     assert not mg.regenerated_after(conflict, {})
+
+
+def _stopped_merge(conflict: Path) -> None:
+    """Merge `b` into `a` where notes.txt conflicts too: the driver keeps
+    load_plan.q, the merge stops on notes.txt, which is then resolved."""
+    for side in ("a", "b"):
+        git(conflict, "checkout", "-q", side)
+        (conflict / "notes.txt").write_text(f"{side}\n")
+        git(conflict, "add", "notes.txt")
+        git(conflict, "commit", "-q", "-m", f"notes {side}")
+    git(conflict, "checkout", "-q", "a")
+    mg.install(cwd=conflict)
+    assert git(conflict, "merge", "-q", "--no-edit", "b", check=False).returncode != 0
+    (conflict / "notes.txt").write_text("both\n")
+    git(conflict, "add", "notes.txt")
+
+
+def test_a_stopped_merge_is_regenerated_before_its_commit(conflict: Path, capsys) -> None:
+    """`git merge --continue` runs no post-merge: the commit that concludes a
+    stopped merge regenerates first instead of losing `b`'s side (#3350)."""
+    _stopped_merge(conflict)
+    assert mg.before_commit(dry_run=True, cwd=conflict) == 1, "the commit is stopped"
+    captured = capsys.readouterr()
+    assert "derive.py operational-docs" in captured.out
+    assert f"no post-merge hook would regenerate {PLAN}" in captured.err
+
+
+def test_git_runs_the_check_when_a_stopped_merge_is_continued(conflict: Path) -> None:
+    _stopped_merge(conflict)
+    hook = conflict / ".git" / "hooks" / "pre-commit"
+    hook.write_text("#!/bin/sh\nexec python3 scripts/dev/merge_generated.py before-commit\n")
+    hook.chmod(0o755)
+    r = git(conflict, "-c", "core.editor=true", "merge", "--continue", check=False)
+    assert r.returncode != 0, "derive.py cannot run here, so the first commit stops"
+    assert f"no post-merge hook would regenerate {PLAN}" in r.stderr
+    assert git(conflict, "rev-parse", "-q", "--verify", "MERGE_HEAD", check=False).returncode == 0
+
+
+def test_outside_a_merge_the_commit_check_does_nothing(conflict: Path, capsys) -> None:
+    mg.record_file(conflict).write_text(f"{PLAN}\t{mg.operation(conflict)}\n")
+    assert mg.before_commit(dry_run=True, cwd=conflict) == 0
+    assert capsys.readouterr().out == ""

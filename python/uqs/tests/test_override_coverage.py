@@ -30,7 +30,7 @@ from uqs.deploy import control, portable
 from uqs.deploy import overrides as deploy
 from uqs.paths import UqsError, repo_root
 from uqs.scaffold import remove_policy as remove
-from uqs.stack import bundles
+from uqs.stack import bundle_edits
 from uqs.stack import start_overrides as start
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "uqs"
@@ -54,7 +54,7 @@ def test_every_guardrail_belongs_to_an_owner_that_enforces_it():
         *portable.GUARDRAILS,
         *remove.GUARDRAILS,
         *hdb_write_policy.GUARDRAILS,
-        *bundles.GUARDRAILS,
+        *bundle_edits.GUARDRAILS,
     ]
     assert list(safety.registry()) == owned
 

@@ -87,7 +87,8 @@ def refuse_taken(new: Iterable[Declaration], existing: Iterable[Declaration], ro
     another refuses (#2824, #2835). A job name is one namespace,
     `.qpipe.job.<name>`, across kinds (#2500); a procname is one process
     (#1572), and is taken if a declaration in `existing` claims it, tap1-like
-    NON_JOB_PIPELINES run it, or the vendored TorQ stack does (#2823). Each of
+    NON_JOB_PIPELINES run it, or the vendored TorQ stack does (#2823). A procname
+    may not be another job's name, nor a job name another's procname (#3348). Each of
     `new` is checked against the others too. And a new process must have a
     port: one whose offset would leave this runtime's span is refused (#2949).
     """
@@ -110,6 +111,20 @@ def refuse_taken(new: Iterable[Declaration], existing: Iterable[Declaration], ro
             raise UqsError(
                 f"{d.name} would run as {d.procname}, which {taken[d.procname]} already runs - "
                 "one process runs one job: pick another --proc"
+            )
+        # A selected load (.qetl.load.files) reads a name as a procname first and
+        # a job name second, so a procname that is another job's name - or a job
+        # named like another's procname - took over that job's load (#3348).
+        if d.procname in names:
+            raise UqsError(
+                f"{d.name} would run as {d.procname}, which is the name of a {names[d.procname]} "
+                "job - a selected load would load this job in its place: pick another --proc"
+            )
+        if d.name in taken:
+            raise UqsError(
+                f"a job called {d.name!r} would share its name with process {d.name}, which "
+                f"{taken[d.name]} runs - a selected load would load that job in its place: "
+                "pick another name"
             )
         names[d.name] = d.kind.value
         taken[d.procname] = d.name

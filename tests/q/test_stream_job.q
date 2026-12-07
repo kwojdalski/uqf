@@ -554,10 +554,23 @@
         bid_prices:enlist enlist bid; bid_sizes:enlist enlist 5e6;
         ask_prices:enlist enlist ask; ask_sizes:enlist enlist 5e6)}
 
-.qt.qetl.job.stream.test_cross_mirrors_its_quotes:{[t]
+.qt.qetl.job.stream.test_cross_keeps_the_newest_quote_of_each_sym:{[t]
     .qt.qetl.job.stream.reset[];
     .qpipe.job.cross.on_batch[`fx_orderbook;.qt.qetl.job.stream.quote_row[.qt.qetl.job.stream.d[0];`GBPUSD;1.3;1.3002]];
-    .qunit.assertEquals[count .qpipe.job.cross.fx_orderbook;1;"the batch lands in the mirror"]};
+    .qpipe.job.cross.on_batch[`fx_orderbook;.qt.qetl.job.stream.quote_row[.qt.qetl.job.stream.d[1];`GBPUSD;1.4;1.4002]];
+    .qunit.assertEquals[count .qpipe.job.cross.latest;1;"one row per sym, however many quotes arrived"]};
+
+/ #3341 (GROWTH3-2): cross1 kept a full mirror of fx_orderbook nothing read, and every repriced cross, forever.
+.qt.qetl.job.stream.test_cross_keeps_no_mirror_and_caps_its_crosses:{[t]
+    .qt.qetl.job.stream.reset[];
+    keep:.qpipe.job.cross.max_crosses;
+    .qpipe.job.cross.max_crosses:2;
+    .qpipe.job.cross.take (.qt.qetl.job.stream.quote_row[.qt.qetl.job.stream.d[0];`GBPUSD;1.3;1.3002]),.qt.qetl.job.stream.quote_row[.qt.qetl.job.stream.d[0];`USDJPY;150f;150.02];
+    .qpipe.job.cross.reprice each .qt.qetl.job.stream.d 1 2 3;
+    n:count .qpipe.job.cross.crosses; last_at:last .qpipe.job.cross.crosses`time;
+    .qpipe.job.cross.max_crosses:keep;
+    .qunit.assertEquals[(n;last_at);(2;.qt.qetl.job.stream.d 3);"three reprices, the newest two kept"];
+    .qunit.assertFalse[`fx_orderbook in key `.qpipe.job.cross;"and no mirror of fx_orderbook"]};
 
 .qt.qetl.job.stream.test_cross_reprices_a_pair_it_can_chain:{[t]
     / GBPUSD and USDJPY quoted -> GBPJPY is buildable; the other two
@@ -627,7 +640,7 @@
 .qt.qetl.job.stream.test_cross_ignores_a_table_it_did_not_subscribe_to:{[t]
     .qt.qetl.job.stream.reset[];
     .qpipe.job.cross.on_batch[`trades;([] time:enlist .qt.qetl.job.stream.d 0; sym:enlist `EURUSD)];
-    .qunit.assertEquals[count .qpipe.job.cross.fx_orderbook;0;"a batch from another table is ignored"]};
+    .qunit.assertEquals[count .qpipe.job.cross.latest;0;"a batch from another table is ignored"]};
 
 .qt.qetl.job.stream.test_cross_pairs_are_none_of_the_directly_quoted_pairs:{[t]
     / #1366. .qf.mkt.cross_book_at prices a directly quoted pair as ONE leg, so a
@@ -904,6 +917,21 @@
     .qunit.assertEquals[n;1;"one row, not five"];
     .qunit.assertEquals[.qt.qetl.job.stream.sent[0;2];(enlist `EURUSD;enlist "F-123";enlist 1e6);
         "the string is one cell of a one-element column"]};
+
+/ #3341 (ETLSRC3-2): the contract and .qtorq.publish read a one-row dict by different rules - the contract
+/ flipped a string-id row into one row per character and withheld it, and publish split a ladder row into one
+/ row per level. Both now read a batch through .qetl.job.stream.as_rows.
+.qt.qetl.job.stream.test_a_one_row_dict_with_a_string_id_or_a_ladder_is_one_row_to_the_contract_and_to_publish:{[t]
+    ex:(cols .qetl.plant.published `executions)!(.qt.qetl.job.stream.d 0;`EURUSD;`fx;1;1e6;1.1;0n;`;"FX123";`;`;`venue);
+    .qunit.assertEquals[.qetl.job.stream.contract_problems[`executions;ex];();"the contract takes the string-id row as one row"];
+    md:(cols .qetl.plant.published `market_data)!(`EURUSD;`LP_A;`fx;.qt.qetl.job.stream.d 0;1.1 1.09;1e6 2e6;1.2 1.21;1e6 2e6;`venue;1.1;1.2;0N;0N);
+    .qunit.assertEquals[.qetl.job.stream.contract_problems[`market_data;md];();"and the ladder row as one row"];
+    `.qt.qetl.job.stream.sent set ();
+    .qunit.assertEquals[.qtorq.publish[.qt.qetl.job.stream.fake_handle;`market_data;md];1;"publish sends the ladder row as one row"];
+    .qunit.assertEquals[.qt.qetl.job.stream.sent[0;2;4];enlist 1.1 1.09;"its ladder one cell"];
+    .qunit.assertEquals[count .qetl.job.stream.as_rows[`sym`px;`sym`px!(`X`Y;1 2f)];2;"a dict of vectors is still N rows"];
+    cases:(ex;md;`sym`px!(`X`Y;1 2f);`a`b!("xy";"zw");([k:`a`b] v:1 2);([] a:1 2));
+    .qunit.assertEquals[.qtorq.as_table each cases;{.qetl.job.stream.as_rows[$[98h=type x; cols x; key x];x]} each cases;"publish's copy of the rule gives the contract's answer"]};
 
 .qt.qetl.job.stream.test_the_adapter_publishes_nothing_for_empty_columns:{[t]
     `.qt.qetl.job.stream.sent set ();

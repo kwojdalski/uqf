@@ -45,8 +45,12 @@ _ETL = ["--subscribe-to", "trades", "--schema", "sym:symbol, px:float"]
         (["crypto_markout", "--outputs", "zz_cm2", *_ETL], "'crypto_markout' already exists"),
         (["zz_proc", "--outputs", "zz_proc", *_ETL, "--proc", "cross1"], "cross already runs"),
         (["zz_pf", "--outputs", "zz_pf", *_ETL, "--profile", "all"], "all"),
+        # #3348: a selected load reads a name as a procname first, then a job name
+        (["zz_dd", "--outputs", "zz_dd", *_ETL, "--proc", "demo_deals_backfill"],
+         "which is the name of a backfill job"),
+        (["cross1", "--outputs", "zz_c1", *_ETL], "share its name with process cross1"),
     ],
-)
+)  # fmt: skip
 def test_a_dry_run_refuses_what_the_real_run_refuses(monkeypatch, argv, message):
     """#2827: the dry run printed the plan and "nothing was changed. Run it
     again without --dry-run" for a scaffold the real run then refused."""

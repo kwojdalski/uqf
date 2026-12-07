@@ -213,7 +213,7 @@ def registry() -> tuple[Guardrail, ...]:
     from uqs.deploy import overrides as deploy
     from uqs.deploy import portable
     from uqs.scaffold import remove_policy as remove
-    from uqs.stack import bundles
+    from uqs.stack import bundle_edits
     from uqs.stack import start_overrides as start
 
     return aggregate(
@@ -227,7 +227,7 @@ def registry() -> tuple[Guardrail, ...]:
             portable.GUARDRAILS,
             remove.GUARDRAILS,
             hdb_write.GUARDRAILS,
-            bundles.GUARDRAILS,
+            bundle_edits.GUARDRAILS,
         ],
     )
 

@@ -12,9 +12,12 @@ from __future__ import annotations
 import os
 import time
 
+from uqs.liveness import process_state
+
 
 def gone(pid: int) -> bool:
-    """Whether `pid` no longer exists, reaping it first if it is this process's child."""
+    """Whether `pid` no longer exists, reaping it first if it is this process's child.
+    A zombie another process has not reaped is gone too: it has exited (UQSMISC3-5)."""
     try:
         done, _ = os.waitpid(pid, os.WNOHANG)
         if done:
@@ -25,7 +28,7 @@ def gone(pid: int) -> bool:
         os.kill(pid, 0)
     except OSError:
         return True
-    return False
+    return process_state(pid).startswith("Z")
 
 
 def wait_gone(pid: int, timeout: float, interval: float = 0.2) -> bool:

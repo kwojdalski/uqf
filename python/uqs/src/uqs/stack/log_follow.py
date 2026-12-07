@@ -8,6 +8,7 @@ what a caller or test replaces in stack/logs.py is what is used here.
 
 from __future__ import annotations
 
+import queue
 import subprocess
 import sys
 import threading
@@ -19,10 +20,24 @@ from typing import Any
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import logs
 
+#: Most lines read from the followers and not yet printed. Past it a pump stops
+#: reading, so its follower's pipe fills and the follower waits: a stalled
+#: printer (a paused pager, a full stdout) holds a bounded backlog, not every
+#: line logged meanwhile (GROWTH3-10, #3346).
+MAX_QUEUED_LINES = 10_000
 
-def _pump(stream: Any, out_queue: Any) -> None:
+
+def _pump(stream: Any, out_queue: Any, done: threading.Event) -> None:
+    """Move `stream`'s lines into `out_queue`, waiting while it is full - until
+    `done`, so a pump blocked on a full queue still ends with the command."""
     for line in stream:
-        out_queue.put(line)
+        while True:
+            try:
+                out_queue.put(line, timeout=0.2)
+                break
+            except queue.Full:
+                if done.is_set():
+                    return
 
 
 def follow_logs(
@@ -110,10 +125,8 @@ def follow_files(
     parse: Callable[[str], dict[str, str] | None] = logs.parse_or_keep,
     channels: tuple[str, ...] = (),
 ) -> None:
-    import queue
-
     log = logs.log_sink()
-    line_queue: queue.Queue[str] = queue.Queue()
+    line_queue: queue.Queue[str] = queue.Queue(maxsize=MAX_QUEUED_LINES)
     tails: list[subprocess.Popen[str]] = []
     lock = threading.Lock()
     done = threading.Event()
@@ -131,7 +144,7 @@ def follow_files(
                 text=True,
             )
             tails.append(tail)
-        threading.Thread(target=_pump, args=(tail.stdout, line_queue), daemon=True).start()
+        threading.Thread(target=_pump, args=(tail.stdout, line_queue, done), daemon=True).start()
 
     def await_new(pending: list[Path]) -> None:
         deadline = time.monotonic() + AWAIT_LOG_SECONDS

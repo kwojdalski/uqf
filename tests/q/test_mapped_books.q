@@ -257,12 +257,27 @@
     rows:([] sym:`EURUSD`EURUSD`BTCUSD; source:`a`b`x; source_time:2026.09.17D10:00:30 2026.09.17D10:00:20 2026.09.17D11:00:00;
         market:`fx`fx`crypto; bid:3#1f; ask:3#2f; clock:3#`venue);
     md:.qt.support.stand_in_market_data rows,update source_time:2026.09.16D23:00:00 from 1#rows;
+    / no receipt skew, so the cap (#3342) is the next midnight and the newest stamps themselves are what is read
+    had:.qetl.mapped.receipt_skew;
+    .qetl.mapped.receipt_skew:0;
+    got:@[{[md] {[md;m] .qt.qetl.mapped.with_market[md;{[m] .qetl.mapped.newest `order`market!(`sym`source`source_time;m)};enlist m]}[md] each `fx`crypto``equity};md;{[e] e}];
+    .qetl.mapped.receipt_skew:had;
+    .qunit.assertEquals[3#got;(2026.09.17D10:00:30;2026.09.17D11:00:00;2026.09.17D11:00:00);"each market's newest, from the newest partition only; ` for any"];
+    .qunit.assertEquals[last got;-0Wp;"a market with no book there vouches for nothing"]};
+
+/ #3342 TIME3-4: partitions are by receipt date, so a venue's row stamped before the newest stamp held, and received after midnight, is in the next
+/ date's partition, still in the RDB. Complete through the newest stamp would skip it for good: the newest partition's date caps the answer.
+.qt.qetl.mapped.test_the_newest_stamp_is_capped_by_what_the_newest_partition_can_vouch_for:{[t]
+    rows:([] date:2026.12.05 2026.12.05; venue:`A`B; source_time:2026.12.05D23:59:59.990 2026.12.05D23:59:58.900);
+    got:.qt.qetl.mapped.with_market[rows;{[x] .qetl.mapped.newest_stamp[`market_data;`source_time]};enlist 0];
+    .qunit.assertEquals[got;2026.12.05D00:00:00;"a row stamped 23:59:59.7 and received at 00:00:00.3 is in 2026.12.06's partition: only before 2026.12.05's midnight is complete"];
+    early:([] date:2026.12.04 2026.12.05; venue:`A`B; source_time:2026.12.04D10:00:00 2026.12.04D23:59:00);
+    got:.qt.qetl.mapped.with_market[early;{[x] .qetl.mapped.newest_stamp[`market_data;`source_time]};enlist 0];
+    .qunit.assertEquals[got;2026.12.04D23:59:00;"a newest stamp before the cap is the answer"];
+    md:.qt.support.stand_in_market_data ([] sym:`EURUSD`EURUSD; source:`a`b; source_time:2026.12.05D23:59:59.990 2026.12.05D23:59:58.900;
+        market:`fx`fx; bid:2#1f; ask:2#2f; clock:2#`venue);
     fx:.qt.qetl.mapped.with_market[md;{[m] .qetl.mapped.newest `order`market!(`sym`source`source_time;m)};enlist `fx];
-    cr:.qt.qetl.mapped.with_market[md;{[m] .qetl.mapped.newest `order`market!(`sym`source`source_time;m)};enlist `crypto];
-    any_:.qt.qetl.mapped.with_market[md;{[m] .qetl.mapped.newest `order`market!(`sym`source`source_time;m)};enlist `];
-    .qunit.assertEquals[(fx;cr;any_);(2026.09.17D10:00:30;2026.09.17D11:00:00;2026.09.17D11:00:00);"each market's newest, from the newest partition only; ` for any"];
-    none:.qt.qetl.mapped.with_market[md;{[m] .qetl.mapped.newest `order`market!(`sym`source`source_time;m)};enlist `equity];
-    .qunit.assertEquals[none;-0Wp;"a market with no book there vouches for nothing"]};
+    .qunit.assertEquals[fx;2026.12.05D00:00:00;"the books are capped the same way"]};
 
 / #3102: the newest stamp of any partitioned table walks back over empty and null partitions, and never reads one
 / with `exec` (nyi on a partitioned table in KDB-X).

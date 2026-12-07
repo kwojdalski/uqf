@@ -456,16 +456,25 @@ plant_hooks:{[ask;want]
 / The UTC instant the plant's current log began (#2191): the plant's own roll
 / boundary, asked of it, never the job's zone or UTC midnight - the segmented
 / STP rolls at .eodtime.rolltimezone (GMT by default), whatever the host's zone
-/ is. The plant keeps the NEXT roll (.eodtime.nextroll), so the log began a day
-/ before it - moved by however much the roll zone's offset changed across that
-/ day (.tz.t, as .eodtime reads it): on the two days a year a zone with daylight
-/ saving has 23 or 25 hours, a day less a day put the start an hour out (#3261).
+/ is.
+/ .
+/ ASKED, NOT DERIVED (#3342 TIME3-1). The segmented STP records when it opened
+/ each of the day's logs (.stpm.metatable start, in its data zone: less
+/ .eodtime.dailyadj it is UTC), clears that record at each roll and reads it
+/ back from disk on a restart, so the earliest start IS the instant the day's
+/ logs begin. Deriving it from .eodtime.nextroll and the zone's rules was wrong
+/ on the days a clock changes: TorQ computes each roll with the offset in force
+/ at the PREVIOUS roll (eodtime.q's adjtime reads .z.p), so a 17:00 New York
+/ roll ran at 22:00 UTC on 2026-03-08 where the rules said 21:00, and on
+/ 2026-11-01 it rolls twice. Only a plant that keeps no log record (none
+/ opened, or a plain tickerplant) falls back to the next roll less a day, moved
+/ by the zone's offset change across it (#3261).
 / @param h the handle to the plant
 / @return a timestamp
-/ @eg .qtorq.plant_roll {[q] (2026.10.11D00:00:00;0D 0D)}  / 2026.10.10D00:00:00.000000000
+/ @eg .qtorq.plant_roll {[q] (2026.10.11D00:00:00;0D 0D;0Np)}  / 2026.10.10D00:00:00.000000000
 plant_roll:{[h]
-    r:h"{[n] (n;{[t] exec adjustment from .tz.t asof `timezoneID`gmtDateTime!(.eodtime.rolltimezone;t)} each (n;n-1D))} .eodtime.nextroll";
-    (r[0]-1D)+r[1;0]-r[1;1]}
+    r:h"{[n] began:@[{[u] m:.stpm.metatable; $[count m; (min m`start)-.eodtime.dailyadj; 0Np]};::;0Np]; (n;{[t] exec adjustment from .tz.t asof `timezoneID`gmtDateTime!(.eodtime.rolltimezone;t)} each (n;n-1D);began)} .eodtime.nextroll";
+    $[null r 2; (r[0]-1D)+r[1;0]-r[1;1]; r 2]}
 
 / Scratch for earlier_days: one log's messages, and the span's.
 collected:()
@@ -719,22 +728,18 @@ sub_arm_resubscribe:{[handle_name]
 / @throws error if handed something that isn't a table, keyed table or dict
 as_table:{[data]
     t:type data;
-    $[98h=t;
-        data;
-     99h=t;
-        $[.Q.qt data;
-            / invariant 2: unkey rather than letting a 99h through to a
-            / tickerplant that will reject it.
-            0!data;
-          all {(0>type x) or 10h=type x} each value data;
-            / invariant 3: a dict of atoms is one row - enlist it into a
-            / table so every column is a 1-element vector. A string is one
-            / row's value too (#3189): a string id (fill_id, #3010) is a
-            / nested column, and no plant table declares a char column, so
-            / flipping it published one row per character.
-            enlist data;
-            flip data];
-        '"qtorq.publish: expected a table, keyed table or dict, got type ",string t]}
+    / invariant 2: a keyed table goes out unkeyed. Invariant 3: a dict is ONE
+    / row when any value is an atom or every value a string (a string id
+    / #3189, a ladder), else flipped to N rows - the rule of
+    / .qetl.job.stream.as_rows, the streaming contract's reading of a batch
+    / (#3341). Written out, not called: replay_hdb.q loads this file without
+    / src/etl; test_stream_job.q holds the two to the same answers.
+    if[98h=t; :data];
+    if[99h=t;
+        if[.Q.qt data; :0!data];
+        vt:type each value data;
+        :$[(any vt<0) or all vt=10h; enlist data; flip data]];
+    '"qtorq.publish: expected a table, keyed table or dict, got type ",string t}
 
 / Private: is this the list-of-columns form - one vector per column, no
 / names - that .u.upd itself takes?

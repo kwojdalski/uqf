@@ -522,10 +522,11 @@ def test_clean_confirmed_is_refused_while_the_stack_runs(tmp_path, monkeypatch):
 
 
 class _Paths:
-    """The stack paths clean reads: its data directory."""
+    """The stack paths clean reads: its data directory and the HDB in it."""
 
     def __init__(self, torqdata):
         self.torqdata = torqdata
+        self.hdb_dir = torqdata / "hdb"
 
 
 def test_the_in_process_runner_is_what_the_tests_use():

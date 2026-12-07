@@ -262,7 +262,17 @@
 .qt.qf.px.calendar.test_a_timestamp_counts_as_its_date:{[t]
     .qunit.assertFalse[.qf.px.is_business_day[2026.12.25D10:00;`EUR`USD;.qf.px.mock_calendars;`sat`sun];"Christmas, at 10am"];
     .qunit.assertEquals[.qf.px.adjust[2026.12.25D10:00;`following;`EUR`USD;.qf.px.mock_calendars;`sat`sun];2026.12.28;"rolled as its date"];
-    .qunit.assertEquals[(.qf.px.spot_date[2026.09.18D14:00;`EURUSD;.qf.px.mock_calendars;.qf.px.mock_conventions])`date;2026.09.22;"spot from a timestamp"]};
+    .qunit.assertEquals[.qf.px.forward_date[2026.09.22D10:00;`1M;`EURUSD;.qf.px.mock_calendars;.qf.px.mock_conventions]`date;2026.10.22;"a forward from a timestamp spot"]};
+
+/ #3342 QUANT3-1: FX trade dates roll at 17:00 New York. A trade at Fri 22:30 UTC, or at the Sunday-evening open, is Monday's, and casting the
+/ instant to its UTC date gave a spot a business day early. spot_date takes a trade date and refuses an instant by name.
+.qt.qf.px.calendar.test_spot_date_refuses_a_timestamp_for_its_trade_date:{[t]
+    msg:"spot_date: takes a trade date, not a timestamp - FX trade dates roll at 17:00 New York*";
+    sd:.qf.px.spot_date[;`EURUSD;.qf.px.mock_calendars;.qf.px.mock_conventions];
+    .qunit.assertThrows[sd;2026.09.18D22:30;msg;"Friday after the roll: Monday's trade, not Friday's"];
+    .qunit.assertThrows[sd;2026.09.20D22:00;msg;"the Sunday-evening open: Monday's trade, not Sunday's"];
+    .qunit.assertThrows[sd;2026.09.18T22:30;msg;"a datetime too"];
+    .qunit.assertEquals[(sd 2026.09.21)`date;2026.09.23;"Monday's trade date settles on Wednesday"]};
 
 / #3266: a timestamp spot added D and W tenors in nanoseconds, so 1W settled
 / on the spot date itself. The spot counts as its date, as everywhere else here.

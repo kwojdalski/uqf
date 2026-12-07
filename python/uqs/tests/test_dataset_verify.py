@@ -85,6 +85,25 @@ def test_the_child_loads_only_what_writes_the_dataset(monkeypatch):
     assert "`market_data" not in only
 
 
+def test_the_child_loads_the_source_settings_the_producers_load(monkeypatch, tmp_path):
+    """STACK4-3 (#3346): without sources.csv the source read its fixture, and the
+    completeness check reconciled fixture rows against the real destination."""
+    from uqs.stack import source_settings
+
+    settings = tmp_path / "sources.csv"
+    settings.write_text("source,transport,setting\n")
+    monkeypatch.setattr(source_settings, "selected", lambda paths: settings)
+    sent = fake_q(monkeypatch, report(ALL_PASS))
+    dataset_verify.verify(default_paths(), "demo_deals", {}, window(), behaviours=False)
+    lines = sent["script"].splitlines()
+    load = next(i for i, line in enumerate(lines) if ".qetl.source.load_settings" in line)
+    assert (
+        lines.index("\\l src/etl/init.q")
+        < load
+        < next(i for i, line in enumerate(lines) if ".qetl.verify.run[" in line)
+    )
+
+
 def test_one_scope_column_is_a_one_entry_dictionary(monkeypatch):
     sent = fake_q(monkeypatch, report(ALL_PASS))
     dataset_verify.verify(default_paths(), "demo_deals", {"sym": "EURUSD"}, window())

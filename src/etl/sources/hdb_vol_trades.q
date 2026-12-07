@@ -3,7 +3,7 @@
 / hdb_vol_measure_trades_backfill re-derives vol_measure's trade rows from these with the live job's own statistic
 / (.qpipe.transform.vol_measure.trade_stats, through the rolling kind's cut). The shape and the reasons are hdb_vol_book's
 / (src/etl/sources/hdb_vol_book.q): the primary input `crypto_public_trades` is the window's, on source_time; `trades_before` the longest window before it, as
-/ context; it is complete through the newest trade the HDB holds. A trade has no ladder, so only its venue, sym, aggressor, price and size are read.
+/ context; it is complete through the newest trade the HDB holds, capped by its newest partition's date (.qetl.mapped.held_cap, #3342). A trade has no ladder, so only its venue, sym, aggressor, price and size are read.
 / .
 / Live: export UQF_SOURCE_CRED_HDB_VOL_TRADES=localhost:<hdb1's port> in the shell `uqs job backfill` runs from. Without it, the fixture below
 / is used.
@@ -50,7 +50,7 @@
     `crypto_public_trades`trades_before!(.qetl.source.ipc[h;.qpipe.source.hdb_vol_trades.rows;range_from;range_to];
         .qetl.source.ipc[h;.qpipe.source.hdb_vol_trades.rows;range_from-.qpipe.source.hdb_vol_trades.reach[];range_from])}
 
-/ The instant through which the HDB holds the trades: its newest trade's source stamp, -0Wp when it holds none.
+/ The instant through which the HDB holds the trades: its newest trade's source stamp, capped by its newest partition's date, -0Wp when it holds none.
 / @param h an open handle to the HDB
 / @return the exclusive instant through which the trades are present
 / @eg .qpipe.source.hdb_vol_trades.complete_through[{2026.09.17D10:00:25}]  ->  2026.09.17D10:00:25.000000000

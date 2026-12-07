@@ -151,7 +151,9 @@
     .qunit.assertEquals[cols q`crypto_book;.qpipe.source.hdb_wide_book.columns;"the declared columns, without the partition's date"];
     .qunit.assertEquals[q`crypto_book;select from b where time>=lo, time<hi;"the window's books, half-open"];
     .qunit.assertEquals[q`books_context;select from b where ((time>=lo-0D00:00:05.5)&time<lo) or (time>=hi)&time<hi+0D00:01;"max_age past the pre-trade horizon before it, the longest horizon after it"];
-    .qunit.assertEquals[.qpipe.source.hdb_wide_book.complete_through[{value x}];(max b`time)-0D00:01;"the newest book less the longest horizon"];
+    / the stamp logic, without the receipt-date cap (#3342) that test_mapped_books.q holds
+    .qunit.assertEquals[.qt.support.without_receipt_skew {.qpipe.source.hdb_wide_book.complete_through[{value x}]};(max b`time)-0D00:01;"the newest book less the longest horizon"];
+    .qunit.assertEquals[.qpipe.source.hdb_wide_book.complete_through[{value x}];((max b`time)&.qetl.mapped.held_cap `date$max b`time)-0D00:01;"capped by the newest partition's date"];
     `crypto_book set 0#update date:`date$time from b;
     .qunit.assertEquals[.qpipe.source.hdb_wide_book.complete_through[{value x}];-0Wp;"an HDB with an empty crypto_book is complete through nothing"];
     delete crypto_book from `.;

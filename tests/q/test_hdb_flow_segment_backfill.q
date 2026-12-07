@@ -65,10 +65,17 @@
     all_:crypto_trade_markout;
     newest:max exec time from all_;
     furthest:max exec horizon from select from all_ where date=max date;
-    .qunit.assertEquals[.qpipe.source.hdb_flow_segment.complete_through[{value x}];newest-furthest;"the newest row's time less the furthest horizon: a trade's rows land together once it has passed"];
+    .qunit.assertEquals[.qpipe.source.hdb_flow_segment.complete_through[{value x}];(newest-furthest)&.qetl.mapped.held_cap max all_`date;"the newest row's time less the furthest horizon, no later than what the newest partition can vouch for"];
     .qunit.assertEquals[.qpipe.source.hdb_flow_segment.complete_through[{[x] ([] latest:enlist 0Np; furthest:enlist 0Nn)}];-0Wp;"a table with nothing in it has nothing complete"];
     .qunit.assertEquals[.qpipe.source.hdb_flow_segment.complete_through[{[x] ([] latest:enlist -0Wp; furthest:enlist 0D00:00:10)}];-0Wp;"an infinite newest time is nothing complete, not an overflow"];
     .qunit.assertEquals[.qpipe.source.hdb_flow_segment.complete_through[{[x] ([] latest:enlist 0Wp; furthest:enlist 0D00:00:10)}];-0Wp;"and so is a positive one"]};
+
+/ #3342 TIME3-4: the markouts are partitioned on `time`, so a trade whose rows were written after midnight is in the next date's partition, still
+/ in the RDB, however early its source_time. The newest row less the furthest horizon is no bound on it: the partition's date caps the answer.
+.qt.qpipe.job.hdb_flow_segment_backfill.test_complete_through_is_no_later_than_the_newest_partitions_date_allows:{[t]
+    r:([] date:enlist 2026.12.05; latest:enlist 2026.12.05D23:59:59; furthest:enlist 0D00:00:10);
+    got:.qpipe.source.hdb_flow_segment.complete_through[{[r;x] r}[r]];
+    .qunit.assertEquals[got;2026.12.05D00:00:00;"rows written after midnight are in 2026.12.06's partition, so only before 2026.12.05's midnight is complete"]};
 
 / BATCH-3: the markout job is on demand, so the newest date's partition of the table is often empty; the older one still holds whole curves.
 .qt.qpipe.job.hdb_flow_segment_backfill.test_an_empty_newest_partition_does_not_hide_the_older_ones_curves:{[t]
@@ -93,7 +100,8 @@
     got:.qpipe.source.hdb_flow_segment.complete_through[{[r;x] r}[r]];
     system "rm -rf ",root;
     .qunit.assertEquals[(first r`latest);max m`time;"the empty 2026.09.18 partition is skipped: the newest rows are 2026.09.17's"];
-    .qunit.assertEquals[got;(max m`time)-max m`horizon;"the older partition's newest row less its furthest horizon"]};
+    .qunit.assertEquals[first r`date;2026.09.17;"and the date they are held under"];
+    .qunit.assertEquals[got;((max m`time)-max m`horizon)&.qetl.mapped.held_cap 2026.09.17;"the older partition's newest row less its furthest horizon, capped by that partition's date"]};
 
 / #3102: the newest rows are found by walking the partitions newest first and stopping at the first that holds rows, not by aggregating
 / every partition. A table held in memory with the HDB's partition list stands in for one.
@@ -106,13 +114,13 @@
     r:.qpipe.source.hdb_flow_segment.newest_rows `qt_flow_newest;
     `.Q.PV set had;
     delete qt_flow_newest from `.;
-    .qunit.assertEquals[r;([] latest:enlist 2026.09.16D12:00:00; furthest:enlist 0D00:05:00);"the 17th and 18th hold none: the 16th's newest time and furthest horizon"];
+    .qunit.assertEquals[r;([] date:enlist 2026.09.16; latest:enlist 2026.09.16D12:00:00; furthest:enlist 0D00:05:00);"the 17th and 18th hold none: the 16th's newest time and furthest horizon"];
     `.Q.PV set 2026.09.17 2026.09.18;
     `qt_flow_newest set tb;
     r:.qpipe.source.hdb_flow_segment.newest_rows `qt_flow_newest;
     `.Q.PV set had;
     delete qt_flow_newest from `.;
-    .qunit.assertEquals[(count r;cols r);(0;`latest`furthest);"no partition holds a row: none, still in the two columns"]};
+    .qunit.assertEquals[(count r;cols r);(0;`date`latest`furthest);"no partition holds a row: none, still in the two columns"]};
 
 .qt.qpipe.job.hdb_flow_segment_backfill.test_a_window_with_trades_and_too_little_history_is_held_back:{[t]
     q:.qpipe.source.hdb_flow_segment.fixture[];

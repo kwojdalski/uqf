@@ -31,6 +31,7 @@ from datetime import UTC, datetime
 from uqs.guardrails import Guardrail
 from uqs.logger import get_logger
 from uqs.paths import UqsError, UqsPaths
+from uqs.stack import prerequisites
 
 log = get_logger()
 
@@ -122,7 +123,7 @@ def skipped(
         "processes": procs,
         "runtime": paths.runtime,
     }
-    paths.torqdata.mkdir(parents=True, exist_ok=True)
+    prerequisites.make_data_dir(paths)
     with (paths.torqdata / OVERRIDES_LOG).open("a") as f:
         f.write(json.dumps(entry) + "\n")
     return True
