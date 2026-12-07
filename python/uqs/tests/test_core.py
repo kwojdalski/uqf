@@ -10,7 +10,8 @@ import threading
 import time
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from which_support import fake_which
@@ -3185,3 +3186,19 @@ def test_clean_of_a_symlinked_data_dir_is_refused_naming_the_target(tmp_path, mo
     taken = [e.name for e, _s in stack_clean.clean(paths, ".")]  # tplogs only when named
     assert taken == ["hdb", "logs"] and link.is_symlink()
     assert [e.name for e in target.iterdir()] == ["tplogs"]
+
+
+def test_the_symlinked_data_dir_refusal_advises_a_match_that_takes_tplogs(tmp_path):
+    """#3396 CLIB3-16: the refusal advised `--match .`, which leaves tplogs/ behind.
+    The pattern it advises now takes every entry, tplogs/ included."""
+    target = tmp_path / "data"
+    _tree(target)
+    link = tmp_path / "uqs"
+    link.symlink_to(target, target_is_directory=True)
+    paths = cast(Any, SimpleNamespace(torqdata=link))
+    with pytest.raises(UqsError) as refused:
+        stack_clean.clean_targets(paths)
+    advised = re.search(r"`--match '([^']+)'`", str(refused.value))
+    assert advised, str(refused.value)
+    taken = sorted(e.name for e, _s in stack_clean.clean_targets(paths, advised.group(1)))
+    assert taken == sorted(e.name for e in target.iterdir()) and "tplogs" in taken

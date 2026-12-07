@@ -110,6 +110,9 @@ def test_list_reads_the_file_newest_first_as_json(history):
         (["--level", "interactions"], {"interact", "submit", "confirm", "request"}),
         (["--recorded-by", "server"], {"request"}),
         (["--request", RID], {"submit", "confirm", "request"}),
+        # the 8 characters the table shows (#3396 CLIB3-4)
+        (["--request", RID[:8]], {"submit", "confirm", "request"}),
+        (["--session", SESSION[:8], "--level", "actions"], {"submit", "confirm"}),
         (["--action", "ui"], {"interact"}),
         (["--subject", "nav.Control"], {"interact"}),
         (["--outcome", "refused"], {"request"}),
