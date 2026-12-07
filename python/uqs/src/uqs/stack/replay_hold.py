@@ -32,6 +32,9 @@ log = get_logger()
 OPERATION = "uqs data replay"
 #: Seconds between looks at whether tpreplay1 is still running.
 POLL_S = 1.0
+#: What TorQ's tickerlogreplay.q logs once every log is replayed and saved:
+#: a run that exits without it died before it finished (STACKB3-9, #3346).
+FINISHED = "replay complete"
 
 
 @contextlib.contextmanager
@@ -64,7 +67,12 @@ def run(
     process only echoes "already running" and exits 0, so the replay asked for was
     reported done and never ran (#2862's class). A Ctrl-C while torq.sh is launching
     does not release the hold either (STACKB-4): the process may be up by then, so it
-    is waited for like any other, and the interrupt is raised once it has gone."""
+    is waited for like any other, and the interrupt is raised once it has gone.
+
+    torq.sh's exit says only that it launched `procname`: a replay that died while
+    loading (a bad schema file, an unreadable log, a q error) reported success. So
+    once it has gone, its out_ log must say FINISHED, or this refuses (STACKB3-9)."""
+    mark = log_mark(paths, procname)
     with held(paths, hdb_dir):
         if procname in alive.running(paths, base_port):
             raise UqsError(
@@ -79,7 +87,43 @@ def run(
             raise
         if done.returncode == 0:
             wait_until_gone(paths, procname, base_port)
+            confirm_finished(paths, procname, mark)
     return done
+
+
+def log_mark(paths: UqsPaths, procname: str) -> tuple[Path | None, int]:
+    """The file `procname`'s out_ log alias names now, and its size: where this
+    run's own lines start."""
+    try:
+        current = paths.torq_log(procname, "out").resolve(strict=True)
+        return current, current.stat().st_size
+    except OSError:
+        return None, 0
+
+
+def confirm_finished(paths: UqsPaths, procname: str, mark: tuple[Path | None, int]) -> None:
+    """Refuse unless `procname`'s out_ log, since `mark`, says FINISHED. TorQ opens
+    a new dated log on each start and repoints the alias, so a new file is read
+    whole and the same one from where it ended."""
+    alias = paths.torq_log(procname, "out")
+    before, size = mark
+    said = ""
+    try:
+        current = alias.resolve(strict=True)
+        with current.open("rb") as fh:
+            fh.seek(size if current == before else 0)
+            said = fh.read().decode(errors="replace")
+    except OSError:
+        pass
+    if FINISHED in said:
+        return
+    tail = [line for line in said.splitlines() if line.strip()][-5:]
+    last = ("; last lines: " + " | ".join(tail)) if tail else ""
+    raise UqsError(
+        f"{procname} exited without finishing the replay: {alias} never said "
+        f"{FINISHED!r}{last}. Partitions it touched may be emptied or partly written - "
+        f"see `uqs logs {procname}`, fix the cause and run the replay again"
+    )
 
 
 def wait_until_gone(paths: UqsPaths, procname: str, base_port: int) -> None:

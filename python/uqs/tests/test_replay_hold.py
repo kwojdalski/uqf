@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import dataclasses
 import subprocess
 from pathlib import Path
 
@@ -41,6 +43,7 @@ def steps(monkeypatch):
     monkeypatch.setattr(
         replay_hold, "wait_until_gone", lambda paths, name, port: seen.append(("wait", name, port))
     )
+    monkeypatch.setattr(replay_hold, "confirm_finished", lambda paths, name, mark: None)
 
     def started(paths, args, **kw):
         seen.append(("start", args[1], None))
@@ -121,6 +124,7 @@ def test_a_ctrl_c_does_not_give_up_the_hold_while_the_replay_still_writes(monkey
 
     monkeypatch.setattr(alive, "instances", instances)
     monkeypatch.setattr(replay_hold.time, "sleep", ctrl_c)
+    monkeypatch.setattr(replay_hold, "confirm_finished", lambda paths, name, mark: None)
     with pytest.raises(KeyboardInterrupt):
         replay.start(stack_paths.default_paths(), _plan())
     assert seen == ["acquire", "running True", "running True", "running False", "release"]
@@ -167,3 +171,42 @@ def test_a_ctrl_c_during_the_launch_waits_for_the_replay_before_releasing(steps,
     with pytest.raises(KeyboardInterrupt):
         replay.start(stack_paths.default_paths(), _plan())
     assert [s[0] for s in steps] == ["acquire", "start", "wait", "release"]
+
+
+def _replay_logs(tmp_path):
+    """A data directory whose tpreplay1 out_ log alias the test repoints, as TorQ does."""
+    paths = dataclasses.replace(stack_paths.default_paths(), torqdata=tmp_path / "data")
+    paths.log_dir.mkdir(parents=True)
+    return paths, paths.torq_log("tpreplay1", "out")
+
+
+def _log_run(alias: Path, name: str, text: str) -> None:
+    dated = alias.with_name(name)
+    dated.write_text(text)
+    alias.unlink(missing_ok=True)
+    alias.symlink_to(dated.name)
+
+
+def test_a_replay_that_died_while_loading_is_refused_not_reported_done(monkeypatch, tmp_path):
+    """STACKB3-9 (#3346): success was torq.sh's fork status, so a tpreplay1 that
+    died at startup reported `ok: true`. Its log must say the replay completed."""
+    paths, alias = _replay_logs(tmp_path)
+    _log_run(alias, "out_tpreplay1_1.log", "INFO replay complete\n")  # an earlier run's
+    monkeypatch.setattr(replay_hold, "held", lambda paths, hdb: contextlib.nullcontext())
+    monkeypatch.setattr(alive, "running", lambda paths, base_port=None: set())
+    monkeypatch.setattr(alive, "instances", lambda paths, base_port=None: {})
+
+    def died(paths, args, **kw):
+        _log_run(alias, "out_tpreplay1_2.log", "INFO loading schema file\nERROR schema: type\n")
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(runtime, "run_torq_sh", died)
+    with pytest.raises(UqsError, match=r"tpreplay1 exited without finishing.*ERROR schema: type"):
+        replay.start(paths, _plan())
+
+    def finished(paths, args, **kw):
+        _log_run(alias, "out_tpreplay1_3.log", "INFO replaying\nINFO replay complete\n")
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(runtime, "run_torq_sh", finished)
+    assert replay.start(paths, _plan()).returncode == 0
