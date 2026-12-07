@@ -306,19 +306,30 @@
         :1_ deltas log sampled];
     .qf.mkt.vol_volume_returns[w;px;keep;q`bucket]};
 
-/ OHLC bars of a window's price: the open, high, low and last price of each `width` of time, from the first
-/ price at or after the bar's start. A bar with no price is not made, so the bars are as sparse as the window.
+/ OHLC bars of a window's price: the open, high, low and last price of each `width` of time. A bar opens on the price
+/ in force at its start - the previous bar's close, unless a price arrives exactly at the start - and its high and low
+/ include that open, so a bar holding one price still has the range of the move into it: built from its own prices
+/ alone, a quiet sym's bars each held one price and every range estimator read 0 (#3340). The window's first bar has
+/ no earlier price and opens on its own first. A bar with no price is not made, so the bars are as sparse as the
+/ window; a window with fewer than two prices makes no bar, since one price has no range and every range estimator is
+/ null on it, as vol_rv is (#3340).
 / @param w a window with time and mid (or price)
 / @param width the bar's width, a positive timespan
 / @return a table bar_start, open, high, low, close, ordered by bar_start
 / @throws error when width is not a positive timespan ("vol_bars: param width ...")
-/ @eg exec close from .qf.mkt.vol_bars[([] time:2026.09.17D10:00:00 2026.09.17D10:00:30 2026.09.17D10:01:10;mid:100 101 99f);0D00:01]  -> 101 99f
+/ @eg exec open from .qf.mkt.vol_bars[([] time:2026.09.17D10:00:00 2026.09.17D10:00:30 2026.09.17D10:01:10;mid:100 101 99f);0D00:01]  -> 100 101f
 .qf.mkt.vol_bars:{[w;width]
     .qf.util.param_span[`vol;`bars;enlist[`width]!enlist width;`width];
     px:.qf.mkt.vol_prices w;
     ok:.qf.mkt.vol_is_price px;
-    t:([] time:(w`time) where ok; px:px where ok);
-    0!select open:first px,high:max px,low:min px,close:last px by bar_start:width xbar time from t};
+    t:([] time:(w`time) where ok; px:`float$px where ok);
+    if[2>count t; :([] bar_start:0#t`time; open:`float$(); high:`float$(); low:`float$(); close:`float$())];
+    b:0!select first_time:first time,open:first px,high:max px,low:min px,close:last px by bar_start:width xbar time from t;
+    / the price in force at a bar's start: the previous bar's close, when no price arrived at the start itself
+    seed:prev b`close;
+    late:(b[`first_time]>b`bar_start) and not null seed;
+    op:?[late;seed;b`open];
+    ([] bar_start:b`bar_start; open:op; high:op|b`high; low:op&b`low; close:b`close)};
 
 / The standard book window of recorded books: the vocabulary's mid, bid, ask, bid_size and ask_size from the best level of each
 / ladder (.qf.mkt.top_sides' rule: a side with no usable level is null, and so is the mid of a book with a side missing),

@@ -244,7 +244,8 @@ repos:
         language: system
         pass_filenames: false
         # the surface changes with every public q name, and contract-surface holds it current
-        files: '^docs/reference/surfaces/current/functions\.csv$|^tests/q/coverage_(map|baseline|map_gaps)\.txt$|^scripts/gates/(check|policy/coverage_map)\.py$'
+        # and a map line must name suite files that exist under tests/q (GATES3-3)
+        files: '^docs/reference/surfaces/current/functions\.csv$|^tests/q/coverage_(map|baseline|map_gaps)\.txt$|^tests/q/test_.*\.q$|^scripts/gates/(check|policy/coverage_map)\.py$|^scripts/gates/policy/coverage_map_gaps_snapshot\.txt$'
 
       - id: q-module-size
         name: Check q modules stay under their line budget
@@ -294,7 +295,7 @@ repos:
         entry: uv run python scripts/gates/check.py symbol-ids
         language: system
         pass_filenames: false
-        files: '^src/etl/plant_tables\.q$|^scripts/gates/(check|q_source|policy/symbol_ids)\.py$'
+        files: '^src/etl/plant_tables\.q$|^src/etl/generated/plant_schema\.json$|^scripts/gates/(check|q_source|policy/symbol_ids)\.py$'
 
       # Reads every file under src/, scripts/, sidecars/, web/, python/,
       # lib/ and tests/ for a variable read or produced, and the page itself.

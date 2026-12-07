@@ -186,7 +186,8 @@
 / @return dict of state (`idle or `published), rows and cursor
 / @throws error when the page does not fit its plant tables (.qetl.plant.problems),
 /   the proposed cursor does not advance, a publish is not acknowledged, the
-/   publish check holds the page (on_fail `hold), or a step throws
+/   publish check holds the page (on_fail `hold, or a page withheld whole under
+/   `drop), or a step throws
 .qetl.job.stream.tick:{[job]
     d:.qetl.job.stream.def job;
     p:d`poll;
@@ -219,8 +220,10 @@
     / A page the publish check holds returns :: and no error, as the carry
     / snapshot found (#1307): saving now would skip rows never published. Under
     / `hold the cursor stays and the page is fetched again; what
-    / `drop withholds is the job's declared loss (#2312).
-    if[(n0<>.qetl.job.stream.withheld_n) and `hold~d`on_fail;
+    / `drop withholds by row is the job's declared loss (#2312). A page `drop
+    / withholds whole - a check that threw or named no row - is held as under
+    / `hold, as bars, rolling and horizon hold it (#3337).
+    if[(n0<>.qetl.job.stream.withheld_n) and (`hold~d`on_fail) or .qetl.job.stream.withheld_whole n0;
         / A page held WHOLE - every table withheld - reached the plant nowhere, so this
         / tick's marker would make the next tick count it possibly duplicated (#3197):
         / the marker goes back to what it was before this tick (none, or the earlier
@@ -231,6 +234,8 @@
          " and the page is fetched again"];
     ops[`save][name;proposed];
     .qetl.job.stream.delivery.unmark name;
+    / the rows sent: a `drop check's rows are not (#3337)
+    if[1=.qetl.job.stream.withheld_n-n0; n-:.qetl.job.stream.withheld_last`withheld];
     `state`rows`cursor!(`published;n;proposed)}
 
 / Private: what is wrong with `rows` for plant table `t` - the plant's own

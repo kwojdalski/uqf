@@ -48,14 +48,15 @@
 / Maximum excursion: the furthest the mid gets from the window's first mid, in basis points - the one-sided worst
 / case a position opened at the start would have seen, either way (a mid that is not a price - null, zero, negative or
 / infinite - is left out: a zero mid read as one was a 10000 bps excursion, #3200). Formula: 10^4 * max_t |mid_t / mid_0 - 1|.
+/ One priced mid has gone nowhere it could be measured from, so it is null, not 0 (#3340).
 / @param w a window with time and mid
 / @param p (::)
-/ @return one float (bps), null with no priced mid
+/ @return one float (bps), null with fewer than two priced mids
 / @eg .qf.mkt.vol_max_excursion[([] time:2026.09.17D10:00:00+1000000000*til 4;mid:100 101 99.5 100.2);::]  -> 100f
 .qf.mkt.vol_max_excursion:{[w;p]
     if[.qf.mkt.vol_skip[`max_excursion;w;p]; :0n];
     m:(`float$w`mid) where .qf.mkt.vol_mid_priced w;
-    if[0=count m; :0n];
+    if[2>count m; :0n];
     rel:(m%first m)-1f;
     .qf.mkt.vol_finish[`max_excursion;1e4*max abs rel]};
 
