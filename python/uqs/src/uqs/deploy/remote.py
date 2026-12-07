@@ -175,7 +175,7 @@ class Remote:
                 stage,
                 f"the remote step did not finish within {self.client_wait(timeout)}s (the "
                 "server ends it after "
-                f"{self.server_limit(timeout)}s)",
+                f"{self.server_limit(timeout)}s, KILLing it {KILL_AFTER}s later)",
             ) from None
         except OSError as exc:
             raise DeployError(stage, f"could not run ssh: {exc}") from None

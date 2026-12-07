@@ -305,9 +305,28 @@ def merge(current: tuple[Override, ...], new: list[Override]) -> tuple[Override,
     return tuple(keep + new)
 
 
+#: A problem's kinds: the acceptance was made against other facts, the code can never be
+#: accepted, the stack no longer shows the finding (harmless).
+STALE, NOT_OVERRIDABLE, UNNEEDED = "stale", "not overridable", "no longer needed"
+
+
+class Problem(str):
+    """A problem with an override: its text, and its `kind` (STALE, NOT_OVERRIDABLE or
+    UNNEEDED). Verify judges the kind, never the text, which embeds `CODE:COMPONENT` - a
+    procname containing "stale" failed verify once its acceptance was merely no longer
+    needed (#3405 ATTACH3-6)."""
+
+    kind: str
+
+    def __new__(cls, text: str, kind: str) -> Problem:
+        made = super().__new__(cls, text)
+        made.kind = kind
+        return made
+
+
 def evaluate(
     overrides: tuple[Override, ...], findings: list[Finding]
-) -> tuple[list[Finding], list[str]]:
+) -> tuple[list[Finding], list[Problem]]:
     """`findings` with every validly accepted blocker turned into `accepted`.
 
     Returns the findings and the problems with the overrides themselves. A
@@ -316,7 +335,7 @@ def evaluate(
     A blocker no override names is untouched.
     """
     out: list[Finding] = []
-    problems: list[str] = []
+    problems: list[Problem] = []
     used: set[str] = set()
     for f in findings:
         match = next(
@@ -328,12 +347,15 @@ def evaluate(
         used.add(match.key)
         policy = POLICY.get(f.code)
         if policy is None or not policy.overridable:
-            problems.append(f"{match.key}: not overridable")
+            problems.append(Problem(f"{match.key}: not overridable", NOT_OVERRIDABLE))
             out.append(f)
         elif match.facts != (now := observed(findings, f.code, f.component)):
             problems.append(
-                f"{match.key}: the acceptance is stale - accepted against {match.facts}, "
-                f"the stack now shows {now}"
+                Problem(
+                    f"{match.key}: the acceptance is stale - accepted against {match.facts}, "
+                    f"the stack now shows {now}",
+                    STALE,
+                )
             )
             out.append(
                 Finding(
@@ -350,7 +372,9 @@ def evaluate(
             out.append(accepted(f, match, policy))
     for o in overrides:
         if o.key not in used:
-            problems.append(f"{o.key}: no longer needed - the stack shows no such finding")
+            problems.append(
+                Problem(f"{o.key}: no longer needed - the stack shows no such finding", UNNEEDED)
+            )
     return out, problems
 
 
@@ -365,7 +389,3 @@ def accepted(f: Finding, o: Override, policy: Policy) -> Finding:
         f.facts,
         o.reason,
     )
-
-
-def stale(problems: list[str]) -> list[str]:
-    return [p for p in problems if "stale" in p]
