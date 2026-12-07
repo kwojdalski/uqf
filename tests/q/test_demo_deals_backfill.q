@@ -148,9 +148,15 @@
     st:.j.k raze read0 .qt.qpipe.job.demo_deals_backfill.status_path .qetl.job.bounded.instance `demo_deals_backfill;
     .qunit.assertEquals[(st`state;st`error);("completed";why);"and it is the status file's error, which --wait prints"]};
 
+/ ERRMSG3-15: a dry run said "coverage is recorded", as though a real run would now skip the range
+.qt.qpipe.job.demo_deals_backfill.test_an_empty_dry_run_says_nothing_was_recorded:{[t]
+    why:first .qetl.job.bounded.empty.why[`demo_deals_backfill;`windows_completed`rows_fetched!(2;0);`dry_run];
+    .qunit.assertTrue[why like "*nothing was recorded (mode dry_run)*";"the mode is named, and nothing recorded"];
+    .qunit.assertFalse[why like "*coverage is recorded*";"a dry run records no coverage"]};
+
 .qt.qpipe.job.demo_deals_backfill.test_a_run_that_completed_no_window_is_not_called_empty:{[t]
-    .qunit.assertEquals[.qetl.job.bounded.empty.why[`demo_deals_backfill;`windows_completed`rows_fetched!(0;0)];();"nothing completed: idle, not empty"];
-    .qunit.assertEquals[.qetl.job.bounded.empty.why[`demo_deals_backfill;`windows_completed`rows_fetched!(2;1)];();"one row fetched is not empty"]};
+    .qunit.assertEquals[.qetl.job.bounded.empty.why[`demo_deals_backfill;`windows_completed`rows_fetched!(0;0);`run];();"nothing completed: idle, not empty"];
+    .qunit.assertEquals[.qetl.job.bounded.empty.why[`demo_deals_backfill;`windows_completed`rows_fetched!(2;1);`run];();"one row fetched is not empty"]};
 
 .qt.qpipe.job.demo_deals_backfill.test_a_full_run_leaves_the_range_covered:{[t]
     .qpipe.job.demo_deals_backfill.init[.qt.qpipe.job.demo_deals_backfill.spec_for[`v1;1;4]];

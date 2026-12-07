@@ -221,6 +221,24 @@ def test_reorder_then_undo_restores_every_file(world):
     assert {k: v for k, v in digest(hdb).items() if ".uqf-alter" not in k} == before
 
 
+def test_undo_reads_a_relative_journal_from_where_the_operator_stands(world, monkeypatch):
+    """ERRMSG3-5: alter.q runs with cwd = the repo root, so a relative --undo was refused
+    as "no journal at ...", with "table None" and an empty operation in the plan."""
+    hdb = world.build()
+    applied = run_uqs("data", "alter", "pb", "--hdb", str(hdb), "--rename", "amt:amount",
+                      "--apply", "--yes", "--json")  # fmt: skip
+    journal = Path(doc(applied)["plan"]["journal"])
+    monkeypatch.chdir(hdb.parent)
+    planned = run_uqs(
+        "data", "alter", "--hdb", "hdb", "--undo", str(journal.relative_to(hdb.parent))
+    )
+    assert planned.exit_code == 0, (planned.output[-600:], world.errors)
+    assert "table      pb" in planned.output and "no journal" not in planned.output
+    missing = run_uqs("data", "alter", "--hdb", "hdb", "--undo", "nosuch.json")
+    assert "table      -" in missing.output and "None" not in missing.output
+    assert f"refused: no journal at {hdb.parent / 'nosuch.json'}" in missing.output
+
+
 # ------------------------------------------------------------------ refusals
 
 

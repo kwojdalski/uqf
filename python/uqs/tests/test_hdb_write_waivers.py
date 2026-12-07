@@ -212,6 +212,27 @@ def test_the_fence_waived_writes_warns_and_records(cli, spelling):
     assert outcome == {**outcome, "event": "outcome", "run": override["run"], "outcome": "applied"}
 
 
+def test_a_waived_write_that_raises_still_records_its_outcome(cli, monkeypatch):
+    """CLIA3-7: a run that raised (a timeout, an ssh drop) left the override entry with no
+    outcome, though a write that timed out may have changed partitions."""
+    save_attachment("pb", cli.hdb)
+    cli.fake.state_over["wdb1"] = NEAR_EOD
+
+    def run(self, req, *, apply):
+        if apply:
+            raise UqsError("hdb/alter.q did not finish within 3600s")
+        return {"status": "planned", "table": req.table,
+                "steps": [{"partition": "2026.10.15", "actions": ["fill"]}]}  # fmt: skip
+
+    monkeypatch.setattr(hdb_scope.Handle, "run", run)
+    result = cli.invoke(*CHECK, "--apply", "--yes", "--skip-eod-fence", "--reason", REASON)
+    assert result.exit_code == 1
+    override, outcome = _log()
+    assert (outcome["event"], outcome["run"], outcome["outcome"]) == (
+        "outcome", override["run"], "unknown")  # fmt: skip
+    assert "did not finish within 3600s" in outcome["error"]
+
+
 def test_the_waiver_lifts_nothing_else(cli):
     """Near end of day AND an end-of-day reload open: the reload still refuses."""
     save_attachment("pb", cli.hdb)

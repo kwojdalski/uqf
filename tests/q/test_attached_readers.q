@@ -135,3 +135,15 @@ system "l scripts/jobs/attached_lib.q";
 .qt.qetl.attached.test_gateways_are_named_like_readers:{[t]
     g:.qdev.attached.gateways enlist[`gateways]!enlist enlist "_none_";
     .qunit.assertEquals[(count g;type g`name);(0;11h);"_none_ is an empty typed table"]};
+
+// ERRMSG3-8: a type mismatch named `data check --apply`, which never repairs a type, with NAME left in
+.qt.qetl.attached.test_a_type_mismatch_names_data_migrate_and_a_missing_column_data_check:{[t]
+    was:.qdev.attached.attachment;
+    .qdev.attached.attachment:"pb-uat";
+    fill:"uqs data check --attachment pb-uat --apply";
+    typed:.qdev.attached.remedy[`pb;enlist "2026.09.10: pb has incompatible type for price";fill];
+    gone:.qdev.attached.remedy[`pb;enlist "2026.09.10: pb lacks column(s) price";fill];
+    .qdev.attached.attachment:was;
+    .qunit.assertTrue[0<count typed ss "uqs data migrate pb --attachment pb-uat --date DATE --cast COLUMN";"the cast is named, for this attachment"];
+    .qunit.assertFalse[0<count typed ss fill;"data check is not offered for a type"];
+    .qunit.assertEquals[gone;"fill the older partitions with ",fill;"a missing column is data check's"]};
