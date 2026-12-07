@@ -476,6 +476,30 @@ disk_cols:{[dir] get ` sv dir,`.d}
 / @return the missing columns, in declared order
 missing_cols:{[table_name;dir] (cols value table_name) except disk_cols dir}
 
+/ Does a column have a file in a table directory - its own, or a nested column's `#`?
+/ @param dir a table directory
+/ @param col the column name
+/ @return 1b when either file is there
+has_col_file:{[dir;col] any not ()~/:key each (` sv dir,col;`$(string ` sv dir,col),"#")}
+
+/ The declared columns `.d` does not name but whose file is there: a write that stopped between a
+/ column and its `.d` (alter.q's `partial`). The rule `uqs data check` reads by (hdb_shape.table_shape):
+/ such a file is no column to q, and no gap to fill - add1col would write declared nulls over it (#3339).
+/ @param table_name the table name
+/ @param dir a table directory that holds a `.d`
+/ @return those columns, in declared order
+unlisted_cols:{[table_name;dir] c:missing_cols[table_name;dir]; c where has_col_file[dir] each c}
+
+/ dbmaint's add1col, refused where the column's file is already there: add1col goes by `.d` alone, and
+/ writes its default over a file `.d` does not name - the real column, nulled (#3339).
+/ @param dir a table directory
+/ @param col the column to add
+/ @param v its default
+add_col:{[dir;col;v]
+    if[has_col_file[dir;col];
+        '"refusing to add ",string[col]," to ",(1_string dir),": its file is there though .d does not name it"];
+    add1col[dir;col;v]}
+
 / The id columns that became strings (#3010): a declared general-list column of one of these
 / names that a partition still holds as symbols is converted.
 id_text_cols:`fill_id`exchange_fill_id`request_id
@@ -530,7 +554,8 @@ repair_dir:{[root;table_name;dir]
         if[not ()~key dir; :`skipped];
         (` sv dir,`) set .Q.en[root;0#value table_name];
         :`table];
-    absent:missing_cols[table_name;dir];
+    / a file .d does not name is left alone, never written over: problems_in names it (#3339)
+    absent:missing_cols[table_name;dir] except unlisted_cols[table_name;dir];
     / an existing partition gets the columns derived from its stored ones only when the migration is asked for
     if[not migrate; absent:absent except held_cols table_name];
     {[root;table_name;dir;col]
@@ -540,7 +565,7 @@ repair_dir:{[root;table_name;dir]
             (table_name=`market_data) and col in `bid`ask`rid; derived_flat[root;dir;col];
             (table_name=`market_data) and col in pointer_cols[table_name]; (count get ` sv dir,first disk_cols dir)#0N;
             (.Q.en[root] flip enlist[`v]!enlist derived_clock[root;table_name;dir])`v];
-        add1col[dir;col;v]}[root;table_name;dir] each absent;
+        add_col[dir;col;v]}[root;table_name;dir] each absent;
     if[migrate and table_name in markout_tables; drop_legacy[table_name;dir]];
     if[migrate; if[count retype_ids[root;table_name;dir]; `retyped set retyped+1]];
     / the declared order of a table that has one, and its row numbers (#2288): a rewrite, in staging
@@ -558,6 +583,11 @@ problems_in:{[table_name;dir]
     if[()~key ` sv dir,`.d; :enlist "no table at ",1_string dir];
     / not migrating, an existing partition lacks the columns the migration derives, by design
     held:$[not migrate; held_cols table_name; `$()];
+    / before anything else: these are the one thing no rerun of the fill will mend (#3339)
+    orphans:unlisted_cols[table_name;dir];
+    if[count orphans;
+        :enlist "column file(s) .d does not name in ",(1_string dir),": ",(", " sv string orphans),
+            " - a write stopped half-way; check each file, then add it to .d or delete it by hand"];
     lacks:missing_cols[table_name;dir] except held;
     if[count lacks; :enlist "columns not in .d of ",(1_string dir),": ",", " sv string lacks];
     declared_cols:(cols value table_name) except held;

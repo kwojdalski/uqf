@@ -12,17 +12,26 @@
 
 / ---- spread and price ----
 
-/ Private: spread_bps per book: microstructure.q's spread_bps on the window's touch.
+/ Private: spread_bps per book: microstructure.q's spread_bps on the window's touch. A crossed book's (bid over
+/ ask) spread is null, as vol_quoted_spread leaves it out: weighed in, its negative spread pulled the window's spread
+/ below every valid book's (#3340). A locked book's 0 stands.
 / @param w the window
 / @param q merged params
 / @return a float per book
 / @private
 .qf.mkt.lob_spread_bps_series:{[w;q] / noqa: QF016 the series signature every state feature shares
     t:.qf.mkt.lob_touch w;
-    .qf.mkt.spread_bps[t 0;t 2]};
+    .qf.mkt.lob_uncrossed .qf.mkt.spread_bps[t 0;t 2]};
+
+/ Private: a per-book spread with the crossed books' (negative) spreads nulled, so a crossed book counts against the
+/ window's cover like a one-sided one rather than into its spread (#3340).
+/ @param s a float per book
+/ @return s, null where it is negative
+/ @private
+.qf.mkt.lob_uncrossed:{[s] f:`float$s; @[f;where f<0f;:;0n]};
 
 / The quoted spread, weighted by how long it stood. Formula: 1e4*(a0-b0)/mid of each
-/ book's touch (negative when crossed, 0 when locked, null when one-sided), reduced by agg.
+/ book's touch (0 when locked, null when one-sided or crossed - a crossed book is a bad book, #3340), reduced by agg.
 / @param w the window
 / @param p agg (twa), start, end, max_age
 / @return one float (bps), null below the feature's cover
@@ -39,11 +48,11 @@
     size:.qf.mkt.lob_size_param[`sweep_spread_bps;q;`size];
     ask:.qf.mkt.lob_vwap[w;`ask;size];
     bid:.qf.mkt.lob_vwap[w;`bid;size];
-    1e4*(ask-bid)%w`mid};
+    .qf.mkt.lob_uncrossed 1e4*(ask-bid)%w`mid};
 
 / The round-trip cost of a clip: 1e4*(VWAP_ask(size)-VWAP_bid(size))/mid, null when
 / either side cannot fill size (a full-amount ladder deals size at its first level that
-/ covers it).
+/ covers it) or the sweep is crossed (a negative cost, #3340).
 / @param w the window
 / @param p size (1e6), agg (twa), start, end, max_age
 / @return one float (bps)

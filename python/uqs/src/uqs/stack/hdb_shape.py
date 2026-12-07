@@ -94,20 +94,83 @@ def declared_tables(paths: UqsPaths) -> set[str]:
 #: An HDB's shape as `listing` reads it: {partition: {table: its columns}}.
 Listing = dict[str, dict[str, list[str]]]
 
+#: Where a table's `.d` and its files disagree (#3339): {partition: {table:
+#: {"no_file": columns `.d` names with no file, "not_in_d": column files `.d`
+#: does not name}}}. Either is a write that stopped between a column and its
+#: `.d` (alter.q's `partial` state), and neither is a column the table holds.
+Mismatches = dict[str, dict[str, dict[str, list[str]]]]
+
 
 def listing(hdb_root: Path) -> Listing:
     """Every partition, the tables it holds and each one's columns (by
-    table_columns' rule) - all `gaps` and `column_gaps` need, as data. A
+    table_shape's rule) - all `gaps` and `column_gaps` need, as data. A
     deployment builds the same thing on the server (deploy/hdb.py), and
     shape_gaps judges either."""
-    return {
-        name: {
-            entry.name: sorted(table_columns(entry))
-            for entry in (hdb_root / name).iterdir()
-            if entry.is_dir()
-        }
-        for name in partitions(hdb_root)
-    }
+    return listing_and_mismatches(hdb_root)[0]
+
+
+def listing_and_mismatches(hdb_root: Path) -> tuple[Listing, Mismatches]:
+    """`listing`, and where a table's `.d` and files disagree - read once, by
+    table_shape, the rule scripts/hdb/layout.q's report is judged by too."""
+    found: Listing = {}
+    odd: Mismatches = {}
+    for name in partitions(hdb_root):
+        found[name] = {}
+        for entry in (hdb_root / name).iterdir():
+            if not entry.is_dir():
+                continue
+            files = [f.name for f in entry.iterdir() if f.is_file()]
+            held, no_file, not_in_d = table_shape(files, listed_columns(entry))
+            found[name][entry.name] = sorted(held)
+            if no_file or not_in_d:
+                odd.setdefault(name, {})[entry.name] = {
+                    "no_file": sorted(no_file),
+                    "not_in_d": sorted(not_in_d),
+                }
+    return found, odd
+
+
+def listed_columns(table_dir: Path) -> list[str] | None:
+    """The columns a splayed table's `.d` names, or None when there is no `.d`
+    or it cannot be read here (a compressed one): then the files alone say.
+
+    `.d` is a q symbol list written by `set`: the bytes ff 01, type 11, an
+    attribute byte, four bytes q leaves 0 on disk, then each name ending in a
+    NUL. Reading it is what makes a column file `.d` does not name visible: q
+    and dbmaint's add1col go by `.d`, so such a file is no column to them.
+    """
+    try:
+        data = (table_dir / ".d").read_bytes()
+    except OSError:
+        return None
+    if len(data) < 8 or data[:3] != b"\xff\x01\x0b":
+        return None
+    names = data[8:].split(b"\0")
+    if names and names[-1] == b"":
+        names = names[:-1]
+    try:
+        return [n.decode() for n in names]
+    except UnicodeDecodeError:
+        return None
+
+
+def table_shape(
+    files: Iterable[str], listed: Iterable[str] | None
+) -> tuple[set[str], set[str], set[str]]:
+    """(held, no_file, not_in_d) of a splayed table: THE column rule, for the
+    check and for scripts/hdb/fill.q's repair alike (#3339).
+
+    A column is held when `.d` names it AND its file is there: q reads a
+    table by its `.d`, and a name there without a file fails the query, while
+    a file `.d` does not name is invisible to q - and to dbmaint's add1col,
+    which would write declared nulls over it. Each disagreement is its own
+    finding. With no readable `.d`, the files alone say (column_names).
+    """
+    on_disk = column_names(files)
+    if listed is None:
+        return on_disk, set(), set()
+    named = set(listed)
+    return on_disk & named, named - on_disk, on_disk - named
 
 
 def shape_gaps(
@@ -172,7 +235,7 @@ def declared_columns(paths: UqsPaths) -> dict[str, list[str]]:
 
 
 def table_columns(table_dir: Path) -> set[str]:
-    """The columns a splayed table holds on disk.
+    """The columns a splayed table holds on disk, by table_shape's rule.
 
     Every column is one file in the table's directory. Two exceptions make
     a bare listing wrong, and both are why this is a function:
@@ -185,7 +248,8 @@ def table_columns(table_dir: Path) -> set[str]:
     """
     if not table_dir.is_dir():
         return set()
-    return column_names(entry.name for entry in table_dir.iterdir() if entry.is_file())
+    files = [entry.name for entry in table_dir.iterdir() if entry.is_file()]
+    return table_shape(files, listed_columns(table_dir))[0]
 
 
 def column_names(files: Iterable[str]) -> set[str]:
@@ -226,6 +290,28 @@ def describe_columns(short: dict[str, dict[str, set[str]]]) -> str:
             shown = ", ".join(missing[:6])
             more = f" (+{len(missing) - 6} more)" if len(missing) > 6 else ""
             lines.append(f"  {name}/{table}: {shown}{more}")
+    return "\n".join(lines)
+
+
+def describe_mismatches(odd: Mismatches) -> str:
+    """Where a table's `.d` and its files disagree, as a report: a fault of
+    its own, which `--apply` refuses to fill over (scripts/hdb/fill.q)."""
+    if not odd:
+        return "every table's .d names exactly its column files"
+    lines = [f"{sum(len(t) for t in odd.values())} table(s) whose .d and column files disagree:"]
+    for name in sorted(odd):
+        for table in sorted(odd[name]):
+            m = odd[name][table]
+            said = []
+            if m["not_in_d"]:
+                said.append(f"file(s) .d does not name: {', '.join(m['not_in_d'])}")
+            if m["no_file"]:
+                said.append(f".d names, no file: {', '.join(m['no_file'])}")
+            lines.append(f"  {name}/{table}: " + "; ".join(said))
+    lines.append(
+        "  a write stopped between a column and its .d: check each file, then add it to .d "
+        "or delete it by hand - --apply never writes over a column file"
+    )
     return "\n".join(lines)
 
 

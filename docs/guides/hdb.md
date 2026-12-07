@@ -66,6 +66,11 @@ Before the first `--apply`:
   (`table,market,name,clock`, where `*` as the name matches any source of that
   market). A partition already filled `unknown` is not revisited by a later run.
 
+A table whose `.d` and column files disagree is reported on its own. A column
+file that `.d` does not name, or a name in `.d` with no file, is left by a write
+that stopped partway. `--apply` never writes over it: check the file, then add
+it to `.d` or delete it by hand.
+
 ## Renamed or retyped HDB columns
 
 `data check --apply` does not rewrite existing columns. When a release renames

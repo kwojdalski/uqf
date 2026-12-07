@@ -222,3 +222,36 @@ def test_the_table_by_value_is_held_and_functionally_selected_like_by_name(tmp_p
 
 def test_a_functional_select_by_value_with_a_lone_date_passes(tmp_path):
     assert _problems(tmp_path, ".x.c:{[d] ?[market_data;enlist(=;`date;d);0b;()]};\n") == []
+
+
+def test_the_files_split_out_of_the_core_are_on_the_path():
+    """markout_job/layouts/rates/routes were never judged (GATES3-6)."""
+    listed = set(mm.PATH)
+    for part in ("job", "layouts", "rates", "routes"):
+        assert f"src/etl/transforms/markout_{part}.q" in listed
+
+
+def test_a_depth_read_in_a_split_out_file_is_refused(tmp_path):
+    rel = "src/etl/transforms/markout_rates.q"
+    f = tmp_path / rel
+    f.parent.mkdir(parents=True)
+    f.write_text(
+        ".qpipe.transform.markout_rates.bad:{[d;s] "
+        "select bid_prices, ask_prices from market_data where date=d, sym=s}\n"
+    )
+    out = mm.problems(tmp_path, (rel,))
+    assert len(out) == 3, out
+    assert all(o.startswith(rel) for o in out), out
+
+
+def test_a_markout_file_missing_from_the_path_is_refused(tmp_path, monkeypatch):
+    rel = "src/etl/transforms/markout_new_part.q"
+    f = tmp_path / rel
+    f.parent.mkdir(parents=True)
+    f.write_text("x:1;\n")
+    monkeypatch.setattr(mm, "PATH", ())
+    out = mm.problems(tmp_path)
+    assert out == [
+        f"{rel}: a markout file not in PATH - add it to PATH in "
+        "scripts/gates/policy/markout_mapped.py so its market_data reads are judged"
+    ]

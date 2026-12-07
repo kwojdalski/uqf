@@ -64,3 +64,26 @@
     / the high-low range over both bars is 101 over 99
     .qt.support.assertApprox[enlist .qf.mkt.vol_hl_range_bps[b;::];enlist 1e4*log 101%99;1e-9;"through vol_bars"];
     .qunit.assertTrue[(.qf.mkt.vol_parkinson[b;::])>0f;"a positive Parkinson"]};
+
+.qt.qf.mkt.volatility_range.test_a_bar_opens_on_the_price_in_force_at_its_start:{[t]
+    / #3340: one book every 6 s on 5 s bars, the mid 1.1 then 1.10011 1.1 1.10011 1.10022. Each bar held one book, so H=L
+    / and every range estimator read 0 while rv read 2 bps. Seeded with the previous close, bars 2-5 run between the
+    / two prices they straddle and open and close at the extremes: ln(H/L) = ln 1.0001 for bars 2-4 and ln(1.10022/1.10011)
+    / for bar 5, the first bar (no earlier price) 0.
+    w:([] time:2026.09.17D10:00:00.5+6000000000*til 5; mid:1.1*1+0.0001*0 1 0 1 2);
+    b:.qf.mkt.vol_bars[w;0D00:00:05];
+    .qunit.assertEquals[b`open;1.1 1.1 1.10011 1.1 1.10011;"each bar opens on the last close"];
+    hl:0f,(3#log 1.10011%1.1),log 1.10022%1.10011;
+    .qt.support.assertApprox[enlist .qf.mkt.vol_parkinson[b;::];enlist sqrt (sum hl*hl)%4f*log 2f;1e-12;"Parkinson by hand"];
+    / GK: each bar's open-to-close is its whole range (+-hl), so per bar (1/2 - (2 ln 2 - 1)) hl^2
+    .qt.support.assertApprox[enlist .qf.mkt.vol_garman_klass[b;::];enlist sqrt (0.5-(2f*log 2f)-1f)*sum hl*hl;1e-12;"Garman-Klass by hand"];
+    .qt.support.assertApprox[enlist .qf.mkt.vol_hl_range_bps[b;::];enlist 1e4*log 1.10022%1.1;1e-9;"hl range"]};
+
+.qt.qf.mkt.volatility_range.test_a_one_price_window_makes_no_bar_and_null_ranges:{[t]
+    / #3340: one book gave one bar with H=L, so Parkinson, GK, RS, ATR and hl_range read 0 while rv read null
+    w:([] time:enlist 2026.09.17D10:00:00.5; mid:enlist 1.1);
+    b:.qf.mkt.vol_bars[w;0D00:00:05];
+    .qunit.assertEquals[count b;0;"no bar"];
+    .qunit.assertEquals[cols b;`bar_start`open`high`low`close;"the bars' columns all the same"];
+    r:{[b;n] .qf.mkt.vol_measure[n;b;::]}[b] each `parkinson`garman_klass`rogers_satchell`atr`hl_range_bps;
+    .qunit.assertTrue[all null r;"every range estimator null"]};

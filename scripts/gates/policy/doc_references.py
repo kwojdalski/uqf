@@ -81,6 +81,15 @@ DOC_ROOTS = (
     Path(".claude") / "skills",
 )
 
+#: Living documentation outside DOC_ROOTS, checked file by file: the READMEs a reader
+#: meets first and the project instructions every agent reads. They cite q functions
+#: too, and were never held to the surface (GATES3-13).
+DOC_FILES = (
+    Path("README.md"),
+    Path("python") / "uqs" / "README.md",
+    Path("CLAUDE.md"),
+)
+
 #: Directories whose contents are deliberately not held to the current code,
 #: each for a different reason. Excluding a directory is a claim that its
 #: documents are not describing the system as it is now.
@@ -301,6 +310,7 @@ def doc_files(root: Path) -> list[Path]:
             if path.name in EXCLUDED_FILES:
                 continue
             out.append(path)
+    out += [root / f for f in DOC_FILES if (root / f).is_file()]
     return out
 
 

@@ -343,6 +343,32 @@ def test_a_failed_inspection_quotes_the_q_error_not_only_its_backtrace(tmp_path)
     assert said("") == "" and said(None) == ""
 
 
+def test_the_report_judges_files_against_d_by_the_shared_rule(tmp_path):
+    """#3339: layout.q's `listed` (each table's .d) and its files go through
+    hdb_shape.table_shape, as the filesystem listing and fill.q do."""
+    doc = {
+        "segmented": False, "segments": [], "tables": ["t"], "problems": [],
+        "partitions": [
+            {"partition": "2026.09.15", "dir": str(tmp_path), "tables": {"t": [".d", "px", "time"]},
+             "listed": {"t": ["time"]}},
+            {"partition": "2026.09.16", "dir": str(tmp_path), "tables": {"t": [".d", "time"]},
+             "listed": {"t": ["time", "px"]}},
+            {"partition": "2026.09.17", "dir": str(tmp_path), "tables": {"t": [".d", "px", "time"]},
+             "listed": {}},
+        ],
+    }  # fmt: skip
+    got = hdb_layout.parse(f"layout|{json.dumps(doc)}\nDONE\n", "", tmp_path)
+    assert got.listing == {
+        "2026.09.15": {"t": ["time"]},
+        "2026.09.16": {"t": ["time"]},
+        "2026.09.17": {"t": ["px", "time"]},
+    }
+    assert got.mismatches == {
+        "2026.09.15": {"t": {"no_file": [], "not_in_d": ["px"]}},
+        "2026.09.16": {"t": {"no_file": ["px"], "not_in_d": []}},
+    }
+
+
 # --------------------------------------------- relative segments, missing directories
 
 
