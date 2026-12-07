@@ -60,7 +60,8 @@ parts:asc "D"$k where (k:string key root) like "2*";
             f:` sv dir,c;
             h:-21!f;
             k:string[d],"/",string[t],"/",string c;
-            -1 .j.j `k`alg`v!(k;$[count h;h`algorithm;0];dec[root] get f);
+            -1 .j.j `k`alg`v`blk`lvl!(k;$[count h;h`algorithm;0];dec[root] get f;
+                $[count h;h`logicalBlockSize;0];$[count h;h`zipLevel;0]);
             }[dir;d;t] each get ` sv dir,`.d;
         }[root;d] each `deal_a`deal_n;
     }[root] each parts;
@@ -117,15 +118,15 @@ def hdb(q, tmp_path, monkeypatch) -> Path:
     return root
 
 
-def snapshot(q, root: Path, tmp: Path) -> dict[str, tuple[int, object]]:
-    """{partition/table/column: (algorithm, values)} read by q."""
+def snapshot(q, root: Path, tmp: Path) -> dict[str, tuple[Any, ...]]:
+    """{partition/table/column: (algorithm, values, block size, level)} read by q."""
     import os
 
     script = tmp / "read.q"
     script.write_text(READ)
     out = _run_q(q[1], script, {**os.environ, "HDB": str(root)})
     docs = [json.loads(line) for line in out.splitlines() if line.startswith("{")]
-    return {d["k"]: (d["alg"], d["v"]) for d in docs}
+    return {d["k"]: (d["alg"], d["v"], d["blk"], d["lvl"]) for d in docs}
 
 
 def _paths(tmp: Path) -> UqsPaths:
@@ -396,7 +397,8 @@ def test_the_engine_loads_the_coordinators_modules_as_lock_q_does():
 
     q = (ROOT / "scripts" / "hdb" / "compress_offline.q").read_text()
     loaded = [ln.removeprefix("\\l ") for ln in q.splitlines() if ln.startswith("\\l ")]
-    assert loaded == list(LOCK_MODULES)
+    # and the managed run's policy reader, for each column's codec and age (#3374)
+    assert loaded == [*LOCK_MODULES, "scripts/processes/torq_compress_survey.q"]
 
 
 # ------------------------------------------------------------------------ the command
@@ -457,15 +459,89 @@ def test_a_preview_names_whole_days_start_included_end_excluded_and_writes_nothi
     assert offline(hdb, tmp_path, "--from", "2026-11-17T06:00", "--to", "2026-11-19").exit_code != 0
 
 
-def test_older_than_is_refused_offline_which_reads_no_policy_to_add_it_to(hdb, tmp_path, said):
-    """TWINS3-2: managed compression reads --older-than on top of each table's own
-    minimum age; offline cut the range at that age alone, so `--older-than 3d`
-    compressed markout partitions the policy keeps raw until fourteen days."""
-    before = tree(hdb)
-    r = offline(hdb, tmp_path, "--older-than", "3d")
-    assert r.exit_code != 0
-    assert "--older-than does not apply to --offline" in " ".join(said), r.output
-    assert tree(hdb) == before
+def test_older_than_offline_selects_by_the_policys_age_and_leaves_the_newest_alone(
+    q, hdb, tmp_path
+):
+    """TWINS3-2 (#3374): --older-than was refused offline, which read no policy. It now
+    means what it means to the managed run: an age on top of the policy's minimum age
+    (the tree's default row here, 7 days), counted from today as TorQ counts it."""
+    n = _age(DAYS[1])
+    args = ("--offline", "--hdb", str(hdb), "--table", "deal_a", "--tmp-dir",
+            str(tmp_path / "scratch"), "--json")  # fmt: skip
+    r = cli(*args, "--older-than", f"{n}d")
+    assert r.exit_code == 0, r.output
+    doc = json.loads(r.stdout)
+    by = {p["partition"]: (p["to_compress"], p["held"]) for p in doc["partitions"]}
+    assert by == {"2026.11.17": (3, 0), "2026.11.18": (3, 0), "2026.11.19": (0, 3)}, (
+        "younger than --older-than: held; the newest partition is never selected"
+    )
+    assert doc["codec"] == {"algo": None, "blocksize": None, "level": None}
+
+
+# ---------------------------------------------------------------- the compression policy
+
+#: deal_a's policy: px at level 9 in 2^17 blocks, sym left raw, the rest the table's row.
+POLICY = """table,minage,column,calgo,cblocksize,clevel
+default,7,default,2,16,6
+deal_a,@AGE@,default,2,16,6
+deal_a,@AGE@,px,2,17,9
+deal_a,@AGE@,sym,0,0,0
+"""
+
+
+def _age(day: date) -> int:
+    """A partition's age as TorQ counts it: today (q's .z.D, the local date) minus its day."""
+    return (date.today() - day).days
+
+
+def policy(tmp: Path, minage: int) -> Path:
+    path = tmp / "compressionconfig.csv"
+    path.write_text(POLICY.replace("@AGE@", str(minage)))
+    return path
+
+
+def test_each_column_takes_its_policy_rows_codec_and_a_held_column_is_never_touched(
+    q, hdb, tmp_path
+):
+    """TWINS3-2 (#3374): offline compressed every column with one codec (gzip, 2^17,
+    level 6), whatever level, block size or hold the policy gave it."""
+    before = snapshot(q, hdb, tmp_path)
+    req = req_for(hdb, tmp_path, policy=policy(tmp_path, 7))
+    res = engine.apply(_paths(tmp_path), req)
+    assert res["state"] == "completed", res
+    after = snapshot(q, hdb, tmp_path)
+    assert values(after) == values(before)
+    got = {k.split("/")[2]: (v[0], v[2], v[3]) for k, v in after.items()
+           if k.startswith("2026.11.17/deal_a/")}  # fmt: skip
+    assert got == {"time": (2, 16, 6), "px": (2, 17, 9), "sym": (0, 0, 0)}
+    held = [r for r in res["rows"] if r["state"] == "held"]
+    assert {r["column"] for r in held} == {"sym"} and len(held) == 2
+    assert "leaves it uncompressed" in held[0]["error"]
+    # --algo replaces how, never whether: the hold stands
+    res = engine.apply(_paths(tmp_path), req_for(hdb, tmp_path, policy=req.policy, algo="qipc"))
+    assert set(algs(snapshot(q, hdb, tmp_path), "2026.11.17", "deal_a").values()) == {1, 0}
+
+
+def test_older_than_is_on_top_of_the_policys_minimum_age_unless_days_are_named(q, hdb, tmp_path):
+    """The managed meaning (torq_compress_survey.q's scope): with no days named, a
+    column is compressed once its partition is as old as max(minage, --older-than);
+    naming days sets minage aside, and --older-than alone bounds the range."""
+    pol = policy(tmp_path, _age(DAYS[1]))
+    plan = engine.plan(_paths(tmp_path), req_for(hdb, tmp_path, first=None, last=None, policy=pol))
+    states = {(r["partition"], r["column"]): r["state"] for r in plan["rows"]}
+    assert {p for p, c in states if states[(p, c)] == "todo"} == {"2026.11.17", "2026.11.18"}
+    assert states[("2026.11.19", "time")] == "held", "younger than the policy's minimum age"
+    assert "2026.11.20" not in {p for p, _ in states}, "the newest partition is never selected"
+    older = engine.plan(_paths(tmp_path), req_for(hdb, tmp_path, first=None, last=None,
+                                                  policy=pol, older=_age(DAYS[0])))  # fmt: skip
+    assert {r["partition"] for r in older["rows"] if r["state"] == "todo"} == {"2026.11.17"}
+    far = policy(tmp_path, 36500)
+    named = engine.plan(_paths(tmp_path), req_for(hdb, tmp_path, policy=far))
+    assert {r["state"] for r in named["rows"] if r["column"] != "sym"} == {"todo"}, (
+        "named days compress whatever the policy's minimum age"
+    )
+    both = engine.plan(_paths(tmp_path), req_for(hdb, tmp_path, policy=far, older=_age(DAYS[0])))
+    assert {r["partition"] for r in both["rows"] if r["state"] == "todo"} == {"2026.11.17"}
 
 
 def test_each_refusal_names_what_is_wrong_and_changes_nothing(q, hdb, tmp_path, said):

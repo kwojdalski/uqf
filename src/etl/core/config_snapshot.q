@@ -12,7 +12,19 @@
 / WHY HERE AND NOT A NEW REGISTRY. A snapshot is run metadata of the same kind as
 / etl_runs and etl_run_meta, and it is kept the same way: a table in the status
 / directory, written under a named file lock through durable_set, reloaded and
-/ shape-checked by attach, read by a short-lived q from `uqs`. What it is NOT is a
+/ shape-checked by attach, read by a short-lived q from `uqs`.
+/ .
+/ TWO FILES, SO A RECORD NEVER REWRITES THE WHOLE STORE (#3374). The store is a base
+/ file and a tail beside it (`<base>.tail`), both written by durable_set (tmp, .bak,
+/ rename) and read by durable_get_exact. record_as appends to the tail, and only when
+/ the tail reaches tail_max rows folds base and tail into a new base and empties the
+/ tail; so a record costs the tail's size, and the whole store is rewritten once
+/ every tail_max records. A store from before has no tail and reads as it did. A
+/ reader takes the tail first, then the base: a fold writes the base before it empties
+/ the tail, so a row is in one or the other, and one in both (a fold stopped half-way)
+/ is one row. The base is read again only when its bytes differ from what this
+/ process last read (read_base) - comparing bytes costs a tenth of deserialising
+/ them, and any edit, of any size, still makes a difference. What it is NOT is a
 / schema registry: q stays authoritative for the domain's rules, and a snapshot
 / only RECORDS the parameters and the rules' revision a producer ran under. The
 / producer builds the content (markout_config.q); this file knows nothing of
@@ -254,6 +266,20 @@
 / @eg .qetl.snapshot.path[] like "*etl_config_snapshots"  ->  1b
 .qetl.snapshot.path:{[] (.qetl.job.bounded.state.lock_dir[]),"/etl_config_snapshots"}
 
+/ Where the tail lives: beside the base, which `path` names.
+/ @return the file path, a string
+/ @eg .qetl.snapshot.tail_path[] like "*etl_config_snapshots.tail"  ->  1b
+.qetl.snapshot.tail_path:{[] .qetl.snapshot.path[],".tail"}
+
+/ How many rows the tail holds before record_as folds it into the base: the record
+/ that would make it this many writes the base instead. Larger makes a fold rarer and
+/ each record's tail write longer.
+.qetl.snapshot.tail_max:256
+
+/ The base as this process last read it: its path, its bytes and its rows (each with
+/ digest_ok), so an unchanged base is neither deserialised nor verified again.
+.qetl.snapshot.base_cache:`path`bytes`rows!("";0#0x00;())
+
 / Private: the rows a store file holds, refusing a different shape.
 / @private
 .qetl.snapshot.require_shape:{[t]
@@ -310,19 +336,53 @@
     v2:by st`v2;
     {[v1;v3;v2;k;b;d] d in @[{[v1;v3;v2;k;b] c:.qetl.snapshot.decode b; (.qetl.snapshot.digest[k;c];v1[k;c];v3[k;c];v2[k;c])}[v1;v3;v2;k;];b;{[e] `symbol$()}]}[v1;v3;v2]'[t`kind;t`content;t`digest]}
 
-/ Every snapshot in the file, with a digest_ok column, and no throw over a bad
+/ Private: the base file's rows, each with digest_ok - from base_cache when the file's
+/ bytes are what this process last read, else read (its newest generation only: its
+/ .bak lacks the latest snapshot, and the next record would write that loss over the
+/ file for good, #3196), shape-checked and verified.
+/ @private
+.qetl.snapshot.read_base:{[]
+    p:.qetl.snapshot.path[];
+    f:hsym `$p;
+    if[()~key f; :update digest_ok:`boolean$() from .qetl.snapshot.empty[]];
+    b:@[read1;f;{[e] 0#0x00}];
+    c:.qetl.snapshot.base_cache;
+    if[(0<count b) and (p~c`path) and b~c`bytes; :c`rows];
+    t:.qetl.snapshot.require_shape .qetl.job.bounded.state.durable_get_exact["etl_config_snapshots";p];
+    t:update digest_ok:.qetl.snapshot.digest_ok t from t;
+    `.qetl.snapshot.base_cache set `path`bytes`rows!(p;b;t);
+    t}
+
+/ Private: the tail file's rows, shape-checked, from its newest generation only, as
+/ read_base reads the base; empty when there is no tail.
+/ @private
+.qetl.snapshot.read_tail:{[]
+    p:.qetl.snapshot.tail_path[];
+    if[()~key hsym `$p; :.qetl.snapshot.empty[]];
+    .qetl.snapshot.require_shape .qetl.job.bounded.state.durable_get_exact["etl_config_snapshots";p]}
+
+/ Every snapshot in the store, with a digest_ok column, and no throw over a bad
 / digest: for a reader that must SHOW a damaged store (`uqs data snapshot list`),
 / not trust it. A shape it cannot read at all is still refused.
+/ .
+/ The base's rows, then the tail's. The tail is read first: a fold writes the base
+/ before it empties the tail, so a tail read before the base is still in the tail or
+/ already in the base. A tail row identical to a base row is that row once (a fold
+/ stopped before it emptied the tail); an id held twice with different rows, which
+/ only an edit makes, is not ok in its second place.
 / @return the stored rows, each with digest_ok
-/ @throws error when the file exists but is not a snapshot table
+/ @throws error when a file exists but is not a snapshot table
 / @eg count .qetl.snapshot.audit[]
 .qetl.snapshot.audit:{[]
-    p:hsym `$.qetl.snapshot.path[];
-    if[()~key p; :update digest_ok:`boolean$() from .qetl.snapshot.empty[]];
-    / the newest generation only: its .bak lacks the latest snapshot, and the
-    / next record would write that loss over the file for good (#3196)
-    t:.qetl.snapshot.require_shape .qetl.job.bounded.state.durable_get_exact["etl_config_snapshots";.qetl.snapshot.path[]];
-    update digest_ok:.qetl.snapshot.digest_ok t from t}
+    tail:.qetl.snapshot.read_tail[];
+    base:.qetl.snapshot.read_base[];
+    sc:.qetl.snapshot.schema;
+    j:(base`snapshot_id)?tail`snapshot_id;
+    tail:tail where not (j<count base) and (sc#base j)~'sc#tail;
+    tail:update digest_ok:.qetl.snapshot.digest_ok tail from tail;
+    t:base,tail;
+    dup:(til count t)<>(t`snapshot_id)?t`snapshot_id;
+    update digest_ok:digest_ok and not dup from t}
 
 / Replace the in-memory store with what is on disk, verifying every digest.
 / .
@@ -334,7 +394,7 @@
 / @eg .qetl.snapshot.reload[]
 .qetl.snapshot.reload:{[]
     a:.qetl.snapshot.audit[];
-    if[count bad:exec snapshot_id from a where not digest_ok;
+    if[count bad:distinct exec snapshot_id from a where not digest_ok;
         '"snapshot: the digest of ",(", " sv string bad)," does not match its content - the store was changed outside the interface"];
     `etl_config_snapshots set .qetl.snapshot.schema#a;
     `etl_config_snapshots}
@@ -351,10 +411,30 @@
 
 / ----------------------------------------------------------------- WRITING
 
+/ Private: write a new row to disk, under the store's lock, after attach: to the tail,
+/ or - when there is no base yet, or the tail would reach tail_max - into a new base
+/ holding every stored row and it, and then an empty tail. The base is written before
+/ the tail is emptied, so a crash between the two leaves the tail's rows in both,
+/ which audit reads as one. The new base is what base_cache holds after: every row
+/ in it was verified by the attach before, or digested from its content here.
+/ @private
+.qetl.snapshot.append:{[row]
+    p:.qetl.snapshot.path[];
+    tp:.qetl.snapshot.tail_path[];
+    tail:.qetl.snapshot.read_tail[];
+    if[(not ()~key hsym `$p) and .qetl.snapshot.tail_max>1+count tail;
+        :.qetl.job.bounded.state.durable_set[tp;tail,row]];
+    t:.qetl.snapshot.store[],row;
+    .qetl.job.bounded.state.durable_set[p;t];
+    `.qetl.snapshot.base_cache set `path`bytes`rows!(p;read1 hsym `$p;update digest_ok:1b from t);
+    if[not ()~key hsym `$tp; .qetl.job.bounded.state.durable_set[tp;.qetl.snapshot.empty[]]];
+    p}
+
 / Record a snapshot under an id the caller names, or confirm it is already there.
 / .
 / THE WRITE-ONCE RULE. Under the store's lock, after reloading what other
-/ processes wrote: an id that is absent is appended; an id present with the same
+/ processes wrote: an id that is absent is appended (to the tail, or folded into
+/ the base with it - append); an id present with the same
 / digest is returned unchanged; an id present with another digest is refused.
 / Nothing is ever updated, so the first actor, time and reason stand.
 / @param id the snapshot id
@@ -382,8 +462,8 @@
             if[not (first held`digest)~first row`digest;
                 '"snapshot: ",string[id]," already exists with a different configuration (digest ",string[first held`digest]," against ",string[first row`digest],") - a snapshot is write-once; a changed configuration is a new snapshot"];
             :id];
+        .qetl.snapshot.append row;
         `etl_config_snapshots insert row;
-        .qetl.job.bounded.state.durable_set[.qetl.snapshot.path[];.qetl.snapshot.store[]];
         / its digest was just computed from its content: verified as it is written
         `.qetl.snapshot.checked set .qetl.snapshot.checked,1!select snapshot_id, kind, digest, content from row;
         id};enlist row];

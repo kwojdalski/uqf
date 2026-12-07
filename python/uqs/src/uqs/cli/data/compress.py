@@ -154,7 +154,7 @@ def compress(
             "--older-than",
             integer=True,
             help="Only partitions at least this old, a DURATION in whole days (7d), on top "
-            "of the policy's own minimum age; not with --offline, which reads no policy",
+            "of the policy's own minimum age (with --offline too)",
         ),
     ] = None,
     range_from: DayFromOpt = None,
@@ -237,9 +237,10 @@ def compress(
 
     `--offline` compresses a local HDB in a q process of this command instead: no
     housekeeping, no IPC, no reload, and nothing stopped or started. It needs
-    --table, a range, --tmp-dir on the HDB's filesystem, and your word,
-    --quiesced, that readers and writers are stopped, for --apply. It reads no
-    compression policy, so --older-than (an age on top of the policy's) is refused.
+    --table, a range or --older-than, --tmp-dir on the HDB's filesystem, and your
+    word, --quiesced, that readers and writers are stopped, for --apply. It reads
+    the compression policy as the managed run does: each column's algorithm, block
+    size, level and minimum age; a column the policy leaves uncompressed is held.
     Each column is compressed into a copy, verified, and swapped in by rename,
     journaled in --tmp-dir; a rerun skips what is done. --stop-file and --stop-at
     end it cleanly before the next column. The newest partition is never touched.

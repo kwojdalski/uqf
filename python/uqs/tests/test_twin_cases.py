@@ -145,7 +145,7 @@ def test_a_nested_columns_hash_file_is_never_a_column(case: dict[str, str], tmp_
     out = subprocess.run(
         [sys.executable, "-c", LIST_PY, str(tmp_path)], capture_output=True, text=True, check=True
     ).stdout
-    assert json.loads(out)["2026.09.15"]["t"] == want
+    assert json.loads(out)["partitions"]["2026.09.15"]["t"] == want
 
 
 # --- kafka_topics: kafka_feed1's topics_from vs the uqs consumer's check_topics -

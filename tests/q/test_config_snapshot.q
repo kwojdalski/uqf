@@ -17,6 +17,19 @@
 
 .qt.qetl.snapshot.setUp_fresh:{[] .qt.support.reset_snapshots[];}
 
+/ What a test may change, put back after each: the fold threshold and the reader a
+/ test counts calls through (#3374).
+.qt.qetl.snapshot.real_get_exact:.qetl.job.bounded.state.durable_get_exact
+.qt.qetl.snapshot.tearDown_restore:{[]
+    `.qetl.snapshot.tail_max set 256;
+    `.qetl.job.bounded.state.durable_get_exact set .qt.qetl.snapshot.real_get_exact;}
+
+/ Edit the stored rows behind the interface's back, in whichever of the store's files
+/ (the base and its tail, #3374) holds them.
+.qt.qetl.snapshot.edit:{[f]
+    {[f;p] if[not ()~key hsym `$p; .qetl.job.bounded.state.durable_set[p;f .qetl.job.bounded.state.durable_get p]]}[f] each
+        .qetl.snapshot.path[],/:("";".tail");}
+
 / A content with a list, a timespan list, a dictionary and a float.
 .qt.qetl.snapshot.content:{[] `b`a`rates!(2;0D00:00:10 0D00:00:01;`JPY`USDT!(`a`USDJPY;1f))}
 
@@ -218,6 +231,8 @@
 / store is read from its newest generation only, and refused when unreadable.
 .qt.qetl.snapshot.test_an_unreadable_store_is_refused_not_read_from_its_bak:{[t]
     c:.qt.qetl.snapshot.content[];
+    / every record folds into the base, so the base has a .bak to fall back to
+    `.qetl.snapshot.tail_max set 1;
     .qetl.snapshot.record[`markout;c;"first"];
     .qetl.snapshot.record[`markout;@[c;`b;:;3];"second"];
     p:.qetl.snapshot.path[];
@@ -232,9 +247,7 @@
     c:.qt.qetl.snapshot.content[];
     a:.qetl.snapshot.record[`markout;c,enlist[`datasets]!enlist `fx_markout;"fine"];
     b:.qetl.snapshot.record[`markout;@[c;`b;:;3];"to be damaged"];
-    s:.qetl.snapshot.store[];
-    s:update content:{[x] 0x0102} each content from s where snapshot_id=b;
-    .qetl.job.bounded.state.durable_set[.qetl.snapshot.path[];s];
+    .qt.qetl.snapshot.edit {[b;s] update content:{[x] 0x0102} each content from s where snapshot_id=b}[b];
     lst:.qetl.snapshot.list[`];
     .qunit.assertEquals[(lst`snapshot_id;lst`digest_ok);(a,b;10b);"both listed, the damaged one not ok"];
     .qunit.assertEquals[(first first lst`datasets;count each lst`datasets);(`fx_markout;1 0);"and the damaged one names no datasets"]};
@@ -299,3 +312,86 @@
     ![`.;();0b;enlist `etl_config_snapshots];
     .qunit.assertEquals[.qetl.snapshot.reload[];`etl_config_snapshots;"the store loads"];
     .qunit.assertEquals[.qetl.snapshot.content_of id;c;"and the old snapshot resolves"]};
+
+/ --- the base and its tail (#3374) ------------------------------------------------------
+
+/ #3374 (GROWTH3-1): every record rewrote the whole store, so a store that only grows cost
+/ more to add to each time. A record appends to the tail; the base is written only by a fold.
+.qt.qetl.snapshot.test_a_record_appends_to_the_tail_and_leaves_the_base_alone:{[t]
+    c:.qt.qetl.snapshot.content[];
+    a:.qetl.snapshot.record[`markout;c;"first: the base"];
+    p:hsym `$.qetl.snapshot.path[];
+    before:read1 p;
+    b:.qetl.snapshot.record[`markout;@[c;`b;:;3];"second"];
+    d:.qetl.snapshot.record[`markout;@[c;`b;:;4];"third"];
+    .qunit.assertEquals[read1 p;before;"the base is not rewritten"];
+    .qunit.assertEquals[(get p)`snapshot_id;enlist a;"and holds the first"];
+    .qunit.assertEquals[(get hsym `$.qetl.snapshot.tail_path[])`snapshot_id;b,d;"the tail holds the rest, in order"];
+    .qunit.assertEquals[exec snapshot_id from .qetl.snapshot.list[`];a,b,d;"every snapshot is listed"]};
+
+.qt.qetl.snapshot.test_the_tail_is_folded_into_the_base_at_tail_max:{[t]
+    `.qetl.snapshot.tail_max set 3;
+    c:.qt.qetl.snapshot.content[];
+    ids:{[c;n] .qetl.snapshot.record[`markout;@[c;`b;:;n];"n"]}[c] each 1 2 3;
+    tail:(get hsym `$.qetl.snapshot.tail_path[])`snapshot_id;
+    d:.qetl.snapshot.record[`markout;@[c;`b;:;4];"the fold"];
+    base:(get hsym `$.qetl.snapshot.path[])`snapshot_id;
+    .qunit.assertEquals[tail;1_ids;"the tail held all but the first"];
+    .qunit.assertEquals[base;ids,d;"the record that would fill the tail folds it into the base"];
+    .qunit.assertEquals[count get hsym `$.qetl.snapshot.tail_path[];0;"and empties the tail"];
+    `.qetl.snapshot.verified set `symbol$();
+    ![`.;();0b;enlist `etl_config_snapshots];
+    .qunit.assertEquals[.qetl.snapshot.require_pinned ids,d;ids,d;"each is still found"]};
+
+/ A fold writes the base, then empties the tail: a crash between leaves rows in both.
+.qt.qetl.snapshot.test_a_fold_stopped_before_it_emptied_the_tail_reads_each_row_once:{[t]
+    c:.qt.qetl.snapshot.content[];
+    a:.qetl.snapshot.record[`markout;c;"first"];
+    b:.qetl.snapshot.record[`markout;@[c;`b;:;3];"second"];
+    / the fold's first write, without its second
+    .qetl.job.bounded.state.durable_set[.qetl.snapshot.path[];.qetl.snapshot.store[]];
+    .qunit.assertEquals[.qetl.snapshot.reload[];`etl_config_snapshots;"the store loads"];
+    .qunit.assertEquals[(.qetl.snapshot.store[])`snapshot_id;a,b;"each row once"];
+    d:.qetl.snapshot.record[`markout;@[c;`b;:;4];"third"];
+    .qunit.assertEquals[exec snapshot_id from .qetl.snapshot.list[`];a,b,d;"and the store takes the next record"]};
+
+.qt.qetl.snapshot.test_an_edited_tail_row_is_refused_by_id:{[t]
+    c:.qt.qetl.snapshot.content[];
+    .qetl.snapshot.record[`markout;c;"first"];
+    .qetl.snapshot.record_as[`markout_b;`markout;@[c;`b;:;3];`alice;"second"];
+    .qt.qetl.snapshot.edit {[s] update digest:`deadbeefdeadbeefdeadbeefdeadbeef from s where snapshot_id=`markout_b};
+    .qunit.assertThrows[.qetl.snapshot.reload;::;"snapshot: the digest of markout_b does not match its content - the store was changed outside the interface";"load"];
+    .qunit.assertThrows[.qetl.snapshot.record[`markout;@[c;`b;:;4];];"third";"snapshot: the digest of markout_b does not match*";"a writer will not append to it"]};
+
+/ An id held in the base and in the tail with different rows is only an edit.
+.qt.qetl.snapshot.test_an_id_in_the_base_and_the_tail_with_different_rows_is_refused:{[t]
+    c:.qt.qetl.snapshot.content[];
+    a:.qetl.snapshot.record_as[`markout_a;`markout;c;`alice;"first"];
+    .qetl.snapshot.record[`markout;@[c;`b;:;3];"second"];
+    tp:.qetl.snapshot.tail_path[];
+    .qetl.job.bounded.state.durable_set[tp;(.qetl.job.bounded.state.durable_get tp),update reason:enlist "again" from select from .qetl.snapshot.store[] where snapshot_id=a];
+    .qunit.assertThrows[.qetl.snapshot.reload;::;"snapshot: the digest of markout_a does not match its content*";"refused by id"];
+    .qunit.assertEquals[exec snapshot_id from .qetl.snapshot.audit[] where not digest_ok;enlist a;"its second place is not ok"]};
+
+/ A read is incremental: an unchanged base is neither deserialised nor verified again,
+/ and a changed one - whatever its size - is.
+.qt.qetl.snapshot.reads:()
+.qt.qetl.snapshot.test_an_unchanged_base_is_not_read_again:{[t]
+    c:.qt.qetl.snapshot.content[];
+    a:.qetl.snapshot.record_as[`markout_a;`markout;c;`alice;"first"];
+    .qetl.snapshot.record[`markout;@[c;`b;:;3];"second"];
+    .qetl.snapshot.audit[];
+    `.qt.qetl.snapshot.reads set ();
+    .qetl.job.bounded.state.durable_get_exact:{[real;who;path] .qt.qetl.snapshot.reads,:enlist path; real[who;path]}[.qt.qetl.snapshot.real_get_exact];
+    .qetl.snapshot.record[`markout;@[c;`b;:;4];"third"];
+    .qetl.snapshot.require `markout_a;
+    quiet:.qt.qetl.snapshot.reads;
+    `.qt.qetl.snapshot.reads set ();
+    / an edit of the same size: one 32-digit digest for another
+    .qt.qetl.snapshot.edit {[s] update digest:`deadbeefdeadbeefdeadbeefdeadbeef from s where snapshot_id=`markout_a};
+    ok:exec snapshot_id!digest_ok from .qetl.snapshot.audit[];
+    edited:.qt.qetl.snapshot.reads;
+    `.qetl.job.bounded.state.durable_get_exact set .qt.qetl.snapshot.real_get_exact;
+    .qunit.assertEquals[distinct quiet;enlist .qetl.snapshot.tail_path[];"only the tail is read while the base is unchanged"];
+    .qunit.assertTrue[.qetl.snapshot.path[] in edited;"an edited base is read again"];
+    .qunit.assertEquals[ok a;0b;"and its edit refused"]};

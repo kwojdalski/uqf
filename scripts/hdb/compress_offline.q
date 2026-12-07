@@ -22,6 +22,18 @@
 /   9  journal `installed`, then the backups removed
 / A column already at the target is skipped: that is how a rerun resumes.
 / .
+/ THE POLICY (#3374) is managed compression's: scripts/torqconfig/compressionconfig.csv,
+/ scoped by .qtorq.compress.scope and read per column by .qtorq.compress.policy_row
+/ (scripts/processes/torq_compress_survey.q), so each column takes its own row's
+/ algorithm, block size and level, unless --algo, --blocksize or --gzip-level replace
+/ them for this run. A column is held - listed, never touched - when the policy leaves
+/ it uncompressed (algorithm 0, whatever --algo says: a hold is why, an override only
+/ how), when no row reaches it, or when its partition is younger than its minimum age:
+/ the policy's, at least --older-than, as TorQ ages a partition (.z.D minus its date).
+/ A run that names its days sets the policy's minimum age aside, as managed
+/ compression does, and holds only what is younger than --older-than; one that names
+/ none takes every partition but the newest, by age alone.
+/ .
 / THE INSTALL IS NOT ATOMIC for a column of several files (a nested column is c,
 / c#): between the first move and the last the column is half converted, which is
 / why `installing` is journaled first. A run that finds `installing` refuses
@@ -38,6 +50,7 @@
 \l src/etl/core/lock_wait.q
 \l src/etl/core/io_hdb.q
 \l src/etl/core/io_hdb_claims.q
+\l scripts/processes/torq_compress_survey.q
 
 .qcmpo.sw:{[path] .qetl.job.bounded.state.shell_word path}
 / Test seam: each hook is called with the column's context dict, at the step it names.
@@ -109,20 +122,55 @@
     size:sum .qcmpo.bytes each tdir,/:"/",/:fs;
     `files`bytes`nested`at_target!("," sv fs;size;any fs like "*#";all at)}
 
+/ ------------------------------------------------------------------ the policy
+
+/ The algorithms q's `set` writes, by number, as the journal and the plan name them.
+.qcmpo.algnames:1 2 3!`qipc`gzip`snappy
+
+/ The policy's rows from its CSV, in .cmp's columns: refused unless it has them.
+.qcmpo.read_policy:{[path]
+    t:.[0:;(("SISIII";enlist ",");.qcmpo.hp path);{[path;e] .qcmpo.refuse "the compression policy ",path," cannot be read: ",e}[path]];
+    want:`table`minage`column`calgo`cblocksize`clevel;
+    if[not want~cols t; .qcmpo.refuse "the compression policy ",path," has columns ",(", " sv string cols t),", not ",", " sv string want];
+    t}
+
+/ c with one column's codec - alg, blk, lvl, algname - and `held`, why it is not to be
+/ compressed ("" when it is): its policy row's, each field replaced by the run's own
+/ --algo, --blocksize or --gzip-level when given.
+.qcmpo.codec:{[c;d;tbl;col]
+    r:.qtorq.compress.policy_row[c`policy;tbl;col];
+    alg:`long$$[null c`ovalg; r`calgo; c`ovalg];
+    blk:`long$$[null c`ovblk; r`cblocksize; c`ovblk];
+    lvl:`long$$[null c`ovlvl; r`clevel; c`ovlvl];
+    why:$[null r`minage; "no row of the compression policy reaches it";
+        0=r`calgo; "the compression policy leaves it uncompressed (algorithm 0)";
+        (.z.D-d)<r`minage; "its partition is younger than ",(string r`minage)," days, the least age this run compresses (the policy's minimum age, or --older-than)";
+        ""];
+    c,`alg`blk`lvl`algname`held!(alg;blk;lvl;$[count why; ""; string .qcmpo.algnames alg];why)}
+
 .qcmpo.row:{[d;tbl;col;state;before;after;msg]
     `partition`table`column`state`bytes_before`bytes_after`error!(string d;string tbl;string col;state;before;after;msg)}
 
 / ------------------------------------------------------------------ the plan
 
-.qcmpo.plan_row:{[d;tbl;col;i;state] `partition`table`column`files`bytes`nested`at_target`state!(string d;string tbl;col;i`files;i`bytes;i`nested;i`at_target;state)}
+.qcmpo.plan_row:{[d;tbl;col;i;state;cc]
+    `partition`table`column`files`bytes`nested`at_target`state`algo`blocksize`level`why!(
+        string d;string tbl;col;i`files;i`bytes;i`nested;i`at_target;state;cc`algname;cc`blk;cc`lvl;cc`held)}
 
-/ The columns of the selected partitions, read-only, one row each, as a table. Refuses the newest partition.
+/ A plan row as a run's row: what a column the run does not convert reports.
+.qcmpo.as_row:{[r] .qcmpo.row["D"$r`partition;`$r`table;`$r`column;r`state;r`bytes;r`bytes;r`why]}
+
+/ The columns of the selected partitions, read-only, one row each, as a table. Refuses a
+/ range naming the newest partition; a run naming no days leaves it out.
 .qcmpo.plan:{[c]
     every:.qcmpo.partitions c`root;
     if[0=count every; '"no date partitions under ",1_string c`root];
     inside:{[c;d] (null[c`first] or d>=c`first) and null[c`last] or d<=c`last}[c] each every;
     sel:every where inside;
-    if[(last every) in sel; '"the newest partition ",(string last every)," is never compressed: it is the one a writer may be writing - end the range before it"];
+    named:(not null c`first) or not null c`last;
+    if[(last every) in sel;
+        if[named; '"the newest partition ",(string last every)," is never compressed: it is the one a writer may be writing - end the range before it"];
+        sel:sel except last every];
     rows:raze .qcmpo.plan_day[c] each sel;
     `newest`rows!(string last every;rows)}
 
@@ -131,11 +179,12 @@
 .qcmpo.plan_table:{[c;d;tbl]
     tdir:.qcmpo.tdir[c`root;d;tbl];
     none:`files`bytes`nested`at_target!("";0;0b;0b);
-    if[()~key .qcmpo.hp tdir,"/.d"; :enlist .qcmpo.plan_row[d;tbl;"";none;`absent]];
+    if[()~key .qcmpo.hp tdir,"/.d"; :enlist .qcmpo.plan_row[d;tbl;"";none;`absent;`algname`blk`lvl`held!("";0;0;"")]];
     names:get .qcmpo.hp tdir,"/.d";
     raze {[c;d;tbl;tdir;col]
-        i:.qcmpo.info[c;tdir;col];
-        enlist .qcmpo.plan_row[d;tbl;string col;i;$[0=count i`files;`missing;i`at_target;`skipped;`todo]]}[c;d;tbl;tdir] each names}
+        cc:.qcmpo.codec[c;d;tbl;col];
+        i:.qcmpo.info[cc;tdir;col];
+        enlist .qcmpo.plan_row[d;tbl;string col;i;$[0=count i`files;`missing;count cc`held;`held;i`at_target;`skipped;`todo];cc]}[c;d;tbl;tdir] each names}
 
 / ------------------------------------------------------------------ the journal
 
@@ -222,14 +271,17 @@
     if[not d<last .qcmpo.partitions c`root; :"the partition is the newest now: it was not touched"];
     ""}
 
-/ One column's row; its state is converted, skipped, failed or recovery-required.
+/ One column's row, in its own codec (.qcmpo.codec); its state is converted, skipped, held,
+/ failed or recovery-required.
 .qcmpo.column:{[c;d;tbl;col]
+    c:.qcmpo.codec[c;d;tbl;col];
     tdir:.qcmpo.tdir[c`root;d;tbl];
     ctx:c,`partition`table`column!(d;tbl;col);
     info:.qcmpo.info[c;tdir;col];
     size:info`bytes;
     fs:"," vs info`files;
     if[0=count info`files; :.qcmpo.row[d;tbl;col;`failed;0;0;"the column has no file in the partition"]];
+    if[count c`held; :.qcmpo.row[d;tbl;col;`held;size;size;c`held]];
     if[info`at_target; :.qcmpo.row[d;tbl;col;`skipped;size;size;""]];
     bad:.qcmpo.preflight[c;tdir;size];
     if[count bad; :.qcmpo.row[d;tbl;col;`failed;size;size;bad]];
@@ -287,7 +339,8 @@
     r:.qcmpo.try[{[c;res;d;tbl;colnames] .qetl.io.claimed[c`root;res;.qcmpo.group;(c;d;tbl;colnames)]}[c;res;d;tbl];enlist colnames];
     if[not first r;
         .qcmpo.halt:`failed; .qcmpo.reason:last r;
-        .qcmpo.record each {[d;tbl;msg;col] .qcmpo.row[d;tbl;col;`failed;0;0;msg]}[d;tbl;last r] each colnames];}
+        .qcmpo.record each {[d;tbl;msg;col] .qcmpo.row[d;tbl;col;`failed;0;0;msg]}[d;tbl;last r] each colnames];
+    .qcmpo.record each .qcmpo.as_row each mine where mine[`state]=`held;}
 
 / The tiny write that proves a codec before anything is touched: gzip, qipc etc. may be absent from a q build.
 / Also whether this q lays a nested column out as KX does (c and c#): PeachQ writes c alone.
@@ -314,7 +367,10 @@
     if[0=count plan_all; :.qcmpo.finish[]];
     broken:plan_all where plan_all[`state]=`missing;
     if[count broken; .qcmpo.refuse "a column in .d has no file: ",", " sv {[r] (r`table),"/",(r`partition),"/",r`column} each broken];
-    nested_ok:.qcmpo.probe c;
+    / each codec the run will write is proven first; none to write, nothing to prove
+    todo:plan_all where plan_all[`state]=`todo;
+    codecs:distinct {[r] (r`algo;r`blocksize;r`level)} each todo;
+    nested_ok:all {[c;k] .qcmpo.probe c,`algname`alg`blk`lvl!(k 0;(`qipc`gzip`snappy!1 2 3) `$k 0;k 1;k 2)}[c] each codecs;
     .qcmpo.plan_rows::plan_all;
     wantnested:plan_all where (plan_all[`state]=`todo) and plan_all`nested;
     if[(count wantnested) and not nested_ok;
@@ -331,7 +387,7 @@
     mine:.qcmpo.mine g;
     $[any mine[`state]=`todo;
         .qcmpo.run_group[c;g];
-        .qcmpo.record each {[r] .qcmpo.row["D"$r`partition;`$r`table;`$r`column;r`state;r`bytes;r`bytes;""]} each mine];}
+        .qcmpo.record each .qcmpo.as_row each mine];}
 
 .qcmpo.finish:{[]
     states:$[count .qcmpo.rows; .qcmpo.rows`state; `symbol$()];
