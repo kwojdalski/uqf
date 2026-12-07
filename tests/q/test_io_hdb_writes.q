@@ -170,3 +170,17 @@
     .qunit.assertThrows[.qetl.io.write_keyed[m;`ks;;o];([] time:enlist 2026.01.02D09:00; sym:enlist `JUNK1; px:enlist 5);
         "hdb: the batch does not match the partition *";"a long px is refused"];
     .qunit.assertEquals[get hsym `$(1_string root),"/sym";`a`b;"JUNK1 never reached the sym file"]};
+
+/ --- a null guid row key (#3388 PEACHQ3-4) ------------------------------------------------
+
+/ PeachQ's `?` and `in` never find a null guid, so a stored 0Ng key was judged new and `ignore appended
+/ its twin where KDB-X ignored it. A null guid identifies no row: it is refused at write on every q.
+.qt.qetl.io.writes.test_a_null_guid_row_key_is_refused:{[t]
+    root:.qt.qetl.io.writes.root[];
+    m:.qetl.io.hdb[root;`time];
+    o:`on_conflict`row_key`time_column`range_from`range_to!(`ignore;`id;`time;2026.01.02D;2026.01.03D);
+    b:([] time:2026.01.02D10:00:00 2026.01.02D10:00:01; id:0Ng,"G"$"00000000-0000-0000-0000-000000000002"; v:1 2f);
+    .qunit.assertThrows[.qetl.io.write_keyed[m;`gk;;o];b;
+        "on_conflict: gk's row_key id holds a null guid in 1 row(s) - a null guid identifies no row, so it cannot be a key";
+        "refused by name, the same on KDB-X and PeachQ"];
+    .qunit.assertEquals[.qetl.io.write_keyed[m;`gk;1_b;o];1;"a batch of real guids is written"]};

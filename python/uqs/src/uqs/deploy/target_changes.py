@@ -107,7 +107,7 @@ def change(
     path = targets.declaration_path(root)
     # a dry run writes nothing, not even the lock file
     with nullcontext() if dry_run else locked(root):
-        before = path.read_text() if path.is_file() else ""
+        before = target_file.text_of(path) if path.is_file() else ""
         try:
             data = tomllib.loads(before)
         except tomllib.TOMLDecodeError as exc:

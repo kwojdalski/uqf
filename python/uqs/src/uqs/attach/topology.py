@@ -48,6 +48,11 @@ class Proc:
     def up(self) -> bool:
         return self.probe is not None
 
+    @property
+    def addressable(self) -> bool:
+        """Does discovery list it at a port? One listed without (`unaddressable`) is down."""
+        return self.endpoint.port > 0
+
 
 @dataclass
 class Observation:
@@ -110,6 +115,20 @@ def port_of(hpup: str) -> int | None:
     """The port in discovery's `:host:port`."""
     tail = hpup.rsplit(":", 1)[-1]
     return int(tail) if tail.isdigit() else None
+
+
+def unaddressable(svc: dict[str, str], stack: Stack) -> Proc:
+    """A process discovery lists at an `hpup` that names no port: returned down, with an
+    error saying so, so the blockers for a down process fire - never dropped, which left it
+    unreloaded, unverified and unmentioned (#3405 ATTACH3-13)."""
+    name, hpup = svc["procname"], svc["hpup"]
+    return Proc(
+        name,
+        svc["proctype"],
+        Endpoint(name, host_of(hpup, stack), 0),
+        None,
+        f"discovery lists it at {hpup!r}, which names no port: it cannot be asked anything",
+    )
 
 
 def host_of(hpup: str, stack: Stack) -> str:
@@ -247,9 +266,11 @@ def observe(att: Attachment, ipc: Ipc) -> tuple[Observation, list[Finding]]:
     for kind in CONSUMERS:
         for svc in by_type.get(kind, []):
             port = port_of(svc["hpup"])
-            if port is None:
-                continue
-            proc = ask(ipc, host_of(svc["hpup"], stack), svc["procname"], kind, port, names)
+            proc = (
+                unaddressable(svc, stack)
+                if port is None
+                else ask(ipc, host_of(svc["hpup"], stack), svc["procname"], kind, port, names)
+            )
             if not want or svc["procname"] in want:
                 obs.consumers.append(proc)
             else:

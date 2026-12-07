@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
+from functools import cache
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -25,6 +26,24 @@ from uqs.attach import writer_clock
 _NS = 1_000
 #: zone names that are UTC by another spelling: a stack rolling at midnight there needs no calendar
 UTC_ZONES = frozenset({"", "GMT", "UTC", "Etc/UTC", "Etc/GMT"})
+#: the years a zone is checked over for an offset other than zero (is_utc_zone)
+_YEARS = range(1970, 2101)
+
+
+@cache
+def is_utc_zone(name: str) -> bool:
+    """Is `name` UTC by any spelling: zero offset from UTC at both solstices of every year
+    from 1970 to 2100? TorQ's tzinfo lists 16 such zone IDs (Etc/UCT, Universal, Zulu,
+    GMT0, Greenwich ...); a fixed set of four refused a stack using any other one every
+    attached backfill (#3405 ATTACH3-8). False for a name the tz database lacks."""
+    if name in UTC_ZONES:
+        return True
+    try:
+        zone = ZoneInfo(name)
+    except ZoneInfoNotFoundError, ValueError:
+        return False
+    days = (datetime(y, m, 21, 12, tzinfo=UTC) for y in _YEARS for m in (1, 6, 12))
+    return all(not d.astimezone(zone).utcoffset() for d in days)
 
 
 def _signed(ns: int) -> str:
@@ -47,12 +66,12 @@ class Calendar:
     @property
     def zone(self) -> ZoneInfo | None:
         """The roll zone, when it is named and not UTC: its adjustment changes with the date."""
-        return None if self.roll_zone in UTC_ZONES else ZoneInfo(self.roll_zone)
+        return None if is_utc_zone(self.roll_zone) else ZoneInfo(self.roll_zone)
 
     @property
     def data_is_utc(self) -> bool:
         """Does the stack stamp `time` in UTC on every date, not only today?"""
-        return not self.data_adj_ns and self.data_zone in UTC_ZONES
+        return not self.data_adj_ns and is_utc_zone(self.data_zone)
 
     @property
     def is_utc(self) -> bool:
@@ -144,7 +163,7 @@ def of(state: dict[str, Any]) -> Calendar | None:
         roll, data = (str(state.get(k) or "") for k in zones)
         cal = Calendar(a, b, c, roll, data)
         _ = cal.zone
-        if data not in UTC_ZONES:
+        if not is_utc_zone(data):
             ZoneInfo(data)
     except TypeError, ValueError, ZoneInfoNotFoundError:
         return None

@@ -99,7 +99,9 @@
 
 / Imbalance volatility: the sample standard deviation of the multi-level order book imbalance across the window's
 / books, a ratio in [-1,1] - how violently the queue pressure swings. Formula: sdev_t(OBI_t), OBI = (sum bid - sum
-/ ask)/(sum bid + sum ask) over the first `levels` levels (microstructure.q's order_book_imbalance).
+/ ask)/(sum bid + sum ask) over the first `levels` levels (microstructure.q's order_book_imbalance). A book with no
+/ size left over those levels - a withdrawal, as superbook publishes one - has no imbalance and is left out, not
+/ scored as a perfectly balanced 0 (#3388).
 / @param w a book with bid_sizes and ask_sizes
 / @param p levels (how many levels to aggregate, 3)
 / @throws error when levels is not a whole number of at least 1, whatever the window's length
@@ -109,7 +111,10 @@
     q:.qf.mkt.vol_params[`imbalance_vol;w;p];
     .qf.util.param_whole[`vol;`imbalance_vol;q;`levels;1];
     if[.qf.mkt.vol_thin[`imbalance_vol;w]; :0n];
-    .qf.mkt.vol_finish[`imbalance_vol;.qf.mkt.vol_sample_dev .qf.mkt.order_book_imbalance[w`bid_sizes;w`ask_sizes;`long$q`levels]]};
+    n:`long$q`levels;
+    obi:.qf.mkt.order_book_imbalance[w`bid_sizes;w`ask_sizes;n];
+    withdrawn:0f=.qf.mkt.sum_levels[w`bid_sizes;n]+.qf.mkt.sum_levels[w`ask_sizes;n];
+    .qf.mkt.vol_finish[`imbalance_vol;.qf.mkt.vol_sample_dev ?[withdrawn;0n;obi]]};
 
 / Depth depletion rate: the mean share of the top queue that drains between consecutive books, both sides pooled -
 / a high rate is a book being hit or pulled. Formula: mean over sides and books t>=1 of queue_depletion_rate

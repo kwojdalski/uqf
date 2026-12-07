@@ -289,3 +289,17 @@
 .qt.qetl.job.stream.normalizer.test_a_job_name_starting_etl_is_refused:{[t]
     .qunit.assertThrows[.qetl.job.refuse_name["define: etl_runs";];`etl_runs;"define: etl_runs's name starts etl_, which the framework's ledgers use*";"etl_runs"];
     .qunit.assertEquals[.qetl.job.refuse_name["define: my_etl";`my_etl];`my_etl;"etl_ elsewhere in a name is fine"]};
+
+/ A fill with a null sym or venue is withheld by row, not published to open
+/ a position under sym ` - market_data refuses the same case (#3388 ETLINST3-8).
+.qt.qetl.job.stream.normalizer.test_a_fill_with_a_null_sym_is_withheld_by_row:{[t]
+    good:.qetl.job.stream.normalizer.normalize[`executions;`trades;.qt.qetl.job.stream.normalizer.clock_batches[]`trades];
+    two:good,update sym:` from good;
+    f:.qpipe.job.executions.check two;
+    .qunit.assertEquals[f`row;enlist 1;"the null-sym row is named"];
+    .qunit.assertEquals[f`detail;enlist "the sym is null";"and why"];
+    .qunit.assertEquals[.qetl.job.stream.normalizer.def[`executions]`on_fail;`drop;"only that row is withheld"];
+    pub:{[t;x] `.qt.qetl.job.stream.normalizer.seen set (.qt.qetl.job.stream.normalizer.seen,exec sym from x)};
+    `.qt.qetl.job.stream.normalizer.seen set `symbol$();
+    .qetl.job.stream.checked[`executions;.qpipe.job.executions.check;`drop;pub;`executions;two];
+    .qunit.assertEquals[.qt.qetl.job.stream.normalizer.seen;good`sym;"the good fill is published, the null-sym one is not"]};

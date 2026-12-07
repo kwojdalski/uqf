@@ -302,7 +302,7 @@
 / roll and month end is on the pair's settle_ccys, as spot_date's is, so a
 / cross's value date avoids a USD holiday too (#1023).
 / @param spot_date the spot date the tenor runs from - a timestamp counts as its date
-/ @param tenor a tenor symbol (`1W`3M`1Y) or an explicit value date
+/ @param tenor a tenor symbol (`1W`3M`1Y) or an explicit value date (a timestamp counts as its date)
 / @param pair the currency pair
 / @param calendars dict currency -> holiday dates; both currencies, and settle_via's
 / @param conventions dict pair -> `spot_lag`roll`eom`weekend!(...), optionally `settle_via
@@ -315,6 +315,8 @@
     / nanoseconds, so 1W settled on the spot date itself (#3266).
     spot_date:.qf.px.require_date[`forward_date;spot_date];
     c:.qf.px.pair_terms[pair;conventions];
+    / an explicit value date given as a timestamp counts as its date (#3388)
+    if[(type tenor) in -12 -15h; tenor:`date$tenor];
     explicit:-14h=type tenor;
     parts:$[explicit; (0;"V"); .qf.px.tenor_parts[tenor]];
     n:parts 0;

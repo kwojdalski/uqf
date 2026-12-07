@@ -101,7 +101,9 @@ def preflight(dest: str, mode: str, python: str | None, env_file: str | None) ->
             ),
         ]
         load = (
-            f"cd {current} && . {env} && "
+            # exported as install_release.py's deploy.env loads it: a site file of
+            # plain NAME=VALUE lines sets nothing for uqs otherwise
+            f"cd {current} && set -a && . {env} && set +a && "
             f'export PYTHONPATH="$PWD/{SOURCE_DIR}${{PYTHONPATH:+:$PYTHONPATH}}" && '
             f"{{ {py} -c 'import uqs.cli' >/dev/null 2>&1 || "
             f"{{ echo uqs: {py} cannot import uqf and its dependencies >&2; "

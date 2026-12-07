@@ -541,6 +541,8 @@
     if[outside; rows:til n];
     clean:$[tbl; .qetl.job.stream.keep_rows[x;where not (til n) in rows]; ()];
     .qetl.job.stream.withhold[job;t;x;"check failed: ",string[count f]," failure(s)",$[outside;", naming a row outside the batch - withheld whole";""];f;count rows];
+    / named row by row under `drop: the declared loss, even when every row is named (#3388)
+    if[named and not outside; .qetl.job.stream.withheld_last[`named]:1b];
     $[tbl and n>count rows; publisher[t;clean]; ::]}
 
 / Private: can this batch be cut by row - a table, keyed or not, a dict of
@@ -570,7 +572,7 @@
     .[{.qetl.log.ch.err[`transform;y;(enlist[`job]!enlist x),z]};(job;$[msg like "check *"; "publish check withheld rows"; msg like "plant contract*"; "plant contract withheld rows"; "undeclared table withheld rows"];
         `table`rows`withheld`failures`reason!(t;.qetl.job.stream.row_count[t;x];n;$[.Q.qt f;300 sublist .Q.s1 5 sublist f;""];300 sublist msg));::];
     .qetl.job.stream.withheld_n::.qetl.job.stream.withheld_n+1;
-    .qetl.job.stream.withheld_last::`job`table`rows`withheld`reason!(job;t;.qetl.job.stream.row_count[t;x];n;msg);
+    .qetl.job.stream.withheld_last::`job`table`rows`withheld`reason`named!(job;t;.qetl.job.stream.row_count[t;x];n;msg;0b);
     ::}
 
 / The stub every job's `publish` starts as.
