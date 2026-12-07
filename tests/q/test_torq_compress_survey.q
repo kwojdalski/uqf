@@ -331,3 +331,16 @@
     r:.qt.qtorq.compress.survey.scheduled[root];
     .qunit.assertEquals[asc exec distinct partition from r;.z.D-30 20;"the first run reaches every partition"];
     .qunit.assertTrue[.qtorq.compress.swept;"and is remembered as the sweep"]}
+
+.qt.qtorq.compress.survey.test_written_since_is_the_first_day_of_each_claim_recorded_lately:{[t]
+    f:.qt.qtorq.compress.survey.saved 3;
+    keep:(.qetl.coverage.ledger_path;.qetl.coverage.read_disk);
+    `.qetl.coverage.ledger_path set {[] "/nonexistent/etl_coverage"};
+    none:f[];
+    `.qetl.coverage.ledger_path set {[] getenv`HOME};
+    `.qetl.coverage.read_disk set {[] ([] range_from:2026.03.04D10:00:00 2025.01.01D00:00:00; recorded_at:(.z.p-1D;.z.p-30D))};
+    lately:f[];
+    `.qetl.coverage.ledger_path set keep 0;
+    `.qetl.coverage.read_disk set keep 1;
+    .qunit.assertEquals[none;0Nd;"no ledger, nothing written"];
+    .qunit.assertEquals[lately;2026.03.04;"the claim recorded a day ago counts, the one a month ago does not"]};
