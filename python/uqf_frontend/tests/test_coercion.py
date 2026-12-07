@@ -46,6 +46,19 @@ def test_symbol_stays_a_string_because_kola_maps_str_to_symbol():
     assert coerce("EURUSD", QType.SYMBOL, "sym", as_list=False) == "EURUSD"
 
 
+def test_a_symbol_and_an_in_list_are_bounded():
+    """Each symbol q decodes is interned for good: an unbounded client string,
+    or list of them, grows the gateway's and every tier's pool (#3344)."""
+    from uqf_frontend.limits import MAX_IN_VALUES, MAX_SYMBOL_CHARS
+
+    assert coerce("x" * MAX_SYMBOL_CHARS, QType.SYMBOL, "sym", as_list=False)
+    with pytest.raises(ValidationFailed, match=f"at most {MAX_SYMBOL_CHARS} characters"):
+        coerce("x" * (MAX_SYMBOL_CHARS + 1), QType.SYMBOL, "sym", as_list=False)
+    assert len(coerce(["a"] * MAX_IN_VALUES, QType.SYMBOL, "sym", as_list=True)) == MAX_IN_VALUES
+    with pytest.raises(ValidationFailed, match=f"at most {MAX_IN_VALUES} may be given"):
+        coerce(["a"] * (MAX_IN_VALUES + 1), QType.SYMBOL, "sym", as_list=True)
+
+
 def test_symbol_rejects_a_number():
     with pytest.raises(ValidationFailed, match="expected a string"):
         coerce(5, QType.SYMBOL, "sym", as_list=False)

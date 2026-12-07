@@ -43,8 +43,11 @@ _EPOCH = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
 #: `HH:MM:SS` or basic `HHMMSS`, both of which `fromisoformat` reads (#2528).
 #: Anchored on the date and time of day (FRONTPY-10): unanchored, the
 #: fraction of an OFFSET's seconds (`+05:30:00.5`) was taken for the
-#: instant's own and moved it by up to a second.
-_FRACTION = re.compile(r"^(\d{4}-?\d{2}-?\d{2}[Tt ]\d{2}:?\d{2}:?\d{2})[.,](\d+)(.*)$")
+#: instant's own and moved it by up to a second. The date and time are
+#: separated by `T` (or a space), or by `D` as PeachQ's `.j.j` writes a q
+#: timestamp - `fromisoformat` reads that too, so without it here a status
+#: file PeachQ wrote was refused for its nine-digit fraction (#3344).
+_FRACTION = re.compile(r"^(\d{4}-?\d{2}-?\d{2}[Tt D]\d{2}:?\d{2}:?\d{2})[.,](\d+)(.*)$")
 
 
 class InstantRefused(ValueError):

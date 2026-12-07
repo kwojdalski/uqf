@@ -525,16 +525,29 @@ def start_backfill(
         # by them changed nothing, and is audited `refused` (#2477).
         capabilities.refuse_unsupported(paths, worker, None)
         backfill_flags(worker, source_version, bound_from, bound_to)
+        base_port = settings.facts().base_port
         # Refused, like a lifecycle action, while another holds the stack (#2028).
         with _holding(paths):
             _acting()
+            # And refused while the worker's process is up - a CLI backfill of
+            # another range, say. torq.sh's `start` of a running procname only
+            # echoes "already running" and exits 0, so this answered "started"
+            # for a range that never ran (#3344). Checked under the lock, as
+            # `uqs job backfill` checks it (uqs.stack.once.starting, #2862),
+            # with the match torq.sh itself makes (_observe).
+            if procname in _observe(paths, base_port):
+                raise UqsError(
+                    f"{procname} is already running, so this range would not start: a worker "
+                    f"runs one range at a time. Wait for it (see /ops/backfill), or stop it, "
+                    f"then start this again"
+                )
             result = start_backfill(
                 paths,
                 worker,
                 source_version,
                 bound_from,
                 bound_to,
-                base_port=settings.facts().base_port,
+                base_port=base_port,
             )
     except UqsError as exc:
         raise ValidationFailed(_api_words(str(exc))) from None

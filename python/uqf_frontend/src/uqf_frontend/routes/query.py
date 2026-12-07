@@ -14,6 +14,7 @@ from uqf_frontend.config import Settings
 from uqf_frontend.errors import CoverageIncomplete
 from uqf_frontend.gateway import TIERS, Gateway
 from uqf_frontend.instants import AwareInstant
+from uqf_frontend.limits import MAX_SYMBOL_CHARS
 from uqf_frontend.models.base import PARTITION_IS_SLICE
 from uqf_frontend.models.query import (
     CoverageRequirement,
@@ -22,7 +23,7 @@ from uqf_frontend.models.query import (
     QueryRequest,
     QueryResponse,
 )
-from uqf_frontend.routes.common import ScopeOf, _rows, _wire, run_policy
+from uqf_frontend.routes.common import ScopeOf, _rows, _wire, require_feature, run_policy
 
 
 def _refuse_partition_query(request: Request) -> None:
@@ -166,16 +167,18 @@ def install(app: FastAPI, *, settings: Settings) -> None:
         scope: ScopeOf,
         # Non-empty, as /query's require_coverage holds them (FRONTPY-19):
         # an empty dataset or release was read, and answered as "nothing
-        # covered" rather than refused.
-        dataset: Annotated[str, Query(min_length=1)],
+        # covered" rather than refused. Bounded, as each reaches q as a
+        # symbol q never frees (#3344).
+        dataset: Annotated[str, Query(min_length=1, max_length=MAX_SYMBOL_CHARS)],
         slice_: Annotated[
             str,
             Query(
                 alias="slice",
+                max_length=MAX_SYMBOL_CHARS,
                 description='the coverage slice to read; "" for a dataset with no slice dimension',
             ),
         ],
-        source_version: Annotated[str, Query(min_length=1)],
+        source_version: Annotated[str, Query(min_length=1, max_length=MAX_SYMBOL_CHARS)],
         range_from: AwareInstant | None = None,
         range_to: AwareInstant | None = None,
     ) -> CoverageResponse:
@@ -212,6 +215,10 @@ def install(app: FastAPI, *, settings: Settings) -> None:
             # The coverage dataset is read too, so it is authorised as a
             # table in its own right: otherwise a 409's gaps disclose the
             # coverage of a dataset /coverage would refuse with 403 (#1044).
+            # And the coverage view itself: a caller without coverage:read,
+            # which GET /coverage asks for, must not map the ledger by
+            # bisecting ranges through a 409 (#3344).
+            require_feature(request, "coverage", "read")
             run_policy(request, table=req.require_coverage.dataset)
             _enforce_coverage(gateway, req.require_coverage)
 

@@ -662,6 +662,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
+              "maxLength": 256,
               "title": "Dataset"
             }
           },
@@ -671,6 +672,7 @@
             "required": true,
             "schema": {
               "type": "string",
+              "maxLength": 256,
               "description": "the coverage slice to read; \"\" for a dataset with no slice dimension",
               "title": "Slice"
             },
@@ -683,6 +685,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
+              "maxLength": 256,
               "title": "Source Version"
             }
           },
@@ -4573,16 +4576,19 @@
         "properties": {
           "dataset": {
             "type": "string",
+            "maxLength": 256,
             "minLength": 1,
             "title": "Dataset"
           },
           "slice": {
             "type": "string",
+            "maxLength": 256,
             "title": "Slice",
             "description": "the coverage slice to check; \"\" for a dataset with no slice dimension"
           },
           "source_version": {
             "type": "string",
+            "maxLength": 256,
             "minLength": 1,
             "title": "Source Version"
           },
