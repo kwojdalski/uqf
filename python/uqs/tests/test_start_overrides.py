@@ -331,3 +331,25 @@ def test_the_front_ends_that_pass_no_override_keep_every_refusal():
     """The MCP server and the browser call runtime.start without overrides:
     the default skips nothing."""
     assert Overrides().given() == {}
+
+
+def test_recording_an_override_does_not_disarm_the_migration_guard(tmp_path):
+    """STACKB3-7 (#3346): the record was written before bootstrap's guard ran,
+    making the new data directory while the old one still held the data - and
+    that guard then passed for good. The record now refuses as the guard does."""
+    from uqs.runtimes import DEFAULT_RUNTIME  # noqa: PLC0415
+    from uqs.stack import no_lock, prerequisites  # noqa: PLC0415
+
+    (tmp_path / "scripts" / "output" / "uqs").mkdir(parents=True)
+    paths = dataclasses.replace(
+        stack_paths.paths_for_root(tmp_path, DEFAULT_RUNTIME),
+        repo_root=tmp_path,
+        torqdata=tmp_path / "output" / "uqs",
+    )
+    with pytest.raises(UqsError, match="the data directory has moved"):
+        start_overrides.skipped(paths, Overrides(q_version="x"), "q_version", "start", "all")
+    with pytest.raises(UqsError, match="the data directory has moved"):
+        no_lock.record_start(paths, no_lock.NoLock("x"), "job backfill w", "w")
+    assert not paths.torqdata.exists()
+    with pytest.raises(UqsError, match="the data directory has moved"):
+        prerequisites.check_data_dir_was_migrated(paths)

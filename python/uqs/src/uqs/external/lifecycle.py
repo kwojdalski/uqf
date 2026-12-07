@@ -46,6 +46,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from uqs import state
+from uqs.liveness import process_state
 from uqs.logger import get_logger
 from uqs.paths import UqsError
 from uqs.process_stop import stop_pids
@@ -223,7 +224,7 @@ class DetachedProcess:
         uqs (uqs-mcp) stays one after it exits until that process reaps it -
         so it read as running, and a start was refused (#2630). It is reaped
         here when it is this process's child, and otherwise read as dead from
-        its /proc state."""
+        its /proc state - or, with no /proc (macOS), from `ps` (UQSMISC3-5)."""
         if pid <= 0:
             return False  # 0 and -N name process groups to kill and waitpid
         try:
@@ -235,7 +236,8 @@ class DetachedProcess:
             os.kill(pid, 0)
         except OSError:
             return False
-        return _proc_state(pid) != "Z"
+        letter = _proc_state(pid)
+        return not (process_state(pid) if letter is None else letter).startswith("Z")
 
     def _ours(self) -> bool:
         """Whether the recorded pid is alive AND still the process we started."""
@@ -346,9 +348,9 @@ class DetachedProcess:
         try:
             return self._record_started(process, settle_seconds)
         except BaseException:
-            # a Ctrl-C before the pid is on record left a process nothing tracked, and
-            # the next start ran a second one beside it (#3253)
-            if not self.pid_path.exists():
+            # a Ctrl-C before the pid is on record left a process nothing tracked, and the
+            # next start ran a second one beside it (#3253); a stale pid file is no record (#3346)
+            if self.pid() != process.pid:
                 _abandon(process, STOP_GRACE_SECONDS)
             raise
 

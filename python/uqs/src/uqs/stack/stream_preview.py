@@ -21,7 +21,7 @@ from uqs.interpreter import q_interpreter
 from uqs.model import load_plan_q
 from uqs.model.jobs import job_rows
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import runs
+from uqs.stack import runs, source_settings
 from uqs.stack.env import with_interpreter
 from uqs.timerange import TimeRange
 
@@ -130,10 +130,12 @@ def preview(
         raise UqsError(
             "no q interpreter - set $QCMD, or put q on PATH; the preview runs the job in q"
         )
+    settings, path_vars = source_settings.q_load(paths)
     script = "\n".join(
         [
             # only the job's closure, as its process loads (#3324)
             *load_plan_q.selected_tree([job]),
+            *settings,  # the credentials the job's process has (#3346)
             *([".qetl.log.trace 1b;", ".qetl.log.debug 1b;"] if trace else []),
             f"r:@[{{[x] {_call(job, sample, window)}}};::;{{[e] enlist[`error]!enlist e}}];",
             qjson.PRECISION,  # the sample's floats as the job would publish them (#2875)
@@ -149,7 +151,7 @@ def preview(
             result = subprocess.run(
                 [str(q), str(path), "-q"],
                 cwd=paths.repo_root,
-                env={**env, "UQF_STATUS_DIR": str(runs.status_dir(paths))},
+                env={**env, **path_vars, "UQF_STATUS_DIR": str(runs.status_dir(paths))},
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,

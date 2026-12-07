@@ -16,12 +16,13 @@ import json
 import re
 import subprocess
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 
 from uqs.interpreter import q_interpreter
 from uqs.model import load_plan, load_plan_q
 from uqs.paths import UqsError, UqsPaths
-from uqs.stack import runs
+from uqs.stack import runs, source_settings
 from uqs.stack.env import with_interpreter
 from uqs.timerange import TimeRange
 
@@ -70,6 +71,7 @@ def script(
     behaviours: bool,
     gateway: str | None,
     producers: list[str],
+    settings: Sequence[str] = (),
 ) -> str:
     """The q the child runs: load the tree, call `.qetl.verify.run`, print the marked report."""
     if not _NAME.fullmatch(dataset):
@@ -88,6 +90,7 @@ def script(
         [
             # only what writes the dataset, as their processes load (#3324)
             *load_plan_q.selected_tree(producers),
+            *settings,  # the credentials the producers' processes have (#3346)
             f"r:@[{{[x] {call}}};::;{{[e] enlist[`error]!enlist e}}];",
             f'-1 "{_MARK}",.j.j r;',
             "exit 0",
@@ -119,7 +122,8 @@ def verify(
     if q is None:
         raise UqsError("no q interpreter - set $QCMD, or put q on PATH; verification runs in q")
     producers = load_plan.load_plan(paths.repo_root).producers(dataset)
-    text = script(dataset, scope, window, behaviours, gateway, producers)
+    settings, path_vars = source_settings.q_load(paths)
+    text = script(dataset, scope, window, behaviours, gateway, producers, settings)
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "verify.q"
         path.write_text(text)
@@ -127,7 +131,7 @@ def verify(
             result = subprocess.run(
                 [str(q), str(path), "-q"],
                 cwd=paths.repo_root,
-                env={**env, "UQF_STATUS_DIR": str(runs.status_dir(paths))},
+                env={**env, **path_vars, "UQF_STATUS_DIR": str(runs.status_dir(paths))},
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,

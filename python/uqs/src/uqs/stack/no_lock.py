@@ -24,6 +24,7 @@ from typing import Any
 
 from uqs.logger import get_logger
 from uqs.paths import UqsPaths
+from uqs.stack import prerequisites
 
 log = get_logger()
 
@@ -152,6 +153,6 @@ def record_start(paths: UqsPaths, request: NoLock, command: str, procs: str) -> 
         "processes": procs,
         "runtime": paths.runtime,
     }
-    paths.torqdata.mkdir(parents=True, exist_ok=True)
+    prerequisites.make_data_dir(paths)
     with (paths.torqdata / start_overrides.OVERRIDES_LOG).open("a") as fh:
         fh.write(json.dumps(entry) + "\n")

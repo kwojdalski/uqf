@@ -346,6 +346,26 @@ def test_a_zombie_someone_else_has_not_reaped_reads_as_dead(proc, stranger, monk
     assert not proc._alive(stranger.pid)
 
 
+def test_a_zombie_with_no_proc_to_read_is_asked_of_ps(proc, stranger, monkeypatch, tmp_path):
+    """UQSMISC3-5 (#3346): macOS has no /proc, so a zombie nobody reaped read as
+    running; `ps` says its state, as liveness.pid_alive asks it."""
+    monkeypatch.setattr(lifecycle, "_PROC", tmp_path)  # no /proc entry at all
+    monkeypatch.setattr(lifecycle, "process_state", lambda pid: "Z")
+    assert not proc._alive(stranger.pid)
+    monkeypatch.setattr(lifecycle, "process_state", lambda pid: "S")
+    assert proc._alive(stranger.pid)
+
+
+def test_the_example_wait_reads_an_unreaped_zombie_as_gone(stranger, monkeypatch):
+    """UQSMISC3-5 (#3346): `gone` only signalled, and a zombie answers signal 0."""
+    from uqs.external.kafka_example import lifecycle_wait
+
+    monkeypatch.setattr(lifecycle_wait, "process_state", lambda pid: "Z+")
+    assert lifecycle_wait.gone(stranger.pid)
+    monkeypatch.setattr(lifecycle_wait, "process_state", lambda pid: "S")
+    assert not lifecycle_wait.gone(stranger.pid)
+
+
 def test_a_pid_file_naming_a_process_group_is_never_alive(proc):
     proc.pid_path.write_text("0\n\n")
     assert not proc.running() and not proc._alive(0) and not proc._alive(-1)
@@ -399,6 +419,8 @@ def test_two_starts_at_once_spawn_one_process(proc, stranger, monkeypatch):
     monkeypatch.setattr(lifecycle.subprocess, "Popen", SlowPopen)
     monkeypatch.setattr(lifecycle, "process_identity", lambda pid: "boot+1 fake")
     monkeypatch.setattr(lifecycle, "_boot_ticks", lambda pid: "boot+1")
+    # ps would run through the faked Popen: the stranger is alive, not a zombie
+    monkeypatch.setattr(lifecycle, "process_state", lambda pid: "S")
     errors: list[str] = []
 
     def go():
@@ -434,6 +456,29 @@ def test_an_interrupt_before_the_pid_is_recorded_stops_the_process(proc, monkeyp
     with pytest.raises(KeyboardInterrupt):
         proc.start(SLEEP, cwd=proc.pid_path.parent)
     assert not proc.pid_path.exists()
+    assert spawned and spawned[0].poll() is not None, "stopped, not left running"
+
+
+def test_an_interrupt_over_a_stale_pid_file_still_stops_the_process(proc, monkeypatch):
+    """RACES3-2 (#3346): after a crash a pid file names a dead pid, so its being
+    there said nothing about this start - and the new child was left running."""
+    dead = subprocess.Popen([sys.executable, "-c", "pass"])  # noqa: S603
+    dead.wait()
+    proc.pid_path.write_text(f"{dead.pid}\n\n")
+    spawned: list[subprocess.Popen] = []
+    real = subprocess.Popen
+
+    def tracking_popen(*a, **kw):
+        spawned.append(real(*a, **kw))
+        return spawned[-1]
+
+    def interrupted(pid):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(lifecycle.subprocess, "Popen", tracking_popen)
+    monkeypatch.setattr(lifecycle, "process_identity", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        proc.start(SLEEP, cwd=proc.pid_path.parent)
     assert spawned and spawned[0].poll() is not None, "stopped, not left running"
 
 
