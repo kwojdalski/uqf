@@ -132,6 +132,24 @@ def test_host_zone_is_the_systems_never_the_shells_tz(tmp_path, monkeypatch):
     assert schedule.host_zone() is None
 
 
+@pytest.mark.parametrize("zone", [LONDON, "America/New_York"])
+def test_a_copied_localtimes_alias_is_the_entrys_own_zone(tmp_path, zone):
+    """#3404: a copy is named by the shortest name with its bytes, often a link
+    (Europe/Jersey, US/Eastern); an entry in the zone itself is still unguarded."""
+    on_disk = [Path(r) / zone for r in schedule.TZPATH if (Path(r) / zone).is_file()]
+    if not on_disk:
+        pytest.skip("no system zone database")
+    copied = tmp_path / "localtime"
+    copied.write_bytes(on_disk[0].read_bytes())
+    host = schedule.host_zone(copied, tmp_path / "absent")
+    assert host is not None
+    cron = schedule.parse("0 9 * * 1-5")
+    now = datetime(2026, 1, 5, tzinfo=UTC)
+    assert schedule.line_schedule(cron, zone, host, now) == "0 9 * * 1-5"
+    assert not schedule.guarded(cron, zone, host, now)
+    assert schedule.guarded(cron, "Asia/Tokyo", host, now)
+
+
 def test_a_copied_localtime_is_named_by_etc_timezone_or_its_bytes(tmp_path):
     """#3253: on Linux /etc/localtime may be a copy, not a link, and names no zone."""
     copied = tmp_path / "localtime"
