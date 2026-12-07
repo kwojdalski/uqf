@@ -80,7 +80,7 @@ def test_a_sampled_value_that_looks_like_markup_is_printed_literally(monkeypatch
 def test_previewing_a_bounded_worker_says_it_is_one():
     """ERRMSG-17: a worker `uqs job list` lists was "no streaming job - uqs job list names
     them"."""
-    with pytest.raises(UqsError, match=r"^demo_deals_backfill is a bounded worker: .*--dry-run"):
+    with pytest.raises(UqsError, match=r"^demo_deals_backfill is a bounded worker: .*--mode plan"):
         stream_preview.preview(default_paths(), "demo_deals_backfill")
 
 
