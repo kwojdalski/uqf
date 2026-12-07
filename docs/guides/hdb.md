@@ -324,12 +324,18 @@ uqs data compress --offline --apply --quiesced ...             # asks first; --y
 ```
 
 The tables are named, the range is whole days (start included, end excluded),
-and `--tmp-dir` is on the HDB's filesystem, so the install is a rename. The
-compression policy is not read: every column of the named partitions gets
-`--algo`, `--blocksize` and `--gzip-level` (gzip, 17 and 6 unless given),
-whatever minimum age, held column or level the policy gives it. So
-`--older-than`, which managed compression adds to each table's own minimum age,
-is refused here. The newest partition is never compressed, even when named.
+and `--tmp-dir` is on the HDB's filesystem, so the install is a rename. Each
+column takes the compression policy managed compression reads
+(`scripts/torqconfig/compressionconfig.csv`): its own row's algorithm, block
+size and level, else its table's, else the default's. `--algo`, `--blocksize`
+and `--gzip-level` replace them for this run. A column the policy leaves
+uncompressed (algorithm 0, such as `quote.time`) is held and never touched,
+whatever `--algo` says. `--older-than` means what it means to managed
+compression. Without a range it selects every partition at least as old as the
+policy's minimum age for its table plus `--older-than`, counted from today as
+TorQ counts it. With a range the policy's minimum age is set aside, and
+`--older-than` alone bounds the age. The newest partition is never compressed: a
+range that names it is refused, and `--older-than` alone leaves it out.
 `--stop-file FILE` and `--stop-at TIME` (with its timezone) end the run cleanly
 before the next column; `--reserve-bytes` is the free space to keep. The codec
 must be one this q can write: `gzip` and `qipc` on KDB-X and PeachQ, `snappy`

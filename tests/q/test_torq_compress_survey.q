@@ -102,6 +102,14 @@
     c:.qt.qtorq.compress.survey.rows[],([] table:`quote`trade; minage:3 14i; column:`default`px; calgo:2 2i; cblocksize:17 17i; clevel:6 6i);
     .qunit.assertEquals[.qtorq.compress.policy_minage[c]'[`trade`quote`orders;`px`bid`x];14 3 10i;"its own row first"]}
 
+/ #3374: the offline engine reads each column's codec by the same lookup, every field
+/ from the one row that reaches it.
+.qt.qtorq.compress.survey.test_the_policy_row_gives_every_field_of_the_row_that_reaches_the_column:{[t]
+    c:.qt.qtorq.compress.survey.rows[],([] table:`quote`quote; minage:3 99i; column:`default`time; calgo:2 0i; cblocksize:16 0i; clevel:9 0i);
+    r:.qtorq.compress.policy_row[c]'[`quote`quote`trade`orders;`time`bid`qty`x];
+    .qunit.assertEquals[r`calgo`cblocksize`clevel`minage;(0 2 1 2i;0 16 17 17i;0 9 0 6i;99 3 10 10i);"column, then table, then default"];
+    .qunit.assertEquals[null .qtorq.compress.policy_row[0#c;`quote;`time]`calgo;1b;"no row reaches it: null"]}
+
 .qt.qtorq.compress.survey.test_a_partition_that_is_not_a_date_or_month_is_refused_by_name:{[t]
     .qunit.assertThrows[.qtorq.compress.partition_of;"x2026";"qtorq.compress: x2026 is not a date or month partition";"named"];
     .qunit.assertEquals[.qtorq.compress.partition_of each ("2026-10-01";"2026.10.01";"2026-10");(2026.10.01;2026.10.01;2026.10m);"q's and ISO's spellings"]}

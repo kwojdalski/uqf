@@ -22,13 +22,20 @@ def show_plan(doc: dict[str, Any]) -> None:
         f"HDB        {doc['hdb']}  (offline: this command's own q; the newest partition, "
         f"{doc['newest_partition']}, is never touched)"
     )
-    p(f"codec      {c['algo']}, block size 2^{c['blocksize']}, level {c['level']}")
+    each = "the policy's"
+    p(
+        f"codec      {c['algo'] or each}, block size "
+        + (each if c["blocksize"] is None else f"2^{c['blocksize']}")
+        + f", level {each if c['level'] is None else c['level']}"
+        + ("" if None not in c.values() else " (per table and column)")
+    )
     for s in doc["partitions"]:
+        held = f", {s['held']} held by the policy" if s.get("held") else ""
         note = (
             "the table is not in this partition"
             if s["absent"]
             else f"{s['to_compress']} column(s) to compress, {s['already_compressed']} already "
-            f"at the target, {size(s['bytes_to_compress'])} to read"
+            f"at the target{held}, {size(s['bytes_to_compress'])} to read"
         )
         p(f"  {s['partition']}  {s['table']}: {note}")
     p(

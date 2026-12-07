@@ -85,6 +85,7 @@ scripts/processes/torq_compress_survey.q	.qtorq.compress.in_tmp	test_torq_compre
 scripts/processes/torq_compress_survey.q	.qtorq.compress.partition_of	test_torq_compress_survey.q
 scripts/processes/torq_compress_survey.q	.qtorq.compress.plain_bytes	test_torq_compress_survey.q
 scripts/processes/torq_compress_survey.q	.qtorq.compress.policy_minage	test_torq_compress_survey.q
+scripts/processes/torq_compress_survey.q	.qtorq.compress.policy_row	test_torq_compress_survey.q
 scripts/processes/torq_compress_survey.q	.qtorq.compress.rmdir	test_torq_compress_survey.q
 scripts/processes/torq_compress_survey.q	.qtorq.compress.run_held	test_torq_compress_survey.q
 scripts/processes/torq_compress_survey.q	.qtorq.compress.scope	test_torq_compress_survey.q
