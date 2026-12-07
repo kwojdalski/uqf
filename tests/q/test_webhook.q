@@ -52,13 +52,15 @@
     .qunit.assertEquals[.qetl.webhook.quoted "a\"b\\c";"\"a\\\"b\\\\c\"";"a quote and a backslash are escaped"]};
 
 .qt.qetl.webhook.test_the_bound_is_a_setting_with_a_default:{[t]
+    / the layers are global: put back what the suite before this one left
+    kept:(.qetl.cfg.override_values;.qetl.cfg.yaml_values;.qetl.cfg.default_values);
     .qetl.cfg.set_layers[()!();()!();()!()];
     .qunit.assertEquals[.qetl.webhook.timeout_ms[];10000;"unset: ten seconds"];
     .qetl.cfg.set_layers[()!();()!();(enlist `webhook_timeout_ms)!enlist "2500"];
     .qunit.assertEquals[.qetl.webhook.timeout_ms[];2500;"UQF_WEBHOOK_TIMEOUT_MS sets it"];
     .qetl.cfg.set_layers[()!();()!();(enlist `webhook_timeout_ms)!enlist "0"];
     .qunit.assertThrows[{.qetl.webhook.timeout_ms[]};::;"webhook: UQF_WEBHOOK_TIMEOUT_MS must be a positive whole number of milliseconds, got 0";"no bound at all is refused"];
-    .qetl.cfg.set_layers[()!();()!();()!()]};
+    .qetl.cfg.set_layers . kept};
 
 .qt.qetl.webhook.test_a_timeout_is_refused_naming_the_bound:{[t]
     .qunit.assertThrows[.qetl.webhook.outcome[28;"";"Operation timed out";"hook.invalid"];2500;
