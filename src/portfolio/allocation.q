@@ -201,12 +201,17 @@
 / to say "EBS only". Atoms and vectors both work as values. Anything this
 / cannot express is still just a function, which is why the option's type
 / is a function rather than a dict.
+/ A key that is not a column of the table is refused by name: a misspelt
+/ column would otherwise be a bare 'type on KDB-X and an empty book on PeachQ.
 / @param d column name -> an accepted value, or a list of them
 / @return a function taking a table and returning the rows that match every entry
 / @eg count .qf.exec.by_cols[enlist[`a]!enlist 1 2] ([] a:1 2 3) -> 2
 .qf.exec.by_cols:{[d]
     {[d;t]
         if[0=count d; :t];
+        missing:((),key d) except cols t;
+        if[count missing;
+            '"by_cols: ",(", " sv string missing)," is not a column of the table - have ",", " sv string cols t];
         masks:{[t;kv] (t kv 0) in (),kv 1}[t;] each flip (key d; value d);
         t where all masks}[d]}
 

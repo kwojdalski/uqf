@@ -129,13 +129,13 @@
     .qunit.assertTrue[null .qf.mkt.vol_tick_rv[1#w;::];"below min_obs"]};
 
 .qt.qf.mkt.volatility_realised.test_volume_rv_samples_by_traded_size:{[t]
-    / prices 100 101 100 sizes 1 1 1, bucket 1: closes at every trade: returns a, -a: sqrt(2) a
+    / prices 100 101 100 sizes 1 1 1, bucket 1: the first trade opens, closes at every trade: returns 0, a, -a: sqrt(2) a
     w:([] time:2026.09.17D10:00:00.000000000+1000000000*0 1 2;price:100 101 100f;size:1 1 1f);
     .qt.support.assertApprox[enlist .qf.mkt.vol_volume_rv[w;enlist[`bucket]!enlist 1f];enlist (sqrt 2f)*log 1.01;1e-12;"bucket 1"];
-    / bucket 2: only one bucket closes (at the second trade): no return
-    .qunit.assertTrue[null .qf.mkt.vol_volume_rv[w;enlist[`bucket]!enlist 2f];"one close, no return"];
-    / a window's size, 3, in buckets of 1.5: closes at running size 1.5 (row 1) and 3 (row 2): 101 -> 100
-    .qt.support.assertApprox[enlist .qf.mkt.vol_volume_rv[w;enlist[`bucket]!enlist 1.5f];enlist abs log 100%101;1e-12;"a bucket of 1.5"];
+    / bucket 2: one bucket, opened at 100 and closed at the second trade, 101 - one return, not none (#3388)
+    .qt.support.assertApprox[enlist .qf.mkt.vol_volume_rv[w;enlist[`bucket]!enlist 2f];enlist log 1.01;1e-12;"one bucket is one return"];
+    / a window's size, 3, in buckets of 1.5: opens at 100, closes at running size 1.5 (row 1) and 3 (row 2): 100 -> 101 -> 100
+    .qt.support.assertApprox[enlist .qf.mkt.vol_volume_rv[w;enlist[`bucket]!enlist 1.5f];enlist (sqrt 2f)*log 1.01;1e-12;"a bucket of 1.5"];
     .qunit.assertThrows[{[w] .qf.mkt.vol_volume_rv[w;::]};w;"vol_volume_rv: param bucket must be a positive number*";"the bucket is required"]};
 
 .qt.qf.mkt.volatility_realised.test_the_bipower_of_pure_noise_does_not_exceed_the_realised_variance_by_more_than_pi_over_two:{[t]

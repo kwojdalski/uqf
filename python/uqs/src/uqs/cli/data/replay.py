@@ -178,6 +178,10 @@ def replay(
         }
         other, why = (log_only, "is for a log replay: not with --from-hdb") if from_hdb else (
             hdb_only, "is for --from-hdb")  # fmt: skip
+        if from_hdb and proc is not None:  # ERRMSG3-12: `--from-hdb DIR` lands DIR in PROC
+            raise UqsUsageError(
+                f"{proc!r} is not a process: --from-hdb takes no value - name the HDB with --hdb"
+            )
         if given := [f for f, v in other.items() if v is not None]:
             raise UqsUsageError(f"{given[0]} {why}")
         if from_hdb:

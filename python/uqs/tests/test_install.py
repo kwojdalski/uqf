@@ -399,6 +399,18 @@ def test_cli_a_folder_with_no_job_file_says_so(tmp_path: Path, cli_repo: Path) -
     assert "already in place" not in out and "no job file in that folder" in out
 
 
+def test_cli_a_dry_run_with_nothing_to_install_does_not_say_run_it_again(
+    tmp_path: Path, cli_repo: Path
+) -> None:
+    """ERRMSG3-6: "Nothing to install" then "Run it again without --dry-run"."""
+    side = tmp_path / "helpers"
+    side.mkdir()
+    (side / "util.q").write_text("/ helpers, no declaration\n")
+    code, out = _run(str(side), "--dry-run")
+    assert code == 0, out
+    assert "Run it again" not in out and "there is nothing to do" in out
+
+
 def test_cli_installs_under_the_tree_lock(
     sidecar: Path, cli_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
