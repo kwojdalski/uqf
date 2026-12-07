@@ -26,8 +26,9 @@
 /   - an id that exists with different content is REFUSED, never overwritten;
 /   - nothing here updates or deletes a row: `record_as` appends, and that is the
 /     only writer (tests/q/test_config_snapshot.q holds the public surface to it);
-/   - the digest is recomputed from the stored content on every load, so a file
-/     edited by hand, or damaged, is refused by id instead of being believed;
+/   - every load checks each stored row against its digest, so a file edited by
+/     hand, or damaged, is refused by id instead of being believed (a row identical
+/     to one this process already verified is not rendered again, #3341);
 /   - a writer refuses to append to a store it cannot verify.
 / .
 / This is not tamper-resistance: someone who can write the status directory can
@@ -265,15 +266,43 @@
     .qetl.job.bounded.state.require_types[`etl_config_snapshots;t;.qetl.snapshot.empty[]];
     t}
 
+/ The rows this process has verified, exactly as they were stored: id -> kind,
+/ digest and content bytes. A row is write-once, so a stored row identical to one
+/ verified before has the same answer, and digest_ok renders only the rest (#3341):
+/ verifying every row on every load cost three renders and an md5 a row, so a live
+/ job reading a growing store every few minutes spent longer each time. A row edited
+/ by hand differs from what was verified - its kind, digest or bytes - and is
+/ rendered again, so it is still refused.
+.qetl.snapshot.checked:([snapshot_id:`symbol$()] kind:`symbol$(); digest:`symbol$(); content:())
+
 / Private: a boolean per row, whether its stored digest is the digest of its stored
 / kind and content - under today's rendering, or for a row recorded before #2421,
 / under the first one (render_v1), or under an earlier style of .qetl.snapshot.styles:
 / before #3319 (`v3, infinities and -0 as this interpreter's `string` spells them) or
 / before #3262 (`v2, reals at the default precision 7). A row whose content cannot be
 / rendered is not ok. An old row holding an infinity or -0 therefore verifies on the
-/ interpreter that wrote it; only rows recorded since #3319 verify on both.
+/ interpreter that wrote it; only rows recorded since #3319 verify on both. A row
+/ identical to one this process verified already (.qetl.snapshot.checked) is not
+/ rendered again; every other row is, and those that verify join it.
 / @private
 .qetl.snapshot.digest_ok:{[t]
+    ck:0!.qetl.snapshot.checked;
+    j:(ck`snapshot_id)?t`snapshot_id;
+    known:j<count ck;
+    ki:where known;
+    m:ck j ki;
+    seen:known;
+    seen[ki]:((t[`kind] ki)=m`kind) and ((t[`digest] ki)=m`digest) and (t[`content] ki)~'m`content;
+    ok:seen;
+    if[count todo:where not seen;
+        ok[todo]:.qetl.snapshot.digest_rendered t todo;
+        if[count new:todo where ok todo;
+            `.qetl.snapshot.checked set .qetl.snapshot.checked,1!select snapshot_id, kind, digest, content from t new]];
+    ok}
+
+/ Private: digest_ok for every row given, rendering each.
+/ @private
+.qetl.snapshot.digest_rendered:{[t]
     st:.qetl.snapshot.styles[];
     by:{[st;k;c] `$raze string md5 (string k),"|",.qetl.snapshot.render_by[st;c]};
     v1:{[k;c] `$raze string md5 (string k),"|",.qetl.snapshot.render_v1 c};
@@ -355,6 +384,8 @@
             :id];
         `etl_config_snapshots insert row;
         .qetl.job.bounded.state.durable_set[.qetl.snapshot.path[];.qetl.snapshot.store[]];
+        / its digest was just computed from its content: verified as it is written
+        `.qetl.snapshot.checked set .qetl.snapshot.checked,1!select snapshot_id, kind, digest, content from row;
         id};enlist row];
     .qetl.snapshot.verified::distinct .qetl.snapshot.verified,id;
     id}

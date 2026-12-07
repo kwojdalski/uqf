@@ -1,7 +1,7 @@
 / hdb_order_events_backfill.q - rebuild order_events from the HDB's drop-copy records (.qpipe.job.hdb_order_events_backfill, #3091).
 / .
 / The bounded twin of the live dropcopy_decoder job. For each window, the hdb_dropcopy_message source reads
-/ the HDB's kafka_message, this worker keeps the records of the topics the decoder owns, drops the
+/ the HDB's kafka_message, this worker keeps the records of the topics the decoder claims, drops the
 / redeliveries, and decodes what is left with the decoder's own function (.qetl.kafka.process: the same
 / `fix` wire format, the same dialect, the same mapping), into the SAME `order_events` table. The target key is
 / (topic;partition;offset;broker_time), the coordinate the decoder drops redeliveries by: a producer that restarted
@@ -17,14 +17,23 @@
 
 \d .
 
-/ The rows a window of records becomes: the records of the topics the decoder owns, once each, decoded.
+/ The rows a window of records becomes: the records of the topics the decoder claims - the source's own
+/ set (.qpipe.source.hdb_dropcopy_message.topics) - once each, decoded. A record of a claimed topic whose
+/ declaration this process did not load (a bundle's or site's topic, #3199) is refused, not dropped: the
+/ decoder has no mapping for it, and dropping it would cover the window with its rows missing (#3341).
 / @param rows kafka_message rows: time, topic, partition, offset, broker_time, payload
 / @return order_events' columns, `time` the record's own
+/ @throws error naming a claimed topic the window holds records of and this process has no declaration for
 / @eg count .qpipe.job.hdb_order_events_backfill.rebuild .qpipe.source.hdb_dropcopy_message.fixture[]  ->  3
 .qpipe.job.hdb_order_events_backfill.rebuild:{[rows]
     shape:.qetl.plant.shape `order_events;
+    claimed:.qpipe.source.hdb_dropcopy_message.topics[];
+    lacking:(distinct (rows`topic) inter claimed) except .qpipe.job.dropcopy_decoder.topics[];
+    if[count lacking;
+        '"hdb_order_events_backfill: the window holds records of ",(", " sv string lacking),
+            ", which dropcopy_decoder claims but this process has no declaration for - load the bundle or site file that declares the topic"];
     env:update msg_key:count[rows]#enlist "" from rows;
-    mine:.qetl.kafka.first_per_coordinate env where env[`topic] in .qpipe.job.dropcopy_decoder.topics[];
+    mine:.qetl.kafka.first_per_coordinate env where env[`topic] in claimed;
     if[0=count mine; :shape];
     r:.qetl.kafka.process mine;
     if[not `order_events in key r`out; :shape];
