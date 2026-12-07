@@ -221,6 +221,21 @@
     .qunit.assertEquals[type .qt.qetl.io.part[root;2026.01.02;`iodeals]`notional;9h;"and the rows already there keep their type"];
     .qunit.assertTrue[()~key hsym `$.qetl.io.part_path[root;2026.01.01;`iodeals];"the batch's other date is not written either"]};
 
+/ #3432 COREB3-12: the keyed path ran .Q.en before it refused, so every refused
+/ keyed batch - another column type, a `fail clash - left its new symbols in the
+/ HDB's sym file for good. The append path checks first (#2329); so does this.
+.qt.qetl.io.test_a_refused_keyed_batch_leaves_the_sym_file_alone:{[t]
+    root:.qt.qetl.io.hdb_dir[];
+    m:.qetl.io.hdb[root;`deal_time];
+    up:`on_conflict`row_key!(`upsert;`sym`deal_time);
+    .qetl.io.write_keyed[m;`iodeals;.qt.qetl.io.deals[];up];
+    before:get ` sv root,`sym;
+    b:([] deal_time:enlist 2026.01.02D10:00:00.000000000; sym:enlist `JUNKONE; notional:enlist 5);
+    .qunit.assertThrows[.qetl.io.write_keyed[m;`iodeals;;up];b;"*batch types differ*";"another column type is refused"];
+    b:([] deal_time:2#2026.01.02D10:00:00.000000000; sym:`GBPUSD`JUNKTWO; notional:5e6 6e6);
+    .qunit.assertThrows[.qetl.io.write_keyed[m;`iodeals;;@[up;`on_conflict;:;`fail]];b;"on_conflict fail: 1 row(s)*";"a clash is refused"];
+    .qunit.assertEquals[get ` sv root,`sym;before;"neither refused batch added a symbol to the sym file"]};
+
 / #2869: a general-list column on disk was taken to accept anything, so a
 / typed batch column passed the check, upsert wrote the other columns and
 / threw 'type on it - the torn partition #2329 was written to stop.

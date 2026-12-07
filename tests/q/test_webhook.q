@@ -1,8 +1,10 @@
 / test_webhook.q - the outbound HTTP transport's status handling (.qt.qetl.webhook, #987).
 / .
-/ The network edge (hopen and the request) is not exercised: the point of the
-/ file is the rule .Q.hp lacks - a response is a delivery only when its status
-/ line says 2xx. Responses are written out as raw text, as a server sends them.
+/ The network edge (curl's run) is not exercised: the point of the file is the
+/ rule .Q.hp lacks - a response is a delivery only when its status line says
+/ 2xx - and the bound on waiting for one (#3432). Responses are written out as
+/ raw text, as a server sends them; the child process is a double
+/ (.qt.qetl.webhook.fake_run) that answers as curl would.
 
 
 .qt.qetl.webhook.raw:{[code;reason;body] "HTTP/1.1 ",string[code]," ",reason,"\r\nContent-Length: ",string[count body],"\r\n\r\n",body}
@@ -27,22 +29,81 @@
     .qunit.assertThrows[.qetl.webhook.check;"";"webhook: no HTTP status line*";"nothing"];
     .qunit.assertThrows[.qetl.webhook.check;4i;"webhook: no HTTP status line*";"not text at all"]};
 
-.qt.qetl.webhook.test_the_request_carries_the_length_of_the_body:{[t]
-    r:.qetl.webhook.request["hook.invalid:8080";"/t";"";"{\"a\":1}"];
-    .qunit.assertEquals[first "\r\n" vs r;"POST /t HTTP/1.1";"the request line"];
-    .qunit.assertEquals[0<count r ss "Content-Length: 7\r\n";1b;"Content-Length is the body's byte count"];
-    .qunit.assertEquals[r like "*Host: hook.invalid:8080\r\n*";1b;"and the Host the URL named"];
-    .qunit.assertEquals[(-7#r);"{\"a\":1}";"the body ends it"]};
+/ --- the bounded child process (#3432 COREA3-5) ---------------------------
+/ .
+/ `h req` on an http handle blocked until the server closed: an endpoint that
+/ accepted and never answered wedged the whole streaming process. Delivery now
+/ runs in curl, bounded by UQF_WEBHOOK_TIMEOUT_MS.
 
-.qt.qetl.webhook.test_the_address_is_scheme_host_and_port_only:{[t]
-    / .Q.hap's scheme element already ends in "://" (#1269: it was doubled)
-    .qunit.assertEquals[.qetl.webhook.address ("http://";"";"127.0.0.1:18431";"/hook");`:http://127.0.0.1:18431;"no doubled scheme, no path"];
-    .qunit.assertEquals[.qetl.webhook.address ("https://";"u:p";"hook.invalid";"/t");`:https://hook.invalid;"credentials stay out of the address"]};
+.qt.qetl.webhook.test_the_config_bounds_connecting_and_answering:{[t]
+    c:.qetl.webhook.curl_config["http://hook.invalid:8080/t";"";"/d/body";"/d/out";2500];
+    .qunit.assertTrue[all ("connect-timeout = 2.500";"max-time = 2.500") in c;"both bounds, in seconds, from the milliseconds given"];
+    .qunit.assertTrue[all ("url = \"http://hook.invalid:8080/t\"";"request = \"POST\"";"data-binary = \"@/d/body\"";"output = \"/d/out\"") in c;
+        "the URL, a POST of the body file, the response to its file"];
+    .qunit.assertTrue[all ("header = \"Content-Type: application/json\"";"header = \"Expect:\"") in c;"JSON, and no 100-continue round trip"]};
 
 .qt.qetl.webhook.test_url_credentials_travel_as_a_basic_header:{[t]
-    r:.qetl.webhook.request["h";"/t";"user:secret";"{}"];
-    .qunit.assertEquals[0<count r ss "Authorization: Basic dXNlcjpzZWNyZXQ=\r\n";1b;"base64 of user:secret"];
+    c:.qetl.webhook.curl_config["http://h/t";.qetl.webhook.auth_header "user:secret";"/d/body";"/d/out";1000];
+    .qunit.assertTrue[any c~\:"header = \"Authorization: Basic dXNlcjpzZWNyZXQ=\"";"base64 of user:secret, in the config"];
     .qunit.assertEquals[.qetl.webhook.auth_header "";"";"no credentials, no header"]};
+
+.qt.qetl.webhook.test_a_line_break_in_a_config_value_is_refused:{[t]
+    .qunit.assertThrows[.qetl.webhook.quoted;"http://h/t\nheader = x";"webhook: a URL or header holds a line break*";"it would start another curl option"];
+    .qunit.assertEquals[.qetl.webhook.quoted "a\"b\\c";"\"a\\\"b\\\\c\"";"a quote and a backslash are escaped"]};
+
+.qt.qetl.webhook.test_the_bound_is_a_setting_with_a_default:{[t]
+    .qetl.cfg.set_layers[()!();()!();()!()];
+    .qunit.assertEquals[.qetl.webhook.timeout_ms[];10000;"unset: ten seconds"];
+    .qetl.cfg.set_layers[()!();()!();(enlist `webhook_timeout_ms)!enlist "2500"];
+    .qunit.assertEquals[.qetl.webhook.timeout_ms[];2500;"UQF_WEBHOOK_TIMEOUT_MS sets it"];
+    .qetl.cfg.set_layers[()!();()!();(enlist `webhook_timeout_ms)!enlist "0"];
+    .qunit.assertThrows[{.qetl.webhook.timeout_ms[]};::;"webhook: UQF_WEBHOOK_TIMEOUT_MS must be a positive whole number of milliseconds, got 0";"no bound at all is refused"];
+    .qetl.cfg.set_layers[()!();()!();()!()]};
+
+.qt.qetl.webhook.test_a_timeout_is_refused_naming_the_bound:{[t]
+    .qunit.assertThrows[.qetl.webhook.outcome[28;"";"Operation timed out";"hook.invalid"];2500;
+        "webhook: hook.invalid gave no answer within 2500 ms (UQF_WEBHOOK_TIMEOUT_MS) - delivery abandoned";"curl's exit 28"];
+    .qunit.assertThrows[.qetl.webhook.outcome[7;"";"Failed to connect";"hook.invalid"];2500;
+        "webhook: delivery to hook.invalid failed (curl exit 7): Failed to connect";"any other failure, with curl's own words"];
+    .qunit.assertEquals[.qetl.webhook.outcome[0;"HTTP/1.1 204 No Content\r\n\r\n";"";"h";1];"HTTP/1.1 204 No Content\r\n\r\n";"exit 0 is the raw response"]};
+
+/ A double for curl: every command is kept; a curl run writes `answer` where the
+/ config's output names and prints `code`, as curl's `; echo $?` would.
+.qt.qetl.webhook.fake_run:{[code;answer;cmd]
+    .qt.qetl.webhook.seen,:enlist cmd;
+    if[not cmd like "curl *"; :system cmd];
+    cfg:read0 hsym `$-1_last " -K '" vs first " 2>" vs cmd;
+    out:-1_10_first cfg where cfg like "output = *";
+    if[count answer; (hsym `$out) 0: enlist answer];
+    enlist string code}
+
+.qt.qetl.webhook.exchange_with:{[code;answer;url]
+    saved:.qetl.webhook.run;
+    .qt.qetl.webhook.seen:();
+    .qetl.webhook.run:.qt.qetl.webhook.fake_run[code;answer];
+    r:.[.qetl.webhook.exchange;(url;"{}");{[e] (`refused;e)}];
+    .qetl.webhook.run:saved;
+    r}
+
+.qt.qetl.webhook.test_an_exchange_runs_curl_and_leaves_nothing_behind:{[t]
+    r:.qt.qetl.webhook.exchange_with[0;"HTTP/1.1 202 Accepted";"http://user:secret@hook.invalid/t"];
+    .qunit.assertTrue[r like "HTTP/1.1 202 Accepted*";"the raw answer curl wrote"];
+    cmds:.qt.qetl.webhook.seen;
+    .qunit.assertTrue[not any cmds like "*secret*";"no credential on any command line"];
+    d:first system "dirname ",.qt.qetl.webhook.dir_of cmds;
+    .qunit.assertTrue[()~key hsym `$d;"the private directory is removed"]};
+
+.qt.qetl.webhook.test_an_exchange_that_times_out_is_refused_and_cleaned_up:{[t]
+    r:.qt.qetl.webhook.exchange_with[28;"";"http://hook.invalid/t"];
+    .qunit.assertEquals[r;(`refused;"webhook: hook.invalid gave no answer within 10000 ms (UQF_WEBHOOK_TIMEOUT_MS) - delivery abandoned");"refused, naming the bound"];
+    d:first system "dirname ",.qt.qetl.webhook.dir_of .qt.qetl.webhook.seen;
+    .qunit.assertTrue[()~key hsym `$d;"and the private directory removed all the same"]};
+
+.qt.qetl.webhook.test_the_child_process_seam_runs_a_command:{[t]
+    .qunit.assertEquals[.qetl.webhook.run "echo 0";enlist enlist "0";"its output lines, as curl's exit status is read"]};
+
+/ The config file a run's curl command named.
+.qt.qetl.webhook.dir_of:{[cmds] c:first cmds where cmds like "curl *"; -1_last " -K '" vs first " 2>" vs c}
 
 .qt.qetl.webhook.test_post_is_the_exchange_plus_the_2xx_rule:{[t]
     saved:.qetl.webhook.exchange;

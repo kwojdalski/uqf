@@ -317,9 +317,20 @@
     if[`append=strategy; :.qetl.io.write_hdb[root;partition_column;target;batch]];
     / Shaped even when empty: a `replace of a day the source has emptied
     / still needs the target's columns to resolve against.
-    data:.qetl.io.sym_locked[root;.Q.en;(root;.qetl.io.hdb_rows[root;partition_column;target;batch])];
+    data:.qetl.io.hdb_rows[root;partition_column;target;batch];
     days:.qetl.io.days_of[root;data`time];
     dates:distinct days;
+    if[`replace=strategy;
+        span:{[f;t] f+til 1+t-f}[.qetl.io.days_of[root;opts`range_from];.qetl.io.days_of[root;opts[`range_to]-1]];
+        dates:distinct dates,span where (span<.z.d) and
+            {[root;target;d] not ()~key hsym `$(string .Q.par[root;d;target]),"/"}[root;target] each span;
+        / a visited day is written too, rows or not (#2186)
+        .qetl.io.require_eod_done[root;target;dates]];
+    o:opts,enlist[`target]!enlist target;
+    / Every refusal before .Q.en extends the sym file, as the append path's (#3432 COREB3-12):
+    / a refused batch's new symbols otherwise stayed in the sym file for good.
+    .qetl.io.keyed_refusals[root;target;data;days;dates;strategy;o];
+    data:.qetl.io.sym_locked[root;.Q.en;(root;data)];
     / NEW KEYS ARE APPENDED, not resolved into a rewrite (#1086). Every
     / window used to read its date whole, resolve and swap it back, so a
     / day filled window by window was rewritten once per window. Under
@@ -347,19 +358,12 @@
         / ...and the next day owes it no late-filed twin (#3260 ETLSRC-3): that is the full path's
         if[(all clean) and not count .qetl.io.spill_steps[root;target;data;opts;dates;strategy];
             .qetl.io.write_hdb[root;partition_column;target;fold]; :count fold]];
-    if[`replace=strategy;
-        span:{[f;t] f+til 1+t-f}[.qetl.io.days_of[root;opts`range_from];.qetl.io.days_of[root;opts[`range_to]-1]];
-        dates:distinct dates,span where (span<.z.d) and
-            {[root;target;d] not ()~key hsym `$(string .Q.par[root;d;target]),"/"}[root;target] each span;
-        / a visited day is written too, rows or not (#2186)
-        .qetl.io.require_eod_done[root;target;dates]];
     / The window is cleared on opts`time_column - the column it was cut on, as
     / the output holds it (#972) - while the PARTITION is still by `time`. They
     / differ when a transform moves time (markouts: trade_time+horizon), and
     / then only the visited dates are cleared: the window's own days and the
     / batch's. A row an earlier run filed on a later day, which this batch no
     / longer produces, is not reached.
-    o:opts,enlist[`target]!enlist target;
     / NO ROW OF THE WINDOW ON DISK: the replace is an append (#3102, io_hdb_window.q)
     if[`replace=strategy;
         fold:.qetl.io.window_append[root;target;data;days;dates;o];
@@ -393,6 +397,33 @@
     {[root;target;step] .qetl.io.stage[root;step 1;target;step 2]}[root;target] each plan;
     {[root;target;step] .qetl.io.swap[root;step 1;target]; `.qetl.io.touched upsert (root;step 1;target);}[root;target] each plan;
     n}
+
+/ Private: throw what a keyed write would refuse, before anything is enumerated
+/ or written (#3432 COREB3-12). Per date: resolve on the partition's first row,
+/ for its column, type, guid-key and replace-window refusals; under `fail,
+/ resolve on the partition's whole key, for a clash; and the append path's own
+/ check of each partition's types (#2329, #3389). The batch's symbols are still
+/ plain here, which these compare as the enumerated ones they will become.
+/ @param data the batch, shaped by hdb_rows and not enumerated
+/ @param days the partition date of each row
+/ @param dates every date the write visits
+/ @param o the write's options, with target
+/ @return 1b when nothing is refused
+/ @private
+.qetl.io.keyed_refusals:{[root;target;data;days;dates;strategy;o]
+    {[root;target;data;days;strategy;o;d]
+        part:hsym `$(string .Q.par[root;d;target]),"/";
+        rows:data where days=d;
+        held:not ()~key part;
+        existing:$[held; flip {x til 1&count x} each flip select from get part; 0#rows];
+        .qetl.io.resolve[strategy;existing;rows;o];
+        if[held and (`fail=strategy) and count[rows] and count existing;
+            kc:(),o`row_key;
+            ks:.qetl.query.local[`storage;{[part;kc] ?[part;();0b;kc!kc]};(part;kc)];
+            .qetl.io.resolve[`fail;ks;kc#rows;o]];
+        if[held and count rows; .qetl.io.require_part_types[part;rows]];
+        }[root;target;data;days;strategy;o] each dates;
+    1b}
 
 / Private: the spill steps a keyed write owes (#884): spill's, under `replace
 / or `upsert with a key that leaves out both `time and the window column, and
