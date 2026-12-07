@@ -103,7 +103,7 @@ wrong", that is the finding
 ### 4. Coupling and cohesion
 
 - High fan-in *and* volatile is the highest-risk combination --- find those in
-  `.qetl.transform`, `.qetl.coverage` and `forwards.q`'s orientation helpers
+  `.qetl.transform`, `.qetl.coverage` and `cross.q`'s orientation helpers
 - Namespace-level mutable config (`.qetl.cfg` layers) is global state: is it
   read at call time or captured once, and is its blast radius contained?
 - Registries (`.qetl.source.sources`, `.qetl.transform.registry`,
@@ -198,12 +198,13 @@ wrong", that is the finding
      is partly *defined* by what CI refuses
 
    **The quant library --- seven domains, pure, and mostly stable:**
-   - `src/pricing/forwards.q` (the largest; how much reuses
+   - `src/pricing/cross.q` (cross-book chaining; how much reuses
      `ccy_orient_cross`/`oriented_levels` vs reinvents it),
-     `src/execution/execution.q`, `src/market_data/microstructure.q`,
-     `src/market_data/book.q`, and the position modules:
-     `src/portfolio/positions.q` (`.qf.port`) and `allocation.q` (`.qf.exec`),
-     joined by `desk_positions.q` (`.qf.port`) with PR #256
+     `src/pricing/forwards.q`, `src/execution/execution.q`,
+     `src/market_data/microstructure.q`, `src/market_data/book.q`, and the
+     position modules: `src/portfolio/positions.q` (`.qf.port`) and
+     `allocation.q` (`.qf.exec`), joined by `desk_positions.q` (`.qf.port`) with
+     PR #256
 
    For each: what are its responsibilities? who depends on it? what does it
    depend on? how hard is it to extend, replace, or test alone?

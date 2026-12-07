@@ -108,7 +108,7 @@ no processes/IPC/tables).
   variable) silently returns a null instead of erroring - broke
   `cross_book_at_sizes`'s first draft. Build dynamic symbols from *strings*
   instead (`` `$(string x),"suffix" ``), or better, avoid dynamic key
-  construction entirely and branch explicitly per case (what `forwards.q`'s
+  construction entirely and branch explicitly per case (what `cross.q`'s
   `oriented_levels` does).
 - Nested lambdas do **not** close over an enclosing function's *local* variables -
   only globals. `outer:{[] localVar:42; inner:{[d] localVar+d}; inner[8]}`
@@ -197,12 +197,11 @@ no processes/IPC/tables).
   and streaming jobs share the job root and must have distinct names. Shared
   transforms load from `src/etl/transforms/` before jobs. The TorQ adapter is
   `.qtorq`, and runner-local state stays under `.qproc`. A namespace outside the
-  `.q` prefix entirely is a bug unless it is one of the three listed in
-  `tests/q/test_namespaces.q`'s `outside_the_prefix` - `.dqe` (TorQ's own),
-  `.cov` (KX's API shape) and `.surface` (the exporter) - and that test fails on
-  a new one. Code that enumerates namespaces must therefore go through
-  `.qf.util.owned` / `.qf.util.functional` (`src/namespaces.q`): a root-level
-  `(key `) where like
+  `.q` prefix entirely is a bug unless `tests/q/test_namespaces.q`'s
+  `outside_the_prefix` lists it with its reason (for example `.dqe`, TorQ's own) -
+  and that test fails on a new one. Code that enumerates namespaces must
+  therefore go through `.qf.util.owned` / `.qf.util.functional`
+  (`src/namespaces.q`): a root-level `(key `) where like
   "q\*"` scan sees `.qf`, `.qetl` and `.qpipe` as containers and drops every domain, worker, source and subscriber process under them without saying so. Even a *same*-namespace call from inside a select/update clause's per-row expression needs to be qualified (see the real-KDB-X gotcha further down). Load order doesn't matter for function *definitions* (q resolves names at call time, and every namespace is fully loaded before any cross-module call actually runs), but `src/init.q\`
   loads the area files - `src/foundation/`, `src/pricing/`, `src/portfolio/`,
   `src/execution/`, `src/market_data/`, `src/examples/` - in a sensible
@@ -250,9 +249,8 @@ no processes/IPC/tables).
     anywhere in a function local for the *whole* function body, so the call on
     the right-hand side would try to invoke the not-yet-set local instead of the
     global function.
-  - `beforeNamespace_generate_trades` in `tests/q/test_execution_scale.q` keeps
-    the literal `beforeNamespace` prefix - see the qUnit hook gotcha below for
-    why.
+  - `beforeNamespace_load` in `tests/q/test_stack_tables.q` keeps the literal
+    `beforeNamespace` prefix - see the qUnit hook gotcha below for why.
 
   `src/integrations/data.q` (not authored as part of this library - see its own
   header) still uses camelCase throughout and was deliberately left alone.
@@ -313,7 +311,7 @@ avoid exactly that, and must not be "tidied" into the long ones:
   `range_from`/`range_to` (`where dataset=ds, partition=part, ...`).
 - `nm` in `react.q`'s `on`/`on_writing`/`register`/`off` - a reaction table has
   a `name` column (`where not name=nm`).
-- `target_sym` in `forwards.q`/`microstructure.q` - quote tables have `sym`.
+- `target_sym` in `microstructure.q` - quote tables have `sym`.
 - `.qetl.tick`'s `fan_out[name;batch]` - the subscriber table has a `tbl`
   column.
 
@@ -327,10 +325,11 @@ datetime type).
 
 ## Testing
 
-Run the whole suite from the repo root:
+Run the tests of the modules you touched, from the repo root (targeted only:
+never the whole suite unless asked, uqf-developer W5):
 
 ```
-q tests/run_tests.q
+q tests/run_tests.q -files test_<module>.q
 ```
 
 Every new function needs a qUnit test in the matching `tests/q/test_*.q` file -

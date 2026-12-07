@@ -189,6 +189,10 @@
 / @private
 .qetl.log.value1:{[v]
     if[10h=type v; :.qetl.log.quoted[v]];
+    / .Q.s1 writes a symbol raw, so one holding a space, = or a newline forged k=v fields or a
+    / second line (#3389): such symbols are written as `$ of their escaped text
+    if[$[11h=abs type v; any (s in " =\"`") or 33>`int$s:raze string v; 0b];
+        :"`$",$[-11h=type v; .qetl.log.quoted string v; "(",$[1=count v; "enlist "; ""],(";" sv {[q] $[","=first q; "(enlist ",(1_q),")"; q]} each .qetl.log.quoted each string v),")"]];
     c:@[system;"c";{[e] ()}];
     p:@[system;"P";{[e] ()}];
     if[(2<>count c) and 1<>count p; :.Q.s1 v];

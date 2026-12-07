@@ -787,3 +787,13 @@ def test_a_procname_torq_sh_would_read_as_its_own_flag_is_refused():
     with pytest.raises(UqsError, match="procname 'csvfeed1' contains 'csv' or 'extras'"):
         _check_name("csvfeed1", "procname")
     assert _check_name("csvfeed", "job name") == "csvfeed"
+
+
+def test_the_procname_all_is_refused():
+    """MODSCAF3-14: torq.sh, `uqs logs` and the deployment read `all` as every process."""
+    from uqs.scaffold.jobs import _check_name
+
+    with pytest.raises(UqsError, match="procname 'all' is the word torq.sh"):
+        _check_name("all", "procname")
+    assert _check_name("all", "job name") == "all"
+    assert _check_name("allfeed1", "procname") == "allfeed1"

@@ -248,3 +248,15 @@
     .qunit.assertThrows[f;"20261001-10:00:00,123";"fix: bad_value: tag 60=20261001-10:00:00,123 is not a UTCTimestamp*";"a comma before the fraction"];
     .qunit.assertThrows[f;"20261001-10:00:00.12a";"fix: bad_value: tag 60=20261001-10:00:00.12a is not a UTCTimestamp*";"a letter in the fraction"];
     .qunit.assertEquals[f "20261001-10:00:00.123456";2026.10.01D10:00:00.123456;"microseconds read"]};
+
+/ #3389 CORED3-2: parent_tag 10 decoded the checksum into parent_id, and 9 the
+/ body length; encode then wrote a second 10= that decode refuses.
+.qt.qetl.fix.test_a_header_or_trailer_tag_is_refused:{[t]
+    base:.qetl.fix.dialect.get `fix;
+    d:@[base;`tags;:;(key[base`tags] except `parent_id)#base`tags];
+    {[d;tag] .qunit.assertThrows[{.qetl.fix.dialect.define[`fix_h;x]};@[d;`parent_tag;:;tag];
+        "define: FIX dialect fix_h maps parent_id to a FIX header or trailer tag (8, 9, 10, 35) - use a body tag";
+        "parent_tag ",string tag]}[d] each 8 9 10 35;
+    .qunit.assertThrows[{.qetl.fix.dialect.define[`fix_h;x]};@[d;`tags;,;(enlist `sym)!enlist 35];
+        "define: FIX dialect fix_h maps sym to a FIX header or trailer tag*";"a column's own tag"];
+    .qunit.assertFalse[`fix_h in key .qetl.fix.dialects;"and nothing is registered"]};

@@ -310,14 +310,17 @@ def _whole_runtime(*, apply: bool, yes: bool, as_json: bool, additive: bool = Fa
             f"[yellow]{u['partition']} {u['table']}: {u['why']}[/] - `uqs data check --apply` "
             "rewrites it in its declared order (stop the stack first)"
         )
+    # CLIA3-6: this named plain --apply as additive, which on the whole runtime migrates
     console.print(
-        "\n[dim]`uqs data check --apply` writes an empty copy of each missing "
+        "\n[dim]`uqs data check --apply --additive` writes an empty copy of each missing "
         "table, and each missing column as its declared type's null (the `clock` of executions and "
         "market_data is attributed from the rows by scripts/hdb/clock_rules.csv instead, and "
         "the markout contract's columns of fx_markout and fx_markout_wide are derived from the "
         "stored rows by scripts/hdb/fill.q), "
-        "after asking. Additive: "
+        "after asking - safe beside a running stack: "
         "an existing table directory or column file is never touched, and a column whose "
-        "declared TYPE changed is not repaired here.[/]"
+        "declared TYPE changed is not repaired here. Plain `--apply` also MIGRATES - folds the "
+        "markout configuration columns and rewrites unsorted partitions - so stop the stack "
+        "first.[/]"
     )
     raise typer.Exit(code=1)
