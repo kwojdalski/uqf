@@ -78,7 +78,9 @@ def _coverage(
     # read needs an as-of. `datetime.now(UTC)` here rather than letting q use
     # its own `.z.p`: the value is sent as a parameter so the answer is
     # reproducible and the test doubles can pin it, and a caller asking twice
-    # in one request gets one consistent belief rather than two.
+    # in one request gets one consistent belief rather than two. Kept
+    # deliberately (FRONTPY3-6): an API host whose clock is behind the stack's
+    # misses claims recorded within the skew - see queries.COVERAGE.
     as_of = dt.datetime.now(dt.UTC)
     # From the ledger file the workers persist, read on the gateway (#1081):
     # no RDB or HDB holds etl_coverage, so routing a select to the tiers found

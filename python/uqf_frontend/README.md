@@ -198,6 +198,12 @@ configured, and with uqs's default otherwise. The credential never appears in a
 response. The Services view shows the plan and the check. The Fleet view offers
 the same connection details for whichever target you choose.
 
+The panel picks processes and sends only `process`: it has no field for `local`
+or `offset` (WEB3-7). A refusal that names either, such as a local port past
+65535 or two processes on one local port, is shown with the
+`uqs target tunnel plan TARGET --local PROC:PORT` (or `--local-offset N`)
+command that takes them. The API keeps its own words for API clients.
+
 ### Uploading to a target's shared/config --- one file per request
 
 `PUT /services/{target}/files?path=&overwrite=false&push_id=` writes the request
@@ -517,6 +523,21 @@ rewriting the ledger file.
 A requested range on `GET /coverage` is both bounds or neither, as everywhere a
 coverage window is named: `range_from` alone, or `range_to` alone, is a 422
 naming the missing bound (#2222), never a 200 that ignored it.
+
+The as-of a coverage read uses is the API host's clock, not the gateway's `.z.p`
+(FRONTPY3-6). A claim is current while `recorded_at<=as-of<superseded_at`, and
+claims are stamped by the stack's clock. So when the API runs on a host whose
+clock is behind the stack's, a claim recorded within that skew is not yet seen,
+and `require_coverage` can refuse with 409 just after a backfill; one superseded
+within it still counts. Keep the hosts on NTP. A 409 from a skew clears on retry
+once the skew has passed.
+
+Text that reaches q as a symbol is bounded per request (FRONTPY3-8): a symbol
+filter value, or a coverage `dataset`, `slice` or `source_version`, is at most
+256 characters, and an `in` filter lists at most 1000 values. Distinct values
+across many requests still add to the gateway's and the tiers' symbol pools,
+which q never frees. Bounding that would mean not sending values as symbols,
+which changes how getdata filters on every tier, so it is not done.
 
 Interval composition: `[range_from, range_to)` is half-open and adjacent
 intervals compose **only at their common boundary**, so `[Mon,Tue)` and

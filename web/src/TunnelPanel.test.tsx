@@ -7,7 +7,12 @@ import type {
   TunnelMapping,
   TunnelPlan,
 } from "./api/services";
-import { connectionText, FleetConnections, mappingMarks } from "./TunnelPanel";
+import {
+  connectionText,
+  FleetConnections,
+  localPortRemedy,
+  mappingMarks,
+} from "./TunnelPanel";
 
 const ok = (body: unknown) => ({ ok: true, json: async () => body });
 const SERVICES: Services = {
@@ -245,6 +250,44 @@ it("shows each endpoint's diagnostic, healthy beside failed", async () => {
   ).toBeInTheDocument();
   expect(screen.getByText("auth_refused")).toBeInTheDocument();
   expect(screen.getByText("connected")).toBeInTheDocument();
+});
+
+it("a refusal naming local or offset gives the uqs command that takes them (WEB3-7)", async () => {
+  const planned = mockApi();
+  const refused = {
+    ok: false,
+    status: 422,
+    json: async () => ({
+      error: "TunnelPlanRefused",
+      detail:
+        "rdb1 and gateway1 would both use local port 16002 - give one another with local=PROC:PORT",
+      transient: false,
+    }),
+  };
+  const fetcher = vi.fn(async (path: string) =>
+    path.includes("gateway1") ? refused : planned(path),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  await openTunnel();
+  fireEvent.click(await screen.findByLabelText("gateway1"));
+  expect(
+    await screen.findByText(
+      /uqs target tunnel plan prod --local PROC:PORT \(or --local-offset N\)/,
+    ),
+  ).toBeInTheDocument();
+});
+
+it("adds the uqs remedy only to refusals that name local or offset", () => {
+  expect(
+    localPortRemedy("prod", "give a smaller offset, or local=rdb1:PORT"),
+  ).toContain("uqs target tunnel plan prod --local PROC:PORT");
+  expect(
+    localPortRemedy(
+      "prod",
+      "gateway1 and rdb1 would both forward local port 16002",
+    ),
+  ).toBeNull();
+  expect(localPortRemedy("prod", null)).toBeNull();
 });
 
 it("marks a mapping by uqs's state and whether its port answers now", () => {
