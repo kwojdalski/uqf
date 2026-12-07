@@ -234,7 +234,7 @@
 
 .qt.qetl.job.stream.endofday.test_a_carry_takes_only_state_table_and_a_positive_cap:{[t]
     d:`procname`subscribe_to`outputs`on_batch`replay`carry!(`eodcar1;enlist `executions;enlist `eodx_open;{[t;x]};1b;`state`table`window!(`book;`eodx_open;0D00:01));
-    .qunit.assertThrows[.qetl.job.stream.define[`eod_car;];d;"*declares window, which a carry does not take - the keys are state, table, cap, inputs";"the old time window is gone"];
+    .qunit.assertThrows[.qetl.job.stream.define[`eod_car;];d;"*declares window, which a carry does not take - the keys are state, table, cap, inputs, keep";"the old time window is gone"];
     d[`carry]:`state`table`cap!(`book;`eodx_open;0);
     .qunit.assertThrows[.qetl.job.stream.define[`eod_car;];d;"*cap must be a positive long*";"a cap that holds nothing"]};
 
@@ -749,3 +749,11 @@
         `state`table`inputs!(`book;`position_open;enlist `market_data);enlist `book);
     .qunit.assertThrows[.qetl.job.stream.define[`eod_inputs;];d;
         "*eod_inputs's carry's inputs names market_data, which the job does not subscribe to*";"refused where it is declared"]};
+
+/ A carry's keep must be a function of the state's rows (#3429).
+.qt.qetl.job.stream.endofday.test_a_carry_whose_keep_is_not_a_function_is_refused:{[t]
+    `.qpipe.job.eod_keep.book set ([] sym:`symbol$(); qty:`float$());
+    d:`procname`subscribe_to`outputs`on_batch`replay`carry`state!(`eod_keep1;enlist `executions;enlist `position_open;{[t;x]};1b;
+        `state`table`keep!(`book;`position_open;`flat);enlist `book);
+    .qunit.assertThrows[.qetl.job.stream.define[`eod_keep;];d;
+        "*eod_keep's carry's keep must be a function of the state's rows, returning the rows a snapshot carries*";"refused where it is declared"]};

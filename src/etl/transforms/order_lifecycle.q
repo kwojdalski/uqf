@@ -36,7 +36,12 @@
 /   fill_after_terminal, event_after_terminal   a report for an order that already ended (ignored)
 / .
 / An ended order stays in the machine's state, so a report arriving after it is recognized for
-/ what it is; the job drops the ended orders at each end of day, after the snapshot.
+/ what it is; the job drops the ended orders at each end of day, and its snapshot carries none (#3429).
+/ .
+/ CHAINS AND FILL IDS ARE TEXT. `chain` (every ClOrdID) and `fill_ids` (every ExecID) are comma-joined strings, the
+/ columns order_open and order_lifecycle persist; an id is joined percent-encoded (a comma as %2C, a percent as %25), so
+/ a comma inside a FIX tag 11 or 17 - a free string - splits back to the id it was, whatever the batch boundaries (#3429).
+/ An id with neither is joined as it is, so a state written before reads the same.
 / .
 / REPORTS ARE APPLIED IN THE ORDER GIVEN. The orders' own reports must arrive in order; reports
 / of different orders may interleave. An order's chain alias is rebuilt from the state's `chain`
@@ -68,6 +73,26 @@
 / @eg .qpipe.transform.order_lifecycle.okey[`xsim;"C1"]  ->  `$"xsim|C1"
 .qpipe.transform.order_lifecycle.okey:{[venue;cl] `$string[venue],"|",cl}
 
+/ An id as a chain or fill_ids holds it: a comma (the separator) and a percent (the escape) percent-encoded (#3429).
+/ @param id an id, a string
+/ @return a string
+/ @eg .qpipe.transform.order_lifecycle.encode_id "C2,X"  ->  "C2%2CX"
+.qpipe.transform.order_lifecycle.encode_id:{[id] ssr[ssr[(),id;"%";"%25"];",";"%2C"]}
+
+/ The ids a chain or fill_ids holds, decoded (#3429): none for an empty string.
+/ @param s a comma-joined string of encoded ids
+/ @return a list of strings
+/ @eg .qpipe.transform.order_lifecycle.ids "C1,C2%2CX"  ->  ("C1";"C2,X")
+.qpipe.transform.order_lifecycle.ids:{[s] $[count s; {[x] ssr[ssr[x;"%2C";","];"%25";"%"]} each "," vs s; ()]}
+
+/ Private: a chain or fill_ids with one more id joined on.
+/ @private
+.qpipe.transform.order_lifecycle.join_id:{[s;id] e:.qpipe.transform.order_lifecycle.encode_id id; $[count s; s,",",e; e]}
+
+/ Private: whether a chain or fill_ids holds an id.
+/ @private
+.qpipe.transform.order_lifecycle.holds_id:{[s;id] any ((),id)~/:.qpipe.transform.order_lifecycle.ids s}
+
 / Every ClOrdID the state's orders have had, each mapped to its order's key.
 / @param state the machine's state
 / @return a dict of symbol -> symbol
@@ -75,7 +100,7 @@
 .qpipe.transform.order_lifecycle.aliases:{[state]
     if[0=count state; :(`symbol$())!`symbol$()];
     t:0!state;
-    ks:{[v;c] .qpipe.transform.order_lifecycle.okey[v] each "," vs c}'[t`venue;t`chain];
+    ks:{[v;c] .qpipe.transform.order_lifecycle.okey[v] each .qpipe.transform.order_lifecycle.ids c}'[t`venue;t`chain];
     ((,/) ks)!(,/) (count each ks)#'t`okey}
 
 / A new order's row from the report that created it.
@@ -86,7 +111,7 @@
 .qpipe.transform.order_lifecycle.create:{[e;status]
     k:.qpipe.transform.order_lifecycle.okey[e`venue;e`cl_ord_id];
     `okey`venue`sym`order_id`cl_ord_id`parent_id`side`order_qty`price`created_time`ack_time`first_fill_time`last_fill_time`done_time`status`filled_qty`avg_px`n_fills`n_replaces`reject_reason`fill_ids`violations`chain`cum_qty!(
-        k;e`venue;e`sym;e`order_id;e`cl_ord_id;e`parent_id;e`side;e`order_qty;e`price;e`source_time;0Np;0Np;0Np;0Np;status;0f;0f;0;0;"";"";0;e`cl_ord_id;0f)}
+        k;e`venue;e`sym;e`order_id;e`cl_ord_id;e`parent_id;e`side;e`order_qty;e`price;e`source_time;0Np;0Np;0Np;0Np;status;0f;0f;0;0;"";"";0;.qpipe.transform.order_lifecycle.encode_id e`cl_ord_id;0f)}
 
 / Private: the order's row after a report ended it.
 / @private
@@ -104,7 +129,7 @@
     if[(o`status) in .qpipe.transform.order_lifecycle.terminal;
         :(o;enlist $[x in `partial_fill`fill`trade; `fill_after_terminal; `event_after_terminal])];
     if[x in `partial_fill`fill`trade;
-        if[(count e`exec_id) and (e`exec_id) in "," vs o`fill_ids; :(o;enlist `duplicate_exec_id)];
+        if[(count e`exec_id) and .qpipe.transform.order_lifecycle.holds_id[o`fill_ids;e`exec_id]; :(o;enlist `duplicate_exec_id)];
         if[(null e`last_qty) or (null e`last_px) or 0>=e`last_qty; :(o;enlist `fill_without_qty)];
         / not acknowledged yet: the ack is what stamps ack_time, so a fill that overtook it is seen however many fills came first
         if[null o`ack_time; v,:`fill_before_ack];
@@ -112,7 +137,7 @@
         mean_px:(((o`filled_qty)*o`avg_px)+((e`last_qty)*e`last_px))%n;
         o:o,`filled_qty`avg_px`n_fills`last_fill_time`status!(n;mean_px;1+o`n_fills;e`source_time;`partially_filled);
         if[null o`first_fill_time; o[`first_fill_time]:e`source_time];
-        o[`fill_ids]:$[count o`fill_ids; (o`fill_ids),",",e`exec_id; e`exec_id];
+        o[`fill_ids]:.qpipe.transform.order_lifecycle.join_id[o`fill_ids;e`exec_id];
         / an order whose quantity no report has stated cannot be overfilled: there is nothing to exceed
         if[(not null o`order_qty) and n>(o`order_qty)+tol; v,:`overfill];
         if[(x=`fill) or (e`ord_status)=`filled; o:.qpipe.transform.order_lifecycle.ended[o;e;`filled]]];
@@ -128,8 +153,8 @@
     if[x=`pending_cancel; o[`status]:`pending_cancel];
     if[x=`replaced;
         / a replace to a ClOrdID the order already has is a report of that replace again
-        if[(e`cl_ord_id) in "," vs o`chain; :(o;enlist `duplicate_replace)];
-        o:o,`n_replaces`chain!(1+o`n_replaces;(o`chain),",",e`cl_ord_id);
+        if[.qpipe.transform.order_lifecycle.holds_id[o`chain;e`cl_ord_id]; :(o;enlist `duplicate_replace)];
+        o:o,`n_replaces`chain!(1+o`n_replaces;.qpipe.transform.order_lifecycle.join_id[o`chain;e`cl_ord_id]);
         if[not null e`order_qty; o[`order_qty]:e`order_qty];
         if[not null e`price; o[`price]:e`price]];
     if[x=`canceled; o:.qpipe.transform.order_lifecycle.ended[o;e;`canceled]];
