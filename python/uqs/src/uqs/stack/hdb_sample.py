@@ -113,16 +113,20 @@ def _run(
     argv: list[str],
     tag: str,
 ) -> dict[str, Any]:
-    result = subprocess.run(
-        [str(q), str(paths.scripts_dir / SAMPLE_SCRIPT), *argv],
-        capture_output=True,
-        text=True,
-        check=False,
-        cwd=paths.repo_root,
-        env=env,
-        stdin=subprocess.DEVNULL,
-        timeout=3600,
-    )
+    try:
+        result = subprocess.run(
+            [str(q), str(paths.scripts_dir / SAMPLE_SCRIPT), *argv],
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=paths.repo_root,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            timeout=3600,
+        )
+    except subprocess.TimeoutExpired:
+        # A refusal naming the check, not a traceback (#3398).
+        raise UqsError(f"{SAMPLE_SCRIPT} did not finish within 3600s") from None
     lines = [line for line in result.stdout.splitlines() if line.startswith(tag)]
     if result.returncode != 0 or len(lines) != 1:
         text = q_said(result.stderr or result.stdout)

@@ -143,6 +143,18 @@ def test_a_start_on_a_q_the_job_does_not_name_is_refused(declared) -> None:
     assert "--skip-q-version-check" in str(err.value)
 
 
+def test_a_start_with_no_override_to_offer_names_only_qcmd(declared, monkeypatch) -> None:
+    """`uqs job backfill` starts through the same refusal but has no
+    --skip-q-version-check; its refusal named one anyway (#3398)."""
+    monkeypatch.setattr(start_policy.qtree, "refuse_unloadable", lambda *_a: None)
+    monkeypatch.setattr(start_policy, "with_interpreter", lambda _paths: {})
+    monkeypatch.setattr(start_policy.stack_procs, "assert_known_procnames", lambda *_a: None)
+    with pytest.raises(UqsError) as err:
+        start_policy.refuse_start(_paths(), ["start", "zz_job1", "-extras", "-from", "x"], None)
+    assert "set QCMD to a q it names. Nothing was started" in str(err.value)
+    assert "--skip-q-version-check" not in str(err.value)
+
+
 def test_a_start_on_a_q_it_names_passes(declared) -> None:
     declared.q = (KDBX, "5.0")
     start_policy.refuse_unsupported(_paths(), "zz_job1", {})

@@ -162,7 +162,7 @@ def test_the_silent_processes_are_returned_for_the_warning_line(monkeypatch):
     assert rows[1]["Responds"] == "timeout"
 
 
-@pytest.mark.parametrize("deadline_in", [-1.0, 0.0])
+@pytest.mark.parametrize("deadline_in", [-1.0, 0.0, 0.003])
 def test_a_spent_summary_budget_skips_the_probe_rather_than_overrunning_it(
     monkeypatch, deadline_in
 ):
@@ -175,3 +175,17 @@ def test_a_spent_summary_budget_skips_the_probe_rather_than_overrunning_it(
     assert called == []
     assert rows[0]["Responds"] == "unprobed"
     assert rows[1]["Responds"] == "-"
+
+
+def test_a_budget_with_a_probe_left_in_it_probes_with_the_full_timeout(monkeypatch):
+    """What is left is not a probe's timeout: 3 ms left made a 0.5 s probe a 3 ms
+    one, and every healthy process slower than that read as silent (#3398)."""
+    seen = []
+    monkeypatch.setattr(
+        probe,
+        "probe_all",
+        lambda targets, timeout, **_k: seen.append(timeout) or {"a": ProbeResult("ok", 1.0)},
+    )
+    rows = [_row("a", "up", "1", "reported")]
+    assert probe.attach_probe_column(rows, 0.5, time.monotonic() + 30) == []
+    assert seen == [0.5]

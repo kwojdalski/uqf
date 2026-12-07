@@ -34,6 +34,7 @@ def follow(
     *,
     stop: Callable[[], bool] = lambda: False,
     poll: float = 0.25,
+    ready: Callable[[], None] = lambda: None,
 ) -> None:
     """Write `path`'s last `lines` lines to `out`, then every line appended,
     until `stop()` is true - and then whatever the file still holds, so a
@@ -44,7 +45,9 @@ def follow(
     A file `path` comes to name later is read from its first line: it is a
     new run's log, and all of it is new. A file that does not exist yet is
     waited for. Only whole lines are written, so a line the process is still
-    writing never arrives in two halves.
+    writing never arrives in two halves. `ready` is called once the file is
+    open and placed, so a caller can read its history after that point and
+    lose no line written in between (#3398).
     """
     handle: TextIO | None = None
     identity: tuple[int, int] | None = None
@@ -61,6 +64,7 @@ def follow(
             if first:
                 _seek_last_lines(handle, lines)
                 first = False
+                ready()
         chunk = handle.readline()
         if chunk:
             pending += chunk
@@ -161,11 +165,22 @@ def _drain(path: Path, handle: TextIO | None, pending: str, lines: int | None, o
     handle.close()
 
 
+#: What `--ready` writes to stderr once the file is open and placed.
+READY = "ready"
+
+
+def _say_ready() -> None:
+    sys.stderr.write(READY + "\n")
+    sys.stderr.flush()
+
+
 def main(argv: list[str]) -> int:
-    """`python -m uqs.stack.follow LINES PATH` - what each multitail pane runs."""
+    """`python -m uqs.stack.follow LINES PATH [--ready]` - what each multitail pane
+    runs. With `--ready`, a line on stderr says the file is open and placed:
+    `uqs logs -f` reads its history only after that (#3398)."""
     lines, path = int(argv[0]), Path(argv[1])
     try:
-        follow(path, lines, sys.stdout)
+        follow(path, lines, sys.stdout, ready=_say_ready if "--ready" in argv[2:] else lambda: None)
     except KeyboardInterrupt, BrokenPipeError:
         pass
     return 0

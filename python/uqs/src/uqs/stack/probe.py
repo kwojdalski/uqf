@@ -122,11 +122,11 @@ def attach_probe_column(
     A configured port is probed as well as a reported one: when lsof is
     missing or fails, every up process's port comes from process.csv, and
     that is still the port it was started on - skipping it would switch the
-    "did not answer" alarm off without a word (#2393). The probe's timeout
-    is also capped by what is left of the command's own budget, so it cannot
-    push `uqs status` past `--timeout`. A budget already spent probes nothing,
-    and every process it would have asked is `unprobed` and returned: not
-    asked is not answered, and the alarm must not switch off without a word.
+    "did not answer" alarm off without a word (#2393). The probe must also fit
+    in what is left of the command's own budget, so it cannot push `uqs status`
+    past `--timeout`. A budget with less left than one probe's timeout probes
+    nothing, and every process it would have asked is `unprobed` and returned:
+    not asked is not answered, and the alarm must not switch off without a word.
     """
     if timeout <= 0:  # `--probe-timeout 0` skips the probe: nothing asked, so none silent
         for row in rows:
@@ -137,8 +137,10 @@ def attach_probe_column(
         for row in rows
         if row["Status"] == "up" and row["Port"].isdigit()
     }
-    if deadline is not None:
-        timeout = min(timeout, max(0.0, deadline - time.monotonic()))
+    # Less left than the probe's own timeout is not probed at all: a sliver of
+    # one reported healthy processes as silent (#3398).
+    if deadline is not None and deadline - time.monotonic() < timeout:
+        timeout = 0.0
     if timeout > 0:
         results = probe_all(targets, timeout=timeout)
     else:

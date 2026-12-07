@@ -162,6 +162,14 @@ def test_a_dry_run_names_the_partitions_and_writes_nothing(hdbs, declared):
     assert _tree(dst.torqdata / "hdb") == before
 
 
+def test_a_dry_run_refuses_a_table_the_target_does_not_declare(hdbs, declared):
+    """The plan counted an undeclared table and --apply then refused it after the
+    operator confirmed; the dry run refuses it as the copy does (#3398)."""
+    src, dst, _ = hdbs
+    with pytest.raises(UqsError, match="the target does not declare nosuch - only a table"):
+        hdb_seed.seed(dst, src, ["trade", "nosuch"], dry_run=True)
+
+
 def test_a_dry_run_counts_what_the_copy_writes_not_what_it_skips(hdbs, declared):
     """STACK3-8: after a seed, the plan an --apply confirms named every partition
     again; the copy skips each table the destination holds, and so does the plan."""

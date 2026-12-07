@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import csv
 import os
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -53,8 +52,6 @@ SECRET_KEYS = frozenset(redact.SECRET_KEYS)
 
 #: The config layers, most specific first - `.proc.getconfig`'s order.
 LAYER_VARS = ("KDBAPPCONFIG", "KDBSERVCONFIG", "KDBCONFIG")
-
-_PATH_VAR = re.compile(r"\$\{([^}]*)\}")
 
 
 @dataclass(frozen=True)
@@ -107,7 +104,9 @@ def read(path: Path, transports: tuple[str, ...]) -> list[Row]:
     lines = [(n, ln) for n, ln in enumerate(text, start=1) if ln.strip(" ")]
     if not lines:
         raise UqsError(f"{who}: empty - it needs a header, {', '.join(COLUMNS)}")
-    header = tuple(h.strip(" ") for h in next(csv.reader([lines[0][1]])))
+    # Split as q splits it (`"," vs`), not as csv reads it: a quoted header
+    # name is a different name to q, which refuses the file (#3398).
+    header = tuple(h.strip(" ") for h in lines[0][1].split(","))
     if missing := [c for c in COLUMNS if c not in header]:
         raise UqsError(f"{who}: its header lacks {', '.join(missing)}")
     if extra := [c for c in header if c not in COLUMNS]:
@@ -157,11 +156,7 @@ def problems(row: Row, path_vars: dict[str, str], environ: dict[str, str]) -> li
     found = []
     if row.setting == STUB:
         found.append("still the SCAFFOLDED stub")
-    for name in _PATH_VAR.findall(row.setting):
-        if name not in path_vars:
-            found.append(f"${{{name}}} is not a path it may use")
-        elif not path_vars[name]:
-            found.append(f"${{{name}}} is not set")
+    found += _path_var_problems(row.setting, path_vars)
     uses = SECRET_PLACEHOLDER in row.setting
     if uses and not row.secret_env:
         found.append("{secret} with no secret_env")
@@ -169,6 +164,29 @@ def problems(row: Row, path_vars: dict[str, str], environ: dict[str, str]) -> li
         found.append("secret_env with no {secret}")
     elif row.secret_env and not environ.get(row.secret_env):
         found.append(f"{row.secret_env} is not set")
+    return found
+
+
+def _path_var_problems(setting: str, path_vars: dict[str, str]) -> list[str]:
+    """What `.qetl.source.expand_path_vars` would refuse in `setting`, read as
+    it reads it: each `${` up to the first `}` after it. An unclosed `${`, and
+    a variable whose value holds a `${` of its own, are refused there too
+    (#3398)."""
+    found: list[str] = []
+    at = setting.find("${")
+    while at >= 0:
+        end = setting.find("}", at)
+        if end < 0:
+            found.append("an unclosed ${")
+            break
+        name = setting[at + 2 : end]
+        if name not in path_vars:
+            found.append(f"${{{name}}} is not a path it may use")
+        elif not path_vars[name]:
+            found.append(f"${{{name}}} is not set")
+        elif "${" in path_vars[name]:
+            found.append(f"${{{name}}}'s value holds a ${{ of its own")
+        at = setting.find("${", end + 1)
     return found
 
 

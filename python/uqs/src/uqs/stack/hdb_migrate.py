@@ -198,28 +198,32 @@ def _run_stage(
     with tempfile.TemporaryDirectory(prefix="uqf_migration_schema_") as schema_tmp:
         schema_file = Path(schema_tmp) / "database.q"
         schema_file.write_text(schema)
-        result = subprocess.run(
-            [
-                str(q),
-                str(paths.scripts_dir / STAGE_SCRIPT),
-                str(root),
-                str(schema_file),
-                partition.strftime("%Y.%m.%d"),
-                table,
-                str(stage),
-                ",".join(renames) or "-",
-                ",".join(renames.values()) or "-",
-                ",".join(sorted(casts)) or "-",
-                mode,
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-            cwd=paths.repo_root,
-            env=env,
-            stdin=subprocess.DEVNULL,
-            timeout=600,
-        )
+        try:
+            result = subprocess.run(
+                [
+                    str(q),
+                    str(paths.scripts_dir / STAGE_SCRIPT),
+                    str(root),
+                    str(schema_file),
+                    partition.strftime("%Y.%m.%d"),
+                    table,
+                    str(stage),
+                    ",".join(renames) or "-",
+                    ",".join(renames.values()) or "-",
+                    ",".join(sorted(casts)) or "-",
+                    mode,
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+                cwd=paths.repo_root,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                timeout=600,
+            )
+        except subprocess.TimeoutExpired:
+            # A refusal naming the check, not a traceback (#3398).
+            raise UqsError(f"{STAGE_SCRIPT} did not finish within 600s") from None
     tag = {"reset-check": "PLAN|", "check": "CHECKED|"}.get(mode, "STAGED|")
     lines = [line for line in result.stdout.splitlines() if line.startswith(tag)]
     if result.returncode != 0 or len(lines) != 1:

@@ -143,6 +143,21 @@ def test_what_would_stop_a_row_resolving_is_named(setting, secret_env, environ, 
     assert complaint in ss.problems(row, {"KDBHDB": ""}, environ)
 
 
+@pytest.mark.parametrize(
+    ("setting", "complaint"),
+    [
+        ("${UQF_ROOT/hdb", "an unclosed ${"),
+        ("${UQF_ROOT}/a/${KDBWDB", "an unclosed ${"),
+        ("${UQF_ROOT}/hdb", "${UQF_ROOT}'s value holds a ${ of its own"),
+    ],
+)
+def test_a_path_variable_q_refuses_is_named(setting, complaint):
+    """q's expand_path_vars refuses an unclosed ${ and a value holding one of its
+    own; `uqs config sources` reported neither (#3398)."""
+    row = ss.Row("a", "odbc", setting, "", 2)
+    assert complaint in ss.problems(row, {"UQF_ROOT": "/x/${UQF_ROOT}", "KDBWDB": "/w"}, {})
+
+
 def test_a_complete_row_has_no_problems():
     row = ss.Row("a", "odbc", "PWD={secret}", "A_PWD", 2)
     assert ss.problems(row, {}, {"A_PWD": "s3cret"}) == []

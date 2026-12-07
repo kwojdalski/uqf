@@ -21,3 +21,4 @@ an extra column	source,transport,setting,secret_env,password\n		password is not 
 a missing column	source,transport,setting\n		its header lacks secret_env
 columns out of order	transport,source,setting,secret_env\n		its columns must be in the order source, transport, setting, secret_env
 an empty file	\n		empty - it needs a header, source, transport, setting, secret_env
+a quoted header name	"source",transport,setting,secret_env\n		its header lacks source

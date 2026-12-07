@@ -176,9 +176,18 @@ def monitor_connection_plan(
     for proctype in MONITOR_CONNECTION_SACRIFICE_ORDER:
         if projected() <= allowance:
             break
-        if proctype in kept:
+        # A type with no process that starts frees no slot: giving it up only
+        # left a later `uqs start` of one unmonitored (#3398).
+        if proctype in kept and per_type.get(proctype, 0):
             kept.remove(proctype)
             dropped.append(proctype)
+    # A type given up early may fit again once a later, bigger one went: the
+    # most valuable (last sacrificed) back first, while each fits (#3398).
+    for proctype in reversed(list(dropped)):
+        if projected() + per_type[proctype] <= allowance:
+            dropped.remove(proctype)
+            kept.append(proctype)
+    kept = [c for c in connections if c in kept]
 
     # Everything left is core infrastructure, deliberately never given up. If
     # it still does not fit, the honest thing is to say so rather than trim
