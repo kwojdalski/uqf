@@ -151,6 +151,28 @@
     audit:.qetl.snapshot.audit[];
     .qunit.assertEquals[exec snapshot_id!digest_ok from audit;(a,b)!01b;"the audit shows the damaged one without throwing"]};
 
+/ #3341 (GROWTH3-1): every load rendered every row three times and took an md5 of each, so a store that only grows cost
+/ more on each record and on each live read. A row identical to one this process verified is not rendered again, and a
+/ row whose bytes were edited after it was verified is rendered, and refused, all the same.
+.qt.qetl.snapshot.rendered:0
+.qt.qetl.snapshot.test_a_row_verified_once_is_not_rendered_again_and_an_edit_after_is_still_refused:{[t]
+    c:.qt.qetl.snapshot.content[];
+    a:.qetl.snapshot.record_as[`markout_a;`markout;c;`alice;"first"];
+    b:.qetl.snapshot.record[`markout;@[c;`b;:;3];"second"];
+    real:.qetl.snapshot.digest_rendered;
+    `.qt.qetl.snapshot.rendered set 0;
+    .qetl.snapshot.digest_rendered:{[real;t] .qt.qetl.snapshot.rendered+:count t; real t}[real];
+    first_ok:exec digest_ok from .qetl.snapshot.audit[];
+    again:.qt.qetl.snapshot.rendered;
+    p:.qetl.snapshot.path[];
+    s:.qetl.job.bounded.state.durable_get p;
+    .qetl.job.bounded.state.durable_set[p;update content:enlist -8!@[c;`b;:;9] from s where snapshot_id=a];
+    after:exec snapshot_id!digest_ok from .qetl.snapshot.audit[];
+    edited:.qt.qetl.snapshot.rendered-again;
+    .qetl.snapshot.digest_rendered:real;
+    .qunit.assertEquals[(first_ok;again);(11b;0);"both verified when recorded: neither is rendered again"];
+    .qunit.assertEquals[(after;edited);((a,b)!01b;1);"the edited row is rendered again and fails; the other is not"]};
+
 .qt.qetl.snapshot.test_a_store_of_another_shape_is_refused:{[t]
     .qetl.snapshot.record_as[`markout_a;`markout;.qt.qetl.snapshot.content[];`alice;"first"];
     p:.qetl.snapshot.path[];

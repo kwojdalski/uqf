@@ -118,24 +118,26 @@
     both:(r`bid)+r`ask;
     ([] time:r`source_time; sym:r`sym; venue:r`source; mid:0.5*both; bid:r`bid; ask:r`ask; bid_size:n#0n; ask_size:n#0n)}
 
-/ The public prints a job judges, in the library's vocabulary: those with a venue stamp and an aggressor. A print whose aggressor the venue
-/ did not report is not judged - a cost has no sign without one.
+/ The public prints a job judges, in the library's vocabulary: those with a venue stamp, an aggressor and a usable price and size
+/ (.qf.mkt.level_ok). A print whose aggressor the venue did not report is not judged - a cost has no sign without one - nor one at a price
+/ of 0 or 0w, which would publish an infinite or -10000 bps benchmark.
 / @param trades crypto_public_trades rows
 / @return a dictionary of ids (the trade_id of each, strings) and t (the trades)
 / @eg count (.qpipe.transform.exec_benchmark.trades_of 0#.qpipe.transform.exec_benchmark.trades_in)`t  ->  0
 .qpipe.transform.exec_benchmark.trades_of:{[trades]
-    r:select from trades where not null source_time, side in 1 -1;
+    r:select from trades where not null source_time, side in 1 -1, .qf.mkt.level_ok["f"$price;"f"$size];
     t:([] time:r`source_time; sym:r`sym; venue:r`venue; price:r`price; size:r`size; side:r`side; level:(count r)#`market);
     `ids`t!(r`trade_id;t)}
 
-/ The fills a job judges, in the library's vocabulary: those on the venue's clock with a side, at the level the optional tables give them.
+/ The fills a job judges, in the library's vocabulary: those on the venue's clock with a side and a usable price and size
+/ (.qf.mkt.level_ok), at the level the optional tables give them.
 / @param exe executions rows
 / @param fill_orders optional: fill_id, parent_id, placed_time, liquidity
 / @param parent_orders optional: parent_id and the parent's side, instants, quantity and limit
 / @return a dictionary of ids (the fill_id of each, strings), t (the fills: level fill, or parent where the parent is known) and parents (the table m takes, empty when none is known)
 / @eg count (.qpipe.transform.exec_benchmark.fills_of[0#.qpipe.transform.exec_benchmark.fills_in;0#.qpipe.transform.exec_benchmark.fill_orders_in;0#.qpipe.transform.exec_benchmark.parent_orders_in])`t  ->  0
 .qpipe.transform.exec_benchmark.fills_of:{[exe;fill_orders;parent_orders]
-    r:select from exe where not null source_time, side in 1 -1, clock=.qpipe.transform.exec_benchmark.clock;
+    r:select from exe where not null source_time, side in 1 -1, clock=.qpipe.transform.exec_benchmark.clock, .qf.mkt.level_ok["f"$price;"f"$size];
     / matched as strings, never cast to symbols: a fill id is unique, and each one interned would grow the symbol pool for good (#3010, #3264)
     fkey:fill_orders`fill_id;
     key_:r`fill_id;
@@ -157,15 +159,15 @@
 
 / Every fitted pre-trade cost model in the snapshot store, as a table: its sym, the span fitted on and its id. The coefficients stay in the store
 / (read by id).
-/ @return sym, fit_from, fit_to, model_id; one row per snapshot of kind exec_cost_model whose digest holds
-/ @eg cols .qpipe.transform.exec_benchmark.stored[]  ->  `sym`fit_from`fit_to`model_id
+/ @return sym, fit_from, fit_to, model_id and recorded (when the snapshot was stored); one row per snapshot of kind exec_cost_model whose digest holds
+/ @eg cols .qpipe.transform.exec_benchmark.stored[]  ->  `sym`fit_from`fit_to`model_id`recorded
 .qpipe.transform.exec_benchmark.stored:{[]
     / a process with no status directory has no snapshot store, so no fits - the transform's examples run in one
-    if[0=count @[.qetl.status.status_dir;::;{[e] ""}]; :([] sym:`symbol$(); fit_from:`timestamp$(); fit_to:`timestamp$(); model_id:`symbol$())];
+    if[0=count @[.qetl.status.status_dir;::;{[e] ""}]; :([] sym:`symbol$(); fit_from:`timestamp$(); fit_to:`timestamp$(); model_id:`symbol$(); recorded:`timestamp$())];
     a:.qetl.snapshot.audit[];
-    a:select snapshot_id, content from a where kind=.qpipe.transform.exec_benchmark.model_kind, digest_ok;
+    a:select snapshot_id, content, created_at from a where kind=.qpipe.transform.exec_benchmark.model_kind, digest_ok;
     c:.qetl.snapshot.decode each a`content;
-    ([] sym:{x`sym} each c; fit_from:{x`fit_from} each c; fit_to:{x`fit_to} each c; model_id:a`snapshot_id)}
+    ([] sym:{x`sym} each c; fit_from:{x`fit_from} each c; fit_to:{x`fit_to} each c; model_id:a`snapshot_id; recorded:a`created_at)}
 
 / Read the snapshot store now, whatever the cache holds.
 / @return the number of fits stored
@@ -175,8 +177,8 @@
     `.qpipe.transform.exec_benchmark.cached_at set .z.p;
     count .qpipe.transform.exec_benchmark.cache}
 
-/ The fit each fill may use: per fill, the snapshot of its sym with the newest fit_to at or before the fill's time; a tie on fit_to goes to the
-/ larger id, so the choice never depends on the order of the store.
+/ The fit each fill may use: per fill, the snapshot of its sym with the newest fit_to at or before the fill's time; a tie on fit_to (a day
+/ fitted again) goes to the one recorded last, then to the larger id, so the choice never depends on the order of the store.
 / @param syms the fills' syms
 / @param times the fills' times
 / @return a symbol per fill: the model_id, null where the sym has no fit that ended by then
@@ -194,7 +196,7 @@
         rows:where syms=s;
         f:select from fits where sym=s;
         if[count f;
-            f:`fit_to`model_id xasc f;
+            f:`fit_to`recorded`model_id xasc f;
             j:(f`fit_to) bin times rows;
             out[rows]:?[j>=0;(f`model_id) 0|j;`]];
         i+:1];
@@ -415,8 +417,8 @@
 / @return a boolean per row
 / @eg .qpipe.transform.exec_benchmark.keep[([] source_time:enlist 2026.09.17D10:00:00; bid:enlist 1f; ask:enlist 2f; clock:enlist `venue)]  ->  ,1b
 .qpipe.transform.exec_benchmark.keep:{[x]
-    if[`trade_id in cols x; :(not null x`source_time) and (x`side) in 1 -1];
-    if[`fill_id in cols x; :(not null x`source_time) and ((x`side) in 1 -1) and (x`clock)=.qpipe.transform.exec_benchmark.clock];
+    if[`trade_id in cols x; :(not null x`source_time) and ((x`side) in 1 -1) and .qf.mkt.level_ok["f"$x`price;"f"$x`size]];
+    if[`fill_id in cols x; :(not null x`source_time) and ((x`side) in 1 -1) and ((x`clock)=.qpipe.transform.exec_benchmark.clock) and .qf.mkt.level_ok["f"$x`price;"f"$x`size]];
     ((x`bid)>0f) and ((x`ask)>0f) and (x`clock)=.qpipe.transform.exec_benchmark.clock}
 
 \d .

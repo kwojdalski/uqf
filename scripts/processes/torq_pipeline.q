@@ -719,22 +719,11 @@ sub_arm_resubscribe:{[handle_name]
 / @throws error if handed something that isn't a table, keyed table or dict
 as_table:{[data]
     t:type data;
-    $[98h=t;
-        data;
-     99h=t;
-        $[.Q.qt data;
-            / invariant 2: unkey rather than letting a 99h through to a
-            / tickerplant that will reject it.
-            0!data;
-          all {(0>type x) or 10h=type x} each value data;
-            / invariant 3: a dict of atoms is one row - enlist it into a
-            / table so every column is a 1-element vector. A string is one
-            / row's value too (#3189): a string id (fill_id, #3010) is a
-            / nested column, and no plant table declares a char column, so
-            / flipping it published one row per character.
-            enlist data;
-            flip data];
-        '"qtorq.publish: expected a table, keyed table or dict, got type ",string t]}
+    / invariant 2 (unkey a keyed table) and invariant 3 (a dict of one row's
+    / values is one row - atoms, a string id (#3189), a ladder) are the
+    / streaming contract's own reading of a batch, so the two cannot drift (#3341)
+    if[t in 98 99h; :.qetl.job.stream.as_rows[$[t=99h; key data; cols data];data]];
+    '"qtorq.publish: expected a table, keyed table or dict, got type ",string t}
 
 / Private: is this the list-of-columns form - one vector per column, no
 / names - that .u.upd itself takes?
