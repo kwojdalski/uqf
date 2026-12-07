@@ -7,13 +7,15 @@ registry is built from, so the two cannot disagree about which jobs exist -
 and each reaction, which has no process of its own and is listed with the
 processes that publish what it watches.
 
-`state` says whether a job is still a scaffold: its file carries the
-SCAFFOLDED marker `uqs job new` writes and nothing clears until it is written.
-It is the list `uqs job remove` will act on without --override even-if-edited.
+`state` says whether a job is still a scaffold, by the rule `uqs job remove`
+acts on without --override even-if-edited (`still_scaffold`): a marker other
+than the prose ones, and its stub unwritten. Any marker at all was the rule
+here, so a job remove refused as written was listed as a scaffold (#3402).
 """
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -29,10 +31,32 @@ from uqs.model.declarations import (
 from uqs.model.kinds import LISTED_KIND, REACTION
 from uqs.model.pipeline import PipelineKind
 from uqs.model.producers import BOUNDED, processes_by_table
-from uqs.paths import REACTION_DIR, STREAM_DIR, WORKER_DIR, UqsError
+from uqs.paths import REACTION_DIR, SOURCE_DIR, STREAM_DIR, WORKER_DIR, UqsError
 
 #: The marker `uqs job new` writes into every placeholder.
 SCAFFOLD_MARKER = "SCAFFOLDED"
+#: The markers a WRITTEN file keeps: a one-line description and a note are
+#: prose left to fill in, not code, so a file whose only markers are these
+#: has been written - the handler done, the header not (MODSCAF-3).
+_PROSE = re.compile(r"SCAFFOLDED: (?:<one line|say why|bounded - say what|why losing)")
+#: A generated stub, and the comment the scaffold writes beside it.
+_STUB = 'not implemented"'
+_THROWS = re.compile(r"[Tt]hrows until (?:it is )?written")
+
+
+def still_scaffold(text: str, path: Path | None = None) -> bool:
+    """Whether the q file `path` still reads as the scaffold left it: a MARKER
+    other than the prose ones remains, and its stub is not written - in a
+    directory where every scaffold writes one (a job, a source, a reaction),
+    it is still there; elsewhere none is gone from beside the comment saying it
+    throws. Any MARKER at all was the rule, so a job whose handler was written,
+    its header and note not, was deleted as a scaffold (MODSCAF-3)."""
+    lines = text.splitlines()
+    if not any(SCAFFOLD_MARKER in line and not _PROSE.search(line) for line in lines):
+        return False
+    if path is not None and path.parent in (STREAM_DIR, SOURCE_DIR, REACTION_DIR):
+        return _STUB in text
+    return _STUB in text or not any(_THROWS.search(line) for line in lines)
 
 
 def _starts(kind: PipelineKind, start_with_all: bool) -> str:
@@ -84,13 +108,14 @@ def job_rows(repo_root: Path) -> list[dict[str, Any]]:
                         "reads": reads,
                         "writes": writes,
                         "starts": _starts(decl.kind, decl.start_with_all),
-                        "state": "scaffolded" if SCAFFOLD_MARKER in text else "written",
+                        "state": "scaffolded" if still_scaffold(text, rel) else "written",
                         "file": str(rel),
                     }
                 )
     producers = bounded_producers(repo_root)
     for path in declaration_paths(repo_root / REACTION_DIR):
         text = path.read_text()
+        rel = path.relative_to(repo_root)
         for r in reaction_calls(text):
             rows.append(
                 {
@@ -102,8 +127,8 @@ def job_rows(repo_root: Path) -> list[dict[str, Any]]:
                     "reads": [r.dataset],
                     "writes": list(r.outputs),
                     "starts": "triggered",
-                    "state": "scaffolded" if SCAFFOLD_MARKER in text else "written",
-                    "file": str(path.relative_to(repo_root)),
+                    "state": "scaffolded" if still_scaffold(text, rel) else "written",
+                    "file": str(rel),
                 }
             )
     return rows

@@ -420,6 +420,17 @@
     if[()~key hsym `$base,"/.d"; :0b];
     any .qetl.compression.is_compressed each hsym each `$(base,"/"),/:string get hsym `$base,"/.d"}
 
+/ Is EVERY column of a table directory compressed? for_write's test on PeachQ,
+/ where one column rewritten uncompressed must not pin the partition so.
+/ @param dir a splayed table's directory, as a file symbol
+/ @return 1b when it has columns and all are compressed
+/ @eg .qetl.compression.partition_compressed_whole `:/data/hdb/2026.01.01/trade/  ->  0b
+.qetl.compression.partition_compressed_whole:{[dir]
+    base:-1_string dir;
+    if[()~key hsym `$base,"/.d"; :0b];
+    c:get hsym `$base,"/.d";
+    $[count c; all .qetl.compression.is_compressed each hsym each `$(base,"/"),/:string c; 0b]}
+
 / What a writer applies to a table at save: .z.zd's (blocksize;algo;level), or
 / the empty list when it applies nothing - the table's mode is `age, its
 / algorithm is 0 with no column override, no stack default is declared (this
@@ -436,7 +447,10 @@
     r:.qetl.compression.resolve[tbl];
     if[(r`mode) in `age; :()];
     if[(0=r`algo) and 0=count .qetl.compression.column_triples tbl; :()];
-    if[.qetl.compression.partition_compressed[dir]; :()];
+    / On PeachQ only a partition with EVERY column compressed is: there write_hdb's taking p#
+    / off sym rewrites that column uncompressed, and "any" then left the sort to rewrite every
+    / column uncompressed for good (#3389). (.qetl.io.on_peachq: false where io_hdb is not loaded.)
+    if[$[@[value;`.qetl.io.on_peachq;0b]; .qetl.compression.partition_compressed_whole dir; .qetl.compression.partition_compressed dir]; :()];
     $[0=r`algo; 0 0 0j; (r`blocksize;r`algo;r`level)]}
 
 / The columns whose own compression differs from their table's, for a table a

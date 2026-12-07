@@ -241,16 +241,27 @@
     if[()~key part; :1b];
     / an empty table is written as a first write is, whatever its types (#3260 COREB-3)
     if[0=count get part; :1b];
-    native:exec c!t from meta get part;
+    disk:get part;
+    native:exec c!t from meta disk;
     batch:exec c!t from meta rows;
     k:key native;
     bad:k where not (k in key batch) and native[k]=batch k;
+    / meta's character hides two more (#3389): a column enumerated against another domain
+    / reads "s" as sym's does (.Q.en enumerates a plain symbol against sym), and a nested
+    / column is typed by its first row, so an atom further down read as "C" or "J"
+    dom:{[x] $[(abs type x) within 20 76h; key x; `sym]};
+    ks:k where (native[k]="s") and k in key batch;
+    domain:ks where not {[dom;d;r;c] dom[d c]~dom r c}[dom;disk;rows] each ks;
+    kn:(k where native[k] in .Q.A) except bad;
+    nested:kn where not {[n;r;c] all ((.Q.t?lower n c)=type each r c) or (0h=type each r c) and 0=count each r c}[native;rows] each kn;
     / a column the partition lacks: splayed upsert threw a bare 'mismatch (#3404)
     extra:(key batch) except k;
-    if[0=count bad,extra; :1b];
+    if[0=count[bad]+count[domain]+count[nested]+count extra; :1b];
     '"hdb: the batch does not match the partition ",(1_string part)," - nothing was written; ",
         "; " sv ({[n;b;c] string[c],": partition ",$[" "=n c; "a general list"; n c],", batch ",$[not c in key b; "(absent)"; " "=b c; "a general list"; b c]}[native;batch] each bad),
-            {string[x],": partition (absent), batch ",$[" "=y x; "a general list"; y x]}[;batch] each extra}
+        ({[dom;d;r;c] string[c],": partition enumerated against ",string[dom d c],", batch against ",string dom r c}[dom;disk;rows] each domain),
+        ({[n;c] string[c],": partition ",n[c],", batch has a row of another type"}[native] each nested),
+        {string[x],": batch only"} each extra}
 
 / Private: the batch with the plant's `time` column, refused when it cannot
 / be partitioned, would land in the tickerplant's dates, or would land in a

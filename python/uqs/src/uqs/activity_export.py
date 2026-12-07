@@ -114,9 +114,12 @@ def _duration(ms: float | None) -> str:
 
 
 def _line(row: Mapping[str, Any]) -> str:
+    """One event's line. Each field is quoted as `_header_value` quotes a filter:
+    a row's value holding a newline would otherwise split the line (#3402)."""
     how = row.get("method") if row.get("source") == "server" else row.get("kind")
     return _SEP.join(
-        [
+        _header_value(field)
+        for field in (
             _when(row.get("time")),
             (row.get("session_id") or "-")[:8],
             str(row.get("level") or _NONE),
@@ -125,7 +128,7 @@ def _line(row: Mapping[str, Any]) -> str:
             str(row.get("subject") or _NONE),
             str(row.get("outcome") or _NONE),
             _duration(row.get("duration_ms")),
-        ]
+        )
     )
 
 

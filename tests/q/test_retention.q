@@ -336,6 +336,19 @@
     .qunit.assertEquals[.qetl.coverage.is_covered[`rtdeals_ds;`;.qt.qetl.retention.v;now;2026.01.03D12:00:00.000000000;`timestamp$2026.01.04];0b;
         "the removed part is not covered"]};
 
+/ #3402: every claim above starts inside a removed day, so the LEFT remainder - the
+/ part before the removed day, on a day with no partition - was never exercised.
+.qt.qetl.retention.test_a_claim_starting_before_the_removed_day_keeps_its_left_part:{[t]
+    root:.qt.qetl.retention.hdb[];
+    .qt.qetl.retention.declare[`rt_left;root];
+    .qetl.coverage.stage_completion[`rtdeals_ds;`;.qt.qetl.retention.v;`timestamp$2026.01.01;2026.01.02D12:00:00.000000000;4];
+    .qetl.retention.run[`rt_left;.qt.qetl.retention.as_at;`apply`supersede!(1b;1b)];
+    now:.z.p;
+    .qunit.assertEquals[.qetl.coverage.is_covered[`rtdeals_ds;`;.qt.qetl.retention.v;now;`timestamp$2026.01.01;`timestamp$2026.01.02];1b;
+        "the day before the removed one, which had no partition, is still covered"];
+    .qunit.assertEquals[.qetl.coverage.is_covered[`rtdeals_ds;`;.qt.qetl.retention.v;now;`timestamp$2026.01.02;2026.01.02D12:00:00.000000000];0b;
+        "the removed part is not covered"]};
+
 / #1660: the remainder is recorded after the key's readiness watermark, so cutting a ready claim hid the days it kept from /query's require_coverage.
 .qt.qetl.retention.test_cutting_a_ready_claim_leaves_the_kept_days_queryable:{[t]
     root:.qt.qetl.retention.hdb[];

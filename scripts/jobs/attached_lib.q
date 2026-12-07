@@ -211,11 +211,26 @@
         out,$[count wrong; enlist string[d],": ",string[ds]," has incompatible type for ",", " sv string wrong; ()]}[root;ds;want_cols;want_types] each asc distinct (),dates;
     problems}
 
+/ The attachment the run writes for, as its remedies name it: set by the runner from -attachment.
+.qdev.attached.attachment:"NAME"
+
+/ What to run for the problems a reader reported (ERRMSG3-8): `data check` fills a missing table
+/ or column and never repairs a changed type, which `data migrate --cast` does, partition by partition.
+/ @param ds the table
+/ @param bad the problems, as .qdev.attached.inspect returns them
+/ @param fix the data check command
+/ @return the remedy, as a sentence
+/ @eg .qdev.attached.remedy[`t;enlist "2026.09.10: t has incompatible type for px";"F"]  ->  "data check never repairs a type: cast each column named to its declared type with uqs data migrate t --attachment NAME --date DATE --cast COLUMN"
+.qdev.attached.remedy:{[ds;bad;fix]
+    typed:bad like "*has incompatible type for *";
+    cast:ssr[;"ATTACHMENT";.qdev.attached.attachment] ssr["data check never repairs a type: cast each column named to its declared type with uqs data migrate TABLE --attachment ATTACHMENT --date DATE --cast COLUMN";"TABLE";string ds];
+    $[all typed; cast; any typed; "fill the older partitions with ",fix,", and ",cast; "fill the older partitions with ",fix]}
+
 / Ask one reader to reload the way a native wdb does at end of day: `(`reload; date)`, which a TorQ
 / HDB answers by re-mapping its database - and then ask it whether it SERVES the data (#1773). A reload
 / that succeeds is not queryable: a partitioned HDB takes its table list from its LATEST partition, so
 / a table written only into an older date is invisible to it until the latest partition holds the table
-/ too (a native end of day writes it; `uqs data check --attachment NAME --apply` fills it) - and a query
+/ too (a native end of day writes it; `uqs data check --attachment ATTACHMENT --apply` fills it) - and a query
 / restricted to a covered date is served only if THAT date's partition holds the table with the
 / expected columns, which the table list says nothing about. So the reader is asked, by metadata only,
 / about every date the release covers. Unrestricted queries over older dates are not promised.
@@ -228,7 +243,7 @@
     addr:`$":",string[r`host],":",string[r`port],":",user,":",pass;
     h:@[hopen;(addr;10000);{[e] e}];
     if[10h=type h; :(0b;"cannot connect: ",h)];
-    fix:"uqs data check --attachment NAME --apply";
+    fix:ssr["uqs data check --attachment ATTACHMENT --apply";"ATTACHMENT";.qdev.attached.attachment];
     res:.[{[h;n;fix]
             ds:n`dataset;
             h(`reload;.z.d);
@@ -237,7 +252,7 @@
             bad:h(.qdev.attached.inspect;`:.;ds;n`dates;n`columns;n`types);
             $[0=count bad; (1b;"");
               (0b;"reloaded, but cannot serve ",string[ds]," for the covered dates (",string[count distinct n`dates]," checked): ",("; " sv bad),
-                  " - the rows are written and covered; fill the older partitions with ",fix)]};
+                  " - the rows are written and covered; ",.qdev.attached.remedy[ds;bad;fix])]};
           (h;need;fix);{[e] (0b;"reload failed: ",e)}];
     @[hclose;h;{[e] (::)}];
     res}

@@ -158,7 +158,7 @@
     m:.qetl.io.hdb[root;`time];
     .qetl.io.write[m;`xc;([] time:2026.01.02D10:00 2026.01.02D11:00; sym:`a`b; px:1 2f)];
     .qunit.assertThrows[.qetl.io.write[m;`xc;];([] time:enlist 2026.01.02D13:00; sym:enlist `d; px:enlist 4f; qty:enlist 9);
-        "hdb: the batch does not match the partition * - nothing was written; qty: partition (absent), batch j";"the extra column named"];
+        "hdb: the batch does not match the partition * - nothing was written; qty: batch only";"the extra column named"];
     .qunit.assertEquals[count .qt.qetl.io.writes.part[root;2026.01.02;`xc];2;"the partition is untouched"]};
 
 / #3404 COREB3-12: a refused keyed batch adds nothing to the sym file - the types are checked before .Q.en.

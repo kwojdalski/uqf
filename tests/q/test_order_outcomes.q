@@ -175,3 +175,9 @@
     .qunit.assertEquals[(first one`request_id)~first two`request_id;1b;"the ids are equal"];
     m:.qt.qpipe.job.order_outcomes.metrics[one,two];
     .qunit.assertEquals[first exec n_orders from m where window=0D00:01;2;"two sources, one id, two requests"]};
+
+/ #3401 ETLINST3-10: a code mapped twice built a dictionary whose first entry
+/ won, so the author's second mapping was silently ignored.
+.qt.qpipe.job.order_outcomes.test_the_status_map_refuses_a_code_mapped_twice:{[t]
+    .qunit.assertThrows[{.qpipe.transform.order_outcome.status_map[`F`R`F;x]};`filled`rejected`cancelled;
+        "status_map: F mapped more than once - each source code has one outcome";"F as filled and as cancelled"]};

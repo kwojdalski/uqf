@@ -2193,7 +2193,7 @@ def test_main_configures_logging_before_running(monkeypatch):
     order: list[str] = []
     monkeypatch.setattr(cli.entry, "configure_logging", lambda **kw: order.append("configure"))
     monkeypatch.setattr(cli.entry, "load_repo_env_files", lambda: order.append("env files"))
-    monkeypatch.setattr(cli.entry, "app", lambda: order.append("app"))
+    monkeypatch.setattr(cli.entry, "app", lambda **kw: order.append("app"))
     cli.main()
     assert order == ["configure", "env files", "configure", "app"]
 
@@ -2234,7 +2234,7 @@ def test_main_passes_the_environment_level_to_the_logger(monkeypatch):
     monkeypatch.setenv("LOG_LEVEL", "DEBUG")
     seen: dict[str, Any] = {}
     monkeypatch.setattr(cli.entry, "configure_logging", lambda **kw: seen.update(kw))
-    monkeypatch.setattr(cli.entry, "app", lambda: None)
+    monkeypatch.setattr(cli.entry, "app", lambda **kw: None)
     cli.main()
     assert seen["level"] == "DEBUG"
 

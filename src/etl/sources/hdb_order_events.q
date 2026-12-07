@@ -77,7 +77,7 @@
         exec_id:steps[;3]; exec_type:steps[;4]; ord_status:steps[;5]; side:n#base`side; order_qty:n#base`qty; price:n#base`px;
         last_qty:steps[;6]; last_px:steps[;7]; cum_qty:steps[;8]; text:steps[;9])}
 
-/ The fixture: five orders and one of another venue, over 2026.10.08 and 2026.10.09. A fills fully, B
+/ The fixture: six orders, all on xsim, over 2026.10.08 and 2026.10.09. A fills fully, B
 / part-fills then is canceled, C is replaced (C1 to C2) then fills under C2, D is rejected, E opens on the
 / 8th and part-fills on the 9th, and F opens on the 9th; E and F are still working when the 9th ends.
 / @return `order_events`order_events_before!(the 9th's reports; the 8th's)

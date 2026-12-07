@@ -98,7 +98,9 @@
     r:.qt.qproc.backfill.run_dev["-mode plan";""];
     .qunit.assertEquals[r 2;0;"a plan is a clean exit"];
     .qunit.assertFalse[.qt.qproc.backfill.hdb_written r 1;"the -hdb root is untouched by a read-only plan"];
-    .qunit.assertTrue[any (r 0) like\: "*plan - nothing opened, nothing written*";"and says what it did"]}
+    / #3401 ETLSRC3-4: plan reads the ledger and may open a live source, so it no longer claims "nothing opened"
+    .qunit.assertTrue[any (r 0) like\: "*plan - nothing written*";"and says what it did"];
+    .qunit.assertFalse[any (r 0) like\: "*nothing opened*";"and does not claim to have opened nothing"]}
 
 .qt.qproc.backfill.test_a_dev_run_refuses_a_plan_over_an_unaligned_range_cleanly:{[t]
     r:.qt.qproc.backfill.run_dev_for["hdb_exec_bars_backfill";"2026.09.13D00:00:30.000000000";"-mode plan";""];

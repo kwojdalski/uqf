@@ -49,7 +49,7 @@ from __future__ import annotations
 
 import fcntl
 import os
-import tempfile
+import secrets
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -202,17 +202,19 @@ def write_atomic(
         st = target.stat()
         mode, owner = st.st_mode & 0o777, (st.st_uid, st.st_gid)
     except FileNotFoundError:
-        if mode is None:
-            mask = os.umask(0)
-            os.umask(mask)
-            mode = 0o666 & ~mask
-    fd, tmp = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
+        pass
+    # A new file with no `mode` is created 0o666 and the kernel applies the umask:
+    # reading it with os.umask(0) set it process-wide for a moment, so a file
+    # another thread made then was world-writable (#3404).
+    tmp = str(target.parent / f".{target.name}.{secrets.token_hex(8)}.tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666 if mode is None else 0o600)
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(data.encode("utf-8") if isinstance(data, str) else data)
             handle.flush()
             os.fsync(handle.fileno())
-        os.chmod(tmp, mode)
+        if mode is not None:
+            os.chmod(tmp, mode)
         if keep_owner and owner is not None:
             try:
                 os.chown(tmp, *owner)

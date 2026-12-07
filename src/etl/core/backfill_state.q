@@ -55,12 +55,14 @@
 / @private
 .qetl.job.bounded.state.try_take:{[path;pid]
     tmp:path,".",string[.z.i],".",string "j"$.z.p;
-    made:@[{[tmp;pid] .qetl.job.bounded.state.write_owner_as[tmp;pid]; ""}[tmp];pid;{[e] $[count e; e; "cannot write"]}];
-    / an interrupt mid-write is a lock not taken (1, below); a directory it can never be made in is an error
-    if[count made;
+    made:@[{[tmp;pid] .qetl.job.bounded.state.write_owner_as[tmp;pid]; ""}[tmp];pid;{[e] $[count e; e; "os"]}];
+    / an interrupt mid-write ('os, as SIGTERM gives) is a lock not taken (1, below); any other failed
+    / write is an error, named: a full disk read as 1 was "already running" and waited on (#3389)
+    if[count[made] and not (made~"os") or made like "*nterrupted*";
         dir:$[not any path="/"; "."; 0=i:last where path="/"; "/"; i#path];
-        if[not @[{system"test -w ",.qetl.job.bounded.state.shell_word x; 1b};dir;{[e] 0b}];
-            .qetl.job.bounded.state.refuse["lock: cannot create a lock - is its directory writable? ",path," (",made,")"]]];
+        .qetl.job.bounded.state.refuse[$[@[{system"test -w ",.qetl.job.bounded.state.shell_word x; 1b};dir;{[e] 0b}];
+            "lock: cannot write a lock's owner record - is the disk full? ";
+            "lock: cannot create a lock - is its directory writable? "],path," (",made,")"]];
     rc:$[count made; 1; @[{[tmp;path]
           system"perl -e 'exit 1 if -e $ARGV[1]; rename($ARGV[0],$ARGV[1]) or exit 1' ",(" " sv .qetl.job.bounded.state.shell_word each (tmp;path))," 2>/dev/null";
           0}[tmp];path;{[e] 1}]];
@@ -325,9 +327,11 @@
 / @eg .qetl.job.bounded.state.break_stale "/tmp/nonexistent.lock"  ->  0b
 .qetl.job.bounded.state.break_stale:{[path]
     b:path,".break";
+    / a dead breaker's `.break` is cleared and then taken here, so the break goes on now:
+    / giving up after clearing it refused this run as "already running" a dead pid (#3389)
     if[0<>.qetl.job.bounded.state.try_take[b;.z.i];
-        .qetl.job.bounded.state.remove_if_stale[b];
-        :0b];
+        if[not .qetl.job.bounded.state.remove_if_stale[b]; :0b];
+        if[0<>.qetl.job.bounded.state.try_take[b;.z.i]; :0b]];
     broke:.qetl.job.bounded.state.remove_if_stale[path];
     .qetl.job.bounded.state.rm_lock[b];
     broke}
@@ -730,6 +734,20 @@
     cursor:"P"$saved`cursor;
     .[{.qetl.log.ch.info[`coverage;y;(enlist[`worker]!enlist x),z]};(worker;"checkpoint found - progress reported from its cursor, and coverage plans the windows";enlist[`cursor]!enlist cursor);::];
     cursor}
+
+/ The cursor a run REPORTS, for a caller that never plans from it - a run and
+/ its plan, where coverage decides the windows (#1648, #3197). load_checkpoint
+/ refuses an unreadable checkpoint; that refusal aborted the whole run and the
+/ plan over a progress hint (#3389), so here it is a warning and a null cursor.
+/ @param worker the worker's name
+/ @param spec the CURRENT run specification
+/ @return load_checkpoint's cursor, or 0Np when it has none or cannot read one
+/ @eg .qetl.job.bounded.state.checkpoint_hint[`nonexistent_eg;`source_version`range_from`range_to!(`v1;0Np;0Np)]  ->  0Np
+.qetl.job.bounded.state.checkpoint_hint:{[worker;spec]
+    @[.qetl.job.bounded.state.load_checkpoint[worker;];spec;{[w;e]
+        .[{.qetl.log.ch.warn[`coverage;y;(enlist[`worker]!enlist x),z]};(w;"checkpoint unreadable - no progress reported, and coverage plans the windows";
+            enlist[`error]!enlist e);::];
+        0Np}[worker]]}
 
 / Private: is a parsed checkpoint for this run - version and both ends equal, compared PARSED (.j.j writes ISO
 / timestamps, so strings never match), since a narrowed or widened range is another run?

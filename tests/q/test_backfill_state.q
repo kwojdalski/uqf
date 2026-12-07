@@ -330,7 +330,7 @@
     (hsym `$path,".break/owner") 0: enlist .j.j `pid`started`host!(.qt.qetl.job.bounded.state.dead_pid;.z.p;string .z.h);
     first_try:.qetl.job.bounded.state.break_stale path;
     second_try:.qetl.job.bounded.state.break_stale path;
-    .qunit.assertEquals[(first_try;second_try);01b;"the dead breaker's marker is cleared, then the lock is broken"]};
+    .qunit.assertEquals[(first_try;second_try);10b;"the dead breaker's marker is cleared and the lock broken in one call (#3389)"]};
 
 / A breaker killed between its mkdir of `.break` and its owner write leaves a
 / `.break` nobody can judge stale, so the dead holder's lock cannot be broken.
@@ -855,3 +855,30 @@
         "load_checkpoint: `uqs job checkpoint remove ck_remedy` starts the run over - *";"the remedy first"];
     .qunit.assertTrue[e like "*and so is its .bak*";"then the paths"];
     system"rm -f ",p," ",p,".bak"};
+
+/ --- #3389 ----------------------------------------------------------------
+
+/ COREA3-3: a breaker that died left `<lock>.break` beside the stale lock. The
+/ next acquire cleared that dead `.break` and gave up, refusing as "already
+/ running" a dead pid; only the attempt after succeeded.
+.qt.qetl.job.bounded.state.test_a_dead_breakers_mutex_does_not_refuse_the_next_run:{[t]
+    path:.qt.qetl.job.bounded.state.plant_lock[`lock_dead_break;.qt.qetl.job.bounded.state.dead_pid;string .z.h];
+    b:path,".break";
+    .qetl.job.bounded.state.rm_lock b;
+    system"mkdir -p ",b;
+    (hsym `$b,"/owner") 0: enlist .j.j `pid`started`host!(.qt.qetl.job.bounded.state.dead_pid;.z.p;string .z.h);
+    r:@[.qetl.job.bounded.state.acquire_lock;`lock_dead_break;{[e] "REFUSED: ",e}];
+    .qetl.job.bounded.state.release_lock[`lock_dead_break];
+    .qetl.job.bounded.state.rm_lock b;
+    .qunit.assertEquals[r;path;"the first acquire breaks the stale lock past the dead breaker's mutex"]};
+
+/ COREA3-14: a writable directory where the owner write still fails (a full
+/ disk) was reported as an existing holder and waited on. It is an error, named.
+.qt.qetl.job.bounded.state.test_a_failed_owner_write_is_an_error_not_a_holder:{[t]
+    real:.qetl.job.bounded.state.write_owner_as;
+    `.qetl.job.bounded.state.write_owner_as set {[p;i] '"/x/owner. OS reports: No space left on device"};
+    take:@[.qetl.job.bounded.state.take_lock_at[;0D00:00:01;.z.i];.qetl.job.bounded.state.file_lock_path[`ledger_full];{[e] e}];
+    `.qetl.job.bounded.state.write_owner_as set real;
+    .qunit.assertTrue[take like "lock: cannot write a lock's owner record - is the disk full?*";
+        "refused at once, by name, not waited on as a live holder"];
+    .qunit.assertTrue[take like "*No space left on device*";"and the OS error is kept"]};
