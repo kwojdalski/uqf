@@ -72,8 +72,9 @@ Scan for the following, in order of severity:
 
 - Code relying on an undocumented q subtlety --- check `kdb-q-conventions`'s
   gotcha list first
-- A new function added without running the full suite (`tests/run_tests.q`) on
-  **both** interpreters before considering it done
+- A new function added without running its module's tests
+  (`q tests/run_tests.q -files test_<module>.q`) on **both** interpreters before
+  considering it done
 
 ### 5. Convention Drift
 
@@ -89,8 +90,9 @@ Scan for the following, in order of severity:
   `/ @return`, `/ @throws`, `/ @eg`) --- every existing function has one; a new
   one without it is drift
 - A function that duplicates chain-discovery, orientation, or sweep logic
-  already implemented in `forwards.q` (`ccy_orient_cross`, `oriented_levels`,
-  `cross_sweep_side`, `ccy_shortest_path`) rather than reusing it
+  already implemented in `pricing/cross.q` (`ccy_orient_cross`,
+  `oriented_levels`, `cross_sweep_side`, `ccy_shortest_path`) rather than
+  reusing it
 
 ### 6. Testing and Observability Gaps
 
@@ -110,8 +112,8 @@ Scan for the following, in order of severity:
 1. Output the commands reference above immediately.
 
 2. Read the key q files in `src/`. Focus on:
-   - `forwards.q` --- cross-rate/cross-book chaining, the largest and most
-     complex module
+   - `cross.q` --- cross-rate/cross-book chaining, one of the largest and most
+     complex modules
    - `execution.q` --- markouts, sweep pricing, hit-ratio analytics
    - `options.q` --- Garman-Kohlhagen pricing and Greeks
    - `microstructure.q` --- order-book/LOB feature calculations
@@ -175,8 +177,9 @@ For each item:
 - Wait for the user's reply:
   - `ok` --- apply the fix using the Edit tool if the change is safe and
     localised; if the fix requires larger refactoring, describe the steps
-    clearly. After any fix to `src/**/*.q`, run `q tests/run_tests.q` (and real
-    KDB-X if available) before moving on
+    clearly. After any fix to `src/**/*.q`, run the touched module's tests
+    (`q tests/run_tests.q -files test_<module>.q`, and real KDB-X if available;
+    targeted only, uqf-developer W5) before moving on
   - `s` / `skip` --- move to the next item
   - Any other text --- treat as a custom instruction and act on it
   - `done` --- stop and proceed to commit
@@ -236,8 +239,10 @@ When the user types `done`, or all items have been reviewed:
 
 - Apply any pending edits.
 
-- Run the full test suite (`q tests/run_tests.q`, and real KDB-X if available) ---
-  do not commit a fix that hasn't been verified on both.
+- Run the tests of every module you touched
+  (`q tests/run_tests.q -files test_<module>.q`, and real KDB-X if available) ---
+  do not commit a fix that hasn't been verified on both. Targeted only: never
+  the whole suite unless asked (uqf-developer W5).
 
 - Commit in that worktree (one commit per logical fix group): message format
   `Fix: <short description of anti-pattern removed>`. Push the branch and open

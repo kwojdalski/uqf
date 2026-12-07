@@ -27,15 +27,13 @@ GitHub issues in this q/kdb+ eFX quant library.
 gh issue list --state open --limit 100
 ```
 
-**Priority Logic:** 1. `severity:critical` → P0 (highest priority) 2.
-`severity:high` → P1 3. `bugfinder` → P2 (auto-created triage) 4.
-`severity:medium` → P3 5. `severity:low` → P4 6. No severity label → P5
-(lowest). An issue with no `severity:*` label gets one before it is worked on,
-from its body's **Severity:** line or, failing that, from the triage verdict.
-
-**Tie-breaking:** - If multiple issues share same severity, pick the newest
-issue (highest issue number) - Ignore issues >30 days old unless they're
-critical
+**Priority Logic:** use `issue-triage`'s selection rule (its step 2, "Selection
+rule"), the one both skills share: `severity:*` ranks a defect and `priority:*`
+an idea, in the same tiers, and within a tier the oldest (lowest issue number)
+goes first. An issue with no rank label gets one before it is worked on, by its
+kind (uqf-developer W12): a defect gets `severity:*`, from its body's
+**Severity:** line or, failing that, from the triage verdict; an idea gets
+`priority:*` and never `severity:*`.
 
 ### 2. Issue Investigation
 
@@ -57,8 +55,10 @@ execution path: input → computation → output. q evaluates strictly right-to-
 with no operator precedence --- a "wrong formula" claim often traces back to
 this, not a typo - Check whether described wrong behavior can actually occur
 given current code - Check git log for recent changes:
-`git log --oneline -20 -- <file>` - Run `q tests/run_tests.q` under KDB-X to
-confirm or refute reproducibility before concluding it is a genuine library bug
+`git log --oneline -20 -- <file>` - Run the module's tests under KDB-X
+(`q tests/run_tests.q -files test_<module>.q`; targeted only, uqf-developer W5)
+to confirm or refute reproducibility before concluding it is a genuine library
+bug
 
 **Verification Points:** - Bug claims must match actual code logic - Wrong line
 numbers indicate misunderstandings - Feature requests require checking existing
@@ -99,10 +99,11 @@ main checkout - Link related issues (dependencies, blockers)
 ### 7. Automatic Updates
 
 **Progress Tracking:** Update issue labels and status - `CONFIRMED` → Add label:
-`triaged-confirmed`, plus its `severity:*` label if it has none - `IN_PROGRESS`
-→ Use `/claim <number>` to claim the issue - `FIXED` (PR open) → Use
-`/release <number>` - `BLOCKED` → Use `/release <number> --status blocked` -
-`INVALID` → Use `/release <number> --status invalid`
+`triaged-confirmed`, plus its rank label if it has none (`severity:*` for a
+defect, `priority:*` for an idea) - `IN_PROGRESS` → Use `/claim <number>` to
+claim the issue - `FIXED` (PR open) → Use `/release <number>` - `BLOCKED` → Use
+`/release <number> --status blocked` - `INVALID` → Use
+`/release <number> --status invalid`
 
 ## Workflow Output
 
@@ -138,8 +139,9 @@ simultaneously.
 - Always verify bug claims against actual code behavior
 - Provide file paths and line numbers when claiming bugs
 - Never accept issue author's assertions without evidence
-- Test all fixes with the existing qUnit suite (`tests/run_tests.q`) before
-  closing issues
+- Test all fixes with the touched modules' qUnit tests
+  (`q tests/run_tests.q -files test_<module>.q`; targeted only, uqf-developer
+  W5) before closing issues
 - Respect severity hierarchy when prioritizing
 - Use labels like `bugfinder`, `triaged-confirmed`, `in-progress` for tracking
   progress
