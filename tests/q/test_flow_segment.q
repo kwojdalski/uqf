@@ -438,7 +438,7 @@
     .qt.qetl.segment.refuses[enlist[`weighting]!enlist `volume;"segment: eg_refused weighting must be `notional or `equal";"a weighting that is not one"];
     .qt.qetl.segment.refuses[enlist[`weights]!enlist enlist[`aggressor]!enlist 2f;"segment: eg_refused weights name aggressor which is not one of its features";"a weight on a feature it does not have"];
     .qt.qetl.segment.refuses[enlist[`weights]!enlist enlist[`size]!enlist 0f;"segment: eg_refused weights must be positive";"a weight of nothing"];
-    .qt.qetl.segment.refuses[enlist[`fit_span]!enlist 0D;"segment: eg_refused fit_span must be a positive timespan";"a fit window of nothing"];
+    .qt.qetl.segment.refuses[enlist[`fit_span]!enlist 0D;"segment: eg_refused fit_span must be a positive, finite timespan";"a fit window of nothing"];
     .qt.qetl.segment.refuses[enlist[`input]!enlist `;"segment: eg_refused input must be the non-null name*";"no input"];
     .qt.qetl.segment.refuses[`model`min_fit!(`name`params!(`kmeans;enlist[`k]!enlist 2 3 4 5);3);"segment: eg_refused min_fit 3 is below the 6 entities model kmeans needs to fit";"a fit that cannot hold its largest k"]};
 
@@ -545,3 +545,10 @@
     r:.qetl.segment.demo[];
     setenv[`UQF_MODE;"plna"];
     .qunit.assertThrows[.qetl.segment.check_rows;r`rows;"mode: plna is not one of validate, plan, dry_run, run";"a typo for plan is not a run"]};
+
+/ #3389 CORED3-12: 0Wn and 0w passed (range_from-0Wn wraps; 0w made every
+/ coordinate inf), and a list weight died with a bare 'type.
+.qt.qetl.segment.test_an_infinite_fit_span_or_weight_and_a_list_weight_are_refused_by_name:{[t]
+    .qt.qetl.segment.refuses[enlist[`fit_span]!enlist 0Wn;"segment: eg_refused fit_span must be a positive, finite timespan";"an endless fit window"];
+    .qt.qetl.segment.refuses[enlist[`weights]!enlist enlist[`size]!enlist 0w;"segment: eg_refused weight of size must be finite";"an infinite weight"];
+    .qt.qetl.segment.refuses[enlist[`weights]!enlist enlist[`size]!enlist 1 2f;"segment: eg_refused weight of size must be a float";"a list weight"]};

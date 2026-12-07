@@ -93,6 +93,7 @@ qetl.compression,levels,dict,,
 qetl.compression,modes,value,,
 qetl.compression,never,value,,
 qetl.compression,partition_compressed,function,1,dir
+qetl.compression,partition_compressed_whole,function,1,dir
 qetl.compression,resolve,function,1,tbl
 qetl.compression,rows,function,1,
 qetl.compression,set_default,function,1,spec
@@ -475,6 +476,7 @@ qetl.job.bounded.state,bounded_worker_globals,value,,
 qetl.job.bounded.state,bounded_worker_methods,value,,
 qetl.job.bounded.state,bounded_workers,dict,,
 qetl.job.bounded.state,break_stale,function,1,path
+qetl.job.bounded.state,checkpoint_hint,function,2,worker spec
 qetl.job.bounded.state,checkpoint_path,function,1,worker
 qetl.job.bounded.state,clear_checkpoint,function,1,worker
 qetl.job.bounded.state,clear_checkpoint_locked,function,2,worker dry

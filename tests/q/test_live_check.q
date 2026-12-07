@@ -355,3 +355,19 @@
     .qunit.assertThrows[b;(2026.09.13D00:00;0Wp);"livecheck: the window's start and end must be finite timestamps";"an infinite end"];
     .qunit.assertThrows[b;(-0Wp;0Wp);"livecheck: the window's start and end must be finite timestamps";"both infinite"];
     .qunit.assertThrows[b;0Wn;"livecheck: the window must be finite, not 0Wn";"an infinite span"]};
+
+/ #3389 COREB3-8: a csv file's metadata types every column " " (text), so
+/ holding it to the declared types refused every lower-case column - every
+/ csv source without a raw contract, a scaffolded one among them. Only names
+/ are checked; a missing column is still named.
+.qt.qetl.livecheck.test_a_csv_source_is_checked_by_column_name_only:{[t]
+    system "mkdir -p build/test-livecheck";
+    p:hsym `$"build/test-livecheck/ext.csv";
+    p 0: ("ts,px";"2026-01-01T00:00:00Z,1.5");
+    .qetl.source.define[`livetest_csv;@[.qt.qetl.livecheck.decl[];`source`transport;:;`livetest_csv`csv]];
+    ok:@[.qetl.source.validate_live[`livetest_csv];p;{[e] e}];
+    p 0: ("ts,qty";"2026-01-01T00:00:00Z,1.5");
+    bad:@[.qetl.source.validate_live[`livetest_csv];p;{[e] e}];
+    .qt.support.drop_rows[`.qetl.source.sources;`livetest_csv];
+    .qunit.assertEquals[ok;1b;"a csv holding the declared columns passes, whatever their declared types"];
+    .qunit.assertTrue[bad like "validate_live: ext is missing px*";"and a missing column is still named"]};

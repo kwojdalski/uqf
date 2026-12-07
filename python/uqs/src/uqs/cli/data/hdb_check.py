@@ -37,7 +37,7 @@ from uqs.cli.data.hdb_scope import (
     run_scoped,
     tables_given,
 )
-from uqs.paths import UqsError
+from uqs.paths import UqsError, UqsUsageError
 from uqs.stack import (
     generated,
     hdb_alter,
@@ -124,11 +124,27 @@ def hdb_check(
     warned, and recorded in the attachment's override log; the rest never are.
     """
     tables = tables_given(table)
+    scoped = bool(tables or template or attach or hdb)
+    if additive and (scoped or not apply):
+        # accepted and ignored, as round two refused elsewhere (#3246, #3396 CLIA3-5)
+        _die(
+            UqsUsageError(
+                "--additive is for --apply on the whole runtime: not with "
+                "--table, --template, --attachment or --hdb, nor without --apply"
+            )
+        )
+    if base_port is not None and not scoped:
+        _die(
+            UqsUsageError(
+                "--base-port is for --table, --attachment or --hdb: the whole "
+                "runtime's check reads its HDB's files and uses no port"
+            )
+        )
     try:
         waived = safety.given("data check", override, reason)
     except UqsError as exc:
         _die(exc)
-    if tables or template or attach or hdb:
+    if scoped:
         try:
             if as_json and len(tables) > 1:
                 raise UqsError("--json reports one table: give --table once")
