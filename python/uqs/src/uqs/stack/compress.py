@@ -37,6 +37,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from uqs import remedy
 from uqs.paths import UqsError, UqsPaths, UqsUsageError
 from uqs.stack.listing import _list_processes
 
@@ -188,14 +189,14 @@ def _ask(paths: UqsPaths, sc: Scope, expr: str, timeout: int, query: Query | Non
         # answered, and is reported as said, not as "start it" (STACK-16, #3175).
         if refused(exc):
             raise UqsError(
-                f"{PROCESS} (port {port}) is not answering: `uqs start {PROCESS}` - "
-                "TorQ's .cmp runs there"
+                f"{PROCESS} (port {port}) is not answering: "
+                f"{remedy.command(f'start {PROCESS}', sc.base_port)} - TorQ's .cmp runs there"
             ) from None
         name = text.strip().lstrip("'")
         if name.startswith((".qtorq.compress.", ".qtorq.hk.", ".cmp.")) and " " not in text:
             raise UqsError(
                 f"{PROCESS} has no {name}: it was started before it "
-                f"loaded one - `uqs restart {PROCESS}`"
+                f"loaded one - {remedy.command(f'restart {PROCESS}', sc.base_port)}"
             ) from None
         raise UqsError(f"{PROCESS}: {text}") from None
     raw = said.decode() if isinstance(said, bytes) else str(said)

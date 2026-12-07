@@ -13,6 +13,7 @@ import typer
 
 from uqs.cli.common import completion
 from uqs.cli.common.choices import ChoiceOpt, alternatives
+from uqs.cli.common.concepts import NonEmptyPath
 from uqs.deploy import portable
 from uqs.deploy.components import BUNDLED, EXISTING, MODES
 
@@ -118,6 +119,7 @@ Qhome = Annotated[
     Path | None,
     typer.Option(
         "--q-home",
+        click_type=NonEmptyPath(path_type=Path),
         help="QHOME on the server, where q finds its licence. Default: the deploying "
         "account's $QHOME there; refused when that is unset too",
     ),

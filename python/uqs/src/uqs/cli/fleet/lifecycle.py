@@ -186,8 +186,10 @@ def _launch(
         wanted = start_follow.procnames_started_by(names, port)
     except UqsError as exc:
         _die(exc)
+    # A restart restarts what was up, so it is this run's to stop too (as
+    # start_json does): only a start leaves what it found running alone.
     try:
-        already: set[str] | None = _running(port)
+        already: set[str] | None = _running(port) if verb == "start" else set()
     except (UqsError, OSError) as exc:  # not knowing only widens the stop
         log.debug("could not tell what was already running: {}", exc)
         already = None
