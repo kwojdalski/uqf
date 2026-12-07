@@ -264,7 +264,33 @@ def unreplaceable(path: Path) -> str:
             f"{path.parent} is not writable by this user, and {path} is replaced by "
             "writing a new file there and renaming it over the old one"
         )
-    return ""
+    return _hard_linked(path)
+
+
+def _hard_linked(path: Path) -> str:
+    """Why a file with other hard links is not replaced, "" for one without: the
+    rename gives the path a new inode, and every other name for the old one
+    would go on holding the old text, unseen (ATTACH3-14)."""
+    links = os.stat(state.real(path)).st_nlink
+    if links <= 1:
+        return ""
+    return (
+        f"{path} has {links} hard links, and replacing it would leave the others "
+        "holding the old text - make the other names symlinks to it, then run it again"
+    )
+
+
+def replace_shared(path: Path, data: bytes, mode: int | None = None) -> None:
+    """Replace a file a stack shares (its schema file, sort.csv, process.csv)
+    whole or not at all - the one way all three are replaced (ATTACH3-14). Its
+    mode is kept, and its owner where this user may set it (#3392); `mode` is
+    for a file that does not exist yet. The rename is kept over writing in
+    place, which would keep the inode: a crash mid-write would leave a file the
+    stack cannot load. So a file with other hard links is refused, never split
+    from them."""
+    if os.path.exists(path) and (why := _hard_linked(path)):
+        raise AttachmentError(why)
+    state.write_atomic(path, data, mode=mode, keep_owner=True)
 
 
 @contextmanager
