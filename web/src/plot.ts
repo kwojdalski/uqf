@@ -109,13 +109,19 @@ export function figureFor({
     .map((row) => ({ row, x: xValue(row[x], xType) }))
     .filter((point) => point.x !== null) as { row: Row; x: number | string }[];
   placed.sort((a, b) => (a.x < b.x ? -1 : a.x > b.x ? 1 : 0));
-  const dropped = result.rows.length - placed.length;
+  // An infinite x (0Wp, 0Wd, the server's "inf"/"-inf") is a value, not a
+  // missing one: counted apart, as the Table never shows one as missing
+  // (#1330, WEB3-14).
+  const infinite = result.rows.filter(
+    (row) => row[x] === "inf" || row[x] === "-inf",
+  ).length;
+  const dropped = result.rows.length - placed.length - infinite;
   const temporal = xType !== "timespan" && TEMPORAL.has(xType);
+  const rows = (n: number) => `${n.toLocaleString()} row${n === 1 ? "" : "s"}`;
   const notes = [
     truncation(result),
-    dropped
-      ? `${dropped.toLocaleString()} row${dropped === 1 ? "" : "s"} without a ${x} not drawn`
-      : "",
+    infinite ? `${rows(infinite)} at ±∞ ${x} not drawn` : "",
+    dropped ? `${rows(dropped)} without a ${x} not drawn` : "",
   ].filter(Boolean);
   return {
     data: ys.map((y) => ({
