@@ -95,9 +95,11 @@ same refusal on any batch.
 A window is not run until the HDB holds books through its end plus the longest
 horizon (`complete_through`), so a fill near the newest data is not reported as
 missing market data that has simply not arrived yet. The newest book is read
-from the newest partition that holds one (`.qetl.mapped.newest_stamp`), and a
-window's books are selected one partition at a time by date alone, so neither
-read grows with the history the HDB holds.
+from the newest partition that holds one (`.qetl.mapped.newest_stamp`), capped
+at the midnight before that partition's day (`.qetl.mapped.held_cap`): a book
+stamped before the newest can still be in the next date's partition. A window's
+books are selected one partition at a time by date alone, so neither read grows
+with the history the HDB holds.
 
 ## Tested
 
