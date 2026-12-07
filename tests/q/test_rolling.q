@@ -258,7 +258,7 @@
     .qunit.assertEquals[count distinct (.qt.qetl.job.stream.rolling.published[])`as_of;7191;"every grid point from the first tick on, the nine between ticks too"]};
 
 / Bounded once the replay has seen the job's own output, which says what is
-/ still owed; before that every row is kept (#2894) until the first evaluate.
+/ still owed; before that by two spans (#2894, #3372).
 .qt.qetl.job.stream.rolling.test_a_replay_is_bounded_too:{[t]
     nm:.qt.qetl.job.stream.rolling.job`rt_j;
     `.qetl.job.stream.replaying set 1b;
@@ -271,7 +271,9 @@
     .qunit.assertEquals[r;1b;"the replay ran"];
     .qunit.assertTrue[380>=count .qt.qetl.job.stream.rolling.ns[nm;`pending];"the log's own clock evicts: a day's log is not a day's buffer"]};
 
-.qt.qetl.job.stream.rolling.test_a_replay_with_none_of_its_output_is_bounded_by_the_first_evaluate:{[t]
+.qt.qetl.job.stream.rolling.test_a_replay_with_none_of_its_output_is_bounded_by_two_spans:{[t]
+    / #3372: what is owed is unknown until the output is seen (#2894), but no point
+    / more than a span behind the clock is caught up, so no row older than two is kept
     nm:.qt.qetl.job.stream.rolling.job`rt_j;
     `.qetl.job.stream.replaying set 1b;
     r:@[{[nm] {[nm;s] (.qt.qetl.job.stream.rolling.ns[nm;`on_batch])[`rt_events;.qt.qetl.job.stream.rolling.row[.qt.qetl.job.stream.rolling.t0+(0D00:00:01*s);.qt.qetl.job.stream.rolling.t0+(0D00:00:01*s);`a;1f]]}[nm] each 1+til 7200; 1b};nm;{x}];
@@ -279,8 +281,65 @@
     held:count .qt.qetl.job.stream.rolling.ns[nm;`pending];
     .qt.qetl.job.stream.rolling.ns[nm;`evaluate] .qt.qetl.job.stream.rolling.t0+0D02:00:00;
     .qunit.assertEquals[r;1b;"the replay ran"];
-    .qunit.assertEquals[held;7200;"what is owed is unknown until the output is seen, so the replay keeps every row"];
-    .qunit.assertTrue[310>=count .qt.qetl.job.stream.rolling.ns[nm;`pending];"and the first evaluate bounds the buffer"]};
+    / 5m + 10s of lateness, twice, at one row a second
+    .qunit.assertEquals[held;620;"the replay keeps two spans of rows, not the log's two hours"];
+    .qunit.assertTrue[310>=count .qt.qetl.job.stream.rolling.ns[nm;`pending];"and the first evaluate bounds the buffer to one"]};
+
+/ #3372 (COREC3-8): eviction was anchored at the first point owed, which after an
+/ outage lies hours back, so the replay kept every row and the first tick
+/ published the whole gap, each point over the whole buffer. Now the replay keeps
+/ two spans, and the tick publishes the points within one span of its own -
+/ each as the uninterrupted job would have - and skips the older ones, saying so.
+.qt.qetl.job.stream.rolling.test_a_restart_after_an_outage_longer_than_the_span_skips_the_older_points:{[t]
+    t0:.qt.qetl.job.stream.rolling.t0;
+    / 1m and 5m windows, 10s lateness, a 5s grid: a span of 5m10s
+    nm:.qt.qetl.job.stream.rolling.jobwith[`rt_gap;@[.qt.qetl.job.stream.rolling.decl[];`period;:;0D00:00:05]];
+    .qetl.job.stream.rolling.roll_hooks[nm]:enlist {[] 2026.10.09D00:00};
+    `.qetl.job.stream.replaying set 1b;
+    / the log: its last output at 10:00:00, then an hour of input it never saw, a row a second
+    r:@[{[nm;t0]
+        (.qt.qetl.job.stream.rolling.ns[nm;`on_batch])[`rt_out;([] k:enlist `a; window:enlist 0D00:01; as_of:enlist t0; n:enlist 1; total:enlist 1f; mean:enlist 1f)];
+        {[nm;at] (.qt.qetl.job.stream.rolling.ns[nm;`on_batch])[`rt_events;.qt.qetl.job.stream.rolling.row[at;at;`a;1f]]}[nm] each t0+0D00:00:01*1+til 3600;
+        1b}[nm];t0;{x}];
+    `.qetl.job.stream.replaying set 0b;
+    held:count .qt.qetl.job.stream.rolling.ns[nm;`pending];
+    lines:.qt.support.captured_log[0b] {[nm;t0;unused] .qt.qetl.job.stream.rolling.ns[nm;`evaluate] t0+0D01:00:02}[nm;t0];
+    .qetl.job.stream.rolling.roll_hooks:(enlist nm) _ .qetl.job.stream.rolling.roll_hooks;
+    got:.qt.qetl.job.stream.rolling.published[];
+    grid:(t0+0D00:54:50)+0D00:00:05*til 63;
+    all_rows:([] time:t0+0D00:00:01*1+til 3600; t:t0+0D00:00:01*1+til 3600; k:3600#`a; v:3600#1f);
+    w:lines where (`WARNING=first each lines) and (lines[;2]) like "*older than the window span are skipped*";
+    .qunit.assertEquals[r;1b;"the replay ran"];
+    .qunit.assertEquals[held;620;"the replay keeps two spans of rows, not the outage's hour"];
+    .qunit.assertEquals[asc distinct got`as_of;grid;"the points within a span of 11:00:00 are published, from 10:54:50"];
+    .qunit.assertEquals[`k`window`as_of xasc got;`k`window`as_of xasc .qetl.job.stream.rolling.series[nm;all_rows;grid];"each as the uninterrupted job published it"];
+    .qunit.assertEquals[count w;1;"the skip is logged as a warning"];
+    .qunit.assertEquals[w[0;3]`first_as_of`last_as_of`points;(t0+0D00:00:05;t0+0D00:54:45;657);"naming the points it skips"];
+    .qunit.assertTrue[310>=count .qt.qetl.job.stream.rolling.ns[nm;`pending];"and the buffer is back to one span"]};
+
+/ #3372 (COREC3-7): catching up across days read every subscribed table of every
+/ missed day in one call. Now each day is read alone, and a rolling job reads its
+/ input only on the days a point it still catches up can reach - its output on
+/ the others, to learn what it last published.
+.qt.qetl.job.stream.rolling.test_a_rolling_job_down_for_days_reads_its_input_only_on_the_days_it_can_reach:{[t]
+    dir:"build/test-rolling-catch-up";
+    system"rm -rf ",dir;
+    setenv[`UQF_STATUS_DIR;dir];
+    nm:.qt.qetl.job.stream.rolling.job`rt_days;
+    .qetl.job.stream.mark_day_ran[nm;2026.10.06];
+    `.qt.qetl.job.stream.rolling.asked set ();
+    tr:`earlier_days`plant_day`has_log!(
+        {[tbls;a;b] .qt.qetl.job.stream.rolling.asked,:enlist (tbls;a;b); enlist (`rt_out;0#.qt.qetl.job.stream.rolling.stats)};
+        {[] 2026.10.09};
+        {[dt] 1b});
+    n:.qetl.job.stream.catch_up_restore[nm;tr;`rt_events`rt_out;{[t;x]}];
+    .qt.qetl.job.stream.rolling.jobwith[`rt_long;@[.qt.qetl.job.stream.rolling.decl[];`windows;:;enlist 0D12:00]];
+    .qunit.assertEquals[.qt.qetl.job.stream.rolling.asked;
+        ((enlist `rt_out;2026.10.06;2026.10.06);(enlist `rt_out;2026.10.07;2026.10.07);(`rt_events`rt_out;2026.10.08;2026.10.08));
+        "one day at a time, its input only on the day before the plant's (a span of 5m10s)"];
+    .qunit.assertEquals[n;3;"each day's messages replayed"];
+    .qunit.assertEquals[.qetl.job.stream.rolling.catch_up_days nm;1;"one day reaches two spans"];
+    .qunit.assertEquals[.qetl.job.stream.rolling.catch_up_days `rt_long;2;"and more days when two spans are longer than 23h"]};
 
 .qt.qetl.job.stream.rolling.test_a_batch_after_the_boundary_does_not_evict_what_the_next_grid_point_needs:{[t]
     / no lateness, a 10s grid: a batch lands 0.5s after the boundary, before the timer
@@ -422,7 +481,7 @@
 / #2894: TorQ's tabperiod keeps a log per table, replayed whole in name order,
 / so the events can replay before the job's own output. With no output yet,
 / last_as_of was null and each events batch evicted down to its own latest
-/ stamp: the output then said 00:03 was the last grid point, and the restart
+/ stamp: the output then said 00:06 was the last grid point, and the restart
 / published the outage's points over a buffer that no longer held their windows.
 .qt.qetl.job.stream.rolling.test_a_restart_replaying_its_events_before_its_output_publishes_the_outage:{[t]
     t0:.qt.qetl.job.stream.rolling.t0;
@@ -432,11 +491,11 @@
     sc:(ev,tk) iasc (2*`long$(ev,tk)[;0])+`tick=(ev,tk)[;1];
     nm:.qt.qetl.job.stream.rolling.jobwith[`rt_tab;dc];
     .qt.qetl.job.stream.rolling.live[nm;sc];
-    want:select from .qt.qetl.job.stream.rolling.published[] where as_of>t0+0D00:03;
-    / down from 00:03 to 00:10, while the plant logged its events
+    want:select from .qt.qetl.job.stream.rolling.published[] where as_of>t0+0D00:06;
+    / down from 00:06 to 00:10 - shorter than the span, so every point is caught up (#3372) - while the plant logged its events
     nm:.qt.qetl.job.stream.rolling.jobwith[`rt_tab;dc];
-    .qt.qetl.job.stream.rolling.live[nm;sc where sc[;0]<=t0+0D00:03];
-    lg:.qt.qetl.job.stream.rolling.wal,{(`rt_events;x 2)} each ev where ev[;0]>t0+0D00:03;
+    .qt.qetl.job.stream.rolling.live[nm;sc where sc[;0]<=t0+0D00:06];
+    lg:.qt.qetl.job.stream.rolling.wal,{(`rt_events;x 2)} each ev where ev[;0]>t0+0D00:06;
     .qt.qetl.job.stream.rolling.restart[nm;(lg where `rt_events=lg[;0]),lg where `rt_out=lg[;0]];
     `.qt.qetl.job.stream.rolling.sent set ();
     .qt.qetl.job.stream.rolling.ns[nm;`evaluate] t0+0D00:10;

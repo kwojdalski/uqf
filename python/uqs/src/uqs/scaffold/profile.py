@@ -112,7 +112,7 @@ def membership(
         )
     targets = [p for p in (profile, DEFAULT_PROFILE if start_with_all else None) if p]
     for p in dict.fromkeys(targets):
-        if problem := _past_budget(proc, p, inputs):
+        if problem := _left_unfed(proc, p, inputs) or _past_budget(proc, p, inputs):
             raise UqsError(problem)
     actions = [
         FileAction(PROFILES_FILE, proc, mode=WriteMode.APPEND, anchor=f"{_PROFILE_PREFIX}{p}")
@@ -150,6 +150,28 @@ def membership(
     ]
 
 
+def _left_unfed(proc: str, profile: str, inputs: Iterable[str]) -> str | None:
+    """Why `proc` cannot join `profile` because it reads a table the profile
+    leaves unfed on purpose, or None (MODSCAF3-17).
+
+    PROFILE_UNFED_INPUTS exempts the normalizers it names. A new subscriber
+    is not one of them: in the profile it would start up and idle, never
+    receiving a row, and pulling the table's producer in would start the
+    feed the exemption keeps out."""
+    from uqs.model import profiles as model
+
+    left = {t: why for t in dict.fromkeys(inputs) if (why := model.unfed_reason(profile, t))}
+    if not left:
+        return None
+    named = "; ".join(f"{t} ({why})" for t, why in left.items())
+    return (
+        f"{proc} reads what the {profile} profile leaves unfed on purpose: {named}. "
+        f"`uqs start --profile {profile}` would start {proc} with nothing to feed it. "
+        f"Nothing was written - put {proc} in a profile that feeds "
+        f"{', '.join(left)}, or exempt it with --unprofiled REASON"
+    )
+
+
 def _past_budget(proc: str, profile: str, inputs: Iterable[str]) -> str | None:
     """Why `proc` cannot join `profile`, or None: the budget `uqs profile list`
     shows and `uqs start --profile` refuses on (model/profiles.py's
@@ -162,7 +184,7 @@ def _past_budget(proc: str, profile: str, inputs: Iterable[str]) -> str | None:
     if profile not in model.PROFILES:
         return None
     unfed = model.unfed_inputs([profile])
-    fed = {*external_producers(repo_root()), *unfed}
+    fed = set(external_producers(repo_root()))
     producers = producers_by_table()
     feeders = [p for t in inputs if t not in fed for p in sorted(producers.get(t, ()))]
     members = {*model.resolve([profile]), *model.closure(feeders, unfed)}

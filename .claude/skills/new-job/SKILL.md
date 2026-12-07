@@ -203,8 +203,9 @@ So after scaffolding, the tree is in a known state:
   `--unprofiled "REASON"` exempts it in `UNPROFILED`
   (`python/uqs/src/uqs/model/unprofiled.py`). Ask the user which - it is a
   judgement about what runs together. Without either, `test_profiles.py` fails
-  until one is written. Bounded workers are exempt - a backfill is triggered,
-  not started with the stack.
+  until one is written. A profile that leaves one of the job's inputs unfed on
+  purpose (crypto's FX tables, `PROFILE_UNFED_INPUTS`) refuses it. Bounded
+  workers are exempt - a backfill is triggered, not started with the stack.
 - For a job that defines a NEW table, the scaffold appends a SCAFFOLDED
   `.qcat.describe` line and a SCAFFOLDED `.qcat.unbounded` reason to
   `scripts/processes/uqs_catalog.q`. The description is for someone choosing a

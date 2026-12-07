@@ -62,16 +62,20 @@
     .qf.mkt.vol_finish[`tick_reversal;$[2>count s; 0n; (sum (1_ s)<>(-1_ s))%((count s)-1)]]};
 
 / Mid-change intensity: how often the mid moves, in moves per second of the window's span. Formula:
-/ #{d_i <> 0} / (t_last - t_first in seconds), over the rows with a mid.
+/ #{d_i <> 0} / (t_end - t_first in seconds): the moves are counted over the priced rows, t_first is the first priced
+/ row and t_end the window's last row, priced or not - the span Hawkes' vol_mid_events measures. A window that ends on
+/ one-sided books still ends there: measured to the last priced row, the quiet tail was left out and the rate
+/ overstated (#3376).
 / @param w a window with time and mid
 / @param p (::)
-/ @return one float (moves per second), null when the span is not positive
+/ @return one float (moves per second), null with fewer than two priced mids or when the span is not positive
 / @eg .qf.mkt.vol_tick_intensity[([] time:2026.09.17D10:00:00 2026.09.17D10:00:01 2026.09.17D10:00:02;mid:100 101 101f);::]  -> 0.5
 .qf.mkt.vol_tick_intensity:{[w;p]
     if[.qf.mkt.vol_skip[`tick_intensity;w;p]; :0n];
     t:(w`time) where .qf.mkt.vol_mid_priced w;
+    if[2>count t; :.qf.mkt.vol_finish[`tick_intensity;0n]];
     d:.qf.mkt.vol_mid_moves w;
-    span:(`float$(last t)-first t)%1e9;
+    span:(`float$(last w`time)-first t)%1e9;
     .qf.mkt.vol_finish[`tick_intensity;$[span>0f; (sum d<>0f)%span; 0n]]};
 
 / Mean absolute move in ticks: how far the mid goes when it moves. Formula: mean_{d_i<>0} |d_i| / tick.

@@ -110,6 +110,17 @@ def test_each_kind_is_accepted(tmp_path):
     assert len(fs.read_gaps(p)) == 2
 
 
+@pytest.mark.parametrize("line", [
+    ".a.test_x_is_inside_its_time_budget  # peachq-lacks: on-disk attributes",
+    ".a.test_x  # peachq-lacks: KDB-X speed - PeachQ computes the rows more slowly",
+])  # fmt: skip
+def test_a_timing_test_is_refused_as_a_gap(tmp_path, line):
+    p = tmp_path / "gaps.txt"
+    p.write_text(line + "\n")
+    with pytest.raises(SystemExit, match="timing test"):
+        fs.read_gaps(p)
+
+
 def _suite(tmp_path):
     (tmp_path / "test_x.q").write_text(
         ".qt.x.test_one:{[t]\n"
