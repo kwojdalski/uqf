@@ -322,16 +322,23 @@ def run(a: Args) -> None:
     paths = _paths()
     plan = engine.plan(paths, req)
     doc = plan_doc(req, plan)
+    refused = "the target will not take this replay: " + "; ".join(
+        doc["target"]["findings"] or ["it cannot be reached"])  # fmt: skip
     if not a.apply:
+        # A refused plan exits 1 with no "run it again with --apply", which the
+        # real run would refuse the same way (ERRMSG3-6).
         if a.as_json:
             emit({**doc, "dry_run": True})
+            if not doc["ok"]:
+                raise typer.Exit(code=1)
             return
         show_plan(doc)
+        if not doc["ok"]:
+            raise UqsError(refused)
         console.print(safety.dry_run_note("with --apply, which asks first, to publish"))
         return
     if not doc["ok"]:
-        raise UqsError("the target will not take this replay: " + "; ".join(
-            doc["target"]["findings"] or ["it cannot be reached"]))  # fmt: skip
+        raise UqsError(refused)
     safety.json_needs_yes(a.as_json, a.yes, "replay")
     if not a.as_json:
         show_plan(doc)

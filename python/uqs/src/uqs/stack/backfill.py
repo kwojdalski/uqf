@@ -74,6 +74,11 @@ def resolve_version(worker: str, version: str | None) -> str:
 def procname_for(worker: str) -> str:
     """The process that runs `worker`, or a refusal naming the ones that exist."""
     workers = backfill_workers()
+    by_proc = {proc: w for w, proc in workers.items()}
+    if worker not in workers and worker in by_proc:  # ERRMSG3-9: a procname, not a worker
+        raise UqsError(
+            f"{worker} is a process, not a worker: it runs {by_proc[worker]} - name the worker"
+        )
     if worker not in workers:
         raise UqsError(
             f"no backfill process runs worker {worker!r} - known workers: "

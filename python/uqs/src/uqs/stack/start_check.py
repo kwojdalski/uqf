@@ -164,7 +164,11 @@ def log_tail(
     TorQ's err_ log first - where `.lg.e` writes the error that killed it -
     then its out_ log, then torq.sh's nohup file, where a process that dies
     before TorQ redirects its output leaves its last words. A log stamped up
-    to MTIME_SLACK_S before `since` counts: its clock is coarser than ours."""
+    to MTIME_SLACK_S before `since` counts, as its clock is coarser than ours -
+    but only when no log is stamped at or after `since`: a restart's stopped
+    run writes its shutdown line inside that second, and taking it first
+    showed the old run's last words instead of this launch's (#3389)."""
+    stamped: list[tuple[Path, float]] = []
     for path in (
         paths.torq_log(procname, "err"),
         paths.torq_log(procname, "out"),
@@ -174,8 +178,12 @@ def log_tail(
             stat = path.stat()
         except OSError:
             continue
-        if stat.st_size and stat.st_mtime >= since - MTIME_SLACK_S:
-            return path, tuple(tail_lines(path, TAIL_LINES))
+        if stat.st_size:
+            stamped.append((path, stat.st_mtime))
+    for floor in (since, since - MTIME_SLACK_S):
+        for path, mtime in stamped:
+            if mtime >= floor:
+                return path, tuple(tail_lines(path, TAIL_LINES))
     return None, ()
 
 
