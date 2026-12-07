@@ -16,7 +16,9 @@ from pathlib import Path
 
 from uqs.model.declarations import declaration_calls, read_declarations, symbols
 from uqs.paths import BUNDLE_LEDGER, REACTION_DIR, TEST_DIR, UqsError
+from uqs.scaffold.columns import TIME_COLUMN
 from uqs.scaffold.jobs import test_namespace
+from uqs.scaffold.samples import fixture_values
 from uqs.scaffold.templates import test_stub
 
 
@@ -127,6 +129,46 @@ def untouched_test(path: Path, text: str) -> bool:
     return any(
         body == test_stub(job, ns, "-", driver=driver).partition("\n")[2]
         for driver in (False, True)
+    )
+
+
+def _source_value(text: str, source: str, leaf: str) -> str | None:
+    """What the source file `text` assigns to `leaf`: by its whole path, as
+    a written file has it, or bare inside its `\\d` block."""
+    ns = re.escape(f".qpipe.source.{source}.")
+    found = re.search(rf"^(?:{ns})?{leaf}\s*:\s*(.+?)\s*$", text, re.MULTILINE)
+    return found.group(1) if found else None
+
+
+def untouched_source(text: str, source: str) -> bool:
+    """Whether the source file `text` still holds the parts the scaffold
+    regenerates from its declared columns: the placeholder fixture row, the
+    guessed row key and the UTC zone. A source whose fixture was written
+    still had its `query` stub, so it read as a scaffold and was deleted
+    (MODSCAF3-16). A slice's value is the one thing the file does not
+    record, so one symbol column may hold any single symbol."""
+    names = re.fullmatch(r"(?:enlist\s*)?((?:`\w+)+)", _source_value(text, source, "columns") or "")
+    types = re.fullmatch(r'(?:enlist\s*)?"([^"]*)"', _source_value(text, source, "types") or "")
+    if not (names and types):
+        return False
+    cols = list(zip(names.group(1).strip("`").split("`"), types.group(1), strict=False))
+    key = [TIME_COLUMN, *(c for c, t in cols if c != TIME_COLUMN and t == "s")]
+    if _source_value(text, source, "row_key") != "`" + "`".join(key):
+        return False
+    if _source_value(text, source, "tz") != "`UTC" or len(cols) != len(types.group(1)):
+        return False
+    ns = re.escape(f".qpipe.source.{source}.")
+    row = re.search(rf"^(?:{ns})?fixture:\{{\[\]\s*\(\[\] (.*?)\)\}}", text, re.M | re.S)
+    if not row:
+        return False
+    given = [cell.partition(":enlist ") for cell in row.group(1).split("; ")]
+    if [(c, sep) for c, sep, _ in given] != [(c, ":enlist ") for c, _ in cols]:
+        return False
+    odd = [
+        (t, v) for (_, t), (_, _, v) in zip(cols, given, strict=True) if v not in fixture_values(t)
+    ]
+    return not odd or (
+        len(odd) == 1 and odd[0][0] == "s" and bool(re.fullmatch(r"`\w+", odd[0][1]))
     )
 
 

@@ -11,6 +11,10 @@
 #   peachq-lacks: <the capability PeachQ lacks, as specifically as known>
 #   tree-bug: #<issue>  - code here that relies on something it should not
 #
+# A timing test is never listed (#3377): a budget PeachQ usually misses it can
+# meet on a fast runner, and the lane then fails as NOW PASSES. It skips on
+# PeachQ instead (if[.qetl.io.on_peachq; ...]); read_gaps refuses one.
+#
 # These are facts about the platform below - CI's PeachQ build. The same pin
 # built elsewhere behaves differently, so on any other platform the lane
 # reports a difference as not comparable rather than as a verdict (#968).
@@ -83,4 +87,3 @@ platform: Linux-x86_64
 .qt.qetl.qsql.test_a_returned_expression_is_rendered_as_that_expression  # peachq-lacks: KDB-X's `value` of a lambda - its parts list differs on PeachQ v0.92 (`(value {[t] :select from t}) 3` is `` on KDB-X, ,` on PeachQ), so a one-statement return is not recognised and renders as ":"[..]
 .qt.qetl.job.stream.horizons.test_the_completed_ledger_keeps_its_unique_attribute  # peachq-lacks: the unique attribute on guids - `` `u#`guid$() `` and `` `u#2?0Ng `` throw type on PeachQ v0.92, so .qetl.job.stream.horizons.unique leaves the ledger id plain there; the ledger still refuses redeliveries
 .qt.qtorq.compress.survey.test_the_scheduled_run_reloads_holding_the_root_exclusively  # peachq-lacks: the fixture HDB - set of a splayed table with an enumerated nested symbol-list column throws 'type (measured on the pinned PeachQ), before the -19! the survey's sample and the partition run drive (which is 'nyi for every algorithm, #2153); the scope cases, which need no HDB, pass
-.qt.qpipe.job.lob_measure.test_one_publication_over_an_hour_of_books_is_inside_its_time_budget  # peachq-lacks: KDB-X speed - the budget (6 s for an hour of 100ms books, about 1.9 s measured on KDB-X) is a production interpreter's; PeachQ v0.92 computes the same rows more slowly, and the rows are held equal by the twin test
