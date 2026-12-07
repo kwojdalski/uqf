@@ -923,8 +923,10 @@ never reaches a policy; the activity history still records it, labelled
 feature; a route missing from it is refused to everyone, and a test fails on it.
 That includes the API's own `/openapi.json`, `/docs` and `/redoc`, which are
 `settings` reads: FastAPI served them outside every guard, whatever the policy
-said. A refusal is 403 and audited: a refused write settles its own audit row
-with the permission it lacked, and a refused read gets an `authz.refused` row.
+said. So is `GET /catalog`, a `desk` read: every table's name and column types
+is what a closed policy refuses. A refusal is 403 and audited: a refused write
+settles its own audit row with the permission it lacked, and a refused read gets
+an `authz.refused` row.
 
 ```text
 # UQF_FRONTEND_POLICY_FILE - Casbin CSV
@@ -949,7 +951,8 @@ the policy does not grant, whether or not the button was on screen.
 
 The table/path policy is the older seam, still there for a rule that keys on a
 table rather than a feature: `create_app(policy=deny_tables({"position"}))` is a
-403 on that table from `/query` and `/coverage` alike, before any data is read.
+403 on that table from `/query` and `/coverage` alike, before any data is read,
+and `/catalog` leaves the table out.
 
 ### The Settings view: changing the policy and runtime settings
 

@@ -386,7 +386,21 @@ def test_of_mounts_stacked_on_one_point_the_top_one_counts(tmp_path, monkeypatch
 
 
 def test_the_filesystem_of_a_real_path_is_found(tmp_path):
-    assert filesystem_of(tmp_path) not in coordination.NETWORK_FILESYSTEMS
+    assert filesystem_of(tmp_path) in coordination.LOCAL_FILESYSTEMS
+
+
+@pytest.mark.parametrize(
+    ("kind", "said"),
+    [("fuse.juicefs", "a fuse.juicefs filesystem"), ("fuse", "a fuse filesystem"),
+     ("macfuse", "a macfuse filesystem"), ("unknown", "a filesystem of unknown type")],
+)  # fmt: skip
+def test_a_filesystem_not_known_to_be_local_is_refused(world, monkeypatch, kind, said):
+    """#3392 (ATTACH3-15): the check was a deny-list, so JuiceFS, a plain FUSE
+    mount, macOS's macFUSE and a mount table that could not be read were all
+    admitted as local."""
+    monkeypatch.setattr(coordination, "filesystem_of", lambda path: kind)
+    with pytest.raises(UqsError, match=f"is on {said}: .* local file locking"):
+        plan_with(world, facts_of())
 
 
 @pytest.mark.parametrize(

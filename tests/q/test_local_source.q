@@ -146,6 +146,22 @@
     r:.qetl.source.local_read[hsym `$d;`t;2026.09.17D00:00;2026.09.18D00:00];
     .qunit.assertEquals[r`tags;(`x`y;enlist `z);"each row's symbols, decoded"]};
 
+.qt.qetl.source.local.test_a_nested_enumerated_column_reads_its_domain_once:{[t]
+    / #3390: decoded row by row, it read the whole domain file once per row.
+    d:"build/test-local-nested-once"; system"rm -rf ",d; system"mkdir -p ",d;
+    keep:@[get;`sym;{[e] `symbol$()}];
+    `sym set `x`y`z;
+    (hsym `$d,"/sym") set `x`y`z;
+    (hsym `$d,"/2026.09.17/t/") set ([] time:2026.09.17D10:00+til 3; tags:(`sym$`x`y;`sym$`symbol$();`sym$`z`z`x));
+    `sym set keep;
+    real:.qetl.source.local_decode;
+    .qt.qetl.source.local.decoded:0;
+    .qetl.source.local_decode:{[real;root;c;v] .qt.qetl.source.local.decoded+:1; real[root;c;v]}[real];
+    r:@[.qetl.source.local_read[hsym `$d;`t;2026.09.17D00:00];2026.09.18D00:00;{[e] e}];
+    .qetl.source.local_decode:real;
+    .qunit.assertEquals[r`tags;(`x`y;`symbol$();`z`z`x);"each row's symbols, the empty row kept"];
+    .qunit.assertEquals[.qt.qetl.source.local.decoded;1;"one decode for the whole column"]};
+
 .qt.qetl.source.local.test_a_domain_file_that_is_not_symbols_is_refused:{[t]
     d:"build/test-local-baddomain"; system"rm -rf ",d; system"mkdir -p ",d;
     keep:@[get;`sym;{[e] `symbol$()}];

@@ -183,6 +183,10 @@ def checked_archive(path: Path, manifest_name: str, expected_sha256: str | None 
     that fails any of these is named - an archive is never half-trusted. A
     licence file (LICENCE) is refused wherever it sits, listed or not.
     """
+    if path.is_dir():  # ERRMSG3-14: it exists, so "no artifact at" was false
+        raise ReleaseError(
+            "artifact", f"{path} is a directory, not an archive - give the .tar.gz built from it"
+        )
     if not path.is_file():
         raise ReleaseError("artifact", f"no artifact at {path}")
     digest = _sha256(path)

@@ -8,3 +8,9 @@ DRIVER=x;client_secret=s3cr3t;UID=svc	token request: DRIVER=x;client_secret=s3cr
 DRIVER=x;PWD={a;b}}c}	login failed for DRIVER=x;PWD={a;b}}c}	a;b	DRIVER=x
 DRIVER=x;Monkey=banana	rejected DRIVER=x;Monkey=banana	banana	DRIVER=x
 DRIVER=x;Server=db1;UID=svc	login failed for DRIVER=x;Server=db1;UID=svc		Server=db1;UID=svc
+db1:5010:svc:hunter2	cannot open db1:5010:svc:hunter2	hunter2	db1:5010:svc
+kafka://svc:hunter2@broker:9092/t	connect failed: kafka://svc:hunter2@broker:9092/t	hunter2	@broker:9092/t
+	write_keyed: this io manager can only append		write_keyed: this io manager can only append
+	required_keys: dataset, table		required_keys: dataset, table
+	partition keys: 3, tokens: 12		partition keys: 3, tokens: 12
+	driver said: keyword=SELECT		keyword=SELECT

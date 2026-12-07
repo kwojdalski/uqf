@@ -54,10 +54,11 @@ than a read of TorQ in this one.
 
 The fourth rule is about outbound HTTP (#988). Under src/etl/ the one place
 that speaks it is src/etl/core/webhook.q: `.Q.hp`, `.Q.hg`, `.Q.hmb`, `.Q.hap`
-and a `:http(s):// address are refused everywhere else. A declaration that owned
-its own client is how #987 happened: `.Q.hp` returns the body of a 500, the
-job's contract assumed it signalled, and nothing outside the job's test fake
-ever checked.
+and a `:http(s):// address - its string form `":http(s)://...` too, and a
+`system "curl` or `system "wget` shell-out (GATES3-9) - are refused everywhere
+else. A declaration that owned its own client is how #987 happened: `.Q.hp`
+returns the body of a 500, the job's contract assumed it signalled, and nothing
+outside the job's test fake ever checked.
 
 STRING AND COMMENT AWARE, and it has to be. `bounded_worker.q` names
 `.qpipe.job.demo_deals_backfill` inside an error message ("ns must be a namespace symbol such as
@@ -249,6 +250,9 @@ def torq_re(torq: Path = TORQ) -> re.Pattern[str]:
 #: The one file under src/etl/ allowed to speak HTTP, and what speaking it looks like.
 HTTP_OWNER = "src/etl/core/webhook.q"
 HTTP_RE = re.compile(r"\.Q\.(?:hp|hg|hmb|hap)\b|`:https?://")
+#: The same reach held in a string, so read with strings kept (GATES3-9): q's string form
+#: of an HTTP handle (`hopen `$":http://..."`) and a shell-out to curl or wget.
+HTTP_STRING_RE = re.compile(r"\"\s*:https?://|\bsystem\s*\"\s*(?:curl|wget)\b")
 
 #: A namespace a declaration owns, read from its first name, e.g.
 #: `.qpipe.job.demo_deals_backfill.quality_check:{...}` owns
@@ -475,10 +479,13 @@ def http_reach(root: Path) -> list[str]:
         rel = path.relative_to(root).as_posix()
         if rel == HTTP_OWNER:
             continue
-        code = strip_comments_and_strings(path.read_text(encoding="utf-8"))
-        for lineno, line in enumerate(code.splitlines(), 1):
-            for match in HTTP_RE.finditer(line):
-                hits.append(f"{rel}:{lineno}: speaks HTTP via {match.group(0)}")
+        text = path.read_text(encoding="utf-8")
+        code = q_source.code_lines(text, blank_strings=True)
+        with_strings = q_source.code_lines(text)
+        for lineno, (line, full) in enumerate(zip(code, with_strings, strict=True), 1):
+            found = [m.group(0) for m in HTTP_RE.finditer(line)]
+            found += [m.group(0) for m in HTTP_STRING_RE.finditer(full)]
+            hits.extend(f"{rel}:{lineno}: speaks HTTP via {what}" for what in found)
     return hits
 
 

@@ -64,12 +64,15 @@ its previous release. `unset` removes a setting so the layer beneath applies.
   output](#machine-readable-output).
 - `--dry-run`/`-n` is on every command that changes state (`uqs clean -n`). It
   checks everything, changes nothing, and ends with a line that starts
-  `dry run: nothing was changed.` It usually goes on to say how to act on it
-  (`Run it again without --dry-run.`, or `with --apply` for a command whose
-  default is the dry run). It stops after the first sentence when the dry run
-  found that the real run would be refused where it ran (`job install` and
-  `runtime prepare` in a development checkout), since running it again would not
-  help.
+  `dry run: nothing was changed`. When it found something to do, the line goes
+  on to say how to act on it: `Run it again without --dry-run.`, or
+  `with --apply` for a command whose default is the dry run. A dry run that
+  finds nothing to do ends with
+  `dry run: nothing was changed, and there is nothing to do.` instead, and one
+  whose plan is refused exits 1 with the refusal. When the dry run found that
+  the real run would be refused where it ran (`job install` and
+  `runtime prepare` in a development checkout), the line stops after
+  `nothing was changed.`, since running it again would not help.
 - `--yes`/`-y` is on every command that asks (`uqs job remove NAME -y`).
 - `--override NAME --reason TEXT` bypasses a check. NAME is one of the command's
   own, which `uqs override list` shows. The option repeats, one reason covers

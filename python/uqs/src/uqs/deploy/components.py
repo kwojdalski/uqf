@@ -122,8 +122,9 @@ def observed(
         },
         "torq": {
             "mode": cfg.torq_mode,
-            "path": cfg.torq_home,
-            "app_home": cfg.torq_app_home,
+            # as preflight resolved them: the flag, else the account's environment
+            "path": facts.get("torqhome") or cfg.torq_home,
+            "app_home": facts.get("torqapphome") or cfg.torq_app_home,
             "launcher": cfg.torq_launcher,
             # preflight checks TorQ's files, and reads no version from them
             "version": None,

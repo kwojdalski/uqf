@@ -454,3 +454,21 @@ def test_the_command_records_a_done_rollback_in_this_machines_history(tmp_path, 
         history.ROLLED_BACK, OLD, NEW,
     )  # fmt: skip
     assert history.latest(tmp_path, "h") == entry
+
+
+@pytest.mark.parametrize(
+    ("status", "stage", "said"),
+    [("failed", "smoke", "status failed at smoke"), ("running", "start", "status running"),
+     (None, None, "status unrecorded")],
+)  # fmt: skip
+def test_a_release_whose_own_push_did_not_deploy_it_is_not_rolled_back_to(status, stage, said):
+    """#3392 (DEPLOY3-5): a release whose push failed its smoke test or HDB
+    check, or never finished, was started and made current, skipping the
+    gates that push refused it on."""
+    remote = _server(previous=None)
+    body = {"profile": "fx", "processes": [], "extra_processes": [], "previous_release": None,
+            "status": status, "stage": stage}  # fmt: skip
+    remote.rules[f"releases/{OLD}/deploy-report.json"] = _done(json.dumps(body))
+    with pytest.raises(DeployError, match=f"release {OLD} was never deployed \\({said}"):
+        _roll(remote, to=OLD)
+    assert not remote.ran(f"ln -sfn releases/{OLD}") and not remote.ran("uqs stop")

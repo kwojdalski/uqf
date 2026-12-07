@@ -196,6 +196,44 @@ it("asks uqs for another selection rather than editing the plan itself", async (
   );
 });
 
+it("a refused selection keeps the checkboxes, and Refresh goes back to the plan (WEB3-6)", async () => {
+  const planned = mockApi();
+  const refused = {
+    ok: false,
+    status: 422,
+    json: async () => ({
+      error: "TunnelPlanRefused",
+      detail: "gateway1 and rdb1 would both forward local port 16002",
+      transient: false,
+    }),
+  };
+  const fetcher = vi.fn(async (path: string) =>
+    path.includes("gateway1") ? refused : planned(path),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  await openTunnel();
+  fireEvent.click(await screen.findByLabelText("gateway1"));
+  expect(await screen.findByText(/would both forward/)).toBeInTheDocument();
+  // the last plan's checkboxes stay, so the selection can be changed back
+  expect(screen.getByLabelText("gateway1")).not.toBeChecked();
+  expect(screen.getByLabelText("rdb1")).toBeChecked();
+  fetcher.mockClear();
+  fireEvent.click(screen.getByRole("button", { name: "Refresh plan" }));
+  await waitFor(() =>
+    expect(fetcher).toHaveBeenCalledWith(
+      "/services/prod/tunnel?process=hdb1&process=rdb1",
+      expect.anything(),
+    ),
+  );
+  expect(fetcher).not.toHaveBeenCalledWith(
+    expect.stringContaining("gateway1"),
+    expect.anything(),
+  );
+  await waitFor(() =>
+    expect(screen.queryByText(/would both forward/)).not.toBeInTheDocument(),
+  );
+});
+
 it("shows each endpoint's diagnostic, healthy beside failed", async () => {
   mockApi();
   await openTunnel();

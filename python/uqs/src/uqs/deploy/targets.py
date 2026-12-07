@@ -20,11 +20,11 @@ a file the operator keeps outside the source - like runtime_bundles.json
 Each key is a `uqs deploy push` option, spelled as its flag (`torq_home` for
 --torq-home, `ssh` for --ssh) and as make_config's parameter and the Config's
 field - one name in every place (#2123). The values go through make_config
-like the flags', so a file is held to exactly the same checks. A flag given on the command line
-wins over the file. Each value's source - the target, or the flag - is kept
-in the Config, and the plan prints it. `runtime`, which push otherwise reads
-from the artifact, is the one key that is not a flag: it must match the
-artifact's, so a crypto target never runs a uqf release.
+like the flags', so a file is held to exactly the same checks, a wrong type
+refused as one (#3392). A flag wins over the file. Each value's source - the
+target, or the flag - is kept in the Config, and the plan prints it. `runtime`,
+which push otherwise reads from the artifact, is the one key that is not a
+flag: it must match the artifact's, so a crypto target never runs a uqf release.
 
 Settings shared by several targets are layered (#1557), lowest first:
 `[defaults]`, then the `[environments.NAME]` a target names with
@@ -60,16 +60,14 @@ DECLARATION_ENV = "UQS_DEPLOY_TARGETS"
 #: one listed here by hand would let an override added there alone become a
 #: key a target file may set (#1794).
 OVERRIDES = frozenset(name.replace("-", "_") for name in overrides.SKIPS)
-#: What push passes configs() itself: what is deployed, and whether it is a
-#: rehearsal.
+#: What push passes configs() itself: the artifact, and whether it is a rehearsal.
 GIVEN_SEPARATELY = frozenset({"artifact", "dry_run"})
 #: Options a file may not set: the above and the overrides are this run's to say.
 PER_RUN = GIVEN_SEPARATELY | OVERRIDES
 #: Options make_config takes as one comma-separated string; a file lists them.
 LISTED_AS_TEXT = frozenset({"jobs", "live_check", "process_fields"})
 SETTABLE = frozenset(inspect.signature(make_config).parameters) - PER_RUN
-#: Keys only `uqs --target` reads, for a release push did not install: how it
-#: launches uqs (deploy/control.py, #1642).
+#: Keys only `uqs --target` reads, for a release push did not install (#1642).
 LAUNCH_KEYS = frozenset({"launch_mode", "launch_python", "launch_env_file"})
 #: Keys a target may hold that are not push options: the runtime it must run
 #: (checked against the artifact's), labels, which `uqs target list` shows
@@ -78,9 +76,8 @@ NOT_PUSH_OPTIONS = frozenset({"runtime", "labels", inspection.KEY}) | LAUNCH_KEY
 #: The file's tables. Only a target names its environment.
 DEFAULTS, ENVIRONMENTS, TARGETS = "defaults", "environments", "targets"
 ENVIRONMENT = "environment"
-#: The stage a target's lookup and its file's checks fail at: a refusal,
-#: exit 1, like every other unknown name (#1885, #2124) - not `arguments`,
-#: a usage error.
+#: The stage a target's lookup and its file's checks fail at: a refusal, exit 1,
+#: like every other unknown name (#1885, #2124) - not `arguments`, a usage error.
 TARGET = "target"
 
 
@@ -382,7 +379,10 @@ def configs(names: str, artifact: str, explicit: dict, dry_run: bool, root: Path
                 f"target {name} sets no {', '.join(absent)}, and no flag gives "
                 + ("it" if len(absent) == 1 else "them"),
             )
-        cfg = make_config(artifact=artifact, dry_run=dry_run, **options)
+        try:
+            cfg = make_config(artifact=artifact, dry_run=dry_run, **options)
+        except (TypeError, ValueError) as exc:  # a wrong type, refused as validate does (#3392)
+            raise DeployError(TARGET, f"target {name}: a value has the wrong type: {exc}") from None
         cfg.target = name
         cfg.sources = sources
         cfg.runtime = runtime

@@ -122,3 +122,10 @@ def test_describe_carries_no_credential():
     assert {"process": "rdb1", "proctype": "rdb", "remote_port": 6002,
             "local_endpoint": "127.0.0.1:40002"} in doc["endpoints"]  # fmt: skip
     assert "passwd" not in json.dumps(doc)
+
+
+def test_a_connection_whose_ssh_has_exited_is_not_alive_though_its_port_accepts():
+    """#3390: after the ssh died, a reused local port still read as alive."""
+    conn, spawned = _open()
+    spawned[0].returncode = 255
+    assert not conn.alive()

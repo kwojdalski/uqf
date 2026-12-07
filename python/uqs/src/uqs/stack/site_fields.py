@@ -9,8 +9,10 @@ process it starts.
 `UQS_PROCESS_FIELDS` declares those columns, comma- or space-separated, and
 `uqs deploy push --process-fields` writes it into a target's deploy.env. Each
 declared column is appended to the generated header, after `qcmd`, and every
-row carries it: empty unless process_overrides.csv gives that process a value
-(`uqs config set tp1 taskset_no=3`). A value is never derived or guessed. With
+row carries it: empty unless the site's own process.csv or
+process_overrides.csv gives that process a value
+(`uqs config set tp1 taskset_no=3`). A column the site's file has and the
+variable does not declare is refused by name. A value is never derived or guessed. With
 nothing declared, process.csv's columns are TorQ's own, exactly as before.
 """
 
@@ -18,6 +20,7 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Iterable
 
 from uqs.model.pipelines import PROCESS_CSV_FIELDS
 from uqs.paths import UqsError, UqsUsageError
@@ -49,6 +52,21 @@ def declared() -> tuple[str, ...]:
 def process_csv_fields() -> tuple[str, ...]:
     """The generated process.csv's columns: TorQ's own, then the site's."""
     return PROCESS_CSV_FIELDS + declared()
+
+
+def refuse_undeclared_columns(path: object, fieldnames: Iterable[str]) -> None:
+    """Refuse a process.csv at `path` whose header has a column the generated
+    one would not carry - by name, with the variable that declares it, not the
+    csv module's ValueError on writing it (#3390). A site file's own
+    `taskset_no` is exactly such a column until UQS_PROCESS_FIELDS names it."""
+    fields = process_csv_fields()
+    extra = [name for name in fieldnames if name not in fields]
+    if extra:
+        raise UqsError(
+            f"{path} has column(s) {extra} that are not process.csv's columns - "
+            f"declare a site's own column in {PROCESS_FIELDS_ENV} "
+            f"(e.g. {PROCESS_FIELDS_ENV}={extra[0]})"
+        )
 
 
 def refuse_unknown_field(field: str, context: str) -> None:

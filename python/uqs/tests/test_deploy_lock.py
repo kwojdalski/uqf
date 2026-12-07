@@ -136,6 +136,22 @@ def test_a_held_lock_is_refused_naming_its_holder(tmp_path):
         _server(dest).take_lock()
 
 
+def test_a_lock_that_cannot_be_created_is_not_called_held(tmp_path):
+    """A dest that is not writable fails the mkdir for its own reason, which is
+    reported as that, never as a lock another deployment holds (#3392)."""
+    dest = tmp_path / "uqf"
+    dest.mkdir()
+    dest.chmod(0o555)
+    try:
+        with pytest.raises(DeployError) as e:
+            _server(dest).take_lock()
+    finally:
+        dest.chmod(0o755)
+    assert "another deployment" not in str(e.value)
+    assert "taking the deployment lock failed" in str(e.value)
+    assert "Permission denied" in str(e.value)
+
+
 def test_a_lock_with_no_owner_file_is_refused_not_unreadable(tmp_path):
     """A lock taken before #867, or by a holder that died between its mkdir
     and its owner record: the directory alone, read under pipefail."""

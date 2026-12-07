@@ -78,7 +78,12 @@ from uqs.scaffold.example import GENERATED_BY, example_path
 from uqs.scaffold.profile import PROFILES_FILE, UNPROFILED_FILE
 from uqs.scaffold.references import Reference, stale_references
 from uqs.scaffold.remove_edits import drop_from_profiles, drop_table, edit, tables_defined_by
-from uqs.scaffold.remove_guards import refuse_bundled, refuse_bundled_leftovers, refuse_claimed
+from uqs.scaffold.remove_guards import (
+    refuse_bundled,
+    refuse_bundled_leftovers,
+    refuse_claimed,
+    refuse_written_job,
+)
 from uqs.scaffold.remove_policy import (
     BOUNDED,
     MARKER,
@@ -151,11 +156,7 @@ def plan_removal(repo_root: Path, name: str, *, force: bool = False) -> Removal:
     # exactly; every other delete must still read as a scaffold.
     proven = transform_untouched(repo_root, job, fields, [job_file, TRANSFORM_DIR / f"{job}.q"])
     if job_file not in proven and not still_scaffold(text, job_file) and not force:
-        raise UqsError(
-            f"{job_file} has no {MARKER} marker left but its description and note, or a stub "
-            "of it is written - it has been written, and uqs job remove only undoes a scaffold. "
-            "Pass --override even-if-edited --reason REASON to remove it anyway"
-        )
+        refuse_written_job(repo_root, job_file, text, MARKER)
     proven.add(job_file)
     exact: dict[Path, str] = {}
     if is_reaction:
