@@ -499,7 +499,7 @@
                  $[stale; " - its holder is gone but it could not be broken (remove ",path,".break if left behind)";
                      " - its holder is still running: ",path],"; held by ",.qetl.job.bounded.state.owner_desc[path]]];
             w:.[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`waiting;path;w);w];
-            system"sleep ",string nap;
+            system"sleep ",.qetl.job.bounded.state.shell_word string nap;
             nap:top&2*nap]];
     .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`took;path;w);::];
     / the holder went in with the lock (try_take), so a dead one's is broken, never waited on (#2679)
