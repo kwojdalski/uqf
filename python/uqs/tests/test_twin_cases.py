@@ -77,7 +77,9 @@ def test_sources_csv_reads_as_q_reads_it(case: dict[str, str], tmp_path: Path) -
     path.write_bytes(case["text"].encode("utf-8"))
     if case["outcome"] == "accepted":
         rows = source_settings.read(path, TRANSPORTS)
-        assert (rows[-1].setting if rows else "") == case["setting"]
+        # Every row whole, not only the last setting (#3389).
+        got = "\n".join(f"{r.source}|{r.transport}|{r.setting}|{r.secret_env}" for r in rows)
+        assert got == case["rows"]
     else:
         with pytest.raises(UqsError) as refused:
             source_settings.read(path, TRANSPORTS)

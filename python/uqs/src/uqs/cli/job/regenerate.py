@@ -173,13 +173,18 @@ def tree_lock(repo_root: Path) -> Iterator[None]:
 def write_plan(plan: ScaffoldPlan, repo_root: Path, *, dry_run: bool) -> None:
     """Print a plan and, unless --dry-run, write it and regenerate what it
     makes stale. The same for every shape. A regeneration that fails fails
-    the command, the scaffold written, as `uqs job remove` does (#2843)."""
+    the command, the scaffold written, as `uqs job remove` does (#2843). A
+    plan refused is refused before it is printed: a taken name got a page of
+    next steps and then the refusal (ERRMSG3-11)."""
+    try:
+        refuse_a_table_without_q(plan)
+        write.prepare(plan, repo_root)  # a dry run refuses what the real run would (#2827)
+    except UqsError as exc:
+        _die(exc)
     console.print(plan.render())
     console.print("  then regenerate: " + ", ".join(" ".join(d) for d in (*_DERIVED, *_WITH_Q)))
     try:
-        refuse_a_table_without_q(plan)
         if dry_run:
-            write.prepare(plan, repo_root)  # a dry run refuses what the real run would (#2827)
             console.print(dry_run_note())
             return
         with tree_lock(repo_root):

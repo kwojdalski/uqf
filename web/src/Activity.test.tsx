@@ -386,3 +386,38 @@ it("says when an exported file was cut at the server's limit (WEB-11)", async ()
     delete (URL as { revokeObjectURL?: unknown }).revokeObjectURL;
   }
 });
+
+it("shows why an export was refused, not only its status (WEB3-11)", async () => {
+  Object.assign(URL, {
+    createObjectURL: () => "blob:export",
+    revokeObjectURL: () => {},
+  });
+  const fetcher = mockApi();
+  const history = fetcher.getMockImplementation()!;
+  fetcher.mockImplementation(async (path: string, options: RequestInit) =>
+    path.startsWith("/activity/export")
+      ? new Response(
+          JSON.stringify({
+            error: "ValidationFailed",
+            detail: "since: '...' is finer than a microsecond",
+            transient: false,
+          }),
+          { status: 422 },
+        )
+      : history(path, options),
+  );
+  try {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Activity/ }));
+    await screen.findByText("process.stop");
+    fireEvent.click(screen.getByRole("link", { name: "Export" }));
+    expect(
+      await screen.findByText(
+        "The export failed: since: '...' is finer than a microsecond",
+      ),
+    ).toBeInTheDocument();
+  } finally {
+    delete (URL as { createObjectURL?: unknown }).createObjectURL;
+    delete (URL as { revokeObjectURL?: unknown }).revokeObjectURL;
+  }
+});

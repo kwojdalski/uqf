@@ -969,3 +969,15 @@ def test_an_unlistable_attachments_folder_is_refused_not_listed_as_an_attachment
     monkeypatch.setattr(attach_inventory, "scan", lambda root: ([], [line]))
     with pytest.raises(UqsError, match=r"^no attachment can be listed: .* cannot be listed"):
         attach_inventory.inventory(base, tmp_path)
+
+
+def test_attach_output_masks_what_stack_redact_masks():
+    """#3389: attach_output had a rule of its own - it masked an hpup and a
+    URL password but left PWD= whole, where stack.redact did the reverse."""
+    from uqs.cli.connector import attach_output
+
+    out = attach_output.redact(
+        "DRIVER=x;PWD=hunter2 via db1:5010:svc:hunter3 and kafka://svc:hunter4@b", []
+    )
+    assert not any(s in out for s in ("hunter2", "hunter3", "hunter4")), out
+    assert "db1:5010:svc:***" in out and "kafka://svc:***@b" in out

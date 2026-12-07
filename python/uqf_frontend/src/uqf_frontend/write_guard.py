@@ -35,7 +35,7 @@ import hmac
 from collections.abc import Mapping
 from typing import Any
 
-from uqf_frontend.config import Settings
+from uqf_frontend.config import Settings, hostname
 
 #: Methods that never change anything here; every control route that does is
 #: a POST or a PUT.
@@ -99,7 +99,7 @@ def host_refusal(settings: Settings, host_header: str | None) -> str | None:
     The port is not part of the comparison: the allow-list names hosts, and
     the port a client reached is already the one this server listens on.
     """
-    host = _hostname(host_header or "")
+    host = hostname(host_header or "")
     if host in settings.allowed_hosts:
         return None
     allowed = ", ".join(settings.allowed_hosts)
@@ -139,11 +139,3 @@ def token_refusal(settings: Settings, authorization: str | None, why: str = CHAN
     if not hmac.compare_digest(presented.strip().encode(), settings.write_token.encode()):
         return "the write token does not match UQF_FRONTEND_WRITE_TOKEN"
     return None
-
-
-def _hostname(host_header: str) -> str:
-    """`localhost:8000` -> `localhost`, `[::1]:8000` -> `::1`, lower-cased."""
-    value = host_header.strip().lower()
-    if value.startswith("["):
-        return value[1 : value.find("]")] if "]" in value else value
-    return value.rsplit(":", 1)[0] if value.count(":") == 1 else value

@@ -32,12 +32,13 @@ DEPLOY_OWNED = frozenset({
 
 
 def absolute(name: str, value: str | None) -> str | None:
-    """An absolute path of plain characters, in its one spelling: `/./` and a
+    """An absolute path of plain characters, in its one spelling: `/./`, `//` and a
     trailing `/` gone, so `/srv/./uqf` and `/srv/uqf` are one --dest - prune
     and a release's deploy.env compare paths under it (#3251)."""
     if value is None:
         return None
-    if not DEST.fullmatch(value) or "/../" in f"{value}/" or "//" in value:
+    value = re.sub("/+", "/", value).rstrip("/")
+    if not DEST.fullmatch(value) or "/../" in f"{value}/":
         raise ValueError(
             f"{name} {value!r} must be an absolute path of letters, digits and . _ - /"
         )
@@ -71,6 +72,8 @@ def launcher_env(values: Sequence[str]) -> dict[str, str]:
             raise ValueError(
                 f"--launcher-env {name}: the release's uqs would refuse it - {problem}"
             )
+        if not value:
+            raise ValueError(f"--launcher-env {name}= has no value: give one, or leave it out")
         if any(ord(ch) < 32 for ch in value):
             raise ValueError(f"--launcher-env {name} has a control character")
         env[name] = value

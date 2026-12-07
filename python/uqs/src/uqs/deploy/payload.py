@@ -109,6 +109,8 @@ def tracked_files(
 
 
 def revision(root: Path, runner: Runner = subprocess.run) -> tuple[str, bool]:
+    """HEAD, and whether a tracked file the release ships has changed: one
+    EXCLUDED_PATTERNS keeps out (gateway_users.csv, a test) does not count."""
     head = runner(
         ["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True, check=False
     )
@@ -122,7 +124,10 @@ def revision(root: Path, runner: Runner = subprocess.run) -> tuple[str, bool]:
         raise ReleaseError(
             "package", "this is not a git checkout - a release must name its revision"
         )
-    return head.stdout.strip(), bool(status.stdout.strip())
+    # "XY path", or "XY old -> new"; a path git quotes matches no exclusion: dirty
+    paths = (ln[3:].rpartition(" -> ")[2] for ln in status.stdout.splitlines() if ln.strip())
+    changed = [f for f in paths if not is_excluded(f)]
+    return head.stdout.strip(), bool(changed)
 
 
 def release_id(rev: str, now: datetime | None = None) -> str:

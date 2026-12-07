@@ -1,12 +1,13 @@
-case	text	setting	outcome
-plain	source,transport,setting,secret_env\nmss,odbc,DRIVER=x;PWD={secret},MSS_PWD\n	DRIVER=x;PWD={secret}	accepted
+case	text	rows	outcome
+plain	source,transport,setting,secret_env\nmss,odbc,DRIVER=x;PWD={secret},MSS_PWD\n	mss|odbc|DRIVER=x;PWD={secret}|MSS_PWD	accepted
+two rows, every column	source,transport,setting,secret_env\na,odbc,x,\nb,ipc,h:5010:svc:{secret},B_PWD\n	a|odbc|x|\nb|ipc|h:5010:svc:{secret}|B_PWD	accepted
 header only	source,transport,setting,secret_env\n		accepted
-a comma inside quotes	source,transport,setting,secret_env\nmss,odbc,"DRIVER=x;SERVER=db1,1433;PWD={secret}",MSS_PWD\n	DRIVER=x;SERVER=db1,1433;PWD={secret}	accepted
-crlf line ends	source,transport,setting,secret_env\r\nmss,odbc,DRIVER=x;PWD={secret},MSS_PWD\r\n	DRIVER=x;PWD={secret}	accepted
-doubled quotes inside quotes	source,transport,setting,secret_env\nmss,odbc,"DRIVER={ODBC Driver 18};APP=""uqf""",\n	DRIVER={ODBC Driver 18};APP="uqf"	accepted
-a quote inside an unquoted field	source,transport,setting,secret_env\nmss,odbc,a"b"c,\n	a"b"c	accepted
-spaces around fields	source,transport,setting,secret_env\n mss , odbc , DRIVER=x , \n	DRIVER=x	accepted
-a tab is text	source,transport,setting,secret_env\nmss,odbc,\tDRIVER=x,\n	\tDRIVER=x	accepted
+a comma inside quotes	source,transport,setting,secret_env\nmss,odbc,"DRIVER=x;SERVER=db1,1433;PWD={secret}",MSS_PWD\n	mss|odbc|DRIVER=x;SERVER=db1,1433;PWD={secret}|MSS_PWD	accepted
+crlf line ends	source,transport,setting,secret_env\r\nmss,odbc,DRIVER=x;PWD={secret},MSS_PWD\r\n	mss|odbc|DRIVER=x;PWD={secret}|MSS_PWD	accepted
+doubled quotes inside quotes	source,transport,setting,secret_env\nmss,odbc,"DRIVER={ODBC Driver 18};APP=""uqf""",\n	mss|odbc|DRIVER={ODBC Driver 18};APP="uqf"|	accepted
+a quote inside an unquoted field	source,transport,setting,secret_env\nmss,odbc,a"b"c,\n	mss|odbc|a"b"c|	accepted
+spaces around fields	source,transport,setting,secret_env\n mss , odbc , DRIVER=x , \n	mss|odbc|DRIVER=x|	accepted
+a tab is text	source,transport,setting,secret_env\nmss,odbc,\tDRIVER=x,\n	mss|odbc|\tDRIVER=x|	accepted
 a quoted placeholder	source,transport,setting,secret_env\nmss,odbc,"DRIVER=x;PWD=""{secret}""",X\n		line 2 holds a secret inline - write {secret} and name its variable in secret_env
 ipc password with a trailing space	source,transport,setting,secret_env\nmss,ipc,host:5010:svc:hunter2 ,\n		line 2 holds a secret inline - write {secret} and name its variable in secret_env
 spaces around a quoted password	source,transport,setting,secret_env\nmss,odbc,"DRIVER=x;Pwd = hunter2",\n		line 2 holds a secret inline - write {secret} and name its variable in secret_env

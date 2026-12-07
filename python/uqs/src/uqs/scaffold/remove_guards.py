@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 from pathlib import Path
 
 from uqs.model.declarations import declaration_calls, read_declarations, symbols
@@ -189,3 +190,27 @@ def reads_source(text: str, source: str) -> bool | None:
     except UqsError:
         return None
     return any(source in symbols(fields.get("source", "")) for _, _, fields in calls)
+
+
+def refuse_written_job(repo_root: Path, job_file: Path, text: str, marker: str) -> None:
+    """Refuse a job file that no longer reads as the scaffold's, saying which
+    it is. One with no `marker` at all was told its marker was gone "but its
+    description and note", which a job the tree ships never had, and a file git
+    tracks was offered the override instead of `git rm` (ERRMSG3-16)."""
+    why = (
+        f"{job_file} has no {marker} marker left but its description and note, or a stub "
+        "of it is written - it has been written"
+        if marker in text
+        else f"{job_file} carries no {marker} marker - it was written by hand or never scaffolded"
+    )
+    tracked = subprocess.run(
+        ["git", "-C", str(repo_root), "ls-files", "--error-unmatch", str(job_file)],
+        capture_output=True,
+        check=False,
+    )
+    way = (
+        "git tracks it: remove it by hand (`git rm`)"
+        if tracked.returncode == 0
+        else "Pass --override even-if-edited --reason REASON to remove it anyway"
+    )
+    raise UqsError(f"{why}, and uqs job remove only undoes a scaffold. {way}")

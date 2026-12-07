@@ -193,10 +193,17 @@ def choose(question: str, choices: list[str], *, default: str) -> str:
 
 
 def dry_run_note(rerun: str = "without --dry-run") -> str:
-    """The line every dry run ends with, whatever it found - something to do or
-    nothing (#1880). `rerun` is how to act on it: a command whose dry run is its
-    default, without --apply, says "with --apply"."""
+    """The line a dry run ends with when it found something to do (#1880); an
+    empty plan ends with `nothing_to_do_note`, a refused one with its refusal.
+    `rerun` is how to act on it: a command whose dry run is its default,
+    without --apply, says "with --apply"."""
     return f"[dim]dry run: nothing was changed. Run it again {rerun}.[/]"
+
+
+def nothing_to_do_note() -> str:
+    """A dry run's last line when its plan is empty: "run it again" there sent
+    the operator to a real run that does nothing either (ERRMSG3-6)."""
+    return "[dim]dry run: nothing was changed, and there is nothing to do.[/]"
 
 
 def registry() -> tuple[Guardrail, ...]:
@@ -250,7 +257,7 @@ def given(command: str, names: list[str] | None, reason: str | None) -> dict[str
     `--skip-<id>`s generated for it (skip_options), as one: `--skip-eod-fence`
     is `eod-fence`, `--skip-torq-version stp1` is `TORQ_VERSION:stp1`. Refused,
     as a UqsUsageError: a name `command` does not take - unknown, another command's,
-    or not overridable - a component missing where the guardrail is waived per
+    or not overridable, checked first - a component missing where the guardrail is waived per
     component or given where it is not, one guardrail asked for both ways, an
     override without a reason, or a reason with no override: each a usage error
     (exit 2), one way for every mistake in the flags (#3246). The same waiver
@@ -261,8 +268,6 @@ def given(command: str, names: list[str] | None, reason: str | None) -> dict[str
         if reason is not None:
             raise UqsUsageError("--reason says why an --override is acceptable, and none was given")
         return {}
-    if not text:
-        raise UqsUsageError(f"{asked[0][1]} needs --reason: say why the check is bypassed")
     every = {g.id: g for g in registry()}
     ids = {spelled(gid): gid for gid in every}  # torq-version -> TORQ_VERSION (#1884)
     known = sorted(g.name for g in every.values() if g.overridable and command in g.commands)
@@ -299,4 +304,8 @@ def given(command: str, names: list[str] | None, reason: str | None) -> dict[str
                 f"give --override {g.id}"
             )
         out[name] = text
+    # The names first (ERRMSG3-10): a typo was told to justify a check that
+    # does not exist, and learned it was unknown only after adding --reason.
+    if not text:
+        raise UqsUsageError(f"{asked[0][1]} needs --reason: say why the check is bypassed")
     return out

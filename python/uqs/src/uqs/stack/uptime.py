@@ -20,7 +20,7 @@ from datetime import datetime
 
 from uqs.model import load_plan_q
 from uqs.model.declarations import read_declarations
-from uqs.model.jobs import job_rows
+from uqs.model.jobs import job_rows, refuse_a_process
 from uqs.paths import UqsError, UqsPaths
 from uqs.stack import runs
 
@@ -93,11 +93,19 @@ def _refuse_unless_streaming(paths: UqsPaths, job: str) -> None:
     declarations before any q starts - q's own refusal is a backtrace calling
     it a wiring bug (#2466). A bounded worker is named as one: its coverage
     is in the run ledger, not in uptime."""
-    kinds = {r["job"]: r["kind"] for r in job_rows(paths.repo_root)}
+    rows = job_rows(paths.repo_root)
+    kinds = {r["job"]: r["kind"] for r in rows}
+    if job not in kinds:
+        refuse_a_process(rows, job)
     if kinds.get(job) == "backfill":
         raise UqsError(
             f"{job} is a bounded worker: gaps reads a streaming job's uptime, and a "
             "worker's coverage is in `uqs job runs list`"
         )
-    if job not in kinds or kinds[job] == "reaction":
+    if kinds.get(job) == "reaction":  # ERRMSG3-9: job list lists it, so "no job" was false
+        raise UqsError(
+            f"{job} is a reaction: it runs on its worker's published windows, and gaps "
+            "reads a streaming job's uptime"
+        )
+    if job not in kinds:
         raise UqsError(f"no streaming job {job!r} - `uqs job list` names them")

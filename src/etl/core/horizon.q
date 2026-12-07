@@ -464,7 +464,7 @@
     (get ` sv ns,`publish)[first d`outputs;out];
     if[w0=.qetl.job.stream.withheld_n; :`published];
     w:.qetl.job.stream.withheld_last;
-    $[w[`withheld]<w`rows; `published; w[`reason] like "plant contract*"; `refused; `held]}
+    $[(w[`withheld]<w`rows) or w`named; `published; w[`reason] like "plant contract*"; `refused; `held]}
 
 / Private: log an event the transform threw on: it is expired, and the others go on.
 / @private

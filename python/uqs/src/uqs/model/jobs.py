@@ -29,7 +29,7 @@ from uqs.model.declarations import (
 from uqs.model.kinds import LISTED_KIND, REACTION
 from uqs.model.pipeline import PipelineKind
 from uqs.model.producers import BOUNDED, processes_by_table
-from uqs.paths import REACTION_DIR, STREAM_DIR, WORKER_DIR
+from uqs.paths import REACTION_DIR, STREAM_DIR, WORKER_DIR, UqsError
 
 #: The marker `uqs job new` writes into every placeholder.
 SCAFFOLD_MARKER = "SCAFFOLDED"
@@ -107,3 +107,14 @@ def job_rows(repo_root: Path) -> list[dict[str, Any]]:
                 }
             )
     return rows
+
+
+def refuse_a_process(rows: list[dict[str, Any]], name: str) -> None:
+    """Refuse `name` when it is the process of a job in `rows` (job_rows) rather
+    than a job: `job gaps demo_deals_feed1` was told there is no such streaming
+    job, as `job run` is not (ERRMSG3-9)."""
+    for row in rows:
+        if row.get("procname") == name and row["job"] != name:
+            raise UqsError(
+                f"{name} is a process, not a job: it runs {row['kind']} {row['job']} - name the job"
+            )
