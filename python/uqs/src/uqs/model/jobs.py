@@ -11,6 +11,11 @@ processes that publish what it watches.
 acts on without --override even-if-edited (`still_scaffold`): a marker other
 than the prose ones, and its stub unwritten. Any marker at all was the rule
 here, so a job remove refused as written was listed as a scaffold (#3402).
+One case is left on purpose (MODSCAF3-6): a `--transform` job carries no
+marker, and remove proves it untouched by comparing it with the scaffold's own
+templates (scaffold/remove_policy.transform_untouched), which this layer may not
+import. So it lists as `written` though remove would take it out. That errs
+toward calling a job written, never toward calling a written job a scaffold.
 """
 
 from __future__ import annotations

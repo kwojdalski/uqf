@@ -688,7 +688,7 @@ fixed-width time windows: OHLC, VWAP and volume per interval
   | `events`      | yes                                     | symbol                                  | the tickerplant table aggregated                                                                                                                                                                                                                                              | not a symbol                                                                                                                                            |
   | `transform`   | yes                                     | symbol                                  | a `.qetl.transform` with ONE input, the events plus a `bar_start` column the kind adds; one row per group per window out, carrying the grouping columns and `bar_start`. A backfill twin applies the same one (cutting the window itself with `.qetl.job.stream.bars.assign`) | not registered or not one input; an input without the `by` columns, `event_time` and `bar_start`, or an output without the `by` columns and `bar_start` |
   | `outputs`     | yes                                     | symbol list of one table                | the bar table                                                                                                                                                                                                                                                                 | not a one-table symbol list; `publishes` (retired)                                                                                                      |
-  | `width`       | yes                                     | timespan                                | the window length. Windows are half-open `[bar_start, bar_start+width)` on the event time; a row on a boundary opens the window that starts there. A window with no rows has no bar                                                                                           | not a positive timespan, or one that does not divide a day (a window would straddle midnight)                                                           |
+  | `width`       | yes                                     | timespan                                | the window length. Windows are half-open `[bar_start, bar_start+width)` on the event time; a row on a boundary opens the window that starts there. A window with no rows has no bar                                                                                           | not a positive timespan, or one that does not divide an hour (a window would straddle the plant's roll)                                                 |
   | `lateness`    | unless `event_time` is `time` (then 0D) | timespan, `0D` for none                 | a window closes, and its bar is published once, when its end plus `lateness` has passed                                                                                                                                                                                       | not a timespan of zero or more                                                                                                                          |
   | `period`      | yes                                     | timespan                                | how often closed windows are looked for                                                                                                                                                                                                                                       | as for a streaming job                                                                                                                                  |
   | `by`          | no                                      | symbols, default `sym`                  | the grouping columns                                                                                                                                                                                                                                                          | a column the transform's input or output does not carry                                                                                                 |
@@ -755,17 +755,17 @@ zone), and withholds a window length whose span reaches before it (logged when
 the set changes) rather than publishing a rate over part of its window. The job
 replays its input and restores from its own output (`restore_from`), so the
 first publication after a restart is the one an uninterrupted job would make,
-with two exceptions it cannot avoid (#3372). A tick catches up only the grid
+with one exception it cannot avoid (#3372). A tick catches up only the grid
 points within one span (the longest window plus `lookback` plus `lateness`) of
 its own and skips the older ones, logging a WARNING with the first, the last and
 how many: an outage longer than the span loses those points live, and the
 backfill twin writes them. The replay keeps at most two spans of input, however
-long the outage. And a caught-up point counts every row its window holds by the
-replay, where the running job would have counted only those received by its
-tick, so a row arriving within `lateness` after a point is in the caught-up
-point. Down across an end of day, the earlier days' logs are replayed one day at
-a time, the input only on the days a point it still catches up can reach
-(`catch_up_days`), its own output on the others.
+long the outage. Every grid point, live or caught up, reads only the rows
+received by it (the buffer keeps each row's receipt, #3429), so a row arriving
+within `lateness` after a point is in later points only, whenever the timer
+fired or the job restarted. Down across an end of day, the earlier days' logs
+are replayed one day at a time, the input only on the days a point it still
+catches up can reach (`catch_up_days`), its own output on the others.
 `.qetl.job.stream.rolling.compute` and `series` are the pure form, for a
 backfill twin reading the HDB at a fixed cadence. `define` installs `pending`,
 `dropped`, `last_as_of`, `covered_from`, `withheld`, `publish`, `now`,

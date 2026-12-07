@@ -18,7 +18,10 @@
 
 .qt.qtorq.compress.survey.setUp_fresh:{[]
     .qt.fixture.torq_cmp.load[];
-    `.qt.qtorq.compress.survey.saved set (.qetl.coverage.unreleased;.qtorq.reload_hdb;.qtorq.compress.apply_plan);
+    `.qt.qtorq.compress.survey.saved set (.qetl.coverage.unreleased;.qtorq.reload_hdb;.qtorq.compress.apply_plan;
+        .qtorq.compress.written_since;getenv`UQF_COMPRESS_FULL_SWEEP_DAYS;getenv`UQF_COMPRESS_REPLAN_DAYS);
+    `.qtorq.compress.swept set 0b;
+    `.qtorq.compress.written_since set {[] 0Nd};
     `.qt.qtorq.compress.survey.writing set ([] dataset:`symbol$(); date:`date$());
     `.qetl.coverage.unreleased set {[at] .qt.qtorq.compress.survey.writing};
     `.qt.qtorq.compress.survey.reloads set 0;
@@ -36,6 +39,9 @@
     `.qetl.coverage.unreleased set .qt.qtorq.compress.survey.saved 0;
     `.qtorq.reload_hdb set .qt.qtorq.compress.survey.saved 1;
     `.qtorq.compress.apply_plan set .qt.qtorq.compress.survey.saved 2;
+    `.qtorq.compress.written_since set .qt.qtorq.compress.survey.saved 3;
+    setenv[`UQF_COMPRESS_FULL_SWEEP_DAYS;.qt.qtorq.compress.survey.saved 4];
+    setenv[`UQF_COMPRESS_REPLAN_DAYS;.qt.qtorq.compress.survey.saved 5];
     .qt.fixture.torq_cmp.unload[];
     }
 
@@ -281,3 +287,60 @@
     shape:{[t] `table`partition`column xasc select table, partition, column, action from t};
     .qunit.assertEquals[shape hk;shape cli;"the same files, changed the same way"];
     .qunit.assertTrue[0<count hk;"and something was changed"]}
+
+/ --- how far back the scheduled run plans (GROWTH3-9) --------------------------
+
+/ A full-sweep interval today is never a multiple of: the run is bounded.
+.qt.qtorq.compress.survey.not_a_sweep_day:{[] setenv[`UQF_COMPRESS_FULL_SWEEP_DAYS;string 1+.z.D-2000.01.01];}
+
+.qt.qtorq.compress.survey.test_reach_is_the_largest_minage_plus_the_replan_days:{[t]
+    setenv[`UQF_COMPRESS_FULL_SWEEP_DAYS;enlist "7"];
+    setenv[`UQF_COMPRESS_REPLAN_DAYS;enlist "3"];
+    c:.qt.qtorq.compress.survey.rows[];
+    .qunit.assertEquals[.qtorq.compress.reach[c;0Nd;2026.12.08;1b];13;"minage 10, plus 3"];
+    .qunit.assertEquals[.qtorq.compress.reach[c;2026.10.01;2026.12.08;1b];68;"back to a day written into the past"];
+    .qunit.assertEquals[.qtorq.compress.reach[c;0Nd;2026.12.08;0b];0W;"everything on the process's first run"];
+    .qunit.assertEquals[.qtorq.compress.reach[c;0Nd;2026.12.05;1b];0W;"and on a full-sweep day, one in seven"];
+    setenv[`UQF_COMPRESS_FULL_SWEEP_DAYS;enlist "1"];
+    .qunit.assertEquals[.qtorq.compress.reach[c;0Nd;2026.12.08;1b];0W;"a sweep of 1 plans everything every run"];
+    setenv[`UQF_COMPRESS_REPLAN_DAYS;"soon"];
+    setenv[`UQF_COMPRESS_FULL_SWEEP_DAYS;enlist "7"];
+    .qunit.assertEquals[.qtorq.compress.reach[c;0Nd;2026.12.08;1b];17;"an unreadable value is the default, 7"]}
+
+.qt.qtorq.compress.survey.test_the_scheduled_run_does_not_replan_partitions_past_the_policy:{[t]
+    root:.qt.qtorq.compress.survey.hdb[];
+    .qt.qtorq.compress.survey.not_a_sweep_day[];
+    `.qtorq.compress.swept set 1b;
+    r:.qt.qtorq.compress.survey.scheduled[root];
+    .qunit.assertEquals[count r;0;"days 20 and 30 are past minage 10 plus 7, so not planned"];
+    .qunit.assertTrue[not any .qt.qtorq.compress.survey.compressed[root;.z.D-20;`trade];"and not touched"]}
+
+.qt.qtorq.compress.survey.test_the_scheduled_run_still_compresses_a_day_backfilled_into_the_past:{[t]
+    root:.qt.qtorq.compress.survey.hdb[];
+    .qt.qtorq.compress.survey.not_a_sweep_day[];
+    `.qtorq.compress.swept set 1b;
+    `.qtorq.compress.written_since set {[] .z.D-20};
+    r:.qt.qtorq.compress.survey.scheduled[root];
+    .qunit.assertTrue[all .qt.qtorq.compress.survey.compressed[root;.z.D-20;`trade];"the day the ledger saw written is compressed"];
+    .qunit.assertTrue[not any .qt.qtorq.compress.survey.compressed[root;.z.D-30;`trade];"an older day nobody wrote is not replanned"];
+    .qunit.assertEquals[exec distinct partition from r;enlist .z.D-20;"and the run says so"]}
+
+.qt.qtorq.compress.survey.test_the_first_scheduled_run_sweeps_every_partition_once:{[t]
+    root:.qt.qtorq.compress.survey.hdb[];
+    .qt.qtorq.compress.survey.not_a_sweep_day[];
+    r:.qt.qtorq.compress.survey.scheduled[root];
+    .qunit.assertEquals[asc exec distinct partition from r;.z.D-30 20;"the first run reaches every partition"];
+    .qunit.assertTrue[.qtorq.compress.swept;"and is remembered as the sweep"]}
+
+.qt.qtorq.compress.survey.test_written_since_is_the_first_day_of_each_claim_recorded_lately:{[t]
+    f:.qt.qtorq.compress.survey.saved 3;
+    keep:(.qetl.coverage.ledger_path;.qetl.coverage.read_disk);
+    `.qetl.coverage.ledger_path set {[] "/nonexistent/etl_coverage"};
+    none:f[];
+    `.qetl.coverage.ledger_path set {[] getenv`HOME};
+    `.qetl.coverage.read_disk set {[] ([] range_from:2026.03.04D10:00:00 2025.01.01D00:00:00; recorded_at:(.z.p-1D;.z.p-30D))};
+    lately:f[];
+    `.qetl.coverage.ledger_path set keep 0;
+    `.qetl.coverage.read_disk set keep 1;
+    .qunit.assertEquals[none;0Nd;"no ledger, nothing written"];
+    .qunit.assertEquals[lately;2026.03.04;"the claim recorded a day ago counts, the one a month ago does not"]};

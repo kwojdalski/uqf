@@ -364,7 +364,39 @@
     .qunit.assertEquals[count .qt.qetl.job.stream.rolling.ns[nm;`dropped];0;"not dropped"];
     `.qt.qetl.job.stream.rolling.sent set ();
     .qt.qetl.job.stream.rolling.ns[nm;`evaluate] as_of+0D00:00:10;
-    .qunit.assertEquals[(.qt.qetl.job.stream.rolling.cell[.qt.qetl.job.stream.rolling.published[];`a;0D00:01])`n`total;(2;11f);"in the next publication"]};
+    p:select from .qt.qetl.job.stream.rolling.published[] where k=`a, window=0D00:01;
+    / a grid point reads the rows received by it (#3429): the points before the row arrived are cut without it
+    arrived:as_of+0D00:00:05;
+    .qunit.assertEquals[exec n from p where as_of<arrived;4#1;"not in the points it arrived after"];
+    .qunit.assertEquals[first each exec (n;total) from p where as_of=arrived;(2;11f);"in the first publication after it arrived"]};
+
+/ #3429: a grid point after a restart counts only the rows received by it, as the job running at it did. Live, a row
+/ arriving after its point within the lateness is in later points only; replayed, the buffer holds it already.
+.qt.qetl.job.stream.rolling.test_a_restart_cuts_a_caught_up_point_on_the_rows_received_by_it:{[t]
+    nm:.qt.qetl.job.stream.rolling.jobwith[`rt_rcv;@[.qt.qetl.job.stream.rolling.decl[];`windows`period;:;(enlist 0D00:01;0D00:00:05)]];
+    t0:.qt.qetl.job.stream.rolling.t0;
+    out0:([] time:enlist t0; k:enlist `b; window:enlist 0D00:01; as_of:enlist t0; n:enlist 1; total:enlist 1f; mean:enlist 1f);
+    .qt.qetl.job.stream.rolling.restart[nm;((`rt_out;out0);
+        (`rt_events;.qt.qetl.job.stream.rolling.row[t0+0D00:00:04;t0+0D00:00:04;`a;1f]);
+        / happened before the 10:00:05 point, received after it
+        (`rt_events;.qt.qetl.job.stream.rolling.row[t0+0D00:00:04.5;t0+0D00:00:07;`a;10f]))];
+    `.qt.qetl.job.stream.rolling.sent set ();
+    .qt.qetl.job.stream.rolling.ns[nm;`evaluate] t0+0D00:00:08;
+    p:select from .qt.qetl.job.stream.rolling.published[] where k=`a;
+    .qunit.assertEquals[first each exec (as_of;n;total) from p;(t0+0D00:00:05;1;1f);"the point an uninterrupted job published at 10:00:05, without the row received at 10:00:07"];
+    .qunit.assertEquals[.qt.qetl.job.stream.rolling.ns[nm;`evaluate] t0+0D00:00:10;1;"the next point publishes"];
+    p:select from .qt.qetl.job.stream.rolling.published[] where k=`a, as_of=t0+0D00:00:10;
+    .qunit.assertEquals[first each exec (n;total) from p;(2;11f);"and carries the row"]};
+
+.qt.qetl.job.stream.rolling.test_an_input_carrying_the_receipt_column_is_refused:{[t]
+    if[not `rollingtest_rcvclash in .qetl.transform.defined[];
+        ex:enlist `inputs`expected!(enlist[`ev]!enlist ([] time:enlist 2026.10.09D10:01:00; t:enlist 2026.10.09D10:00:30; k:enlist `a; v:enlist 1f;
+            window:enlist 0D00:01; as_of:enlist 2026.10.09D10:01:00; inside:enlist 1b; qetl_received:enlist 2026.10.09D10:01:00);
+            ([] k:enlist `a; window:enlist 0D00:01; as_of:enlist 2026.10.09D10:01:00; n:enlist 1; total:enlist 1f; mean:enlist 1f));
+        .qetl.transform.define[`rollingtest_rcvclash;`inputs`output`fn`examples!(enlist[`ev]!enlist update qetl_received:`timestamp$() from .qt.qetl.job.stream.rolling.offered;
+            .qt.qetl.job.stream.rolling.stats;.qt.qetl.job.stream.rolling.stat;ex)]];
+    .qunit.assertThrows[.qetl.job.stream.at_rolling[`rt_rcvx;];@[.qt.qetl.job.stream.rolling.decl[];`transform;:;`rollingtest_rcvclash];
+        "*rt_rcvx's transform input carries qetl_received, the column the shell keeps each row's receipt in*";"the shell's own column"]};
 
 .qt.qetl.job.stream.rolling.test_a_row_beyond_the_lateness_is_dropped_and_not_published:{[t]
     nm:.qt.qetl.job.stream.rolling.job`rt_l;
@@ -610,14 +642,14 @@
     .qt.qetl.job.stream.rolling.live[nm;sc];
     rows:raze {x 2} each sc where not `tick=sc[;1];
     / A twin reads history, which holds every row, the one dropped as too late
-    / included; the live job had only what had arrived by each instant and
-    / accepted. Given the same input - the rows received by the tick and
+    / included; the live job had only what had arrived by each grid point and
+    / accepted (#3429). Given the same input - the rows received by the point and
     / within the lateness - the two are the same series. Each tick publishes
     / every 1s grid point since the one before (#2457).
     accepted:rows where (rows[`time]-rows`t)<=0D00:00:10;
     ticks:.qt.qetl.job.stream.rolling.t0+0D00:00:30 0D00:01:30 0D00:05:00 0D00:05:30 0D00:07:00;
     owed:(enlist enlist first ticks),{[a;b] a+(0D00:00:01*(1+til "j"$(b-a) div 0D00:00:01))}'[-1_ticks;1_ticks];
-    twin:raze {[nm;accepted;tk;pts] .qetl.job.stream.rolling.series[nm;select from accepted where time<=tk;pts]}[nm;accepted]'[ticks;owed];
+    twin:raze {[nm;accepted;pt] .qetl.job.stream.rolling.series[nm;select from accepted where time<=pt;enlist pt]}[nm;accepted] each raze owed;
     .qunit.assertTrue[0<count twin;"the twin produces a series"];
     .qunit.assertEquals[twin;.qt.qetl.job.stream.rolling.published[];"the same input, one statistic, two lifecycles"];
     / and the full history differs from the live series exactly where a row came late:

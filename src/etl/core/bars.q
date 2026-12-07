@@ -32,8 +32,11 @@
 / window is also closed at end of day (on_endofday, #943), for every window of
 / the day that ended, whatever its lateness: the open window must not wait for
 / a tick that, at the day's roll, belongs to the next day. That is why a width
-/ must divide a day (#2422): then no window straddles the roll, and every
-/ window end of day closes has ended.
+/ must divide an hour (#2422, #3429): windows are cut on q's epoch, a midnight,
+/ and the plant rolls on a whole UTC hour (17:00 New York is 21:00 or 22:00
+/ UTC, #3261), so no window straddles the roll and every window end of day
+/ closes has ended. A width that divides only a day (2h, 8h) would straddle a
+/ 21:00 roll; a plant rolling off the whole hour is warned of at end of day.
 / .
 / REPLAY. The job subscribes to its own output as well and replays with it
 / (restore_from, #943): a replayed bar evicts its window's rows, so a restart
@@ -92,7 +95,7 @@
 / @param name the job's name
 / @param decl dict of procname, events (the table aggregated), transform (one
 /   input, the events plus bar_start), outputs (a one-table symbol list: the bar table), width (dividing
-/   a day) and lateness (timespans, lateness may be 0D), period (the timer, how often
+/   an hour) and lateness (timespans, lateness may be 0D), period (the timer, how often
 /   closed windows are looked for); optionally procname (default `<name>1), by (grouping columns, default
 /   `sym), event_time (default `time), owns (column -> value marking its own rows
 /   on an output shared with another job, #3153), and the passthrough options of
@@ -116,10 +119,10 @@
         'who,"'s outputs must be a symbol list of exactly one table - the table it publishes, e.g. enlist `my_table"];
     if[not $[-16h=type decl`width; 0D<decl`width; 0b];
         'who,"'s width must be a positive timespan"];
-    / windows are cut on q's epoch, a midnight: only a width that divides a day makes the
-    / last window end at the roll, which end of day closes every window by (#2422)
-    if[0<>(`long$1D) mod `long$decl`width;
-        'who,"'s width ",string[decl`width]," does not divide a day - a window would straddle midnight, and end of day would close it early"];
+    / windows are cut on q's epoch, a midnight, and the plant rolls on a whole UTC hour (#3261): only a width that
+    / divides an hour makes a window end at the roll, which end of day closes every window by (#2422, #3429)
+    if[0<>(`long$0D01) mod `long$decl`width;
+        'who,"'s width ",string[decl`width]," does not divide an hour - a window would straddle the plant's roll, and end of day would close it early"];
     if[not $[-16h=type decl`lateness; 0D<=decl`lateness; 0b];
         'who,"'s lateness must be a timespan, 0D for none"];
     if[not $[-16h=type decl`period; 0D<decl`period; 0b];
@@ -199,6 +202,14 @@
 / @private
 .qetl.job.stream.bars.wkey:{[cs;t] flip value flip cs#t}
 
+/ Private: which rows of x name a window held in c (both carrying the key columns ck). Only the rows of c whose
+/ bar_start is one of x's are compared as rows: a bars job on the plant's `time` remembers a day of closed windows,
+/ and a general-list `in` over all of them cost ~75ns a closed row on every batch (#3429).
+/ @private
+.qetl.job.stream.bars.held:{[ck;x;c]
+    c:c where c[`bar_start] in distinct x`bar_start;
+    $[count c; .qetl.job.stream.bars.wkey[ck;x] in .qetl.job.stream.bars.wkey[ck;c]; (count x)#0b]}
+
 / Private: buffer one batch of events - cut to the window each row belongs to,
 / and refused when that window is already out - or, for the bar table, record
 / the windows it holds as published. A batch on any other table is ignored.
@@ -228,7 +239,7 @@
         x:x where not blank; rcv:rcv where not blank];
     / a window of a day end of day `close closed is out, whether or not it had a bar (#3337)
     stale:((x[`bar_start]+(d`width)+.qetl.job.stream.bars.refuse_after[d])<=rcv) | x[`bar_start]<get ` sv ns,`closed_before;
-    out:stale | .qetl.job.stream.bars.wkey[ck;x] in .qetl.job.stream.bars.wkey[ck;get ` sv ns,`closed];
+    out:stale | .qetl.job.stream.bars.held[ck;x;get ` sv ns,`closed];
     / replaying, a row of a window whose bar the log already holds is in that bar, not late:
     / TorQ replays a day table by table, the output's log before the input's (#3153), and
     / in the other order the bar evicts the row without a word
@@ -242,9 +253,11 @@
     / allowance: a row stamped since is refused by `stale` alone. On the log clock,
     / not the timer's `now`: a job behind its queue still holds rows stamped before
     / the timer closed their window, and must refuse them, as a replay does (#2459).
+    / Rebuilt only once the oldest has aged out, not on every batch (#3429).
     if[count stamps:rcv where not null rcv;
         cq:` sv ns,`closed;
-        cq set (get cq) where (((get cq)`bar_start)+(d`width)+.qetl.job.stream.bars.refuse_after[d])>max stamps];
+        ends:((d`width)+.qetl.job.stream.bars.refuse_after[d])+(get cq)`bar_start;
+        if[$[count ends; (min ends)<=max stamps; 0b]; cq set (get cq) where ends>max stamps]];
     }
 
 / Private: windows the log or the plant says are published: evict their
@@ -253,8 +266,8 @@
 .qetl.job.stream.bars.mark_published:{[ns;ck;x]
     if[0=count x; :()];
     pq:` sv ns,`pending; cq:` sv ns,`closed;
-    .qetl.job.stream.evict[pq;.qetl.job.stream.bars.wkey[ck;get pq] in .qetl.job.stream.bars.wkey[ck;x]];
-    new:distinct (ck#x) where not .qetl.job.stream.bars.wkey[ck;x] in .qetl.job.stream.bars.wkey[ck;get cq];
+    .qetl.job.stream.evict[pq;.qetl.job.stream.bars.held[ck;get pq;x]];
+    new:distinct (ck#x) where not .qetl.job.stream.bars.held[ck;x;get cq];
     cq insert new;
     }
 
@@ -343,6 +356,10 @@
     hold:$[`lateness=d`end_of_day; d`lateness; 0D];
     / the plant's roll, not UTC midnight: a plant rolling at 17:00 New York ends the day at 21:00 or 22:00 UTC (#3261)
     roll:.qetl.job.stream.bars.roll_of[name;dt];
+    / a roll off the width's grid (a half-hour zone, an odd rolltimeoffset) leaves a window straddling it (#3429)
+    if[0<>(`long$roll) mod `long$d`width;
+        .qetl.log.ch.warn[`eod;"the plant's roll is not on the bar grid - a window straddles it, and its rows after the roll are refused as late";
+            (enlist[`transform]!enlist name),`roll`width!(roll;d`width)]];
     if[`close=d`end_of_day; (` sv (.qetl.job.stream.namespace name),`closed_before) set roll];
     n:.qetl.job.stream.bars.close_windows[name;{[roll;w;hold;p] (p[`bar_start]+w+hold)<=roll}[roll;d`width;hold]];
     / a window of the day still open (held by the lateness, or by a check) holds the day: its marker moves on only once

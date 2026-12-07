@@ -53,6 +53,20 @@
     .qetl.job.continuous.save_cursor_value[`demo_deals_feed;`deal_time`deal_id!(.qt.qetl.verify.capture.d[2];2)];
     .qunit.assertEquals[a~.qetl.verify.snapshot `demo_deals;0b;"a saved cursor shows in the snapshot"]};
 
+/ GROWTH3-6: the snapshot holds a digest of each status file, not its bytes, and a
+/ same-length rewrite still shows.
+.qt.qetl.verify.capture.test_the_snapshot_holds_digests_and_sees_a_same_length_rewrite:{[t]
+    f:hsym `$"build/test-status/vc_growth/big.txt";
+    f 0: enlist 100000#"a";
+    a:.qetl.verify.snapshot `demo_deals;
+    e:first (a`files) where f~/:first each a`files;
+    .qunit.assertEquals[last e;md5 "c"$read1 f;"the file is held as its md5"];
+    .qunit.assertTrue[100000>-22!a`files;"so the snapshot does not hold the file's bytes"];
+    f 0: enlist 100000#"b";
+    b:.qetl.verify.snapshot `demo_deals;
+    hdel f; hdel hsym `$"build/test-status/vc_growth";
+    .qunit.assertEquals[a~b;0b;"a rewrite of the same length is a difference"]};
+
 .qt.qetl.verify.capture.test_a_producer_that_saves_a_cursor_is_caught:{[t]
     .qt.qetl.verify.capture.declare_rogue[{[c] .qetl.job.continuous.save_cursor[`vc_rogue;2026.01.01D00:00:00]; select from .qpipe.source.demo_deals.fixture[] where deal_time>c}];
     c:.qetl.verify.capture[`demo_deals;.qt.qetl.verify.capture.d 1;.qt.qetl.verify.capture.d 4];

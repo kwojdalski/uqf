@@ -220,6 +220,19 @@ def test_the_remote_exit_code_is_passed_through(server, monkeypatch):
     assert control.run(r, ["summary"], tty=False) == 3
 
 
+@pytest.mark.parametrize("code", [64, 66, 255])
+def test_a_remote_uqs_exit_code_kept_for_ssh_or_the_checks_is_not_misread(
+    server, monkeypatch, capfd, code
+):
+    """DEPLOY3-11: uqs passes on what torq.sh or q exited with, so a 255 or a 64
+    of the remote command's own was reported as an unreachable target or a
+    missing release. It is named and passed on as 1 instead."""
+    monkeypatch.setenv("FAKE_EXIT", str(code))
+    r = control.remote_for("uat", Path("."))
+    assert control.run(r, ["summary"], tty=False) == 1
+    assert f"the command exited {code}, a code uqs --target keeps" in capfd.readouterr().err
+
+
 def test_an_unreachable_target_says_ssh_failed(server):
     with pytest.raises(UqsError, match="could not reach target down .* over ssh"):
         control.run(control.remote_for("down", Path(".")), ["summary"], tty=False)

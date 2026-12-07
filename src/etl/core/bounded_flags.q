@@ -133,9 +133,10 @@
     cap:run_spec`max_read_span;
     span:.qetl.job.bounded.read_span[cfg;run_spec`range_from;run_spec`range_to];
     if[span>cap;
-        '"max_read_span: ",string[worker],"'s widest window reads ",string[span]," (the window ",string[(cfg`width)&run_spec[`range_to]-run_spec`range_from],
-         " plus the source's read margin ",string[.qetl.source.read_margin cfg`source],"), over -max_read_span ",string[cap],
-         " - not clipped: narrow the range or the worker's width, or raise the cap"];
+        / the remedy before the parts: a refusal over 254 bytes is cut, and refuse logs it whole (#3404)
+        .qetl.job.bounded.state.refuse "max_read_span: ",string[worker],"'s widest window reads ",string[span],", over -max_read_span ",string[cap],
+         " - not clipped: narrow the range or the worker's width, or raise the cap (the window ",string[(cfg`width)&run_spec[`range_to]-run_spec`range_from],
+         " plus the source's read margin ",string[.qetl.source.read_margin cfg`source],")"];
     run_spec}
 
 / One bound of a run's range, from its flag's text: a timestamp through

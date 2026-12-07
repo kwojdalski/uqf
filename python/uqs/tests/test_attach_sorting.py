@@ -785,3 +785,34 @@ def test_a_shared_stack_file_keeps_its_owner_when_uqs_replaces_it(tmp_path, monk
     sort_csv.write_text("tabname,att,column,sort\n")
     sort_file._replace(sort_csv, "tabname,att,column,sort\nfx,p,sym,1\n", tmp_path / "backup")
     assert [n.split(".")[1] for n in chowned] == ["database", "sort"], chowned
+
+
+def test_a_hard_linked_shared_stack_file_is_refused_not_split_from_its_links(tmp_path):
+    """ATTACH3-14: a replace gives the path a new inode, so every other hard
+    link to a stack's schema file, sort.csv or process.csv went on holding the
+    old text, unseen. The plan refuses it up front and the write refuses it
+    too, and the file and its link are left as they were."""
+    import os
+
+    from uqs.attach import registry, schema_files
+    from uqs.attach.config import unreplaceable
+
+    schema = tmp_path / "database.q"
+    schema.write_text("trade:([] time:`timestamp$())\n")
+    sort_csv = tmp_path / "sort.csv"
+    sort_csv.write_text("tabname,att,column,sort\n")
+    procs = tmp_path / "process.csv"
+    procs.write_text("host,port,proctype,procname\n")
+    for f in (schema, sort_csv, procs):
+        os.link(f, f.with_name(f.name + ".link"))
+        assert "2 hard links" in unreplaceable(f)
+    text = schema.read_text()
+    with pytest.raises(AttachmentError, match="has 2 hard links"):
+        schema_files.LocalFile(str(schema))._replace(text, text + "/ added\n")
+    with pytest.raises(AttachmentError, match="has 2 hard links"):
+        sort_file._replace(sort_csv, "tabname,att,column,sort\nfx,p,sym,1\n", tmp_path / "bk")
+    with pytest.raises(AttachmentError, match="has 2 hard links"):
+        registry.write(procs, b"host,port,proctype,procname\nlocalhost,1,x,y\n")
+    for f in (schema, sort_csv, procs):
+        assert f.read_text() == f.with_name(f.name + ".link").read_text()
+        assert f.stat().st_nlink == 2

@@ -79,7 +79,7 @@
 / goes in here.
 / @param t the trades judged
 / @param m the market: needs trades (time sym size) when volume is not given
-/ @param p coef (the fitted constant; required); sigma (the period's volatility, a fraction; required); volume (the period's volume, an atom or one per trade; default the session's tape volume); session_start (default 0D)
+/ @param p coef (the fitted constant; required); sigma (the period's volatility, a fraction; required); volume (the period's volume, an atom or one per trade; default the session's tape volume); session_start (default 0D); session_tz (the zone session_start is read in, default UTC)
 / @return the expected cost in bps per trade, null where the volume is unknown or not positive
 / @throws error when coef or sigma is null or not positive, or for a bad t, m or param
 / @eg .qf.exec.bench_sqrt_impact[([] time:enlist 2026.09.17D10:00:00.000000000; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1; size:enlist 1e6; side:enlist 1);::;`coef`sigma`volume!(1f;0.004;1e8)]  -> ,4f
@@ -120,14 +120,14 @@
 / cutoff never counts.
 / @param t the trades: sym
 / @param tape the public trades: time, sym and size; may be empty
-/ @param start the time of day a session starts at
+/ @param start the session start and its zone (bench_session_start)
 / @param cutoff the instant to read before, one per trade
 / @return a float vector aligned to t, null where the cutoff is null or nothing printed before it in its session
 / @private
 .qf.exec.bench_session_volume_before:{[t;tape;start;cutoff]
     n:count t;
     if[(0=n) or 0=count tape; :.qf.exec.bench_null t];
-    opens:.qf.exec.bench_session_open[.qf.exec.bench_session[cutoff;start];start];
+    opens:.qf.exec.bench_zoned_open[.qf.exec.bench_zoned_session[cutoff;start];start];
     timed:not null cutoff;
     / a null cutoff is read at any instant and nulled after, so the clock is never asked at a null time
     filler:2000.01.01D00:00:00.000000000;
@@ -139,14 +139,14 @@
 / prints .qf.exec.bench_volume_prints counts - the volume clock's rule, so a correction print is not volume here either.
 / @param t the trades
 / @param tape the public trades: time, sym and size; may be empty
-/ @param start the time of day a session starts at
+/ @param start the session start and its zone (bench_session_start)
 / @return a float vector aligned to t, null where the tape has nothing of that instrument and session
 / @private
 .qf.exec.bench_session_volume:{[t;tape;start]
     if[(0=count t) or 0=count tape; :.qf.exec.bench_null t];
     tape:tape where .qf.exec.bench_volume_prints tape;
-    tape_key:.qf.exec.bench_group_key (tape`sym;.qf.exec.bench_session[tape`time;start]);
-    t_key:.qf.exec.bench_group_key (t`sym;.qf.exec.bench_session[t`time;start]);
+    tape_key:.qf.exec.bench_group_key (tape`sym;.qf.exec.bench_zoned_session[tape`time;start]);
+    t_key:.qf.exec.bench_group_key (t`sym;.qf.exec.bench_zoned_session[t`time;start]);
     totals:0!select total:sum `float$size by tape_key from ([] tape_key:tape_key; size:tape`size);
     volume:.qf.exec.bench_lookup[totals`tape_key;totals`total;t_key];
     ?[volume>0f;volume;0n]};
@@ -175,5 +175,5 @@
 / The registry rows of the benchmarks that are a cost, a ratio or a sigma.
 .qf.exec.bench_register `name`level`needs`defaults`unit`kind!(`reversion;`market;`book.time`book.sym`book.mid;`horizons`stat`max_age!(0D00:00:01 0D00:00:10 0D00:01;`end;.qf.mkt.reference_max_age);`bps;`cost);
 .qf.exec.bench_register `name`level`needs`defaults`unit`kind!(`spread_capture;`market;`book.time`book.sym`book.bid`book.ask;.qf.exec.bench_book_defaults;`ratio;`cost);
-.qf.exec.bench_register `name`level`needs`defaults`unit`kind!(`sqrt_impact;`market;`trades.time`trades.sym`trades.size;`coef`sigma`volume`session_start!(0n;0n;0n;0D);`bps;`cost);
+.qf.exec.bench_register `name`level`needs`defaults`unit`kind!(`sqrt_impact;`market;`trades.time`trades.sym`trades.size;`coef`sigma`volume`session_start`session_tz!(0n;0n;0n;0D;`UTC);`bps;`cost);
 .qf.exec.bench_register `name`level`needs`defaults`unit`kind!(`vol_norm_cost;`market;`book.time`book.sym`book.mid;.qf.exec.bench_book_defaults,enlist[`sigma]!enlist 0n;`sigma;`cost);

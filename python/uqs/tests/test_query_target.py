@@ -43,6 +43,8 @@ if "-N" in argv:
     s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     s.bind((spec[0], int(spec[1])))
     s.listen(8)
+    sys.stderr.write(f"debug1: Local forwarding listening on {{spec[0]}} port {{spec[1]}}.\\n")
+    sys.stderr.flush()
     with open(os.path.join(log, "tunnel.pid"), "w") as f:
         f.write(str(os.getpid()))
     while True:

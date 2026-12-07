@@ -102,8 +102,8 @@ BROWSE = ".uqf.browse"
 #: superseded*, so a read without an as-of silently reports withdrawn claims
 #: as current.
 #:
-#: The as-of is a REQUIRED parameter for the reason `source_version` is
-#:: an optional filter is one a caller forgets, and forgetting this one
+#: The as-of is a REQUIRED parameter for the reason `source_version` is:
+#: an optional filter is one a caller forgets, and forgetting this one
 #: returns a plausible interval list rather than an error. /coverage passes
 #: the API host's clock (routes/query.py `_coverage`), not the gateway's
 #: `.z.p`: the claims are stamped by the stack's clock, so an API host whose

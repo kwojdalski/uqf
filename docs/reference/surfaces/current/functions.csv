@@ -694,6 +694,7 @@ qetl.job.stream.rolling,evaluate,function,2,name now
 qetl.job.stream.rolling,history_span,function,1,name
 qetl.job.stream.rolling,installed,value,,
 qetl.job.stream.rolling,optional_keys,value,,
+qetl.job.stream.rolling,receipt,value,,
 qetl.job.stream.rolling,registry,dict,,
 qetl.job.stream.rolling,required_keys,value,,
 qetl.job.stream.rolling,roll_hooks,dict,,
@@ -1722,6 +1723,9 @@ qf.exec,bench_temp_impact,function,3,t m p
 qf.exec,bench_trade_floor,value,,
 qf.exec,bench_units,value,,
 qf.exec,bench_vol_norm_cost,function,3,t m p
+qf.exec,bench_zone_local,function,3,label tz times
+qf.exec,bench_zone_utc,function,3,label tz times
+qf.exec,bench_zones,value,,
 qf.exec,by_cols,function,1,d
 qf.exec,by_trade,function,1,matches
 qf.exec,cross_impact_at_horizons,function,8,quotes traded_sym impact_sym trade_time side pip_factor horizons ref_size
@@ -2157,6 +2161,7 @@ qf.util,fingerprint,function,1,spec
 qf.util,full,function,1,v
 qf.util,functional,function,1,
 qf.util,is_namespace,function,1,v
+qf.util,is_whole,function,2,v least
 qf.util,owned,function,1,
 qf.util,param_at_least,function,5,family name q k least
 qf.util,param_choice,function,5,family name q k allowed
@@ -3791,6 +3796,7 @@ qpipe.transform.exec_benchmark,lateness,value,,
 qpipe.transform.exec_benchmark,model_kind,value,,
 qpipe.transform.exec_benchmark,names,dict,,
 qpipe.transform.exec_benchmark,parent_orders_in,table,,
+qpipe.transform.exec_benchmark,parent_strings,function,1,t
 qpipe.transform.exec_benchmark,period,value,,
 qpipe.transform.exec_benchmark,reach_before,function,1,
 qpipe.transform.exec_benchmark,reload,function,1,

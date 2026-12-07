@@ -146,12 +146,20 @@ note - those two stay until you describe the job, so they do not keep it a
 scaffold. A test counts as written once it is no longer the generated stub,
 whatever header it kept. A source counts as used only where something reads it
 as a source (a worker's `source`, a `.qetl.source` call), not where a symbol
-happens to spell its name. When the job file is already gone, a name another job
-or process still answers to, or one a bundle installed, is refused rather than
-read as leftovers. It also lists, with line numbers, every other line that still
-names the job - an example script, another suite's test, a docs page that names
-it as code (a `code span`, a file, `.qpipe.job.<name>`) - and leaves those
-alone; `--strict` refuses to remove anything while any remain.
+happens to spell its name. A table is the other way round on purpose
+(MODSCAF3-4): any backtick symbol naming it in `src/`, `scripts/` or `tests/`
+keeps it, because a handler's `` t=`market_data `` or a transform's input
+dictionary uses a table that no declaration lists. A config key that spells a
+table's name keeps that table too: remove it by hand. `uqs job list` calls a job
+`scaffolded` by the same marker-and-stub rule, with one exception (MODSCAF3-6):
+a `--transform` job, which carries no marker, lists as `written` although
+`job remove` still recognizes its untouched text and removes it. When the job
+file is already gone, a name another job or process still answers to, or one a
+bundle installed, is refused rather than read as leftovers. It also lists, with
+line numbers, every other line that still names the job - an example script,
+another suite's test, a docs page that names it as code (a `code span`, a file,
+`.qpipe.job.<name>`) - and leaves those alone; `--strict` refuses to remove
+anything while any remain.
 
 ## After you run it
 

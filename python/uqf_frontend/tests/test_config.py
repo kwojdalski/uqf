@@ -201,3 +201,18 @@ def test_no_write_token_by_default_and_loopback_hosts(monkeypatch):
     s = Settings.from_env()
     assert s.write_token == ""
     assert s.allowed_hosts == ("localhost", "127.0.0.1", "::1")
+
+
+def test_the_capture_retention_is_read_and_bounded(monkeypatch):
+    """GROWTH3-12: the usage archive's rotated days kept, 30 unless set."""
+    import pytest
+
+    from uqf_frontend.config import Settings
+
+    monkeypatch.delenv("UQF_FRONTEND_CAPTURE_RETENTION_DAYS", raising=False)
+    assert Settings.from_env().capture_retention_days == 30
+    monkeypatch.setenv("UQF_FRONTEND_CAPTURE_RETENTION_DAYS", "3")
+    assert Settings.from_env().capture_retention_days == 3
+    monkeypatch.setenv("UQF_FRONTEND_CAPTURE_RETENTION_DAYS", "0")
+    with pytest.raises(ValueError, match="UQF_FRONTEND_CAPTURE_RETENTION_DAYS must be 1 to 3650"):
+        Settings.from_env()

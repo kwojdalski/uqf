@@ -147,6 +147,8 @@
 / @private
 .qetl.tick.require_batch:{[t;x]
     if[99h=type x;
+        if[not 98h=type key x;
+            '"publish: ",string[t]," was given a dictionary - publish a table (enlist a one-row dictionary) or a list of column vectors"];
         '"publish: ",string[t]," was given a KEYED table - a tickerplant appends, and upserting by key would silently drop ticks"];
     if[98h=type x; :1b];
     if[0h<>type x;
@@ -246,7 +248,13 @@
 .qetl.tick.learn:{[table_name;stamped]
     if[not table_name in key .qetl.tick.schemas;
         '"publish: ",string[table_name]," was published as a list of columns and has no declared schema, so the plant cannot name them - call .qetl.tick.schema first"];
-    flip (cols .qetl.tick.schemas table_name)!stamped}
+    c:cols .qetl.tick.schemas table_name;
+    if[(count c)<>count stamped;
+        '"publish: ",string[table_name]," was given ",string[-1+count stamped]," column(s) and its schema has ",string[-1+count c],
+            " besides time - the plant stamps time, so leave it out of a list of columns"];
+    if[1<count distinct count each stamped;
+        '"publish: ",string[table_name],"'s columns have different lengths (",(" " sv string 1_count each stamped),")"];
+    flip c!stamped}
 
 / Private: send one batch to every sink subscribed to that table.
 / @private

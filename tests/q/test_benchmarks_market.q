@@ -193,3 +193,34 @@
     .qunit.assertThrows[{[x] .qf.exec.bench_fixing[x;::;enlist[`fixing]!enlist 0D16:00 0D17:00]};one;"bench_fixing: param fixing must be a time of day*";"a fixing vector"];
     .qunit.assertThrows[{[x] .qf.exec.bench_session_vwap[x;::;enlist[`session_start]!enlist 0D00:00 0D01:00]};one;"bench_session_vwap: param session_start must be a time of day*";"a session_start vector"];
     .qunit.assertThrows[{[x] .qf.exec.bench_mid_at_trade[x;::;enlist[`lag]!enlist 0D00:00:01 0D00:00:02]};one;"bench_mid_at_trade: param lag must be a timespan, zero or more";"a lag vector"]};
+
+/ A fixing or a session start on a named zone's clock (#3430). The WMR fix is 16:00 London: 16:00 UTC in January (GMT)
+/ and 15:00 UTC in July (BST). A UTC time of day read one of them an hour off, and no single atom could price a batch
+/ that spans a daylight-saving change.
+.qt.qf.exec.benchmarks_market.test_fixing_reads_the_london_fix_on_londons_clock_across_daylight_saving:{[t]
+    book:([] time:2026.01.15D15:00 2026.01.15D16:00 2026.07.15D15:00 2026.07.15D16:00; sym:4#`EURUSD; mid:1.0300 1.0310 1.1500 1.1510);
+    judged:([] time:2026.01.15D10:00 2026.07.15D10:00; sym:2#`EURUSD; venue:`a`a; price:1.03 1.15; size:2#1e6; side:1 1);
+    m:enlist[`book]!enlist book;
+    .qunit.assertEquals[.qf.exec.bench_fixing[judged;m;`fixing`fixing_tz!(0D16:00;`$"Europe/London")];1.031 1.15;"16:00 UTC in January, 15:00 UTC in July"];
+    .qunit.assertEquals[.qf.exec.bench_fixing[judged;m;enlist[`fixing]!enlist 0D16:00];1.031 1.151;"UTC, the default, is unchanged"];
+    / 23:30 UTC on 15 July is 00:30 on the 16th in London: the fix of the 16th, of which the book has nothing
+    late:update time:2026.07.15D23:30 from 1#judged;
+    .qunit.assertTrue[null first .qf.exec.bench_fixing[late;m;`fixing`fixing_tz!(0D16:00;`$"Europe/London")];"the trade's date is London's"]};
+
+.qt.qf.exec.benchmarks_market.test_fixing_refuses_an_unknown_zone_or_a_date_before_its_daylight_rule:{[t]
+    judged:.qt.qf.exec.benchmarks.trade[0;1.1;1e6;1];
+    .qunit.assertThrows[{[x] .qf.exec.bench_fixing[x;::;`fixing`fixing_tz!(0D16:00;`$"Asia/Tokyo")]};judged;"bench_fixing: param fixing_tz must be one of UTC, Europe/London, America/New_York";"a zone without a written rule"];
+    old:update time:2006.07.03D10:00 from judged;
+    .qunit.assertThrows[{[x] .qf.exec.bench_fixing[x;::;`fixing`fixing_tz!(0D17:00;`$"America/New_York")]};old;"bench_fixing: America/New_York's daylight rule holds only from 2007*";"the US rule before 2007 was another"]};
+
+.qt.qf.exec.benchmarks_market.test_a_session_rolls_at_five_new_york_whatever_the_season:{[t]
+    / 17:00 New York is 21:00 UTC in July (EDT): prints at 20:30 (16:30 NY, the 15th's session), 21:30 (the 16th's) and 10:00 on the 16th
+    tape:([] time:2026.07.15D20:30 2026.07.15D21:30 2026.07.16D10:00; sym:3#`EURUSD; price:1.0 2.0 3.0; size:3#1f);
+    m:enlist[`trades]!enlist tape;
+    ny:`session_start`session_tz!(0D17:00;`$"America/New_York");
+    judged:([] time:enlist 2026.07.16D09:00; sym:enlist `EURUSD; venue:enlist `a; price:enlist 2.5; size:enlist 1f; side:enlist 1);
+    .qunit.assertEquals[.qf.exec.bench_session_vwap[judged;m;ny];enlist 2.5;"the 16th's session: (2 + 3) % 2"];
+    .qunit.assertEquals[.qf.exec.bench_session_vwap[judged;m;enlist[`session_start]!enlist 0D22:00];enlist 3f;"22:00 UTC, the winter roll, leaves 21:30 out"];
+    before:update time:2026.07.15D20:00 from judged;
+    .qunit.assertEquals[.qf.exec.bench_next_open[before;m;ny,enlist[`open_within]!enlist 0D01:00];enlist 2f;"the next session opens at 21:00 UTC, its first print at 21:30"];
+    .qunit.assertThrows[{[x;m] .qf.exec.bench_session_vwap[x;m;`session_start`session_tz!(0D17:00;`NYC)]}[;m];judged;"bench_session_vwap: param session_tz must be one of*";"an unknown zone"]};

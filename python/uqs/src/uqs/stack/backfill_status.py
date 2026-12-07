@@ -62,9 +62,11 @@ def _owners(attachment: str) -> list[dict[str, Any]]:
 
 def _latest_logs(state: Path) -> dict[str, Path]:
     """Each worker's newest log in `state`, by the `<worker>-<stamp>.log` it is named:
-    one destination can hold runs of several workers, and each has its own outcome."""
+    one destination can hold runs of several workers, and each has its own outcome.
+    Newest by the stamp in the name, which is fixed width and so sorts as a time - not
+    by a stat of every log, a cost that grew with every run ever made (GROWTH3-5)."""
     latest: dict[str, Path] = {}
-    for log in sorted((state / "logs").glob("*.log"), key=lambda p: p.stat().st_mtime):
+    for log in sorted((state / "logs").glob("*.log"), key=lambda p: p.name):
         latest[log.stem.rpartition("-")[0] or log.stem] = log
     return latest
 

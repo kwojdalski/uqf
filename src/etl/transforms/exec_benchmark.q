@@ -134,7 +134,7 @@
 / @param exe executions rows
 / @param fill_orders optional: fill_id, parent_id, placed_time, liquidity
 / @param parent_orders optional: parent_id and the parent's side, instants, quantity and limit
-/ @return a dictionary of ids (the fill_id of each, strings), t (the fills: level fill, or parent where the parent is known) and parents (the table m takes, empty when none is known)
+/ @return a dictionary of ids (the fill_id of each, strings), t (the fills: level fill, or parent where the parent is known; parent_id a string, empty where none is known) and parents (the table m takes, parent_id a string, empty when none is known)
 / @eg count (.qpipe.transform.exec_benchmark.fills_of[0#.qpipe.transform.exec_benchmark.fills_in;0#.qpipe.transform.exec_benchmark.fill_orders_in;0#.qpipe.transform.exec_benchmark.parent_orders_in])`t  ->  0
 .qpipe.transform.exec_benchmark.fills_of:{[exe;fill_orders;parent_orders]
     r:select from exe where not null source_time, side in 1 -1, clock=.qpipe.transform.exec_benchmark.clock, .qf.mkt.level_ok["f"$price;"f"$size];
@@ -143,12 +143,23 @@
     key_:r`fill_id;
     placed:.qf.exec.bench_lookup[fkey;fill_orders`placed_time;key_];
     liquidity:.qf.exec.bench_lookup[fkey;fill_orders`liquidity;key_];
-    pid:.qf.exec.bench_lookup[fkey;`$fill_orders`parent_id;key_];
-    pk:`$parent_orders`parent_id;
-    known:(not null pid) and pid in pk;
+    / and so is a parent id: one interned per parent grew the pool for the life of a backfill process (#3430)
+    n:count key_;
+    j:$[n; fkey?key_; `long$()];
+    pid:$[n&count fkey; (fill_orders`parent_id) j&(count fkey)-1; n#enlist ""];
+    pk:parent_orders`parent_id;
+    known:$[n; (j<count fkey) and (0<count each pid) and pid in pk; 0#0b];
     parents:([] parent_id:pk; side:parent_orders`side; decision_time:parent_orders`decision_time; start_time:parent_orders`start_time; end_time:parent_orders`end_time; total_qty:parent_orders`total_qty; limit_price:parent_orders`limit_price);
-    t:([] time:r`source_time; sym:r`sym; venue:r`venue; price:r`price; size:r`size; side:r`side; level:?[known;`parent;`fill]; placed_time:placed; liquidity:liquidity; parent_id:?[known;pid;`]);
+    t:([] time:r`source_time; sym:r`sym; venue:r`venue; price:r`price; size:r`size; side:r`side; level:?[known;`parent;`fill]; placed_time:placed; liquidity:liquidity; parent_id:@[pid;w;:;(count w:where not known)#enlist ""]);
     `ids`t`parents!(r`fill_id;t;distinct parents)}
+
+/ Each row's parent id as a string, empty where it has none: fills_of carries them as strings, never symbols (#3430); a t
+/ built by hand in the library's vocabulary may carry symbols.
+/ @param t the trades
+/ @return a list of strings aligned to t
+/ @eg .qpipe.transform.exec_benchmark.parent_strings ([] parent_id:`p1`)  ->  ("p1";"")
+.qpipe.transform.exec_benchmark.parent_strings:{[t]
+    $[not `parent_id in cols t; (count t)#enlist ""; 11h=type t`parent_id; string t`parent_id; t`parent_id]}
 
 / ---------------------------------------------------------------- the fitted model
 
@@ -260,7 +271,7 @@
     ok:not null v;
     k:count where ok;
     judged:.qf.exec.bench_judged_at[name;t];
-    pids:$[`parent_id in cols t; string t`parent_id; (count t)#enlist ""];
+    pids:.qpipe.transform.exec_benchmark.parent_strings t;
     unit:((.qf.exec.bench_measures) name)`unit;
     ([] trade_time:(t`time) where ok; sym:(t`sym) where ok; venue:(t`venue) where ok; feed:k#feed; trade_id:ids where ok; parent_id:pids where ok;
         level:(t`level) where ok; judged:judged where ok; benchmark:k#name; val:v where ok; unit:k#unit; model_id:(r 1) where ok)}
@@ -378,7 +389,7 @@
 / @return rows of exec_benchmark, less time
 / @eg count .qpipe.transform.exec_benchmark.expected_of[`trade;`symbol$();();([] time:`timestamp$(); sym:`symbol$(); venue:`symbol$(); price:`float$(); size:`float$(); side:`long$(); level:`symbol$());(::)]  ->  0
 .qpipe.transform.exec_benchmark.expected_of:{[feed;names;ids;t;m]
-    pids:$[`parent_id in cols t; string t`parent_id; (count t)#enlist ""];
+    pids:.qpipe.transform.exec_benchmark.parent_strings t;
     one:{[feed;ids;pids;t;m;n]
         v:.qf.exec.bench_measure[n;t;m;::];
         ok:not null v;

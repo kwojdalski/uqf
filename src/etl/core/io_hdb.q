@@ -254,11 +254,14 @@
     domain:ks where not {[dom;d;r;c] dom[d c]~dom r c}[dom;disk;rows] each ks;
     kn:(k where native[k] in .Q.A) except bad;
     nested:kn where not {[n;r;c] all ((.Q.t?lower n c)=type each r c) or (0h=type each r c) and 0=count each r c}[native;rows] each kn;
-    if[0=count[bad]+count[domain]+count nested; :1b];
+    / a column the partition lacks: splayed upsert threw a bare 'mismatch (#3404)
+    extra:(key batch) except k;
+    if[0=count[bad]+count[domain]+count[nested]+count extra; :1b];
     '"hdb: the batch does not match the partition ",(1_string part)," - nothing was written; ",
         "; " sv ({[n;b;c] string[c],": partition ",$[" "=n c; "a general list"; n c],", batch ",$[not c in key b; "(absent)"; " "=b c; "a general list"; b c]}[native;batch] each bad),
         ({[dom;d;r;c] string[c],": partition enumerated against ",string[dom d c],", batch against ",string dom r c}[dom;disk;rows] each domain),
-        {[n;c] string[c],": partition ",n[c],", batch has a row of another type"}[native] each nested}
+        ({[n;c] string[c],": partition ",n[c],", batch has a row of another type"}[native] each nested),
+        {string[x],": batch only"} each extra}
 
 / Private: the batch with the plant's `time` column, refused when it cannot
 / be partitioned, would land in the tickerplant's dates, or would land in a
@@ -317,9 +320,19 @@
     if[`append=strategy; :.qetl.io.write_hdb[root;partition_column;target;batch]];
     / Shaped even when empty: a `replace of a day the source has emptied
     / still needs the target's columns to resolve against.
-    data:.qetl.io.sym_locked[root;.Q.en;(root;.qetl.io.hdb_rows[root;partition_column;target;batch])];
-    days:.qetl.io.days_of[root;data`time];
+    raw:.qetl.io.hdb_rows[root;partition_column;target;batch];
+    days:.qetl.io.days_of[root;raw`time];
     dates:distinct days;
+    / Every date's types, and a replace's end-of-day handover, are checked before
+    / .Q.en extends the sym file, as the append path does (#2329): a refused keyed
+    / batch otherwise left its new symbols in the HDB's sym file for good (#3404).
+    {[root;target;raw;days;d] .qetl.io.require_part_types[hsym `$(string .Q.par[root;d;target]),"/";raw where days=d]
+        }[root;target;raw;days] each dates;
+    if[`replace=strategy;
+        span:{[f;t] f+til 1+t-f}[.qetl.io.days_of[root;opts`range_from];.qetl.io.days_of[root;opts[`range_to]-1]];
+        .qetl.io.require_eod_done[root;target;distinct dates,span where (span<.z.d) and
+            {[root;target;d] not ()~key hsym `$(string .Q.par[root;d;target]),"/"}[root;target] each span]];
+    data:.qetl.io.sym_locked[root;.Q.en;(root;raw)];
     / NEW KEYS ARE APPENDED, not resolved into a rewrite (#1086). Every
     / window used to read its date whole, resolve and swap it back, so a
     / day filled window by window was rewritten once per window. Under

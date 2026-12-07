@@ -268,7 +268,13 @@ def test_a_dry_run_changes_nothing_and_shows_the_plan(tmp_path):
     out = io.StringIO()
     cfg = parse_args(_args(_artifact(tmp_path), "--dry-run", "--restart"))
     assert capture.deploy(cfg, remote, out=out) == 0
-    assert [stage for stage, _ in remote.scripts] == ["preflight"]
+    # read-only: preflight, then current's manifest, read for a site edit it would drop (#3434)
+    assert [stage for stage, _ in remote.scripts] == ["preflight", "status"]
+    assert (
+        remote.scripts[1][1]
+        .rstrip()
+        .endswith("cat /opt/uqf/releases/OLD/RELEASE_MANIFEST.json 2>/dev/null || true")
+    )
     assert remote.puts == []
     shown = out.getvalue()
     # three tree files, the requirements and two wheels
