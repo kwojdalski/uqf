@@ -180,13 +180,14 @@ def render(rows: list[dict[str, str]], chosen: list[str], port: int | None) -> T
     return table
 
 
-def exported(row: dict[str, str]) -> dict:
-    """One row as `status --export` writes it: the columns the table shows, as text -
-    no markup, a pre-wrapped graph cell on one line, no internal PortSource."""
+def exported(row: dict[str, str], chosen: list[str] | None = None) -> dict:
+    """One row as `status --export` writes it: the columns the table shows
+    (`chosen`, every gathered one when None), as text - no markup, a
+    pre-wrapped graph cell on one line, no internal PortSource."""
+    keys = [k for k in row if k != "PortSource"] if chosen is None else chosen
     return {
         key: " ".join(Text.from_markup(value).plain.split()) if isinstance(value, str) else value
-        for key, value in row.items()
-        if key != "PortSource"
+        for key, value in ((k, row.get(k, "")) for k in keys)
     }
 
 

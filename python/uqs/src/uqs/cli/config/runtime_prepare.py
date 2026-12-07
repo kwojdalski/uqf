@@ -21,6 +21,7 @@ import typer
 from rich.markup import escape
 from rich.table import Table
 
+from uqs.cli.common.concepts import NonEmptyPath
 from uqs.cli.common.safety import ChangesState, dry_run_note
 from uqs.cli.common.shared import _die, _paths, console
 from uqs.cli.config.runtime_diff import runtime_app
@@ -34,7 +35,11 @@ from uqs.stack.bundle_blocks import BundleError
 def prepare(
     bundle: Annotated[
         list[Path] | None,
-        typer.Option("--bundle", help="A bundle folder beside the declared ones; repeatable"),
+        typer.Option(
+            "--bundle",
+            click_type=NonEmptyPath(path_type=Path),
+            help="A bundle folder beside the declared ones; repeatable",
+        ),
     ] = None,
     dry_run: Annotated[
         bool, typer.Option("--dry-run", "-n", help="Show the resolved composition; write nothing")

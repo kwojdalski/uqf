@@ -212,7 +212,9 @@ class Audit:
                     ),
                 }.items()
             }
-            store = activity.ActivityStore(path, bounds=bounds)
+            # Append-only: the running frontend owns this file's pending rows
+            # and its pruning, with the bounds its operator set (#3344).
+            store = activity.ActivityStore(path, bounds=bounds, append_only=True)
             event_id, _ = store.add(
                 source="server",
                 kind=activity.SERVER_KIND,

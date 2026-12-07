@@ -24,6 +24,7 @@ apply time.
 from __future__ import annotations
 
 from uqs.attach import preflight_components as components
+from uqs.attach import preflight_persistence as persisting
 from uqs.attach.config import Attachment
 from uqs.attach.facts import Facts, Host, PublisherPort
 from uqs.attach.findings import Finding
@@ -245,6 +246,6 @@ def check(att: Attachment, obs: Observation, facts: Facts | None = None) -> list
         if c.up:
             out += components.consumer(att, c, att.tables)
     if obs.tickerplant and obs.tickerplant.up:
-        out += components.storage(att, obs) + components.persistence(att, obs, facts)
+        out += components.storage(att, obs) + persisting.persistence(att, obs, facts)
     out += _publisher(att, obs, facts) + advertised(att, obs, facts) + _context(att, obs)
     return out

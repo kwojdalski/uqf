@@ -21,6 +21,7 @@ import typer
 
 from uqs import timerange
 from uqs.cli.common import safety
+from uqs.cli.common.concepts import NonEmptyPath
 from uqs.cli.common.json_out import emit
 from uqs.cli.common.q_login import DEFAULT_USER, q_password
 from uqs.cli.common.shared import _paths, console
@@ -112,6 +113,7 @@ StopFileOpt = Annotated[
     Path | None,
     typer.Option(
         "--stop-file",
+        click_type=NonEmptyPath(path_type=Path),
         metavar="FILE",
         help="With --from-hdb: stop before the next batch when this file exists (a clean "
         "stop, exit 0, state stopped)",

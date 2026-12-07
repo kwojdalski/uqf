@@ -132,6 +132,21 @@ def test_an_ordinary_failure_rolls_back_and_releases_the_lock(tmp_path, log_text
     assert "is kept" not in log_text()
 
 
+def test_a_second_interrupt_during_the_rollback_never_reports_it_not_needed(tmp_path, log_text):
+    """#3353: verify fails, the rollback stops the previous release's processes,
+    and a Ctrl-C while they restart left `rollback: not needed` in the report
+    the server and the history keep - with the previous release down."""
+    failing = {**UPGRADE, "uqs deploy verify --profile": _verified(False, "rdb1 silent")}
+    remote = StopsWaiting("rollback", "uqs start --profile fx", KeyboardInterrupt(), failing)
+    _, report, raised = _push(tmp_path, remote)
+    assert isinstance(raised, KeyboardInterrupt), "the interruption goes on"
+    assert report["status"] == "failed" and report["stage"] == "verify"
+    assert report["rollback"].startswith("rollback interrupted - the previous release may be down")
+    written = [s for stage, s in remote.scripts if "deploy-report.json" in s and '"failed"' in s]
+    assert written and all('"rollback": "not needed"' not in s for s in written)
+    assert any("rollback interrupted" in s for s in written), "the server keeps what happened"
+
+
 def test_a_server_without_timeout_is_refused_by_name_never_run_unbounded():
     def runner(argv, **_kw):
         said = "bash: line 1: timeout: command not found\n"

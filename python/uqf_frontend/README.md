@@ -107,7 +107,13 @@ shared credential, and the caller's identity is *claimed* through a header
 anyone can set. That is defensible while every route is a read. Once a route can
 stop the fleet, "anyone who can reach the port" is the whole access control.
 
-**With writes on, two more checks apply** (`write_guard.py`):
+**Every request, read or write, must name an allowed Host** (`write_guard.py`):
+its `Host` must be in `UQF_FRONTEND_ALLOWED_HOSTS` (default
+`localhost,127.0.0.1,::1`), or it is refused with 403. Binding to 127.0.0.1 does
+not stop DNS rebinding; this does - and it applies with writes off too, since a
+read-only API still serves desk tables, query text and the audit log.
+
+**With writes on, one more check applies** (`write_guard.py`):
 
 - **A token.** Every state-changing control request must carry
   `Authorization: Bearer $UQF_FRONTEND_WRITE_TOKEN`; without it the answer is
@@ -117,9 +123,6 @@ stop the fleet, "anyone who can reach the port" is the whole access control.
   routes: behind a proxy that serves the API under a prefix
   (`--root-path /api`), `/api/control/...` needs the token as `/control/...`
   does (#2018).
-- **An allowed Host.** Every request's `Host` must be in
-  `UQF_FRONTEND_ALLOWED_HOSTS` (default `localhost,127.0.0.1,::1`), or it is
-  refused with 403. Binding to 127.0.0.1 does not stop DNS rebinding; this does.
 
 ```sh
 export UQF_FRONTEND_ENABLE_WRITES=true
@@ -493,7 +496,8 @@ is covered *at or before the dataset's readiness watermark*
 (`.qetl.coverage.ready_claims`). A range that is written but not yet loaded is
 also refused with **409**, with a message that says so and names the window:
 retry once the reload has gone through. `/coverage` itself still reports what is
-written.
+written. Since the 409 lists gaps, `require_coverage` needs `coverage:read`, as
+`GET /coverage` does (#3344).
 
 `source_version` is **mandatory**, not optional, because coverage consumers must
 filter on it --- coverage under one source release says nothing about another.
@@ -710,12 +714,16 @@ Every table must be one this stack's catalog lists - an unknown table is the 422
 read to at most `UQF_FRONTEND_MAX_ROWS` rows, whatever `limit` asks (#2524), and
 `limited_by` says which bound set the `limit` answered. Each filter is first
 held to `/query`'s own validators on every table it applies to, so a value
-`/query` refuses is refused here too, and a timestamp reaches q as the UTC
-instant `/query` read. uqs logs in as the API's service login - the inspection
+`/query` refuses is refused here too. A value sent as text - as the Compare view
+sends every value - is first typed by its column, so `"100"` on a long column is
+100 and `"true"` on a boolean is true (#3344). A timestamp then reaches q as the
+UTC instant `/query` read, a timespan as its whole nanoseconds and a guid in its
+canonical dashed form. uqs logs in as the API's service login - the inspection
 login while inspection mode uses one - not the `browser` data login, whose role
 may call only `.uqf.browse` while a comparison reads through `.gw.syncexec`; so
 the catalog and the row cap are what bound it. The route is the `compare`
-feature's read.
+feature's read, and needs `desk:read` too: the diff carries row data - each
+row's key, and both sides of every column that differs (#3344).
 
 ## Backfill status
 
@@ -982,7 +990,7 @@ export UQF_FRONTEND_TRUSTED_IDENTITY_HEADER=x-forwarded-user
 export UQF_FRONTEND_TRUSTED_GROUPS_HEADER=x-forwarded-groups
 export UQF_FRONTEND_TRUSTED_PROXIES=127.0.0.1
 export UQF_FRONTEND_POLICY_FILE=/etc/uqf/policy.csv   # copy policy/default_policy.csv, then edit
-export UQF_FRONTEND_ALLOWED_HOSTS=uqf.example.com     # the name the browser uses, with writes on
+export UQF_FRONTEND_ALLOWED_HOSTS=uqf.example.com     # the name the browser uses
 # --no-proxy-headers: the peer the frontend checks must be the proxy itself,
 # not an address uvicorn read out of X-Forwarded-For
 uv run uvicorn --factory uqf_frontend.app:create_app --host 127.0.0.1 --port 8000 --no-proxy-headers

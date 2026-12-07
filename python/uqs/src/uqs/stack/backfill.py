@@ -15,6 +15,7 @@ reused the last range - the default torq_backfill.q exists to refuse.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from datetime import datetime
@@ -81,6 +82,22 @@ def procname_for(worker: str) -> str:
     return workers[worker]
 
 
+def _refuse_outranked(flag: str, variable: str, value: str | None) -> None:
+    """Refuse, before anything starts, a flag the process would ignore because an
+    exported `variable` outranks it (.qetl.job.bounded.runtime.flag_vs_env, which
+    refuses it there too, but only in the process's log). The remedy is to unset
+    the variable, never to drop the flag: then the variable decides, and a plan
+    asked for becomes a run that writes the HDB (#3345 ERRMSG3-2)."""
+    held = os.environ.get(variable, "")
+    if value is None or not held:
+        return
+    if held.lower() != value.replace("-", "_").lower():
+        raise UqsError(
+            f"{flag} {value} would be ignored - {variable}={held} is exported and outranks "
+            f"it; unset {variable} and run this again"
+        )
+
+
 def backfill_flags(
     worker: str,
     source_version: str,
@@ -115,6 +132,8 @@ def backfill_flags(
         raise UqsError(
             f"--on-conflict {on_conflict!r} is not one of {', '.join(sorted(ON_CONFLICT))}"
         )
+    _refuse_outranked("--mode", "UQF_MODE", mode)
+    _refuse_outranked("--on-conflict", "UQF_ON_CONFLICT", on_conflict)
     if range_from >= range_to:
         raise UqsError(
             f"the range is empty: from {range_from.isoformat()} is not before "
