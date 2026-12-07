@@ -680,3 +680,33 @@ def test_the_stage_script_loads_a_declaration_under_a_directory_with_a_space(
         "px", "price", "price", "check",
     )  # fmt: skip
     assert "CHECKED|2" in r.stdout, r.stdout + r.stderr
+
+
+def test_a_migration_keeps_the_sort_attribute_the_partition_holds_not_the_declarations(
+    tmp_path, q_binary
+):
+    """OPSSCR3-3: the stage put database.q's attribute back - the tickerplant's
+    in-memory g# - so a migrated market_data partition swapped its p# on sym for
+    g# on KDB-X and lost it on PeachQ, and read as unsorted afterwards. The
+    staged column keeps the attribute the source column holds, on both."""
+    root = tmp_path / "hdb"
+    build = tmp_path / "build.q"
+    build.write_text(
+        "root:hsym `$first .z.x;\n"
+        "sym:`a`b`c; (` sv root,`sym) set sym;\n"
+        "(` sv root,`2026.01.05`trade`) set ([] sym:`p#`sym$`a`a`b`c; px:1 2 3 4f; sz:1 2 3 4);\n"
+        "exit 0\n"
+    )
+    assert _run(q_binary, build, root).returncode == 0
+    schema = tmp_path / "database.q"
+    schema.write_text("trade:([] sym:`g#`symbol$(); px:`float$(); size:`long$())\n")
+    stage = tmp_path / "stage"
+    r = _run(
+        q_binary, ROOT / "scripts" / hdb_migrate.STAGE_SCRIPT, root, schema,
+        "2026.01.05", "trade", stage, "sz", "size", "-",
+    )  # fmt: skip
+    assert "STAGED|4|" in r.stdout, r.stdout + r.stderr
+    read = tmp_path / "read.q"
+    read.write_text('-1 "attr=",string attr get hsym `$first .z.x; exit 0\n')
+    out = _run(q_binary, read, stage / "sym").stdout
+    assert "attr=p" in out, out

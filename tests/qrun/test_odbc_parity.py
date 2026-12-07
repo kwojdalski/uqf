@@ -3,7 +3,8 @@
 src/etl/core/odbc.q replaces `\\l odbc.k` so ODBC can run on PeachQ. This runs
 tests/q/odbc_parity.q once per client through scripts/dev/odbc_rosetta.sh (the
 DuckDB driver; x86_64 under Rosetta on macOS) and requires identical output:
-the whole-day datetime case, timeouts, and the refusals included.
+the whole-day datetime case, timeouts, and the refusals included - all but an
+empty datetime column, which odbc.q leaves a datetime (#3339).
 
 It needs the Rosetta setup (`scripts/dev/odbc_rosetta.sh setup`) and KX's
 odbc.k as the reference (`scripts/dev/odbc_rosetta.sh fetch-odbc-k`); without
@@ -87,6 +88,11 @@ def run_client(impl: str) -> str:
     return run.stdout
 
 
+def drop_line(out: str, name: str) -> str:
+    """The client's output without the line `name|...`."""
+    return "\n".join(line for line in out.splitlines() if not line.startswith(f"{name}|"))
+
+
 def test_odbc_q_answers_exactly_as_odbc_k_does(tmp_path: Path) -> None:
     why = skip_reason()
     if why:
@@ -98,7 +104,9 @@ def test_odbc_q_answers_exactly_as_odbc_k_does(tmp_path: Path) -> None:
     if rosetta_q([str(probe), "-q"], timeout=30) is None:
         pytest.skip("q under Rosetta does not start (an empty script ran past 30 s)")
     reference, ours = run_client("k"), run_client("q")
-    assert ours == reference
+    # the one chosen difference (#3339): odbc.k casts an EMPTY datetime column to
+    # a date, which typed every TIMESTAMP column of a metadata query as a date
+    assert drop_line(ours, "eval_empty") == drop_line(reference, "eval_empty")
     # a comparison of two empty outputs would also be equal
     assert "eval_whole_day|(1b;+`a`d`whole`part!" in ours
     assert 'eval_unknown_handle|(0b;"invalid")' in ours
