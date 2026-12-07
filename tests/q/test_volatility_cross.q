@@ -42,7 +42,7 @@
     .qt.support.assertApprox[enlist .qf.mkt.vol_venue_dispersion[v;::];enlist 100f*sqrt 2f;1e-12;"an instant with one venue does not count"];
     .qunit.assertEquals[.qf.mkt.vol_venue_dispersion[.qt.qf.mkt.volatility_cross.stack(.qt.qf.mkt.volatility_cross.series[`A;99 99];.qt.qf.mkt.volatility_cross.series[`B;99 99]);::];0f;"agreeing venues"];
     .qunit.assertTrue[null .qf.mkt.vol_venue_dispersion[.qt.qf.mkt.volatility_cross.series[`A;99 99 99];::];"one venue has nothing to disagree with"];
-    .qunit.assertThrows[{.qf.mkt.vol_venue_dispersion[([] time:2#2026.09.17D10:00:00.000000000;mid:99 101f;venue:"ab");::]};();"vol_venue_dispersion: column venue must be a symbol column";"a venue that is not a symbol"]};
+    .qunit.assertThrows[{.qf.mkt.vol_venue_dispersion[([] time:2#2026.09.17D10:00:00.000000000;mid:99 101f;venue:"ab");::]};();"vol_venue_dispersion: column venue must be a symbol column, plain or enumerated";"a venue that is not a symbol"]};
 
 .qt.qf.mkt.volatility_cross.test_venue_crossing_is_the_share_of_instants_where_one_bid_is_above_anothers_ask:{[t]
     / A quotes 99.9/100.0 throughout; B quotes 100.1/100.2 at 10:00:00 (its bid is above A's ask: crossed) and
@@ -111,10 +111,10 @@
     one:1#select from w where venue=`REF;
     / the venue column must be a symbol column, on every cross measure
     flat:update venue:1 from one;
-    .qunit.assertThrows[{[w] .qf.mkt.vol_venue_dispersion[w;::]};flat;"vol_venue_dispersion: column venue must be a symbol column";"dispersion, one row"];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_venue_crossing[w;::]};flat;"vol_venue_crossing: column venue must be a symbol column";"crossing, one row"];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_basket_vol[w;::]};flat;"vol_basket_vol: column venue must be a symbol column";"basket, one row"];
-    .qunit.assertThrows[{[w] .qf.mkt.vol_beta_residual[w;enlist[`reference]!enlist `REF]};flat;"vol_beta_residual: column venue must be a symbol column";"beta residual, one row"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_venue_dispersion[w;::]};flat;"vol_venue_dispersion: column venue must be a symbol column, plain or enumerated";"dispersion, one row"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_venue_crossing[w;::]};flat;"vol_venue_crossing: column venue must be a symbol column, plain or enumerated";"crossing, one row"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_basket_vol[w;::]};flat;"vol_basket_vol: column venue must be a symbol column, plain or enumerated";"basket, one row"];
+    .qunit.assertThrows[{[w] .qf.mkt.vol_beta_residual[w;enlist[`reference]!enlist `REF]};flat;"vol_beta_residual: column venue must be a symbol column, plain or enumerated";"beta residual, one row"];
     / the reference and the target, against the labels the window holds
     .qunit.assertThrows[{[w] .qf.mkt.vol_beta_residual[w;::]};one;"vol_beta_residual: param reference must name the reference series in the venue column";"no reference, one row"];
     .qunit.assertThrows[{[w] .qf.mkt.vol_beta_residual[w;enlist[`reference]!enlist `BTC]};one;"vol_beta_residual: param reference BTC is not among the window's venue labels: REF";"a reference the window lacks, one row"];
@@ -169,3 +169,19 @@
     .qunit.assertThrows[run;0.5 0w;"vol_basket_vol: param weights must be finite";"an infinite weight"];
     .qunit.assertThrows[run;0n 1f;"vol_basket_vol: param weights must not hold a null";"a null weight"];
     .qunit.assertTrue[not null run 0.5 0.5;"finite weights measure"]};
+
+/ #3401 MKTDATA3-14: a venue column read from an HDB is an enumerated symbol
+/ column (20h), and was refused as "not a symbol column".
+.qt.qf.mkt.volatility_cross.test_an_enumerated_venue_column_reads_as_its_symbols:{[t]
+    w:([] time:2026.09.17D10:00:00+1000000000*0 0 1 1 2 2; mid:100 100.1 101 101.05 100 100.02; venue:`A`B`A`B`A`B);
+    .qt.fixture.venue_domain:`symbol$();
+    we:update venue:`.qt.fixture.venue_domain?venue from w;
+    .qunit.assertEquals[type we`venue;20h;"the fixture is enumerated"];
+    .qunit.assertEquals[.qf.mkt.vol_venue_dispersion[we;::];.qf.mkt.vol_venue_dispersion[w;::];"the same as the plain symbols"]};
+
+/ #3401 PEACHQ3-6: three identical series cancel in the basket variance, and
+/ the float noise left (1.5e-11 on KDB-X, 0 on PeachQ) decided the value.
+.qt.qf.mkt.volatility_cross.test_a_basket_whose_terms_cancel_has_a_vol_of_exactly_zero:{[t]
+    n:60; i:til n;
+    w:([] time:2026.09.17D10:00:00+1000000000*i; mid:1.1*1.0001 xexp i; venue:n#`A`B`C);
+    .qunit.assertEquals[.qf.mkt.vol_basket_vol[w;::];0f;"0 on every interpreter"]};

@@ -155,7 +155,7 @@
     (q;r)};
 
 / The unconstrained start of each GARCH family fit, in unit-variance returns: persistence 0.9, alpha 0.1, beta 0.8
-/ (and for GJR a gamma of 0.04).
+/ for GARCH; alpha 0.08, gamma 0.04 and beta 0.8 for GJR, whose persistence alpha+gamma/2+beta is 0.9 too.
 / @param kind `garch or `gjr
 / @return the starting free vector
 / @private

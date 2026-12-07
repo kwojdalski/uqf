@@ -160,6 +160,18 @@
     w:.qt.qf.mkt.volatility_micro.rich_ladder[];
     .qunit.assertThrows[{[w] .qf.mkt.vol_imbalance_vol[w;enlist[`levels]!enlist 1.5]};w;"vol_imbalance_vol: param levels must be a whole number, at least 1";"a fraction of a level"]};
 
+/ #3401 PEACHQ3-6: a constant imbalance gave an sdev of float noise (1.4e-17
+/ on KDB-X, 2.8e-17 on PeachQ) where the deviation is 0.
+.qt.qf.mkt.volatility_micro.test_a_constant_imbalance_has_an_imbalance_vol_of_exactly_zero:{[t]
+    n:120;
+    b:([] time:2026.09.17D10:00:00+500000000*til n; bid_sizes:n#enlist 1e6 2e6 3e6; ask_sizes:n#enlist 2e6 1e6 4e6);
+    .qunit.assertEquals[.qf.mkt.vol_imbalance_vol[b;::];0f;"0 on every interpreter"]};
+
+/ #3401 PEACHQ3-7: sdev with an infinite element is 0w on KDB-X and 0n on
+/ PeachQ; an infinity is left out as a null is.
+.qt.qf.mkt.volatility_micro.test_vol_sample_dev_leaves_an_infinity_out:{[t]
+    .qt.support.assertApprox[.qf.mkt.vol_sample_dev 1 2 0w -0w 0n;sdev 1 2f;1e-12;"the sdev of what is finite"]};
+
 / A withdrawn book (no size left) has no imbalance: scored as a balanced 0 it
 / read as a swing and inflated the deviation (#3388 MKTDATA3-10).
 .qt.qf.mkt.volatility_micro.test_imbalance_vol_leaves_out_a_withdrawn_book:{[t]

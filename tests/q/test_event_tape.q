@@ -493,3 +493,10 @@
     .qunit.assertThrows[.qf.mkt.large_trade_threshold[;0.9];tp;"large_trade_threshold: ",msg;"large_trade_threshold"];
     .qunit.assertThrows[.qf.mkt.odd_lot_imbalance[;2e6];tp;"odd_lot_imbalance: ",msg;"odd_lot_imbalance"];
     .qunit.assertEquals[exec vpin from .qf.mkt.vpin[select from tp where sym=`EURUSD;2e6;1];enlist 1f;"one sym: entirely one-sided"]};
+
+/ #3401 MKTDATA3-16: integer sizes gave a long flow, where the cumulative
+/ series and the stream are float, so the scalar did not match the series' last.
+.qt.qpipe.event_tape.test_signed_trade_flow_is_a_float_as_the_cumulative_series_is:{[t]
+    tp:.qt.qpipe.event_tape.tape[`trade`trade`trade;1 -1 1;3 1 2];
+    .qunit.assertEquals[.qf.mkt.signed_trade_flow tp;4f;"a float, whatever the size type"];
+    .qunit.assertEquals[.qf.mkt.signed_trade_flow tp;last exec cum_flow from .qf.mkt.cumulative_trade_flow tp;"the last of the cumulative series"]};
