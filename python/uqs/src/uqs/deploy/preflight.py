@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import shlex
 
+from uqs.deploy.config import REPORT
 from uqs.deploy.lock_scripts import HEARTBEAT
 from uqs.interpreter import REMOVED_ENV
 
@@ -169,7 +170,17 @@ disk() {
 disk dest "$dest"
 disk data "$data"
 if [ -L "$current" ]; then echo "current=$(basename "$(readlink "$current")")"; fi
-if [ -n "$release_dir" ] && [ -e "$release_dir" ]; then echo "release_exists=yes"; fi
+# A release already there: what its report says of the push that left it (DEPLOY4-12),
+# read from the top-level keys json.dumps(indent=2) writes two spaces in.
+if [ -n "$release_dir" ] && [ -e "$release_dir" ]; then
+  echo "release_exists=yes"
+  for k in status stage; do
+    v=$(sed -n "s/^  \"$k\": \"\([a-z-]*\)\",*\$/\1/p" "$release_dir/"""
+    + REPORT
+    + r"""" 2>/dev/null | head -n 1)
+    echo "release_$k=$v"
+  done
+fi
 if [ -d "$lock" ]; then
   """
     # the lock's own heartbeat reader (#3252): a truncated heartbeat is its file's time

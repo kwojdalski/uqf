@@ -252,3 +252,12 @@
     .qunit.assertEquals[inside;`etl_stream_uptime`etl_stream_uptime.bak`stream_health_crypto_markout.txt;
         "the session table (and its previous generation) and the health file, and no .tmp left behind"];
     .qunit.assertEquals[made;enlist `$dir;"and no other directory was created"]};
+
+/ #3404 TIME3-5: a session still running is up through now, not only to its last beat; any other ends at its last beat.
+.qt.qetl.uptime.test_a_running_session_is_up_through_now:{[t]
+    .qetl.uptime.init_table[];
+    now:.z.p;
+    `etl_stream_uptime insert (first 1?0Ng;`live_job;`proc1;.z.h;.z.i;now-0D01:00;now-0D00:00:40);
+    .qunit.assertEquals[count .qetl.uptime.gaps[`live_job;now-0D01:00;now];0;"a healthy job between beats was up throughout"];
+    `etl_stream_uptime insert (first 1?0Ng;`gone_job;`proc1;`elsewhere_host;.z.i;now-0D01:00;now-0D00:00:40);
+    .qunit.assertEquals[exec range_from from .qetl.uptime.gaps[`gone_job;now-0D01:00;now];enlist now-0D00:00:40;"a session not running here ends at its last beat"]};

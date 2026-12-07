@@ -368,11 +368,37 @@
 / @param goal_ccy the target 3-letter currency code
 / @return ordered list of pair symbols to chain, or an empty symbol list
 /   if start_ccy and goal_ccy aren't connected by avail_syms at all
+/ .
+/ WHICH CURRENCIES A CHAIN MAY PASS THROUGH (#3430). Any six-letter pair parses
+/ as a currency pair, crypto included (a BTC-EUR book normalizes to BTCEUR),
+/ and the search used to take the first path in sym order: BTCCAD sorts
+/ before USDCAD, so CADJPY was priced off bitcoin books. So a chain is first
+/ sought through bridges that are currencies of the attribution convention
+/ (attribution_routes.q) only, and through any currency only when no such
+/ chain exists - a route is never lost, only a better one preferred; the two
+/ ends are never restricted. Among chains of equal length, USD is tried first
+/ as a bridge and EUR next, the market's own hubs, then the rest in the order
+/ the pairs are given.
 / @eg .qf.mkt.ccy_shortest_path[`AUDUSD`EURUSD`EURPLN;`AUD;`PLN]  -> `AUDUSD`EURUSD`EURPLN
 / @eg .qf.mkt.ccy_shortest_path[`AUDUSD`EURUSD;`AUD;`JPY]  -> `symbol$() (JPY isn't reachable from the available pairs)
+/ @eg .qf.mkt.ccy_shortest_path[`BTCCAD`BTCJPY`USDCAD`USDJPY;`CAD;`JPY]  -> `USDCAD`USDJPY
 .qf.mkt.ccy_shortest_path:{[avail_syms;start_ccy;goal_ccy]
     if[start_ccy~goal_ccy; :`symbol$()];
     edges:.qf.mkt.ccy_graph_edges[avail_syms];
+    / USD then EUR first among a currency's neighbours; iasc is stable, so the rest keep their order
+    edges:edges iasc `USD`EUR?edges`dst;
+    listed:.qf.mkt.attribution_convention[`currencies]`ccy;
+    path:.qf.mkt.ccy_bfs[edges where (edges[`src]=start_ccy) or edges[`src] in listed;start_ccy;goal_ccy];
+    $[count path; path; .qf.mkt.ccy_bfs[edges;start_ccy;goal_ccy]]};
+
+/ Private: ccy_shortest_path's breadth-first search over a given edge table,
+/ trying each currency's edges in the table's order.
+/ @param edges table `src`dst`via, as ccy_graph_edges builds it
+/ @param start_ccy the starting currency
+/ @param goal_ccy the target currency
+/ @return the chain of pair symbols, or an empty symbol list
+/ @private
+.qf.mkt.ccy_bfs:{[edges;start_ccy;goal_ccy]
     visited:enlist start_ccy;
     frontier:enlist start_ccy;
     parent:(enlist start_ccy)!(enlist (`;`));

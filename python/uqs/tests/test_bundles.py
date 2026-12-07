@@ -7,8 +7,10 @@ here writes into this tree.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from typer.testing import CliRunner
@@ -491,6 +493,45 @@ def test_an_install_stopped_part_way_can_be_rerun_after_the_bundle_changes(
     assert "pending" not in entry
     assert json.loads((repo / LEDGER).read_text())["piggybank"] == entry
     assert "piggy_spread1,startwithall,1" in (repo / OVERRIDES_FILE).read_text()
+
+
+def test_a_half_installed_bundle_is_refused_by_build_and_prepare_and_warned_at_start(
+    bundle: Path, repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """STACKA3-3: `pending` was written and read by nothing, so a tree whose
+    job files were already v2 ran and shipped as v1. `runtime prepare` and
+    `deploy build` now refuse it, the process list (runtime_members) warns
+    once - a stack must stay stoppable - and a rerun of the install finishes it."""
+    from uqs.deploy import build_checks
+    from uqs.deploy.artifact import ReleaseError
+    from uqs.model import runtime_members
+    from uqs.stack import runtime_bundles
+
+    _install(bundle, repo)
+    (bundle / "bundle.json").write_text('{"name": "piggybank", "version": "2.0.0"}')
+    (bundle / "piggy_spread.q").write_text(STREAM + "/ v2\n")
+    monkeypatch.setattr(bundles, "with_block", lambda *_a, **_k: (_ for _ in ()).throw(OSError()))
+    with pytest.raises(OSError):
+        _install(bundle, repo)
+    monkeypatch.undo()
+    assert json.loads((repo / LEDGER).read_text())["piggybank"]["pending"] is True
+    monkeypatch.setattr(runtime_members, "repo_root", lambda: repo)
+    monkeypatch.setattr(runtime_members, "_warned", set())
+    warned: list[str] = []
+    monkeypatch.setattr(runtime_members, "log", SimpleNamespace(warning=warned.append))
+    half = r"^bundle piggybank: its install was stopped part-way .* run the install again"
+    assert runtime_members._ledger()["piggybank"]["pending"] is True
+    runtime_members._ledger()
+    assert len(warned) == 1 and re.match(half, warned[0]), warned
+    with pytest.raises(ReleaseError, match="its install was stopped part-way"):
+        build_checks.composition_members("uqf", repo)
+    other = make_bundle(tmp_path / "other", name="otherbank")
+    member = runtime_bundles.Member(bundles.read_bundle(other), "explicit")
+    with pytest.raises(BundleError, match=half):
+        runtime_bundles.prepare("uqf", [member], repo)
+
+    _install(bundle, repo)
+    assert runtime_members._ledger()["piggybank"]["version"] == "2.0.0"
 
 
 def test_an_interrupted_upgrade_still_refuses_a_file_edited_since_install(

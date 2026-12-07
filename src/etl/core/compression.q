@@ -237,10 +237,9 @@
 / @param spec a dict with `algo and `minage always, and `blocksize and `level
 /   unless algo is 0; `mode is optional and defaults to `age. No `columns: a column override belongs to a table
 / @return the resolved default
-/ @throws error naming the key and the range it broke, or a second declaration
+/ @throws error naming the key and the range it broke, or a second, different declaration
 .qetl.compression.set_default:{[spec]
     who:"compression: the stack default";
-    if[not ()~.qetl.compression.stack_default; 'who," is already declared"];
     if[99h=type spec; if[`columns in key spec; 'who," takes no columns - a column override belongs to a table"]];
     n:.qetl.compression.normalize[who;spec;0b;`symbol$()];
     s:n 0;
@@ -251,6 +250,10 @@
     if[0=d`algo; d[`blocksize`level]:0 0j];
     .qetl.compression.check_level_for[who;d`algo;d`level];
     .qetl.compression.check_write_only[who;d`mode;enlist d`algo];
+    / the same declaration again passes - a reload re-runs its file (declared.q, #3404)
+    if[not ()~.qetl.compression.stack_default;
+        if[d~.qetl.compression.stack_default; :d];
+        'who," is already declared"];
     `.qetl.compression.stack_default set d;
     d}
 
@@ -259,12 +262,11 @@
 / @param spec a dict of any of `algo`blocksize`level`minage`columns
 / @return the table's name
 / @throws error naming the key and the range it broke, an unknown key, a column
-/   the table lacks, a name no policy can include, or a second declaration
+/   the table lacks, a name no policy can include, or a second, different declaration
 .qetl.compression.declare:{[tbl;spec]
     if[not -11h=type tbl; '"compression: a table name must be a symbol"];
     who:"compression: ",string tbl;
     if[tbl in .qetl.compression.excluded; 'who,": no policy can include ",string[tbl]," (sym, .d, par.txt and the coverage ledger)"];
-    if[tbl in exec table from 0!.qetl.compression.table_policy; 'who," is already declared"];
     known:tbl in .qetl.plant.names[];
     cs:$[known; cols .qetl.plant.schema tbl; `symbol$()];
     n:.qetl.compression.normalize[who;spec;known;cs];
@@ -274,9 +276,15 @@
     m:$[`mode in key s; s`mode; ()~d; `; d`mode];
     a:$[`algo in key s; s`algo; ()~d; 0Nj; d`algo];
     .qetl.compression.check_write_only[who;m;a,{x 0} each value n 1];
-    `.qetl.compression.table_policy upsert (tbl;.qetl.compression.supplied[s;`algo];.qetl.compression.supplied[s;`blocksize];
+    row:`algo`blocksize`level`minage`mode!(.qetl.compression.supplied[s;`algo];.qetl.compression.supplied[s;`blocksize];
         .qetl.compression.supplied[s;`level];.qetl.compression.supplied[s;`minage];.qetl.compression.supplied_mode[s]);
     c:n 1;
+    / the same declaration again passes - a reload re-runs its file (declared.q, #3404)
+    if[tbl in exec table from 0!.qetl.compression.table_policy;
+        had:exec column!flip (algo;blocksize;level) from 0!.qetl.compression.column_policy where table=tbl;
+        if[(row~.qetl.compression.table_policy tbl) and (asc[key had]~asc key c) and all {[h;c;k] (h k)~"j"$c k}[had;c] each key c; :tbl];
+        'who," is already declared"];
+    `.qetl.compression.table_policy upsert tbl,value row;
     if[count c;
         `.qetl.compression.column_policy upsert flip `table`column`algo`blocksize`level!(
             (count c)#tbl; key c; {x 0} each value c; {x 1} each value c; {x 2} each value c)];

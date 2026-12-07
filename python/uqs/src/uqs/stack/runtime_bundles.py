@@ -26,6 +26,7 @@ from pathlib import Path
 from uqs.model import registry
 from uqs.model.connectors import feed_names
 from uqs.model.declarations import read_file
+from uqs.model.runtime_members import half_installed
 from uqs.paths import UqsError
 from uqs.runtimes import RUNTIMES
 from uqs.stack import bundle_shadowing, bundles, generated
@@ -171,6 +172,11 @@ def prepare(runtime: str, members: list[Member], root: Path) -> dict[str, dict]:
 
 
 def _prepare(runtime: str, members: list[Member], root: Path) -> dict[str, dict]:
+    # a member's half-done install is finished here; any other one is refused,
+    # never left pending under a runtime that was just prepared (STACKA3-3)
+    reinstalled = frozenset(m.bundle.name for m in members)
+    if why := half_installed(bundles.read_ledger(root), reinstalled):
+        raise BundleError(why)
     plan_all(members, root)
     entries = {
         m.bundle.name: bundles.install(bundles.plan(m.bundle, root), root, runtime) for m in members

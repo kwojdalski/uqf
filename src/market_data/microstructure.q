@@ -54,15 +54,15 @@
     out};
 
 / Private: refuse a number of book levels that is not a whole number of at least 1. Zero levels summed to a
-/ misaligned atom, and a fraction or a negative count failed with a bare 'type or 'domain (#3265).
+/ misaligned atom, and a fraction or a negative count failed with a bare 'type or 'domain (#3265). is_whole's rule, so 3f is 3 (#3430).
 / @param fn_name the caller, for the message
 / @param n_levels how many levels the caller aggregates over
+/ @return n_levels as a long
 / @throws error naming the caller
 / @private
 .qf.mkt.require_levels:{[fn_name;n_levels]
-    ok:$[(type n_levels) in -5 -6 -7h; n_levels>=1; 0b];
-    if[not ok; '(string[fn_name],": n_levels must be a positive integer number of book levels, got ",.Q.s1 n_levels)];
-    };
+    if[not .qf.util.is_whole[n_levels;1]; '(string[fn_name],": n_levels must be a positive integer number of book levels, got ",.Q.s1 n_levels)];
+    `long$n_levels};
 
 / Private: sum of level_at[sizes;l] for l in til n_levels, per row. A row shallower than
 / n_levels sums the levels it has: a level that does not exist is no size, not a null.
@@ -139,8 +139,9 @@
 / @throws error naming book_pressure_at_level when level is not a whole number of at least 0
 / @eg .qf.mkt.book_pressure_at_level[enlist 100 50;enlist 40 60;0]  -> ,0.4285714
 .qf.mkt.book_pressure_at_level:{[bid_sizes;ask_sizes;level]
-    if[not $[(type level) in -5 -6 -7h; level>=0; 0b]; / a negative or null level read nulls, a fraction a bare 'type (#3401)
+    if[not .qf.util.is_whole[level;0]; / a negative or null level read nulls, a fraction a bare 'type (#3401); 1f is level 1 (#3430)
         '("book_pressure_at_level: level must be a whole number of at least 0 (0 is the top of the book), got ",.Q.s1 level)];
+    level:`long$level;
     bid_lvl:.qf.mkt.level_at[bid_sizes;level];
     ask_lvl:.qf.mkt.level_at[ask_sizes;level];
     denom:bid_lvl+ask_lvl;
@@ -162,7 +163,7 @@
 / @eg .qf.mkt.order_book_imbalance[enlist 100 50;enlist 40 60;2]  -> ,0.2
 / @eg .qf.mkt.order_book_imbalance[(100 50;enlist 30f);(40 60;enlist 10f);2]  -> 0.2 0.5
 .qf.mkt.order_book_imbalance:{[bid_sizes;ask_sizes;n_levels]
-    .qf.mkt.require_levels[`order_book_imbalance;n_levels];
+    n_levels:.qf.mkt.require_levels[`order_book_imbalance;n_levels];
     total_bid:.qf.mkt.sum_levels[bid_sizes;n_levels];
     total_ask:.qf.mkt.sum_levels[ask_sizes;n_levels];
     denom:total_bid+total_ask;
@@ -382,7 +383,7 @@
 / @throws error if quotes is missing a required column, or n_levels is not a positive integer
 / @eg .qf.mkt.ofi_multilevel[quotes;`EURUSD;3]
 .qf.mkt.ofi_multilevel:{[quotes;sym;n_levels]
-    .qf.mkt.require_levels[`ofi_multilevel;n_levels];
+    n_levels:.qf.mkt.require_levels[`ofi_multilevel;n_levels];
     sub:.qf.mkt.quotes_for_sym[`ofi_multilevel;quotes;sym];
     per_level:.qf.mkt.ofi_at_level[sub;] each til n_levels;
     raw:sum per_level;
@@ -393,12 +394,12 @@
 / fractional window failed with a bare 'length, 'domain or 'type (#3200).
 / @param fn_name the caller, for the message
 / @param window the window
+/ @return window as a long (is_whole's rule, so 2f is 2, #3430)
 / @throws error naming the caller
 / @private
 .qf.mkt.require_window:{[fn_name;window]
-    ok:$[(type window) in -5 -6 -7h; window>=1; 0b];
-    if[not ok; '(string[fn_name],": window must be a positive integer number of rows, got ",.Q.s1 window)];
-    };
+    if[not .qf.util.is_whole[window;1]; '(string[fn_name],": window must be a positive integer number of rows, got ",.Q.s1 window)];
+    `long$window};
 
 / Rolling (moving-window) sum of an OFI series - a thin wrapper around
 / kdb+'s builtin msum, not a hand-rolled moving sum. A row before the first
@@ -410,7 +411,7 @@
 / @throws error if window is not a positive integer
 / @eg .qf.mkt.rolling_ofi[1 -1 2 0 -3;2]  -> 0n 0 1 2 -3
 .qf.mkt.rolling_ofi:{[ofi_series;window]
-    .qf.mkt.require_window[`rolling_ofi;window];
+    window:.qf.mkt.require_window[`rolling_ofi;window];
     r:"f"$msum[window;ofi_series];
     @[r;til (window-1)&count r;:;0n]};
 
@@ -428,7 +429,7 @@
 / @throws error if quotes is missing a required column, or window is not a positive integer
 / @eg .qf.mkt.spread_ratio[quotes;`EURUSD;5]
 .qf.mkt.spread_ratio:{[quotes;sym;window]
-    .qf.mkt.require_window[`spread_ratio;window];
+    window:.qf.mkt.require_window[`spread_ratio;window];
     sub:.qf.mkt.quotes_for_sym[`spread_ratio;quotes;sym];
     raw:.qf.mkt.spread_bps[sub`bid_prices;sub`ask_prices];
     spreads:?[raw<0f;0n;raw];
@@ -460,7 +461,7 @@
 / @throws error if window is not a whole number of rows (require_window: a fraction failed with a bare 'type, #3265), or is below 4
 / @eg .qf.mkt.ofi_autocorrelation[1 -1 2 0 -3 4;4]
 .qf.mkt.ofi_autocorrelation:{[ofi_series;window]
-    .qf.mkt.require_window[`ofi_autocorrelation;window];
+    window:.qf.mkt.require_window[`ofi_autocorrelation;window];
     if[window<4; '"ofi_autocorrelation: window must be >= 4 - fewer than 3 lag pairs gives a null or a forced +-1 correlation"];
     n:count ofi_series;
     result:n#0n;
@@ -560,7 +561,7 @@
 / @throws error if quotes is missing a required column, or window is not a positive integer
 / @eg .qf.mkt.rolling_return_variance[quotes;`EURUSD;3]
 .qf.mkt.rolling_return_variance:{[quotes;sym;window]
-    .qf.mkt.require_window[`rolling_return_variance;window];
+    window:.qf.mkt.require_window[`rolling_return_variance;window];
     sub:.qf.mkt.quotes_for_sym[`rolling_return_variance;quotes;sym];
     log_mid:log .qf.mkt.mid_price[sub`bid_prices;sub`ask_prices];
     rets:{@[x;til 1&count x;:;0n]} deltas log_mid;
@@ -580,8 +581,7 @@
     / was bypassed (#804). resolve_opts refuses it, and an unknown key too.
     c:.qf.util.resolve_opts[`stream;opts;.qf.mkt.stream_defaults];
     w:c`window;
-    if[not (type w) in -5 -6 -7h; '"stream: window must be a positive integer number of rows"];
-    if[w<1; '"stream: window must be a positive integer number of rows"];
+    if[not .qf.util.is_whole[w;1]; '"stream: window must be a positive integer number of rows"];
     if[not (c`window_mode)~`count;
         '"stream: window_mode must be `count - a time window is a different metric and is not defined yet"];
     if[not (c`late) in `reject`drop; '"stream: late must be `reject or `drop"];

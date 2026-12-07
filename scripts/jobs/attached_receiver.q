@@ -62,7 +62,7 @@ if[not all `contract`attachment in key opts:.Q.opt .z.x;
     s:.qdev.attached.reload_state;
     act:$[status`final; 1b; (.qetl.io.due[s;status;.z.p;.qdev.attached.reload_interval[]])`act];
     if[not act; `.qdev.attached.reload_state set @[s;`dirty;|;0<status`finished]; :0b];
-    r:.qdev.attached.reload_all[.qdev.receiver.written_dates root];
+    r:.qdev.receiver.reload_owed root;
     `.qdev.attached.reload_state set .qetl.io.acknowledged[`dirty`last!(0b;.z.p);r];
     `.qdev.attached.last_failed set r`failed;
     if[.qdev.attached.reload_state`dirty;
