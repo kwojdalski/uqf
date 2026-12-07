@@ -23,6 +23,15 @@ src/etl/generated/plant_schema.json and docs/diagrams/*.svg.
               the result in the working tree, to commit. A target that cannot
               run here (contract-surface and q-facts need a q, diagrams the
               pinned d2) is named with the command to run.
+  before-commit
+              the pre-commit hook (`regenerate-merge-commit`): a merge that
+              stopped on another file and is concluded with `git commit` or
+              `git merge --continue` runs no post-merge, so the side the
+              driver kept would be committed as it is and the other side's
+              change lost (#3350). With MERGE_HEAD present and a record of
+              this merge, it regenerates as above and stops the commit when
+              that changed a file or a target could not run here: stage the
+              result and commit again.
   install     registers the driver in this clone's git config. git reads merge
               drivers only from config, never from the tree, so each clone
               needs it once; install.sh --dev runs it. A clone without it merges
@@ -36,6 +45,7 @@ plant-schema, on PeachQ (#3132).
 
     python3 scripts/dev/merge_generated.py install
     python3 scripts/dev/merge_generated.py regenerate [--dry-run]
+    python3 scripts/dev/merge_generated.py before-commit
     python3 scripts/dev/merge_generated.py driver %O %A %B %P     # git's call
 
 Standard library only: git's merge driver runs it with the system python3,
@@ -144,9 +154,40 @@ def driver(ancestor: str, ours: str, theirs: str, path: str) -> int:
 def regenerate(dry_run: bool = False, cwd: Path | None = None) -> int:
     """Rerun derive.py for each target the recorded paths belong to; always 0 -
     a post-merge hook cannot undo the merge, and the gates still check."""
+    _regenerate(dry_run, cwd)
+    return 0
+
+
+def before_commit(dry_run: bool = False, cwd: Path | None = None) -> int:
+    """Regenerate before the commit that concludes a stopped merge (#3350):
+    1 - stop the commit - when that changed a recorded file or a target could
+    not run here, so the result is staged or the gap seen; else 0. Outside a
+    merge, and for a merge that kept nothing, it does nothing."""
+    r = subprocess.run(
+        ["git", "rev-parse", "-q", "--verify", "MERGE_HEAD"],
+        cwd=cwd, capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    if r.returncode:
+        return 0
+    paths, failed = _regenerate(dry_run, cwd)
+    if not paths:
+        return 0
+    changed = git("diff", "--name-only", "--", *paths, cwd=cwd or REPO)
+    if not (changed or failed or dry_run):
+        return 0
+    print(
+        f"{NAME}: this merge stopped on another file, so no post-merge hook would "
+        f"regenerate {', '.join(paths)}: stage the regenerated files and commit again",
+        file=sys.stderr,
+    )
+    return 1
+
+
+def _regenerate(dry_run: bool, cwd: Path | None) -> tuple[list[str], list[str]]:
+    """The recorded paths this operation kept, and the targets that failed."""
     record = record_file(cwd)
     if not record.is_file():
-        return 0
+        return [], []
     # A merge the driver ran in that then stopped on another file and was
     # aborted leaves its record behind, and no hook clears it; only what this
     # operation kept is regenerated (#3192).
@@ -159,7 +200,7 @@ def regenerate(dry_run: bool = False, cwd: Path | None = None) -> int:
     if not paths:
         if not dry_run:
             record.unlink()
-        return 0
+        return [], []
     wanted = {target_of(p) for p in paths} - {None}
     targets = list(dict.fromkeys(t for t, _ in TARGETS if t in wanted))
     print(
@@ -188,7 +229,7 @@ def regenerate(dry_run: bool = False, cwd: Path | None = None) -> int:
             "its --check gate fails until it is current",
             file=sys.stderr,
         )
-    return 0
+    return paths, failed
 
 
 def install(cwd: Path | None = None) -> int:
@@ -210,6 +251,8 @@ def main(argv: list[str] | None = None) -> int:
         return driver(*args[1:])
     if args in (["regenerate"], ["regenerate", "--dry-run"]):
         return regenerate(dry_run=len(args) == 2)
+    if args == ["before-commit"]:
+        return before_commit()
     if args == ["install"]:
         return install()
     print(__doc__.split("\n\n")[-2], file=sys.stderr)

@@ -79,7 +79,10 @@ python3 scripts/dev/merge_generated.py install      # merge driver for generated
 
 The driver keeps one side of a generated file on a merge or rebase; the
 `regenerate-merged` hook then reruns its generator, and the file's `--check`
-gate still decides.
+gate still decides. A merge that stops on another file runs no post-merge, so
+the commit that concludes it (`git commit`, `git merge --continue`) runs
+`regenerate-merge-commit` instead: it regenerates, and stops the commit until
+you stage the result.
 
 Full mode is one switch away:
 

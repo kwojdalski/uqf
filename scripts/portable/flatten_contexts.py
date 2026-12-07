@@ -20,14 +20,18 @@ symbols. The nested `\\d` line becomes `\\d .`, so every line keeps its number.
 
 WHAT IS NOT REWRITTEN, AND WHY. A name looked up by symbol or string at run
 time - `get`/`set`/`value` of `` `x ``, `` `t insert ``, `insert[`t;...]`,
-`update ... from `t`, `` `c xasc `t ``, `@[`x;...]`, `![`t;...]`,
-`value "code"` - resolves against the working context current WHEN IT RUNS,
+`update ... from `t`, `` `c xasc `t ``, `` `c xcols `t ``, `cols`/`meta`/`key`
+of `` `t ``, `@[`x;...]`, `![`t;...]`, a symbol applied (`` `f[x] ``,
+`` `f x ``, `` `f each x ``), `value "code"`, `value each `k`j`, `value n`
+where the inputs set `` n:`k ``, and `value x` in a function handed a literal
+name - resolves against the working context current WHEN IT RUNS,
 not the one its lambda was defined in. After load that is the root either
 way, so such a lookup inside a function means the same before and after. It
 differs only while the file is LOADING, when the original ran with the nested
 context active. So the tool follows every call made at load time - by a
 top-level statement in a nested context, through the functions it reaches in
-the inputs - and refuses one that reaches such a lookup.
+the inputs, including a function passed as a value to one it calls - and
+refuses one that reaches such a lookup.
 
 REFUSALS. It lexes and parses rather than pattern-matching, and refuses
 rather than emit a partial conversion, naming the file, line, column and
@@ -124,8 +128,15 @@ QSQL_START = frozenset({"select", "exec", "update", "delete"})
 IMPLICIT = frozenset({"x", "y", "z"})
 #: Keywords that apply the function on their left.
 ITERATORS = frozenset({"each", "peach", "over", "scan", "prior"})
-#: Keywords that sort or key a table named by symbol in place: `c xasc `t.
-IN_PLACE = frozenset({"xasc", "xdesc", "xkey"})
+#: Keywords that sort or key a table named by symbol in place, `c xasc `t, or
+#: rename or reorder its columns, `c xcols `t: each looks the name up.
+IN_PLACE = frozenset({"xasc", "xdesc", "xkey", "xcol", "xcols"})
+#: Keywords that read the variable a symbol argument names: cols `t, key `d.
+BY_NAME = frozenset({"cols", "meta", "key", "keys", "fkeys"})
+#: What, after a symbol, applies it - so looks up the name it holds: `f[x],
+#: `f . args, `f@x, `f'[x] (juxtaposition and keyword iterators are checked
+#: apart).
+SYMBOL_APPLY = frozenset({"[", "(", ".", "@", "'", "/", "\\", "/:", "\\:", "':"})
 #: Single-character verbs that form a modified assignment: `a+:1`, `a,:x`.
 ASSIGN_OPS = frozenset("+-*%&|^=<>,#_~!?@.$")
 #: How a construct resolves a name at run time, least to most context-bound.
@@ -287,6 +298,7 @@ class Lambda:
     parent: Lambda | None = None
     applied: bool = False  # `{...}[x]`, `{...} each x`: it runs where it is written
     params: set[str] = field(default_factory=set)
+    order: list[str] = field(default_factory=list)  # explicit parameters, in order
     assigned: set[str] = field(default_factory=set)
     span: tuple[int, int] = (0, 0)  # token indices of its braces
 
@@ -313,6 +325,7 @@ class Use:
     role: str  # ref assign gassign compound indexed column
     column_ctx: bool  # inside a qSQL column phrase
     called: bool = False  # applied to arguments, not just referred to
+    aliased: bool = False  # the whole right side of an assignment: `h:g`
 
 
 @dataclass
@@ -341,6 +354,13 @@ def _relative_symbol(tok: Tok | None) -> TypeGuard[Tok]:
     return tok is not None and tok.kind == "sym" and len(tok.text) > 1 and _name_start(tok.text[1])
 
 
+def _iterator(tok: Tok | None) -> TypeGuard[Tok]:
+    """`each` and its kin, or an iterator glyph written after a name: value'."""
+    if tok is None:
+        return False
+    return (tok.kind == "name" and tok.text in ITERATORS) or tok.text in ("'", "/:", "\\:")
+
+
 def _relative(name: str) -> bool:
     return not name.startswith(".")
 
@@ -357,6 +377,8 @@ class Statement:
         self.uses: list[Use] = []
         self.lookups: list[Lookup] = []
         self.lambdas: list[Lambda] = []
+        #: every `value name`: what it looks up depends on what name holds
+        self.values: list[tuple[int, Lambda | None, str]] = []
         self.refusals: list[Finding] = []
         self._match = self._bracket_matches()
         if not self.refusals:
@@ -374,6 +396,17 @@ class Statement:
         if self.toks[s[end]].text == ";":
             end -= 1
         return self.toks[s[0]].text if self._match.get(s[2]) == s[end] else None
+
+    def literal(self) -> tuple[str, str] | None:
+        """(name, literal) when the whole statement is `name:`sym` or
+        `name:"text"`: a name that `value name` would look up."""
+        s = [i for i in self.sig if self.toks[i].text != ";"]
+        if len(s) != 3 or self.toks[s[0]].kind != "name" or self.toks[s[1]].text != ":":
+            return None
+        held = self.toks[s[2]]
+        if _relative_symbol(held) or held.kind == "str":
+            return self.toks[s[0]].text, held.text
+        return None
 
     def _refuse(self, idx: int, code: str, reason: str) -> None:
         t = self.toks[idx]
@@ -524,13 +557,28 @@ class Statement:
             self.lookups.append(Lookup(idx, lam, level, what))
 
         if name in ("get", "value", "eval", "reval", "parse"):
+            after = self._at(pos + 2)
             if _relative_symbol(arg):
                 note(RELATIVE, f"{name} {arg.text}")
             elif arg is not None and arg.kind == "str" and name != "get":
                 note(RELATIVE, f"{name} of a code string")
+            elif _iterator(arg) and (_relative_symbol(after) or (after and after.kind == "str")):
+                # value each `k`j: each symbol is looked up (#3350 DEVSCR3-6).
+                note(RELATIVE, f"{name} {arg.text} {after.text}")
             elif name == "get" and (arg is None or arg.kind != "sym"):
                 if not self._absolute(self._operand(pos, 1)):
                     note(COMPUTED, "get of a computed name")
+            elif name == "value" and arg is not None and arg.kind == "name":
+                # `value cfg` is most often a dictionary's values (#3192), so
+                # what cfg holds decides; the converter knows that, not here.
+                if arg.text not in BUILTINS:
+                    self.values.append((self.sig[pos + 1], lam, arg.text))
+            elif name == "value" and self._symbols_only(self._operand(pos, 1)):
+                # value (`k;`j)0: a name picked from a list of symbols.
+                note(COMPUTED, "value of a computed name")
+        elif name in BY_NAME:
+            if _relative_symbol(arg) and not self._in_list(pos + (2 if arg is not nxt else 1)):
+                note(RELATIVE, f"{name} {arg.text}")
         elif name in ("insert", "upsert") and nxt is not None and nxt.text == "[":
             # insert[`t;rows] writes the table its first argument names.
             if _relative_symbol(arg):
@@ -550,6 +598,50 @@ class Statement:
             cmd = arg.text[1:].lstrip()
             if cmd[:1] in ("d", "l") and (len(cmd) == 1 or not _name_char(cmd[1])):
                 note(RELATIVE, f"system {arg.text}")
+
+    @staticmethod
+    def _symbols_only(operand: list[Tok]) -> bool:
+        """A list of literal symbols, perhaps indexed: (`k;`j)0."""
+        return any(_relative_symbol(t) for t in operand) and all(
+            t.kind in ("sym", "num") or t.text in ("(", ")", ";") for t in operand
+        )
+
+    def _in_list(self, pos: int) -> bool:
+        """The symbol at pos is one item of a symbol list, `k`j: written
+        against another symbol, with no space between."""
+        t = self._at(pos)
+        for other in (pos - 1, pos + 1):
+            o = self._at(other)
+            if o is not None and o.kind == "sym" and abs(self.sig[other] - self.sig[pos]) == 1:
+                return True
+        return t is None
+
+    def _applied_symbol(self, pos: int) -> bool:
+        """A relative symbol atom in function position - `f[1], `f 1,
+        `f . args, `f each x - which looks up the name it holds when it runs
+        (#3350 DEVSCR3-7). An item of a symbol list is indexed, not looked up."""
+        t = self._at(pos)
+        if not _relative_symbol(t) or self._in_list(pos):
+            return False
+        nxt = self._at(pos + 1)
+        if nxt is None:
+            return False
+        if nxt.kind == "name":
+            return nxt.text not in BUILTINS or nxt.text in ITERATORS
+        if nxt.kind in ("num", "str", "sym"):
+            return True
+        return nxt.kind == "op" and nxt.text in SYMBOL_APPLY
+
+    def arg(self, idx: int, n: int) -> Tok | None:
+        """The first token of argument n (from 0) of the call whose function
+        is the token idx: `f[a;b]`, or `f a` for argument 0."""
+        pos = self.sig.index(idx)
+        nxt = self._at(pos + 1)
+        if nxt is not None and nxt.text == "[":
+            return self._bracket_arg(pos + 1, n)
+        if n == 0 and nxt is not None and nxt.kind in ("sym", "str", "num", "name"):
+            return nxt
+        return None
 
     def _bracket_arg(self, pos: int, n: int) -> Tok | None:
         """The first token of argument n (from 0) of the bracket at pos."""
@@ -580,6 +672,8 @@ class Statement:
             elif t.kind == "op":
                 pos = self._op(pos, f, stack)
             else:
+                if t.kind == "sym" and self._applied_symbol(pos):
+                    self.lookups.append(Lookup(idx, f.lam, RELATIVE, f"applying {t.text}"))
                 f.seg_start = False
             pos += 1
 
@@ -613,7 +707,9 @@ class Statement:
             )
         self._lookup(pos, f.lam)
         role = self._role(pos, f)
-        self.uses.append(Use(idx, f.lam, role, self._column_ctx(stack), self._called(pos)))
+        prev, called = self._at(pos - 1), self._called(pos)
+        aliased = not called and prev is not None and prev.text in (":", "::")
+        self.uses.append(Use(idx, f.lam, role, self._column_ctx(stack), called, aliased))
         if role == "assign" and f.lam is not None and _relative(name):
             f.lam.assigned.add(name)
         f.seg_start = False
@@ -635,6 +731,7 @@ class Statement:
                     p = self.toks[self.sig[pos]]
                     if p.kind == "name":
                         lam.params.add(p.text)
+                        lam.order.append(p.text)
             stack.append(Frame("lambda", lam))
             return pos
         if text == "(":
@@ -681,6 +778,13 @@ class Function:
     level: int = 0
     why: str = ""
     calls: set[str] = field(default_factory=set)
+    #: argument positions it passes to `value`: `{value x}` looks up the name
+    #: a caller hands it (#3350 DEVSCR3-6)
+    looks_up: set[int] = field(default_factory=set)
+    #: what its `value name` reads, (line, absolute name), and the literal
+    #: names it hands a call, (line, callee, position, literal)
+    values: list[tuple[int, str]] = field(default_factory=list)
+    literals: list[tuple[int, str, int, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -760,6 +864,9 @@ class Converter:
         self.defined: dict[str, set[str]] = {}
         #: absolute name -> what the function it holds looks up at run time
         self.functions: dict[str, Function] = {}
+        #: absolute name -> the symbol or string literal a top-level statement
+        #: assigns it (`n:`k`), which `value n` then looks up
+        self.symbolic: dict[str, str] = {}
 
     # First pass: every file, before any is converted.
 
@@ -781,6 +888,9 @@ class Converter:
                         continue
                     parent, _, leaf = full.rpartition(".")
                     self.defined.setdefault(parent or ".", set()).add(leaf)
+            held = st.literal()
+            if held is not None:
+                self.symbolic[_qualified(ctx, held[0])] = held[1]
             name = st.definition()
             if name is not None:
                 fn = Function(path, toks[lo].line)
@@ -788,7 +898,59 @@ class Converter:
                     if lk.level > fn.level:
                         fn.level, fn.why = lk.level, f"{lk.what} (line {toks[lk.idx].line})"
                 fn.calls = self._calls(st, ctx)
+                values, literals = self._dynamic(st, ctx)
+                fn.values = [(toks[i].line, full) for i, full in values]
+                fn.literals = [(toks[i].line, c, n, lit) for i, c, n, lit in literals]
+                top = next(lam for lam in st.lambdas if lam.span[0] == st.sig[2])
+                for _, lam, var in st.values:
+                    if lam is top and lam.is_local(var) and var not in lam.assigned:
+                        order = lam.order if lam.explicit else ["x", "y", "z"]
+                        if var in order:
+                            fn.looks_up.add(order.index(var))
                 self.functions[_qualified(ctx, name)] = fn
+
+    def _dynamic(
+        self, st: Statement, ctx: str, inline_only: bool = False
+    ) -> tuple[list[tuple[int, str]], list[tuple[int, str, int, str]]]:
+        """What decides a `value` lookup in the statement once every input is
+        read: each `value name` of a global, (token, absolute name), and each
+        literal name handed to a call, (token, callee, position, literal)."""
+        values = []
+        for idx, lam, var in st.values:
+            if lam is not None and (lam.is_local(var) or (inline_only and not lam.runs_inline())):
+                continue
+            values.append((idx, _qualified(ctx, var)))
+        literals = []
+        for use in st.uses:
+            name = st.toks[use.idx].text
+            if use.role != "ref" or not use.called or use.column_ctx or name in BUILTINS:
+                continue
+            if use.lam is not None and use.lam.is_local(name):
+                continue
+            if inline_only and use.lam is not None and not use.lam.runs_inline():
+                continue
+            for n in range(3):
+                tok = st.arg(use.idx, n)
+                if _relative_symbol(tok) or (tok is not None and tok.kind == "str"):
+                    literals.append((use.idx, _qualified(ctx, name), n, tok.text))
+        return values, literals
+
+    def _held(
+        self, values: list[tuple[int, str]], literals: list[tuple[int, str, int, str]]
+    ) -> list[tuple[int, str]]:
+        """The `value` lookups among them that resolve a relative name: of a
+        global holding a literal name, or of a literal name handed to a
+        function that passes that argument to `value`. (where, why) each."""
+        out = []
+        for where, full in values:
+            lit = self.symbolic.get(full)
+            if lit is not None:
+                out.append((where, f"value {full.rpartition('.')[2]}, which holds {lit}"))
+        for where, callee, n, lit in literals:
+            fn = self.functions.get(callee)
+            if fn is not None and n in fn.looks_up:
+                out.append((where, f"hands {lit} to {callee}, which looks it up with value"))
+        return out
 
     def _calls(self, st: Statement, ctx: str, inline_only: bool = False) -> set[str]:
         """The absolute names a statement's code applies - so may run. With
@@ -797,7 +959,10 @@ class Converter:
         out = set()
         for use in st.uses:
             name = st.toks[use.idx].text
-            if use.role != "ref" or not use.called or use.column_ctx or name in BUILTINS:
+            # A function passed as a value may be applied by what receives
+            # it: `ap g` runs g if ap does (#3350 DEVSCR3-8). Only a bare
+            # alias, `h:g`, runs nothing.
+            if use.role != "ref" or use.aliased or use.column_ctx or name in BUILTINS:
                 continue
             if use.lam is not None and use.lam.is_local(name):
                 continue
@@ -809,6 +974,10 @@ class Converter:
     def propagate(self) -> None:
         """A function is as context-bound as the most context-bound function
         it calls, to a fixed point."""
+        for fn in self.functions.values():
+            if fn.level < RELATIVE:
+                for line, why in self._held(fn.values, fn.literals)[:1]:
+                    fn.level, fn.why = RELATIVE, f"{why} (line {line})"
         changed = True
         while changed:
             changed = False
@@ -968,6 +1137,8 @@ class Converter:
                 fn = self.functions.get(callee)
                 if fn is not None and fn.level:
                     return f"it calls {callee} while the file loads ({fn.why})"
+            for idx, why in self._held(*self._dynamic(st, ".", inline_only=True)):
+                return f"{why} (line {toks[idx].line}) runs while the file loads"
         return None
 
     @staticmethod
@@ -1079,11 +1250,7 @@ class Converter:
             for callee in sorted(self._calls(st, ctx, inline_only=True)):
                 fn = self.functions.get(callee)
                 if fn is not None and fn.level:
-                    first = next(
-                        u
-                        for u in st.uses
-                        if u.called and _qualified(ctx, toks[u.idx].text) == callee
-                    )
+                    first = next(u for u in st.uses if _qualified(ctx, toks[u.idx].text) == callee)
                     self._hazard(
                         res,
                         toks[first.idx],
@@ -1091,6 +1258,14 @@ class Converter:
                         f"calls {callee} while the file loads, inside {ctx}; it resolves a name "
                         f"at run time ({fn.why}), against {ctx} here but the root once converted",
                     )
+            for idx, why in self._held(*self._dynamic(st, ctx, inline_only=True)):
+                self._hazard(
+                    res,
+                    toks[idx],
+                    RELATIVE,
+                    f"{why}: it runs while the file loads, inside {ctx}, where it resolves "
+                    f"against {ctx}; after conversion it resolves against the root",
+                )
         for use in st.uses:
             self._bind(res, out, toks, use, ctx, mine)
 

@@ -438,6 +438,49 @@ def test_value_of_a_variable_is_not_a_computed_lookup():
     assert not refusals("\\d .a.b\ncfg:`a`b!1 2\nv:value cfg\n")
 
 
+# Run-time lookups the hunt found converted to different code (#3350): each
+# resolves a name against the nested context while loading, the root after.
+@pytest.mark.parametrize(
+    ("src", "code", "says"),
+    [
+        # DEVSCR3-6: `value` of a name only known at run time.
+        ("k:3\nn:`k\nr:value n\n", "load-time-lookup", "value n, which holds `k"),
+        ("k:3\nj:4\nr:value each `k`j\n", "load-time-lookup", "value each `k runs"),
+        ("k:3\nr:value (`k;`j)0\n", "load-time-computed", "value of a computed name"),
+        ('k:3\ng:{value x}\nr:g "k"\n', "load-time-lookup", 'hands "k" to .a.b.g'),
+        ("k:3\ng:{[a;b] value b}\nr:g[1;`k]\n", "load-time-lookup", "hands `k to .a.b.g"),
+        # DEVSCR3-7: a symbol applied, and the builtins that read a name.
+        ("f:{x}\nr:`f[1]\n", "load-time-lookup", "applying `f runs"),
+        ("f:{x}\nr:`f 1\n", "load-time-lookup", "applying `f runs"),
+        ("f:{x}\nr:`f . enlist 1\n", "load-time-lookup", "applying `f runs"),
+        ("f:{x}\nr:`f each 1 2\n", "load-time-lookup", "applying `f runs"),
+        ("t:([]p:1 2)\nc:cols `t\n", "load-time-lookup", "cols `t runs"),
+        ("t:([]p:1 2)\nm:meta `t\n", "load-time-lookup", "meta `t runs"),
+        ("d:`x`y!1 2\nk:key `d\n", "load-time-lookup", "key `d runs"),
+        ("t:([]p:1 2;q:3 4)\nr:`q xcols `t\n", "load-time-lookup", "xcols `t runs"),
+        # DEVSCR3-8: a function passed as a value, applied by its receiver.
+        ('k:3\ng:{value "k"}\nap:{x[]}\nr:ap g\n', "load-time-lookup", "calls .a.b.g"),
+    ],
+)
+def test_run_time_lookups_while_loading_are_refused(src, code, says):
+    found = refusals("\\d .a.b\n" + src + "\\d .\n")
+    assert any(c == code and says in why for c, _, why in found), found
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        "cfg:`a`b!1 2\ng:{value x}\nr:g cfg\n",  # a dictionary's values
+        "s:`a`b`c\nr:s 0\nq:`a`b 1\n",  # a symbol list indexed, not applied
+        "t:([]s:`a`b;p:1 2)\nr:select from t where s=`a\n",
+        'g:{value "k"}\nh:g\n',  # an alias runs nothing
+        "c:cols ([]p:1 2)\n",
+    ],
+)
+def test_data_that_only_looks_like_a_lookup_converts(src):
+    assert not refusals("\\d .a.b\n" + src + "\\d .\n")
+
+
 def test_a_comment_on_a_context_line_is_not_part_of_the_name():
     # q switches `\\d .a.b / note` to .a.b (#3192 DEVSCR-2).
     assert converted("\\d .a.b / the inner context\nv:1\n\\d .\n") == "\\d .\n.a.b.v:1\n\\d .\n"
