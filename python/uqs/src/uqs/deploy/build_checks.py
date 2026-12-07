@@ -74,6 +74,15 @@ def checked(
             f"tracked file(s) deleted from the working tree: {', '.join(gone[:5])}{more} - "
             "commit the deletion or restore them",
         )
+    # push refuses any archive member that is not a regular file, so a tracked
+    # symlink would build an artifact no server accepts
+    links = [f for f in files if (root / f).is_symlink()]
+    if links:
+        raise ReleaseError(
+            "package",
+            f"tracked symlink(s) {', '.join(links[:5])} - a release carries regular files "
+            "only: commit the file it points at in its place",
+        )
     foreign_blocks.refuse(root, files, runtime, {m.bundle.name for m in members})
     return Checked(members, rev, dirty, target, carried, front, files)
 

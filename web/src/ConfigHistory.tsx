@@ -37,6 +37,13 @@ export function shortHash(sha: string | null | undefined): string {
   return sha ? sha.slice(0, 12) : "-";
 }
 
+/** A size that may not exist: a created file's previous version, an
+ *  unreadable entry's total. "none", never "0 B" - which is a real empty
+ *  file (WEB3-16). */
+function sizeOrNone(bytes: number | null | undefined): string {
+  return bytes == null ? "none" : size(bytes);
+}
+
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -57,8 +64,8 @@ function DiffView({ file, cap }: { file: ConfigDiffFile; cap: number }) {
   }[file.kind];
   return (
     <p className="note" aria-label={`Diff of ${file.path}`}>
-      {why}: {size(file.previous_size ?? 0)} ({shortHash(file.previous_sha256)})
-      → {size(file.size ?? 0)} ({shortHash(file.sha256)})
+      {why}: {sizeOrNone(file.previous_size)} ({shortHash(file.previous_sha256)}
+      ) → {sizeOrNone(file.size)} ({shortHash(file.sha256)})
     </p>
   );
 }
@@ -111,6 +118,9 @@ export function ConfigHistory({
     setPlan(undefined);
     setRestored(undefined);
     setDiffs({});
+    // A failed Show must not leave the previous push open: its Restore…
+    // would plan a restore of that one, not the one asked for (WEB3-9).
+    setDetail(undefined);
     const shown = await run(() => ops.show(target, pushId));
     if (shown) setDetail(shown);
   }
@@ -225,7 +235,7 @@ export function ConfigHistory({
                           : `push to ${p.config_dir}`}
                     </td>
                     <td>
-                      {p.file_count ?? 0} ({size(p.total_bytes ?? 0)})
+                      {p.file_count ?? 0} ({sizeOrNone(p.total_bytes)})
                       {p.states?.pending ? `, ${p.states.pending} pending` : ""}
                       {p.states?.failed ? `, ${p.states.failed} failed` : ""}
                     </td>

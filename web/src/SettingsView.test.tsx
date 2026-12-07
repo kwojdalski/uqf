@@ -100,6 +100,33 @@ it("saves a change with the version it was edited from, and shows the diff", asy
   expect(body.settings.activity_level).toBe("debug");
 });
 
+it("bases an edit made just after a save on that save's version, not the one before it (WEB3-10)", async () => {
+  // The refresh after the save still answers the old version: the edit made
+  // before the new one arrives must not be refused as stale against our save.
+  const fetcher = serve(ADMIN);
+  await openSettings();
+  const level = () => screen.getByLabelText(/Default activity level/);
+  fireEvent.change(level(), { target: { value: "3" } });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Save runtime settings" }),
+  );
+  expect(await screen.findByText("activity_level")).toBeInTheDocument();
+  fireEvent.change(level(), { target: { value: "1" } });
+  expect(screen.queryByText(/This changed on the server/)).toBeNull();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Save runtime settings" }),
+  );
+  await waitFor(() =>
+    expect(
+      fetcher.mock.calls.filter(([, init]) => init?.method === "PUT"),
+    ).toHaveLength(2),
+  );
+  const versions = fetcher.mock.calls
+    .filter(([, init]) => init?.method === "PUT")
+    .map(([, init]) => JSON.parse(String(init!.body)).version);
+  expect(versions).toEqual([SETTINGS.runtime_version, "c".repeat(64)]);
+});
+
 it("shows the server's refusal - a lockout, here", async () => {
   serve(ADMIN, () => ({
     ok: false,

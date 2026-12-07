@@ -25,7 +25,15 @@ from uqs.attach.sort_file import (
     own,
     read,
 )
-from uqs.attach.topology import Observation, Proc, ask, host_of, port_of, sorts_at_end_of_day
+from uqs.attach.topology import (
+    Observation,
+    Proc,
+    ask,
+    host_of,
+    port_of,
+    sorts_at_end_of_day,
+    unaddressable,
+)
 
 #: wdb writedown modes that partition by the `p` column of sort.csv (TorQ wdb.q).
 PARTED_MODES = ("partbyattr", "partbyenum", "partbyfirstchar")
@@ -62,8 +70,8 @@ def stopped(r: Reader, host: Host) -> bool:
     """`r` is a sort or sortworker process that is not running at all - nothing listens
     on its port - so it holds no rules to reload: it reads its file when it starts. A
     managed wdb or rdb is never `stopped` here; preflight refuses one that does not answer."""
-    if r.proc.up or r.proc.proctype in ("wdb", "rdb"):
-        return False
+    if r.proc.up or not r.proc.addressable or r.proc.proctype in ("wdb", "rdb"):
+        return False  # one listed at no port cannot be tried: down, not stopped (ATTACH3-13)
     return not host.listening(r.proc.endpoint.host, r.proc.endpoint.port)
 
 
@@ -101,9 +109,11 @@ def readers(att: Attachment, obs: Observation, ipc: Ipc) -> list[Reader]:
         for svc in more:
             asked.add(svc["procname"])
             port = port_of(svc["hpup"])
-            if port is not None:
-                host = host_of(svc["hpup"], att.stack)
-                found.append(ask(ipc, host, svc["procname"], svc["proctype"], port, names))
+            if port is None:
+                found.append(unaddressable(svc, att.stack))
+                continue
+            host = host_of(svc["hpup"], att.stack)
+            found.append(ask(ipc, host, svc["procname"], svc["proctype"], port, names))
     return [Reader(p, resolve_path(p.probe or {}) if p.up else "") for p in found]
 
 

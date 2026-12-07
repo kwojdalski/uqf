@@ -377,3 +377,17 @@
     .qunit.assertEquals[exec status from r where leg=`EURUSD;enlist `unavailable;"the stale leg is unavailable"];
     .qunit.assertEquals[exec status from r where kind=`total;enlist `unavailable;"and the pair has no total"];
     .qunit.assertTrue[all null exec pips from r;"nothing is allocated"]};
+
+/ attribution_route_with holds a caller's convention to the check, rather than
+/ applying a malformed one silently under its own version (#3388 QUANT3-12).
+.qt.qf.exec.attribution.test_a_route_refuses_a_malformed_convention:{[t]
+    c:.qt.qf.exec.attribution.conv;
+    c[`version]:`desk_v2;
+    c[`exceptions]:([] pair:enlist `PLNUSD; legs:enlist enlist `USDPLN);
+    .qunit.assertThrows[.qf.mkt.attribution_route_with[;`USDPLN];c;
+        "attribution_convention: exception pairs must be canonical*";"an exception keyed as quoted is refused, not ignored"];
+    c2:.qt.qf.exec.attribution.conv;
+    c2[`currencies]:c2[`currencies],([] ccy:enlist `PLN; tier:enlist `EM; bridge:enlist `USD);
+    .qunit.assertThrows[.qf.mkt.attribution_route_with[;`AUDPLN];c2;
+        "attribution_convention: duplicate currency";"a duplicated currency is refused, not resolved by its first bridge"];
+    .qunit.assertEquals[.qf.mkt.attribution_route_with[.qt.qf.exec.attribution.conv;`USDPLN]`leg;`EURUSD`EURPLN;"a sound convention still routes"]};

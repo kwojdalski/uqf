@@ -27,20 +27,23 @@
     .qunit.assertEquals[c[`text]!kept;c[`text]!(count c)#1b;"and what makes the message actionable does"]};
 
 / One case of the sources.csv table: what reading it as a file gives.
+/ Every row whole - source|transport|setting|secret_env, one per line - not only
+/ the last row's setting, which let the two readers disagree on the rest (#3389).
 / @param dir a scratch directory, as a string
 / @param txt the file's content
-/ @return (1b; the last row's setting, "" for none) when read, (0b; the error) when refused
+/ @return (1b; the rows as the table writes them, "" for none) when read, (0b; the error) when refused
 .qt.qetl.source.twins.read_case:{[dir;txt]
     f:hsym `$dir,"/sources.csv";
     f 1: `byte$txt;
-    @[{(1b;$[count t:0!.qetl.source.read_settings x; last t`setting; ""])};f;{(0b;x)}]}
+    @[{t:0!.qetl.source.read_settings x;
+        (1b;"\n" sv {[r] "|" sv (string r`source;string r`transport;r`setting;string r`secret_env)} each t)};f;{(0b;x)}]}
 
 .qt.qetl.source.twins.test_read_settings_answers_the_shared_cases:{[t]
     c:.qt.support.cases "sources_csv_cases.tsv";
     dir:first system "mktemp -d";
     r:.qt.qetl.source.twins.read_case[dir] each c`text;
     / a refusal names the file, then what is wrong: "source settings <path>: <outcome>"
-    ok:{[r;s;o] $["accepted"~o; r~(1b;s); (not r 0) and 0<count r[1] ss ": ",o]}'[r;c`setting;c`outcome];
+    ok:{[r;s;o] $["accepted"~o; r~(1b;s); (not r 0) and 0<count r[1] ss ": ",o]}'[r;c`rows;c`outcome];
     .qunit.assertEquals[c[`case]!ok;c[`case]!(count c)#1b;"every case, as the table says"]};
 
 / --- .qetl.job.bounded: the version a run records ----------------------------------

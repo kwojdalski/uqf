@@ -672,6 +672,15 @@ def test_unset_names_a_field_a_bundle_sets_and_takes_a_field_twice(fake_paths: U
     assert "g" not in override_files.read_file(fake_paths.overrides_path).get("discovery1", {})
 
 
+def test_unset_of_a_process_that_is_not_there_says_so(fake_paths: UqsPaths):
+    """A typo was answered "nosuch has no override of port", where `config set` and
+    `config show` say there is no such process (#3396 CLIA3-10)."""
+    with pytest.raises(UqsError, match="no process 'nosuch'"):
+        process_unset.unset_process_config(fake_paths, "nosuch", ["port"], dry_run=True)
+    with pytest.raises(UqsError, match="discovery1 has no override of port"):
+        process_unset.unset_process_config(fake_paths, "discovery1", ["port"], dry_run=True)
+
+
 def test_a_half_seeded_data_dir_is_seeded_again(fake_paths: UqsPaths):
     """The HDB and DQE samples are seeded each on its own: an HDB reset with
     the DQE still there used to fail on the DQE copy, every bootstrap (#3173)."""

@@ -383,6 +383,20 @@
     .qunit.assertEquals[.qt.qetl.job.stream.bars.ns[nm;`close_ready][.qt.qetl.job.stream.bars.t0+0D00:01:20];1;"the next tick publishes it once the check passes"];
     .qunit.assertEquals[(.qt.qetl.job.stream.bars.published[])`bar_start;enlist .qt.qetl.job.stream.bars.t0;"the held window's bar"]};
 
+/ #3388: under on_fail `drop a check that names the only bad bar's row is the declared loss - its window closes, as it
+/ does when a good bar closes beside it - rather than held open and re-checked every tick.
+.qt.qetl.job.stream.bars.too_big:{[x] b:where x[`volume]>5; ([] check:(count b)#`too_big; status:(count b)#`fail; detail:(count b)#enlist ""; row:b)}
+
+.qt.qetl.job.stream.bars.test_bars_a_drop_check_naming_every_row_closes_the_window:{[t]
+    if[not `bt_drop_all in .qetl.job.stream.bars.defined[];
+        .qetl.job.stream.at_bars[`bt_drop_all;`procname`events`event_time`transform`outputs`width`lateness`period`check`on_fail!(
+            `bt_drop_all1;`bt_fills;`source_time;`exec_bars;enlist `bt_bar;0D00:01:00;0D00:00:05;0D00:00:01;.qt.qetl.job.stream.bars.too_big;`drop)]];
+    nm:.qt.qetl.job.stream.bars.job`bt_drop_all;
+    .qt.qetl.job.stream.bars.feed[nm;.qt.qetl.job.stream.bars.fill[.qt.qetl.job.stream.bars.t0+0D00:00:30;`EURUSD;9f;1.1]];
+    .qt.support.captured_log[0b] {[nm;x] .qt.qetl.job.stream.bars.ns[nm;`close_ready][.qt.qetl.job.stream.bars.t0+0D00:01:10]}[nm];
+    .qunit.assertEquals[(count .qt.qetl.job.stream.bars.sent;count .qt.qetl.job.stream.bars.ns[nm;`pending];count .qt.qetl.job.stream.bars.ns[nm;`closed]);0 0 1;
+        "dropped: nothing sent, the row gone, the window closed"]};
+
 / #3261: end of day under `lateness left the day's last window open but moved the day marker past the day, so a restart
 / before the timer closed it replayed nothing of that day and the window's rows were lost.
 .qt.qetl.job.stream.bars.test_a_window_end_of_day_leaves_open_holds_the_day_marker:{[t]
