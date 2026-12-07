@@ -31,6 +31,7 @@ from uqs import state
 from uqs.attach.config import AttachmentError, file_locked
 from uqs.attach.facts import SchemaRead
 from uqs.attach.remote import Endpoint, Ipc
+from uqs.attach.topology import probe_dir
 
 if TYPE_CHECKING:
     from uqs.attach.topology import Proc
@@ -147,7 +148,7 @@ class RemoteFile:
 def inspect(ipc: Ipc, tp: Proc) -> SchemaRead:
     """What the tickerplant says of its own schema file, for the preflight: it is
     read there, by the process, and never looked for on this machine."""
-    file = RemoteFile(ipc, tp.endpoint, (tp.probe or {}).get("schemafile", ""))
+    file = RemoteFile(ipc, tp.endpoint, probe_dir(tp.probe or {}, "schemafile"))
     try:
         text = file.read()
     except AttachmentError as exc:

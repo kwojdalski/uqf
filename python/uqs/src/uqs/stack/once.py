@@ -37,6 +37,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from uqs import remedy
 from uqs.generated import q_facts
 from uqs.model.declarations import read_declarations
 from uqs.model.pipeline import PipelineKind
@@ -168,12 +169,13 @@ def refuse_if_running(
     if once:
         raise UqsError(
             f"{procname} is already running: --once never stops or reuses a running process. "
-            f"Stop it first (`uqs stop {procname}`) if one unit in a fresh process is what you want"
+            f"Stop it first ({remedy.command(f'stop {procname}', base_port)}) if one unit in a "
+            "fresh process is what you want"
         )
     raise UqsError(
         f"{procname} is already running, so this range would not start: a worker runs one "
-        f"range at a time. Wait for it (`uqs job runs list --unfinished`), or stop it "
-        f"(`uqs stop {procname}`), then run this again"
+        f"range at a time. Wait for it ({remedy.command('job runs list --unfinished')}), or "
+        f"stop it ({remedy.command(f'stop {procname}', base_port)}), then run this again"
     )
 
 
@@ -189,9 +191,11 @@ def starting(
     start takes, re-entrant, so run_torq_sh inside takes it again freely - the second
     launch checks only once the first's process is up, and is refused.
 
-    Not `lock` - a rehearsal (validate, plan, dry run), which must change no path, and the
-    lock would create its file - checks without it."""
-    if not lock:
+    Not `lock` - a rehearsal (validate, plan, dry run), which must change no path - still
+    takes the lock when its file is there, as on any stack a start has bootstrapped: holding
+    an existing lock changes nothing, and two rehearsals launch a process each just as runs
+    do (#3338). Only where the lock would create its file does it check without it."""
+    if not lock and not generated.lock_path(paths).exists():
         refuse_if_running(paths, procname, base_port, once=once)
         yield
         return

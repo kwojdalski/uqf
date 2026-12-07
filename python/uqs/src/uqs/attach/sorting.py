@@ -57,7 +57,6 @@ from uqs.attach.sort_file import (
     as_lists,
     declared,
     describe,
-    keys_of,
     others,
     own,
     read,
@@ -65,12 +64,15 @@ from uqs.attach.sort_file import (
     remove,
     sha,
 )
+from uqs.attach.sort_pending import (
+    SORT_OPS,
+    UNKNOWN,
+    lost_write,
+    probed_post,
+    unknown_outcome,
+)
 from uqs.attach.sort_plan import Change, Reader, readers, resolve_path, stopped
 from uqs.attach.topology import Observation
-
-#: The manifest operation that records rows added to (or reused in) one file for one table.
-SORT_OPS = ("sort_rows",)
-
 
 # --------------------------------------------------------------------- apply
 
@@ -88,14 +90,6 @@ def _reload(ipc: Ipc, r: Reader, table: str, want: list[Key]) -> str:
     if live != want:
         return f"after the reload it sorts {table} by {describe(live) or 'nothing'}"
     return ""
-
-
-def _probed_post(op: Op) -> dict:
-    """The `post` of a pending write the file's hash shows was ours: the run it
-    appended, as detach needs it to take exactly those rows out again."""
-    rows = op.pre.get("rows", [])
-    run = read(Path(op.process)).run(op.table, keys_of(rows))
-    return {"path": op.process, "run": run, "rows": rows, "separator": ""}
 
 
 def apply_change(
@@ -126,14 +120,19 @@ def apply_change(
     elif ch.status == "present":
         op = prior
         if prior is not None and prior.status == PENDING and not prior.ownership:
-            # an earlier apply lost track mid-write: the hash says whose rows these are
-            ours = read(Path(ch.path)).sha == prior.pre.get("expected_sha")
-            # not ours: recorded as reused rows are (below), which detach never removes
+            # an earlier apply lost track mid-write: the hash says whose rows these are, by
+            # the one rule detach settles the same write by (#3343)
+            found = lost_write(prior, read(Path(ch.path)).sha)
+            if found == UNKNOWN:
+                _, what, action = unknown_outcome(prior)
+                raise AttachmentError(f"{what}: {action}, then apply again")
+            ours = found == CREATED
+            # not ours (the file as it was before the write): recorded as reused rows are
+            # (below), which detach never removes
             adopted = {"path": ch.path, "rows": as_lists(ch.declared), "run": ""}
-            post = _probed_post(prior) if ours else adopted
-            m.finish(prior, DONE, CREATED if ours else EXISTING, post,
-                     "outcome probed: " + ("written by this attachment" if ours
-                                           else "not this attachment's write"))  # fmt: skip
+            post = probed_post(prior) if ours else adopted
+            note = "written by this attachment" if ours else "the rows were there before its write"
+            m.finish(prior, DONE, CREATED if ours else EXISTING, post, "outcome probed: " + note)
         elif prior is None or prior.status not in (DONE, RETAINED):
             op = m.begin("sort_rows", ch.path, ch.table, {"sha": ch.sha})
             post = {"path": ch.path, "rows": as_lists(ch.declared), "run": ""}
@@ -233,35 +232,6 @@ def checks(
 
 
 # -------------------------------------------------------------------- detach
-
-
-def resolve_pending(m: Manifest, *, save: bool) -> list[tuple[str, str, str]]:
-    """Settle a `sort_rows` write whose outcome was never recorded, from the file's
-    hash: the hash planned after it -> ours; the hash before it -> it never
-    happened; anything else -> a blocker naming the manual step."""
-    out: list[tuple[str, str, str]] = []
-    for op in m.operations:
-        if op.op not in SORT_OPS or op.status != PENDING or op.ownership:
-            continue
-        path = Path(op.process)
-        now = read(path).sha if path.is_file() else ""
-        if now and now == op.pre.get("expected_sha"):
-            op.status, op.ownership = DONE, CREATED
-            op.note = "outcome probed: the file is as this attachment's write left it"
-            op.post = _probed_post(op)
-        elif now and now == op.pre.get("sha"):
-            op.status, op.note = REVERTED, "outcome probed: it never took effect"
-        else:
-            out.append(
-                (
-                    "sort.csv",
-                    f"the sort.csv rows for {op.table} in {op.process} have an unknown outcome",
-                    f"check {op.process} for rows this attachment added and remove them by hand",
-                )
-            )
-    if save:
-        m.save()
-    return out
 
 
 def _needed_elsewhere(

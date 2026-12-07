@@ -73,11 +73,25 @@ def unresolved(
         p = proc.probe or {}
         present = bool(p.get("schemas", {}).get(op.table))
         ledger = p.get("owned", {}).get(op.table)
-        mine = (ledger is not None and ledger.get("token") == m.token) or (
-            op.op == "consumer_attach" and present and op.table in ours
+        tokened = ledger is not None and ledger.get("token") == m.token
+        # a consumer copy carries no ledger: it is this call's only when the consumer did not
+        # hold the table before it (apply's own rule, #1437) - a copy it held already stays
+        # `existing`, and only the subscription the call added is ours (#3343)
+        made = (
+            op.op == "consumer_attach"
+            and present
+            and op.table in ours
+            and not op.pre.get("table_present")
         )
-        if mine:
-            op.ownership, op.note = CREATED, "outcome probed: this attachment's token is on it"
+        if tokened or made:
+            op.ownership, op.note = (
+                CREATED,
+                (
+                    "outcome probed: this attachment's token is on it"
+                    if tokened
+                    else "outcome probed: the consumer holds the table, which it did not before"
+                ),
+            )
             if op.op == "consumer_attach":
                 # apply never read the subscriber count after the call; a subscription
                 # that is live is the one handle this consumer added

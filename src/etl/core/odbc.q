@@ -53,6 +53,9 @@
 
 / Convert the datetime columns that hold only whole days to dates, as odbc.k does.
 / A column that holds any time of day, and every other column, is left alone.
+/ So is one with no value to judge - empty or all null - unlike odbc.k: a
+/ metadata query (WHERE 1=0) returns no rows, and turned every TIMESTAMP
+/ column into a date there (#3339).
 / A result that is not a table (a row count, for instance) is returned as is.
 / @param t a query result
 / @return t, with its whole-day datetime columns as dates
@@ -61,7 +64,7 @@
     if[not 98h=type t; :t];
     c:cols t;
     dt:c where 15h=type each t c;
-    whole:dt where {[v] all v=`date$v} each t dt;
+    whole:dt where {[v] (not all null v) and all v=`date$v} each t dt;
     if[not count whole; :t];
     ![t;();0b;whole!{(`date$;x)} each whole]}  / not a query: casts a result already in memory
 

@@ -131,6 +131,22 @@
     .qunit.assertEquals[.qt.qetl.source.transport.sql;"SELECT * FROM deals WHERE 1=0";
         "an ODBC handle is asked by SQL, never handed a q lambda"]};
 
+/ #3339: the driver's empty result typed every TIMESTAMP column as a date
+/ (.odbc.whole_days over no rows), so a raw contract declaring a timestamp
+/ could never pass the live check.
+.qt.qetl.source.transport.test_odbc_metadata_reports_a_sql_timestamp_as_a_timestamp:{[t]
+    keep:.odbc.natives;
+    keep_h:.odbc.handles;
+    .odbc.natives:`open`close`eval`tables!({[x;t] 7};{[h] ::};{[h;s;t] ([] trade_time:`datetime$(); day:`date$(); px:`float$())};{[h] `t});
+    .odbc.handles:enlist 7;
+    m:@[{(.qetl.source.transport_def `odbc)[`metadata][7;`trades]};::;{(`threw;x)}];
+    r:@[{.qetl.source.live_check_table[(.qetl.source.transport_def `odbc)[`metadata][7;];"raw input trades";`trades;`trade_time`px;"pf"]};
+        ::;{(`threw;x)}];
+    .odbc.natives:keep;
+    .odbc.handles:keep_h;
+    .qunit.assertEquals[(m`c;m`t);(`trade_time`day`px;"pdf");"a TIMESTAMP is a timestamp, a DATE a date"];
+    .qunit.assertEquals[r;::;"and a raw contract declaring the timestamp passes the live check"]};
+
 .qt.qetl.source.transport.test_local_metadata_reads_the_hdb_into_the_same_shape:{[t]
     root:.qt.qetl.source.local.build[];
     m:(.qetl.source.transport_def `local)[`metadata][root;`trades];
