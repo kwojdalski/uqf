@@ -162,6 +162,14 @@
 / @private
 .qetl.io.first_seen:{[k] (til count k)=k?k}
 
+/ Private: table `t` with its guid columns among `kc` copied into memory. On
+/ PeachQ `?` and `in` of a null guid against a guid column read from a splayed
+/ partition miss the null (`=` finds it), so a stored 0Ng row key was never
+/ matched and `ignore appended its twin (#3388). A copy matches as KDB-X does;
+/ only guids are copied, the one type that misses.
+/ @private
+.qetl.io.keys_in_memory:{[t;kc] @[t;kc;{$[2h=type x; (),x; x]}]}
+
 / Private: true at the last occurrence of each row of `k`.
 / @private
 .qetl.io.last_seen:{[k] n:count k; (til n)=(n-1)-(reverse k)?k}
@@ -202,6 +210,7 @@
         if[not (exec t from meta existing)~exec t from meta batch;
             '"on_conflict: ",string[opts`target],"'s batch types differ from what it holds"]];
     if[`append=strategy; :existing,batch];
+    existing:.qetl.io.keys_in_memory[existing;kc];
     if[`ignore=strategy;
         fresh:batch where .qetl.io.first_seen kc#batch;
         :existing,fresh where not (kc#fresh) in kc#existing];

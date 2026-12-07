@@ -332,7 +332,8 @@
             if[()~key part; :1b];
             if[not (exec t from meta rows)~exec t from meta get part; :0b];
             / the partition's existing keys: a logged query (.qetl.query.local), so the switch shows it
-            not any (kc#rows) in .qetl.query.local[`storage;{[part;kc] ?[part;();0b;kc!kc]};(part;kc)]}[root;target;kc]'[folds;dates];
+            held:.qetl.query.local[`storage;{[part;kc] ?[part;();0b;kc!kc]};(part;kc)];
+            not any (kc#rows) in .qetl.io.keys_in_memory[held;kc]}[root;target;kc]'[folds;dates];
         / ...and the next day owes it no late-filed twin (#3260 ETLSRC-3): that is the full path's
         if[(all clean) and not count .qetl.io.spill_steps[root;target;data;opts;dates;strategy];
             .qetl.io.write_hdb[root;partition_column;target;fold]; :count fold]];
