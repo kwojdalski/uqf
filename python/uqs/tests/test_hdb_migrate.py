@@ -247,6 +247,26 @@ def test_exchange_failure_leaves_the_original_table(hdb, monkeypatch):
     assert _snapshot(live) == before
 
 
+def test_an_interrupt_after_the_exchange_keeps_the_previous_table(hdb, monkeypatch):
+    """`swapped` was set only once _exchange returned: a Ctrl-C between the two
+    deleted the stage, which by then held the previous table - the backup the
+    command keeps - leaving the migrated table live with none (#3398)."""
+    live = hdb.hdb_dir / "2026.01.01" / "trade"
+    before = _snapshot(live)
+    real = hdb_migrate._exchange
+
+    def exchange_then_interrupt(left, right):
+        real(left, right)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(hdb_migrate, "_exchange", exchange_then_interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        hdb_migrate.migrate(hdb, "trade", DAY, {"px": "price"}, {"price"}, apply=True)
+    kept = list(hdb.hdb_dir.parent.glob(f"{hdb.hdb_dir.name}.migration-*/new/2026.01.01/trade"))
+    assert len(kept) == 1
+    assert _snapshot(kept[0]) == before
+
+
 def test_the_shared_hdb_write_lock_is_respected(hdb):
     lock = hdb.hdb_dir.with_name(hdb.hdb_dir.name + ".write.lock")
     lock.mkdir()

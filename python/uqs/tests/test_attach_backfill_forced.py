@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import socket
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -345,6 +346,24 @@ def test_runs_show_re_runs_a_writer_run_through_its_writer(world, monkeypatch, f
     assert backfill_remote.writer_of(run_.state_dir, row | {"pid": 4343}) is None
     earlier = row | {"started_at": "2000-01-01T00:00:00"}
     assert backfill_remote.writer_of(run_.state_dir, earlier) is None, "an earlier run, same pid"
+
+
+def test_a_runner_that_opens_its_run_at_once_keeps_its_writer(world, monkeypatch):
+    """The note was stamped after Popen, but must not be later than the run's own
+    start: a runner that opened its run before uqs reached note_writer read as one
+    that wrote directly, and its rerun lost --writer (#3398)."""
+    opened: list[str] = []
+
+    class _Prompt(_Popen):
+        def __init__(self, argv, **kw) -> None:
+            super().__init__(argv, **kw)
+            opened.append(datetime.now(UTC).replace(tzinfo=None).isoformat())
+
+    save_attachment("pb-uat", world.hdb)
+    run_, _ = _launch(world, monkeypatch, popen=_Prompt)
+    row = {"host": socket.gethostname(), "pid": 4242, "started_at": opened[0]}
+    noted = backfill_remote.writer_of(run_.state_dir, row)
+    assert noted is not None and noted["writer"] == "uat-box:6055"
 
 
 def test_an_interrupt_before_the_claim_stops_the_remote_runner(world, monkeypatch):

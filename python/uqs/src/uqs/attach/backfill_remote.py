@@ -247,6 +247,9 @@ def launch_remote(
                                mode=mode, reason=reason, last=last, log_path=log,
                                on_conflict=on_conflict)],
             )  # fmt: skip
+        # stamped before the runner exists: writer_of takes a note no later than the
+        # run's own start, and a runner that opened its run first lost it (#3398)
+        launched = datetime.now(UTC)
         try:
             with log.open("wb") as out:
                 proc = subprocess.Popen(
@@ -260,21 +263,24 @@ def launch_remote(
         with abandoned_unless_claimed(proc):  # a Ctrl-C here orphaned the runner (#3253)
             # an earlier process's leftover stop request for this pid stops nothing new (#2930)
             stop_file_for(dest.state_dir, worker, proc.pid).unlink(missing_ok=True)
-            note_writer(dest.state_dir, proc.pid, writer, forced=force)
+            note_writer(dest.state_dir, proc.pid, writer, forced=force, started=launched)
             backfill_owner.claim(attachment, worker, proc.pid, dest.identity, attach_root)
     return Launched(proc.pid, log, dest.state_dir, owner, dest, proc, audit, worker), plan
 
 
-def note_writer(state_dir: Path, pid: int, writer: str, *, forced: bool) -> None:
+def note_writer(
+    state_dir: Path, pid: int, writer: str, *, forced: bool, started: datetime | None = None
+) -> None:
     """Record that the run of process `pid` writes through `writer` (#2950). The ledger's row
     names the run's host and pid but not its writer, and a re-run without --writer would take
-    the local attached path, which writes the HDB directly or refuses it as not here."""
+    the local attached path, which writes the HDB directly or refuses it as not here.
+    `started` is when the process was launched - before it, so before its run's start."""
     note = {
         "pid": pid,
         "host": socket.gethostname(),
         "writer": writer,
         "forced": forced,
-        "started": datetime.now(UTC).isoformat(),
+        "started": (started or datetime.now(UTC)).isoformat(),
     }
     with (state_dir / WRITERS).open("a") as out:
         out.write(json.dumps(note, sort_keys=True) + "\n")
