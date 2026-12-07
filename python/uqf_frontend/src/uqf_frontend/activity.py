@@ -100,7 +100,6 @@ from typing import Any
 from uqf_frontend.models.control import LifecycleAction
 from uqf_frontend.remote_helper import MAX_PUSH_FILES, PUSH_ID
 from uqf_frontend.workspaces import LOCAL as LOCAL_TARGET
-from uqs import state
 from uqs.activity_log import (
     DROP_REASONS,
     EVENT_LEVELS,
@@ -753,7 +752,10 @@ class ActivityStore:
         try:
             if path is not None:
                 path.parent.mkdir(parents=True, exist_ok=True)
-                # what `uqs clean` asks before it removes the file (RACES3-5, #3346)
+                # what `uqs clean` asks before it removes the file (RACES3-5, #3346);
+                # imported here: a frontend with no history file loads no uqs.paths
+                from uqs import state  # noqa: PLC0415
+
                 self._held = state.hold_open(history_marker(path))
             self._db = sqlite3.connect(
                 ":memory:" if path is None else str(path),
