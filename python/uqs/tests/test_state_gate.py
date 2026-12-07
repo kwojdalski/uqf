@@ -7,11 +7,13 @@ races came back one file at a time (a lock beside a symlink, a read outside the
 lock, a write that was not one rename). So:
 
 - anywhere in the package, ``fcntl`` (its import, ``flock``, ``lockf``),
-  ``os.replace``/``os.rename``, a
-  ``Path.replace``/``Path.rename`` and ``tempfile.mkstemp`` are refused outside
-  state.py;
+  ``os.replace``/``os.rename`` (or a bare ``replace``/``rename`` imported
+  from os), ``shutil.move``, a ``Path.replace``/``Path.rename`` (either
+  spelling: ``p.replace(t)`` or ``Path.replace(p, t)``) and
+  ``tempfile.mkstemp`` are refused outside state.py;
 - in a module registered in STATE_MODULES, a direct ``write_text``,
-  ``write_bytes``, ``os.open`` or ``open`` for writing is refused too.
+  ``write_bytes``, ``os.open`` or ``open`` for writing (the builtin or a
+  method, a "+" mode included) is refused too.
 
 A caller not yet migrated is listed in ALLOWED with its reason. The list may
 only shrink: an entry whose function no longer does what it is listed for
@@ -93,6 +95,7 @@ _LOCK_CALLS = {
     ("os", "replace"),
     ("os", "rename"),
     ("tempfile", "mkstemp"),
+    ("shutil", "move"),
     ("fcntl", "flock"),
     ("fcntl", "lockf"),
 }
@@ -125,13 +128,25 @@ def _refused(node: ast.AST, owned: bool) -> str:
         return "imports fcntl"
     if isinstance(node, ast.ImportFrom) and node.module == "fcntl":
         return "imports from fcntl"
-    if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+    if not isinstance(node, ast.Call):
+        return ""
+    if isinstance(node.func, ast.Name):
+        # `from os import replace` / `from shutil import move`, and the builtin open (#3404)
+        name = node.func.id
+        if name in ("replace", "rename", "move") and len(node.args) == 2:
+            return name
+        if owned and name == "open" and _writes(node, first=1):
+            return "open for writing"
+        return ""
+    if not isinstance(node.func, ast.Attribute):
         return ""
     attr, owner = node.func.attr, node.func.value
     if isinstance(owner, ast.Name) and (owner.id, attr) in _LOCK_CALLS:
         return f"{owner.id}.{attr}"
     # Path.replace/rename take one argument; str.replace takes two
     if attr in ("replace", "rename") and len(node.args) == 1 and not node.keywords:
+        return f"Path.{attr}"
+    if isinstance(owner, ast.Name) and owner.id == "Path" and attr in ("replace", "rename"):
         return f"Path.{attr}"
     if not owned:
         return ""
@@ -146,11 +161,16 @@ def _refused(node: ast.AST, owned: bool) -> str:
     return ""
 
 
-def _writes(call: ast.Call) -> bool:
-    """Whether `call` - an `open` - asks for a writing mode."""
-    modes: list[ast.expr] = list(call.args) + [k.value for k in call.keywords if k.arg == "mode"]
+def _writes(call: ast.Call, first: int = 0) -> bool:
+    """Whether `call` - an `open` - asks for a writing mode ("r+" too); `first`
+    skips the builtin's path argument."""
+    modes: list[ast.expr] = list(call.args[first:]) + [
+        k.value for k in call.keywords if k.arg == "mode"
+    ]
     return any(
-        isinstance(m, ast.Constant) and isinstance(m.value, str) and m.value[:1] in _WRITE_MODES
+        isinstance(m, ast.Constant)
+        and isinstance(m.value, str)
+        and (m.value[:1] in _WRITE_MODES or "+" in m.value)
         for m in modes
     )
 
@@ -198,7 +218,13 @@ def test_the_gate_sees_what_it_refuses():
         "def c(p):\n    p.write_text('x')\n"
         "def d(p):\n    p.open('a')\n"
         "def e(p):\n    'x'.replace('a', 'b')\n    p.read_text()\n    p.open()\n"
+        "def f(p):\n    open(p, 'w')\n"
+        "def g(p):\n    replace(p, p)\n"
+        "def h(p):\n    shutil.move(p, p)\n"
+        "def i(p):\n    Path.replace(p, p)\n"
+        "def j(p):\n    p.open('r+')\n"
+        "def k(p):\n    open(p)\n    open(p, 'rb')\n"
     )
     found = _hits(source, owned=True)
-    assert sorted(found) == ["<module>", "a", "b", "c", "d"]
-    assert set(_hits(source, owned=False)) == {"<module>", "a", "b"}
+    assert sorted(found) == ["<module>", "a", "b", "c", "d", "f", "g", "h", "i", "j"]
+    assert set(_hits(source, owned=False)) == {"<module>", "a", "b", "g", "h", "i"}
