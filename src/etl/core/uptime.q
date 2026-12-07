@@ -128,6 +128,13 @@
 / elsewhere still closes the hole it would have left. The arithmetic is the
 / coverage ledger's own (.qetl.coverage.gaps): half-open intervals, shared
 / boundaries compose, a hole is never merged away.
+/ .
+/ A session still running is up through now, not only to its last beat, up to
+/ one period back: a range ending at now otherwise showed a healthy job down
+/ for its last few seconds (#3404). Running means it is its process's latest
+/ session (a failure ends one and begins the next in the same process), it beat
+/ within two periods, and its pid is alive on this host; any other session ends
+/ at its last beat.
 / @param job the streaming job's name
 / @param range_from start of the range
 / @param range_to end of the range, exclusive
@@ -135,8 +142,14 @@
 / @eg .qetl.uptime.gaps[`nothing_streams_this;2026.09.13D00:00;2026.09.14D00:00]  ->  ([] range_from:enlist 2026.09.13D00:00; range_to:enlist 2026.09.14D00:00)
 .qetl.uptime.gaps:{[job;range_from;range_to]
     j:job;
-    up:select range_from:started_at, range_to:last_seen from .qetl.uptime.sessions[]
-        where job=j, last_seen>started_at;
+    now:.z.p;
+    all_s:.qetl.uptime.sessions[];
+    s:select started_at, last_seen, host, pid from all_s where job=j, last_seen>started_at;
+    latest:{[a;h;p] exec max started_at from a where host=h, pid=p}[all_s]'[s`host;s`pid];
+    live:(s[`last_seen]>=now-(2*.qetl.uptime.period)) and ({lower[string x]~lower string .z.h} each s`host) and (s`started_at)=latest;
+    w:where live;
+    live[w]:.qetl.job.bounded.state.pid_alive each s[`pid] w;
+    up:([] range_from:s`started_at; range_to:@[s`last_seen;where live;|;now]);
     .qetl.coverage.gaps[range_from;range_to;up]}
 
 / The bounded workers that can refill `job`'s gaps: those whose dataset is a

@@ -341,10 +341,12 @@
 / the remainder of the message. It throws nothing and fails no parse.
 / @param path the lock directory
 / @return a phrase naming the holder, for an error message
-/ @eg .qetl.job.bounded.state.owner_desc["/tmp/nonexistent.lock"]  ->  "an unrecorded holder (no owner file - it is mid-acquire)"
+/ @eg .qetl.job.bounded.state.owner_desc["/tmp/nonexistent.lock"]  ->  "an unrecorded holder (no owner file; if no process uses it, remove /tmp/nonexistent.lock)"
 .qetl.job.bounded.state.owner_desc:{[path]
     o:.qetl.job.bounded.state.read_owner[path];
-    if[()~o; :"an unrecorded holder (no owner file - it is mid-acquire)"];
+    / mid-acquire for a moment; one that stays ownerless was left by an older version or is a
+    / foreign directory, and never clears by itself - so the way out is named, not "wait" (#3404)
+    if[()~o; :"an unrecorded holder (no owner file; if no process uses it, remove ",path,")"];
     "pid ",string["j"$o`pid],
         $[`host in key o; " on ",o`host; ""],
         $[.qetl.job.bounded.state.foreign_pid_space[o]; " in another pid space (",o[`pid_space],")"; ""],
@@ -472,6 +474,11 @@
 / @eg .qetl.job.bounded.state.release_lock_at[;.z.i] .qetl.job.bounded.state.take_lock_at["/tmp/uqf_eg_take.lock";0D00:00:01;.z.i]  ->  1b
 .qetl.job.bounded.state.take_lock_at:{[path;wait;pid]
     w:(.z.p;.z.p+wait;0Np); / started, deadline, last report: a wait is reported by lock_wait.q, when loaded (#3076)
+    / Each pass forks (try_take's rename, lock_is_stale's two ps, the sleep), so the
+    / sleep doubles from 10ms to a twentieth of the wait, at most 250ms: a backfill
+    / waiting minutes behind a compression no longer forks ~100 times a second (#3404).
+    nap:0.01;
+    top:0.01|0.25&(`long$wait)%20*1e9;
     while[0<>.qetl.job.bounded.state.try_take[path;pid];
         / Same staleness rule as acquire_lock, and it matters MORE here: this mutex is SHARED, so one
         / process dying mid-write used to wedge the ledger for every worker on the host. Breaking it
@@ -488,7 +495,8 @@
                  $[stale; " - its holder is gone but it could not be broken (remove ",path,".break if left behind)";
                      " - its holder is still running: ",path],"; held by ",.qetl.job.bounded.state.owner_desc[path]]];
             w:.[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`waiting;path;w);w];
-            system"sleep 0.01"]];
+            system"sleep ",string nap;
+            nap:top&2*nap]];
     .[{.qetl.job.bounded.state.lock_wait[x;y;z]};(`took;path;w);::];
     / the holder went in with the lock (try_take), so a dead one's is broken, never waited on (#2679)
     path}
@@ -636,7 +644,7 @@
     bak:path,".bak";
     b:@[{(1b;x y)}[reader];bak;{(0b;x)}];
     if[not first b;
-        'who,": ",path," is unreadable (",(last r),") and so is its .bak (",(last b),")"];
+        .qetl.job.bounded.state.refuse who,": ",path," is unreadable (",(last r),") and so is its .bak (",(last b),")"];
     .[{.qetl.log.ch.warn[x;y;z]};(`storage;"state file unreadable - using the previous generation";
         `path`error!(path;last r));::];
     last b}
@@ -711,7 +719,8 @@
     / redone rather than skipped - and is refused when that fails too, naming
     / how to start over, rather than quietly restarting from the beginning.
     saved:@[.qetl.job.bounded.state.durable_read["load_checkpoint";path;];.qetl.job.bounded.state.read_json_dict;
-        {[w;e] 'e," - `uqs job checkpoint remove ",string[w],"` starts the run over"}[worker]];
+        / the remedy first: a refusal over 254 bytes is cut, and both paths come before it (#3404)
+        {[w;e] .qetl.job.bounded.state.refuse "load_checkpoint: `uqs job checkpoint remove ",string[w],"` starts the run over - ",$[e like "load_checkpoint: *"; 17_e; e]}[worker]];
     / At INFO, saying only what is true (#3197): the plan never reads the checkpoint
     / (coverage decides, #1648), so the cursor is progress reported, not a start.
     if[not .qetl.job.bounded.state.same_run[saved;spec];

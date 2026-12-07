@@ -238,6 +238,14 @@
     if[0=count bad; :c];
     @[c;bad;:;"_"],"_",raze string 4#md5 c}
 
+/ Private: a JOB's d2 id. An external table is drawn as ext_<table>, so a job
+/ whose id starts ext_ takes its md5 suffix as an unsafe name does: a job named
+/ ext_vendor_ticks and the external table vendor_ticks were one node (#3404).
+/ @private
+.qetl.dag.job_id:{[s]
+    i:.qetl.dag.safe_id s;
+    $[i like "ext_*"; i,"_",raze string 4#md5 string s; i]}
+
 / A d2 diagram of the whole graph, as a newline-joined string.
 / .
 / d2, and not mermaid, because every committed diagram in this repository is
@@ -273,17 +281,17 @@
     lines,:{"ext_",.qetl.dag.safe_id[x],": \"",string[x],"\" { shape: cylinder }"} each ext;
     lines,:distinct
         {[asserted;r] $[null r`upstream;
-                "ext_",.qetl.dag.safe_id[r`tbl]," -> ",.qetl.dag.safe_id[r`downstream];
+                "ext_",.qetl.dag.safe_id[r`tbl]," -> ",.qetl.dag.job_id[r`downstream];
               r[`upstream] in asserted;
-                .qetl.dag.safe_id[r`upstream]," -> ",.qetl.dag.safe_id[r`downstream],": ",string[r`tbl],
+                .qetl.dag.job_id[r`upstream]," -> ",.qetl.dag.job_id[r`downstream],": ",string[r`tbl],
                     " (asserted) {style.stroke-dash: 3}";
-                .qetl.dag.safe_id[r`upstream]," -> ",.qetl.dag.safe_id[r`downstream],": ",string r`tbl]
+                .qetl.dag.job_id[r`upstream]," -> ",.qetl.dag.job_id[r`downstream],": ",string r`tbl]
           }[asserted] each e;
     / A job with no edges at all would otherwise not appear.
     lonely:.qetl.dag.defined[] where {[j] 0=count ?[.qetl.dag.edges[];enlist (or;(=;`upstream;enlist j);  / not a query: filters the in-memory edge table
                                                             (=;`downstream;enlist j));0b;()]} each .qetl.dag.defined[];
-    lines,:{.qetl.dag.safe_id[x],": \"",string[x],"\""} each lonely;
-    lines,:{.qetl.dag.safe_id[x],".style.stroke-dash: 3"} each asserted inter .qetl.dag.defined[];
+    lines,:{.qetl.dag.job_id[x],": \"",string[x],"\""} each lonely;
+    lines,:{.qetl.dag.job_id[x],".style.stroke-dash: 3"} each asserted inter .qetl.dag.defined[];
     "\n" sv lines}
 
 / The jobs in the graph whose outputs were ASSERTED rather than derived: the
