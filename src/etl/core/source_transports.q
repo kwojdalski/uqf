@@ -117,8 +117,10 @@
     {[cred] .qetl.io.odbc.open cred};
     {[h] .qetl.io.odbc.close h};
     / The table name is a declaration symbol, as in .qetl.io.odbc.window_query;
-    / WHERE 1=0 asks the driver for the columns and types and no rows.
-    {[h;table_name] select c, t from 0!meta .qetl.io.odbc.run_sql[h;"SELECT * FROM ",string[table_name]," WHERE 1=0"]};
+    / WHERE 1=0 asks the driver for the columns and types and no rows. A SQL
+    / TIMESTAMP reaches q as a datetime, and is reported as the timestamp a
+    / contract declares - a scaffold offers no datetime type (#3339).
+    {[h;table_name] update t:?[t="z";"p";t] from select c, t from 0!meta .qetl.io.odbc.run_sql[h;"SELECT * FROM ",string[table_name]," WHERE 1=0"]};
     "an ODBC connection string";
     "DRIVER=<driver>;<driver-specific settings>";
     "/ `h` is an ODBC handle from .qetl.io.odbc.open. Build the SELECT with every\n/ bound through .qetl.io.odbc.literal - never string concatenation of a raw\n/ value - run it with .qetl.io.odbc.run_sql, and return the declared columns\n/ and types (src/etl/sources/duckdb_deals.q's sql_for and adapt).")];

@@ -125,6 +125,18 @@
         "hdb: tinf has rows with an infinite time*";"0Wp is not today and later"];
     .qunit.assertEquals[count key root;0;"no partition was made"]};
 
+/ #3339: a column named date was written, and a query read it in place of the virtual partition date -
+/ on KDB-X `where date=2026.01.03` returned rows showing 01-02. A column named i shadows the row index.
+.qt.qetl.io.writes.test_a_column_named_after_a_virtual_one_is_refused_and_nothing_is_written:{[t]
+    root:.qt.qetl.io.writes.root[];
+    m:.qetl.io.hdb[root;`time];
+    .qunit.assertThrows[{[m;x] .qetl.io.write[m;`settle;([] time:enlist 2026.01.03D01:00:00; date:enlist 2026.01.02; amt:enlist 1f)]}[m];::;
+        "hdb: settle's batch has a column named date - a date-partitioned table already has that column virtually*";"date"];
+    o:`on_conflict`row_key`time_column`range_from`range_to!(`upsert;`time;`time;2026.01.03D;2026.01.04D);
+    .qunit.assertThrows[{[m;o;x] .qetl.io.write_keyed[m;`settle;([] time:enlist 2026.01.03D01:00:00; i:enlist 7; amt:enlist 1f);o]}[m;o];::;
+        "hdb: settle's batch has a column named i - *";"i, through the keyed path"];
+    .qunit.assertEquals[count key root;0;"no partition was made"]};
+
 / #3318: a null time has no date, so no partition. Without the refusal the write went ahead and left a
 / splayed table at the HDB root, beside the date directories, which corrupts the partitioned database.
 .qt.qetl.io.writes.test_a_null_time_is_refused_and_nothing_is_written:{[t]

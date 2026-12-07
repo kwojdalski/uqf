@@ -122,6 +122,27 @@
     c:.qetl.io.remote.chunk_keys!(`uat;`deals;`rdeals;req`batch_id;req`opts;0;1;req`batch);
     .qunit.assertEquals[.qetl.io.remote.accept_chunk[c;`]`status;`committed;"its one chunk is written again"]};
 
+/ #3339: accept_chunk asked holds about the FIRST chunk's rows only, so a
+/ resend whose later partition was removed was answered `duplicate at its
+/ first chunk and the missing rows never written again.
+.qt.qetl.io.remote.test_a_chunked_resend_whose_later_partition_was_removed_is_written:{[t]
+    .qt.qetl.io.remote.reset[];
+    root:`$":",first system"mktemp -d";
+    .qt.qetl.io.remote.grant[.qetl.io.hdb[root;`time];`symbol$()];
+    o:@[.qt.qetl.io.remote.opts[`upsert];`range_to;:;2026.01.04D00:00:00.000000000];
+    b:update time:time+0D 1D from .qt.qetl.io.remote.batch[];
+    mgr:.qt.qetl.io.remote.client[];
+    send:{[mgr;o;b] .qt.qetl.io.remote.chunked[{[mgr;o;b;x] .qetl.io.write_keyed[mgr;`rdeals;b;o]}[mgr;o;b]]};
+    send[mgr;o;b];
+    .qetl.io.retire[root;2026.01.03;`rdeals];
+    .qunit.assertEquals[send[mgr;o;b];2;"the resend is acknowledged"];
+    .qunit.assertEquals[count get hsym `$.qetl.io.part_path[root;2026.01.03;`rdeals],"/";1;
+        "and the removed partition holds its row again"];
+    c:{[o;b;i] .qetl.io.remote.chunk_keys!(`uat;`deals;`rdeals;.qetl.io.remote.batch_id[`uat;`deals;`rdeals;o;b];o;i;2;enlist b i)}[o;b];
+    r:.qt.qetl.io.remote.chunked[{[c;x] a:.qetl.io.remote.accept_chunk[c 0;`]`status; (a;.qetl.io.remote.accept_chunk[c 1;`]`status)}[c]];
+    .qunit.assertEquals[r;`staged`duplicate;"with every row held, the first chunk is staged and the whole batch is the duplicate"];
+    .qunit.assertEquals[count get hsym `$.qetl.io.part_path[root;2026.01.02;`rdeals],"/";1;"nothing doubled"]};
+
 .qt.qetl.io.remote.test_a_restatement_is_a_new_window:{[t]
     .qt.qetl.io.remote.reset[];
     .qt.qetl.io.remote.grant[.qetl.io.memory;`symbol$()];

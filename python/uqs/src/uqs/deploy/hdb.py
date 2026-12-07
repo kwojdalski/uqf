@@ -37,12 +37,14 @@ from uqs.deploy.stages import Deployment
 from uqs.runtimes import RUNTIMES
 from uqs.stack import hdb_shape
 
-#: The HDB at argv[1] as hdb_shape.listing reads one: {partition: {table:
+#: The HDB at argv[1] much as hdb_shape.listing reads one: {partition: {table:
 #: [columns]}}, by the same rules - date-named partitions, a column per file
 #: but `.d`, a nested column's `#` file never one (hdb_shape.column_names, and
 #: tests hold the two equal). {} for no HDB. A segmented one (par.txt) prints
 #: SEGMENTED instead: its partitions are in the segments, which only q's load
-#: finds - prepare's data check asks it.
+#: finds - prepare's data check asks it. Files only: a `.d` naming a column
+#: without its file, or a file `.d` does not name (#3339), is judged in
+#: prepare, whose check reads `.d` too (hdb_shape.table_shape) and refuses it.
 LIST_PY = r"""
 import json, os, re, sys
 root = sys.argv[1]
@@ -126,7 +128,8 @@ def _check(dep: Deployment, release: str, fix: bool) -> dict:
 
 def _refuse_migrations(found: dict) -> None:
     """Refuse what only a migration with the stack stopped repairs: a changed type,
-    an unsorted partition, or a not-ok check this gate cannot name."""
+    an unsorted partition, a table whose .d and files disagree (#3339), or a not-ok
+    check this gate cannot name."""
     changed = found.get("type_changes") or []
     if changed:
         named = "; ".join(
@@ -146,6 +149,15 @@ def _refuse_migrations(found: dict) -> None:
             f"{len(unsorted)} HDB partition(s) out of their declared sort order ({named}) - "
             "rewriting them is a migration, never run beside a running stack: stop the stack "
             "and run `uqs data check --apply` on the server, then push again",
+        )
+    odd = found.get("column_file_mismatches") or {}
+    if odd:
+        named = "; ".join(f"{p}/{t}" for p in sorted(odd) for t in sorted(odd[p]))[:300]
+        raise DeployError(
+            "hdb",
+            f"HDB table(s) whose .d and column files disagree ({named}) - a write that stopped "
+            "half-way, which no fill writes over: check each column file on the server and add "
+            "it to .d or delete it by hand, then push again",
         )
     gaps = found.get("missing_tables") or found.get("missing_columns")
     if found.get("ok") is False and not gaps:

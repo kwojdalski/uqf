@@ -251,10 +251,17 @@
 
 / Private: the batch with the plant's `time` column, refused when it cannot
 / be partitioned, would land in the tickerplant's dates, or would land in a
-/ date end of day has not yet handed over (io_hdb_eod.q).
+/ date end of day has not yet handed over (io_hdb_eod.q), or would hold a
+/ column named after a virtual one - the partition's `date` or the row
+/ index `i` - which a query then reads in place of the real one (#3339).
 / @private
 .qetl.io.hdb_rows:{[root;partition_column;target;batch]
     tc:.qetl.plant.time_column;
+    virtual:`date`i inter cols batch;
+    if[count virtual;
+        '"hdb: ",string[target],"'s batch has a column named ",(", " sv string virtual),
+         " - a date-partitioned table already has that column virtually, and a query would read",
+         " one in place of the other; rename it (trade_date, say) before the write"];
     if[not any (tc;partition_column) in cols batch;
         '"hdb: ",string[target],"'s batch has neither time nor ",string[partition_column]," to partition by"];
     data:$[tc in cols batch; batch; tc xcols ![batch;();0b;enlist[tc]!enlist partition_column]];  / not a query: drops a column from the batch being written
