@@ -478,3 +478,110 @@
     .qunit.assertEquals[{[r;d] get ` sv r,(`$string d),`pb`.d}[r] each 2026.01.01 2026.01.02;2#enlist `time`sym`amt;
         "both partitions hold the declared table"];
     .qunit.assertEquals[count .qt.qproc.hdbalter.journals root;1;"its journal is beside the HDB, named whole"]};
+
+/ --- #3347: a rename stopped part way, undone over a newer partition, and old journals ---
+
+/ A fixture HDB whose `nt` holds a nested column, note, on three dates: a column of
+/ three files - note, note# - which a rename moves one at a time.
+/ @return the HDB root, as a string
+.qt.qproc.hdbalter.build_nested:{[]
+    root:.qt.qproc.hdbalter.scratch[],"/hdb";
+    r:hsym `$root;
+    {[r;d] (` sv r,(`$string d),`nt`) set .Q.en[r] ([] sym:`a`b`c; px:1 2 3f; note:("xx";"yy";"zzz"))}[r] each 2026.01.05+til 3;
+    root}
+
+/ A partition of `nt` as a kill between note and note# leaves it: note moved, note# not, .d not yet written.
+.qt.qproc.hdbalter.half_renamed:{[root;d]
+    p:root,"/",string[d],"/nt/";
+    system "mv ",p,"note ",p,"memo"}
+
+.qt.qproc.hdbalter.test_a_rename_stopped_between_a_nested_columns_files_resumes_whole:{[t]
+    / OPSSCR3-6: the resume only wrote .d, so note# stayed behind, memo could not be
+    / read, and the final check, -json and -undo all died on q's bare error
+    root:.qt.qproc.hdbalter.build_nested[];
+    k:.qt.qproc.hdbalter.run["-hdb ",root," -table nt -rename note=memo -apply -test_interrupt_after 1"];
+    .qunit.assertEquals[k 1;3;"stopped after one partition"];
+    .qt.qproc.hdbalter.half_renamed[root;2026.01.06];
+    a:.qt.qproc.hdbalter.run["-hdb ",root," -table nt -rename note=memo -apply -json"];
+    .qunit.assertEquals[a 1;0;"the resumed rename completes"];
+    .qunit.assertEquals[(.j.k last a 0)`status;"applied";"and its JSON says so"];
+    left:key hsym `$root,"/2026.01.06/nt";
+    .qunit.assertEquals[asc left except `.d;`$("memo";"memo#";"px";"sym");"every file of note moved, note# too"];
+    q:.qt.qproc.hdbalter.select[root;"exec memo from select from nt"];
+    .qunit.assertEquals[q 0;0;"a cross-date select reads it"];
+    .qunit.assertEquals[.j.k last q 1;9#("xx";"yy";"zzz");"every row as written"]};
+
+.qt.qproc.hdbalter.test_a_rename_stopped_between_a_nested_columns_files_is_undone_whole:{[t]
+    root:.qt.qproc.hdbalter.build_nested[];
+    before:.qt.qproc.hdbalter.snapshot[root];
+    .qt.qproc.hdbalter.run["-hdb ",root," -table nt -rename note=memo -apply -test_interrupt_after 1"];
+    .qt.qproc.hdbalter.half_renamed[root;2026.01.06];
+    c:.qt.qproc.hdbalter.run["-hdb ",root," -table nt -json"];
+    .qunit.assertTrue[0<count last c 0;"the check prints its report, not a trace"];
+    u:.qt.qproc.hdbalter.undo[root];
+    .qunit.assertTrue[(0=u 1) and .qt.qproc.hdbalter.says[u;"final check clean"];"-undo ends with a clean final check"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.snapshot[root];before;"and restores every file"]};
+
+.qt.qproc.hdbalter.test_an_undo_is_refused_in_its_plan_over_a_partition_written_since_in_the_new_shape:{[t]
+    / OPSSCR3-7: the undo reversed only its journal's partitions and planned as valid,
+    / then failed its final check with the HDB's partitions disagreeing
+    root:.qt.qproc.hdbalter.build_nested[];
+    a:.qt.qproc.hdbalter.run["-hdb ",root," -table nt -rename note=memo -apply"];
+    .qunit.assertEquals[a 1;0;"the rename completes"];
+    r:hsym `$root;
+    (` sv r,`2026.01.08`nt`) set .Q.en[r] ([] sym:`a`b; px:5 6f; memo:("pp";"qq"));
+    before:.qt.qproc.hdbalter.snapshot[root];
+    p:.qt.qproc.hdbalter.run["-hdb ",root," -undo ",.qt.qproc.hdbalter.journal[root]];
+    .qunit.assertEquals[p 1;1;"the plan is refused"];
+    .qunit.assertTrue[.qt.qproc.hdbalter.says[p;"written since the run, which its journal does not name"];"saying why"];
+    .qunit.assertTrue[.qt.qproc.hdbalter.says[p;"2026.01.08 (sym:s, px:f, memo:"];"naming the partition and its shape"];
+    u:.qt.qproc.hdbalter.undo[root];
+    .qunit.assertEquals[u 1;1;"and so is the applied undo"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.snapshot[root];before;"before any write"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.status[root];"completed";"the run stays done"]};
+
+/ A journal an earlier alter.q wrote: the rename amt=amount stopped after 2026.01.03, its name
+/ then rewritten to amt=Amt, which #3311's lower_snake_case rule refuses for a new rename.
+.qt.qproc.hdbalter.old_camel_rename:{[root]
+    k:.qt.qproc.hdbalter.on[root;"-rename amt=amount -apply -test_interrupt_after 1"];
+    .qunit.assertEquals[k 1;3;"stopped after one partition"];
+    p:root,"/2026.01.03/pb/";
+    system "mv ",p,"amount ",p,"Amt";
+    @[hsym `$p;`.d;:;`time`sym`Amt`n];
+    j:.qt.qproc.hdbalter.journal[root];
+    (hsym `$j) 0: enlist ssr[raze read0 hsym `$j;"amount";"Amt"];
+    j}
+
+.qt.qproc.hdbalter.test_a_journalled_rename_to_a_name_since_refused_still_resumes:{[t]
+    / ARCHFIX-1: the name rules ran again on a resume and an undo, so a rename an
+    / earlier alter.q journalled could be neither finished nor undone
+    root:.qt.qproc.hdbalter.build[];
+    .qt.qproc.hdbalter.old_camel_rename[root];
+    a:.qt.qproc.hdbalter.on[root;"-rename amt=Amt -apply"];
+    .qunit.assertEquals[a 1;0;"the resume completes"];
+    .qunit.assertEquals[{[root;d] .qt.qproc.hdbalter.dcols[root;d;`pb]}[root] each .qt.qproc.hdbalter.pb_parts;3#enlist `time`sym`Amt`n;
+        "every partition holds the journalled name"];
+    n:.qt.qproc.hdbalter.on[root;"-rename n=Count"];
+    .qunit.assertTrue[(1=n 1) and .qt.qproc.hdbalter.says[n;"is not lower_snake_case"];"a new rename is still held to the rule"]};
+
+.qt.qproc.hdbalter.test_a_journalled_rename_to_a_name_since_refused_is_still_undone:{[t]
+    root:.qt.qproc.hdbalter.build[];
+    before:.qt.qproc.hdbalter.snapshot[root];
+    .qt.qproc.hdbalter.old_camel_rename[root];
+    u:.qt.qproc.hdbalter.undo[root];
+    .qunit.assertTrue[(0=u 1) and .qt.qproc.hdbalter.says[u;"final check clean"];"-undo ends with a clean final check"];
+    .qunit.assertEquals[.qt.qproc.hdbalter.snapshot[root];before;"and restores every file"]};
+
+.qt.qproc.hdbalter.test_a_relative_par_txt_segment_is_read_against_the_root:{[t]
+    / OPSSCR3-2: allpaths read a relative segment against the working directory, so
+    / run from anywhere but the root the fill found no partition at all
+    base:.qt.qproc.hdbalter.scratch[];
+    root:base,"/hdb";
+    r:hsym `$root;
+    system "mkdir -p ",root,"/seg1";
+    (` sv r,`par.txt) 0: enlist "seg1";
+    (` sv r,`seg1`2026.01.05`pb`) set .Q.en[r] ([] time:2#2026.01.05D0; sym:`x`y; n:1 2i);
+    (` sv r,`seg1`2026.01.05`other`) set .Q.en[r] ([] v:1 2f);
+    res:.qt.qproc.hdbalter.run["-hdb ",root," -table other -fill -json"];
+    .qunit.assertEquals[res 1;0;"the plan is valid"];
+    .qunit.assertEquals[(.j.k last res 0)`partitions_holding;enlist "2026.01.05";"the segment's partition is found"]};

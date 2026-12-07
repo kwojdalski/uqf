@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -36,7 +36,10 @@ OfflineOpt = Annotated[
         "--offline",
         help="Compress the HDB in a local q process of this command: no housekeeping, no IPC, "
         "no reload. Needs --table, a range and --tmp-dir; the plan is shown first, --apply "
-        "(with --quiesced) compresses, --report says what the HDB and the journal hold",
+        "(with --quiesced) compresses, --report says what the HDB and the journal hold. The "
+        "compression policy is not read: every column of the named partitions is compressed "
+        "with --algo, --blocksize and --gzip-level (gzip, 17 and 6 unless given), whatever "
+        "minimum age, held column or level the policy gives it",
     ),
 ]
 TmpDirOpt = Annotated[
@@ -119,23 +122,25 @@ def parse_stop_at(text: str) -> datetime:
     return timerange.parse_bound("--stop-at", text)
 
 
-def _days(a: Args, today: date | None = None) -> tuple[date | None, date | None]:
-    """The partitions asked for: the range's whole days (the first and last,
-    both included), cut at --older-than's age. A selection must be named."""
-    named = any(v is not None for v in (a.range_from, a.range_to, a.day, a.last))
-    if not named and a.older_than is None:
-        raise UqsUsageError(
-            "name the partitions to compress: --from/--to, --date, --last or --older-than"
-        )
-    first = last = None
-    if named:
-        window = timerange.resolve(a.range_from, a.range_to, a.day, a.last, open_ended=True)
-        first, last = window.partition_dates("`data compress --offline` compresses")
+def _days(a: Args) -> tuple[date | None, date | None]:
+    """The partitions asked for: the range's whole days, the first and last both
+    included. A selection must be named.
+
+    --older-than is refused (TWINS3-2): managed compression reads it as an age
+    on top of each table's own minimum age in the policy, and the offline engine
+    reads no policy, so it cut the range at that age alone and compressed
+    partitions - a markout's three days old, under its fourteen - that managed
+    compression leaves alone."""
     if a.older_than is not None:
-        age = stack_compress.older_days(a.older_than)
-        newest_allowed = (today or datetime.now(UTC).date()) - timedelta(days=age)
-        last = newest_allowed if last is None else min(last, newest_allowed)
-    return first, last
+        raise UqsUsageError(
+            "--older-than does not apply to --offline: it is an age on top of the compression "
+            "policy's own minimum age per table, and --offline reads no policy - name the "
+            "partitions with --from/--to, --date or --last"
+        )
+    if all(v is None for v in (a.range_from, a.range_to, a.day, a.last)):
+        raise UqsUsageError("name the partitions to compress: --from/--to, --date or --last")
+    window = timerange.resolve(a.range_from, a.range_to, a.day, a.last, open_ended=True)
+    return window.partition_dates("`data compress --offline` compresses")
 
 
 def _refuse_unsupported(a: Args) -> None:

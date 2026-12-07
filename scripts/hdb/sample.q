@@ -33,7 +33,8 @@
 / What is refused: a source and destination that are the same directory, a
 / segmented HDB (par.txt) on either side, a schema mismatch, a table the
 / source holds on none of the days, and - with on-conflict refuse - a table
-/ the destination already holds on a sampled day. A day the source has a
+/ the destination already holds rows of on a sampled day (an empty one, as a
+/ fill writes, is sampled over: `replace`). A day the source has a
 / partition for but lacks a table on, where the destination does not hold
 / the table either, gets an empty table of the same schema (status `fill`),
 / so every sampled partition holds every sampled table and the destination
@@ -129,7 +130,12 @@ plan:([] partition:`date$(); table:`symbol$(); status:`symbol$(); source_rows:`l
             if[count why; fail string[t]," on ",string[d],": ",why," - nothing was written"]];
         taken:holds[dst;d;t];
         n:$[here; row_count[src;d;t]; 0];
+        / an empty table in the destination - one a run's fill or the filler
+        / wrote - holds nothing to keep: it is sampled over, never a conflict
+        / (OPSSCR3-5)
+        empty:$[taken; 0=row_count[dst;d;t]; 0b];
         st:$[not d in src_days; `none;
+            empty; $[here; `replace; `absent];
             taken and conflict=`refuse; `conflict;
             taken and conflict=`ignore; `ignore;
             taken and not here; `absent;

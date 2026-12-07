@@ -325,13 +325,17 @@ uqs data compress --offline --apply --quiesced ...             # asks first; --y
 
 The tables are named, the range is whole days (start included, end excluded),
 and `--tmp-dir` is on the HDB's filesystem, so the install is a rename. The
-newest partition is never compressed, even when named. `--stop-file FILE` and
-`--stop-at TIME` (with its timezone) end the run cleanly before the next column;
-`--reserve-bytes` is the free space to keep. The codec must be one this q can
-write: `gzip` and `qipc` on KDB-X and PeachQ, `snappy` where its library is
-present. An unsupported one is refused by name, never replaced by gzip. A nested
-column is written in KX's `c` and `c#` layout or the run is refused before it
-starts, which PeachQ always does.
+compression policy is not read: every column of the named partitions gets
+`--algo`, `--blocksize` and `--gzip-level` (gzip, 17 and 6 unless given),
+whatever minimum age, held column or level the policy gives it. So
+`--older-than`, which managed compression adds to each table's own minimum age,
+is refused here. The newest partition is never compressed, even when named.
+`--stop-file FILE` and `--stop-at TIME` (with its timezone) end the run cleanly
+before the next column; `--reserve-bytes` is the free space to keep. The codec
+must be one this q can write: `gzip` and `qipc` on KDB-X and PeachQ, `snappy`
+where its library is present. An unsupported one is refused by name, never
+replaced by gzip. A nested column is written in KX's `c` and `c#` layout or the
+run is refused before it starts, which PeachQ always does.
 
 Each partition's table is worked under a claim on `table/partition`. Each column
 is read, written compressed into `--tmp-dir`, and verified against its source:
