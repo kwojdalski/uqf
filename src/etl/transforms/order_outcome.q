@@ -31,12 +31,15 @@
 / @param codes the source's status codes, a symbol vector
 / @param outs the outcome of each, a symbol vector of outcomes
 / @return a dictionary from code to outcome
-/ @throws error naming an outcome that is not in the vocabulary
+/ @throws error naming an outcome that is not in the vocabulary, or a code mapped twice
 / @eg .qpipe.transform.order_outcome.status_map[`F`R;`filled`rejected]`F  ->  `filled
 .qpipe.transform.order_outcome.status_map:{[codes;outs]
     bad:distinct outs where not outs in .qpipe.transform.order_outcome.outcomes;
     if[count bad; '"status_map: ",(", " sv string bad)," is not an order outcome - the vocabulary is ",", " sv string .qpipe.transform.order_outcome.outcomes];
     if[count[codes]<>count outs; '"status_map: ",string[count codes]," codes but ",string[count outs]," outcomes"];
+    / a dictionary keeps the first of a duplicate key, so the author's second mapping was silently ignored (#3401)
+    if[count dup:distinct codes where 1<count each group[codes] codes;
+        '"status_map: ",(", " sv string dup)," mapped more than once - each source code has one outcome"];
     codes!outs}
 
 / A source's codes translated: a code the map does not know is `unmapped, never

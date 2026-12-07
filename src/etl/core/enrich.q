@@ -50,17 +50,21 @@
 / Rows may arrive in any order, and a row older than a key's held rows is
 / inserted where it belongs; one older than that key's retention edge is
 / simply trimmed again (it cannot prevail for any event the buffer still
-/ answers correctly). Rows must carry every column of the buffer's schema;
-/ extra columns are dropped.
+/ answers correctly). Rows must carry every column of the buffer's schema,
+/ each of its type; extra columns are dropped.
 / @param state a buffer from new or add
 / @param refs reference rows
 / @return the next buffer state
-/ @throws error naming every column of the schema the rows lack
+/ @throws error naming every column of the schema the rows lack, or every one of another type
 / @eg count .qetl.enrich.rows .qetl.enrich.add[.qetl.enrich.new[`keys`time`retention`schema!(enlist `sym;`time;0D00:00:10;([] sym:`symbol$(); time:`timestamp$(); mid:`float$()))];([] sym:3#`a; time:2026.10.01D10:00:00 + 0D00:00:01 * 0 5 30; mid:1 2 3f)]  ->  2
 .qetl.enrich.add:{[state;refs]
     held:cols state`rows;
     .qf.util.require_cols[`qetl_enrich_add;`refs;refs;held];
     if[0=count refs; :state];
+    / a long mid joined onto a float buffer made it a general column until the row aged out (#3401)
+    want:type each value flip state`rows;
+    if[count mistyped:held where (want<>0h) and want<>type each value flip held#refs;
+        '"qetl_enrich_add: refs column(s) ",(", " sv string mistyped)," differ in type from the buffer's schema"];
     ks:state`keys;
     combined:((ks,state`time) xasc (state`rows),held#refs);
     state,enlist[`rows]!enlist .qetl.enrich.bound[state;combined]}
