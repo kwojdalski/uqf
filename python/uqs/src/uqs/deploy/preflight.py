@@ -137,6 +137,7 @@ if [ -z "$torq_bundled" ]; then
   [ -n "$torq_app_home" ] || fail "torq_mode existing names no starter pack: pass" \
     "--torq-app-home, set TORQAPPHOME in $(id -un)'s environment, or use torq_mode bundled"
   echo "torqhome=$torq_home"
+  echo "torqapphome=$torq_app_home"
 fi
 if [ -n "$torq_launcher" ]; then
   test -f "$torq_launcher" || fail "no TorQ launcher $torq_launcher"

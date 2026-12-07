@@ -13,7 +13,6 @@ there, once, as whole lines, and alone for its table.
 from __future__ import annotations
 
 import hashlib
-import os
 import shutil
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -181,16 +180,15 @@ def read(path: Path) -> SortFile:
 
 
 def _replace(target: Path, text: str, backup_dir: Path) -> str:
-    """Back `target` up into `backup_dir`, then replace it whole, keeping its mode.
-    Returns the backup's path."""
+    """Back `target` up into `backup_dir`, then replace it whole, keeping its mode
+    and, where allowed, its owner, as registry.write does (#3392). Returns the
+    backup's path."""
     backup_dir.mkdir(parents=True, exist_ok=True)
     before = target.read_bytes()
     backup = backup_dir / f"{target.name}.{hashlib.sha256(before).hexdigest()[:12]}.bak"
     if not backup.exists():
         shutil.copy2(target, backup)
-    mode = target.stat().st_mode
-    state.write_atomic(target, text.encode(*_CODEC))
-    os.chmod(target, mode)
+    state.write_atomic(target, text.encode(*_CODEC), keep_owner=True)
     return str(backup)
 
 

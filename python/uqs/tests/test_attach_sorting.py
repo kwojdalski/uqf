@@ -765,3 +765,23 @@ def test_verifying_a_remote_stack_does_not_read_a_local_file_at_its_sort_csv_pat
     found = sorting.checks(att, obs, fake, remote)
     assert found and all(ok for _, ok, _ in found), found
     assert not any(str(tmp_path) in name for name, _, _ in found)
+
+
+def test_a_shared_stack_file_keeps_its_owner_when_uqs_replaces_it(tmp_path, monkeypatch):
+    """#3392 (ATTACH3-14): registry.write keeps a replaced file's owner, but the
+    local schema file and sort.csv became the file of whoever ran uqs, so the
+    stack's own account could lose write access to them."""
+    import os
+
+    from uqs.attach import schema_files
+
+    chowned: list[str] = []
+    monkeypatch.setattr(os, "chown", lambda path, uid, gid: chowned.append(Path(path).name))
+    schema = tmp_path / "database.q"
+    schema.write_text("trade:([] time:`timestamp$())\n")
+    text = schema.read_text()
+    schema_files.LocalFile(str(schema))._replace(text, text + "/ added\n")
+    sort_csv = tmp_path / "sort.csv"
+    sort_csv.write_text("tabname,att,column,sort\n")
+    sort_file._replace(sort_csv, "tabname,att,column,sort\nfx,p,sym,1\n", tmp_path / "backup")
+    assert [n.split(".")[1] for n in chowned] == ["database", "sort"], chowned

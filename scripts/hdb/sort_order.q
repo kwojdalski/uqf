@@ -14,6 +14,21 @@
 / One line per finding - unsorted|<partition directory>|<table>|<why> - then DONE. A table sorted sym, venue, time (crypto_book) also gets
 / stamp|<partition directory>|<table>|<checked>|<backwards>|<null pairs>: how its source_time runs within each (sym, venue), sampled; a report, not a finding. q exits 0
 / whatever happens while a script runs, so the caller believes DONE, never the exit code.
+/ Load a q file. `\l` refuses a path holding a space ('nyi on KDB-X), even a
+/ relative one, so q changes into the file's directory, loads it by name and
+/ changes back (OPSSCR-3, #3392); only a file whose own name holds a space is refused.
+/ The same function as scripts/hdb/fill.q's: each script stands alone.
+/ @param f the file, a path string
+load_file:{[f]
+    i:last where "/"=f;
+    if[null i; :system "l ",f];
+    if[" " in name:(1+i)_f; '"cannot load ",f,": q's \\l refuses a file name holding a space"];
+    here:system "cd";
+    system "cd ",$[i=0; "/"; i#f];
+    r:@[{[n] system "l ",n; ""};name;{[e] e}];
+    system "cd ",here;
+    if[count r; 'r];}
+
 hdb_root:hsym `$first .z.x;
 parts_file:hsym `$.z.x 1;
 if[()~key parts_file; '"hdb_sort_order: no partitions file at ",string parts_file];
@@ -22,7 +37,7 @@ if[not ()~key ` sv hdb_root,`sym; `sym set get ` sv hdb_root,`sym];
 
 / src/etl, found from this script's own path (scripts/gates/ is two levels below the tree).
 script_dir:{[f] $[0=count i:where "/"=f; ""; (1+last i)#f]} string .z.f;
-system "l ",script_dir,"sort_lib.q";
+load_file script_dir,"sort_lib.q";
 load_etl[script_dir,"../../src/etl/"];
 
 rules:sort_rules[];
