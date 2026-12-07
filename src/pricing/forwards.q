@@ -204,7 +204,7 @@
 / Points are in pips: outright = spot + points%pip_factor.
 / @param spot the spot rate, BASE/QUOTE
 / @param curve table value_date (sorted, distinct), forward_points (pips)
-/ @param value_date the date to price
+/ @param value_date the date to price - a timestamp counts as its date
 / @param pip_factor the pair's pips per unit of price - .qf.px.pip_factor pair
 /   (10000 for EURUSD, 100 for USDJPY, 1000 for EURCZK, 1 for USDIDR)
 / @param opts (::) for the defaults, or a dict with `extrapolation, one of
@@ -221,6 +221,10 @@
         '"forward_at_date: extrapolation must be one of ",(", " sv string .qf.px.extrapolations),", got ",string policy];
     / a null date is below every node: it priced as the first node, flagged
     / extrapolated, under every policy but `none (#3266)
+    / a timestamp counts as its date, as calendar.q's require_date has it -
+    / compared raw it threw 'type mid-curve and called the last node's day
+    / outside the curve (#3388)
+    if[(type value_date) in -12 -15h; value_date:`date$value_date];
     if[null value_date; '"forward_at_date: value_date is null"];
     dates:curve`value_date;
     pts:`float$curve`forward_points;
@@ -319,7 +323,7 @@
 / @param swap the terms, as swap_cashflows takes them
 / @param market dict near_fwd, far_fwd (mark outrights for the two dates)
 /   and near_df, far_df (quote-currency discount factors to them)
-/ @param valuation_date the date the swap is valued on
+/ @param valuation_date the date the swap is valued on - a timestamp counts as its date
 / @param pip_factor the pair's pips per unit of price - .qf.px.pip_factor pair
 /   (10000 for EURUSD, 100 for USDJPY, 1000 for EURCZK, 1 for USDIDR)
 / @param opts (::) for the defaults, or a dict with bump_pips (default 1); an
@@ -339,6 +343,9 @@
     bump:(.qf.util.resolve_opts[`swap_value;opts;.qf.px.swap_value_defaults])`bump_pips;
     / a null valuation date is before every leg, so a settled swap read live
     if[null valuation_date; '"swap_value: valuation_date is null"];
+    / as a date: a timestamp later in the day put a leg settling that day
+    / before it, and dropped a leg that still counts (#3388)
+    if[(type valuation_date) in -12 -15h; valuation_date:`date$valuation_date];
     notional:`float$swap`notional;
     near_side:swap`near_side;
     far_side:neg near_side;

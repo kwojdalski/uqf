@@ -236,6 +236,21 @@ def req_for(root: Path, target: Double | None, **kw: Any) -> engine.Request:
 # --------------------------------------------------------------------- reproduction
 
 
+def test_a_relative_hdb_root_finds_its_partitions(q, hdb, tmp_path):
+    """#3405 OPSSCR3-14: `.qrph.open` cds into the root; a relative root kept as given
+    then named a directory under itself, so the engine found no partition."""
+    rel = os.path.relpath(hdb, ROOT)
+    script = tmp_path / "open.q"
+    script.write_text(
+        'system "l scripts/hdb/replay_hdb.q";\n'
+        f'.qrph.open "{rel}";\n'
+        '-1 "parts=",string count .qrph.partitions[0Nd;0Nd];\n'
+        "exit 0\n"
+    )
+    out = run_q(q[1], script, dict(os.environ))
+    assert "parts=0" not in out and "parts=" in out, out
+
+
 def test_a_replay_reproduces_every_row_in_event_order_across_two_tables(q, hdb, target, tmp_path):
     res = engine.apply(_paths(tmp_path), req_for(hdb, target, max_rows=5))
     assert res["state"] == "completed" and res["drops"] == {}
@@ -562,6 +577,19 @@ def test_a_target_that_is_down_is_a_finding_in_the_plan_and_a_refusal_to_apply(q
     assert "cannot be reached" in plan["target"]["findings"][0]
     with pytest.raises(UqsError, match="cannot be reached"):
         engine.apply(_paths(tmp_path), req)
+
+
+def test_a_dry_run_against_a_target_that_is_down_exits_1_without_the_rerun_hint(
+    q, hdb, tmp_path, said
+):
+    """ERRMSG3-6: it exited 0 with "Run it again with --apply", which was then refused."""
+    port = str(free_port())
+    r = cli("--from-hdb", "--hdb", str(hdb), "--date", "2026-11-17", "--port", port)
+    assert r.exit_code == 1, r.output
+    assert "Run it again" not in r.output
+    assert any("the target will not take this replay" in m for m in said)
+    j = cli("--from-hdb", "--hdb", str(hdb), "--date", "2026-11-17", "--port", port, "--json")
+    assert j.exit_code == 1 and json.loads(j.stdout)["ok"] is False
 
 
 def test_a_range_that_holds_no_row_plans_none(q, hdb, tmp_path):

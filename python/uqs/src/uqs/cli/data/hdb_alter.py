@@ -10,6 +10,7 @@ is read again at the end. All of that is scripts/hdb/alter.q's
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Annotated
 
 import typer
@@ -118,6 +119,10 @@ def hdb_alter(
         handle = resolve(
             attach, hdb, writes=True, command="data alter", waived=waived, base_port=base_port
         )
+        if op == "undo" and handle.kind != "target" and not handle.ssh:
+            # alter.q runs with cwd = the repo root: a relative journal, as --hdb is,
+            # is the operator's, resolved here (ERRMSG3-5)
+            value = str(Path(value).expanduser().resolve())
         name = _table(handle, table, required=op != "undo")
         req = Request(handle.hdb, name, op, value)
         what = f"Undo {value}" if op == "undo" else f"{op} {value} on {name}"

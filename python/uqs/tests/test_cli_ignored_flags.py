@@ -79,6 +79,18 @@ def test_a_plain_sidecar_install_refuses_override_and_reason(monkeypatch, tmp_pa
         assert f"{extra[0]} applies to a BUNDLE" in log_text()
 
 
+def test_a_bundle_install_refuses_overwrite(monkeypatch, tmp_path, log_text):
+    """#3396 CLIB3-9: a bundle never replaces a differing tree file, so --overwrite
+    was accepted and dropped."""
+    from uqs.cli.job import install
+
+    (tmp_path / "bundle.json").write_text("{}")
+    monkeypatch.setattr(install.install_bundle, "install", lambda *a, **k: pytest.fail("ran"))
+    result = _run(monkeypatch, "job", "install", str(tmp_path), "--overwrite", "--dry-run")
+    assert result.exit_code == 2, result.output
+    assert "--overwrite applies to a plain sidecar" in log_text()
+
+
 def test_schema_refuses_a_process_name_on_another_host(monkeypatch, log_text):
     """CLI2-6: PROC's port is this machine's, so --host H read H at the wrong port."""
     from uqs.checks import schema_view

@@ -215,3 +215,12 @@ def test_bundle_build_refuses_a_runtime_without_a_name_or_for_needs(argv, capsys
 
     assert bundle_build.main(argv) == 2
     assert "--runtime NAME applies to install, and needs a NAME" in capsys.readouterr().err
+
+
+def test_a_missing_folder_or_a_file_is_named_for_what_it_is(tmp_path):
+    """ERRMSG3-17: a typo or a tarball was told it "holds no bundle.json"."""
+    with pytest.raises(artifact.ReleaseError, match="no such directory"):
+        _build(tmp_path, "--bundle", str(tmp_path / "nosuch"))
+    (tmp_path / "b.tar.gz").write_text("x")
+    with pytest.raises(artifact.ReleaseError, match="is a file, not a bundle folder"):
+        _build(tmp_path, "--bundle", str(tmp_path / "b.tar.gz"))

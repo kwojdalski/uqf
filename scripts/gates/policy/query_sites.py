@@ -13,10 +13,12 @@ A QUERY SITE, here, is one of:
 * a request to the gateway or the data-access layer: a name under `.gw.` or
   `.dataaccess.` in code.
 
-A site is allowed when the top-level definition that holds it also calls
-`.qetl.query.` (it is wired), or its line says why it is not a query that
-needs logging - `/ not a query: <reason>`, such as dropping a column from a
-table already in hand. Handles applied directly are
+A site is allowed when it sits inside the arguments of a `.qetl.query.` call
+(it is wired), or its line says why it is not a query that needs logging -
+`/ not a query: <reason>`, such as dropping a column from a table already in
+hand. A call on the road elsewhere in the same definition
+does not wire it: one logged query beside one run directly passed, and
+`.qetl.log.queries` missed the second (#3402). Handles applied directly are
 `python/uqs/.../checks/traced_queries.py`'s; qSQL in select syntax over the
 markout's partitions is `markout_mapped.py`'s.
 
@@ -61,6 +63,8 @@ ROAD = ".qetl.query."
 
 #: The gateway and the data-access layer, by name.
 _REMOTE = re.compile(r"(?<![\w.])\.(?:gw|dataaccess)\.\w+")
+#: A call on the road, up to the bracket that opens its arguments.
+_ROAD_CALL = re.compile(r"(?<![\w.])\.qetl\.query\.\w+\[")
 #: The head of a functional query: `?[` or `![` not preceded by an operand.
 _FUNCTIONAL = re.compile(r"(?<![\w.)\]}\"`])[?!]\[")
 
@@ -70,20 +74,6 @@ def code(text: str) -> list[str]:
     line numbers still match - q_source's model: a block comment, the text after
     a lone `\\`, a line starting `/` and a trailing ` /` are all comments."""
     return q_source.code_lines(text, blank_strings=True)
-
-
-def top_level_defs(lines: list[str]) -> list[tuple[int, int]]:
-    """(first, last) 0-based line indexes of each top-level statement: a line
-    that starts in column 0, and the indented lines that continue it."""
-    spans, start = [], None
-    for i, line in enumerate(lines):
-        if line and not line[0].isspace():
-            if start is not None:
-                spans.append((start, i - 1))
-            start = i
-    if start is not None:
-        spans.append((start, len(lines) - 1))
-    return spans
 
 
 def _top_level_semicolons(text: str, open_at: int) -> int:
@@ -101,6 +91,26 @@ def _top_level_semicolons(text: str, open_at: int) -> int:
     return count
 
 
+def _closing(text: str, open_at: int) -> int:
+    """The index of the bracket that closes the one opened at `open_at`."""
+    depth = 0
+    for i in range(open_at, len(text)):
+        if text[i] in "([{":
+            depth += 1
+        elif text[i] in ")]}":
+            depth -= 1
+            if depth == 0:
+                return i
+    return len(text)
+
+
+def road_spans(lines: list[str]) -> list[tuple[int, int]]:
+    """(open, close) offsets in the joined code of each `.qetl.query.*[...]` call's
+    arguments: a site between them is on the road."""
+    joined = "\n".join(lines)
+    return [(m.end() - 1, _closing(joined, m.end() - 1)) for m in _ROAD_CALL.finditer(joined)]
+
+
 def sites(lines: list[str]) -> list[tuple[int, str]]:
     """(0-based line, what) of each query site in a file's code."""
     joined = "\n".join(lines)
@@ -109,10 +119,15 @@ def sites(lines: list[str]) -> list[tuple[int, str]]:
         # rank 4 (`?[t;c;b;a]`, `![t;c;b;a]`), and the rank-5/6 selects that take a row
         # count and a sort (`?[t;c;b;a;n]`, `?[t;c;b;a;n;(g;cn)]`) - GATES-11
         if 3 <= _top_level_semicolons(joined, m.end() - 1) <= 5:
-            found.append((joined.count("\n", 0, m.start()), f"functional `{m.group(0)}`"))
+            found.append((m.start(), f"functional `{m.group(0)}`"))
     for m in _REMOTE.finditer(joined):
-        found.append((joined.count("\n", 0, m.start()), f"request `{m.group(0)}`"))
-    return sorted(found)
+        found.append((m.start(), f"request `{m.group(0)}`"))
+    road = road_spans(lines)
+    return sorted(
+        (joined.count("\n", 0, at), what)
+        for at, what in found
+        if not any(lo < at < hi for lo, hi in road)
+    )
 
 
 def problems(root: Path, tree: str = "src/etl", unwired: dict[str, str] | None = None) -> list[str]:
@@ -127,12 +142,8 @@ def problems(root: Path, tree: str = "src/etl", unwired: dict[str, str] | None =
             continue
         text = f.read_text(encoding="utf-8", errors="replace")
         raw, lines = text.splitlines(), code(text)
-        spans = top_level_defs(lines)
         for n, what in sites(lines):
             if EXEMPT in raw[n]:
-                continue
-            span = next((s for s in spans if s[0] <= n <= s[1]), (n, n))
-            if any(ROAD in lines[i] for i in range(span[0], span[1] + 1)):
                 continue
             found.append(
                 f"{rel}:{n + 1}: {what} runs a query outside the road - go through "

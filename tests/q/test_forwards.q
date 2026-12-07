@@ -1208,3 +1208,16 @@
     f:{[q;h] .qf.exec.cross_impact_at_horizons[q;`AUDPLN;`AUDUSD;2026.01.01D00:00:00.500;1;10000;h;1]};
     .qunit.assertThrows[f[;0D00:00:01];reverse quotes;"cross_impact_at_horizons: quotes must be sorted*";"an unsorted table"];
     .qunit.assertThrows[f[quotes;];1000;"cross_impact_at_horizons: horizons must be a timespan or list of timespans*";"a long horizon"]};
+
+/ A timestamp date argument counts as its date (#3388 QUANT3-3): the near
+/ leg settling on the valuation day still counts at 10:00 that day, and a
+/ forward priced mid-curve or on the last node's day is not refused.
+.qt.qf.px.forwards.test_timestamp_dates_count_as_their_date:{[t]
+    by_date:.qf.px.swap_value[.qf.px.mock_swap;.qf.px.mock_swap_market;2026.09.22;10000;::];
+    by_ts:.qf.px.swap_value[.qf.px.mock_swap;.qf.px.mock_swap_market;2026.09.22D10:00;10000;::];
+    .qunit.assertEquals[by_ts`pv; by_date`pv; "a leg settling on the valuation day still counts"];
+    curve:([] value_date:2026.10.01 2026.10.11; forward_points:10 30f);
+    mid:.qf.px.forward_at_date[1.10;curve;2026.10.06D12:00;10000;::];
+    .qunit.assertEquals[mid`outright; 1.102; "a timestamp mid-curve prices as its date"];
+    last_node:.qf.px.forward_at_date[1.10;curve;2026.10.11D12:00;10000;::];
+    .qunit.assertEquals[last_node`outright; 1.103; "the last node's day is inside the curve"]};

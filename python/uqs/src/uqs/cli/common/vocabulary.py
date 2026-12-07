@@ -49,11 +49,18 @@ def whole_seconds(value: str | float) -> int:
 
 
 def span_seconds(value: str | float) -> float:
-    """DURATION -> seconds, as `seconds`, for a span a range must cover: zero is
-    refused here, naming the value as written (`--last 0m`, not 0.0; #3247)."""
+    """DURATION -> seconds, as `seconds`, for a span a range must cover: zero, and
+    a span finer than a microsecond (which a range's datetime cannot carry), are
+    refused here, naming the value as written (`--last 0m`, not 0.0; #3247, #3402)."""
     given = seconds(value)
     if given <= 0:
         raise typer.BadParameter(f"{value!r}: the range must be longer than zero")
+    try:
+        fine = grammar.nanoseconds(value) % 1000
+    except grammar.DurationError as exc:
+        raise typer.BadParameter(str(exc)) from None
+    if fine:
+        raise typer.BadParameter(f"{value!r} is finer than a microsecond, which this cannot carry")
     return given
 
 

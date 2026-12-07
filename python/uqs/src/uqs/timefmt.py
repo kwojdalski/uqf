@@ -15,7 +15,7 @@ python/uqs/tests/test_timefmt.py holds it to that.
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 #: The fraction of a second in either spelling - 06:00:00.123456789 in a q
@@ -69,8 +69,10 @@ def timestamp(value: Any, naive: Literal["local", "utc"] = "local") -> str | Non
     `.z.P`, a log line, TorQ's clock) or UTC (`.z.p`, a ledger's bounds). A
     fraction of a second keeps every digit it had: a nanosecond bound
     truncated to a datetime's microsecond would be a different bound. A time
-    of day alone is today's. Text that is not a time - an impossible one,
-    25:00:00 or month 13, among it - comes back unchanged, and None stays None."""
+    of day alone is the latest one not after now: today's, or yesterday's for a
+    time later than now's (a row stamped 23:59:59 read at 00:00:01). Text that
+    is not a time - an impossible one, 25:00:00 or month 13, among it - comes
+    back unchanged, and None stays None."""
     if value is None or value == "":
         return None
     if isinstance(value, datetime):
@@ -86,6 +88,8 @@ def timestamp(value: Any, naive: Literal["local", "utc"] = "local") -> str | Non
             wall = today.replace(hour=int(m[1]), minute=int(m[2]), second=int(m[3]))
         except ValueError:
             return text
+        if wall > today:
+            wall -= timedelta(days=1)
         return _naive(wall.replace(microsecond=0), naive).isoformat()
     m = _STAMP.fullmatch(text)
     if m is None:

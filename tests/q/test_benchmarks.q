@@ -364,3 +364,16 @@
 .qt.qf.exec.benchmarks.test_a_null_level_is_refused_with_its_row_count:{[t]
     two:update level:(`fill;`) from .qt.qf.exec.benchmarks.rows[0 1;1.1 1.1;1e6 1e6;1 1];
     .qunit.assertThrows[{[x] .qf.exec.bench_measure[`mid_at_trade;x;::;::]};two;"bench_mid_at_trade: t level is null in 1 row(s) - each row's level must be one of market, fill, parent";"a null level names the rows"]};
+
+/ A benchmark's max_age default is the one staleness policy as it is when the benchmark runs, not the value it
+/ held at load: a desk that widens .qf.mkt.reference_max_age widens the benchmarks with the markouts (#3388 QUANT3-4).
+.qt.qf.exec.benchmarks.test_max_age_follows_the_policy_set_after_load:{[t]
+    was:.qf.mkt.reference_max_age;
+    t0:2026.09.17D10:00:00;
+    bk:([] time:enlist t0; sym:enlist `EURUSD; mid:enlist 1.1);
+    tr:([] time:enlist t0+0D00:00:10; sym:enlist `EURUSD; venue:enlist `a; price:enlist 1.1002; size:enlist 1e6; side:enlist 1);
+    .qunit.assertTrue[all null .qf.exec.bench_mid_at_trade[tr;enlist[`book]!enlist bk;::];"a 10s-old book is stale under 5s"];
+    `.qf.mkt.reference_max_age set 0D00:00:30;
+    r:@[{[tr;bk] .qf.exec.bench_mid_at_trade[tr;enlist[`book]!enlist bk;::]}[tr];bk;{x}];
+    `.qf.mkt.reference_max_age set was;
+    .qunit.assertEquals[r;enlist 1.1;"and fresh once the policy is widened to 30s"]};

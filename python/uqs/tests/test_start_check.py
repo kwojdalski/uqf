@@ -157,6 +157,22 @@ def test_a_log_from_a_previous_run_is_not_shown_as_this_start_s(stack):
     assert start_check.log_tail(stack_paths.default_paths(), "rdb1", since) == (None, ())
 
 
+def test_a_log_written_after_the_launch_beats_one_inside_the_slack(stack):
+    """#3389: a restart's stopped run stamps its out_ log with a shutdown line
+    inside the slack second; the new process's real error is in the nohup
+    file, stamped after the launch, and that is the one the refusal shows."""
+    since = time.time()
+    out = stack.logs / "out_rdb1.log"
+    out.write_text("previous run: .z.exit - shutting down\n")
+    os.utime(out, (since - 0.5, since - 0.5))
+    nohup = stack.logs / "torqrdb1.txt"
+    nohup.write_text("q: error while loading shared libraries: libssl.so.3\n")
+    os.utime(nohup, (since + 0.2, since + 0.2))
+    path, tail = start_check.log_tail(stack_paths.default_paths(), "rdb1", since)
+    assert path == nohup
+    assert tail == ("q: error while loading shared libraries: libssl.so.3",)
+
+
 def test_a_port_another_process_answers_fails_the_start_naming_its_pid(stack, monkeypatch):
     """The port case after the fact: rdb1 is alive, but what listens on its
     port is someone else - the start must not call that up."""

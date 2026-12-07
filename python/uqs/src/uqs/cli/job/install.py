@@ -18,7 +18,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from uqs.cli.common import safety
-from uqs.cli.common.safety import ChangesState, dry_run_note
+from uqs.cli.common.safety import ChangesState, dry_run_note, nothing_to_do_note
 from uqs.cli.common.shared import (
     JOB_AUTHORING_PANEL,
     _die,
@@ -50,9 +50,9 @@ _MODE_HELP = {
 
 
 def _dry_run_end(dry_run: bool) -> None:
-    """A dry run's last line, on a path that found nothing to do as well."""
+    """A dry run's last line on a path that found nothing to do (ERRMSG3-6)."""
     if dry_run:
-        console.print(dry_run_note())
+        console.print(nothing_to_do_note())
 
 
 def _where(item: Item, repo_root: Path) -> str:
@@ -306,6 +306,10 @@ def install_jobs(
     repo_root = _paths().repo_root
     sidecar = sidecar.resolve()
     if bundles.is_bundle(sidecar):
+        if overwrite:  # a bundle leaves the tree's own differing files as they are (#3396 CLIB3-9)
+            _die(UqsUsageError("--overwrite applies to a plain sidecar: a bundle never replaces "
+                               "a tree file that differs - `--override bundle-edited-files "
+                               "--reason TEXT` replaces an edit to one it installed"))  # fmt: skip
         install_bundle.install(
             sidecar,
             repo_root,

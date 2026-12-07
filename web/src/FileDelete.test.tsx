@@ -56,7 +56,10 @@ it("reports partial success independently from a subsequent refresh failure", as
   expect(
     await screen.findByText(/Not deleted: Directory not empty/),
   ).toBeInTheDocument();
-  expect(screen.getByText(/refreshing the listing failed/)).toBeInTheDocument();
+  // The error's own text, never String(error)'s "Error: " prefix (WEB3-8)
+  expect(
+    screen.getByText(/refreshing the listing failed: offline$/),
+  ).toBeInTheDocument();
   const [path, options] = fetcher.mock.calls[0];
   expect(path).toBe("/services/box/files");
   expect(options.method).toBe("DELETE");
@@ -75,9 +78,10 @@ it("does not retry or refresh when the deletion outcome is unknown", async () =>
   await userEvent.click(
     screen.getByRole("button", { name: "Delete selected (2)" }),
   );
-  expect(
-    await screen.findByText(/Deletion outcome may be unknown/),
-  ).toBeInTheDocument();
+  const unknown = await screen.findByText(/Deletion outcome may be unknown/);
+  // No "Error: " prefix, and no double period after a message that ends in
+  // one (WEB3-8).
+  expect(unknown.textContent).not.toMatch(/Error: |\.\./);
   expect(refresh).not.toHaveBeenCalled();
   expect(fetcher).toHaveBeenCalledTimes(1);
 });

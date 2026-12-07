@@ -198,3 +198,14 @@ def test_a_second_apply_changes_nothing(runtime, monkeypatch):
     code, doc = _uqs(monkeypatch, "data", "check", "--apply", "--yes", "--json")
     assert code == 0 and doc["ok"] is True
     assert _files(runtime) == before
+
+
+def test_the_report_names_additive_apply_for_a_running_stack(runtime, monkeypatch):
+    """CLIA3-6: the footer called plain `--apply` additive, "never touched", though on
+    the whole runtime it folds columns and rewrites unsorted partitions."""
+    monkeypatch.setattr(sys, "argv", ["uqs", "data", "check"])
+    result = CliRunner().invoke(cli.app, ["data", "check"], env={"COLUMNS": "400"})
+    text = " ".join(result.stdout.split())
+    assert result.exit_code == 1, text
+    assert "`uqs data check --apply --additive` writes an empty copy" in text
+    assert "Plain `--apply` also MIGRATES" in text and "stop the stack first" in text

@@ -121,6 +121,21 @@ def test_two_folders_claiming_one_name_are_refused(repo: Path, tmp_path: Path) -
         runtime_bundles.resolve("uqf", repo, [tmp_path / "b"])
 
 
+@pytest.mark.parametrize(
+    ("make", "says"),
+    [
+        (lambda p: None, "no such directory"),
+        (lambda p: p.write_text("x"), "is a file, not a bundle folder"),
+        (lambda p: p.mkdir(), "holds no bundle.json"),
+    ],
+)
+def test_a_bundle_that_is_not_one_says_why(repo: Path, tmp_path: Path, make, says) -> None:
+    """ERRMSG3-17: a typo or a tarball was told it "holds no bundle.json"."""
+    make(tmp_path / "given")
+    with pytest.raises(BundleError, match=says):
+        runtime_bundles.resolve("uqf", repo, [tmp_path / "given"])
+
+
 # ---------------------------------------------------------------- prepare
 
 

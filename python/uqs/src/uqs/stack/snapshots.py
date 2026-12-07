@@ -51,8 +51,10 @@ def show(paths: UqsPaths, snapshot_id: str) -> tuple[dict, list[dict]]:
     """One snapshot, digest checked: its row, and one `field`/`text` pair per recorded
     field and parameter.
 
-    Raises UqsUsageError naming the id when nothing is recorded under it, and UqsError
-    with q's own message when the stored digest does not match the stored content.
+    Raises UqsUsageError (exit 2) for an id that is not spelled like one, UqsError
+    (exit 1, as for an unknown run or job) naming the id when nothing is recorded
+    under it, and UqsError with q's own message when the stored digest does not match
+    the stored content.
     """
     if not _ID.match(snapshot_id):
         raise UqsUsageError(
@@ -61,7 +63,7 @@ def show(paths: UqsPaths, snapshot_id: str) -> tuple[dict, list[dict]]:
         )
     row = next((r for r in listing(paths) if r["snapshot_id"] == snapshot_id), None)
     if row is None:
-        raise UqsUsageError(
+        raise UqsError(
             f"no snapshot {snapshot_id} is recorded - see `uqs data snapshot list`; a result "
             "must name the snapshot that produced it, and there is no default to fall back to"
         )

@@ -32,11 +32,12 @@ test files are:
   | Currency pair conventions           | `src/foundation/ccy.q` (`is_ccy_pair`, `normalize_ccy_pair`, `ccy_pair_symbol`/`ccy_pair_legs`)                                                                                                                                             | `tests/q/test_ccy.q`                                                                        |
   | Day count fractions                 | `src/foundation/daycount.q` (`dcf_act_360`, `dcf_act_365`, `dcf_30e_360`, `year_frac`)                                                                                                                                                      | `tests/q/test_daycount.q`                                                                   |
   | Rate/discount conversions           | `src/foundation/rates.q` (`growth_simple`/`growth_cont`, `df_simple`/`df_cont`)                                                                                                                                                             | `tests/q/test_rates.q`                                                                      |
-  | CIRP forwards + cross-book chaining | `src/pricing/forwards.q` (`fwd_simple`/`fwd_cont`, `cross_book`, `cross_book_at_sizes`, `cross_book_chain_at_sizes`, `ccy_shortest_path`, `cross_book_at`, `cross_markout_at_horizons`, `cross_markout_decomp`, `cross_impact_at_horizons`) | `tests/q/test_forwards.q`                                                                   |
+  | CIRP forwards                       | `src/pricing/forwards.q` (`fwd_simple`/`fwd_cont`, `fwd_points`, `forward_at_date`, `swap_cashflows`)                                                                                                                                       | `tests/q/test_forwards.q`                                                                   |
+  | Cross-book chaining                 | `src/pricing/cross.q` (`cross_book`, `cross_book_at_sizes`, `cross_book_chain_at_sizes`, `ccy_shortest_path`, `cross_book_at`, `ccy_orient_cross`, `oriented_levels`)                                                                       | `tests/q/test_forwards.q` (no `test_cross.q` yet), `tests/q/test_cross_arbitrage.q`         |
   | Garman-Kohlhagen options            | `src/pricing/options.q` (`gk_call`/`gk_put`, `d1`/`d2`, Greeks, `implied_vol`)                                                                                                                                                              | `tests/q/test_options.q`                                                                    |
   | Position risk                       | `src/portfolio/risk.q` (`pip_value`, `pnl`, `carry_return`/`carry_pnl`, `var_parametric`, `var_historical`)                                                                                                                                 | `tests/q/test_risk.q`                                                                       |
-  | Execution analytics                 | `src/execution/execution.q` (`markout`, `markout_at_horizons`, `eff_spread`, `slippage`, `fill_ratio`/`reject_ratio`, `hit_ratio_by`, `vwap`, `sweep_price`)                                                                                | `tests/q/test_execution.q` (+ `tests/q/test_execution_scale.q` for the 1mm-row scale check) |
-  | Wide-book reshaping                 | `src/market_data/book.q` (`fold_level_columns`, `derive_level_groups`, `symbolize_columns`, `book_from_wide_levels`)                                                                                                                        | `tests/q/test_book.q`                                                                       |
+  | Execution analytics                 | `src/execution/execution.q` (`markout`, `markout_at_horizons`, `eff_spread`, `slippage`, `fill_ratio`/`reject_ratio`, `hit_ratio_by`, `vwap`, `cross_markout_at_horizons`, `cross_markout_decomp`, `cross_impact_at_horizons`)              | `tests/q/test_execution.q` (+ `tests/q/test_execution_scale.q` for the 1mm-row scale check) |
+  | Wide-book reshaping                 | `src/market_data/book.q` (`fold_level_columns`, `derive_level_groups`, `symbolize_columns`, `book_from_wide_levels`, `sweep_price`)                                                                                                         | `tests/q/test_book.q`, `tests/q/test_book_liquidity.q`                                      |
   | LOB microstructure features         | `src/market_data/microstructure.q`                                                                                                                                                                                                          | `tests/q/test_microstructure.q`                                                             |
 
 Re-derive this map from `src/init.q`'s load order and `ls tests/q/test_*.q`
@@ -125,9 +126,10 @@ number - Why it matters (what goes wrong if it is broken)
   first-row conventions for rolling functions. Save to
   `tests/q/test_<component>.q` (the runner loads every `tests/q/test_*.q` and
   finds the suites by their `test_*` functions, so there is no list to add a new
-  file to), and add `\l src/<component>.q` to `src/init.q` if the module itself
-  is somehow not yet loaded. Run `q tests/run_tests.q` (and real KDB-X if
-  available) and commit in the worktree after it passes:
+  file to), and add `\l src/<area>/<component>.q` to `src/init.q` if the module
+  itself is somehow not yet loaded. Run
+  `q tests/run_tests.q -files test_<module>.q` (and real KDB-X if available;
+  targeted only, uqf-developer W5) and commit in the worktree after it passes:
   `Add tests for <component>`.
 - `done` --- push the branch, open one PR (uqf-developer W7), and print a final
   summary of how many gaps remain
@@ -158,9 +160,10 @@ When the user says `write <component>`:
    the real logic.
 5. Keep each test function focused on one behavior. Prefer multiple small tests
    over one large one.
-6. Run the tests after writing: `q tests/run_tests.q`, and real KDB-X if
-   available
-   (`export QHOME=~/.kx PATH="$HOME/.kx/bin:$PATH" && q tests/run_tests.q`).
+6. Run the tests after writing: `q tests/run_tests.q -files test_<module>.q`,
+   and real KDB-X if available
+   (`export QHOME=~/.kx PATH="$HOME/.kx/bin:$PATH" && q tests/run_tests.q -files test_<module>.q`).
+   Targeted only: never the whole suite unless asked (uqf-developer W5).
 7. Fix any failures --- on **both** interpreters --- before reporting done.
 
 ## Important

@@ -305,3 +305,46 @@ def test_next_steps_say_what_the_responds_column_shows():
     console.print(cli_install._next_steps([], []))
     text = console.export_text()
     assert "Responds: yes" not in text and "round trip in ms" in text
+
+
+# ------------------------------------------------------------- third hunt (#3396)
+
+
+def test_a_markup_cursor_is_printed_literally(monkeypatch):
+    """CLIB3-15: CLIB-2 escaped the samples but not the cursors - `[/x]` raised a
+    MarkupError and `[bold]` was eaten."""
+    answer = {"mode": "next_page", "state": "previewed", "live": "live",
+              "cursor": {"ts": "2026.01.01D00:00", "id": "[/x]"},
+              "next_cursor": {"ts": "2026.01.01D00:01", "id": "[bold]B7"}, "advances": True,
+              "fetched": 1, "rows": {"t": 1}, "sample": {"t": [{"a": 1}]},
+              "failures": []}  # fmt: skip
+    monkeypatch.setattr(cli_stream.stream_preview, "preview", lambda *a, **kw: answer)
+    result = runner.invoke(cli.app, ["job", "preview", "demo_deals_feed"])
+    assert result.exit_code == 0, result.exception
+    assert "id=[/x]" in result.output and "id=[bold]B7" in result.output
+
+
+def test_reverse_keeps_the_empty_cells_last():
+    """CLIB3-10: the help says empty cells last; --reverse put them first."""
+    rows = [{"Port": "5010"}, {"Port": ""}, {"Port": "900"}]
+    assert [r["Port"] for r in sorting._sorted_items(rows, "Port", True)] == ["5010", "900", ""]
+    assert [r["Port"] for r in sorting._sorted_items(rows, "Port", False)] == ["900", "5010", ""]
+
+
+def test_responds_sorts_by_its_round_trip():
+    """CLIB3-11: the cells are "3ms"/"105ms"/"timeout", sorted as text: 105ms < 12ms < 3ms.
+    An outcome that is no round trip is the slowest; "-" (not asked) is empty."""
+    rows = [{"Responds": c} for c in ("-", "105ms", "12ms", "3ms", "timeout")]
+    keys = {"Responds": probe.sort_key}
+    ordered = [r["Responds"] for r in sorting._sorted_items(rows, "Responds", False, keys=keys)]
+    assert ordered == ["3ms", "12ms", "105ms", "timeout", "-"]
+    backwards = sorting._sorted_items(rows, "Responds", True, keys=keys)
+    assert [r["Responds"] for r in backwards] == ["timeout", "105ms", "12ms", "3ms", "-"]
+
+
+def test_columns_takes_the_json_key_spelling_sort_takes():
+    """CLIB3-12: `--sort depends_on` worked, `--columns depends_on` was refused."""
+    from uqs.cli.summary.summary_columns import resolve_columns, resolve_sort_column
+
+    title = resolve_sort_column("depends_on")
+    assert title is not None and resolve_columns("Process,depends_on") == ["Process", title]

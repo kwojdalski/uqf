@@ -44,7 +44,9 @@ class _Watched:
         return getattr(self._remote, name)
 
     def run(self, script: str, timeout: int, stage: str, as_login: bool = False):
-        ends_by = time.time() + timeout
+        # the server's step starts once ssh connects, up to connect_timeout from
+        # now, and is KILLed by the end of its budget after that (Remote.server_limit)
+        ends_by = time.time() + getattr(self._remote, "connect_timeout", 0) + timeout
         try:
             return self._remote.run(script, timeout, stage, as_login=as_login)
         except (StepTimedOut, KeyboardInterrupt) as exc:
@@ -58,8 +60,11 @@ class _Watched:
                     else "was interrupted (Ctrl-C) on this side"
                 )
                 # a fenced step is one that starts or stops processes or
-                # moves `current` (Lock.guard): what a rollback would race
-                self._server.locker.in_doubt = Doubt(stage, why, LOST_MARKER in script, ends_by)
+                # moves `current` (Lock.guard): what a rollback would race -
+                # but the HDB fill, fenced for the shared data it writes, runs
+                # before anything is stopped: there is nothing for it to race
+                destructive = LOST_MARKER in script and stage != "hdb"
+                self._server.locker.in_doubt = Doubt(stage, why, destructive, ends_by)
             raise
 
     def put(self, local, remote_path: str, timeout: int, stage: str) -> None:
@@ -265,7 +270,10 @@ class Server:
             raise DeployError(
                 "preflight",
                 f"release {self.release} is already on {self.cfg.ssh} under {self.releases} - "
-                "an artifact is deployed to a destination once; build a new one to redeploy",
+                "an artifact is deployed to a destination once; build a new one to redeploy, "
+                "or, when an earlier push of it failed and it never became current, remove it "
+                "first: `uqs deploy prune --keep 0` removes every release but current, its "
+                "rollback target and any still in use (--dry-run lists them)",
             )
         if facts.get("current") and not self.cfg.restart:
             raise DeployError(

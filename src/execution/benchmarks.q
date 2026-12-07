@@ -218,7 +218,11 @@
     unknown:(key held) except inputs;
     if[count unknown; '(label,": m has unknown input(s) ",(", " sv string unknown)," - known: ",", " sv string inputs)];
     {[label;held;input] if[not .Q.qt held input; '(label,": m.",string[input]," must be a table")]}[label;held] each key held;
-    merged:.qf.util.resolve_opts[`$label;p;row`defaults];
+    / A registered max_age is the one staleness policy, read now as the markouts read it - not the value
+    / .qf.mkt.reference_max_age held when the benchmark was registered (#3388).
+    defaults:row`defaults;
+    if[`max_age in key defaults; defaults[`max_age]:.qf.mkt.reference_max_age];
+    merged:.qf.util.resolve_opts[`$label;p;defaults];
     given:$[(::)~p; `symbol$(); key p];
     wrong:given where not {[d;p;k] .qf.exec.bench_type_ok[d k;p k]}[row`defaults;p] each given;
     if[count wrong; '(label,": param ",(", " sv string wrong)," has the wrong type - it must have the type of its default")];
@@ -336,7 +340,8 @@
 .qf.exec.bench_input:{[m;input] $[(::)~m; (); not input in key m; (); m input]};
 
 / The params every benchmark that reads a book at the trade lays under its own: how far before the trade the book
-/ is read (a book stamped at the trade may already hold the trade's own effect) and how old it may be.
+/ is read (a book stamped at the trade may already hold the trade's own effect) and how old it may be. A max_age
+/ default stands for .qf.mkt.reference_max_age as it is when the benchmark runs (bench_params_as reads it then).
 / @private
 .qf.exec.bench_book_defaults:`lag`max_age!(0D;.qf.mkt.reference_max_age)
 

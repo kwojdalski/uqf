@@ -922,6 +922,12 @@ def test_a_process_name_torq_sh_would_read_as_its_own_flag_is_refused(monkeypatc
     assert seen == [], "nothing reached torq.sh"
 
 
+def test_a_backfill_process_is_answered_with_its_worker():
+    """ERRMSG3-9: `job checkpoint remove deals_backfill1` said no process runs it."""
+    with pytest.raises(UqsError, match="deals_backfill1 is a process, not a worker: it runs demo_"):
+        backfill.procname_for("deals_backfill1")
+
+
 def test_an_unknown_worker_is_named_before_its_version_is_asked_for():
     """ERRMSG-2: it was told to pass --source-version, which fixes nothing."""
     with pytest.raises(UqsError, match="no backfill process runs worker 'no_such_backfill'"):

@@ -158,7 +158,8 @@ _ACTION = re.compile(r"^[a-z][a-z0-9_.-]{0,63}$")
 #: acted on there: a process selector, a `.qetl.cfg` key, a worker, a view, a
 #: control (#2234). An item, one of several things an action was over, is a
 #: subject too. Both name a thing, never free text: no quotes, braces, `=` or
-#: newlines.
+#: newlines. Every pattern here is used with `fullmatch`: `$` matches before a
+#: trailing newline, so `match` let "rdb1\n" through (#3402).
 _NAMED = re.compile(r"^[A-Za-z0-9_.:/@ ,+-]{1,200}$")
 #: A file path the server's own file routes accepted (remote_helper.split_path
 #: refuses only a NUL): any printable text, no control character. Kept for
@@ -173,11 +174,11 @@ _HEX = re.compile(r"^[0-9a-f]{64}$")
 
 
 def _is_name(value: object) -> bool:
-    return isinstance(value, str) and bool(_NAME.match(value))
+    return isinstance(value, str) and bool(_NAME.fullmatch(value))
 
 
 def _is_path(value: object) -> bool:
-    return isinstance(value, str) and bool(_PATH.match(value))
+    return isinstance(value, str) and bool(_PATH.fullmatch(value))
 
 
 def _is_count(value: object) -> bool:
@@ -189,11 +190,11 @@ def _is_bool(value: object) -> bool:
 
 
 def _is_instant(value: object) -> bool:
-    return isinstance(value, str) and bool(_INSTANT.match(value))
+    return isinstance(value, str) and bool(_INSTANT.fullmatch(value))
 
 
 def _is_hex(value: object) -> bool:
-    return isinstance(value, str) and bool(_HEX.match(value))
+    return isinstance(value, str) and bool(_HEX.fullmatch(value))
 
 
 def _is_hex_or_none(value: object) -> bool:
@@ -215,7 +216,7 @@ _CHANGE_VALUE = re.compile(r"^[A-Za-z0-9_.:/@ ,+*-]{0,200}$")  # MAX_CHANGE_SIDE
 
 
 def _is_change_side(value: object) -> bool:
-    return value is None or (isinstance(value, str) and bool(_CHANGE_VALUE.match(value)))
+    return value is None or (isinstance(value, str) and bool(_CHANGE_VALUE.fullmatch(value)))
 
 
 #: How long one side of a diff line may be (_CHANGE_VALUE's bound).
@@ -381,7 +382,7 @@ def new_id() -> str:
 
 def clean_id(raw: str | None) -> str | None:
     """An identifier the caller sent, or None when it is not one."""
-    return raw if raw is not None and _ID.match(raw) else None
+    return raw if raw is not None and _ID.fullmatch(raw) else None
 
 
 def clean_named(raw: str | None) -> str | None:
@@ -389,14 +390,14 @@ def clean_named(raw: str | None) -> str | None:
     a name - recording the attempt matters more than recording what was typed."""
     if raw is None or raw == "":
         return None
-    return raw if _NAMED.match(raw) else "(invalid)"
+    return raw if _NAMED.fullmatch(raw) else "(invalid)"
 
 
 def clean_user(raw: str | None) -> str | None:
     """The claimed user, or None. Never proof of identity."""
     if raw is None or raw == "":
         return None
-    return raw if _USER.match(raw) else "(invalid)"
+    return raw if _USER.fullmatch(raw) else "(invalid)"
 
 
 #: Detail keys that hold a path on a SERVER row, and so take any path the
@@ -433,7 +434,7 @@ def clean_items(
     items: list[dict[str, str]] = []
     for item in list(raw or [])[: MAX_SERVER_ITEMS if paths else MAX_ITEMS]:
         given = str(item.get("subject") or "")
-        subject = given if paths and _PATH.match(given) else clean_named(given)
+        subject = given if paths and _PATH.fullmatch(given) else clean_named(given)
         outcome = item.get("outcome")
         if subject is not None and outcome in OUTCOMES:
             items.append({"subject": subject, "outcome": str(outcome)})
@@ -824,7 +825,7 @@ class ActivityStore:
             raise ValueError(f"unknown kind {kind!r}")
         if outcome is not None and outcome not in OUTCOMES:
             raise ValueError(f"unknown outcome {outcome!r}")
-        if not _ACTION.match(action):
+        if not _ACTION.fullmatch(action):
             raise ValueError(f"an action name must match {_ACTION.pattern}, got {action!r}")
         server = source == "server"
         kept, more = clean_detail(event.get("detail"), paths=server)

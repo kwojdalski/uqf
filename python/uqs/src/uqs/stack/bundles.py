@@ -82,6 +82,17 @@ def is_bundle(folder: Path) -> bool:
     return (folder / MANIFEST).is_file()
 
 
+def not_a_bundle(folder: Path, shown: object = None) -> str:
+    """Why `folder` (printed as `shown`, default itself) is not a bundle: a
+    typo or a tarball was told it "holds no bundle.json" (ERRMSG3-17)."""
+    shown = folder if shown is None else shown
+    if not folder.exists():
+        return f"{shown}: no such directory - --bundle takes a bundle folder"
+    if not folder.is_dir():
+        return f"{shown} is a file, not a bundle folder - --bundle takes the folder"
+    return f"{shown} holds no {MANIFEST} - it is not a bundle"
+
+
 def read_bundle(folder: Path) -> Bundle:
     """The bundle `folder` holds, its manifest checked; or why not."""
     path = folder / MANIFEST

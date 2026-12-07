@@ -2193,7 +2193,7 @@ def test_main_configures_logging_before_running(monkeypatch):
     order: list[str] = []
     monkeypatch.setattr(cli.entry, "configure_logging", lambda **kw: order.append("configure"))
     monkeypatch.setattr(cli.entry, "load_repo_env_files", lambda: order.append("env files"))
-    monkeypatch.setattr(cli.entry, "app", lambda: order.append("app"))
+    monkeypatch.setattr(cli.entry, "app", lambda **kw: order.append("app"))
     cli.main()
     assert order == ["configure", "env files", "configure", "app"]
 
@@ -2234,7 +2234,7 @@ def test_main_passes_the_environment_level_to_the_logger(monkeypatch):
     monkeypatch.setenv("LOG_LEVEL", "DEBUG")
     seen: dict[str, Any] = {}
     monkeypatch.setattr(cli.entry, "configure_logging", lambda **kw: seen.update(kw))
-    monkeypatch.setattr(cli.entry, "app", lambda: None)
+    monkeypatch.setattr(cli.entry, "app", lambda **kw: None)
     cli.main()
     assert seen["level"] == "DEBUG"
 
@@ -3159,6 +3159,15 @@ def test_grace_is_refused_with_follow_rather_than_ignored(monkeypatch, log_text,
     assert result.exit_code == 2, result.output
     assert "--grace does not apply with --follow" in log_text()
     assert rec.calls == []
+
+
+def test_a_stop_dry_run_with_nothing_running_does_not_say_run_it_again(monkeypatch):
+    """ERRMSG3-6: "would stop: " with nothing after it, then "Run it again"."""
+    _stack_running(monkeypatch, rdb1=[])
+    result = runner.invoke(cli.app, ["stop", "rdb1", "--dry-run"])
+    assert result.exit_code == 0, result.output
+    assert "would stop: nothing - none of it is running" in result.output
+    assert "Run it again" not in result.output
 
 
 def test_restart_dry_run_names_only_what_is_running(monkeypatch):

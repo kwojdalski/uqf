@@ -133,3 +133,13 @@ def test_a_policy_table_adapts_into_guardrails_by_code():
         True,
     )
     assert (b.id, b.overridable) == ("B_CODE", False)
+
+
+def test_two_ids_spelled_alike_are_refused():
+    """#3402: uniqueness was on the id, but --override resolves the spelled name."""
+    a = Guardrail("TORQ_VERSION", ("deploy push",), "one")
+    b = Guardrail("torq-version", ("start",), "another")
+    with pytest.raises(
+        ValueError, match="'torq-version' is declared twice \\(as 'TORQ_VERSION' too\\)"
+    ):
+        guardrails.aggregate([(a,), (b,)])
